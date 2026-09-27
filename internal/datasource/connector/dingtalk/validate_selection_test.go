@@ -377,10 +377,10 @@ func TestValidateWithoutASelectionKeepsSamplingTheTenant(t *testing.T) {
 // A reference this build cannot resolve must be reported, never quietly
 // replaced by the tenant walk: the data source would fail on that resource,
 // and a selection the picker can no longer resolve is what the operator has to
-// see. The first case is the shape of a Base reference
-// (dingtalk:v1?base=<id>) on a build whose resource IDs do not model Bases:
-// the reference does not decode, so it cannot be validated and must not be
-// silently dropped.
+// see. The first case is a query field the reference form does not model: the
+// reference does not decode, so it cannot be validated and must not be silently
+// dropped. (Base references themselves decode since this build models them,
+// and are probed through the Base API instead.)
 func TestValidateRejectsASelectionItCannotResolve(t *testing.T) {
 	readableTenant := func() *fakeAPI {
 		return &fakeAPI{
@@ -403,7 +403,7 @@ func TestValidateRejectsASelectionItCannotResolve(t *testing.T) {
 	}{
 		{
 			name:     "a reference field this build does not model",
-			resource: "dingtalk:v1?base=base-1",
+			resource: "dingtalk:v1?folder=folder-1",
 			want:     "unsupported field",
 		},
 		{
