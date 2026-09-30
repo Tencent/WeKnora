@@ -79,6 +79,34 @@ func GateNamedN(ctx context.Context, modelID, modelName string, modelLimit int) 
 	return release
 }
 
+// GateResource acquires a concurrency slot for a shared non-model resource —
+// for example an external document-parsing backend — using an explicit limit
+// rather than the process-wide model budget GateN resolves. key is opaque;
+// callers namespace it so unrelated resources never share a semaphore.
+//
+// Unlike GateN this does not consult types.IsBackgroundTask. The protected
+// resource is the backend itself, which a batch import and an interactive
+// chat attachment saturate equally, so both must be gated.
+//
+// The returned release func is always safe to call: it is a no-op when no
+// governor is installed, when limit is non-positive (gating disabled), or when
+// the limiter backend is unavailable — Acquire fails open so a limiter or
+// Redis outage can never halt parsing.
+func GateResource(ctx context.Context, key string, limit int) func() {
+	governorMu.RLock()
+	l := governor
+	governorMu.RUnlock()
+
+	if l == nil || limit <= 0 || key == "" {
+		return noop
+	}
+	release, err := l.Acquire(ctx, key, limit)
+	if err != nil || release == nil {
+		return noop
+	}
+	return release
+}
+
 // RuntimeStats returns the semaphores observed by this process. Redis-backed
 // limiters report cluster-wide active holders; waiting callers remain local to
 // this instance by design.

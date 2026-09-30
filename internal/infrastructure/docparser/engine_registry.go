@@ -66,11 +66,19 @@ func lookupEngine(name string) (EngineRegistration, bool) {
 // in Go and everything else goes to the docreader service. An unknown name is
 // routed to the docreader too, so engines that only exist in the Python
 // service keep working without a Go-side registration.
+//
+// Readers for engines that call a heavyweight backend directly from Go are
+// wrapped in a per-engine concurrency gate (see parse_concurrency.go) so a
+// batch import cannot saturate that backend.
 func NewReader(
 	ctx context.Context, engine, fileType string, isURL bool, deps ReaderDeps,
 ) (interfaces.DocReader, error) {
 	if registration, ok := lookupEngine(engine); ok {
-		return registration.NewReader(ctx, deps)
+		reader, err := registration.NewReader(ctx, deps)
+		if err != nil {
+			return nil, err
+		}
+		return gateParseReader(engine, reader), nil
 	}
 	if engine == "" && !isURL && IsSimpleFormat(fileType) {
 		return &SimpleFormatReader{}, nil
