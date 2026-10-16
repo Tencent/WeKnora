@@ -3383,6 +3383,8 @@ const drawerConfirmText = computed(() => {
 
 .resource-picker__row--unavailable .resource-picker__name {
   color: var(--td-text-color-secondary);
+}
+
 /* One line saying what a described row syncs. It is what keeps the wiki
    documents listed under a 多维表 from reading as that Base's content. */
 .resource-picker__hint {
