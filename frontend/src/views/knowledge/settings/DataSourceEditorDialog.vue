@@ -463,13 +463,25 @@ async function loadDriveRoot() {
   }
 }
 
+// classifyLoadError keeps an already-localized key intact: ensureTempDataSource
+// throws new Error(t('datasource.saveFailed')), and running that through the
+// classifier would report "unknown" instead of the specific sentence the throw
+// site chose. Raw connector errors still go through the classifier.
+function classifyLoadError(e: any): ClassifiedDatasourceError {
+  const raw = typeof e?.message === 'string' ? e.message.trim() : ''
+  if (raw.startsWith('datasource.')) {
+    return { kind: 'unknown', messageKey: raw, detail: '' }
+  }
+  return classifyDatasourceError(e)
+}
+
 // classifyDriveLoadError turns a raw Drive list error into an actionable i18n
 // message. The Feishu list API returns 403 with code=1061004 when the app has
 // not been shared the target folder; without this the user sees "forbidden"
 // and has no idea what to do. Secrets are still stripped by the shared
 // classifier, including in the technical detail.
 function classifyDriveLoadError(e: any): ClassifiedDatasourceError {
-  const classified = classifyDatasourceError(e)
+  const classified = classifyLoadError(e)
   // An IP whitelist / credential failure is about the app, not this folder;
   // the generic message is the accurate one and already carries the FAQ.
   if (classified.kind === 'ip-whitelist' || classified.kind === 'invalid-credentials') {
@@ -1251,7 +1263,7 @@ async function loadResources() {
       }
     }
   } catch (e: any) {
-    const classified = classifyDatasourceError(e)
+    const classified = classifyLoadError(e)
     resourceLoadError.value = classified
     // A failed listing must not leave the previous tree on screen: those rows
     // are a snapshot of an older request (possibly an older credential set) and
