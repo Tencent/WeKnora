@@ -365,6 +365,9 @@ test('datasource ingest sync error codes are localized across all locales and su
     'syncError.invalid_url',
     'syncError.invalid_json_content',
     'syncError.storage_quota_exceeded',
+    'syncError.dingtalk_document_failed',
+    'syncError.dingtalk_resource_failed',
+    'syncErrorMore',
   ].map(key => `datasource.${key}`)
   for (const key of keys) {
     assert.ok(referencedKeys.has(key), `pruning would remove ${key}`)
