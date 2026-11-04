@@ -79,7 +79,8 @@ flowchart LR
 | `max_input_chars` | int | 8192 | 送入 LLM 的最大字符数。文档画像只需要文档开头即可判断主题，8k 足够；旧值 16384/24576 会成倍增加每篇文档的摘要成本 |
 | `temperature` | float | 0.3 | 生成温度 |
 | `repeat_penalty` | float | 1.0 | 重复惩罚 |
-| `max_completion_tokens` | int | 1024 | 最大生成 token（画像 JSON 各字段都很短） |
+| `max_completion_tokens` | int | 1024 | 知识问答（KB-QA / Quick Answer）的最大生成 token |
+| `document_summary_max_completion_tokens` | int | 4096 | 文档画像/摘要的最大生成 token；独立于问答上限，避免 always-thinking 模型把预算耗在思考阶段 |
 | `no_match_prefix` | string | `<think>\n</think>\nNO_MATCH` | 模型输出以此为前缀时判定「未命中」触发 fallback |
 | `prompt_id` | string | "default_kb" | 系统 Prompt 模板 ID（`system_prompt.yaml`） |
 | `context_template_id` | string | "default_context" | 上下文拼装模板 ID（`context_template.yaml`） |

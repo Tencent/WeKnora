@@ -29,6 +29,11 @@ conversation:
     max_input_chars: 8192
     repeat_penalty: 1.0
     temperature: 0.3
+    # Document profile reply budget. Always-thinking models can spend the
+    # whole budget on reasoning tokens before writing any summary; kept
+    # separate from max_completion_tokens, which is also the KB-QA answer
+    # limit.
+    document_summary_max_completion_tokens: 4096
     max_completion_tokens: 1024
     no_match_prefix: |-
       <think>
