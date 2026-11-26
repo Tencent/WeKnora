@@ -115,8 +115,9 @@ func getOrCreateMCPClientWithOAuthRetry(
 	// and any built with a replaced OAuth client registration. Other users'
 	// in-flight calls continue.
 	tenantID, _ := types.TenantIDFromContext(retryCtx)
+	principal := types.MCPOAuthPrincipalFromContext(retryCtx)
 	_ = mcpManager.CloseClientsAfterAuthorization(
-		retryCtx, tenantID, service.ID, types.MCPOAuthPrincipalFromContext(retryCtx),
+		retryCtx, mcp.OAuthTokenTenant(service, tenantID, principal), service.ID, principal,
 	)
 	return mcpManager.GetOrCreateClient(retryCtx, service)
 }

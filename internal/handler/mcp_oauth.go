@@ -243,7 +243,9 @@ func (h *MCPOAuthHandler) AssertionGrant(c *gin.Context) {
 	// call reconnects with the new token.
 	if h.mcpManager != nil {
 		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), oauthConnectionCleanupTimeout)
-		_ = h.mcpManager.CloseClientsAfterAuthorization(cleanupCtx, tenantID, serviceID, principal)
+		_ = h.mcpManager.CloseClientsAfterAuthorization(
+			cleanupCtx, mcp.OAuthTokenTenant(service, tenantID, principal), serviceID, principal,
+		)
 		cancel()
 	}
 
