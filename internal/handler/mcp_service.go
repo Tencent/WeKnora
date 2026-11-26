@@ -40,6 +40,8 @@ type MCPServiceHandler struct {
 	// grants are the callers' remembered agent approvals.
 	grants      interfaces.AgentGrantRepository
 	secureForms secureFormSubmitter
+	// builtinSync loads builtin services' tool directories on first list.
+	builtinSync *builtinMetadataSync
 }
 
 // RunResumer continues an agent run that ended suspended on prompt, now
@@ -64,13 +66,17 @@ func NewMCPServiceHandler(
 	modelService interfaces.ModelService,
 	agents access.SharedAgentLookup,
 ) *MCPServiceHandler {
-	return &MCPServiceHandler{
+	h := &MCPServiceHandler{
 		mcpServiceService:      mcpServiceService,
 		mcpToolApprovalService: mcpToolApprovalService,
 		toolApprovalGate:       toolApprovalGate,
 		modelService:           modelService,
 		agents:                 agents,
 	}
+	if metadata, ok := mcpServiceService.(interfaces.MCPMetadataService); ok {
+		h.builtinSync = &builtinMetadataSync{refresh: metadata.RefreshMCPMetadata}
+	}
+	return h
 }
 
 func (h *MCPServiceHandler) mcpServiceResponses(
@@ -258,9 +264,11 @@ func (h *MCPServiceHandler) ListMCPServices(c *gin.Context) {
 		return
 	}
 
+	resp := h.mcpServiceResponses(ctx, tenantID, services)
+	h.builtinSync.start(ctx, tenantID, services, resp)
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
-		"data":    h.mcpServiceResponses(ctx, tenantID, services),
+		"data":    resp,
 	})
 }
 

@@ -47,6 +47,10 @@ type MCPService struct {
 	CreatedAt      time.Time          `json:"created_at"`
 	UpdatedAt      time.Time          `json:"updated_at"`
 	DeletedAt      gorm.DeletedAt     `json:"deleted_at"             gorm:"index"`
+	// ManagedBy is "yaml" for rows owned by config/builtin_mcp.yaml (see
+	// mcp.LoadBuiltinServices) and empty for every other row. It is never
+	// bound from or returned in API bodies.
+	ManagedBy string `json:"-" gorm:"type:varchar(32);not null;default:''"`
 }
 
 // EffectiveUsageInstructions preserves documentation on legacy services until
