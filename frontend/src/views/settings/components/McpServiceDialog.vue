@@ -34,7 +34,7 @@
       <nav class="mcp-steps" :aria-label="t('mcpMetadata.setupProgress')">
         <button v-for="(label, index) in [t('mcpMetadata.connection'), t('mcpMetadata.toolsAndUsage')]"
           :key="index" type="button" :class="['mcp-step', { 'is-active': step === index, 'is-done': step > index, 'is-clickable': true }]"
-          :aria-current="step === index ? 'step' : undefined" :disabled="submitting || metadataBusy || generatingUsage"
+          :aria-current="step === index ? 'step' : undefined" :disabled="isBuiltin || submitting || metadataBusy || generatingUsage"
           @click="index === 0 ? step = 0 : (step === 0 && handleNext())">
           <span class="mcp-step__marker"><t-icon v-if="step > index" name="check" /><template v-else>{{ index + 1 }}</template></span>
           <span class="mcp-step__title">{{ label }}</span>
@@ -43,9 +43,13 @@
       </nav>
     </template>
     <template #footer-left>
-      <t-button v-if="step === 1" variant="outline" :disabled="submitting || metadataBusy || generatingUsage" @click="step = 0">
+      <t-button v-if="step === 1 && !isBuiltin" variant="outline" :disabled="submitting || metadataBusy || generatingUsage" @click="step = 0">
         {{ t('mcpMetadata.previous') }}
       </t-button>
+    </template>
+    <!-- Builtin rows come from config/builtin_mcp.yaml and the API refuses to update them. -->
+    <template v-if="isBuiltin" #footer-right>
+      <t-button theme="primary" @click="handleClose">{{ t('common.close') }}</t-button>
     </template>
 
     <t-form ref="formRef" :data="formData" :rules="rules" label-align="top" class="mcp-editor-form">
@@ -358,7 +362,7 @@
           <div class="form-item">
             <div class="usage-heading">
               <label class="form-label required">{{ t('mcpMetadata.usageInstructions') }}</label>
-              <t-tooltip :content="t('mcpMetadata.generateHint')" placement="top-right"
+              <t-tooltip v-if="!isBuiltin" :content="t('mcpMetadata.generateHint')" placement="top-right"
                 :overlay-inner-style="{ maxWidth: '300px', whiteSpace: 'normal' }">
                 <t-button variant="text" theme="primary" size="small" :loading="generatingUsage"
                   :disabled="!toolsSynced || metadataBusy || submitting" @click="handleGenerateUsage">
@@ -368,7 +372,7 @@
               </t-tooltip>
             </div>
             <t-textarea v-model="formData.usage_instructions" class="usage-textarea" :maxlength="16000" :autosize="{ minRows: 3, maxRows: 8 }"
-              :disabled="generatingUsage || submitting"
+              :disabled="generatingUsage || submitting" :readonly="isBuiltin"
               :placeholder="t('mcpMetadata.instructionsPlaceholder')" />
           </div>
         </section>
@@ -427,6 +431,7 @@ const emit = defineEmits<Emits>()
 
 const savedService = ref<MCPService | null>(null)
 const currentService = computed(() => savedService.value ?? props.service)
+const isBuiltin = computed(() => !!currentService.value?.is_builtin)
 const step = ref(0)
 const metadataBusy = ref(false)
 const toolsSynced = ref(false)
@@ -741,6 +746,10 @@ async function startAuthorize(serviceId: string) {
 // time — the parent re-binds the (now saved) service via the `created` event.
 async function handleAuthorize() {
   const generation = oauthGeneration
+  // Builtin services come from config/builtin_mcp.yaml and the API refuses
+  // to update them, so authorize the stored row as it is.
+  const builtin = currentService.value?.is_builtin ? currentService.value : null
+  if (builtin?.id) { await startAuthorize(builtin.id); return }
   const saved = await saveConnection()
   if (saved && generation === oauthGeneration) await startAuthorize(saved.id)
 }
@@ -911,7 +920,7 @@ watch(
     usageGeneration++
     generatingUsage.value = false
     savedService.value = service
-    step.value = service?.id ? (props.initialStep ?? 0) : 0
+    step.value = service?.is_builtin ? 1 : service?.id ? (props.initialStep ?? 0) : 0
     toolsSynced.value = false
     // 同时重置代码导入区域，避免上一个服务残留的粘贴内容/报错漂到新表单
     codeImportOpen.value = false
@@ -1010,7 +1019,7 @@ function buildPayload(asCreate: boolean): Partial<MCPService> {
 }
 
 async function saveConnection(): Promise<MCPService | null> {
-  if (submitting.value) return null
+  if (submitting.value || isBuiltin.value) return null
   const valid = await formRef.value?.validate()
   if (valid !== true) return null
   if (!formData.value.name.trim()) { MessagePlugin.warning(t('mcpServiceDialog.rules.nameRequired')); return null }
@@ -1057,7 +1066,7 @@ onBeforeUnmount(() => { cancelOAuthRequests(); usageGeneration++ })
 
 const handleSubmit = async () => {
   const id = currentService.value?.id
-  if (!id || submitting.value || metadataBusy.value || generatingUsage.value) return
+  if (!id || isBuiltin.value || submitting.value || metadataBusy.value || generatingUsage.value) return
   const instructions = formData.value.usage_instructions.trim()
   if (!instructions) {
     MessagePlugin.warning(t('mcpMetadata.instructionsRequired'))
