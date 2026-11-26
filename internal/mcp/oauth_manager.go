@@ -123,6 +123,10 @@ func (m *OAuthManager) StartAuthorization(
 	if !principal.Valid() {
 		return "", "", fmt.Errorf("principal context is required to authorize OAuth MCP service %s", service.ID)
 	}
+	// Builtin services keep web users' tokens and the registered client under
+	// the platform tenant; the attempt state carries that tenant too, so the
+	// callback stores the token where every workspace reads it.
+	tenantID = OAuthTokenTenant(service, tenantID, principal)
 
 	if browserProof == "" {
 		return "", "", fmt.Errorf("missing OAuth browser binding")
@@ -157,14 +161,36 @@ func (m *OAuthManager) StartAuthorization(
 		}
 		// The code exchange and later refreshes run with a handler rebuilt
 		// from this row, so a secret issued with the client has to be kept.
-		if err := m.repo.SaveClient(ctx, &types.MCPOAuthClient{
+		previous, err := m.repo.GetClient(ctx, tenantID, service.ID)
+		if err != nil {
+			return "", "", fmt.Errorf("failed to read OAuth client: %w", err)
+		}
+		if previous != nil && previous.RedirectURI != redirectURI {
+			if err := m.repo.DeleteClientIfMatches(ctx, tenantID, service.ID, previous.ClientID); err != nil {
+				return "", "", fmt.Errorf("failed to replace stale OAuth client: %w", err)
+			}
+		}
+		// Insert only if absent: when another first authorization stored its
+		// registration meanwhile, that one wins and this flow switches to it,
+		// because the callback exchanges the code with the stored client.
+		stored, inserted, err := m.repo.SaveClientIfAbsent(ctx, &types.MCPOAuthClient{
 			TenantID:     tenantID,
 			ServiceID:    service.ID,
 			ClientID:     clientID,
 			ClientSecret: h.GetClientSecret(),
 			RedirectURI:  redirectURI,
-		}); err != nil {
+		})
+		if err != nil {
 			return "", "", fmt.Errorf("failed to save OAuth client: %w", err)
+		}
+		if stored == nil || stored.RedirectURI != redirectURI {
+			return "", "", fmt.Errorf("OAuth client registration changed")
+		}
+		if !inserted {
+			h, err = m.newHandler(ctx, service, tenantID, principal, redirectURI, policy)
+			if err != nil {
+				return "", "", err
+			}
 		}
 	}
 
@@ -335,6 +361,7 @@ func (m *OAuthManager) IsAuthorizationAttemptComplete(
 		return false, err
 	}
 	principal = principal.Normalize()
+	tenantID = m.tokenTenant(ctx, tenantID, principal, serviceID)
 	attemptPrincipal := attempt.Principal.Normalize()
 	if attempt.TenantID != tenantID || attempt.ServiceID != serviceID ||
 		attemptPrincipal.Type != principal.Type || attemptPrincipal.ID != principal.ID {
@@ -348,6 +375,7 @@ func (m *OAuthManager) IsAuthorizationAttemptComplete(
 func (m *OAuthManager) AuthorizationStatus(
 	ctx context.Context, tenantID uint64, principal types.Principal, serviceID string,
 ) (OAuthAuthorizationStatus, error) {
+	tenantID = m.tokenTenant(ctx, tenantID, principal, serviceID)
 	tok, err := m.repo.GetTokenForPrincipal(ctx, tenantID, principal, serviceID)
 	if err != nil {
 		return OAuthAuthorizationStatus{}, err
@@ -368,11 +396,32 @@ func (m *OAuthManager) IsAuthorized(
 	return status.Authorized, nil
 }
 
-// Revoke removes the principal's stored token for the service.
+// Revoke removes the principal's stored token for the service. For a builtin
+// service a web user's token is shared by every workspace, so it is revoked
+// everywhere.
 func (m *OAuthManager) Revoke(
 	ctx context.Context, tenantID uint64, principal types.Principal, serviceID string,
 ) error {
+	tenantID = m.tokenTenant(ctx, tenantID, principal, serviceID)
 	return m.repo.DeleteTokenForPrincipal(ctx, tenantID, principal, serviceID)
+}
+
+// tokenTenant maps the caller's tenant to the tenant the service's OAuth
+// tokens are stored under for principal (OAuthTokenTenant). Methods
+// that only receive a service ID load the service for it; the repository
+// returns builtin rows for any tenant. When the service cannot be loaded the
+// caller's tenant is kept, which is today's behaviour.
+func (m *OAuthManager) tokenTenant(
+	ctx context.Context, tenantID uint64, principal types.Principal, serviceID string,
+) uint64 {
+	if m.serviceRepo == nil {
+		return tenantID
+	}
+	service, err := m.serviceRepo.GetByID(ctx, tenantID, serviceID)
+	if err != nil || service == nil {
+		return tenantID
+	}
+	return OAuthTokenTenant(service, tenantID, principal)
 }
 
 // validateFrontendRedirect accepts application-relative paths or the explicitly

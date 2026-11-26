@@ -50,6 +50,19 @@ func (r *mcpOAuthTestRepo) SaveClient(_ context.Context, client *types.MCPOAuthC
 	return nil
 }
 
+func (r *mcpOAuthTestRepo) SaveClientIfAbsent(
+	_ context.Context, client *types.MCPOAuthClient,
+) (*types.MCPOAuthClient, bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	key := fmt.Sprintf("%d|%s", client.TenantID, client.ServiceID)
+	if existing := r.clients[key]; existing != nil {
+		return existing, false, nil
+	}
+	r.clients[key] = client
+	return client, true, nil
+}
+
 func (r *mcpOAuthTestRepo) GetTokenForPrincipal(
 	_ context.Context, tenantID uint64, principal types.Principal, serviceID string,
 ) (*types.MCPOAuthToken, error) {

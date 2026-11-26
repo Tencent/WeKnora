@@ -76,6 +76,7 @@ func (m *OAuthManager) AuthorizeWithAssertion(
 	if !principal.Valid() {
 		return fmt.Errorf("principal context is required to authorize OAuth MCP service %s", service.ID)
 	}
+	tenantID = OAuthTokenTenant(service, tenantID, principal)
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), oauthAssertionTimeout)
 	defer cancel()
 
