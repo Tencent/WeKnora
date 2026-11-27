@@ -182,6 +182,7 @@ export default {
     description: '다양한 유형의 AI 모델을 관리합니다. Ollama 로컬 모델과 원격 API를 지원합니다',
     copySuffix: ' 사본',
     builtinTag: '기본제공',
+    moreActions: '추가 작업',
     confirmDelete: '모델 "{name}"을(를) 삭제하시겠습니까?',
     usage: {
       title: '모델을 삭제할 수 없습니다',
