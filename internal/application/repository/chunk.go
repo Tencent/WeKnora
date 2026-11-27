@@ -1466,7 +1466,8 @@ func (r *chunkRepository) ListRecentDocumentChunksWithQuestions(
 		if err := baseQuery.
 			Where(
 				"metadata IS NOT NULL AND metadata::text != '{}' AND " +
-					"jsonb_array_length(COALESCE((metadata::jsonb)->'generated_questions', '[]'::jsonb)) > 0",
+					"jsonb_array_length(COALESCE((metadata::jsonb)->'generated_questions', " +
+					"'[]'::jsonb)) > 0",
 			).
 			Order("RANDOM()").
 			Limit(limit).
