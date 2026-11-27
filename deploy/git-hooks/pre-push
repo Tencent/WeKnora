@@ -1,0 +1,30 @@
+#!/bin/sh
+# WeKnora 本地防线：禁止向官方源 (Tencent/WeKnora) 推送任何内容。
+# 官方源只读，所有提交/分支只走 origin（自有仓库）。
+# 注意：本文件不受版本控制，换机器或重新 clone 需重新部署。
+# 备份副本：F:\WorkBuddyProjects\docker\WeKnora-hooks\pre-push
+
+remote_name="$1"
+remote_url="$2"
+
+# 必须先消费 stdin，否则 git 侧可能收到 SIGPIPE
+cat > /dev/null
+
+block() {
+	printf '\n[BLOCKED] 禁止推送到官方源\n' >&2
+	printf '  remote : %s\n' "$remote_name" >&2
+	printf '  url    : %s\n' "$remote_url" >&2
+	printf '  原因   : %s\n' "$1" >&2
+	printf '  正确做法: git push origin <branch>\n\n' >&2
+	exit 1
+}
+
+[ "$remote_name" = "upstream" ] && block "upstream 为只读上游镜像"
+
+case "$remote_url" in
+	*Tencent/WeKnora* | *tencent/weknora* | *Tencent/weknora* | *tencent/WeKnora*)
+		block "推送目标地址属于官方仓库 Tencent/WeKnora"
+		;;
+esac
+
+exit 0
