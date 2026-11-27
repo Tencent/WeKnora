@@ -66,6 +66,10 @@ type SystemHandler struct {
 	// unit tests, in which case only the legacy config is consulted.
 	storageBackendRepo interfaces.StorageBackendRepository
 	sandboxConfigSvc   sandboxConfigService
+	// databaseBackupSvc orchestrates host-side pg_dump / pg_restore via the
+	// release-agent. Optional so partially-wired unit tests keep compiling;
+	// the real container always provides it.
+	databaseBackupSvc *service.DatabaseBackupService
 	// startup snapshot for GET /system/capabilities; bound in router.NewRouter.
 	deploymentCapabilities DeploymentCapabilitiesData
 }
@@ -85,6 +89,7 @@ func NewSystemHandler(cfg *config.Config,
 	storageBackendRepo interfaces.StorageBackendRepository,
 	sandboxConfigSvc *service.TenantSandboxConfigService,
 	documentProgress *service.DocumentProgressService,
+	databaseBackupSvc *service.DatabaseBackupService,
 ) *SystemHandler {
 	return &SystemHandler{
 		documentProgress:   documentProgress,
@@ -101,6 +106,7 @@ func NewSystemHandler(cfg *config.Config,
 		knowledgeSvc:       knowledgeSvc,
 		storageBackendRepo: storageBackendRepo,
 		sandboxConfigSvc:   sandboxConfigSvc,
+		databaseBackupSvc:  databaseBackupSvc,
 	}
 }
 
@@ -284,8 +290,8 @@ func (h *SystemHandler) emitAdminAudit(
 
 // GetSystemInfoResponse defines the response structure for system info
 type GetSystemInfoResponse struct {
-	Version             string `json:"version" extensions:"x-agent"`
-	Edition             string `json:"edition" extensions:"x-agent"`
+	Version string `json:"version" extensions:"x-agent"`
+	Edition string `json:"edition" extensions:"x-agent"`
 	// DeployEnv 标识当前部署环境（production / devstack），由 compose 注入的
 	// WEKNORA_DEPLOY_ENV 决定。前端据此决定展示"发布"还是"更新"面板。
 	DeployEnv           string `json:"deploy_env,omitempty" extensions:"x-agent"`

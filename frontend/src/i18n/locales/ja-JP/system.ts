@@ -107,6 +107,94 @@ export default {
       fetchFailed: 'システム情報の取得に失敗しました',
       networkError: 'ネットワークエラーです。しばらくしてから再試行してください'
     },
+    databaseBackup: {
+      config: {
+        title: '定期バックアップ',
+        dirty: '未保存の変更があります',
+        enabled: 'データベースの定期バックアップを有効化',
+        enabledHint: '以下の周期でホスト側 release-agent 上で pg_dump を実行します。バックアップはアプリコンテナ内ではなくデプロイホストに保存されます。',
+        mode: 'スケジュール',
+        modeHint: '毎日決まった時刻、または N 時間ごとに実行します。間隔モードの基準は直近の「定期バックアップ成功」時刻です。',
+        modeDaily: '毎日決まった時刻',
+        modeInterval: 'N 時間ごと',
+        dailyTime: 'バックアップ時刻（HH:MM）',
+        dailyTimeHint: 'サーバーのローカルタイムゾーン、24 時間制（例: 02:30）。',
+        dailyTimeInvalid: '時刻の形式が不正です。HH:MM（00:00-23:59）で指定してください。',
+        interval: '間隔（時間）',
+        intervalHint: '1〜8760 時間。手動バックアップでは間隔はリセットされません。',
+        intervalInvalid: '間隔は 1〜8760 時間の範囲で指定してください。',
+        maxKeep: '最大保持数',
+        maxKeepHint: 'バックアップ成功のたびに最も古いファイルを削除します。リリース前の pre-<sha7> バックアップもこの数に含まれます。',
+        maxKeepInvalid: '保持数は 1〜365 の範囲で指定してください。',
+        nextRun: '次回実行',
+        nextRunDisabled: '無効',
+        nextRunSoon: '有効化後 1 分以内に実行',
+        save: '設定を保存'
+      },
+      actions: {
+        refresh: '更新',
+        backupNow: '今すぐバックアップ'
+      },
+      files: {
+        title: 'バックアップファイル',
+        filename: 'ファイル名',
+        size: 'サイズ',
+        createdAt: '作成日時',
+        trigger: '取得元',
+        actions: '操作',
+        empty: 'バックアップはまだありません。',
+        restore: 'リストア',
+        delete: '削除',
+        deleteConfirm: 'このバックアップファイルを削除しますか？元に戻せません。'
+      },
+      runs: {
+        title: 'タスク履歴',
+        time: '開始日時',
+        type: '種類',
+        status: '状態',
+        detail: '詳細',
+        empty: 'バックアップタスクはまだありません。'
+      },
+      trigger: {
+        manual: '手動',
+        scheduled: '定期',
+        restore: 'リストア',
+        unknown: '不明',
+        preRelease: 'リリース前の自動バックアップ'
+      },
+      status: {
+        success: '成功',
+        running: '実行中',
+        failed: '失敗',
+        unknown: '不明'
+      },
+      restore: {
+        title: 'バックアップからデータベースを復元',
+        confirm: 'リストア実行',
+        cancel: 'キャンセル',
+        warning: '現在のデータベースを置き換えます。サービスは数十秒停止します。',
+        point1: 'アプリコンテナを停止し、データベース接続をすべて切断します。',
+        point2: '新しいデータベースへインポートしてから名前を入れ替えます。旧データベースは <db>_prev_<タイムスタンプ> として保持されます。',
+        point3: 'アプリを再起動してヘルスチェックを待ちます。バックアップ以降の書き込みは失われます。',
+        target: '対象ファイル',
+        ack: 'サービスが中断し、バックアップ以降のデータが失われることを理解しました。'
+      },
+      message: {
+        loadFailed: 'バックアップ状態の取得に失敗しました',
+        saveFailed: 'バックアップ設定の保存に失敗しました',
+        saved: 'バックアップ設定を保存しました',
+        backupStarted: 'バックアップを開始しました。数分かかる場合があります。',
+        backupFailed: 'バックアップの開始に失敗しました',
+        deleted: 'バックアップを削除しました',
+        deleteFailed: 'バックアップの削除に失敗しました',
+        restoreStarted: 'リストアを開始しました。サービス復帰を待っています。',
+        restoreDone: 'リストアが完了しました',
+        restoreFailed: 'リストアに失敗しました',
+        restoreUnknown: 'リストア結果が不明です。agent ログとデータベースを手動で確認してください。',
+        restoringBanner: '{name} からリストア中です。サービスは中断します。',
+        busyBanner: 'バックアップエージェント実行中: {stage}'
+      }
+    },
     globalSettings: {
       title: 'システム設定',
       description: 'プラットフォーム全体のランタイム設定です。保存するとすべてのワークスペースに即座に反映されます。システム管理者のみが表示・編集できます。',
@@ -129,6 +217,10 @@ export default {
         tier3: '項目を環境変数の管理下に戻すには、その行の「リセット」ボタンをクリックしてください。'
       },
       sections: {
+        database: {
+          title: 'データベース',
+          description: '定期バックアップ、保持ポリシー、リストア、バックアップ履歴を管理します。バックアップはデプロイホストに保存され、リストア時はサービスが短時間停止します。'
+        },
         access: {
           title: '登録とアクセス',
           description: '登録方法、パスワード要件、ワークスペース作成のルールを管理します。'

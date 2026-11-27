@@ -103,6 +103,94 @@ export default {
     graphDatabaseEngineLabel: '圖資料庫引擎',
     graphDatabaseEngineDescription: '當前使用的圖資料庫引擎',
     unknown: '未知',
+    databaseBackup: {
+      config: {
+        title: '定時備份',
+        dirty: '有未儲存的修改',
+        enabled: '啟用資料庫定時備份',
+        enabledHint: '依下方週期在宿主 release-agent 上執行 pg_dump。備份檔保存在部署主機上，不在 app 容器內。',
+        mode: '排程方式',
+        modeHint: '每天固定時間執行，或依固定間隔小時數執行。間隔模式的錨點是上一次「定時備份成功」的時間。',
+        modeDaily: '每天固定時間',
+        modeInterval: '每隔 N 小時',
+        dailyTime: '備份時間（HH:MM）',
+        dailyTimeHint: '伺服器本地時區，24 小時制，例如 02:30。',
+        dailyTimeInvalid: '時間格式錯誤，請使用 HH:MM（00:00-23:59）。',
+        interval: '間隔小時數',
+        intervalHint: '取值 1-8760 小時。手動備份不會重設此間隔。',
+        intervalInvalid: '間隔必須介於 1-8760 小時。',
+        maxKeep: '最大保留份數',
+        maxKeepHint: '每次備份成功後自動刪除最舊的檔案；發佈流程產生的 pre-<sha7> 備份同樣計入份數。',
+        maxKeepInvalid: '保留份數必須介於 1-365。',
+        nextRun: '下次執行',
+        nextRunDisabled: '未啟用',
+        nextRunSoon: '啟用後 1 分鐘內執行',
+        save: '儲存設定'
+      },
+      actions: {
+        refresh: '重新整理',
+        backupNow: '立即備份'
+      },
+      files: {
+        title: '備份檔案',
+        filename: '檔名',
+        size: '大小',
+        createdAt: '建立時間',
+        trigger: '來源',
+        actions: '操作',
+        empty: '尚無備份檔案。',
+        restore: '回滾',
+        delete: '刪除',
+        deleteConfirm: '確認刪除這個備份檔？刪除後無法復原。'
+      },
+      runs: {
+        title: '任務記錄',
+        time: '開始時間',
+        type: '類型',
+        status: '狀態',
+        detail: '詳情',
+        empty: '尚無備份任務。'
+      },
+      trigger: {
+        manual: '手動',
+        scheduled: '定時',
+        restore: '回滾',
+        unknown: '未知',
+        preRelease: '發佈前自動備份'
+      },
+      status: {
+        success: '成功',
+        running: '執行中',
+        failed: '失敗',
+        unknown: '未知'
+      },
+      restore: {
+        title: '從備份回滾資料庫',
+        confirm: '確認回滾',
+        cancel: '取消',
+        warning: '此操作會替換目前資料庫，服務將中斷數十秒。',
+        point1: '停止 app 容器並中斷所有資料庫連線。',
+        point2: '把備份匯入新庫後換名替換現庫，舊庫保留為 <db>_prev_<時間戳> 以便兜底。',
+        point3: '重新啟動 app 並等待健康檢查。備份時間點之後的寫入會遺失。',
+        target: '目標檔案',
+        ack: '我已了解：服務會中斷，且備份之後的資料會遺失。'
+      },
+      message: {
+        loadFailed: '取得備份狀態失敗',
+        saveFailed: '儲存備份設定失敗',
+        saved: '備份設定已儲存',
+        backupStarted: '備份已開始，可能需要幾分鐘。',
+        backupFailed: '啟動備份失敗',
+        deleted: '備份已刪除',
+        deleteFailed: '刪除備份失敗',
+        restoreStarted: '回滾已開始，正在等待服務恢復……',
+        restoreDone: '回滾完成',
+        restoreFailed: '回滾失敗',
+        restoreUnknown: '回滾結果未知，請檢查 agent 日誌並人工核對資料庫。',
+        restoringBanner: '正在從 {name} 回滾，服務會中斷。',
+        busyBanner: '備份服務忙碌中：{stage}'
+      }
+    },
     globalSettings: {
       title: '系統設定',
       description: '平台級運行時設定，儲存後立即對所有空間生效。僅系統管理員可見可改。',
@@ -611,6 +699,10 @@ export default {
         }
       },
       sections: {
+        database: {
+          title: '資料庫管理',
+          description: '資料庫定時備份、保留策略、回滾與備份記錄。備份檔存放在部署主機；回滾會讓服務短暫中斷。'
+        },
         other: {
           title: '其他設定',
           description: '當前部署中未歸入標準分組的設定項。'

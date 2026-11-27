@@ -103,6 +103,94 @@ export default {
     graphDatabaseEngineLabel: '图数据库引擎',
     graphDatabaseEngineDescription: '当前使用的图数据库引擎',
     unknown: '未知',
+    databaseBackup: {
+      config: {
+        title: '定时备份',
+        dirty: '有未保存的修改',
+        enabled: '启用数据库定时备份',
+        enabledHint: '按下面的周期在宿主 release-agent 上执行 pg_dump。备份文件保存在部署宿主机上，不在 app 容器内。',
+        mode: '调度方式',
+        modeHint: '每天固定时间执行，或按固定间隔小时数执行。间隔模式的锚点是上一次「定时备份成功」的时间。',
+        modeDaily: '每天固定时间',
+        modeInterval: '每隔 N 小时',
+        dailyTime: '备份时间（HH:MM）',
+        dailyTimeHint: '服务器本地时区，24 小时制，例如 02:30。',
+        dailyTimeInvalid: '时间格式非法，请使用 HH:MM（00:00-23:59）。',
+        interval: '间隔小时数',
+        intervalHint: '取值 1-8760 小时。手动备份不会重置该间隔。',
+        intervalInvalid: '间隔必须在 1-8760 小时之间。',
+        maxKeep: '最大保留份数',
+        maxKeepHint: '每次备份成功后自动删除最旧的文件；发布流程生成的 pre-<sha7> 备份同样计入份数。',
+        maxKeepInvalid: '保留份数必须在 1-365 之间。',
+        nextRun: '下次执行',
+        nextRunDisabled: '未启用',
+        nextRunSoon: '启用后 1 分钟内执行',
+        save: '保存设置'
+      },
+      actions: {
+        refresh: '刷新',
+        backupNow: '立即备份'
+      },
+      files: {
+        title: '备份文件',
+        filename: '文件名',
+        size: '大小',
+        createdAt: '创建时间',
+        trigger: '来源',
+        actions: '操作',
+        empty: '暂无备份文件。',
+        restore: '回滚',
+        delete: '删除',
+        deleteConfirm: '确认删除这个备份文件？删除后不可恢复。'
+      },
+      runs: {
+        title: '任务记录',
+        time: '开始时间',
+        type: '类型',
+        status: '状态',
+        detail: '详情',
+        empty: '暂无备份任务。'
+      },
+      trigger: {
+        manual: '手动',
+        scheduled: '定时',
+        restore: '回滚',
+        unknown: '未知',
+        preRelease: '发布前自动备份'
+      },
+      status: {
+        success: '成功',
+        running: '执行中',
+        failed: '失败',
+        unknown: '未知'
+      },
+      restore: {
+        title: '从备份回滚数据库',
+        confirm: '确认回滚',
+        cancel: '取消',
+        warning: '此操作会替换当前数据库，服务将中断数十秒。',
+        point1: '停止 app 容器并断开所有数据库连接。',
+        point2: '把备份导入新库后换名替换现库，旧库保留为 <db>_prev_<时间戳> 以便兜底。',
+        point3: '重启 app 并等待健康检查。备份时间点之后的写入会丢失。',
+        target: '目标文件',
+        ack: '我已了解：服务会中断，且备份之后的数据会丢失。'
+      },
+      message: {
+        loadFailed: '获取备份状态失败',
+        saveFailed: '保存备份设置失败',
+        saved: '备份设置已保存',
+        backupStarted: '备份已开始，可能需要几分钟。',
+        backupFailed: '启动备份失败',
+        deleted: '备份已删除',
+        deleteFailed: '删除备份失败',
+        restoreStarted: '回滚已开始，正在等待服务恢复……',
+        restoreDone: '回滚完成',
+        restoreFailed: '回滚失败',
+        restoreUnknown: '回滚结果未知，请检查 agent 日志并人工核对数据库。',
+        restoringBanner: '正在从 {name} 回滚，服务会中断。',
+        busyBanner: '备份服务忙碌中：{stage}'
+      }
+    },
     globalSettings: {
       title: '系统设置',
       description: '平台级运行时配置，保存后立即对所有空间生效。仅系统管理员可见可改。',
@@ -611,6 +699,10 @@ export default {
         }
       },
       sections: {
+        database: {
+          title: '数据库管理',
+          description: '数据库定时备份、保留策略、回滚与备份记录。备份文件存放在部署宿主机；回滚会让服务短暂中断。'
+        },
         other: {
           title: '其他配置',
           description: '当前部署中未归入标准分组的配置项。'
