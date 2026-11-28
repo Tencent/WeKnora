@@ -139,12 +139,12 @@ func (s *mcpServiceService) UpdateMCPService(
 		return fmt.Errorf("failed to get MCP service: %w", err)
 	}
 	if existing == nil {
-		return fmt.Errorf("MCP service not found")
+		return types.ErrMCPServiceNotFound
 	}
 
 	// Builtin MCP services cannot be updated
 	if existing.IsBuiltin {
-		return fmt.Errorf("builtin MCP services cannot be updated")
+		return types.ErrMCPServiceBuiltin
 	}
 	// The repository rejects the write if the row changes after this read, so
 	// matching here ties the whole update to the version the caller edited.
@@ -357,7 +357,7 @@ func (s *mcpServiceService) DeleteMCPService(ctx context.Context, tenantID uint6
 
 	// Builtin MCP services cannot be deleted
 	if existing.IsBuiltin {
-		return fmt.Errorf("builtin MCP services cannot be deleted")
+		return types.ErrMCPServiceBuiltin
 	}
 
 	// Close client connection
