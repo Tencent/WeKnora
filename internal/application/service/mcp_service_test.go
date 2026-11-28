@@ -658,3 +658,50 @@ func TestUpdateMCPService_ClientIDChangeRebuildsConnections(t *testing.T) {
 	_, ok = svc.mcpManager.GetClient("svc")
 	assert.False(t, ok, "a new client_id rebuilds the connection")
 }
+
+// ---- Update / Delete: builtin refusal and not-found sentinels ----
+
+func TestUpdateMCPService_RejectsBuiltin(t *testing.T) {
+	ctx := context.Background()
+	svc, repo := newTestService()
+	id := seedService(t, repo, "", "")
+	repo.store[id].IsBuiltin = true
+	original := repo.store[id].Name
+
+	err := svc.UpdateMCPService(ctx, &types.MCPService{
+		ID: id, TenantID: 1, Name: "should-not-stick",
+	}, map[string]bool{})
+	require.ErrorIs(t, err, types.ErrMCPServiceBuiltin)
+	assert.Equal(t, original, repo.store[id].Name)
+	assert.True(t, repo.store[id].IsBuiltin)
+}
+
+func TestDeleteMCPService_RejectsBuiltin(t *testing.T) {
+	ctx := context.Background()
+	svc, repo := newTestService()
+	id := seedService(t, repo, "", "")
+	repo.store[id].IsBuiltin = true
+
+	err := svc.DeleteMCPService(ctx, 1, id)
+	require.ErrorIs(t, err, types.ErrMCPServiceBuiltin)
+	_, ok := repo.store[id]
+	assert.True(t, ok, "builtin row must stay in the store")
+}
+
+func TestUpdateMCPService_NotFound(t *testing.T) {
+	ctx := context.Background()
+	svc, _ := newTestService()
+
+	err := svc.UpdateMCPService(ctx, &types.MCPService{
+		ID: "missing", TenantID: 1, Name: "x",
+	}, map[string]bool{})
+	require.ErrorIs(t, err, types.ErrMCPServiceNotFound)
+}
+
+func TestDeleteMCPService_NotFound(t *testing.T) {
+	ctx := context.Background()
+	svc, _ := newTestService()
+
+	err := svc.DeleteMCPService(ctx, 1, "missing")
+	require.ErrorIs(t, err, types.ErrMCPServiceNotFound)
+}
