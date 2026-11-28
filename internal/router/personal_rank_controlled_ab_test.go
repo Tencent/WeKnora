@@ -13,6 +13,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -34,11 +35,70 @@ import (
 	gormlog "gorm.io/gorm/logger"
 )
 
-type controlledRankDBLogger struct{ gormlog.Interface }
+type controlledSQLCounts struct {
+	mu      sync.Mutex
+	Queries map[string]int `json:"queries"`
+	Errors  int            `json:"errors"`
+	Total   int            `json:"total"`
+}
+
+func (c *controlledSQLCounts) reset() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.Queries, c.Errors, c.Total = map[string]int{}, 0, 0
+}
+
+func (c *controlledSQLCounts) record(sql string, err error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	category := "other"
+	lower := strings.ToLower(sql)
+	if strings.Contains(lower, "paradedb.score(") && strings.Contains(lower, "|||") {
+		category = "bm25"
+	} else if strings.Contains(lower, "<=>") {
+		category = "vector"
+	}
+	c.Queries[category]++
+	c.Total++
+	if err != nil {
+		c.Errors++
+	}
+}
+
+func TestControlledSQLTraceConcurrentCounts(t *testing.T) {
+	counts := &controlledSQLCounts{}
+	counts.reset()
+	var pending sync.WaitGroup
+	for i := 0; i < 100; i++ {
+		pending.Go(func() {
+			counts.record("SELECT paradedb.score(id) FROM embeddings WHERE content ||| ?", nil)
+			counts.record("SELECT embedding <=> ? FROM embeddings", context.DeadlineExceeded)
+			counts.record("SELECT id FROM knowledge_bases", nil)
+		})
+	}
+	pending.Wait()
+	if counts.Total != 300 || counts.Errors != 100 || counts.Queries["bm25"] != 100 ||
+		counts.Queries["vector"] != 100 || counts.Queries["other"] != 100 {
+		t.Fatal("concurrent completed-query counts were lost or misclassified")
+	}
+	counts.reset()
+	if counts.Total != 0 || counts.Errors != 0 || len(counts.Queries) != 0 {
+		t.Fatal("preflight counts were not excluded")
+	}
+}
+
+type controlledRankDBLogger struct {
+	gormlog.Interface
+	counts *controlledSQLCounts
+}
 
 func (l controlledRankDBLogger) Trace(
 	ctx context.Context, started time.Time, statement func() (string, int64), err error,
 ) {
+	if l.counts != nil {
+		sql, _ := statement()
+		l.counts.record(sql, err)
+	}
 	if err != nil {
 		state := "unknown"
 		if coded, ok := err.(interface{ SQLState() string }); ok {
@@ -62,6 +122,7 @@ func TestControlledPersonalRankAB(t *testing.T) {
 	var input struct {
 		DSN, Key, YAML, RuntimeSHA string
 		Comparison                 string
+		SQLTraceOnly               bool
 		Env                        map[string]string
 		ExpectedKBs                []string
 		ResultLimit                int
@@ -78,6 +139,9 @@ func TestControlledPersonalRankAB(t *testing.T) {
 	}
 	if input.Comparison != "ranking" && input.Comparison != "technical_api_routes" {
 		t.Fatal("unsupported controlled comparison")
+	}
+	if input.SQLTraceOnly && (input.Comparison != "ranking" || len(input.Cases) != 1) {
+		t.Fatal("SQL trace requires one unchanged Hybrid question per isolated invocation")
 	}
 	for _, item := range input.Cases {
 		if input.Comparison == "technical_api_routes" &&
@@ -136,8 +200,14 @@ func TestControlledPersonalRankAB(t *testing.T) {
 		cfg.PersonalMCP == nil || !cfg.PersonalMCP.Enabled || cfg.PersonalMCP.PolicyReference == "" {
 		t.Fatal("actual approved deployment MCP configuration required")
 	}
+	counts := &controlledSQLCounts{}
+	counts.reset()
+	var traceCounts *controlledSQLCounts
+	if input.SQLTraceOnly {
+		traceCounts = counts
+	}
 	db, err := gorm.Open(postgres.Open(input.DSN), &gorm.Config{
-		Logger: controlledRankDBLogger{gormlog.Default.LogMode(gormlog.Silent)},
+		Logger: controlledRankDBLogger{Interface: gormlog.Default.LogMode(gormlog.Silent), counts: traceCounts},
 	})
 	if err != nil {
 		t.Fatal("read-only database connection unavailable")
@@ -181,7 +251,14 @@ func TestControlledPersonalRankAB(t *testing.T) {
 		pgretrieve.NewPostgresRetrieveEngineRepository(db), types.PostgresRetrieverEngineType)) != nil {
 		t.Fatal("normal PostgreSQL engine initialization failed")
 	}
-	for _, candidate := range []bool{false, true} {
+	variants := []bool{false, true}
+	if input.SQLTraceOnly {
+		if !cfg.PersonalMCP.CompatibleGlobalRanks {
+			t.Fatal("current-configuration SQL trace requires the verified enabled ranking configuration")
+		}
+		variants = []bool{true}
+	}
+	for _, candidate := range variants {
 		if input.Comparison == "ranking" {
 			cfg.PersonalMCP.CompatibleGlobalRanks = candidate
 		} else {
@@ -267,6 +344,9 @@ func TestControlledPersonalRankAB(t *testing.T) {
 			"rpc_path": rpcPath,
 		})
 		fmt.Println("CONTROLLED_RANK_AB_PREFLIGHT:" + string(preflight))
+		if input.SQLTraceOnly {
+			counts.reset()
+		}
 		for _, question := range input.Cases {
 			started := time.Now()
 			tool := "search_knowledge"
@@ -309,6 +389,20 @@ func TestControlledPersonalRankAB(t *testing.T) {
 		}
 		if portal.ClosePortalCandidateWork() != nil {
 			t.Fatal("candidate work did not shut down cleanly")
+		}
+		if input.SQLTraceOnly {
+			counts.mu.Lock()
+			raw, marshalErr := json.Marshal(map[string]any{
+				"case": input.Cases[0].ID, "total_gorm_query_completions": counts.Total,
+				"categories": counts.Queries, "errors": counts.Errors,
+				"scope":    "one actual authenticated Hybrid handler invocation after preflight; includes canceled queries and natural candidate drain",
+				"excludes": "preflight, transaction/protocol internals, PostgreSQL internal operations, other production processes",
+			})
+			counts.mu.Unlock()
+			if marshalErr != nil {
+				t.Fatal("cannot encode SQL trace counts")
+			}
+			fmt.Println("CONTROLLED_SQL_TRACE_ROW:" + string(raw))
 		}
 	}
 }
