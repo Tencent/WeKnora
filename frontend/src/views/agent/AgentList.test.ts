@@ -5,6 +5,8 @@ import * as vue from 'vue'
 import * as pinia from 'pinia'
 import * as resourceCache from '../../stores/resourceCache'
 import * as localizedCache from '../../stores/localizedResourceCache'
+import * as organizationState from '../../stores/organizationState'
+import * as versionedRequest from '../../stores/versionedRequest'
 import type { ListCreatorFilter } from '../../stores/chatResources'
 import { agentChatKey } from '../../utils/agentQuickUse'
 import { useResourceChatLaunch } from '../../composables/useResourceChatLaunch'
@@ -14,7 +16,11 @@ import { change, fixture, flush } from '../../test-utils/vueFixture.ts'
 function setup(
   t: TestContext, initialScope = 'all', storedRecents: object[] = [],
   initialCreator: ListCreatorFilter = 'all',
-  options: { beforeAllAgents?: (locale: string) => Promise<void> | undefined; includeLocalInFilteredList?: boolean } = {},
+  options: {
+    beforeAllAgents?: (locale: string) => Promise<void> | undefined
+    beforeSharedAgents?: (locale: string) => Promise<void> | undefined
+    includeLocalInFilteredList?: boolean
+  } = {},
 ) {
   const f = fixture(t)
   const auth = { hasRole: () => true, effectiveTenantId: 7, user: { id: 'user' } }
@@ -25,17 +31,38 @@ function setup(
     '@/api/user-favorites': { listFavorites: async () => ({ data: [] }) },
     './preferenceStorage': { readUserId: () => auth.user.id, safeGetItem: storage.get.bind(storage), safeSetItem: storage.set.bind(storage) },
   })
-  const sharedAgents = vue.reactive([
-    { agent: { id: 'agent', name: 'Shared agent' }, source_tenant_id: 42, share_id: 's42' },
-    { agent: { id: 'agent', name: 'Other share' }, source_tenant_id: 43, share_id: 's43' },
-  ])
   const create = t.mock.fn(async (_body: unknown) => 'new-session')
   const open = t.mock.fn(async (_id: string, _context: string, _query: unknown) => true)
   const creator = vue.ref(initialCreator)
   const locale = vue.ref('en-US')
-  const orgStore = {
-    sharedAgents, sharedAgentsLoaded: true, async fetchOrganizations() {}, async fetchSharedAgents() {},
-  }
+  const root = pinia.createPinia()
+  t.after(() => pinia.disposePinia(root))
+  const sharedRequestLocales: string[] = []
+  const orgApi = f.evaluate(readFileSync(new URL('../../api/organization/index.ts', import.meta.url), 'utf8'), {
+    '@/utils/request': {
+      async get(path: string) {
+        if (path === '/api/v1/organizations') return { success: true, data: { organizations: [] } }
+        assert.equal(path, '/api/v1/shared-agents')
+        const language = locale.value
+        sharedRequestLocales.push(language)
+        await options.beforeSharedAgents?.(language)
+        const external = { id: 'external', name: language === 'en-US' ? 'Original' : '共享智能体' }
+        return {
+          success: true,
+          data: [
+            { agent: { id: 'agent', name: 'Shared agent' }, source_tenant_id: 42, share_id: 's42' },
+            { agent: { id: 'agent', name: 'Other share' }, source_tenant_id: 43, share_id: 's43' },
+            { agent: external, source_tenant_id: 42, share_id: 'external42' },
+          ],
+        }
+      },
+    },
+  })
+  const { useOrganizationStore } = f.evaluate(readFileSync(new URL('../../stores/organization.ts', import.meta.url), 'utf8'), {
+    vue, pinia, '@/api/organization': orgApi, '@/utils/request': { getCurrentLanguage: () => locale.value },
+    './versionedRequest': versionedRequest, './localizedResourceCache': localizedCache, './organizationState': organizationState,
+  })
+  const orgStore = useOrganizationStore(root)
   const fullRequestLocales: string[] = []
   const listAgents = t.mock.fn(async (params?: { creator?: ListCreatorFilter }) => {
     const language = locale.value
@@ -53,8 +80,6 @@ function setup(
     '@/stores/organization': { useOrganizationStore: () => orgStore },
     './resourceCache': resourceCache, './localizedResourceCache': localizedCache,
   })
-  const root = pinia.createPinia()
-  t.after(() => pinia.disposePinia(root))
   const chatResources = useChatResourcesStore(root)
   const fetchAgentsForList = t.mock.method(chatResources, 'fetchAgentsForList')
   const listOrganizationSharedAgents = t.mock.fn(async (_orgId: string) => ({
@@ -87,7 +112,7 @@ function setup(
   })
   return {
     ...f, ...mount(), mount, fetchAgentsForList, listOrganizationSharedAgents, create, open,
-    sharedAgents, storage, creator, locale, listAgents, chatResources, fullRequestLocales,
+    orgStore, storage, creator, locale, listAgents, chatResources, fullRequestLocales, sharedRequestLocales,
   }
 }
 
@@ -169,7 +194,7 @@ test('the original create entry opens the configuration form directly', async t 
 })
 
 test('recent cards reopen the exact Agent even when local and shared IDs collide', async t => {
-  const { vm, create, open, sharedAgents } = setup(t, 'recents', [{ type: 'agent', id: 'agent', ts: 1 }])
+  const { vm, create, open, orgStore } = setup(t, 'recents', [{ type: 'agent', id: 'agent', ts: 1 }])
   await flush()
   const sources = () => Array.from(vm.recentsAgentList, (card: any) => vm.cardAgentIdentity(card).sourceTenantId)
   assert.deepEqual(sources(), [null]) // Old ID-only entries retain local-first lookup.
@@ -187,18 +212,17 @@ test('recent cards reopen the exact Agent even when local and shared IDs collide
     })
     assert.deepEqual(JSON.parse(JSON.stringify(query)), { agent_id: 'agent', ...(source && { source_tenant_id: source }) })
   }
-  sharedAgents.splice(1, 1)
+  orgStore.sharedAgents.splice(1, 1)
   assert.deepEqual(sources(), [null, '42'])
   assert.equal(vm.agentRecentsCount, 2)
 })
 
 test('a legacy shared-only recent keeps its source when another Agent with that ID is visited', async t => {
-  const { vm, sharedAgents } = setup(t, 'recents', [{ type: 'agent', id: 'external', ts: 1 }])
-  sharedAgents.push({ agent: { id: 'external', name: 'Original' }, source_tenant_id: 42, share_id: 'original' })
+  const { vm, orgStore } = setup(t, 'recents', [{ type: 'agent', id: 'external', ts: 1 }])
   await flush()
   assert.equal(vm.cardAgentIdentity(vm.recentsAgentList[0]).sourceTenantId, '42')
   const other = { agent: { id: 'external', name: 'Second' }, source_tenant_id: 43, share_id: 'other' }
-  sharedAgents.push(other)
+  orgStore.sharedAgents.push(other)
   vm.handleSpaceAgentCardClick(other)
   assert.deepEqual(Array.from(vm.recentsAgentList, (card: any) => vm.cardAgentIdentity(card).sourceTenantId), ['43', '42'])
 })
@@ -270,4 +294,86 @@ test('returning to filtered recents after a language change loads the current fu
   assert.equal(vm.agents.length, 1)
   assert.equal(f.creator.value, 'mine')
   assert.deepEqual(sources(vm), ['43', null])
+})
+
+for (const remount of ['before', 'after'] as const) {
+  test(`filtered recents remounted ${remount} the old shared refresh settles use the new language`, async t => {
+    let releaseEnglish!: () => void
+    let releaseChinese!: () => void
+    const englishRefresh = new Promise<void>(resolve => { releaseEnglish = resolve })
+    const chineseRefresh = new Promise<void>(resolve => { releaseChinese = resolve })
+    let holdRefresh = false
+    const f = setup(t, 'recents', [
+      { type: 'agent', id: 'agent', ts: 1 },
+      { type: 'agent', id: 'external', ts: 2 },
+    ], 'mine', {
+      includeLocalInFilteredList: true,
+      beforeSharedAgents(language) {
+        if (language === 'zh-CN') return chineseRefresh
+        if (holdRefresh) return englishRefresh
+      },
+    })
+    await flush()
+    assert.equal(f.orgStore.sharedAgentsLoaded, true)
+    assert.equal(f.vm.recentsAgentList.length, 2)
+    const englishSnapshot = f.orgStore.sharedAgents
+    f.close()
+    holdRefresh = true
+    const oldRefresh = f.orgStore.fetchSharedAgents({ force: true })
+    f.locale.value = 'zh-CN'
+    await flush()
+    assert.equal(f.orgStore.sharedAgentsLoaded, false)
+    let page = remount === 'before' ? f.mount() : undefined
+    await flush()
+    assert.deepEqual(f.sharedRequestLocales, ['en-US', 'en-US'])
+
+    releaseEnglish()
+    await oldRefresh
+    await flush()
+    assert.deepEqual(f.sharedRequestLocales, ['en-US', 'en-US', 'zh-CN'])
+    assert.equal(f.orgStore.sharedAgentsLoaded, false)
+    assert.equal(f.orgStore.sharedAgents, englishSnapshot)
+    page ??= f.mount()
+    await flush()
+    assert.equal(page.vm.recentsAgentList.some((card: any) => card.id === 'external'), false)
+
+    releaseChinese()
+    await flush()
+    const { vm } = page
+    assert.deepEqual(f.sharedRequestLocales, ['en-US', 'en-US', 'zh-CN'])
+    assert.deepEqual(f.fullRequestLocales, ['en-US', 'zh-CN'])
+    assert.equal(f.orgStore.sharedAgentsLoaded, true)
+    assert.equal(f.creator.value, 'mine')
+    assert.deepEqual(Array.from(vm.agents, (card: any) => card.name), ['本地智能体'])
+    assert.deepEqual(Array.from(vm.recentsAgentList, (card: any) => [card.name, vm.cardAgentIdentity(card).sourceTenantId]), [
+      ['共享智能体', '42'], ['本地智能体', null],
+    ])
+    await vm.quickUse.start(vm.cardAgentIdentity(vm.recentsAgentList[0]))
+    assert.equal((f.create.mock.calls[0].arguments[0] as any).initial_agent.agent_source_tenant_id, 42)
+  })
+}
+
+test('an unavailable shared index still allows local-first recovery from the full local index', async t => {
+  const f = setup(t, 'recents', [
+    { type: 'agent', id: 'agent', ts: 1 },
+    { type: 'agent', id: 'external', ts: 2 },
+  ], 'mine', {
+    includeLocalInFilteredList: true,
+    beforeSharedAgents: language => language === 'zh-CN' ? Promise.reject(new Error('Unavailable')) : undefined,
+  })
+  await flush()
+  f.close()
+  f.locale.value = 'zh-CN'
+  await flush()
+  const { vm } = f.mount()
+  await flush()
+  assert.equal(f.chatResources.isLoaded('agents'), true)
+  assert.equal(f.orgStore.sharedAgentsLoaded, false)
+  assert.equal(f.creator.value, 'mine')
+  assert.deepEqual(Array.from(vm.recentsAgentList, (card: any) => [card.id, vm.cardAgentIdentity(card).sourceTenantId]), [
+    ['agent', null],
+  ])
+  await vm.quickUse.start(vm.cardAgentIdentity(vm.recentsAgentList[0]))
+  const records = JSON.parse(f.storage.get('WeKnora_user_t7_resource_recents')!)
+  assert.deepEqual(records.find((entry: any) => entry.ts === 1), { type: 'agent', id: 'agent', ts: 1 })
 })

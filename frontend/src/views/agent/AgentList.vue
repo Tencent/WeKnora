@@ -942,8 +942,9 @@ const favoritesAgentList = computed(() => pins.favorites.value
 // Only the unfiltered workspace snapshot can identify an ID-only recent.
 const legacyAgentSources = computed(() => {
   const sources = new Map<string, string | null>()
-  if (!chatResources.isLoaded('agents') || !orgStore.sharedAgentsLoaded) return sources
+  if (!chatResources.isLoaded('agents')) return sources
   for (const agent of chatResources.agents) sources.set(agent.id, null)
+  if (!orgStore.sharedAgentsLoaded) return sources
   for (const shared of sharedAgents.value) {
     if (shared.agent && !sources.has(shared.agent.id)) sources.set(shared.agent.id, String(shared.source_tenant_id))
   }
@@ -1301,7 +1302,8 @@ function cardAgentIdentity(agent: AgentWithUI | DisplayAgent): AgentChatIdentity
 }
 
 function touchAgentRecent(identity: AgentChatIdentity) {
-  pins.touchRecent('agent', identity.id, identity.sourceTenantId, legacyAgentSources.value.get(identity.id))
+  const legacySource = orgStore.sharedAgentsLoaded ? legacyAgentSources.value.get(identity.id) : undefined
+  pins.touchRecent('agent', identity.id, identity.sourceTenantId, legacySource)
 }
 
 function sharedCardIdentity(shared: SharedAgentInfo | OrganizationSharedAgentItem): AgentChatIdentity {

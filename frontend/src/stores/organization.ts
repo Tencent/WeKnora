@@ -474,35 +474,30 @@ export const useOrganizationStore = defineStore('organization', () => {
       return { response, locale }
     },
     ({ response, locale }) => {
-      if (response.success && response.data) {
+      if (locale === getCurrentLanguage() && response.success && response.data) {
         sharedAgents.value = response.data.filter(s => s.agent != null)
         sharedAgentsLoadedLocale.value = locale
       }
     }
   )
 
+  function sharedAgentsNeedLocalizedRefetch(locale: string) {
+    return shouldForceLocalizedRefetch(sharedAgentsRequest.hasInFlightRequest(), sharedAgentsInflightLocale, locale)
+  }
+
   watch(
     () => getCurrentLanguage(),
     (locale) => {
-      if (sharedAgentsLoadedLocale.value && sharedAgentsLoadedLocale.value !== locale) {
-        sharedAgentsRequest.invalidate()
-        sharedAgentsLoadedLocale.value = ''
-        sharedAgentsInflightLocale = ''
+      if (sharedAgentsLoadedLocale.value !== locale) sharedAgentsLoadedLocale.value = ''
+      // Keep the in-flight locale so other readers join the same queued refresh.
+      if (sharedAgentsNeedLocalizedRefetch(locale)) {
+        void sharedAgentsRequest.fetch(true).catch(() => {})
       }
     },
   )
 
   async function fetchSharedAgents(options?: { force?: boolean }) {
-    const locale = getCurrentLanguage()
-    const force = options?.force ?? false
-    // 飞行中的请求是用另一种语言发起的：不能复用它，排在它后面再发一次。
-    const mustForce =
-      force ||
-      shouldForceLocalizedRefetch(
-        sharedAgentsRequest.hasInFlightRequest(),
-        sharedAgentsInflightLocale,
-        locale,
-      )
+    const mustForce = options?.force || sharedAgentsNeedLocalizedRefetch(getCurrentLanguage())
     await sharedAgentsRequest.fetch(mustForce)
     return sharedAgents.value
   }
@@ -540,7 +535,6 @@ export const useOrganizationStore = defineStore('organization', () => {
     if (options.sharedAgents) {
       sharedAgentsRequest.invalidate()
       sharedAgentsLoadedLocale.value = ''
-      sharedAgentsInflightLocale = ''
     }
     if (options.searchableOrganizations) {
       invalidateSearchableOrganizations(options.excludeSearchableOrganizationId)
