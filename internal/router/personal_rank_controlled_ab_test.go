@@ -417,12 +417,16 @@ func TestControlledPersonalRankAB(t *testing.T) {
 				"case": input.Cases[0].ID, "total_gorm_query_completions": counts.Total,
 				"categories": counts.Queries, "errors": counts.Errors,
 				"pgx_driver": driverSnapshot,
-				"driver_definition": "pgx Query/QueryRow/Exec calls; CommandTag confirms server CommandComplete, " +
-					"PgError confirms a server error response; other cancellations/errors do not prove wire delivery or execution. " +
-					"No SQL, arguments or error text retained; driver preparation internals and PostgreSQL internal operations excluded.",
-				"transaction_return_definition": "Unpaired pgx commit/rollback starts are closed only after the actual " +
-					"stdlib transaction call returns. That return supplies its actual error, never an inferred server CommandTag.",
-				"scope":    "one authenticated Hybrid handler after preflight through explicit candidate cancellation and drain",
+				"driver_definition": "pgx Query/QueryRow/Exec calls; " +
+					"CommandTag confirms server CommandComplete, PgError confirms a server error response; " +
+					"other cancellations/errors do not prove wire delivery or execution. " +
+					"No SQL, arguments or error text retained; " +
+					"driver preparation internals and PostgreSQL internal operations excluded.",
+				"transaction_return_definition": "Unpaired pgx commit/rollback starts are closed only " +
+					"after the actual stdlib transaction call returns. That return supplies its actual error, " +
+					"never an inferred server CommandTag.",
+				"scope": "one authenticated Hybrid handler after preflight " +
+					"through explicit candidate cancellation and drain",
 				"excludes": "preflight, transaction/protocol internals, PostgreSQL internal operations, other production processes",
 			})
 			counts.mu.Unlock()

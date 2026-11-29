@@ -190,7 +190,10 @@ func (c *controlledDriverSQLCounts) snapshot() controlledDriverSnapshot {
 		result.Categories[category] = value
 	}
 	for span := range c.active {
-		result.Outstanding = append(result.Outstanding, controlledDriverOutstanding{Category: span.category, StatementSHA256: span.statementSHA256, Callers: append([]string(nil), span.callers...)})
+		result.Outstanding = append(result.Outstanding, controlledDriverOutstanding{
+			Category: span.category, StatementSHA256: span.statementSHA256,
+			Callers: append([]string(nil), span.callers...),
+		})
 	}
 	for digest, statement := range c.statements {
 		statement.Callers = append([]string(nil), statement.Callers...)
@@ -382,7 +385,8 @@ func TestControlledSQLDriverAcknowledgments(t *testing.T) {
 	result := c.snapshot()
 	if result.InFlight != 0 || result.InvalidEnd != 0 || result.Categories["bm25"].ServerCommandCompletions != 1 ||
 		result.Categories["vector"].UnconfirmedCancellations != 1 || result.Categories["other"].Calls != 4 ||
-		result.Categories["other"].ServerErrorResponses != 1 || result.Categories["other"].ServerCommandCompletions != 1 ||
+		result.Categories["other"].ServerErrorResponses != 1 ||
+		result.Categories["other"].ServerCommandCompletions != 1 ||
 		result.Categories["other"].NoCommandTagNoError != 1 || result.Categories["other"].UnconfirmedClientErrors != 1 {
 		t.Fatal("server acknowledgments, parameter isolation or uncertainty counts were misclassified")
 	}
