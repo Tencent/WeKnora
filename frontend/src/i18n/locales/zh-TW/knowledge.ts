@@ -1007,6 +1007,16 @@ export default {
     create: '新建知識庫',
     subtitle: '管理和組織您的知識庫，支援文件型和問答型知識庫',
     sharedToOrgs: '已共享給 {count} 個空間',
+    quickChat: {
+      start: '開始問答',
+      opening: '正在開啟…',
+      unconfigured: '請先設定知識庫所需的模型',
+      noChatModel: '請先為快速問答設定可用的對話模型',
+      agentDisabled: '目前工作空間已停用快速問答',
+      agentOnly: '此知識庫只能透過共享智慧體使用',
+      unavailable: '知識庫不存在或您已無權存取',
+      retry: '開啟問答失敗，請重試',
+    },
     uninitializedBanner: '部分知識庫尚未初始化，需要先在設定中設定模型資訊才能新增知識文件',
     features: {
       knowledgeGraph: '知識圖譜',

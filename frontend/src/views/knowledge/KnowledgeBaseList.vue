@@ -1,5 +1,5 @@
 <template>
-  <div class="kb-list-container">
+  <div class="kb-list-container" :class="{ 'has-collapsed-sidebar': uiStore.sidebarCollapsed }">
     <div class="kb-list-content">
       <div class="header" style="--wails-draggable: drag">
         <div class="header-title" style="--wails-draggable: drag">
@@ -156,7 +156,7 @@
               'highlight-flash': highlightedKbId !== null && highlightedKbId === kb.id
             }"
               :ref="el => { if (highlightedKbId !== null && highlightedKbId === kb.id && el) highlightedCardRef = el as HTMLElement }"
-              role="link" tabindex="0" @keydown.enter.self.prevent="handleCardClick(kb)" @keydown.space.self.prevent="handleCardClick(kb)" @click="handleCardClick(kb)">
+              @click="handleCardClick(kb)">
               <!-- 行尾收藏操作，与更多菜单分开。 -->
               <button type="button" class="kb-favorite-star" :class="{ 'is-favorited': isKbFavorited(kb.id) }"
                 :aria-label="$t('listSpaceSidebar.favorites')" :aria-pressed="isKbFavorited(kb.id)" @click.stop="toggleFavoriteKb(kb.id, $event)">
@@ -165,9 +165,9 @@
               <!-- 卡片头部 -->
               <div class="card-header">
                 <KbTypeAvatar :type="kb.type" />
-                <span class="card-title" :title="kb.name">
+                <button type="button" class="card-title" :title="kb.name">
                   <span class="card-title-text">{{ kb.name }}</span>
-                </span>
+                </button>
                 <!-- The card menu always exists when the card is visible: pin
                      is now per-user and available to anyone who can see the KB
                      (backend route only requires KB read access). Settings /
@@ -253,10 +253,12 @@
                       </div>
                     </t-tooltip>
                   </div>
+                  <div v-if="!authStore.isLiteMode && showKbOriginBadge(kb)">
+                    <ResourceOriginBadge :variant="kbOriginVariant(kb)" :creator-name="kb.creator_name" />
+                  </div>
                 </div>
-                <div v-if="!authStore.isLiteMode && showKbOriginBadge(kb)" class="bottom-right">
-                  <ResourceOriginBadge :variant="kbOriginVariant(kb)" :creator-name="kb.creator_name" />
-                </div>
+                <KbQuickChatButton :busy="pendingKbId === kb.id" :blocked="Boolean(pendingKbId)"
+                  :reason="quickChatReason(kb)" @start="startQuickChat(kb.id)" />
               </div>
             </div>
 
@@ -264,7 +266,7 @@
             <div v-else v-show="!isKbSectionCollapsed(kbSectionOf(kb))" class="kb-card shared-kb-card" :class="{
               'kb-type-document': (kb.type || 'document') === 'document',
               'kb-type-faq': kb.type === 'faq'
-            }" role="link" tabindex="0" @keydown.enter.self.prevent="handleSharedKbClickFromAll(kb)" @keydown.space.self.prevent="handleSharedKbClickFromAll(kb)" @click="handleSharedKbClickFromAll(kb)">
+            }" @click="handleSharedKbClickFromAll(kb)">
               <button type="button" class="kb-favorite-star" :class="{ 'is-favorited': isKbFavorited(kb.id) }"
                 :aria-label="$t('listSpaceSidebar.favorites')" :aria-pressed="isKbFavorited(kb.id)" @click.stop="toggleFavoriteKb(kb.id, $event)">
                 <t-icon :name="isKbFavorited(kb.id) ? 'star-filled' : 'star'" size="14px" />
@@ -272,9 +274,9 @@
               <!-- 卡片头部 -->
               <div class="card-header">
                 <KbTypeAvatar :type="kb.type" />
-                <span class="card-title" :title="kb.name">
+                <button type="button" class="card-title" :title="kb.name">
                   <span class="card-title-text">{{ kb.name }}</span>
-                </span>
+                </button>
                 <t-tooltip :content="$t('knowledgeList.menu.viewDetails')" placement="top">
                   <button type="button" class="shared-detail-trigger" @click.stop="openSharedDetailFromAll(kb)"
                     :aria-label="$t('knowledgeList.menu.viewDetails')">
@@ -326,15 +328,17 @@
                       </div>
                     </t-tooltip>
                   </div>
+                  <div>
+                    <t-tooltip :content="kb.org_name" placement="top">
+                      <div class="org-source">
+                        <t-icon name="usergroup" class="org-source-icon" size="14px" aria-hidden="true" />
+                        <span>{{ kb.org_name }}</span>
+                      </div>
+                    </t-tooltip>
+                  </div>
                 </div>
-                <div class="bottom-right">
-                  <t-tooltip :content="kb.org_name" placement="top">
-                    <div class="org-source">
-                      <t-icon name="usergroup" class="org-source-icon" size="14px" aria-hidden="true" />
-                      <span>{{ kb.org_name }}</span>
-                    </div>
-                  </t-tooltip>
-                </div>
+                <KbQuickChatButton :busy="pendingKbId === kb.id" :blocked="Boolean(pendingKbId)"
+                  :reason="quickChatReason(kb)" @start="startQuickChat(kb.id)" />
               </div>
             </div>
           </template>
@@ -391,7 +395,7 @@
               'highlight-flash': highlightedKbId !== null && highlightedKbId === kb.id
             }"
               :ref="el => { if (highlightedKbId !== null && highlightedKbId === kb.id && el) highlightedCardRef = el as HTMLElement }"
-              role="link" tabindex="0" @keydown.enter.self.prevent="handleCardClick(kb)" @keydown.space.self.prevent="handleCardClick(kb)" @click="handleCardClick(kb)">
+              @click="handleCardClick(kb)">
               <button type="button" class="kb-favorite-star" :class="{ 'is-favorited': isKbFavorited(kb.id) }"
                 :aria-label="$t('listSpaceSidebar.favorites')" :aria-pressed="isKbFavorited(kb.id)" @click.stop="toggleFavoriteKb(kb.id, $event)">
                 <t-icon :name="isKbFavorited(kb.id) ? 'star-filled' : 'star'" size="14px" />
@@ -399,9 +403,9 @@
               <!-- 卡片头部 -->
               <div class="card-header">
                 <KbTypeAvatar :type="kb.type" />
-                <span class="card-title" :title="kb.name">
+                <button type="button" class="card-title" :title="kb.name">
                   <span class="card-title-text">{{ kb.name }}</span>
-                </span>
+                </button>
                 <!-- See the matching block in the "all" tab template for why
                      this is no longer gated by canManageKBCard. -->
                 <t-popup :visible="openKbMenuId === kb.id" @visible-change="(visible: boolean) => setOpenKbMenu(kb.id, visible)"
@@ -486,10 +490,12 @@
                       </div>
                     </t-tooltip>
                   </div>
+                  <div v-if="!authStore.isLiteMode && showKbOriginBadge(kb)">
+                    <ResourceOriginBadge :variant="kbOriginVariant(kb)" :creator-name="kb.creator_name" />
+                  </div>
                 </div>
-                <div v-if="!authStore.isLiteMode && showKbOriginBadge(kb)" class="bottom-right">
-                  <ResourceOriginBadge :variant="kbOriginVariant(kb)" :creator-name="kb.creator_name" />
-                </div>
+                <KbQuickChatButton :busy="pendingKbId === kb.id" :blocked="Boolean(pendingKbId)"
+                  :reason="quickChatReason(kb)" @start="startQuickChat(kb.id)" />
               </div>
             </div>
           </template>
@@ -548,13 +554,13 @@
             <div v-show="!isSpaceKbCollapsed(shared)" class="kb-card shared-kb-card" :class="{
               'kb-type-document': (shared.knowledge_base.type || 'document') === 'document',
               'kb-type-faq': shared.knowledge_base.type === 'faq'
-            }" role="link" tabindex="0" @keydown.enter.self.prevent="handleSharedKbClick(shared)" @keydown.space.self.prevent="handleSharedKbClick(shared)" @click="handleSharedKbClick(shared)">
+            }" @click="handleSharedKbClick(shared)">
               <!-- 卡片头部 -->
               <div class="card-header">
                 <KbTypeAvatar :type="shared.knowledge_base.type" />
-                <span class="card-title" :title="shared.knowledge_base.name">
+                <button type="button" class="card-title" :title="shared.knowledge_base.name">
                   <span class="card-title-text">{{ shared.knowledge_base.name }}</span>
-                </span>
+                </button>
                 <t-tooltip v-if="!shared.is_mine" :content="$t('knowledgeList.menu.viewDetails')" placement="top">
                   <button type="button" class="shared-detail-trigger" @click.stop="openSharedDetail(shared)"
                     :aria-label="$t('knowledgeList.menu.viewDetails')">
@@ -589,6 +595,8 @@
                     </div>
                   </div>
                 </div>
+                <KbQuickChatButton :busy="pendingKbId === shared.knowledge_base.id" :blocked="Boolean(pendingKbId)"
+                  :reason="quickChatReason(shared.knowledge_base, Boolean(shared.source_from_agent) && !kbResourceIndex.has(shared.knowledge_base.id))" @start="startQuickChat(shared.knowledge_base.id)" />
               </div>
             </div>
           </template>
@@ -718,8 +726,14 @@ import { MessagePlugin, Icon as TIcon } from 'tdesign-vue-next'
 import EmptyState from '@/components/EmptyState.vue'
 import ResourceIcon from '@/components/icons/ResourceIcon.vue'
 import { useConfirmDelete } from '@/components/settings/useConfirmDelete'
-import { deleteKnowledgeBase, duplicateKnowledgeBase, togglePinKnowledgeBase } from '@/api/knowledge-base'
-import { useChatResourcesStore } from '@/stores/chatResources'
+import { deleteKnowledgeBase, duplicateKnowledgeBase, getKnowledgeBaseById, togglePinKnowledgeBase } from '@/api/knowledge-base'
+import { useChatResourcesStore, isKbModelReady } from '@/stores/chatResources'
+import { createSessions } from '@/api/chat'
+import { BUILTIN_QUICK_ANSWER_ID } from '@/api/agent'
+import { agentHasConfiguredChatModel } from '@/utils/agent-readiness'
+import { useMenuStore } from '@/stores/menu'
+import { knowledgeBaseQuickChatContext, rememberKnowledgeBaseQuickChat, useKnowledgeBaseQuickChat } from '@/composables/useKnowledgeBaseQuickChat'
+import KbQuickChatButton from './components/KbQuickChatButton.vue'
 import { formatStringDate } from '@/utils/index'
 import { useUIStore } from '@/stores/ui'
 import { useAuthStore } from '@/stores/auth'
@@ -752,10 +766,11 @@ const router = useRouter()
 const route = useRoute()
 const uiStore = useUIStore()
 const authStore = useAuthStore()
-const { loaded: modelsReadyLoaded, isReadyForDocumentKb } = useTenantModelReadiness()
+const { loaded: modelsReadyLoaded, isReadyForDocumentKb, hasChat } = useTenantModelReadiness()
 const orgStore = useOrganizationStore()
 const chatResources = useChatResourcesStore()
 const { t } = useI18n()
+const menuStore = useMenuStore()
 const selectedResourceSort = ref<ResourceSortValue>(DEFAULT_RESOURCE_SORT)
 
 // 左侧空间选择：默认根据当前角色决定。
@@ -1480,15 +1495,77 @@ const requestDelete = (kb: KB) => {
   })
 }
 
-const isInitialized = (kb: KB) => {
-  // LLM (summary) model is always required
-  if (!kb.summary_model_id || kb.summary_model_id === '') return false
-  // Embedding model only required when RAG indexing is enabled (vector or keyword)
-  const strategy = (kb as any).indexing_strategy
-  const needsEmbedding = !strategy || strategy.vector_enabled || strategy.keyword_enabled
-  if (needsEmbedding && (!kb.embedding_model_id || kb.embedding_model_id === '')) return false
-  return true
+const isInitialized = isKbModelReady
+
+const quickChatContext = () => knowledgeBaseQuickChatContext(authStore.user?.id, authStore.effectiveTenantId)
+const quickChatAgentDisabled = () => chatResources.disabledOwnAgentIds.includes(BUILTIN_QUICK_ANSWER_ID)
+const quickChatModelConfigured = () => {
+  const agent = chatResources.agents.find(item => item.id === BUILTIN_QUICK_ANSWER_ID)
+  return agentHasConfiguredChatModel(agent?.config, chatResources.allModels)
 }
+
+const quickChatReason = (kb: Parameters<typeof isInitialized>[0], agentOnly = false) => {
+  if (agentOnly) return t('knowledgeList.quickChat.agentOnly')
+  if (!isInitialized(kb)) return t('knowledgeList.quickChat.unconfigured')
+  if (quickChatAgentDisabled()) return t('knowledgeList.quickChat.agentDisabled')
+  if (modelsReadyLoaded.value && chatResources.isLoaded('models')
+    && (!hasChat.value || (chatResources.isLoaded('agents') && !quickChatModelConfigured()))) {
+    return t('knowledgeList.quickChat.noChatModel')
+  }
+}
+
+const { pendingKbId, start: startQuickChat } = useKnowledgeBaseQuickChat({
+  context: quickChatContext,
+  async validate(kbId) {
+    try {
+      const [response] = await Promise.all([
+        getKnowledgeBaseById(kbId),
+        chatResources.ensureAgents(),
+        chatResources.ensureModels(),
+      ])
+      const kb = response?.data
+      if (kb?.id !== kbId) return 'unavailable'
+      if (!isInitialized(kb)) return 'unconfigured'
+      if (quickChatAgentDisabled()) return 'agentDisabled'
+      if (!quickChatModelConfigured()) return 'noChatModel'
+    } catch (error) {
+      const status = (error as { status?: number })?.status
+      if (status === 403 || status === 404) return 'unavailable'
+      throw error
+    }
+  },
+  async create() {
+    const response = await createSessions()
+    const id = response?.data?.id
+    if (typeof id !== 'string' || !id) throw new Error('Missing session ID')
+    return id
+  },
+  async open(sessionId, kbId, context) {
+    rememberKnowledgeBaseQuickChat(sessionId, context, kbId)
+    const stopGuard = router.beforeResolve(to => {
+      if (to.name === 'chat' && to.params.chatid === sessionId && context !== quickChatContext()) return false
+    })
+    const failure = await router.push({ name: 'chat', params: { chatid: sessionId } }).finally(stopGuard)
+    const current = router.currentRoute.value
+    if (context !== quickChatContext()) return
+    if (failure || current.name !== 'chat' || current.params.chatid !== sessionId) {
+      throw new Error('Session navigation failed')
+    }
+
+    const now = new Date().toISOString()
+    menuStore.updataMenuChildren({
+      title: t('createChat.newSessionTitle'),
+      path: `chat/${sessionId}`,
+      id: sessionId,
+      isMore: false,
+      isNoTitle: true,
+      created_at: now,
+      updated_at: now,
+    })
+    pins.touchRecent('kb', kbId)
+  },
+  onError: error => MessagePlugin.error(t(`knowledgeList.quickChat.${error}`)),
+})
 
 const isWikiKb = (kb: unknown) =>
   !!(kb as { indexing_strategy?: { wiki_enabled?: boolean } } | null | undefined)?.indexing_strategy?.wiki_enabled
@@ -1601,6 +1678,12 @@ watch(keyword, () => { collapsedKbSections.value = new Set() })
   min-height: 0;
   height: 100%;
   display: flex;
+
+  @media (max-width: 599px) {
+    &.has-collapsed-sidebar {
+      max-width: calc(100dvw - var(--sidebar-width, 0px));
+    }
+  }
 }
 
 .kb-list-content { .resource-list-content(); }
@@ -1803,6 +1886,22 @@ watch(keyword, () => { collapsedKbSections.value = new Set() })
     :deep(.kb-type-avatar) { color: var(--td-text-color-primary); }
   }
 
+  .card-title {
+    appearance: none;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    font-family: inherit;
+    text-align: start;
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid var(--td-brand-color);
+      outline-offset: 2px;
+      border-radius: var(--app-radius-xs);
+    }
+  }
+
   .card-description {
     font-size: var(--app-text-md);
     line-height: 20px;
@@ -1876,18 +1975,6 @@ watch(keyword, () => { collapsedKbSections.value = new Set() })
   gap: 8px;
   flex: 1;
   min-width: 0;
-}
-
-.bottom-right {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-
-  .card-time {
-    font-size: var(--app-text-sm);
-    color: var(--td-text-color-placeholder);
-  }
 }
 
 .feature-badge {

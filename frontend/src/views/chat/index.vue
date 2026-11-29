@@ -260,6 +260,9 @@ import { persistedAssistantId, previewSteerMessage, discardSteerPreview, reconci
 import { resumeSuspendedRunKey } from '@/utils/suspendedRun';
 import { useMenuStore } from '@/stores/menu';
 import { useSettingsStore } from '@/stores/settings';
+import { useAuthStore } from '@/stores/auth';
+import { BUILTIN_QUICK_ANSWER_ID } from '@/api/agent';
+import { forgetKnowledgeBaseQuickChat, knowledgeBaseQuickChatContext, readKnowledgeBaseQuickChat } from '@/composables/useKnowledgeBaseQuickChat';
 import { useBrowserConnectionStore } from '@/stores/browserConnection';
 import { MessagePlugin } from 'tdesign-vue-next';
 import { useI18n } from 'vue-i18n';
@@ -374,6 +377,9 @@ const attachStreamDebugToMessage = (message) => {
 const route = useRoute();
 const router = useRouter();
 const session_id = ref(props.session_id || route.params.chatid);
+const authStore = useAuthStore();
+const quickChatContext = () => knowledgeBaseQuickChatContext(authStore.user?.id, authStore.effectiveTenantId);
+let quickChatHydrated = false;
 watch(session_id, () => childTabs.reset(), { flush: 'sync' });
 const currentSession = ref(null);
 // A session ID can be revisited while requests from its previous visit are still pending.
@@ -454,14 +460,35 @@ const loadSessionAndHydrate = async (sid) => {
     if (!sid || props.embeddedMode) return;
     // Capture before awaiting: onMounted sends and clears firstQuery while this
     // request is in flight. A new session must retain the createChat draft.
-    const preserveDraft = Boolean(firstQuery.value);
+    const context = quickChatContext();
+    const kbId = readKnowledgeBaseQuickChat(sid, context);
+    const preserveDraft = Boolean(firstQuery.value) && !kbId;
     const version = chatLoadVersion;
     try {
         const sessionRes = await getSession(sid);
-        if (sessionRes?.data && version === chatLoadVersion && sid === session_id.value) {
-            currentSession.value = sessionRes.data;
+        if (sessionRes?.data && version === chatLoadVersion && sid === session_id.value && context === quickChatContext()) {
             const lastState = sessionRes.data.last_request_state;
-            useSettingsStoreInstance.hydrateSessionInputState(lastState, preserveDraft);
+            if (kbId && lastState) forgetKnowledgeBaseQuickChat(sid, context);
+            const applyQuickChatEntry = kbId && !lastState && !quickChatHydrated;
+            if (applyQuickChatEntry) {
+                quickChatHydrated = true;
+                useSettingsStoreInstance.hydrateSessionInputState({
+                    agent_id: BUILTIN_QUICK_ANSWER_ID,
+                    agent_enabled: false,
+                    model_id: '',
+                    knowledge_base_ids: [kbId],
+                    web_search_enabled: false,
+                });
+            } else {
+                useSettingsStoreInstance.hydrateSessionInputState(lastState, preserveDraft);
+            }
+            currentSession.value = sessionRes.data;
+            if (!historyLoading.value) debouncedFetchSuggestions();
+            if (applyQuickChatEntry) {
+                void nextTick(() => {
+                    if (version === chatLoadVersion && sid === session_id.value) inputFieldRef.value?.focusInput();
+                });
+            }
         }
     } catch (error) {
         if (version !== chatLoadVersion || sid !== session_id.value) return;
@@ -834,7 +861,7 @@ const cancelSuggestedQuestionsFetch = () => {
 };
 
 const fetchSuggestedQuestionsIfNeeded = async () => {
-    if (props.embeddedMode) return;
+    if (props.embeddedMode || !currentSession.value) return;
     // 初始历史尚未拉完时不能判断是否有消息，避免有历史的会话误请求推荐问法
     if (historyLoading.value || messagesList.length > 0) {
         if (messagesList.length > 0) {
@@ -991,6 +1018,7 @@ watch([() => route.params], async (newvalue) => {
         steerQueue.value = [];
         session_id.value = newvalue[0].chatid;
         currentSession.value = null;
+        quickChatHydrated = false;
         const version = ++chatLoadVersion;
         const sid = session_id.value;
         clearCitationChunkCache();
@@ -1940,6 +1968,9 @@ const handleSessionMutation = (event) => {
 onBeforeMount(async () => {
     // 嵌入式的 agent / 知识库由宿主随请求传入，不能写进主对话的 settings store。
     if (props.embeddedMode) return;
+    if (readKnowledgeBaseQuickChat(session_id.value, quickChatContext()) && firstQuery.value) {
+        usemenuStore.changeFirstQuery('', [], '', [], []);
+    }
     // 若从智能体列表点击共享智能体进入，URL 带 agent_id 与 source_tenant_id，同步到 store
     const agentIdFromQuery = route.query.agent_id && String(route.query.agent_id);
     const sourceTenantIdFromQuery = route.query.source_tenant_id && String(route.query.source_tenant_id);

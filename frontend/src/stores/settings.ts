@@ -227,7 +227,8 @@ export const useSettingsStore = defineStore("settings", {
     updateConversationModels(models: Partial<ConversationModels>) {
       const current = this.settings.conversationModels || defaultSettings.conversationModels;
       this.settings.conversationModels = { ...current, ...models };
-      localStorage.setItem("WeKnora_settings", JSON.stringify(this.settings));
+      // Composer model initialization must not persist the restored session's sources.
+      if (!this._defaultsSnapshot) localStorage.setItem("WeKnora_settings", JSON.stringify(this.settings));
     },
     
     // 更新模型配置
@@ -567,6 +568,9 @@ export const useSettingsStore = defineStore("settings", {
         }
         if (typeof state.agent_id === "string" && state.agent_id) {
           this.settings.selectedAgentId = state.agent_id;
+          if (state.agent_id === BUILTIN_QUICK_ANSWER_ID) {
+            this.settings.selectedAgentSourceTenantId = null;
+          }
           // 上次记录是自有 agent 还是共享 agent，目前服务端不区分回传 sourceTenantId。
           // 与 selectAgent() 不同，这里**不**重置 KB/文件选择 —— 因为我们紧接着
           // 就要用 state 里的 KB/文件覆盖，不需要先清空再写。

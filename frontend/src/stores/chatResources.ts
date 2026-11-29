@@ -15,7 +15,11 @@ type ResourceKey = 'knowledgeBases' | 'agents' | 'models' | 'webSearchProviders'
 
 export type ListCreatorFilter = 'all' | 'mine' | 'others'
 
-function isKbModelReady(kb: any): boolean {
+export function isKbModelReady(kb: {
+  summary_model_id?: string
+  embedding_model_id?: string
+  indexing_strategy?: { vector_enabled?: boolean; keyword_enabled?: boolean }
+}): boolean {
   if (!kb.summary_model_id || kb.summary_model_id === '') return false
   const strategy = kb.indexing_strategy
   const needsEmbedding = !strategy || strategy.vector_enabled || strategy.keyword_enabled

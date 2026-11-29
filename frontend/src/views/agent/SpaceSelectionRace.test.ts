@@ -119,13 +119,17 @@ async function kbListSetup(t: TestContext, initialScope = 'mine') {
   })
   const page = f.component(new URL('../knowledge/KnowledgeBaseList.vue', import.meta.url), {
     ...commonDeps(scope),
+    '@/api/chat': {},
+    '@/api/agent': {},
+    '@/utils/agent-readiness': {},
+    '@/composables/useKnowledgeBaseQuickChat': { useKnowledgeBaseQuickChat: () => ({}) },
     '@/api/knowledge-base': {
       deleteKnowledgeBase: async () => {},
       duplicateKnowledgeBase: async () => {},
       togglePinKnowledgeBase: async () => {},
     },
     '@/api/organization': { listOrganizationSharedKnowledgeBases },
-    '@/stores/chatResources': {
+    '@/stores/chatResources': { isKbModelReady: () => true,
       useChatResourcesStore: () => ({
         fetchKnowledgeBasesForList: async () => [],
       }),

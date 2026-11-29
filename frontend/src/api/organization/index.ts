@@ -87,6 +87,9 @@ export interface SharedKnowledgeBase {
     name: string
     description: string
     type: string
+    summary_model_id?: string
+    embedding_model_id?: string
+    indexing_strategy?: { vector_enabled?: boolean; keyword_enabled?: boolean }
     knowledge_count?: number
     chunk_count?: number
     created_at?: string
