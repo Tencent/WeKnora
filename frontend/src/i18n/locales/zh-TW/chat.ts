@@ -126,6 +126,7 @@ export default {
     reconnectShort: '等待瀏覽器重連'
   },
   chat: {
+    sessionLoadFailed: '會話載入失敗，請重試。',
     memoryUsedCount: '本次使用了 {count} 條記憶',
     memoryForget: '刪除這條記憶',
     memoryForgotten: '已刪除這條記憶',

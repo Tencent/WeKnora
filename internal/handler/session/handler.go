@@ -24,15 +24,17 @@ type Handler struct {
 	browserSkill         *browserskill.Manager
 	messageService       interfaces.MessageService // Service for managing messages
 	suggestionService    interfaces.MessageSuggestionService
-	sessionService       interfaces.SessionService       // Service for managing sessions
-	streamManager        interfaces.StreamManager        // Manager for handling streaming responses
-	config               *config.Config                  // Application configuration
-	knowledgebaseService interfaces.KnowledgeBaseService // Service for managing knowledge bases
-	customAgentService   interfaces.CustomAgentService   // Service for managing custom agents
-	tenantService        interfaces.TenantService        // Service for loading tenant (shared agent context)
-	agentShareService    interfaces.AgentShareService    // Service for resolving shared agents (KB scope in retrieval)
-	kbShareService       interfaces.KBShareService       // Service for resolving shared KB permissions
-	fileService          interfaces.FileService          // Service for file storage (image uploads)
+	sessionService       interfaces.SessionService // Service for managing sessions
+	streamManager        interfaces.StreamManager  // Manager for handling streaming responses
+	config               *config.Config            // Application configuration
+	knowledgeService     interfaces.KnowledgeService
+	tagRepository        interfaces.KnowledgeTagRepository
+	knowledgebaseService interfaces.KnowledgeBaseService
+	customAgentService   interfaces.CustomAgentService // Service for managing custom agents
+	tenantService        interfaces.TenantService      // Service for loading tenant (shared agent context)
+	agentShareService    interfaces.AgentShareService  // Service for resolving shared agents (KB scope in retrieval)
+	kbShareService       interfaces.KBShareService     // Service for resolving shared KB permissions
+	fileService          interfaces.FileService        // Service for file storage (image uploads)
 	resourceCatalog      interfaces.ResourceCatalog
 	storageResolver      interfaces.StorageBackendResolver
 	modelService         interfaces.ModelService // Service for model management (VLM access)
@@ -93,6 +95,8 @@ func NewHandler(
 	streamManager interfaces.StreamManager,
 	config *config.Config,
 	knowledgebaseService interfaces.KnowledgeBaseService,
+	knowledgeService interfaces.KnowledgeService,
+	tagRepository interfaces.KnowledgeTagRepository,
 	customAgentService interfaces.CustomAgentService,
 	tenantService interfaces.TenantService,
 	agentShareService interfaces.AgentShareService,
@@ -130,6 +134,8 @@ func NewHandler(
 		streamManager:         streamManager,
 		config:                config,
 		knowledgebaseService:  knowledgebaseService,
+		knowledgeService:      knowledgeService,
+		tagRepository:         tagRepository,
 		customAgentService:    customAgentService,
 		tenantService:         tenantService,
 		agentShareService:     agentShareService,
@@ -210,7 +216,7 @@ func (h *Handler) CreateSession(c *gin.Context) {
 			_ = c.Error(errors.NewBadRequestError("initial_knowledge_base_id is only supported for ordinary sessions"))
 			return
 		}
-		if err := h.requireQuickChatKnowledgeBase(ctx, request.InitialKnowledgeBaseID); err != nil {
+		if _, err := h.quickChatKnowledgeBase(ctx, request.InitialKnowledgeBaseID); err != nil {
 			_ = c.Error(err)
 			return
 		}

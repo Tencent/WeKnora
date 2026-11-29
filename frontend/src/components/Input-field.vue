@@ -10,7 +10,7 @@ import { useBrowserConnectionStore } from '@/stores/browserConnection';
 import { useUIStore } from '@/stores/ui';
 import BrowserIcon from '@/components/icons/BrowserIcon.vue';
 import { useMenuStore } from '@/stores/menu';
-import { listKnowledgeBases, searchKnowledge, batchQueryKnowledge, listKnowledgeTags } from '@/api/knowledge-base';
+import { listKnowledgeBases, searchKnowledge, batchQueryKnowledge, listKnowledgeTags, listKnowledgeFiles } from '@/api/knowledge-base';
 import { listMCPServices, type MCPService } from '@/api/mcp-service';
 import { stopSession, transcribeVoice } from '@/api/chat';
 import type { SteerQueueItem } from '@/api/chat/steer';
@@ -653,7 +653,7 @@ const props = defineProps({
     default: false
   },
   initialQuickChat: Boolean,
-  initialKnowledgeBase: Object as PropType<BrowserKnowledgeBase>,
+  initialKnowledgeBase: Object as PropType<BrowserKnowledgeBase & { type?: 'document' | 'faq' }>,
   beforeSend: Function as PropType<() => Promise<boolean>>,
   sessionId: {
     type: String,
@@ -829,6 +829,7 @@ const allSelectedItems = computed(() => {
     return {
       ...f,
       type: 'file' as const,
+      kbId,
       isAgentConfigured: false,
       org_name
     };
@@ -1579,7 +1580,9 @@ const loadMentionItems = async (q: string, resetIndex = true, append = false) =>
       });
     }
 
-    if (hasAgentConfig.value) {
+    if (props.initialQuickChat) {
+      availableKbs = props.initialKnowledgeBase ? [props.initialKnowledgeBase] : [];
+    } else if (hasAgentConfig.value) {
       const kbMode = agentKBSelectionMode.value;
       // 共享智能体路径：`availableKbs` 已经来自 `listKnowledgeBases({agent_id})`,
       // 后端按 kb_selection_mode + allowed_tools 做过权威过滤；前端不再重复一遍。
@@ -1603,12 +1606,12 @@ const loadMentionItems = async (q: string, resetIndex = true, append = false) =>
     }
 
     // 非智能体场景不限制文件过滤；智能体场景按当前 availableKbs 的 ID 集合过滤文件
-    mentionAllowedKbIds.value = hasAgentConfig.value
+    mentionAllowedKbIds.value = props.initialQuickChat || hasAgentConfig.value
       ? new Set(availableKbs.map((kb: any) => String(kb.id)))
       : null;
 
     if (isStale()) return;
-    const canBrowseFiles = !hasAgentConfig.value || (agentKBSelectionMode.value !== 'none' && toolsConsumeFiles(agentAllowedTools.value));
+    const canBrowseFiles = props.initialQuickChat || !hasAgentConfig.value || (agentKBSelectionMode.value !== 'none' && toolsConsumeFiles(agentAllowedTools.value));
     mentionBrowserKbs.value = canBrowseFiles ? availableKbs.filter((kb: any) => !kb.type || kb.type === 'document')
       .map((kb: any) => ({ id: String(kb.id), name: kb.name, orgName: kb.org_name })) : [];
     const kbs = availableKbs.filter((kb: any) =>
@@ -1713,7 +1716,10 @@ const loadMentionItems = async (q: string, resetIndex = true, append = false) =>
   let fileItems: any[] = [];
   const kbModeAllowsFiles = !hasAgentConfig.value || agentKBSelectionMode.value !== 'none';
   const toolsAllowFiles = !hasAgentConfig.value || toolsConsumeFiles(agentAllowedTools.value);
-  const shouldLoadFiles = kbModeAllowsFiles && toolsAllowFiles;
+  const initialFileKb = props.initialQuickChat ? props.initialKnowledgeBase : undefined;
+  const shouldLoadFiles = props.initialQuickChat
+    ? Boolean(initialFileKb && initialFileKb.type !== 'faq')
+    : kbModeAllowsFiles && toolsAllowFiles;
 
   // 空关键词时显式请求最近文件；有关键词时返回匹配文件。
   // `recent=true` 只用于浏览态，避免其他搜索调用漏传关键词时静默退化为最近列表。
@@ -1728,13 +1734,21 @@ const loadMentionItems = async (q: string, resetIndex = true, append = false) =>
         ...(sourceTenantId && agentId ? { agent_id: agentId, agent_source_tenant_id: sourceTenantId } : {}),
         recent: !fileSearchKeyword,
       };
-      const res: any = await searchKnowledge(
-        fileSearchKeyword,
-        mentionOffset.value,
-        MENTION_PAGE_SIZE,
-        fileTypesParam,
-        searchOptions
-      );
+      const res: any = initialFileKb
+        ? await listKnowledgeFiles(initialFileKb.id, {
+            page: Math.floor(mentionOffset.value / MENTION_PAGE_SIZE) + 1,
+            page_size: MENTION_PAGE_SIZE,
+            keyword: fileSearchKeyword || undefined,
+            sort_by: 'updated_at',
+            sort_order: 'desc',
+          })
+        : await searchKnowledge(
+            fileSearchKeyword,
+            mentionOffset.value,
+            MENTION_PAGE_SIZE,
+            fileTypesParam,
+            searchOptions
+          );
       if (isStale()) return;
       console.log('[Mention] searchKnowledge response:', res);
       if (res.data && Array.isArray(res.data)) {
@@ -1768,7 +1782,7 @@ const loadMentionItems = async (q: string, resetIndex = true, append = false) =>
             id: f.id,
             name: f.title || f.file_name,
             type: 'file' as const,
-            kbName: f.knowledge_base_name || '',
+            kbName: f.knowledge_base_name || initialFileKb?.name || '',
             kbId: kbId || undefined,
             orgName: fileOrgName || undefined
           };
@@ -1782,8 +1796,8 @@ const loadMentionItems = async (q: string, resetIndex = true, append = false) =>
           }
         }
       }
-      mentionHasMore.value = res.has_more || false;
-      mentionOffset.value += fileItems.length;
+      mentionOffset.value += initialFileKb ? (res.data?.length || 0) : fileItems.length;
+      mentionHasMore.value = initialFileKb ? res.data.length > 0 && mentionOffset.value < res.total : (res.has_more || false);
     } catch (e) {
       if (isStale()) return;
       console.error('[Mention] searchKnowledge error:', e);
@@ -2029,6 +2043,13 @@ const triggerMention = () => {
 
 const onMentionSelect = (item: any) => {
   if (!showMention.value) return;
+  if (props.initialQuickChat && ['kb', 'file', 'tag'].includes(item.type)) {
+    const kbId = item.type === 'kb' ? item.id : item.kbId;
+    if (!props.initialKnowledgeBase || kbId !== props.initialKnowledgeBase.id) {
+      MessagePlugin.warning(t('knowledgeList.quickChat.referenceOutsideScope'));
+      return;
+    }
+  }
   if (item.type === 'kb') {
     settingsStore.addKnowledgeBase(item.id);
   } else if (item.type === 'file') {

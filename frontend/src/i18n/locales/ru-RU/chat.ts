@@ -126,6 +126,7 @@ export default {
     reconnectShort: 'Ожидание подключения'
   },
   chat: {
+    sessionLoadFailed: 'Не удалось загрузить диалог. Повторите попытку.',
     memoryUsedCount: 'Использовано записей памяти: {count}',
     memoryForget: 'Удалить эту запись',
     memoryForgotten: 'Запись удалена',

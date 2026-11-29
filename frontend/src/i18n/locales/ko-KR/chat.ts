@@ -126,6 +126,7 @@ export default {
     reconnectShort: '재연결 대기 중'
   },
   chat: {
+    sessionLoadFailed: '대화를 불러오지 못했습니다. 다시 시도하세요.',
     memoryUsedCount: '기억 {count}개를 참고했습니다',
     memoryForget: '이 기억 삭제',
     memoryForgotten: '기억을 삭제했습니다',

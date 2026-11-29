@@ -32,6 +32,8 @@ function fixture(
     quickChatKb?: string
     knowledgeBase?: (id: string) => Promise<any>
     disabledAgentIds?: string[]
+    files?: (query: string, kb: string) => Promise<any>
+    tags?: (kb: string, params: any) => Promise<any>
   } = {},
 ) {
   let change!: (value: { chatid: string }[]) => Promise<void>
@@ -51,6 +53,14 @@ function fixture(
     route: {},
     props: { embeddedMode: options.embedded ?? false },
     firstQuery: ref(''),
+    sessionLoadFailed: ref(false),
+    retryingSessionLoad: ref(false),
+    usemenuStore: { firstChatDrafts: new Map() },
+    cloneSettings: structuredClone,
+    batchQueryKnowledge: options.files,
+    listKnowledgeTags: options.tags,
+    uploadTemporaryAttachment: async (_id: string, file: { name: string }) => ({ data: { id: file.name, status: 'completed' } }),
+    fileToBase64: async () => 'data:image/png;base64,AA==',
     quickChatEntry: ref(null),
     quickChatContext: () => 'test-workspace',
     chatResources: { disabledOwnAgentIds: options.disabledAgentIds ?? [], ensureAgents: async () => {} },
@@ -87,6 +97,8 @@ function fixture(
         this.selectedAgentId = state?.agent_id ?? ''
       },
       restoreDefaultsIfSnapshotted() {},
+      snapshotAsDefaultsIfNeeded() {},
+      updateConversationModels() {},
     },
     cancelSuggestedQuestionsFetch() {},
     fetchSuggestedQuestionsIfNeeded() {},
@@ -160,7 +172,7 @@ function fixture(
     block('const handleSessionMutation = ', 'onBeforeMount(') +
     block('const sendMsg = ', '// Quietly recover') +
     block('const clearData = ', '</script>') +
-    '\nreturn { currentSession, loadSessionAndHydrate, getmsgList, afterHistory, hydrateSteerQueue, handleSessionMutation, sendMsg, retryQuickChatScope, validateQuickChatBeforeSend, clearData };'
+    '\nreturn { currentSession, loadSessionAndHydrate, getmsgList, afterHistory, hydrateSteerQueue, handleSessionMutation, sendMsg, retryQuickChatScope, validateQuickChatBeforeSend, enterLoadedSession, retrySessionEntry, clearData };'
   const page = new Function(...Object.keys(context), code)(...Object.values(context))
   afterHistory = page.afterHistory
   return {
@@ -347,11 +359,7 @@ test('current failures preserve the history cursor and a later retry can succeed
   )
 })
 
-test('current detail retains a new-chat draft and embedded detail skips global settings', async () => {
-  const f = fixture()
-  f.context.firstQuery.value = 'draft'
-  await f.page.loadSessionAndHydrate('A')
-  assert.deepEqual(f.hydrated, [['A', true]])
+test('embedded detail skips global settings', async () => {
   const embedded = fixture({ embedded: true })
   await embedded.page.loadSessionAndHydrate('A')
   await embedded.change('B')
@@ -614,4 +622,87 @@ test('a changed agent or broadened KB list cannot pass an initial Quick Answer s
   store.selectedAgentId = 'builtin-smart-reasoning'
   assert.equal(await f.page.validateQuickChatBeforeSend(), false)
   assert.deepEqual(f.streams, [])
+})
+
+
+test('ordinary first draft survives detail failure, a route switch and retry', async () => {
+  let canLoadDraftSession = false
+  const f = fixture({
+    session: async id => {
+      if (id === 'A' && !canLoadDraftSession) throw new Error('details temporarily unavailable')
+      return { data: { id, last_request_state: id === 'B' ? {} : undefined } }
+    },
+  })
+  const draft = {
+    query: 'Question kept after detail failure',
+    modelId: 'chosen-model',
+    mentionedItems: [{ id: 'file-1', type: 'file', kb_id: 'kb-1', name: 'reference.md' }],
+    imageFiles: [{ name: 'draft-image.png' }],
+    attachmentFiles: [{ name: 'notes.txt', file: { name: 'draft-doc' }, size: 9 }],
+    questionOrigin: { source: 'suggested_question' },
+    settings: { selectedKnowledgeBases: ['kb-1'], selectedFiles: ['file-1'] },
+  }
+  const drafts = f.context.usemenuStore.firstChatDrafts
+  drafts.set('A', draft)
+
+  await f.page.loadSessionAndHydrate('A')
+  f.page.enterLoadedSession('A')
+  assert.equal(f.context.sessionLoadFailed.value, true)
+  assert.equal(drafts.get('A'), draft)
+  await f.change('B')
+  assert.equal(f.context.sessionLoadFailed.value, false)
+  assert.equal(drafts.get('A'), draft)
+  assert.equal(f.streams.length, 0)
+  await f.change('A')
+  assert.equal(f.context.sessionLoadFailed.value, true)
+  assert.equal(f.streams.length, 0)
+
+  canLoadDraftSession = true
+  await f.page.retrySessionEntry()
+  await flush()
+  assert.equal(f.context.sessionLoadFailed.value, false)
+  assert.equal(drafts.has('A'), false)
+  assert.equal(f.streams.length, 1)
+  const sent = f.streams[0]
+  assert.equal(sent.session_id, 'A')
+  assert.equal(sent.query, draft.query)
+  assert.equal(sent.summary_model_id, draft.modelId)
+  assert.deepEqual(sent.knowledge_base_ids, ['kb-1'])
+  assert.deepEqual(sent.knowledge_ids, ['file-1'])
+  assert.deepEqual(sent.mentioned_items, draft.mentionedItems)
+  assert.deepEqual(sent.attachment_ids, ['draft-doc', 'draft-image.png'])
+  assert.deepEqual(sent.question_origin, draft.questionOrigin)
+})
+
+test('first Quick Answer only admits files and tags still belonging to the bound KB', async () => {
+  let fileOwner = 'other-kb'
+  let tagId = 'scoped-tag'
+  const f = fixture({
+    quickChatKb: 'scoped-kb',
+    session: async id => ({ data: { id } }),
+    files: async (query, kb) => {
+      assert.equal(kb, 'scoped-kb')
+      assert.deepEqual(new URLSearchParams(query).getAll('ids'), ['scoped-file'])
+      return { data: [{ id: 'scoped-file', knowledge_base_id: fileOwner }] }
+    },
+    tags: async (kb, params) => {
+      assert.equal(kb, 'scoped-kb')
+      return { data: { total: 51, data: [{ id: params.page === 1 ? 'older-tag' : tagId }] } }
+    },
+  })
+  await f.page.loadSessionAndHydrate('A')
+  const settings = f.context.useSettingsStoreInstance.settings
+  settings.selectedFiles = ['scoped-file']
+  settings.selectedTags = [{ id: 'scoped-tag', kbId: 'scoped-kb', name: 'Scope tag' }]
+  assert.equal(await f.page.validateQuickChatBeforeSend(), false)
+  assert.equal(f.context.quickChatEntry.value.error, 'knowledgeList.quickChat.referenceOutsideScope')
+
+  fileOwner = 'scoped-kb'
+  tagId = 'different-tag'
+  assert.equal(await f.page.validateQuickChatBeforeSend(), false)
+  assert.equal(f.context.quickChatEntry.value.error, 'knowledgeList.quickChat.referenceOutsideScope')
+
+  tagId = 'scoped-tag'
+  assert.equal(await f.page.validateQuickChatBeforeSend(), true)
+  assert.equal(f.context.quickChatEntry.value.error, '')
 })

@@ -717,6 +717,7 @@ export default {
     subtitle: 'Manage and organize your knowledge bases, supporting document-based and FAQ-based knowledge bases',
     sharedToOrgs: 'Shared to {count} space(s)',
     quickChat: {
+      referenceOutsideScope: 'First-question files and tags must belong to the knowledge base you started with.',
       sourceRequired: 'Select the knowledge base you started with before sending the first question.',
       start: 'Start Q&A',
       opening: 'Opening…',

@@ -299,7 +299,7 @@ func (h *Handler) parseQARequest(c *gin.Context, logPrefix string) (*qaRequestCo
 
 	// Merge @mentioned items into knowledge_base_ids and knowledge_ids
 	kbIDs, knowledgeIDs := mergeKnowledgeTargets(request.KnowledgeBaseIDs, request.KnowledgeIDs, request.MentionedItems)
-	if err := h.validateInitialQuickChatScope(ctx, session, &request, kbIDs); err != nil {
+	if err := h.validateInitialQuickChatScope(ctx, session, &request, kbIDs, knowledgeIDs); err != nil {
 		return nil, nil, err
 	}
 	if err := types.AuthorizeTenantAPIKeyKnowledgeTargets(ctx, kbIDs, knowledgeIDs); err != nil {
@@ -1403,15 +1403,6 @@ func (h *Handler) executeQA(reqCtx *qaRequestContext, mode qaMode, generateTitle
 	ctx := reqCtx.ctx
 	sessionID := reqCtx.sessionID
 
-	// Persist the input-bar state used for this request so reopening the
-	// session can rehydrate agent / model / KB / web-search / MCP selections.
-	// This is a pure UI memo (no behavioural effect) and runs in a goroutine
-	// to avoid adding a DB round-trip to TTFB. Use WithoutCancel so a fast
-	// client disconnect doesn't drop the write.
-	if reqCtx.resume == nil {
-		go h.persistLastRequestState(ctx, reqCtx, mode)
-	}
-
 	if mode == qaModeAgent {
 		if err := h.rejectIfOtherAgentRunLive(ctx, reqCtx); err != nil {
 			if reqCtx.c != nil && !reqCtx.skipSSE {
@@ -1513,6 +1504,8 @@ func (h *Handler) executeQA(reqCtx *qaRequestContext, mode qaMode, generateTitle
 		}
 		return
 	}
+
+	h.recordAcceptedTurnState(ctx, reqCtx, mode)
 
 	// Normal mode: register completion handler on EventAgentFinalAnswer
 	// (Agent mode handles completion in the defer block instead)
@@ -2077,10 +2070,21 @@ func (h *Handler) partitionReadyAttachments(ctx context.Context, tenantID uint64
 	return ready, skipped
 }
 
-// persistLastRequestState records the input-bar state the user just sent so
-// that reopening this session restores agent/model/KB/web-search/MCP picks.
-// Pure UI memo — failures are logged but never bubble up; the caller runs
-// this in a goroutine and is safe to discard the returned context.
+// recordAcceptedTurnState runs only after both messages are stored and a live
+// run has been published. The initial quick chat needs the state stored before
+// the response so a re-open can distinguish it from an unsent conversation.
+func (h *Handler) recordAcceptedTurnState(ctx context.Context, reqCtx *qaRequestContext, mode qaMode) {
+	if reqCtx.resume != nil {
+		return
+	}
+	if reqCtx.session != nil && reqCtx.session.InitialKnowledgeBaseID != "" && reqCtx.session.LastRequestState == nil {
+		h.persistLastRequestState(ctx, reqCtx, mode)
+		return
+	}
+	go h.persistLastRequestState(ctx, reqCtx, mode)
+}
+
+// persistLastRequestState records the input-bar state of an accepted turn.
 func (h *Handler) persistLastRequestState(parentCtx context.Context, reqCtx *qaRequestContext, mode qaMode) {
 	// Detach from the HTTP request lifetime: this write must survive both
 	// SSE disconnects and the parent gin context being released after the

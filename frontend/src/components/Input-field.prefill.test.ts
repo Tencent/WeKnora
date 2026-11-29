@@ -163,7 +163,7 @@ for (const path of ['/platform/creatChat', '/platform/creatChat?cmdk=travel', '/
     assert.deepEqual(f.settings.getSelectedKnowledgeBases(), ['search-kb'])
     assert.deepEqual(f.settings.getSelectedFiles(), ['search-file'])
     assert.deepEqual(f.settings.settings.selectedTags, [])
-    assert.equal(f.menu.firstQuery, '', 'prefilling must not queue an automatic send')
+    assert.equal(f.menu.firstChatDrafts.size, 0, 'prefilling must not queue an automatic send')
     assert.equal(f.embedded().query.value, 'Existing draft')
   })
 }

@@ -10,30 +10,30 @@ import (
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
-func (h *Handler) requireQuickChatKnowledgeBase(ctx context.Context, id string) error {
+func (h *Handler) quickChatKnowledgeBase(ctx context.Context, id string) (*types.KnowledgeBase, error) {
 	if err := types.AuthorizeTenantAPIKeyKnowledgeBases(ctx, id); err != nil {
-		return err
+		return nil, err
 	}
 	kb, err := h.knowledgebaseService.GetKnowledgeBaseByIDOnly(ctx, id)
 	if stderrors.Is(err, repository.ErrKnowledgeBaseNotFound) || (err == nil && kb == nil) {
-		return errors.NewNotFoundError("knowledge base not found")
+		return nil, errors.NewNotFoundError("knowledge base not found")
 	}
 	if err != nil {
-		return errors.NewInternalServerError("could not load the initial knowledge base")
+		return nil, errors.NewInternalServerError("could not load the initial knowledge base")
 	}
 	allowed, err := access.NewKBPermissions(ctx, h.kbShareService).Check(id, kb.TenantID, types.OrgRoleViewer)
 	if err != nil {
-		return errors.NewInternalServerError("could not check access to the initial knowledge base")
+		return nil, errors.NewInternalServerError("could not check access to the initial knowledge base")
 	}
 	if !allowed {
-		return errors.NewForbiddenError("permission denied to access the initial knowledge base")
+		return nil, errors.NewForbiddenError("permission denied to access the initial knowledge base")
 	}
-	return nil
+	return kb, nil
 }
 
 // A stale client must not cause the first turn to fall back to an agent's
 // wider default KB scope. Subsequent turns use the ordinary chat contract.
-func (h *Handler) validateInitialQuickChatScope(ctx context.Context, session *types.Session, req *CreateKnowledgeQARequest, kbIDs []string) error {
+func (h *Handler) validateInitialQuickChatScope(ctx context.Context, session *types.Session, req *CreateKnowledgeQARequest, kbIDs, knowledgeIDs []string) error {
 	id := session.InitialKnowledgeBaseID
 	if id == "" || session.LastRequestState != nil {
 		return nil
@@ -42,5 +42,51 @@ func (h *Handler) validateInitialQuickChatScope(ctx context.Context, session *ty
 		len(kbIDs) != 1 || kbIDs[0] != id {
 		return errors.NewBadRequestError("the first question must use Quick Answer and the initial knowledge base")
 	}
-	return h.requireQuickChatKnowledgeBase(ctx, id)
+	kb, err := h.quickChatKnowledgeBase(ctx, id)
+	if err != nil {
+		return err
+	}
+	return h.validateInitialQuickChatReferences(ctx, kb, req, knowledgeIDs)
+}
+
+func (h *Handler) validateInitialQuickChatReferences(ctx context.Context, kb *types.KnowledgeBase, req *CreateKnowledgeQARequest, knowledgeIDs []string) error {
+	invalid := errors.NewBadRequestError("first-question files and tags must belong to the initial knowledge base")
+	for _, item := range req.MentionedItems {
+		if (item.Type == "file" || item.Type == "tag") && item.KBID != "" && item.KBID != kb.ID {
+			return invalid
+		}
+	}
+	const batchSize = 100
+	for start := 0; start < len(knowledgeIDs); start += batchSize {
+		ids := knowledgeIDs[start:min(start+batchSize, len(knowledgeIDs))]
+		documents, err := h.knowledgeService.GetKnowledgeBatch(ctx, kb.TenantID, ids)
+		if err != nil {
+			return errors.NewInternalServerError("could not verify first-question files")
+		}
+		if len(documents) != len(ids) {
+			return invalid
+		}
+		for _, document := range documents {
+			if document == nil || document.KnowledgeBaseID != kb.ID {
+				return invalid
+			}
+		}
+	}
+	tagIDs := dedupRequestStrings(append(mentionedIDsByType(req.MentionedItems, "tag"), req.TagIDs...))
+	for start := 0; start < len(tagIDs); start += batchSize {
+		ids := tagIDs[start:min(start+batchSize, len(tagIDs))]
+		tags, err := h.tagRepository.GetByIDs(ctx, kb.TenantID, ids)
+		if err != nil {
+			return errors.NewInternalServerError("could not verify first-question tags")
+		}
+		if len(tags) != len(ids) {
+			return invalid
+		}
+		for _, tag := range tags {
+			if tag == nil || tag.KnowledgeBaseID != kb.ID {
+				return invalid
+			}
+		}
+	}
+	return nil
 }

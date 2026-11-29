@@ -236,6 +236,57 @@ func TestSQLiteMigrationsUpgradeV16AddsSessionForkColumns(t *testing.T) {
 	require.True(t, sqliteColumnExists(t, db, "messages", "sandbox_checkpoint"))
 }
 
+func TestSQLiteInitialKnowledgeBaseDirtyRecovery(t *testing.T) {
+	repoRoot := sqliteRepoRoot(t)
+	cases := []struct {
+		name      string
+		columnSQL string
+		wantErr   bool
+	}{
+		{name: "DDL never committed"},
+		{name: "DDL committed", columnSQL: "VARCHAR(36) NOT NULL DEFAULT ''"},
+		{name: "different column definition", columnSQL: "TEXT", wantErr: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			legacyRoot := copySQLiteMigrationsThrough(t, repoRoot, 53)
+			chdirAndRestore(t, legacyRoot)
+			dbPath := filepath.Join(t.TempDir(), "interrupted.db")
+			opts := MigrationOptions{SQLiteDBPath: dbPath, AutoRecoverDirty: true}
+			require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", opts))
+			db := openSQLiteDB(t, dbPath)
+			if tc.columnSQL != "" {
+				_, err := db.Exec("ALTER TABLE sessions ADD COLUMN initial_knowledge_base_id " + tc.columnSQL)
+				require.NoError(t, err)
+			}
+			if tc.columnSQL != "" && !tc.wantErr {
+				_, err := db.Exec("INSERT INTO sessions (id, tenant_id, initial_knowledge_base_id) VALUES ('scoped', 1, 'saved-kb')")
+				require.NoError(t, err)
+			}
+			_, err := db.Exec("UPDATE schema_migrations SET version = 54, dirty = 1")
+			require.NoError(t, err)
+
+			chdirAndRestore(t, repoRoot)
+			err = RunMigrationsWithOptions("sqlite3://unused", opts)
+			version, dirty := sqliteMigrationState(t, db)
+			require.Equal(t, expectedSQLiteMigrationVersion, version)
+			if tc.wantErr {
+				require.ErrorContains(t, err, "unexpected definition")
+				require.True(t, dirty)
+				return
+			}
+			require.NoError(t, err)
+			require.False(t, dirty)
+			require.True(t, sqliteColumnExists(t, db, "sessions", "initial_knowledge_base_id"))
+			if tc.columnSQL != "" {
+				var boundKB string
+				require.NoError(t, db.QueryRow("SELECT initial_knowledge_base_id FROM sessions WHERE id = 'scoped'").Scan(&boundKB))
+				require.Equal(t, "saved-kb", boundKB)
+			}
+		})
+	}
+}
+
 // The allocation migration must come back off cleanly: both tables disappear,
 // and applying it again restores them including the partial indexes.
 func TestSQLiteSandboxAllocationMigrationRollsBack(t *testing.T) {
