@@ -17,7 +17,7 @@ import (
 )
 
 func testSourceStagingRecoveryRoundTrip(ctx context.Context, t *testing.T, db *gorm.DB, original *knowledgeService, ds *types.DataSource, item *types.FetchedItem) {
-	for _, name := range []string{"v1-failed-v2-published", "v3-after-v2-fetch-refused", "permanent-unsupported-remains-failed"} {
+	for _, name := range []string{"v1-failed-v2-published", "v3-after-v2-fetch-refused", "permanent-unsupported-remains-failed", "membership-revoked-before-publication"} {
 		t.Run(name, func(t *testing.T) { testSourceStagingRecoveryScenario(ctx, t, db, original, ds, item, name) })
 	}
 }
@@ -36,7 +36,9 @@ func testSourceStagingRecoveryScenario(ctx context.Context, t *testing.T, db *go
 	actor := uuid.NewString()
 	require.NoError(t, tx.Create(&types.User{ID: actor, Username: actor, Email: actor + "@example.invalid", TenantID: ds.TenantID, IsActive: true}).Error)
 	require.NoError(t, tx.Create(&types.TenantMember{UserID: actor, TenantID: ds.TenantID, Role: types.TenantRoleOwner, Status: types.TenantMemberStatusActive}).Error)
-	require.NoError(t, tx.Model(&types.KnowledgeBase{}).Where("id=?", ds.KnowledgeBaseID).UpdateColumn("creator_id", actor).Error)
+	// Application-source management already admits an active tenant owner even
+	// when the KB was created by somebody else. Do not invent a creator gate.
+	require.NoError(t, tx.Model(&types.KnowledgeBase{}).Where("id=?", ds.KnowledgeBaseID).UpdateColumn("creator_id", uuid.NewString()).Error)
 	ks := &knowledgeService{config: original.config, repo: repository.NewKnowledgeRepository(tx), kbService: &legacyLiveKB{db: tx}, modelService: original.modelService, tenantService: original.tenantService, fileSvc: original.fileSvc}
 	failed := *item
 	failed.SourceResourceID = "root"
@@ -109,7 +111,7 @@ func testSourceStagingRecoveryScenario(ctx context.Context, t *testing.T, db *go
 	require.Equal(t, accepted.ID, duplicate.ID)
 	// Ownership can be withdrawn after acceptance. It must stop the exact intent
 	// before connector access, retaining that intent's original attempt budget.
-	require.NoError(t, tx.Model(&kb).UpdateColumn("creator_id", uuid.NewString()).Error)
+	require.NoError(t, tx.Model(&types.TenantMember{}).Where("user_id=? AND tenant_id=?", actor, ds.TenantID).UpdateColumn("status", types.TenantMemberStatusSuspended).Error)
 	config, err := source.ParseConfig()
 	require.NoError(t, err)
 	handled, err := svc.drainSourceDocumentReparse(ctx, &source, config, nil, nil)
@@ -121,7 +123,7 @@ func testSourceStagingRecoveryScenario(ctx context.Context, t *testing.T, db *go
 	require.NoError(t, err)
 	require.Equal(t, "failed", rejected.State)
 	require.Equal(t, 1, rejected.Attempts)
-	require.NoError(t, tx.Model(&kb).UpdateColumn("creator_id", actor).Error)
+	require.NoError(t, tx.Model(&types.TenantMember{}).Where("user_id=? AND tenant_id=?", actor, ds.TenantID).UpdateColumn("status", types.TenantMemberStatusActive).Error)
 	plan, err = svc.StagingRecoveryPlan(requestCtx, ds.ID, resource.ID)
 	require.NoError(t, err)
 	accepted, err = svc.RequestStagingRecovery(requestCtx, ds.ID, resource.ID, plan.BindingSHA256, nil)
@@ -138,6 +140,13 @@ func testSourceStagingRecoveryScenario(ctx context.Context, t *testing.T, db *go
 	if scenario == "permanent-unsupported-remains-failed" {
 		connector.item = failed
 	}
+	if scenario == "membership-revoked-before-publication" {
+		connector.snapshot = func(context.Context) (*types.FetchedItem, error) {
+			require.NoError(t, tx.Model(&types.TenantMember{}).Where("user_id=? AND tenant_id=?", actor, ds.TenantID).UpdateColumn("status", types.TenantMemberStatusSuspended).Error)
+			fresh := current
+			return &fresh, nil
+		}
+	}
 	handled, err = svc.drainSourceDocumentReparse(ctx, &source, config, nil, nil)
 	require.NoError(t, err)
 	require.True(t, handled)
@@ -150,6 +159,9 @@ func testSourceStagingRecoveryScenario(ctx context.Context, t *testing.T, db *go
 		expectedCode := "latest_source_snapshot_changed"
 		if scenario == "permanent-unsupported-remains-failed" {
 			expectedCode = "unsupported_file_type"
+		}
+		if scenario == "membership-revoked-before-publication" {
+			expectedCode = "staging_recovery_authority_changed"
 		}
 		require.Equal(t, expectedCode, status.ErrorCode)
 		require.NoError(t, tx.Model(&types.Knowledge{}).Where("id=?", resource.KnowledgeID).Count(&ordinary).Error)

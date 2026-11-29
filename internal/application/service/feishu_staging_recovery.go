@@ -8,7 +8,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
-func (s *DataSourceService) stagingRecoveryOwner(ctx context.Context, ds *types.DataSource, actor string) (*types.KnowledgeBase, error) {
+func (s *DataSourceService) stagingRecoveryAuthority(ctx context.Context, ds *types.DataSource, actor string) (*types.KnowledgeBase, error) {
 	if err := s.documentReparseAuthority(ctx, ds, actor); err != nil {
 		return nil, err
 	}
@@ -24,11 +24,10 @@ func (s *DataSourceService) stagingRecoveryOwner(ctx context.Context, ds *types.
 	if err != nil {
 		return nil, err
 	}
-	owner := kb.CreatorID
-	if ref != nil {
-		owner = ref.OwnerUserID
-	}
-	if owner == "" || actor != owner {
+	// Application-credential sources have no separate creator/owner field.
+	// Reuse live SourceManagement owner/admin/contributor semantics rather
+	// than inventing a KB-creator-only restriction for legitimate managers.
+	if ref != nil && actor != ref.OwnerUserID {
 		return nil, apperrors.NewForbiddenError("Staging recovery requires the source owner")
 	}
 	return kb, nil
@@ -52,7 +51,7 @@ func (s *DataSourceService) stagingRecoveryTarget(ctx context.Context, source, r
 	if err != nil || ds == nil || ds.TenantID != caller.TenantID {
 		return nil, nil, nil, apperrors.NewForbiddenError("Staging recovery permission denied")
 	}
-	kb, err := s.stagingRecoveryOwner(ctx, ds, caller.UserID)
+	kb, err := s.stagingRecoveryAuthority(ctx, ds, caller.UserID)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -146,7 +145,7 @@ func (s *DataSourceService) StagingRecoveryStatus(ctx context.Context, source, r
 	if err != nil || ds == nil || ds.TenantID != types.CallerFromContext(ctx).TenantID {
 		return nil, apperrors.NewForbiddenError("Staging recovery permission denied")
 	}
-	if _, err := s.stagingRecoveryOwner(ctx, ds, types.CallerFromContext(ctx).UserID); err != nil {
+	if _, err := s.stagingRecoveryAuthority(ctx, ds, types.CallerFromContext(ctx).UserID); err != nil {
 		return nil, err
 	}
 	store, err := repository.FeishuLegacyStoreFor(s.knowledgeService.GetRepository())
@@ -160,7 +159,7 @@ func (s *DataSourceService) StagingRecoveryStatus(ctx context.Context, source, r
 // wakeup so an old editor/owner cannot outlive current source ownership.
 func (s *DataSourceService) sourceReparseRequestAuthority(ctx context.Context, ds *types.DataSource, request *types.FeishuDocumentReparse) error {
 	if request.StagingRecovery != nil {
-		_, err := s.stagingRecoveryOwner(ctx, ds, request.Initiator.UserID)
+		_, err := s.stagingRecoveryAuthority(ctx, ds, request.Initiator.UserID)
 		return err
 	}
 	return s.documentReparseAuthority(ctx, ds, request.Initiator.UserID)

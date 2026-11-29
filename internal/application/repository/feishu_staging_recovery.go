@@ -105,9 +105,40 @@ func (s *FeishuLegacyStore) CheckStagingRecoveryInputs(ctx context.Context, ds *
 	if request.StagingRecovery == nil {
 		return nil
 	}
+	// Match SourceManagement's established authorization: active application
+	// source managers, exact personal/private ownership, no platform-admin
+	// shortcut. Publication holds these live rows through the final commit.
+	config, err := ds.ParseConfig()
+	if err != nil {
+		return err
+	}
+	ref, err := types.ParseFeishuSourceReference(config)
+	if err != nil {
+		return err
+	}
+	actor := request.Initiator.UserID
+	if actor == "" || types.IsSyntheticUserID(actor) || (ref != nil && ref.OwnerUserID != actor) {
+		return legacyFence("staging_recovery_authority_changed")
+	}
+	var management struct{ CreatorID, Role string }
+	personal := ref != nil
+	checked := s.db.WithContext(ctx).Raw(`SELECT k.creator_id,m.role FROM knowledge_bases k
+ JOIN tenants t ON t.id=k.tenant_id AND t.status='active' AND t.deleted_at IS NULL
+ JOIN tenant_members m ON m.tenant_id=t.id AND m.user_id=? AND m.status='active' AND m.deleted_at IS NULL
+ JOIN users u ON u.id=m.user_id AND u.is_active=true AND u.deleted_at IS NULL
+ LEFT JOIN feishu_private_kbs p ON p.kb_id=k.id
+ WHERE k.id=? AND k.tenant_id=? AND k.deleted_at IS NULL AND (COALESCE(p.owner_id,'')='' OR p.owner_id=?)
+ AND (m.role IN ('owner','admin') OR (m.role='contributor' AND (k.creator_id=? OR ?)))
+ FOR SHARE OF k,m,u,t`, actor, ds.KnowledgeBaseID, ds.TenantID, actor, actor, personal).Scan(&management)
+	if checked.Error != nil {
+		return checked.Error
+	}
+	if checked.RowsAffected != 1 {
+		return legacyFence("staging_recovery_authority_changed")
+	}
 	b := request.StagingRecovery
 	var count int64
-	err := s.db.WithContext(ctx).Table("feishu_legacy_resources r").
+	err = s.db.WithContext(ctx).Table("feishu_legacy_resources r").
 		Joins("JOIN feishu_legacy_attempts a ON a.id=? AND a.resource_id=r.id", b.AttemptID).
 		Where("r.id=? AND r.data_source_id=? AND r.tenant_id=? AND r.knowledge_base_id=? AND r.knowledge_id=? AND r.external_id=? AND r.state='active' AND r.active_attempt=''", b.ResourceID, ds.ID, ds.TenantID, ds.KnowledgeBaseID, request.KnowledgeID, request.ExternalID).
 		Where("a.generation=? AND a.revision=? AND a.source_hash=?", b.Generation, b.SourceRevision, b.SourceHash).
@@ -129,8 +160,8 @@ func (s *FeishuLegacyStore) CheckStagingRecoveryInputs(ctx context.Context, ds *
 		return legacyFence("staging_model_binding_missing")
 	}
 	for id, expected := range request.StagingModelStamps {
-		actual, err := s.ModelStamp(ctx, id)
-		if err != nil {
+		var actual string
+		if err := s.db.WithContext(ctx).Raw("SELECT md5(row_to_json(m)::text) FROM models m WHERE id=? AND deleted_at IS NULL FOR SHARE", id).Scan(&actual).Error; err != nil {
 			return err
 		}
 		if actual != expected {
