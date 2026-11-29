@@ -596,7 +596,7 @@
                   </div>
                 </div>
                 <KbQuickChatButton :busy="pendingKbId === shared.knowledge_base.id" :blocked="Boolean(pendingKbId)"
-                  :reason="quickChatReason(shared.knowledge_base, Boolean(shared.source_from_agent) && !kbResourceIndex.has(shared.knowledge_base.id))" @start="startQuickChat(shared.knowledge_base.id)" />
+                  :reason="quickChatReason(shared.knowledge_base, isAgentOnlyOrganizationKb(shared))" @start="startQuickChat(shared.knowledge_base.id)" />
               </div>
             </div>
           </template>
@@ -1500,6 +1500,10 @@ const quickChatAgentDisabled = () => chatResources.disabledOwnAgentIds.includes(
 const quickChatModelConfigured = () => {
   const agent = chatResources.agents.find(item => item.id === BUILTIN_QUICK_ANSWER_ID)
   return agentHasConfiguredChatModel(agent?.config, chatResources.allModels)
+}
+
+function isAgentOnlyOrganizationKb(shared: OrganizationSharedKnowledgeBaseItem) {
+  return !shared.is_mine && Boolean(shared.source_from_agent) && !kbResourceIndex.value.has(shared.knowledge_base.id)
 }
 
 const quickChatReason = (kb: Parameters<typeof isInitialized>[0], agentOnly = false) => {
