@@ -46,7 +46,8 @@ func TestInitialQuickChatScopeRejectsFallbackUntilFirstRequest(t *testing.T) {
 	quick := &CreateKnowledgeQARequest{AgentID: types.BuiltinQuickAnswerID}
 	require.Error(t, h.validateInitialQuickChatScope(ctx, scoped, quick, nil, nil))
 	require.Error(t, h.validateInitialQuickChatScope(ctx, scoped, quick, []string{"initial-kb", "other-kb"}, nil))
-	require.Error(t, h.validateInitialQuickChatScope(ctx, scoped, &CreateKnowledgeQARequest{AgentID: types.BuiltinSmartReasoningID}, []string{"initial-kb"}, nil))
+	req := &CreateKnowledgeQARequest{AgentID: types.BuiltinSmartReasoningID}
+	require.Error(t, h.validateInitialQuickChatScope(ctx, scoped, req, []string{"initial-kb"}, nil))
 	require.NoError(t, h.validateInitialQuickChatScope(ctx, scoped, quick, []string{"initial-kb"}, nil))
 	share.isShared = false
 	require.Error(t, h.validateInitialQuickChatScope(ctx, scoped, quick, []string{"initial-kb"}, nil))
@@ -59,7 +60,11 @@ type quickChatReferenceKnowledge struct {
 	rows map[string]*types.Knowledge
 }
 
-func (s *quickChatReferenceKnowledge) GetKnowledgeBatch(_ context.Context, tenantID uint64, ids []string) ([]*types.Knowledge, error) {
+func (s *quickChatReferenceKnowledge) GetKnowledgeBatch(
+	_ context.Context,
+	tenantID uint64,
+	ids []string,
+) ([]*types.Knowledge, error) {
 	var found []*types.Knowledge
 	for _, id := range ids {
 		if row := s.rows[id]; row != nil && row.TenantID == tenantID {
@@ -74,7 +79,11 @@ type quickChatReferenceTags struct {
 	rows map[string]*types.KnowledgeTag
 }
 
-func (s *quickChatReferenceTags) GetByIDs(_ context.Context, tenantID uint64, ids []string) ([]*types.KnowledgeTag, error) {
+func (s *quickChatReferenceTags) GetByIDs(
+	_ context.Context,
+	tenantID uint64,
+	ids []string,
+) ([]*types.KnowledgeTag, error) {
 	var found []*types.KnowledgeTag
 	for _, id := range ids {
 		if row := s.rows[id]; row != nil && row.TenantID == tenantID {
@@ -109,22 +118,47 @@ func TestInitialQuickChatReferenceOwnership(t *testing.T) {
 		mentions             []MentionedItemRequest
 		accepted, subsequent bool
 	}{
-		{name: "actual owners match the shared KB", files: []string{"local-file"}, tags: []string{"local-tag"}, accepted: true},
+		{
+			name:     "actual owners match the shared KB",
+			files:    []string{"local-file"},
+			tags:     []string{"local-tag"},
+			accepted: true,
+		},
 		{name: "raw file from another KB", files: []string{"moved-file"}},
-		{name: "file claim does not override owner", files: []string{"moved-file"}, mentions: []MentionedItemRequest{{ID: "moved-file", Type: "file", KBID: "initial-kb"}}},
+		{
+			name:     "file claim does not override owner",
+			files:    []string{"moved-file"},
+			mentions: []MentionedItemRequest{{ID: "moved-file", Type: "file", KBID: "initial-kb"}},
+		},
 		{name: "raw tag from another KB", tags: []string{"other-tag"}},
-		{name: "tag claim does not override owner", mentions: []MentionedItemRequest{{ID: "other-tag", Type: "tag", KBID: "initial-kb"}}},
-		{name: "wrong explicit tag scope", mentions: []MentionedItemRequest{{ID: "local-tag", Type: "tag", KBID: "another-kb"}}},
+		{
+			name:     "tag claim does not override owner",
+			mentions: []MentionedItemRequest{{ID: "other-tag", Type: "tag", KBID: "initial-kb"}},
+		},
+		{
+			name:     "wrong explicit tag scope",
+			mentions: []MentionedItemRequest{{ID: "local-tag", Type: "tag", KBID: "another-kb"}},
+		},
 		{name: "missing file", files: []string{"missing"}},
 		{name: "missing tag", tags: []string{"missing"}},
-		{name: "ordinary scope after acceptance", files: []string{"moved-file"}, tags: []string{"other-tag"}, accepted: true, subsequent: true},
+		{
+			name:       "ordinary scope after acceptance",
+			files:      []string{"moved-file"},
+			tags:       []string{"other-tag"},
+			accepted:   true,
+			subsequent: true,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			sess := &types.Session{InitialKnowledgeBaseID: "initial-kb"}
 			if tc.subsequent {
 				sess.LastRequestState = &types.SessionLastRequestState{}
 			}
-			req := &CreateKnowledgeQARequest{AgentID: types.BuiltinQuickAnswerID, TagIDs: tc.tags, MentionedItems: tc.mentions}
+			req := &CreateKnowledgeQARequest{
+				AgentID:        types.BuiltinQuickAnswerID,
+				TagIDs:         tc.tags,
+				MentionedItems: tc.mentions,
+			}
 			err := h.validateInitialQuickChatScope(ctx, sess, req, []string{"initial-kb"}, tc.files)
 			if tc.accepted {
 				require.NoError(t, err)
@@ -146,7 +180,11 @@ type quickChatStateWrites struct {
 	recorded chan *types.SessionLastRequestState
 }
 
-func (s *quickChatStateWrites) UpdateSessionLastRequestState(_ context.Context, _ string, state *types.SessionLastRequestState) error {
+func (s *quickChatStateWrites) UpdateSessionLastRequestState(
+	_ context.Context,
+	_ string,
+	state *types.SessionLastRequestState,
+) error {
 	s.recorded <- state
 	return nil
 }
@@ -179,7 +217,10 @@ func TestRejectedFirstQuickChatDoesNotRecordLastRequestState(t *testing.T) {
 func TestInitialKnowledgeBaseRejectsResolvedSmartReasoning(t *testing.T) {
 	session := &types.Session{InitialKnowledgeBaseID: "kb"}
 	req := &CreateKnowledgeQARequest{AgentID: types.BuiltinQuickAnswerID}
-	agent := &types.CustomAgent{ID: req.AgentID, Config: types.CustomAgentConfig{AgentMode: types.AgentModeSmartReasoning}}
+	agent := &types.CustomAgent{
+		ID:     req.AgentID,
+		Config: types.CustomAgentConfig{AgentMode: types.AgentModeSmartReasoning},
+	}
 	_, err := resolveAgentQAMode(session, req, agent)
 	require.ErrorContains(t, err, "the first question")
 	session.LastRequestState = &types.SessionLastRequestState{}

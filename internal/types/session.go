@@ -114,6 +114,7 @@ type Session struct {
 
 	// InitialKnowledgeBaseID is set by a knowledge base card when it creates
 	// an ordinary session. LastRequestState takes precedence after the first turn.
+	//nolint:lll // Keep the persisted column definition and JSON tag together.
 	InitialKnowledgeBaseID string `json:"initial_knowledge_base_id,omitempty" gorm:"type:varchar(36);not null;default:''"`
 	// InitialAgent binds an ordinary session to the Agent selected at entry until its first accepted turn.
 	InitialAgent *SessionAgentSelection `json:"initial_agent,omitempty" gorm:"serializer:json;type:jsonb"`

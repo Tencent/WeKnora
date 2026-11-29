@@ -261,7 +261,9 @@ func TestSQLiteInitialKnowledgeBaseDirtyRecovery(t *testing.T) {
 				require.NoError(t, err)
 			}
 			if tc.columnSQL != "" && !tc.wantErr {
-				_, err := db.Exec("INSERT INTO sessions (id, tenant_id, initial_knowledge_base_id) VALUES ('scoped', 1, 'saved-kb')")
+				_, err := db.Exec(
+					"INSERT INTO sessions (id, tenant_id, initial_knowledge_base_id) VALUES ('scoped', 1, 'saved-kb')",
+				)
 				require.NoError(t, err)
 			}
 			_, err := db.Exec("UPDATE schema_migrations SET version = 54, dirty = 1")
@@ -282,7 +284,8 @@ func TestSQLiteInitialKnowledgeBaseDirtyRecovery(t *testing.T) {
 			require.True(t, sqliteColumnExists(t, db, "sessions", "initial_knowledge_base_id"))
 			if tc.columnSQL != "" {
 				var boundKB string
-				require.NoError(t, db.QueryRow("SELECT initial_knowledge_base_id FROM sessions WHERE id = 'scoped'").Scan(&boundKB))
+				row := db.QueryRow("SELECT initial_knowledge_base_id FROM sessions WHERE id = 'scoped'")
+				require.NoError(t, row.Scan(&boundKB))
 				require.Equal(t, "saved-kb", boundKB)
 			}
 		})
@@ -298,12 +301,15 @@ func TestSQLiteInitialAgentDirtyRecovery(t *testing.T) {
 			opts := MigrationOptions{SQLiteDBPath: dbPath, AutoRecoverDirty: true}
 			require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", opts))
 			db := openSQLiteDB(t, dbPath)
-			_, err := db.Exec("INSERT INTO sessions (id, tenant_id, initial_knowledge_base_id) VALUES ('scope', 1, 'existing-kb')")
+			_, err := db.Exec(
+				"INSERT INTO sessions (id, tenant_id, initial_knowledge_base_id) VALUES ('scope', 1, 'existing-kb')",
+			)
 			require.NoError(t, err)
 			if committed {
 				_, err = db.Exec("ALTER TABLE sessions ADD COLUMN initial_agent JSONB")
 				require.NoError(t, err)
-				_, err = db.Exec(`UPDATE sessions SET initial_agent = '{"agent_id":"shared","agent_source_tenant_id":42}' WHERE id='scope'`)
+				_, err = db.Exec("UPDATE sessions SET initial_agent = ? WHERE id = ?",
+					`{"agent_id":"shared","agent_source_tenant_id":42}`, "scope")
 				require.NoError(t, err)
 			}
 			_, err = db.Exec("UPDATE schema_migrations SET version = 55, dirty = 1")
@@ -316,7 +322,8 @@ func TestSQLiteInitialAgentDirtyRecovery(t *testing.T) {
 			require.False(t, dirty)
 			var kb string
 			var agent sql.NullString
-			require.NoError(t, db.QueryRow("SELECT initial_knowledge_base_id, initial_agent FROM sessions WHERE id='scope'").Scan(&kb, &agent))
+			row := db.QueryRow("SELECT initial_knowledge_base_id, initial_agent FROM sessions WHERE id='scope'")
+			require.NoError(t, row.Scan(&kb, &agent))
 			require.Equal(t, "existing-kb", kb)
 			require.Equal(t, committed, agent.Valid)
 			if committed {

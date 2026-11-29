@@ -1205,7 +1205,7 @@ func (h *Handler) AgentQA(c *gin.Context) {
 
 	agentModeEnabled, err := resolveAgentQAMode(reqCtx.session, request, reqCtx.customAgent)
 	if err != nil {
-		c.Error(err)
+		_ = c.Error(err)
 		return
 	}
 

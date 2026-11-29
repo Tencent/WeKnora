@@ -108,9 +108,17 @@ func TestKnowledgeListFiltersSupportedTypesBeforeCountingAndPaging(t *testing.T)
 		id := insertKnowledgeInKB(t, db, 1, kbID, "completed")
 		require.NoError(t, db.Exec("UPDATE knowledges SET file_name = ? WHERE id = ?", name, id).Error)
 	}
-	filter := types.KnowledgeListFilter{Keyword: ".", FileTypes: []string{"pdf", "xlsx"}, SortBy: types.KnowledgeListSortByFileName, SortOrder: types.KnowledgeListSortAscending}
+	filter := types.KnowledgeListFilter{
+		Keyword:   ".",
+		FileTypes: []string{"pdf", "xlsx"},
+		SortBy:    types.KnowledgeListSortByFileName,
+		SortOrder: types.KnowledgeListSortAscending,
+	}
 	for page, want := range []string{"b.PDF", "d.xls", ""} {
-		rows, total, err := repo.ListPagedKnowledgeByKnowledgeBaseID(context.Background(), 1, kbID, &types.Pagination{Page: page + 1, PageSize: 1}, filter)
+		rows, total, err := repo.ListPagedKnowledgeByKnowledgeBaseID(
+			context.Background(), 1, kbID,
+			&types.Pagination{Page: page + 1, PageSize: 1}, filter,
+		)
 		require.NoError(t, err)
 		require.EqualValues(t, 2, total)
 		if want == "" {

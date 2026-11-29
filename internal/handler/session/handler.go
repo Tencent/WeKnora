@@ -224,7 +224,9 @@ func (h *Handler) CreateSession(c *gin.Context) {
 
 	if selection := request.InitialAgent; selection != nil {
 		if request.Kind != "" || request.InitialKnowledgeBaseID != "" {
-			_ = c.Error(errors.NewBadRequestError("initial_agent requires an ordinary session without an initial knowledge base"))
+			_ = c.Error(errors.NewBadRequestError(
+				"initial_agent requires an ordinary session without an initial knowledge base",
+			))
 			return
 		}
 		agent, source, _ := h.resolveAgent(ctx, c, selection.AgentID, selection.SourceTenantID)

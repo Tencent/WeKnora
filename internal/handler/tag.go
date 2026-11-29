@@ -112,6 +112,7 @@ func (h *TagHandler) ListTags(c *gin.Context) {
 	})
 }
 
+// ValidateTagsRequest identifies the selected tags to check against a knowledge base.
 type ValidateTagsRequest struct {
 	IDs []string `json:"ids" binding:"required,min=1,max=100,unique,dive,required"`
 }
@@ -130,13 +131,13 @@ type ValidateTagsRequest struct {
 func (h *TagHandler) ValidateTags(c *gin.Context) {
 	var req ValidateTagsRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.Error(errors.NewBadRequestError("expected 1 to 100 distinct tag IDs"))
+		_ = c.Error(errors.NewBadRequestError("expected 1 to 100 distinct tag IDs"))
 		return
 	}
 	ctx := c.Request.Context()
 	tags, err := h.tagRepo.GetByIDs(ctx, types.MustTenantIDFromContext(ctx), req.IDs)
 	if err != nil {
-		c.Error(errors.NewInternalServerError("could not verify selected tags"))
+		_ = c.Error(errors.NewInternalServerError("could not verify selected tags"))
 		return
 	}
 	valid := len(tags) == len(req.IDs)

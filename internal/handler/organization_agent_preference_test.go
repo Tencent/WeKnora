@@ -33,7 +33,13 @@ type preferenceSharedAgents struct {
 	writes []uint64
 }
 
-func (s *preferenceSharedAgents) GetSharedAgentForTenant(_ context.Context, tenant uint64, _ types.TenantRole, id string, sources ...uint64) (*types.CustomAgent, error) {
+func (s *preferenceSharedAgents) GetSharedAgentForTenant(
+	_ context.Context,
+	tenant uint64,
+	_ types.TenantRole,
+	id string,
+	sources ...uint64,
+) (*types.CustomAgent, error) {
 	source := sources[0]
 	if source == 0 {
 		source = 42
@@ -44,7 +50,13 @@ func (s *preferenceSharedAgents) GetSharedAgentForTenant(_ context.Context, tena
 	return &types.CustomAgent{ID: id, TenantID: source}, nil
 }
 
-func (s *preferenceSharedAgents) SetSharedAgentDisabledByMe(_ context.Context, _ uint64, _ string, source uint64, _ bool) error {
+func (s *preferenceSharedAgents) SetSharedAgentDisabledByMe(
+	_ context.Context,
+	_ uint64,
+	_ string,
+	source uint64,
+	_ bool,
+) error {
 	s.writes = append(s.writes, source)
 	return nil
 }
@@ -65,7 +77,10 @@ func TestAgentPreferenceChecksSourceBeforeWriting(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			shares := &preferenceSharedAgents{}
-			h := &OrganizationHandler{agentShareService: shares, customAgentService: preferenceLocalAgents{exists: tc.local}}
+			h := &OrganizationHandler{
+				agentShareService:  shares,
+				customAgentService: preferenceLocalAgents{exists: tc.local},
+			}
 			w := httptest.NewRecorder()
 			c, _ := gin.CreateTestContext(w)
 			c.Set(types.TenantIDContextKey.String(), uint64(7))

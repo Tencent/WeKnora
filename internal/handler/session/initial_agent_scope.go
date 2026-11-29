@@ -7,7 +7,12 @@ import (
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
-func validateInitialAgentScope(session *types.Session, req *CreateKnowledgeQARequest, agent *types.CustomAgent, sourceTenantID uint64) error {
+func validateInitialAgentScope(
+	session *types.Session,
+	req *CreateKnowledgeQARequest,
+	agent *types.CustomAgent,
+	sourceTenantID uint64,
+) error {
 	initial := session.InitialAgent
 	if initial == nil || session.LastRequestState != nil {
 		return nil

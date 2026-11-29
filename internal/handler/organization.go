@@ -1811,10 +1811,11 @@ func (h *OrganizationHandler) SetSharedAgentDisabledByMe(c *gin.Context) {
 	}
 	source, err := h.resolveAgentPreferenceSource(ctx, tenantID, req)
 	if err != nil {
-		c.Error(err)
+		_ = c.Error(err)
 		return
 	}
-	if err := h.agentShareService.SetSharedAgentDisabledByMe(ctx, tenantID, req.AgentID, source, req.Disabled); err != nil {
+	err = h.agentShareService.SetSharedAgentDisabledByMe(ctx, tenantID, req.AgentID, source, req.Disabled)
+	if err != nil {
 		logger.Errorf(ctx, "SetSharedAgentDisabledByMe failed: %v", err)
 		c.Error(apperrors.NewInternalServerError("Failed to update preference"))
 		return
@@ -1823,7 +1824,11 @@ func (h *OrganizationHandler) SetSharedAgentDisabledByMe(c *gin.Context) {
 }
 
 // Older clients omit the source and use the local agent first.
-func (h *OrganizationHandler) resolveAgentPreferenceSource(ctx context.Context, tenantID uint64, req SetSharedAgentDisabledByMeRequest) (uint64, error) {
+func (h *OrganizationHandler) resolveAgentPreferenceSource(
+	ctx context.Context,
+	tenantID uint64,
+	req SetSharedAgentDisabledByMeRequest,
+) (uint64, error) {
 	if req.SourceTenantID == 0 || req.SourceTenantID == tenantID {
 		agent, err := h.customAgentService.GetAgentByID(ctx, req.AgentID)
 		if err == nil && agent != nil && agent.TenantID == tenantID {
@@ -1836,8 +1841,13 @@ func (h *OrganizationHandler) resolveAgentPreferenceSource(ctx context.Context, 
 			return 0, apperrors.NewForbiddenError("No access to this agent")
 		}
 	}
-	agent, err := h.agentShareService.GetSharedAgentForTenant(ctx, tenantID, types.TenantRoleFromContext(ctx), req.AgentID, req.SourceTenantID)
-	if err != nil && !errors.Is(err, service.ErrAgentSharePermission) && !errors.Is(err, service.ErrAgentNotFoundForShare) && !errors.Is(err, service.ErrAgentShareNotFound) {
+	agent, err := h.agentShareService.GetSharedAgentForTenant(
+		ctx, tenantID, types.TenantRoleFromContext(ctx), req.AgentID, req.SourceTenantID,
+	)
+	if err != nil &&
+		!errors.Is(err, service.ErrAgentSharePermission) &&
+		!errors.Is(err, service.ErrAgentNotFoundForShare) &&
+		!errors.Is(err, service.ErrAgentShareNotFound) {
 		return 0, apperrors.NewInternalServerError("Failed to resolve shared agent")
 	}
 	if err != nil || agent == nil || (req.SourceTenantID != 0 && agent.TenantID != req.SourceTenantID) {

@@ -35,7 +35,8 @@ func TestCreateSessionPersistsExactInitialAgent(t *testing.T) {
 				require.Nil(t, h.created)
 				return
 			}
-			require.Equal(t, &types.SessionAgentSelection{AgentID: "selected", SourceTenantID: tc.source}, h.created.InitialAgent)
+			want := &types.SessionAgentSelection{AgentID: "selected", SourceTenantID: tc.source}
+			require.Equal(t, want, h.created.InitialAgent)
 			require.Nil(t, h.created.LastRequestState)
 			require.Contains(t, w.Body.String(), `"initial_agent"`)
 		})
@@ -50,7 +51,8 @@ func TestInitialAgentScopeChecksRequestedAndResolvedSources(t *testing.T) {
 	require.ErrorContains(t, validateInitialAgentScope(session, req, selected, 43), "Initial agent not found")
 	require.ErrorContains(t, validateInitialAgentScope(session, req, nil, 0), "Initial agent not found")
 	req.AgentSourceTenantID = 0
-	require.ErrorContains(t, validateInitialAgentScope(session, req, selected, 42), "first question must use the initial agent")
+	err := validateInitialAgentScope(session, req, selected, 42)
+	require.ErrorContains(t, err, "first question must use the initial agent")
 	session.LastRequestState = &types.SessionLastRequestState{}
 	require.NoError(t, validateInitialAgentScope(session, req, selected, 0))
 }
@@ -102,14 +104,19 @@ func TestRestoreLegacyAgentSourceUsesOnlyLastMatchingAssistant(t *testing.T) {
 		{name: "legacy share", want: &old.AgentTenantID},
 		{name: "different last agent", latest: &types.Message{Role: "assistant", AgentID: "other", AgentTenantID: 1}},
 		{name: "explicit local wins", persisted: new(uint64), want: new(uint64)},
-		{name: "legacy local", latest: &types.Message{Role: "assistant", AgentID: "selected", AgentTenantID: 1}, want: new(uint64)},
+		{
+			name:   "legacy local",
+			latest: &types.Message{Role: "assistant", AgentID: "selected", AgentTenantID: 1},
+			want:   new(uint64),
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			messages.latest = old
 			if tc.latest != nil {
 				messages.latest = tc.latest
 			}
-			session := &types.Session{TenantID: 1, LastRequestState: &types.SessionLastRequestState{AgentID: "selected", AgentSourceTenantID: tc.persisted}}
+			state := &types.SessionLastRequestState{AgentID: "selected", AgentSourceTenantID: tc.persisted}
+			session := &types.Session{TenantID: 1, LastRequestState: state}
 			h.restoreLegacyAgentSource(context.Background(), session)
 			require.Equal(t, tc.want, session.LastRequestState.AgentSourceTenantID)
 		})

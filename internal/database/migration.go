@@ -281,8 +281,11 @@ func recoverFromDirtyState(ctx context.Context, m *migrate.Migrate, dirtyVersion
 			Scan(&declaredType, &notNull, &defaultValue, &primaryKey)
 		switch err {
 		case nil:
-			if declaredType != expectedType || notNull != expectedNotNull || defaultValue != expectedDefault || primaryKey != 0 {
-				return fmt.Errorf("SQLite migration %d: existing sessions.%s has an unexpected definition", dirtyVersion, column)
+			if declaredType != expectedType || notNull != expectedNotNull ||
+				defaultValue != expectedDefault || primaryKey != 0 {
+				return fmt.Errorf(
+					"SQLite migration %d: existing sessions.%s has an unexpected definition", dirtyVersion, column,
+				)
 			}
 			logger.Infof(ctx, "SQLite migration %d already added %s; clearing dirty state", dirtyVersion, column)
 			return m.Force(int(dirtyVersion))

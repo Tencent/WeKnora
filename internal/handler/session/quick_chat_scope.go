@@ -33,7 +33,12 @@ func (h *Handler) quickChatKnowledgeBase(ctx context.Context, id string) (*types
 
 // A stale client must not cause the first turn to fall back to an agent's
 // wider default KB scope. Subsequent turns use the ordinary chat contract.
-func (h *Handler) validateInitialQuickChatScope(ctx context.Context, session *types.Session, req *CreateKnowledgeQARequest, kbIDs, knowledgeIDs []string) error {
+func (h *Handler) validateInitialQuickChatScope(
+	ctx context.Context,
+	session *types.Session,
+	req *CreateKnowledgeQARequest,
+	kbIDs, knowledgeIDs []string,
+) error {
 	id := session.InitialKnowledgeBaseID
 	if id == "" || session.LastRequestState != nil {
 		return nil
@@ -49,7 +54,12 @@ func (h *Handler) validateInitialQuickChatScope(ctx context.Context, session *ty
 	return h.validateInitialQuickChatReferences(ctx, kb, req, knowledgeIDs)
 }
 
-func (h *Handler) validateInitialQuickChatReferences(ctx context.Context, kb *types.KnowledgeBase, req *CreateKnowledgeQARequest, knowledgeIDs []string) error {
+func (h *Handler) validateInitialQuickChatReferences(
+	ctx context.Context,
+	kb *types.KnowledgeBase,
+	req *CreateKnowledgeQARequest,
+	knowledgeIDs []string,
+) error {
 	invalid := errors.NewBadRequestError("first-question files and tags must belong to the initial knowledge base")
 	for _, item := range req.MentionedItems {
 		if (item.Type == "file" || item.Type == "tag") && item.KBID != "" && item.KBID != kb.ID {
@@ -98,7 +108,9 @@ func resolveAgentQAMode(session *types.Session, req *CreateKnowledgeQARequest, a
 		enabled = agent.IsAgentMode()
 	}
 	if enabled && session.InitialKnowledgeBaseID != "" && session.LastRequestState == nil {
-		return false, errors.NewBadRequestError("the first question must use Quick Answer and the initial knowledge base")
+		return false, errors.NewBadRequestError(
+			"the first question must use Quick Answer and the initial knowledge base",
+		)
 	}
 	return enabled, nil
 }
