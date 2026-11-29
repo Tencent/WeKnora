@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -116,6 +117,42 @@ func (c *controlledDriverSQLCounts) snapshot() controlledDriverSnapshot {
 		result.Categories[category] = value
 	}
 	return result
+}
+
+// database/sql can close canceled rows in its own goroutine after the caller
+// returns. Wait only for instrumentation completion, without issuing a query or
+// changing the measured request deadline or response duration.
+func (c *controlledDriverSQLCounts) waitForDrain(ctx context.Context) bool {
+	ticker := time.NewTicker(time.Millisecond)
+	defer ticker.Stop()
+	for {
+		if c.snapshot().InFlight == 0 {
+			return true
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-ticker.C:
+		}
+	}
+}
+
+func TestControlledSQLDriverDrain(t *testing.T) {
+	c := &controlledDriverSQLCounts{}
+	span := c.TraceQueryStart(context.Background(), nil, pgx.TraceQueryStartData{SQL: "SELECT 1"})
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+	if c.waitForDrain(canceled) || c.snapshot().InFlight != 1 {
+		t.Fatal("a canceled observation must not erase an outstanding call")
+	}
+	finished := make(chan bool, 1)
+	ctx, stop := context.WithTimeout(context.Background(), time.Second)
+	defer stop()
+	go func() { finished <- c.waitForDrain(ctx) }()
+	c.TraceQueryEnd(span, nil, pgx.TraceQueryEndData{Err: context.Canceled})
+	if !<-finished || c.snapshot().Categories["other"].UnconfirmedCancellations != 1 {
+		t.Fatal("a delayed canceled row did not drain with its uncertainty retained")
+	}
 }
 
 func TestControlledSQLDriverAcknowledgments(t *testing.T) {

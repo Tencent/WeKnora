@@ -34,7 +34,7 @@ jobs:
         run: |
           go test -race -count=1 -timeout=1m ./internal/config -run '^TestPersonalMCPCompatibleGlobalRanksEnvironment$'
           go test -race -count=1 -timeout=3m ./internal/application/service -run 'TestPortalCompatibleRanks|TestPortalRankDomain'
-          go test -race -count=1 -timeout=1m ./internal/router -run '^TestControlled(PersonalRankAB|SQLTraceConcurrentCounts|SQLDriverAcknowledgments|SQLDriverConcurrentCounts)$'
+          go test -race -count=1 -timeout=1m ./internal/router -run '^TestControlled(PersonalRankAB|SQLTraceConcurrentCounts|SQLDriverAcknowledgments|SQLDriverConcurrentCounts|SQLDriverDrain)$'
       - name: Build operator harness without deployment credentials
         run: |
           mkdir -p rank-comparison

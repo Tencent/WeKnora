@@ -406,10 +406,10 @@ func TestControlledPersonalRankAB(t *testing.T) {
 			t.Fatal("candidate work did not shut down cleanly")
 		}
 		if input.SQLTraceOnly {
+			drainContext, cancelDrain := context.WithTimeout(context.Background(), 3*time.Second)
+			drained := driverCounts.waitForDrain(drainContext)
+			cancelDrain()
 			driverSnapshot := driverCounts.snapshot()
-			if driverSnapshot.InFlight != 0 || driverSnapshot.InvalidEnd != 0 {
-				t.Fatal("driver calls did not drain or an end event lacked a matching start")
-			}
 			counts.mu.Lock()
 			raw, marshalErr := json.Marshal(map[string]any{
 				"case": input.Cases[0].ID, "total_gorm_query_completions": counts.Total,
@@ -426,6 +426,9 @@ func TestControlledPersonalRankAB(t *testing.T) {
 				t.Fatal("cannot encode SQL trace counts")
 			}
 			fmt.Println("CONTROLLED_SQL_TRACE_ROW:" + string(raw))
+			if !drained || driverSnapshot.InFlight != 0 || driverSnapshot.InvalidEnd != 0 {
+				t.Fatal("driver calls did not drain or an end event lacked a matching start")
+			}
 		}
 	}
 }
