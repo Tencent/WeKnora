@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"time"
 
+	werrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/types"
 	"gorm.io/gorm"
 )
@@ -91,6 +92,13 @@ func recordSourceDocumentReparseFailure(
 	validCode := len(code) > 0 && len(code) <= 96
 	for _, r := range code {
 		validCode = validCode && (r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '_')
+	}
+	// These existing parser wire codes are server-owned enums. Preserve them
+	// without allowing arbitrary uppercase text, addresses, or provider errors.
+	switch code {
+	case werrors.ErrCodeDocReaderTimeout, werrors.ErrCodeDocReaderUnavailable,
+		werrors.ErrCodeDocReaderParseFailed:
+		validCode = true
 	}
 	if !validCode {
 		code = "unclassified_processing_error"

@@ -42,9 +42,11 @@ func TestSourceDocumentReparseCheckpointParentRequiresSameBinding(t *testing.T) 
 		changed := current
 		mutation(&changed)
 		require.False(t, reusableReparseRequest(previous, &changed))
-		timedOut := previous
-		timedOut.Attempts, timedOut.ErrorCode = 3, "DOCREADER_TIMEOUT"
-		require.False(t, reusableReparseRequest(timedOut, &changed), "timeout parents retain every binding fence")
+		for _, code := range []string{"DOCREADER_TIMEOUT", "embedding_stage_timeout"} {
+			timedOut := previous
+			timedOut.Attempts, timedOut.ErrorCode = 3, code
+			require.False(t, reusableReparseRequest(timedOut, &changed), "timeout parents retain every binding fence")
+		}
 	}
 	previous.ErrorCode = "source_document_access_unavailable"
 	require.False(t, reusableReparseRequest(previous, &current))

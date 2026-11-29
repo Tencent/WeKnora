@@ -608,7 +608,7 @@ func (s *knowledgeService) stageFeishuLegacyItem(
 	vectors, err := embedLegacyCheckpointed(ctx, store, ds, attempt, leaseModel,
 		checkpoint, texts)
 	if err != nil {
-		return nil, err
+		return nil, annotateSourceEmbeddingFailure(err)
 	}
 	form, file, err := feishuFile(item.Content, item.FileName)
 	if err != nil {
