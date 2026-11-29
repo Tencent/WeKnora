@@ -32,14 +32,19 @@ func TestFeishuEmbeddingStageFailureClassification(t *testing.T) {
 		want  string
 	}{
 		{"deadline", context.DeadlineExceeded, "embedding_stage_timeout"},
-		{"joined-deadline", errors.Join(errors.New("synthetic processing failure"), context.DeadlineExceeded), "embedding_stage_timeout"},
-		{"grpc-deadline", status.Error(codes.DeadlineExceeded, "synthetic backend deadline"), "embedding_stage_timeout"},
+		{"joined-deadline", errors.Join(errors.New("synthetic processing failure"),
+			context.DeadlineExceeded), "embedding_stage_timeout"},
+		{"grpc-deadline", status.Error(codes.DeadlineExceeded,
+			"synthetic backend deadline"), "embedding_stage_timeout"},
 		{"canceled", context.Canceled, "embedding_stage_interrupted"},
 		{"unknown", errors.New("SYNTHETIC_SECRET must not enter the public code"), "embedding_stage_failed"},
 		{"budget-busy", feishusafety.ErrBudgetBusy, "embedding_budget_busy"},
-		{"budget-with-deadline", errors.Join(feishusafety.ErrBudgetBusy, context.DeadlineExceeded), "embedding_budget_busy"},
+		{"budget-with-deadline", errors.Join(feishusafety.ErrBudgetBusy,
+			context.DeadlineExceeded), "embedding_budget_busy"},
 		{"source-verification", feishusafety.ErrSourceValidationUnavailable, "source_verification_unavailable"},
-		{"provider-denied", &feishusafety.ProviderResponseError{Status: 403, Cause: errors.New("synthetic denied")}, "embedding_provider_http_403"},
+		{"provider-denied", &feishusafety.ProviderResponseError{
+			Status: 403, Cause: errors.New("synthetic denied"),
+		}, "embedding_provider_http_403"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			wrapped := fmt.Errorf("synthetic outer: %w", syntheticEmbeddingStageFailure{cause: tc.cause})

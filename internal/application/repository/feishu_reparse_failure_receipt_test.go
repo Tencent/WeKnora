@@ -78,7 +78,8 @@ func TestSourceDocumentReparseFailureCodePersistence(t *testing.T) {
 				&types.DataSource{ID: "source", TenantID: 1}, request, tc.input, false)
 		}))
 		var recorded types.TaskPendingOp
-		require.NoError(t, db.Where("scope=? AND scope_id=?", sourceReparseFailureScope, request.ID).First(&recorded).Error)
+		require.NoError(t, db.Where("scope=? AND scope_id=?",
+			sourceReparseFailureScope, request.ID).First(&recorded).Error)
 		var payload map[string]any
 		require.NoError(t, json.Unmarshal(recorded.Payload, &payload))
 		require.Equal(t, tc.want, payload["failure_code"])
