@@ -184,7 +184,18 @@ export function createUploadQueue(items: UploadItem[], batches: UploadBatch[], d
   const add = (batchInput: Omit<UploadBatch, 'id'>, uploads: UploadPayload[]) => {
     const batch: UploadBatch = { ...batchInput, id: nextId('batch') }
     batches.push(batch)
-    for (const upload of uploads) {
+    // Markdown files reference images uploaded to the same knowledge base, so
+    // images go first and Markdown last: the parser can then resolve local
+    // image paths against already-uploaded assets (issue #952).
+    const imageExtensions = new Set(['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp', 'svg', 'tiff'])
+    const priority = (upload: UploadPayload) => {
+      const ext = upload.file.name.substring(upload.file.name.lastIndexOf('.') + 1).toLowerCase()
+      if (imageExtensions.has(ext)) return 0
+      if (ext === 'md' || ext === 'markdown') return 2
+      return 1
+    }
+    const orderedUploads = [...uploads].sort((a, b) => priority(a) - priority(b))
+    for (const upload of orderedUploads) {
       const id = nextId('upload')
       payloads.set(id, upload)
       items.push({

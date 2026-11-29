@@ -46,6 +46,7 @@ func TestIsSupportedImportExtension(t *testing.T) {
 		{name: "pdf", ext: "pdf", want: true},
 		{name: "xmind", ext: "xmind", want: true},
 		{name: "uppercase xmind", ext: "XMIND", want: true},
+		{name: "svg", ext: "svg", want: true},
 		{name: "unsupported", ext: "exe", want: false},
 		{name: "video", ext: "mp4", want: false},
 		{name: "empty", ext: "", want: false},

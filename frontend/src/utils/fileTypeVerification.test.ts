@@ -24,3 +24,9 @@ test('XMind uploads work before engine discovery and respect discovered capabili
     assert.equal(shouldRejectKnowledgeFileType(filename, ['pdf']), true)
   }
 })
+
+test('shouldRejectKnowledgeFileType accepts image formats in the fallback whitelist', () => {
+  for (const name of ['photo.gif', 'diagram.bmp', 'shot.webp', 'vector.svg', 'scan.tiff']) {
+    assert.equal(shouldRejectKnowledgeFileType(name), false)
+  }
+})
