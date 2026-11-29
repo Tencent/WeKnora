@@ -1,0 +1,60 @@
+name: Source embedding-stage error boundaries
+on:
+  push:
+    branches: [fix/source-embedding-stage-failures-20261129]
+  pull_request:
+    branches: [main]
+    paths:
+      - internal/application/service/feishu_embedding_stage_failure*.go
+      - internal/application/service/feishu_document_failure.go
+      - internal/application/service/feishu_legacy_staging.go
+      - internal/application/repository/feishu_document_reparse.go
+      - internal/application/repository/feishu_reparse_checkpoint_parent_test.go
+      - internal/application/repository/feishu_reparse_failure_receipt*.go
+      - internal/errors/source_processing_error_codes.go
+      - .github/workflows/source-embedding-stage.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  stage-and-parent:
+    name: Embedding-stage classification and preserved checkpoint policy
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: synthetic-stage-only
+          POSTGRES_DB: stage_policy_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d stage_policy_test"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      REQUIRE_SYNC_EXECUTION_POSTGRES: '1'
+      SYNC_EXECUTION_POSTGRES_DSN: postgresql://postgres:synthetic-stage-only@127.0.0.1:5432/stage_policy_test?sslmode=disable
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Validate typed stage errors and real PostgreSQL checkpoint parents
+        run: |
+          set -euo pipefail
+          mkdir -p stage-evidence
+          git rev-parse HEAD > stage-evidence/source-sha.txt
+          result=0
+          go test -race -json -count=1 -timeout=4m ./internal/application/service -run '^TestFeishuEmbeddingStageFailure' | tee stage-evidence/service.jsonl || result=1
+          go test -race -json -count=1 -timeout=4m ./internal/application/repository -run '^TestSourceDocumentReparse(TimeoutCheckpointParentPostgres|CheckpointParentRequiresSameBinding|FailureFacts|FailureCodePersistence)$' | tee stage-evidence/repository.jsonl || result=1
+          sha256sum stage-evidence/* > stage-evidence/SHA256SUMS
+          exit "$result"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: source-embedding-stage-${{ github.event.pull_request.head.sha || github.sha }}
+          path: stage-evidence/

@@ -62,6 +62,12 @@ func TestSourceDocumentReparseTimeoutCheckpointParentPostgres(t *testing.T) {
 	}{
 		{"acknowledged-third-timeout", "failed", "DOCREADER_TIMEOUT", 3, true},
 		{"reclaimed-timeout", "failed", "DOCREADER_TIMEOUT", 4, true},
+		{"embedding-third-timeout", "failed", "embedding_stage_timeout", 3, true},
+		{"embedding-reclaimed-timeout", "failed", "embedding_stage_timeout", 4, true},
+		{"embedding-first-timeout", "failed", "embedding_stage_timeout", 1, false},
+		{"embedding-second-timeout", "failed", "embedding_stage_timeout", 2, false},
+		{"embedding-nontimeout-failure", "failed", "embedding_stage_failed", 3, false},
+		{"embedding-live-processing", "processing", "embedding_stage_timeout", 3, false},
 		{"legacy-exhaustion", "failed", "retry_exhausted", 0, true},
 		{"first-timeout", "failed", "DOCREADER_TIMEOUT", 1, false},
 		{"second-timeout", "failed", "DOCREADER_TIMEOUT", 2, false},
