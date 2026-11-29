@@ -6775,6 +6775,85 @@
                 "x-agent-hint": "Newest first; only the creator or a workspace admin may read it. Assistant actions carry via=agent."
             }
         },
+        "/knowledge-bases/{id}/disabled": {
+            "patch": {
+                "description": "停用后知识库的解析内容保留，但检索、数据源同步和新解析都会跳过该知识库，直到重新启用",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "知识库"
+                ],
+                "summary": "停用/启用知识库",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "知识库ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "停用请求",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.SetKnowledgeBaseDisabledRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "更新后的知识库",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/internal_handler.KnowledgeBaseView"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "请求参数错误",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError"
+                        }
+                    },
+                    "403": {
+                        "description": "无权限",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError"
+                        }
+                    },
+                    "404": {
+                        "description": "知识库不存在",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ]
+            }
+        },
         "/knowledge-bases/{id}/duplicate": {
             "post": {
                 "description": "创建一个只包含设置的新知识库副本，不复制知识、FAQ 内容、分块、索引、Wiki 页面、分享或置顶状态",
@@ -29035,6 +29114,97 @@
                 }
             }
         },
+        "github_com_Tencent_WeKnora_internal_types.ChunkingConfigOverride": {
+            "type": "object",
+            "properties": {
+                "child_chunk_size": {
+                    "description": "ChildChunkSize is the size of child chunks used for embedding (default: 384).\nOnly used when EnableParentChild is true.",
+                    "type": "integer",
+                    "maximum": 10000,
+                    "minimum": 1,
+                    "x-agent": true
+                },
+                "chunk_overlap": {
+                    "description": "Chunk overlap in characters.",
+                    "type": "integer",
+                    "maximum": 5000,
+                    "minimum": 0,
+                    "x-agent": true
+                },
+                "chunk_size": {
+                    "description": "Chunk size in characters. Empty on create uses the server default.",
+                    "type": "integer",
+                    "maximum": 10000,
+                    "minimum": 100,
+                    "x-agent": true
+                },
+                "enable_parent_child": {
+                    "description": "EnableParentChild splits into large parent chunks and small child chunks.\nSearch matches a child and returns its parent.",
+                    "type": "boolean",
+                    "x-agent": true
+                },
+                "languages": {
+                    "description": "Languages hints the splitter, for example de or zh. Empty detects the language from the document.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "x-agent": true,
+                    "x-agent-maximum": "20"
+                },
+                "parent_chunk_size": {
+                    "description": "ParentChunkSize is the size of parent chunks (default: 4096).\nOnly used when EnableParentChild is true.",
+                    "type": "integer",
+                    "maximum": 20000,
+                    "minimum": 1,
+                    "x-agent": true
+                },
+                "parser_engine_rules": {
+                    "description": "ParserEngineRules configures which parser engine to use for each file type.\nWhen empty, DefaultParserEngine is used (builtin/simple routing, except\ntypes that only a specific engine can parse: ppt/pptx fall back to\nmarkitdown). A linked anydoc binding is preferred for every type it\nconverts.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.ParserEngineRule"
+                    },
+                    "x-agent": true,
+                    "x-agent-response": true
+                },
+                "separators": {
+                    "description": "Separators, in the order they are tried.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "x-agent": true,
+                    "x-agent-maximum": "20"
+                },
+                "strategy": {
+                    "description": "Strategy selects how documents are split: auto, heading, heuristic,\nrecursive or legacy. Empty keeps the server default.",
+                    "type": "string",
+                    "enum": [
+                        "auto",
+                        "heading",
+                        "heuristic",
+                        "recursive",
+                        "legacy"
+                    ],
+                    "x-agent": true
+                },
+                "table_metadata_instructions": {
+                    "description": "TableMetadataInstructions is extra guidance for CSV and Excel summaries. The output format stays fixed.",
+                    "type": "string",
+                    "x-agent": true,
+                    "x-agent-detail": true,
+                    "x-agent-max-bytes": "4000"
+                },
+                "token_limit": {
+                    "description": "TokenLimit inherits the knowledge base budget when nil and disables it when zero.",
+                    "type": "integer",
+                    "maximum": 100000,
+                    "minimum": 0,
+                    "x-agent": true
+                }
+            }
+        },
         "github_com_Tencent_WeKnora_internal_types.ConnectionConfig": {
             "type": "object",
             "properties": {
@@ -31794,6 +31964,10 @@
                     "x-agent": true,
                     "x-agent-response": true
                 },
+                "is_disabled": {
+                    "description": "IsDisabled pauses a knowledge base without deleting it: its parsed\ncontent stays, but retrieval, datasource sync and new parses skip\nit until it is re-enabled (issue #6110).",
+                    "type": "boolean"
+                },
                 "is_pinned": {
                     "description": "IsPinned and PinnedAt are computed per-caller from user_kb_pins\n(see migration 000050). They used to be stored on the row itself,\nwhich made pinning a workspace-wide ordering decision gated behind\nthe kb-edit RBAC guard. The columns are still present in legacy\nschemas for rollback safety but are no longer read or written by\nthe application — both fields are tagged `gorm:\"-\"` so GORM\nignores them on every CRUD call and the list handler stamps them\nafter enriching with the caller's pin set.",
                     "type": "boolean"
@@ -32395,7 +32569,7 @@
                     "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.ASRConfig"
                 },
                 "chunking_config": {
-                    "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.ChunkingConfig"
+                    "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.ChunkingConfigOverride"
                 },
                 "enable_multimodel": {
                     "type": "boolean"
@@ -35093,7 +35267,8 @@
                 "model_unavailable",
                 "no_model",
                 "disabled",
-                "no_candidates"
+                "no_candidates",
+                "no_query"
             ],
             "x-enum-varnames": [
                 "RerankOutcomeOK",
@@ -35104,7 +35279,8 @@
                 "RerankOutcomeModelUnavailable",
                 "RerankOutcomeNoModel",
                 "RerankOutcomeDisabled",
-                "RerankOutcomeNoCandidates"
+                "RerankOutcomeNoCandidates",
+                "RerankOutcomeNoQuery"
             ]
         },
         "github_com_Tencent_WeKnora_internal_types.Resource": {
@@ -40771,6 +40947,10 @@
                     "x-agent": true,
                     "x-agent-response": true
                 },
+                "is_disabled": {
+                    "description": "IsDisabled pauses a knowledge base without deleting it: its parsed\ncontent stays, but retrieval, datasource sync and new parses skip\nit until it is re-enabled (issue #6110).",
+                    "type": "boolean"
+                },
                 "is_pinned": {
                     "description": "IsPinned and PinnedAt are computed per-caller from user_kb_pins\n(see migration 000050). They used to be stored on the row itself,\nwhich made pinning a workspace-wide ordering decision gated behind\nthe kb-edit RBAC guard. The columns are still present in legacy\nschemas for rollback safety but are no longer read or written by\nthe application — both fields are tagged `gorm:\"-\"` so GORM\nignores them on every CRUD call and the list handler stamps them\nafter enriching with the caller's pin set.",
                     "type": "boolean"
@@ -42739,6 +42919,14 @@
                 },
                 "query": {
                     "type": "string"
+                }
+            }
+        },
+        "internal_handler.SetKnowledgeBaseDisabledRequest": {
+            "type": "object",
+            "properties": {
+                "disabled": {
+                    "type": "boolean"
                 }
             }
         },

@@ -510,7 +510,8 @@ func (s *DataSourceService) ManualSync(ctx context.Context, dsID string) (*types
 
 	// A disabled knowledge base is paused: manual sync is refused until
 	// the KB is re-enabled (issue #6110).
-	if kb, kbErr := s.kbService.GetKnowledgeBaseByID(ctx, ds.KnowledgeBaseID); kbErr == nil && kb != nil && kb.IsDisabled {
+	kb, kbErr := s.kbService.GetKnowledgeBaseByID(ctx, ds.KnowledgeBaseID)
+	if kbErr == nil && kb != nil && kb.IsDisabled {
 		return nil, werrors.NewBadRequestError("knowledge base is disabled")
 	}
 

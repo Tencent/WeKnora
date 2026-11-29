@@ -68,7 +68,7 @@ type KnowledgeBase struct {
 	// IsDisabled pauses a knowledge base without deleting it: its parsed
 	// content stays, but retrieval, datasource sync and new parses skip
 	// it until it is re-enabled (issue #6110).
-	IsDisabled bool `yaml:"is_disabled"             json:"is_disabled"             gorm:"column:is_disabled;default:false"`
+	IsDisabled bool `yaml:"is_disabled"             json:"is_disabled"             gorm:"default:false"`
 	// Description of the knowledge base
 	Description string `yaml:"description"             json:"description" extensions:"x-agent"`
 	// Workspace ID

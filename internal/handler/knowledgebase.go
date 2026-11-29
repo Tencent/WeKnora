@@ -962,22 +962,22 @@ func (h *KnowledgeBaseHandler) SetKnowledgeBaseDisabled(c *gin.Context) {
 
 	_, id, _, permission, err := h.validateAndGetKnowledgeBase(c)
 	if err != nil {
-		c.Error(err)
+		_ = c.Error(err)
 		return
 	}
 	// Same bar as updating the knowledge base: only admin/editor.
 	if permission != types.OrgRoleAdmin && permission != types.OrgRoleEditor {
-		c.Error(apperrors.NewForbiddenError("No permission to update knowledge base"))
+		_ = c.Error(apperrors.NewForbiddenError("No permission to update knowledge base"))
 		return
 	}
 	var req SetKnowledgeBaseDisabledRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		logger.Error(ctx, "Failed to parse request parameters", err)
-		c.Error(apperrors.NewBadRequestError("Invalid request parameters").WithDetails(err.Error()))
+		_ = c.Error(apperrors.NewBadRequestError("Invalid request parameters").WithDetails(err.Error()))
 		return
 	}
 	if req.Disabled == nil {
-		c.Error(apperrors.NewBadRequestError("disabled is required"))
+		_ = c.Error(apperrors.NewBadRequestError("disabled is required"))
 		return
 	}
 	kb, err := h.service.SetKnowledgeBaseDisabled(ctx, id, *req.Disabled)
@@ -987,7 +987,7 @@ func (h *KnowledgeBaseHandler) SetKnowledgeBaseDisabled(c *gin.Context) {
 			return
 		}
 		logger.ErrorWithFields(ctx, err, nil)
-		c.Error(apperrors.NewInternalServerError(err.Error()))
+		_ = c.Error(apperrors.NewInternalServerError(err.Error()))
 		return
 	}
 	callerTenantID := c.GetUint64(types.TenantIDContextKey.String())

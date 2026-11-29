@@ -71,7 +71,9 @@ func (s *stubKnowledgeBaseService) TogglePinKnowledgeBase(context.Context, strin
 	return nil, nil
 }
 
-func (s *stubKnowledgeBaseService) SetKnowledgeBaseDisabled(context.Context, string, bool) (*types.KnowledgeBase, error) {
+func (s *stubKnowledgeBaseService) SetKnowledgeBaseDisabled(
+	context.Context, string, bool,
+) (*types.KnowledgeBase, error) {
 	return nil, nil
 }
 
