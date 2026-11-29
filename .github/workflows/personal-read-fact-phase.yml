@@ -1,0 +1,65 @@
+name: Personal read phase fact boundaries
+
+on:
+  push:
+    branches: [diagnostic/phase2-read-facts-prototype]
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - "internal/application/access/portal*fact*.go"
+      - "internal/application/access/portal_snapshot_phase.go"
+      - "internal/application/repository/enterprise_account.go"
+      - "internal/application/repository/portal_read_fact_phase_test.go"
+      - "internal/application/service/portal_read_fact_boundary_test.go"
+      - "internal/types/private_kb_read_fact.go"
+      - "internal/types/feishu_private.go"
+      - ".github/workflows/personal-read-fact-phase.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  boundaries:
+    name: Read phase facts, PostgreSQL, and live output boundaries
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: read_fact_tests
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d read_fact_tests"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      GOTOOLCHAIN: local
+      CGO_ENABLED: "1"
+      REQUIRE_SYNC_EXECUTION_POSTGRES: "1"
+      SYNC_EXECUTION_POSTGRES_DSN: postgres://postgres:postgres@localhost:5432/read_fact_tests?sslmode=disable
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.26.8"
+          cache: true
+      - name: Run actual race and live-boundary cases
+        run: |
+          set -euo pipefail
+          mkdir -p read-fact-evidence
+          git rev-parse HEAD > read-fact-evidence/source-sha.txt
+          go test -race -json -count=1 -timeout=3m ./internal/application/access -run '^TestPortal(ReadPhaseFacts|SnapshotPhase)' | tee read-fact-evidence/access.jsonl
+          go test -race -json -count=1 -timeout=3m ./internal/application/repository -run '^TestPortal(ReadPhaseFacts|M7KnowHubAccountNotEmployment)' | tee read-fact-evidence/repository.jsonl
+          go test -race -json -count=1 -timeout=3m ./internal/application/service -run '^TestPortal(ReadPhaseFacts|Consistency|CompatibleRanks)' | tee read-fact-evidence/service.jsonl
+          go test -race -json -count=1 -timeout=3m ./internal/types -run '^TestPrivateKBGuards' | tee read-fact-evidence/types.jsonl
+          sha256sum read-fact-evidence/* > read-fact-evidence/SHA256SUMS
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: read-fact-boundaries-${{ github.event.pull_request.head.sha || github.sha }}
+          path: read-fact-evidence/

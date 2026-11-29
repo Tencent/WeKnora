@@ -120,6 +120,7 @@ func TestControlledPersonalRankAB(t *testing.T) {
 		DSN, Key, YAML, RuntimeSHA string
 		Comparison                 string
 		SQLTraceOnly               bool
+		ReadPhaseFacts             bool
 		Env                        map[string]string
 		ExpectedKBs                []string
 		ResultLimit                int
@@ -306,6 +307,9 @@ func TestControlledPersonalRankAB(t *testing.T) {
 		rpc := func(key, method string, params any) (int, json.RawMessage) {
 			raw, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
 			req := httptest.NewRequest(http.MethodPost, rpcPath, bytes.NewReader(raw))
+			if input.ReadPhaseFacts {
+				req = req.WithContext(access.WithPortalReadFactReuse(req.Context()))
+			}
 			req.Header.Set("Authorization", "Bearer "+key)
 			req.Header.Set("Content-Type", "application/json")
 			req.Header.Set("Accept", "application/json, text/event-stream")
@@ -389,6 +393,7 @@ func TestControlledPersonalRankAB(t *testing.T) {
 				"rpc_path":               rpcPath,
 				"explicit_document_read": input.Comparison == "technical_api_routes",
 				"result_limit":           input.ResultLimit,
+				"read_phase_facts":       input.ReadPhaseFacts,
 				"runtime_baseline_sha":   input.RuntimeSHA, "database_read_only": true,
 				"transport": "actual Go MCP handler with normal authentication; no listener or worker",
 			}

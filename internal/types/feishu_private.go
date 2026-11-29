@@ -120,9 +120,15 @@ func PrivateKBOwner(db *gorm.DB, kb string) (string, error) {
 	if !PrivateKBGuardsEnabled(db) {
 		return "", nil
 	}
-	var owner string
-	err := db.Raw("SELECT owner_id FROM feishu_private_kbs WHERE kb_id=?", kb).Scan(&owner).Error
-	return owner, err
+	load := func() (string, error) {
+		var owner string
+		err := db.Raw("SELECT owner_id FROM feishu_private_kbs WHERE kb_id=?", kb).Scan(&owner).Error
+		return owner, err
+	}
+	if db.Statement != nil && db.Statement.Context != nil {
+		return readPrivateKBOwnerFact(db.Statement.Context, db.Config.ConnPool, kb, load)
+	}
+	return load()
 }
 
 // CheckPrivateKBRead rejects callers other than the persisted human owner.
