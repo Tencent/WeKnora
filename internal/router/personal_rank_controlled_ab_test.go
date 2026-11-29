@@ -427,7 +427,8 @@ func TestControlledPersonalRankAB(t *testing.T) {
 					"never an inferred server CommandTag.",
 				"scope": "one authenticated Hybrid handler after preflight " +
 					"through explicit candidate cancellation and drain",
-				"excludes": "preflight, transaction/protocol internals, PostgreSQL internal operations, other production processes",
+				"excludes": "preflight, transaction/protocol internals, " +
+					"PostgreSQL internal operations, other production processes",
 			})
 			counts.mu.Unlock()
 			if marshalErr != nil {
