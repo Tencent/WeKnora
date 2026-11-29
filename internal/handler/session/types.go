@@ -13,6 +13,8 @@ type CreateSessionRequest struct {
 	Description string `json:"description"`
 	// InitialKnowledgeBaseID optionally scopes the first Quick Answer turn of a normal session.
 	InitialKnowledgeBaseID string `json:"initial_knowledge_base_id,omitempty" binding:"omitempty,max=36"`
+	// InitialAgent binds the first turn to a local or shared Agent.
+	InitialAgent *types.SessionAgentSelection `json:"initial_agent,omitempty"`
 	// ProjectDir is an optional Lite host-sandbox binding. When set it must
 	// be an absolute path already present in the user-approved ProjectDirs
 	// list. Empty means the session gets an auto-allocated workspace.

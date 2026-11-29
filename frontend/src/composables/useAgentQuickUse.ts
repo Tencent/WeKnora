@@ -2,6 +2,10 @@ import { listSharedAgents } from '@/api/organization'
 import { useChatResourcesStore } from '@/stores/chatResources'
 import { resolveAgentChat, type AgentChatCheck, type AgentChatIdentity } from '@/utils/agentQuickUse'
 
+import { createResourceChatRetryCache } from './useResourceChatLaunch'
+
+export const agentChatRetryCache = createResourceChatRetryCache()
+
 export function useAgentQuickUse() {
   const resources = useChatResourcesStore()
 

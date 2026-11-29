@@ -1535,7 +1535,9 @@ const { pendingKbId, start: startQuickChat } = useKnowledgeBaseQuickChat({
   },
   create: kbId => quickChatNavigation.create({ initial_knowledge_base_id: kbId }),
   async open(sessionId, kbId, context) {
-    if (await quickChatNavigation.open(sessionId, context)) pins.touchRecent('kb', kbId)
+    const opened = await quickChatNavigation.open(sessionId, context)
+    if (opened) pins.touchRecent('kb', kbId)
+    return opened
   },
   onError: error => MessagePlugin.error(t(`knowledgeList.quickChat.${error}`)),
 })

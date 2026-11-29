@@ -71,6 +71,7 @@ var versionedSQLiteColumns = map[string][]string{
 		"host_workspace_dir",        // 000029
 		"owner_auth_source",         // 000046
 		"initial_knowledge_base_id", // 000054
+		"initial_agent",             // 000055
 	},
 	"session_sandbox_assignments": {"released_at", "cleanup_due_at"},    // 000047
 	"tenant_invitations":          {"token", "accepted_count"},          // 000054
@@ -90,7 +91,7 @@ var versionedSQLiteColumns = map[string][]string{
 	}, // 000028
 }
 
-const expectedSQLiteMigrationVersion = 54
+const expectedSQLiteMigrationVersion = 55
 
 func TestSQLiteMigrationsCreateVersionedSchema(t *testing.T) {
 	repoRoot := sqliteRepoRoot(t)
@@ -269,19 +270,57 @@ func TestSQLiteInitialKnowledgeBaseDirtyRecovery(t *testing.T) {
 			chdirAndRestore(t, repoRoot)
 			err = RunMigrationsWithOptions("sqlite3://unused", opts)
 			version, dirty := sqliteMigrationState(t, db)
-			require.Equal(t, expectedSQLiteMigrationVersion, version)
 			if tc.wantErr {
+				require.Equal(t, 54, version)
 				require.ErrorContains(t, err, "unexpected definition")
 				require.True(t, dirty)
 				return
 			}
 			require.NoError(t, err)
+			require.Equal(t, expectedSQLiteMigrationVersion, version)
 			require.False(t, dirty)
 			require.True(t, sqliteColumnExists(t, db, "sessions", "initial_knowledge_base_id"))
 			if tc.columnSQL != "" {
 				var boundKB string
 				require.NoError(t, db.QueryRow("SELECT initial_knowledge_base_id FROM sessions WHERE id = 'scoped'").Scan(&boundKB))
 				require.Equal(t, "saved-kb", boundKB)
+			}
+		})
+	}
+}
+
+func TestSQLiteInitialAgentDirtyRecovery(t *testing.T) {
+	repoRoot := sqliteRepoRoot(t)
+	for _, committed := range []bool{false, true} {
+		t.Run(fmt.Sprintf("DDL committed=%v", committed), func(t *testing.T) {
+			chdirAndRestore(t, copySQLiteMigrationsThrough(t, repoRoot, 54))
+			dbPath := filepath.Join(t.TempDir(), "a02.db")
+			opts := MigrationOptions{SQLiteDBPath: dbPath, AutoRecoverDirty: true}
+			require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", opts))
+			db := openSQLiteDB(t, dbPath)
+			_, err := db.Exec("INSERT INTO sessions (id, tenant_id, initial_knowledge_base_id) VALUES ('scope', 1, 'existing-kb')")
+			require.NoError(t, err)
+			if committed {
+				_, err = db.Exec("ALTER TABLE sessions ADD COLUMN initial_agent JSONB")
+				require.NoError(t, err)
+				_, err = db.Exec(`UPDATE sessions SET initial_agent = '{"agent_id":"shared","agent_source_tenant_id":42}' WHERE id='scope'`)
+				require.NoError(t, err)
+			}
+			_, err = db.Exec("UPDATE schema_migrations SET version = 55, dirty = 1")
+			require.NoError(t, err)
+
+			chdirAndRestore(t, repoRoot)
+			require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", opts))
+			version, dirty := sqliteMigrationState(t, db)
+			require.Equal(t, expectedSQLiteMigrationVersion, version)
+			require.False(t, dirty)
+			var kb string
+			var agent sql.NullString
+			require.NoError(t, db.QueryRow("SELECT initial_knowledge_base_id, initial_agent FROM sessions WHERE id='scope'").Scan(&kb, &agent))
+			require.Equal(t, "existing-kb", kb)
+			require.Equal(t, committed, agent.Valid)
+			if committed {
+				require.JSONEq(t, `{"agent_id":"shared","agent_source_tenant_id":42}`, agent.String)
 			}
 		})
 	}

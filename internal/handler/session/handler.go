@@ -222,6 +222,18 @@ func (h *Handler) CreateSession(c *gin.Context) {
 		}
 	}
 
+	if selection := request.InitialAgent; selection != nil {
+		if request.Kind != "" || request.InitialKnowledgeBaseID != "" {
+			_ = c.Error(errors.NewBadRequestError("initial_agent requires an ordinary session without an initial knowledge base"))
+			return
+		}
+		agent, source, _ := h.resolveAgent(ctx, c, selection.AgentID, selection.SourceTenantID)
+		if agent == nil || agent.ID != selection.AgentID || source != selection.SourceTenantID {
+			_ = c.Error(errors.NewNotFoundError("Initial agent not found"))
+			return
+		}
+	}
+
 	logger.Infof(
 		ctx,
 		"Processing session creation request, tenant ID: %d",
@@ -242,6 +254,7 @@ func (h *Handler) CreateSession(c *gin.Context) {
 		Description:            types.SanitizeClientSessionDescription(request.Description, ""),
 		HostWorkspaceDir:       hostDir,
 		InitialKnowledgeBaseID: request.InitialKnowledgeBaseID,
+		InitialAgent:           request.InitialAgent,
 	}
 	// Attach the calling user as the session owner when available.
 	// API-key callers scope sessions per external user when configured;
@@ -305,6 +318,8 @@ func (h *Handler) GetSession(c *gin.Context) {
 		c.Error(errors.NewInternalServerError(err.Error()))
 		return
 	}
+
+	h.restoreLegacyAgentSource(ctx, session)
 
 	// Return session data
 	logger.Infof(ctx, "Session retrieved successfully, ID: %s", id)

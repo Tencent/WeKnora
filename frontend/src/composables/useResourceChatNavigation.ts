@@ -18,7 +18,22 @@ export function useResourceChatNavigation(context: () => string) {
   async function open(sessionId: string, expectedContext: string, query?: LocationQueryRaw) {
     if (context() !== expectedContext) return false
     const stopGuard = router.beforeResolve(to => {
-      if (to.name === 'chat' && to.params.chatid === sessionId && context() !== expectedContext) return false
+      if (to.name !== 'chat' || to.params.chatid !== sessionId) return
+      if (context() !== expectedContext ||
+          Object.entries(query ?? {}).some(([key, value]) => to.query[key] !== value)) return false
+
+      // Publish before the route changes so the sidebar can add the session
+      // to its visible bucket. A canceled navigation may retry the same ID.
+      const now = new Date().toISOString()
+      menuStore.updatemenuArr({
+        title: t('createChat.newSessionTitle'),
+        path: 'chat/' + sessionId,
+        id: sessionId,
+        isMore: false,
+        isNoTitle: true,
+        created_at: now,
+        updated_at: now,
+      })
     })
     const failure = await router.push({ name: 'chat', params: { chatid: sessionId }, query }).finally(stopGuard)
     if (context() !== expectedContext) return false
@@ -28,16 +43,6 @@ export function useResourceChatNavigation(context: () => string) {
       throw new Error('Session navigation failed')
     }
 
-    const now = new Date().toISOString()
-    menuStore.updataMenuChildren({
-      title: t('createChat.newSessionTitle'),
-      path: 'chat/' + sessionId,
-      id: sessionId,
-      isMore: false,
-      isNoTitle: true,
-      created_at: now,
-      updated_at: now,
-    })
     menuStore.changeIsFirstSession(false)
     return true
   }

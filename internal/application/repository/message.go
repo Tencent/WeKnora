@@ -120,6 +120,13 @@ func (r *messageRepository) GetRecentUserMessages(
 	return messages, nil
 }
 
+func (r *messageRepository) GetLatestAssistantMessage(ctx context.Context, sessionID string) (*types.Message, error) {
+	var message types.Message
+	err := r.db.WithContext(ctx).Where("session_id = ? AND role = ?", sessionID, "assistant").
+		Order("created_at DESC, id DESC").Take(&message).Error
+	return &message, err
+}
+
 // SessionHasIncompleteAssistant reports whether any assistant message in the
 // session is still generating. Rewind uses this instead of paging oldest
 // messages, so a late incomplete turn is not hidden behind a 1000-row window.

@@ -15,6 +15,7 @@ export interface CreateSessionRequest {
   description?: string;
   project_dir?: string;
   initial_knowledge_base_id?: string;
+  initial_agent?: { agent_id: string; agent_source_tenant_id?: number };
   kind?: SessionKind;
 }
 

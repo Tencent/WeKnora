@@ -29,6 +29,8 @@ export type ResourceType = FavoriteResourceType
 export interface PinEntry {
   type: ResourceType
   id: string
+  /** Agent recents use null for local. Older entries have no source. */
+  sourceTenantId?: string | null
   /** Unix ms when the pin was created (favorite) or last accessed (recent). */
   ts: number
 }
@@ -172,7 +174,7 @@ export interface UseResourcePinsResult {
   recents: ComputedRef<PinEntry[]>
   isFavorite: (type: ResourceType, id: string) => boolean
   toggleFavorite: (type: ResourceType, id: string) => Promise<boolean>
-  touchRecent: (type: ResourceType, id: string) => void
+  touchRecent: (type: ResourceType, id: string, sourceTenantId?: string | null, legacySourceTenantId?: string | null) => void
   removeRecent: (type: ResourceType, id: string) => void
   /** Force a refetch (e.g. after a debug-y state mismatch). */
   refresh: () => Promise<void>
@@ -242,11 +244,23 @@ export function useResourcePins(): UseResourcePinsResult {
     }
   }
 
-  const touchRecent = (type: ResourceType, id: string): void => {
-    const list = readRecents()
-    const idx = list.findIndex((e) => e.type === type && e.id === id)
-    if (idx >= 0) list.splice(idx, 1)
-    list.unshift({ type, id, ts: Date.now() })
+  const touchRecent = (type: ResourceType, id: string, sourceTenantId: string | null = null, legacySourceTenantId?: string | null): void => {
+    const recent: PinEntry = { type, id, ts: Date.now() }
+    if (type === 'agent') recent.sourceTenantId = sourceTenantId
+    const list = [recent]
+    const seen = new Set<string | null | undefined>([sourceTenantId])
+    for (const entry of readRecents()) {
+      if (entry.type !== type || entry.id !== id) {
+        list.push(entry)
+      } else if (type === 'agent') {
+        // Preserve the card an ID-only recent resolved to before this visit.
+        const source = entry.sourceTenantId === undefined ? legacySourceTenantId : entry.sourceTenantId
+        if (!seen.has(source)) {
+          list.push({ ...entry, sourceTenantId: source })
+          seen.add(source)
+        }
+      }
+    }
     if (list.length > RECENTS_CAP) list.length = RECENTS_CAP
     writeRecents(list)
     bumpRecents()

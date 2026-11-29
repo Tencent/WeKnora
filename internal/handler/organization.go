@@ -1794,43 +1794,56 @@ func (h *OrganizationHandler) ListOrganizationSharedAgents(c *gin.Context) {
 
 // SetSharedAgentDisabledByMeRequest is the body for POST /shared-agents/disabled
 type SetSharedAgentDisabledByMeRequest struct {
-	AgentID  string `json:"agent_id" binding:"required"`
-	Disabled bool   `json:"disabled"`
+	AgentID        string `json:"agent_id" binding:"required"`
+	SourceTenantID uint64 `json:"source_tenant_id,omitempty"`
+	Disabled       bool   `json:"disabled"`
 }
 
 // SetSharedAgentDisabledByMe sets whether the current tenant has disabled this shared agent for their conversation dropdown
 func (h *OrganizationHandler) SetSharedAgentDisabledByMe(c *gin.Context) {
 	ctx := c.Request.Context()
-	userID := c.GetString(types.UserIDContextKey.String())
 	tenantID := c.GetUint64(types.TenantIDContextKey.String())
-	uid := userID
-	tid := tenantID
 
 	var req SetSharedAgentDisabledByMeRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.Error(apperrors.NewBadRequestError("Invalid request").WithDetails(err.Error()))
 		return
 	}
-	// Derive sourceTenantID: own agent (current tenant) or from shared list
-	var sourceTenantID uint64
-	agent, err := h.customAgentService.GetAgentByID(ctx, req.AgentID)
-	if err == nil && agent != nil && agent.TenantID == tid {
-		sourceTenantID = tid
-	} else {
-		share, err := h.agentShareService.GetShareByAgentIDForTenant(ctx, tid, req.AgentID, tid)
-		if err != nil || share == nil {
-			c.Error(apperrors.NewForbiddenError("No access to this agent"))
-			return
-		}
-		sourceTenantID = share.SourceTenantID
+	source, err := h.resolveAgentPreferenceSource(ctx, tenantID, req)
+	if err != nil {
+		c.Error(err)
+		return
 	}
-	_ = uid
-	if err := h.agentShareService.SetSharedAgentDisabledByMe(ctx, tid, req.AgentID, sourceTenantID, req.Disabled); err != nil {
+	if err := h.agentShareService.SetSharedAgentDisabledByMe(ctx, tenantID, req.AgentID, source, req.Disabled); err != nil {
 		logger.Errorf(ctx, "SetSharedAgentDisabledByMe failed: %v", err)
 		c.Error(apperrors.NewInternalServerError("Failed to update preference"))
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"success": true})
+}
+
+// Older clients omit the source and use the local agent first.
+func (h *OrganizationHandler) resolveAgentPreferenceSource(ctx context.Context, tenantID uint64, req SetSharedAgentDisabledByMeRequest) (uint64, error) {
+	if req.SourceTenantID == 0 || req.SourceTenantID == tenantID {
+		agent, err := h.customAgentService.GetAgentByID(ctx, req.AgentID)
+		if err == nil && agent != nil && agent.TenantID == tenantID {
+			return tenantID, nil
+		}
+		if err != nil && !errors.Is(err, service.ErrAgentNotFound) {
+			return 0, apperrors.NewInternalServerError("Failed to resolve agent")
+		}
+		if req.SourceTenantID == tenantID {
+			return 0, apperrors.NewForbiddenError("No access to this agent")
+		}
+	}
+	agent, err := h.agentShareService.GetSharedAgentForTenant(ctx, tenantID, types.TenantRoleFromContext(ctx), req.AgentID, req.SourceTenantID)
+	if err != nil && !errors.Is(err, service.ErrAgentSharePermission) && !errors.Is(err, service.ErrAgentNotFoundForShare) && !errors.Is(err, service.ErrAgentShareNotFound) {
+		return 0, apperrors.NewInternalServerError("Failed to resolve shared agent")
+	}
+	if err != nil || agent == nil || (req.SourceTenantID != 0 && agent.TenantID != req.SourceTenantID) {
+		return 0, apperrors.NewForbiddenError("No access to this agent")
+	}
+	return agent.TenantID, nil
 }
 
 // toOrgResponse converts an organization to response format

@@ -578,10 +578,9 @@ export const useSettingsStore = defineStore("settings", {
         }
         if (typeof state.agent_id === "string" && state.agent_id) {
           this.settings.selectedAgentId = state.agent_id;
-          if (state.agent_id === BUILTIN_QUICK_ANSWER_ID) {
-            this.settings.selectedAgentSourceTenantId = null;
-          }
-          // 上次记录是自有 agent 还是共享 agent，目前服务端不区分回传 sourceTenantId。
+          this.settings.selectedAgentSourceTenantId = state.agent_source_tenant_id
+            ? String(state.agent_source_tenant_id)
+            : null;
           // 与 selectAgent() 不同，这里**不**重置 KB/文件选择 —— 因为我们紧接着
           // 就要用 state 里的 KB/文件覆盖，不需要先清空再写。
         }
@@ -665,6 +664,7 @@ export const useSettingsStore = defineStore("settings", {
 export interface SessionLastRequestStatePayload {
   reasoning_effort?: string;
   agent_id?: string;
+  agent_source_tenant_id?: number;
   agent_enabled?: boolean;
   model_id?: string;
   knowledge_base_ids?: string[];

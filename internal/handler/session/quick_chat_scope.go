@@ -90,3 +90,15 @@ func (h *Handler) validateInitialQuickChatReferences(ctx context.Context, kb *ty
 	}
 	return nil
 }
+
+// The agent endpoint dispatches according to the resolved configuration.
+func resolveAgentQAMode(session *types.Session, req *CreateKnowledgeQARequest, agent *types.CustomAgent) (bool, error) {
+	enabled := req.AgentEnabled
+	if agent != nil {
+		enabled = agent.IsAgentMode()
+	}
+	if enabled && session.InitialKnowledgeBaseID != "" && session.LastRequestState == nil {
+		return false, errors.NewBadRequestError("the first question must use Quick Answer and the initial knowledge base")
+	}
+	return enabled, nil
+}

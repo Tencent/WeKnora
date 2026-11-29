@@ -115,6 +115,8 @@ type Session struct {
 	// InitialKnowledgeBaseID is set by a knowledge base card when it creates
 	// an ordinary session. LastRequestState takes precedence after the first turn.
 	InitialKnowledgeBaseID string `json:"initial_knowledge_base_id,omitempty" gorm:"type:varchar(36);not null;default:''"`
+	// InitialAgent binds an ordinary session to the Agent selected at entry until its first accepted turn.
+	InitialAgent *SessionAgentSelection `json:"initial_agent,omitempty" gorm:"serializer:json;type:jsonb"`
 
 	// LastRequestState records the input-bar state used the last time this
 	// session sent a question (agent, model, KB scope, web search, MCPs).
@@ -351,13 +353,21 @@ func (c *SummaryConfig) Scan(value interface{}) error {
 	return json.Unmarshal(b, c)
 }
 
+// SessionAgentSelection identifies the selected Agent. SourceTenantID is zero for a local Agent.
+type SessionAgentSelection struct {
+	AgentID        string `json:"agent_id" binding:"required,max=36"`
+	SourceTenantID uint64 `json:"agent_source_tenant_id,omitempty"`
+}
+
 // SessionLastRequestState captures the user-facing input-bar state at the
 // time of the most recent QA request on a session. It is purely a UI memory
 // aid — none of the fields here drive backend behaviour. They are echoed back
 // to the frontend by GetSession so the chat input can restore the same agent,
 // model, KB scope, etc. the user had selected last time.
 type SessionLastRequestState struct {
-	AgentID             string         `json:"agent_id,omitempty"`
+	AgentID string `json:"agent_id,omitempty"`
+	// Nil represents a legacy record. An explicit zero represents a local Agent.
+	AgentSourceTenantID *uint64        `json:"agent_source_tenant_id,omitempty"`
 	AgentEnabled        bool           `json:"agent_enabled"`
 	ModelID             string         `json:"model_id,omitempty"`
 	ReasoningEffort     string         `json:"reasoning_effort,omitempty"`

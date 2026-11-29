@@ -77,7 +77,7 @@
                                                 :disabled="suggestedQuestionsLoading"
                                                 :title="t('chat.refreshSuggestedQuestions')"
                                                 :aria-label="t('chat.refreshSuggestedQuestions')"
-                                                @click="fetchSuggestedQuestions">
+                                                @click="fetchSuggestedQuestionsIfNeeded">
                                                 <t-icon :name="suggestedQuestionsLoading ? 'loading' : 'refresh'"
                                                     :class="{ 'sq-refresh-spin': suggestedQuestionsLoading }" />
                                             </button>
@@ -673,7 +673,12 @@ const loadSessionAndHydrate = async (sid) => {
         sessionLoadFailed.value = false;
         const lastState = sessionRes.data.last_request_state;
         const kbId = sessionRes.data.initial_knowledge_base_id;
-        const identity = route.params?.chatid === sid ? agentChatRoute(route.query) : null;
+        const routeIdentity = route.params?.chatid === sid ? agentChatRoute(route.query) : null;
+        const initialAgent = sessionRes.data.initial_agent;
+        const identity = initialAgent ? {
+            id: initialAgent.agent_id,
+            sourceTenantId: initialAgent.agent_source_tenant_id ? String(initialAgent.agent_source_tenant_id) : null,
+        } : routeIdentity;
         const isInitialQuickChat = kbId && !lastState;
         const needsQuickChatEntry = isInitialQuickChat && !quickChatEntry.value;
         if (needsQuickChatEntry) {
@@ -695,8 +700,9 @@ const loadSessionAndHydrate = async (sid) => {
                 useSettingsStoreInstance.settings = cloneSettings(draft.settings);
             } else {
                 useSettingsStoreInstance.hydrateSessionInputState(lastState);
-                if (identity && lastState?.agent_id === identity.id) {
-                    useSettingsStoreInstance.settings.selectedAgentSourceTenantId = identity.sourceTenantId;
+                if (lastState && lastState.agent_source_tenant_id === undefined &&
+                    routeIdentity && lastState.agent_id === routeIdentity.id) {
+                    useSettingsStoreInstance.settings.selectedAgentSourceTenantId = routeIdentity.sourceTenantId;
                 }
             }
         }
@@ -1063,13 +1069,14 @@ const handleKBEditorSuccess = (kbId) => {
 // ===== 推荐问题 =====
 const suggestedQuestions = ref([]);
 const suggestedQuestionsLoading = ref(false);
-let suggestedQuestionsFetchId = 0; // 用于取消过时的请求
+let suggestedQuestionsController = null;
 let suggestedDebounceTimer = null;
 let pendingSuggestionAttribution = null;
 let pendingSuggestionKnowledgeBaseIds = [];
 
 const cancelSuggestedQuestionsFetch = () => {
-    suggestedQuestionsFetchId++;
+    suggestedQuestionsController?.abort();
+    suggestedQuestionsController = null;
     suggestedQuestionsLoading.value = false;
     suggestedQuestions.value = [];
     if (suggestedDebounceTimer) {
@@ -1079,41 +1086,29 @@ const cancelSuggestedQuestionsFetch = () => {
 };
 
 const fetchSuggestedQuestionsIfNeeded = async () => {
-    if (props.embeddedMode || !currentSession.value) return;
-    // The suggestions API only resolves Agents in the current workspace.
-    if (agentEntry.value?.sourceTenantId) return;
-    if (quickChatEntry.value && (!quickChatEntry.value.knowledgeBase || quickChatEntry.value.error)) return;
-    // 初始历史尚未拉完时不能判断是否有消息，避免有历史的会话误请求推荐问法
-    if (historyLoading.value || messagesList.length > 0) {
-        if (messagesList.length > 0) {
-            cancelSuggestedQuestionsFetch();
-        }
+    const agentId = useSettingsStoreInstance.selectedAgentId;
+    // Suggestions resolve agents only in the current workspace.
+    if (props.embeddedMode || !currentSession.value || historyLoading.value || messagesList.length ||
+        !agentId || useSettingsStoreInstance.selectedAgentSourceTenantId || agentEntry.value?.sourceTenantId ||
+        agentEntry.value?.error || (quickChatEntry.value && (!quickChatEntry.value.knowledgeBase || quickChatEntry.value.error))) {
+        cancelSuggestedQuestionsFetch();
         return;
     }
-    await fetchSuggestedQuestions();
-};
-
-const fetchSuggestedQuestions = async () => {
-    if (historyLoading.value || messagesList.length > 0) {
-        return;
-    }
-    const fetchId = ++suggestedQuestionsFetchId;
+    suggestedQuestionsController?.abort();
+    const controller = new AbortController();
+    suggestedQuestionsController = controller;
     suggestedQuestionsLoading.value = true;
-    // 加载期间保留旧数据，不清空，避免布局抖动
     try {
-        const agentId = useSettingsStoreInstance.selectedAgentId;
-        if (!agentId) return;
-        const res = await getSuggestedQuestions(agentId, useSettingsStoreInstance.getSuggestedQuestionsParams());
-        if (fetchId === suggestedQuestionsFetchId) {
-            suggestedQuestions.value = res?.data?.questions || [];
-        }
+        const res = await getSuggestedQuestions(agentId, useSettingsStoreInstance.getSuggestedQuestionsParams(), controller.signal);
+        if (!controller.signal.aborted) suggestedQuestions.value = res?.data?.questions || [];
     } catch (err) {
-        console.warn('[SuggestedQuestions] Failed to fetch:', err);
-        if (fetchId === suggestedQuestionsFetchId) {
+        if (!controller.signal.aborted) {
+            console.warn('[SuggestedQuestions] Failed to fetch:', err);
             suggestedQuestions.value = [];
         }
     } finally {
-        if (fetchId === suggestedQuestionsFetchId) {
+        if (suggestedQuestionsController === controller) {
+            suggestedQuestionsController = null;
             suggestedQuestionsLoading.value = false;
         }
     }
@@ -1197,6 +1192,7 @@ const debouncedFetchSuggestions = () => {
 watch(
     () => ({
         agentId: useSettingsStoreInstance.selectedAgentId,
+        source: useSettingsStoreInstance.selectedAgentSourceTenantId,
         kbs: useSettingsStoreInstance.settings.selectedKnowledgeBases,
         files: useSettingsStoreInstance.settings.selectedFiles,
         tags: useSettingsStoreInstance.settings.selectedTags,
@@ -1238,6 +1234,7 @@ watch([() => route.params], async (newvalue) => {
         messagesList.splice(0);
         steerQueue.value = [];
         session_id.value = newvalue[0].chatid;
+        cancelSuggestedQuestionsFetch();
         currentSession.value = null;
         sessionLoadFailed.value = false;
         quickChatEntry.value = null;
@@ -2287,6 +2284,7 @@ onMounted(async () => {
     if (version === chatLoadVersion) enterLoadedSession(sid);
 })
 const clearData = () => {
+    cancelSuggestedQuestionsFetch();
     chatLoadVersion++;
     if (!props.embeddedMode) sessionActivity.detach(activitySessionId.value);
     activitySessionId.value = '';
@@ -2299,6 +2297,7 @@ const clearData = () => {
     isImRecovering.value = false;
 }
 onUnmounted(() => {
+    cancelSuggestedQuestionsFetch();
     chatLoadVersion++;
     if (!props.embeddedMode) sessionActivity.detach(activitySessionId.value);
     activitySessionId.value = '';

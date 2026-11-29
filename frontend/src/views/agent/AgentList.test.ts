@@ -1,40 +1,94 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
+import { readFileSync } from 'node:fs'
 import * as vue from 'vue'
+import * as pinia from 'pinia'
+import * as resourceCache from '../../stores/resourceCache'
+import * as localizedCache from '../../stores/localizedResourceCache'
+import type { ListCreatorFilter } from '../../stores/chatResources'
+import { agentChatKey } from '../../utils/agentQuickUse'
+import { useResourceChatLaunch } from '../../composables/useResourceChatLaunch'
 import * as sorting from '../../utils/resourceSorting.ts'
 import { change, fixture, flush } from '../../test-utils/vueFixture.ts'
 
-function setup(t: TestContext, initialScope = 'all') {
+function setup(
+  t: TestContext, initialScope = 'all', storedRecents: object[] = [],
+  initialCreator: ListCreatorFilter = 'all',
+  options: { beforeAllAgents?: (locale: string) => Promise<void> | undefined; includeLocalInFilteredList?: boolean } = {},
+) {
   const f = fixture(t)
-  const fetchAgentsForList = t.mock.fn(async (_params: unknown, _force: boolean) => ({
-    data: [{ id: 'agent', name: 'Updated agent' }], disabled_own_agent_ids: [],
-  }))
+  const auth = { hasRole: () => true, effectiveTenantId: 7, user: { id: 'user' } }
+  const storage = new Map([['WeKnora_user_t7_resource_recents', JSON.stringify(storedRecents)]])
+  const pinModule = f.evaluate(readFileSync(new URL('../../composables/useResourcePins.ts', import.meta.url), 'utf8'), {
+    vue,
+    '@/stores/auth': { useAuthStore: () => auth },
+    '@/api/user-favorites': { listFavorites: async () => ({ data: [] }) },
+    './preferenceStorage': { readUserId: () => auth.user.id, safeGetItem: storage.get.bind(storage), safeSetItem: storage.set.bind(storage) },
+  })
+  const sharedAgents = vue.reactive([
+    { agent: { id: 'agent', name: 'Shared agent' }, source_tenant_id: 42, share_id: 's42' },
+    { agent: { id: 'agent', name: 'Other share' }, source_tenant_id: 43, share_id: 's43' },
+  ])
+  const create = t.mock.fn(async (_body: unknown) => 'new-session')
+  const open = t.mock.fn(async (_id: string, _context: string, _query: unknown) => true)
+  const creator = vue.ref(initialCreator)
+  const locale = vue.ref('en-US')
+  const orgStore = {
+    sharedAgents, sharedAgentsLoaded: true, async fetchOrganizations() {}, async fetchSharedAgents() {},
+  }
+  const fullRequestLocales: string[] = []
+  const listAgents = t.mock.fn(async (params?: { creator?: ListCreatorFilter }) => {
+    const language = locale.value
+    const local = { id: 'agent', name: language === 'en-US' ? 'Updated agent' : '本地智能体' }
+    if (params?.creator === 'mine') return { data: options.includeLocalInFilteredList ? [local] : [] }
+    fullRequestLocales.push(language)
+    await options.beforeAllAgents?.(language)
+    return { data: [local, { id: 'colleague-agent', name: 'Colleague agent' }] }
+  })
+  const { useChatResourcesStore } = f.evaluate(readFileSync(new URL('../../stores/chatResources.ts', import.meta.url), 'utf8'), {
+    vue, pinia, '@/utils/assistantDataChange': f.dataChange,
+    '@/api/knowledge-base': {}, '@/api/agent': { listAgents },
+    '@/api/model': {}, '@/api/web-search-provider': {}, '@/api/system': {},
+    '@/utils/request': { getCurrentLanguage: () => locale.value },
+    '@/stores/organization': { useOrganizationStore: () => orgStore },
+    './resourceCache': resourceCache, './localizedResourceCache': localizedCache,
+  })
+  const root = pinia.createPinia()
+  t.after(() => pinia.disposePinia(root))
+  const chatResources = useChatResourcesStore(root)
+  const fetchAgentsForList = t.mock.method(chatResources, 'fetchAgentsForList')
   const listOrganizationSharedAgents = t.mock.fn(async (_orgId: string) => ({
     success: true, data: [{ agent: { id: 'shared-agent' } }],
   }))
-  const page = f.component(new URL('./AgentList.vue', import.meta.url), {
+  const mount = () => f.component(new URL('./AgentList.vue', import.meta.url), {
     'vue-router': { useRoute: () => ({ query: {} }), useRouter: () => ({}) },
-    'vue-i18n': { useI18n: () => ({ t: (key: string) => key }) },
+    'vue-i18n': { useI18n: () => ({ t: (key: string) => key, locale }) },
     'tdesign-vue-next': { MessagePlugin: {} },
-    '@/stores/auth': { useAuthStore: () => ({ hasRole: () => true }) },
+    '@/stores/auth': { useAuthStore: () => auth },
     '@/stores/ui': { useUIStore: () => ({}) },
-    '@/stores/organization': { useOrganizationStore: () => ({
-      sharedAgents: [], async fetchOrganizations() {}, async fetchSharedAgents() {},
-    }) },
-    '@/stores/chatResources': { useChatResourcesStore: () => ({ fetchAgentsForList }) },
+    '@/stores/organization': { useOrganizationStore: () => orgStore },
+    '@/stores/chatResources': { useChatResourcesStore: () => chatResources },
     '@/stores/settings': { useSettingsStore: () => ({}) },
     '@/stores/menu': { useMenuStore: () => ({}) },
     '@/components/settings/useConfirmDelete': { useConfirmDelete: () => ({}) },
     '@/composables/useTenantModelReadiness': { useTenantModelReadiness: () => ({ loaded: vue.ref(true), isReadyForAgent: vue.ref(true) }) },
-    '@/composables/useListUrlState': { useListUrlState: () => ({ scope: vue.ref(initialScope), creator: vue.ref('all'), query: vue.ref('') }) },
-    '@/composables/useResourcePins': { useResourcePins: () => ({ favorites: vue.ref([]), recents: vue.ref([]) }) },
+    '@/composables/useListUrlState': { useListUrlState: () => ({ scope: vue.ref(initialScope), creator, query: vue.ref('') }) },
+    '@/composables/useResourcePins': pinModule,
+    '@/composables/useAgentQuickUse': { useAgentQuickUse: () => async () => ({}) },
+    '@/composables/useResourceChatLaunch': { useResourceChatLaunch },
+    '@/composables/useResourceChatNavigation': { useResourceChatNavigation: () => ({ create, open }) },
+    '@/composables/useKnowledgeBaseQuickChat': { knowledgeBaseQuickChatContext: () => 'workspace' },
+    '@/utils/agentQuickUse': { agentChatKey },
     '@/composables/useAssistantPageContext': { useAssistantPageContext() {} },
     '@/stores/assistant': { useAssistantStore: () => ({ pageAccess: true }) },
     '@/api/agent': {}, '@/api/chat/index': {}, '@/api/organization': { listOrganizationSharedAgents },
     '@/config/contextualGuides': { markContextualGuideDone() {} }, '@/config/settingsRoute': {},
     '@/utils/resourceListSearch': {}, '@/utils/card-list-badge': {}, '@/utils/resourceSorting': sorting,
   })
-  return { ...f, ...page, fetchAgentsForList, listOrganizationSharedAgents }
+  return {
+    ...f, ...mount(), mount, fetchAgentsForList, listOrganizationSharedAgents, create, open,
+    sharedAgents, storage, creator, locale, listAgents, chatResources, fullRequestLocales,
+  }
 }
 
 test('reserved scopes do not request organization agents on mount or selection changes', async t => {
@@ -112,4 +166,108 @@ test('the original create entry opens the configuration form directly', async t 
   assert.equal(f.vm.editorMode, 'create')
   assert.equal(f.vm.editorInitialSection, 'basic')
   assert.equal(f.vm.editingAgent, null)
+})
+
+test('recent cards reopen the exact Agent even when local and shared IDs collide', async t => {
+  const { vm, create, open, sharedAgents } = setup(t, 'recents', [{ type: 'agent', id: 'agent', ts: 1 }])
+  await flush()
+  const sources = () => Array.from(vm.recentsAgentList, (card: any) => vm.cardAgentIdentity(card).sourceTenantId)
+  assert.deepEqual(sources(), [null]) // Old ID-only entries retain local-first lookup.
+  for (const sourceTenantId of ['43', '42', '43']) {
+    await vm.quickUse.start({ id: 'agent', sourceTenantId })
+  }
+  assert.deepEqual(sources(), ['43', '42', null])
+  for (const source of ['42', null, '43']) {
+    const card = vm.recentsAgentList.find((item: any) => vm.cardAgentIdentity(item).sourceTenantId === source)
+    await vm.quickUse.start(vm.cardAgentIdentity(card))
+    const body = create.mock.calls.at(-1)!.arguments[0]
+    const query = open.mock.calls.at(-1)!.arguments[2]
+    assert.deepEqual(JSON.parse(JSON.stringify(body)), {
+      initial_agent: { agent_id: 'agent', ...(source && { agent_source_tenant_id: Number(source) }) },
+    })
+    assert.deepEqual(JSON.parse(JSON.stringify(query)), { agent_id: 'agent', ...(source && { source_tenant_id: source }) })
+  }
+  sharedAgents.splice(1, 1)
+  assert.deepEqual(sources(), [null, '42'])
+  assert.equal(vm.agentRecentsCount, 2)
+})
+
+test('a legacy shared-only recent keeps its source when another Agent with that ID is visited', async t => {
+  const { vm, sharedAgents } = setup(t, 'recents', [{ type: 'agent', id: 'external', ts: 1 }])
+  sharedAgents.push({ agent: { id: 'external', name: 'Original' }, source_tenant_id: 42, share_id: 'original' })
+  await flush()
+  assert.equal(vm.cardAgentIdentity(vm.recentsAgentList[0]).sourceTenantId, '42')
+  const other = { agent: { id: 'external', name: 'Second' }, source_tenant_id: 43, share_id: 'other' }
+  sharedAgents.push(other)
+  vm.handleSpaceAgentCardClick(other)
+  assert.deepEqual(Array.from(vm.recentsAgentList, (card: any) => vm.cardAgentIdentity(card).sourceTenantId), ['43', '42'])
+})
+
+test('a creator-filtered cold start resolves legacy recents after the full Agent request completes', async t => {
+  const legacy = { type: 'agent', id: 'agent', ts: 1 }
+  let releaseAllAgents!: () => void
+  const fullRequest = new Promise<void>(resolve => { releaseAllAgents = resolve })
+  const { vm, storage, creator, listAgents, chatResources } = setup(t, 'recents', [legacy], 'mine', { beforeAllAgents: () => fullRequest })
+  const records = () => JSON.parse(storage.get('WeKnora_user_t7_resource_recents')!)
+  const sources = () => Array.from(vm.recentsAgentList, (card: any) => vm.cardAgentIdentity(card).sourceTenantId)
+
+  await flush()
+  assert.equal(listAgents.mock.callCount(), 2)
+  assert.equal(listAgents.mock.calls.some(call => call.arguments[0]?.creator === 'mine'), true)
+  assert.equal(listAgents.mock.calls.some(call => call.arguments[0] === undefined), true)
+  assert.equal(chatResources.isLoaded('agents'), false)
+  assert.deepEqual(sources(), [])
+
+  await vm.quickUse.start({ id: 'agent', sourceTenantId: '43' })
+  assert.deepEqual(sources(), ['43'])
+  assert.deepEqual(records()[1], legacy)
+
+  releaseAllAgents()
+  await flush()
+  assert.equal(chatResources.isLoaded('agents'), true)
+  assert.equal(creator.value, 'mine')
+  assert.deepEqual(sources(), ['43'])
+  await vm.quickUse.start({ id: 'agent', sourceTenantId: '43' })
+  assert.deepEqual(records().map((entry: any) => entry.sourceTenantId), ['43', null])
+
+  creator.value = 'all'
+  await flush()
+  assert.deepEqual(sources(), ['43', null])
+})
+
+test('returning to filtered recents after a language change loads the current full index', async t => {
+  let releaseFullRequest!: () => void
+  const fullRequest = new Promise<void>(resolve => { releaseFullRequest = resolve })
+  const f = setup(t, 'recents', [
+    { type: 'agent', id: 'agent', ts: 1 },
+    { type: 'agent', id: 'agent', sourceTenantId: '43', ts: 2 },
+  ], 'all', {
+    beforeAllAgents: language => language === 'zh-CN' ? fullRequest : undefined,
+    includeLocalInFilteredList: true,
+  })
+  const sources = (vm: typeof f.vm) => Array.from(vm.recentsAgentList, (card: any) => vm.cardAgentIdentity(card).sourceTenantId)
+  await flush()
+  assert.deepEqual(sources(f.vm), ['43', null])
+  f.close()
+
+  f.locale.value = 'zh-CN'
+  f.creator.value = 'mine'
+  await flush()
+  assert.equal(f.chatResources.isLoaded('agents'), false)
+
+  const { vm } = f.mount()
+  await flush()
+  assert.equal(f.creator.value, 'mine')
+  assert.equal(f.listAgents.mock.calls.some(call => call.arguments[0]?.creator === 'mine'), true)
+  assert.equal(vm.agents[0].name, '本地智能体')
+  assert.deepEqual(sources(vm), ['43'])
+  assert.deepEqual(f.fullRequestLocales, ['en-US', 'zh-CN'])
+
+  releaseFullRequest()
+  await flush()
+  assert.equal(f.chatResources.isLoaded('agents'), true)
+  assert.equal(f.chatResources.agents.length, 2)
+  assert.equal(vm.agents.length, 1)
+  assert.equal(f.creator.value, 'mine')
+  assert.deepEqual(sources(vm), ['43', null])
 })

@@ -8325,6 +8325,12 @@
                         "in": "query"
                     },
                     {
+                        "type": "string",
+                        "description": "Comma-separated supported file extensions (mention search)",
+                        "name": "file_types",
+                        "in": "query"
+                    },
+                    {
                         "enum": [
                             "pending",
                             "processing",
@@ -35988,6 +35994,14 @@
                     "description": "IMPlatform is the originating IM platform (e.g. \"feishu\", \"wecom\") when\nthis session is bound to an IM channel. It is not stored on the sessions\ntable (it lives in im_channel_sessions) and is populated on read so the\nWeb console can classify a session's origin folder without a list query.",
                     "type": "string"
                 },
+                "initial_agent": {
+                    "description": "InitialAgent binds an ordinary session to the Agent selected at entry until its first accepted turn.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.SessionAgentSelection"
+                        }
+                    ]
+                },
                 "initial_knowledge_base_id": {
                     "description": "InitialKnowledgeBaseID is set by a knowledge base card when it creates\nan ordinary session. LastRequestState takes precedence after the first turn.",
                     "type": "string"
@@ -36047,6 +36061,21 @@
                 }
             }
         },
+        "github_com_Tencent_WeKnora_internal_types.SessionAgentSelection": {
+            "type": "object",
+            "required": [
+                "agent_id"
+            ],
+            "properties": {
+                "agent_id": {
+                    "type": "string",
+                    "maxLength": 36
+                },
+                "agent_source_tenant_id": {
+                    "type": "integer"
+                }
+            }
+        },
         "github_com_Tencent_WeKnora_internal_types.SessionLastRequestState": {
             "type": "object",
             "properties": {
@@ -36055,6 +36084,10 @@
                 },
                 "agent_id": {
                     "type": "string"
+                },
+                "agent_source_tenant_id": {
+                    "description": "Nil represents a legacy record. An explicit zero represents a local Agent.",
+                    "type": "integer"
                 },
                 "knowledge_base_ids": {
                     "type": "array",
@@ -36152,6 +36185,14 @@
                 },
                 "im_user_id": {
                     "type": "string"
+                },
+                "initial_agent": {
+                    "description": "InitialAgent binds an ordinary session to the Agent selected at entry until its first accepted turn.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.SessionAgentSelection"
+                        }
+                    ]
                 },
                 "initial_knowledge_base_id": {
                     "description": "InitialKnowledgeBaseID is set by a knowledge base card when it creates\nan ordinary session. LastRequestState takes precedence after the first turn.",
@@ -44609,6 +44650,14 @@
                 "description": {
                     "description": "Description for the session (optional)",
                     "type": "string"
+                },
+                "initial_agent": {
+                    "description": "InitialAgent binds the first turn to a local or shared Agent.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.SessionAgentSelection"
+                        }
+                    ]
                 },
                 "initial_knowledge_base_id": {
                     "description": "InitialKnowledgeBaseID optionally scopes the first Quick Answer turn of a normal session.",

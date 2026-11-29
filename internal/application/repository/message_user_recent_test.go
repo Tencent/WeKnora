@@ -21,3 +21,15 @@ func TestGetRecentUserMessagesFiltersRoleBeforeLimit(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []string{"m3", "m6"}, messageIDs(got))
 }
+
+func TestLatestAssistantIgnoresTrailingUserMessages(t *testing.T) {
+	repo, db := newMessageRepositoryForForkTest(t)
+	base := time.Now()
+	for i, role := range []string{"assistant", "assistant", "user", "user", "user"} {
+		seedMessage(t, db, fmt.Sprintf("m%d", i), "s1", role, base.Add(time.Duration(i)*time.Second))
+	}
+	seedMessage(t, db, "other", "s2", "assistant", base.Add(time.Minute))
+	got, err := repo.GetLatestAssistantMessage(context.Background(), "s1")
+	require.NoError(t, err)
+	require.Equal(t, "m1", got.ID)
+}

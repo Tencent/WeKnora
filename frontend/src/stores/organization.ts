@@ -71,7 +71,7 @@ export const useOrganizationStore = defineStore('organization', () => {
   // 输入联想的搜索结果例外，按查询串短期记忆，写操作时整体清空。
   const SEARCHABLE_ORGANIZATION_TTL_MS = 5 * 60_000
   /** 共享智能体含按请求语言本地化的内置名称；切换 UI 语言后快照随之失效 */
-  let sharedAgentsLoadedLocale = ''
+  const sharedAgentsLoadedLocale = ref('')
   let sharedAgentsInflightLocale = ''
   let searchableOrganizationsRequestSequence = 0
   const searchableOrganizationCache = new Map<
@@ -476,7 +476,7 @@ export const useOrganizationStore = defineStore('organization', () => {
     ({ response, locale }) => {
       if (response.success && response.data) {
         sharedAgents.value = response.data.filter(s => s.agent != null)
-        sharedAgentsLoadedLocale = locale
+        sharedAgentsLoadedLocale.value = locale
       }
     }
   )
@@ -484,9 +484,9 @@ export const useOrganizationStore = defineStore('organization', () => {
   watch(
     () => getCurrentLanguage(),
     (locale) => {
-      if (sharedAgentsLoadedLocale && sharedAgentsLoadedLocale !== locale) {
+      if (sharedAgentsLoadedLocale.value && sharedAgentsLoadedLocale.value !== locale) {
         sharedAgentsRequest.invalidate()
-        sharedAgentsLoadedLocale = ''
+        sharedAgentsLoadedLocale.value = ''
         sharedAgentsInflightLocale = ''
       }
     },
@@ -539,7 +539,7 @@ export const useOrganizationStore = defineStore('organization', () => {
     }
     if (options.sharedAgents) {
       sharedAgentsRequest.invalidate()
-      sharedAgentsLoadedLocale = ''
+      sharedAgentsLoadedLocale.value = ''
       sharedAgentsInflightLocale = ''
     }
     if (options.searchableOrganizations) {
@@ -790,7 +790,7 @@ export const useOrganizationStore = defineStore('organization', () => {
     resourceCounts.value = null
     previewData.value = null
     error.value = null
-    sharedAgentsLoadedLocale = ''
+    sharedAgentsLoadedLocale.value = ''
     sharedAgentsInflightLocale = ''
     searchableOrganizationCache.clear()
     organizationsRequest.invalidate()
@@ -805,6 +805,7 @@ export const useOrganizationStore = defineStore('organization', () => {
     currentMembers,
     sharedKnowledgeBases,
     sharedAgents,
+    sharedAgentsLoaded: computed(() => sharedAgentsLoadedLocale.value === getCurrentLanguage()),
     searchableOrganizations,
     resourceCounts,
     previewData,

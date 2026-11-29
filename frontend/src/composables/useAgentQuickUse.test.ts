@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { effectScope, ref } from 'vue'
+import { createMemoryHistory, createRouter, isNavigationFailure, NavigationFailureType } from 'vue-router'
 import type { CustomAgent } from '../api/agent'
 import type { ModelConfig } from '../api/model'
 import type { SharedAgentInfo } from '../api/organization'
 import { agentChatKey, agentChatRoute, resolveAgentChat, type AgentChatIdentity } from '../utils/agentQuickUse'
-import { useResourceChatLaunch } from './useResourceChatLaunch'
+import { createResourceChatRetryCache, useResourceChatLaunch } from './useResourceChatLaunch'
 
 const agent = (id: string, model: string): CustomAgent => ({
   id, name: 'Same name', is_builtin: false,
@@ -79,5 +80,112 @@ test('concurrent cards are independent, while retry after a route failure reuses
     assert.deepEqual(errors, ['retry'])
   } finally {
     scope.stop()
+  }
+})
+
+
+test('returning to the list after a competing navigation reuses the canceled session', async () => {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/agents', component: {} },
+      { path: '/chat/:id', component: {} },
+    ],
+  })
+  await router.push('/agents')
+  const cache = createResourceChatRetryCache()
+  const created: string[] = []
+  let rejectedNavigationWasCanceled = false
+  let unblock!: () => void
+  let entered!: () => void
+  const gate = new Promise<void>(resolve => { unblock = resolve })
+  const inGuard = new Promise<void>(resolve => { entered = resolve })
+  const unregister = router.beforeResolve(async to => {
+    if (to.params.id === '1') {
+      entered()
+      await gate
+    }
+  })
+  let scope = effectScope()
+  const launch = () => scope.run(() => useResourceChatLaunch<string, 'unavailable'>({
+    context: () => 'member:tenant',
+    key: id => id,
+    retryCache: cache,
+    validate: async () => undefined,
+    create: async id => { created.push(id); return String(created.length) },
+    open: async id => {
+      const failure = await router.push('/chat/' + id)
+      if (failure) {
+        rejectedNavigationWasCanceled = isNavigationFailure(failure, NavigationFailureType.cancelled)
+        throw failure
+      }
+      return true
+    },
+    onError: () => {},
+  }))!
+  const first = launch()
+  const stop = router.afterEach((to, _from, failure) => {
+    if (!failure && to.path === '/chat/2') scope.stop()
+  })
+  try {
+    const a = first.start('agent-a')
+    await inGuard
+    await first.start('agent-b')
+    unblock()
+    await a
+    assert.equal(rejectedNavigationWasCanceled, true)
+    stop()
+    unregister()
+    await router.push('/agents')
+    scope = effectScope()
+    await launch().start('agent-a')
+    assert.equal(router.currentRoute.value.path, '/chat/1')
+    assert.deepEqual(created, ['agent-a', 'agent-b'])
+    assert.equal(cache.size, 0)
+  } finally {
+    scope.stop()
+  }
+})
+
+test('a remount reuses an in-flight creation but another workspace cannot consume it', async () => {
+  const cache = createResourceChatRetryCache()
+  let release!: (id: string) => void
+  const pendingCreate = new Promise<string>(resolve => { release = resolve })
+  let started!: () => void
+  const creating = new Promise<void>(resolve => { started = resolve })
+  const created: string[] = []
+  const opened: string[] = []
+  function start(scope: ReturnType<typeof effectScope>, workspace: string) {
+    return scope.run(() => useResourceChatLaunch<string, 'unavailable'>({
+      context: () => workspace,
+      key: id => id,
+      retryCache: cache,
+      validate: async () => undefined,
+      create: async () => {
+        created.push(workspace)
+        if (workspace === 'first') { started(); return pendingCreate }
+        return 'different-session'
+      },
+      open: async id => { opened.push(id); return true },
+      onError: () => {},
+    }))!.start('same-agent')
+  }
+  const first = effectScope()
+  const retry = effectScope()
+  const other = effectScope()
+  try {
+    const initial = start(first, 'first')
+    await creating
+    first.stop()
+    const same = start(retry, 'first')
+    await start(other, 'second')
+    release('original-session')
+    await Promise.all([initial, same])
+    assert.deepEqual(created, ['first', 'second'])
+    assert.deepEqual(opened, ['different-session', 'original-session'])
+  } finally {
+    first.stop()
+    retry.stop()
+    other.stop()
   }
 })

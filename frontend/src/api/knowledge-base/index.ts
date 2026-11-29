@@ -552,6 +552,7 @@ export interface ListKnowledgeFilesParams {
   tag_ids?: string;
   keyword?: string;
   file_type?: string;
+  file_types?: string[];
   parse_status?: string;
   source?: string;
   start_time?: string;

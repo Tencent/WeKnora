@@ -8239,6 +8239,11 @@ definitions:
           table (it lives in im_channel_sessions) and is populated on read so the
           Web console can classify a session's origin folder without a list query.
         type: string
+      initial_agent:
+        allOf:
+        - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.SessionAgentSelection'
+        description: InitialAgent binds an ordinary session to the Agent selected
+          at entry until its first accepted turn.
       initial_knowledge_base_id:
         description: |-
           InitialKnowledgeBaseID is set by a knowledge base card when it creates
@@ -8310,12 +8315,26 @@ definitions:
           external-user principals, and embed visitor principals all use this column.
         type: string
     type: object
+  github_com_Tencent_WeKnora_internal_types.SessionAgentSelection:
+    properties:
+      agent_id:
+        maxLength: 36
+        type: string
+      agent_source_tenant_id:
+        type: integer
+    required:
+    - agent_id
+    type: object
   github_com_Tencent_WeKnora_internal_types.SessionLastRequestState:
     properties:
       agent_enabled:
         type: boolean
       agent_id:
         type: string
+      agent_source_tenant_id:
+        description: Nil represents a legacy record. An explicit zero represents a
+          local Agent.
+        type: integer
       knowledge_base_ids:
         items:
           type: string
@@ -8394,6 +8413,11 @@ definitions:
         type: string
       im_user_id:
         type: string
+      initial_agent:
+        allOf:
+        - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.SessionAgentSelection'
+        description: InitialAgent binds an ordinary session to the Agent selected
+          at entry until its first accepted turn.
       initial_knowledge_base_id:
         description: |-
           InitialKnowledgeBaseID is set by a knowledge base card when it creates
@@ -14732,6 +14756,10 @@ definitions:
       description:
         description: Description for the session (optional)
         type: string
+      initial_agent:
+        allOf:
+        - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.SessionAgentSelection'
+        description: InitialAgent binds the first turn to a local or shared Agent.
       initial_knowledge_base_id:
         description: InitialKnowledgeBaseID optionally scopes the first Quick Answer
           turn of a normal session.
@@ -20299,6 +20327,10 @@ paths:
         name: file_type
         type: string
         x-agent: true
+      - description: Comma-separated supported file extensions (mention search)
+        in: query
+        name: file_types
+        type: string
       - description: 状态
         enum:
         - pending

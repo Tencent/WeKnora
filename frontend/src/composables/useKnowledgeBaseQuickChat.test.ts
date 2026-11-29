@@ -129,3 +129,25 @@ test('passes the chosen KB to session creation before navigation', async () => {
     scope.stop()
   }
 })
+
+test('returning to the KB list reuses a creation still pending after unmount', async () => {
+  const started = deferred<void>()
+  const creation = deferred<string>()
+  const first = setup({ create: () => { started.resolve(); return creation.promise } })
+  const pending = first.launch.start('remount-kb')
+  await started.promise
+  first.scope.stop()
+  const second = setup()
+  try {
+    const retry = second.launch.start('remount-kb')
+    creation.resolve('original')
+    await Promise.all([pending, retry])
+    assert.deepEqual(first.opened, [])
+    assert.equal(second.creates(), 0)
+    assert.deepEqual(second.opened, [['original', 'remount-kb', 'workspace-1']])
+    await second.launch.start('remount-kb')
+    assert.equal(second.creates(), 1)
+  } finally {
+    second.scope.stop()
+  }
+})

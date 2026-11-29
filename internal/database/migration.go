@@ -262,24 +262,34 @@ func RunMigrationsWithOptions(dsn string, opts MigrationOptions) error {
 // recoverFromDirtyState replays a failed migration unless an interrupted
 // SQLite migration is already known to have committed its schema change.
 func recoverFromDirtyState(ctx context.Context, m *migrate.Migrate, dirtyVersion uint, sqliteDB *sql.DB) error {
-	if sqliteDB != nil && dirtyVersion == 54 {
+	var column, expectedType string
+	var expectedNotNull int
+	var expectedDefault sql.NullString
+	switch dirtyVersion {
+	case 54:
+		column, expectedType, expectedNotNull = "initial_knowledge_base_id", "VARCHAR(36)", 1
+		expectedDefault = sql.NullString{String: "''", Valid: true}
+	case 55:
+		column, expectedType = "initial_agent", "JSONB"
+	}
+	if sqliteDB != nil && column != "" {
 		var declaredType string
 		var notNull, primaryKey int
 		var defaultValue sql.NullString
 		err := sqliteDB.QueryRowContext(ctx, `SELECT type, "notnull", dflt_value, pk
-			FROM pragma_table_info('sessions') WHERE name = 'initial_knowledge_base_id'`).
+            FROM pragma_table_info('sessions') WHERE name = ?`, column).
 			Scan(&declaredType, &notNull, &defaultValue, &primaryKey)
 		switch err {
 		case nil:
-			if declaredType != "VARCHAR(36)" || notNull != 1 || !defaultValue.Valid || defaultValue.String != "''" || primaryKey != 0 {
-				return fmt.Errorf("SQLite migration 54: existing sessions.initial_knowledge_base_id has an unexpected definition")
+			if declaredType != expectedType || notNull != expectedNotNull || defaultValue != expectedDefault || primaryKey != 0 {
+				return fmt.Errorf("SQLite migration %d: existing sessions.%s has an unexpected definition", dirtyVersion, column)
 			}
-			logger.Infof(ctx, "SQLite migration 54 already added initial_knowledge_base_id; clearing dirty state")
+			logger.Infof(ctx, "SQLite migration %d already added %s; clearing dirty state", dirtyVersion, column)
 			return m.Force(int(dirtyVersion))
 		case sql.ErrNoRows:
 			// SQLite did not commit the ALTER TABLE, so the usual replay is safe.
 		default:
-			return fmt.Errorf("check SQLite migration 54 schema: %w", err)
+			return fmt.Errorf("check SQLite migration %d schema: %w", dirtyVersion, err)
 		}
 	}
 

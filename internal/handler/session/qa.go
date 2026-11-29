@@ -100,11 +100,11 @@ type qaRequestContext struct {
 	// runs only.
 	steerSink *steerSink
 
-	// Snapshot of the request fields needed to persist the input-bar state
-	// for session restoration. Kept verbatim from the request so we record
-	// what the user had selected on the UI (not server-side resolutions).
-	reqAgentEnabled bool
-	reqAgentID      string
+	// Snapshot of the input-bar selection. The source is set by the share
+	// lookup and is independent of the execution workspace for KB-scoped agents.
+	reqAgentEnabled     bool
+	reqAgentID          string
+	agentSourceTenantID uint64
 
 	// skipSSE is set for server-started follow-up runs (steer backlog after
 	// the previous turn exits). Events still land in StreamManager so the
@@ -296,6 +296,11 @@ func (h *Handler) parseQARequest(c *gin.Context, logPrefix string) (*qaRequestCo
 	if request.AgentSourceTenantID != 0 && customAgent == nil {
 		return nil, nil, errors.NewNotFoundError("Shared agent not found")
 	}
+
+	if err := validateInitialAgentScope(session, &request, customAgent, effectiveTenantID); err != nil {
+		return nil, nil, err
+	}
+	agentSourceTenantID := effectiveTenantID
 
 	// Merge @mentioned items into knowledge_base_ids and knowledge_ids
 	kbIDs, knowledgeIDs := mergeKnowledgeTargets(request.KnowledgeBaseIDs, request.KnowledgeIDs, request.MentionedItems)
@@ -542,6 +547,7 @@ func (h *Handler) parseQARequest(c *gin.Context, logPrefix string) (*qaRequestCo
 		assistantAccess:       request.AssistantAccess,
 		reqAgentEnabled:       request.AgentEnabled,
 		reqAgentID:            request.AgentID,
+		agentSourceTenantID:   agentSourceTenantID,
 		resourceRewriter:      resourceRewriter,
 	}
 
@@ -1197,13 +1203,10 @@ func (h *Handler) AgentQA(c *gin.Context) {
 		return
 	}
 
-	// Determine if agent mode should be enabled
-	// Priority: customAgent.IsAgentMode() > request.AgentEnabled
-	agentModeEnabled := request.AgentEnabled
-	if reqCtx.customAgent != nil {
-		agentModeEnabled = reqCtx.customAgent.IsAgentMode()
-		logger.Infof(reqCtx.ctx, "Agent mode determined by custom agent: %v (config.agent_mode=%s)",
-			agentModeEnabled, reqCtx.customAgent.Config.AgentMode)
+	agentModeEnabled, err := resolveAgentQAMode(reqCtx.session, request, reqCtx.customAgent)
+	if err != nil {
+		c.Error(err)
+		return
 	}
 
 	// Sanity gate: agent mode requires a resolved CustomAgent. If we got
@@ -2070,18 +2073,13 @@ func (h *Handler) partitionReadyAttachments(ctx context.Context, tenantID uint64
 	return ready, skipped
 }
 
-// recordAcceptedTurnState runs only after both messages are stored and a live
-// run has been published. The initial quick chat needs the state stored before
-// the response so a re-open can distinguish it from an unsent conversation.
+// recordAcceptedTurnState runs only after messages and a live run are stored.
+// Store the selection before streaming so a reload sees the accepted turn's
+// source and a later turn cannot be overwritten by a delayed state write.
 func (h *Handler) recordAcceptedTurnState(ctx context.Context, reqCtx *qaRequestContext, mode qaMode) {
-	if reqCtx.resume != nil {
-		return
-	}
-	if reqCtx.session != nil && reqCtx.session.InitialKnowledgeBaseID != "" && reqCtx.session.LastRequestState == nil {
+	if reqCtx.resume == nil {
 		h.persistLastRequestState(ctx, reqCtx, mode)
-		return
 	}
-	go h.persistLastRequestState(ctx, reqCtx, mode)
 }
 
 // persistLastRequestState records the input-bar state of an accepted turn.
@@ -2101,6 +2099,7 @@ func (h *Handler) persistLastRequestState(parentCtx context.Context, reqCtx *qaR
 
 	state := &types.SessionLastRequestState{
 		AgentID:             reqCtx.reqAgentID,
+		AgentSourceTenantID: &reqCtx.agentSourceTenantID,
 		AgentEnabled:        agentEnabled,
 		ModelID:             reqCtx.summaryModelID,
 		ReasoningEffort:     reqCtx.reasoningEffort,

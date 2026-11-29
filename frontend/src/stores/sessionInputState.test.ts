@@ -269,3 +269,15 @@ test('global preference changes save only global fields while a session is activ
   assert.equal(store.settings.autoCheckUpdate, false)
   assert.equal(store.settings.ollamaConfig.enabled, false)
 })
+
+
+test('restoring a local request clears a shared source even when both Agents have the same ID', () => {
+  const store = useSettingsStore(createPinia())
+  store.selectAgent('same', '99')
+  store.hydrateSessionInputState({ agent_id: 'same', agent_source_tenant_id: 42 })
+  assert.equal(store.selectedAgentSourceTenantId, '42')
+  store.applyLastRequestState({ agent_id: 'same', agent_source_tenant_id: 0 })
+  assert.equal(store.selectedAgentSourceTenantId, null)
+  store.restoreDefaultsIfSnapshotted()
+  assert.equal(store.selectedAgentSourceTenantId, '99')
+})

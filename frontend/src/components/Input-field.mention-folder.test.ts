@@ -4,6 +4,7 @@ import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import { ref } from 'vue';
+import { buildListKnowledgeFilesQuery } from '../api/knowledge-base/knowledgeFileListQuery';
 
 // Execute the existing confirmation handler, including its real caret cleanup.
 // The browser emits the same file item as recent/global search; there is no new submission protocol.
@@ -120,3 +121,28 @@ test('the first-question selector ignores late references from a different KB', 
   h.select({ id: 'file-inside', type: 'file', kbId: 'scope', name: 'valid.md' });
   assert.deepEqual(h.ids, ['file-inside']);
 });
+
+test('quick chat requests the allowed file types on subsequent KB search pages', async () => {
+  const globals = {
+    props: { initialQuickChat: true, initialKnowledgeBase: { id: 'kb' } },
+    mentionGroupCounts: ref({ file: 2 }), mentionOffset: ref(1), mentionItems: ref([]),
+    mentionAllowedKbIds: ref(new Set(['kb'])), mentionActiveIndex: ref(0), mentionHasMore: ref(true),
+    mentionLoading: ref(false), agentSupportedFileTypes: ref(['pdf', 'xlsx']), hasAgentConfig: ref(false),
+    selectedAgentId: ref('quick'), settingsStore: {}, orgStore: {}, console, MENTION_PAGE_SIZE: 1,
+    listKnowledgeFiles: async (kb: string, params: Parameters<typeof buildListKnowledgeFilesQuery>[0]) => {
+      assert.equal(kb, 'kb')
+      const query = new URLSearchParams(buildListKnowledgeFilesQuery(params))
+      assert.equal(query.get('file_types'), 'pdf,xlsx')
+      assert.equal(query.get('page'), '2')
+      assert.equal(query.get('keyword'), 'report')
+      return { data: [{ id: 'last', file_name: 'report.xls', knowledge_base_id: kb }], total: 2 }
+    },
+  }
+  const loader = source.slice(source.indexOf('const loadMentionItems ='), source.indexOf('const loadMoreMentionItems ='))
+  await runInNewContext(ts.transpile(`let mentionLoadSeq = 0, lastMentionQuery = 'report';
+${loader}
+loadMentionItems('report', false, true)`), globals)
+  assert.equal(globals.mentionItems.value.length, 1)
+  assert.equal(globals.mentionHasMore.value, false)
+  assert.equal(globals.mentionOffset.value, 2)
+})

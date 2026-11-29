@@ -1,23 +1,30 @@
 import { computed, onScopeDispose, reactive, watch } from 'vue'
 
+// Keep the creation promise so a remount can reuse even a request that
+// resolved after the initiating list unmounted.
+export function createResourceChatRetryCache() {
+  return new Map<string, Promise<string>>()
+}
+
 interface LaunchOptions<T, E extends string> {
   context: () => string
   key: (resource: T) => string
   validate: (resource: T) => Promise<E | undefined>
   create: (resource: T) => Promise<string>
-  open: (sessionId: string, resource: T, context: string) => Promise<void>
+  open: (sessionId: string, resource: T, context: string) => Promise<void | boolean>
   onError: (error: E | 'retry') => void
   single?: boolean
+  retryCache?: ReturnType<typeof createResourceChatRetryCache>
 }
 
 export function useResourceChatLaunch<T, E extends string>(options: LaunchOptions<T, E>) {
   const pending = reactive(new Set<string>())
-  const createdSessions = new Map<string, string>()
+  const createdSessions = options.retryCache ?? createResourceChatRetryCache()
   let generation = 0
 
   function reset() {
     generation++
-    createdSessions.clear()
+    if (!options.retryCache) createdSessions.clear()
     pending.clear()
   }
 
@@ -37,14 +44,22 @@ export function useResourceChatLaunch<T, E extends string>(options: LaunchOption
         options.onError(unavailable)
         return
       }
-      let sessionId = createdSessions.get(key)
-      if (!sessionId) {
-        sessionId = await options.create(resource)
-        if (current !== generation) return
-        createdSessions.set(key, sessionId)
+      const cacheKey = JSON.stringify([context, key])
+      let creation = createdSessions.get(cacheKey)
+      if (!creation) {
+        creation = options.create(resource)
+        createdSessions.set(cacheKey, creation)
       }
-      await options.open(sessionId, resource, context)
-      if (current === generation) createdSessions.delete(key)
+      let sessionId: string
+      try {
+        sessionId = await creation
+      } catch (error) {
+        if (createdSessions.get(cacheKey) === creation) createdSessions.delete(cacheKey)
+        throw error
+      }
+      if (current !== generation) return
+      const opened = await options.open(sessionId, resource, context)
+      if (opened !== false && createdSessions.get(cacheKey) === creation) createdSessions.delete(cacheKey)
     } catch {
       if (current === generation) options.onError('retry')
     } finally {

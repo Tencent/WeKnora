@@ -1750,6 +1750,7 @@ const loadMentionItems = async (q: string, resetIndex = true, append = false) =>
             page: Math.floor(mentionOffset.value / MENTION_PAGE_SIZE) + 1,
             page_size: MENTION_PAGE_SIZE,
             keyword: fileSearchKeyword || undefined,
+            file_types: fileTypesParam,
             sort_by: 'updated_at',
             sort_order: 'desc',
           })

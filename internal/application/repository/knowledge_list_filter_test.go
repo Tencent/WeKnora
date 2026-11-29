@@ -99,3 +99,25 @@ func TestGetKnowledgeBatch_TracksDeletionUntilSoftDelete(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, rows)
 }
+
+func TestKnowledgeListFiltersSupportedTypesBeforeCountingAndPaging(t *testing.T) {
+	db := setupKnowledgeTestDB(t)
+	repo := NewKnowledgeRepository(db)
+	kbID := uuid.NewString()
+	for _, name := range []string{"a.docx", "b.PDF", "c.docx", "d.xls", "e.docx"} {
+		id := insertKnowledgeInKB(t, db, 1, kbID, "completed")
+		require.NoError(t, db.Exec("UPDATE knowledges SET file_name = ? WHERE id = ?", name, id).Error)
+	}
+	filter := types.KnowledgeListFilter{Keyword: ".", FileTypes: []string{"pdf", "xlsx"}, SortBy: types.KnowledgeListSortByFileName, SortOrder: types.KnowledgeListSortAscending}
+	for page, want := range []string{"b.PDF", "d.xls", ""} {
+		rows, total, err := repo.ListPagedKnowledgeByKnowledgeBaseID(context.Background(), 1, kbID, &types.Pagination{Page: page + 1, PageSize: 1}, filter)
+		require.NoError(t, err)
+		require.EqualValues(t, 2, total)
+		if want == "" {
+			require.Empty(t, rows)
+		} else {
+			require.Len(t, rows, 1)
+			require.Equal(t, want, rows[0].FileName)
+		}
+	}
+}

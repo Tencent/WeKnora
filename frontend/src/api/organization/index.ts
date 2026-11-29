@@ -720,11 +720,13 @@ export async function listOrganizationSharedAgents(orgId: string): Promise<ApiRe
 /** 设置当前用户对某共享智能体的停用状态（仅影响本人对话下拉显示） */
 export async function setSharedAgentDisabledByMe(
   agentId: string,
-  disabled: boolean
+  disabled: boolean,
+  sourceTenantId: number
 ): Promise<ApiResponse<void>> {
   try {
     const response = await post('/api/v1/shared-agents/disabled', {
       agent_id: agentId,
+      source_tenant_id: sourceTenantId,
       disabled
     })
     return response as unknown as ApiResponse<void>

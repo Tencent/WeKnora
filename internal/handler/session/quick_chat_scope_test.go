@@ -175,3 +175,20 @@ func TestRejectedFirstQuickChatDoesNotRecordLastRequestState(t *testing.T) {
 		t.Fatal("the accepted first turn must persist its state before returning")
 	}
 }
+
+func TestInitialKnowledgeBaseRejectsResolvedSmartReasoning(t *testing.T) {
+	session := &types.Session{InitialKnowledgeBaseID: "kb"}
+	req := &CreateKnowledgeQARequest{AgentID: types.BuiltinQuickAnswerID}
+	agent := &types.CustomAgent{ID: req.AgentID, Config: types.CustomAgentConfig{AgentMode: types.AgentModeSmartReasoning}}
+	_, err := resolveAgentQAMode(session, req, agent)
+	require.ErrorContains(t, err, "the first question")
+	session.LastRequestState = &types.SessionLastRequestState{}
+	enabled, err := resolveAgentQAMode(session, req, agent)
+	require.NoError(t, err)
+	require.True(t, enabled)
+	session.LastRequestState = nil
+	agent.Config.AgentMode = types.AgentModeQuickAnswer
+	enabled, err = resolveAgentQAMode(session, req, agent)
+	require.NoError(t, err)
+	require.False(t, enabled)
+}
