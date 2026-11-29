@@ -43,7 +43,7 @@ func TestPortalReadPhaseFactsRejectChangesBeforeConsumer(t *testing.T) {
 						case "inactive":
 							statement = "UPDATE users SET is_active=false WHERE id='A'"
 						case "private-conversion":
-							statement = "INSERT INTO feishu_private_kbs VALUES('public-kb','B')"
+							statement = "INSERT INTO feishu_private_kbs(kb_id,owner_id) VALUES('public-kb','B')"
 						case "key-revoked":
 							statement = "UPDATE tenant_api_keys SET revoked_at=CURRENT_TIMESTAMP WHERE id=1"
 						case "body-changed":
