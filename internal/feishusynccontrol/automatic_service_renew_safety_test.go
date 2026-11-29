@@ -50,7 +50,7 @@ func TestAutomaticServiceNativeSQLFinalRenewConflictsStillFailClosed(t *testing.
 			hook := &renewBoundaryHook{mutate: func() {
 				switch mode {
 				case "metadata_encoding":
-					reorderActualConsumerMetadata(t, r, key)
+					require.True(t, reorderActualConsumerMetadata(t, r, key), "controlled encoding mutation must occur")
 					expected = "renew_consumer_read_conflict"
 				case "metadata_missing":
 					require.NoError(t, r.Del(ctx, key).Err()) // This disposable Redis only.

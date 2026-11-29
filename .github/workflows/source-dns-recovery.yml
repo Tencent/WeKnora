@@ -1,0 +1,63 @@
+name: Source DNS verification and retained checkpoints
+on:
+  push:
+    branches: [fix/source-dns-verification-recovery-20261129]
+  pull_request:
+    branches: [main]
+    paths:
+      - internal/utils/security.go
+      - internal/utils/ssrf_dns_error*.go
+      - internal/application/service/feishu_dns_failure*.go
+      - internal/application/service/feishu_embedding_stage_failure.go
+      - internal/application/repository/feishu_reparse_dns*.go
+      - internal/application/repository/feishu_document_reparse.go
+      - internal/feishusynccontrol/consumer_metadata_fixture_cas_test.go
+      - internal/feishusynccontrol/automatic_service_*test.go
+      - .github/workflows/source-dns-recovery.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  dns-and-parent:
+    name: DNS fail-closed retry classification and checkpoint provenance
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: synthetic-dns-only
+          POSTGRES_DB: dns_policy_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d dns_policy_test"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      REQUIRE_SYNC_EXECUTION_POSTGRES: '1'
+      SYNC_EXECUTION_POSTGRES_DSN: postgresql://postgres:synthetic-dns-only@127.0.0.1:5432/dns_policy_test?sslmode=disable
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Verify refused DNS, source classification and actual PostgreSQL parents
+        run: |
+          set -euo pipefail
+          mkdir -p dns-evidence
+          git rev-parse HEAD > dns-evidence/source-sha.txt
+          result=0
+          go test -race -json -count=1 -timeout=3m ./internal/utils -run '^TestSSRFDNSFailure' | tee dns-evidence/utils.jsonl || result=1
+          go test -race -json -count=1 -timeout=4m ./internal/application/service -run '^TestFeishuReparseDNSVerificationFailure$' | tee dns-evidence/service.jsonl || result=1
+          go test -race -json -count=1 -timeout=4m ./internal/application/repository -run '^TestSourceDocumentReparseDNSCheckpointParentPostgres$' | tee dns-evidence/repository.jsonl || result=1
+          go test -race -json -count=1 -timeout=3m ./internal/feishusynccontrol -run '^TestConsumerMetadataFixturePreservesConcurrentHeartbeat$' | tee dns-evidence/control.jsonl || result=1
+          sha256sum dns-evidence/* > dns-evidence/SHA256SUMS
+          exit "$result"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: source-dns-recovery-${{ github.event.pull_request.head.sha || github.sha }}
+          path: dns-evidence/

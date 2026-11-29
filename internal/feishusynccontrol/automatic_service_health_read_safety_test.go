@@ -54,7 +54,7 @@ func TestAutomaticServiceNativeSQLHealthReadReprobeStillFailsClosed(t *testing.T
 				ids, probeErr := probe(probeCtx)
 				if calls == 1 || mode == "second_conflict" && calls == 2 || mode == "both_boundaries" && calls == 3 {
 					require.NoError(t, probeErr)
-					reorderActualConsumerMetadata(t, r, key)
+					require.True(t, reorderActualConsumerMetadata(t, r, key), "controlled encoding mutation must occur")
 				}
 				return ids, probeErr
 			}

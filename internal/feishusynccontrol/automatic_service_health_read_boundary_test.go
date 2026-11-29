@@ -33,7 +33,7 @@ func TestAutomaticServiceNativeSQLSingleHealthReadBoundaryReprobe(t *testing.T) 
 				ids, probeErr := probe(probeCtx)
 				if calls == boundary {
 					require.NoError(t, probeErr)
-					reorderActualConsumerMetadata(t, r, key)
+					require.True(t, reorderActualConsumerMetadata(t, r, key), "controlled encoding mutation must occur")
 				}
 				return ids, probeErr
 			}

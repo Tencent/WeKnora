@@ -218,7 +218,20 @@ func sourceReparseCheckpointParent(
 		return "", err
 	}
 	var previous types.FeishuDocumentReparse
-	if json.Unmarshal(prior.Payload, &previous) == nil && reusableReparseRequest(previous, request) {
+	if json.Unmarshal(prior.Payload, &previous) != nil {
+		return "", nil
+	}
+	if previous.ErrorCode == "source_address_blocked" && previous.Attempts >= 3 {
+		dns, err := sourceReparseLegacyDNSAudit(tx, ds, &previous)
+		if err != nil {
+			return "", err
+		}
+		if dns {
+			// This is a local eligibility projection, never a historical update.
+			previous.ErrorCode = werrors.ErrCodeSourceDNSVerificationUnavailable
+		}
+	}
+	if reusableReparseRequest(previous, request) {
 		return previous.ID, nil
 	}
 	return "", nil
@@ -232,7 +245,8 @@ func reusableReparseRequest(previous types.FeishuDocumentReparse, current *types
 	// it neither reopens the failed operation nor schedules another retry.
 	exhausted := previous.ErrorCode == "retry_exhausted" ||
 		previous.Attempts >= 3 && (previous.ErrorCode == werrors.ErrCodeDocReaderTimeout ||
-			previous.ErrorCode == werrors.ErrCodeEmbeddingStageTimeout)
+			previous.ErrorCode == werrors.ErrCodeEmbeddingStageTimeout ||
+			previous.ErrorCode == werrors.ErrCodeSourceDNSVerificationUnavailable)
 	if current == nil || previous.ID == "" || !exhausted ||
 		previous.FileType != "xlsx" || current.FileType != "xlsx" ||
 		previous.DataSourceID != current.DataSourceID || previous.TenantID != current.TenantID ||
