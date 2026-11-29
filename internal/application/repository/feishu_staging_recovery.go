@@ -186,6 +186,9 @@ func (s *FeishuLegacyStore) CheckStagingRecoveryInputs(
 	if checked.RowsAffected != 1 {
 		return legacyFence("staging_recovery_authority_changed")
 	}
+	if err := s.lockStagingPrivateOwner(ctx, ds.KnowledgeBaseID, actor); err != nil {
+		return err
+	}
 	b := request.StagingRecovery
 	var count int64
 	err = s.db.WithContext(ctx).Table("feishu_legacy_resources r").
@@ -223,6 +226,24 @@ func (s *FeishuLegacyStore) CheckStagingRecoveryInputs(
 		if actual != expected {
 			return legacyFence("staging_model_configuration_changed")
 		}
+	}
+	return nil
+}
+
+// Lock the exact positive private-owner fact through the publication commit.
+// The nullable side of the management JOIN cannot carry FOR SHARE. An owner
+// update that raced that JOIN is re-read here, rather than accepted from it.
+// An absent marker follows the existing API's new-KB-only creation contract;
+// this does not claim to serialize arbitrary direct SQL insertion of markers.
+func (s *FeishuLegacyStore) lockStagingPrivateOwner(ctx context.Context, kb, actor string) error {
+	var rows []struct{ OwnerID string }
+	err := s.db.WithContext(ctx).
+		Raw("SELECT owner_id FROM feishu_private_kbs WHERE kb_id=? FOR SHARE", kb).Scan(&rows).Error
+	if err != nil {
+		return err
+	}
+	if len(rows) > 1 || len(rows) == 1 && rows[0].OwnerID != "" && rows[0].OwnerID != actor {
+		return legacyFence("staging_private_owner_changed")
 	}
 	return nil
 }

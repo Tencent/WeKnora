@@ -18,6 +18,8 @@ POST 必须携带刚读取的 `binding_sha256`，可以显式提供受支持的 
 
 请求者必须是真实 Web 用户，与 caller 用户及租户一致，并具有当前源管理/KB 写权限。Personal 源要求精确 `OwnerUserID`；历史应用凭据源没有单独创建者字段，沿用现有 `SourceManagementFromDatabase`：当前租户 owner/admin 可以管理，contributor 必须是 KB creator 或精确 personal owner。不新增 KB-creator-only 限制来排除合法管理员。平台管理员身份、API Key 或后台合成身份不代替该权限。队列恢复、实际消费及发布事务再次检查当前成员权限，发布时锁定相应 live authority 行直至提交。源必须 active/error 且 access active；paused、hold、revoked、删除源及取消选根不被恢复入口改变。
 
+私有归属不依赖 nullable LEFT JOIN 的未锁快照：最终事务单独对现有 `feishu_private_kbs` 精确行执行 `FOR SHARE` 并重验 owner，阻止检查后提交前的 owner UPDATE。无 marker 的普通 KB 沿用正式 API 仅在新建 KB 同事务创建 marker 的事实；没有声称覆盖任意直接 SQL 在现存 KB 上插入 marker 的情形，也没有引入表锁或全局 epoch。真实双 PostgreSQL 连接回归要求并发 owner UPDATE 在发布锁持有期间得到 `55P03`，提交后更新可成功、旧 owner 后续被拒绝。
+
 目标必须是同租户、KB、source 下已经存在的 active resource，尚无任何普通文档（包括软删除行）、无活动发布、没有用户删除标志、当前私有 staging/ready attempt 租约已过期。根和原来源版本只从 source cursor 的唯一匹配 retained failure 投影；缺资源或匹配不唯一时拒绝，不伪造 resource。预览哈希绑定原失败 attempt/generation/revision/source hash、失败次数/代码、当前完整 source 配置、KB 处理配置和模型记录 stamp；同 ID 模型配置发生变化也会使旧预览失效。
 
 早期 manifest 可能没有真实 file type。预览和排队不读取原文、不运行模型，也不凭空推断类型。实际消费通过当前身份重新列根并精确抓取一个原件，之后才按真实 file type 检查 parser、VLM 等前置条件。现有 CurrentSnapshot/source version/publication fences 保留；过期 ready 产物不能直接断言发布。
