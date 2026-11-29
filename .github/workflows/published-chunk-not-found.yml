@@ -1,0 +1,37 @@
+name: Published chunk missing-object regression
+on:
+  push:
+    branches: [fix/published-chunk-not-found-20261129]
+  pull_request:
+    branches: [main]
+    paths:
+      - internal/application/service/feishu_personal_published_chunks.go
+      - internal/application/service/feishu_personal_published_chunk_errors_test.go
+      - .github/workflows/published-chunk-not-found.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  missing-object:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Run missing, retired, database, and access error cases
+        run: |
+          set -euo pipefail
+          mkdir -p chunk-evidence
+          git rev-parse HEAD > chunk-evidence/source-sha.txt
+          go test -race -json -count=1 -timeout=3m ./internal/application/service -run '^TestPersonalPublishedChunkLookupErrors$' | tee chunk-evidence/service.jsonl
+          sha256sum chunk-evidence/* > chunk-evidence/SHA256SUMS
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: published-chunk-errors-${{ github.event.pull_request.head.sha || github.sha }}
+          path: chunk-evidence/
