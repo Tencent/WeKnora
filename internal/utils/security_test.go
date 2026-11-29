@@ -5,6 +5,10 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"unicode/utf8"
+
+	"golang.org/x/text/encoding/simplifiedchinese"
+	"golang.org/x/text/transform"
 )
 
 func TestSSRFSafeURL(t *testing.T) {
@@ -103,6 +107,14 @@ func TestSSRFSafeURL(t *testing.T) {
 			wantOK:        false,
 			wantReasonSub: "port 3306 is blocked for security reasons",
 		},
+		{
+			// The port rule cannot depend on the DNS answer: a name that never
+			// resolves still has to report the blocked port, not a lookup error.
+			name:          "blocked port on an unresolvable hostname",
+			rawURL:        "https://blocked-port.invalid:6379/cache",
+			wantOK:        false,
+			wantReasonSub: "port 6379 is blocked for security reasons",
+		},
 	}
 
 	for _, tt := range tests {
@@ -129,6 +141,12 @@ func TestSSRFSafeURL_AllowPublicDomain(t *testing.T) {
 		// This path depends on runtime DNS/network. If DNS is unavailable, skip to keep CI stable.
 		if strings.Contains(reason, "DNS resolution failed") {
 			t.Skipf("skip due to DNS unavailable in test environment: %s", reason)
+		}
+		// Proxied, NAT64 and sandboxed resolvers answer with an address from a
+		// benchmark or private range, which the guard is supposed to reject.
+		// The verdict is right, so the assertion cannot run on such a network.
+		if strings.Contains(reason, "resolves to restricted IP") {
+			t.Skipf("skip because this network resolves example.com to a restricted address: %s", reason)
 		}
 		t.Fatalf("expected public domain to be allowed, got ok=%v reason=%q", ok, reason)
 	}
@@ -312,4 +330,57 @@ func parseIPForTest(t *testing.T, s string) net.IP {
 		t.Fatalf("invalid test IP: %s", s)
 	}
 	return ip
+}
+
+// Multipart clients built without iconv (Windows curl Schannel builds) send
+// the Content-Disposition filename in the zh-CN legacy codepage; the server
+// must rescue those names before the UTF-8 syntax check rejects them as
+// illegal characters (issue #4268).
+func TestNormalizeMultipartFilename(t *testing.T) {
+	// Produce real GBK bytes for the reported reproduction name.
+	gbkName, _, err := transform.String(simplifiedchinese.GBK.NewEncoder(), "基于统一场论的月行九道天文数学原理研究.pdf")
+	if err != nil {
+		t.Fatalf("encode fixture: %v", err)
+	}
+	if utf8.ValidString(gbkName) {
+		t.Fatalf("fixture must be non-UTF-8 to exercise the fallback")
+	}
+
+	tests := []struct {
+		name  string
+		input string
+		want  string
+	}{
+		{"ascii passthrough", "K_Neutrino_Capture.pdf", "K_Neutrino_Capture.pdf"},
+		{
+			"valid utf-8 cjk passthrough",
+			"基于统一场论的月行九道天文数学原理研究.pdf",
+			"基于统一场论的月行九道天文数学原理研究.pdf",
+		},
+		{"gbk bytes rescued", gbkName, "基于统一场论的月行九道天文数学原理研究.pdf"},
+		{
+			// "乗" in GBK is 0x81 0x5C — a raw backslash byte inside the
+			// name. A full multipart round-trip through net/http keeps the
+			// bytes intact (verified on Go 1.26), and the GBK decode
+			// rescues the name.
+			"gbk backslash trail byte",
+			string([]byte{0xc7, 0xb0, 0x81, 0x5c, 0xba, 0xf3, 0x2e, 'p', 'd', 'f'}),
+			"前乗后.pdf",
+		},
+		{"empty", "", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := NormalizeMultipartFilename(tt.input); got != tt.want {
+				t.Fatalf("NormalizeMultipartFilename(%q) = %q, want %q", tt.input, got, tt.want)
+			}
+		})
+	}
+
+	// Bytes that GBK cannot turn into valid UTF-8 come back unchanged so the
+	// caller's validation still rejects them.
+	in := "\xff\xfe\x00broken"
+	if got := NormalizeMultipartFilename(in); got != in {
+		t.Fatalf("undecodable bytes must pass through unchanged, got %q", got)
+	}
 }

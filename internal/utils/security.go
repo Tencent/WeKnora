@@ -21,6 +21,8 @@ import (
 	"unicode/utf8"
 
 	"golang.org/x/net/http/httpproxy"
+	"golang.org/x/text/encoding/simplifiedchinese"
+	"golang.org/x/text/transform"
 
 	"github.com/Tencent/WeKnora/internal/ipclass"
 )
@@ -57,6 +59,15 @@ func SanitizeHTML(input string) string {
 	// 检查输入长度
 	if len(input) > 10000 {
 		input = input[:10000]
+		// 回退到最后一个完整的 rune 边界，避免在多字节字符中间截断，
+		// 否则会返回非法的 UTF-8 字符串。
+		for len(input) > 0 {
+			if r, size := utf8.DecodeLastRuneInString(input); r == utf8.RuneError && size == 1 {
+				input = input[:len(input)-1]
+				continue
+			}
+			break
+		}
 	}
 
 	// 检查是否包含潜在的 XSS 攻击
@@ -77,6 +88,30 @@ func EscapeHTML(input string) string {
 		return ""
 	}
 	return html.EscapeString(input)
+}
+
+// NormalizeMultipartFilename re-encodes a multipart filename that is not
+// valid UTF-8. curl builds without iconv (notably the Windows Schannel
+// builds) send the Content-Disposition filename in the local legacy codepage
+// — GBK on zh-CN Windows, which RFC 7578 §4.2 acknowledges — so a valid CJK
+// name reaches the server as raw GBK bytes and fails the UTF-8 syntax check
+// downstream (issue #4268). Names already valid UTF-8, CJK included, pass
+// through untouched; other non-UTF-8 bytes are decoded as GBK, and when that
+// yields nothing valid the original name is returned so the caller's input
+// validation still decides — this only rescues encodable names, never
+// relaxes the check itself.
+func NormalizeMultipartFilename(name string) string {
+	if name == "" || utf8.ValidString(name) {
+		return name
+	}
+	decoded, _, err := transform.String(simplifiedchinese.GBK.NewDecoder(), name)
+	// The GBK decoder replaces undecodable bytes with U+FFFD instead of
+	// failing; such output is garbage, not a rescued name, so fall back to
+	// the original and let the caller's validation reject it.
+	if err == nil && utf8.ValidString(decoded) && !strings.ContainsRune(decoded, '\ufffd') {
+		return decoded
+	}
+	return name
 }
 
 // ValidateInputSyntax checks the input properties shared by all user-query
@@ -398,6 +433,16 @@ func isSSRFSafeURL(rawURL string) (bool, string) {
 		return false, "IP-like hostname format is not allowed"
 	}
 
+	// Check for suspicious port numbers before resolving the host. The port
+	// rule does not depend on the DNS answer, so a blocked port has to be
+	// reported the same way whether or not the hostname resolves: otherwise a
+	// proxied or intercepted resolver turns this verdict into a DNS failure
+	// (or a restricted-IP verdict) and the caller loses the actionable reason.
+	port := parsed.Port()
+	if restrictedPorts[port] {
+		return false, fmt.Sprintf("port %s is blocked for security reasons", port)
+	}
+
 	// Perform DNS resolution to check the resolved IP
 	// This prevents DNS rebinding attacks where a domain resolves to internal IPs
 	ips, err := net.LookupIP(hostname)
@@ -410,12 +455,6 @@ func isSSRFSafeURL(rawURL string) (bool, string) {
 		if restricted, reason := isRestrictedIP(resolvedIP); restricted {
 			return false, fmt.Sprintf("hostname %s resolves to restricted IP %s: %s", hostname, resolvedIP.String(), reason)
 		}
-	}
-
-	// Check for suspicious port numbers
-	port := parsed.Port()
-	if restrictedPorts[port] {
-		return false, fmt.Sprintf("port %s is blocked for security reasons", port)
 	}
 
 	return true, ""
