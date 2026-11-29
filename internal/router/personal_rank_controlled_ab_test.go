@@ -212,7 +212,9 @@ func TestControlledPersonalRankAB(t *testing.T) {
 			t.Fatal("read-only driver configuration unavailable")
 		}
 		connectionConfig.Tracer = driverCounts
-		diagnosticDB = stdlib.OpenDB(*connectionConfig)
+		diagnosticDB = sql.OpenDB(controlledSQLConnector{
+			Connector: stdlib.GetConnector(*connectionConfig), counts: driverCounts,
+		})
 		dialect = postgres.New(postgres.Config{Conn: diagnosticDB})
 	}
 	db, err := gorm.Open(dialect, &gorm.Config{
@@ -418,6 +420,8 @@ func TestControlledPersonalRankAB(t *testing.T) {
 				"driver_definition": "pgx Query/QueryRow/Exec calls; CommandTag confirms server CommandComplete, " +
 					"PgError confirms a server error response; other cancellations/errors do not prove wire delivery or execution. " +
 					"No SQL, arguments or error text retained; driver preparation internals and PostgreSQL internal operations excluded.",
+				"transaction_return_definition": "Unpaired pgx commit/rollback starts are closed only after the actual " +
+					"stdlib transaction call returns. That return supplies its actual error, never an inferred server CommandTag.",
 				"scope":    "one authenticated Hybrid handler after preflight through explicit candidate cancellation and drain",
 				"excludes": "preflight, transaction/protocol internals, PostgreSQL internal operations, other production processes",
 			})

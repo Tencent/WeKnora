@@ -3,6 +3,7 @@ package router
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql/driver"
 	"encoding/hex"
 	"errors"
 	"runtime"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/stdlib"
 )
 
 func controlledSQLCategory(sql string) string {
@@ -36,11 +38,12 @@ type controlledDriverCategory struct {
 }
 
 type controlledDriverSnapshot struct {
-	Categories  map[string]controlledDriverCategory  `json:"categories"`
-	InFlight    int                                  `json:"in_flight"`
-	InvalidEnd  int                                  `json:"invalid_end_events"`
-	Outstanding []controlledDriverOutstanding        `json:"outstanding"`
-	Statements  map[string]controlledDriverStatement `json:"statements"`
+	Categories                       map[string]controlledDriverCategory  `json:"categories"`
+	InFlight                         int                                  `json:"in_flight"`
+	InvalidEnd                       int                                  `json:"invalid_end_events"`
+	Outstanding                      []controlledDriverOutstanding        `json:"outstanding"`
+	Statements                       map[string]controlledDriverStatement `json:"statements"`
+	TransactionReturnReconciliations int                                  `json:"transaction_return_reconciliations"`
 }
 
 type controlledDriverStatement struct {
@@ -56,19 +59,22 @@ type controlledDriverOutstanding struct {
 }
 
 type controlledDriverSQLCounts struct {
-	mu         sync.Mutex
-	categories map[string]controlledDriverCategory
-	inFlight   int
-	invalidEnd int
-	active     map[*controlledDriverSpan]bool
-	statements map[string]controlledDriverStatement
+	mu                               sync.Mutex
+	categories                       map[string]controlledDriverCategory
+	inFlight                         int
+	invalidEnd                       int
+	active                           map[*controlledDriverSpan]bool
+	statements                       map[string]controlledDriverStatement
+	transactionReturnReconciliations int
 }
 
 type (
 	controlledDriverSpan struct {
-		category        string
-		statementSHA256 string
-		callers         []string
+		category           string
+		statementSHA256    string
+		callers            []string
+		conn               *pgx.Conn
+		transactionCommand string
 	}
 	controlledDriverSpanKey struct{}
 )
@@ -76,11 +82,15 @@ type (
 // This observes pgx calls without changing query text, parameters, transport,
 // server logging, permissions or deadlines. It never retains SQL or arguments.
 func (c *controlledDriverSQLCounts) TraceQueryStart(
-	ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData,
+	ctx context.Context, conn *pgx.Conn, data pgx.TraceQueryStartData,
 ) context.Context {
 	category := controlledSQLCategory(data.SQL)
 	digest := sha256.Sum256([]byte(data.SQL))
 	span := &controlledDriverSpan{category: category, statementSHA256: hex.EncodeToString(digest[:])}
+	span.conn = conn
+	if data.SQL == "rollback" || data.SQL == "commit" {
+		span.transactionCommand = data.SQL
+	}
 	var pcs [48]uintptr
 	frames := runtime.CallersFrames(pcs[:runtime.Callers(2, pcs[:])])
 	for {
@@ -164,6 +174,7 @@ func (c *controlledDriverSQLCounts) reset() bool {
 	c.active = make(map[*controlledDriverSpan]bool)
 	c.statements = make(map[string]controlledDriverStatement)
 	c.invalidEnd = 0
+	c.transactionReturnReconciliations = 0
 	return true
 }
 
@@ -172,7 +183,8 @@ func (c *controlledDriverSQLCounts) snapshot() controlledDriverSnapshot {
 	defer c.mu.Unlock()
 	result := controlledDriverSnapshot{
 		Categories: make(map[string]controlledDriverCategory), InFlight: c.inFlight, InvalidEnd: c.invalidEnd,
-		Statements: make(map[string]controlledDriverStatement),
+		Statements:                       make(map[string]controlledDriverStatement),
+		TransactionReturnReconciliations: c.transactionReturnReconciliations,
 	}
 	for category, value := range c.categories {
 		result.Categories[category] = value
@@ -185,6 +197,129 @@ func (c *controlledDriverSQLCounts) snapshot() controlledDriverSnapshot {
 		result.Statements[digest] = statement
 	}
 	return result
+}
+
+// pgx v5.9.2 Conn.Exec returns before TraceQueryEnd when deallocating an
+// invalidated cached statement fails. Rollback after query cancellation reaches
+// that path. Observe the actual stdlib transaction return instead of fabricating
+// a CommandComplete or treating the missing trace event as an active SQL query.
+func (c *controlledDriverSQLCounts) transactionReturned(conn *pgx.Conn, command string, err error) {
+	c.mu.Lock()
+	var pending *controlledDriverSpan
+	for span := range c.active {
+		if span.conn == conn && span.transactionCommand == command {
+			if pending != nil {
+				c.invalidEnd++
+				c.mu.Unlock()
+				return
+			}
+			pending = span
+		}
+	}
+	if pending != nil {
+		c.transactionReturnReconciliations++
+	}
+	c.mu.Unlock()
+	if pending != nil {
+		ctx := context.WithValue(context.Background(), controlledDriverSpanKey{}, pending)
+		c.TraceQueryEnd(ctx, conn, pgx.TraceQueryEndData{Err: err})
+	}
+}
+
+type controlledSQLConnector struct {
+	driver.Connector
+	counts *controlledDriverSQLCounts
+}
+
+func (c controlledSQLConnector) Connect(ctx context.Context) (driver.Conn, error) {
+	conn, err := c.Connector.Connect(ctx)
+	if err != nil {
+		return nil, err
+	}
+	pgxConn, ok := conn.(*stdlib.Conn)
+	if !ok {
+		_ = conn.Close()
+		return nil, errors.New("unexpected controlled driver connection type")
+	}
+	return &controlledSQLConn{Conn: pgxConn, counts: c.counts}, nil
+}
+
+// Embedding the exact stdlib.Conn preserves all its optional driver interfaces
+// and implementations. Only transaction result observation is added.
+type controlledSQLConn struct {
+	*stdlib.Conn
+	counts *controlledDriverSQLCounts
+}
+
+func (c *controlledSQLConn) BeginTx(ctx context.Context, opts driver.TxOptions) (driver.Tx, error) {
+	tx, err := c.Conn.BeginTx(ctx, opts)
+	if err != nil {
+		return nil, err
+	}
+	return controlledSQLTx{Tx: tx, conn: c.Conn.Conn(), counts: c.counts}, nil
+}
+
+func (c *controlledSQLConn) Begin() (driver.Tx, error) {
+	return c.BeginTx(context.Background(), driver.TxOptions{})
+}
+
+type controlledSQLTx struct {
+	driver.Tx
+	conn   *pgx.Conn
+	counts *controlledDriverSQLCounts
+}
+
+func (tx controlledSQLTx) Rollback() error {
+	err := tx.Tx.Rollback()
+	tx.counts.transactionReturned(tx.conn, "rollback", err)
+	return err
+}
+
+func (tx controlledSQLTx) Commit() error {
+	err := tx.Tx.Commit()
+	tx.counts.transactionReturned(tx.conn, "commit", err)
+	return err
+}
+
+var (
+	_ driver.ConnBeginTx        = (*controlledSQLConn)(nil)
+	_ driver.ConnPrepareContext = (*controlledSQLConn)(nil)
+	_ driver.ExecerContext      = (*controlledSQLConn)(nil)
+	_ driver.QueryerContext     = (*controlledSQLConn)(nil)
+	_ driver.Pinger             = (*controlledSQLConn)(nil)
+	_ driver.NamedValueChecker  = (*controlledSQLConn)(nil)
+	_ driver.SessionResetter    = (*controlledSQLConn)(nil)
+)
+
+type controlledSQLFakeTx struct{ rollbackError error }
+
+func (tx controlledSQLFakeTx) Commit() error   { return nil }
+func (tx controlledSQLFakeTx) Rollback() error { return tx.rollbackError }
+
+func TestControlledSQLDriverTransactionReturns(t *testing.T) {
+	c := &controlledDriverSQLCounts{}
+	conn := &pgx.Conn{}
+	other := &pgx.Conn{}
+	c.TraceQueryStart(context.Background(), conn, pgx.TraceQueryStartData{SQL: "rollback"})
+	c.transactionReturned(other, "rollback", context.Canceled)
+	if c.snapshot().InFlight != 1 {
+		t.Fatal("another connection must not close an outstanding rollback")
+	}
+	tx := controlledSQLTx{Tx: controlledSQLFakeTx{rollbackError: context.Canceled}, conn: conn, counts: c}
+	if !errors.Is(tx.Rollback(), context.Canceled) {
+		t.Fatal("transaction return error changed")
+	}
+	ctx := c.TraceQueryStart(context.Background(), conn, pgx.TraceQueryStartData{SQL: "commit"})
+	c.TraceQueryEnd(ctx, conn, pgx.TraceQueryEndData{CommandTag: pgconn.NewCommandTag("COMMIT")})
+	if tx.Commit() != nil {
+		t.Fatal("normal transaction return changed")
+	}
+	result := c.snapshot()
+	if result.InFlight != 0 || result.InvalidEnd != 0 || result.TransactionReturnReconciliations != 1 ||
+		result.Categories["other"].Calls != 2 || result.Categories["other"].ServerCommandCompletions != 1 ||
+		result.Categories["other"].UnconfirmedCancellations != 1 {
+		t.Fatal("actual rollback error was lost, double counted or converted to a server acknowledgment")
+	}
 }
 
 // database/sql can close canceled rows in its own goroutine after the caller
