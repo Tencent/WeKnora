@@ -6,11 +6,13 @@ import (
 	"errors"
 )
 
-// FailureStage and FailureCause are fixed, bounded labels. Neither accepts a
-// caller-supplied identifier, SQL statement, object name, error text or input.
+// FailureStage is a fixed operation location, never a caller-supplied label.
 type FailureStage uint8
+
+// FailureCause is a fixed error category without input, identity or error text.
 type FailureCause uint8
 
+// Fixed operation locations bound the anonymous failure projection.
 const (
 	FailureStageUnknown FailureStage = iota
 	FailureAuthentication
@@ -30,6 +32,7 @@ const (
 	failureStageCount
 )
 
+// Fixed error categories keep generic execution failures separate from denial.
 const (
 	CauseUnknown FailureCause = iota
 	CausePermissionDenied
@@ -64,6 +67,7 @@ var failureCauses = [...]string{
 	"candidate_rejected", "output_rejected", "invalid_arguments", "internal_panic",
 }
 
+// FailureDetail contains only server-owned labels and an optional SQLSTATE.
 type FailureDetail struct {
 	Stage    string `json:"stage"`
 	Cause    string `json:"cause"`
@@ -84,6 +88,7 @@ func (e *operationFailure) Error() string {
 }
 func (e *operationFailure) Unwrap() error { return e.err }
 
+// WithFailure annotates an error without changing its sentinel identity.
 func WithFailure(stage FailureStage, cause FailureCause, err error) error {
 	if err == nil {
 		return nil
@@ -142,6 +147,8 @@ func failureDetail(stage FailureStage, err error) FailureDetail {
 	return detail
 }
 
+// RecordFailure records a terminal failure on this request's trace, if present.
+// Callers must not record a candidate error they recover or safely exclude.
 func RecordFailure(ctx context.Context, stage FailureStage, err error) {
 	if err == nil {
 		return
@@ -161,6 +168,7 @@ func RecordFailure(ctx context.Context, stage FailureStage, err error) {
 	}
 }
 
+// FailureFromContext returns an owned copy of this request's bounded diagnosis.
 func FailureFromContext(ctx context.Context) (FailureDetail, bool) {
 	t, _ := ctx.Value(key{}).(*Trace)
 	if t == nil {
