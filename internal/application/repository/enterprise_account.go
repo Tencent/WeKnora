@@ -22,7 +22,7 @@ func (v *KnowHubPersonalUserVerifier) IsEnterpriseEmployee(ctx context.Context, 
 		scope.ScopeType != types.APIKeyScopeUserMCP || scope.FullAccess {
 		return false, access.ErrForbidden
 	}
-	active, err := access.ReadPortalAccountActive(ctx, v.DB.Config.ConnPool, user, func() (bool, error) {
+	active, err := access.ReadPortalAccountActive(ctx, v.DB.ConnPool, user, func() (bool, error) {
 		var count int64
 		err := v.DB.WithContext(ctx).Table("users").
 			Where("id=? AND is_active=true AND deleted_at IS NULL", user).Count(&count).Error

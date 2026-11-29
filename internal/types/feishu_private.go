@@ -126,7 +126,7 @@ func PrivateKBOwner(db *gorm.DB, kb string) (string, error) {
 		return owner, err
 	}
 	if db.Statement != nil && db.Statement.Context != nil {
-		return readPrivateKBOwnerFact(db.Statement.Context, db.Config.ConnPool, kb, load)
+		return readPrivateKBOwnerFact(db.Statement.Context, db.ConnPool, kb, load)
 	}
 	return load()
 }
