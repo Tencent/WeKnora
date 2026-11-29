@@ -26,10 +26,11 @@ func TestPortalReadPhaseFactsPersistedOwnerAndAccountChanges(t *testing.T) {
 		t.Run(backend, func(t *testing.T) {
 			db := syncdb.Open(t, backend)
 			require.NoError(t, db.AutoMigrate(&types.User{}))
+			require.NoError(t, db.Create(&types.Tenant{ID: 1, Name: "Read facts", Status: "active"}).Error)
 			require.NoError(t, db.Exec("CREATE TABLE feishu_private_kbs(kb_id TEXT PRIMARY KEY,owner_id TEXT)").Error)
 			db = types.EnablePrivateKBGuards(db)
 			require.NoError(t, db.Create(&types.User{
-				ID: "A", Username: "synthetic", Email: "a@example.invalid", IsActive: true,
+				ID: "A", Username: "synthetic", Email: "a@example.invalid", IsActive: true, TenantID: 1,
 			}).Error)
 			ctx := localReadFactContext("A", 1)
 			v := &KnowHubPersonalUserVerifier{DB: db}
@@ -44,8 +45,9 @@ func TestPortalReadPhaseFactsPersistedOwnerAndAccountChanges(t *testing.T) {
 			require.Error(t, err, "cached local facts must not bypass principal/caller checks")
 			other := syncdb.Open(t, backend)
 			require.NoError(t, other.AutoMigrate(&types.User{}))
+			require.NoError(t, other.Create(&types.Tenant{ID: 1, Name: "Other facts", Status: "active"}).Error)
 			require.NoError(t, other.Create(&types.User{
-				ID: "A", Username: "other", Email: "other@example.invalid", IsActive: false,
+				ID: "A", Username: "other", Email: "other@example.invalid", IsActive: false, TenantID: 1,
 			}).Error)
 			// User creation has an active-by-default model tag; persist the
 			// inactive state explicitly before testing cross-database isolation.
