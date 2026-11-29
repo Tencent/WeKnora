@@ -11,6 +11,8 @@ on:
       - internal/application/service/feishu_embedding_stage_failure.go
       - internal/application/repository/feishu_reparse_dns*.go
       - internal/application/repository/feishu_document_reparse.go
+      - internal/feishusynccontrol/consumer_metadata_fixture_cas_test.go
+      - internal/feishusynccontrol/automatic_service_*test.go
       - .github/workflows/source-dns-recovery.yml
   workflow_dispatch:
 permissions:
@@ -51,6 +53,7 @@ jobs:
           go test -race -json -count=1 -timeout=3m ./internal/utils -run '^TestSSRFDNSFailure' | tee dns-evidence/utils.jsonl || result=1
           go test -race -json -count=1 -timeout=4m ./internal/application/service -run '^TestFeishuReparseDNSVerificationFailure$' | tee dns-evidence/service.jsonl || result=1
           go test -race -json -count=1 -timeout=4m ./internal/application/repository -run '^TestSourceDocumentReparseDNSCheckpointParentPostgres$' | tee dns-evidence/repository.jsonl || result=1
+          go test -race -json -count=1 -timeout=3m ./internal/feishusynccontrol -run '^TestConsumerMetadataFixturePreservesConcurrentHeartbeat$' | tee dns-evidence/control.jsonl || result=1
           sha256sum dns-evidence/* > dns-evidence/SHA256SUMS
           exit "$result"
       - uses: actions/upload-artifact@v6

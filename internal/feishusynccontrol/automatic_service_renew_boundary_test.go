@@ -63,7 +63,7 @@ func renewableSQLServiceRuntime(t *testing.T, handlers ...asynq.Handler) (
 // Reorder complete protobuf fields from an ACTUAL running SDK consumer. This
 // is an explicit isolated fixture write, not a claim of an autonomous heartbeat
 // or remote Feishu access. Every field/value, including unknown fields, survives.
-func reorderActualConsumerMetadata(t *testing.T, r *redis.Client, key string) {
+func reorderActualConsumerMetadata(t *testing.T, r *redis.Client, key string, beforeRewrite ...func()) {
 	t.Helper()
 	ctx := context.Background()
 	raw, err := r.Get(ctx, key).Bytes()
@@ -91,6 +91,10 @@ func reorderActualConsumerMetadata(t *testing.T, r *redis.Client, key string) {
 	require.NoError(t, proto.Unmarshal(raw, a))
 	require.NoError(t, proto.Unmarshal(changed, b))
 	require.True(t, proto.Equal(a, b), "only encoding order changes, never subscription or identity")
+	require.LessOrEqual(t, len(beforeRewrite), 1)
+	if len(beforeRewrite) == 1 {
+		beforeRewrite[0]()
+	}
 	require.NoError(t, r.Set(ctx, key, changed, ttl).Err())
 }
 
