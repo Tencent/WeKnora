@@ -63,7 +63,7 @@ func renewableSQLServiceRuntime(t *testing.T, handlers ...asynq.Handler) (
 // Reorder complete protobuf fields from an ACTUAL running SDK consumer. This
 // is an explicit isolated fixture write, not a claim of an autonomous heartbeat
 // or remote Feishu access. Every field/value, including unknown fields, survives.
-func reorderActualConsumerMetadata(t *testing.T, r *redis.Client, key string, beforeRewrite ...func()) {
+func reorderActualConsumerMetadata(t *testing.T, r *redis.Client, key string, beforeRewrite ...func()) bool {
 	t.Helper()
 	ctx := context.Background()
 	raw, err := r.Get(ctx, key).Bytes()
@@ -95,7 +95,16 @@ func reorderActualConsumerMetadata(t *testing.T, r *redis.Client, key string, be
 	if len(beforeRewrite) == 1 {
 		beforeRewrite[0]()
 	}
-	require.NoError(t, r.Set(ctx, key, changed, ttl).Err())
+	// The live SDK can publish after either read above. Never replace its newer
+	// bytes, or restore a stale client-observed TTL over a heartbeat extension.
+	const rewrite = `
+if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
+if redis.call('PTTL', KEYS[1]) <= 0 then return 0 end
+redis.call('SET', KEYS[1], ARGV[2], 'KEEPTTL')
+return 1`
+	applied, err := r.Eval(ctx, rewrite, []string{key}, raw, changed).Int()
+	require.NoError(t, err)
+	return applied == 1
 }
 
 func TestAutomaticServiceNativeSQLRefreshRenewProofAfterSQLBoundary(t *testing.T) {
@@ -131,7 +140,7 @@ func TestAutomaticServiceNativeSQLRefreshRenewProofAfterSQLBoundary(t *testing.T
 				injected.Store(true)
 				if mode == "sdk_equivalent_metadata" {
 					key := "asynq:servers:{" + before.WorkerID + ":" + before.ConsumerServerID + "}"
-					reorderActualConsumerMetadata(t, r, key)
+					require.True(t, reorderActualConsumerMetadata(t, r, key), "controlled encoding mutation must occur")
 				} else {
 					work, handled, prepareErr := PrepareAutomaticSourceExecution(ctx, f.source.ID, runID, f.tenant.ID)
 					require.NoError(t, prepareErr)

@@ -87,13 +87,15 @@ func TestAutomaticServiceNativeSQLGuardedTaskAcrossAuditedReadBoundaries(t *test
 			// Coordinate ONLY explicit fixture writes with Guard's independent
 			// request CAS. No request check is skipped; autonomous SDK heartbeats
 			// remain uncoordinated. This test targets the controller read boundary.
-			func() {
+			applied := func() bool {
 				fixtureMetadata.Lock()
 				defer fixtureMetadata.Unlock()
-				reorderActualConsumerMetadata(t, r, key)
+				return reorderActualConsumerMetadata(t, r, key)
 			}()
 			lastInjected = time.Now()
-			injected++
+			if applied {
+				injected++
+			}
 		}
 		return ids, probeErr
 	}
@@ -146,7 +148,16 @@ func TestAutomaticServiceNativeSQLGuardedTaskAcrossAuditedReadBoundaries(t *test
 		case <-deadline.C:
 			t.Fatal("owned real Asynq handler did not complete in bounded time")
 		default:
-			require.NoError(t, s.c.Step(ctx), "every normal controller step must qualify without retry")
+			err := s.c.Step(ctx)
+			if err != nil {
+				class := "unavailable"
+				if diagnostic := s.c.consumerDiagnostic; diagnostic != nil {
+					class = diagnostic.ProbeClass
+				}
+				t.Logf("controller failure stage=%s class=%s successful_fixture_mutations=%d",
+					s.c.probeStage, class, injected)
+			}
+			require.NoError(t, err, "every normal controller step must qualify without retry")
 			time.Sleep(100 * time.Millisecond)
 		}
 	}
