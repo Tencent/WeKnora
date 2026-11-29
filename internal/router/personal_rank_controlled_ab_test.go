@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -13,6 +14,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -27,6 +29,8 @@ import (
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/gin-gonic/gin"
 	"github.com/go-viper/mapstructure/v2"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/panjf2000/ants/v2"
 	"github.com/spf13/viper"
 	"gorm.io/driver/postgres"
@@ -34,11 +38,64 @@ import (
 	gormlog "gorm.io/gorm/logger"
 )
 
-type controlledRankDBLogger struct{ gormlog.Interface }
+type controlledSQLCounts struct {
+	mu      sync.Mutex
+	Queries map[string]int `json:"queries"`
+	Errors  int            `json:"errors"`
+	Total   int            `json:"total"`
+}
+
+func (c *controlledSQLCounts) reset() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.Queries, c.Errors, c.Total = map[string]int{}, 0, 0
+}
+
+func (c *controlledSQLCounts) record(sql string, err error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	category := controlledSQLCategory(sql)
+	c.Queries[category]++
+	c.Total++
+	if err != nil {
+		c.Errors++
+	}
+}
+
+func TestControlledSQLTraceConcurrentCounts(t *testing.T) {
+	counts := &controlledSQLCounts{}
+	counts.reset()
+	var pending sync.WaitGroup
+	for i := 0; i < 100; i++ {
+		pending.Go(func() {
+			counts.record("SELECT paradedb.score(id) FROM embeddings WHERE content ||| ?", nil)
+			counts.record("SELECT embedding <=> ? FROM embeddings", context.DeadlineExceeded)
+			counts.record("SELECT id FROM knowledge_bases", nil)
+		})
+	}
+	pending.Wait()
+	if counts.Total != 300 || counts.Errors != 100 || counts.Queries["bm25"] != 100 ||
+		counts.Queries["vector"] != 100 || counts.Queries["other"] != 100 {
+		t.Fatal("concurrent completed-query counts were lost or misclassified")
+	}
+	counts.reset()
+	if counts.Total != 0 || counts.Errors != 0 || len(counts.Queries) != 0 {
+		t.Fatal("preflight counts were not excluded")
+	}
+}
+
+type controlledRankDBLogger struct {
+	gormlog.Interface
+	counts *controlledSQLCounts
+}
 
 func (l controlledRankDBLogger) Trace(
 	ctx context.Context, started time.Time, statement func() (string, int64), err error,
 ) {
+	if l.counts != nil {
+		sql, _ := statement()
+		l.counts.record(sql, err)
+	}
 	if err != nil {
 		state := "unknown"
 		if coded, ok := err.(interface{ SQLState() string }); ok {
@@ -62,6 +119,7 @@ func TestControlledPersonalRankAB(t *testing.T) {
 	var input struct {
 		DSN, Key, YAML, RuntimeSHA string
 		Comparison                 string
+		SQLTraceOnly               bool
 		Env                        map[string]string
 		ExpectedKBs                []string
 		ResultLimit                int
@@ -78,6 +136,9 @@ func TestControlledPersonalRankAB(t *testing.T) {
 	}
 	if input.Comparison != "ranking" && input.Comparison != "technical_api_routes" {
 		t.Fatal("unsupported controlled comparison")
+	}
+	if input.SQLTraceOnly && (input.Comparison != "ranking" || len(input.Cases) != 1) {
+		t.Fatal("SQL trace requires one unchanged Hybrid question per isolated invocation")
 	}
 	for _, item := range input.Cases {
 		if input.Comparison == "technical_api_routes" &&
@@ -136,10 +197,33 @@ func TestControlledPersonalRankAB(t *testing.T) {
 		cfg.PersonalMCP == nil || !cfg.PersonalMCP.Enabled || cfg.PersonalMCP.PolicyReference == "" {
 		t.Fatal("actual approved deployment MCP configuration required")
 	}
-	db, err := gorm.Open(postgres.Open(input.DSN), &gorm.Config{
-		Logger: controlledRankDBLogger{gormlog.Default.LogMode(gormlog.Silent)},
+	counts := &controlledSQLCounts{}
+	counts.reset()
+	var traceCounts *controlledSQLCounts
+	if input.SQLTraceOnly {
+		traceCounts = counts
+	}
+	driverCounts := &controlledDriverSQLCounts{}
+	var diagnosticDB *sql.DB
+	dialect := postgres.Open(input.DSN)
+	if input.SQLTraceOnly {
+		connectionConfig, parseErr := pgx.ParseConfig(input.DSN)
+		if parseErr != nil {
+			t.Fatal("read-only driver configuration unavailable")
+		}
+		connectionConfig.Tracer = driverCounts
+		diagnosticDB = sql.OpenDB(controlledSQLConnector{
+			Connector: stdlib.GetConnector(*connectionConfig), counts: driverCounts,
+		})
+		dialect = postgres.New(postgres.Config{Conn: diagnosticDB})
+	}
+	db, err := gorm.Open(dialect, &gorm.Config{
+		Logger: controlledRankDBLogger{Interface: gormlog.Default.LogMode(gormlog.Silent), counts: traceCounts},
 	})
 	if err != nil {
+		if diagnosticDB != nil {
+			_ = diagnosticDB.Close()
+		}
 		t.Fatal("read-only database connection unavailable")
 	}
 	conn, err := db.DB()
@@ -181,7 +265,14 @@ func TestControlledPersonalRankAB(t *testing.T) {
 		pgretrieve.NewPostgresRetrieveEngineRepository(db), types.PostgresRetrieverEngineType)) != nil {
 		t.Fatal("normal PostgreSQL engine initialization failed")
 	}
-	for _, candidate := range []bool{false, true} {
+	variants := []bool{false, true}
+	if input.SQLTraceOnly {
+		if !cfg.PersonalMCP.CompatibleGlobalRanks {
+			t.Fatal("current-configuration SQL trace requires the verified enabled ranking configuration")
+		}
+		variants = []bool{true}
+	}
+	for _, candidate := range variants {
 		if input.Comparison == "ranking" {
 			cfg.PersonalMCP.CompatibleGlobalRanks = candidate
 		} else {
@@ -267,6 +358,12 @@ func TestControlledPersonalRankAB(t *testing.T) {
 			"rpc_path": rpcPath,
 		})
 		fmt.Println("CONTROLLED_RANK_AB_PREFLIGHT:" + string(preflight))
+		if input.SQLTraceOnly {
+			counts.reset()
+			if !driverCounts.reset() {
+				t.Fatal("preflight driver calls have not drained")
+			}
+		}
 		for _, question := range input.Cases {
 			started := time.Now()
 			tool := "search_knowledge"
@@ -309,6 +406,38 @@ func TestControlledPersonalRankAB(t *testing.T) {
 		}
 		if portal.ClosePortalCandidateWork() != nil {
 			t.Fatal("candidate work did not shut down cleanly")
+		}
+		if input.SQLTraceOnly {
+			drainContext, cancelDrain := context.WithTimeout(context.Background(), 3*time.Second)
+			drained := driverCounts.waitForDrain(drainContext)
+			cancelDrain()
+			driverSnapshot := driverCounts.snapshot()
+			counts.mu.Lock()
+			raw, marshalErr := json.Marshal(map[string]any{
+				"case": input.Cases[0].ID, "total_gorm_query_completions": counts.Total,
+				"categories": counts.Queries, "errors": counts.Errors,
+				"pgx_driver": driverSnapshot,
+				"driver_definition": "pgx Query/QueryRow/Exec calls; " +
+					"CommandTag confirms server CommandComplete, PgError confirms a server error response; " +
+					"other cancellations/errors do not prove wire delivery or execution. " +
+					"No SQL, arguments or error text retained; " +
+					"driver preparation internals and PostgreSQL internal operations excluded.",
+				"transaction_return_definition": "Unpaired pgx commit/rollback starts are closed only " +
+					"after the actual stdlib transaction call returns. That return supplies its actual error, " +
+					"never an inferred server CommandTag.",
+				"scope": "one authenticated Hybrid handler after preflight " +
+					"through explicit candidate cancellation and drain",
+				"excludes": "preflight, transaction/protocol internals, " +
+					"PostgreSQL internal operations, other production processes",
+			})
+			counts.mu.Unlock()
+			if marshalErr != nil {
+				t.Fatal("cannot encode SQL trace counts")
+			}
+			fmt.Println("CONTROLLED_SQL_TRACE_ROW:" + string(raw))
+			if !drained || driverSnapshot.InFlight != 0 || driverSnapshot.InvalidEnd != 0 {
+				t.Fatal("driver calls did not drain or an end event lacked a matching start")
+			}
 		}
 	}
 }
