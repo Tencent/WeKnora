@@ -14,10 +14,11 @@ const portalInvalidPercentSpanLimit = 2048
 // contiguous so the original URL/path redactors consume its entire suffix.
 const portalInvalidPercentMarker = "ENCODED-BYTE-OMITTED"
 
-// Quarantine only percent runs whose decoded bytes make the existing detection
-// view invalid UTF8. The caller must re-run the complete original projection.
+// Quarantine percent runs whose decoded bytes make the existing detection view
+// invalid UTF8 or contain NUL. Raw invalid UTF8/NUL still fail. The caller must
+// re-run the complete original projection; no forbidden byte reaches output.
 func redactInvalidPortalPercentSpans(text string) (string, error) {
-	if len(text) > 64*1024 || !utf8.ValidString(text) {
+	if len(text) > 64*1024 || !utf8.ValidString(text) || strings.ContainsRune(text, '\x00') {
 		return "", ErrForbidden
 	}
 	v := portalTextView{text: text}
@@ -39,7 +40,7 @@ func redactInvalidPortalPercentSpans(text string) (string, error) {
 				invalidMapping = true
 				return encoded
 			}
-			if !utf8.ValidString(decoded) {
+			if !utf8.ValidString(decoded) || strings.ContainsRune(decoded, '\x00') {
 				start, end := originalView.sourceRange(match[0], match[1])
 				if start < 0 || end <= start || end > len(text) || len(spans) >= portalInvalidPercentSpanLimit {
 					invalidMapping = true
@@ -62,8 +63,8 @@ func redactInvalidPortalPercentSpans(text string) (string, error) {
 	if decoded, err := url.PathUnescape(v.text); err == nil && decoded != v.text {
 		return "", ErrForbidden
 	}
-	if html.UnescapeString(v.text) != v.text || strings.ContainsRune(v.text, '\x00') ||
-		utf8.ValidString(v.text) || len(spans) == 0 {
+	if html.UnescapeString(v.text) != v.text ||
+		(utf8.ValidString(v.text) && !strings.ContainsRune(v.text, '\x00')) || len(spans) == 0 {
 		return "", ErrForbidden
 	}
 	sort.Slice(spans, func(i, j int) bool { return spans[i].start < spans[j].start })

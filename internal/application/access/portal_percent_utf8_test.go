@@ -17,6 +17,12 @@ func TestPortalPercentUTF8QuarantinesOnlyMappedOriginalSpans(t *testing.T) {
 		{"percent_html", "%26%23x25%3BFF"},
 		{"incomplete_multibyte", "%E4%B8"},
 		{"overlong_utf8", "%C0%AF"},
+		{"encoded_nul", "%00"},
+		{"nested_nul", "%2500"},
+		{"third_pass_nul", "%252500"},
+		{"html_nul", "&#37;00"},
+		{"mixed_invalid_and_nul", "%FF%00"},
+		{"mixed_nul_and_invalid", "%00%FF"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			prefix, suffix := "技术 value=%2F &lt;get&gt; ", " literal=%25 <rpc/> unchanged"
@@ -46,17 +52,37 @@ func TestPortalPercentUTF8KeepsStrictIndependentFailures(t *testing.T) {
 	for _, input := range []string{
 		string([]byte{0xff}), strings.Repeat("x", 2*1024*1024+1),
 		"%252525FF", "%FF %252525253A", "%FF &amp;amp;amp;amp;lt;",
-		"%FF\x00", "%FF %00", "%FF%00", "%00%FF", "![unfinished %FF",
+		"\x00", "%FF\x00", "%00\x00", "![unfinished %FF", "%00 %252525253A",
 		"%FF " + strings.Repeat("%41 ", portalInvalidPercentSpanLimit+1),
 	} {
 		if _, err := SanitizePortalText(input); !errors.Is(err, ErrForbidden) {
-			t.Fatal("invalid input, depth, NUL, image and repair-budget failures must remain denied")
+			t.Fatal("invalid input, depth, raw NUL, image and repair-budget failures must remain denied")
 		}
 	}
 	for _, input := range []string{"ordinary", "value=%2F literal=%25", "literal %zz", "%E4%B8%AD", "%25E4%25B8%25AD"} {
 		got, err := SanitizePortalText(input)
 		if err != nil || got != input {
 			t.Fatal("valid technical literals must retain their original bytes")
+		}
+	}
+}
+
+func TestPortalPercentEncodedNULCannotIntroduceAUsableDestination(t *testing.T) {
+	for _, encoded := range []string{"%00", "%2500", "&#37;00", "%FF%00"} {
+		for _, template := range []string{
+			"before https://example.invalid/BAD?token=SECRET after",
+			"before [label](https://example.invalid/BAD?token=SECRET) after",
+			"before /files/BAD?token=SECRET after",
+			"before C:\\private\\BAD\\SECRET after",
+			"before %2Fprivate%2FBAD%2FSECRET after",
+		} {
+			got, err := SanitizePortalOutputText(strings.ReplaceAll(template, "BAD", encoded))
+			if err != nil || strings.Contains(got, "SECRET") || strings.Contains(got, "example.invalid") {
+				t.Fatal("quarantining an encoded control byte must preserve complete destination redaction")
+			}
+			if _, err = sanitizePortalTextProjection(got); err != nil {
+				t.Fatal("encoded control-byte repair must pass the unchanged strict projection")
+			}
 		}
 	}
 }
