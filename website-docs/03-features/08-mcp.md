@@ -554,7 +554,7 @@ builtin_mcp_services:
 
 **静态凭据的注意事项**：`bearer` / `api_key` 类型的 builtin 服务中，所有空间的所有用户都以同一个凭据访问上游，请只用于本就面向全体用户的只读或低权限凭据。
 
-**前端**：「设置 → MCP 服务」的 OAuth 卡片对所有角色显示当前用户的授权状态，以及「去授权 / 重新授权 / 撤销」按钮（`frontend/src/composables/useMcpOAuth.ts`）。授权不会保存服务本身，因此只读的 builtin 行也能授权；builtin 卡片不显示编辑按钮，撤销确认会说明对所有空间生效。
+**前端**：「设置 → MCP 服务」的 **builtin** OAuth 卡片对所有角色显示当前用户的授权状态，以及「去授权 / 重新授权 / 撤销」按钮（`frontend/src/composables/useMcpOAuth.ts`）。授权不会保存服务本身，因此只读的 builtin 行也能授权；builtin 卡片不显示编辑按钮，撤销确认会说明对所有空间生效。空间自建的 OAuth 服务不在列表上显示这些按钮，仍在编辑抽屉中授权与撤销。
 
 > **注意**：卡片根据 `auth_config.auth_type` 判断是否为 OAuth 服务，而当前 `dto.NewMCPServiceResponse` 对 builtin 行会剥离整个 `auth_config`。在保留 builtin 行非敏感 OAuth 字段的改动（PR #5688）合入之前，builtin OAuth 卡片不会显示授权按钮，用户可以通过对话中的授权卡片完成授权，该流程不受影响。
 

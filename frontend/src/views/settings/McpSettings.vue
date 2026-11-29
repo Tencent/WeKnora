@@ -191,7 +191,8 @@ const oauth = useMcpOAuth({
 // OAuth fields for them (upstream PR #5688, not part of this change). Until
 // then a built-in OAuth card shows no Authorize control here, and users
 // authorize from the in-chat card instead.
-const isOAuthService = (service: MCPService) => !!service.id && service.auth_config?.auth_type === 'oauth'
+const isOAuthService = (service: MCPService) =>
+  !!service.id && !!service.is_builtin && service.auth_config?.auth_type === 'oauth'
 const oauthState = (service: MCPService) => oauth.entries[service.id]?.state ?? 'unknown'
 const oauthBusy = (service: MCPService) => !!oauth.entries[service.id]?.busy
 const oauthStateLabel = (service: MCPService) => {
@@ -213,7 +214,7 @@ const handleRevokeService = (service: MCPService) => {
   if (!isOAuthService(service)) return
   confirmDelete({
     title: t('mcpSettings.revokeConfirmTitle'),
-    body: t(service.is_builtin ? 'mcpSettings.revokeConfirmBuiltinBody' : 'mcpSettings.revokeConfirmBody', {
+    body: t('mcpSettings.revokeConfirmBuiltinBody', {
       name: service.name || t('mcpSettings.unnamed'),
     }),
     confirmText: t('mcpSettings.revoke'),

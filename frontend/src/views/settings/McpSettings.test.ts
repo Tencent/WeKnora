@@ -315,6 +315,21 @@ test('services without OAuth show no authorization controls', async () => {
   } finally { f.close() }
 })
 
+test('workspace OAuth services have no list authorization controls', async () => {
+  const f = await fixture(undefined, true, {
+    service: { id: 'workspace-oauth', name: 'Custom', is_builtin: false, auth_config: { auth_type: 'oauth' } },
+  })
+  try {
+    assert.deepEqual(f.oauthCalls, [])
+    assert.equal(f.vm.isOAuthService(f.service), false)
+    f.vm.handleAuthorizeService(f.service)
+    f.vm.handleRevokeService(f.service)
+    assert.deepEqual(f.oauthCalls, [])
+    assert.equal(f.deletes.length, 0)
+    assert.equal(f.vm.dialogVisible, false)
+  } finally { f.close() }
+})
+
 test('builtin cards hide the edit button', () => {
   const template = descriptor.template?.content || ''
   assert.match(template, /<button v-if="!service\.is_builtin"[^>]*:title="\$t\('common\.edit'\)"/)
