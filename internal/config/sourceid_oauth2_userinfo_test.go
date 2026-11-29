@@ -14,6 +14,7 @@ func oauth2UserInfoConfig() *OIDCAuthConfig {
 	c.SourceIDOAuth2UserInfoPolicyRef = "synthetic-oauth2-policy"
 	c.SourceIDSessionMode = "local_approved"
 	c.SourceIDAdmissionMode = "oidc_sso_approved"
+	c.DiscoveryURL = SourceIDPinnedIssuer + "/oidc/.well-known/openid-configuration"
 	c.SourceIDTLSUserInfoExpiresAt = time.Now().Add(-time.Hour).Format(time.RFC3339)
 	return c
 }
