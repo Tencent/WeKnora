@@ -1008,6 +1008,7 @@ export default {
     subtitle: '지식베이스를 관리하고 구성합니다. 문서형과 Q&A형 지식베이스를 지원합니다',
     sharedToOrgs: '{count} 스페이스에 공유됨',
     quickChat: {
+      sourceRequired: '첫 질문을 보내기 전에 시작할 때 선택한 지식 베이스를 선택하세요.',
       start: '질문 시작',
       opening: '여는 중…',
       unconfigured: '먼저 지식 베이스에 필요한 모델을 설정하세요',

@@ -1008,6 +1008,7 @@ export default {
     subtitle: 'Управляйте и организуйте свои базы знаний, поддерживаются документные и FAQ-базы знаний',
     sharedToOrgs: 'Shared to {count} space(s)',
     quickChat: {
+      sourceRequired: 'Перед отправкой первого вопроса выберите исходную базу знаний.',
       start: 'Задать вопрос',
       opening: 'Открытие…',
       unconfigured: 'Сначала настройте модели базы знаний',

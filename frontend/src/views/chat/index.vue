@@ -180,7 +180,11 @@
                         <t-icon name="time" size="14px" />
                         <span>{{ t('automation.conversationNotice') }}</span>
                     </div>
-                    <InputField v-else-if="embeddedMode || currentSession" ref="inputFieldRef" :auto-focus="focusComposerOnMount" compact
+                    <div v-if="quickChatEntry?.error" class="quick-chat-scope-notice" role="status">
+                        {{ t(quickChatEntry.error) }}
+                        <button type="button" :disabled="quickChatEntry.checking" @click="retryQuickChatScope">{{ t('common.retry') }}</button>
+                    </div>
+                    <InputField v-if="!isAutomationSession && (embeddedMode || currentSession)" ref="inputFieldRef" :auto-focus="focusComposerOnMount" compact
                         @send-msg="(query, modelId, mentionedItems, imageFiles, attachmentFiles, options) => sendMsg(query, modelId, mentionedItems, imageFiles, attachmentFiles, options)"
                         @steer-msg="(query, mentionedItems, delivery) => handleSteerMsg(query, mentionedItems, delivery)"
                         @promote-steer="handlePromoteSteer"
@@ -190,6 +194,8 @@
                         @stop-confirmed="handleStopConfirmed"
                         @stop-failed="handleStopFailed" :isReplying="isReplying" :composer-locked="composerLocked" :sessionId="session_id"
                         :assistantMessageId="currentAssistantMessageId" :embeddedMode="embeddedMode"
+                        :initial-knowledge-base="quickChatEntry?.knowledgeBase"
+                        :before-send="quickChatEntry ? validateQuickChatBeforeSend : undefined"
                         :model-id="modelId" :default-model-id="defaultModelId"
                         @update:model-id="(id) => emit('update:modelId', id)"
                         :queuedSteers="steerQueue.filter(item => item.delivery === 'after')" :canSteer="isAgentStreamSession()">
@@ -260,6 +266,8 @@ import { persistedAssistantId, previewSteerMessage, discardSteerPreview, reconci
 import { resumeSuspendedRunKey } from '@/utils/suspendedRun';
 import { useMenuStore } from '@/stores/menu';
 import { useSettingsStore } from '@/stores/settings';
+import { getKnowledgeBaseById } from '@/api/knowledge-base';
+import { isKbModelReady } from '@/stores/chatResources';
 import { useAuthStore } from '@/stores/auth';
 import { BUILTIN_QUICK_ANSWER_ID } from '@/api/agent';
 import { forgetKnowledgeBaseQuickChat, knowledgeBaseQuickChatContext, readKnowledgeBaseQuickChat } from '@/composables/useKnowledgeBaseQuickChat';
@@ -379,7 +387,7 @@ const router = useRouter();
 const session_id = ref(props.session_id || route.params.chatid);
 const authStore = useAuthStore();
 const quickChatContext = () => knowledgeBaseQuickChatContext(authStore.user?.id, authStore.effectiveTenantId);
-let quickChatHydrated = false;
+const quickChatEntry = ref(null);
 watch(session_id, () => childTabs.reset(), { flush: 'sync' });
 const currentSession = ref(null);
 // A session ID can be revisited while requests from its previous visit are still pending.
@@ -456,6 +464,54 @@ watch(session_id, (id) => {
 // 拉 session 详情，并按其 last_request_state 把输入栏状态恢复到当时的发起态。
 // 嵌入式（embeddedMode）由宿主页面注入 agent/KB，所以跳过整套恢复逻辑，
 // 避免污染宿主的 settings store。
+async function refreshQuickChatScope(entry) {
+    if (entry.checking) return false;
+    const version = chatLoadVersion;
+    const context = quickChatContext();
+    const isCurrent = () => quickChatEntry.value === entry && version === chatLoadVersion && context === quickChatContext();
+    entry.checking = true;
+    try {
+        const response = await getKnowledgeBaseById(entry.id);
+        if (!isCurrent()) return false;
+        const kb = response?.data;
+        entry.knowledgeBase = kb?.id === entry.id && isKbModelReady(kb) ? kb : null;
+        entry.error = entry.knowledgeBase ? '' : 'knowledgeList.quickChat.unavailable';
+        return Boolean(entry.knowledgeBase);
+    } catch (error) {
+        if (isCurrent()) {
+            entry.knowledgeBase = null;
+            entry.error = error?.status === 403 || error?.status === 404
+                ? 'knowledgeList.quickChat.unavailable'
+                : 'knowledgeList.quickChat.retry';
+        }
+        return false;
+    } finally {
+        entry.checking = false;
+    }
+}
+
+async function retryQuickChatScope() {
+    const entry = quickChatEntry.value;
+    if (entry && await refreshQuickChatScope(entry)) {
+        useSettingsStoreInstance.addKnowledgeBase(entry.id);
+    }
+}
+
+function quickChatHasSelectedScope(entry) {
+    if (!useSettingsStoreInstance.getSelectedKnowledgeBases().includes(entry.id)) {
+        entry.error ||= 'knowledgeList.quickChat.sourceRequired';
+        return false;
+    }
+    return Boolean(entry.knowledgeBase);
+}
+
+async function validateQuickChatBeforeSend() {
+    const entry = quickChatEntry.value;
+    if (!entry) return true;
+    if (!await refreshQuickChatScope(entry)) return false;
+    return quickChatHasSelectedScope(entry);
+}
+
 const loadSessionAndHydrate = async (sid) => {
     if (!sid || props.embeddedMode) return;
     // Capture before awaiting: onMounted sends and clears firstQuery while this
@@ -466,29 +522,34 @@ const loadSessionAndHydrate = async (sid) => {
     const version = chatLoadVersion;
     try {
         const sessionRes = await getSession(sid);
-        if (sessionRes?.data && version === chatLoadVersion && sid === session_id.value && context === quickChatContext()) {
-            const lastState = sessionRes.data.last_request_state;
-            if (kbId && lastState) forgetKnowledgeBaseQuickChat(sid, context);
-            const applyQuickChatEntry = kbId && !lastState && !quickChatHydrated;
-            if (applyQuickChatEntry) {
-                quickChatHydrated = true;
-                useSettingsStoreInstance.hydrateSessionInputState({
-                    agent_id: BUILTIN_QUICK_ANSWER_ID,
-                    agent_enabled: false,
-                    model_id: '',
-                    knowledge_base_ids: [kbId],
-                    web_search_enabled: false,
-                });
-            } else {
-                useSettingsStoreInstance.hydrateSessionInputState(lastState, preserveDraft);
-            }
-            currentSession.value = sessionRes.data;
-            if (!historyLoading.value) debouncedFetchSuggestions();
-            if (applyQuickChatEntry) {
-                void nextTick(() => {
-                    if (version === chatLoadVersion && sid === session_id.value) inputFieldRef.value?.focusInput();
-                });
-            }
+        const isCurrent = () => version === chatLoadVersion && sid === session_id.value && context === quickChatContext();
+        if (!sessionRes?.data || !isCurrent()) return;
+        const lastState = sessionRes.data.last_request_state;
+        if (kbId && lastState) {
+            forgetKnowledgeBaseQuickChat(sid, context);
+            quickChatEntry.value = null;
+        }
+        const applyQuickChatEntry = kbId && !lastState && !quickChatEntry.value;
+        if (applyQuickChatEntry) {
+            quickChatEntry.value = { id: kbId, knowledgeBase: null, error: '', checking: false };
+            const verified = await refreshQuickChatScope(quickChatEntry.value);
+            if (!isCurrent()) return;
+            useSettingsStoreInstance.hydrateSessionInputState({
+                agent_id: BUILTIN_QUICK_ANSWER_ID,
+                agent_enabled: false,
+                model_id: '',
+                knowledge_base_ids: verified ? [kbId] : [],
+                web_search_enabled: false,
+            });
+        } else {
+            useSettingsStoreInstance.hydrateSessionInputState(lastState, preserveDraft);
+        }
+        currentSession.value = sessionRes.data;
+        if (!historyLoading.value) debouncedFetchSuggestions();
+        if (applyQuickChatEntry) {
+            void nextTick(() => {
+                if (isCurrent()) inputFieldRef.value?.focusInput();
+            });
         }
     } catch (error) {
         if (version !== chatLoadVersion || sid !== session_id.value) return;
@@ -862,6 +923,7 @@ const cancelSuggestedQuestionsFetch = () => {
 
 const fetchSuggestedQuestionsIfNeeded = async () => {
     if (props.embeddedMode || !currentSession.value) return;
+    if (quickChatEntry.value && !quickChatEntry.value.knowledgeBase) return;
     // 初始历史尚未拉完时不能判断是否有消息，避免有历史的会话误请求推荐问法
     if (historyLoading.value || messagesList.length > 0) {
         if (messagesList.length > 0) {
@@ -1018,7 +1080,7 @@ watch([() => route.params], async (newvalue) => {
         steerQueue.value = [];
         session_id.value = newvalue[0].chatid;
         currentSession.value = null;
-        quickChatHydrated = false;
+        quickChatEntry.value = null;
         const version = ++chatLoadVersion;
         const sid = session_id.value;
         clearCitationChunkCache();
@@ -1608,6 +1670,14 @@ const sendMsg = async (value, modelId = '', mentionedItems = [], imageFiles = []
         if (version !== chatLoadVersion || !currentSession.value) return;
     }
     if (composerLocked.value) return
+    const quickChat = props.embeddedMode ? null : quickChatEntry.value;
+    if (quickChat && !quickChatHasSelectedScope(quickChat)) return;
+    // Capture the explicit scope before attachment work can yield.
+    const quickChatKbIds = quickChat ? [...useSettingsStoreInstance.getSelectedKnowledgeBases()] : null;
+    const quickChatSessionId = session_id.value;
+    const quickChatVersion = chatLoadVersion;
+    const context = quickChat ? quickChatContext() : '';
+    const quickChatIsCurrent = () => quickChatVersion === chatLoadVersion && quickChatSessionId === session_id.value && context === quickChatContext();
     const reasoningEffort = props.embeddedMode ? undefined : (useSettingsStoreInstance.reasoningEffortOverride || undefined);
     stopStream();
     prepareForNewOutgoingMessage();
@@ -1724,6 +1794,8 @@ const sendMsg = async (value, modelId = '', mentionedItems = [], imageFiles = []
         }
     }
 
+    if (quickChat && !quickChatIsCurrent()) return;
+
     // 将@提及的知识库和文件信息存入用户消息
     messagesList.push({ content: value, role: 'user', mentioned_items: mentionedItems, images: userImages, attachments: attachmentFiles.map(a => ({ id: a.documentId, file_name: a.name, file_size: a.size, file_type: '.' + a.name.split('.').pop()?.toLowerCase() })), channel: 'web', created_at: new Date().toISOString() });
     userHasScrolledUp.value = false;
@@ -1743,7 +1815,7 @@ const sendMsg = async (value, modelId = '', mentionedItems = [], imageFiles = []
     const hostScope = props.embeddedMode && props.hostScope ? props.hostScope() : null;
     const sidebarKbIds = props.embeddedMode ? (hostScope?.knowledgeBaseIds || []) : (useSettingsStoreInstance.settings.selectedKnowledgeBases || []);
     const sidebarFileIds = props.embeddedMode ? [] : (useSettingsStoreInstance.settings.selectedFiles || []);
-    const kbIdSet = new Set(sidebarKbIds);
+    const kbIdSet = new Set(quickChatKbIds ?? sidebarKbIds);
     const fileIdSet = new Set(sidebarFileIds);
     for (const kbId of pendingSuggestionKnowledgeBaseIds) {
         if (kbId) kbIdSet.add(kbId);
@@ -1796,6 +1868,18 @@ const sendMsg = async (value, modelId = '', mentionedItems = [], imageFiles = []
         method: 'POST',
         url: endpoint,
     });
+    if (quickChat && quickChatIsCurrent()) {
+        // Keep the first-turn guard when the server did not persist a request.
+        try {
+            const session = await getSession(quickChatSessionId);
+            if (session?.data?.last_request_state && quickChatIsCurrent()) {
+                forgetKnowledgeBaseQuickChat(quickChatSessionId, context);
+                quickChatEntry.value = null;
+            }
+        } catch {
+            // A later send or reload can confirm the persisted request.
+        }
+    }
 }
 
 // Quietly recover an in-flight IM reply we couldn't attach to (it's generated on
@@ -2062,6 +2146,16 @@ onBeforeRouteUpdate((to, from, next) => {
 </script>
 <style lang="less" scoped>
 @import '../../components/css/chat-scrollbar.less';
+
+.quick-chat-scope-notice {
+    color: var(--td-text-color-secondary);
+    margin-bottom: 8px;
+
+    button {
+        margin-inline-start: 8px;
+        color: var(--td-brand-color);
+    }
+}
 .chat {
     // 水平方向不留 padding，让滚动条贴到内容区最右缘；
     // 消息列与输入列各自用 --chat-content-inset 做左右对称的留白（窄屏时才可见）。

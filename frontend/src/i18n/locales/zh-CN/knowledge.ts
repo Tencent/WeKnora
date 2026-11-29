@@ -1008,6 +1008,7 @@ export default {
     subtitle: '管理和组织您的知识库，支持文档型和问答型知识库',
     sharedToOrgs: '已共享给 {count} 个空间',
     quickChat: {
+      sourceRequired: '发送首条问题前，请选中发起问答时的知识库。',
       start: '开始问答',
       opening: '正在打开…',
       unconfigured: '请先配置知识库所需的模型',

@@ -1008,6 +1008,7 @@ export default {
     subtitle: '管理和組織您的知識庫，支援文件型和問答型知識庫',
     sharedToOrgs: '已共享給 {count} 個空間',
     quickChat: {
+      sourceRequired: '傳送第一個問題前，請選取發起問答時的知識庫。',
       start: '開始問答',
       opening: '正在開啟…',
       unconfigured: '請先設定知識庫所需的模型',

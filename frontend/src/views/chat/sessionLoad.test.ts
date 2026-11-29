@@ -5,7 +5,7 @@ import { computed, ref } from 'vue'
 import { historyHasMoreAfterAttempt } from '../../utils/historyPagination'
 
 // Exercise the page's actual load and route handlers with deferred transports.
-const source = readFileSync(new URL('./index.vue', import.meta.url), 'utf8')
+const source = readFileSync(new URL('./index.vue', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 function block(from: string, to: string) {
   const start = source.indexOf(from)
   const end = source.indexOf(to, start)
@@ -29,6 +29,8 @@ function fixture(
     queue?: (id: string) => Promise<any>
     embedded?: boolean
     stream?: () => Promise<void>
+    quickChatKb?: string
+    knowledgeBase?: (id: string) => Promise<any>
   } = {},
 ) {
   let change!: (value: { chatid: string }[]) => Promise<void>
@@ -40,7 +42,7 @@ function fixture(
     calls: any[] = [],
     streams: any[] = [],
     errors: any[] = [],
-    sent: any[] = []
+    forgotten: string[] = []
   const context: Record<string, any> = {
     ref,
     computed,
@@ -49,6 +51,19 @@ function fixture(
     route: {},
     props: { embeddedMode: options.embedded ?? false },
     firstQuery: ref(''),
+    quickChatEntry: ref(null),
+    quickChatContext: () => 'test-workspace',
+    readKnowledgeBaseQuickChat: (id: string) => id === 'A' && !forgotten.includes(id) ? options.quickChatKb : undefined,
+    forgetKnowledgeBaseQuickChat: (id: string) => forgotten.push(id),
+    getKnowledgeBaseById: options.knowledgeBase ?? (async (id: string) => ({ data: { id, name: 'Selected KB' } })),
+    isKbModelReady: () => true,
+    BUILTIN_QUICK_ANSWER_ID: 'builtin-quick-answer',
+    nextTick: (fn: () => void) => fn(),
+    inputFieldRef: ref(null),
+    pendingSuggestionKnowledgeBaseIds: [],
+    pendingSuggestionAttribution: null,
+    prepareForNewOutgoingMessage() {},
+    scrollToBottom() {},
     messagesList: rows,
     steerQueue: ref([]),
     getSession:
@@ -59,11 +74,22 @@ function fixture(
     },
     listSteerSession: options.queue ?? (async () => ({ items: [] })),
     useSettingsStoreInstance: {
-      hydrateSessionInputState: (...args: any[]) => hydrated.push(args),
+      settings: { selectedKnowledgeBases: [], selectedFiles: [] },
+      selectedAgentId: '',
+      getSelectedKnowledgeBases() { return this.settings.selectedKnowledgeBases },
+      addKnowledgeBase(id: string) {
+        if (!this.settings.selectedKnowledgeBases.includes(id)) this.settings.selectedKnowledgeBases.push(id)
+      },
+      hydrateSessionInputState(state: any, ...options: any[]) {
+        hydrated.push([state, ...options])
+        this.settings.selectedKnowledgeBases = state?.knowledge_base_ids ?? []
+        this.selectedAgentId = state?.agent_id ?? ''
+      },
       restoreDefaultsIfSnapshotted() {},
     },
     cancelSuggestedQuestionsFetch() {},
     fetchSuggestedQuestionsIfNeeded() {},
+    debouncedFetchSuggestions() {},
     clearCitationChunkCache() {},
     console: { error: (...args: any[]) => errors.push(args), warn() {}, log() {} },
     watch: (_value: any, callback: typeof change) => {
@@ -100,7 +126,6 @@ function fixture(
     error: ref(null),
     isAttachingImStream: ref(false),
     composerLocked: ref(false),
-    recordSend: (value: string) => sent.push(value),
   }
   for (const name of [
     'isFirstEnter',
@@ -126,16 +151,15 @@ function fixture(
     .replace(/,\s*$/, ';\n')
   const code =
     block('const currentSession = ref(null);', 'const isAutomationSession = ') +
-    block('const loadSessionAndHydrate = ', 'const inputFieldRef = ref();') +
+    block('async function refreshQuickChatScope(', 'const inputFieldRef = ref();') +
     block('const hydrateSteerQueue = ', 'const {\n    findLastMessage,') +
     block('watch([() => route.params]', 'const scrollFollow = ') +
     block('const getmsgList = ', '// 发送消息') +
     after +
     block('const handleSessionMutation = ', 'onBeforeMount(') +
-    block('const sendMsg = ', '    const reasoningEffort = ') +
-    'recordSend(value); };\n' +
+    block('const sendMsg = ', '// Quietly recover') +
     block('const clearData = ', '</script>') +
-    '\nreturn { currentSession, loadSessionAndHydrate, getmsgList, afterHistory, hydrateSteerQueue, handleSessionMutation, sendMsg, clearData };'
+    '\nreturn { currentSession, loadSessionAndHydrate, getmsgList, afterHistory, hydrateSteerQueue, handleSessionMutation, sendMsg, retryQuickChatScope, validateQuickChatBeforeSend, clearData };'
   const page = new Function(...Object.keys(context), code)(...Object.values(context))
   afterHistory = page.afterHistory
   return {
@@ -146,7 +170,7 @@ function fixture(
     calls,
     streams,
     errors,
-    sent,
+    forgotten,
     change: (id: string) => change([{ chatid: id }]),
     dispose: () => dispose(),
     leave: () => leave({}, {}, () => {}),
@@ -351,9 +375,9 @@ test('a send waiting for old detail hydration cannot continue in the next visit'
   await f.change('B')
   held.resolve({ data: { id: 'A' } })
   await pending
-  assert.deepEqual(f.sent, [])
+  assert.equal(f.streams.length, 0)
   await f.page.sendMsg('B draft')
-  assert.deepEqual(f.sent, ['B draft'])
+  assert.deepEqual(f.streams.map(row => [row.session_id, row.query]), [['B', 'B draft']])
 })
 
 test('clearing messages invalidates the earlier history response', async () => {
@@ -465,4 +489,81 @@ test('an embedded view keeps its pending history when the host route changes', a
     f.rows.map((row) => row.id),
     ['embedded-current'],
   )
+})
+
+test('a verified quick chat sends only its initial KB and yields to persisted session state', async () => {
+  let lastRequestState: any
+  const f = fixture({
+    quickChatKb: 'scoped-kb',
+    session: async (id) => ({ data: { id, last_request_state: lastRequestState } }),
+    stream: async () => { lastRequestState = { knowledge_base_ids: ['scoped-kb'] } },
+  })
+  f.context.firstQuery.value = 'unrelated draft'
+  f.context.useSettingsStoreInstance.settings.selectedKnowledgeBases = ['stale-kb']
+  await f.page.loadSessionAndHydrate('A')
+  assert.deepEqual(f.hydrated[0][0].knowledge_base_ids, ['scoped-kb'])
+  assert.equal(await f.page.validateQuickChatBeforeSend(), true)
+  await f.page.sendMsg('First question')
+  assert.deepEqual(f.streams.map(row => [row.knowledge_base_ids, row.agent_id]), [
+    [['scoped-kb'], 'builtin-quick-answer'],
+  ])
+  assert.deepEqual(f.forgotten, ['A'])
+  assert.equal(f.context.quickChatEntry.value, null)
+})
+
+test('failure to verify a restored shared KB never sends an unscoped first question', async () => {
+  const f = fixture({
+    quickChatKb: 'revoked-kb',
+    session: async (id) => ({ data: { id } }),
+    knowledgeBase: async () => { throw { status: 403 } },
+  })
+  await f.page.loadSessionAndHydrate('A')
+  assert.deepEqual(f.hydrated[0][0].knowledge_base_ids, [])
+  assert.equal(f.context.quickChatEntry.value.error, 'knowledgeList.quickChat.unavailable')
+  assert.equal(await f.page.validateQuickChatBeforeSend(), false)
+  await f.page.sendMsg('First question')
+  assert.deepEqual(f.streams, [])
+  assert.deepEqual(f.forgotten, [])
+})
+
+test('first-question validation stops a revoked or deselected scope and retry restores it', async () => {
+  let allowed = true
+  const f = fixture({
+    quickChatKb: 'shared-kb',
+    session: async (id) => ({ data: { id } }),
+    knowledgeBase: async (id) => {
+      if (!allowed) throw { status: 404 }
+      return { data: { id, name: 'Shared KB' } }
+    },
+  })
+  await f.page.loadSessionAndHydrate('A')
+  allowed = false
+  assert.equal(await f.page.validateQuickChatBeforeSend(), false)
+  await f.page.sendMsg('First question')
+  assert.equal(f.streams.length, 0)
+  allowed = true
+  f.context.useSettingsStoreInstance.settings.selectedKnowledgeBases = []
+  assert.equal(await f.page.validateQuickChatBeforeSend(), false)
+  assert.equal(f.context.quickChatEntry.value.error, 'knowledgeList.quickChat.sourceRequired')
+  await f.page.retryQuickChatScope()
+  assert.equal(await f.page.validateQuickChatBeforeSend(), true)
+  await f.page.sendMsg('First question')
+  assert.deepEqual(f.streams[0].knowledge_base_ids, ['shared-kb'])
+})
+
+test('a pending quick-chat permission check cannot update a different conversation', async () => {
+  const held = deferred()
+  const f = fixture({
+    quickChatKb: 'held-kb',
+    session: async (id) => ({ data: { id, last_request_state: id === 'B' ? { knowledge_base_ids: ['other-kb'] } : undefined } }),
+    knowledgeBase: () => held.promise,
+  })
+  const old = f.page.loadSessionAndHydrate('A')
+  await flush()
+  await f.change('B')
+  held.resolve({ data: { id: 'held-kb' } })
+  await old
+  assert.equal(f.page.currentSession.value.id, 'B')
+  assert.deepEqual(f.context.useSettingsStoreInstance.getSelectedKnowledgeBases(), ['other-kb'])
+  assert.equal(f.context.quickChatEntry.value, null)
 })

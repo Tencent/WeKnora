@@ -717,6 +717,7 @@ export default {
     subtitle: 'ナレッジベースを管理・整理します。ドキュメント型とFAQ型のナレッジベースに対応しています',
     sharedToOrgs: '{count}件の共有スペースに共有中',
     quickChat: {
+      sourceRequired: '最初の質問を送信する前に、開始時のナレッジベースを選択してください。',
       start: '質問する',
       opening: '開いています…',
       unconfigured: '先にナレッジベースに必要なモデルを設定してください',

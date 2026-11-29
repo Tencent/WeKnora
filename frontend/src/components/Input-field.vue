@@ -652,6 +652,8 @@ const props = defineProps({
     type: Boolean,
     default: false
   },
+  initialKnowledgeBase: Object as PropType<BrowserKnowledgeBase>,
+  beforeSend: Function as PropType<() => Promise<boolean>>,
   sessionId: {
     type: String,
     required: false
@@ -745,7 +747,12 @@ const selectedKbs = computed(() => {
     chunk_count: kb.chunk_count,
     org_name: agentOrg || ''
   }));
-  return [...own, ...sharedOnly, ...sharedFromAgent];
+  const selected = [...own, ...sharedOnly, ...sharedFromAgent];
+  const initial = props.initialKnowledgeBase;
+  if (initial && selectedKbIds.value.includes(initial.id) && !selected.some(kb => kb.id === initial.id)) {
+    selected.push(initial);
+  }
+  return selected;
 });
 
 const selectedFiles = computed(() => {
@@ -908,7 +915,7 @@ const loadKnowledgeBases = async (force = false) => {
     }
     const currentSelectedIds = settingsStore.settings.selectedKnowledgeBases || [];
     const validSelectedIds = currentSelectedIds.filter(
-      (id: string) => validKbIds.has(id) || sharedKbIds.has(id) || sharedAgentKbIdSet.has(id)
+      (id: string) => id === props.initialKnowledgeBase?.id || validKbIds.has(id) || sharedKbIds.has(id) || sharedAgentKbIdSet.has(id)
     );
 
     if (validSelectedIds.length !== currentSelectedIds.length) {
@@ -2401,6 +2408,10 @@ const createSession = async (
       settingsStore.selectedAgentSourceTenantId ?? undefined,
     );
     return;
+  }
+  if (props.beforeSend) {
+    const draft = query.value;
+    if (!await props.beforeSend() || query.value !== draft) return;
   }
   // 获取@提及的知识库和文件信息
   const mentionedItems: MentionRequestItem[] = allSelectedItems.value.map(item => ({
