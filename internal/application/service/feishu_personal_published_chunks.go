@@ -2,8 +2,10 @@ package service
 
 import (
 	"context"
+	"errors"
 
 	"github.com/Tencent/WeKnora/internal/types"
+	"gorm.io/gorm"
 )
 
 // Only the owning Knowledge ID is selected before authorization, never content.
@@ -23,6 +25,9 @@ func (s *chunkService) exactPublishedChunkContext(
 		var metadata struct{ KnowledgeID string }
 		if err := s.personalRecovery.service.db.WithContext(ctx).Table("chunks").Select("knowledge_id").
 			Where("id=? AND deleted_at IS NULL", chunk).Take(&metadata).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ctx, "", false, ErrChunkNotFound
+			}
 			return ctx, "", false, err
 		}
 		knowledge = metadata.KnowledgeID
