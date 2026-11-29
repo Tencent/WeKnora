@@ -29,7 +29,10 @@ func TestSourceIDJWKSKeyContract(t *testing.T) {
 		{name: "RS256", kid: "rotation-a", wantAccepted: true},
 		{name: "optional_algorithm", kid: "rotation-a", change: func(k *oidcJWK) { k.Alg = "" }, wantAccepted: true},
 		{name: "different_algorithm", kid: "rotation-a", change: func(k *oidcJWK) { k.Alg = "RS512" }},
-		{name: "verify_operation", kid: "rotation-a", change: func(k *oidcJWK) { k.KeyOps = []string{"verify"} }, wantAccepted: true},
+		{
+			name: "verify_operation", kid: "rotation-a",
+			change: func(k *oidcJWK) { k.KeyOps = []string{"verify"} }, wantAccepted: true,
+		},
 		{name: "encryption_operation", kid: "rotation-a", change: func(k *oidcJWK) { k.KeyOps = []string{"encrypt"} }},
 		{name: "empty_operations", kid: "rotation-a", change: func(k *oidcJWK) { k.KeyOps = []string{} }},
 		{name: "duplicate_kid", kid: "rotation-a", duplicate: true},
@@ -75,7 +78,7 @@ func TestSourceIDJWKSRotationUsesCurrentPublishedSet(t *testing.T) {
 	}
 	oldJWK, newJWK := rsaJWK(oldKey, "old"), rsaJWK(newKey, "new")
 	var calls atomic.Int32
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		keys := []oidcJWK{oldJWK, newJWK}
 		if calls.Add(1) >= 3 {
 			keys = []oidcJWK{newJWK}
