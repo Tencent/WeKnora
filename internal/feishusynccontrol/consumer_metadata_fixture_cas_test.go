@@ -45,7 +45,8 @@ func TestConsumerMetadataFixturePreservesConcurrentHeartbeat(t *testing.T) {
 				}
 			})
 			if mode == "newer-metadata" {
-				require.Equal(t, string(newer), client.Get(ctx, key).Val(), "fixture must not overwrite a newer heartbeat")
+				require.Equal(t, string(newer), client.Get(ctx, key).Val(),
+					"fixture must not overwrite a newer heartbeat")
 			}
 			require.Greater(t, client.PTTL(ctx, key).Val(), 29*time.Second,
 				"fixture must preserve a heartbeat TTL extension")
