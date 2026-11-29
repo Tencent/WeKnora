@@ -124,6 +124,7 @@ func TestControlledPersonalRankAB(t *testing.T) {
 		ReadPhaseFacts                  bool
 		ReadPhaseFactsProductionDefault bool
 		FailureReplayIsolated           bool
+		SQLStackMode                    string
 		Env                             map[string]string
 		ExpectedKBs                     []string
 		ResultLimit                     int
@@ -214,7 +215,11 @@ func TestControlledPersonalRankAB(t *testing.T) {
 	if input.SQLTraceOnly {
 		traceCounts = counts
 	}
-	driverCounts := &controlledDriverSQLCounts{}
+	if input.SQLStackMode != "" && input.SQLStackMode != "first" &&
+		input.SQLStackMode != "none" && input.SQLStackMode != "legacy_each" {
+		t.Fatal("unsupported SQL stack observer mode")
+	}
+	driverCounts := &controlledDriverSQLCounts{stackMode: input.SQLStackMode}
 	var diagnosticDB *sql.DB
 	dialect := postgres.Open(input.DSN)
 	if input.SQLTraceOnly {

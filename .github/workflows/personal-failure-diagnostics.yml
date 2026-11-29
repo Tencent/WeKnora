@@ -14,6 +14,8 @@ on:
       - "internal/application/service/portal_documents.go"
       - "internal/application/service/portal_mcp.go"
       - "internal/router/personal_rank_controlled_ab_test.go"
+      - "internal/router/personal_rank_controlled_sql_driver_test.go"
+      - "internal/router/personal_sql_observer_cost_test.go"
       - ".github/workflows/personal-failure-diagnostics.yml"
   workflow_dispatch:
 
@@ -44,7 +46,8 @@ jobs:
           go test -race -json -count=1 -timeout=3m ./internal/mcpserver -run 'TestPersonal(Failure|Output|Protocol)|TestMCPUsage' | tee failure-diagnostics/mcp.jsonl
           go test -race -json -count=1 -timeout=3m ./internal/application/service -run 'TestPortalConsistency|TestPortalReadPhaseFacts' | tee failure-diagnostics/service.jsonl
           go test -race -json -count=1 -timeout=2m ./internal/middleware -run 'TestPersonalMCP' | tee failure-diagnostics/auth.jsonl
-          go test -race -json -count=1 -timeout=1m ./internal/router -run '^TestControlledFailureReplayNeverEnablesWrites$' | tee failure-diagnostics/replay.jsonl
+          go test -race -json -count=1 -timeout=1m ./internal/router -run '^TestControlled(FailureReplayNeverEnablesWrites|SQLDriverStackSamplingPreservesCounts)$' | tee failure-diagnostics/replay.jsonl
+          go test -run '^$' -bench '^BenchmarkControlledSQLDriverStackModes$' -benchtime=200ms -count=3 ./internal/router | tee failure-diagnostics/observer-cost.txt
       - name: Compile operator harness without credentials or listeners
         run: |
           go test -c -o failure-diagnostics/router.test ./internal/router
