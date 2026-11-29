@@ -26,6 +26,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/mcpserver"
 	"github.com/Tencent/WeKnora/internal/models/embedding"
+	"github.com/Tencent/WeKnora/internal/perftrace"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/gin-gonic/gin"
 	"github.com/go-viper/mapstructure/v2"
@@ -122,6 +123,7 @@ func TestControlledPersonalRankAB(t *testing.T) {
 		SQLTraceOnly                    bool
 		ReadPhaseFacts                  bool
 		ReadPhaseFactsProductionDefault bool
+		FailureReplayIsolated           bool
 		Env                             map[string]string
 		ExpectedKBs                     []string
 		ResultLimit                     int
@@ -136,13 +138,20 @@ func TestControlledPersonalRankAB(t *testing.T) {
 	if input.Comparison == "" {
 		input.Comparison = "ranking"
 	}
-	if input.Comparison != "ranking" && input.Comparison != "technical_api_routes" {
+	if input.Comparison != "ranking" && input.Comparison != "technical_api_routes" &&
+		input.Comparison != "failure_replay" {
 		t.Fatal("unsupported controlled comparison")
 	}
 	if input.SQLTraceOnly && (input.Comparison != "ranking" || len(input.Cases) != 1) {
 		t.Fatal("SQL trace requires one unchanged Hybrid question per isolated invocation")
 	}
+	if input.Comparison == "failure_replay" && !input.ReadPhaseFactsProductionDefault {
+		t.Fatal("failure replay must retain production read-phase defaults")
+	}
 	for _, item := range input.Cases {
+		if input.Comparison == "failure_replay" && !controlledFailureReplayTool(item.Tool) {
+			t.Fatal("failure replay accepts explicit read-only tools only")
+		}
 		if input.Comparison == "technical_api_routes" &&
 			(item.Tool != "read_document" || len(item.Arguments) == 0) {
 			t.Fatal("technical projection comparison permits only normal explicit document reads")
@@ -268,6 +277,11 @@ func TestControlledPersonalRankAB(t *testing.T) {
 		t.Fatal("normal PostgreSQL engine initialization failed")
 	}
 	variants := []bool{false, true}
+	if input.Comparison == "failure_replay" {
+		// Diagnostic replay retains the actual configuration, not a candidate
+		// algorithm or the two-arm frozen ranking protocol.
+		variants = []bool{cfg.PersonalMCP.CompatibleGlobalRanks}
+	}
 	if input.SQLTraceOnly {
 		if !cfg.PersonalMCP.CompatibleGlobalRanks {
 			t.Fatal("current-configuration SQL trace requires the verified enabled ranking configuration")
@@ -277,7 +291,7 @@ func TestControlledPersonalRankAB(t *testing.T) {
 	for _, candidate := range variants {
 		if input.Comparison == "ranking" {
 			cfg.PersonalMCP.CompatibleGlobalRanks = candidate
-		} else {
+		} else if input.Comparison == "technical_api_routes" {
 			cfg.PersonalMCP.TechnicalAPIRoutes = candidate
 		}
 		portal := service.NewPortalPersonalKnowledge(&cfg, db, members, keyRepo, kbs,
@@ -296,16 +310,25 @@ func TestControlledPersonalRankAB(t *testing.T) {
 		}
 		engine := gin.New()
 		engine.Use(legacyReadScopeMiddleware(tenants))
+		var observedFailure *perftrace.FailureDetail
+		engine.Use(func(c *gin.Context) {
+			c.Next()
+			if failure, ok := perftrace.FailureFromContext(c.Request.Context()); ok {
+				observedFailure = &failure
+			}
+		})
 		RegisterPersonalMCPRoutes(engine, mcpserver.NewConfiguredPersonalServer(&cfg, portal),
 			tenants, users, members, keys, &cfg)
 		rpcPath := "/api/v1/mcp/personal"
-		if input.Comparison == "technical_api_routes" {
+		if input.Comparison == "technical_api_routes" ||
+			input.Comparison == "failure_replay" && input.FailureReplayIsolated {
 			// The compatibility endpoint deliberately retains its old result
 			// contract. Output-policy comparisons must use the actual isolated
 			// boundary selected by the production Portal proxy.
 			rpcPath = "/internal/mcp/isolated/personal"
 		}
 		rpc := func(key, method string, params any) (int, json.RawMessage) {
+			observedFailure = nil
 			raw, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
 			req := httptest.NewRequest(http.MethodPost, rpcPath, bytes.NewReader(raw))
 			if !input.ReadPhaseFactsProductionDefault {
@@ -379,7 +402,7 @@ func TestControlledPersonalRankAB(t *testing.T) {
 			args := map[string]any{
 				"query": question.Question, "mode": "hybrid", "limit": input.ResultLimit,
 			}
-			if input.Comparison == "technical_api_routes" {
+			if input.Comparison == "technical_api_routes" || input.Comparison == "failure_replay" {
 				tool, args = question.Tool, question.Arguments
 			}
 			code, response := rpc(input.Key, "tools/call", map[string]any{
@@ -402,6 +425,11 @@ func TestControlledPersonalRankAB(t *testing.T) {
 				"read_phase_facts_production_default": input.ReadPhaseFactsProductionDefault,
 				"runtime_baseline_sha":                input.RuntimeSHA, "database_read_only": true,
 				"transport": "actual Go MCP handler with normal authentication; no listener or worker",
+			}
+			if input.Comparison == "failure_replay" {
+				row["failure"] = observedFailure
+				row["frozen_quality_protocol"] = false
+				delete(row, "result_limit")
 			}
 			if input.Comparison == "technical_api_routes" {
 				delete(row, "result_limit")
@@ -449,6 +477,30 @@ func TestControlledPersonalRankAB(t *testing.T) {
 			if !drained || driverSnapshot.InFlight != 0 || driverSnapshot.InvalidEnd != 0 {
 				t.Fatal("driver calls did not drain or an end event lacked a matching start")
 			}
+		}
+	}
+}
+
+func controlledFailureReplayTool(name string) bool {
+	switch name {
+	case "search_knowledge", "search_documents", "grep_chunks", "read_document",
+		"wiki_search", "wiki_read_page", "list_knowledge_bases", "get_knowledge_base",
+		"list_documents", "wiki_index":
+		return true
+	default:
+		return false
+	}
+}
+
+func TestControlledFailureReplayNeverEnablesWrites(t *testing.T) {
+	for _, name := range []string{"search_knowledge", "search_documents", "grep_chunks", "read_document"} {
+		if !controlledFailureReplayTool(name) {
+			t.Fatal("historical read operation unavailable")
+		}
+	}
+	for _, name := range []string{"create_document", "add_knowledge", "upload_file", "delete_document", ""} {
+		if controlledFailureReplayTool(name) {
+			t.Fatal("diagnostic protocol enabled a write or unknown operation")
 		}
 	}
 }
