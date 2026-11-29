@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
-import { effectScope, nextTick, reactive } from 'vue'
+import { readFileSync } from 'node:fs'
+import * as pinia from 'pinia'
+import * as vue from 'vue'
+import { fixture } from '../test-utils/vueFixture'
+import * as preferenceStorage from './preferenceStorage'
+import { createSequencedRefresh } from '../stores/sequencedRefresh'
 import { DEFAULT_RESOURCE_SORT } from '../utils/resourceSorting'
 import { useResourceSortPreference } from './useResourceSortPreference'
 
@@ -12,7 +17,8 @@ function setup(t: TestContext) {
   const setItem = t.mock.fn((key: string, value: string) => entries.set(key, value))
   const storage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
   const window = Object.getOwnPropertyDescriptor(globalThis, 'window')
-  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem, setItem } })
+  const sharedStorage = { getItem, setItem, removeItem: (key: string) => { entries.delete(key) } }
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: sharedStorage })
   t.after(() => {
     if (storage) Object.defineProperty(globalThis, 'localStorage', storage)
     else Reflect.deleteProperty(globalThis, 'localStorage')
@@ -22,12 +28,12 @@ function setup(t: TestContext) {
 
   function openTab() {
     const target = new EventTarget()
-    const auth = reactive({
+    const auth = vue.reactive({
       user: { id: 'alice' } as { id: string } | null,
       effectiveTenantId: 1 as number | null,
       isLoggedIn: true,
     })
-    const scope = effectScope()
+    const scope = vue.effectScope()
     t.after(() => scope.stop())
     const mount = (list: 'kb' | 'agent' | 'organization') => {
       Object.defineProperty(globalThis, 'window', { configurable: true, value: target })
@@ -36,7 +42,7 @@ function setup(t: TestContext) {
     const notify = (key: string | null) => target.dispatchEvent(Object.assign(new Event('storage'), { key }))
     return { auth, mount, notify, close: () => scope.stop() }
   }
-  return { entries, getItem, setItem, openTab }
+  return { entries, getItem, setItem, openTab, sharedStorage }
 }
 
 test('sorts stay local until the user and workspace are ready', async t => {
@@ -49,22 +55,22 @@ test('sorts stay local until the user and workspace are ready', async t => {
   auth.isLoggedIn = true
   for (const id of [null, 'anon']) {
     auth.user = id === null ? null : { id }
-    await nextTick()
+    await vue.nextTick()
     kb.value = 'name_desc'
   }
   auth.user = { id: 'alice' }
   for (const invalid of [null, 0, -1, Infinity]) {
     auth.effectiveTenantId = invalid
-    await nextTick()
+    await vue.nextTick()
     kb.value = 'name_desc'
   }
   assert.equal(getItem.mock.callCount(), 0)
   assert.equal(setItem.mock.callCount(), 0)
   auth.effectiveTenantId = 1
-  await nextTick()
+  await vue.nextTick()
   assert.equal(kb.value, 'name_asc')
   auth.isLoggedIn = false
-  await nextTick()
+  await vue.nextTick()
   assert.equal(kb.value, DEFAULT_RESOURCE_SORT)
   assert.equal(setItem.mock.callCount(), 0)
 })
@@ -83,13 +89,13 @@ test('each list restores its own sort on remount and same-tab session changes', 
 
   auth.effectiveTenantId = 2
   entries.set('weknora_selected_tenant_id', '2')
-  await nextTick()
+  await vue.nextTick()
   assert.equal(kb.value, DEFAULT_RESOURCE_SORT)
   kb.value = 'created_asc'
   auth.user = { id: 'bob' }
   entries.set('weknora_user', '{"id":"bob"}')
   entries.set('weknora_token', 'bob-token')
-  await nextTick()
+  await vue.nextTick()
   assert.equal(kb.value, DEFAULT_RESOURCE_SORT)
   kb.value = 'name_desc'
   assert.equal(entries.get('WeKnora_alice_t1_kb_sort'), 'name_asc')
@@ -98,11 +104,11 @@ test('each list restores its own sort on remount and same-tab session changes', 
   auth.user = { id: 'alice' }
   entries.set('weknora_user', '{"id":"alice"}')
   entries.set('weknora_token', 'alice-token')
-  await nextTick()
+  await vue.nextTick()
   assert.equal(kb.value, 'created_asc')
   auth.effectiveTenantId = 1
   entries.delete('weknora_selected_tenant_id')
-  await nextTick()
+  await vue.nextTick()
   assert.equal(kb.value, 'name_asc')
   assert.equal(setItem.mock.callCount(), 5)
 })
@@ -126,7 +132,7 @@ for (const sessionChange of ['workspace', 'user'] as const) {
         entries.set(changedKey, '{"id":"bob"}')
         entries.set('weknora_token', 'bob-token')
       }
-      await nextTick()
+      await vue.nextTick()
       assert.equal(newList.value, DEFAULT_RESOURCE_SORT)
       newList.value = 'created_desc'
       if (eventDelivered) {
@@ -143,6 +149,64 @@ for (const sessionChange of ['workspace', 'user'] as const) {
       assert.equal(first.mount('kb').value, 'updated_asc')
     })
   }
+}
+
+// Run the OIDC tab's real Pinia actions and the other tab's real sort composable
+// against the same storage, while controlling when /auth/me and storage events arrive.
+for (const eventDelivered of [false, true]) {
+  test(`OIDC pending /auth/me blocks old-tab writes with notification ${eventDelivered ? 'delivered' : 'queued'}`, async t => {
+    const { entries, openTab, sharedStorage } = setup(t)
+    entries.set('weknora_selected_tenant_id', '7')
+    const aliceKey = 'WeKnora_alice_t7_kb_sort'
+    const bobKey = 'WeKnora_bob_t2_kb_sort'
+    entries.set(aliceKey, 'name_asc')
+    entries.set(bobKey, 'created_desc')
+    const oldTab = openTab()
+    const sort = oldTab.mount('kb')
+    assert.equal(sort.value, 'name_asc')
+
+    const oidc = fixture(t, sharedStorage)
+    let confirmProfile!: (value: { success: boolean; data: object }) => void
+    const profile = new Promise(resolve => { confirmProfile = resolve })
+    let requestStarted!: () => void
+    const requested = new Promise<void>(resolve => { requestStarted = resolve })
+    const noop = () => {}
+    const { useAuthStore } = oidc.evaluate(readFileSync(new URL('../stores/auth.ts', import.meta.url), 'utf8'), {
+      vue, pinia,
+      '@/api/auth': {
+        getCurrentUser: () => { requestStarted(); return profile },
+        userInfoFromApi: (user: object) => user,
+      },
+      '@/api/agent': {}, '@/i18n': {},
+      '@/composables/useFont': { reloadFontFromStorage: noop },
+      '@/composables/useTheme': { reloadThemeFromStorage: noop },
+      '@/composables/preferenceStorage': preferenceStorage,
+      '@/stores/chatResources': { useChatResourcesStore: () => ({ invalidate: noop }) },
+      '@/stores/editorResources': { useEditorResourcesStore: () => ({ invalidate: noop }) },
+      '@/stores/organization': { useOrganizationStore: () => ({ clearState: noop }) },
+      '@/stores/sequencedRefresh': { createSequencedRefresh },
+      '@/utils/authRefresh': { invalidateAuthRefresh: noop },
+    })
+    const login = useAuthStore(pinia.createPinia()).startOIDCSession('bob-token', 'bob-refresh')
+    await requested
+    assert.equal(entries.get('weknora_token'), 'bob-token')
+    assert.equal(entries.has('weknora_selected_tenant_id'), false)
+    if (eventDelivered) {
+      oldTab.notify('weknora_token')
+      assert.equal(sort.value, DEFAULT_RESOURCE_SORT)
+    }
+    sort.value = 'updated_asc'
+    assert.equal(entries.get(aliceKey), 'name_asc')
+    assert.equal(entries.get(bobKey), 'created_desc')
+
+    confirmProfile({ success: true, data: { user: { id: 'bob', tenant_id: '1' }, tenant: { id: '2' } } })
+    assert.equal(await login, true)
+    oldTab.notify('weknora_user')
+    assert.equal(sort.value, 'created_desc')
+    sort.value = 'name_desc'
+    assert.equal(entries.get(bobKey), 'name_desc')
+    assert.equal(entries.get(aliceKey), 'name_asc')
+  })
 }
 
 test('logout, storage.clear and incomplete stored sessions never write the old preference', t => {
