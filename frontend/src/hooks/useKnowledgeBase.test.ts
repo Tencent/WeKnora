@@ -136,3 +136,15 @@ test('a rejected old metadata request leaves the current document intact', async
   assert.equal(hook.details.id, 'b')
   assert.equal(hook.details.title, 'b-current.pdf')
 })
+
+for (const tags of [[], null]) {
+  test(`clearing all document tags replaces stale list tags when detail tags are ${JSON.stringify(tags)}`, async t => {
+    const { hook, metadata } = setup(t)
+    hook.getCardDetails({ id: 'a', tags: [{ id: 'removed', name: 'Old tag' }] })
+    const response = detail('a')
+    response.data.tags = tags as any
+    metadata[0].resolve(response)
+    await flush()
+    assert.deepEqual([...hook.details.tags], [])
+  })
+}
