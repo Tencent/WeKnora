@@ -37,7 +37,13 @@ func TestAddGraphConcurrentRelationshipIntegration(t *testing.T) {
 	t.Cleanup(func() {
 		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cleanupCancel()
-		_, err := neo4j.ExecuteQuery(cleanupCtx, driver, "MATCH (n:"+repo.Label(namespace)+") DETACH DELETE n", nil, neo4j.EagerResultTransformer)
+		_, err := neo4j.ExecuteQuery(
+			cleanupCtx,
+			driver,
+			"MATCH (n:"+repo.Label(namespace)+") DETACH DELETE n",
+			nil,
+			neo4j.EagerResultTransformer,
+		)
 		assert.NoError(t, err)
 	})
 
