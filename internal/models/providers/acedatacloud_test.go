@@ -76,6 +76,26 @@ func TestAceDataCloudProtocolAndOperatorOverrides(t *testing.T) {
 	require.Equal(t, 1234, r.Spec.ContextWindow)
 }
 
+func TestAceDataCloudGemini4NeonCatalogBinding(t *testing.T) {
+	r, err := modelruntime.Resolve(modelruntime.Ref{
+		Provider: providers.AceDataCloudID, Model: "gemini-4-neon", ModelType: types.ModelTypeVLLM,
+	})
+	require.NoError(t, err)
+	require.True(t, r.Cataloged)
+	require.Equal(t, "Gemini 4 Neon", r.Spec.Name)
+	require.Equal(t, "gemini-4-neon", r.RemoteModel)
+	require.Equal(t, api.APIOpenAICompletions, r.API)
+	require.Equal(t, providers.AuthBearer, r.Vendor.AuthStyleFor(r.API))
+	capabilities := r.Capabilities()
+	require.True(t, capabilities.Reasoning)
+	require.Equal(t, []string{"text", "image"}, capabilities.Input)
+	require.Zero(t, capabilities.ContextWindow)
+	require.Zero(t, capabilities.MaxOutputTokens)
+	ep, err := r.Endpoint(types.ModelTypeVLLM, modelruntime.Connection{})
+	require.NoError(t, err)
+	require.Equal(t, "https://api.acedata.cloud/v1/chat/completions", ep.Resolve("/chat/completions"))
+}
+
 func TestAceDataCloudCatalogGenerator(t *testing.T) {
 	command := exec.Command("python3", "-m", "unittest", "discover", "-s",
 		filepath.Join("..", "..", "..", "scripts", "model-catalog"), "-p", "test_*.py")

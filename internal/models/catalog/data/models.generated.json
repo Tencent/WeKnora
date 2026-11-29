@@ -508,6 +508,17 @@
         "source": "https://platform.acedata.cloud/api/v1/models/"
       },
       {
+        "id": "gemini-4-neon",
+        "name": "Gemini 4 Neon",
+        "api": "openai-completions",
+        "reasoning": true,
+        "input": [
+          "text",
+          "image"
+        ],
+        "source": "https://platform.acedata.cloud/api/v1/models/"
+      },
+      {
         "id": "gemini-4-hydrogen",
         "name": "Gemini 4 Hydrogen",
         "api": "openai-completions",
