@@ -61,7 +61,7 @@ func TestPortalReadPhaseFactsRejectChangesBeforeConsumer(t *testing.T) {
 					}}}}, nil
 				}}, nil
 			}
-			ctx := access.WithPortalReadFactReuse(fixture.Key("A", 1, 1, true))
+			ctx := fixture.Key("A", 1, 1, true)
 			result, err := s.Search(ctx, []string{"public-kb"}, "query", "hybrid", 10)
 			if scenario == "unchanged" {
 				require.NoError(t, err)

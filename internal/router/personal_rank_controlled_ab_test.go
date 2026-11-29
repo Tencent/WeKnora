@@ -117,14 +117,15 @@ func TestControlledPersonalRankAB(t *testing.T) {
 		t.Skip("requires explicit operator invocation and protected stdin credentials")
 	}
 	var input struct {
-		DSN, Key, YAML, RuntimeSHA string
-		Comparison                 string
-		SQLTraceOnly               bool
-		ReadPhaseFacts             bool
-		Env                        map[string]string
-		ExpectedKBs                []string
-		ResultLimit                int
-		Cases                      []struct {
+		DSN, Key, YAML, RuntimeSHA      string
+		Comparison                      string
+		SQLTraceOnly                    bool
+		ReadPhaseFacts                  bool
+		ReadPhaseFactsProductionDefault bool
+		Env                             map[string]string
+		ExpectedKBs                     []string
+		ResultLimit                     int
+		Cases                           []struct {
 			ID, Question, Tool string
 			Arguments          map[string]any
 		}
@@ -307,8 +308,12 @@ func TestControlledPersonalRankAB(t *testing.T) {
 		rpc := func(key, method string, params any) (int, json.RawMessage) {
 			raw, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
 			req := httptest.NewRequest(http.MethodPost, rpcPath, bytes.NewReader(raw))
-			if input.ReadPhaseFacts {
-				req = req.WithContext(access.WithPortalReadFactReuse(req.Context()))
+			if !input.ReadPhaseFactsProductionDefault {
+				if input.ReadPhaseFacts {
+					req = req.WithContext(access.WithPortalReadFactReuse(req.Context()))
+				} else {
+					req = req.WithContext(access.WithoutPortalReadFactReuse(req.Context()))
+				}
 			}
 			req.Header.Set("Authorization", "Bearer "+key)
 			req.Header.Set("Content-Type", "application/json")
@@ -390,11 +395,12 @@ func TestControlledPersonalRankAB(t *testing.T) {
 				"authorized_kbs": len(ids), "original_question": input.Comparison == "ranking",
 				"scope_narrowed": false,
 				"comparison":     input.Comparison, "tool": tool,
-				"rpc_path":               rpcPath,
-				"explicit_document_read": input.Comparison == "technical_api_routes",
-				"result_limit":           input.ResultLimit,
-				"read_phase_facts":       input.ReadPhaseFacts,
-				"runtime_baseline_sha":   input.RuntimeSHA, "database_read_only": true,
+				"rpc_path":                            rpcPath,
+				"explicit_document_read":              input.Comparison == "technical_api_routes",
+				"result_limit":                        input.ResultLimit,
+				"read_phase_facts":                    input.ReadPhaseFacts || input.ReadPhaseFactsProductionDefault,
+				"read_phase_facts_production_default": input.ReadPhaseFactsProductionDefault,
+				"runtime_baseline_sha":                input.RuntimeSHA, "database_read_only": true,
 				"transport": "actual Go MCP handler with normal authentication; no listener or worker",
 			}
 			if input.Comparison == "technical_api_routes" {

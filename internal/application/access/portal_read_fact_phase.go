@@ -11,11 +11,26 @@ import (
 
 type portalReadFactReuseKey struct{}
 
-// WithPortalReadFactReuse opts a controlled request into additional immutable
-// read facts. It does not create a read phase or issue any grant. Production
-// callers do not enable this diagnostic prototype.
+// WithPortalReadFactReuse explicitly enables read facts for a controlled request.
+// This creates no phase or grant.
 func WithPortalReadFactReuse(ctx context.Context) context.Context {
 	return context.WithValue(ctx, portalReadFactReuseKey{}, true)
+}
+
+// WithoutPortalReadFactReuse preserves uncached facts for an operator control arm.
+// It must be set before creating a phase; it is never a request header or user option.
+func WithoutPortalReadFactReuse(ctx context.Context) context.Context {
+	return context.WithValue(ctx, portalReadFactReuseKey{}, false)
+}
+
+// WithDefaultPortalReadFactReuse enables facts at the Hybrid retrieval entry.
+// Explicit operator control modes survive. Other read/write entry points retain
+// their existing behavior unless they also explicitly enable read facts.
+func WithDefaultPortalReadFactReuse(ctx context.Context) context.Context {
+	if _, configured := ctx.Value(portalReadFactReuseKey{}).(bool); configured {
+		return ctx
+	}
+	return WithPortalReadFactReuse(ctx)
 }
 
 type portalReadFactIdentity struct {

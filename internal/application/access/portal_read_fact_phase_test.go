@@ -11,14 +11,48 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func readFactTestContext(user string, key uint64) context.Context {
+func readFactIdentityContext(user string, key uint64) context.Context {
 	ctx := types.WithCaller(context.Background(), types.Caller{TenantID: 1, UserID: user})
 	ctx = types.WithPrincipal(ctx, types.Principal{Type: types.PrincipalWebUser, ID: user})
 	ctx = types.WithTenantAPIKeyScope(ctx, types.TenantAPIKeyScope{
 		KeyID: key, ScopeType: types.APIKeyScopeUserMCP,
 		Capabilities: types.StringArray{string(types.APIKeyCapabilityRetrieve)},
 	})
-	return WithPortalSnapshotReads(WithPortalReadFactReuse(ctx))
+	return ctx
+}
+
+func readFactTestContext(user string, key uint64) context.Context {
+	return WithPortalSnapshotReads(WithPortalReadFactReuse(readFactIdentityContext(user, key)))
+}
+
+func TestPortalReadPhaseFactsRetrievalDefaultAndOperatorControl(t *testing.T) {
+	for _, control := range []bool{false, true} {
+		ctx := readFactIdentityContext("A", 1)
+		if control {
+			ctx = WithoutPortalReadFactReuse(ctx)
+		}
+		ctx = WithPortalSnapshotReads(WithDefaultPortalReadFactReuse(ctx))
+		store := new(int)
+		var calls int
+		load := func() (bool, error) { calls++; return true, nil }
+		for range 2 {
+			active, err := ReadPortalAccountActive(ctx, store, "A", load)
+			require.NoError(t, err)
+			require.True(t, active)
+		}
+		if control {
+			require.Equal(t, 2, calls)
+		} else {
+			require.Equal(t, 1, calls)
+		}
+		_, err := ReadPortalAccountActive(WithPortalSnapshotReads(WithoutPortalSnapshotReads(ctx)), store, "A", load)
+		require.NoError(t, err)
+		if control {
+			require.Equal(t, 3, calls)
+		} else {
+			require.Equal(t, 2, calls)
+		}
+	}
 }
 
 func TestPortalReadPhaseFactsFreshOutputAndIdentity(t *testing.T) {
@@ -63,7 +97,7 @@ func TestPortalReadPhaseFactsFreshOutputAndIdentity(t *testing.T) {
 	active = false
 	ok, err = ReadPortalAccountActive(ordinary, store, "A", load)
 	require.NoError(t, err)
-	require.False(t, ok, "prototype is off by default")
+	require.False(t, ok, "unscoped contexts must not share account facts")
 }
 
 func TestPortalReadPhaseFactsConcurrencyCancellationAndFailures(t *testing.T) {
