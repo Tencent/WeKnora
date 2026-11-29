@@ -35988,6 +35988,10 @@
                     "description": "IMPlatform is the originating IM platform (e.g. \"feishu\", \"wecom\") when\nthis session is bound to an IM channel. It is not stored on the sessions\ntable (it lives in im_channel_sessions) and is populated on read so the\nWeb console can classify a session's origin folder without a list query.",
                     "type": "string"
                 },
+                "initial_knowledge_base_id": {
+                    "description": "InitialKnowledgeBaseID is set by a knowledge base card when it creates\nan ordinary session. LastRequestState takes precedence after the first turn.",
+                    "type": "string"
+                },
                 "is_pinned": {
                     "description": "IsPinned indicates whether the session is pinned in the list.",
                     "type": "boolean",
@@ -36147,6 +36151,10 @@
                     "type": "string"
                 },
                 "im_user_id": {
+                    "type": "string"
+                },
+                "initial_knowledge_base_id": {
+                    "description": "InitialKnowledgeBaseID is set by a knowledge base card when it creates\nan ordinary session. LastRequestState takes precedence after the first turn.",
                     "type": "string"
                 },
                 "is_pinned": {
@@ -44601,6 +44609,11 @@
                 "description": {
                     "description": "Description for the session (optional)",
                     "type": "string"
+                },
+                "initial_knowledge_base_id": {
+                    "description": "InitialKnowledgeBaseID optionally scopes the first Quick Answer turn of a normal session.",
+                    "type": "string",
+                    "maxLength": 36
                 },
                 "kind": {
                     "type": "string",

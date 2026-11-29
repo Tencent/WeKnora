@@ -6,7 +6,7 @@ type LaunchError = CheckResult | 'retry'
 interface LaunchOptions {
   context: () => string
   validate: (kbId: string) => Promise<CheckResult | undefined>
-  create: () => Promise<string>
+  create: (kbId: string) => Promise<string>
   open: (sessionId: string, kbId: string, context: string) => Promise<void>
   onError: (error: LaunchError) => void
 }
@@ -41,7 +41,7 @@ export function useKnowledgeBaseQuickChat(options: LaunchOptions) {
 
       let sessionId = createdSessions.get(kbId)
       if (!sessionId) {
-        sessionId = await options.create()
+        sessionId = await options.create(kbId)
         if (currentAttempt !== attempt) return
         createdSessions.set(kbId, sessionId)
       }
@@ -56,42 +56,6 @@ export function useKnowledgeBaseQuickChat(options: LaunchOptions) {
   }
 
   return { pendingKbId, start }
-}
-
-const entryKey = (sessionId: string, context: string) =>
-  'weknora:kb-quick-chat:' + context + ':' + sessionId
-
-// Retain the initial selection on reload or when reopening the empty session.
-// Once the server has a last request, regular session hydration takes over.
-const memoryEntries = new Map<string, string>()
-
-export function rememberKnowledgeBaseQuickChat(sessionId: string, context: string, kbId: string) {
-  const key = entryKey(sessionId, context)
-  try {
-    sessionStorage.setItem(key, kbId)
-  } catch {
-    memoryEntries.set(key, kbId)
-  }
-}
-
-export function readKnowledgeBaseQuickChat(sessionId: string, context: string): string | null {
-  if (!sessionId || !context) return null
-  const key = entryKey(sessionId, context)
-  try {
-    return sessionStorage.getItem(key) ?? memoryEntries.get(key) ?? null
-  } catch {
-    return memoryEntries.get(key) ?? null
-  }
-}
-
-export function forgetKnowledgeBaseQuickChat(sessionId: string, context: string) {
-  const key = entryKey(sessionId, context)
-  memoryEntries.delete(key)
-  try {
-    sessionStorage.removeItem(key)
-  } catch {
-    // Storage can be unavailable in private or restricted browser contexts.
-  }
 }
 
 export function knowledgeBaseQuickChatContext(userId: string | undefined, tenantId: number | string | null | undefined) {

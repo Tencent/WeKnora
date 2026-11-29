@@ -1,13 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { effectScope, ref } from 'vue'
-import {
-  forgetKnowledgeBaseQuickChat,
-  knowledgeBaseQuickChatContext,
-  readKnowledgeBaseQuickChat,
-  rememberKnowledgeBaseQuickChat,
-  useKnowledgeBaseQuickChat,
-} from './useKnowledgeBaseQuickChat'
+import { useKnowledgeBaseQuickChat } from './useKnowledgeBaseQuickChat'
 
 function deferred<T>() {
   let resolve!: (value: T) => void
@@ -119,19 +113,19 @@ test('workspace changes suppress stale validation, creation and route handoff', 
   }
 })
 
-test('initial selection is scoped to session, user and workspace, then cleared explicitly', () => {
-  const owner = knowledgeBaseQuickChatContext('owner', 10)
-  const reader = knowledgeBaseQuickChatContext('reader', 10)
-  const anotherWorkspace = knowledgeBaseQuickChatContext('owner', 11)
-  rememberKnowledgeBaseQuickChat('session-id', owner, 'kb-id')
+test('passes the chosen KB to session creation before navigation', async () => {
+  const created: string[] = []
+  const { scope, opened, launch } = setup({
+    create: async (kbId) => {
+      created.push(kbId)
+      return 'persisted-session'
+    },
+  })
   try {
-    assert.equal(readKnowledgeBaseQuickChat('session-id', owner), 'kb-id')
-    assert.equal(readKnowledgeBaseQuickChat('other-session', owner), null)
-    assert.equal(readKnowledgeBaseQuickChat('session-id', reader), null)
-    assert.equal(readKnowledgeBaseQuickChat('session-id', anotherWorkspace), null)
-    assert.equal(readKnowledgeBaseQuickChat('session-id', ''), null)
+    await launch.start('shared-kb')
+    assert.deepEqual(created, ['shared-kb'])
+    assert.deepEqual(opened, [['persisted-session', 'shared-kb', 'workspace-1']])
   } finally {
-    forgetKnowledgeBaseQuickChat('session-id', owner)
+    scope.stop()
   }
-  assert.equal(readKnowledgeBaseQuickChat('session-id', owner), null)
 })

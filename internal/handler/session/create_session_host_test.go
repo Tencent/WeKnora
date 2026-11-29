@@ -54,6 +54,7 @@ func postSession(t *testing.T, h *hostCreateHandler, body string) *httptest.Resp
 	r := gin.New()
 	r.Use(middleware.ErrorHandler(), func(c *gin.Context) {
 		c.Set(types.TenantIDContextKey.String(), uint64(1))
+		c.Request = c.Request.WithContext(types.WithCaller(c.Request.Context(), types.Caller{TenantID: 1}))
 		c.Next()
 	})
 	r.POST("/sessions", h.CreateSession)

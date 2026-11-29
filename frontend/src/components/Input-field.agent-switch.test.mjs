@@ -141,3 +141,23 @@ test('stop waits for the API before confirming discard', () => {
     'queue discard must wait for stop API success',
   )
 })
+
+test('the disabled-agent fallback preserves the initial Quick Answer session', () => {
+  const start = inputField.indexOf('const ensureSelectedAgentNotDisabled =')
+  const end = inputField.indexOf('const enabledAgents =', start)
+  const selected = []
+  const props = { initialQuickChat: true }
+  const ensure = vm.runInNewContext(ts.transpile(inputField.slice(start, end) + '\nensureSelectedAgentNotDisabled'), {
+    props,
+    settingsStore: { selectedAgentId: 'builtin-quick-answer', selectAgent: id => selected.push(id) },
+    disabledOwnAgentIds: ref(['builtin-quick-answer']),
+    agents: ref([{ id: 'builtin-smart-reasoning' }]),
+    BUILTIN_QUICK_ANSWER_ID: 'builtin-quick-answer',
+    BUILTIN_SMART_REASONING_ID: 'builtin-smart-reasoning',
+  })
+  ensure()
+  assert.deepEqual(selected, [])
+  props.initialQuickChat = false
+  ensure()
+  assert.deepEqual(selected, ['builtin-smart-reasoning'])
+})

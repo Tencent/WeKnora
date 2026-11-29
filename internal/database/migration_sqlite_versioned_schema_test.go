@@ -67,9 +67,10 @@ var versionedSQLiteColumns = map[string][]string{
 	"sessions": {
 		"kind",
 		"parent_session_id", "forked_from_message_id", "fork_bootstrap", // 000097
-		"sandbox_config_tenant_id", // 000027
-		"host_workspace_dir",       // 000029
-		"owner_auth_source",        // 000046
+		"sandbox_config_tenant_id",  // 000027
+		"host_workspace_dir",        // 000029
+		"owner_auth_source",         // 000046
+		"initial_knowledge_base_id", // 000054
 	},
 	"session_sandbox_assignments": {"released_at", "cleanup_due_at"},    // 000047
 	"tenant_invitations":          {"token", "accepted_count"},          // 000054
@@ -89,7 +90,7 @@ var versionedSQLiteColumns = map[string][]string{
 	}, // 000028
 }
 
-const expectedSQLiteMigrationVersion = 53
+const expectedSQLiteMigrationVersion = 54
 
 func TestSQLiteMigrationsCreateVersionedSchema(t *testing.T) {
 	repoRoot := sqliteRepoRoot(t)

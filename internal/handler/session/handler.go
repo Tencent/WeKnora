@@ -205,9 +205,17 @@ func (h *Handler) CreateSession(c *gin.Context) {
 		return
 	}
 
-	// Sessions are now knowledge-base-independent:
-	// - All configuration comes from custom agent at query time
-	// - Session only stores basic info (tenant ID, title, description)
+	if request.InitialKnowledgeBaseID != "" {
+		if request.Kind != "" {
+			_ = c.Error(errors.NewBadRequestError("initial_knowledge_base_id is only supported for ordinary sessions"))
+			return
+		}
+		if err := h.requireQuickChatKnowledgeBase(ctx, request.InitialKnowledgeBaseID); err != nil {
+			_ = c.Error(err)
+			return
+		}
+	}
+
 	logger.Infof(
 		ctx,
 		"Processing session creation request, tenant ID: %d",
@@ -222,11 +230,12 @@ func (h *Handler) CreateSession(c *gin.Context) {
 
 	// Create session object with base properties
 	createdSession := &types.Session{
-		TenantID:         tenantID.(uint64),
-		Kind:             request.Kind,
-		Title:            request.Title,
-		Description:      types.SanitizeClientSessionDescription(request.Description, ""),
-		HostWorkspaceDir: hostDir,
+		TenantID:               tenantID.(uint64),
+		Kind:                   request.Kind,
+		Title:                  request.Title,
+		Description:            types.SanitizeClientSessionDescription(request.Description, ""),
+		HostWorkspaceDir:       hostDir,
+		InitialKnowledgeBaseID: request.InitialKnowledgeBaseID,
 	}
 	// Attach the calling user as the session owner when available.
 	// API-key callers scope sessions per external user when configured;

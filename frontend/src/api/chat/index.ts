@@ -14,6 +14,7 @@ export interface CreateSessionRequest {
   title?: string;
   description?: string;
   project_dir?: string;
+  initial_knowledge_base_id?: string;
   kind?: SessionKind;
 }
 

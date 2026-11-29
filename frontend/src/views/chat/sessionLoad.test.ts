@@ -31,6 +31,7 @@ function fixture(
     stream?: () => Promise<void>
     quickChatKb?: string
     knowledgeBase?: (id: string) => Promise<any>
+    disabledAgentIds?: string[]
   } = {},
 ) {
   let change!: (value: { chatid: string }[]) => Promise<void>
@@ -41,8 +42,7 @@ function fixture(
     hydrated: any[] = [],
     calls: any[] = [],
     streams: any[] = [],
-    errors: any[] = [],
-    forgotten: string[] = []
+    errors: any[] = []
   const context: Record<string, any> = {
     ref,
     computed,
@@ -53,8 +53,7 @@ function fixture(
     firstQuery: ref(''),
     quickChatEntry: ref(null),
     quickChatContext: () => 'test-workspace',
-    readKnowledgeBaseQuickChat: (id: string) => id === 'A' && !forgotten.includes(id) ? options.quickChatKb : undefined,
-    forgetKnowledgeBaseQuickChat: (id: string) => forgotten.push(id),
+    chatResources: { disabledOwnAgentIds: options.disabledAgentIds ?? [], ensureAgents: async () => {} },
     getKnowledgeBaseById: options.knowledgeBase ?? (async (id: string) => ({ data: { id, name: 'Selected KB' } })),
     isKbModelReady: () => true,
     BUILTIN_QUICK_ANSWER_ID: 'builtin-quick-answer',
@@ -66,8 +65,13 @@ function fixture(
     scrollToBottom() {},
     messagesList: rows,
     steerQueue: ref([]),
-    getSession:
-      options.session ?? (async (id: string) => ({ data: { id, last_request_state: id } })),
+    getSession: async (id: string) => {
+      const response = options.session ? await options.session(id) : { data: { id, last_request_state: id } }
+      if (id === 'A' && options.quickChatKb && response?.data) {
+        response.data.initial_knowledge_base_id = options.quickChatKb
+      }
+      return response
+    },
     fetchMessageList: async (query: any) => {
       calls.push({ ...query })
       return options.messages ? options.messages(query) : { data: [] }
@@ -77,9 +81,6 @@ function fixture(
       settings: { selectedKnowledgeBases: [], selectedFiles: [] },
       selectedAgentId: '',
       getSelectedKnowledgeBases() { return this.settings.selectedKnowledgeBases },
-      addKnowledgeBase(id: string) {
-        if (!this.settings.selectedKnowledgeBases.includes(id)) this.settings.selectedKnowledgeBases.push(id)
-      },
       hydrateSessionInputState(state: any, ...options: any[]) {
         hydrated.push([state, ...options])
         this.settings.selectedKnowledgeBases = state?.knowledge_base_ids ?? []
@@ -170,7 +171,6 @@ function fixture(
     calls,
     streams,
     errors,
-    forgotten,
     change: (id: string) => change([{ chatid: id }]),
     dispose: () => dispose(),
     leave: () => leave({}, {}, () => {}),
@@ -507,7 +507,6 @@ test('a verified quick chat sends only its initial KB and yields to persisted se
   assert.deepEqual(f.streams.map(row => [row.knowledge_base_ids, row.agent_id]), [
     [['scoped-kb'], 'builtin-quick-answer'],
   ])
-  assert.deepEqual(f.forgotten, ['A'])
   assert.equal(f.context.quickChatEntry.value, null)
 })
 
@@ -523,7 +522,6 @@ test('failure to verify a restored shared KB never sends an unscoped first quest
   assert.equal(await f.page.validateQuickChatBeforeSend(), false)
   await f.page.sendMsg('First question')
   assert.deepEqual(f.streams, [])
-  assert.deepEqual(f.forgotten, [])
 })
 
 test('first-question validation stops a revoked or deselected scope and retry restores it', async () => {
@@ -566,4 +564,54 @@ test('a pending quick-chat permission check cannot update a different conversati
   assert.equal(f.page.currentSession.value.id, 'B')
   assert.deepEqual(f.context.useSettingsStoreInstance.getSelectedKnowledgeBases(), ['other-kb'])
   assert.equal(f.context.quickChatEntry.value, null)
+})
+
+test('a fresh tab uses server state and leaves completed conversations on their last request', async () => {
+  const getServerSession = async (id: string) => ({ data: {
+    id,
+    initial_knowledge_base_id: 'shared-kb',
+    last_request_state: id === 'B' ? { agent_id: 'later-agent', knowledge_base_ids: ['later-kb'] } : undefined,
+  } })
+  const firstTab = fixture({ session: getServerSession })
+  const freshTab = fixture({ session: getServerSession })
+  await firstTab.page.loadSessionAndHydrate('A')
+  await freshTab.page.loadSessionAndHydrate('A')
+  assert.ok(!freshTab.context.sessionStorage)
+  assert.deepEqual(freshTab.hydrated[0][0].knowledge_base_ids, ['shared-kb'])
+  await freshTab.change('B')
+  assert.equal(freshTab.context.quickChatEntry.value, null)
+  assert.deepEqual(freshTab.hydrated.at(-1)[0].knowledge_base_ids, ['later-kb'])
+})
+
+test('disabled Quick Answer blocks a first turn without changing its initial selection', async () => {
+  const disabled = ['builtin-quick-answer']
+  const f = fixture({
+    quickChatKb: 'shared-kb',
+    session: async id => ({ data: { id } }),
+    disabledAgentIds: disabled,
+  })
+  await f.page.loadSessionAndHydrate('A')
+  assert.deepEqual(f.hydrated[0][0].knowledge_base_ids, ['shared-kb'])
+  assert.equal(f.context.quickChatEntry.value.error, 'knowledgeList.quickChat.agentDisabled')
+  assert.equal(await f.page.validateQuickChatBeforeSend(), false)
+  await f.page.sendMsg('Do not send')
+  assert.equal(f.streams.length, 0)
+
+  disabled.length = 0
+  await f.page.retryQuickChatScope()
+  assert.equal(await f.page.validateQuickChatBeforeSend(), true)
+  await f.page.sendMsg('Send after re-enable')
+  assert.deepEqual(f.streams.map(row => [row.agent_id, row.knowledge_base_ids]), [['builtin-quick-answer', ['shared-kb']]])
+})
+
+test('a changed agent or broadened KB list cannot pass an initial Quick Answer send', async () => {
+  const f = fixture({ quickChatKb: 'shared-kb', session: async id => ({ data: { id } }) })
+  await f.page.loadSessionAndHydrate('A')
+  const store = f.context.useSettingsStoreInstance
+  store.settings.selectedKnowledgeBases = ['shared-kb', 'fallback-kb']
+  assert.equal(await f.page.validateQuickChatBeforeSend(), false)
+  await f.page.retryQuickChatScope()
+  store.selectedAgentId = 'builtin-smart-reasoning'
+  assert.equal(await f.page.validateQuickChatBeforeSend(), false)
+  assert.deepEqual(f.streams, [])
 })

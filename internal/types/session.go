@@ -112,6 +112,10 @@ type Session struct {
 	// PinnedAt records when the session was pinned; nil when not pinned.
 	PinnedAt *time.Time `json:"pinned_at,omitempty"`
 
+	// InitialKnowledgeBaseID is set by a knowledge base card when it creates
+	// an ordinary session. LastRequestState takes precedence after the first turn.
+	InitialKnowledgeBaseID string `json:"initial_knowledge_base_id,omitempty" gorm:"type:varchar(36);not null;default:''"`
+
 	// LastRequestState records the input-bar state used the last time this
 	// session sent a question (agent, model, KB scope, web search, MCPs).
 	// Persisted on every successful POST to /knowledge-chat or /agent-chat so

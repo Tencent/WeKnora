@@ -194,6 +194,7 @@
                         @stop-confirmed="handleStopConfirmed"
                         @stop-failed="handleStopFailed" :isReplying="isReplying" :composer-locked="composerLocked" :sessionId="session_id"
                         :assistantMessageId="currentAssistantMessageId" :embeddedMode="embeddedMode"
+                        :initial-quick-chat="Boolean(quickChatEntry)"
                         :initial-knowledge-base="quickChatEntry?.knowledgeBase"
                         :before-send="quickChatEntry ? validateQuickChatBeforeSend : undefined"
                         :model-id="modelId" :default-model-id="defaultModelId"
@@ -267,10 +268,10 @@ import { resumeSuspendedRunKey } from '@/utils/suspendedRun';
 import { useMenuStore } from '@/stores/menu';
 import { useSettingsStore } from '@/stores/settings';
 import { getKnowledgeBaseById } from '@/api/knowledge-base';
-import { isKbModelReady } from '@/stores/chatResources';
+import { isKbModelReady, useChatResourcesStore } from '@/stores/chatResources';
 import { useAuthStore } from '@/stores/auth';
 import { BUILTIN_QUICK_ANSWER_ID } from '@/api/agent';
-import { forgetKnowledgeBaseQuickChat, knowledgeBaseQuickChatContext, readKnowledgeBaseQuickChat } from '@/composables/useKnowledgeBaseQuickChat';
+import { knowledgeBaseQuickChatContext } from '@/composables/useKnowledgeBaseQuickChat';
 import { useBrowserConnectionStore } from '@/stores/browserConnection';
 import { MessagePlugin } from 'tdesign-vue-next';
 import { useI18n } from 'vue-i18n';
@@ -388,6 +389,8 @@ const session_id = ref(props.session_id || route.params.chatid);
 const authStore = useAuthStore();
 const quickChatContext = () => knowledgeBaseQuickChatContext(authStore.user?.id, authStore.effectiveTenantId);
 const quickChatEntry = ref(null);
+const chatResources = useChatResourcesStore();
+let initialSessionLoad;
 watch(session_id, () => childTabs.reset(), { flush: 'sync' });
 const currentSession = ref(null);
 // A session ID can be revisited while requests from its previous visit are still pending.
@@ -461,9 +464,6 @@ watch(session_id, (id) => {
     if (id) backgroundPoller.start();
 });
 
-// 拉 session 详情，并按其 last_request_state 把输入栏状态恢复到当时的发起态。
-// 嵌入式（embeddedMode）由宿主页面注入 agent/KB，所以跳过整套恢复逻辑，
-// 避免污染宿主的 settings store。
 async function refreshQuickChatScope(entry) {
     if (entry.checking) return false;
     const version = chatLoadVersion;
@@ -471,20 +471,26 @@ async function refreshQuickChatScope(entry) {
     const isCurrent = () => quickChatEntry.value === entry && version === chatLoadVersion && context === quickChatContext();
     entry.checking = true;
     try {
-        const response = await getKnowledgeBaseById(entry.id);
+        const [knowledgeBase, agents] = await Promise.allSettled([
+            getKnowledgeBaseById(entry.id),
+            chatResources.ensureAgents(true),
+        ]);
         if (!isCurrent()) return false;
-        const kb = response?.data;
+        const kb = knowledgeBase.status === 'fulfilled' ? knowledgeBase.value?.data : null;
         entry.knowledgeBase = kb?.id === entry.id && isKbModelReady(kb) ? kb : null;
-        entry.error = entry.knowledgeBase ? '' : 'knowledgeList.quickChat.unavailable';
-        return Boolean(entry.knowledgeBase);
-    } catch (error) {
-        if (isCurrent()) {
-            entry.knowledgeBase = null;
-            entry.error = error?.status === 403 || error?.status === 404
-                ? 'knowledgeList.quickChat.unavailable'
-                : 'knowledgeList.quickChat.retry';
+        if (knowledgeBase.status === 'rejected') {
+            const status = knowledgeBase.reason?.status;
+            entry.error = status === 403 || status === 404 ? 'knowledgeList.quickChat.unavailable' : 'knowledgeList.quickChat.retry';
+        } else if (!entry.knowledgeBase) {
+            entry.error = 'knowledgeList.quickChat.unavailable';
+        } else if (agents.status === 'rejected') {
+            entry.error = 'knowledgeList.quickChat.retry';
+        } else if (chatResources.disabledOwnAgentIds.includes(BUILTIN_QUICK_ANSWER_ID)) {
+            entry.error = 'knowledgeList.quickChat.agentDisabled';
+        } else {
+            entry.error = '';
         }
-        return false;
+        return !entry.error;
     } finally {
         entry.checking = false;
     }
@@ -493,16 +499,23 @@ async function refreshQuickChatScope(entry) {
 async function retryQuickChatScope() {
     const entry = quickChatEntry.value;
     if (entry && await refreshQuickChatScope(entry)) {
-        useSettingsStoreInstance.addKnowledgeBase(entry.id);
+        applyQuickChatEntry(entry.id);
     }
 }
 
 function quickChatHasSelectedScope(entry) {
-    if (!useSettingsStoreInstance.getSelectedKnowledgeBases().includes(entry.id)) {
+    if (chatResources.disabledOwnAgentIds.includes(BUILTIN_QUICK_ANSWER_ID)) {
+        entry.error = 'knowledgeList.quickChat.agentDisabled';
+        return false;
+    }
+    const selected = useSettingsStoreInstance.getSelectedKnowledgeBases();
+    if (selected.length !== 1 || selected[0] !== entry.id ||
+        useSettingsStoreInstance.selectedAgentId !== BUILTIN_QUICK_ANSWER_ID ||
+        useSettingsStoreInstance.selectedAgentSourceTenantId || useSettingsStoreInstance.isAgentStreamMode) {
         entry.error ||= 'knowledgeList.quickChat.sourceRequired';
         return false;
     }
-    return Boolean(entry.knowledgeBase);
+    return Boolean(entry.knowledgeBase && !entry.error);
 }
 
 async function validateQuickChatBeforeSend() {
@@ -512,41 +525,45 @@ async function validateQuickChatBeforeSend() {
     return quickChatHasSelectedScope(entry);
 }
 
+function applyQuickChatEntry(kbId) {
+    useSettingsStoreInstance.hydrateSessionInputState({
+        agent_id: BUILTIN_QUICK_ANSWER_ID,
+        agent_enabled: false,
+        model_id: '',
+        knowledge_base_ids: kbId ? [kbId] : [],
+        web_search_enabled: false,
+    });
+}
+
+// Restore the last submitted request, or the server-persisted initial scope
+// of an empty quick chat. Embedded views manage their own scope.
 const loadSessionAndHydrate = async (sid) => {
     if (!sid || props.embeddedMode) return;
     // Capture before awaiting: onMounted sends and clears firstQuery while this
     // request is in flight. A new session must retain the createChat draft.
     const context = quickChatContext();
-    const kbId = readKnowledgeBaseQuickChat(sid, context);
-    const preserveDraft = Boolean(firstQuery.value) && !kbId;
+    const preserveDraft = Boolean(firstQuery.value);
     const version = chatLoadVersion;
     try {
         const sessionRes = await getSession(sid);
         const isCurrent = () => version === chatLoadVersion && sid === session_id.value && context === quickChatContext();
         if (!sessionRes?.data || !isCurrent()) return;
         const lastState = sessionRes.data.last_request_state;
-        if (kbId && lastState) {
-            forgetKnowledgeBaseQuickChat(sid, context);
-            quickChatEntry.value = null;
-        }
-        const applyQuickChatEntry = kbId && !lastState && !quickChatEntry.value;
-        if (applyQuickChatEntry) {
+        const kbId = sessionRes.data.initial_knowledge_base_id;
+        const isInitialQuickChat = kbId && !lastState;
+        const needsQuickChatEntry = isInitialQuickChat && !quickChatEntry.value;
+        if (needsQuickChatEntry) {
             quickChatEntry.value = { id: kbId, knowledgeBase: null, error: '', checking: false };
-            const verified = await refreshQuickChatScope(quickChatEntry.value);
+            await refreshQuickChatScope(quickChatEntry.value);
             if (!isCurrent()) return;
-            useSettingsStoreInstance.hydrateSessionInputState({
-                agent_id: BUILTIN_QUICK_ANSWER_ID,
-                agent_enabled: false,
-                model_id: '',
-                knowledge_base_ids: verified ? [kbId] : [],
-                web_search_enabled: false,
-            });
-        } else {
+            applyQuickChatEntry(quickChatEntry.value.knowledgeBase ? kbId : null);
+        } else if (!isInitialQuickChat) {
+            quickChatEntry.value = null;
             useSettingsStoreInstance.hydrateSessionInputState(lastState, preserveDraft);
         }
         currentSession.value = sessionRes.data;
         if (!historyLoading.value) debouncedFetchSuggestions();
-        if (applyQuickChatEntry) {
+        if (needsQuickChatEntry) {
             void nextTick(() => {
                 if (isCurrent()) inputFieldRef.value?.focusInput();
             });
@@ -923,7 +940,7 @@ const cancelSuggestedQuestionsFetch = () => {
 
 const fetchSuggestedQuestionsIfNeeded = async () => {
     if (props.embeddedMode || !currentSession.value) return;
-    if (quickChatEntry.value && !quickChatEntry.value.knowledgeBase) return;
+    if (quickChatEntry.value && (!quickChatEntry.value.knowledgeBase || quickChatEntry.value.error)) return;
     // 初始历史尚未拉完时不能判断是否有消息，避免有历史的会话误请求推荐问法
     if (historyLoading.value || messagesList.length > 0) {
         if (messagesList.length > 0) {
@@ -1873,7 +1890,6 @@ const sendMsg = async (value, modelId = '', mentionedItems = [], imageFiles = []
         try {
             const session = await getSession(quickChatSessionId);
             if (session?.data?.last_request_state && quickChatIsCurrent()) {
-                forgetKnowledgeBaseQuickChat(quickChatSessionId, context);
                 quickChatEntry.value = null;
             }
         } catch {
@@ -2052,9 +2068,6 @@ const handleSessionMutation = (event) => {
 onBeforeMount(async () => {
     // 嵌入式的 agent / 知识库由宿主随请求传入，不能写进主对话的 settings store。
     if (props.embeddedMode) return;
-    if (readKnowledgeBaseQuickChat(session_id.value, quickChatContext()) && firstQuery.value) {
-        usemenuStore.changeFirstQuery('', [], '', [], []);
-    }
     // 若从智能体列表点击共享智能体进入，URL 带 agent_id 与 source_tenant_id，同步到 store
     const agentIdFromQuery = route.query.agent_id && String(route.query.agent_id);
     const sourceTenantIdFromQuery = route.query.source_tenant_id && String(route.query.source_tenant_id);
@@ -2065,7 +2078,7 @@ onBeforeMount(async () => {
     }
 
     // 必须在 Input-field onMounted 之前完成：按 session.last_request_state 恢复输入栏
-    await loadSessionAndHydrate(session_id.value);
+    initialSessionLoad = loadSessionAndHydrate(session_id.value);
 });
 
 onMounted(async () => {
@@ -2078,6 +2091,16 @@ onMounted(async () => {
     isReplying.value = false;
     startBackgroundWork();
 
+    if (!props.embeddedMode && firstQuery.value) {
+        const version = chatLoadVersion;
+        await initialSessionLoad;
+        if (version !== chatLoadVersion) return;
+        // The card starts an empty session. Never replay a pending query from
+        // another entry until the server has identified this session.
+        if (!currentSession.value || quickChatEntry.value) {
+            usemenuStore.changeFirstQuery('', [], '', [], []);
+        }
+    }
     if (props.embeddedMode && props.initialQuery) {
         scrollLock.value = true;
         historyLoading.value = false;

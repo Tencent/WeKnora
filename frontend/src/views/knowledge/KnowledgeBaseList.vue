@@ -732,7 +732,7 @@ import { createSessions } from '@/api/chat'
 import { BUILTIN_QUICK_ANSWER_ID } from '@/api/agent'
 import { agentHasConfiguredChatModel } from '@/utils/agent-readiness'
 import { useMenuStore } from '@/stores/menu'
-import { knowledgeBaseQuickChatContext, rememberKnowledgeBaseQuickChat, useKnowledgeBaseQuickChat } from '@/composables/useKnowledgeBaseQuickChat'
+import { knowledgeBaseQuickChatContext, useKnowledgeBaseQuickChat } from '@/composables/useKnowledgeBaseQuickChat'
 import KbQuickChatButton from './components/KbQuickChatButton.vue'
 import { formatStringDate } from '@/utils/index'
 import { useUIStore } from '@/stores/ui'
@@ -1534,14 +1534,13 @@ const { pendingKbId, start: startQuickChat } = useKnowledgeBaseQuickChat({
       throw error
     }
   },
-  async create() {
-    const response = await createSessions()
+  async create(kbId) {
+    const response = await createSessions({ initial_knowledge_base_id: kbId })
     const id = response?.data?.id
     if (typeof id !== 'string' || !id) throw new Error('Missing session ID')
     return id
   },
   async open(sessionId, kbId, context) {
-    rememberKnowledgeBaseQuickChat(sessionId, context, kbId)
     const stopGuard = router.beforeResolve(to => {
       if (to.name === 'chat' && to.params.chatid === sessionId && context !== quickChatContext()) return false
     })

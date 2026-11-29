@@ -652,6 +652,7 @@ const props = defineProps({
     type: Boolean,
     default: false
   },
+  initialQuickChat: Boolean,
   initialKnowledgeBase: Object as PropType<BrowserKnowledgeBase>,
   beforeSend: Function as PropType<() => Promise<boolean>>,
   sessionId: {
@@ -1101,7 +1102,7 @@ watch(
 // 第一个可用 的顺序兜底切换。全部都被停用时保持原选择不动（极端场景，UI 仍会
 // 在 enabledAgents 过滤后显示空，由用户在智能体页恢复任意一个）。
 const ensureSelectedAgentNotDisabled = () => {
-  if (settingsStore.selectedAgentSourceTenantId) return
+  if (props.initialQuickChat || settingsStore.selectedAgentSourceTenantId) return
   const currentId = settingsStore.selectedAgentId || BUILTIN_QUICK_ANSWER_ID
   if (!disabledOwnAgentIds.value.includes(currentId)) return
 
@@ -2383,6 +2384,11 @@ const createSession = async (
     await loadChatModels()
   }
 
+  if (props.beforeSend) {
+    const draft = query.value;
+    if (!await props.beforeSend() || query.value !== draft) return;
+  }
+
   // 发送前校验当前选中的智能体（含默认快速问答）是否已配置完成
   const agentToCheck = selectedAgent.value;
   let actualAgent = agentToCheck;
@@ -2408,10 +2414,6 @@ const createSession = async (
       settingsStore.selectedAgentSourceTenantId ?? undefined,
     );
     return;
-  }
-  if (props.beforeSend) {
-    const draft = query.value;
-    if (!await props.beforeSend() || query.value !== draft) return;
   }
   // 获取@提及的知识库和文件信息
   const mentionedItems: MentionRequestItem[] = allSelectedItems.value.map(item => ({
