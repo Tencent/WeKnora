@@ -158,6 +158,12 @@ func (s *knowledgeService) restrictLegacyUnverifiedChildren(
 func (s *knowledgeService) StageFeishuLegacyItem(
 	ctx context.Context, ds *types.DataSource, item *types.FetchedItem, tagIDs []string,
 ) (*types.FeishuLegacyReceipt, error) {
+	if repository.SourceStagingRecoveryClaimed(ctx) {
+		// This explicit intent binds the current fetch, not a historical failed
+		// version. A later v3 observation must reject this v2 candidate rather
+		// than silently substituting another snapshot within the same request.
+		return s.stageFeishuLegacyItem(ctx, ds, item, tagIDs)
+	}
 	receipt, err := recoverFeishuSnapshot(ctx, item, func(
 		candidate *types.FetchedItem,
 	) (*types.FeishuLegacyReceipt, error) {
@@ -688,7 +694,7 @@ func (s *knowledgeService) stageFeishuLegacyItem(
 	if err = json.Unmarshal(attempt.Manifest, &initial); err != nil {
 		return nil, err
 	}
-	if initial.LatestSnapshot != nil {
+	if initial.LatestSnapshot != nil || repository.SourceStagingRecoveryClaimed(ctx) {
 		if checkErr := verifyFinalFeishuSnapshot(ctx, item); checkErr != nil {
 			return nil, checkErr
 		}

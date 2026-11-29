@@ -7,6 +7,13 @@ import (
 	"github.com/hibiken/asynq"
 )
 
+// DataSourceStagingRecoveryService accepts one source-owned first import retry.
+type DataSourceStagingRecoveryService interface {
+	StagingRecoveryPlan(context.Context, string, string) (*types.FeishuStagingRecoveryPlan, error)
+	RequestStagingRecovery(context.Context, string, string, string, *types.KnowledgeProcessOverrides) (*types.FeishuDocumentReparseStatus, error)
+	StagingRecoveryStatus(context.Context, string, string) (*types.FeishuDocumentReparseStatus, error)
+}
+
 // ScheduledSyncCandidateRepository pages only live, automatically enabled
 // sources. Rows contain scheduling metadata, never connector credentials.
 type ScheduledSyncCandidateRepository interface {

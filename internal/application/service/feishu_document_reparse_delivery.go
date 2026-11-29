@@ -26,7 +26,7 @@ func (s *DataSourceService) queueSourceAdmission(
 	if err != nil {
 		return true, err
 	}
-	if err := s.documentReparseAuthority(ctx, ds, request.Initiator.UserID); err != nil {
+	if err := s.sourceReparseRequestAuthority(ctx, ds, request); err != nil {
 		return true, err
 	}
 	return feishusynccontrol.QueueScheduledSource(ctx, ds.ID, fingerprint)

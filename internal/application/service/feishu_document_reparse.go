@@ -145,6 +145,11 @@ func validateSourceDocumentReparseConfig(
 			"Source document reparsing supports parser, chunking and VLM settings",
 		)
 	}
+	// A first-staging failure may precede file-type discovery. Validate only
+	// explicit configuration now; actual type prerequisites run after fetching.
+	if fileType == "" {
+		return ValidateProcessOverrides(ctx, kb, overrides, nil)
+	}
 	_, err := resolveFileImportProcessConfig(ctx, kb, fileType, overrides, nil)
 	return err
 }
@@ -199,7 +204,7 @@ func (s *DataSourceService) drainSourceDocumentReparse(
 	if err != nil || request == nil {
 		return false, err
 	}
-	err = s.documentReparseAuthority(work, ds, request.Initiator.UserID)
+	err = s.sourceReparseRequestAuthority(work, ds, request)
 	if err == nil {
 		var kb *types.KnowledgeBase
 		kb, err = s.kbService.GetKnowledgeBaseByID(
@@ -213,6 +218,9 @@ func (s *DataSourceService) drainSourceDocumentReparse(
 	}
 	var item *types.FetchedItem
 	if err == nil {
+		err = store.CheckStagingRecoveryInputs(work, ds, request)
+	}
+	if err == nil {
 		item, err = fetcher.FetchDocument(work, config, request.RootID, request.ExternalID)
 		if err != nil {
 			failed := &types.FetchedItem{
@@ -225,6 +233,22 @@ func (s *DataSourceService) drainSourceDocumentReparse(
 			if legacyItemNeedsHold(failed) {
 				if restrictErr := s.restrictFailedFeishuItem(work, ds, failed); restrictErr != nil {
 					return true, restrictErr
+				}
+			}
+		}
+	}
+	if err == nil {
+		if request.StagingRecovery != nil {
+			var kb *types.KnowledgeBase
+			kb, err = s.kbService.GetKnowledgeBaseByID(types.WithLegacyKBAdminMetadata(work, ds.KnowledgeBaseID), ds.KnowledgeBaseID)
+			if err == nil && kb == nil {
+				err = &repository.LegacyFenceError{Reason: "kb_configuration_changed"}
+			}
+			if err == nil {
+				if validateImportFileType(getFileType(item.FileName)) != nil {
+					err = ErrInvalidFileType
+				} else {
+					err = validateSourceDocumentReparseConfig(work, kb, getFileType(item.FileName), request.ProcessConfig)
 				}
 			}
 		}
@@ -254,7 +278,7 @@ func (s *DataSourceService) drainSourceDocumentReparse(
 	code, permanent := classifySourceReparseProcessingFailure(ds,
 		&types.FetchedItem{ExternalID: request.ExternalID}, err)
 	switch code {
-	case "safe_staging_parser_resource_limit", "safe_staging_parser_semantic_row_too_large",
+	case "unsupported_file_type", "safe_staging_parser_resource_limit", "safe_staging_parser_semantic_row_too_large",
 		"safe_staging_invalid_xlsx_package", "safe_staging_chunk_count_out_of_bounds",
 		"safe_staging_encrypted_file", "safe_staging_file_format_mismatch", "safe_staging_source_address_blocked":
 		permanent = true
@@ -313,7 +337,7 @@ func (s *DataSourceService) RecoverSourceDocumentReparses(ctx context.Context) e
 			continue
 		}
 		if readErr == nil && ds != nil {
-			authorityErr := s.documentReparseAuthority(work, ds, request.Initiator.UserID)
+			authorityErr := s.sourceReparseRequestAuthority(work, ds, &request)
 			if app, ok := apperrors.IsAppError(authorityErr); ok && app.HTTPCode < 500 {
 				_ = store.RejectSourceDocumentReparse(
 					work,
