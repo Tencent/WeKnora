@@ -1,0 +1,168 @@
+package router
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+)
+
+func controlledSQLCategory(sql string) string {
+	lower := strings.ToLower(sql)
+	if strings.Contains(lower, "paradedb.score(") && strings.Contains(lower, "|||") {
+		return "bm25"
+	}
+	if strings.Contains(lower, "<=>") {
+		return "vector"
+	}
+	return "other"
+}
+
+type controlledDriverCategory struct {
+	Calls                    int `json:"calls"`
+	ServerCommandCompletions int `json:"server_command_completions"`
+	ServerErrorResponses     int `json:"server_error_responses"`
+	UnconfirmedCancellations int `json:"unconfirmed_cancellations"`
+	UnconfirmedClientErrors  int `json:"unconfirmed_client_errors"`
+	NoCommandTagNoError      int `json:"no_command_tag_no_error"`
+}
+
+type controlledDriverSnapshot struct {
+	Categories map[string]controlledDriverCategory `json:"categories"`
+	InFlight   int                                 `json:"in_flight"`
+	InvalidEnd int                                 `json:"invalid_end_events"`
+}
+
+type controlledDriverSQLCounts struct {
+	mu         sync.Mutex
+	categories map[string]controlledDriverCategory
+	inFlight   int
+	invalidEnd int
+}
+
+type (
+	controlledDriverSpan    struct{ category string }
+	controlledDriverSpanKey struct{}
+)
+
+// This observes pgx calls without changing query text, parameters, transport,
+// server logging, permissions or deadlines. It never retains SQL or arguments.
+func (c *controlledDriverSQLCounts) TraceQueryStart(
+	ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData,
+) context.Context {
+	category := controlledSQLCategory(data.SQL)
+	c.mu.Lock()
+	if c.categories == nil {
+		c.categories = make(map[string]controlledDriverCategory)
+	}
+	entry := c.categories[category]
+	entry.Calls++
+	c.categories[category] = entry
+	c.inFlight++
+	c.mu.Unlock()
+	return context.WithValue(ctx, controlledDriverSpanKey{}, &controlledDriverSpan{category: category})
+}
+
+func (c *controlledDriverSQLCounts) TraceQueryEnd(
+	ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryEndData,
+) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	span, ok := ctx.Value(controlledDriverSpanKey{}).(*controlledDriverSpan)
+	if !ok || c.inFlight == 0 {
+		c.invalidEnd++
+		return
+	}
+	c.inFlight--
+	entry := c.categories[span.category]
+	var serverError *pgconn.PgError
+	switch {
+	case data.CommandTag.String() != "":
+		entry.ServerCommandCompletions++
+	case errors.As(data.Err, &serverError):
+		entry.ServerErrorResponses++
+	case errors.Is(data.Err, context.Canceled), errors.Is(data.Err, context.DeadlineExceeded):
+		entry.UnconfirmedCancellations++
+	case data.Err != nil:
+		entry.UnconfirmedClientErrors++
+	default:
+		entry.NoCommandTagNoError++
+	}
+	c.categories[span.category] = entry
+}
+
+func (c *controlledDriverSQLCounts) reset() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.inFlight != 0 {
+		return false
+	}
+	c.categories = make(map[string]controlledDriverCategory)
+	c.invalidEnd = 0
+	return true
+}
+
+func (c *controlledDriverSQLCounts) snapshot() controlledDriverSnapshot {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	result := controlledDriverSnapshot{
+		Categories: make(map[string]controlledDriverCategory), InFlight: c.inFlight, InvalidEnd: c.invalidEnd,
+	}
+	for category, value := range c.categories {
+		result.Categories[category] = value
+	}
+	return result
+}
+
+func TestControlledSQLDriverAcknowledgments(t *testing.T) {
+	c := &controlledDriverSQLCounts{}
+	preflight := c.TraceQueryStart(context.Background(), nil, pgx.TraceQueryStartData{SQL: "SELECT 1"})
+	if c.reset() {
+		t.Fatal("cannot erase an in-flight preflight query")
+	}
+	c.TraceQueryEnd(preflight, nil, pgx.TraceQueryEndData{CommandTag: pgconn.NewCommandTag("SELECT 1")})
+	if !c.reset() {
+		t.Fatal("completed preflight did not drain")
+	}
+	start := func(sql string, args ...any) context.Context {
+		return c.TraceQueryStart(context.Background(), nil, pgx.TraceQueryStartData{SQL: sql, Args: args})
+	}
+	c.TraceQueryEnd(start("SELECT paradedb.score(id) WHERE content ||| $1"), nil,
+		pgx.TraceQueryEndData{CommandTag: pgconn.NewCommandTag("SELECT 0")})
+	c.TraceQueryEnd(start("SELECT embedding <=> $1"), nil, pgx.TraceQueryEndData{Err: context.DeadlineExceeded})
+	c.TraceQueryEnd(start("SELECT id"), nil, pgx.TraceQueryEndData{Err: &pgconn.PgError{Code: "57014"}})
+	c.TraceQueryEnd(start("SELECT $1", "private argument containing <=> paradedb.score(x) |||"), nil,
+		pgx.TraceQueryEndData{CommandTag: pgconn.NewCommandTag("SELECT 1")})
+	c.TraceQueryEnd(start("SELECT 2"), nil, pgx.TraceQueryEndData{})
+	c.TraceQueryEnd(start("SELECT 3"), nil, pgx.TraceQueryEndData{Err: errors.New("unconfirmed client error")})
+	result := c.snapshot()
+	if result.InFlight != 0 || result.InvalidEnd != 0 || result.Categories["bm25"].ServerCommandCompletions != 1 ||
+		result.Categories["vector"].UnconfirmedCancellations != 1 || result.Categories["other"].Calls != 4 ||
+		result.Categories["other"].ServerErrorResponses != 1 || result.Categories["other"].ServerCommandCompletions != 1 ||
+		result.Categories["other"].NoCommandTagNoError != 1 || result.Categories["other"].UnconfirmedClientErrors != 1 {
+		t.Fatal("server acknowledgments, parameter isolation or uncertainty counts were misclassified")
+	}
+}
+
+func TestControlledSQLDriverConcurrentCounts(t *testing.T) {
+	c := &controlledDriverSQLCounts{}
+	var pending sync.WaitGroup
+	for i := 0; i < 100; i++ {
+		pending.Go(func() {
+			ctx := c.TraceQueryStart(context.Background(), nil, pgx.TraceQueryStartData{SQL: "SELECT id"})
+			c.TraceQueryEnd(ctx, nil, pgx.TraceQueryEndData{CommandTag: pgconn.NewCommandTag("SELECT 1")})
+		})
+	}
+	pending.Wait()
+	result := c.snapshot()
+	if result.InFlight != 0 || result.InvalidEnd != 0 || result.Categories["other"].ServerCommandCompletions != 100 {
+		t.Fatal("concurrent driver completion events were lost")
+	}
+	if !c.reset() || len(c.snapshot().Categories) != 0 {
+		t.Fatal("preflight counters were not excluded")
+	}
+}

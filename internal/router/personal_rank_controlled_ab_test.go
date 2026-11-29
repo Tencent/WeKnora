@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -28,6 +29,8 @@ import (
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/gin-gonic/gin"
 	"github.com/go-viper/mapstructure/v2"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/panjf2000/ants/v2"
 	"github.com/spf13/viper"
 	"gorm.io/driver/postgres"
@@ -51,13 +54,7 @@ func (c *controlledSQLCounts) reset() {
 func (c *controlledSQLCounts) record(sql string, err error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	category := "other"
-	lower := strings.ToLower(sql)
-	if strings.Contains(lower, "paradedb.score(") && strings.Contains(lower, "|||") {
-		category = "bm25"
-	} else if strings.Contains(lower, "<=>") {
-		category = "vector"
-	}
+	category := controlledSQLCategory(sql)
 	c.Queries[category]++
 	c.Total++
 	if err != nil {
@@ -206,10 +203,25 @@ func TestControlledPersonalRankAB(t *testing.T) {
 	if input.SQLTraceOnly {
 		traceCounts = counts
 	}
-	db, err := gorm.Open(postgres.Open(input.DSN), &gorm.Config{
+	driverCounts := &controlledDriverSQLCounts{}
+	var diagnosticDB *sql.DB
+	dialect := postgres.Open(input.DSN)
+	if input.SQLTraceOnly {
+		connectionConfig, parseErr := pgx.ParseConfig(input.DSN)
+		if parseErr != nil {
+			t.Fatal("read-only driver configuration unavailable")
+		}
+		connectionConfig.Tracer = driverCounts
+		diagnosticDB = stdlib.OpenDB(*connectionConfig)
+		dialect = postgres.New(postgres.Config{Conn: diagnosticDB})
+	}
+	db, err := gorm.Open(dialect, &gorm.Config{
 		Logger: controlledRankDBLogger{Interface: gormlog.Default.LogMode(gormlog.Silent), counts: traceCounts},
 	})
 	if err != nil {
+		if diagnosticDB != nil {
+			_ = diagnosticDB.Close()
+		}
 		t.Fatal("read-only database connection unavailable")
 	}
 	conn, err := db.DB()
@@ -346,6 +358,9 @@ func TestControlledPersonalRankAB(t *testing.T) {
 		fmt.Println("CONTROLLED_RANK_AB_PREFLIGHT:" + string(preflight))
 		if input.SQLTraceOnly {
 			counts.reset()
+			if !driverCounts.reset() {
+				t.Fatal("preflight driver calls have not drained")
+			}
 		}
 		for _, question := range input.Cases {
 			started := time.Now()
@@ -391,11 +406,19 @@ func TestControlledPersonalRankAB(t *testing.T) {
 			t.Fatal("candidate work did not shut down cleanly")
 		}
 		if input.SQLTraceOnly {
+			driverSnapshot := driverCounts.snapshot()
+			if driverSnapshot.InFlight != 0 || driverSnapshot.InvalidEnd != 0 {
+				t.Fatal("driver calls did not drain or an end event lacked a matching start")
+			}
 			counts.mu.Lock()
 			raw, marshalErr := json.Marshal(map[string]any{
 				"case": input.Cases[0].ID, "total_gorm_query_completions": counts.Total,
 				"categories": counts.Queries, "errors": counts.Errors,
-				"scope":    "one actual authenticated Hybrid handler invocation after preflight; includes canceled queries and natural candidate drain",
+				"pgx_driver": driverSnapshot,
+				"driver_definition": "pgx Query/QueryRow/Exec calls; CommandTag confirms server CommandComplete, " +
+					"PgError confirms a server error response; other cancellations/errors do not prove wire delivery or execution. " +
+					"No SQL, arguments or error text retained; driver preparation internals and PostgreSQL internal operations excluded.",
+				"scope":    "one authenticated Hybrid handler after preflight through explicit candidate cancellation and drain",
 				"excludes": "preflight, transaction/protocol internals, PostgreSQL internal operations, other production processes",
 			})
 			counts.mu.Unlock()

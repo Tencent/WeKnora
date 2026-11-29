@@ -6,6 +6,7 @@ on:
     paths:
       - "internal/application/service/portal_global_rank*.go"
       - "internal/router/personal_rank_controlled_ab_test.go"
+      - "internal/router/personal_rank_controlled_sql_driver_test.go"
       - "internal/config/personal_mcp_ranking*.go"
       - ".github/workflows/personal-rank-comparison.yml"
   workflow_dispatch:
@@ -33,7 +34,7 @@ jobs:
         run: |
           go test -race -count=1 -timeout=1m ./internal/config -run '^TestPersonalMCPCompatibleGlobalRanksEnvironment$'
           go test -race -count=1 -timeout=3m ./internal/application/service -run 'TestPortalCompatibleRanks|TestPortalRankDomain'
-          go test -race -count=1 -timeout=1m ./internal/router -run '^TestControlled(PersonalRankAB|SQLTraceConcurrentCounts)$'
+          go test -race -count=1 -timeout=1m ./internal/router -run '^TestControlled(PersonalRankAB|SQLTraceConcurrentCounts|SQLDriverAcknowledgments|SQLDriverConcurrentCounts)$'
       - name: Build operator harness without deployment credentials
         run: |
           mkdir -p rank-comparison
