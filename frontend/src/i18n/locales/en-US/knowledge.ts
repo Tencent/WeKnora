@@ -595,6 +595,12 @@ export default {
     }
   },
   manualEditor: {
+    images: {
+      upload: 'Upload image',
+      saveFirst: "Save a draft before uploading images.",
+      invalid: "Use PNG, JPEG or GIF files up to 10 MiB.",
+      failed: "Image upload failed.",
+    },
     assistant: {
       button: 'Assistant',
       tooltip: 'Let the assistant help you write',

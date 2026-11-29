@@ -12520,6 +12520,11 @@ definitions:
           type: string
         type: array
     type: object
+  internal_handler.ManualImageData:
+    properties:
+      url:
+        type: string
+    type: object
   internal_handler.MemoryAdminErrorResponse:
     properties:
       error: {}
@@ -21987,6 +21992,54 @@ paths:
       x-agent-hint: Replaces the whole Markdown of a document created as manual knowledge.
         Send the complete content, not a diff. status draft keeps it out of search;
         publish indexes it. Uploaded files cannot be edited this way.
+  /knowledge/manual/{id}/images:
+    post:
+      consumes:
+      - multipart/form-data
+      description: |-
+        Stores a PNG, JPEG or GIF image (up to 10 MiB, 40 million pixels) as a document attachment.
+        Insert the returned resource reference in Markdown and save the document separately.
+      parameters:
+      - description: Manual knowledge ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: PNG, JPEG or GIF image up to 10 MiB
+        in: formData
+        name: file
+        required: true
+        type: file
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/internal_handler.ManualImageData'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: Upload an image for a saved manual document
+      tags:
+      - 知识管理
   /knowledge/move:
     post:
       consumes:
