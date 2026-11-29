@@ -55,7 +55,7 @@ func sidOAuth2TokenResponse(data map[string]interface{}, tx *sidTLSAuthorization
 
 func (s *userService) resolveSIDOAuth2UserInfo(
 	ctx context.Context, c *config.OIDCAuthConfig, response *oidcTokenResponse,
-) (*types.OIDCUserInfo, error) {
+) (info *types.OIDCUserInfo, resultErr error) {
 	if _, err := s.checkSIDTLSReceipt(ctx, c, response, true); err != nil {
 		return nil, err
 	}
@@ -64,10 +64,10 @@ func (s *userService) resolveSIDOAuth2UserInfo(
 		return nil, err
 	}
 	started := time.Now()
+	defer func() { SourceIDDiagnosticStage(ctx, "userinfo", started, resultErr) }()
 	profile, err := s.fetchOIDCUserInfoWithClient(
 		ctx, c.UserInfoEndpoint, response.AccessToken, c.UserInfoTransport, client,
 	)
-	SourceIDDiagnosticStage(ctx, "userinfo", started, err)
 	if err != nil {
 		return nil, errors.New("SID OAuth2 trusted UserInfo unavailable")
 	}
@@ -86,7 +86,7 @@ func (s *userService) resolveSIDOAuth2UserInfo(
 		}
 	}
 	// No ID Token claims or JWT validation flags are merged or manufactured.
-	info := &types.OIDCUserInfo{Subject: subject, Claims: claims}
+	info = &types.OIDCUserInfo{Subject: subject, Claims: claims}
 	info.Username = extractClaimAsString(claims, c.UserInfoMapping.Username)
 	info.Email = extractClaimAsString(claims, c.UserInfoMapping.Email)
 	if info.Username == "" {

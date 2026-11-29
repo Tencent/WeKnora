@@ -1,8 +1,10 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
+	"encoding/json"
 	"net/http"
 	"testing"
 	"time"
@@ -10,6 +12,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/require"
 )
 
@@ -195,4 +198,42 @@ func TestSourceIDOAuth2UserInfoRejectsUnverifiedTLS(t *testing.T) {
 	require.Error(t, err)
 	require.EqualValues(t, 0, f.tokenCalls.Load())
 	require.Equal(t, before, sidTLSBusinessCounts(t, f.db))
+}
+
+func TestSourceIDOAuth2UserInfoDiagnosticsRejectMissingSubject(t *testing.T) {
+	f := newSIDOAuth2Fixture(t)
+	f.profileEdit = func(profile map[string]interface{}) { delete(profile, "sub") }
+	ctx, _ := f.begin(t, "synthetic-diagnostic")
+	var output bytes.Buffer
+	log := logrus.New()
+	log.SetFormatter(&logrus.JSONFormatter{})
+	log.SetOutput(&output)
+	ctx = context.WithValue(ctx, types.LoggerContextKey, logrus.NewEntry(log))
+	ctx = NewSourceIDDiagnosticContext(ctx, true)
+	cfg, err := f.s.getOIDCConfig(ctx)
+	require.NoError(t, err)
+	response, err := f.s.exchangeOIDCCode(ctx, cfg, "synthetic-diagnostic", cfg.RedirectURI)
+	require.NoError(t, err)
+	_, err = f.s.resolveOIDCUserInfo(ctx, cfg, response)
+	require.Error(t, err)
+	found := false
+	for _, line := range bytes.Split(output.Bytes(), []byte{'\n'}) {
+		var outer map[string]interface{}
+		if json.Unmarshal(line, &outer) != nil {
+			continue
+		}
+		message, _ := outer["msg"].(string)
+		var event struct {
+			Event string `json:"event"`
+			Stage string `json:"stage"`
+			Pass  bool   `json:"pass"`
+		}
+		if json.Unmarshal([]byte(message), &event) == nil && event.Event == "sourceid_stage" &&
+			event.Stage == "userinfo" {
+			found = true
+			require.False(t, event.Pass, "HTTP200 with no identity must not be reported as UserInfo PASS")
+		}
+	}
+	require.True(t, found)
+	require.NotContains(t, output.String(), "synthetic-access-token")
 }
