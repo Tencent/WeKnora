@@ -41,4 +41,9 @@ func TestSSRFDNSFailureRemainsRejectedAndDistinguishable(t *testing.T) {
 		require.ErrorIs(t, err, ErrSSRFRequestRejected)
 		require.NotErrorIs(t, err, ErrSSRFDNSVerificationUnavailable)
 	}
+	err := validateURLForSSRFWithLookup("https://synthetic.example:22/file", func(string) ([]net.IP, error) {
+		return nil, errors.New("synthetic DNS failure")
+	})
+	require.ErrorIs(t, err, ErrSSRFRequestRejected)
+	require.NotErrorIs(t, err, ErrSSRFDNSVerificationUnavailable, "known restricted port remains a policy refusal")
 }

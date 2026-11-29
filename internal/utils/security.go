@@ -1425,7 +1425,18 @@ func validateURLForSSRFWithLookup(rawURL string, lookup func(string) ([]net.IP, 
 	}
 
 	// Delegate to the full SSRF validation (uses the normalised URL).
-	if safe, reason := isSSRFSafeURLWithLookup(normalized, lookup); !safe {
+	// Distinguish inability to verify DNS from a verified policy violation.
+	// Neither condition authorizes the request or bypasses address checks.
+	dnsUnavailable := false
+	checkedLookup := func(host string) ([]net.IP, error) {
+		ips, lookupErr := lookup(host)
+		dnsUnavailable = lookupErr != nil || len(ips) == 0
+		return ips, lookupErr
+	}
+	if safe, reason := isSSRFSafeURLWithLookup(normalized, checkedLookup); !safe {
+		if dnsUnavailable && !restrictedPorts[parsed.Port()] {
+			return fmt.Errorf("%w: SSRF validation failed: %s", ErrSSRFDNSVerificationUnavailable, reason)
+		}
 		return fmt.Errorf("SSRF validation failed: %s", reason)
 	}
 	return nil

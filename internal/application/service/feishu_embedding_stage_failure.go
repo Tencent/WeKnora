@@ -9,6 +9,7 @@ import (
 	werrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/feishusafety"
 	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/Tencent/WeKnora/internal/utils"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -40,9 +41,16 @@ func classifySourceReparseProcessingFailure(
 		return local, permanent
 	}
 	var fence *repository.LegacyFenceError
-	if permanent || errors.Is(err, feishusafety.ErrClosed) ||
+	if errors.Is(err, feishusafety.ErrClosed) ||
 		errors.Is(err, types.ErrStaleSyncExecution) ||
 		errors.Is(err, types.ErrLegacySourceRestricted) || errors.As(err, &fence) {
+		return code, permanent
+	}
+	if errors.Is(err, utils.ErrSSRFRequestRejected) &&
+		errors.Is(err, utils.ErrSSRFDNSVerificationUnavailable) {
+		return werrors.ErrCodeSourceDNSVerificationUnavailable, false
+	}
+	if permanent {
 		return code, permanent
 	}
 	var stage interface{ SourceProcessingStage() string }
