@@ -57,7 +57,11 @@ class CapacityTests(unittest.TestCase):
                     Path(dest).write_bytes(b'abc')
             item=dict(name='samples-2026-11-28.jsonl',bytes=3,
                       sha256=__import__('hashlib').sha256(b'abc').hexdigest())
-            self.assertTrue(archive.pull(SFTP(),'/fixed',{'files':[item]},tmp)['verified'])
+            with patch.object(archive,'sync_directory',wraps=archive.sync_directory) as sync:
+                receipt=archive.pull(SFTP(),'/fixed',{'files':[item]},tmp)
+                self.assertTrue(receipt['verified'])
+                self.assertFalse(receipt['source_deleted'])
+                self.assertEqual(sync.call_count,2)
             Path(tmp,item['name']).write_bytes(b'bad')
             with self.assertRaises(ValueError):
                 archive.pull(SFTP(),'/fixed',{'files':[item]},tmp)

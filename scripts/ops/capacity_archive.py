@@ -13,6 +13,18 @@ import re
 SEGMENT = re.compile(r'(?:samples-\d{4}-\d{2}-\d{2}\.jsonl|catalog-\d{4}-\d{2}-\d{2}\.json)\Z')
 
 
+def sync_directory(path):
+    """Persist renames on POSIX. Windows stdlib provides no directory fsync."""
+    if os.name != 'posix':
+        return False
+    fd = os.open(str(path), os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    return True
+
+
 def digest(path):
     h = hashlib.sha256()
     with Path(path).open('rb') as f:
@@ -46,17 +58,24 @@ def pull(sftp, remote_state, manifest, destination):
             if tmp.stat().st_size != item['bytes'] or digest(tmp) != item['sha256']:
                 raise ValueError('archive_hash_mismatch')
             os.replace(tmp, path)
+            sync_directory(destination)
         if path.stat().st_size != item['bytes'] or digest(path) != item['sha256']:
             raise ValueError('existing_archive_hash_mismatch')
         completed.append(item)
     receipt = dict(version=1, source=remote_state, files=completed,
-                   verified=True, source_deleted=False)
+                   verified=True, source_deleted=False,
+                   directory_fsync_supported=os.name == 'posix')
     receipt_name = hashlib.sha256(json.dumps(receipt, sort_keys=True).encode()).hexdigest()
     receipt_path = destination / ('receipt-' + receipt_name + '.json')
-    with receipt_path.open('w', encoding='utf-8') as f:
+    receipt_tmp = receipt_path.with_name(receipt_path.name + '.tmp')
+    if receipt_tmp.is_symlink() or receipt_path.is_symlink():
+        raise ValueError('archive_symlink')
+    with receipt_tmp.open('w', encoding='utf-8') as f:
         json.dump(receipt, f, sort_keys=True)
         f.flush()
         os.fsync(f.fileno())
+    os.replace(receipt_tmp, receipt_path)
+    sync_directory(destination)
     return receipt
 
 

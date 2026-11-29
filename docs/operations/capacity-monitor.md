@@ -47,6 +47,8 @@ python3 /opt/knowhub-capacity/capacity_monitor.py manifest
 
 manifest 仅列出已封口的历史样本段和已完成的每日 catalog，附字节数和 SHA-256。运维使用现有已固定主机公钥的 SSH/SFTP 连接，从机外执行 `capacity_archive.pull(sftp, remote_state, manifest, destination)`。如归档目录仅 root 可读，必须通过现有受控 sudo 读取通道提供文件，不能放宽目录或引入新的远程 root 凭据。传输后本地 fsync、重新计算 SHA-256、原子落盘，再生成 `receipt-<hash>.json`；已有副本也必须重验。源文件不因归档成功而删除。由执行负责人为现有机外任务调度器接入每日 pull，并记录实际任务名称、首次执行时间和回执；仓库函数本身不代表已完成调度接入。
 
+POSIX 平台在归档文件和回执原子重命名后额外 fsync 目录。Windows 的 Python 标准库不支持目录 fsync，回执明确记录 `directory_fsync_supported=false`；文件 fsync 和哈希复核不表示目录项已具断电持久性，不能据此授权删除源文件。
+
 重复发布制品只能由发布/归档过程提供明确文件清单和已有哈希，不通过递归扫描发现。`duplicate_plan` 要求同时提供 current、validated_rollback、active_recovery 三类保护路径及机外已验证回执，只输出有同哈希保留副本的精确候选。保护目录内全部子项保留；无机外回执者保留。执行删除前必须重新验证源 SHA-256、当前所有引用和保留清单。此工具不执行 unlink，不做 `docker prune`，不能把候选列表称为已释放容量。
 
 ## 发布稳定性测试门槛
