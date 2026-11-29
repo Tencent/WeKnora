@@ -11,15 +11,24 @@ import (
 )
 
 func TestKnowledgeResponsesRetainDocumentClassification(t *testing.T) {
-	const document = `{"id":"doc","tag_id":"legacy","tags":[{"id":"tag-1","seq_id":7,"name":"Operations","color":"#0052d9"},{"id":"tag-2","name":"Reviewed"}],"custom_metadata":{"department":"support","approved":true,"external":{"id":"KB-42"}}}`
+	const document = `{
+        "id":"doc","tag_id":"legacy",
+        "tags":[{"id":"tag-1","seq_id":7,"name":"Operations","color":"#0052d9"},
+                {"id":"tag-2","name":"Reviewed"}],
+        "custom_metadata":{"department":"support","approved":true,"external":{"id":"KB-42"}}
+    }`
 	for _, operation := range []string{"get", "list", "batch"} {
 		t.Run(operation, func(t *testing.T) {
-			transport := tagTransport(func(req *http.Request) (*http.Response, error) {
+			transport := tagTransport(func(_ *http.Request) (*http.Response, error) {
 				data := document
 				if operation != "get" {
 					data = "[" + document + "]"
 				}
-				return &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{"success":true,"data":` + data + `,"total":1,"page":1,"page_size":20}`))}, nil
+				body := `{"success":true,"data":` + data + `,"total":1,"page":1,"page_size":20}`
+				return &http.Response{
+					StatusCode: http.StatusOK, Header: make(http.Header),
+					Body: io.NopCloser(strings.NewReader(body)),
+				}, nil
 			})
 			c := NewClient("https://example.test", WithTransport(transport))
 			ctx := context.Background()
