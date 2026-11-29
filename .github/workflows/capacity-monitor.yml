@@ -1,0 +1,21 @@
+name: Capacity monitor safety
+on:
+  pull_request:
+    paths: ['scripts/ops/capacity_*.py', 'scripts/ops/test_capacity_monitor.py', 'scripts/ops/systemd/knowhub-capacity.*', '.github/workflows/capacity-monitor.yml']
+  push:
+    branches: [main]
+    paths: ['scripts/ops/capacity_*.py', 'scripts/ops/test_capacity_monitor.py', 'scripts/ops/systemd/knowhub-capacity.*', '.github/workflows/capacity-monitor.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  safety:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover -s scripts/ops -p test_capacity_monitor.py -v
+      - run: |
+          sudo systemd-analyze verify scripts/ops/systemd/knowhub-capacity.service scripts/ops/systemd/knowhub-capacity.timer
