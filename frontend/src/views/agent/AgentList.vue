@@ -764,6 +764,7 @@ import { useUIStore } from '@/stores/ui'
 import ResourceCardAvatar from '@/components/ResourceCardAvatar.vue'
 import ResourceListToolbar from '@/components/ResourceListToolbar.vue'
 import { matchesResourceQuery } from '@/utils/resourceListSearch'
+import { useResourceSortPreference } from '../../composables/useResourceSortPreference'
 import ResourceSortControl from '@/components/ResourceSortControl.vue'
 import ResourceOriginBadge from '@/components/ResourceOriginBadge.vue'
 import { shouldShowResourceOriginBadge } from '@/utils/card-list-badge'
@@ -772,10 +773,8 @@ import { useListUrlState } from '@/composables/useListUrlState'
 import { useResourcePins } from '@/composables/useResourcePins'
 import { integrationSectionKey } from '@/config/settingsRoute'
 import {
-  DEFAULT_RESOURCE_SORT,
   sortResourcesWithinGroups,
   type ResourceSortAccessors,
-  type ResourceSortValue,
 } from '@/utils/resourceSorting'
 
 const { t } = useI18n()
@@ -788,7 +787,7 @@ const uiStore = useUIStore()
 const orgStore = useOrganizationStore()
 const chatResources = useChatResourcesStore()
 const { loaded: modelsReadyLoaded, isReadyForAgent } = useTenantModelReadiness()
-const selectedResourceSort = ref<ResourceSortValue>(DEFAULT_RESOURCE_SORT)
+const selectedResourceSort = useResourceSortPreference(authStore, 'agent')
 
 interface AgentWithUI extends CustomAgent {
   showMore?: boolean
