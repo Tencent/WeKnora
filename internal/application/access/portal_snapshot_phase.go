@@ -17,9 +17,11 @@ type portalSnapshotEntry struct {
 }
 
 type portalSnapshotPhase struct {
-	mu      sync.Mutex
-	entries map[portalSnapshotIdentity]*portalSnapshotEntry
-	bytes   int
+	mu           sync.Mutex
+	entries      map[portalSnapshotIdentity]*portalSnapshotEntry
+	bytes        int
+	factsEnabled bool
+	facts        map[portalReadFactIdentity]*portalReadFactEntry
 }
 
 type portalSnapshotIdentity struct {
@@ -37,15 +39,22 @@ func WithPortalSnapshotReads(ctx context.Context) context.Context {
 	if phase, _ := ctx.Value(portalSnapshotPhaseKey{}).(*portalSnapshotPhase); phase != nil {
 		return ctx
 	}
-	return context.WithValue(ctx, portalSnapshotPhaseKey{}, &portalSnapshotPhase{
+	phase := &portalSnapshotPhase{
 		entries: make(map[portalSnapshotIdentity]*portalSnapshotEntry),
-	})
+	}
+	phase.factsEnabled, _ = ctx.Value(portalReadFactReuseKey{}).(bool)
+	ctx = context.WithValue(ctx, portalSnapshotPhaseKey{}, phase)
+	if phase.factsEnabled {
+		ctx = types.WithPrivateKBOwnerReadFactLoader(ctx, phase.privateOwner)
+	}
+	return ctx
 }
 
 // WithoutPortalSnapshotReads forces fresh credential, publication, source and
 // document-version reads. The inherited phase is never mutated or extended.
 func WithoutPortalSnapshotReads(ctx context.Context) context.Context {
-	return context.WithValue(ctx, portalSnapshotPhaseKey{}, (*portalSnapshotPhase)(nil))
+	ctx = context.WithValue(ctx, portalSnapshotPhaseKey{}, (*portalSnapshotPhase)(nil))
+	return types.WithPrivateKBOwnerReadFactLoader(ctx, nil)
 }
 
 // ReadPortalSnapshot merges identical in-flight policy reads and returns owned

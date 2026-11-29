@@ -520,6 +520,9 @@ func (s *PortalMCPKnowledge) Search(
 	query, mode string,
 	limit int,
 ) (*PortalMCPSearchResult, error) {
+	if mode == "" || mode == "hybrid" {
+		ctx = access.WithoutPortalSnapshotReads(access.WithDefaultPortalReadFactReuse(ctx))
+	}
 	return s.search(ctx, ids, query, mode, limit, nil)
 }
 

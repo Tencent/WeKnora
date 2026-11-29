@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+
 	"github.com/Tencent/WeKnora/internal/application/access"
 	"github.com/Tencent/WeKnora/internal/types"
 	"gorm.io/gorm"
@@ -16,13 +17,19 @@ type KnowHubPersonalUserVerifier struct{ DB *gorm.DB }
 func (v *KnowHubPersonalUserVerifier) IsEnterpriseEmployee(ctx context.Context, user string) (bool, error) {
 	p, ok := ctx.Value(types.PrincipalContextKey).(types.Principal)
 	scope, keyed := types.TenantAPIKeyScopeFromContext(ctx)
-	if v == nil || v.DB == nil || !ok || p.Type != types.PrincipalWebUser || p.ID == "" || p.ID != user || types.CallerFromContext(ctx).UserID != user || !keyed || scope.KeyID == 0 || scope.ScopeType != types.APIKeyScopeUserMCP || scope.FullAccess {
+	if v == nil || v.DB == nil || !ok || p.Type != types.PrincipalWebUser || p.ID == "" || p.ID != user ||
+		types.CallerFromContext(ctx).UserID != user || !keyed || scope.KeyID == 0 ||
+		scope.ScopeType != types.APIKeyScopeUserMCP || scope.FullAccess {
 		return false, access.ErrForbidden
 	}
-	var count int64
-	err := v.DB.WithContext(ctx).Table("users").Where("id=? AND is_active=true AND deleted_at IS NULL", user).Count(&count).Error
+	active, err := access.ReadPortalAccountActive(ctx, v.DB.ConnPool, user, func() (bool, error) {
+		var count int64
+		err := v.DB.WithContext(ctx).Table("users").
+			Where("id=? AND is_active=true AND deleted_at IS NULL", user).Count(&count).Error
+		return count == 1, err
+	})
 	if err != nil {
 		return false, access.ErrForbidden
 	}
-	return count == 1, nil
+	return active, nil
 }
