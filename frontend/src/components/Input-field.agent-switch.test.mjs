@@ -36,6 +36,24 @@ test('composer shortcuts queue Enter, inject drafts, and promote the first queue
   assert.equal(promotes.length, 1, 'IME confirmation must not promote a message')
 })
 
+test('failed first-question validation leaves the composer draft and attachments ready for retry', async t => {
+  const code = inputField.slice(inputField.indexOf('const createSession = async'), inputField.indexOf('const updateAgentModeDropdownPosition'))
+  const query = ref('My draft question')
+  const uploadedAttachments = ref([{ id: 'doc', status: 'completed' }])
+  const beforeSend = t.mock.fn(async () => false)
+  const emit = t.mock.fn()
+  const send = vm.runInNewContext(ts.transpile(`${code}\ncreateSession`), {
+    props: { beforeSend }, query, uploadedAttachments, uploadedImages: ref([]),
+    chatResources: { isLoaded: () => true }, emit,
+    clearvalue: () => { query.value = '' },
+  })
+  await send(query.value)
+  assert.equal(beforeSend.mock.callCount(), 1)
+  assert.equal(emit.mock.callCount(), 0)
+  assert.equal(query.value, 'My draft question')
+  assert.equal(uploadedAttachments.value[0].id, 'doc')
+})
+
 test('selecting an agent leaves web search off until the user enables it', () => {
   const selectAgentStart = settingsStore.indexOf('selectAgent(agentId: string')
   const getSelectedAgentStart = settingsStore.indexOf('getSelectedAgentId()', selectAgentStart)

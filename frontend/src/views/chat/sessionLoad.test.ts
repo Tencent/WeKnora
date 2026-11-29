@@ -66,7 +66,7 @@ function fixture(
     usemenuStore: { firstChatDrafts: new Map() },
     cloneSettings: structuredClone,
     batchQueryKnowledge: options.files,
-    listKnowledgeTags: options.tags,
+    validateKnowledgeTags: options.tags,
     uploadTemporaryAttachment: async (_id: string, file: { name: string }) => ({ data: { id: file.name, status: 'completed' } }),
     fileToBase64: async () => 'data:image/png;base64,AA==',
     quickChatEntry: ref(null),
@@ -707,9 +707,10 @@ test('first Quick Answer only admits files and tags still belonging to the bound
       assert.deepEqual(new URLSearchParams(query).getAll('ids'), ['scoped-file'])
       return { data: [{ id: 'scoped-file', knowledge_base_id: fileOwner }] }
     },
-    tags: async (kb, params) => {
+    tags: async (kb, ids) => {
       assert.equal(kb, 'scoped-kb')
-      return { data: { total: 51, data: [{ id: params.page === 1 ? 'older-tag' : tagId }] } }
+      assert.deepEqual(ids, ['scoped-tag'])
+      return { data: ids.includes(tagId) }
     },
   })
   await f.page.loadSessionAndHydrate('A')
@@ -724,11 +725,40 @@ test('first Quick Answer only admits files and tags still belonging to the bound
   assert.equal(await f.page.validateQuickChatBeforeSend(), false)
   assert.equal(f.context.quickChatEntry.value.error, 'knowledgeList.quickChat.referenceOutsideScope')
 
+  assert.deepEqual(settings.selectedFiles, ['scoped-file'])
+  assert.equal(settings.selectedTags[0].id, 'scoped-tag')
   tagId = 'scoped-tag'
   assert.equal(await f.page.validateQuickChatBeforeSend(), true)
   assert.equal(f.context.quickChatEntry.value.error, '')
 })
 
+
+test('first-question tag validation deduplicates batches and preserves the draft for retry', async () => {
+  const ids = Array.from({ length: 101 }, (_, i) => `tag-${i}`)
+  const batches: string[][] = []
+  let offline = true
+  const f = fixture({
+    quickChatKb: 'kb',
+    session: async id => ({ data: { id } }),
+    tags: async (_kb, selected) => {
+      batches.push(selected)
+      if (offline && selected.includes('tag-100')) throw new Error('unavailable')
+      return { data: true }
+    },
+  })
+  await f.page.loadSessionAndHydrate('A')
+  const settings = f.context.useSettingsStoreInstance.settings
+  const tags = [...ids, ids[0]].map(id => ({ id, kbId: 'kb', name: id }))
+  settings.selectedTags = tags
+  f.context.firstQuery.value = 'draft question'
+  assert.equal(await f.page.validateQuickChatBeforeSend(), false)
+  assert.deepEqual(batches, [ids.slice(0, 100), ids.slice(100)])
+  assert.equal(f.context.quickChatEntry.value.error, 'knowledgeList.quickChat.retry')
+  assert.equal(f.context.firstQuery.value, 'draft question')
+  assert.deepEqual(settings.selectedTags, tags)
+  offline = false
+  assert.equal(await f.page.validateQuickChatBeforeSend(), true)
+})
 
 test('quick use hydrates the exact shared source and replaces it when opening a local Agent', async () => {
   const accepted = new Set<string>()

@@ -13956,6 +13956,18 @@ definitions:
       sort_order:
         type: integer
     type: object
+  internal_handler.ValidateTagsRequest:
+    properties:
+      ids:
+        items:
+          type: string
+        maxItems: 100
+        minItems: 1
+        type: array
+        uniqueItems: true
+    required:
+    - ids
+    type: object
   internal_handler.ValidateTokenResponse:
     properties:
       message:
@@ -21246,6 +21258,40 @@ paths:
         target: knowledge_base.get
       x-agent-hint: Renames a tag. tag_id comes from knowledge_base.list_tags. A field
         left out is kept.
+  /knowledge-bases/{id}/tags/validate:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Knowledge base ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Selected tag IDs
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handler.ValidateTagsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  type: boolean
+              type: object
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: Validate tag membership in a knowledge base
+      tags:
+      - 标签管理
   /knowledge-bases/copy:
     post:
       consumes:

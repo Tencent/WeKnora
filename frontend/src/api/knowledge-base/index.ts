@@ -745,6 +745,10 @@ export function listKnowledgeTags(
   return get(`/api/v1/knowledge-bases/${kbId}/tags${query}`);
 }
 
+export function validateKnowledgeTags(kbId: string, ids: string[]) {
+  return post<{ data: boolean }>(`/api/v1/knowledge-bases/${kbId}/tags/validate`, { ids })
+}
+
 export function createKnowledgeBaseTag(
   kbId: string,
   data: { name: string; color?: string; sort_order?: number },

@@ -279,7 +279,7 @@ import { useAgentQuickUse } from '@/composables/useAgentQuickUse';
 import { agentChatRoute } from '@/utils/agentQuickUse';
 import { isAgentStreamAgentId } from '@/utils/agent-mode';
 import { cloneSettings } from '@/stores/settingsStorage';
-import { batchQueryKnowledge, getKnowledgeBaseById, listKnowledgeTags } from '@/api/knowledge-base';
+import { batchQueryKnowledge, getKnowledgeBaseById, validateKnowledgeTags } from '@/api/knowledge-base';
 import { isKbModelReady, useChatResourcesStore } from '@/stores/chatResources';
 import { useAuthStore } from '@/stores/auth';
 import { BUILTIN_QUICK_ANSWER_ID } from '@/api/agent';
@@ -536,16 +536,12 @@ function quickChatHasSelectedScope(entry) {
 
 async function quickChatTagsBelongToKnowledgeBase(kbId, tags) {
     if (tags.some(tag => tag.kbId !== kbId)) return false;
-    const remaining = new Set(tags.map(tag => tag.id));
-    const pageSize = 50;
-    for (let page = 1; remaining.size; page++) {
-        const response = await listKnowledgeTags(kbId, { page, page_size: pageSize });
-        const result = response?.data;
-        if (!Array.isArray(result?.data)) return false;
-        for (const tag of result.data) remaining.delete(tag.id);
-        if (!result.data.length || page * pageSize >= result.total) break;
+    const ids = [...new Set(tags.map(tag => tag.id))];
+    for (let start = 0; start < ids.length; start += 100) {
+        const response = await validateKnowledgeTags(kbId, ids.slice(start, start + 100));
+        if (response?.data !== true) return false;
     }
-    return remaining.size === 0;
+    return true;
 }
 
 async function validateQuickChatBeforeSend() {
