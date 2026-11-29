@@ -33,7 +33,7 @@ func TestPersonalPublishedChunkLookupErrors(t *testing.T) {
 						expected = types.ErrLegacySourceRestricted
 					}
 					require.NoError(t, f.DB.Callback().Query().Before("gorm:query").Register(
-						"chunk-error-fixture", func(db *gorm.DB) { db.AddError(expected) },
+						"chunk-error-fixture", func(db *gorm.DB) { _ = db.AddError(expected) },
 					))
 				}
 				var row *types.Chunk
