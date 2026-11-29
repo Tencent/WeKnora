@@ -190,6 +190,14 @@ func TestSourceIDVerifiedEmailBrowserBusinessLogin(t *testing.T) {
 	}
 }
 
+func TestSourceIDOAuth2UserInfoAccessOnlyHTTP(t *testing.T) {
+	runSourceIDLocalBusinessLoginScope(t, true, false, "oauth2:verified:contributor", true)
+}
+
+func TestSourceIDOAuth2UserInfoBrowserBusinessLogin(t *testing.T) {
+	runSourceIDLocalBusinessLoginScope(t, true, true, "oauth2:verified:contributor", true)
+}
+
 func TestSourceIDVerifiedEmailPolicyChangeHTTP(t *testing.T) {
 	for _, change := range []string{"email", "binding", "mode", "inactive", "expiry"} {
 		t.Run(change, func(t *testing.T) {
@@ -214,6 +222,8 @@ func runSourceIDLocalBusinessLoginScope(
 	role string,
 	enterprise bool,
 ) {
+	oauth2 := strings.HasPrefix(role, "oauth2:")
+	role = strings.TrimPrefix(role, "oauth2:")
 	verified := strings.HasPrefix(role, "verified:")
 	role = strings.TrimPrefix(role, "verified:")
 	policyChange := ""
@@ -370,6 +380,13 @@ func runSourceIDLocalBusinessLoginScope(
 			"openid",
 		}, RedirectURI: "http://knowhub.ruijie.com.cn/api/v1/auth/oidc/callback", ProviderDisplayName: "OA",
 	}
+	if oauth2 {
+		cfg.IssuerURL = config.SourceIDPinnedIssuer
+		cfg.SourceIDValidationStrategy = config.SourceIDOAuth2UserInfoValidation
+		cfg.SourceIDOAuth2UserInfoConfirmed = true
+		cfg.SourceIDOAuth2UserInfoPolicyRef = "synthetic-explicit-oauth2-profile"
+		cfg.SourceIDTLSUserInfoExpiresAt = time.Now().Add(-time.Hour).Format(time.RFC3339)
+	}
 	if ordinary {
 		cfg.SourceIDAdmissionMode = "oidc_sso_approved"
 		cfg.SourceIDSSOPolicyConfirmed = true
@@ -454,7 +471,19 @@ func runSourceIDLocalBusinessLoginScope(
 		}
 	}
 	mock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
+		w.Header().Set("Content-Type", "application/json")
+		path := r.URL.Path
+		if oauth2 {
+			switch path {
+			case "/oidc/authorize":
+				path = "/authorize"
+			case "/oidc/accessToken":
+				path = "/token"
+			case "/oidc/profile":
+				path = "/userinfo"
+			}
+		}
+		switch path {
 		case "/authorize":
 			q := r.URL.Query()
 			if ordinary {
@@ -491,6 +520,13 @@ func runSourceIDLocalBusinessLoginScope(
 			if r.Form.Get("redirect_uri") != cfg.RedirectURI || r.Form.Get("code_verifier") != "" ||
 				r.Form.Get("client_secret") != "" {
 				w.WriteHeader(400)
+				return
+			}
+			if oauth2 {
+				_ = json.NewEncoder(w).Encode(map[string]interface{}{
+					"access_token": "synthetic-sid-access", "token_type": "Bearer", "expires_in": 60,
+					"id_token": "forged-id-token-is-not-identity",
+				})
 				return
 			}
 			claims := jwt.MapClaims{
@@ -536,6 +572,10 @@ func runSourceIDLocalBusinessLoginScope(
 					},
 				})
 		case "/userinfo":
+			if oauth2 && r.Header.Get("Authorization") != "Bearer synthetic-sid-access" {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
 			_ = json.NewEncoder(w).
 				Encode(map[string]interface{}{
 					"sub": "synthetic-sub",
@@ -553,19 +593,28 @@ func runSourceIDLocalBusinessLoginScope(
 	cfg.TokenEndpoint = mock.URL + "/token"
 	cfg.JwksURI = mock.URL + "/jwks"
 	cfg.UserInfoEndpoint = mock.URL + "/userinfo"
+	var protocolClient *http.Client
+	if oauth2 {
+		cfg.AuthorizationEndpoint = config.SourceIDPinnedIssuer + "/oidc/authorize"
+		cfg.TokenEndpoint = config.SourceIDPinnedIssuer + "/oidc/accessToken"
+		cfg.UserInfoEndpoint = config.SourceIDPinnedIssuer + "/oidc/profile"
+		cfg.JwksURI = ""
+		protocolClient = sourceIDOAuth2TestHTTPClient(t, mock.Config.Handler)
+	}
 	appCfg := &config.Config{
 		OIDCAuth: cfg,
 		Auth:     &config.AuthConfig{RegistrationMode: "invite_only"},
 		Tenant:   &config.TenantConfig{EnableCrossTenantAccess: true},
 	}
 	tenants := localBrowserTenants{}
-	users := service.NewUserService(
+	users := service.NewUserServiceWithOIDCClient(
 		appCfg,
 		apprepo.NewUserRepository(db),
 		apprepo.NewAuthTokenRepository(db),
 		tenants,
 		localBrowserMembers{db: db},
 		nil,
+		protocolClient,
 	)
 	h := NewAuthHandler(appCfg, users, tenants, nil, nil)
 	gin.SetMode(gin.TestMode)
@@ -613,6 +662,10 @@ func runSourceIDLocalBusinessLoginScope(
 	require.NoError(t, json.Unmarshal(start.Body.Bytes(), &authorization))
 	sidClient := &http.Client{
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	if oauth2 {
+		*sidClient = *protocolClient
+		sidClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	}
 	approved, err := sidClient.Get(authorization.AuthorizationURL)
 	require.NoError(t, err)
@@ -776,6 +829,9 @@ func runSourceIDLocalBusinessLoginScope(
 	cmd.WaitDelay = 5 * time.Second
 	cmd.Dir = filepath.Join(root, "frontend")
 	cmd.Env = append(os.Environ(), "SOURCEID_E2E_BACKEND="+app.URL, "SOURCEID_E2E_MOCK="+mock.URL)
+	if oauth2 {
+		cmd.Env = append(cmd.Env, "SOURCEID_E2E_OAUTH2=1")
+	}
 	expectedRole := "contributor"
 	if role == "viewer" || role == "owner" {
 		expectedRole = role

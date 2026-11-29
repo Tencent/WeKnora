@@ -42,10 +42,12 @@ type sidTLSReceipt struct {
 	idHash, accessHash [32]byte
 	codeHash           string
 	used               atomic.Bool
+	accessExpires      time.Time
 }
 
 func sidTLSUserInfoMode(c *config.OIDCAuthConfig) bool {
-	return c != nil && c.EffectiveSourceIDValidationStrategy() == config.SourceIDTLSUserInfoValidation
+	return c != nil && (c.EffectiveSourceIDValidationStrategy() == config.SourceIDTLSUserInfoValidation ||
+		sidOAuth2UserInfoMode(c))
 }
 
 func sidTLSConfigurationBinding(c *config.OIDCAuthConfig) [32]byte {
@@ -58,6 +60,7 @@ func sidTLSConfigurationBinding(c *config.OIDCAuthConfig) [32]byte {
 		c.ClientAuthMethod, c.SourceIDBasicEncoding, c.UserInfoTransport, c.SourceIDClaimsSource,
 		c.SourceIDTLSUserInfoApprovalRef, c.SourceIDTLSUserInfoExpiresAt,
 		c.SourceIDTLSUserInfoLifecycle, c.SourceIDTLSUserInfoTestInstance,
+		c.SourceIDOAuth2UserInfoConfirmed, c.SourceIDOAuth2UserInfoPolicyRef,
 		c.SourceIDForceReauthPromptLogin,
 		c.PKCEEnable,
 		c.UserInfoMapping,
@@ -70,7 +73,10 @@ func sidTLSConfigurationBinding(c *config.OIDCAuthConfig) [32]byte {
 }
 
 func validateSIDTLSResolved(c *config.OIDCAuthConfig) error {
-	if err := c.ValidateSIDTLSUserInfoPolicy(); err != nil {
+	if !sidTLSUserInfoMode(c) {
+		return errors.New("SID trusted code exchange mode required")
+	}
+	if err := c.ValidateSourceIDValidationStrategy(); err != nil {
 		return err
 	}
 	if c.AuthorizationEndpoint != config.SourceIDPinnedIssuer+"/oidc/authorize" ||
@@ -118,6 +124,7 @@ func (s *userService) prepareSIDTLSAuthorization(
 type sidTLSResponseGuard struct {
 	base            http.RoundTripper
 	endpoint, phase string
+	strategy        string
 }
 
 func (g *sidTLSResponseGuard) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -132,14 +139,14 @@ func (g *sidTLSResponseGuard) RoundTrip(req *http.Request) (*http.Response, erro
 	req.Close = true
 	resp, err := g.base.RoundTrip(req)
 	if err != nil {
-		sidTLSAudit(req.Context(), g.phase, nil, false)
+		sidTLSAudit(req.Context(), g.strategy, g.phase, nil, false)
 		return nil, errors.New("SID trusted TLS request failed")
 	}
 	reject := func() (*http.Response, error) {
 		if resp != nil && resp.Body != nil {
 			_ = resp.Body.Close()
 		}
-		sidTLSAudit(req.Context(), g.phase, resp, false)
+		sidTLSAudit(req.Context(), g.strategy, g.phase, resp, false)
 		return nil, errors.New("SID trusted TLS response rejected")
 	}
 	if resp == nil || resp.Body == nil || resp.StatusCode != http.StatusOK || resp.Request == nil ||
@@ -165,11 +172,11 @@ func (g *sidTLSResponseGuard) RoundTrip(req *http.Request) (*http.Response, erro
 	}
 	resp.Body = io.NopCloser(bytes.NewReader(body))
 	resp.ContentLength = int64(len(body))
-	sidTLSAudit(req.Context(), g.phase, resp, true)
+	sidTLSAudit(req.Context(), g.strategy, g.phase, resp, true)
 	return resp, nil
 }
 
-func sidTLSAudit(ctx context.Context, phase string, resp *http.Response, pass bool) {
+func sidTLSAudit(ctx context.Context, strategy, phase string, resp *http.Response, pass bool) {
 	entry, ok := ctx.Value(sourceIDDiagnosticKey{}).(sourceIDDiagnosticContext)
 	if !ok {
 		return
@@ -185,7 +192,7 @@ func sidTLSAudit(ctx context.Context, phase string, resp *http.Response, pass bo
 		Phase      string `json:"phase"`
 		Pass       bool   `json:"pass"`
 		TLSVersion uint16 `json:"tls_version"`
-	}{"sourceid_tls_origin", entry.ID, config.SourceIDTLSUserInfoValidation, phase, pass, version})
+	}{"sourceid_tls_origin", entry.ID, strategy, phase, pass, version})
 	sourceIDEmitTokenDiagnostic(ctx, data)
 }
 
@@ -216,7 +223,13 @@ func (s *userService) sidTLSHTTPClient(endpoint, phase string) (*http.Client, er
 	copyClient.Jar = nil
 	copyClient.Timeout = 30 * time.Second
 	copyClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	copyClient.Transport = &sidTLSResponseGuard{base: base.Transport, endpoint: endpoint, phase: phase}
+	strategy := config.SourceIDTLSUserInfoValidation
+	if s.config != nil && s.config.OIDCAuth != nil && sidOAuth2UserInfoMode(s.config.OIDCAuth) {
+		strategy = config.SourceIDOAuth2UserInfoValidation
+	}
+	copyClient.Transport = &sidTLSResponseGuard{
+		base: base.Transport, endpoint: endpoint, phase: phase, strategy: strategy,
+	}
 	return &copyClient, nil
 }
 
@@ -310,6 +323,9 @@ func (s *userService) exchangeSIDTLSCode(
 	if _, present := data["error"]; present {
 		return nil, errors.New("SID Token response contains error")
 	}
+	if sidOAuth2UserInfoMode(c) {
+		return sidOAuth2TokenResponse(data, tx)
+	}
 	access, aok := data["access_token"].(string)
 	id, iok := data["id_token"].(string)
 	kind, kok := data["token_type"].(string)
@@ -346,6 +362,9 @@ func (s *userService) checkSIDTLSReceipt(
 		r.sidTLSProof.idHash != sha256.Sum256([]byte(r.IDToken)) ||
 		r.sidTLSProof.accessHash != sha256.Sum256([]byte(r.AccessToken)) {
 		return nil, errors.New("SID Token lacks current trusted exchange provenance")
+	}
+	if sidOAuth2UserInfoMode(c) && !time.Now().Before(r.sidTLSProof.accessExpires) {
+		return nil, errors.New("SID OAuth2 access token exchange expired")
 	}
 	nonce, _ := ctx.Value(oidcNonceKey).(string)
 	if nonce == "" || nonce != tx.nonce {
@@ -487,6 +506,9 @@ func (s *userService) resolveSIDTLSUserInfo(
 	c *config.OIDCAuthConfig,
 	r *oidcTokenResponse,
 ) (*types.OIDCUserInfo, error) {
+	if sidOAuth2UserInfoMode(c) {
+		return s.resolveSIDOAuth2UserInfo(ctx, c, r)
+	}
 	tx, err := s.checkSIDTLSReceipt(ctx, c, r, true)
 	if err != nil {
 		return nil, err

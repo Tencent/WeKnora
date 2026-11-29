@@ -123,6 +123,22 @@ func NewUserService(
 	memberService interfaces.TenantMemberService,
 	systemSettingSvc interfaces.SystemSettingService,
 ) interfaces.UserService {
+	return NewUserServiceWithOIDCClient(
+		configInfo, userRepo, tokenRepo, tenantService, memberService, systemSettingSvc, nil,
+	)
+}
+
+// NewUserServiceWithOIDCClient supplies an explicit protocol transport dependency.
+// SID's endpoint, normal TLS and response-provenance checks still apply to it.
+func NewUserServiceWithOIDCClient(
+	configInfo *config.Config,
+	userRepo interfaces.UserRepository,
+	tokenRepo interfaces.AuthTokenRepository,
+	tenantService interfaces.TenantService,
+	memberService interfaces.TenantMemberService,
+	systemSettingSvc interfaces.SystemSettingService,
+	client *http.Client,
+) interfaces.UserService {
 	return &userService{
 		userRepo:         userRepo,
 		tokenRepo:        tokenRepo,
@@ -130,6 +146,7 @@ func NewUserService(
 		memberService:    memberService,
 		config:           configInfo,
 		systemSettingSvc: systemSettingSvc,
+		protocolClient:   client,
 	}
 }
 
