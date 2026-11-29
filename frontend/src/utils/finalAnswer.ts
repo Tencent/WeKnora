@@ -98,3 +98,61 @@ export function thinkingEqualsAnswer(thinking: string, answer: string): boolean 
   if (!a || !b) return false;
   return a === b;
 }
+
+/** A thinking-like timeline event: a streaming `thinking` event or a
+ * `thinking` tool call. */
+export type ThinkingLikeEvent = {
+  type: string;
+  event_id?: string;
+  tool_call_id?: string;
+  tool_name?: string;
+  title?: string;
+  content?: string;
+  tool_data?: { thought?: string };
+  output?: string;
+};
+
+/** The id under which a thinking-like event is hidden, if it has one. */
+export function thinkingEventHideId(event: ThinkingLikeEvent): string | undefined {
+  if (event.type === 'thinking') return event.event_id || undefined;
+  if (event.type === 'tool_call' && event.tool_name === 'thinking') {
+    return event.tool_call_id || undefined;
+  }
+  return undefined;
+}
+
+/** The reasoning text carried by a thinking-like event. */
+export function thinkingEventContent(event: ThinkingLikeEvent): string {
+  if (event.type === 'thinking') return event.content || '';
+  if (event.type === 'tool_call' && event.tool_name === 'thinking') {
+    return event.tool_data?.thought || event.output || '';
+  }
+  return '';
+}
+
+/**
+ * Ids of thinking-like events whose content duplicates the final answer
+ * (issue #670). Covers streaming `thinking` events and `thinking` tool
+ * calls alike: a model that writes its conclusion into the thinking tool
+ * and then repeats it as the answer must not show the same text twice.
+ * Title-only cards (a relocated preamble) match on the title; cards that
+ * still carry a distinct reasoning body stay visible.
+ */
+export function collectDuplicateThinkingIds(
+  events: ThinkingLikeEvent[],
+  answerContent: string,
+  alreadyHidden: ReadonlySet<string> = new Set(),
+): Set<string> {
+  const hidden = new Set<string>();
+  if (!answerContent || !answerContent.trim()) return hidden;
+  for (const event of events) {
+    const id = thinkingEventHideId(event);
+    if (!id || alreadyHidden.has(id)) continue;
+    const content = thinkingEventContent(event);
+    const bodyMatches = Boolean(content) && thinkingEqualsAnswer(content, answerContent);
+    const titleOnlyMatches = Boolean(event.title) && !(content && content.trim()) &&
+      thinkingEqualsAnswer(event.title as string, answerContent);
+    if (bodyMatches || titleOnlyMatches) hidden.add(id);
+  }
+  return hidden;
+}
