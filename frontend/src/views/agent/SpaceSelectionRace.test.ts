@@ -28,6 +28,7 @@ function commonDeps(scopeRef: vue.Ref<string>) {
     '@/stores/settings': { useSettingsStore: () => ({}) },
     '@/stores/menu': { useMenuStore: () => ({}) },
     '@/stores/assistant': { useAssistantStore: () => ({}) },
+    '@/composables/useResourceChatNavigation': { useResourceChatNavigation: () => ({}) },
     '@/composables/useAssistantPageContext': { useAssistantPageContext() {} },
     '@/composables/useTenantModelReadiness': {
       useTenantModelReadiness: () => ({
@@ -85,7 +86,10 @@ async function agentSetup(t: TestContext, initialScope = 'mine') {
   const page = f.component(new URL('./AgentList.vue', import.meta.url), {
     ...commonDeps(scope),
     '@/api/agent': { deleteAgent: async () => {}, copyAgent: async () => {} },
-    '@/api/chat/index': { createSessions: async () => ({}) },
+    '@/composables/useResourceChatLaunch': { useResourceChatLaunch: () => ({}) },
+    '@/composables/useAgentQuickUse': { useAgentQuickUse: () => () => {} },
+    '@/composables/useKnowledgeBaseQuickChat': {},
+    '@/utils/agentQuickUse': {},
     '@/api/organization': {
       setSharedAgentDisabledByMe: async () => ({}),
       listOrganizationSharedAgents,

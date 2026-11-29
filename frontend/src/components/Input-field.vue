@@ -173,21 +173,88 @@ const showAgentModeSelector = ref(false);
 const agentModeButtonRef = ref<HTMLElement>();
 const agentModeDropdownStyle = ref<Record<string, string>>({});
 
+const props = defineProps({
+  compact: {
+    type: Boolean,
+    default: false
+  },
+  autoFocus: {
+    type: Boolean,
+    default: false
+  },
+  isReplying: {
+    type: Boolean,
+    required: false
+  },
+  composerLocked: {
+    type: Boolean,
+    default: false
+  },
+  initialQuickChat: Boolean,
+  initialAgentSelection: Boolean,
+  entryAgent: Object as PropType<CustomAgent>,
+  initialKnowledgeBase: Object as PropType<BrowserKnowledgeBase & { type?: 'document' | 'faq' }>,
+  beforeSend: Function as PropType<() => Promise<boolean>>,
+  sessionId: {
+    type: String,
+    required: false
+  },
+  assistantMessageId: {
+    type: String,
+    required: false
+  },
+  embeddedMode: {
+    type: Boolean,
+    default: false
+  },
+  // Embedded only: the host owns the model choice (v-model:model-id) so the
+  // main chat's pick is neither read nor overwritten. '' follows
+  // defaultModelId.
+  modelId: {
+    type: String,
+    default: ''
+  },
+  // Embedded only: the model used while modelId is empty, normally the open
+  // knowledge base's chat model. Falls back to the first available model.
+  defaultModelId: {
+    type: String,
+    default: ''
+  },
+  queuedSteers: {
+    type: Array as PropType<SteerQueueItem[]>,
+    default: () => []
+  },
+  // Only agent turns have a loop that can take a mid-run message. In a
+  // quick-answer session the composer keeps its old behaviour: Stop is the
+  // only action while a reply is streaming.
+  canSteer: {
+    type: Boolean,
+    default: false
+  }
+});
+
 const selectedAgentId = computed({
   get: () => settingsStore.selectedAgentId || BUILTIN_QUICK_ANSWER_ID,
   set: (val: string) => settingsStore.selectAgent(val)
 });
 const selectedAgent = computed(() => {
+  if (props.initialAgentSelection && props.entryAgent) return props.entryAgent;
   // When a shared-agent source tenant is set, resolve from sharedAgents FIRST.
   // Builtin agents (e.g. builtin-smart-reasoning) use the same constant ID across
   // tenants, so falling back to agents.value first would incorrectly return the
   // current tenant's own builtin instead of the shared one.
   const sourceTenantId = settingsStore.selectedAgentSourceTenantId;
-  if (sourceTenantId && orgStore.sharedAgents?.length) {
-    const shared = orgStore.sharedAgents.find(
+  if (sourceTenantId) {
+    const shared = orgStore.sharedAgents?.find(
       s => s.agent.id === selectedAgentId.value && String(s.source_tenant_id) === sourceTenantId
     );
-    if (shared?.agent) return shared.agent as CustomAgent;
+    if (shared?.agent) return shared.agent;
+    return {
+      id: selectedAgentId.value,
+      name: t('agent.quickUse.unavailable'),
+      is_builtin: false,
+      config: {},
+    } as CustomAgent;
   }
   const mine = agents.value.find(a => a.id === selectedAgentId.value);
   if (mine) return mine;
@@ -635,63 +702,7 @@ const sharedAgentOrgName = computed(() => {
   return shared?.org_name || shared?.shared_by_username || '';
 });
 
-const props = defineProps({
-  compact: {
-    type: Boolean,
-    default: false
-  },
-  autoFocus: {
-    type: Boolean,
-    default: false
-  },
-  isReplying: {
-    type: Boolean,
-    required: false
-  },
-  composerLocked: {
-    type: Boolean,
-    default: false
-  },
-  initialQuickChat: Boolean,
-  initialKnowledgeBase: Object as PropType<BrowserKnowledgeBase & { type?: 'document' | 'faq' }>,
-  beforeSend: Function as PropType<() => Promise<boolean>>,
-  sessionId: {
-    type: String,
-    required: false
-  },
-  assistantMessageId: {
-    type: String,
-    required: false
-  },
-  embeddedMode: {
-    type: Boolean,
-    default: false
-  },
-  // Embedded only: the host owns the model choice (v-model:model-id) so the
-  // main chat's pick is neither read nor overwritten. '' follows
-  // defaultModelId.
-  modelId: {
-    type: String,
-    default: ''
-  },
-  // Embedded only: the model used while modelId is empty, normally the open
-  // knowledge base's chat model. Falls back to the first available model.
-  defaultModelId: {
-    type: String,
-    default: ''
-  },
-  queuedSteers: {
-    type: Array as PropType<SteerQueueItem[]>,
-    default: () => []
-  },
-  // Only agent turns have a loop that can take a mid-run message. In a
-  // quick-answer session the composer keeps its old behaviour: Stop is the
-  // only action while a reply is streaming.
-  canSteer: {
-    type: Boolean,
-    default: false
-  }
-});
+
 
 const hostApprovalModeVisible = computed(() =>
   !props.embeddedMode && !!props.sessionId && deploymentCapabilities.isSupported('settings.sandbox.host'),
@@ -1103,7 +1114,7 @@ watch(
 // 第一个可用 的顺序兜底切换。全部都被停用时保持原选择不动（极端场景，UI 仍会
 // 在 enabledAgents 过滤后显示空，由用户在智能体页恢复任意一个）。
 const ensureSelectedAgentNotDisabled = () => {
-  if (props.initialQuickChat || settingsStore.selectedAgentSourceTenantId) return
+  if (props.initialQuickChat || props.initialAgentSelection || settingsStore.selectedAgentSourceTenantId) return
   const currentId = settingsStore.selectedAgentId || BUILTIN_QUICK_ANSWER_ID
   if (!disabledOwnAgentIds.value.includes(currentId)) return
 
@@ -2550,6 +2561,7 @@ const updateAgentModeDropdownPosition = () => {
 };
 
 const toggleAgentModeSelector = () => {
+  if (props.initialAgentSelection) return;
   // 互斥
   showMention.value = false;
   showModelSelector.value = false;
@@ -3097,7 +3109,7 @@ defineExpose({
             <span class="agent-mode-text">
               {{ selectedAgent.name || (isAgentEnabled ? $t('input.agentMode') : $t('input.normalMode')) }}
             </span>
-            <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" class="dropdown-arrow"
+            <svg v-if="!initialAgentSelection" width="12" height="12" viewBox="0 0 12 12" fill="currentColor" class="dropdown-arrow"
               :class="{ 'rotate': showAgentModeSelector }">
               <path d="M2.5 4.5L6 8L9.5 4.5H2.5Z" />
             </svg>

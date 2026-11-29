@@ -188,7 +188,11 @@
                         {{ t(quickChatEntry.error) }}
                         <button type="button" :disabled="quickChatEntry.checking" @click="retryQuickChatScope">{{ t('common.retry') }}</button>
                     </div>
-                    <InputField v-if="!isAutomationSession && (embeddedMode || currentSession)" ref="inputFieldRef" :auto-focus="focusComposerOnMount" compact
+                    <div v-if="agentEntry?.error" class="quick-chat-scope-notice" role="status">
+                        {{ t(agentEntry.error) }}
+                        <button type="button" :disabled="agentEntry.checking" @click="retryAgentEntry">{{ t('common.retry') }}</button>
+                    </div>
+                    <InputField v-if="!isAutomationSession && (embeddedMode || currentSession) && (!agentEntry || agentEntry.agent)" ref="inputFieldRef" :auto-focus="focusComposerOnMount" compact
                         @send-msg="(query, modelId, mentionedItems, imageFiles, attachmentFiles, options) => sendMsg(query, modelId, mentionedItems, imageFiles, attachmentFiles, options)"
                         @steer-msg="(query, mentionedItems, delivery) => handleSteerMsg(query, mentionedItems, delivery)"
                         @promote-steer="handlePromoteSteer"
@@ -200,7 +204,8 @@
                         :assistantMessageId="currentAssistantMessageId" :embeddedMode="embeddedMode"
                         :initial-quick-chat="Boolean(quickChatEntry)"
                         :initial-knowledge-base="quickChatEntry?.knowledgeBase"
-                        :before-send="quickChatEntry ? validateQuickChatBeforeSend : undefined"
+                        :initial-agent-selection="Boolean(agentEntry)" :entry-agent="agentEntry?.agent"
+                        :before-send="agentEntry ? validateAgentBeforeSend : quickChatEntry ? validateQuickChatBeforeSend : undefined"
                         :model-id="modelId" :default-model-id="defaultModelId"
                         @update:model-id="(id) => emit('update:modelId', id)"
                         :queuedSteers="steerQueue.filter(item => item.delivery === 'after')" :canSteer="isAgentStreamSession()">
@@ -270,6 +275,9 @@ import { persistedAssistantId, previewSteerMessage, discardSteerPreview, reconci
 import { resumeSuspendedRunKey } from '@/utils/suspendedRun';
 import { useMenuStore } from '@/stores/menu';
 import { useSettingsStore } from '@/stores/settings';
+import { useAgentQuickUse } from '@/composables/useAgentQuickUse';
+import { agentChatRoute } from '@/utils/agentQuickUse';
+import { isAgentStreamAgentId } from '@/utils/agent-mode';
 import { cloneSettings } from '@/stores/settingsStorage';
 import { batchQueryKnowledge, getKnowledgeBaseById, listKnowledgeTags } from '@/api/knowledge-base';
 import { isKbModelReady, useChatResourcesStore } from '@/stores/chatResources';
@@ -395,6 +403,8 @@ const retryingSessionLoad = ref(false);
 const authStore = useAuthStore();
 const quickChatContext = () => knowledgeBaseQuickChatContext(authStore.user?.id, authStore.effectiveTenantId);
 const quickChatEntry = ref(null);
+const agentEntry = ref(null);
+const checkAgentEntry = useAgentQuickUse();
 const chatResources = useChatResourcesStore();
 let initialSessionLoad;
 watch(session_id, () => childTabs.reset(), { flush: 'sync' });
@@ -588,6 +598,63 @@ function applyQuickChatEntry(kbId) {
     });
 }
 
+function agentSelectionMatches(entry) {
+    return useSettingsStoreInstance.selectedAgentId === entry.id &&
+        useSettingsStoreInstance.selectedAgentSourceTenantId === entry.sourceTenantId;
+}
+
+function applyAgentEntry(entry) {
+    useSettingsStoreInstance.snapshotAsDefaultsIfNeeded();
+    useSettingsStoreInstance.selectAgent(entry.id, entry.sourceTenantId);
+    syncEntryAgentMode(entry.agent);
+}
+
+function syncEntryAgentMode(agent) {
+    const mode = isAgentStreamAgentId(agent.id, agent.config?.agent_mode === 'smart-reasoning');
+    if (mode !== useSettingsStoreInstance.isAgentStreamMode) useSettingsStoreInstance.toggleAgent(mode);
+}
+
+async function refreshAgentEntry(entry) {
+    if (entry.checking) return false;
+    const version = chatLoadVersion;
+    const context = quickChatContext();
+    const isCurrent = () => entry === agentEntry.value && version === chatLoadVersion && context === quickChatContext();
+    entry.checking = true;
+    try {
+        const result = await checkAgentEntry(entry);
+        if (!isCurrent()) return false;
+        entry.error = result.problem ? `agent.quickUse.${result.problem}` : '';
+        if (!result.agent) return false;
+        entry.agent = result.agent;
+        return true;
+    } catch {
+        if (isCurrent()) entry.error = 'agent.quickUse.retry';
+        return false;
+    } finally {
+        entry.checking = false;
+    }
+}
+
+async function retryAgentEntry() {
+    const entry = agentEntry.value;
+    if (entry && await refreshAgentEntry(entry) && entry === agentEntry.value) {
+        if (!agentSelectionMatches(entry)) applyAgentEntry(entry);
+        else syncEntryAgentMode(entry.agent);
+    }
+}
+
+async function validateAgentBeforeSend() {
+    const entry = agentEntry.value;
+    if (!entry) return true;
+    if (!await refreshAgentEntry(entry) || entry !== agentEntry.value) return false;
+    if (!agentSelectionMatches(entry)) {
+        entry.error = 'agent.quickUse.retry';
+        return false;
+    }
+    syncEntryAgentMode(entry.agent);
+    return true;
+}
+
 // Restore the last submitted request, or the server-persisted initial scope
 // of an empty quick chat. Embedded views manage their own scope.
 const loadSessionAndHydrate = async (sid) => {
@@ -606,6 +673,7 @@ const loadSessionAndHydrate = async (sid) => {
         sessionLoadFailed.value = false;
         const lastState = sessionRes.data.last_request_state;
         const kbId = sessionRes.data.initial_knowledge_base_id;
+        const identity = route.params?.chatid === sid ? agentChatRoute(route.query) : null;
         const isInitialQuickChat = kbId && !lastState;
         const needsQuickChatEntry = isInitialQuickChat && !quickChatEntry.value;
         if (needsQuickChatEntry) {
@@ -615,18 +683,28 @@ const loadSessionAndHydrate = async (sid) => {
             applyQuickChatEntry(quickChatEntry.value.knowledgeBase ? kbId : null);
         } else if (!isInitialQuickChat) {
             quickChatEntry.value = null;
-            if (!lastState && draft) {
+            if (!lastState && identity && !draft) {
+                const entry = { ...identity, agent: null, error: '', checking: false };
+                agentEntry.value = entry;
+                const activeEntry = agentEntry.value;
+                const selectable = await refreshAgentEntry(activeEntry);
+                if (!isCurrent()) return;
+                if (selectable) applyAgentEntry(activeEntry);
+            } else if (!lastState && draft) {
                 useSettingsStoreInstance.snapshotAsDefaultsIfNeeded();
                 useSettingsStoreInstance.settings = cloneSettings(draft.settings);
             } else {
                 useSettingsStoreInstance.hydrateSessionInputState(lastState);
+                if (identity && lastState?.agent_id === identity.id) {
+                    useSettingsStoreInstance.settings.selectedAgentSourceTenantId = identity.sourceTenantId;
+                }
             }
         }
         currentSession.value = sessionRes.data;
         if (!historyLoading.value) debouncedFetchSuggestions();
-        if (needsQuickChatEntry) {
+        if (needsQuickChatEntry || agentEntry.value) {
             void nextTick(() => {
-                if (isCurrent()) inputFieldRef.value?.focusInput();
+                if (isCurrent()) inputFieldRef.value?.focusInput?.();
             });
         }
     } catch (error) {
@@ -1002,6 +1080,8 @@ const cancelSuggestedQuestionsFetch = () => {
 
 const fetchSuggestedQuestionsIfNeeded = async () => {
     if (props.embeddedMode || !currentSession.value) return;
+    // The suggestions API only resolves Agents in the current workspace.
+    if (agentEntry.value?.sourceTenantId) return;
     if (quickChatEntry.value && (!quickChatEntry.value.knowledgeBase || quickChatEntry.value.error)) return;
     // 初始历史尚未拉完时不能判断是否有消息，避免有历史的会话误请求推荐问法
     if (historyLoading.value || messagesList.length > 0) {
@@ -1161,6 +1241,7 @@ watch([() => route.params], async (newvalue) => {
         currentSession.value = null;
         sessionLoadFailed.value = false;
         quickChatEntry.value = null;
+        agentEntry.value = null;
         const version = ++chatLoadVersion;
         const sid = session_id.value;
         clearCitationChunkCache();
@@ -1745,13 +1826,15 @@ const sendMsg = async (value, modelId = '', mentionedItems = [], imageFiles = []
         if (version !== chatLoadVersion || !currentSession.value) return;
     }
     if (composerLocked.value) return
+    const initialAgent = props.embeddedMode ? null : agentEntry.value;
+    if (initialAgent && (!initialAgent.agent || initialAgent.error || !agentSelectionMatches(initialAgent))) return;
     const quickChat = props.embeddedMode ? null : quickChatEntry.value;
     if (quickChat && !quickChatHasSelectedScope(quickChat)) return;
     // Capture the explicit scope before attachment work can yield.
     const quickChatKbIds = quickChat ? [...useSettingsStoreInstance.getSelectedKnowledgeBases()] : null;
     const quickChatSessionId = session_id.value;
     const quickChatVersion = chatLoadVersion;
-    const context = quickChat ? quickChatContext() : '';
+    const context = quickChat || initialAgent ? quickChatContext() : '';
     const quickChatIsCurrent = () => quickChatVersion === chatLoadVersion && quickChatSessionId === session_id.value && context === quickChatContext();
     const reasoningEffort = props.embeddedMode ? undefined : (useSettingsStoreInstance.reasoningEffortOverride || undefined);
     stopStream();
@@ -1869,7 +1952,13 @@ const sendMsg = async (value, modelId = '', mentionedItems = [], imageFiles = []
         }
     }
 
-    if (quickChat && !quickChatIsCurrent()) return;
+    if ((quickChat || initialAgent) && !quickChatIsCurrent()) return;
+    if (initialAgent && !agentSelectionMatches(initialAgent)) {
+        loading.value = false;
+        isReplying.value = false;
+        initialAgent.error = 'agent.quickUse.retry';
+        return;
+    }
 
     // 将@提及的知识库和文件信息存入用户消息
     messagesList.push({ content: value, role: 'user', mentioned_items: mentionedItems, images: userImages, attachments: attachmentFiles.map(a => ({ id: a.documentId, file_name: a.name, file_size: a.size, file_type: '.' + a.name.split('.').pop()?.toLowerCase() })), channel: 'web', created_at: new Date().toISOString() });
@@ -1943,12 +2032,16 @@ const sendMsg = async (value, modelId = '', mentionedItems = [], imageFiles = []
         method: 'POST',
         url: endpoint,
     });
-    if (quickChat && quickChatIsCurrent()) {
-        // Keep the first-turn guard when the server did not persist a request.
+    if ((quickChat || initialAgent) && quickChatIsCurrent()) {
+        // Keep the entry bound when the server did not accept a first turn.
         try {
             const session = await getSession(quickChatSessionId);
             if (session?.data?.last_request_state && quickChatIsCurrent()) {
                 quickChatEntry.value = null;
+                agentEntry.value = null;
+            } else if (initialAgent && quickChatIsCurrent()) {
+                await refreshAgentEntry(initialAgent);
+                if (quickChatIsCurrent()) initialAgent.error ||= 'agent.quickUse.retry';
             }
         } catch {
             // A later send or reload can confirm the persisted request.
@@ -2164,15 +2257,6 @@ async function retrySessionEntry() {
 onBeforeMount(async () => {
     // 嵌入式的 agent / 知识库由宿主随请求传入，不能写进主对话的 settings store。
     if (props.embeddedMode) return;
-    // 若从智能体列表点击共享智能体进入，URL 带 agent_id 与 source_tenant_id，同步到 store
-    const agentIdFromQuery = route.query.agent_id && String(route.query.agent_id);
-    const sourceTenantIdFromQuery = route.query.source_tenant_id && String(route.query.source_tenant_id);
-    if (agentIdFromQuery && sourceTenantIdFromQuery) {
-        useSettingsStoreInstance.selectAgent(agentIdFromQuery, sourceTenantIdFromQuery);
-    } else if (agentIdFromQuery) {
-        useSettingsStoreInstance.selectAgent(agentIdFromQuery, null);
-    }
-
     // 必须在 Input-field onMounted 之前完成：按 session.last_request_state 恢复输入栏
     initialSessionLoad = loadSessionAndHydrate(session_id.value);
 });

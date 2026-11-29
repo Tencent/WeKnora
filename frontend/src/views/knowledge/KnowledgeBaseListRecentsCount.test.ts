@@ -55,7 +55,7 @@ async function setup(t: TestContext, kbsByCall: any[][]) {
     '@/utils/assistantDataChange': { useAssistantDataChange() {} },
     '@/components/settings/useConfirmDelete': { useConfirmDelete: () => ({}) },
     '@/stores/menu': { useMenuStore: () => ({}) },
-    '@/api/chat': {},
+    '@/composables/useResourceChatNavigation': { useResourceChatNavigation: () => ({}) },
     '@/api/agent': {},
     '@/utils/agent-readiness': {},
     '@/composables/useKnowledgeBaseQuickChat': { useKnowledgeBaseQuickChat: () => ({}) },

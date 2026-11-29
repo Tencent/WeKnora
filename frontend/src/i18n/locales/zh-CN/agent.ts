@@ -1753,6 +1753,14 @@ export default {
     saveFailed: '保存失败：{message}'
   },
   agent: {
+    quickUse: {
+      start: '立即使用',
+      opening: '正在打开…',
+      disabled: '当前空间已停用此智能体。',
+      unavailable: '此智能体已不可访问。请刷新列表后重试。',
+      unconfigured: '此智能体缺少必要配置。',
+      retry: '无法打开智能体对话，请重试。',
+    },
     taskLabel: '任务:',
     think: '思考',
     copy: '复制',

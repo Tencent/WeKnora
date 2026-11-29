@@ -675,6 +675,14 @@ export default {
     }
   },
   agent: {
+    quickUse: {
+      start: 'Use now',
+      opening: 'Opening…',
+      disabled: 'This agent is disabled in this workspace.',
+      unavailable: 'This agent is no longer accessible. Refresh the list and try again.',
+      unconfigured: 'This agent is missing required configuration.',
+      retry: 'Could not open this agent chat. Please try again.',
+    },
     taskLabel: 'Task:',
     think: 'Thinking',
     copy: 'Copy',

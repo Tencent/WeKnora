@@ -728,10 +728,9 @@ import ResourceIcon from '@/components/icons/ResourceIcon.vue'
 import { useConfirmDelete } from '@/components/settings/useConfirmDelete'
 import { deleteKnowledgeBase, duplicateKnowledgeBase, getKnowledgeBaseById, togglePinKnowledgeBase } from '@/api/knowledge-base'
 import { useChatResourcesStore, isKbModelReady } from '@/stores/chatResources'
-import { createSessions } from '@/api/chat'
 import { BUILTIN_QUICK_ANSWER_ID } from '@/api/agent'
 import { agentHasConfiguredChatModel } from '@/utils/agent-readiness'
-import { useMenuStore } from '@/stores/menu'
+import { useResourceChatNavigation } from '@/composables/useResourceChatNavigation'
 import { knowledgeBaseQuickChatContext, useKnowledgeBaseQuickChat } from '@/composables/useKnowledgeBaseQuickChat'
 import KbQuickChatButton from './components/KbQuickChatButton.vue'
 import { formatStringDate } from '@/utils/index'
@@ -770,7 +769,6 @@ const { loaded: modelsReadyLoaded, isReadyForDocumentKb, hasChat } = useTenantMo
 const orgStore = useOrganizationStore()
 const chatResources = useChatResourcesStore()
 const { t } = useI18n()
-const menuStore = useMenuStore()
 const selectedResourceSort = ref<ResourceSortValue>(DEFAULT_RESOURCE_SORT)
 
 // 左侧空间选择：默认根据当前角色决定。
@@ -1514,6 +1512,7 @@ const quickChatReason = (kb: Parameters<typeof isInitialized>[0], agentOnly = fa
   }
 }
 
+const quickChatNavigation = useResourceChatNavigation(quickChatContext)
 const { pendingKbId, start: startQuickChat } = useKnowledgeBaseQuickChat({
   context: quickChatContext,
   async validate(kbId) {
@@ -1534,34 +1533,9 @@ const { pendingKbId, start: startQuickChat } = useKnowledgeBaseQuickChat({
       throw error
     }
   },
-  async create(kbId) {
-    const response = await createSessions({ initial_knowledge_base_id: kbId })
-    const id = response?.data?.id
-    if (typeof id !== 'string' || !id) throw new Error('Missing session ID')
-    return id
-  },
+  create: kbId => quickChatNavigation.create({ initial_knowledge_base_id: kbId }),
   async open(sessionId, kbId, context) {
-    const stopGuard = router.beforeResolve(to => {
-      if (to.name === 'chat' && to.params.chatid === sessionId && context !== quickChatContext()) return false
-    })
-    const failure = await router.push({ name: 'chat', params: { chatid: sessionId } }).finally(stopGuard)
-    const current = router.currentRoute.value
-    if (context !== quickChatContext()) return
-    if (failure || current.name !== 'chat' || current.params.chatid !== sessionId) {
-      throw new Error('Session navigation failed')
-    }
-
-    const now = new Date().toISOString()
-    menuStore.updataMenuChildren({
-      title: t('createChat.newSessionTitle'),
-      path: `chat/${sessionId}`,
-      id: sessionId,
-      isMore: false,
-      isNoTitle: true,
-      created_at: now,
-      updated_at: now,
-    })
-    pins.touchRecent('kb', kbId)
+    if (await quickChatNavigation.open(sessionId, context)) pins.touchRecent('kb', kbId)
   },
   onError: error => MessagePlugin.error(t(`knowledgeList.quickChat.${error}`)),
 })

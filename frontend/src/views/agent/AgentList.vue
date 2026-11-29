@@ -268,18 +268,21 @@
                       </div>
                     </t-tooltip>
                   </div>
+                  <div v-if="!agent.isMine" class="card-bottom-source">
+                    <t-icon name="usergroup" class="org-icon" size="14px" aria-hidden="true" />
+                    <span class="org-source-text" :title="agent.org_name">{{ agent.org_name }}</span>
+                  </div>
+                  <div v-else-if="showAgentBuiltinBadge(agent)" class="builtin-badge">
+                    <t-icon name="lock-on" size="12px" />
+                    <span>{{ $t('agent.builtin') }}</span>
+                  </div>
+                  <ResourceOriginBadge v-else-if="showAgentOriginBadge(agent)" :variant="agentOriginVariant(agent)"
+                    :creator-name="(agent as any).creator_name" />
                 </div>
-                <!-- 右下角：内置 / 来源徽章 / 空间图标+名称 -->
-                <div v-if="!agent.isMine" class="card-bottom-source">
-                  <t-icon name="usergroup" class="org-icon" size="14px" aria-hidden="true" />
-                  <span class="org-source-text">{{ agent.org_name }}</span>
-                </div>
-                <div v-else-if="showAgentBuiltinBadge(agent)" class="builtin-badge">
-                  <t-icon name="lock-on" size="12px" />
-                  <span>{{ $t('agent.builtin') }}</span>
-                </div>
-                <ResourceOriginBadge v-else-if="showAgentOriginBadge(agent)" :variant="agentOriginVariant(agent)"
-                  :creator-name="(agent as any).creator_name" />
+                <ResourceChatButton button-class="agent-quick-use" :busy="quickUse.isPending(cardAgentIdentity(agent))"
+                  :reason="cardQuickUseReason(agent, agent.disabled_by_me, cardAgentIdentity(agent))"
+                  :label="$t('agent.quickUse.start')" :busy-label="$t('agent.quickUse.opening')"
+                  @start="quickUse.start(cardAgentIdentity(agent))" />
               </div>
             </div>
           </template>
@@ -433,14 +436,17 @@
                       </div>
                     </t-tooltip>
                   </div>
+                  <div v-if="showAgentBuiltinBadge(agent)" class="builtin-badge">
+                    <t-icon name="lock-on" size="12px" />
+                    <span>{{ $t('agent.builtin') }}</span>
+                  </div>
+                  <ResourceOriginBadge v-else-if="showAgentOriginBadge(agent)" :variant="agentOriginVariant(agent)"
+                    :creator-name="(agent as any).creator_name" />
                 </div>
-                <!-- 右下角：内置 / 来源徽章（我创建 / 同空间其他成员） -->
-                <div v-if="showAgentBuiltinBadge(agent)" class="builtin-badge">
-                  <t-icon name="lock-on" size="12px" />
-                  <span>{{ $t('agent.builtin') }}</span>
-                </div>
-                <ResourceOriginBadge v-else-if="showAgentOriginBadge(agent)" :variant="agentOriginVariant(agent)"
-                  :creator-name="(agent as any).creator_name" />
+                <ResourceChatButton button-class="agent-quick-use" :busy="quickUse.isPending(cardAgentIdentity(agent))"
+                  :reason="cardQuickUseReason(agent, agent.disabled_by_me, cardAgentIdentity(agent))"
+                  :label="$t('agent.quickUse.start')" :busy-label="$t('agent.quickUse.opening')"
+                  @start="quickUse.start(cardAgentIdentity(agent))" />
               </div>
             </div>
           </template>
@@ -564,7 +570,16 @@
                       <div class="feature-badge multi-turn"><t-icon name="chat-bubble" size="14px" /></div>
                     </t-tooltip>
                   </div>
+                  <div v-if="shared.org_name" class="card-bottom-source">
+                    <t-icon name="usergroup" class="org-icon" size="14px" aria-hidden="true" />
+                    <span class="org-source-text" :title="shared.org_name">{{ shared.org_name }}</span>
+                  </div>
                 </div>
+                <ResourceChatButton v-if="shared.agent" button-class="agent-quick-use"
+                  :busy="quickUse.isPending(sharedCardIdentity(shared))"
+                  :reason="cardQuickUseReason(shared.agent, shared.disabled_by_me, sharedCardIdentity(shared))"
+                  :label="$t('agent.quickUse.start')" :busy-label="$t('agent.quickUse.opening')"
+                  @start="quickUse.start(sharedCardIdentity(shared))" />
               </div>
             </div>
           </template>
@@ -712,9 +727,10 @@
             </template>
           </div>
           <div class="shared-detail-drawer-footer">
-            <t-button theme="primary" block @click="handleUseSharedAgentInChat(currentSharedAgent)">
-              {{ $t('agent.detail.useInChat') }}
-            </t-button>
+            <ResourceChatButton primary :busy="quickUse.isPending(sharedCardIdentity(currentSharedAgent))"
+              :reason="cardQuickUseReason(currentSharedAgent.agent, currentSharedAgent.disabled_by_me, sharedCardIdentity(currentSharedAgent))"
+              :label="$t('agent.detail.useInChat')" :busy-label="$t('agent.quickUse.opening')"
+              @start="quickUse.start(sharedCardIdentity(currentSharedAgent))" />
           </div>
         </div>
       </div>
@@ -746,11 +762,8 @@ import { useConfirmDelete } from '@/components/settings/useConfirmDelete'
 import { deleteAgent, copyAgent, type CustomAgent } from '@/api/agent'
 import { useChatResourcesStore } from '@/stores/chatResources'
 import { useI18n } from 'vue-i18n'
-import { createSessions } from '@/api/chat/index'
 import { useOrganizationStore } from '@/stores/organization'
 import { setSharedAgentDisabledByMe, listOrganizationSharedAgents } from '@/api/organization'
-import { useSettingsStore } from '@/stores/settings'
-import { useMenuStore } from '@/stores/menu'
 import type { SharedAgentInfo, OrganizationSharedAgentItem } from '@/api/organization'
 import AgentEditorModal from './AgentEditorModal.vue'
 import AssistantCreateDialog from '@/components/assistant/AssistantCreateDialog.vue'
@@ -761,6 +774,12 @@ import TenantModelsGuide from '@/components/TenantModelsGuide.vue'
 import { focusAgentEditorSection, markContextualGuideDone } from '@/config/contextualGuides'
 import { useTenantModelReadiness } from '@/composables/useTenantModelReadiness'
 import { useUIStore } from '@/stores/ui'
+import ResourceChatButton from '@/components/ResourceChatButton.vue'
+import { useResourceChatLaunch } from '@/composables/useResourceChatLaunch'
+import { useResourceChatNavigation } from '@/composables/useResourceChatNavigation'
+import { knowledgeBaseQuickChatContext } from '@/composables/useKnowledgeBaseQuickChat'
+import { useAgentQuickUse } from '@/composables/useAgentQuickUse'
+import { agentChatKey, agentChatProblem, type AgentChatIdentity, type AgentChatProblem } from '@/utils/agentQuickUse'
 import ResourceCardAvatar from '@/components/ResourceCardAvatar.vue'
 import ResourceListToolbar from '@/components/ResourceListToolbar.vue'
 import { matchesResourceQuery } from '@/utils/resourceListSearch'
@@ -1265,40 +1284,45 @@ function closeSharedAgentDetail() {
   currentSharedAgent.value = null
 }
 
-/** 在对话中使用共享智能体：创建新会话并跳转 */
-async function handleUseSharedAgentInChat(shared: SharedAgentInfo) {
-  if (!shared.agent?.id) return
-  closeSharedAgentDetail()
-  const settingsStore = useSettingsStore()
-  const menuStore = useMenuStore()
-  settingsStore.selectAgent(shared.agent.id, String(shared.source_tenant_id))
-  try {
-    const res = await createSessions({})
-    if (res?.data?.id) {
-      const sessionId = res.data.id
-      const now = new Date().toISOString()
-      menuStore.updataMenuChildren({
-        title: t('createChat.newSessionTitle'),
-        path: `chat/${sessionId}`,
-        id: sessionId,
-        isMore: false,
-        isNoTitle: true,
-        created_at: now,
-        updated_at: now
-      })
-      menuStore.changeIsFirstSession(false)
-      router.push({
-        path: `/platform/chat/${sessionId}`,
-        query: { agent_id: shared.agent.id, source_tenant_id: String(shared.source_tenant_id) }
-      })
-    } else {
-      MessagePlugin.error(t('createChat.messages.createFailed'))
-    }
-  } catch (e) {
-    console.error('Create session for shared agent failed', e)
-    MessagePlugin.error(t('createChat.messages.createError'))
+function cardAgentIdentity(agent: AgentWithUI | DisplayAgent): AgentChatIdentity {
+  return {
+    id: agent.id,
+    sourceTenantId: 'isMine' in agent && !agent.isMine ? String(agent.source_tenant_id) : null,
   }
 }
+
+function sharedCardIdentity(shared: SharedAgentInfo | OrganizationSharedAgentItem): AgentChatIdentity {
+  return {
+    id: shared.agent?.id ?? '',
+    sourceTenantId: shared.source_tenant_id === authStore.effectiveTenantId ? null : String(shared.source_tenant_id),
+  }
+}
+
+function cardQuickUseReason(agent: CustomAgent | undefined, disabled: boolean | undefined, identity: AgentChatIdentity) {
+  const problem = agent ? agentChatProblem(agent, disabled, identity.sourceTenantId,
+    chatResources.isLoaded('models') ? chatResources.allModels : undefined) : 'unavailable'
+  return problem ? t(`agent.quickUse.${problem}`) : undefined
+}
+
+const agentChatContext = () => knowledgeBaseQuickChatContext(authStore.user?.id, authStore.effectiveTenantId)
+const quickUseNavigation = useResourceChatNavigation(agentChatContext)
+const checkAgentQuickUse = useAgentQuickUse()
+const quickUse = useResourceChatLaunch<AgentChatIdentity, AgentChatProblem>({
+  context: agentChatContext,
+  key: agentChatKey,
+  async validate(identity) {
+    return (await checkAgentQuickUse(identity)).problem
+  },
+  create: () => quickUseNavigation.create(),
+  async open(id, identity, context) {
+    const opened = await quickUseNavigation.open(id, context, {
+      agent_id: identity.id,
+      ...(identity.sourceTenantId ? { source_tenant_id: identity.sourceTenantId } : {}),
+    })
+    if (opened) pins.touchRecent('agent', identity.id)
+  },
+  onError: reason => MessagePlugin.warning(t(`agent.quickUse.${reason}`)),
+})
 
 const handleEdit = (agent: AgentWithUI) => {
   openMoreAgentId.value = null
@@ -1693,7 +1717,8 @@ watch(keyword, () => { collapsedAgentSections.value = new Set() })
   padding: 2px 8px;
   border-radius: var(--app-radius-lg);
   background: var(--td-bg-color-container-hover);
-  flex-shrink: 0;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .card-bottom-source .org-icon {
@@ -1704,11 +1729,14 @@ watch(keyword, () => { collapsedAgentSections.value = new Set() })
 }
 
 .org-source-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--td-text-color-secondary);
   font-family: var(--app-font-family);
   font-size: var(--app-text-xs);
   font-weight: 500;
-  flex-shrink: 0;
 }
 
 // 共享给我 · 可编辑 / 仅查看 分组标题，与 KB 列表 .kb-section-header 对齐。
@@ -1729,6 +1757,11 @@ watch(keyword, () => { collapsedAgentSections.value = new Set() })
   .resource-card();
 
   .resource-card-quiet();
+
+  .card-bottom {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
 }
 
 .builtin-badge {
@@ -1750,7 +1783,9 @@ watch(keyword, () => { collapsedAgentSections.value = new Set() })
 .bottom-left {
   display: flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: 4px 8px;
 }
 
 // Card capability icons share the knowledge-base list's quiet treatment.

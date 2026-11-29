@@ -1753,6 +1753,14 @@ export default {
     saveFailed: '儲存失敗：{message}'
   },
   agent: {
+    quickUse: {
+      start: '立即使用',
+      opening: '正在開啟…',
+      disabled: '目前空間已停用此智慧體。',
+      unavailable: '此智慧體已無法存取。請重新整理清單後再試。',
+      unconfigured: '此智慧體缺少必要設定。',
+      retry: '無法開啟智慧體對話，請重試。',
+    },
     taskLabel: '任務:',
     think: '思考',
     copy: '複製',
