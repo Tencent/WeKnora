@@ -50,7 +50,7 @@
     />
 
     <div v-else-if="mode === 'web'" class="reference-source__web">
-      <p class="reference-source__quote">{{ webQuote }}</p>
+      <p class="reference-source__quote" v-html="highlightedWebQuote" />
       <t-button theme="primary" variant="outline" size="small" @click="openWebSource">
         <template #icon><t-icon name="jump" /></template>
         {{ t('chat.referenceSourceOpenWeb') }}
@@ -71,7 +71,8 @@ import ArtifactFileIcon from '@/views/chat/components/ArtifactFileIcon.vue'
 import { getChunkByIdOnly, getKnowledgeDetails } from '@/api/knowledge-base/index'
 import { useChatResourcesStore } from '@/stores/chatResources'
 import { isKnownPreviewableFile } from '@/utils/filePreview'
-import type { ReferenceSourceTarget } from '@/utils/referenceSources'
+import { highlightText } from '@/components/GlobalCommandPalette/useHighlight'
+import { normalizeHighlightQuery, type ReferenceSourceTarget } from '@/utils/referenceSources'
 import {
   locatorPages,
   parseSourceLocators,
@@ -87,6 +88,8 @@ import {
 
 const props = defineProps<{
   target: ReferenceSourceTarget
+  /** The user's question, for highlighting its keywords in the web quote. */
+  query?: string
   active: boolean
 }>()
 
@@ -165,6 +168,12 @@ const webQuote = computed(() => {
   const quote = locators.value.find((l) => l.quote)?.quote || chunkContent.value || props.target.content || ''
   return quote.replace(/\s+/g, ' ').trim().slice(0, 280)
 })
+
+// The question's keywords, highlighted in the web quote (issue #1004).
+// File sources keep the existing passage-locating highlight instead.
+const highlightedWebQuote = computed(() =>
+  highlightText(webQuote.value, normalizeHighlightQuery(props.query)),
+)
 
 function isWebUrl(value: string) {
   return /^https?:\/\//i.test(value || '')
@@ -470,6 +479,14 @@ watch(
   color: var(--td-text-color-primary);
   white-space: pre-wrap;
   word-break: break-word;
+
+  :deep(.search-highlight) {
+    background: rgba(255, 213, 0, 0.35);
+    color: inherit;
+    padding: 0 1px;
+    border-radius: 2px;
+    font-weight: 500;
+  }
 }
 
 .reference-source__url {

@@ -187,3 +187,35 @@ test('formatReferenceSnippet strips markdown noise from preview text', async () 
 test('getDomainFromUrl strips www prefix', () => {
   assert.equal(getDomainFromUrl('https://www.example.com/x'), 'example.com')
 })
+
+test('document reference carries its stored original URL', () => {
+  const url = 'https://confluence.example.test/wiki/viewpage.action?pageId=127'
+  const refs = [{ id: 'chunk-1', knowledge_id: 'doc-1', knowledge_title: 'Runbook', metadata: { source_url: url } }]
+  assert.equal(buildReferenceList(refs)[0]?.sourceUrl, url)
+})
+
+test('normalizeHighlightQuery splits a question on sentence punctuation', async () => {
+  const { normalizeHighlightQuery } = await import('./referenceSources.ts')
+  assert.equal(normalizeHighlightQuery('增值税，税率是多少？'), '增值税 税率是多少')
+  assert.equal(normalizeHighlightQuery('What is the VAT rate?'), 'What is the VAT rate')
+  assert.equal(normalizeHighlightQuery('C++ 是什么'), 'C++ 是什么')
+  assert.equal(normalizeHighlightQuery(''), '')
+  assert.equal(normalizeHighlightQuery(undefined), '')
+})
+
+test('question keywords highlight inside a formatted chunk snippet', async () => {
+  const { formatReferenceSnippet, normalizeHighlightQuery } = await import('./referenceSources.ts')
+  const { highlightText } = await import('../components/GlobalCommandPalette/useHighlight.ts')
+  const snippet = formatReferenceSnippet('根据**增值税**暂行条例，税率为 13%。')
+  // "税率是多少" is one unsegmented phrase, so only the verbatim "增值税"
+  // lights up: without a Chinese segmenter, multi-word CJK phrases match
+  // exactly, the same as the command palette's highlighter.
+  assert.equal(
+    highlightText(snippet, normalizeHighlightQuery('增值税，税率是多少？')),
+    '根据<mark class="search-highlight">增值税</mark>暂行条例，税率为 13%。',
+  )
+  assert.equal(
+    highlightText(snippet, normalizeHighlightQuery('增值税 税率')),
+    '根据<mark class="search-highlight">增值税</mark>暂行条例，<mark class="search-highlight">税率</mark>为 13%。',
+  )
+})

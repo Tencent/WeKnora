@@ -47,6 +47,7 @@ async function fixture(options: { details?: Record<string, unknown>; chunk?: Rec
       },
     }
     if (name === '@/components/document-preview.vue') return Preview
+    if (name === '@/components/GlobalCommandPalette/useHighlight') return require('./GlobalCommandPalette/useHighlight.ts')
     if (name.endsWith('.vue')) return { render: () => null }
     if (name.startsWith('@/utils/')) return require(`../utils/${name.slice('@/utils/'.length)}.ts`)
     throw new Error(`Unexpected import: ${name}`)
