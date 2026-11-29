@@ -6,8 +6,11 @@ on:
       - internal/application/**/feishu*reparse*.go
       - internal/application/**/feishu_staging_recovery*.go
       - internal/application/service/feishu_legacy_staging_postgres_test.go
+      - internal/application/service/feishu_legacy_staging.go
+      - internal/application/service/datasource_service.go
       - internal/handler/datasource_staging_recovery*.go
       - internal/types/feishu_document_reparse.go
+      - internal/types/datasource.go
       - internal/types/interfaces/datasource.go
       - internal/router/routes_infra.go
       - .github/workflows/feishu-staging-recovery.yml

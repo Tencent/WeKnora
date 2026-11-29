@@ -1666,6 +1666,7 @@ func (s *DataSourceService) processSyncStreaming(
 	result := &types.SyncResult{}
 	handler := &streamSyncHandler{svc: s, ds: ds, config: config, tagIDs: autoTagIDs, result: result, syncLog: syncLog}
 	if payload.Trigger == "document_reparse" {
+		result.DocumentOnly = true
 		for range 32 {
 			handled, err := s.drainSourceDocumentReparse(ctx, ds, config, autoTagIDs, result)
 			if err != nil {
@@ -1796,17 +1797,19 @@ func (s *DataSourceService) updateSyncRunResult(
 	syncLog.ErrorMessage = errorMessage
 	syncLog.Result = resultJSON
 
-	if status == types.SyncLogStatusFailed || status == types.SyncLogStatusDeferred {
-		if !wasPaused {
-			ds.Status = types.DataSourceStatusError
+	if !result.DocumentOnly {
+		if status == types.SyncLogStatusFailed || status == types.SyncLogStatusDeferred {
+			if !wasPaused {
+				ds.Status = types.DataSourceStatusError
+			}
+		} else if wasPaused {
+			ds.Status = types.DataSourceStatusPaused
+		} else {
+			ds.Status = types.DataSourceStatusActive
 		}
-	} else if wasPaused {
-		ds.Status = types.DataSourceStatusPaused
-	} else {
-		ds.Status = types.DataSourceStatusActive
+		ds.ErrorMessage = errorMessage
+		ds.LastSyncResult = resultJSON
 	}
-	ds.ErrorMessage = errorMessage
-	ds.LastSyncResult = resultJSON
 	if err := s.writeSyncExecution(ctx, ds, syncLog, true); err != nil {
 		return err
 	}
@@ -1829,7 +1832,8 @@ func (s *DataSourceService) updateSyncRunResult(
 	recordKBActivity(ctx, s.audit, ds.TenantID, ds.KnowledgeBaseID, action,
 		"data_source", ds.ID, outcome,
 		map[string]any{
-			"name": ds.Name, "type": ds.Type, "sync_log_id": syncLog.ID,
+			"document_only": result.DocumentOnly,
+			"name":          ds.Name, "type": ds.Type, "sync_log_id": syncLog.ID,
 			"total": result.Total, "created": result.Created, "updated": result.Updated,
 			"deleted": result.Deleted, "skipped": result.Skipped, "failed": result.Failed,
 			"deferred": result.Deferred, "unchanged": result.Unchanged, "unsupported": result.Unsupported,

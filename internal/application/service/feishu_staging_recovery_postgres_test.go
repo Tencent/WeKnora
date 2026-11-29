@@ -24,6 +24,7 @@ func testSourceStagingRecoveryRoundTrip(ctx context.Context, t *testing.T, db *g
 
 func testSourceStagingRecoveryScenario(ctx context.Context, t *testing.T, db *gorm.DB, original *knowledgeService, ds *types.DataSource, item *types.FetchedItem, scenario string) {
 	t.Helper()
+	ctx = types.WithLegacyReceiptSet(ctx)
 	tx := db.Begin()
 	require.NoError(t, tx.Error)
 	defer tx.Rollback()
@@ -32,7 +33,10 @@ func testSourceStagingRecoveryScenario(ctx context.Context, t *testing.T, db *go
 	source.LegacyAccessState = "active"
 	source.SyncSchedule = "0 0 2 * * *"
 	source.SyncMode = "incremental"
-	require.NoError(t, tx.Model(ds).Updates(map[string]any{"config": source.Config, "legacy_access_state": "active", "sync_schedule": source.SyncSchedule, "sync_mode": "incremental"}).Error)
+	source.Status = types.DataSourceStatusError
+	source.LastSyncResult = types.JSON(`{"failed":13}`)
+	source.ErrorMessage = "retained source failures"
+	require.NoError(t, tx.Model(ds).Updates(map[string]any{"config": source.Config, "legacy_access_state": "active", "sync_schedule": source.SyncSchedule, "sync_mode": "incremental", "status": source.Status, "last_sync_result": source.LastSyncResult, "error_message": source.ErrorMessage}).Error)
 	actor := uuid.NewString()
 	require.NoError(t, tx.Create(&types.User{ID: actor, Username: actor, Email: actor + "@example.invalid", TenantID: ds.TenantID, IsActive: true}).Error)
 	require.NoError(t, tx.Create(&types.TenantMember{UserID: actor, TenantID: ds.TenantID, Role: types.TenantRoleOwner, Status: types.TenantMemberStatusActive}).Error)
@@ -89,7 +93,7 @@ func testSourceStagingRecoveryScenario(ctx context.Context, t *testing.T, db *go
 	require.NoError(t, tx.Model(ds).UpdateColumn("status", "paused").Error)
 	_, err = svc.RequestStagingRecovery(requestCtx, ds.ID, resource.ID, plan.BindingSHA256, nil)
 	require.Error(t, err)
-	require.NoError(t, tx.Model(ds).UpdateColumn("status", "active").Error)
+	require.NoError(t, tx.Model(ds).UpdateColumn("status", "error").Error)
 	require.NoError(t, tx.Model(ds).UpdateColumn("config", types.JSON(`{"resource_ids":["other-root"]}`)).Error)
 	_, err = svc.RequestStagingRecovery(requestCtx, ds.ID, resource.ID, plan.BindingSHA256, nil)
 	require.Error(t, err)
@@ -195,5 +199,25 @@ func testSourceStagingRecoveryScenario(ctx context.Context, t *testing.T, db *go
 	if scenario == "v1-failed-v2-published" {
 		_, err = svc.StagingRecoveryPlan(requestCtx, ds.ID, resource.ID)
 		require.Error(t, err, "already published documents must use the normal document path")
+		owner, ok := types.SyncExecutionFromContext(ctx)
+		require.True(t, ok)
+		var run types.SyncLog
+		require.NoError(t, tx.First(&run, "id=?", owner.SyncLogID).Error)
+		localResult := &types.SyncResult{DocumentOnly: true, Total: 1, Updated: 1}
+		resultJSON, err := localResult.ToJSON()
+		require.NoError(t, err)
+		require.NoError(t, svc.updateSyncRunResult(ctx, &source, &run, localResult, resultJSON, types.SyncLogStatusSuccess, "", false))
+		var finalSource types.DataSource
+		require.NoError(t, tx.First(&finalSource, "id=?", ds.ID).Error)
+		require.Equal(t, types.DataSourceStatusError, finalSource.Status)
+		require.JSONEq(t, `{"failed":13}`, string(finalSource.LastSyncResult))
+		require.Equal(t, "retained source failures", finalSource.ErrorMessage)
+		require.JSONEq(t, string(cursor), string(finalSource.LastSyncCursor))
+		var finalRun types.SyncLog
+		require.NoError(t, tx.First(&finalRun, "id=?", run.ID).Error)
+		require.Equal(t, types.SyncLogStatusSuccess, finalRun.Status)
+		var local types.SyncResult
+		require.NoError(t, json.Unmarshal(finalRun.Result, &local))
+		require.True(t, local.DocumentOnly)
 	}
 }

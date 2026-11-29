@@ -28,6 +28,8 @@ POST 必须携带刚读取的 `binding_sha256`，可以显式提供受支持的 
 
 单项发布后，新 status 接口立即通过 request ID、Knowledge ID 和 `completed` 表示该意图已完成。源整体失败计数仍来自最近正常同步 cursor，直到下一次北京时间 02:00 正常增量验证/checkpoint 之前可能保留旧值；不能将它解释为已发布结果仍失败。正常同步重新列根：同版本的耗尽失败通过 `ConfirmSourceReparsePublication` 核实当前有效已发布 receipt，或对新修订读取当前原件并由 active hash receipt 跳过重复解析/向量；随后现有 `accepted` 与受执行代次约束的 checkpoint 清除当前失败条目、推进真实版本。旧失败来源/预算仍在原日志和新意图 parent 中保留。恢复入口不直接改 cursor，也不为消除面板计数重置预算或伪造成功。
 
+单项执行的 sync log 标记 `document_only=true` 并保存自身真实结果；它不会覆盖全源 `LastSyncResult`、status/error 或 cursor，将局部成功冒充全源已遍历成功。正常增量执行仍按已有流程更新全源摘要。
+
 生产恢复应先保留只读元数据证据，再由源所有者协调当前模型与负载，逐项提交/验证；不能将 2026-11-29 九根源的 13 项失败当作已恢复。10 项无普通 Doc 的首次 staging 失败使用新入口；已有普通文档的一项使用现有受控 reparse；两项没有 resource 的访问失败先通过当前合法身份验证原件可达性。另一租户已成功发布的两个 XLSX 不在本入口工作范围，不重复解析或构建索引。
 
 Linux 受控测试使用独立 ParadeDB 数据库、合成原件及本机合成 embedding 服务：真实首次 Stage 拒绝后验证没有普通 Doc，再显式请求，通过真实 parser/向量/PG 发布，并校验原 cursor、原预算和失败 audit 保留；同时覆盖跨租户/API Key、暂停、取消选根、模型变更、接受后撤销 owner、幂等以及已发布目标拒绝。原错误证据与 Windows 原生依赖编译失败不得改记为通过。
