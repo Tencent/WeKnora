@@ -783,6 +783,27 @@ func (h *SystemHandler) isOBSConfigured(c *gin.Context) bool {
 	return h.isOBSEnvAvailable()
 }
 
+// isUS3Configured checks whether US3 connection info is available from tenant
+// config or env. The endpoint is optional because it can be derived from the
+// region (https://s3-<region>.ufileos.com).
+func (h *SystemHandler) isUS3Configured(c *gin.Context) bool {
+	if v, exists := c.Get(types.TenantInfoContextKey.String()); exists {
+		if tenant, ok := v.(*types.Tenant); ok && tenant != nil && tenant.StorageEngineConfig != nil && tenant.StorageEngineConfig.US3 != nil {
+			us3Conf := tenant.StorageEngineConfig.US3
+			return us3Conf.Region != "" && us3Conf.AccessKey != "" && us3Conf.SecretKey != "" && us3Conf.BucketName != ""
+		}
+	}
+	return h.isUS3EnvAvailable()
+}
+
+// isUS3EnvAvailable checks whether US3 env vars are set.
+func (h *SystemHandler) isUS3EnvAvailable() bool {
+	return os.Getenv("US3_REGION") != "" &&
+		os.Getenv("US3_ACCESS_KEY") != "" &&
+		os.Getenv("US3_SECRET_KEY") != "" &&
+		os.Getenv("US3_BUCKET_NAME") != ""
+}
+
 // isTOSEnvAvailable checks whether TOS env vars are set.
 func (h *SystemHandler) isTOSEnvAvailable() bool {
 	return os.Getenv("TOS_ENDPOINT") != "" &&
@@ -837,6 +858,7 @@ func (h *SystemHandler) GetStorageEngineStatus(c *gin.Context) {
 	ossConfigured := h.isOSSConfigured(c) || activeBackend["oss"]
 	ks3Configured := h.isKS3Configured(c) || activeBackend["ks3"]
 	obsConfigured := h.isOBSConfigured(c) || activeBackend["obs"]
+	us3Configured := h.isUS3Configured(c) || activeBackend["us3"]
 	allowed := getAllowedStorageProviders()
 	allowedProviders := make([]string, 0, len(getSupportedStorageProviders()))
 	for _, provider := range getSupportedStorageProviders() {
@@ -853,6 +875,7 @@ func (h *SystemHandler) GetStorageEngineStatus(c *gin.Context) {
 		{Name: "oss", Allowed: allowed["oss"], Available: ossConfigured, Description: "阿里云对象存储服务，适合公有云部署，支持 S3 兼容协议"},
 		{Name: "ks3", Allowed: allowed["ks3"], Available: ks3Configured, Description: "金山云对象存储服务，适合公有云部署"},
 		{Name: "obs", Allowed: allowed["obs"], Available: obsConfigured, Description: "华为云对象存储服务，适合公有云部署"},
+		{Name: "us3", Allowed: allowed["us3"], Available: us3Configured, Description: "UCloud 对象存储服务（S3 协议兼容），适合公有云部署"},
 	}
 	c.JSON(200, gin.H{
 		"code": 0,
@@ -922,6 +945,7 @@ type StorageCheckRequest struct {
 	OSS      *types.OSSEngineConfig   `json:"oss,omitempty"`
 	KS3      *types.KS3EngineConfig   `json:"ks3,omitempty"`
 	OBS      *types.OBSEngineConfig   `json:"obs,omitempty"`
+	US3      *types.US3EngineConfig   `json:"us3,omitempty"`
 }
 
 // StorageCheckResponse is the response for a single-engine connectivity check.
@@ -968,6 +992,8 @@ func (h *SystemHandler) CheckStorageEngine(c *gin.Context) {
 		h.checkKS3(c, ctx, req.KS3)
 	case "obs":
 		h.checkOBS(c, ctx, req.OBS)
+	case "us3":
+		h.checkUS3(c, ctx, req.US3)
 	default:
 		c.JSON(200, gin.H{"code": 0, "data": StorageCheckResponse{OK: true, Message: "本地存储无需检测"}})
 	}
@@ -1196,6 +1222,47 @@ func (h *SystemHandler) checkOSS(c *gin.Context, ctx context.Context, cfg *types
 		return
 	}
 
+	c.JSON(200, gin.H{"code": 0, "data": StorageCheckResponse{OK: true, Message: fmt.Sprintf("连接成功，Bucket「%s」已确认存在", cfg.BucketName)}})
+}
+
+func (h *SystemHandler) checkUS3(c *gin.Context, ctx context.Context, cfg *types.US3EngineConfig) {
+	if cfg == nil {
+		c.JSON(200, gin.H{"code": 0, "data": StorageCheckResponse{OK: false, Message: "未提供 US3 配置"}})
+		return
+	}
+
+	region, accessKey, secretKey := cfg.Region, cfg.AccessKey, cfg.SecretKey
+	if region == "" || accessKey == "" || secretKey == "" || cfg.BucketName == "" {
+		c.JSON(200, gin.H{"code": 0, "data": StorageCheckResponse{OK: false, Message: "Region、Access Key、Secret Key、Bucket 名称不能为空"}})
+		return
+	}
+
+	endpoint, _, err := file.ResolveUS3Endpoint(cfg.Endpoint, region)
+	if err != nil {
+		c.JSON(200, gin.H{"code": 0, "data": StorageCheckResponse{OK: false, Message: err.Error()}})
+		return
+	}
+	if blocked, reason := isBlockedStorageEndpoint(endpoint); blocked {
+		logger.Warnf(ctx, "Storage check: US3 endpoint blocked by SSRF protection, endpoint: %s", endpoint)
+		c.JSON(200, gin.H{"code": 0, "data": StorageCheckResponse{OK: false, Message: reason}})
+		return
+	}
+
+	forcePathStyle := !cfg.VirtualHostedStyle
+	if err := file.CheckUS3Connectivity(ctx, endpoint, region, accessKey, secretKey, cfg.BucketName, forcePathStyle); err != nil {
+		logger.Errorf(ctx, "Storage check: US3 connectivity failed, bucket: %s, error: %v", cfg.BucketName, err)
+		errMsg := err.Error()
+		if strings.Contains(errMsg, "403") || strings.Contains(errMsg, "AccessDenied") || strings.Contains(errMsg, "SignatureDoesNotMatch") {
+			c.JSON(200, gin.H{"code": 0, "data": StorageCheckResponse{OK: false, Message: "认证失败，请检查 Access Key / Secret Key 是否正确"}})
+			return
+		}
+		if strings.Contains(errMsg, "404") || strings.Contains(errMsg, "NoSuchBucket") {
+			c.JSON(200, gin.H{"code": 0, "data": StorageCheckResponse{OK: false, Message: fmt.Sprintf("Bucket「%s」不存在，请检查名称和 Region", cfg.BucketName)}})
+			return
+		}
+		c.JSON(200, gin.H{"code": 0, "data": StorageCheckResponse{OK: false, Message: sanitizeStorageCheckError(err)}})
+		return
+	}
 	c.JSON(200, gin.H{"code": 0, "data": StorageCheckResponse{OK: true, Message: fmt.Sprintf("连接成功，Bucket「%s」已确认存在", cfg.BucketName)}})
 }
 

@@ -122,6 +122,16 @@ func StorageEngineConfigForResponse(cfg *StorageEngineConfig, maskSecrets bool) 
 		}
 		out.OBS = &obs
 	}
+	if out.US3 != nil {
+		us3 := *out.US3
+		if us3.AccessKey != "" {
+			us3.AccessKey = RedactedSecretPlaceholder
+		}
+		if us3.SecretKey != "" {
+			us3.SecretKey = RedactedSecretPlaceholder
+		}
+		out.US3 = &us3
+	}
 	return &out
 }
 
@@ -264,6 +274,16 @@ func MergeStorageEngineConfigForUpdate(incoming, existing *StorageEngineConfig) 
 		obs.AccessKey = PreserveIfRedacted(obs.AccessKey, prev.AccessKey)
 		obs.SecretKey = PreserveIfRedacted(obs.SecretKey, prev.SecretKey)
 		out.OBS = &obs
+	}
+	if out.US3 != nil {
+		us3 := *out.US3
+		var prev US3EngineConfig
+		if existing != nil && existing.US3 != nil {
+			prev = *existing.US3
+		}
+		us3.AccessKey = PreserveIfRedacted(us3.AccessKey, prev.AccessKey)
+		us3.SecretKey = PreserveIfRedacted(us3.SecretKey, prev.SecretKey)
+		out.US3 = &us3
 	}
 	return &out
 }
