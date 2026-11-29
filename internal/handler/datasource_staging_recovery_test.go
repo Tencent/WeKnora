@@ -25,9 +25,11 @@ func (*stagingRecoveryStub) StagingRecoveryPlan(
 }
 
 func (s *stagingRecoveryStub) RequestStagingRecovery(
-	_ context.Context,
-	source, resource, binding string,
-	_ *types.KnowledgeProcessOverrides,
+	context.Context,
+	string,
+	string,
+	string,
+	*types.KnowledgeProcessOverrides,
 ) (*types.FeishuDocumentReparseStatus, error) {
 	s.requests++
 	return &types.FeishuDocumentReparseStatus{ID: "accepted", State: "queued"}, nil

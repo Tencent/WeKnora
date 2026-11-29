@@ -41,8 +41,8 @@ func stagingFailureFor(ds *types.DataSource, external string) (*stagingRetainedF
 			entry.Attempts < 1 {
 			return nil, "", legacyFence("staging_failure_ambiguous")
 		}
-		copy := entry
-		found = &copy
+		failure := entry
+		found = &failure
 	}
 	if found == nil {
 		return nil, "", legacyFence("staging_failure_unavailable")
