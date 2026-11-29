@@ -2533,12 +2533,13 @@ func generatePolicyCompliantPassword(complexPasswordEnabled bool) (string, error
 // RSA signing key. Only RSA keys are supported (the overwhelmingly common OIDC
 // id_token signing type); other key types are skipped during lookup.
 type oidcJWK struct {
-	Kty string `json:"kty"`
-	Kid string `json:"kid"`
-	Alg string `json:"alg"`
-	Use string `json:"use"`
-	N   string `json:"n"`
-	E   string `json:"e"`
+	Kty    string   `json:"kty"`
+	Kid    string   `json:"kid"`
+	Alg    string   `json:"alg"`
+	Use    string   `json:"use"`
+	KeyOps []string `json:"key_ops"`
+	N      string   `json:"n"`
+	E      string   `json:"e"`
 }
 
 type oidcJWKS struct {
@@ -2580,7 +2581,7 @@ func (k oidcJWK) rsaPublicKey() (*rsa.PublicKey, error) {
 	return &rsa.PublicKey{N: new(big.Int).SetBytes(nBytes), E: e}, nil
 }
 
-func (jwks *oidcJWKS) rsaKeyForKid(kid string) (*rsa.PublicKey, error) {
+func (jwks *oidcJWKS) rsaKeyForToken(kid, algorithm string) (*rsa.PublicKey, error) {
 	var usable []oidcJWK
 	for _, k := range jwks.Keys {
 		if k.Use != "" && !strings.EqualFold(k.Use, "sig") {
@@ -2592,6 +2593,18 @@ func (jwks *oidcJWKS) rsaKeyForKid(kid string) (*rsa.PublicKey, error) {
 		if kid != "" && k.Kid != kid {
 			continue
 		}
+		if k.Alg != "" && k.Alg != algorithm {
+			continue
+		}
+		if k.KeyOps != nil {
+			canVerify := false
+			for _, operation := range k.KeyOps {
+				canVerify = canVerify || operation == "verify"
+			}
+			if !canVerify {
+				continue
+			}
+		}
 		if _, err := k.rsaPublicKey(); err != nil {
 			continue
 		}
@@ -2599,7 +2612,10 @@ func (jwks *oidcJWKS) rsaKeyForKid(kid string) (*rsa.PublicKey, error) {
 	}
 	if kid != "" {
 		if len(usable) == 0 {
-			return nil, fmt.Errorf("no matching JWKS RSA key for kid %q", kid)
+			return nil, errors.New("no matching JWKS RSA signing key")
+		}
+		if len(usable) != 1 {
+			return nil, errors.New("multiple JWKS RSA signing keys match id_token kid")
 		}
 		return usable[0].rsaPublicKey()
 	}
@@ -2691,8 +2707,11 @@ func (s *userService) verifyOIDCIDToken(
 		if pinnedKey != nil {
 			return pinnedKey, nil
 		}
-		kid, _ := token.Header["kid"].(string)
-		key, err := jwks.rsaKeyForKid(kid)
+		kid, kidIsString := token.Header["kid"].(string)
+		if _, present := token.Header["kid"]; present && !kidIsString {
+			return nil, fmt.Errorf("%w: id_token kid must be a string", errOIDCKeySelection)
+		}
+		key, err := jwks.rsaKeyForToken(kid, token.Method.Alg())
 		if err != nil {
 			return nil, fmt.Errorf("%w: %w", errOIDCKeySelection, err)
 		}
