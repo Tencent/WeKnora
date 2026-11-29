@@ -119,23 +119,32 @@ func (s *PortalMCPKnowledge) document(
 	d := t.Descriptor()
 	read, err := s.publishedDocumentContext(ctx, id)
 	if err != nil {
-		return nil, err
+		return nil, portalOperationFailure(
+			ctx, perftrace.FailureSourceVerification, perftrace.CauseUnknown, err,
+		)
 	}
 	row, err := s.Knowledge.GetKnowledgeByID(read, d.TenantID, id)
 	if err != nil {
-		return nil, err
+		return nil, portalOperationFailure(
+			ctx, perftrace.FailureMetadataHydration, perftrace.CauseUnknown, err,
+		)
 	}
 	if row == nil || row.KnowledgeBaseID != d.ID || row.TenantID != d.TenantID {
-		return nil, access.ErrForbidden
+		return nil, portalOperationFailure(ctx, perftrace.FailureMetadataHydration,
+			perftrace.CauseCandidateRejected, access.ErrForbidden)
 	}
 	title, err := access.SanitizePortalText(row.Title)
 	if err != nil {
-		return nil, err
+		return nil, portalOperationFailure(
+			ctx, perftrace.FailureMetadataHydration, perftrace.CauseOutputRejected, err,
+		)
 	}
 	copy := *row
 	copy.Title = title
 	if _, err := types.CheckExactPublishedDocumentRead(read); err != nil {
-		return nil, err
+		return nil, portalOperationFailure(
+			ctx, perftrace.FailureSourceVerification, perftrace.CauseSourceProof, err,
+		)
 	}
 	return &copy, nil
 }

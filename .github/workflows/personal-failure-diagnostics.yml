@@ -1,0 +1,60 @@
+name: Personal MCP failure diagnostics
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "internal/perftrace/**"
+      - "internal/mcpserver/personal_failures*.go"
+      - "internal/mcpserver/personal_output.go"
+      - "internal/mcpserver/personal.go"
+      - "internal/mcpserver/usage.go"
+      - "internal/middleware/personal_mcp_auth.go"
+      - "internal/application/service/portal_failures.go"
+      - "internal/application/service/portal_documents.go"
+      - "internal/application/service/portal_mcp.go"
+      - "internal/router/personal_rank_controlled_ab_test.go"
+      - "internal/router/personal_rank_controlled_sql_driver_test.go"
+      - "internal/router/personal_sql_observer_cost_test.go"
+      - ".github/workflows/personal-failure-diagnostics.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  diagnostics:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    env:
+      GOTOOLCHAIN: local
+      CGO_ENABLED: "1"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.26.8"
+          cache: true
+      - name: Fixed-label privacy, original error semantics and read-only replay
+        run: |
+          set -euo pipefail
+          mkdir -p failure-diagnostics
+          git rev-parse HEAD > failure-diagnostics/source-sha.txt
+          go test -race -json -count=1 -timeout=2m ./internal/perftrace | tee failure-diagnostics/trace.jsonl
+          go test -race -json -count=1 -timeout=3m ./internal/mcpserver -run 'TestPersonal(Failure|Output|Protocol)|TestMCPUsage' | tee failure-diagnostics/mcp.jsonl
+          go test -race -json -count=1 -timeout=3m ./internal/application/service -run 'TestPortalConsistency|TestPortalReadPhaseFacts' | tee failure-diagnostics/service.jsonl
+          go test -race -json -count=1 -timeout=2m ./internal/middleware -run 'TestPersonalMCP' | tee failure-diagnostics/auth.jsonl
+          go test -race -json -count=1 -timeout=1m ./internal/router -run '^TestControlled(FailureReplayNeverEnablesWrites|SQLDriverStackSamplingPreservesCounts)$' | tee failure-diagnostics/replay.jsonl
+          go test -run '^$' -bench '^BenchmarkControlledSQLDriverStackModes$' -benchtime=200ms -count=3 ./internal/router | tee failure-diagnostics/observer-cost.txt
+      - name: Compile operator harness without credentials or listeners
+        run: |
+          go test -c -o failure-diagnostics/router.test ./internal/router
+          go version > failure-diagnostics/go-version.txt
+          sha256sum failure-diagnostics/router.test > failure-diagnostics/SHA256SUMS
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: personal-failure-diagnostics-${{ github.event.pull_request.head.sha || github.sha }}
+          path: failure-diagnostics/
