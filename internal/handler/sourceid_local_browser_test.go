@@ -524,7 +524,8 @@ func runSourceIDLocalBusinessLoginScope(
 			}
 			if oauth2 {
 				_ = json.NewEncoder(w).Encode(map[string]interface{}{
-					"access_token": "synthetic-sid-access", "token_type": "Bearer", "expires_in": 60,
+					"access_token": "synthetic-sid-access",
+					"token_type":   "Bearer", "expires_in": 60,
 					"id_token": "forged-id-token-is-not-identity",
 				})
 				return
