@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/Tencent/WeKnora/internal/datasource"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -200,6 +201,69 @@ func TestItemExternalID_ScopesByFeed(t *testing.T) {
 	want := "https://a.com/feed:guid-1"
 	if got != want {
 		t.Fatalf("itemExternalID = %q, want %q", got, want)
+	}
+}
+
+func TestResolveItemSourceTimestamps(t *testing.T) {
+	published := time.Date(2026, time.October, 1, 10, 0, 0, 0, time.UTC)
+	updated := time.Date(2026, time.October, 3, 10, 0, 0, 0, time.UTC)
+	tests := []struct {
+		name        string
+		published   *time.Time
+		updated     *time.Time
+		wantCreated time.Time
+		wantUpdated time.Time
+	}{
+		{
+			name:        "published and updated",
+			published:   &published,
+			updated:     &updated,
+			wantCreated: published,
+			wantUpdated: updated,
+		},
+		{
+			name:        "published only",
+			published:   &published,
+			wantCreated: published,
+			wantUpdated: published,
+		},
+		{
+			name:        "updated only",
+			updated:     &updated,
+			wantUpdated: updated,
+		},
+		{
+			name:        "zero publication time",
+			published:   &time.Time{},
+			updated:     &updated,
+			wantUpdated: updated,
+		},
+	}
+	connector := NewConnector()
+	feed := &gofeed.Feed{Title: "Test Feed"}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			item := &gofeed.Item{
+				Title:           "Article",
+				GUID:            "guid-1",
+				Description:     "Article body",
+				PublishedParsed: test.published,
+				UpdatedParsed:   test.updated,
+			}
+			result := connector.resolveItem(
+				t.Context(), nil, feed, item, "https://example.com/feed", item.GUID, item.Description,
+			).item
+			if test.wantCreated.IsZero() {
+				if !result.CreatedAt.IsZero() {
+					t.Errorf("CreatedAt = %v, want zero time", result.CreatedAt)
+				}
+			} else if !result.CreatedAt.Equal(test.wantCreated) {
+				t.Errorf("CreatedAt = %v, want %v", result.CreatedAt, test.wantCreated)
+			}
+			if !result.UpdatedAt.Equal(test.wantUpdated) {
+				t.Errorf("UpdatedAt = %v, want %v", result.UpdatedAt, test.wantUpdated)
+			}
+		})
 	}
 }
 

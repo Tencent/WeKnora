@@ -374,6 +374,11 @@ func (c *Connector) resolveItem(
 		content = htmlToMarkdown(contentHTML)
 	}
 
+	var createdAt time.Time
+	if item.PublishedParsed != nil && !item.PublishedParsed.IsZero() {
+		createdAt = *item.PublishedParsed
+	}
+
 	updatedAt := time.Now().UTC()
 	switch {
 	case item.UpdatedParsed != nil && !item.UpdatedParsed.IsZero():
@@ -397,6 +402,7 @@ func (c *Connector) resolveItem(
 			ContentType:      "text/markdown",
 			FileName:         sanitizeFileName(title) + ".md",
 			URL:              item.Link,
+			CreatedAt:        createdAt,
 			UpdatedAt:        updatedAt,
 			SourceResourceID: feedURL,
 			Metadata: map[string]string{
