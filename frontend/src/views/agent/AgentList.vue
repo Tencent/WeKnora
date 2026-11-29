@@ -1094,13 +1094,20 @@ const applyAgentListData = (res: { data: CustomAgent[]; disabled_own_agent_ids: 
   void checkAndOpenEditModal()
 }
 
+let listRequestSeq = 0
 const fetchList = (force = false) => {
+  const requestSeq = ++listRequestSeq
   loading.value = true
   return Promise.all([
-    chatResources.fetchAgentsForList({ creator: creatorFilter.value }, force).then(applyAgentListData),
+    chatResources.fetchAgentsForList({ creator: creatorFilter.value }, force).then(res => {
+      if (requestSeq === listRequestSeq) applyAgentListData(res)
+    }),
     orgStore.fetchOrganizations({ force }),
     orgStore.fetchSharedAgents({ force }),
-  ]).finally(() => { loading.value = false }).then(() => {
+  ]).finally(() => {
+    if (requestSeq === listRequestSeq) loading.value = false
+  }).then(() => {
+    if (requestSeq !== listRequestSeq) return
     void checkAndOpenEditModal()
     // 各空间智能体数量已由 GET /organizations 的 resource_counts 带回，存于 orgStore.resourceCounts
     const counts = orgStore.resourceCounts?.agents?.by_organization
@@ -1225,11 +1232,9 @@ watch(spaceSelection, (val) => {
   })
 }, { immediate: true })
 
-// Refetch when the creator filter flips so the server applies the
-// predicate uniformly (also keeps built-in agents always present, see
-// the matching block in custom_agent.go).
-watch(creatorFilter, () => {
-  fetchList(true)
+// Creator filtering and localized names both come from the server.
+watch([creatorFilter, locale], ([creator], [previousCreator]) => {
+  void fetchList(creator !== previousCreator)
 })
 
 // A filtered list cannot resolve the source of an ID-only recent. The
@@ -1250,6 +1255,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  listRequestSeq++
   spaceAgentsRequestSeq++
   window.removeEventListener('openAgentEditor', handleOpenAgentEditor as EventListener)
 })

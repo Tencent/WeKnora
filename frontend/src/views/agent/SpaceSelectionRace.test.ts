@@ -19,7 +19,7 @@ function commonDeps(scopeRef: vue.Ref<string>) {
       useRoute: () => vue.reactive({ query: {} }),
       useRouter: () => ({ push() {}, replace() {} }),
     },
-    'vue-i18n': { useI18n: () => ({ t: (key: string) => key }) },
+    'vue-i18n': { useI18n: () => ({ t: (key: string) => key, locale: vue.ref('en-US') }) },
     'tdesign-vue-next': {
       MessagePlugin: { success() {}, error() {}, warning() {}, info() {} },
       Icon: {},

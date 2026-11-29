@@ -18,6 +18,7 @@ function setup(
   initialCreator: ListCreatorFilter = 'all',
   options: {
     beforeAllAgents?: (locale: string) => Promise<void> | undefined
+    beforeFilteredAgents?: (locale: string) => Promise<void> | undefined
     beforeSharedAgents?: (locale: string) => Promise<void> | undefined
     includeLocalInFilteredList?: boolean
   } = {},
@@ -67,7 +68,10 @@ function setup(
   const listAgents = t.mock.fn(async (params?: { creator?: ListCreatorFilter }) => {
     const language = locale.value
     const local = { id: 'agent', name: language === 'en-US' ? 'Updated agent' : '本地智能体' }
-    if (params?.creator === 'mine') return { data: options.includeLocalInFilteredList ? [local] : [] }
+    if (params?.creator === 'mine') {
+      await options.beforeFilteredAgents?.(language)
+      return { data: options.includeLocalInFilteredList ? [local] : [] }
+    }
     fullRequestLocales.push(language)
     await options.beforeAllAgents?.(language)
     return { data: [local, { id: 'colleague-agent', name: 'Colleague agent' }] }
@@ -377,3 +381,37 @@ test('an unavailable shared index still allows local-first recovery from the ful
   const records = JSON.parse(f.storage.get('WeKnora_user_t7_resource_recents')!)
   assert.deepEqual(records.find((entry: any) => entry.ts === 1), { type: 'agent', id: 'agent', ts: 1 })
 })
+
+for (const creator of ['mine', 'all'] as const) {
+  test(`mounted ${creator} recents refresh their cards and preserve sources when the language changes`, async t => {
+    let releaseShared!: () => void
+    let releaseFiltered!: () => void
+    const oldShared = new Promise<void>(resolve => { releaseShared = resolve })
+    const oldFiltered = new Promise<void>(resolve => { releaseFiltered = resolve })
+    let refreshingEnglish = false
+    const f = setup(t, 'recents', [
+      { type: 'agent', id: 'agent', ts: 1 }, { type: 'agent', id: 'external', ts: 2 },
+    ], creator, {
+      includeLocalInFilteredList: true,
+      beforeSharedAgents: language => refreshingEnglish && language === 'en-US' ? oldShared : undefined,
+      beforeFilteredAgents: language => refreshingEnglish && language === 'en-US' ? oldFiltered : undefined,
+    })
+    await flush()
+    assert.equal(f.vm.agentRecentsCount, 2)
+    refreshingEnglish = true
+    const refresh = f.vm.fetchList()
+    f.locale.value = 'zh-CN'
+    await flush()
+    releaseShared()
+    await flush()
+    const cards = () => Array.from(f.vm.recentsAgentList, (card: any) => [card.name, f.vm.cardAgentIdentity(card).sourceTenantId])
+    const expected = [['共享智能体', '42'], ['本地智能体', null]]
+    assert.deepEqual(cards(), expected)
+    releaseFiltered()
+    await refresh
+    assert.deepEqual(cards(), expected)
+    assert.equal(f.creator.value, creator)
+    assert.equal(f.vm.agents.length, creator === 'all' ? 2 : 1)
+    assert.equal(f.sharedRequestLocales.filter(language => language === 'zh-CN').length, 1)
+  })
+}
