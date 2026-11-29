@@ -192,48 +192,39 @@ func (g *Guard) Check(ctx context.Context) error {
 	}
 	scope, _ := ctx.Value(scopeKey{}).(Scope)
 	i := recoveryIdentity(ctx)
-	validated, liveErr := g.checkApprovedSource(ctx, scope.SourceID, i)
-	if liveErr != nil {
-		return liveErr
-	}
-	return g.checkRuntime(ctx, validated)
+	return g.checkRuntimeWithValidation(ctx, func() (bool, error) {
+		return g.checkApprovedSource(ctx, scope.SourceID, i)
+	})
 }
 
 func (g *Guard) checkRuntime(ctx context.Context, validated bool) error {
-	if g == nil || g.localClosed.Load() {
-		return ErrClosed
-	}
-	if g.DependencySuspended() {
-		return ErrControlTemporarilyUnavailable
-	}
-	metadata, err := g.automaticConsumerDigest(ctx)
-	if err != nil {
-		return err
-	}
+	return g.checkRuntimeWithValidation(ctx, func() (bool, error) { return validated, nil })
+}
+
+func (g *Guard) checkRuntimeWithValidation(ctx context.Context, validate func() (bool, error)) error {
 	scope, _ := ctx.Value(scopeKey{}).(Scope)
 	i := recoveryIdentity(ctx)
-	if err := checkScript.Run(ctx,
-		g.client,
-		[]string{
-			g.PermitKey(),
-			g.key("trip"),
-			g.key("recovery"),
-			g.key("recovery_required"),
-			g.key("steady_health"),
-			g.key("normal_service"),
-			g.key("normal_sources"),
-			g.key("system_service"),
-			g.key("system_sources"),
-			g.key("workers"),
-			g.key("leases"),
-			g.key("membership_revision"),
-		},
+	return g.withConsumerReadBoundary(ctx, validate, func(validated bool, metadata string) error {
+		return checkScript.Run(ctx,
+			g.client,
+			[]string{
+				g.PermitKey(),
+				g.key("trip"),
+				g.key("recovery"),
+				g.key("recovery_required"),
+				g.key("steady_health"),
+				g.key("normal_service"),
+				g.key("normal_sources"),
+				g.key("system_service"),
+				g.key("system_sources"),
+				g.key("workers"),
+				g.key("leases"),
+				g.key("membership_revision"),
+			},
 
-		g.fingerprint, scope.SourceID, i.Plan, i.Config, i.Run, i.Generation,
-		g.recoveryRequired.Load(), validated, g.automaticServiceRequired.Load(), metadata).Err(); err != nil {
-		return g.automaticAdmissionError(ctx, err)
-	}
-	return nil
+			g.fingerprint, scope.SourceID, i.Plan, i.Config, i.Run, i.Generation,
+			g.recoveryRequired.Load(), validated, g.automaticServiceRequired.Load(), metadata).Err()
+	}, func(err error) error { return g.automaticAdmissionError(ctx, err) })
 }
 
 // Trip closes this process immediately, persists a latch, removes the permit and
@@ -396,49 +387,44 @@ func (g *Guard) tryBegin(ctx context.Context, tokens int) (func(), error) {
 	id := uuid.NewString()
 	scope, _ := ctx.Value(scopeKey{}).(Scope)
 	identity := recoveryIdentity(ctx)
-	validated, liveErr := g.checkApprovedSource(ctx, scope.SourceID, identity)
-	if liveErr != nil {
-		return nil, liveErr
-	}
-	metadata, err := g.automaticConsumerDigest(ctx)
-	if err != nil {
-		return nil, err
-	}
-	err = acquireScript.Run(
-		ctx,
-		g.client,
-		[]string{
-			g.PermitKey(),
-			g.key("trip"),
-			g.key("inflight"),
-			g.key("window"),
-			g.key("recovery"),
-			g.key("recovery_required"),
-			g.key("steady_health"),
-			g.key("normal_service"),
-			g.key("normal_sources"),
-			g.key("system_service"),
-			g.key("system_sources"),
-			g.key("workers"),
-			g.key("leases"),
-			g.key("membership_revision"),
-		},
-		g.fingerprint,
-		g.config.InFlight,
-		g.config.RPM,
-		tokens,
-		g.config.TPM,
-		id,
-		g.config.RPS,
-		scope.SourceID,
-		identity.Plan,
-		identity.Config,
-		identity.Run,
-		identity.Generation,
-		g.recoveryRequired.Load(), validated, g.automaticServiceRequired.Load(), metadata,
-	).
-		Err()
-	if err != nil {
+	err := g.withConsumerReadBoundary(ctx, func() (bool, error) {
+		return g.checkApprovedSource(ctx, scope.SourceID, identity)
+	}, func(validated bool, metadata string) error {
+		return acquireScript.Run(
+			ctx,
+			g.client,
+			[]string{
+				g.PermitKey(),
+				g.key("trip"),
+				g.key("inflight"),
+				g.key("window"),
+				g.key("recovery"),
+				g.key("recovery_required"),
+				g.key("steady_health"),
+				g.key("normal_service"),
+				g.key("normal_sources"),
+				g.key("system_service"),
+				g.key("system_sources"),
+				g.key("workers"),
+				g.key("leases"),
+				g.key("membership_revision"),
+			},
+			g.fingerprint,
+			g.config.InFlight,
+			g.config.RPM,
+			tokens,
+			g.config.TPM,
+			id,
+			g.config.RPS,
+			scope.SourceID,
+			identity.Plan,
+			identity.Config,
+			identity.Run,
+			identity.Generation,
+			g.recoveryRequired.Load(), validated, g.automaticServiceRequired.Load(), metadata,
+		).
+			Err()
+	}, func(err error) error {
 		if strings.Contains(err.Error(), "_BUDGET") {
 			reason := "unknown"
 			for _, kind := range []string{"INFLIGHT", "RPS", "RPM", "TPM"} {
@@ -446,9 +432,12 @@ func (g *Guard) tryBegin(ctx context.Context, tokens int) (func(), error) {
 					reason = strings.ToLower(kind)
 				}
 			}
-			return nil, &BudgetBusyError{Reason: reason}
+			return &BudgetBusyError{Reason: reason}
 		}
-		return nil, g.automaticAdmissionError(ctx, err)
+		return g.automaticAdmissionError(ctx, err)
+	})
+	if err != nil {
+		return nil, err
 	}
 	// No automatic expiry: a crashed worker retains its slot until an operator
 	// proves it drained. Reclaiming a lease while a remote request lives is unsafe.

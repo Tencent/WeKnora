@@ -46,6 +46,10 @@ return {raw,rawmeta}`)
 // The returned current-byte digest MUST be checked by the immediately following
 // atomic admission/budget Lua against Redis again; this read grants nothing.
 func (g *Guard) automaticConsumerDigest(ctx context.Context) (string, error) {
+	return g.automaticConsumerDigestForRead(ctx, nil)
+}
+
+func (g *Guard) automaticConsumerDigestForRead(ctx context.Context, rootEvidence *string) (string, error) {
 	if g == nil {
 		return "", ErrClosed
 	}
@@ -145,5 +149,8 @@ func (g *Guard) automaticConsumerDigest(ctx context.Context) (string, error) {
 		}
 	}
 	digest := sha1.Sum([]byte(raw))
+	if rootEvidence != nil {
+		*rootEvidence = root
+	}
 	return hex.EncodeToString(digest[:]), nil
 }

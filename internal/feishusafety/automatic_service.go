@@ -53,8 +53,9 @@ if ARGV[%d]=='true' or ARGV[%d]=='1' then
  local meta=redis.call('GET',serverkey);local ttl=redis.call('PTTL',serverkey)
  local score=redis.call('ZSCORE','asynq:servers',serverkey)
  if not meta or ttl<=0 or ttl>15000 or not score or tonumber(score)*1000<=now or
-  type(ARGV[%d])~='string' or #ARGV[%d]~=40 or redis.sha1hex(meta)~=ARGV[%d] then
+  type(ARGV[%d])~='string' or #ARGV[%d]~=40 then
   return redis.error_reply('SYSTEM_CONSUMER_UNCONFIRMED') end
+ if redis.sha1hex(meta)~=ARGV[%d] then return redis.error_reply('SYSTEM_CONSUMER_READ_CONFLICT') end
  if ARGV[%d]~='' and (not tonumber(ARGV[%d]) or tonumber(ARGV[%d])<1) then
   return redis.error_reply('SYSTEM_GENERATION_INVALID') end
  normal=true
@@ -76,6 +77,7 @@ func (g *Guard) automaticAdmissionError(ctx context.Context, cause error) error 
 	text := cause.Error()
 	for _, reason := range []string{
 		"SYSTEM_CONSUMER_UNCONFIRMED",
+		"SYSTEM_CONSUMER_READ_CONFLICT",
 		"SYSTEM_LEASE_NOT_READY",
 		"SYSTEM_MEMBERSHIP_CHANGED",
 		"SAFETY_NO_PERMIT",
