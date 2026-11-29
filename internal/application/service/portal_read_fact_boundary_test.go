@@ -7,9 +7,11 @@ import (
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/application/access"
+	"github.com/Tencent/WeKnora/internal/application/repository"
 	fixture "github.com/Tencent/WeKnora/internal/testutil/documentaccess"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 )
 
 func TestPortalReadPhaseFactsRejectChangesBeforeConsumer(t *testing.T) {
@@ -23,6 +25,14 @@ func TestPortalReadPhaseFactsRejectChangesBeforeConsumer(t *testing.T) {
 				"kb_id TEXT PRIMARY KEY,owner_id TEXT)").Error)
 			f.DB = types.EnablePrivateKBGuards(f.DB)
 			s := publishedServiceM7(t, f)
+			var accountReads atomic.Int32
+			require.NoError(t, f.DB.Callback().Query().Before("gorm:query").Register(
+				"read-fact-account-read-count", func(db *gorm.DB) {
+					if db.Statement.Table == "users" {
+						accountReads.Add(1)
+					}
+				},
+			))
 			var chunk types.Chunk
 			require.NoError(t, f.DB.Where("knowledge_id=? AND chunk_type=?", "public-doc", types.ChunkTypeText).
 				First(&chunk).Error)
@@ -36,8 +46,21 @@ func TestPortalReadPhaseFactsRejectChangesBeforeConsumer(t *testing.T) {
 				return []float32{1}, nil
 			}
 			s.Engine = func(context.Context, access.PortalKBDescriptor) (access.DocumentRetriever, error) {
-				return portalV1Driver{f: func(context.Context, types.RetrieveParams) ([]*types.RetrieveResult, error) {
+				return portalV1Driver{f: func(
+					candidateCtx context.Context, _ types.RetrieveParams,
+				) ([]*types.RetrieveResult, error) {
 					once.Do(func() {
+						if scenario == "unchanged" {
+							before := accountReads.Load()
+							verifier := &repository.KnowHubPersonalUserVerifier{DB: f.DB}
+							for range 2 {
+								active, err := verifier.IsEnterpriseEmployee(candidateCtx, "A")
+								require.NoError(t, err)
+								require.True(t, active)
+							}
+							require.LessOrEqual(t, accountReads.Load()-before, int32(1),
+								"ordinary Hybrid candidate work must already reuse account facts")
+						}
 						var statement string
 						switch scenario {
 						case "inactive":
