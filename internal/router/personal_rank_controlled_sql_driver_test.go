@@ -2,7 +2,10 @@ package router
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -33,9 +36,23 @@ type controlledDriverCategory struct {
 }
 
 type controlledDriverSnapshot struct {
-	Categories map[string]controlledDriverCategory `json:"categories"`
-	InFlight   int                                 `json:"in_flight"`
-	InvalidEnd int                                 `json:"invalid_end_events"`
+	Categories  map[string]controlledDriverCategory  `json:"categories"`
+	InFlight    int                                  `json:"in_flight"`
+	InvalidEnd  int                                  `json:"invalid_end_events"`
+	Outstanding []controlledDriverOutstanding        `json:"outstanding"`
+	Statements  map[string]controlledDriverStatement `json:"statements"`
+}
+
+type controlledDriverStatement struct {
+	Category string                   `json:"category"`
+	Callers  []string                 `json:"callers"`
+	Counts   controlledDriverCategory `json:"counts"`
+}
+
+type controlledDriverOutstanding struct {
+	Category        string   `json:"category"`
+	StatementSHA256 string   `json:"statement_sha256"`
+	Callers         []string `json:"callers"`
 }
 
 type controlledDriverSQLCounts struct {
@@ -43,10 +60,16 @@ type controlledDriverSQLCounts struct {
 	categories map[string]controlledDriverCategory
 	inFlight   int
 	invalidEnd int
+	active     map[*controlledDriverSpan]bool
+	statements map[string]controlledDriverStatement
 }
 
 type (
-	controlledDriverSpan    struct{ category string }
+	controlledDriverSpan struct {
+		category        string
+		statementSHA256 string
+		callers         []string
+	}
 	controlledDriverSpanKey struct{}
 )
 
@@ -56,16 +79,43 @@ func (c *controlledDriverSQLCounts) TraceQueryStart(
 	ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData,
 ) context.Context {
 	category := controlledSQLCategory(data.SQL)
+	digest := sha256.Sum256([]byte(data.SQL))
+	span := &controlledDriverSpan{category: category, statementSHA256: hex.EncodeToString(digest[:])}
+	var pcs [48]uintptr
+	frames := runtime.CallersFrames(pcs[:runtime.Callers(2, pcs[:])])
+	for {
+		frame, more := frames.Next()
+		if strings.HasPrefix(frame.Function, "github.com/Tencent/WeKnora/") {
+			span.callers = append(span.callers, frame.Function)
+		}
+		if !more {
+			break
+		}
+	}
 	c.mu.Lock()
 	if c.categories == nil {
 		c.categories = make(map[string]controlledDriverCategory)
 	}
+	if c.active == nil {
+		c.active = make(map[*controlledDriverSpan]bool)
+	}
+	c.active[span] = true
+	if c.statements == nil {
+		c.statements = make(map[string]controlledDriverStatement)
+	}
+	statement := c.statements[span.statementSHA256]
+	statement.Category = category
+	if statement.Callers == nil {
+		statement.Callers = append([]string(nil), span.callers...)
+	}
+	statement.Counts.Calls++
+	c.statements[span.statementSHA256] = statement
 	entry := c.categories[category]
 	entry.Calls++
 	c.categories[category] = entry
 	c.inFlight++
 	c.mu.Unlock()
-	return context.WithValue(ctx, controlledDriverSpanKey{}, &controlledDriverSpan{category: category})
+	return context.WithValue(ctx, controlledDriverSpanKey{}, span)
 }
 
 func (c *controlledDriverSQLCounts) TraceQueryEnd(
@@ -74,26 +124,34 @@ func (c *controlledDriverSQLCounts) TraceQueryEnd(
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	span, ok := ctx.Value(controlledDriverSpanKey{}).(*controlledDriverSpan)
-	if !ok || c.inFlight == 0 {
+	if !ok || !c.active[span] || c.inFlight == 0 {
 		c.invalidEnd++
 		return
 	}
+	delete(c.active, span)
 	c.inFlight--
 	entry := c.categories[span.category]
+	statement := c.statements[span.statementSHA256]
 	var serverError *pgconn.PgError
 	switch {
 	case data.CommandTag.String() != "":
 		entry.ServerCommandCompletions++
+		statement.Counts.ServerCommandCompletions++
 	case errors.As(data.Err, &serverError):
 		entry.ServerErrorResponses++
+		statement.Counts.ServerErrorResponses++
 	case errors.Is(data.Err, context.Canceled), errors.Is(data.Err, context.DeadlineExceeded):
 		entry.UnconfirmedCancellations++
+		statement.Counts.UnconfirmedCancellations++
 	case data.Err != nil:
 		entry.UnconfirmedClientErrors++
+		statement.Counts.UnconfirmedClientErrors++
 	default:
 		entry.NoCommandTagNoError++
+		statement.Counts.NoCommandTagNoError++
 	}
 	c.categories[span.category] = entry
+	c.statements[span.statementSHA256] = statement
 }
 
 func (c *controlledDriverSQLCounts) reset() bool {
@@ -103,6 +161,8 @@ func (c *controlledDriverSQLCounts) reset() bool {
 		return false
 	}
 	c.categories = make(map[string]controlledDriverCategory)
+	c.active = make(map[*controlledDriverSpan]bool)
+	c.statements = make(map[string]controlledDriverStatement)
 	c.invalidEnd = 0
 	return true
 }
@@ -112,9 +172,17 @@ func (c *controlledDriverSQLCounts) snapshot() controlledDriverSnapshot {
 	defer c.mu.Unlock()
 	result := controlledDriverSnapshot{
 		Categories: make(map[string]controlledDriverCategory), InFlight: c.inFlight, InvalidEnd: c.invalidEnd,
+		Statements: make(map[string]controlledDriverStatement),
 	}
 	for category, value := range c.categories {
 		result.Categories[category] = value
+	}
+	for span := range c.active {
+		result.Outstanding = append(result.Outstanding, controlledDriverOutstanding{Category: span.category, StatementSHA256: span.statementSHA256, Callers: append([]string(nil), span.callers...)})
+	}
+	for digest, statement := range c.statements {
+		statement.Callers = append([]string(nil), statement.Callers...)
+		result.Statements[digest] = statement
 	}
 	return result
 }
