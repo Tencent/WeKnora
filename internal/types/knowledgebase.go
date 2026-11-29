@@ -65,6 +65,10 @@ type KnowledgeBase struct {
 	Type string `yaml:"type"                    json:"type"                    gorm:"type:varchar(32);default:'document'" enums:"document,faq,wiki" extensions:"x-agent"`
 	// Whether this knowledge base is temporary (ephemeral) and should be hidden from UI
 	IsTemporary bool `yaml:"is_temporary"            json:"is_temporary"            gorm:"default:false"`
+	// IsDisabled pauses a knowledge base without deleting it: its parsed
+	// content stays, but retrieval, datasource sync and new parses skip
+	// it until it is re-enabled (issue #6110).
+	IsDisabled bool `yaml:"is_disabled"             json:"is_disabled"             gorm:"column:is_disabled;default:false"`
 	// Description of the knowledge base
 	Description string `yaml:"description"             json:"description" extensions:"x-agent"`
 	// Workspace ID

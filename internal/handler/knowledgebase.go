@@ -934,6 +934,69 @@ func (h *KnowledgeBaseHandler) UpdateKnowledgeBase(c *gin.Context) {
 	})
 }
 
+// SetKnowledgeBaseDisabledRequest is the body for PATCH /knowledge-bases/:id/disabled.
+// Disabled is a pointer so that {"disabled": false} (re-enable) is
+// distinguishable from a missing field: binding:"required" on a plain bool
+// would reject false as empty.
+type SetKnowledgeBaseDisabledRequest struct {
+	Disabled *bool `json:"disabled"`
+}
+
+// SetKnowledgeBaseDisabled godoc
+// @Summary      停用/启用知识库
+// @Description  停用后知识库的解析内容保留，但检索、数据源同步和新解析都会跳过该知识库，直到重新启用
+// @Tags         知识库
+// @Accept       json
+// @Produce      json
+// @Param        id       path      string                            true  "知识库ID"
+// @Param        request  body      SetKnowledgeBaseDisabledRequest true  "停用请求"
+// @Success      200      {object}  handler.DataResponse{data=handler.KnowledgeBaseView}  "更新后的知识库"
+// @Failure      400      {object}  errors.AppError                                      "请求参数错误"
+// @Failure      403      {object}  errors.AppError                                      "无权限"
+// @Failure      404      {object}  errors.AppError                                      "知识库不存在"
+// @Security     Bearer
+// @Security     ApiKeyAuth
+// @Router       /knowledge-bases/{id}/disabled [patch]
+func (h *KnowledgeBaseHandler) SetKnowledgeBaseDisabled(c *gin.Context) {
+	ctx := c.Request.Context()
+
+	_, id, _, permission, err := h.validateAndGetKnowledgeBase(c)
+	if err != nil {
+		c.Error(err)
+		return
+	}
+	// Same bar as updating the knowledge base: only admin/editor.
+	if permission != types.OrgRoleAdmin && permission != types.OrgRoleEditor {
+		c.Error(apperrors.NewForbiddenError("No permission to update knowledge base"))
+		return
+	}
+	var req SetKnowledgeBaseDisabledRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		logger.Error(ctx, "Failed to parse request parameters", err)
+		c.Error(apperrors.NewBadRequestError("Invalid request parameters").WithDetails(err.Error()))
+		return
+	}
+	if req.Disabled == nil {
+		c.Error(apperrors.NewBadRequestError("disabled is required"))
+		return
+	}
+	kb, err := h.service.SetKnowledgeBaseDisabled(ctx, id, *req.Disabled)
+	if err != nil {
+		if appErr, ok := apperrors.IsAppError(err); ok {
+			_ = c.Error(appErr)
+			return
+		}
+		logger.ErrorWithFields(ctx, err, nil)
+		c.Error(apperrors.NewInternalServerError(err.Error()))
+		return
+	}
+	callerTenantID := c.GetUint64(types.TenantIDContextKey.String())
+	c.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"data":    buildKBResponse(kb, h.resolveKBStoreView(ctx, kb, callerTenantID), nil),
+	})
+}
+
 // validateKnowledgeBaseSettingsUpdate applies the same settings permissions to
 // PUT and PATCH. Shared editors may edit content, while model settings require
 // an admin share. Only the owner workspace may change the storage binding.
@@ -1568,6 +1631,7 @@ func (h *KnowledgeBaseHandler) CopyKnowledgeBase(c *gin.Context) {
 		CreateTarget: create,
 		CreatorID:    targetKB.CreatorID,
 		Initiator:    types.TaskInitiatorFromContext(ctx),
+		Language:     types.LanguageFromContextOrDefault(ctx),
 	}
 	langfuse.InjectTracing(ctx, &payload)
 

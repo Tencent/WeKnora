@@ -761,6 +761,46 @@ func (s *knowledgeBaseService) UpdateKnowledgeBase(ctx context.Context,
 	return kb, nil
 }
 
+// SetKnowledgeBaseDisabled pauses or re-enables a knowledge base (issue #6110).
+// Disabling keeps the parsed content but stops retrieval, datasource sync
+// and new parses until the KB is re-enabled. It is a metadata-only flip:
+// no documents are deleted and in-flight parses are left to finish.
+func (s *knowledgeBaseService) SetKnowledgeBaseDisabled(
+	ctx context.Context, id string, disabled bool,
+) (*types.KnowledgeBase, error) {
+	if id == "" {
+		logger.Error(ctx, "Knowledge base ID is empty")
+		return nil, errors.New("knowledge base ID cannot be empty")
+	}
+	kb, err := s.repo.GetKnowledgeBaseByID(ctx, id)
+	if err != nil {
+		logger.ErrorWithFields(ctx, err, map[string]interface{}{
+			"knowledge_base_id": id,
+		})
+		return nil, err
+	}
+	if kb == nil {
+		return nil, repository.ErrKnowledgeBaseNotFound
+	}
+	if kb.IsDisabled == disabled {
+		return kb, nil
+	}
+	kb.IsDisabled = disabled
+	kb.UpdatedAt = time.Now()
+	logger.Infof(ctx, "Setting knowledge base disabled=%v, ID: %s", disabled, id)
+	if err := s.repo.UpdateKnowledgeBase(ctx, kb); err != nil {
+		logger.ErrorWithFields(ctx, err, map[string]interface{}{
+			"knowledge_base_id": id,
+		})
+		return nil, err
+	}
+	recordKBActivity(ctx, s.audit, kb.TenantID, kb.ID, types.AuditActionKBUpdated,
+		"knowledge_base", kb.ID, types.AuditOutcomeSuccess, map[string]any{
+			"name": kb.Name, "changed_fields": []string{"is_disabled"}, "is_disabled": disabled,
+		})
+	return kb, nil
+}
+
 // updateStorageBackend preserves existing file locations. Echoing a binding is
 // a no-op, including for shared KBs whose storage belongs to another workspace.
 func (s *knowledgeBaseService) updateStorageBackend(

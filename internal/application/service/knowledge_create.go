@@ -23,6 +23,16 @@ import (
 	"github.com/hibiken/asynq"
 )
 
+// requireKBEnabled rejects writes to a paused knowledge base (issue #6110).
+// Disabling is metadata-only: the content stays, but no new content may be
+// added and no parse may start until the KB is re-enabled.
+func requireKBEnabled(kb *types.KnowledgeBase) error {
+	if kb != nil && kb.IsDisabled {
+		return werrors.NewBadRequestError("knowledge base is disabled")
+	}
+	return nil
+}
+
 // CreateKnowledgeFromFile creates a knowledge entry from an uploaded file
 func (s *knowledgeService) CreateKnowledgeFromFile(ctx context.Context,
 	kbID string, file *multipart.FileHeader, metadata map[string]string, enableMultimodel *bool,
@@ -74,6 +84,12 @@ func (s *knowledgeService) createKnowledgeFromFile(ctx context.Context,
 	// FAQ knowledge bases should not accept file uploads — use the FAQ import API instead
 	if kb.Type == types.KnowledgeBaseTypeFAQ {
 		return nil, werrors.NewBadRequestError("FAQ 知识库不支持文件上传，请使用 FAQ 导入功能")
+	}
+
+	// A disabled knowledge base is paused: no new uploads until it is
+	// re-enabled (issue #6110).
+	if err := requireKBEnabled(kb); err != nil {
+		return nil, err
 	}
 
 	if err := s.checkStorageEngineConfigured(ctx, kb); err != nil {
@@ -357,6 +373,10 @@ func (s *knowledgeService) createKnowledgeFromURL(ctx context.Context,
 		return nil, err
 	}
 
+	if err := requireKBEnabled(kb); err != nil {
+		return nil, err
+	}
+
 	if err := s.checkStorageEngineConfigured(ctx, kb); err != nil {
 		return nil, err
 	}
@@ -504,9 +524,6 @@ func (s *knowledgeService) createKnowledgeFromURL(ctx context.Context,
 	return knowledge, nil
 }
 
-// maxFileURLSize is the maximum allowed file size for file URL import (10MB)
-const maxFileURLSize = 10 * 1024 * 1024
-
 // extractFileNameFromURL extracts the filename from a URL path
 func extractFileNameFromURL(rawURL string) string {
 	u, err := url.Parse(rawURL)
@@ -565,6 +582,10 @@ func (s *knowledgeService) createKnowledgeFromFileURLWithReplacement(
 
 	if kb.Type == types.KnowledgeBaseTypeFAQ {
 		return nil, werrors.NewBadRequestError("FAQ 知识库不支持文件上传，请使用 FAQ 导入功能")
+	}
+
+	if err := requireKBEnabled(kb); err != nil {
+		return nil, err
 	}
 
 	if err := s.checkStorageEngineConfigured(ctx, kb); err != nil {
@@ -804,6 +825,10 @@ func (s *knowledgeService) CreateKnowledgeFromManual(ctx context.Context,
 		return nil, err
 	}
 
+	if err := requireKBEnabled(kb); err != nil {
+		return nil, err
+	}
+
 	if err := s.checkStorageEngineConfigured(ctx, kb); err != nil {
 		return nil, err
 	}
@@ -924,6 +949,10 @@ func (s *knowledgeService) createKnowledgeFromPassageInternal(ctx context.Contex
 	kb, err := s.kbService.GetKnowledgeBaseByID(ctx, kbID)
 	if err != nil {
 		logger.Errorf(ctx, "Failed to get knowledge base: %v", err)
+		return nil, err
+	}
+
+	if err := requireKBEnabled(kb); err != nil {
 		return nil, err
 	}
 
@@ -1173,6 +1202,7 @@ func (s *knowledgeService) enqueueManualProcessing(ctx context.Context,
 		KnowledgeBaseID: knowledge.KnowledgeBaseID,
 		Content:         content,
 		NeedCleanup:     needCleanup,
+		Language:        types.LanguageFromContextOrDefault(ctx),
 	}
 	langfuse.InjectTracing(ctx, &payload)
 	payloadBytes, err := json.Marshal(payload)

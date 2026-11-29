@@ -82,15 +82,18 @@ func (s *knowledgeBaseService) GetQueryImageEmbedding(
 	imageModel, ok := embedding.AsImageEmbedder(embeddingModel)
 	if !ok {
 		// A KB indexed without images has no image_vector rows to match; a
-		// text query is the only recall it supports.
-		return nil, fmt.Errorf(
+		// text query is the only recall it supports. Request-level: the
+		// caller picked a KB that cannot serve this query, so the typed 400
+		// survives the pipeline's error wrapping to the API client.
+		return nil, apperrors.NewBadRequestError(fmt.Sprintf(
 			"embedding model %s cannot embed images; enable image vectors for this knowledge base or search with text",
 			embeddingModel.GetModelName(),
-		)
+		))
 	}
 	prepared, err := imageprep.Prepare(img, imageModel.ImageLimits())
 	if err != nil {
-		return nil, fmt.Errorf("query image not embeddable: %w", err)
+		// The caller's bytes, not the service: 400 with the reason.
+		return nil, apperrors.NewBadRequestError(fmt.Sprintf("query image not embeddable: %v", err))
 	}
 	vectors, err := imageModel.BatchEmbedImages(types.WithEmbedQuery(ctx), []embedding.Image{prepared})
 	if err != nil {
@@ -199,6 +202,18 @@ func (s *knowledgeBaseService) HybridSearch(ctx context.Context,
 	return s.processSearchResults(ctx, chunks, params.MatchCount, params.SkipContextEnrichment)
 }
 
+// filterDisabledKBs drops paused knowledge bases from a search scope.
+func filterDisabledKBs(kbs []*types.KnowledgeBase) []*types.KnowledgeBase {
+	kept := kbs[:0]
+	for _, kb := range kbs {
+		if kb == nil || kb.IsDisabled {
+			continue
+		}
+		kept = append(kept, kb)
+	}
+	return kept
+}
+
 // hybridSearchCandidates runs retrieval, fusion and FAQ post-processing for
 // HybridSearch and returns the fused chunks, best first, before the
 // MatchCount cut. params.MatchCount must already be normalized.
@@ -245,6 +260,21 @@ func (s *knowledgeBaseService) hybridSearchCandidates(ctx context.Context,
 	// engine resolution downstream.
 	if err := s.authorizeKBAccess(ctx, kbs); err != nil {
 		return nil, err
+	}
+
+	// Disabled knowledge bases are paused, not deleted: their content
+	// stays, but they serve no retrieval until re-enabled (issue #6110).
+	// Searching a disabled KB fails loudly so the caller knows the KB is
+	// paused instead of getting empty results; a multi-KB search drops
+	// the disabled ones and continues with the rest.
+	for _, kb := range kbs {
+		if kb != nil && kb.ID == id && kb.IsDisabled {
+			return nil, apperrors.NewBadRequestError("knowledge base is disabled")
+		}
+	}
+	kbs = filterDisabledKBs(kbs)
+	if len(kbs) == 0 {
+		return nil, apperrors.NewBadRequestError("knowledge base is disabled")
 	}
 
 	// Explicit embedding-model consistency check. Multi-KB searches that

@@ -75,6 +75,11 @@ type KnowledgeBaseService interface {
 		id string, name string, description string, config *types.KnowledgeBaseConfig, vlmConfig *types.VLMConfig,
 	) (*types.KnowledgeBase, error)
 
+	// SetKnowledgeBaseDisabled pauses or re-enables a knowledge base.
+	// Disabling keeps the parsed content but stops retrieval, datasource
+	// sync and new parses until the KB is re-enabled (issue #6110).
+	SetKnowledgeBaseDisabled(ctx context.Context, id string, disabled bool) (*types.KnowledgeBase, error)
+
 	// DeleteKnowledgeBase deletes a knowledge base
 	// Parameters:
 	//   - ctx: Context information

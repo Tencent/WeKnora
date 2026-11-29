@@ -194,6 +194,10 @@
                           <t-icon class="menu-icon" name="setting" />
                           <span>{{ $t('knowledgeBase.settings') }}</span>
                         </div>
+                        <div class="popup-menu-item" @click.stop="handleToggleDisabledById(kb)">
+                          <t-icon class="menu-icon" :name="kb.is_disabled ? 'play-circle' : 'pause'" />
+                          <span>{{ kb.is_disabled ? $t('knowledgeList.disabled.enable') : $t('knowledgeList.disabled.disable') }}</span>
+                        </div>
                         <div class="popup-menu-item delete" @click.stop="handleDeleteById(kb.id)">
                           <t-icon class="menu-icon" name="delete" />
                           <span>{{ $t('common.delete') }}</span>
@@ -225,6 +229,10 @@
                         <t-icon v-if="kb.isProcessing" name="loading" size="12px" class="processing-icon" />
                       </div>
                     </t-tooltip>
+                    <div v-if="kb.is_disabled" class="feature-badge disabled">
+                      <t-icon name="pause" size="14px" />
+                      <span>{{ $t('knowledgeList.disabled.disabled') }}</span>
+                    </div>
                     <div v-if="isWikiKb(kb)" class="feature-badge wiki">
                       <KbWikiBadge />
                     </div>
@@ -303,6 +311,10 @@
                         <span class="badge-count">{{ kbCountLabel(kb) }}</span>
                       </div>
                     </t-tooltip>
+                    <div v-if="kb.is_disabled" class="feature-badge disabled">
+                      <t-icon name="pause" size="14px" />
+                      <span>{{ $t('knowledgeList.disabled.disabled') }}</span>
+                    </div>
                     <div v-if="isWikiKb(kb)" class="feature-badge wiki">
                       <KbWikiBadge />
                     </div>
@@ -456,6 +468,10 @@
                         <t-icon v-if="kb.isProcessing" name="loading" size="12px" class="processing-icon" />
                       </div>
                     </t-tooltip>
+                    <div v-if="kb.is_disabled" class="feature-badge disabled">
+                      <t-icon name="pause" size="14px" />
+                      <span>{{ $t('knowledgeList.disabled.disabled') }}</span>
+                    </div>
                     <div v-if="isWikiKb(kb)" class="feature-badge wiki">
                       <KbWikiBadge />
                     </div>
@@ -718,7 +734,7 @@ import { MessagePlugin, Icon as TIcon } from 'tdesign-vue-next'
 import EmptyState from '@/components/EmptyState.vue'
 import ResourceIcon from '@/components/icons/ResourceIcon.vue'
 import { useConfirmDelete } from '@/components/settings/useConfirmDelete'
-import { deleteKnowledgeBase, duplicateKnowledgeBase, togglePinKnowledgeBase } from '@/api/knowledge-base'
+import { deleteKnowledgeBase, duplicateKnowledgeBase, setKnowledgeBaseDisabled, togglePinKnowledgeBase } from '@/api/knowledge-base'
 import { useChatResourcesStore } from '@/stores/chatResources'
 import { formatStringDate } from '@/utils/index'
 import { useUIStore } from '@/stores/ui'
@@ -801,6 +817,9 @@ interface KB {
   processing_count?: number;
   share_count?: number;
   is_pinned?: boolean;
+  // is_disabled pauses the KB: its content stays, but retrieval, datasource
+  // sync and new parses skip it until it is re-enabled (#6110).
+  is_disabled?: boolean;
   // creator_id is the owner-id matched against authStore.user.id when
   // gating the per-card more-menu (Settings / Delete). Empty for legacy
   // KBs created before PR 5; those fall back to the role gate.
@@ -1154,30 +1173,43 @@ const fetchList = (force = false) => {
   })
 }
 
+let spaceKbsRequestSeq = 0
+
 // 选中空间时请求该空间内全部知识库（含我共享的）
 watch(spaceSelection, (val) => {
+  const requestSeq = ++spaceKbsRequestSeq
   // Stale URL guard: an older "协作" view used scope=shared; that view
   // was removed, so normalize back to "all" instead of letting the
   // value fall through to the per-space fetch branch (which would 404
   // on the string "shared").
   if (val === 'shared') {
+    spaceKbsList.value = []
+    spaceKbsLoading.value = false
     spaceSelection.value = 'all'
     return
   }
   if (val === 'all' || val === 'mine' || val === 'favorites' || val === 'recents' || !val) {
     spaceKbsList.value = []
+    spaceKbsLoading.value = false
     return
   }
+  spaceKbsList.value = []
   spaceKbsLoading.value = true
   listOrganizationSharedKnowledgeBases(val).then((res) => {
+    if (requestSeq !== spaceKbsRequestSeq) return
     if (res.success && res.data) {
       spaceKbsList.value = res.data
       spaceCountByOrg.value = { ...spaceCountByOrg.value, [val]: res.data.length }
     } else {
       spaceKbsList.value = []
     }
+  }).catch(() => {
+    if (requestSeq !== spaceKbsRequestSeq) return
+    spaceKbsList.value = []
   }).finally(() => {
-    spaceKbsLoading.value = false
+    if (requestSeq === spaceKbsRequestSeq) {
+      spaceKbsLoading.value = false
+    }
   })
 }, { immediate: true })
 
@@ -1217,6 +1249,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  spaceKbsRequestSeq++
   window.removeEventListener('knowledgeFileUploaded', handleUploadFinishedEvent as EventListener)
 
   if (uploadRefreshTimer) {
@@ -1357,6 +1390,24 @@ const handleTogglePinById = async (id: string) => {
     }
   } catch {
     MessagePlugin.error(t('knowledgeList.pin.failed'))
+  }
+}
+
+// 停用/启用知识库：停用后检索、数据源同步和新解析都会跳过该知识库，
+// 已解析内容保留，直到重新启用（#6110）。
+const handleToggleDisabledById = async (kb: KB) => {
+  openKbMenuId.value = null
+  const disabled = !kb.is_disabled
+  try {
+    const res: any = await setKnowledgeBaseDisabled(kb.id, disabled)
+    if (res.success) {
+      MessagePlugin.success(
+        disabled ? t('knowledgeList.disabled.disableSuccess') : t('knowledgeList.disabled.enableSuccess')
+      )
+      fetchList(true)
+    }
+  } catch {
+    MessagePlugin.error(t('knowledgeList.disabled.failed'))
   }
 }
 
@@ -1908,6 +1959,11 @@ watch(keyword, () => { collapsedKbSections.value = new Set() })
     &:hover {
       background: var(--td-bg-color-component);
     }
+  }
+
+  &.disabled {
+    background: var(--td-bg-color-container-hover);
+    color: var(--td-text-color-placeholder);
   }
 }
 
