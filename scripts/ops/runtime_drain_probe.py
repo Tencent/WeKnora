@@ -31,7 +31,8 @@ class Timeline:
 
     def record(self, event, **values):
         row = dict(event=event, elapsed_seconds=time.monotonic()-self.started,
-                   utc=dt.datetime.now(dt.timezone.utc).isoformat(), **values)
+                   utc=dt.datetime.now(dt.timezone.utc).isoformat())
+        row.update(values)
         with self.lock:
             self.events.append(row)
             with self.path.open('a', encoding='utf-8') as f:
@@ -187,7 +188,7 @@ def read_stream(port, path, timeline, first=None, cancel_after=None):
         if response:
             response.close()
         connection.close()
-        result['elapsed_seconds'] = time.monotonic()-started
+        result['request_elapsed_seconds'] = time.monotonic()-started
         timeline.record('client_observation', **result)
     return result
 
@@ -278,11 +279,12 @@ def run(output, nginx):
                                                upstream_disconnect_observed=True)
         timed_out = read_stream(port, '/timeout-stream?count=8&interval=.02', timeline)
         require(not timed_out['terminal'] and len(timed_out['chunks']) == 2, 'proxy timeout falsely completed')
-        require(timed_out['elapsed_seconds'] < 3, 'proxy timeout did not bound the stalled upstream')
+        require(timed_out['request_elapsed_seconds'] < 3, 'proxy timeout did not bound the stalled upstream')
         require('upstream timed out' in (root/'nginx.error.log').read_text(), 'nginx did not record the real timeout')
         report['cases']['proxy_read_timeout'] = dict(expectation_met=True, observation=timed_out)
         no_tail = read_stream(port, '/no-tail?count=4&interval=.02', timeline)
         require(no_tail['classification'] == 'eof_without_terminal' and not no_tail['terminal'], 'missing tail accepted')
+        require(len(no_tail['chunks']) == 4, 'missing-tail fixture did not deliver all four intended chunks')
         report['cases']['eof_without_terminal'] = dict(expectation_met=True, observation=no_tail)
         report['passed'] = True
         return report

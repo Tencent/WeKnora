@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - scripts/ops/runtime_drain_probe.py
+      - scripts/ops/test_runtime_drain_probe.py
       - docs/operations/runtime-role-boundaries.md
       - .github/workflows/runtime-drain-prototype.yml
   workflow_dispatch:
@@ -22,6 +23,8 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
+      - name: Exercise real client callback before the nginx integration
+        run: python -m unittest discover -s scripts/ops -p test_runtime_drain_probe.py -v
       - run: sudo apt-get update && sudo apt-get install -y nginx
       - name: Real proxy reload, retained old stream and explicit incomplete outcomes
         shell: bash
