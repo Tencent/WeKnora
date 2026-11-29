@@ -47,6 +47,7 @@ type FeishuStagingRecoveryBinding struct {
 	FailureAttempts int    `json:"failure_attempts"`
 }
 
+// FeishuStagingRecoveryPlan exposes only a failed identity and its current binding digest.
 type FeishuStagingRecoveryPlan struct {
 	ResourceID       string `json:"resource_id"`
 	AttemptID        string `json:"attempt_id"`

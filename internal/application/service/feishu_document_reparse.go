@@ -240,7 +240,8 @@ func (s *DataSourceService) drainSourceDocumentReparse(
 	if err == nil {
 		if request.StagingRecovery != nil {
 			var kb *types.KnowledgeBase
-			kb, err = s.kbService.GetKnowledgeBaseByID(types.WithLegacyKBAdminMetadata(work, ds.KnowledgeBaseID), ds.KnowledgeBaseID)
+			kb, err = s.kbService.GetKnowledgeBaseByID(
+				types.WithLegacyKBAdminMetadata(work, ds.KnowledgeBaseID), ds.KnowledgeBaseID)
 			if err == nil && kb == nil {
 				err = &repository.LegacyFenceError{Reason: "kb_configuration_changed"}
 			}
@@ -248,7 +249,8 @@ func (s *DataSourceService) drainSourceDocumentReparse(
 				if validateImportFileType(getFileType(item.FileName)) != nil {
 					err = ErrInvalidFileType
 				} else {
-					err = validateSourceDocumentReparseConfig(work, kb, getFileType(item.FileName), request.ProcessConfig)
+					err = validateSourceDocumentReparseConfig(
+						work, kb, getFileType(item.FileName), request.ProcessConfig)
 				}
 			}
 		}

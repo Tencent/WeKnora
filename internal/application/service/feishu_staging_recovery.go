@@ -8,11 +8,18 @@ import (
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
-func (s *DataSourceService) stagingRecoveryAuthority(ctx context.Context, ds *types.DataSource, actor string) (*types.KnowledgeBase, error) {
+func (s *DataSourceService) stagingRecoveryAuthority(
+	ctx context.Context,
+	ds *types.DataSource,
+	actor string,
+) (*types.KnowledgeBase, error) {
 	if err := s.documentReparseAuthority(ctx, ds, actor); err != nil {
 		return nil, err
 	}
-	kb, err := s.kbService.GetKnowledgeBaseByID(types.WithLegacyKBAdminMetadata(ctx, ds.KnowledgeBaseID), ds.KnowledgeBaseID)
+	kb, err := s.kbService.GetKnowledgeBaseByID(
+		types.WithLegacyKBAdminMetadata(ctx, ds.KnowledgeBaseID),
+		ds.KnowledgeBaseID,
+	)
 	if err != nil || kb == nil || kb.TenantID != ds.TenantID {
 		return nil, apperrors.NewForbiddenError("Staging recovery permission denied")
 	}
@@ -36,13 +43,17 @@ func (s *DataSourceService) stagingRecoveryAuthority(ctx context.Context, ds *ty
 func stagingRecoveryPrincipal(ctx context.Context) error {
 	caller := types.CallerFromContext(ctx)
 	principal, ok := ctx.Value(types.PrincipalContextKey).(types.Principal)
-	if !ok || principal.Type != types.PrincipalWebUser || principal.ID == "" || principal.ID != caller.UserID || types.IsSyntheticUserID(caller.UserID) {
+	if !ok || principal.Type != types.PrincipalWebUser || principal.ID == "" || principal.ID != caller.UserID ||
+		types.IsSyntheticUserID(caller.UserID) {
 		return apperrors.NewForbiddenError("Staging recovery requires an authenticated source owner")
 	}
 	return nil
 }
 
-func (s *DataSourceService) stagingRecoveryTarget(ctx context.Context, source, resource string) (*types.DataSource, *types.KnowledgeBase, *types.FeishuDocumentReparse, error) {
+func (s *DataSourceService) stagingRecoveryTarget(
+	ctx context.Context,
+	source, resource string,
+) (*types.DataSource, *types.KnowledgeBase, *types.FeishuDocumentReparse, error) {
 	if err := stagingRecoveryPrincipal(ctx); err != nil {
 		return nil, nil, nil, err
 	}
@@ -70,7 +81,12 @@ func (s *DataSourceService) stagingRecoveryTarget(ctx context.Context, source, r
 	return ds, kb, request, nil
 }
 
-func bindStagingRecoveryModels(ctx context.Context, store *repository.FeishuLegacyStore, kb *types.KnowledgeBase, request *types.FeishuDocumentReparse) error {
+func bindStagingRecoveryModels(
+	ctx context.Context,
+	store *repository.FeishuLegacyStore,
+	kb *types.KnowledgeBase,
+	request *types.FeishuDocumentReparse,
+) error {
 	effective := ResolveProcessConfig(kb, request.ProcessConfig)
 	ids := []string{kb.EmbeddingModelID}
 	if effective.VLMConfig.IsEnabled() {
@@ -94,18 +110,31 @@ func bindStagingRecoveryModels(ctx context.Context, store *repository.FeishuLega
 }
 
 // StagingRecoveryPlan is content-free and performs no source fetch/model call.
-func (s *DataSourceService) StagingRecoveryPlan(ctx context.Context, source, resource string) (*types.FeishuStagingRecoveryPlan, error) {
+func (s *DataSourceService) StagingRecoveryPlan(
+	ctx context.Context,
+	source, resource string,
+) (*types.FeishuStagingRecoveryPlan, error) {
 	_, _, request, err := s.stagingRecoveryTarget(ctx, source, resource)
 	if err != nil {
 		return nil, err
 	}
 	b := request.StagingRecovery
-	return &types.FeishuStagingRecoveryPlan{ResourceID: b.ResourceID, AttemptID: b.AttemptID, FailureCode: b.FailureCode, OriginalAttempts: b.FailureAttempts, BindingSHA256: repository.SourceStagingRecoveryDigest(request)}, nil
+	return &types.FeishuStagingRecoveryPlan{
+		ResourceID:       b.ResourceID,
+		AttemptID:        b.AttemptID,
+		FailureCode:      b.FailureCode,
+		OriginalAttempts: b.FailureAttempts,
+		BindingSHA256:    repository.SourceStagingRecoveryDigest(request),
+	}, nil
 }
 
 // RequestStagingRecovery creates a new bounded, auditable intent. The original
 // failed cursor, attempts, source status, schedule and selection are untouched.
-func (s *DataSourceService) RequestStagingRecovery(ctx context.Context, source, resource, expected string, overrides *types.KnowledgeProcessOverrides) (*types.FeishuDocumentReparseStatus, error) {
+func (s *DataSourceService) RequestStagingRecovery(
+	ctx context.Context,
+	source, resource, expected string,
+	overrides *types.KnowledgeProcessOverrides,
+) (*types.FeishuDocumentReparseStatus, error) {
 	ds, kb, request, err := s.stagingRecoveryTarget(ctx, source, resource)
 	if err != nil {
 		return nil, err
@@ -137,7 +166,11 @@ func (s *DataSourceService) RequestStagingRecovery(ctx context.Context, source, 
 	return status, nil
 }
 
-func (s *DataSourceService) StagingRecoveryStatus(ctx context.Context, source, resource string) (*types.FeishuDocumentReparseStatus, error) {
+// StagingRecoveryStatus reads the last explicit intent under live source management authority.
+func (s *DataSourceService) StagingRecoveryStatus(
+	ctx context.Context,
+	source, resource string,
+) (*types.FeishuDocumentReparseStatus, error) {
 	if err := stagingRecoveryPrincipal(ctx); err != nil {
 		return nil, err
 	}
@@ -157,7 +190,11 @@ func (s *DataSourceService) StagingRecoveryStatus(ctx context.Context, source, r
 
 // One helper is shared by initial execution, durable redelivery and scheduled
 // wakeup so an old editor/owner cannot outlive current source ownership.
-func (s *DataSourceService) sourceReparseRequestAuthority(ctx context.Context, ds *types.DataSource, request *types.FeishuDocumentReparse) error {
+func (s *DataSourceService) sourceReparseRequestAuthority(
+	ctx context.Context,
+	ds *types.DataSource,
+	request *types.FeishuDocumentReparse,
+) error {
 	if request.StagingRecovery != nil {
 		_, err := s.stagingRecoveryAuthority(ctx, ds, request.Initiator.UserID)
 		return err

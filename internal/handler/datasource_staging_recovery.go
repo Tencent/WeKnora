@@ -21,7 +21,8 @@ func (h *DataSourceHandler) stagingRecoveryService(c *gin.Context) (interfaces.D
 		_ = c.Error(apperrors.NewBadRequestError("Invalid staging resource ID"))
 		return nil, false
 	}
-	if _, status, message := h.getOwnedDataSource(c.Request.Context(), h.getTenantID(c), c.Param("id")); status != http.StatusOK {
+	_, status, message := h.getOwnedDataSource(c.Request.Context(), h.getTenantID(c), c.Param("id"))
+	if status != http.StatusOK {
 		c.JSON(status, gin.H{"error": message})
 		return nil, false
 	}
@@ -33,6 +34,7 @@ func (h *DataSourceHandler) stagingRecoveryService(c *gin.Context) (interfaces.D
 	return service, true
 }
 
+// StagingRecoveryPlan returns an authorized, content-free preview for one resource.
 func (h *DataSourceHandler) StagingRecoveryPlan(c *gin.Context) {
 	service, ok := h.stagingRecoveryService(c)
 	if !ok {
@@ -46,6 +48,7 @@ func (h *DataSourceHandler) StagingRecoveryPlan(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": plan})
 }
 
+// RetryStagingResource accepts an explicit request bound to the current preview.
 func (h *DataSourceHandler) RetryStagingResource(c *gin.Context) {
 	service, ok := h.stagingRecoveryService(c)
 	if !ok {
@@ -66,7 +69,13 @@ func (h *DataSourceHandler) RetryStagingResource(c *gin.Context) {
 		_ = c.Error(apperrors.NewBadRequestError("Invalid staging recovery request"))
 		return
 	}
-	status, err := service.RequestStagingRecovery(c.Request.Context(), c.Param("id"), c.Param("resource_id"), request.BindingSHA256, request.ProcessConfig)
+	status, err := service.RequestStagingRecovery(
+		c.Request.Context(),
+		c.Param("id"),
+		c.Param("resource_id"),
+		request.BindingSHA256,
+		request.ProcessConfig,
+	)
 	if err != nil {
 		writeDocumentReparseError(c, err)
 		return
@@ -74,6 +83,7 @@ func (h *DataSourceHandler) RetryStagingResource(c *gin.Context) {
 	c.JSON(http.StatusAccepted, gin.H{"success": true, "data": status})
 }
 
+// StagingRecoveryStatus returns the last accepted recovery intent's state.
 func (h *DataSourceHandler) StagingRecoveryStatus(c *gin.Context) {
 	service, ok := h.stagingRecoveryService(c)
 	if !ok {
