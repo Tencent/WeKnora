@@ -251,10 +251,8 @@ func (s *DataSourceService) drainSourceDocumentReparse(
 	if errors.As(err, &progress) {
 		return true, store.YieldSourceDocumentReparse(work, ds, progress)
 	}
-	code, _, permanent := classifyKnowledgeParseFailure(err)
-	if local := feishuDocumentFailureCode(ds, &types.FetchedItem{ExternalID: request.ExternalID}, err); local != "" {
-		code = local
-	}
+	code, permanent := classifySourceReparseProcessingFailure(ds,
+		&types.FetchedItem{ExternalID: request.ExternalID}, err)
 	switch code {
 	case "safe_staging_parser_resource_limit", "safe_staging_parser_semantic_row_too_large",
 		"safe_staging_invalid_xlsx_package", "safe_staging_chunk_count_out_of_bounds",

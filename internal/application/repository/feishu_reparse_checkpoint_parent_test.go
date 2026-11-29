@@ -42,9 +42,11 @@ func TestSourceDocumentReparseCheckpointParentRequiresSameBinding(t *testing.T) 
 		changed := current
 		mutation(&changed)
 		require.False(t, reusableReparseRequest(previous, &changed))
-		timedOut := previous
-		timedOut.Attempts, timedOut.ErrorCode = 3, "DOCREADER_TIMEOUT"
-		require.False(t, reusableReparseRequest(timedOut, &changed), "timeout parents retain every binding fence")
+		for _, code := range []string{"DOCREADER_TIMEOUT", "embedding_stage_timeout"} {
+			timedOut := previous
+			timedOut.Attempts, timedOut.ErrorCode = 3, code
+			require.False(t, reusableReparseRequest(timedOut, &changed), "timeout parents retain every binding fence")
+		}
 	}
 	previous.ErrorCode = "source_document_access_unavailable"
 	require.False(t, reusableReparseRequest(previous, &current))
@@ -62,6 +64,12 @@ func TestSourceDocumentReparseTimeoutCheckpointParentPostgres(t *testing.T) {
 	}{
 		{"acknowledged-third-timeout", "failed", "DOCREADER_TIMEOUT", 3, true},
 		{"reclaimed-timeout", "failed", "DOCREADER_TIMEOUT", 4, true},
+		{"embedding-third-timeout", "failed", "embedding_stage_timeout", 3, true},
+		{"embedding-reclaimed-timeout", "failed", "embedding_stage_timeout", 4, true},
+		{"embedding-first-timeout", "failed", "embedding_stage_timeout", 1, false},
+		{"embedding-second-timeout", "failed", "embedding_stage_timeout", 2, false},
+		{"embedding-nontimeout-failure", "failed", "embedding_stage_failed", 3, false},
+		{"embedding-live-processing", "processing", "embedding_stage_timeout", 3, false},
 		{"legacy-exhaustion", "failed", "retry_exhausted", 0, true},
 		{"first-timeout", "failed", "DOCREADER_TIMEOUT", 1, false},
 		{"second-timeout", "failed", "DOCREADER_TIMEOUT", 2, false},

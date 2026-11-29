@@ -231,7 +231,8 @@ func reusableReparseRequest(previous types.FeishuDocumentReparse, current *types
 	// This selects private model work only for a NEW authenticated intent;
 	// it neither reopens the failed operation nor schedules another retry.
 	exhausted := previous.ErrorCode == "retry_exhausted" ||
-		previous.Attempts >= 3 && previous.ErrorCode == werrors.ErrCodeDocReaderTimeout
+		previous.Attempts >= 3 && (previous.ErrorCode == werrors.ErrCodeDocReaderTimeout ||
+			previous.ErrorCode == werrors.ErrCodeEmbeddingStageTimeout)
 	if current == nil || previous.ID == "" || !exhausted ||
 		previous.FileType != "xlsx" || current.FileType != "xlsx" ||
 		previous.DataSourceID != current.DataSourceID || previous.TenantID != current.TenantID ||
