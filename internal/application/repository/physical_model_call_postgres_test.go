@@ -252,7 +252,7 @@ func TestPhysicalModelLedgerPostgres(t *testing.T) {
 					t.Fatal("unknown/successful paid attempt replayed", err)
 				}
 				if !safe {
-					retry.PhysicalCallID += "-updated"
+					retry.PhysicalCallID = "new-" + outcome
 					retry.Metadata.ReplayKey += "-real-source-update"
 					if err := NewPhysicalModelRecorder(db).Start(ctx, retry); err != nil {
 						t.Fatal("independent real update incorrectly blocked", err)
