@@ -106,7 +106,8 @@ type KnowledgeProcessOverrides struct {
 	ExtractConfig            *ExtractConfig            `json:"extract_config,omitempty"`
 }
 
-// CreateKnowledgeFromFile creates a knowledge entry from a local file path
+// CreateKnowledgeFromFile streams a regular local file into a knowledge entry.
+// Keep the source file unchanged until the call returns so retries read the same content.
 // Parameters:
 //   - knowledgeBaseID: The ID of the knowledge base
 //   - filePath: The local file path
@@ -135,16 +136,6 @@ func (c *Client) CreateKnowledgeFromFile(ctx context.Context,
 	// Create a multipart form writer
 	body := &bytes.Buffer{}
 	writer := multipart.NewWriter(body)
-	part, err := writer.CreateFormFile("file", fileInfo.Name())
-	if err != nil {
-		return nil, fmt.Errorf("failed to create form file: %w", err)
-	}
-
-	// Copy file contents
-	_, err = io.Copy(part, file)
-	if err != nil {
-		return nil, fmt.Errorf("failed to copy file content: %w", err)
-	}
 
 	// Add enable_multimodel field
 	if enableMultimodel != nil {
@@ -187,18 +178,47 @@ func (c *Client) CreateKnowledgeFromFile(ctx context.Context,
 		}
 	}
 
-	// Close the multipart writer
+	// Keep only the multipart framing in memory; read the file when the
+	// transport consumes the request body.
+	if !fileInfo.Mode().IsRegular() {
+		return nil, fmt.Errorf("upload path is not a regular file: %s", filePath)
+	}
+	if _, err := writer.CreateFormFile("file", fileInfo.Name()); err != nil {
+		return nil, fmt.Errorf("failed to create form file: %w", err)
+	}
+	prefixLen := body.Len()
 	err = writer.Close()
 	if err != nil {
 		return nil, fmt.Errorf("failed to close writer: %w", err)
 	}
 
-	// Construct the request with its completed buffer so net/http can replay it
-	// after an authentication refresh or a redirect.
+	framing := body.Bytes()
+	newBody := func(source *os.File) io.ReadCloser {
+		return struct {
+			io.Reader
+			io.Closer
+		}{
+			Reader: io.MultiReader(
+				bytes.NewReader(framing[:prefixLen]),
+				io.NewSectionReader(source, 0, fileInfo.Size()),
+				bytes.NewReader(framing[prefixLen:]),
+			),
+			Closer: source,
+		}
+	}
 	path := fmt.Sprintf("/api/v1/knowledge-bases/%s/knowledge/file", knowledgeBaseID)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+path, body)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+path, newBody(file))
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request: %w", err)
+	}
+	req.ContentLength = int64(len(framing)) + fileInfo.Size()
+	// Auth-refresh transports and 307/308 redirects need an independent reader.
+	req.GetBody = func() (io.ReadCloser, error) {
+		source, err := os.Open(filePath)
+		if err != nil {
+			return nil, err
+		}
+		return newBody(source), nil
 	}
 	req.Header.Set("Content-Type", writer.FormDataContentType())
 	c.applyAuthHeaders(ctx, req)
