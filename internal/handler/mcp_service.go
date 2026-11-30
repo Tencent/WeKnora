@@ -735,7 +735,7 @@ func (h *MCPServiceHandler) TestMCPService(c *gin.Context) {
 			"success": true,
 			"data": types.MCPTestResult{
 				Success: false,
-				Message: "Test failed: " + err.Error(),
+				Message: "Failed to test MCP service",
 			},
 		})
 		return
@@ -756,6 +756,7 @@ func (h *MCPServiceHandler) TestMCPService(c *gin.Context) {
 // @Produce      json
 // @Param        id   path      string  true  "MCP服务ID"  extensions(x-agent=mcp_service_id)
 // @Success      200  {object}  handler.DataResponse{data=[]types.MCPTool}  "工具列表"
+// @Failure      400  {object}  errors.AppError         "MCP服务认证失败"
 // @Failure      500  {object}  errors.AppError         "服务器错误"
 // @Security     Bearer
 // @Security     ApiKeyAuth
@@ -780,7 +781,11 @@ func (h *MCPServiceHandler) GetMCPServiceTools(c *gin.Context) {
 			_ = c.Error(errors.NewNotFoundError("MCP service not found"))
 			return
 		}
-		_ = c.Error(errors.NewInternalServerError("Failed to get MCP service tools"))
+		if message, _ := mcpsecurity.ConnectionAuthFailure(err); message != "" {
+			c.Error(errors.NewBadRequestError(message))
+			return
+		}
+		c.Error(errors.NewInternalServerError("Failed to get MCP service tools"))
 		return
 	}
 

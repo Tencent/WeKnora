@@ -208,9 +208,9 @@ func (s *mcpServiceService) RefreshMCPMetadata(
 	started := time.Now().UTC()
 	config := &mcp.ClientConfig{Service: service}
 	if service.AuthConfig.IsOAuth() {
-		config.OAuthRepo, config.TenantID, config.Principal = s.oauthRepo, tenant, types.MCPOAuthPrincipalFromContext(
-			ctx,
-		)
+		config.OAuthRepo = s.oauthRepo
+		config.Principal = types.MCPOAuthPrincipalFromContext(ctx)
+		config.TenantID = mcp.OAuthTokenTenant(service, tenant, config.Principal)
 	}
 	client, err := mcp.NewMCPClient(config)
 	if err != nil {
