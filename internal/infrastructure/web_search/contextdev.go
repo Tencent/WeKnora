@@ -61,7 +61,7 @@ func (p *ContextProvider) Search(
 		HighlightsOptions struct {
 			Enabled bool `json:"enabled"`
 		} `json:"highlightsOptions"`
-	}{Query: query, NumResults: max(10, limit)}
+	}{Query: query, NumResults: limit}
 	payload.HighlightsOptions.Enabled = true
 	body, err := json.Marshal(payload)
 	if err != nil {

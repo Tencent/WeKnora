@@ -41,7 +41,7 @@ registry.Add(infra_web_search.Spec{Type: "searchapi", FilteredSearch: infra_web_
 | DeepSeek | `deepseek.go` | 是 | `https://api.deepseek.com/v1/tools/search`、`/v1/tools/fetch` | 查询最多 128 字符；同时提供读页 API，`web_fetch` 与 `content=true` 改走 DeepSeek Fetch |
 | SearchApi | `searchapi.go` | 是 | `https://www.searchapi.io/api/v1/search` | Google 结果（`engine=google`）；支持按次传 country/freshness（仅 pd/pw/pm/py） |
 
-当前共注册 17 个引擎。Context.dev 至少请求 10 条，再按调用方的结果数上限裁剪；搜索与 Highlights 会消耗账户额度。
+当前共注册 17 个引擎。Context.dev 按调用方的结果数上限请求；搜索与 Highlights 会消耗账户额度。
 
 | 提供商附加配置 | 值 |
 | --- | --- |
