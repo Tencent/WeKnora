@@ -28,8 +28,10 @@ func (r *SyncLogRepository) RecordAutomaticAdmissionWait(
 			values["status"], values["finished_at"] = types.SyncLogStatusFailed, time.Now().UTC()
 		}
 		result := tx.Model(&types.SyncLog{}).Where(
-			"id=? AND data_source_id=? AND tenant_id=? AND status=? AND execution_claimed=false AND execution_generation=?",
-			observed.ID, observed.DataSourceID, observed.TenantID, types.SyncLogStatusRunning, observed.ExecutionGeneration,
+			"id=? AND data_source_id=? AND tenant_id=? AND status=? "+
+				"AND execution_claimed=false AND execution_generation=?",
+			observed.ID, observed.DataSourceID, observed.TenantID,
+			types.SyncLogStatusRunning, observed.ExecutionGeneration,
 		).Updates(values)
 		if result.Error != nil || result.RowsAffected != 1 {
 			return result.Error

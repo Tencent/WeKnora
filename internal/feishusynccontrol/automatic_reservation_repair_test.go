@@ -28,7 +28,7 @@ func TestAutomaticServiceRetiredReservationRepairCAS(t *testing.T) {
 			p := "feishu:safety:{retired-test}:"
 			worker, value := "current:1", strings.Repeat("c", 64)+":"+uuid.NewString()
 			metaKey := "asynq:servers:{" + worker + ":" + uuid.NewString() + "}"
-			server.Set(metaKey, "complete consumer metadata")
+			require.NoError(t, server.Set(metaKey, "complete consumer metadata"))
 			server.SetTTL(metaKey, 10*time.Second)
 			require.NoError(t, r.HSet(ctx, p+"workers", worker, value).Err())
 			require.NoError(t, r.ZAdd(ctx, p+"leases", redis.Z{
@@ -37,7 +37,7 @@ func TestAutomaticServiceRetiredReservationRepairCAS(t *testing.T) {
 			require.NoError(t, r.ZAdd(ctx, "asynq:servers", redis.Z{
 				Score: float64(time.Now().Add(time.Hour).Unix()), Member: metaKey,
 			}).Err())
-			server.Set(p+"membership_revision", "7")
+			require.NoError(t, server.Set(p+"membership_revision", "7"))
 			prior := systemServiceState{
 				Version: 1, Namespace: p, Epoch: uuid.NewString(), Phase: "normal",
 				RuntimeSHA: strings.Repeat("a", 40), WorkerValue: strings.Repeat("b", 64) + ":" + uuid.NewString(),
@@ -68,15 +68,15 @@ func TestAutomaticServiceRetiredReservationRepairCAS(t *testing.T) {
 			case "active":
 				require.NoError(t, r.LPush(ctx, "asynq:{approved_sync}:active", "original-task").Err())
 			case "permit":
-				server.Set(p+"permit", "original")
+				require.NoError(t, server.Set(p+"permit", "original"))
 			}
 			trip := "embedding_budget_or_state_unavailable"
-			server.Set(p+"trip", trip)
+			require.NoError(t, server.Set(p+"trip", trip))
 			oldJSON, err := json.Marshal(prior)
 			require.NoError(t, err)
 			newJSON, err := json.Marshal(next)
 			require.NoError(t, err)
-			server.Set(p+"system_service", string(oldJSON))
+			require.NoError(t, server.Set(p+"system_service", string(oldJSON)))
 			require.NoError(t, r.XAdd(ctx, &redis.XAddArgs{
 				Stream: p + "audit", ID: "1000-0",
 				Values: map[string]any{"event": "trip", "reason": trip, "admission_code": cause},
@@ -102,10 +102,12 @@ func TestAutomaticServiceRetiredReservationRepairCAS(t *testing.T) {
 				p + "workers", p + "leases", p + "membership_revision", p + "admitted", "asynq:servers",
 				p + "trip", p + "system_service", p + "normal_service", p + "recovery", p + "observation_required",
 				p + "inflight", "asynq:{approved_sync}:active", "asynq:{sync}:active", p + "system_journal",
-				p + "audit", p + "control_audit", p + "recovery_required", p + "permit", p + "system_commit:" + next.Epoch,
+				p + "audit", p + "control_audit", p + "recovery_required", p + "permit",
+				p + "system_commit:" + next.Epoch,
 			}
 			err = migrateSystemService.Run(ctx, r, keys, worker, value, "7", string(meta), trip, string(oldJSON),
-				"", "", "", string(newJSON), strings.Repeat("a", 64), string(receipt), "1000-0", "900-0", "", "", "1000-0").Err()
+				"", "", "", string(newJSON), strings.Repeat("a", 64), string(receipt),
+				"1000-0", "900-0", "", "", "1000-0").Err()
 			if fault == "none" {
 				require.NoError(t, err)
 				require.False(t, server.Exists(p+"trip"))

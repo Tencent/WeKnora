@@ -31,18 +31,18 @@ func TestSystemSourceAdmissionReportsAtomicFailureCondition(t *testing.T) {
 			client := redis.NewClient(&redis.Options{Addr: server.Addr()})
 			t.Cleanup(func() { _ = client.Close() })
 			state := `{"phase":"normal","epoch":"epoch"}`
-			server.Set("state", state)
-			server.Set("permit", "fingerprint")
+			require.NoError(t, server.Set("state", state))
+			require.NoError(t, server.Set("permit", "fingerprint"))
 			server.SetTTL("permit", 750*time.Millisecond)
 			switch condition {
 			case "STATE":
-				server.Set("state", "changed")
+				require.NoError(t, server.Set("state", "changed"))
 			case "TRIP":
-				server.Set("trip", "preserved stop")
+				require.NoError(t, server.Set("trip", "preserved stop"))
 			case "PERMIT_EXPIRED":
 				server.Del("permit")
 			case "PERMIT_MISMATCH":
-				server.Set("permit", "other")
+				require.NoError(t, server.Set("permit", "other"))
 				server.SetTTL("permit", 750*time.Millisecond)
 			}
 			err := registerSystemSource.Run(context.Background(), client,
