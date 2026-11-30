@@ -34,7 +34,8 @@ func serverContractTransport(t *testing.T) http.RoundTripper {
 			if _, ok := body["modelName"]; !ok {
 				return respond(http.StatusBadRequest, `{"success":false,"error":{"message":"modelName is required"}}`)
 			}
-			return respond(http.StatusOK, `{"success":true,"data":{"id":"task-1","modelName":"qwen3:8b","status":"pending"}}`)
+			return respond(http.StatusOK,
+				`{"success":true,"data":{"id":"task-1","modelName":"qwen3:8b","status":"pending"}}`)
 		case "POST /api/v1/initialization/remote/check",
 			"POST /api/v1/initialization/embedding/test",
 			"POST /api/v1/initialization/rerank/check":
