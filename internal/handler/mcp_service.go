@@ -187,7 +187,12 @@ func (h *MCPServiceHandler) CreateMCPService(c *gin.Context) {
 		c.Error(errors.NewBadRequestError("Workspace ID cannot be empty"))
 		return
 	}
+	// Identity and ownership are assigned by the server. An MCP service
+	// created through this endpoint always belongs to the current workspace.
+	service.ID = ""
 	service.TenantID = tenantID
+	service.IsBuiltin = false
+	service.DeletedAt.Valid = false
 
 	// SSRF validation for MCP service URL
 	if service.URL != nil && *service.URL != "" {
@@ -205,7 +210,7 @@ func (h *MCPServiceHandler) CreateMCPService(c *gin.Context) {
 
 	if err := h.mcpServiceService.CreateMCPService(ctx, &service); err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{"service_name": secutils.SanitizeForLog(service.Name)})
-		c.Error(errors.NewInternalServerError("Failed to create MCP service: " + err.Error()))
+		c.Error(errors.NewInternalServerError("Failed to create MCP service"))
 		return
 	}
 
@@ -705,7 +710,7 @@ func (h *MCPServiceHandler) TestMCPService(c *gin.Context) {
 			"success": true,
 			"data": types.MCPTestResult{
 				Success: false,
-				Message: "Test failed: " + err.Error(),
+				Message: "Failed to test MCP service",
 			},
 		})
 		return
@@ -726,6 +731,7 @@ func (h *MCPServiceHandler) TestMCPService(c *gin.Context) {
 // @Produce      json
 // @Param        id   path      string  true  "MCP服务ID"  extensions(x-agent=mcp_service_id)
 // @Success      200  {object}  handler.DataResponse{data=[]types.MCPTool}  "工具列表"
+// @Failure      400  {object}  errors.AppError         "MCP服务认证失败"
 // @Failure      500  {object}  errors.AppError         "服务器错误"
 // @Security     Bearer
 // @Security     ApiKeyAuth
@@ -746,7 +752,11 @@ func (h *MCPServiceHandler) GetMCPServiceTools(c *gin.Context) {
 	tools, err := h.mcpServiceService.GetMCPServiceTools(ctx, tenantID, serviceID)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{"service_id": secutils.SanitizeForLog(serviceID)})
-		c.Error(errors.NewInternalServerError("Failed to get MCP service tools: " + err.Error()))
+		if message, _ := mcpsecurity.ConnectionAuthFailure(err); message != "" {
+			c.Error(errors.NewBadRequestError(message))
+			return
+		}
+		c.Error(errors.NewInternalServerError("Failed to get MCP service tools"))
 		return
 	}
 

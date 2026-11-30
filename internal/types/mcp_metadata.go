@@ -11,7 +11,7 @@ import (
 var (
 	// ErrMCPServiceNotFound is returned when the workspace cannot see this MCP service.
 	ErrMCPServiceNotFound = errors.New("MCP service not found")
-	// ErrMCPServiceBuiltin is returned when a caller tries to update or delete
+	// ErrMCPServiceBuiltin is returned when a caller tries to modify or delete
 	// a built-in MCP service. Those rows are visible in every workspace but
 	// only the operator config can change them.
 	ErrMCPServiceBuiltin = errors.New("builtin MCP services cannot be modified")

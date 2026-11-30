@@ -1,6 +1,7 @@
 package handler
 
 import (
+	stderrors "errors"
 	"net/http"
 
 	"github.com/Tencent/WeKnora/internal/errors"
@@ -61,6 +62,7 @@ type mcpCredentialsPutRequest struct {
 // @Param        request  body      map[string]interface{}  true  "{api_key?, token?, client_secret?: string}"
 // @Success      200      {object}  handler.DataResponse{data=dto.CredentialsResponse}  "写入后的凭据状态"
 // @Failure      400      {object}  errors.AppError         "请求参数错误"
+// @Failure      403      {object}  errors.AppError         "无法修改内置MCP服务凭据"
 // @Failure      404      {object}  errors.AppError         "服务不存在"
 // @Security     Bearer
 // @Security     ApiKeyAuth
@@ -80,30 +82,13 @@ func (h *MCPCredentialsHandler) Put(c *gin.Context) {
 		return
 	}
 
-	// Nothing to do — but rather than 400 (benign no-op), look up current
-	// state and return it. Client treats this identically to a real save.
-	if req.APIKey == nil && req.Token == nil && req.ClientSecret == nil {
-		svc, err := h.svc.GetMCPServiceByID(ctx, tenantID, serviceID)
-		if err != nil || svc == nil {
-			c.Error(errors.NewNotFoundError("MCP service not found"))
-			return
-		}
-		c.JSON(http.StatusOK, gin.H{"success": true, "data": dto.CredentialsResponse{
-			Fields: map[string]dto.CredentialFieldMetadata{
-				"api_key":       {Configured: svc.AuthConfig != nil && svc.AuthConfig.APIKey != ""},
-				"token":         {Configured: svc.AuthConfig != nil && svc.AuthConfig.Token != ""},
-				"client_secret": {Configured: svc.AuthConfig != nil && svc.AuthConfig.ClientSecret != ""},
-			},
-		}})
-		return
-	}
-
+	// The service checks ownership even when every field is omitted.
 	updated, err := h.svc.UpdateMCPCredentials(ctx, tenantID, serviceID, req.APIKey, req.Token, req.ClientSecret)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
 			"service_id": secutils.SanitizeForLog(serviceID),
 		})
-		c.Error(errors.NewInternalServerError("failed to update credentials: " + err.Error()))
+		c.Error(mcpCredentialAppError(err, "Failed to update MCP credentials"))
 		return
 	}
 
@@ -130,6 +115,7 @@ func (h *MCPCredentialsHandler) Put(c *gin.Context) {
 // @Param        field  path      string  true  "字段名（api_key | token | client_secret）"
 // @Success      204
 // @Failure      400  {object}  errors.AppError  "字段名非法"
+// @Failure      403  {object}  errors.AppError  "无法修改内置MCP服务凭据"
 // @Failure      404  {object}  errors.AppError  "服务不存在"
 // @Security     Bearer
 // @Security     ApiKeyAuth
@@ -153,8 +139,19 @@ func (h *MCPCredentialsHandler) DeleteField(c *gin.Context) {
 			"service_id": secutils.SanitizeForLog(serviceID),
 			"field":      field,
 		})
-		c.Error(errors.NewInternalServerError("failed to clear credential: " + err.Error()))
+		c.Error(mcpCredentialAppError(err, "Failed to clear MCP credential"))
 		return
 	}
 	c.Status(http.StatusNoContent)
+}
+
+func mcpCredentialAppError(err error, fallback string) *errors.AppError {
+	switch {
+	case stderrors.Is(err, types.ErrMCPServiceBuiltin):
+		return errors.NewForbiddenError("builtin MCP services cannot have credentials modified")
+	case stderrors.Is(err, types.ErrMCPServiceNotFound):
+		return errors.NewNotFoundError("MCP service not found")
+	default:
+		return errors.NewInternalServerError(fallback)
+	}
 }

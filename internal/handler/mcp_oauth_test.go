@@ -252,6 +252,25 @@ func TestMCPOAuthCallbackRecyclesOnlyTheAuthorizingUsersConnection(t *testing.T)
 	require.True(t, bobConn.IsConnected(), "another user's connection and its in-flight calls are left alone")
 }
 
+func TestMCPOAuthAuthorizeRejectsAnExternalFrontendRedirectWith400(t *testing.T) {
+	env := newMCPOAuthTestEnv(t)
+	t.Setenv("APP_EXTERNAL_URL", "https://app.example")
+	alice := types.Principal{Type: types.PrincipalWebUser, ID: "alice"}
+	router := gin.New()
+	router.Use(middleware.ErrorHandler(), func(c *gin.Context) {
+		c.Set(types.TenantIDContextKey.String(), mcpOAuthTestTenant)
+		c.Request = c.Request.WithContext(types.WithPrincipal(c.Request.Context(), alice))
+		c.Next()
+	})
+	router.POST("/mcp-services/:id/oauth/authorize-url", env.handler.AuthorizeURL)
+	w := mcpMutationRequest(t, router, http.MethodPost, "/mcp-services/svc-1/oauth/authorize-url",
+		`{"redirect_uri":"https://app.example/callback","frontend_redirect":"https://other.example/settings"}`)
+	require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
+	require.Contains(t, decodeMCPError(t, w).Error.Message, "frontend_redirect")
+	require.NotContains(t, w.Body.String(), "authorization_attempt")
+	require.NotContains(t, w.Body.String(), "authorization_url")
+}
+
 // The client registration is shared by every user of the service. Once it has
 // been replaced, for example by another replica re-registering after the old
 // client was rejected, connections still holding the old client ID are

@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -371,27 +370,20 @@ func (s *mcpServiceService) DeleteMCPService(ctx context.Context, tenantID uint6
 	return nil
 }
 
-// TestMCPService tests the connection to an MCP service and returns available tools/resources
-// mcpTestFailure builds a failed MCPTestResult, upgrading a generic connection
-// error into an explicit "OAuth required" signal when the server answered with
-// an RFC 9728 OAuth challenge. This lets the UI guide the user to switch the
-// auth strategy to OAuth instead of showing a bare 401.
-func mcpTestFailure(err error, prefix string) *types.MCPTestResult {
-	var oerr *mcp.OAuthRequiredError
-	if errors.As(err, &oerr) {
-		return &types.MCPTestResult{
-			Success:       false,
-			OAuthRequired: true,
-			Message: "This MCP server requires OAuth authorization. " +
-				"Switch the auth method to OAuth 2.0 and authorize.",
-		}
+func mcpTestFailure(ctx context.Context, err error, fallback string) *types.MCPTestResult {
+	logger.GetLogger(ctx).Warnf("%s: %v", fallback, err)
+	message, oauthRequired := mcp.ConnectionAuthFailure(err)
+	if message == "" {
+		message = fallback + ". Check the MCP service configuration and try again."
 	}
 	return &types.MCPTestResult{
-		Success: false,
-		Message: fmt.Sprintf("%s: %v", prefix, err),
+		Success:       false,
+		OAuthRequired: oauthRequired,
+		Message:       message,
 	}
 }
 
+// TestMCPService tests the connection to an MCP service and returns available tools and resources.
 func (s *mcpServiceService) TestMCPService(
 	ctx context.Context,
 	tenantID uint64,
@@ -415,16 +407,13 @@ func (s *mcpServiceService) TestMCPService(
 	}
 	if service.AuthConfig.IsOAuth() {
 		config.OAuthRepo = s.oauthRepo
-		config.TenantID, _ = types.TenantIDFromContext(ctx)
-		config.Principal, _ = types.PrincipalFromContext(ctx)
+		config.Principal = types.MCPOAuthPrincipalFromContext(ctx)
+		config.TenantID = mcp.OAuthTokenTenant(service, tenantID, config.Principal)
 	}
 
 	client, err := mcp.NewMCPClient(config)
 	if err != nil {
-		return &types.MCPTestResult{
-			Success: false,
-			Message: fmt.Sprintf("Failed to create client: %v", err),
-		}, nil
+		return mcpTestFailure(ctx, err, "Failed to create MCP client"), nil
 	}
 
 	// Connect
@@ -432,20 +421,20 @@ func (s *mcpServiceService) TestMCPService(
 	defer cancel()
 
 	if err := client.Connect(testCtx); err != nil {
-		return mcpTestFailure(err, "Connection failed"), nil
+		return mcpTestFailure(ctx, err, "Connection failed"), nil
 	}
 	defer client.Disconnect()
 
 	// Initialize
 	initResult, err := client.Initialize(testCtx)
 	if err != nil {
-		return mcpTestFailure(err, "Initialization failed"), nil
+		return mcpTestFailure(ctx, err, "Initialization failed"), nil
 	}
 
 	tools, err := client.ListTools(testCtx)
 	if err != nil {
 		if initResult.Capabilities.Tools != nil {
-			return mcpTestFailure(err, "Failed to list tools"), nil
+			return mcpTestFailure(ctx, err, "Failed to list tools"), nil
 		}
 		logger.GetLogger(ctx).Warnf("Failed to list tools: %v", err)
 		tools = []*types.MCPTool{}
@@ -456,7 +445,7 @@ func (s *mcpServiceService) TestMCPService(
 	resources, err := client.ListResources(testCtx)
 	if err != nil {
 		if initResult.Capabilities.Resources != nil {
-			return mcpTestFailure(err, "Failed to list resources"), nil
+			return mcpTestFailure(ctx, err, "Failed to list resources"), nil
 		}
 		logger.GetLogger(ctx).Warnf("Failed to list resources: %v", err)
 		resources = []*types.MCPResource{}
@@ -526,10 +515,10 @@ func (s *mcpServiceService) UpdateMCPCredentials(
 		return nil, fmt.Errorf("failed to get MCP service: %w", err)
 	}
 	if existing == nil {
-		return nil, fmt.Errorf("MCP service not found")
+		return nil, types.ErrMCPServiceNotFound
 	}
 	if existing.IsBuiltin {
-		return nil, fmt.Errorf("builtin MCP services cannot have credentials modified")
+		return nil, types.ErrMCPServiceBuiltin
 	}
 
 	if existing.AuthConfig == nil {
@@ -576,10 +565,10 @@ func (s *mcpServiceService) ClearMCPCredential(
 		return fmt.Errorf("failed to get MCP service: %w", err)
 	}
 	if existing == nil {
-		return fmt.Errorf("MCP service not found")
+		return types.ErrMCPServiceNotFound
 	}
 	if existing.IsBuiltin {
-		return fmt.Errorf("builtin MCP services cannot have credentials modified")
+		return types.ErrMCPServiceBuiltin
 	}
 	if existing.AuthConfig == nil {
 		return nil // nothing to clear

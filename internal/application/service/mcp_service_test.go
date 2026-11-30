@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"sync"
 	"testing"
 
@@ -202,7 +201,8 @@ func TestTestMCPService_ListingCapabilityCompatibility(t *testing.T) {
 			require.NotNil(t, result)
 			assert.Equal(t, tt.wantSuccess, result.Success)
 			if !tt.wantSuccess {
-				assert.Contains(t, result.Message, "directory unavailable")
+				assert.Contains(t, result.Message, "Failed to list")
+				assert.NotContains(t, result.Message, "directory unavailable")
 			}
 			if tt.listMethod == "tools/list" {
 				require.Len(t, result.Tools, 1)
@@ -220,6 +220,61 @@ func TestTestMCPService_ListingCapabilityCompatibility(t *testing.T) {
 			defer requestsMu.Unlock()
 			assert.True(t, requests["tools/list"])
 			assert.Equal(t, !tt.tools || tt.failMethod != "tools/list", requests["resources/list"])
+		})
+	}
+}
+
+func TestMCPConnectionReportsSanitizedAuthenticationFailures(t *testing.T) {
+	utils.SetSSRFWhitelistFromRaw("127.0.0.1")
+	t.Cleanup(utils.ResetSSRFWhitelistForTest)
+	for _, tc := range []struct {
+		name, challenge, body, message string
+		status                         int
+		oauth                          bool
+	}{
+		{"invalid bearer", "", `{"error":"invalid_token","error_description":"private upstream diagnostic"}`, "configured credentials", 400, false},
+		{"plain invalid bearer", "", "invalid_token\n", "configured credentials", 400, false},
+		{"bare unauthorized", "", "", "configured credentials", 401, false},
+		{"protected resource", `Bearer resource_metadata="https://example.org/.well-known/oauth-protected-resource"`, "", "requires OAuth authorization", 401, true},
+		{"unrelated bad request", "", `{"error":"unsupported","message":"private upstream diagnostic"}`, "Check the MCP service configuration", 400, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if tc.challenge != "" {
+					w.Header().Set("WWW-Authenticate", tc.challenge)
+				}
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(tc.status)
+				_, _ = io.WriteString(w, tc.body)
+			}))
+			t.Cleanup(upstream.Close)
+			svc, repo := newTestService()
+			t.Cleanup(svc.mcpManager.Shutdown)
+			ctx := context.WithValue(t.Context(), types.TenantIDContextKey, uint64(1))
+			service := &types.MCPService{
+				ID: "svc", TenantID: 1, Name: "Test", Enabled: true, URL: &upstream.URL,
+				TransportType: types.MCPTransportHTTPStreamable,
+				AuthConfig:    &types.MCPAuthConfig{AuthType: types.MCPAuthBearer, Token: "dummy"},
+			}
+			require.NoError(t, repo.Create(ctx, service))
+
+			result, err := svc.TestMCPService(ctx, 1, service.ID)
+			require.NoError(t, err)
+			require.False(t, result.Success)
+			require.Equal(t, tc.oauth, result.OAuthRequired)
+			require.Contains(t, result.Message, tc.message)
+			require.NotContains(t, result.Message, "private upstream diagnostic")
+			require.NotContains(t, result.Message, "legacy SSE")
+
+			_, err = svc.GetMCPServiceTools(ctx, 1, service.ID)
+			require.Error(t, err)
+			message, oauthRequired := mcp.ConnectionAuthFailure(err)
+			if tc.name == "unrelated bad request" {
+				require.Empty(t, message)
+			} else {
+				require.Equal(t, result.Message, message)
+				require.Equal(t, tc.oauth, oauthRequired)
+			}
 		})
 	}
 }
@@ -472,9 +527,11 @@ func TestUpdateMCPCredentials_RejectsBuiltin(t *testing.T) {
 	repo.store[id].IsBuiltin = true
 
 	newKey := "anything"
-	_, err := svc.UpdateMCPCredentials(ctx, 1, id, &newKey, nil, nil)
-	require.Error(t, err)
-	assert.Contains(t, strings.ToLower(err.Error()), "builtin")
+	for _, key := range []*string{nil, &newKey} {
+		_, err := svc.UpdateMCPCredentials(ctx, 1, id, key, nil, nil)
+		require.ErrorIs(t, err, types.ErrMCPServiceBuiltin)
+	}
+	require.Equal(t, "stored-api", repo.store[id].AuthConfig.APIKey)
 }
 
 func TestUpdateMCPCredentials_ServiceNotFound(t *testing.T) {
@@ -482,7 +539,7 @@ func TestUpdateMCPCredentials_ServiceNotFound(t *testing.T) {
 	svc, _ := newTestService()
 	newKey := "x"
 	_, err := svc.UpdateMCPCredentials(ctx, 1, "nope", &newKey, nil, nil)
-	require.Error(t, err)
+	require.ErrorIs(t, err, types.ErrMCPServiceNotFound)
 }
 
 // ---- ClearMCPCredential ----
@@ -538,8 +595,8 @@ func TestClearMCPCredential_RejectsBuiltin(t *testing.T) {
 	repo.store[id].IsBuiltin = true
 
 	err := svc.ClearMCPCredential(ctx, 1, id, "api_key")
-	require.Error(t, err)
-	assert.Contains(t, strings.ToLower(err.Error()), "builtin")
+	require.ErrorIs(t, err, types.ErrMCPServiceBuiltin)
+	require.Equal(t, "stored-api", repo.store[id].AuthConfig.APIKey)
 }
 
 // ---- Service-layer Get/List: returns RAW entity (DTO handles redaction) ----

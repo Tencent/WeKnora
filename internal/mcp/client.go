@@ -202,6 +202,11 @@ func asOAuthRequired(err error) *OAuthRequiredError {
 	return nil
 }
 
+func isBareMCPUnauthorized(err error) bool {
+	var authErr *transport.AuthorizationRequiredError
+	return errors.As(err, &authErr) && authErr.ResourceMetadataURL == ""
+}
+
 // NewMCPClient creates a new MCP client based on the transport type
 func NewMCPClient(config *ClientConfig) (MCPClient, error) {
 	if config == nil || config.Service == nil {
@@ -264,6 +269,9 @@ func NewMCPClient(config *ClientConfig) (MCPClient, error) {
 	case types.MCPTransportHTTPStreamable:
 		if config.Service.URL == nil || *config.Service.URL == "" {
 			return nil, fmt.Errorf("URL is required for HTTP Streamable transport")
+		}
+		if !useOAuth {
+			httpClient.Transport = credentialResponseTransport{base: httpClient.Transport}
 		}
 		options := []transport.StreamableHTTPCOption{
 			transport.WithHTTPBasicClient(httpClient),

@@ -141,10 +141,14 @@ func (h *MCPOAuthHandler) AuthorizeURL(c *gin.Context) {
 		ctx, service, tenantID, principal, req.RedirectURI, req.FrontendRedirect,
 	)
 	if err != nil {
+		if stderrors.Is(err, mcp.ErrInvalidFrontendRedirect) {
+			c.Error(errors.NewBadRequestError("frontend_redirect must be an application-relative path or use the configured frontend origin"))
+			return
+		}
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
 			"service_id": secutils.SanitizeForLog(serviceID),
 		})
-		c.Error(errors.NewInternalServerError("failed to start authorization: " + err.Error()))
+		c.Error(errors.NewInternalServerError("Failed to start MCP authorization"))
 		return
 	}
 

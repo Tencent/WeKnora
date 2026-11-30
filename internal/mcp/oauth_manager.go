@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -25,6 +26,9 @@ const clientRegistrationName = "WeKnora"
 // public callback route. The Gin request context is canceled once the client
 // receives the redirect, so CompleteAuthorization must detach from it.
 const oauthCallbackTimeout = 60 * time.Second
+
+// ErrInvalidFrontendRedirect identifies rejected redirect input.
+var ErrInvalidFrontendRedirect = errors.New("invalid frontend_redirect")
 
 // OAuthManager orchestrates the MCP OAuth2 authorization-code flow:
 // discovery, dynamic client registration, the authorize redirect, and the
@@ -378,16 +382,16 @@ func validateFrontendRedirect(raw string) (string, error) {
 	u, err := url.Parse(raw)
 	if err != nil || u.User != nil || u.Fragment != "" ||
 		strings.ContainsAny(raw, "\\\r\n\t") || strings.ContainsAny(u.Path, "\\\r\n\t") {
-		return "", fmt.Errorf("invalid frontend_redirect")
+		return "", ErrInvalidFrontendRedirect
 	}
 	if u.IsAbs() || u.Host != "" {
 		trusted, err := url.Parse(strings.TrimSpace(os.Getenv("APP_EXTERNAL_URL")))
 		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || trusted.Host == "" ||
 			!strings.EqualFold(u.Scheme, trusted.Scheme) || !strings.EqualFold(u.Host, trusted.Host) {
-			return "", fmt.Errorf("frontend_redirect origin is not configured")
+			return "", fmt.Errorf("%w: origin is not configured", ErrInvalidFrontendRedirect)
 		}
 	} else if !strings.HasPrefix(u.Path, "/") || strings.HasPrefix(u.Path, "//") {
-		return "", fmt.Errorf("frontend_redirect must be an application-relative path")
+		return "", fmt.Errorf("%w: expected an application-relative path", ErrInvalidFrontendRedirect)
 	}
 	return u.String(), nil
 }
