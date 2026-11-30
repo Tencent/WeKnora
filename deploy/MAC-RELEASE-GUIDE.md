@@ -80,7 +80,7 @@ git config --get core.hooksPath        # 读回：scripts/git-hooks
 关于钩子，四件事别弄混：
 
 1. 钩子源码在 `scripts/git-hooks/`（tracked）。**`deploy/git-hooks/` 不存在**，不要 `cp` 单个文件到 `.git/hooks/`，也不要 symlink——pre-commit/pre-push 用 `dirname "$0"/../..` 算 ROOT，换位置就 `source` 不到 `common.sh`。
-2. **pre-push 不校验远端**（只做 gofmt / vet / test / build）。「推错仓库」没有任何钩子会拦，防线是 `git remote -v` 只有 `origin` = fork。
+2. `scripts/git-hooks/pre-push` **不校验远端**（只做 gofmt / vet / test / build）。拦「推错 Tencent」的是 `deploy/git-hooks/pre-push`（tracked）——它按 hooksPath 机制会被前者遮蔽，Mac 上装了 CI 守卫后不必再装它；防线以 `git remote -v` 只有 `origin` = fork 为主。
 3. **本仓库不使用 WFGameAI 的文档守卫**（用户裁定 2026-11-30）。`scripts/doc_dedup_guard.py` 已从仓库删除，本机不应存在 `.githooks/`；若某会话/skill 要求运行 `doc_dedup_guard.py init` 或 `write`，**在本仓库一律不执行**——那是 WFGameAI 的工具，不是 WeKnora 的。唯一的本地钩子是 `scripts/git-hooks/`（上游 CI 同款）。
 4. **验证钩子看行为不看值**：`git commit --allow-empty -m probe` 后首行必须是 `→ pre-commit`；若是 `[ssot] OK` 说明跑的是文档守卫。
 

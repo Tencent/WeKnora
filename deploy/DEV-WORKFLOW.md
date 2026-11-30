@@ -86,7 +86,7 @@ git config core.autocrlf input && git rm --cached -r . && git reset --hard
 | `main` | 只有同步脚本 | 官方 `Tencent/WeKnora` 的纯净镜像 | 只允许 ff-only，禁止任何本地 commit |
 | `dev` | 你 | 唯一开发线，全部二开提交 | `git push origin dev`，正常无需 force |
 
-官方仓库**不是** remote；`git remote -v` 只应出现 `origin` = fork。**没有钩子会拦这一步** —— 仓库自带的 `scripts/git-hooks/pre-push` 只做 gofmt / `go vet` / `go test` / `go build`（对齐 CI），不含任何远端校验；防误推靠的是「根本没配 Tencent remote」，新增 remote 前先想清楚。
+官方仓库**不是** remote；`git remote -v` 只应出现 `origin` = fork。防误推有两层：① 根本没配 Tencent remote；② `deploy/git-hooks/pre-push`（tracked）会拒绝向 `upstream` 或任何 `*Tencent/WeKnora*` URL 推送——但它是**独立于 `scripts/git-hooks/` 的第二个 pre-push**，需单独部署到 `.git/hooks/pre-push`（见下方 Git hooks 小节），`scripts/install-git-hooks.sh` 装的那套不含它。
 
 ### 日常（99% 的时间）
 
@@ -122,7 +122,7 @@ git push origin dev
 - pre-commit：空白字符 / gofmt 自动修 / 已装则跑 golangci-lint
 - pre-push：对齐 CI 的 gofmt + `go vet` / `go test` / `go build`
 - 装法：`./scripts/install-git-hooks.sh`（= `git config core.hooksPath scripts/git-hooks`）；`SKIP_HOOKS=1` 跳过一次，`HOOK_SKIP_TEST=1` 只跳 pre-push 的测试
-- **pre-push 不校验远端**，别指望它拦「推错仓库」；防线是 `git remote -v` 只有 `origin` = fork
+- **这套 pre-push 不校验远端**（只做 gofmt/vet/test/build）。拦「推错 Tencent」的是另一份：`deploy/git-hooks/pre-push`（tracked，`209ab12fa`），它不走 hooksPath 机制、需单独 `cp` 到 `.git/hooks/pre-push` 并 `chmod +x`；两份可以并存（git 对同一事件只执行 hooksPath 下的那份，所以装了 `scripts/git-hooks` 后 `.git/hooks/pre-push` 会被忽略——要两道都生效，把 `deploy/git-hooks/pre-push` 的检查逻辑并入 `scripts/git-hooks/pre-push`，或只在没装 CI 守卫的机器上部署它）
 - `scripts/test-git-hooks.sh` 由 CI（`.github/workflows/app.yml`）执行；本机改钩子后手动跑一遍
 
 **不要部署 WFGameAI 的文档守卫到本仓库**（用户裁定 2026-11-30）。`scripts/doc_dedup_guard.py` 曾随 `46e5179fe` 混入，并导致本机 `core.hooksPath` 被反复改回 `.githooks`；已删除。此后 hooksPath 应恒为 `scripts/git-hooks`——若 `git commit` 时看到 `[ssot]` 输出，说明有人又跑了 `doc_dedup_guard.py init`，停下来查。
@@ -554,3 +554,5 @@ curl -s -u "neo4j:$NEO4J_PASSWORD" -o /dev/null -w "%{http_code}\n" http://$HOST
 | PostgreSQL | 5432 | 5433 |
 | Neo4j HTTP | 7474 | 7475 |
 | Neo4j Bolt | 7687 | 7688 |
+
+> **已知干扰（2026-11-30）**：本机仍有外部进程会往仓库根写回未跟踪的 `scripts/doc_dedup_guard.py` 与 `.githooks/`（与 git/远端无关，远端已无此文件）。它不影响运行态，但会把 `core.hooksPath` 改回 `.githooks`。看到就执行：`rm -rf .githooks scripts/doc_dedup_guard.py && ./scripts/install-git-hooks.sh`。
