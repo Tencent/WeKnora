@@ -218,7 +218,7 @@ docker exec wktc-app /tmp/asynq-seed -redis wktc-redis:6379 -password devpass -m
 
 ## 5. 流程 B：宿主机开发（优先连 Windows；可本地独立运行）
 
-**默认路径（已落地脚本，Windows 侧尚未执行）**：基础设施跑 Windows 的独立开发栈 `deploy/devstack/docker-compose.windows.yml`（项目名 `weknora-dev`，容器前缀 `WeKnora-dev-*`，与生产 `weknora` 和 Mac `wktc` 完全隔离）。开发端口：PG **5433**、Redis **6380**、Neo4j **7475/7688**、MinIO **9000/9001**、Docreader **50051**；文件存储用 MinIO（Mac 与 Windows 看到同一份文件），不用 local 卷。
+**默认路径（脚本已落地，Windows 侧 2026-11-30 已部署）**：基础设施跑 Windows 的独立开发栈 `deploy/devstack/docker-compose.windows.yml`（项目名 `weknora-dev`，容器前缀 `WeKnora-dev-*`，与生产 `weknora` 和 Mac `wktc` 完全隔离）。开发端口：PG **5434**、Redis **6380**、Neo4j **7476/7689**、MinIO **9000/9001**、Docreader **50051**；文件存储用 MinIO（Mac 与 Windows 看到同一份文件），不用 local 卷。
 
 Windows 侧（一次性）：
 ```bash
@@ -226,7 +226,7 @@ cp deploy/devstack/.env.windows-dev.example deploy/devstack/.env.windows-dev
 # 编辑 .env.windows-dev：全部 replace-with-* 换成开发专用密码（勿复用生产密码）
 bash deploy/devstack/devstack-windows.sh up      # 等价 docker compose -p weknora-dev ...
 bash deploy/devstack/devstack-windows.sh ps
-# Windows 防火墙对受信开发机放行 5433/6380/7475/7688/9000/9001/50051；生产端口不放行
+# Windows 防火墙对受信开发机放行 5434/6380/7476/7689/9000/9001/50051；生产端口不放行
 ```
 
 Mac 侧（一次性 + 日常）：

@@ -22,13 +22,13 @@ require_port() {
   fi
 }
 [ -n "${HOST:-}" ] || { echo "DEV_REMOTE_HOST is required" >&2; exit 1; }
-[ "${DB_PORT:-}" = 5433 ] || { echo "DB_PORT must be 5433 for the Windows dev stack" >&2; fail=1; }
+[ "${DB_PORT:-}" = 5434 ] || { echo "DB_PORT must be 5434 for the Windows dev stack" >&2; fail=1; }
 [[ "${REDIS_ADDR:-}" == *:6380 ]] || { echo "REDIS_ADDR must use port 6380" >&2; fail=1; }
 [[ "${DOCREADER_ADDR:-}" == *:50051 ]] || { echo "DOCREADER_ADDR must use port 50051" >&2; fail=1; }
-[[ "${NEO4J_URI:-}" == *:7688 ]] || { echo "NEO4J_URI must use port 7688" >&2; fail=1; }
+[[ "${NEO4J_URI:-}" == *:7689 ]] || { echo "NEO4J_URI must use port 7689" >&2; fail=1; }
 [[ "${MINIO_ENDPOINT:-}" == *:9000 ]] || { echo "MINIO_ENDPOINT must use port 9000" >&2; fail=1; }
 [ "${STORAGE_TYPE:-}" = minio ] || { echo "STORAGE_TYPE must be minio so both Mac and Windows see the same files" >&2; fail=1; }
-for spec in "PostgreSQL:${DB_PORT}" "Redis:6380" "DocReader:50051" "Neo4j:7688" "MinIO:9000"; do
+for spec in "PostgreSQL:${DB_PORT}" "Redis:6380" "DocReader:50051" "Neo4j:7689" "MinIO:9000"; do
   require_port "${spec%%:*}" "${spec##*:}"
 done
 [ "$fail" -eq 0 ] || exit 1

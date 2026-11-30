@@ -14,7 +14,8 @@ services:
       POSTGRES_DB: weknora
       POSTGRES_INITDB_ARGS: "--data-checksums"
     ports:
-      - "${DEV_BIND_IP:-0.0.0.0}:5433:5432"
+      # 5433 被本机 wktc 测试栈占用，开发栈固定用 5434。
+      - "${DEV_BIND_IP:-0.0.0.0}:5434:5432"
     volumes:
       - weknora-dev-postgres:/var/lib/postgresql/data
     networks: [dev]
@@ -52,8 +53,8 @@ services:
       NEO4J_server_memory_pagecache_size: 512M
       NEO4J_PLUGINS: '["apoc"]'
     ports:
-      - "${DEV_BIND_IP:-0.0.0.0}:7475:7474"
-      - "${DEV_BIND_IP:-0.0.0.0}:7688:7687"
+      - "${DEV_BIND_IP:-0.0.0.0}:7476:7474"
+      - "${DEV_BIND_IP:-0.0.0.0}:7689:7687"
     volumes:
       - weknora-dev-neo4j:/data
     networks: [dev]
