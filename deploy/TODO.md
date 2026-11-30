@@ -83,15 +83,22 @@ reparse 期间旧索引持续可检索，新索引建好后原子切换。
 |---|---|---|
 | 抽图任务按 chunk 粒度爆炸 | `chunk_size=512` + 233 个大文档 = 82,911 个 LLM 任务，实测 2 任务/分钟 | 减少任务数而非加并发：`chunk_size` 调大或对抽图做 chunk 采样。**不要动 `WEKNORA_MODEL_MAX_CONCURRENCY`**（前台问答共用） |
 | `WEKNORA_MODEL_MAX_CONCURRENCY=3` 是全局瓶颈 | 前台问答与后台抽图抢同一个上限 | 若要隔离，需要拆成两个模型调用池（改代码） |
-| 解析产物不落盘 | 改任何切块参数都要重新解析原文件（183 个 xlsx / 910MB） | 见下方 B 项，已排期 |
+| 解析产物不落盘 | 改任何切块参数都要重新解析原文件（183 个 xlsx / 910MB） | 已由 B 项解决（见下） |
 | 5 个 failed + 4 个 draft 文档 | 历史遗留，不影响检索 | 按需清理 |
 
 ---
 
-## 正在进行：B. 解析产物缓存
+## 已完成：B. 解析产物缓存
 
 **目标**：reparse 时若原文件未变，跳过解析，直接对已存文本重新切块。把全量重切从 30–60 分钟降到 5 分钟。
 
-**方案**：`knowledges` 记录解析产物路径 + 解析指纹；reparse 前比对 `file_hash` + 指纹，命中则跳过 parser。
+**实现**（迁移 `versioned/000139`、`sqlite/000055`）：
 
-详见 git 提交说明。
+- `knowledges` 新增 `parse_cache_path` + `parse_cache_fingerprint`。
+- 指纹 = `sha256(v1|file_hash|file_type|parser_engine|排序后的 overrides)`；**不含切块参数**——改切块必须命中缓存，这是本功能的意义。
+- `convert()` 在解析前比对指纹：命中则从对象存储读回 gzip JSON（含 `ImageRefs.ImageData`）并补发 DocReader `endStage(cached=true)`，跳过 DocReader。
+- 解析成功后落盘并写两列；写库失败会删除刚写入的对象，旧缓存对象在新对象落库后才删。
+- 仅对**文件模式、有 `file_hash`、非音频/非图片**的文档生效（音频走 ASR，图片走 VLM）。
+- 删除知识、`cleanupKnowledgeResources`（换文件/手工重建）时一并删除缓存对象并清空两列；**原地 reparse 不经过该清理，缓存保留**。
+
+**已知边界**：同一文件跨 KB 各存一份独立对象（删除互不影响）；引擎升级不会自动失效，需要时把 `knowledgeParseCacheVersion` 从 `v1` 抬到 `v2`。

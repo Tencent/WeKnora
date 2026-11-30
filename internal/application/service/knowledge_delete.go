@@ -633,6 +633,7 @@ func (s *knowledgeService) executeKnowledgeDelete(plan *knowledgeDeletePlan, sin
 				logger.GetLogger(ctx).WithField("error", err).Errorf("DeleteKnowledge delete file failed")
 			}
 		}
+		s.deleteKnowledgeParseCache(ctx, knowledgeBases[knowledge.KnowledgeBaseID], knowledge)
 		storageAdjust -= knowledge.StorageSize
 	}
 	// Delete extracted images per KB
@@ -718,6 +719,18 @@ func (s *knowledgeService) cleanupKnowledgeResources(ctx context.Context, knowle
 
 	// Collect image URLs before chunks are deleted
 	fileSvc := s.resolveFileService(ctx, kb)
+	// Drop the parse cache: this row is about to be rebuilt from a new source
+	// (manual edit or replaced file). An unchanged in-place reparse does not
+	// reach this cleanup, so it keeps its cached parse result.
+	if knowledge.ParseCachePath != "" {
+		s.deleteKnowledgeParseCache(ctx, kb, knowledge)
+		if err := s.repo.UpdateKnowledgeColumns(ctx, knowledge.ID, map[string]interface{}{
+			"parse_cache_path":        "",
+			"parse_cache_fingerprint": "",
+		}); err != nil {
+			logger.GetLogger(ctx).WithField("error", err).Warn("Failed to clear parse cache columns during cleanup")
+		}
+	}
 	chunkImageInfos, imgErr := s.chunkService.GetRepository().ListImageInfoByKnowledgeIDs(ctx, tenantInfo.ID, []string{knowledge.ID})
 	if imgErr != nil {
 		logger.GetLogger(ctx).WithField("error", imgErr).Error("Failed to collect image URLs for cleanup")

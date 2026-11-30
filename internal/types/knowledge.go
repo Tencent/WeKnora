@@ -220,6 +220,13 @@ type Knowledge struct {
 	FileHash string `json:"file_hash"`
 	// File path of the knowledge
 	FilePath string `json:"file_path"`
+	// ParseCachePath is the object-storage path of the cached DocReader output
+	// for this document (gzip-compressed JSON). Empty when no cache exists.
+	ParseCachePath string `json:"-" gorm:"type:varchar(2048);not null;default:''"`
+	// ParseCacheFingerprint is the sha256 over the parser inputs the cached
+	// output was produced from (file hash, file type, parser engine and
+	// effective engine overrides). The cache is replayed only when it matches.
+	ParseCacheFingerprint string `json:"-" gorm:"type:varchar(64);not null;default:''"`
 	// Storage size of the knowledge
 	StorageSize int64 `json:"storage_size"`
 	// Metadata of the knowledge

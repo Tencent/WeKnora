@@ -4660,6 +4660,26 @@ func (s *knowledgeService) convert(
 	logger.Infof(ctx, "[convert] kb=%s fileType=%s isURL=%v engine=%q rules=%+v",
 		kb.ID, fileType, isURL, parserEngine, eff.ChunkingConfig.ParserEngineRules)
 
+	// Replay a stored parse result when the source file and parser inputs have
+	// not changed. This is what lets a chunking-only reparse skip DocReader and
+	// still reuse the parsed markdown and inline images.
+	cacheEligible := knowledgeParseCacheEligible(isURL, fileType, knowledge)
+	parseCacheFingerprint := ""
+	if cacheEligible {
+		parseCacheFingerprint = knowledgeParseCacheFingerprint(
+			knowledge.FileHash, fileType, parserEngine, mergedOverrides)
+		if cached := s.loadKnowledgeParseCache(ctx, kb, knowledge, parseCacheFingerprint); cached != nil {
+			logger.Infof(ctx, "[parse-cache] hit knowledge=%s engine=%s fingerprint=%s",
+				knowledge.ID, parserEngine, parseCacheFingerprint[:16])
+			s.endStage(ctx, knowledge.ID, types.StageDocReader, types.JSONMap{
+				"text_length":  len(cached.MarkdownContent),
+				"images_found": len(cached.ImageRefs),
+				"cached":       true,
+			})
+			return cached, nil
+		}
+	}
+
 	var reader interfaces.DocReader = s.resolveDocReader(ctx, parserEngine, fileType, isURL, mergedOverrides)
 	if reader == nil {
 		logger.Errorf(ctx, "[convert] no doc reader for kb=%s knowledge=%s fileType=%s engine=%q isURL=%v",
@@ -4745,6 +4765,9 @@ func (s *knowledgeService) convert(
 	}
 	if !isURL {
 		attachStructureBlocks(ctx, fileType, req.FileContent, result)
+		if cacheEligible {
+			s.storeKnowledgeParseCache(ctx, kb, knowledge, parseCacheFingerprint, result)
+		}
 	}
 	docOutput := types.JSONMap{
 		"text_length":  len(result.MarkdownContent),
