@@ -50,7 +50,9 @@ func TestPhysicalModelLedgerPostgres(t *testing.T) {
 	if err := db.Exec("SET search_path TO " + schema).Error; err != nil {
 		t.Fatal(err)
 	}
-	migration, err := os.ReadFile(filepath.Join("..", "..", "..", "migrations", "versioned", "003053_physical_model_calls.up.sql"))
+	migration, err := os.ReadFile(
+		filepath.Join("..", "..", "..", "migrations", "versioned", "003053_physical_model_calls.up.sql"),
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +62,15 @@ func TestPhysicalModelLedgerPostgres(t *testing.T) {
 	ctx := context.Background()
 	recorder := NewPhysicalModelRecorder(db)
 	newCall := func(id string) physicalcall.Started {
-		return physicalcall.Started{PhysicalCallID: id, StartedAt: time.Now().UTC(), Metadata: physicalcall.Metadata{TenantID: 1, LogicalOperationID: "same-logical-operation", ModelID: "synthetic-only"}}
+		return physicalcall.Started{
+			PhysicalCallID: id,
+			StartedAt:      time.Now().UTC(),
+			Metadata: physicalcall.Metadata{
+				TenantID:           1,
+				LogicalOperationID: "same-logical-operation",
+				ModelID:            "synthetic-only",
+			},
+		}
 	}
 	t.Run("same_logical_operation_has_distinct_physical_rows", func(t *testing.T) {
 		for _, id := range []string{"call-one", "call-two"} {
@@ -69,7 +79,11 @@ func TestPhysicalModelLedgerPostgres(t *testing.T) {
 			}
 		}
 		var count int64
-		if err := db.Table("physical_model_calls").Where("logical_operation_id=?", "same-logical-operation").Count(&count).Error; err != nil || count != 2 {
+		if err := db.Table("physical_model_calls").Where(
+			"logical_operation_id=?",
+			"same-logical-operation",
+		).Count(&count).Error; err != nil ||
+			count != 2 {
 			t.Fatalf("physical rows=%d err=%v", count, err)
 		}
 	})
@@ -77,12 +91,23 @@ func TestPhysicalModelLedgerPostgres(t *testing.T) {
 		if err := recorder.RequestWritten(ctx, "call-two", time.Now().UTC(), ""); err != nil {
 			t.Fatal(err)
 		}
-		if err := recorder.ResponseHeaders(ctx, physicalcall.Headers{PhysicalCallID: "call-two", ReceivedAt: time.Now().UTC(), HTTPStatus: 200, ProviderRequestID: "synthetic-provider-id"}); err != nil {
+		if err := recorder.ResponseHeaders(
+			ctx,
+			physicalcall.Headers{
+				PhysicalCallID:    "call-two",
+				ReceivedAt:        time.Now().UTC(),
+				HTTPStatus:        200,
+				ProviderRequestID: "synthetic-provider-id",
+			},
+		); err != nil {
 			t.Fatal(err)
 		}
 		var provider string
 		var terminal sql.NullTime
-		if err := pool.QueryRow("SELECT provider_request_id,response_received_at FROM physical_model_calls WHERE physical_call_id='call-two'").Scan(&provider, &terminal); err != nil {
+		if err := pool.QueryRow(
+			"SELECT provider_request_id,response_received_at FROM physical_model_calls "+
+				"WHERE physical_call_id='call-two'",
+		).Scan(&provider, &terminal); err != nil {
 			t.Fatal(err)
 		}
 		if provider != "synthetic-provider-id" || terminal.Valid {
@@ -92,19 +117,37 @@ func TestPhysicalModelLedgerPostgres(t *testing.T) {
 	t.Run("restart_retains_unknown_outcomes", func(t *testing.T) {
 		afterRestart := NewPhysicalModelRecorder(db)
 		var count int64
-		if err := db.Table("physical_model_calls").Where("response_received_at IS NULL").Count(&count).Error; err != nil || count != 2 {
+		if err := db.Table("physical_model_calls").Where("response_received_at IS NULL").
+			Count(&count).Error; err != nil ||
+			count != 2 {
 			t.Fatalf("unfinished=%d err=%v", count, err)
 		}
-		if err := afterRestart.Finish(ctx, physicalcall.Finished{PhysicalCallID: "call-one", FinishedAt: time.Now().UTC(), Outcome: "http_success"}); err == nil {
+		if err := afterRestart.Finish(
+			ctx,
+			physicalcall.Finished{
+				PhysicalCallID: "call-one",
+				FinishedAt:     time.Now().UTC(),
+				Outcome:        "http_success",
+			},
+		); err == nil {
 			t.Fatal("new process settled old owner's unknown call")
 		}
 	})
 	t.Run("missing_usage_persists_SQL_NULL", func(t *testing.T) {
-		if err := recorder.Finish(ctx, physicalcall.Finished{PhysicalCallID: "call-one", FinishedAt: time.Now().UTC(), Outcome: "transport_failed", ErrorClass: "timeout"}); err != nil {
+		if err := recorder.Finish(
+			ctx,
+			physicalcall.Finished{
+				PhysicalCallID: "call-one",
+				FinishedAt:     time.Now().UTC(),
+				Outcome:        "transport_failed",
+				ErrorClass:     "timeout",
+			},
+		); err != nil {
 			t.Fatal(err)
 		}
 		var in, out, cache sql.NullInt64
-		if err := pool.QueryRow("SELECT input_tokens,output_tokens,cached_input_tokens FROM physical_model_calls WHERE physical_call_id='call-one'").Scan(&in, &out, &cache); err != nil {
+		if err := pool.QueryRow("SELECT input_tokens,output_tokens,cached_input_tokens "+
+			"FROM physical_model_calls WHERE physical_call_id='call-one'").Scan(&in, &out, &cache); err != nil {
 			t.Fatal(err)
 		}
 		if in.Valid || out.Valid || cache.Valid {
@@ -112,7 +155,14 @@ func TestPhysicalModelLedgerPostgres(t *testing.T) {
 		}
 	})
 	t.Run("terminal_write_is_not_repeatable_or_cross_owner", func(t *testing.T) {
-		if err := recorder.Finish(ctx, physicalcall.Finished{PhysicalCallID: "call-one", FinishedAt: time.Now().UTC(), Outcome: "http_success"}); err == nil {
+		if err := recorder.Finish(
+			ctx,
+			physicalcall.Finished{
+				PhysicalCallID: "call-one",
+				FinishedAt:     time.Now().UTC(),
+				Outcome:        "http_success",
+			},
+		); err == nil {
 			t.Fatal("terminal evidence overwritten")
 		}
 	})
@@ -128,7 +178,15 @@ func TestPhysicalModelLedgerPostgres(t *testing.T) {
 					errors <- err
 					return
 				}
-				errors <- recorder.Finish(ctx, physicalcall.Finished{PhysicalCallID: id, FinishedAt: time.Now().UTC(), Outcome: "http_success", BodyComplete: true})
+				errors <- recorder.Finish(
+					ctx,
+					physicalcall.Finished{
+						PhysicalCallID: id,
+						FinishedAt:     time.Now().UTC(),
+						Outcome:        "http_success",
+						BodyComplete:   true,
+					},
+				)
 			}(i)
 		}
 		wg.Wait()
@@ -139,13 +197,20 @@ func TestPhysicalModelLedgerPostgres(t *testing.T) {
 			}
 		}
 		var count int64
-		if err := db.Table("physical_model_calls").Where("physical_call_id LIKE ? AND outcome=?", "parallel-%", "http_success").Count(&count).Error; err != nil || count != 16 {
+		if err := db.Table("physical_model_calls").Where(
+			"physical_call_id LIKE ? AND outcome=?",
+			"parallel-%",
+			"http_success",
+		).Count(&count).Error; err != nil ||
+			count != 16 {
 			t.Fatalf("terminal rows=%d err=%v", count, err)
 		}
 	})
 	t.Run("metadata_has_no_prompt_or_credentials_columns", func(t *testing.T) {
 		var data string
-		if err := pool.QueryRow("SELECT metadata::text FROM physical_model_calls WHERE physical_call_id='call-one'").Scan(&data); err != nil {
+		if err := pool.QueryRow(
+			"SELECT metadata::text FROM physical_model_calls WHERE physical_call_id='call-one'",
+		).Scan(&data); err != nil {
 			t.Fatal(err)
 		}
 		for _, field := range []string{"Authorization", "api_key", "response_body", "prompt_body"} {

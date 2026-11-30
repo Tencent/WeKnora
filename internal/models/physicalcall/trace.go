@@ -142,7 +142,11 @@ func (t Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if _, err := rand.Read(id[:]); err != nil {
 		return nil, ErrLedgerUnavailable
 	}
-	started := Started{PhysicalCallID: hex.EncodeToString(id[:]), Metadata: s.metadata, StartedAt: time.Now().UTC()}
+	started := Started{
+		PhysicalCallID: hex.EncodeToString(id[:]),
+		Metadata:       s.metadata,
+		StartedAt:      time.Now().UTC(),
+	}
 	if err := s.recorder.Start(req.Context(), started); err != nil {
 		return nil, ErrLedgerUnavailable
 	}

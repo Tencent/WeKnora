@@ -25,8 +25,20 @@ func TestPhysicalLedgerAdmissionFailureDoesNotTripIndependentSources(t *testing.
 
 func TestPhysicalLedgerWrappedOrUnknownFailureRetainsClosedPolicy(t *testing.T) {
 	guard, client := fixture(t, Config{})
-	tripRequestFailure(context.Background(), guard, fmt.Errorf("synthetic unrelated failure: %w", physicalcall.ErrLedgerUnavailable), false, "response")
-	if client.Get(context.Background(), guard.key("trip")).Val() != "feishu_response_io_failure" || guard.Check(context.Background()) == nil {
+	tripRequestFailure(
+		context.Background(),
+		guard,
+		fmt.Errorf(
+			"synthetic unrelated failure: %w",
+			physicalcall.ErrLedgerUnavailable,
+		),
+		false,
+		"response",
+	)
+	if client.Get(
+		context.Background(),
+		guard.key("trip"),
+	).Val() != "feishu_response_io_failure" || guard.Check(context.Background()) == nil {
 		t.Fatal("non-sentinel failure bypassed closed policy")
 	}
 }

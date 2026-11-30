@@ -19,10 +19,13 @@ import (
 var (
 	// ErrWikiCheckpointUnavailable means the durable recovery store cannot be used.
 	ErrWikiCheckpointUnavailable = errors.New("wiki generation checkpoint unavailable")
-	ErrWikiCheckpointBusy        = errors.New(
+	// ErrWikiCheckpointBusy retains an in-flight, uncertain or exhausted generation.
+	ErrWikiCheckpointBusy = errors.New(
 		"wiki generation outcome is pending or unknown; original work retained",
 	)
-	ErrWikiCheckpointConflict         = errors.New("wiki generation checkpoint input or ownership conflict")
+	// ErrWikiCheckpointConflict rejects mismatched inputs or checkpoint ownership.
+	ErrWikiCheckpointConflict = errors.New("wiki generation checkpoint input or ownership conflict")
+	// ErrWikiCheckpointAlreadyPersisted means the exact contribution is already committed.
 	ErrWikiCheckpointAlreadyPersisted = errors.New(
 		"wiki page contribution already persisted with matching postconditions",
 	)
