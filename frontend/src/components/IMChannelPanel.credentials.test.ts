@@ -21,6 +21,7 @@ function panel(t: TestContext) {
     ...logos,
     'vue-i18n': { useI18n: () => ({ t: (key: string) => key }) },
     'tdesign-vue-next': { MessagePlugin: { warning: (key: string) => warnings.push(key), success() {} } },
+    '@/utils/api-base': { getApiBaseUrl: () => '/workspace' },
     '@/utils/clipboard': {},
     '@/utils/optionalString': { normalizeOptionalString },
     '@/stores/auth': { useAuthStore: () => ({ hasRole: () => true }) },
