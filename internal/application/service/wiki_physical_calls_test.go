@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/Tencent/WeKnora/internal/models/chat"
 	"github.com/Tencent/WeKnora/internal/models/physicalcall"
@@ -21,12 +22,20 @@ type physicalRecorderFixture struct {
 	ends   []physicalcall.Finished
 }
 
+func (r *physicalRecorderFixture) RequestWritten(context.Context, string, time.Time, string) error {
+	return nil
+}
+func (r *physicalRecorderFixture) ResponseHeaders(context.Context, physicalcall.Headers) error {
+	return nil
+}
+
 func (r *physicalRecorderFixture) Start(_ context.Context, s physicalcall.Started) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.starts = append(r.starts, s)
 	return nil
 }
+
 func (r *physicalRecorderFixture) Finish(_ context.Context, s physicalcall.Finished) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -42,6 +51,7 @@ func (c physicalChatFixture) Chat(ctx context.Context, _ []chat.Message, _ *chat
 	}
 	return &types.ChatResponse{}, nil
 }
+
 func (physicalChatFixture) ChatStream(context.Context, []chat.Message, *chat.ChatOptions) (<-chan types.StreamResponse, error) {
 	return nil, errors.New("unused synthetic stream")
 }

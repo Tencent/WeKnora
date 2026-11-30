@@ -16,6 +16,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     services:
+      redis:
+        image: redis:7
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 12
       postgres:
         image: postgres:17
         env:
@@ -39,12 +45,19 @@ jobs:
         run: |
           mkdir evidence
           git rev-parse HEAD > evidence/source.txt
+          go version > evidence/go-version.txt
           git diff --exit-code
       - name: Physical HTTP attempts with race detector
         run: |
           set -o pipefail
           go test -race -json -count=1 -timeout=90s ./internal/models/physicalcall | tee evidence/physical.jsonl
-      - name: Actual PostgreSQL ledger and application wiring
+      - name: Audit admission failure preserves source safety and isolation
+        env:
+          FEISHU_SAFETY_REDIS_ADDR: 127.0.0.1:6379
+        run: |
+          set -o pipefail
+          go test -race -json -count=1 -timeout=3m ./internal/feishusafety -run '^TestPhysicalLedger|^TestSafetyRequestFailureCategoriesStayClosed|^TestSafetySourceTimeoutUnconfirmedGateStillTrips' | tee evidence/isolation.jsonl
+      - name: Actual PostgreSQL ledger and chat wrapper regressions
         env:
           PHYSICAL_CALL_TEST_POSTGRES_DSN: postgres://postgres:synthetic-physical-only@127.0.0.1:5432/physical_call_test?sslmode=disable
           REQUIRE_PHYSICAL_CALL_POSTGRES: '1'

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"os"
 
+	"github.com/Tencent/WeKnora/internal/agent"
 	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/models/physicalcall"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -52,6 +53,9 @@ func withWikiPhysicalPrompt(ctx context.Context, template string, data map[strin
 		return ctx
 	}
 	metadata.PromptVersion = physicalDigest(template)
+	if template == agent.WikiPageModifyUserPrompt {
+		metadata.PromptVersion = physicalDigest([]string{agent.WikiPageModifySystemPrompt, template})
+	}
 	// Data includes source/page context and instructions, but only its canonical
 	// hash crosses the ledger boundary. Raw content never enters ledger fields.
 	metadata.ContextHash = physicalDigest(data)

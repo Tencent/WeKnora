@@ -73,6 +73,22 @@ func TestPhysicalModelLedgerPostgres(t *testing.T) {
 			t.Fatalf("physical rows=%d err=%v", count, err)
 		}
 	})
+	t.Run("headers_survive_restart_before_body_consumed", func(t *testing.T) {
+		if err := recorder.RequestWritten(ctx, "call-two", time.Now().UTC(), ""); err != nil {
+			t.Fatal(err)
+		}
+		if err := recorder.ResponseHeaders(ctx, physicalcall.Headers{PhysicalCallID: "call-two", ReceivedAt: time.Now().UTC(), HTTPStatus: 200, ProviderRequestID: "synthetic-provider-id"}); err != nil {
+			t.Fatal(err)
+		}
+		var provider string
+		var terminal sql.NullTime
+		if err := pool.QueryRow("SELECT provider_request_id,response_received_at FROM physical_model_calls WHERE physical_call_id='call-two'").Scan(&provider, &terminal); err != nil {
+			t.Fatal(err)
+		}
+		if provider != "synthetic-provider-id" || terminal.Valid {
+			t.Fatal("provider correlation lost or body fabricated complete")
+		}
+	})
 	t.Run("restart_retains_unknown_outcomes", func(t *testing.T) {
 		afterRestart := NewPhysicalModelRecorder(db)
 		var count int64

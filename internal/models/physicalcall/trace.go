@@ -13,6 +13,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"strings"
 	"sync"
 	"time"
@@ -64,10 +65,19 @@ type Finished struct {
 	BodyComplete      bool      `json:"body_complete"`
 }
 
+type Headers struct {
+	PhysicalCallID    string
+	ReceivedAt        time.Time
+	HTTPStatus        int
+	ProviderRequestID string
+}
+
 // Start must commit before returning. Finish is an update by physical ID;
 // an unfinished row remains an unknown outcome after a process crash.
 type Recorder interface {
 	Start(context.Context, Started) error
+	RequestWritten(context.Context, string, time.Time, string) error
+	ResponseHeaders(context.Context, Headers) error
 	Finish(context.Context, Finished) error
 }
 
@@ -126,22 +136,58 @@ func (t Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if err := s.recorder.Start(req.Context(), started); err != nil {
 		return nil, ErrLedgerUnavailable
 	}
+	wireCtx := httptrace.WithClientTrace(req.Context(), &httptrace.ClientTrace{
+		WroteRequest: func(info httptrace.WroteRequestInfo) {
+			class := ""
+			if info.Err != nil {
+				class = classify(info.Err)
+			}
+			bounded, cancel := context.WithTimeout(context.WithoutCancel(req.Context()), 3*time.Second)
+			defer cancel()
+			// A failed marker does not falsify the later response/terminal record.
+			// Unknown timestamps remain NULL; a received response proves a request.
+			_ = s.recorder.RequestWritten(bounded, started.PhysicalCallID, time.Now().UTC(), class)
+		},
+	})
+	req = req.Clone(wireCtx)
+	// Do not let the innermost net/http transport silently replay a POST body
+	// under one ledger ID (for example when a vendor adds Idempotency-Key).
+	// Only this transport clone loses GetBody; the caller's redirect/retry
+	// policy remains intact and each explicit retry gets a new physical ID.
+	if req.Method == http.MethodPost && req.Body != nil {
+		req.GetBody = nil
+	}
 	resp, err := base.RoundTrip(req)
 	finished := Finished{PhysicalCallID: started.PhysicalCallID}
 	if err != nil {
 		finished.Outcome, finished.ErrorClass = "transport_failed", classify(err)
 		finished.FinishedAt = time.Now().UTC()
 		if finishErr := finish(req.Context(), s.recorder, finished); finishErr != nil {
-			return nil, errors.Join(err, ErrLedgerUnavailable)
+			// Preserve the real network failure's safety classification. The
+			// durable start remains unresolved; do not disguise it as a ledger
+			// admission failure or turn it into a successful provider response.
+			return resp, err
 		}
 		return resp, err
 	}
 	if resp == nil {
+		finished.Outcome, finished.ErrorClass = "transport_failed", "protocol_contract"
+		finished.FinishedAt = time.Now().UTC()
+		_ = finish(req.Context(), s.recorder, finished)
 		return nil, ErrLedgerUnavailable
 	}
 	status := resp.StatusCode
 	finished.HTTPStatus = &status
 	finished.ProviderRequestID = providerID(resp.Header)
+	bounded, cancel := context.WithTimeout(context.WithoutCancel(req.Context()), 3*time.Second)
+	headerErr := s.recorder.ResponseHeaders(bounded, Headers{PhysicalCallID: started.PhysicalCallID, ReceivedAt: time.Now().UTC(), HTTPStatus: status, ProviderRequestID: finished.ProviderRequestID})
+	cancel()
+	if headerErr != nil {
+		if resp.Body != nil {
+			_ = resp.Body.Close()
+		}
+		return nil, ErrLedgerUnavailable
+	}
 	if resp.Body == nil {
 		resp.Body = io.NopCloser(strings.NewReader(""))
 	}

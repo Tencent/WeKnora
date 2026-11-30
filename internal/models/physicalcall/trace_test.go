@@ -20,6 +20,15 @@ type memoryRecorder struct {
 	finished   []Finished
 	failStart  bool
 	failFinish bool
+	headers    []Headers
+}
+
+func (r *memoryRecorder) RequestWritten(context.Context, string, time.Time, string) error { return nil }
+func (r *memoryRecorder) ResponseHeaders(_ context.Context, h Headers) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.headers = append(r.headers, h)
+	return nil
 }
 
 func (r *memoryRecorder) Start(_ context.Context, call Started) error {
@@ -232,5 +241,54 @@ func TestPhysicalCallEarlyCloseAndConcurrentCalls(t *testing.T) {
 		if r.BodyComplete || r.ResponseHash != "" || r.Usage.InputTokens != nil {
 			t.Fatal("unread body reported complete or usage known")
 		}
+	}
+}
+
+func TestPhysicalCallHeadersAreRecordedBeforeResponseConsumption(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Request-ID", "provider-before-consumption")
+		_, _ = io.WriteString(w, `{"usage":{"input_tokens":10}}`)
+	}))
+	defer server.Close()
+	recorder := &memoryRecorder{}
+	req, _ := http.NewRequestWithContext(scopeContext(recorder), "POST", server.URL, strings.NewReader("synthetic"))
+	resp, err := clientFor(server).Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if len(recorder.headers) != 1 || recorder.headers[0].ProviderRequestID != "provider-before-consumption" || len(recorder.finished) != 0 {
+		t.Fatal("headers/Provider ID not durable before body consumption")
+	}
+}
+
+func TestPhysicalCallPostCloneDoesNotPermitHiddenReplay(t *testing.T) {
+	recorder := &memoryRecorder{}
+	req, _ := http.NewRequestWithContext(scopeContext(recorder), "POST", "https://synthetic.invalid", strings.NewReader("synthetic body"))
+	req.Header.Set("Idempotency-Key", "synthetic-replay-test")
+	if req.GetBody == nil {
+		t.Fatal("fixture is not initially replayable")
+	}
+	transport := Transport{Base: roundTripperFunc(func(wire *http.Request) (*http.Response, error) {
+		if wire.GetBody != nil {
+			t.Fatal("POST can be silently replayed under one physical ID")
+		}
+		body, err := io.ReadAll(wire.Body)
+		if err != nil || string(body) != "synthetic body" {
+			t.Fatal("request body changed")
+		}
+		return &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{}`))}, nil
+	})}
+	resp, err := transport.RoundTrip(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if req.GetBody == nil {
+		t.Fatal("caller's explicit retry/redirect policy was mutated")
 	}
 }
