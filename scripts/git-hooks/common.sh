@@ -160,9 +160,11 @@ docker_go() {
   # an empty directory.
   local host_root
   host_root="$(cygpath -m "$ROOT" 2>/dev/null || printf '%s' "$ROOT")"
-  docker run --rm \
-    -v "$host_root:/src" \
-    -v weknora-gomod:/go/pkg/mod \
+  # --mount avoids MSYS path rewriting of both source and target; -v would turn
+  # the container target /src into C:/Program Files/Git/src under Git Bash.
+  MSYS_NO_PATHCONV=1 docker run --rm \
+    --mount "type=bind,source=$host_root,target=/src" \
+    --mount "type=volume,source=weknora-gomod,target=/go/pkg/mod" \
     -e GOPROXY="${GOPROXY:-https://goproxy.cn,direct}" \
     -e GOSUMDB=off \
     golang:1.26 bash -c "cd /src && $1"
