@@ -35,10 +35,10 @@ curl --noproxy '*' -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:5174/   
 # 3. 热重载循环在跑（应有 dev-run.sh 和 /tmp/air/WeKnora 两行）
 docker exec wktc-app sh -c 'ps -o pid,args | grep -E "dev-run|/tmp/air/WeKnora" | grep -v grep'
 
-# 4. 钩子行为 = CI 同款（看输出，不看 hooksPath 的值）
-git commit --allow-empty -m "chore(hook-probe)" 2>&1 | head -3   # 期望首行 "→ pre-commit"
+# 4. 钩子 = CI 同款（期望 "→ pre-commit"；若出现 "[ssot]" 说明有人又部署了 WFGameAI 守卫 → 停下来查）
+git commit --allow-empty -m "chore(hook-probe)" 2>&1 | head -3
 git reset --soft HEAD~1
-#    若首行是 "[ssot] OK" → hooksPath 已漂移，执行：./scripts/install-git-hooks.sh
+test ! -e .githooks && echo "no stray doc guard" || echo "WARN: .githooks exists"
 ```
 
 然后：
@@ -80,8 +80,8 @@ git config --get core.hooksPath        # 读回：scripts/git-hooks
 关于钩子，四件事别弄混：
 
 1. 钩子源码在 `scripts/git-hooks/`（tracked）。**`deploy/git-hooks/` 不存在**，不要 `cp` 单个文件到 `.git/hooks/`，也不要 symlink——pre-commit/pre-push 用 `dirname "$0"/../..` 算 ROOT，换位置就 `source` 不到 `common.sh`。
-2. **pre-push 不校验远端**（只做 gofmt / vet / test / build）。「推错仓库」没有任何钩子会拦，防线是 `git remote -v` 只有 `origin` = fork。
-3. **本机 hooksPath 会漂移**：有进程会不定期对本仓库执行 `doc_dedup_guard.py init` 的效果——把 `.githooks/pre-commit` 覆盖回 WFGameAI 文档守卫、并把 `core.hooksPath` 改成 `.githooks`（2026-11-27~30 实测 7+ 次，指纹：`.githooks/pre-commit` 变为 7124 字节、与 `scripts/doc_dedup_guard.py` 的 `_HOOK_TEMPLATE` 一致；`pre-push` 不受影响）。写入进程**未定位**——已排除：两个 Codex hook（agent-studio / codegraph_worktree，用真实 tool_input 测过不写 config）、VS Code、launchd/cron/supervisor、守卫自身（`cmd_ssot`/`cmd_gate` 函数体不写 config，只有 `cmd_init` 写）、双 git 版本差异、并行 agent（bus 无活动）。受控实验不复现，只在真实操作间歇发生。**后果**：漂移后本地 pre-commit 变成文档守卫、pre-push 不存在——不会拦错东西，只是失去 CI 同款检查。**处置**：每次开发前跑第 4 条探针；若首行是 `[ssot] OK`，重跑 `./scripts/install-git-hooks.sh` 即可（幂等、秒级）。不要试图用转发壳对抗，会被同样覆盖。
+2. `scripts/git-hooks/pre-push` **不校验远端**（只做 gofmt / vet / test / build）。拦「推错 Tencent」的是 `deploy/git-hooks/pre-push`（tracked）——它按 hooksPath 机制会被前者遮蔽，Mac 上装了 CI 守卫后不必再装它；防线以 `git remote -v` 只有 `origin` = fork 为主。
+3. **本仓库不使用 WFGameAI 的文档守卫**（用户裁定 2026-11-30）。`scripts/doc_dedup_guard.py` 已从仓库删除，本机不应存在 `.githooks/`；若某会话/skill 要求运行 `doc_dedup_guard.py init` 或 `write`，**在本仓库一律不执行**——那是 WFGameAI 的工具，不是 WeKnora 的。唯一的本地钩子是 `scripts/git-hooks/`（上游 CI 同款）。
 4. **验证钩子看行为不看值**：`git commit --allow-empty -m probe` 后首行必须是 `→ pre-commit`；若是 `[ssot] OK` 说明跑的是文档守卫。
 
 脚本若报 `^M`：`sed -i '' 's/\r$//' deploy/devstack/*.sh scripts/git-hooks/*`。
