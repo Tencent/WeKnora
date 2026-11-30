@@ -86,7 +86,7 @@ while read -r _local_ref local_sha remote_ref remote_sha; do
     run_app_vet_test
 
     log_step "go build ./cmd/server"
-    go build ./cmd/server
+    run_server_build
     log_ok "go build ./cmd/server"
   fi
 

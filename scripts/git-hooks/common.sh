@@ -145,7 +145,38 @@ run_golangci_if_available() {
   log_ok "golangci-lint"
 }
 
+# Windows developers usually have no gcc, so CGO is disabled and the
+# duckdb/sqlite-vec bindings cannot compile at all. Run the same checks in the
+# Linux Go container instead of skipping them; CI (app.yml) remains the
+# authority and uses the identical package set.
+windows_without_cgo() {
+  [[ "$(go env GOOS 2>/dev/null)" == "windows" && "$(go env CGO_ENABLED 2>/dev/null)" == "0" ]]
+}
+
+docker_go() {
+  # Git Bash rewrites /src into a Windows path; keep container paths literal.
+  MSYS_NO_PATHCONV=1 docker run --rm \
+    -v "$ROOT:/src" -w /src \
+    -v weknora-gomod:/go/pkg/mod \
+    -e GOPROXY="${GOPROXY:-https://goproxy.cn,direct}" \
+    -e GOSUMDB=off \
+    golang:1.26 bash -c "$1"
+}
+
 run_app_vet_test() {
+  if windows_without_cgo; then
+    log_step "windows without CGO: go vet/test in golang:1.26 container (CI parity)"
+    docker_go '
+      apt-get update -qq && apt-get install -y -qq libsqlite3-dev >/dev/null &&
+      mapfile -t all_pkgs < <(go list ./... | grep -v "/docreader/") &&
+      go vet -tags sqlite_fts5 "${all_pkgs[@]}" &&
+      mapfile -t pkgs < <(printf "%s\n" "${all_pkgs[@]}" | grep -Ev "/internal/(stream|sandbox|agent|im)(/|$)|/tests/lite_smoke$") &&
+      WEKNORA_LOG_FORMAT="" go test -tags sqlite_fts5 -count=1 "${pkgs[@]}" &&
+      go build ./cmd/server
+    '
+    log_ok "go vet/test (container)"
+    return 0
+  fi
   # Use the same application package set as CI, including callers of changed
   # packages. Testing only directly changed packages misses contract regressions.
   (
@@ -166,6 +197,16 @@ run_app_vet_test() {
     log_ok "go vet"
     run_go_test_packages "${pkgs[@]}"
   )
+}
+
+run_server_build() {
+  if windows_without_cgo; then
+    # Covered by run_app_vet_test's container step, which installs libsqlite3-dev
+    # once; a second container would need the same apt install.
+    log_ok "go build ./cmd/server (covered by container step)"
+    return 0
+  fi
+  ( cd "$ROOT" && go build ./cmd/server )
 }
 
 run_go_test_packages() {
