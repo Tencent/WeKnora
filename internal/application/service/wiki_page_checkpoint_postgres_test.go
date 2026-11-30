@@ -376,6 +376,11 @@ func TestWikiPageCheckpointPostgresPageFailureRecovery(t *testing.T) {
 	var observed int64
 	require.NoError(t, f.DB.Table("physical_model_calls").Where("persistence_status='persisted' AND metadata->>'generation_id'<>''").Count(&observed).Error)
 	require.EqualValues(t, 3, observed)
+	var recovery struct{ ReuseAttempts, RestoredPages, Acknowledged int64 }
+	require.NoError(t, f.DB.Raw("SELECT sum(reuse_attempts) reuse_attempts,count(*) FILTER(WHERE restored) restored_pages,sum(completed_acknowledgements) acknowledged FROM wiki_generation_checkpoints").Scan(&recovery).Error)
+	require.EqualValues(t, 1, recovery.ReuseAttempts, "only C needs cached output restoration")
+	require.EqualValues(t, 1, recovery.RestoredPages, "C's recovery success is committed atomically with its page")
+	require.EqualValues(t, 2, recovery.Acknowledged, "A/B acknowledge already applied contributions without new HTTP calls")
 	// A genuine manual write invalidates its old publication proof. Retrying
 	// the original generated contribution must leave the human body untouched.
 	manual, err := restarted.wikiService.GetPageBySlug(fixture.Web("A", 1), "public-two", slugs[2])

@@ -28,6 +28,10 @@ CREATE INDEX IF NOT EXISTS idx_physical_model_calls_tenant_started
     ON physical_model_calls (tenant_id, request_started_at DESC);
 CREATE INDEX IF NOT EXISTS idx_physical_model_calls_logical
     ON physical_model_calls (logical_operation_id, request_started_at);
+CREATE INDEX IF NOT EXISTS idx_physical_model_calls_generation
+    ON physical_model_calls (tenant_id, (metadata->>'generation_id'));
+CREATE INDEX IF NOT EXISTS idx_physical_model_calls_started
+    ON physical_model_calls USING BRIN (request_started_at);
 CREATE INDEX IF NOT EXISTS idx_physical_model_calls_unfinished
     ON physical_model_calls (owner_instance_id, request_started_at)
     WHERE response_received_at IS NULL;

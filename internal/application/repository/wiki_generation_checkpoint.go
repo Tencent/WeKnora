@@ -68,6 +68,7 @@ type wikiCheckpointRow struct {
 type WikiCheckpointHandle struct {
 	key, owner, batch, resultHash string
 	input                         WikiCheckpointInput
+	reused                        bool
 }
 
 type (
@@ -146,7 +147,7 @@ func BeginWikiCheckpoint(ctx context.Context, repo interfaces.WikiPageRepository
 		}
 		switch row.State {
 		case "generated", "persistence_pending":
-			if err := tx.Table("wiki_generation_checkpoints").Where("checkpoint_key=?", key).Updates(map[string]any{"batch_token": batch, "updated_at": gorm.Expr("now()")}).Error; err != nil {
+			if err := tx.Table("wiki_generation_checkpoints").Where("checkpoint_key=?", key).Updates(map[string]any{"batch_token": batch, "reuse_attempts": gorm.Expr("reuse_attempts+1"), "last_reused_at": gorm.Expr("now()"), "updated_at": gorm.Expr("now()")}).Error; err != nil {
 				return ErrWikiCheckpointUnavailable
 			}
 			row.BatchToken = batch
@@ -174,7 +175,7 @@ func BeginWikiCheckpoint(ctx context.Context, repo interfaces.WikiPageRepository
 	if err != nil {
 		return nil, nil, err
 	}
-	handle := &WikiCheckpointHandle{key: key, owner: row.OwnerToken, batch: row.BatchToken, input: input, resultHash: row.ResultSHA256}
+	handle := &WikiCheckpointHandle{key: key, owner: row.OwnerToken, batch: row.BatchToken, input: input, resultHash: row.ResultSHA256, reused: row.State != "generating"}
 	if row.State == "generating" {
 		return handle, nil, nil
 	}
@@ -207,6 +208,13 @@ func WikiCheckpointAlreadyPersisted(ctx context.Context, repo interfaces.WikiPag
 	}
 	for _, row := range rows {
 		if row.State == "persisted" && row.PersistedPageID == input.PageID && row.PersistedPageETag == input.PageETag {
+			res := privateWikiCheckpointDB(r.db.WithContext(ctx)).Table("wiki_generation_checkpoints").Where("checkpoint_key=? AND state='persisted' AND persisted_page_etag=?", row.CheckpointKey, input.PageETag).UpdateColumn("completed_acknowledgements", gorm.Expr("completed_acknowledgements+1"))
+			if res.Error != nil {
+				return false, ErrWikiCheckpointUnavailable
+			}
+			if res.RowsAffected != 1 {
+				return false, ErrWikiCheckpointConflict
+			}
 			return true, nil
 		}
 	}
@@ -247,7 +255,7 @@ func SaveWikiCheckpointResult(ctx context.Context, repo interfaces.WikiPageRepos
 	}
 	hash := wikiDigest(result)
 	err = privateWikiCheckpointDB(r.db.WithContext(ctx)).Transaction(func(tx *gorm.DB) error {
-		res := tx.Table("wiki_generation_checkpoints").Where("checkpoint_key=? AND owner_token=? AND state='generating'", handle.key, handle.owner).Updates(map[string]any{"state": "generated", "result_json": gorm.Expr("CAST(? AS jsonb)", string(raw)), "result_sha256": hash, "updated_at": gorm.Expr("now()")})
+		res := tx.Table("wiki_generation_checkpoints").Where("checkpoint_key=? AND owner_token=? AND state='generating'", handle.key, handle.owner).Updates(map[string]any{"state": "generated", "result_json": gorm.Expr("CAST(? AS jsonb)", string(raw)), "result_sha256": hash, "generation_completed_at": gorm.Expr("now()"), "updated_at": gorm.Expr("now()")})
 		if res.Error != nil {
 			return ErrWikiCheckpointUnavailable
 		}
@@ -289,7 +297,7 @@ func sealWikiRecoveryPage(ctx context.Context, tx *gorm.DB, page *types.WikiPage
 	if page.TenantID != handle.input.TenantID || page.KnowledgeBaseID != handle.input.KnowledgeBaseID || page.Slug != handle.input.PageSlug {
 		return ErrWikiCheckpointConflict
 	}
-	res := privateWikiCheckpointDB(tx).Table("wiki_generation_checkpoints").Where("checkpoint_key=? AND owner_token=? AND batch_token=? AND result_sha256=? AND state IN ?", handle.key, handle.owner, handle.batch, handle.resultHash, []string{"generated", "persistence_pending"}).Updates(map[string]any{"state": "persisted", "persisted_page_id": page.ID, "persisted_page_etag": page.BodyDependencyETag(), "updated_at": gorm.Expr("now()")})
+	res := privateWikiCheckpointDB(tx).Table("wiki_generation_checkpoints").Where("checkpoint_key=? AND owner_token=? AND batch_token=? AND result_sha256=? AND state IN ?", handle.key, handle.owner, handle.batch, handle.resultHash, []string{"generated", "persistence_pending"}).Updates(map[string]any{"state": "persisted", "persisted_page_id": page.ID, "persisted_page_etag": page.BodyDependencyETag(), "restored": handle.reused, "persisted_at": gorm.Expr("now()"), "updated_at": gorm.Expr("now()")})
 	if res.Error != nil {
 		return ErrWikiCheckpointUnavailable
 	}
