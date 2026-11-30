@@ -126,6 +126,11 @@ export default {
         maxKeep: '最大保持数',
         maxKeepHint: 'バックアップ成功のたびに最も古いファイルを削除します。リリース前の pre-<sha7> バックアップもこの数に含まれます。',
         maxKeepInvalid: '保持数は 1〜365 の範囲で指定してください。',
+        target: '保存先',
+        targetHint: 'local = ホスト release-agent の backup_dir、minio = オブジェクトストレージへアップロード後にホスト側のコピーを削除。リストア時は MinIO からホストへ戻してから実行します。',
+        targetLocal: 'ローカル（ホスト）',
+        targetMinio: 'MinIO',
+        targetMinioReady: '{backend} を使用中、bucket: {bucket}',
         nextRun: '次回実行',
         nextRunDisabled: '無効',
         nextRunSoon: '有効化後 1 分以内に実行',
@@ -145,7 +150,8 @@ export default {
         empty: 'バックアップはまだありません。',
         restore: 'リストア',
         delete: '削除',
-        deleteConfirm: 'このバックアップファイルを削除しますか？元に戻せません。'
+        deleteConfirm: 'このバックアップファイルを削除しますか？元に戻せません。',
+        storage: '保存先'
       },
       runs: {
         title: 'タスク履歴',

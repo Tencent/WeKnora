@@ -20,6 +20,9 @@ import (
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
+	"github.com/minio/minio-go/v7"
+	"github.com/minio/minio-go/v7/pkg/credentials"
+	"gorm.io/gorm"
 )
 
 // Database backup orchestration.
@@ -42,21 +45,33 @@ const (
 	backupKeyIntervalHours = "backup.interval_hours"
 	backupKeyDailyTime     = "backup.daily_time"
 	backupKeyMaxKeep       = "backup.max_keep"
+	backupKeyTarget        = "backup.target"
+	backupKeyBackendID     = "backup.minio_backend_id"
 
 	backupEnvEnabled       = "WEKNORA_BACKUP_ENABLED"
 	backupEnvScheduleMode  = "WEKNORA_BACKUP_SCHEDULE_MODE"
 	backupEnvIntervalHours = "WEKNORA_BACKUP_INTERVAL_HOURS"
 	backupEnvDailyTime     = "WEKNORA_BACKUP_DAILY_TIME"
 	backupEnvMaxKeep       = "WEKNORA_BACKUP_MAX_KEEP"
+	backupEnvTarget        = "WEKNORA_BACKUP_TARGET"
+	backupEnvBackendID     = "WEKNORA_BACKUP_MINIO_BACKEND_ID"
+
+	// backupObjectPrefix segregates dumps from normal knowledge-base objects
+	// inside the shared bucket.
+	backupObjectPrefix = "db-backups/"
 )
 
 type DatabaseBackupService struct {
 	repo     *repository.DatabaseBackupRepository
 	settings interfaces.SystemSettingService
+	db       *gorm.DB
 
 	baseURL string
 	token   string
 	http    *http.Client
+	// transfer has no global timeout: moving a 600MB+ dump needs tens of
+	// seconds. Deadlines come from the caller's context.
+	transfer *http.Client
 
 	runMu sync.Mutex
 }
@@ -64,13 +79,16 @@ type DatabaseBackupService struct {
 func NewDatabaseBackupService(
 	repo *repository.DatabaseBackupRepository,
 	settings interfaces.SystemSettingService,
+	db *gorm.DB,
 ) *DatabaseBackupService {
 	return &DatabaseBackupService{
 		repo:     repo,
 		settings: settings,
+		db:       db,
 		baseURL:  strings.TrimRight(strings.TrimSpace(os.Getenv("RELEASE_AGENT_URL")), "/"),
 		token:    strings.TrimSpace(os.Getenv("RELEASE_AGENT_TOKEN")),
 		http:     &http.Client{Timeout: 15 * time.Second},
+		transfer: &http.Client{},
 	}
 }
 
@@ -161,9 +179,14 @@ func (s *DatabaseBackupService) LoadConfig(ctx context.Context) types.BackupConf
 		IntervalHours: s.settings.GetInt(ctx, backupKeyIntervalHours, backupEnvIntervalHours, 24),
 		DailyTime:     s.settings.GetString(ctx, backupKeyDailyTime, backupEnvDailyTime, "02:00"),
 		MaxKeep:       s.settings.GetInt(ctx, backupKeyMaxKeep, backupEnvMaxKeep, 7),
+		Target:        s.settings.GetString(ctx, backupKeyTarget, backupEnvTarget, types.BackupTargetLocal),
+		BackendID:     strings.TrimSpace(s.settings.GetString(ctx, backupKeyBackendID, backupEnvBackendID, "")),
 	}
 	if cfg.Mode != "interval" && cfg.Mode != "daily" {
 		cfg.Mode = "daily"
+	}
+	if cfg.Target != types.BackupTargetLocal && cfg.Target != types.BackupTargetMinIO {
+		cfg.Target = types.BackupTargetLocal
 	}
 	if cfg.IntervalHours < 1 {
 		cfg.IntervalHours = 1
@@ -216,20 +239,79 @@ func (s *DatabaseBackupService) Overview(ctx context.Context) *types.DatabaseBac
 		resp.Runs = runs
 	}
 
+	cfg := s.LoadConfig(ctx)
+	resp.Storage = types.BackupStorageInfo{Target: cfg.Target, Provider: cfg.Target, Available: true}
+
+	var agentFiles []agentBackupFile
 	st, err := s.agentState(ctx)
 	if err != nil {
+		// The agent being down must not hide MinIO objects: listing them only
+		// needs the object store.
 		resp.AgentAvailable = false
 		resp.AgentError = err.Error()
-		return resp
+	} else {
+		resp.AgentAvailable = true
+		resp.Busy = st.Busy
+		resp.Stage = st.Stage
+		resp.LastBackup = st.LastBackup
+		resp.LastRestore = st.LastRestore
+		agentFiles = st.Backups
 	}
-	resp.AgentAvailable = true
-	resp.Busy = st.Busy
-	resp.Stage = st.Stage
-	resp.LastBackup = st.LastBackup
-	resp.LastRestore = st.LastRestore
 
-	// Join run metadata onto the agent's file list so the UI can show who
-	// triggered each dump without a second lookup table.
+	files := make([]types.DatabaseBackupFile, 0, len(agentFiles))
+	if cfg.Target == types.BackupTargetMinIO {
+		store, storeErr := s.minioStore(ctx, cfg)
+		if storeErr != nil {
+			resp.Storage.Available = false
+			resp.Storage.Error = storeErr.Error()
+		} else {
+			resp.Storage.Provider = "minio"
+			resp.Storage.BackendName = store.backendName
+			resp.Storage.Bucket = store.bucket
+			resp.Storage.Endpoint = store.endpoint
+			minioFiles, listErr := s.listMinioBackups(ctx, store)
+			if listErr != nil {
+				resp.Storage.Available = false
+				resp.Storage.Error = listErr.Error()
+			} else {
+				files = append(files, minioFiles...)
+			}
+		}
+		// Host copies are usually deleted after a successful upload, but a
+		// failed upload leaves one behind; keep it visible so it can be
+		// deleted or retried manually.
+		seen := make(map[string]struct{}, len(files))
+		for _, f := range files {
+			seen[f.Name] = struct{}{}
+		}
+		for _, f := range agentFiles {
+			if _, ok := seen[f.Name]; ok {
+				continue
+			}
+			files = append(files, types.DatabaseBackupFile{
+				Name:      f.Name,
+				SizeBytes: f.SizeBytes,
+				CreatedAt: f.ModTime,
+				Storage:   types.BackupStorageLocal,
+			})
+		}
+	} else {
+		resp.Storage.Provider = "local"
+		for _, f := range agentFiles {
+			files = append(files, types.DatabaseBackupFile{
+				Name:      f.Name,
+				SizeBytes: f.SizeBytes,
+				CreatedAt: f.ModTime,
+				Storage:   types.BackupStorageLocal,
+			})
+		}
+	}
+	if files == nil {
+		files = []types.DatabaseBackupFile{}
+	}
+
+	// Join run metadata onto the file list so the UI can show who triggered
+	// each dump without a second lookup table.
 	meta := make(map[string]*types.DatabaseBackupRun, len(resp.Runs))
 	for _, r := range resp.Runs {
 		if r.Filename != "" {
@@ -238,22 +320,15 @@ func (s *DatabaseBackupService) Overview(ctx context.Context) *types.DatabaseBac
 			}
 		}
 	}
-	for _, f := range st.Backups {
-		item := types.DatabaseBackupFile{
-			Name:      f.Name,
-			SizeBytes: f.SizeBytes,
-			CreatedAt: f.ModTime,
+	for i := range files {
+		if r, ok := meta[files[i].Name]; ok {
+			files[i].Trigger = r.TriggerType
+			files[i].Status = r.Status
+			files[i].CreatedBy = r.CreatedBy
 		}
-		if r, ok := meta[f.Name]; ok {
-			item.Trigger = r.TriggerType
-			item.Status = r.Status
-			item.CreatedBy = r.CreatedBy
-		}
-		resp.Files = append(resp.Files, item)
 	}
-	sort.Slice(resp.Files, func(i, j int) bool {
-		return resp.Files[i].CreatedAt > resp.Files[j].CreatedAt
-	})
+	sort.Slice(files, func(i, j int) bool { return files[i].CreatedAt > files[j].CreatedAt })
+	resp.Files = files
 	return resp
 }
 
@@ -341,6 +416,27 @@ func (s *DatabaseBackupService) executeBackup(run *types.DatabaseBackupRun) {
 		}
 		run.Filename = last.Filename
 	}
+	cfg := s.LoadConfig(ctx)
+	if cfg.Target == types.BackupTargetMinIO {
+		store, storeErr := s.minioStore(ctx, cfg)
+		if storeErr == nil {
+			storeErr = s.uploadBackupToMinIO(ctx, store, last)
+		}
+		if storeErr != nil {
+			s.finishRun(ctx, run, types.BackupStatusFailed, last.SizeBytes,
+				"备份已生成但上传 MinIO 失败，宿主保留副本: "+storeErr.Error())
+			return
+		}
+		if err := s.callAgent(ctx, http.MethodDelete,
+			"/db/backups?name="+url.QueryEscape(last.Filename), nil, nil); err != nil {
+			logger.Warnf(ctx, "[database_backup] remove host copy %s failed: %v", last.Filename, err)
+		}
+		if err := s.repo.SetStorage(ctx, run.ID, types.BackupStorageMinIO,
+			store.objectKey(last.Filename), store.bucket); err != nil {
+			logger.Warnf(ctx, "[database_backup] set storage failed: %v", err)
+		}
+		run.Storage = types.BackupStorageMinIO
+	}
 	s.finishRun(ctx, run, types.BackupStatusSuccess, last.SizeBytes, "")
 	s.pruneRetention(ctx)
 }
@@ -372,6 +468,32 @@ func (s *DatabaseBackupService) finishRun(
 // dumps) are subject to the same cap.
 func (s *DatabaseBackupService) pruneRetention(ctx context.Context) {
 	cfg := s.LoadConfig(ctx)
+	if cfg.Target == types.BackupTargetMinIO {
+		store, err := s.minioStore(ctx, cfg)
+		if err != nil {
+			logger.Warnf(ctx, "[database_backup] prune skipped: %v", err)
+			return
+		}
+		files, err := s.listMinioBackups(ctx, store)
+		if err != nil {
+			logger.Warnf(ctx, "[database_backup] prune list failed: %v", err)
+			return
+		}
+		for i, f := range files {
+			if int64(i) < cfg.MaxKeep {
+				continue
+			}
+			if err := store.client.RemoveObject(ctx, store.bucket,
+				store.objectKey(f.Name), minio.RemoveObjectOptions{}); err != nil {
+				logger.Warnf(ctx, "[database_backup] prune object %s failed: %v", f.Name, err)
+				continue
+			}
+			if err := s.repo.DeleteByFilename(ctx, f.Name); err != nil {
+				logger.Warnf(ctx, "[database_backup] prune row %s failed: %v", f.Name, err)
+			}
+		}
+		return
+	}
 	st, err := s.agentState(ctx)
 	if err != nil {
 		return
@@ -395,11 +517,31 @@ func (s *DatabaseBackupService) pruneRetention(ctx context.Context) {
 // ---------- delete / restore ----------
 
 func (s *DatabaseBackupService) DeleteBackup(ctx context.Context, name string) error {
-	if strings.TrimSpace(name) == "" {
+	name = strings.TrimSpace(name)
+	if name == "" {
 		return errors.New("备份文件名不能为空")
 	}
+	cfg := s.LoadConfig(ctx)
+	// The global target only decides where *new* dumps go. Delete must follow
+	// the file's recorded location so a leftover host copy can still be
+	// removed after switching to MinIO.
+	useMinio := cfg.Target == types.BackupTargetMinIO
+	if meta, err := s.repo.GetByFilename(ctx, name); err == nil && meta != nil && meta.Storage != "" {
+		useMinio = meta.Storage == types.BackupStorageMinIO
+	}
+	if useMinio {
+		store, err := s.minioStore(ctx, cfg)
+		if err != nil {
+			return err
+		}
+		if err := store.client.RemoveObject(ctx, store.bucket,
+			store.objectKey(name), minio.RemoveObjectOptions{}); err != nil && !isNoSuchKey(err) {
+			return fmt.Errorf("删除 MinIO 对象失败: %w", err)
+		}
+	}
+	// Host copy may not exist in minio mode; a 404 here is not a failure.
 	if err := s.callAgent(ctx, http.MethodDelete, "/db/backups?name="+url.QueryEscape(name), nil, nil); err != nil {
-		return err
+		logger.Infof(ctx, "[database_backup] host copy %s not removed: %v", name, err)
 	}
 	if err := s.repo.DeleteByFilename(ctx, name); err != nil {
 		logger.Warnf(ctx, "[database_backup] delete row %s failed: %v", name, err)
@@ -422,12 +564,37 @@ func (s *DatabaseBackupService) RestoreBackup(
 	if !s.runMu.TryLock() {
 		return nil, errBackupBusy
 	}
+	cfg := s.LoadConfig(ctx)
+	// Restore follows the recorded location of this specific dump: a host
+	// leftover must remain restorable even when new backups go to MinIO.
+	useMinio := cfg.Target == types.BackupTargetMinIO
+	if meta, err := s.repo.GetByFilename(ctx, name); err == nil && meta != nil && meta.Storage != "" {
+		useMinio = meta.Storage == types.BackupStorageMinIO
+	}
+	var store *minioStore
+	if useMinio {
+		var err error
+		store, err = s.minioStore(ctx, cfg)
+		if err != nil {
+			s.runMu.Unlock()
+			return nil, err
+		}
+		if _, err := store.client.StatObject(ctx, store.bucket, store.objectKey(name),
+			minio.StatObjectOptions{}); err != nil {
+			s.runMu.Unlock()
+			return nil, fmt.Errorf("备份对象不存在或不可读: %w", err)
+		}
+	}
 	run := &types.DatabaseBackupRun{
 		Filename:    name,
 		TriggerType: types.BackupTriggerRestore,
 		Status:      types.BackupStatusRunning,
 		CreatedBy:   actor,
 		StartedAt:   time.Now(),
+		Storage:     types.BackupStorageLocal,
+	}
+	if useMinio {
+		run.Storage = types.BackupStorageMinIO
 	}
 	if err := s.repo.Create(ctx, run); err != nil {
 		s.runMu.Unlock()
@@ -435,12 +602,24 @@ func (s *DatabaseBackupService) RestoreBackup(
 	}
 	go func() {
 		defer s.runMu.Unlock()
+		bg, cancel := context.WithTimeout(context.Background(), 90*time.Minute)
+		defer cancel()
+		transient := false
+		if store != nil {
+			// Pull the object back to the host agent first; restore still runs
+			// there because it must stop the app container.
+			if err := s.stageBackupFromMinIO(bg, store, name); err != nil {
+				s.finishRun(bg, run, types.BackupStatusFailed, 0,
+					"从 MinIO 取回备份失败: "+err.Error())
+				return
+			}
+			transient = true
+		}
 		// Give the HTTP handler time to flush its 202 before the agent kills
 		// this process.
 		time.Sleep(2 * time.Second)
-		bg, cancel := context.WithTimeout(context.Background(), time.Minute)
-		defer cancel()
-		if err := s.callAgent(bg, http.MethodPost, "/db/restore", map[string]string{"name": name}, nil); err != nil {
+		body := map[string]any{"name": name, "transient": transient}
+		if err := s.callAgent(bg, http.MethodPost, "/db/restore", body, nil); err != nil {
 			// Only reachable when the agent refuses before touching the app
 			// (e.g. busy / file missing). If the restore did start, this
 			// process is already gone and startup reconciliation finalizes it.
@@ -562,4 +741,221 @@ func (s *DatabaseBackupService) ReconcileRestore(ctx context.Context) {
 	if time.Since(run.StartedAt) > 2*time.Hour {
 		s.finishRun(ctx, run, types.BackupStatusFailed, 0, "回滚结果未知（未收到备份服务回执）")
 	}
+}
+
+// ---------- MinIO object store ----------
+
+type minioStore struct {
+	client      *minio.Client
+	bucket      string
+	prefix      string
+	backendName string
+	endpoint    string
+}
+
+func (st *minioStore) objectKey(filename string) string { return st.prefix + filename }
+
+// minioStore resolves the MinIO backend used for dumps. The endpoint comes
+// from an administrator-configured storage_backend (not user input), so the
+// outbound SSRF guard used for knowledge-base downloads is intentionally not
+// applied here; credentials never leave the app.
+func (s *DatabaseBackupService) minioStore(
+	ctx context.Context,
+	cfg types.BackupConfig,
+) (*minioStore, error) {
+	if cfg.Target != types.BackupTargetMinIO {
+		return nil, nil
+	}
+	var backend types.StorageBackend
+	q := s.db.WithContext(ctx).
+		Where("provider = ? AND status = ? AND deleted_at IS NULL",
+			"minio", types.StorageBackendStatusActive)
+	if cfg.BackendID != "" {
+		q = q.Where("id = ?", cfg.BackendID)
+	}
+	if err := q.Order("updated_at DESC").First(&backend).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			if cfg.BackendID != "" {
+				return nil, fmt.Errorf("备份指定的 MinIO 存储实例 %s 不存在或未启用", cfg.BackendID)
+			}
+			return nil, errors.New("未找到可用的 MinIO 存储实例，请先在存储管理中添加并启用")
+		}
+		return nil, err
+	}
+	c := backend.Config
+	endpoint := strings.TrimSpace(c.Endpoint)
+	useSSL := c.UseSSL
+	switch {
+	case strings.HasPrefix(endpoint, "http://"):
+		endpoint = strings.TrimPrefix(endpoint, "http://")
+		useSSL = false
+	case strings.HasPrefix(endpoint, "https://"):
+		endpoint = strings.TrimPrefix(endpoint, "https://")
+		useSSL = true
+	}
+	endpoint = strings.TrimSuffix(endpoint, "/")
+	if endpoint == "" || c.BucketName == "" {
+		return nil, errors.New("MinIO 存储实例缺少 endpoint 或 bucket 配置")
+	}
+	client, err := minio.New(endpoint, &minio.Options{
+		Creds:  credentials.NewStaticV4(c.AccessKeyID, c.SecretAccessKey, ""),
+		Secure: useSSL,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("初始化 MinIO 客户端失败: %w", err)
+	}
+	return &minioStore{
+		client:      client,
+		bucket:      c.BucketName,
+		prefix:      backupObjectPrefix,
+		backendName: backend.Name,
+		endpoint:    endpoint,
+	}, nil
+}
+
+func (s *DatabaseBackupService) listMinioBackups(
+	ctx context.Context,
+	store *minioStore,
+) ([]types.DatabaseBackupFile, error) {
+	lctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	out := make([]types.DatabaseBackupFile, 0, 16)
+	for obj := range store.client.ListObjects(lctx, store.bucket, minio.ListObjectsOptions{
+		Prefix: store.prefix, Recursive: true,
+	}) {
+		if obj.Err != nil {
+			return nil, obj.Err
+		}
+		name := strings.TrimPrefix(obj.Key, store.prefix)
+		if name == "" || !strings.HasSuffix(name, ".dump") {
+			continue
+		}
+		out = append(out, types.DatabaseBackupFile{
+			Name:      name,
+			SizeBytes: obj.Size,
+			CreatedAt: obj.LastModified.UTC().Format(time.RFC3339),
+			Storage:   types.BackupStorageMinIO,
+		})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].CreatedAt > out[j].CreatedAt })
+	return out, nil
+}
+
+func (s *DatabaseBackupService) uploadBackupToMinIO(
+	ctx context.Context,
+	store *minioStore,
+	last *types.AgentBackupResult,
+) error {
+	resp, err := s.openAgentBackup(ctx, last.Filename)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	size := resp.ContentLength
+	if size <= 0 {
+		size = last.SizeBytes
+	}
+	if size <= 0 {
+		return errors.New("无法确定备份文件大小")
+	}
+	if _, err := store.client.PutObject(ctx, store.bucket, store.objectKey(last.Filename),
+		resp.Body, size, minio.PutObjectOptions{ContentType: "application/octet-stream"}); err != nil {
+		return fmt.Errorf("PutObject 失败: %w", err)
+	}
+	return nil
+}
+
+// stageBackupFromMinIO downloads the object and hands it to the host agent,
+// because restoring requires pg_restore from the agent container.
+func (s *DatabaseBackupService) stageBackupFromMinIO(
+	ctx context.Context,
+	store *minioStore,
+	name string,
+) error {
+	obj, err := store.client.GetObject(ctx, store.bucket, store.objectKey(name), minio.GetObjectOptions{})
+	if err != nil {
+		return err
+	}
+	defer obj.Close()
+	stat, err := obj.Stat()
+	if err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(backupTempDir(), "weknora-restore-*.dump")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	defer os.Remove(tmpName)
+	if _, err := io.Copy(tmp, obj); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	f, err := os.Open(tmpName)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	return s.uploadToAgent(ctx, name, f, stat.Size)
+}
+
+func backupTempDir() string {
+	if st, err := os.Stat("/data"); err == nil && st.IsDir() {
+		return "/data"
+	}
+	return os.TempDir()
+}
+
+func (s *DatabaseBackupService) openAgentBackup(ctx context.Context, name string) (*http.Response, error) {
+	if !s.available() {
+		return nil, s.unavailableErr()
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet,
+		s.baseURL+"/db/backups/download?name="+url.QueryEscape(name), nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("X-Release-Token", s.token)
+	resp, err := s.transfer.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("下载备份失败: %w", err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		_ = resp.Body.Close()
+		return nil, fmt.Errorf("备份服务返回 %d: %s", resp.StatusCode, strings.TrimSpace(string(raw)))
+	}
+	return resp, nil
+}
+
+func (s *DatabaseBackupService) uploadToAgent(ctx context.Context, name string, r io.Reader, size int64) error {
+	if !s.available() {
+		return s.unavailableErr()
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
+		s.baseURL+"/db/backups/upload?name="+url.QueryEscape(name), r)
+	if err != nil {
+		return err
+	}
+	req.ContentLength = size
+	req.Header.Set("Content-Type", "application/octet-stream")
+	req.Header.Set("X-Release-Token", s.token)
+	resp, err := s.transfer.Do(req)
+	if err != nil {
+		return fmt.Errorf("上传备份到宿主失败: %w", err)
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Errorf("备份服务返回 %d: %s", resp.StatusCode, strings.TrimSpace(string(raw)))
+	}
+	return nil
+}
+
+func isNoSuchKey(err error) bool {
+	resp := minio.ToErrorResponse(err)
+	return resp.Code == "NoSuchKey" || resp.StatusCode == http.StatusNotFound
 }

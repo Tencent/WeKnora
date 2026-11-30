@@ -122,6 +122,11 @@ export default {
         maxKeep: 'Максимум копий',
         maxKeepHint: 'После каждого успешного копирования удаляется самый старый файл. Копии pre-<sha7> также учитываются.',
         maxKeepInvalid: 'Количество должно быть от 1 до 365.',
+        target: 'Хранилище',
+        targetHint: 'local = backup_dir на хосте release-agent; minio = выгрузка в объектное хранилище с удалением копии на хосте. При восстановлении объект сначала скачивается на хост.',
+        targetLocal: 'Локально (хост)',
+        targetMinio: 'MinIO',
+        targetMinioReady: 'Используется {backend}, bucket: {bucket}',
         nextRun: 'Следующий запуск',
         nextRunDisabled: 'Отключено',
         nextRunSoon: 'В течение минуты после включения',
@@ -141,7 +146,8 @@ export default {
         empty: 'Копий пока нет.',
         restore: 'Восстановить',
         delete: 'Удалить',
-        deleteConfirm: 'Удалить этот файл копии? Действие необратимо.'
+        deleteConfirm: 'Удалить этот файл копии? Действие необратимо.',
+        storage: 'Хранилище'
       },
       runs: {
         title: 'История задач',

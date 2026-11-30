@@ -1383,11 +1383,23 @@ export interface SkillInstallGuidanceState {
 export interface DatabaseBackupFile {
   name: string
   size_bytes: number
-  /** RFC3339 from the agent's file mtime. */
+  /** RFC3339 from file mtime / object LastModified. */
   created_at: string
   trigger?: string
   status?: string
   created_by?: string
+  /** local = host release-agent backup_dir, minio = object storage. */
+  storage: string
+}
+
+export interface BackupStorageInfo {
+  target: string
+  provider?: string
+  backend_name?: string
+  bucket?: string
+  endpoint?: string
+  available: boolean
+  error?: string
 }
 
 export interface DatabaseBackupRun {
@@ -1437,6 +1449,7 @@ export interface DatabaseBackupsResponse {
   runs: DatabaseBackupRun[]
   last_backup?: AgentBackupResult | null
   last_restore?: AgentRestoreResult | null
+  storage: BackupStorageInfo
 }
 
 /**

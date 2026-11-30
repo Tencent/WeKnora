@@ -14,21 +14,34 @@ const (
 	BackupStatusRunning = "running"
 	BackupStatusSuccess = "success"
 	BackupStatusFailed  = "failed"
+
+	// BackupTargetLocal keeps dumps on the host release-agent backup_dir.
+	// BackupTargetMinIO uploads them to the configured MinIO bucket and removes
+	// the host copy after a verified upload.
+	BackupTargetLocal = "local"
+	BackupTargetMinIO = "minio"
+
+	BackupStorageLocal = "local"
+	BackupStorageMinIO = "minio"
 )
 
 // DatabaseBackupRun is one backup or restore attempt. Rows are written before
 // the agent call so a crash mid-run still leaves a visible "running" record
 // that the next startup reconciles.
 type DatabaseBackupRun struct {
-	ID          uint64     `gorm:"primaryKey" json:"id"`
-	Filename    string     `gorm:"type:varchar(255);not null;default:''" json:"filename"`
-	TriggerType string     `gorm:"column:trigger_type;type:varchar(16);not null;default:'manual'" json:"trigger_type"`
-	Status      string     `gorm:"type:varchar(16);not null;default:'running'" json:"status"`
-	SizeBytes   int64      `gorm:"not null;default:0" json:"size_bytes"`
-	Error       string     `gorm:"type:text;not null;default:''" json:"error"`
-	CreatedBy   string     `gorm:"type:varchar(64);not null;default:''" json:"created_by"`
-	StartedAt   time.Time  `json:"started_at"`
-	FinishedAt  *time.Time `json:"finished_at,omitempty"`
+	ID          uint64 `gorm:"primaryKey" json:"id"`
+	Filename    string `gorm:"type:varchar(255);not null;default:''" json:"filename"`
+	TriggerType string `gorm:"column:trigger_type;type:varchar(16);not null;default:'manual'" json:"trigger_type"`
+	Status      string `gorm:"type:varchar(16);not null;default:'running'" json:"status"`
+	SizeBytes   int64  `gorm:"not null;default:0" json:"size_bytes"`
+	Error       string `gorm:"type:text;not null;default:''" json:"error"`
+	CreatedBy   string `gorm:"type:varchar(64);not null;default:''" json:"created_by"`
+	// Storage is "local" or "minio"; ObjectKey/Bucket are only set for minio.
+	Storage    string     `gorm:"type:varchar(16);not null;default:'local'" json:"storage"`
+	ObjectKey  string     `gorm:"type:varchar(512);not null;default:''" json:"object_key,omitempty"`
+	Bucket     string     `gorm:"type:varchar(255);not null;default:''" json:"bucket,omitempty"`
+	StartedAt  time.Time  `json:"started_at"`
+	FinishedAt *time.Time `json:"finished_at,omitempty"`
 }
 
 func (DatabaseBackupRun) TableName() string { return "database_backup_runs" }
@@ -44,6 +57,9 @@ type DatabaseBackupFile struct {
 	Trigger   string `json:"trigger,omitempty"`
 	Status    string `json:"status,omitempty"`
 	CreatedBy string `json:"created_by,omitempty"`
+	// Storage tells the UI where this dump lives: "local" (host backup_dir)
+	// or "minio".
+	Storage string `json:"storage"`
 }
 
 // AgentBackupResult mirrors the release-agent's last backup result.
@@ -74,6 +90,17 @@ type AgentRestoreResult struct {
 	Steps    []AgentRestoreStep `json:"steps,omitempty"`
 }
 
+// BackupStorageInfo describes where new dumps are written, for the UI banner.
+type BackupStorageInfo struct {
+	Target      string `json:"target"` // local | minio
+	Provider    string `json:"provider,omitempty"`
+	BackendName string `json:"backend_name,omitempty"`
+	Bucket      string `json:"bucket,omitempty"`
+	Endpoint    string `json:"endpoint,omitempty"`
+	Available   bool   `json:"available"`
+	Error       string `json:"error,omitempty"`
+}
+
 // DatabaseBackupsResponse is the payload for GET /system/admin/database/backups.
 type DatabaseBackupsResponse struct {
 	AgentAvailable bool                 `json:"agent_available"`
@@ -84,6 +111,7 @@ type DatabaseBackupsResponse struct {
 	Runs           []*DatabaseBackupRun `json:"runs"`
 	LastBackup     *AgentBackupResult   `json:"last_backup,omitempty"`
 	LastRestore    *AgentRestoreResult  `json:"last_restore,omitempty"`
+	Storage        BackupStorageInfo    `json:"storage"`
 }
 
 // BackupConfig is the resolved schedule configuration (system_settings keys
@@ -94,4 +122,6 @@ type BackupConfig struct {
 	IntervalHours int64  `json:"interval_hours"`
 	DailyTime     string `json:"daily_time"` // HH:MM, server local time
 	MaxKeep       int64  `json:"max_keep"`
+	Target        string `json:"target"`           // local | minio
+	BackendID     string `json:"minio_backend_id"` // optional explicit backend
 }

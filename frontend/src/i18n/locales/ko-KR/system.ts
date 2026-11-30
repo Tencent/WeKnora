@@ -122,6 +122,11 @@ export default {
         maxKeep: '최대 보관 수',
         maxKeepHint: '백업 성공 시 가장 오래된 파일을 삭제합니다. 릴리스 전 pre-<sha7> 백업도 이 수에 포함됩니다.',
         maxKeepInvalid: '보관 수는 1~365 사이여야 합니다.',
+        target: '저장 위치',
+        targetHint: 'local = 호스트 release-agent의 backup_dir, minio = 오브젝트 스토리지에 업로드한 뒤 호스트 사본을 삭제합니다. 복원 시 MinIO 객체를 호스트로 다시 가져와 실행합니다.',
+        targetLocal: '로컬(호스트)',
+        targetMinio: 'MinIO',
+        targetMinioReady: '{backend} 사용 중, bucket: {bucket}',
         nextRun: '다음 실행',
         nextRunDisabled: '사용 안 함',
         nextRunSoon: '사용 설정 후 1분 이내 실행',
@@ -141,7 +146,8 @@ export default {
         empty: '백업이 없습니다.',
         restore: '복원',
         delete: '삭제',
-        deleteConfirm: '이 백업 파일을 삭제할까요? 되돌릴 수 없습니다.'
+        deleteConfirm: '이 백업 파일을 삭제할까요? 되돌릴 수 없습니다.',
+        storage: '저장소'
       },
       runs: {
         title: '작업 기록',

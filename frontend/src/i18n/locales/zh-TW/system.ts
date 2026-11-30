@@ -122,6 +122,11 @@ export default {
         maxKeep: '最大保留份數',
         maxKeepHint: '每次備份成功後自動刪除最舊的檔案；發佈流程產生的 pre-<sha7> 備份同樣計入份數。',
         maxKeepInvalid: '保留份數必須介於 1-365。',
+        target: '儲存位置',
+        targetHint: 'local = 主機 release-agent 的 backup_dir；minio = 上傳到物件儲存後刪除主機副本。回滾時 MinIO 物件會先取回主機再執行。',
+        targetLocal: '本機（主機）',
+        targetMinio: 'MinIO',
+        targetMinioReady: '目前使用 {backend}，bucket：{bucket}',
         nextRun: '下次執行',
         nextRunDisabled: '未啟用',
         nextRunSoon: '啟用後 1 分鐘內執行',
@@ -141,7 +146,8 @@ export default {
         empty: '尚無備份檔案。',
         restore: '回滾',
         delete: '刪除',
-        deleteConfirm: '確認刪除這個備份檔？刪除後無法復原。'
+        deleteConfirm: '確認刪除這個備份檔？刪除後無法復原。',
+        storage: '儲存'
       },
       runs: {
         title: '任務記錄',

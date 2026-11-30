@@ -126,6 +126,11 @@ export default {
         maxKeep: 'Maximum backups kept',
         maxKeepHint: 'Oldest dumps are deleted after each successful backup. Pre-release dumps count towards this limit.',
         maxKeepInvalid: 'Retention must be between 1 and 365.',
+        target: 'Storage location',
+        targetHint: 'local = host release-agent backup_dir; minio = upload to object storage and delete the host copy. A restore pulls the object back to the host first.',
+        targetLocal: 'Local (host)',
+        targetMinio: 'MinIO',
+        targetMinioReady: 'Using {backend}, bucket: {bucket}',
         nextRun: 'Next scheduled run',
         nextRunDisabled: 'Disabled',
         nextRunSoon: 'Within one minute of enabling',
@@ -145,7 +150,8 @@ export default {
         empty: 'No backups yet.',
         restore: 'Restore',
         delete: 'Delete',
-        deleteConfirm: 'Delete this backup file? This cannot be undone.'
+        deleteConfirm: 'Delete this backup file? This cannot be undone.',
+        storage: 'Storage'
       },
       runs: {
         title: 'Task history',

@@ -50,6 +50,41 @@ func (r *DatabaseBackupRepository) SetFilename(ctx context.Context, id uint64, f
 		Update("filename", filename).Error
 }
 
+func (r *DatabaseBackupRepository) SetStorage(
+	ctx context.Context,
+	id uint64,
+	storage, objectKey, bucket string,
+) error {
+	return r.db.WithContext(ctx).
+		Model(&types.DatabaseBackupRun{}).
+		Where("id = ?", id).
+		Updates(map[string]any{
+			"storage":    storage,
+			"object_key": objectKey,
+			"bucket":     bucket,
+		}).Error
+}
+
+// GetByFilename returns the newest run for a dump file, used to resolve the
+// object key before deleting/restoring from MinIO.
+func (r *DatabaseBackupRepository) GetByFilename(
+	ctx context.Context,
+	filename string,
+) (*types.DatabaseBackupRun, error) {
+	var row types.DatabaseBackupRun
+	err := r.db.WithContext(ctx).
+		Where("filename = ?", filename).
+		Order("started_at DESC, id DESC").
+		First(&row).Error
+	if err == gorm.ErrRecordNotFound {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &row, nil
+}
+
 func (r *DatabaseBackupRepository) List(ctx context.Context, limit int) ([]*types.DatabaseBackupRun, error) {
 	if limit <= 0 || limit > 200 {
 		limit = 50

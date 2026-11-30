@@ -369,6 +369,23 @@ var registry = map[string]settingSpec{
 		Description: "最多保留的备份文件份数（1-365）。每次备份成功后自动删除超出份数的最旧文件；" +
 			"由发布流程生成的 pre-<sha7> 备份同样计入份数。",
 	},
+	"backup.target": {
+		Type:     "string",
+		EnvName:  "WEKNORA_BACKUP_TARGET",
+		Default:  "local",
+		Enum:     []string{"local", "minio"},
+		Category: "backup",
+		Description: "备份落点。local = 宿主 release-agent 的 backup_dir；minio = 上传到 MinIO 存储后删除宿主副本。" +
+			"minio 模式下回滚会先把对象取回宿主再执行。切换后下一次备份生效。",
+	},
+	"backup.minio_backend_id": {
+		Type:     "string",
+		EnvName:  "WEKNORA_BACKUP_MINIO_BACKEND_ID",
+		Default:  "",
+		Category: "backup",
+		Description: "指定用于备份的 MinIO 存储实例 ID。留空时自动选择唯一处于 active 的 MinIO 实例；" +
+			"存在多个实例时必须显式指定。",
+	},
 }
 
 // systemSettingService wires the repository, audit log, and (P2)

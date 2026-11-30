@@ -32,6 +32,7 @@ const KEYS = {
   interval: 'backup.interval_hours',
   dailyTime: 'backup.daily_time',
   maxKeep: 'backup.max_keep',
+  target: 'backup.target',
 } as const
 
 const cfg = reactive({
@@ -40,6 +41,7 @@ const cfg = reactive({
   interval_hours: 24,
   daily_time: '02:00',
   max_keep: 7,
+  target: 'local' as 'local' | 'minio',
 })
 
 const cfgLoading = ref(false)
@@ -94,6 +96,13 @@ const modeOptions = computed(() => [
   { label: t('system.databaseBackup.config.modeDaily'), value: 'daily' },
   { label: t('system.databaseBackup.config.modeInterval'), value: 'interval' },
 ])
+
+const targetOptions = computed(() => [
+  { label: t('system.databaseBackup.config.targetLocal'), value: 'local' },
+  { label: t('system.databaseBackup.config.targetMinio'), value: 'minio' },
+])
+
+const storageInfo = computed(() => overview.value?.storage ?? null)
 
 let pollTimer: ReturnType<typeof setInterval> | null = null
 let restoreWatchStarted = 0
@@ -203,6 +212,7 @@ async function loadConfig() {
     if (byKey.has(KEYS.interval)) cfg.interval_hours = Number(byKey.get(KEYS.interval)) || 24
     if (byKey.has(KEYS.dailyTime)) cfg.daily_time = String(byKey.get(KEYS.dailyTime) || '02:00')
     if (byKey.has(KEYS.maxKeep)) cfg.max_keep = Number(byKey.get(KEYS.maxKeep)) || 7
+    cfg.target = String(byKey.get(KEYS.target) ?? 'local') === 'minio' ? 'minio' : 'local'
     cfgDirty.value = false
   } catch (err) {
     cfgError.value = errMessage(err, t('system.databaseBackup.message.loadFailed'))
@@ -238,10 +248,12 @@ async function saveConfig() {
       updateSystemSetting(KEYS.interval, Math.round(hours)),
       updateSystemSetting(KEYS.dailyTime, cfg.daily_time.trim()),
       updateSystemSetting(KEYS.maxKeep, Math.round(keep)),
+      updateSystemSetting(KEYS.target, cfg.target),
     ])
     cfgDirty.value = false
     MessagePlugin.success(t('system.databaseBackup.message.saved'))
     await loadConfig()
+    void loadOverview(true)
   } catch (err) {
     cfgError.value = errMessage(err, t('system.databaseBackup.message.saveFailed'))
   } finally {
@@ -361,6 +373,11 @@ function onModeChange(v: unknown) {
   markDirty()
 }
 
+function onTargetChange(v: unknown) {
+  cfg.target = v === 'minio' ? 'minio' : 'local'
+  markDirty()
+}
+
 function onIntervalChange(v: unknown) {
   cfg.interval_hours = Number(v) || 1
   markDirty()
@@ -435,6 +452,34 @@ watch(() => props.active, (active) => {
             <p class="database-backup__hint">{{ t('system.databaseBackup.config.enabledHint') }}</p>
           </div>
           <t-switch :model-value="cfg.enabled" :loading="cfgLoading" @change="onEnabledChange" />
+        </div>
+
+        <div class="database-backup__row">
+          <div class="database-backup__label">
+            <span>{{ t('system.databaseBackup.config.target') }}</span>
+            <p class="database-backup__hint">{{ t('system.databaseBackup.config.targetHint') }}</p>
+            <p
+              v-if="cfg.target === 'minio' && storageInfo && !storageInfo.available"
+              class="database-backup__error"
+            >
+              {{ storageInfo.error }}
+            </p>
+            <p
+              v-else-if="cfg.target === 'minio' && storageInfo && storageInfo.bucket"
+              class="database-backup__hint"
+            >
+              {{ t('system.databaseBackup.config.targetMinioReady', {
+                backend: storageInfo.backend_name || '-',
+                bucket: storageInfo.bucket,
+              }) }}
+            </p>
+          </div>
+          <t-select
+            :model-value="cfg.target"
+            :options="targetOptions"
+            style="width: 160px"
+            @change="onTargetChange"
+          />
         </div>
 
         <div class="database-backup__row">
@@ -540,6 +585,7 @@ watch(() => props.active, (active) => {
             <th>{{ t('system.databaseBackup.files.size') }}</th>
             <th>{{ t('system.databaseBackup.files.createdAt') }}</th>
             <th>{{ t('system.databaseBackup.files.trigger') }}</th>
+            <th>{{ t('system.databaseBackup.files.storage') }}</th>
             <th>{{ t('system.databaseBackup.files.actions') }}</th>
           </tr>
         </thead>
@@ -549,6 +595,15 @@ watch(() => props.active, (active) => {
             <td>{{ formatBytes(f.size_bytes) }}</td>
             <td>{{ formatTime(f.created_at) }}</td>
             <td>{{ fileTrigger(f) }}</td>
+            <td>
+              <t-tag
+                size="small"
+                variant="light"
+                :theme="f.storage === 'minio' ? 'primary' : 'default'"
+              >
+                {{ f.storage === 'minio' ? 'MinIO' : t('system.databaseBackup.config.targetLocal') }}
+              </t-tag>
+            </td>
             <td class="database-backup__ops">
               <t-button
                 size="small"
