@@ -1,0 +1,62 @@
+name: Wiki physical calls and recovery
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'internal/models/physicalcall/**'
+      - 'internal/application/repository/physical_model_call*'
+      - 'internal/application/service/wiki_physical_calls.go'
+      - 'migrations/versioned/003053_physical_model_calls*'
+      - '.github/workflows/wiki-physical-recovery.yml'
+permissions:
+  contents: read
+jobs:
+  physical-calls:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: synthetic-physical-only
+          POSTGRES_DB: physical_call_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd 'pg_isready -U postgres -d physical_call_test'
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      GOTOOLCHAIN: local
+      CGO_ENABLED: '1'
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Capture exact source
+        run: |
+          mkdir evidence
+          git rev-parse HEAD > evidence/source.txt
+          git diff --exit-code
+      - name: Physical HTTP attempts with race detector
+        run: |
+          set -o pipefail
+          go test -race -json -count=1 -timeout=90s ./internal/models/physicalcall | tee evidence/physical.jsonl
+      - name: Actual PostgreSQL ledger and application wiring
+        env:
+          PHYSICAL_CALL_TEST_POSTGRES_DSN: postgres://postgres:synthetic-physical-only@127.0.0.1:5432/physical_call_test?sslmode=disable
+          REQUIRE_PHYSICAL_CALL_POSTGRES: '1'
+        run: |
+          set -o pipefail
+          go test -race -json -count=1 -timeout=5m ./internal/application/repository -run '^TestPhysicalModelLedgerPostgres$' | tee evidence/postgres.jsonl
+          go test -json -count=1 -timeout=5m ./internal/application/service ./internal/models/api -run '^TestWikiPhysical|^TestModelUsage|^TestEndpoint' | tee evidence/integration.jsonl
+      - name: Hash test evidence
+        if: always()
+        run: find evidence -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > evidence/SHA256SUMS
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: wiki-physical-${{ github.sha }}
+          path: evidence/

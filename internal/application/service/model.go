@@ -13,6 +13,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/models/asr"
 	"github.com/Tencent/WeKnora/internal/models/chat"
 	"github.com/Tencent/WeKnora/internal/models/embedding"
+	"github.com/Tencent/WeKnora/internal/models/physicalcall"
 	"github.com/Tencent/WeKnora/internal/models/providers"
 	"github.com/Tencent/WeKnora/internal/models/rerank"
 	"github.com/Tencent/WeKnora/internal/models/utils/ollama"
@@ -36,6 +37,7 @@ type modelService struct {
 	pooler           embedding.EmbedderPooler
 	tenantService    interfaces.TenantService
 	usageAnalytics   interfaces.UsageAnalyticsService
+	physicalRecorder physicalcall.Recorder
 }
 
 // NewModelService creates a new model service instance
@@ -61,6 +63,12 @@ func NewModelService(repo interfaces.ModelRepository,
 func AttachModelUsageAnalytics(model interfaces.ModelService, analytics interfaces.UsageAnalyticsService) {
 	if service, ok := model.(*modelService); ok {
 		service.usageAnalytics = analytics
+	}
+}
+
+func AttachPhysicalModelRecorder(model interfaces.ModelService, recorder physicalcall.Recorder) {
+	if service, ok := model.(*modelService); ok {
+		service.physicalRecorder = recorder
 	}
 }
 
@@ -743,7 +751,7 @@ func (s *modelService) GetChatModel(ctx context.Context, modelId string) (chat.C
 		return nil, err
 	}
 
-	var result chat.Chat = &usageRecordingChat{inner: chatModel, recorder: s.usageAnalytics, modelID: model.ID, modelType: string(model.Type)}
+	var result chat.Chat = &usageRecordingChat{inner: chatModel, recorder: s.usageAnalytics, modelID: model.ID, modelType: string(model.Type), physicalRecorder: s.physicalRecorder, modelFingerprint: physicalModelFingerprint(model)}
 	if gate, ok := s.repo.(legacyModelInputGate); ok {
 		result = &legacyGuardedChat{inner: result, gate: gate, tenant: tenantID}
 	}

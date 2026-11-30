@@ -5,6 +5,7 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/models/chat"
+	"github.com/Tencent/WeKnora/internal/models/physicalcall"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 )
@@ -13,13 +14,23 @@ import (
 // ModelUsageMetadata are recorded. Streaming user-visible turns retain the
 // Phase 1 message-ledger path and connectivity checks remain excluded.
 type usageRecordingChat struct {
-	inner     chat.Chat
-	recorder  interfaces.UsageAnalyticsService
-	modelID   string
-	modelType string
+	inner            chat.Chat
+	recorder         interfaces.UsageAnalyticsService
+	modelID          string
+	modelType        string
+	physicalRecorder physicalcall.Recorder
+	modelFingerprint string
 }
 
 func (c *usageRecordingChat) Chat(ctx context.Context, messages []chat.Message, opts *chat.ChatOptions) (*types.ChatResponse, error) {
+	if metadata, ok := physicalcall.MetadataFromContext(ctx); ok && wikiPhysicalCallsEnabled() {
+		if c.physicalRecorder == nil {
+			return nil, physicalcall.ErrLedgerUnavailable
+		}
+		metadata.ModelID, metadata.ModelConfigFingerprint = c.modelID, c.modelFingerprint
+		metadata.PromptHash = physicalDigest([]any{messages, opts})
+		ctx = physicalcall.WithScope(ctx, c.physicalRecorder, metadata)
+	}
 	response, err := c.inner.Chat(ctx, messages, opts)
 	if err != nil || response == nil || c.recorder == nil {
 		return response, err
