@@ -247,6 +247,7 @@ curl -X DELETE $BASE/api/v1/sessions/s-1/pin -H "Authorization: Bearer $TOKEN"
 | 查询参数 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
 | `message_id` | string | 是 | 要续传的助手消息 ID |
+| `resume_pending_id` | string | 否 | 答题或审批返回 `resumed: true` 时，传入已回答的提问 ID 以读取对应恢复段。缓冲区仍属于旧提问或已切换到其他恢复段时返回 409，可查询该消息的历史记录。 |
 
 响应：200 SSE（`text/event-stream`，事件格式见总览“流式接口协议”）。重放已存储的事件时，同一事件 ID 下连续的未完成 `answer`/`thinking`/`reflection` 增量会合并为一帧，按事件 ID 累积内容的客户端得到的文本不变；实时推送部分不合并。
 

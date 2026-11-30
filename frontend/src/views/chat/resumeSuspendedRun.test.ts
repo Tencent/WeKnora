@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { findPromptHistoryRow } from '../../utils/suspendedRun'
+import { createSuspendedRunFollow } from '../../utils/suspendedRun'
 
 const source = readFileSync(new URL('./index.vue', import.meta.url), 'utf8')
-const pageCallback = source.slice(source.indexOf('const resumeSuspendedRun = async'), source.indexOf('provide(resumeSuspendedRunKey'))
+const pageCallback = source.slice(source.indexOf('const promptFollow = createSuspendedRunFollow('), source.indexOf('provide(resumeSuspendedRunKey'))
 const flush = () => new Promise<void>(resolve => setImmediate(resolve))
 function deferred<T>() {
   let resolve!: (value: T) => void
@@ -28,27 +28,23 @@ function page({
   const replying = { value: true }
   const calls: string[] = []
   const canceled = { value: false }
-  let now = 0
   const context = {
     session_id: session, chatLoadVersion: 1, isStreaming: { value: true },
-    findResumablePrompt: () => canceled.value ? undefined : message, findLastMessage: () => message, persistedAssistantId: () => 'M',
+    findResumablePrompt: () => canceled.value ? undefined : message, messagesList: [message],
     currentAssistantMessageId: { value: 'M' }, isReplying: replying, loading: { value: false },
-    limit: { value: 1 }, followedPrompts: new Set(), findPromptHistoryRow,
+    limit: { value: 1 }, createSuspendedRunFollow,
     drainStream: drain, closeStream: () => calls.push('detach'),
     prepareResumedMessage: () => calls.push('prepare'),
     getMessageList: async ({ created_at }: any) => ({ data: await history(created_at) }),
-    isAwaitingInput: (row: any) => row.run_state === 'awaiting_input',
     restorePromptHistory: (row: any, pending: string, replay: boolean) => {
       restored.push([row, pending, replay])
       return message
     },
     openStream: async (req: any) => { attached.push(req); error.value = await attach(req.resume_pending_id) },
     error, MessagePlugin: { error: (e: string) => errors.push(e) }, t: (k: string) => k,
-    Date: { now: () => now }, setTimeout: (cb: () => void, ms: number) => { now += ms; cb() }, console,
   }
   const { follow, revisit, stop } = new Function(...Object.keys(context),
-    'let promptFollow;\n' + pageCallback +
-    '\nreturn { follow: resumeSuspendedRun, revisit() { chatLoadVersion++ }, stop() { promptFollow = undefined } }')(...Object.values(context))
+    pageCallback + '\nreturn { follow: promptFollow.follow, revisit() { chatLoadVersion++ }, stop: promptFollow.cancel }')(...Object.values(context))
   return { follow, revisit, stop, canceled, session, attached, restored, errors, calls, replying }
 }
 
@@ -87,10 +83,14 @@ test('a finished turn or a different pending question is displayed immediately a
   }
 })
 
-test('a missing replay buffer falls back to the durable result, and an unrecoverable attach releases the composer', async () => {
+test('a missing replay buffer falls back to the durable result, and an unrecoverable attach releases the composer', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] })
   for (const completed of [true, false]) {
     const p = page({ history: async () => [{ id: 'M', is_completed: completed }], attach: async () => 'HTTP 404' })
-    await p.follow('P1')
+    const follow = p.follow('P1')
+    await flush()
+    t.mock.timers.tick(30_000)
+    await follow
     assert.deepEqual(p.errors, completed ? [] : ['HTTP 404'])
     assert.equal(p.replying.value, false)
   }

@@ -21,7 +21,7 @@ const page = (count: number, prefix: string) => Array.from({ length: count }, (_
 
 type Row = Record<string, unknown>
 
-function setup(t: TestContext, load: (session: string) => Promise<Row[]> = async () => []) {
+function setup(t: TestContext, load: (session: string, before?: string) => Promise<Row[]> = async () => []) {
   const f = fixture(t)
   const i18n = { useI18n: () => ({ t: (key: string) => key }) }
   const handler = f.evaluate(readFileSync(new URL('./useChatStreamHandler.ts', import.meta.url), 'utf8'), {
@@ -31,10 +31,22 @@ function setup(t: TestContext, load: (session: string) => Promise<Row[]> = async
     '@/utils/thinkBlocks': thinkBlocks, '@/views/chat/components/hostApproval': hostApproval,
   })
   const requests: string[][] = [], stops: string[][] = [], errors: string[] = []
-  const sessionId = vue.ref('session-1')
+  const streams: Row[] = [], received: string[] = [], webhooks: string[] = [], titles: string[] = []
+  const sessionId = vue.ref('session-1'), token = vue.ref('token')
+  const error = vue.ref<string | null>(null)
+  let resolveDrain: ((clean: boolean) => void) | undefined
+  let resolveStream: (() => void) | undefined
   let receive!: (data: Row) => void
   let follow!: (pendingId: string) => void
   const attached = vue.ref(false)
+  const end = (failure: string | null = null) => {
+    error.value = failure
+    attached.value = false
+    resolveDrain?.(!failure)
+    resolveStream?.()
+    resolveDrain = undefined
+    resolveStream = undefined
+  }
   const chat = f.evaluate(readFileSync(new URL('./useEmbedChatSession.ts', import.meta.url), 'utf8'), {
     vue: { ...vue, provide(key: symbol, value: typeof follow) {
       if (key === suspendedRun.resumeSuspendedRunKey) follow = value
@@ -45,23 +57,34 @@ function setup(t: TestContext, load: (session: string) => Promise<Row[]> = async
     '@/utils/embedContext': embedContext, '@/utils/embedFile': {}, '@/utils/embedToast': { embedToast: (s: string) => errors.push(s) },
     '@/composables/useStickyBottomOnResize': { useStickyBottomOnResize() {} },
     '@/api/chat/streame': { useStream: () => ({
-      onChunk: (callback: typeof receive) => { receive = callback }, error: vue.ref(''), isStreaming: attached,
-      startStream: async () => { attached.value = true }, stopStream: () => { attached.value = false },
+      onChunk: (callback: typeof receive) => { receive = callback }, error, isStreaming: attached,
+      drainStream: () => attached.value ? new Promise<boolean>(resolve => { resolveDrain = resolve }) : Promise.resolve(!error.value),
+      startStream: async (request: Row, behavior?: { retryOnDisconnect: boolean }) => {
+        error.value = null
+        attached.value = true
+        streams.push({ ...request, ...behavior })
+        if (request.method === 'GET') await new Promise<void>(resolve => { resolveStream = resolve })
+      },
+      stopStream: () => { if (attached.value) end() },
     }) },
     '@/api/embed': {
-      getEmbedMessageList: async (channel: string, token: string, sid: string, _limit: number, _before: string, sig: string) => {
+      getEmbedMessageList: async (channel: string, token: string, sid: string, _limit: number, before: string | undefined, sig: string) => {
         requests.push([channel, token, sid, sig])
-        return { data: await load(sid) }
+        return { data: await load(sid, before) }
       },
       stopEmbedSession: async (...args: string[]) => { stops.push(args) },
-      postEmbedMessageSent() {}, postEmbedMessageReceived() {}, relayEmbedWebhookEvent() {},
+      postEmbedMessageSent() {},
+      postEmbedMessageReceived(_channel: string, _sid: string, content: string) { received.push(content) },
+      relayEmbedWebhookEvent(_channel: string, _token: string, _sid: string, _sig: string, event: Row) {
+        if (event.type === 'message_received') webhooks.push(String(event.content))
+      },
     },
   })
   let session!: ReturnType<typeof useEmbedChatSession>
   const mounted = f.mount(vue.defineComponent({ setup() {
     session = chat.useEmbedChatSession({
       sessionId, sessionSig: vue.ref('signature'), visitorId: vue.ref('visitor'), channelId: 'channel',
-      token: vue.ref('token'), agentId: 'agent', kbIds: [],
+      token, agentId: 'agent', kbIds: [], onSessionTitle: (title: string) => titles.push(title),
     })
     return {}
   } }))
@@ -77,7 +100,11 @@ function setup(t: TestContext, load: (session: string) => Promise<Row[]> = async
     deliver({ response_type: 'agent_prompt_required', data: { pending_id: 'p1', kind: 'ask_user', tool_call_id: 'ask' } })
     deliver({ response_type: 'run_suspended', data: { pending_id: 'p1' } })
   }
-  return { session, sessionId, requests, stops, errors, ask, deliver, follow, close: mounted.close }
+  const resume = (pendingId: string, callId: string) => {
+    deliver({ response_type: 'agent_query', assistant_message_id: 'a1', data: { resume_pending_id: pendingId, resume_tool_call_id: callId } })
+    deliver({ response_type: 'run_resumed', data: { pending_id: pendingId } })
+  }
+  return { session, sessionId, requests, stops, errors, streams, received, webhooks, titles, token, ask, deliver, resume, follow, end, close: mounted.close }
 }
 
 test('embedded history remains retryable after a transient page failure', async t => {
@@ -110,46 +137,70 @@ const saved = (fields: Row) => ({
   id: 'a1', request_id: 'r1', role: 'assistant', created_at: '2026-10-12T04:00:00Z', ...fields,
 })
 
-test('a prompt answered before the old stream completes follows the signed history to the next prompt', async t => {
-  const parked = (id: string) => saved({
-    is_completed: false, run_state: 'awaiting_input', pending_prompt: { id, kind: 'ask_user', tool_call_id: id, created_at: '2026-10-12T04:02:00Z' },
-  })
-  const completed = saved({
-    is_completed: true, content: '120 units', prompt_history: ['p1', 'p2'].map(id => ({
-      id, kind: 'ask_user', status: 'answered', response: { text: 'yes' }, created_at: '2026-10-12T04:02:00Z',
-    })),
-  })
-  const rows = [[], [parked('p1')], [parked('p2')], [completed]]
-  const f = setup(t, async () => rows.shift()!)
+test('answering a suspended question follows its signed stream and immediately renders the next hot question', async t => {
+  const f = setup(t)
   await f.ask(true)
   assert.equal(f.session.messagesList.at(-1)!.id, 'steer-cont-s1')
   f.follow('p1')
   f.follow('p1')
+  f.deliver({ response_type: 'complete', data: { suspended: { pending_id: 'p1' }, final_content: 'Shanghai warehouse: ' } })
+  f.deliver({ response_type: 'session_title', content: 'Stock' })
+  assert.deepEqual(f.titles, ['Stock'])
+  assert.deepEqual(f.received, [])
+  assert.equal(f.streams.length, 1)
+  f.token.value = 'refreshed'
+  f.end()
+  await flush()
+  assert.deepEqual(f.streams[1], {
+    session_id: 'session-1', query: 'a1', method: 'GET', url: '/api/v1/embed/channel/continue-stream',
+    resume_pending_id: 'p1', embed_token: 'refreshed', embed_session_sig: 'signature', embed_visitor_id: 'visitor',
+    retryOnDisconnect: false,
+  })
+  f.resume('p1', 'ask')
+  f.deliver({ response_type: 'agent_prompt_required', data: { kind: 'ask_user', pending_id: 'p2', tool_call_id: 'sku' } })
+  const stream = f.session.messagesList.at(-1)?.agentEventStream as Row[]
+  assert.ok(stream.some(e => e.pending_id === 'p2' && !e.resolved))
+  // The card receives resumed:false: it stays on this same GET and consumes the live resolution.
+  f.deliver({ response_type: 'agent_prompt_resolved', data: { pending_id: 'p2', answered: true } })
+  for (const content of ['120 ', 'units']) f.deliver({ response_type: 'answer', content, data: { event_id: 'result' } })
+  assert.equal(f.session.messagesList.at(-1)?.content, 'Shanghai warehouse: 120 units')
+  assert.deepEqual(f.received, [])
+  f.deliver({ response_type: 'complete', data: { final_content: 'Shanghai warehouse: 120 units' } })
   f.deliver({ response_type: 'complete' })
-  assert.equal(f.session.isReplying.value, true)
-  t.mock.timers.tick(1000)
+  f.end()
   await flush()
-  assert.equal(f.session.isReplying.value, true, 'old awaiting_input must not settle the resumed run')
-  t.mock.timers.tick(2000)
+  assert.deepEqual(f.received, ['Shanghai warehouse: 120 units'])
+  assert.deepEqual(f.webhooks, f.received)
+  assert.equal(f.streams.length, 2)
+  assert.equal(f.requests.length, 1, 'healthy follow does not poll history')
+})
+
+test('a second suspension on the same message opens its own segment after the first one drains', async t => {
+  const f = setup(t)
+  await f.ask()
+  f.follow('p1')
+  f.end()
   await flush()
-  assert.equal(f.session.isReplying.value, false)
-  assert.equal((f.session.messagesList.at(-1)?.pending_prompt as Row)?.id, 'p2')
+  f.resume('p1', 'ask')
+  f.deliver({ response_type: 'agent_prompt_required', data: { kind: 'ask_user', pending_id: 'p2', tool_call_id: 'sku' } })
+  f.deliver({ response_type: 'run_suspended', data: { pending_id: 'p2' } })
   f.follow('p2')
-  t.mock.timers.tick(1000)
+  f.deliver({ response_type: 'complete', data: { final_content: 'Which SKU?' } })
+  f.end()
   await flush()
-  assert.equal(f.session.messagesList.at(-1)?.content, '120 units')
-  assert.equal(f.session.isReplying.value, false)
-  assert.deepEqual(f.requests, Array(4).fill(['channel', 'token', 'session-1', 'signature']))
+  f.resume('p2', 'sku')
+  f.deliver({ response_type: 'complete', data: { final_content: '120 units' } })
+  f.end()
+  await flush()
   f.follow('p1')
   f.follow('p2')
-  t.mock.timers.tick(2000)
-  await flush()
-  assert.equal(f.requests.length, 4)
-  assert.deepEqual(f.stops, [])
+  assert.deepEqual(f.streams.map(s => s.resume_pending_id), [undefined, 'p1', 'p2'])
+  assert.deepEqual(f.received, ['120 units'])
+  assert.deepEqual(f.webhooks, f.received)
 })
 
 for (const cancel of ['switch', 'stop', 'unmount', 'send'] as const) {
-  test(`a late signed history poll is ignored after ${cancel}`, async t => {
+  test(`a late signed history recovery is ignored after ${cancel}`, async t => {
     let reply!: (value: Row[]) => void
     let count = 0
     const f = setup(t, async sid => {
@@ -159,7 +210,7 @@ for (const cancel of ['switch', 'stop', 'unmount', 'send'] as const) {
     })
     await f.ask()
     f.follow('p1')
-    t.mock.timers.tick(1000)
+    f.end('connection lost')
     await flush()
     assert.equal(count, 2)
     if (cancel === 'switch') f.sessionId.value = 'session-2'
@@ -192,22 +243,18 @@ test('an answer for a different message leaves the active embed stream attached'
   assert.equal(f.requests.length, 1)
 })
 
-test('an expired signed history handle releases the composer and retains the visible conversation', async t => {
-  let count = 0
-  const f = setup(t, async () => {
-    if (++count === 1) return []
-    throw { $httpStatus: 403 }
-  })
+test('a final signed history result after a broken connection updates the widget and notifies the host once', async t => {
+  const responses = [[], [saved({ is_completed: true, content: '120 units' })]]
+  const f = setup(t, async () => responses.shift()!)
   await f.ask()
   f.follow('p1')
-  t.mock.timers.tick(1000)
+  f.end('connection lost')
   await flush()
-  t.mock.timers.tick(10000)
-  await flush()
-  assert.equal(count, 2)
-  assert.equal(f.session.isReplying.value, false)
-  assert.ok(f.session.messagesList.some(m => m.id === 'a1'))
-  assert.equal(f.errors.length, 1)
+  assert.deepEqual(f.requests.at(-1), ['channel', 'token', 'session-1', 'signature'])
+  assert.equal(f.session.messagesList.at(-1)?.content, '120 units')
+  assert.deepEqual(f.received, ['120 units'])
+  assert.deepEqual(f.webhooks, f.received)
+  assert.equal(f.streams.length, 1)
 })
 
 for (const cancel of ['switch', 'unmount', 'stop'] as const) {
@@ -225,46 +272,165 @@ for (const cancel of ['switch', 'unmount', 'stop'] as const) {
   })
 }
 
-test('an open poll for the first prompt cannot finish a newer follow on the same assistant turn', async t => {
-  let reply!: (rows: Row[]) => void
+test('missing prompt details do not settle a resumed run, and a later actionable prompt does not notify the host', async t => {
+  const pending = { id: 'p2', kind: 'ask_user', tool_call_id: 'sku', status: 'suspended', request: { question: 'Which SKU?' } }
+  const responses = [[], [saved({ run_state: 'awaiting_input', is_completed: false })],
+    [saved({ run_state: 'awaiting_input', is_completed: false, pending_prompt: pending, content: 'checking...' })]]
+  const f = setup(t, async () => responses.shift()!)
+  await f.ask()
+  f.follow('p1')
+  f.end('connection lost')
+  await flush()
+  assert.equal(f.session.isReplying.value, true)
+  assert.equal(f.streams.at(-1)?.resume_pending_id, 'p1')
+  f.end('HTTP 409')
+  await flush()
+  assert.equal(f.session.isReplying.value, false)
+  assert.equal((f.session.messagesList.at(-1)?.pending_prompt as Row).id, 'p2')
+  assert.deepEqual(f.received, [])
+  assert.deepEqual(f.webhooks, [])
+})
+
+test('a failed signed handle releases the composer with an error and no host notification', async t => {
   let count = 0
   const f = setup(t, async () => {
     if (++count === 1) return []
-    if (count === 2) return new Promise(resolve => { reply = resolve })
-    return [saved({ is_completed: true, content: 'answer to p2' })]
+    throw { $httpStatus: 403 }
   })
   await f.ask()
   f.follow('p1')
-  t.mock.timers.tick(1000)
+  f.end('connection lost')
   await flush()
-  const assistant = f.session.messagesList.at(-1)!
-  ;(assistant.agentEventStream as Row[]).push({ type: 'agent_prompt_required', pending_id: 'p2' })
-  f.follow('p2')
-  reply([saved({ is_completed: true, content: 'obsolete p1' })])
-  await flush()
-  assert.equal(f.session.isReplying.value, true)
-  t.mock.timers.tick(1000)
-  await flush()
-  assert.equal(assistant.content, 'answer to p2')
+  assert.equal(f.requests.length, 2)
   assert.equal(f.session.isReplying.value, false)
+  assert.ok(f.session.messagesList.some(m => m.id === 'a1'))
+  assert.equal(f.errors.length, 1)
+  assert.deepEqual(f.received, [])
 })
 
-test('a transient history failure can recover and a later suspension settles even without prompt metadata', async t => {
-  const responses = [
-    () => Promise.resolve([]),
-    () => Promise.reject({ $httpStatus: 503 }),
-    () => Promise.resolve([saved({ is_completed: false })]),
-    () => Promise.resolve([saved({ is_completed: false, run_state: 'awaiting_input' })]),
-  ]
-  const f = setup(t, () => responses.shift()!())
+test('a broken old stream can recover from signed history and resume streaming without a duplicate callback', async t => {
+  const responses = [[], [saved({ is_completed: false })], [saved({ is_completed: true, content: '120 units' })]]
+  const f = setup(t, async () => responses.shift()!)
   await f.ask()
   f.follow('p1')
-  for (const elapsed of [1000, 2000, 2000]) {
-    assert.equal(f.session.isReplying.value, true)
-    t.mock.timers.tick(elapsed)
-    await flush()
-  }
+  f.end('connection lost')
+  await flush()
+  f.resume('p1', 'ask')
+  f.deliver({ response_type: 'complete', data: { final_content: '120 units' } })
+  f.end()
+  await flush()
+  assert.deepEqual(f.received, ['120 units'])
+  assert.deepEqual(f.webhooks, f.received)
+  assert.equal(f.requests.length, 3)
+})
+
+test('a completed initial reply still notifies its host without following a prompt', async t => {
+  const f = setup(t)
+  await flush()
+  await f.session.sendMsg('Check Shanghai')
+  f.deliver({ response_type: 'agent_query', assistant_message_id: 'a1' })
+  f.deliver({ response_type: 'complete', data: { final_content: '120 units' } })
+  assert.deepEqual(f.received, ['120 units'])
+  assert.deepEqual(f.webhooks, f.received)
+})
+
+test('a completion arriving while the visitor switches chats cannot notify the new host session', async t => {
+  const f = setup(t)
+  await f.ask()
+  f.follow('p1')
+  f.end()
+  await flush()
+  f.resume('p1', 'ask')
+  f.sessionId.value = 'session-2'
+  f.deliver({ response_type: 'complete', data: { final_content: 'old reply' } })
+  await flush()
+  assert.deepEqual(f.received, [])
+  assert.deepEqual(f.webhooks, [])
+})
+
+test('a long visitor turn survives an unavailable SSE and exposes its next hot question through signed history', async t => {
+  let clock = Date.now()
+  t.mock.method(Date, 'now', () => clock)
+  let rows: Row[] = []
+  const f = setup(t, async () => rows)
+  await f.ask()
+  f.follow('p1')
+  f.end()
+  await flush()
+  assert.equal(f.streams.at(-1)?.resume_pending_id, 'p1')
+
+  const p1 = { id: 'p1', kind: 'ask_user', tool_call_id: 'ask', status: 'answered', response: { text: 'Shanghai' } }
+  rows = [saved({ is_completed: false, prompt_history: [p1] })]
+  clock += 31_000
+  f.end('HTTP 409')
+  await flush()
+  assert.equal(f.session.isReplying.value, true)
+  const p2 = { id: 'p2', kind: 'ask_user', tool_call_id: 'sku', status: 'pending', request: { question: 'Which SKU?' } }
+  rows = [saved({ is_completed: false, content: 'Checking inventory', prompt_history: [p1, p2] })]
+  t.mock.timers.tick(2_000)
+  await flush()
+  const events = f.session.messagesList.at(-1)?.agentEventStream as Row[]
+  assert.ok(events.some(e => e.pending_id === 'p2' && !e.resolved), 'the hot question must be visible before suspension')
+  assert.equal(f.session.isReplying.value, true)
+  assert.deepEqual(f.received, [])
+  // Visitor answers P2 during its hot wait (resumed:false), so P1's follow still owns the final reply.
+  rows = [saved({ is_completed: true, content: '120 units', prompt_history: [p1, { ...p2, status: 'answered' }] })]
+  t.mock.timers.tick(2_000)
+  await flush()
+  assert.equal(f.session.messagesList.at(-1)?.content, '120 units')
   assert.equal(f.session.isReplying.value, false)
-  assert.equal(f.session.messagesList.at(-1)?.run_state, 'awaiting_input')
+  assert.deepEqual(f.received, ['120 units'])
+  assert.deepEqual(f.webhooks, f.received)
   assert.deepEqual(f.errors, [])
+  assert.ok(f.requests.every(([channel, token, sid, sig]) =>
+    channel === 'channel' && token === 'token' && sid === 'session-1' && sig === 'signature'))
+})
+
+test('an obsolete buffered segment rejected by the server resolves to the already saved final answer', async t => {
+  const responses = [[], [saved({ is_completed: true, content: 'Saved final answer' })]]
+  const f = setup(t, async () => responses.shift()!)
+  await f.ask()
+  f.follow('p1')
+  f.deliver({ response_type: 'complete', data: { suspended: { pending_id: 'p1' }, final_content: 'Partial answer' } })
+  f.end()
+  await flush()
+  f.end('HTTP 409')
+  await flush()
+  assert.deepEqual(f.received, ['Saved final answer'])
+  assert.deepEqual(f.webhooks, f.received)
+  assert.equal(f.session.messagesList.at(-1)?.content, 'Saved final answer')
+  assert.deepEqual(f.errors, [])
+})
+
+test('a failed visitor stream keeps tracking through a transient read but releases after signed history exhausts all pages', async t => {
+  let clock = Date.now()
+  t.mock.method(Date, 'now', () => clock)
+  const cursors: Array<string | undefined> = []
+  const otherMessages = page(20, 'other')
+  const f = setup(t, async (_sid, before) => {
+    cursors.push(before)
+    if (cursors.length === 1) return []
+    if (cursors.length === 2) throw { $httpStatus: 503 }
+    return before ? [] : otherMessages
+  })
+  await f.ask()
+  f.follow('p1')
+  f.end()
+  await flush()
+  clock += 31_000
+  f.end('HTTP 404')
+  await flush()
+  assert.equal(f.session.isReplying.value, true)
+  assert.deepEqual(f.errors, [])
+
+  t.mock.timers.tick(2_000)
+  await flush()
+  assert.deepEqual(cursors.slice(2), [undefined, otherMessages[0].created_at])
+  assert.equal(f.session.isReplying.value, false)
+  assert.equal(f.errors.length, 1)
+  assert.deepEqual(f.received, [])
+  assert.deepEqual(f.webhooks, [])
+  t.mock.timers.tick(2_000)
+  await flush()
+  assert.equal(cursors.length, 4, 'a missing persisted turn stops history recovery')
 })

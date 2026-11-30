@@ -21,9 +21,9 @@ import { buildQueryWithHostContext, stripHostContextFromQuery } from '@/utils/em
 import { fileToDataURI } from '@/utils/embedFile'
 import { historyHasMoreAfterAttempt } from '@/utils/historyPagination'
 import { useI18n } from 'vue-i18n'
-import { useChatStreamHandler } from '@/composables/useChatStreamHandler'
+import { isAwaitingInput, useChatStreamHandler } from '@/composables/useChatStreamHandler'
 import { persistedAssistantId } from '@/utils/steerStreamFork'
-import { findPromptHistoryRow, resumeSuspendedRunKey } from '@/utils/suspendedRun'
+import { createSuspendedRunFollow, resumeSuspendedRunKey } from '@/utils/suspendedRun'
 import { useStickyBottomOnResize } from '@/composables/useStickyBottomOnResize'
 
 export function useEmbedChatSession(options: {
@@ -43,7 +43,7 @@ export function useEmbedChatSession(options: {
   onMessagesLoaded?: (messages: Record<string, unknown>[]) => void
 }) {
   const { t } = useI18n()
-  const { onChunk, error, isStreaming, startStream, stopStream } = useStream()
+  const { onChunk, error, isStreaming, drainStream, startStream, stopStream } = useStream()
 
   const isAgentStreamSession = () =>
     !!(options.agentId && options.agentId !== 'builtin-quick-answer')
@@ -109,8 +109,14 @@ export function useEmbedChatSession(options: {
     }
   }
 
-  const notifyEmbedReceived = (content: string) => {
-    if (!content?.trim()) return
+  const notifiedReplies = new Set<string>()
+  const notifyEmbedReceived = (message: Record<string, unknown>) => {
+    const id = persistedAssistantId(message)
+    const content = String(message.content || '')
+    // A suspension also closes an SSE segment. Only a final reply belongs
+    // to the host, even if it arrives through both replay and saved history.
+    if (!message.is_completed || isAwaitingInput(message) || !content.trim() || notifiedReplies.has(id)) return
+    if (id) notifiedReplies.add(id)
     postEmbedMessageReceived(options.channelId, options.sessionId.value, content)
     relayEmbedWebhookEvent(
       options.channelId,
@@ -139,8 +145,11 @@ export function useEmbedChatSession(options: {
     fullContent,
     isAgentStreamSession,
     scrollToBottom,
-    onReplyComplete: notifyEmbedReceived,
-    onTurnComplete: options.onTurnComplete,
+    preserveIncompleteStreamReactive: true,
+    onTurnComplete: message => {
+      notifyEmbedReceived(message)
+      options.onTurnComplete?.(message)
+    },
     onAfterMsgList: () => options.onMessagesLoaded?.(messagesList),
     onError: embedToast,
     isFirstEnter,
@@ -254,7 +263,7 @@ export function useEmbedChatSession(options: {
   }
 
   const handleStopGeneration = () => {
-    stopResumePoll()
+    resumedRun.cancel()
     stopStream()
     markInFlightAssistantStopped(currentAssistantMessageId.value)
     const messageId = currentAssistantMessageId.value
@@ -280,7 +289,7 @@ export function useEmbedChatSession(options: {
       onPrepared?: () => void
     } = {},
   ) => {
-    stopResumePoll()
+    resumedRun.cancel()
     stopStream()
     prepareForNewOutgoingMessage()
     const outboundQuery = buildQueryWithHostContext(value, options.hostContext?.value)
@@ -363,98 +372,43 @@ export function useEmbedChatSession(options: {
     })
   }
 
-  // Embed follows the resumed run through its signed history endpoint.
-  let resumePoll: ReturnType<typeof setTimeout> | null = null
-  let resumeVersion = 0
   let displayedSession = ''
-  const followedPrompts = new Set<string>()
-  const stopResumePoll = () => {
-    resumeVersion++
-    if (resumePoll !== null) clearTimeout(resumePoll)
-    resumePoll = null
-  }
-  const followResumedRun = (pendingId: string) => {
-    const sid = options.sessionId.value
-    if (!sid || displayedSession !== sid || followedPrompts.has(pendingId)) return
-    const message = findResumablePrompt(pendingId, sid)
-    if (!message) return
-    const messageId = persistedAssistantId(message)
-    if (isStreaming.value && !isReplying.value &&
-      persistedAssistantId(messagesList.filter(m => m.role === 'assistant').at(-1)) !== messageId) return
-
-    // The resolve POST can succeed before the suspended stream's final event.
-    // Detach that stream locally; the resumed generation is already running.
-    followedPrompts.add(pendingId)
-    stopResumePoll()
-    stopStream()
-    prepareResumedMessage(message, pendingId)
-    currentAssistantMessageId.value = messageId
-    isReplying.value = true
-    const version = resumeVersion
-    const isCurrent = () => resumeVersion === version && options.sessionId.value === sid
-    const deadline = Date.now() + 30 * 60 * 1000
-    const finish = () => {
-      stopResumePoll()
-      currentAssistantMessageId.value = ''
-      isReplying.value = false
-      loading.value = false
-    }
-    const finishWithError = () => {
-      finish()
-      embedToast(t('embedPublish.historyLoadFailed'))
-    }
-    let sawRunning = false
-    const poll = async () => {
-      if (!isCurrent()) return
-      try {
-        const latest = await findPromptHistoryRow(messageId, limit.value, async before => {
-          const res = await getEmbedMessageList(
-            options.channelId, options.token.value, sid, limit.value, before || undefined, options.sessionSig.value,
-          )
-          return (res?.data || []) as Record<string, unknown>[]
-        }, isCurrent)
-        if (!isCurrent()) return
-        if (!latest) {
-          finishWithError()
-          return
-        }
-        const pending = latest.pending_prompt as { id?: string } | undefined
-        const awaiting = latest.run_state === 'awaiting_input'
-        // The answered prompt may still be visible while its resume is starting.
-        const awaitingNext = awaiting && (pending?.id ? pending.id !== pendingId : sawRunning)
-        if (latest.is_completed || awaitingNext) {
-          if (!restorePromptHistory(latest, pendingId, false)) {
-            finishWithError()
-            return
-          }
-          finish()
-          options.onMessagesLoaded?.(messagesList)
-          scrollToBottom()
-          return
-        }
-        if (!awaiting) sawRunning = true
-      } catch (err) {
-        if (!isCurrent()) return
-        const failure = err as { $httpStatus?: number; status?: number } | null
-        const status = failure?.$httpStatus ?? failure?.status
-        if (status === 403 || status === 404 || status === 410) {
-          finishWithError()
-          return
-        }
-        console.error('Failed to poll resumed run:', err)
-      }
-      if (Date.now() >= deadline) {
-        finishWithError()
-        return
-      }
-      resumePoll = setTimeout(poll, 2000)
-    }
-    resumePoll = setTimeout(poll, 1000)
-  }
-  provide(resumeSuspendedRunKey, followResumedRun)
+  const resumedRun = createSuspendedRunFollow({
+    getSessionId: () => options.sessionId.value,
+    getVersion: () => historyVersion,
+    messagesList, isStreaming, isReplying, loading, currentAssistantMessageId, error,
+    drainStream, closeStream: stopStream, findResumablePrompt, prepareResumedMessage, restorePromptHistory,
+    pageSize: () => limit.value,
+    historyFallbackMs: 30 * 60 * 1000,
+    loadPage: async (sid, before) => {
+      const res = await getEmbedMessageList(
+        options.channelId, options.token.value, sid, limit.value, before || undefined, options.sessionSig.value,
+      )
+      return (res?.data || []) as Record<string, unknown>[]
+    },
+    attach: (sid, messageId, pendingId) => startStream({
+      url: `/api/v1/embed/${options.channelId}/continue-stream`,
+      session_id: sid, query: messageId, method: 'GET', resume_pending_id: pendingId,
+      embed_token: options.token.value, embed_session_sig: options.sessionSig.value, embed_visitor_id: options.visitorId.value,
+    }, { retryOnDisconnect: false }),
+    isPermanentHistoryError: err => {
+      const failure = err as { $httpStatus?: number; status?: number } | null
+      const status = failure?.$httpStatus ?? failure?.status
+      return status === 403 || status === 404 || status === 410
+    },
+    onFailure: message => embedToast(message || t('embedPublish.historyLoadFailed')),
+    onSettledHistory: message => {
+      notifyEmbedReceived(message)
+      options.onMessagesLoaded?.(messagesList)
+      scrollToBottom()
+    },
+  })
+  provide(resumeSuspendedRunKey, pendingId => {
+    if (displayedSession === options.sessionId.value) return resumedRun.follow(pendingId)
+  })
 
   watch(error, (newError) => {
-    if (newError && resumePoll === null) {
+    if (newError && !resumedRun.isFollowing()) {
       embedToast(newError)
       isReplying.value = false
       loading.value = false
@@ -463,6 +417,8 @@ export function useEmbedChatSession(options: {
   })
 
   onChunk((data) => {
+    // The session ref can change before its watcher detaches the old transport.
+    if (!displayedSession || displayedSession !== options.sessionId.value) return
     if (data.response_type === 'session_title') {
       const title = String(data.content || (data.data as { title?: string })?.title || '').trim()
       if (title) {
@@ -475,9 +431,9 @@ export function useEmbedChatSession(options: {
 
   const resetAndLoad = (sid: string) => {
     displayedSession = sid
-    followedPrompts.clear()
+    notifiedReplies.clear()
     historyVersion++
-    stopResumePoll()
+    resumedRun.reset()
     stopStream()
     messagesList.splice(0)
     historyLoading.value = true
@@ -511,7 +467,7 @@ export function useEmbedChatSession(options: {
   onUnmounted(() => {
     displayedSession = ''
     historyVersion++
-    stopResumePoll()
+    resumedRun.reset()
     stopStream()
     fullContent.value = ''
   })

@@ -66,6 +66,7 @@ export function useStream() {
   let controller = new AbortController()
   let streamGeneration = 0
   let drainingGeneration = -1
+  let closedBeforeTerminal = false
 
   // 流式渲染缓冲
   let buffer: string[] = []
@@ -73,6 +74,7 @@ export function useStream() {
 
   // 启动流式请求
   const startStream = async (params: { session_id: any; query: any; knowledge_base_ids?: string[]; knowledge_ids?: string[]; tag_ids?: string[]; agent_enabled?: boolean; agent_id?: string; agent_source_tenant_id?: string | number; web_search_enabled?: boolean; local_browser_enabled?: boolean; summary_model_id?: string; reasoning_effort?: string; mcp_service_ids?: string[]; skill_names?: string[]; mentioned_items?: Array<{id: string; name: string; type: string; kb_type?: string; kb_id?: string; kb_name?: string; service_id?: string; skill_name?: string}>; images?: Array<{data: string}>; attachment_uploads?: Array<{data: string; file_name: string; file_size: number}>; attachment_ids?: string[]; suggestion_attribution?: { suggestion_set_id: string; question_id: string }; question_origin?: { knowledge_base_id: string; knowledge_id?: string }; page_context?: PageContextPayload; assistant_access?: AssistantAccessLevel; method: string; url: string; resume_pending_id?: string; embed_token?: string; embed_session_sig?: string; embed_visitor_id?: string }, { retryOnDisconnect = true } = {}) => {
+    closedBeforeTerminal = false;
     const myGeneration = ++streamGeneration
     const streamAbort = controller
     // 重置状态
@@ -85,8 +87,10 @@ export function useStream() {
     const apiUrl = getApiBaseUrl();
     
     const embedToken = params.embed_token;
-    const token = embedToken || localStorage.getItem('weknora_token');
-    if (!token) {
+    const embedRoute = params.url.startsWith('/api/v1/embed/');
+    const visitorReplay = embedRoute && params.method === 'GET' && !!params.resume_pending_id;
+    const token = embedRoute ? embedToken : (embedToken || localStorage.getItem('weknora_token'));
+    if (!token || (visitorReplay && !params.embed_session_sig)) {
       error.value = i18n.global.t('error.tokenNotFound');
       stopStream();
       return;
@@ -229,7 +233,7 @@ export function useStream() {
           // A caller managing its own reattach also needs a bounded wait for
           // the initial HTTP headers, before a replay has yielded any events.
           const waitingForHeaders = !retryOnDisconnect && !receivedAssistantId && !receivedTerminal;
-          if (!canReconnect() && !waitingForHeaders) return;
+          if (!canReconnect() && !waitingForHeaders && !(visitorReplay && !receivedTerminal)) return;
           idleTimer = setTimeout(() => {
             rejectIdle(new Error('stream heartbeat timed out'));
             connection.abort();
@@ -261,7 +265,7 @@ export function useStream() {
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           // A reopened turn already knows its persisted message ID. Arm
           // recovery before the first replay event can be interrupted.
-          if (params.method === 'GET' && params.url === '/api/v1/sessions/continue-stream') {
+          if (params.method === 'GET' && (params.url === '/api/v1/sessions/continue-stream' || visitorReplay)) {
             receivedAssistantId = String(params.query || '');
             armIdle();
           }
@@ -303,8 +307,12 @@ export function useStream() {
           // POST may still be open waiting for the session title. Both share one
           // controller, so only the current stream may stop it; otherwise the
           // old connection closing cuts the follow-up off mid-answer.
-          if (canReconnect()) throw new Error('stream closed before the turn completed');
-          if (myGeneration === streamGeneration) stopStream();
+          if (myGeneration !== streamGeneration) return;
+          closedBeforeTerminal = !receivedTerminal;
+          if (canReconnect() || (visitorReplay && closedBeforeTerminal)) {
+            throw new Error('stream closed before the turn completed');
+          }
+          stopStream();
         },
           })]);
         } finally {
@@ -380,11 +388,11 @@ export function useStream() {
   // Keep consuming the old connection (including metadata after complete), but
   // leave reconnecting to the caller that knows which segment now owns the run.
   const drainStream = (timeoutMs: number): Promise<boolean> => {
-    if (!isStreaming.value) return Promise.resolve(!error.value);
+    if (!isStreaming.value) return Promise.resolve(!error.value && !closedBeforeTerminal);
     drainingGeneration = streamGeneration;
     return new Promise(resolve => {
       const unwatch = watch(isStreaming, active => {
-        if (!active) finish(!error.value);
+        if (!active) finish(!error.value && !closedBeforeTerminal);
       }, { flush: 'sync' });
       const timer = setTimeout(() => finish(false), timeoutMs);
       function finish(clean: boolean) {

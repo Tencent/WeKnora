@@ -131,18 +131,11 @@ func (h *Handler) ContinueStream(c *gin.Context) {
 		return
 	}
 
-	// A scheduler may not have reset the previous segment yet. Never replay
-	// its terminal event as if the just-approved continuation had completed.
-	if pendingID := c.Query("resume_pending_id"); pendingID != "" && !message.IsCompleted {
-		ready := false
-		for _, evt := range events {
-			if (evt.Type == types.ResponseTypeAgentQuery && evt.Data["resume_pending_id"] == pendingID) ||
-				(evt.Type == types.ResponseTypeRunResumed && evt.Data["pending_id"] == pendingID) {
-				ready = true
-				break
-			}
-		}
-		if !ready {
+	pendingID := c.Query("resume_pending_id")
+	if pendingID != "" {
+		// currentOffset remains the store cursor, even when old frames are trimmed.
+		events = resumedStreamSegment(events, pendingID, message.IsCompleted)
+		if len(events) == 0 {
 			c.JSON(http.StatusConflict, gin.H{"success": false, "error": "The resumed stream is not ready yet"})
 			return
 		}
@@ -210,6 +203,15 @@ func (h *Handler) ContinueStream(c *gin.Context) {
 			// Send new events
 			streamCompletedNow := false
 			for _, evt := range newEvents {
+				if pendingID != "" {
+					if next := eventResumeID(evt); next != "" && next != pendingID {
+						// Another prompt resumed before this poll. Its client reads that segment.
+						if streamCompletedNow {
+							sendCompletionEvent(c, message.RequestID)
+						}
+						return
+					}
+				}
 				// Check for completion event
 				if evt.Type == "complete" {
 					streamCompletedNow = true
@@ -232,6 +234,55 @@ func (h *Handler) ContinueStream(c *gin.Context) {
 			}
 		}
 	}
+}
+
+// resumedStreamSegment finds the currently buffered generation. Chat can emit both
+// markers for one resume; keep the earlier agent_query for its tool-call boundary.
+func resumedStreamSegment(events []interfaces.StreamEvent, pendingID string, completed bool) []interfaces.StreamEvent {
+	var lastResumeID string
+	var start int
+	var priorPrompt, terminal bool
+	for i, evt := range events {
+		if id := eventResumeID(evt); id != "" && id != lastResumeID {
+			lastResumeID, start = id, i
+			// Older chat buffers tagged only run_resumed, immediately after agent_query.
+			if evt.Type == types.ResponseTypeRunResumed && i > 0 &&
+				events[i-1].Type == types.ResponseTypeAgentQuery && eventResumeID(events[i-1]) == "" {
+				start--
+			}
+		}
+		switch evt.Type {
+		case types.ResponseTypeRunSuspended:
+			priorPrompt = true
+		case types.ResponseTypeAgentPromptRequired, types.ResponseTypeToolApprovalRequired:
+			priorPrompt = priorPrompt || evt.Data["pending_id"] == pendingID
+		case types.ResponseTypeComplete:
+			priorPrompt = priorPrompt || evt.Data["suspended"] != nil
+			terminal = true
+		case types.ResponseTypeError:
+			terminal = terminal || isFinalPersistenceError(evt)
+		}
+	}
+	if lastResumeID == pendingID {
+		return events[start:]
+	}
+	// A failure can complete the message before producing a resume marker.
+	// If the store still describes the old question, history owns that result.
+	if completed && terminal && !priorPrompt && lastResumeID == "" {
+		return events
+	}
+	return nil
+}
+
+func eventResumeID(evt interfaces.StreamEvent) string {
+	var id string
+	switch evt.Type {
+	case types.ResponseTypeAgentQuery:
+		id, _ = evt.Data["resume_pending_id"].(string)
+	case types.ResponseTypeRunResumed:
+		id, _ = evt.Data["pending_id"].(string)
+	}
+	return id
 }
 
 // StopSession godoc

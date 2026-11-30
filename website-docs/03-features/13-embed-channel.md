@@ -258,6 +258,7 @@ embed := r.Group("/api/v1/embed/:channel_id", middleware.EmbedAuth(embedService,
     embed.POST("/sessions", embedHandler.CreateEmbedSession)
     embed.POST("/knowledge-chat/:session_id", embedHandler.EmbedKnowledgeChat)
     embed.POST("/agent-chat/:session_id", embedHandler.EmbedAgentChat)
+    embed.GET("/continue-stream/:session_id", embedHandler.EmbedContinueStream)
     embed.GET("/messages/:session_id/load", embedHandler.EmbedLoadMessages)
     embed.POST("/sessions/:session_id/stop", embedHandler.EmbedStopSession)
     embed.POST("/sessions/:session_id/events", embedHandler.EmbedRelayWebhookEvent)
