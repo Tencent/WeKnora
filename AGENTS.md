@@ -51,6 +51,12 @@ Commit only to `dev`; `main` mirrors `Tencent/WeKnora` and accepts fast-forwards
 
 `.env*` is gitignored by the blanket `.*` rule; keep secrets out of commits and `deploy/devstack/.env.devstack`. Mounting `/var/run/docker.sock` is root-equivalent — private single-node deployments only.
 
+## Repository Boundaries
+
+- This repository is independent from WFGameAI. Never run `doc_dedup_guard.py`, deploy `.githooks/`, or change `core.hooksPath` to `.githooks` here.
+- The local opt-out is the empty, gitignored file `.no-doc-guard` at the repository root. It stops the `chpwd` auto-install hook in `~/.zshenv`; do not delete it.
+- The only repository hook set is `scripts/git-hooks/`, installed with `./scripts/install-git-hooks.sh`.
+
 ## Agent-Specific Instructions
 
 Read `cli/AGENTS.md` before touching the CLI: it defines the stable JSON/exit-code contract consumed by AI agents. `deploy/DEV-WORKFLOW.md` and `deploy/RELEASE-RUNBOOK.md` are authoritative for environment and release procedure.

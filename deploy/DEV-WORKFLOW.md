@@ -86,7 +86,7 @@ git config core.autocrlf input && git rm --cached -r . && git reset --hard
 | `main` | 只有同步脚本 | 官方 `Tencent/WeKnora` 的纯净镜像 | 只允许 ff-only，禁止任何本地 commit |
 | `dev` | 你 | 唯一开发线，全部二开提交 | `git push origin dev`，正常无需 force |
 
-官方仓库**不是** remote；`git remote -v` 只应出现 `origin` = fork。防误推有两层：① 根本没配 Tencent remote；② `deploy/git-hooks/pre-push`（tracked）会拒绝向 `upstream` 或任何 `*Tencent/WeKnora*` URL 推送——但它是**独立于 `scripts/git-hooks/` 的第二个 pre-push**，需单独部署到 `.git/hooks/pre-push`（见下方 Git hooks 小节），`scripts/install-git-hooks.sh` 装的那套不含它。
+官方仓库**不是** remote；`git remote -v` 只应出现 `origin` = fork。防误推有两层：① 根本没配 Tencent remote；② `scripts/git-hooks/pre-push` 会拒绝 `upstream` 和任何含 `Tencent/WeKnora` 的 URL。`deploy/git-hooks/pre-push` 仅保留为历史副本。
 
 ### 日常（99% 的时间）
 
@@ -122,10 +122,12 @@ git push origin dev
 - pre-commit：空白字符 / gofmt 自动修 / 已装则跑 golangci-lint
 - pre-push：对齐 CI 的 gofmt + `go vet` / `go test` / `go build`
 - 装法：`./scripts/install-git-hooks.sh`（= `git config core.hooksPath scripts/git-hooks`）；`SKIP_HOOKS=1` 跳过一次，`HOOK_SKIP_TEST=1` 只跳 pre-push 的测试
-- **这套 pre-push 不校验远端**（只做 gofmt/vet/test/build）。拦「推错 Tencent」的是另一份：`deploy/git-hooks/pre-push`（tracked，`209ab12fa`），它不走 hooksPath 机制、需单独 `cp` 到 `.git/hooks/pre-push` 并 `chmod +x`；两份可以并存（git 对同一事件只执行 hooksPath 下的那份，所以装了 `scripts/git-hooks` 后 `.git/hooks/pre-push` 会被忽略——要两道都生效，把 `deploy/git-hooks/pre-push` 的检查逻辑并入 `scripts/git-hooks/pre-push`，或只在没装 CI 守卫的机器上部署它）
+- pre-push 先拦截 `upstream` 和 URL 含 `Tencent/WeKnora` 的推送，再执行 gofmt / `go vet` / `go test` / `go build`。`deploy/git-hooks/pre-push` 是历史副本；`core.hooksPath=scripts/git-hooks` 时不要部署到 `.git/hooks/`，Git 不会调用它。
 - `scripts/test-git-hooks.sh` 由 CI（`.github/workflows/app.yml`）执行；本机改钩子后手动跑一遍
 
-**不要部署 WFGameAI 的文档守卫到本仓库**（用户裁定 2026-11-30）。`scripts/doc_dedup_guard.py` 曾随 `46e5179fe` 混入，并导致本机 `core.hooksPath` 被反复改回 `.githooks`；已删除。此后 hooksPath 应恒为 `scripts/git-hooks`——若 `git commit` 时看到 `[ssot]` 输出，说明有人又跑了 `doc_dedup_guard.py init`，停下来查。
+**不要部署 WFGameAI 的文档守卫到本仓库**（用户裁定 2026-11-30）。`scripts/doc_dedup_guard.py` 曾随 `46e5179fe` 混入。根因已核实：本机 `~/.zshenv` 的 `chpwd` 钩子会在进入仓库时执行 `~/.local/bin/doc_dedup_guard.py init`，从而复制脚本、重建 `.githooks/` 并把 `core.hooksPath` 改回 `.githooks`。
+
+仓库根的空文件 `.no-doc-guard` 是该钩子的既有退出开关（`~/.zshenv:19-20`）。它被 `.gitignore` 的 `.*` 规则忽略，不进入 Git，但 clone 后必须在本机重新创建。禁止删除它，禁止运行 `doc_dedup_guard.py init` 或 `write`。此后 hooksPath 应恒为 `scripts/git-hooks`；若 `git commit` 输出 `[ssot]`，先确认 `.no-doc-guard` 存在，再清理误部署产物并重装钩子。
 ---
 
 ## 2. 环境拓扑
@@ -207,8 +209,7 @@ docker exec wktc-app /tmp/asynq-seed -redis wktc-redis:6379 -password devpass -m
 
 开发机前置：Docker Desktop、Git、Go 1.26、Node 22（可选 `air` 热重载）。
 
-> **不要执行 `./scripts/install-git-hooks.sh`**：它会把 `core.hooksPath` 指向 `scripts/git-hooks`（上游 CI 检查 hook），
-> 使 `.git/hooks/pre-push` 守卫静默失效、误推官方源的防线消失。守卫与 CI hook 二选一，本 fork 优先守卫。
+> clone 后执行 `./scripts/install-git-hooks.sh`。它安装 CI hooks，并拦截向 `upstream` 或 `Tencent/WeKnora` 的推送。不要改用 `.git/hooks/pre-push`：设置 `core.hooksPath` 后 Git 不会调用该目录。同时创建空文件 `.no-doc-guard`，阻止本机 `~/.zshenv` 自动部署 WFGameAI 文档守卫。
 
 ### B-1. 起自己的环境
 
@@ -217,9 +218,8 @@ git clone https://github.com/LeonYe612/WeKnora.git
 cd WeKnora && git switch dev
 export REPO=$(pwd)
 
-# 装防误推守卫：pre-push 不受版本控制，clone 后必须手动装一次。
-# 只拦推送到 Tencent/WeKnora（含 upstream 命名），不拦正常的 origin 推送。
-cp deploy/git-hooks/pre-push .git/hooks/pre-push && chmod +x .git/hooks/pre-push
+./scripts/install-git-hooks.sh
+: > .no-doc-guard
 
 cp .env.example .env
 # .env 至少核对这几项（模型服务不装本地，走 LAN 到 $HOST）：
@@ -372,7 +372,7 @@ docker compose up -d app
 | `deploy/devstack/**` | 独立测试栈（上游无此目录） |
 | `config/builtin_models.yaml` | 声明 Embedding/Rerank，不含 gpt-4o-mini |
 | `.github/workflows/build-fork-image.yml` | fork 专用 CI（ghcr + amd64） |
-| `deploy/git-hooks/pre-push` | 防误推官方源守卫的受控副本；clone 后复制到 `.git/hooks/pre-push`（该路径不受版本控制） |
+| `deploy/git-hooks/pre-push` | 防误推规则的历史副本；生效实现已并入 `scripts/git-hooks/pre-push`，不要另装到 `.git/hooks/` |
 | `deploy/TODO.md` | 二开技术债清单（如索引版本化：reparse 期间旧索引保持可检索） |
 | `deploy/UPGRADE-RUNBOOK-v0.9.1.html` | 上游升级到 v0.9.1 的操作手册 |
 | `deploy/devstack/rechunk-test.sh` | 重切 chunk_size 的 A/B 验证脚本（对比块数与召回） |
@@ -555,4 +555,4 @@ curl -s -u "neo4j:$NEO4J_PASSWORD" -o /dev/null -w "%{http_code}\n" http://$HOST
 | Neo4j HTTP | 7474 | 7475 |
 | Neo4j Bolt | 7687 | 7688 |
 
-> **已知干扰（2026-11-30）**：本机仍有外部进程会往仓库根写回未跟踪的 `scripts/doc_dedup_guard.py` 与 `.githooks/`（与 git/远端无关，远端已无此文件）。它不影响运行态，但会把 `core.hooksPath` 改回 `.githooks`。看到就执行：`rm -rf .githooks scripts/doc_dedup_guard.py && ./scripts/install-git-hooks.sh`。
+> **本机自动部署已关闭（2026-11-30）**：根因是 `~/.zshenv` 的 `chpwd` 自动执行 `doc_dedup_guard.py init`。仓库根 `.no-doc-guard` 已验证能阻止它。若误部署产物重新出现，先恢复该文件，再执行：`rm -rf .githooks scripts/doc_dedup_guard.py && ./scripts/install-git-hooks.sh`。

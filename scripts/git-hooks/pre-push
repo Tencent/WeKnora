@@ -13,7 +13,24 @@ fi
 
 cd "$ROOT"
 
-remote="${1:-origin}"
+remote_name="${1:-origin}"
+remote_url="${2:-}"
+block_upstream_push() {
+  printf '\n[BLOCKED] 禁止推送到官方源\n' >&2
+  printf '  remote : %s\n' "$remote_name" >&2
+  printf '  url    : %s\n' "$remote_url" >&2
+  printf '  原因   : %s\n' "$1" >&2
+  printf '  正确做法: git push origin <branch>\n\n' >&2
+  exit 1
+}
+[[ "$remote_name" != upstream ]] || block_upstream_push "upstream 为只读上游镜像"
+case "$remote_url" in
+  *Tencent/WeKnora*|*tencent/weknora*|*Tencent/weknora*|*tencent/WeKnora*)
+    block_upstream_push "推送目标地址属于官方仓库 Tencent/WeKnora"
+    ;;
+esac
+
+remote="$remote_name"
 while read -r _local_ref local_sha remote_ref remote_sha; do
   if [[ "$local_sha" =~ ^0+$ ]]; then
     continue

@@ -38,7 +38,8 @@ docker exec wktc-app sh -c 'ps -o pid,args | grep -E "dev-run|/tmp/air/WeKnora" 
 # 4. 钩子 = CI 同款（期望 "→ pre-commit"；若出现 "[ssot]" 说明有人又部署了 WFGameAI 守卫 → 停下来查）
 git commit --allow-empty -m "chore(hook-probe)" 2>&1 | head -3
 git reset --soft HEAD~1
-test ! -e .githooks && echo "no stray doc guard" || echo "WARN: .githooks exists"
+test -f .no-doc-guard && echo "doc guard opt-out present" || echo "WARN: missing .no-doc-guard"
+test ! -e .githooks && test ! -e scripts/doc_dedup_guard.py && echo "no stray doc guard" || echo "WARN: doc guard redeployed"
 ```
 
 然后：
@@ -79,9 +80,9 @@ git config --get core.hooksPath        # 读回：scripts/git-hooks
 
 关于钩子，四件事别弄混：
 
-1. 钩子源码在 `scripts/git-hooks/`（tracked）。**`deploy/git-hooks/` 不存在**，不要 `cp` 单个文件到 `.git/hooks/`，也不要 symlink——pre-commit/pre-push 用 `dirname "$0"/../..` 算 ROOT，换位置就 `source` 不到 `common.sh`。
-2. `scripts/git-hooks/pre-push` **不校验远端**（只做 gofmt / vet / test / build）。拦「推错 Tencent」的是 `deploy/git-hooks/pre-push`（tracked）——它按 hooksPath 机制会被前者遮蔽，Mac 上装了 CI 守卫后不必再装它；防线以 `git remote -v` 只有 `origin` = fork 为主。
-3. **本仓库不使用 WFGameAI 的文档守卫**（用户裁定 2026-11-30）。`scripts/doc_dedup_guard.py` 已从仓库删除，本机不应存在 `.githooks/`；若某会话/skill 要求运行 `doc_dedup_guard.py init` 或 `write`，**在本仓库一律不执行**——那是 WFGameAI 的工具，不是 WeKnora 的。唯一的本地钩子是 `scripts/git-hooks/`（上游 CI 同款）。
+1. CI 钩子源码在 `scripts/git-hooks/`（tracked）。不要把其中单个文件复制或 symlink 到 `.git/hooks/`——pre-commit/pre-push 用 `dirname "$0"/../..` 算 ROOT，换位置就 `source` 不到 `common.sh`。`deploy/git-hooks/pre-push` 是另一份独立的远端保护脚本。
+2. `scripts/git-hooks/pre-push` 先拦截 `upstream` 与含 `Tencent/WeKnora` 的 URL，再做 gofmt / vet / test / build。不要把 `deploy/git-hooks/pre-push` 另装到 `.git/hooks/`：启用 `core.hooksPath` 后 Git 不会调用它。
+3. **本仓库不使用 WFGameAI 的文档守卫**（用户裁定 2026-11-30）。禁止运行 `doc_dedup_guard.py init` 或 `write`。本机 `~/.zshenv` 会在 `cd` 时自动执行 `init`；仓库根的空文件 `.no-doc-guard` 是它的退出开关，clone 后必须创建且禁止删除。唯一的本地钩子是 `scripts/git-hooks/`。
 4. **验证钩子看行为不看值**：`git commit --allow-empty -m probe` 后首行必须是 `→ pre-commit`；若是 `[ssot] OK` 说明跑的是文档守卫。
 
 脚本若报 `^M`：`sed -i '' 's/\r$//' deploy/devstack/*.sh scripts/git-hooks/*`。
