@@ -1491,6 +1491,15 @@ func (s *knowledgeBaseService) CopyKnowledgeBase(ctx context.Context,
 			cfg := *sourceKB.ProfileConfig
 			profileConfig = &cfg
 		}
+		// The indexing strategy and the per-feature settings decide how the
+		// copy indexes and processes documents, so they come along too, as the
+		// same deep copy DuplicateKnowledgeBase starts from. Left out, the copy
+		// fell back to vector+keyword with wiki, graph, generated questions,
+		// auto-tagging and transcription all off.
+		settings, err := cloneKnowledgeBaseConfiguration(sourceKB)
+		if err != nil {
+			return nil, nil, err
+		}
 		// Preserve VectorStoreID so the cloned KB lands on the same
 		// physical index. GORM `<-:create` permits the value at INSERT.
 		targetKB = &types.KnowledgeBase{
@@ -1511,6 +1520,13 @@ func (s *knowledgeBaseService) CopyKnowledgeBase(ctx context.Context,
 			FAQConfig:             faqConfig,
 			ProfileConfig:         profileConfig,
 			VectorStoreID:         sourceKB.VectorStoreID,
+
+			IndexingStrategy:         settings.IndexingStrategy,
+			ASRConfig:                settings.ASRConfig,
+			ExtractConfig:            settings.ExtractConfig,
+			WikiConfig:               settings.WikiConfig,
+			QuestionGenerationConfig: settings.QuestionGenerationConfig,
+			AutoTagConfig:            settings.AutoTagConfig,
 		}
 		// The clone is owned by the caller, not the original creator —
 		// otherwise a Contributor copying someone else's KB would still
