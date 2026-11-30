@@ -2,6 +2,7 @@ package handler
 
 import (
 	stderrors "errors"
+	"io"
 	"net/http"
 	"strconv"
 	"time"
@@ -474,7 +475,14 @@ type markNotificationsReadRequest struct {
 // @Router       /notifications/read [post]
 func (h *AutomationHandler) MarkNotificationsRead(c *gin.Context) {
 	var req markNotificationsReadRequest
-	_ = c.ShouldBindJSON(&req)
+	// An absent body is the documented "mark everything read" request; a body
+	// that fails to parse is not. Binding used to be ignored, so a malformed
+	// payload left IDs nil and the request marked every notification read with
+	// 200 - a client typo silently cleared the caller's unread list.
+	if err := c.ShouldBindJSON(&req); err != nil && !stderrors.Is(err, io.EOF) {
+		_ = c.Error(errors.NewBadRequestError("Invalid request parameters: " + err.Error()))
+		return
+	}
 	if err := h.notifications.MarkRead(c.Request.Context(), req.IDs); err != nil {
 		h.fail(c, err)
 		return
