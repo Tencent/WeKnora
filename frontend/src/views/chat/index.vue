@@ -257,7 +257,7 @@ import { deleteTemporaryAttachment, uploadTemporaryAttachment } from '@/api/chat
 import { useStream } from '../../api/chat/streame'
 import { listSteerSession, promoteSteerSession, removeSteerSession, steerSession } from '@/api/chat/steer';
 import { persistedAssistantId, previewSteerMessage, discardSteerPreview, reconcileSteerMessageId } from '@/utils/steerStreamFork';
-import { resumeSuspendedRunKey } from '@/utils/suspendedRun';
+import { findPromptHistoryRow, resumeSuspendedRunKey } from '@/utils/suspendedRun';
 import { useMenuStore } from '@/stores/menu';
 import { useSettingsStore } from '@/stores/settings';
 import { useBrowserConnectionStore } from '@/stores/browserConnection';
@@ -266,7 +266,7 @@ import { useI18n } from 'vue-i18n';
 import { useUIStore } from '@/stores/ui';
 import KnowledgeBaseEditorModal from '@/views/knowledge/KnowledgeBaseEditorModal.vue';
 import { useKnowledgeBaseCreationNavigation } from '@/hooks/useKnowledgeBaseCreationNavigation';
-import { useChatStreamHandler, isAwaitingInput, isPromptCard } from '@/composables/useChatStreamHandler';
+import { useChatStreamHandler, isAwaitingInput } from '@/composables/useChatStreamHandler';
 import { useChatScrollFollow } from '@/composables/useChatScrollFollow';
 import { clearCitationChunkCache } from '@/utils/citationChunkCache';
 import ChatReferencesDrawer from '@/components/ChatReferencesDrawer.vue';
@@ -345,7 +345,12 @@ const { t } = useI18n();
 const { firstQuery, firstMentionedItems, firstModelId, firstImageFiles, firstAttachmentFiles, firstQuestionOrigin } = storeToRefs(usemenuStore);
 // Capture before the initial send consumes firstQuery; the child focuses after mounting.
 const focusComposerOnMount = Boolean(props.embeddedMode ? props.initialQuery : firstQuery.value);
-const { onChunk, error, isStreaming, startStream, stopStream, lastStreamRequest } = useStream();
+const { onChunk, error, isStreaming, drainStream, startStream: openStream, stopStream: closeStream, lastStreamRequest } = useStream();
+let promptFollow;
+const followedPrompts = new Set();
+// Sending, stopping, or attaching another turn gives it ownership of the transport.
+const startStream = (request) => { promptFollow = undefined; return openStream(request); };
+const stopStream = () => { promptFollow = undefined; closeStream(); };
 /** Snapshot of the in-flight HTTP request for attaching to the next assistant message. */
 const pendingStreamDebug = ref(null);
 
@@ -374,7 +379,10 @@ const attachStreamDebugToMessage = (message) => {
 const route = useRoute();
 const router = useRouter();
 const session_id = ref(props.session_id || route.params.chatid);
-watch(session_id, () => childTabs.reset(), { flush: 'sync' });
+watch(session_id, () => {
+    childTabs.reset();
+    followedPrompts.clear();
+}, { flush: 'sync' });
 const currentSession = ref(null);
 // A session ID can be revisited while requests from its previous visit are still pending.
 let chatLoadVersion = 0;
@@ -1101,7 +1109,9 @@ const {
     handleMsgList,
     processStreamChunk,
     prepareForNewOutgoingMessage,
+    findResumablePrompt,
     prepareResumedMessage,
+    restorePromptHistory,
     markInFlightAssistantStopped,
 } = useChatStreamHandler({
     messagesList,
@@ -1817,43 +1827,84 @@ const recoverIncompleteMessage = () => {
     recoverPollTimer = setTimeout(poll, RECOVER_POLL_INTERVAL);
 };
 
-// Watch for stream errors and show message
-// Answering a suspended prompt resumes its run on the server; follow it on
-// the same assistant message. The resumed stream may not exist yet when the
-// answer returns, so attaching retries briefly.
-let attachingResumedRun = false;
 const resumeSuspendedRun = async (pendingId) => {
     const sessionId = session_id.value;
-    const message = findLastMessage((m) => m.role === 'assistant' && (m.agentEventStream || []).some(
-        (e) => isPromptCard(e) && e.pending_id === pendingId,
-    ));
-    if (!message || !sessionId || isReplying.value) return;
-    const resumeId = persistedAssistantId(message);
-    prepareResumedMessage(message, pendingId);
-    isReplying.value = true;
-    currentAssistantMessageId.value = resumeId;
-    attachingResumedRun = true;
-    try {
-        for (let attempt = 0; attempt < 60; attempt++) {
-            await new Promise((resolve) => setTimeout(resolve, 500));
-            if (session_id.value !== sessionId) return;
-            await startStream({
-                session_id: sessionId,
-                query: resumeId,
-                method: 'GET',
-                url: '/api/v1/sessions/continue-stream',
-                resume_pending_id: pendingId,
-            });
-            if (!error.value) return;
-        }
-    } finally {
-        attachingResumedRun = false;
-    }
-    if (error.value && session_id.value === sessionId) {
-        MessagePlugin.error(error.value);
+    const version = chatLoadVersion;
+    const message = findResumablePrompt(pendingId, sessionId);
+    const messageId = persistedAssistantId(message);
+    if (!sessionId || !messageId || followedPrompts.has(pendingId)) return;
+    if (isStreaming.value && !isReplying.value &&
+        persistedAssistantId(findLastMessage(m => m.role === 'assistant')) !== messageId) return;
+
+    followedPrompts.add(pendingId);
+    const follow = { sessionId, version };
+    promptFollow = follow;
+    const isCurrent = () => promptFollow === follow && session_id.value === sessionId && chatLoadVersion === version;
+    const settle = () => {
         isReplying.value = false;
         loading.value = false;
         currentAssistantMessageId.value = '';
+    };
+    // A snapshot can already contain the next question or the final answer.
+    // While running, restore only the prefix before the resumed tool call.
+    const recover = async (prepareReplay) => {
+        let row;
+        try {
+            const pageSize = limit.value;
+            row = await findPromptHistoryRow(messageId, pageSize, async created_at => {
+                const res = await getMessageList({ session_id: sessionId, limit: pageSize, created_at });
+                return res?.data || [];
+            }, isCurrent);
+        } catch (err) {
+            console.warn('[Continue Stream] Could not reload the resumed message', err);
+        }
+        if (!isCurrent() || !row) return false;
+        const nextPrompt = isAwaitingInput(row) && row.pending_prompt?.id && row.pending_prompt.id !== pendingId;
+        if (nextPrompt || (row.is_completed && !isAwaitingInput(row))) {
+            if (!restorePromptHistory(row, pendingId, false)) return false;
+            settle();
+            return true;
+        }
+        if (prepareReplay) restorePromptHistory(row, pendingId, true);
+        return false;
+    };
+    try {
+        // Give the old SSE its tail, including a session title after complete.
+        const clean = await drainStream(5000);
+        if (!isCurrent()) return;
+        const current = findResumablePrompt(pendingId, sessionId);
+        if (!current) return;
+        if (!clean) closeStream();
+        prepareResumedMessage(current, pendingId);
+        if (!clean && await recover(true)) return;
+        const deadline = Date.now() + 30_000;
+        for (let attempt = 0; isCurrent(); attempt++) {
+            isReplying.value = true;
+            currentAssistantMessageId.value = messageId;
+            await openStream({
+                session_id: sessionId, query: messageId, method: 'GET',
+                url: '/api/v1/sessions/continue-stream', resume_pending_id: pendingId,
+            }, { retryOnDisconnect: false });
+            if (!isCurrent()) return;
+            if (!error.value) {
+                if (!clean) await recover(false);
+                return;
+            }
+            // The resumed buffer may not exist yet, or may have expired after
+            // the result was saved. Check the row during retries and at exhaustion.
+            const exhausted = Date.now() >= deadline;
+            if (attempt % 5 === 0 || exhausted) {
+                if (await recover(true) || !isCurrent()) return;
+            }
+            if (exhausted) break;
+            await new Promise(resolve => setTimeout(resolve, 500));
+        }
+        if (isCurrent()) {
+            settle();
+            MessagePlugin.error(error.value || t('error.streamFailed'));
+        }
+    } finally {
+        if (promptFollow === follow) promptFollow = undefined;
     }
 };
 provide(resumeSuspendedRunKey, resumeSuspendedRun);
@@ -1878,7 +1929,7 @@ if (props.embeddedMode) {
 
 watch(error, (newError) => {
     if (!newError) return;
-    if (attachingResumedRun) return;
+    if (promptFollow && promptFollow.sessionId === session_id.value && promptFollow.version === chatLoadVersion) return;
     // A failed attach to an in-flight IM reply isn't a real error — the answer is
     // produced on the IM side and never streams here. Recover quietly by polling to
     // completion instead of flashing a "stream failed" toast. Web/api replies fall
@@ -1926,6 +1977,7 @@ const handleSessionMutation = (event) => {
         };
     }
     if (detail.messagesCleared) {
+        stopStream();
         chatLoadVersion++;
         historyLoading.value = false;
         messagesList.splice(0);

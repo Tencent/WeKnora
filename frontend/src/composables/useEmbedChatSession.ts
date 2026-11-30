@@ -21,8 +21,9 @@ import { buildQueryWithHostContext, stripHostContextFromQuery } from '@/utils/em
 import { fileToDataURI } from '@/utils/embedFile'
 import { historyHasMoreAfterAttempt } from '@/utils/historyPagination'
 import { useI18n } from 'vue-i18n'
-import { useChatStreamHandler, isPromptCard } from '@/composables/useChatStreamHandler'
-import { resumeSuspendedRunKey } from '@/utils/suspendedRun'
+import { useChatStreamHandler } from '@/composables/useChatStreamHandler'
+import { persistedAssistantId } from '@/utils/steerStreamFork'
+import { findPromptHistoryRow, resumeSuspendedRunKey } from '@/utils/suspendedRun'
 import { useStickyBottomOnResize } from '@/composables/useStickyBottomOnResize'
 
 export function useEmbedChatSession(options: {
@@ -42,7 +43,7 @@ export function useEmbedChatSession(options: {
   onMessagesLoaded?: (messages: Record<string, unknown>[]) => void
 }) {
   const { t } = useI18n()
-  const { onChunk, error, startStream, stopStream } = useStream()
+  const { onChunk, error, isStreaming, startStream, stopStream } = useStream()
 
   const isAgentStreamSession = () =>
     !!(options.agentId && options.agentId !== 'builtin-quick-answer')
@@ -127,6 +128,8 @@ export function useEmbedChatSession(options: {
     processStreamChunk,
     prepareForNewOutgoingMessage,
     prepareResumedMessage,
+    findResumablePrompt,
+    restorePromptHistory,
     markInFlightAssistantStopped,
   } = useChatStreamHandler({
     messagesList,
@@ -183,6 +186,7 @@ export function useEmbedChatSession(options: {
     debouncedScrollTop()
   }
 
+  let historyVersion = 0
   const getmsgList = (
     data: { session_id: string; created_at?: string; limit: number },
     isScrollType = false,
@@ -193,6 +197,8 @@ export function useEmbedChatSession(options: {
       historyLoadingMore.value = true
     }
 
+    const version = historyVersion
+    const isCurrent = () => version === historyVersion && data.session_id === options.sessionId.value
     getEmbedMessageList(
       options.channelId,
       options.token.value,
@@ -202,6 +208,7 @@ export function useEmbedChatSession(options: {
       options.sessionSig.value,
     )
       .then(async (res) => {
+        if (!isCurrent()) return
         const batch = res?.data as Record<string, unknown>[] | undefined
         if (!batch?.length) {
           // No (more) server history. Crucially this also covers the initial
@@ -231,6 +238,7 @@ export function useEmbedChatSession(options: {
         await handleMsgList(batch, isScrollType, scrollHeight)
       })
       .catch((err) => {
+        if (!isCurrent()) return
         console.error('Failed to load messages:', err)
         if (isScrollType) {
           hasMoreHistory.value = historyHasMoreAfterAttempt(hasMoreHistory.value, {
@@ -239,12 +247,14 @@ export function useEmbedChatSession(options: {
         }
       })
       .finally(() => {
+        if (!isCurrent()) return
         historyLoading.value = false
         historyLoadingMore.value = false
       })
   }
 
   const handleStopGeneration = () => {
+    stopResumePoll()
     stopStream()
     markInFlightAssistantStopped(currentAssistantMessageId.value)
     const messageId = currentAssistantMessageId.value
@@ -270,6 +280,7 @@ export function useEmbedChatSession(options: {
       onPrepared?: () => void
     } = {},
   ) => {
+    stopResumePoll()
     stopStream()
     prepareForNewOutgoingMessage()
     const outboundQuery = buildQueryWithHostContext(value, options.hostContext?.value)
@@ -352,37 +363,89 @@ export function useEmbedChatSession(options: {
     })
   }
 
-  // Embed has no stream to re-attach to, so a resumed run is followed by
-  // polling history until its message settles, then reloading it.
+  // Embed follows the resumed run through its signed history endpoint.
   let resumePoll: ReturnType<typeof setTimeout> | null = null
+  let resumeVersion = 0
+  let displayedSession = ''
+  const followedPrompts = new Set<string>()
   const stopResumePoll = () => {
-    if (resumePoll) clearTimeout(resumePoll)
+    resumeVersion++
+    if (resumePoll !== null) clearTimeout(resumePoll)
     resumePoll = null
   }
   const followResumedRun = (pendingId: string) => {
     const sid = options.sessionId.value
-    const message = messagesList.find((m) => m.role === 'assistant' && ((m.agentEventStream as Record<string, unknown>[] | undefined) || []).some(
-      (e) => isPromptCard(e) && e.pending_id === pendingId,
-    ))
-    const messageId = String(message?.id || '')
-    if (!message || !sid || !messageId || isReplying.value) return
-    prepareResumedMessage(message, pendingId)
-    isReplying.value = true
+    if (!sid || displayedSession !== sid || followedPrompts.has(pendingId)) return
+    const message = findResumablePrompt(pendingId, sid)
+    if (!message) return
+    const messageId = persistedAssistantId(message)
+    if (isStreaming.value && !isReplying.value &&
+      persistedAssistantId(messagesList.filter(m => m.role === 'assistant').at(-1)) !== messageId) return
+
+    // The resolve POST can succeed before the suspended stream's final event.
+    // Detach that stream locally; the resumed generation is already running.
+    followedPrompts.add(pendingId)
     stopResumePoll()
+    stopStream()
+    prepareResumedMessage(message, pendingId)
+    currentAssistantMessageId.value = messageId
+    isReplying.value = true
+    const version = resumeVersion
+    const isCurrent = () => resumeVersion === version && options.sessionId.value === sid
     const deadline = Date.now() + 30 * 60 * 1000
+    const finish = () => {
+      stopResumePoll()
+      currentAssistantMessageId.value = ''
+      isReplying.value = false
+      loading.value = false
+    }
+    const finishWithError = () => {
+      finish()
+      embedToast(t('embedPublish.historyLoadFailed'))
+    }
+    let sawRunning = false
     const poll = async () => {
-      if (options.sessionId.value !== sid) return
+      if (!isCurrent()) return
       try {
-        const res = await getEmbedMessageList(
-          options.channelId, options.token.value, sid, limit.value, undefined, options.sessionSig.value,
-        )
-        const latest = (res?.data as Record<string, unknown>[] | undefined)?.find((m) => m.id === messageId)
-        if (!latest || latest.is_completed || latest.run_state === 'awaiting_input' || Date.now() > deadline) {
-          resetAndLoad(sid)
+        const latest = await findPromptHistoryRow(messageId, limit.value, async before => {
+          const res = await getEmbedMessageList(
+            options.channelId, options.token.value, sid, limit.value, before || undefined, options.sessionSig.value,
+          )
+          return (res?.data || []) as Record<string, unknown>[]
+        }, isCurrent)
+        if (!isCurrent()) return
+        if (!latest) {
+          finishWithError()
           return
         }
+        const pending = latest.pending_prompt as { id?: string } | undefined
+        const awaiting = latest.run_state === 'awaiting_input'
+        // The answered prompt may still be visible while its resume is starting.
+        const awaitingNext = awaiting && (pending?.id ? pending.id !== pendingId : sawRunning)
+        if (latest.is_completed || awaitingNext) {
+          if (!restorePromptHistory(latest, pendingId, false)) {
+            finishWithError()
+            return
+          }
+          finish()
+          options.onMessagesLoaded?.(messagesList)
+          scrollToBottom()
+          return
+        }
+        if (!awaiting) sawRunning = true
       } catch (err) {
+        if (!isCurrent()) return
+        const failure = err as { $httpStatus?: number; status?: number } | null
+        const status = failure?.$httpStatus ?? failure?.status
+        if (status === 403 || status === 404 || status === 410) {
+          finishWithError()
+          return
+        }
         console.error('Failed to poll resumed run:', err)
+      }
+      if (Date.now() >= deadline) {
+        finishWithError()
+        return
       }
       resumePoll = setTimeout(poll, 2000)
     }
@@ -391,7 +454,7 @@ export function useEmbedChatSession(options: {
   provide(resumeSuspendedRunKey, followResumedRun)
 
   watch(error, (newError) => {
-    if (newError) {
+    if (newError && resumePoll === null) {
       embedToast(newError)
       isReplying.value = false
       loading.value = false
@@ -411,7 +474,11 @@ export function useEmbedChatSession(options: {
   })
 
   const resetAndLoad = (sid: string) => {
+    displayedSession = sid
+    followedPrompts.clear()
+    historyVersion++
     stopResumePoll()
+    stopStream()
     messagesList.splice(0)
     historyLoading.value = true
     historyLoadingMore.value = false
@@ -442,6 +509,8 @@ export function useEmbedChatSession(options: {
   })
 
   onUnmounted(() => {
+    displayedSession = ''
+    historyVersion++
     stopResumePoll()
     stopStream()
     fullContent.value = ''

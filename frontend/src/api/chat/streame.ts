@@ -1,5 +1,5 @@
 import { fetchEventSource } from '@microsoft/fetch-event-source';
-import { ref, onUnmounted } from 'vue';
+import { ref, onUnmounted, watch } from 'vue';
 import { generateRandomString } from '@/utils/index';
 import i18n from '@/i18n';
 import { getApiBaseUrl } from '@/utils/api-base';
@@ -65,13 +65,14 @@ export function useStream() {
   const lastStreamRequest = ref<StreamRequestMeta | null>(null)
   let controller = new AbortController()
   let streamGeneration = 0
+  let drainingGeneration = -1
 
   // 流式渲染缓冲
   let buffer: string[] = []
   let renderTimer: number | null = null
 
   // 启动流式请求
-  const startStream = async (params: { session_id: any; query: any; knowledge_base_ids?: string[]; knowledge_ids?: string[]; tag_ids?: string[]; agent_enabled?: boolean; agent_id?: string; agent_source_tenant_id?: string | number; web_search_enabled?: boolean; local_browser_enabled?: boolean; summary_model_id?: string; reasoning_effort?: string; mcp_service_ids?: string[]; skill_names?: string[]; mentioned_items?: Array<{id: string; name: string; type: string; kb_type?: string; kb_id?: string; kb_name?: string; service_id?: string; skill_name?: string}>; images?: Array<{data: string}>; attachment_uploads?: Array<{data: string; file_name: string; file_size: number}>; attachment_ids?: string[]; suggestion_attribution?: { suggestion_set_id: string; question_id: string }; question_origin?: { knowledge_base_id: string; knowledge_id?: string }; page_context?: PageContextPayload; assistant_access?: AssistantAccessLevel; method: string; url: string; resume_pending_id?: string; embed_token?: string; embed_session_sig?: string; embed_visitor_id?: string }) => {
+  const startStream = async (params: { session_id: any; query: any; knowledge_base_ids?: string[]; knowledge_ids?: string[]; tag_ids?: string[]; agent_enabled?: boolean; agent_id?: string; agent_source_tenant_id?: string | number; web_search_enabled?: boolean; local_browser_enabled?: boolean; summary_model_id?: string; reasoning_effort?: string; mcp_service_ids?: string[]; skill_names?: string[]; mentioned_items?: Array<{id: string; name: string; type: string; kb_type?: string; kb_id?: string; kb_name?: string; service_id?: string; skill_name?: string}>; images?: Array<{data: string}>; attachment_uploads?: Array<{data: string; file_name: string; file_size: number}>; attachment_ids?: string[]; suggestion_attribution?: { suggestion_set_id: string; question_id: string }; question_origin?: { knowledge_base_id: string; knowledge_id?: string }; page_context?: PageContextPayload; assistant_access?: AssistantAccessLevel; method: string; url: string; resume_pending_id?: string; embed_token?: string; embed_session_sig?: string; embed_visitor_id?: string }, { retryOnDisconnect = true } = {}) => {
     const myGeneration = ++streamGeneration
     const streamAbort = controller
     // 重置状态
@@ -225,7 +226,10 @@ export function useStream() {
         const idle = new Promise<never>((_, reject) => { rejectIdle = reject; });
         const armIdle = () => {
           clearTimeout(idleTimer);
-          if (!canReconnect()) return;
+          // A caller managing its own reattach also needs a bounded wait for
+          // the initial HTTP headers, before a replay has yielded any events.
+          const waitingForHeaders = !retryOnDisconnect && !receivedAssistantId && !receivedTerminal;
+          if (!canReconnect() && !waitingForHeaders) return;
           idleTimer = setTimeout(() => {
             rejectIdle(new Error('stream heartbeat timed out'));
             connection.abort();
@@ -327,7 +331,7 @@ export function useStream() {
           });
           break;
         } catch (err) {
-          if (!canReconnect() || isStreamAuthError(err) || reconnectAttempts >= 8) throw err;
+          if (!retryOnDisconnect || drainingGeneration === myGeneration || !canReconnect() || isStreamAuthError(err) || reconnectAttempts >= 8) throw err;
           reconnectAttempts++;
           // The server may still be restarting. A stop/new turn invalidates
           // this retry before it can attach or change visible state.
@@ -341,6 +345,7 @@ export function useStream() {
             streamAbort.signal.addEventListener('abort', done, { once: true });
           });
           if (myGeneration !== streamGeneration || streamAbort.signal.aborted) return;
+          if (drainingGeneration === myGeneration) throw err;
           if (streamMethod !== 'GET') {
             streamMethod = 'GET';
             url = `${apiUrl}/api/v1/sessions/continue-stream/${encodeURIComponent(params.session_id)}?message_id=${encodeURIComponent(receivedAssistantId)}`;
@@ -372,6 +377,24 @@ export function useStream() {
     isLoading.value = false;
   }
 
+  // Keep consuming the old connection (including metadata after complete), but
+  // leave reconnecting to the caller that knows which segment now owns the run.
+  const drainStream = (timeoutMs: number): Promise<boolean> => {
+    if (!isStreaming.value) return Promise.resolve(!error.value);
+    drainingGeneration = streamGeneration;
+    return new Promise(resolve => {
+      const unwatch = watch(isStreaming, active => {
+        if (!active) finish(!error.value);
+      }, { flush: 'sync' });
+      const timer = setTimeout(() => finish(false), timeoutMs);
+      function finish(clean: boolean) {
+        clearTimeout(timer);
+        unwatch();
+        resolve(clean);
+      }
+    });
+  };
+
   // 组件卸载时自动清理
   onUnmounted(stopStream)
 
@@ -382,6 +405,7 @@ export function useStream() {
     error,
     lastStreamRequest,
     onChunk,
+    drainStream,
     startStream,     // 启动流
     stopStream       // 手动停止
   }

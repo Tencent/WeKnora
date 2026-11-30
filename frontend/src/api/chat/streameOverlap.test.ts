@@ -306,3 +306,77 @@ test('an unavailable replay buffer still reports its initial HTTP error', async 
   assert.match(String(stream.error.value), /HTTP 404/)
   assert.equal(stream.isStreaming.value, false)
 })
+
+test('draining a suspended stream delivers its title after complete and waits for EOF', async () => {
+  let stream!: ReturnType<typeof useStream>
+  await renderToString(createSSRApp({ setup() { stream = useStream(); return () => null } }))
+  const base = transport.calls.length
+  const events: string[] = []
+  stream.onChunk(data => events.push(data.response_type))
+  const run = stream.startStream({ session_id: 's', query: 'q', method: 'POST', url: '/api/v1/agent-chat' })
+  const post = await nextCall(base + 1)
+  const drained = stream.drainStream(5000)
+  for (const response_type of ['complete', 'session_title']) {
+    post.options.onmessage({ data: JSON.stringify({ response_type }) })
+  }
+  assert.equal(post.options.signal.aborted, false)
+  post.options.onclose()
+  post.resolve()
+  assert.equal(await drained, true)
+  await run
+  assert.deepEqual(events, ['complete', 'session_title'])
+})
+
+test('a failed draining POST leaves reconnecting to the pending-specific GET', async () => {
+  let stream!: ReturnType<typeof useStream>
+  await renderToString(createSSRApp({ setup() { stream = useStream(); return () => null } }))
+  const base = transport.calls.length
+  const run = stream.startStream({ session_id: 's', query: 'q', method: 'POST', url: '/api/v1/agent-chat' })
+  const post = await nextCall(base + 1)
+  post.options.onmessage({ data: JSON.stringify({ response_type: 'agent_query', assistant_message_id: 'm' }) })
+  const drained = stream.drainStream(5000)
+  post.reject(new Error('connection reset'))
+  assert.equal(await drained, false)
+  await run
+  assert.equal(transport.calls.length, base + 1)
+})
+
+test('a heartbeat cannot extend the grace period for a suspended stream', async t => {
+  let stream!: ReturnType<typeof useStream>
+  await renderToString(createSSRApp({ setup() { stream = useStream(); return () => null } }))
+  const base = transport.calls.length
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const run = stream.startStream({ session_id: 's', query: 'q', method: 'POST', url: '/api/v1/agent-chat' })
+  const post = transport.calls[base]
+  const drained = stream.drainStream(5000)
+  t.mock.timers.tick(4900)
+  post.options.onmessage({ data: JSON.stringify({ response_type: 'heartbeat' }) })
+  t.mock.timers.tick(100)
+  assert.equal(await drained, false)
+  stream.stopStream()
+  post.resolve()
+  await run
+})
+
+test('the owner of a resumed prompt sees both a missing handshake and a partial replay failure', async t => {
+  let stream!: ReturnType<typeof useStream>
+  await renderToString(createSSRApp({ setup() { stream = useStream(); return () => null } }))
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  for (const opened of [false, true]) {
+    const base = transport.calls.length
+    const run = stream.startStream({ session_id: 's', query: 'm', method: 'GET',
+      url: '/api/v1/sessions/continue-stream', resume_pending_id: 'p' }, { retryOnDisconnect: false })
+    const replay = transport.calls[base]
+    if (opened) {
+      await replay.options.onopen(new Response('', { status: 200 }))
+      replay.options.onmessage({ data: JSON.stringify({ response_type: 'agent_query', assistant_message_id: 'm' }) })
+      replay.reject(new Error('partial replay'))
+    } else {
+      t.mock.timers.tick(30000)
+    }
+    await run
+    assert.match(String(stream.error.value), opened ? /partial replay/ : /timed out/)
+    assert.equal(replay.options.signal.aborted, true)
+    assert.equal(transport.calls.length, base + 1)
+  }
+})
