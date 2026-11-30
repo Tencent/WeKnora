@@ -22,6 +22,7 @@ const compiled = ts.transpileModule(script, {
 
 function fixture() {
   const requests: any[] = []
+  const errors: string[] = []
   const api = new Proxy({}, {
     get: (_, key) => async (...args: any[]) => {
       if (key === 'upsertFAQEntries') requests.push(JSON.parse(JSON.stringify(args)))
@@ -36,7 +37,7 @@ function fixture() {
       if (id === 'papaparse' || id === 'xlsx') return require(id)
       if (id === 'vue-i18n') return { useI18n: () => ({ t: (key: string) => key }) }
       if (id === 'vue-router') return { useRouter: () => ({}) }
-      if (id === 'tdesign-vue-next') return { MessagePlugin: { warning() {}, error() {}, success() {} } }
+      if (id === 'tdesign-vue-next') return { MessagePlugin: { warning() {}, error(message: string) { errors.push(message) }, success() {} } }
       if (id === '@/api/knowledge-base') return api
       if (id === '@/stores/auth') return { useAuthStore: () => ({ hasRole: () => true }) }
       if (id === '@/stores/organization') return { useOrganizationStore: () => ({ sharedKnowledgeBases: [] }) }
@@ -61,7 +62,7 @@ function fixture() {
   const instance = Vue.ref<any>()
   const app = renderer.createApp({ render: () => Vue.h(component, { kbId: 'faq-kb', ref: instance }) })
   app.mount({})
-  return { vm: instance.value, requests, close: () => app.unmount() }
+  return { vm: instance.value, requests, errors, close: () => app.unmount() }
 }
 
 for (const format of ['json', 'csv', 'xlsx']) {
@@ -100,3 +101,37 @@ for (const format of ['json', 'csv', 'xlsx']) {
     })
   }
 }
+
+for (const [scenario, text] of [
+  ['unterminated quoted answer', 'question,answers\nSupport?,"First answer\nNext question,Next answer'],
+  ['extra unquoted delimiter', 'question,answers\nSupport?,Call,Email'],
+  ['missing answer column', 'question,answers\nSupport?'],
+]) {
+  test(`malformed CSV (${scenario}) cannot submit partial or shifted FAQ entries`, async () => {
+    const f = fixture()
+    try {
+      // A valid preview must also be cleared when the replacement file is invalid.
+      await f.vm.processFile({ name: 'valid.csv', text: async () => 'question,answers\nOld question,Old answer' })
+      assert.equal(f.vm.importState.preview.length, 1)
+      await f.vm.processFile({ name: 'broken.csv', text: async () => text })
+      assert.equal(f.vm.importState.preview.length, 0)
+      assert.match(f.errors[0], /CSV parse failed:/)
+      await f.vm.handleImport()
+      assert.equal(f.requests.length, 0)
+    } finally { f.close() }
+  })
+}
+
+test('CSV import preserves quoted commas, embedded newlines and escaped quotes', async () => {
+  const f = fixture()
+  try {
+    const entry = { standard_question: 'Where, exactly?', answers: ['Use "Help"\nthen contact support'] }
+    await f.vm.processFile({ name: 'valid.csv', text: async () => Papa.unparse([
+      { question: entry.standard_question, answers: entry.answers[0] },
+    ]) })
+    await f.vm.handleImport()
+    assert.equal(f.requests.length, 1)
+    assert.equal(f.requests[0][1].entries[0].standard_question, entry.standard_question)
+    assert.deepEqual(f.requests[0][1].entries[0].answers, entry.answers)
+  } finally { f.close() }
+})
