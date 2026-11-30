@@ -219,6 +219,7 @@ func (s *wikiIngestService) saveWikiPageCheckpoint(
 func (s *wikiIngestService) failWikiPageCheckpoint(
 	ctx context.Context,
 	handle *repository.WikiCheckpointHandle,
+	cause error,
 ) error {
 	pages, ok := s.wikiService.(*wikiPageService)
 	if !ok {
@@ -226,7 +227,7 @@ func (s *wikiIngestService) failWikiPageCheckpoint(
 	}
 	bounded, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
 	defer cancel()
-	return repository.FailWikiCheckpoint(bounded, pages.repo, handle)
+	return repository.FailWikiCheckpoint(bounded, pages.repo, handle, cause)
 }
 
 func wikiCheckpointAlreadyPersisted(err error) bool {

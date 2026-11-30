@@ -3280,14 +3280,14 @@ func (s *wikiIngestService) generateWithTemplateResult(
 			return value, generateErr
 		}
 		if generateErr != nil {
-			return nil, errors.Join(generateErr, s.failWikiPageCheckpoint(ctx, handle))
+			return nil, errors.Join(generateErr, s.failWikiPageCheckpoint(ctx, handle, generateErr))
 		}
 		result, ok := value.(wikiTemplateResult)
 		if !ok {
 			return nil, repository.ErrWikiCheckpointConflict
 		}
 		if saveErr := s.saveWikiPageCheckpoint(ctx, handle, result); saveErr != nil {
-			return nil, errors.Join(saveErr, s.failWikiPageCheckpoint(ctx, handle))
+			return nil, errors.Join(saveErr, s.failWikiPageCheckpoint(ctx, handle, saveErr))
 		}
 		return result, nil
 	}

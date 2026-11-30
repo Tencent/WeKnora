@@ -75,6 +75,7 @@ type wikiCheckpointRow struct {
 	PersistedPageETag  string `gorm:"column:persisted_page_etag"`
 	GenerationAttempts int
 	UpdatedAt          time.Time
+	LastErrorClass     string
 }
 
 // WikiCheckpointHandle carries private ownership of one durable page result.
@@ -206,7 +207,7 @@ knowledge_base_id,page_slug,input_fingerprints,state,owner_token,batch_token)
 		case "generating":
 			// Recover abandoned admission only when NO paid/unknown attempt
 			// exists. The new owner fences the previous worker at HTTP admission.
-			if time.Since(row.UpdatedAt) < 15*time.Minute {
+			if row.LastErrorClass == "generation_result_unresolved" || time.Since(row.UpdatedAt) < 15*time.Minute {
 				return ErrWikiCheckpointBusy
 			}
 			safe, proofErr := wikiGenerationRetrySafe(tx, input.TenantID, key)
@@ -411,6 +412,7 @@ func FailWikiCheckpoint(
 	ctx context.Context,
 	repo interfaces.WikiPageRepository,
 	handle *WikiCheckpointHandle,
+	causes ...error,
 ) error {
 	r, ok := repo.(*wikiPageRepository)
 	if !ok || handle == nil {
@@ -427,6 +429,11 @@ func FailWikiCheckpoint(
 		safe, err := wikiGenerationRetrySafe(tx, handle.input.TenantID, handle.key)
 		if err != nil {
 			return ErrWikiCheckpointUnavailable
+		}
+		// A physical-only stage may have recorded the original attempt before
+		// this page checkpoint existed. Admission carries that retained result.
+		if len(causes) > 0 && errors.Is(causes[0], physicalcall.ErrOutcomeUnknown) {
+			safe = false
 		}
 		state, reason := "failed", "generation_failed_before_paid_call"
 		if !safe {

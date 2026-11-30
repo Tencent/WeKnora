@@ -190,6 +190,7 @@ func TestWikiPageCheckpointPostgresTransientPersistence(t *testing.T) {
  content='Synthetic genuinely updated source facts' WHERE knowledge_id='public-two-doc'`).Error)
 			// Use the normal source-selection workflow, which excludes stale
 			// page provenance before regenerating from verified current inputs.
+			t.Setenv("KNOWHUB_WIKI_DOCUMENT_SELECTION_KBS", "public-two")
 			updated, selection, err := repository.BeginWikiDocumentGeneration(fixture.Web("A", 1), repo, "public-two")
 			require.NoError(t, err)
 			require.Equal(t, 1, selection.IsolatedPages)
@@ -202,3 +203,42 @@ func TestWikiPageCheckpointPostgresTransientPersistence(t *testing.T) {
 
 const checkpointPaidResponse = `{"content":"SUMMARY: Current source\n\nGenerated current source facts",` +
 	`"finish_reason":"stop","usage":{"prompt_tokens":10,"completion_tokens":3}}`
+
+func TestWikiPageCheckpointPostgresEnableAfterUnknownPhysicalCall(t *testing.T) {
+	f := wikiCheckpointFixture(t)
+	t.Setenv("KNOWHUB_WIKI_PAGE_RECOVERY", "0")
+	var calls atomic.Int64
+	provider := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		calls.Add(1)
+		select {
+		case <-r.Context().Done():
+		case <-time.After(time.Second):
+		}
+	}))
+	defer provider.Close()
+	svc, model := checkpointTestComposition(f.DB, provider)
+	model.(*legacyGuardedChat).inner.(*usageRecordingChat).inner.(*checkpointProviderChat).
+		client.Timeout = 150 * time.Millisecond
+	repo := svc.wikiService.(*wikiPageService).repo
+	require.ErrorIs(t,
+		checkpointReduce(checkpointSourceContext(t, repo), t, svc, model, "concept/staged-unknown"),
+		physicalcall.ErrOutcomeUnknown)
+	require.EqualValues(t, 1, calls.Load())
+	t.Setenv("KNOWHUB_WIKI_PAGE_RECOVERY", "1")
+	restarted, restartedModel := checkpointTestComposition(f.DB, provider)
+	require.ErrorIs(t,
+		checkpointReduce(checkpointSourceContext(t, repo), t, restarted, restartedModel, "concept/staged-unknown"),
+		physicalcall.ErrOutcomeUnknown)
+	var retained struct{ State, LastErrorClass string }
+	require.NoError(t, f.DB.Table("wiki_generation_checkpoints").Take(&retained).Error)
+	require.Equal(t, "generating", retained.State)
+	require.Equal(t, "generation_result_unresolved", retained.LastErrorClass)
+	require.NoError(t, f.DB.Exec(
+		"UPDATE wiki_generation_checkpoints SET updated_at=now()-interval '1 hour'",
+	).Error)
+	require.ErrorIs(t,
+		checkpointReduce(checkpointSourceContext(t, repo), t, restarted, restartedModel, "concept/staged-unknown"),
+		repository.ErrWikiCheckpointBusy)
+	require.EqualValues(t, 1, calls.Load(), "enabling recovery must not replay a physical-only unknown result")
+}
