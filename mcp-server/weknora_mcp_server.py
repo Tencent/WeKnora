@@ -313,8 +313,11 @@ class WeKnoraClient:
         """Resolve a knowledge base name to its UUID if needed.
 
         If *kb_id_or_name* is already a UUID it is returned unchanged.
-        Otherwise all knowledge bases are listed and the first one whose
-        ``name`` matches (case-insensitive) is returned.
+        Otherwise the owned knowledge bases are searched for a name match
+        (case-insensitive), then the shared ones. A name that matches more
+        than one knowledge base in the same list raises ValueError instead of
+        returning the first: nothing keeps display names unique, so the first
+        match would silently address an arbitrary knowledge base.
         Raises ValueError when no match is found.
         """
         if self._UUID_RE.match(kb_id_or_name):
@@ -322,9 +325,19 @@ class WeKnoraClient:
         # Search own + shared knowledge bases for a name match
         needle = kb_id_or_name.lower()
         for source in (self.list_knowledge_bases, self.list_shared_knowledge_bases):
-            for kb in _normalize_kb_entries(source()):
-                if kb.get("name", "").lower() == needle:
-                    return kb["id"]
+            matches = [
+                kb["id"]
+                for kb in _normalize_kb_entries(source())
+                if kb.get("name", "").lower() == needle
+            ]
+            if len(matches) > 1:
+                raise ValueError(
+                    f"Knowledge base name {kb_id_or_name!r} matches "
+                    f"{len(matches)} knowledge bases ({', '.join(matches)}). "
+                    "Use the id instead."
+                )
+            if matches:
+                return matches[0]
         raise ValueError(
             f"Knowledge base {kb_id_or_name!r} not found. "
             "Use list_knowledge_bases or list_shared_knowledge_bases to see available IDs and names."
