@@ -111,7 +111,7 @@ curl -s "https://api.github.com/repos/LeonYe612/WeKnora/actions/runs?per_page=3"
 
 - 仓库是 public，GitHub API 不带 token 可读。
 - **纯文档 / 部署提交不会出镜像**：workflow `paths-ignore` 含 `**.md`、`deploy/**`、`docker-compose.override.yml`。推了这类提交，面板里找不到对应构建是正常的。
-- pre-push 会跑 `go vet` / `go test` / `go build`，慢是正常的；只跳测试用 `HOOK_SKIP_TEST=1 git push`，整体跳过用 `SKIP_HOOKS=1`（别养成习惯）。
+- pre-push 仅在推送包含 Go 改动时跑 `go vet` / `go test` / `go build`，慢是正常的；纯文档提交直接通过。紧急整体跳过用 `SKIP_HOOKS=1`（别养成习惯）。
 
 CI 绿后 → 浏览器打开 `http://172.20.19.101/` → 左下角账号菜单 →「发布」（仅 system admin 可见）→ 选对应构建 → 发布。面板自动完成 pull / 备份 / 改 digest / 重建 / 健康检查，失败自动回滚。
 

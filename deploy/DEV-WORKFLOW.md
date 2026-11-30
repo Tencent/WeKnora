@@ -120,14 +120,14 @@ git push origin dev
 本仓库唯一的钩子是 `scripts/git-hooks/`（tracked，上游自带，`website-docs/06-development/01-dev-guide.md` 有说明）：
 
 - pre-commit：空白字符 / gofmt 自动修 / 已装则跑 golangci-lint
-- pre-push：对齐 CI 的 gofmt + `go vet` / `go test` / `go build`
-- 装法：`./scripts/install-git-hooks.sh`（= `git config core.hooksPath scripts/git-hooks`）；`SKIP_HOOKS=1` 跳过一次，`HOOK_SKIP_TEST=1` 只跳 pre-push 的测试
+- pre-push：仅对**本次推送的提交**（`remote_sha..local_sha`）执行 gofmt、`go vet` / `go test` / `go build` 与前端检查；纯文档提交不会触发 Go 全量测试
+- 装法：`./scripts/install-git-hooks.sh`（= `git config core.hooksPath scripts/git-hooks`，并自动创建 `.no-doc-guard`）；`SKIP_HOOKS=1` 仅供紧急情况整体跳过，无"只跳测试"开关
 - pre-push 先拦截 `upstream` 和 URL 含 `Tencent/WeKnora` 的推送，再执行 gofmt / `go vet` / `go test` / `go build`。`deploy/git-hooks/pre-push` 是历史副本；`core.hooksPath=scripts/git-hooks` 时不要部署到 `.git/hooks/`，Git 不会调用它。
 - `scripts/test-git-hooks.sh` 由 CI（`.github/workflows/app.yml`）执行；本机改钩子后手动跑一遍
 
 **不要部署 WFGameAI 的文档守卫到本仓库**（用户裁定 2026-11-30）。`scripts/doc_dedup_guard.py` 曾随 `46e5179fe` 混入。根因已核实：本机 `~/.zshenv` 的 `chpwd` 钩子会在进入仓库时执行 `~/.local/bin/doc_dedup_guard.py init`，从而复制脚本、重建 `.githooks/` 并把 `core.hooksPath` 改回 `.githooks`。
 
-仓库根的空文件 `.no-doc-guard` 是该钩子的既有退出开关（`~/.zshenv:19-20`）。它被 `.gitignore` 的 `.*` 规则忽略，不进入 Git，但 clone 后必须在本机重新创建。禁止删除它，禁止运行 `doc_dedup_guard.py init` 或 `write`。此后 hooksPath 应恒为 `scripts/git-hooks`；若 `git commit` 输出 `[ssot]`，先确认 `.no-doc-guard` 存在，再清理误部署产物并重装钩子。
+仓库根的空文件 `.no-doc-guard` 是该钩子的既有退出开关（`~/.zshenv:19-20`）。它被 `.gitignore` 的 `.*` 规则忽略，不进入 Git；`install-git-hooks.sh` 会自动创建它，`git clean -fdx` 会删除它，重新执行安装脚本即可恢复。禁止删除它，禁止运行 `doc_dedup_guard.py init` 或 `write`。此后 hooksPath 应恒为 `scripts/git-hooks`；若 `git commit` 输出 `[ssot]`，先确认 `.no-doc-guard` 存在，再清理误部署产物并重装钩子。
 ---
 
 ## 2. 环境拓扑

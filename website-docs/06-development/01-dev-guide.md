@@ -264,7 +264,7 @@ make fmt && make lint && make test
 
 注意格式化标准是 **gofumpt**（比 gofmt 更严格），行宽上限 120。
 
-也可以安装仓库自带的 Git hooks（`./scripts/install-git-hooks.sh`，把 `core.hooksPath` 指向 `scripts/git-hooks`）：pre-commit 检查空白字符、自动 gofmt 并在已安装时运行 golangci-lint；pre-push 按 CI 执行 gofmt 与 `go vet` / `go test` / `go build`。临时跳过可设 `SKIP_HOOKS=1`，只跳过 pre-push 的测试可设 `HOOK_SKIP_TEST=1`。
+也可以安装仓库自带的 Git hooks（`./scripts/install-git-hooks.sh`，把 `core.hooksPath` 指向 `scripts/git-hooks`）：pre-commit 检查空白字符、自动 gofmt 并在已安装时运行 golangci-lint；pre-push 按 CI 执行 gofmt 与 `go vet` / `go test` / `go build`，且只针对本次推送的提交判定范围。临时整体跳过可设 `SKIP_HOOKS=1`。
 
 新增或升级第三方依赖、改动随发行物分发的数据文件时，需同步更新 `THIRD_PARTY_NOTICES.md` 与 `licenses/`，并用 `scripts/check-license-bundle.sh` 自检（`app.yml` 会执行同样的检查）。
 

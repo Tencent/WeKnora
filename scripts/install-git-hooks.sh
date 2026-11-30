@@ -7,9 +7,6 @@
 # Bypass hooks for one command:
 #   SKIP_HOOKS=1 git commit ...
 #   SKIP_HOOKS=1 git push ...
-#
-# Skip slow go test on pre-push:
-#   HOOK_SKIP_TEST=1 git push ...
 
 set -euo pipefail
 
@@ -25,8 +22,13 @@ chmod +x "$HOOKS_DIR"/common.sh "$HOOKS_DIR"/pre-commit "$HOOKS_DIR"/pre-push
 
 git -C "$ROOT" config core.hooksPath scripts/git-hooks
 
+# Opt-out marker for the WFGameAI doc guard auto-deployed by ~/.zshenv chpwd.
+# It is gitignored, so every fresh clone must create it again.
+: > "$ROOT/.no-doc-guard"
+
 echo "Installed git hooks -> scripts/git-hooks"
 echo "  pre-commit: whitespace, gofmt (auto-fix), golangci-lint (if installed)"
-echo "  pre-push:   PR gofmt + full app go vet/test/build (like CI)"
+echo "  pre-push:   whitespace, gofmt, then Go/frontend checks for pushed commits"
+echo "  .no-doc-guard: created (blocks external doc-guard auto-deploy)"
 echo ""
-echo "Optional: SKIP_HOOKS=1 or HOOK_SKIP_TEST=1 — see script header."
+echo "Optional: SKIP_HOOKS=1 — see script header."

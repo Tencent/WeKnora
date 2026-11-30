@@ -59,30 +59,28 @@ while read -r _local_ref local_sha remote_ref remote_sha; do
 
   check_whitespace "$push_range"
 
-  pr_changed=()
+  # Scope checks to the commits being pushed (remote_sha..local_sha).
+  # Using the PR diff (origin/main...HEAD) re-ran the full Go suite for every
+  # docs-only push after an upstream merge, which forced HOOK_SKIP_TEST bypasses.
+  push_changed=()
   while IFS= read -r line; do
-    [[ -n "$line" ]] && pr_changed+=("$line")
-  done < <(git diff --name-only --diff-filter=ACMR "$pr_diff" || true)
+    [[ -n "$line" ]] && push_changed+=("$line")
+  done < <(git diff --name-only --diff-filter=ACMR "$push_range" || true)
 
-  if [[ ${#pr_changed[@]} -eq 0 ]]; then
-    log_ok "pre-push: no PR diff changes"
+  if [[ ${#push_changed[@]} -eq 0 ]]; then
+    log_ok "pre-push: no changes in pushed commits"
     continue
   fi
 
-  all_changed_go=()
+  push_changed_go=()
   while IFS= read -r line; do
-    [[ -n "$line" ]] && all_changed_go+=("$ROOT/$line")
-  done < <(git diff --name-only --diff-filter=ACMR "$pr_diff" -- '*.go' || true)
-  if [[ ${#all_changed_go[@]} -gt 0 ]]; then
-    check_gofmt_files check "${all_changed_go[@]}"
+    [[ -n "$line" ]] && push_changed_go+=("$ROOT/$line")
+  done < <(git diff --name-only --diff-filter=ACMR "$push_range" -- '*.go' || true)
+  if [[ ${#push_changed_go[@]} -gt 0 ]]; then
+    check_gofmt_files check "${push_changed_go[@]}"
   fi
 
-  pr_changed_go=()
-  while IFS= read -r line; do
-    [[ -n "$line" ]] && pr_changed_go+=("$line")
-  done < <(git diff --name-only --diff-filter=ACMR "$pr_diff" -- '*.go' ':!cli/**' ':!client/**' || true)
-
-  if [[ ${#pr_changed_go[@]} -gt 0 ]]; then
+  if git diff --name-only --diff-filter=ACMR "$push_range" -- '*.go' ':!cli/**' ':!client/**' | grep -q .; then
     run_golangci_if_available "$lint_from_rev"
 
     run_app_vet_test
@@ -92,10 +90,10 @@ while read -r _local_ref local_sha remote_ref remote_sha; do
     log_ok "go build ./cmd/server"
   fi
 
-  if paths_match_prefix "cli/" "${pr_changed[@]}" || paths_match_prefix "client/" "${pr_changed[@]}"; then
+  if paths_match_prefix "cli/" "${push_changed[@]}" || paths_match_prefix "client/" "${push_changed[@]}"; then
     run_cli_checks
   fi
-  if paths_match_prefix "frontend/" "${pr_changed[@]}"; then
+  if paths_match_prefix "frontend/" "${push_changed[@]}"; then
     run_frontend_checks
   fi
 

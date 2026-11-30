@@ -174,10 +174,6 @@ run_go_test_packages() {
     log_step "no Go packages; skip go test"
     return 0
   fi
-  if [[ "${HOOK_SKIP_TEST:-}" == "1" ]]; then
-    log_step "HOOK_SKIP_TEST=1; skip go test"
-    return 0
-  fi
   log_step "go test -tags sqlite_fts5 (${#pkgs[@]} app package(s), like CI)"
   (
     cd "$ROOT"
@@ -199,11 +195,7 @@ run_client_checks() {
       return 1
     fi
     go vet ./...
-    if [[ "${HOOK_SKIP_TEST:-}" == "1" ]]; then
-      log_step "HOOK_SKIP_TEST=1; skip client go test"
-    else
-      WEKNORA_LOG_FORMAT="" go test -race -count=1 ./...
-    fi
+    WEKNORA_LOG_FORMAT="" go test -race -count=1 ./...
   )
   log_ok "client checks"
 }
@@ -214,11 +206,7 @@ run_cli_checks() {
   (
     cd "$ROOT/cli"
     go vet ./...
-    if [[ "${HOOK_SKIP_TEST:-}" == "1" ]]; then
-      log_step "HOOK_SKIP_TEST=1; skip cli go test"
-    else
-      WEKNORA_LOG_FORMAT="" go test -count=1 ./...
-    fi
+    WEKNORA_LOG_FORMAT="" go test -count=1 ./...
   )
   log_ok "cli checks"
 }

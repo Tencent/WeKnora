@@ -31,7 +31,7 @@ esac
 EOF
 chmod +x "$fixture/bin/go"
 export PATH="$fixture/bin:$PATH"
-unset HOOK_SKIP_TEST HOOK_TEST_FAIL
+unset HOOK_TEST_FAIL
 
 run_checks() {
   bash -c 'source "$1"; run_app_vet_test' bash "$fixture/scripts/git-hooks/common.sh"
@@ -44,12 +44,6 @@ vet -tags sqlite_fts5 example/internal/agent/tools example/internal/application/
 test -tags sqlite_fts5 -count=1 example/internal/agent/tools example/internal/application/service
 EOF
 diff -u "$fixture/expected.log" "$HOOK_TEST_LOG"
-
-# Keep the explicit local opt-out, but it must not skip vet.
-: > "$HOOK_TEST_LOG"
-HOOK_SKIP_TEST=1 run_checks
-head -n 2 "$fixture/expected.log" > "$fixture/skip.log"
-diff -u "$fixture/skip.log" "$HOOK_TEST_LOG"
 
 for phase in list vet test; do
   : > "$HOOK_TEST_LOG"
