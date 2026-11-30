@@ -1,13 +1,20 @@
 # 二开开发与发布流程
 
-> 面向 agent / 新接手的人：本文所有命令可直接执行。
+> 面向 agent / 新接手的人：先看双机分工；涉及命令时按所在机器、目标环境和前置条件执行。
 > 文中统一用 `$REPO` 指代仓库根目录，**不出现任何硬编码绝对路径** —— 第一件事是把 `$REPO` 设成你自己的 clone 位置。
 
 ---
 
-## 阅读前：本文按 Windows 编写，macOS 该怎么读
+## 阅读前：Mac 开发和发版，Windows 跑服务
 
-这份文档诞生在 Windows + WSL2 + Docker Desktop 环境，部分内容和 macOS 不通用。**先读这张表，再动手**。
+**2026-11-30 确定的目标方案**：Windows 常开、不休眠，承载唯一一套生产，并优先运行开发依赖和 GPU 推理服务。Mac 是日常开发和发版入口，也可以换到 Windows 开发。两台电脑访问的是同一套生产，不各跑一套生产。**本节记录分工，不表示依赖迁移或生产切换已完成。**
+
+- **平时改代码**：Go 后端和 Vite 前端优先在写代码的机器上跑；Mac 通过局域网连 Windows 上的开发数据库、Redis 和按需启用的服务，能放 Windows 的 Docker 服务就不在 Mac 再起一份。必须本地运行的服务、离线开发或破坏性实验，才在 Mac 起所需的独立容器。
+- **正式发布**：在 Mac 上验证并发起发布，Windows 拉取并运行正式镜像。正式版的前端、App、Docreader 和生产数据服务放 Windows，不依赖 Mac 持续在线。首次切换前确认 Windows 重启后 Docker 和生产服务能恢复。
+- **哪些能共用**：开发与生产可以共用 Windows 上的 GPU 推理服务，不必各加载一份模型。但数据库、Redis 队列、知识库文件及启用的图谱/向量数据各自独立；模型选择等应用设置也分开保存。
+- **配置要不要配两遍**：只发代码时，生产沿用已有设置，不用重配。例如测试把聊天模型从 A 换成 B，发代码后生产仍用 A；确实要让生产也用 B，再单独修改并验证生产这项设置，不把整个测试库或测试 `.env` 覆盖到生产。
+
+下文部分命令沿用 Windows + WSL2 + Docker Desktop 的写法。
 
 ### 一、立刻要替换的东西
 
@@ -17,8 +24,8 @@
 | `/f/WorkBuddyProjects/...` | Git Bash 的盘符映射 | 不存在，用 `/Users/<you>/...` |
 | `pwsh -File xxx.ps1` | PowerShell 脚本 | macOS 无 PowerShell，见下方「Windows 专属」 |
 | `C:\Program Files\...` | 应用安装路径 | `/Applications/...` |
-| LAN IP `172.20.19.101` | 本机所在网段的固定 IP | 换成你 Mac 的 IP（`ipconfig getifaddr en0`） |
-| 防火墙规则 `dev-<端口>` | Windows 防火墙入站规则 | macOS 没有这套；Docker Desktop 默认已放行本地端口，跨机访问用 `pf` 或临时关防火墙 |
+| LAN IP `172.20.19.101` | Windows 部署机的示例地址，实际以该机地址为准 | 从 Mac 连 Windows 服务时仍用 Windows 地址；只有目标服务在 Mac 上才换成 Mac 地址 |
+| 防火墙规则 `dev-<端口>` | 按需开放开发服务端口，限制来源为受信开发机 | 从 Mac 连接 Windows 不需要关闭 Mac 防火墙 |
 
 ### 二、必须设一次的环境变量
 
@@ -62,7 +69,7 @@ git config core.autocrlf input && git rm --cached -r . && git reset --hard
 ### 五、macOS 反而是好事的地方
 
 - `host.docker.internal` 在 Docker Desktop for Mac 上**原生可用**，不需要额外加 `--add-host`。
-- 构建缓存和 apt 带宽问题不存在（Apple Silicon 记得把 CI 的 `platforms` 改成 `linux/arm64`，否则镜像架构不匹配）。
+- 生产镜像以 Windows 上的 Docker 运行架构为准，不因发版操作来自 Apple Silicon Mac 就改成只构建 `linux/arm64`。
 
 ---
 
@@ -132,7 +139,11 @@ git push origin dev
 
 ## 2. 环境拓扑
 
-| | 生产 | 测试栈（同机） | 开发机（另一台） |
+双机日常开发优先连 Windows 上**独立的开发依赖**，不连生产库。下面的表是现有编排及其端口约定，不代表开发依赖已开放给 Mac，也不代表现有 `wktc` 可直接当共享依赖使用：其 Redis 未发布宿主端口，且测试 App 借用了生产 Docreader（见流程 A 和第 12 节）。
+
+落地双机开发时，先核对开发库、队列、文件存储和解析链路，只对受信开发机开放必要的开发端口。生产 App 与 Docreader 保持同机：默认 Compose 中二者共用 `docreader-tmp` 卷，不能把跨机拆分当作只改 `DOCREADER_ADDR`。需要同时启动两台开发机的 App 时，先按流程 B-3 处理数据库迁移、worker 队列和共享文件；未隔离前不要并行运行。
+
+| | 生产（Windows） | 现有测试栈 `wktc` | 本地独立开发（备用） |
 |---|---|---|---|
 | 前端 | `http://$HOST/` (:80) | `http://$HOST:5174/` | `http://localhost:5173/`（vite 跑宿主机） |
 | API | 容器内 `:8080`，**不发布到宿主**；局域网经前端 nginx `:80` 转发 `/api/` | `:8081`（Mac 本机 devstack 为 `:8091`，见第 4 节） | `:8080`（Go 跑宿主机，`APP_PORT` 可改） |
@@ -144,7 +155,7 @@ git push origin dev
 
 `$HOST` 指部署机的 LAN IP（Windows 侧示例为 `172.20.19.101`）。
 
-**核心事实**：生产与测试**共用同一份源码目录**。改文件只影响测试；生产必须重新构建镜像。
+**代码生效边界**：改开发机上的文件只影响开发进程；生产通过发布流程更新镜像，不挂载开发机源码。
 
 ---
 
@@ -158,7 +169,9 @@ git push origin dev
 
 ---
 
-## 4. 流程 A：本机二开自测
+## 4. 流程 A：现有 devstack 自测
+
+适用于已有 `wktc` 的机器；不是 Mac 接入 Windows 开发依赖的必经步骤。
 
 ```bash
 cd "$REPO"
@@ -203,9 +216,31 @@ docker exec wktc-app /tmp/asynq-seed -redis wktc-redis:6379 -password devpass -m
 
 ---
 
-## 5. 流程 B：本地独立开发环境（推荐，2026-11-27 定）
+## 5. 流程 B：宿主机开发（优先连 Windows；可本地独立运行）
 
-开发机（如 Mac）跑**自己的一套**：基础设施用 `docker-compose.dev.yml` 起容器（容器后缀 `-dev`），Go app 和前端直接跑宿主机。**不要**把 `deploy/devstack/` 照搬到开发机——它依赖部署机上生产栈的外部网络 `weknora_WeKnora-network`（`docker-compose.devstack.yml:170`），开发机上不存在；其 `.env.devstack` 也是部署机本地私有的生产 .env 副本，不随仓库走。
+**默认路径（已落地脚本，Windows 侧尚未执行）**：基础设施跑 Windows 的独立开发栈 `deploy/devstack/docker-compose.windows.yml`（项目名 `weknora-dev`，容器前缀 `WeKnora-dev-*`，与生产 `weknora` 和 Mac `wktc` 完全隔离）。开发端口：PG **5433**、Redis **6380**、Neo4j **7475/7688**、MinIO **9000/9001**、Docreader **50051**；文件存储用 MinIO（Mac 与 Windows 看到同一份文件），不用 local 卷。
+
+Windows 侧（一次性）：
+```bash
+cp deploy/devstack/.env.windows-dev.example deploy/devstack/.env.windows-dev
+# 编辑 .env.windows-dev：全部 replace-with-* 换成开发专用密码（勿复用生产密码）
+bash deploy/devstack/devstack-windows.sh up      # 等价 docker compose -p weknora-dev ...
+bash deploy/devstack/devstack-windows.sh ps
+# Windows 防火墙对受信开发机放行 5433/6380/7475/7688/9000/9001/50051；生产端口不放行
+```
+
+Mac 侧（一次性 + 日常）：
+```bash
+cp deploy/devstack/.env.windows-remote.example .env.local
+# 编辑 .env.local：密码与 .env.windows-dev 一致；DEV_REMOTE_HOST=Windows LAN IP
+bash deploy/devstack/check-remote-dev.sh         # 只读探测端口 + 校验开发端口约定
+bash deploy/devstack/start-remote-dev.sh         # 探测通过后启动 Go app（等价 make dev-app）
+make dev-frontend                                # Vite :5173
+```
+
+`scripts/dev.sh` 在设置了 `DEV_REMOTE_HOST` 时**只加载 `.env.local`，不再先读 `.env`**——避免"地址改了、端口/凭据还连生产"。`DEV_REMOTE_HOST` 的兜底默认值里 Redis 端口已改为开发端口 6380。共用开发库前先读 B-3（默认只开一个消费队列的 App）。
+
+**备用路径（B-1）**：Windows 开发依赖未就绪、需要离线开发或做破坏性实验时，才用 `docker-compose.dev.yml` 起独立容器（后缀 `-dev`）。不要把 `deploy/devstack/` 或生产 `.env` 直接复制到开发机：现有 devstack 依赖同一 Docker 主机上的外部 Compose 网络，请用独立的开发配置。
 
 开发机前置：Docker Desktop、Git、Go 1.26、Node 22（可选 `air` 热重载）。
 
@@ -239,7 +274,6 @@ make dev-frontend   # vite :5173，代理默认指向本地 :8080
 说明：
 - `dev.sh` 会自动把 `LOCAL_STORAGE_BASE_DIR=/data/files` 改写为仓库内 `.local-data/files`（`scripts/dev.sh:501`），Mac 上无需手动建 `/data`。
 - 101 若用 MinIO 存储（看部署机 `.env` 的 `STORAGE_TYPE`），本地加 `--minio` 并配齐 `MINIO_*`；默认 `STORAGE_TYPE=local` 则不用。
-- 想省本地资源、直接复用部署机基础设施时，`dev.sh` 支持 `DEV_REMOTE_HOST=$HOST`（`scripts/dev.sh:469`）：跳过本地容器、DB/Redis/Neo4j/docreader 全走 LAN。**代价见下方「直连共享库的三条代价」，日常开发不推荐。**
 - 只改前端的省事做法不变：只跑 `npm run dev`，`VITE_DEV_PROXY_TARGET=http://$HOST:8081` 指向测试栈。代价：改后端逻辑无效。
 
 ### B-2. 导入 101 测试库的真实数据（快照，非实时）
@@ -268,7 +302,9 @@ tar xzf tc-files.tgz -C "$REPO/.local-data/files"
 
 验收：本地登录 → 目标 KB 文档数与 101 测试库一致 → 抽一篇能预览原文、能检索命中、（若搬了图谱）图谱页有数据。
 
-### B-3. 直连共享库的三条代价（选 `DEV_REMOTE_HOST` 前必读）
+### B-3. 共用开发依赖前的三项检查
+
+以下只针对开发环境；默认只开一个会执行迁移和消费任务的 App（Mac 或 Windows 二选一）。
 
 1. **迁移互踩**：本地 app `AUTO_MIGRATE=true` 且代码比测试栈新时，会直接把共享库 schema 推前进，101 上的旧代码可能立刻报错。共用期间本地设 `AUTO_MIGRATE=false`。
 2. **双 worker 抢任务**：101 的 `wktc-app` 和本地 app 消费同一个 Redis 队列。要么停 `wktc-app`，要么本地不启 worker。
@@ -276,13 +312,15 @@ tar xzf tc-files.tgz -C "$REPO/.local-data/files"
 
 ### B-4. 与 101 测试栈的分工
 
-- 本地环境：日常开发、破坏性实验、删数据演练（如清理数据源残留）。
-- 101 测试栈：对外可访问的联调环境，走流程 A（改文件 + `docker restart wktc-app`）。
-- 两边数据独立后，「先在本地演练 → 确认清单 → 再到测试/生产执行」成为默认顺序。
+- 日常开发：在 Mac 或 Windows 改代码，优先使用 Windows 上的开发依赖。
+- 本地独立环境：用于离线、破坏性实验和删数据演练；现有 `wktc` 联调自测仍见流程 A。
+- 发布前先在开发环境验证；不拿生产数据面作为日常开发依赖。
 
 ---
 
-## 6. 流程 C：发布到生产
+## 6. 流程 C：从 Mac 发布到 Windows 生产
+
+发布的是代码镜像，不会把测试设置或数据一并上线。确需更新生产设置时，单独记录、修改并验证该项；不拿测试配置或数据整套覆盖生产。
 
 > **首选走 UI 面板**：左下角账号菜单 →「发布」（仅 system admin 可见）→ 选构建 → 发布。
 > 面板自动完成 pull / 备份 / 改 digest / 重建 / 健康检查，失败自动回滚。
@@ -416,7 +454,7 @@ docker compose up -d app
 
 ### 局域网连接
 
-两个端口都已发布到 `0.0.0.0`，同网段任意机器可直连。
+下方是原有端口用法，实际可达范围取决于部署机绑定地址及 Windows 防火墙。默认开发只连开发端口；生产数据库不为日常开发放行。
 
 ```bash
 # 生产

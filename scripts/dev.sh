@@ -103,6 +103,19 @@ _source_env_file() {
 }
 
 load_env_files() {
+    # 远程开发模式：只加载 .env.local（来自 deploy/devstack/.env.windows-remote.example），
+    # 不先 source 可能携带生产端口/凭据的 .env，避免"地址改了、端口还连生产"。
+    if [ -n "${DEV_REMOTE_HOST:-}" ] || [ -n "${WEKNORA_REMOTE_ENV_FILE:-}" ]; then
+        local remote_env="${WEKNORA_REMOTE_ENV_FILE:-.env.local}"
+        if [ -f "$remote_env" ]; then
+            log_info "远程开发模式: 仅加载 $remote_env（不读取 .env）"
+            _source_env_file "$remote_env" || return 1
+            return 0
+        fi
+        log_error "远程开发模式需要 $remote_env（模板: deploy/devstack/.env.windows-remote.example）"
+        return 1
+    fi
+
     if [ -f ".env" ]; then
         _source_env_file .env || return 1
     else
@@ -468,8 +481,10 @@ start_app() {
     # 远程开发模式（DEV_REMOTE_HOST 或 .env.local 已设地址）则保留 .env/.env.local 中的值
     if [ -n "${DEV_REMOTE_HOST:-}" ]; then
         log_info "远程开发模式: 基础设施 → ${DEV_REMOTE_HOST}"
+        # .env.local 已显式给出全部开发端点/凭据；这里的默认值只兜底缺项，
+        # 且 Redis 用开发端口 6380（生产是 6379），不会覆盖已设置的值。
         export DB_HOST="${DB_HOST:-$DEV_REMOTE_HOST}"
-        export REDIS_ADDR="${REDIS_ADDR:-$DEV_REMOTE_HOST:6379}"
+        export REDIS_ADDR="${REDIS_ADDR:-$DEV_REMOTE_HOST:6380}"
         export DOCREADER_ADDR="${DOCREADER_ADDR:-$DEV_REMOTE_HOST:50051}"
         export MINIO_ENDPOINT="${MINIO_ENDPOINT:-$DEV_REMOTE_HOST:9000}"
         export MILVUS_ADDRESS="${MILVUS_ADDRESS:-$DEV_REMOTE_HOST:19530}"

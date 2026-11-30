@@ -2,6 +2,8 @@
 .*
 # 但不忽略特定隐藏文件和目录
 !.env.example
+!deploy/devstack/.env.windows-dev.example
+!deploy/devstack/.env.windows-remote.example
 !.gitignore
 !.github/
 

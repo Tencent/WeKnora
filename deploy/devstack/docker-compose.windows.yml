@@ -1,0 +1,117 @@
+# Windows 开发依赖栈：独立于生产 Compose 和 Mac 本地 dev。
+# 在 Windows 仓库根执行：
+#   docker compose -p weknora-dev -f deploy/devstack/docker-compose.windows.yml --env-file deploy/devstack/.env.windows-dev up -d
+# 不要把生产 .env、生产网络或生产端口写进本文件。
+name: weknora-dev
+
+services:
+  postgres:
+    image: paradedb/paradedb:v0.25.11-pg17
+    container_name: WeKnora-dev-postgres
+    environment:
+      POSTGRES_USER: weknora
+      POSTGRES_PASSWORD: ${DEV_DB_PASSWORD:?set DEV_DB_PASSWORD in deploy/devstack/.env.windows-dev}
+      POSTGRES_DB: weknora
+      POSTGRES_INITDB_ARGS: "--data-checksums"
+    ports:
+      - "${DEV_BIND_IP:-0.0.0.0}:5433:5432"
+    volumes:
+      - weknora-dev-postgres:/var/lib/postgresql/data
+    networks: [dev]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U weknora -d weknora"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  redis:
+    image: redis:7.0-alpine
+    container_name: WeKnora-dev-redis
+    command: ["sh", "-c", "exec redis-server --requirepass \"$${DEV_REDIS_PASSWORD}\" --appendonly yes"]
+    environment:
+      DEV_REDIS_PASSWORD: ${DEV_REDIS_PASSWORD:?set DEV_REDIS_PASSWORD in deploy/devstack/.env.windows-dev}
+    ports:
+      - "${DEV_BIND_IP:-0.0.0.0}:6380:6379"
+    volumes:
+      - weknora-dev-redis:/data
+    networks: [dev]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$${DEV_REDIS_PASSWORD}\" ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  neo4j:
+    image: neo4j:2025.10.1
+    container_name: WeKnora-dev-neo4j
+    environment:
+      NEO4J_AUTH: "neo4j/${DEV_NEO4J_PASSWORD:?set DEV_NEO4J_PASSWORD in deploy/devstack/.env.windows-dev}"
+      NEO4J_server_memory_heap_max__size: 1G
+      NEO4J_server_memory_pagecache_size: 512M
+      NEO4J_PLUGINS: '["apoc"]'
+    ports:
+      - "${DEV_BIND_IP:-0.0.0.0}:7475:7474"
+      - "${DEV_BIND_IP:-0.0.0.0}:7688:7687"
+    volumes:
+      - weknora-dev-neo4j:/data
+    networks: [dev]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:7474 || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+    restart: unless-stopped
+
+  minio:
+    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z
+    container_name: WeKnora-dev-minio
+    command: server --console-address ":9001" /data
+    environment:
+      MINIO_ROOT_USER: ${DEV_MINIO_ACCESS_KEY:?set DEV_MINIO_ACCESS_KEY in deploy/devstack/.env.windows-dev}
+      MINIO_ROOT_PASSWORD: ${DEV_MINIO_SECRET_KEY:?set DEV_MINIO_SECRET_KEY in deploy/devstack/.env.windows-dev}
+    ports:
+      - "${DEV_BIND_IP:-0.0.0.0}:9000:9000"
+      - "${DEV_BIND_IP:-0.0.0.0}:9001:9001"
+    volumes:
+      - weknora-dev-minio:/data
+    networks: [dev]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  docreader:
+    image: wechatopenai/weknora-docreader:${DEV_WEKNORA_VERSION:-v0.9.0}
+    container_name: WeKnora-dev-docreader
+    ports:
+      - "${DEV_BIND_IP:-0.0.0.0}:50051:50051"
+    environment:
+      TZ: Asia/Shanghai
+      LOG_LEVEL: ${LOG_LEVEL:-warn}
+      DOCREADER_IMAGE_OUTPUT_DIR: /tmp/docreader
+      MAX_FILE_SIZE_MB: ${MAX_FILE_SIZE_MB:-50}
+      SSRF_WHITELIST: ${DEV_SSRF_WHITELIST:-172.20.19.101}
+    volumes:
+      - weknora-dev-docreader:/tmp/docreader
+    networks: [dev]
+    healthcheck:
+      test: ["CMD", "grpc_health_probe", "-addr=localhost:50051"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
+networks:
+  dev:
+    name: weknora-dev-net
+
+volumes:
+  weknora-dev-postgres:
+  weknora-dev-redis:
+  weknora-dev-neo4j:
+  weknora-dev-minio:
+  weknora-dev-docreader:
