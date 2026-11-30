@@ -92,6 +92,7 @@
         :agent-image-upload-enabled="config.agent_image_upload_enabled === true"
         :use-session-header-title="useSessionHeaderTitle"
         :host-context="hostContext"
+        :host-open-query="hostOpenQuery"
         @session-title="handleSessionTitle"
         @messages-state="handleMessagesState"
       />
@@ -127,6 +128,7 @@ const {
   awaitingToken,
   bootstrapping,
   hostContext,
+  hostOpenQuery,
   startNewSession,
   retryBootstrap,
   sessionHistory,

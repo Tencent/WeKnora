@@ -54,6 +54,7 @@ function setup(t: TestContext, framed = false) {
       getEmbedMessageList: (...args: any[]) => { loads.push(args); return load(...args) },
       getOrCreateEmbedVisitorId: () => 'visitor', isEmbedSessionToken: api.isEmbedSessionToken,
       onEmbedHostContext: () => () => {}, onEmbedHostLocale: () => () => {}, onEmbedHostToken: api.onEmbedHostToken,
+      onEmbedHostOpenWithQuery: () => () => {},
       parseEmbedTokenFromLocation: () => '', postEmbedBootstrapRequest() {}, postEmbedReady() {},
     },
   })
