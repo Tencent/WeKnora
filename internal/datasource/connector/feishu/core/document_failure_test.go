@@ -42,7 +42,8 @@ func TestDocumentPermissionRefusalKeepsSiblingsAndDoesNotRepeatUnchangedDocument
 		t.Run(code, func(t *testing.T) {
 			ops := &deferralTestOps{nodes: []string{"bad", "good"}}
 			h := &documentFailureHandler{failure: &datasource.DocumentFailureError{Code: code}}
-			next, err := runSync(context.Background(), &Client{}, &types.DataSourceConfig{}, []string{"root"}, nil, h, ops)
+			next, err := runSync(context.Background(), &Client{}, &types.DataSourceConfig{},
+				[]string{"root"}, nil, h, ops)
 			require.NoError(t, err)
 			require.Len(t, h.items, 1)
 			require.Equal(t, "good", h.items[0].ExternalID)
@@ -51,7 +52,8 @@ func TestDocumentPermissionRefusalKeepsSiblingsAndDoesNotRepeatUnchangedDocument
 			_, err = runSync(context.Background(), &Client{}, &types.DataSourceConfig{},
 				[]string{"root"}, next, &documentFailureHandler{}, restarted)
 			require.NoError(t, err)
-			require.Empty(t, restarted.fetched, "neither refused unchanged document nor accepted sibling is fetched again")
+			require.Empty(t, restarted.fetched,
+				"neither refused unchanged document nor accepted sibling is fetched again")
 			plan, err := prepareDocumentPlan(context.Background(), next, []string{"root"}, &documentFailureHandler{})
 			require.NoError(t, err)
 			require.True(t, plan.exhausted("bad", "new"))
