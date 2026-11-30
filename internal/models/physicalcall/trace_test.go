@@ -73,7 +73,7 @@ func send(t *testing.T, client *http.Client, ctx context.Context, url string) ([
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	return io.ReadAll(resp.Body)
 }
 
@@ -256,7 +256,7 @@ func TestPhysicalCallHeadersAreRecordedBeforeResponseConsumption(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if len(recorder.headers) != 1 || recorder.headers[0].ProviderRequestID != "provider-before-consumption" || len(recorder.finished) != 0 {
 		t.Fatal("headers/Provider ID not durable before body consumption")
 	}

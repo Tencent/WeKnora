@@ -33,7 +33,7 @@ func TestPhysicalModelLedgerPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer pool.Close()
+	defer func() { _ = pool.Close() }()
 	pool.SetMaxOpenConns(1)
 	var database string
 	if err := pool.QueryRow("SELECT current_database()").Scan(&database); err != nil {

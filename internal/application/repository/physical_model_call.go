@@ -47,7 +47,9 @@ func (r *physicalModelRecorder) RequestWritten(ctx context.Context, id string, a
 	if r.db == nil || r.owner == "" {
 		return physicalcall.ErrLedgerUnavailable
 	}
-	result := r.db.WithContext(ctx).Exec(`UPDATE physical_model_calls SET request_written_at=CASE WHEN ?='' THEN COALESCE(request_written_at,?) ELSE request_written_at END,request_write_error_class=NULLIF(?,'') WHERE physical_call_id=? AND owner_instance_id=?`, class, at, class, id, r.owner)
+	result := r.db.WithContext(ctx).Exec(`UPDATE physical_model_calls SET
+ request_written_at=CASE WHEN ?='' THEN COALESCE(request_written_at,?) ELSE request_written_at END,
+ request_write_error_class=NULLIF(?,'') WHERE physical_call_id=? AND owner_instance_id=?`, class, at, class, id, r.owner)
 	if result.Error != nil {
 		return result.Error
 	}

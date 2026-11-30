@@ -68,7 +68,7 @@ func (c *checkpointProviderChat) Chat(ctx context.Context, messages []chat.Messa
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return nil, err
@@ -150,7 +150,7 @@ func TestWikiPageCheckpointProcessChild(t *testing.T) {
 		addr := os.Getenv("WIKI_CHECKPOINT_REDIS_ADDR")
 		require.True(t, strings.HasPrefix(addr, "127.0.0.1:"))
 		rc := redis.NewClient(&redis.Options{Addr: addr, DB: 14})
-		defer rc.Close()
+		defer func() { _ = rc.Close() }()
 		done := make(chan error, 1)
 		worker := asynq.NewServer(asynq.RedisClientOpt{Addr: addr, DB: 14}, asynq.Config{Concurrency: 1, Queues: map[string]int{queue: 1}, ShutdownTimeout: 5 * time.Second, DelayedTaskCheckInterval: time.Second, RetryDelayFunc: func(int, error, *asynq.Task) time.Duration { return time.Second }})
 		require.NoError(t, worker.Start(asynq.HandlerFunc(func(ctx context.Context, _ *asynq.Task) error {
@@ -198,7 +198,7 @@ func TestWikiPageCheckpointPostgresAsynqProcessRestart(t *testing.T) {
 	u.Path = "/" + databaseName
 	queue := "wiki-checkpoint-crash-" + uuid.NewString()
 	client := asynq.NewClient(asynq.RedisClientOpt{Addr: addr, DB: 14})
-	defer client.Close()
+	defer func() { _ = client.Close() }()
 	job, err := client.Enqueue(asynq.NewTask("synthetic:wiki-checkpoint-crash", []byte(`{}`)), asynq.Queue(queue), asynq.MaxRetry(1), asynq.Retention(time.Minute))
 	require.NoError(t, err)
 	runChild := func(crash string) error {
@@ -230,7 +230,7 @@ func TestWikiPageCheckpointPostgresAsynqProcessRestart(t *testing.T) {
 	require.NoError(t, f.DB.Raw("SELECT state FROM wiki_generation_checkpoints").Scan(&state).Error)
 	require.Equal(t, "persisted", state)
 	inspector := asynq.NewInspector(asynq.RedisClientOpt{Addr: addr, DB: 14})
-	defer inspector.Close()
+	defer func() { _ = inspector.Close() }()
 	info, err := inspector.GetTaskInfo(queue, job.ID)
 	require.NoError(t, err)
 	require.Equal(t, asynq.TaskStateCompleted, info.State)
@@ -492,11 +492,11 @@ func TestWikiPageCheckpointPostgresAsynqDuplicates(t *testing.T) {
 	}
 	require.True(t, strings.HasPrefix(addr, "127.0.0.1:"))
 	redisClient := redis.NewClient(&redis.Options{Addr: addr, DB: 14})
-	defer redisClient.Close()
+	defer func() { _ = redisClient.Close() }()
 	require.NoError(t, redisClient.Ping(context.Background()).Err())
 	queue := "wiki-checkpoint-" + uuid.NewString()
 	client := asynq.NewClient(asynq.RedisClientOpt{Addr: addr, DB: 14})
-	defer client.Close()
+	defer func() { _ = client.Close() }()
 	var calls atomic.Int64
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.Copy(io.Discard, r.Body)
