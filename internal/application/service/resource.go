@@ -429,7 +429,9 @@ func derivedGrantToken(resourceID string, ttl time.Duration) (string, time.Time,
 	}
 	windowStart := time.Now().UTC().Truncate(window)
 	mac := hmac.New(sha256.New, key)
-	fmt.Fprintf(mac, "resource_grant:v1:%s:%d", resourceID, windowStart.Unix())
+	// Different lifetimes can share a window start, and subsecond windows can
+	// share a Unix second. Neither may reuse the other window's access token.
+	fmt.Fprintf(mac, "resource_grant:v2:%s:%d:%d:%d", resourceID, ttl, windowStart.Unix(), windowStart.Nanosecond())
 	token := base64.RawURLEncoding.EncodeToString(mac.Sum(nil)[:16])
 	return token, windowStart.Add(ttl), true
 }

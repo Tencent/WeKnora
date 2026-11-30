@@ -118,6 +118,8 @@ services:
       # 存储后端公网可达（如 MINIO_ENDPOINT 设为公网），或设本变量走 <APP_EXTERNAL_URL>/r/<token>（需 nginx 代理 /r/）。
       # 默认 MinIO 内网部署 / local 后端需设本变量。
       # - APP_EXTERNAL_URL=${APP_EXTERNAL_URL:-}
+      # 资源短链有效期（Go duration，默认 2h）。
+      - WEKNORA_RESOURCE_GRANT_TTL=${WEKNORA_RESOURCE_GRANT_TTL:-2h}
       # 前端外部 origin，用于邀请链接等绝对 URL（留空走 host-relative）
       - FRONTEND_BASE_URL=${FRONTEND_BASE_URL:-}
       # ========== 对象存储 - 腾讯云 COS ==========
