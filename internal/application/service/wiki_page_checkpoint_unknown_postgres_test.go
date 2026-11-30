@@ -190,7 +190,10 @@ func TestWikiPageCheckpointPostgresTransientPersistence(t *testing.T) {
  content='Synthetic genuinely updated source facts' WHERE knowledge_id='public-two-doc'`).Error)
 			// Use the normal source-selection workflow, which excludes stale
 			// page provenance before regenerating from verified current inputs.
+			t.Setenv("KNOWHUB_WIKI_DOCUMENT_SELECTION", "true")
 			t.Setenv("KNOWHUB_WIKI_DOCUMENT_SELECTION_KBS", "public-two")
+			t.Setenv("KNOWHUB_WIKI_DOCUMENT_SELECTION_ACTIVE_FILE", "")
+			require.True(t, repository.WikiDocumentSelectionForKB("public-two"))
 			updated, selection, err := repository.BeginWikiDocumentGeneration(fixture.Web("A", 1), repo, "public-two")
 			require.NoError(t, err)
 			require.Equal(t, 1, selection.IsolatedPages)
