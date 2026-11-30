@@ -77,6 +77,9 @@ func withWikiPhysicalOperation(ctx context.Context, purpose, kb string, stable, 
 	}
 	metadata.TaskID, _ = asynq.GetTaskID(ctx)
 	metadata.SourceRevision, metadata.SourceContentHash, _ = repository.WikiPhysicalSourceFingerprints(ctx, documents)
+	if revision, content, ok := repository.WikiPhysicalSourceFingerprints(ctx, nil); ok {
+		metadata.SourceSetFingerprint = physicalDigest([]string{revision, content})
+	}
 	if purpose == "page_modify" && len(stable) >= 2 {
 		metadata.WikiPageSlug, metadata.WikiPageID = stable[0], stable[1]
 	}

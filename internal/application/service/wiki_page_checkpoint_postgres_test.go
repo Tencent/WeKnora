@@ -392,7 +392,7 @@ func TestWikiPageCheckpointPostgresPageFailureRecovery(t *testing.T) {
 }
 
 func TestWikiPageCheckpointPostgresChangedInputs(t *testing.T) {
-	for _, variant := range []string{"source_revision", "model_config", "context_instructions", "source_disabled", "prompt_version_key"} {
+	for _, variant := range []string{"source_revision", "source_set_changed", "other_source_revision", "model_config", "context_instructions", "source_disabled", "source_access_revoked", "prompt_version_key"} {
 		t.Run(variant, func(t *testing.T) {
 			f := wikiCheckpointFixture(t)
 			var calls atomic.Int64
@@ -404,6 +404,13 @@ func TestWikiPageCheckpointPostgresChangedInputs(t *testing.T) {
 			defer server.Close()
 			svc, model := checkpointTestComposition(f.DB, server)
 			repo := svc.wikiService.(*wikiPageService).repo
+			addOtherSource := func() {
+				require.NoError(t, f.DB.Exec("INSERT INTO knowledges(id,tenant_id,knowledge_base_id,type,title,source,file_name,parse_status,enable_status,channel) VALUES('checkpoint-other-source',1,'public-two','file','Synthetic other source','synthetic-local','other.txt','completed','enabled','web')").Error)
+				require.NoError(t, f.DB.Exec("INSERT INTO chunks(id,tenant_id,knowledge_base_id,knowledge_id,content,chunk_type,content_revision,is_enabled,chunk_index,start_at,end_at) VALUES('checkpoint-other-chunk',1,'public-two','checkpoint-other-source','Synthetic other source text','text',1,true,0,0,100)").Error)
+			}
+			if variant == "other_source_revision" {
+				addOtherSource()
+			}
 			ctx := checkpointSourceContext(t, repo)
 			require.NoError(t, f.DB.Exec(`CREATE FUNCTION checkpoint_refuse_insert() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic insert failure'; END $$;
 CREATE TRIGGER checkpoint_refuse_insert BEFORE INSERT ON wiki_pages FOR EACH ROW EXECUTE FUNCTION checkpoint_refuse_insert()`).Error)
@@ -415,6 +422,10 @@ CREATE TRIGGER checkpoint_refuse_insert BEFORE INSERT ON wiki_pages FOR EACH ROW
 			require.NoError(t, f.DB.Exec("DROP TRIGGER checkpoint_refuse_insert ON wiki_pages; DROP FUNCTION checkpoint_refuse_insert()").Error)
 			config := &types.WikiConfig{}
 			switch variant {
+			case "source_set_changed":
+				addOtherSource()
+			case "other_source_revision":
+				require.NoError(t, f.DB.Exec("UPDATE chunks SET content='Changed other source',content_revision=content_revision+1 WHERE knowledge_id='checkpoint-other-source'").Error)
 			case "prompt_version_key":
 				var row struct {
 					CheckpointKey     string
@@ -443,8 +454,12 @@ CREATE TRIGGER checkpoint_refuse_insert BEFORE INSERT ON wiki_pages FOR EACH ROW
 				model.(*legacyGuardedChat).inner.(*usageRecordingChat).modelFingerprint = physicalModelFingerprint(metadata.model)
 			case "context_instructions":
 				config.ContentInstructions = "Use the new synthetic format."
-			case "source_disabled":
-				require.NoError(t, f.DB.Exec("UPDATE knowledges SET enable_status='disabled' WHERE id='public-two-doc'").Error)
+			case "source_disabled", "source_access_revoked":
+				if variant == "source_disabled" {
+					require.NoError(t, f.DB.Exec("UPDATE knowledges SET enable_status='disabled' WHERE id='public-two-doc'").Error)
+				} else {
+					require.NoError(t, f.DB.Create(&types.DataSource{ID: "synthetic-revoked-source", TenantID: 1, KnowledgeBaseID: "public-two", Name: "synthetic revoked source", Type: types.ConnectorTypeFeishu, Config: types.JSON(`{}`), LegacyAccessState: "revoked", Status: types.DataSourceStatusActive}).Error)
+				}
 				// Even the retained old proof cannot authorize cached publication.
 				require.Error(t, checkpointReduce(t, svc, model, ctx, "concept/checkpoint-input"))
 				require.EqualValues(t, 1, calls.Load())
@@ -654,4 +669,30 @@ CREATE TRIGGER checkpoint_factory_refuse BEFORE INSERT ON wiki_pages FOR EACH RO
 	var observed int64
 	require.NoError(t, f.DB.Table("physical_model_calls").Where("provider_request_id='synthetic-real-factory' AND persistence_status='persisted' AND input_tokens=10 AND output_tokens=3").Count(&observed).Error)
 	require.EqualValues(t, 1, observed, "the real DB model service, factory, shared SSRF/safety/HTTP route and page recovery must share one physical receipt")
+}
+
+func TestWikiPageCheckpointPostgresGuardedPostprocess(t *testing.T) {
+	f := wikiCheckpointFixture(t)
+	var calls atomic.Int64
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		calls.Add(1)
+		_, _ = io.WriteString(w, `{"content":"SUMMARY: Synthetic summary\n\ngenerated synthetic response","finish_reason":"stop","usage":{"prompt_tokens":10,"completion_tokens":3}}`)
+	}))
+	defer provider.Close()
+	svc, model := checkpointTestComposition(f.DB, provider)
+	pages := svc.wikiService.(*wikiPageService)
+	ctx := checkpointSourceContext(t, pages.repo)
+	require.NoError(t, pages.repo.Create(ctx, &types.WikiPage{ID: "synthetic-linked-page", TenantID: 1, KnowledgeBaseID: "public-two", Slug: "concept/linked", Title: "Linked title", Content: "Current source-backed linked page", PageType: types.WikiPageTypeConcept, Status: types.WikiPageStatusPublished, SourceRefs: types.StringArray{"public-two-doc"}, Version: 1}))
+	require.NoError(t, checkpointReduce(t, svc, model, ctx, "concept/checkpoint-postprocess"))
+	page, err := pages.GetPageBySlug(ctx, "public-two", "concept/checkpoint-postprocess")
+	require.NoError(t, err)
+	page.Content += "\n\n[[concept/linked]]"
+	require.NoError(t, pages.UpdateAutoLinkedContent(repository.WithWikiRecoveryPostprocess(ctx), page))
+	fresh := checkpointSourceContext(t, pages.repo)
+	require.NoError(t, checkpointReduce(t, svc, model, fresh, "concept/checkpoint-postprocess"))
+	require.EqualValues(t, 1, calls.Load(), "guarded postprocessing must not turn an already applied contribution into a new model request")
+	kept, err := pages.GetPageBySlug(fresh, "public-two", "concept/checkpoint-postprocess")
+	require.NoError(t, err)
+	require.Contains(t, kept.Content, "[[concept/linked]]")
 }

@@ -29,6 +29,7 @@ type WikiCheckpointInput struct {
 	DocumentIDs            []string
 	SourceRevision         string
 	SourceContentHash      string
+	SourceSetFingerprint   string
 	PageSlug               string
 	PageID                 string
 	PageRevision           int
@@ -109,7 +110,8 @@ func wikiCheckpointSourceReady(ctx context.Context, repo interfaces.WikiPageRepo
 		return false
 	}
 	revision, content, ok := WikiPhysicalSourceFingerprints(ctx, input.DocumentIDs)
-	return ok && revision == input.SourceRevision && content == input.SourceContentHash && WikiModelCheckpointReady(ctx, repo, kb, digest)
+	fullRevision, fullContent, fullOK := WikiPhysicalSourceFingerprints(ctx, nil)
+	return ok && fullOK && len(input.SourceSetFingerprint) == 64 && wikiDigest([]string{fullRevision, fullContent}) == input.SourceSetFingerprint && revision == input.SourceRevision && content == input.SourceContentHash && WikiModelCheckpointReady(ctx, repo, kb, digest)
 }
 
 // BeginWikiCheckpoint is safe only with the original fresh source proof. It does

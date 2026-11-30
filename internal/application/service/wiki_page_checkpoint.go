@@ -116,18 +116,27 @@ func (s *wikiIngestService) beginWikiPageCheckpoint(ctx context.Context, model c
 	}
 	contextData := make(map[string]string, len(data))
 	for key, value := range data {
-		if key != "ExistingContent" {
+		switch key {
+		case "ExistingContent", "PageTitle", "PageType", "PageAliases", "AvailableSlugs":
+			// Completion acknowledgement binds the full committed page etag
+			// instead. These fields may be produced by this very contribution
+			// or its guarded postprocessing; feeding them back into its identity
+			// would regenerate already applied work. This key NEVER restores
+			// cached text: that path still binds the complete context, request
+			// and original page snapshot below in WikiCheckpointInput.
+		default:
 			contextData[key] = value
 		}
 	}
 	input := repository.WikiCheckpointInput{
 		TenantID: metadata.TenantID, KnowledgeBaseID: metadata.KnowledgeBaseID, DocumentIDs: metadata.DocumentIDs,
 		SourceRevision: metadata.SourceRevision, SourceContentHash: metadata.SourceContentHash,
-		PageSlug: page.slug, PageID: page.id, PageRevision: page.version, PageETag: page.etag, PageEditSource: page.editSource,
+		SourceSetFingerprint: metadata.SourceSetFingerprint,
+		PageSlug:             page.slug, PageID: page.id, PageRevision: page.version, PageETag: page.etag, PageEditSource: page.editSource,
 		ModelID: model.GetModelID(), ModelConfigFingerprint: fingerprint, PromptVersion: metadata.PromptVersion,
 		ContextHash: metadata.ContextHash, RequestHash: physicalDigest([]any{clean, opts}),
 	}
-	input.ApplicationKey = physicalDigest([]any{"wiki-page-application-v1", input.TenantID, input.KnowledgeBaseID, input.DocumentIDs, input.SourceRevision, input.SourceContentHash, input.PageSlug, input.ModelID, input.ModelConfigFingerprint, input.PromptVersion, contextData})
+	input.ApplicationKey = physicalDigest([]any{"wiki-page-application-v2", input.TenantID, input.KnowledgeBaseID, input.DocumentIDs, input.SourceRevision, input.SourceContentHash, input.SourceSetFingerprint, input.PageSlug, input.ModelID, input.ModelConfigFingerprint, input.PromptVersion, contextData})
 	completed, err := repository.WikiCheckpointAlreadyPersisted(ctx, pages.repo, input)
 	if err != nil {
 		return nil, nil, err

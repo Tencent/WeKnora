@@ -32,6 +32,7 @@ type Metadata struct {
 	WikiPageSlug           string   `json:"wiki_page_slug,omitempty"`
 	SourceRevision         string   `json:"source_revision,omitempty"`
 	SourceContentHash      string   `json:"source_content_hash,omitempty"`
+	SourceSetFingerprint   string   `json:"source_set_fingerprint,omitempty"`
 	PromptHash             string   `json:"prompt_hash"`
 	ContextHash            string   `json:"context_hash"`
 	ModelID                string   `json:"model_id"`
