@@ -11600,6 +11600,12 @@ definitions:
       db_version:
         type: string
         x-agent: true
+      deploy_env:
+        description: |-
+          DeployEnv 标识当前部署环境（production / devstack），由 compose 注入的
+          WEKNORA_DEPLOY_ENV 决定。前端据此决定展示"发布"还是"更新"面板。
+        type: string
+        x-agent: true
       docreader_commit_id:
         type: string
         x-agent: true
