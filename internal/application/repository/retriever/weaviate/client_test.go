@@ -6,10 +6,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/Tencent/WeKnora/internal/utils"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	pb "github.com/weaviate/weaviate/grpc/generated/protocol/v1"
@@ -235,6 +237,80 @@ func TestNewClientRefusesAnUnreachableGRPCAddress(t *testing.T) {
 	t.Run("both answer", func(t *testing.T) {
 		client, err := NewClient(context.Background(), ClientConfig{
 			Host: fake.restAddress, GrpcAddress: fake.grpcAddress,
+		})
+		require.NoError(t, err)
+		require.NoError(t, client.Close())
+	})
+}
+
+// Addresses users supply go through the SSRF policy on every connection and
+// every redirect, not only in the check before connecting.
+func TestGuardedClientEnforcesTheSSRFPolicy(t *testing.T) {
+	t.Run("refuses a blocked REST address", func(t *testing.T) {
+		fake := &fakeWeaviate{}
+		fake.start(t)
+		_, err := NewClient(context.Background(), ClientConfig{
+			Host: fake.restAddress, GrpcAddress: fake.grpcAddress, Guarded: true,
+		})
+		require.Error(t, err)
+		fake.mu.Lock()
+		defer fake.mu.Unlock()
+		assert.Empty(t, fake.restHeaders, "the request must not reach a blocked address")
+	})
+
+	t.Run("refuses a redirect to a blocked address", func(t *testing.T) {
+		utils.SetSSRFWhitelistFromRaw("127.0.0.1")
+		t.Cleanup(func() { utils.SetSSRFWhitelistFromRaw("") })
+		redirecting := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, "http://169.254.169.254/v1/meta", http.StatusFound)
+		}))
+		defer redirecting.Close()
+
+		_, err := NewClient(context.Background(), ClientConfig{
+			Host: strings.TrimPrefix(redirecting.URL, "http://"), GrpcAddress: "127.0.0.1:1", Guarded: true,
+		})
+		require.ErrorContains(t, err, "redirect blocked")
+	})
+
+	t.Run("refuses a blocked gRPC address", func(t *testing.T) {
+		utils.SetSSRFWhitelistFromRaw("127.0.0.1")
+		t.Cleanup(func() { utils.SetSSRFWhitelistFromRaw("") })
+		fake := &fakeWeaviate{}
+		fake.start(t)
+		// gRPC resolves names before dialing, so the dialer sees addresses:
+		// ::1 is loopback and not whitelisted. Anything that listens there
+		// records whether the client got through.
+		blocked, err := net.Listen("tcp", "[::1]:0")
+		if err != nil {
+			t.Skipf("no IPv6 loopback: %v", err)
+		}
+		defer func() { _ = blocked.Close() }()
+		var reached atomic.Bool
+		go func() {
+			for {
+				conn, err := blocked.Accept()
+				if err != nil {
+					return
+				}
+				reached.Store(true)
+				_ = conn.Close()
+			}
+		}()
+
+		_, err = NewClient(context.Background(), ClientConfig{
+			Host: fake.restAddress, GrpcAddress: blocked.Addr().String(), Guarded: true,
+		})
+		require.ErrorIs(t, err, ErrGRPCUnavailable)
+		assert.False(t, reached.Load(), "the dialer must refuse the address before connecting")
+	})
+
+	t.Run("connects to an allowed address", func(t *testing.T) {
+		utils.SetSSRFWhitelistFromRaw("127.0.0.1")
+		t.Cleanup(func() { utils.SetSSRFWhitelistFromRaw("") })
+		fake := &fakeWeaviate{}
+		fake.start(t)
+		client, err := NewClient(context.Background(), ClientConfig{
+			Host: fake.restAddress, GrpcAddress: fake.grpcAddress, Guarded: true,
 		})
 		require.NoError(t, err)
 		require.NoError(t, client.Close())

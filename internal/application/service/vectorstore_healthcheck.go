@@ -263,14 +263,11 @@ func testWeaviateConnection(ctx context.Context, config types.ConnectionConfig) 
 		scheme = "http"
 	}
 
-	// The v6 client builds its own HTTP and gRPC transports, so the SSRF-safe
-	// HTTP client this test used to inject cannot be passed in any more. Apply
-	// the same whitelist-first policy before dialing instead: env and saved
-	// stores reach this test without validateAndTestConnection, and a saved
-	// store's DNS may have changed since it was created.
-	// This is weaker than the injected client was: it checks the address once,
-	// not each request, so it does not stop the server from redirecting a
-	// request elsewhere. Closing that needs the SDK to accept an HTTP client.
+	// Env and saved stores reach this test without validateAndTestConnection,
+	// so check both addresses here first: a refusal names the address at
+	// fault. The guarded client below then applies the same policy to every
+	// connection and redirect, which catches DNS that changed after the check
+	// and a server that redirects a request elsewhere.
 	if err := validateConnectionAddrSSRF(types.WeaviateRetrieverEngineType, types.ConnectionConfig{
 		Host:        host,
 		GrpcAddress: grpcAddress,
@@ -285,6 +282,7 @@ func testWeaviateConnection(ctx context.Context, config types.ConnectionConfig) 
 		GrpcAddress: grpcAddress,
 		Scheme:      scheme,
 		APIKey:      config.APIKey,
+		Guarded:     true,
 	})
 	if err != nil {
 		logger.Warnf(ctx, "Weaviate connection test failed: %v", err)

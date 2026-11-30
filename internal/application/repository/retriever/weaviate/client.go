@@ -10,8 +10,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/utils"
 	"github.com/weaviate/weaviate-go-client/v6"
 	"github.com/weaviate/weaviate-go-client/v6/query"
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -71,6 +73,11 @@ type ClientConfig struct {
 	Scheme string
 	// APIKey enables API key authentication when non-empty.
 	APIKey string
+	// Guarded sends REST and gRPC through WeKnora's SSRF-safe dialer, and
+	// checks every REST redirect against the same policy. Set it for addresses
+	// users supply; the address from the environment is usually on the
+	// internal network the policy refuses.
+	Guarded bool
 }
 
 // NewClient connects to Weaviate. The SDK reads /v1/meta before returning, so
@@ -182,7 +189,29 @@ func clientOptions(cfg ClientConfig) ([]weaviate.Option, error) {
 	if apiKey := strings.TrimSpace(cfg.APIKey); apiKey != "" {
 		options = append(options, weaviate.WithAPIKey(apiKey))
 	}
+	if cfg.Guarded {
+		options = append(options, guardedTransportOptions()...)
+	}
 	return options, nil
+}
+
+// guardedTransportOptions route the client through the SSRF policy. Checking
+// the address once before connecting is not enough: DNS can change between
+// the check and the dial, and the server can redirect a REST request
+// elsewhere. The dialers check each connection and the redirect policy checks
+// each hop.
+func guardedTransportOptions() []weaviate.Option {
+	return []weaviate.Option{
+		weaviate.WithHTTPClientFunc(func(c *http.Client) {
+			*c = *utils.NewSSRFSafeHTTPClient(utils.DefaultSSRFSafeHTTPClientConfig())
+			// The SDK bounds each request with its own deadline; the default
+			// 30s client timeout would cut a long schema change short.
+			c.Timeout = 0
+		}),
+		weaviate.WithGRPCDialOptions([]grpc.DialOption{
+			grpc.WithContextDialer(utils.SSRFSafeGRPCDialer),
+		}),
+	}
 }
 
 // resolveAddresses turns cfg into the scheme, hosts and ports the client

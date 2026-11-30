@@ -301,7 +301,8 @@ func createWeaviateEngine(ctx context.Context, store types.VectorStore) (interfa
 
 	// The factory uses APIKey directly, unlike the env path (which checks
 	// WEAVIATE_AUTH_ENABLED) — if a user provides it, they intend to use it.
-	// Both addresses were checked by validateRuntimeVectorStoreAddresses.
+	// Both addresses were checked by validateRuntimeVectorStoreAddresses; the
+	// guarded client keeps checking each connection and redirect.
 	ctx, cancel := context.WithTimeout(ctx, weaviateConnectTimeout)
 	defer cancel()
 	client, err := weaviateRepo.NewClient(ctx, weaviateRepo.ClientConfig{
@@ -309,6 +310,7 @@ func createWeaviateEngine(ctx context.Context, store types.VectorStore) (interfa
 		GrpcAddress: grpcAddress,
 		Scheme:      scheme,
 		APIKey:      cc.APIKey,
+		Guarded:     true,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("create weaviate client: %w", err)
