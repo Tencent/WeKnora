@@ -122,13 +122,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, toRef, watch } from 'vue'
+import { computed, onMounted, ref, toRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   ensureEmbedMessageSuggestions,
   getEmbedMessageSuggestions,
   getEmbedSuggestedQuestions,
-  onEmbedHostOpenWithQuery,
   recordEmbedMessageSuggestionEvent,
   type SuggestedQuestion,
 } from '@/api/embed'
@@ -168,6 +167,7 @@ const props = defineProps<{
   agentImageUploadEnabled?: boolean
   useSessionHeaderTitle?: boolean
   hostContext?: Record<string, unknown>
+  hostOpenQuery?: { query: string; seq: number } | null
 }>()
 
 const emit = defineEmits<{
@@ -393,19 +393,24 @@ const dismissFollowUps = (message: Record<string, unknown>, set: MessageSuggesti
   recordFollowUpEvent(set, 'dismiss')
 }
 
-let removeOpenQueryListener: (() => void) | null = null
+// Host open_with_query payloads are buffered by the embed bridge because this
+// component mounts asynchronously (async chunk) after the bridge reports ready.
+// Consume each buffered query exactly once, whether it arrived before mount or
+// arrives later.
+let consumedOpenQuerySeq = 0
+const consumeHostOpenQuery = (pending: { query: string; seq: number } | null | undefined) => {
+  if (!pending?.query || pending.seq <= consumedOpenQuerySeq) return
+  consumedOpenQuerySeq = pending.seq
+  if (isReplying.value) return
+  void sendMsg(pending.query, { webSearchEnabled: webSearchEnabled.value })
+}
 
 onMounted(() => {
   fetchSuggestedQuestions()
-  removeOpenQueryListener = onEmbedHostOpenWithQuery((query) => {
-    if (isReplying.value) return
-    void sendMsg(query, { webSearchEnabled: webSearchEnabled.value })
-  })
+  consumeHostOpenQuery(props.hostOpenQuery)
 })
 
-onUnmounted(() => {
-  removeOpenQueryListener?.()
-})
+watch(() => props.hostOpenQuery, (pending) => consumeHostOpenQuery(pending))
 
 watch(
   () => [props.showSuggestedQuestions, props.channelId, props.token] as const,
