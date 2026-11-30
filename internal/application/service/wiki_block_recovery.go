@@ -57,6 +57,7 @@ func (h *HousekeepingService) rearmExpiredWikiBlocks(ctx context.Context) {
 		}
 	}
 	probeCache := make(map[string]string)
+	legacyReadyCache := make(map[string]bool)
 	for _, lane := range lanes {
 		if ctx.Err() != nil {
 			return
@@ -84,11 +85,28 @@ func (h *HousekeepingService) rearmExpiredWikiBlocks(ctx context.Context) {
 				logger.Warnf(ctx, "[Housekeeping] Wiki dependency probe failed for %s: %v", lane.ScopeID, err)
 				continue
 			}
-			if block.DependencyFingerprint == "" {
-				if err = repository.RecordWikiBlockRecoveryWake(ctx, h.db, lane.TenantID, lane.ScopeID, lane.TaskType, fingerprint, true); err != nil {
-					logger.Warnf(ctx, "[Housekeeping] Wiki dependency baseline failed for %s: %v", lane.ScopeID, err)
-				}
+			if fingerprint == block.RecoveryLaneFingerprints[lane.TaskType] {
 				continue
+			}
+			if block.DependencyFingerprint == "" {
+				ready, found := legacyReadyCache[probeKey]
+				var readyErr error
+				if !found {
+					ready, readyErr = repository.WikiLegacyBlockSourcesReady(ctx, h.db, lane.TenantID, lane.ScopeID)
+					if readyErr == nil {
+						legacyReadyCache[probeKey] = ready
+					}
+				}
+				if readyErr != nil {
+					logger.Warnf(ctx, "[Housekeeping] Wiki legacy source validation failed for %s: %v", lane.ScopeID, readyErr)
+					continue
+				}
+				if !ready {
+					if err = repository.RecordWikiBlockRecoveryWake(ctx, h.db, lane.TenantID, lane.ScopeID, lane.TaskType, fingerprint, true); err != nil {
+						logger.Warnf(ctx, "[Housekeeping] Wiki dependency baseline failed for %s: %v", lane.ScopeID, err)
+					}
+					continue
+				}
 			}
 			if fingerprint == block.DependencyFingerprint || fingerprint == block.RecoveryLaneFingerprints[lane.TaskType] {
 				continue

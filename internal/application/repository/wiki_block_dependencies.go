@@ -26,6 +26,41 @@ func WikiProcessingBlockUnchanged(ctx context.Context, repo interfaces.WikiPageR
 	return err == nil && fingerprint == block.DependencyFingerprint, err
 }
 
+// A legacy block has no recorded dependency fingerprint. Independently valid
+// sources may have recovered since that old refusal, so allow one validation
+// wake instead of permanently parking ready work. This read-only hint does not
+// certify old pages or replace the consumer's fresh source/publication fences.
+func WikiLegacyBlockSourcesReady(ctx context.Context, db *gorm.DB, tenant uint64, kb string) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	ready := false
+	err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var anchor struct{ TenantID uint64 }
+		if err := tx.Table("knowledge_bases kb").Select("kb.tenant_id").Joins("JOIN tenants t ON t.id=kb.tenant_id AND t.status='active' AND t.deleted_at IS NULL").Where("kb.id=? AND kb.tenant_id=? AND kb.type='document' AND kb.is_temporary=false AND kb.deleted_at IS NULL", kb, tenant).Take(&anchor).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return nil
+			}
+			return err
+		}
+		var proof *wikiGenerationProof
+		var err error
+		if WikiDocumentSelectionForKB(kb) {
+			_, proof, err = selectWikiDocumentInputs(tx, kb, tenant)
+		} else {
+			proof, err = wikiDependencies(tx, kb)
+		}
+		if errors.Is(err, ErrWikiMCPUnverified) || errors.Is(err, types.ErrLegacySourceRestricted) || errors.Is(err, types.ErrPrivateKnowledgeBase) || errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		ready = proof != nil && proof.Tenant == tenant && proof.KB == kb && len(proof.Sources) > 0
+		return nil
+	}, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
+	return ready, err
+}
+
 // WikiBlockDependencyFingerprint is a change detector, never an authorization
 // receipt. PostgreSQL returns only hashes of relevant source fields; no source
 // bodies leave the database and no model requests run. A later consumer must
@@ -79,7 +114,7 @@ FROM resource_bindings b JOIN resources r ON r.id=b.resource_id JOIN knowledges 
 	if err != nil {
 		return "", err
 	}
-	return wikiDigest([]any{"wiki-block-dependencies-v1", tenant, kb, facts}), nil
+	return wikiDigest([]any{"wiki-block-dependencies-v1", tenant, kb, WikiDocumentSelectionForKB(kb), facts}), nil
 }
 
 // RecordWikiBlockRecoveryWake retains the original blocked operation and its

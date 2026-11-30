@@ -757,3 +757,66 @@ CREATE TRIGGER checkpoint_compare_refuse BEFORE UPDATE ON wiki_pages FOR EACH RO
 		})
 	}
 }
+
+type checkpointLaneQueue struct {
+	dispatchQueue
+	refused string
+}
+
+func (q *checkpointLaneQueue) Enqueue(task *asynq.Task, opts ...asynq.Option) (*asynq.TaskInfo, error) {
+	if task.Type() == q.refused {
+		return nil, fmt.Errorf("synthetic lane unavailable")
+	}
+	return q.dispatchQueue.Enqueue(task, opts...)
+}
+
+func TestWikiPageCheckpointPostgresLegacyBlockUpgrade(t *testing.T) {
+	for _, variant := range []string{"ready_sources", "invalid_sources", "one_lane_queue_failure"} {
+		t.Run(variant, func(t *testing.T) {
+			f := wikiCheckpointFixture(t)
+			ctx := fixture.Web("A", 1)
+			repo := repository.NewWikiPageRepository(f.DB)
+			for _, kind := range []string{types.TypeWikiIngest, types.TypeWikiFinalize} {
+				require.NoError(t, f.DB.Create(&types.TaskPendingOp{TenantID: 1, Scope: types.TaskScopeKnowledgeBase, ScopeID: "public-two", TaskType: kind, Op: "ingest", DedupKey: "synthetic-legacy-" + kind, Payload: json.RawMessage(`{"op":"ingest","knowledge_id":"public-two-doc"}`)}).Error)
+			}
+			t.Setenv("KNOWHUB_WIKI_BLOCK_DEPENDENCY_RECOVERY", "0")
+			require.NoError(t, repository.WriteWikiProcessingBlock(ctx, repo, 1, "public-two", "source_verification_required"))
+			block, err := repository.ReadWikiProcessingBlock(ctx, repo, "public-two")
+			require.NoError(t, err)
+			checkedAt := block.CheckedAt
+			block.RetryAfter = time.Now().Add(-time.Hour)
+			raw, err := json.Marshal(block)
+			require.NoError(t, err)
+			require.NoError(t, f.DB.Model(&types.TaskPendingOp{}).Where("scope='wiki_processing_state' AND scope_id='public-two'").Update("payload", raw).Error)
+			if variant == "invalid_sources" {
+				require.NoError(t, f.DB.Exec("UPDATE knowledges SET enable_status='disabled' WHERE id='public-two-doc'").Error)
+			}
+			t.Setenv("KNOWHUB_WIKI_BLOCK_DEPENDENCY_RECOVERY", "1")
+			queue := &checkpointLaneQueue{}
+			if variant == "one_lane_queue_failure" {
+				queue.refused = types.TypeWikiIngest
+			}
+			NewHousekeepingService(f.DB, nil, nil, queue).rearmExpiredWikiBlocks(ctx)
+			if variant == "invalid_sources" {
+				require.Empty(t, queue.snapshot())
+				parked, err := repository.ReadWikiProcessingBlock(ctx, repo, "public-two")
+				require.NoError(t, err)
+				require.Len(t, parked.DependencyFingerprint, 64)
+				require.True(t, checkedAt.Equal(parked.CheckedAt), "baseline recording must preserve the original refusal time")
+				require.NoError(t, f.DB.Exec("UPDATE knowledges SET enable_status='enabled' WHERE id='public-two-doc'").Error)
+			} else if variant == "one_lane_queue_failure" {
+				require.Len(t, queue.snapshot(), 1)
+				queue.refused = ""
+			}
+			for range 3 {
+				NewHousekeepingService(f.DB, nil, nil, queue).rearmExpiredWikiBlocks(ctx)
+			}
+			require.Len(t, queue.snapshot(), 2, "ready work gets one wake per lane; unchanged state must not manufacture another trigger")
+			svc := &wikiIngestService{wikiService: &wikiPageService{repo: repo}}
+			require.NoError(t, svc.wikiBlocked(ctx, "public-two"), "a recovered legacy block must reach the original consumer validation")
+			var calls int64
+			require.NoError(t, f.DB.Table("physical_model_calls").Count(&calls).Error)
+			require.Zero(t, calls, "read-only readiness hints must never call a provider")
+		})
+	}
+}
