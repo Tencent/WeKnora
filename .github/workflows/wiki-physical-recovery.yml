@@ -15,6 +15,7 @@ on:
       - 'internal/application/repository/wiki_processing_state.go'
       - 'migrations/versioned/003053_physical_model_calls*'
       - 'migrations/versioned/003054_wiki_generation_checkpoints*'
+      - 'migrations/versioned/003055_physical_model_replay_guard*'
       - '.github/workflows/wiki-physical-recovery.yml'
 permissions:
   contents: read

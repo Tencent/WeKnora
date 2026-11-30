@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/models/physicalcall"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"gorm.io/gorm"
@@ -73,6 +74,8 @@ type wikiCheckpointRow struct {
 	PersistedPageID    string
 	PersistedPageETag  string `gorm:"column:persisted_page_etag"`
 	GenerationAttempts int
+	UpdatedAt          time.Time
+	LastErrorClass     string
 }
 
 // WikiCheckpointHandle carries private ownership of one durable page result.
@@ -202,7 +205,19 @@ knowledge_base_id,page_slug,input_fingerprints,state,owner_token,batch_token)
 			}
 			return ErrWikiCheckpointConflict
 		case "generating":
-			return ErrWikiCheckpointBusy
+			// Recover abandoned admission only when NO paid/unknown attempt
+			// exists. The new owner fences the previous worker at HTTP admission.
+			if row.LastErrorClass == "generation_result_unresolved" || time.Since(row.UpdatedAt) < 15*time.Minute {
+				return ErrWikiCheckpointBusy
+			}
+			safe, proofErr := wikiGenerationRetrySafe(tx, input.TenantID, key)
+			if proofErr != nil {
+				return ErrWikiCheckpointUnavailable
+			}
+			if !safe {
+				return ErrWikiCheckpointBusy
+			}
+			fallthrough
 		case "pending", "failed":
 			if row.GenerationAttempts >= 5 {
 				return ErrWikiCheckpointBusy
@@ -364,6 +379,17 @@ func SaveWikiCheckpointResult(
 			return ErrWikiCheckpointUnavailable
 		}
 		if res.RowsAffected != 1 {
+			// A commit acknowledgement can be lost. Repeating the same private
+			// result write is safe; never request a replacement model result.
+			var existing wikiCheckpointRow
+			if err := tx.Table("wiki_generation_checkpoints").Where(
+				"checkpoint_key=? AND owner_token=?", handle.key, handle.owner,
+			).Take(&existing).Error; err == nil && existing.ResultSHA256 == hash {
+				switch existing.State {
+				case "generated", "persistence_pending", "persisted":
+					return nil
+				}
+			}
 			return ErrWikiCheckpointConflict
 		}
 		return tx.Exec(
@@ -386,22 +412,46 @@ func FailWikiCheckpoint(
 	ctx context.Context,
 	repo interfaces.WikiPageRepository,
 	handle *WikiCheckpointHandle,
+	causes ...error,
 ) error {
 	r, ok := repo.(*wikiPageRepository)
 	if !ok || handle == nil {
 		return ErrWikiCheckpointUnavailable
 	}
-	return privateWikiCheckpointDB(
-		r.db.WithContext(ctx),
-	).Table("wiki_generation_checkpoints").
-		Where("checkpoint_key=? AND owner_token=? AND state='generating'", handle.key, handle.owner).
-		Updates(map[string]any{
-			"state":            "failed",
-			"last_error_class": "generation_failed",
-			"updated_at":       gorm.Expr("now()"),
-		}).
-		Error
+	var unresolved bool
+	err := privateWikiCheckpointDB(r.db.WithContext(ctx)).Transaction(func(tx *gorm.DB) error {
+		var row wikiCheckpointRow
+		if err := tx.Table("wiki_generation_checkpoints").Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("checkpoint_key=? AND owner_token=? AND state='generating'", handle.key, handle.owner).
+			Take(&row).Error; err != nil {
+			return ErrWikiCheckpointConflict
+		}
+		safe, err := wikiGenerationRetrySafe(tx, handle.input.TenantID, handle.key)
+		if err != nil {
+			return ErrWikiCheckpointUnavailable
+		}
+		// A physical-only stage may have recorded the original attempt before
+		// this page checkpoint existed. Admission carries that retained result.
+		if len(causes) > 0 && errors.Is(causes[0], physicalcall.ErrOutcomeUnknown) {
+			safe = false
+		}
+		state, reason := "failed", "generation_failed_before_paid_call"
+		if !safe {
+			unresolved = true
+			state, reason = "generating", "generation_result_unresolved"
+		}
+		return tx.Table("wiki_generation_checkpoints").
+			Where("checkpoint_key=? AND owner_token=?", handle.key, handle.owner).
+			Updates(map[string]any{"state": state, "last_error_class": reason, "updated_at": gorm.Expr("now()")}).Error
+	})
+	if err == nil && unresolved {
+		return physicalcall.ErrOutcomeUnknown
+	}
+	return err
 }
+
+// WikiCheckpointOwner fences a worker that resumes after safe stale reclamation.
+func WikiCheckpointOwner(handle *WikiCheckpointHandle) string { return handle.owner }
 
 // This hook runs after the original source/epoch fence and page seal, inside
 // the SAME transaction as the page write. A failed page write leaves generated

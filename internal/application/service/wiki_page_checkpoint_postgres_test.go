@@ -65,6 +65,9 @@ func (c *checkpointProviderChat) Chat(
 	messages []chat.Message,
 	opts *chat.ChatOptions,
 ) (*types.ChatResponse, error) {
+	if os.Getenv("WIKI_CHECKPOINT_CHILD_CRASH") == "before_http" {
+		os.Exit(84)
+	}
 	raw, err := json.Marshal([]any{messages, opts})
 	if err != nil {
 		return nil, err
@@ -81,6 +84,9 @@ func (c *checkpointProviderChat) Chat(
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return nil, err
+	}
+	if resp.StatusCode >= 400 {
+		return nil, fmt.Errorf("API request failed with status %d", resp.StatusCode)
 	}
 	if os.Getenv("WIKI_CHECKPOINT_CHILD_CRASH") == "after_http" {
 		os.Exit(83)
@@ -340,6 +346,7 @@ func TestWikiPageCheckpointPostgresRealProcessRestart(t *testing.T) {
 		{"before_page_write", 81, "generated"},
 		{"after_page_commit", 82, "persisted"},
 		{"after_http", 83, "generating"},
+		{"before_http", 84, "generating"},
 	} {
 		t.Run(point.name, func(t *testing.T) {
 			f := wikiCheckpointFixture(t)
@@ -408,10 +415,27 @@ func TestWikiPageCheckpointPostgresRealProcessRestart(t *testing.T) {
 			var exit *exec.ExitError
 			require.ErrorAs(t, err, &exit)
 			require.Equal(t, point.exit, exit.ExitCode())
-			require.EqualValues(t, 1, calls.Load())
+			wantCalls := int64(1)
+			if point.name == "before_http" {
+				wantCalls = 0
+			}
+			require.Equal(t, wantCalls, calls.Load())
 			var state string
 			require.NoError(t, f.DB.Raw("SELECT state FROM wiki_generation_checkpoints").Scan(&state).Error)
 			require.Equal(t, point.state, state)
+			if point.name == "before_http" {
+				require.NoError(t, runChild("", true), "live admission must not be stolen")
+				// Simulate only this owned fixture's stale timestamp; no queue or
+				// lease changes. Reclamation must still prove no paid attempt.
+				require.NoError(t, f.DB.Exec(
+					"UPDATE wiki_generation_checkpoints SET updated_at=now()-interval '16 minutes'",
+				).Error)
+				require.NoError(t, runChild("", false))
+				require.EqualValues(t, 1, calls.Load())
+				require.NoError(t, f.DB.Raw("SELECT state FROM wiki_generation_checkpoints").Scan(&state).Error)
+				require.Equal(t, "persisted", state)
+				return
+			}
 			require.NoError(t, runChild("", point.name == "after_http"))
 			require.EqualValues(
 				t,
@@ -1220,6 +1244,9 @@ func TestWikiPageCheckpointPostgresFaultCallComparison(t *testing.T) {
 	}{{"original_page_path", "0", 6}, {"durable_page_recovery", "1", 3}} {
 		t.Run(phase.name, func(t *testing.T) {
 			t.Setenv("KNOWHUB_WIKI_PAGE_RECOVERY", phase.flag)
+			// The historical baseline predates BOTH recovery and physical replay
+			// admission. Provider HTTP counts remain measured by the same server.
+			t.Setenv("KNOWHUB_WIKI_PHYSICAL_CALLS", phase.flag)
 			// Restore only this owned synthetic fixture's page state. Sources,
 			// model, HTTP endpoint, identities and source revisions stay identical.
 			require.NoError(t, f.DB.Exec("DELETE FROM wiki_page_revisions; DELETE FROM wiki_pages").Error)

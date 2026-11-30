@@ -3271,6 +3271,7 @@ func (s *wikiIngestService) generateWithTemplateResult(
 		if handle != nil {
 			if metadata, ok := physicalcall.MetadataFromContext(ctx); ok {
 				metadata.GenerationID = repository.WikiCheckpointKey(handle)
+				metadata.GenerationOwner = repository.WikiCheckpointOwner(handle)
 				callCtx = physicalcall.WithScope(ctx, nil, metadata)
 			}
 		}
@@ -3279,15 +3280,14 @@ func (s *wikiIngestService) generateWithTemplateResult(
 			return value, generateErr
 		}
 		if generateErr != nil {
-			s.failWikiPageCheckpoint(ctx, handle)
-			return nil, generateErr
+			return nil, errors.Join(generateErr, s.failWikiPageCheckpoint(ctx, handle, generateErr))
 		}
 		result, ok := value.(wikiTemplateResult)
 		if !ok {
 			return nil, repository.ErrWikiCheckpointConflict
 		}
 		if saveErr := s.saveWikiPageCheckpoint(ctx, handle, result); saveErr != nil {
-			return nil, saveErr
+			return nil, errors.Join(saveErr, s.failWikiPageCheckpoint(ctx, handle, saveErr))
 		}
 		return result, nil
 	}
@@ -3412,6 +3412,9 @@ var rateLimitErrorIndicators = []string{
 }
 
 func isTransientLLMError(ctx context.Context, err error) bool {
+	if errors.Is(err, physicalcall.ErrOutcomeUnknown) || errors.Is(err, physicalcall.ErrLedgerUnavailable) {
+		return false
+	}
 	if err == nil {
 		return false
 	}

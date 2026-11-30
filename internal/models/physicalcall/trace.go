@@ -25,6 +25,8 @@ type Metadata struct {
 	TenantID               uint64   `json:"tenant_id"`
 	LogicalOperationID     string   `json:"logical_operation_id"`
 	GenerationID           string   `json:"generation_id,omitempty"`
+	GenerationOwner        string   `json:"generation_owner,omitempty"`
+	ReplayKey              string   `json:"replay_key,omitempty"`
 	TaskID                 string   `json:"task_id,omitempty"`
 	DocumentIDs            []string `json:"document_ids,omitempty"`
 	KnowledgeBaseID        string   `json:"knowledge_base_id,omitempty"`
@@ -148,8 +150,18 @@ func (t Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 		StartedAt:      time.Now().UTC(),
 	}
 	if err := s.recorder.Start(req.Context(), started); err != nil {
-		return nil, ErrLedgerUnavailable
+		var blocked *ReplayBlockedError
+		if errors.As(err, &blocked) {
+			observe(req.Context(), Finished{
+				PhysicalCallID:    blocked.PhysicalCallID,
+				ProviderRequestID: blocked.ProviderRequestID, Outcome: blocked.Outcome,
+			}, false)
+		} else if errors.Is(err, ErrOutcomeUnknown) {
+			observe(req.Context(), Finished{Outcome: "admission_denied"}, false)
+		}
+		return nil, errors.Join(ErrLedgerUnavailable, err)
 	}
+	observe(req.Context(), Finished{PhysicalCallID: started.PhysicalCallID, Outcome: "outcome_unknown"}, false)
 	wireCtx := httptrace.WithClientTrace(req.Context(), &httptrace.ClientTrace{
 		WroteRequest: func(info httptrace.WroteRequestInfo) {
 			class := ""
@@ -175,12 +187,24 @@ func (t Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	finished := Finished{PhysicalCallID: started.PhysicalCallID}
 	if err != nil {
 		finished.Outcome, finished.ErrorClass = "transport_failed", classify(err)
+		// Only an explicit dial failure proves no HTTP request was sent. A
+		// missing WroteRequest callback does not prove absence of partial I/O.
+		var network *net.OpError
+		var dns *net.DNSError
+		notSent := (errors.As(err, &network) && network.Op == "dial") || errors.As(err, &dns)
+		if notSent {
+			finished.Outcome = "request_not_sent"
+		}
 		finished.FinishedAt = time.Now().UTC()
 		if finishErr := finish(req.Context(), s.recorder, finished); finishErr != nil {
 			// Preserve the real network failure's safety classification. The
 			// durable start remains unresolved; do not disguise it as a ledger
 			// admission failure or turn it into a successful provider response.
-			return resp, err
+			return resp, errors.Join(err, ErrOutcomeUnknown)
+		}
+		observe(req.Context(), finished, notSent)
+		if !notSent {
+			return resp, errors.Join(err, ErrOutcomeUnknown)
 		}
 		return resp, err
 	}
@@ -193,6 +217,8 @@ func (t Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	status := resp.StatusCode
 	finished.HTTPStatus = &status
 	finished.ProviderRequestID = providerID(resp.Header)
+	finished.Outcome = "response_headers_received"
+	observe(req.Context(), finished, false)
 	bounded, cancel := context.WithTimeout(context.WithoutCancel(req.Context()), 3*time.Second)
 	headerErr := s.recorder.ResponseHeaders(
 		bounded,
@@ -227,7 +253,19 @@ func finish(ctx context.Context, recorder Recorder, result Finished) error {
 	// Terminal audit writes must survive request cancellation, never unboundedly.
 	bounded, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
 	defer cancel()
-	return recorder.Finish(bounded, result)
+	var err error
+	for attempt := 0; attempt < 3; attempt++ {
+		err = recorder.Finish(bounded, result)
+		if err == nil {
+			return nil
+		}
+		select {
+		case <-bounded.Done():
+			return errors.Join(err, bounded.Err())
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+	return err
 }
 
 func classify(err error) string {
@@ -322,6 +360,7 @@ func (b *observedBody) completeLocked(complete bool, readErr error) {
 	}
 	b.buffer = nil
 	b.terminalErr = finish(b.ctx, b.recorder, b.result)
+	observe(b.ctx, b.result, b.terminalErr == nil && RetrySafeHTTPError(b.result))
 }
 
 // Parse only known integer fields. Never persist the arbitrary provider body.

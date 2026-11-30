@@ -16,6 +16,7 @@ import (
 	apprepo "github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/models/chat"
+	"github.com/Tencent/WeKnora/internal/models/physicalcall"
 	"github.com/Tencent/WeKnora/internal/tracing/langfuse"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -2675,6 +2676,11 @@ func (s *wikiIngestService) reduceSlugUpdates(
 		)
 		if wikiCheckpointAlreadyPersisted(err) {
 			return false, affectedType, false, nil
+		}
+		if errors.Is(err, physicalcall.ErrOutcomeUnknown) || errors.Is(err, physicalcall.ErrLedgerUnavailable) {
+			// This also applies during the physical-only rollout stage. The
+			// legacy best-effort branch must not acknowledge unresolved work.
+			return false, affectedType, true, err
 		}
 		if err != nil && wikiPageRecoveryEnabled() {
 			checkpointPage, hasCheckpoint := ctx.Value(wikiCheckpointPageKey{}).(wikiCheckpointPage)
