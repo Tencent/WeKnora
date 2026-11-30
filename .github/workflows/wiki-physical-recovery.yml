@@ -24,7 +24,7 @@ jobs:
           POSTGRES_DB: physical_call_test
         ports: ['5432:5432']
         options: >-
-          --health-cmd 'pg_isready -U postgres -d physical_call_test'
+          --health-cmd "pg_isready -U postgres -d physical_call_test"
           --health-interval 5s --health-timeout 5s --health-retries 12
     env:
       GOTOOLCHAIN: local
@@ -54,7 +54,9 @@ jobs:
           go test -json -count=1 -timeout=5m ./internal/application/service ./internal/models/api -run '^TestWikiPhysical|^TestModelUsage|^TestEndpoint' | tee evidence/integration.jsonl
       - name: Hash test evidence
         if: always()
-        run: find evidence -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > evidence/SHA256SUMS
+        run: |
+          mkdir -p evidence
+          find evidence -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > evidence/SHA256SUMS
       - uses: actions/upload-artifact@v6
         if: always()
         with:
