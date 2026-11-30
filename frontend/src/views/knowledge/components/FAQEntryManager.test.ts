@@ -27,7 +27,7 @@ function setup(t: TestContext) {
       handler(opts.page, opts.keyword)),
     listKnowledgeTags: t.mock.fn(async () => pageRes([], 0)),
     getFAQImportProgress: t.mock.fn(async () => ({ data: null })),
-    loadKnowledgeInfo: t.mock.fn(async () => ({ id: 'kb-faq-1', type: 'faq' })),
+    getKnowledgeBaseById: t.mock.fn(async () => ({ data: { id: 'kb-faq-1', type: 'faq' } })),
   }
   const { vm } = f.component(
     new URL('./FAQEntryManager.vue', import.meta.url),
@@ -73,6 +73,7 @@ function setup(t: TestContext) {
 
 test('a stale paged response landing after a filter reset is discarded', async (t) => {
   const { vm, api, setHandler } = setup(t)
+  await flush()
   const fillers = Array.from({ length: 20 }, (_, i) => entry(`f${i + 1}`, `Filler entry ${i + 1}`))
   setHandler(async (page, keyword) => {
     if (keyword === 'Alpha') return pageRes([entry('a1', 'Alpha entry 01')], 1)
