@@ -115,21 +115,17 @@ git push origin dev
 - 不用 `dev/local` 这类子路径分支名 —— 会占用 `refs/heads/dev` 命名空间，导致 `git branch -m X dev` 失败。
 - 不在 GitHub 页面向 `Tencent/WeKnora` 提 PR —— 那是向官方提交，本地任何钩子都管不到。
 
-### Git hooks：装哪个、为什么只能装一个
+### Git hooks：只有一套
 
-`core.hooksPath` 只能指向**一个**目录，仓库里有两套互斥的钩子，别混：
+本仓库唯一的钩子是 `scripts/git-hooks/`（tracked，上游自带，`website-docs/06-development/01-dev-guide.md` 有说明）：
 
-| 目录 | 来源 | 内容 | 装法 |
-|---|---|---|---|
-| `scripts/git-hooks/`（tracked，上游自带） | `website-docs/06-development/01-dev-guide.md` | pre-commit：空白字符 / gofmt 自动修 / 已装则跑 golangci-lint；**pre-push：对齐 CI 的 gofmt + `go vet` / `go test` / `go build`** | `./scripts/install-git-hooks.sh`（= `git config core.hooksPath scripts/git-hooks`） |
-| `.githooks/`（git-ignored，`doc_dedup_guard.py init` 部署） | WFGameAI 文档治理工具，非本仓库契约 | 只有 pre-commit：docs/deliverables 双源碰撞、文件命名、头部日期等 | `python3 scripts/doc_dedup_guard.py init` |
+- pre-commit：空白字符 / gofmt 自动修 / 已装则跑 golangci-lint
+- pre-push：对齐 CI 的 gofmt + `go vet` / `go test` / `go build`
+- 装法：`./scripts/install-git-hooks.sh`（= `git config core.hooksPath scripts/git-hooks`）；`SKIP_HOOKS=1` 跳过一次，`HOOK_SKIP_TEST=1` 只跳 pre-push 的测试
+- **pre-push 不校验远端**，别指望它拦「推错仓库」；防线是 `git remote -v` 只有 `origin` = fork
+- `scripts/test-git-hooks.sh` 由 CI（`.github/workflows/app.yml`）执行；本机改钩子后手动跑一遍
 
-- 推 `dev` 前想要 CI 同款检查 → 装第一套。`SKIP_HOOKS=1` 跳过一次，`HOOK_SKIP_TEST=1` 只跳 pre-push 的测试。
-- 两套不能同时生效：装第二套会把第一套顶掉（`core.hooksPath` 被改写），要换回来就重跑对应安装命令。
-- **Mac 本机的特殊情况**：有未定位进程会不定期执行 `doc_dedup_guard.py init` 的效果（覆盖 `.githooks/pre-commit` + 把 hooksPath 改回 `.githooks`，2026-11-27~30 实测 7+ 次，写入者未定位）。后果是失去 CI 同款 pre-commit/pre-push，不会拦错。处置：开发前用空提交探针看首行是否 `→ pre-commit`，漂移了就重跑 `./scripts/install-git-hooks.sh`。
-- **`scripts/git-hooks/pre-push` 不校验远端**。别指望它拦「推错仓库」。
-- `scripts/test-git-hooks.sh` 由 CI（`.github/workflows/app.yml`）执行；本机改钩子后手动跑一遍。
-
+**不要部署 WFGameAI 的文档守卫到本仓库**（用户裁定 2026-11-30）。`scripts/doc_dedup_guard.py` 曾随 `46e5179fe` 混入，并导致本机 `core.hooksPath` 被反复改回 `.githooks`；已删除。此后 hooksPath 应恒为 `scripts/git-hooks`——若 `git commit` 时看到 `[ssot]` 输出，说明有人又跑了 `doc_dedup_guard.py init`，停下来查。
 ---
 
 ## 2. 环境拓扑
