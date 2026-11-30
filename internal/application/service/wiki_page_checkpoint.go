@@ -198,25 +198,35 @@ func (s *wikiIngestService) saveWikiPageCheckpoint(
 	}
 	bounded, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
 	defer cancel()
-	return repository.SaveWikiCheckpointResult(
-		bounded,
-		pages.repo,
-		handle,
-		repository.WikiCheckpointResult{Content: result.Content, FinishReason: result.FinishReason},
-	)
+	var err error
+	for attempt := 0; attempt < 3; attempt++ {
+		err = repository.SaveWikiCheckpointResult(
+			bounded, pages.repo, handle,
+			repository.WikiCheckpointResult{Content: result.Content, FinishReason: result.FinishReason},
+		)
+		if err == nil || !errors.Is(err, repository.ErrWikiCheckpointUnavailable) {
+			return err
+		}
+		select {
+		case <-bounded.Done():
+			return errors.Join(err, bounded.Err())
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	return err
 }
 
 func (s *wikiIngestService) failWikiPageCheckpoint(
 	ctx context.Context,
 	handle *repository.WikiCheckpointHandle,
-) {
+) error {
 	pages, ok := s.wikiService.(*wikiPageService)
 	if !ok {
-		return
+		return repository.ErrWikiCheckpointUnavailable
 	}
 	bounded, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
 	defer cancel()
-	_ = repository.FailWikiCheckpoint(bounded, pages.repo, handle)
+	return repository.FailWikiCheckpoint(bounded, pages.repo, handle)
 }
 
 func wikiCheckpointAlreadyPersisted(err error) bool {

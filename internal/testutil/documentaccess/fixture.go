@@ -158,7 +158,7 @@ func Seed(t *testing.T, db *gorm.DB) *Fixture {
 	require.NoError(t, db.Raw("SELECT version,dirty FROM schema_migrations").Row().Scan(&version, &dirty))
 	expectedVersion := 3052
 	if db.Name() == "postgres" {
-		expectedVersion = 3054
+		expectedVersion = 3055
 	}
 	require.Equal(t, expectedVersion, version)
 	require.False(t, dirty)

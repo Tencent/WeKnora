@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/models/chat"
@@ -22,16 +23,26 @@ type usageRecordingChat struct {
 	modelFingerprint string
 }
 
-func (c *usageRecordingChat) Chat(ctx context.Context, messages []chat.Message, opts *chat.ChatOptions) (*types.ChatResponse, error) {
+func (c *usageRecordingChat) Chat(
+	ctx context.Context, messages []chat.Message, opts *chat.ChatOptions,
+) (*types.ChatResponse, error) {
+	var observation *physicalcall.Observation
 	if metadata, ok := physicalcall.MetadataFromContext(ctx); ok && wikiPhysicalCallsEnabled() {
 		if c.physicalRecorder == nil {
 			return nil, physicalcall.ErrLedgerUnavailable
 		}
 		metadata.ModelID, metadata.ModelConfigFingerprint = c.modelID, c.modelFingerprint
 		metadata.PromptHash = physicalDigest([]any{messages, opts})
+		metadata.ReplayKey = physicalcall.ReplayKey(metadata)
 		ctx = physicalcall.WithScope(ctx, c.physicalRecorder, metadata)
+		ctx, observation = physicalcall.Observe(ctx)
 	}
 	response, err := c.inner.Chat(ctx, messages, opts)
+	if observation != nil && (err != nil || response == nil) {
+		if unresolved := observation.Err(); unresolved != nil {
+			return nil, errors.Join(err, unresolved)
+		}
+	}
 	if err != nil || response == nil || c.recorder == nil {
 		return response, err
 	}

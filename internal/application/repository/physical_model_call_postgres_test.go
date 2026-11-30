@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -217,6 +218,89 @@ func TestPhysicalModelLedgerPostgres(t *testing.T) {
 			if strings.Contains(data, field) {
 				t.Fatal("unexpected raw field")
 			}
+		}
+	})
+	t.Run("replay_admission_survives_owner_restart", func(t *testing.T) {
+		for _, outcome := range []string{
+			"outcome_unknown", "response_incomplete", "http_success", "request_not_sent", "http_error",
+		} {
+			t.Run(outcome, func(t *testing.T) {
+				first := newCall("guard-first-" + outcome)
+				first.Metadata.ReplayKey = "guard-" + outcome
+				if err := recorder.Start(ctx, first); err != nil {
+					t.Fatal(err)
+				}
+				if outcome != "outcome_unknown" {
+					status := 429
+					if err := recorder.Finish(ctx, physicalcall.Finished{
+						PhysicalCallID: first.PhysicalCallID, FinishedAt: time.Now().UTC(),
+						Outcome: outcome, HTTPStatus: &status, BodyComplete: true,
+						ProviderRequestID: "retained-request",
+					}); err != nil {
+						t.Fatal(err)
+					}
+				}
+				retry := first
+				retry.PhysicalCallID = "guard-retry-" + outcome
+				retry.Metadata.LogicalOperationID = "document-recovery-new-event"
+				err := NewPhysicalModelRecorder(db).Start(ctx, retry)
+				safe := outcome == "request_not_sent" || outcome == "http_error"
+				if safe && err != nil {
+					t.Fatal("safe retry rejected", err)
+				}
+				if !safe && !errors.Is(err, physicalcall.ErrOutcomeUnknown) {
+					t.Fatal("unknown/successful paid attempt replayed", err)
+				}
+				if !safe {
+					retry.PhysicalCallID += "-updated"
+					retry.Metadata.ReplayKey += "-real-source-update"
+					if err := NewPhysicalModelRecorder(db).Start(ctx, retry); err != nil {
+						t.Fatal("independent real update incorrectly blocked", err)
+					}
+				}
+			})
+		}
+	})
+	t.Run("concurrent_replay_only_one_admission", func(t *testing.T) {
+		var wg sync.WaitGroup
+		results := make(chan error, 8)
+		for i := range 8 {
+			wg.Add(1)
+			go func(i int) {
+				defer wg.Done()
+				parallelDB, err := gorm.Open(postgres.Open(dsn), &gorm.Config{Logger: logger.Discard})
+				if err != nil {
+					results <- err
+					return
+				}
+				parallelPool, err := parallelDB.DB()
+				if err != nil {
+					results <- err
+					return
+				}
+				defer func() { _ = parallelPool.Close() }()
+				parallelPool.SetMaxOpenConns(1)
+				if err := parallelDB.Exec("SET search_path TO " + schema).Error; err != nil {
+					results <- err
+					return
+				}
+				call := newCall(fmt.Sprintf("guard-race-%d", i))
+				call.Metadata.ReplayKey = "one-paid-operation"
+				results <- NewPhysicalModelRecorder(parallelDB).Start(ctx, call)
+			}(i)
+		}
+		wg.Wait()
+		close(results)
+		admitted := 0
+		for err := range results {
+			if err == nil {
+				admitted++
+			} else if !errors.Is(err, physicalcall.ErrOutcomeUnknown) {
+				t.Fatal(err)
+			}
+		}
+		if admitted != 1 {
+			t.Fatalf("physical admissions=%d; want exactly one", admitted)
 		}
 	})
 }
