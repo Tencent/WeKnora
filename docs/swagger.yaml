@@ -3119,7 +3119,8 @@ definitions:
           this factor
         type: number
       feishu_reply_title:
-        description: Nil preserves WeKnora; an explicit empty title follows the agent name.
+        description: Nil preserves WeKnora; an explicit empty title follows the agent
+          name.
         maxLength: 100
         type: string
       history_turns:
