@@ -14,6 +14,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/models/chat"
 	"github.com/Tencent/WeKnora/internal/models/physicalcall"
+	fixture "github.com/Tencent/WeKnora/internal/testutil/documentaccess"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/stretchr/testify/require"
 )
@@ -187,7 +188,13 @@ func TestWikiPageCheckpointPostgresTransientPersistence(t *testing.T) {
 			// A real source update must remain eligible for normal generation.
 			require.NoError(t, f.DB.Exec(`UPDATE chunks SET content_revision=content_revision+1,
  content='Synthetic genuinely updated source facts' WHERE knowledge_id='public-two-doc'`).Error)
-			require.NoError(t, checkpointReduce(checkpointSourceContext(t, repo), t, svc, model, "concept/transient"))
+			// Use the normal source-selection workflow, which excludes stale
+			// page provenance before regenerating from verified current inputs.
+			updated, selection, err := repository.BeginWikiDocumentGeneration(fixture.Web("A", 1), repo, "public-two")
+			require.NoError(t, err)
+			require.Equal(t, 1, selection.IsolatedPages)
+			require.NoError(t,
+				checkpointReduce(repository.WithWikiRecoveryBatch(updated), t, svc, model, "concept/transient"))
 			require.EqualValues(t, 2, calls.Load())
 		})
 	}

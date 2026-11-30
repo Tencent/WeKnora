@@ -48,19 +48,21 @@ type Observation struct {
 	blocked *ReplayBlockedError
 }
 
+// Observe tracks the safety of one client call independently of error wrapping.
 func Observe(ctx context.Context) (context.Context, *Observation) {
 	o := &Observation{}
 	return context.WithValue(ctx, observationKey{}, o), o
 }
 
+// Err returns retained physical evidence when replay is unsafe after client failure.
 func (o *Observation) Err() error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if o.blocked == nil {
 		return nil
 	}
-	copy := *o.blocked
-	return &copy
+	evidence := *o.blocked
+	return &evidence
 }
 
 func observe(ctx context.Context, result Finished, safe bool) {

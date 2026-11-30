@@ -427,7 +427,9 @@ func TestWikiPageCheckpointPostgresRealProcessRestart(t *testing.T) {
 				require.NoError(t, runChild("", true), "live admission must not be stolen")
 				// Simulate only this owned fixture's stale timestamp; no queue or
 				// lease changes. Reclamation must still prove no paid attempt.
-				require.NoError(t, f.DB.Exec("UPDATE wiki_generation_checkpoints SET updated_at=now()-interval '16 minutes'").Error)
+				require.NoError(t, f.DB.Exec(
+					"UPDATE wiki_generation_checkpoints SET updated_at=now()-interval '16 minutes'",
+				).Error)
 				require.NoError(t, runChild("", false))
 				require.EqualValues(t, 1, calls.Load())
 				require.NoError(t, f.DB.Raw("SELECT state FROM wiki_generation_checkpoints").Scan(&state).Error)
