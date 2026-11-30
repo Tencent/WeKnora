@@ -24,6 +24,7 @@ import (
 type Metadata struct {
 	TenantID               uint64   `json:"tenant_id"`
 	LogicalOperationID     string   `json:"logical_operation_id"`
+	GenerationID           string   `json:"generation_id,omitempty"`
 	TaskID                 string   `json:"task_id,omitempty"`
 	DocumentIDs            []string `json:"document_ids,omitempty"`
 	KnowledgeBaseID        string   `json:"knowledge_base_id,omitempty"`

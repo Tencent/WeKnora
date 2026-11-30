@@ -184,7 +184,7 @@ func TestPostgres3046LineagesReconcileWithoutLosingUsage(t *testing.T) {
 			require.NoError(t, m.Up())
 			version, dirty, err := m.Version()
 			require.NoError(t, err)
-			require.EqualValues(t, 3053, version)
+			require.EqualValues(t, 3054, version)
 			require.False(t, dirty)
 			var entry, principal, constraint, function string
 			require.NoError(

@@ -7,7 +7,10 @@ on:
       - 'internal/models/physicalcall/**'
       - 'internal/application/repository/physical_model_call*'
       - 'internal/application/service/wiki_physical_calls.go'
+      - 'internal/application/service/wiki_page_checkpoint*'
+      - 'internal/application/repository/wiki_generation_checkpoint.go'
       - 'migrations/versioned/003053_physical_model_calls*'
+      - 'migrations/versioned/003054_wiki_generation_checkpoints*'
       - '.github/workflows/wiki-physical-recovery.yml'
 permissions:
   contents: read
@@ -65,6 +68,13 @@ jobs:
           set -o pipefail
           go test -race -json -count=1 -timeout=5m ./internal/application/repository -run '^TestPhysicalModelLedgerPostgres$' | tee evidence/postgres.jsonl
           go test -json -count=1 -timeout=5m ./internal/application/service ./internal/models/api -run '^TestWikiPhysical|^TestModelUsage|^TestEndpoint' | tee evidence/integration.jsonl
+      - name: Page-level recovery on actual PostgreSQL and mock Provider HTTP
+        env:
+          WIKI_HISTORY_POSTGRES_DSN: postgres://postgres:synthetic-physical-only@127.0.0.1:5432/physical_call_test?sslmode=disable
+          REQUIRE_WIKI_CHECKPOINT_POSTGRES: '1'
+        run: |
+          set -o pipefail
+          go test -race -json -count=1 -timeout=5m ./internal/application/service -run '^TestWikiPageCheckpointPostgres' | tee evidence/page-recovery.jsonl
       - name: Hash test evidence
         if: always()
         run: |

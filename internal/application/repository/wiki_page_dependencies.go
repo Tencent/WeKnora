@@ -77,9 +77,21 @@ func (r *wikiPageRepository) guardedWikiWrite(
 	ctx context.Context,
 	page *types.WikiPage,
 	write func(*gorm.DB) error,
-) error {
+) (writeErr error) {
+	defer func() {
+		if writeErr != nil {
+			noteWikiRecoveryPersistenceFailure(ctx, r.db, writeErr)
+		}
+	}()
 	return withWikiMCPProofWrite(ctx, func() error {
 		return withWikiDependencies(r.db.WithContext(ctx), page, func(tx *gorm.DB) error {
+			var recoveryBefore *types.WikiPage
+			if wikiRecoveryPostprocessActive(ctx) {
+				recoveryBefore = &types.WikiPage{}
+				if err := tx.Where("id=?", page.ID).Take(recoveryBefore).Error; err != nil {
+					return err
+				}
+			}
 			if err := beforeWikiMCPMutation(tx, ctx); err != nil {
 				return err
 			}
@@ -101,7 +113,13 @@ func (r *wikiPageRepository) guardedWikiWrite(
 			if err != nil {
 				return err
 			}
-			return sealWikiMCPMutation(tx, ctx, &saved)
+			if err := sealWikiMCPMutation(tx, ctx, &saved); err != nil {
+				return err
+			}
+			if err := sealWikiRecoveryPage(ctx, tx, &saved); err != nil {
+				return err
+			}
+			return advanceWikiRecoveryPostprocess(ctx, tx, recoveryBefore, &saved)
 		})
 	})
 }
