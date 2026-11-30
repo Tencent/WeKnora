@@ -70,7 +70,7 @@ func NewDatabaseBackupService(
 		settings: settings,
 		baseURL:  strings.TrimRight(strings.TrimSpace(os.Getenv("RELEASE_AGENT_URL")), "/"),
 		token:    strings.TrimSpace(os.Getenv("RELEASE_AGENT_TOKEN")),
-		http:     &http.Client{Timeout: 30 * time.Second},
+		http:     &http.Client{Timeout: 15 * time.Second},
 	}
 }
 

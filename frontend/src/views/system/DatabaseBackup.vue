@@ -67,6 +67,29 @@ const files = computed(() => overview.value?.files ?? [])
 const runs = computed(() => overview.value?.runs ?? [])
 const lastRestore = computed(() => overview.value?.last_restore ?? null)
 
+/**
+ * 回滚会整库替换，DB 里的任务记录会随之回退，因此「最近一次回滚结果」以
+ * agent 落盘的 last_restore 为准，只在 24h 内展示，避免长期挂着旧结果。
+ */
+const recentRestore = computed(() => {
+  const res = lastRestore.value
+  if (!res || !res.finished || restoringName.value) return null
+  const finishedAt = new Date(res.finished).getTime()
+  if (Number.isNaN(finishedAt) || Date.now() - finishedAt > 24 * 60 * 60 * 1000) return null
+  return res
+})
+
+const restoreResultText = computed(() => {
+  const res = recentRestore.value
+  if (!res) return ''
+  const head = res.ok
+    ? t('system.databaseBackup.message.restoreDone')
+    : t('system.databaseBackup.message.restoreFailed')
+  const parts = [head, res.filename]
+  if (res.message) parts.push(res.message)
+  return parts.filter(Boolean).join(' · ')
+})
+
 const modeOptions = computed(() => [
   { label: t('system.databaseBackup.config.modeDaily'), value: 'daily' },
   { label: t('system.databaseBackup.config.modeInterval'), value: 'interval' },
@@ -226,7 +249,11 @@ async function saveConfig() {
   }
 }
 
+const overviewInFlight = ref(false)
+
 async function loadOverview(silent = false) {
+  if (overviewInFlight.value) return
+  overviewInFlight.value = true
   if (!silent) overviewLoading.value = true
   try {
     const data = await getDatabaseBackups()
@@ -244,6 +271,7 @@ async function loadOverview(silent = false) {
     }
     overviewError.value = errMessage(err, t('system.databaseBackup.message.loadFailed'))
   } finally {
+    overviewInFlight.value = false
     if (!silent) overviewLoading.value = false
   }
 }
@@ -383,6 +411,12 @@ watch(() => props.active, (active) => {
       v-else-if="busy"
       theme="info"
       :message="t('system.databaseBackup.message.busyBanner', { stage: overview?.stage || '-' })"
+      class="database-backup__alert"
+    />
+    <t-alert
+      v-else-if="recentRestore"
+      :theme="recentRestore.ok ? 'success' : 'error'"
+      :message="restoreResultText"
       class="database-backup__alert"
     />
 
