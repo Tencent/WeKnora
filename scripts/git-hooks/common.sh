@@ -154,13 +154,15 @@ windows_without_cgo() {
 }
 
 docker_go() {
-  # Git Bash rewrites /src into a Windows path; keep container paths literal.
-  MSYS_NO_PATHCONV=1 docker run --rm \
-    -v "$ROOT:/src" -w /src \
+  # Do not pass -w: Git Bash rewrites the container path (/src) into a Windows
+  # path. cd inside the script instead; the volume source still needs the
+  # normal /f/... → F:/... conversion.
+  docker run --rm \
+    -v "$ROOT:/src" \
     -v weknora-gomod:/go/pkg/mod \
     -e GOPROXY="${GOPROXY:-https://goproxy.cn,direct}" \
     -e GOSUMDB=off \
-    golang:1.26 bash -c "$1"
+    golang:1.26 bash -c "cd /src && $1"
 }
 
 run_app_vet_test() {
