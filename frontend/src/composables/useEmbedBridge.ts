@@ -12,6 +12,7 @@ import {
   listEmbedSessions,
   onEmbedHostContext,
   onEmbedHostLocale,
+  onEmbedHostOpenWithQuery,
   onEmbedHostResetIdentity,
   onEmbedHostToken,
   parseEmbedTokenFromLocation,
@@ -137,6 +138,11 @@ export function useEmbedBridge(channelId: Ref<string>) {
   const awaitingToken = ref(false)
   const bootstrapping = ref(false)
   const hostContext = ref<Record<string, unknown>>({})
+  // Latest open_with_query from the host. Buffered at bridge level because the
+  // chat core mounts asynchronously after 'ready' — a listener inside the chat
+  // component would miss queries arriving during the async chunk load.
+  const hostOpenQuery = ref<{ query: string; seq: number } | null>(null)
+  let hostOpenQuerySeq = 0
   const sessionHistory = ref<EmbedHistoryEntry[]>([])
   const sessionBusy = ref(false)
   const historyError = ref('')
@@ -198,6 +204,7 @@ export function useEmbedBridge(channelId: Ref<string>) {
 
   let removeHostListener: (() => void) | null = null
   let removeLocaleListener: (() => void) | null = null
+  let removeOpenQueryListener: (() => void) | null = null
   let removeTokenListener: (() => void) | null = null
   let removeResetListener: (() => void) | null = null
   let bootstrapped = false
@@ -471,6 +478,10 @@ export function useEmbedBridge(channelId: Ref<string>) {
       applyEmbedLocale(locale, activeLocale)
     })
 
+    removeOpenQueryListener = onEmbedHostOpenWithQuery((query) => {
+      hostOpenQuery.value = { query, seq: ++hostOpenQuerySeq }
+    })
+
     removeResetListener = onEmbedHostResetIdentity((providedChannelId) => {
       const id = channelId.value
       if (!id || (providedChannelId && providedChannelId !== id)) return
@@ -495,6 +506,7 @@ export function useEmbedBridge(channelId: Ref<string>) {
       visitorId.value = ''
       isVisitorBound.value = false
       hostContext.value = {}
+      hostOpenQuery.value = null
       hostBootstrap = undefined
     })
 
@@ -600,6 +612,7 @@ export function useEmbedBridge(channelId: Ref<string>) {
     window.removeEventListener('storage', onHistoryStorage)
     removeHostListener?.()
     removeLocaleListener?.()
+    removeOpenQueryListener?.()
     removeResetListener?.()
     removeTokenListener?.()
   })
@@ -615,6 +628,7 @@ export function useEmbedBridge(channelId: Ref<string>) {
     awaitingToken,
     bootstrapping,
     hostContext,
+    hostOpenQuery,
     startNewSession,
     retryBootstrap: () => bootstrap(token.value),
     sessionHistory,

@@ -172,6 +172,11 @@
     var iframeReady = false;
     var iframeOrigin = '';
     var iframeStarted = false;
+    // Host payloads sent before the embed page signals ready. The iframe sits
+    // on about:blank until the first open (lazy load), and even after src is
+    // assigned the embed document needs time to boot — postMessage to either
+    // is dropped silently, so queue and flush in order once 'ready' arrives.
+    var pendingHostPayloads = [];
 
     var launcher = document.createElement('button');
     launcher.type = 'button';
@@ -294,26 +299,24 @@
       });
     }
 
+    function flushHostPayloads() {
+      if (!iframeReady || !iframe.contentWindow) return;
+      var queued = pendingHostPayloads;
+      pendingHostPayloads = [];
+      for (var i = 0; i < queued.length; i++) {
+        postToIframe({ source: HOST_SOURCE, type: queued[i].type, payload: queued[i].payload });
+      }
+    }
+
+    // Deliver to the embed page when it is ready; otherwise queue for the
+    // 'ready' flush. Returns true when the message was posted immediately.
     function postHostPayload(type, payload) {
-      if (!iframe.contentWindow) {
-        console.warn('[WeKnora] iframe not ready');
+      if (!iframeReady) {
+        pendingHostPayloads.push({ type: type, payload: payload || {} });
         return false;
       }
       postToIframe({ source: HOST_SOURCE, type: type, payload: payload || {} });
       return true;
-    }
-
-    function whenIframeReady(fn, attempt) {
-      var tries = attempt || 0;
-      if (iframeReady && iframe.contentWindow) {
-        fn();
-        return;
-      }
-      if (tries >= 20) {
-        console.warn('[WeKnora] iframe not ready');
-        return;
-      }
-      setTimeout(function () { whenIframeReady(fn, tries + 1); }, 100);
     }
 
     function setContext(ctx) {
@@ -331,9 +334,7 @@
         return;
       }
       setOpen(true);
-      whenIframeReady(function () {
-        postHostPayload('open_with_query', { query: text });
-      });
+      postHostPayload('open_with_query', { query: text });
     }
 
     function setLocale(locale) {
@@ -363,6 +364,7 @@
         case 'ready':
           if (!currentToken) break;
           iframeReady = true;
+          flushHostPayloads();
           launcher.style.opacity = '1';
           settleReadyWaiters(currentToken);
           emit('ready', { channelId: channelId });
@@ -416,6 +418,7 @@
         clearTimeout(refreshTimer);
         refreshTimer = null;
       }
+      pendingHostPayloads = [];
       global.removeEventListener('message', onMessage);
       if (launcher.parentNode) launcher.parentNode.removeChild(launcher);
       if (panel.parentNode) panel.parentNode.removeChild(panel);
