@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"strconv"
@@ -21,8 +22,14 @@ const (
 	defaultAskTimeout      = 4 * time.Minute
 	askProgressInterval    = 15 * time.Second
 	askCompleteWaitTimeout = 15 * time.Second
-	askSessionTitleMaxLen  = 60
-	askChannel             = "mcp"
+	// askSynthesisGrace is how long the MCP request stays open after its
+	// deadline for the agent's final-answer synthesis. The agent stops starting
+	// new rounds one reserve before the deadline and synthesizes on a detached,
+	// bounded context; this window lets that answer reach the caller instead of
+	// replacing it with a timeout error.
+	askSynthesisGrace     = 75 * time.Second
+	askSessionTitleMaxLen = 60
+	askChannel            = "mcp"
 )
 
 // askTimeoutFromEnv returns the per-run server-side deadline. The default
@@ -296,6 +303,7 @@ func (s *Server) runQA(
 ) (string, []askReference, error) {
 	ctx, cancel := context.WithTimeout(ctx, askTimeoutFromEnv())
 	defer cancel()
+	started := time.Now()
 
 	requestID := uuid.New().String()
 	userMsg, err := s.messageService.CreateMessage(ctx, &types.Message{
@@ -430,6 +438,7 @@ func (s *Server) runQA(
 		}
 	}()
 
+	timedOut := false
 	select {
 	case <-done:
 		if useAgent {
@@ -443,6 +452,29 @@ func (s *Server) runQA(
 			timer.Stop()
 		}
 	case <-ctx.Done():
+		if useAgent && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			// The agent stops before this deadline and synthesizes from the tool
+			// results it already collected. Keep the request open for that
+			// bounded synthesis instead of discarding a usable answer.
+			logger.Warnf(ctx,
+				"[mcpserver] ask deadline reached, waiting %s for final synthesis: session=%s elapsed=%s",
+				askSynthesisGrace, session.ID, time.Since(started).Round(time.Millisecond))
+			grace := time.NewTimer(askSynthesisGrace)
+			select {
+			case <-done:
+				grace.Stop()
+				logger.Infof(ctx, "[mcpserver] ask final synthesis completed during grace: session=%s", session.ID)
+			case <-grace.C:
+				timedOut = true
+			}
+		} else {
+			timedOut = true
+		}
+	}
+
+	if timedOut {
+		logger.Warnf(ctx, "[mcpserver] ask timed out: session=%s elapsed=%s agent=%v err=%v",
+			session.ID, time.Since(started).Round(time.Millisecond), useAgent, ctx.Err())
 		assistantMsg.Content = "The answer was interrupted before completion."
 		assistantMsg.IsCompleted = true
 		if updateErr := s.messageService.UpdateMessage(context.WithoutCancel(ctx), assistantMsg); updateErr != nil {

@@ -718,6 +718,17 @@ func (e *AgentEngine) executeLoop(
 		e.bindCollaborationInput(sessionID, messageID)
 	}
 	startTime := time.Now()
+	// Size the final-answer reserve to the caller's budget. A 5s test turn or a
+	// short IM request cannot give up the full 45s reserve, while a multi-minute
+	// ask can and should.
+	budgetAtStart := time.Duration(0)
+	if deadline, ok := ctx.Deadline(); ok {
+		budgetAtStart = time.Until(deadline)
+	}
+	answerReserve := finalAnswerReserve
+	if budgetAtStart > 0 && budgetAtStart < 3*finalAnswerReserve {
+		answerReserve = budgetAtStart / 4
+	}
 	common.PipelineInfo(ctx, "Agent", "loop_start", map[string]interface{}{
 		"max_iterations": e.config.MaxIterations,
 	})
@@ -769,20 +780,47 @@ func (e *AgentEngine) executeLoop(
 	}
 
 	guards := &loopGuards{}
+	budgetStopped := false
 loop:
 	for e.withinIterationBudget(state.CurrentRound) || e.allowSteerOverrun {
 		e.allowSteerOverrun = false
+		// Stop starting new rounds once only the reserve is left. The after-loop
+		// path then synthesizes from the tool results already collected; starting
+		// another LLM round at this point races the deadline and loses them.
+		if ctx.Err() == nil && state.CurrentRound > 0 {
+			if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) <= answerReserve {
+				remaining := time.Until(deadline)
+				logger.Warnf(ctx,
+					"[Agent] Stopping before round %d: %s left (reserve %s for final answer)",
+					state.CurrentRound+1, remaining.Round(time.Second), answerReserve)
+				common.PipelineWarn(ctx, "Agent", "deadline_reserve_reached", map[string]interface{}{
+					"iteration":    state.CurrentRound,
+					"remaining_ms": remaining.Milliseconds(),
+					"reserve_ms":   answerReserve.Milliseconds(),
+				})
+				budgetStopped = true
+				break loop
+			}
+		}
 		// Check for context cancellation (request timeout, user cancel, etc.)
 		select {
 		case <-ctx.Done():
 			logger.Warnf(ctx, "[Agent] Context cancelled at round %d: %v",
 				state.CurrentRound+1, ctx.Err())
-			// Try to salvage existing results
+			// Salvage existing results on a deadline. A user stop must stay
+			// stopped: finalAnswerContext refuses that case and only detaches
+			// from an expired deadline.
 			if totalTC := countTotalToolCalls(state.RoundSteps); totalTC > 0 {
-				logger.Infof(ctx, "[Agent] Synthesizing final answer from %d existing tool results",
-					totalTC)
-				_ = e.streamFinalAnswerToEventBus(ctx, query, state, sessionID, messages)
-				state.IsComplete = true
+				if synthCtx, cancel, ok := e.finalAnswerContext(ctx); ok {
+					logger.Infof(synthCtx,
+						"[Agent] Synthesizing final answer from %d existing tool results", totalTC)
+					synthErr := e.streamFinalAnswerToEventBus(synthCtx, query, state, sessionID, messages)
+					cancel()
+					if synthErr == nil {
+						state.IsComplete = true
+						return state, nil
+					}
+				}
 			}
 			return state, ctx.Err()
 		default:
@@ -827,7 +865,11 @@ loop:
 		if e.collaboration != nil && e.collaboration.Child == nil && e.collaborationOwnsFailure(ctx) {
 			return state, fmt.Errorf("parent iteration budget exhausted; remaining delegated work was cancelled")
 		}
-		if err := e.handleMaxIterations(ctx, query, state, sessionID, messages); err != nil {
+		reason := "max_iterations"
+		if budgetStopped {
+			reason = "deadline_reserve"
+		}
+		if err := e.handleMaxIterations(ctx, query, state, sessionID, messages, reason); err != nil {
 			return state, err
 		}
 	}

@@ -710,19 +710,27 @@ func (e *AgentEngine) callLLMWithRetry(
 		// Graceful degradation: if we have tool results from previous rounds,
 		// try to synthesize a final answer from them instead of losing everything.
 		if totalTC := countTotalToolCalls(state.RoundSteps); totalTC > 0 {
-			logger.Warnf(ctx, "[Agent] LLM failed but have %d steps with %d tool calls — "+
-				"attempting final answer synthesis from existing results",
-				len(state.RoundSteps), totalTC)
-			common.PipelineWarn(ctx, "Agent", "llm_failed_synthesizing", map[string]interface{}{
-				"steps":      len(state.RoundSteps),
-				"tool_calls": totalTC,
-			})
-			if synthErr := e.streamFinalAnswerToEventBus(ctx, query, state, sessionID, messages); synthErr != nil {
-				logger.Errorf(ctx, "[Agent] Final answer synthesis also failed: %v", synthErr)
-				return nil, fmt.Errorf("LLM call failed: %w (synthesis also failed: %v)", err, synthErr)
+			if synthCtx, cancel, ok := e.finalAnswerContext(ctx); ok {
+				defer cancel()
+				logger.Warnf(synthCtx, "[Agent] LLM failed but have %d steps with %d tool calls — "+
+					"attempting final answer synthesis from existing results",
+					len(state.RoundSteps), totalTC)
+				common.PipelineWarn(synthCtx, "Agent", "llm_failed_synthesizing", map[string]interface{}{
+					"steps":      len(state.RoundSteps),
+					"tool_calls": totalTC,
+				})
+				if synthErr := e.streamFinalAnswerToEventBus(
+					synthCtx, query, state, sessionID, messages,
+				); synthErr != nil {
+					logger.Errorf(synthCtx, "[Agent] Final answer synthesis also failed: %v", synthErr)
+					return nil, fmt.Errorf("LLM call failed: %w (synthesis also failed: %v)", err, synthErr)
+				}
+				state.IsComplete = true
+				return nil, nil // graceful degradation succeeded
 			}
-			state.IsComplete = true
-			return nil, nil // graceful degradation succeeded
+			// finalAnswerContext refuses only a user cancellation; a stop must
+			// not turn into a synthesized answer after the user asked to stop.
+			logger.Warnf(ctx, "[Agent] LLM failed after cancellation; skipping final answer synthesis")
 		}
 
 		return nil, fmt.Errorf("LLM call failed: %w", err)

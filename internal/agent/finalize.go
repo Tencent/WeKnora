@@ -253,19 +253,36 @@ func (e *AgentEngine) compactFinalAnswerContext(
 // handleMaxIterations generates a final answer when the agent loop exhausted all iterations
 // without the LLM producing a natural stop. Completion still persists the
 // fallback and prior steps on failure, while the error remains observable.
+// stopReason distinguishes the iteration cap from the deadline reserve, so an
+// early stop for synthesis budget is not reported as a max-iteration turn.
 func (e *AgentEngine) handleMaxIterations(
 	ctx context.Context, query string, state *types.AgentState, sessionID string, messages []chat.Message,
+	stopReason string,
 ) error {
-	logger.Info(ctx, "Reached max iterations, generating final answer")
+	if stopReason == "" {
+		stopReason = "max_iterations"
+	}
+	logger.Infof(ctx, "Agent loop ended, generating final answer (reason=%s)", stopReason)
 	common.PipelineWarn(ctx, "Agent", "max_iterations_reached", map[string]interface{}{
 		"iterations": state.CurrentRound,
 		"max":        e.config.MaxIterations,
+		"reason":     stopReason,
 	})
 
+	// The loop may have stopped because only the final-answer reserve was left.
+	// finalAnswerContext detaches from an expired or nearly expired deadline so
+	// this call does not fail on the parent it is trying to recover from; with
+	// budget left it keeps the caller's context so a user stop still cancels.
+	synthCtx, cancel, ok := e.finalAnswerContext(ctx)
+	if !ok {
+		return ctx.Err()
+	}
+	defer cancel()
+
 	// Stream final answer generation through EventBus
-	if err := e.streamFinalAnswerToEventBus(ctx, query, state, sessionID, messages); err != nil {
-		logger.Errorf(ctx, "Failed to synthesize final answer: %v", err)
-		common.PipelineError(ctx, "Agent", "final_answer_failed", map[string]interface{}{
+	if err := e.streamFinalAnswerToEventBus(synthCtx, query, state, sessionID, messages); err != nil {
+		logger.Errorf(synthCtx, "Failed to synthesize final answer: %v", err)
+		common.PipelineError(synthCtx, "Agent", "final_answer_failed", map[string]interface{}{
 			"error": err.Error(),
 		})
 		state.FinalAnswer = "Sorry, I was unable to generate a complete answer."

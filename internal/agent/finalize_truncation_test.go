@@ -38,7 +38,8 @@ func TestFinalSynthesisPreservesTruncationInStreamAndHistory(t *testing.T) {
 					ID: "search", Name: "search", Result: &types.ToolResult{Success: true, Output: "Evidence"},
 				}}}
 				state := &types.AgentState{CurrentRound: 1, RoundSteps: []types.AgentStep{prior}}
-				err := engine.handleMaxIterations(t.Context(), "Write a report", state, "session", emptyMessages())
+				err := engine.handleMaxIterations(t.Context(), "Write a report", state, "session",
+					emptyMessages(), "max_iterations")
 				require.NoError(t, err)
 				require.True(t, state.IsComplete)
 				require.Equal(t, answer, state.FinalAnswer)

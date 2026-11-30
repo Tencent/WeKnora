@@ -40,6 +40,18 @@ const (
 	// defaultToolExecTimeout is the default maximum time for a single tool execution.
 	// Prevents long-running tools (for example database_query) from hanging indefinitely.
 	defaultToolExecTimeout = 60 * time.Second
+
+	// finalAnswerReserve is how much time must remain on the request context
+	// before the ReAct loop stops starting new rounds. Stopping early leaves
+	// room to synthesize an answer from the tool results already collected
+	// instead of letting a fresh LLM call race the deadline and lose the turn.
+	finalAnswerReserve = 45 * time.Second
+
+	// finalAnswerTimeout bounds one out-of-band final answer synthesis. It is
+	// applied with context.WithoutCancel when the parent context is already
+	// past its deadline, so graceful degradation has a live context to stream
+	// the answer instead of failing on the expired one.
+	finalAnswerTimeout = 60 * time.Second
 	// shellExecToolTimeout is slightly longer than shell_exec's own hard
 	// 600-second command timeout so the tool can return a structured timeout
 	// result instead of being cancelled first by the generic agent wrapper.
@@ -203,6 +215,35 @@ func (e *AgentEngine) getLLMStallTimeout() time.Duration {
 		return time.Duration(e.config.LLMCallTimeout) * time.Second
 	}
 	return defaultLLMStallTimeout
+}
+
+// finalAnswerContext returns the context used to synthesize a final answer from
+// already-collected tool results. It is deliberately not the ReAct context:
+//
+//   - A user stop keeps the turn stopped; no synthesis is attempted.
+//   - An expired deadline or an imminent one switches to context.WithoutCancel
+//     plus finalAnswerTimeout, so the salvage call is not insta-cancelled by the
+//     parent it is trying to recover from.
+//   - A live context with budget left stays cancellable, so a user pressing
+//     stop during synthesis still stops it.
+//
+// The bool is false when the request was cancelled by the caller.
+func (e *AgentEngine) finalAnswerContext(ctx context.Context) (context.Context, context.CancelFunc, bool) {
+	if errors.Is(ctx.Err(), context.Canceled) {
+		return nil, nil, false
+	}
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		synthCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), finalAnswerTimeout)
+		return synthCtx, cancel, true
+	}
+	if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) <= finalAnswerReserve {
+		synthCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), finalAnswerTimeout)
+		return synthCtx, cancel, true
+	}
+	// Plenty of caller budget remains: keep the synthesis on the caller's
+	// context so a user stop still cancels it, and leave its length bounded by
+	// the caller's own deadline rather than an artificial shorter cap.
+	return ctx, func() {}, true
 }
 
 // contextSafetyTokens is slack between what we estimate the request costs and
