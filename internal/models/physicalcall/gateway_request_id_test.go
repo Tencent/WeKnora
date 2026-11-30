@@ -38,7 +38,8 @@ func TestGatewayErrorBodyRequestIDPreservesRetrySafety(t *testing.T) {
 		t.Run(http.StatusText(status), func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				w.WriteHeader(status)
-				_, _ = io.WriteString(w, `{"error":{"type":"new_api_error","message":"synthetic gateway rejection (request id: gateway-error-id)"}}`)
+				_, _ = io.WriteString(w, `{"error":{"type":"new_api_error",`+
+					`"message":"synthetic gateway rejection (request id: gateway-error-id)"}}`)
 			}))
 			defer server.Close()
 			recorder := &memoryRecorder{}
