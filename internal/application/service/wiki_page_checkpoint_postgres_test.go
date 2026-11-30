@@ -9,10 +9,13 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"os/exec"
+	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/models/chat"
@@ -20,8 +23,13 @@ import (
 	fixture "github.com/Tencent/WeKnora/internal/testutil/documentaccess"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
+	"github.com/google/uuid"
+	"github.com/hibiken/asynq"
+	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/require"
+	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 )
 
 type checkpointModelMetadata struct {
@@ -63,6 +71,9 @@ func (c *checkpointProviderChat) Chat(ctx context.Context, messages []chat.Messa
 	if err != nil {
 		return nil, err
 	}
+	if os.Getenv("WIKI_CHECKPOINT_CHILD_CRASH") == "after_http" {
+		os.Exit(83)
+	}
 	var result types.ChatResponse
 	if err := json.Unmarshal(body, &result); err != nil {
 		return nil, err
@@ -94,11 +105,106 @@ func checkpointTestComposition(db *gorm.DB, server *httptest.Server) (*wikiInges
 	model := &types.Model{ID: "checkpoint-model", TenantID: 1, Name: "synthetic-checkpoint", Source: types.ModelSourceRemote, Type: types.ModelTypeKnowledgeQA, Parameters: types.ModelParameters{BaseURL: server.URL, APIKey: "synthetic-only"}}
 	pages := &wikiPageService{repo: repository.NewWikiPageRepository(db)}
 	metadata := &checkpointModelMetadata{model: model}
-	inner := &checkpointProviderChat{client: &http.Client{Transport: physicalcall.Transport{Base: server.Client().Transport}}, endpoint: server.URL}
+	inner := &checkpointProviderChat{client: &http.Client{Transport: physicalcall.Transport{Base: http.DefaultTransport}}, endpoint: server.URL}
 	recording := &usageRecordingChat{inner: inner, modelID: model.ID, modelFingerprint: physicalModelFingerprint(model), physicalRecorder: repository.NewPhysicalModelRecorder(db)}
 	guarded := &legacyGuardedChat{inner: recording, gate: repository.NewModelRepository(db).(legacyModelInputGate), tenant: 1}
 	svc := &wikiIngestService{wikiService: pages, knowledgeSvc: &knowledgeService{repo: repository.NewKnowledgeRepository(db)}, chunkRepo: repository.NewChunkRepository(db), modelService: metadata}
 	return svc, guarded
+}
+
+// This helper is executed in a separate OS process, with only synthetic local
+// endpoints. os.Exit intentionally bypasses all defers and normal worker cleanup.
+func TestWikiPageCheckpointProcessChild(t *testing.T) {
+	if os.Getenv("WIKI_CHECKPOINT_CHILD") != "1" {
+		t.Skip("subprocess helper")
+	}
+	u, err := url.Parse(os.Getenv("WIKI_CHECKPOINT_CHILD_DSN"))
+	require.NoError(t, err)
+	require.Equal(t, "127.0.0.1", u.Hostname())
+	require.Regexp(t, regexp.MustCompile(`^/wiki_pending_[a-f0-9]{32}$`), u.Path)
+	endpoint, err := url.Parse(os.Getenv("WIKI_CHECKPOINT_CHILD_PROVIDER"))
+	require.NoError(t, err)
+	require.Equal(t, "http", endpoint.Scheme)
+	require.Equal(t, "127.0.0.1", endpoint.Hostname())
+	db, err := gorm.Open(postgres.Open(u.String()), &gorm.Config{Logger: logger.Discard})
+	require.NoError(t, err)
+	if os.Getenv("WIKI_CHECKPOINT_CHILD_CRASH") == "before_page_write" {
+		require.NoError(t, db.Callback().Update().Before("gorm:update").Register("synthetic_crash", func(tx *gorm.DB) {
+			if tx.Statement.Table == "wiki_pages" {
+				os.Exit(81)
+			}
+		}))
+	}
+	svc, model := checkpointTestComposition(db, &httptest.Server{URL: endpoint.String()})
+	ctx := checkpointSourceContext(t, svc.wikiService.(*wikiPageService).repo)
+	err = checkpointReduce(t, svc, model, ctx, "concept/checkpoint-process")
+	if os.Getenv("WIKI_CHECKPOINT_CHILD_EXPECT_BUSY") == "1" {
+		require.ErrorIs(t, err, repository.ErrWikiCheckpointBusy)
+		return
+	}
+	require.NoError(t, err)
+	if os.Getenv("WIKI_CHECKPOINT_CHILD_CRASH") == "after_page_commit" {
+		os.Exit(82)
+	}
+}
+
+func TestWikiPageCheckpointPostgresRealProcessRestart(t *testing.T) {
+	for _, point := range []struct {
+		name  string
+		exit  int
+		state string
+	}{
+		{"before_page_write", 81, "generated"},
+		{"after_page_commit", 82, "persisted"},
+		{"after_http", 83, "generating"},
+	} {
+		t.Run(point.name, func(t *testing.T) {
+			f := wikiCheckpointFixture(t)
+			var calls atomic.Int64
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				_, _ = io.Copy(io.Discard, r.Body)
+				calls.Add(1)
+				_, _ = io.WriteString(w, `{"content":"SUMMARY: Synthetic summary\n\ngenerated synthetic response","finish_reason":"stop","usage":{"prompt_tokens":10,"completion_tokens":3}}`)
+			}))
+			defer server.Close()
+			seedRepo := repository.NewWikiPageRepository(f.DB)
+			seedCtx := checkpointSourceContext(t, seedRepo)
+			require.NoError(t, seedRepo.Create(seedCtx, &types.WikiPage{ID: "checkpoint-process-page", TenantID: 1, KnowledgeBaseID: "public-two", Slug: "concept/checkpoint-process", Title: "Synthetic page", Content: "seed synthetic page", PageType: types.WikiPageTypeConcept, Status: types.WikiPageStatusPublished, SourceRefs: types.StringArray{"public-two-doc"}, Version: 1}))
+			var databaseName string
+			require.NoError(t, f.DB.Raw("SELECT current_database()").Scan(&databaseName).Error)
+			u, err := url.Parse(os.Getenv("WIKI_HISTORY_POSTGRES_DSN"))
+			require.NoError(t, err)
+			u.Path = "/" + databaseName
+			runChild := func(crash string, busy bool) error {
+				ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+				defer cancel()
+				cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestWikiPageCheckpointProcessChild$", "-test.timeout=25s")
+				cmd.Env = append(os.Environ(), "WIKI_CHECKPOINT_CHILD=1", "WIKI_CHECKPOINT_CHILD_DSN="+u.String(), "WIKI_CHECKPOINT_CHILD_PROVIDER="+server.URL, "WIKI_CHECKPOINT_CHILD_CRASH="+crash)
+				if busy {
+					cmd.Env = append(cmd.Env, "WIKI_CHECKPOINT_CHILD_EXPECT_BUSY=1")
+				}
+				output, childErr := cmd.CombinedOutput()
+				if childErr != nil {
+					t.Logf("synthetic child exit: %v; output: %s", childErr, output)
+				}
+				return childErr
+			}
+			err = runChild(point.name, false)
+			var exit *exec.ExitError
+			require.ErrorAs(t, err, &exit)
+			require.Equal(t, point.exit, exit.ExitCode())
+			require.EqualValues(t, 1, calls.Load())
+			var state string
+			require.NoError(t, f.DB.Raw("SELECT state FROM wiki_generation_checkpoints").Scan(&state).Error)
+			require.Equal(t, point.state, state)
+			require.NoError(t, runChild("", point.name == "after_http"))
+			require.EqualValues(t, 1, calls.Load(), "process recovery must not silently replay a paid or unknown generation")
+			if point.name != "after_http" {
+				require.NoError(t, f.DB.Raw("SELECT state FROM wiki_generation_checkpoints").Scan(&state).Error)
+				require.Equal(t, "persisted", state)
+			}
+		})
+	}
 }
 
 func checkpointSourceContext(t *testing.T, repo interfaces.WikiPageRepository) context.Context {
@@ -181,4 +287,115 @@ func TestWikiPageCheckpointPostgresPageFailureRecovery(t *testing.T) {
 	var observed int64
 	require.NoError(t, f.DB.Table("physical_model_calls").Where("persistence_status='persisted' AND metadata->>'generation_id'<>''").Count(&observed).Error)
 	require.EqualValues(t, 3, observed)
+}
+
+func TestWikiPageCheckpointPostgresChangedInputs(t *testing.T) {
+	for _, variant := range []string{"source_revision", "model_config", "context_instructions", "source_disabled"} {
+		t.Run(variant, func(t *testing.T) {
+			f := wikiCheckpointFixture(t)
+			var calls atomic.Int64
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				_, _ = io.Copy(io.Discard, r.Body)
+				calls.Add(1)
+				_, _ = io.WriteString(w, `{"content":"SUMMARY: Synthetic summary\n\ngenerated synthetic response","finish_reason":"stop","usage":{"prompt_tokens":10,"completion_tokens":3}}`)
+			}))
+			defer server.Close()
+			svc, model := checkpointTestComposition(f.DB, server)
+			repo := svc.wikiService.(*wikiPageService).repo
+			ctx := checkpointSourceContext(t, repo)
+			require.NoError(t, f.DB.Exec(`CREATE FUNCTION checkpoint_refuse_insert() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic insert failure'; END $$;
+CREATE TRIGGER checkpoint_refuse_insert BEFORE INSERT ON wiki_pages FOR EACH ROW EXECUTE FUNCTION checkpoint_refuse_insert()`).Error)
+			require.Error(t, checkpointReduce(t, svc, model, ctx, "concept/checkpoint-input"))
+			require.EqualValues(t, 1, calls.Load())
+			var pending int64
+			require.NoError(t, f.DB.Table("wiki_generation_checkpoints").Where("state='persistence_pending'").Count(&pending).Error)
+			require.EqualValues(t, 1, pending)
+			require.NoError(t, f.DB.Exec("DROP TRIGGER checkpoint_refuse_insert ON wiki_pages; DROP FUNCTION checkpoint_refuse_insert()").Error)
+			config := &types.WikiConfig{}
+			switch variant {
+			case "source_revision":
+				changed := f.DB.Exec("UPDATE chunks SET content='changed synthetic source',content_revision=content_revision+1 WHERE knowledge_id='public-two-doc'")
+				require.NoError(t, changed.Error)
+				require.Positive(t, changed.RowsAffected)
+			case "model_config":
+				metadata := svc.modelService.(*checkpointModelMetadata)
+				metadata.model.Name = "synthetic-checkpoint-v2"
+				// A stale already constructed client must stop before dispatch.
+				require.Error(t, checkpointReduce(t, svc, model, ctx, "concept/checkpoint-input"))
+				require.EqualValues(t, 1, calls.Load())
+				model.(*legacyGuardedChat).inner.(*usageRecordingChat).modelFingerprint = physicalModelFingerprint(metadata.model)
+			case "context_instructions":
+				config.ContentInstructions = "Use the new synthetic format."
+			case "source_disabled":
+				require.NoError(t, f.DB.Exec("UPDATE knowledges SET enable_status='disabled' WHERE id='public-two-doc'").Error)
+				// Even the retained old proof cannot authorize cached publication.
+				require.Error(t, checkpointReduce(t, svc, model, ctx, "concept/checkpoint-input"))
+				require.EqualValues(t, 1, calls.Load())
+				var pages int64
+				require.NoError(t, f.DB.Table("wiki_pages").Count(&pages).Error)
+				require.Zero(t, pages)
+				return
+			}
+			fresh := checkpointSourceContext(t, repo)
+			_, _, _, err := svc.reduceSlugUpdates(fresh, model, "public-two", "concept/checkpoint-input", []SlugUpdate{checkpointUpdate("concept/checkpoint-input")}, 1, svc.newWikiBatchContext("public-two", config), nil)
+			require.NoError(t, err)
+			require.EqualValues(t, 2, calls.Load(), "changed inputs require a new generation rather than stale output reuse")
+		})
+	}
+}
+
+func TestWikiPageCheckpointPostgresAsynqDuplicates(t *testing.T) {
+	f := wikiCheckpointFixture(t)
+	addr := os.Getenv("WIKI_CHECKPOINT_REDIS_ADDR")
+	if addr == "" {
+		if os.Getenv("REQUIRE_WIKI_CHECKPOINT_POSTGRES") == "1" {
+			t.Fatal("real local Redis required for Asynq checkpoint test")
+		}
+		t.Skip("real local Redis not configured")
+	}
+	require.True(t, strings.HasPrefix(addr, "127.0.0.1:"))
+	redisClient := redis.NewClient(&redis.Options{Addr: addr, DB: 14})
+	defer redisClient.Close()
+	require.NoError(t, redisClient.Ping(context.Background()).Err())
+	queue := "wiki-checkpoint-" + uuid.NewString()
+	client := asynq.NewClient(asynq.RedisClientOpt{Addr: addr, DB: 14})
+	defer client.Close()
+	var calls atomic.Int64
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		calls.Add(1)
+		_, _ = io.WriteString(w, `{"content":"SUMMARY: Synthetic summary\n\ngenerated synthetic response","finish_reason":"stop","usage":{"prompt_tokens":10,"completion_tokens":3}}`)
+	}))
+	defer provider.Close()
+	done := make(chan error, 2)
+	worker := asynq.NewServer(asynq.RedisClientOpt{Addr: addr, DB: 14}, asynq.Config{Concurrency: 2, Queues: map[string]int{queue: 1}, ShutdownTimeout: 5 * time.Second})
+	handler := asynq.HandlerFunc(func(ctx context.Context, task *asynq.Task) error {
+		// This is the real generation lease used by production workers; each
+		// delivery obtains its own live source proof after acquiring ownership.
+		err := withWorkerWikiGenerationLease(ctx, redisClient, "public-two", func(locked context.Context) error {
+			svc, model := checkpointTestComposition(f.DB, provider)
+			proved, err := repository.BeginWikiMCPGeneration(locked, svc.wikiService.(*wikiPageService).repo, "public-two")
+			if err != nil {
+				return err
+			}
+			return checkpointReduce(t, svc, model, repository.WithWikiRecoveryBatch(proved), "concept/checkpoint-queue")
+		})
+		done <- err
+		return err
+	})
+	require.NoError(t, worker.Start(handler))
+	defer worker.Shutdown()
+	for range 2 {
+		_, err := client.Enqueue(asynq.NewTask("synthetic:wiki-checkpoint", []byte(`{}`)), asynq.Queue(queue), asynq.MaxRetry(0))
+		require.NoError(t, err)
+	}
+	for range 2 {
+		select {
+		case err := <-done:
+			require.NoError(t, err)
+		case <-time.After(20 * time.Second):
+			t.Fatal("real Asynq deliveries did not finish")
+		}
+	}
+	require.EqualValues(t, 1, calls.Load(), "separate real Asynq deliveries must reuse the committed contribution")
 }

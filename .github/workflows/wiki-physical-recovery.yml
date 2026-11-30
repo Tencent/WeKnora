@@ -26,7 +26,7 @@ jobs:
           --health-cmd "redis-cli ping"
           --health-interval 5s --health-timeout 5s --health-retries 12
       postgres:
-        image: postgres:17
+        image: paradedb/paradedb:v0.22.2-pg17
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: synthetic-physical-only
@@ -72,6 +72,7 @@ jobs:
         env:
           WIKI_HISTORY_POSTGRES_DSN: postgres://postgres:synthetic-physical-only@127.0.0.1:5432/physical_call_test?sslmode=disable
           REQUIRE_WIKI_CHECKPOINT_POSTGRES: '1'
+          WIKI_CHECKPOINT_REDIS_ADDR: 127.0.0.1:6379
         run: |
           set -o pipefail
           go test -race -json -count=1 -timeout=5m ./internal/application/service -run '^TestWikiPageCheckpointPostgres' | tee evidence/page-recovery.jsonl
