@@ -12,6 +12,7 @@ import { BUILTIN_QUICK_ANSWER_ID } from '@/api/agent'
 import { useChatResourcesStore } from '@/stores/chatResources'
 import { useEditorResourcesStore } from '@/stores/editorResources'
 import { useOrganizationStore } from '@/stores/organization'
+import { createPendingInvitationCounter } from '@/stores/pendingInvitationCount'
 import { createSequencedRefresh } from '@/stores/sequencedRefresh'
 import { invalidateAuthRefresh } from '@/utils/authRefresh'
 
@@ -195,6 +196,8 @@ export const useAuthStore = defineStore('auth', () => {
     // 保存到localStorage
     localStorage.setItem('weknora_user', JSON.stringify(userData))
     if (previousId !== userData.id) {
+      // A different user: in-flight badge responses belong to the old one.
+      pendingInvitationCounter.invalidate()
       reloadUserPreferences()
     }
   }
@@ -325,21 +328,32 @@ export const useAuthStore = defineStore('auth', () => {
   // swallowed — the badge degrades to its last-known value instead
   // of nagging the user with a toast. The caller can choose to fire
   // and forget (login flow) or await (manual refresh button).
-  const fetchPendingInvitationCount = async () => {
-    // Import lazily to avoid circular module ordering between auth
-    // store, axios interceptor, and i18n bootstrapping. The store is
-    // imported by very early modules in main.ts; a top-level api
-    // import would tighten that graph unnecessarily.
-    try {
-      const { getMyPendingInvitationCount } = await import('@/api/tenant/invitations')
-      const resp = await getMyPendingInvitationCount()
-      if (resp.success && resp.data) {
-        setPendingInvitationCount(resp.data.pending_count)
+  //
+  // All badge writers (this poll, MyInvitationsDialog's list GET and its
+  // accept/decline) share one ordering sequence through this counter.
+  const pendingInvitationCounter = createPendingInvitationCounter({
+    getCount: () => pendingInvitationCount.value,
+    setCount: setPendingInvitationCount,
+    fetchCount: async () => {
+      // Import lazily to avoid circular module ordering between auth
+      // store, axios interceptor, and i18n bootstrapping. The store is
+      // imported by very early modules in main.ts; a top-level api
+      // import would tighten that graph unnecessarily.
+      try {
+        const { getMyPendingInvitationCount } = await import('@/api/tenant/invitations')
+        const resp = await getMyPendingInvitationCount()
+        return resp.success && resp.data ? resp.data.pending_count : null
+      } catch {
+        return null
       }
-    } catch {
-      // best-effort; keep last known value
-    }
-  }
+    },
+  })
+
+  const fetchPendingInvitationCount = (): Promise<void> => pendingInvitationCounter.refresh()
+  const beginPendingInvitationRequest = pendingInvitationCounter.beginRequest
+  const applyPendingInvitationSnapshot = pendingInvitationCounter.applySnapshot
+  const beginPendingInvitationAction = pendingInvitationCounter.beginAction
+  const commitPendingInvitationHandled = pendingInvitationCounter.commitHandled
 
   // Reconcile user / home tenant / memberships with GET /api/v1/auth/me.
   // Login only populated memberships once; SPA navigations skip
@@ -463,6 +477,7 @@ export const useAuthStore = defineStore('auth', () => {
     allTenants.value = []
     memberships.value = []
     pendingInvitationCount.value = 0
+    pendingInvitationCounter.invalidate()
     canCreateTenant.value = false
     autoAcceptInvitation.value = false
     authMeSynced = false
@@ -620,6 +635,10 @@ export const useAuthStore = defineStore('auth', () => {
     setCanCreateTenant,
     setAutoAcceptInvitation,
     fetchPendingInvitationCount,
+    beginPendingInvitationRequest,
+    applyPendingInvitationSnapshot,
+    beginPendingInvitationAction,
+    commitPendingInvitationHandled,
     refreshFromAuthMe,
     ensureAuthMe,
     acceptInvitationByTokenAndRefresh,
