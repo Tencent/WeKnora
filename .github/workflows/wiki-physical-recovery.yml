@@ -1,0 +1,92 @@
+name: Wiki physical calls and recovery
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'internal/models/physicalcall/**'
+      - 'internal/application/repository/physical_model_call*'
+      - 'internal/application/service/wiki_physical_calls.go'
+      - 'internal/application/service/wiki_page_checkpoint*'
+      - 'internal/application/repository/wiki_generation_checkpoint.go'
+      - 'internal/application/repository/wiki_block_dependencies.go'
+      - 'internal/application/service/wiki_block_recovery.go'
+      - 'internal/application/service/wiki_processing_state.go'
+      - 'internal/application/repository/wiki_processing_state.go'
+      - 'migrations/versioned/003053_physical_model_calls*'
+      - 'migrations/versioned/003054_wiki_generation_checkpoints*'
+      - '.github/workflows/wiki-physical-recovery.yml'
+permissions:
+  contents: read
+jobs:
+  physical-calls:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      redis:
+        image: redis:7
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+      postgres:
+        image: paradedb/paradedb:v0.22.2-pg17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: synthetic-physical-only
+          POSTGRES_DB: physical_call_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d physical_call_test"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      GOTOOLCHAIN: local
+      CGO_ENABLED: '1'
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Capture exact source
+        run: |
+          mkdir evidence
+          git rev-parse HEAD > evidence/source.txt
+          go version > evidence/go-version.txt
+          git diff --exit-code
+      - name: Physical HTTP attempts with race detector
+        run: |
+          set -o pipefail
+          go test -race -json -count=1 -timeout=90s ./internal/models/physicalcall | tee evidence/physical.jsonl
+      - name: Audit admission failure preserves source safety and isolation
+        env:
+          FEISHU_SAFETY_REDIS_ADDR: 127.0.0.1:6379
+        run: |
+          set -o pipefail
+          go test -race -json -count=1 -timeout=3m ./internal/feishusafety -run '^TestPhysicalLedger|^TestSafetyRequestFailureCategoriesStayClosed|^TestSafetySourceTimeoutUnconfirmedGateStillTrips' | tee evidence/isolation.jsonl
+      - name: Actual PostgreSQL ledger and chat wrapper regressions
+        env:
+          PHYSICAL_CALL_TEST_POSTGRES_DSN: postgres://postgres:synthetic-physical-only@127.0.0.1:5432/physical_call_test?sslmode=disable
+          REQUIRE_PHYSICAL_CALL_POSTGRES: '1'
+        run: |
+          set -o pipefail
+          go test -race -json -count=1 -timeout=5m ./internal/application/repository -run '^TestPhysicalModelLedgerPostgres$' | tee evidence/postgres.jsonl
+          go test -json -count=1 -timeout=5m ./internal/application/service ./internal/models/api -run '^TestWikiPhysical|^TestModelUsage|^TestEndpoint' | tee evidence/integration.jsonl
+      - name: Page-level recovery on actual PostgreSQL and mock Provider HTTP
+        env:
+          WIKI_HISTORY_POSTGRES_DSN: postgres://postgres:synthetic-physical-only@127.0.0.1:5432/physical_call_test?sslmode=disable
+          REQUIRE_WIKI_CHECKPOINT_POSTGRES: '1'
+          WIKI_CHECKPOINT_REDIS_ADDR: 127.0.0.1:6379
+        run: |
+          set -o pipefail
+          go test -race -json -count=1 -timeout=5m ./internal/application/service -run '^TestWikiPageCheckpointPostgres' | tee evidence/page-recovery.jsonl
+      - name: Hash test evidence
+        if: always()
+        run: |
+          mkdir -p evidence
+          find evidence -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > evidence/SHA256SUMS
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: wiki-physical-${{ github.sha }}
+          path: evidence/

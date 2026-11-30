@@ -25,6 +25,10 @@ func TestFeishuLegacyFormalMigrationChain(t *testing.T) {
 	t.Chdir(root)
 	for _, dialect := range []string{"postgres", "sqlite"} {
 		t.Run(dialect, func(t *testing.T) {
+			expectedVersion := 3052
+			if dialect == "postgres" {
+				expectedVersion = 3054
+			}
 			var dsn, source string
 			var db *gorm.DB
 			if dialect == "postgres" {
@@ -100,7 +104,7 @@ func TestFeishuLegacyFormalMigrationChain(t *testing.T) {
 			require.NoError(t, e)
 			version, dirty, e := m.Version()
 			require.NoError(t, e)
-			require.EqualValues(t, 3052, version)
+			require.EqualValues(t, expectedVersion, version)
 			require.False(t, dirty)
 			var saved types.TenantAPIKey
 			var persistedMode string
@@ -148,7 +152,7 @@ func TestFeishuLegacyFormalMigrationChain(t *testing.T) {
 			require.NoError(t, database.RunMigrations(dsn))
 			version, dirty, e = m.Version()
 			require.NoError(t, e)
-			require.EqualValues(t, 3052, version)
+			require.EqualValues(t, expectedVersion, version)
 			require.False(t, dirty)
 		})
 	}

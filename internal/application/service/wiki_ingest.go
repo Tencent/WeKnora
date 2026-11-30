@@ -18,6 +18,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/common/wikilock"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/models/chat"
+	"github.com/Tencent/WeKnora/internal/models/physicalcall"
 	"github.com/Tencent/WeKnora/internal/searchutil"
 	"github.com/Tencent/WeKnora/internal/tracing/langfuse"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -2979,7 +2980,8 @@ func withWikiModelUsage(
 	if kbID != "" {
 		kbIDs = []string{kbID}
 	}
-	return types.WithBackgroundModelUsage(ctx, operation, ids, kbIDs, linkedKnowledgeIDs)
+	ctx = types.WithBackgroundModelUsage(ctx, operation, ids, kbIDs, linkedKnowledgeIDs)
+	return withWikiPhysicalOperation(ctx, purpose, kbID, stableIDs, linkedKnowledgeIDs)
 }
 
 // generateWithTemplate executes a prompt template and calls the LLM with
@@ -3114,8 +3116,10 @@ func (s *wikiIngestService) generateWithTemplateResult(
 		tenantID, chatModel.GetModelID(), "wiki_exact_request",
 		chat.FingerprintPromptPrefix(string(requestJSON)),
 	)
+	ctx = withWikiPhysicalPrompt(ctx, promptTpl, data)
 
-	execute := func() (interface{}, error) {
+	generateModel := func(callCtx context.Context) (interface{}, error) {
+		ctx := callCtx
 		checkpoint := s.wikiModelCheckpoint(ctx, chatModel.GetModelID(), purpose, requestKey)
 		if result, ok := s.loadWikiModelCheckpoint(ctx, checkpoint); ok {
 			return result, nil
@@ -3134,10 +3138,19 @@ func (s *wikiIngestService) generateWithTemplateResult(
 		// call runs one LLM request under the bounded transient-error retry
 		// policy and hands back the full response (the caller needs
 		// FinishReason, which the old signature threw away).
+		continuationNo := 0
 		call := func(msgs []chat.Message) (*types.ChatResponse, error) {
 			var lastErr error
 			for attempt := 1; attempt <= wikiLLMMaxAttempts; attempt++ {
-				response, callErr := chatModel.Chat(ctx, msgs, opts)
+				response, callErr := chatModel.Chat(
+					physicalcall.WithAttempt(
+						ctx,
+						attempt,
+						continuationNo,
+					),
+					msgs,
+					opts,
+				)
 				if callErr == nil && response != nil {
 					return response, nil
 				}
@@ -3180,6 +3193,7 @@ func (s *wikiIngestService) generateWithTemplateResult(
 			conversation = messages
 		)
 		for round := 0; ; round++ {
+			continuationNo = round
 			response, callErr := call(conversation)
 			if callErr != nil {
 				return wikiTemplateResult{}, callErr
@@ -3238,10 +3252,56 @@ func (s *wikiIngestService) generateWithTemplateResult(
 		return result, nil
 	}
 
+	execute := func() (interface{}, error) {
+		handle, recovered, checkpointErr := s.beginWikiPageCheckpoint(
+			ctx,
+			chatModel,
+			promptTpl,
+			data,
+			messages,
+			opts,
+		)
+		if checkpointErr != nil {
+			return nil, checkpointErr
+		}
+		if recovered != nil {
+			return wikiTemplateResult{Content: recovered.Content, FinishReason: recovered.FinishReason}, nil
+		}
+		callCtx := ctx
+		if handle != nil {
+			if metadata, ok := physicalcall.MetadataFromContext(ctx); ok {
+				metadata.GenerationID = repository.WikiCheckpointKey(handle)
+				callCtx = physicalcall.WithScope(ctx, nil, metadata)
+			}
+		}
+		value, generateErr := generateModel(callCtx)
+		if handle == nil {
+			return value, generateErr
+		}
+		if generateErr != nil {
+			s.failWikiPageCheckpoint(ctx, handle)
+			return nil, generateErr
+		}
+		result, ok := value.(wikiTemplateResult)
+		if !ok {
+			return nil, repository.ErrWikiCheckpointConflict
+		}
+		if saveErr := s.saveWikiPageCheckpoint(ctx, handle, result); saveErr != nil {
+			return nil, saveErr
+		}
+		return result, nil
+	}
+
 	// Missing tenant context is unexpected for production Wiki work. Fail safe
 	// by skipping cross-call coalescing instead of putting unrelated requests
 	// into a synthetic tenant-0 bucket.
-	if !tenantScoped {
+	pageCheckpoint, checkpointPage := ctx.Value(wikiCheckpointPageKey{}).(wikiCheckpointPage)
+	// The durable checkpoint owns cross-worker coalescing for eligible pages.
+	// Sharing the legacy singleflight value would omit the second caller's
+	// publication receipt and could mix otherwise-identical prompts from
+	// different source revisions. Keep that optimization for the original path.
+	if !tenantScoped || (wikiPageRecoveryEnabled() && checkpointPage && pageCheckpoint.eligible &&
+		promptTpl == agent.WikiPageModifyUserPrompt) {
 		value, executeErr := execute()
 		if executeErr != nil {
 			return wikiTemplateResult{}, executeErr

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/types"
@@ -52,9 +53,20 @@ func ResolveWikiProcessingBlockIfIdle(
 // WikiProcessingBlock is metadata only. Original work, payloads, claims and
 // attempt identities remain in their original lanes, untouched.
 type WikiProcessingBlock struct {
-	Reason     string    `json:"reason"`
-	CheckedAt  time.Time `json:"checked_at"`
-	RetryAfter time.Time `json:"retry_after"`
+	Reason                   string            `json:"reason"`
+	CheckedAt                time.Time         `json:"checked_at"`
+	RetryAfter               time.Time         `json:"retry_after"`
+	DependencyFingerprint    string            `json:"dependency_fingerprint,omitempty"`
+	LastRecoveryFingerprint  string            `json:"last_recovery_fingerprint,omitempty"`
+	SourceProofVersion       string            `json:"source_proof_version,omitempty"`
+	LastProbeAt              time.Time         `json:"last_probe_at,omitempty"`
+	RecoveryGeneration       uint64            `json:"recovery_generation,omitempty"`
+	RecoveryLaneFingerprints map[string]string `json:"recovery_lane_fingerprints,omitempty"`
+}
+
+// WikiBlockDependencyRecoveryEnabled reports the opt-in dependency recovery switch.
+func WikiBlockDependencyRecoveryEnabled() bool {
+	return os.Getenv("KNOWHUB_WIKI_BLOCK_DEPENDENCY_RECOVERY") == "1"
 }
 
 // ReadWikiProcessingBlock reads retained processing metadata without source bodies.
@@ -91,6 +103,14 @@ func WriteWikiProcessingBlock(
 	if !ok {
 		return nil
 	}
+	fingerprint := ""
+	if reason != "" && WikiBlockDependencyRecoveryEnabled() {
+		var err error
+		fingerprint, err = WikiBlockDependencyFingerprint(ctx, r.db, tenant, kb)
+		if err != nil {
+			return err
+		}
+	}
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var anchor struct{ ID string }
 		query := tx.Table("knowledge_bases").Select("id").
@@ -102,6 +122,10 @@ func WriteWikiProcessingBlock(
 			return err
 		}
 		block := WikiProcessingBlock{Reason: reason, CheckedAt: time.Now().UTC()}
+		if fingerprint != "" {
+			block.DependencyFingerprint = fingerprint
+			block.SourceProofVersion = "metadata-source-check-v1"
+		}
 		if reason != "" {
 			block.RetryAfter = block.CheckedAt.Add(10 * time.Minute)
 		}
@@ -120,6 +144,17 @@ func WriteWikiProcessingBlock(
 				Op: "blocked", DedupKey: kb, Payload: payload, EnqueuedAt: block.CheckedAt,
 			}).Error
 		}
+		if err != nil {
+			return err
+		}
+		var previous WikiProcessingBlock
+		if json.Unmarshal(row.Payload, &previous) == nil {
+			block.LastRecoveryFingerprint = previous.LastRecoveryFingerprint
+			block.RecoveryGeneration = previous.RecoveryGeneration
+			block.LastProbeAt = previous.LastProbeAt
+			block.RecoveryLaneFingerprints = previous.RecoveryLaneFingerprints
+		}
+		payload, err = json.Marshal(block)
 		if err != nil {
 			return err
 		}

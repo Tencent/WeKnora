@@ -93,7 +93,12 @@ func (r *wikiPageRepository) wikiEmptyInLinksPredicate() string {
 }
 
 // Create inserts a new wiki page record
-func (r *wikiPageRepository) Create(ctx context.Context, page *types.WikiPage) error {
+func (r *wikiPageRepository) Create(ctx context.Context, page *types.WikiPage) (writeErr error) {
+	defer func() {
+		if writeErr != nil {
+			noteWikiRecoveryPersistenceFailure(ctx, r.db, writeErr)
+		}
+	}()
 	return withWikiMCPProofWrite(ctx, func() error {
 		original := *page
 		err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -119,6 +124,9 @@ func (r *wikiPageRepository) Create(ctx context.Context, page *types.WikiPage) e
 				return err
 			}
 			if err := sealWikiMCPMutation(tx, ctx, &saved); err != nil {
+				return err
+			}
+			if err := sealWikiRecoveryPage(ctx, tx, &saved); err != nil {
 				return err
 			}
 			*page = saved

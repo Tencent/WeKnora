@@ -621,6 +621,9 @@ func (s *wikiIngestService) processWikiIngest(ctx context.Context, t *asynq.Task
 		return proofErr
 	}
 	ctx = proofCtx
+	if wikiPageRecoveryEnabled() {
+		ctx = apprepo.WithWikiRecoveryBatch(ctx)
+	}
 	pendingOps, peekedIDs, err = s.selectWikiPending(
 		ctx,
 		payload.KnowledgeBaseID,
@@ -973,6 +976,9 @@ func (s *wikiIngestService) processWikiIngest(ctx context.Context, t *asynq.Task
 
 	tailCtx, tailCancel := wikiIngestPostProcessContext(ctx, len(allPagesAffected))
 	defer tailCancel()
+	if wikiPageRecoveryEnabled() {
+		tailCtx = apprepo.WithWikiRecoveryPostprocess(tailCtx)
+	}
 	tailCtx, firstAddPostErrors := withWikiPostErrors(tailCtx)
 
 	// Sanitize the doc summary pages produced by this batch BEFORE we
@@ -2386,6 +2392,7 @@ func (s *wikiIngestService) reduceSlugUpdates(
 		return false, "", false, nil
 	}
 	firstAddPreviousBody := page.Content
+	ctx = withWikiCheckpointPage(ctx, page, exists, updates)
 
 	affectedType = "ingest"
 
@@ -2666,6 +2673,18 @@ func (s *wikiIngestService) reduceSlugUpdates(
 				"InstructionScope":        "wiki_content",
 			},
 		)
+		if wikiCheckpointAlreadyPersisted(err) {
+			return false, affectedType, false, nil
+		}
+		if err != nil && wikiPageRecoveryEnabled() {
+			checkpointPage, hasCheckpoint := ctx.Value(wikiCheckpointPageKey{}).(wikiCheckpointPage)
+			if hasCheckpoint && checkpointPage.eligible {
+				// A durable recovery refusal or unavailable result is unfinished
+				// work. Preserve it for the caller rather than acknowledging a
+				// failed generation through the legacy best-effort branch.
+				return false, affectedType, true, err
+			}
+		}
 
 		if err == nil && updatedContent != "" {
 			// Translate request-local handles (ref-N) the model copied from the
