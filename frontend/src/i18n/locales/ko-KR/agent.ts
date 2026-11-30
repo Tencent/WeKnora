@@ -1425,7 +1425,8 @@ export default {
           list_users: '플랫폼 사용자 조회',
           list_settings: '시스템 설정 조회',
           get_queues: '작업 큐 실행 상태 조회',
-          list_tasks: '큐 작업 조회'
+          list_tasks: '큐 작업 조회',
+          list_all_tasks: '전체 큐 작업 조회'
         },
         workspace: {
           get: '현재 워크스페이스 정보 조회',

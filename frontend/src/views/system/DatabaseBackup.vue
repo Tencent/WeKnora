@@ -709,9 +709,9 @@ watch(() => props.active, (active) => {
 }
 
 .database-backup__card {
-  border: 1px solid var(--td-component-stroke, #e7e7e7);
-  border-radius: 8px;
-  background: var(--td-bg-color-container, #fff);
+  border: 1px solid var(--td-component-stroke);
+  border-radius: var(--app-radius-md);
+  background: var(--td-bg-color-container);
   padding: 16px 20px 20px;
 }
 
@@ -724,19 +724,19 @@ watch(() => props.active, (active) => {
 
 .database-backup__card-head h3 {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--app-text-lg);
   font-weight: 600;
-  color: var(--td-text-color-primary, #1f2329);
+  color: var(--td-text-color-primary);
 }
 
 .database-backup__dirty {
-  font-size: 12px;
-  color: var(--td-warning-color, #ed7b2f);
+  font-size: var(--app-text-sm);
+  color: var(--td-warning-color);
 }
 
 .database-backup__count {
-  font-size: 12px;
-  color: var(--td-text-color-secondary, #6b6f76);
+  font-size: var(--app-text-sm);
+  color: var(--td-text-color-secondary);
 }
 
 .database-backup__form {
@@ -750,7 +750,7 @@ watch(() => props.active, (active) => {
   justify-content: space-between;
   gap: 24px;
   padding: 10px 0;
-  border-bottom: 1px dashed var(--td-component-stroke, #e7e7e7);
+  border-bottom: 1px dashed var(--td-component-stroke);
 }
 
 .database-backup__row:last-child {
@@ -762,21 +762,21 @@ watch(() => props.active, (active) => {
 }
 
 .database-backup__label > span {
-  font-size: 14px;
-  color: var(--td-text-color-primary, #1f2329);
+  font-size: var(--app-text-base);
+  color: var(--td-text-color-primary);
 }
 
 .database-backup__hint {
   margin: 2px 0 0;
-  font-size: 12px;
+  font-size: var(--app-text-sm);
   line-height: 1.5;
-  color: var(--td-text-color-secondary, #6b6f76);
+  color: var(--td-text-color-secondary);
   max-width: 620px;
 }
 
 .database-backup__next {
-  font-size: 13px;
-  color: var(--td-text-color-secondary, #6b6f76);
+  font-size: var(--app-text-md);
+  color: var(--td-text-color-secondary);
 }
 
 .database-backup__actions {
@@ -788,36 +788,36 @@ watch(() => props.active, (active) => {
 
 .database-backup__error {
   margin: 12px 0 0;
-  font-size: 12px;
-  color: var(--td-error-color, #d54941);
+  font-size: var(--app-text-sm);
+  color: var(--td-error-color);
 }
 
 .database-backup__empty {
   padding: 20px 0;
   text-align: center;
-  font-size: 13px;
-  color: var(--td-text-color-secondary, #6b6f76);
+  font-size: var(--app-text-md);
+  color: var(--td-text-color-secondary);
 }
 
 .database-backup__table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: var(--app-text-md);
 }
 
 .database-backup__table th {
   text-align: left;
   font-weight: 500;
-  color: var(--td-text-color-secondary, #6b6f76);
+  color: var(--td-text-color-secondary);
   padding: 8px 10px;
-  border-bottom: 1px solid var(--td-component-stroke, #e7e7e7);
+  border-bottom: 1px solid var(--td-component-stroke);
   white-space: nowrap;
 }
 
 .database-backup__table td {
   padding: 10px;
-  border-bottom: 1px solid var(--td-component-stroke, #f3f3f3);
-  color: var(--td-text-color-primary, #1f2329);
+  border-bottom: 1px solid var(--td-component-stroke);
+  color: var(--td-text-color-primary);
   vertical-align: top;
 }
 
@@ -826,8 +826,8 @@ watch(() => props.active, (active) => {
 }
 
 .database-backup__mono {
-  font-family: var(--td-font-family-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
-  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: var(--app-text-sm);
   word-break: break-all;
 }
 
@@ -838,35 +838,35 @@ watch(() => props.active, (active) => {
 .database-backup__detail {
   max-width: 360px;
   word-break: break-word;
-  color: var(--td-text-color-secondary, #6b6f76);
+  color: var(--td-text-color-secondary);
 }
 
 .database-backup__restore-warning {
   margin: 0 0 8px;
-  font-size: 14px;
+  font-size: var(--app-text-base);
   font-weight: 600;
-  color: var(--td-error-color, #d54941);
+  color: var(--td-error-color);
 }
 
 .database-backup__restore-list {
   margin: 0 0 12px;
   padding-left: 18px;
-  font-size: 13px;
+  font-size: var(--app-text-md);
   line-height: 1.7;
-  color: var(--td-text-color-secondary, #6b6f76);
+  color: var(--td-text-color-secondary);
 }
 
 .database-backup__restore-file {
   margin: 0 0 12px;
-  font-size: 13px;
+  font-size: var(--app-text-md);
   display: flex;
   gap: 8px;
   align-items: baseline;
 }
 
 .database-backup__restore-file code {
-  font-family: var(--td-font-family-mono, ui-monospace, monospace);
-  font-size: 12px;
+  font-family: ui-monospace, monospace;
+  font-size: var(--app-text-sm);
   word-break: break-all;
 }
 </style>

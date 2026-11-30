@@ -1425,7 +1425,8 @@ export default {
           list_users: '查询平台用户',
           list_settings: '查询系统设置',
           get_queues: '查询任务队列运行状态',
-          list_tasks: '查询队列任务'
+          list_tasks: '查询队列任务',
+          list_all_tasks: '查询全部队列任务'
         },
         workspace: {
           get: '查询当前空间信息',

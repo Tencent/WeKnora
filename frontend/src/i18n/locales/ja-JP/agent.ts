@@ -1427,7 +1427,8 @@ export default {
           list_users: 'プラットフォームユーザーを取得',
           list_settings: 'システム設定を取得',
           get_queues: 'タスクキューの稼働状況を取得',
-          list_tasks: 'キューのタスクを取得'
+          list_tasks: 'キューのタスクを取得',
+          list_all_tasks: '全キュータスクを取得'
         },
         workspace: {
           get: '現在のワークスペース情報を取得',

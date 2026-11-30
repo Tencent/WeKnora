@@ -9,7 +9,7 @@ test('PPTX preview bundles the ESM renderer with one shared Vue runtime', async 
   const loaded = await loadConfigFromFile({ command: 'serve', mode: 'development' }, `${root}vite.config.ts`)
   const aliases = loaded!.config.resolve!.alias as Record<string, string>
   const entry = aliases['@vue-office/pptx']
-  assert.match(entry, /\/v3\/vue-office-pptx\.mjs$/)
+  assert.match(entry, /[\\/]v3[\\/]vue-office-pptx\.mjs$/)
   const result = await build({
     stdin: { contents: `export { createApp } from 'vue'; export { default as Pptx } from ${JSON.stringify(entry)}`,
       resolveDir: root },

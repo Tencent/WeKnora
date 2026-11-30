@@ -1425,7 +1425,8 @@ export default {
           list_users: '查詢平台使用者',
           list_settings: '查詢系統設定',
           get_queues: '查詢工作佇列執行狀態',
-          list_tasks: '查詢佇列工作'
+          list_tasks: '查詢佇列工作',
+          list_all_tasks: '查詢全部佇列工作'
         },
         workspace: {
           get: '查詢目前空間資訊',

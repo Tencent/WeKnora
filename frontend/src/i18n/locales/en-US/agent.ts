@@ -1427,7 +1427,8 @@ export default {
           list_users: 'List platform users',
           list_settings: 'Read system settings',
           get_queues: 'Read runtime queue status',
-          list_tasks: 'List queue tasks'
+          list_tasks: 'List queue tasks',
+          list_all_tasks: 'List all queue tasks'
         },
         workspace: {
           get: 'Get current workspace information',
