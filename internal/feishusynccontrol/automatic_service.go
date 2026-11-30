@@ -172,6 +172,12 @@ func (s *automaticService) incidentEvidence(
 	trip string,
 	previous ...*systemServiceReceipt,
 ) (string, string, string, string, error) {
+	return s.incidentEvidenceWithReservationRepair(ctx, trip, false, previous...)
+}
+
+func (s *automaticService) incidentEvidenceWithReservationRepair(
+	ctx context.Context, trip string, reservationRepair bool, previous ...*systemServiceReceipt,
+) (string, string, string, string, error) {
 	guardStart, controlStart, guardID, controlID, incidentID := "-", "-", "", "", ""
 	if trip != "" {
 		var err error
@@ -222,11 +228,14 @@ func (s *automaticService) incidentEvidence(
 	}
 	for _, e := range append(append([]redis.XMessage(nil), guard...), control...) {
 		reason, _ := e.Values["reason"].(string)
+		repaired := reservationRepair && reason == trip && trip == "embedding_budget_or_state_unavailable" &&
+			((e.ID == incidentID && e.Values["admission_code"] == "reservation_mismatch") ||
+				e.Values["event"] == "feishu_safety_stop")
 		// Trip is first-writer-wins. Later hard failures may only exist in the
 		// audit stream and must not be hidden by the first recoverable reason.
-		hard := e.Values["event"] == "trip" && !automaticServiceRecoverableTrip(reason)
+		hard := e.Values["event"] == "trip" && !automaticServiceRecoverableTrip(reason) && !repaired
 		hard = hard || e.Values["event"] == "feishu_safety_stop" &&
-			!automaticServiceRecoverableTrip(reason) && reason != "automatic_permit_tripped"
+			!automaticServiceRecoverableTrip(reason) && reason != "automatic_permit_tripped" && !repaired
 		if hard || e.Values["event"] == "emergency_stop" || reason == "operator_emergency_stop" {
 			return "", "", "", "", ErrNotReady
 		}
@@ -234,6 +243,7 @@ func (s *automaticService) incidentEvidence(
 	raw, err := json.Marshal(map[string]any{
 		"guard": guard, "control": control,
 		"prior_guard_id": guardID, "prior_control_id": controlID, "original_trip_audit_id": incidentID,
+		"reservation_retry_owner_repair": map[bool]int{false: 0, true: 1}[reservationRepair],
 	})
 	if err != nil || len(raw) > 256*1024 {
 		return "", "", "", "", ErrNotReady
@@ -309,7 +319,8 @@ func (s *automaticService) migrate(
 	rawState, trip string,
 ) error {
 	c := s.c
-	if trip != "" && !automaticServiceRecoverableTrip(trip) {
+	reservationRepair := s.retiredReservationRepair(ctx, proof, rawState, trip)
+	if trip != "" && !automaticServiceRecoverableTrip(trip) && !reservationRepair {
 		return s.withdraw(ctx, "hard_stop_preserved")
 	}
 	// No running source is silently trusted or retired by its task payload.
@@ -360,7 +371,8 @@ func (s *automaticService) migrate(
 		if receipt != nil && receipt.Phase != "prepared" && rawState == "" {
 			return ErrNotReady // state loss is not a clean installation.
 		}
-		evidence, guardID, controlID, incidentID, err := s.incidentEvidence(ctx, trip, receipt)
+		evidence, guardID, controlID, incidentID, err := s.incidentEvidenceWithReservationRepair(
+			ctx, trip, reservationRepair, receipt)
 		if err != nil {
 			return err
 		}
@@ -376,7 +388,7 @@ func (s *automaticService) migrate(
 			WorkerID: proof.WorkerID, WorkerValue: proof.WorkerValue, MembershipRevision: proof.MembershipRevision,
 			ConsumerServerID:     proof.ConsumerServerIDs[0],
 			ConsumerMetadataSHA1: proof.Metadata["asynq:servers:{"+proof.WorkerID+":"+proof.ConsumerServerIDs[0]+"}"],
-			GuardFingerprint:     c.Guard.Fingerprint(), Phase: "canary",
+			GuardFingerprint:     c.Guard.Fingerprint(), Phase: "canary", WireRetryOwnerVersion: 1,
 		}
 		raw, err := json.Marshal(state)
 		if err != nil {

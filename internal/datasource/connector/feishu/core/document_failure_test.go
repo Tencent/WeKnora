@@ -31,6 +31,7 @@ func TestDocumentFailureContinuesAndRetriesAfterRestart(t *testing.T) {
 		"safe_staging_invalid_xlsx_package",
 		"source_snapshot_changed",
 		"safe_staging_parser_timeout", "safe_staging_parser_busy",
+		"feishu_document_permission_denied", "feishu_document_not_found", "feishu_document_access_unavailable",
 	} {
 		t.Run(code, func(t *testing.T) { documentFailureContinuesAndRetries(t, code) })
 	}

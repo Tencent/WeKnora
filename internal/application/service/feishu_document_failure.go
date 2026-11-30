@@ -127,9 +127,16 @@ func feishuDocumentFetchFailureCode(ds *types.DataSource, item *types.FetchedIte
 		return "feishu_document_fetch_transient"
 	case "rate_limit":
 		return "feishu_document_fetch_rate_limited"
-	case "permission", "not_found":
-		return "feishu_document_access_unavailable"
+	case "permission":
+		return "feishu_document_permission_denied"
+	case "not_found":
+		return "feishu_document_not_found"
 	default:
 		return ""
 	}
+}
+
+func feishuDocumentAccessFailure(code string) bool {
+	return code == "feishu_document_access_unavailable" || code == "feishu_document_permission_denied" ||
+		code == "feishu_document_not_found"
 }

@@ -204,9 +204,11 @@ func (s *automaticService) bindSource(
 }
 
 var registerSystemSource = redis.NewScript(`
-if redis.call('GET',KEYS[1])~=ARGV[1] or redis.call('EXISTS',KEYS[3])~=0 or
- redis.call('GET',KEYS[4])~=ARGV[5] or redis.call('PTTL',KEYS[4])<=0 then
- return redis.error_reply('SYSTEM_SOURCE_NOT_READY') end
+if redis.call('GET',KEYS[1])~=ARGV[1] then return redis.error_reply('SYSTEM_SOURCE_NOT_READY_STATE') end
+if redis.call('EXISTS',KEYS[3])~=0 then return redis.error_reply('SYSTEM_SOURCE_NOT_READY_TRIP') end
+local permit=redis.call('GET',KEYS[4]);local ttl=redis.call('PTTL',KEYS[4])
+if not permit or ttl<=0 then return redis.error_reply('SYSTEM_SOURCE_NOT_READY_PERMIT_EXPIRED') end
+if permit~=ARGV[5] then return redis.error_reply('SYSTEM_SOURCE_NOT_READY_PERMIT_MISMATCH') end
 local s=cjson.decode(ARGV[1]);local entry=cjson.decode(ARGV[4])
 if entry.epoch~=s.epoch or entry.source_id~=ARGV[2] then return redis.error_reply('SYSTEM_SOURCE_BINDING_CHANGED') end
 local t=redis.call('TIME');local now=t[1]*1000+math.floor(t[2]/1000)

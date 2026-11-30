@@ -20,6 +20,15 @@ type RetryPolicy struct {
 	MaxDelay time.Duration
 }
 
+type transportRetryOwnerKey struct{}
+
+// WithoutTransportRetries gives retry ownership to the caller. A one-use
+// admission reservation cannot be reused by an inner protocol retry loop.
+// The value is request-local; other users of the shared client keep their policy.
+func WithoutTransportRetries(ctx context.Context) context.Context {
+	return context.WithValue(ctx, transportRetryOwnerKey{}, true)
+}
+
 // DefaultRetryPolicy is three retries with 1s, 2s, 4s backoff, which is what
 // every embedding client used before this helper existed.
 func DefaultRetryPolicy() RetryPolicy {
@@ -66,6 +75,9 @@ func (e Endpoint) PostJSONWithRetry(
 // TransportError, or the budget runs out. The last error lives in the
 // enclosing scope and the loop cannot fall through without it.
 func withRetry(ctx context.Context, policy RetryPolicy, label string, send func() error) error {
+	if owned, _ := ctx.Value(transportRetryOwnerKey{}).(bool); owned {
+		policy.MaxRetries = 0
+	}
 	var lastErr error
 	for attempt := 0; attempt <= policy.MaxRetries; attempt++ {
 		if attempt > 0 {

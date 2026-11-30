@@ -1271,6 +1271,14 @@ func fetchFailureSyncError(item *types.FetchedItem, rawMsg string) types.SyncIte
 	} else {
 		e.Message = rawMsg
 	}
+	for _, key := range []string{"feishu_http_status", "feishu_api_code", "feishu_operation", "feishu_request_id_hash"} {
+		if value := item.Metadata[key]; value != "" {
+			if e.Params == nil {
+				e.Params = map[string]string{}
+			}
+			e.Params[key] = value
+		}
+	}
 	return e
 }
 
