@@ -67,9 +67,11 @@ var versionedSQLiteColumns = map[string][]string{
 	"sessions": {
 		"kind",
 		"parent_session_id", "forked_from_message_id", "fork_bootstrap", // 000097
-		"sandbox_config_tenant_id", // 000027
-		"host_workspace_dir",       // 000029
-		"owner_auth_source",        // 000046
+		"sandbox_config_tenant_id",  // 000027
+		"host_workspace_dir",        // 000029
+		"owner_auth_source",         // 000046
+		"initial_knowledge_base_id", // 000054
+		"initial_agent",             // 000055
 	},
 	"session_sandbox_assignments": {"released_at", "cleanup_due_at"},    // 000047
 	"tenant_invitations":          {"token", "accepted_count"},          // 000054
@@ -89,7 +91,7 @@ var versionedSQLiteColumns = map[string][]string{
 	}, // 000028
 }
 
-const expectedSQLiteMigrationVersion = 53
+const expectedSQLiteMigrationVersion = 55
 
 func TestSQLiteMigrationsCreateVersionedSchema(t *testing.T) {
 	repoRoot := sqliteRepoRoot(t)
@@ -233,6 +235,102 @@ func TestSQLiteMigrationsUpgradeV16AddsSessionForkColumns(t *testing.T) {
 		)
 	}
 	require.True(t, sqliteColumnExists(t, db, "messages", "sandbox_checkpoint"))
+}
+
+func TestSQLiteInitialKnowledgeBaseDirtyRecovery(t *testing.T) {
+	repoRoot := sqliteRepoRoot(t)
+	cases := []struct {
+		name      string
+		columnSQL string
+		wantErr   bool
+	}{
+		{name: "DDL never committed"},
+		{name: "DDL committed", columnSQL: "VARCHAR(36) NOT NULL DEFAULT ''"},
+		{name: "different column definition", columnSQL: "TEXT", wantErr: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			legacyRoot := copySQLiteMigrationsThrough(t, repoRoot, 53)
+			chdirAndRestore(t, legacyRoot)
+			dbPath := filepath.Join(t.TempDir(), "interrupted.db")
+			opts := MigrationOptions{SQLiteDBPath: dbPath, AutoRecoverDirty: true}
+			require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", opts))
+			db := openSQLiteDB(t, dbPath)
+			if tc.columnSQL != "" {
+				_, err := db.Exec("ALTER TABLE sessions ADD COLUMN initial_knowledge_base_id " + tc.columnSQL)
+				require.NoError(t, err)
+			}
+			if tc.columnSQL != "" && !tc.wantErr {
+				_, err := db.Exec(
+					"INSERT INTO sessions (id, tenant_id, initial_knowledge_base_id) VALUES ('scoped', 1, 'saved-kb')",
+				)
+				require.NoError(t, err)
+			}
+			_, err := db.Exec("UPDATE schema_migrations SET version = 54, dirty = 1")
+			require.NoError(t, err)
+
+			chdirAndRestore(t, repoRoot)
+			err = RunMigrationsWithOptions("sqlite3://unused", opts)
+			version, dirty := sqliteMigrationState(t, db)
+			if tc.wantErr {
+				require.Equal(t, 54, version)
+				require.ErrorContains(t, err, "unexpected definition")
+				require.True(t, dirty)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, expectedSQLiteMigrationVersion, version)
+			require.False(t, dirty)
+			require.True(t, sqliteColumnExists(t, db, "sessions", "initial_knowledge_base_id"))
+			if tc.columnSQL != "" {
+				var boundKB string
+				row := db.QueryRow("SELECT initial_knowledge_base_id FROM sessions WHERE id = 'scoped'")
+				require.NoError(t, row.Scan(&boundKB))
+				require.Equal(t, "saved-kb", boundKB)
+			}
+		})
+	}
+}
+
+func TestSQLiteInitialAgentDirtyRecovery(t *testing.T) {
+	repoRoot := sqliteRepoRoot(t)
+	for _, committed := range []bool{false, true} {
+		t.Run(fmt.Sprintf("DDL committed=%v", committed), func(t *testing.T) {
+			chdirAndRestore(t, copySQLiteMigrationsThrough(t, repoRoot, 54))
+			dbPath := filepath.Join(t.TempDir(), "a02.db")
+			opts := MigrationOptions{SQLiteDBPath: dbPath, AutoRecoverDirty: true}
+			require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", opts))
+			db := openSQLiteDB(t, dbPath)
+			_, err := db.Exec(
+				"INSERT INTO sessions (id, tenant_id, initial_knowledge_base_id) VALUES ('scope', 1, 'existing-kb')",
+			)
+			require.NoError(t, err)
+			if committed {
+				_, err = db.Exec("ALTER TABLE sessions ADD COLUMN initial_agent JSONB")
+				require.NoError(t, err)
+				_, err = db.Exec("UPDATE sessions SET initial_agent = ? WHERE id = ?",
+					`{"agent_id":"shared","agent_source_tenant_id":42}`, "scope")
+				require.NoError(t, err)
+			}
+			_, err = db.Exec("UPDATE schema_migrations SET version = 55, dirty = 1")
+			require.NoError(t, err)
+
+			chdirAndRestore(t, repoRoot)
+			require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", opts))
+			version, dirty := sqliteMigrationState(t, db)
+			require.Equal(t, expectedSQLiteMigrationVersion, version)
+			require.False(t, dirty)
+			var kb string
+			var agent sql.NullString
+			row := db.QueryRow("SELECT initial_knowledge_base_id, initial_agent FROM sessions WHERE id='scope'")
+			require.NoError(t, row.Scan(&kb, &agent))
+			require.Equal(t, "existing-kb", kb)
+			require.Equal(t, committed, agent.Valid)
+			if committed {
+				require.JSONEq(t, `{"agent_id":"shared","agent_source_tenant_id":42}`, agent.String)
+			}
+		})
+	}
 }
 
 // The allocation migration must come back off cleanly: both tables disappear,

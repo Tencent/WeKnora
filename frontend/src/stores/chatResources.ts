@@ -15,7 +15,11 @@ type ResourceKey = 'knowledgeBases' | 'agents' | 'models' | 'webSearchProviders'
 
 export type ListCreatorFilter = 'all' | 'mine' | 'others'
 
-function isKbModelReady(kb: any): boolean {
+export function isKbModelReady(kb: {
+  summary_model_id?: string
+  embedding_model_id?: string
+  indexing_strategy?: { vector_enabled?: boolean; keyword_enabled?: boolean }
+}): boolean {
   if (!kb.summary_model_id || kb.summary_model_id === '') return false
   const strategy = kb.indexing_strategy
   const needsEmbedding = !strategy || strategy.vector_enabled || strategy.keyword_enabled
@@ -53,7 +57,7 @@ export const useChatResourcesStore = defineStore('chatResources', () => {
 
   // 内置智能体名称/描述由后端按 Accept-Language 本地化返回；快照只对拉取时的
   // UI 语言有效。agentsLoadedLocale 必须是「请求发起时」的语言，不能在 await 之后再读。
-  let agentsLoadedLocale = ''
+  const agentsLoadedLocale = ref('')
   let agentsInflightLocale = ''
   const agentsResource = createCachedResource(
     async () => {
@@ -65,16 +69,16 @@ export const useChatResourcesStore = defineStore('chatResources', () => {
     ({ data, disabled, locale }) => {
       agents.value = data
       disabledOwnAgentIds.value = disabled
-      agentsLoadedLocale = locale
+      agentsLoadedLocale.value = locale
     },
   )
 
   watch(
     () => getCurrentLanguage(),
     (locale) => {
-      if (agentsLoadedLocale && agentsLoadedLocale !== locale) {
+      if (agentsLoadedLocale.value && agentsLoadedLocale.value !== locale) {
         agentsResource.invalidate()
-        agentsLoadedLocale = ''
+        agentsLoadedLocale.value = ''
       }
     },
   )
@@ -149,7 +153,7 @@ export const useChatResourcesStore = defineStore('chatResources', () => {
   /** 是否已有快照（区别于「是否新鲜」：本 store 不再有新鲜度窗口）。 */
   function isLoaded(key: ResourceKey): boolean {
     if (key === 'agents') {
-      return isLocalizedSnapshotUsable(agentsResource.isLoaded(), agentsLoadedLocale, getCurrentLanguage())
+      return isLocalizedSnapshotUsable(agentsResource.isLoaded(), agentsLoadedLocale.value, getCurrentLanguage())
     }
     return resources[key].isLoaded()
   }
@@ -286,7 +290,7 @@ export const useChatResourcesStore = defineStore('chatResources', () => {
       allModels.value = []
       webSearchProviders.value = []
       sandboxConfigs.value = []
-      agentsLoadedLocale = ''
+      agentsLoadedLocale.value = ''
       agentsInflightLocale = ''
       agentKbCache.invalidate()
       invalidateKnowledgeBaseDetail()
@@ -298,7 +302,7 @@ export const useChatResourcesStore = defineStore('chatResources', () => {
       invalidateKnowledgeBaseDetail()
     }
     if (keys.includes('agents')) {
-      agentsLoadedLocale = ''
+      agentsLoadedLocale.value = ''
     }
   }
 

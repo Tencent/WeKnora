@@ -116,6 +116,16 @@ func (s *sessionService) KnowledgeQA(
 		return fmt.Errorf("build search targets: %w", err)
 	}
 
+	// File ownership can change between HTTP validation and target resolution.
+	// Refuse a moved file rather than silently searching its new knowledge base.
+	if id := req.Session.InitialKnowledgeBaseID; id != "" && req.Session.LastRequestState == nil {
+		for _, target := range searchTargets {
+			if target.KnowledgeBaseID != id {
+				return fmt.Errorf("first-question search target is outside the initial knowledge base")
+			}
+		}
+	}
+
 	// Create chat management object with session settings
 	logger.Infof(
 		ctx,

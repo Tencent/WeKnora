@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
+import { readFileSync } from 'node:fs'
 import * as vue from 'vue'
 import { fixture, flush } from '../../test-utils/vueFixture.ts'
 
@@ -18,16 +19,17 @@ function commonDeps(scopeRef: vue.Ref<string>) {
       useRoute: () => vue.reactive({ query: {} }),
       useRouter: () => ({ push() {}, replace() {} }),
     },
-    'vue-i18n': { useI18n: () => ({ t: (key: string) => key }) },
+    'vue-i18n': { useI18n: () => ({ t: (key: string) => key, locale: vue.ref('en-US') }) },
     'tdesign-vue-next': {
       MessagePlugin: { success() {}, error() {}, warning() {}, info() {} },
       Icon: {},
     },
-    '@/stores/auth': { useAuthStore: () => ({ hasRole: () => true, user: { id: 'u-1' }, isLiteMode: false }) },
+    '@/stores/auth': { useAuthStore: () => ({ hasRole: () => true, user: { id: 'u-1' }, effectiveTenantId: 7, isLiteMode: false }) },
     '@/stores/ui': { useUIStore: () => ({ showKBEditorModal: false }) },
     '@/stores/settings': { useSettingsStore: () => ({}) },
     '@/stores/menu': { useMenuStore: () => ({}) },
     '@/stores/assistant': { useAssistantStore: () => ({}) },
+    '@/composables/useResourceChatNavigation': { useResourceChatNavigation: () => ({}) },
     '@/composables/useAssistantPageContext': { useAssistantPageContext() {} },
     '@/composables/useTenantModelReadiness': {
       useTenantModelReadiness: () => ({
@@ -73,10 +75,15 @@ function commonDeps(scopeRef: vue.Ref<string>) {
   }
 }
 
-async function agentSetup(t: TestContext, initialScope = 'mine') {
+async function agentSetup(t: TestContext, initialScope = 'mine', disabledOwnIds: string[] = []) {
   const f = fixture(t)
   const scope = vue.ref(initialScope)
   const requests: Array<{ orgId: string; d: ReturnType<typeof deferred<any>> }> = []
+  const postPreference = t.mock.fn(async (_url: string, _body: unknown) => ({ success: true }))
+  const { setSharedAgentDisabledByMe } = f.evaluate(
+    readFileSync(new URL('../../api/organization/index.ts', import.meta.url), 'utf8'),
+    { '@/utils/request': { post: postPreference } },
+  )
   const listOrganizationSharedAgents = t.mock.fn((orgId: string) => {
     const d = deferred<any>()
     requests.push({ orgId, d })
@@ -85,14 +92,17 @@ async function agentSetup(t: TestContext, initialScope = 'mine') {
   const page = f.component(new URL('./AgentList.vue', import.meta.url), {
     ...commonDeps(scope),
     '@/api/agent': { deleteAgent: async () => {}, copyAgent: async () => {} },
-    '@/api/chat/index': { createSessions: async () => ({}) },
+    '@/composables/useResourceChatLaunch': { useResourceChatLaunch: () => ({}) },
+    '@/composables/useAgentQuickUse': { useAgentQuickUse: () => () => {} },
+    '@/composables/useKnowledgeBaseQuickChat': { knowledgeBaseQuickChatContext: JSON.stringify },
+    '@/utils/agentQuickUse': {},
     '@/api/organization': {
-      setSharedAgentDisabledByMe: async () => ({}),
+      setSharedAgentDisabledByMe,
       listOrganizationSharedAgents,
     },
     '@/stores/chatResources': {
       useChatResourcesStore: () => ({
-        fetchAgentsForList: async () => ({ data: [], disabled_own_agent_ids: [] }),
+        fetchAgentsForList: async () => ({ data: [], disabled_own_agent_ids: disabledOwnIds }),
       }),
     },
     '@/stores/organization': {
@@ -105,7 +115,7 @@ async function agentSetup(t: TestContext, initialScope = 'mine') {
     },
   })
   await flush()
-  return { vm: page.vm, close: page.close, scope, requests }
+  return { vm: page.vm, close: page.close, scope, requests, postPreference }
 }
 
 async function kbListSetup(t: TestContext, initialScope = 'mine') {
@@ -119,13 +129,17 @@ async function kbListSetup(t: TestContext, initialScope = 'mine') {
   })
   const page = f.component(new URL('../knowledge/KnowledgeBaseList.vue', import.meta.url), {
     ...commonDeps(scope),
+    '@/api/chat': {},
+    '@/api/agent': {},
+    '@/utils/agent-readiness': {},
+    '@/composables/useKnowledgeBaseQuickChat': { useKnowledgeBaseQuickChat: () => ({}) },
     '@/api/knowledge-base': {
       deleteKnowledgeBase: async () => {},
       duplicateKnowledgeBase: async () => {},
       togglePinKnowledgeBase: async () => {},
     },
     '@/api/organization': { listOrganizationSharedKnowledgeBases },
-    '@/stores/chatResources': {
+    '@/stores/chatResources': { isKbModelReady: () => true,
       useChatResourcesStore: () => ({
         fetchKnowledgeBasesForList: async () => [],
       }),
@@ -281,4 +295,40 @@ test('KnowledgeBaseList clears the previous space list while the next space is l
   await flush()
   assert.equal(k.vm.spaceKbsLoading, true)
   assert.deepEqual(plain(k.vm.spaceKbsList), [])
+})
+
+
+test('organization cards use own disabled IDs only for Agents from the current space', async t => {
+  const page = await agentSetup(t, 'mine', ['same'])
+  const local = { agent: { id: 'same' }, source_tenant_id: 7 }
+  const remote = { agent: { id: 'same' }, source_tenant_id: 42 }
+  try {
+    assert.equal(page.vm.sharedCardDisabled({ ...local, disabled_by_me: false }), true)
+    assert.equal(page.vm.sharedCardDisabled({ ...remote, disabled_by_me: false }), false)
+    assert.equal(page.vm.sharedCardDisabled({ ...remote, disabled_by_me: true }), true)
+    assert.equal(page.vm.sharedCardDisabled({ ...local, agent: { id: 'enabled' }, disabled_by_me: true }), false)
+  } finally {
+    page.close()
+  }
+})
+
+test('toggling a shared Agent updates both organization row and open detail for that source', async t => {
+  const page = await agentSetup(t)
+  const row = { agent: { id: 'same' }, source_tenant_id: 42, disabled_by_me: true }
+  const other = { ...row, source_tenant_id: 43 }
+  page.scope.value = 'org-a'
+  await flush()
+  page.requests[0].d.resolve({ success: true, data: [row, other] })
+  await flush()
+  page.vm.openSharedAgentDetail({ ...row })
+  for (const disabled of [false, true]) {
+    await page.vm.handleToggleSharedDisabledFromShared(page.vm.spaceAgentsList[0])
+    assert.deepEqual(plain(page.postPreference.mock.calls.at(-1)?.arguments), [
+      '/api/v1/shared-agents/disabled',
+      { agent_id: row.agent.id, disabled, source_tenant_id: row.source_tenant_id },
+    ])
+    assert.equal(page.vm.sharedCardDisabled(page.vm.spaceAgentsList[0]), disabled)
+    assert.equal(page.vm.sharedCardDisabled(page.vm.currentSharedAgent), disabled)
+    assert.equal(page.vm.sharedCardDisabled(page.vm.spaceAgentsList[1]), true)
+  }
 })

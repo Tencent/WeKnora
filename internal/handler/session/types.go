@@ -5,14 +5,16 @@ import (
 )
 
 // CreateSessionRequest represents a request to create a new session
-// Sessions are now knowledge-base-independent and serve as conversation containers.
-// All configuration (knowledge bases, model settings, etc.) comes from custom agent at query time.
 type CreateSessionRequest struct {
 	Kind string `json:"kind,omitempty" enums:",assistant"`
 	// Title for the session (optional)
 	Title string `json:"title"`
 	// Description for the session (optional)
 	Description string `json:"description"`
+	// InitialKnowledgeBaseID optionally scopes the first Quick Answer turn of a normal session.
+	InitialKnowledgeBaseID string `json:"initial_knowledge_base_id,omitempty" binding:"omitempty,max=36"`
+	// InitialAgent binds the first turn to a local or shared Agent.
+	InitialAgent *types.SessionAgentSelection `json:"initial_agent,omitempty"`
 	// ProjectDir is an optional Lite host-sandbox binding. When set it must
 	// be an absolute path already present in the user-approved ProjectDirs
 	// list. Empty means the session gets an auto-allocated workspace.

@@ -130,7 +130,7 @@ func TestEmbedDeleteSession(t *testing.T) {
 			case "delete failure":
 				svc.err = errors.New("delete failed")
 			}
-			sessions := sessionhandler.NewHandler(svc,
+			sessions := sessionhandler.NewHandler(svc, nil, nil,
 				nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
 				nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
 				nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,

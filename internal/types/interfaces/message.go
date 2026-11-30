@@ -24,6 +24,7 @@ type MessageService interface {
 	// GetRecentUserMessages returns a session's latest user messages, oldest
 	// first. The role filter runs before the limit.
 	GetRecentUserMessages(ctx context.Context, sessionID string, limit int) ([]*types.Message, error)
+	GetLatestAssistantMessage(ctx context.Context, sessionID string) (*types.Message, error)
 
 	// GetMessagesBySessionBeforeTime gets messages before a specific time of a session
 	GetMessagesBySessionBeforeTime(
@@ -103,6 +104,7 @@ type MessageRepository interface {
 	// GetRecentUserMessages returns a session's latest user messages, oldest
 	// first. The role filter runs before the limit.
 	GetRecentUserMessages(ctx context.Context, sessionID string, limit int) ([]*types.Message, error)
+	GetLatestAssistantMessage(ctx context.Context, sessionID string) (*types.Message, error)
 	// GetMessagesBySessionBeforeTime gets messages before a specific time of a session
 	GetMessagesBySessionBeforeTime(
 		ctx context.Context, sessionID string, beforeTime time.Time, limit int,

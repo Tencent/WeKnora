@@ -26,8 +26,9 @@ test('pages pass the origin through the send instead of shared pending state', (
     assert.doesNotMatch(source, /pendingQuestionOrigin/, `${name} must not keep a pending origin`)
     assert.match(source, /triggerSend\(item\.question, \{ questionOrigin: questionOriginFromSuggestion\(item\) \}\)|triggerSend\(item\.question, options\)/, name)
   }
-  assert.match(homePage, /changeFirstQuery\([^)]*options\.questionOrigin \?\? null\)/)
+  assert.match(homePage, /questionOrigin: options\.questionOrigin/)
+  assert.match(homePage, /firstChatDrafts\.set\(sessionId, draft\)/)
   assert.match(chatPage, /@send-msg="\([^"]*options\) => sendMsg\([^"]*options\)"/)
   assert.match(chatPage, /question_origin: options\?\.questionOrigin/)
-  assert.match(chatPage, /questionOrigin: firstQuestionOrigin\.value \|\| undefined/)
+  assert.match(chatPage, /questionOrigin: draft\.questionOrigin/)
 })

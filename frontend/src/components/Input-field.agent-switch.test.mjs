@@ -36,6 +36,24 @@ test('composer shortcuts queue Enter, inject drafts, and promote the first queue
   assert.equal(promotes.length, 1, 'IME confirmation must not promote a message')
 })
 
+test('failed first-question validation leaves the composer draft and attachments ready for retry', async t => {
+  const code = inputField.slice(inputField.indexOf('const createSession = async'), inputField.indexOf('const updateAgentModeDropdownPosition'))
+  const query = ref('My draft question')
+  const uploadedAttachments = ref([{ id: 'doc', status: 'completed' }])
+  const beforeSend = t.mock.fn(async () => false)
+  const emit = t.mock.fn()
+  const send = vm.runInNewContext(ts.transpile(`${code}\ncreateSession`), {
+    props: { beforeSend }, query, uploadedAttachments, uploadedImages: ref([]),
+    chatResources: { isLoaded: () => true }, emit,
+    clearvalue: () => { query.value = '' },
+  })
+  await send(query.value)
+  assert.equal(beforeSend.mock.callCount(), 1)
+  assert.equal(emit.mock.callCount(), 0)
+  assert.equal(query.value, 'My draft question')
+  assert.equal(uploadedAttachments.value[0].id, 'doc')
+})
+
 test('selecting an agent leaves web search off until the user enables it', () => {
   const selectAgentStart = settingsStore.indexOf('selectAgent(agentId: string')
   const getSelectedAgentStart = settingsStore.indexOf('getSelectedAgentId()', selectAgentStart)
@@ -140,4 +158,24 @@ test('stop waits for the API before confirming discard', () => {
     fn.indexOf('await stopSession') < fn.indexOf("emit('stop-confirmed')"),
     'queue discard must wait for stop API success',
   )
+})
+
+test('the disabled-agent fallback preserves the initial Quick Answer session', () => {
+  const start = inputField.indexOf('const ensureSelectedAgentNotDisabled =')
+  const end = inputField.indexOf('const enabledAgents =', start)
+  const selected = []
+  const props = { initialQuickChat: true }
+  const ensure = vm.runInNewContext(ts.transpile(inputField.slice(start, end) + '\nensureSelectedAgentNotDisabled'), {
+    props,
+    settingsStore: { selectedAgentId: 'builtin-quick-answer', selectAgent: id => selected.push(id) },
+    disabledOwnAgentIds: ref(['builtin-quick-answer']),
+    agents: ref([{ id: 'builtin-smart-reasoning' }]),
+    BUILTIN_QUICK_ANSWER_ID: 'builtin-quick-answer',
+    BUILTIN_SMART_REASONING_ID: 'builtin-smart-reasoning',
+  })
+  ensure()
+  assert.deepEqual(selected, [])
+  props.initialQuickChat = false
+  ensure()
+  assert.deepEqual(selected, ['builtin-smart-reasoning'])
 })

@@ -77,7 +77,7 @@
                                                 :disabled="suggestedQuestionsLoading"
                                                 :title="t('chat.refreshSuggestedQuestions')"
                                                 :aria-label="t('chat.refreshSuggestedQuestions')"
-                                                @click="fetchSuggestedQuestions">
+                                                @click="fetchSuggestedQuestionsIfNeeded">
                                                 <t-icon :name="suggestedQuestionsLoading ? 'loading' : 'refresh'"
                                                     :class="{ 'sq-refresh-spin': suggestedQuestionsLoading }" />
                                             </button>
@@ -180,7 +180,19 @@
                         <t-icon name="time" size="14px" />
                         <span>{{ t('automation.conversationNotice') }}</span>
                     </div>
-                    <InputField v-else-if="embeddedMode || currentSession" ref="inputFieldRef" :auto-focus="focusComposerOnMount" compact
+                    <div v-if="sessionLoadFailed && !embeddedMode" class="quick-chat-scope-notice" role="status">
+                        {{ t('chat.sessionLoadFailed') }}
+                        <button type="button" :disabled="retryingSessionLoad" @click="retrySessionEntry">{{ t('common.retry') }}</button>
+                    </div>
+                    <div v-if="quickChatEntry?.error" class="quick-chat-scope-notice" role="status">
+                        {{ t(quickChatEntry.error) }}
+                        <button type="button" :disabled="quickChatEntry.checking" @click="retryQuickChatScope">{{ t('common.retry') }}</button>
+                    </div>
+                    <div v-if="agentEntry?.error" class="quick-chat-scope-notice" role="status">
+                        {{ t(agentEntry.error) }}
+                        <button type="button" :disabled="agentEntry.checking" @click="retryAgentEntry">{{ t('common.retry') }}</button>
+                    </div>
+                    <InputField v-if="!isAutomationSession && (embeddedMode || currentSession) && (!agentEntry || agentEntry.agent)" ref="inputFieldRef" :auto-focus="focusComposerOnMount" compact
                         @send-msg="(query, modelId, mentionedItems, imageFiles, attachmentFiles, options) => sendMsg(query, modelId, mentionedItems, imageFiles, attachmentFiles, options)"
                         @steer-msg="(query, mentionedItems, delivery) => handleSteerMsg(query, mentionedItems, delivery)"
                         @promote-steer="handlePromoteSteer"
@@ -190,6 +202,10 @@
                         @stop-confirmed="handleStopConfirmed"
                         @stop-failed="handleStopFailed" :isReplying="isReplying" :composer-locked="composerLocked" :sessionId="session_id"
                         :assistantMessageId="currentAssistantMessageId" :embeddedMode="embeddedMode"
+                        :initial-quick-chat="Boolean(quickChatEntry)"
+                        :initial-knowledge-base="quickChatEntry?.knowledgeBase"
+                        :initial-agent-selection="Boolean(agentEntry)" :entry-agent="agentEntry?.agent"
+                        :before-send="agentEntry ? validateAgentBeforeSend : quickChatEntry ? validateQuickChatBeforeSend : undefined"
                         :model-id="modelId" :default-model-id="defaultModelId"
                         @update:model-id="(id) => emit('update:modelId', id)"
                         :queuedSteers="steerQueue.filter(item => item.delivery === 'after')" :canSteer="isAgentStreamSession()">
@@ -235,7 +251,6 @@ import ChildAgentTabBar from './components/ChildAgentTabBar.vue';
 import ChildAgentStream from './components/ChildAgentStream.vue';
 import { createChildAgentTabs, childAgentTabsKey, childAgentTaskLookupKey, findChildAgentTask } from '@/composables/useChildAgentTabs';
 import { makeSteerClientId } from '@/utils/steerId';
-import { storeToRefs } from 'pinia';
 import { inject, ref, onMounted, onBeforeMount, onUnmounted, nextTick, watch, reactive, computed, provide } from 'vue';
 import { useRoute, useRouter, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router';
 import InputField from '../../components/Input-field.vue';
@@ -260,6 +275,15 @@ import { persistedAssistantId, previewSteerMessage, discardSteerPreview, reconci
 import { resumeSuspendedRunKey } from '@/utils/suspendedRun';
 import { useMenuStore } from '@/stores/menu';
 import { useSettingsStore } from '@/stores/settings';
+import { useAgentQuickUse } from '@/composables/useAgentQuickUse';
+import { agentChatRoute } from '@/utils/agentQuickUse';
+import { isAgentStreamAgentId } from '@/utils/agent-mode';
+import { cloneSettings } from '@/stores/settingsStorage';
+import { batchQueryKnowledge, getKnowledgeBaseById, validateKnowledgeTags } from '@/api/knowledge-base';
+import { isKbModelReady, useChatResourcesStore } from '@/stores/chatResources';
+import { useAuthStore } from '@/stores/auth';
+import { BUILTIN_QUICK_ANSWER_ID } from '@/api/agent';
+import { knowledgeBaseQuickChatContext } from '@/composables/useKnowledgeBaseQuickChat';
 import { useBrowserConnectionStore } from '@/stores/browserConnection';
 import { MessagePlugin } from 'tdesign-vue-next';
 import { useI18n } from 'vue-i18n';
@@ -342,9 +366,6 @@ const isAgentStreamSession = () => {
 const uiStore = useUIStore();
 const { navigateToKnowledgeBaseList } = useKnowledgeBaseCreationNavigation();
 const { t } = useI18n();
-const { firstQuery, firstMentionedItems, firstModelId, firstImageFiles, firstAttachmentFiles, firstQuestionOrigin } = storeToRefs(usemenuStore);
-// Capture before the initial send consumes firstQuery; the child focuses after mounting.
-const focusComposerOnMount = Boolean(props.embeddedMode ? props.initialQuery : firstQuery.value);
 const { onChunk, error, isStreaming, startStream, stopStream, lastStreamRequest } = useStream();
 /** Snapshot of the in-flight HTTP request for attaching to the next assistant message. */
 const pendingStreamDebug = ref(null);
@@ -374,6 +395,18 @@ const attachStreamDebugToMessage = (message) => {
 const route = useRoute();
 const router = useRouter();
 const session_id = ref(props.session_id || route.params.chatid);
+const firstQuery = computed(() => usemenuStore.firstChatDrafts.get(session_id.value)?.query || '');
+// Capture before the initial send consumes firstQuery; the child focuses after mounting.
+const focusComposerOnMount = Boolean(props.embeddedMode ? props.initialQuery : firstQuery.value);
+const sessionLoadFailed = ref(false);
+const retryingSessionLoad = ref(false);
+const authStore = useAuthStore();
+const quickChatContext = () => knowledgeBaseQuickChatContext(authStore.user?.id, authStore.effectiveTenantId);
+const quickChatEntry = ref(null);
+const agentEntry = ref(null);
+const checkAgentEntry = useAgentQuickUse();
+const chatResources = useChatResourcesStore();
+let initialSessionLoad;
 watch(session_id, () => childTabs.reset(), { flush: 'sync' });
 const currentSession = ref(null);
 // A session ID can be revisited while requests from its previous visit are still pending.
@@ -447,24 +480,238 @@ watch(session_id, (id) => {
     if (id) backgroundPoller.start();
 });
 
-// 拉 session 详情，并按其 last_request_state 把输入栏状态恢复到当时的发起态。
-// 嵌入式（embeddedMode）由宿主页面注入 agent/KB，所以跳过整套恢复逻辑，
-// 避免污染宿主的 settings store。
+async function refreshQuickChatScope(entry) {
+    if (entry.checking) return false;
+    const version = chatLoadVersion;
+    const context = quickChatContext();
+    const isCurrent = () => quickChatEntry.value === entry && version === chatLoadVersion && context === quickChatContext();
+    entry.checking = true;
+    try {
+        const [knowledgeBase, agents] = await Promise.allSettled([
+            getKnowledgeBaseById(entry.id),
+            chatResources.ensureAgents(true),
+        ]);
+        if (!isCurrent()) return false;
+        const kb = knowledgeBase.status === 'fulfilled' ? knowledgeBase.value?.data : null;
+        entry.knowledgeBase = kb?.id === entry.id && isKbModelReady(kb) ? kb : null;
+        if (knowledgeBase.status === 'rejected') {
+            const status = knowledgeBase.reason?.status;
+            entry.error = status === 403 || status === 404 ? 'knowledgeList.quickChat.unavailable' : 'knowledgeList.quickChat.retry';
+        } else if (!entry.knowledgeBase) {
+            entry.error = 'knowledgeList.quickChat.unavailable';
+        } else if (agents.status === 'rejected') {
+            entry.error = 'knowledgeList.quickChat.retry';
+        } else if (chatResources.disabledOwnAgentIds.includes(BUILTIN_QUICK_ANSWER_ID)) {
+            entry.error = 'knowledgeList.quickChat.agentDisabled';
+        } else {
+            entry.error = '';
+        }
+        return !entry.error;
+    } finally {
+        entry.checking = false;
+    }
+}
+
+async function retryQuickChatScope() {
+    const entry = quickChatEntry.value;
+    if (entry && await refreshQuickChatScope(entry)) {
+        applyQuickChatEntry(entry.id);
+    }
+}
+
+function quickChatHasSelectedScope(entry) {
+    if (chatResources.disabledOwnAgentIds.includes(BUILTIN_QUICK_ANSWER_ID)) {
+        entry.error = 'knowledgeList.quickChat.agentDisabled';
+        return false;
+    }
+    const selected = useSettingsStoreInstance.getSelectedKnowledgeBases();
+    if (selected.length !== 1 || selected[0] !== entry.id ||
+        useSettingsStoreInstance.selectedAgentId !== BUILTIN_QUICK_ANSWER_ID ||
+        useSettingsStoreInstance.selectedAgentSourceTenantId || useSettingsStoreInstance.isAgentStreamMode) {
+        entry.error ||= 'knowledgeList.quickChat.sourceRequired';
+        return false;
+    }
+    return Boolean(entry.knowledgeBase && !entry.error);
+}
+
+async function quickChatTagsBelongToKnowledgeBase(kbId, tags) {
+    if (tags.some(tag => tag.kbId !== kbId)) return false;
+    const ids = [...new Set(tags.map(tag => tag.id))];
+    for (let start = 0; start < ids.length; start += 100) {
+        const response = await validateKnowledgeTags(kbId, ids.slice(start, start + 100));
+        if (response?.data !== true) return false;
+    }
+    return true;
+}
+
+async function validateQuickChatBeforeSend() {
+    const entry = quickChatEntry.value;
+    if (!entry) return true;
+    if (!await refreshQuickChatScope(entry) || !quickChatHasSelectedScope(entry)) return false;
+    const settings = useSettingsStoreInstance.settings;
+    const files = [...(settings.selectedFiles || [])];
+    const tags = [...(settings.selectedTags || [])];
+    const version = chatLoadVersion;
+    const context = quickChatContext();
+    const isCurrent = () => quickChatEntry.value === entry && version === chatLoadVersion && context === quickChatContext();
+    entry.checking = true;
+    try {
+        const [fileChecks, tagsBelong] = await Promise.all([
+            Promise.all(Array.from({ length: Math.ceil(files.length / 40) }, async (_, index) => {
+                const ids = files.slice(index * 40, (index + 1) * 40);
+                const query = new URLSearchParams();
+                ids.forEach(id => query.append('ids', id));
+                const response = await batchQueryKnowledge(query.toString(), entry.id);
+                const allowed = new Set((response?.data || []).filter(file => file.knowledge_base_id === entry.id).map(file => file.id));
+                return ids.every(id => allowed.has(id));
+            })),
+            quickChatTagsBelongToKnowledgeBase(entry.id, tags),
+        ]);
+        if (!isCurrent()) return false;
+        if (fileChecks.includes(false) || !tagsBelong) {
+            entry.error = 'knowledgeList.quickChat.referenceOutsideScope';
+            return false;
+        }
+        const current = useSettingsStoreInstance.settings;
+        return JSON.stringify(current.selectedFiles || []) === JSON.stringify(files) &&
+            JSON.stringify(current.selectedTags || []) === JSON.stringify(tags) &&
+            quickChatHasSelectedScope(entry);
+    } catch {
+        if (isCurrent()) entry.error = 'knowledgeList.quickChat.retry';
+        return false;
+    } finally {
+        entry.checking = false;
+    }
+}
+
+function applyQuickChatEntry(kbId) {
+    useSettingsStoreInstance.hydrateSessionInputState({
+        agent_id: BUILTIN_QUICK_ANSWER_ID,
+        agent_enabled: false,
+        model_id: '',
+        knowledge_base_ids: kbId ? [kbId] : [],
+        web_search_enabled: false,
+    });
+}
+
+function agentSelectionMatches(entry) {
+    return useSettingsStoreInstance.selectedAgentId === entry.id &&
+        useSettingsStoreInstance.selectedAgentSourceTenantId === entry.sourceTenantId;
+}
+
+function applyAgentEntry(entry) {
+    useSettingsStoreInstance.snapshotAsDefaultsIfNeeded();
+    useSettingsStoreInstance.selectAgent(entry.id, entry.sourceTenantId);
+    syncEntryAgentMode(entry.agent);
+}
+
+function syncEntryAgentMode(agent) {
+    const mode = isAgentStreamAgentId(agent.id, agent.config?.agent_mode === 'smart-reasoning');
+    if (mode !== useSettingsStoreInstance.isAgentStreamMode) useSettingsStoreInstance.toggleAgent(mode);
+}
+
+async function refreshAgentEntry(entry) {
+    if (entry.checking) return false;
+    const version = chatLoadVersion;
+    const context = quickChatContext();
+    const isCurrent = () => entry === agentEntry.value && version === chatLoadVersion && context === quickChatContext();
+    entry.checking = true;
+    try {
+        const result = await checkAgentEntry(entry);
+        if (!isCurrent()) return false;
+        entry.error = result.problem ? `agent.quickUse.${result.problem}` : '';
+        if (!result.agent) return false;
+        entry.agent = result.agent;
+        return true;
+    } catch {
+        if (isCurrent()) entry.error = 'agent.quickUse.retry';
+        return false;
+    } finally {
+        entry.checking = false;
+    }
+}
+
+async function retryAgentEntry() {
+    const entry = agentEntry.value;
+    if (entry && await refreshAgentEntry(entry) && entry === agentEntry.value) {
+        if (!agentSelectionMatches(entry)) applyAgentEntry(entry);
+        else syncEntryAgentMode(entry.agent);
+    }
+}
+
+async function validateAgentBeforeSend() {
+    const entry = agentEntry.value;
+    if (!entry) return true;
+    if (!await refreshAgentEntry(entry) || entry !== agentEntry.value) return false;
+    if (!agentSelectionMatches(entry)) {
+        entry.error = 'agent.quickUse.retry';
+        return false;
+    }
+    syncEntryAgentMode(entry.agent);
+    return true;
+}
+
+// Restore the last submitted request, or the server-persisted initial scope
+// of an empty quick chat. Embedded views manage their own scope.
 const loadSessionAndHydrate = async (sid) => {
     if (!sid || props.embeddedMode) return;
-    // Capture before awaiting: onMounted sends and clears firstQuery while this
-    // request is in flight. A new session must retain the createChat draft.
-    const preserveDraft = Boolean(firstQuery.value);
+    const context = quickChatContext();
+    const draft = usemenuStore.firstChatDrafts.get(sid);
     const version = chatLoadVersion;
     try {
         const sessionRes = await getSession(sid);
-        if (sessionRes?.data && version === chatLoadVersion && sid === session_id.value) {
-            currentSession.value = sessionRes.data;
-            const lastState = sessionRes.data.last_request_state;
-            useSettingsStoreInstance.hydrateSessionInputState(lastState, preserveDraft);
+        const isCurrent = () => version === chatLoadVersion && sid === session_id.value && context === quickChatContext();
+        if (!isCurrent()) return;
+        if (!sessionRes?.data) {
+            sessionLoadFailed.value = true;
+            return;
+        }
+        sessionLoadFailed.value = false;
+        const lastState = sessionRes.data.last_request_state;
+        const kbId = sessionRes.data.initial_knowledge_base_id;
+        const routeIdentity = route.params?.chatid === sid ? agentChatRoute(route.query) : null;
+        const initialAgent = sessionRes.data.initial_agent;
+        const identity = initialAgent ? {
+            id: initialAgent.agent_id,
+            sourceTenantId: initialAgent.agent_source_tenant_id ? String(initialAgent.agent_source_tenant_id) : null,
+        } : routeIdentity;
+        const isInitialQuickChat = kbId && !lastState;
+        const needsQuickChatEntry = isInitialQuickChat && !quickChatEntry.value;
+        if (needsQuickChatEntry) {
+            quickChatEntry.value = { id: kbId, knowledgeBase: null, error: '', checking: false };
+            await refreshQuickChatScope(quickChatEntry.value);
+            if (!isCurrent()) return;
+            applyQuickChatEntry(quickChatEntry.value.knowledgeBase ? kbId : null);
+        } else if (!isInitialQuickChat) {
+            quickChatEntry.value = null;
+            if (!lastState && identity && !draft) {
+                const entry = { ...identity, agent: null, error: '', checking: false };
+                agentEntry.value = entry;
+                const activeEntry = agentEntry.value;
+                const selectable = await refreshAgentEntry(activeEntry);
+                if (!isCurrent()) return;
+                if (selectable) applyAgentEntry(activeEntry);
+            } else if (!lastState && draft) {
+                useSettingsStoreInstance.snapshotAsDefaultsIfNeeded();
+                useSettingsStoreInstance.settings = cloneSettings(draft.settings);
+            } else {
+                useSettingsStoreInstance.hydrateSessionInputState(lastState);
+                if (lastState && lastState.agent_source_tenant_id === undefined &&
+                    routeIdentity && lastState.agent_id === routeIdentity.id) {
+                    useSettingsStoreInstance.settings.selectedAgentSourceTenantId = routeIdentity.sourceTenantId;
+                }
+            }
+        }
+        currentSession.value = sessionRes.data;
+        if (!historyLoading.value) debouncedFetchSuggestions();
+        if (needsQuickChatEntry || agentEntry.value) {
+            void nextTick(() => {
+                if (isCurrent()) inputFieldRef.value?.focusInput?.();
+            });
         }
     } catch (error) {
-        if (version !== chatLoadVersion || sid !== session_id.value) return;
+        if (version !== chatLoadVersion || sid !== session_id.value || context !== quickChatContext()) return;
+        sessionLoadFailed.value = true;
         console.error('Failed to load session data:', error);
     }
 };
@@ -818,13 +1065,14 @@ const handleKBEditorSuccess = (kbId) => {
 // ===== 推荐问题 =====
 const suggestedQuestions = ref([]);
 const suggestedQuestionsLoading = ref(false);
-let suggestedQuestionsFetchId = 0; // 用于取消过时的请求
+let suggestedQuestionsController = null;
 let suggestedDebounceTimer = null;
 let pendingSuggestionAttribution = null;
 let pendingSuggestionKnowledgeBaseIds = [];
 
 const cancelSuggestedQuestionsFetch = () => {
-    suggestedQuestionsFetchId++;
+    suggestedQuestionsController?.abort();
+    suggestedQuestionsController = null;
     suggestedQuestionsLoading.value = false;
     suggestedQuestions.value = [];
     if (suggestedDebounceTimer) {
@@ -834,38 +1082,29 @@ const cancelSuggestedQuestionsFetch = () => {
 };
 
 const fetchSuggestedQuestionsIfNeeded = async () => {
-    if (props.embeddedMode) return;
-    // 初始历史尚未拉完时不能判断是否有消息，避免有历史的会话误请求推荐问法
-    if (historyLoading.value || messagesList.length > 0) {
-        if (messagesList.length > 0) {
-            cancelSuggestedQuestionsFetch();
-        }
+    const agentId = useSettingsStoreInstance.selectedAgentId;
+    // Suggestions resolve agents only in the current workspace.
+    if (props.embeddedMode || !currentSession.value || historyLoading.value || messagesList.length ||
+        !agentId || useSettingsStoreInstance.selectedAgentSourceTenantId || agentEntry.value?.sourceTenantId ||
+        agentEntry.value?.error || (quickChatEntry.value && (!quickChatEntry.value.knowledgeBase || quickChatEntry.value.error))) {
+        cancelSuggestedQuestionsFetch();
         return;
     }
-    await fetchSuggestedQuestions();
-};
-
-const fetchSuggestedQuestions = async () => {
-    if (historyLoading.value || messagesList.length > 0) {
-        return;
-    }
-    const fetchId = ++suggestedQuestionsFetchId;
+    suggestedQuestionsController?.abort();
+    const controller = new AbortController();
+    suggestedQuestionsController = controller;
     suggestedQuestionsLoading.value = true;
-    // 加载期间保留旧数据，不清空，避免布局抖动
     try {
-        const agentId = useSettingsStoreInstance.selectedAgentId;
-        if (!agentId) return;
-        const res = await getSuggestedQuestions(agentId, useSettingsStoreInstance.getSuggestedQuestionsParams());
-        if (fetchId === suggestedQuestionsFetchId) {
-            suggestedQuestions.value = res?.data?.questions || [];
-        }
+        const res = await getSuggestedQuestions(agentId, useSettingsStoreInstance.getSuggestedQuestionsParams(), controller.signal);
+        if (!controller.signal.aborted) suggestedQuestions.value = res?.data?.questions || [];
     } catch (err) {
-        console.warn('[SuggestedQuestions] Failed to fetch:', err);
-        if (fetchId === suggestedQuestionsFetchId) {
+        if (!controller.signal.aborted) {
+            console.warn('[SuggestedQuestions] Failed to fetch:', err);
             suggestedQuestions.value = [];
         }
     } finally {
-        if (fetchId === suggestedQuestionsFetchId) {
+        if (suggestedQuestionsController === controller) {
+            suggestedQuestionsController = null;
             suggestedQuestionsLoading.value = false;
         }
     }
@@ -949,6 +1188,7 @@ const debouncedFetchSuggestions = () => {
 watch(
     () => ({
         agentId: useSettingsStoreInstance.selectedAgentId,
+        source: useSettingsStoreInstance.selectedAgentSourceTenantId,
         kbs: useSettingsStoreInstance.settings.selectedKnowledgeBases,
         files: useSettingsStoreInstance.settings.selectedFiles,
         tags: useSettingsStoreInstance.settings.selectedTags,
@@ -990,7 +1230,11 @@ watch([() => route.params], async (newvalue) => {
         messagesList.splice(0);
         steerQueue.value = [];
         session_id.value = newvalue[0].chatid;
+        cancelSuggestedQuestionsFetch();
         currentSession.value = null;
+        sessionLoadFailed.value = false;
+        quickChatEntry.value = null;
+        agentEntry.value = null;
         const version = ++chatLoadVersion;
         const sid = session_id.value;
         clearCitationChunkCache();
@@ -1011,12 +1255,7 @@ watch([() => route.params], async (newvalue) => {
 
         await loadSessionAndHydrate(sid);
         if (version !== chatLoadVersion) return;
-        let data = {
-            session_id: sid,
-            created_at: '',
-            limit: limit.value
-        }
-        getmsgList(data);
+        enterLoadedSession(sid);
     }
 });
 const scrollFollow = useChatScrollFollow(scrollContainer, userHasScrolledUp, computed(() => !childTabs.activeId.value));
@@ -1580,6 +1819,16 @@ const sendMsg = async (value, modelId = '', mentionedItems = [], imageFiles = []
         if (version !== chatLoadVersion || !currentSession.value) return;
     }
     if (composerLocked.value) return
+    const initialAgent = props.embeddedMode ? null : agentEntry.value;
+    if (initialAgent && (!initialAgent.agent || initialAgent.error || !agentSelectionMatches(initialAgent))) return;
+    const quickChat = props.embeddedMode ? null : quickChatEntry.value;
+    if (quickChat && !quickChatHasSelectedScope(quickChat)) return;
+    // Capture the explicit scope before attachment work can yield.
+    const quickChatKbIds = quickChat ? [...useSettingsStoreInstance.getSelectedKnowledgeBases()] : null;
+    const quickChatSessionId = session_id.value;
+    const quickChatVersion = chatLoadVersion;
+    const context = quickChat || initialAgent ? quickChatContext() : '';
+    const quickChatIsCurrent = () => quickChatVersion === chatLoadVersion && quickChatSessionId === session_id.value && context === quickChatContext();
     const reasoningEffort = props.embeddedMode ? undefined : (useSettingsStoreInstance.reasoningEffortOverride || undefined);
     stopStream();
     prepareForNewOutgoingMessage();
@@ -1696,6 +1945,14 @@ const sendMsg = async (value, modelId = '', mentionedItems = [], imageFiles = []
         }
     }
 
+    if ((quickChat || initialAgent) && !quickChatIsCurrent()) return;
+    if (initialAgent && !agentSelectionMatches(initialAgent)) {
+        loading.value = false;
+        isReplying.value = false;
+        initialAgent.error = 'agent.quickUse.retry';
+        return;
+    }
+
     // 将@提及的知识库和文件信息存入用户消息
     messagesList.push({ content: value, role: 'user', mentioned_items: mentionedItems, images: userImages, attachments: attachmentFiles.map(a => ({ id: a.documentId, file_name: a.name, file_size: a.size, file_type: '.' + a.name.split('.').pop()?.toLowerCase() })), channel: 'web', created_at: new Date().toISOString() });
     userHasScrolledUp.value = false;
@@ -1715,7 +1972,7 @@ const sendMsg = async (value, modelId = '', mentionedItems = [], imageFiles = []
     const hostScope = props.embeddedMode && props.hostScope ? props.hostScope() : null;
     const sidebarKbIds = props.embeddedMode ? (hostScope?.knowledgeBaseIds || []) : (useSettingsStoreInstance.settings.selectedKnowledgeBases || []);
     const sidebarFileIds = props.embeddedMode ? [] : (useSettingsStoreInstance.settings.selectedFiles || []);
-    const kbIdSet = new Set(sidebarKbIds);
+    const kbIdSet = new Set(quickChatKbIds ?? sidebarKbIds);
     const fileIdSet = new Set(sidebarFileIds);
     for (const kbId of pendingSuggestionKnowledgeBaseIds) {
         if (kbId) kbIdSet.add(kbId);
@@ -1768,6 +2025,21 @@ const sendMsg = async (value, modelId = '', mentionedItems = [], imageFiles = []
         method: 'POST',
         url: endpoint,
     });
+    if ((quickChat || initialAgent) && quickChatIsCurrent()) {
+        // Keep the entry bound when the server did not accept a first turn.
+        try {
+            const session = await getSession(quickChatSessionId);
+            if (session?.data?.last_request_state && quickChatIsCurrent()) {
+                quickChatEntry.value = null;
+                agentEntry.value = null;
+            } else if (initialAgent && quickChatIsCurrent()) {
+                await refreshAgentEntry(initialAgent);
+                if (quickChatIsCurrent()) initialAgent.error ||= 'agent.quickUse.retry';
+            }
+        } catch {
+            // A later send or reload can confirm the persisted request.
+        }
+    }
 }
 
 // Quietly recover an in-flight IM reply we couldn't attach to (it's generated on
@@ -1937,20 +2209,49 @@ const handleSessionMutation = (event) => {
     }
 };
 
+function enterLoadedSession(sid) {
+    if (!currentSession.value || sid !== session_id.value) {
+        historyLoading.value = false;
+        return;
+    }
+    const draft = usemenuStore.firstChatDrafts.get(sid);
+    if (draft && !quickChatEntry.value && !currentSession.value.last_request_state) {
+        usemenuStore.firstChatDrafts.delete(sid);
+        scrollLock.value = true;
+        historyLoading.value = false;
+        if (draft.modelId) {
+            useSettingsStoreInstance.updateConversationModels({
+                summaryModelId: draft.modelId,
+                selectedChatModelId: draft.modelId,
+                rerankModelId: '',
+            });
+        }
+        void sendMsg(draft.query, draft.modelId, draft.mentionedItems, draft.imageFiles, draft.attachmentFiles,
+            { questionOrigin: draft.questionOrigin });
+        return;
+    }
+    scrollLock.value = false;
+    getmsgList({ session_id: sid, created_at: '', limit: limit.value });
+}
+
+async function retrySessionEntry() {
+    if (retryingSessionLoad.value) return;
+    retryingSessionLoad.value = true;
+    const sid = session_id.value;
+    const version = chatLoadVersion;
+    try {
+        await loadSessionAndHydrate(sid);
+        if (version === chatLoadVersion) enterLoadedSession(sid);
+    } finally {
+        retryingSessionLoad.value = false;
+    }
+}
+
 onBeforeMount(async () => {
     // 嵌入式的 agent / 知识库由宿主随请求传入，不能写进主对话的 settings store。
     if (props.embeddedMode) return;
-    // 若从智能体列表点击共享智能体进入，URL 带 agent_id 与 source_tenant_id，同步到 store
-    const agentIdFromQuery = route.query.agent_id && String(route.query.agent_id);
-    const sourceTenantIdFromQuery = route.query.source_tenant_id && String(route.query.source_tenant_id);
-    if (agentIdFromQuery && sourceTenantIdFromQuery) {
-        useSettingsStoreInstance.selectAgent(agentIdFromQuery, sourceTenantIdFromQuery);
-    } else if (agentIdFromQuery) {
-        useSettingsStoreInstance.selectAgent(agentIdFromQuery, null);
-    }
-
     // 必须在 Input-field onMounted 之前完成：按 session.last_request_state 恢复输入栏
-    await loadSessionAndHydrate(session_id.value);
+    initialSessionLoad = loadSessionAndHydrate(session_id.value);
 });
 
 onMounted(async () => {
@@ -1963,35 +2264,23 @@ onMounted(async () => {
     isReplying.value = false;
     startBackgroundWork();
 
-    if (props.embeddedMode && props.initialQuery) {
-        scrollLock.value = true;
-        historyLoading.value = false;
-        sendMsg(props.initialQuery, inputFieldRef.value?.getComposerModelId?.() || props.modelId);
-    } else if (!props.embeddedMode && firstQuery.value) {
-        scrollLock.value = true;
-        historyLoading.value = false;
-        if (firstModelId.value) {
-            useSettingsStoreInstance.updateConversationModels({
-                summaryModelId: firstModelId.value,
-                selectedChatModelId: firstModelId.value,
-                rerankModelId: '',
-            });
+    if (props.embeddedMode) {
+        if (props.initialQuery) {
+            scrollLock.value = true;
+            historyLoading.value = false;
+            sendMsg(props.initialQuery, inputFieldRef.value?.getComposerModelId?.() || props.modelId);
+        } else {
+            getmsgList({ session_id: session_id.value, created_at: '', limit: limit.value });
         }
-        sendMsg(firstQuery.value, firstModelId.value || '', firstMentionedItems.value || [], firstImageFiles.value || [], firstAttachmentFiles.value || [], { questionOrigin: firstQuestionOrigin.value || undefined });
-        usemenuStore.changeFirstQuery('', [], '', [], []);
-    } else {
-        scrollLock.value = false;
-        hasMoreHistory.value = true;
-        historyLoadingMore.value = false;
-        let data = {
-            session_id: session_id.value,
-            created_at: '',
-            limit: limit.value
-        }
-        getmsgList(data)
+        return;
     }
+    const sid = session_id.value;
+    const version = chatLoadVersion;
+    await initialSessionLoad;
+    if (version === chatLoadVersion) enterLoadedSession(sid);
 })
 const clearData = () => {
+    cancelSuggestedQuestionsFetch();
     chatLoadVersion++;
     if (!props.embeddedMode) sessionActivity.detach(activitySessionId.value);
     activitySessionId.value = '';
@@ -2004,6 +2293,7 @@ const clearData = () => {
     isImRecovering.value = false;
 }
 onUnmounted(() => {
+    cancelSuggestedQuestionsFetch();
     chatLoadVersion++;
     if (!props.embeddedMode) sessionActivity.detach(activitySessionId.value);
     activitySessionId.value = '';
@@ -2031,6 +2321,16 @@ onBeforeRouteUpdate((to, from, next) => {
 </script>
 <style lang="less" scoped>
 @import '../../components/css/chat-scrollbar.less';
+
+.quick-chat-scope-notice {
+    color: var(--td-text-color-secondary);
+    margin-bottom: 8px;
+
+    button {
+        margin-inline-start: 8px;
+        color: var(--td-brand-color);
+    }
+}
 .chat {
     // 水平方向不留 padding，让滚动条贴到内容区最右缘；
     // 消息列与输入列各自用 --chat-content-inset 做左右对称的留白（窄屏时才可见）。

@@ -5,6 +5,17 @@ import { useAuthStore } from '@/stores/auth'
 import { useDeploymentCapabilitiesStore } from '@/stores/deploymentCapabilities'
 import type { DeploymentCapabilityKey } from '@/config/deploymentCapabilities'
 import type { QuestionOrigin } from '@/utils/questionOrigin'
+import type { useSettingsStore } from './settings'
+
+export interface FirstChatDraft {
+  query: string
+  modelId: string
+  mentionedItems: any[]
+  imageFiles: any[]
+  attachmentFiles: any[]
+  questionOrigin?: QuestionOrigin
+  settings: ReturnType<typeof useSettingsStore>['settings']
+}
 
 type MenuChild = Record<string, any>
 
@@ -42,12 +53,7 @@ export const useMenuStore = defineStore('menuStore', () => {
   ])
 
   const isFirstSession = ref(false)
-  const firstQuery = ref('')
-  const firstMentionedItems = ref<any[]>([])
-  const firstModelId = ref('')
-  const firstImageFiles = ref<any[]>([])
-  const firstAttachmentFiles = ref<any[]>([])
-  const firstQuestionOrigin = ref<QuestionOrigin | null>(null)
+  const firstChatDrafts = reactive(new Map<string, FirstChatDraft>())
   const prefillQuery = ref('')
 
   const applyMenuTranslations = () => {
@@ -136,15 +142,6 @@ export const useMenuStore = defineStore('menuStore', () => {
     isFirstSession.value = payload
   }
 
-  const changeFirstQuery = (payload: string, mentionedItems: any[] = [], modelId: string = '', imageFiles: any[] = [], attachmentFiles: any[] = [], questionOrigin: QuestionOrigin | null = null) => {
-    firstQuery.value = payload
-    firstMentionedItems.value = mentionedItems
-    firstModelId.value = modelId
-    firstImageFiles.value = imageFiles
-    firstAttachmentFiles.value = attachmentFiles
-    firstQuestionOrigin.value = questionOrigin
-  }
-
   const setPrefillQuery = (q: string) => {
     prefillQuery.value = q
   }
@@ -159,19 +156,13 @@ export const useMenuStore = defineStore('menuStore', () => {
     menuArr,
     visibleMenuArr,
     isFirstSession,
-    firstQuery,
-    firstMentionedItems,
-    firstModelId,
-    firstImageFiles,
-    firstAttachmentFiles,
-    firstQuestionOrigin,
+    firstChatDrafts,
     prefillQuery,
     clearMenuArr,
     updatemenuArr,
     updataMenuChildren,
     updatasessionTitle,
     changeIsFirstSession,
-    changeFirstQuery,
     setPrefillQuery,
     consumePrefillQuery
   }

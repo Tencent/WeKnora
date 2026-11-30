@@ -716,6 +716,18 @@ export default {
     create: 'Create Knowledge Base',
     subtitle: 'Manage and organize your knowledge bases, supporting document-based and FAQ-based knowledge bases',
     sharedToOrgs: 'Shared to {count} space(s)',
+    quickChat: {
+      referenceOutsideScope: 'First-question files and tags must belong to the knowledge base you started with.',
+      sourceRequired: 'Select the knowledge base you started with before sending the first question.',
+      start: 'Start Q&A',
+      opening: 'Opening…',
+      unconfigured: 'Configure the required knowledge base models first',
+      noChatModel: 'Configure a chat model for Quick Answer first',
+      agentDisabled: 'Quick Answer is disabled in this workspace',
+      agentOnly: 'This knowledge base is available only through its shared agent',
+      unavailable: 'The knowledge base is missing or you no longer have access',
+      retry: 'Could not open the chat. Try again.',
+    },
     uninitializedBanner: 'Some knowledge bases are not initialized. Configure model information in settings before adding documents.',
     empty: {
       title: 'No knowledge bases yet',

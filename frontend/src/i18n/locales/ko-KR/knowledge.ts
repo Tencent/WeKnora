@@ -1007,6 +1007,18 @@ export default {
     create: '지식베이스 생성',
     subtitle: '지식베이스를 관리하고 구성합니다. 문서형과 Q&A형 지식베이스를 지원합니다',
     sharedToOrgs: '{count} 스페이스에 공유됨',
+    quickChat: {
+      referenceOutsideScope: '첫 질문의 파일과 태그는 시작할 때 선택한 지식 베이스에 속해야 합니다.',
+      sourceRequired: '첫 질문을 보내기 전에 시작할 때 선택한 지식 베이스를 선택하세요.',
+      start: '질문 시작',
+      opening: '여는 중…',
+      unconfigured: '먼저 지식 베이스에 필요한 모델을 설정하세요',
+      noChatModel: '먼저 빠른 답변에 사용할 채팅 모델을 설정하세요',
+      agentDisabled: '이 작업 공간에서는 빠른 답변이 비활성화되어 있습니다',
+      agentOnly: '이 지식 베이스는 공유 에이전트를 통해서만 사용할 수 있습니다',
+      unavailable: '지식 베이스가 없거나 접근 권한이 없습니다',
+      retry: '채팅을 열지 못했습니다. 다시 시도하세요.',
+    },
     uninitializedBanner: '일부 지식베이스가 아직 초기화되지 않았습니다. 지식 문서를 추가하려면 먼저 설정에서 모델 정보를 구성해야 합니다',
     features: {
       knowledgeGraph: '지식 그래프 활성화됨',

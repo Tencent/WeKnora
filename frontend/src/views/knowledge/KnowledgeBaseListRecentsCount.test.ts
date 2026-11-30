@@ -54,12 +54,17 @@ async function setup(t: TestContext, kbsByCall: any[][]) {
     'tdesign-vue-next': { MessagePlugin: {} },
     '@/utils/assistantDataChange': { useAssistantDataChange() {} },
     '@/components/settings/useConfirmDelete': { useConfirmDelete: () => ({}) },
+    '@/stores/menu': { useMenuStore: () => ({}) },
+    '@/composables/useResourceChatNavigation': { useResourceChatNavigation: () => ({}) },
+    '@/api/agent': {},
+    '@/utils/agent-readiness': {},
+    '@/composables/useKnowledgeBaseQuickChat': { useKnowledgeBaseQuickChat: () => ({}) },
     '@/api/knowledge-base': {
       deleteKnowledgeBase: async () => ({}),
       duplicateKnowledgeBase: async () => ({}),
       togglePinKnowledgeBase: async () => ({}),
     },
-    '@/stores/chatResources': { useChatResourcesStore: () => ({
+    '@/stores/chatResources': { isKbModelReady: () => true, useChatResourcesStore: () => ({
       // Each refetch returns the next snapshot, so a later test can model a
       // KB deletion through the component's own reload path.
       fetchKnowledgeBasesForList: async () => kbsByCall[Math.min(call++, kbsByCall.length - 1)],
@@ -130,4 +135,14 @@ test('a later deletion moves the list and the count together', async t => {
 
   assert.equal(f.vm.recentsList.length, 2)
   assert.equal(f.vm.kbRecentsCount, 2)
+})
+
+test('a creator-filtered organization card keeps direct access to a workspace KB', async t => {
+  const f = await setup(t, [[{ id: 'colleague' }], []])
+  f.creator.value = 'mine'
+  await flush()
+  const card = { knowledge_base: { id: 'colleague' }, source_from_agent: { id: 'agent' } }
+  assert.equal(f.vm.kbResourceIndex.has('colleague'), false)
+  assert.equal(f.vm.isAgentOnlyOrganizationKb({ ...card, is_mine: true }), false)
+  assert.equal(f.vm.isAgentOnlyOrganizationKb({ ...card, is_mine: false }), true)
 })

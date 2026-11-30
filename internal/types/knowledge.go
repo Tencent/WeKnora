@@ -102,6 +102,8 @@ type KnowledgeListFilter struct {
 	Keyword string
 	// FileType filters by file_type, or by type for the special values "manual" / "url".
 	FileType string
+	// FileTypes uses the same extension aliases and URL matching as mention search.
+	FileTypes []string
 	// ParseStatus filters by parse_status when non-empty (e.g. pending, processing, completed, failed).
 	ParseStatus string
 	// Source filters by ingestion channel when non-empty (web, api, feishu, notion, wechat, ...).

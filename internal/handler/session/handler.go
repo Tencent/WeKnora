@@ -24,15 +24,17 @@ type Handler struct {
 	browserSkill         *browserskill.Manager
 	messageService       interfaces.MessageService // Service for managing messages
 	suggestionService    interfaces.MessageSuggestionService
-	sessionService       interfaces.SessionService       // Service for managing sessions
-	streamManager        interfaces.StreamManager        // Manager for handling streaming responses
-	config               *config.Config                  // Application configuration
-	knowledgebaseService interfaces.KnowledgeBaseService // Service for managing knowledge bases
-	customAgentService   interfaces.CustomAgentService   // Service for managing custom agents
-	tenantService        interfaces.TenantService        // Service for loading tenant (shared agent context)
-	agentShareService    interfaces.AgentShareService    // Service for resolving shared agents (KB scope in retrieval)
-	kbShareService       interfaces.KBShareService       // Service for resolving shared KB permissions
-	fileService          interfaces.FileService          // Service for file storage (image uploads)
+	sessionService       interfaces.SessionService // Service for managing sessions
+	streamManager        interfaces.StreamManager  // Manager for handling streaming responses
+	config               *config.Config            // Application configuration
+	knowledgeService     interfaces.KnowledgeService
+	tagRepository        interfaces.KnowledgeTagRepository
+	knowledgebaseService interfaces.KnowledgeBaseService
+	customAgentService   interfaces.CustomAgentService // Service for managing custom agents
+	tenantService        interfaces.TenantService      // Service for loading tenant (shared agent context)
+	agentShareService    interfaces.AgentShareService  // Service for resolving shared agents (KB scope in retrieval)
+	kbShareService       interfaces.KBShareService     // Service for resolving shared KB permissions
+	fileService          interfaces.FileService        // Service for file storage (image uploads)
 	resourceCatalog      interfaces.ResourceCatalog
 	storageResolver      interfaces.StorageBackendResolver
 	modelService         interfaces.ModelService // Service for model management (VLM access)
@@ -93,6 +95,8 @@ func NewHandler(
 	streamManager interfaces.StreamManager,
 	config *config.Config,
 	knowledgebaseService interfaces.KnowledgeBaseService,
+	knowledgeService interfaces.KnowledgeService,
+	tagRepository interfaces.KnowledgeTagRepository,
 	customAgentService interfaces.CustomAgentService,
 	tenantService interfaces.TenantService,
 	agentShareService interfaces.AgentShareService,
@@ -130,6 +134,8 @@ func NewHandler(
 		streamManager:         streamManager,
 		config:                config,
 		knowledgebaseService:  knowledgebaseService,
+		knowledgeService:      knowledgeService,
+		tagRepository:         tagRepository,
 		customAgentService:    customAgentService,
 		tenantService:         tenantService,
 		agentShareService:     agentShareService,
@@ -205,9 +211,31 @@ func (h *Handler) CreateSession(c *gin.Context) {
 		return
 	}
 
-	// Sessions are now knowledge-base-independent:
-	// - All configuration comes from custom agent at query time
-	// - Session only stores basic info (tenant ID, title, description)
+	if request.InitialKnowledgeBaseID != "" {
+		if request.Kind != "" {
+			_ = c.Error(errors.NewBadRequestError("initial_knowledge_base_id is only supported for ordinary sessions"))
+			return
+		}
+		if _, err := h.quickChatKnowledgeBase(ctx, request.InitialKnowledgeBaseID); err != nil {
+			_ = c.Error(err)
+			return
+		}
+	}
+
+	if selection := request.InitialAgent; selection != nil {
+		if request.Kind != "" || request.InitialKnowledgeBaseID != "" {
+			_ = c.Error(errors.NewBadRequestError(
+				"initial_agent requires an ordinary session without an initial knowledge base",
+			))
+			return
+		}
+		agent, source, _ := h.resolveAgent(ctx, c, selection.AgentID, selection.SourceTenantID)
+		if agent == nil || agent.ID != selection.AgentID || source != selection.SourceTenantID {
+			_ = c.Error(errors.NewNotFoundError("Initial agent not found"))
+			return
+		}
+	}
+
 	logger.Infof(
 		ctx,
 		"Processing session creation request, tenant ID: %d",
@@ -222,11 +250,13 @@ func (h *Handler) CreateSession(c *gin.Context) {
 
 	// Create session object with base properties
 	createdSession := &types.Session{
-		TenantID:         tenantID.(uint64),
-		Kind:             request.Kind,
-		Title:            request.Title,
-		Description:      types.SanitizeClientSessionDescription(request.Description, ""),
-		HostWorkspaceDir: hostDir,
+		TenantID:               tenantID.(uint64),
+		Kind:                   request.Kind,
+		Title:                  request.Title,
+		Description:            types.SanitizeClientSessionDescription(request.Description, ""),
+		HostWorkspaceDir:       hostDir,
+		InitialKnowledgeBaseID: request.InitialKnowledgeBaseID,
+		InitialAgent:           request.InitialAgent,
 	}
 	// Attach the calling user as the session owner when available.
 	// API-key callers scope sessions per external user when configured;
@@ -290,6 +320,8 @@ func (h *Handler) GetSession(c *gin.Context) {
 		c.Error(errors.NewInternalServerError(err.Error()))
 		return
 	}
+
+	h.restoreLegacyAgentSource(ctx, session)
 
 	// Return session data
 	logger.Infof(ctx, "Session retrieved successfully, ID: %s", id)

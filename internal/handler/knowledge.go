@@ -1052,6 +1052,17 @@ func buildSpanTree(knowledgeID string, attempt int, rows []types.KnowledgeProces
 	return root, currentStage, lastFailure
 }
 
+func parseKnowledgeFileTypes(raw string) []string {
+	var fileTypes []string
+	for _, ft := range strings.Split(raw, ",") {
+		ft = strings.TrimSpace(ft)
+		if ft != "" {
+			fileTypes = append(fileTypes, ft)
+		}
+	}
+	return fileTypes
+}
+
 // ListKnowledge godoc
 // @Summary      获取知识列表
 // @Description  获取知识库下的知识列表，支持分页和筛选
@@ -1065,6 +1076,7 @@ func buildSpanTree(knowledgeID string, attempt int, rows []types.KnowledgeProces
 // @Param        tag_ids       query     string  false  "标签ID筛选，逗号分隔（OR语义）"  extensions(x-agent)
 // @Param        keyword       query     string  false  "关键词搜索"  extensions(x-agent)
 // @Param        file_type     query     string  false  "文件类型筛选"  extensions(x-agent)
+// @Param        file_types    query     string  false  "Comma-separated supported file extensions (mention search)"
 // @Param parse_status query string false "状态" Enums(pending,processing,finalizing,completed,failed,cancelled,deleting)  extensions(x-agent)
 // @Param        source        query     string  false  "来源/渠道筛选 (web/api/feishu/notion/yuque/wechat/...，或 manual/url 按 type 过滤)"
 // @Param        start_time    query     string  false  "更新时间起点，RFC3339 格式"
@@ -1108,6 +1120,7 @@ func (h *KnowledgeHandler) ListKnowledge(c *gin.Context) {
 		TagIDs:      parseCommaSeparatedTagIDs(c.Query("tag_ids")),
 		Keyword:     c.Query("keyword"),
 		FileType:    c.Query("file_type"),
+		FileTypes:   parseKnowledgeFileTypes(c.Query("file_types")),
 		ParseStatus: c.Query("parse_status"),
 		Source:      c.Query("source"),
 		SortBy: types.KnowledgeListSortField(
@@ -2922,15 +2935,7 @@ func (h *KnowledgeHandler) SearchKnowledge(c *gin.Context) {
 		return
 	}
 
-	var fileTypes []string
-	if fileTypesStr := c.Query("file_types"); fileTypesStr != "" {
-		for _, ft := range strings.Split(fileTypesStr, ",") {
-			ft = strings.TrimSpace(ft)
-			if ft != "" {
-				fileTypes = append(fileTypes, ft)
-			}
-		}
-	}
+	fileTypes := parseKnowledgeFileTypes(c.Query("file_types"))
 
 	agentID := c.Query("agent_id")
 	if agentID != "" {

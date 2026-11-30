@@ -268,18 +268,21 @@
                       </div>
                     </t-tooltip>
                   </div>
+                  <div v-if="!agent.isMine" class="card-bottom-source">
+                    <t-icon name="usergroup" class="org-icon" size="14px" aria-hidden="true" />
+                    <span class="org-source-text" :title="agent.org_name">{{ agent.org_name }}</span>
+                  </div>
+                  <div v-else-if="showAgentBuiltinBadge(agent)" class="builtin-badge">
+                    <t-icon name="lock-on" size="12px" />
+                    <span>{{ $t('agent.builtin') }}</span>
+                  </div>
+                  <ResourceOriginBadge v-else-if="showAgentOriginBadge(agent)" :variant="agentOriginVariant(agent)"
+                    :creator-name="(agent as any).creator_name" />
                 </div>
-                <!-- 右下角：内置 / 来源徽章 / 空间图标+名称 -->
-                <div v-if="!agent.isMine" class="card-bottom-source">
-                  <t-icon name="usergroup" class="org-icon" size="14px" aria-hidden="true" />
-                  <span class="org-source-text">{{ agent.org_name }}</span>
-                </div>
-                <div v-else-if="showAgentBuiltinBadge(agent)" class="builtin-badge">
-                  <t-icon name="lock-on" size="12px" />
-                  <span>{{ $t('agent.builtin') }}</span>
-                </div>
-                <ResourceOriginBadge v-else-if="showAgentOriginBadge(agent)" :variant="agentOriginVariant(agent)"
-                  :creator-name="(agent as any).creator_name" />
+                <ResourceChatButton button-class="agent-quick-use" :busy="quickUse.isPending(cardAgentIdentity(agent))"
+                  :reason="cardQuickUseReason(agent, agent.disabled_by_me, cardAgentIdentity(agent))"
+                  :label="$t('agent.quickUse.start')" :busy-label="$t('agent.quickUse.opening')"
+                  @start="quickUse.start(cardAgentIdentity(agent))" />
               </div>
             </div>
           </template>
@@ -433,14 +436,17 @@
                       </div>
                     </t-tooltip>
                   </div>
+                  <div v-if="showAgentBuiltinBadge(agent)" class="builtin-badge">
+                    <t-icon name="lock-on" size="12px" />
+                    <span>{{ $t('agent.builtin') }}</span>
+                  </div>
+                  <ResourceOriginBadge v-else-if="showAgentOriginBadge(agent)" :variant="agentOriginVariant(agent)"
+                    :creator-name="(agent as any).creator_name" />
                 </div>
-                <!-- 右下角：内置 / 来源徽章（我创建 / 同空间其他成员） -->
-                <div v-if="showAgentBuiltinBadge(agent)" class="builtin-badge">
-                  <t-icon name="lock-on" size="12px" />
-                  <span>{{ $t('agent.builtin') }}</span>
-                </div>
-                <ResourceOriginBadge v-else-if="showAgentOriginBadge(agent)" :variant="agentOriginVariant(agent)"
-                  :creator-name="(agent as any).creator_name" />
+                <ResourceChatButton button-class="agent-quick-use" :busy="quickUse.isPending(cardAgentIdentity(agent))"
+                  :reason="cardQuickUseReason(agent, agent.disabled_by_me, cardAgentIdentity(agent))"
+                  :label="$t('agent.quickUse.start')" :busy-label="$t('agent.quickUse.opening')"
+                  @start="quickUse.start(cardAgentIdentity(agent))" />
               </div>
             </div>
           </template>
@@ -514,7 +520,7 @@
                     <div class="popup-menu">
                       <div class="popup-menu-item" @click="handleToggleSharedDisabledFromShared(shared)">
                         <t-icon class="menu-icon" name="poweroff" />
-                        <span>{{ shared.disabled_by_me ? $t('agent.enable') : $t('agent.disable') }}</span>
+                        <span>{{ sharedCardDisabled(shared) ? $t('agent.enable') : $t('agent.disable') }}</span>
                       </div>
                     </div>
                   </template>
@@ -527,7 +533,7 @@
               <div class="card-bottom">
                 <div class="bottom-left">
                   <div class="feature-badges">
-                    <t-tag v-if="shared.disabled_by_me" theme="default" size="small" class="disabled-badge">{{
+                    <t-tag v-if="sharedCardDisabled(shared)" theme="default" size="small" class="disabled-badge">{{
                       $t('agent.disabled') }}</t-tag>
                     <t-tooltip
                       :content="shared.agent?.config?.agent_mode === 'smart-reasoning' ? $t('agent.mode.agent') : $t('agent.mode.normal')"
@@ -564,7 +570,16 @@
                       <div class="feature-badge multi-turn"><t-icon name="chat-bubble" size="14px" /></div>
                     </t-tooltip>
                   </div>
+                  <div v-if="shared.org_name" class="card-bottom-source">
+                    <t-icon name="usergroup" class="org-icon" size="14px" aria-hidden="true" />
+                    <span class="org-source-text" :title="shared.org_name">{{ shared.org_name }}</span>
+                  </div>
                 </div>
+                <ResourceChatButton v-if="shared.agent" button-class="agent-quick-use"
+                  :busy="quickUse.isPending(sharedCardIdentity(shared))"
+                  :reason="cardQuickUseReason(shared.agent, sharedCardDisabled(shared), sharedCardIdentity(shared))"
+                  :label="$t('agent.quickUse.start')" :busy-label="$t('agent.quickUse.opening')"
+                  @start="quickUse.start(sharedCardIdentity(shared))" />
               </div>
             </div>
           </template>
@@ -712,9 +727,10 @@
             </template>
           </div>
           <div class="shared-detail-drawer-footer">
-            <t-button theme="primary" block @click="handleUseSharedAgentInChat(currentSharedAgent)">
-              {{ $t('agent.detail.useInChat') }}
-            </t-button>
+            <ResourceChatButton primary :busy="quickUse.isPending(sharedCardIdentity(currentSharedAgent))"
+              :reason="cardQuickUseReason(currentSharedAgent.agent, sharedCardDisabled(currentSharedAgent), sharedCardIdentity(currentSharedAgent))"
+              :label="$t('agent.detail.useInChat')" :busy-label="$t('agent.quickUse.opening')"
+              @start="quickUse.start(sharedCardIdentity(currentSharedAgent))" />
           </div>
         </div>
       </div>
@@ -746,11 +762,8 @@ import { useConfirmDelete } from '@/components/settings/useConfirmDelete'
 import { deleteAgent, copyAgent, type CustomAgent } from '@/api/agent'
 import { useChatResourcesStore } from '@/stores/chatResources'
 import { useI18n } from 'vue-i18n'
-import { createSessions } from '@/api/chat/index'
 import { useOrganizationStore } from '@/stores/organization'
 import { setSharedAgentDisabledByMe, listOrganizationSharedAgents } from '@/api/organization'
-import { useSettingsStore } from '@/stores/settings'
-import { useMenuStore } from '@/stores/menu'
 import type { SharedAgentInfo, OrganizationSharedAgentItem } from '@/api/organization'
 import AgentEditorModal from './AgentEditorModal.vue'
 import AssistantCreateDialog from '@/components/assistant/AssistantCreateDialog.vue'
@@ -761,6 +774,12 @@ import TenantModelsGuide from '@/components/TenantModelsGuide.vue'
 import { focusAgentEditorSection, markContextualGuideDone } from '@/config/contextualGuides'
 import { useTenantModelReadiness } from '@/composables/useTenantModelReadiness'
 import { useUIStore } from '@/stores/ui'
+import ResourceChatButton from '@/components/ResourceChatButton.vue'
+import { useResourceChatLaunch } from '@/composables/useResourceChatLaunch'
+import { useResourceChatNavigation } from '@/composables/useResourceChatNavigation'
+import { knowledgeBaseQuickChatContext } from '@/composables/useKnowledgeBaseQuickChat'
+import { agentChatRetryCache, useAgentQuickUse } from '@/composables/useAgentQuickUse'
+import { agentChatKey, agentChatProblem, type AgentChatIdentity, type AgentChatProblem } from '@/utils/agentQuickUse'
 import ResourceCardAvatar from '@/components/ResourceCardAvatar.vue'
 import ResourceListToolbar from '@/components/ResourceListToolbar.vue'
 import { matchesResourceQuery } from '@/utils/resourceListSearch'
@@ -778,7 +797,7 @@ import {
   type ResourceSortValue,
 } from '@/utils/resourceSorting'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
@@ -844,10 +863,8 @@ const pins = useResourcePins()
 const agentFavoritesCount = computed(
   () => pins.favorites.value.filter((e) => e.type === 'agent').length
 )
-const agentRecentsCount = computed(
-  () => pins.recents.value.filter((e) => e.type === 'agent').length
-)
 const agents = ref<AgentWithUI[]>([])
+const disabledOwnAgentIds = ref<string[]>([])
 const sharedAgents = computed<SharedAgentInfo[]>(() => orgStore.sharedAgents || [])
 const allAgentsCount = computed(() => agents.value.length + sharedAgents.value.length)
 
@@ -888,57 +905,66 @@ const effectiveSharedCountByOrg = computed<Record<string, number>>(() => {
   return merged
 })
 
-// Favorites / Recents view: hydrate pinned ids against own + shared agents.
+// Favorites use a local-first ID lookup. Recent cards require an exact identity.
 const agentResourceIndex = computed(() => {
-  const map = new Map<string, { agent: any; isMine: boolean; shared?: SharedAgentInfo }>()
-  for (const a of agents.value) map.set(a.id, { agent: a, isMine: true })
-  for (const s of sharedAgents.value) {
-    if (s.agent && !map.has(s.agent.id)) map.set(s.agent.id, { agent: s.agent, isMine: false, shared: s })
+  const byId = new Map<string, DisplayAgent>()
+  const byIdentity = new Map<string, DisplayAgent>()
+  function add(card: DisplayAgent) {
+    const key = agentChatKey(cardAgentIdentity(card))
+    if (!byIdentity.has(key)) byIdentity.set(key, card)
+    if (!byId.has(card.id)) byId.set(card.id, card)
   }
-  return map
+  for (const agent of agents.value) add({ ...agent, isMine: true, showMore: false })
+  for (const shared of sharedAgents.value) {
+    if (shared.agent) add(sharedAgentCard(shared))
+  }
+  return { byId, byIdentity }
 })
 
-const favoritesAgentList = computed<DisplayAgent[]>(() => {
-  return pins.favorites.value
-    .filter((e) => e.type === 'agent')
-    .map((e) => {
-      const entry = agentResourceIndex.value.get(e.id)
-      if (!entry) return null
-      if (entry.isMine) return { ...entry.agent, isMine: true as const, showMore: false }
-      const s = entry.shared!
-      return {
-        ...entry.agent,
-        isMine: false as const,
-        org_name: s.org_name,
-        source_tenant_id: s.source_tenant_id,
-        share_id: s.share_id,
-        disabled_by_me: s.disabled_by_me,
-        showMore: false,
-      } as DisplayAgent
-    })
-    .filter((x): x is DisplayAgent => x !== null)
+function sharedAgentCard(shared: SharedAgentInfo): DisplayAgent {
+  return {
+    ...shared.agent,
+    isMine: false,
+    org_name: shared.org_name,
+    source_tenant_id: shared.source_tenant_id,
+    share_id: shared.share_id,
+    permission: shared.permission,
+    disabled_by_me: shared.disabled_by_me,
+    showMore: false,
+  }
+}
+
+const favoritesAgentList = computed(() => pins.favorites.value
+  .filter(e => e.type === 'agent')
+  .map(e => agentResourceIndex.value.byId.get(e.id))
+  .filter((agent): agent is DisplayAgent => !!agent))
+
+// Only the unfiltered workspace snapshot can identify an ID-only recent.
+const legacyAgentSources = computed(() => {
+  const sources = new Map<string, string | null>()
+  if (!chatResources.isLoaded('agents')) return sources
+  for (const agent of chatResources.agents) sources.set(agent.id, null)
+  if (!orgStore.sharedAgentsLoaded) return sources
+  for (const shared of sharedAgents.value) {
+    if (shared.agent && !sources.has(shared.agent.id)) sources.set(shared.agent.id, String(shared.source_tenant_id))
+  }
+  return sources
 })
 
-const recentsAgentList = computed<DisplayAgent[]>(() => {
-  return pins.recents.value
-    .filter((e) => e.type === 'agent')
-    .map((e) => {
-      const entry = agentResourceIndex.value.get(e.id)
-      if (!entry) return null
-      if (entry.isMine) return { ...entry.agent, isMine: true as const, showMore: false }
-      const s = entry.shared!
-      return {
-        ...entry.agent,
-        isMine: false as const,
-        org_name: s.org_name,
-        source_tenant_id: s.source_tenant_id,
-        share_id: s.share_id,
-        disabled_by_me: s.disabled_by_me,
-        showMore: false,
-      } as DisplayAgent
-    })
-    .filter((x): x is DisplayAgent => x !== null)
+const recentsAgentList = computed(() => {
+  const cards = new Map<string, DisplayAgent>()
+  for (const entry of pins.recents.value) {
+    if (entry.type !== 'agent') continue
+    const sourceTenantId = entry.sourceTenantId === undefined ? legacyAgentSources.value.get(entry.id) : entry.sourceTenantId
+    if (sourceTenantId === undefined) continue
+    const key = agentChatKey({ id: entry.id, sourceTenantId })
+    const card = agentResourceIndex.value.byIdentity.get(key)
+    if (card && !cards.has(key)) cards.set(key, card)
+  }
+  return [...cards.values()]
 })
+
+const agentRecentsCount = computed(() => recentsAgentList.value.length)
 
 const unsearchedFilteredAgents = computed<DisplayAgent[]>(() => {
   if (spaceSelection.value === 'favorites') return sortDisplayAgents(favoritesAgentList.value)
@@ -974,16 +1000,7 @@ const unsearchedFilteredAgents = computed<DisplayAgent[]>(() => {
   })
   sortedShared.forEach(shared => {
     if (!shared.agent) return
-    list.push({
-      ...shared.agent,
-      isMine: false as const,
-      org_name: shared.org_name,
-      source_tenant_id: shared.source_tenant_id,
-      share_id: shared.share_id,
-      permission: shared.permission,
-      disabled_by_me: shared.disabled_by_me,
-      showMore: false
-    } as DisplayAgent)
+    list.push(sharedAgentCard(shared))
   })
   return sortDisplayAgents(list)
 })
@@ -1068,22 +1085,29 @@ const showAgentListContextualGuide = computed(
 )
 
 const applyAgentListData = (res: { data: CustomAgent[]; disabled_own_agent_ids: string[] }) => {
-  const disabledOwnIds = res.disabled_own_agent_ids || []
+  disabledOwnAgentIds.value = res.disabled_own_agent_ids || []
   agents.value = (res.data || []).map((agent: CustomAgent) => ({
     ...agent,
     showMore: false,
-    disabled_by_me: disabledOwnIds.includes(agent.id)
+    disabled_by_me: disabledOwnAgentIds.value.includes(agent.id)
   }))
   void checkAndOpenEditModal()
 }
 
+let listRequestSeq = 0
 const fetchList = (force = false) => {
+  const requestSeq = ++listRequestSeq
   loading.value = true
   return Promise.all([
-    chatResources.fetchAgentsForList({ creator: creatorFilter.value }, force).then(applyAgentListData),
+    chatResources.fetchAgentsForList({ creator: creatorFilter.value }, force).then(res => {
+      if (requestSeq === listRequestSeq) applyAgentListData(res)
+    }),
     orgStore.fetchOrganizations({ force }),
     orgStore.fetchSharedAgents({ force }),
-  ]).finally(() => { loading.value = false }).then(() => {
+  ]).finally(() => {
+    if (requestSeq === listRequestSeq) loading.value = false
+  }).then(() => {
+    if (requestSeq !== listRequestSeq) return
     void checkAndOpenEditModal()
     // 各空间智能体数量已由 GET /organizations 的 resource_counts 带回，存于 orgStore.resourceCounts
     const counts = orgStore.resourceCounts?.agents?.by_organization
@@ -1208,12 +1232,20 @@ watch(spaceSelection, (val) => {
   })
 }, { immediate: true })
 
-// Refetch when the creator filter flips so the server applies the
-// predicate uniformly (also keeps built-in agents always present, see
-// the matching block in custom_agent.go).
-watch(creatorFilter, () => {
-  fetchList(true)
+// Creator filtering and localized names both come from the server.
+watch([creatorFilter, locale], ([creator], [previousCreator]) => {
+  void fetchList(creator !== previousCreator)
 })
+
+// A filtered list cannot resolve the source of an ID-only recent. The
+// platform prefetch may have run before the current language was selected.
+watch(() => {
+  if (spaceSelection.value !== 'recents' || creatorFilter.value === 'all') return
+  const hasLegacyRecents = pins.recents.value.some(entry => entry.type === 'agent' && entry.sourceTenantId === undefined)
+  if (hasLegacyRecents && !chatResources.isLoaded('agents')) return locale.value
+}, (missingLocale) => {
+  if (missingLocale) void chatResources.ensureAgents().catch(() => {})
+}, { immediate: true })
 
 useAssistantDataChange(() => { void fetchList(true) }, { areas: ['agent'] })
 
@@ -1223,6 +1255,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  listRequestSeq++
   spaceAgentsRequestSeq++
   window.removeEventListener('openAgentEditor', handleOpenAgentEditor as EventListener)
 })
@@ -1231,7 +1264,7 @@ const handleCardClick = (agent: DisplayAgent | AgentWithUI) => {
   if (openMoreAgentId.value === agent.id) return
   // Track recency before any branch — Recents should reflect what the
   // user *looked at*, not only what they edited.
-  pins.touchRecent('agent', agent.id)
+  touchAgentRecent(cardAgentIdentity(agent))
   if ('isMine' in agent && !agent.isMine) {
     const shared = sharedAgents.value.find(s => s.agent?.id === agent.id && s.source_tenant_id === agent.source_tenant_id)
     if (shared) openSharedAgentDetail(shared)
@@ -1253,8 +1286,10 @@ function openSharedAgentDetail(shared: SharedAgentInfo) {
 
 /** 空间视角下点击卡片：我共享的进编辑，他人共享的打开详情抽屉 */
 function handleSpaceAgentCardClick(shared: OrganizationSharedAgentItem) {
+  const identity = sharedCardIdentity(shared)
+  if (identity.id) touchAgentRecent(identity)
   if (shared.is_mine && shared.agent) {
-    handleEdit({ ...shared.agent, showMore: false, disabled_by_me: shared.disabled_by_me } as AgentWithUI)
+    handleEdit({ ...shared.agent, showMore: false, disabled_by_me: sharedCardDisabled(shared) } as AgentWithUI)
   } else {
     openSharedAgentDetail(shared)
   }
@@ -1265,40 +1300,63 @@ function closeSharedAgentDetail() {
   currentSharedAgent.value = null
 }
 
-/** 在对话中使用共享智能体：创建新会话并跳转 */
-async function handleUseSharedAgentInChat(shared: SharedAgentInfo) {
-  if (!shared.agent?.id) return
-  closeSharedAgentDetail()
-  const settingsStore = useSettingsStore()
-  const menuStore = useMenuStore()
-  settingsStore.selectAgent(shared.agent.id, String(shared.source_tenant_id))
-  try {
-    const res = await createSessions({})
-    if (res?.data?.id) {
-      const sessionId = res.data.id
-      const now = new Date().toISOString()
-      menuStore.updataMenuChildren({
-        title: t('createChat.newSessionTitle'),
-        path: `chat/${sessionId}`,
-        id: sessionId,
-        isMore: false,
-        isNoTitle: true,
-        created_at: now,
-        updated_at: now
-      })
-      menuStore.changeIsFirstSession(false)
-      router.push({
-        path: `/platform/chat/${sessionId}`,
-        query: { agent_id: shared.agent.id, source_tenant_id: String(shared.source_tenant_id) }
-      })
-    } else {
-      MessagePlugin.error(t('createChat.messages.createFailed'))
-    }
-  } catch (e) {
-    console.error('Create session for shared agent failed', e)
-    MessagePlugin.error(t('createChat.messages.createError'))
+function cardAgentIdentity(agent: AgentWithUI | DisplayAgent): AgentChatIdentity {
+  return {
+    id: agent.id,
+    sourceTenantId: 'isMine' in agent && !agent.isMine ? String(agent.source_tenant_id) : null,
   }
 }
+
+function touchAgentRecent(identity: AgentChatIdentity) {
+  const legacySource = orgStore.sharedAgentsLoaded ? legacyAgentSources.value.get(identity.id) : undefined
+  pins.touchRecent('agent', identity.id, identity.sourceTenantId, legacySource)
+}
+
+function sharedCardIdentity(shared: SharedAgentInfo | OrganizationSharedAgentItem): AgentChatIdentity {
+  return {
+    id: shared.agent?.id ?? '',
+    sourceTenantId: shared.source_tenant_id === authStore.effectiveTenantId ? null : String(shared.source_tenant_id),
+  }
+}
+
+function sharedCardDisabled(shared: SharedAgentInfo) {
+  return sharedCardIdentity(shared).sourceTenantId === null
+    ? disabledOwnAgentIds.value.includes(shared.agent?.id)
+    : shared.disabled_by_me
+}
+
+function cardQuickUseReason(agent: CustomAgent | undefined, disabled: boolean | undefined, identity: AgentChatIdentity) {
+  const problem = agent ? agentChatProblem(agent, disabled, identity.sourceTenantId,
+    chatResources.isLoaded('models') ? chatResources.allModels : undefined) : 'unavailable'
+  return problem ? t(`agent.quickUse.${problem}`) : undefined
+}
+
+const agentChatContext = () => knowledgeBaseQuickChatContext(authStore.user?.id, authStore.effectiveTenantId)
+const quickUseNavigation = useResourceChatNavigation(agentChatContext)
+const checkAgentQuickUse = useAgentQuickUse()
+const quickUse = useResourceChatLaunch<AgentChatIdentity, AgentChatProblem>({
+  context: agentChatContext,
+  key: agentChatKey,
+  retryCache: agentChatRetryCache,
+  async validate(identity) {
+    return (await checkAgentQuickUse(identity)).problem
+  },
+  create: identity => quickUseNavigation.create({
+    initial_agent: {
+      agent_id: identity.id,
+      ...(identity.sourceTenantId ? { agent_source_tenant_id: Number(identity.sourceTenantId) } : {}),
+    },
+  }),
+  async open(id, identity, context) {
+    const opened = await quickUseNavigation.open(id, context, {
+      agent_id: identity.id,
+      ...(identity.sourceTenantId ? { source_tenant_id: identity.sourceTenantId } : {}),
+    })
+    if (opened) touchAgentRecent(identity)
+    return opened
+  },
+  onError: reason => MessagePlugin.warning(t(`agent.quickUse.${reason}`)),
+})
 
 const handleEdit = (agent: AgentWithUI) => {
   openMoreAgentId.value = null
@@ -1493,7 +1551,9 @@ const handleCopy = (agent: AgentWithUI) => {
 const handleToggleDisabled = (agent: AgentWithUI) => {
   openMoreAgentId.value = null
   const nextDisabled = !agent.disabled_by_me
-  setSharedAgentDisabledByMe(agent.id, nextDisabled).then((res: any) => {
+  const source = authStore.effectiveTenantId
+  if (source == null) return
+  setSharedAgentDisabledByMe(agent.id, nextDisabled, source).then((res: any) => {
     if (res.success) {
       MessagePlugin.success(nextDisabled ? t('agent.messages.disabled') : t('agent.messages.enabled'))
       fetchList(true)
@@ -1508,34 +1568,32 @@ const handleToggleDisabled = (agent: AgentWithUI) => {
 /** 切换共享智能体“停用”状态（仅影响当前用户对话下拉显示） */
 const handleToggleSharedDisabled = (agent: DisplayAgent) => {
   if (agent.isMine) return
-  openMoreAgentId.value = null
-  const nextDisabled = !agent.disabled_by_me
-  setSharedAgentDisabledByMe(agent.id, nextDisabled).then((res: any) => {
-    if (res.success) {
-      MessagePlugin.success(nextDisabled ? t('agent.messages.disabled') : t('agent.messages.enabled'))
-      orgStore.fetchSharedAgents({ force: true })
-    } else {
-      MessagePlugin.error(res.message || t('agent.messages.saveFailed'))
-    }
-  }).catch((e: any) => {
-    MessagePlugin.error(e?.message || t('agent.messages.saveFailed'))
-  })
+  return toggleSharedDisabled(agent.id, agent.source_tenant_id, !agent.disabled_by_me)
 }
 
 const handleToggleSharedDisabledFromShared = (shared: SharedAgentInfo) => {
-  if (!shared.agent) return
+  if (shared.agent) return toggleSharedDisabled(shared.agent.id, shared.source_tenant_id, !sharedCardDisabled(shared))
+}
+
+async function toggleSharedDisabled(id: string, sourceTenantId: number, nextDisabled: boolean) {
   openMoreAgentId.value = null
-  const nextDisabled = !shared.disabled_by_me
-  setSharedAgentDisabledByMe(shared.agent.id, nextDisabled).then((res: any) => {
-    if (res.success) {
-      MessagePlugin.success(nextDisabled ? t('agent.messages.disabled') : t('agent.messages.enabled'))
-      orgStore.fetchSharedAgents({ force: true })
-    } else {
+  const context = agentChatContext()
+  try {
+    const res = await setSharedAgentDisabledByMe(id, nextDisabled, sourceTenantId)
+    if (context !== agentChatContext()) return
+    if (!res.success) {
       MessagePlugin.error(res.message || t('agent.messages.saveFailed'))
+      return
     }
-  }).catch((e: any) => {
+    for (const row of [...spaceAgentsList.value, currentSharedAgent.value, ...sharedAgents.value]) {
+      if (row?.agent?.id === id && row.source_tenant_id === sourceTenantId) row.disabled_by_me = nextDisabled
+    }
+    if (sourceTenantId === authStore.effectiveTenantId) await fetchList(true)
+    else await orgStore.fetchSharedAgents({ force: true })
+    MessagePlugin.success(nextDisabled ? t('agent.messages.disabled') : t('agent.messages.enabled'))
+  } catch (e: any) {
     MessagePlugin.error(e?.message || t('agent.messages.saveFailed'))
-  })
+  }
 }
 
 const handleEditorSuccess = (agent?: CustomAgent) => {
@@ -1693,7 +1751,8 @@ watch(keyword, () => { collapsedAgentSections.value = new Set() })
   padding: 2px 8px;
   border-radius: var(--app-radius-lg);
   background: var(--td-bg-color-container-hover);
-  flex-shrink: 0;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .card-bottom-source .org-icon {
@@ -1704,11 +1763,14 @@ watch(keyword, () => { collapsedAgentSections.value = new Set() })
 }
 
 .org-source-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--td-text-color-secondary);
   font-family: var(--app-font-family);
   font-size: var(--app-text-xs);
   font-weight: 500;
-  flex-shrink: 0;
 }
 
 // 共享给我 · 可编辑 / 仅查看 分组标题，与 KB 列表 .kb-section-header 对齐。
@@ -1729,6 +1791,11 @@ watch(keyword, () => { collapsedAgentSections.value = new Set() })
   .resource-card();
 
   .resource-card-quiet();
+
+  .card-bottom {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
 }
 
 .builtin-badge {
@@ -1750,7 +1817,9 @@ watch(keyword, () => { collapsedAgentSections.value = new Set() })
 .bottom-left {
   display: flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: 4px 8px;
 }
 
 // Card capability icons share the knowledge-base list's quiet treatment.

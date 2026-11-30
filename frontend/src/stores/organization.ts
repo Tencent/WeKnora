@@ -71,7 +71,7 @@ export const useOrganizationStore = defineStore('organization', () => {
   // 输入联想的搜索结果例外，按查询串短期记忆，写操作时整体清空。
   const SEARCHABLE_ORGANIZATION_TTL_MS = 5 * 60_000
   /** 共享智能体含按请求语言本地化的内置名称；切换 UI 语言后快照随之失效 */
-  let sharedAgentsLoadedLocale = ''
+  const sharedAgentsLoadedLocale = ref('')
   let sharedAgentsInflightLocale = ''
   let searchableOrganizationsRequestSequence = 0
   const searchableOrganizationCache = new Map<
@@ -474,35 +474,30 @@ export const useOrganizationStore = defineStore('organization', () => {
       return { response, locale }
     },
     ({ response, locale }) => {
-      if (response.success && response.data) {
+      if (locale === getCurrentLanguage() && response.success && response.data) {
         sharedAgents.value = response.data.filter(s => s.agent != null)
-        sharedAgentsLoadedLocale = locale
+        sharedAgentsLoadedLocale.value = locale
       }
     }
   )
 
+  function sharedAgentsNeedLocalizedRefetch(locale: string) {
+    return shouldForceLocalizedRefetch(sharedAgentsRequest.hasInFlightRequest(), sharedAgentsInflightLocale, locale)
+  }
+
   watch(
     () => getCurrentLanguage(),
     (locale) => {
-      if (sharedAgentsLoadedLocale && sharedAgentsLoadedLocale !== locale) {
-        sharedAgentsRequest.invalidate()
-        sharedAgentsLoadedLocale = ''
-        sharedAgentsInflightLocale = ''
+      if (sharedAgentsLoadedLocale.value !== locale) sharedAgentsLoadedLocale.value = ''
+      // Keep the in-flight locale so other readers join the same queued refresh.
+      if (sharedAgentsNeedLocalizedRefetch(locale)) {
+        void sharedAgentsRequest.fetch(true).catch(() => {})
       }
     },
   )
 
   async function fetchSharedAgents(options?: { force?: boolean }) {
-    const locale = getCurrentLanguage()
-    const force = options?.force ?? false
-    // 飞行中的请求是用另一种语言发起的：不能复用它，排在它后面再发一次。
-    const mustForce =
-      force ||
-      shouldForceLocalizedRefetch(
-        sharedAgentsRequest.hasInFlightRequest(),
-        sharedAgentsInflightLocale,
-        locale,
-      )
+    const mustForce = options?.force || sharedAgentsNeedLocalizedRefetch(getCurrentLanguage())
     await sharedAgentsRequest.fetch(mustForce)
     return sharedAgents.value
   }
@@ -539,8 +534,7 @@ export const useOrganizationStore = defineStore('organization', () => {
     }
     if (options.sharedAgents) {
       sharedAgentsRequest.invalidate()
-      sharedAgentsLoadedLocale = ''
-      sharedAgentsInflightLocale = ''
+      sharedAgentsLoadedLocale.value = ''
     }
     if (options.searchableOrganizations) {
       invalidateSearchableOrganizations(options.excludeSearchableOrganizationId)
@@ -790,7 +784,7 @@ export const useOrganizationStore = defineStore('organization', () => {
     resourceCounts.value = null
     previewData.value = null
     error.value = null
-    sharedAgentsLoadedLocale = ''
+    sharedAgentsLoadedLocale.value = ''
     sharedAgentsInflightLocale = ''
     searchableOrganizationCache.clear()
     organizationsRequest.invalidate()
@@ -805,6 +799,7 @@ export const useOrganizationStore = defineStore('organization', () => {
     currentMembers,
     sharedKnowledgeBases,
     sharedAgents,
+    sharedAgentsLoaded: computed(() => sharedAgentsLoadedLocale.value === getCurrentLanguage()),
     searchableOrganizations,
     resourceCounts,
     previewData,

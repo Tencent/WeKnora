@@ -349,6 +349,7 @@ export default {
     }
   },
   chat: {
+    sessionLoadFailed: '会話を読み込めませんでした。もう一度お試しください。',
     memoryUsedCount: '{count}件のメモリを使用',
     memoryForget: 'このメモリを削除',
     memoryForgotten: 'メモリを削除しました',

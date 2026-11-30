@@ -3,9 +3,10 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { computed, ref } from 'vue'
 import { historyHasMoreAfterAttempt } from '../../utils/historyPagination'
+import { agentChatRoute, type AgentChatCheck, type AgentChatIdentity } from '../../utils/agentQuickUse'
 
 // Exercise the page's actual load and route handlers with deferred transports.
-const source = readFileSync(new URL('./index.vue', import.meta.url), 'utf8')
+const source = readFileSync(new URL('./index.vue', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 function block(from: string, to: string) {
   const start = source.indexOf(from)
   const end = source.indexOf(to, start)
@@ -27,8 +28,16 @@ function fixture(
     session?: (id: string) => Promise<any>
     messages?: (query: any) => Promise<any>
     queue?: (id: string) => Promise<any>
+    suggestions?: (id: string, params: unknown, signal: AbortSignal) => Promise<any>
     embedded?: boolean
     stream?: () => Promise<void>
+    quickChatKb?: string
+    knowledgeBase?: (id: string) => Promise<any>
+    disabledAgentIds?: string[]
+    agentQuery?: Record<string, string>
+    checkAgent?: (identity: AgentChatIdentity) => Promise<AgentChatCheck>
+    files?: (query: string, kb: string) => Promise<any>
+    tags?: (kb: string, params: any) => Promise<any>
   } = {},
 ) {
   let change!: (value: { chatid: string }[]) => Promise<void>
@@ -39,31 +48,78 @@ function fixture(
     hydrated: any[] = [],
     calls: any[] = [],
     streams: any[] = [],
-    errors: any[] = [],
-    sent: any[] = []
+    errors: any[] = []
   const context: Record<string, any> = {
     ref,
     computed,
     historyHasMoreAfterAttempt,
     session_id: ref('A'),
-    route: {},
+    route: { params: { chatid: 'A' }, query: options.agentQuery },
+    agentEntry: ref(null),
+    agentChatRoute,
+    checkAgentEntry: options.checkAgent,
+    isAgentStreamAgentId: (_id: string, mode: boolean) => mode,
     props: { embeddedMode: options.embedded ?? false },
     firstQuery: ref(''),
+    sessionLoadFailed: ref(false),
+    retryingSessionLoad: ref(false),
+    usemenuStore: { firstChatDrafts: new Map() },
+    cloneSettings: structuredClone,
+    batchQueryKnowledge: options.files,
+    validateKnowledgeTags: options.tags,
+    uploadTemporaryAttachment: async (_id: string, file: { name: string }) => ({ data: { id: file.name, status: 'completed' } }),
+    fileToBase64: async () => 'data:image/png;base64,AA==',
+    quickChatEntry: ref(null),
+    quickChatContext: () => 'test-workspace',
+    chatResources: { disabledOwnAgentIds: options.disabledAgentIds ?? [], ensureAgents: async () => {} },
+    getKnowledgeBaseById: options.knowledgeBase ?? (async (id: string) => ({ data: { id, name: 'Selected KB' } })),
+    isKbModelReady: () => true,
+    BUILTIN_QUICK_ANSWER_ID: 'builtin-quick-answer',
+    nextTick: (fn: () => void) => fn(),
+    inputFieldRef: ref(null),
+    getSuggestedQuestions: options.suggestions ?? (async () => ({ data: { questions: [] } })),
+    prepareForNewOutgoingMessage() {},
+    scrollToBottom() {},
     messagesList: rows,
     steerQueue: ref([]),
-    getSession:
-      options.session ?? (async (id: string) => ({ data: { id, last_request_state: id } })),
+    getSession: async (id: string) => {
+      const response = options.session ? await options.session(id) : { data: { id, last_request_state: id } }
+      if (id === 'A' && options.quickChatKb && response?.data) {
+        response.data.initial_knowledge_base_id = options.quickChatKb
+      }
+      return response
+    },
     fetchMessageList: async (query: any) => {
       calls.push({ ...query })
       return options.messages ? options.messages(query) : { data: [] }
     },
     listSteerSession: options.queue ?? (async () => ({ items: [] })),
     useSettingsStoreInstance: {
-      hydrateSessionInputState: (...args: any[]) => hydrated.push(args),
+      settings: { selectedKnowledgeBases: [], selectedFiles: [], selectedAgentSourceTenantId: null as string | null },
+      selectedAgentId: '',
+      get selectedAgentSourceTenantId() { return this.settings.selectedAgentSourceTenantId ?? null },
+      set selectedAgentSourceTenantId(value: string | null) { this.settings.selectedAgentSourceTenantId = value },
+      isAgentStreamMode: false,
+      selectAgent(id: string, source: string | null) {
+        this.selectedAgentId = id
+        this.selectedAgentSourceTenantId = source
+        this.settings.selectedKnowledgeBases = []
+        this.settings.selectedFiles = []
+      },
+      toggleAgent(mode: boolean) { this.isAgentStreamMode = mode },
+      getSuggestedQuestionsParams() { return {} },
+      getSelectedKnowledgeBases() { return this.settings.selectedKnowledgeBases },
+      hydrateSessionInputState(state: any, ...options: any[]) {
+        hydrated.push([state, ...options])
+        this.settings.selectedKnowledgeBases = state?.knowledge_base_ids ?? []
+        this.selectedAgentId = state?.agent_id ?? ''
+        this.settings.selectedAgentSourceTenantId = state?.agent_source_tenant_id ? String(state.agent_source_tenant_id) : null
+      },
       restoreDefaultsIfSnapshotted() {},
+      snapshotAsDefaultsIfNeeded() {},
+      updateConversationModels() {},
     },
-    cancelSuggestedQuestionsFetch() {},
-    fetchSuggestedQuestionsIfNeeded() {},
+    debouncedFetchSuggestions() {},
     clearCitationChunkCache() {},
     console: { error: (...args: any[]) => errors.push(args), warn() {}, log() {} },
     watch: (_value: any, callback: typeof change) => {
@@ -100,7 +156,6 @@ function fixture(
     error: ref(null),
     isAttachingImStream: ref(false),
     composerLocked: ref(false),
-    recordSend: (value: string) => sent.push(value),
   }
   for (const name of [
     'isFirstEnter',
@@ -125,17 +180,17 @@ function fixture(
     .replace('    onAfterMsgList: ', 'const afterHistory = ')
     .replace(/,\s*$/, ';\n')
   const code =
+    block('const suggestedQuestions = ref([]);', "// The suggestion's source") +
     block('const currentSession = ref(null);', 'const isAutomationSession = ') +
-    block('const loadSessionAndHydrate = ', 'const inputFieldRef = ref();') +
+    block('async function refreshQuickChatScope(', 'const inputFieldRef = ref();') +
     block('const hydrateSteerQueue = ', 'const {\n    findLastMessage,') +
     block('watch([() => route.params]', 'const scrollFollow = ') +
     block('const getmsgList = ', '// 发送消息') +
     after +
     block('const handleSessionMutation = ', 'onBeforeMount(') +
-    block('const sendMsg = ', '    const reasoningEffort = ') +
-    'recordSend(value); };\n' +
+    block('const sendMsg = ', '// Quietly recover') +
     block('const clearData = ', '</script>') +
-    '\nreturn { currentSession, loadSessionAndHydrate, getmsgList, afterHistory, hydrateSteerQueue, handleSessionMutation, sendMsg, clearData };'
+    '\nreturn { suggestedQuestions, suggestedQuestionsLoading, fetchSuggestedQuestionsIfNeeded, currentSession, loadSessionAndHydrate, getmsgList, afterHistory, hydrateSteerQueue, handleSessionMutation, sendMsg, retryQuickChatScope, validateQuickChatBeforeSend, validateAgentBeforeSend, retryAgentEntry, enterLoadedSession, retrySessionEntry, clearData };'
   const page = new Function(...Object.keys(context), code)(...Object.values(context))
   afterHistory = page.afterHistory
   return {
@@ -146,8 +201,11 @@ function fixture(
     calls,
     streams,
     errors,
-    sent,
-    change: (id: string) => change([{ chatid: id }]),
+    change: (id: string, query?: Record<string, string>) => {
+      context.route.params.chatid = id
+      context.route.query = query
+      return change([{ chatid: id }])
+    },
     dispose: () => dispose(),
     leave: () => leave({}, {}, () => {}),
     update: () => update({}, {}, () => {}),
@@ -323,11 +381,7 @@ test('current failures preserve the history cursor and a later retry can succeed
   )
 })
 
-test('current detail retains a new-chat draft and embedded detail skips global settings', async () => {
-  const f = fixture()
-  f.context.firstQuery.value = 'draft'
-  await f.page.loadSessionAndHydrate('A')
-  assert.deepEqual(f.hydrated, [['A', true]])
+test('embedded detail skips global settings', async () => {
   const embedded = fixture({ embedded: true })
   await embedded.page.loadSessionAndHydrate('A')
   await embedded.change('B')
@@ -351,9 +405,9 @@ test('a send waiting for old detail hydration cannot continue in the next visit'
   await f.change('B')
   held.resolve({ data: { id: 'A' } })
   await pending
-  assert.deepEqual(f.sent, [])
+  assert.equal(f.streams.length, 0)
   await f.page.sendMsg('B draft')
-  assert.deepEqual(f.sent, ['B draft'])
+  assert.deepEqual(f.streams.map(row => [row.session_id, row.query]), [['B', 'B draft']])
 })
 
 test('clearing messages invalidates the earlier history response', async () => {
@@ -465,4 +519,369 @@ test('an embedded view keeps its pending history when the host route changes', a
     f.rows.map((row) => row.id),
     ['embedded-current'],
   )
+})
+
+test('a verified quick chat sends only its initial KB and yields to persisted session state', async () => {
+  let lastRequestState: any
+  const f = fixture({
+    quickChatKb: 'scoped-kb',
+    session: async (id) => ({ data: { id, last_request_state: lastRequestState } }),
+    stream: async () => { lastRequestState = { knowledge_base_ids: ['scoped-kb'] } },
+  })
+  f.context.firstQuery.value = 'unrelated draft'
+  f.context.useSettingsStoreInstance.settings.selectedKnowledgeBases = ['stale-kb']
+  await f.page.loadSessionAndHydrate('A')
+  assert.deepEqual(f.hydrated[0][0].knowledge_base_ids, ['scoped-kb'])
+  assert.equal(await f.page.validateQuickChatBeforeSend(), true)
+  await f.page.sendMsg('First question')
+  assert.deepEqual(f.streams.map(row => [row.knowledge_base_ids, row.agent_id]), [
+    [['scoped-kb'], 'builtin-quick-answer'],
+  ])
+  assert.equal(f.context.quickChatEntry.value, null)
+})
+
+test('failure to verify a restored shared KB never sends an unscoped first question', async () => {
+  const f = fixture({
+    quickChatKb: 'revoked-kb',
+    session: async (id) => ({ data: { id } }),
+    knowledgeBase: async () => { throw { status: 403 } },
+  })
+  await f.page.loadSessionAndHydrate('A')
+  assert.deepEqual(f.hydrated[0][0].knowledge_base_ids, [])
+  assert.equal(f.context.quickChatEntry.value.error, 'knowledgeList.quickChat.unavailable')
+  assert.equal(await f.page.validateQuickChatBeforeSend(), false)
+  await f.page.sendMsg('First question')
+  assert.deepEqual(f.streams, [])
+})
+
+test('first-question validation stops a revoked or deselected scope and retry restores it', async () => {
+  let allowed = true
+  const f = fixture({
+    quickChatKb: 'shared-kb',
+    session: async (id) => ({ data: { id } }),
+    knowledgeBase: async (id) => {
+      if (!allowed) throw { status: 404 }
+      return { data: { id, name: 'Shared KB' } }
+    },
+  })
+  await f.page.loadSessionAndHydrate('A')
+  allowed = false
+  assert.equal(await f.page.validateQuickChatBeforeSend(), false)
+  await f.page.sendMsg('First question')
+  assert.equal(f.streams.length, 0)
+  allowed = true
+  f.context.useSettingsStoreInstance.settings.selectedKnowledgeBases = []
+  assert.equal(await f.page.validateQuickChatBeforeSend(), false)
+  assert.equal(f.context.quickChatEntry.value.error, 'knowledgeList.quickChat.sourceRequired')
+  await f.page.retryQuickChatScope()
+  assert.equal(await f.page.validateQuickChatBeforeSend(), true)
+  await f.page.sendMsg('First question')
+  assert.deepEqual(f.streams[0].knowledge_base_ids, ['shared-kb'])
+})
+
+test('a pending quick-chat permission check cannot update a different conversation', async () => {
+  const held = deferred()
+  const f = fixture({
+    quickChatKb: 'held-kb',
+    session: async (id) => ({ data: { id, last_request_state: id === 'B' ? { knowledge_base_ids: ['other-kb'] } : undefined } }),
+    knowledgeBase: () => held.promise,
+  })
+  const old = f.page.loadSessionAndHydrate('A')
+  await flush()
+  await f.change('B')
+  held.resolve({ data: { id: 'held-kb' } })
+  await old
+  assert.equal(f.page.currentSession.value.id, 'B')
+  assert.deepEqual(f.context.useSettingsStoreInstance.getSelectedKnowledgeBases(), ['other-kb'])
+  assert.equal(f.context.quickChatEntry.value, null)
+})
+
+test('a fresh tab uses server state and leaves completed conversations on their last request', async () => {
+  const getServerSession = async (id: string) => ({ data: {
+    id,
+    initial_knowledge_base_id: 'shared-kb',
+    last_request_state: id === 'B' ? { agent_id: 'later-agent', knowledge_base_ids: ['later-kb'] } : undefined,
+  } })
+  const firstTab = fixture({ session: getServerSession })
+  const freshTab = fixture({ session: getServerSession })
+  await firstTab.page.loadSessionAndHydrate('A')
+  await freshTab.page.loadSessionAndHydrate('A')
+  assert.ok(!freshTab.context.sessionStorage)
+  assert.deepEqual(freshTab.hydrated[0][0].knowledge_base_ids, ['shared-kb'])
+  await freshTab.change('B')
+  assert.equal(freshTab.context.quickChatEntry.value, null)
+  assert.deepEqual(freshTab.hydrated.at(-1)[0].knowledge_base_ids, ['later-kb'])
+})
+
+test('disabled Quick Answer blocks a first turn without changing its initial selection', async () => {
+  const disabled = ['builtin-quick-answer']
+  const f = fixture({
+    quickChatKb: 'shared-kb',
+    session: async id => ({ data: { id } }),
+    disabledAgentIds: disabled,
+  })
+  await f.page.loadSessionAndHydrate('A')
+  assert.deepEqual(f.hydrated[0][0].knowledge_base_ids, ['shared-kb'])
+  assert.equal(f.context.quickChatEntry.value.error, 'knowledgeList.quickChat.agentDisabled')
+  assert.equal(await f.page.validateQuickChatBeforeSend(), false)
+  await f.page.sendMsg('Do not send')
+  assert.equal(f.streams.length, 0)
+
+  disabled.length = 0
+  await f.page.retryQuickChatScope()
+  assert.equal(await f.page.validateQuickChatBeforeSend(), true)
+  await f.page.sendMsg('Send after re-enable')
+  assert.deepEqual(f.streams.map(row => [row.agent_id, row.knowledge_base_ids]), [['builtin-quick-answer', ['shared-kb']]])
+})
+
+test('a changed agent or broadened KB list cannot pass an initial Quick Answer send', async () => {
+  const f = fixture({ quickChatKb: 'shared-kb', session: async id => ({ data: { id } }) })
+  await f.page.loadSessionAndHydrate('A')
+  const store = f.context.useSettingsStoreInstance
+  store.settings.selectedKnowledgeBases = ['shared-kb', 'fallback-kb']
+  assert.equal(await f.page.validateQuickChatBeforeSend(), false)
+  await f.page.retryQuickChatScope()
+  store.selectedAgentId = 'builtin-smart-reasoning'
+  assert.equal(await f.page.validateQuickChatBeforeSend(), false)
+  assert.deepEqual(f.streams, [])
+})
+
+
+test('ordinary first draft survives detail failure, a route switch and retry', async () => {
+  let canLoadDraftSession = false
+  const f = fixture({
+    session: async id => {
+      if (id === 'A' && !canLoadDraftSession) throw new Error('details temporarily unavailable')
+      return { data: { id, last_request_state: id === 'B' ? {} : undefined } }
+    },
+  })
+  const draft = {
+    query: 'Question kept after detail failure',
+    modelId: 'chosen-model',
+    mentionedItems: [{ id: 'file-1', type: 'file', kb_id: 'kb-1', name: 'reference.md' }],
+    imageFiles: [{ name: 'draft-image.png' }],
+    attachmentFiles: [{ name: 'notes.txt', file: { name: 'draft-doc' }, size: 9 }],
+    questionOrigin: { source: 'suggested_question' },
+    settings: { selectedKnowledgeBases: ['kb-1'], selectedFiles: ['file-1'] },
+  }
+  const drafts = f.context.usemenuStore.firstChatDrafts
+  drafts.set('A', draft)
+
+  await f.page.loadSessionAndHydrate('A')
+  f.page.enterLoadedSession('A')
+  assert.equal(f.context.sessionLoadFailed.value, true)
+  assert.equal(drafts.get('A'), draft)
+  await f.change('B')
+  assert.equal(f.context.sessionLoadFailed.value, false)
+  assert.equal(drafts.get('A'), draft)
+  assert.equal(f.streams.length, 0)
+  await f.change('A')
+  assert.equal(f.context.sessionLoadFailed.value, true)
+  assert.equal(f.streams.length, 0)
+
+  canLoadDraftSession = true
+  await f.page.retrySessionEntry()
+  await flush()
+  assert.equal(f.context.sessionLoadFailed.value, false)
+  assert.equal(drafts.has('A'), false)
+  assert.equal(f.streams.length, 1)
+  const sent = f.streams[0]
+  assert.equal(sent.session_id, 'A')
+  assert.equal(sent.query, draft.query)
+  assert.equal(sent.summary_model_id, draft.modelId)
+  assert.deepEqual(sent.knowledge_base_ids, ['kb-1'])
+  assert.deepEqual(sent.knowledge_ids, ['file-1'])
+  assert.deepEqual(sent.mentioned_items, draft.mentionedItems)
+  assert.deepEqual(sent.attachment_ids, ['draft-doc', 'draft-image.png'])
+  assert.deepEqual(sent.question_origin, draft.questionOrigin)
+})
+
+test('first Quick Answer only admits files and tags still belonging to the bound KB', async () => {
+  let fileOwner = 'other-kb'
+  let tagId = 'scoped-tag'
+  const f = fixture({
+    quickChatKb: 'scoped-kb',
+    session: async id => ({ data: { id } }),
+    files: async (query, kb) => {
+      assert.equal(kb, 'scoped-kb')
+      assert.deepEqual(new URLSearchParams(query).getAll('ids'), ['scoped-file'])
+      return { data: [{ id: 'scoped-file', knowledge_base_id: fileOwner }] }
+    },
+    tags: async (kb, ids) => {
+      assert.equal(kb, 'scoped-kb')
+      assert.deepEqual(ids, ['scoped-tag'])
+      return { data: ids.includes(tagId) }
+    },
+  })
+  await f.page.loadSessionAndHydrate('A')
+  const settings = f.context.useSettingsStoreInstance.settings
+  settings.selectedFiles = ['scoped-file']
+  settings.selectedTags = [{ id: 'scoped-tag', kbId: 'scoped-kb', name: 'Scope tag' }]
+  assert.equal(await f.page.validateQuickChatBeforeSend(), false)
+  assert.equal(f.context.quickChatEntry.value.error, 'knowledgeList.quickChat.referenceOutsideScope')
+
+  fileOwner = 'scoped-kb'
+  tagId = 'different-tag'
+  assert.equal(await f.page.validateQuickChatBeforeSend(), false)
+  assert.equal(f.context.quickChatEntry.value.error, 'knowledgeList.quickChat.referenceOutsideScope')
+
+  assert.deepEqual(settings.selectedFiles, ['scoped-file'])
+  assert.equal(settings.selectedTags[0].id, 'scoped-tag')
+  tagId = 'scoped-tag'
+  assert.equal(await f.page.validateQuickChatBeforeSend(), true)
+  assert.equal(f.context.quickChatEntry.value.error, '')
+})
+
+
+test('first-question tag validation deduplicates batches and preserves the draft for retry', async () => {
+  const ids = Array.from({ length: 101 }, (_, i) => `tag-${i}`)
+  const batches: string[][] = []
+  let offline = true
+  const f = fixture({
+    quickChatKb: 'kb',
+    session: async id => ({ data: { id } }),
+    tags: async (_kb, selected) => {
+      batches.push(selected)
+      if (offline && selected.includes('tag-100')) throw new Error('unavailable')
+      return { data: true }
+    },
+  })
+  await f.page.loadSessionAndHydrate('A')
+  const settings = f.context.useSettingsStoreInstance.settings
+  const tags = [...ids, ids[0]].map(id => ({ id, kbId: 'kb', name: id }))
+  settings.selectedTags = tags
+  f.context.firstQuery.value = 'draft question'
+  assert.equal(await f.page.validateQuickChatBeforeSend(), false)
+  assert.deepEqual(batches, [ids.slice(0, 100), ids.slice(100)])
+  assert.equal(f.context.quickChatEntry.value.error, 'knowledgeList.quickChat.retry')
+  assert.equal(f.context.firstQuery.value, 'draft question')
+  assert.deepEqual(settings.selectedTags, tags)
+  offline = false
+  assert.equal(await f.page.validateQuickChatBeforeSend(), true)
+})
+
+test('quick use hydrates the exact shared source and replaces it when opening a local Agent', async () => {
+  const accepted = new Set<string>()
+  const checked: Array<[string, string | null]> = []
+  const f = fixture({
+    session: async id => ({ data: { id, last_request_state: accepted.has(id) ? { agent_id: 'same-id' } : undefined } }),
+    stream: async () => { accepted.add(accepted.size ? 'B' : 'A') },
+    agentQuery: { agent_id: 'same-id', source_tenant_id: '42' },
+    checkAgent: async identity => {
+      checked.push([identity.id, identity.sourceTenantId])
+      return { agent: { id: identity.id, config: { agent_mode: 'smart-reasoning' } } as any }
+    },
+  })
+  await f.page.loadSessionAndHydrate('A')
+  assert.equal(await f.page.validateAgentBeforeSend(), true)
+  await f.page.sendMsg('shared question')
+  await f.change('B', { agent_id: 'same-id' })
+  assert.equal(await f.page.validateAgentBeforeSend(), true)
+  await f.page.sendMsg('own question')
+  assert.deepEqual(checked, [['same-id', '42'], ['same-id', '42'], ['same-id', null], ['same-id', null]])
+  assert.deepEqual(f.streams.map(row => [row.agent_id, row.agent_source_tenant_id, row.url, row.knowledge_base_ids]), [
+    ['same-id', '42', '/api/v1/agent-chat', []],
+    ['same-id', undefined, '/api/v1/agent-chat', []],
+  ])
+})
+
+test('revoked quick-use Agent keeps its identity and requires validation before sending again', async () => {
+  let allowed = true
+  const f = fixture({
+    session: async id => ({ data: { id } }),
+    agentQuery: { agent_id: 'chosen-agent', source_tenant_id: '42' },
+    checkAgent: async ({ id }) => allowed
+      ? { agent: { id, config: { agent_mode: 'smart-reasoning' } } as any }
+      : { problem: 'unavailable' },
+  })
+  await f.page.loadSessionAndHydrate('A')
+  allowed = false
+  assert.equal(await f.page.validateAgentBeforeSend(), false)
+  assert.equal(f.context.agentEntry.value.error, 'agent.quickUse.unavailable')
+  assert.equal(f.context.useSettingsStoreInstance.selectedAgentSourceTenantId, '42')
+  await f.page.sendMsg('held draft')
+  assert.equal(f.streams.length, 0)
+  allowed = true
+  await f.page.retryAgentEntry()
+  assert.equal(await f.page.validateAgentBeforeSend(), true)
+  await f.page.sendMsg('held draft')
+  assert.deepEqual(f.streams.map(row => [row.query, row.agent_id, row.agent_source_tenant_id]), [
+    ['held draft', 'chosen-agent', '42'],
+  ])
+})
+
+
+test('sidebar re-open restores the persisted initial Agent without a route query', async () => {
+  const checked: Array<[string, string | null]> = []
+  const f = fixture({
+    session: async id => ({ data: { id, initial_agent: { agent_id: 'shared', agent_source_tenant_id: 42 } } }),
+    checkAgent: async identity => {
+      checked.push([identity.id, identity.sourceTenantId])
+      return { agent: { id: identity.id, config: { agent_mode: 'smart-reasoning' } } as any }
+    },
+  })
+  await f.page.loadSessionAndHydrate('A')
+  assert.deepEqual(checked, [['shared', '42']])
+  assert.equal(await f.page.validateAgentBeforeSend(), true)
+  await f.page.sendMsg('first question from sidebar')
+  assert.deepEqual(f.streams.map(row => [row.agent_id, row.agent_source_tenant_id]), [['shared', '42']])
+})
+
+test('persisted request source wins over initial scope, query hints and previous defaults', async () => {
+  const f = fixture({
+    agentQuery: { agent_id: 'shared', source_tenant_id: '41' },
+    session: async id => ({ data: {
+      id,
+      initial_agent: { agent_id: 'shared', agent_source_tenant_id: 41 },
+      last_request_state: { agent_id: 'shared', agent_source_tenant_id: id === 'C' ? 0 : 42 },
+    } }),
+  })
+  await f.page.loadSessionAndHydrate('A')
+  assert.equal(f.context.useSettingsStoreInstance.selectedAgentSourceTenantId, '42')
+  await f.change('B')
+  assert.equal(f.context.useSettingsStoreInstance.selectedAgentSourceTenantId, '42')
+  await f.change('C', { agent_id: 'shared', source_tenant_id: '42' })
+  assert.equal(f.context.useSettingsStoreInstance.selectedAgentSourceTenantId, null)
+})
+
+test('switching to a shared session clears recommendations and rejects late and manual refreshes', async () => {
+  const late = deferred()
+  const signals: AbortSignal[] = []
+  const f = fixture({
+    session: async id => ({ data: { id, last_request_state: { agent_id: 'same', agent_source_tenant_id: id === 'B' ? 42 : 0 } } }),
+    suggestions: async (_id, _params, signal) => {
+      signals.push(signal)
+      return signals.length === 1 ? { data: { questions: ['old'] } } : late.promise
+    },
+  })
+  await f.page.loadSessionAndHydrate('A')
+  await f.page.fetchSuggestedQuestionsIfNeeded()
+  assert.deepEqual(f.page.suggestedQuestions.value, ['old'])
+  const pending = f.page.fetchSuggestedQuestionsIfNeeded()
+  await f.change('B')
+  assert.equal(signals[1].aborted, true)
+  assert.deepEqual(f.page.suggestedQuestions.value, [])
+  late.resolve({ data: { questions: ['late'] } })
+  await pending
+  assert.match(source, /@click="fetchSuggestedQuestionsIfNeeded"/)
+  await f.page.fetchSuggestedQuestionsIfNeeded()
+  assert.equal(signals.length, 2)
+  assert.deepEqual(f.page.suggestedQuestions.value, [])
+  assert.equal(f.page.suggestedQuestionsLoading.value, false)
+})
+
+test('refresh respects a shared initial Agent and an unavailable KB before falling back to local suggestions', async () => {
+  let calls = 0
+  const f = fixture({ suggestions: async () => ({ data: { questions: [++calls] } }) })
+  await f.page.loadSessionAndHydrate('A')
+  f.context.useSettingsStoreInstance.selectedAgentId = 'local'
+  f.context.agentEntry.value = { id: 'same', sourceTenantId: '42' }
+  await f.page.fetchSuggestedQuestionsIfNeeded()
+  f.context.agentEntry.value = null
+  f.context.quickChatEntry.value = { id: 'kb', knowledgeBase: null, error: 'unavailable' }
+  await f.page.fetchSuggestedQuestionsIfNeeded()
+  assert.equal(calls, 0)
+  f.context.quickChatEntry.value = null
+  await f.page.fetchSuggestedQuestionsIfNeeded()
+  assert.deepEqual(f.page.suggestedQuestions.value, [1])
 })

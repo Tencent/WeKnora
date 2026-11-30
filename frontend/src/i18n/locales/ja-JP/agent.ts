@@ -675,6 +675,14 @@ export default {
     }
   },
   agent: {
+    quickUse: {
+      start: '今すぐ使う',
+      opening: '開いています…',
+      disabled: 'このエージェントはこのスペースで無効です。',
+      unavailable: 'このエージェントにアクセスできません。一覧を更新して再試行してください。',
+      unconfigured: 'このエージェントに必要な設定がありません。',
+      retry: 'エージェントのチャットを開けませんでした。再試行してください。',
+    },
     taskLabel: 'タスク:',
     think: '思考中',
     copy: 'コピー',

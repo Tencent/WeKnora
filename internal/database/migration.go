@@ -109,6 +109,7 @@ func RunMigrationsWithOptions(dsn string, opts MigrationOptions) error {
 	}
 
 	var m *migrate.Migrate
+	var sqliteDB *sql.DB
 	if opts.SQLiteDBPath != "" {
 		sqlDB, err := sql.Open("sqlite3", opts.SQLiteDBPath)
 		if err != nil {
@@ -117,6 +118,7 @@ func RunMigrationsWithOptions(dsn string, opts MigrationOptions) error {
 			setMigrationState(0, false, wrapped.Error(), false)
 			return wrapped
 		}
+		sqliteDB = sqlDB
 		driver, err := sqlite3migrate.WithInstance(sqlDB, &sqlite3migrate.Config{})
 		if err != nil {
 			sqlDB.Close()
@@ -162,7 +164,7 @@ func RunMigrationsWithOptions(dsn string, opts MigrationOptions) error {
 		logger.Warnf(ctx, "Database is in dirty state at version %d", oldVersion)
 		if opts.AutoRecoverDirty {
 			logger.Infof(ctx, "AutoRecoverDirty is enabled, attempting recovery...")
-			if err := recoverFromDirtyState(ctx, m, oldVersion); err != nil {
+			if err := recoverFromDirtyState(ctx, m, oldVersion, sqliteDB); err != nil {
 				return captureMigrationFailure(m, err)
 			}
 			// Update oldVersion after recovery
@@ -201,7 +203,7 @@ func RunMigrationsWithOptions(dsn string, opts MigrationOptions) error {
 			if opts.AutoRecoverDirty {
 				logger.Infof(ctx, "Attempting to recover from dirty state...")
 				// Try to recover and retry
-				if recoverErr := recoverFromDirtyState(ctx, m, currentVersion); recoverErr != nil {
+				if recoverErr := recoverFromDirtyState(ctx, m, currentVersion, sqliteDB); recoverErr != nil {
 					return captureMigrationFailure(m, recoverErr)
 				}
 				// Retry migration after recovery
@@ -257,9 +259,43 @@ func RunMigrationsWithOptions(dsn string, opts MigrationOptions) error {
 	return nil
 }
 
-// recoverFromDirtyState attempts to recover from a dirty migration state
-// by forcing to the previous version and allowing the migration to be retried
-func recoverFromDirtyState(ctx context.Context, m *migrate.Migrate, dirtyVersion uint) error {
+// recoverFromDirtyState replays a failed migration unless an interrupted
+// SQLite migration is already known to have committed its schema change.
+func recoverFromDirtyState(ctx context.Context, m *migrate.Migrate, dirtyVersion uint, sqliteDB *sql.DB) error {
+	var column, expectedType string
+	var expectedNotNull int
+	var expectedDefault sql.NullString
+	switch dirtyVersion {
+	case 54:
+		column, expectedType, expectedNotNull = "initial_knowledge_base_id", "VARCHAR(36)", 1
+		expectedDefault = sql.NullString{String: "''", Valid: true}
+	case 55:
+		column, expectedType = "initial_agent", "JSONB"
+	}
+	if sqliteDB != nil && column != "" {
+		var declaredType string
+		var notNull, primaryKey int
+		var defaultValue sql.NullString
+		err := sqliteDB.QueryRowContext(ctx, `SELECT type, "notnull", dflt_value, pk
+            FROM pragma_table_info('sessions') WHERE name = ?`, column).
+			Scan(&declaredType, &notNull, &defaultValue, &primaryKey)
+		switch err {
+		case nil:
+			if declaredType != expectedType || notNull != expectedNotNull ||
+				defaultValue != expectedDefault || primaryKey != 0 {
+				return fmt.Errorf(
+					"SQLite migration %d: existing sessions.%s has an unexpected definition", dirtyVersion, column,
+				)
+			}
+			logger.Infof(ctx, "SQLite migration %d already added %s; clearing dirty state", dirtyVersion, column)
+			return m.Force(int(dirtyVersion))
+		case sql.ErrNoRows:
+			// SQLite did not commit the ALTER TABLE, so the usual replay is safe.
+		default:
+			return fmt.Errorf("check SQLite migration %d schema: %w", dirtyVersion, err)
+		}
+	}
+
 	// Special case: if dirty at version 0 (init migration), we cannot go back further
 	// The only option is to force to version 0 and retry, but this requires the migration to be idempotent
 	if dirtyVersion == 0 {

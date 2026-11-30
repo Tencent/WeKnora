@@ -122,6 +122,65 @@ func (r *knowledgeRepository) ListKnowledgeProfileRows(
 	return rows, nil
 }
 
+func applySupportedFileTypes(query *gorm.DB, fileTypes []string) *gorm.DB {
+	if len(fileTypes) == 0 {
+		return query
+	}
+	seen := make(map[string]bool)
+	var uniquePatterns []string
+	includeURL := false
+	for _, ft := range fileTypes {
+		ft = strings.ToLower(strings.TrimPrefix(ft, "."))
+		if ft == "url" || ft == "html" {
+			includeURL = true
+			continue
+		}
+		pattern := "%." + ft
+		if !seen[pattern] {
+			seen[pattern] = true
+			uniquePatterns = append(uniquePatterns, pattern)
+		}
+		// Handle common aliases
+		var aliases []string
+		switch ft {
+		case "xlsx":
+			aliases = []string{"%.xls"}
+		case "xls":
+			aliases = []string{"%.xlsx"}
+		case "docx":
+			aliases = []string{"%.doc"}
+		case "doc":
+			aliases = []string{"%.docx"}
+		case "jpg":
+			aliases = []string{"%.jpeg", "%.png"}
+		case "jpeg":
+			aliases = []string{"%.jpg", "%.png"}
+		case "png":
+			aliases = []string{"%.jpg", "%.jpeg"}
+		}
+		for _, alias := range aliases {
+			if !seen[alias] {
+				seen[alias] = true
+				uniquePatterns = append(uniquePatterns, alias)
+			}
+		}
+	}
+	var orConditions []string
+	var args []interface{}
+	for _, p := range uniquePatterns {
+		orConditions = append(orConditions, "LOWER(knowledges.file_name) LIKE ?")
+		args = append(args, p)
+	}
+	if includeURL {
+		orConditions = append(orConditions, "knowledges.type = ?")
+		args = append(args, "url")
+	}
+	if len(orConditions) > 0 {
+		query = query.Where("("+strings.Join(orConditions, " OR ")+")", args...)
+	}
+	return query
+}
+
 // applyKnowledgeListFilter applies the optional filter dimensions of
 // KnowledgeListFilter to a GORM query. Tenant / knowledge base scoping must be
 // applied by the caller before invoking this helper.
@@ -157,6 +216,7 @@ func applyKnowledgeListFilter(query *gorm.DB, filter types.KnowledgeListFilter) 
 		}
 	}
 	query = applyTypeOrFileType(query, filter.FileType)
+	query = applySupportedFileTypes(query, filter.FileTypes)
 	if filter.Source != "" {
 		switch filter.Source {
 		case "manual", "url":
@@ -1003,61 +1063,7 @@ func (r *knowledgeRepository) SearchKnowledge(
 		)
 	}
 
-	// If fileTypes is provided, filter by file extension or type
-	if len(fileTypes) > 0 {
-		seen := make(map[string]bool)
-		var uniquePatterns []string
-		includeURL := false
-		for _, ft := range fileTypes {
-			ft = strings.ToLower(strings.TrimPrefix(ft, "."))
-			if ft == "url" || ft == "html" {
-				includeURL = true
-				continue
-			}
-			pattern := "%." + ft
-			if !seen[pattern] {
-				seen[pattern] = true
-				uniquePatterns = append(uniquePatterns, pattern)
-			}
-			// Handle common aliases
-			var aliases []string
-			switch ft {
-			case "xlsx":
-				aliases = []string{"%.xls"}
-			case "xls":
-				aliases = []string{"%.xlsx"}
-			case "docx":
-				aliases = []string{"%.doc"}
-			case "doc":
-				aliases = []string{"%.docx"}
-			case "jpg":
-				aliases = []string{"%.jpeg", "%.png"}
-			case "jpeg":
-				aliases = []string{"%.jpg", "%.png"}
-			case "png":
-				aliases = []string{"%.jpg", "%.jpeg"}
-			}
-			for _, alias := range aliases {
-				if !seen[alias] {
-					seen[alias] = true
-					uniquePatterns = append(uniquePatterns, alias)
-				}
-			}
-		}
-		var orConditions []string
-		var args []interface{}
-		for _, p := range uniquePatterns {
-			orConditions = append(orConditions, "LOWER(knowledges.file_name) LIKE ?")
-			args = append(args, p)
-		}
-		if includeURL {
-			orConditions = append(orConditions, "knowledges.type = ?")
-			args = append(args, "url")
-		}
-		if len(orConditions) > 0 {
-			query = query.Where("("+strings.Join(orConditions, " OR ")+")", args...)
-		}
-	}
+	query = applySupportedFileTypes(query, fileTypes)
 
 	// Fetch limit+1 to check if there are more results
 	err := query.Order("knowledges.created_at DESC").
@@ -1125,59 +1131,7 @@ func (r *knowledgeRepository) SearchKnowledgeInScopes(
 		)
 	}
 
-	if len(fileTypes) > 0 {
-		seen := make(map[string]bool)
-		var uniquePatterns []string
-		includeURL := false
-		for _, ft := range fileTypes {
-			ft = strings.ToLower(strings.TrimPrefix(ft, "."))
-			if ft == "url" || ft == "html" {
-				includeURL = true
-				continue
-			}
-			pattern := "%." + ft
-			if !seen[pattern] {
-				seen[pattern] = true
-				uniquePatterns = append(uniquePatterns, pattern)
-			}
-			var aliases []string
-			switch ft {
-			case "xlsx":
-				aliases = []string{"%.xls"}
-			case "xls":
-				aliases = []string{"%.xlsx"}
-			case "docx":
-				aliases = []string{"%.doc"}
-			case "doc":
-				aliases = []string{"%.docx"}
-			case "jpg":
-				aliases = []string{"%.jpeg", "%.png"}
-			case "jpeg":
-				aliases = []string{"%.jpg", "%.png"}
-			case "png":
-				aliases = []string{"%.jpg", "%.jpeg"}
-			}
-			for _, alias := range aliases {
-				if !seen[alias] {
-					seen[alias] = true
-					uniquePatterns = append(uniquePatterns, alias)
-				}
-			}
-		}
-		var orConditions []string
-		var ftArgs []interface{}
-		for _, p := range uniquePatterns {
-			orConditions = append(orConditions, "LOWER(knowledges.file_name) LIKE ?")
-			ftArgs = append(ftArgs, p)
-		}
-		if includeURL {
-			orConditions = append(orConditions, "knowledges.type = ?")
-			ftArgs = append(ftArgs, "url")
-		}
-		if len(orConditions) > 0 {
-			query = query.Where("("+strings.Join(orConditions, " OR ")+")", ftArgs...)
-		}
-	}
+	query = applySupportedFileTypes(query, fileTypes)
 
 	var total int64
 	if err := query.Session(&gorm.Session{}).Count(&total).Error; err != nil {

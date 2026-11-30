@@ -112,6 +112,44 @@ func (h *TagHandler) ListTags(c *gin.Context) {
 	})
 }
 
+// ValidateTagsRequest identifies the selected tags to check against a knowledge base.
+type ValidateTagsRequest struct {
+	IDs []string `json:"ids" binding:"required,min=1,max=100,unique,dive,required"`
+}
+
+// ValidateTags checks only the selected IDs, without loading usage statistics.
+// @Summary Validate tag membership in a knowledge base
+// @Tags 标签管理
+// @Accept json
+// @Produce json
+// @Param id path string true "Knowledge base ID"
+// @Param request body ValidateTagsRequest true "Selected tag IDs"
+// @Success 200 {object} handler.DataResponse{data=bool}
+// @Security Bearer
+// @Security ApiKeyAuth
+// @Router /knowledge-bases/{id}/tags/validate [post]
+func (h *TagHandler) ValidateTags(c *gin.Context) {
+	var req ValidateTagsRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		_ = c.Error(errors.NewBadRequestError("expected 1 to 100 distinct tag IDs"))
+		return
+	}
+	ctx := c.Request.Context()
+	tags, err := h.tagRepo.GetByIDs(ctx, types.MustTenantIDFromContext(ctx), req.IDs)
+	if err != nil {
+		_ = c.Error(errors.NewInternalServerError("could not verify selected tags"))
+		return
+	}
+	valid := len(tags) == len(req.IDs)
+	for _, tag := range tags {
+		if tag == nil || tag.KnowledgeBaseID != c.Param("id") {
+			valid = false
+			break
+		}
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": valid})
+}
+
 // CreateTagRequest is the body of POST /knowledge-bases/{id}/tags.
 type CreateTagRequest struct {
 	// Tag name, unique in this knowledge base

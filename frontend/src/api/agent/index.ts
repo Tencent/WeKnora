@@ -425,7 +425,8 @@ export function getSuggestedQuestions(
     knowledge_ids?: string[];
     tag_scopes?: Array<{ knowledge_base_id: string; tag_ids: string[] }>;
     limit?: number;
-  }
+  },
+  signal?: AbortSignal,
 ) {
   const query = new URLSearchParams();
   if (params?.knowledge_base_ids?.length) query.set('knowledge_base_ids', params.knowledge_base_ids.join(','));
@@ -433,7 +434,7 @@ export function getSuggestedQuestions(
   if (params?.tag_scopes?.length) query.set('tag_scopes', JSON.stringify(params.tag_scopes));
   if (params?.limit) query.set('limit', String(params.limit));
   const qs = query.toString();
-  return get<{ data: { questions: SuggestedQuestion[] } }>(`/api/v1/agents/${agentId}/suggested-questions${qs ? '?' + qs : ''}`);
+  return get<{ data: { questions: SuggestedQuestion[] } }>(`/api/v1/agents/${agentId}/suggested-questions${qs ? '?' + qs : ''}`, { signal });
 }
 // ===== WeChat QR Code Login =====
 

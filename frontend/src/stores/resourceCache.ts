@@ -1,3 +1,4 @@
+import { ref } from 'vue'
 import { createVersionedRequestCoordinator } from './versionedRequest'
 
 /**
@@ -27,14 +28,14 @@ export function createCachedResource<T>(
   request: () => Promise<T>,
   apply: (value: T) => void,
 ): CachedResource {
-  let loaded = false
+  const loaded = ref(false)
   // invalidate 之后若仍有旧请求在飞行，下一次 ensure 必须排在它之后重新发，
   // 否则调用方会 await 到一个结果已被作废的 Promise。
   let needsFreshRequest = false
 
   const coordinator = createVersionedRequestCoordinator(request, (value) => {
     apply(value)
-    loaded = true
+    loaded.value = true
   })
 
   return {
@@ -44,16 +45,16 @@ export function createCachedResource<T>(
       return coordinator.fetch(mustForce)
     },
     invalidate() {
-      loaded = false
       coordinator.invalidate()
       needsFreshRequest = coordinator.hasInFlightRequest()
+      loaded.value = false
     },
     markLoaded() {
       coordinator.invalidate()
       needsFreshRequest = false
-      loaded = true
+      loaded.value = true
     },
-    isLoaded: () => loaded,
+    isLoaded: () => loaded.value,
     hasInFlightRequest: () => coordinator.hasInFlightRequest(),
   }
 }

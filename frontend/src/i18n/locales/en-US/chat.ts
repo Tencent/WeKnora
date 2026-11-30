@@ -349,6 +349,7 @@ export default {
     }
   },
   chat: {
+    sessionLoadFailed: 'Could not load the conversation. Try again.',
     memoryUsedCount: 'Used {count} memories',
     memoryForget: 'Delete this memory',
     memoryForgotten: 'Memory deleted',

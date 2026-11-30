@@ -552,6 +552,7 @@ export interface ListKnowledgeFilesParams {
   tag_ids?: string;
   keyword?: string;
   file_type?: string;
+  file_types?: string[];
   parse_status?: string;
   source?: string;
   start_time?: string;
@@ -742,6 +743,10 @@ export function listKnowledgeTags(
 ) {
   const query = buildQuery(params);
   return get(`/api/v1/knowledge-bases/${kbId}/tags${query}`);
+}
+
+export function validateKnowledgeTags(kbId: string, ids: string[]) {
+  return post<{ data: boolean }>(`/api/v1/knowledge-bases/${kbId}/tags/validate`, { ids })
 }
 
 export function createKnowledgeBaseTag(

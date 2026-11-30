@@ -4,6 +4,7 @@ import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import { ref } from 'vue';
+import { buildListKnowledgeFilesQuery } from '../api/knowledge-base/knowledgeFileListQuery';
 
 // Execute the existing confirmation handler, including its real caret cleanup.
 // The browser emits the same file item as recent/global search; there is no new submission protocol.
@@ -12,26 +13,27 @@ const selection = source.slice(source.indexOf('const onMentionSelect ='), source
 const settings = readFileSync(new URL('../stores/settings.ts', import.meta.url), 'utf8');
 const params = settings.slice(settings.indexOf('getSuggestedQuestionsParams(limit?: number)'), settings.indexOf('// 选择智能体（'));
 
-function harness(button = false) {
+function harness(button = false, initialKb?: string) {
   const query = ref(button ? 'before after' : 'before @alpha after');
   const showMention = ref(true);
   const fileList = ref<Array<{ id: string; name: string }>>([]);
   const fileIdToKbId = ref<Record<string, string>>({});
-  const ids: string[] = [], kbs: string[] = [], map: Record<string, string> = {};
+  const ids: string[] = [], kbs: string[] = [], tags: string[] = [], map: Record<string, string> = {};
   const textarea = { selectionStart: button ? 7 : 13, selectionEnd: button ? 7 : 13, focused: false, focus() { this.focused = true; } };
   const ticks: Array<() => void> = [];
   const store = {
     settings: { selectedTags: [] },
     addFile(id: string) { if (!ids.includes(id)) ids.push(id); },
     addKnowledgeBase(id: string) { kbs.push(id); },
+    addTag(tag: { id: string }) { tags.push(tag.id); },
     setFileKbMap(updates: Record<string, string>) { Object.assign(map, updates); },
     getSelectedFiles: () => ids, getSelectedKnowledgeBases: () => kbs,
   };
-  const globals = { query, showMention, fileList, fileIdToKbId, settingsStore: store,
-    getTextareaEl: () => textarea, isMentionTriggeredByButton: ref(button), mentionStartPos: ref(7), nextTick: (fn: () => void) => ticks.push(fn) };
+  const globals = { props: { initialQuickChat: !!initialKb, initialKnowledgeBase: { id: initialKb } }, query, showMention, fileList, fileIdToKbId, settingsStore: store,
+    MessagePlugin: { warning() {} }, t: (key: string) => key, getTextareaEl: () => textarea, isMentionTriggeredByButton: ref(button), mentionStartPos: ref(7), nextTick: (fn: () => void) => ticks.push(fn) };
   const select = runInNewContext(ts.transpile(`${selection}\nonMentionSelect`), globals);
   const serialize = runInNewContext(ts.transpile(`({${params}})`)).getSuggestedQuestionsParams;
-  return { select, query, showMention, fileList, fileIdToKbId, ids, kbs, map, textarea,
+  return { select, query, showMention, fileList, fileIdToKbId, ids, kbs, tags, map, textarea,
     flush: () => ticks.splice(0).forEach(fn => fn()), request: () => serialize.call(store) };
 }
 
@@ -75,7 +77,7 @@ for (const stage of ['kb', 'tags', 'capabilities', 'skills']) {
     };
     const loading = ref(false);
     const globals = {
-      ref, console: { log() {}, error() {} }, mentionLoading: loading,
+      ref, props: {}, console: { log() {}, error() {} }, mentionLoading: loading,
       mentionGroupCounts: ref({}), mentionOffset: ref(0), mentionItems: ref([]),
       mentionHasMore: ref(false), mentionActiveIndex: ref(0), mentionAllowedKbIds: ref(null),
       mentionBrowserKbs: ref([]), sharedAgentKbList: ref([]), sharedAgentOrgName: ref(''),
@@ -105,3 +107,42 @@ for (const stage of ['kb', 'tags', 'capabilities', 'skills']) {
     assert.equal(loading.value, false);
   });
 }
+
+test('the first-question selector ignores late references from a different KB', () => {
+  const h = harness(false, 'scope');
+  h.select({ id: 'outside', type: 'kb' });
+  h.select({ id: 'file-outside', type: 'file', kbId: 'outside' });
+  h.select({ id: 'tag-outside', type: 'tag', kbId: 'outside' });
+  assert.deepEqual(h.kbs, []);
+  assert.deepEqual(h.ids, []);
+  assert.deepEqual(h.tags, []);
+  assert.equal(h.showMention.value, true);
+  assert.equal(h.query.value, 'before @alpha after');
+  h.select({ id: 'file-inside', type: 'file', kbId: 'scope', name: 'valid.md' });
+  assert.deepEqual(h.ids, ['file-inside']);
+});
+
+test('quick chat requests the allowed file types on subsequent KB search pages', async () => {
+  const globals = {
+    props: { initialQuickChat: true, initialKnowledgeBase: { id: 'kb' } },
+    mentionGroupCounts: ref({ file: 2 }), mentionOffset: ref(1), mentionItems: ref([]),
+    mentionAllowedKbIds: ref(new Set(['kb'])), mentionActiveIndex: ref(0), mentionHasMore: ref(true),
+    mentionLoading: ref(false), agentSupportedFileTypes: ref(['pdf', 'xlsx']), hasAgentConfig: ref(false),
+    selectedAgentId: ref('quick'), settingsStore: {}, orgStore: {}, console, MENTION_PAGE_SIZE: 1,
+    listKnowledgeFiles: async (kb: string, params: Parameters<typeof buildListKnowledgeFilesQuery>[0]) => {
+      assert.equal(kb, 'kb')
+      const query = new URLSearchParams(buildListKnowledgeFilesQuery(params))
+      assert.equal(query.get('file_types'), 'pdf,xlsx')
+      assert.equal(query.get('page'), '2')
+      assert.equal(query.get('keyword'), 'report')
+      return { data: [{ id: 'last', file_name: 'report.xls', knowledge_base_id: kb }], total: 2 }
+    },
+  }
+  const loader = source.slice(source.indexOf('const loadMentionItems ='), source.indexOf('const loadMoreMentionItems ='))
+  await runInNewContext(ts.transpile(`let mentionLoadSeq = 0, lastMentionQuery = 'report';
+${loader}
+loadMentionItems('report', false, true)`), globals)
+  assert.equal(globals.mentionItems.value.length, 1)
+  assert.equal(globals.mentionHasMore.value, false)
+  assert.equal(globals.mentionOffset.value, 2)
+})

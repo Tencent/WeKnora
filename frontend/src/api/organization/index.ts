@@ -1,4 +1,5 @@
 import { get, post, put, del } from '@/utils/request'
+import type { CustomAgent } from '@/api/agent'
 
 // Organization types
 export interface Organization {
@@ -87,6 +88,9 @@ export interface SharedKnowledgeBase {
     name: string
     description: string
     type: string
+    summary_model_id?: string
+    embedding_model_id?: string
+    indexing_strategy?: { vector_enabled?: boolean; keyword_enabled?: boolean }
     knowledge_count?: number
     chunk_count?: number
     created_at?: string
@@ -304,7 +308,7 @@ export interface AgentShareResponse {
 }
 
 export interface SharedAgentInfo {
-  agent: { id: string; name: string; description?: string; [key: string]: any }
+  agent: CustomAgent
   share_id: string
   organization_id: string
   org_name: string
@@ -716,11 +720,13 @@ export async function listOrganizationSharedAgents(orgId: string): Promise<ApiRe
 /** 设置当前用户对某共享智能体的停用状态（仅影响本人对话下拉显示） */
 export async function setSharedAgentDisabledByMe(
   agentId: string,
-  disabled: boolean
+  disabled: boolean,
+  sourceTenantId: number
 ): Promise<ApiResponse<void>> {
   try {
     const response = await post('/api/v1/shared-agents/disabled', {
       agent_id: agentId,
+      source_tenant_id: sourceTenantId,
       disabled
     })
     return response as unknown as ApiResponse<void>

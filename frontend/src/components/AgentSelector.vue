@@ -265,16 +265,8 @@ const builtinAgents = computed(() => {
 
 const customAgents = computed(() => agentsList.value.filter(a => !a.is_builtin));
 
-const toCustomAgent = (agent: SharedAgentInfo['agent']): CustomAgent => ({
-  is_builtin: false,
-  config: {},
-  ...agent,
-});
-
 const sharedAgentsList = computed<SharedAgentSelection[]>(() =>
-  (orgStore.sharedAgents || [])
-    .filter(shared => !shared.disabled_by_me)
-    .map(shared => ({ ...shared, agent: toCustomAgent(shared.agent) })),
+  (orgStore.sharedAgents || []).filter(shared => !shared.disabled_by_me),
 );
 
 const currentAgentSourceTenantId = computed(() => settingsStore.selectedAgentSourceTenantId ?? null);

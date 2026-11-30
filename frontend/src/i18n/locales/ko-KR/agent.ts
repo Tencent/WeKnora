@@ -1753,6 +1753,14 @@ export default {
     saveFailed: '저장하지 못했습니다: {message}'
   },
   agent: {
+    quickUse: {
+      start: '바로 사용',
+      opening: '여는 중…',
+      disabled: '이 워크스페이스에서 이 에이전트가 비활성화되어 있습니다.',
+      unavailable: '이 에이전트에 액세스할 수 없습니다. 목록을 새로고침하고 다시 시도하세요.',
+      unconfigured: '이 에이전트에 필수 설정이 누락되었습니다.',
+      retry: '에이전트 대화를 열지 못했습니다. 다시 시도하세요.',
+    },
     taskLabel: '작업:',
     think: '사고',
     copy: '복사',

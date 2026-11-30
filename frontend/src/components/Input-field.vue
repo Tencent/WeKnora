@@ -10,7 +10,7 @@ import { useBrowserConnectionStore } from '@/stores/browserConnection';
 import { useUIStore } from '@/stores/ui';
 import BrowserIcon from '@/components/icons/BrowserIcon.vue';
 import { useMenuStore } from '@/stores/menu';
-import { listKnowledgeBases, searchKnowledge, batchQueryKnowledge, listKnowledgeTags } from '@/api/knowledge-base';
+import { listKnowledgeBases, searchKnowledge, batchQueryKnowledge, listKnowledgeTags, listKnowledgeFiles } from '@/api/knowledge-base';
 import { listMCPServices, type MCPService } from '@/api/mcp-service';
 import { stopSession, transcribeVoice } from '@/api/chat';
 import type { SteerQueueItem } from '@/api/chat/steer';
@@ -173,21 +173,88 @@ const showAgentModeSelector = ref(false);
 const agentModeButtonRef = ref<HTMLElement>();
 const agentModeDropdownStyle = ref<Record<string, string>>({});
 
+const props = defineProps({
+  compact: {
+    type: Boolean,
+    default: false
+  },
+  autoFocus: {
+    type: Boolean,
+    default: false
+  },
+  isReplying: {
+    type: Boolean,
+    required: false
+  },
+  composerLocked: {
+    type: Boolean,
+    default: false
+  },
+  initialQuickChat: Boolean,
+  initialAgentSelection: Boolean,
+  entryAgent: Object as PropType<CustomAgent>,
+  initialKnowledgeBase: Object as PropType<BrowserKnowledgeBase & { type?: 'document' | 'faq' }>,
+  beforeSend: Function as PropType<() => Promise<boolean>>,
+  sessionId: {
+    type: String,
+    required: false
+  },
+  assistantMessageId: {
+    type: String,
+    required: false
+  },
+  embeddedMode: {
+    type: Boolean,
+    default: false
+  },
+  // Embedded only: the host owns the model choice (v-model:model-id) so the
+  // main chat's pick is neither read nor overwritten. '' follows
+  // defaultModelId.
+  modelId: {
+    type: String,
+    default: ''
+  },
+  // Embedded only: the model used while modelId is empty, normally the open
+  // knowledge base's chat model. Falls back to the first available model.
+  defaultModelId: {
+    type: String,
+    default: ''
+  },
+  queuedSteers: {
+    type: Array as PropType<SteerQueueItem[]>,
+    default: () => []
+  },
+  // Only agent turns have a loop that can take a mid-run message. In a
+  // quick-answer session the composer keeps its old behaviour: Stop is the
+  // only action while a reply is streaming.
+  canSteer: {
+    type: Boolean,
+    default: false
+  }
+});
+
 const selectedAgentId = computed({
   get: () => settingsStore.selectedAgentId || BUILTIN_QUICK_ANSWER_ID,
   set: (val: string) => settingsStore.selectAgent(val)
 });
 const selectedAgent = computed(() => {
+  if (props.initialAgentSelection && props.entryAgent) return props.entryAgent;
   // When a shared-agent source tenant is set, resolve from sharedAgents FIRST.
   // Builtin agents (e.g. builtin-smart-reasoning) use the same constant ID across
   // tenants, so falling back to agents.value first would incorrectly return the
   // current tenant's own builtin instead of the shared one.
   const sourceTenantId = settingsStore.selectedAgentSourceTenantId;
-  if (sourceTenantId && orgStore.sharedAgents?.length) {
-    const shared = orgStore.sharedAgents.find(
+  if (sourceTenantId) {
+    const shared = orgStore.sharedAgents?.find(
       s => s.agent.id === selectedAgentId.value && String(s.source_tenant_id) === sourceTenantId
     );
-    if (shared?.agent) return shared.agent as CustomAgent;
+    if (shared?.agent) return shared.agent;
+    return {
+      id: selectedAgentId.value,
+      name: t('agent.quickUse.unavailable'),
+      is_builtin: false,
+      config: {},
+    } as CustomAgent;
   }
   const mine = agents.value.find(a => a.id === selectedAgentId.value);
   if (mine) return mine;
@@ -635,60 +702,7 @@ const sharedAgentOrgName = computed(() => {
   return shared?.org_name || shared?.shared_by_username || '';
 });
 
-const props = defineProps({
-  compact: {
-    type: Boolean,
-    default: false
-  },
-  autoFocus: {
-    type: Boolean,
-    default: false
-  },
-  isReplying: {
-    type: Boolean,
-    required: false
-  },
-  composerLocked: {
-    type: Boolean,
-    default: false
-  },
-  sessionId: {
-    type: String,
-    required: false
-  },
-  assistantMessageId: {
-    type: String,
-    required: false
-  },
-  embeddedMode: {
-    type: Boolean,
-    default: false
-  },
-  // Embedded only: the host owns the model choice (v-model:model-id) so the
-  // main chat's pick is neither read nor overwritten. '' follows
-  // defaultModelId.
-  modelId: {
-    type: String,
-    default: ''
-  },
-  // Embedded only: the model used while modelId is empty, normally the open
-  // knowledge base's chat model. Falls back to the first available model.
-  defaultModelId: {
-    type: String,
-    default: ''
-  },
-  queuedSteers: {
-    type: Array as PropType<SteerQueueItem[]>,
-    default: () => []
-  },
-  // Only agent turns have a loop that can take a mid-run message. In a
-  // quick-answer session the composer keeps its old behaviour: Stop is the
-  // only action while a reply is streaming.
-  canSteer: {
-    type: Boolean,
-    default: false
-  }
-});
+
 
 const hostApprovalModeVisible = computed(() =>
   !props.embeddedMode && !!props.sessionId && deploymentCapabilities.isSupported('settings.sandbox.host'),
@@ -745,7 +759,12 @@ const selectedKbs = computed(() => {
     chunk_count: kb.chunk_count,
     org_name: agentOrg || ''
   }));
-  return [...own, ...sharedOnly, ...sharedFromAgent];
+  const selected = [...own, ...sharedOnly, ...sharedFromAgent];
+  const initial = props.initialKnowledgeBase;
+  if (initial && selectedKbIds.value.includes(initial.id) && !selected.some(kb => kb.id === initial.id)) {
+    selected.push(initial);
+  }
+  return selected;
 });
 
 const selectedFiles = computed(() => {
@@ -821,6 +840,7 @@ const allSelectedItems = computed(() => {
     return {
       ...f,
       type: 'file' as const,
+      kbId,
       isAgentConfigured: false,
       org_name
     };
@@ -908,7 +928,7 @@ const loadKnowledgeBases = async (force = false) => {
     }
     const currentSelectedIds = settingsStore.settings.selectedKnowledgeBases || [];
     const validSelectedIds = currentSelectedIds.filter(
-      (id: string) => validKbIds.has(id) || sharedKbIds.has(id) || sharedAgentKbIdSet.has(id)
+      (id: string) => id === props.initialKnowledgeBase?.id || validKbIds.has(id) || sharedKbIds.has(id) || sharedAgentKbIdSet.has(id)
     );
 
     if (validSelectedIds.length !== currentSelectedIds.length) {
@@ -1094,7 +1114,7 @@ watch(
 // 第一个可用 的顺序兜底切换。全部都被停用时保持原选择不动（极端场景，UI 仍会
 // 在 enabledAgents 过滤后显示空，由用户在智能体页恢复任意一个）。
 const ensureSelectedAgentNotDisabled = () => {
-  if (settingsStore.selectedAgentSourceTenantId) return
+  if (props.initialQuickChat || props.initialAgentSelection || settingsStore.selectedAgentSourceTenantId) return
   const currentId = settingsStore.selectedAgentId || BUILTIN_QUICK_ANSWER_ID
   if (!disabledOwnAgentIds.value.includes(currentId)) return
 
@@ -1571,7 +1591,9 @@ const loadMentionItems = async (q: string, resetIndex = true, append = false) =>
       });
     }
 
-    if (hasAgentConfig.value) {
+    if (props.initialQuickChat) {
+      availableKbs = props.initialKnowledgeBase ? [props.initialKnowledgeBase] : [];
+    } else if (hasAgentConfig.value) {
       const kbMode = agentKBSelectionMode.value;
       // 共享智能体路径：`availableKbs` 已经来自 `listKnowledgeBases({agent_id})`,
       // 后端按 kb_selection_mode + allowed_tools 做过权威过滤；前端不再重复一遍。
@@ -1595,12 +1617,12 @@ const loadMentionItems = async (q: string, resetIndex = true, append = false) =>
     }
 
     // 非智能体场景不限制文件过滤；智能体场景按当前 availableKbs 的 ID 集合过滤文件
-    mentionAllowedKbIds.value = hasAgentConfig.value
+    mentionAllowedKbIds.value = props.initialQuickChat || hasAgentConfig.value
       ? new Set(availableKbs.map((kb: any) => String(kb.id)))
       : null;
 
     if (isStale()) return;
-    const canBrowseFiles = !hasAgentConfig.value || (agentKBSelectionMode.value !== 'none' && toolsConsumeFiles(agentAllowedTools.value));
+    const canBrowseFiles = props.initialQuickChat || !hasAgentConfig.value || (agentKBSelectionMode.value !== 'none' && toolsConsumeFiles(agentAllowedTools.value));
     mentionBrowserKbs.value = canBrowseFiles ? availableKbs.filter((kb: any) => !kb.type || kb.type === 'document')
       .map((kb: any) => ({ id: String(kb.id), name: kb.name, orgName: kb.org_name })) : [];
     const kbs = availableKbs.filter((kb: any) =>
@@ -1705,7 +1727,10 @@ const loadMentionItems = async (q: string, resetIndex = true, append = false) =>
   let fileItems: any[] = [];
   const kbModeAllowsFiles = !hasAgentConfig.value || agentKBSelectionMode.value !== 'none';
   const toolsAllowFiles = !hasAgentConfig.value || toolsConsumeFiles(agentAllowedTools.value);
-  const shouldLoadFiles = kbModeAllowsFiles && toolsAllowFiles;
+  const initialFileKb = props.initialQuickChat ? props.initialKnowledgeBase : undefined;
+  const shouldLoadFiles = props.initialQuickChat
+    ? Boolean(initialFileKb && initialFileKb.type !== 'faq')
+    : kbModeAllowsFiles && toolsAllowFiles;
 
   // 空关键词时显式请求最近文件；有关键词时返回匹配文件。
   // `recent=true` 只用于浏览态，避免其他搜索调用漏传关键词时静默退化为最近列表。
@@ -1720,13 +1745,22 @@ const loadMentionItems = async (q: string, resetIndex = true, append = false) =>
         ...(sourceTenantId && agentId ? { agent_id: agentId, agent_source_tenant_id: sourceTenantId } : {}),
         recent: !fileSearchKeyword,
       };
-      const res: any = await searchKnowledge(
-        fileSearchKeyword,
-        mentionOffset.value,
-        MENTION_PAGE_SIZE,
-        fileTypesParam,
-        searchOptions
-      );
+      const res: any = initialFileKb
+        ? await listKnowledgeFiles(initialFileKb.id, {
+            page: Math.floor(mentionOffset.value / MENTION_PAGE_SIZE) + 1,
+            page_size: MENTION_PAGE_SIZE,
+            keyword: fileSearchKeyword || undefined,
+            file_types: fileTypesParam,
+            sort_by: 'updated_at',
+            sort_order: 'desc',
+          })
+        : await searchKnowledge(
+            fileSearchKeyword,
+            mentionOffset.value,
+            MENTION_PAGE_SIZE,
+            fileTypesParam,
+            searchOptions
+          );
       if (isStale()) return;
       console.log('[Mention] searchKnowledge response:', res);
       if (res.data && Array.isArray(res.data)) {
@@ -1760,7 +1794,7 @@ const loadMentionItems = async (q: string, resetIndex = true, append = false) =>
             id: f.id,
             name: f.title || f.file_name,
             type: 'file' as const,
-            kbName: f.knowledge_base_name || '',
+            kbName: f.knowledge_base_name || initialFileKb?.name || '',
             kbId: kbId || undefined,
             orgName: fileOrgName || undefined
           };
@@ -1774,8 +1808,8 @@ const loadMentionItems = async (q: string, resetIndex = true, append = false) =>
           }
         }
       }
-      mentionHasMore.value = res.has_more || false;
-      mentionOffset.value += fileItems.length;
+      mentionOffset.value += initialFileKb ? (res.data?.length || 0) : fileItems.length;
+      mentionHasMore.value = initialFileKb ? res.data.length > 0 && mentionOffset.value < res.total : (res.has_more || false);
     } catch (e) {
       if (isStale()) return;
       console.error('[Mention] searchKnowledge error:', e);
@@ -2021,6 +2055,13 @@ const triggerMention = () => {
 
 const onMentionSelect = (item: any) => {
   if (!showMention.value) return;
+  if (props.initialQuickChat && ['kb', 'file', 'tag'].includes(item.type)) {
+    const kbId = item.type === 'kb' ? item.id : item.kbId;
+    if (!props.initialKnowledgeBase || kbId !== props.initialKnowledgeBase.id) {
+      MessagePlugin.warning(t('knowledgeList.quickChat.referenceOutsideScope'));
+      return;
+    }
+  }
   if (item.type === 'kb') {
     settingsStore.addKnowledgeBase(item.id);
   } else if (item.type === 'file') {
@@ -2376,6 +2417,11 @@ const createSession = async (
     await loadChatModels()
   }
 
+  if (props.beforeSend) {
+    const draft = query.value;
+    if (!await props.beforeSend() || query.value !== draft) return;
+  }
+
   // 发送前校验当前选中的智能体（含默认快速问答）是否已配置完成
   const agentToCheck = selectedAgent.value;
   let actualAgent = agentToCheck;
@@ -2516,6 +2562,7 @@ const updateAgentModeDropdownPosition = () => {
 };
 
 const toggleAgentModeSelector = () => {
+  if (props.initialAgentSelection) return;
   // 互斥
   showMention.value = false;
   showModelSelector.value = false;
@@ -3063,7 +3110,7 @@ defineExpose({
             <span class="agent-mode-text">
               {{ selectedAgent.name || (isAgentEnabled ? $t('input.agentMode') : $t('input.normalMode')) }}
             </span>
-            <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" class="dropdown-arrow"
+            <svg v-if="!initialAgentSelection" width="12" height="12" viewBox="0 0 12 12" fill="currentColor" class="dropdown-arrow"
               :class="{ 'rotate': showAgentModeSelector }">
               <path d="M2.5 4.5L6 8L9.5 4.5H2.5Z" />
             </svg>

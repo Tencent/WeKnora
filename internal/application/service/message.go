@@ -210,6 +210,19 @@ func (s *messageService) GetRecentUserMessages(
 	return s.messageRepo.GetRecentUserMessages(ctx, sessionID, limit)
 }
 
+func (s *messageService) GetLatestAssistantMessage(
+	ctx context.Context, sessionID string,
+) (*types.Message, error) {
+	tenantID, ok := sessionTenantIDForLookup(ctx)
+	if !ok {
+		return nil, errors.New("workspace ID not found in context")
+	}
+	if _, err := loadSessionForRead(ctx, s.sessionRepo, tenantID, sessionUserIDForLookup(ctx), sessionID); err != nil {
+		return nil, err
+	}
+	return s.messageRepo.GetLatestAssistantMessage(ctx, sessionID)
+}
+
 // GetMessagesBySessionBeforeTime retrieves messages sent before a specific time
 func (s *messageService) GetMessagesBySessionBeforeTime(ctx context.Context,
 	sessionID string, beforeTime time.Time, limit int,
