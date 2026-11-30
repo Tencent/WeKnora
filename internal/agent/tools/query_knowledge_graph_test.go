@@ -3,6 +3,8 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/types"
@@ -250,4 +252,75 @@ func TestQueryKnowledgeGraph_WorkerPanicIsContained(t *testing.T) {
 	require.True(t, ok)
 	require.Len(t, errs, 1)
 	require.Contains(t, errs[0], errGraphQueryPanicked.Error())
+}
+
+// documentIndexService answers HybridSearch the way an index does: with a
+// document filter it returns that document's chunks, without one the top
+// hits of the knowledge base, which all belong to another document here.
+type documentIndexService struct {
+	stubKnowledgeBaseService
+	searches []types.SearchParams
+}
+
+func (s *documentIndexService) HybridSearch(
+	_ context.Context, _ string, params types.SearchParams,
+) ([]*types.SearchResult, error) {
+	s.searches = append(s.searches, params)
+	if slices.Contains(params.KnowledgeIDs, "doc-a") {
+		return []*types.SearchResult{{
+			ID: "c-a", KnowledgeID: "doc-a", KnowledgeBaseID: "kb-1", Content: "Docker in doc-a", Score: 0.4,
+		}}, nil
+	}
+	var hits []*types.SearchResult
+	for i := range params.MatchCount {
+		hits = append(hits, &types.SearchResult{
+			ID: fmt.Sprintf("c-b%d", i), KnowledgeID: "doc-b", KnowledgeBaseID: "kb-1",
+			Content: "Docker in doc-b", Score: 0.9,
+		})
+	}
+	return hits, nil
+}
+
+// A scope narrowed to one document must reach the index. Filtering the
+// knowledge base's top hits afterwards left nothing whenever other documents
+// ranked higher, so the tool reported no text for a document that has it.
+func TestQueryKnowledgeGraph_TextSearchRunsInsideDocumentScope(t *testing.T) {
+	kb := &types.KnowledgeBase{ID: "kb-1", ExtractConfig: &types.ExtractConfig{
+		Enabled: true, Nodes: []*types.GraphNode{{Name: "技术"}},
+	}}
+	args, err := json.Marshal(QueryKnowledgeGraphInput{KnowledgeBaseIDs: []string{"kb-1"}, Query: "Docker"})
+	require.NoError(t, err)
+
+	index := &documentIndexService{stubKnowledgeBaseService: stubKnowledgeBaseService{kb: kb}}
+	tool := NewQueryKnowledgeGraphTool(index, types.SearchTargets{{
+		Type: types.SearchTargetTypeKnowledge, KnowledgeBaseID: "kb-1", KnowledgeIDs: []string{"doc-a"},
+	}})
+	result, err := tool.Execute(context.Background(), args)
+	require.NoError(t, err)
+	rows, ok := result.Data["results"].([]map[string]interface{})
+	require.True(t, ok, "expected text rows, got: %s", result.Output)
+	require.Len(t, rows, 1)
+	assert.Equal(t, "c-a", rows[0]["chunk_id"])
+
+	// A whole knowledge base in scope is still one unfiltered search.
+	index = &documentIndexService{stubKnowledgeBaseService: stubKnowledgeBaseService{kb: kb}}
+	tool = NewQueryKnowledgeGraphTool(index, types.SearchTargets{{
+		Type: types.SearchTargetTypeKnowledgeBase, KnowledgeBaseID: "kb-1",
+	}})
+	_, err = tool.Execute(context.Background(), args)
+	require.NoError(t, err)
+	require.Len(t, index.searches, 1)
+	assert.Empty(t, index.searches[0].KnowledgeIDs)
+
+	// Two targets in one knowledge base are searched separately and merged
+	// into one top-N by score.
+	index = &documentIndexService{stubKnowledgeBaseService: stubKnowledgeBaseService{kb: kb}}
+	tool = NewQueryKnowledgeGraphTool(index, types.SearchTargets{
+		{Type: types.SearchTargetTypeKnowledge, KnowledgeBaseID: "kb-1", KnowledgeIDs: []string{"doc-a"}},
+		{Type: types.SearchTargetTypeKnowledge, KnowledgeBaseID: "kb-1", KnowledgeIDs: []string{"doc-b"}},
+	})
+	result, err = tool.Execute(context.Background(), args)
+	require.NoError(t, err)
+	require.Len(t, index.searches, 2)
+	assert.Len(t, result.Data["results"], 10)
 }
