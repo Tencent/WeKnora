@@ -49,7 +49,7 @@ func TestContextRequestAndHighlights(t *testing.T) {
 		}
 		body, _ := io.ReadAll(r.Body)
 		for _, expected := range []string{
-			`"query":"Go language"`, `"numResults":10`, `"highlightsOptions":{"enabled":true}`,
+			`"query":"Go language"`, `"numResults":1,`, `"highlightsOptions":{"enabled":true}`,
 		} {
 			if !strings.Contains(string(body), expected) {
 				t.Errorf("missing request property: %s", expected)
@@ -121,8 +121,11 @@ func TestContextBoundaries(t *testing.T) {
 	for _, count := range []int{-1, 0, 1, 10, 20, 101} {
 		p := contextFixture(t, 200, `{"results":[]}`, func(r *http.Request) {
 			body, _ := io.ReadAll(r.Body)
-			want := max(10, min(20, count))
-			if !strings.Contains(string(body), fmt.Sprintf(`"numResults":%d`, want)) {
+			want := min(20, count)
+			if want <= 0 {
+				want = 5
+			}
+			if !strings.Contains(string(body), fmt.Sprintf(`"numResults":%d,`, want)) {
 				t.Errorf("count %d: unexpected request", count)
 			}
 		})
