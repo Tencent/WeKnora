@@ -1,5 +1,6 @@
 import unittest
 from email.message import EmailMessage
+from dataclasses import replace
 from unittest.mock import patch
 from docreader.config import CONFIG
 from docreader.parser.html_parser import HTMLToMarkdownParser
@@ -19,7 +20,7 @@ class CaptionTableTests(unittest.TestCase):
         self.check_table(MHTMLParser().html_to_markdown(HTML))
 
     def test_uploaded_html_keeps_caption_and_header(self):
-        with patch.object(CONFIG, "html_main_content", False):
+        with patch("docreader.parser.html_parser.CONFIG", replace(CONFIG, html_main_content=False)):
             document = HTMLToMarkdownParser(file_name="report.html").parse_into_text(HTML.encode())
         self.check_table(document.content)
 
