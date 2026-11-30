@@ -46,7 +46,15 @@ func physicalModelFingerprintWithCredentials(model *types.Model, appID, appSecre
 	if err != nil || resolved == nil || resolved.Vendor == nil {
 		return ""
 	}
-	endpoint, err := resolved.Endpoint(types.ModelTypeKnowledgeQA, modelruntime.Connection{ModelID: model.ID, Credentials: api.Credentials{APIKey: model.Parameters.APIKey, AppID: appID, AppSecret: appSecret}, Headers: model.Parameters.CustomHeaders, Extra: model.Parameters.ExtraConfig})
+	endpoint, err := resolved.Endpoint(
+		types.ModelTypeKnowledgeQA,
+		modelruntime.Connection{
+			ModelID:     model.ID,
+			Credentials: api.Credentials{APIKey: model.Parameters.APIKey, AppID: appID, AppSecret: appSecret},
+			Headers:     model.Parameters.CustomHeaders,
+			Extra:       model.Parameters.ExtraConfig,
+		},
+	)
 	if err != nil {
 		return ""
 	}
@@ -63,7 +71,11 @@ func physicalModelFingerprintWithCredentials(model *types.Model, appID, appSecre
 	})
 }
 
-func withWikiPhysicalOperation(ctx context.Context, purpose, kb string, stable, documents []string) context.Context {
+func withWikiPhysicalOperation(
+	ctx context.Context,
+	purpose, kb string,
+	stable, documents []string,
+) context.Context {
 	if !wikiPhysicalCallsEnabled() {
 		return ctx
 	}
@@ -76,7 +88,10 @@ func withWikiPhysicalOperation(ctx context.Context, purpose, kb string, stable, 
 		KnowledgeBaseID: kb, DocumentIDs: append([]string(nil), documents...),
 	}
 	metadata.TaskID, _ = asynq.GetTaskID(ctx)
-	metadata.SourceRevision, metadata.SourceContentHash, _ = repository.WikiPhysicalSourceFingerprints(ctx, documents)
+	metadata.SourceRevision, metadata.SourceContentHash, _ = repository.WikiPhysicalSourceFingerprints(
+		ctx,
+		documents,
+	)
 	if revision, content, ok := repository.WikiPhysicalSourceFingerprints(ctx, nil); ok {
 		metadata.SourceSetFingerprint = physicalDigest([]string{revision, content})
 	}

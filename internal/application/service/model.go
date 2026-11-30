@@ -66,6 +66,7 @@ func AttachModelUsageAnalytics(model interfaces.ModelService, analytics interfac
 	}
 }
 
+// AttachPhysicalModelRecorder wires the optional independent HTTP-attempt ledger.
 func AttachPhysicalModelRecorder(model interfaces.ModelService, recorder physicalcall.Recorder) {
 	if service, ok := model.(*modelService); ok {
 		service.physicalRecorder = recorder
@@ -751,7 +752,11 @@ func (s *modelService) GetChatModel(ctx context.Context, modelId string) (chat.C
 		return nil, err
 	}
 
-	var result chat.Chat = &usageRecordingChat{inner: chatModel, recorder: s.usageAnalytics, modelID: model.ID, modelType: string(model.Type), physicalRecorder: s.physicalRecorder, modelFingerprint: physicalModelFingerprintWithCredentials(model, appID, appSecret)}
+	var result chat.Chat = &usageRecordingChat{
+		inner: chatModel, recorder: s.usageAnalytics, modelID: model.ID, modelType: string(model.Type),
+		physicalRecorder: s.physicalRecorder,
+		modelFingerprint: physicalModelFingerprintWithCredentials(model, appID, appSecret),
+	}
 	if gate, ok := s.repo.(legacyModelInputGate); ok {
 		result = &legacyGuardedChat{inner: result, gate: gate, tenant: tenantID}
 	}

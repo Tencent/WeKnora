@@ -2677,7 +2677,8 @@ func (s *wikiIngestService) reduceSlugUpdates(
 			return false, affectedType, false, nil
 		}
 		if err != nil && wikiPageRecoveryEnabled() {
-			if checkpointPage, ok := ctx.Value(wikiCheckpointPageKey{}).(wikiCheckpointPage); ok && checkpointPage.eligible {
+			checkpointPage, hasCheckpoint := ctx.Value(wikiCheckpointPageKey{}).(wikiCheckpointPage)
+			if hasCheckpoint && checkpointPage.eligible {
 				// A durable recovery refusal or unavailable result is unfinished
 				// work. Preserve it for the caller rather than acknowledging a
 				// failed generation through the legacy best-effort branch.

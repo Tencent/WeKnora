@@ -64,6 +64,7 @@ type WikiProcessingBlock struct {
 	RecoveryLaneFingerprints map[string]string `json:"recovery_lane_fingerprints,omitempty"`
 }
 
+// WikiBlockDependencyRecoveryEnabled reports the opt-in dependency recovery switch.
 func WikiBlockDependencyRecoveryEnabled() bool {
 	return os.Getenv("KNOWHUB_WIKI_BLOCK_DEPENDENCY_RECOVERY") == "1"
 }

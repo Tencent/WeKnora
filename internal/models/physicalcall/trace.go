@@ -42,19 +42,21 @@ type Metadata struct {
 	ContinuationNo         int      `json:"continuation_no"`
 }
 
+// Started identifies the durable admission record required before sending HTTP.
 type Started struct {
 	PhysicalCallID string    `json:"physical_call_id"`
 	Metadata       Metadata  `json:"metadata"`
 	StartedAt      time.Time `json:"request_started_at"`
 }
 
-// Nullable counters distinguish provider-reported zero from unknown usage.
+// Usage distinguishes provider-reported zero from unknown token counts.
 type Usage struct {
 	InputTokens       *int64 `json:"input_tokens"`
 	OutputTokens      *int64 `json:"output_tokens"`
 	CachedInputTokens *int64 `json:"cached_input_tokens"`
 }
 
+// Finished records a terminal HTTP outcome with nullable provider usage.
 type Finished struct {
 	PhysicalCallID    string    `json:"physical_call_id"`
 	FinishedAt        time.Time `json:"response_received_at"`
@@ -67,6 +69,7 @@ type Finished struct {
 	BodyComplete      bool      `json:"body_complete"`
 }
 
+// Headers preserves provider identity before response-body consumption.
 type Headers struct {
 	PhysicalCallID    string
 	ReceivedAt        time.Time
@@ -74,7 +77,7 @@ type Headers struct {
 	ProviderRequestID string
 }
 
-// Start must commit before returning. Finish is an update by physical ID;
+// Recorder commits Start before returning and updates Finish by physical ID;
 // an unfinished row remains an unknown outcome after a process crash.
 type Recorder interface {
 	Start(context.Context, Started) error
@@ -91,11 +94,13 @@ type (
 	}
 )
 
+// WithScope binds a recorder and immutable operation metadata to one request context.
 func WithScope(ctx context.Context, recorder Recorder, metadata Metadata) context.Context {
 	metadata.DocumentIDs = append([]string(nil), metadata.DocumentIDs...)
 	return context.WithValue(ctx, scopeKey{}, scope{recorder, metadata})
 }
 
+// MetadataFromContext returns a copy of the operation metadata when present.
 func MetadataFromContext(ctx context.Context) (Metadata, bool) {
 	s, ok := ctx.Value(scopeKey{}).(scope)
 	metadata := s.metadata
@@ -103,6 +108,7 @@ func MetadataFromContext(ctx context.Context) (Metadata, bool) {
 	return metadata, ok
 }
 
+// WithAttempt labels an explicit retry and continuation without reusing an HTTP identity.
 func WithAttempt(ctx context.Context, attempt, continuation int) context.Context {
 	s, ok := ctx.Value(scopeKey{}).(scope)
 	if !ok {
@@ -112,12 +118,14 @@ func WithAttempt(ctx context.Context, attempt, continuation int) context.Context
 	return context.WithValue(ctx, scopeKey{}, s)
 }
 
+// ErrLedgerUnavailable denies model I/O when pre-send auditing cannot be committed.
 var ErrLedgerUnavailable = errors.New("physical model call ledger unavailable")
 
 // Transport belongs inside the existing SSRF/source-authority transport, so a
 // rejected source does not become a purported provider request. No global state.
 type Transport struct{ Base http.RoundTripper }
 
+// RoundTrip records each admitted HTTP attempt through the existing transport.
 func (t Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	base := t.Base
 	if base == nil {
@@ -182,7 +190,15 @@ func (t Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	finished.HTTPStatus = &status
 	finished.ProviderRequestID = providerID(resp.Header)
 	bounded, cancel := context.WithTimeout(context.WithoutCancel(req.Context()), 3*time.Second)
-	headerErr := s.recorder.ResponseHeaders(bounded, Headers{PhysicalCallID: started.PhysicalCallID, ReceivedAt: time.Now().UTC(), HTTPStatus: status, ProviderRequestID: finished.ProviderRequestID})
+	headerErr := s.recorder.ResponseHeaders(
+		bounded,
+		Headers{
+			PhysicalCallID:    started.PhysicalCallID,
+			ReceivedAt:        time.Now().UTC(),
+			HTTPStatus:        status,
+			ProviderRequestID: finished.ProviderRequestID,
+		},
+	)
 	cancel()
 	if headerErr != nil {
 		if resp.Body != nil {
@@ -193,7 +209,13 @@ func (t Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if resp.Body == nil {
 		resp.Body = io.NopCloser(strings.NewReader(""))
 	}
-	resp.Body = &observedBody{inner: resp.Body, ctx: req.Context(), recorder: s.recorder, result: finished, digest: sha256.New()}
+	resp.Body = &observedBody{
+		inner:    resp.Body,
+		ctx:      req.Context(),
+		recorder: s.recorder,
+		result:   finished,
+		digest:   sha256.New(),
+	}
 	return resp, nil
 }
 
@@ -323,11 +345,20 @@ func parseUsage(raw []byte) Usage {
 		}
 		return nil
 	}
-	out := Usage{InputTokens: get("prompt_tokens", "input_tokens", "promptTokenCount"), OutputTokens: get("completion_tokens", "output_tokens", "candidatesTokenCount"), CachedInputTokens: get("prompt_cache_hit_tokens", "cache_read_input_tokens", "cachedContentTokenCount")}
+	out := Usage{
+		InputTokens:  get("prompt_tokens", "input_tokens", "promptTokenCount"),
+		OutputTokens: get("completion_tokens", "output_tokens", "candidatesTokenCount"),
+		CachedInputTokens: get(
+			"prompt_cache_hit_tokens",
+			"cache_read_input_tokens",
+			"cachedContentTokenCount",
+		),
+	}
 	if out.CachedInputTokens == nil {
 		for _, key := range []string{"prompt_tokens_details", "input_tokens_details"} {
 			var details map[string]json.RawMessage
-			if json.Unmarshal(u[key], &details) == nil && len(details["cached_tokens"]) > 0 && strings.TrimSpace(string(details["cached_tokens"])) != "null" {
+			if json.Unmarshal(u[key], &details) == nil && len(details["cached_tokens"]) > 0 &&
+				strings.TrimSpace(string(details["cached_tokens"])) != "null" {
 				var n int64
 				if json.Unmarshal(details["cached_tokens"], &n) == nil && n >= 0 {
 					out.CachedInputTokens = &n

@@ -62,7 +62,7 @@ func clientFor(server *httptest.Server) *http.Client {
 	return &http.Client{Transport: Transport{Base: server.Client().Transport}}
 }
 
-func send(t *testing.T, client *http.Client, ctx context.Context, url string) ([]byte, error) {
+func send(ctx context.Context, t *testing.T, client *http.Client, url string) ([]byte, error) {
 	t.Helper()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, strings.NewReader(`{"prompt":"sensitive fixture prompt"}`))
 	if err != nil {
@@ -79,7 +79,7 @@ func send(t *testing.T, client *http.Client, ctx context.Context, url string) ([
 
 func TestPhysicalCallRetryAndContinuationAreIndependent(t *testing.T) {
 	var requests atomic.Int32
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		requests.Add(1)
 		w.Header().Set("X-Request-ID", "provider-synthetic")
 		_, _ = io.WriteString(w, `{"usage":{"prompt_tokens":12,"completion_tokens":3,"prompt_tokens_details":{"cached_tokens":4}},"choices":[{"message":{"content":"sensitive fixture response"}}]}`)
@@ -89,7 +89,7 @@ func TestPhysicalCallRetryAndContinuationAreIndependent(t *testing.T) {
 	ctx := scopeContext(recorder)
 	client := clientFor(server)
 	for _, step := range []struct{ attempt, continuation int }{{1, 0}, {2, 0}, {3, 0}, {1, 1}} {
-		if _, err := send(t, client, WithAttempt(ctx, step.attempt, step.continuation), server.URL); err != nil {
+		if _, err := send(WithAttempt(ctx, step.attempt, step.continuation), t, client, server.URL); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -123,23 +123,23 @@ func TestPhysicalCallRetryAndContinuationAreIndependent(t *testing.T) {
 
 func TestPhysicalCallStartCommitPrecedesHTTP(t *testing.T) {
 	var requests atomic.Int32
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { requests.Add(1) }))
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) { requests.Add(1) }))
 	defer server.Close()
 	recorder := &memoryRecorder{failStart: true}
-	_, err := send(t, clientFor(server), scopeContext(recorder), server.URL)
+	_, err := send(scopeContext(recorder), t, clientFor(server), server.URL)
 	if !errors.Is(err, ErrLedgerUnavailable) || requests.Load() != 0 {
 		t.Fatal("request escaped without durable start")
 	}
 }
 
 func TestPhysicalCallErrorResponseUsageIsPreserved(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(429)
 		_, _ = io.WriteString(w, `{"error":{"message":"synthetic provider error"},"usage":{"input_tokens":9,"output_tokens":0}}`)
 	}))
 	defer server.Close()
 	recorder := &memoryRecorder{}
-	if _, err := send(t, clientFor(server), scopeContext(recorder), server.URL); err != nil {
+	if _, err := send(scopeContext(recorder), t, clientFor(server), server.URL); err != nil {
 		t.Fatal(err)
 	}
 	r := recorder.finished[0]
@@ -150,7 +150,7 @@ func TestPhysicalCallErrorResponseUsageIsPreserved(t *testing.T) {
 
 func TestPhysicalCallTimeoutPersistsAfterCancellation(t *testing.T) {
 	release := make(chan struct{})
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		// Consume the request body so net/http can observe peer disconnects.
 		_, _ = io.Copy(io.Discard, r.Body)
 		select {
@@ -163,7 +163,7 @@ func TestPhysicalCallTimeoutPersistsAfterCancellation(t *testing.T) {
 	recorder := &memoryRecorder{}
 	ctx, cancel := context.WithTimeout(scopeContext(recorder), 20*time.Millisecond)
 	defer cancel()
-	_, err := send(t, clientFor(server), ctx, server.URL)
+	_, err := send(ctx, t, clientFor(server), server.URL)
 	if err == nil || len(recorder.finished) != 1 || recorder.finished[0].ErrorClass != "timeout" || recorder.finished[0].Usage.InputTokens != nil {
 		t.Fatal("timeout omitted or unknown usage fabricated")
 	}
@@ -204,10 +204,10 @@ func TestPhysicalCallCrashLeavesUnknownDurableStart(t *testing.T) {
 }
 
 func TestPhysicalCallFinishFailureRemainsObservable(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, `{"usage":{"input_tokens":8}}`) }))
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, `{"usage":{"input_tokens":8}}`) }))
 	defer server.Close()
 	recorder := &memoryRecorder{failFinish: true}
-	_, err := send(t, clientFor(server), scopeContext(recorder), server.URL)
+	_, err := send(scopeContext(recorder), t, clientFor(server), server.URL)
 	if !errors.Is(err, ErrLedgerUnavailable) || len(recorder.started) != 1 || len(recorder.finished) != 0 {
 		t.Fatal("terminal write failure was silently accepted")
 	}

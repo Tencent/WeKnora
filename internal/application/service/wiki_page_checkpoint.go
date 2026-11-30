@@ -26,11 +26,23 @@ func wikiPageRecoveryEnabled() bool {
 	return os.Getenv("KNOWHUB_WIKI_PAGE_RECOVERY") == "1" && wikiPhysicalCallsEnabled()
 }
 
-func withWikiCheckpointPage(ctx context.Context, page *types.WikiPage, exists bool, updates []SlugUpdate) context.Context {
+func withWikiCheckpointPage(
+	ctx context.Context,
+	page *types.WikiPage,
+	exists bool,
+	updates []SlugUpdate,
+) context.Context {
 	if !wikiPageRecoveryEnabled() {
 		return ctx
 	}
-	input := wikiCheckpointPage{id: page.ID, slug: page.Slug, etag: page.BodyDependencyETag(), editSource: page.LastEditSource, version: page.Version, eligible: true}
+	input := wikiCheckpointPage{
+		id:         page.ID,
+		slug:       page.Slug,
+		etag:       page.BodyDependencyETag(),
+		editSource: page.LastEditSource,
+		version:    page.Version,
+		eligible:   true,
+	}
 	if !exists {
 		input.id = ""
 		input.version = 0
@@ -58,7 +70,12 @@ func resolvedWikiCheckpointModel(model chat.Chat) (string, bool) {
 
 // A cache hit must pass the original model-input checks and sanitization too.
 // The final page write still performs its own complete live authorization fence.
-func checkedWikiCheckpointMessages(ctx context.Context, model chat.Chat, messages []chat.Message, opts *chat.ChatOptions) ([]chat.Message, error) {
+func checkedWikiCheckpointMessages(
+	ctx context.Context,
+	model chat.Chat,
+	messages []chat.Message,
+	opts *chat.ChatOptions,
+) ([]chat.Message, error) {
 	if guarded, ok := model.(*legacyGuardedChat); ok {
 		if err := guarded.checkInputs(ctx, messages, opts); err != nil {
 			return nil, err
@@ -78,7 +95,14 @@ func checkedWikiCheckpointMessages(ctx context.Context, model chat.Chat, message
 	return messages, nil
 }
 
-func (s *wikiIngestService) beginWikiPageCheckpoint(ctx context.Context, model chat.Chat, template string, data map[string]string, messages []chat.Message, opts *chat.ChatOptions) (*repository.WikiCheckpointHandle, *repository.WikiCheckpointResult, error) {
+func (s *wikiIngestService) beginWikiPageCheckpoint(
+	ctx context.Context,
+	model chat.Chat,
+	template string,
+	data map[string]string,
+	messages []chat.Message,
+	opts *chat.ChatOptions,
+) (*repository.WikiCheckpointHandle, *repository.WikiCheckpointResult, error) {
 	if !wikiPageRecoveryEnabled() || template != agent.WikiPageModifyUserPrompt {
 		return nil, nil, nil
 	}
@@ -132,11 +156,27 @@ func (s *wikiIngestService) beginWikiPageCheckpoint(ctx context.Context, model c
 		TenantID: metadata.TenantID, KnowledgeBaseID: metadata.KnowledgeBaseID, DocumentIDs: metadata.DocumentIDs,
 		SourceRevision: metadata.SourceRevision, SourceContentHash: metadata.SourceContentHash,
 		SourceSetFingerprint: metadata.SourceSetFingerprint,
-		PageSlug:             page.slug, PageID: page.id, PageRevision: page.version, PageETag: page.etag, PageEditSource: page.editSource,
+		PageSlug:             page.slug, PageID: page.id, PageRevision: page.version,
+		PageETag: page.etag, PageEditSource: page.editSource,
 		ModelID: model.GetModelID(), ModelConfigFingerprint: fingerprint, PromptVersion: metadata.PromptVersion,
 		ContextHash: metadata.ContextHash, RequestHash: physicalDigest([]any{clean, opts}),
 	}
-	input.ApplicationKey = physicalDigest([]any{"wiki-page-application-v2", input.TenantID, input.KnowledgeBaseID, input.DocumentIDs, input.SourceRevision, input.SourceContentHash, input.SourceSetFingerprint, input.PageSlug, input.ModelID, input.ModelConfigFingerprint, input.PromptVersion, contextData})
+	input.ApplicationKey = physicalDigest(
+		[]any{
+			"wiki-page-application-v2",
+			input.TenantID,
+			input.KnowledgeBaseID,
+			input.DocumentIDs,
+			input.SourceRevision,
+			input.SourceContentHash,
+			input.SourceSetFingerprint,
+			input.PageSlug,
+			input.ModelID,
+			input.ModelConfigFingerprint,
+			input.PromptVersion,
+			contextData,
+		},
+	)
 	completed, err := repository.WikiCheckpointAlreadyPersisted(ctx, pages.repo, input)
 	if err != nil {
 		return nil, nil, err
@@ -147,17 +187,29 @@ func (s *wikiIngestService) beginWikiPageCheckpoint(ctx context.Context, model c
 	return repository.BeginWikiCheckpoint(ctx, pages.repo, input)
 }
 
-func (s *wikiIngestService) saveWikiPageCheckpoint(ctx context.Context, handle *repository.WikiCheckpointHandle, result wikiTemplateResult) error {
+func (s *wikiIngestService) saveWikiPageCheckpoint(
+	ctx context.Context,
+	handle *repository.WikiCheckpointHandle,
+	result wikiTemplateResult,
+) error {
 	pages, ok := s.wikiService.(*wikiPageService)
 	if !ok {
 		return repository.ErrWikiCheckpointUnavailable
 	}
 	bounded, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
 	defer cancel()
-	return repository.SaveWikiCheckpointResult(bounded, pages.repo, handle, repository.WikiCheckpointResult{Content: result.Content, FinishReason: result.FinishReason})
+	return repository.SaveWikiCheckpointResult(
+		bounded,
+		pages.repo,
+		handle,
+		repository.WikiCheckpointResult{Content: result.Content, FinishReason: result.FinishReason},
+	)
 }
 
-func (s *wikiIngestService) failWikiPageCheckpoint(ctx context.Context, handle *repository.WikiCheckpointHandle) {
+func (s *wikiIngestService) failWikiPageCheckpoint(
+	ctx context.Context,
+	handle *repository.WikiCheckpointHandle,
+) {
 	pages, ok := s.wikiService.(*wikiPageService)
 	if !ok {
 		return

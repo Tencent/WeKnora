@@ -3142,7 +3142,15 @@ func (s *wikiIngestService) generateWithTemplateResult(
 		call := func(msgs []chat.Message) (*types.ChatResponse, error) {
 			var lastErr error
 			for attempt := 1; attempt <= wikiLLMMaxAttempts; attempt++ {
-				response, callErr := chatModel.Chat(physicalcall.WithAttempt(ctx, attempt, continuationNo), msgs, opts)
+				response, callErr := chatModel.Chat(
+					physicalcall.WithAttempt(
+						ctx,
+						attempt,
+						continuationNo,
+					),
+					msgs,
+					opts,
+				)
 				if callErr == nil && response != nil {
 					return response, nil
 				}
@@ -3245,7 +3253,14 @@ func (s *wikiIngestService) generateWithTemplateResult(
 	}
 
 	execute := func() (interface{}, error) {
-		handle, recovered, checkpointErr := s.beginWikiPageCheckpoint(ctx, chatModel, promptTpl, data, messages, opts)
+		handle, recovered, checkpointErr := s.beginWikiPageCheckpoint(
+			ctx,
+			chatModel,
+			promptTpl,
+			data,
+			messages,
+			opts,
+		)
 		if checkpointErr != nil {
 			return nil, checkpointErr
 		}
@@ -3285,7 +3300,8 @@ func (s *wikiIngestService) generateWithTemplateResult(
 	// Sharing the legacy singleflight value would omit the second caller's
 	// publication receipt and could mix otherwise-identical prompts from
 	// different source revisions. Keep that optimization for the original path.
-	if !tenantScoped || (wikiPageRecoveryEnabled() && checkpointPage && pageCheckpoint.eligible && promptTpl == agent.WikiPageModifyUserPrompt) {
+	if !tenantScoped || (wikiPageRecoveryEnabled() && checkpointPage && pageCheckpoint.eligible &&
+		promptTpl == agent.WikiPageModifyUserPrompt) {
 		value, executeErr := execute()
 		if executeErr != nil {
 			return wikiTemplateResult{}, executeErr
