@@ -395,7 +395,10 @@ check_remote_dev_connectivity() {
         local h="${rest%%:*}"
         local p="${rest##*:}"
         if command -v nc &> /dev/null; then
-            if nc -z -w 3 "$h" "$p" 2>/dev/null; then
+            # 多网卡 Mac：DEV_SOURCE_IP 绑定防火墙白名单内的本机 IP（见 check-remote-dev.sh）
+            local src_opt=()
+            [ -n "${DEV_SOURCE_IP:-}" ] && src_opt=(-s "$DEV_SOURCE_IP")
+            if nc -z -w 3 "${src_opt[@]}" "$h" "$p" 2>/dev/null; then
                 log_success "${name} ${h}:${p} 可达"
             else
                 log_error "${name} ${h}:${p} 不可达 (no route / connection refused)"
