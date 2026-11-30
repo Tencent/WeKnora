@@ -48,6 +48,7 @@ var versionedSQLiteTables = []string{
 	"session_sandbox_assignments",
 	"sandbox_user_machines",
 	"credential_vault_items",
+	"database_backup_runs",
 }
 
 // versionedSQLiteColumns maps each existing table to the columns that the
@@ -60,8 +61,8 @@ var versionedSQLiteColumns = map[string][]string{
 	"memory_items":          {"replaces_id"},                                               // 000094
 	"tenants":               {"api_principal_config"},                                      // 000064
 	"users":                 {"is_system_admin"},                                           // 000053
-	"knowledges":            {"pending_subtasks_count", "profile"},                         // 000056, 000101
-	"knowledge_bases":       {"profile_config", "generated_profile"},                       // 000101
+	"knowledges":            {"pending_subtasks_count", "profile", "parse_cache_path", "parse_cache_fingerprint"},
+	"knowledge_bases":       {"profile_config", "generated_profile"}, // 000101
 	// 000034/085/097/105/119
 	"messages": {"attachments", "usage", "sandbox_checkpoint", "context_checkpoint", "run_state"},
 	"sessions": {
@@ -89,7 +90,7 @@ var versionedSQLiteColumns = map[string][]string{
 	}, // 000028
 }
 
-const expectedSQLiteMigrationVersion = 53
+const expectedSQLiteMigrationVersion = 55
 
 func TestSQLiteMigrationsCreateVersionedSchema(t *testing.T) {
 	repoRoot := sqliteRepoRoot(t)

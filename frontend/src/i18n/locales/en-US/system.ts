@@ -107,6 +107,94 @@ export default {
       fetchFailed: 'Failed to fetch system information',
       networkError: 'Network error, please try again later'
     },
+    databaseBackup: {
+      config: {
+        title: 'Scheduled backup',
+        dirty: 'Unsaved changes',
+        enabled: 'Enable scheduled backup',
+        enabledHint: 'Runs pg_dump on the host release-agent at the selected cadence. Dump files are stored on the deployment host, not inside the app container.',
+        mode: 'Schedule',
+        modeHint: 'Daily runs at a fixed time; interval runs every N hours and is anchored on the last successful scheduled backup.',
+        modeDaily: 'Every day at a fixed time',
+        modeInterval: 'Every N hours',
+        dailyTime: 'Backup time (HH:MM)',
+        dailyTimeHint: 'Server local time, 24-hour clock, for example 02:30.',
+        dailyTimeInvalid: 'Invalid time. Use HH:MM between 00:00 and 23:59.',
+        interval: 'Interval (hours)',
+        intervalHint: '1-8760 hours. Manual backups do not reset the interval.',
+        intervalInvalid: 'Interval must be between 1 and 8760 hours.',
+        maxKeep: 'Maximum backups kept',
+        maxKeepHint: 'Oldest dumps are deleted after each successful backup. Pre-release dumps count towards this limit.',
+        maxKeepInvalid: 'Retention must be between 1 and 365.',
+        nextRun: 'Next scheduled run',
+        nextRunDisabled: 'Disabled',
+        nextRunSoon: 'Within one minute of enabling',
+        save: 'Save settings'
+      },
+      actions: {
+        refresh: 'Refresh',
+        backupNow: 'Back up now'
+      },
+      files: {
+        title: 'Backup files',
+        filename: 'File',
+        size: 'Size',
+        createdAt: 'Created',
+        trigger: 'Source',
+        actions: 'Actions',
+        empty: 'No backups yet.',
+        restore: 'Restore',
+        delete: 'Delete',
+        deleteConfirm: 'Delete this backup file? This cannot be undone.'
+      },
+      runs: {
+        title: 'Task history',
+        time: 'Started',
+        type: 'Type',
+        status: 'Status',
+        detail: 'Detail',
+        empty: 'No backup tasks yet.'
+      },
+      trigger: {
+        manual: 'Manual',
+        scheduled: 'Scheduled',
+        restore: 'Restore',
+        unknown: 'Unknown',
+        preRelease: 'Pre-release'
+      },
+      status: {
+        success: 'Success',
+        running: 'Running',
+        failed: 'Failed',
+        unknown: 'Unknown'
+      },
+      restore: {
+        title: 'Restore database from backup',
+        confirm: 'Restore',
+        cancel: 'Cancel',
+        warning: 'This replaces the live database. The service will be unavailable for tens of seconds.',
+        point1: 'Stops the app container and terminates database connections.',
+        point2: 'Imports the dump into a new database and swaps it in; the previous database is kept as a _prev_ copy.',
+        point3: 'Restarts the app and waits for the health check. Any writes made after the backup are lost.',
+        target: 'Target file',
+        ack: 'I understand the service will be interrupted and recent data will be lost.'
+      },
+      message: {
+        loadFailed: 'Failed to load backup status',
+        saveFailed: 'Failed to save backup settings',
+        saved: 'Backup settings saved',
+        backupStarted: 'Backup started. This can take a few minutes.',
+        backupFailed: 'Failed to start backup',
+        deleted: 'Backup deleted',
+        deleteFailed: 'Failed to delete backup',
+        restoreStarted: 'Restore started. Waiting for the service to come back.',
+        restoreDone: 'Restore completed',
+        restoreFailed: 'Restore failed',
+        restoreUnknown: 'Restore result unknown. Check the agent log and the database manually.',
+        restoringBanner: 'Restoring from {name}. The service will be interrupted.',
+        busyBanner: 'Backup agent is busy: {stage}'
+      }
+    },
     globalSettings: {
       title: 'System Settings',
       description: 'Platform-wide runtime configuration. Saves take effect immediately for every workspace. Visible and editable by system administrators only.',
@@ -129,6 +217,10 @@ export default {
         tier3: 'To put an item back under environment-variable control, click the "Reset" button on its row.'
       },
       sections: {
+        database: {
+          title: 'Database',
+          description: 'Scheduled backups, retention, restore and backup history. Dump files live on the deployment host; a restore takes the service offline briefly.'
+        },
         access: {
           title: 'Registration & access',
           description: 'Manage registration, password requirements, and workspace-creation rules.'

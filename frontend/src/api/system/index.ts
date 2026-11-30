@@ -1378,6 +1378,104 @@ export interface SkillInstallGuidanceState {
   messages: Array<{ id: string; content: string; status: 'pending' | 'injected' | 'unprocessed' }>
 }
 
+// ---- Database management (backup / restore, host release-agent) ----
+
+export interface DatabaseBackupFile {
+  name: string
+  size_bytes: number
+  /** RFC3339 from the agent's file mtime. */
+  created_at: string
+  trigger?: string
+  status?: string
+  created_by?: string
+}
+
+export interface DatabaseBackupRun {
+  id: number
+  filename: string
+  trigger_type: string
+  status: string
+  size_bytes: number
+  error: string
+  created_by: string
+  started_at: string
+  finished_at?: string
+}
+
+export interface AgentBackupResult {
+  ok: boolean
+  filename: string
+  size_bytes: number
+  message: string
+  started: string
+  finished: string
+}
+
+export interface AgentRestoreStep {
+  name: string
+  ok: boolean
+  detail: string
+  at: string
+}
+
+export interface AgentRestoreResult {
+  ok: boolean
+  filename: string
+  message: string
+  started: string
+  finished: string
+  steps?: AgentRestoreStep[]
+}
+
+export interface DatabaseBackupsResponse {
+  /** false when RELEASE_AGENT_URL/TOKEN is unset or the host agent is down. */
+  agent_available: boolean
+  agent_error?: string
+  busy: boolean
+  stage: string
+  files: DatabaseBackupFile[]
+  runs: DatabaseBackupRun[]
+  last_backup?: AgentBackupResult | null
+  last_restore?: AgentRestoreResult | null
+}
+
+/**
+ * GET /system/admin/database/backups — dump files + run history + agent state.
+ * Returns the object directly (no {data: ...} wrapping).
+ */
+export function getDatabaseBackups(): Promise<DatabaseBackupsResponse> {
+  return get('/api/v1/system/admin/database/backups') as unknown as Promise<DatabaseBackupsResponse>
+}
+
+/** Starts an async backup; poll getDatabaseBackups until `busy` clears. */
+export function createDatabaseBackup(
+  trigger: 'manual' | 'scheduled' = 'manual',
+): Promise<{ started: boolean; run?: DatabaseBackupRun }> {
+  return post('/api/v1/system/admin/database/backups', { trigger }) as unknown as Promise<{
+    started: boolean
+    run?: DatabaseBackupRun
+  }>
+}
+
+export function deleteDatabaseBackup(name: string): Promise<{ ok: boolean; name: string }> {
+  return del(
+    `/api/v1/system/admin/database/backups?name=${encodeURIComponent(name)}`,
+  ) as unknown as Promise<{ ok: boolean; name: string }>
+}
+
+/**
+ * Rolls the database back to `name`. The agent stops the app container, swaps
+ * databases and restarts it, so the HTTP call may succeed and then the socket
+ * drops; the caller must poll instead of treating a network error as failure.
+ */
+export function restoreDatabaseBackup(name: string): Promise<{ started: boolean }> {
+  return post(
+    '/api/v1/system/admin/database/backups/restore',
+    { name, confirm: 'RESTORE' },
+    { timeout: 30 * 1000 },
+  ) as unknown as Promise<{ started: boolean }>
+}
+
 export function getConfigSkillGuidance(configId: string, skillId: string) {
   return get(`/api/v1/sandbox-configs/${configId}/skills/${skillId}/guidance`) as unknown as Promise<{ data: SkillInstallGuidanceState }>
 }

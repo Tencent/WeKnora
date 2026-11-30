@@ -207,12 +207,19 @@ docker exec wktc-app /tmp/asynq-seed -redis wktc-redis:6379 -password devpass -m
 
 开发机前置：Docker Desktop、Git、Go 1.26、Node 22（可选 `air` 热重载）。
 
+> **不要执行 `./scripts/install-git-hooks.sh`**：它会把 `core.hooksPath` 指向 `scripts/git-hooks`（上游 CI 检查 hook），
+> 使 `.git/hooks/pre-push` 守卫静默失效、误推官方源的防线消失。守卫与 CI hook 二选一，本 fork 优先守卫。
+
 ### B-1. 起自己的环境
 
 ```bash
 git clone https://github.com/LeonYe612/WeKnora.git
 cd WeKnora && git switch dev
 export REPO=$(pwd)
+
+# 装防误推守卫：pre-push 不受版本控制，clone 后必须手动装一次。
+# 只拦推送到 Tencent/WeKnora（含 upstream 命名），不拦正常的 origin 推送。
+cp deploy/git-hooks/pre-push .git/hooks/pre-push && chmod +x .git/hooks/pre-push
 
 cp .env.example .env
 # .env 至少核对这几项（模型服务不装本地，走 LAN 到 $HOST）：
@@ -365,6 +372,10 @@ docker compose up -d app
 | `deploy/devstack/**` | 独立测试栈（上游无此目录） |
 | `config/builtin_models.yaml` | 声明 Embedding/Rerank，不含 gpt-4o-mini |
 | `.github/workflows/build-fork-image.yml` | fork 专用 CI（ghcr + amd64） |
+| `deploy/git-hooks/pre-push` | 防误推官方源守卫的受控副本；clone 后复制到 `.git/hooks/pre-push`（该路径不受版本控制） |
+| `deploy/TODO.md` | 二开技术债清单（如索引版本化：reparse 期间旧索引保持可检索） |
+| `deploy/UPGRADE-RUNBOOK-v0.9.1.html` | 上游升级到 v0.9.1 的操作手册 |
+| `deploy/devstack/rechunk-test.sh` | 重切 chunk_size 的 A/B 验证脚本（对比块数与召回） |
 
 原则：**不修改上游函数的默认语义，只加运行时开关**，把冲突面从"函数体"降到"一行调用"。
 

@@ -87,6 +87,7 @@ func main() {
 		resourceCleaner interfaces.ResourceCleaner,
 		systemSettingSvc interfaces.SystemSettingService,
 		modelCatalogSvc *service.ModelCatalogService,
+		databaseBackupSvc *service.DatabaseBackupService,
 	) error {
 		// Create HTTP server
 		server := &http.Server{
@@ -101,6 +102,11 @@ func main() {
 
 		ctx, done := context.WithCancel(context.Background())
 		modelCatalogSvc.Start(ctx)
+
+		// Database backup scheduler + restore reconciliation. Runs in its own
+		// goroutine; a missing release-agent only makes manual/backup calls
+		// return a clear error (see service.DatabaseBackupService).
+		databaseBackupSvc.Start(ctx)
 
 		// Start the system_settings pubsub subscriber. Runs in its own
 		// goroutine and exits when ctx is cancelled at shutdown. Best-

@@ -324,6 +324,51 @@ var registry = map[string]settingSpec{
 			"每次调用实时读取，修改后立即生效、无需重启。0 或负数表示关闭默认限制" +
 			"（各模型仍会尊重自身在模型管理里配置的上限）。仅影响后台任务，不影响交互式对话。",
 	},
+	// ---- 数据库定时备份 ----
+	// 由 service.DatabaseBackupService 的调度器每分钟读取一次，实际执行在
+	// 宿主 release-agent（pg_dump 需与服务端同版本）。所有键修改后下一轮
+	// 调度即生效，无需重启。
+	"backup.enabled": {
+		Type:     "bool",
+		EnvName:  "WEKNORA_BACKUP_ENABLED",
+		Default:  false,
+		Category: "backup",
+		Description: "是否启用数据库定时备份。开启后由平台按下方周期自动执行 pg_dump，" +
+			"备份文件保存在部署宿主机的 release-agent backup_dir 中。默认关闭。",
+	},
+	"backup.schedule_mode": {
+		Type:     "string",
+		EnvName:  "WEKNORA_BACKUP_SCHEDULE_MODE",
+		Default:  "daily",
+		Enum:     []string{"daily", "interval"},
+		Category: "backup",
+		Description: "调度方式。daily = 每天固定时间（backup.daily_time，服务器本地时区）；" +
+			"interval = 按间隔小时数（backup.interval_hours）。",
+	},
+	"backup.interval_hours": {
+		Type:     "int",
+		EnvName:  "WEKNORA_BACKUP_INTERVAL_HOURS",
+		Default:  int64(24),
+		Category: "backup",
+		Description: "按间隔备份时的小时数（1-8760）。仅在 backup.schedule_mode=interval 时生效。" +
+			"锚点是上一次「定时备份成功」的时间，手动备份不会重置周期。",
+	},
+	"backup.daily_time": {
+		Type:     "string",
+		EnvName:  "WEKNORA_BACKUP_DAILY_TIME",
+		Default:  "02:00",
+		Category: "backup",
+		Description: "每天固定备份的时间，HH:MM（24 小时制，服务器本地时区），例如 02:30。" +
+			"格式非法时回退为 02:00。仅在 backup.schedule_mode=daily 时生效。",
+	},
+	"backup.max_keep": {
+		Type:     "int",
+		EnvName:  "WEKNORA_BACKUP_MAX_KEEP",
+		Default:  int64(7),
+		Category: "backup",
+		Description: "最多保留的备份文件份数（1-365）。每次备份成功后自动删除超出份数的最旧文件；" +
+			"由发布流程生成的 pre-<sha7> 备份同样计入份数。",
+	},
 }
 
 // systemSettingService wires the repository, audit log, and (P2)

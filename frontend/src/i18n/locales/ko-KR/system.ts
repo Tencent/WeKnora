@@ -103,6 +103,94 @@ export default {
     graphDatabaseEngineLabel: '그래프 데이터베이스 엔진',
     graphDatabaseEngineDescription: '현재 사용 중인 그래프 데이터베이스 엔진',
     unknown: '알 수 없음',
+    databaseBackup: {
+      config: {
+        title: '정기 백업',
+        dirty: '저장되지 않은 변경 사항이 있습니다',
+        enabled: '데이터베이스 정기 백업 사용',
+        enabledHint: '아래 주기에 따라 호스트의 release-agent에서 pg_dump를 실행합니다. 백업 파일은 앱 컨테이너가 아니라 배포 호스트에 저장됩니다.',
+        mode: '스케줄',
+        modeHint: '매일 고정 시간에 실행하거나 N시간마다 실행합니다. 간격 모드의 기준은 마지막 "정기 백업 성공" 시각입니다.',
+        modeDaily: '매일 고정 시간',
+        modeInterval: 'N시간마다',
+        dailyTime: '백업 시간(HH:MM)',
+        dailyTimeHint: '서버 로컬 시간대, 24시간제(예: 02:30).',
+        dailyTimeInvalid: '시간 형식이 올바르지 않습니다. HH:MM(00:00-23:59)으로 입력하세요.',
+        interval: '간격(시간)',
+        intervalHint: '1~8760시간. 수동 백업은 간격을 초기화하지 않습니다.',
+        intervalInvalid: '간격은 1~8760시간 사이여야 합니다.',
+        maxKeep: '최대 보관 수',
+        maxKeepHint: '백업 성공 시 가장 오래된 파일을 삭제합니다. 릴리스 전 pre-<sha7> 백업도 이 수에 포함됩니다.',
+        maxKeepInvalid: '보관 수는 1~365 사이여야 합니다.',
+        nextRun: '다음 실행',
+        nextRunDisabled: '사용 안 함',
+        nextRunSoon: '사용 설정 후 1분 이내 실행',
+        save: '설정 저장'
+      },
+      actions: {
+        refresh: '새로 고침',
+        backupNow: '지금 백업'
+      },
+      files: {
+        title: '백업 파일',
+        filename: '파일명',
+        size: '크기',
+        createdAt: '생성 시각',
+        trigger: '출처',
+        actions: '작업',
+        empty: '백업이 없습니다.',
+        restore: '복원',
+        delete: '삭제',
+        deleteConfirm: '이 백업 파일을 삭제할까요? 되돌릴 수 없습니다.'
+      },
+      runs: {
+        title: '작업 기록',
+        time: '시작 시각',
+        type: '유형',
+        status: '상태',
+        detail: '상세',
+        empty: '백업 작업이 없습니다.'
+      },
+      trigger: {
+        manual: '수동',
+        scheduled: '정기',
+        restore: '복원',
+        unknown: '알 수 없음',
+        preRelease: '릴리스 전 자동 백업'
+      },
+      status: {
+        success: '성공',
+        running: '실행 중',
+        failed: '실패',
+        unknown: '알 수 없음'
+      },
+      restore: {
+        title: '백업에서 데이터베이스 복원',
+        confirm: '복원 실행',
+        cancel: '취소',
+        warning: '현재 데이터베이스를 교체합니다. 서비스가 수십 초 동안 중단됩니다.',
+        point1: '앱 컨테이너를 중지하고 모든 데이터베이스 연결을 종료합니다.',
+        point2: '새 데이터베이스로 가져온 뒤 이름을 교체합니다. 이전 데이터베이스는 <db>_prev_<타임스탬프>로 보관됩니다.',
+        point3: '앱을 재시작하고 헬스 체크를 기다립니다. 백업 시점 이후의 쓰기는 유실됩니다.',
+        target: '대상 파일',
+        ack: '서비스가 중단되고 백업 이후 데이터가 유실됨을 이해했습니다.'
+      },
+      message: {
+        loadFailed: '백업 상태를 불러오지 못했습니다',
+        saveFailed: '백업 설정을 저장하지 못했습니다',
+        saved: '백업 설정을 저장했습니다',
+        backupStarted: '백업을 시작했습니다. 몇 분 걸릴 수 있습니다.',
+        backupFailed: '백업 시작에 실패했습니다',
+        deleted: '백업을 삭제했습니다',
+        deleteFailed: '백업 삭제에 실패했습니다',
+        restoreStarted: '복원을 시작했습니다. 서비스 복귀를 기다리는 중입니다.',
+        restoreDone: '복원이 완료되었습니다',
+        restoreFailed: '복원에 실패했습니다',
+        restoreUnknown: '복원 결과를 알 수 없습니다. agent 로그와 데이터베이스를 직접 확인하세요.',
+        restoringBanner: '{name}에서 복원 중입니다. 서비스가 중단됩니다.',
+        busyBanner: '백업 에이전트 작업 중: {stage}'
+      }
+    },
     globalSettings: {
       title: '시스템 설정',
       description: '플랫폼 전역 런타임 설정입니다. 저장하면 모든 워크스페이스에 즉시 적용됩니다. 시스템 관리자만 보고 수정할 수 있습니다.',
@@ -611,6 +699,10 @@ export default {
         }
       },
       sections: {
+        database: {
+          title: '데이터베이스',
+          description: '정기 백업, 보관 정책, 복원 및 백업 기록을 관리합니다. 백업 파일은 배포 호스트에 저장되며 복원 시 서비스가 잠시 중단됩니다.'
+        },
         other: {
           title: '기타 설정',
           description: '표준 제품 그룹에 포함되지 않은 현재 배포의 설정입니다.'

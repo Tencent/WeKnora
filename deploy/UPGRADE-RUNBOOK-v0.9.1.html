@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>WeKnora v0.9.1 + 二开 上线记录</title>
+<style>
+  @page { size: A4; margin: 12mm 14mm; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 24px 32px;
+    font-family: "Microsoft YaHei", "PingFang SC", -apple-system, "Segoe UI", sans-serif;
+    font-size: 11.5px; line-height: 1.55; color: #1f2328; background: #fff;
+    max-width: 900px;
+  }
+  h1 { font-size: 19px; margin: 0 0 2px; letter-spacing: .3px; }
+  .sub { color: #6b7280; font-size: 11px; margin-bottom: 14px; }
+  h2 {
+    font-size: 12.5px; margin: 16px 0 7px; padding-left: 8px;
+    border-left: 3px solid #2563eb; color: #111827; letter-spacing: .2px;
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 11px; }
+  th, td { text-align: left; padding: 4px 7px; border-bottom: 1px solid #e5e7eb; vertical-align: top; }
+  th { background: #f8fafc; font-weight: 600; color: #374151; white-space: nowrap; }
+  code {
+    font-family: "Cascadia Mono", Consolas, monospace; font-size: 10.5px;
+    background: #f3f4f6; padding: 1px 4px; border-radius: 3px; color: #b91c1c;
+  }
+  pre {
+    background: #0f172a; color: #e2e8f0; padding: 9px 11px; border-radius: 5px;
+    font-family: "Cascadia Mono", Consolas, monospace; font-size: 10.5px;
+    line-height: 1.5; overflow-x: auto; margin: 6px 0;
+  }
+  pre .c { color: #64748b; }
+  ol, ul { margin: 4px 0 4px 18px; padding: 0; }
+  li { margin: 2px 0; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 22px; }
+  .ok { color: #15803d; font-weight: 600; }
+  .warn { color: #b45309; font-weight: 600; }
+  .tag {
+    display: inline-block; font-size: 10px; padding: 1px 6px; border-radius: 10px;
+    background: #eff6ff; color: #1d4ed8; margin-right: 4px;
+  }
+  .foot { margin-top: 14px; padding-top: 8px; border-top: 1px solid #e5e7eb; color: #6b7280; font-size: 10px; }
+</style>
+</head>
+<body>
+
+<h1>WeKnora 生产升级：v0.9.1 + 二开</h1>
+<div class="sub">
+  2026-11-26 &nbsp;·&nbsp; 官方镜像 <code>f17ee8a</code>(v0.9.0 / 2026-10-29) → 自建 <code>v0.9.1</code> + 2 个定制
+  &nbsp;·&nbsp; 跨 381 个上游提交，数据库 134 → 137
+</div>
+
+<h2>一、结果</h2>
+<table>
+  <tr><th>组件</th><th>镜像 / 状态</th><th>验证</th></tr>
+  <tr>
+    <td>WeKnora-app</td>
+    <td><code>27e2e74b9527</code> ← ghcr <code>weknora-app:2e8e91b</code></td>
+    <td class="ok">healthy，二开路由 grep=6</td>
+  </tr>
+  <tr>
+    <td>WeKnora-frontend</td>
+    <td><code>0220de14df4e</code>（本地重建，带 VITE 开关）</td>
+    <td class="ok">HTTP 200</td>
+  </tr>
+  <tr>
+    <td>schema_migrations</td>
+    <td><code>137</code>, dirty=false</td>
+    <td class="ok">135/136/137 痕迹逐条核对</td>
+  </tr>
+  <tr>
+    <td>数据完整性</td>
+    <td>knowledges = 1143（切换前备份同值）</td>
+    <td class="ok">无丢失</td>
+  </tr>
+</table>
+
+<h2>二、执行步骤</h2>
+<div class="grid">
+<div>
+<pre><span class="c"># 0. 准备：代码对齐 + 迁移演练（已完成）</span>
+git checkout -b main-synced v0.9.1
+git cherry-pick &lt;task-console&gt;
+<span class="c"># 迁移演练：生产库副本 134→137 共 42ms</span>
+
+<span class="c"># 1. 备份（切换前最后时点）</span>
+docker exec WeKnora-postgres pg_dump \
+  -U postgres -d WeKnora -Fc \
+  --no-owner --no-privileges \
+  -f /tmp/pre_upgrade_134.dump      <span class="c"># 1.6G</span></pre>
+</div>
+<div>
+<pre><span class="c"># 2. 建回滚锚点</span>
+docker tag 25b20959b745 \
+  wechatopenai/weknora-app:pre-upgrade
+docker commit WeKnora-frontend \
+  wechatopenai/weknora-ui:pre-upgrade
+
+<span class="c"># 3. 打生产标签</span>
+docker tag ghcr.io/leonye612/weknora-app:2e8e91b \
+  wechatopenai/weknora-app:latest
+docker tag ghcr.io/leonye612/weknora-ui:2e8e91b \
+  wechatopenai/weknora-ui:latest</pre>
+</div>
+</div>
+<pre><span class="c"># 4. 切换（app 与 frontend 必须同时，避免版本错配）</span>
+cd /f/WorkBuddyProjects/docker/WeKnora
+docker compose up -d --force-recreate app frontend
+<span class="c"># app 启动时 AUTO_MIGRATE=true 自动执行 134→137，实测 42ms</span>
+
+<span class="c"># 5. 生产开关（后端运行时读）</span>
+echo 'DEFAULT_GRAPH_ENABLED=true' &gt;&gt; .env
+docker compose up -d app</pre>
+
+<h2>三、验证清单</h2>
+<table>
+  <tr><th>检查项</th><th>命令</th><th>预期</th></tr>
+  <tr><td>容器健康</td><td><code>docker ps --filter name=WeKnora</code></td><td>app <code>(healthy)</code></td></tr>
+  <tr><td>二开代码在镜像内</td><td><code>docker exec WeKnora-app grep -c "system/admin/runtime/tasks" /app/WeKnora</code></td><td><code>6</code></td></tr>
+  <tr><td>迁移完成</td><td><code>psql -tAc "select version,dirty from schema_migrations"</code></td><td><code>137|f</code></td></tr>
+  <tr><td>迁移痕迹</td><td><code>audit_logs.actor_user_id</code> 长度 / <code>credential_vault_items</code> 表</td><td>64 / 存在</td></tr>
+  <tr><td>前端</td><td><code>curl -o /dev/null -w "%{http_code}" http://127.0.0.1/</code></td><td><code>200</code></td></tr>
+  <tr><td>任务台路由</td><td><code>curl .../api/v1/system/admin/runtime/tasks</code></td><td><code>401</code>（未认证，说明路由存在）</td></tr>
+</table>
+
+<h2>四、回滚</h2>
+<pre>docker tag wechatopenai/weknora-app:pre-upgrade wechatopenai/weknora-app:latest
+docker tag wechatopenai/weknora-ui:pre-upgrade  wechatopenai/weknora-ui:latest
+docker compose up -d --force-recreate app frontend
+
+<span class="c"># 注意：旧镜像只认 schema 134，回滚必须连库一起回</span>
+docker exec -i WeKnora-postgres pg_restore -U postgres -d WeKnora \
+  --clean --if-exists /tmp/pre_upgrade_134.dump</pre>
+
+<h2>五、这次踩到的五个坑</h2>
+<table>
+  <tr><th style="width:24%">现象</th><th style="width:38%">根因</th><th>处置</th></tr>
+  <tr>
+    <td>本地构建 checksum 校验失败</td>
+    <td><code>core.autocrlf=true</code> 让工作树全变 CRLF，<code>modules.tsv</code> 的 hash 带 <code>\r</code>，<code>go.mod</code> 版本号也带 <code>\r</code></td>
+    <td><code>git config core.autocrlf false</code> + 1739 个文本文件还原 LF</td>
+  </tr>
+  <tr>
+    <td>基础镜像拉不下来</td>
+    <td><code>auth.docker.io</code> 被阻断，且 Dockerfile 用 <code>@sha256</code> 钉死 digest，预拉 tag 绕不过</td>
+    <td>构建时生成临时 Dockerfile，换 daocloud 源并去掉 digest</td>
+  </tr>
+  <tr>
+    <td>构建期 apt 502</td>
+    <td>Clash TUN 把 buildkit 出网劫持到 fake-ip（198.18.x.x）；运行中的容器不受影响</td>
+    <td><code>HTTP_PROXY=http://http.docker.internal:3128</code> + 国内源 NO_PROXY 直连</td>
+  </tr>
+  <tr>
+    <td>CI 推送 403 / invalid tag</td>
+    <td>① fork 仓库的 <code>GITHUB_TOKEN</code> 无法授予写权限（官方限制）；② <code>github.repository_owner</code> 含大写，ghcr 要求小写</td>
+    <td>① 用 PAT 存 <code>GHCR_TOKEN</code> secret；② <code>${GITHUB_REPOSITORY_OWNER,,}</code></td>
+  </tr>
+  <tr>
+    <td>前端 KG 默认值不生效</td>
+    <td><code>VITE_</code> 变量是<b>构建时内联</b>，运行时改 <code>.env</code> 无效</td>
+    <td>Dockerfile 暴露 <code>ARG VITE_DEFAULT_GRAPH_ENABLED</code>，构建时传 true</td>
+  </tr>
+</table>
+
+<div class="foot">
+  <span class="tag">日常迭代</span> 改代码 → <code>git push origin main-synced</code> → CI 自动出镜像到 ghcr →
+  <code>docker pull</code> + <code>docker tag</code> + <code>up -d</code>。
+  &nbsp;|&nbsp; 本机构建脚本 <code>deploy/devstack/build-local.sh</code> 仅作应急（带宽受限，SLIM 版缺 ffmpeg/nodejs）。
+</div>
+
+</body>
+</html>

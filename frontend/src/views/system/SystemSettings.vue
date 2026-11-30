@@ -72,7 +72,8 @@
           <button v-for="tab in sectionTabs" :id="`system-settings-tab-${tab.key}`" :key="tab.key"
             type="button" role="tab" class="settings-tab" :data-section="tab.key"
             :aria-selected="activeSettingsSection === tab.key" :tabindex="activeSettingsSection === tab.key ? 0 : -1"
-            :aria-controls="tab.key === 'users' ? 'system-settings-users' : 'system-settings-values'"
+            :aria-controls="tab.key === 'users' ? 'system-settings-users'
+              : tab.key === 'database' ? 'system-settings-database' : 'system-settings-values'"
             @click="showPanel(tab.key)" @keydown="onTabKeydown($event, tab.key)">
             <t-icon :name="tab.icon" size="16px" />
             <span>{{ tab.label }}</span>
@@ -85,7 +86,12 @@
         v-show="activeSettingsSection === 'users'" :active="activeSettingsSection === 'users'"
         @announced="saveAnnouncement = $event" />
 
-      <section id="system-settings-values" v-show="activeSettingsSection !== 'users'" role="tabpanel"
+      <DatabaseBackup id="system-settings-database" role="tabpanel"
+        aria-labelledby="system-settings-tab-database"
+        v-show="activeSettingsSection === 'database'" :active="activeSettingsSection === 'database'" />
+
+      <section id="system-settings-values"
+        v-show="activeSettingsSection !== 'users' && activeSettingsSection !== 'database'" role="tabpanel"
         class="settings-section-panel" :aria-labelledby="`system-settings-tab-${activeSettingsSection}`">
         <div class="settings-group">
           <div v-for="item in activeSectionSettings" :key="item.key" class="setting-row">
@@ -251,6 +257,7 @@ import {
   type SystemSettingItem,
 } from '@/api/system'
 import UserManagement from './UserManagement.vue'
+import DatabaseBackup from './DatabaseBackup.vue'
 import { useDeploymentCapabilitiesStore } from '@/stores/deploymentCapabilities'
 import { PASSWORD_SPECIAL_CHARS } from '@/utils/passwordPolicy'
 import { isSettingValueDirty, resolveCurrentSetting } from './systemSettingsEdit'
@@ -377,7 +384,7 @@ const savedKey = ref<string | null>(null)
 const saveAnnouncement = ref('')
 let savedKeyTimer: ReturnType<typeof setTimeout> | null = null
 
-type SettingsSection = 'users' | 'access' | 'tenant' | 'runtime' | 'security' | 'other'
+type SettingsSection = 'users' | 'access' | 'tenant' | 'runtime' | 'security' | 'database' | 'other'
 
 // Product-oriented order, rather than the registry's alphabetical key order.
 // Unknown/out-of-band rows remain visible in a conditional "Other" tab so the
@@ -407,6 +414,15 @@ const SETTINGS_SECTION_KEYS: Record<Exclude<SettingsSection, 'other' | 'users'>,
     'model.max_concurrency',
   ],
   security: ['ssrf.whitelist', 'sandbox.docker_enabled'],
+  // 由 DatabaseBackup.vue 独立渲染（复合表单 + 备份记录），不放通用行渲染器；
+  // 列在这里只是为了让这些 key 不落到「其他配置」tab。
+  database: [
+    'backup.enabled',
+    'backup.schedule_mode',
+    'backup.interval_hours',
+    'backup.daily_time',
+    'backup.max_keep',
+  ],
 }
 
 const activeSettingsSection = ref<SettingsSection>('access')
@@ -422,12 +438,13 @@ const sectionTabs = computed(() => {
     { key: 'tenant', icon: 'folder', label: t('system.globalSettings.sections.tenant.title') },
     { key: 'runtime', icon: 'server', label: t('system.globalSettings.sections.runtime.title') },
     { key: 'security', icon: 'secured', label: t('system.globalSettings.sections.security.title') },
+    { key: 'database', icon: 'layers', label: t('system.globalSettings.sections.database.title') },
   ]
   if (hasUnknownSettings.value) tabs.push({ key: 'other', icon: 'ellipsis', label: t('system.globalSettings.sections.other.title') })
   return tabs
 })
 
-const PANEL_KEYS: readonly SettingsSection[] = ['access', 'users', 'tenant', 'runtime', 'security', 'other']
+const PANEL_KEYS: readonly SettingsSection[] = ['access', 'users', 'tenant', 'runtime', 'security', 'database', 'other']
 
 function panelFromQuery(): SettingsSection | null {
   const raw = Array.isArray(route.query.panel) ? route.query.panel[0] : route.query.panel
@@ -478,6 +495,7 @@ watch(hasUnknownSettings, (hasUnknown) => {
 
 const activeSectionSettings = computed(() => {
   if (activeSettingsSection.value === 'users') return []
+  if (activeSettingsSection.value === 'database') return []
   if (activeSettingsSection.value === 'other') return unknownSettings.value
   return SETTINGS_SECTION_KEYS[activeSettingsSection.value]
     .map((key) => settingsByKey.value.get(key))

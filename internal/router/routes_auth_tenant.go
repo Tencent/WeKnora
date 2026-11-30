@@ -325,6 +325,14 @@ func RegisterSystemAdminRoutes(
 		adminRoutes.POST("/release/deploy", handler.TriggerRelease)
 		adminRoutes.POST("/release/rollback", handler.RollbackRelease)
 
+		// 数据库管理：备份记录 / 立即备份 / 删除 / 回滚。同样转发到宿主
+		// release-agent（pg_dump 需要与服务端同版本，回滚需要停 app 容器）。
+		// 破坏性操作，保持 JWT-only（API key 默认拒绝）。
+		adminRoutes.GET("/database/backups", handler.ListDatabaseBackups)
+		adminRoutes.POST("/database/backups", handler.CreateDatabaseBackup)
+		adminRoutes.DELETE("/database/backups", handler.DeleteDatabaseBackup)
+		adminRoutes.POST("/database/backups/restore", handler.RestoreDatabaseBackup)
+
 		// P0: SystemAdmin role management
 		adminRoutes.POST("/promote", handler.PromoteUserToSystemAdmin)
 		adminRoutes.POST("/revoke", handler.RevokeSystemAdmin)
