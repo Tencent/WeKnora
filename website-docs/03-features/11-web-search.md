@@ -10,7 +10,7 @@
 
 ```go
 registry.Add(infra_web_search.Spec{Type: "duckduckgo", Search: infra_web_search.NewDuckDuckGoProvider})
-// ... google、bing、tavily、ollama、baidu、searxng、keenable、zhipu、exa、metaso、bocha 同上
+// ... google、bing、tavily、context、ollama、baidu、searxng、keenable、zhipu、exa、metaso、bocha 同上
 registry.Add(infra_web_search.Spec{Type: "brave", FilteredSearch: infra_web_search.NewBraveProvider})
 registry.Add(infra_web_search.Spec{Type: "serply", FilteredSearch: infra_web_search.NewSerplyProvider})
 registry.Add(infra_web_search.Spec{
@@ -27,6 +27,7 @@ registry.Add(infra_web_search.Spec{Type: "searchapi", FilteredSearch: infra_web_
 | Google | `google.go` | 是（还需 `engine_id`） | Google Custom Search API（官方 SDK `customsearch/v1`） | |
 | Bing | `bing.go` | 是 | `https://api.bing.microsoft.com/v7.0/search`（硬编码） | |
 | Tavily | `tavily.go` | 是 | `https://api.tavily.com/search`（硬编码） | |
+| Context.dev | `contextdev.go` | 是 | `https://api.context.dev/v1/web/search` | 默认 Highlights；不可用时标注为搜索描述；最多返回 20 条，查询最多 500 字符；需要账户额度 |
 | Ollama Web Search | `ollama.go` | 是 | `https://ollama.com/api/web_search`（硬编码） | 最多 10 条结果 |
 | 百度千帆 AI 搜索 | `baidu.go` | 是 | `https://qianfan.baidubce.com/v2/ai_search/web_search`（硬编码） | |
 | SearXNG | `searxng.go` | 否 | 租户自填 `base_url`（自托管实例） | 唯一允许自定义地址的引擎，需过 SSRF 校验 |
@@ -40,7 +41,7 @@ registry.Add(infra_web_search.Spec{Type: "searchapi", FilteredSearch: infra_web_
 | DeepSeek | `deepseek.go` | 是 | `https://api.deepseek.com/v1/tools/search`、`/v1/tools/fetch` | 查询最多 128 字符；同时提供读页 API，`web_fetch` 与 `content=true` 改走 DeepSeek Fetch |
 | SearchApi | `searchapi.go` | 是 | `https://www.searchapi.io/api/v1/search` | Google 结果（`engine=google`）；支持按次传 country/freshness（仅 pd/pw/pm/py） |
 
-当前共注册 16 个引擎。
+当前共注册 17 个引擎。Context.dev 至少请求 10 条，再按调用方的结果数上限裁剪；搜索与 Highlights 会消耗账户额度。
 
 | 提供商附加配置 | 值 |
 | --- | --- |
