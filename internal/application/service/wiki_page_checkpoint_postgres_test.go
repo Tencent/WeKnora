@@ -696,3 +696,59 @@ func TestWikiPageCheckpointPostgresGuardedPostprocess(t *testing.T) {
 	require.NoError(t, err)
 	require.Contains(t, kept.Content, "[[concept/linked]]")
 }
+
+func TestWikiPageCheckpointPostgresFaultCallComparison(t *testing.T) {
+	f := wikiCheckpointFixture(t)
+	var calls atomic.Int64
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		calls.Add(1)
+		_, _ = io.WriteString(w, `{"content":"SUMMARY: Synthetic summary\n\ngenerated synthetic response","finish_reason":"stop","usage":{"prompt_tokens":10,"completion_tokens":3}}`)
+	}))
+	defer provider.Close()
+	var originalRevision, originalContent string
+	for _, phase := range []struct {
+		name, flag string
+		want       int64
+	}{{"original_page_path", "0", 6}, {"durable_page_recovery", "1", 3}} {
+		t.Run(phase.name, func(t *testing.T) {
+			t.Setenv("KNOWHUB_WIKI_PAGE_RECOVERY", phase.flag)
+			// Restore only this owned synthetic fixture's page state. Sources,
+			// model, HTTP endpoint, identities and source revisions stay identical.
+			require.NoError(t, f.DB.Exec("DELETE FROM wiki_page_revisions; DELETE FROM wiki_pages").Error)
+			svc, model := checkpointTestComposition(f.DB, provider)
+			repo := svc.wikiService.(*wikiPageService).repo
+			ctx := checkpointSourceContext(t, repo)
+			revision, content, ok := repository.WikiPhysicalSourceFingerprints(ctx, nil)
+			require.True(t, ok)
+			if originalRevision == "" {
+				originalRevision, originalContent = revision, content
+			} else {
+				require.Equal(t, originalRevision, revision)
+				require.Equal(t, originalContent, content)
+			}
+			slugs := []string{"concept/compare-a", "concept/compare-b", "concept/compare-c"}
+			for i, slug := range slugs {
+				require.NoError(t, repo.Create(ctx, &types.WikiPage{ID: fmt.Sprintf("compare-page-%d", i), TenantID: 1, KnowledgeBaseID: "public-two", Slug: slug, Title: "Synthetic page", Content: "seed synthetic page", PageType: types.WikiPageTypeConcept, Status: types.WikiPageStatusPublished, SourceRefs: types.StringArray{"public-two-doc"}, Version: 1}))
+			}
+			require.NoError(t, f.DB.Exec(`CREATE FUNCTION checkpoint_compare_refuse() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.slug='concept/compare-c' THEN RAISE EXCEPTION 'synthetic compare failure'; END IF; RETURN NEW; END $$;
+CREATE TRIGGER checkpoint_compare_refuse BEFORE UPDATE ON wiki_pages FOR EACH ROW EXECUTE FUNCTION checkpoint_compare_refuse()`).Error)
+			start := calls.Load()
+			for _, slug := range slugs {
+				err := checkpointReduce(t, svc, model, ctx, slug)
+				if strings.HasSuffix(slug, "-c") {
+					require.Error(t, err)
+				} else {
+					require.NoError(t, err)
+				}
+			}
+			require.NoError(t, f.DB.Exec("DROP TRIGGER checkpoint_compare_refuse ON wiki_pages; DROP FUNCTION checkpoint_compare_refuse()").Error)
+			fresh := checkpointSourceContext(t, repo)
+			for _, slug := range slugs {
+				require.NoError(t, checkpointReduce(t, svc, model, fresh, slug))
+			}
+			require.EqualValues(t, phase.want, calls.Load()-start)
+			t.Logf("synthetic controlled comparison: %s physical HTTP calls=%d provider-declared synthetic tokens=%d; this is not production billing", phase.name, calls.Load()-start, 13*(calls.Load()-start))
+		})
+	}
+}
