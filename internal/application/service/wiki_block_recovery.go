@@ -56,6 +56,7 @@ func (h *HousekeepingService) rearmExpiredWikiBlocks(ctx context.Context) {
 			delete(h.wikiKicks, key)
 		}
 	}
+	probeCache := make(map[string]string)
 	for _, lane := range lanes {
 		if ctx.Err() != nil {
 			return
@@ -67,6 +68,31 @@ func (h *HousekeepingService) rearmExpiredWikiBlocks(ctx context.Context) {
 		}
 		if block.Reason != "source_verification_required" && block.Reason != "verified_regeneration_required" {
 			continue
+		}
+		fingerprint := ""
+		if repository.WikiBlockDependencyRecoveryEnabled() {
+			probeKey := fmt.Sprintf("%d:%s", lane.TenantID, lane.ScopeID)
+			fingerprint = probeCache[probeKey]
+			err = nil
+			if fingerprint == "" {
+				fingerprint, err = repository.WikiBlockDependencyFingerprint(ctx, h.db, lane.TenantID, lane.ScopeID)
+				if err == nil {
+					probeCache[probeKey] = fingerprint
+				}
+			}
+			if err != nil {
+				logger.Warnf(ctx, "[Housekeeping] Wiki dependency probe failed for %s: %v", lane.ScopeID, err)
+				continue
+			}
+			if block.DependencyFingerprint == "" {
+				if err = repository.RecordWikiBlockRecoveryWake(ctx, h.db, lane.TenantID, lane.ScopeID, lane.TaskType, fingerprint, true); err != nil {
+					logger.Warnf(ctx, "[Housekeeping] Wiki dependency baseline failed for %s: %v", lane.ScopeID, err)
+				}
+				continue
+			}
+			if fingerprint == block.DependencyFingerprint || fingerprint == block.RecoveryLaneFingerprints[lane.TaskType] {
+				continue
+			}
 		}
 		key := "blocked:" + lane.ScopeID + ":" + lane.TaskType
 		if last := h.wikiKicks[key]; !last.IsZero() && now.Sub(last) < wikiBlockRecoveryInterval {
@@ -83,6 +109,9 @@ func (h *HousekeepingService) rearmExpiredWikiBlocks(ctx context.Context) {
 		// recover an archived trigger without deleting its original evidence.
 		id := fmt.Sprintf("wiki-block-recovery-%s-%s-%d-%d", lane.TaskType, lane.ScopeID,
 			lane.Head, now.Unix()/int64(wikiBlockRecoveryInterval/time.Second))
+		if fingerprint != "" {
+			id = fmt.Sprintf("wiki-block-recovery-%s-%s-%d-%s", lane.TaskType, lane.ScopeID, lane.Head, fingerprint)
+		}
 		timeout := 60 * time.Minute
 		if lane.TaskType == types.TypeWikiFinalize {
 			timeout = 30 * time.Minute
@@ -93,6 +122,11 @@ func (h *HousekeepingService) rearmExpiredWikiBlocks(ctx context.Context) {
 			!errors.Is(enqueueErr, asynq.ErrDuplicateTask) {
 			logger.Warnf(ctx, "[Housekeeping] Wiki blocked-lane wake-up failed for %s: %v", lane.ScopeID, enqueueErr)
 			continue
+		}
+		if fingerprint != "" {
+			if err = repository.RecordWikiBlockRecoveryWake(ctx, h.db, lane.TenantID, lane.ScopeID, lane.TaskType, fingerprint, false); err != nil {
+				logger.Warnf(ctx, "[Housekeeping] Wiki dependency wake marker failed for %s: %v", lane.ScopeID, err)
+			}
 		}
 		h.wikiKicks[key] = now
 	}

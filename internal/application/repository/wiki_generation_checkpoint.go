@@ -60,7 +60,7 @@ type wikiCheckpointRow struct {
 	ResultJSON         json.RawMessage `gorm:"column:result_json"`
 	ResultSHA256       string          `gorm:"column:result_sha256"`
 	PersistedPageID    string
-	PersistedPageETag  string
+	PersistedPageETag  string `gorm:"column:persisted_page_etag"`
 	GenerationAttempts int
 }
 
@@ -208,8 +208,18 @@ func WikiCheckpointAlreadyPersisted(ctx context.Context, repo interfaces.WikiPag
 			return true, nil
 		}
 	}
-	if len(rows) > 0 && (input.PageEditSource == types.WikiEditSourceUser || input.PageEditSource == types.WikiEditSourceRevert) {
-		return false, ErrWikiPageConflict
+	if input.PageEditSource == types.WikiEditSourceUser || input.PageEditSource == types.WikiEditSourceRevert {
+		var retained int64
+		// A human can change title/aliases as well as body. Those changes can
+		// produce a different application key, so guard the original source
+		// contribution independently of that key before dispatching a model.
+		err := privateWikiCheckpointDB(r.db.WithContext(ctx)).Table("wiki_generation_checkpoints").Where("tenant_id=? AND knowledge_base_id=? AND page_slug=? AND input_fingerprints->>'SourceRevision'=? AND input_fingerprints->>'SourceContentHash'=?", input.TenantID, input.KnowledgeBaseID, input.PageSlug, input.SourceRevision, input.SourceContentHash).Limit(1).Count(&retained).Error
+		if err != nil {
+			return false, ErrWikiCheckpointUnavailable
+		}
+		if retained > 0 {
+			return false, ErrWikiPageConflict
+		}
 	}
 	return false, nil
 }

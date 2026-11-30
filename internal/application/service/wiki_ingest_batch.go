@@ -2676,6 +2676,14 @@ func (s *wikiIngestService) reduceSlugUpdates(
 		if wikiCheckpointAlreadyPersisted(err) {
 			return false, affectedType, false, nil
 		}
+		if err != nil && wikiPageRecoveryEnabled() {
+			if checkpointPage, ok := ctx.Value(wikiCheckpointPageKey{}).(wikiCheckpointPage); ok && checkpointPage.eligible {
+				// A durable recovery refusal or unavailable result is unfinished
+				// work. Preserve it for the caller rather than acknowledging a
+				// failed generation through the legacy best-effort branch.
+				return false, affectedType, true, err
+			}
+		}
 
 		if err == nil && updatedContent != "" {
 			// Translate request-local handles (ref-N) the model copied from the

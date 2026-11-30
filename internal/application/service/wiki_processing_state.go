@@ -20,6 +20,18 @@ func (s *wikiIngestService) wikiBlocked(ctx context.Context, kb string) error {
 	if err != nil {
 		return err
 	}
+	if block != nil && block.Reason != "" && repository.WikiBlockDependencyRecoveryEnabled() {
+		if block.DependencyFingerprint == "" {
+			return fmt.Errorf("wiki %s; dependency baseline pending; durable operations retained: %w", block.Reason, asynq.SkipRetry)
+		}
+		unchanged, probeErr := repository.WikiProcessingBlockUnchanged(ctx, pages.repo, kb, block)
+		if probeErr != nil {
+			return probeErr
+		}
+		if unchanged {
+			return fmt.Errorf("wiki %s; dependencies unchanged; durable operations retained: %w", block.Reason, asynq.SkipRetry)
+		}
+	}
 	if block != nil && block.Reason != "" && time.Now().Before(block.RetryAfter) {
 		return fmt.Errorf("wiki %s; durable operations retained: %w", block.Reason, asynq.SkipRetry)
 	}

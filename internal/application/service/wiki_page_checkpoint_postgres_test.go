@@ -287,6 +287,19 @@ func TestWikiPageCheckpointPostgresPageFailureRecovery(t *testing.T) {
 	var observed int64
 	require.NoError(t, f.DB.Table("physical_model_calls").Where("persistence_status='persisted' AND metadata->>'generation_id'<>''").Count(&observed).Error)
 	require.EqualValues(t, 3, observed)
+	// A genuine manual write invalidates its old publication proof. Retrying
+	// the original generated contribution must leave the human body untouched.
+	manual, err := restarted.wikiService.GetPageBySlug(fixture.Web("A", 1), "public-two", slugs[2])
+	require.NoError(t, err)
+	manual.Content = "human edited content"
+	manual.Title = "Human edited title"
+	_, err = restarted.wikiService.UpdatePage(fixture.Web("A", 1), manual)
+	require.NoError(t, err)
+	require.Error(t, checkpointReduce(t, restarted, restartedModel, restartedCtx, slugs[2]))
+	require.EqualValues(t, 3, calls.Load())
+	var kept string
+	require.NoError(t, f.DB.Raw("SELECT content FROM wiki_pages WHERE slug=?", slugs[2]).Scan(&kept).Error)
+	require.Equal(t, "human edited content", kept)
 }
 
 func TestWikiPageCheckpointPostgresChangedInputs(t *testing.T) {
@@ -374,7 +387,7 @@ func TestWikiPageCheckpointPostgresAsynqDuplicates(t *testing.T) {
 		// delivery obtains its own live source proof after acquiring ownership.
 		err := withWorkerWikiGenerationLease(ctx, redisClient, "public-two", func(locked context.Context) error {
 			svc, model := checkpointTestComposition(f.DB, provider)
-			proved, err := repository.BeginWikiMCPGeneration(locked, svc.wikiService.(*wikiPageService).repo, "public-two")
+			proved, err := repository.BeginWikiMCPGeneration(types.WithExecutionTenant(locked, 1), svc.wikiService.(*wikiPageService).repo, "public-two")
 			if err != nil {
 				return err
 			}
@@ -398,4 +411,52 @@ func TestWikiPageCheckpointPostgresAsynqDuplicates(t *testing.T) {
 		}
 	}
 	require.EqualValues(t, 1, calls.Load(), "separate real Asynq deliveries must reuse the committed contribution")
+}
+
+func TestWikiPageCheckpointPostgresBlockedDependencies(t *testing.T) {
+	f := wikiCheckpointFixture(t)
+	t.Setenv("KNOWHUB_WIKI_BLOCK_DEPENDENCY_RECOVERY", "1")
+	ctx := fixture.Web("A", 1)
+	repo := repository.NewWikiPageRepository(f.DB)
+	for _, kind := range []string{types.TypeWikiIngest, types.TypeWikiFinalize} {
+		require.NoError(t, f.DB.Create(&types.TaskPendingOp{TenantID: 1, Scope: types.TaskScopeKnowledgeBase, ScopeID: "public-two", TaskType: kind, Op: "ingest", DedupKey: "synthetic-block-" + kind, Payload: json.RawMessage(`{"op":"ingest","knowledge_id":"public-two-doc","language":"English"}`)}).Error)
+	}
+	require.NoError(t, repository.WriteWikiProcessingBlock(ctx, repo, 1, "public-two", "source_verification_required"))
+	expire := func() {
+		block, err := repository.ReadWikiProcessingBlock(ctx, repo, "public-two")
+		require.NoError(t, err)
+		block.RetryAfter = time.Now().Add(-24 * time.Hour)
+		raw, err := json.Marshal(block)
+		require.NoError(t, err)
+		require.NoError(t, f.DB.Model(&types.TaskPendingOp{}).Where("scope='wiki_processing_state' AND scope_id='public-two'").Update("payload", raw).Error)
+	}
+	expire()
+	queue := &dispatchQueue{}
+	for range 20 {
+		NewHousekeepingService(f.DB, nil, nil, queue).rearmExpiredWikiBlocks(ctx)
+	}
+	require.Empty(t, queue.snapshot(), "unchanged blocks must not wake even after repeated housekeeping restarts")
+	before, err := repository.WikiBlockDependencyFingerprint(ctx, f.DB, 1, "public-two")
+	require.NoError(t, err)
+	require.NoError(t, f.DB.Exec("UPDATE knowledges SET updated_at=now() WHERE id='public-two-doc'").Error)
+	after, err := repository.WikiBlockDependencyFingerprint(ctx, f.DB, 1, "public-two")
+	require.NoError(t, err)
+	require.Equal(t, before, after, "time-only updates are not a material source change")
+	svc := &wikiIngestService{wikiService: &wikiPageService{repo: repo}}
+	require.ErrorIs(t, svc.wikiBlocked(ctx, "public-two"), asynq.SkipRetry)
+	require.NoError(t, f.DB.Exec("UPDATE chunks SET content='materially changed source',content_revision=content_revision+1 WHERE knowledge_id='public-two-doc'").Error)
+	NewHousekeepingService(f.DB, nil, nil, queue).rearmExpiredWikiBlocks(ctx)
+	require.Len(t, queue.snapshot(), 2, "one source change wakes each retained lane")
+	for range 20 {
+		NewHousekeepingService(f.DB, nil, nil, queue).rearmExpiredWikiBlocks(ctx)
+	}
+	require.Len(t, queue.snapshot(), 2, "the same changed dependency must not create repeated wakeups")
+	require.NoError(t, svc.wikiBlocked(ctx, "public-two"), "a wake marker must not suppress the consumer's fresh validation")
+	require.NoError(t, repository.WriteWikiProcessingBlock(ctx, repo, 1, "public-two", "source_verification_required"))
+	expire()
+	NewHousekeepingService(f.DB, nil, nil, queue).rearmExpiredWikiBlocks(ctx)
+	require.Len(t, queue.snapshot(), 2, "a newly refused unchanged state returns to waiting")
+	var work int64
+	require.NoError(t, f.DB.Table("task_pending_ops").Where("scope=? AND scope_id='public-two'", types.TaskScopeKnowledgeBase).Count(&work).Error)
+	require.EqualValues(t, 2, work, "original business operations are retained")
 }
