@@ -3367,7 +3367,7 @@ func (s *Service) DeleteChannel(channelID string, tenantID uint64) error {
 		return result.Error
 	}
 	if result.RowsAffected == 0 {
-		return fmt.Errorf("channel not found")
+		return ErrChannelNotFound
 	}
 	s.StopChannel(channelID)
 	s.publishChannelConfigChange(channelID)
