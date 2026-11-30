@@ -283,13 +283,65 @@ func classify(err error) string {
 }
 
 func providerID(h http.Header) string {
-	for _, name := range []string{"X-Request-Id", "Request-Id", "X-Goog-Request-Id"} {
+	for _, name := range []string{
+		"X-Request-Id", "Request-Id", "X-Goog-Request-Id",
+		"X-Oneapi-Request-Id", "X-New-Api-Request-Id",
+	} {
 		v := h.Get(name)
 		if len(v) > 0 && len(v) <= 256 && !strings.ContainsAny(v, "\r\n") {
 			return v
 		}
 	}
 	return ""
+}
+
+// A configured gateway can report its request ID only in a complete error
+// envelope. Do not interpret completion IDs or generated model text as request
+// IDs, and never persist the surrounding error message or response body.
+func gatewayErrorRequestID(status int, raw []byte) string {
+	if status < 400 || status > 599 {
+		return ""
+	}
+	var envelope struct {
+		RequestID string `json:"request_id"`
+		Error     struct {
+			RequestID string `json:"request_id"`
+			Type      string `json:"type"`
+			Message   string `json:"message"`
+		} `json:"error"`
+	}
+	if json.Unmarshal(raw, &envelope) != nil {
+		return ""
+	}
+	for _, value := range []string{envelope.RequestID, envelope.Error.RequestID} {
+		if id := boundedBodyRequestID(value); id != "" {
+			return id
+		}
+	}
+	if envelope.Error.Type != "new_api_error" {
+		return ""
+	}
+	message := strings.TrimSpace(envelope.Error.Message)
+	const marker = "(request id:"
+	start := strings.LastIndex(message, marker)
+	if start < 0 || !strings.HasSuffix(message, ")") {
+		return ""
+	}
+	return boundedBodyRequestID(strings.TrimSpace(message[start+len(marker) : len(message)-1]))
+}
+
+func boundedBodyRequestID(value string) string {
+	if len(value) == 0 || len(value) > 256 {
+		return ""
+	}
+	for _, r := range value {
+		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' ||
+			r == '-' || r == '_' || r == '.' || r == ':' {
+			continue
+		}
+		return ""
+	}
+	return value
 }
 
 const maxUsageBody = 2 << 20
@@ -354,6 +406,9 @@ func (b *observedBody) completeLocked(complete bool, readErr error) {
 		}
 		if !b.overflow {
 			b.result.Usage = parseUsage(b.buffer)
+			if b.result.ProviderRequestID == "" && b.result.HTTPStatus != nil {
+				b.result.ProviderRequestID = gatewayErrorRequestID(*b.result.HTTPStatus, b.buffer)
+			}
 		}
 	} else if readErr != nil {
 		b.result.ErrorClass = classify(readErr)
