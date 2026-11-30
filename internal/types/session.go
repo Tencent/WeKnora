@@ -247,7 +247,9 @@ func SessionRequiresAdminConsoleRead(s *Session, imPlatform string) bool {
 		return true
 	}
 	if strings.HasPrefix(s.Description, EmbedSessionMarkerPrefix) ||
-		strings.HasPrefix(s.UserID, PrincipalEmbedSession+":") {
+		strings.HasPrefix(s.UserID, PrincipalEmbedSession+":") ||
+		strings.HasPrefix(s.UserID, PrincipalEmbedVisitor+":") ||
+		strings.HasPrefix(s.UserID, PrincipalEmbedUser+":") {
 		return true
 	}
 	// Defence in depth for skill maintenance transcripts: the listing hides

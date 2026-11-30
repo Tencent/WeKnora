@@ -9,15 +9,19 @@ import {
   getEmbedMessageList,
   getOrCreateEmbedVisitorId,
   isEmbedSessionToken,
+  listEmbedSessions,
   onEmbedHostContext,
   onEmbedHostLocale,
+  onEmbedHostResetIdentity,
   onEmbedHostToken,
   parseEmbedTokenFromLocation,
   postEmbedBootstrapRequest,
   postEmbedReady,
   type EmbedChannelPublicConfig,
+  type EmbedVisitorSessionItem,
 } from '@/api/embed'
 import {
+  EMBED_HISTORY_LIMIT,
   readEmbedHistory, saveEmbedHistory, rememberEmbedSession, clearEmbedHistory,
   embedHistoryStorageKey, embedHistoryRevisionKey, readEmbedHistoryRevision, type EmbedHistoryEntry,
 } from '@/utils/embedSessionHistory'
@@ -86,10 +90,37 @@ async function isStoredSessionValid(
   }
 }
 
-function isUnavailableSession(error: unknown): boolean {
+function httpStatusOf(error: unknown): number | undefined {
   const failure = error as { $httpStatus?: number; status?: number; response?: { status?: number } } | null
-  const status = failure?.$httpStatus ?? failure?.response?.status ?? failure?.status
+  return failure?.$httpStatus ?? failure?.response?.status ?? failure?.status
+}
+
+function isUnavailableSession(error: unknown): boolean {
+  const status = httpStatusOf(error)
   return status === 403 || status === 404 || status === 410
+}
+
+function mergeInMemoryHistory(entries: EmbedHistoryEntry[], entry: EmbedHistoryEntry): EmbedHistoryEntry[] {
+  const others = entries.filter(item => item.id !== entry.id)
+  return [entry, ...others].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, EMBED_HISTORY_LIMIT)
+}
+
+function serverSessionsToHistory(sessions: EmbedVisitorSessionItem[]): EmbedHistoryEntry[] {
+  const seen = new Set<string>()
+  const entries: EmbedHistoryEntry[] = []
+  for (const item of sessions) {
+    const id = String(item?.id || '').trim()
+    if (!id || !item.has_messages || seen.has(id)) continue
+    seen.add(id)
+    const parsedUpdated = Date.parse(item.updated_at || item.created_at || '')
+    entries.push({
+      id,
+      sig: String(item.sig || ''),
+      title: String(item.title || '').trim().slice(0, 160),
+      updatedAt: Number.isFinite(parsedUpdated) ? parsedUpdated : 0,
+    })
+  }
+  return entries.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, EMBED_HISTORY_LIMIT)
 }
 
 export function useEmbedBridge(channelId: Ref<string>) {
@@ -101,6 +132,7 @@ export function useEmbedBridge(channelId: Ref<string>) {
   const sessionId = ref('')
   const sessionSig = ref('')
   const visitorId = ref('')
+  const isVisitorBound = ref(false)
   const loadError = ref('')
   const awaitingToken = ref(false)
   const bootstrapping = ref(false)
@@ -116,6 +148,7 @@ export function useEmbedBridge(channelId: Ref<string>) {
   let historyRevision = ''
   let suppressedSessionId = ''
   const syncHistoryClear = () => {
+    if (isVisitorBound.value) return
     const revision = readEmbedHistoryRevision(historyScope())
     if (revision !== historyRevision) {
       historyRevision = revision
@@ -127,6 +160,7 @@ export function useEmbedBridge(channelId: Ref<string>) {
     }
   }
   const onHistoryStorage = (event: StorageEvent) => {
+    if (isVisitorBound.value) return
     try {
       if (event.storageArea && event.storageArea !== window.localStorage) return
     } catch { return }
@@ -145,9 +179,14 @@ export function useEmbedBridge(channelId: Ref<string>) {
     syncHistoryClear()
     if (!sessionHasMessages.value || !sessionId.value || suppressedSessionId === sessionId.value) return
     const previous = sessionHistory.value.find(item => item.id === sessionId.value)
-    sessionHistory.value = rememberEmbedSession(historyScope(), {
+    const entry: EmbedHistoryEntry = {
       id: sessionId.value, sig: sessionSig.value, title: title?.trim() || previous?.title || '', updatedAt: Date.now(),
-    }, sessionHistory.value)
+    }
+    if (isVisitorBound.value) {
+      sessionHistory.value = mergeInMemoryHistory(sessionHistory.value, entry)
+      return
+    }
+    sessionHistory.value = rememberEmbedSession(historyScope(), entry, sessionHistory.value)
     writeStoredSession(channelId.value, {
       id: sessionId.value, sig: sessionSig.value, agentId: config.value?.agent_id || '', visitorId: visitorId.value,
     })
@@ -160,10 +199,12 @@ export function useEmbedBridge(channelId: Ref<string>) {
   let removeHostListener: (() => void) | null = null
   let removeLocaleListener: (() => void) | null = null
   let removeTokenListener: (() => void) | null = null
+  let removeResetListener: (() => void) | null = null
   let bootstrapped = false
   let secureHostChannel = ''
   let hostBootstrap: Promise<void> | undefined
   let rotation = 0
+  let identityEpoch = 0
   let hostLocalePinned = false
   if (typeof window !== 'undefined') {
     hostLocalePinned = Boolean(readEmbedLocaleFromUrl())
@@ -172,22 +213,32 @@ export function useEmbedBridge(channelId: Ref<string>) {
     }
   }
 
-  const bootstrap = async (embedToken: string) => {
+  const isStaleSwitch = (id: string, expectedRotation: number | undefined, startIdentity: number) =>
+    id !== channelId.value
+    || startIdentity !== identityEpoch
+    || (expectedRotation !== undefined && expectedRotation !== rotation)
+
+  const bootstrap = async (
+    embedToken: string,
+    preloadedConfig?: EmbedChannelPublicConfig,
+    expectedRotation?: number,
+  ) => {
     const id = channelId.value
-    if (!id || !embedToken || bootstrapped) return
+    if (!id || !embedToken) return
+    if (!preloadedConfig && bootstrapped) return
+    const startIdentity = identityEpoch
     bootstrapped = true
     loadError.value = ''
     awaitingToken.value = false
     bootstrapping.value = true
     token.value = embedToken
-    visitorId.value = getOrCreateEmbedVisitorId(id)
 
     try {
       let apiToken = embedToken
       // Secure mode: the host already handed us a short-lived session token
       // (minted server-side from the publish token). Use it directly — the
       // exchange endpoint only accepts publish tokens and would reject this.
-      if (!isEmbedSessionToken(embedToken)) {
+      if (!preloadedConfig && !isEmbedSessionToken(embedToken)) {
         try {
           const exchangeRes = await exchangeEmbedSession(id, embedToken)
           if (exchangeRes?.data?.session_token) {
@@ -206,22 +257,80 @@ export function useEmbedBridge(channelId: Ref<string>) {
         }
       }
 
-      const res = await getEmbedConfig(id, apiToken)
-      if (!res?.success || !res.data) {
-        loadError.value = t('embedPublish.invalidChannel')
-        bootstrapped = false
+      let cfg = preloadedConfig
+      if (!cfg) {
+        const res = await getEmbedConfig(id, apiToken)
+        if (isStaleSwitch(id, expectedRotation, startIdentity)) return
+        if (!res?.success || !res.data) {
+          loadError.value = t('embedPublish.invalidChannel')
+          bootstrapped = false
+          return
+        }
+        cfg = res.data
+      }
+      if (isStaleSwitch(id, expectedRotation, startIdentity)) return
+
+      config.value = cfg
+      if (cfg.default_locale && !hostLocalePinned) {
+        applyEmbedLocale(cfg.default_locale, activeLocale)
+      }
+
+      const configAgentId = String(cfg.agent_id || '').trim()
+      const serverVisitorId = String(cfg.visitor_id || '').trim()
+      let resolved: StoredSession | null = null
+
+      if (serverVisitorId) {
+        // Host-bound visitor mode: server is the sole authority for visitor
+        // identity and session recovery. Never read or write localStorage so
+        // switching business users on a shared browser leaves zero residue.
+        isVisitorBound.value = true
+        visitorId.value = serverVisitorId
+        const listRes = await listEmbedSessions(id, apiToken, EMBED_HISTORY_LIMIT)
+        if (isStaleSwitch(id, expectedRotation, startIdentity)) return
+        const serverSessions = Array.isArray(listRes?.data?.sessions) ? listRes.data.sessions : []
+        const historyEntries = serverSessionsToHistory(serverSessions)
+        const preferred = serverSessions.find(s => s?.id && s.has_messages) || serverSessions.find(s => s?.id)
+        if (preferred) {
+          resolved = {
+            id: preferred.id,
+            sig: preferred.sig || '',
+            agentId: configAgentId,
+            visitorId: serverVisitorId,
+          }
+        } else {
+          const sessionRes = await createEmbedSession(id, apiToken)
+          if (isStaleSwitch(id, expectedRotation, startIdentity)) return
+          const newId = sessionRes?.data?.id || ''
+          if (newId) {
+            resolved = {
+              id: newId,
+              sig: sessionRes?.data?.sig || '',
+              agentId: configAgentId,
+              visitorId: serverVisitorId,
+            }
+          }
+        }
+        if (!resolved) {
+          loadError.value = t('embedPublish.sessionFailed')
+          bootstrapped = false
+          return
+        }
+        suppressedSessionId = ''
+        sessionHasMessages.value = false
+        sessionHistory.value = historyEntries
+        sessionId.value = resolved.id
+        sessionSig.value = resolved.sig
+        token.value = apiToken
+        postEmbedReady(id)
         return
       }
-      config.value = res.data
 
-      if (res.data.default_locale && !hostLocalePinned) {
-        applyEmbedLocale(res.data.default_locale, activeLocale)
-      }
+      // Anonymous mode: keep per-browser random visitor id and localStorage history.
+      isVisitorBound.value = false
+      visitorId.value = getOrCreateEmbedVisitorId(id)
 
       // Resume a persisted session when still valid and still bound to the same
       // agent; otherwise create a fresh one (e.g. after rebinding the channel).
-      const configAgentId = String(res.data.agent_id || '').trim()
-      let resolved: StoredSession | null = null
       const stored = readStoredSession(id)
       const revisionBeforeValidation = readEmbedHistoryRevision(historyScope())
       const agentMatches = !stored?.agentId || !configAgentId || stored.agentId === configAgentId
@@ -236,12 +345,15 @@ export function useEmbedBridge(channelId: Ref<string>) {
           resolved = { id: newId, sig: sessionRes?.data?.sig || '', agentId: configAgentId }
         }
       }
+      if (isStaleSwitch(id, expectedRotation, startIdentity)) return
       if (!resolved) {
         loadError.value = t('embedPublish.sessionFailed')
         bootstrapped = false
         return
       }
       resolved.visitorId = visitorId.value
+      suppressedSessionId = ''
+      sessionHasMessages.value = false
       historyRevision = readEmbedHistoryRevision(historyScope())
       sessionHistory.value = readEmbedHistory(historyScope())
       sessionId.value = resolved.id
@@ -250,6 +362,7 @@ export function useEmbedBridge(channelId: Ref<string>) {
       token.value = apiToken
       postEmbedReady(id)
     } catch (e: unknown) {
+      if (startIdentity !== identityEpoch || (expectedRotation !== undefined && expectedRotation !== rotation)) return
       bootstrapped = false
       const msg = String((e as { message?: string })?.message || '')
       if (msg.includes('disabled')) {
@@ -260,7 +373,9 @@ export function useEmbedBridge(channelId: Ref<string>) {
         loadError.value = msg || t('embedPublish.loadError')
       }
     } finally {
-      bootstrapping.value = false
+      if (startIdentity === identityEpoch && (expectedRotation === undefined || expectedRotation === rotation)) {
+        bootstrapping.value = false
+      }
     }
   }
 
@@ -287,7 +402,7 @@ export function useEmbedBridge(channelId: Ref<string>) {
       sessionHasMessages.value = false
       sessionSig.value = next.sig
       sessionId.value = next.id
-      writeStoredSession(id, next)
+      if (!isVisitorBound.value) writeStoredSession(id, next)
       return true
     } catch {
       if (currentOperation === operation) historyError.value = t('embedPublish.historyLoadFailed')
@@ -315,14 +430,17 @@ export function useEmbedBridge(channelId: Ref<string>) {
       sessionHasMessages.value = false
       sessionSig.value = entry.sig
       sessionId.value = entry.id
-      writeStoredSession(id, { ...entry, agentId: config.value?.agent_id || '', visitorId: visitorId.value })
+      if (!isVisitorBound.value) {
+        writeStoredSession(id, { ...entry, agentId: config.value?.agent_id || '', visitorId: visitorId.value })
+      }
       return true
     } catch (error: unknown) {
       syncHistoryClear()
       if (currentOperation !== operation || id !== channelId.value) return false
       // A timeout or server error proves nothing about the saved session.
       if (isUnavailableSession(error)) {
-        sessionHistory.value = saveEmbedHistory(historyScope(), sessionHistory.value.filter(item => item.id !== entry.id))
+        const remaining = sessionHistory.value.filter(item => item.id !== entry.id)
+        sessionHistory.value = isVisitorBound.value ? remaining : saveEmbedHistory(historyScope(), remaining)
         historyError.value = t('embedPublish.historyUnavailable')
       } else {
         historyError.value = t('embedPublish.historyLoadFailed')
@@ -334,6 +452,7 @@ export function useEmbedBridge(channelId: Ref<string>) {
   }
 
   const clearSessionHistory = async (): Promise<boolean> => {
+    if (isVisitorBound.value) return false
     // Preserve handles if creating the fresh replacement fails.
     if (!await startNewSession()) return false
     sessionHistory.value = clearEmbedHistory(historyScope())
@@ -352,6 +471,33 @@ export function useEmbedBridge(channelId: Ref<string>) {
       applyEmbedLocale(locale, activeLocale)
     })
 
+    removeResetListener = onEmbedHostResetIdentity((providedChannelId) => {
+      const id = channelId.value
+      if (!id || (providedChannelId && providedChannelId !== id)) return
+      // Synchronously tear down the previous user's chat state before the host
+      // finishes minting the next user's token (or stays logged out).
+      operation++
+      rotation++
+      identityEpoch++
+      bootstrapped = false
+      bootstrapping.value = false
+      awaitingToken.value = true
+      sessionBusy.value = false
+      loadError.value = ''
+      historyError.value = ''
+      sessionHasMessages.value = false
+      suppressedSessionId = ''
+      config.value = null
+      sessionHistory.value = []
+      sessionId.value = ''
+      sessionSig.value = ''
+      token.value = ''
+      visitorId.value = ''
+      isVisitorBound.value = false
+      hostContext.value = {}
+      hostBootstrap = undefined
+    })
+
     removeTokenListener = onEmbedHostToken(async (providedToken, providedChannelId) => {
       const id = channelId.value
       if (!id || (providedChannelId && providedChannelId !== id)) return
@@ -365,15 +511,60 @@ export function useEmbedBridge(channelId: Ref<string>) {
       if (secureHostChannel !== id || providedChannelId !== id
         || !isEmbedSessionToken(providedToken) || providedToken === token.value) return
       const attempt = ++rotation
+      const startIdentity = identityEpoch
       await hostBootstrap
-      if (attempt !== rotation || id !== channelId.value || !sessionId.value || !sessionSig.value) return
+      if (attempt !== rotation || startIdentity !== identityEpoch || id !== channelId.value) return
+
+      const switchVisitorIfNeeded = async (forceRebootstrap: boolean) => {
+        const cfgRes = await getEmbedConfig(id, providedToken)
+        if (attempt !== rotation || startIdentity !== identityEpoch
+          || id !== channelId.value || !cfgRes?.success || !cfgRes.data) return
+        const nextBoundVisitor = String(cfgRes.data.visitor_id || '').trim()
+        const currentBoundVisitor = isVisitorBound.value ? visitorId.value : ''
+        if (!forceRebootstrap && nextBoundVisitor === currentBoundVisitor) return
+        // Immediately drop the previous visitor's session, history, and injected
+        // host context before async lookup so the new user never sees stale data.
+        operation++
+        sessionBusy.value = false
+        historyError.value = ''
+        sessionHasMessages.value = false
+        sessionHistory.value = []
+        sessionId.value = ''
+        sessionSig.value = ''
+        hostContext.value = {}
+        hostBootstrap = bootstrap(providedToken, cfgRes.data, attempt)
+        await hostBootstrap
+      }
+
+      if (!sessionId.value || !sessionSig.value) {
+        try {
+          await switchVisitorIfNeeded(true)
+        } catch {
+          // Keep loadError/retry path intact.
+        }
+        return
+      }
       try {
         // Confirm the candidate authorizes this channel and signed chat before
-        // replacing a working token. Never replay a chat request or change the visitor.
+        // replacing a working token. Same-visitor refreshes succeed here with
+        // zero extra requests.
         const res = await getEmbedMessageList(id, providedToken, sessionId.value, 1, undefined, sessionSig.value)
-        if (res?.success && attempt === rotation && id === channelId.value) token.value = providedToken
-      } catch {
-        // A failed refresh must not invalidate the current chat.
+        if (res?.success && attempt === rotation && startIdentity === identityEpoch && id === channelId.value) {
+          token.value = providedToken
+        }
+      } catch (error: unknown) {
+        // 403/404 indicates the candidate token cannot access the open session
+        // (e.g. host switched from user A to user B in a SPA, or the prior
+        // session was deleted before switching).
+        const status = httpStatusOf(error)
+        if (attempt === rotation && startIdentity === identityEpoch
+          && id === channelId.value && (status === 403 || status === 404)) {
+          try {
+            await switchVisitorIfNeeded(false)
+          } catch {
+            // Do not tear down a working chat if /config failed before switch.
+          }
+        }
       }
     })
 
@@ -405,9 +596,11 @@ export function useEmbedBridge(channelId: Ref<string>) {
   onUnmounted(() => {
     operation++
     rotation++
+    identityEpoch++
     window.removeEventListener('storage', onHistoryStorage)
     removeHostListener?.()
     removeLocaleListener?.()
+    removeResetListener?.()
     removeTokenListener?.()
   })
 
@@ -417,6 +610,7 @@ export function useEmbedBridge(channelId: Ref<string>) {
     sessionId,
     sessionSig,
     visitorId,
+    isVisitorBound,
     loadError,
     awaitingToken,
     bootstrapping,
