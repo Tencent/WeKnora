@@ -19,8 +19,9 @@ import (
 // knowledgesTestDDL mirrors the columns of `knowledges` that
 // SetFinalizing / FinalizeSubtask / UpdateKnowledge actually read or write.
 // We inline the DDL (instead of AutoMigrate) so the schema is explicit,
-// and we include pending_subtasks_count from migration 000056 plus the
-// processing/finalizing/completed columns the helpers care about.
+// and we include pending_subtasks_count from migration 000056, the
+// parse_cache_* columns from 000139, plus the processing/finalizing/completed
+// columns the helpers care about.
 const knowledgesTestDDL = `
 CREATE TABLE IF NOT EXISTS knowledges (
     profile TEXT,
@@ -40,6 +41,8 @@ CREATE TABLE IF NOT EXISTS knowledges (
     file_size BIGINT,
     file_path TEXT,
     file_hash VARCHAR(64),
+    parse_cache_path VARCHAR(2048) NOT NULL DEFAULT '',
+    parse_cache_fingerprint VARCHAR(64) NOT NULL DEFAULT '',
     storage_size BIGINT NOT NULL DEFAULT 0,
     metadata TEXT,
     tag_id VARCHAR(36),

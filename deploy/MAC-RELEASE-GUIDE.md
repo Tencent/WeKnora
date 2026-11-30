@@ -80,8 +80,8 @@ git config --get core.hooksPath        # 读回：scripts/git-hooks
 
 关于钩子，四件事别弄混：
 
-1. CI 钩子源码在 `scripts/git-hooks/`（tracked）。不要把其中单个文件复制或 symlink 到 `.git/hooks/`——pre-commit/pre-push 用 `dirname "$0"/../..` 算 ROOT，换位置就 `source` 不到 `common.sh`。`deploy/git-hooks/pre-push` 是另一份独立的远端保护脚本。
-2. `scripts/git-hooks/pre-push` 先拦截 `upstream` 与含 `Tencent/WeKnora` 的 URL，再做 gofmt / vet / test / build。不要把 `deploy/git-hooks/pre-push` 另装到 `.git/hooks/`：启用 `core.hooksPath` 后 Git 不会调用它。
+1. CI 钩子源码在 `scripts/git-hooks/`（tracked）。不要把其中单个文件复制或 symlink 到 `.git/hooks/`——pre-commit/pre-push 用 `dirname "$0"/../..` 算 ROOT，换位置就 `source` 不到 `common.sh`。
+2. `scripts/git-hooks/pre-push` 先拦截 `upstream` 与含 `Tencent/WeKnora` 的 URL，再按本次推送范围做 gofmt / vet / test / build。
 3. **本仓库不使用 WFGameAI 的文档守卫**（用户裁定 2026-11-30）。禁止运行 `doc_dedup_guard.py init` 或 `write`。本机 `~/.zshenv` 会在 `cd` 时自动执行 `init`；仓库根的空文件 `.no-doc-guard` 是它的退出开关，clone 后必须创建且禁止删除。唯一的本地钩子是 `scripts/git-hooks/`。
 4. **验证钩子看行为不看值**：`git commit --allow-empty -m probe` 后首行必须是 `→ pre-commit`；若是 `[ssot] OK` 说明跑的是文档守卫。
 

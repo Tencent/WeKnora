@@ -86,7 +86,7 @@ git config core.autocrlf input && git rm --cached -r . && git reset --hard
 | `main` | 只有同步脚本 | 官方 `Tencent/WeKnora` 的纯净镜像 | 只允许 ff-only，禁止任何本地 commit |
 | `dev` | 你 | 唯一开发线，全部二开提交 | `git push origin dev`，正常无需 force |
 
-官方仓库**不是** remote；`git remote -v` 只应出现 `origin` = fork。防误推有两层：① 根本没配 Tencent remote；② `scripts/git-hooks/pre-push` 会拒绝 `upstream` 和任何含 `Tencent/WeKnora` 的 URL。`deploy/git-hooks/pre-push` 仅保留为历史副本。
+官方仓库**不是** remote；`git remote -v` 只应出现 `origin` = fork。防误推有两层：① 根本没配 Tencent remote；② `scripts/git-hooks/pre-push` 会拒绝 `upstream` 和任何含 `Tencent/WeKnora` 的 URL。
 
 ### 日常（99% 的时间）
 
@@ -122,7 +122,7 @@ git push origin dev
 - pre-commit：空白字符 / gofmt 自动修 / 已装则跑 golangci-lint
 - pre-push：仅对**本次推送的提交**（`remote_sha..local_sha`）执行 gofmt、`go vet` / `go test` / `go build` 与前端检查；纯文档提交不会触发 Go 全量测试
 - 装法：`./scripts/install-git-hooks.sh`（= `git config core.hooksPath scripts/git-hooks`，并自动创建 `.no-doc-guard`）；`SKIP_HOOKS=1` 仅供紧急情况整体跳过，无"只跳测试"开关
-- pre-push 先拦截 `upstream` 和 URL 含 `Tencent/WeKnora` 的推送，再执行 gofmt / `go vet` / `go test` / `go build`。`deploy/git-hooks/pre-push` 是历史副本；`core.hooksPath=scripts/git-hooks` 时不要部署到 `.git/hooks/`，Git 不会调用它。
+- pre-push 先拦截 `upstream` 和 URL 含 `Tencent/WeKnora` 的推送，再按本次推送范围（`remote_sha..local_sha`）执行 gofmt / `go vet` / `go test` / `go build`。
 - `scripts/test-git-hooks.sh` 由 CI（`.github/workflows/app.yml`）执行；本机改钩子后手动跑一遍
 
 **不要部署 WFGameAI 的文档守卫到本仓库**（用户裁定 2026-11-30）。`scripts/doc_dedup_guard.py` 曾随 `46e5179fe` 混入。根因已核实：本机 `~/.zshenv` 的 `chpwd` 钩子会在进入仓库时执行 `~/.local/bin/doc_dedup_guard.py init`，从而复制脚本、重建 `.githooks/` 并把 `core.hooksPath` 改回 `.githooks`。
@@ -372,7 +372,6 @@ docker compose up -d app
 | `deploy/devstack/**` | 独立测试栈（上游无此目录） |
 | `config/builtin_models.yaml` | 声明 Embedding/Rerank，不含 gpt-4o-mini |
 | `.github/workflows/build-fork-image.yml` | fork 专用 CI（ghcr + amd64） |
-| `deploy/git-hooks/pre-push` | 防误推规则的历史副本；生效实现已并入 `scripts/git-hooks/pre-push`，不要另装到 `.git/hooks/` |
 | `deploy/TODO.md` | 二开技术债清单（如索引版本化：reparse 期间旧索引保持可检索） |
 | `deploy/UPGRADE-RUNBOOK-v0.9.1.html` | 上游升级到 v0.9.1 的操作手册 |
 | `deploy/devstack/rechunk-test.sh` | 重切 chunk_size 的 A/B 验证脚本（对比块数与召回） |
