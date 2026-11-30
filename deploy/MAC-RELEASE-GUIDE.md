@@ -18,6 +18,40 @@
 - Apple Silicon 不要本地 pull/run 生产镜像：CI 只出 `linux/amd64`（`.github/workflows/build-fork-image.yml` 的 `platforms`）。
 - **Mac shell 通常带代理**（Clash：`http_proxy` / `https_proxy` / `all_proxy` = `127.0.0.1:7890`）。所有打 `172.20.19.101` 的 `curl` **一律加 `--noproxy '*'`**，否则拿到的是代理的 502 / 000，不是目标机器的响应。`127.0.0.1` 不受影响。
 
+## 每天进入开发状态（2 分钟自检，全部通过再动手）
+
+```bash
+cd ~/GitHub/WeKnora && git switch dev && git pull --ff-only origin dev
+
+# 1. 测试栈 6 个容器都在（wktc-* 5 个 + WeKnora-docreader，后者属生产 compose 项目但被测试栈依赖）
+docker ps --format '{{.Names}}\t{{.Status}}' | grep -E "wktc|WeKnora-docreader"
+#    缺 docreader → cd ~/.local/share/wfgameai-weknora && docker compose up -d docreader && cd - && bash deploy/devstack/devstack.sh restart tc-app
+#    缺 wktc-*   → bash deploy/devstack/devstack.sh up
+
+# 2. 后端 / 前端活着
+curl --noproxy '*' -s http://127.0.0.1:8091/health                      # {"status":"ok"}
+curl --noproxy '*' -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:5174/   # 200
+
+# 3. 热重载循环在跑（应有 dev-run.sh 和 /tmp/air/WeKnora 两行）
+docker exec wktc-app sh -c 'ps -o pid,args | grep -E "dev-run|/tmp/air/WeKnora" | grep -v grep'
+
+# 4. 钩子行为 = CI 同款（看输出，不看 hooksPath 的值）
+git commit --allow-empty -m "chore(hook-probe)" 2>&1 | head -3   # 期望首行 "→ pre-commit"
+git reset --soft HEAD~1
+#    若首行是 "[ssot] OK" → hooksPath 已漂移，执行：./scripts/install-git-hooks.sh
+```
+
+然后：
+
+- **改后端**：编辑 `internal/` `cmd/` 下 `.go` → 保存 → 等 30-90s（冷编译更久）→ `docker logs --since 2m wktc-app 2>&1 | grep dev-run` 看到 `restarted pid=` 即生效。编译失败时旧进程继续服务，日志有 `build failed`，不会把服务打死。
+- **改前端**：编辑 `frontend/src/` → vite 1s 轮询自动生效，浏览器 `http://127.0.0.1:5174/` 直接刷新。
+- **改了非 `.go`**（`config/`、`migrations/`、compose、`.env.devstack`）：热重载**不触发**，手动 `bash deploy/devstack/devstack.sh reload`（改了 compose 定义用 `up -d` 重建容器）。
+- **端口**：后端 `:8091`、前端 `:5174`（以 `deploy/devstack/.env.devstack` 的 `DEVSTACK_APP_PORT` 为准）。
+- **测试库**：`wktc-postgres`（容器内 5432，`devpass`），和生产库完全隔离，随便写。
+- **验证接口**：需要鉴权的 API 用 `admin@dev.com`（devstack bootstrap 的 system admin，密码是你自己注册时设的）。
+
+第一次进入开发状态时参考的前置：钩子已装（第 1 步）、docreader 已拉起（2026-11-27 实测 `Connected to docreader in 5.6ms`）、热重载实测改 `.go` 后 48-71s 完成 `restarted`。
+
 ## 第 0 步：前置验证（任一失败 → 先解决，不要继续）
 
 ```bash
@@ -43,11 +77,12 @@ export REPO=$(pwd)
 git config --get core.hooksPath        # 读回：scripts/git-hooks
 ```
 
-关于钩子，三件事别弄混：
+关于钩子，四件事别弄混：
 
-1. 钩子在 `scripts/git-hooks/`（tracked）。**`deploy/git-hooks/` 不存在**，不要 `cp` 单个文件到 `.git/hooks/`——pre-push 第 9 行 `source "$ROOT/scripts/git-hooks/common.sh"` 靠的是仓库内相对路径，单独拷一份会找不到。
+1. 钩子源码在 `scripts/git-hooks/`（tracked）。**`deploy/git-hooks/` 不存在**，不要 `cp` 单个文件到 `.git/hooks/`，也不要 symlink——pre-commit/pre-push 用 `dirname "$0"/../..` 算 ROOT，换位置就 `source` 不到 `common.sh`。
 2. **pre-push 不校验远端**（只做 gofmt / vet / test / build）。「推错仓库」没有任何钩子会拦，防线是 `git remote -v` 只有 `origin` = fork。
-3. `core.hooksPath` 只能指向一个目录。若本机之前跑过 WFGameAI 的 `doc_dedup_guard.py init`（它会把 hooksPath 指到 `.githooks`），这一步会把它顶掉；想换回去就重跑那条 init。详见 `DEV-WORKFLOW.md` §1「Git hooks」。
+3. **本机 hooksPath 会漂移**：有进程会不定期对本仓库执行 `doc_dedup_guard.py init` 的效果——把 `.githooks/pre-commit` 覆盖回 WFGameAI 文档守卫、并把 `core.hooksPath` 改成 `.githooks`（2026-11-27~30 实测 7+ 次，指纹：`.githooks/pre-commit` 变为 7124 字节、与 `scripts/doc_dedup_guard.py` 的 `_HOOK_TEMPLATE` 一致；`pre-push` 不受影响）。写入进程**未定位**——已排除：两个 Codex hook（agent-studio / codegraph_worktree，用真实 tool_input 测过不写 config）、VS Code、launchd/cron/supervisor、守卫自身（`cmd_ssot`/`cmd_gate` 函数体不写 config，只有 `cmd_init` 写）、双 git 版本差异、并行 agent（bus 无活动）。受控实验不复现，只在真实操作间歇发生。**后果**：漂移后本地 pre-commit 变成文档守卫、pre-push 不存在——不会拦错东西，只是失去 CI 同款检查。**处置**：每次开发前跑第 4 条探针；若首行是 `[ssot] OK`，重跑 `./scripts/install-git-hooks.sh` 即可（幂等、秒级）。不要试图用转发壳对抗，会被同样覆盖。
+4. **验证钩子看行为不看值**：`git commit --allow-empty -m probe` 后首行必须是 `→ pre-commit`；若是 `[ssot] OK` 说明跑的是文档守卫。
 
 脚本若报 `^M`：`sed -i '' 's/\r$//' deploy/devstack/*.sh scripts/git-hooks/*`。
 本地开发 / 验证按 `deploy/DEV-WORKFLOW.md` 流程 B（`make dev-start` + `make dev-app` + `make dev-frontend`，或直接用已有的 wktc 测试栈，见流程 A）；**不要用生产库做写操作**。

@@ -126,6 +126,7 @@ git push origin dev
 
 - 推 `dev` 前想要 CI 同款检查 → 装第一套。`SKIP_HOOKS=1` 跳过一次，`HOOK_SKIP_TEST=1` 只跳 pre-push 的测试。
 - 两套不能同时生效：装第二套会把第一套顶掉（`core.hooksPath` 被改写），要换回来就重跑对应安装命令。
+- **Mac 本机的特殊情况**：有未定位进程会不定期执行 `doc_dedup_guard.py init` 的效果（覆盖 `.githooks/pre-commit` + 把 hooksPath 改回 `.githooks`，2026-11-27~30 实测 7+ 次，写入者未定位）。后果是失去 CI 同款 pre-commit/pre-push，不会拦错。处置：开发前用空提交探针看首行是否 `→ pre-commit`，漂移了就重跑 `./scripts/install-git-hooks.sh`。
 - **`scripts/git-hooks/pre-push` 不校验远端**。别指望它拦「推错仓库」。
 - `scripts/test-git-hooks.sh` 由 CI（`.github/workflows/app.yml`）执行；本机改钩子后手动跑一遍。
 
