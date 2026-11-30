@@ -400,8 +400,6 @@ async function renderMarkdown(blob: Blob) {
   const generation = ++markdownImageGeneration;
   revokeMarkdownImageUrls();
   const previewOptions = {
-    // 预览工具栏已经显示文件名；正文第一行的同名 H1 属于重复标题。
-    titles: [props.fileName],
     renderMermaid: true,
   };
   // Relative images stay on a data URI unless a sibling file replaces them.

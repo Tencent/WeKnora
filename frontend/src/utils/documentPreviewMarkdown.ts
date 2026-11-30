@@ -4,7 +4,6 @@ import markedKatex from 'marked-katex-extension'
 
 import { domPurifyAllowedUriRegexp } from './markdownDomPurify.ts'
 import { literalSingleTildeExtension } from './markedLiteralTilde.ts'
-import { stripDuplicateLeadingH1 } from './markdownTitleDedupe.ts'
 import { escapeHTML, safeMarkdownToHTML, sanitizeDocumentPreviewHTML } from './security.ts'
 
 const PREVIEW_IMAGE_ATTRIBUTES = 'loading="lazy" decoding="async" fetchpriority="low"'
@@ -70,12 +69,6 @@ function preprocessMathDelimiters(rawText: string): string {
 }
 
 export interface DocumentPreviewMarkdownOptions {
-  /**
-   * Names already shown by the surrounding UI (drawer header, preview
-   * toolbar). A leading level-1 heading that normalizes to one of them is
-   * dropped so the document title is not rendered twice.
-   */
-  titles?: Array<string | null | undefined>
   renderMermaid?: boolean
 }
 
@@ -84,12 +77,7 @@ export function renderDocumentPreviewMarkdown(
   sanitize: (html: string) => string = sanitizeDocumentPreviewHTML,
   options: DocumentPreviewMarkdownOptions = {},
 ): string {
-  // Strip the duplicated heading before delimiter preprocessing so the
-  // comparison sees the original text (math delimiters stay untouched).
-  const deduped = options.titles?.length
-    ? stripDuplicateLeadingH1(markdown, options.titles)
-    : markdown
-  const mathSafe = preprocessMathDelimiters(deduped)
+  const mathSafe = preprocessMathDelimiters(markdown)
   const markedOptions = options.renderMermaid ? { renderer: mermaidPreviewRenderer } : undefined
   return sanitize(previewMarked.parse(safeMarkdownToHTML(mathSafe), markedOptions) as string)
 }

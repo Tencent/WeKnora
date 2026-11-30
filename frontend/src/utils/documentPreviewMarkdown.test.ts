@@ -7,6 +7,16 @@ import {
 } from './documentPreviewMarkdown.ts'
 import { applyDocumentPreviewImageAttributes } from './security.ts'
 
+test('preview Markdown renders the source H1 before the document body', () => {
+  const html = renderDocumentPreviewMarkdown(
+    '# 安装指南\n\n安装步骤。',
+    value => value,
+    { renderMermaid: true },
+  )
+
+  assert.match(html, /^<h1>安装指南<\/h1>\s*<p>安装步骤。<\/p>/)
+})
+
 test('preview Markdown keeps native lazy image attributes', () => {
   const html = renderDocumentPreviewMarkdown('![test](https://example.com/test.png)', value => value)
 
