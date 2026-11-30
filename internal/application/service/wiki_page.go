@@ -131,6 +131,19 @@ func (s *wikiPageService) prepareWikiPageForCreate(ctx context.Context, page *ty
 	if page.KnowledgeBaseID == "" {
 		return errors.New("knowledge_base_id is required")
 	}
+	if page.TenantID == 0 {
+		if s.kbService == nil {
+			return errors.New("knowledge base service is required to resolve tenant")
+		}
+		kb, err := s.kbService.GetKnowledgeBaseByIDOnly(ctx, page.KnowledgeBaseID)
+		if err != nil {
+			return fmt.Errorf("get knowledge base: %w", err)
+		}
+		if kb == nil {
+			return errors.New("knowledge base not found")
+		}
+		page.TenantID = kb.TenantID
+	}
 	if page.Status == "" {
 		page.Status = types.WikiPageStatusPublished
 	}
