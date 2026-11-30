@@ -13,8 +13,30 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/models/chat"
 	"github.com/Tencent/WeKnora/internal/models/physicalcall"
+	modelruntime "github.com/Tencent/WeKnora/internal/models/runtime"
 	"github.com/Tencent/WeKnora/internal/types"
 )
+
+func TestWikiPhysicalModelFingerprintTracksEffectiveRuntime(t *testing.T) {
+	before := modelruntime.SnapshotCurrent()
+	t.Cleanup(func() { modelruntime.RestoreSnapshot(before) })
+	model := &types.Model{ID: "synthetic-runtime-model", TenantID: 1, Name: "gpt-4o-mini", Source: types.ModelSourceRemote, Type: types.ModelTypeKnowledgeQA, Parameters: types.ModelParameters{Provider: "openai", APIKey: "synthetic-only"}}
+	original := physicalModelFingerprint(model)
+	if len(original) != 64 {
+		t.Fatal("effective configuration fingerprint missing")
+	}
+	if err := modelruntime.Reload([]byte(`{"providers":{"openai":{"headers":{"X-Deployment":"changed-synthetic-generation"}}}}`), ""); err != nil {
+		t.Fatal(err)
+	}
+	changed := physicalModelFingerprint(model)
+	if len(changed) != 64 || original == changed {
+		t.Fatal("runtime-only configuration changes must invalidate a saved model result")
+	}
+	modelruntime.RestoreSnapshot(before)
+	if physicalModelFingerprint(model) != original {
+		t.Fatal("restoring the exact effective configuration must restore its identity")
+	}
+}
 
 type physicalRecorderFixture struct {
 	mu     sync.Mutex
@@ -25,6 +47,7 @@ type physicalRecorderFixture struct {
 func (r *physicalRecorderFixture) RequestWritten(context.Context, string, time.Time, string) error {
 	return nil
 }
+
 func (r *physicalRecorderFixture) ResponseHeaders(context.Context, physicalcall.Headers) error {
 	return nil
 }

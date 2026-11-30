@@ -751,7 +751,7 @@ func (s *modelService) GetChatModel(ctx context.Context, modelId string) (chat.C
 		return nil, err
 	}
 
-	var result chat.Chat = &usageRecordingChat{inner: chatModel, recorder: s.usageAnalytics, modelID: model.ID, modelType: string(model.Type), physicalRecorder: s.physicalRecorder, modelFingerprint: physicalModelFingerprint(model)}
+	var result chat.Chat = &usageRecordingChat{inner: chatModel, recorder: s.usageAnalytics, modelID: model.ID, modelType: string(model.Type), physicalRecorder: s.physicalRecorder, modelFingerprint: physicalModelFingerprintWithCredentials(model, appID, appSecret)}
 	if gate, ok := s.repo.(legacyModelInputGate); ok {
 		result = &legacyGuardedChat{inner: result, gate: gate, tenant: tenantID}
 	}

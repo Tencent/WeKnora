@@ -99,7 +99,15 @@ func (s *wikiIngestService) beginWikiPageCheckpoint(ctx context.Context, model c
 		return nil, nil, repository.ErrWikiCheckpointUnavailable
 	}
 	fresh, err := s.modelService.GetModelByID(ctx, model.GetModelID())
-	if err != nil || fresh == nil || fresh.DeletedAt.Valid || physicalModelFingerprint(fresh) != fingerprint {
+	if err != nil || fresh == nil || fresh.DeletedAt.Valid {
+		return nil, nil, repository.ErrWikiMCPInputsChanged
+	}
+	freshFingerprint := physicalModelFingerprint(fresh)
+	if service, ok := s.modelService.(*modelService); ok {
+		appID, appSecret := service.resolveWeKnoraCloudCredentials(ctx, &fresh.Parameters)
+		freshFingerprint = physicalModelFingerprintWithCredentials(fresh, appID, appSecret)
+	}
+	if freshFingerprint != fingerprint {
 		return nil, nil, repository.ErrWikiMCPInputsChanged
 	}
 	clean, err := checkedWikiCheckpointMessages(ctx, model, messages, opts)

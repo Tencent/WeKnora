@@ -9,7 +9,10 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/agent"
 	"github.com/Tencent/WeKnora/internal/application/repository"
+	"github.com/Tencent/WeKnora/internal/models/api"
+	"github.com/Tencent/WeKnora/internal/models/chat"
 	"github.com/Tencent/WeKnora/internal/models/physicalcall"
+	modelruntime "github.com/Tencent/WeKnora/internal/models/runtime"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/hibiken/asynq"
 )
@@ -25,7 +28,40 @@ func physicalDigest(value any) string {
 	return hex.EncodeToString(h[:])
 }
 
-func physicalModelFingerprint(model *types.Model) string { return physicalDigest(model) }
+func physicalModelFingerprint(model *types.Model) string {
+	if model == nil {
+		return ""
+	}
+	return physicalModelFingerprintWithCredentials(model, model.Parameters.AppID, model.Parameters.AppSecret)
+}
+
+// Bind the effective protocol/catalog/endpoint as well as the database row.
+// Deployment-level defaults can change without a model-row update. Credentials
+// participate only in this one-way digest; they never become ledger metadata.
+func physicalModelFingerprintWithCredentials(model *types.Model, appID, appSecret string) string {
+	if model == nil {
+		return ""
+	}
+	resolved, err := chat.Resolve(chat.ConfigFromModel(model, appID, appSecret))
+	if err != nil || resolved == nil || resolved.Vendor == nil {
+		return ""
+	}
+	endpoint, err := resolved.Endpoint(types.ModelTypeKnowledgeQA, modelruntime.Connection{ModelID: model.ID, Credentials: api.Credentials{APIKey: model.Parameters.APIKey, AppID: appID, AppSecret: appSecret}, Headers: model.Parameters.CustomHeaders, Extra: model.Parameters.ExtraConfig})
+	if err != nil {
+		return ""
+	}
+	effectiveKey := model.Parameters.APIKey
+	if effectiveKey == "" {
+		effectiveKey = resolved.Vendor.DefaultAPIKey
+	}
+	return physicalDigest([]any{
+		"wiki-effective-model-v2", model, appID, appSecret, effectiveKey,
+		resolved.Vendor.ID, resolved.Vendor.AuthStyleFor(resolved.API), resolved.Spec, resolved.API,
+		resolved.RemoteModel, resolved.ThinkingLevels, resolved.OpenAICompletions, resolved.OpenAIResponses,
+		resolved.AnthropicMessages, resolved.GoogleGenerativeAI,
+		endpoint.BaseURL, endpoint.URL, endpoint.Query, endpoint.Model, endpoint.Headers,
+	})
+}
 
 func withWikiPhysicalOperation(ctx context.Context, purpose, kb string, stable, documents []string) context.Context {
 	if !wikiPhysicalCallsEnabled() {
