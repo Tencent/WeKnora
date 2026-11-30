@@ -394,11 +394,11 @@ func (h *KnowledgeHandler) CreateKnowledgeFromFile(c *gin.Context) {
 	if raw, exists := c.GetPostForm("custom_metadata"); exists {
 		parsed, parseErr := types.ParseCustomMetadata([]byte(raw))
 		if parseErr != nil {
-			c.Error(errors.NewBadRequestError("Invalid custom_metadata").WithDetails(parseErr.Error()))
+			_ = c.Error(errors.NewBadRequestError("Invalid custom_metadata").WithDetails(parseErr.Error()))
 			return
 		}
 		if parsed == nil {
-			c.Error(errors.NewBadRequestError("custom_metadata must be a JSON object"))
+			_ = c.Error(errors.NewBadRequestError("custom_metadata must be a JSON object"))
 			return
 		}
 		customMetadata = types.JSON(raw)
@@ -457,10 +457,13 @@ func (h *KnowledgeHandler) CreateKnowledgeFromFile(c *gin.Context) {
 	var knowledge *types.Knowledge
 	if customMetadata != nil {
 		knowledge, err = h.kgService.CreateKnowledgeFromFileWithCustomMetadata(
-			ctx, kbID, file, metadata, customMetadata, enableMultimodel, customFileName, tagIDs, channel, processOverrides,
+			ctx, kbID, file, metadata, customMetadata, enableMultimodel,
+			customFileName, tagIDs, channel, processOverrides,
 		)
 	} else {
-		knowledge, err = h.kgService.CreateKnowledgeFromFile(ctx, kbID, file, metadata, enableMultimodel, customFileName, tagIDs, channel, processOverrides)
+		knowledge, err = h.kgService.CreateKnowledgeFromFile(
+			ctx, kbID, file, metadata, enableMultimodel, customFileName, tagIDs, channel, processOverrides,
+		)
 	}
 	// Check for duplicate knowledge error
 	if err != nil {
