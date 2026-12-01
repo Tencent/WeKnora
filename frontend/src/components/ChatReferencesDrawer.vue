@@ -777,7 +777,7 @@ watch(visible, (open) => {
   background: rgba(255, 213, 0, 0.35);
   color: inherit;
   padding: 0 1px;
-  border-radius: 2px;
+  border-radius: var(--app-radius-xs);
   font-weight: 500;
 }
 
