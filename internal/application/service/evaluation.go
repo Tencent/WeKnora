@@ -323,26 +323,33 @@ func (e *EvaluationService) Evaluation(ctx context.Context,
 		logger.Infof(newCtx, "Background evaluation started for task ID: %s", taskID)
 
 		// Update task status to running
-		e.evaluationMemoryStorage.update(taskID, func(stored *types.EvaluationDetail) {
+		if err := e.evaluationMemoryStorage.update(taskID, func(stored *types.EvaluationDetail) {
 			stored.Task.Status = types.EvaluationStatueRunning
-		})
+		}); err != nil {
+			logger.Errorf(newCtx, "Cannot mark evaluation running: %v", err)
+			return
+		}
 		logger.Info(newCtx, "Evaluation task status set to running")
 
 		// Execute actual evaluation
 		if err := e.EvalDataset(newCtx, detail, knowledgeBaseID); err != nil {
-			e.evaluationMemoryStorage.update(taskID, func(stored *types.EvaluationDetail) {
+			if statusErr := e.evaluationMemoryStorage.update(taskID, func(stored *types.EvaluationDetail) {
 				stored.Task.Status = types.EvaluationStatueFailed
 				stored.Task.ErrMsg = err.Error()
-			})
+			}); statusErr != nil {
+				logger.Errorf(newCtx, "Cannot persist evaluation failure: %v", statusErr)
+			}
 			logger.Errorf(newCtx, "Evaluation task failed: %v, task ID: %s", err, taskID)
 			return
 		}
 
 		// Mark task as completed successfully
 		logger.Infof(newCtx, "Evaluation task completed successfully, task ID: %s", taskID)
-		e.evaluationMemoryStorage.update(taskID, func(stored *types.EvaluationDetail) {
+		if err := e.evaluationMemoryStorage.update(taskID, func(stored *types.EvaluationDetail) {
 			stored.Task.Status = types.EvaluationStatueSuccess
-		})
+		}); err != nil {
+			logger.Errorf(newCtx, "Cannot mark evaluation complete: %v", err)
+		}
 	}()
 
 	logger.Infof(ctx, "Evaluation task created successfully, task ID: %s", taskID)
