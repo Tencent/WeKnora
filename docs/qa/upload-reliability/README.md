@@ -13,7 +13,7 @@
 
 当前 main 的页面刷新事件、分页重置、列表请求代际检查已存在。真实浏览器在可控 API 下验证了首个成功文件触发刷新、混合失败批次最终刷新和文件列表自动更新，未增加定时刷新。不能仅凭源码或该验证推断生产部署已包含面板。
 
-实现保留原始选择及相对路径，将全部预检拒绝传入确认框并以 skipped 留在任务中；全拒绝批次也可查看和留存。明确显示 queued、uploading、saving、parsing、ready、upload_failed、parse_failed、duplicate 和 cancelled，分别计数。进度继续使用现有 Axios HTTP 字节回调，没有定时伪造进度。面板挂载到 body，关闭及成功自动行为改为折叠，另提供主动清空成功任务；保留最近 20 个已成功批次及所有异常批次。
+实现保留原始选择及相对路径，将全部预检拒绝传入确认框并以 skipped 留在任务中；全拒绝批次也可查看和留存。明确显示 queued、uploading、saving、parsing、ready、upload_failed、parse_failed、duplicate 和 cancelled，分别计数；uploading 不再包含 saving。用户在确认框中移除的原始文件以 cancelled 留在已确认批次中，并保留其原始重试配置。进度继续使用现有 Axios HTTP 字节回调，没有定时伪造进度。面板挂载到 body，关闭及成功自动行为改为折叠，另提供主动清空成功任务；保留最近 20 个已成功批次及所有异常批次。
 
 历史目前只保留在当前页面会话的内存中，跨知识库路由继续执行；账号或租户变化会清理。评估后不引入 sessionStorage：刷新页面后不能恢复未完成上传，也不会误把丢失 File 对象的任务显示为可重试；服务端批次审计不属于此次必要修复。
 

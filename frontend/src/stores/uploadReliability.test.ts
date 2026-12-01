@@ -70,6 +70,35 @@ test('an explicitly empty engine list never falls back to a whitelist', () => {
   assert.equal(filterUploadFiles([file(0)], { supportedFileTypes: [] }).validFiles.length, 0)
 })
 
+test('saving and uploading have distinct counts while both occupy a request slot', () => {
+  const base = { id: 'a', batchId: 'batch', name: 'a.txt', relativePath: '', size: 100, transfer: 'uploading' as const }
+  const summary = summarizeItems([{ ...base, loaded: 100 }, { ...base, id: 'b', loaded: 50 }])
+  assert.equal(summary.saving, 1)
+  assert.equal(summary.uploading, 1)
+  assert.equal(summary.stage, 'uploading')
+})
+
+test('files removed in confirmation remain cancelled and retain their retry payload', async () => {
+  const sent: string[] = []
+  const tasks = createUploadTasks({
+    upload: async (actualBatch, payload) => {
+      assert.equal(actualBatch.targetFolder, batch.targetFolder)
+      assert.deepEqual(actualBatch.tagIds, batch.tagIds)
+      assert.deepEqual(actualBatch.processConfig, batch.processConfig)
+      sent.push(payload.fileName!)
+      return { success: true, data: { id: payload.file.name, parse_status: 'completed' } }
+    },
+    queryStatus: async () => [], emitListRefresh: () => {}, owner: [], timers,
+  })
+  tasks.enqueue({ ...batch, uploads: [{ file: file(0), fileName: 'destination/0.txt' }], cancelledUploads: [{ file: file(1), fileName: 'destination/1.txt' }] })
+  await flush()
+  assert.equal(tasks.summary.value.total, 2)
+  assert.equal(tasks.summary.value.cancelled, 1)
+  assert.deepEqual(sent, ['destination/0.txt'])
+  await tasks.retryItem(tasks.items.find(item => item.transfer === 'cancelled')!.id)
+  assert.deepEqual(sent, ['destination/0.txt', 'destination/1.txt'])
+})
+
 test('parse failure returned directly by upload retains error and counts as uploaded', async () => {
   const items: UploadItem[] = []
   const queue = createUploadQueue(items, [], {

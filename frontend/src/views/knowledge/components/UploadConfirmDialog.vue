@@ -64,7 +64,7 @@
               </div>
 
               <div v-if="mode === 'file'" class="preflight-summary" role="status">
-                原始选择 {{ originalFiles.length }} · 可上传 {{ localFiles.length }} · 预检跳过 {{ rejectedFiles.length }}
+                原始选择 {{ originalFiles.length }} · 可上传 {{ localFiles.length }} · 预检跳过 {{ rejectedFiles.length }} · 已移除 {{ removedFiles.length }}
               </div>
               <div class="files-list-wrap">
                 <ul v-if="mode === 'file' && rejectedFiles.length" class="preflight-rejections">
@@ -792,6 +792,7 @@ const allModels = ref<any[]>([])
 const localFiles = ref<File[]>([])
 const rejectedFiles = ref<RejectedUploadFile[]>([])
 const originalFiles = ref<File[]>([])
+const removedFiles = computed(() => originalFiles.value.filter(file => !localFiles.value.includes(file) && !rejectedFiles.value.some(entry => entry.file === file)))
 const checkingOffice = ref(false)
 let officeCheckGeneration = 0
 watch(localFiles, async (files) => {
@@ -1588,7 +1589,7 @@ const handleConfirm = () => {
       mode: 'file',
       tagIds: [...selectedTagIds.value],
       files: [...localFiles.value],
-      preflight: { originalFiles: [...originalFiles.value], rejectedFiles: [...rejectedFiles.value] },
+      preflight: { originalFiles: [...originalFiles.value], rejectedFiles: [...rejectedFiles.value], cancelledFiles: [...removedFiles.value] },
       urls: [...localUrls.value],
       targetFolder: localTargetFolder.value,
     })

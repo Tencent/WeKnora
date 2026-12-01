@@ -3,6 +3,8 @@ import { isFileSizeOverLimit, MAX_FILE_SIZE_BYTES } from '../../../utils/uploadL
 
 export interface UploadPreflight {
   originalFiles: File[]
+  /** User-removed files retained as cancelled when the batch is confirmed. */
+  cancelledFiles?: File[]
   rejectedFiles: RejectedUploadFile[]
 }
 

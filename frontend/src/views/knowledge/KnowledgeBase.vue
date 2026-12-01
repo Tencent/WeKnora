@@ -1758,6 +1758,7 @@ const enqueueUploads = (
   files: File[],
   options: {
     rejectedFiles?: RejectedUploadFile[];
+    cancelledFiles?: File[];
     processConfig?: KnowledgeProcessOverrides;
     tagIds?: string[];
     /** Destination folder confirmed in the upload dialog; '' is the root. */
@@ -1765,7 +1766,7 @@ const enqueueUploads = (
   } = {},
 ) => {
   const targetKbId = kbId.value;
-  if (!targetKbId || (files.length === 0 && !options.rejectedFiles?.length)) return;
+  if (!targetKbId || (files.length === 0 && !options.rejectedFiles?.length && !options.cancelledFiles?.length)) return;
   const targetFolder = options.targetFolder || ROOT_FOLDER_PATH;
   uploadTasksStore.enqueue({
     kbId: targetKbId,
@@ -1774,6 +1775,7 @@ const enqueueUploads = (
     tagIds: options.tagIds,
     processConfig: options.processConfig,
     rejectedFiles: options.rejectedFiles,
+    cancelledUploads: options.cancelledFiles?.map(file => ({ file, fileName: buildUploadFileName(file, targetFolder) })),
     uploads: files.map(file => ({ file, fileName: buildUploadFileName(file, targetFolder) })),
   });
 };
@@ -1833,9 +1835,10 @@ const handleUploadConfirmResult = async (result: UploadConfirmResult) => {
   const processConfig = result.processConfig;
   const tagIds = result.tagIds || [];
 
-  if (files.length > 0 || result.preflight?.rejectedFiles.length) {
+  if (files.length > 0 || result.preflight?.rejectedFiles.length || result.preflight?.cancelledFiles?.length) {
     enqueueUploads(files, {
       rejectedFiles: result.preflight?.rejectedFiles,
+      cancelledFiles: result.preflight?.cancelledFiles,
       processConfig,
       tagIds,
       targetFolder: result.targetFolder || ROOT_FOLDER_PATH,

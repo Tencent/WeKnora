@@ -35,7 +35,7 @@ watch(visible, shown => {
 
 const issueCount = computed(() => summary.value.failed + summary.value.duplicate + summary.value.cancelled + summary.value.skipped)
 const isUploading = computed(() => summary.value.stage === 'uploading')
-const pendingTransfers = computed(() => summary.value.waiting + summary.value.uploading)
+const pendingTransfers = computed(() => summary.value.waiting + summary.value.uploading + summary.value.saving)
 const parseSettled = computed(() => summary.value.uploaded - summary.value.parsing)
 
 watch(issueCount, count => {
@@ -144,7 +144,7 @@ const legend = computed(() => {
   const s = summary.value
   return [
     { key: 'ready', label: t('uploadTasks.legend.ready'), count: s.ready },
-    { key: 'active', label: t('uploadTasks.legend.active'), count: s.uploading + s.parsing },
+    { key: 'active', label: t('uploadTasks.legend.active'), count: s.uploading + s.saving + s.parsing },
     { key: 'waiting', label: t('uploadTasks.legend.waiting'), count: s.waiting },
     { key: 'failed', label: '上传失败', count: s.upload_failed },
     { key: 'parse-failed', label: '解析失败', count: s.parse_failed },
@@ -293,7 +293,7 @@ onBeforeUnmount(() => {
       <div v-if="!collapsed" class="panel-body">
         <p class="panel-hint" data-testid="upload-statistics">
           原始选择 {{ summary.total }} · 可上传 {{ summary.eligible }} · 跳过 {{ summary.skipped }}<br>
-          当前并发 {{ summary.uploading }} / 3 · 排队 {{ summary.queued }} · 保存中 {{ summary.saving }}<br>
+          当前并发 {{ summary.uploading + summary.saving }} / 3 · 上传中 {{ summary.uploading }} · 排队 {{ summary.queued }} · 保存中 {{ summary.saving }}<br>
           已上传 {{ summary.uploaded }} · 解析中 {{ summary.parsing }} · 成功 {{ summary.ready }}<br>
           上传失败 {{ summary.upload_failed }} · 解析失败 {{ summary.parse_failed }} · 重复 {{ summary.duplicate }} · 取消 {{ summary.cancelled }}
         </p>

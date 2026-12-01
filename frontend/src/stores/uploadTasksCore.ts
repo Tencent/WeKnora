@@ -37,6 +37,7 @@ export interface EnqueueUploadsInput {
   tagIds?: string[]
   processConfig?: KnowledgeProcessOverrides
   rejectedFiles?: RejectedUploadFile[]
+  cancelledUploads?: UploadPayload[]
   uploads: UploadPayload[]
 }
 
@@ -80,7 +81,7 @@ export function createUploadTasks(deps: UploadTasksDeps) {
   })
 
   const enqueue = (input: EnqueueUploadsInput) => {
-    if (!input.kbId || (input.uploads.length === 0 && !input.rejectedFiles?.length)) return
+    if (!input.kbId || (input.uploads.length === 0 && !input.rejectedFiles?.length && !input.cancelledUploads?.length)) return
     // Keep the latest 20 successful batches and every batch with issues.
     queue.pruneFinished(20)
     queue.add({
@@ -89,7 +90,7 @@ export function createUploadTasks(deps: UploadTasksDeps) {
       targetFolder: input.targetFolder || '',
       tagIds: input.tagIds && input.tagIds.length > 0 ? [...input.tagIds] : undefined,
       processConfig: input.processConfig,
-    }, input.uploads, input.rejectedFiles)
+    }, input.uploads, input.rejectedFiles, input.cancelledUploads)
     visible.value = true
     collapsed.value = false
   }

@@ -184,7 +184,7 @@ export function createUploadQueue(items: UploadItem[], batches: UploadBatch[], d
     pump()
   }
 
-  const add = (batchInput: Omit<UploadBatch, 'id'>, uploads: UploadPayload[], rejectedFiles: RejectedUploadFile[] = []) => {
+  const add = (batchInput: Omit<UploadBatch, 'id'>, uploads: UploadPayload[], rejectedFiles: RejectedUploadFile[] = [], cancelledUploads: UploadPayload[] = []) => {
     const batch: UploadBatch = { ...batchInput, id: nextId('batch') }
     batches.push(batch)
     for (const upload of uploads) {
@@ -204,6 +204,12 @@ export function createUploadQueue(items: UploadItem[], batches: UploadBatch[], d
       items.push({ id: nextId('skip'), batchId: batch.id, name: entry.file.name,
         relativePath: entry.file.webkitRelativePath || '', size: entry.file.size, loaded: 0,
         transfer: 'skipped', skipReason: entry.reason, error: entry.message || uploadRejectLabels[entry.reason] })
+    }
+    for (const upload of cancelledUploads) {
+      const id = nextId('cancelled')
+      payloads.set(id, upload)
+      items.push({ id, batchId: batch.id, name: upload.file.name,
+        relativePath: upload.file.webkitRelativePath || '', size: upload.file.size, loaded: 0, transfer: 'cancelled' })
     }
     pump()
     return batch

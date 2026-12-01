@@ -101,7 +101,7 @@ export interface UploadSummary {
   upload_failed: number
   parse_failed: number
   waiting: number
-  /** Includes `saving`. */
+  /** Files whose request body is still being sent; excludes saving. */
   uploading: number
   parsing: number
   ready: number
@@ -161,10 +161,12 @@ export function summarizeItems(items: readonly UploadItem[]): UploadSummary {
         summary.waiting++
         break
       case 'uploading':
-      case 'saving':
-        if (phase === 'saving') summary.saving++
         summary.uploading++
         if (item.size > 0) inFlightUnits += Math.min(1, item.loaded / item.size)
+        break
+      case 'saving':
+        summary.saving++
+        inFlightUnits++
         break
       default:
         summary[phase]++
@@ -190,7 +192,7 @@ export function summarizeItems(items: readonly UploadItem[]): UploadSummary {
     if (item.transfer === 'failed') summary.retryable++
   }
 
-  if (summary.waiting + summary.uploading > 0) summary.stage = 'uploading'
+  if (summary.waiting + summary.uploading + summary.saving > 0) summary.stage = 'uploading'
   else if (summary.parsing > 0) summary.stage = 'parsing'
 
   const denominator = summary.total - summary.cancelled - summary.skipped
