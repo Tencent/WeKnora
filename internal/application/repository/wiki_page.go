@@ -608,11 +608,12 @@ const (
 		"WHEN json_type(CAST(source_refs AS TEXT)) = 'array' THEN CAST(source_refs AS TEXT) " +
 		"ELSE '[]' END"
 
-	// sqliteSourceRefKIDExpr extracts the knowledge ID from a source_refs entry
-	// ("kid" or "kid|title"), matching types.WikiSourceKnowledgeID.
-	sqliteSourceRefKIDExpr = "CASE " +
+	// sqliteSourceRefKIDExpr extracts the trimmed knowledge ID from a
+	// source_refs entry ("kid" or "kid|title"), matching
+	// types.WikiSourceKnowledgeID.
+	sqliteSourceRefKIDExpr = "trim(CASE " +
 		"WHEN instr(ref.value, '|') > 0 THEN substr(ref.value, 1, instr(ref.value, '|') - 1) " +
-		"ELSE ref.value END"
+		"ELSE ref.value END, ' ' || char(9) || char(10) || char(13))"
 )
 
 // wikiSourceRefsMatchPredicate builds a dialect-aware WHERE predicate matching
@@ -623,6 +624,7 @@ func (r *wikiPageRepository) wikiSourceRefsMatchPredicate(kids []string) (string
 	unique := make([]string, 0, len(kids))
 	seen := make(map[string]struct{}, len(kids))
 	for _, kid := range kids {
+		kid = strings.TrimSpace(kid)
 		if kid == "" {
 			continue
 		}
@@ -1019,7 +1021,7 @@ func (r *wikiPageRepository) ListSummariesByKnowledgeIDs(
 	// same content string.
 	kidSet := make(map[string]struct{}, len(kids))
 	for _, kid := range kids {
-		if kid != "" {
+		if kid = strings.TrimSpace(kid); kid != "" {
 			kidSet[kid] = struct{}{}
 		}
 	}

@@ -1250,8 +1250,12 @@ func TestListBySourceRefAndSlugs_MatchesBareAndTitledRefs(t *testing.T) {
 
 			wantSlugs := []string{bare.Slug, titled.Slug}
 			if backend == "sqlite" {
-				// Seed rows covering SQLite TEXT storage class, non-array JSON,
-				// and corrupted JSON so json_each() stays resilient.
+				// Seed rows covering padded refs, SQLite TEXT storage class,
+				// non-array JSON, and corrupted JSON so json_each() stays resilient.
+				padded := makeWikiPage(
+					kbID, "entity/padded", types.WikiPageTypeEntity, types.WikiPageStatusPublished,
+				)
+				padded.SourceRefs = types.StringArray{" " + targetKID + " |Padded Title"}
 				textRow := makeWikiPage(
 					kbID, "entity/text-stored", types.WikiPageTypeEntity, types.WikiPageStatusPublished,
 				)
@@ -1261,7 +1265,7 @@ func TestListBySourceRefAndSlugs_MatchesBareAndTitledRefs(t *testing.T) {
 				malformed := makeWikiPage(
 					kbID, "entity/malformed", types.WikiPageTypeEntity, types.WikiPageStatusPublished,
 				)
-				for _, p := range []*types.WikiPage{textRow, nonArray, malformed} {
+				for _, p := range []*types.WikiPage{padded, textRow, nonArray, malformed} {
 					require.NoError(t, db.Create(p).Error)
 				}
 				require.NoError(t, db.Exec(
@@ -1276,7 +1280,7 @@ func TestListBySourceRefAndSlugs_MatchesBareAndTitledRefs(t *testing.T) {
 					"UPDATE wiki_pages SET source_refs = ? WHERE id = ?",
 					`not-valid-json`, malformed.ID,
 				).Error)
-				wantSlugs = append(wantSlugs, textRow.Slug)
+				wantSlugs = append(wantSlugs, padded.Slug, textRow.Slug)
 			}
 
 			pages, err := repo.ListBySourceRef(ctx, kbID, targetKID)
@@ -1346,10 +1350,10 @@ func TestListSummariesByKnowledgeIDs_MatchesBareAndTitledRefs(t *testing.T) {
 			)
 
 			otherKB := makeWikiPage(
-				"kb-other", "summary/doc-1", types.WikiPageTypeSummary, types.WikiPageStatusPublished,
+				"kb-other", "summary/other-kb", types.WikiPageTypeSummary, types.WikiPageStatusPublished,
 			)
 			otherKB.Content = "other kb content"
-			otherKB.SourceRefs = types.StringArray{"doc-1"}
+			otherKB.SourceRefs = types.StringArray{"doc-other-kb|Other KB"}
 
 			for _, p := range []*types.WikiPage{
 				sumBare, sumTitled, sumArchived, entitySame, sumNull, sumSQLNull, otherKB,
@@ -1360,7 +1364,8 @@ func TestListSummariesByKnowledgeIDs_MatchesBareAndTitledRefs(t *testing.T) {
 
 			// Multi-ID lookup exercises the IN ? branch on SQLite and OR clauses on PostgreSQL.
 			got, err := repo.ListSummariesByKnowledgeIDs(
-				ctx, kbID, []string{"", "doc-1", "doc-2", "doc-1", "doc-archived", "doc-missing"},
+				ctx, kbID,
+				[]string{"", "doc-1", "doc-2", "doc-1", "doc-archived", "doc-other-kb", "doc-missing"},
 			)
 			require.NoError(t, err)
 			assert.Equal(t, map[string]string{
