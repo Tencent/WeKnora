@@ -46,6 +46,7 @@ jobs:
             -e COMMIT_ID="$GITHUB_SHA" \
             -e BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
             golang:1.26-bookworm bash -euc '
+              git config --global --add safe.directory /src
               go test ./internal/application/service -run "TestCreateKnowledgeFromFile|TestOrdinaryUploadParserFailureRetriesKeepTheBoundEpoch" -count=1
               make build-prod GO_BUILD_TAGS= BINARY_NAME=acceptance-backend/WeKnora
             '
