@@ -2774,7 +2774,7 @@ definitions:
       database:
         description: |-
           Database name used by engines that support database-level namespaces
-          (currently Milvus, Tencent VectorDB, and Doris).
+          (currently Milvus, Tencent VectorDB, Doris, and ClickHouse).
         type: string
       grpc_address:
         description: Weaviate
@@ -7740,6 +7740,7 @@ definitions:
     - milvus
     - weaviate
     - doris
+    - clickhouse
     - sqlite
     - tencent_vectordb
     - opensearch
@@ -7753,6 +7754,7 @@ definitions:
     - MilvusRetrieverEngineType
     - WeaviateRetrieverEngineType
     - DorisRetrieverEngineType
+    - ClickhouseRetrieverEngineType
     - SQLiteRetrieverEngineType
     - TencentVectorDBRetrieverEngineType
     - OpenSearchRetrieverEngineType
