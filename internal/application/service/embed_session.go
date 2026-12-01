@@ -25,8 +25,10 @@ const (
 )
 
 var (
+	// ErrEmbedSessionUnavailable is returned when Redis-backed embed session tokens cannot be issued or resolved.
 	ErrEmbedSessionUnavailable = errors.New("embed session tokens unavailable")
-	ErrEmbedVisitorInvalid     = errors.New("invalid embed visitor id")
+	// ErrEmbedVisitorInvalid is returned when a host-supplied visitor_id fails validation.
+	ErrEmbedVisitorInvalid = errors.New("invalid embed visitor id")
 )
 
 func generateEmbedSessionToken() (string, error) {

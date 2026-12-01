@@ -92,13 +92,13 @@ func (f *fakeEmbedChannelService) LookupEnabledChannel(
 }
 
 func (f *fakeEmbedChannelService) IssueSessionToken(
-	ctx context.Context, channelID, visitorID string,
+	_ context.Context, _, _ string,
 ) (string, int, error) {
 	return "ems_testtoken", 1800, nil
 }
 
 func (f *fakeEmbedChannelService) ResolveSessionToken(
-	ctx context.Context, token string,
+	_ context.Context, token string,
 ) (*types.EmbedSessionGrant, error) {
 	channelID, ok := f.sessions[token]
 	if !ok {
