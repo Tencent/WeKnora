@@ -30,6 +30,7 @@ func TestDocumentFailureContinuesAndRetriesAfterRestart(t *testing.T) {
 		"source_revision_content_conflict", "safe_staging_parser_semantic_row_too_large",
 		"safe_staging_invalid_xlsx_package",
 		"source_snapshot_changed",
+		"source_verification_unavailable",
 		"safe_staging_parser_timeout", "safe_staging_parser_busy",
 		"feishu_document_access_unavailable",
 	} {
