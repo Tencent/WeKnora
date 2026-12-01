@@ -29,20 +29,26 @@ jobs:
           path: |
             ${{ runner.temp }}/upload-go-mod
             ${{ runner.temp }}/upload-go-build
-          key: upload-bookworm-go126-${{ hashFiles('go.sum') }}
+            ${{ runner.temp }}/upload-cargo
+            ${{ runner.temp }}/upload-rustup
+            third_party/anydoc-go/target
+          key: upload-bookworm-go126-anydoc-${{ hashFiles('go.sum', 'third_party/anydoc-go/Cargo.toml', 'third_party/anydoc-go/Cargo.lock') }}
 
-      # Match the Debian runtime's libc. This acceptance binary uses the
-      # standard Go build without the optional anydoc tag; live PDF tests
-      # explicitly select the existing Python builtin parser.
+      # Match the Debian runtime and retain the default anydoc parser so the
+      # verified executable can be tested without reducing enterprise engines.
       - name: Test retry epochs and build isolated acceptance backend
         shell: bash
         run: |
-          mkdir -p acceptance-backend "$RUNNER_TEMP/upload-go-mod" "$RUNNER_TEMP/upload-go-build"
+          mkdir -p acceptance-backend "$RUNNER_TEMP/upload-go-mod" "$RUNNER_TEMP/upload-go-build" \
+            "$RUNNER_TEMP/upload-cargo" "$RUNNER_TEMP/upload-rustup"
           docker run --rm \
             -v "$GITHUB_WORKSPACE:/src" -w /src \
             -v "$RUNNER_TEMP/upload-go-mod:/go/pkg/mod" \
             -v "$RUNNER_TEMP/upload-go-build:/go-build" \
+            -v "$RUNNER_TEMP/upload-cargo:/usr/local/cargo" \
+            -v "$RUNNER_TEMP/upload-rustup:/usr/local/rustup" \
             -e GOCACHE=/go-build -e CGO_ENABLED=1 \
+            -e CARGO_HOME=/usr/local/cargo -e RUSTUP_HOME=/usr/local/rustup \
             -e COMMIT_ID="$GITHUB_SHA" \
             -e BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
             golang:1.26-bookworm bash -euc '
@@ -50,8 +56,11 @@ jobs:
               apt-get install -y --no-install-recommends git build-essential libsqlite3-dev curl
               git config --global --add safe.directory /src
               go run cmd/download/duckdb/duckdb.go
-              go test ./internal/application/service -run "TestCreateKnowledgeFromFile|TestOrdinaryUploadParserFailureRetriesKeepTheBoundEpoch" -count=1
-              make build-prod GO_BUILD_TAGS= BINARY_NAME=acceptance-backend/WeKnora
+              export PATH=/usr/local/cargo/bin:$PATH
+              curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+              bash scripts/build-anydoc-lib.sh
+              go test -tags anydoc ./internal/application/service -run "TestCreateKnowledgeFromFile|TestOrdinaryUploadParserFailureRetriesKeepTheBoundEpoch" -count=1
+              make build-prod GO_BUILD_TAGS=anydoc BINARY_NAME=acceptance-backend/WeKnora
             '
 
       - name: Record binary provenance
@@ -65,8 +74,8 @@ jobs:
               'source_tree': subprocess.check_output(['git', 'rev-parse', 'HEAD^{tree}'], text=True).strip(),
               'binary_sha256': hashlib.sha256(binary.read_bytes()).hexdigest(),
               'runtime': 'debian-bookworm-amd64',
-              'build_tags': [],
-              'intended_use': 'isolated_upload_acceptance',
+              'build_tags': ['anydoc'],
+              'intended_use': 'upload_acceptance_and_release_candidate',
           }
           pathlib.Path('acceptance-backend/provenance.json').write_text(json.dumps(proof, indent=2))
           print(json.dumps(proof))
