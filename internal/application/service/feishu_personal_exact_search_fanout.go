@@ -133,9 +133,10 @@ func mergeExactPublishedSearchResultsSelected(
 ) []*types.SearchResult {
 	limit = normalizedMatchCount(limit)
 	sort.SliceStable(combined, func(i, j int) bool { return combined[i].Score > combined[j].Score })
-	if selection == aggregateParentSlots {
+	switch selection {
+	case aggregateParentSlots:
 		combined = searchutil.CollapseParentSlots(combined)
-	} else if selection == diverseParentCandidates {
+	case diverseParentCandidates:
 		combined = searchutil.DiversifyParentCandidates(combined)
 	}
 	out := make([]*types.SearchResult, 0, min(len(combined), limit))
