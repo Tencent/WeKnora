@@ -33,3 +33,16 @@ A/B 必须使用相同题集与语料；指标修正版本单独标记，避免�
 本地解析首轮 87 测试通过、3 项跳过；另跑 DOCX 新增 2 项与组合字形 4 项通过。
 指标包在 Windows CGO 默认链接失败（`__stack_chk_fail`）；使用现有 MinGW 的 `CGO_LDFLAGS=-lssp` 后通过。
 完整可复现命令与最终结果以 validation-results.json 为准（生成后追加）。
+
+## 自建首批数据
+
+`evaluation/enterprise-dev-300.jsonl` 已生成 300 道草案：240 道可回答题、30 道无答案对照、30 道跨主体权限对照。
+题源为固定 main 的 54 份实际研发/运维文档，配套 `corpus.jsonl` 有 240 个可复核证据段，逐题保存源码行号与引用链接。
+生成器为 `scripts/ops/build_upstream_v091_evalset.py`，文件 SHA-256 在 manifest 中。
+
+这是由真实资料章节派生的自建草案，题目措辞与参考答案尚待业务校核；历史用户问题数量为 0，真实检索运行数量为 0。
+参考答案目前为完整证据段；权限负例需在隔离环境创建私人副本，不能拿公开仓库文本直接证明权限隔离。
+尚未通过现有 DatasetService 接入，不能计为“300 道已完成企业真实评测”。
+
+本地确定性数值对照已实际运行：Recall duplicate 3.0 → 1.0；NDCG duplicate 2.130929754 → 1.0；MAP partial 1.0 → 0.333333333；NDCG partial 1.0 → 0.469278726。
+原始 FAIL 和候选 PASS 分别保存在 `evidence/metric-baseline.json` 与 `evidence/metric-candidate.json`，解析证据见 `parsers-*.json`、`go-parsers-candidate.json`。

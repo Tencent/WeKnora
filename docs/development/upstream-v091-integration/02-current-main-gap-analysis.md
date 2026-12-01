@@ -38,7 +38,7 @@
 | 自动标签 | PARTIAL | `knowledge_auto_tag.go` 与 AutoTagConfig 已存在，已有异步现有标签关联 | 新文档调用、历史批量、无标签推荐、置信度、MCP 输出待逐链验收 | 保护人工标签；不得触发无必要 embedding rebuild |
 | 原文引用 #3700/#4544/#4560 | PARTIAL | #3700 已在祖先；本地 SourceLocators 已随 SearchResult 返回 | 后续 align 索引与前端 canonical Unicode 仍待核查 | 本批 PDF 字形修复不等于网页全链路验收 |
 | 图片画廊 #3694/#4942、图搜 #4823 | PARTIAL | #3694 已在祖先；后两项待适配 | 先 OCR/图片证据编辑与来源，后隔离多模态试点 | 不切生产全局 embedding |
-| 多模态 #3703 | ADAPT | 提交标题中未定位到该 PR，不能臆造 SHA 或宣称不存在 | 待用 GitHub PR 元数据解析真实 merge/squash SHA | v0.8.3 全部 embedding 变更在清单中；仍需功能级聚合 |
+| 画廊 #3703 | ALREADY_PRESENT | 已通过 GitHub PR 元数据确认实际标题为 gallery toolbar/header/image viewer，merge SHA ebbcf96fabb651c091c3ee2272d802b80c100c4e；是 main 祖先 | 不能误记成多模态 embedding PR | v0.8.3 实际多模态入口为 #3683，后续 #3906/#4013/#4080 仍需功能级聚合 |
 | 飞书 #3497/#4400/#4565/#4399 | ADAPT | 保留个人 OAuth、权限证明、checkpoint；main 有下游定制而非整包上游 | 973d9d051、b373374bf、f0e93abaf、2c0d83843 及同路径后继 | 日常已授权同步不新增人工门槛；Block/附件/目录/图片专项核查待做 |
 | Confluence #4795/#4953/#4549 | ADAPT | 上游表格、附件、PAT 链待按本地来源证明适配 | 8bb2a3680、0551dd79c、0c3c7c5cc；后续分页/删除回收链同查 | 权限、重试、附件失败不误删原页 |
 | 模型目录 #3662 / 问题生成 #4718 | PARTIAL | #3662 在祖先；本地企业默认继承见 enterprise-model-defaults-20261119.md；#4718 尚未接入确认 | c3b9c71ca，独立问题模型应继承企业设置 | 新空间不要求普通用户手填模型 |
@@ -61,3 +61,13 @@
 | Wiki 队列积压/失败 | 只读状态、失败原因、lease 和来源证据 | 经现有幂等任务按文档重试，保留旧页 | NOT_RUN |
 
 禁止生产全库无差别重建。任何定向写入仍须记录文档 ID、原版本、任务 ID、修复原因和验收结果。
+
+## 2026-12-02 增量源码核查
+
+- 飞书 #4399：本地 `core/client.go` 已重构成共享重试客户端，只记录 token 获得/过期秒数，未输出 prefix/suffix。该项为 BETTER_LOCAL 的等价实现，不能因 patch-id 不同再次移植。
+- 自动标签新文档链路已确认：`knowledge_post_process.go:220` 判定、`:383` enqueue，`:536` 构造任务；`knowledge_auto_tag.go` 加载来源与 KB、保护取消/删除/失败状态、关联既有标签。当前阈值固定为 0.75，无候选标签时跳过；历史批量/推荐/可配置置信度仍需补齐。
+- 检索 #4659 已适配到 PR #330：model name + endpoint + configured dimension 分组；沿用当前 owner tenant 解析，复用上层已有分组，保留跨模型直调拒绝。补入完整维度隔离/上层分组测试，CI 进行中。
+- 解析 PR #329 追加 #4435 → #4702 及后续 CSV 取消/流式预算链：不等长行、BOM、pipe/反斜杠/多行字段、64MiB 输出预算与取消。局部适配为独立 CSV converter，未引入无关 ZIP 迁移；原 SimpleFormatReader 透传 context。
+- #4930 HTML layout 属性改为 tokenizer，保护单元格原文；#4931 保留 C#/F# 字面尾号。Go chunker/docparser 回归通过。
+- #4433 的 Markdown/MHTML 表格修复与截至 v0.9.1 的 footer、charset、root、代码围栏、图片标题和 inline base64 完整后继链已纳入同一解析 PR。最终本地 Python 回归 197 项，193 通过、4 跳过；Go 解析回归通过。完整 CI 仍须以最新 PR SHA 为准。
+- 现有 DatasetService.GetDatasetByID 忽略传入 ID、固定读取 samples；评测中心接入企业题集时必须补齐数据集路由，不能仅创建 JSONL 就声称 API 已能运行该题集。
