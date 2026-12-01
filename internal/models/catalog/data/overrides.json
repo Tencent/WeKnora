@@ -2183,6 +2183,52 @@
           "off": null
         }
       }
+    ],
+    "morse": [
+      {
+        "id": "z-ai/glm-5.3-uncensored",
+        "thinking_levels": {
+          "off": null
+        }
+      },
+      {
+        "id": "z-ai/glm-5.3-flash-uncensored",
+        "thinking_levels": {
+          "off": null
+        }
+      },
+      {
+        "id": "xiaomi/mimo-v2.6-flash-uncensored",
+        "thinking_levels": {
+          "minimal": "high",
+          "low": "high",
+          "medium": "high",
+          "high": "high",
+          "xhigh": null,
+          "max": null
+        }
+      },
+      {
+        "id": "google/gemma-4-26b-a4b-uncensored",
+        "thinking_levels": {
+          "minimal": "high",
+          "low": "high",
+          "medium": "high",
+          "high": "high",
+          "xhigh": null,
+          "max": null,
+          "off": null
+        }
+      },
+      {
+        "id": "tencent/hy4-uncensored",
+        "compat": {
+          "supports_reasoning_effort": false
+        },
+        "thinking_levels": {
+          "off": null
+        }
+      }
     ]
   }
 }
