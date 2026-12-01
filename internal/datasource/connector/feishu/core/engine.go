@@ -340,25 +340,11 @@ func runSyncMode[N any](
 									return nil, err
 								}
 								defer release()
-								// Re-list the binding as well as re-fetching its body. A
-								// captured node can retain stale object IDs or edit times.
-								currentNodes, partial, err := ops.List(check, client, resourceID)
+								// Re-prove current membership and re-fetch the body. Never
+								// use the captured node's object IDs or edit times as proof.
+								currentNode, err := currentSnapshotNode(check, client, resourceID, tok, ops)
 								if err != nil {
 									return nil, err
-								}
-								if partial != nil {
-									return nil, partial
-								}
-								var currentNode N
-								matches := 0
-								for _, candidate := range currentNodes {
-									if ops.Token(candidate) == tok {
-										currentNode = candidate
-										matches++
-									}
-								}
-								if matches != 1 {
-									return nil, errors.New("current source binding unavailable or ambiguous")
 								}
 								fresh, err := ops.Fetch(check, client, currentNode, resourceID, config.
 									MultimodalEnabled)

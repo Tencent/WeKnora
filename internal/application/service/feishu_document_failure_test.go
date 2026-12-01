@@ -24,6 +24,26 @@ func TestFeishuDocumentFailureClassification(t *testing.T) {
 	}{
 		{&repository.LegacyFenceError{Reason: "source_revision_content_conflict"}, "source_revision_content_conflict"},
 		{&repository.LegacyFenceError{Reason: "latest_source_snapshot_changed"}, ""},
+		{
+			&repository.LegacyFenceError{Reason: "latest_source_baseline_expired"},
+			"source_verification_unavailable",
+		},
+		{&repository.LegacyFenceError{Reason: "latest_source_baseline_changed"}, ""},
+		{errors.New("latest_source_baseline_expired"), ""},
+		{
+			errors.Join(
+				&repository.LegacyFenceError{Reason: "latest_source_baseline_expired"},
+				feishusafety.ErrClosed,
+			),
+			"",
+		},
+		{
+			errors.Join(
+				&repository.LegacyFenceError{Reason: "latest_source_baseline_expired"},
+				types.ErrStaleSyncExecution,
+			),
+			"",
+		},
 		{errors.New("latest_source_snapshot_changed"), ""},
 		{
 			&feishuStagingRefusal{reason: "versioned_image_staging_required"},

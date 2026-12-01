@@ -10,7 +10,7 @@ import (
 
 // FetchDocumentEngine retrieves exactly one configured source document. It
 // never changes the source selection or advances a traversal/deletion cursor.
-// Every snapshot check re-lists the binding instead of reusing a captured node.
+// Every snapshot check proves current membership instead of reusing a captured node.
 func FetchDocumentEngine[N any](
 	ctx context.Context, client *Client, config *types.DataSourceConfig,
 	root, externalID string, ops NodeOps[N],
@@ -25,23 +25,9 @@ func FetchDocumentEngine[N any](
 			return nil, err
 		}
 		defer release()
-		nodes, partial, err := ops.List(check, client, root)
+		selected, err := currentSnapshotNode(check, client, root, externalID, ops)
 		if err != nil {
 			return nil, err
-		}
-		if partial != nil {
-			return nil, partial
-		}
-		var selected N
-		matches := 0
-		for _, node := range nodes {
-			if ops.Token(node) == externalID {
-				selected = node
-				matches++
-			}
-		}
-		if matches != 1 {
-			return nil, errors.New("current source binding unavailable or ambiguous")
 		}
 		items, err := ops.Fetch(check, client, selected, root, config.MultimodalEnabled)
 		if err != nil {

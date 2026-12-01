@@ -61,6 +61,14 @@ func feishuDocumentFailureCode(ds *types.DataSource, item *types.FetchedItem, er
 		switch fence.Reason {
 		case "source_revision_content_conflict":
 			return fence.Reason
+		case "latest_source_baseline_expired":
+			if errors.Is(err, feishusafety.ErrClosed) || errors.Is(err, types.ErrStaleSyncExecution) {
+				return ""
+			}
+			// A slow source observation is not an accepted version and must not
+			// publish. Retain bounded document recovery and continue siblings;
+			// retrying the complete source repeats its already accepted prefix.
+			return "source_verification_unavailable"
 		}
 	}
 	var refusal *feishuStagingRefusal
