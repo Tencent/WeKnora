@@ -347,6 +347,21 @@ func (s *StorageBackendService) ResolveFileService(ctx context.Context, tenant *
 				sec = env.ToStorageEngineConfig()
 			}
 		}
+	} else if sec == nil {
+		// Env-based deployments (e.g. Docker Compose with STORAGE_TYPE=minio)
+		// have no tenant storage config row. When a remote provider is
+		// already known — from the KB or the file path — but sec is nil, the
+		// factory below fails with "missing minio config" and callers fall
+		// back to the local driver, which then misroutes the remote path
+		// as /data/files/minio:/... (#4212). Use the environment backend's
+		// config when its provider matches the requested one. Local needs
+		// no config, so it is left alone.
+		known := strings.ToLower(strings.TrimSpace(provider))
+		if known != "" && known != "local" {
+			if env := types.StorageBackendFromEnvironment(tenant.ID); env != nil && env.Provider == known {
+				sec = env.ToStorageEngineConfig()
+			}
+		}
 	}
 	inner, resolvedProvider, err := filesvc.NewFileServiceFromStorageConfig(
 		provider,

@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
 	filesvc "github.com/Tencent/WeKnora/internal/application/service/file"
 
 	"github.com/Tencent/WeKnora/internal/logger"
@@ -24,7 +26,7 @@ import (
 
 // DataAnalysisTableName is the only table name the model needs to know when
 // querying a CSV/Excel document through data_analysis. Each document is loaded
-// into a physical DuckDB table named after its knowledge ID; that name is
+// into a physical DuckDB table owned by this tool instance; that name is
 // never shown to the model. Every query runs on a private connection where
 // "dataset" is a temporary view over the selected document, so the model
 // references the same fixed identifier for every document and the knowledge
@@ -189,6 +191,7 @@ type DataAnalysisTool struct {
 	tenantService        interfaces.TenantService
 	db                   *sql.DB
 	sessionID            string
+	tableNamespace       string
 	createdTables        []string        // Cleanup candidates, including failed CREATE attempts
 	loadedTables         map[string]bool // CREATE succeeded, even if a subsequent schema read failed
 	// localBaseDir is the LOCAL_STORAGE_BASE_DIR value captured at construction
@@ -231,6 +234,7 @@ func NewDataAnalysisTool(
 		tenantService:        tenantService,
 		db:                   db,
 		sessionID:            sessionID,
+		tableNamespace:       strings.ReplaceAll(uuid.NewString(), "-", ""),
 		// Capture LOCAL_STORAGE_BASE_DIR once at construction time so that every
 		// call to resolveFileServiceForKnowledge uses the same base path.  The
 		// env var is guaranteed to be set (or empty == "/data/files" fallback)
@@ -564,6 +568,11 @@ func (t *DataAnalysisTool) LoadFromCSV(ctx context.Context, filename string, tab
 	logger.Infof(ctx, "[Tool][DataAnalysis] Loading CSV file '%s' into table '%s' for session %s", filename, tableName, t.sessionID)
 
 	if !t.loadedTables[tableName] {
+		csvPath, cleanup, err := prepareCSVForDuckDB(ctx, filename)
+		if err != nil {
+			return nil, fmt.Errorf("failed to prepare CSV for DuckDB: %w", err)
+		}
+		defer cleanup()
 		// Keep cleanup tracking even if CREATE fails; only successful creation
 		// makes the table reusable by a later call.
 		t.recordCreatedTable(tableName)
@@ -573,10 +582,10 @@ func (t *DataAnalysisTool) LoadFromCSV(ctx context.Context, filename string, tab
 		// Table will be created in the session schema
 		createTableSQL := fmt.Sprintf(
 			"CREATE TABLE \"%s\" AS SELECT * FROM read_csv_auto('%s', header=true, all_varchar=true)",
-			tableName, sqlSingleQuoteEscape(filename),
+			tableName, sqlSingleQuoteEscape(csvPath),
 		)
 
-		_, err := t.db.ExecContext(ctx, createTableSQL)
+		_, err = t.db.ExecContext(ctx, createTableSQL)
 		if err != nil {
 			logger.Errorf(ctx, "[Tool][DataAnalysis] Failed to create table from CSV: %v", err)
 			return nil, fmt.Errorf("failed to create table from CSV: %w", err)
@@ -874,7 +883,11 @@ func (t *DataAnalysisTool) LoadFromKnowledge(ctx context.Context, knowledge *typ
 func (t *DataAnalysisTool) materializeKnowledgeFile(ctx context.Context, knowledge *types.Knowledge) (string, func(), error) {
 	noop := func() {}
 
-	reader, err := t.resolveFileServiceForKnowledge(ctx, knowledge).GetFile(ctx, knowledge.FilePath)
+	fileSvc, err := t.resolveFileServiceForKnowledge(ctx, knowledge)
+	if err != nil {
+		return "", noop, fmt.Errorf("failed to resolve file service for knowledge '%s': %w", knowledge.ID, err)
+	}
+	reader, err := fileSvc.GetFile(ctx, knowledge.FilePath)
 	if err != nil {
 		return "", noop, fmt.Errorf("failed to open file for knowledge '%s': %w", knowledge.ID, err)
 	}
@@ -1032,7 +1045,10 @@ func (t *DataAnalysisTool) LoadFromTable(ctx context.Context, tableName string) 
 }
 
 func (t *DataAnalysisTool) TableName(knowledge *types.Knowledge) string {
-	return "k_" + strings.ReplaceAll(knowledge.ID, "-", "_")
+	// The DuckDB pool is shared by agent turns and background extraction.
+	// A document-only (or session-only) name lets overlapping runs collide
+	// during CREATE and lets one run's Cleanup drop another run's table.
+	return "k_" + t.tableNamespace + "_" + strings.ReplaceAll(knowledge.ID, "-", "_")
 }
 
 // Description builds the model-facing schema description. It names the table
@@ -1053,11 +1069,18 @@ func (t *TableSchema) Description() string {
 }
 
 // resolveFileServiceForKnowledge resolves a provider-specific FileService based on the knowledge file path.
-// It falls back to the injected default service when provider/config cannot be resolved.
-func (t *DataAnalysisTool) resolveFileServiceForKnowledge(ctx context.Context, knowledge *types.Knowledge) interfaces.FileService {
+//
+// The provider is taken from the KB, then the tenant default, then the
+// file path itself. When the effective provider is remote (anything but
+// local) and no usable service can be built for it, this returns an
+// error instead of the injected default: the default is the local
+// driver, which would misroute the remote path as
+// /data/files/minio:/... and fail with a misleading "no such file"
+// (#4212).
+func (t *DataAnalysisTool) resolveFileServiceForKnowledge(ctx context.Context, knowledge *types.Knowledge) (interfaces.FileService, error) {
 	if knowledge == nil {
 		logger.Warnf(ctx, "[Tool][DataAnalysis][storage] fallback default: session_id=%s reason=knowledge_nil", t.sessionID)
-		return t.fileService
+		return t.fileService, nil
 	}
 
 	kbID := strings.TrimSpace(knowledge.KnowledgeBaseID)
@@ -1068,13 +1091,13 @@ func (t *DataAnalysisTool) resolveFileServiceForKnowledge(ctx context.Context, k
 		if err != nil {
 			logger.Warnf(ctx, "[Tool][DataAnalysis][storage] get kb failed, fallback default: session_id=%s knowledge_id=%s kb_id=%s err=%v",
 				t.sessionID, knowledge.ID, kbID, err)
-			return t.fileService
+			return t.fileService, nil
 		}
 	}
 	if kb == nil && kbID != "" {
 		logger.Infof(ctx, "[Tool][DataAnalysis][storage] kb not found, fallback default: session_id=%s knowledge_id=%s kb_id=%s",
 			t.sessionID, knowledge.ID, kbID)
-		return t.fileService
+		return t.fileService, nil
 	}
 
 	provider := ""
@@ -1135,6 +1158,12 @@ func (t *DataAnalysisTool) resolveFileServiceForKnowledge(ctx context.Context, k
 	if provider == "" && tenant != nil && tenant.StorageEngineConfig != nil {
 		provider = strings.ToLower(strings.TrimSpace(tenant.StorageEngineConfig.DefaultProvider))
 	}
+	if provider == "" {
+		// The file path itself is the ground truth of where the file
+		// lives; a KB without a configured provider can still hold
+		// remote files (e.g. minio://...).
+		provider = types.InferStorageFromFilePath(knowledge.FilePath)
+	}
 	// The resolver also handles workspace defaults without a legacy provider.
 	if t.storageResolver != nil && tenant != nil {
 		resolvedSvc, resolvedProvider, err := t.storageResolver.ResolveFileService(
@@ -1143,7 +1172,7 @@ func (t *DataAnalysisTool) resolveFileServiceForKnowledge(ctx context.Context, k
 		if err == nil {
 			logger.Infof(ctx, "[Tool][DataAnalysis][storage] resolved storage backend: session_id=%s knowledge_id=%s kb_id=%s backend_id=%s provider=%s",
 				t.sessionID, knowledge.ID, kbID, backendID, resolvedProvider)
-			return resolvedSvc
+			return resolvedSvc, nil
 		}
 		logger.Warnf(ctx, "[Tool][DataAnalysis][storage] resolve storage backend failed, trying legacy config: session_id=%s knowledge_id=%s kb_id=%s backend_id=%s provider=%s err=%v",
 			t.sessionID, knowledge.ID, kbID, backendID, provider, err)
@@ -1153,7 +1182,10 @@ func (t *DataAnalysisTool) resolveFileServiceForKnowledge(ctx context.Context, k
 		hasTenantStorageConfig := tenant != nil && tenant.StorageEngineConfig != nil
 		logger.Infof(ctx, "[Tool][DataAnalysis][storage] fallback default: session_id=%s knowledge_id=%s kb_id=%s provider=%q tenant_cfg=%t",
 			t.sessionID, knowledge.ID, kbID, provider, hasTenantStorageConfig)
-		return t.fileService
+		if isRemoteStorageProvider(provider) {
+			return nil, errRemoteStorageUnresolved(provider, knowledge.ID, nil)
+		}
+		return t.fileService, nil
 	}
 
 	storageConfig := tenant.StorageEngineConfig
@@ -1170,10 +1202,33 @@ func (t *DataAnalysisTool) resolveFileServiceForKnowledge(ctx context.Context, k
 	if err != nil {
 		logger.Warnf(ctx, "[Tool][DataAnalysis][storage] create file service failed, fallback default: session_id=%s knowledge_id=%s kb_id=%s provider=%s err=%v",
 			t.sessionID, knowledge.ID, kbID, provider, err)
-		return t.fileService
+		if isRemoteStorageProvider(provider) {
+			return nil, errRemoteStorageUnresolved(provider, knowledge.ID, err)
+		}
+		return t.fileService, nil
 	}
 
 	logger.Infof(ctx, "[Tool][DataAnalysis][storage] resolved file service: session_id=%s knowledge_id=%s kb_id=%s provider=%s",
 		t.sessionID, knowledge.ID, kbID, resolvedProvider)
-	return resolvedSvc
+	return resolvedSvc, nil
+}
+
+// isRemoteStorageProvider reports whether provider names a non-local
+// storage backend, i.e. one the local driver cannot serve.
+func isRemoteStorageProvider(provider string) bool {
+	provider = strings.ToLower(strings.TrimSpace(provider))
+	return provider != "" && provider != "local"
+}
+
+// errRemoteStorageUnresolved explains that a file living in a remote
+// provider cannot be fetched because no usable service could be built
+// for that provider. It names the provider so the failure is not
+// misread as a missing local file (#4212).
+func errRemoteStorageUnresolved(provider, knowledgeID string, err error) error {
+	if err != nil {
+		return fmt.Errorf("cannot resolve %s file service for knowledge %s: %w; the file is stored in %s, not local storage",
+			provider, knowledgeID, err, provider)
+	}
+	return fmt.Errorf("cannot resolve %s file service for knowledge %s: no usable %s storage configuration; the file is stored in %s, not local storage",
+		provider, knowledgeID, provider, provider)
 }

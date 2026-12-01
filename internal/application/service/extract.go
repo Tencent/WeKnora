@@ -605,12 +605,17 @@ func (s *DataTableSummaryService) prepareResources(
 
 // resolveFileServiceForKnowledge resolves a provider-specific file service for the current knowledge file.
 // It falls back to the global service when tenant storage config is unavailable.
-func (s *DataTableSummaryService) resolveFileServiceForKnowledge(ctx context.Context, resources *extractionResources) interfaces.FileService {
+// When the provider is remote (anything but local) and no usable service
+// can be built for it, this returns an error instead of the global
+// default: the default is the local driver, which would misroute the
+// remote path as /data/files/minio:/... and fail with a misleading
+// "no such file" (#4212).
+func (s *DataTableSummaryService) resolveFileServiceForKnowledge(ctx context.Context, resources *extractionResources) (interfaces.FileService, error) {
 	if resources == nil || resources.knowledge == nil {
-		return s.fileService
+		return s.fileService, nil
 	}
 	if resources.tenant == nil {
-		return s.fileService
+		return s.fileService, nil
 	}
 
 	provider := types.InferStorageFromFilePath(resources.knowledge.FilePath)
@@ -628,16 +633,24 @@ func (s *DataTableSummaryService) resolveFileServiceForKnowledge(ctx context.Con
 	// legacy StorageEngineConfig / provider is present, so gate on the resolver
 	// and a usable backendID/provider rather than requiring a non-empty provider.
 	if s.storageResolver == nil || (backendID == "" && provider == "") {
-		return s.fileService
+		if provider != "" && provider != "local" {
+			return nil, fmt.Errorf("cannot resolve %s file service for knowledge %s: no storage resolver available; the file is stored in %s, not local storage",
+				provider, resources.knowledge.ID, provider)
+		}
+		return s.fileService, nil
 	}
 
 	resolvedSvc, resolvedProvider, err := s.storageResolver.ResolveFileService(ctx, resources.tenant, backendID, provider, baseDir)
 	if err != nil {
 		logger.Warnf(ctx, "[TableSummary] Failed to resolve file service for provider=%s, fallback to default: %v", provider, err)
-		return s.fileService
+		if provider != "" && provider != "local" {
+			return nil, fmt.Errorf("cannot resolve %s file service for knowledge %s: %w; the file is stored in %s, not local storage",
+				provider, resources.knowledge.ID, err, provider)
+		}
+		return s.fileService, nil
 	}
 	logger.Infof(ctx, "[TableSummary] Resolved file service for knowledge=%s provider=%s", resources.knowledge.ID, resolvedProvider)
-	return resolvedSvc
+	return resolvedSvc, nil
 }
 
 // processTableData 处理表格数据：加载 -> 分析 -> 生成摘要 -> 创建chunks
@@ -645,7 +658,10 @@ func (s *DataTableSummaryService) resolveFileServiceForKnowledge(ctx context.Con
 func (s *DataTableSummaryService) processTableData(ctx context.Context, resources *extractionResources) ([]*types.Chunk, error) {
 	// 创建DuckDB会话并加载数据
 	sessionID := fmt.Sprintf("table_summary_%s", resources.knowledge.ID)
-	fileSvc := s.resolveFileServiceForKnowledge(ctx, resources)
+	fileSvc, err := s.resolveFileServiceForKnowledge(ctx, resources)
+	if err != nil {
+		return nil, err
+	}
 	duckdbTool := tools.NewDataAnalysisTool(s.knowledgeBaseService, s.knowledgeService, s.tenantService, fileSvc, s.sqlDB, sessionID, s.storageResolver)
 	defer duckdbTool.Cleanup(ctx)
 
