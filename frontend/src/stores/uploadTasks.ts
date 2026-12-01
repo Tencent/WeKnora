@@ -1,5 +1,6 @@
+import { filesHaveSameContents } from './uploadVerification'
 import { defineStore } from 'pinia'
-import { batchQueryKnowledge, uploadKnowledgeFile } from '@/api/knowledge-base/index'
+import { batchQueryKnowledge, uploadKnowledgeFile, reparseKnowledge, listKnowledgeFiles, downKnowledgeDetails } from '@/api/knowledge-base/index'
 import { useAuthStore } from './auth'
 import type { KnowledgeStatusRow } from './uploadQueue'
 import { createUploadTasks } from './uploadTasksCore'
@@ -32,6 +33,31 @@ export const useUploadTasksStore = defineStore('uploadTasks', () => {
       },
       { signal },
     ),
+    reparse: (batch, id) => reparseKnowledge(id, { process_config: batch.processConfig }),
+    verifyUpload: async (batch, payload) => {
+      // Name/size alone are not identity. Compare the original bytes with the
+      // downloaded candidate, using existing permission-checked APIs.
+      const owner = `${auth.user?.id}:${auth.effectiveTenantId}`
+      const assertOwner = () => {
+        if (owner !== `${auth.user?.id}:${auth.effectiveTenantId}`) throw new Error('上传所属账号或空间已切换')
+      }
+      for (let page = 1; ; page++) {
+        assertOwner()
+        const result: any = await listKnowledgeFiles(batch.kbId, { page, page_size: 100, keyword: payload.file.name })
+        if (!result?.success || !Array.isArray(result.data)) throw new Error('无法核实服务端保存结果，请稍后重试')
+        assertOwner()
+        for (const row of result.data) {
+          if (row.file_size !== payload.file.size || row.file_name !== payload.file.name) continue
+          const intendedPath = (payload.fileName || payload.file.name).split('/').slice(0, -1).join('/')
+          if ((row.folder_path || '') !== intendedPath) continue
+          assertOwner()
+          const saved = await downKnowledgeDetails(row.id)
+          assertOwner()
+          if (await filesHaveSameContents(payload.file, saved)) return row
+        }
+        if (result.data.length < 100) throw new Error('尚未找到已保存记录，请稍后重试核实；为避免重复入库，暂不重新发送文件')
+      }
+    },
     queryStatus: async (kbId, knowledgeIds) => {
       const query = knowledgeIds.map(id => `ids=${encodeURIComponent(id)}`).join('&')
       try {

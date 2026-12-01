@@ -64,6 +64,17 @@ jobs:
       - name: Build
         run: npm run build
 
+      - name: Upload reliability browser regression
+        run: npx playwright test --config tests/upload-reliability/playwright.config.ts
+
+      - name: Upload reliability browser evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: upload-reliability-browser-${{ github.sha }}
+          path: frontend/test-results/upload-reliability/
+          if-no-files-found: ignore
+
   docker-image:
     name: Docker multi-stage image
     runs-on: ubuntu-latest

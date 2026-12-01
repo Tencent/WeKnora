@@ -1,6 +1,18 @@
 import { shouldRejectKnowledgeFileType } from '../../../utils/fileTypeVerification'
 import { isFileSizeOverLimit, MAX_FILE_SIZE_BYTES } from '../../../utils/uploadLimits'
 
+export interface UploadPreflight {
+  originalFiles: File[]
+  rejectedFiles: RejectedUploadFile[]
+}
+
+export const uploadRejectLabels: Record<UploadFileRejectReason, string> = {
+  no_engine: '无可用解析引擎', engine_unavailable: '解析引擎列表加载失败，请重选文件重试',
+  unsupported_type: '不支持的文件格式', oversize: '文件超过大小限制',
+  hidden: '隐藏文件', video_filtered: '不支持的视频文件',
+  office_encrypted: 'Office 打开密码保护', drm: 'DRM 权限保护',
+}
+
 export const UPLOAD_VIDEO_EXTENSIONS = ['mp4', 'mov', 'avi', 'mkv', 'webm', 'wmv', 'flv']
 
 export function getUploadFileExt(file: File): string {
@@ -21,6 +33,10 @@ export interface FilterUploadFilesOptions {
 }
 
 export type UploadFileRejectReason =
+  | 'no_engine'
+  | 'engine_unavailable'
+  | 'office_encrypted'
+  | 'drm'
   | 'unsupported_type'
   | 'oversize'
   | 'hidden'
@@ -29,6 +45,7 @@ export type UploadFileRejectReason =
 export interface RejectedUploadFile {
   file: File
   reason: UploadFileRejectReason
+  message?: string
 }
 
 export interface FilterUploadFilesResult {
@@ -61,6 +78,7 @@ export function summarizeUploadRejections(
   }
   for (const rejected of rejectedFiles) {
     switch (rejected.reason) {
+      case 'no_engine':
       case 'unsupported_type': summary.unsupportedTypeCount++; break
       case 'oversize': summary.oversizeCount++; break
       case 'video_filtered': summary.videoFilteredCount++; break
@@ -111,16 +129,17 @@ export function filterUploadFiles(
       ? options.supportedFileTypes
       : new Set(options.supportedFileTypes)
     : undefined
-  // An empty set means the parser-engine list hasn't loaded yet (race with the
-  // async fetch on mount). Treat it as "unknown" and fall back to the default
-  // whitelist instead of rejecting every file as unsupported.
-  const dynamicTypes = dynamicTypesRaw && dynamicTypesRaw.size > 0 ? dynamicTypesRaw : undefined
+  const dynamicTypes = dynamicTypesRaw
 
   const validFiles: File[] = []
   const rejectedFiles: RejectedUploadFile[] = []
   const maxFileSizeBytes = options.maxFileSizeBytes ?? MAX_FILE_SIZE_BYTES
 
   for (const file of list) {
+    if (file.name.startsWith('.')) {
+      rejectedFiles.push({ file, reason: 'hidden' })
+      continue
+    }
     if (options.fromFolder) {
       const relativePath = (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name
       if (relativePath.split('/').some(part => part.startsWith('.'))) {
@@ -136,7 +155,7 @@ export function filterUploadFiles(
     }
 
     if (shouldRejectKnowledgeFileType(file.name, dynamicTypes)) {
-      rejectedFiles.push({ file, reason: 'unsupported_type' })
+      rejectedFiles.push({ file, reason: dynamicTypes && !shouldRejectKnowledgeFileType(file.name) ? 'no_engine' : 'unsupported_type' })
       continue
     }
 

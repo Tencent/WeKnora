@@ -1749,6 +1749,7 @@ watch(() => uploadConfirmStore.tagCatalogRevision, () => {
   if (uploadConfirmStore.tagCatalogKbId === kbId.value) void loadTags(kbId.value, true);
 });
 
+import type { UploadPreflight, RejectedUploadFile } from './utils/uploadSources';
 const uploadTasksStore = useUploadTasksStore();
 
 // Hands the batch to the global upload queue, which runs the transfers,
@@ -1756,6 +1757,7 @@ const uploadTasksStore = useUploadTasksStore();
 const enqueueUploads = (
   files: File[],
   options: {
+    rejectedFiles?: RejectedUploadFile[];
     processConfig?: KnowledgeProcessOverrides;
     tagIds?: string[];
     /** Destination folder confirmed in the upload dialog; '' is the root. */
@@ -1763,7 +1765,7 @@ const enqueueUploads = (
   } = {},
 ) => {
   const targetKbId = kbId.value;
-  if (!targetKbId || files.length === 0) return;
+  if (!targetKbId || (files.length === 0 && !options.rejectedFiles?.length)) return;
   const targetFolder = options.targetFolder || ROOT_FOLDER_PATH;
   uploadTasksStore.enqueue({
     kbId: targetKbId,
@@ -1771,6 +1773,7 @@ const enqueueUploads = (
     targetFolder,
     tagIds: options.tagIds,
     processConfig: options.processConfig,
+    rejectedFiles: options.rejectedFiles,
     uploads: files.map(file => ({ file, fileName: buildUploadFileName(file, targetFolder) })),
   });
 };
@@ -1830,8 +1833,9 @@ const handleUploadConfirmResult = async (result: UploadConfirmResult) => {
   const processConfig = result.processConfig;
   const tagIds = result.tagIds || [];
 
-  if (files.length > 0) {
+  if (files.length > 0 || result.preflight?.rejectedFiles.length) {
     enqueueUploads(files, {
+      rejectedFiles: result.preflight?.rejectedFiles,
       processConfig,
       tagIds,
       targetFolder: result.targetFolder || ROOT_FOLDER_PATH,
@@ -1843,15 +1847,16 @@ const handleUploadConfirmResult = async (result: UploadConfirmResult) => {
   }
 };
 
-const openUploadConfirmDialog = async (files: File[], urls: string[] = []) => {
+const openUploadConfirmDialog = async (files: File[], urls: string[] = [], preflight?: UploadPreflight) => {
   if (!kbInfo.value) return;
-  if (files.length === 0 && urls.length === 0) return;
+  if (files.length === 0 && urls.length === 0 && !preflight?.rejectedFiles.length) return;
   try {
     const result = await uploadConfirmStore.open({
       mode: 'file',
       kbInfo: kbInfo.value,
       tagIds: [...selectedTagIds.value],
       files,
+      preflight,
       urls,
       acceptFileTypes: acceptFileTypes.value,
       supportedFileTypes: [...supportedFileTypes.value],
@@ -1866,10 +1871,10 @@ const openUploadConfirmDialog = async (files: File[], urls: string[] = []) => {
   }
 };
 
-const handleUploadSourceFiles = (files: File[]) => {
+const handleUploadSourceFiles = (files: File[], preflight?: UploadPreflight) => {
   if (!ensureDocumentKbReady()) return;
-  if (files.length === 0) return;
-  openUploadConfirmDialog(files);
+  if (files.length === 0 && !preflight?.rejectedFiles.length) return;
+  openUploadConfirmDialog(files, [], preflight);
 };
 
 const handleUploadSourceUrl = (url: string) => {

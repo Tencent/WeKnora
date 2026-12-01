@@ -63,7 +63,17 @@
                 </div>
               </div>
 
+              <div v-if="mode === 'file'" class="preflight-summary" role="status">
+                原始选择 {{ originalFiles.length }} · 可上传 {{ localFiles.length }} · 预检跳过 {{ rejectedFiles.length }}
+              </div>
               <div class="files-list-wrap">
+                <ul v-if="mode === 'file' && rejectedFiles.length" class="preflight-rejections">
+                  <li v-for="(entry, index) in rejectedFiles" :key="index" class="preflight-rejection">
+                    <strong>{{ entry.file.webkitRelativePath || entry.file.name }}</strong>
+                    <div>.{{ getUploadFileExt(entry.file) || '—' }} · {{ formatFileSize(entry.file.size) }}</div>
+                    <div>{{ entry.message || uploadRejectLabels[entry.reason] }}</div>
+                  </li>
+                </ul>
                 <div v-if="mode === 'manual' && manualPreview" class="manual-source-panel">
                   <p class="manual-source-title" :title="manualPreview.title">{{ manualPreview.title }}</p>
                   <p class="manual-source-meta">
@@ -643,7 +653,7 @@ import { useChatResourcesStore } from '@/stores/chatResources'
 import { useEditorResourcesStore } from '@/stores/editorResources'
 import { useUIStore } from '@/stores/ui'
 import { formatFileSize, getFileIcon } from '@/utils/files'
-import { getUploadFileKey } from '../utils/uploadSources'
+import { uploadRejectLabels, getUploadFileExt, type UploadPreflight, type RejectedUploadFile } from '../utils/uploadSources'
 import { preflightOfficeFiles } from '@/utils/officeEncryption'
 import { mergeImageActions, fetchImageAttrSchema, FALLBACK_IMAGE_ATTR_SCHEMA, type ImageActionsConfig, type ImageAttrSchema } from '@/api/knowledge-base'
 import { imageAttrDisplay, imageAttrConditionDisplay } from '@/utils/imageAttrDisplay'
@@ -727,6 +737,7 @@ const props = withDefaults(defineProps<{
   visible: boolean
   kbInfo: any
   mode?: UploadConfirmMode
+  preflight?: UploadPreflight
   files?: File[]
   urls?: string[]
   tagIds?: string[]
@@ -779,6 +790,8 @@ const uiStore = useUIStore()
 
 const allModels = ref<any[]>([])
 const localFiles = ref<File[]>([])
+const rejectedFiles = ref<RejectedUploadFile[]>([])
+const originalFiles = ref<File[]>([])
 const checkingOffice = ref(false)
 let officeCheckGeneration = 0
 watch(localFiles, async (files) => {
@@ -788,7 +801,7 @@ watch(localFiles, async (files) => {
   if (generation !== officeCheckGeneration) return
   checkingOffice.value = false
   if (checked.rejected.length) {
-    MessagePlugin.error(`已跳过 ${checked.rejected.length} 个受限文件。${checked.rejectionMessage}`)
+    rejectedFiles.value.push(...checked.rejectedDetails)
     localFiles.value = checked.accepted
   }
 })
@@ -1170,7 +1183,7 @@ function getSectionNavStatus(
 const canConfirm = computed(() => {
   if (tagCreating.value) return false
   if (checkingOffice.value) return false
-  if (props.mode === 'file' && batchItemCount.value === 0) return false
+  if (props.mode === 'file' && batchItemCount.value === 0 && rejectedFiles.value.length === 0) return false
   if (props.mode === 'manual' && !props.manualPreview?.content?.trim()) return false
   if (hasImages.value) {
     if (!uiState.value.multimodalConfig.enabled || !uiState.value.multimodalConfig.vllmModelId) {
@@ -1440,6 +1453,8 @@ watch(
   () => props.visible,
   (visible) => {
     if (!visible) return
+    rejectedFiles.value = [...(props.preflight?.rejectedFiles || [])]
+    originalFiles.value = [...(props.preflight?.originalFiles || props.files || [])]
     localFiles.value = props.mode === 'file' ? [...(props.files || [])] : []
     localUrls.value = props.mode === 'file' ? [...(props.urls || [])] : []
     selectedTagIds.value = props.mode === 'reparse' ? [] : [...(props.tagIds || [])]
@@ -1464,27 +1479,10 @@ watch(isGraphSectionAvailable, (available) => {
   }
 })
 
-const appendFiles = (incoming: File[]) => {
-  const existingKeys = new Set(localFiles.value.map(getUploadFileKey))
-  const toAdd: File[] = []
-  let duplicateCount = 0
-
-  for (const file of incoming) {
-    const key = getUploadFileKey(file)
-    if (existingKeys.has(key)) {
-      duplicateCount++
-      continue
-    }
-    existingKeys.add(key)
-    toAdd.push(file)
-  }
-
-  if (toAdd.length > 0) {
-    localFiles.value = [...localFiles.value, ...toAdd]
-    MessagePlugin.success(t('uploadConfirm.filesAdded', { count: toAdd.length }))
-  } else if (duplicateCount > 0) {
-    MessagePlugin.warning(t('uploadConfirm.filesAllDuplicate'))
-  }
+const appendFiles = (incoming: File[], preflight?: UploadPreflight) => {
+  originalFiles.value.push(...(preflight?.originalFiles || incoming))
+  rejectedFiles.value.push(...(preflight?.rejectedFiles || []))
+  localFiles.value = [...localFiles.value, ...incoming]
 }
 
 const appendUrl = (url: string) => {
@@ -1568,7 +1566,7 @@ const handleCancel = () => {
 const handleConfirm = () => {
   if (tagCreating.value) return
   if (checkingOffice.value) return
-  if (props.mode === 'file' && batchItemCount.value === 0) {
+  if (props.mode === 'file' && batchItemCount.value === 0 && rejectedFiles.value.length === 0) {
     MessagePlugin.warning(t('uploadConfirm.noItems'))
     return
   }
@@ -1590,6 +1588,7 @@ const handleConfirm = () => {
       mode: 'file',
       tagIds: [...selectedTagIds.value],
       files: [...localFiles.value],
+      preflight: { originalFiles: [...originalFiles.value], rejectedFiles: [...rejectedFiles.value] },
       urls: [...localUrls.value],
       targetFolder: localTargetFolder.value,
     })
@@ -1599,6 +1598,9 @@ const handleConfirm = () => {
 </script>
 
 <style lang="less" scoped>
+.preflight-summary { padding: 12px; font-size: 12px; }
+.preflight-rejections { margin: 0; padding: 0 12px; list-style: none; }
+.preflight-rejection { padding: 10px 0; overflow-wrap: anywhere; color: var(--td-warning-color); border-bottom: 1px solid var(--td-component-stroke); }
 // 图片属性面板（可观察属性 / OCR 触发条件 / 观察失败兜底）
 // 文案全部来自后端属性注册表（人话名 + 每个取值的含义），前端只做翻译覆盖，
 // 因此新增属性无需改这里。与知识库编辑器同款：铺在所在设置区里、不套独立底色块。

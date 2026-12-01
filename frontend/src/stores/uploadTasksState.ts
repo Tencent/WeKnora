@@ -6,7 +6,7 @@
  */
 
 /** Client-side life of one file's HTTP upload. */
-export type TransferStatus = 'queued' | 'uploading' | 'uploaded' | 'failed' | 'duplicate' | 'cancelled'
+export type TransferStatus = 'skipped' | 'queued' | 'uploading' | 'uploaded' | 'failed' | 'duplicate' | 'cancelled'
 
 export interface UploadItem {
   id: string
@@ -20,6 +20,13 @@ export interface UploadItem {
   transfer: TransferStatus
   /** Transfer failure reason. */
   error?: string
+  skipReason?: string
+  httpStatus?: number
+  businessCode?: string | number
+  requestId?: string
+  uncertain?: boolean
+  statusError?: string
+  retryError?: string
   /** Knowledge created by this upload, or the existing one for a duplicate. */
   knowledgeId?: string
   /** Backend parse_status once uploaded; 'deleted' when the row disappeared. */
@@ -33,12 +40,14 @@ export interface UploadItem {
  * server hashes and stores the file.
  */
 export type ItemPhase =
-  | 'waiting'
+  | 'skipped'
+  | 'queued'
   | 'uploading'
   | 'saving'
   | 'parsing'
   | 'ready'
-  | 'failed'
+  | 'upload_failed'
+  | 'parse_failed'
   | 'duplicate'
   | 'cancelled'
 
@@ -46,12 +55,14 @@ export type UploadStage = 'uploading' | 'parsing' | 'done'
 
 export function itemPhase(item: UploadItem): ItemPhase {
   switch (item.transfer) {
+    case 'skipped':
+      return 'skipped'
     case 'queued':
-      return 'waiting'
+      return 'queued'
     case 'uploading':
       return item.size > 0 && item.loaded >= item.size ? 'saving' : 'uploading'
     case 'failed':
-      return 'failed'
+      return 'upload_failed'
     case 'duplicate':
       return 'duplicate'
     case 'cancelled':
@@ -64,7 +75,7 @@ export function itemPhase(item: UploadItem): ItemPhase {
     case 'completed':
       return 'ready'
     case 'failed':
-      return 'failed'
+      return 'parse_failed'
     case 'cancelled':
     case 'deleting':
     case 'deleted':
@@ -83,6 +94,12 @@ export function needsParsePolling(item: UploadItem): boolean {
 
 export interface UploadSummary {
   total: number
+  eligible: number
+  skipped: number
+  queued: number
+  saving: number
+  upload_failed: number
+  parse_failed: number
   waiting: number
   /** Includes `saving`. */
   uploading: number
@@ -98,7 +115,7 @@ export interface UploadSummary {
   /** Items that reached the server. */
   uploaded: number
   totalBytes: number
-  /** Bytes no longer waiting to be sent: settled items in full plus in-flight progress. */
+  /** File-body bytes sent, including partial failed attempts; excludes skipped files. */
   loadedBytes: number
   /**
    * Bytes that actually crossed the wire to a live or successful request. Unlike
@@ -115,6 +132,8 @@ export interface UploadSummary {
 export function summarizeItems(items: readonly UploadItem[]): UploadSummary {
   const summary: UploadSummary = {
     total: items.length,
+    eligible: items.filter(item => item.transfer !== 'skipped').length,
+    skipped: 0, queued: 0, saving: 0, upload_failed: 0, parse_failed: 0,
     waiting: 0,
     uploading: 0,
     parsing: 0,
@@ -137,11 +156,13 @@ export function summarizeItems(items: readonly UploadItem[]): UploadSummary {
   for (const item of items) {
     const phase = itemPhase(item)
     switch (phase) {
-      case 'waiting':
+      case 'queued':
+        summary.queued++
         summary.waiting++
         break
       case 'uploading':
       case 'saving':
+        if (phase === 'saving') summary.saving++
         summary.uploading++
         if (item.size > 0) inFlightUnits += Math.min(1, item.loaded / item.size)
         break
@@ -149,6 +170,8 @@ export function summarizeItems(items: readonly UploadItem[]): UploadSummary {
         summary[phase]++
     }
 
+    if (phase === 'upload_failed' || phase === 'parse_failed') summary.failed++
+    if (item.transfer === 'skipped') continue
     if (item.transfer === 'cancelled') {
       summary.retryable++
       continue
@@ -157,8 +180,8 @@ export function summarizeItems(items: readonly UploadItem[]): UploadSummary {
     summary.totalBytes += item.size
     if (item.transfer === 'uploaded' || item.transfer === 'failed' || item.transfer === 'duplicate') {
       summary.transferSettled++
-      summary.loadedBytes += item.size
-      if (item.transfer !== 'failed') summary.sentBytes += item.size
+      summary.loadedBytes += item.transfer === 'uploaded' ? item.size : Math.min(item.loaded, item.size)
+      summary.sentBytes += item.transfer === 'uploaded' ? item.size : Math.min(item.loaded, item.size)
     } else if (item.transfer === 'uploading') {
       summary.loadedBytes += Math.min(item.loaded, item.size)
       summary.sentBytes += Math.min(item.loaded, item.size)
@@ -170,7 +193,7 @@ export function summarizeItems(items: readonly UploadItem[]): UploadSummary {
   if (summary.waiting + summary.uploading > 0) summary.stage = 'uploading'
   else if (summary.parsing > 0) summary.stage = 'parsing'
 
-  const denominator = summary.total - summary.cancelled
+  const denominator = summary.total - summary.cancelled - summary.skipped
   if (denominator > 0) {
     summary.bar = {
       ready: summary.ready / denominator,
@@ -215,9 +238,9 @@ export function pickNextToStart<T extends UploadItem>(
 }
 
 export type UploadOutcome =
-  | { kind: 'uploaded'; knowledgeId?: string; parseStatus?: string }
+  | { kind: 'uploaded'; knowledgeId?: string; parseStatus?: string; parseError?: string; httpStatus?: number; requestId?: string }
   | { kind: 'duplicate'; knowledgeId?: string; message?: string }
-  | { kind: 'failed'; message?: string }
+  | { kind: 'failed'; message?: string; httpStatus?: number; businessCode?: string | number; requestId?: string; uncertain?: boolean }
 
 /**
  * Classify a resolved or rejected upload call. request.ts rejects non-2xx
@@ -230,9 +253,20 @@ export function classifyUploadResult(result: any): UploadOutcome {
     return { kind: 'duplicate', knowledgeId: result?.data?.id, message: result?.message }
   }
   if (result?.success === true) {
-    return { kind: 'uploaded', knowledgeId: result?.data?.id, parseStatus: result?.data?.parse_status }
+    return { kind: 'uploaded', knowledgeId: result?.data?.id, parseStatus: result?.data?.parse_status, ...(result?.data?.error_message ? { parseError: result.data.error_message } : {}),
+      ...(result?.$httpStatus ? { httpStatus: result.$httpStatus } : {}),
+      ...(result?.$requestId || result?.request_id ? { requestId: result.$requestId || result.request_id } : {}) }
   }
-  return { kind: 'failed', message: result?.error?.message || result?.message }
+  const failure: Extract<UploadOutcome, { kind: 'failed' }> = {
+    kind: 'failed', message: result?.error_message || result?.error?.message || result?.message,
+  }
+  const status = result?.$httpStatus ?? result?.status ?? result?.response?.status
+  if (status !== undefined) failure.httpStatus = status
+  if (code !== undefined) failure.businessCode = code
+  const requestId = result?.request_id ?? result?.requestId
+  if (requestId) failure.requestId = requestId
+  if (result?.kind === 'timeout' || result?.kind === 'network' || result?.code === 'ECONNABORTED') failure.uncertain = true
+  return failure
 }
 
 export interface RateSample {

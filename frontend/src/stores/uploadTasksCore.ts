@@ -1,3 +1,4 @@
+import type { RejectedUploadFile } from '@/views/knowledge/utils/uploadSources'
 import { computed, reactive, ref, watch, type WatchSource } from 'vue'
 import type { KnowledgeProcessOverrides } from '@/types/knowledgeProcess'
 import {
@@ -35,12 +36,15 @@ export interface EnqueueUploadsInput {
   targetFolder?: string
   tagIds?: string[]
   processConfig?: KnowledgeProcessOverrides
+  rejectedFiles?: RejectedUploadFile[]
   uploads: UploadPayload[]
 }
 
 export interface UploadTasksDeps {
   upload: UploadQueueDeps['upload']
   queryStatus: UploadQueueDeps['queryStatus']
+  reparse?: UploadQueueDeps['reparse']
+  verifyUpload?: UploadQueueDeps['verifyUpload']
   /** Ask an open knowledge base page or list to reload; `settled` marks a batch's last one. */
   emitListRefresh: (kbId: string, settled: boolean) => void
   /**
@@ -61,41 +65,38 @@ export function createUploadTasks(deps: UploadTasksDeps) {
   const summary = computed(() => summarizeItems(items))
   const batchById = computed(() => new Map(batches.map(batch => [batch.id, batch])))
 
+  const refresh = createListRefreshThrottle(deps.emitListRefresh, LIST_REFRESH_INTERVAL_MS, LIST_REFRESH_COALESCE_MS, timers)
   const queue = createUploadQueue(items, batches, {
     concurrency: CONCURRENCY,
     pollIntervalMs: POLL_INTERVAL_MS,
     pollChunkSize: POLL_CHUNK_SIZE,
+    pollConcurrency: 4,
+    reparse: deps.reparse,
+    verifyUpload: deps.verifyUpload,
     upload: deps.upload,
     queryStatus: deps.queryStatus,
-    onTransferEnd: createListRefreshThrottle(
-      deps.emitListRefresh,
-      LIST_REFRESH_INTERVAL_MS,
-      LIST_REFRESH_COALESCE_MS,
-      timers,
-    ),
+    onTransferEnd: refresh,
     timers,
   })
 
   const enqueue = (input: EnqueueUploadsInput) => {
-    if (!input.kbId || input.uploads.length === 0) return
-    // Batches that finished cleanly have nothing left to show; ones with
-    // failures stay so their files can still be retried.
-    queue.pruneFinished()
+    if (!input.kbId || (input.uploads.length === 0 && !input.rejectedFiles?.length)) return
+    // Keep the latest 20 successful batches and every batch with issues.
+    queue.pruneFinished(20)
     queue.add({
       kbId: input.kbId,
       kbName: input.kbName,
       targetFolder: input.targetFolder || '',
       tagIds: input.tagIds && input.tagIds.length > 0 ? [...input.tagIds] : undefined,
       processConfig: input.processConfig,
-    }, input.uploads)
+    }, input.uploads, input.rejectedFiles)
     visible.value = true
     collapsed.value = false
   }
 
-  /** Hide the panel and forget every task, cancelling transfers still sending. */
+  /** Collapse without dropping history or cancelling requests. */
   const dismiss = () => {
-    queue.clear()
-    visible.value = false
+    collapsed.value = true
   }
 
   const toggleCollapsed = () => {
@@ -105,7 +106,7 @@ export function createUploadTasks(deps: UploadTasksDeps) {
   // Uploads belong to the account and space they were started in. The ids are
   // separate watch sources on purpose: one getter returning a fresh array would
   // fire on every setUser(), even for the same person, and kill running uploads.
-  watch(deps.owner, dismiss, { flush: 'sync' })
+  watch(deps.owner, () => { queue.clear(); refresh.cancel(); visible.value = false }, { flush: 'sync' })
 
   return {
     items,
@@ -120,6 +121,8 @@ export function createUploadTasks(deps: UploadTasksDeps) {
     retryItem: queue.retry,
     retryFailed: queue.retryFailed,
     dismiss,
+    clearFinished: () => queue.pruneFinished(),
+    reparseItem: queue.reparse,
     toggleCollapsed,
   }
 }
