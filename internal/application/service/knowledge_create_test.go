@@ -163,7 +163,9 @@ func (uploadAttemptErrorTracker) OpenAttempt(context.Context, string, string) (*
 }
 
 func TestCreateKnowledgeFromFileDoesNotQueueAnUnboundAttemptAfterTraceFailure(t *testing.T) {
-	repo, files, queue := &createKnowledgeFileRepoStub{}, &createKnowledgeFileServiceStub{}, &createKnowledgeTaskEnqueuerStub{}
+	repo := &createKnowledgeFileRepoStub{}
+	files := &createKnowledgeFileServiceStub{}
+	queue := &createKnowledgeTaskEnqueuerStub{}
 	svc := &knowledgeService{
 		repo: repo, fileSvc: files, task: queue, spanTracker: uploadAttemptErrorTracker{},
 		kbService: &createKnowledgeFileKBServiceStub{kb: &types.KnowledgeBase{ID: "kb-1"}},

@@ -44,7 +44,8 @@ func TestOrdinaryUploadParserFailureRetriesKeepTheBoundEpoch(t *testing.T) {
 		require.ErrorContains(t, err, "malformed document")
 		require.Equal(t, attempt, tracker.LatestAttempt(context.Background(), "upload"))
 		var stored struct{ ParseStatus, ErrorMessage string }
-		require.NoError(t, db.Raw("SELECT parse_status,error_message FROM knowledges WHERE id='upload'").Scan(&stored).Error)
+		err = db.Raw("SELECT parse_status,error_message FROM knowledges WHERE id='upload'").Scan(&stored).Error
+		require.NoError(t, err)
 		require.NotEmpty(t, stored.ErrorMessage)
 		if retry < 3 {
 			require.Equal(t, types.ParseStatusProcessing, stored.ParseStatus)
