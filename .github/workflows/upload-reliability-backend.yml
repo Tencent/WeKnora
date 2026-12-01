@@ -46,7 +46,10 @@ jobs:
             -e COMMIT_ID="$GITHUB_SHA" \
             -e BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
             golang:1.26-bookworm bash -euc '
+              apt-get update
+              apt-get install -y --no-install-recommends git build-essential libsqlite3-dev curl
               git config --global --add safe.directory /src
+              go run cmd/download/duckdb/duckdb.go
               go test ./internal/application/service -run "TestCreateKnowledgeFromFile|TestOrdinaryUploadParserFailureRetriesKeepTheBoundEpoch" -count=1
               make build-prod GO_BUILD_TAGS= BINARY_NAME=acceptance-backend/WeKnora
             '
