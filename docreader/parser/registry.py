@@ -160,6 +160,8 @@ def _build_default_registry() -> ParserEngineRegistry:
         BUILTIN_ENGINE,
         {
             "docx": Docx2Parser,
+            # wps: modern WPS files are OOXML Word documents, parsed as docx (#6261).
+            "wps": Docx2Parser,
             "doc": DocParser,
             "pdf": PDFParser,
             "md": MarkdownParser,

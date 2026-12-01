@@ -44,6 +44,7 @@ func TestIsSupportedImportExtension(t *testing.T) {
 		{name: "uppercase", ext: "XLSX", want: true},
 		{name: "surrounding space", ext: " xlsx ", want: true},
 		{name: "pdf", ext: "pdf", want: true},
+		{name: "wps", ext: "wps", want: true},
 		{name: "xmind", ext: "xmind", want: true},
 		{name: "uppercase xmind", ext: "XMIND", want: true},
 		{name: "unsupported", ext: "exe", want: false},
@@ -68,7 +69,7 @@ func TestImportExtensionSetIsSharedAcrossPaths(t *testing.T) {
 	want := []string{
 		"bmp", "csv", "doc", "docm", "docx", "epub", "flac", "gif", "htm", "html", "jpeg", "jpg",
 		"json", "m4a", "markdown", "md", "mhtml", "mp3", "odp", "ods", "odt", "ogg", "pdf", "png", "ppt",
-		"pptm", "pptx", "rtf", "tiff", "txt", "wav", "webp", "xls", "xlsm", "xlsx", "xmind",
+		"pptm", "pptx", "rtf", "tiff", "txt", "wav", "webp", "wps", "xls", "xlsm", "xlsx", "xmind",
 	}
 	exts := secutils.SupportedImportExtensions()
 	if !slices.Equal(exts, want) {
