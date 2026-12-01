@@ -324,7 +324,14 @@ def _read_sheet_dataframe(
 
     # Use row 1 as semantic column context by default for both XLSX and legacy
     # XLS. Callers can explicitly disable the mode when row 1 is data.
-    df = excel_file.parse(sheet_name=sheet_name, header=None)
+    # Keep literal NA/NULL values and engine-provided cell types. Column
+    # inference loses leading zeros and coerces mixed numeric rows to floats.
+    df = excel_file.parse(
+        sheet_name=sheet_name, header=None, keep_default_na=False, dtype=object
+    )
+    # Conservative record detection treats physical blank cells as absent;
+    # pandas now leaves them as empty strings instead of NaN.
+    df = df.mask(df.eq(""), None)
     if xlsx_first_row_as_header and len(df.index) >= 2:
         header_values = df.iloc[0].tolist()
         row_table_safe = _is_conservative_row_table(header_values, df.iloc[1:])
