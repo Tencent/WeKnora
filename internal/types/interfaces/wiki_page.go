@@ -227,6 +227,9 @@ type WikiPageService interface {
 	// SearchPages performs full-text search over wiki pages.
 	SearchPages(ctx context.Context, kbID string, query string, limit int) ([]*types.WikiPage, error)
 
+	// SearchSemanticPages resolves vector hits to current published Wiki pages, best match first.
+	SearchSemanticPages(ctx context.Context, kbID, query string, limit int) ([]*types.WikiPage, error)
+
 	// SearchPagesLiteral searches for query text without regular-expression interpretation.
 	SearchPagesLiteral(ctx context.Context, kbID string, query string, limit int) ([]*types.WikiPage, error)
 
@@ -422,6 +425,10 @@ type WikiPageRepository interface {
 
 	// Search performs full-text search on wiki pages within a knowledge base.
 	Search(ctx context.Context, kbID string, query string, limit int) ([]*types.WikiPage, error)
+
+	// PagesForSearchAnchors ranks live pages by the best indexed page or cited source chunk.
+	PagesForSearchAnchors(ctx context.Context, tenantID uint64, kbID string,
+		hits []types.WikiSearchAnchor, limit int) ([]*types.WikiPage, error)
 
 	// SearchLiteral matches the query as text on every supported database.
 	SearchLiteral(ctx context.Context, kbID string, query string, limit int) ([]*types.WikiPage, error)

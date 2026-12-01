@@ -530,11 +530,19 @@ func (g WikiExtractionGranularity) Normalize() WikiExtractionGranularity {
 	return WikiExtractionStandard
 }
 
+// WikiSearchAnchor identifies either an indexed Wiki page or a cited document chunk.
+type WikiSearchAnchor struct {
+	PageID  string `json:"page_id,omitempty"`
+	ChunkID string `json:"chunk_id,omitempty"`
+}
+
 // WikiConfig stores wiki-specific configuration for a knowledge base.
 // Applicable to document-type knowledge bases with wiki feature enabled.
 // Whether the wiki feature is turned on is controlled by IndexingStrategy.WikiEnabled;
 // this struct only carries wiki-specific tunables.
 type WikiConfig struct {
+	// SemanticSearch adds vector candidates to natural-language wiki_search queries.
+	SemanticSearch bool `yaml:"semantic_search,omitempty" json:"semantic_search,omitempty"`
 	// AutoGenerate disables background Wiki generation when false. Omitted means true.
 	// Manual page APIs and Wiki retrieval remain available while Wiki is enabled.
 	AutoGenerate *bool `yaml:"auto_generate,omitempty" json:"auto_generate,omitempty" default:"true" extensions:"x-agent=wiki_auto_generate"`

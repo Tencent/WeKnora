@@ -977,6 +977,8 @@ export default {
       synthesisModelLabel: 'Wiki Synthesis Model',
       synthesisModelPlaceholder: 'Select the LLM model for Wiki generation',
       synthesisModelTip: 'Falls back to the summary model if not set',
+      semanticSearchLabel: 'Semantic Wiki search',
+      semanticSearchTip: 'Include related pages using this knowledge base’s vector index. Requires vector indexing and an embedding model.',
       autoGenerateLabel: 'Automatically generate Wiki pages',
       autoGenerateTip: 'When disabled, Wiki pages remain available for browsing and manual editing, but document processing will not call the LLM to generate or update pages',
       extractionGranularityLabel: 'Extraction Granularity',

@@ -183,6 +183,12 @@ func (s *processSyncKBService) HybridSearchWithRerank(
 	return &types.RetrievalResult{Results: results}, err
 }
 
+func (s *processSyncKBService) RecallWikiAnchors(
+	context.Context, string, types.SearchParams,
+) ([]types.WikiSearchAnchor, error) {
+	return nil, nil
+}
+
 func (s *processSyncKBService) ReadChunkImage(context.Context, *types.SearchResult) ([]byte, error) {
 	return nil, nil
 }
