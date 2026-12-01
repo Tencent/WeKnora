@@ -43,7 +43,8 @@ func TestExtractMarkdownLocalImageRefs(t *testing.T) {
 
 	for _, ref := range refs {
 		if expected[ref.originalRef] != ref.fileName {
-			t.Fatalf("unexpected ref resolution for %q: got %q want %q", ref.originalRef, ref.fileName, expected[ref.originalRef])
+			t.Fatalf("unexpected ref resolution for %q: got %q want %q",
+				ref.originalRef, ref.fileName, expected[ref.originalRef])
 		}
 	}
 }

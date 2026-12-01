@@ -109,7 +109,7 @@ func (s *knowledgeService) readKnowledgeImageBytes(
 	if err != nil {
 		return nil, err
 	}
-	defer reader.Close()
+	defer func() { _ = reader.Close() }()
 	return io.ReadAll(reader)
 }
 
