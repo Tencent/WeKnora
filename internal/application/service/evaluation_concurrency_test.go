@@ -17,19 +17,23 @@ import (
 func TestEvaluationMemorySnapshotsDoNotAliasState(t *testing.T) {
 	store := newEvaluationMemoryStorage()
 	store.register(&types.EvaluationDetail{
-		Task:   &types.EvaluationTask{ID: "test", TenantID: 1},
-		Params: &types.ChatManage{PipelineRequest: types.PipelineRequest{ChatModelID: "model"}},
+		Task: &types.EvaluationTask{ID: "test", TenantID: 1},
+		Params: &types.ChatManage{PipelineRequest: types.PipelineRequest{
+			ChatModelID: "model", ParentSlotAggregation: true,
+		}},
 		Metric: &types.MetricResult{RetrievalMetrics: types.RetrievalMetrics{Recall: .5}},
 	})
 	first, err := store.get("test")
 	require.NoError(t, err)
 	first.Task.Finished = 100
 	first.Params.ChatModelID = "changed"
+	first.Params.ParentSlotAggregation = false
 	first.Metric.RetrievalMetrics.Recall = -1
 	second, err := store.get("test")
 	require.NoError(t, err)
 	require.Zero(t, second.Task.Finished)
 	require.Equal(t, "model", second.Params.ChatModelID)
+	require.True(t, second.Params.ParentSlotAggregation, "snapshot must preserve the retrieval mode")
 	require.Equal(t, .5, second.Metric.RetrievalMetrics.Recall)
 
 	var group sync.WaitGroup
