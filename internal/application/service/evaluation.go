@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"runtime"
 	"sync"
 	"time"
 
@@ -15,6 +14,10 @@ import (
 	"github.com/Tencent/WeKnora/internal/utils"
 	"golang.org/x/sync/errgroup"
 )
+
+// Evaluation calls remote models and creates isolated temporary knowledge.
+// Host CPU count must not turn one admin request into unbounded model traffic.
+const evaluationWorkerLimit = 2
 
 /*
 corpus: pid -> content
@@ -85,7 +88,19 @@ func (e *evaluationMemoryStorage) get(taskID string) (*types.EvaluationDetail, e
 	if !ok {
 		return nil, errors.New("task not found")
 	}
-	return res, nil
+	snapshot := *res
+	if res.Task != nil {
+		task := *res.Task
+		snapshot.Task = &task
+	}
+	if res.Params != nil {
+		snapshot.Params = res.Params.Clone()
+	}
+	if res.Metric != nil {
+		metric := *res.Metric
+		snapshot.Metric = &metric
+	}
+	return &snapshot, nil
 }
 
 func (e *evaluationMemoryStorage) update(taskID string, fn func(params *types.EvaluationDetail)) error {
@@ -308,24 +323,30 @@ func (e *EvaluationService) Evaluation(ctx context.Context,
 		logger.Infof(newCtx, "Background evaluation started for task ID: %s", taskID)
 
 		// Update task status to running
-		detail.Task.Status = types.EvaluationStatueRunning
+		e.evaluationMemoryStorage.update(taskID, func(stored *types.EvaluationDetail) {
+			stored.Task.Status = types.EvaluationStatueRunning
+		})
 		logger.Info(newCtx, "Evaluation task status set to running")
 
 		// Execute actual evaluation
 		if err := e.EvalDataset(newCtx, detail, knowledgeBaseID); err != nil {
-			detail.Task.Status = types.EvaluationStatueFailed
-			detail.Task.ErrMsg = err.Error()
+			e.evaluationMemoryStorage.update(taskID, func(stored *types.EvaluationDetail) {
+				stored.Task.Status = types.EvaluationStatueFailed
+				stored.Task.ErrMsg = err.Error()
+			})
 			logger.Errorf(newCtx, "Evaluation task failed: %v, task ID: %s", err, taskID)
 			return
 		}
 
 		// Mark task as completed successfully
 		logger.Infof(newCtx, "Evaluation task completed successfully, task ID: %s", taskID)
-		detail.Task.Status = types.EvaluationStatueSuccess
+		e.evaluationMemoryStorage.update(taskID, func(stored *types.EvaluationDetail) {
+			stored.Task.Status = types.EvaluationStatueSuccess
+		})
 	}()
 
 	logger.Infof(ctx, "Evaluation task created successfully, task ID: %s", taskID)
-	return detail, nil
+	return e.evaluationMemoryStorage.get(taskID)
 }
 
 // EvalDataset performs the actual evaluation of a dataset
@@ -341,6 +362,9 @@ func (e *EvaluationService) EvalDataset(ctx context.Context, detail *types.Evalu
 		return err
 	}
 	logger.Infof(ctx, "Dataset retrieved successfully with %d QA pairs", len(dataset))
+	if len(dataset) == 0 {
+		return errors.New("evaluation dataset is empty")
+	}
 
 	// Update total QA pairs count in task details
 	e.evaluationMemoryStorage.update(detail.Task.ID, func(params *types.EvaluationDetail) {
@@ -383,18 +407,20 @@ func (e *EvaluationService) EvalDataset(ctx context.Context, detail *types.Evalu
 	// Initialize parallel evaluation metrics
 	var finished int
 	var mu sync.Mutex
-	var g errgroup.Group
+	g, evaluationCtx := errgroup.WithContext(ctx)
 	metricHook := NewHookMetric(len(dataset))
 
-	// Set worker limit based on available CPUs
-	g.SetLimit(max(runtime.GOMAXPROCS(0)-1, 1))
-	logger.Infof(ctx, "Starting evaluation with %d parallel workers", max(runtime.GOMAXPROCS(0)-1, 1))
+	g.SetLimit(evaluationWorkerLimit)
+	logger.Infof(ctx, "Starting evaluation with %d parallel workers", evaluationWorkerLimit)
 
 	// Process each QA pair in parallel
 	for i, qaPair := range dataset {
 		qaPair := qaPair
 		i := i
 		g.Go(func() error {
+			if err := evaluationCtx.Err(); err != nil {
+				return err
+			}
 			logger.Infof(ctx, "Processing QA pair %d, question: %s", i, qaPair.Question)
 
 			// Prepare chat management parameters for this QA pair
@@ -412,8 +438,7 @@ func (e *EvaluationService) EvalDataset(ctx context.Context, detail *types.Evalu
 
 			// Execute knowledge QA pipeline
 			logger.Infof(ctx, "Running knowledge QA for question: %s", qaPair.Question)
-			err = e.sessionService.KnowledgeQAByEvent(ctx, chatManage, types.Pipline["rag"])
-			if err != nil {
+			if err := e.sessionService.KnowledgeQAByEvent(evaluationCtx, chatManage, types.Pipline["rag"]); err != nil {
 				logger.Errorf(ctx, "Failed to process question %d: %v", i, err)
 				return err
 			}
@@ -431,12 +456,12 @@ func (e *EvaluationService) EvalDataset(ctx context.Context, detail *types.Evalu
 			mu.Lock()
 			finished += 1
 			metricResult := metricHook.MetricResult()
-			mu.Unlock()
 			e.evaluationMemoryStorage.update(detail.Task.ID, func(params *types.EvaluationDetail) {
 				params.Metric = metricResult
 				params.Task.Finished = finished
 				logger.Infof(ctx, "Updated task progress: %d/%d completed", finished, params.Task.Total)
 			})
+			mu.Unlock()
 			return nil
 		})
 	}
