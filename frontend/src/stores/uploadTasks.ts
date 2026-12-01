@@ -24,6 +24,7 @@ export const useUploadTasksStore = defineStore('uploadTasks', () => {
       batch.kbId,
       {
         file: payload.file,
+        metadata: JSON.stringify({ knowhub_client_upload_id: payload.uploadId }),
         fileName: payload.fileName,
         tag_ids: batch.tagIds,
         process_config: batch.processConfig,
@@ -53,7 +54,10 @@ export const useUploadTasksStore = defineStore('uploadTasks', () => {
           assertOwner()
           const saved = await downKnowledgeDetails(row.id)
           assertOwner()
-          if (await filesHaveSameContents(payload.file, saved)) return row
+          if (await filesHaveSameContents(payload.file, saved)) {
+            const metadata = typeof row.metadata === 'string' ? JSON.parse(row.metadata) : row.metadata
+            return { ...row, verification: metadata?.knowhub_client_upload_id === payload.uploadId ? 'uploaded' : 'duplicate' }
+          }
         }
         if (result.data.length < 100) throw new Error('尚未找到已保存记录，请稍后重试核实；为避免重复入库，暂不重新发送文件')
       }

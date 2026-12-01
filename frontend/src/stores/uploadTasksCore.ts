@@ -82,8 +82,8 @@ export function createUploadTasks(deps: UploadTasksDeps) {
 
   const enqueue = (input: EnqueueUploadsInput) => {
     if (!input.kbId || (input.uploads.length === 0 && !input.rejectedFiles?.length && !input.cancelledUploads?.length)) return
-    // Keep the latest 20 successful batches and every batch with issues.
-    queue.pruneFinished(20)
+    // Reserve one slot for this batch: at most 20 successful batches, plus every batch with issues.
+    queue.pruneFinished(19)
     queue.add({
       kbId: input.kbId,
       kbName: input.kbName,

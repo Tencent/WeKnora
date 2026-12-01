@@ -70,7 +70,7 @@
                 <ul v-if="mode === 'file' && rejectedFiles.length" class="preflight-rejections">
                   <li v-for="(entry, index) in rejectedFiles" :key="index" class="preflight-rejection">
                     <strong>{{ entry.file.webkitRelativePath || entry.file.name }}</strong>
-                    <div>.{{ getUploadFileExt(entry.file) || '—' }} · {{ formatFileSize(entry.file.size) }}</div>
+                    <div>.{{ getUploadFileExt(entry.file) || '—' }} · {{ formatFileSize(entry.file.size) || '0 B' }}</div>
                     <div>{{ entry.message || uploadRejectLabels[entry.reason] }}</div>
                   </li>
                 </ul>

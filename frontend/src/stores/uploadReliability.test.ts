@@ -153,6 +153,33 @@ test('retry of a timeout verifies the saved result and never sends another copy'
   assert.equal(itemPhase(items[0]), 'ready')
 })
 
+test('a timeout matching an older duplicate does not inflate the uploaded count', async () => {
+  const items: UploadItem[] = []
+  let uploadId = '', sends = 0
+  const queue = createUploadQueue(items, [], {
+    concurrency: 3, pollIntervalMs: 1, pollChunkSize: 40, timers,
+    upload: async (_batch, payload, progress) => {
+      uploadId = payload.uploadId!
+      sends++
+      progress(0.5)
+      throw { kind: 'timeout' }
+    },
+    verifyUpload: async (_batch, payload) => {
+      assert.equal(payload.uploadId, uploadId)
+      assert.match(uploadId, /^[a-f0-9]{32}$/)
+      return { id: 'older-existing-file', parse_status: 'completed', verification: 'duplicate' }
+    },
+    queryStatus: async () => [], onTransferEnd: () => {},
+  })
+  queue.add(batch, [{ file: file(0) }])
+  await flush()
+  await queue.retry(items[0].id)
+  assert.equal(sends, 1)
+  assert.equal(summarizeItems(items).duplicate, 1)
+  assert.equal(summarizeItems(items).uploaded, 0)
+  assert.equal(items[0].loaded, 50, 'verification must not invent sent bytes for a duplicate')
+})
+
 test('account changes discard history and in-flight verification cannot restore it', async () => {
   const owner = ref('u1')
   let resolve!: (value: any) => void

@@ -28,6 +28,8 @@ export interface UploadBatch {
 }
 
 export interface UploadPayload {
+  /** Correlation metadata persisted by the existing upload API, stable across retries. */
+  uploadId?: string
   file: File
   /** Path-qualified name the backend splits into folder + file name. */
   fileName?: string
@@ -37,6 +39,8 @@ export interface KnowledgeStatusRow {
   id: string
   parse_status?: string
   error_message?: string
+  /** Internal result of exact-content verification, never trusted from polling. */
+  verification?: 'uploaded' | 'duplicate'
 }
 
 export interface TransferEnd {
@@ -85,6 +89,7 @@ export interface UploadQueueDeps {
 const MISSING_POLLS_BEFORE_DELETED = 3
 
 let idSeq = 0
+const nextUploadId = () => Array.from(globalThis.crypto.getRandomValues(new Uint32Array(4)), value => value.toString(16).padStart(8, '0')).join('')
 const nextId = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${(idSeq++).toString(36)}`
 
 export function createUploadQueue(items: UploadItem[], batches: UploadBatch[], deps: UploadQueueDeps) {
@@ -189,7 +194,7 @@ export function createUploadQueue(items: UploadItem[], batches: UploadBatch[], d
     batches.push(batch)
     for (const upload of uploads) {
       const id = nextId('upload')
-      payloads.set(id, upload)
+      payloads.set(id, { ...upload, uploadId: upload.uploadId || nextUploadId() })
       items.push({
         id,
         batchId: batch.id,
@@ -207,7 +212,7 @@ export function createUploadQueue(items: UploadItem[], batches: UploadBatch[], d
     }
     for (const upload of cancelledUploads) {
       const id = nextId('cancelled')
-      payloads.set(id, upload)
+      payloads.set(id, { ...upload, uploadId: upload.uploadId || nextUploadId() })
       items.push({ id, batchId: batch.id, name: upload.file.name,
         relativePath: upload.file.webkitRelativePath || '', size: upload.file.size, loaded: 0, transfer: 'cancelled' })
     }
@@ -251,10 +256,12 @@ export function createUploadQueue(items: UploadItem[], batches: UploadBatch[], d
         const row = await deps.verifyUpload(batch, payloads.get(id)!)
         if (startedIn !== generation || findItem(id) !== item) return
         if (row) {
-          item.transfer = 'uploaded'; item.loaded = item.size; item.knowledgeId = row.id
+          item.transfer = row.verification === 'duplicate' ? 'duplicate' : 'uploaded'
+          if (item.transfer === 'uploaded') item.loaded = item.size
+          item.knowledgeId = row.id
           item.parseStatus = row.parse_status; item.parseError = row.error_message
           item.uncertain = false; item.retryError = undefined; payloads.delete(id)
-          deps.onTransferEnd(batch.kbId, { uploaded: true, settled: !isBusy(batch.kbId) })
+          deps.onTransferEnd(batch.kbId, { uploaded: item.transfer === 'uploaded', settled: !isBusy(batch.kbId) })
           schedulePoll()
           return
         }
