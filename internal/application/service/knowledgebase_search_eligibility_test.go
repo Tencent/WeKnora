@@ -13,7 +13,9 @@ func TestSearchHydratesEligibleHitsBeforePrimaryLimit(t *testing.T) {
 	require.NoError(t, db.AutoMigrate(&types.Chunk{}))
 	search := &knowledgeBaseService{kgRepo: svc.repo, chunkRepo: repository.NewChunkRepository(db)}
 	var candidates []*types.IndexWithScore
-	for _, name := range []string{"cancelled", "disabled-document", "disabled-chunk", "stale-edit", "missing", "ready"} {
+	for _, name := range []string{
+		"cancelled", "disabled-document", "disabled-chunk", "stale-edit", "missing", "ready",
+	} {
 		knowledge := &types.Knowledge{
 			ID: name, TenantID: 1, KnowledgeBaseID: "kb", Type: "file",
 			ParseStatus: types.ParseStatusCompleted, EnableStatus: "enabled",
