@@ -444,6 +444,26 @@ class XMindParserClassicTests(unittest.TestCase):
 
 
 class XMindParserValidationTests(unittest.TestCase):
+    def test_recovers_classic_map_when_json_has_the_wrong_shape(self):
+        payload = _xmind_zip(
+            {
+                "content.json": "{}",
+                "content.xml": (
+                    "<xmap-content><sheet><title>Classic</title>"
+                    "<topic><title>Recovered</title></topic></sheet></xmap-content>"
+                ),
+            }
+        )
+
+        document = XMindParser().parse_into_text(payload)
+
+        self.assertEqual(document.content, "# Classic\n\n- Recovered")
+        self.assertEqual(document.metadata["xmind_content_format"], "xml")
+
+    def test_reports_invalid_json_shape_when_no_classic_map_exists(self):
+        with self.assertRaisesRegex(ValueError, "expected a sheet list"):
+            XMindParser().parse_into_text(_xmind_zip({"content.json": "{}"}))
+
     def test_rejects_invalid_zip(self):
         with self.assertRaises(ValueError) as context:
             XMindParser().parse_into_text(b"not a ZIP archive")
