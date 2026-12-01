@@ -71,3 +71,4 @@
 - #4930 HTML layout 属性改为 tokenizer，保护单元格原文；#4931 保留 C#/F# 字面尾号。Go chunker/docparser 回归通过。
 - #4433 的 Markdown/MHTML 表格修复与截至 v0.9.1 的 footer、charset、root、代码围栏、图片标题和 inline base64 完整后继链已纳入同一解析 PR。最终本地 Python 回归 197 项，193 通过、4 跳过；Go 解析回归通过。完整 CI 仍须以最新 PR SHA 为准。
 - 现有 DatasetService.GetDatasetByID 忽略传入 ID、固定读取 samples；评测中心接入企业题集时必须补齐数据集路由，不能仅创建 JSONL 就声称 API 已能运行该题集。
+- #4584/#4633 已确认本地确有缺口并进入独立 PR #333：向量索引仍全量保留所有输入/向量，保护区间仍插入排序。适配后按 200 条完成 embedding/save 窗口，保留本地图片载荷清理、来源包装器和重试上下文；`exactPersonalEmbedder.check/accept` 支持逐输入验证并累积实际返回向量摘要，没有移除调用前后来源复核。未引入本地尚不存在的上游 precomputed 图像向量入口。
