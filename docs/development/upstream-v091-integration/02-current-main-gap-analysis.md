@@ -1,0 +1,63 @@
+# 当前 main 差异与已核实缺陷
+
+初始远端基线：`dfcc585b0a3f647f958bc27b9ae4cc29322bb1de`，不是任务中较早的 `2a939799`。
+开始时工作区干净；专项分支由重新 fetch 的 origin/main 创建。
+核查日期：2026-12-01～2026-12-02（Asia/Shanghai）。
+
+## 证据边界
+
+四区间共 1,242 个非 merge 提交，285 / 285 / 316 / 356；387 个已在 main 祖先中，2 个另有稳定 patch-id 等价提交，853 个需要语义复核。
+完整提交、变更文件、测试、配置、迁移与同路径后续链在 `commit-inventory.json`；四区间完整原始 diff 的哈希、字节数与清单在 `interval-source-diffs.json`。
+这些数字是提交覆盖率，不是功能完成率。尚未逐项完成的语义核查保持 PENDING；不把不同 patch-id 当成“功能不存在”。
+同路径链只是依赖候选，不代表完整调用依赖图。
+
+## 已实际阅读源码并确认的结论
+
+| 能力 | 分类 | main 证据与差异 | 最终修复链/依赖 | 风险与验证 |
+|---|---|---|---|---|
+| 统一检索与 Rerank #3675/#3687 | ALREADY_PRESENT | `knowledgebase_search_rerank.go`、`knowledgebase_search_fusion.go`；两个上游提交均在祖先中 | 后续过滤/回填修复仍缺失，不能以祖先存在代替最终链 | 保留本地 exact published read、调用租户模型上下文；service/MCP 回归 |
+| RRF 设置 #4300 | PARTIAL | 后端 `types/retrieval_config.go`、fusion 已读配置；前端整套变更尚待核查 | a77d83fe0 | 配置默认值兼容与前端验收 NOT_RUN |
+| 同父块 TopK #4740 | ADAPT | `chat_pipeline/filter_top_k.go` 仅按条数截断，无上游 parent slot 开关 | 8cf6ba572，涉及 handler、ChatManage Clone、KnowledgeSearchOptions | 保留 MCP 默认协议；独立适配与来源定位回归待做 |
+| Embedding 模型/维度 #4659 | PARTIAL | `knowledgebase_search.go` 校验返回维度；`knowledgebase_search_storegroup.go` 按 store/tenant 分组，但 validateSameEmbeddingModel 拒绝跨模型 | 8c188986a；跨模型上层调用分组仍需逐一核查 | 不删除拒绝保护；异维度/同名不同 endpoint/不同租户测试 |
+| 取消文档 #5217 | ADAPT | main 在 hydrate 前截断，结果组装未排除取消文档 | 0d8a82006 → 96d99e520 #5359 → eceeb9432 #5424 | 本批修复；限额前过滤、禁用/缺失块、重排版本漂移测试 |
+| 共享 KB 模型 #4557/#5259 | PARTIAL | GetQueryEmbedding 已调用 owner tenant；Rerank 已保留 caller tenant；QA pipeline 的后续链需另核 | 4af13fadc、dd09f4f03 | 不将 embedding owner 与 rerank caller 混同；跨租户模型 spy 回归 |
+| ParadeDB scoring #4502 | ADAPT | `retriever/postgres/repository.go` 仍使用 `paradedb.score(id)`，尚未接入上游 pgsearch 双版本分支 | 9110cb2da；须结合部署扩展版本 | 真实 PG/ParadeDB 验证前不切换生产 SQL |
+| 向量索引窗口 #4584 / protected spans #4633 | ADAPT | 上游 0419d0f92、b040b97d4 不在祖先或 patch-id 集合 | 全链语义核查待完成 | 内存峰值、分块等价和取消回归待做 |
+| 工具 ChunkType #4402 | ADAPT | 2fac6381f 不在祖先；本地 SearchResult 已有 ChunkType/SourceLocators | Agent 输出编码、Go MCP 输出协议尚需逐项对齐 | 不重命名现有工具或删字段 |
+| XLSX row-aware | BETTER_LOCAL | `docreader/parser/excel_parser.py` 已有 auto/row-aware/legacy、语义行拆分、segment policy、Sheet/行定位 | 不整体覆盖上游 ExcelParser | 必须保留 PRESERVE_PARSER_CHUNKS 与长行字段上下文 |
+| XLSX 标识符/NA #4986 | ADAPT | `_read_sheet_dataframe` 未指定 dtype、NA 策略；已复现 00123→123.0、NA 丢失 | f420ecfa9 #4452 → 19b4b029e #4986 | 本批局部适配；空字符串转回缺失值以保留本地保守表格检测 |
+| XLSX 百分比 #4423/#4997 | ADAPT | 本地未接入 tri-state percent_as_text；当前返回原始小数 | a9290dcb6 → f79aa6126；大文件 readonly 快路也须适配 | 不直接复制 xlsx_merge 覆盖本地加速；百分比展示与四舍五入另批 |
+| DOCX #4999 | ADAPT | main table_to_gfm_markdown 使用 cell.text，漏嵌套表格 | c0febacb4 #4448 → 2799e7bf7 #4999 → de53f6838 #5147 | 本批复用最终源码；内容控件、修订插入、嵌套表、缺列对齐测试 |
+| PDF 原文定位 #5000 | MERGE | source_locator.py 与 v0.9.1 的差异仅该修复 | a2fbb6546；NFKD 和组合字符原偏移映射 | 本批复用；中日韩/变音字组合与非等价文本拒绝回归 |
+| CSV #4435、HTML pipe #4433、HTML 属性 #4930、MD 标题 #4931、PDF fallback #4716 | ADAPT | 对应变更路径在完整清单中；尚未完成所有本地等价实现与回退路径核查 | da3317039、578ca1b51、dbd537595、476024666、52e4cf8f8 | 不将文件存在算作修复已实现；专项语料测试待做 |
+| Wiki 历史/来源证明/保留恢复 | BETTER_LOCAL | `wiki_snapshot.go`、`wiki_page_checkpoint.go`、`wiki_preserving_*`、`wiki_source_lineage.go` | 保留本地持久任务、lease、幂等与历史 | 禁止以清队列/删除页/伪成功处理积压 |
+| Wiki 增量反链 #4797 | PARTIAL | `wiki_page.go` 已通过 UpdateBacklink 增量写；`wiki_snapshot.go` 对 generation proof 合并反链 | 070ebae4f 与本地语义并行对比待完成 | 不覆盖本地 ReadETag/ReadBodyETag 冲突语义 |
+| Wiki #4732/#4820/#4799/#4825/#4430/#4552/#4788/#4707 | ADAPT | 完整 PR 路径已列入清单；本地有批量 claim 与恢复控制，不能整包套用 | 文档进度、有界启动、冲突重试、GFM row guard、退化重写、OCR、wkimg、目录计数、manual-only 分别适配 | 每项仍需来源证明/恢复/人工页面回归，未完成项 PENDING |
+| 评测引擎/API | ALREADY_PRESENT | `evaluation.go`、`handler/evaluation.go`、`router/routes_infra.go` 已注册 POST/GET；POST 有 Admin 和 Key capability 检查 | 扩展现有引擎，禁止重复建引擎 | 任务当前为内存 map；持久化/历史/中心 UI 缺口已确认 |
+| 评测指标 #4995/#4871 与历史修复 | MERGE | main Hit 重复计数、MAP 分母仅已召回、NDCG 理想列表仅返回长度、分句遗漏、BLEU 零精度错误 | db1b0e1e5 → 25cdf4520 → 500d2ff43 → c7e3ed396 → fb928da8b → 98d3bbc62 | 本批复用截至 v0.9.1 最终指标和回归测试；数值下降可能是纠偏而非检索退化 |
+| 自动标签 | PARTIAL | `knowledge_auto_tag.go` 与 AutoTagConfig 已存在，已有异步现有标签关联 | 新文档调用、历史批量、无标签推荐、置信度、MCP 输出待逐链验收 | 保护人工标签；不得触发无必要 embedding rebuild |
+| 原文引用 #3700/#4544/#4560 | PARTIAL | #3700 已在祖先；本地 SourceLocators 已随 SearchResult 返回 | 后续 align 索引与前端 canonical Unicode 仍待核查 | 本批 PDF 字形修复不等于网页全链路验收 |
+| 图片画廊 #3694/#4942、图搜 #4823 | PARTIAL | #3694 已在祖先；后两项待适配 | 先 OCR/图片证据编辑与来源，后隔离多模态试点 | 不切生产全局 embedding |
+| 多模态 #3703 | ADAPT | 提交标题中未定位到该 PR，不能臆造 SHA 或宣称不存在 | 待用 GitHub PR 元数据解析真实 merge/squash SHA | v0.8.3 全部 embedding 变更在清单中；仍需功能级聚合 |
+| 飞书 #3497/#4400/#4565/#4399 | ADAPT | 保留个人 OAuth、权限证明、checkpoint；main 有下游定制而非整包上游 | 973d9d051、b373374bf、f0e93abaf、2c0d83843 及同路径后继 | 日常已授权同步不新增人工门槛；Block/附件/目录/图片专项核查待做 |
+| Confluence #4795/#4953/#4549 | ADAPT | 上游表格、附件、PAT 链待按本地来源证明适配 | 8bb2a3680、0551dd79c、0c3c7c5cc；后续分页/删除回收链同查 | 权限、重试、附件失败不误删原页 |
+| 模型目录 #3662 / 问题生成 #4718 | PARTIAL | #3662 在祖先；本地企业默认继承见 enterprise-model-defaults-20261119.md；#4718 尚未接入确认 | c3b9c71ca，独立问题模型应继承企业设置 | 新空间不要求普通用户手填模型 |
+| 内置企业助手 | DEFER | 先检索/解析/评测质量，再裁剪只需的管理工具 | 不移植完整 v0.9.0 助手运行时 | 浏览器、Root sandbox、远程 shell、凭据库、语音、复杂多智能体本专项 REJECT |
+
+## 仍未完成的第一阶段工作
+
+853 项非祖先/非 patch-id 提交尚需逐项语义复核，尤其迁移语义、等价本地实现、跨文件依赖及后续修复链。
+本目录是可续跑的完整提交台账和已核实缺陷修复记录，不能作为“全量源码差异核查已完成”的验收证明。
+
+## 历史文档定向质量检查
+
+| 问题 | 只读筛选/抽样依据 | 定向动作 | 当前状态 |
+|---|---|---|---|
+| 编号前导零/NA 丢失 | 原文件文本单元格与已存 chunk 按 Sheet/行比较；不能只按扩展名判坏 | 仅证实受影响文档重解析；保存旧版本和来源证明 | NOT_RUN |
+| 百分比含义模糊 | 单元格 number_format 与检索文本对照 | 完成显示策略后只修相关工作表 | NOT_RUN |
+| Word 嵌套表/内容控件/缺列 | 原 DOCX XML 对比现有 chunk | 定向重解析并核对字段列映射 | NOT_RUN |
+| PDF bbox 缺失/错页 | locator 缺失率、组合字形抽样 | 能补 locator 的仅补定位，无法对应才重解析 | NOT_RUN |
+| 取消/禁用文档索引残留 | 查询状态与实际召回核对 | 先读路径过滤；另建逐文档索引修复工单 | NOT_RUN |
+| Wiki 队列积压/失败 | 只读状态、失败原因、lease 和来源证据 | 经现有幂等任务按文档重试，保留旧页 | NOT_RUN |
+
+禁止生产全库无差别重建。任何定向写入仍须记录文档 ID、原版本、任务 ID、修复原因和验收结果。

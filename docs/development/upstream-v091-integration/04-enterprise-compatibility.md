@@ -1,0 +1,19 @@
+# 企业兼容性验收约束
+
+| 必须保留 | 源码/已有证据入口 | 本批处理 | 发布验收 |
+|---|---|---|---|
+| SID/OA 与账号映射 | `docs/integration/sourceid/` | 不修改认证配置或账号 | NOT_RUN |
+| 门户公开/私人授权统一访问 | `internal/application/access/portal_*`、service `portal_*` | 保留授权检查；失效 hit 不占限额 | ACL/撤权/快照测试待完成 |
+| Go Personal MCP/Key/工具协议 | `internal/mcpserver`、`internal/router/routes_personal_mcp.go` | 无工具名称、输入/输出协议变更 | 真实 Codex/Harness NOT_RUN |
+| 默认 add_content | `types/personal_mcp_capabilities_test.go`、`docs/operations/personal-mcp-default-capabilities.md` | 不改默认能力 | NOT_RUN |
+| 云内外地址/8443 只读 | 已有入口与发布配置 | 不改网关或生产权限 | NOT_RUN |
+| 快照/并发/公平排队/限流/部分结果 | access `portal_snapshot*`、`mcpserver/personal_search_work*` | 不覆盖现有包装调用链 | 并发/取消/部分结果回归待跑 |
+| 飞书 OAuth/来源权限/同步/checkpoint | `internal/application/service/feishu_personal*`、`docs/operations/feishu-upstream-reliability-20261115.md` | 不额外审批日常同步 | NOT_RUN |
+| 企业模型继承 | `docs/development/enterprise-model-defaults-20261119.md` | 不切换生产 embedding；不要求用户重配 | NOT_RUN |
+| 多级与空目录、真实提交人 | 现有目录/上传/来源元数据 | 本批不改目录或提交人持久化 | NOT_RUN |
+| Office 加密/IRM | `internal/officeguard` | 不绕过拦截、DOCX fallback 不改变 admission | Office guard 专项待跑 |
+| Wiki 历史/来源证明/保留恢复 | service `wiki_preserving_*`、`wiki_page_checkpoint*`、`wiki_snapshot.go` | 不删除旧页面、不清队列、不改成功状态 | PostgreSQL/故障恢复 NOT_RUN |
+| XLSX 行语义 | `docreader/parser/excel_parser.py`、现有 spreadsheet schema/segments | 局部类型修复；保留 auto/legacy/row-aware | 三模式与定位本地回归已跑，CI 待跑 |
+| 历史数据/迁移 | `migrations/versioned/`、`migrations/sqlite/` | 第一批无 schema 变化 | 后续迁移逐项审查 |
+
+“不修改”不等于“验收通过”。状态只有实际执行后才可改 PASS。
