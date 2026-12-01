@@ -864,7 +864,7 @@ func (s *knowledgeService) CreateKnowledgeFromManual(ctx context.Context,
 
 	if status == types.ManualKnowledgeStatusPublish {
 		logger.Infof(ctx, "Manual knowledge created, enqueuing async processing task, ID: %s", knowledge.ID)
-		taskID, err := s.enqueueManualProcessing(ctx, knowledge, cleanContent, false)
+		taskID, err := s.enqueueManualProcessing(ctx, knowledge, cleanContent, false, false)
 		if err != nil {
 			logger.Errorf(ctx, "Failed to enqueue manual processing task for new knowledge: %v", err)
 			// Non-fatal: mark as failed so user can retry
@@ -1136,7 +1136,7 @@ func (s *knowledgeService) UpdateManualKnowledge(ctx context.Context,
 	}
 
 	logger.Infof(ctx, "Manual knowledge updated, enqueuing async processing task, ID: %s", existing.ID)
-	taskID, err := s.enqueueManualProcessing(ctx, existing, cleanContent, true)
+	taskID, err := s.enqueueManualProcessing(ctx, existing, cleanContent, true, false)
 	if err != nil {
 		logger.Errorf(ctx, "Failed to enqueue manual processing task: %v", err)
 		// Non-fatal: mark as failed so user can retry
@@ -1160,7 +1160,7 @@ func (s *knowledgeService) UpdateManualKnowledge(ctx context.Context,
 
 // enqueueManualProcessing enqueues a manual:process Asynq task for async cleanup + re-indexing.
 func (s *knowledgeService) enqueueManualProcessing(ctx context.Context,
-	knowledge *types.Knowledge, content string, needCleanup bool, options ...asynq.Option,
+	knowledge *types.Knowledge, content string, needCleanup, skipMultimodal bool, options ...asynq.Option,
 ) (string, error) {
 	requestID, _ := types.RequestIDFromContext(ctx)
 	payload := types.ManualProcessPayload{
@@ -1170,6 +1170,7 @@ func (s *knowledgeService) enqueueManualProcessing(ctx context.Context,
 		KnowledgeBaseID: knowledge.KnowledgeBaseID,
 		Content:         content,
 		NeedCleanup:     needCleanup,
+		SkipMultimodal:  skipMultimodal,
 		Language:        types.LanguageFromContextOrDefault(ctx),
 	}
 	langfuse.InjectTracing(ctx, &payload)
@@ -1338,7 +1339,7 @@ func (s *knowledgeService) bindChunkResources(
 }
 
 func (s *knowledgeService) triggerManualProcessing(ctx context.Context,
-	kb *types.KnowledgeBase, knowledge *types.Knowledge, content string, doSync bool,
+	kb *types.KnowledgeBase, knowledge *types.Knowledge, content string, doSync, skipMultimodal bool,
 ) error {
 	clean := strings.TrimSpace(content)
 	if clean == "" {
@@ -1445,7 +1446,7 @@ func (s *knowledgeService) triggerManualProcessing(ctx context.Context,
 	var parsed []types.ParsedChunk
 	multimodalImages := imagesForMultimodal(resolvedImages)
 	opts := ProcessChunksOptions{
-		EnableMultimodel: eff.EnableMultimodel && len(multimodalImages) > 0,
+		EnableMultimodel: !skipMultimodal && eff.EnableMultimodel && len(multimodalImages) > 0,
 		StoredImages:     multimodalImages,
 	}
 	if eff.QuestionGenerationConfig.Enabled {

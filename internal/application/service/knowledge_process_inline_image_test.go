@@ -706,7 +706,7 @@ func TestTriggerManualProcessingStoresAndLimitsInlineImages(t *testing.T) {
 		ID: "kb-1", TenantID: 1, VLMConfig: types.VLMConfig{Enabled: true, ModelID: "vlm"},
 	}
 
-	err := svc.triggerManualProcessing(ctx, kb, knowledge, content, true)
+	err := svc.triggerManualProcessing(ctx, kb, knowledge, content, true, false)
 
 	require.NoError(t, err)
 	require.Len(t, storage.saved, 81)
@@ -753,7 +753,7 @@ func TestTriggerManualProcessingRetriesAndRollsBackStorageFailure(t *testing.T) 
 	}
 	kb := &types.KnowledgeBase{ID: "kb-1", TenantID: 1}
 
-	err := svc.triggerManualProcessing(ctx, kb, knowledge, strings.Repeat(image+"\n", 2), true)
+	err := svc.triggerManualProcessing(ctx, kb, knowledge, strings.Repeat(image+"\n", 2), true, false)
 
 	require.ErrorContains(t, err, "temporary object storage failure")
 	require.False(t, errors.Is(err, asynq.SkipRetry), "temporary storage failures must be retried")
@@ -820,7 +820,7 @@ func TestAmbiguousInlineImageStopsIngestionAndRollsBack(t *testing.T) {
 				ctx = withAttempt(ctx, 1)
 				var err error
 				if manual {
-					err = svc.triggerManualProcessing(ctx, kb, knowledge, content, true)
+					err = svc.triggerManualProcessing(ctx, kb, knowledge, content, true, false)
 				} else {
 					payload := types.DocumentProcessPayload{
 						TenantID: 1, KnowledgeID: knowledge.ID, KnowledgeBaseID: kb.ID,

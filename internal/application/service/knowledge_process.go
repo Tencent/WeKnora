@@ -3167,10 +3167,14 @@ func (s *knowledgeService) reparseKnowledge(
 
 	tenantID := existing.TenantID
 
-	// When the caller supplies new overrides (e.g. via the reparse confirm
-	// dialog), validate them against this knowledge's file type, then persist
-	// to metadata so both this call's enqueue and the worker re-read the same
-	// config. nil keeps whatever was stored at upload time.
+	// An ordinary reparse inherits the KB's multimodal disable unless the
+	// caller supplies a new process config. File replacement is an import
+	// and already validated the stored settings against its new file.
+	skipMultimodal := !tasksDequeued && processOverrides == nil && !kb.IsMultimodalEnabled()
+
+	// Persist explicit overrides so the enqueue and worker use the same
+	// settings. Otherwise the stored configuration remains available for
+	// future reparses, including when multimodal is re-enabled on the KB.
 	if processOverrides != nil {
 		if err := ValidateProcessOverrides(ctx, kb, processOverrides, reparseFileTypes(existing)); err != nil {
 			return nil, err
@@ -3187,6 +3191,7 @@ func (s *knowledgeService) reparseKnowledge(
 
 	processOverrides, _ = existing.ProcessOverrides()
 	reparseEff := ResolveProcessConfig(kb, processOverrides)
+	reparseEff.EnableMultimodel = reparseEff.EnableMultimodel && !skipMultimodal
 
 	var manualContent string
 	if existing.IsManual() {
@@ -3277,7 +3282,7 @@ func (s *knowledgeService) reparseKnowledge(
 			return nil, err
 		}
 
-		if _, err := s.enqueueManualProcessing(ctx, existing, manualContent, true); err != nil {
+		if _, err := s.enqueueManualProcessing(ctx, existing, manualContent, true, skipMultimodal); err != nil {
 			logger.Errorf(ctx, "Failed to enqueue manual reparse task: %v", err)
 			s.markKnowledgeEnqueueFailed(ctx, existing)
 			return existing, werrors.NewInternalServerError("Failed to submit processing task")
@@ -4031,7 +4036,7 @@ func (s *knowledgeService) ProcessManualUpdate(ctx context.Context, t *asynq.Tas
 	}
 
 	// Run manual processing (image resolution + chunking + embedding) synchronously within the worker
-	return s.triggerManualProcessing(ctx, kb, knowledge, payload.Content, true)
+	return s.triggerManualProcessing(ctx, kb, knowledge, payload.Content, true, payload.SkipMultimodal)
 }
 
 // ProcessDocument handles Asynq document processing tasks

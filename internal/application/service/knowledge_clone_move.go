@@ -1645,6 +1645,7 @@ func (s *knowledgeService) enqueueMovedKnowledge(
 			knowledge,
 			meta.Content,
 			false,
+			false,
 			asynq.TaskID(taskID),
 			asynq.Retention(7*24*time.Hour),
 		)

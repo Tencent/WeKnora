@@ -228,8 +228,12 @@ func (s *ImageMultimodalService) Handle(ctx context.Context, task *asynq.Task) (
 		// would otherwise return false and the parent knowledge would be
 		// stranded in "processing" forever.
 		if handleErr == nil || isFinalAsynqAttempt(ctx) || errors.Is(handleErr, asynq.SkipRetry) {
-			if err := s.checkAndFinalizeAllImages(ctx, payload); err != nil && retErr == nil {
-				retErr = err
+			if handleErr != nil {
+				logger.Warnf(ctx, "[ImageMultimodal] Image %d of knowledge %s failed permanently: %v",
+					payload.ImageIndex, payload.KnowledgeID, handleErr)
+			}
+			if err := s.checkAndFinalizeAllImages(ctx, payload); err != nil {
+				retErr = errors.Join(retErr, err)
 			}
 		} else {
 			logger.Infof(ctx,
@@ -1073,6 +1077,11 @@ func multimodalPendingKey(knowledgeID string) string {
 func (s *ImageMultimodalService) checkAndFinalizeAllImages(
 	ctx context.Context, payload types.ImageMultimodalPayload,
 ) error {
+	// The worker's deadline can expire on its last attempt. The image still
+	// owns a slot, and post-process must have time to retry a queue write.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), finalizeSubtaskDetachedTimeout)
+	defer cancel()
+
 	redisKey := multimodalPendingKey(payload.KnowledgeID)
 
 	pendingCount, current, err := decrementMultimodalCounter(ctx, s.redisClient, redisKey, payload.CounterBatch, 1)
