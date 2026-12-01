@@ -1,0 +1,36 @@
+{
+  "source_sha": "38097263b",
+  "scope": "isolated real ParadeDB, controlled vectors and race tests; not production or LLM quality A/B",
+  "runs": [
+    {
+      "url": "https://github.com/suoak/WeKnora/actions/runs/46701069485",
+      "status": "PASS",
+      "evidence": [
+        "postgres-and-race\tValidate bounded writes, ordering, cancellation, and protected content\t2026-12-01T17:17:56.7118350Z --- PASS: TestIndexWindowsPostgres (0.05s)",
+        "postgres-and-race\tValidate bounded writes, ordering, cancellation, and protected content\t2026-12-01T17:17:56.7127669Z --- PASS: TestBatchIndexEmbedsAndSavesBoundedWindows (0.00s)",
+        "postgres-and-race\tValidate bounded writes, ordering, cancellation, and protected content\t2026-12-01T17:17:56.7128244Z     --- PASS: TestBatchIndexEmbedsAndSavesBoundedWindows/0 (0.00s)",
+        "postgres-and-race\tValidate bounded writes, ordering, cancellation, and protected content\t2026-12-01T17:17:56.7128910Z     --- PASS: TestBatchIndexEmbedsAndSavesBoundedWindows/1 (0.00s)",
+        "postgres-and-race\tValidate bounded writes, ordering, cancellation, and protected content\t2026-12-01T17:17:56.7129895Z     --- PASS: TestBatchIndexEmbedsAndSavesBoundedWindows/40 (0.00s)",
+        "postgres-and-race\tValidate bounded writes, ordering, cancellation, and protected content\t2026-12-01T17:17:56.7130578Z     --- PASS: TestBatchIndexEmbedsAndSavesBoundedWindows/200 (0.00s)",
+        "postgres-and-race\tValidate bounded writes, ordering, cancellation, and protected content\t2026-12-01T17:17:56.7131233Z     --- PASS: TestBatchIndexEmbedsAndSavesBoundedWindows/201 (0.00s)",
+        "postgres-and-race\tValidate bounded writes, ordering, cancellation, and protected content\t2026-12-01T17:17:56.7131801Z     --- PASS: TestBatchIndexEmbedsAndSavesBoundedWindows/437 (0.00s)",
+        "postgres-and-race\tValidate bounded writes, ordering, cancellation, and protected content\t2026-12-01T17:18:04.3131063Z --- PASS: TestProtectedSpansMixedPatternsInDocumentOrder (0.00s)"
+      ]
+    },
+    {
+      "url": "https://github.com/suoak/WeKnora/actions/runs/46701091651",
+      "status": "PASS",
+      "evidence": [
+        "postgres-and-race\tValidate bounded writes, ordering, cancellation, and protected content\t2026-12-01T17:18:10.7335969Z --- PASS: TestIndexWindowsPostgres (0.05s)",
+        "postgres-and-race\tValidate bounded writes, ordering, cancellation, and protected content\t2026-12-01T17:18:10.7343718Z --- PASS: TestBatchIndexEmbedsAndSavesBoundedWindows (0.00s)",
+        "postgres-and-race\tValidate bounded writes, ordering, cancellation, and protected content\t2026-12-01T17:18:10.7344203Z     --- PASS: TestBatchIndexEmbedsAndSavesBoundedWindows/0 (0.00s)",
+        "postgres-and-race\tValidate bounded writes, ordering, cancellation, and protected content\t2026-12-01T17:18:10.7344705Z     --- PASS: TestBatchIndexEmbedsAndSavesBoundedWindows/1 (0.00s)",
+        "postgres-and-race\tValidate bounded writes, ordering, cancellation, and protected content\t2026-12-01T17:18:10.7345238Z     --- PASS: TestBatchIndexEmbedsAndSavesBoundedWindows/40 (0.00s)",
+        "postgres-and-race\tValidate bounded writes, ordering, cancellation, and protected content\t2026-12-01T17:18:10.7345783Z     --- PASS: TestBatchIndexEmbedsAndSavesBoundedWindows/200 (0.00s)",
+        "postgres-and-race\tValidate bounded writes, ordering, cancellation, and protected content\t2026-12-01T17:18:10.7346336Z     --- PASS: TestBatchIndexEmbedsAndSavesBoundedWindows/201 (0.00s)",
+        "postgres-and-race\tValidate bounded writes, ordering, cancellation, and protected content\t2026-12-01T17:18:10.7346833Z     --- PASS: TestBatchIndexEmbedsAndSavesBoundedWindows/437 (0.00s)",
+        "postgres-and-race\tValidate bounded writes, ordering, cancellation, and protected content\t2026-12-01T17:18:18.7895901Z --- PASS: TestProtectedSpansMixedPatternsInDocumentOrder (0.00s)"
+      ]
+    }
+  ]
+}

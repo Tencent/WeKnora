@@ -1,0 +1,51 @@
+{
+  "scope": "single-iteration deterministic local microbenchmark, not production latency or enterprise retrieval A/B",
+  "runs": [
+    {
+      "label": "baseline",
+      "source_sha": "fbe269465086662a9cdac66b888add0d0b6afcbd",
+      "exit_code": 0,
+      "status": "PASS",
+      "command": [
+        "C:/Users/admin/go/pkg/mod/golang.org/toolchain@v0.0.1-go1.26.11.windows-amd64/bin/go.exe",
+        "test",
+        "-run",
+        "^$",
+        "-bench",
+        "^BenchmarkProtectedSpansMixedPatterns$",
+        "-benchtime=1x",
+        ".git\\upstream-v091-sort-baseline\\header_tracker.go",
+        ".git\\upstream-v091-sort-baseline\\heading_hierarchy.go",
+        ".git\\upstream-v091-sort-baseline\\heading_splitter.go",
+        ".git\\upstream-v091-sort-baseline\\heuristic_splitter.go",
+        ".git\\upstream-v091-sort-baseline\\patterns.go",
+        ".git\\upstream-v091-sort-baseline\\profiler.go",
+        ".git\\upstream-v091-sort-baseline\\protected_spans_order_test.go",
+        ".git\\upstream-v091-sort-baseline\\splitter.go",
+        ".git\\upstream-v091-sort-baseline\\strategy.go",
+        ".git\\upstream-v091-sort-baseline\\tokens.go",
+        ".git\\upstream-v091-sort-baseline\\validator.go"
+      ],
+      "elapsed_seconds": 6.171,
+      "output": "goos: windows\ngoarch: amd64\ncpu: Intel(R) Core(TM) i5-10400 CPU @ 2.90GHz\nBenchmarkProtectedSpansMixedPatterns/rows_1000-12         \t       1\t   6547900 ns/op\t   7.03 MB/s\t  483624 B/op\t    2078 allocs/op\nBenchmarkProtectedSpansMixedPatterns/rows_4000-12         \t       1\t  36171400 ns/op\t   5.09 MB/s\t 1939496 B/op\t    8094 allocs/op\nBenchmarkProtectedSpansMixedPatterns/rows_16000-12        \t       1\t 268017500 ns/op\t   2.75 MB/s\t 9409072 B/op\t   32124 allocs/op\nPASS\nok  \tcommand-line-arguments\t1.938s\n"
+    },
+    {
+      "label": "candidate",
+      "source_sha": "38097263b4e2902094c086d70a7ff77c0ad00c28",
+      "exit_code": 0,
+      "status": "PASS",
+      "command": [
+        "C:/Users/admin/go/pkg/mod/golang.org/toolchain@v0.0.1-go1.26.11.windows-amd64/bin/go.exe",
+        "test",
+        "-run",
+        "^$",
+        "-bench",
+        "^BenchmarkProtectedSpansMixedPatterns$",
+        "-benchtime=1x",
+        "./internal/infrastructure/chunker"
+      ],
+      "elapsed_seconds": 6.096,
+      "output": "goos: windows\ngoarch: amd64\npkg: github.com/Tencent/WeKnora/internal/infrastructure/chunker\ncpu: Intel(R) Core(TM) i5-10400 CPU @ 2.90GHz\nBenchmarkProtectedSpansMixedPatterns/rows_1000-12         \t       1\t   6106400 ns/op\t   7.53 MB/s\t  483624 B/op\t    2078 allocs/op\nBenchmarkProtectedSpansMixedPatterns/rows_4000-12         \t       1\t  25853700 ns/op\t   7.12 MB/s\t 1850936 B/op\t    8060 allocs/op\nBenchmarkProtectedSpansMixedPatterns/rows_16000-12        \t       1\t 110813800 ns/op\t   6.64 MB/s\t 9320760 B/op\t   32101 allocs/op\nPASS\nok  \tgithub.com/Tencent/WeKnora/internal/infrastructure/chunker\t1.892s\n"
+    }
+  ]
+}
