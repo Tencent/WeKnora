@@ -123,6 +123,13 @@ func (v *RemoteAPIVLM) Predict(ctx context.Context, imgBytesList [][]byte, promp
 func (v *RemoteAPIVLM) PredictWithOptions(
 	ctx context.Context, imgBytesList [][]byte, prompt string, opts *PredictOptions,
 ) (string, error) {
+	text, _, err := v.predictWithUsage(ctx, imgBytesList, prompt, opts)
+	return text, err
+}
+
+func (v *RemoteAPIVLM) predictWithUsage(
+	ctx context.Context, imgBytesList [][]byte, prompt string, opts *PredictOptions,
+) (string, *types.TokenUsage, error) {
 	parts := []chat.MessageContentPart{{Type: "text", Text: prompt}}
 	totalImageSize := 0
 	for _, imgBytes := range imgBytesList {
@@ -160,16 +167,16 @@ func (v *RemoteAPIVLM) PredictWithOptions(
 	defer cancel()
 	resp, err := v.chat.Chat(ctx, []chat.Message{{Role: "user", MultiContent: parts}}, chatOpts)
 	if err != nil {
-		return "", fmt.Errorf("VLM request: %w", err)
+		return "", nil, fmt.Errorf("VLM request: %w", err)
 	}
 	content := resp.Content
 	if resp.FinishReason == "length" {
 		// Non-empty partial output is still incomplete and must not be indexed
 		// as successful OCR. Returning an error also marks the model trace failed.
-		return "", fmt.Errorf("%w at %d tokens (finish_reason=length)", ErrTruncatedCompletion, maxTokens)
+		return "", &resp.Usage, fmt.Errorf("%w at %d tokens (finish_reason=length)", ErrTruncatedCompletion, maxTokens)
 	}
 	logger.Infof(ctx, "[VLM] response received, len=%d", len(content))
-	return content, nil
+	return content, &resp.Usage, nil
 }
 
 func (v *RemoteAPIVLM) GetModelName() string { return v.modelName }

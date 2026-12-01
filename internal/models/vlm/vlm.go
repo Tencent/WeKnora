@@ -31,6 +31,21 @@ type VLM interface {
 	GetModelID() string
 }
 
+type usagePredictor interface {
+	predictWithUsage(context.Context, [][]byte, string, *PredictOptions) (string, *types.TokenUsage, error)
+}
+
+// predictWithUsage lets the tracing decorator use provider counts when available.
+func predictWithUsage(
+	ctx context.Context, v VLM, images [][]byte, prompt string, opts *PredictOptions,
+) (string, *types.TokenUsage, error) {
+	if model, ok := v.(usagePredictor); ok {
+		return model.predictWithUsage(ctx, images, prompt, opts)
+	}
+	text, err := v.PredictWithOptions(ctx, images, prompt, opts)
+	return text, nil, err
+}
+
 // PredictOptions tunes a single image request. Every field is optional and nil
 // means "whatever this client was built with", which is what keeps the model
 // row, the knowledge base and the per-action switch from overriding each other
