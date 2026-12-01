@@ -1534,13 +1534,18 @@ func (e *AgentEngine) describeImages(ctx context.Context, imageDataURIs, prompts
 	}
 	var wg sync.WaitGroup
 	for i, dataURI := range imageDataURIs {
+		acquired := false
 		if ctx.Err() == nil {
 			select {
 			case sem <- struct{}{}:
+				acquired = true
 			case <-ctx.Done():
 			}
 		}
 		if ctx.Err() != nil {
+			if acquired {
+				<-sem
+			}
 			logger.Warnf(
 				ctx,
 				"[Agent] Context cancelled, skipping remaining %d tool result images",
