@@ -240,7 +240,11 @@ func (t *EditSandboxFileTool) Execute(ctx context.Context, args json.RawMessage)
 
 	// This tool is read-modify-write, so it has to hold the path against
 	// concurrent siblings for the whole span, not just the write.
-	defer lockSandboxFile(sessionID, clean)()
+	release, err := lockSandboxFile(ctx, sessionID, clean)
+	if err != nil {
+		return &types.ToolResult{Success: false, Error: err.Error()}, nil
+	}
+	defer release()
 
 	stat, err := t.editor.StatSessionFile(ctx, sessionID, clean)
 	if err != nil {
