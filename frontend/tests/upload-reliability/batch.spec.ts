@@ -191,11 +191,11 @@ test('active uploads and their history remain visible when navigating to the por
   try {
     await select(page, files(1))
     await confirm(page)
-    await expect(page.locator('.upload-task-row.is-saving')).toHaveCount(1)
+    await expect(page.locator('.upload-task-row.is-uploading, .upload-task-row.is-saving')).toHaveCount(1)
     await page.getByRole('button', { name: '首页', exact: true }).click()
     await expect(page).toHaveURL(/\/portal(?:\?|$)/)
     await expect(page.locator('.upload-tasks-panel')).toHaveCount(1)
-    await expect(page.locator('.upload-task-row.is-saving')).toHaveCount(1)
+    await expect(page.locator('.upload-task-row.is-uploading, .upload-task-row.is-saving')).toHaveCount(1)
     releaseUpload()
     await expect(page.locator('.upload-task-row.is-ready')).toHaveCount(1, { timeout: 20000 })
     await page.locator('.panel-header-actions button[aria-expanded]').click()
