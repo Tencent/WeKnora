@@ -6,10 +6,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"strings"
 	"time"
 
+	clickhouseRepo "github.com/Tencent/WeKnora/internal/application/repository/retriever/clickhouse"
 	openSearchRepo "github.com/Tencent/WeKnora/internal/application/repository/retriever/opensearch"
 	"github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/logger"
@@ -52,6 +54,8 @@ func (s *vectorStoreService) TestConnection(
 		return testWeaviateConnection(ctx, config)
 	case types.DorisRetrieverEngineType:
 		return testDorisConnection(ctx, config)
+	case types.ClickhouseRetrieverEngineType:
+		return testClickhouseConnection(ctx, config)
 	case types.OpenSearchRetrieverEngineType:
 		return testOpenSearchConnection(ctx, config)
 	case types.SQLiteRetrieverEngineType:
@@ -349,6 +353,45 @@ func testDorisConnection(ctx context.Context, config types.ConnectionConfig) (st
 		return strings.TrimSpace(version[i+len("Doris-"):]), nil
 	}
 	return version, nil
+}
+
+// testClickhouseConnection pings the native endpoint through the same SSRF-safe
+// dialer the engine factory uses (DNS answers validated and pinned before the
+// TCP connect), then reports the server version. A ClickHouse below 25.8
+// connects fine but cannot serve the vector_similarity index; the version
+// string is returned so the caller/UI can warn.
+func testClickhouseConnection(ctx context.Context, config types.ConnectionConfig) (string, error) {
+	if config.Addr == "" {
+		return "", errors.NewBadRequestError("failed to create clickhouse connection: addr is required")
+	}
+	testCtx, cancel := context.WithTimeout(ctx, connectionTestTimeout)
+	defer cancel()
+
+	opt, err := clickhouseRepo.BuildOptions(config.Addr, config.Username, config.Password,
+		config.Database, func(ctx context.Context, addr string) (net.Conn, error) {
+			return secutils.SSRFSafeDialContext(ctx, "tcp", addr)
+		})
+	if err != nil {
+		return "", errors.NewBadRequestError("failed to create clickhouse connection: invalid configuration")
+	}
+	conn, err := clickhouseRepo.Open(opt)
+	if err != nil {
+		return "", errors.NewBadRequestError("failed to create clickhouse connection: invalid configuration")
+	}
+	defer func() { _ = conn.Close() }()
+
+	if err := conn.Ping(testCtx); err != nil {
+		logger.Warnf(ctx, "ClickHouse connection test failed: %v", err)
+		return "", errors.NewBadRequestError(
+			"failed to connect to clickhouse: connection refused or authentication failed")
+	}
+
+	var version string
+	if err := conn.QueryRow(testCtx, "SELECT version()").Scan(&version); err != nil {
+		logger.Warnf(ctx, "ClickHouse version detection failed: %v", err)
+		return "", nil
+	}
+	return strings.TrimSpace(version), nil
 }
 
 // testOpenSearchConnection verifies the cluster is reachable, runs a
