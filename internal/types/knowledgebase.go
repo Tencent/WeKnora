@@ -256,6 +256,9 @@ type ParserEngineRule struct {
 	// XLSXFirstRowAsHeader restores row-1 column context for flat XLSX tables.
 	// nil preserves the parser default; an explicit false disables the mode.
 	XLSXFirstRowAsHeader *bool `yaml:"xlsx_first_row_as_header,omitempty" json:"xlsx_first_row_as_header,omitempty"`
+	// XLSXPercentAsText renders explicit percentage formats; nil inherits the
+	// DocReader deployment default, false keeps numeric fractions.
+	XLSXPercentAsText *bool `yaml:"xlsx_percent_as_text,omitempty" json:"xlsx_percent_as_text,omitempty"`
 	// XLSXChunkingMode controls whether the builtin Excel parser may declare
 	// parser-defined semantic chunks: auto, row-aware, or legacy.
 	XLSXChunkingMode string `yaml:"xlsx_chunking_mode,omitempty" json:"xlsx_chunking_mode,omitempty"`

@@ -1,0 +1,30 @@
+name: Upstream v091 evaluation concurrency
+
+on:
+  pull_request:
+    paths:
+      - internal/application/service/evaluation.go
+      - internal/application/service/evaluation_concurrency_test.go
+      - .github/workflows/upstream-v091-evaluation-race.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: evaluation-race-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  snapshots-and-workers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Validate snapshots, progress and bounded cancellation under the race detector
+        env:
+          GOMAXPROCS: '4'
+        run: go test -race -p 2 -count=3 -v ./internal/application/service -run '^TestEvaluation'
