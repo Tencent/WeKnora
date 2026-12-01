@@ -55,6 +55,9 @@ jobs:
           npx playwright install --with-deps chromium
           node tests/knowledge-folder/regression.mjs
 
+      - name: Office preflight browser regression
+        run: node tests/office-encryption/browser.mjs
+
       - name: Type-check
         run: npm run type-check
 

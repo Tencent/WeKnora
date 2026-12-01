@@ -16,12 +16,13 @@ const server = await createServer({ configFile: false, root: frontend,
 let browser
 try {
   await server.listen()
-  browser = await chromium.launch({ headless: true })
+  browser = await chromium.launch({ headless: true, ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}) })
   const page = await browser.newPage()
   page.setDefaultTimeout(30000)
   let uploads = 0
   await page.route('**/*', route => {
     const url = new URL(route.request().url())
+    if (url.pathname.endsWith('/system/parser-engines')) return route.fulfill({ json: { data: [{ Name: 'fixture', Available: true, FileTypes: ['docx', 'xlsx', 'xlsm', 'pptx', 'doc', 'xls', 'ppt'] }] } })
     if (url.pathname.startsWith('/api/')) {
       if (route.request().method() === 'POST' && url.pathname.endsWith('/knowledge/file')) uploads++
       return route.fulfill({ status: 200, json: { success: true, data: { id: 'synthetic-doc' } } })
@@ -35,7 +36,7 @@ try {
   await page.locator('input[type=file]').first().setInputFiles([fixture('normal.docx'), fixture('encrypted.xlsx'), fixture('sheet-protected.xlsx')])
   await page.waitForFunction(() => document.querySelector('#status')?.textContent === 'normal.docx,sheet-protected.xlsx')
   assert.equal(uploads, 0, 'selection must not send upload requests')
-  assert.match(await page.locator('body').innerText(), /已跳过 1 个受限文件/)
+  assert.deepEqual(JSON.parse(await page.locator('#preflight-rejected').innerText()), [{ name: 'encrypted.xlsx', reason: 'office_encrypted' }])
   await page.locator('#send').click()
   await page.waitForFunction(() => document.querySelector('#status')?.textContent === '上传完成')
   assert.equal(uploads, 2)
