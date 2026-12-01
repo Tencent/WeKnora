@@ -36,6 +36,7 @@ func (m recordedModel) Embed(_ context.Context, text string) ([]float32, error) 
 	}
 	return v, nil
 }
+
 func (m recordedModel) BatchEmbed(ctx context.Context, texts []string) ([][]float32, error) {
 	all := make([][]float32, 0, len(texts))
 	for _, s := range texts {
@@ -47,6 +48,7 @@ func (m recordedModel) BatchEmbed(ctx context.Context, texts []string) ([][]floa
 	}
 	return all, nil
 }
+
 func (m recordedModel) BatchEmbedWithPool(
 	ctx context.Context, _ embedding.Embedder, texts []string,
 ) ([][]float32, error) {
@@ -61,9 +63,11 @@ type models struct {
 func (m models) GetEmbeddingModel(context.Context, string) (embedding.Embedder, error) {
 	return m.model, nil
 }
+
 func (m models) GetEmbeddingModelForTenant(context.Context, string, uint64) (embedding.Embedder, error) {
 	return m.model, nil
 }
+
 func (m models) GetModelByID(_ context.Context, id string) (*types.Model, error) {
 	return &types.Model{ID: id, Name: m.model.GetModelName(), Type: types.ModelTypeEmbedding}, nil
 }
@@ -76,9 +80,11 @@ type stores struct {
 func (s stores) GetOrLoadByStoreID(context.Context, uint64, string) (interfaces.RetrieveEngineService, error) {
 	return s.engine, nil
 }
+
 func (s stores) GetRetrieveEngineService(types.RetrieverEngineType) (interfaces.RetrieveEngineService, error) {
 	return s.engine, nil
 }
+
 func (s stores) StoreOwnedBy(_ context.Context, id string, tenant uint64) (bool, error) {
 	return id == "fixture-store" && tenant == 1, nil
 }
@@ -128,7 +134,8 @@ func TestWikiSearchWithSQLiteVectorIndex(t *testing.T) {
 	kb := &types.KnowledgeBase{
 		ID: "kb", TenantID: 1, Name: "Handbook", Type: "document", EmbeddingModelID: model.GetModelID(),
 		VectorStoreID: &storeID, WikiConfig: &types.WikiConfig{SemanticSearch: true},
-		IndexingStrategy: types.IndexingStrategy{VectorEnabled: true, WikiEnabled: true}}
+		IndexingStrategy: types.IndexingStrategy{VectorEnabled: true, WikiEnabled: true},
+	}
 	ctx := context.WithValue(context.Background(), types.TenantIDContextKey, uint64(1))
 	ctx = context.WithValue(ctx, types.TenantInfoContextKey, &types.Tenant{ID: 1})
 	ctx = context.WithValue(ctx, types.TenantRoleContextKey, types.TenantRoleOwner)
@@ -138,21 +145,28 @@ func TestWikiSearchWithSQLiteVectorIndex(t *testing.T) {
 	wiki := service.NewWikiPageService(wikiRepo, chunkRepo, kbService, nil, nil, nil)
 	var infos []*types.IndexInfo
 	for _, p := range records[struct{ ID, Title, Text string }](t, "pages") {
-		doc := &types.Knowledge{ID: "doc-" + p.ID, TenantID: 1, KnowledgeBaseID: kb.ID, Type: "manual",
-			Title: p.Title, ParseStatus: types.ParseStatusCompleted}
+		doc := &types.Knowledge{
+			ID: "doc-" + p.ID, TenantID: 1, KnowledgeBaseID: kb.ID, Type: "manual",
+			Title: p.Title, ParseStatus: types.ParseStatusCompleted,
+		}
 		require.NoError(t, db.Create(doc).Error)
 		text := p.Title + "\n" + p.Text
-		c := &types.Chunk{ID: "chunk-" + p.ID, TenantID: 1, KnowledgeBaseID: kb.ID, KnowledgeID: doc.ID,
+		c := &types.Chunk{
+			ID: "chunk-" + p.ID, TenantID: 1, KnowledgeBaseID: kb.ID, KnowledgeID: doc.ID,
 			Content: text, ChunkType: types.ChunkTypeText, IsEnabled: true,
-			IndexStatus: "ready", Status: int(types.ChunkStatusIndexed)}
+			IndexStatus: "ready", Status: int(types.ChunkStatusIndexed),
+		}
 		require.NoError(t, db.Create(c).Error)
-		page := &types.WikiPage{ID: p.ID, TenantID: 1, KnowledgeBaseID: kb.ID, Slug: "guide/" + p.ID, Title: p.Title,
+		page := &types.WikiPage{
+			ID: p.ID, TenantID: 1, KnowledgeBaseID: kb.ID, Slug: "guide/" + p.ID, Title: p.Title,
 			Content: p.Text, PageType: types.WikiPageTypeConcept, Status: types.WikiPageStatusPublished,
-			ChunkRefs: types.StringArray{c.ID}, SourceRefs: types.StringArray{doc.ID}}
+			ChunkRefs: types.StringArray{c.ID}, SourceRefs: types.StringArray{doc.ID},
+		}
 		require.NoError(t, db.Create(page).Error)
 		infos = append(infos, &types.IndexInfo{
 			Content: text, SourceID: c.ID, SourceType: types.ChunkSourceType, ChunkID: c.ID,
-			KnowledgeID: doc.ID, KnowledgeBaseID: kb.ID, KnowledgeType: kb.Type, IsEnabled: true})
+			KnowledgeID: doc.ID, KnowledgeBaseID: kb.ID, KnowledgeType: kb.Type, IsEnabled: true,
+		})
 	}
 	require.NoError(t, engine.BatchIndex(ctx, model, infos, []types.RetrieverType{types.VectorRetrieverType}))
 	link := regexp.MustCompile(`<link>\[\[guide/([^|]+)\|`)
@@ -211,17 +225,23 @@ func TestWikiSearchWithSQLiteVectorIndex(t *testing.T) {
 		// Use the query's recorded vector for this fixture so its derived chunk ranks first.
 		const content = "derived page body"
 		model[content] = model[query]
-		page := &types.WikiPage{ID: "manual-only", TenantID: 1, KnowledgeBaseID: kb.ID, Slug: "guide/manual-only",
+		page := &types.WikiPage{
+			ID: "manual-only", TenantID: 1, KnowledgeBaseID: kb.ID, Slug: "guide/manual-only",
 			Title: "手工维护的指引", Content: content,
-			PageType: types.WikiPageTypeConcept, Status: types.WikiPageStatusPublished}
+			PageType: types.WikiPageTypeConcept, Status: types.WikiPageStatusPublished,
+		}
 		require.NoError(t, db.Create(page).Error)
-		chunk := &types.Chunk{ID: "derived-live", TenantID: 1, KnowledgeBaseID: kb.ID, KnowledgeID: "synthetic-scope",
+		chunk := &types.Chunk{
+			ID: "derived-live", TenantID: 1, KnowledgeBaseID: kb.ID, KnowledgeID: "synthetic-scope",
 			Content: content, ChunkType: types.ChunkTypeWikiPage, IsEnabled: true, IndexStatus: "ready",
-			Status: int(types.ChunkStatusIndexed), Metadata: types.JSON(`{"wiki_page_id":"manual-only"}`)}
+			Status: int(types.ChunkStatusIndexed), Metadata: types.JSON(`{"wiki_page_id":"manual-only"}`),
+		}
 		require.NoError(t, db.Create(chunk).Error)
-		index := &types.IndexInfo{Content: content, SourceID: chunk.ID, SourceType: types.ChunkSourceType,
+		index := &types.IndexInfo{
+			Content: content, SourceID: chunk.ID, SourceType: types.ChunkSourceType,
 			ChunkID: chunk.ID, KnowledgeID: chunk.KnowledgeID,
-			KnowledgeBaseID: kb.ID, KnowledgeType: kb.Type, IsEnabled: true}
+			KnowledgeBaseID: kb.ID, KnowledgeType: kb.Type, IsEnabled: true,
+		}
 		require.NoError(t, engine.BatchIndex(ctx, model, []*types.IndexInfo{index},
 			[]types.RetrieverType{types.VectorRetrieverType}))
 		scopes := []tools.WikiScope{{KnowledgeBaseID: kb.ID, SemanticSearch: true}}

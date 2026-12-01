@@ -1,9 +1,10 @@
 package tools
 
 import (
+	"testing"
+
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/stretchr/testify/require"
-	"testing"
 )
 
 func TestWikiHybridPageRanking(t *testing.T) {

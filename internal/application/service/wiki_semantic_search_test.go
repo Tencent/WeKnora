@@ -60,15 +60,18 @@ func newWikiVectorFixture(t *testing.T) (*gorm.DB, interfaces.WikiPageService, *
 }
 
 func wikiFixturePage(id, title, body string) *types.WikiPage {
-	return &types.WikiPage{ID: id, TenantID: 1, KnowledgeBaseID: "kb", Slug: "guide/" + id,
+	return &types.WikiPage{
+		ID: id, TenantID: 1, KnowledgeBaseID: "kb", Slug: "guide/" + id,
 		Title: title, Content: body, PageType: types.WikiPageTypeConcept, Status: types.WikiPageStatusPublished,
-		ChunkRefs: types.StringArray{"chunk-" + id}, SourceRefs: types.StringArray{"doc-" + id + "|Source"}}
+		ChunkRefs: types.StringArray{"chunk-" + id}, SourceRefs: types.StringArray{"doc-" + id + "|Source"},
+	}
 }
 
 var wikiFixtureLink = regexp.MustCompile(`<link>\[\[guide/([^|]+)\|`)
 
 func rankedWikiResults(t *testing.T, svc interfaces.WikiPageService, scope tools.WikiScope,
-	args map[string]any) ([]string, *types.ToolResult) {
+	args map[string]any,
+) ([]string, *types.ToolResult) {
 	t.Helper()
 	input, err := json.Marshal(args)
 	require.NoError(t, err)
@@ -95,8 +98,15 @@ func TestWikiHybridScopeAndDegradation(t *testing.T) {
 		require.NoError(t, db.Create(p).Error)
 	}
 	require.NoError(t, db.Delete(deleted).Error)
-	vector.hits = []types.WikiSearchAnchor{{PageID: "deleted"}, {PageID: "archived"}, {PageID: "foreign"},
-		{PageID: "outside"}, {ChunkID: "unknown"}, {PageID: "allowed"}, {PageID: "allowed"}}
+	vector.hits = []types.WikiSearchAnchor{
+		{PageID: "deleted"},
+		{PageID: "archived"},
+		{PageID: "foreign"},
+		{PageID: "outside"},
+		{ChunkID: "unknown"},
+		{PageID: "allowed"},
+		{PageID: "allowed"},
+	}
 	scope := tools.WikiScope{KnowledgeBaseID: "kb", SemanticSearch: true, KnowledgeIDs: []string{"doc-allowed"}}
 	ids, _ := rankedWikiResults(t, svc, scope, map[string]any{"query": "advance"})
 	require.Equal(t, []string{"allowed"}, ids)
@@ -125,11 +135,13 @@ func TestWikiHybridScopeAndDegradation(t *testing.T) {
 	require.Equal(t, 3, vector.calls)
 }
 
-type wikiEvalPage struct{ ID, Title, Text string }
-type wikiEvalQuery struct {
-	Query, Target, Group string
-	Hits                 []string
-}
+type (
+	wikiEvalPage  struct{ ID, Title, Text string }
+	wikiEvalQuery struct {
+		Query, Target, Group string
+		Hits                 []string
+	}
+)
 
 func readWikiEvalCases[T any](t *testing.T, name string) []T {
 	t.Helper()
