@@ -40,6 +40,10 @@ func TestSearchHydratesEligibleHitsBeforePrimaryLimit(t *testing.T) {
 		}
 		if name != "missing" {
 			require.NoError(t, db.Create(chunk).Error)
+			if name == "disabled-chunk" {
+				// Chunk's GORM default is true; model a persisted disable update.
+				require.NoError(t, db.Model(chunk).UpdateColumn("is_enabled", false).Error)
+			}
 		}
 		candidates = append(candidates, &types.IndexWithScore{ChunkID: chunk.ID, KnowledgeID: name, Score: 0.9})
 	}
