@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { marked } from 'marked'
 import { buildSessionMarkdown, collectAllSessionMessages } from './sessionMarkdown'
 
 const labels = {
@@ -110,7 +111,7 @@ test('buildSessionMarkdown exports visible conversation content without internal
   assert.match(markdown, /## User\n\nRead this file/)
   assert.match(markdown, /### Attachments\n\n- notes\.md/)
   assert.match(markdown, /## Assistant\n\nDone\./)
-  assert.match(markdown, /- \[Notes\]\(https:\/\/example\.com\/notes\)/)
+  assert.match(markdown, /- \[Notes\]\(<https:\/\/example\.com\/notes>\)/)
   assert.doesNotMatch(markdown, /<kb/)
   assert.doesNotMatch(markdown, /hidden system prompt/)
   assert.equal(markdown.match(/\[Notes\]/g)?.length, 1)
@@ -176,3 +177,19 @@ test('export keeps citation-shaped examples in the original user question', () =
   const output = buildSessionMarkdown({ sessionId: 's', title: 'Help', labels, messages: [{ role: 'user', content }] })
   assert.ok(output.includes(content))
 })
+
+for (const [source, href] of [
+  ['https://example.com/Employee Guide.pdf', 'https://example.com/Employee%20Guide.pdf'],
+  ['https://example.com/guide).pdf', 'https://example.com/guide).pdf'],
+  ['https://example.com/<draft>.pdf', 'https://example.com/%3Cdraft%3E.pdf'],
+  ['https://example.com/guide%20final.pdf', 'https://example.com/guide%20final.pdf'],
+]) {
+  test(`exported reference remains a complete link: ${source}`, () => {
+    const markdown = buildSessionMarkdown({ sessionId: 's', title: 'Chat', labels,
+      messages: [{ role: 'assistant', content: 'See the handbook.',
+        knowledge_references: [{ knowledge_title: 'Handbook', knowledge_source: source }] }] })
+    const html = marked.parse(markdown) as string
+    assert.ok(html.includes(`href="${href}"`), html)
+    assert.ok(html.includes('>Handbook</a>'), html)
+  })
+}
