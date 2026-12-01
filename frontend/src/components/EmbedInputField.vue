@@ -17,6 +17,27 @@
         </button>
       </div>
     </div>
+    <div v-if="mentionedKbs.length" class="embed-input-box__mentions">
+      <div v-for="m in mentionedKbs" :key="m.id" class="embed-file-chip">
+        <span class="embed-file-chip__name">@{{ m.name }}</span>
+        <button type="button" class="embed-file-chip__remove" @click="removeMentionKb(m.id)">
+          <t-icon name="close" size="12px" />
+        </button>
+      </div>
+    </div>
+    <div v-if="mentionMenuOpen && knowledgeBases?.length" class="embed-mention-menu">
+      <div class="embed-mention-menu__title">{{ t('input.knowledgeBase') }}</div>
+      <button
+        v-for="kb in knowledgeBases"
+        :key="kb.id"
+        type="button"
+        class="embed-mention-row"
+        :disabled="mentionedKbs.some((m) => m.id === kb.id)"
+        @click="selectMentionKb(kb)"
+      >
+        <span>{{ kb.name || kb.id }}</span>
+      </button>
+    </div>
     <t-textarea
       v-if="textareaReady"
       ref="textareaRef"
@@ -47,7 +68,18 @@
       @change="handleFileSelect"
     />
     <div class="embed-input-box__bar">
-      <div v-if="showWebSearchToggle || showFileUploadToggle" class="embed-input-box__controls">
+      <div v-if="showWebSearchToggle || showFileUploadToggle || knowledgeBases?.length" class="embed-input-box__controls">
+        <t-tooltip v-if="knowledgeBases?.length" placement="top" :content="t('input.mentionKnowledgeBase')">
+          <button
+            type="button"
+            class="embed-control-btn embed-mention-btn"
+            :class="{ active: mentionMenuOpen }"
+            :aria-label="t('input.mentionKnowledgeBase')"
+            @click="toggleMentionMenu"
+          >
+            @
+          </button>
+        </t-tooltip>
         <t-tooltip v-if="showWebSearchToggle" placement="top">
           <template #content>
             {{ webSearchEnabled ? t('input.webSearch.toggleOff') : t('input.webSearch.toggleOn') }}
@@ -125,10 +157,11 @@ const props = defineProps<{
   showWebSearchToggle?: boolean
   webSearchEnabled?: boolean
   showFileUploadToggle?: boolean
+  knowledgeBases?: Array<{ id: string; name: string }>
 }>()
 
 const emit = defineEmits<{
-  (e: 'send-msg', query: string, imageFiles: File[], attachmentFiles: File[], onPrepared: () => void): void
+  (e: 'send-msg', query: string, imageFiles: File[], attachmentFiles: File[], onPrepared: () => void, mentionedItems: Array<{ id: string; name: string; type: string }>): void
   (e: 'stop-generation'): void
   (e: 'update:webSearchEnabled', value: boolean): void
 }>()
@@ -156,6 +189,46 @@ const imageInputRef = ref<HTMLInputElement | null>(null)
 const fileInputRef = ref<HTMLInputElement | null>(null)
 const uploadedImages = ref<Array<{ file: File; preview: string }>>([])
 const uploadedAttachments = ref<Array<{ file: File }>>([])
+
+// @-mentions of the channel's mounted knowledge bases (#4046). The backend
+// only honors kb mentions inside this set; the widget never sends other types.
+const mentionMenuOpen = ref(false)
+const mentionedKbs = ref<Array<{ id: string; name: string }>>([])
+
+const toggleMentionMenu = () => {
+  if (!props.knowledgeBases?.length) return
+  mentionMenuOpen.value = !mentionMenuOpen.value
+}
+
+const selectMentionKb = (kb: { id: string; name: string }) => {
+  if (mentionedKbs.value.some((m) => m.id === kb.id)) {
+    mentionMenuOpen.value = false
+    return
+  }
+  mentionedKbs.value.push({ id: kb.id, name: kb.name || kb.id })
+  const at = `@${kb.name || kb.id} `
+  const textarea = getTextareaEl()
+  if (textarea) {
+    const start = textarea.selectionStart ?? query.value.length
+    const end = textarea.selectionEnd ?? query.value.length
+    query.value = query.value.slice(0, start) + at + query.value.slice(end)
+    nextTick(() => {
+      textarea.focus()
+      textarea.setSelectionRange(start + at.length, start + at.length)
+    })
+  } else {
+    query.value += at
+  }
+  mentionMenuOpen.value = false
+}
+
+const removeMentionKb = (id: string) => {
+  const removed = mentionedKbs.value.find((m) => m.id === id)
+  mentionedKbs.value = mentionedKbs.value.filter((m) => m.id !== id)
+  if (removed) {
+    query.value = query.value.replace(`@${removed.name} `, '').replace(`@${removed.name}`, '')
+  }
+}
 
 const canSend = computed(() =>
   query.value.trim().length > 0 || uploadedImages.value.length > 0 || uploadedAttachments.value.length > 0)
@@ -259,21 +332,33 @@ const submit = () => {
   const val = query.value.trim()
   const imageFiles = submittedImages.map((img) => img.file)
   const attachmentFiles = submittedAttachments.map((att) => att.file)
+  // Only mentions whose @name is still in the query are sent; deleting the
+  // text drops the mention instead of scoping retrieval to a stale KB.
+  const mentionedItems = mentionedKbs.value
+    .filter((m) => val.includes(`@${m.name}`))
+    .map((m) => ({ id: m.id, name: m.name, type: 'kb' }))
   const textarea = getTextareaEl()
   if (textarea) textarea.blur()
+  mentionMenuOpen.value = false
   emit('send-msg', val, imageFiles, attachmentFiles, () => {
     if (query.value === submittedQuery && getTextareaEl()) query.value = ''
+    mentionedKbs.value = []
     for (const image of submittedImages) URL.revokeObjectURL(image.preview)
     uploadedImages.value = uploadedImages.value.filter((image) => !submittedImages.includes(image))
     uploadedAttachments.value = uploadedAttachments.value.filter(
       (attachment) => !submittedAttachments.includes(attachment),
     )
-  })
+  }, mentionedItems)
 }
 
 const onKeydown = (_val: string, ctx: { e: KeyboardEvent }) => {
   const e = ctx?.e
-  if (!e || e.keyCode !== 13) return
+  if (!e) return
+  if (e.key === 'Escape') {
+    mentionMenuOpen.value = false
+    return
+  }
+  if (e.keyCode !== 13) return
   if (isComposing.value) return
   if (e.shiftKey || e.ctrlKey) return
   e.preventDefault()
@@ -420,6 +505,63 @@ onUnmounted(() => {
     color: #fff;
     background: rgba(0, 0, 0, 0.55);
   }
+}
+
+.embed-mention-btn {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.embed-mention-menu {
+  position: absolute;
+  left: 12px;
+  bottom: 52px;
+  z-index: 10;
+  min-width: 200px;
+  max-width: calc(100% - 24px);
+  max-height: 200px;
+  overflow-y: auto;
+  padding: 6px;
+  border-radius: var(--app-radius-md);
+  border: 0.5px solid var(--td-component-border);
+  background: var(--td-bg-color-container);
+  box-shadow: 0 6px 6px rgba(0, 0, 0, 0.04), 0 12px 12px -1px rgba(0, 0, 0, 0.08);
+
+  &__title {
+    padding: 6px 10px 4px;
+    font-size: var(--app-text-sm);
+    color: var(--td-text-color-placeholder);
+  }
+}
+
+.embed-mention-row {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-radius: var(--app-radius-sm);
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  font-size: var(--app-text-base);
+  color: var(--td-text-color-primary);
+
+  &:hover:not(:disabled) {
+    background: var(--td-bg-color-secondarycontainer);
+  }
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.45;
+  }
+}
+
+.embed-input-box__mentions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 16px 0;
 }
 
 .embed-control-btn {

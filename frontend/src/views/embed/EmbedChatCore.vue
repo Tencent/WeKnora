@@ -113,6 +113,7 @@
         :show-web-search-toggle="showWebSearchToggle"
         v-model:web-search-enabled="webSearchEnabled"
         :show-file-upload-toggle="showFileUploadToggle"
+        :knowledge-bases="props.knowledgeBases ?? []"
         @send-msg="onSendMsg"
         @stop-generation="handleStopGeneration"
       />
@@ -160,6 +161,7 @@ const props = defineProps<{
   token: string
   agentId: string
   kbIds: string[]
+  knowledgeBases?: Array<{ id: string; name: string }>
   welcomeMessage?: string
   showSuggestedQuestions?: boolean
   allowWebSearch?: boolean
@@ -291,7 +293,7 @@ const {
   sessionSig: sessionSigRef,
   visitorId: visitorIdRef,
   channelId: props.channelId,
-  token: props.token,
+  token: toRef(props, 'token'),
   agentId: props.agentId,
   kbIds: props.kbIds,
   allowWebSearch: props.allowWebSearch,
@@ -347,12 +349,14 @@ const onSendMsg = (
   imageFiles: File[] = [],
   attachmentFiles: File[] = [],
   onPrepared?: () => void,
+  mentionedItems: Array<{ id: string; name: string; type: string }> = [],
 ) => {
   void sendMsg(query, {
     webSearchEnabled: webSearchEnabled.value,
     imageFiles,
     attachmentFiles,
     onPrepared,
+    mentionedItems,
   })
 }
 

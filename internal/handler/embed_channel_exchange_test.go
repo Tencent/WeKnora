@@ -58,6 +58,9 @@ func (f *exchangeEmbedSvc) ResolveSessionToken(context.Context, string) (string,
 func (f *exchangeEmbedSvc) PublicConfig(context.Context, *types.EmbedChannel) types.EmbedChannelPublicConfig {
 	return types.EmbedChannelPublicConfig{}
 }
+func (f *exchangeEmbedSvc) MentionableKnowledgeBaseIDs(context.Context, *types.EmbedChannel) []string {
+	return nil
+}
 func (f *exchangeEmbedSvc) SuggestedQuestions(context.Context, *types.EmbedChannel, int) ([]types.SuggestedQuestion, error) {
 	return nil, nil
 }

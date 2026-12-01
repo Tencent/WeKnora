@@ -117,6 +117,10 @@ func (s *sessionEmbedSvc) PublicConfig(context.Context, *types.EmbedChannel) typ
 	return types.EmbedChannelPublicConfig{}
 }
 
+func (s *sessionEmbedSvc) MentionableKnowledgeBaseIDs(context.Context, *types.EmbedChannel) []string {
+	return nil
+}
+
 func (s *sessionEmbedSvc) SuggestedQuestions(context.Context, *types.EmbedChannel, int) ([]types.SuggestedQuestion, error) {
 	return nil, nil
 }

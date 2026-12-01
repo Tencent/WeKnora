@@ -111,6 +111,12 @@ func (f *fakeEmbedChannelService) PublicConfig(
 	return types.EmbedChannelPublicConfig{ChannelID: ch.ID}
 }
 
+func (f *fakeEmbedChannelService) MentionableKnowledgeBaseIDs(
+	ctx context.Context, ch *types.EmbedChannel,
+) []string {
+	return nil
+}
+
 func (f *fakeEmbedChannelService) SuggestedQuestions(
 	ctx context.Context, ch *types.EmbedChannel, limit int,
 ) ([]types.SuggestedQuestion, error) {

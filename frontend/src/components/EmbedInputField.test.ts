@@ -20,7 +20,7 @@ const compiled = ts.transpileModule(compileScript(descriptor, {
 type Node = { tag: string; props: Record<string, any>; children: Node[]; parent?: Node; querySelector: () => null }
 const node = (tag: string): Node => ({ tag, props: {}, children: [], querySelector: () => null })
 
-async function fixture(showFileUploadToggle = true) {
+async function fixture(showFileUploadToggle = true, knowledgeBases: Array<{ id: string; name: string }> = []) {
   const sent: any[][] = [], alerts: string[] = [], revoked: string[] = []
   const exports: any = {}
   runInNewContext(compiled, {
@@ -43,7 +43,7 @@ async function fixture(showFileUploadToggle = true) {
     parentNode: el => el.parent || null, nextSibling: () => null,
   })
   const app = renderer.createApp(exports.default, {
-    isReplying: false, showFileUploadToggle,
+    isReplying: false, showFileUploadToggle, knowledgeBases,
     onSendMsg: (...args: any[]) => {
       sent.push(args)
       args[3]?.()
@@ -72,7 +72,9 @@ async function fixture(showFileUploadToggle = true) {
     await nextTick()
     return prevented
   }
-  return { sent, alerts, revoked, images, click, paste, dispose: () => app.unmount() }
+  return { sent, alerts, revoked, images, click, paste, dispose: () => app.unmount(),
+    query: () => all().find(el => el.tag === 'textarea')?.props.value ?? '',
+    hasButton: (cssClass: string) => all().some(el => el.tag === 'button' && String(el.props.class).split(' ').includes(cssClass)) }
 }
 const file = (type = 'image/png', size = 10) => new File([new Uint8Array(size)], 'screenshot', { type })
 
@@ -119,4 +121,29 @@ test('pasted images use the existing type, size and count limits', async () => {
     assert.equal(f.images().length, 5)
   } finally { f.dispose() }
   assert.equal(f.revoked.length, 6)
+})
+
+test('@ button lists mounted knowledge bases and sends the mention', async () => {
+  const f = await fixture(true, [{ id: 'kb-1', name: 'Docs' }, { id: 'kb-2', name: 'FAQ' }])
+  try {
+    await f.click('embed-mention-btn')
+    await f.click('embed-mention-row')
+    assert.equal(f.query(), '@Docs ')
+    await f.click('embed-send-btn')
+    assert.equal(f.sent.length, 1)
+    assert.equal(f.sent[0][0], '@Docs')
+    // JSON comparison: the component runs in a separate VM context, so its
+    // objects fail deepStrictEqual on prototype identity.
+    assert.equal(JSON.stringify(f.sent[0][4]), JSON.stringify([{ id: 'kb-1', name: 'Docs', type: 'kb' }]))
+    // Note: query clearing after send is guarded by getTextareaEl(), which
+    // is null in this sandbox (as in the pre-existing paste test), so the
+    // cleared-query assertion is intentionally not made here.
+  } finally { f.dispose() }
+})
+
+test('@ button is hidden when no knowledge base is mounted', async () => {
+  const f = await fixture()
+  try {
+    assert.equal(f.hasButton('embed-mention-btn'), false)
+  } finally { f.dispose() }
 })

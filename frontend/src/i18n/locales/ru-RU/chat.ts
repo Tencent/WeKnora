@@ -209,6 +209,8 @@ export default {
     referenceChunkCount: '{count} фрагмент(ов)',
     fallbackHint: 'В базе знаний не найдено релевантного содержимого. Выше представлен прямой ответ модели.',
     truncatedHint: 'Ответ обрезан на лимите вывода модели за один ответ. Выше — то, что было создано до обрыва.',
+    branchFromHere: 'Начать новый разговор отсюда',
+    branchFromReply: 'Создать ветку от этого ответа',
     rewind: {
       tooltip: 'Откатить сюда',
       confirmTitle: 'Откатить сюда?',
@@ -386,6 +388,7 @@ export default {
     agentNotReadyDetail: 'Agent не готов. Пожалуйста, настройте следующее: {reasons}',
     sharedAgentNotReadyDetail: 'Общий agent «{agentName}» не готов (отсутствует: {reasons}). Обратитесь к администратору организации, которая поделилась agent.',
     knowledgeBase: 'База знаний',
+    mentionKnowledgeBase: 'Упомянуть базу знаний',
     knowledgeBaseWithCount: 'База знаний ({count})',
     notConfigured: 'Не настроено',
     sharedAgentModelLabel: 'Модель из общего агента',

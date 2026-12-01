@@ -26,11 +26,18 @@ export interface EmbedChannel {
   updated_at: string
 }
 
+export interface EmbedChannelKnowledgeBase {
+  id: string
+  name: string
+}
+
 export interface EmbedChannelPublicConfig {
   channel_id: string
   name: string
   display_title?: string
   knowledge_base_ids?: string[]
+  /** Mounted knowledge bases with display names, for the embed @-mention menu (#4046). */
+  knowledge_bases?: EmbedChannelKnowledgeBase[]
   agent_id: string
   agent_name?: string
   agent_avatar?: string

@@ -209,6 +209,8 @@ export default {
     referenceChunkCount: '{count}个片段',
     fallbackHint: '未从知识库中检索到相关内容，以上为模型直接回答',
     truncatedHint: '回答在模型单次输出上限处被截断，以上为截断前已生成的内容',
+    branchFromHere: '从这里分叉出新会话',
+    branchFromReply: '从这条回答继续分叉',
     rewind: {
       tooltip: '回滚到这里',
       confirmTitle: '回滚到这里？',
@@ -386,6 +388,7 @@ export default {
     agentNotReadyDetail: '智能体「{agentName}」未就绪，需要配置以下内容：{reasons}',
     sharedAgentNotReadyDetail: '共享智能体「{agentName}」尚未就绪（缺少：{reasons}），请联系分享方管理员完成配置。',
     knowledgeBase: '知识库',
+    mentionKnowledgeBase: '提及知识库',
     knowledgeBaseWithCount: '知识库({count})',
     notConfigured: '未配置',
     sharedAgentModelLabel: '共享智能体配置的模型',

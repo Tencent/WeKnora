@@ -209,6 +209,8 @@ export default {
     referenceChunkCount: '{count}개 청크',
     fallbackHint: '지식 베이스에서 관련 내용을 찾지 못했습니다. 위는 모델의 직접 응답입니다.',
     truncatedHint: '모델의 응답당 출력 한도에서 답변이 잘렸습니다. 위 내용은 잘리기 전까지 생성된 부분입니다.',
+    branchFromHere: '여기서 새 대화 시작',
+    branchFromReply: '이 답변에서 분기하기',
     rewind: {
       tooltip: '여기로 되돌리기',
       confirmTitle: '여기로 되돌릴까요?',
@@ -386,6 +388,7 @@ export default {
     agentNotReadyDetail: 'Agent "{agentName}"가 준비되지 않았습니다. 다음 항목을 설정해야 합니다: {reasons}',
     sharedAgentNotReadyDetail: '공유 Agent "{agentName}"가 준비되지 않았습니다(누락: {reasons}). 공유한 조직 관리자에게 구성을 요청하세요.',
     knowledgeBase: '지식베이스',
+    mentionKnowledgeBase: '지식베이스 멘션',
     knowledgeBaseWithCount: '지식베이스({count})',
     notConfigured: '구성되지 않음',
     sharedAgentModelLabel: '공유 에이전트에 구성된 모델',

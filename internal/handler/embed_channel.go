@@ -656,7 +656,13 @@ func (h *EmbedChannelHandler) readEmbedChatPayload(
 	if err := h.ensureEmbedSession(c); err != nil {
 		return nil, false
 	}
-	patched, err := patchEmbedChatPayload(c.Request.Body, ch, agentMode)
+	// embedSvc is nil in the body-limit test handler; a nil service keeps the
+	// old behaviour of stripping every mention.
+	var allowedKBIDs []string
+	if h.embedSvc != nil {
+		allowedKBIDs = h.embedSvc.MentionableKnowledgeBaseIDs(c.Request.Context(), ch)
+	}
+	patched, err := patchEmbedChatPayload(c.Request.Body, ch, agentMode, allowedKBIDs)
 	if err != nil {
 		switch {
 		case isRequestBodyTooLarge(err):
@@ -737,7 +743,13 @@ var (
 )
 
 // patchEmbedChatPayload merges embed-channel constraints into the client QA body.
-func patchEmbedChatPayload(body io.Reader, ch *types.EmbedChannel, agentMode bool) ([]byte, error) {
+//
+// allowedKBIDs is the channel agent's mounted knowledge-base set: a visitor
+// @-mention is honored only when it names one of these KBs (#4046). Anything
+// else in mentioned_items (other KBs, documents, tags, MCP, skills) is
+// dropped, so an anonymous visitor cannot reach other KBs or models of the
+// workspace by ID.
+func patchEmbedChatPayload(body io.Reader, ch *types.EmbedChannel, agentMode bool, allowedKBIDs []string) ([]byte, error) {
 	raw, err := io.ReadAll(body)
 	if err != nil {
 		// Keep the read error reachable: an oversized body arrives as
@@ -764,12 +776,14 @@ func patchEmbedChatPayload(body io.Reader, ch *types.EmbedChannel, agentMode boo
 	// only honored within an agent's scope for shared agents, so for a
 	// channel's own agent they would reach any KB or model of the workspace by
 	// ID. A question origin selects a KB like an @mention for agents that
-	// retrieve only when mentioned. The widget never sends any of them;
-	// retrieval follows the channel agent. (suggestion_attribution is sent,
-	// and is validated against the session's recorded suggestions.)
+	// retrieve only when mentioned. The widget only sends @-mentions of the
+	// channel's mounted knowledge bases, and only those survive the filter
+	// below; retrieval otherwise follows the channel agent.
+	// (suggestion_attribution is sent, and is validated against the session's
+	// recorded suggestions.)
 	payload["knowledge_ids"] = []string{}
 	payload["tag_ids"] = []string{}
-	payload["mentioned_items"] = []any{}
+	payload["mentioned_items"] = filterEmbedMentionedItems(payload["mentioned_items"], allowedKBIDs)
 	payload["skill_names"] = []string{}
 	delete(payload, "summary_model_id")
 	delete(payload, "question_origin")
@@ -796,6 +810,38 @@ func patchEmbedChatPayload(body io.Reader, ch *types.EmbedChannel, agentMode boo
 		return nil, err
 	}
 	return patched, nil
+}
+
+// filterEmbedMentionedItems keeps only @-mentions of knowledge bases in the
+// allowed set, in client order. Everything else (other KBs, files, tags, MCP
+// services, skills, malformed entries) is dropped. Always returns a
+// non-nil slice so the field stays an empty JSON array, never null.
+func filterEmbedMentionedItems(raw any, allowedKBIDs []string) []any {
+	allowed := make(map[string]struct{}, len(allowedKBIDs))
+	for _, id := range allowedKBIDs {
+		allowed[id] = struct{}{}
+	}
+	kept := []any{}
+	items, ok := raw.([]any)
+	if !ok {
+		return kept
+	}
+	for _, item := range items {
+		m, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		typ, _ := m["type"].(string)
+		id, _ := m["id"].(string)
+		if typ != "kb" || id == "" {
+			continue
+		}
+		if _, ok := allowed[id]; !ok {
+			continue
+		}
+		kept = append(kept, item)
+	}
+	return kept
 }
 
 // GetEmbedChannel returns a single embed channel for management, including the

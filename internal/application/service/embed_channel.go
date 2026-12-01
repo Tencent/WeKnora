@@ -29,6 +29,7 @@ type embedChannelService struct {
 	repo         interfaces.EmbedChannelRepository
 	agentService interfaces.CustomAgentService
 	chunkService interfaces.ChunkService
+	kbService    interfaces.KnowledgeBaseService
 	redis        *redis.Client
 }
 
@@ -36,12 +37,14 @@ func NewEmbedChannelService(
 	repo interfaces.EmbedChannelRepository,
 	agentService interfaces.CustomAgentService,
 	chunkService interfaces.ChunkService,
+	kbService interfaces.KnowledgeBaseService,
 	redisClient *redis.Client,
 ) interfaces.EmbedChannelService {
 	return &embedChannelService{
 		repo:         repo,
 		agentService: agentService,
 		chunkService: chunkService,
+		kbService:    kbService,
 		redis:        redisClient,
 	}
 }
@@ -247,6 +250,7 @@ func (s *embedChannelService) PublicConfig(ctx context.Context, ch *types.EmbedC
 		Name:                    ch.Name,
 		DisplayTitle:            displayTitle,
 		KnowledgeBaseIDs:        kbIDs,
+		KnowledgeBases:          s.resolveKnowledgeBases(ctx, kbIDs),
 		AgentID:                 ch.AgentID,
 		AgentName:               agentName,
 		AgentAvatar:             agentAvatar,
@@ -362,6 +366,48 @@ func (s *embedChannelService) resolveKnowledgeBaseIDs(ctx context.Context, ch *t
 		return append([]string(nil), agent.Config.KnowledgeBases...)
 	}
 	return nil
+}
+
+// resolveKnowledgeBases returns the mounted knowledge bases with display
+// names, in the agent's configured order, for the embed @-mention menu
+// (#4046). Unknown IDs are skipped; when the KB service is unavailable the
+// menu falls back to the bare IDs from KnowledgeBaseIDs.
+func (s *embedChannelService) resolveKnowledgeBases(
+	ctx context.Context, kbIDs []string,
+) []types.EmbedChannelKnowledgeBase {
+	if len(kbIDs) == 0 || s.kbService == nil {
+		return nil
+	}
+	rows, err := s.kbService.GetKnowledgeBasesByIDsOnly(ctx, kbIDs)
+	if err != nil || len(rows) == 0 {
+		return nil
+	}
+	byID := make(map[string]*types.KnowledgeBase, len(rows))
+	for _, kb := range rows {
+		if kb != nil {
+			byID[kb.ID] = kb
+		}
+	}
+	out := make([]types.EmbedChannelKnowledgeBase, 0, len(kbIDs))
+	for _, id := range kbIDs {
+		kb, ok := byID[id]
+		if !ok {
+			continue
+		}
+		out = append(out, types.EmbedChannelKnowledgeBase{ID: kb.ID, Name: kb.Name})
+	}
+	return out
+}
+
+// MentionableKnowledgeBaseIDs returns the knowledge bases an embed visitor
+// may @-mention: exactly the agent's mounted set. The embed chat handler
+// uses it to filter visitor-supplied mentioned_items (#4046); anything
+// outside this set is dropped, so a visitor cannot reach other KBs of the
+// workspace by ID.
+func (s *embedChannelService) MentionableKnowledgeBaseIDs(
+	ctx context.Context, ch *types.EmbedChannel,
+) []string {
+	return s.resolveKnowledgeBaseIDs(ctx, ch)
 }
 
 func (s *embedChannelService) ensureAgentOwned(ctx context.Context, tenantID uint64, agentID string) (*types.CustomAgent, error) {
