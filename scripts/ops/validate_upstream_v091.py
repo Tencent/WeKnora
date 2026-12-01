@@ -13,18 +13,25 @@ PARSER_TESTS = [
     "test_upstream_v091_spreadsheet_types", "test_upstream_v091_docx", "test_source_combining_marks",
     "test_excel_parser", "test_xlsx_rows", "test_xlsx_strings", "test_docx_tables", "test_docx_merge",
     "test_source_locator", "test_source_locator_pdf",
+    "test_table_cell_pipes", "test_mhtml_root", "test_markdown_table_fences", "test_html_table_footer",
+    "test_mhtml_charset", "test_markdown_image_fences", "test_markdown_image_titles",
+    "test_mhtml_implicit_root", "test_markdown_inline_images", "test_markdown_table_util",
+    "test_html_parser", "test_mhtml_parser",
 ]
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("suite", choices=["parsers", "metric", "retrieval"])
+    parser.add_argument("suite", choices=["parsers", "go-parsers", "metric", "retrieval"])
     parser.add_argument("--python", default="python")
     parser.add_argument("--go", default="go")
     parser.add_argument("--baseline", help="Immutable baseline commit; expected failures are retained as FAIL")
     args = parser.parse_args()
     if args.suite == "parsers":
         command = [args.python, "-m", "unittest", "-v", *["docreader.tests." + t for t in PARSER_TESTS]]
+    elif args.suite == "go-parsers":
+        command = [args.go, "test", "-p", "2", "-count=1", "-v",
+                   "./internal/infrastructure/chunker", "./internal/infrastructure/docparser"]
     else:
         package = "./internal/application/service" + ("/metric" if args.suite == "metric" else "")
         command = [args.go, "test", "-tags", "sqlite_fts5", "-p", "2", "-count=1", "-v", package]
@@ -71,6 +78,9 @@ def main():
                "scope": "local regression only; not CI, live retrieval A/B or production acceptance"}
     if args.suite == "parsers":
         paths = list((ROOT / "docreader/parser").glob("*.py"))
+    elif args.suite == "go-parsers":
+        paths = list((ROOT / "internal/infrastructure/chunker").glob("*.go"))
+        paths += list((ROOT / "internal/infrastructure/docparser").glob("*.go"))
     else:
         paths = list((ROOT / "internal/application/service" / ("metric" if args.suite == "metric" else "")).glob("*.go"))
     receipt["source_sha256"] = {p.relative_to(ROOT).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}
