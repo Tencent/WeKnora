@@ -138,6 +138,21 @@ def marker_applies(marker):
         return None
 
 
+def requirement_satisfied(raw, dist):
+    """Return whether an installed distribution satisfies a declared constraint."""
+    requirement_text = raw.split("#")[0].strip()
+    if not requirement_text:
+        return True
+    try:
+        from packaging.requirements import Requirement
+        requirement = Requirement(requirement_text)
+        if not requirement.url and requirement.specifier:
+            return requirement.specifier.contains(dist.version, prereleases=True)
+        return True
+    except Exception:
+        return True
+
+
 def load_pyproject(path):
     try:
         import tomllib
@@ -200,8 +215,9 @@ def check_declared_requirements():
         if not name:
             continue
         try:
-            metadata.distribution(name)
-            continue
+            dist = metadata.distribution(name)
+            if requirement_satisfied(raw, dist):
+                continue
         except Exception:
             pass
         missing = "%s declares %s but it is not installed in %s" % (
