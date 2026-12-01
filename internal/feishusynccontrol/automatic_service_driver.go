@@ -95,11 +95,16 @@ func (s *automaticService) step(ctx context.Context) error {
 			return errors.Join(ErrNotReady, err)
 		}
 		s.needsCanary = false
+		state, raw, err = s.current(ctx)
+		if err != nil {
+			return s.withdraw(ctx, "durable_epoch_unavailable")
+		}
 	}
-	state, raw, err = s.current(ctx)
-	if err != nil {
-		return s.withdraw(ctx, "durable_epoch_unavailable")
-	}
+	// The already-read state is sufficient for deciding whether to inspect a
+	// Canary. Do not reread the durable receipt, immutable epoch and witness
+	// twice on every steady-state cycle. The unconditional live SQL/state
+	// validation immediately before the final health/renewal CAS below remains
+	// authoritative; no receipt or permission is cached across controller Steps.
 	if time.Since(c.lastAlertAck) >= time.Second {
 		if err := c.audit(ctx, Event{
 			Kind:     "feishu_safety_heartbeat",

@@ -3,11 +3,16 @@ package feishusynccontrol
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/hibiken/asynq"
 	"github.com/redis/go-redis/v9"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/reflect/protoregistry"
+	"google.golang.org/protobuf/types/dynamicpb"
 )
 
 // SyncConsumers reads Asynq's actual Redis-backed server heartbeat registry.
@@ -40,8 +45,7 @@ func syncConsumersForQueues(
 			return nil, &probeFailure{stage: "redis_ping", cause: err}
 		}
 		probe := &consumerProbeRedis{UniversalClient: client, ctx: ctx, evidence: evidence}
-		inspector := asynq.NewInspectorFromRedisClient(probe)
-		servers, err := inspector.Servers()
+		servers, err := readConsumerServers(ctx, probe)
 		if err == nil {
 			err = probe.failure
 		}
@@ -74,10 +78,65 @@ func syncConsumersForQueues(
 	}
 }
 
-// Asynq's inspector issues Background calls and silently skips failed metadata
-// GETs. Keep every read on this probe's caller deadline: borrowing another
+// Queue health needs server subscriptions, not active task payloads. The SDK
+// Inspector also reads every worker hash (including Wiki payloads) and cleans
+// its registry. Keep this bounded probe read-only and independent of task load.
+// Decode through the pinned dependency's registered descriptor, not a second
+// protobuf schema. The controller still validates the exact raw metadata,
+// membership, lease and subscription in its final atomic health/renewal CAS.
+func readConsumerServers(ctx context.Context, probe *consumerProbeRedis) ([]*asynq.ServerInfo, error) {
+	keys, err := probe.ZRangeByScore(ctx, "asynq:servers", &redis.ZRangeBy{
+		Min: strconv.FormatInt(time.Now().Unix(), 10), Max: "+inf", Count: consumerEvidenceLimit + 1,
+	}).Result()
+	if err != nil {
+		return nil, err
+	}
+	if len(keys) > consumerEvidenceLimit {
+		probe.evidence.Truncated = true
+		return nil, ErrNotReady
+	}
+	desc, err := protoregistry.GlobalFiles.FindDescriptorByName("asynq.ServerInfo")
+	if err != nil {
+		return nil, err
+	}
+	message, ok := desc.(protoreflect.MessageDescriptor)
+	if !ok {
+		return nil, ErrNotReady
+	}
+	var servers []*asynq.ServerInfo
+	for _, key := range keys {
+		raw, err := probe.Get(ctx, key).Result()
+		if err != nil {
+			continue // The caller rejects retained transport failures.
+		}
+		if len(raw) > 2048 {
+			return nil, ErrNotReady
+		}
+		msg := dynamicpb.NewMessage(message)
+		if proto.Unmarshal([]byte(raw), msg) != nil {
+			continue // Match the SDK's malformed-metadata handling.
+		}
+		fields := message.Fields()
+		server := &asynq.ServerInfo{
+			ID:          msg.Get(fields.ByName("server_id")).String(),
+			Host:        msg.Get(fields.ByName("host")).String(),
+			PID:         int(msg.Get(fields.ByName("pid")).Int()),
+			Concurrency: int(msg.Get(fields.ByName("concurrency")).Int()),
+			Status:      msg.Get(fields.ByName("status")).String(),
+			Queues:      map[string]int{},
+		}
+		msg.Get(fields.ByName("queues")).Map().Range(func(k protoreflect.MapKey, v protoreflect.Value) bool {
+			server.Queues[k.String()] = int(v.Int())
+			return true
+		})
+		servers = append(servers, server)
+	}
+	return servers, nil
+}
+
+// Keep metadata reads on the probe's caller deadline. Borrowing another
 // controller Step's context can cancel a healthy source's inspection midway.
-// Remember skipped read errors so an incomplete registry is never attested.
+// Retain skipped read errors so an incomplete registry is never attested.
 type consumerProbeRedis struct {
 	redis.UniversalClient
 	ctx      context.Context
@@ -96,24 +155,6 @@ func (c *consumerProbeRedis) Get(_ context.Context, key string) *redis.StringCmd
 	if c.evidence != nil {
 		c.evidence.read(key, result.Val(), result.Err())
 	}
-	c.remember(result.Err())
-	return result
-}
-
-func (c *consumerProbeRedis) HVals(_ context.Context, key string) *redis.StringSliceCmd {
-	result := c.UniversalClient.HVals(c.ctx, key)
-	c.remember(result.Err())
-	return result
-}
-
-func (c *consumerProbeRedis) Eval(_ context.Context, script string, keys []string, args ...interface{}) *redis.Cmd {
-	result := c.UniversalClient.Eval(c.ctx, script, keys, args...)
-	c.remember(result.Err())
-	return result
-}
-
-func (c *consumerProbeRedis) EvalSha(_ context.Context, sha string, keys []string, args ...interface{}) *redis.Cmd {
-	result := c.UniversalClient.EvalSha(c.ctx, sha, keys, args...)
 	c.remember(result.Err())
 	return result
 }
