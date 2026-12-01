@@ -81,3 +81,58 @@ func TestConsumerProbePreservesSkippedMetadataReadFailures(t *testing.T) {
 	require.ErrorIs(t, err, failed)
 	require.NotErrorIs(t, err, errConsumerAbsent)
 }
+
+type workerPayloadUnavailableHook struct{}
+
+func (workerPayloadUnavailableHook) DialHook(next redis.DialHook) redis.DialHook { return next }
+func (workerPayloadUnavailableHook) ProcessPipelineHook(next redis.ProcessPipelineHook) redis.ProcessPipelineHook {
+	return next
+}
+
+func (workerPayloadUnavailableHook) ProcessHook(next redis.ProcessHook) redis.ProcessHook {
+	return func(ctx context.Context, cmd redis.Cmder) error {
+		if cmd.Name() == "hvals" || cmd.Name() == "eval" || cmd.Name() == "evalsha" {
+			return errors.New("task payload inspection and registry cleanup unavailable")
+		}
+		return next(ctx, cmd)
+	}
+}
+
+func TestConsumerProbeDoesNotReadTaskPayloadsOrCleanRegistries(t *testing.T) {
+	f := newRecoveryFixture(t)
+	startProbeConsumer(t, f.r)
+	ctx := context.Background()
+	require.Eventually(t, func() bool {
+		return f.r.ZCard(ctx, "asynq:servers").Val() == 1
+	}, time.Second, time.Millisecond)
+	// A busy Wiki worker lane must not add work to the subscription probe.
+	require.NoError(t, f.r.ZAdd(ctx, "asynq:workers", redis.Z{
+		Score: float64(time.Now().Add(time.Minute).Unix()), Member: "asynq:workers:{busy-wiki}",
+	}).Err())
+	const stale = "asynq:servers:{retired}"
+	require.NoError(t, f.r.ZAdd(ctx, "asynq:servers", redis.Z{
+		Score: float64(time.Now().Add(-time.Minute).Unix()), Member: stale,
+	}).Err())
+	f.r.AddHook(workerPayloadUnavailableHook{})
+	ids, err := ApprovedConsumers(f.r)(ctx)
+	require.NoError(t, err)
+	require.Len(t, ids, 1)
+	_, err = f.r.ZScore(ctx, "asynq:servers", stale).Result()
+	require.NoError(t, err, "health inspection must not delete historical registry entries")
+}
+
+func TestConsumerProbeRejectsOversizedActiveRegistry(t *testing.T) {
+	f := newRecoveryFixture(t)
+	ctx := context.Background()
+	for i := 0; i <= consumerEvidenceLimit; i++ {
+		require.NoError(t, f.r.ZAdd(ctx, "asynq:servers", redis.Z{
+			Score: float64(time.Now().Add(time.Minute).Unix()), Member: fmt.Sprintf("asynq:servers:{%d}", i),
+		}).Err())
+	}
+	var evidence *consumerEvidence
+	ctx = context.WithValue(ctx, consumerEvidenceKey{}, &evidence)
+	_, err := ApprovedConsumers(f.r)(ctx)
+	require.ErrorIs(t, err, ErrNotReady)
+	require.NotNil(t, evidence)
+	require.True(t, evidence.Truncated)
+}
