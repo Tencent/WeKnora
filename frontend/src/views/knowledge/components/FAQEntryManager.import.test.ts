@@ -100,3 +100,50 @@ for (const format of ['json', 'csv', 'xlsx']) {
     })
   }
 }
+
+function pendingFile(name: string) {
+  let resolve!: (text: string) => void
+  const text = new Promise<string>(done => { resolve = done })
+  return { file: { name, text: () => text }, resolve }
+}
+const faqJSON = (question: string) => JSON.stringify([{ standard_question: question, answers: ['answer'] }])
+
+test('replacing the import file immediately clears the old preview', async () => {
+  const f = fixture()
+  try {
+    await f.vm.processFile({ name: 'old.json', text: async () => faqJSON('old') })
+    const next = pendingFile('new.json')
+    const loading = f.vm.processFile(next.file)
+    await f.vm.handleImport()
+    assert.equal(f.requests.length, 0)
+    next.resolve(faqJSON('new'))
+    await loading
+    await f.vm.handleImport()
+    assert.equal(f.requests[0][1].entries[0].standard_question, 'new')
+  } finally { f.close() }
+})
+
+test('a slow earlier file cannot overwrite the latest selection', async () => {
+  const f = fixture()
+  try {
+    const old = pendingFile('old.json')
+    const loading = f.vm.processFile(old.file)
+    await f.vm.processFile({ name: 'new.json', text: async () => faqJSON('new') })
+    old.resolve(faqJSON('old'))
+    await loading
+    await f.vm.handleImport()
+    assert.equal(f.requests[0][1].entries[0].standard_question, 'new')
+  } finally { f.close() }
+})
+
+test('resetting the import dialog invalidates pending file parsing', async () => {
+  const f = fixture()
+  try {
+    const old = pendingFile('old.json')
+    const loading = f.vm.processFile(old.file)
+    f.vm.openImportDialog()
+    old.resolve(faqJSON('old'))
+    await loading
+    assert.equal(f.vm.importState.preview.length, 0)
+  } finally { f.close() }
+})
