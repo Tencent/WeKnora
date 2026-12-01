@@ -2,6 +2,8 @@ package langfuse
 
 import (
 	"time"
+
+	"github.com/Tencent/WeKnora/internal/types"
 )
 
 // TokenUsage captures the input/output/total token counts reported by the
@@ -15,6 +17,25 @@ type TokenUsage struct {
 	CacheWrite int    `json:"cache_creation_input_tokens,omitempty"`
 	CacheMiss  int    `json:"cache_miss_input_tokens,omitempty"`
 	Unit       string `json:"unit,omitempty"`
+}
+
+// ModelUsage maps provider token counts to Langfuse, returning nil when counts are unavailable.
+func ModelUsage(u *types.TokenUsage) *TokenUsage {
+	if u == nil {
+		return nil
+	}
+	if u.PromptTokens == 0 && u.CompletionTokens == 0 && u.TotalTokens == 0 {
+		return nil
+	}
+	return &TokenUsage{
+		Input:      u.PromptTokens,
+		Output:     u.CompletionTokens,
+		Total:      u.TotalTokens,
+		CacheRead:  u.CacheReadTokens,
+		CacheWrite: u.CacheWriteTokens,
+		CacheMiss:  u.CacheMissTokens,
+		Unit:       "TOKENS",
+	}
 }
 
 // Langfuse / OpenTelemetry semantic-convention attribute keys mirrored from

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Tencent/WeKnora/internal/tracing/langfuse"
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
@@ -70,12 +71,12 @@ func TestBuildLangfuseMessagesRecordsImagesWithoutPayload(t *testing.T) {
 }
 
 func TestConvertUsageIncludesPromptCacheCounters(t *testing.T) {
-	got := convertUsage(&types.TokenUsage{
+	got := langfuse.ModelUsage(&types.TokenUsage{
 		PromptTokens: 1000, CompletionTokens: 50, TotalTokens: 1050,
 		CacheReadTokens: 800, CacheWriteTokens: 100, CacheMissTokens: 200,
 	})
 	if got == nil {
-		t.Fatal("convertUsage returned nil")
+		t.Fatal("ModelUsage returned nil")
 	}
 	if got.CacheRead != 800 || got.CacheWrite != 100 || got.CacheMiss != 200 {
 		t.Fatalf("cache usage = read:%d write:%d miss:%d", got.CacheRead, got.CacheWrite, got.CacheMiss)
