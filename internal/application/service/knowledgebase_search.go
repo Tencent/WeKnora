@@ -158,14 +158,7 @@ func (s *knowledgeBaseService) HybridSearch(ctx context.Context,
 		return nil, err
 	}
 
-	// Truncate to the primary-match cap. MatchCount is guaranteed positive by
-	// the normalization at the top of this function; the slice bound below
-	// depends on that.
-	if len(chunks) > params.MatchCount {
-		chunks = chunks[:params.MatchCount]
-	}
-
-	results, err := s.processSearchResults(ctx, chunks, params.SkipContextEnrichment)
+	results, err := s.processSearchResults(ctx, chunks, params.MatchCount, params.SkipContextEnrichment)
 	if err != nil {
 		return nil, err
 	}
