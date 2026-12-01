@@ -137,7 +137,8 @@ func TestUpstreamV091PostgresRetrievalEligibility(t *testing.T) {
 			rows, err := search.processSearchResults(ctx, pool, 3, true)
 			require.NoError(t, err)
 			require.Len(t, rows, 3)
-			require.Equal(t, rows[0].ParentChunkID, rows[1].ParentChunkID, "baseline top-2 spends both slots on one parent")
+			require.Equal(t, rows[0].ParentChunkID, rows[1].ParentChunkID,
+				"baseline top-2 spends both slots on one parent")
 			grouped := searchutil.CollapseParentSlots(rows)
 			require.Len(t, grouped, 2)
 			require.Equal(t, "slot-a", grouped[0].ID)
@@ -145,6 +146,7 @@ func TestUpstreamV091PostgresRetrievalEligibility(t *testing.T) {
 			require.Equal(t, []string{"slot-b"}, grouped[0].SubChunkID)
 			require.Equal(t, 1, grouped[0].SourceLocators[0].Page)
 		}
-		t.Log("controlled fixture: unique parents at top-2 increased from 1 to 2; keyword and vector source locators retained")
+		t.Log("controlled fixture: unique parents at top-2 increased from 1 to 2; " +
+			"keyword and vector source locators retained")
 	})
 }

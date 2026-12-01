@@ -16,11 +16,13 @@ func TestSearchKnowledgeParentSlotsBeforeToolLimit(t *testing.T) {
 			rows := []*types.SearchResult{
 				{
 					ID: "a1", ParentChunkID: "a", KnowledgeID: "doc-a", KnowledgeBaseID: "kb",
-					Content: "alpha request timeout", Score: .99, ChunkIndex: 1, ChunkType: "text", StartAt: 10, EndAt: 31,
+					Content: "alpha request timeout", Score: .99, ChunkIndex: 1,
+					ChunkType: "text", StartAt: 10, EndAt: 31,
 				},
 				{
 					ID: "a2", ParentChunkID: "a", KnowledgeID: "doc-a", KnowledgeBaseID: "kb",
-					Content: "beta compiler configuration", Score: .98, ChunkIndex: 2, ChunkType: "text", StartAt: 50, EndAt: 77,
+					Content: "beta compiler configuration", Score: .98, ChunkIndex: 2,
+					ChunkType: "text", StartAt: 50, EndAt: 77,
 				},
 				{
 					ID: "b1", ParentChunkID: "b", KnowledgeID: "doc-b", KnowledgeBaseID: "kb",

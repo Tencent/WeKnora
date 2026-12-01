@@ -32,7 +32,8 @@ func TestParentSlotsSurviveRerankAndMergeLimits(t *testing.T) {
 	require.Equal(t, []string{"a1", "b1"}, searchResultIDs(got))
 	require.Equal(t, []string{"a2"}, got[0].SubChunkID)
 	cm.MergeResult = got
-	err := (&PluginFilterTopK{}).OnEvent(context.Background(), types.FILTER_TOP_K, cm, func() *PluginError { return nil })
+	next := func() *PluginError { return nil }
+	err := (&PluginFilterTopK{}).OnEvent(context.Background(), types.FILTER_TOP_K, cm, next)
 	require.Nil(t, err)
 	require.Equal(t, []string{"a1", "b1"}, searchResultIDs(cm.MergeResult))
 	require.True(t, cm.Clone().ParentSlotAggregation)
