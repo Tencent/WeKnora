@@ -24,6 +24,8 @@ type PipelineRequest struct {
 	// every search target. Set by the knowledge-search API.
 	DisableVectorMatch   bool `json:"disable_vector_match,omitempty"`
 	DisableKeywordsMatch bool `json:"disable_keywords_match,omitempty"`
+	// ParentSlotAggregation gives same-parent hits one result slot.
+	ParentSlotAggregation bool `json:"parent_slot_aggregation,omitempty"`
 
 	// Rerank parameters
 	RerankModelID   string  `json:"rerank_model_id"`
@@ -250,6 +252,7 @@ func (c *ChatManage) Clone() *ChatManage {
 			VectorDatabase:           c.VectorDatabase,
 			DisableVectorMatch:       c.DisableVectorMatch,
 			DisableKeywordsMatch:     c.DisableKeywordsMatch,
+			ParentSlotAggregation:    c.ParentSlotAggregation,
 			RerankModelID:            c.RerankModelID,
 			RerankTopK:               c.RerankTopK,
 			RerankThreshold:          c.RerankThreshold,

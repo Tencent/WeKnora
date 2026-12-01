@@ -834,7 +834,7 @@ export function knowledgeSemanticSearch(data: {
   knowledge_base_ids?: string[];
   knowledge_ids?: string[];
 }) {
-  return post('/api/v1/knowledge-search', data);
+  return post('/api/v1/knowledge-search', { ...data, parent_slot_aggregation: true });
 }
 
 export function batchReparseKnowledge(kbId: string, ids: string[], processConfig?: KnowledgeProcessOverrides) {

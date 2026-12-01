@@ -23,3 +23,9 @@ func TestKnowledgeSearchOptionsBoundsCounts(t *testing.T) {
 	})
 	require.ErrorContains(t, err, "rerank.top_k must not exceed")
 }
+
+func TestKnowledgeSearchParentSlotsOption(t *testing.T) {
+	opts, err := knowledgeSearchOptions(&SearchKnowledgeRequest{ParentSlotAggregation: true})
+	require.NoError(t, err)
+	require.True(t, opts.ParentSlotAggregation)
+}

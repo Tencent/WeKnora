@@ -974,6 +974,7 @@ func (s *sessionService) SearchKnowledge(ctx context.Context,
 // applyKnowledgeSearchOverrides applies caller-specific retrieval settings on
 // top of the tenant defaults already copied into chatManage.
 func applyKnowledgeSearchOverrides(chatManage *types.ChatManage, opts *types.KnowledgeSearchOptions) {
+	chatManage.ParentSlotAggregation = opts.ParentSlotAggregation
 	if opts.VectorThreshold != nil {
 		chatManage.VectorThreshold = *opts.VectorThreshold
 	}

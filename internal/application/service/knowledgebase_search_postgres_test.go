@@ -8,6 +8,7 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/application/repository"
 	pgretriever "github.com/Tencent/WeKnora/internal/application/repository/retriever/postgres"
+	"github.com/Tencent/WeKnora/internal/searchutil"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/stretchr/testify/require"
 	"gorm.io/driver/postgres"
@@ -97,4 +98,52 @@ func TestUpstreamV091PostgresRetrievalEligibility(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, results, 1)
 	require.Equal(t, "ready-chunk", results[0].ID)
+	t.Run("parent_slots_after_real_retrieval", func(t *testing.T) {
+		scores := map[string]float64{"slot-a": .99, "slot-b": .98, "slot-c": .8}
+		for i, id := range []string{"slot-a", "slot-b", "slot-c"} {
+			parent := "parent-one"
+			if id == "slot-c" {
+				parent = "parent-two"
+			}
+			chunk := &types.Chunk{
+				ID: id, KnowledgeID: "ready", KnowledgeBaseID: "kb", TenantID: 1,
+				Content: "PARENTSLOTS " + id, ParentChunkID: parent,
+				ChunkType: types.ChunkTypeText, IsEnabled: true,
+				SourceLocators: types.SourceLocators{{Type: types.SourceLocatorPDF, Page: i + 1}},
+			}
+			require.NoError(t, db.Create(chunk).Error)
+			require.NoError(t, engine.Save(ctx, &types.IndexInfo{
+				SourceID: id, ChunkID: id, KnowledgeID: "ready", KnowledgeBaseID: "kb",
+				SourceType: types.ChunkSourceType, Content: chunk.Content, IsEnabled: true,
+			}, map[string]any{"embedding": map[string][]float32{id: {1, 0, 0}}}))
+		}
+		for _, mode := range []types.RetrieverType{types.KeywordsRetrieverType, types.VectorRetrieverType} {
+			retrieved, err := engine.Retrieve(ctx, types.RetrieveParams{
+				Query: "PARENTSLOTS", Embedding: []float32{1, 0, 0}, TopK: 20,
+				RetrieverType: mode, KnowledgeBaseIDs: []string{"kb"},
+			})
+			require.NoError(t, err)
+			byID := make(map[string]*types.IndexWithScore)
+			for _, list := range retrieved {
+				for _, row := range list.Results {
+					if score, ok := scores[row.ChunkID]; ok {
+						row.Score = score // Controlled ranking; not a live model quality claim.
+						byID[row.ChunkID] = row
+					}
+				}
+			}
+			require.Len(t, byID, 3)
+			rows, err := search.processSearchResults(ctx, []*types.IndexWithScore{byID["slot-a"], byID["slot-b"], byID["slot-c"]}, 3, true)
+			require.NoError(t, err)
+			require.Len(t, rows, 3)
+			require.Equal(t, rows[0].ParentChunkID, rows[1].ParentChunkID, "baseline top-2 spends both slots on one parent")
+			grouped := searchutil.CollapseParentSlots(rows)
+			require.Len(t, grouped, 2)
+			require.Equal(t, "slot-a", grouped[0].ID)
+			require.Equal(t, "slot-c", grouped[1].ID)
+			require.Equal(t, []string{"slot-b"}, grouped[0].SubChunkID)
+			require.Equal(t, 1, grouped[0].SourceLocators[0].Page)
+		}
+		t.Log("controlled fixture: unique parents at top-2 increased from 1 to 2; keyword and vector source locators retained")
+	})
 }

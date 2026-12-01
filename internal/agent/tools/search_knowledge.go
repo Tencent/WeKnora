@@ -263,6 +263,11 @@ func (t *SearchKnowledgeTool) Execute(ctx context.Context, args json.RawMessage)
 		}
 	}
 
+	// Literal grep retains every matching chunk. Semantic/hybrid search shares
+	// the webpage's parent slots, before MMR and the caller's result limit.
+	if mode != SearchModeKeyword && t.patternFilter == nil {
+		ranked = collapseParentResultSlots(ranked)
+	}
 	if len(ranked) > 0 {
 		if selected := selectMMR(ctx, ranked, min(len(ranked), retrievalLimit)); len(selected) > 0 {
 			ranked = selected
@@ -980,6 +985,8 @@ func (t *SearchKnowledgeTool) formatOutput(
 			"knowledge_id":        result.KnowledgeID,
 			"knowledge_base_id":   result.KnowledgeBaseID,
 			"knowledge_title":     result.KnowledgeTitle,
+			"knowledge_filename":  result.KnowledgeFilename,
+			"knowledge_source":    result.KnowledgeSource,
 			"knowledge_metadata":  result.KnowledgeCustomMetadata,
 			"match_type":          result.MatchType,
 			"match_snippet":       snippet,
@@ -987,6 +994,12 @@ func (t *SearchKnowledgeTool) formatOutput(
 			"source_query":        result.SourceQuery,
 			"query_type":          result.QueryType,
 			"knowledge_base_type": result.KnowledgeBaseType,
+			"chunk_type":          result.ChunkType,
+			"parent_chunk_id":     result.ParentChunkID,
+			"sub_chunk_id":        result.SubChunkID,
+			"source_locators":     result.SourceLocators,
+			"start_at":            result.StartAt,
+			"end_at":              result.EndAt,
 		}
 		if images := chunkImageList(result.ImageInfo); len(images) > 0 {
 			row["images"] = images
@@ -1047,6 +1060,30 @@ func (t *SearchKnowledgeTool) getEnrichedPassage(ctx context.Context, result *ty
 		combinedText += "\n\n"
 	}
 	return combinedText + strings.Join(imageTexts, "\n")
+}
+
+// collapseParentResultSlots keeps the selected row's query and source metadata.
+func collapseParentResultSlots(results []*searchResultWithMeta) []*searchResultWithMeta {
+	type key struct{ kb, knowledge, chunk string }
+	metadata := make(map[key]*searchResultWithMeta, len(results))
+	rows := make([]*types.SearchResult, 0, len(results))
+	for _, row := range results {
+		if row == nil || row.SearchResult == nil {
+			continue
+		}
+		scoped := *row.SearchResult
+		scoped.KnowledgeBaseID = row.KnowledgeBaseID
+		rows = append(rows, &scoped)
+		metadata[key{row.KnowledgeBaseID, row.KnowledgeID, row.ID}] = row
+	}
+	collapsed := searchutil.CollapseParentSlots(rows)
+	out := make([]*searchResultWithMeta, 0, len(collapsed))
+	for _, row := range collapsed {
+		copy := *metadata[key{row.KnowledgeBaseID, row.KnowledgeID, row.ID}]
+		copy.SearchResult = row
+		out = append(out, &copy)
+	}
+	return out
 }
 
 // selectMMR reduces redundancy among results through the shared MMR stage.

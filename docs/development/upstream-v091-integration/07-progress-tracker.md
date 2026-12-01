@@ -9,7 +9,9 @@
 | P0 检索/维度隔离 | [PR #330](https://github.com/suoak/WeKnora/pull/330)；main merge `90a8863b9c1049a40112e7f5f2160a68db6cf5bd` | 候选 `34effdbfb37eeee04d64e861d948ce14b874b77d` 隔离 CI 和真实测试服务器指标/ParadeDB 检索 PASS；PR 全套已执行 CI PASS | 权限/状态/排序 fixture；真实 300 题 NOT_RUN | NOT_RUN | 已合入 |
 | 指标最终修复链 | [PR #331](https://github.com/suoak/WeKnora/pull/331)；main merge `d4035e25687a4ae08af909ca60b88892935378ff` | 本地与全部已配置 CI PASS/SKIPPED | 同输入确定性数值对照已记录 | NOT_RUN | 已合入 |
 | 300 题自建基线 | [PR #332](https://github.com/suoak/WeKnora/pull/332)；main merge `fbe269465086662a9cdac66b888add0d0b6afcbd` | DRAFT_REVIEW_REQUIRED；0 次真实运行；数据/生成器已合入 | NOT_RUN | NOT_RUN | 240 可回答 + 30 无答案 + 30 权限草案；尚未接入引擎/业务校核 |
-| 索引窗口/保护区间排序 | [PR #333](https://github.com/suoak/WeKnora/pull/333)；`38097263b` | 本地 retriever/chunker PASS；601 行独立 ParadeDB + race CI PASS；其余 CI 运行中 | 16,000 行单次微基准 268ms → 111ms；非生产延迟 | NOT_RUN | 已开发，待剩余 CI/合入 |
+| 索引窗口/保护区间排序 | [PR #333](https://github.com/suoak/WeKnora/pull/333)；main merge `4f50fca6c5cebdbfc6a4f03bb32af2543e566d9c` | 本地 retriever/chunker PASS；601 行独立 ParadeDB + race、完整构建/镜像烟测及 MCP CI PASS；条件项 SKIPPED | 16,000 行单次微基准 268ms → 111ms；非生产延迟 | NOT_RUN | 已合入 |
+| 首批验收证据与清理 | [PR #334](https://github.com/suoak/WeKnora/pull/334)；main merge `22d237ef44f0d1b8df48dc8fbfa20d344158b4e1` | 已执行 CI PASS；条件项 SKIPPED；脱敏证据已保存 | 不适用 | 生产只读预检 | 已合入 |
+| 同父块 TopK/工具来源信息 | `fix/upstream-v091-parent-slots`，从 `22d237ef4` 创建 | searchutil/chat pipeline 本地首轮 PASS；Agent/handler 初轮因缺少本地 MinGW rstrtmgr 库而 FAIL，已生成系统 DLL 的临时导入库重试；Linux/真实 PG 待执行 | 同输入 fixture 对照待验收；真实 300 题 NOT_RUN | NOT_RUN | 开发验证中 |
 | Wiki/评测中心/P1/P2 | 见 roadmap | NOT_RUN | NOT_RUN | NOT_RUN | 未完成 |
 
 阻碍不是批准替代物：不能以本地测试代替 CI、PostgreSQL/ParadeDB 或生产验收。
