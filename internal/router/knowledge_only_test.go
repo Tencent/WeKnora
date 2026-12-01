@@ -21,8 +21,9 @@ func TestKnowledgeOnlyRoutesAndCapabilities(t *testing.T) {
 			cfg := &config.Config{KnowledgeOnly: tc.knowledgeOnly, Tenant: &config.TenantConfig{}}
 			params := RouterParams{
 				Config: cfg, SystemHandler: &handler.SystemHandler{},
-				CustomAgentHandler: &handler.CustomAgentHandler{}, SandboxConfigHandler: &handler.SandboxConfigHandler{},
-				SkillHandler: &handler.SkillHandler{}, AutomationHandler: &handler.AutomationHandler{},
+				CustomAgentHandler:   &handler.CustomAgentHandler{},
+				SandboxConfigHandler: &handler.SandboxConfigHandler{},
+				SkillHandler:         &handler.SkillHandler{}, AutomationHandler: &handler.AutomationHandler{},
 				MCPEndpointHandler: handler.NewMCPEndpointHandler(nil, cfg),
 			}
 			if tc.knowledgeOnly {

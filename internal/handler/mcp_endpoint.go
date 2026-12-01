@@ -66,8 +66,12 @@ func (h *MCPEndpointHandler) ListToolCatalog(c *gin.Context) {
 	groups := types.MCPEndpointToolGroups()
 	tools := types.MCPEndpointToolCatalog()
 	if !h.cfg.ChatEnabled() {
-		groups = slices.DeleteFunc(groups, func(group types.MCPEndpointToolGroup) bool { return group == types.MCPEndpointToolGroupChat })
-		tools = slices.DeleteFunc(tools, func(tool types.MCPEndpointToolDefinition) bool { return tool.Group == types.MCPEndpointToolGroupChat })
+		groups = slices.DeleteFunc(groups, func(group types.MCPEndpointToolGroup) bool {
+			return group == types.MCPEndpointToolGroupChat
+		})
+		tools = slices.DeleteFunc(tools, func(tool types.MCPEndpointToolDefinition) bool {
+			return tool.Group == types.MCPEndpointToolGroupChat
+		})
 	}
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,

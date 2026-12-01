@@ -351,7 +351,9 @@ func registerInteractiveRoutes(v1 *gin.RouterGroup, params RouterParams, rbacGua
 	v1.GET("/me/browser", params.SessionHandler.BrowserSkillAccount)
 	v1.GET("/me/browser/extension", params.SessionHandler.BrowserSkillDownload)
 	v1.POST("/me/browser", params.SessionHandler.BrowserSkillAccount)
-	RegisterMCPServiceRoutes(v1, params.MCPServiceHandler, params.MCPCredentialsHandler, params.MCPOAuthHandler, rbacGuards)
+	RegisterMCPServiceRoutes(
+		v1, params.MCPServiceHandler, params.MCPCredentialsHandler, params.MCPOAuthHandler, rbacGuards,
+	)
 	RegisterWebSearchRoutes(v1, params.WebSearchHandler, rbacGuards)
 	RegisterWebSearchProviderRoutes(v1, params.WebSearchProviderHandler, params.WebSearchCredentialsHandler, rbacGuards)
 	RegisterCustomAgentRoutes(v1, params.CustomAgentHandler, rbacGuards)
