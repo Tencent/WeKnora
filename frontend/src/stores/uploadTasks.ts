@@ -56,7 +56,7 @@ export const useUploadTasksStore = defineStore('uploadTasks', () => {
           assertOwner()
           if (await filesHaveSameContents(payload.file, saved)) {
             const metadata = typeof row.metadata === 'string' ? JSON.parse(row.metadata) : row.metadata
-            return { ...row, verification: metadata?.knowhub_client_upload_id === payload.uploadId ? 'uploaded' : 'duplicate' }
+            return { ...row, verification: payload.uploadId && metadata?.knowhub_client_upload_id === payload.uploadId ? 'uploaded' : 'duplicate' }
           }
         }
         if (result.data.length < 100) throw new Error('尚未找到已保存记录，请稍后重试核实；为避免重复入库，暂不重新发送文件')

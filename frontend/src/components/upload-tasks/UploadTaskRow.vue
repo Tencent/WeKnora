@@ -240,6 +240,8 @@ const handleRowClick = () => {
 .row-status {
   display: grid;
   place-items: center;
+  // Transparent status SVGs must not cover the action sharing this grid cell.
+  pointer-events: none;
   color: var(--td-text-color-placeholder);
   font-size: var(--app-text-xl);
 
@@ -265,6 +267,8 @@ const handleRowClick = () => {
 }
 
 .row-action {
+  position: relative;
+  z-index: 1;
   display: grid;
   place-items: center;
   width: 28px;
