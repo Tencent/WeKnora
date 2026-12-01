@@ -197,7 +197,17 @@ func (s *knowledgeBaseService) hybridSearchWithRerank(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	diag.ResultCount = len(out.Results)
+	// Diagnostics count scored primary rows, excluding added context chunks.
+	returned := make(map[string]bool, len(out.Results))
+	for _, row := range out.Results {
+		returned[row.ID] = true
+	}
+	diag.ResultCount = 0
+	for _, row := range final {
+		if returned[row.ID] {
+			diag.ResultCount++
+		}
+	}
 	return out, nil
 }
 
@@ -250,20 +260,9 @@ func (s *knowledgeBaseService) rerankCandidates(
 	return res.Results
 }
 
-// enrichRerankedResults adds the parent / nearby / relation context chunks
-// of the reranked rows. processSearchResults rebuilds the primary rows from
-// storage, so they are swapped back for the reranked rows, which carry the
-// rerank scores and metadata.
-func (s *knowledgeBaseService) enrichRerankedResults(
-	ctx context.Context,
-	pool []*types.IndexWithScore,
-	reranked []*types.SearchResult,
-) ([]*types.SearchResult, error) {
-	return s.refreshRerankedResults(ctx, pool, reranked, false)
-}
-
-// A model call can outlive document cancellation, disablement or an edit.
-// Revalidate scored rows even when the caller requests no context enrichment.
+// refreshRerankedResults revalidates scored rows and optionally adds context.
+// A model call can outlive document cancellation, disablement or an edit, so
+// callers skipping enrichment must still pass the same revision and read fences.
 func (s *knowledgeBaseService) refreshRerankedResults(
 	ctx context.Context,
 	pool []*types.IndexWithScore,
