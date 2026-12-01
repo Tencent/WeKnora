@@ -278,6 +278,7 @@ export default {
     webhookSecretDesc: '任意。設定すると、リクエストボディに署名が付与され、サーバ側で検証できます。',
     agentWebSearchDisabledHint: 'このエージェントではWeb検索が有効になっていません。エージェント設定で有効にするまで、訪問者にWeb検索ボタンは表示されません。',
     agentImageUploadDisabledHint: 'このエージェントでは画像アップロードが有効になっていません。エージェント設定で有効にするまで、訪問者にアップロードボタンは表示されません。',
+    temporaryAttachmentHint: 'アップロードされたファイルは現在のセッションの一時添付ファイルとしてのみ扱われます（30 分後に期限切れ）。ナレッジベースには保存されず、ナレッジベースの解析パイプラインにも入りません。',
     sectionAppearance: '外観',
     sectionDeploy: 'サイトへの設置',
     sectionWebhook: 'イベントコールバック',

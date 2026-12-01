@@ -1063,6 +1063,7 @@ export default {
     webhookSecretDesc: 'Optional. When set, request bodies are signed for verification on your server.',
     agentWebSearchDisabledHint: 'У этого агента не включён веб-поиск. Посетители не увидят кнопку веб-поиска, пока вы не включите его в настройках агента.',
     agentImageUploadDisabledHint: 'У этого агента не включена загрузка изображений. Посетители не увидят кнопку загрузки, пока вы не включите её в настройках агента.',
+    temporaryAttachmentHint: 'Загруженные файлы — только временные вложения текущей сессии (истекают через 30 минут). Они не сохраняются в базу знаний и не попадают в конвейер её разбора.',
     sectionAppearance: 'Внешний вид',
     sectionDeploy: 'Развернуть на сайте',
     sectionWebhook: 'Event callbacks',

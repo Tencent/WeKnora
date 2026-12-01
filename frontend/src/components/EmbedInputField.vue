@@ -17,6 +17,9 @@
         </button>
       </div>
     </div>
+    <p v-if="uploadedAttachments.length || uploadedImages.length" class="embed-input-box__attach-hint">
+      {{ t('input.temporaryAttachmentNotice') }}
+    </p>
     <t-textarea
       v-if="textareaReady"
       ref="textareaRef"
@@ -364,6 +367,12 @@ onUnmounted(() => {
 
 .embed-hidden-file-input {
   display: none;
+}
+
+.embed-input-box__attach-hint {
+  margin: 0 12px 4px;
+  font-size: var(--app-text-xs);
+  color: var(--td-text-color-placeholder);
 }
 
 .embed-file-chip {
