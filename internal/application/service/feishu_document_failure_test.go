@@ -30,9 +30,18 @@ func TestFeishuDocumentFailureClassification(t *testing.T) {
 		},
 		{&repository.LegacyFenceError{Reason: "latest_source_baseline_changed"}, ""},
 		{errors.New("latest_source_baseline_expired"), ""},
-		{errors.Join(&repository.LegacyFenceError{Reason: "latest_source_baseline_expired"}, feishusafety.ErrClosed), ""},
 		{
-			errors.Join(&repository.LegacyFenceError{Reason: "latest_source_baseline_expired"}, types.ErrStaleSyncExecution),
+			errors.Join(
+				&repository.LegacyFenceError{Reason: "latest_source_baseline_expired"},
+				feishusafety.ErrClosed,
+			),
+			"",
+		},
+		{
+			errors.Join(
+				&repository.LegacyFenceError{Reason: "latest_source_baseline_expired"},
+				types.ErrStaleSyncExecution,
+			),
 			"",
 		},
 		{errors.New("latest_source_snapshot_changed"), ""},
