@@ -31,8 +31,35 @@ func TestDocumentFailureContinuesAndRetriesAfterRestart(t *testing.T) {
 		"safe_staging_invalid_xlsx_package",
 		"source_snapshot_changed",
 		"safe_staging_parser_timeout", "safe_staging_parser_busy",
+		"feishu_document_access_unavailable",
 	} {
 		t.Run(code, func(t *testing.T) { documentFailureContinuesAndRetries(t, code) })
+	}
+}
+
+func TestDocumentPermissionRefusalKeepsSiblingsAndDoesNotRepeatUnchangedDocument(t *testing.T) {
+	for _, code := range []string{"feishu_document_permission_denied", "feishu_document_not_found"} {
+		t.Run(code, func(t *testing.T) {
+			ops := &deferralTestOps{nodes: []string{"bad", "good"}}
+			h := &documentFailureHandler{failure: &datasource.DocumentFailureError{Code: code}}
+			next, err := runSync(context.Background(), &Client{}, &types.DataSourceConfig{},
+				[]string{"root"}, nil, h, ops)
+			require.NoError(t, err)
+			require.Len(t, h.items, 1)
+			require.Equal(t, "good", h.items[0].ExternalID)
+			require.NotEmpty(t, h.checkpoints, "refusal is durable before advancing siblings")
+			restarted := &deferralTestOps{nodes: []string{"bad", "good"}}
+			_, err = runSync(context.Background(), &Client{}, &types.DataSourceConfig{},
+				[]string{"root"}, next, &documentFailureHandler{}, restarted)
+			require.NoError(t, err)
+			require.Empty(t, restarted.fetched,
+				"neither refused unchanged document nor accepted sibling is fetched again")
+			plan, err := prepareDocumentPlan(context.Background(), next, []string{"root"}, &documentFailureHandler{})
+			require.NoError(t, err)
+			require.True(t, plan.exhausted("bad", "new"))
+			require.False(t, plan.exhausted("bad", "updated-version"),
+				"a changed source remains eligible for fresh verification")
+		})
 	}
 }
 

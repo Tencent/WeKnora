@@ -21,23 +21,24 @@ const automaticServiceVersion = 1
 // or an unsigned NormalServiceAuthorization masquerading as a signed grant.
 // Epoch changes invalidate every old task context and source registration.
 type systemServiceState struct {
-	Version              int    `json:"version"`
-	Namespace            string `json:"namespace"`
-	Epoch                string `json:"epoch"`
-	RuntimeSHA           string `json:"runtime_sha"`
-	WorkerID             string `json:"worker_id"`
-	WorkerValue          string `json:"worker_value"`
-	MembershipRevision   string `json:"membership_revision"`
-	ConsumerServerID     string `json:"consumer_server_id"`
-	ConsumerMetadataSHA1 string `json:"consumer_metadata_sha1"`
-	GuardFingerprint     string `json:"guard_fingerprint"`
-	Phase                string `json:"phase"`
-	CanarySourceID       string `json:"canary_source_id"`
-	CanaryRunID          string `json:"canary_run_id"`
-	CanaryStartedMS      int64  `json:"canary_started_ms"`
-	CanaryProofSHA256    string `json:"canary_proof_sha256"`
-	RampUntilMS          int64  `json:"ramp_until_ms"`
-	NextAdmissionMS      int64  `json:"next_admission_ms"`
+	Version               int    `json:"version"`
+	Namespace             string `json:"namespace"`
+	Epoch                 string `json:"epoch"`
+	RuntimeSHA            string `json:"runtime_sha"`
+	WorkerID              string `json:"worker_id"`
+	WorkerValue           string `json:"worker_value"`
+	MembershipRevision    string `json:"membership_revision"`
+	ConsumerServerID      string `json:"consumer_server_id"`
+	ConsumerMetadataSHA1  string `json:"consumer_metadata_sha1"`
+	GuardFingerprint      string `json:"guard_fingerprint"`
+	WireRetryOwnerVersion int    `json:"wire_retry_owner_version,omitempty"`
+	Phase                 string `json:"phase"`
+	CanarySourceID        string `json:"canary_source_id"`
+	CanaryRunID           string `json:"canary_run_id"`
+	CanaryStartedMS       int64  `json:"canary_started_ms"`
+	CanaryProofSHA256     string `json:"canary_proof_sha256"`
+	RampUntilMS           int64  `json:"ramp_until_ms"`
+	NextAdmissionMS       int64  `json:"next_admission_ms"`
 }
 
 // systemHealthProof is produced only by actual bounded Redis/Asynq reads.
@@ -137,7 +138,13 @@ var migrateSystemService = redis.NewScript(systemHealthLua + `
 local recoverable={automatic_asynq_consumer_consumer_absent=true,
  automatic_redis_ping_redis_timeout=true,automatic_redis_ping_context_deadline=true,
  automatic_asynq_inspection_redis_timeout=true,automatic_asynq_inspection_context_deadline=true}
-if ARGV[5]~='' and not recoverable[ARGV[5]] then return redis.error_reply('SYSTEM_STOP_NOT_RECOVERABLE') end
+local priorOk,prior=pcall(cjson.decode,ARGV[6]);local nextOk,nextState=pcall(cjson.decode,ARGV[10])
+local retiredReservation=ARGV[5]=='embedding_budget_or_state_unavailable' and priorOk and nextOk and
+ (prior.wire_retry_owner_version or 0)==0 and nextState.wire_retry_owner_version==1 and
+ prior.runtime_sha~=nextState.runtime_sha and prior.worker_value~=nextState.worker_value and
+ prior.guard_fingerprint==nextState.guard_fingerprint and (prior.phase=='normal' or prior.phase=='ramp')
+if ARGV[5]~='' and not recoverable[ARGV[5]] and not retiredReservation then
+ return redis.error_reply('SYSTEM_STOP_NOT_RECOVERABLE') end
 if (redis.call('GET',KEYS[6]) or '')~=ARGV[5] or
  (redis.call('GET',KEYS[7]) or '')~=ARGV[6] or
  (redis.call('GET',KEYS[8]) or '')~=ARGV[7] or
@@ -155,6 +162,8 @@ if (#guard==0 and ARGV[13]~='') or (#guard>0 and guard[1][1]~=ARGV[13]) or
  (#control==0 and ARGV[14]~='') or (#control>0 and control[1][1]~=ARGV[14]) then
  return redis.error_reply('SYSTEM_INCIDENT_EVIDENCE_CHANGED') end
 local evidence=cjson.decode(ARGV[12])
+if retiredReservation and evidence.reservation_retry_owner_repair~=1 then
+ return redis.error_reply('SYSTEM_RESERVATION_REPAIR_EVIDENCE_MISSING') end
 local coverage={evidence.prior_guard_id or '',evidence.prior_control_id or ''}
 for i,key in ipairs({KEYS[15],KEYS[16]}) do
  if coverage[i]~='' and #redis.call('XRANGE',key,coverage[i],coverage[i],'COUNT',1)~=1 then
@@ -168,6 +177,8 @@ if ARGV[5]~='' then
  local fields={};for i=1,#incident[1][2],2 do fields[incident[1][2][i]]=incident[1][2][i+1] end
  if fields.event~='trip' or fields.reason~=ARGV[5] then
   return redis.error_reply('SYSTEM_ORIGINAL_TRIP_AUDIT_CHANGED') end
+ if retiredReservation and fields.admission_code~='reservation_mismatch' then
+  return redis.error_reply('SYSTEM_RESERVATION_REPAIR_CAUSE_CHANGED') end
 elseif ARGV[17]~='' then return redis.error_reply('SYSTEM_UNEXPECTED_TRIP_AUDIT') end
 local state=cjson.decode(ARGV[10])
 if state.version~=1 or state.phase~='canary' or state.worker_id~=ARGV[1] or

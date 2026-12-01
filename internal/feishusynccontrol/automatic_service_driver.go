@@ -55,9 +55,6 @@ func (s *automaticService) step(ctx context.Context) error {
 		s.stable = stableServiceHealth{}
 		return s.withdraw(ctx, "stop_state_unavailable")
 	}
-	if trip != "" && !automaticServiceRecoverableTrip(trip) {
-		return s.withdraw(ctx, "hard_stop_preserved")
-	}
 	raw, err := systemRead(ctx, c.Client, c.prefix+"system_service")
 	if err != nil {
 		return s.withdraw(ctx, "system_state_unavailable")
@@ -74,6 +71,9 @@ func (s *automaticService) step(ctx context.Context) error {
 			// identity drift, not a recovered heartbeat of the original server.
 			return c.freeze(ctx, "system_consumer_identity_conflict", true)
 		}
+	}
+	if trip != "" && !automaticServiceRecoverableTrip(trip) && !s.retiredReservationRepair(ctx, proof, raw, trip) {
+		return s.withdraw(ctx, "hard_stop_preserved")
 	}
 	// A Redis commit followed by a failed SQL acknowledgment has a valid root
 	// but no executable authority. Reconcile its immutable receipt explicitly;
