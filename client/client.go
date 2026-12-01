@@ -27,7 +27,7 @@ import (
 type Client struct {
 	baseURL    string
 	httpClient *http.Client
-	// streamTimeout is zero by default so long-lived streams and downloads are not
+	// streamTimeout is zero by default so long-lived streams, uploads and downloads are not
 	// severed by the ordinary request timeout. An explicit WithTimeout option
 	// sets both timeouts, preserving the public option's all-request semantics.
 	streamTimeout time.Duration
