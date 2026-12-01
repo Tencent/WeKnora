@@ -248,6 +248,7 @@ const (
     MilvusRetrieverEngineType          RetrieverEngineType = "milvus"
     WeaviateRetrieverEngineType        RetrieverEngineType = "weaviate"
     DorisRetrieverEngineType           RetrieverEngineType = "doris"
+    ClickhouseRetrieverEngineType      RetrieverEngineType = "clickhouse"
     SQLiteRetrieverEngineType          RetrieverEngineType = "sqlite"
     TencentVectorDBRetrieverEngineType RetrieverEngineType = "tencent_vectordb"
     OpenSearchRetrieverEngineType      RetrieverEngineType = "opensearch"
@@ -256,7 +257,7 @@ const (
 
 ### 现有实现
 
-均在 `internal/application/repository/retriever/` 下：`postgres/`（pgvector + BM25/ParadeDB）、`elasticsearch/v7/`、`elasticsearch/v8/`、`qdrant/`、`milvus/`、`weaviate/`、`doris/`、`sqlite/`（sqlite-vec + FTS5）、`tencentvectordb/`、`opensearch/`。
+均在 `internal/application/repository/retriever/` 下：`postgres/`（pgvector + BM25/ParadeDB）、`elasticsearch/v7/`、`elasticsearch/v8/`、`qdrant/`、`milvus/`、`weaviate/`、`doris/`、`clickhouse/`（原生 HNSW，25.8+，当前仅 dense 向量）、`sqlite/`（sqlite-vec + FTS5）、`tencentvectordb/`、`opensearch/`。
 
 ### 新增步骤
 
@@ -278,6 +279,17 @@ if slices.Contains(retrieveDriver, "postgres") {
    仿照上例为新引擎加分支，用 `retriever.NewKVHybridRetrieveEngine(repo, 引擎类型)` 包装后注册；
    如需支持知识库间移动文档时复用已有向量，再实现可选接口 `KnowledgeIndexMover`（`MoveKnowledgeIndices`：保留 chunk ID 与向量，只改所属知识库，且可安全重试）；未实现时复用向量的移动会被拒绝，只能改用重新解析模式；
 4. 若引擎需要独立部署，在 `docker-compose.dev.yml` 加一个带 profile 的服务（参考 `qdrant`/`opensearch`），并在 `.env.example` 补连接变量。
+
+### 注册义务清单（缺一即功能残缺或 CI 失败） {#_3-注册义务清单}
+
+新引擎除接口实现外还必须同步以下位置（守卫测试会自动枚举发现遗漏）：
+
+1. `internal/types/`：`retriever.go` 常量、`tenant.go` 的 `retrieverEngineMapping`、`vectorstore.go` 的 `validEngineTypes` / `GetIndexNameOrDefault` / `GetVectorStoreTypes` / `buildEnvStoreForDriver`；
+2. `internal/container/`：`initRetrieveEngineRegistry` 的 env 分支、`engine_factory.go` 的 `createEngineServiceFromStore` 与 `validateRuntimeVectorStoreAddresses`（运行时 SSRF 守卫，fail-closed）；
+3. `internal/application/service/`：`validateConnectionConfig`、`validateConnectionAddrSSRF`（漏加则 `TestValidateConnectionAddrSSRF_Completeness` 失败）、`vectorstore_healthcheck.go` 的 `TestConnection` switch；
+4. 守卫测试：`internal/types/vectorstore_test.go` 的引擎数量断言与 valid/invalid 列表、`internal/container/ssrf_test.go`、`vectorstore_healthcheck_ssrf_test.go`；
+5. `make docs` 重新生成 `docs/swagger.json|yaml`（`TestSwaggerDocsSync` 校验）；新增 Go 依赖须过 `scripts/check-license-bundle.sh`；
+6. 用户可注册引擎的拨号必须走 SSRF 安全通道（HTTP 用 `NewSSRFSafeTransport`，gRPC 用 `SSRFSafeGRPCDialer`，裸 TCP 用 `SSRFSafeDialContext` 包装驱动 DialContext，防 DNS rebinding）。
 
 ---
 
