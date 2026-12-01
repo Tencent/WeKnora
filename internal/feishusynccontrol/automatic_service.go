@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"strings"
 	"time"
 
@@ -61,7 +62,11 @@ func (s *automaticService) health(ctx context.Context) (systemHealthProof, error
 		return proof, ErrNotReady
 	}
 	c.consumerDiagnostic = newConsumerEvidence(ctx, c.Client, true)
-	registryCount, err := c.Client.ZCard(ctx, "asynq:servers").Result()
+	// Expired entries are not consumers and need not be deleted by a health
+	// probe. Bound the live registry so retired server history cannot prevent
+	// an otherwise valid restart from qualifying after repeated deployments.
+	registryCount, err := c.Client.ZCount(ctx, "asynq:servers",
+		strconv.FormatInt(time.Now().Unix(), 10), "+inf").Result()
 	if err != nil || registryCount < 1 || registryCount > consumerEvidenceLimit {
 		c.consumerDiagnostic.ProbeClass = consumerReadClass(err)
 		if err == nil {
