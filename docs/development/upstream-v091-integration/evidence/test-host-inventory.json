@@ -1,0 +1,8 @@
+{
+  "mode": "test",
+  "observed_utc": "2026-12-01T16:12:10.218575+00:00",
+  "read_only": true,
+  "production_changes": false,
+  "status": "BLOCKED",
+  "error_class": "TimeoutExpired"
+}
