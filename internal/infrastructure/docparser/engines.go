@@ -77,6 +77,8 @@ func (e *builtinEngine) FileTypes(_ bool) []string {
 	return []string{
 		"docx", "doc", "pdf", "md", "markdown", "xlsx", "xls",
 		"pptx", "ppt", "epub",
+		// wps: modern WPS files are OOXML Word documents, parsed as docx (#6261).
+		"wps",
 		"html", "htm", "mhtml", "xmind",
 		"jpg", "jpeg", "png", "gif", "bmp", "tiff", "webp",
 		"mp3", "wav", "m4a", "flac", "ogg",

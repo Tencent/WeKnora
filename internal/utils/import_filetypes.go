@@ -14,6 +14,9 @@ import (
 // formats (#4598).
 var supportedImportFileExtensions = map[string]struct{}{
 	"pdf": {}, "txt": {}, "docx": {}, "doc": {}, "epub": {},
+	// wps: modern WPS files are OOXML containers identical in structure
+	// to .docx (#6261); legacy binary .wps is not covered.
+	"wps":  {},
 	"docm": {}, "odt": {}, "rtf": {},
 	"html": {}, "htm": {}, "mhtml": {}, "md": {}, "markdown": {},
 	"xmind": {},

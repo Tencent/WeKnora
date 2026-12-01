@@ -54,6 +54,14 @@ class ParserRoutingTest(unittest.TestCase):
 
         self.assertIs(parser_class, XMindParser)
 
+    def test_builtin_registry_routes_wps_to_docx2_parser(self):
+        # Modern .wps files are OOXML Word documents, parsed as docx (#6261).
+        from docreader.parser.docx2_parser import Docx2Parser
+
+        parser_class = registry.get_parser_class(BUILTIN_ENGINE, "wps")
+
+        self.assertIs(parser_class, Docx2Parser)
+
     def test_legacy_doc_payload_renamed_to_docx_uses_doc_parser(self):
         registry = _RecordingRegistry()
         parser = Parser()
