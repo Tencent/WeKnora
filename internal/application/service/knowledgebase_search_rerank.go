@@ -189,14 +189,15 @@ func (s *knowledgeBaseService) hybridSearchWithRerank(ctx context.Context,
 	logger.Infof(ctx, "Hybrid search rerank: kb=%s model=%s(%s) outcome=%s candidates=%d results=%d",
 		secutils.SanitizeForLog(id), modelID, modelSource, diag.Outcome, len(candidates), len(final))
 
-	if params.SkipContextEnrichment || len(final) == 0 {
+	if len(final) == 0 {
 		out.Results = final
 		return out, nil
 	}
-	out.Results, err = s.enrichRerankedResults(ctx, pool, final)
+	out.Results, err = s.refreshRerankedResults(ctx, pool, final, params.SkipContextEnrichment)
 	if err != nil {
 		return nil, err
 	}
+	diag.ResultCount = len(out.Results)
 	return out, nil
 }
 
@@ -258,6 +259,17 @@ func (s *knowledgeBaseService) enrichRerankedResults(
 	pool []*types.IndexWithScore,
 	reranked []*types.SearchResult,
 ) ([]*types.SearchResult, error) {
+	return s.refreshRerankedResults(ctx, pool, reranked, false)
+}
+
+// A model call can outlive document cancellation, disablement or an edit.
+// Revalidate scored rows even when the caller requests no context enrichment.
+func (s *knowledgeBaseService) refreshRerankedResults(
+	ctx context.Context,
+	pool []*types.IndexWithScore,
+	reranked []*types.SearchResult,
+	skipEnrichment bool,
+) ([]*types.SearchResult, error) {
 	if _, _, _, _, exact := types.ExactPublishedDocumentIdentity(ctx); !exact && s.personalRecovery != nil &&
 		len(reranked) > 0 {
 		bundle, err := s.personalRecovery.preparePublishedReadBundle(ctx, reranked)
@@ -285,7 +297,7 @@ func (s *knowledgeBaseService) enrichRerankedResults(
 						localResults = append(localResults, candidate)
 					}
 				}
-				rows, err := s.enrichRerankedResults(doc.ctx, localPool, localResults)
+				rows, err := s.refreshRerankedResults(doc.ctx, localPool, localResults, skipEnrichment)
 				if err != nil {
 					return nil, err
 				}
@@ -316,7 +328,7 @@ func (s *knowledgeBaseService) enrichRerankedResults(
 		revisions[r.ID] = r.ContentRevision
 	}
 
-	enriched, err := s.processSearchResultsAtRevisions(ctx, primary, len(primary), false, revisions)
+	enriched, err := s.processSearchResultsAtRevisions(ctx, primary, len(primary), skipEnrichment, revisions)
 	if err != nil {
 		return nil, err
 	}

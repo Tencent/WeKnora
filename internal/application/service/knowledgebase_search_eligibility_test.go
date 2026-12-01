@@ -57,6 +57,19 @@ func TestSearchHydratesEligibleHitsBeforePrimaryLimit(t *testing.T) {
 		map[string]int{"ready-chunk": 1})
 	require.NoError(t, err)
 	require.Empty(t, results, "changed revision must not seed enrichment")
+
+	pool := []*types.IndexWithScore{{ChunkID: "ready-chunk", KnowledgeID: "ready", Score: 0.9}}
+	scored := []*types.SearchResult{{ID: "ready-chunk", KnowledgeID: "ready", ContentRevision: 2, Score: 0.8}}
+	results, err = search.refreshRerankedResults(newSharedAccessContext(), pool, scored, true)
+	require.NoError(t, err)
+	require.Len(t, results, 1)
+	require.Equal(t, 0.8, results[0].Score)
+	for _, status := range []string{types.ParseStatusCancelled, types.ParseStatusDeleting} {
+		require.NoError(t, db.Model(&types.Knowledge{}).Where("id = ?", "ready").Update("parse_status", status).Error)
+		results, err = search.refreshRerankedResults(newSharedAccessContext(), pool, scored, true)
+		require.NoError(t, err)
+		require.Empty(t, results, "status changed while rerank ran: %s", status)
+	}
 }
 
 func TestSearchRejectsChunkDocumentIdentityMismatch(t *testing.T) {
