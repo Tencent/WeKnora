@@ -125,7 +125,8 @@ func TestAutomaticServiceNativeSQLSteadyStepRevalidatesDurableReceipt(t *testing
 		}
 		// This is the disposable native-SQL fixture. The initial read has its
 		// result, but final live validation must detect the removed authority.
-		require.NoError(t, f.db.WithContext(ctx).Exec("DELETE FROM system_settings WHERE key=?", systemServiceSetting).Error)
+		err := f.db.WithContext(ctx).Exec("DELETE FROM system_settings WHERE key=?", systemServiceSetting).Error
+		require.NoError(t, err)
 	}))
 	t.Cleanup(func() { _ = f.db.Callback().Query().Remove(callback) })
 	require.Error(t, s.c.Step(ctx))

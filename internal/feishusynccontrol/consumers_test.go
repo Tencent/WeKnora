@@ -88,6 +88,7 @@ func (workerPayloadUnavailableHook) DialHook(next redis.DialHook) redis.DialHook
 func (workerPayloadUnavailableHook) ProcessPipelineHook(next redis.ProcessPipelineHook) redis.ProcessPipelineHook {
 	return next
 }
+
 func (workerPayloadUnavailableHook) ProcessHook(next redis.ProcessHook) redis.ProcessHook {
 	return func(ctx context.Context, cmd redis.Cmder) error {
 		if cmd.Name() == "hvals" || cmd.Name() == "eval" || cmd.Name() == "evalsha" {
