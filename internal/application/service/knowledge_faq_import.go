@@ -238,6 +238,11 @@ func (s *knowledgeService) UpsertFAQEntries(ctx context.Context,
 	enqueueSucceeded = true
 
 	if !payload.DryRun {
+		var answers []string
+		for _, entry := range payload.Entries {
+			answers = append(answers, entry.Answers...)
+		}
+		s.bindFAQAnswerResources(ctx, tenantID, knowledgeID, answers)
 		recordKBActivity(ctx, s.audit, tenantID, kbID, types.AuditActionFAQImportStarted,
 			"faq_entry", knowledgeID, types.AuditOutcomeAccepted,
 			map[string]any{
