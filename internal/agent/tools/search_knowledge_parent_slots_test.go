@@ -14,13 +14,23 @@ func TestSearchKnowledgeParentSlotsBeforeToolLimit(t *testing.T) {
 	for _, mode := range []string{SearchModeHybrid, SearchModeSemantic, SearchModeKeyword} {
 		t.Run(mode, func(t *testing.T) {
 			rows := []*types.SearchResult{
-				{ID: "a1", ParentChunkID: "a", KnowledgeID: "doc-a", KnowledgeBaseID: "kb", Content: "alpha request timeout", Score: .99, ChunkIndex: 1, ChunkType: "text", StartAt: 10, EndAt: 31},
-				{ID: "a2", ParentChunkID: "a", KnowledgeID: "doc-a", KnowledgeBaseID: "kb", Content: "beta compiler configuration", Score: .98, ChunkIndex: 2, ChunkType: "text", StartAt: 50, EndAt: 77},
-				{ID: "b1", ParentChunkID: "b", KnowledgeID: "doc-b", KnowledgeBaseID: "kb", Content: "gamma deployment resources", Score: .8, ChunkIndex: 1, ChunkType: "text"},
+				{
+					ID: "a1", ParentChunkID: "a", KnowledgeID: "doc-a", KnowledgeBaseID: "kb",
+					Content: "alpha request timeout", Score: .99, ChunkIndex: 1, ChunkType: "text", StartAt: 10, EndAt: 31,
+				},
+				{
+					ID: "a2", ParentChunkID: "a", KnowledgeID: "doc-a", KnowledgeBaseID: "kb",
+					Content: "beta compiler configuration", Score: .98, ChunkIndex: 2, ChunkType: "text", StartAt: 50, EndAt: 77,
+				},
+				{
+					ID: "b1", ParentChunkID: "b", KnowledgeID: "doc-b", KnowledgeBaseID: "kb",
+					Content: "gamma deployment resources", Score: .8, ChunkIndex: 1, ChunkType: "text",
+				},
 			}
 			tool := NewSearchKnowledgeTool(&stubKnowledgeBaseService{results: rows}, nil, nil,
 				types.SearchTargets{{KnowledgeBaseID: "kb", TenantID: 1}}, nil, nil)
-			res, err := tool.Execute(context.Background(), json.RawMessage(fmt.Sprintf(`{"query":"request","mode":%q,"limit":2}`, mode)))
+			args := json.RawMessage(fmt.Sprintf(`{"query":"request","mode":%q,"limit":2}`, mode))
+			res, err := tool.Execute(context.Background(), args)
 			require.NoError(t, err)
 			require.True(t, res.Success)
 			got := res.Data["results"].([]map[string]interface{})
@@ -41,8 +51,14 @@ func TestSearchKnowledgeParentSlotsBeforeToolLimit(t *testing.T) {
 
 func TestParentSlotToolMetadataUsesScopedKnowledgeBase(t *testing.T) {
 	rows := []*searchResultWithMeta{
-		{SearchResult: &types.SearchResult{ID: "a", ParentChunkID: "p", KnowledgeID: "doc", Score: .9}, KnowledgeBaseID: "kb-a", SourceQuery: "first"},
-		{SearchResult: &types.SearchResult{ID: "b", ParentChunkID: "p", KnowledgeID: "doc", Score: .8}, KnowledgeBaseID: "kb-b", SourceQuery: "second"},
+		{
+			SearchResult:    &types.SearchResult{ID: "a", ParentChunkID: "p", KnowledgeID: "doc", Score: .9},
+			KnowledgeBaseID: "kb-a", SourceQuery: "first",
+		},
+		{
+			SearchResult:    &types.SearchResult{ID: "b", ParentChunkID: "p", KnowledgeID: "doc", Score: .8},
+			KnowledgeBaseID: "kb-b", SourceQuery: "second",
+		},
 	}
 	got := collapseParentResultSlots(rows)
 	require.Len(t, got, 2)

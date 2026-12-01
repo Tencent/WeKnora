@@ -133,7 +133,8 @@ func TestUpstreamV091PostgresRetrievalEligibility(t *testing.T) {
 				}
 			}
 			require.Len(t, byID, 3)
-			rows, err := search.processSearchResults(ctx, []*types.IndexWithScore{byID["slot-a"], byID["slot-b"], byID["slot-c"]}, 3, true)
+			pool := []*types.IndexWithScore{byID["slot-a"], byID["slot-b"], byID["slot-c"]}
+			rows, err := search.processSearchResults(ctx, pool, 3, true)
 			require.NoError(t, err)
 			require.Len(t, rows, 3)
 			require.Equal(t, rows[0].ParentChunkID, rows[1].ParentChunkID, "baseline top-2 spends both slots on one parent")

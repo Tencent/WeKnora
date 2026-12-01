@@ -1079,9 +1079,9 @@ func collapseParentResultSlots(results []*searchResultWithMeta) []*searchResultW
 	collapsed := searchutil.CollapseParentSlots(rows)
 	out := make([]*searchResultWithMeta, 0, len(collapsed))
 	for _, row := range collapsed {
-		copy := *metadata[key{row.KnowledgeBaseID, row.KnowledgeID, row.ID}]
-		copy.SearchResult = row
-		out = append(out, &copy)
+		withMeta := *metadata[key{row.KnowledgeBaseID, row.KnowledgeID, row.ID}]
+		withMeta.SearchResult = row
+		out = append(out, &withMeta)
 	}
 	return out
 }

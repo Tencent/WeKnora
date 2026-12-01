@@ -31,10 +31,14 @@ func TestCollapseParentSlotsResolvedParentAndScope(t *testing.T) {
 	rows := []*types.SearchResult{
 		nil,
 		{ID: "child", ParentChunkID: "p", KnowledgeBaseID: "kb", KnowledgeID: "a", Score: .9},
-		{ID: "p", KnowledgeBaseID: "kb", KnowledgeID: "a", Score: .1, Content: "parent body", MatchType: types.MatchTypeParentChunk, SubChunkID: []string{"child", "", "p"}},
+		{
+			ID: "p", KnowledgeBaseID: "kb", KnowledgeID: "a", Score: .1, Content: "parent body",
+			MatchType: types.MatchTypeParentChunk, SubChunkID: []string{"child", "", "p"},
+		},
 		{ID: "other-doc", ParentChunkID: "p", KnowledgeBaseID: "kb", KnowledgeID: "b", Score: .8},
 		{ID: "other-kb", ParentChunkID: "p", KnowledgeBaseID: "other", KnowledgeID: "a", Score: .7},
-		{Content: "missing id 1"}, {Content: "missing id 2"},
+		{Content: "missing id 1"},
+		{Content: "missing id 2"},
 	}
 	got := CollapseParentSlots(rows)
 	require.Len(t, got, 5)

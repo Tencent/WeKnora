@@ -47,17 +47,17 @@ func CollapseParentSlots(results []*types.SearchResult) []*types.SearchResult {
 		if g.parent != nil {
 			chosen = g.parent
 		}
-		copy := *chosen
-		copy.Score = g.best.Score
-		copy.SubChunkID = nil
-		seen := map[string]bool{copy.ID: true, "": true}
+		cloned := *chosen
+		cloned.Score = g.best.Score
+		cloned.SubChunkID = nil
+		seen := map[string]bool{cloned.ID: true, "": true}
 		for _, id := range g.ids {
 			if !seen[id] {
-				copy.SubChunkID = append(copy.SubChunkID, id)
+				cloned.SubChunkID = append(cloned.SubChunkID, id)
 				seen[id] = true
 			}
 		}
-		out = append(out, &copy)
+		out = append(out, &cloned)
 	}
 	return out
 }
