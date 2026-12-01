@@ -12,6 +12,7 @@ import (
 
 const (
 	xlsxFirstRowAsHeaderOverride   = "xlsx_first_row_as_header"
+	xlsxPercentAsTextOverride      = "xlsx_percent_as_text"
 	xlsxChunkingModeOverride       = "xlsx_chunking_mode"
 	xlsxContextColumnCountOverride = "xlsx_context_column_count"
 )
@@ -37,6 +38,9 @@ func applyParserRuleOverrides(
 	}
 	if rule == nil {
 		return
+	}
+	if rule.XLSXPercentAsText != nil {
+		overrides[xlsxPercentAsTextOverride] = strconv.FormatBool(*rule.XLSXPercentAsText)
 	}
 	if mode := strings.TrimSpace(rule.XLSXChunkingMode); mode != "" {
 		overrides[xlsxChunkingModeOverride] = mode
