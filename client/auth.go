@@ -233,6 +233,9 @@ type AuthConfigResponse struct {
 	Success                bool   `json:"success"`
 	RegistrationMode       string `json:"registration_mode"`
 	ComplexPasswordEnabled bool   `json:"complex_password_enabled"`
+	// DeployEnv is "production" / "devstack" / "unknown" from the server's
+	// WEKNORA_DEPLOY_ENV. Additive; callers that ignore it keep working.
+	DeployEnv string `json:"deploy_env"`
 }
 
 // GetAuthConfig fetches public authentication settings.

@@ -585,6 +585,12 @@ export default {
         failed: 'リセットに失敗しました'
       },
       userList: {
+        editUsername: '編集',
+        renameTitle: 'ユーザー名を変更',
+        deleteTitle: 'アカウントを削除',
+        deleteNotice: 'アカウントを論理削除し、ログインセッションを無効にします。データベースの記録は残ります。',
+        renamedMsg: 'ユーザー名を更新しました',
+        deletedMsg: 'アカウントを削除しました',
         title: 'プラットフォームユーザー一覧',
         rowLabel: 'ユーザー管理',
         rowDesc: 'ワークスペース横断の登録ユーザーを、ページ送りとユーザー名/メール絞り込み付きで表示します。',
@@ -708,6 +714,8 @@ export default {
           'system.admin_revoked': 'システム管理者の解除',
           'system.user_password_reset': 'ユーザパスワードのリセット',
           'system.user_created': 'ユーザの作成',
+          'system.user_renamed': 'ユーザー名を変更',
+          'system.user_deleted': 'ユーザーを削除',
           'system.queue_task_retried': '失敗タスクの再実行',
           'system.queue_task_deleted': '失敗タスクのレコード削除',
           'system.queue_task_run_now': 'キュータスクの即時実行',

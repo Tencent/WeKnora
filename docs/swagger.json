@@ -22540,6 +22540,129 @@
                 }
             }
         },
+        "/system/admin/users/{user_id}": {
+            "delete": {
+                "description": "Revokes login sessions and marks the user deleted without removing their database row. Self-deletion and deleting the last active system administrator are rejected.",
+                "tags": [
+                    "System Admin"
+                ],
+                "summary": "Soft-delete a platform user (SystemAdmin)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "User ID",
+                        "name": "user_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/system/admin/users/{user_id}/username": {
+            "patch": {
+                "description": "Updates only the username (2–50 characters after trimming whitespace).",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "System Admin"
+                ],
+                "summary": "Rename a platform user (SystemAdmin)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "User ID",
+                        "name": "user_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "New username",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.RenameSystemUserRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.UserInfo"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
         "/system/capabilities": {
             "get": {
                 "description": "返回当前部署版本及实际注册的后端路由所对应的功能能力；仅 supported=false 表示入口应隐藏",
@@ -27992,6 +28115,8 @@
                 "system.admin_revoked",
                 "system.user_password_reset",
                 "system.user_created",
+                "system.user_renamed",
+                "system.user_deleted",
                 "system.api_key_created",
                 "system.api_key_revoked",
                 "system.queue_task_retried",
@@ -28062,6 +28187,8 @@
                 "AuditActionSystemAdminRevoked",
                 "AuditActionSystemUserPasswordReset",
                 "AuditActionSystemUserCreated",
+                "AuditActionSystemUserRenamed",
+                "AuditActionSystemUserDeleted",
                 "AuditActionSystemAPIKeyCreated",
                 "AuditActionSystemAPIKeyRevoked",
                 "AuditActionSystemQueueTaskRetried",
@@ -40249,6 +40376,10 @@
                 "complex_password_enabled": {
                     "type": "boolean"
                 },
+                "deploy_env": {
+                    "description": "DeployEnv identifies the running deployment (production / devstack /\nunknown) from WEKNORA_DEPLOY_ENV, so the SPA can show an unmistakable\nenvironment banner. Additive field: existing clients ignore it.",
+                    "type": "string"
+                },
                 "registration_mode": {
                     "type": "string"
                 },
@@ -42571,6 +42702,17 @@
                     "description": "New folder path.",
                     "type": "string",
                     "x-agent": "to_path"
+                }
+            }
+        },
+        "internal_handler.RenameSystemUserRequest": {
+            "type": "object",
+            "required": [
+                "username"
+            ],
+            "properties": {
+                "username": {
+                    "type": "string"
                 }
             }
         },

@@ -145,11 +145,38 @@ function fixture(t: TestContext, embedded: boolean) {
   }
   assert.equal(requests.length, 1)
   assert.equal(requests[0]!.force, false)
-  return { requests, elements, opened, retry, expectState }
+  return { requests, elements, opened, retry, expectState, events }
 }
 
 for (const embedded of [false, true]) {
   const mode = embedded ? 'embedded' : 'standalone'
+
+  test(`${mode}: disabling keeps the configured extraction template`, async t => {
+    const f = fixture(t, embedded)
+    f.requests[0]!.resolve({ graph_database_engine: 'Neo4j' })
+    await flush()
+    f.expectState('enabled')
+    const toggle = f.elements('t-switch')[0]!
+    // v-model then change, mirroring TDesign's switch emit order.
+    toggle.props['onUpdate:modelValue'](false)
+    toggle.props.onChange(false)
+    await vue.nextTick()
+    assert.equal(f.events.length, 1, 'toggling must emit one config update')
+    const emitted = f.events[0] as Record<string, any>
+    assert.equal(emitted.enabled, false, 'toggle turns extraction off')
+    assert.equal(emitted.text, 'A sample passage', 'sample text survives disabling')
+    assert.deepEqual(emitted.tags, ['Author'], 'tags survive disabling')
+    assert.deepEqual(emitted.nodes, [{ name: 'Book', attributes: ['Fiction'] }], 'nodes survive disabling')
+    assert.deepEqual(
+      emitted.relations,
+      [{ node1: 'Book', node2: 'Writer', type: 'Author' }],
+      'relations survive disabling',
+    )
+    assert.equal(emitted.customInstructions, 'Extract authors and their books.')
+    // This is the only test that deliberately emits; drain so the teardown
+    // "read-only" guard on the shared events array still holds.
+    f.events.length = 0
+  })
 
   test(`${mode}: pending system information does not show a disabled database warning`, async t => {
     const f = fixture(t, embedded)

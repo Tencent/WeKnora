@@ -256,6 +256,8 @@ export default {
           'system.admin_revoked': '回收系统管理员',
           'system.user_password_reset': '重置用户密码',
           'system.user_created': '创建用户',
+          'system.user_renamed': '修改用户名',
+          'system.user_deleted': '删除用户',
           'system.queue_task_retried': '重新执行失败任务',
           'system.queue_task_deleted': '清除失败任务记录',
           'system.queue_task_run_now': '立即执行队列任务',
@@ -286,6 +288,12 @@ export default {
         failed: '应用到所有空间失败'
       },
       userList: {
+        editUsername: '编辑',
+        renameTitle: '修改用户名',
+        deleteTitle: '删除账号',
+        deleteNotice: '确认后将软删除此账号并撤销其登录会话，数据库保留记录。',
+        renamedMsg: '用户名已更新',
+        deletedMsg: '账号已删除',
         title: '平台用户列表',
         rowLabel: '用户管理',
         rowDesc: '查看平台上的全部注册用户（跨空间），支持分页与按用户名/邮箱筛选。',

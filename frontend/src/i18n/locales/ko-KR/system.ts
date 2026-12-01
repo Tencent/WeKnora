@@ -256,6 +256,8 @@ export default {
           'system.admin_revoked': '시스템 관리자 회수',
           'system.user_password_reset': '사용자 비밀번호 재설정',
           'system.user_created': '사용자 생성',
+          'system.user_renamed': '사용자 이름 변경',
+          'system.user_deleted': '사용자 삭제',
           'system.queue_task_retried': '실패 작업 다시 실행',
           'system.queue_task_deleted': '실패 작업 기록 삭제',
           'system.queue_task_run_now': '큐 작업 즉시 실행',
@@ -286,6 +288,12 @@ export default {
         failed: '모든 워크스페이스에 적용 실패'
       },
       userList: {
+        editUsername: '편집',
+        renameTitle: '사용자 이름 변경',
+        deleteTitle: '계정 삭제',
+        deleteNotice: '계정을 논리적으로 삭제하고 로그인 세션을 취소합니다. 데이터베이스 기록은 유지됩니다.',
+        renamedMsg: '사용자 이름이 변경되었습니다',
+        deletedMsg: '계정이 삭제되었습니다',
         title: '플랫폼 사용자 목록',
         rowLabel: '사용자 관리',
         rowDesc: '워크스페이스 전체의 등록 사용자를 페이지네이션 및 사용자 이름/이메일 필터와 함께 표시합니다.',

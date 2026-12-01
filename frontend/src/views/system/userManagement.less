@@ -41,6 +41,8 @@
   }
   &__scroll { overflow-x: auto; }
   &__identity { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  &__name-row { display: flex; align-items: center; min-width: 0; gap: 4px; }
+  &__name-row &__action { flex-shrink: 0; }
   &__name { font-size: var(--app-text-base); font-weight: 500; color: var(--td-text-color-primary); line-height: 22px; }
   &__email { font-size: var(--app-text-sm); line-height: 18px; color: var(--td-text-color-secondary); }
   &__name, &__email { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

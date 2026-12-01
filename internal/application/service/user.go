@@ -670,6 +670,32 @@ func (s *userService) SetUserActive(ctx context.Context, userID, actorID string,
 	return s.userRepo.SetUserActive(ctx, userID, actorID, active)
 }
 
+var (
+	ErrCannotDeleteSelf        = apprepo.ErrCannotDeleteSelf
+	ErrCannotDeleteSystemAdmin = apprepo.ErrCannotDeleteSystemAdmin
+	ErrInvalidUsername         = errors.New("username must be 2–50 characters")
+)
+
+func (s *userService) RenameUser(ctx context.Context, id, username string) (*types.User, error) {
+	username = strings.TrimSpace(username)
+	if n := utf8.RuneCountInString(username); n < 2 || n > 50 {
+		return nil, ErrInvalidUsername
+	}
+	user, err := s.userRepo.RenameUser(ctx, id, username)
+	if errors.Is(err, apprepo.ErrUserAlreadyExists) {
+		return nil, ErrUserUsernameExists
+	}
+	return user, err
+}
+
+func (s *userService) SoftDeleteUser(ctx context.Context, id, actorID string) (*types.User, error) {
+	user, err := s.userRepo.SoftDeleteUser(ctx, id, actorID, s.sandboxReleaser != nil)
+	if err == nil && s.sandboxReleaser != nil {
+		go s.sandboxReleaser.ReclaimOwner(context.WithoutCancel(ctx), id)
+	}
+	return user, err
+}
+
 // ListAllUsers lists every platform user newest-first for the system-admin
 // user-management UI, optionally filtered by username or email. It fetches
 // limit+1 rows to derive has_more without a separate COUNT. Role gating is the

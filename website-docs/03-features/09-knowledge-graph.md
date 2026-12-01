@@ -50,6 +50,8 @@ func (kb *KnowledgeBase) IsGraphEnabled() bool {
 | `relations` | []*GraphRelation | nil | 示例关系（node1 / node2 / type） |
 | `custom_instructions` | string | 空 | 领域自定义抽取指令（追加进系统提示，结构化输出协议仍由系统控制） |
 
+关闭知识库设置里的「启用实体关系提取」只停用抽取流水线：`enabled` 变为 `false`，`text` / `tags` / `nodes` / `relations` / `custom_instructions` 原样保留，重新开启即可继续使用。要主动丢弃这套示例模板，用「清除示例」按钮（前端 `GraphSettings.vue`）。
+
 配置向导辅助 API（`internal/handler/initialization.go`，路由注册于 `internal/router/routes_infra.go`，需 Admin；API Key 需 `manage_models` 能力）：
 
 - `POST /initialization/extract/text-relation`（`ExtractTextRelations`）：对一段文本（≤5000 字符）按选定标签试跑关系抽取，用于预览效果；

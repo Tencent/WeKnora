@@ -271,6 +271,9 @@ export interface AuthConfigResponse {
   success: boolean
   registration_mode: 'self_serve' | 'invite_register' | 'invite_only' | string
   complex_password_enabled: boolean
+  /** 部署环境标识（production / devstack / unknown），来自后端 WEKNORA_DEPLOY_ENV。
+   *  由 no-auth 端点返回，任何用户（含未登录）都能拿到真实应答后端的环境。 */
+  deploy_env?: string
 }
 
 export async function getAuthConfig(): Promise<AuthConfigResponse> {
@@ -278,7 +281,7 @@ export async function getAuthConfig(): Promise<AuthConfigResponse> {
     const response = await get('/api/v1/auth/config')
     return response as unknown as AuthConfigResponse
   } catch {
-    return { success: false, registration_mode: '', complex_password_enabled: false }
+    return { success: false, registration_mode: '', complex_password_enabled: false, deploy_env: '' }
   }
 }
 

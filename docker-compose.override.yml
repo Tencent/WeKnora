@@ -10,7 +10,7 @@
 #   一旦某处调用显式写成 `-f docker-compose.yml`，本文件会被忽略 —— 那时需改成
 #   COMPOSE_FILE=docker-compose.yml:docker-compose.override.yml 或去掉 -f。
 #
-# 与上游的差异共 5 处（逐条对应，新增差异请同步更新此注释）：
+# 与上游的差异共 6 处（逐条对应，新增差异请同步更新此注释）：
 #   1. app 挂载 docker.sock      —— 启用 Docker 沙箱（等同宿主机 root，仅私有化单机）
 #   2. app 挂载 builtin_models   —— 声明式内置模型（Embedding / Rerank）
 #   3. neo4j 端口收紧到回环      —— 上游默认对外暴露 7474/7687
@@ -39,6 +39,10 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - ./config/builtin_models.yaml:/app/config/builtin_models.yaml:ro
+    # 6. 部署环境标识 —— 生产实例固定 production，前端显示「生产环境」红标。
+    #    上游 compose 无此变量；走 override 保证 merge 永不冲突。
+    environment:
+      - WEKNORA_DEPLOY_ENV=production
 
   postgres:
     # 对外暴露给局域网客户端（DBeaver / psql / 数据核对脚本）。

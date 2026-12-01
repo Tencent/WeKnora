@@ -78,6 +78,7 @@ var startupEnvVars = []envVarSpec{
 	{name: "SYSTEM_SIGNING_KEY", sensitive: true},
 	{name: "JWT_SECRET", sensitive: true},
 	// Runtime
+	{name: "WEKNORA_DEPLOY_ENV"}, // production / devstack / unset — drives the env banner
 	{name: "GIN_MODE"},
 	{name: "AUTO_MIGRATE"},
 	// Database
@@ -153,6 +154,15 @@ func LogStartupEnv(ctx context.Context) {
 	if strings.EqualFold(strings.TrimSpace(os.Getenv("REDIS_TLS_INSECURE_SKIP_VERIFY")), "true") {
 		logger.Warn(ctx,
 			"[startup-env] REDIS_TLS_INSECURE_SKIP_VERIFY=true — Redis TLS certificate verification is DISABLED; do not use in production")
+	}
+	// WEKNORA_DEPLOY_ENV drives the SPA's environment banner and the release
+	// panel. When it is unset the UI shows "unknown" — a silent state that has
+	// already led operators to confuse dev and production. Warn loudly so the
+	// missing signal is caught at boot rather than after a mis-edit.
+	if strings.TrimSpace(os.Getenv("WEKNORA_DEPLOY_ENV")) == "" {
+		logger.Warn(ctx,
+			"[startup-env] WEKNORA_DEPLOY_ENV is unset — the UI cannot tell dev from production "+
+				"and will render an 'unknown environment' warning. Set it to 'production' or 'devstack'.")
 	}
 }
 

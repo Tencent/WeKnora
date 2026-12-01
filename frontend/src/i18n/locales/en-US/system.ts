@@ -585,6 +585,12 @@ export default {
         failed: 'Reset failed'
       },
       userList: {
+        editUsername: 'Edit',
+        renameTitle: 'Edit username',
+        deleteTitle: 'Delete account',
+        deleteNotice: 'This soft-deletes the account and revokes its login sessions. The database record is retained.',
+        renamedMsg: 'Username updated',
+        deletedMsg: 'Account deleted',
         title: 'Platform users',
         rowLabel: 'User management',
         rowDesc: 'View every registered user across workspaces, with pagination and username/email filtering.',
@@ -708,6 +714,8 @@ export default {
           'system.admin_revoked': 'System admin revoked',
           'system.user_password_reset': 'User password reset',
           'system.user_created': 'User created',
+          'system.user_renamed': 'Username changed',
+          'system.user_deleted': 'User deleted',
           'system.queue_task_retried': 'Failed task run again',
           'system.queue_task_deleted': 'Failed task record cleared',
           'system.queue_task_run_now': 'Queue task run now',

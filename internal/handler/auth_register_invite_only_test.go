@@ -288,3 +288,43 @@ func TestRegistrationModeChangesApplyImmediately(t *testing.T) {
 		}
 	}
 }
+
+func TestGetAuthConfigExposesDeployEnv(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	t.Setenv("WEKNORA_DEPLOY_ENV", "devstack")
+	h := &AuthHandler{
+		configInfo: &config.Config{Auth: &config.AuthConfig{
+			RegistrationMode: config.AuthRegistrationModeSelfServe,
+		}},
+		systemSettingSvc: &tenantPolicySettingService{enabled: true},
+	}
+	r := gin.New()
+	r.GET("/auth/config", h.GetAuthConfig)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/auth/config", nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+	}
+	if !strings.Contains(w.Body.String(), `"deploy_env":"devstack"`) {
+		t.Fatalf("body=%s, want deploy_env devstack", w.Body.String())
+	}
+}
+
+func TestGetAuthConfigDeployEnvFallsBackToUnknown(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	t.Setenv("WEKNORA_DEPLOY_ENV", "")
+	h := &AuthHandler{
+		configInfo:       &config.Config{},
+		systemSettingSvc: &tenantPolicySettingService{enabled: true},
+	}
+	r := gin.New()
+	r.GET("/auth/config", h.GetAuthConfig)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/auth/config", nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+	}
+	if !strings.Contains(w.Body.String(), `"deploy_env":"unknown"`) {
+		t.Fatalf("body=%s, want deploy_env unknown", w.Body.String())
+	}
+}

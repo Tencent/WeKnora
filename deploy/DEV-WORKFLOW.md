@@ -238,6 +238,8 @@ bash deploy/devstack/start-remote-dev.sh         # 探测通过后启动 Go app�
 make dev-frontend                                # Vite :5173
 ```
 
+`.env.local` 必须含 `WEKNORA_DEPLOY_ENV=devstack`（模板已带）。它驱动前端左下角用户栏的环境标签（开发=绿 / 生产=红 / 未知=黄）与发布面板的「发布/更新」语义；未设置时启动日志会告警、界面显示「未知环境」。生产侧由 `docker-compose.override.yml` 固定注入 `WEKNORA_DEPLOY_ENV=production`，`.env.example` 同步带默认值。
+
 `scripts/dev.sh` 在设置了 `DEV_REMOTE_HOST` 时**只加载 `.env.local`，不再先读 `.env`**——避免"地址改了、端口/凭据还连生产"。`DEV_REMOTE_HOST` 的兜底默认值里 Redis 端口已改为开发端口 6380。共用开发库前先读 B-3（默认只开一个消费队列的 App）。
 
 **备用路径（B-1）**：仅在 `weknora-dev` 不可用、需要离线/隔离实验时使用 `docker-compose.dev.yml`（`-dev` 容器）。不要复用 `wktc`、生产 `.env` 或生产网络。
@@ -404,9 +406,10 @@ docker compose up -d app
 | `frontend/src/views/system/RuntimeQueues.vue` | 新增任务台 tab |
 | `frontend/src/views/system/RuntimeTaskConsole.vue` | 新增文件（任务台组件） |
 | `internal/handler/release.go` | 发布面板后端（4 个接口，转发 release-agent） |
-| `frontend/src/components/settings/ReleasePanel.vue` | 发布面板 UI |
-| `frontend/src/components/UserMenu.vue` | GitHub 项 → 环境感知的发布入口 |
-| `docker-compose.override.yml` | docker.sock、builtin_models 挂载、GOPROXY_ARG、镜像 digest 钉死 |
+| `frontend/src/components/settings/ReleasePanel.vue` | 发布面板 UI；发布前 DialogPlugin 二次确认 |
+| `frontend/src/components/UserMenu.vue` | GitHub 项 → 环境感知的发布入口；用户栏环境标签（no-auth `/auth/config` 的 `deploy_env`） |
+| `internal/handler/auth.go` | `GetAuthConfig` 增 `deploy_env` 字段（与 `/system/info` 同源 `WEKNORA_DEPLOY_ENV`） |
+| `docker-compose.override.yml` | docker.sock、builtin_models 挂载、GOPROXY_ARG、镜像 digest 钉死、`WEKNORA_DEPLOY_ENV=production` |
 | `deploy/devstack/**` | 独立测试栈（上游无此目录） |
 | `config/builtin_models.yaml` | 声明 Embedding/Rerank，不含 gpt-4o-mini |
 | `.github/workflows/build-fork-image.yml` | fork 专用 CI（ghcr + amd64） |

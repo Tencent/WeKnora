@@ -1498,3 +1498,11 @@ export function steerConfigSkill(configId: string, skillId: string, payload: {
 }) {
   return post(`/api/v1/sandbox-configs/${configId}/skills/${skillId}/guidance`, payload)
 }
+
+export function renameSystemUser(id: string, username: string) {
+  return patch<SystemAdminUser>(`/api/v1/system/admin/users/${encodeURIComponent(id)}/username`, { username })
+}
+
+export async function softDeleteSystemUser(id: string): Promise<void> {
+  await del(`/api/v1/system/admin/users/${encodeURIComponent(id)}`)
+}

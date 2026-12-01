@@ -266,6 +266,13 @@ type cleanupUserRepo struct {
 	users map[string]*types.User
 }
 
+func (*cleanupUserRepo) RenameUser(context.Context, string, string) (*types.User, error) {
+	panic("unexpected RenameUser")
+}
+func (*cleanupUserRepo) SoftDeleteUser(context.Context, string, string, bool) (*types.User, error) {
+	panic("unexpected SoftDeleteUser")
+}
+
 func (r *cleanupUserRepo) CreateUser(context.Context, *types.User) error { return nil }
 func (r *cleanupUserRepo) GetUserByID(_ context.Context, id string) (*types.User, error) {
 	u, ok := r.users[id]

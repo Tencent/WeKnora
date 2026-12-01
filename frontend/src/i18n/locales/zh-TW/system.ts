@@ -256,6 +256,8 @@ export default {
           'system.admin_revoked': '回收系統管理員',
           'system.user_password_reset': '重設使用者密碼',
           'system.user_created': '建立使用者',
+          'system.user_renamed': '修改使用者名稱',
+          'system.user_deleted': '刪除使用者',
           'system.queue_task_retried': '重新執行失敗任務',
           'system.queue_task_deleted': '清除失敗任務記錄',
           'system.queue_task_run_now': '立即執行佇列任務',
@@ -286,6 +288,12 @@ export default {
         failed: '應用到所有空間失敗'
       },
       userList: {
+        editUsername: '編輯',
+        renameTitle: '修改使用者名稱',
+        deleteTitle: '刪除帳號',
+        deleteNotice: '確認後將軟刪除此帳號並撤銷登入工作階段，資料庫保留紀錄。',
+        renamedMsg: '使用者名稱已更新',
+        deletedMsg: '帳號已刪除',
         title: '平台使用者列表',
         rowLabel: '使用者管理',
         rowDesc: '檢視平台上的全部註冊使用者（跨空間），支援分頁與依使用者名稱/郵箱篩選。',

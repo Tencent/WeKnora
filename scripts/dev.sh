@@ -60,7 +60,7 @@ show_help() {
     echo "  restart    重启所有服务"
     echo "  logs       查看服务日志"
     echo "  status     查看服务状态"
-    echo "  app        启动后端应用（本地运行）"
+    echo "  app        启动后端应用（本地运行；仅 .env.local 的远程布局会被自动识别）"
     echo "  frontend   启动前端开发服务器（本地运行）"
     echo "  help       显示此帮助信息"
     echo ""
@@ -118,15 +118,24 @@ load_env_files() {
 
     if [ -f ".env" ]; then
         _source_env_file .env || return 1
-    else
-        return 1
+        if [ -f ".env.local" ]; then
+            log_info "加载 .env.local 覆盖配置..."
+            _source_env_file .env.local || return 1
+        fi
+        return 0
     fi
 
+    # 只有 .env.local、没有 .env：双机开发布局（Mac 连远端基础设施），
+    # DEV_REMOTE_HOST 就写在 .env.local 自身里。旧逻辑强求 .env，导致必须先
+    # export DEV_REMOTE_HOST 才能启动。这条分支只读 .env.local，不碰 .env，
+    # 因此不会把生产端口/凭据混进来。
     if [ -f ".env.local" ]; then
-        log_info "加载 .env.local 覆盖配置..."
+        log_info "仅检测到 .env.local，按远程开发模式加载"
         _source_env_file .env.local || return 1
+        return 0
     fi
-    return 0
+
+    return 1
 }
 
 # 检查 Docker
@@ -192,23 +201,13 @@ _wait_odl_hybrid_ready() {
 # 启动基础设施服务
 start_services() {
     log_info "启动开发环境基础设施服务..."
-    
-    check_docker
-    if [ $? -ne 0 ]; then
-        return 1
-    fi
 
     cd "$PROJECT_ROOT"
-    
-    # 检查 .env 文件
-    if [ ! -f ".env" ]; then
-        log_error ".env 文件不存在，请先创建"
-        return 1
-    fi
 
-    load_env_files
-    if [ $? -ne 0 ]; then
-        log_error ".env 文件不存在，请先创建"
+    # 先读环境再决定是否碰本地 Docker：双机开发时基础设施在远端，本机没有
+    # 也不需要本地容器，先 check_docker 会因"Docker服务未运行"直接失败。
+    if ! load_env_files; then
+        log_error "缺少环境配置：需要 .env，或仅含 .env.local 的远程开发布局"
         return 1
     fi
 
@@ -218,7 +217,15 @@ start_services() {
         log_info "接下来: make dev-app（本地后端）或 make dev-frontend（前端）"
         return 0
     fi
-    
+
+    # 本地路径才需要 Docker：check_docker 同时负责初始化 DOCKER_COMPOSE_BIN/
+    # DOCKER_COMPOSE_SUBCMD 并校验 Docker/Compose 可用，缺了它后面的 compose
+    # 调用会因命令变量为空而失败。
+    check_docker
+    if [ $? -ne 0 ]; then
+        return 1
+    fi
+
     # 解析 profile 参数
     shift  # 移除 "start" 命令本身
     # 默认启动基础设施（postgres / redis / docreader）+ langfuse，
@@ -325,7 +332,14 @@ start_services() {
 # 停止服务
 stop_services() {
     log_info "停止开发环境服务..."
-    
+
+    cd "$PROJECT_ROOT"
+    load_env_files >/dev/null 2>&1 || true
+    if [ -n "${DEV_REMOTE_HOST:-}" ]; then
+        log_warning "远程开发模式：基础设施在 ${DEV_REMOTE_HOST}，本机无本地容器可停（app/frontend 请用各自的方式停止）"
+        return 0
+    fi
+
     check_docker
     if [ $? -ne 0 ]; then
         return 1
@@ -352,6 +366,13 @@ restart_services() {
 
 # 查看日志
 show_logs() {
+    cd "$PROJECT_ROOT"
+    load_env_files >/dev/null 2>&1 || true
+    if [ -n "${DEV_REMOTE_HOST:-}" ]; then
+        log_info "远程开发模式：本机无容器日志；后端/前端日志见其运行处（supervisord 日志在 ~/.supervisor/log/）"
+        return 0
+    fi
+
     check_docker
     if [ $? -ne 0 ]; then
         return 1
@@ -363,6 +384,25 @@ show_logs() {
 
 # 查看状态
 show_status() {
+    cd "$PROJECT_ROOT"
+    load_env_files >/dev/null 2>&1 || true
+    if [ -n "${DEV_REMOTE_HOST:-}" ]; then
+        log_info "远程开发模式：基础设施在 ${DEV_REMOTE_HOST}（本机无容器状态）"
+        if command -v nc >/dev/null 2>&1; then
+            local src_opt=()
+            [ -n "${DEV_SOURCE_IP:-}" ] && src_opt=(-s "$DEV_SOURCE_IP")
+            for spec in "PostgreSQL:${DB_PORT:-5432}" "Redis:${REDIS_ADDR##*:}"; do
+                local name="${spec%%:*}" port="${spec##*:}"
+                if nc -z -w 3 "${src_opt[@]}" "${DEV_REMOTE_HOST}" "$port" >/dev/null 2>&1; then
+                    echo "  OK   ${name} ${DEV_REMOTE_HOST}:${port}"
+                else
+                    echo "  FAIL ${name} ${DEV_REMOTE_HOST}:${port}" >&2
+                fi
+            done
+        fi
+        return 0
+    fi
+
     check_docker
     if [ $? -ne 0 ]; then
         return 1
