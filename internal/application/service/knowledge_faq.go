@@ -226,6 +226,7 @@ func (s *knowledgeService) CreateFAQEntry(ctx context.Context,
 	if err := s.chunkService.UpdateChunk(ctx, chunk); err != nil {
 		return nil, fmt.Errorf("failed to update chunk status: %w", err)
 	}
+	s.bindFAQAnswerResources(ctx, tenantID, faqKnowledge.ID, meta.Answers)
 
 	// Build tag seq_id map for conversion
 	tagSeqIDMap := make(map[string]int64)
@@ -254,6 +255,22 @@ func (s *knowledgeService) CreateFAQEntry(ctx context.Context,
 		map[string]any{"entry_id": chunk.SeqID, "source_type": "faq"})
 
 	return entry, nil
+}
+
+// bindFAQAnswerResources claims same-workspace resource:// handles embedded in
+// FAQ answers on behalf of the FAQ knowledge record so org-shared viewers pass
+// the live resource_bindings check. Cross-workspace editors are skipped so they
+// cannot bind arbitrary handles from the KB owner's workspace.
+func (s *knowledgeService) bindFAQAnswerResources(
+	ctx context.Context, tenantID uint64, knowledgeID string, answers []string,
+) {
+	if tenantID == 0 || len(answers) == 0 {
+		return
+	}
+	if types.CallerFromContext(ctx).TenantID != tenantID {
+		return
+	}
+	s.bindContentResources(ctx, tenantID, knowledgeID, strings.Join(answers, "\n"))
 }
 
 // GetFAQEntry retrieves a single FAQ entry by seq_id.
@@ -432,6 +449,7 @@ func (s *knowledgeService) UpdateFAQEntry(ctx context.Context,
 			return nil, err
 		}
 	}
+	s.bindFAQAnswerResources(ctx, tenantID, faqKnowledge.ID, meta.Answers)
 
 	// Build tag seq_id map for conversion
 	tagSeqIDMap := make(map[string]int64)
