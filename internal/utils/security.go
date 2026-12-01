@@ -57,6 +57,15 @@ func SanitizeHTML(input string) string {
 	// 检查输入长度
 	if len(input) > 10000 {
 		input = input[:10000]
+		// 回退到最后一个完整的 rune 边界，避免在多字节字符中间截断，
+		// 否则会返回非法的 UTF-8 字符串。
+		for len(input) > 0 {
+			if r, size := utf8.DecodeLastRuneInString(input); r == utf8.RuneError && size == 1 {
+				input = input[:len(input)-1]
+				continue
+			}
+			break
+		}
 	}
 
 	// 检查是否包含潜在的 XSS 攻击
@@ -398,6 +407,16 @@ func isSSRFSafeURL(rawURL string) (bool, string) {
 		return false, "IP-like hostname format is not allowed"
 	}
 
+	// Check for suspicious port numbers before resolving the host. The port
+	// rule does not depend on the DNS answer, so a blocked port has to be
+	// reported the same way whether or not the hostname resolves: otherwise a
+	// proxied or intercepted resolver turns this verdict into a DNS failure
+	// (or a restricted-IP verdict) and the caller loses the actionable reason.
+	port := parsed.Port()
+	if restrictedPorts[port] {
+		return false, fmt.Sprintf("port %s is blocked for security reasons", port)
+	}
+
 	// Perform DNS resolution to check the resolved IP
 	// This prevents DNS rebinding attacks where a domain resolves to internal IPs
 	ips, err := net.LookupIP(hostname)
@@ -410,12 +429,6 @@ func isSSRFSafeURL(rawURL string) (bool, string) {
 		if restricted, reason := isRestrictedIP(resolvedIP); restricted {
 			return false, fmt.Sprintf("hostname %s resolves to restricted IP %s: %s", hostname, resolvedIP.String(), reason)
 		}
-	}
-
-	// Check for suspicious port numbers
-	port := parsed.Port()
-	if restrictedPorts[port] {
-		return false, fmt.Sprintf("port %s is blocked for security reasons", port)
 	}
 
 	return true, ""
@@ -827,6 +840,35 @@ func SSRFSafeGRPCDialer(ctx context.Context, addr string) (net.Conn, error) {
 	return SSRFSafeDialContext(ctx, "tcp", addr)
 }
 
+// outboundDialTimeoutNanos caps how long SSRFSafeDialContext may spend
+// establishing a TCP connection to an outbound (SSRF-validated) endpoint before
+// giving up. A black-holed or otherwise unreachable endpoint should fail fast —
+// if a dial takes longer than this, the remote service is effectively
+// unavailable and the caller (e.g. the VLM/LLM client) can surface the error
+// immediately instead of letting the UI show a misleading "thinking" state.
+// Defaults to 5s and is tuned via WEKNORA_OUTBOUND_DIAL_TIMEOUT in
+// config.LoadConfig. Stored as nanoseconds so it can be swapped atomically.
+var outboundDialTimeoutNanos atomic.Int64
+
+func init() {
+	outboundDialTimeoutNanos.Store(int64(5 * time.Second))
+}
+
+// SetOutboundDialTimeout overrides the per-connection dial timeout used by
+// SSRFSafeDialContext. It is called once at startup from config.LoadConfig and
+// is safe to call concurrently. Non-positive values are ignored.
+func SetOutboundDialTimeout(d time.Duration) {
+	if d <= 0 {
+		return
+	}
+	outboundDialTimeoutNanos.Store(int64(d))
+}
+
+// OutboundDialTimeout returns the current per-connection dial timeout.
+func OutboundDialTimeout() time.Duration {
+	return time.Duration(outboundDialTimeoutNanos.Load())
+}
+
 // SSRFSafeDialContext is a custom dial function that validates the resolved IP addresses
 // before establishing a connection. This provides an additional layer of SSRF protection
 // against DNS rebinding attacks during the connection phase.
@@ -843,7 +885,7 @@ func SSRFSafeDialContext(ctx context.Context, network, addr string) (net.Conn, e
 	// hosts. Admins must ensure whitelisted domains are under their control.
 	if IsSystemProxy(addr) || IsSSRFWhitelisted(host) {
 		dialer := &net.Dialer{
-			Timeout:   30 * time.Second,
+			Timeout:   OutboundDialTimeout(),
 			KeepAlive: 30 * time.Second,
 		}
 		return dialer.DialContext(ctx, network, addr)
@@ -892,7 +934,7 @@ func SSRFSafeDialContext(ctx context.Context, network, addr string) (net.Conn, e
 	// If we get here, all IPs are safe. Pin the connection to the validated DNS
 	// answers; TLS still uses the request hostname for SNI/certificate checks.
 	dialer := &net.Dialer{
-		Timeout:   30 * time.Second,
+		Timeout:   OutboundDialTimeout(),
 		KeepAlive: 30 * time.Second,
 	}
 	var lastErr error

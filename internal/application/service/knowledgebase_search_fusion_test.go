@@ -3,11 +3,72 @@ package service
 import (
 	"context"
 	"math"
+	"slices"
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/stretchr/testify/require"
 )
+
+func TestSortByScoreDescBreaksTiesByChunkID(t *testing.T) {
+	a := &types.IndexWithScore{ChunkID: "a", Score: 1}
+	b := &types.IndexWithScore{ChunkID: "b", Score: 1}
+	require.Negative(t, sortByScoreDesc(a, b))
+	require.Positive(t, sortByScoreDesc(b, a))
+	require.Zero(t, sortByScoreDesc(a, a))
+}
+
+func TestBestRanksTiedScoresIgnoreInputOrder(t *testing.T) {
+	lists := [][]*types.IndexWithScore{{
+		{ChunkID: "c", Score: 1},
+		{ChunkID: "a", Score: 1},
+		{ChunkID: "b", Score: 1},
+		{ChunkID: "high", Score: 2},
+		{ChunkID: "a", Score: 0.5},
+	}}
+	want := map[string]int{"high": 1, "a": 2, "b": 3, "c": 4}
+	for range 20 {
+		require.Equal(t, want, bestRanks(lists))
+		slices.Reverse(lists[0])
+	}
+}
+
+func TestFuseOrDeduplicateTiedScoresAreRepeatable(t *testing.T) {
+	for _, mode := range []string{"vector", "keyword", "hybrid"} {
+		t.Run(mode, func(t *testing.T) {
+			makeHits := func(reverse bool) []*types.IndexWithScore {
+				hits := []*types.IndexWithScore{
+					{ChunkID: "c", Score: 1},
+					{ChunkID: "a", Score: 1},
+					{ChunkID: "b", Score: 1},
+				}
+				if reverse {
+					slices.Reverse(hits)
+				}
+				return hits
+			}
+			for i := range 20 {
+				var vector, keyword [][]*types.IndexWithScore
+				if mode != "keyword" {
+					vector = [][]*types.IndexWithScore{makeHits(i%2 == 0)}
+				}
+				if mode != "vector" {
+					keyword = [][]*types.IndexWithScore{makeHits(i%2 != 0)}
+				}
+				got := fuseOrDeduplicate(context.Background(), vector, keyword, nil)
+				require.Len(t, got, 3)
+				for rank, id := range []string{"a", "b", "c"} {
+					require.Equal(t, id, got[rank].ChunkID)
+					wantScore := 1.0
+					if mode == "hybrid" {
+						wantScore = 61.0 / float64(61+rank)
+					}
+					require.InDelta(t, wantScore, got[rank].Score, 1e-9)
+				}
+			}
+		})
+	}
+}
 
 func TestFuseOrDeduplicate_KeywordOnlyRescalesUnboundedBM25(t *testing.T) {
 	t.Parallel()
@@ -155,4 +216,79 @@ func TestRescaleUnboundedScores_IgnoresNonFiniteWhenFindingMax(t *testing.T) {
 	require.Equal(t, 0.0, hits[0].Score)
 	require.InDelta(t, 1.0, hits[1].Score, 1e-9)
 	require.InDelta(t, 0.5, hits[2].Score, 1e-9)
+}
+
+// The retrievers run concurrently and their lists are appended in goroutine
+// completion order; the order of the hits inside a list is whatever the engine
+// returned. Neither may influence a chunk's rank: ranks are per-list and read
+// after sorting by score (#3796, fixed by #3687).
+func TestBestRanks_IsOrderInvariant(t *testing.T) {
+	t.Parallel()
+
+	rankLists := func(reversed bool) [][]*types.IndexWithScore {
+		docList := []*types.IndexWithScore{
+			{ChunkID: "doc-1", Score: 0.81},
+			{ChunkID: "doc-2", Score: 0.80},
+			{ChunkID: "doc-3", Score: 0.79},
+		}
+		faqList := []*types.IndexWithScore{
+			{ChunkID: "faq-1", Score: 0.93},
+			{ChunkID: "faq-2", Score: 0.70},
+		}
+		keywordList := []*types.IndexWithScore{
+			{ChunkID: "faq-1", Score: 7},
+			{ChunkID: "doc-3", Score: 3},
+		}
+		if reversed {
+			slices.Reverse(docList)
+			slices.Reverse(faqList)
+			slices.Reverse(keywordList)
+			return [][]*types.IndexWithScore{keywordList, faqList, docList}
+		}
+		return [][]*types.IndexWithScore{docList, faqList, keywordList}
+	}
+
+	// faq-1 tops both of its lists. doc-3 holds rank 2 in the keyword list and
+	// rank 3 in the document list, so its best rank is 2.
+	want := map[string]int{"doc-1": 1, "doc-2": 2, "doc-3": 2, "faq-1": 1, "faq-2": 2}
+	require.Equal(t, want, bestRanks(rankLists(false)))
+	require.Equal(t, want, bestRanks(rankLists(true)),
+		"shuffling the lists must not change the ranks")
+}
+
+// The same property end to end: the list that finishes last must not push its
+// best hit behind every hit of the list that finished first.
+func TestFuseOrDeduplicate_HybridIgnoresArrivalOrder(t *testing.T) {
+	t.Parallel()
+
+	fuse := func(reversed bool) map[string]float64 {
+		t.Helper()
+		docList := []*types.IndexWithScore{
+			{ChunkID: "doc-1", Score: 0.81},
+			{ChunkID: "doc-2", Score: 0.80},
+		}
+		faqList := []*types.IndexWithScore{
+			{ChunkID: "faq-1", Score: 0.93},
+			{ChunkID: "faq-2", Score: 0.70},
+		}
+		keywordList := []*types.IndexWithScore{{ChunkID: "faq-1", Score: 7}}
+
+		vectorLists := [][]*types.IndexWithScore{docList, faqList}
+		if reversed {
+			slices.Reverse(docList)
+			slices.Reverse(faqList)
+			// The FAQ list is the one that arrives first here.
+			vectorLists = [][]*types.IndexWithScore{faqList, docList}
+		}
+		scores := map[string]float64{}
+		for _, hit := range fuseOrDeduplicate(context.Background(), vectorLists,
+			[][]*types.IndexWithScore{keywordList}, nil) {
+			scores[hit.ChunkID] = hit.Score
+		}
+		return scores
+	}
+
+	// fuseOrDeduplicate writes its RRF scores into the input hits, so each call
+	// builds its own fixtures.
+	require.Equal(t, fuse(false), fuse(true))
 }

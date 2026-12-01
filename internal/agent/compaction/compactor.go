@@ -115,13 +115,23 @@ func (c *Compactor) Compact(
 	if c == nil {
 		return nil, ErrNothingToCompact
 	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	prep := Prepare(messages, c.settings, c.estimator)
 	if prep == nil {
 		return nil, ErrNothingToCompact
 	}
 
 	history, historyDegraded := c.summarizeHistory(ctx, prep)
+	// An interrupted turn must not advance the stored history checkpoint.
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	summary, prefixDegraded := c.appendTurnPrefix(ctx, prep, history)
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	summary += prep.fileOps.format()
 	compacted := Apply(messages, prep, summary)
 
@@ -150,15 +160,15 @@ func (c *Compactor) summarizeHistory(ctx context.Context, p *Preparation) (strin
 	if p.PreviousSummary != "" {
 		instructions = updateSummarizationInstructions
 	}
+	budget := c.settings.summaryBudget()
 	text, err := c.summarize(
-		ctx, p.MessagesToSummarize, p.OmittedHistory, p.PreviousSummary, instructions, c.settings.summaryBudget(),
+		ctx, p.MessagesToSummarize, p.OmittedHistory, p.PreviousSummary, instructions, budget,
 	)
 	if err != nil {
-		// The previous summary is still the best record of everything
-		// before this span, so the archive is appended to it rather than
-		// replacing it.
-		return joinNonEmpty(p.PreviousSummary,
-			rawArchive(p.MessagesToSummarize, c.settings.summaryBudget(), c.estimator)), true
+		if ctx.Err() != nil {
+			return "", false
+		}
+		return c.fallbackSummary(p.PreviousSummary, p.MessagesToSummarize, budget), true
 	}
 	return text, false
 }
@@ -169,13 +179,17 @@ func (c *Compactor) appendTurnPrefix(ctx context.Context, p *Preparation, histor
 	if !p.IsSplitTurn || len(p.TurnPrefixMessages) == 0 {
 		return history, false
 	}
+	budget := c.settings.turnPrefixBudget()
 	degraded := false
 	prefix, err := c.summarize(
-		ctx, p.TurnPrefixMessages, p.OmittedTurnPrefix, "", turnPrefixInstructions, c.settings.turnPrefixBudget(),
+		ctx, p.TurnPrefixMessages, p.OmittedTurnPrefix, "", turnPrefixInstructions, budget,
 	)
 	if err != nil {
+		if ctx.Err() != nil {
+			return "", false
+		}
 		degraded = true
-		prefix = rawArchive(p.TurnPrefixMessages, c.settings.turnPrefixBudget(), c.estimator)
+		prefix = c.fallbackSummary("", p.TurnPrefixMessages, budget)
 	}
 	if history == "" {
 		history = "No prior history."
@@ -232,10 +246,26 @@ func (c *Compactor) summarize(
 func (c *Compactor) streamSummary(
 	ctx context.Context, messages []chat.Message, opts *chat.ChatOptions,
 ) (content, finishReason string, err error) {
-	callCtx, cancel := context.WithCancel(types.WithLLMCallMetadata(ctx, llmCallLabel, ""))
-	defer cancel()
+	callCtx, cancel := context.WithCancelCause(types.WithLLMCallMetadata(ctx, llmCallLabel, ""))
+	defer cancel(nil)
+	// Arm before ChatStream: opening the connection and waiting for headers
+	// must not bypass the time-to-first-output budget.
+	timeout := c.settings.stallTimeout()
+	stall := time.AfterFunc(timeout, func() {
+		cancel(fmt.Errorf("summarization stalled: no output for %s", timeout))
+	})
+	defer stall.Stop()
+	callError := func() error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		return context.Cause(callCtx)
+	}
 	stream, err := c.chatModel.ChatStream(callCtx, messages, opts)
 	if err != nil {
+		if callCtx.Err() != nil {
+			return "", "", callError()
+		}
 		return "", "", err
 	}
 	if stream == nil {
@@ -253,19 +283,23 @@ func (c *Compactor) streamSummary(
 		}()
 	}()
 
-	timeout := c.settings.stallTimeout()
-	stall := time.NewTimer(timeout)
-	defer stall.Stop()
 	var sb strings.Builder
 	streamErr := ""
 	for {
+		// select picks at random among ready cases, and a provider closes its
+		// stream once the turn's context is cancelled, so a stopped turn could
+		// otherwise read as a completed (partial) summary.
+		if err := callError(); err != nil {
+			return "", "", err
+		}
 		select {
-		case <-ctx.Done():
-			return "", "", ctx.Err()
-		case <-stall.C:
-			return "", "", fmt.Errorf("summarization stalled: no output for %s", timeout)
+		case <-callCtx.Done():
+			return "", "", callError()
 		case chunk, ok := <-stream:
 			if !ok {
+				if err := callError(); err != nil {
+					return "", "", err
+				}
 				if streamErr != "" {
 					return "", finishReason, fmt.Errorf("summarization stream error: %s", streamErr)
 				}
@@ -274,7 +308,7 @@ func (c *Compactor) streamSummary(
 				// context here, and not only in the ctx.Done() arm above, also
 				// settles the race where a cancellation closes the stream while
 				// both arms are ready and select picks between them at random.
-				if err := ctx.Err(); err != nil {
+				if err := callError(); err != nil {
 					return "", finishReason, err
 				}
 				return sb.String(), finishReason, nil
@@ -306,7 +340,12 @@ func validateSummary(content, finishReason string) error {
 		return errors.New("empty response from LLM")
 	}
 	switch strings.ToLower(strings.TrimSpace(finishReason)) {
-	case "length", "max_tokens", "max_output_tokens":
+	case types.FinishReasonIncomplete:
+		return errors.New(types.StreamEndedEarlyError)
+	// model_context_window_exceeded is z.ai's length stop; #4589 normalized it
+	// for the engine and the Anthropic adapter, and a truncated summary is
+	// exactly as unusable here.
+	case "length", "max_tokens", "max_output_tokens", "model_context_window_exceeded":
 		return errors.New("generation hit the token cap and the summary is incomplete")
 	}
 	return nil

@@ -65,6 +65,7 @@ type oauthRuntime struct {
 	tenantID      uint64
 	principal     types.Principal
 	serviceID     string
+	clientID      string
 	handler       *transport.OAuthHandler
 	leaseDuration time.Duration
 }
@@ -87,6 +88,7 @@ func newOAuthRuntime(
 		tenantID:      tenantID,
 		principal:     principal.Normalize(),
 		serviceID:     serviceID,
+		clientID:      cfg.ClientID,
 		handler:       h,
 		leaseDuration: leaseDuration,
 	}
@@ -99,7 +101,9 @@ func tokenStatus(token *types.MCPOAuthToken, now time.Time) OAuthAuthorizationSt
 	}
 	status.RefreshAvailable = token.RefreshToken != ""
 	if !token.ExpiresAt.IsZero() {
-		expiresAt := token.ExpiresAt
+		// The database driver returns timestamptz values in the process time
+		// zone; report UTC so the response does not vary by deployment.
+		expiresAt := token.ExpiresAt.UTC()
 		status.ExpiresAt = &expiresAt
 	}
 	if token.ExpiresAt.IsZero() || token.ExpiresAt.After(now) {
@@ -259,12 +263,15 @@ func permanentRefreshFailure(err error) (permanent bool, resetClient bool) {
 		case "invalid_client", "unauthorized_client":
 			return true, true
 		}
+		return false, false
 	}
-	lower := strings.ToLower(err.Error())
-	if strings.Contains(lower, "status 400") {
+	// For a non-OAuth response, mcp-go v1.1.1 exposes the refresh endpoint's
+	// HTTP status only in this prefix. Its body may mention unrelated statuses.
+	const statusPrefix = "refresh token request failed with status "
+	if strings.HasPrefix(err.Error(), statusPrefix+"400:") {
 		return true, false
 	}
-	if strings.Contains(lower, "status 401") {
+	if strings.HasPrefix(err.Error(), statusPrefix+"401:") {
 		return true, true
 	}
 	return false, false

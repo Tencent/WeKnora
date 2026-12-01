@@ -52,6 +52,15 @@ type MCPCatalogSummary struct {
 // PUT / DELETE shape. Sending secret fields in a main PUT body is silently
 // ignored server-side.
 type MCPAuthConfig struct {
+	AuthType              string   `json:"auth_type,omitempty"`
+	Scopes                []string `json:"scopes,omitempty"`
+	AuthServerMetadataURL string   `json:"auth_server_metadata_url,omitempty"`
+	ClientID              string   `json:"client_id,omitempty"`
+	ClientSecret          string   `json:"client_secret,omitempty"`
+
+	// APIKeyHeader selects the non-secret header name for api_key authentication.
+	// Empty uses the server's default X-API-Key header.
+	APIKeyHeader  string            `json:"api_key_header,omitempty"`
 	APIKey        string            `json:"api_key,omitempty"`
 	Token         string            `json:"token,omitempty"`
 	CustomHeaders map[string]string `json:"custom_headers,omitempty"`
@@ -87,6 +96,8 @@ type MCPResource struct {
 
 // MCPTestResult represents the result of testing an MCP service connection
 type MCPTestResult struct {
+	OAuthRequired bool `json:"oauth_required,omitempty"`
+
 	Success     bool           `json:"success"`
 	Message     string         `json:"message,omitempty"`
 	Description string         `json:"description,omitempty"`
@@ -297,4 +308,37 @@ func (c *Client) ResolveToolApproval(ctx context.Context, pendingID string, req 
 		Message string `json:"message,omitempty"`
 	}
 	return parseResponse(resp, &response)
+}
+
+// ResolveAgentPromptRequest answers a prompt an agent run is waiting on. Kind
+// must match the prompt ("ask_user" or "tool_approval"); Response is the
+// kind's answer, e.g. {"text": "..."} or {"selected": ["..."]} for ask_user,
+// {"approved": true} or {"approved": false, "reason": "..."} for
+// tool_approval (approval may add "modified_args": {...}). Unknown fields are
+// rejected.
+type ResolveAgentPromptRequest struct {
+	Kind     string          `json:"kind"`
+	Response json.RawMessage `json:"response"`
+}
+
+// ResolveAgentPrompt answers a pending agent prompt by id. Resumed reports
+// that the run had been suspended and now continues in the background; its
+// output lands in the same assistant message.
+// Server route: POST /api/v1/agent/prompts/{prompt_id}.
+func (c *Client) ResolveAgentPrompt(
+	ctx context.Context, promptID string, req *ResolveAgentPromptRequest,
+) (resumed bool, err error) {
+	path := fmt.Sprintf("/api/v1/agent/prompts/%s", promptID)
+	resp, err := c.doRequest(ctx, http.MethodPost, path, req, nil)
+	if err != nil {
+		return false, err
+	}
+	var response struct {
+		Success bool `json:"success"`
+		Resumed bool `json:"resumed"`
+	}
+	if err := parseResponse(resp, &response); err != nil {
+		return false, err
+	}
+	return response.Resumed, nil
 }

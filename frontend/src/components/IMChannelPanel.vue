@@ -592,6 +592,7 @@ import { useI18n } from 'vue-i18n';
 import { MessagePlugin } from 'tdesign-vue-next';
 import { copyWithToast } from '@/utils/clipboard';
 import { normalizeOptionalString } from '@/utils/optionalString';
+import { getApiBaseUrl } from '@/utils/api-base';
 import {
   listIMChannels, createIMChannel, updateIMChannel, deleteIMChannel, toggleIMChannel,
   getWeChatQRCode, pollWeChatQRCodeStatus, listAllIMChannels,
@@ -684,6 +685,7 @@ const platformOptions = computed(() => ([
 const localeOptions = computed(() => ([
   { value: '' as IMLocale, label: t('agentEditor.im.replyLanguageDefault') },
   { value: 'zh-CN' as IMLocale, label: '简体中文' },
+  { value: 'zh-TW' as IMLocale, label: '繁體中文' },
   { value: 'en-US' as IMLocale, label: 'English' },
   { value: 'ja-JP' as IMLocale, label: '日本語' },
   { value: 'ko-KR' as IMLocale, label: '한국어' },
@@ -956,8 +958,8 @@ async function loadChannels() {
 }
 
 function getCallbackUrl(channel: IMChannel): string {
-  const base = window.location.origin;
-  return `${base}/api/v1/im/callback/${channel.id}`;
+  // Webhook URLs must carry the SPA base prefix on subpath deployments.
+  return `${window.location.origin}${getApiBaseUrl()}/api/v1/im/callback/${channel.id}`;
 }
 
 async function copyUrl(channel: IMChannel) {

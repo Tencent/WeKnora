@@ -272,9 +272,11 @@ const previewFileType = computed(() => {
 // Every fetch takes a ticket; a response whose ticket is stale (the filters
 // changed while it was in flight) is dropped.
 let ticket = 0
+let deletionRevision = 0
 
 async function fetchPage(nextPage: number) {
   const mine = ++ticket
+  const revision = deletionRevision
   loading.value = true
   loadError.value = false
   try {
@@ -285,6 +287,12 @@ async function fetchPage(nextPage: number) {
       pageSize: PAGE_SIZE,
     })
     if (mine !== ticket) return
+    // A successful delete invalidates the response snapshot and may shift the
+    // offset of the next page. Refetch without discarding the loaded scrollback.
+    if (revision !== deletionRevision) {
+      await fetchPage(nextPage === 1 ? 1 : Math.floor(items.value.length / PAGE_SIZE) + 1)
+      return
+    }
     const rows = Array.isArray(res?.data) ? res.data : []
     // Deleting a row shifts every later row one page-offset earlier, so an
     // appended page can overlap what is already shown. Drop the repeats rather
@@ -420,6 +428,7 @@ async function performDelete(item: ArtifactLibraryItem) {
   deleting[key] = true
   try {
     await deleteArtifactLibraryItem(item)
+    deletionRevision++
     // Splice the row out instead of reloading: this is an infinite list, and a
     // reload would throw away everything the user has scrolled past.
     const at = items.value.findIndex((row) => itemKey(row) === key)
@@ -467,17 +476,9 @@ onBeforeUnmount(() => {
 
 <style scoped lang="less">
 @import '@/components/css/artifact-filter-tabs.less';
+@import (reference) '@/components/css/resource-card.less';
 
-.artifact-library {
-  flex: 1;
-  min-width: 0;
-  height: 100%;
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  margin: 0 16px 0 0;
-  padding: 20px 28px 0;
-}
+.artifact-library { .resource-list-content(); }
 
 .header {
   display: flex;
@@ -523,13 +524,16 @@ onBeforeUnmount(() => {
   border-bottom: 1px solid var(--td-component-stroke);
 }
 
+// 与右侧 32px 的搜索框同高：3px 内边距 × 2 + 26px 按钮
 .category-tabs {
   .artifact-filter-tabs();
+  button { display: inline-flex; align-items: center; height: 26px; padding: 0 12px; }
 }
 
 .search-input {
   width: 260px;
   max-width: 100%;
+  :deep(.t-input) { border-radius: var(--app-radius-sm); }
 }
 
 .library-main {

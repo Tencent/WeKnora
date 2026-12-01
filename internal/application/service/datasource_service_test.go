@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	apprepo "github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/datasource"
@@ -17,6 +18,75 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestDingTalkDraftValidatesCredentialsBeforeSyncScope(t *testing.T) {
+	ctx := context.Background()
+	denied := errors.New("document content access denied")
+	connector := dingTalkDraftTestConnector{contentError: denied}
+	registry := datasource.NewConnectorRegistry()
+	require.NoError(t, registry.Register(connector))
+	repo := &dingTalkDraftTestRepo{}
+	service := &DataSourceService{
+		dsRepo:            repo,
+		kbService:         &processSyncKBService{kb: &types.KnowledgeBase{TenantID: 1}},
+		connectorRegistry: registry,
+	}
+	credentials := map[string]interface{}{
+		"client_id": "app", "client_secret": "secret", "operator_id": "operator",
+	}
+	config, err := (&types.DataSourceConfig{
+		Type: types.ConnectorTypeDingTalk, Credentials: credentials,
+	}).ToJSON()
+	require.NoError(t, err)
+	draft := &types.DataSource{
+		ID: "draft", TenantID: 1, KnowledgeBaseID: "kb", Type: types.ConnectorTypeDingTalk,
+		Status: types.DataSourceStatusPaused, Config: config,
+	}
+
+	require.NoError(t, service.ValidateCredentials(ctx, draft.Type, credentials))
+	_, err = service.CreateDataSource(ctx, draft)
+	require.NoError(t, err)
+
+	active := *draft
+	active.Status = types.DataSourceStatusActive
+	_, err = service.UpdateDataSource(ctx, &active)
+	require.ErrorIs(t, err, denied)
+	require.Equal(t, types.DataSourceStatusPaused, repo.draft.Status)
+
+	active.Config = nil
+	active.Type = ""
+	_, err = service.UpdateDataSource(ctx, &active)
+	require.ErrorIs(t, err, denied)
+}
+
+type dingTalkDraftTestConnector struct {
+	datasource.Connector
+	contentError error
+}
+
+func (dingTalkDraftTestConnector) Type() string { return types.ConnectorTypeDingTalk }
+
+func (c dingTalkDraftTestConnector) Validate(context.Context, *types.DataSourceConfig) error {
+	return c.contentError
+}
+
+func (dingTalkDraftTestConnector) ValidateCredentials(context.Context, *types.DataSourceConfig) error {
+	return nil
+}
+
+type dingTalkDraftTestRepo struct {
+	interfaces.DataSourceRepository
+	draft *types.DataSource
+}
+
+func (r *dingTalkDraftTestRepo) Create(_ context.Context, draft *types.DataSource) error {
+	r.draft = draft
+	return nil
+}
+
+func (r *dingTalkDraftTestRepo) FindByID(context.Context, string) (*types.DataSource, error) {
+	return r.draft, nil
+}
 
 func TestProcessSyncCancelsWhenKnowledgeBaseDeleted(t *testing.T) {
 	ds := &types.DataSource{
@@ -93,7 +163,7 @@ func (s *processSyncKBService) ListKnowledgeBasesByTenantID(context.Context, uin
 }
 
 func (s *processSyncKBService) UpdateKnowledgeBase(
-	context.Context, string, string, string, *types.KnowledgeBaseConfig,
+	context.Context, string, string, string, *types.KnowledgeBaseConfig, *types.VLMConfig,
 ) (*types.KnowledgeBase, error) {
 	return nil, nil
 }
@@ -111,6 +181,10 @@ func (s *processSyncKBService) HybridSearchWithRerank(
 ) (*types.RetrievalResult, error) {
 	results, err := s.HybridSearch(ctx, id, params)
 	return &types.RetrievalResult{Results: results}, err
+}
+
+func (s *processSyncKBService) ReadChunkImage(context.Context, *types.SearchResult) ([]byte, error) {
+	return nil, nil
 }
 
 func (s *processSyncKBService) GetQueryEmbedding(context.Context, string, string) ([]float32, error) {
@@ -183,7 +257,7 @@ func TestAllFetchedItemsFailedError(t *testing.T) {
 		Total:  2,
 		Failed: 2,
 		Errors: []types.SyncItemError{{Message: "doc one: export failed"}},
-	})
+	}, 0)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "all fetched items failed during sync (2/2)")
 	assert.Contains(t, err.Error(), "doc one: export failed")
@@ -194,7 +268,7 @@ func TestAllFetchedItemsFailedErrorIgnoresPartialFailure(t *testing.T) {
 		Total:   3,
 		Created: 1,
 		Failed:  2,
-	})
+	}, 0)
 	require.NoError(t, err)
 }
 
@@ -202,7 +276,7 @@ func TestAllFetchedItemsFailedErrorIgnoresSkippedItems(t *testing.T) {
 	err := allFetchedItemsFailedError(&types.SyncResult{
 		Total:   3,
 		Skipped: 3,
-	})
+	}, 0)
 	require.NoError(t, err)
 }
 
@@ -211,10 +285,24 @@ func TestAllFetchedItemsFailedErrorTruncatesLongDetail(t *testing.T) {
 		Total:  1,
 		Failed: 1,
 		Errors: []types.SyncItemError{{Message: strings.Repeat("x", 600)}},
-	})
+	}, 0)
 	require.Error(t, err)
 	assert.LessOrEqual(t, len(err.Error()), 560)
 	assert.Contains(t, err.Error(), "...")
+}
+
+func TestAllFetchedItemsFailedErrorTruncatesChineseDetailAtRuneBoundary(t *testing.T) {
+	// 499 ASCII bytes put byte 500 inside the first three-byte rune.
+	message := strings.Repeat("x", 499) + strings.Repeat("导出失败", 50)
+	err := allFetchedItemsFailedError(&types.SyncResult{
+		Total:  1,
+		Failed: 1,
+		Errors: []types.SyncItemError{{Message: message}},
+	}, 0)
+	require.Error(t, err)
+	assert.True(t, utf8.ValidString(err.Error()), "error message must be valid UTF-8")
+	assert.LessOrEqual(t, len(err.Error()), 560)
+	assert.True(t, strings.HasSuffix(err.Error(), strings.Repeat("x", 499)+"..."))
 }
 
 const deletedItemConnectorType = "test-sync-deletion"

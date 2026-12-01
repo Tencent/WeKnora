@@ -13,6 +13,7 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/application/access"
 	"github.com/Tencent/WeKnora/internal/application/repository"
+	"github.com/Tencent/WeKnora/internal/common"
 	apperrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -20,9 +21,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
 )
-
-// wikiLinkRegex matches [[wiki-link]] syntax in markdown content
-var wikiLinkRegex = regexp.MustCompile(`\[\[([^\]]+)\]\]`)
 
 // wikiInlineChunkCitationRegex matches internal short handles emitted by the
 // wiki ingest prompt while it classifies supporting chunks. The stable source
@@ -41,6 +39,10 @@ func stripWikiPageInlineChunkCitations(page *types.WikiPage) {
 	page.Content = stripWikiInlineChunkCitations(page.Content)
 	page.Summary = stripWikiInlineChunkCitations(page.Summary)
 }
+
+// wikiPageRawReadKey 仅供归并写入读取原始存储值；展示读取仍移除旧引用标记。
+// 快照必须与数据库原值一致，不能用展示层规范化后的正文作保存前提。
+type wikiPageRawReadKey struct{}
 
 // wikiPageService implements the WikiPageService interface
 type wikiPageService struct {
@@ -75,14 +77,59 @@ func NewWikiPageService(
 
 // CreatePage creates a new wiki page
 func (s *wikiPageService) CreatePage(ctx context.Context, page *types.WikiPage) (*types.WikiPage, error) {
+	if err := s.prepareWikiPageForCreate(ctx, page); err != nil {
+		return nil, err
+	}
+
+	if err := s.repo.Create(ctx, page); err != nil {
+		return nil, fmt.Errorf("create wiki page: %w", err)
+	}
+
+	// Update inbound links on target pages
+	s.updateInLinks(ctx, page.TenantID, page.KnowledgeBaseID, page.Slug, page.OutLinks)
+
+	return page, nil
+}
+
+// GetOrCreatePage creates a new wiki page like CreatePage, or returns the
+// live page that already owns the slug when a concurrent writer created
+// it first, with created=false. The losing caller is expected to apply
+// its content through UpdatePage; the existing row is never overwritten
+// here, so a concurrent ingest batch cannot clobber the winner's
+// content or revision history.
+//
+// Only the batch ingest path uses this: interactive create (handler,
+// agent tools) keeps the strict CreatePage, where a duplicate slug is
+// still an error instead of a silent no-op.
+func (s *wikiPageService) GetOrCreatePage(ctx context.Context, page *types.WikiPage) (*types.WikiPage, bool, error) {
+	if err := s.prepareWikiPageForCreate(ctx, page); err != nil {
+		return nil, false, err
+	}
+
+	createdPage, created, err := s.repo.GetOrCreate(ctx, page)
+	if err != nil {
+		return nil, false, fmt.Errorf("create wiki page: %w", err)
+	}
+	if created {
+		// Update inbound links on target pages
+		s.updateInLinks(ctx, page.TenantID, page.KnowledgeBaseID, page.Slug, page.OutLinks)
+		return createdPage, true, nil
+	}
+	return createdPage, false, nil
+}
+
+// prepareWikiPageForCreate applies the shared pre-insert normalization
+// for both strict and idempotent page creation: defaults, citation
+// stripping, out-link parsing and folder resolution.
+func (s *wikiPageService) prepareWikiPageForCreate(ctx context.Context, page *types.WikiPage) error {
 	if page.ID == "" {
 		page.ID = uuid.New().String()
 	}
 	if page.Slug == "" {
-		return nil, errors.New("wiki page slug is required")
+		return errors.New("wiki page slug is required")
 	}
 	if page.KnowledgeBaseID == "" {
-		return nil, errors.New("knowledge_base_id is required")
+		return errors.New("knowledge_base_id is required")
 	}
 	if page.Status == "" {
 		page.Status = types.WikiPageStatusPublished
@@ -97,22 +144,14 @@ func (s *wikiPageService) CreatePage(ctx context.Context, page *types.WikiPage) 
 	// Parse outbound links from content
 	page.OutLinks = s.parseOutLinks(page.Content)
 	if err := s.applyFolderToPage(ctx, page); err != nil {
-		return nil, err
+		return err
 	}
 	normalizeWikiHierarchy(page)
 
 	now := time.Now()
 	page.CreatedAt = now
 	page.UpdatedAt = now
-
-	if err := s.repo.Create(ctx, page); err != nil {
-		return nil, fmt.Errorf("create wiki page: %w", err)
-	}
-
-	// Update inbound links on target pages
-	s.updateInLinks(ctx, page.KnowledgeBaseID, page.Slug, page.OutLinks)
-
-	return page, nil
+	return nil
 }
 
 // UpdatePage updates an existing wiki page.
@@ -130,7 +169,99 @@ func (s *wikiPageService) UpdatePage(ctx context.Context, page *types.WikiPage) 
 	if err != nil {
 		return nil, fmt.Errorf("get existing page: %w", err)
 	}
+	// 先拒绝过期模型结果，避免把并发修改误判成行数保护失败。
+	// 仓储会在短事务内再次核对，覆盖这里检查之后的写入竞态。
+	if snapshot, ok := types.WikiPageWriteSnapshotFromContext(ctx); ok &&
+		!types.WikiPageWriteSnapshotMatches(snapshot, existing) {
+		return nil, repository.ErrWikiPageConflict
+	}
 	stripWikiPageInlineChunkCitations(page)
+
+	// ── Truncation choke point ────────────────
+	//
+	// Machine edits hand the *whole* page to a model and persist whatever comes
+	// back, and markdown tables are the shape it gets wrong most often: a
+	// hundred-row certificate ledger returns with thirty rows, finish_reason=
+	// stop, no provider error. That is not the completion-budget truncation
+	// handled on the ingest side (which continues and then refuses) — the answer
+	// is complete, it is simply short on rows. Storing it shrinks the page with
+	// no error, no failed addition, and a revision entry that reads like any
+	// other edit. Measured on a table-heavy knowledge base: a bulk ingest left a
+	// batch of untouched pages shorter than before it ran.
+	//
+	// The check lives here, on the one write path every caller shares, because a
+	// guard in the ingest caller only covers the ingest caller: the agent's
+	// whole-page writer hands its own model output to this same method.
+	//
+	// The two machine callers get different allowances:
+	//
+	//   - The agent's whole-page writer can be told to try again, so it is held
+	//     to "no stored row identity may vanish": its loss limit is zero and any
+	//     loss refuses the write, which the tool returns to the model so it can
+	//     re-emit the page (or switch to exact-text replacement).
+	//   - Ingest cannot retry cheaply — a refusal keeps the contributing
+	//     documents queued for another full Map and spends their retry budget —
+	//     and its editor prompt explicitly allows de-duplicating rows, so only a
+	//     loss STRICTLY above wikiWriteIngestRowIdentityLossLimit counts as
+	//     truncation. The ratio is computed over distinct identities (see
+	//     wikiWriteUniqueRowIdentityCount), never over row counts.
+	//
+	// Deliberate shrinkages are exempt: a human deleting rows through the wiki
+	// UI, a revert to an older (possibly shorter) revision, and any caller that
+	// knows it is removing content and says so with types.WithWikiShrinkAllowed
+	// (the ingest retract path and the agent's exact-text replacement do).
+	source := types.WikiEditSourceFromContext(ctx)
+	if source != types.WikiEditSourceUser && source != types.WikiEditSourceRevert &&
+		!types.WikiShrinkAllowedFromContext(ctx) {
+		if missing := wikiWriteMissingRowIdentities(existing.Content, page.Content); len(missing) > 0 {
+			storedIdentities := wikiWriteUniqueRowIdentityCount(existing.Content)
+			lossRatio := wikiWriteRowIdentityLossRatio(len(missing), storedIdentities)
+			lossLimit := wikiWriteIngestRowIdentityLossLimit
+			if source == types.WikiEditSourceAgent {
+				lossLimit = 0
+			}
+			if lossRatio > lossLimit {
+				examples := strings.Join(wikiWriteDroppedRowExamples(missing), ", ")
+				// Identities, not rows: several rows of the stored page may
+				// share one identity, and mixing the two counts would make the
+				// ratio unreadable.
+				logger.Warnf(ctx,
+					"wiki page write refused (rewrite dropped %d of %d distinct table row identities, "+
+						"ratio %.2f > limit %.2f): slug=%s source=%s content %d -> %d chars; "+
+						"keeping the stored version (e.g. %s)",
+					len(missing), storedIdentities, lossRatio, lossLimit, page.Slug, source,
+					len(existing.Content), len(page.Content), examples)
+				common.PipelineWarn(ctx, "WikiWrite", "page_write_dropped_table_rows", map[string]interface{}{
+					"slug":               page.Slug,
+					"source":             source,
+					"stored_identities":  storedIdentities,
+					"missing_identities": len(missing),
+					"loss_ratio":         lossRatio,
+					"loss_limit":         lossLimit,
+					"examples":           examples,
+				})
+				// The refusal is an explicit error, not "the stored page came
+				// back unchanged": a successful write that changes nothing
+				// user-visible leaves `version` alone too (see the version-bump
+				// policy above), so the version cannot tell a caller whether
+				// its write landed. Ingest maps this sentinel to a deferred
+				// update — the documents behind it are kept for a later batch
+				// instead of being trimmed — while the agent surfaces it to the
+				// model, which can re-emit the rows.
+				return nil, fmt.Errorf(
+					"%w: slug %s lost %d of %d table row identities (e.g. %s); the stored page is unchanged",
+					ErrWikiWriteDroppedTableRows, page.Slug, len(missing), storedIdentities, examples)
+			}
+			// Inside the ingest tolerance: the rewrite is written, and the loss
+			// is recorded for anyone tuning the limit. The identity is only the
+			// row's first non-empty cell, so a tolerated loss may be a merge of
+			// same-identity rows and says nothing about their other columns.
+			logger.Debugf(ctx,
+				"wiki page write kept a rewrite that dropped %d of %d distinct table row identities "+
+					"(ratio %.2f <= limit %.2f): slug=%s source=%s",
+				len(missing), storedIdentities, lossRatio, lossLimit, page.Slug, source)
+		}
+	}
 
 	oldOutLinks := existing.OutLinks
 
@@ -195,10 +326,10 @@ func (s *wikiPageService) UpdatePage(ctx context.Context, page *types.WikiPage) 
 		}
 	}
 
-	// Update inbound links: remove old, add new. If content didn't change,
-	// oldOutLinks == existing.OutLinks and these calls are effectively no-ops.
-	s.removeInLinks(ctx, existing.KnowledgeBaseID, existing.Slug, oldOutLinks)
-	s.updateInLinks(ctx, existing.KnowledgeBaseID, existing.Slug, existing.OutLinks)
+	// 只删除已消失的边；未变链接仍做幂等补齐，避免旧数据缺失反链时失去修复机会。
+	// 快照只约束源页保存，不应误用于反链维护涉及的其他页面。
+	linkCtx := types.WithWikiPageWriteSnapshot(ctx, nil)
+	s.syncInLinks(linkCtx, existing.TenantID, existing.KnowledgeBaseID, existing.Slug, oldOutLinks, existing.OutLinks)
 
 	return existing, nil
 }
@@ -231,8 +362,7 @@ func (s *wikiPageService) UpdateAutoLinkedContent(ctx context.Context, page *typ
 		return fmt.Errorf("update auto-linked content: %w", err)
 	}
 
-	s.removeInLinks(ctx, existing.KnowledgeBaseID, existing.Slug, oldOutLinks)
-	s.updateInLinks(ctx, existing.KnowledgeBaseID, existing.Slug, existing.OutLinks)
+	s.syncInLinks(ctx, existing.TenantID, existing.KnowledgeBaseID, existing.Slug, oldOutLinks, existing.OutLinks)
 
 	return nil
 }
@@ -354,7 +484,9 @@ func (s *wikiPageService) GetPageBySlug(ctx context.Context, kbID string, slug s
 	if err != nil {
 		return nil, err
 	}
-	stripWikiPageInlineChunkCitations(page)
+	if raw, _ := ctx.Value(wikiPageRawReadKey{}).(bool); !raw {
+		stripWikiPageInlineChunkCitations(page)
+	}
 	return page, nil
 }
 
@@ -409,7 +541,7 @@ func (s *wikiPageService) DeletePage(ctx context.Context, kbID string, slug stri
 	}
 
 	// Remove inbound link references from pages this page links to
-	s.removeInLinks(ctx, kbID, slug, page.OutLinks)
+	s.removeInLinks(ctx, page.TenantID, kbID, slug, page.OutLinks)
 
 	// Delete the page
 	if err := s.repo.Delete(ctx, kbID, slug); err != nil {
@@ -612,6 +744,18 @@ func computeGraphSubset(pages []*types.WikiPage, req *types.WikiGraphRequest) (*
 		}
 	}
 	hasTypeFilter := len(typeAllow) > 0
+	// The index page is navigation over the whole wiki, not a subject. Its
+	// directory is assembled on read, so it never carries links and would
+	// only ever sit on the canvas as a lone node.
+	if !typeAllow[types.WikiPageTypeIndex] {
+		subjects := make([]*types.WikiPage, 0, len(pages))
+		for _, p := range pages {
+			if p.PageType != types.WikiPageTypeIndex {
+				subjects = append(subjects, p)
+			}
+		}
+		pages = subjects
+	}
 
 	familiarSet := make(map[string]struct{}, len(req.FamiliarKnowledgeIDs))
 	for _, id := range req.FamiliarKnowledgeIDs {
@@ -621,10 +765,74 @@ func computeGraphSubset(pages []*types.WikiPage, req *types.WikiGraphRequest) (*
 	}
 
 	pageBySlug := make(map[string]*types.WikiPage, len(pages))
-	linkCount := make(map[string]int, len(pages))
 	for _, p := range pages {
 		pageBySlug[p.Slug] = p
-		linkCount[p.Slug] = len(p.InLinks) + len(p.OutLinks)
+	}
+	// link_count is the number of distinct pages this page can be connected
+	// to on the canvas: reciprocal links count once, and links to deleted or
+	// type-filtered pages are excluded. The frontend compares it with the
+	// visible degree to decide whether a page still has neighbors to load.
+	// in_links can lag behind other pages' out_links, so links are collected
+	// from both ends: edges are drawn from out_links, and a page someone links
+	// to must not report zero links.
+	neighbors := make(map[string]map[string]struct{}, len(pages))
+	connect := func(a, b string) bool {
+		pa, okA := pageBySlug[a]
+		pb, okB := pageBySlug[b]
+		if !okA || !okB || a == b {
+			return false
+		}
+		if hasTypeFilter && (!typeAllow[pa.PageType] || !typeAllow[pb.PageType]) {
+			return false
+		}
+		for _, pair := range [2][2]string{{a, b}, {b, a}} {
+			set := neighbors[pair[0]]
+			if set == nil {
+				set = make(map[string]struct{})
+				neighbors[pair[0]] = set
+			}
+			set[pair[1]] = struct{}{}
+		}
+		return true
+	}
+	for _, p := range pages {
+		for _, target := range p.OutLinks {
+			connect(p.Slug, target)
+		}
+		for _, source := range p.InLinks {
+			connect(source, p.Slug)
+		}
+	}
+	// A page extracted from a document belongs next to that document's
+	// summary even when the summary text never links it, e.g. a name the
+	// summary only writes as inline code, or a concept it never mentions by
+	// title. Summary slugs are not always derived from the document ID, so
+	// documents are matched through the summaries' own source_refs.
+	summaryOf := make(map[string]string)
+	for _, p := range pages {
+		if p.PageType != types.WikiPageTypeSummary {
+			continue
+		}
+		for _, id := range p.SourceKnowledgeIDs() {
+			if prev, ok := summaryOf[id]; !ok || p.Slug < prev {
+				summaryOf[id] = p.Slug
+			}
+		}
+	}
+	var sourceEdges [][2]string
+	for _, p := range pages {
+		if p.PageType == types.WikiPageTypeSummary {
+			continue
+		}
+		for _, id := range p.SourceKnowledgeIDs() {
+			if summary, ok := summaryOf[id]; ok && connect(summary, p.Slug) {
+				sourceEdges = append(sourceEdges, [2]string{summary, p.Slug})
+			}
+		}
+	}
+	linkCount := make(map[string]int, len(pages))
+	for slug, set := range neighbors {
+		linkCount[slug] = len(set)
 	}
 
 	// Select the node slug set for the requested slice.
@@ -641,7 +849,7 @@ func computeGraphSubset(pages []*types.WikiPage, req *types.WikiGraphRequest) (*
 		if depth < 1 {
 			depth = 1
 		}
-		selected = bfsEgoSlugs(pageBySlug, req.Center, depth, typeAllow, req.Limit)
+		selected = bfsEgoSlugs(pageBySlug, neighbors, req.Center, depth, typeAllow, req.Limit)
 	default:
 		// overview: keep only type-allowed candidates, sort by link_count desc, cap.
 		candidates := make([]*types.WikiPage, 0, len(pages))
@@ -651,14 +859,28 @@ func computeGraphSubset(pages []*types.WikiPage, req *types.WikiGraphRequest) (*
 			}
 			candidates = append(candidates, p)
 		}
+		// Many low-degree pages tie at the truncation boundary. Prefer pages
+		// this person relies on, then subject pages over navigation pages,
+		// then recently updated ones; slug keeps the API deterministic.
+		familiar := make(map[string]bool, len(candidates))
+		for _, p := range candidates {
+			familiar[p.Slug] = p.BuiltFrom(familiarSet)
+		}
 		sort.SliceStable(candidates, func(i, j int) bool {
-			li := linkCount[candidates[i].Slug]
-			lj := linkCount[candidates[j].Slug]
-			if li != lj {
-				return li > lj
+			a, b := candidates[i], candidates[j]
+			if la, lb := linkCount[a.Slug], linkCount[b.Slug]; la != lb {
+				return la > lb
 			}
-			// Stable tiebreaker keeps the API deterministic between calls.
-			return candidates[i].Slug < candidates[j].Slug
+			if familiar[a.Slug] != familiar[b.Slug] {
+				return familiar[a.Slug]
+			}
+			if ra, rb := graphOverviewTypeRank(a.PageType), graphOverviewTypeRank(b.PageType); ra != rb {
+				return ra < rb
+			}
+			if !a.UpdatedAt.Equal(b.UpdatedAt) {
+				return a.UpdatedAt.After(b.UpdatedAt)
+			}
+			return a.Slug < b.Slug
 		})
 		if req.Limit > 0 && len(candidates) > req.Limit {
 			candidates = candidates[:req.Limit]
@@ -690,20 +912,40 @@ func computeGraphSubset(pages []*types.WikiPage, req *types.WikiGraphRequest) (*
 	})
 
 	// Build edges, keeping only edges whose endpoints both survived selection.
-	var edges []types.WikiGraphEdge
+	// An isolated ego center still needs "edges": [], not null.
+	edges := []types.WikiGraphEdge{}
+	drawn := make(map[[2]string]struct{})
 	for _, p := range pages {
 		if _, ok := selected[p.Slug]; !ok {
 			continue
 		}
 		for _, target := range p.OutLinks {
-			if _, ok := selected[target]; !ok {
+			if _, ok := selected[target]; !ok || target == p.Slug {
 				continue
 			}
+			if _, dup := drawn[[2]string{p.Slug, target}]; dup {
+				continue
+			}
+			drawn[[2]string{p.Slug, target}] = struct{}{}
 			edges = append(edges, types.WikiGraphEdge{
 				Source: p.Slug,
 				Target: target,
 			})
 		}
+	}
+	for _, e := range sourceEdges {
+		_, okS := selected[e[0]]
+		_, okT := selected[e[1]]
+		if !okS || !okT {
+			continue
+		}
+		_, forward := drawn[e]
+		_, backward := drawn[[2]string{e[1], e[0]}]
+		if forward || backward {
+			continue
+		}
+		drawn[e] = struct{}{}
+		edges = append(edges, types.WikiGraphEdge{Source: e[0], Target: e[1]})
 	}
 
 	// total is the count of candidate nodes before truncation — i.e. the
@@ -747,6 +989,21 @@ func computeGraphSubset(pages []*types.WikiPage, req *types.WikiGraphRequest) (*
 	}, nil
 }
 
+// graphOverviewTypeRank orders page types for overview tie-breaks: subject
+// pages first, generated summaries next, navigation pages last.
+func graphOverviewTypeRank(pageType string) int {
+	switch pageType {
+	case types.WikiPageTypeEntity, types.WikiPageTypeConcept:
+		return 0
+	case types.WikiPageTypeSynthesis, types.WikiPageTypeComparison:
+		return 1
+	case types.WikiPageTypeSummary:
+		return 2
+	default:
+		return 3
+	}
+}
+
 // bfsEgoSlugs computes the undirected BFS neighborhood of `center` up to
 // `depth` hops using both inbound and outbound links. Type-filtered pages
 // are excluded from the result but are also NOT traversed through — so a
@@ -754,6 +1011,7 @@ func computeGraphSubset(pages []*types.WikiPage, req *types.WikiGraphRequest) (*
 // index. The caller guarantees center exists in pageBySlug.
 func bfsEgoSlugs(
 	pageBySlug map[string]*types.WikiPage,
+	adjacency map[string]map[string]struct{},
 	center string,
 	depth int,
 	typeAllow map[string]bool,
@@ -779,13 +1037,13 @@ func bfsEgoSlugs(
 		}
 		next := make([]string, 0, len(frontier))
 		for _, slug := range frontier {
-			p, ok := pageBySlug[slug]
-			if !ok {
-				continue
+			// Undirected adjacency built from every page's links, so a page
+			// with stale in_links still reaches the pages that link to it.
+			neighbors := make([]string, 0, len(adjacency[slug]))
+			for nb := range adjacency[slug] {
+				neighbors = append(neighbors, nb)
 			}
-			neighbors := make([]string, 0, len(p.OutLinks)+len(p.InLinks))
-			neighbors = append(neighbors, p.OutLinks...)
-			neighbors = append(neighbors, p.InLinks...)
+			sort.Strings(neighbors)
 			for _, nb := range neighbors {
 				if _, seen := visited[nb]; seen {
 					continue
@@ -894,10 +1152,15 @@ func (s *wikiPageService) RebuildLinks(ctx context.Context, kbID string) error {
 		return err
 	}
 
-	// Build slug-to-page map
+	// 保存重建前的边和正文快照，写入时检查是否出现并发修改。
 	pageMap := make(map[string]*types.WikiPage)
+	previous := make(map[string]*types.WikiPage, len(pages))
 	for _, p := range pages {
 		pageMap[p.Slug] = p
+		snapshot := *p
+		snapshot.InLinks = append(types.StringArray(nil), p.InLinks...)
+		snapshot.OutLinks = append(types.StringArray(nil), p.OutLinks...)
+		previous[p.ID] = &snapshot
 	}
 
 	// Clear all inbound links first
@@ -915,12 +1178,23 @@ func (s *wikiPageService) RebuildLinks(ctx context.Context, kbID string) error {
 		}
 	}
 
-	// Save all pages (link rebuild is metadata-only, no version bump)
+	// 图边没有变化时不写库，也不刷新时间。发生变化的页面只更新链接字段；
+	// 快照冲突与其他写入错误一起汇总，继续处理其余页面，避免覆盖并发的新边。
+	var failures []error
 	for _, p := range pages {
-		p.UpdatedAt = time.Now()
-		if err := s.repo.UpdateMeta(ctx, p); err != nil {
-			logger.Warnf(ctx, "wiki: failed to update links for page %s: %v", p.Slug, err)
+		before := previous[p.ID]
+		if wikiLinkSetsEqual(before.InLinks, p.InLinks) && wikiLinkSetsEqual(before.OutLinks, p.OutLinks) {
+			continue
 		}
+		p.UpdatedAt = time.Now()
+		if err := s.repo.UpdateLinks(ctx, before, p); err != nil {
+			logger.Warnf(ctx, "wiki: failed to update links for page %s: %v", p.Slug, err)
+			failures = append(failures, fmt.Errorf("%s: %w", p.Slug, err))
+		}
+	}
+	if len(failures) > 0 {
+		return fmt.Errorf("rebuild wiki links: %d of %d pages failed: %w",
+			len(failures), len(pages), errors.Join(failures...))
 	}
 
 	return nil
@@ -1027,6 +1301,13 @@ func (s *wikiPageService) CountByType(ctx context.Context, kbID string) (map[str
 // SearchPages performs full-text search over wiki pages
 func (s *wikiPageService) SearchPages(ctx context.Context, kbID string, query string, limit int) ([]*types.WikiPage, error) {
 	return s.repo.Search(ctx, kbID, query, limit)
+}
+
+// SearchPagesLiteral treats the query as literal text on every database.
+func (s *wikiPageService) SearchPagesLiteral(
+	ctx context.Context, kbID string, query string, limit int,
+) ([]*types.WikiPage, error) {
+	return s.repo.SearchLiteral(ctx, kbID, query, limit)
 }
 
 func (s *wikiPageService) SearchPagesAcross(
@@ -1136,25 +1417,7 @@ func isInvalidWikiSearchQuery(err error) bool {
 
 // parseOutLinks extracts [[wiki-link]] slugs from markdown content
 func (s *wikiPageService) parseOutLinks(content string) types.StringArray {
-	matches := wikiLinkRegex.FindAllStringSubmatch(content, -1)
-	seen := make(map[string]bool)
-	var links types.StringArray
-
-	for _, match := range matches {
-		if len(match) > 1 {
-			slug := strings.TrimSpace(match[1])
-			// Handle [[slug|display name]] format — slug is the first part
-			if parts := strings.SplitN(slug, "|", 2); len(parts) == 2 {
-				slug = strings.TrimSpace(parts[0])
-			}
-			slug = normalizeSlug(slug)
-			if slug != "" && !seen[slug] {
-				seen[slug] = true
-				links = append(links, slug)
-			}
-		}
-	}
-	return links
+	return wikiOutLinks(content)
 }
 
 // normalizeSlug normalizes a wiki link slug
@@ -1180,30 +1443,17 @@ func slugNamespace(slug string) string {
 // untouched. Display text is preserved verbatim. This is a pure helper — the
 // resolution policy lives entirely in the callback.
 func rewriteDeadWikiLinks(content string, resolve func(normSlug, display string) (string, bool)) (string, bool) {
-	changed := false
-	out := wikiLinkRegex.ReplaceAllStringFunc(content, func(match string) string {
-		inner := match[2 : len(match)-2]
-		rawSlug := inner
-		display := ""
-		if parts := strings.SplitN(inner, "|", 2); len(parts) == 2 {
-			rawSlug = parts[0]
-			display = strings.TrimSpace(parts[1])
+	return rewriteMarkdownWikiLinks(content, func(link markdownWikiLink) string {
+		newSlug, ok := resolve(link.slug, link.display)
+		if !ok || newSlug == "" || newSlug == link.slug {
+			return content[link.start:link.end]
 		}
-		norm := normalizeSlug(rawSlug)
-		if norm == "" {
-			return match
+		replacement := "[[" + newSlug
+		if link.display != "" {
+			replacement += link.separator + link.display
 		}
-		newSlug, ok := resolve(norm, display)
-		if !ok || newSlug == "" || newSlug == norm {
-			return match
-		}
-		changed = true
-		if display != "" {
-			return "[[" + newSlug + "|" + display + "]]"
-		}
-		return "[[" + newSlug + "]]"
+		return replacement + "]]"
 	})
-	return out, changed
 }
 
 // RepairContentLinks rewrites [[slug]] / [[slug|display]] references in
@@ -1309,39 +1559,62 @@ func (s *wikiPageService) RepairContentLinks(
 	return newContent, changed, nil
 }
 
-// updateInLinks adds the source slug to the in_links of target pages
-func (s *wikiPageService) updateInLinks(ctx context.Context, kbID string, sourceSlug string, targets types.StringArray) {
-	for _, targetSlug := range targets {
-		targetPage, err := s.repo.GetBySlug(ctx, kbID, targetSlug)
-		if err != nil {
-			continue // target page may not exist yet
+// syncInLinks 只移除新正文中消失的边；对仍存在的边做幂等添加以修复缺失反链。
+func (s *wikiPageService) syncInLinks(
+	ctx context.Context, tenantID uint64, kbID, sourceSlug string, oldTargets, newTargets types.StringArray,
+) {
+	retained := make(map[string]struct{}, len(newTargets))
+	for _, target := range newTargets {
+		retained[target] = struct{}{}
+	}
+	var removed types.StringArray
+	for _, target := range oldTargets {
+		if _, exists := retained[target]; !exists {
+			removed = append(removed, target)
 		}
-		if !containsString(targetPage.InLinks, sourceSlug) {
-			targetPage.InLinks = append(targetPage.InLinks, sourceSlug)
-			targetPage.UpdatedAt = time.Now()
-			if err := s.repo.UpdateMeta(ctx, targetPage); err != nil {
-				logger.Warnf(ctx, "wiki: failed to update in_links for %s: %v", targetSlug, err)
-			}
+	}
+	s.removeInLinks(ctx, tenantID, kbID, sourceSlug, removed)
+	s.updateInLinks(ctx, tenantID, kbID, sourceSlug, newTargets)
+}
+
+// updateInLinks 由数据库原子补齐反链，已存在的边不会写库；其他来源的并发修改不被覆盖。
+func (s *wikiPageService) updateInLinks(
+	ctx context.Context, tenantID uint64, kbID, sourceSlug string, targets types.StringArray,
+) {
+	for _, targetSlug := range targets {
+		if err := s.repo.AddInLink(ctx, tenantID, kbID, targetSlug, sourceSlug); err != nil {
+			logger.Warnf(ctx, "wiki: failed to update in_links for %s: %v", targetSlug, err)
 		}
 	}
 }
 
-// removeInLinks removes the source slug from the in_links of target pages
-func (s *wikiPageService) removeInLinks(ctx context.Context, kbID string, sourceSlug string, targets types.StringArray) {
+// removeInLinks 只删除指定来源的反链，保留同一目标上其他来源的并发增删。
+func (s *wikiPageService) removeInLinks(
+	ctx context.Context, tenantID uint64, kbID, sourceSlug string, targets types.StringArray,
+) {
 	for _, targetSlug := range targets {
-		targetPage, err := s.repo.GetBySlug(ctx, kbID, targetSlug)
-		if err != nil {
-			continue
-		}
-		newInLinks := removeString(targetPage.InLinks, sourceSlug)
-		if len(newInLinks) != len(targetPage.InLinks) {
-			targetPage.InLinks = newInLinks
-			targetPage.UpdatedAt = time.Now()
-			if err := s.repo.UpdateMeta(ctx, targetPage); err != nil {
-				logger.Warnf(ctx, "wiki: failed to update in_links for %s: %v", targetSlug, err)
-			}
+		if err := s.repo.RemoveInLink(ctx, tenantID, kbID, targetSlug, sourceSlug); err != nil {
+			logger.Warnf(ctx, "wiki: failed to update in_links for %s: %v", targetSlug, err)
 		}
 	}
+}
+
+// wikiLinkSetsEqual 忽略无语义的顺序差异，避免仅因遍历顺序不同而重写链接。
+func wikiLinkSetsEqual(left, right types.StringArray) bool {
+	if len(left) != len(right) {
+		return false
+	}
+	counts := make(map[string]int, len(left))
+	for _, link := range left {
+		counts[link]++
+	}
+	for _, link := range right {
+		if counts[link] == 0 {
+			return false
+		}
+		counts[link]--
+	}
+	return true
 }
 
 // deleteChunkForPage removes the synced chunk for a wiki page. Chunk sync is

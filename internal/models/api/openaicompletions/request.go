@@ -112,8 +112,11 @@ func (c *Client) convertMessages(messages []api.Message) []wireMessage {
 		case len(msg.Images) > 0 && msg.Role == "user":
 			parts := make([]wirePart, 0, len(msg.Images)+1)
 			for _, img := range msg.Images {
+				// detail stays unset: omitempty drops it from the wire, OpenAI
+				// defaults to "auto" server-side, and strict OpenAI-compatible
+				// endpoints reject the explicit value (#3451).
 				parts = append(parts, wirePart{Type: "image_url", ImageURL: &wireImageURL{
-					URL: api.ResolveImageURLForLLM(img), Detail: "auto",
+					URL: api.ResolveImageURLForLLM(img),
 				}})
 			}
 			parts = append(parts, wirePart{Type: "text", Text: msg.Content})
@@ -121,6 +124,17 @@ func (c *Client) convertMessages(messages []api.Message) []wireMessage {
 		default:
 			if msg.Content != "" || len(msg.ToolCalls) == 0 {
 				wm.Content = msg.Content
+			} else {
+				// Assistant tool-call turn with empty content: emit an
+				// explicit `"content": ""` instead of omitting the field.
+				// Strict local engines (vLLM / Xinference serving Qwen-family
+				// Jinja chat templates) treat a missing content field as
+				// undefined/null and crash when rendering the assistant turn
+				// for the next round. Issue #1487. The *string keeps
+				// `omitempty` from dropping the field: a non-nil interface
+				// holding a pointer serializes as "".
+				empty := ""
+				wm.Content = &empty
 			}
 		}
 
@@ -187,9 +201,16 @@ const metadataReasoningDetails = "reasoning_details"
 // the encoded JSON is alphabetical, which keeps golden tests stable.
 func (c *Client) buildBody(messages []api.Message, opts *api.Options, stream bool) (map[string]any, error) {
 	s := c.cfg.Settings
+	wireMessages := c.convertMessages(messages)
+	if opts != nil && opts.RuntimeNotice != "" {
+		wireMessages = append(
+			wireMessages,
+			c.convertMessages([]api.Message{{Role: "system", Content: opts.RuntimeNotice}})...,
+		)
+	}
 	body := map[string]any{
 		"model":    c.cfg.Endpoint.Model,
-		"messages": c.convertMessages(messages),
+		"messages": wireMessages,
 	}
 	if stream {
 		body["stream"] = true
@@ -236,11 +257,7 @@ func (c *Client) buildBody(messages []api.Message, opts *api.Options, stream boo
 	}
 	c.applyThinking(body, opts, stream)
 
-	for k, v := range s.ExtraBody {
-		if _, exists := body[k]; !exists {
-			body[k] = v
-		}
-	}
+	api.MergeExtraBody(body, s.ExtraBody, opts != nil && opts.Isolated)
 	// These names are mutually exclusive, including when extra_body supplies
 	// one or both. Keep the protocol's configured field; an explicit caller
 	// budget already takes precedence over extra_body above.
@@ -261,11 +278,12 @@ func (c *Client) applySampling(body map[string]any, opts *api.Options) {
 	if !s.SupportsTemperature {
 		return
 	}
-	if s.FixedTemperature != nil {
+	if opts.Isolated {
+		body["temperature"] = 0.0
+	} else if s.FixedTemperature != nil {
 		body["temperature"] = *s.FixedTemperature
 		return
-	}
-	if opts.Temperature > 0 {
+	} else if opts.Temperature > 0 {
 		body["temperature"] = opts.Temperature
 	}
 	if opts.TopP > 0 {

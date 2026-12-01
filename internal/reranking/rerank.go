@@ -70,6 +70,17 @@ type Options struct {
 	// the cap are ordered by their pre-boost score. Compare absolute
 	// thresholds against PreBoostScore.
 	FAQScoreBoost float64
+	// LoadImage reads the image an image_vector hit shows. With it, a model
+	// that reads images scores those hits by their image; without it they
+	// are scored by their text like any other row.
+	LoadImage func(ctx context.Context, r *types.SearchResult) ([]byte, error)
+	// ImageKeepScore, when positive, keeps a pictorial image_vector hit a
+	// text reranker rejected if its VectorScore reaches this, at most
+	// maxKeptImages of them, after the ranked results and marked with
+	// types.MetadataKeptBy. A text reranker cannot judge what a caption leaves
+	// out; the vector can. Callers pass the text vector threshold or more.
+	// Kept results ride outside TopK; see types.MetadataKeptBy.
+	ImageKeepScore float64
 }
 
 // Result is the outcome of a rerank run.
@@ -111,10 +122,12 @@ func Rerank(
 		},
 	}
 
-	keep := topByScore(results, opts.MaxCandidates)
+	var scoredAsImage map[int]bool
+	defer func() { recordSelection(ctx, results, res, opts, scoredAsImage) }()
+
 	candidateIdx := make([]int, 0, len(results))
 	for i, r := range results {
-		if r == nil || (keep != nil && !keep[i]) {
+		if r == nil {
 			continue
 		}
 		passage := ModelPassage(ctx, r)
@@ -125,6 +138,22 @@ func Rerank(
 		res.Candidates = append(res.Candidates, r)
 		res.Passages = append(res.Passages, passage)
 	}
+	// Empty passages cannot be scored and must not consume the model budget.
+	if keep := topByScore(res.Candidates, opts.MaxCandidates); keep != nil {
+		n := 0
+		for i, candidate := range res.Candidates {
+			if !keep[i] {
+				continue
+			}
+			res.Candidates[n] = candidate
+			res.Passages[n] = res.Passages[i]
+			candidateIdx[n] = candidateIdx[i]
+			n++
+		}
+		res.Candidates = res.Candidates[:n]
+		res.Passages = res.Passages[:n]
+		candidateIdx = candidateIdx[:n]
+	}
 	res.Diagnostics.CandidateCount = len(res.Candidates)
 	if len(res.Candidates) == 0 {
 		res.Diagnostics.Outcome = types.RerankOutcomeNoCandidates
@@ -132,7 +161,9 @@ func Rerank(
 	}
 	fitPassages(ctx, res.Passages, rerank.MaxPassageRunes(model, query))
 
-	scores, err := model.Rerank(ctx, query, res.Passages)
+	imagePositions, images := imageCandidates(ctx, model, res.Candidates, opts)
+	scores, scoredAsImage, err := scoreCandidates(ctx, model, query, res.Passages, imagePositions, images)
+	res.Diagnostics.ImagesScored = len(scoredAsImage)
 	if err != nil {
 		logger.Warnf(ctx, "[Rerank] Model call failed, keeping retrieval order: %v", err)
 		res.Diagnostics.Outcome = types.RerankOutcomeModelError
@@ -201,6 +232,13 @@ func Rerank(
 		res.Results = append(res.Results, res.Scored[p])
 		res.Indices = append(res.Indices, sortedIdx[p])
 	}
+	for _, k := range keptImages(ctx, res.Candidates, valid, passing, scoredAsImage, opts) {
+		kept := scoredCopy(res.Candidates[k.Index], k.RelevanceScore, opts.FAQScoreBoost)
+		kept.Metadata[types.MetadataKeptBy] = types.KeptByImageVector
+		res.Results = append(res.Results, kept)
+		res.Indices = append(res.Indices, candidateIdx[k.Index])
+		res.Diagnostics.ImagesKept++
+	}
 	res.Diagnostics.ResultCount = len(res.Results)
 
 	logger.Infof(ctx, "[Rerank] %d candidates -> %d results, outcome=%s threshold=%.3f effective=%.3f top=%.4f",
@@ -250,9 +288,25 @@ func fitPassages(ctx context.Context, passages []string, limit int) {
 	}
 	trimmed := 0
 	for i, p := range passages {
-		if utf8.RuneCountInString(p) > limit {
-			passages[i] = string([]rune(p)[:limit])
+		if len(p) <= limit {
+			continue
+		}
+		remaining := limit
+		for offset := range p {
+			if remaining > 0 {
+				remaining--
+				continue
+			}
+			prefix := p[:offset]
+			if utf8.ValidString(prefix) {
+				// Own the prefix so a short passage does not retain a large OCR buffer.
+				passages[i] = strings.Clone(prefix)
+			} else {
+				// Keep the existing per-byte replacement of invalid UTF-8.
+				passages[i] = string([]rune(prefix))
+			}
 			trimmed++
+			break
 		}
 	}
 	if trimmed > 0 {

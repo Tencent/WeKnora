@@ -270,7 +270,7 @@ func (s *ChunkExtractService) Handle(ctx context.Context, t *asynq.Task) error {
 		// payload field; legacy in-flight tasks without it are skipped.
 		finalizeSubtaskDetached(ctx, s.knowledgeRepo, p.KnowledgeID,
 			fmt.Sprintf("graph_chunk[%d]", p.ChunkIndex),
-			handleErr, false, isFinalAsynqAttempt(ctx))
+			handleErr, false, isFinalAsynqAttempt(ctx), p.Attempt)
 		if gSpan == nil {
 			return
 		}
@@ -355,6 +355,14 @@ func (s *ChunkExtractService) Handle(ctx context.Context, t *asynq.Task) error {
 	}
 	extractor := chatpipeline.NewExtractor(chatModel, template)
 	graph, err := extractor.Extract(ctx, chunk.Content)
+	if errors.Is(err, chatpipeline.ErrModelDeclined) {
+		// The model answered in prose (e.g. declined a table-of-contents
+		// chunk). Replaying the same input cannot help, so finish the task
+		// instead of letting asynq retry it (issue #3600).
+		logger.Warnf(ctx, "graph extraction skipped for chunk %s: %v", p.ChunkID, err)
+		graphOut["skipped"] = "model_declined"
+		return nil
+	}
 	if err != nil {
 		handleErr = err
 		return err

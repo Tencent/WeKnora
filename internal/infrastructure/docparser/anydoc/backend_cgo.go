@@ -3,8 +3,8 @@
 package anydoc
 
 import (
+	"errors"
 	"fmt"
-	"mime"
 	"strings"
 
 	upstream "github.com/firecrawl/anydoc/go"
@@ -14,11 +14,31 @@ import (
 // (vendored under third_party/anydoc-go until they are published as a module).
 // Conversion runs in-process: no subprocess, no HTTP hop, no Python.
 
+// *ConvertError must keep implementing resourceLimiter so Convert can classify
+// a parser budget failure without this file's build tag.
+var _ resourceLimiter = (*upstream.ConvertError)(nil)
+
 func backendAvailable() bool { return true }
 
 func backendUnavailableReason() string { return "" }
 
 func backendVersion() string { return upstream.Version }
+
+func backendPDFInvalidStructure(err error) (malformed, typed bool) {
+	var convertErr *upstream.ConvertError
+	if !errors.As(err, &convertErr) {
+		return false, false
+	}
+	return convertErr != nil && convertErr.Kind == "malformed", true
+}
+
+func markEncrypted(err error) error {
+	var convertErr *upstream.ConvertError
+	if errors.As(err, &convertErr) && convertErr != nil && convertErr.Kind == "encrypted" {
+		return fmt.Errorf("%w: %w", ErrEncrypted, err)
+	}
+	return err
+}
 
 func backendConvert(data []byte, opts Options) (*Result, error) {
 	format, err := upstreamFormat(opts.Format)
@@ -29,7 +49,7 @@ func backendConvert(data []byte, opts Options) (*Result, error) {
 	if !opts.WithAssets {
 		markdown, err := upstream.ToMarkdownBytes(data, format)
 		if err != nil {
-			return nil, fmt.Errorf("anydoc: markdown conversion failed: %w", err)
+			return nil, fmt.Errorf("anydoc: markdown conversion failed: %w", markEncrypted(err))
 		}
 		return &Result{Markdown: markdown}, nil
 	}
@@ -41,7 +61,7 @@ func backendConvert(data []byte, opts Options) (*Result, error) {
 	if err != nil {
 		markdown, mdErr := upstream.ToMarkdownBytes(data, format)
 		if mdErr != nil {
-			return nil, fmt.Errorf("anydoc: markdown conversion failed: %w", mdErr)
+			return nil, fmt.Errorf("anydoc: markdown conversion failed: %w", markEncrypted(mdErr))
 		}
 		return &Result{
 			Markdown:    markdown,
@@ -183,6 +203,22 @@ func inlineText(inlines []upstream.Inline) string {
 	return strings.TrimSpace(text.String())
 }
 
+// extensionFor returns the extension that the Markdown link for an embedded
+// image carries.
+//
+// This table is one half of a contract with the Rust serializer. The link it
+// writes (`images/image-N<ext>`, see third_party/anydoc-go/src/asset_links.rs)
+// has to equal the ImageRef.OriginalRef built from this name, because
+// ImageResolver looks the link up in a map keyed by that exact string. The
+// media types and extensions below must therefore match `extension_for` in
+// asset_links.rs exactly.
+//
+// It is deliberately a pure table. Asking the platform MIME registry made the
+// answer depend on the host's /etc/mime.types, which is how EMF/WMF ended up
+// as ".emf"/".wmf" here and ".bin" on the Rust side: the link never matched
+// the ref and the image bytes were never stored. Unknown types fall back to
+// ".bin" on both sides, so downstream storage never writes an extension-less
+// blob.
 func extensionFor(mediaType string) string {
 	switch strings.ToLower(strings.TrimSpace(mediaType)) {
 	case "image/jpeg", "image/jpg":
@@ -199,12 +235,10 @@ func extensionFor(mediaType string) string {
 		return ".tiff"
 	case "image/svg+xml":
 		return ".svg"
-	}
-	// Anything else (EMF/WMF drawings, unknown object payloads) keeps
-	// whatever extension the media type registry knows, and .bin otherwise,
-	// so downstream storage never writes an extension-less blob.
-	if exts, err := mime.ExtensionsByType(mediaType); err == nil && len(exts) > 0 {
-		return exts[0]
+	case "image/emf":
+		return ".emf"
+	case "image/wmf":
+		return ".wmf"
 	}
 	return ".bin"
 }
