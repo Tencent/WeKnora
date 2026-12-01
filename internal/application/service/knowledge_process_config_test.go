@@ -221,6 +221,18 @@ func TestApplyParserRuleOverrides_XLSXPercentTriState(t *testing.T) {
 
 func boolPtrForPercent(value bool) *bool { return &value }
 
+func TestApplyParserRuleOverrides_PercentDoesNotSwitchOtherEngines(t *testing.T) {
+	config := types.ChunkingConfig{ParserEngineRules: []types.ParserEngineRule{{
+		FileTypes: []string{"xlsx"}, Engine: "anydoc", XLSXPercentAsText: boolPtrForPercent(true),
+	}}}
+	overrides := map[string]string{}
+	applyParserRuleOverrides(overrides, config, "xlsx")
+	require.NotContains(t, overrides, xlsxPercentAsTextOverride)
+	config.ParserEngineRules[0].Engine = "builtin"
+	applyParserRuleOverrides(overrides, config, "docx")
+	require.NotContains(t, overrides, xlsxPercentAsTextOverride)
+}
+
 func TestApplyParserRuleOverrides_DefaultsBuiltinExcelHeaderToTrue(t *testing.T) {
 	t.Parallel()
 

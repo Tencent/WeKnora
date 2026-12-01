@@ -17,6 +17,8 @@ PARSER_TESTS = [
     "test_mhtml_charset", "test_markdown_image_fences", "test_markdown_image_titles",
     "test_mhtml_implicit_root", "test_markdown_inline_images", "test_markdown_table_util",
     "test_html_parser", "test_mhtml_parser",
+    "test_upstream_v091_percent_formats", "test_excel_readonly_merges",
+    "test_excel_protected", "test_xlsx_styles_repair",
 ]
 
 
@@ -26,6 +28,7 @@ def main():
     parser.add_argument("--python", default="python")
     parser.add_argument("--go", default="go")
     parser.add_argument("--baseline", help="Immutable baseline commit; expected failures are retained as FAIL")
+    parser.add_argument("--output-tag", help="Keep a named receipt without replacing earlier batch evidence")
     args = parser.parse_args()
     if args.suite == "parsers":
         command = [args.python, "-m", "unittest", "-v", *["docreader.tests." + t for t in PARSER_TESTS]]
@@ -85,7 +88,9 @@ def main():
         paths = list((ROOT / "internal/application/service" / ("metric" if args.suite == "metric" else "")).glob("*.go"))
     receipt["source_sha256"] = {p.relative_to(ROOT).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}
     OUT.mkdir(parents=True, exist_ok=True)
-    suffix = "baseline" if args.baseline else "candidate"
+    suffix = args.output_tag or ("baseline" if args.baseline else "candidate")
+    if not suffix or any(char not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_" for char in suffix):
+        parser.error("output-tag must contain only letters, digits, hyphens or underscores")
     destination = OUT / f"{args.suite}-{suffix}.json"
     destination.write_text(json.dumps(receipt, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({"receipt": str(destination), "status": receipt["status"], "exit_code": result.returncode}))
