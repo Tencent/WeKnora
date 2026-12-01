@@ -10,6 +10,7 @@ const emit = defineEmits<{
   cancel: [id: string]
   retry: [id: string]
   open: [item: UploadItem]
+  reparse: [id: string]
 }>()
 
 const { t } = useI18n()
@@ -25,12 +26,13 @@ type RowAction = 'cancel' | 'retry' | 'open'
 const action = computed<RowAction | null>(() => {
   const { item } = props
   switch (phase.value) {
-    case 'waiting':
+    case 'queued':
     case 'uploading':
       return 'cancel'
     case 'saving':
       return null
-    case 'failed':
+    case 'upload_failed':
+    case 'parse_failed':
     case 'cancelled':
       if (item.transfer === 'failed' || item.transfer === 'cancelled') return 'retry'
       return item.knowledgeId && item.parseStatus !== 'deleted' ? 'open' : null
@@ -47,27 +49,30 @@ const actionMeta: Record<RowAction, { icon: string; label: string }> = {
 
 /** Failure reason, shown after the phase label and in full on hover. */
 const reason = computed(() => {
-  if (phase.value !== 'failed') return ''
-  return (props.item.transfer === 'failed' ? props.item.error : props.item.parseError) || ''
+  if (!['upload_failed', 'parse_failed', 'skipped'].includes(phase.value)) return props.item.statusError || ''
+  return (props.item.transfer === 'failed' || props.item.transfer === 'skipped' ? props.item.error : props.item.parseError) || ''
 })
 
 const meta = computed(() => {
   const { item } = props
   switch (phase.value) {
-    case 'waiting':
+    case 'queued':
       return `${t('uploadTasks.phaseWaiting')} · ${bytes(item.size)}`
     case 'uploading':
-      return `${bytes(item.loaded)} / ${bytes(item.size)}`
+      return `${Math.round(ratio.value * 100)}% · ${bytes(item.loaded)} / ${bytes(item.size)}`
     case 'saving':
       return t('uploadTasks.phaseSaving')
     case 'parsing':
       return t(item.parseStatus === 'processing' ? 'uploadTasks.phaseParsing' : 'uploadTasks.phasePending')
     case 'ready':
       return t(item.parseStatus === 'finalizing' ? 'uploadTasks.phaseFinalizing' : 'uploadTasks.phaseReady')
-    case 'failed': {
+    case 'upload_failed':
+    case 'parse_failed': {
       const label = t(item.transfer === 'failed' ? 'uploadTasks.phaseUploadFailed' : 'uploadTasks.phaseParseFailed')
       return reason.value ? `${label} · ${reason.value}` : label
     }
+    case 'skipped':
+      return `预检跳过 · ${bytes(item.size)} · ${item.error || ''}`
     case 'duplicate':
       return t('uploadTasks.phaseDuplicate')
     case 'cancelled':
@@ -102,14 +107,18 @@ const handleRowClick = () => {
         <span v-if="folder" class="row-name-folder">{{ folder }}</span>
       </span>
       <span class="row-meta" :title="reason || undefined">{{ meta }}</span>
+      <span v-if="(phase === 'upload_failed' || phase === 'parse_failed') && (item.httpStatus || item.businessCode || item.requestId)" class="row-meta row-diagnostics">HTTP {{ item.httpStatus ?? '—' }} · Code {{ item.businessCode ?? '—' }} · Request ID {{ item.requestId || '—' }}</span>
+      <span v-if="item.statusError" class="row-meta">{{ item.statusError }}</span>
+      <span v-if="item.retryError" class="row-meta">{{ item.retryError }}</span>
+      <button v-if="phase === 'parse_failed'" type="button" class="reparse-action" @click.stop="emit('reparse', item.id)">重新解析</button>
     </span>
     <span class="row-end">
       <span class="row-status" :class="{ 'has-action': !!action }" aria-hidden="true">
         <ProgressRing v-if="phase === 'uploading'" :value="ratio" :size="20" :stroke="2.5" />
-        <t-icon v-else-if="phase === 'waiting'" name="time" />
+        <t-icon v-else-if="phase === 'queued'" name="time" />
         <t-icon v-else-if="phase === 'saving' || phase === 'parsing'" name="loading" class="row-spin" />
         <t-icon v-else-if="phase === 'ready'" name="check-circle-filled" />
-        <t-icon v-else-if="phase === 'failed'" name="error-circle-filled" />
+        <t-icon v-else-if="phase === 'upload_failed' || phase === 'parse_failed'" name="error-circle-filled" />
         <t-icon v-else-if="phase === 'duplicate'" name="info-circle-filled" />
         <t-icon v-else name="minus-circle" />
       </span>
@@ -202,7 +211,8 @@ const handleRowClick = () => {
   font-variant-numeric: tabular-nums;
   line-height: 18px;
 
-  .is-failed & {
+  .is-upload_failed &,
+  .is-parse_failed & {
     color: var(--td-error-color);
   }
 
@@ -211,6 +221,10 @@ const handleRowClick = () => {
   }
 }
 
+.is-skipped .row-meta, .is-upload_failed .row-meta, .is-parse_failed .row-meta, .row-diagnostics {
+  white-space: normal; overflow-wrap: anywhere;
+}
+.reparse-action { align-self: flex-start; border: 0; color: var(--td-brand-color); background: transparent; cursor: pointer; }
 .row-end {
   display: grid;
   flex-shrink: 0;
@@ -226,6 +240,8 @@ const handleRowClick = () => {
 .row-status {
   display: grid;
   place-items: center;
+  // Transparent status SVGs must not cover the action sharing this grid cell.
+  pointer-events: none;
   color: var(--td-text-color-placeholder);
   font-size: var(--app-text-xl);
 
@@ -236,7 +252,8 @@ const handleRowClick = () => {
     color: var(--td-brand-color);
   }
 
-  .is-failed & {
+  .is-upload_failed &,
+  .is-parse_failed & {
     color: var(--td-error-color);
   }
 
@@ -250,6 +267,8 @@ const handleRowClick = () => {
 }
 
 .row-action {
+  position: relative;
+  z-index: 1;
   display: grid;
   place-items: center;
   width: 28px;

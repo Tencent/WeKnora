@@ -1,0 +1,61 @@
+{
+  "policy": "unused by all containers; older than 14 days; keep 3 recent images per active repository; retain rollback/build/runtime/current images",
+  "candidates": [
+    {
+      "Id": "sha256:067a0cfa34dcb9ecca9af45b0b52b989cb7e84c318f982655fb641fb3ee74dd6",
+      "RepoTags": [
+        "knowhub-elog-snapshot/app:3d365c730200b0a455439691026d8c6abc19b116-test"
+      ],
+      "Size": 13648608349,
+      "Created": 1794615956
+    },
+    {
+      "Id": "sha256:546925955391ed69b5e65f26aa3add99205ed2990edc130dd7cb71280f24bd51",
+      "RepoTags": [
+        "knowhub-elog-snapshot/app:f9c74179dbb007ec91c8d16781a089fa67efcd9a-test"
+      ],
+      "Size": 13648608349,
+      "Created": 1794611826
+    },
+    {
+      "Id": "sha256:cbba0006e9b372284dca7996075db75976e48afac2c90a2ce0eb7095b1a9803a",
+      "RepoTags": [
+        "knowhub-source-setup/app:66b921d43f03d99fb3796dd46da85a690ce93f06-test"
+      ],
+      "Size": 13670583683,
+      "Created": 1794297989
+    },
+    {
+      "Id": "sha256:d0170c83172f3fe221c6ff99d55aaf9fc36fa2d000dc09cdb975e99f85fdc5a8",
+      "RepoTags": [
+        "knowhub-catalog-deletion/app:ae994919429d463324a20d2a4cdbeb42804657f9-test3045"
+      ],
+      "Size": 9422994393,
+      "Created": 1794216163
+    },
+    {
+      "Id": "sha256:ccdc0ea45c1f4e576f6fc57f1ed14df1023a8c426274ef6c03c6c15f90422b7e",
+      "RepoTags": [
+        "knowhub-catalog-deletion/frontend:ae994919429d463324a20d2a4cdbeb42804657f9"
+      ],
+      "Size": 105023037,
+      "Created": 1794215988
+    },
+    {
+      "Id": "sha256:eb9646d7c331374c4f151414df300b33df59cc69344c31c4aa8ced7a13f6b819",
+      "RepoTags": [
+        "knowhub-catalog-deletion/app:ae994919429d463324a20d2a4cdbeb42804657f9"
+      ],
+      "Size": 9423217776,
+      "Created": 1794215985
+    },
+    {
+      "Id": "sha256:606f579b6deeeaf80f06107d34af90c3f2d49ff1bb9ce683d4c58b8fa2dfd86c",
+      "RepoTags": [
+        "knowhub-mcp-access/frontend:c969e95e95c0"
+      ],
+      "Size": 211779049,
+      "Created": 1793263716
+    }
+  ]
+}

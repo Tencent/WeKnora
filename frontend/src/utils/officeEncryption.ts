@@ -296,10 +296,11 @@ export async function assertOfficeUploadable(file: File): Promise<void> {
 export async function preflightOfficeFiles(files: File[]) {
   const accepted: File[] = [], rejected: File[] = []
   const messages = new Set<string>()
+  const rejectedDetails: { file: File; reason: 'office_encrypted' | 'drm'; message: string }[] = []
   for (const file of files) {
     const state = await inspectOffice(file)
-    if (state === 'encrypted' || state === 'drm') { rejected.push(file); messages.add(officeRestrictionMessage(state)) }
+    if (state === 'encrypted' || state === 'drm') { rejected.push(file); messages.add(officeRestrictionMessage(state)); rejectedDetails.push({ file, reason: state === 'drm' ? 'drm' : 'office_encrypted', message: officeRestrictionMessage(state) }) }
     else accepted.push(file)
   }
-  return { accepted, rejected, rejectionMessage: [...messages].join(' ') }
+  return { accepted, rejected, rejectedDetails, rejectionMessage: [...messages].join(' ') }
 }
