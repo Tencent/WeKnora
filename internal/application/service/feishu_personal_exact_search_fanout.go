@@ -6,6 +6,7 @@ import (
 	"sort"
 
 	"github.com/Tencent/WeKnora/internal/application/access"
+	"github.com/Tencent/WeKnora/internal/searchutil"
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
@@ -124,12 +125,19 @@ func (s *knowledgeBaseService) exactRecoveryHybridSearch(
 			return true, nil, err
 		}
 	}
-	return true, mergeExactPublishedSearchResults(combined, params.MatchCount), nil
+	return true, mergeExactPublishedSearchResultsSelected(combined, params.MatchCount, searchSelection(params)), nil
 }
 
-func mergeExactPublishedSearchResults(combined []*types.SearchResult, limit int) []*types.SearchResult {
+func mergeExactPublishedSearchResultsSelected(
+	combined []*types.SearchResult, limit int, selection searchResultSelection,
+) []*types.SearchResult {
 	limit = normalizedMatchCount(limit)
 	sort.SliceStable(combined, func(i, j int) bool { return combined[i].Score > combined[j].Score })
+	if selection == aggregateParentSlots {
+		combined = searchutil.CollapseParentSlots(combined)
+	} else if selection == diverseParentCandidates {
+		combined = searchutil.DiversifyParentCandidates(combined)
+	}
 	out := make([]*types.SearchResult, 0, min(len(combined), limit))
 	seen := make(map[string]bool)
 	for _, result := range combined {
@@ -230,5 +238,5 @@ func (s *knowledgeBaseService) exactPublishedMultiKBSearch(
 			}
 		}
 	}
-	return true, mergeExactPublishedSearchResults(combined, params.MatchCount), nil
+	return true, mergeExactPublishedSearchResultsSelected(combined, params.MatchCount, searchSelection(params)), nil
 }

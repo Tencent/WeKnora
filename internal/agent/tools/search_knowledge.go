@@ -674,7 +674,9 @@ func (t *SearchKnowledgeTool) concurrentSearchByTargets(
 						// extra rows that were never retrieved, tripling the
 						// rerank input; read_document(cN, context=k) serves
 						// surrounding text on demand.
-						SkipContextEnrichment: true,
+						SkipContextEnrichment:     true,
+						ParentSlotAggregation:     new(bool),
+						DiversifyParentCandidates: usedMode != SearchModeKeyword && t.patternFilter == nil,
 					})
 					if err != nil {
 						logger.Warnf(ctx, "[Tool][SearchKnowledge] Combined search failed for KBs %v: %v",
@@ -709,7 +711,9 @@ func (t *SearchKnowledgeTool) concurrentSearchByTargets(
 						// extra rows that were never retrieved, tripling the
 						// rerank input; read_document(cN, context=k) serves
 						// surrounding text on demand.
-						SkipContextEnrichment: true,
+						SkipContextEnrichment:     true,
+						ParentSlotAggregation:     new(bool),
+						DiversifyParentCandidates: usedMode != SearchModeKeyword && t.patternFilter == nil,
 					})
 					if err != nil {
 						logger.Warnf(ctx, "[Tool][SearchKnowledge] Failed to search KB %s: %v", st.KnowledgeBaseID, err)
@@ -760,6 +764,7 @@ func (t *SearchKnowledgeTool) rerankResults(
 		Threshold:        threshold,
 		FallbackMinScore: reranking.FallbackMinScore(t.searchTargets.HasRecallThresholdOverride()),
 		MaxCandidates:    reranking.DefaultMaxCandidates,
+		DiversifyParents: !orderOnly && t.patternFilter == nil,
 	})
 	if res.Diagnostics.Outcome == types.RerankOutcomeModelError {
 		logger.Warnf(ctx, "[Tool][SearchKnowledge] Rerank model failed, using raw retrieval results: %s",

@@ -119,6 +119,7 @@ func (p *PluginRerank) OnEvent(ctx context.Context,
 	// children here can erase other parents before FILTER_TOP_K sees them.
 	if chatManage.ParentSlotAggregation {
 		opts.TopK = 0
+		opts.DiversifyParents = true
 	}
 	res := reranking.Rerank(ctx, rerankModel, chatManage.RewriteQuery, chatManage.SearchResult, opts)
 	if _, err := types.CheckExactPublishedDocumentRead(ctx); err != nil {

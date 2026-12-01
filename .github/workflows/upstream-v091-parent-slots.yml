@@ -4,9 +4,11 @@ on:
   pull_request:
     paths:
       - internal/searchutil/parent_slots*.go
+      - internal/reranking/**
       - internal/agent/tools/search_knowledge*.go
       - internal/application/service/chat_pipeline/**
       - internal/application/service/knowledgebase_search_postgres_test.go
+      - internal/application/service/knowledgebase_parent_slots_test.go
       - internal/handler/session/**
       - .github/workflows/upstream-v091-parent-slots.yml
 
@@ -44,6 +46,6 @@ jobs:
       - name: Validate parent slots, source provenance, fallback and request compatibility
         run: >-
           go test -race -p 2 -count=1 -v
-          ./internal/searchutil ./internal/application/service/chat_pipeline
+          ./internal/searchutil ./internal/reranking ./internal/application/service/chat_pipeline
           ./internal/application/service ./internal/agent/tools ./internal/handler/session
-          -run 'CollapseParentSlots|ParentSlots|ParentSlot|UpstreamV091PostgresRetrievalEligibility'
+          -run 'ParentSlot|ParentDiversity|SearchParentPool|UpstreamV091PostgresRetrievalEligibility'

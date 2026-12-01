@@ -8,7 +8,6 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/application/repository"
 	pgretriever "github.com/Tencent/WeKnora/internal/application/repository/retriever/postgres"
-	"github.com/Tencent/WeKnora/internal/searchutil"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/stretchr/testify/require"
 	"gorm.io/driver/postgres"
@@ -139,7 +138,8 @@ func TestUpstreamV091PostgresRetrievalEligibility(t *testing.T) {
 			require.Len(t, rows, 3)
 			require.Equal(t, rows[0].ParentChunkID, rows[1].ParentChunkID,
 				"baseline top-2 spends both slots on one parent")
-			grouped := searchutil.CollapseParentSlots(rows)
+			grouped, err := search.processSearchResultsSelected(ctx, pool, 2, true, nil, aggregateParentSlots)
+			require.NoError(t, err)
 			require.Len(t, grouped, 2)
 			require.Equal(t, "slot-a", grouped[0].ID)
 			require.Equal(t, "slot-c", grouped[1].ID)
