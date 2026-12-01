@@ -6,6 +6,7 @@ import { MessagePlugin, NotifyPlugin } from 'tdesign-vue-next'
 import ProtectedResourcePreview from '@/components/ProtectedResourcePreview.vue'
 import ManualKnowledgeEditor from '@/components/manual-knowledge-editor.vue'
 import UploadConfirmHost from '@/components/UploadConfirmHost.vue'
+import UploadTasksPanel from '@/components/upload-tasks/UploadTasksPanel.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useNotificationsStore } from '@/stores/notifications'
 import { useSettingsStore } from '@/stores/settings'
@@ -312,6 +313,7 @@ onUnmounted(() => {
       <ManualKnowledgeEditor />
       <ProtectedResourcePreview />
       <UploadConfirmHost />
+      <UploadTasksPanel v-if="authStore.isLoggedIn" />
     </div>
   </t-config-provider>
 </template>
