@@ -1500,7 +1500,7 @@ func (s *DataSourceService) applyFetchedItem(
 			if local == "source_snapshot_changed" {
 				message = "Document changed during verification; progress retained for the next sync"
 			}
-			var sourceFence *repository.LegacyFenceError
+			var sourceFence *apprepo.LegacyFenceError
 			if local == "source_verification_unavailable" && errors.As(err, &sourceFence) &&
 				sourceFence.Reason == "latest_source_baseline_expired" {
 				message = "Source verification exceeded its freshness window; " +
