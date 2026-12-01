@@ -1,0 +1,76 @@
+name: Upload reliability backend
+
+on:
+  pull_request:
+    paths:
+      - internal/application/service/knowledge_create.go
+      - internal/application/service/knowledge_create_test.go
+      - internal/application/service/ordinary_task_read_test.go
+      - .github/workflows/upload-reliability-backend.yml
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  parser-retry:
+    name: Upload parser retries and acceptance binary
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ${{ runner.temp }}/upload-go-mod
+            ${{ runner.temp }}/upload-go-build
+          key: upload-bookworm-go126-${{ hashFiles('go.sum') }}
+
+      # Match the Debian runtime's libc. This acceptance binary uses the
+      # standard Go build without the optional anydoc tag; live PDF tests
+      # explicitly select the existing Python builtin parser.
+      - name: Test retry epochs and build isolated acceptance backend
+        shell: bash
+        run: |
+          mkdir -p acceptance-backend "$RUNNER_TEMP/upload-go-mod" "$RUNNER_TEMP/upload-go-build"
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/src" -w /src \
+            -v "$RUNNER_TEMP/upload-go-mod:/go/pkg/mod" \
+            -v "$RUNNER_TEMP/upload-go-build:/go-build" \
+            -e GOCACHE=/go-build -e CGO_ENABLED=1 \
+            -e COMMIT_ID="$GITHUB_SHA" \
+            -e BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            golang:1.26-bookworm bash -euc '
+              go test ./internal/application/service -run "TestCreateKnowledgeFromFile|TestOrdinaryUploadParserFailureRetriesKeepTheBoundEpoch" -count=1
+              make build-prod GO_BUILD_TAGS= BINARY_NAME=acceptance-backend/WeKnora
+            '
+
+      - name: Record binary provenance
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, subprocess
+          binary = pathlib.Path('acceptance-backend/WeKnora')
+          proof = {
+              'source_sha': os.environ['GITHUB_SHA'],
+              'source_tree': subprocess.check_output(['git', 'rev-parse', 'HEAD^{tree}'], text=True).strip(),
+              'binary_sha256': hashlib.sha256(binary.read_bytes()).hexdigest(),
+              'runtime': 'debian-bookworm-amd64',
+              'build_tags': [],
+              'intended_use': 'isolated_upload_acceptance',
+          }
+          pathlib.Path('acceptance-backend/provenance.json').write_text(json.dumps(proof, indent=2))
+          print(json.dumps(proof))
+          PY
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: upload-acceptance-backend-${{ github.sha }}
+          path: acceptance-backend/
+          if-no-files-found: error
+          retention-days: 14

@@ -3,6 +3,7 @@ package service
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"mime/multipart"
@@ -21,6 +22,7 @@ type createKnowledgeFileRepoStub struct {
 	createCalls      int
 	createErr        error
 	createdKnowledge *types.Knowledge
+	updatedKnowledge *types.Knowledge
 }
 
 func (r *createKnowledgeFileRepoStub) CheckKnowledgeExists(
@@ -37,6 +39,12 @@ func (r *createKnowledgeFileRepoStub) CreateKnowledge(ctx context.Context, knowl
 	copied := *knowledge
 	r.createdKnowledge = &copied
 	return r.createErr
+}
+
+func (r *createKnowledgeFileRepoStub) UpdateKnowledge(_ context.Context, knowledge *types.Knowledge) error {
+	copied := *knowledge
+	r.updatedKnowledge = &copied
+	return nil
 }
 
 // GetKnowledgeTags is invoked by setAndAttachKnowledgeTags after create even
@@ -117,6 +125,7 @@ func (s *createKnowledgeFileServiceStub) CopyFile(ctx context.Context, srcPath s
 
 type createKnowledgeTaskEnqueuerStub struct {
 	calls int
+	task  *asynq.Task
 }
 
 func (s *createKnowledgeTaskEnqueuerStub) Enqueue(
@@ -124,7 +133,49 @@ func (s *createKnowledgeTaskEnqueuerStub) Enqueue(
 	opts ...asynq.Option,
 ) (*asynq.TaskInfo, error) {
 	s.calls++
+	s.task = task
 	return &asynq.TaskInfo{ID: "task-1", Queue: "default"}, nil
+}
+
+func TestCreateKnowledgeFromFileBindsAttemptBeforeEnqueue(t *testing.T) {
+	tracker, _ := setupSpanTrackerTest(t)
+	queue := &createKnowledgeTaskEnqueuerStub{}
+	svc := &knowledgeService{
+		repo: &createKnowledgeFileRepoStub{}, fileSvc: &createKnowledgeFileServiceStub{}, task: queue,
+		kbService: &createKnowledgeFileKBServiceStub{kb: &types.KnowledgeBase{ID: "kb-1"}}, spanTracker: tracker,
+	}
+	row, err := svc.CreateKnowledgeFromFile(newCreateKnowledgeFileContext(), "kb-1",
+		newMultipartFileHeader(t, "broken.pdf", "%PDF invalid"), nil, nil, "", nil, types.ChannelWeb, nil)
+	require.NoError(t, err)
+	require.NotNil(t, row)
+	require.NotNil(t, queue.task)
+	var payload types.DocumentProcessPayload
+	require.NoError(t, json.Unmarshal(queue.task.Payload(), &payload))
+	require.Equal(t, 1, payload.Attempt, "automatic retries must retain the initial parse epoch")
+	require.Equal(t, payload.Attempt, tracker.LatestAttempt(context.Background(), row.ID))
+	require.Equal(t, row.FilePath, payload.FilePath)
+}
+
+type uploadAttemptErrorTracker struct{ SpanTracker }
+
+func (uploadAttemptErrorTracker) OpenAttempt(context.Context, string, string) (*Span, int, error) {
+	return nil, 0, errors.New("trace persistence unavailable")
+}
+
+func TestCreateKnowledgeFromFileDoesNotQueueAnUnboundAttemptAfterTraceFailure(t *testing.T) {
+	repo, files, queue := &createKnowledgeFileRepoStub{}, &createKnowledgeFileServiceStub{}, &createKnowledgeTaskEnqueuerStub{}
+	svc := &knowledgeService{
+		repo: repo, fileSvc: files, task: queue, spanTracker: uploadAttemptErrorTracker{},
+		kbService: &createKnowledgeFileKBServiceStub{kb: &types.KnowledgeBase{ID: "kb-1"}},
+	}
+	row, err := svc.CreateKnowledgeFromFile(newCreateKnowledgeFileContext(), "kb-1",
+		newMultipartFileHeader(t, "doc.txt", "saved original"), nil, nil, "", nil, types.ChannelWeb, nil)
+	require.NoError(t, err)
+	require.Equal(t, types.ParseStatusFailed, row.ParseStatus)
+	require.Equal(t, row.ParseStatus, repo.updatedKnowledge.ParseStatus)
+	require.NotEmpty(t, row.ErrorMessage)
+	require.Zero(t, queue.calls)
+	require.Zero(t, files.deleteCalls, "the successfully uploaded original must remain available")
 }
 
 func TestCreateKnowledgeFromFileUnsupportedWPSNeverPersistsOrEnqueues(t *testing.T) {
