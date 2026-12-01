@@ -735,12 +735,15 @@ func BuildContainer(container *dig.Container) *dig.Container {
 		}
 	}))
 	must(container.Invoke(func(
-		sessions *session.Handler, mcp *handler.MCPServiceHandler,
+		cfg *config.Config, sessions *session.Handler, mcp *handler.MCPServiceHandler,
 		broker *hitl.Broker, runs *service.SuspendedRunService, rewind *service.SessionRewindService,
 		collaboration *service.AgentCollaboration, automations *service.AutomationService,
 		sessionService interfaces.SessionService,
 		messages *handler.MessageHandler, gate *approval.Gate, streams interfaces.StreamManager,
 	) {
+		if !cfg.ChatEnabled() {
+			return
+		}
 		rewind.SetSuspendedRuns(runs)
 		sessions.SetSuspendedRuns(broker, runs)
 		sessions.SetCollaborationStopper(collaboration.Stop)
@@ -2071,7 +2074,10 @@ func registerWebSearchProviders(registry *infra_web_search.Registry) {
 // registerIMService registers adapter factories, loads enabled channels, and
 // wires the process-lifetime shutdown hook. Each platform's factory lives in
 // its own subpackage to keep this file focused on wiring.
-func registerIMService(imService *imPkg.Service, cleaner interfaces.ResourceCleaner) {
+func registerIMService(cfg *config.Config, imService *imPkg.Service, cleaner interfaces.ResourceCleaner) {
+	if !cfg.ChatEnabled() {
+		return
+	}
 	imService.RegisterAdapterFactory("wecom", wecom.NewFactory())
 	imService.RegisterAdapterFactory("feishu", feishu.NewFactory(feishu.RegionFeishu))
 	// Lark is Feishu's international cloud: same adapter, different host/tenant.
@@ -2236,7 +2242,10 @@ func startForkSnapshotReaper(reaper *service.ForkSnapshotReaper, cleaner interfa
 // startAgentPromptReaper takes over prompts whose owner stopped renewing its
 // lease and suspended prompts past their expiry, so a crash never leaves a
 // prompt or its run open forever.
-func startAgentPromptReaper(runs *service.SuspendedRunService, cleaner interfaces.ResourceCleaner) {
+func startAgentPromptReaper(cfg *config.Config, runs *service.SuspendedRunService, cleaner interfaces.ResourceCleaner) {
+	if !cfg.ChatEnabled() {
+		return
+	}
 	stop := make(chan struct{})
 	go func() {
 		ticker := time.NewTicker(time.Minute)

@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/gin-gonic/gin"
@@ -36,15 +37,15 @@ func (r *recordingEndpointRepo) TouchLastUsed(_ context.Context, id string) erro
 // middleware.MCPEndpointAuth so the transport, tool filter and call guard
 // can be exercised without a database.
 func newTestEngine(t *testing.T, ep *types.MCPEndpoint) *gin.Engine {
-	engine, _ := newTestEngineWithRepo(t, ep)
+	engine, _ := newTestEngineWithRepo(t, ep, nil)
 	return engine
 }
 
-func newTestEngineWithRepo(t *testing.T, ep *types.MCPEndpoint) (*gin.Engine, *recordingEndpointRepo) {
+func newTestEngineWithRepo(t *testing.T, ep *types.MCPEndpoint, cfg *config.Config) (*gin.Engine, *recordingEndpointRepo) {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	repo := &recordingEndpointRepo{touched: make(chan string, 8)}
-	srv := NewServer(nil, nil, nil, nil, nil, nil, nil, nil, nil, repo, nil, nil, nil, nil, nil, nil)
+	srv := NewServer(nil, nil, nil, nil, nil, nil, nil, nil, nil, repo, nil, cfg, nil, nil, nil, nil)
 	r := gin.New()
 	inject := func(c *gin.Context) {
 		if ep != nil {
@@ -116,6 +117,21 @@ func TestToolsListIsFilteredByEndpoint(t *testing.T) {
 	}
 }
 
+func TestKnowledgeOnlyMCPEndpointWithSavedChatGrant(t *testing.T) {
+	ep := &types.MCPEndpoint{ID: "ep", TenantID: 1, Enabled: true,
+		Tools: types.StringArray{types.MCPEndpointToolSearchKnowledge, types.MCPEndpointToolAsk, types.MCPEndpointToolWikiReadPage}}
+	r, _ := newTestEngineWithRepo(t, ep, &config.Config{KnowledgeOnly: true})
+	names := toolNames(t, rpc(t, r, "tools/list", map[string]any{}))
+	sort.Strings(names)
+	if len(names) != 2 || names[0] != types.MCPEndpointToolSearchKnowledge || names[1] != types.MCPEndpointToolWikiReadPage {
+		t.Fatalf("knowledge-only tools = %v", names)
+	}
+	resp := rpc(t, r, "tools/call", map[string]any{"name": types.MCPEndpointToolAsk, "arguments": map[string]any{"question": "hello"}})
+	if resp["error"] == nil || resp["result"] != nil {
+		t.Fatalf("unregistered chat tool returned %v", resp)
+	}
+}
+
 func TestToolsListEmptyWithoutEndpoint(t *testing.T) {
 	r := newTestEngine(t, nil)
 	if names := toolNames(t, rpc(t, r, "tools/list", map[string]any{})); len(names) != 0 {
@@ -167,7 +183,7 @@ func TestRateLimitPerEndpoint(t *testing.T) {
 		ID: "ep-1", TenantID: 1, Enabled: true, RateLimitPerMinute: 1,
 		Tools: types.StringArray{types.MCPEndpointToolReadDocument},
 	}
-	r, repo := newTestEngineWithRepo(t, ep)
+	r, repo := newTestEngineWithRepo(t, ep, nil)
 	call := func() string {
 		resp := rpc(t, r, "tools/call", map[string]any{
 			"name":      types.MCPEndpointToolReadDocument,

@@ -116,6 +116,7 @@ app:
     # Docker sandbox talks to a local Engine API (often docker.sock = host root).
     # Leave false unless this is a private single-node install that also mounts
     # the daemon socket or points at a remote tcp:// daemon with TLS.
+    WEKNORA_KNOWLEDGE_ONLY: "false"
     WEKNORA_SANDBOX_DOCKER_ENABLED: "false"
 
   # -- Additional environment variables

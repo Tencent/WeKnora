@@ -75,6 +75,7 @@ export function useCmdkSearch(options: {
   /** Debounce delay in ms. */
   debounceMs?: number
   /** 当前部署是否提供智能体路由；不提供时不发起预加载请求。 */
+  chatEnabled?: () => boolean
   agentsEnabled?: () => boolean
 }) {
   const debounceMs = options.debounceMs ?? 350
@@ -210,6 +211,7 @@ export function useCmdkSearch(options: {
   // cached (the sidebar already paginates them). Good enough for "jump to a
   // session I've seen recently" — not a substitute for message-content search.
   const sessionList = computed<CmdkSessionItem[]>(() => {
+    if (options.chatEnabled?.() === false) return []
     const chatMenu = (menuStore.menuArr as any[]).find((m: any) => m.path === 'creatChat')
     const children = (chatMenu?.children as any[]) || []
     return children.map((c: any) => ({
@@ -277,7 +279,7 @@ export function useCmdkSearch(options: {
             })
         : Promise.resolve([])
 
-    const messagesPromise = scoped
+    const messagesPromise = scoped || options.chatEnabled?.() === false
       ? Promise.resolve({ items: [], total: 0 })
       : searchMessages({ query: q, mode: 'hybrid', limit: 30 })
           .then((res: any) => {

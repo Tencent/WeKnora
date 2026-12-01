@@ -3,9 +3,11 @@ package handler
 import (
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/Tencent/WeKnora/internal/application/service"
+	"github.com/Tencent/WeKnora/internal/config"
 	apperrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -17,11 +19,12 @@ import (
 // MCPEndpointHandler manages the workspace's published MCP server endpoints.
 type MCPEndpointHandler struct {
 	svc interfaces.MCPEndpointService
+	cfg *config.Config
 }
 
 // NewMCPEndpointHandler creates the MCP endpoint management handler.
-func NewMCPEndpointHandler(svc interfaces.MCPEndpointService) *MCPEndpointHandler {
-	return &MCPEndpointHandler{svc: svc}
+func NewMCPEndpointHandler(svc interfaces.MCPEndpointService, cfg *config.Config) *MCPEndpointHandler {
+	return &MCPEndpointHandler{svc: svc, cfg: cfg}
 }
 
 type mcpEndpointRequest struct {
@@ -41,6 +44,14 @@ func stringValue(p *string) string {
 	return *p
 }
 
+func (h *MCPEndpointHandler) defaultTools() []string {
+	tools := types.DefaultMCPEndpointTools()
+	if !h.cfg.ChatEnabled() {
+		return slices.DeleteFunc(tools, types.IsMCPEndpointChatTool)
+	}
+	return tools
+}
+
 // ListToolCatalog returns the tools an endpoint can expose, grouped.
 //
 // @Summary      获取 MCP 端点工具目录
@@ -53,12 +64,17 @@ func stringValue(p *string) string {
 // @Router       /mcp-endpoints/tools [get]
 func (h *MCPEndpointHandler) ListToolCatalog(c *gin.Context) {
 	groups := types.MCPEndpointToolGroups()
+	tools := types.MCPEndpointToolCatalog()
+	if !h.cfg.ChatEnabled() {
+		groups = slices.DeleteFunc(groups, func(group types.MCPEndpointToolGroup) bool { return group == types.MCPEndpointToolGroupChat })
+		tools = slices.DeleteFunc(tools, func(tool types.MCPEndpointToolDefinition) bool { return tool.Group == types.MCPEndpointToolGroupChat })
+	}
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"data": gin.H{
 			"groups":        groups,
-			"tools":         types.MCPEndpointToolCatalog(),
-			"default_tools": types.DefaultMCPEndpointTools(),
+			"tools":         tools,
+			"default_tools": h.defaultTools(),
 		},
 	})
 }
@@ -87,7 +103,7 @@ func (h *MCPEndpointHandler) CreateMCPEndpoint(c *gin.Context) {
 	if req.Enabled != nil {
 		enabled = *req.Enabled
 	}
-	tools := types.DefaultMCPEndpointTools()
+	tools := h.defaultTools()
 	if req.Tools != nil {
 		tools = *req.Tools
 	}

@@ -100,6 +100,12 @@ func LookupMCPEndpointTool(name string) (MCPEndpointToolDefinition, bool) {
 	return MCPEndpointToolDefinition{}, false
 }
 
+// IsMCPEndpointChatTool reports whether a tool opens or continues an agent session.
+func IsMCPEndpointChatTool(name string) bool {
+	def, ok := LookupMCPEndpointTool(name)
+	return ok && def.Group == MCPEndpointToolGroupChat
+}
+
 // NormalizeMCPEndpointTools drops unknown and duplicate names and returns
 // the survivors in catalog order so the stored allowlist is canonical.
 func NormalizeMCPEndpointTools(in []string) []string {
