@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { fixtureApi, testAgent } from '../agent-editor/fixtures'
 
-async function setup(page: Page, options: { engineFailure?: boolean; parseFailure?: boolean; failOnce?: boolean; faults?: Record<string, number | 'offline' | 'duplicate'> } = {}) {
+async function setup(page: Page, options: { engineFailure?: boolean; parseFailure?: boolean; failOnce?: boolean; uploadGate?: Promise<void>; faults?: Record<string, number | 'offline' | 'duplicate'> } = {}) {
   const api = await fixtureApi(page)
   const kb = { id: 'local-kb', tenant_id: 1, creator_id: testAgent.creator_id, name: 'Upload acceptance KB', type: 'document', storage_backend_id: 'local', embedding_model_id: 'embedding', summary_model_id: 'local-chat-model', chunking_config: {}, indexing_strategy: {}, capabilities: { vector: true, keyword: true, wiki: false } }
   const doc = (name: string) => ({ id: name, knowledge_base_id: kb.id, file_name: name, title: name, file_type: 'txt', type: 'file', file_size: 100, folder_path: '', parse_status: 'completed', created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z', tags: [] })
@@ -19,6 +19,7 @@ async function setup(page: Page, options: { engineFailure?: boolean; parseFailur
     if (path.endsWith('/system/parser-engines')) return route.fulfill({ status: options.engineFailure ? 500 : 200, json: options.engineFailure ? { success: false } : { data: [{ Name: 'builtin', Available: true, FileTypes: ['txt'] }] } })
     if (path.endsWith('/knowledge/file') && request.method() === 'POST') {
       uploads++
+      if (options.uploadGate) await options.uploadGate
       const name = /filename="([^"]+)"/.exec(request.postData() || '')?.[1] || `upload-${uploads}.txt`
       // Delay the response after the real browser has sent the multipart body.
       await new Promise(resolve => setTimeout(resolve, 30))
@@ -180,4 +181,29 @@ test('removing a selected file keeps the original count and a cancelled audit ro
   await expect(page.locator('.upload-task-row.is-cancelled')).toHaveCount(1)
   await expect(page.getByTestId('upload-statistics')).toContainText('原始选择 2')
   expect(state.uploads).toBe(1)
+})
+
+test('active uploads and their history remain visible when navigating to the portal', async ({ page }) => {
+  let releaseUpload!: () => void
+  const uploadGate = new Promise<void>(resolve => { releaseUpload = resolve })
+  const state = await setup(page, { uploadGate })
+  const before = await page.evaluate(() => performance.timeOrigin)
+  try {
+    await select(page, files(1))
+    await confirm(page)
+    await expect(page.locator('.upload-task-row.is-uploading, .upload-task-row.is-saving')).toHaveCount(1)
+    await page.getByRole('button', { name: '首页', exact: true }).click()
+    await expect(page).toHaveURL(/\/portal(?:\?|$)/)
+    await expect(page.locator('.upload-tasks-panel')).toHaveCount(1)
+    await expect(page.locator('.upload-task-row.is-uploading, .upload-task-row.is-saving')).toHaveCount(1)
+    releaseUpload()
+    await expect(page.locator('.upload-task-row.is-ready')).toHaveCount(1, { timeout: 20000 })
+    await page.locator('.panel-header-actions button[aria-expanded]').click()
+    await expect(page.locator('.panel-body')).toHaveCount(0)
+    await page.locator('.panel-header-actions button[aria-expanded]').click()
+    await expect(page.locator('.upload-task-row.is-ready')).toHaveCount(1)
+    expect(await page.evaluate(() => performance.timeOrigin)).toBe(before)
+    expect(state.uploads).toBe(1)
+    expect(state.api.pageErrors).toEqual([])
+  } finally { releaseUpload() }
 })
