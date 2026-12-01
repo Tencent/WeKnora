@@ -318,23 +318,27 @@ const effectiveKBPermission = computed(() => orgStore.getKBPermission(kbId.value
 // the KB. The backend's RBAC middleware authorizes based on the active
 // tenant, not on creator_id, so a creator viewing their own KB from a
 // different tenant context will be 403'd on write. Otherwise: KB creator
-// (Contributor+) or tenant Admin+ in the home tenant.
+// (Contributor+) or tenant Admin+, or any Contributor+ in the same tenant
+// — the space edit role applies to every KB in the space, matching what
+// an org-shared editor can already do via the share grant (#4338).
+// A tenant Viewer still cannot edit.
 //
 // A resolved cross-tenant permission (org share or shared-agent visibility,
 // already capped server-side by effective = min(share, org_role, tenant_role))
 // outranks every local signal: without this priority rule a personal-workspace
 // admin browsing a read-only shared KB saw edit entries that only led to 403s
 // (#3098).
-//
-// hasRole('contributor') is intentionally NOT here — being a Contributor
-// in a tenant does not by itself grant edit on someone else's KB.
 const canEdit = computed(() => {
   const permission = effectiveKBPermission.value;
   if (permission) return permissionCanEditKB(permission);
   if (isViaShare.value) return orgStore.canEditKB(kbId.value, false);
   if (isOwner.value) return true;
   if (authStore.hasRole('admin')) return true;
-  return orgStore.canEditKB(kbId.value, false);
+  // Same-tenant Contributor+ (#4338). The canEditKB fallback is already
+  // covered by the isViaShare branch above in production (a share grant
+  // implies isViaShare); it stays so a share-list entry still grants
+  // edit if the two signals ever diverge.
+  return authStore.hasRole('contributor') || orgStore.canEditKB(kbId.value, false);
 });
 
 // Can manage (delete, settings, etc.): same permission-first rule. For
@@ -687,8 +691,23 @@ const tagPage = ref(1);
 const tagHasMore = ref(false);
 const tagLoadingMore = ref(false);
 const tagTotal = ref(0);
+let tagRequestSeq = 0;
+// Set when a KB switch clears the tag search box; the switch already reloads tags.
+let skipTagSearchResetOnKbSwitch = false;
 let tagSearchDebounce: number | null = null;
 let docSearchDebounce: number | null = null;
+const cancelTagSearchDebounce = () => {
+  if (tagSearchDebounce) {
+    window.clearTimeout(tagSearchDebounce);
+    tagSearchDebounce = null;
+  }
+};
+const cancelDocSearchDebounce = () => {
+  if (docSearchDebounce) {
+    window.clearTimeout(docSearchDebounce);
+    docSearchDebounce = null;
+  }
+};
 const docSearchKeyword = ref('');
 const selectedFileType = ref('');
 const fileTypeOptions = computed(() => [
@@ -1066,6 +1085,9 @@ const handleFolderTreeCollapsedChange = (value: boolean) => {
 
 const loadTags = async (kbIdValue: string, reset = false) => {
   if (!kbIdValue) {
+    tagRequestSeq++;
+    tagLoading.value = false;
+    tagLoadingMore.value = false;
     tagList.value = [];
     tagTotal.value = 0;
     tagHasMore.value = false;
@@ -1073,13 +1095,17 @@ const loadTags = async (kbIdValue: string, reset = false) => {
     return;
   }
 
+  if (!reset && (tagLoading.value || tagLoadingMore.value)) {
+    return;
+  }
+
+  const requestSeq = ++tagRequestSeq;
+  const keyword = tagSearchQuery.value || undefined;
   if (reset) {
     tagPage.value = 1;
     tagList.value = [];
     tagTotal.value = 0;
     tagHasMore.value = false;
-  } else if (tagLoading.value || tagLoadingMore.value) {
-    return;
   }
 
   const currentPage = tagPage.value || 1;
@@ -1090,9 +1116,9 @@ const loadTags = async (kbIdValue: string, reset = false) => {
     const res: any = await listKnowledgeTags(kbIdValue, {
       page: currentPage,
       page_size: TAG_PAGE_SIZE,
-      keyword: tagSearchQuery.value || undefined,
+      keyword,
     });
-    if (!isCurrentKb(kbIdValue)) return;
+    if (requestSeq !== tagRequestSeq || !isCurrentKb(kbIdValue)) return;
 
     const pageData = (res?.data || {}) as {
       data?: any[];
@@ -1115,10 +1141,10 @@ const loadTags = async (kbIdValue: string, reset = false) => {
       tagPage.value = currentPage + 1;
     }
   } catch (error) {
-    if (!isCurrentKb(kbIdValue)) return;
+    if (requestSeq !== tagRequestSeq || !isCurrentKb(kbIdValue)) return;
     console.error('Failed to load tags', error);
   } finally {
-    if (isCurrentKb(kbIdValue)) {
+    if (requestSeq === tagRequestSeq && isCurrentKb(kbIdValue)) {
       tagLoading.value = false;
       tagLoadingMore.value = false;
     }
@@ -1228,6 +1254,11 @@ watch(activeKbTab, (tab) => {
 
 watch(() => kbId.value, (newKbId, oldKbId) => {
   if (!newKbId) {
+    tagRequestSeq++;
+    cancelTagSearchDebounce();
+    cancelDocSearchDebounce();
+    tagLoading.value = false;
+    tagLoadingMore.value = false;
     kbInfo.value = null;
     cardList.value = [];
     total.value = 0;
@@ -1236,11 +1267,17 @@ watch(() => kbId.value, (newKbId, oldKbId) => {
   if (newKbId === oldKbId && kbInfo.value) return;
 
   if (newKbId !== oldKbId) {
+    tagRequestSeq++;
+    cancelTagSearchDebounce();
+    cancelDocSearchDebounce();
+    tagLoading.value = false;
+    tagLoadingMore.value = false;
     clearTraceAvailabilityCache();
     cardList.value = [];
     total.value = 0;
     docListLoading.value = true;
     resetPage();
+    skipTagSearchResetOnKbSwitch = tagSearchQuery.value !== '';
     tagSearchQuery.value = '';
     tagPage.value = 1;
     uiStore.clearSelectedTagIds();
@@ -1259,10 +1296,15 @@ watch(selectedTagIds, (newVal, oldVal) => {
 
 watch(tagSearchQuery, (newVal, oldVal) => {
   if (newVal === oldVal) return;
-  if (tagSearchDebounce) {
-    window.clearTimeout(tagSearchDebounce);
-  }
+  const clearedByKbSwitch = skipTagSearchResetOnKbSwitch;
+  skipTagSearchResetOnKbSwitch = false;
+  if (clearedByKbSwitch && newVal === '') return;
+  tagRequestSeq++;
+  tagLoading.value = false;
+  tagLoadingMore.value = false;
+  cancelTagSearchDebounce();
   tagSearchDebounce = window.setTimeout(() => {
+    tagSearchDebounce = null;
     if (kbId.value) {
       loadTags(kbId.value, true);
     }
@@ -1272,10 +1314,9 @@ watch(tagSearchQuery, (newVal, oldVal) => {
 // 监听文档搜索关键词变化
 watch(docSearchKeyword, (newVal, oldVal) => {
   if (newVal === oldVal) return;
-  if (docSearchDebounce) {
-    window.clearTimeout(docSearchDebounce);
-  }
+  cancelDocSearchDebounce();
   docSearchDebounce = window.setTimeout(() => {
+    docSearchDebounce = null;
     if (kbId.value) {
       resetPage();
       loadKnowledgeFiles(kbId.value);
@@ -1435,6 +1476,9 @@ onUnmounted(() => {
   stopMovePoll();
   statusPollingDisposed = true;
   resetStatusPolling();
+  tagRequestSeq++;
+  cancelTagSearchDebounce();
+  cancelDocSearchDebounce();
 });
 watch(() => cardList.value, (newValue) => {
   if (isFAQ.value) return;
