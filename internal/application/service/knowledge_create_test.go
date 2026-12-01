@@ -126,6 +126,7 @@ func (s *createKnowledgeFileServiceStub) CopyFile(ctx context.Context, srcPath s
 type createKnowledgeTaskEnqueuerStub struct {
 	calls int
 	task  *asynq.Task
+	err   error
 }
 
 func (s *createKnowledgeTaskEnqueuerStub) Enqueue(
@@ -134,6 +135,9 @@ func (s *createKnowledgeTaskEnqueuerStub) Enqueue(
 ) (*asynq.TaskInfo, error) {
 	s.calls++
 	s.task = task
+	if s.err != nil {
+		return nil, s.err
+	}
 	return &asynq.TaskInfo{ID: "task-1", Queue: "default"}, nil
 }
 
@@ -154,6 +158,23 @@ func TestCreateKnowledgeFromFileBindsAttemptBeforeEnqueue(t *testing.T) {
 	require.Equal(t, 1, payload.Attempt, "automatic retries must retain the initial parse epoch")
 	require.Equal(t, payload.Attempt, tracker.LatestAttempt(context.Background(), row.ID))
 	require.Equal(t, row.FilePath, payload.FilePath)
+}
+
+func TestCreateKnowledgeFromFileQueueFailureClosesTheBoundAttempt(t *testing.T) {
+	tracker, db := setupSpanTrackerTest(t)
+	queue := &createKnowledgeTaskEnqueuerStub{err: errors.New("queue unavailable")}
+	svc := &knowledgeService{
+		repo: &createKnowledgeFileRepoStub{}, fileSvc: &createKnowledgeFileServiceStub{}, task: queue,
+		kbService: &createKnowledgeFileKBServiceStub{kb: &types.KnowledgeBase{ID: "kb-1"}}, spanTracker: tracker,
+	}
+	row, err := svc.CreateKnowledgeFromFile(newCreateKnowledgeFileContext(), "kb-1",
+		newMultipartFileHeader(t, "doc.txt", "saved original"), nil, nil, "", nil, types.ChannelWeb, nil)
+	require.NoError(t, err)
+	require.Equal(t, types.ParseStatusFailed, row.ParseStatus)
+	var rootStatus string
+	err = db.Raw("SELECT status FROM knowledge_processing_spans WHERE knowledge_id=?", row.ID).Scan(&rootStatus).Error
+	require.NoError(t, err)
+	require.Equal(t, "failed", rootStatus)
 }
 
 type uploadAttemptErrorTracker struct{ SpanTracker }
