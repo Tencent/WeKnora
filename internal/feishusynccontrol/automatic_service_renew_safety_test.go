@@ -106,7 +106,7 @@ func TestAutomaticServiceNativeSQLFinalRenewConflictsStillFailClosed(t *testing.
 	}
 }
 
-func TestAutomaticServiceNativeSQLSteadyStepRevalidatesDurableReceipt(t *testing.T) {
+func TestAutomaticServiceNativeSQLStepRevalidatesDurableReceipt(t *testing.T) {
 	f, s, r := renewableSQLService(t)
 	ctx := context.Background()
 	var removed atomic.Bool
