@@ -130,9 +130,9 @@ var protectedPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`\[[^\]\n]{1,200}\]\([^)\n]{1,500}\)`),
 	// Table header and delimiter row
 	regexp.MustCompile(`(?m)[ ]*(?:\|[^|\n]*)+\|[\r\n]+\s*` + markdownTableDelimiterCells + `\|[\r\n]+`),
-	regexp.MustCompile("(?m)[ ]*(?:\\|[^|\\n]*)+\\|[\\r\\n]+"), // Table rows
-	regexp.MustCompile("(?s)```(?:\\w+)?[\\r\\n].*?```"),       // Fenced code blocks
-	regexp.MustCompile("`[^`\\r\\n]+`"),                        // Markdown inline code
+	regexp.MustCompile(`(?m)[ ]*(?:\|[^|\n]*)+\|[\r\n]+`), // Table rows
+	regexp.MustCompile("(?s)```(?:\\w+)?[\\r\\n].*?```"),  // Fenced code blocks
+	regexp.MustCompile("`[^`\\r\\n]+`"),                   // Markdown inline code
 }
 
 type span struct {
