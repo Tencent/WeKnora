@@ -2,7 +2,7 @@ name: Go Lint
 
 # The repository carries a large backlog of pre-existing golangci-lint findings,
 # so pull requests are only judged on the code they introduce. The filter needs
-# a pull request diff, which is why this workflow has no other trigger; the
+# a pull request diff; manual recovery pins the same base SHA. The
 # companion go-lint-cache.yml keeps the caches this job restores from warm on
 # main.
 #
@@ -15,6 +15,12 @@ name: Go Lint
 # below is what makes the base commit available to do it.
 
 on:
+  workflow_dispatch:
+    inputs:
+      base_sha:
+        description: Reviewed main SHA for incremental lint (40 hex characters)
+        required: true
+        type: string
   pull_request:
     paths:
       - "**/*.go"
@@ -34,6 +40,7 @@ env:
   GO_VERSION: "1.26"
   GOLANGCI_LINT_VERSION: "v2.12.2"
   GOPROXY: https://proxy.golang.org,direct
+  REVIEW_BASE_SHA: ${{ github.event.pull_request.base.sha || inputs.base_sha }}
 
 jobs:
   # Path filters above start this workflow for any Go change; the matrix still
@@ -54,7 +61,10 @@ jobs:
         id: detect
         shell: bash
         run: |
-          diff_range="${{ github.event.pull_request.base.sha }}...${{ github.event.pull_request.head.sha }}"
+          [[ "$REVIEW_BASE_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          git cat-file -e "$REVIEW_BASE_SHA^{commit}"
+          git merge-base "$REVIEW_BASE_SHA" HEAD >/dev/null
+          diff_range="$REVIEW_BASE_SHA...HEAD"
           modules=()
           if git diff --name-only --diff-filter=ACMR "$diff_range" -- \
                .golangci.yml .github/workflows/go-lint.yml | grep -q .; then
@@ -116,4 +126,4 @@ jobs:
           # Deliberately off: see the note at the top of this file. The same
           # filtering is done below, from git.
           only-new-issues: false
-          args: --new-from-merge-base=${{ github.event.pull_request.base.sha }}
+          args: --new-from-merge-base=${{ env.REVIEW_BASE_SHA }}

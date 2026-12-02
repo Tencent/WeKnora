@@ -1,5 +1,7 @@
 # 评测 JSONL 接入与不可变版本
 
+组合验证：候选已合并 #374 的 main `ae7e81a67cab579b319d2c6e983e14d2d0defcf1`。GitHub 未为后续 head 产生完整 PR 检查，不能沿用祖先检查或把缺失视为跳过。原有增量 lint 和评测 race 工作流增加手动重跑入口，仍运行原检查；lint 使用显式校验的 40 位基线 SHA，结果必须对应最终 head，不放宽失败标准。
+
 开发基线 main `660219f3052ef049117d30429162e6e9a8cfc917`。与 Wiki 管理候选独立开发，复用现有 DatasetService、EvaluationService、评测路由及指标；不新建第二套运行引擎。
 
 ## 本批代码
