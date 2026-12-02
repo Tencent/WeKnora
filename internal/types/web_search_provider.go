@@ -32,6 +32,7 @@ const (
 	WebSearchProviderTypeSerply     WebSearchProviderType = "serply"
 	WebSearchProviderTypeDeepSeek   WebSearchProviderType = "deepseek"
 	WebSearchProviderTypeSearchAPI  WebSearchProviderType = "searchapi"
+	WebSearchProviderTypeWebz       WebSearchProviderType = "webz"
 )
 
 // WebSearchProviderEntity represents a configured web search provider instance for a workspace.
@@ -180,6 +181,11 @@ type WebSearchProviderConfigFieldOption struct {
 // GetWebSearchProviderTypes returns metadata for all supported provider types.
 func GetWebSearchProviderTypes() []WebSearchProviderTypeInfo {
 	return []WebSearchProviderTypeInfo{
+		{
+			ID: "webz", Name: "Webz.io News Search", RequiresAPIKey: true, SupportsProxy: true,
+			Description: "Semantic news search with dates and country/freshness filters (requires Webz API token)",
+			DocsURL:     "https://docs.webz.io/docs/webz/news-search-api",
+		},
 		{
 			ID: "brave", Name: "Brave Search", RequiresAPIKey: true, SupportsProxy: true,
 			Description: "Brave Search API (supports country and freshness filters)",

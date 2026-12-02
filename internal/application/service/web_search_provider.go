@@ -132,7 +132,8 @@ func isValidProviderType(provider types.WebSearchProviderType) bool {
 		types.WebSearchProviderTypeBocha,
 		types.WebSearchProviderTypeSerply,
 		types.WebSearchProviderTypeDeepSeek,
-		types.WebSearchProviderTypeSearchAPI:
+		types.WebSearchProviderTypeSearchAPI,
+		types.WebSearchProviderTypeWebz:
 		return true
 	default:
 		return false
@@ -142,6 +143,10 @@ func isValidProviderType(provider types.WebSearchProviderType) bool {
 // validateProviderParameters validates required parameters for each provider type
 func validateProviderParameters(provider types.WebSearchProviderType, params types.WebSearchProviderParameters) error {
 	switch provider {
+	case types.WebSearchProviderTypeWebz:
+		if strings.TrimSpace(params.APIKey) == "" {
+			return fmt.Errorf("API token is required for Webz.io provider")
+		}
 	case types.WebSearchProviderTypeBrave:
 		if strings.TrimSpace(params.APIKey) == "" {
 			return fmt.Errorf("API key is required for Brave provider")
