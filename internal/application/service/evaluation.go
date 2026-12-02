@@ -406,7 +406,10 @@ func (e *EvaluationService) EvalDataset(ctx context.Context, detail *types.Evalu
 	})
 
 	// Extract and organize passages from dataset
-	passages := getPassageList(dataset)
+	passages, err := getPassageList(dataset)
+	if err != nil {
+		return err
+	}
 	logger.Infof(ctx, "Creating knowledge from %d passages", len(passages))
 
 	// Create knowledge base from passages (sync: wait for indexing to complete before querying)
@@ -497,24 +500,4 @@ func (e *EvaluationService) EvalDataset(ctx context.Context, detail *types.Evalu
 
 	logger.Infof(ctx, "Dataset evaluation completed successfully, task ID: %s", detail.Task.ID)
 	return nil
-}
-
-// getPassageList extracts and organizes passages from QA pairs
-// Returns a slice of passages indexed by their passage IDs
-func getPassageList(dataset []*types.QAPair) []string {
-	pIDMap := make(map[int]string)
-	maxPID := 0
-	for _, qaPair := range dataset {
-		for i := 0; i < len(qaPair.PIDs); i++ {
-			pIDMap[qaPair.PIDs[i]] = qaPair.Passages[i]
-			maxPID = max(maxPID, qaPair.PIDs[i])
-		}
-	}
-	passages := make([]string, maxPID+1)
-	for i := 0; i <= maxPID; i++ {
-		if _, ok := pIDMap[i]; ok {
-			passages[i] = pIDMap[i]
-		}
-	}
-	return passages
 }

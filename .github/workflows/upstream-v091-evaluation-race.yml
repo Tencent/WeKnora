@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - internal/application/service/evaluation.go
+      - internal/application/service/evaluation_corpus.go
+      - internal/application/service/evaluation_corpus_test.go
       - internal/application/service/evaluation_concurrency_test.go
       - internal/application/service/dataset.go
       - internal/application/service/dataset_loading_test.go

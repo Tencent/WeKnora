@@ -85,6 +85,7 @@ func TestEvaluationCleansUpFailedTemporaryResources(t *testing.T) {
 	for _, tc := range []struct {
 		name                            string
 		withoutKnowledge, cancel, empty bool
+		invalidCorpus, nilPair          bool
 		createErr, datasetErr           error
 		wantCreate                      int
 		wantKnowledgeIDs                []string
@@ -101,6 +102,8 @@ func TestEvaluationCleansUpFailedTemporaryResources(t *testing.T) {
 		},
 		{name: "dataset failure", datasetErr: datasetErr},
 		{name: "empty dataset", empty: true},
+		{name: "invalid corpus", invalidCorpus: true},
+		{name: "nil QA pair", nilPair: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(types.WithExecutionTenant(t.Context(), 7))
@@ -119,6 +122,12 @@ func TestEvaluationCleansUpFailedTemporaryResources(t *testing.T) {
 			pairs := []*types.QAPair{{QID: 1, Question: "q", PIDs: []int{0}, Passages: []string{"p"}, Answer: "a"}}
 			if tc.empty {
 				pairs = nil
+			}
+			if tc.invalidCorpus {
+				pairs[0].PIDs = nil
+			}
+			if tc.nilPair {
+				pairs = []*types.QAPair{nil}
 			}
 			kbSvc := &evaluationCleanupKB{}
 			svc := &EvaluationService{
