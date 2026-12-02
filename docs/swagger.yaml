@@ -13969,6 +13969,45 @@ definitions:
         type: boolean
         x-agent: true
     type: object
+  internal_handler.WikiBatchDeleteRequest:
+    properties:
+      slugs:
+        items:
+          type: string
+        maxItems: 100
+        minItems: 1
+        type: array
+    required:
+    - slugs
+    type: object
+  internal_handler.WikiBatchDeleteResponse:
+    properties:
+      deleted:
+        type: integer
+      failed:
+        type: integer
+      not_found:
+        type: integer
+      results:
+        items:
+          $ref: '#/definitions/internal_handler.WikiBatchDeleteResult'
+        type: array
+      success:
+        type: boolean
+    type: object
+  internal_handler.WikiBatchDeleteResult:
+    properties:
+      reason:
+        type: string
+      slug:
+        type: string
+      status:
+        enum:
+        - deleted
+        - not_found
+        - failed
+        type: string
+    type: object
   internal_handler.WikiErrorResponse:
     properties:
       error:
@@ -22617,6 +22656,49 @@ paths:
       x-agent-hint: Files a Wiki page under a folder from wiki.list_folders; an empty
         folder_id moves it to the top level. Content is unchanged.
   /knowledgebase/{kb_id}/wiki/pages:
+    delete:
+      consumes:
+      - application/json
+      description: |-
+        Uses normal page deletion semantics, including link/chunk cleanup and revision removal.
+        Duplicate slugs are processed once; partial results are returned. The JSON body is limited to 512 KiB.
+      parameters:
+      - description: Knowledge base ID
+        in: path
+        name: kb_id
+        required: true
+        type: string
+      - description: Between 1 and 100 page slugs
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handler.WikiBatchDeleteRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.WikiBatchDeleteResponse'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "413":
+          description: Request Entity Too Large
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: Soft-delete selected wiki pages
+      tags:
+      - Wiki
     get:
       description: List wiki pages with optional filtering and pagination
       parameters:

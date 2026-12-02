@@ -297,6 +297,37 @@ curl -X POST $BASE/api/v1/knowledgebase/kb-1/wiki/revert -H "Authorization: Bear
   -H 'Content-Type: application/json' -d '{"slug":"entity/acme-corp","version":3}'
 ```
 
+### DELETE /api/v1/knowledgebase/:kb_id/wiki/pages
+
+用途：在同一知识库内按明确的 slug 列表批量软删除 Wiki 页面。权限与单页删除相同：知识库所有者或管理员且具备写入权限；API Key 需要 `ingest` 或 full access，并受知识库范围约束。
+
+请求体为 JSON：`{"slugs":["concept/a","entity/b"]}`。每批 1–100 项，每项最多 255 字符，原始请求体最多 512 KiB；
+先对全部输入进行格式和数量校验，再开始删除。去除两端空白及可选的前导 `/` 后，重复 slug 只处理一次，并保留首次出现顺序。
+JSON 数组支持带 `/` 或逗号的 slug，不使用逗号分隔的查询参数。
+
+```bash
+curl -X DELETE $BASE/api/v1/knowledgebase/kb-1/wiki/pages \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"slugs":["concept/a","entity/b"]}'
+```
+
+响应示例：
+
+```json
+{"success":true,"deleted":1,"not_found":1,"failed":0,"results":[
+  {"slug":"concept/a","status":"deleted"},
+  {"slug":"entity/b","status":"not_found"}
+]}
+```
+
+HTTP 200 表示本批已处理，不保证全部删除成功；需查看计数和逐项结果。每项独立执行，不是事务性全部成功或回滚：
+一项失败不阻断后续项，失败项返回 `status:"failed"` 和通用 `reason:"delete_failed"`，不暴露内部数据库错误。
+请求上下文取消后，尚未处理的项返回 `reason:"request_cancelled"`。格式或数量无效返回 400，原始请求体超限返回 413。
+
+每项调用现有单页删除路径：页面记录保留 `deleted_at` 软删除，已有链接及检索 chunk 清理、手动删除活动记录保持一致。
+这些辅助清理沿用原有尽力执行语义；**快照历史也会按既有单页删除规则移除**，不能将软删除等同于完整可恢复归档。
+本接口不提供合并、恢复、重定向或禁止后续摄入重建页面的墓碑机制。
+
 ### DELETE /api/v1/knowledgebase/:kb_id/wiki/pages/*slug
 
 用途：删除页面。
