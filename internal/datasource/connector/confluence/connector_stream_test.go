@@ -46,6 +46,48 @@ type probeReply struct {
 	spaceKey string
 }
 
+func TestFetchStreamPreservesTableFieldsAndSourceMetadata(t *testing.T) {
+	for _, cloud := range []bool{false, true} {
+		t.Run(map[bool]string{false: "server", true: "cloud"}[cloud], func(t *testing.T) {
+			api := &streamAPI{
+				cloud: cloud, pages: []streamPage{{id: "p1", title: "Specification", version: 2}},
+				bodyHTML: map[string]string{"p1": `<p>Before</p>` +
+					`<table><tr><th>Code</th><th>Ratio</th></tr><tr><td>00123</td><td>13%</td></tr></table>` +
+					`<p>Between</p><table><tr><td colspan="2">Merged</td></tr>` +
+					`<tr><td>A</td><td>B</td></tr></table><p>After</p>`},
+			}
+			cfg := streamConfig()
+			if cloud {
+				cfg = cloudStreamConfig()
+			}
+			handler := &captureHandler{}
+			next, err := newStreamConnector(api).FetchStream(
+				context.Background(), cfg, streamCursor(map[string]string{"p1": "v:1"}), handler,
+			)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(handler.items) != 1 || handler.items[0].IsDeleted {
+				t.Fatalf("unexpected fetched items: %#v", handler.items)
+			}
+			item := handler.items[0]
+			body := string(item.Content)
+			for _, want := range []string{"Before", "| Code", "00123", "13%", "Between", `colspan="2"`, "After"} {
+				if !strings.Contains(body, want) {
+					t.Errorf("missing %q from streamed table: %s", want, body)
+				}
+			}
+			if item.ExternalID != "p1" || item.SourceResourceID != "1" ||
+				item.Metadata["creator"] != "Ada" || !strings.Contains(item.URL, "/pages/p1") {
+				t.Fatalf("source identity/attribution changed: %#v", item)
+			}
+			if decodeCursor(next).SpacePages["1"]["p1"] != "v:2" || api.bodyCalls != 1 {
+				t.Fatalf("unexpected checkpoint or body reads: %#v, %d", decodeCursor(next), api.bodyCalls)
+			}
+		})
+	}
+}
+
 func (a *streamAPI) jsonResponse(value any) (*http.Response, error) {
 	body, _ := json.Marshal(value)
 	return &http.Response{
