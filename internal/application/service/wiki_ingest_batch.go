@@ -2720,10 +2720,9 @@ func (s *wikiIngestService) reduceSlugUpdates(
 			if len(additions) > 0 {
 				additionFailed = true
 			}
-			// Don't propagate the LLM error to the named return: it has
-			// already been logged, and the eg.Go caller would otherwise
-			// log it a second time as "reduce failed for slug".
-			err = nil
+			// Refused output is unfinished work. Preserve the original page and
+			// return the error so owning documents retain their retry state.
+			return false, affectedType, additionFailed, err
 		}
 	}
 
