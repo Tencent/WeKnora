@@ -276,11 +276,11 @@ func formatPipelineLogValue(value interface{}) string {
 	switch v := value.(type) {
 	case string:
 		return strconv.Quote(truncatePipelineValue(v))
-	case fmt.Stringer:
-		return strconv.Quote(truncatePipelineValue(v.String()))
 	case json.RawMessage:
 		bytes, _ := v.MarshalJSON()
 		return string(bytes)
+	case fmt.Stringer:
+		return strconv.Quote(truncatePipelineValue(v.String()))
 	default:
 		return fmt.Sprintf("%v", v)
 	}

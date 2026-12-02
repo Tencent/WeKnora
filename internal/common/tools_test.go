@@ -1,6 +1,7 @@
 package common
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -106,6 +107,14 @@ func TestPipelineLog(t *testing.T) {
 	t.Run("fields are sorted and values quoted", func(t *testing.T) {
 		got := PipelineLog("chat", "answer", map[string]interface{}{"kb": "k1", "n": 2})
 		want := `[PIPELINE] stage=chat action=answer kb="k1" n=2`
+		if got != want {
+			t.Errorf("PipelineLog() = %q, want %q", got, want)
+		}
+	})
+
+	t.Run("raw json keeps its own quoting", func(t *testing.T) {
+		got := PipelineLog("s", "a", map[string]interface{}{"k": json.RawMessage(`{"a":1}`)})
+		want := `[PIPELINE] stage=s action=a k={"a":1}`
 		if got != want {
 			t.Errorf("PipelineLog() = %q, want %q", got, want)
 		}
