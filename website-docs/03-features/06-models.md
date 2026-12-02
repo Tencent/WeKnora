@@ -298,7 +298,7 @@ WeMM 的模板已经包含所需特殊 token，保留 vLLM 的 `add_special_toke
 
 ## 内置厂商
 
-内置 31 个厂商，另可通过 Ollama 接入本地模型。各厂商支持的模型类型如下（✓ 表示支持）：
+内置 32 个厂商，另可通过 Ollama 接入本地模型。各厂商支持的模型类型如下（✓ 表示支持）：
 
 | 厂商 | ID | 对话 | 向量 | 重排 | 视觉 | 语音 |
 | --- | --- | :-: | :-: | :-: | :-: | :-: |
@@ -330,6 +330,7 @@ WeMM 的模板已经包含所需特殊 token，保留 vLLM 的 `add_special_toke
 | NVIDIA | `nvidia` | ✓ | ✓ | ✓ | ✓ | |
 | Novita AI | `novita` | ✓ | ✓ | ✓ | ✓ | |
 | GPUStack | `gpustack` | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Rapid-MLX | `rapidmlx` | ✓ | ✓ | ✓ | ✓ | |
 | Hugging Face TEI | `huggingface_tei` | | | ✓ | | |
 | Pinecone | `pinecone` | | | ✓ | | |
 | Cohere | `cohere` | | | ✓ | | |
@@ -388,6 +389,19 @@ Runcrate 是提供 OpenAI 兼容推理 API 的 GPU 云，默认地址为 `https:
 
 思考强度通过 `reasoning_effort` 发送，关闭思考时发送 `none`；GLM-5.3、GLM-5.3 Flash、
 Qwen3.8 Flash 和 gpt-oss 120B 的思考无法关闭，目录中不提供「关闭」档位。
+
+### Rapid-MLX
+
+[Rapid-MLX](https://github.com/raullenchai/Rapid-MLX) 是面向 Apple Silicon Mac 的本地 OpenAI 兼容推理服务。对话（含视觉）、向量和重排共用 `http://127.0.0.1:8000/v1`。
+
+```bash
+rapid-mlx serve qwen3.5-4b-4bit --port 8000
+```
+
+可在启动时通过 `--embedding-model <id>` 和 `--rerank-model <id>` 加载向量和重排模型。在 WeKnora 中选择 **Rapid-MLX** 并填写服务已加载的模型 ID。服务默认无需 API Key。
+
+WeKnora 默认拦截回环和内网地址，需要把实际使用的主机名或地址（如 `127.0.0.1`）加入 WeKnora 后端的 `SSRF_WHITELIST`。如果 WeKnora 运行在 Docker 中，把 Base URL 中的 `127.0.0.1` 换成 `host.docker.internal`，并将其加入白名单。
+如果容器仍无法连接，可按 [Rapid-MLX 的 Docker 连接说明](https://rapidmlx.com/docs/frontends/) 配置监听地址、API Key 和受信任的主机名。
 
 ## 设置空间默认模型 {#workspace-defaults}
 
