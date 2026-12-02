@@ -5,10 +5,11 @@
   "go_version": "1.26.11 windows/amd64",
   "CGO_LDFLAGS": "-lssp",
   "command": "go test ./internal/datasource/connector/feishu/core -run 'TestGetTenantAccessTokenDoesNotLogCredentials|TestNativeTable' -count=1 -timeout=90s",
-  "package_seconds": 2.963,
-  "candidate_client_security_test_sha256": "8c781fccaa0f3c919e7571ee356b7bc784d0ce241f8c708f53d4faba866b7db7",
-  "candidate_test_blob": "daa7b517fb2bed5999c0b371fbcc57b53b942d9a",
+  "package_seconds": 2.752,
+  "candidate_client_security_test_sha256": "bac70e5ebba989e4cb11fee5178168f3ea6675c1d7d6cb50e24574456e0c4da0",
+  "candidate_test_blob": "0cfb891297ed01064b069d1a44762740b8fe6781",
   "ci": "NOT_RUN",
   "live_feishu": "NOT_RUN",
-  "production_changes": false
+  "production_changes": false,
+  "inventory_main": "82a778c619bb5dee4fd3063935934dc2929a0bef"
 }

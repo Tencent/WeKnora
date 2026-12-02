@@ -1,6 +1,6 @@
 # 上游完整提交覆盖清单
 
-远端基线：`6c3f3aa6ff31a64cae5aad3bc2b47e35e27bbeb9`；共同祖先：`bccb4b151bae403508da77fbb174efc79dc47c1a`。
+远端基线：`82a778c619bb5dee4fd3063935934dc2929a0bef`；共同祖先：`bccb4b151bae403508da77fbb174efc79dc47c1a`。
 
 此文件由 `scripts/ops/audit_upstream_v091.py` 生成。覆盖所有非 merge 提交；merge 的最终树变化包含在区间源码差异中。
 `ALREADY_PRESENT/PENDING` 仅表示祖先或稳定 patch-id；REVIEWED 项另有最终源码、调用链及测试证据。

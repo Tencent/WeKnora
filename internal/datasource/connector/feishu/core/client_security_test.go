@@ -22,6 +22,9 @@ func TestGetTenantAccessTokenDoesNotLogCredentials(t *testing.T) {
 			var calls atomic.Int64
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				calls.Add(1)
+				if r.Method != http.MethodPost || r.URL.Path != "/open-apis/auth/v3/tenant_access_token/internal" {
+					t.Error("unexpected token request route")
+				}
 				var payload map[string]string
 				if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
 					http.Error(w, err.Error(), http.StatusBadRequest)
