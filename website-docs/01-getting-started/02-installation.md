@@ -111,6 +111,26 @@ docker compose up -d
 
 app 容器的 `environment` 段落是全量环境变量清单（数据库、向量库、对象存储、Docreader 调优、租户策略、OIDC 等），详见 [04-configuration.md](./04-configuration.md)。
 
+### 导出 Docker 镜像到离线机器 {#offline-image-transfer}
+
+`docker image save` 从当前 Docker 上下文连接的镜像库读取镜像。执行目录只影响相对输出路径。先用 `docker image inspect` 确认镜像已经拉取到同一个上下文，再用明确的文件路径保存。以下是 Windows PowerShell 示例，把 `latest` 换成目标部署使用的版本标签：
+
+```powershell
+$image = 'wechatopenai/weknora-app:latest'
+$archive = Join-Path $PWD 'weknora-app.tar'
+docker context show
+docker image inspect $image --format '{{.Os}}/{{.Architecture}} {{.Size}}'
+if ($LASTEXITCODE -ne 0) { throw 'Load or pull the target image in this Docker context first.' }
+docker image save --output $archive $image
+if ($LASTEXITCODE -ne 0) { throw 'Docker image export failed.' }
+Get-Item $archive | Select-Object FullName, Length
+Get-FileHash -Algorithm SHA256 $archive
+```
+
+如果目标主机的架构不同，先拉取与目标匹配的镜像变体，并用上面的 `inspect` 核对。拷贝后比对 SHA-256，再在离线机器执行 `docker image load --input weknora-app.tar`，用 `docker image inspect` 核对导入的标签和架构。文件很小时，优先检查导出命令的退出状态和导入结果，单看文件大小无法判断归档是否完整。 [Docker 镜像导出](https://docs.docker.com/reference/cli/docker/image/save/) · [Docker 镜像导入](https://docs.docker.com/reference/cli/docker/image/load/)
+
+完整离线部署还需转移该 Compose 配置选择的其他镜像。使用与目标相同的版本、环境和 profile，执行 `docker compose config --images` 检查镜像清单。配置文件和数据卷需要单独备份和转移。
+
 ## 二、开发模式（docker-compose.dev.yml + scripts/dev.sh）
 
 开发编排只把**基础设施**放进容器（postgres、redis、docreader 端口全部映射到宿主机），app 与 frontend 在宿主机上以热更新方式运行：
