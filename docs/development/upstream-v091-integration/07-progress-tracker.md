@@ -2,6 +2,25 @@
 
 目标仍在进行中；不能将本轮确定性缺陷修复当作整个 v0.8.2～v0.9.1 合入完成。
 
+## 最新增量状态（2026-12-02）
+
+以下状态覆盖后文较早的过程记录，已合入凭据见 `evidence/pr-*-acceptance.json`。
+
+| 交付 | 已合入 main / 当前 PR | 实际验证与剩余边界 |
+|---|---|---|
+| #335 父块名额及 MCP 来源 | `460ed5f36a03a45bbdac1e5aeb428d9fdb491417` | 20 项执行 CI PASS，3 条件项 SKIPPED；真实排序 A/B NOT_RUN；Agent XML 类型仍有缺口 |
+| #338 Wiki 增量反链 | `704b7ced521f7f325caace61c718e58eff464961` | 已合入，真实 PG/race PASS；重建全图另由 #344 处理 |
+| #339 长文档匹配窗口 | `029557e029c12006c3d9a2bc9a89b5307241201b` | 已合入；旧生产真实 Codex 查询失败证据保留，新版本 Codex 验收 NOT_RUN |
+| #340 解析最终链及 #341 PDF 回退 | `6561d038e109dcb89b8899a26186c91b80aabd7e` / `47dab72f4d98fcb1e0259a6738d69a11ff888d44` | 已合入并有 CI；真实业务文档保真验收尚未完成 |
+| #342 构建可追溯性及 #343 部署证据 | `6c3f3aa6ff31a64cae5aad3bc2b47e35e27bbeb9` / `82a778c619bb5dee4fd3063935934dc2929a0bef` | 已合入；47dab 隔离镜像及 HTTP 烟测实际 PASS，不能称作全链路验收或最新 main 已部署 |
+| #344 Wiki 重建窄写与冲突保护 | OPEN，head `6f3de1113553846af927b41d9a0b05e2a807dbba` | 首轮新增测试 lint FAIL 已修正；当前 lint/Wiki专项 PASS，其他 CI PENDING；尚未合入 |
+| #345 飞书嵌套表/令牌日志复核 | OPEN，head `5ad4a147d32442efd5020e6bcb1562b0b1608360` | 复用现有运行代码，只增强既有安全测试；本地选择测试 PASS，完整 CI PENDING；现场飞书验收 NOT_RUN |
+| #346 KnowledgeQA 默认重排 | OPEN，head `013d4caea` | 新发现真实调用缺口，已开发并提交；CI PENDING，Windows 链接 FAIL；真实 A/B/部署 NOT_RUN |
+
+测试服务器连续 SSH 握手/通道超时。本人在该机新增过隔离服务、构建和验证，可能增加负载，尚不能确定故障原因；未重启 Docker 或操作其他项目服务。按用户最新指示停止追加该机工作，继续 CI、合入和源码复核。依赖该机的隔离基线 HTTP、DocReader RPC 和真实 A/B 标记 **BLOCKED**，不得伪报通过。
+
+独立 Harness 客户端验收 **SKIPPED（用户授权）**，自编验证不记为该客户端 PASS。生产仍为 `dfcc585b0a3f647f958bc27b9ae4cc29322bb1de`；本轮未切换生产。完整真实业务 300 题、评测持久化/JSONL/中心 UI 等仍未完成。
+
 | 交付 | 分支/commit/PR | 测试 | A/B | 部署/生产 | 状态 |
 |---|---|---|---|---|---|
 | 全量提交与源码差异台账 | [PR #328](https://github.com/suoak/WeKnora/pull/328)；main merge `e2a26d3e68474a8b389e00c6614750a2eb6e72d1` | 脚本已执行；1,242 提交；全部已配置 CI PASS/SKIPPED | 不适用 | 不适用 | 已合入台账；853 项仍待语义复核 |
