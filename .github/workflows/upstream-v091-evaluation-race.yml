@@ -5,6 +5,10 @@ on:
     paths:
       - internal/application/service/evaluation.go
       - internal/application/service/evaluation_concurrency_test.go
+      - internal/application/service/evaluation_cleanup_test.go
+      - internal/application/service/knowledge_create.go
+      - internal/application/service/knowledge_process.go
+      - internal/application/service/knowledge_passage_sync_test.go
       - .github/workflows/upstream-v091-evaluation-race.yml
 
 permissions:
@@ -27,4 +31,4 @@ jobs:
       - name: Validate snapshots, progress and bounded cancellation under the race detector
         env:
           GOMAXPROCS: '4'
-        run: go test -race -p 2 -count=3 -v ./internal/application/service -run '^TestEvaluation'
+        run: go test -race -p 2 -count=3 -v ./internal/application/service -run '^TestEvaluation|^TestCreateKnowledgeFromPassageSyncReturnsProcessingFailure$'
