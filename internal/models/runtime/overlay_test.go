@@ -98,8 +98,13 @@ func overlayWithIcon(icon string) string {
 	return `{"providers": {"lab": {"icon": ` + quoteJSON(icon) + `}}}`
 }
 
-// quoteJSON is enough for the paths used here (no escaping needed).
-func quoteJSON(s string) string { return `"` + strings.ReplaceAll(s, `"`, `\"`) + `"` }
+// quoteJSON wraps s in a JSON string, which the overlay parser reads as a JSON
+// object as well. Backslashes have to be doubled, or a Windows path turns into
+// an escape sequence such as \U.
+func quoteJSON(s string) string {
+	escaped := strings.ReplaceAll(s, `\`, `\\`)
+	return `"` + strings.ReplaceAll(escaped, `"`, `\"`) + `"`
+}
 
 func TestApplyOverlay_IconAcceptsInlineAndContainedFiles(t *testing.T) {
 	registerTestVendors(t)

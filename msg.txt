@@ -1,0 +1,10 @@
+test(models): quote Windows paths in the overlay fixture
+
+quoteJSON doubled the double quotes but not the backslashes, so on Windows the
+temp directory it feeds into the overlay YAML parsed as an escape sequence:
+`C:\Users\...` hit `\U` and ApplyOverlay failed with "invalid escape
+sequence" instead of the containment error the test asserts. Linux and macOS
+paths contain no backslashes, which is why the test passed there.
+
+The helper now doubles backslashes too. TestApplyOverlay_IconRejectsUncontained
+Paths passes on windows/amd64 with go1.27.4, and so does the whole package.
