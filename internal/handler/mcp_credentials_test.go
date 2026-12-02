@@ -16,7 +16,9 @@ type credentialTestService struct {
 	err error
 }
 
-func (s credentialTestService) UpdateMCPCredentials(context.Context, uint64, string, *string, *string, *string) (*types.MCPService, error) {
+func (s credentialTestService) UpdateMCPCredentials(
+	context.Context, uint64, string, *string, *string, *string,
+) (*types.MCPService, error) {
 	return &types.MCPService{AuthConfig: &types.MCPAuthConfig{APIKey: "stored-secret"}}, s.err
 }
 

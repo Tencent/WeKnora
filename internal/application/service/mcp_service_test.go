@@ -232,11 +232,27 @@ func TestMCPConnectionReportsSanitizedAuthenticationFailures(t *testing.T) {
 		status                         int
 		oauth                          bool
 	}{
-		{"invalid bearer", "", `{"error":"invalid_token","error_description":"private upstream diagnostic"}`, "configured credentials", 400, false},
+		{
+			name:    "invalid bearer",
+			body:    `{"error":"invalid_token","error_description":"private upstream diagnostic"}`,
+			message: "configured credentials",
+			status:  http.StatusBadRequest,
+		},
 		{"plain invalid bearer", "", "invalid_token\n", "configured credentials", 400, false},
 		{"bare unauthorized", "", "", "configured credentials", 401, false},
-		{"protected resource", `Bearer resource_metadata="https://example.org/.well-known/oauth-protected-resource"`, "", "requires OAuth authorization", 401, true},
-		{"unrelated bad request", "", `{"error":"unsupported","message":"private upstream diagnostic"}`, "Check the MCP service configuration", 400, false},
+		{
+			name:      "protected resource",
+			challenge: `Bearer resource_metadata="https://example.org/.well-known/oauth-protected-resource"`,
+			message:   "requires OAuth authorization",
+			status:    http.StatusUnauthorized,
+			oauth:     true,
+		},
+		{
+			name:    "unrelated bad request",
+			body:    `{"error":"unsupported","message":"private upstream diagnostic"}`,
+			message: "Check the MCP service configuration",
+			status:  http.StatusBadRequest,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
