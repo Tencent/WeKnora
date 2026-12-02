@@ -2,14 +2,19 @@ package searchutil
 
 import "github.com/Tencent/WeKnora/internal/types"
 
-type parentSlotKey struct{ kb, knowledge, chunk string }
+type parentSlotKey = [3]string
+
+// ParentSlotIdentity scopes a parent (or an unparented chunk) to its document.
+// It must only be called with metadata from an already-authorized candidate.
+func ParentSlotIdentity(kb, knowledge, chunk, parent string) [3]string {
+	if parent != "" {
+		chunk = parent
+	}
+	return [3]string{kb, knowledge, chunk}
+}
 
 func slotKey(row *types.SearchResult) parentSlotKey {
-	id := row.ParentChunkID
-	if id == "" {
-		id = row.ID
-	}
-	return parentSlotKey{row.KnowledgeBaseID, row.KnowledgeID, id}
+	return ParentSlotIdentity(row.KnowledgeBaseID, row.KnowledgeID, row.ID, row.ParentChunkID)
 }
 
 // CollapseParentSlots gives a retrieved parent and its children one result slot.
@@ -31,7 +36,7 @@ func CollapseParentSlots(results []*types.SearchResult) []*types.SearchResult {
 		k := slotKey(row)
 		g := groups[k]
 		// Missing IDs do not prove a shared parent; keep those rows separate.
-		if g == nil || k.chunk == "" {
+		if g == nil || k[2] == "" {
 			g = &group{}
 			groups[k] = g
 			order = append(order, g)
@@ -80,7 +85,7 @@ func DiversifyParentCandidates(results []*types.SearchResult) []*types.SearchRes
 		}
 		k := slotKey(row)
 		index, found := groups[k]
-		if !found || k.chunk == "" {
+		if !found || k[2] == "" {
 			index = len(families)
 			groups[k] = index
 			families = append(families, nil)
