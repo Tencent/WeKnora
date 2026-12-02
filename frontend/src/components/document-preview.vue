@@ -10,6 +10,7 @@ import 'highlight.js/styles/github.css';
 import 'katex/dist/katex.min.css';
 import { useI18n } from 'vue-i18n';
 import { sanitizeHTML, sanitizeMarkdownHTML, hydrateProtectedFileImages } from '@/utils/security';
+import { resolveProtectedFileAccess, type ProtectedFileAccessContext } from '@/utils/protectedFileAccess';
 import { preparePptxPreview, isCompletePptxRender } from '@/utils/pptxPreview';
 import { findMarkdownSourceRange } from '@/utils/markdownSourceLocate';
 import { renderDocumentPreviewMarkdown } from '@/utils/documentPreviewMarkdown';
@@ -59,6 +60,7 @@ const { t } = useI18n();
 const props = defineProps<{
   sourceBlob?: Blob;
   knowledgeId?: string;
+  knowledgeBaseId?: string;
   sessionId?: string;
   attachmentId?: string;
   messageId?: string;
@@ -122,7 +124,7 @@ const imageNaturalHeight = ref(0);
 let loadedForId = '';
 let loadedBlob: Blob | undefined;
 let loadedFormat = '';
-let previewGeneration = 0;
+let resolvedKnowledgeBaseId = '';
 let markdownImageGeneration = 0;
 let markdownImageUrls: string[] = [];
 
@@ -398,6 +400,8 @@ async function renderMarkdownDiagrams(blocks: HTMLPreElement[], signal: AbortSig
 }
 
 async function renderMarkdown(blob: Blob, isCurrent: () => boolean) {
+  const generation = markdownImageGeneration;
+  const sourceKey = getPreviewSourceKey();
   const text = await blob.text();
   if (!isCurrent()) return;
 
@@ -407,7 +411,6 @@ async function renderMarkdown(blob: Blob, isCurrent: () => boolean) {
     return;
   }
 
-  const generation = ++markdownImageGeneration;
   revokeMarkdownImageUrls();
   const previewOptions = {
     // 预览工具栏已经显示文件名；正文第一行的同名 H1 属于重复标题。
@@ -425,6 +428,14 @@ async function renderMarkdown(blob: Blob, isCurrent: () => boolean) {
           const res = await getKnowledgeDetails(id);
           const data = res?.data || res;
           if (!data || typeof data !== 'object') return null;
+          if (
+            isCurrent() && generation === markdownImageGeneration &&
+            getPreviewSourceKey() === sourceKey &&
+            typeof data.knowledge_base_id === 'string' &&
+            data.knowledge_base_id.trim()
+          ) {
+            resolvedKnowledgeBaseId = data.knowledge_base_id.trim();
+          }
           return {
             knowledgeBaseId: data.knowledge_base_id || '',
             folderPath: data.folder_path || '',
@@ -466,6 +477,73 @@ function onImageLoad(e: Event) {
   const img = e.target as HTMLImageElement;
   imageNaturalWidth.value = img.naturalWidth;
   imageNaturalHeight.value = img.naturalHeight;
+}
+
+async function resolveMarkdownFileAccess(
+  sourceKey: string,
+  generation: number,
+): Promise<ProtectedFileAccessContext | undefined> {
+  const kbId = (props.knowledgeBaseId || resolvedKnowledgeBaseId || '').trim();
+  if (kbId) {
+    return { mode: 'knowledgeBase', kbId };
+  }
+  const sessionId = (props.sessionId || '').trim();
+  const messageId = (props.messageId || '').trim();
+  if (sessionId && messageId) {
+    return { mode: 'message', sessionId, messageId };
+  }
+  const knowledgeId = (props.knowledgeId || '').trim();
+  if (!knowledgeId || !previewContent.value?.querySelector('img[data-protected-src]')) {
+    return undefined;
+  }
+  try {
+    const res = await getKnowledgeDetails(knowledgeId);
+    if (generation !== markdownImageGeneration || getPreviewSourceKey() !== sourceKey) {
+      return undefined;
+    }
+    const data = res?.data || res;
+    const fetchedKbId = typeof data?.knowledge_base_id === 'string' ? data.knowledge_base_id.trim() : '';
+    if (fetchedKbId) {
+      resolvedKnowledgeBaseId = fetchedKbId;
+      return { mode: 'knowledgeBase', kbId: fetchedKbId };
+    }
+  } catch {
+    // Fall through to the default auth plane if metadata cannot be loaded.
+  }
+  return undefined;
+}
+
+async function hydratePreviewMarkdownImages(sourceKey: string, generation: number): Promise<void> {
+  await nextTick();
+  if (generation !== markdownImageGeneration || getPreviewSourceKey() !== sourceKey || !previewContent.value) {
+    return;
+  }
+  const access = await resolveMarkdownFileAccess(sourceKey, generation);
+  if (generation !== markdownImageGeneration || getPreviewSourceKey() !== sourceKey || !previewContent.value) {
+    return;
+  }
+  await hydrateProtectedFileImages(previewContent.value, access);
+  // Markdown artifacts can embed same-workspace images that appear only inside
+  // the artifact body (not in message.Content / AgentSteps). The message proxy
+  // rejects those with 403; retry only still-unhydrated nodes against the
+  // default tenant-scoped /files proxy so owners keep access without weakening
+  // cross-tenant or embed isolation.
+  if (
+    access?.mode === 'message' &&
+    resolveProtectedFileAccess(access).mode === 'message' &&
+    generation === markdownImageGeneration &&
+    getPreviewSourceKey() === sourceKey &&
+    previewContent.value
+  ) {
+    const unhydrated = Array.from(
+      previewContent.value.querySelectorAll<HTMLImageElement>('img[data-protected-src]'),
+    ).filter(
+      (img) => img.dataset.authHydrated !== '1' && img.getAttribute('data-protected-hidden') !== '1',
+    );
+    if (unhydrated.length > 0) {
+      await hydrateProtectedFileImages({ querySelectorAll: () => unhydrated } as unknown as ParentNode);
+    }
+  }
 }
 
 function getPreviewSourceKey(): string {
@@ -525,8 +603,8 @@ async function loadPreview() {
   if (loadedForId === sourceKey && loadedBlob === sourceBlob && loadedFormat === format) return;
 
   cleanup();
-  const generation = previewGeneration;
-  const isCurrent = () => generation === previewGeneration
+  const generation = markdownImageGeneration;
+  const isCurrent = () => generation === markdownImageGeneration
     && sourceKey === getPreviewSourceKey() && sourceBlob === props.sourceBlob
     && format === JSON.stringify([props.fileName, props.fileType, props.sourceMode]);
   loading.value = true;
@@ -617,25 +695,24 @@ async function loadPreview() {
       }
       case 'markdown': {
         await renderMarkdown(blob, isCurrent);
-        // Markdown 里的 resource:// 等受保护图片需要带鉴权换 blob（无 override
-        // 时走应用默认鉴权面：登录态 /files 代理）。已换过的元素幂等跳过。
-        await nextTick();
         if (!isCurrent()) return;
-        await hydrateProtectedFileImages(previewContent.value);
+        // Markdown 里的 resource:// 等受保护图片需要按知识库/消息作用域带鉴权换 blob，
+        // 避免跨空间共享知识库退回租户级 /files 返回 403。已换过的元素幂等跳过。
+        await hydratePreviewMarkdownImages(sourceKey, generation);
         break;
       }
       case 'pptx': {
         const data = await blob.arrayBuffer();
         if (!isCurrent()) return;
         const prepared = await preparePptxPreview(data);
-        if (!isCurrent()) return;
+        if (!isCurrent() || !props.active) return;
         pptxSlideCount = prepared.slideCount;
         pptxData.value = prepared.data;
         break;
       }
       case 'mermaid': {
         const source = await blob.text();
-        if (isCurrent()) mermaidSource.value = source;
+        if (isCurrent() && props.active) mermaidSource.value = source;
         break;
       }
     }
@@ -651,7 +728,6 @@ async function loadPreview() {
 }
 
 function cleanup() {
-  previewGeneration++;
   loading.value = false;
   markdownImageGeneration += 1;
   revokeMarkdownImageUrls();
@@ -678,6 +754,7 @@ function cleanup() {
   loadedForId = '';
   loadedBlob = undefined;
   loadedFormat = '';
+  resolvedKnowledgeBaseId = '';
   if (docxContainer.value) {
     docxContainer.value.innerHTML = '';
   }
@@ -706,10 +783,10 @@ let locateScheduled = false;
 function scheduleLocate() {
   if (!props.locate || locateScheduled) return;
   locateScheduled = true;
-  const generation = previewGeneration;
+  const generation = markdownImageGeneration;
   void nextTick(() => {
     locateScheduled = false;
-    if (generation !== previewGeneration) return;
+    if (generation !== markdownImageGeneration) return;
     applyLocate();
   });
 }
@@ -1036,6 +1113,16 @@ function applyLocate() {
   }
   emit('located', result);
 }
+
+watch(
+  () => props.knowledgeBaseId,
+  (kbId) => {
+    if (!kbId?.trim() || previewType.value !== 'markdown' || !props.active || !previewContent.value) return;
+    const sourceKey = getPreviewSourceKey();
+    if (!sourceKey || loadedForId !== sourceKey) return;
+    void hydratePreviewMarkdownImages(sourceKey, markdownImageGeneration);
+  },
+);
 
 watch(
   () => [props.active, props.knowledgeId, props.sessionId, props.attachmentId, props.messageId, props.artifactIndex, props.sourceBlob, props.fileName, props.fileType, props.sourceMode],

@@ -253,6 +253,7 @@ func RegisterEmbedPublicRoutes(
 		embed.GET("/config", embedHandler.GetEmbedConfig)
 		embed.GET("/suggested-questions", embedHandler.GetEmbedSuggestedQuestions)
 		embed.GET("/chunks/:chunk_id", embedHandler.GetEmbedChunk)
+		embed.GET("/sessions", embedHandler.ListEmbedSessions)
 		embed.POST("/sessions", embedHandler.CreateEmbedSession)
 		embed.DELETE("/sessions/:session_id", embedHandler.EmbedDeleteSession)
 		embed.POST("/knowledge-chat/:session_id", embedHandler.EmbedKnowledgeChat)

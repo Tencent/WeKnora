@@ -11,6 +11,11 @@ from docreader.parser.chain_parser import PipelineParser
 from docreader.parser.concurrency import parser_worker_limit
 from docreader.parser.csv_converter import EscapedCSVConverter
 from docreader.parser.docx_merge import fill_vertical_merged_cells_docx
+from docreader.parser.excel_convert import (
+    convert_excel_to_xlsx_bytes,
+    detect_excel_format,
+    normalize_excel_bytes,
+)
 from docreader.parser.markdown_parser import MarkdownParser
 from docreader.parser.ppt_convert import normalize_ppt_bytes
 from docreader.parser.pptx_converter import EscapedPptxConverter
@@ -41,7 +46,7 @@ class StdMarkitdownParser(BaseParser):
         ft = self.file_type.lower().lstrip(".")
         if ft == "csv":
             self.markitdown.register_converter(EscapedCSVConverter())
-        elif ft in ("ppt", "pptx"):
+        elif ft in ("ppt", "pptx", "dps"):
             self.markitdown.register_converter(EscapedPptxConverter())
 
     def parse_into_text(self, content: bytes) -> Document:
@@ -52,9 +57,37 @@ class StdMarkitdownParser(BaseParser):
         ext = self.file_type
         ft = (ext or "").lstrip(".").lower()
         pptx_bytes: bytes | None = None
+        ole_et_bytes: bytes | None = None
         preprocess_started = time.monotonic()
+        if ft == "wps":
+            if content.startswith(b"PK\x03\x04"):
+                ext = ".docx"
+                ft = "docx"
+            else:
+                from docreader.parser.doc_parser import DocParser
+
+                converted = DocParser(
+                    file_name=self.file_name, file_type="wps"
+                ).convert_bytes_to_docx(content)
+                if not converted:
+                    raise ValueError(
+                        "Kingsoft WPS (.wps) is not supported by MarkItDown directly; "
+                        "LibreOffice is required to convert it to .docx."
+                    )
+                content = converted
+                ext = ".docx"
+                ft = "docx"
+        elif ft == "et":
+            detected = detect_excel_format(content)
+            if detected is None:
+                content = normalize_excel_bytes(content, file_type="et")
+                detected = detect_excel_format(content) or "xlsx"
+            elif detected == "xls":
+                ole_et_bytes = content
+            ext = ".xlsx" if detected == "xlsx" else ".xls"
+            ft = ext.lstrip(".")
         xlsx = ft in ("xlsx", "xlsm")
-        if ft in ("ppt", "pptx"):
+        if ft in ("ppt", "pptx", "dps"):
             content, ext = normalize_ppt_bytes(content, ft)
             pptx_bytes = content
             ft = "pptx"
@@ -122,14 +155,38 @@ class StdMarkitdownParser(BaseParser):
                         content, ext, keep_data_uris=False
                     )
                 except Exception as exc:
-                    logger.exception(
-                        "MarkItDown fallback failed (format=%s bytes=%d)",
-                        ft or ext,
-                        len(content),
-                    )
-                    raise RuntimeError(
-                        f"MarkItDown conversion failed for {ft or ext or 'document'}"
-                    ) from exc
+                    if ole_et_bytes is not None:
+                        converted = convert_excel_to_xlsx_bytes(
+                            ole_et_bytes, suffix=".et"
+                        )
+                        if converted and detect_excel_format(converted) is not None:
+                            readable = strip_unreadable_ranges_xlsx(converted)
+                            if readable is not None:
+                                converted = readable
+                            sanitized = sanitize_xlsx_styles(converted)
+                            if sanitized is not None:
+                                converted = sanitized
+                            result = self._convert_markitdown(
+                                converted, ".xlsx", keep_data_uris=False
+                            )
+                        else:
+                            logger.exception(
+                                "MarkItDown fallback failed (format=%s bytes=%d)",
+                                ft or ext,
+                                len(content),
+                            )
+                            raise RuntimeError(
+                                f"MarkItDown conversion failed for {ft or ext or 'document'}"
+                            ) from exc
+                    else:
+                        logger.exception(
+                            "MarkItDown fallback failed (format=%s bytes=%d)",
+                            ft or ext,
+                            len(content),
+                        )
+                        raise RuntimeError(
+                            f"MarkItDown conversion failed for {ft or ext or 'document'}"
+                        ) from exc
                 logger.info(
                     "MarkItDown fallback completed in %.3fs (format=%s bytes=%d text=%d keep_data_uris=false)",
                     time.monotonic() - started,
