@@ -1,0 +1,162 @@
+{
+  "headRefOid": "51eccf7c9d0add10016d8412334231fe46e03e11",
+  "mergeCommit": {
+    "oid": "af2ccbe4e50c453800d55ce1a2150a089615b8bc"
+  },
+  "mergedAt": "2026-12-02T05:38:51Z",
+  "number": 356,
+  "state": "MERGED",
+  "statusCheckRollup": [
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-02T05:11:26Z",
+      "conclusion": "SKIPPED",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/46815267359/job/143235258889",
+      "name": "verify",
+      "startedAt": "2026-12-02T05:11:34Z",
+      "status": "COMPLETED",
+      "workflowName": "Datasource Sync Execution Gate"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-02T05:23:33Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/46815267297/job/143235202088",
+      "name": "Format, vet, test, and build",
+      "startedAt": "2026-12-02T05:11:45Z",
+      "status": "COMPLETED",
+      "workflowName": "App"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-02T05:12:12Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/46815267340/job/143235202015",
+      "name": "detect lint modules",
+      "startedAt": "2026-12-02T05:11:57Z",
+      "status": "COMPLETED",
+      "workflowName": "Go Lint"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-02T05:13:34Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/46815267273/job/143235201708",
+      "name": "accounting",
+      "startedAt": "2026-12-02T05:11:27Z",
+      "status": "COMPLETED",
+      "workflowName": "MCP usage accounting"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-02T05:20:33Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/46815267259/job/143235201924",
+      "name": "postgres-proof-and-race",
+      "startedAt": "2026-12-02T05:11:28Z",
+      "status": "COMPLETED",
+      "workflowName": "Personal Exact File Recovery"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-02T05:18:50Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/46815267430/job/143235202268",
+      "name": "Portal contracts, RBAC, race, and branding",
+      "startedAt": "2026-12-02T05:11:28Z",
+      "status": "COMPLETED",
+      "workflowName": "Portal Final Gate"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-02T05:13:31Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/46815267320/job/143235201810",
+      "name": "Production OA identity regression",
+      "startedAt": "2026-12-02T05:11:29Z",
+      "status": "COMPLETED",
+      "workflowName": "Production incident regressions"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-02T05:17:05Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/46815267641/job/143235202861",
+      "name": "Wiki recovery and provenance regression",
+      "startedAt": "2026-12-02T05:11:45Z",
+      "status": "COMPLETED",
+      "workflowName": "Wiki recovery regressions"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-02T05:11:26Z",
+      "conclusion": "SKIPPED",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/46815267359/job/143235204441",
+      "name": "postgres",
+      "startedAt": "2026-12-02T05:11:26Z",
+      "status": "COMPLETED",
+      "workflowName": "Datasource Sync Execution Gate"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-02T05:34:59Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/46815267297/job/143240223693",
+      "name": "Docker image and production startup smoke",
+      "startedAt": "2026-12-02T05:25:10Z",
+      "status": "COMPLETED",
+      "workflowName": "App"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-02T05:14:49Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/46815267340/job/143235522388",
+      "name": "golangci-lint (.)",
+      "startedAt": "2026-12-02T05:12:27Z",
+      "status": "COMPLETED",
+      "workflowName": "Go Lint"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-02T05:15:00Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/46815267273/job/143235201977",
+      "name": "Personal MCP authenticated concurrency and SSE isolation",
+      "startedAt": "2026-12-02T05:11:28Z",
+      "status": "COMPLETED",
+      "workflowName": "MCP usage accounting"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-02T05:30:24Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/46815267430/job/143235201870",
+      "name": "M1 Linux backend and MCP compatibility",
+      "startedAt": "2026-12-02T05:11:28Z",
+      "status": "COMPLETED",
+      "workflowName": "Portal Final Gate"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-02T05:11:26Z",
+      "conclusion": "SKIPPED",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/46815267359/job/143235242072",
+      "name": "Complete resilience race (${{ matrix.repetition }})",
+      "startedAt": "2026-12-02T05:11:32Z",
+      "status": "COMPLETED",
+      "workflowName": "Datasource Sync Execution Gate"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-02T05:13:10Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/46815267430/job/143235202400",
+      "name": "PostgreSQL fresh and existing KnowHub upgrade governance",
+      "startedAt": "2026-12-02T05:12:00Z",
+      "status": "COMPLETED",
+      "workflowName": "Portal Final Gate"
+    }
+  ],
+  "url": "https://github.com/suoak/WeKnora/pull/356"
+}

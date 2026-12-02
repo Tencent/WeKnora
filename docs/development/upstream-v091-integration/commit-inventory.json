@@ -1,5 +1,5 @@
 {
-  "baseline": "461414accbc2a980088721219192fa319a787d97",
+  "baseline": "b6b87d0fb987ebb42cfcfecdb384fc263e6f0228",
   "merge_base": "bccb4b151bae403508da77fbb174efc79dc47c1a",
   "tags": {
     "v0.8.0": "1edcd54b43606d9079bb36650efe3f68707a79ea",
@@ -20,8 +20,8 @@
     "PATCH_ID": 2
   },
   "semantic_counts": {
-    "PENDING": 1194,
-    "REVIEWED": 48
+    "PENDING": 1192,
+    "REVIEWED": 50
   },
   "notice": "Exhaustive commit inventory is not completed semantic feature review.",
   "path_fix_chains": {
@@ -20700,6 +20700,7 @@
         "internal/infrastructure/docparser/markdown_image_scanner_test.go"
       ],
       "identical_final_blobs": [
+        "internal/application/service/knowledge_post_process_graph_chunks_test.go",
         "internal/infrastructure/docparser/markdown_image_scanner.go",
         "internal/infrastructure/docparser/markdown_image_scanner_test.go"
       ],
@@ -34493,6 +34494,7 @@
         "frontend/src/stores/modelProvidersState.ts",
         "internal/models/api/batch.go",
         "internal/models/api/batch_test.go",
+        "internal/models/api/dashscoperank/client.go",
         "internal/models/api/dashscoperank/golden_test.go",
         "internal/models/api/nimrerank/golden_test.go",
         "internal/models/rerank/lkeap_reranker.go",
@@ -39191,6 +39193,7 @@
         "internal/models/api/arkembeddings/golden_test.go",
         "internal/models/api/credentials.go",
         "internal/models/api/dashscopeembeddings/golden_test.go",
+        "internal/models/api/dashscoperank/client.go",
         "internal/models/api/dashscoperank/golden_test.go",
         "internal/models/api/googleembeddings/golden_test.go",
         "internal/models/api/nimrerank/golden_test.go",
@@ -64143,7 +64146,7 @@
       "patch_id": "883df50c713ffb29f149283ec48d075cd5b51bc5",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "ADAPT",
+      "decision": "BETTER_LOCAL",
       "semantic_review": "REVIEWED",
       "paths": [
         "internal/application/service/knowledge_post_process_graph_chunks_test.go",
@@ -64160,7 +64163,9 @@
         "internal/application/service/wiki_ingest_cite.go",
         "internal/application/service/wiki_ingest_cite_resolve_test.go"
       ],
-      "identical_final_blobs": [],
+      "identical_final_blobs": [
+        "internal/application/service/knowledge_post_process_graph_chunks_test.go"
+      ],
       "tests": [
         "internal/application/service/knowledge_post_process_graph_chunks_test.go",
         "internal/application/service/wiki_ingest_cancellation_test.go",
@@ -64168,9 +64173,9 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Read original complete changed source/tests and corresponding final v0.9.1 helpers/call sites. Keep Wiki source proof, guarded revisions, preserving recovery, task idempotence and physical-call billing identity. No migration, reset, deletion or production writes. Features remain candidates until actual current-head CI and merge.",
-      "risk": "No real Wiki/business/model acceptance. OCR errors must not synthesize evidence. Quality guard is heuristic, not full technical-data/table-cell preservation. Conflict in-batch retry/manual-only/admin bounded starts and GFM row guards remain separate incomplete features.",
-      "validation": "CANDIDATE_CI_PENDING;LIVE_WIKI_NOT_RUN;TEST_HOST_BLOCKED;PRODUCTION_NOT_RUN",
+      "dependency_review": "Read original complete changed source/tests and corresponding final v0.9.1 helpers/call sites. Keep Wiki source proof, guarded revisions, preserving recovery, task idempotence and physical-call billing identity. No migration, reset, deletion or production writes. Features remain candidates until actual current-head CI and merge. Main #356 modifies only image placeholder masking/unmasking; re-read actual lower-file diff, original Map/citation and rewrite/reducer gaps remain. Candidate #358 additionally scopes hydration to the contributing document and enabled requested chunks before image enrichment; current-head full CI still required.",
+      "risk": "No deployed/live business acceptance. The isolated test host is restored but lacks kernel swap-limit support, so new heavy runtime validation is BLOCKED. See local PR #364. Broader Wiki row/technical-data guards, evaluation persistence/JSONL/UI and startup resource cleanup remain incomplete.",
+      "validation": "MERGED_ALL_APPLICABLE_CI_PASS;SOURCE_PERMISSIONS_RECOVERY_RACE_PASS;LIVE_BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
         "internal/application/service/knowledge_post_process_graph_chunks_test.go",
         "internal/application/service/wiki_ingest.go",
@@ -64180,15 +64185,15 @@
         "internal/application/service/wiki_ingest_cite_resolve_test.go"
       ],
       "semantic_evidence": {
-        "decision": "ADAPT",
-        "reviewed_local_sha": "461414accbc2a980088721219192fa319a787d97",
+        "decision": "BETTER_LOCAL",
+        "reviewed_local_sha": "b6b87d0fb987ebb42cfcfecdb384fc263e6f0228",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "local_blobs": {
-          "internal/application/service/wiki_ingest.go": "298db91f3679abcc2316b5725c00e307ea29d5e8",
-          "internal/application/service/wiki_ingest_batch.go": "4f8788ff2e9062d6b710d7a3a875adc121509933",
-          "internal/application/service/wiki_ingest_cite.go": "270dfe0208de0cee45b7263180dc37b2978f9e48",
-          "internal/application/service/knowledge_post_process_graph_chunks_test.go": "a7801dfbd75a29b6d2b7e982c9db4b8a6e1e0522",
-          "internal/application/service/wiki_ingest_cite_resolve_test.go": "78122172c7a41e966189fe3a89b6e0c03a446c7d"
+          "internal/application/service/wiki_ingest.go": "b51cef32626da440a668bba0942ce1b76443803f",
+          "internal/application/service/wiki_ingest_batch.go": "7290cd848057bbfd5830edfa637e93aaa40988a4",
+          "internal/application/service/wiki_ingest_cite.go": "6fe94810d4f963b219655f2105ed89e01c1e31aa",
+          "internal/application/service/knowledge_post_process_graph_chunks_test.go": "1fddd6e1300d66192f29d3c9a4ea395e85271b3b",
+          "internal/application/service/wiki_ingest_cite_resolve_test.go": "fdb3099105a132b77024688ef5c49de2efd1d3a9"
         },
         "reviewed_upstream_paths": [
           "internal/application/service/knowledge_post_process_graph_chunks_test.go",
@@ -64199,15 +64204,16 @@
           "internal/application/service/wiki_ingest_cite_resolve_test.go"
         ],
         "upstream_pr": 4430,
-        "candidate_pr": 358,
         "evidence_document": "32-wiki-final-chain-review.md",
-        "difference": "Main image_info enrichment exists but OCR Content without image_info is lost for image-only scanned pages. Candidate #358 adapts final Map read+append, citation copy and Reduce reload chain including enabled parent/child guards, page order and dedup. Retains enterprise kb/knowledge/operationID classifier signature rather than replacing it with upstream old API. Added final source/Reduce regression; local full package link FAIL -lrstrtmgr, never counted PASS.",
-        "dependency_review": "Read original complete changed source/tests and corresponding final v0.9.1 helpers/call sites. Keep Wiki source proof, guarded revisions, preserving recovery, task idempotence and physical-call billing identity. No migration, reset, deletion or production writes. Features remain candidates until actual current-head CI and merge.",
-        "risk": "No real Wiki/business/model acceptance. OCR errors must not synthesize evidence. Quality guard is heuristic, not full technical-data/table-cell preservation. Conflict in-batch retry/manual-only/admin bounded starts and GFM row guards remain separate incomplete features.",
-        "validation": "CANDIDATE_CI_PENDING;LIVE_WIKI_NOT_RUN;TEST_HOST_BLOCKED;PRODUCTION_NOT_RUN",
+        "difference": "Merged #358 retains standalone scanned-page OCR Content through Map, citation copies and Reduce hydration, with enabled scan-parent/child checks, PDF order and dedup. Local hydration additionally validates tenant, contributing document, requested IDs and enabled status before image enrichment; enterprise operation/billing parameters are preserved.",
+        "dependency_review": "Read original complete changed source/tests and corresponding final v0.9.1 helpers/call sites. Keep Wiki source proof, guarded revisions, preserving recovery, task idempotence and physical-call billing identity. No migration, reset, deletion or production writes. Features remain candidates until actual current-head CI and merge. Main #356 modifies only image placeholder masking/unmasking; re-read actual lower-file diff, original Map/citation and rewrite/reducer gaps remain. Candidate #358 additionally scopes hydration to the contributing document and enabled requested chunks before image enrichment; current-head full CI still required.",
+        "risk": "No deployed/live business acceptance. The isolated test host is restored but lacks kernel swap-limit support, so new heavy runtime validation is BLOCKED. See local PR #364. Broader Wiki row/technical-data guards, evaluation persistence/JSONL/UI and startup resource cleanup remain incomplete.",
+        "validation": "MERGED_ALL_APPLICABLE_CI_PASS;SOURCE_PERMISSIONS_RECOVERY_RACE_PASS;LIVE_BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
         "validation_evidence": [
-          "https://github.com/suoak/WeKnora/pull/358"
-        ]
+          "evidence/pr-358-acceptance.json"
+        ],
+        "local_pr": 358,
+        "local_merge_sha": "cf98f7ba2535f9d22e86292fb1413259b38ef5ba"
       },
       "changed_review_paths": []
     },
@@ -68278,7 +68284,7 @@
       "patch_id": "e1daeb9cfc8356f0aa1dc85a5d97340b01da04d5",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "ADAPT",
+      "decision": "BETTER_LOCAL",
       "semantic_review": "REVIEWED",
       "paths": [
         "internal/models/api/cohererank/client.go",
@@ -68296,19 +68302,19 @@
       "configuration": [],
       "dependency_review": "Read original patches, final v0.9.1 provider clients/tests and candidate-vs-final diff. Keep tenant model/provider settings, PostJSON transport, billing fences and original candidate checks. Final Cohere/NIM image APIs are intentionally not imported; no retry or protocol probing is added.",
       "risk": "Strict malformed-row errors change formerly silent acceptance. HTTP fixtures are not live model or business quality measurements; partial valid and explicit-empty arrays remain supported. No deployment or production acceptance.",
-      "validation": "CONTROLLED_BASELINE_FAIL_CANDIDATE_SIX_PACKAGES_PASS;CANDIDATE_CI_PENDING;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation": "MERGED_ALL_APPLICABLE_CI_PASS;LOCAL_SIX_PACKAGES_PASS;LIVE_MODELS_NOT_RUN;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
         "internal/models/api/cohererank/client.go",
         "internal/models/api/cohererank/golden_test.go"
       ],
       "semantic_evidence": {
-        "decision": "ADAPT",
-        "reviewed_local_sha": "2a0372a13e5c39860ed192571ec71af068b95213",
+        "decision": "BETTER_LOCAL",
+        "reviewed_local_sha": "af2ccbe4e50c453800d55ce1a2150a089615b8bc",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "upstream_pr": 4518,
         "local_blobs": {
-          "internal/models/api/cohererank/client.go": "7aebd347431a7f17d05cd646c6c0068216b344c5",
-          "internal/models/api/cohererank/golden_test.go": "23b6c8e32dfd37072628927d7b9a9a718a12e932",
+          "internal/models/api/cohererank/client.go": "fc95ff61141e7522a7eccd261e02f7e28b93a96d",
+          "internal/models/api/cohererank/golden_test.go": "da2ddd33079b6ddd166f2833a7cb5bf9fbf1eee3",
           "internal/models/api/endpoint.go": "3df928d09ef33db0d5b0b30ecfcd5ee57e3db017"
         },
         "reviewed_upstream_paths": [
@@ -68316,14 +68322,15 @@
           "internal/models/api/cohererank/golden_test.go"
         ],
         "evidence_document": "28-rerank-final-chain-review.md",
-        "difference": "Main rejects valid self-hosted bare arrays. Final RawMessage array/envelope decoder and three golden regressions adapted in candidate #354, preserving existing text-only single request and score aliases.",
+        "difference": "Merged #354 accepts explicit Cohere results envelopes and self-hosted bare arrays with the existing score aliases and single PostJSON. Local presence/uniqueness checks additionally reject malformed rows while preserving explicit zero/negative scores. Final image API additions remain outside the text-only adaptation.",
         "dependency_review": "Read original patches, final v0.9.1 provider clients/tests and candidate-vs-final diff. Keep tenant model/provider settings, PostJSON transport, billing fences and original candidate checks. Final Cohere/NIM image APIs are intentionally not imported; no retry or protocol probing is added.",
         "risk": "Strict malformed-row errors change formerly silent acceptance. HTTP fixtures are not live model or business quality measurements; partial valid and explicit-empty arrays remain supported. No deployment or production acceptance.",
-        "validation": "CONTROLLED_BASELINE_FAIL_CANDIDATE_SIX_PACKAGES_PASS;CANDIDATE_CI_PENDING;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
+        "validation": "MERGED_ALL_APPLICABLE_CI_PASS;LOCAL_SIX_PACKAGES_PASS;LIVE_MODELS_NOT_RUN;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
         "validation_evidence": [
-          "https://github.com/suoak/WeKnora/pull/354"
+          "evidence/pr-354-acceptance.json"
         ],
-        "candidate_pr": 354
+        "local_pr": 354,
+        "local_merge_sha": "73cf4329319014a547fdda23e79e5f8fe599c432"
       },
       "changed_review_paths": []
     },
@@ -69666,7 +69673,7 @@
       "patch_id": "c3c51006a12693601b796827fc36615704c7a68b",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "ADAPT",
+      "decision": "ALREADY_PRESENT",
       "semantic_review": "REVIEWED",
       "paths": [
         "internal/application/service/wiki_ingest.go",
@@ -69682,19 +69689,19 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Read original complete changed source/tests and corresponding final v0.9.1 helpers/call sites. Keep Wiki source proof, guarded revisions, preserving recovery, task idempotence and physical-call billing identity. No migration, reset, deletion or production writes. Features remain candidates until actual current-head CI and merge.",
+      "dependency_review": "Read original complete changed source/tests and corresponding final v0.9.1 helpers/call sites. Keep Wiki source proof, guarded revisions, preserving recovery, task idempotence and physical-call billing identity. No migration, reset, deletion or production writes. Features remain candidates until actual current-head CI and merge. Re-read main #357/#358 changes around image helpers: canonical exact image identity is preserved, while OCR and rewrite guards remain independent. Complete image regression and Wiki provenance/recovery/race checks passed.",
       "risk": "No real Wiki/business/model acceptance. OCR errors must not synthesize evidence. Quality guard is heuristic, not full technical-data/table-cell preservation. Conflict in-batch retry/manual-only/admin bounded starts and GFM row guards remain separate incomplete features.",
-      "validation": "CANDIDATE_CI_PENDING;LIVE_WIKI_NOT_RUN;TEST_HOST_BLOCKED;PRODUCTION_NOT_RUN",
+      "validation": "MERGED_ALL_APPLICABLE_CI_PASS;WIKI_PROVENANCE_RECOVERY_RACE_PASS;LIVE_WIKI_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
         "internal/application/service/wiki_ingest.go",
         "internal/application/service/wiki_ingest_test.go"
       ],
       "semantic_evidence": {
-        "decision": "ADAPT",
-        "reviewed_local_sha": "461414accbc2a980088721219192fa319a787d97",
+        "decision": "ALREADY_PRESENT",
+        "reviewed_local_sha": "b6b87d0fb987ebb42cfcfecdb384fc263e6f0228",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "local_blobs": {
-          "internal/application/service/wiki_ingest.go": "298db91f3679abcc2316b5725c00e307ea29d5e8",
+          "internal/application/service/wiki_ingest.go": "b51cef32626da440a668bba0942ce1b76443803f",
           "internal/application/service/wiki_ingest_test.go": "31cdd99f0af3013979b0657ae803258e5329c85f"
         },
         "reviewed_upstream_paths": [
@@ -69702,15 +69709,17 @@
           "internal/application/service/wiki_ingest_test.go"
         ],
         "upstream_pr": 4552,
-        "candidate_pr": 356,
         "evidence_document": "32-wiki-final-chain-review.md",
-        "difference": "Existing image URL masking is partial: separator/case rewrites persist broken links, including invented numeric IDs. Candidate #356 adopts final canonical unmask and regression, keeps digits exact and removes unknown variants. Selected actual source helpers reproduce original FAIL; candidate existing plus nine variant cases PASS; first ASCII transport failure retained.",
-        "dependency_review": "Read original complete changed source/tests and corresponding final v0.9.1 helpers/call sites. Keep Wiki source proof, guarded revisions, preserving recovery, task idempotence and physical-call billing identity. No migration, reset, deletion or production writes. Features remain candidates until actual current-head CI and merge.",
+        "difference": "Merged #356 normalizes rewritten image placeholder separators and case while preserving exact digits and URL mapping. Known images are restored, invented IDs removed, ordinary URLs and caption placeholder text preserved. Native Wiki provenance/history/recovery and billing paths remain intact.",
+        "dependency_review": "Read original complete changed source/tests and corresponding final v0.9.1 helpers/call sites. Keep Wiki source proof, guarded revisions, preserving recovery, task idempotence and physical-call billing identity. No migration, reset, deletion or production writes. Features remain candidates until actual current-head CI and merge. Re-read main #357/#358 changes around image helpers: canonical exact image identity is preserved, while OCR and rewrite guards remain independent. Complete image regression and Wiki provenance/recovery/race checks passed.",
         "risk": "No real Wiki/business/model acceptance. OCR errors must not synthesize evidence. Quality guard is heuristic, not full technical-data/table-cell preservation. Conflict in-batch retry/manual-only/admin bounded starts and GFM row guards remain separate incomplete features.",
-        "validation": "CANDIDATE_CI_PENDING;LIVE_WIKI_NOT_RUN;TEST_HOST_BLOCKED;PRODUCTION_NOT_RUN",
+        "validation": "MERGED_ALL_APPLICABLE_CI_PASS;WIKI_PROVENANCE_RECOVERY_RACE_PASS;LIVE_WIKI_NOT_RUN;PRODUCTION_NOT_RUN",
         "validation_evidence": [
-          "https://github.com/suoak/WeKnora/pull/356"
-        ]
+          "evidence/pr-356-acceptance.json",
+          "evidence/pr-360-acceptance.json"
+        ],
+        "local_pr": 356,
+        "local_merge_sha": "af2ccbe4e50c453800d55ce1a2150a089615b8bc"
       },
       "changed_review_paths": []
     },
@@ -73430,7 +73439,7 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes.",
+      "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics.",
       "risk": "Counting corrections are not evidence of retrieval quality or completed business evaluation. Production release, business answers, persisted evaluation/JSONL/UI and historical recall pipeline acceptance remain incomplete.",
       "validation": "MERGED_CI_PASS;TEST_SERVER_METRIC_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
@@ -73439,13 +73448,13 @@
       ],
       "semantic_evidence": {
         "decision": "ALREADY_PRESENT",
-        "reviewed_local_sha": "6c3f3aa6ff31a64cae5aad3bc2b47e35e27bbeb9",
+        "reviewed_local_sha": "b6b87d0fb987ebb42cfcfecdb384fc263e6f0228",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "local_blobs": {
           "internal/application/service/metric/common.go": "a381023d8bab66a315938e4a8d049628dbd84a2c",
           "internal/application/service/metric/common_test.go": "d78f518f5b7568225b03fa862983dfea3dc5bda0",
           "internal/application/service/metric_hook.go": "f63d04f811f47e8b965ad0cd6961591f48f7bed5",
-          "internal/application/service/evaluation.go": "32e610815e72e1e4cb98d31ec6a5cbe923c6fad8"
+          "internal/application/service/evaluation.go": "ad3ec43edd990518ba21dba3b454db8442246010"
         },
         "upstream_final_blobs": {
           "internal/application/service/metric/common.go": "a381023d8bab66a315938e4a8d049628dbd84a2c",
@@ -73457,14 +73466,16 @@
         ],
         "evidence_document": "16-metric-final-chain-semantic-review.md",
         "difference": "Final implementation and tests are byte-identical after merged local PR #331; local adds a separate before/after regression. Six same-path metric fixes reviewed as one final chain; no duplicate port.",
-        "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes.",
+        "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics.",
         "risk": "Counting corrections are not evidence of retrieval quality or completed business evaluation. Production release, business answers, persisted evaluation/JSONL/UI and historical recall pipeline acceptance remain incomplete.",
         "validation": "MERGED_CI_PASS;TEST_SERVER_METRIC_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
         "validation_evidence": [
           "evidence/pr-331-acceptance.json",
           "evidence/metric-baseline.json",
           "evidence/metric-candidate.json",
-          "evidence/test-host-47dab72f4d98-engine.json"
+          "evidence/test-host-47dab72f4d98-engine.json",
+          "evidence/pr-360-acceptance.json",
+          "evidence/pr-356-acceptance.json"
         ],
         "local_pr": 331,
         "local_merge_sha": "d4035e25687a4ae08af909ca60b88892935378ff"
@@ -77154,19 +77165,19 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes.",
+      "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics.",
       "risk": "Counting corrections are not evidence of retrieval quality or completed business evaluation. Production release, business answers, persisted evaluation/JSONL/UI and historical recall pipeline acceptance remain incomplete.",
       "validation": "MERGED_CI_PASS;TEST_SERVER_METRIC_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [],
       "semantic_evidence": {
         "decision": "ALREADY_PRESENT",
-        "reviewed_local_sha": "6c3f3aa6ff31a64cae5aad3bc2b47e35e27bbeb9",
+        "reviewed_local_sha": "b6b87d0fb987ebb42cfcfecdb384fc263e6f0228",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "local_blobs": {
           "internal/application/service/metric/map.go": "9cf1a897637434f4dd724af9d4b134913ea6ddfb",
           "internal/application/service/metric/map_test.go": "737ece85dbcb4796d97caf37bf0128d3728a76f8",
           "internal/application/service/metric_hook.go": "f63d04f811f47e8b965ad0cd6961591f48f7bed5",
-          "internal/application/service/evaluation.go": "32e610815e72e1e4cb98d31ec6a5cbe923c6fad8"
+          "internal/application/service/evaluation.go": "ad3ec43edd990518ba21dba3b454db8442246010"
         },
         "upstream_final_blobs": {
           "internal/application/service/metric/map.go": "9cf1a897637434f4dd724af9d4b134913ea6ddfb",
@@ -77178,14 +77189,16 @@
         ],
         "evidence_document": "16-metric-final-chain-semantic-review.md",
         "difference": "Final implementation and tests are byte-identical after merged local PR #331; local adds a separate before/after regression. Six same-path metric fixes reviewed as one final chain; no duplicate port.",
-        "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes.",
+        "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics.",
         "risk": "Counting corrections are not evidence of retrieval quality or completed business evaluation. Production release, business answers, persisted evaluation/JSONL/UI and historical recall pipeline acceptance remain incomplete.",
         "validation": "MERGED_CI_PASS;TEST_SERVER_METRIC_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
         "validation_evidence": [
           "evidence/pr-331-acceptance.json",
           "evidence/metric-baseline.json",
           "evidence/metric-candidate.json",
-          "evidence/test-host-47dab72f4d98-engine.json"
+          "evidence/test-host-47dab72f4d98-engine.json",
+          "evidence/pr-360-acceptance.json",
+          "evidence/pr-356-acceptance.json"
         ],
         "local_pr": 331,
         "local_merge_sha": "d4035e25687a4ae08af909ca60b88892935378ff"
@@ -77949,19 +77962,19 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes.",
+      "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics.",
       "risk": "Counting corrections are not evidence of retrieval quality or completed business evaluation. Production release, business answers, persisted evaluation/JSONL/UI and historical recall pipeline acceptance remain incomplete.",
       "validation": "MERGED_CI_PASS;TEST_SERVER_METRIC_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [],
       "semantic_evidence": {
         "decision": "ALREADY_PRESENT",
-        "reviewed_local_sha": "6c3f3aa6ff31a64cae5aad3bc2b47e35e27bbeb9",
+        "reviewed_local_sha": "b6b87d0fb987ebb42cfcfecdb384fc263e6f0228",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "local_blobs": {
           "internal/application/service/metric/bleu.go": "bb83e6108222127b3bf7c7aa81673763ace3873f",
           "internal/application/service/metric/bleu_test.go": "2aa0a699e8851722cfa1cb87f7ce8e3db50a508d",
           "internal/application/service/metric_hook.go": "f63d04f811f47e8b965ad0cd6961591f48f7bed5",
-          "internal/application/service/evaluation.go": "32e610815e72e1e4cb98d31ec6a5cbe923c6fad8"
+          "internal/application/service/evaluation.go": "ad3ec43edd990518ba21dba3b454db8442246010"
         },
         "upstream_final_blobs": {
           "internal/application/service/metric/bleu.go": "bb83e6108222127b3bf7c7aa81673763ace3873f",
@@ -77973,14 +77986,16 @@
         ],
         "evidence_document": "16-metric-final-chain-semantic-review.md",
         "difference": "Final implementation and tests are byte-identical after merged local PR #331; local adds a separate before/after regression. Six same-path metric fixes reviewed as one final chain; no duplicate port.",
-        "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes.",
+        "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics.",
         "risk": "Counting corrections are not evidence of retrieval quality or completed business evaluation. Production release, business answers, persisted evaluation/JSONL/UI and historical recall pipeline acceptance remain incomplete.",
         "validation": "MERGED_CI_PASS;TEST_SERVER_METRIC_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
         "validation_evidence": [
           "evidence/pr-331-acceptance.json",
           "evidence/metric-baseline.json",
           "evidence/metric-candidate.json",
-          "evidence/test-host-47dab72f4d98-engine.json"
+          "evidence/test-host-47dab72f4d98-engine.json",
+          "evidence/pr-360-acceptance.json",
+          "evidence/pr-356-acceptance.json"
         ],
         "local_pr": 331,
         "local_merge_sha": "d4035e25687a4ae08af909ca60b88892935378ff"
@@ -78015,7 +78030,7 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes.",
+      "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics.",
       "risk": "Counting corrections are not evidence of retrieval quality or completed business evaluation. Production release, business answers, persisted evaluation/JSONL/UI and historical recall pipeline acceptance remain incomplete.",
       "validation": "MERGED_CI_PASS;TEST_SERVER_METRIC_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
@@ -78023,13 +78038,13 @@
       ],
       "semantic_evidence": {
         "decision": "ALREADY_PRESENT",
-        "reviewed_local_sha": "6c3f3aa6ff31a64cae5aad3bc2b47e35e27bbeb9",
+        "reviewed_local_sha": "b6b87d0fb987ebb42cfcfecdb384fc263e6f0228",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "local_blobs": {
           "internal/application/service/metric/ndcg.go": "4062e62e1c81bc3f9de433c961454baf42451e78",
           "internal/application/service/metric/ndcg_test.go": "88fef0db626d106f5aa9a93764f03f6ec3a73330",
           "internal/application/service/metric_hook.go": "f63d04f811f47e8b965ad0cd6961591f48f7bed5",
-          "internal/application/service/evaluation.go": "32e610815e72e1e4cb98d31ec6a5cbe923c6fad8"
+          "internal/application/service/evaluation.go": "ad3ec43edd990518ba21dba3b454db8442246010"
         },
         "upstream_final_blobs": {
           "internal/application/service/metric/ndcg.go": "4062e62e1c81bc3f9de433c961454baf42451e78",
@@ -78041,14 +78056,16 @@
         ],
         "evidence_document": "16-metric-final-chain-semantic-review.md",
         "difference": "Final implementation and tests are byte-identical after merged local PR #331; local adds a separate before/after regression. Six same-path metric fixes reviewed as one final chain; no duplicate port.",
-        "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes.",
+        "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics.",
         "risk": "Counting corrections are not evidence of retrieval quality or completed business evaluation. Production release, business answers, persisted evaluation/JSONL/UI and historical recall pipeline acceptance remain incomplete.",
         "validation": "MERGED_CI_PASS;TEST_SERVER_METRIC_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
         "validation_evidence": [
           "evidence/pr-331-acceptance.json",
           "evidence/metric-baseline.json",
           "evidence/metric-candidate.json",
-          "evidence/test-host-47dab72f4d98-engine.json"
+          "evidence/test-host-47dab72f4d98-engine.json",
+          "evidence/pr-360-acceptance.json",
+          "evidence/pr-356-acceptance.json"
         ],
         "local_pr": 331,
         "local_merge_sha": "d4035e25687a4ae08af909ca60b88892935378ff"
@@ -81730,7 +81747,7 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes.",
+      "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics.",
       "risk": "Counting corrections are not evidence of retrieval quality or completed business evaluation. Production release, business answers, persisted evaluation/JSONL/UI and historical recall pipeline acceptance remain incomplete.",
       "validation": "MERGED_CI_PASS;TEST_SERVER_METRIC_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
@@ -81739,14 +81756,14 @@
       ],
       "semantic_evidence": {
         "decision": "ALREADY_PRESENT",
-        "reviewed_local_sha": "6c3f3aa6ff31a64cae5aad3bc2b47e35e27bbeb9",
+        "reviewed_local_sha": "b6b87d0fb987ebb42cfcfecdb384fc263e6f0228",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "local_blobs": {
           "internal/application/service/metric/common.go": "a381023d8bab66a315938e4a8d049628dbd84a2c",
           "internal/application/service/metric/ndcg.go": "4062e62e1c81bc3f9de433c961454baf42451e78",
           "internal/application/service/metric/retrieval_duplicates_test.go": "724cb323097c3dc9f9f382517bf492f853e88dd7",
           "internal/application/service/metric_hook.go": "f63d04f811f47e8b965ad0cd6961591f48f7bed5",
-          "internal/application/service/evaluation.go": "32e610815e72e1e4cb98d31ec6a5cbe923c6fad8"
+          "internal/application/service/evaluation.go": "ad3ec43edd990518ba21dba3b454db8442246010"
         },
         "upstream_final_blobs": {
           "internal/application/service/metric/common.go": "a381023d8bab66a315938e4a8d049628dbd84a2c",
@@ -81760,14 +81777,16 @@
         ],
         "evidence_document": "16-metric-final-chain-semantic-review.md",
         "difference": "Final implementation and tests are byte-identical after merged local PR #331; local adds a separate before/after regression. Six same-path metric fixes reviewed as one final chain; no duplicate port.",
-        "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes.",
+        "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics.",
         "risk": "Counting corrections are not evidence of retrieval quality or completed business evaluation. Production release, business answers, persisted evaluation/JSONL/UI and historical recall pipeline acceptance remain incomplete.",
         "validation": "MERGED_CI_PASS;TEST_SERVER_METRIC_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
         "validation_evidence": [
           "evidence/pr-331-acceptance.json",
           "evidence/metric-baseline.json",
           "evidence/metric-candidate.json",
-          "evidence/test-host-47dab72f4d98-engine.json"
+          "evidence/test-host-47dab72f4d98-engine.json",
+          "evidence/pr-360-acceptance.json",
+          "evidence/pr-356-acceptance.json"
         ],
         "local_pr": 331,
         "local_merge_sha": "d4035e25687a4ae08af909ca60b88892935378ff"
@@ -82814,7 +82833,7 @@
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
       "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "semantic_review": "REVIEWED",
       "paths": [
         "internal/application/repository/wiki_page.go",
         "internal/application/repository/wiki_page_write_snapshot.go",
@@ -82841,9 +82860,9 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Read final retry helper, original reducer/repository/snapshot/test patch and final relevant cases including real conflict, cap, cancellation, source deletion and legacy inline citations. Local WikiPage.AfterFind binds raw ReadETag before display cleanup, so upstream raw-read/context snapshot DTO is redundant here. Preserve native physical-call identities; rebuild live contributor IDs per attempt. Adjust two existing real-PG MVP tests to verify same-batch success while retaining manual-body/source/idempotency and repository stale-write rejection tests.",
+      "risk": "Candidate full current-head CI remains pending; Windows linking FAIL -lrstrtmgr, initial extraction compile failure fixed. Interface model-call counts are not real supplier billing measurements. A genuinely changed dependency can require a new semantic inference, while unknown outcomes must not be replayed. Real Wiki quality/production acceptance NOT_RUN.",
+      "validation": "CANDIDATE_DEVELOPED;LOCAL_WINDOWS_LINK_FAIL;CI_PENDING;LIVE_WIKI_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
         "internal/application/repository/wiki_page.go",
         "internal/application/repository/wiki_page_write_snapshot_test.go",
@@ -82851,7 +82870,45 @@
         "internal/application/service/wiki_ingest_page_retry_test.go",
         "internal/application/service/wiki_page.go",
         "internal/application/service/wiki_page_write_snapshot_test.go"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "ADAPT",
+        "reviewed_local_sha": "b6b87d0fb987ebb42cfcfecdb384fc263e6f0228",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "upstream_pr": 4820,
+        "candidate_pr": 363,
+        "local_blobs": {
+          "internal/application/service/wiki_ingest_batch.go": "7290cd848057bbfd5830edfa637e93aaa40988a4",
+          "internal/application/service/wiki_snapshot.go": "8acda59ab1554fd5d7f3080ff7e237db7656c988",
+          "internal/application/service/wiki_model_checkpoint.go": "b540e442c022900fb7314f9f44a52d930c06b924",
+          "internal/application/service/wiki_page_checkpoint.go": "6196d75d5f7e6e8bbdd77288ad2d73d4deb08291",
+          "internal/types/wiki_page.go": "a47e116096c63c7437ea9fcabced246f6734f845",
+          "internal/application/repository/wiki_page.go": "8113559786ca8511ffa9a689bd61553393e7fb0c",
+          "internal/application/service/wiki_mvp_concurrency_test.go": "8aaff563fd0bc460424b3e08295ffa77896483ae",
+          "internal/application/service/feishu_mvp_contract_test.go": "8cbc3d46145225b06d907d7009e5e7a5aa7c239d"
+        },
+        "reviewed_upstream_paths": [
+          "internal/application/repository/wiki_page.go",
+          "internal/application/repository/wiki_page_write_snapshot.go",
+          "internal/application/repository/wiki_page_write_snapshot_test.go",
+          "internal/application/service/wiki_ingest_batch.go",
+          "internal/application/service/wiki_ingest_page_retry.go",
+          "internal/application/service/wiki_ingest_page_retry_test.go",
+          "internal/application/service/wiki_page.go",
+          "internal/application/service/wiki_page_write_snapshot_test.go",
+          "internal/types/wiki_page_write_snapshot.go",
+          "internal/types/wiki_page_write_snapshot_test.go"
+        ],
+        "evidence_document": "35-evaluation-and-merged-review.md",
+        "difference": "Main has strong atomic dependency ETags/provenance/preserving recovery but retries a conflicted page only through document-level task replay. Candidate #363 adapts three bounded page attempts, fresh page/source/cache reads, one outer span and source/cancel checks before writing. It does not replay Map, retry arbitrary model/ledger errors, replace native snapshots, or clear pending work.",
+        "dependency_review": "Read final retry helper, original reducer/repository/snapshot/test patch and final relevant cases including real conflict, cap, cancellation, source deletion and legacy inline citations. Local WikiPage.AfterFind binds raw ReadETag before display cleanup, so upstream raw-read/context snapshot DTO is redundant here. Preserve native physical-call identities; rebuild live contributor IDs per attempt. Adjust two existing real-PG MVP tests to verify same-batch success while retaining manual-body/source/idempotency and repository stale-write rejection tests.",
+        "risk": "Candidate full current-head CI remains pending; Windows linking FAIL -lrstrtmgr, initial extraction compile failure fixed. Interface model-call counts are not real supplier billing measurements. A genuinely changed dependency can require a new semantic inference, while unknown outcomes must not be replayed. Real Wiki quality/production acceptance NOT_RUN.",
+        "validation": "CANDIDATE_DEVELOPED;LOCAL_WINDOWS_LINK_FAIL;CI_PENDING;LIVE_WIKI_NOT_RUN;PRODUCTION_NOT_RUN",
+        "validation_evidence": [
+          "https://github.com/suoak/WeKnora/pull/363"
+        ]
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "7c12f02aa164e2fdc1198f9880f474d4a41c6946",
@@ -84043,7 +84100,7 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes.",
+      "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics.",
       "risk": "Counting corrections are not evidence of retrieval quality or completed business evaluation. Production release, business answers, persisted evaluation/JSONL/UI and historical recall pipeline acceptance remain incomplete.",
       "validation": "MERGED_CI_PASS;TEST_SERVER_METRIC_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
@@ -84052,13 +84109,13 @@
       ],
       "semantic_evidence": {
         "decision": "ALREADY_PRESENT",
-        "reviewed_local_sha": "6c3f3aa6ff31a64cae5aad3bc2b47e35e27bbeb9",
+        "reviewed_local_sha": "b6b87d0fb987ebb42cfcfecdb384fc263e6f0228",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "local_blobs": {
           "internal/application/service/metric/common.go": "a381023d8bab66a315938e4a8d049628dbd84a2c",
           "internal/application/service/metric/common_test.go": "d78f518f5b7568225b03fa862983dfea3dc5bda0",
           "internal/application/service/metric_hook.go": "f63d04f811f47e8b965ad0cd6961591f48f7bed5",
-          "internal/application/service/evaluation.go": "32e610815e72e1e4cb98d31ec6a5cbe923c6fad8"
+          "internal/application/service/evaluation.go": "ad3ec43edd990518ba21dba3b454db8442246010"
         },
         "upstream_final_blobs": {
           "internal/application/service/metric/common.go": "a381023d8bab66a315938e4a8d049628dbd84a2c",
@@ -84070,14 +84127,16 @@
         ],
         "evidence_document": "16-metric-final-chain-semantic-review.md",
         "difference": "Final implementation and tests are byte-identical after merged local PR #331; local adds a separate before/after regression. Six same-path metric fixes reviewed as one final chain; no duplicate port.",
-        "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes.",
+        "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics.",
         "risk": "Counting corrections are not evidence of retrieval quality or completed business evaluation. Production release, business answers, persisted evaluation/JSONL/UI and historical recall pipeline acceptance remain incomplete.",
         "validation": "MERGED_CI_PASS;TEST_SERVER_METRIC_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
         "validation_evidence": [
           "evidence/pr-331-acceptance.json",
           "evidence/metric-baseline.json",
           "evidence/metric-candidate.json",
-          "evidence/test-host-47dab72f4d98-engine.json"
+          "evidence/test-host-47dab72f4d98-engine.json",
+          "evidence/pr-360-acceptance.json",
+          "evidence/pr-356-acceptance.json"
         ],
         "local_pr": 331,
         "local_merge_sha": "d4035e25687a4ae08af909ca60b88892935378ff"
@@ -84227,7 +84286,7 @@
       "patch_id": "b6e862c47542b0014f5fb47c63b8855c2133e5bf",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "ADAPT",
+      "decision": "BETTER_LOCAL",
       "semantic_review": "REVIEWED",
       "paths": [
         "internal/application/service/wiki_ingest.go",
@@ -84237,7 +84296,9 @@
       ],
       "local_paths": [
         "internal/application/service/wiki_ingest.go",
-        "internal/application/service/wiki_ingest_batch.go"
+        "internal/application/service/wiki_ingest_batch.go",
+        "internal/application/service/wiki_rewrite_quality.go",
+        "internal/application/service/wiki_rewrite_quality_test.go"
       ],
       "identical_final_blobs": [],
       "tests": [
@@ -84245,20 +84306,20 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Read original complete changed source/tests and corresponding final v0.9.1 helpers/call sites. Keep Wiki source proof, guarded revisions, preserving recovery, task idempotence and physical-call billing identity. No migration, reset, deletion or production writes. Features remain candidates until actual current-head CI and merge.",
-      "risk": "No real Wiki/business/model acceptance. OCR errors must not synthesize evidence. Quality guard is heuristic, not full technical-data/table-cell preservation. Conflict in-batch retry/manual-only/admin bounded starts and GFM row guards remain separate incomplete features.",
-      "validation": "CANDIDATE_CI_PENDING;LIVE_WIKI_NOT_RUN;TEST_HOST_BLOCKED;PRODUCTION_NOT_RUN",
+      "dependency_review": "Read original complete changed source/tests and corresponding final v0.9.1 helpers/call sites. Keep Wiki source proof, guarded revisions, preserving recovery, task idempotence and physical-call billing identity. No migration, reset, deletion or production writes. Features remain candidates until actual current-head CI and merge. Main #356 modifies only image placeholder masking/unmasking; re-read actual lower-file diff, original Map/citation and rewrite/reducer gaps remain. Candidate #358 additionally scopes hydration to the contributing document and enabled requested chunks before image enrichment; current-head full CI still required.",
+      "risk": "No deployed/live business acceptance. The isolated test host is restored but lacks kernel swap-limit support, so new heavy runtime validation is BLOCKED. See local PR #364. Broader Wiki row/technical-data guards, evaluation persistence/JSONL/UI and startup resource cleanup remain incomplete.",
+      "validation": "MERGED_ALL_APPLICABLE_CI_PASS;SOURCE_PERMISSIONS_RECOVERY_RACE_PASS;LIVE_BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
         "internal/application/service/wiki_ingest.go",
         "internal/application/service/wiki_ingest_batch.go"
       ],
       "semantic_evidence": {
-        "decision": "ADAPT",
-        "reviewed_local_sha": "461414accbc2a980088721219192fa319a787d97",
+        "decision": "BETTER_LOCAL",
+        "reviewed_local_sha": "b6b87d0fb987ebb42cfcfecdb384fc263e6f0228",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "local_blobs": {
-          "internal/application/service/wiki_ingest.go": "298db91f3679abcc2316b5725c00e307ea29d5e8",
-          "internal/application/service/wiki_ingest_batch.go": "4f8788ff2e9062d6b710d7a3a875adc121509933",
+          "internal/application/service/wiki_ingest.go": "b51cef32626da440a668bba0942ce1b76443803f",
+          "internal/application/service/wiki_ingest_batch.go": "7290cd848057bbfd5830edfa637e93aaa40988a4",
           "internal/application/service/wiki_page_rewrite_continuation_test.go": "2700687f3cbb31e0a1e8d2c200628d79e94a984b",
           "internal/application/service/wiki_model_checkpoint.go": "b540e442c022900fb7314f9f44a52d930c06b924",
           "internal/application/service/wiki_page_checkpoint.go": "6196d75d5f7e6e8bbdd77288ad2d73d4deb08291"
@@ -84270,15 +84331,16 @@
           "internal/application/service/wiki_rewrite_quality_test.go"
         ],
         "upstream_pr": 4825,
-        "candidate_pr": 357,
         "evidence_document": "32-wiki-final-chain-review.md",
-        "difference": "Main continuation cap exists but looping/growing output is not rejected and legacy reducer swallows some model errors. Candidate #357 ports final quality/overlap functions and validates before next continuation/store, returns reducer failure immediately while preserving enterprise billing/checkpoint/first-add fences. Adds actual reducer old-body/version/source preservation and one-call rejection regression; first Linux lint FAIL fixed without suppression.",
-        "dependency_review": "Read original complete changed source/tests and corresponding final v0.9.1 helpers/call sites. Keep Wiki source proof, guarded revisions, preserving recovery, task idempotence and physical-call billing identity. No migration, reset, deletion or production writes. Features remain candidates until actual current-head CI and merge.",
-        "risk": "No real Wiki/business/model acceptance. OCR errors must not synthesize evidence. Quality guard is heuristic, not full technical-data/table-cell preservation. Conflict in-batch retry/manual-only/admin bounded starts and GFM row guards remain separate incomplete features.",
-        "validation": "CANDIDATE_CI_PENDING;LIVE_WIKI_NOT_RUN;TEST_HOST_BLOCKED;PRODUCTION_NOT_RUN",
+        "difference": "Merged #357 validates accumulated rewrite output before continuation/checkpoint persistence and trims only substantial exact continuation overlap. Loops/abnormal growth are refused and reducer generation errors propagate without storing mutated page metadata or acknowledging failed work. Enterprise physical-call/first-add/history/source fences remain.",
+        "dependency_review": "Read original complete changed source/tests and corresponding final v0.9.1 helpers/call sites. Keep Wiki source proof, guarded revisions, preserving recovery, task idempotence and physical-call billing identity. No migration, reset, deletion or production writes. Features remain candidates until actual current-head CI and merge. Main #356 modifies only image placeholder masking/unmasking; re-read actual lower-file diff, original Map/citation and rewrite/reducer gaps remain. Candidate #358 additionally scopes hydration to the contributing document and enabled requested chunks before image enrichment; current-head full CI still required.",
+        "risk": "No deployed/live business acceptance. The isolated test host is restored but lacks kernel swap-limit support, so new heavy runtime validation is BLOCKED. See local PR #364. Broader Wiki row/technical-data guards, evaluation persistence/JSONL/UI and startup resource cleanup remain incomplete.",
+        "validation": "MERGED_ALL_APPLICABLE_CI_PASS;SOURCE_PERMISSIONS_RECOVERY_RACE_PASS;LIVE_BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
         "validation_evidence": [
-          "https://github.com/suoak/WeKnora/pull/357"
-        ]
+          "evidence/pr-357-acceptance.json"
+        ],
+        "local_pr": 357,
+        "local_merge_sha": "dffb6e093945a11c1856843c1859732d44f22367"
       },
       "changed_review_paths": []
     },
@@ -85846,14 +85908,15 @@
       "patch_id": "7281f33f664fabe52da063c02eb39ca463d8d6dd",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "ADAPT",
+      "decision": "BETTER_LOCAL",
       "semantic_review": "REVIEWED",
       "paths": [
         "internal/models/api/cohererank/client.go",
         "internal/models/api/cohererank/response_shape_test.go"
       ],
       "local_paths": [
-        "internal/models/api/cohererank/client.go"
+        "internal/models/api/cohererank/client.go",
+        "internal/models/api/cohererank/response_shape_test.go"
       ],
       "identical_final_blobs": [],
       "tests": [
@@ -85863,18 +85926,18 @@
       "configuration": [],
       "dependency_review": "Read original patches, final v0.9.1 provider clients/tests and candidate-vs-final diff. Keep tenant model/provider settings, PostJSON transport, billing fences and original candidate checks. Final Cohere/NIM image APIs are intentionally not imported; no retry or protocol probing is added.",
       "risk": "Strict malformed-row errors change formerly silent acceptance. HTTP fixtures are not live model or business quality measurements; partial valid and explicit-empty arrays remain supported. No deployment or production acceptance.",
-      "validation": "CONTROLLED_BASELINE_FAIL_CANDIDATE_SIX_PACKAGES_PASS;CANDIDATE_CI_PENDING;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation": "MERGED_ALL_APPLICABLE_CI_PASS;LOCAL_SIX_PACKAGES_PASS;LIVE_MODELS_NOT_RUN;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
         "internal/models/api/cohererank/client.go"
       ],
       "semantic_evidence": {
-        "decision": "ADAPT",
-        "reviewed_local_sha": "2a0372a13e5c39860ed192571ec71af068b95213",
+        "decision": "BETTER_LOCAL",
+        "reviewed_local_sha": "af2ccbe4e50c453800d55ce1a2150a089615b8bc",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "upstream_pr": 5130,
         "local_blobs": {
-          "internal/models/api/cohererank/client.go": "7aebd347431a7f17d05cd646c6c0068216b344c5",
-          "internal/models/api/cohererank/golden_test.go": "23b6c8e32dfd37072628927d7b9a9a718a12e932",
+          "internal/models/api/cohererank/client.go": "fc95ff61141e7522a7eccd261e02f7e28b93a96d",
+          "internal/models/api/cohererank/golden_test.go": "da2ddd33079b6ddd166f2833a7cb5bf9fbf1eee3",
           "internal/models/api/endpoint.go": "3df928d09ef33db0d5b0b30ecfcd5ee57e3db017"
         },
         "reviewed_upstream_paths": [
@@ -85882,14 +85945,15 @@
           "internal/models/api/cohererank/response_shape_test.go"
         ],
         "evidence_document": "28-rerank-final-chain-review.md",
-        "difference": "Main treats absent/null results and HTTP 200 error objects as success with zero results. Candidate #354 uses final explicit-array requirement; additionally rejects missing row index/score and duplicates beyond upstream final while preserving explicit zero and negative values.",
+        "difference": "Merged #354 rejects missing/null results and HTTP 200 error documents rather than treating them as successful empty rankings. Explicit empty/partial valid arrays remain supported. Local row index/score presence and uniqueness exceed the final upstream check.",
         "dependency_review": "Read original patches, final v0.9.1 provider clients/tests and candidate-vs-final diff. Keep tenant model/provider settings, PostJSON transport, billing fences and original candidate checks. Final Cohere/NIM image APIs are intentionally not imported; no retry or protocol probing is added.",
         "risk": "Strict malformed-row errors change formerly silent acceptance. HTTP fixtures are not live model or business quality measurements; partial valid and explicit-empty arrays remain supported. No deployment or production acceptance.",
-        "validation": "CONTROLLED_BASELINE_FAIL_CANDIDATE_SIX_PACKAGES_PASS;CANDIDATE_CI_PENDING;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
+        "validation": "MERGED_ALL_APPLICABLE_CI_PASS;LOCAL_SIX_PACKAGES_PASS;LIVE_MODELS_NOT_RUN;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
         "validation_evidence": [
-          "https://github.com/suoak/WeKnora/pull/354"
+          "evidence/pr-354-acceptance.json"
         ],
-        "candidate_pr": 354
+        "local_pr": 354,
+        "local_merge_sha": "73cf4329319014a547fdda23e79e5f8fe599c432"
       },
       "changed_review_paths": []
     },
@@ -89646,8 +89710,8 @@
       "patch_id": "a7d9909c8b2587199a94a85aa612faa0fb900041",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "decision": "BETTER_LOCAL",
+      "semantic_review": "REVIEWED",
       "paths": [
         "internal/application/service/evaluation.go",
         "internal/application/service/evaluation_cleanup_test.go",
@@ -89657,24 +89721,59 @@
       ],
       "local_paths": [
         "internal/application/service/evaluation.go",
+        "internal/application/service/evaluation_cleanup_test.go",
         "internal/application/service/knowledge_create.go",
+        "internal/application/service/knowledge_passage_sync_test.go",
         "internal/application/service/knowledge_process.go"
       ],
-      "identical_final_blobs": [],
+      "identical_final_blobs": [
+        "internal/application/service/knowledge_passage_sync_test.go"
+      ],
       "tests": [
         "internal/application/service/evaluation_cleanup_test.go",
         "internal/application/service/knowledge_passage_sync_test.go"
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Read original three-file patch, complete final two regressions, local Evaluation always-created isolated KB path, deleteReferencedKnowledge source/tenant validation, existing worker snapshots/cancel tests and full current candidate diff. Keep source KB configuration-only copy; no business-KB deletion or permission changes. Async processing status protocol remains unchanged.",
+      "risk": "No deployed/live business acceptance. The isolated test host is restored but lacks kernel swap-limit support, so new heavy runtime validation is BLOCKED. See local PR #364. Broader Wiki row/technical-data guards, evaluation persistence/JSONL/UI and startup resource cleanup remain incomplete.",
+      "validation": "MERGED_ALL_APPLICABLE_CI_PASS;SOURCE_PERMISSIONS_RECOVERY_RACE_PASS;LIVE_BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
         "internal/application/service/evaluation.go",
         "internal/application/service/knowledge_create.go",
         "internal/application/service/knowledge_process.go"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "BETTER_LOCAL",
+        "reviewed_local_sha": "b6b87d0fb987ebb42cfcfecdb384fc263e6f0228",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "upstream_pr": 5385,
+        "local_blobs": {
+          "internal/application/service/evaluation.go": "ad3ec43edd990518ba21dba3b454db8442246010",
+          "internal/application/service/knowledge_create.go": "c426efa0d9124576e4901cd2ec4c17aa057a9217",
+          "internal/application/service/knowledge_process.go": "20b4624198d2fb54f171aef3ae458e22d2a5baf1",
+          "internal/application/service/evaluation_concurrency_test.go": "3de42c71a52d5fcde6469a03fb887e34b2ab084e",
+          "internal/application/service/knowledge_delete_plan.go": "b00e42fbdbec61ab2cc1170d540b97a934726836"
+        },
+        "reviewed_upstream_paths": [
+          "internal/application/service/evaluation.go",
+          "internal/application/service/evaluation_cleanup_test.go",
+          "internal/application/service/knowledge_create.go",
+          "internal/application/service/knowledge_passage_sync_test.go",
+          "internal/application/service/knowledge_process.go"
+        ],
+        "evidence_document": "35-evaluation-and-merged-review.md",
+        "difference": "Merged #360 returns synchronous passage processing/failed-state errors with failed audit outcome and partial knowledge identity. EvalDataset cleanup is registered before dataset loading, has a detached-but-authorized 10s deadline after cancellation, validates referenced-document ownership and rejects nil knowledge. Existing two-worker/snapshot/empty-set behavior remains; pre-EvalDataset startup resource leaks are separate.",
+        "dependency_review": "Read original three-file patch, complete final two regressions, local Evaluation always-created isolated KB path, deleteReferencedKnowledge source/tenant validation, existing worker snapshots/cancel tests and full current candidate diff. Keep source KB configuration-only copy; no business-KB deletion or permission changes. Async processing status protocol remains unchanged.",
+        "risk": "No deployed/live business acceptance. The isolated test host is restored but lacks kernel swap-limit support, so new heavy runtime validation is BLOCKED. See local PR #364. Broader Wiki row/technical-data guards, evaluation persistence/JSONL/UI and startup resource cleanup remain incomplete.",
+        "validation": "MERGED_ALL_APPLICABLE_CI_PASS;SOURCE_PERMISSIONS_RECOVERY_RACE_PASS;LIVE_BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
+        "validation_evidence": [
+          "evidence/pr-360-acceptance.json"
+        ],
+        "local_pr": 360,
+        "local_merge_sha": "b6b87d0fb987ebb42cfcfecdb384fc263e6f0228"
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "082830415161335c3ab3d0f2b2690755d0d9763c",
@@ -90985,14 +91084,15 @@
       "patch_id": "55a22205d055a35d3884ec9727b00eb8fec1380b",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "ADAPT",
+      "decision": "ALREADY_PRESENT",
       "semantic_review": "REVIEWED",
       "paths": [
         "internal/models/api/nimrerank/client.go",
         "internal/models/api/nimrerank/response_validation_test.go"
       ],
       "local_paths": [
-        "internal/models/api/nimrerank/client.go"
+        "internal/models/api/nimrerank/client.go",
+        "internal/models/api/nimrerank/response_validation_test.go"
       ],
       "identical_final_blobs": [],
       "tests": [
@@ -91002,17 +91102,17 @@
       "configuration": [],
       "dependency_review": "Read original patches, final v0.9.1 provider clients/tests and candidate-vs-final diff. Keep tenant model/provider settings, PostJSON transport, billing fences and original candidate checks. Final Cohere/NIM image APIs are intentionally not imported; no retry or protocol probing is added.",
       "risk": "Strict malformed-row errors change formerly silent acceptance. HTTP fixtures are not live model or business quality measurements; partial valid and explicit-empty arrays remain supported. No deployment or production acceptance.",
-      "validation": "CONTROLLED_BASELINE_FAIL_CANDIDATE_SIX_PACKAGES_PASS;CANDIDATE_CI_PENDING;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation": "MERGED_ALL_APPLICABLE_CI_PASS;LOCAL_SIX_PACKAGES_PASS;LIVE_MODELS_NOT_RUN;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
         "internal/models/api/nimrerank/client.go"
       ],
       "semantic_evidence": {
-        "decision": "ADAPT",
-        "reviewed_local_sha": "2a0372a13e5c39860ed192571ec71af068b95213",
+        "decision": "ALREADY_PRESENT",
+        "reviewed_local_sha": "af2ccbe4e50c453800d55ce1a2150a089615b8bc",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "upstream_pr": 5527,
         "local_blobs": {
-          "internal/models/api/nimrerank/client.go": "5aa803480c0f6075cc1fa78793c63245cba87178",
+          "internal/models/api/nimrerank/client.go": "beaca2f975ea6bff6d2bbe53630aebf344c591ff",
           "internal/models/api/nimrerank/golden_test.go": "e44f1ebd231c477de499b80f220c16f591b51943",
           "internal/models/api/endpoint.go": "3df928d09ef33db0d5b0b30ecfcd5ee57e3db017"
         },
@@ -91021,14 +91121,15 @@
           "internal/models/api/nimrerank/response_validation_test.go"
         ],
         "evidence_document": "28-rerank-final-chain-review.md",
-        "difference": "Main defaults absent index/logit to zero and accepts duplicate rankings. Candidate #354 adapts complete final text response validation and regressions. Final upstream image methods are a separate missing dependency and are not transplanted.",
+        "difference": "Merged #354 completes final NIM text-ranking array/required fields/range/uniqueness validation; original documents and raw zero/negative logits are retained. No image methods or extra outbound requests were introduced.",
         "dependency_review": "Read original patches, final v0.9.1 provider clients/tests and candidate-vs-final diff. Keep tenant model/provider settings, PostJSON transport, billing fences and original candidate checks. Final Cohere/NIM image APIs are intentionally not imported; no retry or protocol probing is added.",
         "risk": "Strict malformed-row errors change formerly silent acceptance. HTTP fixtures are not live model or business quality measurements; partial valid and explicit-empty arrays remain supported. No deployment or production acceptance.",
-        "validation": "CONTROLLED_BASELINE_FAIL_CANDIDATE_SIX_PACKAGES_PASS;CANDIDATE_CI_PENDING;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
+        "validation": "MERGED_ALL_APPLICABLE_CI_PASS;LOCAL_SIX_PACKAGES_PASS;LIVE_MODELS_NOT_RUN;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
         "validation_evidence": [
-          "https://github.com/suoak/WeKnora/pull/354"
+          "evidence/pr-354-acceptance.json"
         ],
-        "candidate_pr": 354
+        "local_pr": 354,
+        "local_merge_sha": "73cf4329319014a547fdda23e79e5f8fe599c432"
       },
       "changed_review_paths": []
     },
@@ -92029,16 +92130,20 @@
       "patch_id": "e1d3412750f6dee6d7082bf5271ec04dfd25e519",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "MERGE",
+      "decision": "ALREADY_PRESENT",
       "semantic_review": "REVIEWED",
       "paths": [
         "internal/models/api/dashscoperank/client.go",
         "internal/models/api/dashscoperank/response_validation_test.go"
       ],
       "local_paths": [
-        "internal/models/api/dashscoperank/client.go"
+        "internal/models/api/dashscoperank/client.go",
+        "internal/models/api/dashscoperank/response_validation_test.go"
       ],
-      "identical_final_blobs": [],
+      "identical_final_blobs": [
+        "internal/models/api/dashscoperank/client.go",
+        "internal/models/api/dashscoperank/response_validation_test.go"
+      ],
       "tests": [
         "internal/models/api/dashscoperank/response_validation_test.go"
       ],
@@ -92046,17 +92151,17 @@
       "configuration": [],
       "dependency_review": "Read original patches, final v0.9.1 provider clients/tests and candidate-vs-final diff. Keep tenant model/provider settings, PostJSON transport, billing fences and original candidate checks. Final Cohere/NIM image APIs are intentionally not imported; no retry or protocol probing is added.",
       "risk": "Strict malformed-row errors change formerly silent acceptance. HTTP fixtures are not live model or business quality measurements; partial valid and explicit-empty arrays remain supported. No deployment or production acceptance.",
-      "validation": "CONTROLLED_BASELINE_FAIL_CANDIDATE_SIX_PACKAGES_PASS;CANDIDATE_CI_PENDING;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation": "MERGED_ALL_APPLICABLE_CI_PASS;LOCAL_SIX_PACKAGES_PASS;LIVE_MODELS_NOT_RUN;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
         "internal/models/api/dashscoperank/client.go"
       ],
       "semantic_evidence": {
-        "decision": "MERGE",
-        "reviewed_local_sha": "2a0372a13e5c39860ed192571ec71af068b95213",
+        "decision": "ALREADY_PRESENT",
+        "reviewed_local_sha": "af2ccbe4e50c453800d55ce1a2150a089615b8bc",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "upstream_pr": null,
         "local_blobs": {
-          "internal/models/api/dashscoperank/client.go": "ccdcfbbf4ef2579e56a9bf4f3a106906b7207d36",
+          "internal/models/api/dashscoperank/client.go": "dca8c2e91383776f5808e8aabce462e8ee17e920",
           "internal/models/api/dashscoperank/golden_test.go": "42e7b26d4080bf1b22954b3576c6f05b23be1415",
           "internal/models/api/endpoint.go": "3df928d09ef33db0d5b0b30ecfcd5ee57e3db017"
         },
@@ -92065,14 +92170,15 @@
           "internal/models/api/dashscoperank/response_validation_test.go"
         ],
         "evidence_document": "28-rerank-final-chain-review.md",
-        "difference": "Main lacks required-field and duplicate checks. Candidate #354 client is identical to final v0.9.1 DashScope client; full final validation tests reused. Explicit zero/partial valid rankings retained.",
+        "difference": "Merged #354 DashScope client matches final v0.9.1 exactly, including required result array/fields, bounds and duplicate rejection with explicit zero and partial valid ranking support.",
         "dependency_review": "Read original patches, final v0.9.1 provider clients/tests and candidate-vs-final diff. Keep tenant model/provider settings, PostJSON transport, billing fences and original candidate checks. Final Cohere/NIM image APIs are intentionally not imported; no retry or protocol probing is added.",
         "risk": "Strict malformed-row errors change formerly silent acceptance. HTTP fixtures are not live model or business quality measurements; partial valid and explicit-empty arrays remain supported. No deployment or production acceptance.",
-        "validation": "CONTROLLED_BASELINE_FAIL_CANDIDATE_SIX_PACKAGES_PASS;CANDIDATE_CI_PENDING;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
+        "validation": "MERGED_ALL_APPLICABLE_CI_PASS;LOCAL_SIX_PACKAGES_PASS;LIVE_MODELS_NOT_RUN;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
         "validation_evidence": [
-          "https://github.com/suoak/WeKnora/pull/354"
+          "evidence/pr-354-acceptance.json"
         ],
-        "candidate_pr": 354
+        "local_pr": 354,
+        "local_merge_sha": "73cf4329319014a547fdda23e79e5f8fe599c432"
       },
       "changed_review_paths": []
     },
