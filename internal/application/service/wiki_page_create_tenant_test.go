@@ -20,26 +20,33 @@ func (s *wikiPageCreateRepoStub) Create(_ context.Context, page *types.WikiPage)
 	return nil
 }
 
-type wikiPageCreateKBServiceStub struct {
-	interfaces.KnowledgeBaseService
-	kb    *types.KnowledgeBase
-	calls int
-}
-
-func (s *wikiPageCreateKBServiceStub) GetKnowledgeBaseByIDOnly(
-	_ context.Context, _ string,
-) (*types.KnowledgeBase, error) {
-	s.calls++
-	return s.kb, nil
-}
-
-func TestCreateWikiPageResolvesMissingTenantFromKnowledgeBase(t *testing.T) {
+func TestCreateWikiPageUsesAuthorizedContextTenant(t *testing.T) {
 	repo := &wikiPageCreateRepoStub{}
-	kbService := &wikiPageCreateKBServiceStub{
-		kb: &types.KnowledgeBase{ID: "kb-1", TenantID: 42},
-	}
-	svc := NewWikiPageService(repo, nil, kbService, nil, nil, nil)
+	svc := NewWikiPageService(repo, nil, nil, nil, nil, nil)
 	page := &types.WikiPage{
+		TenantID:        42,
+		KnowledgeBaseID: "foreign-kb",
+		Slug:            "concept/new",
+		Title:           "New",
+		Summary:         "Summary",
+		Content:         "Content",
+		PageType:        types.WikiPageTypeConcept,
+	}
+	ctx := types.WithExecutionTenant(context.Background(), 7)
+
+	created, err := svc.CreatePage(ctx, page)
+
+	require.NoError(t, err)
+	require.Equal(t, uint64(7), created.TenantID)
+	require.NotNil(t, repo.created)
+	require.Equal(t, uint64(7), repo.created.TenantID)
+}
+
+func TestCreateWikiPageRejectsMissingContextTenant(t *testing.T) {
+	repo := &wikiPageCreateRepoStub{}
+	svc := NewWikiPageService(repo, nil, nil, nil, nil, nil)
+	page := &types.WikiPage{
+		TenantID:        42,
 		KnowledgeBaseID: "kb-1",
 		Slug:            "concept/new",
 		Title:           "New",
@@ -50,32 +57,7 @@ func TestCreateWikiPageResolvesMissingTenantFromKnowledgeBase(t *testing.T) {
 
 	created, err := svc.CreatePage(context.Background(), page)
 
-	require.NoError(t, err)
-	require.Equal(t, uint64(42), created.TenantID)
-	require.NotNil(t, repo.created)
-	require.Equal(t, uint64(42), repo.created.TenantID)
-	require.Equal(t, 1, kbService.calls)
-}
-
-func TestCreateWikiPageKeepsExplicitTenant(t *testing.T) {
-	repo := &wikiPageCreateRepoStub{}
-	kbService := &wikiPageCreateKBServiceStub{
-		kb: &types.KnowledgeBase{ID: "kb-1", TenantID: 42},
-	}
-	svc := NewWikiPageService(repo, nil, kbService, nil, nil, nil)
-	page := &types.WikiPage{
-		TenantID:        7,
-		KnowledgeBaseID: "kb-1",
-		Slug:            "concept/existing-tenant",
-		Title:           "Existing tenant",
-		Summary:         "Summary",
-		Content:         "Content",
-		PageType:        types.WikiPageTypeConcept,
-	}
-
-	created, err := svc.CreatePage(context.Background(), page)
-
-	require.NoError(t, err)
-	require.Equal(t, uint64(7), created.TenantID)
-	require.Equal(t, 0, kbService.calls)
+	require.ErrorContains(t, err, "workspace context unavailable")
+	require.Nil(t, created)
+	require.Nil(t, repo.created)
 }
