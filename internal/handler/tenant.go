@@ -1916,6 +1916,11 @@ func validateParserEngineOutboundURLs(cfg *types.ParserEngineConfig) error {
 	if cfg == nil {
 		return nil
 	}
+	if endpoint := strings.TrimSpace(cfg.MarkerEndpoint); endpoint != "" {
+		if err := secutils.ValidateURLForSSRF(endpoint); err != nil {
+			return fmt.Errorf("marker_endpoint failed SSRF validation: %v", err)
+		}
+	}
 	if endpoint := strings.TrimSpace(cfg.MinerUEndpoint); endpoint != "" {
 		if err := secutils.ValidateURLForSSRF(endpoint); err != nil {
 			return fmt.Errorf("mineru_endpoint failed SSRF validation: %v", err)

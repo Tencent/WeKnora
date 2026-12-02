@@ -657,6 +657,8 @@ export default {
     },
     system: 'System Settings',
     parser: {
+      markerEndpointPlaceholder: "e.g. http://marker:8000",
+      markerEndpointHint: "Base URL of the upstream marker_server. Uploads use /marker/upload; private hosts must be SSRF-whitelisted.",
       title: 'Parser Engine',
       description: 'Document parser engine status and configuration. Settings here take priority over server environment variables. Leave empty to use environment variable defaults.',
       supportedFileTypes: 'Supported Formats',

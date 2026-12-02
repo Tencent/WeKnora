@@ -1230,6 +1230,8 @@ export default {
       deleteFailed: '刪除失敗'
     },
     parser: {
+      markerEndpointPlaceholder: "例如 http://marker:8000",
+      markerEndpointHint: "填寫上游 marker_server 的基礎位址，透過 /marker/upload 上傳解析；內網位址須加入 SSRF 白名單。",
       title: '解析引擎',
       description: '文件解析引擎狀態及設定。此處設定優先於伺服器端環境變數，留空則使用環境變數預設值。',
       supportedFileTypes: '支援檔案類型',

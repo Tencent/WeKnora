@@ -114,6 +114,10 @@ export default {
           name: 'PaddleOCR-VL Cloud',
           desc: 'PaddleOCR-VL 雲 API'
         },
+        marker: {
+          name: 'Marker',
+          desc: "Marker 自建文件解析服務"
+        },
         paddleocr_vl: {
           name: 'PaddleOCR-VL',
           desc: 'PaddleOCR-VL 自部署服務'

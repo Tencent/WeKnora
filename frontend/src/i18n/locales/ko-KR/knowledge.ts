@@ -114,6 +114,10 @@ export default {
           name: 'PaddleOCR-VL Cloud',
           desc: 'PaddleOCR-VL Cloud API'
         },
+        marker: {
+          name: 'Marker',
+          desc: "Marker 자체 호스팅 문서 파서"
+        },
         paddleocr_vl: {
           name: 'PaddleOCR-VL',
           desc: 'PaddleOCR-VL 자체 호스팅 서비스'

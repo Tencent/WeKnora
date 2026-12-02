@@ -657,6 +657,8 @@ export default {
     },
     system: 'システム設定',
     parser: {
+      markerEndpointPlaceholder: "例: http://marker:8000",
+      markerEndpointHint: "上流の marker_server のベース URL。/marker/upload で解析します。内部ホストは SSRF 許可リストに追加してください。",
       title: '解析エンジン',
       description: 'ドキュメント解析エンジンのステータスと設定です。ここでの設定はサーバの環境変数より優先されます。空欄の場合は環境変数の値が使用されます。',
       supportedFileTypes: '対応形式',

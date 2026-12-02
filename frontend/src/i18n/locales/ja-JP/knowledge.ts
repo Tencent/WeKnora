@@ -1684,6 +1684,10 @@ export default {
           name: 'MinerU Cloud',
           desc: 'MinerU Cloud API'
         },
+        marker: {
+          name: 'Marker',
+          desc: "Marker セルフホスト文書パーサー"
+        },
         paddleocr_vl: {
           name: 'PaddleOCR-VL',
           desc: 'PaddleOCR-VLセルフホストサービス'

@@ -34683,6 +34683,10 @@
                         "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.ParserEngineRule"
                     }
                 },
+                "marker_endpoint": {
+                    "description": "Marker self-hosted marker_server base URL (POST /marker/upload).",
+                    "type": "string"
+                },
                 "mineru_api_key": {
                     "description": "MinerU 云 API Key",
                     "type": "string"
