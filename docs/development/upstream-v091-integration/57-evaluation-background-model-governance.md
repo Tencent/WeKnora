@@ -1,5 +1,7 @@
 # 评测复用现有后台模型并发治理
 
+最终交付：#381 head `15757b0fc18bd7fb61d4d34df0cb533b5b5c6788` 全部 15 项检查 SUCCESS，含真实隔离 Redis before/after、完整评测/limiter race；已合入 main `139f04e5ef832df49c602e6558bc30251da3f7d9`。凭据 `evidence/pr-381-acceptance.json`。下方“CI 尚未完成”保留为初始记录，由本条覆盖；真实业务、部署和生产验收仍 NOT_RUN。
+
 开发基线 main `49baf20771045938892d917f3586c7b61658cc6c`。这是复用 EvaluationService、JSONL 数据集及原模型 governor 后发现的本地调用链缺陷，不虚构对应上游 PR，也不重复实现队列或信号量。
 
 评测由 API 直接启动 goroutine，没有经过 asynq 的 backgroundTaskMiddleware；EvalDataset 调用的 QA/模型链路因此可能仍被当成交互请求。现有 governor 只限制带 BackgroundTaskContextKey 的调用，单评测两 worker 并不等于跨评测、跨导入的共享模型并发受到限制。
