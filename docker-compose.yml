@@ -865,7 +865,7 @@ services:
   # 不要共用（Langfuse 那个版本不支持 vector_similarity 索引）。
   # ---------------------------------------------------------------------------
   clickhouse:
-    image: clickhouse/clickhouse-server:25.8
+    image: clickhouse/clickhouse-server:26.8
     container_name: WeKnora-clickhouse
     hostname: clickhouse
     environment:

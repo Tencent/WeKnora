@@ -38,7 +38,7 @@
 | Milvus | `milvus` | HNSW（IP/COSINE/L2） | BM25 Function 稀疏向量 | BM25 | Milvus analyzer | 每维一个 collection | 应用侧 | 中高 | 大规模向量、需要原生 BM25 混检 |
 | Weaviate | `weaviate` | nearVector（certainty） | 原生 BM25 | BM25 | Weaviate tokenizer | 动态 Class | certainty 原生 | 中 | GraphQL 生态、需副本/分片配置 |
 | Doris | `doris` | ANN HNSW inner_product/cosine | 倒排索引 MATCH_ANY | 倒排命中 | 建表声明 chinese parser | 每维一张表 | SQL 内 | 高 | 已有 Doris 数仓，检索与分析一体 |
-| ClickHouse | `clickhouse` | 原生 HNSW cosineDistance（25.8+ GA，prefilter） | 不支持（PR1 仅 dense，关键词后续 PR） | — | — | 每维一张表 | SQL 内 | 中 | 已有 ClickHouse 集群，大规模向量检索 |
+| ClickHouse | `clickhouse` | cosineDistance 精确扫描（prefilter 保过滤完整；HNSW 索引随表建立但不参与带过滤查询） | 不支持（PR1 仅 dense，关键词后续 PR） | — | — | 每维一张表 | SQL 内 | 中 | 已有 ClickHouse 集群，大规模向量检索 |
 | 腾讯云 VectorDB | `tencent_vectordb` | HNSW COSINE | 稀疏向量 BM25（SPARSE_INVERTED） | BM25 | SDK SparseEncoder | 每维一个 collection | 应用侧 | 低（云托管） | 腾讯云托管、免运维 |
 
 > 说明：无论引擎自身是否提供"混合检索"，WeKnora 的混合始终是**上层统一的 RRF 融合**（`knowledgebase_search_fusion.go`）——向量与关键词各自独立检索，按 rank 加权合并（见 [混合检索打分与归一化](#_5-混合检索打分与归一化)），因此各引擎只需分别提供两类单模检索。
@@ -57,7 +57,7 @@
 | `MILVUS_ADDRESS` / `_COLLECTION` / `_METRIC_TYPE` / `_USERNAME` / `_PASSWORD` / `_DB_NAME` | `localhost:19530` / `weknora_embeddings` / `IP` | metric 改后需重建 collection |
 | `WEAVIATE_HOST` / `_GRPC_ADDRESS` / `_SCHEME` / `_AUTH_ENABLED` / `_API_KEY` / `_COLLECTION` | `weaviate:8080` / `weaviate:50051` / `http` | 容器内用服务名 |
 | `DORIS_ADDR` / `_HTTP_PORT` / `_DATABASE` / `_USERNAME` / `_PASSWORD` / `_TABLE_PREFIX` / `_COMPAT_MODE` | `doris-fe:9030` / 8030 / `weknora` / `root` / — / `weknora_embeddings` / `auto` | Doris 4.1+；compat 模式建表后不可互换 |
-| `CLICKHOUSE_ADDR` / `_DATABASE` / `_USERNAME` / `_PASSWORD` / `_TABLE_PREFIX` | `clickhouse:9000` / `weknora` / `default` / — / `weknora_embeddings` | ClickHouse 25.8+；PR1 仅 dense 向量检索；原生协议 9000，HTTP 8123 仅调试用 |
+| `CLICKHOUSE_ADDR` / `_DATABASE` / `_USERNAME` / `_PASSWORD` / `_TABLE_PREFIX` | `clickhouse:9000` / `weknora` / `default` / — / `weknora_embeddings` | ClickHouse 25.8+（推荐 26.8 LTS）；PR1 仅 dense 向量检索；原生协议 9000，HTTP 8123 仅调试用 |
 | `TENCENT_VECTORDB_ADDR` / `_USERNAME` / `_API_KEY` / `_DATABASE` / `_COLLECTION` | — | 三项核心缺一跳过注册 |
 | `NEO4J_ENABLE` / `NEO4J_URI` / `_USERNAME` / `_PASSWORD` | `false` / `bolt://neo4j:7687` | 图谱检索（独立于向量引擎体系） |
 
@@ -268,13 +268,13 @@ flowchart TD
 
 `internal/application/repository/retriever/clickhouse/`（`clickhouse.go` + `schema.go` + `query.go` + `repository.go`）。clickhouse-go/v2 原生协议（9000）+ `PrepareBatch` 列式写入；DB store 路径的拨号经 SSRF 安全 dialer（解析后校验 IP 并 pin，防 DNS rebinding）。
 
-- **版本要求**：必须 >= 25.8。`vector_similarity` HNSW 索引在 25.8 才 GA（生产可用），且索引声明必须带维度参数；旧版建表直接失败。compose 自带 `--profile clickhouse` 的 `clickhouse/clickhouse-server:25.8` 单节点（与 langfuse profile 的 ClickHouse 是两个独立实例，后者版本过旧不支持该索引）。
+- **版本要求**：最低 25.8（`vector_similarity` HNSW 索引在 25.8 才 GA，且索引声明必须带维度参数；旧版建表直接失败）。已在 25.8.33.6 与 26.8.52.10 上通过全部集成与端到端测试；**推荐 26.8 LTS**——25.8 在小批量（40 行/批）持续写入 10 万行时可触发服务端内存超限（code 241），26.8 同 workload 实测无 OOM。compose 自带 `--profile clickhouse` 的 `clickhouse/clickhouse-server:26.8` 单节点（与 langfuse profile 的 ClickHouse 是两个独立实例，后者版本过旧不支持该索引）。
 - **建表**：每维度一张表（前缀 `CLICKHOUSE_TABLE_PREFIX|weknora_embeddings`），`schema.go` 生成 DDL：`ENGINE = ReplacingMergeTree(_version) ORDER BY (source_id, source_type)` + `INDEX idx_emb embedding TYPE vector_similarity('hnsw', 'cosineDistance', <dim>)`（量化/M/ef_construction 用服务端默认值）。`_version` 为服务端写入时刻（微秒），保证"业务最新版本"而非"物理最后写入"胜出。
 - **替换语义**：行身份 = 业务键 `(source_id, source_type)`（与 PostgreSQL 引擎的 upsert 键一致）；重复写入由 ReplacingMergeTree 按版本去重，检索侧一律带 `FINAL` 在查询时完成去重，BatchSave 天然幂等，无需 delete + insert。
-- **向量检索**：`score = 1 - cosineDistance(embedding, ?)`（cosine 相似度，越大越相似），`ORDER BY cosineDistance(...) ASC LIMIT TopK` 命中 HNSW 索引，`HAVING score >= ?` 在 LIMIT 之前过滤，`WHERE is_enabled = 1` 过滤已关闭 chunk。**固定 `SETTINGS vector_search_filter_strategy = 'prefilter'`**：默认 post-filter 的 ANN 在元数据过滤下会静默少返（实测 20% 选择性只返回 4/10、2% 选择性返回 0/10），prefilter 与精确扫描逐行一致。
+- **向量检索**：`score = 1 - cosineDistance(embedding, ?)`（cosine 相似度，越大越相似），`ORDER BY cosineDistance(...) ASC LIMIT TopK`，`HAVING score >= ?` 在 LIMIT 之前过滤，`WHERE is_enabled = 1` 过滤已关闭 chunk。**固定 `SETTINGS vector_search_filter_strategy = 'prefilter'`**：默认 post-filter 的 ANN 在元数据过滤下会静默少返甚至返回错误内容（实测 26.8 上 2% 选择性返回 0/10；25.8 上返回满行数但 recall 仅 0.70），prefilter 与精确扫描逐行一致。**如实披露：当前 ClickHouse 实现下 prefilter 不使用向量索引**（EXPLAIN indexes=1 与 system.query_log 实证），带过滤查询为精确扫描——正确性优先，召回恒为 1.00，代价是大表查询耗时随数据量线性增长；HNSW 索引仍随表建立，供后续 PR 的自适应策略（过采样 postfilter / rescoring）使用。
 - **删除/更新**：`ALTER TABLE ... DELETE/UPDATE ... SETTINGS mutations_sync = 1`，成功返回即对后续检索不可见（ClickHouse mutation 默认异步，一致性窗口不满足 WeKnora 调用方"删除成功 = 不再命中"的语义）。本引擎使用非复制表，`=1` 即等待本副本完成。
 - **CopyIndices**：keyset 分页 + 确定性目标键（翻译后的 source_id），重复执行由 ReplacingMergeTree 去重，幂等。
-- **当前范围外**：关键词检索（`Retrieve` 收到 keywords 类型直接报错而非静默空结果）、hybrid RRF、量化、分布式/复制表；`Support()` 只返回 `[vector]`。
+- **当前范围外**：关键词检索（`Retrieve` 收到 keywords 类型直接报错而非静默空结果）、hybrid RRF、量化、分布式/复制表、`reuse_vectors` 跨库移动（可选接口 `KnowledgeIndexMover` 未实现，服务层在任何变更前干净拒绝；`reparse` 模式移动与 KB 复制可用）；`Support()` 只返回 `[vector]`。
 - 配置：`CLICKHOUSE_ADDR` / `CLICKHOUSE_DATABASE` / `CLICKHOUSE_USERNAME` / `CLICKHOUSE_PASSWORD` / `CLICKHOUSE_TABLE_PREFIX`。
 
 #### 腾讯云 VectorDB {#_2-11-腾讯云-vectordb}
@@ -300,7 +300,7 @@ WeKnora 允许不同 KB 使用不同 embedding 模型（维度各异），各引
 | SQLite | 每维度一张 `vec0` 虚表（启动时按存量数据维度自动补建） |
 | Qdrant / Milvus / TencentVectorDB | 每维度一个 collection：`{base}_{dim}`，首写时 `ensureCollection` 惰性创建（sync.Map 记忆已建维度） |
 | Doris | 每维度一张表：`{prefix}_{dim}`，`schema.go` 生成 DDL 并轮询 ANN 索引就绪 |
-| ClickHouse | 每维度一张表：`{prefix}_{dim}`，`schema.go` 生成 DDL（ReplacingMergeTree(_version) + HNSW prefilter，25.8+） |
+| ClickHouse | 每维度一张表：`{prefix}_{dim}`，`schema.go` 生成 DDL（ReplacingMergeTree(_version)，prefilter 精确扫描，25.8+） |
 | Elasticsearch | 单索引 `dense_vector` mapping（`ELASTICSEARCH_INDEX`），维度在 mapping 中固定 |
 | OpenSearch | 按维度创建 `{OPENSEARCH_INDEX}_{dim}` 别名及物理索引；另有无维度的关键词索引 |
 

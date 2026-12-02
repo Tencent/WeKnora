@@ -257,7 +257,7 @@ const (
 
 ### 现有实现
 
-均在 `internal/application/repository/retriever/` 下：`postgres/`（pgvector + BM25/ParadeDB）、`elasticsearch/v7/`、`elasticsearch/v8/`、`qdrant/`、`milvus/`、`weaviate/`、`doris/`、`clickhouse/`（原生 HNSW，25.8+，当前仅 dense 向量）、`sqlite/`（sqlite-vec + FTS5）、`tencentvectordb/`、`opensearch/`。
+均在 `internal/application/repository/retriever/` 下：`postgres/`（pgvector + BM25/ParadeDB）、`elasticsearch/v7/`、`elasticsearch/v8/`、`qdrant/`、`milvus/`、`weaviate/`、`doris/`、`clickhouse/`（25.8+，推荐 26.8 LTS，当前仅 dense 向量、prefilter 精确扫描）、`sqlite/`（sqlite-vec + FTS5）、`tencentvectordb/`、`opensearch/`。
 
 ### 新增步骤
 
