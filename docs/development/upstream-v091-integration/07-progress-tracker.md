@@ -112,3 +112,7 @@
 - [#344](https://github.com/suoak/WeKnora/pull/344) 在独立分支实现 Wiki 链接重建的窄写、目标/来源快照与冲突汇总。`797fe28c14f5722d373c4979a44257586c1b5ad0` 的 Wiki recovery/provenance race 与真实 PostgreSQL 专项 PASS；lint 因 6 处测试行超长 FAIL，正在修复，未合入。Windows 本地构建因已有 MinGW 缺 `-lrstrtmgr` FAIL，未执行用例，不冒充通过。
 - 本分支继续复核 #4400 与 #4399：两项生产能力已经存在，复用本地嵌套表格和认证日志保护；只扩展已有安全测试，不改 OAuth/同步/发布链路。当前人工语义台账 29 项有效、0 STALE，原 853 项中尚有 824 项待复核；本地选择测试最终 PASS，Linux/race CI 与真实飞书验收仍 NOT_RUN。
 - 测试服务器后续连续出现 SSH 握手/会话通道超时。隔离基线健康及 DocReader RPC 完整回执 **BLOCKED**；初始连接/传输操作 **FAIL** 保留，逐项功能结果无法确认，不宣称 PASS。A/B 尚未开始；文档导入成功仅代表独立索引处理完成。已请求可用备用入口，同时继续源码和 CI，不扩大生产权限或移动业务数据。
+
+## Wiki 跨目录页数候选
+
+适配上游 #4788，使用全库统计显示页签数量，保留根目录分页和零页空目录。本机三项生产组件基线实际 FAIL，修复后连同既有目录状态共 6 PASS，类型检查 PASS；构建因 EnvVarSettings.vue Less timed-out 为 FAIL，正串行复核，完整 CI、测试网页、合入和部署未完成。详见 [41](41-wiki-nested-page-totals.md)。当前不启动测试机运行时服务，不干预另一会话的 MySQL 恢复。
