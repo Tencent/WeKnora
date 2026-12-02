@@ -1,5 +1,7 @@
 # 发布与回滚
 
+2026-12-02 测试机失联后，重负载验证必须先执行 `upstream_v091_test_host.py` 的资源准入；详见 [故障调查与防护](37-test-host-incident-and-prevention.md)。当前 172.30.232.42 的 Docker 不支持 Swap 限额，新的重负载启动为 BLOCKED，不在该机恢复构建或绕过门禁直接运行旧脚本。只读排查、CI 与源码合入继续进行；不得擅自重启主机、改内核或操作其他项目。
+
 遵循已有 `docs/operations/production-release-provenance.md` 与 `scripts/ops/verify_release_provenance.py`。
 第一批无数据库迁移、无全库重解析、无生产权限变更。
 

@@ -11,16 +11,50 @@ import logging
 from pathlib import Path
 import shlex
 import subprocess
+import tarfile
 
 ROOT = Path(__file__).resolve().parents[2]
 PARENT = "/mnt/sata0/knowhub-feishu-v2-builds/upstream-v091-20261202"
 
 
+def resource_guard_source():
+    return (ROOT / "scripts/ops/upstream_v091_resource_guard.py").read_text(encoding="utf8")
+
+
+def require_remote_resources(client, action, planned_disk_bytes):
+    code = (
+        "import json,os,socket\n"
+        "assert socket.gethostname()=='aqyfzx10' and os.geteuid()==1000\n"
+        "namespace={'__name__':'task_resource_guard'}\n"
+        f"exec({resource_guard_source()!r},namespace)\n"
+        f"print(json.dumps(namespace['require_admission']({action!r},{planned_disk_bytes})))\n"
+    )
+    return json.loads(execute(client, code, 30))
+
+
+def worker_resource_bootstrap(remote, action):
+    # The process-held lease survives the launcher's SSH disconnect. A second
+    # worker fails before creating containers; a daemon timeout is never retried.
+    return (
+        "_resource_namespace={'__name__':'task_resource_guard'}\n"
+        f"exec({resource_guard_source()!r},_resource_namespace)\n"
+        f"_resource_lease=_resource_namespace['acquire_execution_lease']({PARENT!r})\n"
+        "try:\n"
+        f" _resource_receipt=_resource_namespace['require_admission']({action!r})\n"
+        "except Exception as _resource_error:\n"
+        f" __import__('pathlib').Path({remote!r},'resource-admission.json').write_text("
+        "__import__('json').dumps({'status':'BLOCKED','error':str(_resource_error)}))\n"
+        " raise\n"
+        f"__import__('pathlib').Path({remote!r},'resource-admission.json').write_text("
+        "__import__('json').dumps(_resource_receipt))\n"
+    )
+
+
 def connect():
     import paramiko
 
-    # Same established CurrentUser-DPAPI credential and pinned known_hosts;
-    # permit a longer SSH handshake on this heavily loaded shared test host.
+    # Same CurrentUser-DPAPI credential and pinned known_hosts. A saturated
+    # host fails promptly; timed-out launches must be inspected, never replayed.
     spec = importlib.util.spec_from_file_location("crypto", "E:/AIData/Codex/sourceid-ssh.py")
     crypto = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(crypto)
@@ -31,7 +65,7 @@ def connect():
     password = crypto.crypt(Path("E:/AIData/Codex/secure/sourceid-test-host.ssh.dpapi").read_bytes(), False).decode()
     try:
         client.connect("172.30.232.42", username="aqyfzx", password=password, allow_agent=False,
-                       look_for_keys=False, timeout=30, banner_timeout=90, auth_timeout=60)
+                       look_for_keys=False, timeout=10, banner_timeout=15, auth_timeout=15)
     finally:
         password = None
     return client
@@ -71,7 +105,8 @@ pg=project+'-postgres'
 try:
  run('image-material',['docker','image','inspect','knowhub-build/golang:1.26-bookworm-ustc','paradedb/paradedb:v0.22.2-pg17'],120)
  run('postgres-create',['docker','run','-d','--name',pg,'--label','knowhub.task=upstream-v091',
-  '--network','none','--memory','512m','--cpus','1','--tmpfs','/var/lib/postgresql/data:rw,size=256m',
+  '--network','none','--memory','512m','--memory-swap','512m','--cpus','1','--pids-limit','256',
+  '--tmpfs','/var/lib/postgresql/data:rw,size=256m',
   '-e','POSTGRES_HOST_AUTH_METHOD=trust','-e','POSTGRES_DB=upstream_v091','paradedb/paradedb:v0.22.2-pg17',
   'postgres','-c','shared_buffers=64MB','-c','max_connections=20'],120)
  ready=False
@@ -81,7 +116,7 @@ try:
   time.sleep(1)
  assert ready,'disposable PostgreSQL did not become ready'
  common=['docker','run','--rm','--label','knowhub.task=upstream-v091','--network','container:'+pg,
-  '--cpus','1','--memory','1g','--pids-limit','256',
+  '--cpus','1','--memory','1g','--memory-swap','1g','--pids-limit','256',
   '-v',str(source)+':/source:ro','-v',str(artifacts)+':/artifacts:ro',
   '-v','/home/aqyfzx/go/pkg/mod:/home/aqyfzx/go/pkg/mod:ro',
   '-e','GOMAXPROCS=1','-e','JIEBA_DICT_DIR=/home/aqyfzx/go/pkg/mod/github.com/yanyiwu/gojieba@v1.4.7/deps/cppjieba/dict',
@@ -137,6 +172,9 @@ print(json.dumps({'observed_utc':datetime.datetime.now(datetime.timezone.utc).is
             subprocess.run(["git", "-c", "core.autocrlf=false", "-c", "core.eol=lf", "archive",
                             "--format=tar.gz", "--output=" + str(archive), sha], cwd=ROOT, check=True)
             digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+            with tarfile.open(archive) as source_archive:
+                peak = archive.stat().st_size + sum(m.size for m in source_archive.getmembers() if m.isfile())
+            require_remote_resources(client, args.action, peak)
             code = guard + "\nbase=root.parent.parent;assert base.resolve()==base and base.stat().st_uid==os.geteuid();root.parent.mkdir(mode=0o700,exist_ok=True);root.mkdir(mode=0o700,exist_ok=True);assert root.resolve()==root and root.stat().st_uid==os.geteuid()\n"
             execute(client, code)
             with client.open_sftp() as sftp:
@@ -154,6 +192,9 @@ print(json.dumps({'observed_utc':datetime.datetime.now(datetime.timezone.utc).is
         elif args.action == "artifacts":
             assert args.artifact_dir is not None
             assert (args.artifact_dir / "source-sha.txt").read_text().strip() == sha
+            peak = sum((args.artifact_dir / name).stat().st_size
+                       for name in ("service.test", "metric.test", "source-sha.txt", "SHA256SUMS"))
+            require_remote_resources(client, args.action, peak)
             execute(client, guard + "(root/'artifacts').mkdir(mode=0o700);print('artifact directory prepared')")
             with client.open_sftp() as sftp:
                 for name in ("service.test", "metric.test", "source-sha.txt", "SHA256SUMS"):
@@ -165,9 +206,11 @@ print(json.dumps({'observed_utc':datetime.datetime.now(datetime.timezone.utc).is
                     sftp.chmod(remote + "/artifacts/" + name, 0o700 if name.endswith(".test") else 0o600)
             print(json.dumps({"source_sha": sha, "status": "ARTIFACTS_STAGED"}))
         elif args.action == "start-engine":
+            require_remote_resources(client, args.action, 1024**3)
             operator = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT).decode().strip()
             worker = subprocess.check_output(
                 ["git", "show", operator + ":scripts/ops/upstream_v091_engine_regression.py"], cwd=ROOT)
+            worker = worker_resource_bootstrap(remote, args.action).encode("utf8") + worker
             digest = hashlib.sha256(worker).hexdigest()
             name = "engine-worker-" + digest + ".py"
             execute(client, guard + "\nassert root.resolve()==root and root.stat().st_uid==os.geteuid()\n"
@@ -193,6 +236,7 @@ print(json.dumps({'observed_utc':datetime.datetime.now(datetime.timezone.utc).is
             code += "for name in ['results.json','done.json']:\n p=root/'api-results'/name\n"
             code += " if p.exists():result[name]=json.loads(p.read_text())\n"
             code += "result['harness']=json.loads((root/'engine-worker-provenance.json').read_text())\n"
+            code += "admission=root/'resource-admission.json'\nif admission.exists():result['resource_admission']=json.loads(admission.read_text())\n"
             code += "result['worker_tail']=(root/'engine-worker.log').read_text()[-3000:]\n"
             code += "print(json.dumps(result))\n"
             data = json.loads(execute(client, code))
@@ -202,10 +246,18 @@ print(json.dumps({'observed_utc':datetime.datetime.now(datetime.timezone.utc).is
             path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
             print(json.dumps(data))
         elif args.action == "start":
-            code = guard + f"\nimport subprocess\nassert json.loads((root/'manifest.json').read_text())['source_sha']=={sha!r}\nassert not (root/'worker.pid').exists(),'already started; inspect results instead of retrying'\nworker=root/'worker.py';worker.write_text('ROOT='+{remote!r}.__repr__()+'\\nSHA='+{sha!r}.__repr__()+'\\n'+{WORKER!r})\nlog=(root/'worker.log').open('xb');p=subprocess.Popen(['python3','-u',str(worker)],stdout=log,stderr=subprocess.STDOUT,start_new_session=True);(root/'worker.pid').write_text(str(p.pid));print(json.dumps({{'pid':p.pid,'source_sha':{sha!r},'status':'STARTED'}}))\n"
+            require_remote_resources(client, args.action, 1024**3)
+            guarded_worker = worker_resource_bootstrap(remote, args.action) + WORKER
+            code = guard + f"\nimport subprocess\nassert json.loads((root/'manifest.json').read_text())['source_sha']=={sha!r}\nassert not (root/'worker.pid').exists(),'already started; inspect results instead of retrying'\nworker=root/'worker.py';worker.write_text('ROOT='+{remote!r}.__repr__()+'\\nSHA='+{sha!r}.__repr__()+'\\n'+{guarded_worker!r})\nlog=(root/'worker.log').open('xb');p=subprocess.Popen(['python3','-u',str(worker)],stdout=log,stderr=subprocess.STDOUT,start_new_session=True);(root/'worker.pid').write_text(str(p.pid));print(json.dumps({{'pid':p.pid,'source_sha':{sha!r},'status':'STARTED'}}))\n"
             print(execute(client, code))
         else:
-            code = guard + "\nresult={'manifest':json.loads((root/'manifest.json').read_text())}\nfor name in ['results.json','done.json']:\n p=root/'results'/name\n if p.exists():result[name]=json.loads(p.read_text())\np=root/'worker.log'\nif p.exists():result['worker_tail']=p.read_text()[-3000:]\nprint(json.dumps(result))\n"
+            code = guard + "\nresult={'manifest':json.loads((root/'manifest.json').read_text())}\n"
+            code += "for name in ['results.json','done.json']:\n p=root/'results'/name\n"
+            code += " if p.exists():result[name]=json.loads(p.read_text())\n"
+            code += "p=root/'worker.log'\nif p.exists():result['worker_tail']=p.read_text()[-3000:]\n"
+            code += "admission=root/'resource-admission.json'\n"
+            code += "if admission.exists():result['resource_admission']=json.loads(admission.read_text())\n"
+            code += "print(json.dumps(result))\n"
             body = execute(client, code)
             data = json.loads(body)
             evidence = ROOT / "docs/development/upstream-v091-integration/evidence"
