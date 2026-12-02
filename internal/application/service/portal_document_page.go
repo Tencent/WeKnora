@@ -58,6 +58,8 @@ func (s *PortalMCPKnowledge) ReadDocumentPage(
 	return s.readDocumentPage(ctx, id, "", offset, limit)
 }
 
+// ReadDocumentMatches pages literal matches and adjacent readable text through
+// the same live document and source fences as an ordinary document page.
 func (s *PortalMCPKnowledge) ReadDocumentMatches(
 	ctx context.Context, id, query string, offset, limit int,
 ) ([]PortalMCPHit, int64, error) {
