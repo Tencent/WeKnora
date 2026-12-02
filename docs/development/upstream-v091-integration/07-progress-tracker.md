@@ -2,19 +2,24 @@
 
 目标仍在进行中；不能将本轮确定性缺陷修复当作整个 v0.8.2～v0.9.1 合入完成。
 
-评测语料新增候选：避免按最大 PID 分配空位，拒绝冲突或不完整的语料关系，九项实际 helper 回归 PASS，完整 CI/业务验收未完成，见 [42](42-evaluation-corpus-validation.md)。#365 已全部适用 CI PASS 并合入 `2baf564fb13515ccbb45e5a0f696bf27d7a3f74c`；#368 尚未合入，本机串行构建 PASS（保留首轮 Less 超时 FAIL）。
+本批四项修复均已通过全部适用 CI 并合入，原始失败记录保留：
 
-#366 指标排名修复已全部适用 CI PASS 并合入 `13b37bcffc35ffb66ad6f58c190b677b889c9305`；实际生产钩子 8 项回归、底层指标套件及 Linux race 专项通过，见 [39](39-evaluation-retrieval-rank-integrity.md)。这是上游最终实现也存在的缺陷，本次未新增人工源码覆盖计数；部署及真实业务 A/B 仍 NOT_RUN。
+| 功能 | 本地 PR / main merge | 实际验证及剩余边界 |
+|---|---|---|
+| 评测启动失败清理临时库 | #365 / `2baf564fb13515ccbb45e5a0f696bf27d7a3f74c` | Linux race、权限/MCP、完整后端、镜像 PASS；只清理本次临时库；部署 NOT_RUN |
+| 评测召回保留错误与重复排名 | #366 / `13b37bcffc35ffb66ad6f58c190b677b889c9305` | 八项生产钩子、指标套件、Linux race、完整 CI PASS；真实业务 A/B NOT_RUN |
+| Wiki 子目录页数与空目录 | #368 / `57d99cb39cb6ed185e41be27dbbb8fcc5309c6d2` | 前端、浏览器、镜像及完整后端 CI PASS；本机六项/类型/串行构建 PASS，首轮 Less 超时 FAIL 保留；测试网页/部署 NOT_RUN |
+| 稀疏/无效评测语料 | #369 / `abe7b824051155660788787c352627efbe4f89d4` | 九项 helper、实际无效语料不索引/清理、Linux race 与完整 CI PASS；完整干扰语料/JSONL 及部署未完成 |
 
 ## 最新增量状态（2026-12-02）
 
-开发恢复时重新 fetch：main `aa566557943801a466b6a01307f3b55c0ade8f65`。#361 数据集加载、#362 源码复核、#363 Wiki 批次内冲突重试、#364 服务器资源准入均已合入；#364 适用检查全部通过，Linux 准入测试 11 PASS。该 main 尚未部署。正在补齐评测后台启动前的临时库清理，详见 [38](38-evaluation-startup-cleanup.md)，Linux CI 和部署仍 NOT_RUN。下述 b6b87d 矩阵保持为冻结基线，不能称为已对照此最新 main 完成全量复核。
+当前审计冻结 main `abe7b824051155660788787c352627efbe4f89d4`：1,242 提交，53 REVIEWED、0 STALE，原 853 项中仍有 800 待语义复核；另 389 个祖先/等价补丁项仍未计人工验收。重新检查 Wiki 与评测共享文件的实际变化，新增 #4788 及 #3793 → #4799 最终链复核，见 [40](40-current-main-wiki-and-evaluation-review.md)、[43](43-wiki-table-guard-source-review.md)。#370 表格行保护为独立候选，CI 未结束，字段保真及 20% 容忍限制未解决；当前 main 未部署。下文 b6b87d 等记录仅保留历史过程，不代表当前基线。
 
 测试机已恢复，已完成只读故障调查：故障前可用内存约 2.9 GiB、8 GiB Swap 全满，Docker 不支持 Swap 限额。我在告警后仍继续追加验证，是操作失误；唯一触发进程尚不能确认。已补资源准入、进程锁和失败即停，新重负载启动因该内核能力缺口为 BLOCKED；不再把 SSH 失联作为当前原因。调查、验证与边界见 [37](37-test-host-incident-and-prevention.md)。CI、审计与合入继续，未启动服务器容器或改全局配置。
 
 以下状态覆盖后文较早的过程记录，已合入凭据见 `evidence/pr-*-acceptance.json`。
 
-当前矩阵固定对照 main `b6b87d0fb987ebb42cfcfecdb384fc263e6f0228`：1,242 个提交完整覆盖，50 项人工语义复核、0 STALE；原 853 项剩余 803 项，另 389 个祖先/patch-id 项仍不算人工验收。7 个失效条目已根据实际源码差异重新复核，未盲目刷新 blob。
+当前矩阵固定对照 main `abe7b824051155660788787c352627efbe4f89d4`：1,242 个提交完整覆盖，53 项人工语义复核、0 STALE；原 853 项剩余 800 项，另 389 个祖先/patch-id 项仍不算人工验收。失效条目已根据实际源码差异重新复核，未盲目刷新 blob。
 
 #354 已合入 `73cf4329`、#356 图片引用已合入 `af2ccbe4`、#357 异常重写已合入 `dffb6e09`、#358 OCR/引用归属已合入 `cf98f7ba`、#360 索引失败及隔离清理已合入 `b6b87d0f`，最终适用 CI 均 PASS，原始 FAIL 保留。#361 数据集加载与 #363 页面冲突重试仍为候选，完整 CI PENDING。#361 临时 Parquet 选择测试 PASS（2.112s）；Windows service 链接 FAIL 不计为通过。完整证据见 35 及各 PR acceptance JSON。
 
