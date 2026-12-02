@@ -98,15 +98,19 @@ func testWikiRebuildLinks(t *testing.T, factory func(*testing.T) *fixture.Fixtur
 			require.NoError(t, f.f.DB.Exec(`CREATE FUNCTION audit_rebuild_link() RETURNS trigger AS $$
 				BEGIN INSERT INTO rebuild_link_audit VALUES (NEW.id, TG_ARGV[0]); RETURN NEW; END;
 				$$ LANGUAGE plpgsql`).Error)
-			require.NoError(t, f.f.DB.Exec(`CREATE TRIGGER rebuild_link_write AFTER UPDATE OF in_links,out_links ON wiki_pages
+			require.NoError(t, f.f.DB.Exec(`
+				CREATE TRIGGER rebuild_link_write AFTER UPDATE OF in_links,out_links ON wiki_pages
 				FOR EACH ROW EXECUTE FUNCTION audit_rebuild_link('links')`).Error)
-			require.NoError(t, f.f.DB.Exec(`CREATE TRIGGER rebuild_other_write AFTER UPDATE OF content,title,summary,status,
+			require.NoError(t, f.f.DB.Exec(`
+				CREATE TRIGGER rebuild_other_write AFTER UPDATE OF content,title,summary,status,
 				aliases,source_refs,chunk_refs,page_metadata,version ON wiki_pages
 				FOR EACH ROW EXECUTE FUNCTION audit_rebuild_link('unrelated')`).Error)
 		} else {
-			require.NoError(t, f.f.DB.Exec(`CREATE TRIGGER rebuild_link_write AFTER UPDATE OF in_links,out_links ON wiki_pages
+			require.NoError(t, f.f.DB.Exec(`
+				CREATE TRIGGER rebuild_link_write AFTER UPDATE OF in_links,out_links ON wiki_pages
 				BEGIN INSERT INTO rebuild_link_audit VALUES (NEW.id, 'links'); END`).Error)
-			require.NoError(t, f.f.DB.Exec(`CREATE TRIGGER rebuild_other_write AFTER UPDATE OF content,title,summary,status,
+			require.NoError(t, f.f.DB.Exec(`
+				CREATE TRIGGER rebuild_other_write AFTER UPDATE OF content,title,summary,status,
 				aliases,source_refs,chunk_refs,page_metadata,version ON wiki_pages
 				BEGIN INSERT INTO rebuild_link_audit VALUES (NEW.id, 'unrelated'); END`).Error)
 		}
@@ -124,14 +128,16 @@ func testWikiRebuildLinks(t *testing.T, factory func(*testing.T) *fixture.Fixtur
 		var unrelated, stable, changed int64
 		require.NoError(t, f.f.DB.Table("rebuild_link_audit").Where("kind=?", "unrelated").Count(&unrelated).Error)
 		require.NoError(t, f.f.DB.Table("rebuild_link_audit").Where("page_id=?", "rebuild-stable").Count(&stable).Error)
-		require.NoError(t, f.f.DB.Table("rebuild_link_audit").Where("page_id IN ?", []string{"rebuild-source", "rebuild-target"}).Count(&changed).Error)
+		require.NoError(t, f.f.DB.Table("rebuild_link_audit").
+			Where("page_id IN ?", []string{"rebuild-source", "rebuild-target"}).Count(&changed).Error)
 		require.Zero(t, unrelated, "must not UPDATE unrelated columns even with the same values")
 		require.Zero(t, stable)
 		require.EqualValues(t, 2, changed)
 		require.NoError(t, f.svc.RebuildLinks(f.ctx, "public-two"))
 		require.Equal(t, target.UpdatedAt, f.read(t, "target").UpdatedAt)
 		var repeated int64
-		require.NoError(t, f.f.DB.Table("rebuild_link_audit").Where("page_id IN ?", []string{"rebuild-source", "rebuild-target"}).Count(&repeated).Error)
+		require.NoError(t, f.f.DB.Table("rebuild_link_audit").
+			Where("page_id IN ?", []string{"rebuild-source", "rebuild-target"}).Count(&repeated).Error)
 		require.Equal(t, changed, repeated)
 	})
 
