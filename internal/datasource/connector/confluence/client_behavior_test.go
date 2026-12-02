@@ -71,3 +71,29 @@ func TestPingUsesEditionEndpoint(t *testing.T) {
 		})
 	}
 }
+
+func TestPingRejectsUnusableSuccessfulResponses(t *testing.T) {
+	for _, edition := range []string{editionServer, editionCloud} {
+		for _, body := range []string{"", "<html>Sign in</html>", `{"results":[`, `{"results":[]}`} {
+			t.Run(edition+"/"+body, func(t *testing.T) {
+				c := &client{
+					cfg: config{baseURL: "https://confluence.test", edition: edition},
+					http: &http.Client{Transport: roundTripper(func(*http.Request) (*http.Response, error) {
+						return &http.Response{
+							StatusCode: http.StatusOK, Header: make(http.Header),
+							Body: io.NopCloser(strings.NewReader(body)),
+						}, nil
+					})},
+				}
+				err := c.ping(context.Background())
+				if body == `{"results":[]}` {
+					if err != nil {
+						t.Fatal(err)
+					}
+				} else if err == nil {
+					t.Fatal("connection test accepted an unusable API response")
+				}
+			})
+		}
+	}
+}
