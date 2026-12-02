@@ -1186,13 +1186,13 @@
       "local_merge_sha": "797f03adc9ce4e28264b3f353c8e8ac472fe40ae"
     },
     "81f0dc2d3676048bc747ef02107ef6bfba2ae869": {
-      "decision": "ADAPT",
-      "reviewed_local_sha": "2a0372a13e5c39860ed192571ec71af068b95213",
+      "decision": "BETTER_LOCAL",
+      "reviewed_local_sha": "af2ccbe4e50c453800d55ce1a2150a089615b8bc",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "upstream_pr": 4518,
       "local_blobs": {
-        "internal/models/api/cohererank/client.go": "7aebd347431a7f17d05cd646c6c0068216b344c5",
-        "internal/models/api/cohererank/golden_test.go": "23b6c8e32dfd37072628927d7b9a9a718a12e932",
+        "internal/models/api/cohererank/client.go": "fc95ff61141e7522a7eccd261e02f7e28b93a96d",
+        "internal/models/api/cohererank/golden_test.go": "da2ddd33079b6ddd166f2833a7cb5bf9fbf1eee3",
         "internal/models/api/endpoint.go": "3df928d09ef33db0d5b0b30ecfcd5ee57e3db017"
       },
       "reviewed_upstream_paths": [
@@ -1200,23 +1200,24 @@
         "internal/models/api/cohererank/golden_test.go"
       ],
       "evidence_document": "28-rerank-final-chain-review.md",
-      "difference": "Main rejects valid self-hosted bare arrays. Final RawMessage array/envelope decoder and three golden regressions adapted in candidate #354, preserving existing text-only single request and score aliases.",
+      "difference": "Main rejects valid self-hosted bare arrays. Final RawMessage array/envelope decoder and three golden regressions adapted in candidate #354, preserving existing text-only single request and score aliases. Candidate #354 is now merged; re-read actual main three provider clients and final diffs. DashScope client is identical to frozen final upstream. Text validation and bare-array compatibility are present, with extra Cohere row presence/uniqueness; image APIs remain outside this review.",
       "dependency_review": "Read original patches, final v0.9.1 provider clients/tests and candidate-vs-final diff. Keep tenant model/provider settings, PostJSON transport, billing fences and original candidate checks. Final Cohere/NIM image APIs are intentionally not imported; no retry or protocol probing is added.",
       "risk": "Strict malformed-row errors change formerly silent acceptance. HTTP fixtures are not live model or business quality measurements; partial valid and explicit-empty arrays remain supported. No deployment or production acceptance.",
-      "validation": "CONTROLLED_BASELINE_FAIL_CANDIDATE_SIX_PACKAGES_PASS;CANDIDATE_CI_PENDING;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation": "MERGED_ALL_APPLICABLE_CI_PASS;LOCAL_SIX_PACKAGES_PASS;LIVE_MODELS_NOT_RUN;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
       "validation_evidence": [
-        "https://github.com/suoak/WeKnora/pull/354"
+        "evidence/pr-354-acceptance.json"
       ],
-      "candidate_pr": 354
+      "local_pr": 354,
+      "local_merge_sha": "73cf4329319014a547fdda23e79e5f8fe599c432"
     },
     "c4ae72706dc0af82a546389501fd37c2f044f29c": {
-      "decision": "ADAPT",
-      "reviewed_local_sha": "2a0372a13e5c39860ed192571ec71af068b95213",
+      "decision": "BETTER_LOCAL",
+      "reviewed_local_sha": "af2ccbe4e50c453800d55ce1a2150a089615b8bc",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "upstream_pr": 5130,
       "local_blobs": {
-        "internal/models/api/cohererank/client.go": "7aebd347431a7f17d05cd646c6c0068216b344c5",
-        "internal/models/api/cohererank/golden_test.go": "23b6c8e32dfd37072628927d7b9a9a718a12e932",
+        "internal/models/api/cohererank/client.go": "fc95ff61141e7522a7eccd261e02f7e28b93a96d",
+        "internal/models/api/cohererank/golden_test.go": "da2ddd33079b6ddd166f2833a7cb5bf9fbf1eee3",
         "internal/models/api/endpoint.go": "3df928d09ef33db0d5b0b30ecfcd5ee57e3db017"
       },
       "reviewed_upstream_paths": [
@@ -1224,22 +1225,23 @@
         "internal/models/api/cohererank/response_shape_test.go"
       ],
       "evidence_document": "28-rerank-final-chain-review.md",
-      "difference": "Main treats absent/null results and HTTP 200 error objects as success with zero results. Candidate #354 uses final explicit-array requirement; additionally rejects missing row index/score and duplicates beyond upstream final while preserving explicit zero and negative values.",
+      "difference": "Main treats absent/null results and HTTP 200 error objects as success with zero results. Candidate #354 uses final explicit-array requirement; additionally rejects missing row index/score and duplicates beyond upstream final while preserving explicit zero and negative values. Candidate #354 is now merged; re-read actual main three provider clients and final diffs. DashScope client is identical to frozen final upstream. Text validation and bare-array compatibility are present, with extra Cohere row presence/uniqueness; image APIs remain outside this review.",
       "dependency_review": "Read original patches, final v0.9.1 provider clients/tests and candidate-vs-final diff. Keep tenant model/provider settings, PostJSON transport, billing fences and original candidate checks. Final Cohere/NIM image APIs are intentionally not imported; no retry or protocol probing is added.",
       "risk": "Strict malformed-row errors change formerly silent acceptance. HTTP fixtures are not live model or business quality measurements; partial valid and explicit-empty arrays remain supported. No deployment or production acceptance.",
-      "validation": "CONTROLLED_BASELINE_FAIL_CANDIDATE_SIX_PACKAGES_PASS;CANDIDATE_CI_PENDING;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation": "MERGED_ALL_APPLICABLE_CI_PASS;LOCAL_SIX_PACKAGES_PASS;LIVE_MODELS_NOT_RUN;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
       "validation_evidence": [
-        "https://github.com/suoak/WeKnora/pull/354"
+        "evidence/pr-354-acceptance.json"
       ],
-      "candidate_pr": 354
+      "local_pr": 354,
+      "local_merge_sha": "73cf4329319014a547fdda23e79e5f8fe599c432"
     },
     "4362b010256964ca7af9efd5cb8d41328ec5c331": {
-      "decision": "ADAPT",
-      "reviewed_local_sha": "2a0372a13e5c39860ed192571ec71af068b95213",
+      "decision": "ALREADY_PRESENT",
+      "reviewed_local_sha": "af2ccbe4e50c453800d55ce1a2150a089615b8bc",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "upstream_pr": 5527,
       "local_blobs": {
-        "internal/models/api/nimrerank/client.go": "5aa803480c0f6075cc1fa78793c63245cba87178",
+        "internal/models/api/nimrerank/client.go": "beaca2f975ea6bff6d2bbe53630aebf344c591ff",
         "internal/models/api/nimrerank/golden_test.go": "e44f1ebd231c477de499b80f220c16f591b51943",
         "internal/models/api/endpoint.go": "3df928d09ef33db0d5b0b30ecfcd5ee57e3db017"
       },
@@ -1248,22 +1250,23 @@
         "internal/models/api/nimrerank/response_validation_test.go"
       ],
       "evidence_document": "28-rerank-final-chain-review.md",
-      "difference": "Main defaults absent index/logit to zero and accepts duplicate rankings. Candidate #354 adapts complete final text response validation and regressions. Final upstream image methods are a separate missing dependency and are not transplanted.",
+      "difference": "Main defaults absent index/logit to zero and accepts duplicate rankings. Candidate #354 adapts complete final text response validation and regressions. Final upstream image methods are a separate missing dependency and are not transplanted. Candidate #354 is now merged; re-read actual main three provider clients and final diffs. DashScope client is identical to frozen final upstream. Text validation and bare-array compatibility are present, with extra Cohere row presence/uniqueness; image APIs remain outside this review.",
       "dependency_review": "Read original patches, final v0.9.1 provider clients/tests and candidate-vs-final diff. Keep tenant model/provider settings, PostJSON transport, billing fences and original candidate checks. Final Cohere/NIM image APIs are intentionally not imported; no retry or protocol probing is added.",
       "risk": "Strict malformed-row errors change formerly silent acceptance. HTTP fixtures are not live model or business quality measurements; partial valid and explicit-empty arrays remain supported. No deployment or production acceptance.",
-      "validation": "CONTROLLED_BASELINE_FAIL_CANDIDATE_SIX_PACKAGES_PASS;CANDIDATE_CI_PENDING;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation": "MERGED_ALL_APPLICABLE_CI_PASS;LOCAL_SIX_PACKAGES_PASS;LIVE_MODELS_NOT_RUN;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
       "validation_evidence": [
-        "https://github.com/suoak/WeKnora/pull/354"
+        "evidence/pr-354-acceptance.json"
       ],
-      "candidate_pr": 354
+      "local_pr": 354,
+      "local_merge_sha": "73cf4329319014a547fdda23e79e5f8fe599c432"
     },
     "0d370dc9b967501b5aa1e3af43a791500fd702ae": {
-      "decision": "MERGE",
-      "reviewed_local_sha": "2a0372a13e5c39860ed192571ec71af068b95213",
+      "decision": "ALREADY_PRESENT",
+      "reviewed_local_sha": "af2ccbe4e50c453800d55ce1a2150a089615b8bc",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "upstream_pr": null,
       "local_blobs": {
-        "internal/models/api/dashscoperank/client.go": "ccdcfbbf4ef2579e56a9bf4f3a106906b7207d36",
+        "internal/models/api/dashscoperank/client.go": "dca8c2e91383776f5808e8aabce462e8ee17e920",
         "internal/models/api/dashscoperank/golden_test.go": "42e7b26d4080bf1b22954b3576c6f05b23be1415",
         "internal/models/api/endpoint.go": "3df928d09ef33db0d5b0b30ecfcd5ee57e3db017"
       },
@@ -1272,21 +1275,22 @@
         "internal/models/api/dashscoperank/response_validation_test.go"
       ],
       "evidence_document": "28-rerank-final-chain-review.md",
-      "difference": "Main lacks required-field and duplicate checks. Candidate #354 client is identical to final v0.9.1 DashScope client; full final validation tests reused. Explicit zero/partial valid rankings retained.",
+      "difference": "Main lacks required-field and duplicate checks. Candidate #354 client is identical to final v0.9.1 DashScope client; full final validation tests reused. Explicit zero/partial valid rankings retained. Candidate #354 is now merged; re-read actual main three provider clients and final diffs. DashScope client is identical to frozen final upstream. Text validation and bare-array compatibility are present, with extra Cohere row presence/uniqueness; image APIs remain outside this review.",
       "dependency_review": "Read original patches, final v0.9.1 provider clients/tests and candidate-vs-final diff. Keep tenant model/provider settings, PostJSON transport, billing fences and original candidate checks. Final Cohere/NIM image APIs are intentionally not imported; no retry or protocol probing is added.",
       "risk": "Strict malformed-row errors change formerly silent acceptance. HTTP fixtures are not live model or business quality measurements; partial valid and explicit-empty arrays remain supported. No deployment or production acceptance.",
-      "validation": "CONTROLLED_BASELINE_FAIL_CANDIDATE_SIX_PACKAGES_PASS;CANDIDATE_CI_PENDING;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation": "MERGED_ALL_APPLICABLE_CI_PASS;LOCAL_SIX_PACKAGES_PASS;LIVE_MODELS_NOT_RUN;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
       "validation_evidence": [
-        "https://github.com/suoak/WeKnora/pull/354"
+        "evidence/pr-354-acceptance.json"
       ],
-      "candidate_pr": 354
+      "local_pr": 354,
+      "local_merge_sha": "73cf4329319014a547fdda23e79e5f8fe599c432"
     },
     "2bceacb6378faa39fec055252bd4443c4850f595": {
-      "decision": "ADAPT",
-      "reviewed_local_sha": "461414accbc2a980088721219192fa319a787d97",
+      "decision": "ALREADY_PRESENT",
+      "reviewed_local_sha": "af2ccbe4e50c453800d55ce1a2150a089615b8bc",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "local_blobs": {
-        "internal/application/service/wiki_ingest.go": "298db91f3679abcc2316b5725c00e307ea29d5e8",
+        "internal/application/service/wiki_ingest.go": "a2043daf8c75df903fd7164bc5d3f3960e960db9",
         "internal/application/service/wiki_ingest_test.go": "31cdd99f0af3013979b0657ae803258e5329c85f"
       },
       "reviewed_upstream_paths": [
@@ -1294,22 +1298,23 @@
         "internal/application/service/wiki_ingest_test.go"
       ],
       "upstream_pr": 4552,
-      "candidate_pr": 356,
       "evidence_document": "32-wiki-final-chain-review.md",
-      "difference": "Existing image URL masking is partial: separator/case rewrites persist broken links, including invented numeric IDs. Candidate #356 adopts final canonical unmask and regression, keeps digits exact and removes unknown variants. Selected actual source helpers reproduce original FAIL; candidate existing plus nine variant cases PASS; first ASCII transport failure retained.",
+      "difference": "Existing image URL masking is partial: separator/case rewrites persist broken links, including invented numeric IDs. Candidate #356 adopts final canonical unmask and regression, keeps digits exact and removes unknown variants. Selected actual source helpers reproduce original FAIL; candidate existing plus nine variant cases PASS; first ASCII transport failure retained. Candidate #356 now merged with all applicable CI PASS. Read current unmask/canonical/replacement chain: separator/case normalization keeps exact digits; unknown identifiers are removed, regular URLs and caption tokens preserved.",
       "dependency_review": "Read original complete changed source/tests and corresponding final v0.9.1 helpers/call sites. Keep Wiki source proof, guarded revisions, preserving recovery, task idempotence and physical-call billing identity. No migration, reset, deletion or production writes. Features remain candidates until actual current-head CI and merge.",
       "risk": "No real Wiki/business/model acceptance. OCR errors must not synthesize evidence. Quality guard is heuristic, not full technical-data/table-cell preservation. Conflict in-batch retry/manual-only/admin bounded starts and GFM row guards remain separate incomplete features.",
-      "validation": "CANDIDATE_CI_PENDING;LIVE_WIKI_NOT_RUN;TEST_HOST_BLOCKED;PRODUCTION_NOT_RUN",
+      "validation": "MERGED_ALL_APPLICABLE_CI_PASS;WIKI_PROVENANCE_RECOVERY_RACE_PASS;LIVE_WIKI_NOT_RUN;PRODUCTION_NOT_RUN",
       "validation_evidence": [
-        "https://github.com/suoak/WeKnora/pull/356"
-      ]
+        "evidence/pr-356-acceptance.json"
+      ],
+      "local_pr": 356,
+      "local_merge_sha": "af2ccbe4e50c453800d55ce1a2150a089615b8bc"
     },
     "9a076d37f106f93fc000c54fe60bc3d04f8c70b9": {
       "decision": "ADAPT",
-      "reviewed_local_sha": "461414accbc2a980088721219192fa319a787d97",
+      "reviewed_local_sha": "af2ccbe4e50c453800d55ce1a2150a089615b8bc",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "local_blobs": {
-        "internal/application/service/wiki_ingest.go": "298db91f3679abcc2316b5725c00e307ea29d5e8",
+        "internal/application/service/wiki_ingest.go": "a2043daf8c75df903fd7164bc5d3f3960e960db9",
         "internal/application/service/wiki_ingest_batch.go": "4f8788ff2e9062d6b710d7a3a875adc121509933",
         "internal/application/service/wiki_page_rewrite_continuation_test.go": "2700687f3cbb31e0a1e8d2c200628d79e94a984b",
         "internal/application/service/wiki_model_checkpoint.go": "b540e442c022900fb7314f9f44a52d930c06b924",
@@ -1325,7 +1330,7 @@
       "candidate_pr": 357,
       "evidence_document": "32-wiki-final-chain-review.md",
       "difference": "Main continuation cap exists but looping/growing output is not rejected and legacy reducer swallows some model errors. Candidate #357 ports final quality/overlap functions and validates before next continuation/store, returns reducer failure immediately while preserving enterprise billing/checkpoint/first-add fences. Adds actual reducer old-body/version/source preservation and one-call rejection regression; first Linux lint FAIL fixed without suppression.",
-      "dependency_review": "Read original complete changed source/tests and corresponding final v0.9.1 helpers/call sites. Keep Wiki source proof, guarded revisions, preserving recovery, task idempotence and physical-call billing identity. No migration, reset, deletion or production writes. Features remain candidates until actual current-head CI and merge.",
+      "dependency_review": "Read original complete changed source/tests and corresponding final v0.9.1 helpers/call sites. Keep Wiki source proof, guarded revisions, preserving recovery, task idempotence and physical-call billing identity. No migration, reset, deletion or production writes. Features remain candidates until actual current-head CI and merge. Main #356 modifies only image placeholder masking/unmasking; re-read actual lower-file diff, original Map/citation and rewrite/reducer gaps remain. Candidate #358 additionally scopes hydration to the contributing document and enabled requested chunks before image enrichment; current-head full CI still required.",
       "risk": "No real Wiki/business/model acceptance. OCR errors must not synthesize evidence. Quality guard is heuristic, not full technical-data/table-cell preservation. Conflict in-batch retry/manual-only/admin bounded starts and GFM row guards remain separate incomplete features.",
       "validation": "CANDIDATE_CI_PENDING;LIVE_WIKI_NOT_RUN;TEST_HOST_BLOCKED;PRODUCTION_NOT_RUN",
       "validation_evidence": [
@@ -1334,10 +1339,10 @@
     },
     "42f91f7aa7158e3a9debf6a6f5c292ddb21461ae": {
       "decision": "ADAPT",
-      "reviewed_local_sha": "461414accbc2a980088721219192fa319a787d97",
+      "reviewed_local_sha": "af2ccbe4e50c453800d55ce1a2150a089615b8bc",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "local_blobs": {
-        "internal/application/service/wiki_ingest.go": "298db91f3679abcc2316b5725c00e307ea29d5e8",
+        "internal/application/service/wiki_ingest.go": "a2043daf8c75df903fd7164bc5d3f3960e960db9",
         "internal/application/service/wiki_ingest_batch.go": "4f8788ff2e9062d6b710d7a3a875adc121509933",
         "internal/application/service/wiki_ingest_cite.go": "270dfe0208de0cee45b7263180dc37b2978f9e48",
         "internal/application/service/knowledge_post_process_graph_chunks_test.go": "a7801dfbd75a29b6d2b7e982c9db4b8a6e1e0522",
@@ -1355,11 +1360,40 @@
       "candidate_pr": 358,
       "evidence_document": "32-wiki-final-chain-review.md",
       "difference": "Main image_info enrichment exists but OCR Content without image_info is lost for image-only scanned pages. Candidate #358 adapts final Map read+append, citation copy and Reduce reload chain including enabled parent/child guards, page order and dedup. Retains enterprise kb/knowledge/operationID classifier signature rather than replacing it with upstream old API. Added final source/Reduce regression; local full package link FAIL -lrstrtmgr, never counted PASS.",
-      "dependency_review": "Read original complete changed source/tests and corresponding final v0.9.1 helpers/call sites. Keep Wiki source proof, guarded revisions, preserving recovery, task idempotence and physical-call billing identity. No migration, reset, deletion or production writes. Features remain candidates until actual current-head CI and merge.",
+      "dependency_review": "Read original complete changed source/tests and corresponding final v0.9.1 helpers/call sites. Keep Wiki source proof, guarded revisions, preserving recovery, task idempotence and physical-call billing identity. No migration, reset, deletion or production writes. Features remain candidates until actual current-head CI and merge. Main #356 modifies only image placeholder masking/unmasking; re-read actual lower-file diff, original Map/citation and rewrite/reducer gaps remain. Candidate #358 additionally scopes hydration to the contributing document and enabled requested chunks before image enrichment; current-head full CI still required.",
       "risk": "No real Wiki/business/model acceptance. OCR errors must not synthesize evidence. Quality guard is heuristic, not full technical-data/table-cell preservation. Conflict in-batch retry/manual-only/admin bounded starts and GFM row guards remain separate incomplete features.",
       "validation": "CANDIDATE_CI_PENDING;LIVE_WIKI_NOT_RUN;TEST_HOST_BLOCKED;PRODUCTION_NOT_RUN",
       "validation_evidence": [
         "https://github.com/suoak/WeKnora/pull/358"
+      ]
+    },
+    "79298a35838719cdc332e039ff2f31c5d722fa09": {
+      "decision": "ADAPT",
+      "reviewed_local_sha": "af2ccbe4e50c453800d55ce1a2150a089615b8bc",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "upstream_pr": 5385,
+      "candidate_pr": 360,
+      "local_blobs": {
+        "internal/application/service/evaluation.go": "32e610815e72e1e4cb98d31ec6a5cbe923c6fad8",
+        "internal/application/service/knowledge_create.go": "6fe6ba3da0efe93afdbc6b83be083e29977e9ed1",
+        "internal/application/service/knowledge_process.go": "6d8b6f47e885bd8db464137369ca4ea6a1330720",
+        "internal/application/service/evaluation_concurrency_test.go": "c403d75f31ad6c1c017e7a0ce93eb035539e9fad",
+        "internal/application/service/knowledge_delete_plan.go": "b00e42fbdbec61ab2cc1170d540b97a934726836"
+      },
+      "reviewed_upstream_paths": [
+        "internal/application/service/evaluation.go",
+        "internal/application/service/evaluation_cleanup_test.go",
+        "internal/application/service/knowledge_create.go",
+        "internal/application/service/knowledge_passage_sync_test.go",
+        "internal/application/service/knowledge_process.go"
+      ],
+      "evidence_document": "35-evaluation-and-merged-review.md",
+      "difference": "Main synchronous passage processing swallows errors/failed terminal status and reports success; EvalDataset registers cleanup only after successful indexing. Candidate #360 ports final processing error/audit chain and adapts cleanup before dataset loading with a 10s detached-but-authorized deadline, nil response rejection, and six failure/cleanup cases. Existing empty-dataset rejection is preserved instead of copying upstream empty-success fixture.",
+      "dependency_review": "Read original three-file patch, complete final two regressions, local Evaluation always-created isolated KB path, deleteReferencedKnowledge source/tenant validation, existing worker snapshots/cancel tests and full current candidate diff. Keep source KB configuration-only copy; no business-KB deletion or permission changes. Async processing status protocol remains unchanged.",
+      "risk": "Candidate Windows service linking FAIL due missing lrstrtmgr; Linux full/race CI pending. Setup failures before EvalDataset starts can still leak the newly created temporary KB; persistence/JSONL/modes/UI and complete distractor corpus are not solved by this patch.",
+      "validation": "SOURCE_REVIEW_CANDIDATE_DEVELOPED;WINDOWS_LINK_FAIL;CI_PENDING;LIVE_BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation_evidence": [
+        "https://github.com/suoak/WeKnora/pull/360"
       ]
     }
   }
