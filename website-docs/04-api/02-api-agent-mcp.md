@@ -45,6 +45,18 @@ curl $BASE/api/v1/agents/type-presets -H "Authorization: Bearer $TOKEN"
 
 `config` 主要字段：`agent_mode`（`quick-answer`/`smart-reasoning`，省略时默认为 `smart-reasoning`）、`agent_type`（`rag-qa/wiki-qa/hybrid-rag-wiki/data-analysis/custom`）、`system_prompt`、`model_id`、`temperature`（0-2，非法返回 code 2103）、`max_iterations`（1-20，非法返回 code 2102）、`allowed_tools`（未设置/null 使用默认工具，显式 `[]` 不选内置工具；联网、记忆、MCP 与沙箱按独立配置注册）、`mcp_selection_mode`/`mcp_services`、`skills_selection_mode`、`kb_selection_mode`/`knowledge_bases`、`web_search_enabled`、`question_suggestions` 等（完整定义见 `internal/types/custom_agent.go`）。
 
+### 智能体的默认思考设置
+
+创建或更新智能体时，在 `config` 中保存默认值；临时调整一轮问答则使用[聊天 API 的 `reasoning_effort`](02-api-chat.md#如何开启或关闭本轮思考)。两者不要与模型厂商请求体中的 `thinking.type` 混用。
+
+| `config` 字段 | JSON 类型 | 含义 |
+| --- | --- | --- |
+| `thinking` | bool / null | 兼容布尔开关：`true` 为自动强度，`false` 为关闭。新建自定义智能体未指定时默认关闭；内置预设或已有配置可不同 |
+| `reasoning_effort` | string | `off`、`auto`、`minimal`、`low`、`medium`、`high`、`xhigh`、`max`；非空时优先于 `thinking`，否则沿用布尔开关 |
+
+例如，保存默认关闭思考的智能体：`{"name":"售后助手","config":{"thinking":false,"reasoning_effort":"off"}}`。
+`config.thinking` 不接受 `{"type":"disabled"}` 这样的厂商对象；WeKnora 按模型目录选择并转换上游请求格式，是否支持思考及关闭由模型能力决定。修改现有智能体的单项配置时使用 `PATCH /api/v1/agents/:id`，避免 `PUT` 整体替换 `config`。
+
 响应：201 `{"success":true,"data":{id,name,description,avatar,is_builtin,created_by,config,creator_name,...}}`
 
 ```bash
