@@ -17,3 +17,14 @@
 独立测试服务器已暂存旧候选的构建产物，尚未部署新 APP/前端/DocReader。新 main 对应构建、定向真实业务 A/B、真实 Codex、网页、生产部署及生产效果仍 **NOT_RUN**。完整 300 题评测不作为其他独立稳定修复的统一阻塞条件；检索质量变更仍须针对性真实 A/B，解析保真与权限回归必须执行。
 
 用户已明确允许跳过独立 Harness 客户端。该项记 **SKIPPED（用户授权）**；继续用真实 Codex、网页与可复现的自有验证脚本验收，不将自有脚本冒称 Harness 产品客户端，也不把它记为已执行的 Harness PASS。
+
+已将实际执行过、SHA256 为 `44071fab6e19010431feb49a0b119e2da0f60d45dee157c54006a4dc2430bd88` 的 Engine API 回归脚本原样纳入仓库。普通用户、测试主机、目录、源码、产物哈希、资源标签均受约束；只停止本次创建的 PG。启动器从实际 operator commit 读取脚本，记录其 revision 与 hash，拒绝重放已启动目录。
+
+```powershell
+python scripts/ops/upstream_v091_test_host.py stage --sha FULL_SOURCE_SHA
+python scripts/ops/upstream_v091_test_host.py artifacts --sha FULL_SOURCE_SHA --artifact-dir VERIFIED_ARTIFACT_DIRECTORY
+python scripts/ops/upstream_v091_test_host.py start-engine --sha FULL_SOURCE_SHA
+python scripts/ops/upstream_v091_test_host.py engine-status --sha FULL_SOURCE_SHA
+```
+
+上述是隔离回归路径；真实业务 A/B、真实 Codex 和网页单独保留结果。不会因为脚本运行成功就推定业务质量或部署通过。
