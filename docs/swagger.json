@@ -44750,6 +44750,10 @@
                     "description": "Keyword recall only",
                     "type": "boolean"
                 },
+                "graph_entity": {
+                    "description": "GraphEntity optionally supplements chunk recall using a known entity name.",
+                    "type": "string"
+                },
                 "keyword_threshold": {
                     "description": "Minimum keyword score",
                     "type": "number"

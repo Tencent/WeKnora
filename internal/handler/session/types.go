@@ -132,8 +132,10 @@ type SearchKnowledgeRequest struct {
 	DisableVectorMatch   bool     `json:"disable_vector_match,omitempty"`   // Keyword recall only
 	// ParentSlotAggregation gives one top-k slot to all hits sharing a parent
 	// chunk, returning the parent body with the matched child ids.
-	ParentSlotAggregation bool                 `json:"parent_slot_aggregation,omitempty"`
-	Rerank                *types.RerankOptions `json:"rerank,omitempty"` // Rerank override
+	ParentSlotAggregation bool `json:"parent_slot_aggregation,omitempty"`
+	// GraphEntity optionally supplements chunk recall using a known entity name.
+	GraphEntity string               `json:"graph_entity,omitempty"`
+	Rerank      *types.RerankOptions `json:"rerank,omitempty"` // Rerank override
 }
 
 // StopSessionRequest represents the stop session request

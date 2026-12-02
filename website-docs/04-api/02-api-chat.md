@@ -453,11 +453,14 @@ curl -N -X POST $BASE/api/v1/agent-chat/s-1 -H "Authorization: Bearer $TOKEN" \
 | `match_count` | int | 否 | 返回条数，上限 200；省略时用空间配置的 `rerank_top_k`（默认 10）。召回深度会自动加大到不小于它 |
 | `disable_keywords_match` / `disable_vector_match` | bool | 否 | 关闭某一路召回；两个都为 `true` 返回 400 |
 | `parent_slot_aggregation` | bool | 否 | 同一父块下的多个子块命中只占 1 个 top-k 名额：返回父块正文，`sub_chunk_id` 保留命中的子块，分数取这组子块的最高分。默认 `false`，不影响普通切片 |
+| `graph_entity` | string | 否 | 已知实体名称或名称片段，去除首尾空白后最多 512 个字符。提交后可在向量和关键词召回之外补充图谱关联分块 |
 | `rerank` | object | 否 | 覆盖 rerank 设置；`{"enabled":false}` 关闭 rerank。字段见 [rerank 对象](./01-api-overview.md#retrieval-api)。`rerank.top_k` 同时给出时优先于 `match_count` |
 
 省略的字段都沿用空间的检索配置（`GET /tenants/kv/retrieval-config`），不传任何新字段时行为和以前一样。
 
 检索范围是 `knowledge_base_id(s)` 与 `knowledge_ids` 的并集，与产品内 @ 提及的语义一致：每个知识库整库检索，`knowledge_ids` 中属于这些知识库的文件已被覆盖，不再单独限定；属于其他知识库的文件会额外加入检索。**只想在指定文件里搜时，只传 `knowledge_ids`，不要同时传它们所在的知识库**，否则会检索整个知识库。
+
+`graph_entity` 需要部署启用 Neo4j，且目标范围包含已启用图谱的知识库。名称匹配沿用图谱查询规则。检索会读取匹配实体和相邻实体的来源分块，继续应用权限、文档与标签范围，随后同普通命中一起重排与截断。向量和关键词都没有命中时，仍可返回图谱补充结果。省略或清空该字段时保持普通检索。`query` 或 `query_image` 仍须提供。若需要实体、关系和来源分块的结构化数据，可调用[独立图谱查询](./02-api-knowledge.md#graph-search)。
 
 响应：200 `{"success":true,"data":[SearchResult],"meta":{"rerank":{...}}}`。`SearchResult` 含 `id,content,knowledge_id,knowledge_title,score,chunk_type,knowledge_base_id,...`；经过 rerank 的结果 `metadata` 带 `model_score` 和 `base_score`。`data` 为空时看 `meta.rerank.outcome` 判断原因，见 [meta.rerank 诊断](./01-api-overview.md#retrieval-api)。
 
@@ -473,6 +476,11 @@ curl -X POST $BASE/api/v1/knowledge-search -H "X-API-Key: $API_KEY" \
 # 只在指定文件里搜（不传 knowledge_base_ids）
 curl -X POST $BASE/api/v1/knowledge-search -H "X-API-Key: $API_KEY" \
   -H 'Content-Type: application/json' -d '{"query":"部署要求","knowledge_ids":["k-1","k-2"]}'
+
+# 在普通检索之外补充图谱中与已知实体相关的分块
+curl -X POST $BASE/api/v1/knowledge-search -H "X-API-Key: $API_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"query":"部署与交接流程","graph_entity":"清单服务","knowledge_base_ids":["kb-1"]}'
 ```
 
 ## 消息（/api/v1/messages）

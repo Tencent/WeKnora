@@ -4,6 +4,7 @@ import (
 	"context"
 	stderrors "errors"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
@@ -907,6 +908,7 @@ func (s *sessionService) SearchKnowledge(ctx context.Context,
 		},
 	}
 	applyKnowledgeSearchOverrides(chatManage, opts)
+	s.configureKnowledgeGraphRecall(ctx, chatManage, opts.GraphEntity)
 
 	results, err := s.runKnowledgeSearchPipeline(ctx, chatManage, len(searchTargets))
 	if err != nil {
@@ -980,6 +982,31 @@ func applyKnowledgeSearchOverrides(chatManage *types.ChatManage, opts *types.Kno
 	chatManage.EmbeddingTopK = max(chatManage.EmbeddingTopK, chatManage.RerankTopK)
 }
 
+// configureKnowledgeGraphRecall limits graph lookup to resolved search targets.
+// The caller supplies a name directly, so this path never invokes entity extraction.
+func (s *sessionService) configureKnowledgeGraphRecall(ctx context.Context, cm *types.ChatManage, name string) {
+	if name == "" || !strings.EqualFold(os.Getenv("NEO4J_ENABLE"), "true") {
+		return
+	}
+	ids := cm.SearchTargets.GetAllKnowledgeBaseIDs()
+	if len(ids) == 0 {
+		return
+	}
+	bases, err := s.knowledgeBaseService.GetKnowledgeBasesByIDsOnly(ctx, ids)
+	if err != nil {
+		logger.Warnf(ctx, "Failed to load knowledge bases for graph recall: %v", err)
+		return
+	}
+	for _, kb := range bases {
+		if kb.IsGraphEnabled() && kb.TenantID != 0 && cm.SearchTargets.GetTenantIDForKB(kb.ID) == kb.TenantID {
+			cm.EntityKBIDs = append(cm.EntityKBIDs, kb.ID)
+		}
+	}
+	if len(cm.EntityKBIDs) > 0 {
+		cm.Entity = []string{name}
+	}
+}
+
 // runKnowledgeSearchPipeline runs the retrieval-only pipeline stages and
 // returns the merged results. An empty search or an all-rejecting rerank is
 // an empty result, not an error.
@@ -994,12 +1021,16 @@ func (s *sessionService) runKnowledgeSearchPipeline(
 	}
 
 	// Use specific event list, only including retrieval-related events, not LLM summarization
-	searchEvents := []types.EventType{
-		types.CHUNK_SEARCH, // Vector search
+	searchEvents := []types.EventType{types.CHUNK_SEARCH}
+	graphRecall := len(chatManage.Entity) > 0 && len(chatManage.EntityKBIDs) > 0
+	if graphRecall {
+		searchEvents = append(searchEvents, types.ENTITY_SEARCH)
+	}
+	searchEvents = append(searchEvents,
 		types.CHUNK_RERANK, // Rerank search results
 		types.CHUNK_MERGE,  // Merge search results
 		types.FILTER_TOP_K, // Filter top K results
-	}
+	)
 
 	logger.Infof(ctx, "Trigger search event list: %v", searchEvents)
 
@@ -1020,6 +1051,9 @@ func (s *sessionService) runKnowledgeSearchPipeline(
 		stageSpan.Finish(nil, nil, spanErr)
 
 		if err == chatpipeline.ErrSearchNothing {
+			if event == types.CHUNK_SEARCH && graphRecall && ctx.Err() == nil {
+				continue // A graph neighbor may match even when vector and keyword recall found nothing.
+			}
 			logger.Warnf(ctx, "Event %v triggered, search result is empty", event)
 			return []*types.SearchResult{}, nil
 		}
