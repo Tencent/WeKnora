@@ -1,6 +1,6 @@
 # 上游完整提交覆盖清单
 
-远端基线：`0dddfb94edf360dd160149e0e53d7d9183285a4a`；共同祖先：`bccb4b151bae403508da77fbb174efc79dc47c1a`。
+远端基线：`b7fe1019fd9a71e3f9449dbc4a7d99e478ca3ab5`；共同祖先：`bccb4b151bae403508da77fbb174efc79dc47c1a`。
 
 此文件由 `scripts/ops/audit_upstream_v091.py` 生成。覆盖所有非 merge 提交；merge 的最终树变化包含在区间源码差异中。
 `ALREADY_PRESENT/PENDING` 仅表示祖先或稳定 patch-id；REVIEWED 项另有最终源码、调用链及测试证据。
@@ -914,7 +914,7 @@
 | v0.9.0..v0.9.1 | [b0ce7ebf3](https://github.com/Tencent/WeKnora/commit/b0ce7ebf3ea765bb76123d8cb5bcfbf49ce16944) [#4802](https://github.com/Tencent/WeKnora/pull/4802) | fix(faq): cap the batch upsert body before the array is materialized (#4802) | other | ADAPT/UNRESOLVED | `internal/handler/faq.go`<br>`internal/handler/upload_limit.go` | PENDING/NOT_RUN |
 | v0.9.0..v0.9.1 | [75fca67c1](https://github.com/Tencent/WeKnora/commit/75fca67c163df7e6a2719fa7374024404e071350) [#4800](https://github.com/Tencent/WeKnora/pull/4800) | fix(chat): cap the chat request body before the reader buffers it (#4800) | other | ADAPT/UNRESOLVED | `internal/handler/session/qa.go` | PENDING/NOT_RUN |
 | v0.9.0..v0.9.1 | [c12ced905](https://github.com/Tencent/WeKnora/commit/c12ced90573c0f3c9731e7b8ed7e73432e5e8817) [#4799](https://github.com/Tencent/WeKnora/pull/4799) | fix(wiki): recognize GFM tables in rewrite row guard (#4799) | wiki | ADAPT/UNRESOLVED | `THIRD_PARTY_NOTICES.md`<br>`go.mod` | PENDING/NOT_RUN |
-| v0.9.0..v0.9.1 | [070ebae4f](https://github.com/Tencent/WeKnora/commit/070ebae4fe235c6a22a52694267de7e116985e93) [#4797](https://github.com/Tencent/WeKnora/pull/4797) | fix(wiki): update backlinks incrementally (#4797) | wiki | PARTIAL/UNRESOLVED | `internal/application/repository/wiki_page.go`<br>`internal/application/service/wiki_page.go` | REVIEWED/CI_PASS_AND_REAL_POSTGRES_REGRESSION;BUSINESS_WIKI_ACCEPTANCE_NOT_RUN;PRODUCTION_NOT_RUN |
+| v0.9.0..v0.9.1 | [070ebae4f](https://github.com/Tencent/WeKnora/commit/070ebae4fe235c6a22a52694267de7e116985e93) [#4797](https://github.com/Tencent/WeKnora/pull/4797) | fix(wiki): update backlinks incrementally (#4797) | wiki | BETTER_LOCAL/UNRESOLVED | `internal/application/repository/wiki_page.go`<br>`internal/application/service/wiki_page.go` | REVIEWED/MERGED_CI_PASS;REAL_POSTGRES_SQLITE_PROVENANCE_RECOVERY_RACE_PASS;BUSINESS_WIKI_NOT_RUN;PRODUCTION_NOT_RUN |
 | v0.9.0..v0.9.1 | [8bb2a3680](https://github.com/Tencent/WeKnora/commit/8bb2a368062c6cfa41c8c6fa0ddaddfcc6296751) [#4795](https://github.com/Tencent/WeKnora/pull/4795) | feat(confluence): preserve page table structure (#4795) | datasource | ADAPT/UNRESOLVED | `internal/datasource/connector/confluence/connector.go` | PENDING/NOT_RUN |
 | v0.9.0..v0.9.1 | [47c5e934d](https://github.com/Tencent/WeKnora/commit/47c5e934d80d4c418e6b7197c8f81d8e579a5972) [#4793](https://github.com/Tencent/WeKnora/pull/4793) | fix(agent): validate todo plan step statuses (#4793) | assistant-runtime | ADAPT/UNRESOLVED | `internal/agent/tools/todo_write.go` | PENDING/NOT_RUN |
 | v0.9.0..v0.9.1 | [b4ac42794](https://github.com/Tencent/WeKnora/commit/b4ac427948c9708f7da3385375aeb2b45e6d801f) [#4791](https://github.com/Tencent/WeKnora/pull/4791) | fix(client): report incomplete SSE data frames (#4791) | assistant-runtime | ADAPT/UNRESOLVED | `client/agent.go`<br>`client/session.go` | PENDING/NOT_RUN |

@@ -1,5 +1,15 @@
 # Wiki 最终修复链复核与增量反向链接
 
+## 最新复核：已完成 #4797 的本地适配
+
+main `b7fe1019fd9a71e3f9449dbc4a7d99e478ca3ab5` 已合入 #344，与 #338 共同补齐 #4797。当前决策为 **BETTER_LOCAL**；下方 PARTIAL 是此前的过程记录。
+
+重新检查 `service/wiki_page.go:RebuildLinks`、`wiki_snapshot.go` 和新增 `repository/wiki_links.go`：未变链接集合不写；变更仅写 in_links/out_links/updated_at，复用 guardedWikiWrite 保留来源证明、恢复/历史和签封。严格目标 ETag 加原始入链来源的正文/身份/版本/状态校验，防止旧图覆盖并发修改；缺失旧来源并发新建也会报告冲突。canonical 来源按 32 行读取，不绕过来源读钩子。逐页错误汇总并返回，仍继续处理其他健康页；取消返回已累计错误。旧适配器不降级为 broad UpdateMeta。
+
+#344 最终 **12 项执行 CI PASS、3 条件项 SKIPPED**，其中 Wiki 真实 PostgreSQL/SQLite 审计、来源证明、恢复及 race 均通过；凭据 `evidence/pr-344-acceptance.json`。源码和实际测试对照后刷新 ledger blob，不直接忽略 STALE。
+
+整图仍先 ListAll 并非全图单事务原子操作，冲突需调用方再试；这不等于完成有界 Wiki 任务调度、LLM 内容冲突批次内重试、表格/异常重写保护或手工 Wiki。真实业务 Wiki/生产验收 **NOT_RUN**；未自动重建线上页面或清队列。
+
 本轮基线：`78f7e2ccb1e29238295d4d48ce48ce2e1468dbfd`；上游最终树：`71c32af9273482e0dad013d0e3bea2f4d719516c`。仅下表已完成源码语义复核，不能把正在检查的其他 Wiki 提交计入完成数量。
 
 | 上游 | 现有实现与差异 | 决策 | 依赖、风险与验证 |

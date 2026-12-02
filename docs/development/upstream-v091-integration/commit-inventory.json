@@ -1,5 +1,5 @@
 {
-  "baseline": "0dddfb94edf360dd160149e0e53d7d9183285a4a",
+  "baseline": "b7fe1019fd9a71e3f9449dbc4a7d99e478ca3ab5",
   "merge_base": "bccb4b151bae403508da77fbb174efc79dc47c1a",
   "tags": {
     "v0.8.0": "1edcd54b43606d9079bb36650efe3f68707a79ea",
@@ -79337,7 +79337,7 @@
       "patch_id": "26d98735a8a620b1933e0f9386b4577a8005c05e",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "PARTIAL",
+      "decision": "BETTER_LOCAL",
       "semantic_review": "REVIEWED",
       "paths": [
         "internal/application/repository/wiki_page.go",
@@ -79359,9 +79359,9 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Preserve local ReadETag/ReadBodyETag and BeginWikiMCPGeneration proof/seal. Do not copy upstream direct SQL writes or broaden repository interface. Compared complete six-file upstream commit and final v0.9.1.",
-      "risk": "RebuildLinks remains incomplete; metadata snapshots and source mutation sealing must not be bypassed. No migration, queue reset, model calls or content rebuild.",
-      "validation": "CI_PASS_AND_REAL_POSTGRES_REGRESSION;BUSINESS_WIKI_ACCEPTANCE_NOT_RUN;PRODUCTION_NOT_RUN",
+      "dependency_review": "Re-read final upstream six-file implementation/test chain and current local service snapshot/store/test paths after #344. Preserve generation proof, source hooks, row lock, history/recovery and sealing. Sources are verified in batches of 32 under the target write fence; no model inference, migration or queue reset.",
+      "risk": "Graph rebuild uses ListAll and independent guarded page transactions, not globally atomic topology or bounded background task admission. Caller retries conflicts; LLM batch retry/table protection/manual Wiki remain separate incomplete features. Business and production acceptance NOT_RUN.",
+      "validation": "MERGED_CI_PASS;REAL_POSTGRES_SQLITE_PROVENANCE_RECOVERY_RACE_PASS;BUSINESS_WIKI_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
         "internal/application/repository/wiki_page.go",
         "internal/application/service/wiki_page.go",
@@ -79369,14 +79369,16 @@
         "internal/types/interfaces/wiki_page.go"
       ],
       "semantic_evidence": {
-        "decision": "PARTIAL",
-        "reviewed_local_sha": "6c3f3aa6ff31a64cae5aad3bc2b47e35e27bbeb9",
+        "decision": "BETTER_LOCAL",
+        "reviewed_local_sha": "b7fe1019fd9a71e3f9449dbc4a7d99e478ca3ab5",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "local_blobs": {
-          "internal/application/service/wiki_page.go": "35cc1886d1530f3812c0d82773ce36371b001ebd",
-          "internal/application/service/wiki_snapshot.go": "f03e4f70b534e46043a7ef48ad590cef007bf43b",
+          "internal/application/service/wiki_page.go": "f418969d380ed176511fd65ce85b3bb9cd0ceb04",
+          "internal/application/service/wiki_snapshot.go": "8acda59ab1554fd5d7f3080ff7e237db7656c988",
           "internal/application/repository/wiki_backlinks.go": "bd54e019a96329aedf19fa79f52bb565ae0559b9",
-          "internal/application/repository/wiki_page.go": "8113559786ca8511ffa9a689bd61553393e7fb0c"
+          "internal/application/repository/wiki_page.go": "8113559786ca8511ffa9a689bd61553393e7fb0c",
+          "internal/application/repository/wiki_links.go": "bcf42014b79c48fdc11005c21a94c7165c1ddfca",
+          "internal/application/service/wiki_rebuild_links_test.go": "8c61ab8ea36c8f7a89b35fe267a9466e846cd64e"
         },
         "reviewed_upstream_paths": [
           "internal/application/repository/wiki_page.go",
@@ -79387,16 +79389,16 @@
           "internal/types/interfaces/wiki_page.go"
         ],
         "evidence_document": "11-wiki-semantic-review.md",
-        "difference": "Merged local PR #338 now uses set-difference deletion and atomic idempotent add for retained-edge repair in UpdatePage and UpdateAutoLinkedContent. Local proof-sealed row-lock store is retained. RebuildLinks still writes every page via broad UpdateMeta and logs/swallow errors; upstream final uses unchanged-set skipping, snapshot-aware narrow UpdateLinks and joined failure reporting. The overall upstream feature remains PARTIAL.",
-        "dependency_review": "Preserve local ReadETag/ReadBodyETag and BeginWikiMCPGeneration proof/seal. Do not copy upstream direct SQL writes or broaden repository interface. Compared complete six-file upstream commit and final v0.9.1.",
-        "risk": "RebuildLinks remains incomplete; metadata snapshots and source mutation sealing must not be bypassed. No migration, queue reset, model calls or content rebuild.",
-        "validation": "CI_PASS_AND_REAL_POSTGRES_REGRESSION;BUSINESS_WIKI_ACCEPTANCE_NOT_RUN;PRODUCTION_NOT_RUN",
+        "difference": "Merged local #338 and #344 complete incremental set-difference backlinks and safe RebuildLinks. Unchanged graph sets are skipped; only links/timestamp are updated through guarded proof-sealed snapshot writes. Strict target ETag plus canonical incoming-source identity/body/version/status checks reject stale graphs including concurrent creation of previously missing source pages. Failures are joined and returned while healthy pages continue. No broad UpdateMeta fallback.",
+        "dependency_review": "Re-read final upstream six-file implementation/test chain and current local service snapshot/store/test paths after #344. Preserve generation proof, source hooks, row lock, history/recovery and sealing. Sources are verified in batches of 32 under the target write fence; no model inference, migration or queue reset.",
+        "risk": "Graph rebuild uses ListAll and independent guarded page transactions, not globally atomic topology or bounded background task admission. Caller retries conflicts; LLM batch retry/table protection/manual Wiki remain separate incomplete features. Business and production acceptance NOT_RUN.",
+        "validation": "MERGED_CI_PASS;REAL_POSTGRES_SQLITE_PROVENANCE_RECOVERY_RACE_PASS;BUSINESS_WIKI_NOT_RUN;PRODUCTION_NOT_RUN",
         "validation_evidence": [
           "evidence/pr-338-acceptance.json",
-          "https://github.com/suoak/WeKnora/pull/338"
+          "evidence/pr-344-acceptance.json"
         ],
-        "local_pr": 338,
-        "local_merge_sha": "704b7ced521f7f325caace61c718e58eff464961"
+        "local_pr": 344,
+        "local_merge_sha": "b7fe1019fd9a71e3f9449dbc4a7d99e478ca3ab5"
       },
       "changed_review_paths": []
     },

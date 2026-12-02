@@ -6,6 +6,8 @@
 
 以下状态覆盖后文较早的过程记录，已合入凭据见 `evidence/pr-*-acceptance.json`。
 
+当前矩阵对照 main `b7fe1019fd9a71e3f9449dbc4a7d99e478ca3ab5`：1,242 个提交保持完整覆盖，35 项已语义复核、0 项 STALE；原 853 个非祖先/非 patch-id 项中仍有 818 项待复核。祖先/patch-id 的其余 389 项也不算已完成语义验收。
+
 | 交付 | 已合入 main / 当前 PR | 实际验证与剩余边界 |
 |---|---|---|
 | #335 父块名额及 MCP 来源 | `460ed5f36a03a45bbdac1e5aeb428d9fdb491417` | 20 项执行 CI PASS，3 条件项 SKIPPED；真实排序 A/B NOT_RUN；Agent XML 类型仍有缺口 |
