@@ -16,6 +16,27 @@ from docreader.utils.ssrf import is_ssrf_safe_url, reset_ssrf_whitelist_cache_fo
 
 
 class TestWebParserHelpers(unittest.TestCase):
+    def test_extract_markdown_preserves_lazy_data_original_image(self):
+        html = """
+        <html><body><article><h1>Workshop</h1>
+        <p>This article explains the workshop procedure and what technicians
+        should check before starting the machine each shift.</p>
+        <p><img data-original="https://docs.example.test/diagram.png" alt="Setup diagram"></p>
+        <p>The illustration shows the setup, and the checklist records the result
+        for the next technician who opens the workshop.</p>
+        <p><img src="https://docs.example.test/checklist.png"
+          data-original="https://docs.example.test/other.png" alt="Checklist"></p>
+        <p><img data-src="https://docs.example.test/tool.png"
+          data-original="https://docs.example.test/old.png" alt="Tool"></p>
+        </article></body></html>
+        """
+        md = extract_markdown_from_html(html) or ""
+        self.assertIn("![Setup diagram](https://docs.example.test/diagram.png)", md)
+        self.assertIn("![Checklist](https://docs.example.test/checklist.png)", md)
+        self.assertIn("![Tool](https://docs.example.test/tool.png)", md)
+        self.assertNotIn("other.png", md)
+        self.assertNotIn("old.png", md)
+
     def setUp(self) -> None:
         self._env_patch = patch.dict(
             os.environ,
