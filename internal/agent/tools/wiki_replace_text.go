@@ -120,7 +120,7 @@ func (t *wikiReplaceTextTool) Execute(ctx context.Context, args json.RawMessage)
 		existingPage.SourceRefs = wikiSourceRefs(sourceDocs)
 	}
 
-	_, err = t.wikiPageService.UpdatePage(ctx, existingPage)
+	_, err = t.wikiPageService.UpdatePage(types.WithWikiShrinkAllowed(ctx), existingPage)
 	if err != nil {
 		return &types.ToolResult{Success: false, Error: "Failed to update page: " + err.Error()}, nil
 	}

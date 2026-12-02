@@ -69,6 +69,18 @@ func WikiEditSourceFromContext(ctx context.Context) string {
 	return NormalizeWikiEditSource(v)
 }
 
+// WithWikiShrinkAllowed permits deliberate table-row removal for one write.
+// Only authorized retractions and exact-text edits should mark their write.
+func WithWikiShrinkAllowed(ctx context.Context) context.Context {
+	return context.WithValue(ctx, WikiShrinkAllowedContextKey, true)
+}
+
+// WikiShrinkAllowedFromContext reports a write-local deliberate-removal grant.
+func WikiShrinkAllowedFromContext(ctx context.Context) bool {
+	v, _ := ctx.Value(WikiShrinkAllowedContextKey).(bool)
+	return v
+}
+
 // WithEmbedQuery marks ctx as embedding a search query rather than content
 // being indexed. Asymmetric retrieval models encode the two sides differently
 // and lose accuracy when a query is embedded as a passage; the embedding

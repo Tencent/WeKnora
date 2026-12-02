@@ -118,6 +118,8 @@ var contextCloneAcrossDetach = map[ContextKey]bool{
 	// ingest pipeline, which is what detached work should look like; an
 	// inherited "user" would attribute a background rewrite to a person.
 	WikiEditSourceContextKey: false,
+	// This one-write grant must never survive detachment to another operation.
+	WikiShrinkAllowedContextKey: false,
 	// The parser engine resolved from one agent's ChatParserEngineRules for
 	// one attachment's file type. Read by the attachment processor on the same
 	// context that set it, and meaningless for anything else.

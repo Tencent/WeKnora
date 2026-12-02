@@ -14,6 +14,7 @@ type replaceTextWikiService struct {
 	interfaces.WikiPageService
 	page        *types.WikiPage
 	updateCalls int
+	shrinkGrant bool
 }
 
 func (s *replaceTextWikiService) GetPageBySlug(_ context.Context, _, _ string) (*types.WikiPage, error) {
@@ -21,8 +22,9 @@ func (s *replaceTextWikiService) GetPageBySlug(_ context.Context, _, _ string) (
 	return &pageCopy, nil
 }
 
-func (s *replaceTextWikiService) UpdatePage(_ context.Context, page *types.WikiPage) (*types.WikiPage, error) {
+func (s *replaceTextWikiService) UpdatePage(ctx context.Context, page *types.WikiPage) (*types.WikiPage, error) {
 	s.updateCalls++
+	s.shrinkGrant = types.WikiShrinkAllowedFromContext(ctx)
 	pageCopy := *page
 	s.page = &pageCopy
 	return &pageCopy, nil
@@ -72,6 +74,9 @@ func TestWikiReplaceTextReplacesAllExactMatches(t *testing.T) {
 	}
 	if service.updateCalls != 1 {
 		t.Fatalf("UpdatePage calls = %d, want 1", service.updateCalls)
+	}
+	if !service.shrinkGrant {
+		t.Fatal("the exact-text write must carry its deliberate-removal grant")
 	}
 	if got := result.Data["replacement_count"]; got != 3 {
 		t.Fatalf("replacement_count = %#v, want 3", got)

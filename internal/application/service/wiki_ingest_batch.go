@@ -2488,7 +2488,11 @@ func (s *wikiIngestService) reduceSlugUpdatesOnce(
 			return false, affectedType, false, err
 		}
 		if exists {
-			_, err = s.wikiService.UpdatePage(ctx, page)
+			writeCtx := ctx
+			if len(retracts) > 0 {
+				writeCtx = types.WithWikiShrinkAllowed(ctx)
+			}
+			_, err = s.wikiService.UpdatePage(writeCtx, page)
 		} else {
 			_, err = s.wikiService.CreatePage(ctx, page)
 		}
@@ -2809,7 +2813,11 @@ func (s *wikiIngestService) reduceSlugUpdatesOnce(
 			return false, affectedType, false, err
 		}
 		if exists {
-			_, err = s.wikiService.UpdatePage(ctx, page)
+			writeCtx := ctx
+			if len(retracts) > 0 {
+				writeCtx = types.WithWikiShrinkAllowed(ctx)
+			}
+			_, err = s.wikiService.UpdatePage(writeCtx, page)
 		} else {
 			_, err = s.wikiService.CreatePage(ctx, page)
 		}
