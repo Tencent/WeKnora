@@ -9,6 +9,7 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/mcp"
 	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/Tencent/WeKnora/internal/utils"
 	"github.com/stretchr/testify/require"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
@@ -40,12 +41,15 @@ func TestPostgresBuiltinMCPLoaderSkipsUnchangedRows(t *testing.T) {
 	const id = "builtin-pgtest"
 	t.Cleanup(func() { db.Exec("DELETE FROM mcp_services WHERE id = ?", id) })
 	dir := t.TempDir()
-	// A literal public IP keeps the outbound URL check free of DNS lookups.
+	// Allow the fixture hostname so the loader test can run without DNS.
+	t.Setenv("SSRF_WHITELIST", "builtin-mcp.test")
+	utils.ResetSSRFWhitelistForTest()
+	t.Cleanup(utils.ResetSSRFWhitelistForTest)
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "builtin_mcp.yaml"), []byte(`
 builtin_mcp_services:
   - id: builtin-pgtest
     name: PG test builtin
-    url: https://93.184.215.14/mcp
+    url: https://builtin-mcp.test/mcp
     auth: { type: oauth, client_id: c, client_secret: s, scopes: "a b" }
 `), 0o644))
 	t.Setenv("BUILTIN_MCP_CONFIG", "")
