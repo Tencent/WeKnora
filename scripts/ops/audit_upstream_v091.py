@@ -82,15 +82,21 @@ def apply_semantic_reviews(rows, local_tree):
         row["semantic_evidence"] = review
         row["changed_review_paths"] = changed
         row["decision"] = review["decision"]
+        discovered_prs = review.get("upstream_prs", [])
+        if any(not isinstance(pr, int) or isinstance(pr, bool) or pr <= 0 for pr in discovered_prs):
+            raise ValueError("invalid reviewed upstream PR: " + commit)
+        row["prs"] = sorted(set(row["prs"]) | {str(pr) for pr in discovered_prs}, key=int)
+        if review.get("domain"):
+            row["domain"] = review["domain"]
         for field in ("dependency_review", "risk", "validation"):
             row[field] = review[field]
 
 
-def refresh_semantic_only():
+def refresh_semantic_only(baseline_ref="origin/main"):
     """Refresh reviewed decisions without recomputing immutable patch histories."""
     path = OUT / "commit-inventory.json"
     inventory = json.loads(path.read_text(encoding="utf-8"))
-    baseline = git("rev-parse", "origin/main").strip()
+    baseline = git("rev-parse", "--verify", baseline_ref + "^{commit}").strip()
     if inventory["baseline"] != baseline or any(
         inventory["tags"][tag] != git("rev-parse", tag + "^{commit}").strip() for tag in TAGS
     ):
@@ -102,9 +108,9 @@ def refresh_semantic_only():
     print(json.dumps({"baseline": baseline, "semantic_counts": inventory["semantic_counts"]}))
 
 
-def main():
+def main(baseline_ref="origin/main"):
     OUT.mkdir(parents=True, exist_ok=True)
-    baseline = git("rev-parse", "origin/main").strip()
+    baseline = git("rev-parse", "--verify", baseline_ref + "^{commit}").strip()
     ancestor = git("merge-base", baseline, TAGS[-1]).strip()
     ancestors = set(git("rev-list", baseline).splitlines())
     upstream_ids = patch_ids(f"{TAGS[0]}..{TAGS[-1]}")
@@ -199,8 +205,10 @@ def write_matrix(inventory):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--semantic-only", action="store_true")
+    parser.add_argument("--baseline-ref", default="origin/main",
+                        help="Explicit frozen commit/ref; defaults to freshly fetched origin/main")
     args = parser.parse_args()
     if args.semantic_only:
-        refresh_semantic_only()
+        refresh_semantic_only(args.baseline_ref)
     else:
-        main()
+        main(args.baseline_ref)

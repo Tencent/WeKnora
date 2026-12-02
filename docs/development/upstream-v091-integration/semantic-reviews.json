@@ -3,10 +3,10 @@
   "commits": {
     "070ebae4fe235c6a22a52694267de7e116985e93": {
       "decision": "BETTER_LOCAL",
-      "reviewed_local_sha": "b7fe1019fd9a71e3f9449dbc4a7d99e478ca3ab5",
+      "reviewed_local_sha": "660219f3052ef049117d30429162e6e9a8cfc917",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "local_blobs": {
-        "internal/application/service/wiki_page.go": "f418969d380ed176511fd65ce85b3bb9cd0ceb04",
+        "internal/application/service/wiki_page.go": "a285ca40186ba67a59c88d102a9e4599263b37a7",
         "internal/application/service/wiki_snapshot.go": "8acda59ab1554fd5d7f3080ff7e237db7656c988",
         "internal/application/repository/wiki_backlinks.go": "bd54e019a96329aedf19fa79f52bb565ae0559b9",
         "internal/application/repository/wiki_page.go": "8113559786ca8511ffa9a689bd61553393e7fb0c",
@@ -23,15 +23,18 @@
       ],
       "evidence_document": "11-wiki-semantic-review.md",
       "difference": "Merged local #338 and #344 complete incremental set-difference backlinks and safe RebuildLinks. Unchanged graph sets are skipped; only links/timestamp are updated through guarded proof-sealed snapshot writes. Strict target ETag plus canonical incoming-source identity/body/version/status checks reject stale graphs including concurrent creation of previously missing source pages. Failures are joined and returned while healthy pages continue. No broad UpdateMeta fallback.",
-      "dependency_review": "Re-read final upstream six-file implementation/test chain and current local service snapshot/store/test paths after #344. Preserve generation proof, source hooks, row lock, history/recovery and sealing. Sources are verified in batches of 32 under the target write fence; no model inference, migration or queue reset.",
+      "dependency_review": "Re-read final upstream six-file implementation/test chain and current local service snapshot/store/test paths after #344. Preserve generation proof, source hooks, row lock, history/recovery and sealing. Sources are verified in batches of 32 under the target write fence; no model inference, migration or queue reset. Re-reviewed the exact changed hunks through main 660219f3: the only shared Wiki deltas are #370 guarded UpdatePage, deliberate retract/exact-edit shrink grants and non-inheritable context keys. OCR, backlink set-difference, nested totals, conflict retry and degenerate-rewrite paths are otherwise unchanged.",
       "risk": "Graph rebuild uses ListAll and independent guarded page transactions, not globally atomic topology or bounded background task admission. Caller retries conflicts; LLM batch retry/table protection/manual Wiki remain separate incomplete features. Business and production acceptance NOT_RUN.",
       "validation": "MERGED_CI_PASS;REAL_POSTGRES_SQLITE_PROVENANCE_RECOVERY_RACE_PASS;BUSINESS_WIKI_NOT_RUN;PRODUCTION_NOT_RUN",
       "validation_evidence": [
         "evidence/pr-338-acceptance.json",
-        "evidence/pr-344-acceptance.json"
+        "evidence/pr-344-acceptance.json",
+        "evidence/pr-370-acceptance.json",
+        "evidence/pr-373-acceptance.json"
       ],
       "local_pr": 344,
-      "local_merge_sha": "b7fe1019fd9a71e3f9449dbc4a7d99e478ca3ab5"
+      "local_merge_sha": "b7fe1019fd9a71e3f9449dbc4a7d99e478ca3ab5",
+      "recheck_document": "50-model-and-parser-source-review.md"
     },
     "e7aaf8ae02608d1d9e0f84aa864106a5f1ae78a3": {
       "decision": "ALREADY_PRESENT",
@@ -1324,11 +1327,11 @@
     },
     "9a076d37f106f93fc000c54fe60bc3d04f8c70b9": {
       "decision": "BETTER_LOCAL",
-      "reviewed_local_sha": "aa566557943801a466b6a01307f3b55c0ade8f65",
+      "reviewed_local_sha": "660219f3052ef049117d30429162e6e9a8cfc917",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "local_blobs": {
         "internal/application/service/wiki_ingest.go": "b51cef32626da440a668bba0942ce1b76443803f",
-        "internal/application/service/wiki_ingest_batch.go": "1142f50daf60fcfa4743b15080225001f30d0b62",
+        "internal/application/service/wiki_ingest_batch.go": "0c297e40c718916e351de043612c7439e5863858",
         "internal/application/service/wiki_page_rewrite_continuation_test.go": "2700687f3cbb31e0a1e8d2c200628d79e94a984b",
         "internal/application/service/wiki_model_checkpoint.go": "b540e442c022900fb7314f9f44a52d930c06b924",
         "internal/application/service/wiki_page_checkpoint.go": "6196d75d5f7e6e8bbdd77288ad2d73d4deb08291"
@@ -1342,22 +1345,25 @@
       "upstream_pr": 4825,
       "evidence_document": "32-wiki-final-chain-review.md",
       "difference": "Merged #357 validates accumulated rewrite output before continuation/checkpoint persistence and trims only substantial exact continuation overlap. Loops/abnormal growth are refused and reducer generation errors propagate without storing mutated page metadata or acknowledging failed work. Enterprise physical-call/first-add/history/source fences remain.",
-      "dependency_review": "Re-read actual #363 reducer, retry helper, source/cancel fences, changed PostgreSQL MVP assertions and conflict/unknown-physical-outcome/ledger/cancellation/source-deletion tests. Map/OCR and rewrite-quality protection are unchanged. Keep per-attempt contributor billing identity, guarded repository writes and preserving recovery. See 40-current-main-wiki-and-evaluation-review.md.",
+      "dependency_review": "Re-read actual #363 reducer, retry helper, source/cancel fences, changed PostgreSQL MVP assertions and conflict/unknown-physical-outcome/ledger/cancellation/source-deletion tests. Map/OCR and rewrite-quality protection are unchanged. Keep per-attempt contributor billing identity, guarded repository writes and preserving recovery. See 40-current-main-wiki-and-evaluation-review.md. Re-reviewed the exact changed hunks through main 660219f3: the only shared Wiki deltas are #370 guarded UpdatePage, deliberate retract/exact-edit shrink grants and non-inheritable context keys. OCR, backlink set-difference, nested totals, conflict retry and degenerate-rewrite paths are otherwise unchanged.",
       "risk": "No live Wiki quality or production acceptance. Full table/technical-data protection and manual Wiki/admin progress are incomplete. New test-host workloads remain blocked by missing kernel swap control; business MySQL restoration is independently in progress.",
       "validation": "MERGED_ALL_APPLICABLE_CI_PASS;SOURCE_PERMISSIONS_RECOVERY_RACE_PASS;LIVE_BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
       "validation_evidence": [
-        "evidence/pr-357-acceptance.json"
+        "evidence/pr-357-acceptance.json",
+        "evidence/pr-370-acceptance.json",
+        "evidence/pr-373-acceptance.json"
       ],
       "local_pr": 357,
-      "local_merge_sha": "dffb6e093945a11c1856843c1859732d44f22367"
+      "local_merge_sha": "dffb6e093945a11c1856843c1859732d44f22367",
+      "recheck_document": "50-model-and-parser-source-review.md"
     },
     "42f91f7aa7158e3a9debf6a6f5c292ddb21461ae": {
       "decision": "BETTER_LOCAL",
-      "reviewed_local_sha": "aa566557943801a466b6a01307f3b55c0ade8f65",
+      "reviewed_local_sha": "660219f3052ef049117d30429162e6e9a8cfc917",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "local_blobs": {
         "internal/application/service/wiki_ingest.go": "b51cef32626da440a668bba0942ce1b76443803f",
-        "internal/application/service/wiki_ingest_batch.go": "1142f50daf60fcfa4743b15080225001f30d0b62",
+        "internal/application/service/wiki_ingest_batch.go": "0c297e40c718916e351de043612c7439e5863858",
         "internal/application/service/wiki_ingest_cite.go": "6fe94810d4f963b219655f2105ed89e01c1e31aa",
         "internal/application/service/knowledge_post_process_graph_chunks_test.go": "1fddd6e1300d66192f29d3c9a4ea395e85271b3b",
         "internal/application/service/wiki_ingest_cite_resolve_test.go": "fdb3099105a132b77024688ef5c49de2efd1d3a9"
@@ -1373,14 +1379,17 @@
       "upstream_pr": 4430,
       "evidence_document": "32-wiki-final-chain-review.md",
       "difference": "Merged #358 retains standalone scanned-page OCR Content through Map, citation copies and Reduce hydration, with enabled scan-parent/child checks, PDF order and dedup. Local hydration additionally validates tenant, contributing document, requested IDs and enabled status before image enrichment; enterprise operation/billing parameters are preserved.",
-      "dependency_review": "Re-read actual #363 reducer, retry helper, source/cancel fences, changed PostgreSQL MVP assertions and conflict/unknown-physical-outcome/ledger/cancellation/source-deletion tests. Map/OCR and rewrite-quality protection are unchanged. Keep per-attempt contributor billing identity, guarded repository writes and preserving recovery. See 40-current-main-wiki-and-evaluation-review.md.",
+      "dependency_review": "Re-read actual #363 reducer, retry helper, source/cancel fences, changed PostgreSQL MVP assertions and conflict/unknown-physical-outcome/ledger/cancellation/source-deletion tests. Map/OCR and rewrite-quality protection are unchanged. Keep per-attempt contributor billing identity, guarded repository writes and preserving recovery. See 40-current-main-wiki-and-evaluation-review.md. Re-reviewed the exact changed hunks through main 660219f3: the only shared Wiki deltas are #370 guarded UpdatePage, deliberate retract/exact-edit shrink grants and non-inheritable context keys. OCR, backlink set-difference, nested totals, conflict retry and degenerate-rewrite paths are otherwise unchanged.",
       "risk": "No live Wiki quality or production acceptance. Full table/technical-data protection and manual Wiki/admin progress are incomplete. New test-host workloads remain blocked by missing kernel swap control; business MySQL restoration is independently in progress.",
       "validation": "MERGED_ALL_APPLICABLE_CI_PASS;SOURCE_PERMISSIONS_RECOVERY_RACE_PASS;LIVE_BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
       "validation_evidence": [
-        "evidence/pr-358-acceptance.json"
+        "evidence/pr-358-acceptance.json",
+        "evidence/pr-370-acceptance.json",
+        "evidence/pr-373-acceptance.json"
       ],
       "local_pr": 358,
-      "local_merge_sha": "cf98f7ba2535f9d22e86292fb1413259b38ef5ba"
+      "local_merge_sha": "cf98f7ba2535f9d22e86292fb1413259b38ef5ba",
+      "recheck_document": "50-model-and-parser-source-review.md"
     },
     "79298a35838719cdc332e039ff2f31c5d722fa09": {
       "decision": "BETTER_LOCAL",
@@ -1414,11 +1423,11 @@
     },
     "961c9304e40eeaefa5b5ed23be70298088ec09bc": {
       "decision": "ADAPT",
-      "reviewed_local_sha": "aa566557943801a466b6a01307f3b55c0ade8f65",
+      "reviewed_local_sha": "660219f3052ef049117d30429162e6e9a8cfc917",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "upstream_pr": 4820,
       "local_blobs": {
-        "internal/application/service/wiki_ingest_batch.go": "1142f50daf60fcfa4743b15080225001f30d0b62",
+        "internal/application/service/wiki_ingest_batch.go": "0c297e40c718916e351de043612c7439e5863858",
         "internal/application/service/wiki_snapshot.go": "8acda59ab1554fd5d7f3080ff7e237db7656c988",
         "internal/application/service/wiki_model_checkpoint.go": "b540e442c022900fb7314f9f44a52d930c06b924",
         "internal/application/service/wiki_page_checkpoint.go": "6196d75d5f7e6e8bbdd77288ad2d73d4deb08291",
@@ -1441,24 +1450,27 @@
       ],
       "evidence_document": "35-evaluation-and-merged-review.md",
       "difference": "Merged #363 adapts three bounded page-conflict attempts with fresh page/source/cache reads and source/cancel checks before writes. Unknown model outcomes, unavailable billing ledger and ordinary failures are not retried through this path. Native snapshots, history, physical-call checkpointing and pending work are preserved.",
-      "dependency_review": "Re-read actual #363 reducer, retry helper, source/cancel fences, changed PostgreSQL MVP assertions and conflict/unknown-physical-outcome/ledger/cancellation/source-deletion tests. Map/OCR and rewrite-quality protection are unchanged. Keep per-attempt contributor billing identity, guarded repository writes and preserving recovery. See 40-current-main-wiki-and-evaluation-review.md.",
+      "dependency_review": "Re-read actual #363 reducer, retry helper, source/cancel fences, changed PostgreSQL MVP assertions and conflict/unknown-physical-outcome/ledger/cancellation/source-deletion tests. Map/OCR and rewrite-quality protection are unchanged. Keep per-attempt contributor billing identity, guarded repository writes and preserving recovery. See 40-current-main-wiki-and-evaluation-review.md. Re-reviewed the exact changed hunks through main 660219f3: the only shared Wiki deltas are #370 guarded UpdatePage, deliberate retract/exact-edit shrink grants and non-inheritable context keys. OCR, backlink set-difference, nested totals, conflict retry and degenerate-rewrite paths are otherwise unchanged.",
       "risk": "No live Wiki quality or production acceptance. Full table/technical-data protection and manual Wiki/admin progress are incomplete. New test-host workloads remain blocked by missing kernel swap control; business MySQL restoration is independently in progress.",
       "validation": "MERGED_ALL_APPLICABLE_CI_PASS;WIKI_POSTGRES_PROVENANCE_RECOVERY_RACE_PASS;LIVE_WIKI_NOT_RUN;PRODUCTION_NOT_RUN",
       "validation_evidence": [
-        "evidence/pr-363-acceptance.json"
+        "evidence/pr-363-acceptance.json",
+        "evidence/pr-370-acceptance.json",
+        "evidence/pr-373-acceptance.json"
       ],
       "local_pr": 363,
-      "local_merge_sha": "4cd6ddbc9670ef5a65482b1d68168ac8842df6d3"
+      "local_merge_sha": "4cd6ddbc9670ef5a65482b1d68168ac8842df6d3",
+      "recheck_document": "50-model-and-parser-source-review.md"
     },
     "59e33a71f1f896e0204da46ad594eb2ba1d2f68e": {
       "decision": "ADAPT",
-      "reviewed_local_sha": "abe7b824051155660788787c352627efbe4f89d4",
+      "reviewed_local_sha": "660219f3052ef049117d30429162e6e9a8cfc917",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "upstream_pr": 4788,
       "local_blobs": {
         "frontend/src/views/knowledge/wiki/WikiBrowser.vue": "3880d1ade17d61c2688983cf4a5b33e164f38cff",
         "frontend/src/api/wiki/index.ts": "96ac11c7fdfa3520fa7c3698a911d664798118fb",
-        "internal/application/service/wiki_page.go": "f418969d380ed176511fd65ce85b3bb9cd0ceb04",
+        "internal/application/service/wiki_page.go": "a285ca40186ba67a59c88d102a9e4599263b37a7",
         "internal/application/repository/wiki_page.go": "8113559786ca8511ffa9a689bd61553393e7fb0c",
         "internal/application/repository/wiki_page_test.go": "bda1c0783bf8aa0cfff34d2ff3370101582d2886"
       },
@@ -1472,29 +1484,35 @@
       ],
       "evidence_document": "40-current-main-wiki-and-evaluation-review.md",
       "difference": "Merged #368 uses whole-library pages_by_type for built-in tab totals while retaining directory-scoped hasMore, zero-page folders, local pages field and multi-level directory persistence. Actual production component regressions, type-check, serial build and all applicable frontend/browser/image/backend CI passed.",
-      "dependency_review": "Read original full patch, final component grouping and all three final tests; checked local GetStats, repository CountByType, archived/cross-KB exclusion test, API stats and pagination calculations. No migration or new dependency.",
+      "dependency_review": "Read original full patch, final component grouping and all three final tests; checked local GetStats, repository CountByType, archived/cross-KB exclusion test, API stats and pagination calculations. No migration or new dependency. Re-reviewed the exact changed hunks through main 660219f3: the only shared Wiki deltas are #370 guarded UpdatePage, deliberate retract/exact-edit shrink grants and non-inheritable context keys. OCR, backlink set-difference, nested totals, conflict retry and degenerate-rewrite paths are otherwise unchanged.",
       "risk": "No deployed test-host webpage or production acceptance; initial CRLF fixture and local Less timeout failures retained. No migration or reindex.",
       "validation": "MERGED_ALL_APPLICABLE_CI_PASS;COMPONENT_DIRECTORY_TYPES_BUILD_PASS;LIVE_WEB_NOT_RUN;PRODUCTION_NOT_RUN",
       "local_pr": 368,
       "local_merge_sha": "57d99cb39cb6ed185e41be27dbbb8fcc5309c6d2",
       "validation_evidence": [
-        "evidence/pr-368-acceptance.json"
-      ]
+        "evidence/pr-368-acceptance.json",
+        "evidence/pr-370-acceptance.json",
+        "evidence/pr-373-acceptance.json"
+      ],
+      "recheck_document": "50-model-and-parser-source-review.md"
     },
     "abc365f919191317020d395e9af19e4129357ff3": {
-      "decision": "ADAPT",
-      "reviewed_local_sha": "13b37bcffc35ffb66ad6f58c190b677b889c9305",
+      "decision": "PARTIAL",
+      "reviewed_local_sha": "660219f3052ef049117d30429162e6e9a8cfc917",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "upstream_pr": 3793,
       "local_blobs": {
-        "internal/application/service/wiki_page.go": "f418969d380ed176511fd65ce85b3bb9cd0ceb04",
-        "internal/application/service/wiki_ingest_batch.go": "1142f50daf60fcfa4743b15080225001f30d0b62",
-        "internal/types/context_helpers.go": "17125189648fc6bf1d94894ec64673dbeadd2a9f",
-        "internal/types/const.go": "fb185c37459c121a61764198068f580920bf697b",
-        "internal/types/context_clone.go": "8c3d938ed60c98104b00065d872d3b3da290e237",
-        "internal/agent/tools/wiki_replace_text.go": "ca4a5775949be9ca7a90f29656604e43b8f87c2d",
+        "internal/application/service/wiki_page.go": "a285ca40186ba67a59c88d102a9e4599263b37a7",
+        "internal/application/service/wiki_ingest_batch.go": "0c297e40c718916e351de043612c7439e5863858",
+        "internal/types/context_helpers.go": "2f8d5f0be333a6b262b202b38921ef620b4bb157",
+        "internal/types/const.go": "5c4dd089d61d3303f8317443ad799510a9d062d9",
+        "internal/types/context_clone.go": "28b719e4cb80f4b7ba46a1e14d42d723d788d8b7",
+        "internal/agent/tools/wiki_replace_text.go": "e7313b8a03e073d13fbd89040bcf02ea7c124735",
         "internal/application/service/wiki_page_revision_test.go": "8d3a016ba37dcc8d3fce9d1157fe6b1b0a68a930",
-        "go.mod": "6be5ded524c1ddb81b985eca7e23ea896c20c954"
+        "go.mod": "6be5ded524c1ddb81b985eca7e23ea896c20c954",
+        "internal/application/service/wiki_write_row_guard.go": "8fa337861beb550b70996afc56d799f15c57d775",
+        "internal/application/service/wiki_write_row_guard_reduce_test.go": "52b10823151b6487564cd57fe1dfd867634ecab7",
+        "internal/application/service/wiki_write_row_guard_identity_test.go": "00def0982ecc590a66d7d3d41c7a9daa2447a434"
       },
       "upstream_final_blobs": {
         "internal/application/service/wiki_write_row_guard.go": "e2f7f294ceac7ba36bc0c4b8836f3047da956352",
@@ -1525,28 +1543,36 @@
         "licenses/goldmark-MIT.txt"
       ],
       "evidence_document": "43-wiki-table-guard-source-review.md",
-      "difference": "Local guarded revisions/history/source proof and four-result reducer exist, but machine table-row preservation is absent. Adapt final GFM parser plus guarded write/refusal routing, preserve human/revert/retraction/exact-edit exceptions and native pending-work and physical-call accounting. Do not copy old regex, raw snapshot DTO or silently acknowledge refusal.",
-      "dependency_review": "Read #3793 -> #4799 original and final helper, UpdatePage/reducer/context/exact-edit call chain, SQLite/refusal/no-op/error tests and all final Markdown cases. Existing Goldmark v1.8.2 can be reused with its MIT notice. One-write shrink grant must not detach. No database migration or full rebuild.",
-      "risk": "Final upstream only compares first nonempty cell identities and tolerates ingest identity loss up to 20%; it does not protect other columns. A literal or code foo_bar -> foobar loss is hidden by normalization: two actual-final-source regression cases FAIL. Correct technical identifier normalization in local adaptation. No live service/PG/business/billing acceptance.",
-      "validation": "SOURCE_REVIEWED;UPSTREAM_GFM_HELPER_TEST_PASS;UPSTREAM_IDENTIFIER_COUNTEREXAMPLES_FAIL;LOCAL_GUARD_NOT_IMPLEMENTED;LIVE_SERVICE_NOT_RUN;PRODUCTION_NOT_RUN",
+      "difference": "Merged #370 adapts the final GFM row guard at native UpdatePage before any stored mutation, preserving proof/history/CAS and reducer failure retention. Literal technical identifiers survive AST extraction. Machine edits have bounded row-loss refusal, not complete table fidelity.",
+      "dependency_review": "Read #3793 -> #4799 original and final helper, UpdatePage/reducer/context/exact-edit call chain, SQLite/refusal/no-op/error tests and all final Markdown cases. Existing Goldmark v1.8.2 can be reused with its MIT notice. One-write shrink grant must not detach. No database migration or full rebuild. Re-reviewed the exact changed hunks through main 660219f3: the only shared Wiki deltas are #370 guarded UpdatePage, deliberate retract/exact-edit shrink grants and non-inheritable context keys. OCR, backlink set-difference, nested totals, conflict retry and degenerate-rewrite paths are otherwise unchanged.",
+      "risk": "Ingest still permits exactly 20% unique-identity loss; identical first-column identities merge as a set; other cell values are not compared. Strict technical-table policy and live business/production acceptance remain incomplete.",
+      "validation": "MERGED_CI_PASS;REAL_POSTGRES_SOURCE_RECOVERY_PHYSICAL_CALLS_PASS;STRICT_CELL_FIDELITY_PARTIAL;BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
       "validation_evidence": [
-        "43-wiki-table-guard-source-review.md"
-      ]
+        "43-wiki-table-guard-source-review.md",
+        "evidence/pr-370-acceptance.json",
+        "evidence/pr-373-acceptance.json"
+      ],
+      "recheck_document": "50-model-and-parser-source-review.md",
+      "local_pr": 370,
+      "local_merge_sha": "ac3cbc8ef5c3efe612f1d6aad6de99822687de09"
     },
     "c12ced90573c0f3c9731e7b8ed7e73432e5e8817": {
-      "decision": "ADAPT",
-      "reviewed_local_sha": "13b37bcffc35ffb66ad6f58c190b677b889c9305",
+      "decision": "PARTIAL",
+      "reviewed_local_sha": "660219f3052ef049117d30429162e6e9a8cfc917",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "upstream_pr": 4799,
       "local_blobs": {
-        "internal/application/service/wiki_page.go": "f418969d380ed176511fd65ce85b3bb9cd0ceb04",
-        "internal/application/service/wiki_ingest_batch.go": "1142f50daf60fcfa4743b15080225001f30d0b62",
-        "internal/types/context_helpers.go": "17125189648fc6bf1d94894ec64673dbeadd2a9f",
-        "internal/types/const.go": "fb185c37459c121a61764198068f580920bf697b",
-        "internal/types/context_clone.go": "8c3d938ed60c98104b00065d872d3b3da290e237",
-        "internal/agent/tools/wiki_replace_text.go": "ca4a5775949be9ca7a90f29656604e43b8f87c2d",
+        "internal/application/service/wiki_page.go": "a285ca40186ba67a59c88d102a9e4599263b37a7",
+        "internal/application/service/wiki_ingest_batch.go": "0c297e40c718916e351de043612c7439e5863858",
+        "internal/types/context_helpers.go": "2f8d5f0be333a6b262b202b38921ef620b4bb157",
+        "internal/types/const.go": "5c4dd089d61d3303f8317443ad799510a9d062d9",
+        "internal/types/context_clone.go": "28b719e4cb80f4b7ba46a1e14d42d723d788d8b7",
+        "internal/agent/tools/wiki_replace_text.go": "e7313b8a03e073d13fbd89040bcf02ea7c124735",
         "internal/application/service/wiki_page_revision_test.go": "8d3a016ba37dcc8d3fce9d1157fe6b1b0a68a930",
-        "go.mod": "6be5ded524c1ddb81b985eca7e23ea896c20c954"
+        "go.mod": "6be5ded524c1ddb81b985eca7e23ea896c20c954",
+        "internal/application/service/wiki_write_row_guard.go": "8fa337861beb550b70996afc56d799f15c57d775",
+        "internal/application/service/wiki_write_row_guard_reduce_test.go": "52b10823151b6487564cd57fe1dfd867634ecab7",
+        "internal/application/service/wiki_write_row_guard_identity_test.go": "00def0982ecc590a66d7d3d41c7a9daa2447a434"
       },
       "upstream_final_blobs": {
         "internal/application/service/wiki_write_row_guard.go": "e2f7f294ceac7ba36bc0c4b8836f3047da956352",
@@ -1577,13 +1603,222 @@
         "licenses/goldmark-MIT.txt"
       ],
       "evidence_document": "43-wiki-table-guard-source-review.md",
-      "difference": "Local guarded revisions/history/source proof and four-result reducer exist, but machine table-row preservation is absent. Adapt final GFM parser plus guarded write/refusal routing, preserve human/revert/retraction/exact-edit exceptions and native pending-work and physical-call accounting. Do not copy old regex, raw snapshot DTO or silently acknowledge refusal.",
-      "dependency_review": "Read #3793 -> #4799 original and final helper, UpdatePage/reducer/context/exact-edit call chain, SQLite/refusal/no-op/error tests and all final Markdown cases. Existing Goldmark v1.8.2 can be reused with its MIT notice. One-write shrink grant must not detach. No database migration or full rebuild.",
-      "risk": "Final upstream only compares first nonempty cell identities and tolerates ingest identity loss up to 20%; it does not protect other columns. A literal or code foo_bar -> foobar loss is hidden by normalization: two actual-final-source regression cases FAIL. Correct technical identifier normalization in local adaptation. No live service/PG/business/billing acceptance.",
-      "validation": "SOURCE_REVIEWED;UPSTREAM_GFM_HELPER_TEST_PASS;UPSTREAM_IDENTIFIER_COUNTEREXAMPLES_FAIL;LOCAL_GUARD_NOT_IMPLEMENTED;LIVE_SERVICE_NOT_RUN;PRODUCTION_NOT_RUN",
+      "difference": "Merged #370 adapts the final GFM row guard at native UpdatePage before any stored mutation, preserving proof/history/CAS and reducer failure retention. Literal technical identifiers survive AST extraction. Machine edits have bounded row-loss refusal, not complete table fidelity.",
+      "dependency_review": "Read #3793 -> #4799 original and final helper, UpdatePage/reducer/context/exact-edit call chain, SQLite/refusal/no-op/error tests and all final Markdown cases. Existing Goldmark v1.8.2 can be reused with its MIT notice. One-write shrink grant must not detach. No database migration or full rebuild. Re-reviewed the exact changed hunks through main 660219f3: the only shared Wiki deltas are #370 guarded UpdatePage, deliberate retract/exact-edit shrink grants and non-inheritable context keys. OCR, backlink set-difference, nested totals, conflict retry and degenerate-rewrite paths are otherwise unchanged.",
+      "risk": "Ingest still permits exactly 20% unique-identity loss; identical first-column identities merge as a set; other cell values are not compared. Strict technical-table policy and live business/production acceptance remain incomplete.",
+      "validation": "MERGED_CI_PASS;REAL_POSTGRES_SOURCE_RECOVERY_PHYSICAL_CALLS_PASS;STRICT_CELL_FIDELITY_PARTIAL;BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
       "validation_evidence": [
-        "43-wiki-table-guard-source-review.md"
-      ]
+        "43-wiki-table-guard-source-review.md",
+        "evidence/pr-370-acceptance.json",
+        "evidence/pr-373-acceptance.json"
+      ],
+      "recheck_document": "50-model-and-parser-source-review.md",
+      "local_pr": 370,
+      "local_merge_sha": "ac3cbc8ef5c3efe612f1d6aad6de99822687de09"
+    },
+    "4fb0b0871957f4f19937929b437982832d304576": {
+      "decision": "BETTER_LOCAL",
+      "reviewed_local_sha": "660219f3052ef049117d30429162e6e9a8cfc917",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "upstream_prs": [
+        3063
+      ],
+      "local_blobs": {
+        "internal/handler/initialization.go": "5d2ee8c3de9ca61dbf90e3305dd5271a88b7b3d2",
+        "internal/handler/initialization_fill_secrets_test.go": "fc9b9838228e608d03803eed3e389e4de4683115",
+        "internal/handler/dto/model.go": "7b4f38f50a95772d2a9e7c707b9bc46c207994f0"
+      },
+      "upstream_final_blobs": {
+        "internal/handler/initialization.go": "6c01476f8928f4cc2bb4e5007c80a666c3634f4a",
+        "internal/handler/initialization_fill_secrets_test.go": "fc9b9838228e608d03803eed3e389e4de4683115"
+      },
+      "reviewed_upstream_paths": [
+        "internal/handler/initialization.go",
+        "internal/handler/initialization_fill_secrets_test.go"
+      ],
+      "evidence_document": "50-model-and-parser-source-review.md",
+      "difference": "The stored ExtraConfig fallback and request precedence already exist. Native DTO handling additionally preserves masked secret extras within the same vendor, drops old-vendor credentials on vendor switches, and retains the stored model spec. Do not regress to the older shallow fallback.",
+      "dependency_review": "Existing initialization fill-secret cases are source-identical to the final upstream test. Read the native DTO fallback and all initialization test call sites; requests do not grant access to inaccessible stored models.",
+      "risk": "No real provider connection was executed. A request-supplied vendor/endpoint still requires existing SSRF and model-access validation; this source review does not replace it.",
+      "validation": "SOURCE_REVIEW_COMPLETE;NATIVE_MODEL_USAGE_SQLITE_PASS;FRONTEND_USAGE_8_PASS;DTO_PASS;INIT_HANDLER_RUNTIME_NOT_RUN_LOCAL;BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation_evidence": [
+        "evidence/model-and-parser-review-660219f3.json",
+        "evidence/pr-373-acceptance.json"
+      ],
+      "domain": "models"
+    },
+    "c9d5987a5d7bb50b776eeff47da80199dbbd05fd": {
+      "decision": "ALREADY_PRESENT",
+      "reviewed_local_sha": "660219f3052ef049117d30429162e6e9a8cfc917",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "upstream_prs": [
+        3336
+      ],
+      "local_blobs": {
+        "internal/handler/initialization.go": "5d2ee8c3de9ca61dbf90e3305dd5271a88b7b3d2",
+        "internal/handler/initialization_model_tenant_test.go": "a69ac3b6846177e625caaf3179419ba64de9f5dc"
+      },
+      "upstream_final_blobs": {
+        "internal/handler/initialization.go": "6c01476f8928f4cc2bb4e5007c80a666c3634f4a",
+        "internal/handler/initialization_model_tenant_test.go": "a69ac3b6846177e625caaf3179419ba64de9f5dc"
+      },
+      "reviewed_upstream_paths": [
+        "internal/handler/initialization.go",
+        "internal/handler/initialization_model_tenant_test.go"
+      ],
+      "evidence_document": "50-model-and-parser-source-review.md",
+      "difference": "The initialization loop already stamps freshly constructed models with kb.TenantID before CreateModel and preserves an existing model owner on reuse. Native administrator checks around updates remain in place.",
+      "dependency_review": "Read the full create/reuse loop, model descriptors and upstream/native tenant-stamp tests. No schema or historical tenant-row rewrite is needed.",
+      "risk": "Existing tenant_id=0 historical rows are not silently repaired. Actual cross-workspace initialization and production acceptance remain NOT_RUN.",
+      "validation": "SOURCE_REVIEW_COMPLETE;NATIVE_MODEL_USAGE_SQLITE_PASS;FRONTEND_USAGE_8_PASS;DTO_PASS;INIT_HANDLER_RUNTIME_NOT_RUN_LOCAL;BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation_evidence": [
+        "evidence/model-and-parser-review-660219f3.json",
+        "evidence/pr-373-acceptance.json"
+      ],
+      "domain": "models"
+    },
+    "fc2c12e8ec08efc9b948438fb720db1ff88ca9ca": {
+      "decision": "ALREADY_PRESENT",
+      "reviewed_local_sha": "660219f3052ef049117d30429162e6e9a8cfc917",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "upstream_prs": [
+        3242
+      ],
+      "local_blobs": {
+        "internal/application/repository/model_usage.go": "af15966aba65e36fc33cffa611331b08ee839efd",
+        "internal/application/repository/knowledgebase.go": "1746fc2436a6d8cb917aa8abee30bb47e8028f1a",
+        "internal/application/repository/model_usage_test.go": "597af4ff5096d3cf9433eaaad7c1cc4192e11f57",
+        "internal/application/service/model.go": "cee5a9956ee020c093c691a2700c087a0b8802f2",
+        "internal/types/model.go": "7f7d2f7e1b0acd1046aff15e21f6d23131d9a42a",
+        "frontend/src/api/model/modelUsage.ts": "0850e8e59901678abc97470c650f09332f5c4ea3",
+        "frontend/src/api/model/modelUsage.test.ts": "a6e0c3fc96c9ac0a7e9701d875e7ff73120e5131"
+      },
+      "upstream_final_blobs": {
+        "internal/application/repository/model_usage.go": "a897f7057d9ea0da170d6e4a885f8c62d6eb3ce1",
+        "internal/application/repository/knowledgebase.go": "29ffca9e153859dd9ea7dc49c6dd8cde49dde733",
+        "internal/application/repository/model_usage_test.go": "ba01de2e9452930dc4454336e88dcdba6540ee26",
+        "internal/types/model.go": "97e98afdc33a8f2ef2beba827ff6713fcc498839",
+        "frontend/src/api/model/modelUsage.ts": "94f19b8bd62faebcb1fe3484ac4c326764e9ca49",
+        "frontend/src/api/model/modelUsage.test.ts": "09159aa520250488f6c8c93120e967f88bd563f1"
+      },
+      "reviewed_upstream_paths": [
+        "internal/application/repository/model_usage.go",
+        "internal/application/repository/knowledgebase.go",
+        "internal/application/repository/model_usage_test.go",
+        "internal/types/model.go",
+        "frontend/src/api/model/modelUsage.ts",
+        "frontend/src/api/model/modelUsage.test.ts"
+      ],
+      "evidence_document": "50-model-and-parser-source-review.md",
+      "difference": "AutoTagConfig.ModelID is already included in PostgreSQL and SQLite usage predicates, usage binding DTOs, selected KB fields, deletion usage checks and the frontend configuration-section mapping. Existing native locale labels cover all five languages.",
+      "dependency_review": "Read model-delete usage/count callers and soft-delete/tenant filtering, the complete binding helper and both dialect queries; checked the upstream patch and final question-model extension separately rather than conflating the two.",
+      "risk": "Independent question-generation model #4718 remains a separate gap. Auto-tag reference safety does not establish automatic tagging confidence, backfill or taxonomy quality.",
+      "validation": "SOURCE_REVIEW_COMPLETE;NATIVE_MODEL_USAGE_SQLITE_PASS;FRONTEND_USAGE_8_PASS;DTO_PASS;INIT_HANDLER_RUNTIME_NOT_RUN_LOCAL;BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation_evidence": [
+        "evidence/model-and-parser-review-660219f3.json",
+        "evidence/pr-373-acceptance.json"
+      ],
+      "domain": "models"
+    },
+    "e915adb147d721fc265b22db24a56a535b5bcf6c": {
+      "decision": "ADAPT",
+      "reviewed_local_sha": "660219f3052ef049117d30429162e6e9a8cfc917",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "domain": "parsing",
+      "upstream_prs": [
+        3969
+      ],
+      "local_blobs": {
+        "internal/infrastructure/chunker/splitter.go": "71d601e7485efced4f9502b73b0629098ac6f441",
+        "internal/infrastructure/chunker/strategy.go": "4766462a7d116a90dad02d30c55530e843c60f81",
+        "internal/application/service/knowledge_process.go": "20b4624198d2fb54f171aef3ae458e22d2a5baf1"
+      },
+      "upstream_final_blobs": {
+        "internal/infrastructure/chunker/splitter.go": "68ba6776bd97c5caf247fb6e4b12e86c88f29921",
+        "internal/infrastructure/chunker/strategy.go": "9dbbf825b752c785d8301d4baa18ef72f98be50d",
+        "internal/infrastructure/chunker/parent_child_offsets_test.go": "f87a7a25c30cd1ac42862afd3057f3080ad3b488"
+      },
+      "reviewed_upstream_paths": [
+        "internal/infrastructure/chunker/splitter.go",
+        "internal/infrastructure/chunker/strategy.go",
+        "internal/infrastructure/chunker/parent_child_offsets_test.go"
+      ],
+      "evidence_document": "50-model-and-parser-source-review.md",
+      "difference": "Frozen main adds parent.Start to children of synthetic-header parents; actual baseline source-offset and source-row citation cases fail. Candidate #376 uses final mapChildrenToSource in all three native split entry points, retaining ContextHeader and parser-chunk preservation.",
+      "dependency_review": "Read the complete upstream patch and final tests, the native parent-child/diagnostics wrappers and sourceIndex.Locators ingestion calls. #3979 has no later same-path implementation change; #3969 helper is unchanged through v0.9.1. Later explicit-zero-overlap and token-budget changes are separate reviewed dependencies, not copied wholesale.",
+      "risk": "Five deterministic baseline failures and complete local candidate chunker/locator suites establish code behavior, not real business PDF/Excel fidelity. Parser selection and PRESERVE_PARSER_CHUNKS can bypass ordinary chunking. Cloud CI, live documents and production remain outstanding.",
+      "validation": "BASELINE_5_TOP_LEVEL_FAIL_1_706S;CANDIDATE_TARGET_PASS_1_693S;CHUNKER_PASS_1_689S;SOURCELOC_PASS_1_744S;CI_PENDING;BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation_evidence": [
+        "evidence/model-and-parser-review-660219f3.json"
+      ],
+      "local_pr": 376,
+      "local_candidate_sha": "e5f81320b55162b0f82cde921f3e700c0de6dcb3"
+    },
+    "98feef38de5c39e57ef1c817e43ef6a4879f4029": {
+      "decision": "MERGE",
+      "reviewed_local_sha": "660219f3052ef049117d30429162e6e9a8cfc917",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "domain": "parsing",
+      "upstream_prs": [
+        3979
+      ],
+      "local_blobs": {
+        "internal/infrastructure/chunker/header_tracker.go": "89dbdc84d2cfc58bcdaa56e1dd27ece14ee2c633",
+        "internal/infrastructure/chunker/splitter_test.go": "02d2f62a047f54ee1467ee378ebe2e5d58da6487"
+      },
+      "upstream_final_blobs": {
+        "internal/infrastructure/chunker/header_tracker.go": "8b9e3940fcbc0414c29fe5a6d35cda218646dcda",
+        "internal/infrastructure/chunker/splitter_test.go": "2781499c6ac113b0c6c802512f18373c5a4c9630"
+      },
+      "reviewed_upstream_paths": [
+        "internal/infrastructure/chunker/header_tracker.go",
+        "internal/infrastructure/chunker/splitter_test.go"
+      ],
+      "evidence_document": "50-model-and-parser-source-review.md",
+      "difference": "Frozen main splits every pipe and loses field context after escaped cell pipes. Candidate #376 reuses the final parity-aware splitTableCells helper; baseline column/header/later-chunk tests fail and candidate tests pass.",
+      "dependency_review": "Read the complete upstream patch and final tests, the native parent-child/diagnostics wrappers and sourceIndex.Locators ingestion calls. #3979 has no later same-path implementation change; #3969 helper is unchanged through v0.9.1. Later explicit-zero-overlap and token-budget changes are separate reviewed dependencies, not copied wholesale.",
+      "risk": "Five deterministic baseline failures and complete local candidate chunker/locator suites establish code behavior, not real business PDF/Excel fidelity. Parser selection and PRESERVE_PARSER_CHUNKS can bypass ordinary chunking. Cloud CI, live documents and production remain outstanding.",
+      "validation": "BASELINE_5_TOP_LEVEL_FAIL_1_706S;CANDIDATE_TARGET_PASS_1_693S;CHUNKER_PASS_1_689S;SOURCELOC_PASS_1_744S;CI_PENDING;BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation_evidence": [
+        "evidence/model-and-parser-review-660219f3.json"
+      ],
+      "local_pr": 376,
+      "local_candidate_sha": "e5f81320b55162b0f82cde921f3e700c0de6dcb3"
+    },
+    "2a02807a618a18196ebc1ddbe9888fb742b24117": {
+      "decision": "MERGE",
+      "reviewed_local_sha": "660219f3052ef049117d30429162e6e9a8cfc917",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "domain": "parsing",
+      "upstream_prs": [
+        3952
+      ],
+      "local_blobs": {
+        "internal/infrastructure/chunker/heading_splitter.go": "fc685491047ecb6e9401c99bdf6f2d015a6c7278",
+        "internal/infrastructure/chunker/profiler.go": "40aa4c5b5a4d2316185dfdbb1e8410631799c7f7"
+      },
+      "upstream_final_blobs": {
+        "internal/infrastructure/chunker/fenced_code.go": "439077bb95f9c8d2e24380891a48e8a5012380a1",
+        "internal/infrastructure/chunker/fenced_code_test.go": "24f1a77d16c4d15ef31a2713208cc489195d3740",
+        "internal/infrastructure/chunker/heading_splitter.go": "a6d09f1356d383dddb5f6670b91a386c75a69247",
+        "internal/infrastructure/chunker/profiler.go": "950f2199a7c1e46fd1d5de29e8e65952e4c8757c"
+      },
+      "reviewed_upstream_paths": [
+        "internal/infrastructure/chunker/fenced_code.go",
+        "internal/infrastructure/chunker/fenced_code_test.go",
+        "internal/infrastructure/chunker/heading_splitter.go",
+        "internal/infrastructure/chunker/profiler.go"
+      ],
+      "evidence_document": "50-model-and-parser-source-review.md",
+      "difference": "Native heading/profiler scans toggle only a three-backtick prefix and misread tilde, long, malformed and unclosed fences. Candidate #378 reuses the final shared fence state in four scanners without dropping source text or changing original offsets.",
+      "dependency_review": "Read all four complete upstream files and final behavioral tests, native scanner callers and source-context propagation. No same-path successors from this commit through v0.9.1. Exact local blobs at frozen 660 remain unchanged at candidate base ae7. PR #3952 independently verified through commit-to-pulls API. Independent of table parent offsets, zero overlap and token budget changes.",
+      "risk": "Top-level Markdown fences only; list and quote containers are not a complete CommonMark implementation. Historical documents require targeted reparsing after release, never full-store rebuild. Live enterprise source and MCP acceptance, deployment and production not run.",
+      "validation": "BASELINE_3_TOP_LEVEL_FAIL_1_711S;CANDIDATE_COMPLETE_CHUNKER_PASS_1_740S;SOURCELOC_PASS_1_883S;CI_PENDING;BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation_evidence": [
+        "evidence/markdown-fence-review-660219f3.json"
+      ],
+      "local_pr": 378,
+      "local_candidate_sha": "4252f5a3aee30bf9f68b86b7c195aa259c58b872"
     }
   }
 }
