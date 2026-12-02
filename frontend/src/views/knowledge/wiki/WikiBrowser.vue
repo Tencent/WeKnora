@@ -129,6 +129,15 @@
               <span>{{ $t('knowledgeEditor.wikiBrowser.backToOverview') }}</span>
             </div>
           </div>
+          <div v-if="graphMode === 'overview'" class="legend-detail">
+            <div class="legend-detail-label">
+              <span>{{ $t('knowledgeEditor.wikiBrowser.graphDetailLevel') }}</span>
+              <span class="legend-detail-value">{{ graphDetailLabel }}</span>
+            </div>
+            <t-slider v-model="graphDetailLevel" :min="0" :max="GRAPH_DETAIL_MAX" :step="1"
+              :marks="graphDetailMarks" :label="graphDetailLabel" />
+            <div class="legend-detail-hint">{{ $t('knowledgeEditor.wikiBrowser.graphDetailHint') }}</div>
+          </div>
           <template v-if="graphStatusCard">
             <div class="wiki-graph-status-card">
               <div class="status-card-header">
@@ -809,11 +818,11 @@
 
 <script setup lang="ts">
 import { useAssistantDataChange } from '@/utils/assistantDataChange'
-import { ref, computed, reactive, onMounted, onUnmounted, watch, nextTick } from 'vue'
+import { ref, computed, reactive, shallowRef, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useSettingsStore } from '@/stores/settings'
 import { useI18n } from 'vue-i18n'
-import { marked } from 'marked'
+import { marked, Renderer, type Tokens } from 'marked'
 import { ensureLiteralSingleTildeOnGlobalMarked } from '@/utils/markedLiteralTilde'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { RecycleScroller } from 'vue-virtual-scroller'
@@ -827,7 +836,8 @@ import {
   expandWikiDirectoryPath,
 } from './wikiDirectoryState'
 import { resolveWikiBacklinkTitle } from './wikiBacklinkTitles'
-import { buildGraphLayout, graphNodeRadius, stepGraphLayout, visibleGraphLabels, graphPointBounds, initialGraphViewport, graphClusterOutline, graphLandmarkTitle, type GraphBounds, type GraphCluster } from './wikiGraphLayout'
+import { createWikiMarkdownRenderer, renderWikiMermaid } from './wikiMermaid'
+import { buildGraphLayout, graphNodeRadius, stepGraphLayout, visibleGraphLabels, graphPointBounds, initialGraphViewport, graphClusterOutline, graphLandmarkTitle, graphDetailSlugs, graphDetailLevelForSlug, GRAPH_DETAIL_MAX, type GraphBounds, type GraphCluster, type LayoutPlacement } from './wikiGraphLayout'
 import { getKnowledgeDetails } from '@/api/knowledge-base'
 import { useAssistantStore } from '@/stores/assistant'
 import AssistantButton from '@/components/assistant/AssistantButton.vue'
@@ -865,6 +875,17 @@ const assistant = useAssistantStore()
 const settingsStore = useSettingsStore()
 
 ensureLiteralSingleTildeOnGlobalMarked()
+
+class WikiRenderer extends Renderer {
+  override link(token: Tokens.Link): string {
+    // Wiki pages have no source directory to resolve a sibling Markdown file against.
+    if (/^(?![a-z][a-z\d+.-]*:|\/)[^?#]*\.md(?:[?#]|$)/i.test(token.href)) {
+      return this.parser.parseInline(token.tokens)
+    }
+    return super.link(token)
+  }
+}
+const wikiRenderer = createWikiMarkdownRenderer(new WikiRenderer())
 
 const { t } = useI18n()
 
@@ -1045,6 +1066,11 @@ const graphUnlinkedSlugs = computed(() => {
 })
 function toggleUnlinkedNodes() {
   showUnlinkedNodes.value = !showUnlinkedNodes.value
+  if (showUnlinkedNodes.value && graphMode.value === 'overview' && graphDetailLevel.value < GRAPH_DETAIL_MAX) {
+    // Shelf pages require full detail; the synchronous watcher renders them.
+    graphDetailLevel.value = GRAPH_DETAIL_MAX
+    return
+  }
   if (!showUnlinkedNodes.value && graphSelectedSlug.value && graphUnlinkedSlugs.value.has(graphSelectedSlug.value)) {
     graphSelectedSlug.value = null
     graphHighlightSlug.value = null
@@ -1063,6 +1089,18 @@ const graphFilterTypes = ref<Set<string>>(new Set(['summary', 'entity', 'concept
 // "back to overview" and show the truncation hint.
 const graphMode = ref<'overview' | 'ego'>('overview')
 const graphCenter = ref<string>('')
+// Start with every fetched page. The user can reduce detail to landmarks or
+// their nearby pages. Ego hides the control and keeps every returned node.
+const graphDetailLevel = ref(GRAPH_DETAIL_MAX)
+const graphDetailMarks = computed<Record<number, string>>(() => ({
+  0: t('knowledgeEditor.wikiBrowser.graphDetailOverview'),
+  1: t('knowledgeEditor.wikiBrowser.graphDetailOneHop'),
+  2: t('knowledgeEditor.wikiBrowser.graphDetailTwoHops'),
+  [GRAPH_DETAIL_MAX]: t('knowledgeEditor.wikiBrowser.graphDetailAll'),
+}))
+const graphDetailLabel = computed(() => graphDetailMarks.value[graphDetailLevel.value])
+const graphDetailClusters = shallowRef<GraphCluster[]>([])
+const graphDetailPlacements = shallowRef(new Map<string, LayoutPlacement>())
 const GRAPH_OVERVIEW_LIMIT = 500
 const GRAPH_EGO_LIMIT = 500
 const GRAPH_EGO_DEFAULT_DEPTH = 1
@@ -1167,6 +1205,7 @@ function focusGraphGroup(key: string) {
 function exitGraphFocus() {
   if (!graphFocusGroup.value) return
   graphFocusedSlugs.clear()
+  graphGroupMembersDirty = true
   graphFocusGroup.value = null
   const back = graphFocusReturnViewport
   graphFocusReturnViewport = null
@@ -1177,6 +1216,7 @@ function exitGraphFocus() {
 // Fit graph to view
 function fitGraphToView() {
   graphFocusedSlugs.clear()
+  graphGroupMembersDirty = true
   graphFocusGroup.value = null
   graphFocusReturnViewport = null
   if (!graphReady.value || !graphPanZoomRef || !graphRef.value || graphNodes.length === 0) return
@@ -1283,9 +1323,8 @@ function preferredDefaultTab(tabs: Array<{ type: string }>): string {
 
 // groupedPages projects the bucketed state into the shape the sidebar
 // template expects: one {type, label, items, total, loading, hasMore}
-// per displayed group. Groups with zero total are hidden (nothing to
-// show) but groups with total > 0 but items.length === 0 still render
-// so the collapse header can trigger a lazy fetch.
+// per displayed group. Built-in tab totals come from whole-library stats;
+// groups with no pages remain visible when they still contain directories.
 const groupedPages = computed(() => {
   type Group = {
     type: string
@@ -1308,8 +1347,10 @@ const groupedPages = computed(() => {
   const push = (tab: string) => {
     const bucket = pagesByType.value[tab]
     if (!bucket) return
-    const total = bucket.total || statTotal(tab) || bucket.categoryPaths.length
-    if (total === 0) return
+    const total = CONTENT_TABS.includes(tab)
+      ? statTotal(tab)
+      : bucket.total || statTotal(tab) || bucket.categoryPaths.length
+    if (total === 0 && bucket.items.length === 0 && bucket.categoryPaths.length === 0) return
     out.push({
       type: tab,
       label: getTypeLabel(tab),
@@ -1593,6 +1634,21 @@ const graphStatusCard = computed((): { icon: string; title: string; primary: str
     }
   }
   if (meta.mode === 'overview') {
+    if (graphDetailLevel.value < GRAPH_DETAIL_MAX) {
+      return {
+        icon: 'chart-bubble',
+        title: t('knowledgeEditor.wikiBrowser.cardOverviewTitle'),
+        primary: t('knowledgeEditor.wikiBrowser.cardOverviewPrimary', {
+          returned: graphDetailSlugs(
+            graphDetailClusters.value,
+            graphDetailPlacements.value,
+            graphDetailLevel.value,
+          ).size,
+          total: meta.total,
+        }),
+        secondary: t('knowledgeEditor.wikiBrowser.cardOverviewDetailHint'),
+      }
+    }
     const hiddenCount = showUnlinkedNodes.value ? 0 : graphUnlinkedSlugs.value.size
     const secondary = hiddenCount > 0
       ? t('knowledgeEditor.wikiBrowser.unlinkedHidden', { count: hiddenCount })
@@ -1624,6 +1680,7 @@ watch(graphDrawerContent, async () => {
   await nextTick()
   if (drawerBodyRef.value) {
     await hydrateProtectedFileImages(drawerBodyRef.value, kbFileAccess.value)
+    await renderWikiMermaid(drawerBodyRef.value)
   }
 })
 
@@ -1636,7 +1693,7 @@ function renderMarkdown(content: string): string {
     return `<a href="#" class="wiki-content-link" data-slug="${slug}">${display}</a>`
   })
 
-  const html = marked.parse(preprocessed, { breaks: true, async: false }) as string
+  const html = marked.parse(preprocessed, { breaks: true, async: false, renderer: wikiRenderer }) as string
   return sanitizeMarkdownHTML(html)
 }
 
@@ -2144,12 +2201,15 @@ const indexHasMore = computed(() => {
   return true
 })
 
-watch(renderedContent, async () => {
+async function refreshReaderBody() {
   await nextTick()
   if (readerBodyRef.value) {
     await hydrateProtectedFileImages(readerBodyRef.value, kbFileAccess.value)
+    await renderWikiMermaid(readerBodyRef.value)
   }
-})
+}
+
+watch(renderedContent, refreshReaderBody)
 
 // Index body may contain image markdown from an LLM-generated intro;
 // hydrate the same way as regular page content so protected URLs
@@ -2158,6 +2218,7 @@ watch(renderedIndexMarkdown, async () => {
   await nextTick()
   if (indexBodyRef.value) {
     await hydrateProtectedFileImages(indexBodyRef.value, kbFileAccess.value)
+    await renderWikiMermaid(indexBodyRef.value)
   }
 })
 
@@ -2999,6 +3060,14 @@ async function loadStats() {
 // --- Manual page editing / version management ---------------------------
 
 const editingPage = ref(false)
+
+// The reader body is `v-if="!editingPage"`, so saving or cancelling an edit
+// mounts a fresh element whose protected images and diagrams are pending again;
+// renderedContent may not change (cancel), so refresh the body when editing ends.
+watch(editingPage, (editing) => {
+  if (!editing) refreshReaderBody()
+})
+
 const savingPage = ref(false)
 const editForm = ref({ title: '', summary: '', content: '' })
 // Version the user started editing from — the optimistic-lock guard sent
@@ -3758,9 +3827,9 @@ async function doSearch() {
 function toggleArrows() {
   showArrows.value = !showArrows.value
   for (const e of graphEdgeElsRef) {
+    const highlighted = graphHighlightState?.edges.get(e.line)?.startsWith('hl:') ?? false
     if (showArrows.value) {
-      e.line.setAttribute('marker-end', 'url(#arrow-end)')
-      if (e.bidir) e.line.setAttribute('marker-start', 'url(#arrow-start)')
+      setEdgeMarkers(e, highlighted ? '-hl' : '')
     } else {
       e.line.removeAttribute('marker-end')
       e.line.removeAttribute('marker-start')
@@ -3791,6 +3860,13 @@ interface GNode {
   familiar: boolean
   labelWidth: number
 }
+interface GraphNodeElement {
+  g: SVGGElement
+  circle: SVGCircleElement
+  text: SVGTextElement
+  activeRing: SVGCircleElement
+  node: GNode
+}
 
 // Persistent graph state so it survives re-renders
 let graphNodes: GNode[] = []
@@ -3805,6 +3881,14 @@ let graphSvg: SVGSVGElement | null = null
 let graphAnimFrame = 0
 let refreshGraphLabels = () => {}
 let graphEdgeMarkersVisible = true
+type GraphHighlightState = 'primary' | 'neighbor' | 'dimmed'
+type GraphHighlightSnapshot = {
+  nodes: Map<string, GraphHighlightState>
+  rings: Map<string, 'shown' | 'hidden'>
+  edges: Map<SVGLineElement, string>
+}
+let graphHighlightState: GraphHighlightSnapshot | null = null
+let graphGroupMembersDirty = false
 let disposeGraphPanZoom = () => {}
 // Shared timer for debouncing node mouseleave -> mouseenter transitions.
 // Prevents flickering when the pointer quickly moves between adjacent nodes.
@@ -3859,12 +3943,20 @@ function renderGraph(opts: RenderGraphOpts = {}) {
   graphGroups.value = []
   graphGroupFocusers = new Map()
   graphReady.value = false
+  graphGroupMembersDirty = false
+  // The old SVG elements are about to be discarded; never trust their cached
+  // highlight state when the rebuilt graph is first painted.
+  graphHighlightState = null
   if (!data || !data.nodes?.length) {
     container.innerHTML = ''
     graphNodes = []
     graphNodeElsRef = []
     graphEdgeElsRef = []
     graphAdjacencyRef = new Map()
+    if (graphMode.value === 'overview') {
+      graphDetailClusters.value = []
+      graphDetailPlacements.value = new Map()
+    }
     return
   }
   const graph = showUnlinkedNodes.value ? data : {
@@ -3897,7 +3989,7 @@ function renderGraph(opts: RenderGraphOpts = {}) {
 
   // Root group for pan/zoom transform
   const rootG = document.createElementNS('http://www.w3.org/2000/svg', 'g')
-  rootG.setAttribute('class', 'graph-root')
+  rootG.setAttribute('class', graphFocusedSlugs.size ? 'graph-root is-group-focused' : 'graph-root')
   svg.appendChild(rootG)
 
   // Edge group (below nodes)
@@ -3909,28 +4001,50 @@ function renderGraph(opts: RenderGraphOpts = {}) {
   const nodeG = document.createElementNS('http://www.w3.org/2000/svg', 'g')
   rootG.appendChild(nodeG)
 
+  // Overview detail needs the spanning tree and anchors. A non-empty prior
+  // map clears both, so the overview always lays out the full fetched slice
+  // and then overlays preserved coordinates onto the slugs that remain.
+  const layoutPrior = graphMode.value === 'overview' ? new Map<string, { x: number; y: number }>() : priorCoords
+  const layout = buildGraphLayout(graph.nodes, graph.edges, width, height, layoutPrior)
+  const visibleSlugs = graphMode.value === 'overview'
+    ? graphDetailSlugs(layout.clusters, layout.placements, graphDetailLevel.value)
+    : new Set(graph.nodes.map(n => n.slug))
+  if (graphMode.value === 'overview') {
+    graphDetailClusters.value = layout.clusters
+    graphDetailPlacements.value = layout.placements
+  }
+  const renderNodes = graph.nodes.filter(n => visibleSlugs.has(n.slug))
+  // Ego and bloom keep every returned link. Overview draws only the level's edges.
+  const renderEdges = graphMode.value === 'overview'
+    ? graph.edges.filter(edge => visibleSlugs.has(edge.source) && visibleSlugs.has(edge.target))
+    : graph.edges
+  const showClusterChrome = graphMode.value === 'overview' && graphDetailLevel.value >= GRAPH_DETAIL_MAX
+
+  rootG.style.setProperty('--graph-edge-color', graphEdgeColor)
+  rootG.style.setProperty('--graph-edge-width', graphEdgeWidth)
+  rootG.style.setProperty('--graph-edge-opacity', graphEdgeOpacity)
+
   // Build adjacency for highlight
   const adjacency = new Map<string, Set<string>>()
-  for (const edge of graph.edges) {
+  for (const edge of renderEdges) {
     if (!adjacency.has(edge.source)) adjacency.set(edge.source, new Set())
     if (!adjacency.has(edge.target)) adjacency.set(edge.target, new Set())
     adjacency.get(edge.source)!.add(edge.target)
     adjacency.get(edge.target)!.add(edge.source)
   }
 
-  const layout = buildGraphLayout(graph.nodes, graph.edges, width, height, priorCoords)
-  const regions = layout.sections
+  const regions = showClusterChrome || graphMode.value !== 'overview' ? layout.sections : []
   if (regions.length) graphLayoutBounds = {
     left: Math.min(...regions.map(r => r.left)), top: Math.min(...regions.map(r => r.top)),
     right: Math.max(...regions.map(r => r.right)), bottom: Math.max(...regions.map(r => r.bottom)),
   }
-  graphImportantSlugs = new Set([...graph.nodes]
+  graphImportantSlugs = new Set([...renderNodes]
     .sort((a, b) => b.link_count - a.link_count)
-    .slice(0, Math.max(1, Math.min(12, Math.ceil(graph.nodes.length / 30))))
+    .slice(0, Math.max(1, Math.min(12, Math.ceil(renderNodes.length / 30))))
     .map(n => n.slug))
-  // Outlines separate groups in the overview. Ego exploration shows only
-  // nodes and links, including after pivoting or expanding a neighborhood.
-  const overviewClusters = graphMode.value === 'overview' ? layout.clusters : []
+  // Outlines and landmark captions are the full-detail overview. Lower levels
+  // draw only the hierarchy slice. Ego exploration shows nodes and links only.
+  const overviewClusters = showClusterChrome ? layout.clusters : []
   for (const cluster of overviewClusters) {
     const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
     path.classList.add('graph-cluster-outline')
@@ -3964,7 +4078,7 @@ function renderGraph(opts: RenderGraphOpts = {}) {
   }
   // Each landmark names its own page; no individual page is presented as
   // the title of the entire connected component.
-  if (graphMode.value === 'overview') {
+  if (showClusterChrome) {
     const pageBySlug = new Map(graph.nodes.map(n => [n.slug, n]))
     for (const cluster of layout.clusters) {
       if (cluster.slugs.length < 5) continue
@@ -3975,6 +4089,7 @@ function renderGraph(opts: RenderGraphOpts = {}) {
         graphFocusGroup.value = { key: cluster.representative,
           name: graphLandmarkTitle(pageBySlug.get(cluster.anchors[0]!)!.title) }
         graphFocusedSlugs = new Set(cluster.slugs)
+        graphGroupMembersDirty = true
         graphSelectedSlug.value = null
         graphHighlightSlug.value = null
         graphDrawerVisible.value = false
@@ -4029,7 +4144,7 @@ function renderGraph(opts: RenderGraphOpts = {}) {
     }
   }
   // Section captions describe why these pages have no visible neighbors.
-  for (const section of layout.sections) {
+  for (const section of regions) {
     const caption = document.createElementNS('http://www.w3.org/2000/svg', 'text')
     caption.setAttribute('x', String(section.left + 16))
     caption.setAttribute('y', String(section.top + 20))
@@ -4044,11 +4159,11 @@ function renderGraph(opts: RenderGraphOpts = {}) {
   }
 
   const nodeMap = new Map<string, GNode>()
-  graphNodes = graph.nodes.map(n => {
+  graphNodes = renderNodes.map(n => {
     const prior = priorCoords.get(n.slug)
     const placement = layout.placements.get(n.slug)!
     const node: GNode = {
-      x: placement.x, y: placement.y, vx: 0, vy: 0,
+      x: prior?.x ?? placement.x, y: prior?.y ?? placement.y, vx: 0, vy: 0,
       slug: n.slug, title: n.title, type: n.page_type,
       linkCount: n.link_count || 0, pinned: prior?.pinned ?? false,
       familiar: !!n.familiar,
@@ -4123,7 +4238,7 @@ function renderGraph(opts: RenderGraphOpts = {}) {
 
   // Detect bidirectional edges (A→B and B→A both exist)
   const edgePairSet = new Set<string>()
-  for (const edge of graph.edges) {
+  for (const edge of renderEdges) {
     edgePairSet.add(`${edge.source}→${edge.target}`)
   }
 
@@ -4132,7 +4247,7 @@ function renderGraph(opts: RenderGraphOpts = {}) {
   const edgeEls: EdgeEl[] = []
   const processedPairs = new Set<string>()
 
-  for (const edge of graph.edges) {
+  for (const edge of renderEdges) {
     const pairKey = [edge.source, edge.target].sort().join('↔')
     if (processedPairs.has(pairKey)) continue
     processedPairs.add(pairKey)
@@ -4143,6 +4258,7 @@ function renderGraph(opts: RenderGraphOpts = {}) {
     line.setAttribute('stroke', graphEdgeColor)
     line.setAttribute('stroke-width', graphEdgeWidth)
     line.setAttribute('stroke-opacity', graphEdgeOpacity)
+    if (showArrows.value) line.setAttribute('marker-end', 'url(#arrow-end)')
     line.setAttribute('stroke-linecap', 'round')
     if (showArrows.value) line.setAttribute('marker-end', 'url(#arrow-end)')
     line.style.transition = 'stroke 0.2s, stroke-width 0.2s, stroke-opacity 0.2s'
@@ -4154,11 +4270,12 @@ function renderGraph(opts: RenderGraphOpts = {}) {
   }
 
   // Create SVG elements for nodes
-  const nodeEls: { g: SVGGElement; circle: SVGCircleElement; text: SVGTextElement; activeRing: SVGCircleElement; node: GNode }[] = []
+  const nodeEls: GraphNodeElement[] = []
   for (const n of graphNodes) {
     const g = document.createElementNS('http://www.w3.org/2000/svg', 'g')
     g.style.cursor = 'pointer'
     g.setAttribute('data-graph-node', n.slug)
+    if (graphFocusedSlugs.has(n.slug)) g.classList.add('is-group-member')
 
     const r = nodeRadius(n)
 
@@ -4432,43 +4549,32 @@ function renderGraph(opts: RenderGraphOpts = {}) {
   const availableWidth = Math.max(160, width - (graphDrawerVisible.value ? 480 : Math.min(240, width * 0.25)))
   setupPanZoom(svg, rootG, previousViewport ?? initialGraphViewport(graphNodes, availableWidth, height, initialFocus))
 
+  applyGraphGroupClasses(rootG, nodeEls, edgeEls)
+
   // Links and repulsion determine the shape without a circular boundary.
   // Existing nodes stay still during incremental expansion, including pins.
   const retained = new Set(priorCoords.keys())
   let alpha = 1.0
   let frame = 0
+  const lastNodePositions = createGraphPositionWriter(nodeEls, edgeEls, nodeMap, nodeRadius)
+  const updateAnimatedPositions = (flush = false) => lastNodePositions.write(flush)
   function tick() {
     alpha *= 0.985
-    if (alpha < 0.02) { refreshGraphLabels(); graphAnimFrame = 0; return }
-    stepGraphLayout(graphNodes, graph.edges, layout.placements, alpha, retained)
-
-    // Update SVG positions
-    for (const { g, node } of nodeEls) {
-      g.setAttribute('transform', `translate(${node.x},${node.y})`)
+    if (alpha < 0.02) {
+      updateAnimatedPositions(true)
+      refreshGraphLabels()
+      graphAnimFrame = 0
+      return
     }
-    for (const e of edgeEls) {
-      const s = nodeMap.get(e.source)
-      const t = nodeMap.get(e.target)
-      if (s && t) {
-        setEdgePositions(e.line, s, t, nodeRadius)
-      }
-    }
+    stepGraphLayout(graphNodes, renderEdges, layout.placements, alpha, retained)
+    updateAnimatedPositions()
 
     if (++frame % 6 === 0) refreshGraphLabels()
     graphAnimFrame = requestAnimationFrame(tick)
   }
 
   // Initial positions before first paint
-  for (const { g, node } of nodeEls) {
-    g.setAttribute('transform', `translate(${node.x},${node.y})`)
-  }
-  for (const e of edgeEls) {
-    const s = nodeMap.get(e.source)
-    const t = nodeMap.get(e.target)
-    if (s && t) {
-      setEdgePositions(e.line, s, t, nodeRadius)
-    }
-  }
+  updateAnimatedPositions(true)
 
   // Store node and edge refs for search and arrow toggle
   graphNodeElsRef = nodeEls
@@ -4483,6 +4589,47 @@ function renderGraph(opts: RenderGraphOpts = {}) {
     applyHighlight(graphSelectedSlug.value, adjacency, nodeEls, edgeEls)
   }
   refreshGraphLabels()
+}
+
+// The slider is overview-only. Re-render in place so landmarks already on
+// screen keep their coordinates while the newly revealed pages join them.
+// Sync so a search that raises the level can center the node afterwards.
+watch(graphDetailLevel, () => {
+  if (graphMode.value !== 'overview') return
+  renderGraph({ preserveLayout: true })
+}, { flush: 'sync' })
+
+function createGraphPositionWriter(
+  nodeEls: { g: SVGGElement; node: GNode }[],
+  edgeEls: { line: SVGLineElement; source: string; target: string }[],
+  nodeMap: Map<string, GNode>,
+  nodeRadius: (n: GNode) => number,
+  minMove = 0.25,
+) {
+  const lastNodePositions = new Map<string, { x: number; y: number }>()
+  const minMoveSq = minMove * minMove
+  return {
+    write(flush = false) {
+      const moved = new Set<string>()
+      for (const { g, node } of nodeEls) {
+        const previous = lastNodePositions.get(node.slug)
+        const dx = previous ? node.x - previous.x : Infinity
+        const dy = previous ? node.y - previous.y : Infinity
+        if (flush || !previous || dx * dx + dy * dy >= minMoveSq) {
+          g.setAttribute('transform', `translate(${node.x},${node.y})`)
+          lastNodePositions.set(node.slug, { x: node.x, y: node.y })
+          moved.add(node.slug)
+        }
+      }
+      if (!moved.size) return
+      for (const e of edgeEls) {
+        if (!flush && !moved.has(e.source) && !moved.has(e.target)) continue
+        const s = nodeMap.get(e.source)
+        const t = nodeMap.get(e.target)
+        if (s && t) setEdgePositions(e.line, s, t, nodeRadius)
+      }
+    },
+  }
 }
 
 // Set edge line positions, shortened to stop at node circle boundary so arrows are visible
@@ -4510,7 +4657,7 @@ function setupDrag(
   g: SVGGElement, node: GNode,
   nodeMap: Map<string, GNode>,
   edgeEls: { line: SVGLineElement; source: string; target: string; bidir: boolean }[],
-  nodeEls: { g: SVGGElement; circle: SVGCircleElement; text: SVGTextElement; activeRing: SVGCircleElement; node: GNode }[],
+  nodeEls: GraphNodeElement[],
   nodeRadius: (n: GNode) => number,
 ) {
   let dragging = false
@@ -4799,66 +4946,116 @@ function setupPanZoom(svg: SVGSVGElement, rootG: SVGGElement, viewport?: { scale
 }
 
 // ─── Hover Highlight ───
+function applyGraphGroupClasses(
+  root: SVGGElement | null,
+  nodeEls: { g: SVGGElement; node: GNode }[],
+  edgeEls: { line: SVGLineElement; source: string; target: string }[],
+) {
+  const active = graphFocusedSlugs.size > 0
+  for (const { g, node } of nodeEls) g.classList.toggle('is-group-member', active && graphFocusedSlugs.has(node.slug))
+  for (const e of edgeEls) e.line.classList.toggle('is-group-edge', active && graphFocusedSlugs.has(e.source) && graphFocusedSlugs.has(e.target))
+  root?.classList.toggle('is-group-focused', active)
+  if (active) root?.classList.add('is-highlighting')
+  else root?.classList.remove('is-highlighting')
+}
+
 function applyHighlight(
   slug: string,
   adjacency: Map<string, Set<string>>,
-  nodeEls: { g: SVGGElement; circle: SVGCircleElement; text: SVGTextElement; activeRing: SVGCircleElement; node: GNode }[],
+  nodeEls: GraphNodeElement[],
   edgeEls: { line: SVGLineElement; source: string; target: string; bidir: boolean }[],
   hoverSlug?: string
 ) {
   refreshGraphLabels()
-  const neighbors = adjacency.get(slug) || new Set()
-  const hoverNeighbors = hoverSlug ? (adjacency.get(hoverSlug) || new Set()) : new Set()
+  const neighbors = adjacency.get(slug) || new Set<string>()
+  const hoverNeighbors: Set<string> = hoverSlug ? (adjacency.get(hoverSlug) || new Set<string>()) : new Set<string>()
+  const previous: GraphHighlightSnapshot | null = graphHighlightState
+  const next = new Map<string, GraphHighlightState>()
+  const nextRings = new Map<string, 'shown' | 'hidden'>()
+  const nextEdges = new Map<SVGLineElement, string>()
+  const addState = (id: string, nextState: GraphHighlightState) => next.set(id, nextState)
+
+  addState(slug, 'primary')
+  for (const neighbor of neighbors) addState(neighbor, 'neighbor')
+  if (hoverSlug) {
+    addState(hoverSlug, 'primary')
+    for (const neighbor of hoverNeighbors) addState(neighbor, 'neighbor')
+  }
 
   // Helper to get consistent radius
   const getRadius = (n: GNode) => graphNodeRadius(n.linkCount)
-
+  const desiredNodeState = (node: GNode) => next.get(node.slug) || 'dimmed'
+  const graphRoot = (edgeEls[0]?.line.parentElement?.parentElement
+    ?? nodeEls[0]?.g.parentElement?.parentElement) as SVGGElement | null
+  graphRoot?.classList.add('is-highlighting')
+  graphRoot?.classList.remove('is-group-focused')
+  const nodeElsBySlug = new Map<string, GraphNodeElement>(nodeEls.map(node => [node.node.slug, node]))
+  const contextSlugs = new Set<string>()
+  next.forEach((state, slug) => {
+    if (state !== 'dimmed') contextSlugs.add(slug)
+  })
+  if (previous) {
+    previous.nodes.forEach((state, slug) => {
+      if (state !== 'dimmed' && !contextSlugs.has(slug)) {
+        const element = nodeElsBySlug.get(slug)
+        if (element?.g.classList.contains('is-highlight-context')) element.g.classList.remove('is-highlight-context')
+      }
+    })
+  }
+  for (const slug of contextSlugs) {
+    const element = nodeElsBySlug.get(slug)
+    if (!element) continue
+    element.g.classList.add('is-highlight-context')
+  }
   for (const { g, circle, activeRing, node } of nodeEls) {
     const r = getRadius(node)
-    if (node.slug === slug) {
-      circle.setAttribute('r', String(r + 3))
-      circle.setAttribute('stroke-width', '2.5')
-      g.style.opacity = '1'
-    } else if (hoverSlug && node.slug === hoverSlug) {
-      circle.setAttribute('r', String(r + 3))
-      circle.setAttribute('stroke-width', '2.5')
-      g.style.opacity = '1'
-    } else if (neighbors.has(node.slug) || (hoverSlug && hoverNeighbors.has(node.slug))) {
+    const state = desiredNodeState(node)
+    next.set(node.slug, state)
+    if (state === 'primary') {
+      if (previous?.nodes.get(node.slug) !== 'primary') {
+        circle.setAttribute('r', String(r + 3))
+        circle.setAttribute('stroke-width', '2.5')
+      }
+    } else if (previous?.nodes.get(node.slug) === 'primary') {
       circle.setAttribute('r', String(r))
       circle.setAttribute('stroke-width', '1.5')
-      g.style.opacity = '1'
-    } else {
-      circle.setAttribute('r', String(r))
-      circle.setAttribute('stroke-width', '1.5')
-      g.style.opacity = '0.2'
     }
 
-    if (node.slug === graphSelectedSlug.value) {
-      activeRing.style.opacity = '1'
-    } else {
-      activeRing.style.opacity = '0'
-    }
+    const ringState = node.slug === graphSelectedSlug.value ? 'shown' : 'hidden'
+    nextRings.set(node.slug, ringState)
   }
+  if (previous) {
+    previous.rings.forEach((ringState, slug) => {
+      if (ringState === 'shown' && nextRings.get(slug) !== 'shown') nodeElsBySlug.get(slug)?.activeRing.style.setProperty('opacity', '0')
+    })
+  }
+  nextRings.forEach((ringState, slug) => {
+    const element = nodeElsBySlug.get(slug)
+    if (ringState === 'shown' && element && previous?.rings.get(slug) !== 'shown') {
+      element.activeRing.style.setProperty('opacity', '1')
+    }
+  })
+  const nodeMap = new Map(nodeEls.map(node => [node.node.slug, node.node]))
+  const hlColorBySlug = new Map(nodeEls.map(node => [node.node.slug, nodeColorMap[node.node.type] || '#0052d9']))
   for (const e of edgeEls) {
-    if (e.source === slug || e.target === slug || (hoverSlug && (e.source === hoverSlug || e.target === hoverSlug))) {
-      e.line.setAttribute('stroke-opacity', '0.85')
-      e.line.setAttribute('stroke-width', '1.5')
-
-      // Determine which node is driving the highlight color
-      const focusSlug = (hoverSlug && (e.source === hoverSlug || e.target === hoverSlug)) ? hoverSlug : slug
-      const hlColor = nodeColorMap[
-        nodeEls.find(n => n.node.slug === focusSlug)?.node.type || ''
-      ] || '#0052d9'
-
-      e.line.setAttribute('stroke', hlColor)
+    const sourceState = desiredNodeState(nodeMap.get(e.source)!)
+    const targetState = desiredNodeState(nodeMap.get(e.target)!)
+    const highlighted = sourceState !== 'dimmed' || targetState !== 'dimmed'
+    const driver = sourceState === 'primary' ? e.source : targetState === 'primary' ? e.target : ''
+    const edgeState = highlighted ? `hl:${driver}` : 'dimmed'
+    nextEdges.set(e.line, edgeState)
+    if (previous?.edges.get(e.line) === edgeState) continue
+    if (highlighted) {
+      if (!e.line.classList.contains('is-highlighted')) e.line.classList.add('is-highlighted')
+      e.line.style.setProperty('--graph-highlight-color', hlColorBySlug.get(driver) || '#0052d9')
       setEdgeMarkers(e, '-hl')
-    } else {
-      e.line.setAttribute('stroke', graphEdgeColor)
-      e.line.setAttribute('stroke-opacity', '0.08')
-      e.line.setAttribute('stroke-width', graphEdgeWidth)
+    } else if (previous?.edges.get(e.line)?.startsWith('hl:')) {
+      e.line.classList.remove('is-highlighted')
+      e.line.style.removeProperty('--graph-highlight-color')
       setEdgeMarkers(e)
     }
   }
+  graphHighlightState = { nodes: next, rings: nextRings, edges: nextEdges }
 }
 
 function setEdgeMarkers(e: { line: SVGLineElement; bidir: boolean }, suffix = '') {
@@ -4873,30 +5070,52 @@ function setEdgeMarkers(e: { line: SVGLineElement; bidir: boolean }, suffix = ''
 }
 
 function clearHighlight(
-  nodeEls: { g: SVGGElement; circle: SVGCircleElement; text: SVGTextElement; activeRing: SVGCircleElement; node: GNode }[],
+  nodeEls: GraphNodeElement[],
   edgeEls: { line: SVGLineElement; source: string; target: string; bidir: boolean }[],
 ) {
+  const nodeElsBySlug = new Map<string, GraphNodeElement>(nodeEls.map(node => [node.node.slug, node]))
   if (graphSelectedSlug.value) {
     applyHighlight(graphSelectedSlug.value, graphAdjacencyRef, nodeEls, edgeEls)
     return
   }
 
   refreshGraphLabels()
+  const previous: GraphHighlightSnapshot | null = graphHighlightState
+  const graphRoot = (edgeEls[0]?.line.parentElement?.parentElement
+    ?? nodeEls[0]?.g.parentElement?.parentElement) as SVGGElement | null
+  const shouldGroupFocus = graphFocusedSlugs.size > 0
+  if (graphGroupMembersDirty) {
+    applyGraphGroupClasses(graphRoot, nodeEls, edgeEls)
+    graphGroupMembersDirty = false
+  }
+  graphRoot?.classList.toggle('is-highlighting', shouldGroupFocus)
+  graphRoot?.classList.toggle('is-group-focused', shouldGroupFocus)
   const getRadius = (n: GNode) => graphNodeRadius(n.linkCount)
+  if (previous) {
+    previous.nodes.forEach((state, slug) => {
+      if (state === 'dimmed') return
+      const element = nodeElsBySlug.get(slug)
+      if (!element) return
+      element.g.classList.remove('is-highlight-context')
+      const r = String(getRadius(element.node))
+      element.circle.setAttribute('r', r)
+      element.circle.setAttribute('stroke-width', '1.5')
+    })
+  }
 
-  for (const { g, circle, activeRing, node } of nodeEls) {
-    circle.setAttribute('r', String(getRadius(node)))
-    circle.setAttribute('stroke-width', '1.5')
-    g.style.opacity = graphFocusedSlugs.size && !graphFocusedSlugs.has(node.slug) ? '0.12' : '1'
-    activeRing.style.opacity = '0'
+  if (previous) {
+    for (const [slug, ringState] of previous.rings) {
+      if (ringState !== 'shown') continue
+      nodeElsBySlug.get(slug)?.activeRing.style.setProperty('opacity', '0')
+    }
   }
   for (const e of edgeEls) {
-    e.line.setAttribute('stroke', graphEdgeColor)
-    e.line.setAttribute('stroke-width', graphEdgeWidth)
-    const outsideFocus = graphFocusedSlugs.size && (!graphFocusedSlugs.has(e.source) || !graphFocusedSlugs.has(e.target))
-    e.line.setAttribute('stroke-opacity', outsideFocus ? '0.05' : graphEdgeOpacity)
+    if (!previous?.edges.get(e.line)?.startsWith('hl:')) continue
+    e.line.classList.remove('is-highlighted')
+    e.line.style.removeProperty('--graph-highlight-color')
     setEdgeMarkers(e)
   }
+  graphHighlightState = null
 }
 
 // graphSearchOptions drives the search select dropdown. When the input is
@@ -4982,8 +5201,23 @@ let graphAdjacencyRef = new Map<string, Set<string>>()
 async function handleGraphSearchSelect(value: string) {
   if (!value) return
   // A search result must remain reachable even when its shelf was collapsed.
-  if (!showUnlinkedNodes.value && graphUnlinkedSlugs.value.has(value)) {
-    showUnlinkedNodes.value = true
+  const revealUnlinked = !showUnlinkedNodes.value && graphUnlinkedSlugs.value.has(value)
+  if (revealUnlinked) showUnlinkedNodes.value = true
+
+  if (graphMode.value === 'overview') {
+    // A loaded page outside the current level is drawn at the smallest level
+    // that contains it. Shelf pages are not in the spanning tree, so they
+    // use full detail. Raise the slider before centering.
+    const placements = graphDetailPlacements.value
+    const needed = placements.has(value)
+      ? graphDetailLevelForSlug(graphDetailClusters.value, placements, value)
+      : revealUnlinked ? GRAPH_DETAIL_MAX : null
+    if (needed !== null && needed > graphDetailLevel.value) {
+      graphDetailLevel.value = needed
+    } else if (revealUnlinked) {
+      renderGraph()
+    }
+  } else if (revealUnlinked) {
     renderGraph()
   }
 
@@ -5089,6 +5323,7 @@ watch(() => props.view, (v) => {
     nextTick(async () => {
       if (readerBodyRef.value && renderedContent.value) {
         await hydrateProtectedFileImages(readerBodyRef.value, kbFileAccess.value)
+        await renderWikiMermaid(readerBodyRef.value)
       }
     })
   }
@@ -6064,6 +6299,19 @@ onUnmounted(() => {
   font-size: var(--app-text-base);
   color: var(--td-text-color-primary);
 
+  :deep(pre.mermaid) {
+    margin: 12px 0;
+    padding: 12px;
+    background: transparent;
+    text-align: center;
+    overflow-x: auto;
+
+    svg {
+      max-width: 100%;
+      height: auto;
+    }
+  }
+
   :deep(h1) {
     font-size: var(--app-text-4xl);
     margin: 28px 0 16px;
@@ -6480,6 +6728,42 @@ span.graph-focus-name {
   marker-end: none;
 }
 
+.wiki-graph-canvas :deep(.graph-root.is-highlighting > g > g[data-graph-node]) {
+  opacity: 0.2;
+
+  &.is-highlight-context {
+    opacity: 1;
+  }
+}
+
+.wiki-graph-canvas :deep(.graph-root.is-group-focused > g > g[data-graph-node]) {
+  opacity: 1;
+
+  &:not(.is-group-member) {
+    opacity: 0.12;
+  }
+}
+
+.wiki-graph-canvas :deep(.graph-root.is-group-focused line) {
+  stroke-opacity: 0.05;
+
+  &.is-group-edge {
+    stroke-opacity: var(--graph-edge-opacity, 0.42);
+  }
+}
+
+.wiki-graph-canvas :deep(.graph-root.is-highlighting line) {
+  stroke: var(--graph-edge-color);
+  stroke-width: var(--graph-edge-width);
+  stroke-opacity: 0.08;
+
+  &.is-highlighted {
+    stroke: var(--graph-highlight-color, #0052d9);
+    stroke-width: 1.5;
+    stroke-opacity: 0.85;
+  }
+}
+
 .wiki-graph-canvas :deep(.graph-cluster-caption) {
   cursor: zoom-in;
   outline: none;
@@ -6685,6 +6969,9 @@ span.graph-focus-name {
   position: absolute;
   top: 16px;
   right: 16px;
+  width: 256px;
+  max-width: calc(100% - 32px);
+  box-sizing: border-box;
   background: var(--td-bg-color-container);
   border: 1px solid var(--td-component-stroke);
   border-radius: var(--app-radius-sm);
@@ -6762,6 +7049,48 @@ span.graph-focus-name {
   gap: 8px;
 }
 
+.legend-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+
+  .legend-detail-label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: var(--app-text-xs);
+    line-height: 14px;
+    color: var(--td-text-color-secondary);
+  }
+
+  .legend-detail-value {
+    color: var(--td-text-color-primary);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .legend-detail-hint {
+    font-size: var(--app-text-xs);
+    line-height: 16px;
+    color: var(--td-text-color-placeholder);
+  }
+
+  :deep(.t-slider) {
+    width: 100%;
+  }
+
+  :deep(.t-slider__container) {
+    margin-bottom: 24px;
+  }
+
+  :deep(.t-slider__mark-text) {
+    font-size: var(--app-text-xs);
+    color: var(--td-text-color-secondary);
+  }
+}
+
 .legend-action {
   display: flex;
   align-items: center;
@@ -6802,7 +7131,7 @@ span.graph-focus-name {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  max-width: 240px;
+  max-width: 100%;
   padding-top: 8px;
   border-top: 1px dashed var(--td-component-stroke);
   user-select: none;
@@ -6837,6 +7166,7 @@ span.graph-focus-name {
     font-size: var(--app-text-xs);
     line-height: 14px;
     color: var(--td-text-color-secondary);
+    overflow-wrap: anywhere;
   }
 }
 

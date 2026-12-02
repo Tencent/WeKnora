@@ -291,7 +291,7 @@ const {
   sessionSig: sessionSigRef,
   visitorId: visitorIdRef,
   channelId: props.channelId,
-  token: props.token,
+  token: toRef(props, 'token'),
   agentId: props.agentId,
   kbIds: props.kbIds,
   allowWebSearch: props.allowWebSearch,
@@ -299,9 +299,7 @@ const {
   hostContext: hostContextRef,
   onMessagesChange: (has) => emit('messages-state', has),
   onSessionTitle: (title) => {
-    if (props.useSessionHeaderTitle) {
-      emit('session-title', title)
-    }
+    emit('session-title', title)
   },
   onTurnComplete: (message) => { void loadFollowUpSuggestions(message, true) },
   onMessagesLoaded: loadPersistedFollowUps,

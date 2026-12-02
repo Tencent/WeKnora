@@ -140,6 +140,15 @@
                   :canceled="event.canceled" :abandoned="event.abandoned" v-bind="embedAuthProps" />
               </div>
 
+              <div v-else-if="event.type === 'agent_prompt_required' && event.kind === 'secure_form'" class="tool-event">
+                <SecureFormCard :pending-id="event.pending_id" :request="event.request"
+                  :timeout-seconds="event.timeout_seconds" :hot-wait-seconds="event.hot_wait_seconds"
+                  :suspendable="event.suspendable" :suspended="event.suspended" :expires-at="event.expires_at"
+                  :requested-at="event.requested_at" :resolved="event.resolved" :answered="event.answered"
+                  :resolve-reason="event.resolve_reason" :timed-out="event.timed_out"
+                  :canceled="event.canceled" :abandoned="event.abandoned" />
+              </div>
+
               <!-- MCP OAuth in-conversation authorization prompt -->
               <div v-else-if="event.type === 'mcp_oauth_required'" class="tool-event">
                 <McpOAuthCard :pending-id="event.pending_id" :service-id="event.service_id || ''"
@@ -151,7 +160,9 @@
               </div>
 
               <div v-else-if="showInlineHostApproval(event)" class="tool-event">
-                <HostApprovalCard :pending-id="event.pending_id"
+                <HostReviewRecord v-if="isModelReview(event)" :host="event.host"
+                  :resolved="event.resolved" :approved="event.approved" :resolve-reason="event.resolve_reason" />
+                <HostApprovalCard v-else :pending-id="event.pending_id"
                   :host="event.host || { reason: event.kind === 'host_command' ? 'delete' : '' }"
                   :timeout-seconds="event.timeout_seconds" :requested-at="event.requested_at"
                   :resolved="event.resolved" :approved="event.approved"
@@ -434,6 +445,15 @@
                 :canceled="event.canceled" :abandoned="event.abandoned" v-bind="embedAuthProps" />
             </div>
 
+            <div v-else-if="event.type === 'agent_prompt_required' && event.kind === 'secure_form'" class="tool-event">
+              <SecureFormCard :pending-id="event.pending_id" :request="event.request"
+                :timeout-seconds="event.timeout_seconds" :hot-wait-seconds="event.hot_wait_seconds"
+                :suspendable="event.suspendable" :suspended="event.suspended" :expires-at="event.expires_at"
+                :requested-at="event.requested_at" :resolved="event.resolved" :answered="event.answered"
+                :resolve-reason="event.resolve_reason" :timed-out="event.timed_out"
+                :canceled="event.canceled" :abandoned="event.abandoned" />
+            </div>
+
             <!-- MCP OAuth in-conversation authorization prompt -->
             <div v-else-if="event.type === 'mcp_oauth_required'" class="tool-event">
               <McpOAuthCard :pending-id="event.pending_id" :service-id="event.service_id || ''"
@@ -444,7 +464,9 @@
             </div>
 
             <div v-else-if="showInlineHostApproval(event)" class="tool-event">
-              <HostApprovalCard :pending-id="event.pending_id"
+              <HostReviewRecord v-if="isModelReview(event)" :host="event.host"
+                :resolved="event.resolved" :approved="event.approved" :resolve-reason="event.resolve_reason" />
+              <HostApprovalCard v-else :pending-id="event.pending_id"
                 :host="event.host || { reason: event.kind === 'host_command' ? 'delete' : '' }"
                 :timeout-seconds="event.timeout_seconds" :requested-at="event.requested_at"
                 :resolved="event.resolved" :approved="event.approved"
@@ -786,10 +808,12 @@ import OpenPageCard from './OpenPageCard.vue';
 import PageEditCard from './PageEditCard.vue';
 import { isAssistantPageLink } from '@/utils/assistantPageLink';
 import AskUserCard from './AskUserCard.vue';
+import SecureFormCard from './SecureFormCard.vue';
 import ChatActionIcon from '@/components/ChatActionIcon.vue';
 import ChatTimelineIcon from '@/components/ChatTimelineIcon.vue';
 import HostApprovalCard from './HostApprovalCard.vue';
-import { isHostApprovalEvent } from './hostApproval';
+import HostReviewRecord from './HostReviewRecord.vue';
+import { isHostApprovalEvent, isModelReview } from './hostApproval';
 import ChatRequestInfoButton from '@/components/ChatRequestInfoButton.vue';
 import ChatCitationFloat from '@/components/ChatCitationFloat.vue';
 import picturePreview from '@/components/picture-preview.vue';
@@ -828,7 +852,7 @@ import { unwrapFinalAnswerWrappers, thinkingEqualsAnswer } from '@/utils/finalAn
 import { getAgentToolIconName } from '@/utils/agent-tool-icons';
 import { getMcpToolDisplayType, getMcpToolTitle, mcpToolResultOutput } from '@/utils/mcpToolDisplay';
 import { getCatalogToolDisplayType, getCatalogToolTitle } from '@/utils/catalogToolDisplay';
-import { getQueryText, getWikiPageText } from '@/utils/agent-tool-display';
+import { countSearchResultFiles, getQueryText, getWikiPageText } from '@/utils/agent-tool-display';
 import {
   formatToolTitleWithDetail,
   getEventSkillName,
@@ -913,6 +937,8 @@ const TOOL_NAME_KEYS: Record<string, string> = {
   wiki_update_issue: 'agentEditor.tools.wikiUpdateIssue',
   todo_write: 'agentStream.tools.todoWrite',
   ask_user: 'agentStream.tools.askUser',
+  request_secure_form: 'agentStream.tools.requestSecureForm',
+  browser_fill_secret: 'agentStream.tools.browserFillSecret',
   knowledge_graph_extract: 'agentStream.tools.knowledgeGraphExtract',
   thinking: 'agentStream.tools.thinking',
   attachment_parsing: 'agentStream.tools.attachmentParsing',
@@ -1040,6 +1066,7 @@ const wikiDrawerVisible = ref(false);
 const wikiDrawerPage = ref<WikiPage | null>(null);
 const wikiDrawerBodyRef = ref<HTMLElement | null>(null);
 const currentWikiKbId = ref<string>('');
+let wikiDrawerRequestId = 0;
 
 function getTypeTheme(type: string): string {
   const map: Record<string, string> = {
@@ -1083,21 +1110,36 @@ const wikiDrawerContent = computed(() => {
   return sanitizeMarkdownHTML(wrapChatMarkdownTables(html));
 });
 
-watch(wikiDrawerContent, async () => {
-  await nextTick();
-  if (wikiDrawerBodyRef.value) {
-    await hydrateProtectedFileImages(wikiDrawerBodyRef.value, protectedFileAccess.value);
-  }
-});
+const resolveWikiDrawerFileAccess = (): ProtectedFileAccessContext | undefined => {
+  const kbId = currentWikiKbId.value.trim();
+  if (kbId) return { mode: 'knowledgeBase', kbId };
+  return protectedFileAccess.value;
+};
+
+watch(
+  [wikiDrawerVisible, wikiDrawerContent, wikiDrawerBodyRef, currentWikiKbId],
+  async ([visible]) => {
+    if (!visible) return;
+    await nextTick();
+    if (wikiDrawerBodyRef.value) {
+      await hydrateProtectedFileImages(wikiDrawerBodyRef.value, resolveWikiDrawerFileAccess());
+    }
+  },
+  { flush: 'post' },
+);
 
 const openWikiDrawer = async (kbId: string, slug: string) => {
   if (!kbId || !slug) return;
+  const requestId = ++wikiDrawerRequestId;
   try {
-    currentWikiKbId.value = kbId;
     const res = await getWikiPage(kbId, slug);
-    wikiDrawerPage.value = (res as any).data || res as any;
+    if (requestId !== wikiDrawerRequestId) return;
+    const page = (res as any).data || (res as any);
+    currentWikiKbId.value = String(page?.knowledge_base_id || kbId).trim();
+    wikiDrawerPage.value = page;
     wikiDrawerVisible.value = true;
   } catch (e) {
+    if (requestId !== wikiDrawerRequestId) return;
     console.error(`Failed to load page ${slug}:`, e);
     MessagePlugin.warning(t('agentStream.citation.loadFailed'));
   }
@@ -1225,7 +1267,7 @@ const emit = defineEmits<{
 
 const canFork = computed(() => props.canFork === true && !props.embeddedMode)
 const canRewind = computed(() => props.canRewind === true && !props.embeddedMode)
-const forkTooltip = '从这条回答继续分叉'
+const forkTooltip = computed(() => t('chat.branchFromReply'))
 const rewindTooltip = computed(() => t('chat.rewind.tooltip'))
 const emitFork = () => {
   const messageId = persistedAssistantId(props.session) || String(props.session?.id || '')
@@ -1250,10 +1292,10 @@ const embedAuthProps = computed(() => ({
 const approvalEvent = (event: { type?: string; kind?: string; host?: unknown; resolved?: boolean }) =>
   event?.type === 'tool_approval_required';
 
-// Pending host cards sit above the composer. A resolved approval stays in the
-// timeline so the turn still shows what was allowed or refused.
-const showInlineHostApproval = (event: { type?: string; kind?: string; host?: unknown; resolved?: boolean }) =>
-  approvalEvent(event) && isHostApprovalEvent(event) && !!event.resolved;
+// Pending host cards sit above the composer. A resolved approval, and every
+// model review (pending or not), stays in the timeline.
+const showInlineHostApproval = (event: { type?: string; kind?: string; host?: any; resolved?: boolean }) =>
+  approvalEvent(event) && isHostApprovalEvent(event) && (!!event.resolved || isModelReview(event));
 
 const showInlineToolApproval = (event: { type?: string; kind?: string; host?: unknown; resolved?: boolean }) => {
   if (!approvalEvent(event) || isHostApprovalEvent(event)) return false;
@@ -1709,6 +1751,14 @@ const hasCollaborationTasks = computed(() => !props.ragMode && collaborationTask
 
 // Expanded events tracking (for tool calls and thinking events)
 const expandedEvents = ref<Set<string>>(new Set());
+
+// Defined here, before any computed that can run during setup: an initial
+// non-empty event stream makes the immediate watcher evaluate
+// canAttachReasoning, which reads this function. As a const declared below it,
+// it would be in its temporal dead zone and crash the whole timeline render.
+const isEventExpanded = (eventId: string): boolean => {
+  return expandedEvents.value.has(eventId);
+};
 
 // Track IDs of thinking events that are currently "active" (latest, not yet followed by non-thinking)
 const activeThinkingIds = ref<Set<string>>(new Set());
@@ -2509,10 +2559,6 @@ const handleActionCardClick = (event: any) => {
   openToolReferences(event);
 };
 
-const isEventExpanded = (eventId: string): boolean => {
-  return expandedEvents.value.has(eventId);
-};
-
 const isReferenceDrawerTool = (toolName?: string | null): boolean =>
   isMcpTool(toolName) ||
   WIKI_EDIT_TOOL_NAMES.has(String(toolName || '')) ||
@@ -3112,11 +3158,11 @@ const getSearchResultsSummary = (event: any): string => {
   const count = Number(toolData.results?.length ?? toolData.count ?? 0) || 0;
   if (count === 0) return t('agentStream.search.noResults');
 
-  // Build summary text
+  // Build summary text. kb_counts is keyed by knowledge base, not by file.
   let summary = '';
-  const kbCount = toolData.kb_counts ? Object.keys(toolData.kb_counts).length : 0;
-  if (kbCount > 0) {
-    summary = t('agentStream.search.foundResultsFromFiles', { count: `<strong>${count}</strong>`, files: `<strong>${kbCount}</strong>` });
+  const fileCount = countSearchResultFiles(toolData.results);
+  if (fileCount > 0) {
+    summary = t('agentStream.search.foundResultsFromFiles', { count: `<strong>${count}</strong>`, files: `<strong>${fileCount}</strong>` });
   } else {
     summary = t('agentStream.search.foundResults', { count: `<strong>${count}</strong>` });
   }
@@ -3650,8 +3696,11 @@ const handleAddToKnowledge = (answerEvent: any) => {
 
   &.markdown-content {
     // Compact thinking-panel Markdown is intentionally not the chat answer body.
-    // Answer Markdown typography belongs to chat-markdown.less.
+    // Answer Markdown typography belongs to chat-markdown.less. Images still need
+    // the shared size caps: thinking renders model-authored Markdown through the
+    // same pipeline, and a native-size <img> would blow out the step panel.
     .chat-citation-pills();
+    .chat-markdown-images();
   }
 }
 
@@ -4268,6 +4317,9 @@ const handleAddToKnowledge = (answerEvent: any) => {
     line-height: 1.6;
     overflow-wrap: anywhere;
     user-select: text;
+    // Same rationale as .thinking-detail-content: bare <img> from model
+    // Markdown must not escape the inline reasoning row.
+    .chat-markdown-images();
 
     :deep(.thinking-inline-markdown > :first-child) {
       margin-top: 0;

@@ -12,6 +12,7 @@ import textract
 from docreader.config import CONFIG
 from docreader.models.document import Document
 from docreader.parser.docx2_parser import Docx2Parser
+from docreader.parser.docx_merge import fill_vertical_merged_cells_docx
 from docreader.utils.tempfile import TempDirContext, TempFileContext
 
 logger = logging.getLogger(__name__)
@@ -189,8 +190,11 @@ class DocParser(Docx2Parser):
             # self._parse_with_textract,
         ]
 
-        # Save byte content as a temporary file
-        with TempFileContext(content, ".doc") as temp_file_path:
+        # Save byte content as a temporary file, preserving .wps so LibreOffice
+        # can match both MS Word 97-2003 (Kingsoft WPS) and libwps filters.
+        ft = (self.file_type or "doc").lower().lstrip(".")
+        suffix = ".wps" if ft == "wps" else ".doc"
+        with TempFileContext(content, suffix) as temp_file_path:
             for handle in handle_chain:
                 try:
                     document = handle(temp_file_path)
@@ -201,6 +205,13 @@ class DocParser(Docx2Parser):
 
             return Document(content="")
 
+    def convert_bytes_to_docx(self, content: bytes) -> Optional[bytes]:
+        """Convert legacy DOC/WPS bytes to DOCX via LibreOffice."""
+        ft = (self.file_type or "doc").lower().lstrip(".")
+        suffix = ".wps" if ft == "wps" else ".doc"
+        with TempFileContext(content, suffix) as temp_file_path:
+            return self._try_convert_doc_to_docx(temp_file_path)
+
     def _parse_with_docx(self, temp_file_path: str) -> Document:
         logger.info("Multimodal enabled, attempting to extract images from DOC")
 
@@ -208,6 +219,9 @@ class DocParser(Docx2Parser):
         if not docx_content:
             raise RuntimeError("Failed to convert DOC to DOCX")
 
+        # The child parsers retain the DOC type, so their DOCX-only merge
+        # preprocessing does not run for these converted bytes.
+        docx_content = fill_vertical_merged_cells_docx(docx_content)
         logger.info("Successfully converted DOC to DOCX, using DocxParser")
         # Use existing DocxParser to parse the converted docx
         document = super(Docx2Parser, self).parse_into_text(docx_content)

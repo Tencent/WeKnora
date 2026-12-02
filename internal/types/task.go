@@ -82,7 +82,7 @@ var queueDefinitions = []QueueDefinition{
 	{Name: QueueSync, Pool: WorkerPoolMaintenance, Weight: 2, TaskTypes: []string{TypeDataSourceSync}},
 	{Name: QueueMaintenance, Pool: WorkerPoolMaintenance, Weight: 1, TaskTypes: []string{
 		TypeFAQImport, TypeKBClone, TypeIndexDelete, TypeKBDelete,
-		TypeKnowledgeListDelete, TypeKnowledgeListReparse, TypeKnowledgeMove,
+		TypeKnowledgeListDelete, TypeKnowledgeListReparse, TypeKnowledgeListReembed, TypeKnowledgeMove,
 	}},
 	{Name: QueueWiki, Pool: WorkerPoolWiki, Weight: 1, TaskTypes: []string{TypeWikiIngest, TypeWikiFinalize}},
 }
@@ -242,6 +242,7 @@ const (
 	TypeKBDelete                 = "kb:delete"                  // 知识库删除任务
 	TypeKnowledgeListDelete      = "knowledge:list_delete"      // 批量删除知识任务
 	TypeKnowledgeListReparse     = "knowledge:list_reparse"     // 批量重解析知识任务
+	TypeKnowledgeListReembed     = "knowledge:list_reembed"     // re-embed stored chunks of a knowledge list
 	TypeKnowledgeMove            = "knowledge:move"             // 知识移动任务
 	TypeDataTableSummary         = "datatable:summary"          // 表格摘要任务
 	TypeImageMultimodal          = "image:multimodal"           // 图片多模态处理任务（OCR + VLM Caption）
@@ -408,6 +409,7 @@ type KBClonePayload struct {
 	SourceID  string        `json:"source_id"`
 	TargetID  string        `json:"target_id"`
 	Initiator TaskInitiator `json:"initiator,omitempty"`
+	Language  string        `json:"language,omitempty"`
 	// New clone destinations are reserved by the server at admission and
 	// created by the worker once. Retries retain both ID and creator.
 	CreateTarget bool   `json:"create_target,omitempty"`
@@ -449,6 +451,7 @@ type KnowledgeListDeletePayload struct {
 	KnowledgeIDs    []string      `json:"knowledge_ids"`
 	Initiator       TaskInitiator `json:"initiator,omitempty"`
 	KnowledgeBaseID string        `json:"knowledge_base_id,omitempty"`
+	Language        string        `json:"language,omitempty"`
 }
 
 // KnowledgeListReparsePayload represents the batch knowledge reparse task payload
@@ -459,7 +462,29 @@ type KnowledgeListReparsePayload struct {
 	KnowledgeIDs    []string                   `json:"knowledge_ids"`
 	ProcessConfig   *KnowledgeProcessOverrides `json:"process_config,omitempty"`
 	Initiator       TaskInitiator              `json:"initiator,omitempty"`
+	Language        string                     `json:"language,omitempty"`
 }
+
+// KnowledgeListReembedPayload is the payload of TypeKnowledgeListReembed. It
+// is a separate task type rather than a mode of the reparse task so that a
+// worker that predates it cannot pick it up and run a full reparse instead.
+type KnowledgeListReembedPayload struct {
+	TracingContext
+	KnowledgeBaseID string        `json:"knowledge_base_id"`
+	TenantID        uint64        `json:"tenant_id"`
+	KnowledgeIDs    []string      `json:"knowledge_ids"`
+	Initiator       TaskInitiator `json:"initiator,omitempty"`
+}
+
+// Modes of POST /knowledge-bases/{id}/rebuild-index.
+const (
+	// RebuildIndexModeReparse re-parses every document, producing chunks,
+	// generated questions, summaries, OCR text and captions again. Default.
+	RebuildIndexModeReparse = "reparse"
+	// RebuildIndexModeReembed rebuilds the index entries from the chunks and
+	// generated questions already stored, calling only the embedding model.
+	RebuildIndexModeReembed = "reembed"
+)
 
 // KnowledgeMovePayload represents the knowledge move task payload
 type KnowledgeMovePayload struct {
@@ -471,6 +496,7 @@ type KnowledgeMovePayload struct {
 	TargetKBID   string        `json:"target_kb_id"`
 	Mode         string        `json:"mode"` // "reuse_vectors" or "reparse"
 	Initiator    TaskInitiator `json:"initiator,omitempty"`
+	Language     string        `json:"language,omitempty"`
 }
 
 // KnowledgeMoveProgress represents the progress of a knowledge move task
@@ -499,6 +525,7 @@ type ManualProcessPayload struct {
 	KnowledgeBaseID string `json:"knowledge_base_id"`
 	Content         string `json:"content"`      // cleaned markdown content
 	NeedCleanup     bool   `json:"need_cleanup"` // true for update, false for create
+	Language        string `json:"language,omitempty"`
 }
 
 // ImageMultimodalPayload represents the image multimodal processing task payload.
@@ -510,6 +537,9 @@ type ImageMultimodalPayload struct {
 	ChunkID         string `json:"chunk_id"`         // parent text chunk
 	ImageURL        string `json:"image_url"`        // provider:// URL (e.g. local://..., minio://...)
 	ImageLocalPath  string `json:"image_local_path"` // deprecated: kept for backward compat with in-flight tasks
+	// CounterBatch identifies the fan-out that owns the pending image counter.
+	// Empty retains compatibility with tasks queued before batch fencing.
+	CounterBatch string `json:"counter_batch,omitempty"`
 	// ImagePipelineParams carries the tunables of the pipeline this task runs,
 	// resolved from the knowledge base at enqueue time. They are deliberately
 	// not payload fields of their own: two pipelines may each define a field

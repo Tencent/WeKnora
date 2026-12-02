@@ -125,7 +125,8 @@ func TestOllamaChatStreamLiveConsumerKeepsEvents(t *testing.T) {
 		case "/api/chat":
 			_, _ = fmt.Fprintln(w, `{"message":{"thinking":"plan"}}`)
 			_, _ = fmt.Fprintln(w, `{"message":{"content":"answer"}}`)
-			_, _ = fmt.Fprintln(w, `{"message":{"tool_calls":[{"function":{"index":2,"name":"thinking",`+
+			_, _ = fmt.Fprintln(w, `{"message":{"tool_calls":[{"id":"call_thinking",`+
+				`"function":{"index":2,"name":"thinking",`+
 				`"arguments":{"thought":"inspect"}}}]}}`)
 			_, _ = fmt.Fprintln(w, `{"message":{},"done":true,"done_reason":"length",`+
 				`"prompt_eval_count":3,"eval_count":5}`)
@@ -167,16 +168,20 @@ func TestOllamaChatStreamLiveConsumerKeepsEvents(t *testing.T) {
 		t.Fatalf("thinking handoff changed: %+v", chunks[:3])
 	}
 	if len(chunks[3].ToolCalls) != 1 ||
-		chunks[3].ToolCalls[0].Function.Name != "thinking" || chunks[3].ToolCalls[0].ID != "2" {
+		chunks[3].ToolCalls[0].Function.Name != "thinking" || chunks[3].ToolCalls[0].ID != "call_thinking" {
 		t.Fatalf("tool call changed: %+v", chunks[3])
 	}
 	if chunks[4].Content != "inspect" || chunks[4].Data["source"] != "thinking_tool" ||
-		chunks[4].Data["tool_call_id"] != "2" {
+		chunks[4].Data["tool_call_id"] != "call_thinking" {
 		t.Fatalf("thinking tool changed: %+v", chunks[4])
 	}
 	final := chunks[5]
 	if !final.Done || final.FinishReason != "length" || final.Usage == nil ||
 		final.Usage.PromptTokens != 3 || final.Usage.CompletionTokens != 5 || final.Usage.TotalTokens != 8 {
 		t.Fatalf("completion changed: %+v", final)
+	}
+	if len(final.ToolCalls) != 1 || final.ToolCalls[0].ID != "call_thinking" ||
+		final.ToolCalls[0].Function.Name != "thinking" {
+		t.Fatalf("final tool-call snapshot changed: %+v", final.ToolCalls)
 	}
 }
