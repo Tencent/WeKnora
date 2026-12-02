@@ -193,6 +193,9 @@ func (s *sessionService) KnowledgeQA(
 	hasKB := types.HasKnowledgeRetrievalScope(searchTargets, knowledgeBaseIDs, knowledgeIDs)
 	needsRAG := hasKB || webSearchEnabled
 	hasHistory := chatManage.MaxRounds > 0
+	if needsRAG {
+		chatManage.RerankModelID = s.resolveKnowledgeQARerankModel(ctx, chatManage.RerankModelID)
+	}
 
 	var pipeline []types.EventType
 	if !needsRAG {

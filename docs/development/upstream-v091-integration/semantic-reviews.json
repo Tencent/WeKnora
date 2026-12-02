@@ -2,14 +2,16 @@
   "schema_version": 1,
   "commits": {
     "070ebae4fe235c6a22a52694267de7e116985e93": {
-      "decision": "PARTIAL",
-      "reviewed_local_sha": "6c3f3aa6ff31a64cae5aad3bc2b47e35e27bbeb9",
+      "decision": "BETTER_LOCAL",
+      "reviewed_local_sha": "b7fe1019fd9a71e3f9449dbc4a7d99e478ca3ab5",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "local_blobs": {
-        "internal/application/service/wiki_page.go": "35cc1886d1530f3812c0d82773ce36371b001ebd",
-        "internal/application/service/wiki_snapshot.go": "f03e4f70b534e46043a7ef48ad590cef007bf43b",
+        "internal/application/service/wiki_page.go": "f418969d380ed176511fd65ce85b3bb9cd0ceb04",
+        "internal/application/service/wiki_snapshot.go": "8acda59ab1554fd5d7f3080ff7e237db7656c988",
         "internal/application/repository/wiki_backlinks.go": "bd54e019a96329aedf19fa79f52bb565ae0559b9",
-        "internal/application/repository/wiki_page.go": "8113559786ca8511ffa9a689bd61553393e7fb0c"
+        "internal/application/repository/wiki_page.go": "8113559786ca8511ffa9a689bd61553393e7fb0c",
+        "internal/application/repository/wiki_links.go": "bcf42014b79c48fdc11005c21a94c7165c1ddfca",
+        "internal/application/service/wiki_rebuild_links_test.go": "8c61ab8ea36c8f7a89b35fe267a9466e846cd64e"
       },
       "reviewed_upstream_paths": [
         "internal/application/repository/wiki_page.go",
@@ -20,16 +22,16 @@
         "internal/types/interfaces/wiki_page.go"
       ],
       "evidence_document": "11-wiki-semantic-review.md",
-      "difference": "Merged local PR #338 now uses set-difference deletion and atomic idempotent add for retained-edge repair in UpdatePage and UpdateAutoLinkedContent. Local proof-sealed row-lock store is retained. RebuildLinks still writes every page via broad UpdateMeta and logs/swallow errors; upstream final uses unchanged-set skipping, snapshot-aware narrow UpdateLinks and joined failure reporting. The overall upstream feature remains PARTIAL.",
-      "dependency_review": "Preserve local ReadETag/ReadBodyETag and BeginWikiMCPGeneration proof/seal. Do not copy upstream direct SQL writes or broaden repository interface. Compared complete six-file upstream commit and final v0.9.1.",
-      "risk": "RebuildLinks remains incomplete; metadata snapshots and source mutation sealing must not be bypassed. No migration, queue reset, model calls or content rebuild.",
-      "validation": "CI_PASS_AND_REAL_POSTGRES_REGRESSION;BUSINESS_WIKI_ACCEPTANCE_NOT_RUN;PRODUCTION_NOT_RUN",
+      "difference": "Merged local #338 and #344 complete incremental set-difference backlinks and safe RebuildLinks. Unchanged graph sets are skipped; only links/timestamp are updated through guarded proof-sealed snapshot writes. Strict target ETag plus canonical incoming-source identity/body/version/status checks reject stale graphs including concurrent creation of previously missing source pages. Failures are joined and returned while healthy pages continue. No broad UpdateMeta fallback.",
+      "dependency_review": "Re-read final upstream six-file implementation/test chain and current local service snapshot/store/test paths after #344. Preserve generation proof, source hooks, row lock, history/recovery and sealing. Sources are verified in batches of 32 under the target write fence; no model inference, migration or queue reset.",
+      "risk": "Graph rebuild uses ListAll and independent guarded page transactions, not globally atomic topology or bounded background task admission. Caller retries conflicts; LLM batch retry/table protection/manual Wiki remain separate incomplete features. Business and production acceptance NOT_RUN.",
+      "validation": "MERGED_CI_PASS;REAL_POSTGRES_SQLITE_PROVENANCE_RECOVERY_RACE_PASS;BUSINESS_WIKI_NOT_RUN;PRODUCTION_NOT_RUN",
       "validation_evidence": [
         "evidence/pr-338-acceptance.json",
-        "https://github.com/suoak/WeKnora/pull/338"
+        "evidence/pr-344-acceptance.json"
       ],
-      "local_pr": 338,
-      "local_merge_sha": "704b7ced521f7f325caace61c718e58eff464961"
+      "local_pr": 344,
+      "local_merge_sha": "b7fe1019fd9a71e3f9449dbc4a7d99e478ca3ab5"
     },
     "e7aaf8ae02608d1d9e0f84aa864106a5f1ae78a3": {
       "decision": "ALREADY_PRESENT",
@@ -788,6 +790,211 @@
       ],
       "local_pr": 341,
       "local_merge_sha": "47dab72f4d98fcb1e0259a6738d69a11ff888d44"
+    },
+    "9110cb2da17000e9f8fcc90dadb59bce3e31392d": {
+      "decision": "DEFER",
+      "reviewed_local_sha": "82a778c619bb5dee4fd3063935934dc2929a0bef",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/application/repository/retriever/postgres/repository.go": "015ac5d24be3bd6b29ae0156dfcdee6529f79b5c"
+      },
+      "reviewed_upstream_paths": [
+        "internal/application/repository/retriever/postgres/keyword_score_integration_test.go",
+        "internal/application/repository/retriever/postgres/keyword_score_test.go",
+        "internal/application/repository/retriever/postgres/repository.go",
+        "website-docs/03-features/05-retrieval-engines.md"
+      ],
+      "upstream_pr": 4502,
+      "evidence_document": "20-retrieval-narrow-semantic-review.md",
+      "difference": "Upstream probes pg_catalog for allowlisted paradedb.score or pgsearch.score signatures and caches successful detection per repository. Local still uses paradedb.score in both ordinary SELECT and the authorization-preserving MATERIALIZED lexical relation. Existing production/test extension is ParadeDB 0.22.2; no PolarDB deployment was identified. Defer alternate-schema support, not an assertion that it is already implemented.",
+      "dependency_review": "Any later adaptation must update BOTH scoring expressions, preserve authorization before LIMIT and prove vector-only access does not require keyword catalog detection. Upstream mock tests and rolled-back actual PostgreSQL catalog fixtures inspected. Do not copy upstream unguarded query over local access predicates.",
+      "risk": "Narrow source review only. Missing subpaths are explicit; no live business A/B, production acceptance or full upstream feature completion is implied.",
+      "validation": "LOCAL_SUPPORT_ABSENT;PARADEDB_EXISTING_REGRESSION_PASS;POLARDB_NOT_RUN",
+      "validation_evidence": [
+        "evidence/test-host-47dab72f4d98-engine.json"
+      ]
+    },
+    "0419d0f92068d11b6be59308f2396f0202c8fe0f": {
+      "decision": "PARTIAL",
+      "reviewed_local_sha": "82a778c619bb5dee4fd3063935934dc2929a0bef",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/application/service/retriever/keywords_vector_hybrid_indexer.go": "3b9f954bdca27c884a9fee89dd0ed1d8f4c4d9c4",
+        "internal/application/service/retriever/keywords_vector_hybrid_indexer_window_test.go": "d1a3df31a0707beee4cc971217d135d8d71d3d7f",
+        "internal/application/service/feishu_personal_exact_embedding.go": "8e884abe77ff1bdf9c658970d1a2489ba8c13bea"
+      },
+      "reviewed_upstream_paths": [
+        "internal/application/service/retriever/keywords_vector_hybrid_indexer.go",
+        "internal/application/service/retriever/keywords_vector_hybrid_indexer_window_test.go"
+      ],
+      "upstream_pr": 4584,
+      "evidence_document": "20-retrieval-narrow-semantic-review.md",
+      "difference": "Local PR #333 implements text windows of 200 inputs, at most five 40-row saves, save-before-next-embed ordering, count validation and cancellation. Final upstream additionally validates/slices precomputed image vectors across composite engines; that BatchIndexVectors/precomputedEmbedder path is absent locally and belongs to the separate multimodal adaptation. Do not claim the whole commit identical.",
+      "dependency_review": "Local source fences validate per-window model inputs and accumulate returned-vector proofs; ErrExactDocumentScope is never retried. Reviewed final indexer and window test, local proof wrapper and cancellation/save/count tests. No migration or full reindex.",
+      "risk": "Narrow source review only. Missing subpaths are explicit; no live business A/B, production acceptance or full upstream feature completion is implied.",
+      "validation": "MERGED_CI_PASS;PRECOMPUTED_IMAGE_WINDOWS_NOT_IMPLEMENTED;BUSINESS_NOT_RUN",
+      "validation_evidence": [
+        "evidence/pr-333-acceptance.json"
+      ],
+      "local_pr": 333
+    },
+    "b040b97d4708d4248624408bd736005b7a895ddc": {
+      "decision": "ALREADY_PRESENT",
+      "reviewed_local_sha": "82a778c619bb5dee4fd3063935934dc2929a0bef",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/infrastructure/chunker/splitter.go": "71d601e7485efced4f9502b73b0629098ac6f441",
+        "internal/infrastructure/chunker/protected_spans_order_test.go": "f7dae2f049ef8a82c0df8aee39e26aebafd142d6"
+      },
+      "reviewed_upstream_paths": [
+        "internal/infrastructure/chunker/protected_spans_order_test.go",
+        "internal/infrastructure/chunker/splitter.go"
+      ],
+      "upstream_pr": 4633,
+      "evidence_document": "20-retrieval-narrow-semantic-review.md",
+      "difference": "Local PR #333 uses the same slices.SortFunc comparator: start ascending, end descending for equal starts. The complete final mixed-pattern ordering regression/benchmark file is byte-identical. Other splitter token-budget/offset changes in final upstream are separate pending features, not silently covered by this narrow performance review.",
+      "dependency_review": "Read complete target patch and final protectedSpans overlap removal plus local public SplitText regression. Sorting does not request reparsing/reindexing. Preserve local row-aware parser chunks and source proof contracts.",
+      "risk": "Narrow source review only. Missing subpaths are explicit; no live business A/B, production acceptance or full upstream feature completion is implied.",
+      "validation": "MERGED_CI_PASS;LOCAL_BENCHMARK_RECORDED;BUSINESS_NOT_RUN",
+      "validation_evidence": [
+        "evidence/pr-333-acceptance.json",
+        "evidence/protected-spans-benchmark.json"
+      ],
+      "local_pr": 333
+    },
+    "0d8a820065e0f24c5deac5d7a58f4ce0d3226b0f": {
+      "decision": "BETTER_LOCAL",
+      "reviewed_local_sha": "82a778c619bb5dee4fd3063935934dc2929a0bef",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/application/service/knowledgebase_search.go": "c16b875fcd38e0280658859de8ecab69bb6941f5",
+        "internal/application/service/knowledgebase_search_results.go": "ea160ddd23fd3ca7efccfcc772988eccfe2c8456",
+        "internal/application/service/knowledgebase_search_rerank.go": "72791ea4af6ed47a05a3e58b38da8fdb224476e5",
+        "internal/application/service/knowledgebase_search_eligibility_test.go": "f8fff7f40168e1869653299aeeee27b0c01e4933"
+      },
+      "reviewed_upstream_paths": [
+        "internal/application/service/knowledgebase_search.go",
+        "internal/application/service/knowledgebase_search_rerank.go",
+        "internal/application/service/knowledgebase_search_results.go",
+        "internal/application/service/knowledgebase_search_results_edit_test.go"
+      ],
+      "upstream_pr": 5217,
+      "evidence_document": "20-retrieval-narrow-semantic-review.md",
+      "difference": "Local PR #330 filters cancelled/deleting/deleted/disabled knowledge and hydrates eligible canonical chunks before primary slots. It rejects disabled or unready chunks, chunk/document identity mismatches and changed content revisions after rerank even when enrichment is skipped. Source-proof scoped refresh is retained. Final #5359/#5424 follow-up behavior is incorporated in this comparison, not transplanted twice.",
+      "dependency_review": "Read complete #5217 patch, final hydration/rerank paths and #5424 revision delta; inspected local eligibility and post-rerank status-change tests. Parent-slot adaptation #335 composes after eligibility. Preserve published read bundles, final revocation checks and bounded candidate windows.",
+      "risk": "Narrow source review only. Missing subpaths are explicit; no live business A/B, production acceptance or full upstream feature completion is implied.",
+      "validation": "MERGED_CI_PASS;TEST_SERVER_POSTGRES_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation_evidence": [
+        "evidence/pr-330-acceptance.json",
+        "evidence/pr-335-acceptance.json",
+        "evidence/test-host-47dab72f4d98-engine.json"
+      ],
+      "local_pr": 330
+    },
+    "dd09f4f03ecf97b2bbe8441bdf20f8ae164ac9e8": {
+      "decision": "PARTIAL",
+      "reviewed_local_sha": "82a778c619bb5dee4fd3063935934dc2929a0bef",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/application/service/session_knowledge_qa.go": "744b10a4e750c70080347c2c7525fd23c0fbd894",
+        "internal/application/service/session_qa_helpers.go": "6e081d16d1e68ff06d5369c36f835e2a12b299d0",
+        "internal/application/service/session_model_requirement_test.go": "03f5949de5b4900204c478cff1c10411085c4c79"
+      },
+      "reviewed_upstream_paths": [
+        "internal/application/service/session_knowledge_qa.go",
+        "internal/application/service/session_qa_helpers.go",
+        "internal/application/service/session_qa_rerank_model_test.go"
+      ],
+      "upstream_pr": 5259,
+      "evidence_document": "20-retrieval-narrow-semantic-review.md",
+      "difference": "Main has a local enterprise-aware resolveRerankModelID helper used by AgentQA, but ordinary KnowledgeQA does not fill RerankModelID after agent overrides, causing empty_model_id skips. Candidate PR #346 connects the actual pipeline and includes event-dispatch regression; it is not merged and is not counted as main capability.",
+      "dependency_review": "Read upstream complete three-file patch/final helper and tests, local AgentQA caller, priority tests and PluginRerank empty-model branch. Adapt using local explicit > workspace > enterprise > active caller-tenant legacy priority. Do not copy upstream fallback over enterprise defaults.",
+      "risk": "Narrow source review only. Missing subpaths are explicit; no live business A/B, production acceptance or full upstream feature completion is implied.",
+      "validation": "CANDIDATE_CI_PENDING;LOCAL_WINDOWS_LINK_FAIL_LRSTRTRMGR;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation_evidence": [
+        "https://github.com/suoak/WeKnora/pull/346"
+      ]
+    },
+    "2fac6381f7e086a204e7cc66257336535049fa2f": {
+      "decision": "PARTIAL",
+      "reviewed_local_sha": "82a778c619bb5dee4fd3063935934dc2929a0bef",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/agent/tools/search_knowledge.go": "ec6b0549527e0a1231354b809fd77b909c52dfa6",
+        "internal/agent/tools/search_knowledge_test.go": "fd40d03a19bd43be9029723b094155379ec90a18",
+        "internal/application/service/portal_mcp.go": "85fc098f87f0bf691d837c3304a257817da07b59",
+        "internal/application/service/portal_parent_slots_test.go": "b21fd99f0b4d95b1f09e2e783271ab5eede5c427"
+      },
+      "reviewed_upstream_paths": [
+        "internal/agent/tools/search_knowledge.go",
+        "internal/agent/tools/search_knowledge_test.go",
+        "website-docs/03-features/08-mcp.md"
+      ],
+      "upstream_pr": 4402,
+      "evidence_document": "20-retrieval-narrow-semantic-review.md",
+      "difference": "Local PR #335 preserves chunk_type, parent/subchunk IDs, source locators and spans in structured Agent results and the independently authorized Personal MCP DTO. Upstream final also emits escaped chunk_type in the XML text consumed by the Agent model; that XML attribute is still absent locally. Structured metadata alone is not full equivalence.",
+      "dependency_review": "Read complete upstream patch, final formatOutput/tests and local XML/structured formatting plus Personal DTO hydration and locator deep-copy/sanitization regression. A narrow XML-output fix must not alter Personal tool names, input allowlists, reference grants, queues or rate limits.",
+      "risk": "Narrow source review only. Missing subpaths are explicit; no live business A/B, production acceptance or full upstream feature completion is implied.",
+      "validation": "STRUCTURED_OUTPUT_MERGED_CI_PASS;AGENT_XML_TYPE_MISSING;BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation_evidence": [
+        "evidence/pr-335-acceptance.json"
+      ],
+      "local_pr": 335
+    },
+    "b373374bf38a1437281d475109089962e1cb8389": {
+      "decision": "ALREADY_PRESENT",
+      "reviewed_local_sha": "0dddfb94edf360dd160149e0e53d7d9183285a4a",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/datasource/connector/feishu/core/markdown.go": "ca7f11aab2dd5361f8c0fd0f7ff9005c8822ce4c",
+        "internal/datasource/connector/feishu/core/types.go": "997d6f9efc1ea3c2fd25b97cc51b484fcc2a49a8",
+        "internal/datasource/connector/feishu/core/markdown_cell_nested_test.go": "609f847fce352d446aa23e1aaece990e49785eac",
+        "internal/datasource/connector/feishu/core/personal_blocks.go": "138485c13449289fe6ab73b82bb4009a18815bae",
+        "internal/datasource/connector/feishu/core/shared.go": "767fe663c33e852c26eb72816e8d629f8e0fa8ce"
+      },
+      "reviewed_upstream_paths": [
+        "internal/datasource/connector/feishu/core/markdown.go",
+        "internal/datasource/connector/feishu/core/markdown_cell_nested_test.go"
+      ],
+      "evidence_document": "18-feishu-narrow-semantic-review.md",
+      "difference": "Existing b9d21b196095f13b2273cfe05941129c0c68d9e2 provides ordered nested cell traversal, cycle/duplicate/missing-child bounds and independent file/image subtree handling; local renderer/types differ from upstream. Native cell regression already exists; do not duplicate the implementation or claim the larger #3497 Board/table adaptation is complete.",
+      "dependency_review": "Read complete upstream patch and final renderer/client paths plus local personal_blocks/shared callers and identity provider branches. Retain personal OAuth, same-user refresh, source admission and checkpoint/recovery/publish flow. No migration/config/production change. Broader #3497/#4565 remains separate.",
+      "risk": "Narrow source-level equivalence does not prove live Feishu data fidelity, every embedded object, OAuth revocation or all provider-error message privacy. Existing source behavior remains; candidate only extends the prior log regression.",
+      "validation": "LOCAL_SELECTED_TESTS_PASS;MERGED_CI_PASS;LIVE_FEISHU_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation_evidence": [
+        "evidence/feishu-narrow-local.json",
+        "evidence/pr-345-acceptance.json"
+      ],
+      "upstream_pr": 4400,
+      "candidate_validation_branch": "test/upstream-v091-feishu-final-review",
+      "local_pr": 345,
+      "local_merge_sha": "0dddfb94edf360dd160149e0e53d7d9183285a4a"
+    },
+    "2c0d8384398ca756ee414eef01b71caf91e2caa6": {
+      "decision": "ALREADY_PRESENT",
+      "reviewed_local_sha": "0dddfb94edf360dd160149e0e53d7d9183285a4a",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/datasource/connector/feishu/core/client.go": "49a87b9a0a5437112e759d07e239555aa47b9384",
+        "internal/datasource/connector/feishu/core/client_security_test.go": "0cfb891297ed01064b069d1a44762740b8fe6781"
+      },
+      "reviewed_upstream_paths": [
+        "internal/datasource/connector/feishu/core/client.go",
+        "internal/datasource/connector/feishu/core/token_log_test.go"
+      ],
+      "evidence_document": "18-feishu-narrow-semantic-review.md",
+      "difference": "Existing 104f6f6d9382c33109371944b8c7aa24184222b9 logs only token expiry. Existing credential-log test is extended in the candidate with short-token fragments, context-local logger, cached second call and safe expiry diagnostics; no new production auth path or duplicate test entry.",
+      "dependency_review": "Read complete upstream patch and final renderer/client paths plus local personal_blocks/shared callers and identity provider branches. Retain personal OAuth, same-user refresh, source admission and checkpoint/recovery/publish flow. No migration/config/production change. Broader #3497/#4565 remains separate.",
+      "risk": "Narrow source-level equivalence does not prove live Feishu data fidelity, every embedded object, OAuth revocation or all provider-error message privacy. Existing source behavior remains; candidate only extends the prior log regression.",
+      "validation": "LOCAL_SELECTED_TESTS_PASS;MERGED_CI_PASS;LIVE_FEISHU_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation_evidence": [
+        "evidence/feishu-narrow-local.json",
+        "evidence/pr-345-acceptance.json"
+      ],
+      "upstream_pr": 4399,
+      "candidate_validation_branch": "test/upstream-v091-feishu-final-review",
+      "local_pr": 345,
+      "local_merge_sha": "0dddfb94edf360dd160149e0e53d7d9183285a4a"
     }
   }
 }

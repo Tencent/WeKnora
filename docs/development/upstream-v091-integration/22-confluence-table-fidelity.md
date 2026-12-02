@@ -9,3 +9,9 @@
 验证：本地 Windows Go 1.26.11 / `CGO_LDFLAGS=-lssp` 完整 `go test ./internal/datasource/connector/confluence -count=1 -timeout=180s` **PASS（3.263s）**。其中复用上游四个转换回归，并新增 Server/Cloud 实际 FetchStream → markdownItem → Emit → cursor 用例，验证 `00123`、`13%`、合并单元格和 source metadata/checkpoint。现有私有资源、错误、分页、同步恢复与删除保护用例一起运行通过。这是受控 fixture，真实企业页面保真 **NOT_RUN**，不能计为业务评测完成。CI/测试环境/生产验收 **NOT_RUN**。
 
 本批无迁移、无自动全量重同步。已保存的失真 Markdown 仅重新分块无法恢复丢失结构，历史修复须先定位受影响页面并从原始来源定向重抓；该定向修复工具和现场验收尚未执行，不以空间全量重建代替。
+
+## 完整 CI 暴露的独立依赖
+
+原 head `81239903b` 的 App CI 首次在既有飞书 canary 出站用例 FAIL，原 head 仅重跑失败检查后，又在既有二进制下载总预算用例 FAIL（transient 分类漏为 unclassified）。原测试、日志和安全断言保留。已通过确定性的真实 limiter 用例确认并修复预测排队预算的分类缺口，形成独立 PR #353，详见 26 文档。
+
+本候选预先吸收 #353 和已验证 main `9652a3602`，并行运行完整组合 CI，避免等待依赖合入后才启动验证；**必须先合入 #353，再按本候选新 head 的全部适用检查决定 #349 合入**。这不是把原 head 的失败计为通过；本地 3.263s 保真测试也不能代替新组合的 CI 或真实页面验收。

@@ -258,8 +258,19 @@ func (c *Client) doRequestBytesWithOptions(
 	defer cancel()
 	data, err := c.doRequestBytesLoop(bounded, operation, method, path, bodyBytes,
 		authenticated, binary, maxBytes, options)
-	if ctx.Err() == nil && bounded.Err() != nil {
-		return nil, &APIError{Category: ErrorCategoryTransient, Operation: operation, Cause: bounded.Err()}
+	if ctx.Err() == nil {
+		cause := bounded.Err()
+		callerDeadline, callerBounded := ctx.Deadline()
+		localDeadline, _ := bounded.Deadline()
+		if cause == nil && errors.Is(err, errRateWaitBudget) &&
+			(!callerBounded || localDeadline.Before(callerDeadline)) {
+			// The limiter can reject a future slot immediately. Normalize only
+			// that local budget, never arbitrary deadline-wrapped safety errors.
+			cause = err
+		}
+		if cause != nil {
+			return nil, &APIError{Category: ErrorCategoryTransient, Operation: operation, Cause: cause}
+		}
 	}
 	return data, err
 }

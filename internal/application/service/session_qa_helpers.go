@@ -210,6 +210,31 @@ func (s *sessionService) resolveRerankModelID(
 	return ""
 }
 
+// resolveKnowledgeQARerankModel fills the pipeline model after agent overrides.
+// Reuse the enterprise precedence before listing the caller's legacy models;
+// embedding models still resolve separately in each knowledge base's owner scope.
+func (s *sessionService) resolveKnowledgeQARerankModel(ctx context.Context, current string) string {
+	var retrievalConfig *types.RetrievalConfig
+	if tenant, ok := types.TenantInfoFromContext(ctx); ok && tenant != nil {
+		retrievalConfig = tenant.RetrievalConfig
+	}
+	if id := s.resolveRerankModelID(ctx, current, retrievalConfig, nil); id != "" {
+		return id
+	}
+	models, err := s.modelService.ListModels(ctx)
+	if err != nil {
+		logger.Warnf(ctx, "Cannot list fallback rerank models; KnowledgeQA continues without rerank: %v", err)
+		return ""
+	}
+	// Only the legacy fallback remains. Do not resolve policy a second time.
+	for _, model := range models {
+		if model != nil && model.Type == types.ModelTypeRerank && model.Status == types.ModelStatusActive {
+			return model.ID
+		}
+	}
+	return ""
+}
+
 // resolveRetrievalTenantID determines the tenant ID to use for retrieval scope.
 // Priority: agent's tenant > context tenant > session tenant.
 func (s *sessionService) resolveRetrievalTenantID(
