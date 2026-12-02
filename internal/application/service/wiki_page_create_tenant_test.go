@@ -20,11 +20,10 @@ func (s *wikiPageCreateRepoStub) Create(_ context.Context, page *types.WikiPage)
 	return nil
 }
 
-func TestCreateWikiPageUsesAuthorizedContextTenant(t *testing.T) {
+func TestCreateWikiPageUsesAuthorizedContextForMissingTenant(t *testing.T) {
 	repo := &wikiPageCreateRepoStub{}
 	svc := NewWikiPageService(repo, nil, nil, nil, nil, nil)
 	page := &types.WikiPage{
-		TenantID:        42,
 		KnowledgeBaseID: "foreign-kb",
 		Slug:            "concept/new",
 		Title:           "New",
@@ -46,7 +45,6 @@ func TestCreateWikiPageRejectsMissingContextTenant(t *testing.T) {
 	repo := &wikiPageCreateRepoStub{}
 	svc := NewWikiPageService(repo, nil, nil, nil, nil, nil)
 	page := &types.WikiPage{
-		TenantID:        42,
 		KnowledgeBaseID: "kb-1",
 		Slug:            "concept/new",
 		Title:           "New",
@@ -60,4 +58,23 @@ func TestCreateWikiPageRejectsMissingContextTenant(t *testing.T) {
 	require.ErrorContains(t, err, "workspace context unavailable")
 	require.Nil(t, created)
 	require.Nil(t, repo.created)
+}
+
+func TestCreateWikiPageKeepsExplicitTenant(t *testing.T) {
+	repo := &wikiPageCreateRepoStub{}
+	svc := NewWikiPageService(repo, nil, nil, nil, nil, nil)
+	page := &types.WikiPage{
+		TenantID:        7,
+		KnowledgeBaseID: "kb-1",
+		Slug:            "concept/existing-tenant",
+		Title:           "Existing tenant",
+		Summary:         "Summary",
+		Content:         "Content",
+		PageType:        types.WikiPageTypeConcept,
+	}
+
+	created, err := svc.CreatePage(context.Background(), page)
+
+	require.NoError(t, err)
+	require.Equal(t, uint64(7), created.TenantID)
 }
