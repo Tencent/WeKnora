@@ -2,7 +2,9 @@
 
 目标仍在进行中；不能将本轮确定性缺陷修复当作整个 v0.8.2～v0.9.1 合入完成。
 
-新增评测候选：指标钩子保留错误召回及重复结果的原始排名，修复虚高 Precision/MRR；实际生产钩子 8 项回归 PASS，底层指标全套 PASS，Linux CI、合入、部署及真实业务 A/B 仍 NOT_RUN，见 [39](39-evaluation-retrieval-rank-integrity.md)。这是上游最终实现也存在的缺陷，本次未新增人工源码覆盖计数。
+评测语料新增候选：避免按最大 PID 分配空位，拒绝冲突或不完整的语料关系，九项实际 helper 回归 PASS，完整 CI/业务验收未完成，见 [42](42-evaluation-corpus-validation.md)。#365 已全部适用 CI PASS 并合入 `2baf564fb13515ccbb45e5a0f696bf27d7a3f74c`；#368 尚未合入，本机串行构建 PASS（保留首轮 Less 超时 FAIL）。
+
+#366 指标排名修复已全部适用 CI PASS 并合入 `13b37bcffc35ffb66ad6f58c190b677b889c9305`；实际生产钩子 8 项回归、底层指标套件及 Linux race 专项通过，见 [39](39-evaluation-retrieval-rank-integrity.md)。这是上游最终实现也存在的缺陷，本次未新增人工源码覆盖计数；部署及真实业务 A/B 仍 NOT_RUN。
 
 ## 最新增量状态（2026-12-02）
 
