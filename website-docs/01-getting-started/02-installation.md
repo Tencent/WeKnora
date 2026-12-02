@@ -81,6 +81,29 @@ docker compose up -d
 
 > 仅执行 `docker compose up -d` 会复用本地缓存镜像，可能导致 Web UI 显示版本与下载的 release 不一致。
 
+#### 通过私有仓库复用镜像层
+
+如果生产网络可部署一个构建端和部署端都能访问的私有镜像仓库，可以让 `app` 通过它升级。把仓库放在部署端一侧，构建端跨慢链路推送时，仓库中已有相同 digest 的层可复用。部署端也会复用本机已有的层。首次推送需要准备完整镜像，后续传输量取决于实际变更的层。
+
+先在构建端登录私有仓库，再把目标架构的镜像推送到同一个仓库路径。以下以 Linux AMD64 和 `v0.9.1` 为例，每次发布使用可追溯的独立标签：
+
+```bash
+docker login registry.example.com
+docker pull --platform linux/amd64 wechatopenai/weknora-app:v0.9.1
+docker tag wechatopenai/weknora-app:v0.9.1 registry.example.com/weknora/app:v0.9.1
+docker push registry.example.com/weknora/app:v0.9.1
+```
+
+可以用同样的 `tag` 和 `push` 步骤发布构建端已经生成的 `app` 镜像。保留上一版标签和仓库数据，让下一次推送可复用已有层。部署端登录同一仓库，在 `.env` 中设置 `WEKNORA_APP_IMAGE=registry.example.com/weknora/app:v0.9.1`。此项也接受 `registry.example.com/weknora/app@sha256:…`；留空时沿用 `WEKNORA_VERSION`。
+
+```bash
+docker compose config --images app
+docker compose pull app
+docker compose up -d --no-deps --pull never app
+```
+
+上述部署命令适用于只更新兼容的 `app` 镜像。涉及 Compose 配置、前端、DocReader 或数据库迁移的发布，请按版本升级步骤同步更新相关组件。回退应用镜像前确认数据库迁移兼容性，并按发布说明处理数据备份。完全隔离、没有与构建端连通的仓库时，仍需通过受控介质导入镜像。
+
 ### 核心服务（默认启动）
 
 | 服务 | 镜像 | 端口（宿主:容器） | 依赖 | 说明 |
