@@ -138,6 +138,15 @@ func TestStringArrayValueScan(t *testing.T) {
 	if len(restored) != 3 || restored[0] != "a" || restored[1] != "b" || restored[2] != "c" {
 		t.Errorf("StringArray round-trip failed: got %v", restored)
 	}
+
+	var restoredFromString StringArray
+	if err := restoredFromString.Scan(string(b)); err != nil {
+		t.Fatalf("StringArray.Scan(string) error: %v", err)
+	}
+	if len(restoredFromString) != 3 || restoredFromString[0] != "a" ||
+		restoredFromString[1] != "b" || restoredFromString[2] != "c" {
+		t.Errorf("StringArray string scan failed: got %v", restoredFromString)
+	}
 }
 
 func TestStringArrayEmpty(t *testing.T) {
