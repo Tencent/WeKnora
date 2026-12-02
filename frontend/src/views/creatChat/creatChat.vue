@@ -318,6 +318,10 @@ async function openProjectDir() {
 <style lang="less" scoped>
 .dialogue-wrap {
     flex: 1;
+    min-width: 0;
+    padding: 24px 20px;
+    box-sizing: border-box;
+    overflow-y: auto;
     display: flex;
     justify-content: center;
     align-items: center;
@@ -329,6 +333,7 @@ async function openProjectDir() {
     flex-flow: column;
     align-items: center;
     width: 100%;
+    min-width: 0;
     max-width: 960px;
     gap: 24px;
 
@@ -439,10 +444,27 @@ async function openProjectDir() {
 }
 
 .suggested-questions-container {
+    box-sizing: border-box;
     max-width: 960px;
     margin: 0;
     padding: 0 16px;
     transition: height 0.35s @suggested-ease;
+}
+
+@media (max-width: 767px) {
+    .dialogue-wrap {
+        padding: 20px 12px;
+        align-items: flex-start;
+    }
+
+    .dialogue-answers {
+        gap: 16px;
+    }
+
+    .dialogue-title {
+        font-size: 24px;
+        text-align: center;
+    }
 }
 
 .suggested-questions-inner {

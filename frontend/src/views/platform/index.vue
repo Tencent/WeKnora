@@ -256,10 +256,24 @@ onUnmounted(() => {
     align-items: stretch;
     width: 100%;
     height: 100%;
-    min-width: 600px;
+    min-width: 0;
     min-height: 0;
     /* 统一整页背景，让左侧菜单与右侧内容区视觉连贯 */
     background: var(--td-bg-color-container);
+    position: relative;
+}
+
+@media (max-width: 767px) {
+    // Expanding the menu overlays the conversation instead of squeezing it.
+    .main > .aside_box {
+        position: absolute;
+        inset: 0 auto 0 0;
+        z-index: 100;
+    }
+
+    .main > .platform-route-outlet {
+        margin-left: 48px;
+    }
 }
 
 /* 右侧路由区：占满剩余宽度与整列高度，并把 min-height:0 传给子页面以便内部 flex 滚动 */

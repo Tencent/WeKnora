@@ -1,5 +1,7 @@
 import { defineStore } from 'pinia'
-import { clampSidebarWidth, SIDEBAR_COLLAPSED_WIDTH, SIDEBAR_COLLAPSE_THRESHOLD } from '../utils/sidebarWidth'
+import {
+  clampSidebarWidth, initialSidebarCollapsed, SIDEBAR_COLLAPSED_WIDTH, SIDEBAR_COLLAPSE_THRESHOLD,
+} from '../utils/sidebarWidth'
 
 export const useUIStore = defineStore('ui', {
   state: () => ({
@@ -23,7 +25,9 @@ export const useUIStore = defineStore('ui', {
     manualEditorInitialContent: '',
     manualEditorInitialStatus: 'draft' as 'draft' | 'publish',
     manualEditorOnSuccess: null as null | ((payload: { kbId: string; knowledgeId: string; status: 'draft' | 'publish' }) => void),
-    sidebarCollapsed: localStorage.getItem('sidebar_collapsed') === 'true',
+    sidebarCollapsed: initialSidebarCollapsed(
+      localStorage.getItem('sidebar_collapsed'), typeof window === 'undefined' ? 1024 : window.innerWidth,
+    ),
     sidebarWidth: clampSidebarWidth(Number(localStorage.getItem('sidebar_width'))),
     sidebarResizing: false,
     sidebarBrowserStatus: localStorage.getItem('sidebar_browser_status') !== 'false',
