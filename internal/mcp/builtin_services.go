@@ -129,6 +129,8 @@ type builtinServicesFile struct {
 //     authorization registers against the new server.
 //   - A yaml-managed row whose id is no longer in the file is disabled
 //     (enabled=false), not deleted, so users' tokens survive a re-add.
+//   - An explicit empty list disables all YAML-managed services. An omitted
+//     or null list skips reconciliation.
 //   - ${NAME} placeholders are resolved per field after parsing, so env values
 //     never alter the YAML structure. An invalid entry, including one whose
 //     url is still unresolved, is skipped with a warning and its existing row
@@ -156,6 +158,10 @@ func LoadBuiltinServices(ctx context.Context, db *gorm.DB, configDir string) err
 	var file builtinServicesFile
 	if err := yaml.Unmarshal(raw, &file); err != nil {
 		logger.Warnf(ctx, "[builtin-mcp] parse config %s failed: %v; skipping reconcile", path, err)
+		return nil
+	}
+	if file.BuiltinMCPServices == nil {
+		logger.Infof(ctx, "[builtin-mcp] no service list declared in %s; skipping reconcile", path)
 		return nil
 	}
 

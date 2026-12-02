@@ -401,6 +401,38 @@ func TestLoadBuiltinServicesMissingFileIsANoOp(t *testing.T) {
 	require.True(t, loadBuiltinServiceRow(t, db, "existing").Enabled)
 }
 
+func TestLoadBuiltinServicesDistinguishesMissingAndEmptyLists(t *testing.T) {
+	setBuiltinServicesTestEnv(t)
+	for _, tc := range []struct {
+		name        string
+		yaml        string
+		wantEnabled bool
+	}{
+		{name: "blank file", wantEnabled: true},
+		{name: "comments only", yaml: "# Built-in MCP services\n", wantEnabled: true},
+		{name: "missing list", yaml: "other: true\n", wantEnabled: true},
+		{name: "null list", yaml: "builtin_mcp_services: null\n", wantEnabled: true},
+		{name: "explicit empty list", yaml: "builtin_mcp_services: []\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db := setupBuiltinServicesDB(t)
+			dir := writeBuiltinServicesYAML(t, "builtin_mcp_services:"+teamChatEntry)
+			require.NoError(t, LoadBuiltinServices(t.Context(), db, dir))
+			require.True(t, loadBuiltinServiceRow(t, db, "team-chat").Enabled)
+
+			manualURL := "https://manual.example.test/mcp"
+			require.NoError(t, db.Create(&types.MCPService{
+				ID: "manual", Name: "Manually provisioned", URL: &manualURL,
+				TransportType: types.MCPTransportSSE, Enabled: true, IsBuiltin: true,
+			}).Error)
+
+			require.NoError(t, LoadBuiltinServices(t.Context(), db, writeBuiltinServicesYAML(t, tc.yaml)))
+			require.Equal(t, tc.wantEnabled, loadBuiltinServiceRow(t, db, "team-chat").Enabled)
+			require.True(t, loadBuiltinServiceRow(t, db, "manual").Enabled)
+		})
+	}
+}
+
 func TestLoadBuiltinServicesHonoursTheConfigEnv(t *testing.T) {
 	setBuiltinServicesTestEnv(t)
 	db := setupBuiltinServicesDB(t)
