@@ -8,6 +8,6 @@ main 基线 `b7fe1019fd9a71e3f9449dbc4a7d99e478ca3ab5`。适配上游 #4300（`a
 
 保留本地导航中的现有检索设置抽屉，不整体替换 GlobalCommandPalette。五个现有语言只增加九个标签，不引入上游语言目录拆分。样式使用本地主题变量，不依赖缺失的上游 mixin。上游测试 helper 裁去无关助手事件模块，未引入助手运行时；企业模型默认继承和普通用户权限不变。
 
-实际本地验证（Node 22.22.1）：两个最终回归文件 **38 PASS / 0 FAIL / 0 SKIPPED**；完整 `npm run type-check` **PASS**；`npm run build` **PASS（1m58s）**。原 npm ci 首次在仓库根运行失败，改至 frontend 后成功，未更改 lockfile。全前端测试正在执行，不能计为通过；Linux CI、真实业务网页及生产验收 **NOT_RUN**。
+实际本地验证（Node 22.22.1）：两个最终回归文件 **38 PASS / 0 FAIL / 0 SKIPPED**；完整 `npm run type-check` **PASS**；`npm run build` **PASS（1m58s）**。原 npm ci 首次在仓库根运行失败，改至 frontend 后成功，未更改 lockfile。完整 `npm test` **FAIL**：1,814 PASS、3 FAIL、1 cancelled、1 SKIPPED；两个既有 MCP proxy 用例分别超时和返回 500，既有 SandboxTerminal Bash 用例因 Windows 未找到 bash 失败。正在单独复核失败文件，不以选择用例通过替代全包结果。Linux CI、真实业务网页及生产验收 **NOT_RUN**。
 
 这是配置持久化与编辑顺序保护，不调整生产 RRF 参数、不调用模型、不重新索引。受控挂载的 Vue 测试不计为真实测试服务器网页验收。#4300 的 popover/全局导航布局部分并未移植。
