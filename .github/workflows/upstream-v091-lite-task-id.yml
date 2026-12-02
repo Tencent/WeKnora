@@ -1,0 +1,31 @@
+name: Upstream v091 Lite task identity
+
+on:
+  pull_request:
+    paths:
+      - internal/router/sync_task*.go
+      - .github/workflows/upstream-v091-lite-task-id.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lite-task-id-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  task-id-and-retry-race:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Retain identity, retry, deadline, panic and background governor contracts
+        env:
+          GOMAXPROCS: '4'
+        run: >-
+          go test -race -p 2 -count=3 -timeout=5m ./internal/router
+          -run '^(TestSyncTask|TestAsynqTaskOptions|TestResolveSyncTaskOptions)'
