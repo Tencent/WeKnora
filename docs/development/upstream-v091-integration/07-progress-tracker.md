@@ -6,9 +6,11 @@
 
 以下状态覆盖后文较早的过程记录，已合入凭据见 `evidence/pr-*-acceptance.json`。
 
-当前矩阵固定对照 main `af2ccbe4e50c453800d55ce1a2150a089615b8bc`：1,242 个提交完整覆盖，49 项人工语义复核；原 853 项剩余 804 项，另 389 个祖先/patch-id 项仍不算人工验收。候选条目不计为 main 已实现，合入后重新检查 blob 和完整修复链。
+当前矩阵固定对照 main `b6b87d0fb987ebb42cfcfecdb384fc263e6f0228`：1,242 个提交完整覆盖，50 项人工语义复核、0 STALE；原 853 项剩余 803 项，另 389 个祖先/patch-id 项仍不算人工验收。7 个失效条目已根据实际源码差异重新复核，未盲目刷新 blob。
 
-#354 已合入 `73cf4329`、#355 审计已合入 `4411ccc2`、#356 图片引用已合入 `af2ccbe4`，全部适用 CI PASS。#357 异常重写、#358 OCR/引用归属、#360 索引失败传播与隔离清理、#361 数据集错误处理仍为候选，完整当前 head CI PENDING。#361 临时 Parquet 选择测试 PASS（2.112s），#360 Windows service 链接 FAIL（缺 lrstrtmgr）；均不是业务评测。证据见 35 及 `evidence/pr-354/355/356-acceptance.json`。
+#354 已合入 `73cf4329`、#356 图片引用已合入 `af2ccbe4`、#357 异常重写已合入 `dffb6e09`、#358 OCR/引用归属已合入 `cf98f7ba`、#360 索引失败及隔离清理已合入 `b6b87d0f`，最终适用 CI 均 PASS，原始 FAIL 保留。#361 数据集加载与 #363 页面冲突重试仍为候选，完整 CI PENDING。#361 临时 Parquet 选择测试 PASS（2.112s）；Windows service 链接 FAIL 不计为通过。完整证据见 35 及各 PR acceptance JSON。
+
+测试机已恢复；#364 已补资源准入与互斥，当前重负载因内核 Swap 限额能力缺口 BLOCKED，未恢复服务器构建或启动容器。冻结 b6b87d0f 的发布产物已启动云端 CI run 46826082381，尚未部署；真实业务 A/B 与生产验收 NOT_RUN。
 
 | 交付 | 已合入 main / 当前 PR | 实际验证与剩余边界 |
 |---|---|---|
