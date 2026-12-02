@@ -126,6 +126,19 @@ export default {
     reconnectShort: '等待瀏覽器重連'
   },
   chat: {
+    readAloud: {
+      empty: '這則回覆沒有可朗讀的正文。',
+      play: '朗讀回覆',
+      pause: '暫停朗讀',
+      resume: '繼續朗讀',
+      stop: '停止朗讀',
+      options: '朗讀設定',
+      optionsHint: '開始朗讀前設定語速及音量。',
+      rate: '語速',
+      volume: '音量',
+      unavailable: '目前瀏覽器不支援朗讀',
+      failed: '朗讀失敗，請檢查瀏覽器或系統語音。',
+    },
     memoryUsedCount: '本次使用了 {count} 條記憶',
     memoryForget: '刪除這條記憶',
     memoryForgotten: '已刪除這條記憶',

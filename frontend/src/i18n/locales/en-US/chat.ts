@@ -349,6 +349,19 @@ export default {
     }
   },
   chat: {
+    readAloud: {
+      empty: 'No readable prose in this reply.',
+      play: 'Read aloud',
+      pause: 'Pause reading',
+      resume: 'Resume reading',
+      stop: 'Stop reading',
+      options: 'Reading options',
+      optionsHint: 'Set speed and volume before starting.',
+      rate: 'Speed',
+      volume: 'Volume',
+      unavailable: 'Read aloud is unavailable in this browser',
+      failed: 'Speech output failed. Check browser/system voices.',
+    },
     memoryUsedCount: 'Used {count} memories',
     memoryForget: 'Delete this memory',
     memoryForgotten: 'Memory deleted',
