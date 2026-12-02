@@ -234,14 +234,14 @@ func (t *ReadDocumentTool) tenantFor(knowledge *types.Knowledge) uint64 {
 	return t.searchTargets.GetTenantIDForKB(knowledge.KnowledgeBaseID)
 }
 
-// listChunks fetches one page of text/FAQ chunks in document order.
+// listChunks fetches a window of text/FAQ chunks in document order.
 func (t *ReadDocumentTool) listChunks(
-	ctx context.Context, knowledge *types.Knowledge, page, pageSize int,
+	ctx context.Context, knowledge *types.Knowledge, page *types.Pagination,
 ) ([]*types.Chunk, int64, error) {
 	enabled := true
 	chunks, total, err := t.chunkService.GetRepository().ListPagedChunksByKnowledgeID(
 		ctx, t.tenantFor(knowledge), knowledge.ID,
-		&types.Pagination{Page: page, PageSize: pageSize},
+		page,
 		[]types.ChunkType{types.ChunkTypeText, types.ChunkTypeFAQ},
 		nil, "", "", "", "", &enabled,
 	)
@@ -253,55 +253,18 @@ func (t *ReadDocumentTool) listChunks(
 
 // countChunks returns the number of readable chunks without loading them.
 func (t *ReadDocumentTool) countChunks(ctx context.Context, knowledge *types.Knowledge) int64 {
-	_, total, err := t.listChunks(ctx, knowledge, 1, 1)
+	_, total, err := t.listChunks(ctx, knowledge, &types.Pagination{Page: 1, PageSize: 1})
 	if err != nil {
 		return 0
 	}
 	return total
 }
 
-// fetchWindow returns chunks [offset, offset+limit) in document order. The
-// repository pages by page number, so a window that does not start on a page
-// boundary is assembled from the two pages that cover it.
-func (t *ReadDocumentTool) fetchWindow(
-	ctx context.Context, knowledge *types.Knowledge, offset, limit int,
-) ([]*types.Chunk, int64, error) {
-	if limit <= 0 {
-		return nil, 0, nil
-	}
-	firstPage := offset/limit + 1
-	skip := offset % limit
-	chunks, total, err := t.listChunks(ctx, knowledge, firstPage, limit)
-	if err != nil {
-		return nil, 0, err
-	}
-	if skip > 0 {
-		if skip < len(chunks) {
-			chunks = chunks[skip:]
-		} else {
-			chunks = nil
-		}
-		// The next page exists whenever the first page did not already reach
-		// the end of the document, regardless of how far the window extends.
-		if int64(firstPage*limit) < total {
-			next, _, err := t.listChunks(ctx, knowledge, firstPage+1, limit)
-			if err != nil {
-				return nil, 0, err
-			}
-			chunks = append(chunks, next...)
-		}
-	}
-	if len(chunks) > limit {
-		chunks = chunks[:limit]
-	}
-	return chunks, total, nil
-}
-
 // readPage renders metadata plus chunks [offset, offset+limit).
 func (t *ReadDocumentTool) readPage(
 	ctx context.Context, knowledge *types.Knowledge, offset, limit int,
 ) (*types.ToolResult, error) {
-	chunks, total, err := t.fetchWindow(ctx, knowledge, offset, limit)
+	chunks, total, err := t.listChunks(ctx, knowledge, types.NewOffsetPagination(offset, limit))
 	if err != nil {
 		return &types.ToolResult{Success: false, Error: err.Error()}, err
 	}
@@ -439,7 +402,8 @@ func (t *ReadDocumentTool) readByQuery(
 
 scan:
 	for {
-		chunks, pageTotal, err := t.listChunks(ctx, knowledge, page, readDocumentScanPageSize)
+		window := &types.Pagination{Page: page, PageSize: readDocumentScanPageSize}
+		chunks, pageTotal, err := t.listChunks(ctx, knowledge, window)
 		if err != nil {
 			return &types.ToolResult{Success: false, Error: err.Error()}, err
 		}
