@@ -401,6 +401,27 @@ func TestValidateSyncSchedule(t *testing.T) {
 	}
 }
 
+func TestSchedulerUsesExplicitScheduleTimeZone(t *testing.T) {
+	scheduler := NewScheduler(nil, nil, nil)
+	ds := &types.DataSource{
+		ID:           "ds-shanghai",
+		Status:       types.DataSourceStatusActive,
+		SyncSchedule: "CRON_TZ=Asia/Shanghai 0 0 2 * * *",
+	}
+	if err := scheduler.AddOrUpdate(ds); err != nil {
+		t.Fatal(err)
+	}
+	entry := scheduler.cron.Entry(scheduler.entries[ds.ID])
+	if !entry.Valid() {
+		t.Fatal("expected the time-zoned schedule to be registered")
+	}
+	after := time.Date(2026, time.January, 1, 17, 0, 0, 0, time.UTC)
+	want := time.Date(2026, time.January, 1, 18, 0, 0, 0, time.UTC)
+	if got := entry.Schedule.Next(after); !got.Equal(want) {
+		t.Fatalf("next daily run = %v, want %v (02:00 in Shanghai)", got, want)
+	}
+}
+
 func TestScheduler_ConcurrentReplacements(t *testing.T) {
 	s := NewScheduler(nil, nil, nil)
 	var wg sync.WaitGroup
