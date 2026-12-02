@@ -150,7 +150,7 @@ func (h *MCPOAuthHandler) AuthorizeURL(c *gin.Context) {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
 			"service_id": secutils.SanitizeForLog(serviceID),
 		})
-		c.Error(errors.NewInternalServerError("Failed to start MCP authorization"))
+		_ = c.Error(errors.NewInternalServerError("Failed to start MCP authorization"))
 		return
 	}
 
