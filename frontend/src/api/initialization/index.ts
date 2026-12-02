@@ -248,7 +248,7 @@ export function checkOllamaModels(models: string[]): Promise<{ models: Record<st
 }
 
 // 启动Ollama模型下载（异步）
-export function downloadOllamaModel(modelName: string): Promise<{ taskId: string; modelName: string; status: string; progress: number }> {
+export function downloadOllamaModel(modelName: string): Promise<{ taskId?: string; modelName: string; status: string; progress: number }> {
     return new Promise((resolve, reject) => {
         post('/api/v1/initialization/ollama/models/download', { modelName })
             .then((response: any) => {
