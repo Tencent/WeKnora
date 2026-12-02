@@ -1204,7 +1204,8 @@ func (s *knowledgeService) markKnowledgeEnqueueFailed(ctx context.Context, knowl
 
 func usesSourceIdentityDuplicateCheck(channel string) bool {
 	switch channel {
-	case types.ConnectorTypeGitLab, types.ChannelConfluence, types.ChannelSeafile, types.ChannelNextcloud:
+	case types.ConnectorTypeGitLab, types.ConnectorTypeBitbucket,
+		types.ChannelConfluence, types.ChannelSeafile, types.ChannelNextcloud:
 		return true
 	default:
 		return false

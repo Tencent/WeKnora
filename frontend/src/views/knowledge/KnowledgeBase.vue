@@ -757,6 +757,7 @@ const sourceOptions = computed(() => [
   { label: t('knowledgeBase.channelYuque'), value: 'yuque' },
   { label: t('knowledgeBase.channelConfluence'), value: 'confluence' },
   { label: t('knowledgeBase.channelGitLab'), value: 'gitlab' },
+  { label: t('datasource.connector.bitbucket'), value: 'bitbucket' },
   { label: t('knowledgeBase.channelSeafile'), value: 'seafile' },
   { label: t('knowledgeBase.channelNextcloud'), value: 'nextcloud' },
   { label: t('knowledgeBase.channelIma'), value: 'ima' },

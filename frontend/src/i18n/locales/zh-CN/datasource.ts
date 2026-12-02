@@ -626,6 +626,14 @@ export default {
     connectionFailed: '连接失败',
     isRequired: '为必填项',
     credentialsLabel: '凭证',
+    bitbucket: {
+      workspace: "工作区标识",
+      repository: "仓库标识",
+      accessToken: "仓库访问令牌",
+      ref: "分支、标签或提交",
+      tokenHint: "需要 Repository Read 权限。请使用 Bearer 仓库访问令牌，而非 Atlassian API Token 或应用密码。",
+      refHint: "留空使用默认分支。每个数据源连接一个仓库。",
+    },
     gitlab: {
       baseUrl: 'GitLab 地址',
       accessToken: '个人访问令牌',
@@ -676,6 +684,10 @@ export default {
     guideStep1_nextcloud: '登录 Nextcloud，确认账号有权读取所选目录',
     guideStep2_nextcloud: '在「个人设置 → 安全 → 设备和会话」中创建应用密码',
     guideStep3_nextcloud: '在这里替换凭据，然后重新加载资源',
+    noResourcesDesc_bitbucket: "当前凭据无法读取仓库",
+    guideStep1_bitbucket: "核对 Bitbucket Cloud URL 中的工作区和仓库标识",
+    guideStep2_bitbucket: "创建具有 Repository Read 权限的仓库访问令牌",
+    guideStep3_bitbucket: "在此替换凭据并重试",
     noResourcesDesc_seafile: '该令牌能访问的资料库为空，或全部为加密资料库（不支持同步）',
     guideStep1_seafile: '登录 Seafile，确认账号至少拥有一个未加密资料库的读取权限',
     guideStep2_seafile: '在「设置 → Web API 令牌」中生成或重新生成令牌',
@@ -817,6 +829,7 @@ export default {
       cloudFolderLimitation: 'Confluence Cloud 暂不支持在此列出空间顶层文件夹等容器下的页面；选择整个空间仍会同步它们。'
     },
     connectorDesc: {
+      bitbucket: "同步 Bitbucket Cloud 仓库中选定目录的文件",
       feishu: '同步飞书知识库中的文档、表格、文件',
       lark: '同步 Lark 知识库中的文档、表格、文件（飞书国际版）',
       feishu_drive: '同步飞书云盘文件夹中的文档、表格、文件',
@@ -842,6 +855,7 @@ export default {
       dingtalk: '钉钉文档',
       ima: '腾讯 IMA',
       rss: 'RSS / Atom 订阅',
+      bitbucket: 'Bitbucket Cloud',
       gitlab: 'GitLab',
       nextcloud: 'Nextcloud',
       seafile: 'Seafile'
@@ -906,6 +920,7 @@ export default {
       loadNotFoundHint: 'folder_token 不存在或已删除，请确认从飞书云盘文件夹 URL 复制的 token 正确。'
     },
     syncError: {
+      bitbucket_empty_file: "Bitbucket 文件为空，已保留原有知识内容。",
       dingtalk_document_failed: '无法读取钉钉文档，请检查访问权限后重试同步。',
       dingtalk_document_too_large: '钉钉文件超过 64 MiB 下载上限，本次已跳过，请压缩或拆分后再同步。',
       dingtalk_resource_failed: '钉钉资源不可用，请检查访问权限和已选资源后重试。',

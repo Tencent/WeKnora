@@ -19,6 +19,15 @@ func (r *gitLabKnowledgeRepo) GetKnowledgeTags(context.Context, []string) (map[s
 }
 
 func TestCreateKnowledgeFromFileGitLabPreservesSourcePaths(t *testing.T) {
+	testRepositorySourcePaths(t, types.ConnectorTypeGitLab)
+}
+
+func TestCreateKnowledgeFromFileBitbucketPreservesSourcePaths(t *testing.T) {
+	testRepositorySourcePaths(t, types.ConnectorTypeBitbucket)
+}
+
+func testRepositorySourcePaths(t *testing.T, sourceType string) {
+	t.Helper()
 	db := setupKnowledgeSharedAccessDB(t)
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
@@ -42,9 +51,9 @@ func TestCreateKnowledgeFromFileGitLabPreservesSourcePaths(t *testing.T) {
 			metadata, nil, "docs-main/"+file, nil, channel, nil)
 	}
 
-	root, err := create(types.ConnectorTypeGitLab, "ds-1", "README.md")
+	root, err := create(sourceType, "ds-1", "README.md")
 	require.NoError(t, err)
-	ds := &types.DataSource{ID: "ds-1", TenantID: 1, KnowledgeBaseID: "kb-1", Type: types.ConnectorTypeGitLab}
+	ds := &types.DataSource{ID: "ds-1", TenantID: 1, KnowledgeBaseID: "kb-1", Type: sourceType}
 	item := &types.FetchedItem{
 		ExternalID: "gitlab:instance:1:main:a/b/c/d/e/README.md",
 		FileName:   "docs-main/a/b/c/d/e/README.md",
@@ -61,11 +70,11 @@ func TestCreateKnowledgeFromFileGitLabPreservesSourcePaths(t *testing.T) {
 	require.NotEqual(t, root.ID, nested.ID)
 	require.Equal(t, "docs-main/a/b/c/d/e", nested.FolderPath)
 
-	otherSource, err := create(types.ConnectorTypeGitLab, "ds-2", "README.md")
+	otherSource, err := create(sourceType, "ds-2", "README.md")
 	require.NoError(t, err, "another data source must retain its own file")
 	require.NotEqual(t, root.ID, otherSource.ID)
 
-	duplicate, err := create(types.ConnectorTypeGitLab, "ds-1", "a/b/c/d/e/README.md")
+	duplicate, err := create(sourceType, "ds-1", "a/b/c/d/e/README.md")
 	var dupErr *types.DuplicateKnowledgeError
 	require.ErrorAs(t, err, &dupErr)
 	require.Equal(t, nested.ID, duplicate.ID, "a retry must match this path's own knowledge")
@@ -74,7 +83,7 @@ func TestCreateKnowledgeFromFileGitLabPreservesSourcePaths(t *testing.T) {
 		_, err := create(channel, "ds-3", "another/README.md")
 		require.ErrorAs(t, err, &dupErr, "other import channels retain content deduplication")
 	}
-	_, err = create(types.ConnectorTypeGitLab, "", "missing-identity/README.md")
+	_, err = create(sourceType, "", "missing-identity/README.md")
 	require.ErrorAs(t, err, &dupErr, "incomplete source identity retains content deduplication")
 }
 

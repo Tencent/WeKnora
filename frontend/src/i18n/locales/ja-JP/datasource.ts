@@ -371,6 +371,14 @@ export default {
     connectionFailed: '接続に失敗しました',
     isRequired: 'は必須です',
     credentialsLabel: '認証情報',
+    bitbucket: {
+      workspace: "ワークスペースのスラッグ",
+      repository: "リポジトリのスラッグ",
+      accessToken: "リポジトリアクセストークン",
+      ref: "ブランチ、タグ、コミット",
+      tokenHint: "Repository Read 権限が必要です。Atlassian API トークンやアプリパスワードではなく、Bearer リポジトリアクセストークンを使用します。",
+      refHint: "空欄の場合はデフォルトブランチを使用します。データソースごとに1つのリポジトリを接続します。",
+    },
     gitlab: {
       baseUrl: 'GitLab URL',
       accessToken: 'パーソナルアクセストークン',
@@ -421,6 +429,10 @@ export default {
     guideStep1_nextcloud: 'Nextcloud にログインし、対象フォルダーの読み取り権限を確認します',
     guideStep2_nextcloud: '「個人設定 → セキュリティ → デバイスとセッション」でアプリパスワードを作成します',
     guideStep3_nextcloud: 'ここで認証情報を置き換え、リソースを再読み込みします',
+    noResourcesDesc_bitbucket: "この認証情報で読み取れるリポジトリがありません",
+    guideStep1_bitbucket: "Bitbucket Cloud URL のワークスペースとリポジトリのスラッグを確認",
+    guideStep2_bitbucket: "Repository Read 権限のあるリポジトリアクセストークンを作成",
+    guideStep3_bitbucket: "ここで認証情報を置き換えて再試行",
     noResourcesDesc_seafile: 'このトークンでアクセスできるライブラリがないか、すべて暗号化ライブラリです（暗号化ライブラリは同期できません）',
     guideStep1_seafile: 'Seafileにサインインし、アカウントが暗号化されていないライブラリを1つ以上読めることを確認します',
     guideStep2_seafile: '「設定 → Web APIトークン」でトークンを生成または再生成します',
@@ -485,11 +497,13 @@ export default {
       dingtalk: 'DingTalkドキュメント',
       rss: 'RSS / Atomフィード',
       ima: 'Tencent IMA',
+      bitbucket: 'Bitbucket Cloud',
       gitlab: 'GitLab',
       nextcloud: 'Nextcloud',
       seafile: 'Seafile'
     },
     connectorDesc: {
+      bitbucket: "Bitbucket Cloud リポジトリの選択したディレクトリを同期",
       feishu: 'Feishu Wikiからドキュメント、スプレッドシート、ファイルを同期します',
       lark: 'Lark Wiki（Feishu国際版）からドキュメント、スプレッドシート、ファイルを同期します',
       feishu_drive: 'Feishu Driveのフォルダからドキュメント、スプレッドシート、ファイルを同期します',
@@ -642,6 +656,7 @@ export default {
     hoursAgo: '{n}時間前',
     daysAgo: '{n}日前',
     syncError: {
+      bitbucket_empty_file: "Bitbucket のファイルが空のため、既存のナレッジを保持しました。",
       dingtalk_document_failed: 'DingTalkドキュメントを読み取れません。アクセス権限を確認して同期を再試行してください。',
       dingtalk_document_too_large: 'DingTalkファイルが64 MiBのダウンロード上限を超えたため、今回の同期ではスキップしました。圧縮または分割してください。',
       dingtalk_resource_failed: 'DingTalkリソースを利用できません。アクセス権限と選択したリソースを確認して再試行してください。',

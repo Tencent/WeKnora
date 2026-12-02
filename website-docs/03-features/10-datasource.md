@@ -34,6 +34,7 @@
 | 钉钉文档 | `dingtalk` | 知识库、文件夹与在线文档 |
 | 腾讯 IMA | `ima` | 知识库中的文件与笔记 |
 | GitLab | `gitlab` | 仓库指定分支/标签下的目录 |
+| Bitbucket Cloud | `bitbucket` | 单个仓库指定分支/标签/提交下的目录 |
 | Seafile | `seafile` | 资料库中的目录与文件 |
 | Nextcloud | `nextcloud` | WebDAV 目录与文件，见 [Nextcloud data source](26-nextcloud.md) |
 | RSS / Atom | `rss` | 订阅源文章 |
@@ -149,6 +150,24 @@
 ```json
 {"credentials":{"base_url":"https://gitlab.example.com","access_token":"<token>"},"settings":{"projects":[{"project_id":"123","ref":"main","paths":["docs"]}]}}
 ```
+
+#### Bitbucket Cloud（`connector/bitbucket/`）
+
+1. 在目标仓库创建具有 **Repository Read** 权限的 [repository access token](https://support.atlassian.com/bitbucket-cloud/docs/using-access-tokens/)。这里使用 `Authorization: Bearer`，不是 Atlassian 用户 API Token 或应用密码。
+2. 添加「Bitbucket Cloud」数据源，填写工作区与仓库的 slug（如 `https://bitbucket.org/my-team/my-docs` 对应 `my-team` / `my-docs`），以及令牌。分支、标签或提交可选，留空使用仓库默认分支。
+3. 测试连接后，在现有资源树中选择仓库根目录或若干目录。每个数据源连接一个仓库，支持重叠目录去重和编辑时展开已有选择；保存后发起同步。
+
+```json
+{"credentials":{"workspace":"my-team","repository":"my-docs","access_token":"<repository-access-token>","ref":"main"},"resource_ids":["dir:docs"],"settings":{}}
+```
+
+使用官方 [Bitbucket Cloud v2 Source API](https://developer.atlassian.com/cloud/bitbucket/rest/api-group-source/)，固定访问 `https://api.bitbucket.org/2.0`。每次同步先将 ref 解析为完整提交 SHA，目录与文件请求固定到同一提交，避免分支在同步中移动造成混合快照。只有 WeKnora 支持的知识文件扩展名（如 Markdown、TXT、PDF、Office）会下载，**不导入任意 `.go` / `.py` 等源代码**；文件仍受知识库解析引擎、模型前置条件和上传大小校验约束。目录层级按 `<仓库 slug>/<文件相对路径>` 保留，相同正文的不同路径仍是独立知识。
+
+SHA 与目录范围均未变时跳过正文下载；发生变化时完整枚举所选目录并下载支持的文件，以 SHA-256 正文指纹判断更新。变更 ref 时，即使正文相同也刷新来源 metadata。原文 URL 固定到该文件实际导入的提交；相同 ref 下仅因其他文件变化而未重新导入的文件保留原链接。完整列举及读取成功后才对账所选范围内的源端删除；取消选择目录不会视为源端删除。是否删除知识仍由「同步删除」开关控制。
+
+同步逐文件入库，仅在全部非空文件及删除条目被接收后返回新游标；没有中途 checkpoint。请求或入库失败保留旧游标，重试从该快照重新读取并按来源身份更新，不能从中断文件处恢复。空文件作为可见的条目失败记录，不编造正文；旧的有效知识与删除身份保留，同一 SHA 不反复重读，提交变化或全量同步时再检查。若选定目录已不存在或无法读取，本轮失败并保留旧知识，需检查权限或重新选择范围。
+
+当前限制：单文件 32 MiB、每轮下载总量 128 MiB、目录项合计 10,000、单目录分页最多 1,000 次、每个 JSON 响应 16 MiB；超过限制明确失败，不将截断内容入库。符号链接与子模块不导入；LFS 跳转不跟随。仅支持 Cloud，只读 API，无 Git clone、Webhook、Data Center 或 OAuth 流程；仓库身份变化需新建数据源。HTTP 使用现有 SSRF 防护客户端且禁用重定向。实现验证使用本地模拟 API，未验证真实 Bitbucket 凭据与同步。
 
 #### Seafile（`connector/seafile/`）
 
@@ -493,7 +512,7 @@ registry.Register(seafileConnector.NewConnector())                  // seafile
 registry.Register(nextcloudConnector.NewConnector())                // nextcloud
 ```
 
-> 注意：`connector.go` 中的 `ConnectorMetadataRegistry` 仍包含尚未实现的连接器（GitHub、Google Drive、OneDrive、Web Crawler、Slack、IMAP 等）。当前实际注册可用的类型为：`feishu`、`lark`、`feishu_drive`、`lark_drive`、`notion`、`confluence`、`yuque`、`dingtalk`、`ima`、`rss`、`gitlab`、`seafile`、`nextcloud`。未注册类型在创建数据源时会被 `connectorRegistry.Get()` 以 `ErrConnectorNotFound` 拒绝。
+> 注意：`connector.go` 中的 `ConnectorMetadataRegistry` 仍包含尚未实现的连接器（GitHub、Google Drive、OneDrive、Web Crawler、Slack、IMAP 等）。当前实际注册可用的类型为：`feishu`、`lark`、`feishu_drive`、`lark_drive`、`notion`、`confluence`、`yuque`、`dingtalk`、`ima`、`rss`、`gitlab`、`bitbucket`、`seafile`、`nextcloud`。未注册类型在创建数据源时会被 `connectorRegistry.Get()` 以 `ErrConnectorNotFound` 拒绝。
 
 ### 数据模型（internal/types/datasource.go）
 

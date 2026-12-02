@@ -626,6 +626,14 @@ export default {
     connectionFailed: '連結失敗',
     isRequired: '為必填項',
     credentialsLabel: '憑證',
+    bitbucket: {
+      workspace: "工作區識別碼",
+      repository: "儲存庫識別碼",
+      accessToken: "儲存庫存取權杖",
+      ref: "分支、標籤或提交",
+      tokenHint: "需要 Repository Read 權限。請使用 Bearer 儲存庫存取權杖，而非 Atlassian API Token 或應用程式密碼。",
+      refHint: "留空使用預設分支。每個資料來源連接一個儲存庫。",
+    },
     gitlab: {
       baseUrl: 'GitLab 地址',
       accessToken: '個人存取權杖',
@@ -676,6 +684,10 @@ export default {
     guideStep1_nextcloud: '登入 Nextcloud，確認帳號有權讀取所選資料夾',
     guideStep2_nextcloud: '在「個人設定 → 安全性 → 裝置與工作階段」中建立應用程式密碼',
     guideStep3_nextcloud: '在此取代憑證，然後重新載入資源',
+    noResourcesDesc_bitbucket: "目前憑據無法讀取儲存庫",
+    guideStep1_bitbucket: "核對 Bitbucket Cloud URL 中的工作區和儲存庫識別碼",
+    guideStep2_bitbucket: "建立具有 Repository Read 權限的儲存庫存取權杖",
+    guideStep3_bitbucket: "在此替換憑據並重試",
     noResourcesDesc_seafile: '該權杖能存取的資料庫為空，或全部為加密資料庫（不支援同步）',
     guideStep1_seafile: '登入 Seafile，確認帳號至少擁有一個未加密資料庫的讀取權限',
     guideStep2_seafile: '在「設定 → Web API 權杖」中生成或重新生成權杖',
@@ -817,6 +829,7 @@ export default {
       cloudFolderLimitation: 'Confluence Cloud 暫不支援在此列出空間頂層資料夾等容器下的頁面；選擇整個空間仍會同步它們。'
     },
     connectorDesc: {
+      bitbucket: "同步 Bitbucket Cloud 儲存庫中選定目錄的檔案",
       feishu: '同步飛書知識庫中的文件、表格、檔案',
       lark: '同步 Lark 知識庫中的文件、表格、檔案（飛書國際版）',
       feishu_drive: '同步飛書雲盤資料夾中的文件、表格、檔案',
@@ -842,6 +855,7 @@ export default {
       dingtalk: '釘釘文件',
       ima: '騰訊 IMA',
       rss: 'RSS / Atom 訂閱',
+      bitbucket: 'Bitbucket Cloud',
       gitlab: 'GitLab',
       nextcloud: 'Nextcloud',
       seafile: 'Seafile'
@@ -906,6 +920,7 @@ export default {
       loadNotFoundHint: 'folder_token 不存在或已刪除，請確認從飛書雲盤資料夾 URL 複製的 token 正確。'
     },
     syncError: {
+      bitbucket_empty_file: "Bitbucket 檔案為空，已保留原有知識內容。",
       dingtalk_document_failed: '無法讀取釘釘文件，請檢查存取權限後重試同步。',
       dingtalk_document_too_large: '釘釘檔案超過 64 MiB 下載上限，本次已略過，請壓縮或分割後再同步。',
       dingtalk_resource_failed: '釘釘資源不可用，請檢查存取權限和已選資源後重試。',
