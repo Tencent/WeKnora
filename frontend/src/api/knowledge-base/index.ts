@@ -692,6 +692,10 @@ export function updateDocumentChunk(knowledgeId: string, chunkId: string, data: 
   return put(`/api/v1/chunks/${knowledgeId}/${chunkId}`, data);
 }
 
+export function createDocumentChunk(knowledgeId: string, data: { content: string; is_enabled: boolean }) {
+  return post(`/api/v1/chunks/${knowledgeId}`, data);
+}
+
 export function listChunkRevisions(knowledgeId: string, chunkId: string) {
   return get(`/api/v1/chunks/${knowledgeId}/${chunkId}/revisions`);
 }

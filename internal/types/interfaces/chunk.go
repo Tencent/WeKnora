@@ -221,3 +221,14 @@ type ChunkService interface {
 	// UpsertGeneratedQuestion creates or updates a generated retrieval question.
 	UpsertGeneratedQuestion(ctx context.Context, chunkID string, questionID string, question string) (*types.GeneratedQuestion, error)
 }
+
+// DocumentChunkCreator is the optional interactive manual-text creation surface.
+// Internal parser batch creation keeps its existing ChunkService contract.
+type DocumentChunkCreator interface {
+	CreateDocumentChunk(ctx context.Context, knowledgeID, content string, enabled *bool) (*types.Chunk, error)
+}
+
+// DocumentChunkAppender atomically assigns document order to a standalone text chunk.
+type DocumentChunkAppender interface {
+	AppendDocumentChunk(ctx context.Context, chunk *types.Chunk) error
+}

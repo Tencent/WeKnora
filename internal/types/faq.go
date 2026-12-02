@@ -52,6 +52,8 @@ func GeneratedQuestionSourceID(chunkID, questionID string) string {
 // DocumentChunkMetadata 定义文档 Chunk 的元数据结构
 // 用于存储AI生成的问题等增强信息
 type DocumentChunkMetadata struct {
+	// CreatedManually distinguishes appended notes from parser-derived chunks.
+	CreatedManually bool `json:"created_manually,omitempty"`
 	// GeneratedQuestions 存储AI为该Chunk生成的相关问题
 	// 这些问题会被独立索引以提高召回率
 	GeneratedQuestions []GeneratedQuestion `json:"generated_questions,omitempty"`
@@ -109,6 +111,21 @@ func (c *Chunk) SetDocumentMetadata(meta *DocumentChunkMetadata) error {
 	}
 	c.Metadata = JSON(bytes)
 	return nil
+}
+
+// SetDocumentGeneratedQuestions replaces question fields while preserving
+// document metadata such as the origin of manually appended chunks.
+func (c *Chunk) SetDocumentGeneratedQuestions(questions []GeneratedQuestion) error {
+	meta, err := c.DocumentMetadata()
+	if err != nil {
+		return err
+	}
+	if meta == nil {
+		meta = &DocumentChunkMetadata{}
+	}
+	meta.GeneratedQuestions = questions
+	meta.GeneratedQuestionsRevision = c.ContentRevision
+	return c.SetDocumentMetadata(meta)
 }
 
 // Sanitize 对元数据进行基础清理（去除首尾空白、去重），保留原始内容

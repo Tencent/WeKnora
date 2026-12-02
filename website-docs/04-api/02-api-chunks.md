@@ -34,6 +34,22 @@ curl "$BASE/api/v1/chunks/k-1?page=1" -H "Authorization: Bearer $TOKEN"
 curl $BASE/api/v1/chunks/by-id/c-1 -H "Authorization: Bearer $TOKEN"
 ```
 
+### POST /api/v1/chunks/:knowledge_id
+
+向已完成解析的文档末尾追加独立的文本分块，沿用本页的分块写权限。人工分块没有原文定位，返回的 `Chunk.metadata.created_manually` 为 `true`。原始文件保留，重新解析文档会替换人工新增的分块。
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `content` | string | 是 | 去除首尾空白后须包含 1–200000 个 UTF-8 字节，禁止图片引用 |
+| `is_enabled` | bool | 否 | 是否启用新分块，默认沿用文档的启用状态 |
+
+成功返回 201 `{"success":true,"data":{Chunk}}`。如果分块已保存但索引失败，`index_status` 为 `failed`，可对新分块调用下述 PUT 接口提交相同内容以重试索引。FAQ 或尚未解析完成的文档，以及向停用文档追加启用分块的请求返回 409。请求体超过 2 MiB 返回 413。
+
+```bash
+curl -X POST "$BASE/api/v1/chunks/k-1" -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' -d '{"content":"人工整理的文档结论"}'
+```
+
 ### PUT /api/v1/chunks/:knowledge_id/:id
 
 用途：编辑分块内容或启停状态（migration `000078` 起为带版本的乐观更新）。

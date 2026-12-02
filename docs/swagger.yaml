@@ -11211,6 +11211,22 @@ definitions:
     - name
     - trigger
     type: object
+  internal_handler.CreateDocumentChunkRequest:
+    properties:
+      content:
+        type: string
+      is_enabled:
+        type: boolean
+    required:
+    - content
+    type: object
+  internal_handler.CreateDocumentChunkResponse:
+    properties:
+      data:
+        $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.Chunk'
+      success:
+        type: boolean
+    type: object
   internal_handler.CreateKnowledgeFromURLRequest:
     properties:
       channel:
@@ -17192,6 +17208,49 @@ paths:
         risk: read
       x-agent-hint: The chunks a document was split into, in order; use it to check
         how a document was parsed. meta.total counts every chunk.
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Appends standalone text to a completed non-FAQ document. Reparse replaces manual chunks.
+        Returns index_status=failed if saved but indexing failed; retry through the existing edit endpoint.
+      parameters:
+      - description: Document ID
+        in: path
+        name: knowledge_id
+        required: true
+        type: string
+      - description: Nonempty content, at most 200000 UTF-8 bytes
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handler.CreateDocumentChunkRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/internal_handler.CreateDocumentChunkResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: Append a manual document chunk
+      tags:
+      - 分块管理
   /chunks/{knowledge_id}/{id}:
     delete:
       consumes:

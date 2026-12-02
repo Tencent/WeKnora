@@ -1396,13 +1396,17 @@ func sortChunksForSummary(chunks []*types.Chunk) []*types.Chunk {
 	copy(sorted, chunks)
 	edited := false
 	for _, chunk := range sorted {
-		if chunk.ContentRevision > 0 {
+		if chunk.ContentRevision > 0 && !isManuallyCreatedChunk(chunk) {
 			edited = true
 			break
 		}
 	}
 	sort.Slice(sorted, func(i, j int) bool {
-		if edited {
+		manualI, manualJ := isManuallyCreatedChunk(sorted[i]), isManuallyCreatedChunk(sorted[j])
+		if manualI != manualJ {
+			return !manualI
+		}
+		if edited || manualI {
 			if sorted[i].ChunkIndex != sorted[j].ChunkIndex {
 				return sorted[i].ChunkIndex < sorted[j].ChunkIndex
 			}
@@ -1435,30 +1439,7 @@ func (s *knowledgeService) getSummary(ctx context.Context,
 	// Reconstruct the document before enriching it with image info. Enrichment
 	// must happen AFTER reconstruction because StartAt is based on original
 	// document offsets; enriched (longer) content would break the positioning.
-	chunkContents := ""
-	hasEditedChunk := false
-	for _, chunk := range sortedChunks {
-		if chunk.ContentRevision > 0 {
-			hasEditedChunk = true
-			break
-		}
-	}
-	if hasEditedChunk {
-		// Parser offsets describe the immutable source. Once a replacement has
-		// changed length they can no longer be applied to the effective content;
-		// concatenate current chunks instead of truncating at stale offsets.
-		parts := make([]string, 0, len(sortedChunks))
-		for _, chunk := range sortedChunks {
-			if chunk.IsEnabled && strings.TrimSpace(chunk.Content) != "" {
-				parts = append(parts, chunk.Content)
-			}
-		}
-		chunkContents = strings.Join(parts, "\n\n")
-	} else {
-		// Synthetic table headers are not represented in StartAt/EndAt. Match
-		// real text overlap instead of slicing by source offsets.
-		chunkContents = searchutil.MergeTextChunks(sortedChunks, "")
-	}
+	chunkContents := reconstructSummaryChunks(sortedChunks)
 
 	// Collect image_info from image_ocr/image_caption children and enrich
 	chunkIDs := make([]string, len(sortedChunks))
@@ -2349,10 +2330,7 @@ func (s *knowledgeService) processQuestionGenerationForKnowledge(ctx context.Con
 				ContentRevision: &questionRevision,
 			}
 		}
-		meta := &types.DocumentChunkMetadata{
-			GeneratedQuestions: generatedQuestions, GeneratedQuestionsRevision: chunk.ContentRevision,
-		}
-		if err := chunk.SetDocumentMetadata(meta); err != nil {
+		if err := chunk.SetDocumentGeneratedQuestions(generatedQuestions); err != nil {
 			chunkMetadataSetFailed++
 			logger.Warnf(ctx, "Failed to set document metadata for chunk %s: %v", chunk.ID, err)
 			continue
@@ -2705,10 +2683,7 @@ func (s *knowledgeService) processQuestionGenerationForChunks(ctx context.Contex
 				ContentRevision: &questionRevision,
 			}
 		}
-		meta := &types.DocumentChunkMetadata{
-			GeneratedQuestions: generatedQuestions, GeneratedQuestionsRevision: chunk.ContentRevision,
-		}
-		if err := chunk.SetDocumentMetadata(meta); err != nil {
+		if err := chunk.SetDocumentGeneratedQuestions(generatedQuestions); err != nil {
 			logger.Warnf(ctx, "Failed to set document metadata for chunk %s: %v", chunk.ID, err)
 			continue
 		}
@@ -2961,10 +2936,7 @@ func (s *knowledgeService) RegenerateChunkQuestions(
 			ID: uuid.NewString(), Question: question, ContentRevision: &questionRevision,
 		})
 	}
-	meta := &types.DocumentChunkMetadata{
-		GeneratedQuestions: generated, GeneratedQuestionsRevision: chunk.ContentRevision,
-	}
-	if err := chunk.SetDocumentMetadata(meta); err != nil {
+	if err := chunk.SetDocumentGeneratedQuestions(generated); err != nil {
 		return nil, err
 	}
 	if err := s.chunkRepo.UpdateChunk(ctx, chunk); err != nil {
