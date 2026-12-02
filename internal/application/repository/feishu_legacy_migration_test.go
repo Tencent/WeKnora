@@ -25,10 +25,7 @@ func TestFeishuLegacyFormalMigrationChain(t *testing.T) {
 	t.Chdir(root)
 	for _, dialect := range []string{"postgres", "sqlite"} {
 		t.Run(dialect, func(t *testing.T) {
-			expectedVersion := 3052
-			if dialect == "postgres" {
-				expectedVersion = 3055
-			}
+			expectedVersion := 3056
 			var dsn, source string
 			var db *gorm.DB
 			if dialect == "postgres" {

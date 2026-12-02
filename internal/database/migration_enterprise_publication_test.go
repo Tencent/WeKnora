@@ -199,7 +199,7 @@ func TestSQLiteEnterpriseMigrationFailureAndSnapshotRecovery(t *testing.T) {
 	)
 	version, dirty, ok = CachedMigrationVersion()
 	require.True(t, ok)
-	require.Equal(t, uint(3052), version)
+	require.Equal(t, uint(expectedSQLiteMigrationVersion), version)
 	require.False(t, dirty)
 	require.Empty(t, CachedMigrationError())
 }
