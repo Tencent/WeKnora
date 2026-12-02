@@ -255,7 +255,7 @@ func TestMCPConnectionReportsSanitizedAuthenticationFailures(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				if tc.challenge != "" {
 					w.Header().Set("WWW-Authenticate", tc.challenge)
 				}

@@ -93,7 +93,7 @@ func (h *MCPCredentialsHandler) Put(c *gin.Context) {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
 			"service_id": secutils.SanitizeForLog(serviceID),
 		})
-		c.Error(mcpCredentialAppError(err, "Failed to update MCP credentials"))
+		_ = c.Error(mcpCredentialAppError(err, "Failed to update MCP credentials"))
 		return
 	}
 
@@ -149,7 +149,7 @@ func (h *MCPCredentialsHandler) DeleteField(c *gin.Context) {
 			"service_id": secutils.SanitizeForLog(serviceID),
 			"field":      field,
 		})
-		c.Error(mcpCredentialAppError(err, "Failed to clear MCP credential"))
+		_ = c.Error(mcpCredentialAppError(err, "Failed to clear MCP credential"))
 		return
 	}
 	c.Status(http.StatusNoContent)
