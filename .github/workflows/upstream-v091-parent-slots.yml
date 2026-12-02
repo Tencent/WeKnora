@@ -9,6 +9,9 @@ on:
       - internal/application/service/chat_pipeline/**
       - internal/application/service/knowledgebase_search_postgres_test.go
       - internal/application/service/knowledgebase_parent_slots_test.go
+      - internal/application/service/session_knowledge_qa.go
+      - internal/application/service/session_qa_helpers.go
+      - internal/application/service/session_qa_rerank_model_test.go
       - internal/application/service/portal_mcp.go
       - internal/application/service/portal_parent_slots*.go
       - internal/handler/session/**
@@ -50,4 +53,4 @@ jobs:
           go test -race -p 2 -count=1 -v
           ./internal/searchutil ./internal/reranking ./internal/application/service/chat_pipeline
           ./internal/application/service ./internal/agent/tools ./internal/handler/session
-          -run 'ParentSlot|ParentDiversity|SearchParentPool|PortalSourceLocators|PortalSearchHydrates|UpstreamV091PostgresRetrievalEligibility'
+          -run 'ParentSlot|ParentDiversity|SearchParentPool|PortalSourceLocators|PortalSearchHydrates|UpstreamV091PostgresRetrievalEligibility|ResolveKnowledgeQARerankModel|KnowledgeQADispatchResolvesRerankOnlyForRetrieval'
