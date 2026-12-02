@@ -155,6 +155,20 @@ func (e *EvaluationService) Evaluation(ctx context.Context,
 	// Get tenant ID from context for multi-tenancy support
 	tenantID := types.MustTenantIDFromContext(ctx)
 	logger.Infof(ctx, "Tenant ID: %d", tenantID)
+	// Setup can fail before EvalDataset takes ownership of its temporary KB.
+	// Never use the caller's source KB ID as the cleanup target.
+	var temporaryKBID string
+	backgroundStarted := false
+	defer func() {
+		if temporaryKBID == "" || backgroundStarted {
+			return
+		}
+		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		if err := e.knowledgeBaseService.DeleteKnowledgeBase(cleanupCtx, temporaryKBID); err != nil {
+			logger.Errorf(ctx, "Failed to clean up evaluation setup KB %s: %v", temporaryKBID, err)
+		}
+	}()
 
 	// Handle knowledge base creation if not provided
 	if knowledgeBaseID == "" {
@@ -194,7 +208,11 @@ func (e *EvaluationService) Evaluation(ctx context.Context,
 			logger.Errorf(ctx, "Failed to create knowledge base: %v", err)
 			return nil, err
 		}
-		knowledgeBaseID = kb.ID
+		if kb == nil || kb.ID == "" {
+			return nil, errors.New("evaluation knowledge base creation returned no ID")
+		}
+		temporaryKBID = kb.ID
+		knowledgeBaseID = temporaryKBID
 		logger.Infof(ctx, "Created new knowledge base with ID: %s", knowledgeBaseID)
 	} else {
 		logger.Infof(ctx, "Using existing knowledge base ID: %s", knowledgeBaseID)
@@ -203,6 +221,9 @@ func (e *EvaluationService) Evaluation(ctx context.Context,
 		if err != nil {
 			logger.Errorf(ctx, "Failed to get knowledge base: %v", err)
 			return nil, err
+		}
+		if kb == nil {
+			return nil, errors.New("evaluation source knowledge base was not found")
 		}
 
 		kb, err = e.knowledgeBaseService.CreateKnowledgeBase(ctx, &types.KnowledgeBase{
@@ -215,7 +236,11 @@ func (e *EvaluationService) Evaluation(ctx context.Context,
 			logger.Errorf(ctx, "Failed to create knowledge base: %v", err)
 			return nil, err
 		}
-		knowledgeBaseID = kb.ID
+		if kb == nil || kb.ID == "" {
+			return nil, errors.New("evaluation knowledge base creation returned no ID")
+		}
+		temporaryKBID = kb.ID
+		knowledgeBaseID = temporaryKBID
 		logger.Infof(ctx, "Created new knowledge base with ID: %s based on existing one", knowledgeBaseID)
 	}
 
@@ -317,6 +342,7 @@ func (e *EvaluationService) Evaluation(ctx context.Context,
 
 	// Start evaluation in background goroutine
 	logger.Info(ctx, "Starting evaluation in background")
+	backgroundStarted = true
 	go func() {
 		// Create new context with logger for background task
 		newCtx := logger.CloneContext(ctx)

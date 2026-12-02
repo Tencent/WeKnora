@@ -1,5 +1,5 @@
 {
-  "baseline": "aa566557943801a466b6a01307f3b55c0ade8f65",
+  "baseline": "13b37bcffc35ffb66ad6f58c190b677b889c9305",
   "merge_base": "bccb4b151bae403508da77fbb174efc79dc47c1a",
   "tags": {
     "v0.8.0": "1edcd54b43606d9079bb36650efe3f68707a79ea",
@@ -20,8 +20,8 @@
     "PATCH_ID": 2
   },
   "semantic_counts": {
-    "PENDING": 1191,
-    "REVIEWED": 51
+    "PENDING": 1189,
+    "REVIEWED": 53
   },
   "notice": "Exhaustive commit inventory is not completed semantic feature review.",
   "path_fix_chains": {
@@ -54141,7 +54141,7 @@
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
       "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "semantic_review": "REVIEWED",
       "paths": [
         "internal/agent/tools/wiki_replace_text.go",
         "internal/application/service/wiki_ingest_batch.go",
@@ -54170,9 +54170,9 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Read #3793 -> #4799 original and final helper, UpdatePage/reducer/context/exact-edit call chain, SQLite/refusal/no-op/error tests and all final Markdown cases. Existing Goldmark v1.8.2 can be reused with its MIT notice. One-write shrink grant must not detach. No database migration or full rebuild.",
+      "risk": "Final upstream only compares first nonempty cell identities and tolerates ingest identity loss up to 20%; it does not protect other columns. A literal or code foo_bar -> foobar loss is hidden by normalization: two actual-final-source regression cases FAIL. Correct technical identifier normalization in local adaptation. No live service/PG/business/billing acceptance.",
+      "validation": "SOURCE_REVIEWED;UPSTREAM_GFM_HELPER_TEST_PASS;UPSTREAM_IDENTIFIER_COUNTEREXAMPLES_FAIL;LOCAL_GUARD_NOT_IMPLEMENTED;LIVE_SERVICE_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
         "internal/agent/tools/wiki_replace_text.go",
         "internal/application/service/wiki_ingest_batch.go",
@@ -54183,7 +54183,60 @@
         "internal/types/const.go",
         "internal/types/context_clone.go",
         "internal/types/context_helpers.go"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "ADAPT",
+        "reviewed_local_sha": "13b37bcffc35ffb66ad6f58c190b677b889c9305",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "upstream_pr": 3793,
+        "local_blobs": {
+          "internal/application/service/wiki_page.go": "f418969d380ed176511fd65ce85b3bb9cd0ceb04",
+          "internal/application/service/wiki_ingest_batch.go": "1142f50daf60fcfa4743b15080225001f30d0b62",
+          "internal/types/context_helpers.go": "17125189648fc6bf1d94894ec64673dbeadd2a9f",
+          "internal/types/const.go": "fb185c37459c121a61764198068f580920bf697b",
+          "internal/types/context_clone.go": "8c3d938ed60c98104b00065d872d3b3da290e237",
+          "internal/agent/tools/wiki_replace_text.go": "ca4a5775949be9ca7a90f29656604e43b8f87c2d",
+          "internal/application/service/wiki_page_revision_test.go": "8d3a016ba37dcc8d3fce9d1157fe6b1b0a68a930",
+          "go.mod": "6be5ded524c1ddb81b985eca7e23ea896c20c954"
+        },
+        "upstream_final_blobs": {
+          "internal/application/service/wiki_write_row_guard.go": "e2f7f294ceac7ba36bc0c4b8836f3047da956352",
+          "internal/application/service/wiki_write_row_guard_test.go": "e86471409fa9a49446e84a6395b9ab2ba0fe7607",
+          "internal/application/service/wiki_write_row_guard_markdown_test.go": "4438e2f10e7394bb8aaf61d4aefc8eb16ec5b58a",
+          "internal/application/service/wiki_page.go": "f7e6c0f4a8cb3762c41c58a54f45659548f87792",
+          "internal/application/service/wiki_ingest_batch.go": "f5cf612c5a1c0ea21aec52d62299b050feb81dae",
+          "internal/application/service/wiki_ingest_reduce_row_guard_test.go": "b36e1a379529448fb20e8a3f8c67e3f13f37a6e7",
+          "internal/types/context_helpers.go": "14d3c779944c41af4aa517a1dd47043c58496b4d",
+          "internal/types/context_clone.go": "38acd213bd8ef3d54175a0b8afef82ea8825170b",
+          "internal/types/const.go": "9fb12af83f46a5a25470f7a86917b4a3cc34cc04",
+          "internal/agent/tools/wiki_replace_text.go": "df4c853e14f47dd934a50ba204505e5dd718879e",
+          "THIRD_PARTY_NOTICES.md": "5655802f1c3daafe1f59883e8b533d5466a9f067",
+          "licenses/goldmark-MIT.txt": "dc5b2a6906a4c3ce57b21c447542a5889f0a8221"
+        },
+        "reviewed_upstream_paths": [
+          "internal/application/service/wiki_write_row_guard.go",
+          "internal/application/service/wiki_write_row_guard_test.go",
+          "internal/application/service/wiki_write_row_guard_markdown_test.go",
+          "internal/application/service/wiki_page.go",
+          "internal/application/service/wiki_ingest_batch.go",
+          "internal/application/service/wiki_ingest_reduce_row_guard_test.go",
+          "internal/types/context_helpers.go",
+          "internal/types/context_clone.go",
+          "internal/types/const.go",
+          "internal/agent/tools/wiki_replace_text.go",
+          "THIRD_PARTY_NOTICES.md",
+          "licenses/goldmark-MIT.txt"
+        ],
+        "evidence_document": "43-wiki-table-guard-source-review.md",
+        "difference": "Local guarded revisions/history/source proof and four-result reducer exist, but machine table-row preservation is absent. Adapt final GFM parser plus guarded write/refusal routing, preserve human/revert/retraction/exact-edit exceptions and native pending-work and physical-call accounting. Do not copy old regex, raw snapshot DTO or silently acknowledge refusal.",
+        "dependency_review": "Read #3793 -> #4799 original and final helper, UpdatePage/reducer/context/exact-edit call chain, SQLite/refusal/no-op/error tests and all final Markdown cases. Existing Goldmark v1.8.2 can be reused with its MIT notice. One-write shrink grant must not detach. No database migration or full rebuild.",
+        "risk": "Final upstream only compares first nonempty cell identities and tolerates ingest identity loss up to 20%; it does not protect other columns. A literal or code foo_bar -> foobar loss is hidden by normalization: two actual-final-source regression cases FAIL. Correct technical identifier normalization in local adaptation. No live service/PG/business/billing acceptance.",
+        "validation": "SOURCE_REVIEWED;UPSTREAM_GFM_HELPER_TEST_PASS;UPSTREAM_IDENTIFIER_COUNTEREXAMPLES_FAIL;LOCAL_GUARD_NOT_IMPLEMENTED;LIVE_SERVICE_NOT_RUN;PRODUCTION_NOT_RUN",
+        "validation_evidence": [
+          "43-wiki-table-guard-source-review.md"
+        ]
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "8319d59dd014fccb7daf04eed9d50d8a3ffdecf4",
@@ -73439,7 +73492,7 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics.",
+      "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete.",
       "risk": "Counting corrections are not evidence of retrieval quality or completed business evaluation. Production release, business answers, persisted evaluation/JSONL/UI and historical recall pipeline acceptance remain incomplete.",
       "validation": "MERGED_CI_PASS;TEST_SERVER_METRIC_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
@@ -73448,13 +73501,13 @@
       ],
       "semantic_evidence": {
         "decision": "ALREADY_PRESENT",
-        "reviewed_local_sha": "b6b87d0fb987ebb42cfcfecdb384fc263e6f0228",
+        "reviewed_local_sha": "13b37bcffc35ffb66ad6f58c190b677b889c9305",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "local_blobs": {
           "internal/application/service/metric/common.go": "a381023d8bab66a315938e4a8d049628dbd84a2c",
           "internal/application/service/metric/common_test.go": "d78f518f5b7568225b03fa862983dfea3dc5bda0",
-          "internal/application/service/metric_hook.go": "f63d04f811f47e8b965ad0cd6961591f48f7bed5",
-          "internal/application/service/evaluation.go": "ad3ec43edd990518ba21dba3b454db8442246010"
+          "internal/application/service/metric_hook.go": "827809ef010a27f73c2073b4431e4e1ff58510f2",
+          "internal/application/service/evaluation.go": "26134961978b79ca11c298bd244d29c9a62e3fad"
         },
         "upstream_final_blobs": {
           "internal/application/service/metric/common.go": "a381023d8bab66a315938e4a8d049628dbd84a2c",
@@ -73466,7 +73519,7 @@
         ],
         "evidence_document": "16-metric-final-chain-semantic-review.md",
         "difference": "Final implementation and tests are byte-identical after merged local PR #331; local adds a separate before/after regression. Six same-path metric fixes reviewed as one final chain; no duplicate port.",
-        "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics.",
+        "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete.",
         "risk": "Counting corrections are not evidence of retrieval quality or completed business evaluation. Production release, business answers, persisted evaluation/JSONL/UI and historical recall pipeline acceptance remain incomplete.",
         "validation": "MERGED_CI_PASS;TEST_SERVER_METRIC_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
         "validation_evidence": [
@@ -77165,19 +77218,19 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics.",
+      "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete.",
       "risk": "Counting corrections are not evidence of retrieval quality or completed business evaluation. Production release, business answers, persisted evaluation/JSONL/UI and historical recall pipeline acceptance remain incomplete.",
       "validation": "MERGED_CI_PASS;TEST_SERVER_METRIC_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [],
       "semantic_evidence": {
         "decision": "ALREADY_PRESENT",
-        "reviewed_local_sha": "b6b87d0fb987ebb42cfcfecdb384fc263e6f0228",
+        "reviewed_local_sha": "13b37bcffc35ffb66ad6f58c190b677b889c9305",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "local_blobs": {
           "internal/application/service/metric/map.go": "9cf1a897637434f4dd724af9d4b134913ea6ddfb",
           "internal/application/service/metric/map_test.go": "737ece85dbcb4796d97caf37bf0128d3728a76f8",
-          "internal/application/service/metric_hook.go": "f63d04f811f47e8b965ad0cd6961591f48f7bed5",
-          "internal/application/service/evaluation.go": "ad3ec43edd990518ba21dba3b454db8442246010"
+          "internal/application/service/metric_hook.go": "827809ef010a27f73c2073b4431e4e1ff58510f2",
+          "internal/application/service/evaluation.go": "26134961978b79ca11c298bd244d29c9a62e3fad"
         },
         "upstream_final_blobs": {
           "internal/application/service/metric/map.go": "9cf1a897637434f4dd724af9d4b134913ea6ddfb",
@@ -77189,7 +77242,7 @@
         ],
         "evidence_document": "16-metric-final-chain-semantic-review.md",
         "difference": "Final implementation and tests are byte-identical after merged local PR #331; local adds a separate before/after regression. Six same-path metric fixes reviewed as one final chain; no duplicate port.",
-        "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics.",
+        "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete.",
         "risk": "Counting corrections are not evidence of retrieval quality or completed business evaluation. Production release, business answers, persisted evaluation/JSONL/UI and historical recall pipeline acceptance remain incomplete.",
         "validation": "MERGED_CI_PASS;TEST_SERVER_METRIC_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
         "validation_evidence": [
@@ -77962,19 +78015,19 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics.",
+      "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete.",
       "risk": "Counting corrections are not evidence of retrieval quality or completed business evaluation. Production release, business answers, persisted evaluation/JSONL/UI and historical recall pipeline acceptance remain incomplete.",
       "validation": "MERGED_CI_PASS;TEST_SERVER_METRIC_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [],
       "semantic_evidence": {
         "decision": "ALREADY_PRESENT",
-        "reviewed_local_sha": "b6b87d0fb987ebb42cfcfecdb384fc263e6f0228",
+        "reviewed_local_sha": "13b37bcffc35ffb66ad6f58c190b677b889c9305",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "local_blobs": {
           "internal/application/service/metric/bleu.go": "bb83e6108222127b3bf7c7aa81673763ace3873f",
           "internal/application/service/metric/bleu_test.go": "2aa0a699e8851722cfa1cb87f7ce8e3db50a508d",
-          "internal/application/service/metric_hook.go": "f63d04f811f47e8b965ad0cd6961591f48f7bed5",
-          "internal/application/service/evaluation.go": "ad3ec43edd990518ba21dba3b454db8442246010"
+          "internal/application/service/metric_hook.go": "827809ef010a27f73c2073b4431e4e1ff58510f2",
+          "internal/application/service/evaluation.go": "26134961978b79ca11c298bd244d29c9a62e3fad"
         },
         "upstream_final_blobs": {
           "internal/application/service/metric/bleu.go": "bb83e6108222127b3bf7c7aa81673763ace3873f",
@@ -77986,7 +78039,7 @@
         ],
         "evidence_document": "16-metric-final-chain-semantic-review.md",
         "difference": "Final implementation and tests are byte-identical after merged local PR #331; local adds a separate before/after regression. Six same-path metric fixes reviewed as one final chain; no duplicate port.",
-        "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics.",
+        "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete.",
         "risk": "Counting corrections are not evidence of retrieval quality or completed business evaluation. Production release, business answers, persisted evaluation/JSONL/UI and historical recall pipeline acceptance remain incomplete.",
         "validation": "MERGED_CI_PASS;TEST_SERVER_METRIC_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
         "validation_evidence": [
@@ -78030,7 +78083,7 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics.",
+      "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete.",
       "risk": "Counting corrections are not evidence of retrieval quality or completed business evaluation. Production release, business answers, persisted evaluation/JSONL/UI and historical recall pipeline acceptance remain incomplete.",
       "validation": "MERGED_CI_PASS;TEST_SERVER_METRIC_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
@@ -78038,13 +78091,13 @@
       ],
       "semantic_evidence": {
         "decision": "ALREADY_PRESENT",
-        "reviewed_local_sha": "b6b87d0fb987ebb42cfcfecdb384fc263e6f0228",
+        "reviewed_local_sha": "13b37bcffc35ffb66ad6f58c190b677b889c9305",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "local_blobs": {
           "internal/application/service/metric/ndcg.go": "4062e62e1c81bc3f9de433c961454baf42451e78",
           "internal/application/service/metric/ndcg_test.go": "88fef0db626d106f5aa9a93764f03f6ec3a73330",
-          "internal/application/service/metric_hook.go": "f63d04f811f47e8b965ad0cd6961591f48f7bed5",
-          "internal/application/service/evaluation.go": "ad3ec43edd990518ba21dba3b454db8442246010"
+          "internal/application/service/metric_hook.go": "827809ef010a27f73c2073b4431e4e1ff58510f2",
+          "internal/application/service/evaluation.go": "26134961978b79ca11c298bd244d29c9a62e3fad"
         },
         "upstream_final_blobs": {
           "internal/application/service/metric/ndcg.go": "4062e62e1c81bc3f9de433c961454baf42451e78",
@@ -78056,7 +78109,7 @@
         ],
         "evidence_document": "16-metric-final-chain-semantic-review.md",
         "difference": "Final implementation and tests are byte-identical after merged local PR #331; local adds a separate before/after regression. Six same-path metric fixes reviewed as one final chain; no duplicate port.",
-        "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics.",
+        "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete.",
         "risk": "Counting corrections are not evidence of retrieval quality or completed business evaluation. Production release, business answers, persisted evaluation/JSONL/UI and historical recall pipeline acceptance remain incomplete.",
         "validation": "MERGED_CI_PASS;TEST_SERVER_METRIC_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
         "validation_evidence": [
@@ -79515,7 +79568,7 @@
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
       "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "semantic_review": "REVIEWED",
       "paths": [
         "THIRD_PARTY_NOTICES.md",
         "go.mod",
@@ -79535,15 +79588,68 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Read #3793 -> #4799 original and final helper, UpdatePage/reducer/context/exact-edit call chain, SQLite/refusal/no-op/error tests and all final Markdown cases. Existing Goldmark v1.8.2 can be reused with its MIT notice. One-write shrink grant must not detach. No database migration or full rebuild.",
+      "risk": "Final upstream only compares first nonempty cell identities and tolerates ingest identity loss up to 20%; it does not protect other columns. A literal or code foo_bar -> foobar loss is hidden by normalization: two actual-final-source regression cases FAIL. Correct technical identifier normalization in local adaptation. No live service/PG/business/billing acceptance.",
+      "validation": "SOURCE_REVIEWED;UPSTREAM_GFM_HELPER_TEST_PASS;UPSTREAM_IDENTIFIER_COUNTEREXAMPLES_FAIL;LOCAL_GUARD_NOT_IMPLEMENTED;LIVE_SERVICE_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
         "THIRD_PARTY_NOTICES.md",
         "go.mod",
         "internal/application/service/wiki_write_row_guard.go",
         "internal/application/service/wiki_write_row_guard_test.go"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "ADAPT",
+        "reviewed_local_sha": "13b37bcffc35ffb66ad6f58c190b677b889c9305",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "upstream_pr": 4799,
+        "local_blobs": {
+          "internal/application/service/wiki_page.go": "f418969d380ed176511fd65ce85b3bb9cd0ceb04",
+          "internal/application/service/wiki_ingest_batch.go": "1142f50daf60fcfa4743b15080225001f30d0b62",
+          "internal/types/context_helpers.go": "17125189648fc6bf1d94894ec64673dbeadd2a9f",
+          "internal/types/const.go": "fb185c37459c121a61764198068f580920bf697b",
+          "internal/types/context_clone.go": "8c3d938ed60c98104b00065d872d3b3da290e237",
+          "internal/agent/tools/wiki_replace_text.go": "ca4a5775949be9ca7a90f29656604e43b8f87c2d",
+          "internal/application/service/wiki_page_revision_test.go": "8d3a016ba37dcc8d3fce9d1157fe6b1b0a68a930",
+          "go.mod": "6be5ded524c1ddb81b985eca7e23ea896c20c954"
+        },
+        "upstream_final_blobs": {
+          "internal/application/service/wiki_write_row_guard.go": "e2f7f294ceac7ba36bc0c4b8836f3047da956352",
+          "internal/application/service/wiki_write_row_guard_test.go": "e86471409fa9a49446e84a6395b9ab2ba0fe7607",
+          "internal/application/service/wiki_write_row_guard_markdown_test.go": "4438e2f10e7394bb8aaf61d4aefc8eb16ec5b58a",
+          "internal/application/service/wiki_page.go": "f7e6c0f4a8cb3762c41c58a54f45659548f87792",
+          "internal/application/service/wiki_ingest_batch.go": "f5cf612c5a1c0ea21aec52d62299b050feb81dae",
+          "internal/application/service/wiki_ingest_reduce_row_guard_test.go": "b36e1a379529448fb20e8a3f8c67e3f13f37a6e7",
+          "internal/types/context_helpers.go": "14d3c779944c41af4aa517a1dd47043c58496b4d",
+          "internal/types/context_clone.go": "38acd213bd8ef3d54175a0b8afef82ea8825170b",
+          "internal/types/const.go": "9fb12af83f46a5a25470f7a86917b4a3cc34cc04",
+          "internal/agent/tools/wiki_replace_text.go": "df4c853e14f47dd934a50ba204505e5dd718879e",
+          "THIRD_PARTY_NOTICES.md": "5655802f1c3daafe1f59883e8b533d5466a9f067",
+          "licenses/goldmark-MIT.txt": "dc5b2a6906a4c3ce57b21c447542a5889f0a8221"
+        },
+        "reviewed_upstream_paths": [
+          "internal/application/service/wiki_write_row_guard.go",
+          "internal/application/service/wiki_write_row_guard_test.go",
+          "internal/application/service/wiki_write_row_guard_markdown_test.go",
+          "internal/application/service/wiki_page.go",
+          "internal/application/service/wiki_ingest_batch.go",
+          "internal/application/service/wiki_ingest_reduce_row_guard_test.go",
+          "internal/types/context_helpers.go",
+          "internal/types/context_clone.go",
+          "internal/types/const.go",
+          "internal/agent/tools/wiki_replace_text.go",
+          "THIRD_PARTY_NOTICES.md",
+          "licenses/goldmark-MIT.txt"
+        ],
+        "evidence_document": "43-wiki-table-guard-source-review.md",
+        "difference": "Local guarded revisions/history/source proof and four-result reducer exist, but machine table-row preservation is absent. Adapt final GFM parser plus guarded write/refusal routing, preserve human/revert/retraction/exact-edit exceptions and native pending-work and physical-call accounting. Do not copy old regex, raw snapshot DTO or silently acknowledge refusal.",
+        "dependency_review": "Read #3793 -> #4799 original and final helper, UpdatePage/reducer/context/exact-edit call chain, SQLite/refusal/no-op/error tests and all final Markdown cases. Existing Goldmark v1.8.2 can be reused with its MIT notice. One-write shrink grant must not detach. No database migration or full rebuild.",
+        "risk": "Final upstream only compares first nonempty cell identities and tolerates ingest identity loss up to 20%; it does not protect other columns. A literal or code foo_bar -> foobar loss is hidden by normalization: two actual-final-source regression cases FAIL. Correct technical identifier normalization in local adaptation. No live service/PG/business/billing acceptance.",
+        "validation": "SOURCE_REVIEWED;UPSTREAM_GFM_HELPER_TEST_PASS;UPSTREAM_IDENTIFIER_COUNTEREXAMPLES_FAIL;LOCAL_GUARD_NOT_IMPLEMENTED;LIVE_SERVICE_NOT_RUN;PRODUCTION_NOT_RUN",
+        "validation_evidence": [
+          "43-wiki-table-guard-source-review.md"
+        ]
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "070ebae4fe235c6a22a52694267de7e116985e93",
@@ -81774,7 +81880,7 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics.",
+      "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete.",
       "risk": "Counting corrections are not evidence of retrieval quality or completed business evaluation. Production release, business answers, persisted evaluation/JSONL/UI and historical recall pipeline acceptance remain incomplete.",
       "validation": "MERGED_CI_PASS;TEST_SERVER_METRIC_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
@@ -81783,14 +81889,14 @@
       ],
       "semantic_evidence": {
         "decision": "ALREADY_PRESENT",
-        "reviewed_local_sha": "b6b87d0fb987ebb42cfcfecdb384fc263e6f0228",
+        "reviewed_local_sha": "13b37bcffc35ffb66ad6f58c190b677b889c9305",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "local_blobs": {
           "internal/application/service/metric/common.go": "a381023d8bab66a315938e4a8d049628dbd84a2c",
           "internal/application/service/metric/ndcg.go": "4062e62e1c81bc3f9de433c961454baf42451e78",
           "internal/application/service/metric/retrieval_duplicates_test.go": "724cb323097c3dc9f9f382517bf492f853e88dd7",
-          "internal/application/service/metric_hook.go": "f63d04f811f47e8b965ad0cd6961591f48f7bed5",
-          "internal/application/service/evaluation.go": "ad3ec43edd990518ba21dba3b454db8442246010"
+          "internal/application/service/metric_hook.go": "827809ef010a27f73c2073b4431e4e1ff58510f2",
+          "internal/application/service/evaluation.go": "26134961978b79ca11c298bd244d29c9a62e3fad"
         },
         "upstream_final_blobs": {
           "internal/application/service/metric/common.go": "a381023d8bab66a315938e4a8d049628dbd84a2c",
@@ -81804,7 +81910,7 @@
         ],
         "evidence_document": "16-metric-final-chain-semantic-review.md",
         "difference": "Final implementation and tests are byte-identical after merged local PR #331; local adds a separate before/after regression. Six same-path metric fixes reviewed as one final chain; no duplicate port.",
-        "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics.",
+        "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete.",
         "risk": "Counting corrections are not evidence of retrieval quality or completed business evaluation. Production release, business answers, persisted evaluation/JSONL/UI and historical recall pipeline acceptance remain incomplete.",
         "validation": "MERGED_CI_PASS;TEST_SERVER_METRIC_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
         "validation_evidence": [
@@ -84131,7 +84237,7 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics.",
+      "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete.",
       "risk": "Counting corrections are not evidence of retrieval quality or completed business evaluation. Production release, business answers, persisted evaluation/JSONL/UI and historical recall pipeline acceptance remain incomplete.",
       "validation": "MERGED_CI_PASS;TEST_SERVER_METRIC_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
@@ -84140,13 +84246,13 @@
       ],
       "semantic_evidence": {
         "decision": "ALREADY_PRESENT",
-        "reviewed_local_sha": "b6b87d0fb987ebb42cfcfecdb384fc263e6f0228",
+        "reviewed_local_sha": "13b37bcffc35ffb66ad6f58c190b677b889c9305",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "local_blobs": {
           "internal/application/service/metric/common.go": "a381023d8bab66a315938e4a8d049628dbd84a2c",
           "internal/application/service/metric/common_test.go": "d78f518f5b7568225b03fa862983dfea3dc5bda0",
-          "internal/application/service/metric_hook.go": "f63d04f811f47e8b965ad0cd6961591f48f7bed5",
-          "internal/application/service/evaluation.go": "ad3ec43edd990518ba21dba3b454db8442246010"
+          "internal/application/service/metric_hook.go": "827809ef010a27f73c2073b4431e4e1ff58510f2",
+          "internal/application/service/evaluation.go": "26134961978b79ca11c298bd244d29c9a62e3fad"
         },
         "upstream_final_blobs": {
           "internal/application/service/metric/common.go": "a381023d8bab66a315938e4a8d049628dbd84a2c",
@@ -84158,7 +84264,7 @@
         ],
         "evidence_document": "16-metric-final-chain-semantic-review.md",
         "difference": "Final implementation and tests are byte-identical after merged local PR #331; local adds a separate before/after regression. Six same-path metric fixes reviewed as one final chain; no duplicate port.",
-        "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics.",
+        "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete.",
         "risk": "Counting corrections are not evidence of retrieval quality or completed business evaluation. Production release, business answers, persisted evaluation/JSONL/UI and historical recall pipeline acceptance remain incomplete.",
         "validation": "MERGED_CI_PASS;TEST_SERVER_METRIC_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
         "validation_evidence": [
@@ -89766,7 +89872,7 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Read original three-file patch, complete final two regressions, local Evaluation always-created isolated KB path, deleteReferencedKnowledge source/tenant validation, existing worker snapshots/cancel tests and full current candidate diff. Keep source KB configuration-only copy; no business-KB deletion or permission changes. Async processing status protocol remains unchanged.",
+      "dependency_review": "Read original three-file patch, complete final two regressions, local Evaluation always-created isolated KB path, deleteReferencedKnowledge source/tenant validation, existing worker snapshots/cancel tests and full current candidate diff. Keep source KB configuration-only copy; no business-KB deletion or permission changes. Async processing status protocol remains unchanged. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete.",
       "risk": "No deployed/live business acceptance. The isolated test host is restored but lacks kernel swap-limit support, so new heavy runtime validation is BLOCKED. See local PR #364. Broader Wiki row/technical-data guards, evaluation persistence/JSONL/UI and startup resource cleanup remain incomplete.",
       "validation": "MERGED_ALL_APPLICABLE_CI_PASS;SOURCE_PERMISSIONS_RECOVERY_RACE_PASS;LIVE_BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
@@ -89776,11 +89882,11 @@
       ],
       "semantic_evidence": {
         "decision": "BETTER_LOCAL",
-        "reviewed_local_sha": "b6b87d0fb987ebb42cfcfecdb384fc263e6f0228",
+        "reviewed_local_sha": "13b37bcffc35ffb66ad6f58c190b677b889c9305",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "upstream_pr": 5385,
         "local_blobs": {
-          "internal/application/service/evaluation.go": "ad3ec43edd990518ba21dba3b454db8442246010",
+          "internal/application/service/evaluation.go": "26134961978b79ca11c298bd244d29c9a62e3fad",
           "internal/application/service/knowledge_create.go": "c426efa0d9124576e4901cd2ec4c17aa057a9217",
           "internal/application/service/knowledge_process.go": "20b4624198d2fb54f171aef3ae458e22d2a5baf1",
           "internal/application/service/evaluation_concurrency_test.go": "3de42c71a52d5fcde6469a03fb887e34b2ab084e",
@@ -89795,7 +89901,7 @@
         ],
         "evidence_document": "35-evaluation-and-merged-review.md",
         "difference": "Merged #360 returns synchronous passage processing/failed-state errors with failed audit outcome and partial knowledge identity. EvalDataset cleanup is registered before dataset loading, has a detached-but-authorized 10s deadline after cancellation, validates referenced-document ownership and rejects nil knowledge. Existing two-worker/snapshot/empty-set behavior remains; pre-EvalDataset startup resource leaks are separate.",
-        "dependency_review": "Read original three-file patch, complete final two regressions, local Evaluation always-created isolated KB path, deleteReferencedKnowledge source/tenant validation, existing worker snapshots/cancel tests and full current candidate diff. Keep source KB configuration-only copy; no business-KB deletion or permission changes. Async processing status protocol remains unchanged.",
+        "dependency_review": "Read original three-file patch, complete final two regressions, local Evaluation always-created isolated KB path, deleteReferencedKnowledge source/tenant validation, existing worker snapshots/cancel tests and full current candidate diff. Keep source KB configuration-only copy; no business-KB deletion or permission changes. Async processing status protocol remains unchanged. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete.",
         "risk": "No deployed/live business acceptance. The isolated test host is restored but lacks kernel swap-limit support, so new heavy runtime validation is BLOCKED. See local PR #364. Broader Wiki row/technical-data guards, evaluation persistence/JSONL/UI and startup resource cleanup remain incomplete.",
         "validation": "MERGED_ALL_APPLICABLE_CI_PASS;SOURCE_PERMISSIONS_RECOVERY_RACE_PASS;LIVE_BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
         "validation_evidence": [

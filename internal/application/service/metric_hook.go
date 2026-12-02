@@ -146,24 +146,38 @@ func (h *HookMetric) recordFinish(index int) {
 	// which passage it came from.
 	qaPair := h.qaPairMetricList[index].qaPair
 	retrievalIDs := make([]int, 0, len(retrievalSource))
-	seen := make(map[int]struct{})
+	groundTruth := make(map[int]struct{}, len(qaPair.PIDs))
+	for _, pid := range qaPair.PIDs {
+		groundTruth[pid] = struct{}{}
+	}
+	missID := -1
 	for _, r := range retrievalSource {
-		if r.Content == "" {
-			continue
-		}
-		for i, passage := range qaPair.Passages {
-			if passage == "" {
-				continue
-			}
-			if strings.Contains(passage, r.Content) || strings.Contains(r.Content, passage) {
-				pid := qaPair.PIDs[i]
-				if _, ok := seen[pid]; !ok {
-					seen[pid] = struct{}{}
-					retrievalIDs = append(retrievalIDs, pid)
+		pid, matched := 0, false
+		if r != nil && r.Content != "" {
+			for i, passage := range qaPair.Passages {
+				if passage == "" || i >= len(qaPair.PIDs) {
+					continue
 				}
-				break
+				if strings.Contains(passage, r.Content) || strings.Contains(r.Content, passage) {
+					pid, matched = qaPair.PIDs[i], true
+					break
+				}
 			}
 		}
+		if !matched {
+			// Keep every returned rank slot. Dropping misses or duplicate hits
+			// inflates precision and moves later hits toward the first rank.
+			// Synthetic misses must not collide with even negative dataset IDs.
+			for {
+				if _, exists := groundTruth[missID]; !exists {
+					break
+				}
+				missID--
+			}
+			pid = missID
+			missID--
+		}
+		retrievalIDs = append(retrievalIDs, pid)
 	}
 
 	// Get generated text if available
