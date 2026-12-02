@@ -119,6 +119,15 @@ func TestBaselineFormIsFileAndModel(t *testing.T) {
 	assert.Equal(t, &api.Transcription{Text: "text"}, out)
 }
 
+func TestTranscriptionIgnoresArrayLanguageMetadata(t *testing.T) {
+	server, got := serve(t, http.StatusOK, `{"text":"meeting notes","language":["en","zh"]}`)
+	result, err := newClient(server.URL+"/v1", "compat-asr", api.TranscriptionsSettings{}).
+		Transcribe(context.Background(), api.TranscriptionRequest{Audio: []byte("RIFF"), FileName: "notes.wav"})
+	require.NoError(t, err)
+	assert.Equal(t, "/v1/audio/transcriptions", got.path)
+	assert.Equal(t, "meeting notes", result.Text)
+}
+
 // The language hint goes where the vendor documents it: a form field on
 // OpenAI's shape, a request header on MiniMax's, nowhere otherwise.
 func TestLanguageGoesWhereTheVendorDeclares(t *testing.T) {
