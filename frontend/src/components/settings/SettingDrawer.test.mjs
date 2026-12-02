@@ -18,3 +18,8 @@ test('drawer width never exceeds the viewport', () => {
   assert.match(source, /window.innerWidth/)
   assert.match(source, /max-width: 100vw/)
 })
+
+test('drawer keeps an explicit X affordance when Save no longer closes it', () => {
+  assert.match(source, /:close-btn="true"/)
+  assert.match(source, /overlay click are the primary exits/)
+})

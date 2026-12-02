@@ -636,8 +636,10 @@ export default {
       projectIdPlaceholder: '예: 12345 또는 group/project',
       ref: '브랜치',
       refPlaceholder: '비워 두면 기본 브랜치를 사용합니다',
-      paths: '디렉터리',
-      pathsPlaceholder: '한 줄에 하나씩 입력하세요. 비워 두면 전체 프로젝트를 동기화합니다',
+      paths: '동기화 범위',
+      pathsPlaceholder: '폴더 또는 파일 선택',
+      pathsHint: '동기화할 폴더 또는 파일을 선택하세요. 선택하지 않으면 전체 프로젝트를 동기화합니다',
+      loadPaths: '저장소 불러오기',
       addProject: '프로젝트 추가',
       projectRequired: 'GitLab 프로젝트를 하나 이상 추가하세요'
     },

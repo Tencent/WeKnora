@@ -466,7 +466,7 @@ export default {
       fillModelAndUrl: 'Сначала заполните идентификатор модели и Base URL',
       remoteBaseUrlRequired: 'Для Remote API необходимо указать Base URL',
       unsupportedModelType: 'Неподдерживаемый тип модели',
-      saveAndClose: 'Сохранить и закрыть',
+      saveAndClose: 'Сохранить',
       testDraftHint: 'Проверка текущих настроек подключения без предварительного сохранения.',
       testDraftEditHint: 'Проверка текущих настроек подключения с отдельно сохранённым API-ключом.',
       testStale: 'Настройки изменены. Повторите проверку.',

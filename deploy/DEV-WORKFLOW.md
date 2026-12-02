@@ -413,7 +413,7 @@ docker compose up -d app
 | `deploy/devstack/**` | 独立测试栈（上游无此目录） |
 | `config/builtin_models.yaml` | 声明 Embedding/Rerank，不含 gpt-4o-mini |
 | `.github/workflows/build-fork-image.yml` | fork 专用 CI（ghcr + amd64） |
-| `deploy/TODO.md` | 二开技术债清单（如索引版本化：reparse 期间旧索引保持可检索） |
+| `docs/technical-docs/TODO.md` | 二开技术债清单（如索引版本化：reparse 期间旧索引保持可检索） |
 | `deploy/UPGRADE-RUNBOOK-v0.9.1.html` | 上游升级到 v0.9.1 的操作手册 |
 | `deploy/devstack/rechunk-test.sh` | 重切 chunk_size 的 A/B 验证脚本（对比块数与召回） |
 

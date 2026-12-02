@@ -200,6 +200,66 @@ test('an existing data source with no saved credentials tests the entered token'
   } finally { f.close() }
 })
 
+test('GitLab repository picker loads folders and files as paths', async () => {
+  const f = await fixture({ create: true, resources: [
+    { external_id: '1', name: 'group/docs', type: 'project', has_children: true },
+    { external_id: '1:docs', name: 'docs', type: 'directory', parent_id: '1', has_children: true },
+    { external_id: '1:docs/README.md', name: 'README.md', type: 'file', parent_id: '1:docs', has_children: false },
+  ] })
+  try {
+    f.vm.selectType(f.vm.connectorDefs.find((def: any) => def.type === 'gitlab'))
+    f.vm.form.config.credentials = { base_url: 'https://gitlab.example.com', access_token: 'rotated-token' }
+    f.vm.testResult = 'success'
+    f.vm.gitlabProjects[0].project_id = '1'
+    await flush()
+    await f.vm.loadGitLabPaths(f.vm.gitlabProjects[0])
+    assert.deepEqual(f.vm.gitlabProjects[0].treeData.map((node: any) => node.label), ['docs'])
+    assert.equal(f.vm.gitlabProjects[0].treeLoaded, true)
+    const children = await f.vm.loadGitLabChildren({ data: f.vm.gitlabProjects[0].treeData[0] })
+    assert.deepEqual(children.map((node: any) => node.value), ['docs/README.md'])
+    assert.deepEqual(f.vm.gitlabProjects[0].treeData[0].children.map((node: any) => node.label), ['README.md'])
+    f.vm.gitlabProjects[0].paths = ['docs/README.md']
+    f.vm.updateGitLabPaths(f.vm.gitlabProjects[0], ['docs', 'docs/README.md', 'docs/guide.md'])
+    assert.deepEqual(JSON.parse(JSON.stringify(f.vm.gitlabProjects[0].paths)), ['docs'])
+    f.vm.updateGitLabPaths(f.vm.gitlabProjects[0], ['docs/README.md'])
+    const saved = f.vm.buildConfigPayload().settings.projects
+    assert.deepEqual(JSON.parse(JSON.stringify(saved)), [{ project_id: '1', ref: '', paths: ['docs/README.md'], excluded_paths: [], source_kind: 'requirement', stable_records: false, sheet_mode: 'split', path_overrides: {} }])
+  } finally { f.close() }
+})
+
+test('GitLab saved nested files restore the original directory hierarchy', async () => {
+  const f = await fixture({ settings: { projects: [{ project_id: '1', paths: ['docs/api/guide.md'] }] }, resources: [
+    { external_id: '1:docs', name: 'docs', parent_id: '1', has_children: true },
+    { external_id: '1:docs/api', name: 'api', parent_id: '1:docs', has_children: true },
+    { external_id: '1:docs/api/guide.md', name: 'guide.md', parent_id: '1:docs/api', has_children: false },
+  ] })
+  try {
+    await f.vm.loadGitLabPaths(f.vm.gitlabProjects[0])
+    assert.deepEqual(f.calls.filter(c => c.method === 'listResources').map(c => c.args[1]),
+      ['1', '1:docs', '1:docs/api'])
+    assert.equal(f.vm.gitlabProjects[0].treeData[0].children[0].children[0].value, 'docs/api/guide.md')
+  } finally { f.close() }
+})
+
+test('GitLab nested exclusions and re-inclusions preserve hierarchy', async () => {
+  const f = await fixture()
+  try {
+    const p = f.vm.gitlabProjects[0]
+    p.paths = ['docs']; p.excluded_paths = []
+    assert.equal(f.vm.gitlabPathSelected(p, 'docs/private/a.md'), true)
+    f.vm.toggleGitLabPath(p, 'docs/private', false)
+    assert.equal(f.vm.gitlabPathSelected(p, 'docs/private/a.md'), false)
+    assert.equal(f.vm.gitlabPathPartial(p, 'docs'), true)
+    f.vm.toggleGitLabPath(p, 'docs/private/keep.md', true)
+    assert.equal(f.vm.gitlabPathSelected(p, 'docs/private/keep.md'), true)
+    assert.equal(f.vm.gitlabPathSelected(p, 'docs/private/other.md'), false)
+    f.vm.toggleGitLabPath(p, 'docs', false)
+    assert.equal(f.vm.gitlabPathSelected(p, 'docs/a.md'), false)
+    f.vm.toggleGitLabPath(p, 'docs', true)
+    assert.equal(f.vm.gitlabPathSelected(p, 'docs/a.md'), true)
+  } finally { f.close() }
+})
+
 test('new GitLab data sources continue to test credentials without persistence', async () => {
   const f = await fixture({ create: true })
   try {

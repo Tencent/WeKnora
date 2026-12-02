@@ -493,14 +493,14 @@ export default {
     buttons: {
       create: '建立知識庫',
       save: '儲存設定',
-      saveAndClose: '儲存並關閉'
+      saveAndClose: '儲存'
     },
     footer: {
       instantEffect: '此頁的更改即時生效，無需儲存'
     },
     postCreateHint: {
       title: '建立成功',
-      footer: '可繼續調整設定，設定共享與資料源，完成後點擊「儲存並關閉」。',
+      footer: '可繼續調整設定，設定共享與資料源，完成後點擊「儲存」。可點右上角關閉按鈕或點擊空白處關閉。',
       followUpDesc: '可在左側設定資料源，或在「共享管理」中發布到空間'
     },
     wikiBrowser: {

@@ -3,8 +3,12 @@ package gitlab
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net/http"
 	"path"
+	"reflect"
+	"sort"
 	"strings"
 	"time"
 
@@ -60,7 +64,8 @@ func (c *Connector) ListResources(ctx context.Context, ds *types.DataSourceConfi
 	if c, err = c.configured(ds); err != nil {
 		return nil, err
 	}
-	if _, err := parseConfig(ds); err != nil {
+	cfg, err := parseConfig(ds)
+	if err != nil {
 		return nil, err
 	}
 	if parent == "" {
@@ -79,21 +84,58 @@ func (c *Connector) ListResources(ctx context.Context, ds *types.DataSourceConfi
 	if err != nil {
 		return nil, err
 	}
+	repoID := fmt.Sprint(p.ID)
 	ref := p.DefaultBranch
-	entries, err := c.client.tree(ctx, id, ref, dir)
+	for _, selected := range cfg.Projects {
+		if selected.ProjectID == id || selected.ProjectID == repoID || selected.ProjectID == p.PathWithNamespace {
+			if selected.Ref != "" {
+				ref = selected.Ref
+			}
+			break
+		}
+	}
+	entries, err := c.client.tree(ctx, repoID, ref, dir)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]types.Resource, 0, len(entries))
 	for _, e := range entries {
-		if e.Type == "tree" {
-			out = append(out, types.Resource{ExternalID: id + ":" + e.Path, Name: e.Name, Type: "directory", ParentID: parent, HasChildren: true})
+		switch e.Type {
+		case "tree":
+			out = append(out, types.Resource{
+				ExternalID: repoID + ":" + e.Path, Name: e.Name, Type: "directory",
+				ParentID: parent, HasChildren: true,
+			})
+		case "blob":
+			if isSupportedFile(e.Path) {
+				out = append(out, types.Resource{
+					ExternalID: repoID + ":" + e.Path, Name: e.Name, Type: "file",
+					ParentID: parent, HasChildren: false,
+				})
+			}
 		}
 	}
 	return out, nil
 }
-func (c *Connector) ResolveResourceAncestors(context.Context, *types.DataSourceConfig, []string) ([]string, error) {
-	return []string{}, nil
+
+// ResolveResourceAncestors derives the directory chain from repository paths,
+// so an existing nested selection can be revealed after reopening the picker.
+func (c *Connector) ResolveResourceAncestors(
+	_ context.Context, _ *types.DataSourceConfig, ids []string,
+) ([]string, error) {
+	seen := map[string]struct{}{}
+	for _, id := range ids {
+		repoID, file := splitResourceID(id)
+		for dir := path.Dir(file); dir != "." && dir != ""; dir = path.Dir(dir) {
+			seen[repoID+":"+dir] = struct{}{}
+		}
+	}
+	out := make([]string, 0, len(seen))
+	for id := range seen {
+		out = append(out, id)
+	}
+	sort.Strings(out)
+	return out, nil
 }
 func (c *Connector) FetchAll(ctx context.Context, ds *types.DataSourceConfig, _ []string) ([]types.FetchedItem, error) {
 	var err error
@@ -114,7 +156,7 @@ func (c *Connector) FetchAll(ctx context.Context, ds *types.DataSourceConfig, _ 
 		if ref == "" {
 			ref = p.DefaultBranch
 		}
-		files, err := c.files(ctx, s.ProjectID, ref, s.Paths)
+		files, err := c.filesSelected(ctx, s.ProjectID, ref, s.Paths, s.ExcludedPaths)
 		if err != nil {
 			return nil, err
 		}
@@ -137,7 +179,8 @@ type cursor struct {
 	// has not moved: files under newly added paths must be imported even
 	// though no commit changed. Absent for cursors written before this
 	// field existed; those are treated as unknown scope.
-	Paths map[string][]string `json:"paths"`
+	Paths         map[string][]string `json:"paths"`
+	ExcludedPaths map[string][]string `json:"excluded_paths"`
 }
 
 // addedPaths returns the roots of current that were not covered by the
@@ -208,8 +251,9 @@ func (c *Connector) FetchIncremental(
 	}
 	var out []types.FetchedItem
 	next := cursor{
-		Projects: map[string]string{},
-		Paths:    map[string][]string{},
+		Projects:      map[string]string{},
+		Paths:         map[string][]string{},
+		ExcludedPaths: map[string][]string{},
 	}
 	for _, s := range cfg.Projects {
 		p, err := c.client.project(ctx, s.ProjectID)
@@ -226,7 +270,7 @@ func (c *Connector) FetchIncremental(
 		}
 		previous := prev.Projects[s.ProjectID]
 		if previous == "" {
-			files, err := c.files(ctx, s.ProjectID, ref, s.Paths)
+			files, err := c.filesSelected(ctx, s.ProjectID, ref, s.Paths, s.ExcludedPaths)
 			if err != nil {
 				return nil, nil, err
 			}
@@ -240,6 +284,10 @@ func (c *Connector) FetchIncremental(
 		} else {
 			prevPaths, recorded := prev.Paths[s.ProjectID]
 			added := addedPaths(prevPaths, recorded, s.Paths)
+			if !reflect.DeepEqual(prev.ExcludedPaths[s.ProjectID], s.ExcludedPaths) ||
+				(len(s.ExcludedPaths) > 0 && !reflect.DeepEqual(prevPaths, s.Paths)) {
+				added = []string{""}
+			}
 			if previous != head {
 				diff, err := c.compareChanges(ctx, s.ProjectID, previous, head)
 				if err != nil {
@@ -247,15 +295,15 @@ func (c *Connector) FetchIncremental(
 				}
 				for _, d := range diff.Diffs {
 					if d.DeletedFile {
-						if c.inScope(d.OldPath, s.Paths) && isSupportedFile(d.OldPath) {
+						if selectionContains(d.OldPath, s.Paths, s.ExcludedPaths) && isSupportedFile(d.OldPath) {
 							out = append(out, c.deleted(p, ref, d.OldPath))
 						}
 						continue
 					}
-					if d.RenamedFile && c.inScope(d.OldPath, s.Paths) && isSupportedFile(d.OldPath) {
+					if d.RenamedFile && selectionContains(d.OldPath, s.Paths, s.ExcludedPaths) && isSupportedFile(d.OldPath) {
 						out = append(out, c.deleted(p, ref, d.OldPath))
 					}
-					if c.inScope(d.NewPath, s.Paths) && isSupportedFile(d.NewPath) &&
+					if selectionContains(d.NewPath, s.Paths, s.ExcludedPaths) && isSupportedFile(d.NewPath) &&
 						!pathCoveredByRoots(d.NewPath, added) {
 						item, err := c.item(ctx, p, ref, d.NewPath)
 						if err != nil {
@@ -266,7 +314,7 @@ func (c *Connector) FetchIncremental(
 				}
 			}
 			if len(added) > 0 {
-				files, err := c.files(ctx, s.ProjectID, ref, added)
+				files, err := c.filesForSelection(ctx, s.ProjectID, ref, added, s.Paths, s.ExcludedPaths)
 				if err != nil {
 					return nil, nil, err
 				}
@@ -281,6 +329,7 @@ func (c *Connector) FetchIncremental(
 		}
 		next.Projects[s.ProjectID] = head
 		next.Paths[s.ProjectID] = s.Paths
+		next.ExcludedPaths[s.ProjectID] = s.ExcludedPaths
 	}
 	return out, gitLabCursor(next), nil
 }
@@ -310,14 +359,18 @@ func (c *Connector) FetchStream(
 		}
 	}
 	next := cursor{
-		Projects: make(map[string]string, len(cfg.Projects)),
-		Paths:    make(map[string][]string, len(cfg.Projects)),
+		Projects:      make(map[string]string, len(cfg.Projects)),
+		Paths:         make(map[string][]string, len(cfg.Projects)),
+		ExcludedPaths: make(map[string][]string, len(cfg.Projects)),
 	}
 	for projectID, commit := range prev.Projects {
 		next.Projects[projectID] = commit
 	}
 	for projectID, paths := range prev.Paths {
 		next.Paths[projectID] = paths
+	}
+	for projectID, paths := range prev.ExcludedPaths {
+		next.ExcludedPaths[projectID] = paths
 	}
 
 	for _, selection := range cfg.Projects {
@@ -336,15 +389,19 @@ func (c *Connector) FetchStream(
 
 		previous := prev.Projects[selection.ProjectID]
 		if previous == "" {
-			err = c.streamFiles(ctx, project, ref, selection.Paths, h)
+			err = c.streamFilesSelected(ctx, project, ref, selection.Paths, selection.Paths, selection.ExcludedPaths, h)
 		} else {
 			prevPaths, recorded := prev.Paths[selection.ProjectID]
 			added := addedPaths(prevPaths, recorded, selection.Paths)
+			if !reflect.DeepEqual(prev.ExcludedPaths[selection.ProjectID], selection.ExcludedPaths) ||
+				(len(selection.ExcludedPaths) > 0 && !reflect.DeepEqual(prevPaths, selection.Paths)) {
+				added = []string{""}
+			}
 			if previous != head {
-				err = c.streamChanges(ctx, project, ref, previous, head, selection.Paths, added, h)
+				err = c.streamChanges(ctx, project, ref, previous, head, selection.Paths, selection.ExcludedPaths, added, h)
 			}
 			if err == nil && len(added) > 0 {
-				err = c.streamFiles(ctx, project, ref, added, h)
+				err = c.streamFilesSelected(ctx, project, ref, added, selection.Paths, selection.ExcludedPaths, h)
 			}
 		}
 		if err != nil {
@@ -353,6 +410,7 @@ func (c *Connector) FetchStream(
 
 		next.Projects[selection.ProjectID] = head
 		next.Paths[selection.ProjectID] = selection.Paths
+		next.ExcludedPaths[selection.ProjectID] = selection.ExcludedPaths
 		checkpoint := gitLabCursor(next)
 		if err := h.Checkpoint(ctx, checkpoint); err != nil {
 			return nil, err
@@ -366,16 +424,17 @@ func gitLabCursor(value cursor) *types.SyncCursor {
 	return &types.SyncCursor{
 		LastSyncTime: time.Now().UTC(),
 		ConnectorCursor: map[string]interface{}{
-			"projects": value.Projects,
-			"paths":    value.Paths,
-			"raw":      string(raw),
+			"projects":       value.Projects,
+			"paths":          value.Paths,
+			"excluded_paths": value.ExcludedPaths,
+			"raw":            string(raw),
 		},
 	}
 }
 
 func (c *Connector) streamChanges(
 	ctx context.Context, project *project, ref, from, to string,
-	roots, skipRoots []string, h datasource.StreamHandler,
+	roots, excludes, skipRoots []string, h datasource.StreamHandler,
 ) error {
 	diff, err := c.compareChanges(ctx, fmt.Sprint(project.ID), from, to)
 	if err != nil {
@@ -383,19 +442,19 @@ func (c *Connector) streamChanges(
 	}
 	for _, change := range diff.Diffs {
 		if change.DeletedFile {
-			if c.inScope(change.OldPath, roots) && isSupportedFile(change.OldPath) {
+			if selectionContains(change.OldPath, roots, excludes) && isSupportedFile(change.OldPath) {
 				if err := h.Emit(ctx, c.deleted(project, ref, change.OldPath)); err != nil {
 					return err
 				}
 			}
 			continue
 		}
-		if change.RenamedFile && c.inScope(change.OldPath, roots) && isSupportedFile(change.OldPath) {
+		if change.RenamedFile && selectionContains(change.OldPath, roots, excludes) && isSupportedFile(change.OldPath) {
 			if err := h.Emit(ctx, c.deleted(project, ref, change.OldPath)); err != nil {
 				return err
 			}
 		}
-		if c.inScope(change.NewPath, roots) && isSupportedFile(change.NewPath) &&
+		if selectionContains(change.NewPath, roots, excludes) && isSupportedFile(change.NewPath) &&
 			!pathCoveredByRoots(change.NewPath, skipRoots) {
 			item, err := c.item(ctx, project, ref, change.NewPath)
 			if err != nil {
@@ -418,6 +477,57 @@ func (c *Connector) compareChanges(ctx context.Context, projectID, from, to stri
 		return nil, fmt.Errorf("gitlab compare project %s timed out", projectID)
 	}
 	return diff, nil
+}
+
+// selectionContains applies the most specific include or exclude rule.
+func selectionContains(file string, roots, excludes []string) bool {
+	best := -1
+	included := false
+	if len(roots) == 0 {
+		best, included = 0, true
+	}
+	for _, r := range roots {
+		if r == "" || file == r || strings.HasPrefix(file, r+"/") {
+			if len(r) > best {
+				best, included = len(r), true
+			}
+		}
+	}
+	for _, r := range excludes {
+		if r == "" || file == r || strings.HasPrefix(file, r+"/") {
+			if len(r) >= best {
+				best, included = len(r), false
+			}
+		}
+	}
+	return included
+}
+func (c *Connector) streamFilesSelected(ctx context.Context, project *project, ref string, scan, roots, excludes []string, h datasource.StreamHandler) error {
+	scan = collapsePaths(scan)
+	return c.walkFiles(ctx, fmt.Sprint(project.ID), ref, scan, func(file string) error {
+		if !selectionContains(file, roots, excludes) {
+			return nil
+		}
+		item, err := c.item(ctx, project, ref, file)
+		if err != nil {
+			return err
+		}
+		return h.Emit(ctx, item)
+	})
+}
+func (c *Connector) filesSelected(ctx context.Context, id, ref string, roots, excludes []string) ([]string, error) {
+	return c.filesForSelection(ctx, id, ref, roots, roots, excludes)
+}
+func (c *Connector) filesForSelection(ctx context.Context, id, ref string, scan, roots, excludes []string) ([]string, error) {
+	var out []string
+	scan = collapsePaths(scan)
+	err := c.walkFiles(ctx, id, ref, scan, func(file string) error {
+		if selectionContains(file, roots, excludes) {
+			out = append(out, file)
+		}
+		return nil
+	})
+	return out, err
 }
 
 func (c *Connector) streamFiles(
@@ -467,8 +577,66 @@ func (c *Connector) walkFiles(ctx context.Context, id, ref string, roots []strin
 		}
 		return nil
 	}
+	// A picker selection can be a file, not only a directory. GitLab's tree
+	// endpoint treats path as a directory, so try the parent listing when the
+	// selected path itself has no tree entries.
+	walkSelection := func(root string) error {
+		if root == "" {
+			return walk("")
+		}
+		// Resolve the selection against its parent first. A file that is also
+		// a directory prefix (e.g. docs/guide.md and docs/guide.md.d) must not
+		// be expanded as a directory.
+		parent := path.Dir(root)
+		if parent == "." {
+			parent = ""
+		}
+		parentEntries, parentErr := c.client.tree(ctx, id, ref, parent)
+		if parentErr == nil {
+			for _, e := range parentEntries {
+				if e.Path != root {
+					continue
+				}
+				if e.Type == "blob" {
+					if isSupportedFile(e.Path) {
+						return visit(e.Path)
+					}
+					return nil
+				}
+				if e.Type == "tree" {
+					return walk(e.Path)
+				}
+			}
+		}
+		if parentErr != nil {
+			var apiErr *apiError
+			if !errors.As(parentErr, &apiErr) ||
+				(apiErr.status != http.StatusNotFound && apiErr.status != http.StatusBadRequest) {
+				return parentErr
+			}
+		}
+		// The parent listing can be empty for a ref/path combination a fake or
+		// older backend still resolves through the scoped tree endpoint. Only
+		// treat the selection as a directory when that probe returns entries.
+		entries, err := c.client.tree(ctx, id, ref, root)
+		if err != nil {
+			return err
+		}
+		for _, e := range entries {
+			if e.Type == "tree" {
+				if err := walk(e.Path); err != nil {
+					return err
+				}
+			} else if e.Type == "blob" && isSupportedFile(e.Path) {
+				if err := visit(e.Path); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	}
 	for _, r := range roots {
-		if err := walk(r); err != nil {
+		if err := walkSelection(r); err != nil {
 			return err
 		}
 	}

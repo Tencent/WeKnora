@@ -2030,7 +2030,7 @@ useAssistantDataChange((changes) => {
 const saveButtonLabel = computed(() =>
   editorMode.value === 'create'
     ? t('agent.editor.buttons.create')
-    : t('agent.editor.buttons.saveAndClose')
+    : t('common.save')
 );
 
 const copyAgentId = async () => {
@@ -5158,9 +5158,9 @@ const handleSave = async () => {
       emit('success', created);
     } else {
       const updated: any = await updateAgent(formData.value.id, payload);
+      modalShell.markClean();
       MessagePlugin.success(t('agent.messages.updated'));
       emit('success');
-      handleClose();
       notifyAllowedToolsWarnings(updated?.allowed_tools_warnings);
     }
   } catch (e: any) {

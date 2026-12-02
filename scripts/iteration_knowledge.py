@@ -12,6 +12,10 @@ import urllib.request
 from pathlib import Path
 
 ARTIFACTS = {"01": "01-version-prd.md", "02": "02-changes.md", "03": "03-test-impact.md", "04": "04-test-cases.md"}
+# Human-readable labels for the knowledge-base document list. The artifact hash
+# stays in custom_metadata for idempotency; it must never be in the title.
+ARTIFACT_LABELS = {"01": "① 版本 PRD", "02": "② 本版变更", "03": "③ 测试范围与测试点", "04": "④ 测试用例"}
+CAPABILITY_LABELS = {"shenbing": "神兵升级", "xuemai": "血脉升星"}
 FOLDER = "迭代测试"
 INDEXING = ("pending", "processing", "finalizing", "completed")
 QUESTIONS = (
@@ -185,13 +189,16 @@ def archive(package, client, approver=None):
     ids = []
     for number, name in ARTIFACTS.items():
         digest = receipt["artifacts"][name]
-        title = f"{model['manifest']['iteration_id']} · {number} · {digest[:12]}"
+        capability = CAPABILITY_LABELS.get(model.get("capability", "shenbing"), model.get("capability", ""))
+        title = f"{model['manifest']['iteration_id']} · {capability} · {ARTIFACT_LABELS[number]}"
         expected = {"document_type": "iteration", "project": model["manifest"]["project"],
                     "iteration_id": model["manifest"]["iteration_id"], "artifact": name,
                     "artifact_hash": digest, "status": "reviewed", "reviewed_by": receipt["approver"],
                     "source_heads": heads, "mode": model["mode"]}
         matches = [k for k in client.folder()
-                   if k["title"] == title and k.get("custom_metadata", {}).get("artifact_hash") == digest]
+                   if k.get("folder_path") == version_folder
+                   and k.get("custom_metadata", {}).get("artifact") == name
+                   and k.get("custom_metadata", {}).get("artifact_hash") == digest]
         if len(matches) > 1:
             raise ValueError(f"duplicate archived artifacts: {name}")
         if matches:
@@ -200,6 +207,10 @@ def archive(package, client, approver=None):
                     or current["custom_metadata"].get("status") != "reviewed"
                     or current["metadata"]["content"] != texts[name]):
                 raise ValueError(f"existing archive differs from the reviewed package: {name}")
+            if current["title"] != title:
+                client.request("PUT", f"/knowledge/{current['id']}", {"title": title})
+                if client.get(current["id"])["title"] != title:
+                    raise ValueError(f"could not refresh archived title: {name}")
             ids.append(current["id"])
             continue
         knowledge = client.create(title, texts[name])

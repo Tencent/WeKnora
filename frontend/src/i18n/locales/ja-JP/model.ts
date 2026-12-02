@@ -313,7 +313,7 @@ export default {
       fillModelAndUrl: '先にモデル識別子とベースURLを入力してください',
       remoteBaseUrlRequired: 'リモートAPIタイプではベースURLが必要です',
       unsupportedModelType: '未対応のモデルタイプです',
-      saveAndClose: '保存して閉じる',
+      saveAndClose: '保存',
       testDraftHint: '保存せずに、現在入力されている接続設定をテストします。',
       testDraftEditHint: '現在の接続設定と、個別に保存された API キーを使用してテストします。',
       testStale: '設定が変更されました。もう一度テストしてください。',

@@ -814,11 +814,11 @@ export default {
       editTitle: 'Edit Agent',
       buttons: {
         create: 'Create Agent',
-        saveAndClose: 'Save and Close'
+        saveAndClose: 'Save'
       },
       postCreateHint: {
         title: 'Created successfully',
-        footer: 'Keep adjusting settings, configure sharing and publishing, then click "Save and Close".',
+        footer: 'Keep adjusting settings, configure sharing and publishing, then click "Save". Close via the top-right X or by clicking outside.',
         integrationDesc: 'Go to Integrations to configure IM, web embed, and other publishing channels'
       },
       basicInfo: 'Basic Info',

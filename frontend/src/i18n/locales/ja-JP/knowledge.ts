@@ -1355,14 +1355,14 @@ export default {
     buttons: {
       create: 'ナレッジベースを作成',
       save: '設定を保存',
-      saveAndClose: '保存して閉じる'
+      saveAndClose: '保存'
     },
     footer: {
       instantEffect: 'このページの変更は即時に反映されます。保存は不要です'
     },
     postCreateHint: {
       title: '作成しました',
-      footer: '設定の調整を続け、共有やデータソースを設定してから「保存して閉じる」をクリックしてください。',
+      footer: '設定の調整を続け、共有やデータソースを設定してから「保存」をクリックしてください。右上の×または外側をクリックして閉じられます。',
       followUpDesc: '左側でデータソースを設定するか、共有管理から共有スペースに公開してください'
     },
     share: {

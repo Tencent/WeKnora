@@ -493,14 +493,14 @@ export default {
     buttons: {
       create: '创建知识库',
       save: '保存配置',
-      saveAndClose: '保存并关闭'
+      saveAndClose: '保存'
     },
     footer: {
       instantEffect: '此页的更改即时生效，无需保存'
     },
     postCreateHint: {
       title: '创建成功',
-      footer: '可继续调整配置，设置共享与数据源，完成后点击「保存并关闭」。',
+      footer: '可继续调整配置，设置共享与数据源，完成后点击「保存」。可点右上角关闭按钮或点击空白处关闭。',
       followUpDesc: '可在左侧配置数据源，或在「共享管理」中发布到空间'
     },
     wikiBrowser: {

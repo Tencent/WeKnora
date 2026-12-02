@@ -219,6 +219,10 @@ func (r *chunkWriteCountingRepo) DeleteChunksByKnowledgeID(context.Context, uint
 	return nil
 }
 
+func (r *chunkWriteCountingRepo) ListAllChunksByKnowledgeID(context.Context, uint64, string) ([]*types.Chunk, error) {
+	return nil, nil
+}
+
 func newIndexingHarness(
 	knowledge *types.Knowledge, task interfaces.TaskEnqueuer, tracker SpanTracker,
 ) (*knowledgeService, *embedFailureKnowledgeRepo, *types.KnowledgeBase, context.Context) {

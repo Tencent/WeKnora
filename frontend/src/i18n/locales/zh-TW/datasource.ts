@@ -636,8 +636,10 @@ export default {
       projectIdPlaceholder: '例如：12345 或 group/project',
       ref: '分支',
       refPlaceholder: '留空時使用預設分支',
-      paths: '同步目錄',
-      pathsPlaceholder: '每行一個目錄；留空同步整個專案',
+      paths: '同步範圍',
+      pathsPlaceholder: '選擇資料夾或檔案',
+      pathsHint: '選擇要同步的資料夾或檔案；不選擇時同步整個專案',
+      loadPaths: '載入專案內容',
       addProject: '新增專案',
       projectRequired: '請至少新增一個 GitLab 專案'
     },

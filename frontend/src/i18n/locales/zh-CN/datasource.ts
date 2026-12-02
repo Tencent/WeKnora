@@ -636,10 +636,16 @@ export default {
       projectIdPlaceholder: '例如：12345 或 group/project',
       ref: '分支',
       refPlaceholder: '留空时使用默认分支',
-      paths: '同步目录',
-      pathsPlaceholder: '每行一个目录；留空同步整个项目',
+      paths: '同步范围',
+      pathsPlaceholder: '选择文件夹或文件',
+      pathsHint: '选择要同步的文件夹或文件；不选择时同步整个项目',
+      loadPaths: '加载仓库内容',
       addProject: '添加项目',
-      projectRequired: '请至少添加一个 GitLab 项目'
+      projectRequired: '请至少添加一个 GitLab 项目',
+      sourceKind: '数据源类型',
+      requirementDoc: '需求文档',
+      configTable: '配置表',
+      stableRecords: '按稳定记录增量处理'
     },
     nextcloud: {
       baseUrl: 'Nextcloud 地址',

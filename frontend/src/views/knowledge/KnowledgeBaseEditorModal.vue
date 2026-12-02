@@ -722,7 +722,7 @@ const isPostCreateSession = computed(() => !!savedKbId.value)
 const saveButtonLabel = computed(() =>
   editorMode.value === 'create'
     ? t('knowledgeEditor.buttons.create')
-    : t('knowledgeEditor.buttons.saveAndClose')
+    : t('common.save')
 )
 
 const copyKbId = async () => {
@@ -1904,8 +1904,12 @@ const doSubmit = async () => {
         }
       }
 
+      // Save commits the form but keeps the editor open. Closing is a separate
+      // action (X / overlay / Cancel), so refresh the baseline after a success.
+      initialStorageProvider.value = formData.value?.storageProvider || ''
+      initialIndexingStrategy.value = formData.value ? { ...formData.value.indexingStrategy } : null
+      modalShell.markClean()
       emit('success', kbId)
-      handleClose()
     }
   } catch (error: any) {
     console.error('Knowledge base operation failed:', error)

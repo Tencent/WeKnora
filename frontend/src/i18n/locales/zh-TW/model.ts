@@ -466,7 +466,7 @@ export default {
       fillModelAndUrl: '請先填寫模型標識和 Base URL',
       remoteBaseUrlRequired: 'Remote API 類型必須填寫 Base URL',
       unsupportedModelType: '不支援的模型類型',
-      saveAndClose: '儲存並關閉',
+      saveAndClose: '儲存',
       testDraftHint: '使用當前填寫的連結設定，無需提前儲存。',
       testDraftEditHint: '使用當前填寫的連結設定；API Key 使用已單獨儲存的值。',
       testStale: '設定已修改，請重新測試。',

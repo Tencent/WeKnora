@@ -11,9 +11,10 @@ import (
 )
 
 type projectSelection struct {
-	ProjectID string   `json:"project_id"`
-	Ref       string   `json:"ref"`
-	Paths     []string `json:"paths"`
+	ProjectID     string   `json:"project_id"`
+	Ref           string   `json:"ref"`
+	Paths         []string `json:"paths"`
+	ExcludedPaths []string `json:"excluded_paths,omitempty"`
 }
 
 type config struct {
@@ -64,7 +65,29 @@ func parseConfig(ds *types.DataSourceConfig) (*config, error) {
 				p.Paths = append(p.Paths, normalized)
 			}
 		}
-		p.Paths = collapsePaths(p.Paths)
+		if rawExcludes, exists := m["excluded_paths"]; exists {
+			values, ok := rawExcludes.([]interface{})
+			if !ok {
+				return nil, fmt.Errorf("%w: excluded_paths must be an array", datasource.ErrInvalidConfig)
+			}
+			for _, value := range values {
+				s, ok := value.(string)
+				if !ok {
+					return nil, fmt.Errorf("%w: excluded path must be a string", datasource.ErrInvalidConfig)
+				}
+				n, err := normalizePath(s)
+				if err != nil {
+					return nil, err
+				}
+				p.ExcludedPaths = append(p.ExcludedPaths, n)
+			}
+		}
+		if len(p.ExcludedPaths) == 0 {
+			p.Paths = collapsePaths(p.Paths)
+		} else {
+			sort.Strings(p.Paths)
+		}
+		sort.Strings(p.ExcludedPaths)
 		out.Projects = append(out.Projects, p)
 	}
 	if len(out.Projects) == 0 {

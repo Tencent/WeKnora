@@ -164,7 +164,7 @@ export default {
         },
         done: {
           title: 'Then create an agent',
-          desc: 'After saving, close settings and click "Create agent". The wizard covers mode, knowledge bases, and attachment upload options.'
+          desc: 'After saving, close settings with the top-right X or by clicking outside, then click "Create agent". The wizard covers mode, knowledge bases, and attachment upload options.'
         }
       }
     },

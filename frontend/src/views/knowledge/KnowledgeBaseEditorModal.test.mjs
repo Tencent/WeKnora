@@ -4,8 +4,9 @@ import test from 'node:test'
 
 const source = readFileSync(new URL('./KnowledgeBaseEditorModal.vue', import.meta.url), 'utf8')
 
-test('editing a knowledge base closes the editor after a successful save', () => {
-  assert.match(source, /emit\('success', kbId\)\s*handleClose\(\)/)
+test('editing a knowledge base keeps the editor open after a successful save', () => {
+  assert.match(source, /modalShell\.markClean\(\)\s*emit\('success', kbId\)/)
+  assert.doesNotMatch(source, /emit\('success', kbId\)\s*handleClose\(\)/)
 })
 
 test('the first successful create stays open for follow-up configuration', () => {
@@ -18,10 +19,10 @@ test('the first successful create stays open for follow-up configuration', () =>
   assert.match(createBranch, /savedKbId\.value = createdKbId/)
 })
 
-test('save button labels distinguish create from save-and-close', () => {
+test('save button labels distinguish create from save', () => {
   assert.match(
     source,
-    /const saveButtonLabel = computed\(\(\) =>\s*editorMode\.value === 'create'\s*\? t\('knowledgeEditor\.buttons\.create'\)\s*: t\('knowledgeEditor\.buttons\.saveAndClose'\)\s*\)/
+    /const saveButtonLabel = computed\(\(\) =>\s*editorMode\.value === 'create'\s*\? t\('knowledgeEditor\.buttons\.create'\)\s*: t\('common\.save'\)\s*\)/
   )
 })
 

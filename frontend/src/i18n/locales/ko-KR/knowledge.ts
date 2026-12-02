@@ -493,14 +493,14 @@ export default {
     buttons: {
       create: '지식베이스 생성',
       save: '설정 저장',
-      saveAndClose: '저장 후 닫기'
+      saveAndClose: '저장'
     },
     footer: {
       instantEffect: '이 페이지의 변경 사항은 즉시 적용되며 저장할 필요가 없습니다'
     },
     postCreateHint: {
       title: '생성 완료',
-      footer: '설정을 계속 조정하고 공유·데이터 소스를 구성한 뒤 "저장 후 닫기"를 클릭하세요.',
+      footer: '설정을 계속 조정하고 공유·데이터 소스를 구성한 뒤 "저장"을 클릭하세요. 오른쪽 위 X 또는 바깥 영역을 클릭해 닫을 수 있습니다.',
       followUpDesc: '왼쪽에서 데이터 소스를 구성하거나 "공유 관리"에서 스페이스에 게시할 수 있습니다'
     },
     wikiBrowser: {

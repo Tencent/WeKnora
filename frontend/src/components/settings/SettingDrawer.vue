@@ -8,14 +8,13 @@
     </div>
   </teleport>
   <t-drawer v-model:visible="drawerVisible" v-bind="drawerPassthroughAttrs" :size="effectiveWidth" :z-index="zIndex" placement="right"
-    attach="body" destroy-on-close :footer="!hideFooter"
+    attach="body" destroy-on-close :footer="!hideFooter" :close-btn="true"
     :class="drawerClass" @before-close="blurActiveElementBeforeClose">
     <!--
       Custom header. We replace TDesign's default header so we can put a leading
       icon badge and an optional subtitle (description) right next to the title,
-      keeping the body uncluttered. The close affordance is the slide-out drawer
-      itself + the underlying overlay click — TDesign already wires those up,
-      so we don't need a redundant X button.
+      keeping the body uncluttered. The drawer keeps its explicit X: save no
+      longer closes the drawer, so X and overlay click are the primary exits.
     -->
     <template #header>
       <div class="setting-drawer__header-block">
@@ -321,6 +320,9 @@ const handleCancel = () => {
   flex: 1;
   min-width: 0;
   width: 100%;
+  /* Reserve room for TDesign's absolutely positioned close button so long
+     titles and header actions never slide underneath it. */
+  padding-right: 32px;
   gap: 8px;
 }
 

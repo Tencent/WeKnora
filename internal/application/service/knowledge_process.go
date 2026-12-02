@@ -228,6 +228,9 @@ type ProcessChunksOptions struct {
 	// child's ParentIndex references an entry in this slice.
 	ParentChunks []types.ParsedParentChunk
 	Metadata     map[string]string
+	// StableRecords enables one-row record reuse. Callers must supply a
+	// unique sheet and business key on every text chunk.
+	StableRecords bool
 }
 
 func imagesForMultimodal(images []docparser.StoredImage) []docparser.StoredImage {
@@ -615,44 +618,74 @@ func (s *knowledgeService) processChunks(ctx context.Context,
 	hadPreviousContent := hasPreviousIndexedContent(knowledge)
 	previousStorageSize := max(int64(0), knowledge.StorageSize)
 	previousEmbeddingModelID := strings.TrimSpace(knowledge.EmbeddingModelID)
+	var incremental *recordReusePlan
+	if options.StableRecords && s.chunkRepo != nil {
+		if existing, listErr := s.chunkRepo.ListAllChunksByKnowledgeID(ctx, knowledge.TenantID, knowledge.ID); listErr == nil {
+			if plan := planStableRecordReuse(existing, chunks); plan.Usable && len(existing) > 0 {
+				incremental = &plan
+			}
+		}
+	}
 	var obsoleteImageURLs []string
 	if hadPreviousContent {
 		obsoleteImageURLs = s.collectObsoleteChunkImageURLs(ctx, kb, tenantInfo.ID, knowledge.ID, chunks, options)
 	}
 
-	// 幂等性处理：清理旧的chunks和索引数据，避免重复数据
-	logger.Infof(ctx, "Cleaning up existing chunks and index data for knowledge: %s", knowledge.ID)
-
-	// 删除旧的chunks
-	if err := s.chunkRepo.DeleteChunksByKnowledgeID(ctx, knowledge.TenantID, knowledge.ID); err != nil {
-		logger.Warnf(ctx, "Failed to delete existing chunks (may not exist): %v", err)
-		// 不返回错误，继续处理（可能没有旧数据）
-	}
-	if len(obsoleteImageURLs) > 0 {
-		deleteExtractedImages(ctx, s.resolveFileService(ctx, kb),
-			knowledgeResourceOwners(s.resourceCatalog, knowledge.ID), obsoleteImageURLs)
-	}
-
-	// 若重解析前使用了不同的 Embedding 模型（或知识库后来关闭了向量索引），一并清理旧维度索引
-	if hadPreviousContent && previousEmbeddingModelID != "" &&
-		(embeddingModel == nil || previousEmbeddingModelID != kb.EmbeddingModelID) &&
-		s.modelService != nil && retrieveEngine != nil {
-		if prevModel, modelErr := s.modelService.GetEmbeddingModel(ctx, previousEmbeddingModelID); modelErr != nil {
-			logger.Warnf(ctx, "Failed to resolve previous embedding model %s during index swap: %v", previousEmbeddingModelID, modelErr)
-		} else if prevModel != nil && (embeddingModel == nil || prevModel.GetDimensions() != embeddingModel.GetDimensions()) {
-			if delErr := retrieveEngine.DeleteByKnowledgeIDList(ctx, []string{knowledge.ID}, prevModel.GetDimensions(), knowledge.Type); delErr != nil {
-				logger.Warnf(ctx, "Failed to delete previous embedding model index data for %s: %v", knowledge.ID, delErr)
+	// A stable one-row record keeps its chunk and vector. Overlapping
+	// fixed-size chunks stay on the full replacement path below.
+	if incremental != nil {
+		logger.Infof(ctx, "Reusing %d unchanged stable records for knowledge %s", len(incremental.Reused), knowledge.ID)
+		if len(incremental.RemovedIDs) > 0 {
+			if embeddingModel != nil {
+				if err = retrieveEngine.DeleteByChunkIDList(ctx, incremental.RemovedIDs, embeddingModel.GetDimensions(), knowledge.Type); err != nil {
+					return fmt.Errorf("delete changed record indexes: %w", err)
+				}
+			}
+			deleting, ok := s.chunkRepo.(interface {
+				DeleteChunks(context.Context, uint64, []string) error
+			})
+			if !ok {
+				return fmt.Errorf("chunk repository cannot delete stable records")
+			}
+			if err = deleting.DeleteChunks(ctx, knowledge.TenantID, incremental.RemovedIDs); err != nil {
+				return fmt.Errorf("delete changed record chunks: %w", err)
 			}
 		}
-	}
+	} else {
+		// 幂等性处理：清理旧的chunks和索引数据，避免重复数据
+		logger.Infof(ctx, "Cleaning up existing chunks and index data for knowledge: %s", knowledge.ID)
 
-	// 删除旧的索引数据 — only when vector/keyword indexing is enabled
-	if embeddingModel != nil {
-		if err := retrieveEngine.DeleteByKnowledgeIDList(ctx, []string{knowledge.ID}, embeddingModel.GetDimensions(), knowledge.Type); err != nil {
-			logger.Warnf(ctx, "Failed to delete existing index data (may not exist): %v", err)
+		// 删除旧的chunks
+		if err := s.chunkRepo.DeleteChunksByKnowledgeID(ctx, knowledge.TenantID, knowledge.ID); err != nil {
+			logger.Warnf(ctx, "Failed to delete existing chunks (may not exist): %v", err)
 			// 不返回错误，继续处理（可能没有旧数据）
-		} else {
-			logger.Infof(ctx, "Successfully deleted existing index data for knowledge: %s", knowledge.ID)
+		}
+		if len(obsoleteImageURLs) > 0 {
+			deleteExtractedImages(ctx, s.resolveFileService(ctx, kb),
+				knowledgeResourceOwners(s.resourceCatalog, knowledge.ID), obsoleteImageURLs)
+		}
+
+		// 若重解析前使用了不同的 Embedding 模型（或知识库后来关闭了向量索引），一并清理旧维度索引
+		if hadPreviousContent && previousEmbeddingModelID != "" &&
+			(embeddingModel == nil || previousEmbeddingModelID != kb.EmbeddingModelID) &&
+			s.modelService != nil && retrieveEngine != nil {
+			if prevModel, modelErr := s.modelService.GetEmbeddingModel(ctx, previousEmbeddingModelID); modelErr != nil {
+				logger.Warnf(ctx, "Failed to resolve previous embedding model %s during index swap: %v", previousEmbeddingModelID, modelErr)
+			} else if prevModel != nil && (embeddingModel == nil || prevModel.GetDimensions() != embeddingModel.GetDimensions()) {
+				if delErr := retrieveEngine.DeleteByKnowledgeIDList(ctx, []string{knowledge.ID}, prevModel.GetDimensions(), knowledge.Type); delErr != nil {
+					logger.Warnf(ctx, "Failed to delete previous embedding model index data for %s: %v", knowledge.ID, delErr)
+				}
+			}
+		}
+
+		// 删除旧的索引数据 — only when vector/keyword indexing is enabled
+		if embeddingModel != nil {
+			if err := retrieveEngine.DeleteByKnowledgeIDList(ctx, []string{knowledge.ID}, embeddingModel.GetDimensions(), knowledge.Type); err != nil {
+				logger.Warnf(ctx, "Failed to delete existing index data (may not exist): %v", err)
+				// 不返回错误，继续处理（可能没有旧数据）
+			} else {
+				logger.Infof(ctx, "Successfully deleted existing index data for knowledge: %s", knowledge.ID)
+			}
 		}
 	}
 
@@ -785,6 +818,9 @@ func (s *knowledgeService) processChunks(ctx context.Context,
 			ChunkType:       types.ChunkTypeText,
 			SourceLocators:  chunkData.SourceLocators,
 		}
+		if metadata, ok := recordMetadata(chunkData.SourceLocators, chunkData.Content, chunkData.ContextHeader); ok {
+			textChunk.Metadata = metadata
+		}
 
 		// Wire up ParentChunkID for child chunks
 		if hasParentChild && chunkData.ParentIndex >= 0 && chunkData.ParentIndex < len(parentDBChunks) {
@@ -807,6 +843,21 @@ func (s *knowledgeService) processChunks(ctx context.Context,
 		if chunk.ChunkType == types.ChunkTypeText {
 			textChunks = append(textChunks, chunk)
 		}
+	}
+	if incremental != nil {
+		selected := map[string]bool{}
+		for _, chunk := range incremental.Changed {
+			record, _ := storedStableRecord(chunk)
+			selected[record.Sheet+"\x00"+record.Key] = true
+		}
+		filtered := make([]*types.Chunk, 0, len(selected))
+		for _, chunk := range textChunks {
+			record, ok := storedStableRecord(chunk)
+			if ok && selected[record.Sheet+"\x00"+record.Key] {
+				filtered = append(filtered, chunk)
+			}
+		}
+		textChunks = filtered
 	}
 
 	// 设置文本Chunk之间的前后关系 (skip if parent-child, children don't need prev/next links)
@@ -960,16 +1011,33 @@ func (s *knowledgeService) processChunks(ctx context.Context,
 				s.failKnowledgeAfterSwapCleanup(ctx, tenantInfo, kb, knowledge, hadPreviousContent, previousStorageSize, err.Error())
 			}
 
-			// delete failed chunks
-			if err := s.chunkRepo.DeleteChunksByKnowledgeID(ctx, knowledge.TenantID, knowledge.ID); err != nil {
-				logger.Errorf(ctx, "Delete chunks failed: %v", err)
+			// Remove only records written by this failed attempt. Unchanged
+			// stable records stay in place for the retry.
+			failedIDs := make([]string, len(textChunks))
+			for i, chunk := range textChunks {
+				failedIDs[i] = chunk.ID
 			}
-
-			// delete index
-			if err := retrieveEngine.DeleteByKnowledgeIDList(
-				ctx, []string{knowledge.ID}, embeddingModel.GetDimensions(), kb.Type,
-			); err != nil {
-				logger.Errorf(ctx, "Delete index failed: %v", err)
+			if incremental != nil {
+				deleting, ok := s.chunkRepo.(interface {
+					DeleteChunks(context.Context, uint64, []string) error
+				})
+				if ok {
+					if err := deleting.DeleteChunks(ctx, knowledge.TenantID, failedIDs); err != nil {
+						logger.Errorf(ctx, "Delete failed record chunks: %v", err)
+					}
+				}
+				if err := retrieveEngine.DeleteByChunkIDList(ctx, failedIDs, embeddingModel.GetDimensions(), kb.Type); err != nil {
+					logger.Errorf(ctx, "Delete failed record indexes: %v", err)
+				}
+			} else {
+				if err := s.chunkRepo.DeleteChunksByKnowledgeID(ctx, knowledge.TenantID, knowledge.ID); err != nil {
+					logger.Errorf(ctx, "Delete chunks failed: %v", err)
+				}
+				if err := retrieveEngine.DeleteByKnowledgeIDList(
+					ctx, []string{knowledge.ID}, embeddingModel.GetDimensions(), kb.Type,
+				); err != nil {
+					logger.Errorf(ctx, "Delete index failed: %v", err)
+				}
 			}
 			// Map vector store / embedding rate-limit errors to a
 			// stable code so the UI can offer "retry later" hints.

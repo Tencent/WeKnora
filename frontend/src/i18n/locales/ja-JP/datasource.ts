@@ -381,8 +381,10 @@ export default {
       projectIdPlaceholder: '例: 12345またはgroup/project',
       ref: 'ブランチ',
       refPlaceholder: '空欄の場合はデフォルトブランチを使用します',
-      paths: 'ディレクトリ',
-      pathsPlaceholder: '1行に1つのディレクトリを入力します。空欄の場合はプロジェクト全体を同期します',
+      paths: '同期範囲',
+      pathsPlaceholder: 'フォルダーまたはファイルを選択',
+      pathsHint: '同期するフォルダーまたはファイルを選択します。未選択の場合はプロジェクト全体を同期します',
+      loadPaths: 'リポジトリを読み込む',
       addProject: 'プロジェクトを追加',
       projectRequired: 'GitLabプロジェクトを1つ以上追加してください'
     },

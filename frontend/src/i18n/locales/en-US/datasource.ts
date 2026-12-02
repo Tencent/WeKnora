@@ -381,8 +381,10 @@ export default {
       projectIdPlaceholder: 'For example: 12345 or group/project',
       ref: 'Branch',
       refPlaceholder: 'Leave empty to use the default branch',
-      paths: 'Directories',
-      pathsPlaceholder: 'One directory per line; leave empty to sync the whole project',
+      paths: 'Sync scope',
+      pathsPlaceholder: 'Select folders or files',
+      pathsHint: 'Select folders or files to sync; leave empty to sync the whole project',
+      loadPaths: 'Load repository',
       addProject: 'Add project',
       projectRequired: 'Add at least one GitLab project'
     },

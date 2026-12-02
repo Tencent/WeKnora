@@ -62,6 +62,8 @@ class IsolatedWeKnora(BaseHTTPRequestHandler):
         doc = self.docs[self.path.rsplit("/", 1)[1]]
         if "custom_metadata" in body:
             doc["custom_metadata"] = body["custom_metadata"]
+        elif "title" in body and "content" not in body:
+            doc["title"] = body["title"]
         else:
             doc["title"], doc["metadata"]["content"] = body["title"], body["content"]
             doc["parse_status"] = "completed" if body["status"] == "publish" else "draft"

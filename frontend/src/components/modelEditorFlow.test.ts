@@ -488,7 +488,7 @@ for (const source of ['remote', 'local']) {
   })
 }
 
-test('save waits for success, blocks duplicate saves and cancellation, then closes and clears the draft', async () => {
+test('save waits for success, blocks duplicate saves and cancellation, then keeps the saved draft', async () => {
   const response = deferred<void>()
   const f = await fixture({ save: () => response.promise })
   try {
@@ -507,8 +507,8 @@ test('save waits for success, blocks duplicate saves and cancellation, then clos
     assert.equal(stopped, true, 'Escape must not bubble to the outer Settings modal while saving')
     response.resolve()
     await pending
-    assert.equal(f.props.visible, false)
-    assert.equal(f.vm.formData.modelName, '')
+    assert.equal(f.props.visible, true)
+    assert.equal(f.vm.formData.modelName, 'draft-model')
     assert.equal(f.vm.saving, false)
   } finally { f.close() }
 })
@@ -524,7 +524,7 @@ test('failed saves retain draft and drawer, show the error and allow a successfu
     assert.equal(f.vm.saveError, 'save rejected')
     assert.equal(f.vm.saving, false)
     await f.vm.handleConfirm()
-    assert.equal(f.props.visible, false)
+    assert.equal(f.props.visible, true)
   } finally { f.close() }
 })
 
@@ -545,7 +545,7 @@ test('failed connection test does not prevent saving', async () => {
     await f.vm.checkRemoteAPI()
     await f.vm.handleConfirm()
     assert.equal(f.saves.length, 1)
-    assert.equal(f.props.visible, false)
+    assert.equal(f.props.visible, true)
   } finally { f.close() }
 })
 

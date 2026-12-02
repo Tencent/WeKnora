@@ -50,6 +50,10 @@ class Opener:
             payload["data"] = doc
         elif method == "PUT" and path.startswith("/knowledge/"):
             doc = self.docs[path.rsplit("/", 1)[1]]
+            if "title" in body and "custom_metadata" not in body:
+                doc["title"] = body["title"]
+                payload["data"] = doc
+                return io.BytesIO(json.dumps(payload).encode())
             for k, v in body["custom_metadata"].items():
                 if not isinstance(v, (str, int, float, bool)) and v is not None:
                     raise urllib.error.HTTPError(request.full_url, 500, "scalar only", {}, io.BytesIO(b'{"error":{"message":f"custom_metadata field {k!r} must be a string, number, boolean, or null"}}'))
@@ -351,3 +355,20 @@ def test_search_scopes_by_ids_only_and_never_leaks_other_versions(package):
     # Prove the hazard is real: sending both leaks, which is why the client must not.
     hits = client.request("POST", "/knowledge-search", {"query": "q", "knowledge_base_ids": ["kb"], "knowledge_ids": ids})["data"]
     assert any(h["knowledge_id"] == "old-version" for h in hits)
+
+
+def test_titles_are_readable_and_idempotency_does_not_depend_on_title(package):
+    """Document list shows a human label; hash lives in metadata; retitling heals in place."""
+    approve(package)
+    opener = Opener()
+    client = ik.WeKnora("http://test", "token", "kb", opener)
+    ids = ik.archive(package, client)
+    titles = {opener.docs[i]["title"] for i in ids}
+    assert titles == {"v1 · 神兵升级 · ① 版本 PRD", "v1 · 神兵升级 · ② 本版变更",
+                      "v1 · 神兵升级 · ③ 测试范围与测试点", "v1 · 神兵升级 · ④ 测试用例"}
+    assert not any("7b15" in t or "9b6c" in t for t in titles), "hash must not leak into the title"
+    # Pre-existing archive with the OLD hash-style title is still recognised by metadata and retitled.
+    for i in ids:
+        opener.docs[i]["title"] = "v1 · 01 · deadbeefcafe"
+    assert ik.archive(package, client) == ids and opener.creates == 4
+    assert {opener.docs[i]["title"] for i in ids} == titles

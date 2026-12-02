@@ -102,8 +102,10 @@ func TestConnectorFetchesNestedDirectories(t *testing.T) {
 
 			resources, err := connector.ListResources(context.Background(), cfg, "1:docs")
 			require.NoError(t, err)
-			require.Len(t, resources, 1)
-			require.Equal(t, "1:docs/a", resources[0].ExternalID)
+			require.Len(t, resources, 2)
+			require.Equal(t, "file", resources[0].Type)
+			require.Equal(t, "1:docs/README.md", resources[0].ExternalID)
+			require.Equal(t, "1:docs/a", resources[1].ExternalID)
 		})
 	}
 }
@@ -251,5 +253,63 @@ func TestConnectorSuccessfulCompareStillEmitsOnlyChangedFiles(t *testing.T) {
 			require.Equal(t, "guide.md", items[3].Metadata["gitlab_path"])
 			require.Equal(t, "head", next.ConnectorCursor["projects"].(map[string]string)["1"])
 		})
+	}
+}
+
+func TestSelectionIncludeExcludeRules(t *testing.T) {
+	for _, tt := range []struct {
+		file            string
+		roots, excludes []string
+		want            bool
+	}{
+		{"docs/a.md", []string{"docs"}, []string{"docs/private"}, true},
+		{"docs/private/a.md", []string{"docs"}, []string{"docs/private"}, false},
+		{"docs/private/keep.md", []string{"docs", "docs/private/keep.md"}, []string{"docs/private"}, true},
+		{"docs2/a.md", []string{"docs"}, nil, false},
+		{"anything.md", nil, []string{""}, false},
+	} {
+		require.Equal(t, tt.want, selectionContains(tt.file, tt.roots, tt.excludes), tt.file)
+	}
+}
+
+func TestExcludedFilesAndReincludedWithoutNewCommit(t *testing.T) {
+	allowLocalGitLabServer(t)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/api/v4/projects/1":
+			fmt.Fprint(w, `{"id":1,"name":"docs","path_with_namespace":"group/docs","default_branch":"main"}`)
+		case strings.Contains(r.URL.Path, "/commits/"):
+			fmt.Fprint(w, `{"id":"head"}`)
+		case strings.HasSuffix(r.URL.Path, "/repository/tree"):
+			if r.URL.Query().Get("path") == "" {
+				fmt.Fprint(w, `[{"name":"docs","path":"docs","type":"tree"}]`)
+			} else {
+				fmt.Fprint(w, `[{"name":"a.md","path":"docs/a.md","type":"blob"},{"name":"b.md","path":"docs/b.md","type":"blob"}]`)
+			}
+		case strings.Contains(r.URL.Path, "/repository/files/"):
+			fmt.Fprint(w, "# file")
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	cfg := &types.DataSourceConfig{Credentials: map[string]interface{}{"base_url": server.URL, "access_token": "token"}, Settings: map[string]interface{}{"projects": []interface{}{map[string]interface{}{"project_id": "1", "paths": []interface{}{"docs"}, "excluded_paths": []interface{}{"docs/b.md"}}}}}
+	c := NewConnector()
+	ctx := context.Background()
+	all, err := c.FetchAll(ctx, cfg, nil)
+	require.NoError(t, err)
+	require.Len(t, all, 1)
+	require.Equal(t, "docs/a.md", all[0].Metadata["gitlab_path"])
+	h := &gitLabStreamRecorder{}
+	cur, err := c.FetchStream(ctx, cfg, nil, h)
+	require.NoError(t, err)
+	require.Len(t, h.items, 1)
+	cfg.Settings["projects"].([]interface{})[0].(map[string]interface{})["excluded_paths"] = []interface{}{}
+	h = &gitLabStreamRecorder{}
+	_, err = c.FetchStream(ctx, cfg, cur, h)
+	require.NoError(t, err)
+	require.Len(t, h.items, 2)
+	for _, item := range h.items {
+		require.False(t, item.IsDeleted)
 	}
 }

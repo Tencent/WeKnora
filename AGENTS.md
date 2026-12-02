@@ -57,6 +57,10 @@ Commit only to `dev`; `main` mirrors `Tencent/WeKnora` and accepts fast-forwards
 - The local opt-out is the empty, gitignored file `.no-doc-guard` at the repository root. It stops the `chpwd` auto-install hook in `~/.zshenv`; do not delete it.
 - The only repository hook set is `scripts/git-hooks/`, installed with `./scripts/install-git-hooks.sh`.
 
+## Project Knowledge Rules
+
+Durable project-specific rules live in `docs/design/project-knowledge.md` (single source). Read it before changing data ingestion, retrieval, or configuration-table behavior. When a new important project rule is confirmed, append it there with the date and evidence instead of creating parallel copies.
+
 ## Agent-Specific Instructions
 
 Read `cli/AGENTS.md` before touching the CLI: it defines the stable JSON/exit-code contract consumed by AI agents. `deploy/DEV-WORKFLOW.md` and `deploy/RELEASE-RUNBOOK.md` are authoritative for environment and release procedure.

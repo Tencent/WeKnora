@@ -1355,14 +1355,14 @@ export default {
     buttons: {
       create: 'Create Knowledge Base',
       save: 'Save Configuration',
-      saveAndClose: 'Save and Close'
+      saveAndClose: 'Save'
     },
     footer: {
       instantEffect: 'Changes on this page take effect immediately; no save needed'
     },
     postCreateHint: {
       title: 'Created successfully',
-      footer: 'Keep adjusting settings, configure sharing and data sources, then click "Save and Close".',
+      footer: 'Keep adjusting settings, configure sharing and data sources, then click "Save". Close via the top-right X or by clicking outside.',
       followUpDesc: 'Configure data sources on the left, or use Share Management to publish to spaces'
     },
     share: {
