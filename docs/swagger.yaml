@@ -29550,6 +29550,7 @@ paths:
     post:
       consumes:
       - application/json
+      description: 重连进程全局 DocReader 解析服务（仅 SystemAdmin JWT 会话可调用，API Key 拒绝）
       parameters:
       - description: DocReader 地址
         in: body

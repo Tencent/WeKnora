@@ -22510,6 +22510,7 @@
         },
         "/system/docreader/reconnect": {
             "post": {
+                "description": "重连进程全局 DocReader 解析服务（仅 SystemAdmin JWT 会话可调用，API Key 拒绝）",
                 "consumes": [
                     "application/json"
                 ],
