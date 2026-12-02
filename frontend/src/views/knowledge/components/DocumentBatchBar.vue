@@ -1,14 +1,18 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import FolderPickerMenu, { type FolderOption } from './FolderPickerMenu.vue';
+import { MAX_BATCH_CANCEL_PARSE } from '../batchCancelParse';
 
-defineProps<{
+const props = defineProps<{
   count: number;
   deleteLoading?: boolean;
   reparseLoading?: boolean;
   tagLoading?: boolean;
   downloadLoading?: boolean;
+  stopParseLoading?: boolean;
+  stopParseCount?: number;
+  canStopParses?: boolean;
   canDownload?: boolean;
   canMutate?: boolean;
   // When true the bar stays visible even with 0 selections, so users can exit
@@ -23,6 +27,7 @@ const emit = defineEmits<{
   (e: 'cancel'): void;
   (e: 'delete'): void;
   (e: 'reparse'): void;
+  (e: 'stop-parses'): void;
   (e: 'batchTag'): void;
   (e: 'moveToFolder', folderPath: string): void;
   (e: 'download'): void;
@@ -32,6 +37,9 @@ const emit = defineEmits<{
 const { t } = useI18n();
 
 const folderPickerVisible = ref(false);
+const activeCount = computed(() => props.stopParseCount || 0);
+const busy = computed(() => props.deleteLoading || props.reparseLoading || props.tagLoading ||
+  props.downloadLoading || props.stopParseLoading);
 </script>
 
 <template>
@@ -42,11 +50,11 @@ const folderPickerVisible = ref(false);
         <div class="batch-bar-left">
           <span class="batch-bar-count">{{ t('knowledgeBase.selectedCount', { count }) }}</span>
           <t-button variant="text" theme="default" size="small" class="batch-bar-clear"
-            :disabled="downloadLoading" @click="emit('selectLoaded')">
+            :disabled="downloadLoading || stopParseLoading" @click="emit('selectLoaded')">
             {{ t('knowledgeBase.selectLoaded') }}
           </t-button>
           <t-button variant="text" theme="default" size="small" class="batch-bar-clear"
-            :disabled="downloadLoading" @click="emit('cancel')">
+            :disabled="downloadLoading || stopParseLoading" @click="emit('cancel')">
             {{ t('knowledgeBase.clearSelection') }}
           </t-button>
         </div>
@@ -55,7 +63,7 @@ const folderPickerVisible = ref(false);
           <t-tooltip v-if="canDownload" :content="t('knowledgeBase.batchDownloadHint')">
             <span class="batch-download-trigger">
               <t-button theme="primary" size="small" :loading="downloadLoading"
-                :disabled="count === 0 || count > 200 || deleteLoading || reparseLoading || tagLoading || downloadLoading"
+                :disabled="count === 0 || count > 200 || busy"
                 @click="emit('download')">
                 <template #icon><t-icon name="download" size="14px" /></template>
                 {{ t(downloadLoading ? 'knowledgeBase.batchDownloading' : 'knowledgeBase.batchDownload') }}
@@ -67,14 +75,27 @@ const folderPickerVisible = ref(false);
             :confirm-btn="{ content: t('knowledgeBase.confirmBatchReparse'), theme: 'warning' }"
             :cancel-btn="{ content: t('common.cancel') }" placement="top" @confirm="emit('reparse')">
             <t-button theme="default" variant="outline" size="small"
-              :disabled="count === 0 || deleteLoading || reparseLoading || tagLoading || downloadLoading" :loading="reparseLoading" @click.stop>
+              :disabled="count === 0 || busy" :loading="reparseLoading" @click.stop>
               <template #icon><t-icon name="refresh" size="14px" /></template>
               {{ t('knowledgeBase.rebuildDocument') }}
             </t-button>
           </t-popconfirm>
 
+          <t-popconfirm v-if="canStopParses && activeCount > 0" theme="warning"
+            :content="t('knowledgeBase.batchStopParseConfirm', { count: activeCount })"
+            :confirm-btn="{ content: t('knowledgeBase.cancelParse'), theme: 'danger' }"
+            :cancel-btn="{ content: t('common.cancel') }" placement="top" @confirm="emit('stop-parses')">
+            <t-button theme="warning" variant="outline" size="small" :loading="stopParseLoading"
+              :disabled="activeCount > MAX_BATCH_CANCEL_PARSE || busy"
+              :aria-label="t('knowledgeBase.cancelParse')"
+              :title="t('knowledgeBase.batchStopParseLimit', { max: MAX_BATCH_CANCEL_PARSE })" @click.stop>
+              <template #icon><t-icon name="close-circle" size="14px" /></template>
+              {{ t('knowledgeBase.cancelParse') }}
+            </t-button>
+          </t-popconfirm>
+
           <t-button v-if="canMutate" theme="default" variant="outline" size="small"
-            :disabled="count === 0 || deleteLoading || reparseLoading || tagLoading || downloadLoading" :loading="tagLoading"
+            :disabled="count === 0 || busy" :loading="tagLoading"
             @click="emit('batchTag')">
             <template #icon><t-icon name="tag" size="14px" /></template>
             {{ t('knowledgeBase.batchTag') }}
@@ -83,7 +104,7 @@ const folderPickerVisible = ref(false);
           <t-popup v-if="canMutate && showMoveToFolder" v-model:visible="folderPickerVisible" trigger="click"
             placement="top" overlay-class-name="card-more" destroy-on-close>
             <t-button theme="default" variant="outline" size="small"
-              :disabled="count === 0 || deleteLoading || reparseLoading || tagLoading || downloadLoading">
+              :disabled="count === 0 || busy">
               <template #icon><t-icon name="folder" size="14px" /></template>
               {{ t('knowledgeBase.moveToFolder.action') }}
             </t-button>
@@ -99,7 +120,7 @@ const folderPickerVisible = ref(false);
             :confirm-btn="{ content: t('knowledgeBase.confirmDelete'), theme: 'danger' }"
             :cancel-btn="{ content: t('common.cancel') }" placement="top" @confirm="emit('delete')">
             <t-button theme="danger" variant="outline" size="small"
-              :disabled="count === 0 || deleteLoading || reparseLoading || tagLoading || downloadLoading" :loading="deleteLoading" @click.stop>
+              :disabled="count === 0 || busy" :loading="deleteLoading" @click.stop>
               <template #icon><t-icon name="delete" size="14px" /></template>
               {{ t('knowledgeBase.batchDelete') }}
             </t-button>
