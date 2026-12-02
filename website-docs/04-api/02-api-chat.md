@@ -381,6 +381,8 @@ curl -X POST $BASE/api/v1/sessions/s-1/suggestion-events -H "Authorization: Bear
 
 Handler: `internal/handler/session/qa.go`。API key：聊天需 `chat`/full；`knowledge-search` 需 `retrieve`/full。
 
+提示词可以要求模型生成 HTML，但聊天接口仍通过 `text/event-stream` 返回回答文本。网页聊天的显示与下载方式见[获取 HTML 源码或文件](../03-features/18-chat-experience.md#html-answers)。
+
 ### POST /api/v1/knowledge-chat/:session_id
 
 用途：知识库问答（SSE 流式）。
