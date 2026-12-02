@@ -28,7 +28,8 @@ func TestZeroOverlapDoesNotDuplicateIndexedSource(t *testing.T) {
 					t.Fatalf("source identity lost: %+v", chunk)
 				}
 				if i > 0 && chunk.Start < chunks[i-1].End {
-					t.Fatalf("strategy=%q diagnostics=%v: zero overlap duplicated source at %d", strategy, diagnostic, i)
+					t.Fatalf("strategy=%q diagnostics=%v: zero overlap duplicated source at %d",
+						strategy, diagnostic, i)
 				}
 			}
 		}

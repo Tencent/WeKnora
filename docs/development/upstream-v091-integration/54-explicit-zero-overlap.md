@@ -12,7 +12,8 @@ Wiki-only 已保存 `chunk_size=2048, chunk_overlap=0, enable_parent_child=false
 
 - 原 main 两项明确零配置行为测试实际 FAIL，空配置默认值用例 PASS；完整日志保留。
 - 新增实际分块用例检查 legacy/auto 及诊断入口的原文范围、内容一致与不重复索引，不仅比较配置字段。
-- 候选完整 chunker PASS（3.494s）、定位器 PASS（2.770s），现有上传确认页 7 项回归 PASS；前端类型检查仍在执行。实际 service/race 交给 Linux 云端执行，不将本机已知链接限制记为通过。
+- 候选完整 chunker PASS（3.494s）、定位器 PASS（2.770s），现有上传确认页 7 项回归及前端类型检查 PASS。实际 service/race 交给 Linux 云端执行，不将本机已知链接限制记为通过。
+- 初轮 lint FAIL：一行测试诊断按缩进展开后长 121 字符，已拆行修复；保留失败记录并以最终 head 重跑结果为准。
 - 云端专项重现冻结基线失败，并运行完整 chunker/定位器和实际 ingest/Wiki-only 配置 race；前端运行现有上传确认回归、类型检查及适用 CI。
 - 本机及 CI 的最终结果以实际执行记录为准；未运行部分不标记通过。
 - 历史已索引块不自动重建。该行为只影响后续解析；若知识库有意需要正重叠，应显式保存正值，不能依赖旧的零值覆盖。
