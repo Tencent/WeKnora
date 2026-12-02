@@ -189,6 +189,8 @@ Handler：`internal/handler/tenant_member.go`、`tenant_invitation.go`。`/tenan
 
 `POST /organizations/:id/invite`（仅组织 admin）直接添加成员：优先走 `tenant_id`，兼容旧 SDK 的 `user_id` 路径（反查该用户的默认空间）。直接添加不再附带代表用户（`representative_user_id` 被忽略）；组织成员列表只向调用者自己的空间返回代表用户的邮箱。
 
+在共享空间成员列表打开「添加成员」，管理员可选择「批量添加空间」。每次输入最多 20 个空间 ID，逗号、空格或换行均可分隔，并为这些空间选择同一角色。页面逐个调用已有邀请接口并列出结果，提交后只把失败的 ID 留在输入框，便于更正后重试。
+
 #### KB 共享模型与权限计算 {#_8-3-kb-共享模型与权限计算}
 
 `internal/types/organization.go` + `internal/application/service/kbshare.go`：

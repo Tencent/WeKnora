@@ -330,6 +330,12 @@ export default {
       }
     },
     addMember: {
+      batchButton: "批次新增空間",
+      batchTitle: "空間 ID 清單",
+      batchHint: "每次最多輸入 {limit} 個空間 ID，以逗號、空格或換行分隔。所選角色適用於所有空間。",
+      batchInvalid: "請輸入有效的正整數空間 ID。",
+      batchLimit: "每次最多新增 {limit} 個空間。",
+      batchResult: "已新增 {added} 個，失敗 {failed} 個",
       button: '新增成員',
       dialogTitle: '新增成員',
       tipTenant: '共享空間的成員單位是空間：選定一個空間後，其下全部使用者都將獲得存取權限。下方搜尋結果按空間去重。',

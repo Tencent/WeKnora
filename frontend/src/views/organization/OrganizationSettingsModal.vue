@@ -353,32 +353,46 @@
                   <div class="member-invite-popup-inner" @click.stop>
                     <div class="member-invite-popup-title">{{ $t('organization.addMember.dialogTitle') }}</div>
                     <p class="add-member-tip">{{ $t('organization.addMember.tipTenant') }}</p>
-                    <t-form layout="vertical" class="member-invite-form">
-                      <t-form-item :label="$t('organization.addMember.searchTenant')">
-                        <div class="member-form-control">
-                          <t-select v-model="selectedTenantId"
-                            :placeholder="$t('organization.addMember.searchTenantPlaceholder')" filterable
-                            :filter="() => true" :loading="tenantSearchLoading" @search="handleTenantSearch"
-                            @input-change="handleTenantInputChange" @clear="handleTenantInputChange('')"
-                            clearable :options="tenantSearchOptions" />
-                          <p class="field-hint">{{ $t('organization.addMember.searchTenantHint') }}</p>
-                        </div>
-                      </t-form-item>
-                      <t-form-item :label="$t('organization.addMember.selectRole')">
-                        <t-select v-model="addMemberRole" :options="addMemberRoleOptions"
-                          :placeholder="$t('organization.addMember.selectRole')" />
-                      </t-form-item>
-                    </t-form>
-                    <div class="invite-popup-footer">
-                      <t-button variant="outline" :disabled="addMemberSubmitting"
-                        @click="addMemberPopupVisible = false">
-                        {{ $t('common.cancel') }}
+                    <BatchOrganizationInvite
+                      v-if="batchAddMember && props.orgId"
+                      :key="props.orgId"
+                      :org-id="props.orgId"
+                      :role-options="addMemberRoleOptions"
+                      :refresh-members="handleBatchMembersChanged"
+                      v-model:role="addMemberRole"
+                      @cancel="batchAddMember = false"
+                    />
+                    <template v-else>
+                      <t-form layout="vertical" class="member-invite-form">
+                        <t-form-item :label="$t('organization.addMember.searchTenant')">
+                          <div class="member-form-control">
+                            <t-select v-model="selectedTenantId"
+                              :placeholder="$t('organization.addMember.searchTenantPlaceholder')" filterable
+                              :filter="() => true" :loading="tenantSearchLoading" @search="handleTenantSearch"
+                              @input-change="handleTenantInputChange" @clear="handleTenantInputChange('')"
+                              clearable :options="tenantSearchOptions" />
+                            <p class="field-hint">{{ $t('organization.addMember.searchTenantHint') }}</p>
+                          </div>
+                        </t-form-item>
+                        <t-form-item :label="$t('organization.addMember.selectRole')">
+                          <t-select v-model="addMemberRole" :options="addMemberRoleOptions"
+                            :placeholder="$t('organization.addMember.selectRole')" />
+                        </t-form-item>
+                      </t-form>
+                      <t-button variant="text" size="small" :disabled="addMemberSubmitting" @click="batchAddMember = true">
+                        {{ $t('organization.addMember.batchButton') }}
                       </t-button>
-                      <t-button theme="primary" :loading="addMemberSubmitting"
-                        :disabled="selectedTenantId == null" @click="handleAddMember">
-                        {{ $t('organization.addMember.confirmBtn') }}
-                      </t-button>
-                    </div>
+                      <div class="invite-popup-footer">
+                        <t-button variant="outline" :disabled="addMemberSubmitting"
+                          @click="addMemberPopupVisible = false">
+                          {{ $t('common.cancel') }}
+                        </t-button>
+                        <t-button theme="primary" :loading="addMemberSubmitting"
+                          :disabled="selectedTenantId == null" @click="handleAddMember">
+                          {{ $t('organization.addMember.confirmBtn') }}
+                        </t-button>
+                      </div>
+                    </template>
                   </div>
                 </template>
               </t-popup>
@@ -755,6 +769,7 @@ import { useRouter } from 'vue-router'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { useModalShell } from '@/composables/useModalShell'
 import SettingsModalShell from '@/components/SettingsModalShell.vue'
+import BatchOrganizationInvite from './BatchOrganizationInvite.vue'
 import { useI18n } from 'vue-i18n'
 import { copyWithToast } from '@/utils/clipboard'
 import {
@@ -826,6 +841,7 @@ const upgradeForm = ref({
 // 一整个空间拉进空间；这里的「搜索结果」是空间候选列表，每条带一个
 // 代表用户用于展示。`selectedTenantId` 是真正提交给后端的 tenant_id。
 const addMemberPopupVisible = ref(false)
+const batchAddMember = ref(false)
 const addMemberSubmitting = ref(false)
 const tenantSearchLoading = ref(false)
 const tenantSearchResults = ref<TenantInviteCandidate[]>([])
@@ -1657,6 +1673,12 @@ const resetAddMemberDialog = () => {
   handleTenantInputChange('')
   selectedTenantId.value = null
   addMemberRole.value = 'viewer'
+  batchAddMember.value = false
+}
+
+const handleBatchMembersChanged = (orgId: string) => {
+  void orgStore.fetchOrganizations({ force: true })
+  if (props.visible && props.orgId === orgId) void fetchMembers()
 }
 
 const copyInviteCode = async () => {
