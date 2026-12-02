@@ -1261,7 +1261,7 @@ function initFromKbInfo(kb: any) {
     summaryEnabled: true,
     chunkingConfig: {
       chunkSize: kb.chunking_config?.chunk_size || 512,
-      chunkOverlap: kb.chunking_config?.chunk_overlap || 80,
+      chunkOverlap: kb.chunking_config?.chunk_overlap ?? 80,
       parserSemanticChunkMaxChars: kb.chunking_config?.parser_semantic_chunk_max_chars || undefined,
       separators: kb.chunking_config?.separators || ['\n\n', '\n', '。', '！', '？', ';', '；'],
       parserEngineRules: kb.chunking_config?.parser_engine_rules || undefined,
