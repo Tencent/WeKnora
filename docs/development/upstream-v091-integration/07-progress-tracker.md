@@ -1,5 +1,15 @@
 # 专项进度与交付台账
 
+## 合入后检查点（2026-12-03）
+
+#374 Wiki 状态/有界启动、#376 表格块来源保真、#375 JSONL 数据集版本库和 #378 Markdown 围栏保真均已合入；最近已确认 main `49baf20771045938892d917f3586c7b61658cc6c`。实际 merge SHA、独立适用检查与未完成重复检查的区别见 [56](56-post-merge-source-reconciliation.md)。#379 零重叠候选已修复 lint 失败，最终 CI 和合入待完成，不能使用旧 head 的通过记录替代。
+
+源码矩阵重新完整生成并冻结在 `3d14cd4d`，61 REVIEWED、0 STALE；原 853 项完成 58 项、剩余 **795**，另有 3 项祖先人工复核。九项变动的共享文件已实际复核差异；新增 #4732 PARTIAL、#4276 ADAPT，没有将它们算作完整 Wiki 管理或已部署功能。
+
+固定 `d9b39b9e` 云端构建运行 46943180788 已启动；统一测试部署、真实业务 A/B、网页/Codex/MCP 业务验收、生产发布及验收仍 **NOT_RUN**。测试机仅只读核验；备份恢复进程、I/O 压力和 Docker 超时见 [55](55-test-host-readonly-resource-followup.md)，未操作 MySQL/备份或追加服务。
+
+以下检查点保留其各自冻结时点，不覆盖上述进展。
+
 ## 2026-12-03 当前检查点
 
 - #373 已合入 `660219f3052ef049117d30429162e6e9a8cfc917`，单文档领取 PostgreSQL/race 与全部适用 CI PASS；凭据见 `evidence/pr-373-acceptance.json`。

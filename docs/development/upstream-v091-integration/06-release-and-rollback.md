@@ -1,5 +1,15 @@
 # 发布与回滚
 
+## 2026-12-03 增量发布边界
+
+#375 已引入语义审查后的 003056 数据集版本表，不能继续用下方“第一批无迁移”概括全部新 main。PostgreSQL/SQLite 对应迁移、重复应用、保留数据及 native 升级治理均已检查；生产尚未执行。down 为保留数据的 no-op，不删除作者数据集；重新升级仍须使用原生迁移流程。
+
+回滚必须在隔离环境验证配套镜像、迁移工具和 runtime/source/image 版本约束。旧镜像不包含 003056 的迁移文件，不能假设直接换旧 APP 就能接受更高数据库版本；若确需回退迁移元数据，必须使用包含该迁移的受控构件和原生迁移命令验证，不能手工改 schema_migrations 或恢复旧备份覆盖新增业务数据。该完整部署回滚演练仍 NOT_RUN。
+
+切回旧 Worker 前还须确认它能识别未决任务归属和物理模型调用结果。无法识别时，不得把未决任务交给旧版重放、清队列或伪造完成；保留未决状态并选用兼容修复版本。APP、Worker、前端及 DocReader 等服务须记录同一源版本和各自实际身份。
+
+已启动固定 `d9b39b9e` 的云端发布材料构建 [46943180788](https://github.com/suoak/WeKnora/actions/runs/46943180788)，尚未完成构建验收或部署，该批不含随后合入的 #378。测试机只读复核见 [55](55-test-host-readonly-resource-followup.md)：主 MySQL active/3306 开放，但备份恢复和明显 I/O 等待仍存在，Docker 信息超时；不在此时构建、启动额外数据库或切换服务。正式部署及生产验收继续 NOT_RUN。
+
 2026-12-02 测试机失联后，重负载验证必须先执行 `upstream_v091_test_host.py` 的资源准入；详见 [故障调查与防护](37-test-host-incident-and-prevention.md)。当前 172.30.232.42 的 Docker 不支持 Swap 限额，新的重负载启动为 BLOCKED，不在该机恢复构建或绕过门禁直接运行旧脚本。只读排查、CI 与源码合入继续进行；不得擅自重启主机、改内核或操作其他项目。
 
 遵循已有 `docs/operations/production-release-provenance.md` 与 `scripts/ops/verify_release_provenance.py`。

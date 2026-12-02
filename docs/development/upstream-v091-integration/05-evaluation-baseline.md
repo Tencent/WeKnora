@@ -1,5 +1,7 @@
 # 企业知识质量评测基线
 
+2026-12-03 增量：#375 已合入 `d9b39b9e5b863d9089d5d81b176ad69600fbe47e`，新增严格 JSONL 导入/导出/校验、租户隔离和不可变数据集版本表 `evaluation_dataset_versions`（迁移 003056）。这是数据集持久化，以下评测任务仍在内存，不能宣称任务/逐题结果、重启恢复、A/B 历史或可视化中心已完成。多模式/无答案/权限真实评测仍 NOT_RUN；当前引擎明确拒绝尚不支持的负例，不静默丢题。实际边界见 [49](49-evaluation-jsonl-versions.md)、[56](56-post-merge-source-reconciliation.md)。
+
 现有引擎：`internal/application/service/evaluation.go`；现有路由：`internal/router/routes_infra.go`。
 任务使用内存 map，重启不保留；目前不能声称已实现持久化、历史比较或管理员可视化中心。
 现有 engine 会创建独立 evaluation KB，但仍需为专项增加独立测试租户/数据库及明确清理边界，不能据此认为已经隔离生产。
