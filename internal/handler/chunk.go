@@ -101,7 +101,7 @@ func (h *ChunkHandler) GetChunkByIDOnly(c *gin.Context) {
 // @Security     Bearer
 // @Security     ApiKeyAuth
 // @x-agent      {"id":"chunk.list","risk":"read"}
-// @x-agent-hint "The chunks a document was split into, in order; use it to check how a document was parsed. meta.total counts every chunk."
+// @x-agent-hint "List document chunks in order. Defaults to text; use image_ocr or image_caption to inspect image processing. meta.total counts chunks matching the filter."
 // @Router       /chunks/{knowledge_id} [get]
 func (h *ChunkHandler) ListKnowledgeChunks(c *gin.Context) {
 	ctx := c.Request.Context()
