@@ -3,10 +3,10 @@
   "commits": {
     "070ebae4fe235c6a22a52694267de7e116985e93": {
       "decision": "PARTIAL",
-      "reviewed_local_sha": "78f7e2ccb1e29238295d4d48ce48ce2e1468dbfd",
+      "reviewed_local_sha": "6c3f3aa6ff31a64cae5aad3bc2b47e35e27bbeb9",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "local_blobs": {
-        "internal/application/service/wiki_page.go": "639f782321c6b969485efe7d9baaa3e01c6a1c30",
+        "internal/application/service/wiki_page.go": "35cc1886d1530f3812c0d82773ce36371b001ebd",
         "internal/application/service/wiki_snapshot.go": "f03e4f70b534e46043a7ef48ad590cef007bf43b",
         "internal/application/repository/wiki_backlinks.go": "bd54e019a96329aedf19fa79f52bb565ae0559b9",
         "internal/application/repository/wiki_page.go": "8113559786ca8511ffa9a689bd61553393e7fb0c"
@@ -20,10 +20,16 @@
         "internal/types/interfaces/wiki_page.go"
       ],
       "evidence_document": "11-wiki-semantic-review.md",
-      "difference": "Atomic proof-sealed UpdateBacklink already exists; retained edges are unnecessarily removed/re-added. Adapt set-difference deletion and idempotent repair. RebuildLinks still needs narrow conflict-aware writes and error reporting.",
+      "difference": "Merged local PR #338 now uses set-difference deletion and atomic idempotent add for retained-edge repair in UpdatePage and UpdateAutoLinkedContent. Local proof-sealed row-lock store is retained. RebuildLinks still writes every page via broad UpdateMeta and logs/swallow errors; upstream final uses unchanged-set skipping, snapshot-aware narrow UpdateLinks and joined failure reporting. The overall upstream feature remains PARTIAL.",
       "dependency_review": "Preserve local ReadETag/ReadBodyETag and BeginWikiMCPGeneration proof/seal. Do not copy upstream direct SQL writes or broaden repository interface. Compared complete six-file upstream commit and final v0.9.1.",
       "risk": "RebuildLinks remains incomplete; metadata snapshots and source mutation sealing must not be bypassed. No migration, queue reset, model calls or content rebuild.",
-      "validation": "NOT_RUN"
+      "validation": "CI_PASS_AND_REAL_POSTGRES_REGRESSION;BUSINESS_WIKI_ACCEPTANCE_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation_evidence": [
+        "evidence/pr-338-acceptance.json",
+        "https://github.com/suoak/WeKnora/pull/338"
+      ],
+      "local_pr": 338,
+      "local_merge_sha": "704b7ced521f7f325caace61c718e58eff464961"
     },
     "e7aaf8ae02608d1d9e0f84aa864106a5f1ae78a3": {
       "decision": "ALREADY_PRESENT",
@@ -46,10 +52,12 @@
       "difference": "Final v0.9.1 implementation blobs are identical after merged local PR #329. Tests/call sites also inspected; the DOCX and whitespace test gaps are restored in the audit branch, retaining local loader isolation.",
       "dependency_review": "Reviewed complete final implementation and registry/pipeline call sites. DOCX is a fallback after Markitdown; alternate parser engines can bypass it. Existing Office/IRM guards and row-aware XLSX routing remain independent. Same-path successor fixes are evaluated together, not cherry-picked repeatedly.",
       "risk": "Source-level presence does not prove every parser engine or production document uses this path. Real source-position, native parser, web and historical-document acceptance remain NOT_RUN. No migration or reparse.",
-      "validation": "LOCAL_PASS;CI_NOT_RUN;DEPLOY_NOT_RUN",
+      "validation": "LOCAL_PASS;MERGED_CI_PASS;BUSINESS_ACCEPTANCE_NOT_RUN;PRODUCTION_NOT_RUN",
       "validation_evidence": [
         "evidence/parsers-parser-semantic-final.json",
-        "https://github.com/suoak/WeKnora/actions/runs/46778356548"
+        "https://github.com/suoak/WeKnora/actions/runs/46778356548",
+        "evidence/pr-340-acceptance.json",
+        "evidence/parsers-parser-final-chain.json"
       ]
     },
     "578ca1b5193b66b7b08309dfefa7d89db20f8d2a": {
@@ -75,10 +83,12 @@
       "difference": "Final v0.9.1 implementation blobs are identical after merged local PR #329. Tests/call sites also inspected; the DOCX and whitespace test gaps are restored in the audit branch, retaining local loader isolation.",
       "dependency_review": "Reviewed complete final implementation and registry/pipeline call sites. DOCX is a fallback after Markitdown; alternate parser engines can bypass it. Existing Office/IRM guards and row-aware XLSX routing remain independent. Same-path successor fixes are evaluated together, not cherry-picked repeatedly.",
       "risk": "Source-level presence does not prove every parser engine or production document uses this path. Real source-position, native parser, web and historical-document acceptance remain NOT_RUN. No migration or reparse.",
-      "validation": "LOCAL_PASS;CI_NOT_RUN;DEPLOY_NOT_RUN",
+      "validation": "LOCAL_PASS;MERGED_CI_PASS;BUSINESS_ACCEPTANCE_NOT_RUN;PRODUCTION_NOT_RUN",
       "validation_evidence": [
         "evidence/parsers-parser-semantic-final.json",
-        "https://github.com/suoak/WeKnora/actions/runs/46778356548"
+        "https://github.com/suoak/WeKnora/actions/runs/46778356548",
+        "evidence/pr-340-acceptance.json",
+        "evidence/parsers-parser-final-chain.json"
       ]
     },
     "dfa3e5c52bfe7da17c2e9db274f8dae54e00b66f": {
@@ -101,10 +111,12 @@
       "difference": "Final v0.9.1 implementation blobs are identical after merged local PR #329. Tests/call sites also inspected; the DOCX and whitespace test gaps are restored in the audit branch, retaining local loader isolation.",
       "dependency_review": "Reviewed complete final implementation and registry/pipeline call sites. DOCX is a fallback after Markitdown; alternate parser engines can bypass it. Existing Office/IRM guards and row-aware XLSX routing remain independent. Same-path successor fixes are evaluated together, not cherry-picked repeatedly.",
       "risk": "Source-level presence does not prove every parser engine or production document uses this path. Real source-position, native parser, web and historical-document acceptance remain NOT_RUN. No migration or reparse.",
-      "validation": "LOCAL_PASS;CI_NOT_RUN;DEPLOY_NOT_RUN",
+      "validation": "LOCAL_PASS;MERGED_CI_PASS;BUSINESS_ACCEPTANCE_NOT_RUN;PRODUCTION_NOT_RUN",
       "validation_evidence": [
         "evidence/parsers-parser-semantic-final.json",
-        "https://github.com/suoak/WeKnora/actions/runs/46778356548"
+        "https://github.com/suoak/WeKnora/actions/runs/46778356548",
+        "evidence/pr-340-acceptance.json",
+        "evidence/parsers-parser-final-chain.json"
       ]
     },
     "ef23a1641b9aa0d53e55d85e52b6a068441f993d": {
@@ -127,10 +139,12 @@
       "difference": "Final v0.9.1 implementation blobs are identical after merged local PR #329. Tests/call sites also inspected; the DOCX and whitespace test gaps are restored in the audit branch, retaining local loader isolation.",
       "dependency_review": "Reviewed complete final implementation and registry/pipeline call sites. DOCX is a fallback after Markitdown; alternate parser engines can bypass it. Existing Office/IRM guards and row-aware XLSX routing remain independent. Same-path successor fixes are evaluated together, not cherry-picked repeatedly.",
       "risk": "Source-level presence does not prove every parser engine or production document uses this path. Real source-position, native parser, web and historical-document acceptance remain NOT_RUN. No migration or reparse.",
-      "validation": "LOCAL_PASS;CI_NOT_RUN;DEPLOY_NOT_RUN",
+      "validation": "LOCAL_PASS;MERGED_CI_PASS;BUSINESS_ACCEPTANCE_NOT_RUN;PRODUCTION_NOT_RUN",
       "validation_evidence": [
         "evidence/parsers-parser-semantic-final.json",
-        "https://github.com/suoak/WeKnora/actions/runs/46778356548"
+        "https://github.com/suoak/WeKnora/actions/runs/46778356548",
+        "evidence/pr-340-acceptance.json",
+        "evidence/parsers-parser-final-chain.json"
       ]
     },
     "c0febacb43619d2f993a996d5d5876fefda56a3d": {
@@ -154,10 +168,12 @@
       "difference": "Final v0.9.1 implementation blobs are identical after merged local PR #329. Tests/call sites also inspected; the DOCX and whitespace test gaps are restored in the audit branch, retaining local loader isolation.",
       "dependency_review": "Reviewed complete final implementation and registry/pipeline call sites. DOCX is a fallback after Markitdown; alternate parser engines can bypass it. Existing Office/IRM guards and row-aware XLSX routing remain independent. Same-path successor fixes are evaluated together, not cherry-picked repeatedly.",
       "risk": "Source-level presence does not prove every parser engine or production document uses this path. Real source-position, native parser, web and historical-document acceptance remain NOT_RUN. No migration or reparse.",
-      "validation": "LOCAL_PASS;CI_NOT_RUN;DEPLOY_NOT_RUN",
+      "validation": "LOCAL_PASS;MERGED_CI_PASS;BUSINESS_ACCEPTANCE_NOT_RUN;PRODUCTION_NOT_RUN",
       "validation_evidence": [
         "evidence/parsers-parser-semantic-final.json",
-        "https://github.com/suoak/WeKnora/actions/runs/46778356548"
+        "https://github.com/suoak/WeKnora/actions/runs/46778356548",
+        "evidence/pr-340-acceptance.json",
+        "evidence/parsers-parser-final-chain.json"
       ]
     },
     "dc881cb48bb0c7bd3a57f762e5875595c1d0d0e0": {
@@ -180,10 +196,12 @@
       "difference": "Final v0.9.1 implementation blobs are identical after merged local PR #329. Tests/call sites also inspected; the DOCX and whitespace test gaps are restored in the audit branch, retaining local loader isolation.",
       "dependency_review": "Reviewed complete final implementation and registry/pipeline call sites. DOCX is a fallback after Markitdown; alternate parser engines can bypass it. Existing Office/IRM guards and row-aware XLSX routing remain independent. Same-path successor fixes are evaluated together, not cherry-picked repeatedly.",
       "risk": "Source-level presence does not prove every parser engine or production document uses this path. Real source-position, native parser, web and historical-document acceptance remain NOT_RUN. No migration or reparse.",
-      "validation": "LOCAL_PASS;CI_NOT_RUN;DEPLOY_NOT_RUN",
+      "validation": "LOCAL_PASS;MERGED_CI_PASS;BUSINESS_ACCEPTANCE_NOT_RUN;PRODUCTION_NOT_RUN",
       "validation_evidence": [
         "evidence/parsers-parser-semantic-final.json",
-        "https://github.com/suoak/WeKnora/actions/runs/46778356548"
+        "https://github.com/suoak/WeKnora/actions/runs/46778356548",
+        "evidence/pr-340-acceptance.json",
+        "evidence/parsers-parser-final-chain.json"
       ]
     },
     "a2fbb6546fe4f62cb67db7030e046c058965edee": {
@@ -206,10 +224,12 @@
       "difference": "Final v0.9.1 implementation blobs are identical after merged local PR #329. Tests/call sites also inspected; the DOCX and whitespace test gaps are restored in the audit branch, retaining local loader isolation.",
       "dependency_review": "Reviewed complete final implementation and registry/pipeline call sites. DOCX is a fallback after Markitdown; alternate parser engines can bypass it. Existing Office/IRM guards and row-aware XLSX routing remain independent. Same-path successor fixes are evaluated together, not cherry-picked repeatedly.",
       "risk": "Source-level presence does not prove every parser engine or production document uses this path. Real source-position, native parser, web and historical-document acceptance remain NOT_RUN. No migration or reparse.",
-      "validation": "LOCAL_PASS;CI_NOT_RUN;DEPLOY_NOT_RUN",
+      "validation": "LOCAL_PASS;MERGED_CI_PASS;BUSINESS_ACCEPTANCE_NOT_RUN;PRODUCTION_NOT_RUN",
       "validation_evidence": [
         "evidence/parsers-parser-semantic-final.json",
-        "https://github.com/suoak/WeKnora/actions/runs/46778356548"
+        "https://github.com/suoak/WeKnora/actions/runs/46778356548",
+        "evidence/pr-340-acceptance.json",
+        "evidence/parsers-parser-final-chain.json"
       ]
     },
     "2799e7bf713758a6ccd1519343e2645628f73f62": {
@@ -233,10 +253,12 @@
       "difference": "Final v0.9.1 implementation blobs are identical after merged local PR #329. Tests/call sites also inspected; the DOCX and whitespace test gaps are restored in the audit branch, retaining local loader isolation.",
       "dependency_review": "Reviewed complete final implementation and registry/pipeline call sites. DOCX is a fallback after Markitdown; alternate parser engines can bypass it. Existing Office/IRM guards and row-aware XLSX routing remain independent. Same-path successor fixes are evaluated together, not cherry-picked repeatedly.",
       "risk": "Source-level presence does not prove every parser engine or production document uses this path. Real source-position, native parser, web and historical-document acceptance remain NOT_RUN. No migration or reparse.",
-      "validation": "LOCAL_PASS;CI_NOT_RUN;DEPLOY_NOT_RUN",
+      "validation": "LOCAL_PASS;MERGED_CI_PASS;BUSINESS_ACCEPTANCE_NOT_RUN;PRODUCTION_NOT_RUN",
       "validation_evidence": [
         "evidence/parsers-parser-semantic-final.json",
-        "https://github.com/suoak/WeKnora/actions/runs/46778356548"
+        "https://github.com/suoak/WeKnora/actions/runs/46778356548",
+        "evidence/pr-340-acceptance.json",
+        "evidence/parsers-parser-final-chain.json"
       ]
     },
     "02a58a421d2b3418f8a9ae38c294cb44ff5faf2a": {
@@ -259,10 +281,12 @@
       "difference": "Final v0.9.1 implementation blobs are identical after merged local PR #329. Tests/call sites also inspected; the DOCX and whitespace test gaps are restored in the audit branch, retaining local loader isolation.",
       "dependency_review": "Reviewed complete final implementation and registry/pipeline call sites. DOCX is a fallback after Markitdown; alternate parser engines can bypass it. Existing Office/IRM guards and row-aware XLSX routing remain independent. Same-path successor fixes are evaluated together, not cherry-picked repeatedly.",
       "risk": "Source-level presence does not prove every parser engine or production document uses this path. Real source-position, native parser, web and historical-document acceptance remain NOT_RUN. No migration or reparse.",
-      "validation": "LOCAL_PASS;CI_NOT_RUN;DEPLOY_NOT_RUN",
+      "validation": "LOCAL_PASS;MERGED_CI_PASS;BUSINESS_ACCEPTANCE_NOT_RUN;PRODUCTION_NOT_RUN",
       "validation_evidence": [
         "evidence/parsers-parser-semantic-final.json",
-        "https://github.com/suoak/WeKnora/actions/runs/46778356548"
+        "https://github.com/suoak/WeKnora/actions/runs/46778356548",
+        "evidence/pr-340-acceptance.json",
+        "evidence/parsers-parser-final-chain.json"
       ]
     },
     "4760246661ac37697284096f769ea19b99527cd9": {
@@ -283,10 +307,12 @@
       "difference": "Final v0.9.1 implementation blobs are identical after merged local PR #329. Tests/call sites also inspected; the DOCX and whitespace test gaps are restored in the audit branch, retaining local loader isolation.",
       "dependency_review": "Reviewed complete final implementation and registry/pipeline call sites. DOCX is a fallback after Markitdown; alternate parser engines can bypass it. Existing Office/IRM guards and row-aware XLSX routing remain independent. Same-path successor fixes are evaluated together, not cherry-picked repeatedly.",
       "risk": "Source-level presence does not prove every parser engine or production document uses this path. Real source-position, native parser, web and historical-document acceptance remain NOT_RUN. No migration or reparse.",
-      "validation": "LOCAL_PASS;CI_NOT_RUN;DEPLOY_NOT_RUN",
+      "validation": "LOCAL_PASS;MERGED_CI_PASS;BUSINESS_ACCEPTANCE_NOT_RUN;PRODUCTION_NOT_RUN",
       "validation_evidence": [
         "evidence/parsers-parser-semantic-final.json",
-        "https://github.com/suoak/WeKnora/actions/runs/46778356548"
+        "https://github.com/suoak/WeKnora/actions/runs/46778356548",
+        "evidence/pr-340-acceptance.json",
+        "evidence/parsers-parser-final-chain.json"
       ]
     },
     "dbd537595ff1bee5b68b19409660cb8bd7df637b": {
@@ -307,10 +333,12 @@
       "difference": "Final v0.9.1 implementation blobs are identical after merged local PR #329. Tests/call sites also inspected; the DOCX and whitespace test gaps are restored in the audit branch, retaining local loader isolation.",
       "dependency_review": "Reviewed complete final implementation and registry/pipeline call sites. DOCX is a fallback after Markitdown; alternate parser engines can bypass it. Existing Office/IRM guards and row-aware XLSX routing remain independent. Same-path successor fixes are evaluated together, not cherry-picked repeatedly.",
       "risk": "Source-level presence does not prove every parser engine or production document uses this path. Real source-position, native parser, web and historical-document acceptance remain NOT_RUN. No migration or reparse.",
-      "validation": "LOCAL_PASS;CI_NOT_RUN;DEPLOY_NOT_RUN",
+      "validation": "LOCAL_PASS;MERGED_CI_PASS;BUSINESS_ACCEPTANCE_NOT_RUN;PRODUCTION_NOT_RUN",
       "validation_evidence": [
         "evidence/parsers-parser-semantic-final.json",
-        "https://github.com/suoak/WeKnora/actions/runs/46778356548"
+        "https://github.com/suoak/WeKnora/actions/runs/46778356548",
+        "evidence/pr-340-acceptance.json",
+        "evidence/parsers-parser-final-chain.json"
       ]
     },
     "5203d9ae6c6fcec3bd72fe4904bbe6f02049ad36": {
@@ -333,10 +361,12 @@
       "difference": "Final v0.9.1 implementation blobs are identical after merged local PR #329. Tests/call sites also inspected; the DOCX and whitespace test gaps are restored in the audit branch, retaining local loader isolation.",
       "dependency_review": "Reviewed complete final implementation and registry/pipeline call sites. DOCX is a fallback after Markitdown; alternate parser engines can bypass it. Existing Office/IRM guards and row-aware XLSX routing remain independent. Same-path successor fixes are evaluated together, not cherry-picked repeatedly.",
       "risk": "Source-level presence does not prove every parser engine or production document uses this path. Real source-position, native parser, web and historical-document acceptance remain NOT_RUN. No migration or reparse.",
-      "validation": "LOCAL_PASS;CI_NOT_RUN;DEPLOY_NOT_RUN",
+      "validation": "LOCAL_PASS;MERGED_CI_PASS;BUSINESS_ACCEPTANCE_NOT_RUN;PRODUCTION_NOT_RUN",
       "validation_evidence": [
         "evidence/parsers-parser-semantic-final.json",
-        "https://github.com/suoak/WeKnora/actions/runs/46778356548"
+        "https://github.com/suoak/WeKnora/actions/runs/46778356548",
+        "evidence/pr-340-acceptance.json",
+        "evidence/parsers-parser-final-chain.json"
       ]
     },
     "de53f6838c37bb475e60d874ad4d4727faf255d5": {
@@ -360,10 +390,12 @@
       "difference": "Final v0.9.1 implementation blobs are identical after merged local PR #329. Tests/call sites also inspected; the DOCX and whitespace test gaps are restored in the audit branch, retaining local loader isolation.",
       "dependency_review": "Reviewed complete final implementation and registry/pipeline call sites. DOCX is a fallback after Markitdown; alternate parser engines can bypass it. Existing Office/IRM guards and row-aware XLSX routing remain independent. Same-path successor fixes are evaluated together, not cherry-picked repeatedly.",
       "risk": "Source-level presence does not prove every parser engine or production document uses this path. Real source-position, native parser, web and historical-document acceptance remain NOT_RUN. No migration or reparse.",
-      "validation": "LOCAL_PASS;CI_NOT_RUN;DEPLOY_NOT_RUN",
+      "validation": "LOCAL_PASS;MERGED_CI_PASS;BUSINESS_ACCEPTANCE_NOT_RUN;PRODUCTION_NOT_RUN",
       "validation_evidence": [
         "evidence/parsers-parser-semantic-final.json",
-        "https://github.com/suoak/WeKnora/actions/runs/46778356548"
+        "https://github.com/suoak/WeKnora/actions/runs/46778356548",
+        "evidence/pr-340-acceptance.json",
+        "evidence/parsers-parser-final-chain.json"
       ]
     },
     "44574c8e7c39fe605066387e6a60f6abdfc2bb0f": {
@@ -387,10 +419,12 @@
       "difference": "Final v0.9.1 implementation blobs are identical after merged local PR #329. Tests/call sites also inspected; the DOCX and whitespace test gaps are restored in the audit branch, retaining local loader isolation.",
       "dependency_review": "Reviewed complete final implementation and registry/pipeline call sites. DOCX is a fallback after Markitdown; alternate parser engines can bypass it. Existing Office/IRM guards and row-aware XLSX routing remain independent. Same-path successor fixes are evaluated together, not cherry-picked repeatedly.",
       "risk": "Source-level presence does not prove every parser engine or production document uses this path. Real source-position, native parser, web and historical-document acceptance remain NOT_RUN. No migration or reparse.",
-      "validation": "LOCAL_PASS;CI_NOT_RUN;DEPLOY_NOT_RUN",
+      "validation": "LOCAL_PASS;MERGED_CI_PASS;BUSINESS_ACCEPTANCE_NOT_RUN;PRODUCTION_NOT_RUN",
       "validation_evidence": [
         "evidence/parsers-parser-semantic-final.json",
-        "https://github.com/suoak/WeKnora/actions/runs/46778356548"
+        "https://github.com/suoak/WeKnora/actions/runs/46778356548",
+        "evidence/pr-340-acceptance.json",
+        "evidence/parsers-parser-final-chain.json"
       ]
     },
     "f2b59a4e8f52bdb6be1d1d9a0d7445253257c77b": {
@@ -413,10 +447,12 @@
       "difference": "Final v0.9.1 implementation blobs are identical after merged local PR #329. Tests/call sites also inspected; the DOCX and whitespace test gaps are restored in the audit branch, retaining local loader isolation.",
       "dependency_review": "Reviewed complete final implementation and registry/pipeline call sites. DOCX is a fallback after Markitdown; alternate parser engines can bypass it. Existing Office/IRM guards and row-aware XLSX routing remain independent. Same-path successor fixes are evaluated together, not cherry-picked repeatedly.",
       "risk": "Source-level presence does not prove every parser engine or production document uses this path. Real source-position, native parser, web and historical-document acceptance remain NOT_RUN. No migration or reparse.",
-      "validation": "LOCAL_PASS;CI_NOT_RUN;DEPLOY_NOT_RUN",
+      "validation": "LOCAL_PASS;MERGED_CI_PASS;BUSINESS_ACCEPTANCE_NOT_RUN;PRODUCTION_NOT_RUN",
       "validation_evidence": [
         "evidence/parsers-parser-semantic-final.json",
-        "https://github.com/suoak/WeKnora/actions/runs/46778356548"
+        "https://github.com/suoak/WeKnora/actions/runs/46778356548",
+        "evidence/pr-340-acceptance.json",
+        "evidence/parsers-parser-final-chain.json"
       ]
     },
     "f852cfaf153aa4c3c15e38bfaf9eaabec90e4100": {
@@ -439,10 +475,12 @@
       "difference": "Final v0.9.1 implementation blobs are identical after merged local PR #329. Tests/call sites also inspected; the DOCX and whitespace test gaps are restored in the audit branch, retaining local loader isolation.",
       "dependency_review": "Reviewed complete final implementation and registry/pipeline call sites. DOCX is a fallback after Markitdown; alternate parser engines can bypass it. Existing Office/IRM guards and row-aware XLSX routing remain independent. Same-path successor fixes are evaluated together, not cherry-picked repeatedly.",
       "risk": "Source-level presence does not prove every parser engine or production document uses this path. Real source-position, native parser, web and historical-document acceptance remain NOT_RUN. No migration or reparse.",
-      "validation": "LOCAL_PASS;CI_NOT_RUN;DEPLOY_NOT_RUN",
+      "validation": "LOCAL_PASS;MERGED_CI_PASS;BUSINESS_ACCEPTANCE_NOT_RUN;PRODUCTION_NOT_RUN",
       "validation_evidence": [
         "evidence/parsers-parser-semantic-final.json",
-        "https://github.com/suoak/WeKnora/actions/runs/46778356548"
+        "https://github.com/suoak/WeKnora/actions/runs/46778356548",
+        "evidence/pr-340-acceptance.json",
+        "evidence/parsers-parser-final-chain.json"
       ]
     },
     "a9290dcb60e98eeb6b7b52dc252ee956338e0cd0": {
@@ -523,6 +561,233 @@
         "evidence/parsers-parser-semantic-final.json",
         "evidence/pr-336-acceptance.json"
       ]
+    },
+    "db1b0e1e519c3f422549bc826aa2a9e1ae72313d": {
+      "decision": "ALREADY_PRESENT",
+      "reviewed_local_sha": "6c3f3aa6ff31a64cae5aad3bc2b47e35e27bbeb9",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/application/service/metric/common.go": "a381023d8bab66a315938e4a8d049628dbd84a2c",
+        "internal/application/service/metric/common_test.go": "d78f518f5b7568225b03fa862983dfea3dc5bda0",
+        "internal/application/service/metric_hook.go": "f63d04f811f47e8b965ad0cd6961591f48f7bed5",
+        "internal/application/service/evaluation.go": "32e610815e72e1e4cb98d31ec6a5cbe923c6fad8"
+      },
+      "upstream_final_blobs": {
+        "internal/application/service/metric/common.go": "a381023d8bab66a315938e4a8d049628dbd84a2c",
+        "internal/application/service/metric/common_test.go": "d78f518f5b7568225b03fa862983dfea3dc5bda0"
+      },
+      "reviewed_upstream_paths": [
+        "internal/application/service/metric/common.go",
+        "internal/application/service/metric/common_test.go"
+      ],
+      "evidence_document": "16-metric-final-chain-semantic-review.md",
+      "difference": "Final implementation and tests are byte-identical after merged local PR #331; local adds a separate before/after regression. Six same-path metric fixes reviewed as one final chain; no duplicate port.",
+      "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes.",
+      "risk": "Counting corrections are not evidence of retrieval quality or completed business evaluation. Production release, business answers, persisted evaluation/JSONL/UI and historical recall pipeline acceptance remain incomplete.",
+      "validation": "MERGED_CI_PASS;TEST_SERVER_METRIC_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation_evidence": [
+        "evidence/pr-331-acceptance.json",
+        "evidence/metric-baseline.json",
+        "evidence/metric-candidate.json",
+        "evidence/test-host-47dab72f4d98-engine.json"
+      ],
+      "local_pr": 331,
+      "local_merge_sha": "d4035e25687a4ae08af909ca60b88892935378ff"
+    },
+    "25cdf45209ab1ad9c9b0bacf0a517edac608a849": {
+      "decision": "ALREADY_PRESENT",
+      "reviewed_local_sha": "6c3f3aa6ff31a64cae5aad3bc2b47e35e27bbeb9",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/application/service/metric/map.go": "9cf1a897637434f4dd724af9d4b134913ea6ddfb",
+        "internal/application/service/metric/map_test.go": "737ece85dbcb4796d97caf37bf0128d3728a76f8",
+        "internal/application/service/metric_hook.go": "f63d04f811f47e8b965ad0cd6961591f48f7bed5",
+        "internal/application/service/evaluation.go": "32e610815e72e1e4cb98d31ec6a5cbe923c6fad8"
+      },
+      "upstream_final_blobs": {
+        "internal/application/service/metric/map.go": "9cf1a897637434f4dd724af9d4b134913ea6ddfb",
+        "internal/application/service/metric/map_test.go": "737ece85dbcb4796d97caf37bf0128d3728a76f8"
+      },
+      "reviewed_upstream_paths": [
+        "internal/application/service/metric/map.go",
+        "internal/application/service/metric/map_test.go"
+      ],
+      "evidence_document": "16-metric-final-chain-semantic-review.md",
+      "difference": "Final implementation and tests are byte-identical after merged local PR #331; local adds a separate before/after regression. Six same-path metric fixes reviewed as one final chain; no duplicate port.",
+      "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes.",
+      "risk": "Counting corrections are not evidence of retrieval quality or completed business evaluation. Production release, business answers, persisted evaluation/JSONL/UI and historical recall pipeline acceptance remain incomplete.",
+      "validation": "MERGED_CI_PASS;TEST_SERVER_METRIC_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation_evidence": [
+        "evidence/pr-331-acceptance.json",
+        "evidence/metric-baseline.json",
+        "evidence/metric-candidate.json",
+        "evidence/test-host-47dab72f4d98-engine.json"
+      ],
+      "local_pr": 331,
+      "local_merge_sha": "d4035e25687a4ae08af909ca60b88892935378ff"
+    },
+    "500d2ff43f106495a0b2aee3b544f6ba001af60d": {
+      "decision": "ALREADY_PRESENT",
+      "reviewed_local_sha": "6c3f3aa6ff31a64cae5aad3bc2b47e35e27bbeb9",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/application/service/metric/bleu.go": "bb83e6108222127b3bf7c7aa81673763ace3873f",
+        "internal/application/service/metric/bleu_test.go": "2aa0a699e8851722cfa1cb87f7ce8e3db50a508d",
+        "internal/application/service/metric_hook.go": "f63d04f811f47e8b965ad0cd6961591f48f7bed5",
+        "internal/application/service/evaluation.go": "32e610815e72e1e4cb98d31ec6a5cbe923c6fad8"
+      },
+      "upstream_final_blobs": {
+        "internal/application/service/metric/bleu.go": "bb83e6108222127b3bf7c7aa81673763ace3873f",
+        "internal/application/service/metric/bleu_test.go": "2aa0a699e8851722cfa1cb87f7ce8e3db50a508d"
+      },
+      "reviewed_upstream_paths": [
+        "internal/application/service/metric/bleu.go",
+        "internal/application/service/metric/bleu_test.go"
+      ],
+      "evidence_document": "16-metric-final-chain-semantic-review.md",
+      "difference": "Final implementation and tests are byte-identical after merged local PR #331; local adds a separate before/after regression. Six same-path metric fixes reviewed as one final chain; no duplicate port.",
+      "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes.",
+      "risk": "Counting corrections are not evidence of retrieval quality or completed business evaluation. Production release, business answers, persisted evaluation/JSONL/UI and historical recall pipeline acceptance remain incomplete.",
+      "validation": "MERGED_CI_PASS;TEST_SERVER_METRIC_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation_evidence": [
+        "evidence/pr-331-acceptance.json",
+        "evidence/metric-baseline.json",
+        "evidence/metric-candidate.json",
+        "evidence/test-host-47dab72f4d98-engine.json"
+      ],
+      "local_pr": 331,
+      "local_merge_sha": "d4035e25687a4ae08af909ca60b88892935378ff"
+    },
+    "c7e3ed396e7fc933386e2011e92417d2f2db4e61": {
+      "decision": "ALREADY_PRESENT",
+      "reviewed_local_sha": "6c3f3aa6ff31a64cae5aad3bc2b47e35e27bbeb9",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/application/service/metric/ndcg.go": "4062e62e1c81bc3f9de433c961454baf42451e78",
+        "internal/application/service/metric/ndcg_test.go": "88fef0db626d106f5aa9a93764f03f6ec3a73330",
+        "internal/application/service/metric_hook.go": "f63d04f811f47e8b965ad0cd6961591f48f7bed5",
+        "internal/application/service/evaluation.go": "32e610815e72e1e4cb98d31ec6a5cbe923c6fad8"
+      },
+      "upstream_final_blobs": {
+        "internal/application/service/metric/ndcg.go": "4062e62e1c81bc3f9de433c961454baf42451e78",
+        "internal/application/service/metric/ndcg_test.go": "88fef0db626d106f5aa9a93764f03f6ec3a73330"
+      },
+      "reviewed_upstream_paths": [
+        "internal/application/service/metric/ndcg.go",
+        "internal/application/service/metric/ndcg_test.go"
+      ],
+      "evidence_document": "16-metric-final-chain-semantic-review.md",
+      "difference": "Final implementation and tests are byte-identical after merged local PR #331; local adds a separate before/after regression. Six same-path metric fixes reviewed as one final chain; no duplicate port.",
+      "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes.",
+      "risk": "Counting corrections are not evidence of retrieval quality or completed business evaluation. Production release, business answers, persisted evaluation/JSONL/UI and historical recall pipeline acceptance remain incomplete.",
+      "validation": "MERGED_CI_PASS;TEST_SERVER_METRIC_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation_evidence": [
+        "evidence/pr-331-acceptance.json",
+        "evidence/metric-baseline.json",
+        "evidence/metric-candidate.json",
+        "evidence/test-host-47dab72f4d98-engine.json"
+      ],
+      "local_pr": 331,
+      "local_merge_sha": "d4035e25687a4ae08af909ca60b88892935378ff"
+    },
+    "fb928da8b85ec8fd50c7f2400b7d8761bfab4a01": {
+      "decision": "ALREADY_PRESENT",
+      "reviewed_local_sha": "6c3f3aa6ff31a64cae5aad3bc2b47e35e27bbeb9",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/application/service/metric/common.go": "a381023d8bab66a315938e4a8d049628dbd84a2c",
+        "internal/application/service/metric/ndcg.go": "4062e62e1c81bc3f9de433c961454baf42451e78",
+        "internal/application/service/metric/retrieval_duplicates_test.go": "724cb323097c3dc9f9f382517bf492f853e88dd7",
+        "internal/application/service/metric_hook.go": "f63d04f811f47e8b965ad0cd6961591f48f7bed5",
+        "internal/application/service/evaluation.go": "32e610815e72e1e4cb98d31ec6a5cbe923c6fad8"
+      },
+      "upstream_final_blobs": {
+        "internal/application/service/metric/common.go": "a381023d8bab66a315938e4a8d049628dbd84a2c",
+        "internal/application/service/metric/ndcg.go": "4062e62e1c81bc3f9de433c961454baf42451e78",
+        "internal/application/service/metric/retrieval_duplicates_test.go": "724cb323097c3dc9f9f382517bf492f853e88dd7"
+      },
+      "reviewed_upstream_paths": [
+        "internal/application/service/metric/common.go",
+        "internal/application/service/metric/ndcg.go",
+        "internal/application/service/metric/retrieval_duplicates_test.go"
+      ],
+      "evidence_document": "16-metric-final-chain-semantic-review.md",
+      "difference": "Final implementation and tests are byte-identical after merged local PR #331; local adds a separate before/after regression. Six same-path metric fixes reviewed as one final chain; no duplicate port.",
+      "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes.",
+      "risk": "Counting corrections are not evidence of retrieval quality or completed business evaluation. Production release, business answers, persisted evaluation/JSONL/UI and historical recall pipeline acceptance remain incomplete.",
+      "validation": "MERGED_CI_PASS;TEST_SERVER_METRIC_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation_evidence": [
+        "evidence/pr-331-acceptance.json",
+        "evidence/metric-baseline.json",
+        "evidence/metric-candidate.json",
+        "evidence/test-host-47dab72f4d98-engine.json"
+      ],
+      "local_pr": 331,
+      "local_merge_sha": "d4035e25687a4ae08af909ca60b88892935378ff"
+    },
+    "98d3bbc62e7fc38c2703e001dc2b7d9a94b74564": {
+      "decision": "ALREADY_PRESENT",
+      "reviewed_local_sha": "6c3f3aa6ff31a64cae5aad3bc2b47e35e27bbeb9",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/application/service/metric/common.go": "a381023d8bab66a315938e4a8d049628dbd84a2c",
+        "internal/application/service/metric/common_test.go": "d78f518f5b7568225b03fa862983dfea3dc5bda0",
+        "internal/application/service/metric_hook.go": "f63d04f811f47e8b965ad0cd6961591f48f7bed5",
+        "internal/application/service/evaluation.go": "32e610815e72e1e4cb98d31ec6a5cbe923c6fad8"
+      },
+      "upstream_final_blobs": {
+        "internal/application/service/metric/common.go": "a381023d8bab66a315938e4a8d049628dbd84a2c",
+        "internal/application/service/metric/common_test.go": "d78f518f5b7568225b03fa862983dfea3dc5bda0"
+      },
+      "reviewed_upstream_paths": [
+        "internal/application/service/metric/common.go",
+        "internal/application/service/metric/common_test.go"
+      ],
+      "evidence_document": "16-metric-final-chain-semantic-review.md",
+      "difference": "Final implementation and tests are byte-identical after merged local PR #331; local adds a separate before/after regression. Six same-path metric fixes reviewed as one final chain; no duplicate port.",
+      "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes.",
+      "risk": "Counting corrections are not evidence of retrieval quality or completed business evaluation. Production release, business answers, persisted evaluation/JSONL/UI and historical recall pipeline acceptance remain incomplete.",
+      "validation": "MERGED_CI_PASS;TEST_SERVER_METRIC_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation_evidence": [
+        "evidence/pr-331-acceptance.json",
+        "evidence/metric-baseline.json",
+        "evidence/metric-candidate.json",
+        "evidence/test-host-47dab72f4d98-engine.json"
+      ],
+      "local_pr": 331,
+      "local_merge_sha": "d4035e25687a4ae08af909ca60b88892935378ff"
+    },
+    "52e4cf8f8e0741d34ba82f1a2e61e9c6364248ae": {
+      "decision": "ALREADY_PRESENT",
+      "reviewed_local_sha": "6c3f3aa6ff31a64cae5aad3bc2b47e35e27bbeb9",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/infrastructure/docparser/anydoc/anydoc.go": "2a8b6ec80a3c2f6b339dcda41ce448c95d5bb51f",
+        "internal/infrastructure/docparser/anydoc/backend_cgo.go": "a4d6edbefbc6c8e9d4d4a6af9e0cdaa378e65974",
+        "internal/infrastructure/docparser/anydoc/backend_stub.go": "da9974ba2424d68175ded0df54fc5f161025ef22",
+        "internal/infrastructure/docparser/anydoc_reader.go": "b29b05683260ad2edb61dd0e81f677f50daf7c7d",
+        "internal/infrastructure/docparser/anydoc/pdf_structure_test.go": "00759da2989843c50199c78ac62c30b075fa4825",
+        "internal/infrastructure/docparser/anydoc/pdf_structure_linked_test.go": "159c9e4e73c0e9c261082273d3ee22b0656aa7f9",
+        "internal/infrastructure/docparser/anydoc_pdf_fallback_test.go": "22389aeac81f3108a2201b8123e1e3d3ecfe9ceb"
+      },
+      "reviewed_upstream_paths": [
+        "internal/infrastructure/docparser/anydoc/anydoc.go",
+        "internal/infrastructure/docparser/anydoc/anydoc_test.go",
+        "internal/infrastructure/docparser/anydoc/backend_cgo.go",
+        "internal/infrastructure/docparser/anydoc_reader.go"
+      ],
+      "evidence_document": "14-malformed-pdf-recovery.md",
+      "difference": "Local PR #341 adapted final typed malformed-only classification and actual builtin recovery. Original bytes/context, page metadata and separate scanned_pdf reason survive. Local resource-limit wrapping is in backend_cgo classifyConversionError rather than copying the upstream outer wrapper; typed encrypted/IO/limit/unavailable remain excluded.",
+      "dependency_review": "Reviewed original #4716 diff, final v0.9.1 predicate/backend/reader branches, legacy and linked typed tests, actual malformed native Read regression and errors.Is cancellation/budget propagation. Preserve Office/IRM refusal and Feishu asset completeness guard. Stub SKIP is not counted as native execution. No migration/model switch/reparse.",
+      "risk": "Native CI proves the linked classification and reader route, not arbitrary production PDFs, OCR quality or complete original-source business acceptance. Current test-server RPC transport has not completed.",
+      "validation": "MERGED_NATIVE_CI_PASS;BUSINESS_PDF_ACCEPTANCE_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation_evidence": [
+        "evidence/pr-341-acceptance.json",
+        "https://github.com/suoak/WeKnora/actions/runs/46791960778",
+        "https://github.com/suoak/WeKnora/actions/runs/46795123706"
+      ],
+      "local_pr": 341,
+      "local_merge_sha": "47dab72f4d98fcb1e0259a6738d69a11ff888d44"
     }
   }
 }
