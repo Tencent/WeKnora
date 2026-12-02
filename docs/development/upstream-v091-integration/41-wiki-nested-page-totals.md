@@ -10,7 +10,7 @@
 | 冻结 main 的零统计与空目录页数 | 两项 FAIL：均显示 1，正确值为 0 |
 | 修复后的三项上游用例 + 三项现有目录状态用例 | 6 PASS，0 FAIL（1.703s） |
 | TypeScript/Vue 类型检查 | PASS |
-| 前端构建 | NOT_RUN：已启动，尚未完成 |
+| 前端构建 | FAIL：现有 EnvVarSettings.vue 的 Less 处理 timed-out；正串行复核，尚无通过结果 |
 | 完整前端/浏览器 CI | NOT_RUN |
 | 测试环境网页、生产部署、真实业务验收 | NOT_RUN |
 
