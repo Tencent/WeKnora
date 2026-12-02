@@ -406,7 +406,7 @@ func (s *wikiIngestService) resolveCitedChunks(
 	}
 
 	out := make(map[string]string)
-	for _, idSet := range byKnowledge {
+	for knowledgeID, idSet := range byKnowledge {
 		ids := make([]string, 0, len(idSet))
 		for id := range idSet {
 			ids = append(ids, id)
@@ -417,6 +417,23 @@ func (s *wikiIngestService) resolveCitedChunks(
 		chunks, err := s.chunkRepo.ListChunksByID(ctx, tenantID, ids)
 		if err != nil {
 			logger.Warnf(ctx, "wiki ingest: failed to resolve cited chunks: %v", err)
+			continue
+		}
+
+		// Repository lookup is tenant-scoped. A citation must additionally
+		// belong to the document that contributes it, before any enrichment.
+		scoped := make([]*types.Chunk, 0, len(chunks))
+		ids = ids[:0]
+		for _, chunk := range chunks {
+			if chunk == nil || !chunk.IsEnabled || chunk.TenantID != tenantID ||
+				chunk.KnowledgeID != knowledgeID || !idSet[chunk.ID] {
+				continue
+			}
+			scoped = append(scoped, chunk)
+			ids = append(ids, chunk.ID)
+		}
+		chunks = scoped
+		if len(chunks) == 0 {
 			continue
 		}
 

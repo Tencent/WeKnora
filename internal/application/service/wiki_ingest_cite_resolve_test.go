@@ -187,3 +187,24 @@ func TestResolveCitedChunksExcludesDisabledScannedEvidence(t *testing.T) {
 		}
 	}
 }
+
+// A cited ID is scoped to its contributing document, even inside one tenant.
+func TestWikiResolveCitedChunksRejectsForeignDocumentEvidence(t *testing.T) {
+	valid := citationChunk("valid", "ALLOWED SOURCE")
+	foreign := citationChunk("foreign", "FOREIGN DOCUMENT SECRET")
+	foreign.KnowledgeID = "another-document"
+	otherTenant := citationChunk("other-tenant", "FOREIGN TENANT SECRET")
+	otherTenant.TenantID = 99
+	disabled := citationChunk("disabled", "DISABLED SECRET")
+	disabled.IsEnabled = false
+	repo := &citedChunkRepo{byID: map[string][]*types.Chunk{
+		valid.ID: {valid}, foreign.ID: {foreign}, otherTenant.ID: {otherTenant}, disabled.ID: {disabled},
+	}, byParent: map[string][]*types.Chunk{}}
+	svc := &wikiIngestService{chunkRepo: repo}
+	out := svc.resolveCitedChunks(context.Background(), 1, []SlugUpdate{{
+		KnowledgeID: "kn-1", SourceChunks: []string{valid.ID, foreign.ID, otherTenant.ID, disabled.ID},
+	}})
+	if len(out) != 1 || out[valid.ID] != valid.Content {
+		t.Fatalf("only the enabled contributing-document evidence may be returned: %#v", out)
+	}
+}
