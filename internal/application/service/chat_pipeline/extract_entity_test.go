@@ -8,6 +8,7 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/models/chat"
 	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/stretchr/testify/require"
 )
 
 // TestFormater_ParseGraph_FenceVariants exercises the JSON parsing path used
@@ -409,4 +410,35 @@ func TestFormater_ParseGraph_NonObjectItems(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestFormater_ParseGraph_CompleteTriplesWithAliases(t *testing.T) {
+	input := `[
+	  {"subject":"Alice","predicate":"uses","object":"Handbook"},
+	  {"head_entity":"Ben","relationship_type":"reviews","tail_entity":"Handbook"},
+	  {"head_entity":"Cal","relation_type":"revises","tail_entity":"Handbook"},
+	  {"source":"Handbook","type":"describes","target":"Inventory"},
+	  {"head":{"id":"e1","name":"Cycle count","text":"Inventory"},"relation":"requires",
+	   "tail":{"id":"e2","text":"  ","name":"Checklist"}},
+	  {"head":{"id":"e3"},"relation":"requires","tail":"Checklist"},
+	  {"source":"Must not add","type":"belongs_to","tail":"Inventory"},
+	  {"subject":"Must not add","predicate":false,"object":"Inventory"},
+	  {"head":{"type":"unknown"},"relation":"requires","tail":"Inventory"},
+	  {"entity":"Handbook","entity_attributes":["reference"]},
+	  {"entity1":"Handbook","relation":"contains","entity2":"Index",
+	   "subject":"Wrong source","predicate":"wrong","object":"Wrong target"}
+	]`
+	got, err := NewFormater().ParseGraph(context.Background(), input)
+	require.NoError(t, err)
+	require.Equal(t, []*types.GraphRelation{
+		{Node1: "Alice", Type: "uses", Node2: "Handbook"},
+		{Node1: "Ben", Type: "reviews", Node2: "Handbook"},
+		{Node1: "Cal", Type: "revises", Node2: "Handbook"},
+		{Node1: "Handbook", Type: "describes", Node2: "Inventory"},
+		{Node1: "Inventory", Type: "requires", Node2: "Checklist"},
+		{Node1: "e3", Type: "requires", Node2: "Checklist"},
+		{Node1: "Handbook", Type: "contains", Node2: "Index"},
+	}, got.Relation)
+	require.Len(t, got.Node, 8)
+	require.Equal(t, &types.GraphNode{Name: "Handbook", Attributes: []string{"reference"}}, got.Node[0])
 }
