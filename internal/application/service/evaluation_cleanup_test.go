@@ -110,7 +110,8 @@ func TestEvaluationCleansUpFailedTemporaryResources(t *testing.T) {
 				knowledge = nil
 			}
 			knowledgeSvc := &evaluationCleanupKnowledge{
-				repo: &evaluationCleanupKnowledgeRepo{knowledge: knowledge}, knowledge: knowledge, createErr: tc.createErr,
+				repo:      &evaluationCleanupKnowledgeRepo{knowledge: knowledge},
+				knowledge: knowledge, createErr: tc.createErr,
 			}
 			if tc.cancel {
 				knowledgeSvc.cancel = cancel
