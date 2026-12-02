@@ -5,21 +5,24 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/parquet-go/parquet-go"
+	"gorm.io/gorm"
 )
 
 // DatasetService provides operations for working with datasets
 type DatasetService struct {
 	defaultDatasetDir string
+	db                *gorm.DB
 }
 
 // NewDatasetService creates a new DatasetService instance
-func NewDatasetService() interfaces.DatasetService {
-	return &DatasetService{}
+func NewDatasetService(db *gorm.DB) interfaces.DatasetService {
+	return &DatasetService{db: db}
 }
 
 // TextInfo represents text data with ID in parquet format
@@ -47,6 +50,13 @@ func (d *DatasetService) GetDatasetByID(ctx context.Context, datasetID string) (
 
 	if err := ctx.Err(); err != nil {
 		return nil, err
+	}
+	if strings.HasPrefix(datasetID, "jsonl:") {
+		bundle, err := d.versionedDataset(ctx, datasetID)
+		if err != nil {
+			return nil, err
+		}
+		return legacyDatasetPairs(bundle)
 	}
 	if datasetID != "" && datasetID != "default" {
 		return nil, fmt.Errorf("unknown evaluation dataset %q", datasetID)

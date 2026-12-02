@@ -155,6 +155,11 @@ func (e *EvaluationService) Evaluation(ctx context.Context,
 	// Get tenant ID from context for multi-tenancy support
 	tenantID := types.MustTenantIDFromContext(ctx)
 	logger.Infof(ctx, "Tenant ID: %d", tenantID)
+	if admission, ok := e.dataset.(interfaces.EvaluationDatasetAdmission); ok {
+		if err := admission.ValidateDatasetForEvaluation(ctx, datasetID); err != nil {
+			return nil, err
+		}
+	}
 	// Setup can fail before EvalDataset takes ownership of its temporary KB.
 	// Never use the caller's source KB ID as the cleanup target.
 	var temporaryKBID string
@@ -435,6 +440,18 @@ func (e *EvaluationService) EvalDataset(ctx context.Context, detail *types.Evalu
 	passages, err := getPassageList(dataset)
 	if err != nil {
 		return err
+	}
+	if provider, ok := e.dataset.(interfaces.EvaluationDatasetCorpusProvider); ok {
+		complete, err := provider.DatasetPassages(ctx, detail.Task.DatasetID)
+		if err != nil {
+			return err
+		}
+		if complete != nil {
+			if len(complete) == 0 {
+				return errors.New("evaluation dataset corpus is empty")
+			}
+			passages = complete
+		}
 	}
 	logger.Infof(ctx, "Creating knowledge from %d passages", len(passages))
 

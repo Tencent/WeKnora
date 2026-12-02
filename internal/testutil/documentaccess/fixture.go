@@ -156,10 +156,7 @@ func Seed(t *testing.T, db *gorm.DB) *Fixture {
 	var version int
 	var dirty bool
 	require.NoError(t, db.Raw("SELECT version,dirty FROM schema_migrations").Row().Scan(&version, &dirty))
-	expectedVersion := 3052
-	if db.Name() == "postgres" {
-		expectedVersion = 3055
-	}
+	expectedVersion := 3056
 	require.Equal(t, expectedVersion, version)
 	require.False(t, dirty)
 	t.Logf("synthetic real migration state: version=%d dirty=false", expectedVersion)
