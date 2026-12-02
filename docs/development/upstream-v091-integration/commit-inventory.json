@@ -1,5 +1,5 @@
 {
-  "baseline": "b7fe1019fd9a71e3f9449dbc4a7d99e478ca3ab5",
+  "baseline": "9652a3602b230da1391d8356a1e63129a99f3329",
   "merge_base": "bccb4b151bae403508da77fbb174efc79dc47c1a",
   "tags": {
     "v0.8.0": "1edcd54b43606d9079bb36650efe3f68707a79ea",
@@ -20,8 +20,8 @@
     "PATCH_ID": 2
   },
   "semantic_counts": {
-    "PENDING": 1207,
-    "REVIEWED": 35
+    "PENDING": 1201,
+    "REVIEWED": 41
   },
   "notice": "Exhaustive commit inventory is not completed semantic feature review.",
   "path_fix_chains": {
@@ -30204,6 +30204,7 @@
         "internal/agent/tools/search_conversations.go",
         "internal/agent/tools/search_knowledge_metadata_test.go",
         "internal/agent/tools/search_knowledge_rerank_test.go",
+        "internal/agent/tools/search_knowledge_test.go",
         "internal/agent/tools/sequentialthinking.go",
         "internal/application/service/agent_browser_source_test.go",
         "internal/application/service/agent_history_test.go",
@@ -30472,7 +30473,8 @@
         "internal/agent/tools/search_knowledge_test.go"
       ],
       "identical_final_blobs": [
-        "internal/agent/tools/search_knowledge_rerank_test.go"
+        "internal/agent/tools/search_knowledge_rerank_test.go",
+        "internal/agent/tools/search_knowledge_test.go"
       ],
       "tests": [
         "internal/agent/tools/search_knowledge_rerank_test.go",
@@ -30516,7 +30518,8 @@
         "internal/agent/tools/search_knowledge_test.go"
       ],
       "identical_final_blobs": [
-        "internal/agent/tools/search_knowledge_rerank_test.go"
+        "internal/agent/tools/search_knowledge_rerank_test.go",
+        "internal/agent/tools/search_knowledge_test.go"
       ],
       "tests": [
         "internal/agent/tools/search_knowledge_rerank_test.go",
@@ -42751,6 +42754,7 @@
       "identical_final_blobs": [
         "internal/agent/tools/faq_snippet.go",
         "internal/agent/tools/search_knowledge_rerank_test.go",
+        "internal/agent/tools/search_knowledge_test.go",
         "internal/agent/tools/wiki_search_scope_test.go",
         "internal/application/repository/retriever/milvus/score_test.go",
         "internal/application/repository/retriever/opensearch/query.go",
@@ -59632,8 +59636,8 @@
       "patch_id": "a5e7096d468da7e1d8f2320634e58ebfd97b46b5",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "decision": "PARTIAL",
+      "semantic_review": "REVIEWED",
       "paths": [
         "docs/assets/search-settings-rrf.png",
         "frontend/src/api/retrieval.ts",
@@ -59663,9 +59667,9 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Read original API/palette patch and final settings setup/save/invalidation and serialization tests. Adapt with admin-only settings, enterprise inherited model defaults, tenant-switch invalidation, reopen pending-save boundary and preservation of omitted/zero/custom RRF values. Do not transplant the larger upstream palette over enterprise navigation.",
+      "risk": "Candidate development and source review do not imply main completion, live business quality or production acceptance. Existing enterprise auth/source/ingest guards must remain.",
+      "validation": "SOURCE_REVIEW_ONLY;FRONTEND_ADAPTATION_NOT_RUN;LIVE_WEB_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
         "frontend/src/components/GlobalCommandPalette.vue",
         "frontend/src/i18n/locales/en-US.ts",
@@ -59676,7 +59680,40 @@
         "frontend/src/i18n/locales/zh-TW.ts",
         "frontend/src/views/settings/RetrievalSettings.test.ts",
         "frontend/src/views/settings/RetrievalSettings.vue"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "PARTIAL",
+        "reviewed_local_sha": "b7fe1019fd9a71e3f9449dbc4a7d99e478ca3ab5",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "local_blobs": {
+          "frontend/src/views/settings/RetrievalSettings.vue": "401d37654ea5f087a40599439c0b2dadf0b1e776",
+          "frontend/src/api/retrieval.ts": "24598d11c92ab4ca27f86550c589c3408e84ef9f",
+          "frontend/src/components/GlobalCommandPalette.vue": "e3b166084fe30cac05df439975d91fce053f2bb5",
+          "internal/types/retrieval_config.go": "4255bc05c73e16a267ea6c6f86b87bc48e31788b",
+          "internal/application/service/knowledgebase_search_fusion.go": "fe96a89c41ef06caf3ea8c543211fb7d3b12d880"
+        },
+        "reviewed_upstream_paths": [
+          "docs/assets/search-settings-rrf.png",
+          "frontend/src/api/retrieval.ts",
+          "frontend/src/components/GlobalCommandPalette.vue",
+          "frontend/src/i18n/locales/en-US.ts",
+          "frontend/src/i18n/locales/ja-JP.ts",
+          "frontend/src/i18n/locales/ko-KR.ts",
+          "frontend/src/i18n/locales/ru-RU.ts",
+          "frontend/src/i18n/locales/zh-CN.ts",
+          "frontend/src/i18n/locales/zh-TW.ts",
+          "frontend/src/views/settings/RetrievalSettings.test.ts",
+          "frontend/src/views/settings/RetrievalSettings.vue"
+        ],
+        "upstream_pr": 4300,
+        "evidence_document": "24-datasource-and-rrf-review.md",
+        "difference": "Backend RRF K/weights and effective defaults exist; frontend type, loadConfig and controls omit all three fields. Saving another setting reconstructs a PUT without loaded RRF values. Final upstream adds typed optional fields, editable tabs/popover and a later serialized autosave chain; none of that frontend behavior is counted as present from the backend fields alone.",
+        "dependency_review": "Read original API/palette patch and final settings setup/save/invalidation and serialization tests. Adapt with admin-only settings, enterprise inherited model defaults, tenant-switch invalidation, reopen pending-save boundary and preservation of omitted/zero/custom RRF values. Do not transplant the larger upstream palette over enterprise navigation.",
+        "risk": "Candidate development and source review do not imply main completion, live business quality or production acceptance. Existing enterprise auth/source/ingest guards must remain.",
+        "validation": "SOURCE_REVIEW_ONLY;FRONTEND_ADAPTATION_NOT_RUN;LIVE_WEB_NOT_RUN;PRODUCTION_NOT_RUN",
+        "validation_evidence": []
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "234aa948db29c10f5ed4b7939285c7b3711c5d4c",
@@ -63854,7 +63891,7 @@
       "patch_id": "c67f425539d4765e960fde80d6941bb92f5694a1",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "PARTIAL",
+      "decision": "BETTER_LOCAL",
       "semantic_review": "REVIEWED",
       "paths": [
         "internal/agent/tools/search_knowledge.go",
@@ -63866,27 +63903,29 @@
         "internal/agent/tools/search_knowledge_test.go",
         "website-docs/03-features/08-mcp.md"
       ],
-      "identical_final_blobs": [],
+      "identical_final_blobs": [
+        "internal/agent/tools/search_knowledge_test.go"
+      ],
       "tests": [
         "internal/agent/tools/search_knowledge_test.go"
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Read complete upstream patch, final formatOutput/tests and local XML/structured formatting plus Personal DTO hydration and locator deep-copy/sanitization regression. A narrow XML-output fix must not alter Personal tool names, input allowlists, reference grants, queues or rate limits.",
+      "dependency_review": "Re-read merged implementation and caller contracts. Retain enterprise model inheritance, source proofs and existing Personal protocol. Do not repeat upstream patches over the verified local implementation.",
       "risk": "Narrow source review only. Missing subpaths are explicit; no live business A/B, production acceptance or full upstream feature completion is implied.",
-      "validation": "STRUCTURED_OUTPUT_MERGED_CI_PASS;AGENT_XML_TYPE_MISSING;BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation": "MERGED_CI_PASS;REAL_POSTGRES_RACE_AND_BACKEND_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
         "internal/agent/tools/search_knowledge.go",
         "internal/agent/tools/search_knowledge_test.go",
         "website-docs/03-features/08-mcp.md"
       ],
       "semantic_evidence": {
-        "decision": "PARTIAL",
-        "reviewed_local_sha": "82a778c619bb5dee4fd3063935934dc2929a0bef",
+        "decision": "BETTER_LOCAL",
+        "reviewed_local_sha": "824320ba95e30e87c44255a71e09ba06b882568d",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "local_blobs": {
-          "internal/agent/tools/search_knowledge.go": "ec6b0549527e0a1231354b809fd77b909c52dfa6",
-          "internal/agent/tools/search_knowledge_test.go": "fd40d03a19bd43be9029723b094155379ec90a18",
+          "internal/agent/tools/search_knowledge.go": "d8579e6f0599a7b203e8c61bae031df857cb125b",
+          "internal/agent/tools/search_knowledge_test.go": "3c999231a90fee2cea0f864aef5c7284394c6555",
           "internal/application/service/portal_mcp.go": "85fc098f87f0bf691d837c3304a257817da07b59",
           "internal/application/service/portal_parent_slots_test.go": "b21fd99f0b4d95b1f09e2e783271ab5eede5c427"
         },
@@ -63897,14 +63936,15 @@
         ],
         "upstream_pr": 4402,
         "evidence_document": "20-retrieval-narrow-semantic-review.md",
-        "difference": "Local PR #335 preserves chunk_type, parent/subchunk IDs, source locators and spans in structured Agent results and the independently authorized Personal MCP DTO. Upstream final also emits escaped chunk_type in the XML text consumed by the Agent model; that XML attribute is still absent locally. Structured metadata alone is not full equivalence.",
-        "dependency_review": "Read complete upstream patch, final formatOutput/tests and local XML/structured formatting plus Personal DTO hydration and locator deep-copy/sanitization regression. A narrow XML-output fix must not alter Personal tool names, input allowlists, reference grants, queues or rate limits.",
+        "difference": "Merged #335 preserves structured Agent/Personal source metadata, and #348 now also emits escaped chunk_type in XML sent to the Agent model. Final upstream XML round-trip tests cover standard, empty and special-character types. Existing Personal authorization, locator sanitization, deep copies, protocols, queues and partial markers remain local improvements. Actual current-head CI passed; live client/production acceptance NOT_RUN.",
+        "dependency_review": "Re-read merged implementation and caller contracts. Retain enterprise model inheritance, source proofs and existing Personal protocol. Do not repeat upstream patches over the verified local implementation.",
         "risk": "Narrow source review only. Missing subpaths are explicit; no live business A/B, production acceptance or full upstream feature completion is implied.",
-        "validation": "STRUCTURED_OUTPUT_MERGED_CI_PASS;AGENT_XML_TYPE_MISSING;BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
+        "validation": "MERGED_CI_PASS;REAL_POSTGRES_RACE_AND_BACKEND_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
         "validation_evidence": [
-          "evidence/pr-335-acceptance.json"
+          "evidence/pr-348-acceptance.json"
         ],
-        "local_pr": 335
+        "local_pr": 348,
+        "local_merge_sha": "331e9fb36a63e80980df24684acca1ad7df45a00"
       },
       "changed_review_paths": []
     },
@@ -68059,7 +68099,7 @@
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
       "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "semantic_review": "REVIEWED",
       "paths": [
         "frontend/src/i18n/locales/en-US.ts",
         "frontend/src/i18n/locales/ja-JP.ts",
@@ -68096,9 +68136,9 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Read final backend/PAT regression and frontend field filtering. Preserve enterprise builtin systemAccount configuration and redirect limits; do not interpret a datasource PAT as permission to replace the builtin account or source access scope. Test Basic, Cloud token, Server PAT, cache separation and no off-origin credential forwarding together.",
+      "risk": "Candidate development and source review do not imply main completion, live business quality or production acceptance. Existing enterprise auth/source/ingest guards must remain.",
+      "validation": "SOURCE_REVIEW_ONLY;IMPLEMENTATION_NOT_RUN;LIVE_AUTH_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
         "frontend/src/i18n/locales/en-US.ts",
         "frontend/src/i18n/locales/ja-JP.ts",
@@ -68112,7 +68152,43 @@
         "internal/datasource/connector/confluence/connector.go",
         "internal/datasource/connector/confluence/types.go",
         "website-docs/03-features/10-datasource.md"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "ADAPT",
+        "reviewed_local_sha": "b7fe1019fd9a71e3f9449dbc4a7d99e478ca3ab5",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "local_blobs": {
+          "internal/datasource/connector/confluence/types.go": "d8ce03abdb6f7b4a25d8a9e2a41221a54f2ac42f",
+          "internal/datasource/connector/confluence/client.go": "c240aa8cd17febb078fe35aee87daa71225a12c9",
+          "internal/datasource/connector/confluence/connector.go": "67460c0e86c4463663eaec2600f4ee88d8b6b1b8",
+          "internal/datasource/connector/confluence/builtin.go": "f3ae02aa96dacb8f2dbd135e0fe5a725365d527a",
+          "frontend/src/views/knowledge/settings/DataSourceEditorDialog.vue": "67a2bcaf37b0287ef3de303381f116ec5b416eec"
+        },
+        "reviewed_upstream_paths": [
+          "frontend/src/i18n/locales/en-US.ts",
+          "frontend/src/i18n/locales/ja-JP.ts",
+          "frontend/src/i18n/locales/ko-KR.ts",
+          "frontend/src/i18n/locales/ru-RU.ts",
+          "frontend/src/i18n/locales/zh-CN.ts",
+          "frontend/src/i18n/locales/zh-TW.ts",
+          "frontend/src/views/knowledge/settings/DataSourceEditorDialog.test.ts",
+          "frontend/src/views/knowledge/settings/DataSourceEditorDialog.vue",
+          "internal/datasource/connector/confluence/client.go",
+          "internal/datasource/connector/confluence/connector.go",
+          "internal/datasource/connector/confluence/pat_test.go",
+          "internal/datasource/connector/confluence/types.go",
+          "website-docs/03-features/10-datasource.md",
+          "website-docs/public/screenshots/datasource-confluence-pat.png"
+        ],
+        "upstream_pr": 4549,
+        "evidence_document": "24-datasource-and-rrf-review.md",
+        "difference": "Local Server/DC credentials still require username/password and both API/image requests use Basic auth. Cloud API token support is not Server PAT. Upstream adds PAT precedence without username, shared authenticate(), auth-mode cache partition and optional UI fields; no equivalent local Server PAT path found.",
+        "dependency_review": "Read final backend/PAT regression and frontend field filtering. Preserve enterprise builtin systemAccount configuration and redirect limits; do not interpret a datasource PAT as permission to replace the builtin account or source access scope. Test Basic, Cloud token, Server PAT, cache separation and no off-origin credential forwarding together.",
+        "risk": "Candidate development and source review do not imply main completion, live business quality or production acceptance. Existing enterprise auth/source/ingest guards must remain.",
+        "validation": "SOURCE_REVIEW_ONLY;IMPLEMENTATION_NOT_RUN;LIVE_AUTH_NOT_RUN;PRODUCTION_NOT_RUN",
+        "validation_evidence": []
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "1bcc004a5e5e4e96b7aedba455f3b7a29651e091",
@@ -71415,7 +71491,7 @@
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
       "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "semantic_review": "REVIEWED",
       "paths": [
         "frontend/src/views/settings/RetrievalSettings.test.ts",
         "frontend/src/views/settings/RetrievalSettings.vue",
@@ -71431,13 +71507,41 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Read final settings setup/save/invalidation and 610-line mounted autosave test with actual execution. Preserve Admin and inherited model defaults; no automatic retry on failure. Initial failed full Windows runs remain recorded; configured Bash/POSIX shells and concurrency=2 yielded 1818 PASS/1 SKIPPED. Full Linux frontend CI passed; other CI remains pending.",
+      "risk": "Pending frontend candidate, not production web acceptance. Old on-the-wire saves cannot be revoked by unmount. Config/permission guards do not replace server-side authorization. No model inference/reindex or palette rewrite.",
+      "validation": "CANDIDATE_LOCAL_38_PASS_FULL_1818_PASS_1_SKIP_TYPE_BUILD_PASS;LINUX_FRONTEND_CI_PASS;OTHER_CI_PENDING;LIVE_WEB_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
         "frontend/src/views/settings/RetrievalSettings.test.ts",
         "frontend/src/views/settings/RetrievalSettings.vue"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "ADAPT",
+        "reviewed_local_sha": "824320ba95e30e87c44255a71e09ba06b882568d",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "local_blobs": {
+          "frontend/src/views/settings/RetrievalSettings.vue": "401d37654ea5f087a40599439c0b2dadf0b1e776",
+          "frontend/src/api/retrieval.ts": "24598d11c92ab4ca27f86550c589c3408e84ef9f",
+          "frontend/src/stores/auth.ts": "6151e42aee2a43dceb1941b305ef2eac4d8d46be",
+          "frontend/src/utils/request.ts": "bfe45245954daa034469b9c75f67fad226ba8a8d"
+        },
+        "reviewed_upstream_paths": [
+          "frontend/src/views/settings/RetrievalSettings.test.ts",
+          "frontend/src/views/settings/RetrievalSettings.vue",
+          "frontend/src/views/settings/RetrievalSettingsAutosave.test.ts"
+        ],
+        "upstream_pr": 4722,
+        "candidate_pr": 351,
+        "evidence_document": "24-datasource-and-rrf-review.md",
+        "difference": "Main acknowledges a mutable localConfig after PUT and permits overlapping autosaves; pending edits can be lost. Candidate #351 adapts the final serialized snapshot/tenant lifecycle implementation and 38 selected regressions, plus existing full frontend tests, type check/build. It preserves local navigation, theme and five monolithic locale files, trimming the test helper unrelated assistant dependency. Candidate is not main capability.",
+        "dependency_review": "Read final settings setup/save/invalidation and 610-line mounted autosave test with actual execution. Preserve Admin and inherited model defaults; no automatic retry on failure. Initial failed full Windows runs remain recorded; configured Bash/POSIX shells and concurrency=2 yielded 1818 PASS/1 SKIPPED. Full Linux frontend CI passed; other CI remains pending.",
+        "risk": "Pending frontend candidate, not production web acceptance. Old on-the-wire saves cannot be revoked by unmount. Config/permission guards do not replace server-side authorization. No model inference/reindex or palette rewrite.",
+        "validation": "CANDIDATE_LOCAL_38_PASS_FULL_1818_PASS_1_SKIP_TYPE_BUILD_PASS;LINUX_FRONTEND_CI_PASS;OTHER_CI_PENDING;LIVE_WEB_NOT_RUN;PRODUCTION_NOT_RUN",
+        "validation_evidence": [
+          "evidence/retrieval-settings-local.json",
+          "https://github.com/suoak/WeKnora/pull/351"
+        ]
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "ca96726889bfc885fb12086c389dd25daaa1fb4d",
@@ -79413,8 +79517,8 @@
       "patch_id": "a09ae20d6383be49f51610253b74a4e286475119",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "decision": "MERGE",
+      "semantic_review": "REVIEWED",
       "paths": [
         "docs/design/confluence-table-markdown.md",
         "internal/datasource/connector/confluence/connector.go",
@@ -79430,12 +79534,39 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Final markdown.go/markdown_test.go are unchanged since #4795. Keep local asset resolver first, source URL/creator/time and existing streaming ownership/deletion/checkpoint semantics. Existing malformed historical Markdown needs original-source targeted refresh; no automatic whole-space rebuild.",
+      "risk": "Candidate development and source review do not imply main completion, live business quality or production acceptance. Existing enterprise auth/source/ingest guards must remain.",
+      "validation": "CANDIDATE_LOCAL_PACKAGE_PASS;CANDIDATE_CI_PENDING;LIVE_PAGES_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
         "internal/datasource/connector/confluence/connector.go"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "MERGE",
+        "reviewed_local_sha": "b7fe1019fd9a71e3f9449dbc4a7d99e478ca3ab5",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "local_blobs": {
+          "internal/datasource/connector/confluence/connector.go": "67460c0e86c4463663eaec2600f4ee88d8b6b1b8",
+          "internal/datasource/connector/confluence/connector_stream_test.go": "0197a55dd7bd6ce83803401251cad9753d1d505b",
+          "internal/infrastructure/docparser/html_table_normalizer.go": "a272e91d5bf5aa9984ade39e771b459a918b2e30"
+        },
+        "reviewed_upstream_paths": [
+          "docs/design/confluence-table-markdown.md",
+          "internal/datasource/connector/confluence/connector.go",
+          "internal/datasource/connector/confluence/markdown.go",
+          "internal/datasource/connector/confluence/markdown_test.go"
+        ],
+        "upstream_pr": 4795,
+        "evidence_document": "24-datasource-and-rrf-review.md",
+        "difference": "Main markdownItem still calls the default HTML converter after private image resolution and flattens table structure. Final upstream tokenizer/table normalizer and four regressions can be reused without replacing the enterprise connector. Candidate #349 ports them plus Server/Cloud streamed source/checkpoint fidelity tests; candidate full local package PASS 3.263s, not main capability or live page acceptance.",
+        "dependency_review": "Final markdown.go/markdown_test.go are unchanged since #4795. Keep local asset resolver first, source URL/creator/time and existing streaming ownership/deletion/checkpoint semantics. Existing malformed historical Markdown needs original-source targeted refresh; no automatic whole-space rebuild.",
+        "risk": "Candidate development and source review do not imply main completion, live business quality or production acceptance. Existing enterprise auth/source/ingest guards must remain.",
+        "validation": "CANDIDATE_LOCAL_PACKAGE_PASS;CANDIDATE_CI_PENDING;LIVE_PAGES_NOT_RUN;PRODUCTION_NOT_RUN",
+        "validation_evidence": [
+          "https://github.com/suoak/WeKnora/pull/349"
+        ],
+        "candidate_pr": 349
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "47c5e934d80d4c418e6b7197c8f81d8e579a5972",
@@ -82498,7 +82629,7 @@
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
       "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "semantic_review": "REVIEWED",
       "paths": [
         "internal/application/service/datasource_retry_ack_test.go",
         "internal/application/service/datasource_service.go",
@@ -82523,16 +82654,47 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Read complete 321-line final attachment implementation, 397-line regression, connector/cursor wiring, FetchedItem and service acknowledgement delta/test. Final attachment files are unchanged since #4953. Adapt source lineage/identity, parent-page permission revocation, Office encryption/IRM gates, failed-emit no-ack, full retry dedup and deletion baselines together. No migration was introduced by the upstream commit.",
+      "risk": "Candidate development and source review do not imply main completion, live business quality or production acceptance. Existing enterprise auth/source/ingest guards must remain.",
+      "validation": "SOURCE_REVIEW_ONLY;IMPLEMENTATION_NOT_RUN;ATTACHMENT_SECURITY_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
         "internal/application/service/datasource_service.go",
         "internal/datasource/connector/confluence/connector.go",
         "internal/datasource/connector/confluence/types.go",
         "internal/types/datasource.go",
         "website-docs/03-features/10-datasource.md"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "ADAPT",
+        "reviewed_local_sha": "b7fe1019fd9a71e3f9449dbc4a7d99e478ca3ab5",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "local_blobs": {
+          "internal/datasource/connector/confluence/connector.go": "67460c0e86c4463663eaec2600f4ee88d8b6b1b8",
+          "internal/datasource/connector/confluence/types.go": "d8ce03abdb6f7b4a25d8a9e2a41221a54f2ac42f",
+          "internal/datasource/connector/confluence/resource.go": "a34a16195ebf426ee0dbba69ab6ee0a2ad505cee",
+          "internal/datasource/connector/confluence/asset_resolver.go": "f8b06f6067e67568b896548541042a0ea3d90986",
+          "internal/application/service/datasource_service.go": "0bb09d9bad7fac5ad21a468db387f264fb2591f5",
+          "internal/types/datasource.go": "60b255150aa0193613f3531774bb36d70cad7588"
+        },
+        "reviewed_upstream_paths": [
+          "internal/application/service/datasource_retry_ack_test.go",
+          "internal/application/service/datasource_service.go",
+          "internal/datasource/connector/confluence/attachments.go",
+          "internal/datasource/connector/confluence/attachments_test.go",
+          "internal/datasource/connector/confluence/connector.go",
+          "internal/datasource/connector/confluence/types.go",
+          "internal/types/datasource.go",
+          "website-docs/03-features/10-datasource.md"
+        ],
+        "upstream_pr": 4953,
+        "evidence_document": "24-datasource-and-rrf-review.md",
+        "difference": "Main mirrors pages/private images, not independent PDF/Office attachments. Upstream final adds opt-in sync_attachments, 20MiB bounded downloads, complete enumeration, independent child version/owner/baseline maps and RetryOnFailure acknowledgement. Local has a different fenced ingest/drain/checkpoint contract and no RetryOnFailure field, so copying only attachments.go would lose recovery correctness.",
+        "dependency_review": "Read complete 321-line final attachment implementation, 397-line regression, connector/cursor wiring, FetchedItem and service acknowledgement delta/test. Final attachment files are unchanged since #4953. Adapt source lineage/identity, parent-page permission revocation, Office encryption/IRM gates, failed-emit no-ack, full retry dedup and deletion baselines together. No migration was introduced by the upstream commit.",
+        "risk": "Candidate development and source review do not imply main completion, live business quality or production acceptance. Existing enterprise auth/source/ingest guards must remain.",
+        "validation": "SOURCE_REVIEW_ONLY;IMPLEMENTATION_NOT_RUN;ATTACHMENT_SECURITY_NOT_RUN;PRODUCTION_NOT_RUN",
+        "validation_evidence": []
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "961c9304e40eeaefa5b5ed23be70298088ec09bc",
@@ -83498,8 +83660,8 @@
       "patch_id": "cea1c70d20c0e482ab7d9422bf9136a7a2ef0121",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "decision": "MERGE",
+      "semantic_review": "REVIEWED",
       "paths": [
         "internal/application/service/knowledgebase_search_fusion.go",
         "internal/application/service/knowledgebase_search_fusion_test.go"
@@ -83514,13 +83676,37 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Read complete patch and final sortByScoreDesc/bestRanks/fusion/dedup callers. Keep local candidate bounds, score normalization, weights and access fences. Candidate tests compile actual fusion files directly, not the complete service package; real ParadeDB/race workflow is pending.",
+      "risk": "Candidate development and source review do not imply main completion, live business quality or production acceptance. Existing enterprise auth/source/ingest guards must remain.",
+      "validation": "CONTROLLED_BASELINE_FAIL_CANDIDATE_PASS;CI_PENDING;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
         "internal/application/service/knowledgebase_search_fusion.go",
         "internal/application/service/knowledgebase_search_fusion_test.go"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "MERGE",
+        "reviewed_local_sha": "b7fe1019fd9a71e3f9449dbc4a7d99e478ca3ab5",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "local_blobs": {
+          "internal/application/service/knowledgebase_search_fusion.go": "fe96a89c41ef06caf3ea8c543211fb7d3b12d880",
+          "internal/application/service/knowledgebase_search_fusion_test.go": "3c251a614842f42cb66c5212a30477f100887c0c"
+        },
+        "reviewed_upstream_paths": [
+          "internal/application/service/knowledgebase_search_fusion.go",
+          "internal/application/service/knowledgebase_search_fusion_test.go"
+        ],
+        "upstream_pr": 4869,
+        "evidence_document": "24-datasource-and-rrf-review.md",
+        "difference": "Main returns comparator equality for tied scores, leaving map/list order to alter rank and TopK. Reuse final ChunkID secondary comparison and three regressions. Candidate #350 reproduces original FAIL 1.901s and fixed full fusion-file test PASS 1.820s on the same cases. This controlled result is not business A/B or a merged capability.",
+        "dependency_review": "Read complete patch and final sortByScoreDesc/bestRanks/fusion/dedup callers. Keep local candidate bounds, score normalization, weights and access fences. Candidate tests compile actual fusion files directly, not the complete service package; real ParadeDB/race workflow is pending.",
+        "risk": "Candidate development and source review do not imply main completion, live business quality or production acceptance. Existing enterprise auth/source/ingest guards must remain.",
+        "validation": "CONTROLLED_BASELINE_FAIL_CANDIDATE_PASS;CI_PENDING;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
+        "validation_evidence": [
+          "https://github.com/suoak/WeKnora/pull/350"
+        ],
+        "candidate_pr": 350
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "edf604d6f21474e9bd838817378b8e3c0d8383b8",
@@ -86508,7 +86694,7 @@
       "patch_id": "09f1dfe0e9b2790f686a158ba42363504d035fab",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "PARTIAL",
+      "decision": "BETTER_LOCAL",
       "semantic_review": "REVIEWED",
       "paths": [
         "internal/application/service/session_knowledge_qa.go",
@@ -86517,7 +86703,8 @@
       ],
       "local_paths": [
         "internal/application/service/session_knowledge_qa.go",
-        "internal/application/service/session_qa_helpers.go"
+        "internal/application/service/session_qa_helpers.go",
+        "internal/application/service/session_qa_rerank_model_test.go"
       ],
       "identical_final_blobs": [],
       "tests": [
@@ -86525,20 +86712,21 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Read upstream complete three-file patch/final helper and tests, local AgentQA caller, priority tests and PluginRerank empty-model branch. Adapt using local explicit > workspace > enterprise > active caller-tenant legacy priority. Do not copy upstream fallback over enterprise defaults.",
+      "dependency_review": "Re-read merged implementation and caller contracts. Retain enterprise model inheritance, source proofs and existing Personal protocol. Do not repeat upstream patches over the verified local implementation.",
       "risk": "Narrow source review only. Missing subpaths are explicit; no live business A/B, production acceptance or full upstream feature completion is implied.",
-      "validation": "CANDIDATE_CI_PENDING;LOCAL_WINDOWS_LINK_FAIL_LRSTRTRMGR;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation": "MERGED_CI_PASS;REAL_POSTGRES_RACE_AND_BACKEND_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
         "internal/application/service/session_knowledge_qa.go",
         "internal/application/service/session_qa_helpers.go"
       ],
       "semantic_evidence": {
-        "decision": "PARTIAL",
-        "reviewed_local_sha": "82a778c619bb5dee4fd3063935934dc2929a0bef",
+        "decision": "BETTER_LOCAL",
+        "reviewed_local_sha": "824320ba95e30e87c44255a71e09ba06b882568d",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "local_blobs": {
-          "internal/application/service/session_knowledge_qa.go": "744b10a4e750c70080347c2c7525fd23c0fbd894",
-          "internal/application/service/session_qa_helpers.go": "6e081d16d1e68ff06d5369c36f835e2a12b299d0",
+          "internal/application/service/session_knowledge_qa.go": "5d5bf44f2407cab5d25c20d79575252cdd44095c",
+          "internal/application/service/session_qa_helpers.go": "d2b2ead5cb9edec1e6f30616683cf20cb456bc7f",
+          "internal/application/service/session_qa_rerank_model_test.go": "64182c1f685341d387cae93beb6504cdc29b274f",
           "internal/application/service/session_model_requirement_test.go": "03f5949de5b4900204c478cff1c10411085c4c79"
         },
         "reviewed_upstream_paths": [
@@ -86548,13 +86736,15 @@
         ],
         "upstream_pr": 5259,
         "evidence_document": "20-retrieval-narrow-semantic-review.md",
-        "difference": "Main has a local enterprise-aware resolveRerankModelID helper used by AgentQA, but ordinary KnowledgeQA does not fill RerankModelID after agent overrides, causing empty_model_id skips. Candidate PR #346 connects the actual pipeline and includes event-dispatch regression; it is not merged and is not counted as main capability.",
-        "dependency_review": "Read upstream complete three-file patch/final helper and tests, local AgentQA caller, priority tests and PluginRerank empty-model branch. Adapt using local explicit > workspace > enterprise > active caller-tenant legacy priority. Do not copy upstream fallback over enterprise defaults.",
+        "difference": "Merged #346 fills the actual KnowledgeQA rerank model after agent overrides and only for retrieval. It reuses explicit > workspace > enterprise > active caller-tenant legacy precedence, avoids catalog reads for configured models/pure chat and preserves unranked catalog-failure fallback. Real event dispatch and priority tests passed in the actual PostgreSQL/race and full backend CI; no business A/B or deployment implied.",
+        "dependency_review": "Re-read merged implementation and caller contracts. Retain enterprise model inheritance, source proofs and existing Personal protocol. Do not repeat upstream patches over the verified local implementation.",
         "risk": "Narrow source review only. Missing subpaths are explicit; no live business A/B, production acceptance or full upstream feature completion is implied.",
-        "validation": "CANDIDATE_CI_PENDING;LOCAL_WINDOWS_LINK_FAIL_LRSTRTRMGR;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
+        "validation": "MERGED_CI_PASS;REAL_POSTGRES_RACE_AND_BACKEND_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
         "validation_evidence": [
-          "https://github.com/suoak/WeKnora/pull/346"
-        ]
+          "evidence/pr-346-acceptance.json"
+        ],
+        "local_pr": 346,
+        "local_merge_sha": "824320ba95e30e87c44255a71e09ba06b882568d"
       },
       "changed_review_paths": []
     },

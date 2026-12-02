@@ -1,0 +1,57 @@
+{
+  "candidate_head": "6caedd4a347bc6a28fe5396c217e656711c5b030",
+  "scope": "Local controlled regression; not business acceptance",
+  "node": "22.22.1 windows",
+  "selected_tests": {
+    "pass_count": 38,
+    "failed": 0,
+    "skipped": 0
+  },
+  "initial_full": {
+    "status": "FAIL",
+    "passed": 1814,
+    "failed": 3,
+    "cancelled": 1,
+    "skipped": 1,
+    "failures": "MCP dev timeout/cancel, preview HTTP 500, missing Bash/POSIX shell"
+  },
+  "intermediate_full": {
+    "status": "FAIL",
+    "passed": 1817,
+    "failed": 1,
+    "cancelled": 0,
+    "skipped": 1,
+    "failures": "missing POSIX shell"
+  },
+  "configured_full": {
+    "status": "PASS",
+    "passed": 1818,
+    "failed": 0,
+    "cancelled": 0,
+    "skipped": 1,
+    "duration_ms": 106267.6064,
+    "command": "npm test -- --test-concurrency=2",
+    "environment": "WEKNORA_TEST_BASH and WEKNORA_TEST_POSIX_SHELL use installed Git shells"
+  },
+  "type_check": "PASS",
+  "build": "PASS",
+  "build_seconds": 118,
+  "linux_frontend_ci": "PASS",
+  "linux_run": 46809462871,
+  "other_ci": "PENDING",
+  "live_web": "NOT_RUN",
+  "production": "NOT_RUN",
+  "source_blobs": {
+    "frontend/src/views/settings/RetrievalSettings.vue": "3829394ce5a6298db2e70e6d13773b5bb160dc92",
+    "frontend/src/views/settings/RetrievalSettings.test.ts": "b3f5eec076d8701f62474293fb4c1454ec1684a0",
+    "frontend/src/views/settings/RetrievalSettingsAutosave.test.ts": "b3cc8a90727cae61c7baa5548dd2e9f1bfc2ea8c",
+    "frontend/src/api/retrieval.ts": "740599f9f825ea7cf8c37ce8baf3bea7e3ebb1bc",
+    "frontend/src/test-utils/vueFixture.ts": "c154f579398382ff6e0b8633c537130ec8e40039"
+  },
+  "log_sha256": {
+    "retrieval-settings-all-tests.log": "7b699f38d7b0d81ba1336bce4dd07dcf2ec2f841594358aadc7c302c3693bcb7",
+    "retrieval-settings-all-tests-controlled.log": "fe520dbc93b1dde312e3d5e51cc74fc49a69e6e2f8bca929bcbccb7ce52c1031",
+    "retrieval-settings-all-tests-configured.log": "f2af4d5686049da90d8df57dd2022b2f9323f92a72fbb33a96b7530193dbc945",
+    "retrieval-settings-mcp-proxy-recheck.log": "07b2b0d485522e69495816717e766e58bf2106e43a952d7b5c7003032d90c2e0"
+  }
+}

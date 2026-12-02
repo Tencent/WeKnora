@@ -1,5 +1,7 @@
 # KnowledgeQA 默认 Rerank 模型接入
 
+最新状态：#346 已合入 main `824320ba95e30e87c44255a71e09ba06b882568d`，最终 **14 PASS/3 SKIPPED**，含真实 PostgreSQL/父块/race 与完整后端、模型默认及浏览器相关检查，凭据见 `evidence/pr-346-acceptance.json`。下文的 CI 未完成/夹具失败是开发过程记录，Windows 链接失败未冒充通过；真实业务 A/B、部署及生产验收仍 NOT_RUN。
+
 源码基线为 main `82a778c619bb5dee4fd3063935934dc2929a0bef`。上游 #5259，commit `dd09f4f03ecf97b2bbe8441bdf20f8ae164ac9e8`，以及 v0.9.1 最终 `session_knowledge_qa.go`、`session_qa_helpers.go`、`session_qa_rerank_model_test.go` 已核查。
 
 ## 缺陷和适配
