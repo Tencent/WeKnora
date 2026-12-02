@@ -55,6 +55,19 @@ func (kb *KnowledgeBase) IsGraphEnabled() bool {
 - `POST /initialization/extract/text-relation`（`ExtractTextRelations`）：对一段文本（≤5000 字符）按选定标签试跑关系抽取，用于预览效果；
 - `POST /initialization/extract/fabri-text` / `fabri-tag`（`FabriText` / `FabriTag`）：让 LLM 生成示例文本 / 推荐标签，帮助用户快速搭建 `ExtractConfig`。
 
+### 图谱输出 token 预算
+
+下列环境变量作用于 Go App，可按任务分别调整完成预算，避免一个全局上限同时改变聊天、摘要等不同用途：
+
+| 变量 | 默认值 | 作用范围 |
+| --- | --- | --- |
+| `GRAPH_ENTITY_EXTRACTION_MAX_TOKENS` | `8192` | 共用 `NewExtractor` 的文档实体/关系抽取、查询实体抽取，以及设置页「开始提取」测试 |
+| `GRAPH_EXAMPLE_TEXT_MAX_TOKENS` | `4096` | 设置页「生成随机文本」调用，不影响实体/关系抽取 |
+
+取值须为正整数；未设置、空白、零、负数、格式错误或超出平台整数范围时，回退到各自原有默认值。配置只改变相应用途的 `ChatOptions.MaxTokens`，保留已有采样参数及 `Thinking=false`；模型适配器和供应商自身的输出上限仍然适用。提高预算不保证模型一定生成完整输出，抽取结果仍需通过既有解析与错误处理。
+
+Docker Compose 部署在 `.env` 中设置后重新创建 app 容器；例如 `GRAPH_ENTITY_EXTRACTION_MAX_TOKENS=16384` 可为大型结构化抽取保留更多输出空间。此配置不改变表格描述、自动标签、文档问题生成、摘要或普通聊天的独立预算。
+
 ## 实体关系抽取流程（构建）
 
 ### 触发与任务编排

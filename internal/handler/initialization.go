@@ -2820,7 +2820,7 @@ func (h *InitializationHandler) fabriText(ctx context.Context, tags []string, ch
 		{Role: "user", Content: content},
 	}, &chat.ChatOptions{
 		Temperature: 0.3,
-		MaxTokens:   4096,
+		MaxTokens:   chatpipeline.GraphExampleTextMaxTokens(),
 		Thinking:    &think,
 	})
 	if err != nil {

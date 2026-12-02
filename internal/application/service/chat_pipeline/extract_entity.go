@@ -178,7 +178,7 @@ func NewExtractor(
 		template: template,
 		chatOpt: &chat.ChatOptions{
 			Temperature: 0.3,
-			MaxTokens:   entityExtractionMaxTokens,
+			MaxTokens:   graphEntityExtractionTokenBudget(),
 			Thinking:    &think,
 		},
 	}
