@@ -67,7 +67,7 @@ type DocumentProgress struct {
 	CanStart          bool                    `json:"can_start"`
 	Stages            []DocumentStageProgress `json:"stages" gorm:"-"`
 	UpdatedAt         time.Time               `json:"updated_at"`
-	wikiEnabled       bool
+	WikiEnabled       bool                    `json:"-"`
 }
 
 // DocumentProgressResponse is one page of durable document metadata.
@@ -232,6 +232,7 @@ func (s *DocumentProgressService) list(
 	}
 	selectSQL := `k.id,k.tenant_id,k.knowledge_base_id,kb.name AS knowledge_base_name,
 		COALESCE(NULLIF(k.title,''),k.file_name) AS title,k.parse_status,k.updated_at,
+ ` + s.wikiAutoGenerateSQL() + ` AS wiki_enabled,
  ` + documentAttemptSQL + ` AS attempt,
 		(SELECT COUNT(*) FROM task_dead_letters d WHERE ` + documentFailureSQL() + `) AS failure_count`
 	if err := q.Select(selectSQL).Order("k.created_at DESC,k.id DESC").
@@ -242,16 +243,10 @@ func (s *DocumentProgressService) list(
 		return result, nil
 	}
 	ids := make([]string, 0, len(result.Documents))
-	kbIDSet := make(map[string]struct{}, len(result.Documents))
-	kbIDs := make([]string, 0, len(result.Documents))
 	byID := make(map[string]*DocumentProgress, len(result.Documents))
 	for i := range result.Documents {
 		d := &result.Documents[i]
 		ids = append(ids, d.ID)
-		if _, seen := kbIDSet[d.KnowledgeBaseID]; !seen {
-			kbIDSet[d.KnowledgeBaseID] = struct{}{}
-			kbIDs = append(kbIDs, d.KnowledgeBaseID)
-		}
 		byID[d.ID] = d
 		d.Stages = []DocumentStageProgress{}
 		d.IngestionStatus = d.ParseStatus
@@ -260,18 +255,8 @@ func (s *DocumentProgressService) list(
 		}
 		d.WikiStatus = "not_started"
 	}
-	var kbs []types.KnowledgeBase
-	if err := s.db.WithContext(ctx).Select("id,indexing_strategy,wiki_config").
-		Where("id IN ?", kbIDs).Find(&kbs).Error; err != nil {
-		return nil, err
-	}
-	enabled := map[string]bool{}
-	for _, kb := range kbs {
-		enabled[kb.ID] = kb.IsWikiAutoGenerateEnabled()
-	}
 	for _, d := range byID {
-		d.wikiEnabled = enabled[d.KnowledgeBaseID]
-		if !d.wikiEnabled {
+		if !d.WikiEnabled {
 			d.WikiStatus = "disabled"
 		}
 	}
@@ -293,7 +278,7 @@ func (s *DocumentProgressService) list(
 	for _, st := range stages {
 		d := byID[st.KnowledgeID]
 		d.Stages = append(d.Stages, st.DocumentStageProgress)
-		if st.Name == "postprocess.wiki" && d.wikiEnabled {
+		if st.Name == "postprocess.wiki" && d.WikiEnabled {
 			switch st.Status {
 			case types.SpanStatusDone:
 				d.WikiStatus = "completed"
@@ -317,7 +302,7 @@ func (s *DocumentProgressService) list(
 		return nil, err
 	}
 	for _, row := range failed {
-		if d := byID[row.ID]; d.wikiEnabled {
+		if d := byID[row.ID]; d.WikiEnabled {
 			d.WikiStatus = "failed"
 		}
 	}
@@ -340,7 +325,7 @@ func (s *DocumentProgressService) list(
 	for _, row := range pending {
 		d := byID[row.ID]
 		d.WikiPending, d.WikiRetries = row.Pending, row.Retries
-		if !d.wikiEnabled {
+		if !d.WikiEnabled {
 			continue
 		}
 		d.WikiStatus = "queued"
