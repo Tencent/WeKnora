@@ -67,6 +67,14 @@ curl "$BASE/api/v1/sessions?page=1" -H "Authorization: Bearer $TOKEN"
 curl $BASE/api/v1/sessions/s-1 -H "Authorization: Bearer $TOKEN"
 ```
 
+#### 排查 `session not found` {#session-not-found}
+
+会话不存在，或当前请求的身份无法访问该会话时，接口都返回 404。可按以下顺序检查。
+
+1. 确认请求发往创建会话的同一部署和工作空间。聊天路径中的会话 ID 取自 `POST /api/v1/sessions` 响应的 `data.id`。消息和流式事件也有各自的 ID。
+2. 使用创建会话时的身份调用 `GET /api/v1/sessions/:id`。检查登录用户或 API Key；如果平台 API Key 按终端用户隔离，也应核对请求中的终端用户标识。若详情可读但发送消息仍返回 404，确认发送请求由会话归属方发起。管理端的只读查看权限与发送消息的归属检查独立。
+3. 若会话已删除，创建新会话并替换客户端保存的旧 ID。网页嵌入渠道的会话应沿用该渠道凭证和创建时返回的签名句柄，见[网页嵌入 API](./02-api-channels.md)。
+
 ### PUT /api/v1/sessions/:id
 
 用途：更新会话（标题/描述/置顶）。请求体：`title`、`description`、`is_pinned`（均可选）。
