@@ -938,6 +938,61 @@
         "evidence/pr-335-acceptance.json"
       ],
       "local_pr": 335
+    },
+    "b373374bf38a1437281d475109089962e1cb8389": {
+      "decision": "ALREADY_PRESENT",
+      "reviewed_local_sha": "0dddfb94edf360dd160149e0e53d7d9183285a4a",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/datasource/connector/feishu/core/markdown.go": "ca7f11aab2dd5361f8c0fd0f7ff9005c8822ce4c",
+        "internal/datasource/connector/feishu/core/types.go": "997d6f9efc1ea3c2fd25b97cc51b484fcc2a49a8",
+        "internal/datasource/connector/feishu/core/markdown_cell_nested_test.go": "609f847fce352d446aa23e1aaece990e49785eac",
+        "internal/datasource/connector/feishu/core/personal_blocks.go": "138485c13449289fe6ab73b82bb4009a18815bae",
+        "internal/datasource/connector/feishu/core/shared.go": "767fe663c33e852c26eb72816e8d629f8e0fa8ce"
+      },
+      "reviewed_upstream_paths": [
+        "internal/datasource/connector/feishu/core/markdown.go",
+        "internal/datasource/connector/feishu/core/markdown_cell_nested_test.go"
+      ],
+      "evidence_document": "18-feishu-narrow-semantic-review.md",
+      "difference": "Existing b9d21b196095f13b2273cfe05941129c0c68d9e2 provides ordered nested cell traversal, cycle/duplicate/missing-child bounds and independent file/image subtree handling; local renderer/types differ from upstream. Native cell regression already exists; do not duplicate the implementation or claim the larger #3497 Board/table adaptation is complete.",
+      "dependency_review": "Read complete upstream patch and final renderer/client paths plus local personal_blocks/shared callers and identity provider branches. Retain personal OAuth, same-user refresh, source admission and checkpoint/recovery/publish flow. No migration/config/production change. Broader #3497/#4565 remains separate.",
+      "risk": "Narrow source-level equivalence does not prove live Feishu data fidelity, every embedded object, OAuth revocation or all provider-error message privacy. Existing source behavior remains; candidate only extends the prior log regression.",
+      "validation": "LOCAL_SELECTED_TESTS_PASS;MERGED_CI_PASS;LIVE_FEISHU_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation_evidence": [
+        "evidence/feishu-narrow-local.json",
+        "evidence/pr-345-acceptance.json"
+      ],
+      "upstream_pr": 4400,
+      "candidate_validation_branch": "test/upstream-v091-feishu-final-review",
+      "local_pr": 345,
+      "local_merge_sha": "0dddfb94edf360dd160149e0e53d7d9183285a4a"
+    },
+    "2c0d8384398ca756ee414eef01b71caf91e2caa6": {
+      "decision": "ALREADY_PRESENT",
+      "reviewed_local_sha": "0dddfb94edf360dd160149e0e53d7d9183285a4a",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/datasource/connector/feishu/core/client.go": "49a87b9a0a5437112e759d07e239555aa47b9384",
+        "internal/datasource/connector/feishu/core/client_security_test.go": "0cfb891297ed01064b069d1a44762740b8fe6781"
+      },
+      "reviewed_upstream_paths": [
+        "internal/datasource/connector/feishu/core/client.go",
+        "internal/datasource/connector/feishu/core/token_log_test.go"
+      ],
+      "evidence_document": "18-feishu-narrow-semantic-review.md",
+      "difference": "Existing 104f6f6d9382c33109371944b8c7aa24184222b9 logs only token expiry. Existing credential-log test is extended in the candidate with short-token fragments, context-local logger, cached second call and safe expiry diagnostics; no new production auth path or duplicate test entry.",
+      "dependency_review": "Read complete upstream patch and final renderer/client paths plus local personal_blocks/shared callers and identity provider branches. Retain personal OAuth, same-user refresh, source admission and checkpoint/recovery/publish flow. No migration/config/production change. Broader #3497/#4565 remains separate.",
+      "risk": "Narrow source-level equivalence does not prove live Feishu data fidelity, every embedded object, OAuth revocation or all provider-error message privacy. Existing source behavior remains; candidate only extends the prior log regression.",
+      "validation": "LOCAL_SELECTED_TESTS_PASS;MERGED_CI_PASS;LIVE_FEISHU_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation_evidence": [
+        "evidence/feishu-narrow-local.json",
+        "evidence/pr-345-acceptance.json"
+      ],
+      "upstream_pr": 4399,
+      "candidate_validation_branch": "test/upstream-v091-feishu-final-review",
+      "local_pr": 345,
+      "local_merge_sha": "0dddfb94edf360dd160149e0e53d7d9183285a4a"
     }
   }
 }
