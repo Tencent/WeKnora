@@ -151,6 +151,7 @@ func isScalarMetadataValue(v interface{}) bool {
 //     embedding/VLM/chat calls. Tracing the HTTP side means the Langfuse UI
 //     shows a parent trace whose children are the worker spans.
 //   - batch ops: FAQ import + knowledge batch delete also enqueue jobs.
+//   - session attachment uploads enqueue temporary document parsing.
 //   - model/setup diagnostics: initialization endpoints exercise live
 //     models; evaluation runs arbitrary chat pipelines.
 //   - wiki: auto-fix kicks off wiki ingest, which calls embedding.
@@ -181,6 +182,8 @@ func shouldTrace(c *gin.Context) bool {
 	// Ingestion (all POST/PUT that enqueue LLM-backed async work)
 	if method == "POST" || method == "PUT" {
 		switch {
+		case method == "POST" && path == "/api/v1/sessions/:session_id/attachments":
+			return true
 		// Per-knowledge-base ingestion surface.
 		case strings.Contains(path, "/knowledge-bases/") && strings.Contains(path, "/knowledge/"):
 			return true

@@ -254,6 +254,7 @@ import { rewindPrefillText, rewindBlockedByOutgoingWork, canReplaceRewindTranscr
 import { getSuggestedQuestions } from "@/api/agent/index";
 import { questionOriginFromSuggestion } from '@/utils/questionOrigin';
 import { deleteTemporaryAttachment, uploadTemporaryAttachment } from '@/api/chat/temporary-attachments';
+import { createAttachmentTraceparent } from '@/api/chat/attachment-tracing';
 import { useStream } from '../../api/chat/streame'
 import { listSteerSession, promoteSteerSession, removeSteerSession, steerSession } from '@/api/chat/steer';
 import { persistedAssistantId, previewSteerMessage, discardSteerPreview, reconcileSteerMessageId } from '@/utils/steerStreamFork';
@@ -1590,6 +1591,9 @@ const sendMsg = async (value, modelId = '', mentionedItems = [], imageFiles = []
     const selectedAgentSourceTenantId = props.embeddedMode
         ? undefined
         : (useSettingsStoreInstance.selectedAgentSourceTenantId || undefined);
+    const traceparent = !props.embeddedMode && (attachmentFiles.length > 0 || imageFiles.length > 0)
+        ? attachmentFiles.find(attachment => attachment.traceparent)?.traceparent ?? createAttachmentTraceparent()
+        : undefined;
 
     // Images are unified with the attachment pipeline: on the authenticated web
     // client they upload as temporary documents (understood in the background by
@@ -1617,7 +1621,7 @@ const sendMsg = async (value, modelId = '', mentionedItems = [], imageFiles = []
             }
             try {
                 const upload = await uploadTemporaryAttachment(
-                    session_id.value, file, selectedAgentId, selectedAgentSourceTenantId, 'auto'
+                    session_id.value, file, selectedAgentId, selectedAgentSourceTenantId, 'auto', undefined, traceparent
                 );
                 imageAttachmentIds.push(upload.data.id);
             } catch (e) {
@@ -1638,7 +1642,7 @@ const sendMsg = async (value, modelId = '', mentionedItems = [], imageFiles = []
             await Promise.all(localAttachments.map(async (attachment) => {
                 attachment.status = 'uploading';
                 const upload = await uploadTemporaryAttachment(
-                    session_id.value, attachment.file, selectedAgentId, selectedAgentSourceTenantId, 'auto'
+                    session_id.value, attachment.file, selectedAgentId, selectedAgentSourceTenantId, 'auto', undefined, traceparent
                 );
                 attachment.documentId = upload.data.id;
                 attachment.status = upload.data.status;
@@ -1760,6 +1764,7 @@ const sendMsg = async (value, modelId = '', mentionedItems = [], imageFiles = []
         images: imageAttachments.length > 0 ? imageAttachments : undefined,
         attachment_uploads: attachmentUploads.length > 0 ? attachmentUploads : undefined,
         attachment_ids: attachmentIds.length > 0 ? attachmentIds : undefined,
+        traceparent: attachmentIds.length > 0 ? traceparent : undefined,
         query: value,
         suggestion_attribution: suggestionAttribution || undefined,
         question_origin: options?.questionOrigin,
