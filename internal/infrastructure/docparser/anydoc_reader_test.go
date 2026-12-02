@@ -1,8 +1,10 @@
 package docparser
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"os"
 	"strings"
 	"testing"
 
@@ -109,6 +111,49 @@ func TestAnydocReaderScannedPDFWithoutFallbackKeepsError(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "OCR is required") {
 		t.Errorf("error does not mention OCR: %v", err)
+	}
+}
+
+func TestAnydocReaderHonorsExplicitForceScannedOnTextPDF(t *testing.T) {
+	content, err := os.ReadFile("anydoc/testdata/upstream/pdf/text.pdf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := &types.ReadRequest{
+		FileName: "drawing.pdf", FileType: "pdf", FileContent: content, ParserEngine: AnydocEngineName,
+		ParserEngineOverrides: map[string]string{"pdf_force_scanned": " Y "},
+	}
+	fallback := &stubDocReader{result: &types.ReadResult{
+		MarkdownContent: "![drawing page](images/drawing_page_1.jpg)",
+		ImageRefs: []types.ImageRef{{
+			OriginalRef: "images/drawing_page_1.jpg", ImageData: []byte("fixture jpeg"),
+		}},
+	}}
+	result, err := NewAnydocReader(req.ParserEngineOverrides, fallback).Read(context.Background(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fallback.got == nil || fallback.got.ParserEngine != BuiltinEngineName ||
+		!bytes.Equal(fallback.got.FileContent, content) ||
+		fallback.got.ParserEngineOverrides["pdf_force_scanned"] != " Y " {
+		t.Fatalf("builtin did not receive the original PDF with the force-scanned override: %#v", fallback.got)
+	}
+	if req.ParserEngine != AnydocEngineName {
+		t.Fatalf("caller engine was changed to %q", req.ParserEngine)
+	}
+	if result.Metadata["anydoc_fallback"] != "force_scanned_pdf" ||
+		result.Metadata["image_source_type"] != "scanned_pdf" || len(result.ImageRefs) != 1 {
+		t.Fatalf("force-scanned result did not preserve the returned page image: %#v", result)
+	}
+}
+
+func TestAnydocReaderForceScannedRequiresConnectedDocReader(t *testing.T) {
+	_, err := NewAnydocReader(nil, &disconnectedDocReader{}).Read(context.Background(), &types.ReadRequest{
+		FileName: "drawing.pdf", FileType: "pdf", FileContent: []byte("placeholder"),
+		ParserEngineOverrides: map[string]string{"pdf_force_scanned": "true"},
+	})
+	if err == nil || !strings.Contains(err.Error(), "force scanned parsing requires a connected docreader") {
+		t.Fatalf("Read() error = %v, want the force-scanned dependency error", err)
 	}
 }
 

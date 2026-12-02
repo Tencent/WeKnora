@@ -17,6 +17,8 @@ import (
 
 var zipLocalFileHeader = []byte("PK\x03\x04")
 
+const forceScannedPDFReason = "force_scanned_pdf"
+
 // AnydocReader converts office documents to markdown in this process, using
 // the anydoc converter instead of the Python docreader service.
 //
@@ -52,6 +54,11 @@ func (r *AnydocReader) Read(ctx context.Context, req *types.ReadRequest) (*types
 	format, ok := anydoc.FormatForFile(req.FileType, req.FileName)
 	if !ok {
 		return nil, fmt.Errorf("anydoc engine does not support file type %q", ft)
+	}
+	// Honor the upload/reparse override even when AnyDoc could extract a
+	// text layer. The builtin reader owns whole-page rendering and OCR input.
+	if format == "pdf" && forceScannedPDF(req.ParserEngineOverrides["pdf_force_scanned"]) {
+		return r.readPDFFallback(ctx, req, nil, forceScannedPDFReason)
 	}
 	// Modern WPS or renamed Office exports sometimes save OOXML ZIP payloads
 	// under legacy/Kingsoft extensions (.wps, .dps, .doc, .ppt).
@@ -194,6 +201,9 @@ func (r *AnydocReader) readPDFFallback(
 	ctx context.Context, req *types.ReadRequest, convertErr error, reason string,
 ) (*types.ReadResult, error) {
 	if !r.canFallback() {
+		if reason == forceScannedPDFReason {
+			return nil, fmt.Errorf("anydoc PDF %q: force scanned parsing requires a connected docreader", req.FileName)
+		}
 		if convertErr != nil {
 			return nil, fmt.Errorf("anydoc conversion failed for %q: %w", req.FileName, convertErr)
 		}
@@ -217,10 +227,19 @@ func (r *AnydocReader) readPDFFallback(
 		result.Metadata["parser"] = BuiltinEngineName
 	}
 	result.Metadata["anydoc_fallback"] = reason
-	if reason == "scanned_pdf" && result.Metadata["image_source_type"] == "" {
+	if (reason == "scanned_pdf" || reason == forceScannedPDFReason) && result.Metadata["image_source_type"] == "" {
 		result.Metadata["image_source_type"] = "scanned_pdf"
 	}
 	return result, nil
+}
+
+// Match the true values accepted by docreader's builtin PDFParser.
+func forceScannedPDF(value string) bool {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "1", "true", "yes", "y", "on":
+		return true
+	}
+	return false
 }
 
 func isKingsoftExtension(ft string) bool {
