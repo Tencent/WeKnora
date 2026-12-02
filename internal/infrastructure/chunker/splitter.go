@@ -873,7 +873,7 @@ func SplitTextParentChild(text string, parentCfg, childCfg SplitterConfig) Paren
 	var children []ChildChunk
 	childSeq := 0
 	for _, parent := range parents {
-		subs := SplitText(parent.Content, childCfg)
+		subs := mapChildrenToSource(parent, SplitText(parent.Content, childCfg))
 
 		parentIndex := -1
 		if len(subs) > 1 || (len(subs) == 1 && subs[0].Content != parent.Content) {
@@ -882,13 +882,7 @@ func SplitTextParentChild(text string, parentCfg, childCfg SplitterConfig) Paren
 		}
 
 		for _, sub := range subs {
-			// Adjust offsets: sub positions are relative to parent content,
-			// shift to document-level offsets.
-			// Use additive shift (not Content-length based) so that chunks with
-			// prepended context headers keep correct positional tracking.
 			sub.Seq = childSeq
-			sub.Start += parent.Start
-			sub.End += parent.Start
 			children = append(children, ChildChunk{
 				Chunk:       sub,
 				ParentIndex: parentIndex,
@@ -897,6 +891,23 @@ func SplitTextParentChild(text string, parentCfg, childCfg SplitterConfig) Paren
 		}
 	}
 	return ParentChildResult{Parents: newParents, Children: children}
+}
+
+// mapChildrenToSource translates parent-content offsets into source rune spans.
+// Synthetic table headers remain retrieval context but occupy no source span;
+// children containing only that virtual prefix cannot become cited evidence.
+func mapChildrenToSource(parent Chunk, children []Chunk) []Chunk {
+	offset := parent.End - runeLen(parent.Content)
+	out := children[:0]
+	for _, child := range children {
+		child.Start = max(parent.Start, offset+child.Start)
+		child.End += offset
+		if child.End <= child.Start {
+			continue
+		}
+		out = append(out, child)
+	}
+	return out
 }
 
 // ExtractImageRefs extracts markdown image references from text.
