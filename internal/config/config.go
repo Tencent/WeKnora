@@ -302,7 +302,7 @@ type TenantConfig struct {
 	MaxOwnedPerUser int `yaml:"max_owned_per_user" json:"max_owned_per_user" mapstructure:"max_owned_per_user"`
 	// SelfServiceCreationEnabled controls whether ordinary authenticated
 	// users may create a workspace for themselves. Nil preserves the
-	// historical default (enabled); cross-tenant superusers are exempt.
+	// historical default (enabled); system admins and cross-tenant superusers are exempt.
 	SelfServiceCreationEnabled *bool `yaml:"self_service_creation_enabled" json:"self_service_creation_enabled" mapstructure:"self_service_creation_enabled"`
 }
 
