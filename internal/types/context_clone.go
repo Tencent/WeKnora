@@ -65,10 +65,11 @@ var contextCloneAcrossDetach = map[ContextKey]bool{
 	// Dropping it would make detached QA work wait on its own turn.
 	SandboxAdmissionExemptContextKey: true,
 
-	// Embed callers: the anonymous visitor id isolates embed OAuth, so losing
-	// it would merge visitors together.
-	EmbedQueryContextKey:   true,
-	EmbedVisitorContextKey: true,
+	// Embed callers: the visitor id isolates embed OAuth and bound visitor
+	// session ownership, so losing either would merge visitors together.
+	EmbedQueryContextKey:        true,
+	EmbedVisitorContextKey:      true,
+	EmbedBoundVisitorContextKey: true,
 
 	// Diagnostics and presentation that background work is expected to keep.
 	// The Langfuse trace in particular must stay alive so the LLM / embedder /

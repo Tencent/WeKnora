@@ -46,7 +46,8 @@
                         <t-popup overlayClassName="refer-to-layer" placement="bottom-left" width="400"
                             :showArrow="false" trigger="click">
                             <template #content>
-                                <ContentPopup :content="safeProcessContent(chunk.content)" :is-html="true" />
+                                <ContentPopup :content="safeProcessContent(chunk.content)" :is-html="true"
+                                    :knowledge-base-id="group.knowledgeBaseId" />
                             </template>
                             <span class="doc-chunk-text">
                                 <span class="doc-chunk-index">{{ $t('chat.chunkLabel', { index: cIdx + 1 }) }}</span>
