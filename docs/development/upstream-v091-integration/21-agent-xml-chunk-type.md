@@ -6,4 +6,4 @@
 
 直接复用上游最终 `TestFormatOutputPreservesChunkType`，覆盖 text、summary、OCR、caption、vector、空类型以及包含引号/尖括号/与号的自定义类型，通过 XML 解析回读验证类型不丢失和属性转义。该用例同时检查原结构化字段；不重复实现既有 Personal 来源定位逻辑。
 
-本地选择测试正在执行，CI **NOT_RUN**；真实模型消费、网页、Codex及生产验收 **NOT_RUN**。本批无迁移、不触发重新索引或模型调用。与完整检索质量 A/B 分别记录，未宣称完成整个 #3675/#3687 检索专项。
+本地 Windows 选择测试 **FAIL（build/link）**：旧 MinGW 缺少 `-lrstrtmgr`，没有执行断言，不能算 PASS。CI **NOT_RUN**；真实模型消费、网页、Codex及生产验收 **NOT_RUN**。本批无迁移、不触发重新索引或模型调用。与完整检索质量 A/B 分别记录，未宣称完成整个 #3675/#3687 检索专项。
