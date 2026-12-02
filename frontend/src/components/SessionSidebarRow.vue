@@ -14,9 +14,9 @@
       <input ref="titleInputRef" v-model="titleDraft" class="session-title-edit__input"
         :maxlength="SESSION_TITLE_MAX_LENGTH" @keydown.esc.prevent="cancelTitleEdit" @blur="submitTitleEdit" />
     </form>
-    <span v-else class="submenu_title" :class="batchMode ? 'submenu_title--batch' : ''" :title="item.title">
+    <span v-else class="submenu_title" :class="batchMode ? 'submenu_title--batch' : ''" :title="displayTitle">
       <t-icon v-if="item.is_pinned" name="pin" class="submenu_pin_icon" />
-      <span ref="titleTextRef" class="submenu_title-text">{{ item.title }}</span>
+      <span ref="titleTextRef" class="submenu_title-text">{{ displayTitle }}</span>
       <span v-if="apiOwnerTag" class="session-owner-tag" :class="`session-owner-tag--${apiOwnerTag.kind}`"
         :title="apiOwnerTag.full">{{ apiOwnerTag.label }}</span>
     </span>
@@ -78,7 +78,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { normalizeSessionTitleDraft, SESSION_TITLE_MAX_LENGTH } from './sessionTitleEdit'
+import { displayStoredSessionTitle, normalizeSessionTitleDraft, SESSION_TITLE_MAX_LENGTH } from './sessionTitleEdit'
 import { useSessionTitleMotion } from '@/composables/useSessionTitleMotion'
 
 interface SessionMenuOption {
@@ -120,7 +120,8 @@ const titleEditing = ref(false)
 const titleDraft = ref('')
 const titleInputRef = ref<HTMLInputElement | null>(null)
 const titleTextRef = ref<HTMLElement | null>(null)
-useSessionTitleMotion(titleTextRef, () => props.item.id, () => props.item.title)
+const displayTitle = computed(() => displayStoredSessionTitle(props.item.title))
+useSessionTitleMotion(titleTextRef, () => props.item.id, () => displayTitle.value)
 
 const showUnread = computed(() => Boolean(props.unread) && !props.running && props.activePath !== props.item.path)
 const hasBadge = computed(() => Boolean(props.running || showUnread.value || props.item.parent_session_id))

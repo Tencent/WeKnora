@@ -151,7 +151,7 @@ import {
   removeSession,
   renameSession,
 } from './sessionMutations'
-import { normalizeSessionTitleDraft, SESSION_TITLE_MAX_LENGTH } from './sessionTitleEdit'
+import { displayStoredSessionTitle, normalizeSessionTitleDraft, SESSION_TITLE_MAX_LENGTH } from './sessionTitleEdit'
 import { buildSessionMarkdown, collectAllSessionMessages } from '@/utils/sessionMarkdown'
 import { useSessionTitleMotion } from '@/composables/useSessionTitleMotion'
 import { useDeploymentCapabilitiesStore } from '@/stores/deploymentCapabilities'
@@ -183,7 +183,7 @@ const titleEditing = ref(false)
 const titleDraft = ref('')
 const titleInputRef = ref<HTMLInputElement | null>(null)
 
-const displayTitle = computed(() => props.session?.title?.trim() || t('menu.newSession'))
+const displayTitle = computed(() => displayStoredSessionTitle(props.session?.title || '').trim() || t('menu.newSession'))
 const automation = ref<{ id: string; name: string } | null>(null)
 
 watch(() => [props.session?.id, props.session?.kind] as const, async ([id, kind]) => {
