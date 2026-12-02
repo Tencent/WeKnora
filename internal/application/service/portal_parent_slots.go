@@ -92,8 +92,10 @@ func portalSourceLocators(source types.SourceLocators) types.SourceLocators {
 	for i := range out {
 		locator := &out[i]
 		locator.BBox = append([]float64(nil), locator.BBox...)
-		fields := []*string{&locator.Type, &locator.Mapping, &locator.SourceID,
-			&locator.SourceHash, &locator.Sheet, &locator.Title, &locator.Quote}
+		fields := []*string{
+			&locator.Type, &locator.Mapping, &locator.SourceID,
+			&locator.SourceHash, &locator.Sheet, &locator.Title, &locator.Quote,
+		}
 		for _, field := range fields {
 			clean, err := access.SanitizePortalOutputText(*field)
 			if err != nil || clean != *field {

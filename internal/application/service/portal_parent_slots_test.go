@@ -28,12 +28,16 @@ func TestPortalSearchParentSlotsUseCanonicalMetadataBeforeTopK(t *testing.T) {
 		}
 		chunk.Content = fmt.Sprintf("canonical passage %02d", i)
 		chunk.StartAt, chunk.EndAt = i*100, i*100+50
-		chunk.SourceLocators = types.SourceLocators{{Type: types.SourceLocatorPDF,
-			Page: i + 1, BBox: []float64{0.1, 0.2, 0.3, 0.4}, Quote: chunk.Content}}
+		chunk.SourceLocators = types.SourceLocators{{
+			Type: types.SourceLocatorPDF,
+			Page: i + 1, BBox: []float64{0.1, 0.2, 0.3, 0.4}, Quote: chunk.Content,
+		}}
 		require.NoError(t, f.DB.Create(&chunk).Error)
-		candidates = append(candidates, &types.IndexWithScore{KnowledgeID: chunk.KnowledgeID,
+		candidates = append(candidates, &types.IndexWithScore{
+			KnowledgeID:     chunk.KnowledgeID,
 			KnowledgeBaseID: chunk.KnowledgeBaseID, ChunkID: chunk.ID,
-			Content: chunk.Content, SourceType: types.ChunkSourceType})
+			Content: chunk.Content, SourceType: types.ChunkSourceType,
+		})
 	}
 	chunks := &boundedPortalChunks{ChunkRepository: s.Chunks}
 	s.Chunks = chunks
@@ -76,8 +80,10 @@ func TestPortalSearchParentSlotsUseCanonicalMetadataBeforeTopK(t *testing.T) {
 }
 
 func TestPortalSourceLocatorsRetainCoordinatesWithoutDestinations(t *testing.T) {
-	source := types.SourceLocators{{Type: types.SourceLocatorSheet, Sheet: "Rates", RowStart: 7, RowEnd: 8,
-		Quote: "rate 12% https://example.com/private?token=secret", BBox: []float64{0.1}}}
+	source := types.SourceLocators{{
+		Type: types.SourceLocatorSheet, Sheet: "Rates", RowStart: 7, RowEnd: 8,
+		Quote: "rate 12% https://example.com/private?token=secret", BBox: []float64{0.1},
+	}}
 	out := portalSourceLocators(source)
 	require.Equal(t, 7, out[0].RowStart)
 	require.Contains(t, out[0].Quote, "rate 12%")
