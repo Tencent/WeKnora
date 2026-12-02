@@ -919,7 +919,9 @@ func (s *wikiIngestService) processWikiIngest(ctx context.Context, t *asynq.Task
 					batchCtx,
 					kidToWikiSpan,
 				)
-				return reduceErr
+				// Classify reduction errors below; a failed page merge is not
+				// a lock-acquisition failure and still retains its pending work.
+				return nil
 			})
 			if lockErr != nil {
 				collectUnapplied(updates)
@@ -2330,12 +2332,14 @@ func (s *wikiIngestService) reduceSlugUpdates(
 		if pageSpan == nil {
 			return
 		}
+		spanCtx, spanCancel := wikiIngestCleanupContext(ctx)
+		defer spanCancel()
 		if err != nil {
-			s.tracker().FailSpan(ctx, pageSpan, "REDUCE_FAILED", err.Error(), err)
+			s.tracker().FailSpan(spanCtx, pageSpan, "REDUCE_FAILED", err.Error(), err)
 			return
 		}
 		if !changed {
-			s.tracker().SkipSpan(ctx, pageSpan, "no_change")
+			s.tracker().SkipSpan(spanCtx, pageSpan, "no_change")
 			return
 		}
 		out := types.JSONMap{
@@ -2352,10 +2356,50 @@ func (s *wikiIngestService) reduceSlugUpdates(
 			out["chunk_refs"] = len(page.ChunkRefs)
 			out["aliases"] = []string(page.Aliases)
 		}
-		s.tracker().EndSpan(ctx, pageSpan, out)
+		s.tracker().EndSpan(spanCtx, pageSpan, out)
 	}()
 
-	page, err = s.wikiService.GetPageBySlug(ctx, kbID, slug)
+	for attempt := 1; ; attempt++ {
+		if ctx.Err() != nil {
+			return false, "", false, ctx.Err()
+		}
+		if attempt > 1 {
+			updates, err = s.filterLiveUpdates(ctx, kbID, updates)
+			if err != nil || len(updates) == 0 {
+				return false, "", false, err
+			}
+			batchCtx = s.wikiPageRetryContext(kbID, batchCtx)
+		}
+		changed, affectedType, additionFailed, err = s.reduceSlugUpdatesOnce(
+			ctx, chatModel, kbID, slug, updates, tenantID, batchCtx, &page)
+		if !errors.Is(err, apprepo.ErrWikiPageConflict) || attempt >= wikiPageConflictMaxAttempts {
+			if err != nil {
+				changed = false
+			}
+			return changed, affectedType, additionFailed, err
+		}
+		if waitErr := waitWikiPageConflictRetry(ctx, attempt); waitErr != nil {
+			return false, affectedType, additionFailed, waitErr
+		}
+	}
+}
+
+// reduceSlugUpdatesOnce rereads one page without replaying document extraction.
+func (s *wikiIngestService) reduceSlugUpdatesOnce(
+	ctx context.Context, chatModel chat.Chat, kbID, slug string, updates []SlugUpdate,
+	tenantID uint64, batchCtx *WikiBatchContext, pageResult **types.WikiPage,
+) (changed bool, affectedType string, additionFailed bool, err error) {
+	// Retry filtering can remove contributors. Billing/source identity must
+	// use this attempt's live updates rather than the outer span's original list.
+	contributors := make([]string, 0, len(updates))
+	seen := make(map[string]bool, len(updates))
+	for _, update := range updates {
+		if update.KnowledgeID != "" && !seen[update.KnowledgeID] {
+			seen[update.KnowledgeID] = true
+			contributors = append(contributors, update.KnowledgeID)
+		}
+	}
+	page, err := s.wikiService.GetPageBySlug(ctx, kbID, slug)
 	if err != nil && !errors.Is(err, apprepo.ErrWikiPageNotFound) {
 		return false, "", false, err
 	}
@@ -2389,6 +2433,7 @@ func (s *wikiIngestService) reduceSlugUpdates(
 		// anyway, but be explicit.
 		err = nil
 	}
+	*pageResult = page
 	updates, firstAddSources, dependencyErr := s.firstAddDependencies(ctx, page, updates)
 	if dependencyErr != nil {
 		return false, "", false, dependencyErr
@@ -2439,6 +2484,9 @@ func (s *wikiIngestService) reduceSlugUpdates(
 		page.ChunkRefs = types.StringArray{}
 		changed = true
 
+		if err = s.checkWikiPageRetrySources(ctx, kbID, updates); err != nil {
+			return false, affectedType, false, err
+		}
 		if exists {
 			_, err = s.wikiService.UpdatePage(ctx, page)
 		} else {
@@ -2696,6 +2744,10 @@ func (s *wikiIngestService) reduceSlugUpdates(
 			}
 		}
 
+		if ctx.Err() != nil {
+			return false, affectedType, true, ctx.Err()
+		}
+
 		if err == nil && updatedContent != "" {
 			// Translate request-local handles (ref-N) the model copied from the
 			// encoded context back to their real slugs BEFORE the content is
@@ -2753,6 +2805,9 @@ func (s *wikiIngestService) reduceSlugUpdates(
 		// the existing refs; addition rounds append the newly-cited chunks
 		// on top of what was already there, deduplicated.
 		page.ChunkRefs = mergeChunkRefs(page.ChunkRefs, additions)
+		if err = s.checkWikiPageRetrySources(ctx, kbID, updates); err != nil {
+			return false, affectedType, false, err
+		}
 		if exists {
 			_, err = s.wikiService.UpdatePage(ctx, page)
 		} else {
