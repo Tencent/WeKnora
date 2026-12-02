@@ -25,6 +25,7 @@ type fakeMilvusService struct {
 	collections []string
 	search      func(collectionName string) (*milvuspb.SearchResults, error)
 	searches    []string
+	lastSearch  *milvuspb.SearchRequest
 }
 
 func (s *fakeMilvusService) ShowCollections(
@@ -57,7 +58,21 @@ func (s *fakeMilvusService) Search(
 ) (*milvuspb.SearchResults, error) {
 	name := request.GetCollectionName()
 	s.searches = append(s.searches, name)
+	s.lastSearch = request
 	return s.search(name)
+}
+
+func TestMilvusKeywordAnalyzerIsATopLevelSearchParam(t *testing.T) {
+	const collection = "weknora_embeddings_1024"
+	h := newKeywordsMilvusHarness(t, []string{collection},
+		func(string) (*milvuspb.SearchResults, error) { return emptyMilvusSearch(), nil })
+	h.repo.collectionAnalyzerModes.Store(collection, collectionAnalyzerMulti)
+	params := keywordsMilvusParams()
+	params.Query = "retrieval"
+	_, err := h.repo.KeywordsRetrieve(context.Background(), params)
+	require.NoError(t, err)
+	require.Contains(t, h.fake.lastSearch.GetSearchParams(),
+		&commonpb.KeyValuePair{Key: "analyzer_name", Value: "english"})
 }
 
 type keywordsMilvusHarness struct {
