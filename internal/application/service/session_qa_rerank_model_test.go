@@ -95,7 +95,10 @@ func TestKnowledgeQADispatchResolvesRerankOnlyForRetrieval(t *testing.T) {
 			manager := chatpipeline.NewEventManager()
 			capture := &qaRerankCapture{}
 			manager.Register(capture)
-			svc := &sessionService{cfg: &config.Config{}, modelService: models, eventManager: manager}
+			svc := &sessionService{
+				cfg:          &config.Config{Conversation: &config.ConversationConfig{}},
+				modelService: models, eventManager: manager,
+			}
 			ctx := context.WithValue(context.Background(), types.TenantIDContextKey, uint64(17))
 			err := svc.KnowledgeQA(ctx, &types.QARequest{
 				Session: &types.Session{ID: "qa-rerank", TenantID: 17}, SummaryModelID: "chat",

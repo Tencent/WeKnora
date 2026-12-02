@@ -15,5 +15,5 @@
 - 新用例验证 Agent、空间、企业、active legacy 优先级、无可用模型、目录失败及调用租户。
 - 新用例通过真实 `KnowledgeQA` 初始化及 EventManager 分发观察到达 `CHUNK_RERANK` 的模型；纯聊天不列目录。仅测解析函数无法发现原调用缺口。
 - 现有父块专项工作流增加本批路径和测试选择，同时运行真实 ParadeDB、父块及权限相关 race 回归。CI 尚未完成，保持 **NOT_RUN**，不得用其他 head 的结果代替。
-- 本地 Windows service 测试正在执行；以最终实际结果为准。没有访问不可用测试机，未追加远端负载。
+- 本地 Windows service 测试 **FAIL（build/link）**：旧 MinGW 缺少 `-lrstrtmgr`，未执行测试断言。Linux 首轮真实事件分发用例 **FAIL**：测试 fixture 未初始化 Conversation 配置，已补齐；旧运行 `46805155915` 保留，修正后必须以新 head 的实际 CI 为准。没有访问不可用测试机，未追加远端负载。
 - 真实业务问答排序 A/B、测试环境部署、网页/Codex及生产验收均 **NOT_RUN**。检索质量发布仍须针对性真实 A/B；完整 300 题不作为其他独立修复的统一门槛。
