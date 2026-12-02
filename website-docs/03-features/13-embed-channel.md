@@ -72,6 +72,37 @@ publish token 只保存在业务后端，页面通过 `data-token-endpoint` 指�
 </script>
 ```
 
+### 独立问答网页
+
+如果访客需要通过网址直接进入问答，请在自己的站点部署一个独立页面，并将渠道挂载到该页面的容器里。传入 `container` 后，挂件会填满容器，不再显示悬浮按钮。为容器设置高度，再调用 `WeKnora.open()` 打开问答：
+
+```html
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>自助问答</title>
+<style>
+  body { margin: 0; }
+  #assistant-chat { height: 100vh; height: 100dvh; }
+</style>
+<main id="assistant-chat"></main>
+<script src="https://your-weknora.example.com/weknora-widget.js"></script>
+<script>
+  WeKnora.init({
+    channel: '你的渠道UUID',
+    baseUrl: 'https://your-weknora.example.com',
+    container: document.getElementById('assistant-chat'),
+    tokenEndpoint: '/weknora/embed-token',
+    title: '自助问答',
+  });
+  WeKnora.open();
+</script>
+</html>
+```
+
+将独立页面的域名加入嵌入渠道的允许列表。示例中的同源 `/weknora/embed-token` 由你的业务后端按上文的安全模式校验访问权限、换取短效令牌。分享你部署的页面网址，令牌由挂件按需获取并刷新。
+
 ### 直接 iframe 接入
 
 也可以不用 loader，直接内嵌 iframe（此时需要通过 URL/postMessage 提供 token，通常建议使用 loader）：

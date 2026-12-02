@@ -45,7 +45,7 @@ class FakeElement {
   }
 }
 
-test('embed iframe and token endpoint stay idle until the widget opens', async () => {
+async function verifyIdleWidget(mode) {
   const source = readFileSync(new URL('./public/weknora-widget.js', import.meta.url), 'utf8')
   const body = new FakeElement('body')
   const document = {
@@ -73,13 +73,24 @@ test('embed iframe and token endpoint stay idle until the widget opens', async (
   })
   vm.runInContext(source, context)
 
+  const container = new FakeElement('main')
+  if (mode === 'inline') body.appendChild(container)
   const widget = window.WeKnora.init({
     channel: 'channel-1',
     tokenEndpoint: 'https://host.example/embed-token',
     baseUrl: 'https://weknora.example',
+    ...(mode === 'inline' ? { container } : {}),
   })
-  const panel = body.children[1]
+  assert.equal(body.children.length, mode === 'inline' ? 1 : 2)
+  if (mode === 'inline') assert.deepEqual(body.children, [container])
+  const panel = mode === 'inline' ? container.children[0] : body.children[1]
   const iframe = panel.children[0]
+  if (mode === 'inline') {
+    assert.match(panel.style.cssText, /(?:^|;)width:100%(;|$)/)
+    assert.match(panel.style.cssText, /(?:^|;)height:100%(;|$)/)
+    assert.doesNotMatch(panel.style.cssText, /position:fixed/)
+    assert.match(iframe.style.cssText, /(?:^|;)display:block(;|$)/)
+  }
 
   assert.equal(iframe.src, '')
   iframe.dispatch('load')
@@ -87,16 +98,23 @@ test('embed iframe and token endpoint stay idle until the widget opens', async (
   assert.equal(fetchCalls, 0)
 
   widget.open()
+  assert.equal(panel.style.display, 'block')
   assert.equal(iframe.src, 'https://weknora.example/embed/channel-1')
   assert.equal(iframe.srcAssignments, 1)
   iframe.dispatch('load')
   await new Promise((resolve) => setTimeout(resolve, 0))
   assert.equal(fetchCalls, 1)
   widget.close()
+  assert.equal(panel.style.display, 'none')
   widget.open()
   assert.equal(iframe.srcAssignments, 1)
   widget.destroy()
-})
+  assert.deepEqual(body.children, mode === 'inline' ? [container] : [])
+  assert.deepEqual(container.children, [])
+}
+
+test('floating embed iframe and token endpoint stay idle until the widget opens', () => verifyIdleWidget('floating'))
+test('inline embed fills its container and reuses lazy authentication', () => verifyIdleWidget('inline'))
 
 test('WeKnora.refreshToken resets identity immediately, ignores superseded fetches, and waits for iframe ready', async () => {
   const source = readFileSync(new URL('./public/weknora-widget.js', import.meta.url), 'utf8')
