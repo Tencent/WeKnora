@@ -114,6 +114,10 @@ export default {
           name: 'PaddleOCR-VL Cloud',
           desc: 'PaddleOCR-VL 云 API'
         },
+        unlimited_ocr: {
+          name: "Unlimited-OCR 2",
+          desc: "自建 SGLang 单页 PNG/JPEG 解析（不支持 PDF）"
+        },
         paddleocr_vl: {
           name: 'PaddleOCR-VL',
           desc: 'PaddleOCR-VL 自部署服务'

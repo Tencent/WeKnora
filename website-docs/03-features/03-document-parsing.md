@@ -495,6 +495,24 @@ docker build -f docker/Dockerfile.app --build-arg WITH_ANYDOC=0 -t weknora-app .
 | `internal/infrastructure/docparser/engines.go` | 引擎注册（元数据 + Reader 工厂） |
 | `third_party/anydoc-go/` | vendored 的上游 Go 绑定与 C ABI shim（来源与本地改动见该目录 README） |
 
+### Unlimited-OCR 2 单页图片引擎
+
+`unlimited_ocr` 提供开源 [Baidu Unlimited-OCR 2](https://github.com/baidu/Unlimited-OCR) 的**单张 PNG/JPEG** 解析入口，Go App 直接调用自建 SGLang，不依赖 DocReader，也不在 App 中安装 Torch、SGLang 或下载模型。先按上游的 [SGLang 部署说明](https://github.com/baidu/Unlimited-OCR/tree/95bfcd7107af0bfa9352885fa02b5405e29d98cf#sglang)启动服务（该模型要求上游提供的定制 SGLang wheel，不能将普通文本模型替代它）。
+
+在「设置 → 解析引擎 → Unlimited-OCR 2」填写 SGLang 基础地址，例如 `http://sglang:10000`，以及服务端的模型名（默认 `Unlimited-OCR-2`）。内网地址需要加入 Go App 的 `SSRF_WHITELIST_EXTRA`。再在知识库解析规则中把 `png`、`jpg`、`jpeg` 选择为 `unlimited_ocr`；显式规则会优先于现有的简易图片解析器。首条匹配规则选择此引擎时，上传或重新解析这些图片不需要另配 VLM，也不会自动开启图片描述等多模态增强。其他图片类型、默认解析规则及混合上传中的其他图片仍按现有规则检查 VLM 配置。
+
+协议来自上游 [infer.py](https://github.com/baidu/Unlimited-OCR/blob/95bfcd7107af0bfa9352885fa02b5405e29d98cf/infer.py)：向 `/v1/chat/completions` 发送一张图片的 data URI 和 `<PAGE><image>Multi page parsing.`，设置 `temperature=0`、`skip_special_tokens=false`、`images_config.crop_mode=true`，使用非流式结果。这里没有接入百度云收费解析 API；当前客户端也不提供服务端 API Key 配置。
+
+模型原始输出是带 `<PAGE>`、`<BLOCK>`、`<LEVELn>`、`<FORK>` 和归一化 bbox 的布局串，**不能直接当 Markdown 保存**。此入口按[上游格式说明](https://github.com/baidu/Unlimited-OCR/blob/95bfcd7107af0bfa9352885fa02b5405e29d98cf/utils/README.md)处理独立的标题、正文、HTML 表格、公式和图像等块，将图像区域从原图裁出并交给现有图片管线，同时保留原图引用。标题按其声明层级输出；清理已知模型结束标记和块结束标记，保留普通 HTML 表格；不执行基准评测专用的单根标题重排。
+
+当前边界：
+
+- 引擎只接收单张图片字节，不自行抓取远程 URL；现有文件 URL 导入会先下载图片，再走同一文件解析流程。不接受 PDF、多页图片、跨页 `cross_` / `append_` 链或 `<MERGE>` 布局。布局缺少完整块头、bbox、正文，或供应商返回 `finish_reason` 非 `stop`，会明确失败，不把未解析布局串当正文落库，也不在错误消息中回显源内容。
+- 输入最多 10 MiB、解码像素最多 16 MiPixel；每份结果最多 200 个布局块，裁图与原图合计最多 30 张。裁图的累计像素同样限制为 16 MiPixel、累计编码字节为 10 MiB，避免重叠区域反复放大资源开销。响应 JSON 上限为 16 MiB。
+- `WEKNORA_UNLIMITED_OCR_TIMEOUT` 控制 HTTP 超时（正数 Go duration，默认 `1000s`）；`WEKNORA_UNLIMITED_OCR_MAX_TOKENS` 控制单张图的输出预算（正整数，默认 `8000`）。无效或非正值回退默认值；调用方更短的 deadline 仍生效。Docker Compose 已透传这两个变量。
+- 连接测试只核对 `/v1/models` 是否列出配置的模型，不运行 OCR，也不证明推理正确性。客户端没有发送官方 Python 客户端序列化的自定义 n-gram processor，因此不等同于上游基准推理配置。效果和部署资源需在实际模型环境中验证。
+- 本次实现仅验证了协议与布局转换的本地模拟用例，未运行真实模型推理，不宣称长文档支持、OCR 准确率或吞吐收益，也不生成 PDF 页码/坐标定位信息。
+
 ### MinerU 自建引擎（Go 进程直连，不经 docreader） {#mineru-self-hosted}
 
 `mineru` 引擎由 Go App 直接调用自建的 MinerU 服务（`internal/infrastructure/docparser/mineru_converter.go`）。MinerU 4.0 删除了旧的 `/file_parse` 接口，改为 V1 API，因此 WeKnora 在每次解析前先请求 `GET {mineru_endpoint}/v1/health`，按结果选择协议：

@@ -1230,6 +1230,7 @@ export default {
       deleteFailed: '删除失败'
     },
     parser: {
+      unlimitedOcrEndpointHint: "填写上游 SGLang 基础地址，调用 /v1/chat/completions；仅支持单张 PNG/JPEG，内网主机须加入 SSRF 白名单。",
       title: '解析引擎',
       description: '文档解析引擎状态及配置。此处设置优先于服务端环境变量，留空则使用环境变量默认值。',
       supportedFileTypes: '支持文件类型',

@@ -358,6 +358,19 @@
           </div>
         </section>
 
+        <section v-if="currentEngine.Name === 'unlimited_ocr'" class="setting-drawer__section">
+          <h4 class="setting-drawer__section-title">{{ $t('settings.parser.configSection') }}</h4>
+          <div class="form-item">
+            <label class="form-label required">{{ t('settings.parser.selfHostedEndpoint') }}</label>
+            <t-input v-model="config.unlimited_ocr_endpoint" placeholder="http://sglang:10000" clearable />
+            <p class="form-desc">{{ t('settings.parser.unlimitedOcrEndpointHint') }}</p>
+          </div>
+          <div class="form-item">
+            <label class="form-label">{{ t('model.modelName') }}</label>
+            <t-input v-model="config.unlimited_ocr_model" placeholder="Unlimited-OCR-2" clearable />
+          </div>
+        </section>
+
         <!-- Section 3 — paddleocr_vl 自建配置 -->
         <section v-if="currentEngine.Name === 'paddleocr_vl'" class="setting-drawer__section">
           <h4 class="setting-drawer__section-title">{{ $t('settings.parser.configSection', '配置') }}</h4>
@@ -437,12 +450,13 @@ const { t } = useI18n()
 const uiStore = useUIStore()
 const authStore = useAuthStore()
 
-const CONFIGURABLE_ENGINES = new Set(['mineru', 'mineru_cloud', 'paddleocr_vl', 'paddleocr_vl_cloud'])
+const CONFIGURABLE_ENGINES = new Set(['unlimited_ocr', 'mineru', 'mineru_cloud', 'paddleocr_vl', 'paddleocr_vl_cloud'])
 
 /** 各解析引擎的项目/官方文档地址 */
 const ENGINE_DOC_LINKS: Record<string, string> = {
   weknoracloud: 'https://developers.weixin.qq.com/doc/aispeech/knowledge/atomic_capability/atomic_interface.html',
   markitdown: 'https://github.com/microsoft/markitdown',
+  unlimited_ocr: 'https://github.com/baidu/Unlimited-OCR',
   mineru: 'https://github.com/opendatalab/MinerU',
   mineru_cloud: 'https://mineru.net/apiManage/docs',
   paddleocr_vl: 'https://github.com/PaddlePaddle/PaddleOCR',
@@ -453,6 +467,8 @@ const ENGINE_DOC_LINKS: Record<string, string> = {
 const DEFAULT_PARSER_CONFIG: ParserEngineConfig = {
   docreader_addr: '',
   docreader_transport: 'grpc',
+  unlimited_ocr_endpoint: '',
+  unlimited_ocr_model: 'Unlimited-OCR-2',
   mineru_endpoint: '',
   mineru_api_key: '',
   mineru_server_api_key: '',
@@ -524,6 +540,7 @@ const ENGINE_ORDER: Record<string, number> = {
   mineru_cloud: 6,
   paddleocr_vl: 7,
   paddleocr_vl_cloud: 8,
+  unlimited_ocr: 9,
 }
 
 const sortedEngines = computed(() => {
@@ -595,6 +612,8 @@ async function loadConfig() {
     config.value = {
       docreader_addr: data?.docreader_addr ?? DEFAULT_PARSER_CONFIG.docreader_addr ?? '',
       docreader_transport: data?.docreader_transport ?? DEFAULT_PARSER_CONFIG.docreader_transport ?? 'grpc',
+      unlimited_ocr_endpoint: data?.unlimited_ocr_endpoint ?? '',
+      unlimited_ocr_model: data?.unlimited_ocr_model ?? 'Unlimited-OCR-2',
       mineru_endpoint: data?.mineru_endpoint ?? DEFAULT_PARSER_CONFIG.mineru_endpoint ?? '',
       mineru_api_key: data?.mineru_api_key ?? DEFAULT_PARSER_CONFIG.mineru_api_key ?? '',
       mineru_server_api_key: data?.mineru_server_api_key ?? DEFAULT_PARSER_CONFIG.mineru_server_api_key ?? '',
@@ -636,6 +655,8 @@ function buildConfigPayload(): ParserEngineConfig {
   return {
     docreader_addr: config.value.docreader_addr?.trim() ?? '',
     docreader_transport: (config.value.docreader_transport ?? 'grpc').trim() || 'grpc',
+    unlimited_ocr_endpoint: config.value.unlimited_ocr_endpoint?.trim() ?? '',
+    unlimited_ocr_model: config.value.unlimited_ocr_model?.trim() ?? '',
     mineru_endpoint: config.value.mineru_endpoint?.trim() ?? '',
     mineru_api_key: config.value.mineru_api_key?.trim() ?? '',
     mineru_server_api_key: config.value.mineru_server_api_key?.trim() ?? '',

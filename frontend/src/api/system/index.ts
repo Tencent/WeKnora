@@ -138,6 +138,8 @@ export interface ParserEngineConfig {
   mineru_cloud_enable_ocr?: boolean | null
   mineru_cloud_language?: string
   // PaddleOCR-VL 自建参数
+  unlimited_ocr_endpoint?: string
+  unlimited_ocr_model?: string
   paddleocr_vl_endpoint?: string
   paddleocr_vl_use_seal_recognition?: boolean | null
   paddleocr_vl_use_chart_recognition?: boolean | null

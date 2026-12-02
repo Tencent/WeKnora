@@ -7265,6 +7265,11 @@ definitions:
         type: boolean
       paddleocr_vl_use_seal_recognition:
         type: boolean
+      unlimited_ocr_endpoint:
+        description: Unlimited-OCR 2 self-hosted SGLang image parser.
+        type: string
+      unlimited_ocr_model:
+        type: string
     type: object
   github_com_Tencent_WeKnora_internal_types.ParserEngineInfo:
     properties:
