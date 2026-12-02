@@ -8,6 +8,7 @@ on:
       - internal/application/service/dataset.go
       - internal/application/service/dataset_loading_test.go
       - internal/application/service/evaluation_cleanup_test.go
+      - internal/application/service/evaluation_startup_test.go
       - internal/application/service/knowledge_create.go
       - internal/application/service/knowledge_process.go
       - internal/application/service/knowledge_passage_sync_test.go
