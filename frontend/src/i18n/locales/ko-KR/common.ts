@@ -120,6 +120,7 @@ export default {
     }
   },
   preview: {
+    emptyDocument: '문서 내용이 비어 있습니다',
     tab: '미리보기',
     loading: '문서 미리보기 로딩 중...',
     loadFailed: '문서 미리보기 로드 실패',

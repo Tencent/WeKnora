@@ -101,6 +101,7 @@ const blobUrl = ref('');
 const textContent = ref('');
 const highlightedCode = ref('');
 const markdownHtml = ref('');
+const markdownEmpty = ref(false);
 const excelHtml = ref('');
 const mermaidSource = ref<string | null>(null);
 let loadedMermaidBlob: Blob | undefined;
@@ -397,9 +398,8 @@ async function renderMarkdown(blob: Blob, generation: number, sourceKey: string)
     return;
   }
 
-  // 校验文本内容是否有效
-  if (!text || typeof text !== 'string') {
-    markdownHtml.value = '<p style="color: var(--td-text-color-disabled); text-align: center; padding: 20px;">文档内容为空</p>';
+  if (!text) {
+    markdownEmpty.value = true;
     return;
   }
 
@@ -725,6 +725,7 @@ function cleanup() {
   textContent.value = '';
   highlightedCode.value = '';
   markdownHtml.value = '';
+  markdownEmpty.value = false;
   excelHtml.value = '';
   mermaidSource.value = null;
   loadedMermaidBlob = undefined;
@@ -1235,8 +1236,9 @@ onUnmounted(() => {
     </div>
 
     <!-- Markdown -->
-    <div v-else-if="previewType === 'markdown' && markdownHtml" ref="previewContent" tabindex="0" :aria-label="fileName" class="preview-markdown">
-      <div ref="markdownBody" class="markdown-body" v-html="markdownHtml" />
+    <div v-else-if="previewType === 'markdown' && (markdownHtml || markdownEmpty)" ref="previewContent" tabindex="0" :aria-label="fileName" class="preview-markdown">
+      <p v-if="markdownEmpty" class="preview-empty-markdown">{{ $t('preview.emptyDocument') }}</p>
+      <div v-else ref="markdownBody" class="markdown-body" v-html="markdownHtml" />
     </div>
 
     <!-- Text / Code -->
@@ -1275,6 +1277,12 @@ onUnmounted(() => {
 <style scoped lang="less">
 // ── Design tokens ──
 @border-color: var(--td-component-stroke);
+
+.preview-empty-markdown {
+  color: var(--td-text-color-disabled);
+  text-align: center;
+  padding: 20px;
+}
 @border-radius: var(--app-radius-sm);
 @bg-white: var(--td-bg-color-container);
 @bg-subtle: var(--td-bg-color-container);

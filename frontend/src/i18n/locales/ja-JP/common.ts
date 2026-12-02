@@ -574,6 +574,7 @@ export default {
     withWebSearch: 'Web検索'
   },
   preview: {
+    emptyDocument: 'ドキュメントに内容がありません',
     tab: 'プレビュー',
     loading: 'ドキュメントのプレビューを読み込み中...',
     loadFailed: 'ドキュメントのプレビューの読み込みに失敗しました',

@@ -120,6 +120,7 @@ export default {
     }
   },
   preview: {
+    emptyDocument: '文件內容為空',
     tab: '預覽',
     loading: '正在載入文件預覽...',
     loadFailed: '載入文件預覽失敗',
