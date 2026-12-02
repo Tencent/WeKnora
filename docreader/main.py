@@ -79,15 +79,6 @@ def _resolve_images(
     if not images:
         return "", []
 
-    mime_map = {
-        ".png": "image/png",
-        ".jpg": "image/jpeg",
-        ".jpeg": "image/jpeg",
-        ".gif": "image/gif",
-        ".webp": "image/webp",
-        ".bmp": "image/bmp",
-    }
-
     refs = []
     for ref_path, b64data in images.items():
         try:
@@ -95,9 +86,7 @@ def _resolve_images(
         except Exception:
             img_bytes = b64data.encode("utf-8") if isinstance(b64data, str) else b64data
 
-        fname = os.path.basename(ref_path) or f"{uuid.uuid4().hex}.png"
-        ext = os.path.splitext(fname)[1].lower()
-        mime = mime_map.get(ext, "application/octet-stream")
+        fname, mime = _mime_for_ref(ref_path)
 
         refs.append(
             ImageRef(
@@ -121,6 +110,9 @@ def _mime_for_ref(ref_path: str) -> tuple[str, str]:
         ".gif": "image/gif",
         ".webp": "image/webp",
         ".bmp": "image/bmp",
+        ".tif": "image/tiff",
+        ".tiff": "image/tiff",
+        ".svg": "image/svg+xml",
     }
     fname = os.path.basename(ref_path) or f"{uuid.uuid4().hex}.png"
     ext = os.path.splitext(fname)[1].lower()
@@ -161,6 +153,13 @@ def _image_ref_from_streamed_data(ref_path: str, image_data: bytes) -> ImageRef:
         mime_type=mime,
         image_data=image_data,
     )
+
+
+def _validate_file_content_size(content: bytes) -> None:
+    if len(content) > CONFIG.grpc_max_file_size_mb:
+        raise ValueError(
+            f"File content size {len(content)} exceeds maximum {CONFIG.grpc_max_file_size_mb}"
+        )
 
 
 class DocReaderServicer(docreader_pb2_grpc.DocReaderServicer):
@@ -215,6 +214,7 @@ class DocReaderServicer(docreader_pb2_grpc.DocReaderServicer):
         file_type = request.file_type or os.path.splitext(request.file_name)[1][1:]
         file_content = request.file_content
         track_request_size(len(file_content))
+        _validate_file_content_size(file_content)
         logger.info(
             "Read(File): file=%s, type=%s, size=%d bytes",
             request.file_name,
@@ -296,6 +296,7 @@ class DocReaderServicer(docreader_pb2_grpc.DocReaderServicer):
                     file_content = request.file_content
                     try:
                         track_request_size(len(file_content))
+                        _validate_file_content_size(file_content)
                         logger.info(
                             "Read(File stream): file=%s, type=%s, size=%d bytes",
                             request.file_name,
@@ -396,8 +397,8 @@ def main():
     server = grpc.server(
         RequestThreadPoolExecutor(max_workers=CONFIG.grpc_max_workers),
         options=[
-            ("grpc.max_send_message_length", CONFIG.grpc_max_file_size_mb),
-            ("grpc.max_receive_message_length", CONFIG.grpc_max_file_size_mb),
+            ("grpc.max_send_message_length", CONFIG.grpc_max_message_size_bytes),
+            ("grpc.max_receive_message_length", CONFIG.grpc_max_message_size_bytes),
         ],
         interceptors=interceptors,
     )

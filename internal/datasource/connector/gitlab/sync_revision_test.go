@@ -16,9 +16,14 @@ import (
 // identities continue to describe the tracked branch rather than that commit.
 func TestSyncReadsRecordedRevision(t *testing.T) {
 	for _, mode := range []string{"incremental", "stream"} {
-		for _, initial := range []bool{true, false} {
-			t.Run(fmt.Sprintf("%s/initial=%t", mode, initial), func(t *testing.T) {
+		for _, scenario := range []string{"initial", "changed", "expanded-unchanged", "expanded-changed"} {
+			t.Run(mode+"/"+scenario, func(t *testing.T) {
 				allowLocalGitLabServer(t)
+				file := "README.md"
+				expanded := scenario == "expanded-unchanged" || scenario == "expanded-changed"
+				if expanded {
+					file = "added/README.md"
+				}
 				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					w.Header().Set("Content-Type", "application/json")
 					switch r.URL.Path {
@@ -32,14 +37,17 @@ func TestSyncReadsRecordedRevision(t *testing.T) {
 							// main advanced to B, which has a different set of files.
 							_, _ = fmt.Fprint(w, `[{"type":"blob","path":"new-at-b.md","name":"new-at-b.md"}]`)
 						} else {
-							_, _ = fmt.Fprint(w, `[{"type":"blob","path":"README.md","name":"README.md"}]`)
+							_, _ = fmt.Fprintf(w, `[{"type":"blob","path":%q,"name":"README.md"}]`, file)
 						}
 					case "/api/v4/projects/1/repository/compare":
+						if scenario == "expanded-unchanged" {
+							t.Error("an unchanged head should not be compared")
+						}
 						if r.URL.Query().Get("to") != "snapshot-a" {
 							t.Error("compare did not use the recorded head")
 						}
-						_, _ = fmt.Fprint(w, `{"diffs":[{"old_path":"README.md","new_path":"README.md"}]}`)
-					case "/api/v4/projects/1/repository/files/README.md/raw":
+						_, _ = fmt.Fprintf(w, `{"diffs":[{"old_path":%q,"new_path":%q}]}`, file, file)
+					case "/api/v4/projects/1/repository/files/" + file + "/raw":
 						if r.URL.Query().Get("ref") == "snapshot-a" {
 							_, _ = fmt.Fprint(w, "content at A")
 						} else {
@@ -52,15 +60,28 @@ func TestSyncReadsRecordedRevision(t *testing.T) {
 					}
 				}))
 				defer server.Close()
+				selection := map[string]interface{}{"project_id": "1", "ref": "main"}
+				if expanded {
+					selection["paths"] = []interface{}{"old", "added"}
+				}
 				cfg := &types.DataSourceConfig{
 					Credentials: map[string]interface{}{"base_url": server.URL, "access_token": "token"},
-					Settings: map[string]interface{}{"projects": []interface{}{
-						map[string]interface{}{"project_id": "1", "ref": "main"},
-					}},
+					Settings:    map[string]interface{}{"projects": []interface{}{selection}},
 				}
 				var old *types.SyncCursor
-				if !initial {
-					old = gitLabCursor(cursor{Projects: map[string]string{"1": "previous"}})
+				if scenario != "initial" {
+					previous := "previous"
+					var previousPaths []string
+					if expanded {
+						previousPaths = []string{"old"}
+					}
+					if scenario == "expanded-unchanged" {
+						previous = "snapshot-a"
+					}
+					old = gitLabCursor(cursor{
+						Projects: map[string]string{"1": previous},
+						Paths:    map[string][]string{"1": previousPaths},
+					})
 				}
 				var items []types.FetchedItem
 				var next *types.SyncCursor
@@ -75,12 +96,12 @@ func TestSyncReadsRecordedRevision(t *testing.T) {
 				}
 				require.NoError(t, err)
 				require.Len(t, items, 1)
-				require.Equal(t, "README.md", items[0].Metadata["gitlab_path"])
+				require.Equal(t, file, items[0].Metadata["gitlab_path"])
 				require.Equal(t, []byte("content at A"), items[0].Content)
 				require.Equal(t, "main", items[0].Metadata["gitlab_ref"])
-				require.Equal(t, "docs-main/README.md", items[0].FileName)
-				require.Equal(t, "gitlab:"+server.URL+"/api/v4:1:main:README.md", items[0].ExternalID)
-				require.Equal(t, "https://gitlab.example/group/docs/-/blob/main/README.md",
+				require.Equal(t, "docs-main/"+file, items[0].FileName)
+				require.Equal(t, "gitlab:"+server.URL+"/api/v4:1:main:"+file, items[0].ExternalID)
+				require.Equal(t, "https://gitlab.example/group/docs/-/blob/main/"+file,
 					items[0].Metadata["gitlab_url"])
 				require.Equal(t, "snapshot-a", next.ConnectorCursor["projects"].(map[string]string)["1"])
 			})
