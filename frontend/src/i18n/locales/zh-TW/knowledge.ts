@@ -415,6 +415,7 @@ export default {
       negativeQuestionsDesc: '新增不應比對此答案的問題，用於排除誤比對的情況。',
       editorCreate: '新增 FAQ 條目',
       editorEdit: '編輯 FAQ 條目',
+      linkedImagePasteHint: '支援一併貼上複製的文字與 HTTP(S) 連結圖片；此處暫不支援上傳本機圖片。',
       answerPlaceholder: '請輸入答案內容，支援多行文字，按 Ctrl+Enter 或點擊按鈕新增',
       similarPlaceholder: '輸入相似問題後點擊加號新增',
       negativePlaceholder: '輸入反例後點擊加號新增',

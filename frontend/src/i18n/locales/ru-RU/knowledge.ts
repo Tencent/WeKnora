@@ -415,6 +415,7 @@ export default {
       negativeQuestionsDesc: 'Add questions that should not match this answer, to exclude false positives.',
       editorCreate: 'Создать FAQ запись',
       editorEdit: 'Редактировать FAQ запись',
+      linkedImagePasteHint: 'Вставляйте скопированный текст вместе с изображениями по HTTP(S)-ссылкам. Загрузка локальных изображений здесь не поддерживается.',
       answerPlaceholder: 'Введите содержимое ответа, поддерживается многострочный текст, нажмите Ctrl+Enter или нажмите кнопку для добавления',
       similarPlaceholder: 'Введите похожий вопрос и нажмите значок плюса для добавления',
       negativePlaceholder: 'Введите негативный пример и нажмите значок плюса для добавления',

@@ -415,6 +415,7 @@ export default {
       negativeQuestionsDesc: '이 답변과 매칭되지 않아야 하는 질문을 추가하여 잘못된 매칭을 제외합니다.',
       editorCreate: 'FAQ 항목 추가',
       editorEdit: 'FAQ 항목 편집',
+      linkedImagePasteHint: '복사한 텍스트와 HTTP(S) 링크 이미지를 함께 붙여넣을 수 있습니다. 로컬 이미지 업로드는 지원하지 않습니다.',
       answerPlaceholder: '답변 내용을 입력해주세요. 여러 줄 텍스트를 지원합니다. Ctrl+Enter 또는 버튼을 클릭하여 추가하세요',
       similarPlaceholder: '유사 질문을 입력한 후 플러스 버튼을 클릭하여 추가',
       negativePlaceholder: '반례를 입력한 후 플러스 버튼을 클릭하여 추가',

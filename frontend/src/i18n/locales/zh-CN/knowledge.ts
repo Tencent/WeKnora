@@ -415,6 +415,7 @@ export default {
       negativeQuestionsDesc: '添加不应匹配此答案的问题，用于排除误匹配的情况。',
       editorCreate: '新增 FAQ 条目',
       editorEdit: '编辑 FAQ 条目',
+      linkedImagePasteHint: '支持一起粘贴复制的文本和 HTTP(S) 链接图片；此处暂不支持上传本地图片。',
       answerPlaceholder: '请输入答案内容，支持多行文本，按 Ctrl+Enter 或点击按钮添加',
       similarPlaceholder: '输入相似问题后点击加号添加',
       negativePlaceholder: '输入反例后点击加号添加',

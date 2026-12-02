@@ -15,7 +15,10 @@
           :class="tooltipClass"
           :style="tooltipStyle"
         >
-          <div class="tooltip-content">{{ content }}</div>
+          <div class="tooltip-content">
+            <FAQAnswerPreview v-if="type === 'answer'" :content="content" />
+            <span v-else>{{ content }}</span>
+          </div>
         </div>
       </Transition>
     </Teleport>
@@ -25,6 +28,7 @@
 <script setup lang="ts">
 import { ref, computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
 import { getRootZoom, rectToCssPx, cssViewportSize } from '@/utils/zoom'
+import FAQAnswerPreview from './FAQAnswerPreview.vue'
 
 const props = defineProps<{
   content: string

@@ -1349,6 +1349,7 @@ export default {
       negativeQuestionsDesc: 'Add questions that should not match this answer, to exclude false positives.',
       editorCreate: 'Create FAQ Entry',
       editorEdit: 'Edit FAQ Entry',
+      linkedImagePasteHint: 'Paste copied text and linked HTTP(S) images together. Local image uploads are not supported here.',
       answerPlaceholder: 'Enter answer content, supports multi-line text, press Ctrl+Enter or click button to add',
       similarPlaceholder: 'Enter similar question and click plus icon to add',
       negativePlaceholder: 'Enter negative example and click plus icon to add',
