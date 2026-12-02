@@ -121,6 +121,14 @@ opt := &asynq.RedisClientOpt{
 
 Worker 控制每个服务实例允许同时执行多少任务；模型配额控制跨副本的并发、RPM 与 TPM；DocReader、向量库、数据库和对象存储另有容量上限。模型限流等待已很高时，增加 worker 只会增加等待者。应结合最老任务等待时间、活跃实例总容量、worker 利用率和下游资源判断：下游有余量且积压持续增长时再增加相应池；DocReader 已满时降低 core 接纳量。
 
+### 定位批量入库中的摘要和标签积压 {#bulk-ingest-enrichment}
+
+批量上传后，文件解析、分块和主要索引先执行，摘要与自动标签随后作为增强任务处理。在 Redis 部署中，`document:process` 由 `core` 池处理，摘要与自动标签共享 `summary` 队列，由 `enrichment` 和 `shared` 池处理。界面处于收尾阶段时，打开文档的处理轨迹，先确认主要索引阶段是否完成，再看哪个后续任务仍在等待。管理员可以在运行时队列中对照 `default` 和 `summary` 的积压与最老任务等待时间。
+
+若批次只需要检索原文，可以在上传的处理配置中设置 `summary_enabled=false`。该选项只跳过本次导入的摘要，解析和索引照常执行。自动标签由文档知识库的 `auto_tag_config.enabled` 控制，可在导入前按需关闭，或用 `skip_if_tagged` 跳过已有标签的文档。摘要开关与自动标签开关分开生效。 [上传处理配置与知识库设置](../04-api/02-api-knowledge.md)
+
+若先失败的是 `document:process`，从失败轨迹排查解析器或索引错误。若 `summary` 队列持续积压，再核对摘要模型的并发与配额，按上面的容量估算调整 `enrichment` 池。
+
 ### Worker Pool 架构图 {#_4-2-worker-pool-架构图}
 
 ```mermaid
