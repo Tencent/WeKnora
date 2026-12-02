@@ -867,7 +867,7 @@ import {
 import { previewShellCommand } from '@/utils/shellExecResult';
 import { showLiveShellOutput } from '@/utils/shellProgress';
 import type { DisplayType } from '@/types/tool-results';
-import { parseWikiToolReferences } from '@/utils/wikiToolReferences';
+import { parseWikiToolReferences, resolveWikiCitationKB } from '@/utils/wikiToolReferences';
 import {
   buildManualMarkdown,
   formatManualTitle,
@@ -2650,36 +2650,9 @@ const handleCitationActivate = (el: HTMLElement) => {
 };
 
 const getKbIdForWiki = (slug: string): string => {
-  if (route.params.kbId) return route.params.kbId as string;
-
-  // The backend ships `found_kbs` as a map<slug, string[]> — a single slug can
-  // legitimately resolve to more than one KB when multiple wiki KBs are in
-  // scope. For navigation we just pick the first one; cross-KB disambiguation
-  // (if ever needed) can layer on top. We also defensively handle the legacy
-  // string shape in case older tool outputs are still cached in a session.
-  const pickKbId = (v: unknown): string => {
-    if (!v) return '';
-    if (typeof v === 'string') return v;
-    if (Array.isArray(v)) {
-      for (const item of v) {
-        if (typeof item === 'string' && item) return item;
-      }
-    }
-    return '';
-  };
-
-  // Try to extract from agent event stream (retrieval pipeline). Walk
-  // backwards so we prefer the most recent tool call's mapping.
-  if (props.session?.agentEventStream) {
-    for (let i = props.session.agentEventStream.length - 1; i >= 0; i--) {
-      const event = props.session.agentEventStream[i];
-      const foundKbs = event?.tool_data?.found_kbs;
-      if (event.type === 'tool_call' && foundKbs) {
-        const hit = pickKbId(foundKbs[slug]);
-        if (hit) return hit;
-      }
-    }
-  }
+  const routeKbId = typeof route.params.kbId === 'string' ? route.params.kbId : '';
+  const sourceKbId = resolveWikiCitationKB(slug, props.session?.agentEventStream, routeKbId);
+  if (sourceKbId) return sourceKbId;
 
   // Fallbacks
   const selectedKbs = settingsStore.getSelectedKnowledgeBases();
