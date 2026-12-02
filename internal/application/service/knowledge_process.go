@@ -4690,8 +4690,16 @@ func (s *knowledgeService) convert(
 			return result, taskErr
 		}
 		defer fileReader.Close()
-		contentBytes, err := io.ReadAll(fileReader)
+		var contentBytes []byte
+		if grpcReader, ok := reader.(*docparser.GRPCDocumentReader); ok {
+			contentBytes, err = grpcReader.ReadStoredFileContent(fileReader)
+		} else {
+			contentBytes, err = io.ReadAll(fileReader)
+		}
 		if err != nil {
+			if errors.Is(err, docparser.ErrStoredFileTooLarge) {
+				return nil, s.settleOversizedStoredFile(ctx, knowledge, err)
+			}
 			result, taskErr := s.failKnowledge(ctx, knowledge, isLastRetry, "failed to read file: %v", err)
 			s.failStageWithRetry(ctx, knowledge.ID, types.StageDocReader,
 				werrors.ErrCodeDocReaderParseFailed, "failed to read file", err, taskErr != nil)
@@ -4756,6 +4764,29 @@ func (s *knowledgeService) convert(
 	}
 	s.endStage(ctx, knowledge.ID, types.StageDocReader, docOutput)
 	return result, nil
+}
+
+func (s *knowledgeService) settleOversizedStoredFile(
+	ctx context.Context, knowledge *types.Knowledge, cause error,
+) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if s.currentAttemptSuperseded(ctx, knowledge.ID) {
+		return nil
+	}
+	message := cause.Error()
+	changed, err := s.repo.FailProcessingSource(ctx, knowledge.TenantID, knowledge.ID, knowledge.FilePath, message)
+	if err != nil {
+		s.failStageRetryable(ctx, knowledge.ID, types.StageDocReader, werrors.ErrCodeDocReaderParseFailed, message, err)
+		return fmt.Errorf("persist oversized document failure: %w", err)
+	}
+	if !changed {
+		s.skipStage(ctx, knowledge.ID, types.StageDocReader, "stored document or parse status changed")
+		return nil
+	}
+	s.failStage(ctx, knowledge.ID, types.StageDocReader, werrors.ErrCodeDocReaderParseFailed, message, cause)
+	return nil
 }
 
 // callDocReaderWithTimeout wraps the DocReader RPC in a child context whose
