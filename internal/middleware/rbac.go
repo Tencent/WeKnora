@@ -123,12 +123,31 @@ func RequireRole(min types.TenantRole, cfg *config.Config) gin.HandlerFunc {
 func RequireRoleOrSystemAdmin(min types.TenantRole, cfg *config.Config) gin.HandlerFunc {
 	requireRole := RequireRole(min, cfg)
 	return func(c *gin.Context) {
-		if types.IsSystemAdminFromContext(c.Request.Context()) {
+		ctx := c.Request.Context()
+		if types.IsSystemAdminFromContext(ctx) {
+			if !satisfiesWorkspaceRole(ctx, min, cfg) {
+				c.Request = c.Request.WithContext(
+					context.WithValue(ctx, types.SystemAdminBuiltinOnlyContextKey, true),
+				)
+			}
 			c.Next()
 			return
 		}
 		requireRole(c)
 	}
+}
+
+func satisfiesWorkspaceRole(ctx context.Context, min types.TenantRole, cfg *config.Config) bool {
+	if _, ok := types.TenantAPIKeyScopeFromContext(ctx); ok {
+		return true
+	}
+	if types.CallerFromContext(ctx).Role.HasPermission(min) {
+		return true
+	}
+	if IsCrossTenantSuperuser(ctx, cfg) {
+		return true
+	}
+	return !rbacEnforcementEnabled(cfg)
 }
 
 // RequireSystemAdmin returns a gin middleware that aborts the request with

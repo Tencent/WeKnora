@@ -88,6 +88,7 @@ func NewRemoteAPIVLM(config *Config) (*RemoteAPIVLM, error) {
 
 	client, err := chat.NewRemoteChat(&chat.ChatConfig{
 		Source:        types.ModelSourceRemote,
+		ModelType:     types.ModelTypeVLLM,
 		BaseURL:       config.BaseURL,
 		ModelName:     config.ModelName,
 		APIKey:        config.APIKey,

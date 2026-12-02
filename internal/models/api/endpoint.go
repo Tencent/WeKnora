@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -61,8 +62,43 @@ type Endpoint struct {
 	// the protocol's own reserved headers.
 	Auth    AuthFunc
 	Headers map[string]string
+	// DeploymentSecretOrigin, when non-empty, pins deployment-injected
+	// credentials (DefaultAPIKey when DeploymentAuth is true, and header names
+	// in DeploymentHeaderKeys) to this URL origin. newPost re-checks the final
+	// parsed request URL immediately before attaching auth/headers so protocol
+	// path overrides or URL builders cannot redirect deployment secrets
+	// off-origin.
+	DeploymentSecretOrigin string
+	DeploymentAuth         bool
+	DeploymentHeaderKeys   map[string]bool
 	// Client is the HTTP client; nil uses the shared SSRF-safe client.
 	Client *http.Client
+}
+
+// SameURLOrigin reports whether two HTTP(S) URLs share the same scheme,
+// lowercase host, and effective port.
+func SameURLOrigin(a, b string) bool {
+	ua, errA := url.Parse(strings.TrimSpace(a))
+	ub, errB := url.Parse(strings.TrimSpace(b))
+	if errA != nil || errB != nil {
+		return false
+	}
+	schemeA, schemeB := strings.ToLower(ua.Scheme), strings.ToLower(ub.Scheme)
+	hostA, hostB := strings.ToLower(ua.Hostname()), strings.ToLower(ub.Hostname())
+	if (schemeA != "http" && schemeA != "https") || schemeA != schemeB || hostA == "" || hostA != hostB {
+		return false
+	}
+	return effectivePort(schemeA, ua.Port()) == effectivePort(schemeB, ub.Port())
+}
+
+func effectivePort(scheme, port string) string {
+	if port != "" {
+		return port
+	}
+	if scheme == "https" {
+		return "443"
+	}
+	return "80"
 }
 
 // Resolve builds the request URL from the endpoint description.
@@ -124,12 +160,23 @@ func (e Endpoint) newPost(ctx context.Context, url string, data []byte, contentT
 		return nil, fmt.Errorf("create request: %w", err)
 	}
 	req.Header.Set("Content-Type", contentType)
-	if e.Auth != nil {
+	originAllowed := e.DeploymentSecretOrigin == "" ||
+		SameURLOrigin(req.URL.String(), e.DeploymentSecretOrigin)
+	if e.Auth != nil && (!e.DeploymentAuth || originAllowed) {
 		e.Auth(req, data)
+	}
+	headers := e.Headers
+	if !originAllowed && len(e.DeploymentHeaderKeys) > 0 {
+		headers = make(map[string]string, len(e.Headers))
+		for k, val := range e.Headers {
+			if !e.DeploymentHeaderKeys[k] {
+				headers[k] = val
+			}
+		}
 	}
 	// The helper skips reserved names so custom headers cannot clobber auth
 	// or content negotiation.
-	secutils.ApplyCustomHeaders(req, e.Headers)
+	secutils.ApplyCustomHeaders(req, headers)
 	// Identity belongs to this call, not the shared model configuration or
 	// a per-request UUID. Derived contexts retain it across turns and retries.
 	req.Header.Set("User-Agent", "WeKnora")
