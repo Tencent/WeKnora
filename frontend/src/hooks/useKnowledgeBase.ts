@@ -11,6 +11,12 @@ import { knowledgeStore } from "@/stores/knowledge";
 import { useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 
+function savedBrowserClipTitle(document: { channel?: string; title?: string; file_name?: string }): string {
+  if (document.channel !== 'browser_extension') return '';
+  const title = document.title?.trim() || '';
+  return title === document.file_name?.trim() ? '' : title;
+}
+
 export default function (knowledgeBaseId?: string) {
   const usemenuStore = knowledgeStore();
   const route = useRoute();
@@ -19,6 +25,7 @@ export default function (knowledgeBaseId?: string) {
   let moreIndex = ref(-1);
   const details = reactive({
     title: "",
+    display_title: "",
     time: "",
     md: [] as any[],
     id: "",
@@ -60,7 +67,7 @@ export default function (knowledgeBaseId?: string) {
     const cardList_ = data.map((item: any) => {
       const rawName = item.file_name || item.title || item.source || t('knowledgeBase.untitledDocument')
       const dotIndex = rawName.lastIndexOf('.')
-      const displayName = dotIndex > 0 ? rawName.substring(0, dotIndex) : rawName
+      const displayName = savedBrowserClipTitle(item) || (dotIndex > 0 ? rawName.substring(0, dotIndex) : rawName)
       const fileTypeSource = item.file_type || (item.type === 'manual' ? 'MANUAL' : '')
       return {
         ...item,
@@ -97,6 +104,7 @@ export default function (knowledgeBaseId?: string) {
     chunkRequestGeneration++;
     Object.assign(details, {
       title: "",
+      display_title: "",
       time: "",
       md: [],
       id: "",
@@ -120,6 +128,7 @@ export default function (knowledgeBaseId?: string) {
           const { data } = result;
           Object.assign(details, {
             title: data.file_name || data.title || data.source || t('knowledgeBase.untitledDocument'),
+            display_title: savedBrowserClipTitle(data),
             time: formatStringDate(new Date(data.updated_at)),
             id: data.id,
             type: data.type || 'file',
