@@ -1,10 +1,14 @@
 # 模型配置、表格分块与共享 Wiki 文件复核
 
-本批重新完整运行提交/patch-id/测试/迁移/配置台账，冻结对照 main `660219f3052ef049117d30429162e6e9a8cfc917` 和四个已固定 tag。随后按实际源码检查 7 个因 #370 变动失效的 Wiki 记录，并新增 5 项人工复核。不能将该冻结快照称为后续 main 的最新源码验收。
+本批重新完整运行提交/patch-id/测试/迁移/配置台账，冻结对照 main `660219f3052ef049117d30429162e6e9a8cfc917` 和四个已固定 tag。随后按实际源码检查 7 个因 #370 变动失效的 Wiki 记录，并新增 6 项人工复核。不能将该冻结快照称为后续 main 的最新源码验收。
 
 ## 精确计数
 
-共 1242 个非 merge 提交，58 REVIEWED、0 STALE、1184 PENDING。新增模型三项本来属于 ANCESTRY，本次才人工检查；它们不减少原 853 项队列。新增表格分块两项属于原 UNRESOLVED，故原队列从 800 降至 **798**，不是 795。祖先或 patch-id 仍只是补丁存在证据，人工状态单独计数。
+共 1242 个非 merge 提交，59 REVIEWED、0 STALE、1183 PENDING。新增模型三项本来属于 ANCESTRY，本次才人工检查；它们不减少原 853 项队列。新增表格分块两项及 Markdown 围栏一项属于原 UNRESOLVED，故原队列从 800 降至 **797**，不是 794。祖先或 patch-id 仍只是补丁存在证据，人工状态单独计数。
+
+新增 [#3952](https://github.com/Tencent/WeKnora/pull/3952) / `2a02807a618a18196ebc1ddbe9888fb742b24117`：MERGE（候选可复用，尚未合入）；四个最终源码/测试文件无后续变化，原 main 实际三组行为 FAIL，候选完整分块及定位器 PASS，已提交本地 [#378](https://github.com/suoak/WeKnora/pull/378)。证据 `evidence/markdown-fence-review-660219f3.json`；顶层围栏修复不等于完整 CommonMark 解析，真实文档和部署 NOT_RUN。
+
+增量复核可使用 `python scripts/ops/audit_upstream_v091.py --semantic-only --baseline-ref 660219f3052ef049117d30429162e6e9a8cfc917` 精确复跑冻结快照。默认仍核查 origin/main；固定基线必须与台账完全一致，否则拒绝刷新，不修改远端跟踪引用来绕过检查。
 
 ## 本批新增结论
 

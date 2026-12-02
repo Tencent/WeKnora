@@ -1,0 +1,26 @@
+{
+  "baseline": "660219f3052ef049117d30429162e6e9a8cfc917",
+  "candidate_base": "ae7e81a67cab579b319d2c6e983e14d2d0defcf1",
+  "candidate_head": "4252f5a3aee30bf9f68b86b7c195aa259c58b872",
+  "local_pr": 378,
+  "baseline_result": "FAIL",
+  "baseline_seconds": 1.711,
+  "baseline_failed_tests": [
+    "TestHeadingScansRespectFences",
+    "TestHeadingScansRejectInvalidFenceOpeners",
+    "TestSplitByHeadings_FencedSubHeadingContext"
+  ],
+  "candidate_chunker": {
+    "result": "PASS",
+    "seconds": 1.74
+  },
+  "candidate_source_locator": {
+    "result": "PASS",
+    "seconds": 1.883
+  },
+  "initial_candidate_command": "FAIL_SETUP: nonexistent internal/utils/sourceloc; corrected to internal/sourceloc",
+  "cloud_ci": "PENDING",
+  "business_acceptance": "NOT_RUN",
+  "deployment": "NOT_RUN",
+  "production": "NOT_RUN"
+}

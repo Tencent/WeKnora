@@ -6,7 +6,8 @@
 - #374 最终 head `21b2b5aba61eca2af31d8c44d3a43a9b850580a4`，25 项检查 SUCCESS、3 项 SKIPPED，无失败或未完成检查；合入 `ae7e81a67cab579b319d2c6e983e14d2d0defcf1`。含真实隔离 PostgreSQL、race、来源证明、物理模型调用审计、权限及前端检查。文档状态页和选定任务有界启动已开发合入，尚未部署。
 - #375 不可变 JSONL 数据集版本库、导入导出校验及现有引擎接入已开发；候选合并 #374 后正在重跑适用 CI。原 SQLite 迁移元数据/断言失败已修复，失败记录仍保留。评测任务持久化、多模式运行及评测中心 UI 尚未完成。
 - #376 表格父子块源位置和转义 pipe 修复已开发。冻结 main 的相同 5 项行为测试 FAIL，候选 PASS；完整 chunker/定位器本机回归及云端 before/after race PASS。组合 main 后再次验证，尚未合入或部署；不以回归代替业务保真验收。
-- 源码矩阵冻结 `660219f3`：58 REVIEWED、0 STALE；原 853 项队列完成 55 项，剩余 **798**，另人工复核 3 项祖先提交。七项共享 Wiki 文件的历史复核已按实际差异重验。详细源码和测试证据见 [50](50-model-and-parser-source-review.md)。
+- #378 Markdown 围栏章节误识别修复已开发，复用上游 #3952 完整最终实现；冻结基线三组行为 FAIL，候选完整 chunker/定位器 PASS（1.740s / 1.883s）。独立云端 CI 正在验证；一次 Go 模块代理 HTTP/2 下载失败正在原 head 重跑，未标记通过。部署与真实业务验收 NOT_RUN。
+- 源码矩阵冻结 `660219f3`：59 REVIEWED、0 STALE；原 853 项队列完成 56 项，剩余 **797**，另人工复核 3 项祖先提交。七项共享 Wiki 文件的历史复核已按实际差异重验。详细源码和测试证据见 [50](50-model-and-parser-source-review.md)。
 - #370 的 20% 行身份容忍、同身份行合并和其他列数值变化仍有缺口；[52](52-strict-wiki-table-policy.md) 是后续严格保护设计，NOT_IMPLEMENTED，不能宣称完整表格保真。
 - 测试机只读复核：主 MySQL active、3306 可达、KnowHub 页面 HTTP 200；备份目录 force-recovery 进程仍存在。没有操作 MySQL 数据/备份、追加构建或切换服务。新 main 统一部署、真实业务 A/B、真实客户端验收及生产发布继续 **NOT_RUN**。
 

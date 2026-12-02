@@ -1784,6 +1784,41 @@
       ],
       "local_pr": 376,
       "local_candidate_sha": "e5f81320b55162b0f82cde921f3e700c0de6dcb3"
+    },
+    "2a02807a618a18196ebc1ddbe9888fb742b24117": {
+      "decision": "MERGE",
+      "reviewed_local_sha": "660219f3052ef049117d30429162e6e9a8cfc917",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "domain": "parsing",
+      "upstream_prs": [
+        3952
+      ],
+      "local_blobs": {
+        "internal/infrastructure/chunker/heading_splitter.go": "fc685491047ecb6e9401c99bdf6f2d015a6c7278",
+        "internal/infrastructure/chunker/profiler.go": "40aa4c5b5a4d2316185dfdbb1e8410631799c7f7"
+      },
+      "upstream_final_blobs": {
+        "internal/infrastructure/chunker/fenced_code.go": "439077bb95f9c8d2e24380891a48e8a5012380a1",
+        "internal/infrastructure/chunker/fenced_code_test.go": "24f1a77d16c4d15ef31a2713208cc489195d3740",
+        "internal/infrastructure/chunker/heading_splitter.go": "a6d09f1356d383dddb5f6670b91a386c75a69247",
+        "internal/infrastructure/chunker/profiler.go": "950f2199a7c1e46fd1d5de29e8e65952e4c8757c"
+      },
+      "reviewed_upstream_paths": [
+        "internal/infrastructure/chunker/fenced_code.go",
+        "internal/infrastructure/chunker/fenced_code_test.go",
+        "internal/infrastructure/chunker/heading_splitter.go",
+        "internal/infrastructure/chunker/profiler.go"
+      ],
+      "evidence_document": "50-model-and-parser-source-review.md",
+      "difference": "Native heading/profiler scans toggle only a three-backtick prefix and misread tilde, long, malformed and unclosed fences. Candidate #378 reuses the final shared fence state in four scanners without dropping source text or changing original offsets.",
+      "dependency_review": "Read all four complete upstream files and final behavioral tests, native scanner callers and source-context propagation. No same-path successors from this commit through v0.9.1. Exact local blobs at frozen 660 remain unchanged at candidate base ae7. PR #3952 independently verified through commit-to-pulls API. Independent of table parent offsets, zero overlap and token budget changes.",
+      "risk": "Top-level Markdown fences only; list and quote containers are not a complete CommonMark implementation. Historical documents require targeted reparsing after release, never full-store rebuild. Live enterprise source and MCP acceptance, deployment and production not run.",
+      "validation": "BASELINE_3_TOP_LEVEL_FAIL_1_711S;CANDIDATE_COMPLETE_CHUNKER_PASS_1_740S;SOURCELOC_PASS_1_883S;CI_PENDING;BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation_evidence": [
+        "evidence/markdown-fence-review-660219f3.json"
+      ],
+      "local_pr": 378,
+      "local_candidate_sha": "4252f5a3aee30bf9f68b86b7c195aa259c58b872"
     }
   }
 }
