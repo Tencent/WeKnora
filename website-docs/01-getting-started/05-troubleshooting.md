@@ -15,6 +15,7 @@ docker compose logs --tail=200 postgres redis
 
 | 现象 | 检查顺序与说明 |
 | --- | --- |
+| Web 控制台空白 | 核对客户端浏览器内核和版本，再检查前端资源与 API 请求。见[Web 控制台浏览器兼容性](#web-console-browsers) |
 | 上传失败、解析一直处理中 | 文档详情的失败原因与解析追踪 → 解析引擎连通性 → 后台任务队列；见[文档解析](../03-features/03-document-parsing.md)和[异步任务](../02-architecture/05-async-tasks.md) |
 | 图片能在本机显示，其他设备打不开 | 检查返回地址是否包含 `localhost`、容器服务名或不可访问的对象存储地址；第三方客户端收到 `resource://` 时按[文件访问](../03-features/21-file-access.md)解析，不能直接作为图片 URL |
 | 保存配置后又恢复旧值 | 检查代理/浏览器缓存是否改写响应、是否连到了其他环境或切换了空间；内置模型另查 YAML 启动同步；见[模型管理](../03-features/06-models.md) |
@@ -32,6 +33,27 @@ docker compose logs --tail=200 postgres redis
 | 本机浏览器已配对但没有执行网页任务 | 智能推理输入框需要开启本机浏览器；暂停的任务需显式继续，见[本机浏览器](../05-clients/09-local-browser.md) |
 | 嵌入页面加载失败或返回 403 | 白名单填写实际宿主 Origin；检查 CSP、反向代理和安全模式 exchange 的 Origin，见[嵌入渠道](../03-features/13-embed-channel.md) |
 | 飞书应用测试成功但加载不到文件夹 | 连接测试只验证应用身份，文件夹还需授权；见[飞书云盘接入](../03-features/24-feishu-drive.md) |
+
+## Web 控制台浏览器兼容性 {#web-console-browsers}
+
+建议用近期稳定版 Chrome、Edge、Firefox 或 Safari 访问。当前前端生产包采用 [Vite 7 的默认构建目标](https://github.com/vitejs/vite/blob/v7.3.6/docs/guide/build.md#browser-compatibility)，JavaScript 语法目标如下：
+
+| 浏览器 | JavaScript 构建目标 |
+| --- | --- |
+| Chrome | 107 及以上 |
+| Edge | 107 及以上 |
+| Firefox | 104 及以上 |
+| Safari | 16 及以上 |
+
+这些版本是构建基线，具体功能还取决于浏览器提供的 API 和站点权限。例如，语音输入需要浏览器支持录音，并在 HTTPS 等安全上下文中授予麦克风权限。BrowserSkill 扩展有独立的 [Chrome / Edge 与 Chromium 版本要求](../05-clients/09-local-browser.md)。
+
+对于麒麟自带浏览器、奇安信等浏览器，先查看实际内核及版本。双内核浏览器可切换到 Chromium 模式后再验证。兼容性需以具体浏览器版本和客户端系统的实测为准，服务端运行在 ARM64 并不能判定浏览器的能力。
+
+遇到空白页时，在同一台客户端电脑上用较新的浏览器打开同一个地址，并在开发者工具中查看：
+
+1. 如果 HTML 能打开，但 JavaScript 模块返回 404、收到 HTML 或出现 MIME 类型错误，检查反向代理路径与升级后缓存的入口文件，确认入口引用的静态资源与已部署版本一致。
+2. 如果资源加载成功，但控制台出现语法错误或缺少浏览器 API，记录浏览器及内核版本，并用较新版本复测。
+3. 如果模块已加载，但 `/api/` 请求失败，检查前端到后端的代理和服务状态。提交 Issue 时附客户端系统、浏览器及内核版本、WeKnora 版本、第一条控制台错误和失败请求的状态码。
 
 ## 数据库迁移失败 {#database-migrations}
 
