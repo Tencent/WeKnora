@@ -350,6 +350,7 @@ func (c *Client) KnowledgeQAStream(
 	scanner.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
 	var dataBuffer string
 	var eventType string
+	var streamErrors sseErrorState
 	messageCount := 0
 
 	for scanner.Scan() {
@@ -375,8 +376,9 @@ func (c *Client) KnowledgeQAStream(
 					debugLogger.Debug("sse_callback_failed", "error", err)
 					return err
 				}
-				if streamResponse.ResponseType == ResponseTypeError && streamResponse.Done {
-					return NewSSEStreamError(streamResponse.Content)
+				if err := streamErrors.onEvent(string(streamResponse.ResponseType), streamResponse.Done,
+					streamResponse.Content, streamResponse.Data); err != nil {
+					return err
 				}
 			}
 			dataBuffer = ""
@@ -405,7 +407,7 @@ func (c *Client) KnowledgeQAStream(
 		return err
 	}
 	debugLogger.Debug("knowledge_qa_stream_completed", "message_count", messageCount)
-	return nil
+	return streamErrors.pending
 }
 
 // ContinueStream continues to receive an active stream for a session.
@@ -444,6 +446,7 @@ func (c *Client) ContinueStream(
 	scanner.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
 	var dataBuffer string
 	var eventType string
+	var streamErrors sseErrorState
 
 	for scanner.Scan() {
 		line := scanner.Text()
@@ -460,8 +463,9 @@ func (c *Client) ContinueStream(
 				if err := callback(&streamResponse); err != nil {
 					return err
 				}
-				if streamResponse.ResponseType == ResponseTypeError && streamResponse.Done {
-					return NewSSEStreamError(streamResponse.Content)
+				if err := streamErrors.onEvent(string(streamResponse.ResponseType), streamResponse.Done,
+					streamResponse.Content, streamResponse.Data); err != nil {
+					return err
 				}
 			}
 			dataBuffer = ""
@@ -485,7 +489,10 @@ func (c *Client) ContinueStream(
 		return fmt.Errorf("failed to read SSE stream: %w", err)
 	}
 
-	return incompleteSSEDataError(dataBuffer)
+	if err := incompleteSSEDataError(dataBuffer); err != nil {
+		return err
+	}
+	return streamErrors.pending
 }
 
 // StopSession stops the generation for a specific assistant message under a session.
