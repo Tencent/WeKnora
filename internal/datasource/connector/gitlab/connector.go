@@ -484,10 +484,10 @@ func isSupportedFile(file string) bool {
 // knowledge import pipeline can process. This is intentionally connector-local:
 // GitLab exposes arbitrary repository blobs, unlike document-centric sources.
 var gitLabSupportedFileExtensions = map[string]struct{}{
-	".pdf": {}, ".txt": {}, ".docx": {}, ".doc": {}, ".epub": {},
+	".pdf": {}, ".txt": {}, ".docx": {}, ".doc": {}, ".wps": {}, ".epub": {},
 	".html": {}, ".htm": {}, ".mhtml": {}, ".md": {}, ".markdown": {}, ".mdx": {},
 	".png": {}, ".jpg": {}, ".jpeg": {}, ".gif": {},
-	".csv": {}, ".xlsx": {}, ".xls": {}, ".pptx": {}, ".ppt": {}, ".json": {},
+	".csv": {}, ".xlsx": {}, ".xls": {}, ".et": {}, ".pptx": {}, ".ppt": {}, ".dps": {}, ".json": {},
 	".mp3": {}, ".wav": {}, ".m4a": {}, ".flac": {}, ".ogg": {},
 }
 

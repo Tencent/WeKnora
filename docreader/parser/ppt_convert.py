@@ -25,12 +25,12 @@ def is_zip_openxml(content: bytes) -> bool:
 
 
 def needs_ppt_to_pptx_conversion(content: bytes, file_type: str | None) -> bool:
-    """True when content is legacy .ppt (OLE), not modern .pptx (ZIP)."""
+    """True when content is legacy .ppt / Kingsoft .dps (OLE), not modern .pptx (ZIP)."""
     ext = (file_type or "").lstrip(".").lower()
-    if ext == "pptx" or is_zip_openxml(content):
+    if is_zip_openxml(content):
         return False
-    if ext == "ppt" or is_ole_compound(content):
-        return is_ole_compound(content) or ext == "ppt"
+    if ext in ("ppt", "dps") or is_ole_compound(content):
+        return is_ole_compound(content) or ext in ("ppt", "dps")
     return False
 
 
@@ -104,13 +104,15 @@ def normalize_ppt_bytes(content: bytes, file_type: str | None) -> tuple[bytes, s
         dotted = f".{ext}" if ext else ".pptx"
         return content, dotted
 
-    suffix = ".ppt" if ext in ("", "ppt") else f".{ext}"
-    converted = convert_ppt_to_pptx_bytes(content, suffix=suffix)
+    # Conversion is only reached for legacy content (or a declared .ppt/.dps).
+    # A mislabeled .pptx input must not share the converter's output filename.
+    legacy_suffix = ".dps" if ext == "dps" else ".ppt"
+    converted = convert_ppt_to_pptx_bytes(content, suffix=legacy_suffix)
     if converted:
         return converted, ".pptx"
 
     raise ValueError(
-        "Legacy PowerPoint (.ppt) is not supported by MarkItDown directly; "
+        "Legacy PowerPoint (.ppt/.dps) is not supported by MarkItDown directly; "
         "LibreOffice is required to convert it to .pptx. Install LibreOffice "
         "(soffice) in the docreader environment or upload .pptx instead."
     )
