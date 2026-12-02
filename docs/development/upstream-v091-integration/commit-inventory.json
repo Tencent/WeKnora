@@ -20,8 +20,8 @@
     "PATCH_ID": 2
   },
   "semantic_counts": {
-    "PENDING": 1241,
-    "REVIEWED": 1
+    "PENDING": 1222,
+    "REVIEWED": 20
   },
   "notice": "Exhaustive commit inventory is not completed semantic feature review.",
   "path_fix_chains": {
@@ -52179,8 +52179,8 @@
       "patch_id": "0bf65a91c87007dd528b3bc4701036ebf38e3927",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "decision": "ALREADY_PRESENT",
+      "semantic_review": "REVIEWED",
       "paths": [
         "docreader/parser/mhtml_parser.py",
         "docreader/tests/test_html_parser.py",
@@ -52200,13 +52200,41 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Reviewed complete final implementation and registry/pipeline call sites. DOCX is a fallback after Markitdown; alternate parser engines can bypass it. Existing Office/IRM guards and row-aware XLSX routing remain independent. Same-path successor fixes are evaluated together, not cherry-picked repeatedly.",
+      "risk": "Source-level presence does not prove every parser engine or production document uses this path. Real source-position, native parser, web and historical-document acceptance remain NOT_RUN. No migration or reparse.",
+      "validation": "LOCAL_PASS;CI_NOT_RUN;DEPLOY_NOT_RUN",
       "same_path_chain": [
         "docreader/parser/mhtml_parser.py",
         "docreader/tests/test_html_parser.py"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "ALREADY_PRESENT",
+        "reviewed_local_sha": "78f7e2ccb1e29238295d4d48ce48ce2e1468dbfd",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "local_blobs": {
+          "docreader/parser/mhtml_parser.py": "965b52796d6810ef32c5a50baa2ee3f39b4efc8e",
+          "docreader/parser/registry.py": "3d09e505f4c51dc265e0b350f3c96f22c62053db",
+          "docreader/parser/chain_parser.py": "499c3627e785145f27b8db903d3ef004c5915769"
+        },
+        "upstream_final_blobs": {
+          "docreader/parser/mhtml_parser.py": "965b52796d6810ef32c5a50baa2ee3f39b4efc8e"
+        },
+        "reviewed_upstream_paths": [
+          "docreader/parser/mhtml_parser.py",
+          "docreader/tests/test_html_parser.py",
+          "docreader/tests/test_mhtml_parser.py"
+        ],
+        "evidence_document": "13-parser-semantic-review.md",
+        "difference": "Final v0.9.1 implementation blobs are identical after merged local PR #329. Tests/call sites also inspected; the DOCX and whitespace test gaps are restored in the audit branch, retaining local loader isolation.",
+        "dependency_review": "Reviewed complete final implementation and registry/pipeline call sites. DOCX is a fallback after Markitdown; alternate parser engines can bypass it. Existing Office/IRM guards and row-aware XLSX routing remain independent. Same-path successor fixes are evaluated together, not cherry-picked repeatedly.",
+        "risk": "Source-level presence does not prove every parser engine or production document uses this path. Real source-position, native parser, web and historical-document acceptance remain NOT_RUN. No migration or reparse.",
+        "validation": "LOCAL_PASS;CI_NOT_RUN;DEPLOY_NOT_RUN",
+        "validation_evidence": [
+          "evidence/parsers-parser-semantic-final.json",
+          "https://github.com/suoak/WeKnora/actions/runs/46778356548"
+        ]
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "336f84c3be4a4831c49b2708f98431dae2ab3312",
@@ -63441,8 +63469,8 @@
       "patch_id": "a4b5ea988a14387f09a6acb7bd19dc0ee41f6183",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "decision": "ALREADY_PRESENT",
+      "semantic_review": "REVIEWED",
       "paths": [
         "docreader/parser/markdown_parser.py",
         "docreader/parser/mhtml_parser.py",
@@ -63463,13 +63491,43 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Reviewed complete final implementation and registry/pipeline call sites. DOCX is a fallback after Markitdown; alternate parser engines can bypass it. Existing Office/IRM guards and row-aware XLSX routing remain independent. Same-path successor fixes are evaluated together, not cherry-picked repeatedly.",
+      "risk": "Source-level presence does not prove every parser engine or production document uses this path. Real source-position, native parser, web and historical-document acceptance remain NOT_RUN. No migration or reparse.",
+      "validation": "LOCAL_PASS;CI_NOT_RUN;DEPLOY_NOT_RUN",
       "same_path_chain": [
         "docreader/parser/markdown_parser.py",
         "docreader/parser/mhtml_parser.py"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "ALREADY_PRESENT",
+        "reviewed_local_sha": "78f7e2ccb1e29238295d4d48ce48ce2e1468dbfd",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "local_blobs": {
+          "docreader/parser/markdown_parser.py": "2df958c8ba6b20394fef8e2feedfae54c6a81c03",
+          "docreader/parser/mhtml_parser.py": "965b52796d6810ef32c5a50baa2ee3f39b4efc8e",
+          "docreader/parser/registry.py": "3d09e505f4c51dc265e0b350f3c96f22c62053db",
+          "docreader/parser/chain_parser.py": "499c3627e785145f27b8db903d3ef004c5915769"
+        },
+        "upstream_final_blobs": {
+          "docreader/parser/markdown_parser.py": "2df958c8ba6b20394fef8e2feedfae54c6a81c03",
+          "docreader/parser/mhtml_parser.py": "965b52796d6810ef32c5a50baa2ee3f39b4efc8e"
+        },
+        "reviewed_upstream_paths": [
+          "docreader/parser/markdown_parser.py",
+          "docreader/parser/mhtml_parser.py",
+          "docreader/tests/test_table_cell_pipes.py"
+        ],
+        "evidence_document": "13-parser-semantic-review.md",
+        "difference": "Final v0.9.1 implementation blobs are identical after merged local PR #329. Tests/call sites also inspected; the DOCX and whitespace test gaps are restored in the audit branch, retaining local loader isolation.",
+        "dependency_review": "Reviewed complete final implementation and registry/pipeline call sites. DOCX is a fallback after Markitdown; alternate parser engines can bypass it. Existing Office/IRM guards and row-aware XLSX routing remain independent. Same-path successor fixes are evaluated together, not cherry-picked repeatedly.",
+        "risk": "Source-level presence does not prove every parser engine or production document uses this path. Real source-position, native parser, web and historical-document acceptance remain NOT_RUN. No migration or reparse.",
+        "validation": "LOCAL_PASS;CI_NOT_RUN;DEPLOY_NOT_RUN",
+        "validation_evidence": [
+          "evidence/parsers-parser-semantic-final.json",
+          "https://github.com/suoak/WeKnora/actions/runs/46778356548"
+        ]
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "1fc00cdc08d8f08ebde2303d95a7b9115062e050",
@@ -64100,8 +64158,8 @@
       "patch_id": "3ad131b60c0c069d9623c5ebd6d94e0519fd59df",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "decision": "BETTER_LOCAL",
+      "semantic_review": "REVIEWED",
       "paths": [
         ".env.example",
         "docker-compose.yml",
@@ -64126,16 +64184,46 @@
         ".env.example",
         "docker-compose.yml"
       ],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Preserve auto/row-aware/legacy, long-row field contexts, PRESERVE_PARSER_CHUNKS, Office guards, per-upload nullable override and default-off percent display. XML read-only styles and full fallback must agree before merge filling; no neighbouring cell inference.",
+      "risk": "Default-off display is intentional. Existing historical indexes are not rewritten; row-hint guessing remains REJECT. Source-cell/business fidelity and selected historical reparses remain NOT_RUN.",
+      "validation": "LOCAL_PASS;MERGED_CI_PASS;DEPLOY_NOT_RUN",
       "same_path_chain": [
         ".env.example",
         "docker-compose.yml",
         "docreader/parser/excel_parser.py",
         "docreader/parser/xlsx_merge.py",
         "website-docs/03-features/03-document-parsing.md"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "BETTER_LOCAL",
+        "reviewed_local_sha": "78f7e2ccb1e29238295d4d48ce48ce2e1468dbfd",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "local_blobs": {
+          "docreader/parser/excel_parser.py": "7ce9ad48a8377ae30cbe1e012c0a05b2a3009bde",
+          "docreader/parser/xlsx_percent.py": "a145e33f1a225ddb811c9e3db57517f8522ce638",
+          "docreader/parser/xlsx_rows.py": "7ea4083425fe14259dde5ce701dc6927bb24d228",
+          "docreader/parser/xlsx_strings.py": "02ed66a27ad381a9f149441b2ba48991698dd3c2",
+          "docreader/parser/xlsx_merge.py": "60dfcc937d560e5321909396e90eb30bf392b3b2"
+        },
+        "reviewed_upstream_paths": [
+          ".env.example",
+          "docker-compose.yml",
+          "docreader/parser/excel_parser.py",
+          "docreader/parser/xlsx_merge.py",
+          "docreader/tests/test_xlsx_percent_format.py",
+          "website-docs/03-features/03-document-parsing.md"
+        ],
+        "evidence_document": "13-parser-semantic-review.md",
+        "difference": "Merged PR #329 preserves text identifiers/NA with object dtype and restores blank masks for conservative row detection. Merged PR #336 adapts explicit percentage formats and decimal ties-away rounding into existing read-only/merged-cell and row-aware routes. Percentage renderer ASTs match v0.9.1 excluding docstrings. Unformatted same-row rate guessing is deliberately rejected.",
+        "dependency_review": "Preserve auto/row-aware/legacy, long-row field contexts, PRESERVE_PARSER_CHUNKS, Office guards, per-upload nullable override and default-off percent display. XML read-only styles and full fallback must agree before merge filling; no neighbouring cell inference.",
+        "risk": "Default-off display is intentional. Existing historical indexes are not rewritten; row-hint guessing remains REJECT. Source-cell/business fidelity and selected historical reparses remain NOT_RUN.",
+        "validation": "LOCAL_PASS;MERGED_CI_PASS;DEPLOY_NOT_RUN",
+        "validation_evidence": [
+          "evidence/parsers-parser-semantic-final.json",
+          "evidence/pr-336-acceptance.json"
+        ]
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "0aa1a517c86799ae16a23d9c5b4d8c6dab594f27",
@@ -73225,8 +73313,8 @@
       "patch_id": "84fef3feb0cb39e686b1077a42674cf2483cea31",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "decision": "ALREADY_PRESENT",
+      "semantic_review": "REVIEWED",
       "paths": [
         "docreader/parser/mhtml_parser.py",
         "docreader/tests/test_mhtml_root.py"
@@ -73244,12 +73332,39 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Reviewed complete final implementation and registry/pipeline call sites. DOCX is a fallback after Markitdown; alternate parser engines can bypass it. Existing Office/IRM guards and row-aware XLSX routing remain independent. Same-path successor fixes are evaluated together, not cherry-picked repeatedly.",
+      "risk": "Source-level presence does not prove every parser engine or production document uses this path. Real source-position, native parser, web and historical-document acceptance remain NOT_RUN. No migration or reparse.",
+      "validation": "LOCAL_PASS;CI_NOT_RUN;DEPLOY_NOT_RUN",
       "same_path_chain": [
         "docreader/parser/mhtml_parser.py"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "ALREADY_PRESENT",
+        "reviewed_local_sha": "78f7e2ccb1e29238295d4d48ce48ce2e1468dbfd",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "local_blobs": {
+          "docreader/parser/mhtml_parser.py": "965b52796d6810ef32c5a50baa2ee3f39b4efc8e",
+          "docreader/parser/registry.py": "3d09e505f4c51dc265e0b350f3c96f22c62053db",
+          "docreader/parser/chain_parser.py": "499c3627e785145f27b8db903d3ef004c5915769"
+        },
+        "upstream_final_blobs": {
+          "docreader/parser/mhtml_parser.py": "965b52796d6810ef32c5a50baa2ee3f39b4efc8e"
+        },
+        "reviewed_upstream_paths": [
+          "docreader/parser/mhtml_parser.py",
+          "docreader/tests/test_mhtml_root.py"
+        ],
+        "evidence_document": "13-parser-semantic-review.md",
+        "difference": "Final v0.9.1 implementation blobs are identical after merged local PR #329. Tests/call sites also inspected; the DOCX and whitespace test gaps are restored in the audit branch, retaining local loader isolation.",
+        "dependency_review": "Reviewed complete final implementation and registry/pipeline call sites. DOCX is a fallback after Markitdown; alternate parser engines can bypass it. Existing Office/IRM guards and row-aware XLSX routing remain independent. Same-path successor fixes are evaluated together, not cherry-picked repeatedly.",
+        "risk": "Source-level presence does not prove every parser engine or production document uses this path. Real source-position, native parser, web and historical-document acceptance remain NOT_RUN. No migration or reparse.",
+        "validation": "LOCAL_PASS;CI_NOT_RUN;DEPLOY_NOT_RUN",
+        "validation_evidence": [
+          "evidence/parsers-parser-semantic-final.json",
+          "https://github.com/suoak/WeKnora/actions/runs/46778356548"
+        ]
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "ef23a1641b9aa0d53e55d85e52b6a068441f993d",
@@ -73262,8 +73377,8 @@
       "patch_id": "52da3fb916bc474785a3393a9e6e2f7839310e76",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "decision": "ALREADY_PRESENT",
+      "semantic_review": "REVIEWED",
       "paths": [
         "docreader/parser/markdown_parser.py",
         "docreader/tests/test_markdown_table_fences.py"
@@ -73281,12 +73396,39 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Reviewed complete final implementation and registry/pipeline call sites. DOCX is a fallback after Markitdown; alternate parser engines can bypass it. Existing Office/IRM guards and row-aware XLSX routing remain independent. Same-path successor fixes are evaluated together, not cherry-picked repeatedly.",
+      "risk": "Source-level presence does not prove every parser engine or production document uses this path. Real source-position, native parser, web and historical-document acceptance remain NOT_RUN. No migration or reparse.",
+      "validation": "LOCAL_PASS;CI_NOT_RUN;DEPLOY_NOT_RUN",
       "same_path_chain": [
         "docreader/parser/markdown_parser.py"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "ALREADY_PRESENT",
+        "reviewed_local_sha": "78f7e2ccb1e29238295d4d48ce48ce2e1468dbfd",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "local_blobs": {
+          "docreader/parser/markdown_parser.py": "2df958c8ba6b20394fef8e2feedfae54c6a81c03",
+          "docreader/parser/registry.py": "3d09e505f4c51dc265e0b350f3c96f22c62053db",
+          "docreader/parser/chain_parser.py": "499c3627e785145f27b8db903d3ef004c5915769"
+        },
+        "upstream_final_blobs": {
+          "docreader/parser/markdown_parser.py": "2df958c8ba6b20394fef8e2feedfae54c6a81c03"
+        },
+        "reviewed_upstream_paths": [
+          "docreader/parser/markdown_parser.py",
+          "docreader/tests/test_markdown_table_fences.py"
+        ],
+        "evidence_document": "13-parser-semantic-review.md",
+        "difference": "Final v0.9.1 implementation blobs are identical after merged local PR #329. Tests/call sites also inspected; the DOCX and whitespace test gaps are restored in the audit branch, retaining local loader isolation.",
+        "dependency_review": "Reviewed complete final implementation and registry/pipeline call sites. DOCX is a fallback after Markitdown; alternate parser engines can bypass it. Existing Office/IRM guards and row-aware XLSX routing remain independent. Same-path successor fixes are evaluated together, not cherry-picked repeatedly.",
+        "risk": "Source-level presence does not prove every parser engine or production document uses this path. Real source-position, native parser, web and historical-document acceptance remain NOT_RUN. No migration or reparse.",
+        "validation": "LOCAL_PASS;CI_NOT_RUN;DEPLOY_NOT_RUN",
+        "validation_evidence": [
+          "evidence/parsers-parser-semantic-final.json",
+          "https://github.com/suoak/WeKnora/actions/runs/46778356548"
+        ]
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "71c073ac015158e04c8216930b17f83ee3460ba5",
@@ -73508,8 +73650,8 @@
       "patch_id": "87952592d6a7fc22f480f9b877f7628b56e99a04",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "decision": "ALREADY_PRESENT",
+      "semantic_review": "REVIEWED",
       "paths": [
         "docreader/parser/docx_parser.py",
         "docreader/tests/test_docx_tables.py"
@@ -73526,13 +73668,41 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Reviewed complete final implementation and registry/pipeline call sites. DOCX is a fallback after Markitdown; alternate parser engines can bypass it. Existing Office/IRM guards and row-aware XLSX routing remain independent. Same-path successor fixes are evaluated together, not cherry-picked repeatedly.",
+      "risk": "Source-level presence does not prove every parser engine or production document uses this path. Real source-position, native parser, web and historical-document acceptance remain NOT_RUN. No migration or reparse.",
+      "validation": "LOCAL_PASS;CI_NOT_RUN;DEPLOY_NOT_RUN",
       "same_path_chain": [
         "docreader/parser/docx_parser.py",
         "docreader/tests/test_docx_tables.py"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "ALREADY_PRESENT",
+        "reviewed_local_sha": "78f7e2ccb1e29238295d4d48ce48ce2e1468dbfd",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "local_blobs": {
+          "docreader/parser/docx_parser.py": "463fc4fc538aa671120920b6d969f52c8591533e",
+          "docreader/parser/registry.py": "3d09e505f4c51dc265e0b350f3c96f22c62053db",
+          "docreader/parser/chain_parser.py": "499c3627e785145f27b8db903d3ef004c5915769",
+          "docreader/parser/docx2_parser.py": "872b3ef108227b849a7b25c16630514577c194bd"
+        },
+        "upstream_final_blobs": {
+          "docreader/parser/docx_parser.py": "463fc4fc538aa671120920b6d969f52c8591533e"
+        },
+        "reviewed_upstream_paths": [
+          "docreader/parser/docx_parser.py",
+          "docreader/tests/test_docx_tables.py"
+        ],
+        "evidence_document": "13-parser-semantic-review.md",
+        "difference": "Final v0.9.1 implementation blobs are identical after merged local PR #329. Tests/call sites also inspected; the DOCX and whitespace test gaps are restored in the audit branch, retaining local loader isolation.",
+        "dependency_review": "Reviewed complete final implementation and registry/pipeline call sites. DOCX is a fallback after Markitdown; alternate parser engines can bypass it. Existing Office/IRM guards and row-aware XLSX routing remain independent. Same-path successor fixes are evaluated together, not cherry-picked repeatedly.",
+        "risk": "Source-level presence does not prove every parser engine or production document uses this path. Real source-position, native parser, web and historical-document acceptance remain NOT_RUN. No migration or reparse.",
+        "validation": "LOCAL_PASS;CI_NOT_RUN;DEPLOY_NOT_RUN",
+        "validation_evidence": [
+          "evidence/parsers-parser-semantic-final.json",
+          "https://github.com/suoak/WeKnora/actions/runs/46778356548"
+        ]
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "dc881cb48bb0c7bd3a57f762e5875595c1d0d0e0",
@@ -73545,8 +73715,8 @@
       "patch_id": "c0adc50b946ea3da923d0152efe05ca011ce5361",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "decision": "ALREADY_PRESENT",
+      "semantic_review": "REVIEWED",
       "paths": [
         "docreader/parser/mhtml_parser.py",
         "docreader/tests/test_html_table_footer.py"
@@ -73564,12 +73734,39 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Reviewed complete final implementation and registry/pipeline call sites. DOCX is a fallback after Markitdown; alternate parser engines can bypass it. Existing Office/IRM guards and row-aware XLSX routing remain independent. Same-path successor fixes are evaluated together, not cherry-picked repeatedly.",
+      "risk": "Source-level presence does not prove every parser engine or production document uses this path. Real source-position, native parser, web and historical-document acceptance remain NOT_RUN. No migration or reparse.",
+      "validation": "LOCAL_PASS;CI_NOT_RUN;DEPLOY_NOT_RUN",
       "same_path_chain": [
         "docreader/parser/mhtml_parser.py"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "ALREADY_PRESENT",
+        "reviewed_local_sha": "78f7e2ccb1e29238295d4d48ce48ce2e1468dbfd",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "local_blobs": {
+          "docreader/parser/mhtml_parser.py": "965b52796d6810ef32c5a50baa2ee3f39b4efc8e",
+          "docreader/parser/registry.py": "3d09e505f4c51dc265e0b350f3c96f22c62053db",
+          "docreader/parser/chain_parser.py": "499c3627e785145f27b8db903d3ef004c5915769"
+        },
+        "upstream_final_blobs": {
+          "docreader/parser/mhtml_parser.py": "965b52796d6810ef32c5a50baa2ee3f39b4efc8e"
+        },
+        "reviewed_upstream_paths": [
+          "docreader/parser/mhtml_parser.py",
+          "docreader/tests/test_html_table_footer.py"
+        ],
+        "evidence_document": "13-parser-semantic-review.md",
+        "difference": "Final v0.9.1 implementation blobs are identical after merged local PR #329. Tests/call sites also inspected; the DOCX and whitespace test gaps are restored in the audit branch, retaining local loader isolation.",
+        "dependency_review": "Reviewed complete final implementation and registry/pipeline call sites. DOCX is a fallback after Markitdown; alternate parser engines can bypass it. Existing Office/IRM guards and row-aware XLSX routing remain independent. Same-path successor fixes are evaluated together, not cherry-picked repeatedly.",
+        "risk": "Source-level presence does not prove every parser engine or production document uses this path. Real source-position, native parser, web and historical-document acceptance remain NOT_RUN. No migration or reparse.",
+        "validation": "LOCAL_PASS;CI_NOT_RUN;DEPLOY_NOT_RUN",
+        "validation_evidence": [
+          "evidence/parsers-parser-semantic-final.json",
+          "https://github.com/suoak/WeKnora/actions/runs/46778356548"
+        ]
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "48788693b6efc325a06e33ceec0f00a0cbc89b2b",
@@ -80535,8 +80732,8 @@
       "patch_id": "fbd247bdb2472edb1f7e55123b9a376343fc75f9",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "decision": "ALREADY_PRESENT",
+      "semantic_review": "REVIEWED",
       "paths": [
         "docreader/parser/source_locator.py",
         "docreader/tests/test_source_combining_marks.py"
@@ -80554,12 +80751,39 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Reviewed complete final implementation and registry/pipeline call sites. DOCX is a fallback after Markitdown; alternate parser engines can bypass it. Existing Office/IRM guards and row-aware XLSX routing remain independent. Same-path successor fixes are evaluated together, not cherry-picked repeatedly.",
+      "risk": "Source-level presence does not prove every parser engine or production document uses this path. Real source-position, native parser, web and historical-document acceptance remain NOT_RUN. No migration or reparse.",
+      "validation": "LOCAL_PASS;CI_NOT_RUN;DEPLOY_NOT_RUN",
       "same_path_chain": [
         "docreader/parser/source_locator.py"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "ALREADY_PRESENT",
+        "reviewed_local_sha": "78f7e2ccb1e29238295d4d48ce48ce2e1468dbfd",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "local_blobs": {
+          "docreader/parser/source_locator.py": "d5a1b7ad4cafd2dbf37a371f071f82dc2c5b34db",
+          "docreader/parser/registry.py": "3d09e505f4c51dc265e0b350f3c96f22c62053db",
+          "docreader/parser/chain_parser.py": "499c3627e785145f27b8db903d3ef004c5915769"
+        },
+        "upstream_final_blobs": {
+          "docreader/parser/source_locator.py": "d5a1b7ad4cafd2dbf37a371f071f82dc2c5b34db"
+        },
+        "reviewed_upstream_paths": [
+          "docreader/parser/source_locator.py",
+          "docreader/tests/test_source_combining_marks.py"
+        ],
+        "evidence_document": "13-parser-semantic-review.md",
+        "difference": "Final v0.9.1 implementation blobs are identical after merged local PR #329. Tests/call sites also inspected; the DOCX and whitespace test gaps are restored in the audit branch, retaining local loader isolation.",
+        "dependency_review": "Reviewed complete final implementation and registry/pipeline call sites. DOCX is a fallback after Markitdown; alternate parser engines can bypass it. Existing Office/IRM guards and row-aware XLSX routing remain independent. Same-path successor fixes are evaluated together, not cherry-picked repeatedly.",
+        "risk": "Source-level presence does not prove every parser engine or production document uses this path. Real source-position, native parser, web and historical-document acceptance remain NOT_RUN. No migration or reparse.",
+        "validation": "LOCAL_PASS;CI_NOT_RUN;DEPLOY_NOT_RUN",
+        "validation_evidence": [
+          "evidence/parsers-parser-semantic-final.json",
+          "https://github.com/suoak/WeKnora/actions/runs/46778356548"
+        ]
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "2799e7bf713758a6ccd1519343e2645628f73f62",
@@ -80572,8 +80796,8 @@
       "patch_id": "76a06575f19b115b8a2b7b9850705e76252f6e1b",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "decision": "ALREADY_PRESENT",
+      "semantic_review": "REVIEWED",
       "paths": [
         "docreader/parser/docx_parser.py",
         "docreader/tests/test_docx_tables.py"
@@ -80590,13 +80814,41 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Reviewed complete final implementation and registry/pipeline call sites. DOCX is a fallback after Markitdown; alternate parser engines can bypass it. Existing Office/IRM guards and row-aware XLSX routing remain independent. Same-path successor fixes are evaluated together, not cherry-picked repeatedly.",
+      "risk": "Source-level presence does not prove every parser engine or production document uses this path. Real source-position, native parser, web and historical-document acceptance remain NOT_RUN. No migration or reparse.",
+      "validation": "LOCAL_PASS;CI_NOT_RUN;DEPLOY_NOT_RUN",
       "same_path_chain": [
         "docreader/parser/docx_parser.py",
         "docreader/tests/test_docx_tables.py"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "ALREADY_PRESENT",
+        "reviewed_local_sha": "78f7e2ccb1e29238295d4d48ce48ce2e1468dbfd",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "local_blobs": {
+          "docreader/parser/docx_parser.py": "463fc4fc538aa671120920b6d969f52c8591533e",
+          "docreader/parser/registry.py": "3d09e505f4c51dc265e0b350f3c96f22c62053db",
+          "docreader/parser/chain_parser.py": "499c3627e785145f27b8db903d3ef004c5915769",
+          "docreader/parser/docx2_parser.py": "872b3ef108227b849a7b25c16630514577c194bd"
+        },
+        "upstream_final_blobs": {
+          "docreader/parser/docx_parser.py": "463fc4fc538aa671120920b6d969f52c8591533e"
+        },
+        "reviewed_upstream_paths": [
+          "docreader/parser/docx_parser.py",
+          "docreader/tests/test_docx_tables.py"
+        ],
+        "evidence_document": "13-parser-semantic-review.md",
+        "difference": "Final v0.9.1 implementation blobs are identical after merged local PR #329. Tests/call sites also inspected; the DOCX and whitespace test gaps are restored in the audit branch, retaining local loader isolation.",
+        "dependency_review": "Reviewed complete final implementation and registry/pipeline call sites. DOCX is a fallback after Markitdown; alternate parser engines can bypass it. Existing Office/IRM guards and row-aware XLSX routing remain independent. Same-path successor fixes are evaluated together, not cherry-picked repeatedly.",
+        "risk": "Source-level presence does not prove every parser engine or production document uses this path. Real source-position, native parser, web and historical-document acceptance remain NOT_RUN. No migration or reparse.",
+        "validation": "LOCAL_PASS;CI_NOT_RUN;DEPLOY_NOT_RUN",
+        "validation_evidence": [
+          "evidence/parsers-parser-semantic-final.json",
+          "https://github.com/suoak/WeKnora/actions/runs/46778356548"
+        ]
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "02a58a421d2b3418f8a9ae38c294cb44ff5faf2a",
@@ -80609,8 +80861,8 @@
       "patch_id": "94bc0f49d5e1c8b87808ee4df04219451b548cc0",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "decision": "ALREADY_PRESENT",
+      "semantic_review": "REVIEWED",
       "paths": [
         "docreader/parser/mhtml_parser.py",
         "docreader/tests/test_mhtml_charset.py"
@@ -80628,12 +80880,39 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Reviewed complete final implementation and registry/pipeline call sites. DOCX is a fallback after Markitdown; alternate parser engines can bypass it. Existing Office/IRM guards and row-aware XLSX routing remain independent. Same-path successor fixes are evaluated together, not cherry-picked repeatedly.",
+      "risk": "Source-level presence does not prove every parser engine or production document uses this path. Real source-position, native parser, web and historical-document acceptance remain NOT_RUN. No migration or reparse.",
+      "validation": "LOCAL_PASS;CI_NOT_RUN;DEPLOY_NOT_RUN",
       "same_path_chain": [
         "docreader/parser/mhtml_parser.py"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "ALREADY_PRESENT",
+        "reviewed_local_sha": "78f7e2ccb1e29238295d4d48ce48ce2e1468dbfd",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "local_blobs": {
+          "docreader/parser/mhtml_parser.py": "965b52796d6810ef32c5a50baa2ee3f39b4efc8e",
+          "docreader/parser/registry.py": "3d09e505f4c51dc265e0b350f3c96f22c62053db",
+          "docreader/parser/chain_parser.py": "499c3627e785145f27b8db903d3ef004c5915769"
+        },
+        "upstream_final_blobs": {
+          "docreader/parser/mhtml_parser.py": "965b52796d6810ef32c5a50baa2ee3f39b4efc8e"
+        },
+        "reviewed_upstream_paths": [
+          "docreader/parser/mhtml_parser.py",
+          "docreader/tests/test_mhtml_charset.py"
+        ],
+        "evidence_document": "13-parser-semantic-review.md",
+        "difference": "Final v0.9.1 implementation blobs are identical after merged local PR #329. Tests/call sites also inspected; the DOCX and whitespace test gaps are restored in the audit branch, retaining local loader isolation.",
+        "dependency_review": "Reviewed complete final implementation and registry/pipeline call sites. DOCX is a fallback after Markitdown; alternate parser engines can bypass it. Existing Office/IRM guards and row-aware XLSX routing remain independent. Same-path successor fixes are evaluated together, not cherry-picked repeatedly.",
+        "risk": "Source-level presence does not prove every parser engine or production document uses this path. Real source-position, native parser, web and historical-document acceptance remain NOT_RUN. No migration or reparse.",
+        "validation": "LOCAL_PASS;CI_NOT_RUN;DEPLOY_NOT_RUN",
+        "validation_evidence": [
+          "evidence/parsers-parser-semantic-final.json",
+          "https://github.com/suoak/WeKnora/actions/runs/46778356548"
+        ]
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "f79aa612658b19d85d4db8badbe064e7a69cc711",
@@ -80646,8 +80925,8 @@
       "patch_id": "09a52a68e112eead43d0ed8e8063b28c2416b3aa",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "decision": "BETTER_LOCAL",
+      "semantic_review": "REVIEWED",
       "paths": [
         "docreader/parser/xlsx_merge.py",
         "docreader/tests/test_percentage_rounding.py"
@@ -80661,12 +80940,38 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Preserve auto/row-aware/legacy, long-row field contexts, PRESERVE_PARSER_CHUNKS, Office guards, per-upload nullable override and default-off percent display. XML read-only styles and full fallback must agree before merge filling; no neighbouring cell inference.",
+      "risk": "Default-off display is intentional. Existing historical indexes are not rewritten; row-hint guessing remains REJECT. Source-cell/business fidelity and selected historical reparses remain NOT_RUN.",
+      "validation": "LOCAL_PASS;MERGED_CI_PASS;DEPLOY_NOT_RUN",
       "same_path_chain": [
         "docreader/parser/xlsx_merge.py"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "BETTER_LOCAL",
+        "reviewed_local_sha": "78f7e2ccb1e29238295d4d48ce48ce2e1468dbfd",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "local_blobs": {
+          "docreader/parser/excel_parser.py": "7ce9ad48a8377ae30cbe1e012c0a05b2a3009bde",
+          "docreader/parser/xlsx_percent.py": "a145e33f1a225ddb811c9e3db57517f8522ce638",
+          "docreader/parser/xlsx_rows.py": "7ea4083425fe14259dde5ce701dc6927bb24d228",
+          "docreader/parser/xlsx_strings.py": "02ed66a27ad381a9f149441b2ba48991698dd3c2",
+          "docreader/parser/xlsx_merge.py": "60dfcc937d560e5321909396e90eb30bf392b3b2"
+        },
+        "reviewed_upstream_paths": [
+          "docreader/parser/xlsx_merge.py",
+          "docreader/tests/test_percentage_rounding.py"
+        ],
+        "evidence_document": "13-parser-semantic-review.md",
+        "difference": "Merged PR #329 preserves text identifiers/NA with object dtype and restores blank masks for conservative row detection. Merged PR #336 adapts explicit percentage formats and decimal ties-away rounding into existing read-only/merged-cell and row-aware routes. Percentage renderer ASTs match v0.9.1 excluding docstrings. Unformatted same-row rate guessing is deliberately rejected.",
+        "dependency_review": "Preserve auto/row-aware/legacy, long-row field contexts, PRESERVE_PARSER_CHUNKS, Office guards, per-upload nullable override and default-off percent display. XML read-only styles and full fallback must agree before merge filling; no neighbouring cell inference.",
+        "risk": "Default-off display is intentional. Existing historical indexes are not rewritten; row-hint guessing remains REJECT. Source-cell/business fidelity and selected historical reparses remain NOT_RUN.",
+        "validation": "LOCAL_PASS;MERGED_CI_PASS;DEPLOY_NOT_RUN",
+        "validation_evidence": [
+          "evidence/parsers-parser-semantic-final.json",
+          "evidence/pr-336-acceptance.json"
+        ]
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "6754991551aa3d13555c04b21b807d333101c439",
@@ -82342,8 +82647,8 @@
       "patch_id": "7b4a750e322f83277523b4a2ec5895e947c23796",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "decision": "ALREADY_PRESENT",
+      "semantic_review": "REVIEWED",
       "paths": [
         "internal/infrastructure/chunker/heading_hashes_test.go",
         "internal/infrastructure/chunker/patterns.go"
@@ -82361,10 +82666,35 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
-      "same_path_chain": []
+      "dependency_review": "Reviewed complete final implementation and registry/pipeline call sites. DOCX is a fallback after Markitdown; alternate parser engines can bypass it. Existing Office/IRM guards and row-aware XLSX routing remain independent. Same-path successor fixes are evaluated together, not cherry-picked repeatedly.",
+      "risk": "Source-level presence does not prove every parser engine or production document uses this path. Real source-position, native parser, web and historical-document acceptance remain NOT_RUN. No migration or reparse.",
+      "validation": "LOCAL_PASS;CI_NOT_RUN;DEPLOY_NOT_RUN",
+      "same_path_chain": [],
+      "semantic_evidence": {
+        "decision": "ALREADY_PRESENT",
+        "reviewed_local_sha": "78f7e2ccb1e29238295d4d48ce48ce2e1468dbfd",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "local_blobs": {
+          "internal/infrastructure/chunker/patterns.go": "229a90a1f4668c3e1f5bcbb4e7aad42caa324c0f"
+        },
+        "upstream_final_blobs": {
+          "internal/infrastructure/chunker/patterns.go": "229a90a1f4668c3e1f5bcbb4e7aad42caa324c0f"
+        },
+        "reviewed_upstream_paths": [
+          "internal/infrastructure/chunker/heading_hashes_test.go",
+          "internal/infrastructure/chunker/patterns.go"
+        ],
+        "evidence_document": "13-parser-semantic-review.md",
+        "difference": "Final v0.9.1 implementation blobs are identical after merged local PR #329. Tests/call sites also inspected; the DOCX and whitespace test gaps are restored in the audit branch, retaining local loader isolation.",
+        "dependency_review": "Reviewed complete final implementation and registry/pipeline call sites. DOCX is a fallback after Markitdown; alternate parser engines can bypass it. Existing Office/IRM guards and row-aware XLSX routing remain independent. Same-path successor fixes are evaluated together, not cherry-picked repeatedly.",
+        "risk": "Source-level presence does not prove every parser engine or production document uses this path. Real source-position, native parser, web and historical-document acceptance remain NOT_RUN. No migration or reparse.",
+        "validation": "LOCAL_PASS;CI_NOT_RUN;DEPLOY_NOT_RUN",
+        "validation_evidence": [
+          "evidence/parsers-parser-semantic-final.json",
+          "https://github.com/suoak/WeKnora/actions/runs/46778356548"
+        ]
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "dbd537595ff1bee5b68b19409660cb8bd7df637b",
@@ -82377,8 +82707,8 @@
       "patch_id": "c5c1b05d59df215e81876ce3c6c83a8835425924",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "decision": "ALREADY_PRESENT",
+      "semantic_review": "REVIEWED",
       "paths": [
         "internal/infrastructure/docparser/html_table_normalizer.go",
         "internal/infrastructure/docparser/html_table_normalizer_text_test.go"
@@ -82396,12 +82726,37 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Reviewed complete final implementation and registry/pipeline call sites. DOCX is a fallback after Markitdown; alternate parser engines can bypass it. Existing Office/IRM guards and row-aware XLSX routing remain independent. Same-path successor fixes are evaluated together, not cherry-picked repeatedly.",
+      "risk": "Source-level presence does not prove every parser engine or production document uses this path. Real source-position, native parser, web and historical-document acceptance remain NOT_RUN. No migration or reparse.",
+      "validation": "LOCAL_PASS;CI_NOT_RUN;DEPLOY_NOT_RUN",
       "same_path_chain": [
         "internal/infrastructure/docparser/html_table_normalizer.go"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "ALREADY_PRESENT",
+        "reviewed_local_sha": "78f7e2ccb1e29238295d4d48ce48ce2e1468dbfd",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "local_blobs": {
+          "internal/infrastructure/docparser/html_table_normalizer.go": "a272e91d5bf5aa9984ade39e771b459a918b2e30"
+        },
+        "upstream_final_blobs": {
+          "internal/infrastructure/docparser/html_table_normalizer.go": "a272e91d5bf5aa9984ade39e771b459a918b2e30"
+        },
+        "reviewed_upstream_paths": [
+          "internal/infrastructure/docparser/html_table_normalizer.go",
+          "internal/infrastructure/docparser/html_table_normalizer_text_test.go"
+        ],
+        "evidence_document": "13-parser-semantic-review.md",
+        "difference": "Final v0.9.1 implementation blobs are identical after merged local PR #329. Tests/call sites also inspected; the DOCX and whitespace test gaps are restored in the audit branch, retaining local loader isolation.",
+        "dependency_review": "Reviewed complete final implementation and registry/pipeline call sites. DOCX is a fallback after Markitdown; alternate parser engines can bypass it. Existing Office/IRM guards and row-aware XLSX routing remain independent. Same-path successor fixes are evaluated together, not cherry-picked repeatedly.",
+        "risk": "Source-level presence does not prove every parser engine or production document uses this path. Real source-position, native parser, web and historical-document acceptance remain NOT_RUN. No migration or reparse.",
+        "validation": "LOCAL_PASS;CI_NOT_RUN;DEPLOY_NOT_RUN",
+        "validation_evidence": [
+          "evidence/parsers-parser-semantic-final.json",
+          "https://github.com/suoak/WeKnora/actions/runs/46778356548"
+        ]
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "3961e156acec1cb3faa6813ede6bdee56f24e4cc",
@@ -82687,8 +83042,8 @@
       "patch_id": "57513fdbf96fb823fc97747eda0ee780c9386fb0",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "decision": "ALREADY_PRESENT",
+      "semantic_review": "REVIEWED",
       "paths": [
         "docreader/parser/markdown_parser.py",
         "docreader/tests/test_markdown_image_fences.py"
@@ -82706,12 +83061,39 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Reviewed complete final implementation and registry/pipeline call sites. DOCX is a fallback after Markitdown; alternate parser engines can bypass it. Existing Office/IRM guards and row-aware XLSX routing remain independent. Same-path successor fixes are evaluated together, not cherry-picked repeatedly.",
+      "risk": "Source-level presence does not prove every parser engine or production document uses this path. Real source-position, native parser, web and historical-document acceptance remain NOT_RUN. No migration or reparse.",
+      "validation": "LOCAL_PASS;CI_NOT_RUN;DEPLOY_NOT_RUN",
       "same_path_chain": [
         "docreader/parser/markdown_parser.py"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "ALREADY_PRESENT",
+        "reviewed_local_sha": "78f7e2ccb1e29238295d4d48ce48ce2e1468dbfd",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "local_blobs": {
+          "docreader/parser/markdown_parser.py": "2df958c8ba6b20394fef8e2feedfae54c6a81c03",
+          "docreader/parser/registry.py": "3d09e505f4c51dc265e0b350f3c96f22c62053db",
+          "docreader/parser/chain_parser.py": "499c3627e785145f27b8db903d3ef004c5915769"
+        },
+        "upstream_final_blobs": {
+          "docreader/parser/markdown_parser.py": "2df958c8ba6b20394fef8e2feedfae54c6a81c03"
+        },
+        "reviewed_upstream_paths": [
+          "docreader/parser/markdown_parser.py",
+          "docreader/tests/test_markdown_image_fences.py"
+        ],
+        "evidence_document": "13-parser-semantic-review.md",
+        "difference": "Final v0.9.1 implementation blobs are identical after merged local PR #329. Tests/call sites also inspected; the DOCX and whitespace test gaps are restored in the audit branch, retaining local loader isolation.",
+        "dependency_review": "Reviewed complete final implementation and registry/pipeline call sites. DOCX is a fallback after Markitdown; alternate parser engines can bypass it. Existing Office/IRM guards and row-aware XLSX routing remain independent. Same-path successor fixes are evaluated together, not cherry-picked repeatedly.",
+        "risk": "Source-level presence does not prove every parser engine or production document uses this path. Real source-position, native parser, web and historical-document acceptance remain NOT_RUN. No migration or reparse.",
+        "validation": "LOCAL_PASS;CI_NOT_RUN;DEPLOY_NOT_RUN",
+        "validation_evidence": [
+          "evidence/parsers-parser-semantic-final.json",
+          "https://github.com/suoak/WeKnora/actions/runs/46778356548"
+        ]
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "cfdfe9b82634f5f24d28e36700f7dd3f8ac85ef1",
@@ -84915,8 +85297,8 @@
       "patch_id": "e462766af51128b52bbf550115ed28dead44ab23",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "decision": "BETTER_LOCAL",
+      "semantic_review": "REVIEWED",
       "paths": [
         "docreader/parser/excel_parser.py",
         "docreader/tests/test_excel_parser.py"
@@ -84931,13 +85313,39 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Preserve auto/row-aware/legacy, long-row field contexts, PRESERVE_PARSER_CHUNKS, Office guards, per-upload nullable override and default-off percent display. XML read-only styles and full fallback must agree before merge filling; no neighbouring cell inference.",
+      "risk": "Default-off display is intentional. Existing historical indexes are not rewritten; row-hint guessing remains REJECT. Source-cell/business fidelity and selected historical reparses remain NOT_RUN.",
+      "validation": "LOCAL_PASS;MERGED_CI_PASS;DEPLOY_NOT_RUN",
       "same_path_chain": [
         "docreader/parser/excel_parser.py",
         "docreader/tests/test_excel_parser.py"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "BETTER_LOCAL",
+        "reviewed_local_sha": "78f7e2ccb1e29238295d4d48ce48ce2e1468dbfd",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "local_blobs": {
+          "docreader/parser/excel_parser.py": "7ce9ad48a8377ae30cbe1e012c0a05b2a3009bde",
+          "docreader/parser/xlsx_percent.py": "a145e33f1a225ddb811c9e3db57517f8522ce638",
+          "docreader/parser/xlsx_rows.py": "7ea4083425fe14259dde5ce701dc6927bb24d228",
+          "docreader/parser/xlsx_strings.py": "02ed66a27ad381a9f149441b2ba48991698dd3c2",
+          "docreader/parser/xlsx_merge.py": "60dfcc937d560e5321909396e90eb30bf392b3b2"
+        },
+        "reviewed_upstream_paths": [
+          "docreader/parser/excel_parser.py",
+          "docreader/tests/test_excel_parser.py"
+        ],
+        "evidence_document": "13-parser-semantic-review.md",
+        "difference": "Merged PR #329 preserves text identifiers/NA with object dtype and restores blank masks for conservative row detection. Merged PR #336 adapts explicit percentage formats and decimal ties-away rounding into existing read-only/merged-cell and row-aware routes. Percentage renderer ASTs match v0.9.1 excluding docstrings. Unformatted same-row rate guessing is deliberately rejected.",
+        "dependency_review": "Preserve auto/row-aware/legacy, long-row field contexts, PRESERVE_PARSER_CHUNKS, Office guards, per-upload nullable override and default-off percent display. XML read-only styles and full fallback must agree before merge filling; no neighbouring cell inference.",
+        "risk": "Default-off display is intentional. Existing historical indexes are not rewritten; row-hint guessing remains REJECT. Source-cell/business fidelity and selected historical reparses remain NOT_RUN.",
+        "validation": "LOCAL_PASS;MERGED_CI_PASS;DEPLOY_NOT_RUN",
+        "validation_evidence": [
+          "evidence/parsers-parser-semantic-final.json",
+          "evidence/pr-336-acceptance.json"
+        ]
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "77ac9d7b5b57936e28695b23d7a37c9609c57fe3",
@@ -86226,8 +86634,8 @@
       "patch_id": "f46e3ed4d8fd1703ee51235136315da165590559",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "decision": "ALREADY_PRESENT",
+      "semantic_review": "REVIEWED",
       "paths": [
         "docreader/parser/docx_parser.py",
         "docreader/tests/test_docx_tables.py"
@@ -86244,13 +86652,41 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Reviewed complete final implementation and registry/pipeline call sites. DOCX is a fallback after Markitdown; alternate parser engines can bypass it. Existing Office/IRM guards and row-aware XLSX routing remain independent. Same-path successor fixes are evaluated together, not cherry-picked repeatedly.",
+      "risk": "Source-level presence does not prove every parser engine or production document uses this path. Real source-position, native parser, web and historical-document acceptance remain NOT_RUN. No migration or reparse.",
+      "validation": "LOCAL_PASS;CI_NOT_RUN;DEPLOY_NOT_RUN",
       "same_path_chain": [
         "docreader/parser/docx_parser.py",
         "docreader/tests/test_docx_tables.py"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "ALREADY_PRESENT",
+        "reviewed_local_sha": "78f7e2ccb1e29238295d4d48ce48ce2e1468dbfd",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "local_blobs": {
+          "docreader/parser/docx_parser.py": "463fc4fc538aa671120920b6d969f52c8591533e",
+          "docreader/parser/registry.py": "3d09e505f4c51dc265e0b350f3c96f22c62053db",
+          "docreader/parser/chain_parser.py": "499c3627e785145f27b8db903d3ef004c5915769",
+          "docreader/parser/docx2_parser.py": "872b3ef108227b849a7b25c16630514577c194bd"
+        },
+        "upstream_final_blobs": {
+          "docreader/parser/docx_parser.py": "463fc4fc538aa671120920b6d969f52c8591533e"
+        },
+        "reviewed_upstream_paths": [
+          "docreader/parser/docx_parser.py",
+          "docreader/tests/test_docx_tables.py"
+        ],
+        "evidence_document": "13-parser-semantic-review.md",
+        "difference": "Final v0.9.1 implementation blobs are identical after merged local PR #329. Tests/call sites also inspected; the DOCX and whitespace test gaps are restored in the audit branch, retaining local loader isolation.",
+        "dependency_review": "Reviewed complete final implementation and registry/pipeline call sites. DOCX is a fallback after Markitdown; alternate parser engines can bypass it. Existing Office/IRM guards and row-aware XLSX routing remain independent. Same-path successor fixes are evaluated together, not cherry-picked repeatedly.",
+        "risk": "Source-level presence does not prove every parser engine or production document uses this path. Real source-position, native parser, web and historical-document acceptance remain NOT_RUN. No migration or reparse.",
+        "validation": "LOCAL_PASS;CI_NOT_RUN;DEPLOY_NOT_RUN",
+        "validation_evidence": [
+          "evidence/parsers-parser-semantic-final.json",
+          "https://github.com/suoak/WeKnora/actions/runs/46778356548"
+        ]
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "3a42b5a0ac654c3f2fbe18452bd08abf4f88b037",
@@ -86296,8 +86732,8 @@
       "patch_id": "ca76294fdc55083694c7e76d676585589028f361",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "decision": "ALREADY_PRESENT",
+      "semantic_review": "REVIEWED",
       "paths": [
         "docreader/parser/markdown_parser.py",
         "docreader/tests/test_endecode.py",
@@ -86318,13 +86754,41 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Reviewed complete final implementation and registry/pipeline call sites. DOCX is a fallback after Markitdown; alternate parser engines can bypass it. Existing Office/IRM guards and row-aware XLSX routing remain independent. Same-path successor fixes are evaluated together, not cherry-picked repeatedly.",
+      "risk": "Source-level presence does not prove every parser engine or production document uses this path. Real source-position, native parser, web and historical-document acceptance remain NOT_RUN. No migration or reparse.",
+      "validation": "LOCAL_PASS;CI_NOT_RUN;DEPLOY_NOT_RUN",
       "same_path_chain": [
         "docreader/parser/markdown_parser.py",
         "docreader/tests/test_endecode.py"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "ALREADY_PRESENT",
+        "reviewed_local_sha": "78f7e2ccb1e29238295d4d48ce48ce2e1468dbfd",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "local_blobs": {
+          "docreader/parser/markdown_parser.py": "2df958c8ba6b20394fef8e2feedfae54c6a81c03",
+          "docreader/parser/registry.py": "3d09e505f4c51dc265e0b350f3c96f22c62053db",
+          "docreader/parser/chain_parser.py": "499c3627e785145f27b8db903d3ef004c5915769"
+        },
+        "upstream_final_blobs": {
+          "docreader/parser/markdown_parser.py": "2df958c8ba6b20394fef8e2feedfae54c6a81c03"
+        },
+        "reviewed_upstream_paths": [
+          "docreader/parser/markdown_parser.py",
+          "docreader/tests/test_endecode.py",
+          "docreader/tests/test_markdown_image_titles.py"
+        ],
+        "evidence_document": "13-parser-semantic-review.md",
+        "difference": "Final v0.9.1 implementation blobs are identical after merged local PR #329. Tests/call sites also inspected; the DOCX and whitespace test gaps are restored in the audit branch, retaining local loader isolation.",
+        "dependency_review": "Reviewed complete final implementation and registry/pipeline call sites. DOCX is a fallback after Markitdown; alternate parser engines can bypass it. Existing Office/IRM guards and row-aware XLSX routing remain independent. Same-path successor fixes are evaluated together, not cherry-picked repeatedly.",
+        "risk": "Source-level presence does not prove every parser engine or production document uses this path. Real source-position, native parser, web and historical-document acceptance remain NOT_RUN. No migration or reparse.",
+        "validation": "LOCAL_PASS;CI_NOT_RUN;DEPLOY_NOT_RUN",
+        "validation_evidence": [
+          "evidence/parsers-parser-semantic-final.json",
+          "https://github.com/suoak/WeKnora/actions/runs/46778356548"
+        ]
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "cd732826a1d6c439f7b3a2d9965876ce78a6c970",
@@ -87072,8 +87536,8 @@
       "patch_id": "bc0749125e02cc9224ea38b2ec82f67b4ffb5a22",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "decision": "ALREADY_PRESENT",
+      "semantic_review": "REVIEWED",
       "paths": [
         "docreader/parser/mhtml_parser.py",
         "docreader/tests/test_mhtml_implicit_root.py"
@@ -87091,12 +87555,39 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Reviewed complete final implementation and registry/pipeline call sites. DOCX is a fallback after Markitdown; alternate parser engines can bypass it. Existing Office/IRM guards and row-aware XLSX routing remain independent. Same-path successor fixes are evaluated together, not cherry-picked repeatedly.",
+      "risk": "Source-level presence does not prove every parser engine or production document uses this path. Real source-position, native parser, web and historical-document acceptance remain NOT_RUN. No migration or reparse.",
+      "validation": "LOCAL_PASS;CI_NOT_RUN;DEPLOY_NOT_RUN",
       "same_path_chain": [
         "docreader/parser/mhtml_parser.py"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "ALREADY_PRESENT",
+        "reviewed_local_sha": "78f7e2ccb1e29238295d4d48ce48ce2e1468dbfd",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "local_blobs": {
+          "docreader/parser/mhtml_parser.py": "965b52796d6810ef32c5a50baa2ee3f39b4efc8e",
+          "docreader/parser/registry.py": "3d09e505f4c51dc265e0b350f3c96f22c62053db",
+          "docreader/parser/chain_parser.py": "499c3627e785145f27b8db903d3ef004c5915769"
+        },
+        "upstream_final_blobs": {
+          "docreader/parser/mhtml_parser.py": "965b52796d6810ef32c5a50baa2ee3f39b4efc8e"
+        },
+        "reviewed_upstream_paths": [
+          "docreader/parser/mhtml_parser.py",
+          "docreader/tests/test_mhtml_implicit_root.py"
+        ],
+        "evidence_document": "13-parser-semantic-review.md",
+        "difference": "Final v0.9.1 implementation blobs are identical after merged local PR #329. Tests/call sites also inspected; the DOCX and whitespace test gaps are restored in the audit branch, retaining local loader isolation.",
+        "dependency_review": "Reviewed complete final implementation and registry/pipeline call sites. DOCX is a fallback after Markitdown; alternate parser engines can bypass it. Existing Office/IRM guards and row-aware XLSX routing remain independent. Same-path successor fixes are evaluated together, not cherry-picked repeatedly.",
+        "risk": "Source-level presence does not prove every parser engine or production document uses this path. Real source-position, native parser, web and historical-document acceptance remain NOT_RUN. No migration or reparse.",
+        "validation": "LOCAL_PASS;CI_NOT_RUN;DEPLOY_NOT_RUN",
+        "validation_evidence": [
+          "evidence/parsers-parser-semantic-final.json",
+          "https://github.com/suoak/WeKnora/actions/runs/46778356548"
+        ]
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "e8bb1c395c061d696a8ef638172295329b906aec",
@@ -88522,8 +89013,8 @@
       "patch_id": "f436d244ecde1109cf727109a85567a63cfb437d",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "decision": "ALREADY_PRESENT",
+      "semantic_review": "REVIEWED",
       "paths": [
         "docreader/parser/markdown_parser.py",
         "docreader/tests/test_markdown_inline_images.py"
@@ -88541,12 +89032,39 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Reviewed complete final implementation and registry/pipeline call sites. DOCX is a fallback after Markitdown; alternate parser engines can bypass it. Existing Office/IRM guards and row-aware XLSX routing remain independent. Same-path successor fixes are evaluated together, not cherry-picked repeatedly.",
+      "risk": "Source-level presence does not prove every parser engine or production document uses this path. Real source-position, native parser, web and historical-document acceptance remain NOT_RUN. No migration or reparse.",
+      "validation": "LOCAL_PASS;CI_NOT_RUN;DEPLOY_NOT_RUN",
       "same_path_chain": [
         "docreader/parser/markdown_parser.py"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "ALREADY_PRESENT",
+        "reviewed_local_sha": "78f7e2ccb1e29238295d4d48ce48ce2e1468dbfd",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "local_blobs": {
+          "docreader/parser/markdown_parser.py": "2df958c8ba6b20394fef8e2feedfae54c6a81c03",
+          "docreader/parser/registry.py": "3d09e505f4c51dc265e0b350f3c96f22c62053db",
+          "docreader/parser/chain_parser.py": "499c3627e785145f27b8db903d3ef004c5915769"
+        },
+        "upstream_final_blobs": {
+          "docreader/parser/markdown_parser.py": "2df958c8ba6b20394fef8e2feedfae54c6a81c03"
+        },
+        "reviewed_upstream_paths": [
+          "docreader/parser/markdown_parser.py",
+          "docreader/tests/test_markdown_inline_images.py"
+        ],
+        "evidence_document": "13-parser-semantic-review.md",
+        "difference": "Final v0.9.1 implementation blobs are identical after merged local PR #329. Tests/call sites also inspected; the DOCX and whitespace test gaps are restored in the audit branch, retaining local loader isolation.",
+        "dependency_review": "Reviewed complete final implementation and registry/pipeline call sites. DOCX is a fallback after Markitdown; alternate parser engines can bypass it. Existing Office/IRM guards and row-aware XLSX routing remain independent. Same-path successor fixes are evaluated together, not cherry-picked repeatedly.",
+        "risk": "Source-level presence does not prove every parser engine or production document uses this path. Real source-position, native parser, web and historical-document acceptance remain NOT_RUN. No migration or reparse.",
+        "validation": "LOCAL_PASS;CI_NOT_RUN;DEPLOY_NOT_RUN",
+        "validation_evidence": [
+          "evidence/parsers-parser-semantic-final.json",
+          "https://github.com/suoak/WeKnora/actions/runs/46778356548"
+        ]
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "06d24305a513cd3c5a519933f3d295091470bece",

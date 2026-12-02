@@ -1,4 +1,5 @@
 """Reproducible, read-only upstream inventory; semantic review stays explicit."""
+import argparse
 import collections
 import hashlib
 import json
@@ -62,6 +63,15 @@ def apply_semantic_reviews(rows, local_tree):
         return
     reviews = json.loads(path.read_text(encoding="utf-8"))
     indexed = {row["commit"]: row for row in rows}
+    for row in rows:
+        if "semantic_evidence" in row:
+            row.pop("semantic_evidence")
+            row.pop("changed_review_paths", None)
+            row["semantic_review"] = "PENDING"
+            row["decision"] = "ALREADY_PRESENT" if row["presence_evidence"] != "UNRESOLVED" else "ADAPT"
+            row["validation"] = "NOT_RUN"
+            row["dependency_review"] = "PENDING: inspect same-path successor chain and caller contracts"
+            row["risk"] = "pending semantic/security/migration review"
     allowed = {"ALREADY_PRESENT", "BETTER_LOCAL", "PARTIAL", "MERGE", "ADAPT", "DEFER", "REJECT"}
     for commit, review in reviews["commits"].items():
         if commit not in indexed or review["decision"] not in allowed:
@@ -74,6 +84,22 @@ def apply_semantic_reviews(rows, local_tree):
         row["decision"] = review["decision"]
         for field in ("dependency_review", "risk", "validation"):
             row[field] = review[field]
+
+
+def refresh_semantic_only():
+    """Refresh reviewed decisions without recomputing immutable patch histories."""
+    path = OUT / "commit-inventory.json"
+    inventory = json.loads(path.read_text(encoding="utf-8"))
+    baseline = git("rev-parse", "origin/main").strip()
+    if inventory["baseline"] != baseline or any(
+        inventory["tags"][tag] != git("rev-parse", tag + "^{commit}").strip() for tag in TAGS
+    ):
+        raise ValueError("baseline or upstream tags changed; run the complete inventory first")
+    apply_semantic_reviews(inventory["commits"], tree(baseline))
+    inventory["semantic_counts"] = dict(collections.Counter(r["semantic_review"] for r in inventory["commits"]))
+    path.write_text(json.dumps(inventory, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    write_matrix(inventory)
+    print(json.dumps({"baseline": baseline, "semantic_counts": inventory["semantic_counts"]}))
 
 
 def main():
@@ -145,9 +171,16 @@ def main():
                  "commits": rows}
     (OUT / "commit-inventory.json").write_text(json.dumps(inventory, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     (OUT / "interval-source-diffs.json").write_text(json.dumps(changes, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    write_matrix(inventory)
+    print(json.dumps({k: v for k, v in inventory.items() if k not in ("commits", "path_fix_chains")}, ensure_ascii=False))
+
+
+def write_matrix(inventory):
+    baseline, ancestor = inventory["baseline"], inventory["merge_base"]
+    rows = inventory["commits"]
     lines = ["# 上游完整提交覆盖清单", "", f"远端基线：`{baseline}`；共同祖先：`{ancestor}`。", "",
              "此文件由 `scripts/ops/audit_upstream_v091.py` 生成。覆盖所有非 merge 提交；merge 的最终树变化包含在区间源码差异中。",
-             "`ALREADY_PRESENT` 仅表示祖先或稳定 patch-id 证据，不保证后续定制未改变行为。",
+             "`ALREADY_PRESENT/PENDING` 仅表示祖先或稳定 patch-id；REVIEWED 项另有最终源码、调用链及测试证据。",
              "`ADAPT/PENDING` 是待语义核查项，不能算作缺失结论或已批准移植。专项人工结论见 02。",
              "完整路径、测试、配置、迁移、最终 blob 相同项和同路径修复链见 commit-inventory.json。", "",
              "| 区间 | 提交/PR | 主题 | 专项 | 决策/证据 | 当前路径（前两项） | 语义核查/验证 |",
@@ -161,8 +194,13 @@ def main():
                      f"{row['decision']}/{row['presence_evidence']} | {paths} | "
                      f"{row['semantic_review']}/{row['validation']} |")
     (OUT / "01-upstream-feature-matrix.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print(json.dumps({k: v for k, v in inventory.items() if k not in ("commits", "path_fix_chains")}, ensure_ascii=False))
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--semantic-only", action="store_true")
+    args = parser.parse_args()
+    if args.semantic_only:
+        refresh_semantic_only()
+    else:
+        main()
