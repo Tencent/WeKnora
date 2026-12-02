@@ -390,6 +390,9 @@ func (e *EvaluationService) Evaluation(ctx context.Context,
 // EvalDataset performs the actual evaluation of a dataset
 // Processes each QA pair in parallel and records metrics
 func (e *EvaluationService) EvalDataset(ctx context.Context, detail *types.EvaluationDetail, knowledgeBaseID string) error {
+	// Evaluations run outside Asynq's background middleware. Preserve its model
+	// governance contract for both corpus indexing and QA across concurrent runs.
+	ctx = types.WithBackgroundTask(ctx)
 	logger.Info(ctx, "Start evaluating dataset")
 	logger.Infof(ctx, "Task ID: %s, Dataset ID: %s", detail.Task.ID, detail.Task.DatasetID)
 
