@@ -559,6 +559,7 @@
                             <t-icon name="edit" />
                           </button>
                         </t-tooltip>
+                        <WikiOkfExportButton v-if="typeof selectedPage.content === 'string'" :page="selectedPage" />
                         <t-tooltip :content="$t('knowledgeEditor.wikiBrowser.historyBtn')" placement="top">
                           <button type="button" class="wiki-action-btn"
                             :aria-label="$t('knowledgeEditor.wikiBrowser.historyBtn')" @click="openRevisionDrawer">
@@ -831,6 +832,7 @@ import type { ProtectedFileAccessContext } from '@/utils/protectedFileAccess'
 import picturePreview from '@/components/picture-preview.vue'
 import WikiFolderActions from './WikiFolderActions.vue'
 import WikiRevisionDrawer from './WikiRevisionDrawer.vue'
+import WikiOkfExportButton from './WikiOkfExportButton.vue'
 import {
   expandedWikiDirectoryPaths,
   expandWikiDirectoryPath,
@@ -6152,7 +6154,8 @@ onUnmounted(() => {
   flex-shrink: 0;
 }
 
-.wiki-action-btn {
+.wiki-action-btn,
+.wiki-reader-actions :deep(.wiki-action-btn) {
   width: 32px;
   height: 32px;
   padding: 0;
