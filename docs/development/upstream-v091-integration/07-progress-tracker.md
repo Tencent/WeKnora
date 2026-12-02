@@ -2,17 +2,24 @@
 
 目标仍在进行中；不能将本轮确定性缺陷修复当作整个 v0.8.2～v0.9.1 合入完成。
 
-#365 启动清理已合入 `2baf564fb13515ccbb45e5a0f696bf27d7a3f74c`，#366 指标排名修复已合入 `13b37bcffc35ffb66ad6f58c190b677b889c9305`，全部适用 CI PASS。八项生产钩子、底层指标套件和 Linux race 专项通过；部署及真实业务 A/B 仍 NOT_RUN，见 [38](38-evaluation-startup-cleanup.md)、[39](39-evaluation-retrieval-rank-integrity.md)。两项本地补强不增加上游人工覆盖计数。
+本批四项修复均已通过全部适用 CI 并合入，原始失败记录保留：
+
+| 功能 | 本地 PR / main merge | 实际验证及剩余边界 |
+|---|---|---|
+| 评测启动失败清理临时库 | #365 / `2baf564fb13515ccbb45e5a0f696bf27d7a3f74c` | Linux race、权限/MCP、完整后端、镜像 PASS；只清理本次临时库；部署 NOT_RUN |
+| 评测召回保留错误与重复排名 | #366 / `13b37bcffc35ffb66ad6f58c190b677b889c9305` | 八项生产钩子、指标套件、Linux race、完整 CI PASS；真实业务 A/B NOT_RUN |
+| Wiki 子目录页数与空目录 | #368 / `57d99cb39cb6ed185e41be27dbbb8fcc5309c6d2` | 前端、浏览器、镜像及完整后端 CI PASS；本机六项/类型/串行构建 PASS，首轮 Less 超时 FAIL 保留；测试网页/部署 NOT_RUN |
+| 稀疏/无效评测语料 | #369 / `abe7b824051155660788787c352627efbe4f89d4` | 九项 helper、实际无效语料不索引/清理、Linux race 与完整 CI PASS；完整干扰语料/JSONL 及部署未完成 |
 
 ## 最新增量状态（2026-12-02）
 
-当前审计冻结 main `13b37bcffc35ffb66ad6f58c190b677b889c9305`：1,242 提交，53 REVIEWED、0 STALE，原 853 项中仍有 800 待语义复核；另 389 个祖先/等价补丁项仍未计人工验收。重新检查 #363 合入导致变化的三条 Wiki 记录，并确认 #365/#366 未改变已复核的指标公式及主体执行顺序；新增 #4788 页数统计复核，见 [40](40-current-main-wiki-and-evaluation-review.md)。#361/#363/#364/#365/#366 已合入且适用 CI PASS，新增实际验收 receipt；当前 main 未部署。#368 跨目录页数及 #369 稀疏语料校验为独立候选；下文 b6b87d 等记录仅保留历史过程，不代表当前基线。
+当前审计冻结 main `abe7b824051155660788787c352627efbe4f89d4`：1,242 提交，53 REVIEWED、0 STALE，原 853 项中仍有 800 待语义复核；另 389 个祖先/等价补丁项仍未计人工验收。重新检查 Wiki 与评测共享文件的实际变化，新增 #4788 及 #3793 → #4799 最终链复核，见 [40](40-current-main-wiki-and-evaluation-review.md)、[43](43-wiki-table-guard-source-review.md)。#370 表格行保护为独立候选，CI 未结束，字段保真及 20% 容忍限制未解决；当前 main 未部署。下文 b6b87d 等记录仅保留历史过程，不代表当前基线。
 
 测试机已恢复，已完成只读故障调查：故障前可用内存约 2.9 GiB、8 GiB Swap 全满，Docker 不支持 Swap 限额。我在告警后仍继续追加验证，是操作失误；唯一触发进程尚不能确认。已补资源准入、进程锁和失败即停，新重负载启动因该内核能力缺口为 BLOCKED；不再把 SSH 失联作为当前原因。调查、验证与边界见 [37](37-test-host-incident-and-prevention.md)。CI、审计与合入继续，未启动服务器容器或改全局配置。
 
 以下状态覆盖后文较早的过程记录，已合入凭据见 `evidence/pr-*-acceptance.json`。
 
-当前矩阵固定对照 main `13b37bcffc35ffb66ad6f58c190b677b889c9305`：1,242 个提交完整覆盖，53 项人工语义复核、0 STALE；原 853 项剩余 800 项，另 389 个祖先/patch-id 项仍不算人工验收。失效条目已根据实际源码差异重新复核，未盲目刷新 blob。
+当前矩阵固定对照 main `abe7b824051155660788787c352627efbe4f89d4`：1,242 个提交完整覆盖，53 项人工语义复核、0 STALE；原 853 项剩余 800 项，另 389 个祖先/patch-id 项仍不算人工验收。失效条目已根据实际源码差异重新复核，未盲目刷新 blob。
 
 #354 已合入 `73cf4329`、#356 图片引用已合入 `af2ccbe4`、#357 异常重写已合入 `dffb6e09`、#358 OCR/引用归属已合入 `cf98f7ba`、#360 索引失败及隔离清理已合入 `b6b87d0f`，最终适用 CI 均 PASS，原始 FAIL 保留。#361 数据集加载与 #363 页面冲突重试仍为候选，完整 CI PENDING。#361 临时 Parquet 选择测试 PASS（2.112s）；Windows service 链接 FAIL 不计为通过。完整证据见 35 及各 PR acceptance JSON。
 
@@ -112,3 +119,7 @@
 - [#344](https://github.com/suoak/WeKnora/pull/344) 在独立分支实现 Wiki 链接重建的窄写、目标/来源快照与冲突汇总。`797fe28c14f5722d373c4979a44257586c1b5ad0` 的 Wiki recovery/provenance race 与真实 PostgreSQL 专项 PASS；lint 因 6 处测试行超长 FAIL，正在修复，未合入。Windows 本地构建因已有 MinGW 缺 `-lrstrtmgr` FAIL，未执行用例，不冒充通过。
 - 本分支继续复核 #4400 与 #4399：两项生产能力已经存在，复用本地嵌套表格和认证日志保护；只扩展已有安全测试，不改 OAuth/同步/发布链路。当前人工语义台账 29 项有效、0 STALE，原 853 项中尚有 824 项待复核；本地选择测试最终 PASS，Linux/race CI 与真实飞书验收仍 NOT_RUN。
 - 测试服务器后续连续出现 SSH 握手/会话通道超时。隔离基线健康及 DocReader RPC 完整回执 **BLOCKED**；初始连接/传输操作 **FAIL** 保留，逐项功能结果无法确认，不宣称 PASS。A/B 尚未开始；文档导入成功仅代表独立索引处理完成。已请求可用备用入口，同时继续源码和 CI，不扩大生产权限或移动业务数据。
+
+## Wiki 跨目录页数候选
+
+适配上游 #4788，使用全库统计显示页签数量，保留根目录分页和零页空目录。本机三项生产组件基线实际 FAIL，修复后连同既有目录状态共 6 PASS，类型检查 PASS；构建因 EnvVarSettings.vue Less timed-out 为 FAIL，正串行复核，完整 CI、测试网页、合入和部署未完成。详见 [41](41-wiki-nested-page-totals.md)。当前不启动测试机运行时服务，不干预另一会话的 MySQL 恢复。

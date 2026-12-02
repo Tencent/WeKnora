@@ -1,5 +1,5 @@
 {
-  "baseline": "13b37bcffc35ffb66ad6f58c190b677b889c9305",
+  "baseline": "abe7b824051155660788787c352627efbe4f89d4",
   "merge_base": "bccb4b151bae403508da77fbb174efc79dc47c1a",
   "tags": {
     "v0.8.0": "1edcd54b43606d9079bb36650efe3f68707a79ea",
@@ -73492,7 +73492,7 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete.",
+      "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete. Re-read merged #369 passage-compaction helper and pre-index validation: actual PID count drives allocation; QA IDs/text remain immutable and hook content matching is unchanged. Invalid corpus returns before indexing and still cleans the owned KB. Nine actual-helper cases and current-head Linux race/full CI passed; full distractor corpus and JSONL remain pending.",
       "risk": "Counting corrections are not evidence of retrieval quality or completed business evaluation. Production release, business answers, persisted evaluation/JSONL/UI and historical recall pipeline acceptance remain incomplete.",
       "validation": "MERGED_CI_PASS;TEST_SERVER_METRIC_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
@@ -73501,13 +73501,13 @@
       ],
       "semantic_evidence": {
         "decision": "ALREADY_PRESENT",
-        "reviewed_local_sha": "13b37bcffc35ffb66ad6f58c190b677b889c9305",
+        "reviewed_local_sha": "abe7b824051155660788787c352627efbe4f89d4",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "local_blobs": {
           "internal/application/service/metric/common.go": "a381023d8bab66a315938e4a8d049628dbd84a2c",
           "internal/application/service/metric/common_test.go": "d78f518f5b7568225b03fa862983dfea3dc5bda0",
           "internal/application/service/metric_hook.go": "827809ef010a27f73c2073b4431e4e1ff58510f2",
-          "internal/application/service/evaluation.go": "26134961978b79ca11c298bd244d29c9a62e3fad"
+          "internal/application/service/evaluation.go": "c82b712f3f57e2a8bb373653ac3d2c32d4f42acb"
         },
         "upstream_final_blobs": {
           "internal/application/service/metric/common.go": "a381023d8bab66a315938e4a8d049628dbd84a2c",
@@ -73519,7 +73519,7 @@
         ],
         "evidence_document": "16-metric-final-chain-semantic-review.md",
         "difference": "Final implementation and tests are byte-identical after merged local PR #331; local adds a separate before/after regression. Six same-path metric fixes reviewed as one final chain; no duplicate port.",
-        "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete.",
+        "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete. Re-read merged #369 passage-compaction helper and pre-index validation: actual PID count drives allocation; QA IDs/text remain immutable and hook content matching is unchanged. Invalid corpus returns before indexing and still cleans the owned KB. Nine actual-helper cases and current-head Linux race/full CI passed; full distractor corpus and JSONL remain pending.",
         "risk": "Counting corrections are not evidence of retrieval quality or completed business evaluation. Production release, business answers, persisted evaluation/JSONL/UI and historical recall pipeline acceptance remain incomplete.",
         "validation": "MERGED_CI_PASS;TEST_SERVER_METRIC_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
         "validation_evidence": [
@@ -77218,19 +77218,19 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete.",
+      "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete. Re-read merged #369 passage-compaction helper and pre-index validation: actual PID count drives allocation; QA IDs/text remain immutable and hook content matching is unchanged. Invalid corpus returns before indexing and still cleans the owned KB. Nine actual-helper cases and current-head Linux race/full CI passed; full distractor corpus and JSONL remain pending.",
       "risk": "Counting corrections are not evidence of retrieval quality or completed business evaluation. Production release, business answers, persisted evaluation/JSONL/UI and historical recall pipeline acceptance remain incomplete.",
       "validation": "MERGED_CI_PASS;TEST_SERVER_METRIC_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [],
       "semantic_evidence": {
         "decision": "ALREADY_PRESENT",
-        "reviewed_local_sha": "13b37bcffc35ffb66ad6f58c190b677b889c9305",
+        "reviewed_local_sha": "abe7b824051155660788787c352627efbe4f89d4",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "local_blobs": {
           "internal/application/service/metric/map.go": "9cf1a897637434f4dd724af9d4b134913ea6ddfb",
           "internal/application/service/metric/map_test.go": "737ece85dbcb4796d97caf37bf0128d3728a76f8",
           "internal/application/service/metric_hook.go": "827809ef010a27f73c2073b4431e4e1ff58510f2",
-          "internal/application/service/evaluation.go": "26134961978b79ca11c298bd244d29c9a62e3fad"
+          "internal/application/service/evaluation.go": "c82b712f3f57e2a8bb373653ac3d2c32d4f42acb"
         },
         "upstream_final_blobs": {
           "internal/application/service/metric/map.go": "9cf1a897637434f4dd724af9d4b134913ea6ddfb",
@@ -77242,7 +77242,7 @@
         ],
         "evidence_document": "16-metric-final-chain-semantic-review.md",
         "difference": "Final implementation and tests are byte-identical after merged local PR #331; local adds a separate before/after regression. Six same-path metric fixes reviewed as one final chain; no duplicate port.",
-        "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete.",
+        "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete. Re-read merged #369 passage-compaction helper and pre-index validation: actual PID count drives allocation; QA IDs/text remain immutable and hook content matching is unchanged. Invalid corpus returns before indexing and still cleans the owned KB. Nine actual-helper cases and current-head Linux race/full CI passed; full distractor corpus and JSONL remain pending.",
         "risk": "Counting corrections are not evidence of retrieval quality or completed business evaluation. Production release, business answers, persisted evaluation/JSONL/UI and historical recall pipeline acceptance remain incomplete.",
         "validation": "MERGED_CI_PASS;TEST_SERVER_METRIC_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
         "validation_evidence": [
@@ -78015,19 +78015,19 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete.",
+      "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete. Re-read merged #369 passage-compaction helper and pre-index validation: actual PID count drives allocation; QA IDs/text remain immutable and hook content matching is unchanged. Invalid corpus returns before indexing and still cleans the owned KB. Nine actual-helper cases and current-head Linux race/full CI passed; full distractor corpus and JSONL remain pending.",
       "risk": "Counting corrections are not evidence of retrieval quality or completed business evaluation. Production release, business answers, persisted evaluation/JSONL/UI and historical recall pipeline acceptance remain incomplete.",
       "validation": "MERGED_CI_PASS;TEST_SERVER_METRIC_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [],
       "semantic_evidence": {
         "decision": "ALREADY_PRESENT",
-        "reviewed_local_sha": "13b37bcffc35ffb66ad6f58c190b677b889c9305",
+        "reviewed_local_sha": "abe7b824051155660788787c352627efbe4f89d4",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "local_blobs": {
           "internal/application/service/metric/bleu.go": "bb83e6108222127b3bf7c7aa81673763ace3873f",
           "internal/application/service/metric/bleu_test.go": "2aa0a699e8851722cfa1cb87f7ce8e3db50a508d",
           "internal/application/service/metric_hook.go": "827809ef010a27f73c2073b4431e4e1ff58510f2",
-          "internal/application/service/evaluation.go": "26134961978b79ca11c298bd244d29c9a62e3fad"
+          "internal/application/service/evaluation.go": "c82b712f3f57e2a8bb373653ac3d2c32d4f42acb"
         },
         "upstream_final_blobs": {
           "internal/application/service/metric/bleu.go": "bb83e6108222127b3bf7c7aa81673763ace3873f",
@@ -78039,7 +78039,7 @@
         ],
         "evidence_document": "16-metric-final-chain-semantic-review.md",
         "difference": "Final implementation and tests are byte-identical after merged local PR #331; local adds a separate before/after regression. Six same-path metric fixes reviewed as one final chain; no duplicate port.",
-        "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete.",
+        "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete. Re-read merged #369 passage-compaction helper and pre-index validation: actual PID count drives allocation; QA IDs/text remain immutable and hook content matching is unchanged. Invalid corpus returns before indexing and still cleans the owned KB. Nine actual-helper cases and current-head Linux race/full CI passed; full distractor corpus and JSONL remain pending.",
         "risk": "Counting corrections are not evidence of retrieval quality or completed business evaluation. Production release, business answers, persisted evaluation/JSONL/UI and historical recall pipeline acceptance remain incomplete.",
         "validation": "MERGED_CI_PASS;TEST_SERVER_METRIC_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
         "validation_evidence": [
@@ -78083,7 +78083,7 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete.",
+      "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete. Re-read merged #369 passage-compaction helper and pre-index validation: actual PID count drives allocation; QA IDs/text remain immutable and hook content matching is unchanged. Invalid corpus returns before indexing and still cleans the owned KB. Nine actual-helper cases and current-head Linux race/full CI passed; full distractor corpus and JSONL remain pending.",
       "risk": "Counting corrections are not evidence of retrieval quality or completed business evaluation. Production release, business answers, persisted evaluation/JSONL/UI and historical recall pipeline acceptance remain incomplete.",
       "validation": "MERGED_CI_PASS;TEST_SERVER_METRIC_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
@@ -78091,13 +78091,13 @@
       ],
       "semantic_evidence": {
         "decision": "ALREADY_PRESENT",
-        "reviewed_local_sha": "13b37bcffc35ffb66ad6f58c190b677b889c9305",
+        "reviewed_local_sha": "abe7b824051155660788787c352627efbe4f89d4",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "local_blobs": {
           "internal/application/service/metric/ndcg.go": "4062e62e1c81bc3f9de433c961454baf42451e78",
           "internal/application/service/metric/ndcg_test.go": "88fef0db626d106f5aa9a93764f03f6ec3a73330",
           "internal/application/service/metric_hook.go": "827809ef010a27f73c2073b4431e4e1ff58510f2",
-          "internal/application/service/evaluation.go": "26134961978b79ca11c298bd244d29c9a62e3fad"
+          "internal/application/service/evaluation.go": "c82b712f3f57e2a8bb373653ac3d2c32d4f42acb"
         },
         "upstream_final_blobs": {
           "internal/application/service/metric/ndcg.go": "4062e62e1c81bc3f9de433c961454baf42451e78",
@@ -78109,7 +78109,7 @@
         ],
         "evidence_document": "16-metric-final-chain-semantic-review.md",
         "difference": "Final implementation and tests are byte-identical after merged local PR #331; local adds a separate before/after regression. Six same-path metric fixes reviewed as one final chain; no duplicate port.",
-        "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete.",
+        "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete. Re-read merged #369 passage-compaction helper and pre-index validation: actual PID count drives allocation; QA IDs/text remain immutable and hook content matching is unchanged. Invalid corpus returns before indexing and still cleans the owned KB. Nine actual-helper cases and current-head Linux race/full CI passed; full distractor corpus and JSONL remain pending.",
         "risk": "Counting corrections are not evidence of retrieval quality or completed business evaluation. Production release, business answers, persisted evaluation/JSONL/UI and historical recall pipeline acceptance remain incomplete.",
         "validation": "MERGED_CI_PASS;TEST_SERVER_METRIC_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
         "validation_evidence": [
@@ -79887,7 +79887,8 @@
         "frontend/src/views/knowledge/wiki/wikiPageGroupTotals.test.ts"
       ],
       "local_paths": [
-        "frontend/src/views/knowledge/wiki/WikiBrowser.vue"
+        "frontend/src/views/knowledge/wiki/WikiBrowser.vue",
+        "frontend/src/views/knowledge/wiki/wikiPageGroupTotals.test.ts"
       ],
       "identical_final_blobs": [],
       "tests": [
@@ -79896,18 +79897,18 @@
       "migrations": [],
       "configuration": [],
       "dependency_review": "Read original full patch, final component grouping and all three final tests; checked local GetStats, repository CountByType, archived/cross-KB exclusion test, API stats and pagination calculations. No migration or new dependency.",
-      "risk": "Implementation/tests/live web acceptance NOT_RUN; do not count a folder as a page or use whole-KB totals to request root pagination.",
-      "validation": "SOURCE_REVIEWED;DEVELOPMENT_NOT_RUN;TESTS_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "risk": "No deployed test-host webpage or production acceptance; initial CRLF fixture and local Less timeout failures retained. No migration or reindex.",
+      "validation": "MERGED_ALL_APPLICABLE_CI_PASS;COMPONENT_DIRECTORY_TYPES_BUILD_PASS;LIVE_WEB_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
         "frontend/src/views/knowledge/wiki/WikiBrowser.vue"
       ],
       "semantic_evidence": {
         "decision": "ADAPT",
-        "reviewed_local_sha": "aa566557943801a466b6a01307f3b55c0ade8f65",
+        "reviewed_local_sha": "abe7b824051155660788787c352627efbe4f89d4",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "upstream_pr": 4788,
         "local_blobs": {
-          "frontend/src/views/knowledge/wiki/WikiBrowser.vue": "6b2a7f772436103a64bf008dd3e060bc9c559471",
+          "frontend/src/views/knowledge/wiki/WikiBrowser.vue": "3880d1ade17d61c2688983cf4a5b33e164f38cff",
           "frontend/src/api/wiki/index.ts": "96ac11c7fdfa3520fa7c3698a911d664798118fb",
           "internal/application/service/wiki_page.go": "f418969d380ed176511fd65ce85b3bb9cd0ceb04",
           "internal/application/repository/wiki_page.go": "8113559786ca8511ffa9a689bd61553393e7fb0c",
@@ -79922,10 +79923,15 @@
           "frontend/src/views/knowledge/wiki/wikiPageGroupTotals.test.ts"
         ],
         "evidence_document": "40-current-main-wiki-and-evaluation-review.md",
-        "difference": "Local multi-level Wiki browser still prioritizes root-directory bucket.total and falls back to folder count. Use whole-KB pages_by_type for built-in tab totals; retain directory-scoped pagination and keep zero-page folders visible. Adapt two-line fix without replacing enterprise pages field or folder behavior.",
+        "difference": "Merged #368 uses whole-library pages_by_type for built-in tab totals while retaining directory-scoped hasMore, zero-page folders, local pages field and multi-level directory persistence. Actual production component regressions, type-check, serial build and all applicable frontend/browser/image/backend CI passed.",
         "dependency_review": "Read original full patch, final component grouping and all three final tests; checked local GetStats, repository CountByType, archived/cross-KB exclusion test, API stats and pagination calculations. No migration or new dependency.",
-        "risk": "Implementation/tests/live web acceptance NOT_RUN; do not count a folder as a page or use whole-KB totals to request root pagination.",
-        "validation": "SOURCE_REVIEWED;DEVELOPMENT_NOT_RUN;TESTS_NOT_RUN;DEPLOYMENT_NOT_RUN"
+        "risk": "No deployed test-host webpage or production acceptance; initial CRLF fixture and local Less timeout failures retained. No migration or reindex.",
+        "validation": "MERGED_ALL_APPLICABLE_CI_PASS;COMPONENT_DIRECTORY_TYPES_BUILD_PASS;LIVE_WEB_NOT_RUN;PRODUCTION_NOT_RUN",
+        "local_pr": 368,
+        "local_merge_sha": "57d99cb39cb6ed185e41be27dbbb8fcc5309c6d2",
+        "validation_evidence": [
+          "evidence/pr-368-acceptance.json"
+        ]
       },
       "changed_review_paths": []
     },
@@ -81880,7 +81886,7 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete.",
+      "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete. Re-read merged #369 passage-compaction helper and pre-index validation: actual PID count drives allocation; QA IDs/text remain immutable and hook content matching is unchanged. Invalid corpus returns before indexing and still cleans the owned KB. Nine actual-helper cases and current-head Linux race/full CI passed; full distractor corpus and JSONL remain pending.",
       "risk": "Counting corrections are not evidence of retrieval quality or completed business evaluation. Production release, business answers, persisted evaluation/JSONL/UI and historical recall pipeline acceptance remain incomplete.",
       "validation": "MERGED_CI_PASS;TEST_SERVER_METRIC_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
@@ -81889,14 +81895,14 @@
       ],
       "semantic_evidence": {
         "decision": "ALREADY_PRESENT",
-        "reviewed_local_sha": "13b37bcffc35ffb66ad6f58c190b677b889c9305",
+        "reviewed_local_sha": "abe7b824051155660788787c352627efbe4f89d4",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "local_blobs": {
           "internal/application/service/metric/common.go": "a381023d8bab66a315938e4a8d049628dbd84a2c",
           "internal/application/service/metric/ndcg.go": "4062e62e1c81bc3f9de433c961454baf42451e78",
           "internal/application/service/metric/retrieval_duplicates_test.go": "724cb323097c3dc9f9f382517bf492f853e88dd7",
           "internal/application/service/metric_hook.go": "827809ef010a27f73c2073b4431e4e1ff58510f2",
-          "internal/application/service/evaluation.go": "26134961978b79ca11c298bd244d29c9a62e3fad"
+          "internal/application/service/evaluation.go": "c82b712f3f57e2a8bb373653ac3d2c32d4f42acb"
         },
         "upstream_final_blobs": {
           "internal/application/service/metric/common.go": "a381023d8bab66a315938e4a8d049628dbd84a2c",
@@ -81910,7 +81916,7 @@
         ],
         "evidence_document": "16-metric-final-chain-semantic-review.md",
         "difference": "Final implementation and tests are byte-identical after merged local PR #331; local adds a separate before/after regression. Six same-path metric fixes reviewed as one final chain; no duplicate port.",
-        "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete.",
+        "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete. Re-read merged #369 passage-compaction helper and pre-index validation: actual PID count drives allocation; QA IDs/text remain immutable and hook content matching is unchanged. Invalid corpus returns before indexing and still cleans the owned KB. Nine actual-helper cases and current-head Linux race/full CI passed; full distractor corpus and JSONL remain pending.",
         "risk": "Counting corrections are not evidence of retrieval quality or completed business evaluation. Production release, business answers, persisted evaluation/JSONL/UI and historical recall pipeline acceptance remain incomplete.",
         "validation": "MERGED_CI_PASS;TEST_SERVER_METRIC_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
         "validation_evidence": [
@@ -84237,7 +84243,7 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete.",
+      "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete. Re-read merged #369 passage-compaction helper and pre-index validation: actual PID count drives allocation; QA IDs/text remain immutable and hook content matching is unchanged. Invalid corpus returns before indexing and still cleans the owned KB. Nine actual-helper cases and current-head Linux race/full CI passed; full distractor corpus and JSONL remain pending.",
       "risk": "Counting corrections are not evidence of retrieval quality or completed business evaluation. Production release, business answers, persisted evaluation/JSONL/UI and historical recall pipeline acceptance remain incomplete.",
       "validation": "MERGED_CI_PASS;TEST_SERVER_METRIC_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
@@ -84246,13 +84252,13 @@
       ],
       "semantic_evidence": {
         "decision": "ALREADY_PRESENT",
-        "reviewed_local_sha": "13b37bcffc35ffb66ad6f58c190b677b889c9305",
+        "reviewed_local_sha": "abe7b824051155660788787c352627efbe4f89d4",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "local_blobs": {
           "internal/application/service/metric/common.go": "a381023d8bab66a315938e4a8d049628dbd84a2c",
           "internal/application/service/metric/common_test.go": "d78f518f5b7568225b03fa862983dfea3dc5bda0",
           "internal/application/service/metric_hook.go": "827809ef010a27f73c2073b4431e4e1ff58510f2",
-          "internal/application/service/evaluation.go": "26134961978b79ca11c298bd244d29c9a62e3fad"
+          "internal/application/service/evaluation.go": "c82b712f3f57e2a8bb373653ac3d2c32d4f42acb"
         },
         "upstream_final_blobs": {
           "internal/application/service/metric/common.go": "a381023d8bab66a315938e4a8d049628dbd84a2c",
@@ -84264,7 +84270,7 @@
         ],
         "evidence_document": "16-metric-final-chain-semantic-review.md",
         "difference": "Final implementation and tests are byte-identical after merged local PR #331; local adds a separate before/after regression. Six same-path metric fixes reviewed as one final chain; no duplicate port.",
-        "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete.",
+        "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete. Re-read merged #369 passage-compaction helper and pre-index validation: actual PID count drives allocation; QA IDs/text remain immutable and hook content matching is unchanged. Invalid corpus returns before indexing and still cleans the owned KB. Nine actual-helper cases and current-head Linux race/full CI passed; full distractor corpus and JSONL remain pending.",
         "risk": "Counting corrections are not evidence of retrieval quality or completed business evaluation. Production release, business answers, persisted evaluation/JSONL/UI and historical recall pipeline acceptance remain incomplete.",
         "validation": "MERGED_CI_PASS;TEST_SERVER_METRIC_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
         "validation_evidence": [
@@ -89872,7 +89878,7 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Read original three-file patch, complete final two regressions, local Evaluation always-created isolated KB path, deleteReferencedKnowledge source/tenant validation, existing worker snapshots/cancel tests and full current candidate diff. Keep source KB configuration-only copy; no business-KB deletion or permission changes. Async processing status protocol remains unchanged. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete.",
+      "dependency_review": "Read original three-file patch, complete final two regressions, local Evaluation always-created isolated KB path, deleteReferencedKnowledge source/tenant validation, existing worker snapshots/cancel tests and full current candidate diff. Keep source KB configuration-only copy; no business-KB deletion or permission changes. Async processing status protocol remains unchanged. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete. Re-read merged #369 passage-compaction helper and pre-index validation: actual PID count drives allocation; QA IDs/text remain immutable and hook content matching is unchanged. Invalid corpus returns before indexing and still cleans the owned KB. Nine actual-helper cases and current-head Linux race/full CI passed; full distractor corpus and JSONL remain pending.",
       "risk": "No deployed/live business acceptance. The isolated test host is restored but lacks kernel swap-limit support, so new heavy runtime validation is BLOCKED. See local PR #364. Broader Wiki row/technical-data guards, evaluation persistence/JSONL/UI and startup resource cleanup remain incomplete.",
       "validation": "MERGED_ALL_APPLICABLE_CI_PASS;SOURCE_PERMISSIONS_RECOVERY_RACE_PASS;LIVE_BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
@@ -89882,11 +89888,11 @@
       ],
       "semantic_evidence": {
         "decision": "BETTER_LOCAL",
-        "reviewed_local_sha": "13b37bcffc35ffb66ad6f58c190b677b889c9305",
+        "reviewed_local_sha": "abe7b824051155660788787c352627efbe4f89d4",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "upstream_pr": 5385,
         "local_blobs": {
-          "internal/application/service/evaluation.go": "26134961978b79ca11c298bd244d29c9a62e3fad",
+          "internal/application/service/evaluation.go": "c82b712f3f57e2a8bb373653ac3d2c32d4f42acb",
           "internal/application/service/knowledge_create.go": "c426efa0d9124576e4901cd2ec4c17aa057a9217",
           "internal/application/service/knowledge_process.go": "20b4624198d2fb54f171aef3ae458e22d2a5baf1",
           "internal/application/service/evaluation_concurrency_test.go": "3de42c71a52d5fcde6469a03fb887e34b2ab084e",
@@ -89901,7 +89907,7 @@
         ],
         "evidence_document": "35-evaluation-and-merged-review.md",
         "difference": "Merged #360 returns synchronous passage processing/failed-state errors with failed audit outcome and partial knowledge identity. EvalDataset cleanup is registered before dataset loading, has a detached-but-authorized 10s deadline after cancellation, validates referenced-document ownership and rejects nil knowledge. Existing two-worker/snapshot/empty-set behavior remains; pre-EvalDataset startup resource leaks are separate.",
-        "dependency_review": "Read original three-file patch, complete final two regressions, local Evaluation always-created isolated KB path, deleteReferencedKnowledge source/tenant validation, existing worker snapshots/cancel tests and full current candidate diff. Keep source KB configuration-only copy; no business-KB deletion or permission changes. Async processing status protocol remains unchanged. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete.",
+        "dependency_review": "Read original three-file patch, complete final two regressions, local Evaluation always-created isolated KB path, deleteReferencedKnowledge source/tenant validation, existing worker snapshots/cancel tests and full current candidate diff. Keep source KB configuration-only copy; no business-KB deletion or permission changes. Async processing status protocol remains unchanged. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete. Re-read merged #369 passage-compaction helper and pre-index validation: actual PID count drives allocation; QA IDs/text remain immutable and hook content matching is unchanged. Invalid corpus returns before indexing and still cleans the owned KB. Nine actual-helper cases and current-head Linux race/full CI passed; full distractor corpus and JSONL remain pending.",
         "risk": "No deployed/live business acceptance. The isolated test host is restored but lacks kernel swap-limit support, so new heavy runtime validation is BLOCKED. See local PR #364. Broader Wiki row/technical-data guards, evaluation persistence/JSONL/UI and startup resource cleanup remain incomplete.",
         "validation": "MERGED_ALL_APPLICABLE_CI_PASS;SOURCE_PERMISSIONS_RECOVERY_RACE_PASS;LIVE_BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
         "validation_evidence": [
