@@ -696,6 +696,7 @@ export default {
       linkedFrom: 'Цитируется',
       sources: 'Исходные документы',
       graphEmpty: 'Загрузка графа...',
+      graphLoadFailed: "Не удалось загрузить граф Wiki.",
       fitView: 'По размеру экрана',
       indexTitle: 'Индекс',
       loading: 'Загрузка…',

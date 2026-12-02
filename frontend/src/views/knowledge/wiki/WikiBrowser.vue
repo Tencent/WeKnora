@@ -159,7 +159,11 @@
           <div v-else class="wiki-empty-icon">
             <t-icon name="chart-bubble" size="48px" />
           </div>
-          <p class="wiki-empty-desc">{{ graphLoading ? $t('knowledgeEditor.wikiBrowser.graphEmpty') :
+          <template v-if="!graphLoading && graphOverviewFailed">
+            <p role="alert" class="wiki-empty-desc wiki-graph-failure">{{ $t('knowledgeEditor.wikiBrowser.graphLoadFailed') }}</p>
+            <t-button size="small" variant="outline" @click="loadGraph">{{ $t('common.retry') }}</t-button>
+          </template>
+          <p v-else class="wiki-empty-desc">{{ graphLoading ? $t('knowledgeEditor.wikiBrowser.graphEmpty') :
             $t('knowledgeEditor.wikiBrowser.graphNoData') }}</p>
         </div>
 
@@ -1054,6 +1058,8 @@ const drawerBodyRef = ref<HTMLElement | null>(null)
 const loading = ref(false)
 const graphLoading = ref(false)
 const graphReady = ref(false)
+const graphOverviewFailed = ref(false)
+let graphLoadGeneration = 0
 // Search and type filters must survive an empty or failed render, otherwise
 // the user has no way to leave that state.
 const graphControlsVisible = computed(() => graphReady.value || (!graphLoading.value && graphData.value !== null))
@@ -3327,25 +3333,29 @@ function graphFilterSelectsNothing(): boolean {
 }
 
 async function loadGraph() {
+  const generation = ++graphLoadGeneration
+  const kbId = props.knowledgeBaseId
+  const isCurrent = () => generation === graphLoadGeneration && props.view === 'graph' && props.knowledgeBaseId === kbId
   graphLoading.value = true
   graphReady.value = false
+  graphOverviewFailed.value = false
   graphMode.value = 'overview'
   graphCenter.value = ''
-  if (graphFilterSelectsNothing()) {
-    // User has deselected every type — render an empty canvas without
-    // hitting the backend.
-    graphData.value = { nodes: [], edges: [], meta: { mode: 'overview', total: 0, returned: 0, truncated: false } }
-    await nextTick()
-    renderGraph()
-    graphLoading.value = false
-    return
-  }
   try {
-    const res = await getWikiGraph(props.knowledgeBaseId, {
+    if (graphFilterSelectsNothing()) {
+      // User has deselected every type — render an empty canvas without
+      // hitting the backend.
+      graphData.value = { nodes: [], edges: [], meta: { mode: 'overview', total: 0, returned: 0, truncated: false } }
+      await nextTick()
+      if (isCurrent()) renderGraph()
+      return
+    }
+    const res = await getWikiGraph(kbId, {
       mode: 'overview',
       limit: GRAPH_OVERVIEW_LIMIT,
       types: graphFilterTypesToArray(),
     })
+    if (!isCurrent()) return
     graphData.value = (res as any).data || res as any
     // Seed the search dropdown's empty-state with this overview snapshot
     // so opening the select without typing shows the top-500 by link_count
@@ -3358,17 +3368,21 @@ async function loadGraph() {
     // dive should start fresh rather than inherit an orphan generation map.
     resetBloomGenerations(graphData.value?.nodes)
     await nextTick()
+    if (!isCurrent()) return
     renderGraph()
     if (route.query.slug && typeof route.query.slug === 'string') {
       graphSelectedSlug.value = null // reset first to ensure watch triggers
       setTimeout(() => {
-        handleGraphSearchSelect(route.query.slug as string)
+        if (isCurrent()) handleGraphSearchSelect(route.query.slug as string)
       }, 300)
     }
   } catch (e) {
-    console.error('Failed to load graph:', e)
+    if (isCurrent()) {
+      graphOverviewFailed.value = true
+      console.error('Failed to load graph:', e)
+    }
   } finally {
-    graphLoading.value = false
+    if (isCurrent()) graphLoading.value = false
   }
 }
 
@@ -3379,27 +3393,34 @@ async function loadGraph() {
 // loadGraph() again.
 async function loadEgoGraph(slug: string, depth = GRAPH_EGO_DEFAULT_DEPTH) {
   if (!slug) return
+  const generation = ++graphLoadGeneration
+  const kbId = props.knowledgeBaseId
+  const isCurrent = () => generation === graphLoadGeneration && props.view === 'graph' && props.knowledgeBaseId === kbId
   showUnlinkedNodes.value = true
   graphLoading.value = true
   graphReady.value = false
+  graphOverviewFailed.value = false
   if (graphFilterSelectsNothing()) {
     graphData.value = { nodes: [], edges: [], meta: { mode: 'ego', total: 0, returned: 0, truncated: false, center: slug, depth } }
     graphMode.value = 'ego'
     graphCenter.value = slug
     resetBloomGenerations(graphData.value.nodes)
     await nextTick()
-    renderGraph()
-    graphLoading.value = false
+    if (isCurrent()) {
+      renderGraph()
+      graphLoading.value = false
+    }
     return
   }
   try {
-    const res = await getWikiGraph(props.knowledgeBaseId, {
+    const res = await getWikiGraph(kbId, {
       mode: 'ego',
       center: slug,
       depth,
       limit: GRAPH_EGO_LIMIT,
       types: graphFilterTypesToArray(),
     })
+    if (!isCurrent()) return
     graphData.value = (res as any).data || res as any
     graphMode.value = 'ego'
     graphCenter.value = slug
@@ -3411,14 +3432,15 @@ async function loadEgoGraph(slug: string, depth = GRAPH_EGO_DEFAULT_DEPTH) {
     graphSelectedSlug.value = slug
     graphHighlightSlug.value = null
     await nextTick()
-    renderGraph()
+    if (isCurrent()) renderGraph()
   } catch (e) {
+    if (!isCurrent()) return
     console.error(`Failed to load ego graph for ${slug}:`, e)
     // Keep showing the previous graph; the caller still opens the page.
     await nextTick()
-    renderGraph()
+    if (isCurrent()) renderGraph()
   } finally {
-    graphLoading.value = false
+    if (isCurrent()) graphLoading.value = false
   }
 }
 
@@ -5356,6 +5378,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  graphLoadGeneration++
   disposeGraphPanZoom()
   if (statsTimer) {
     clearInterval(statsTimer)
@@ -6842,6 +6865,11 @@ span.graph-focus-name {
   height: 100%;
   z-index: 20;
   background: var(--td-bg-color-container);
+}
+
+.wiki-graph-empty .wiki-graph-failure {
+  color: var(--td-text-color-primary);
+  margin-bottom: 8px;
 }
 
 .help-glyph-icon {

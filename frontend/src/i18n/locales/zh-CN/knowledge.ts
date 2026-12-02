@@ -696,6 +696,7 @@ export default {
       linkedFrom: '被链接',
       sources: '来源文档',
       graphEmpty: '加载图谱中...',
+      graphLoadFailed: "Wiki 图谱加载失败。",
       fitView: '适应屏幕',
       indexTitle: '索引',
       loading: '加载中…',
