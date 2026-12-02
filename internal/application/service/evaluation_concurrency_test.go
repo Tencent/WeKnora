@@ -70,10 +70,12 @@ func (s evaluationDatasetStub) GetDatasetByID(context.Context, string) ([]*types
 }
 
 func TestEvaluationEmptyDatasetDoesNotWriteKnowledge(t *testing.T) {
-	service := &EvaluationService{dataset: evaluationDatasetStub{}}
+	kbService := &evaluationCleanupKB{}
+	service := &EvaluationService{dataset: evaluationDatasetStub{}, knowledgeBaseService: kbService}
 	detail := &types.EvaluationDetail{Task: &types.EvaluationTask{ID: "empty", DatasetID: "fixture"}}
 	err := service.EvalDataset(context.Background(), detail, "isolated-kb")
 	require.ErrorContains(t, err, "dataset is empty")
+	require.Equal(t, []string{"isolated-kb"}, kbService.deletedIDs)
 }
 
 type evaluationKnowledgeRepoStub struct{ interfaces.KnowledgeRepository }
