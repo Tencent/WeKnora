@@ -17,7 +17,7 @@ func FuzzyAgo(now, t time.Time) string {
 	d := now.Sub(t)
 	suffix := "ago"
 	if d < 0 {
-		d = -d
+		d = d.Abs()
 		suffix = "from now"
 	}
 	switch {
