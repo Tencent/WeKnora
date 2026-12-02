@@ -54,6 +54,8 @@ func (s *wikiIngestService) scheduleFollowUp(
 	batchSize, maxInflight int,
 	rateLimited bool,
 ) bool {
+	// A document-bound operator request returns to the ordinary bounded backlog.
+	payload.KnowledgeID = ""
 	if s.pendingRepo == nil {
 		return false
 	}
@@ -352,6 +354,10 @@ func (s *wikiIngestService) processWikiIngest(ctx context.Context, t *asynq.Task
 		exitStatus = "invalid_payload"
 		return fmt.Errorf("wiki ingest: unmarshal payload: %w", err)
 	}
+	if !validWikiStartKnowledgeID(payload.KnowledgeID) {
+		exitStatus = "invalid_payload"
+		return errors.New("wiki ingest: invalid selected knowledge ID")
+	}
 
 	defer func() {
 		if p := recover(); p != nil {
@@ -504,7 +510,11 @@ func (s *wikiIngestService) processWikiIngest(ctx context.Context, t *asynq.Task
 	var peekedIDs []int64
 	var claimOwnership map[int64]time.Time
 	var loadErr error
-	if s.redisClient != nil {
+	if payload.KnowledgeID != "" {
+		pendingOps, peekedIDs, claimOwnership, loadErr = s.claimSelectedWikiWithOwnership(
+			ctx, payload.KnowledgeBaseID, payload.KnowledgeID,
+		)
+	} else if s.redisClient != nil {
 		pendingOps, peekedIDs, claimOwnership, loadErr = s.claimPendingListWithOwnership(
 			ctx, payload.KnowledgeBaseID, batchSize,
 		)
@@ -525,7 +535,7 @@ func (s *wikiIngestService) processWikiIngest(ctx context.Context, t *asynq.Task
 		return fmt.Errorf("wiki ingest: load pending list: %w", loadErr)
 	}
 	pendingOpsCount = len(pendingOps)
-	if s.redisClient != nil && len(claimOwnership) > 0 {
+	if len(claimOwnership) > 0 {
 		ctx = types.WithWikiClaimOwner(ctx, payload.TenantID, payload.KnowledgeBaseID, claimOwnership)
 	}
 	if len(pendingOps) == 0 {
@@ -568,7 +578,7 @@ func (s *wikiIngestService) processWikiIngest(ctx context.Context, t *asynq.Task
 	// the timeout path. Lite mode peeks without claiming, so there is nothing
 	// to release.
 	claimsSettled := false
-	if s.redisClient != nil && len(peekedIDs) > 0 {
+	if (s.redisClient != nil || payload.KnowledgeID != "") && len(peekedIDs) > 0 {
 		defer func() {
 			if claimsSettled {
 				return
