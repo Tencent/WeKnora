@@ -9216,7 +9216,10 @@
         },
         "/knowledge-bases/{id}/rebuild-index": {
             "post": {
-                "description": "索引策略变更后，把知识库下全部文档提交重新解析。前端知识库设置弹窗\n(KnowledgeBaseEditorModal) 在保存新策略后调用此接口，此前该路由在后端缺失，调用返回 404。",
+                "description": "索引策略变更后，把知识库下全部文档提交重新解析。前端知识库设置弹窗\n(KnowledgeBaseEditorModal) 在保存新策略后调用此接口，此前该路由在后端缺失，调用返回 404。\nmode=reembed rebuilds the index entries from the stored chunks and generated\nquestions instead, calling only the embedding model (no re-parse, no LLM or VLM calls).",
+                "consumes": [
+                    "application/json"
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -9231,6 +9234,14 @@
                         "name": "id",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "description": "Rebuild mode, defaults to reparse",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.RebuildIndexRequest"
+                        }
                     }
                 ],
                 "responses": {
@@ -22499,6 +22510,7 @@
         },
         "/system/docreader/reconnect": {
             "post": {
+                "description": "重连进程全局 DocReader 解析服务（仅 SystemAdmin JWT 会话可调用，API Key 拒绝）",
                 "consumes": [
                     "application/json"
                 ],
@@ -29035,6 +29047,97 @@
                 }
             }
         },
+        "github_com_Tencent_WeKnora_internal_types.ChunkingConfigOverride": {
+            "type": "object",
+            "properties": {
+                "child_chunk_size": {
+                    "description": "ChildChunkSize is the size of child chunks used for embedding (default: 384).\nOnly used when EnableParentChild is true.",
+                    "type": "integer",
+                    "maximum": 10000,
+                    "minimum": 1,
+                    "x-agent": true
+                },
+                "chunk_overlap": {
+                    "description": "Chunk overlap in characters.",
+                    "type": "integer",
+                    "maximum": 5000,
+                    "minimum": 0,
+                    "x-agent": true
+                },
+                "chunk_size": {
+                    "description": "Chunk size in characters. Empty on create uses the server default.",
+                    "type": "integer",
+                    "maximum": 10000,
+                    "minimum": 100,
+                    "x-agent": true
+                },
+                "enable_parent_child": {
+                    "description": "EnableParentChild splits into large parent chunks and small child chunks.\nSearch matches a child and returns its parent.",
+                    "type": "boolean",
+                    "x-agent": true
+                },
+                "languages": {
+                    "description": "Languages hints the splitter, for example de or zh. Empty detects the language from the document.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "x-agent": true,
+                    "x-agent-maximum": "20"
+                },
+                "parent_chunk_size": {
+                    "description": "ParentChunkSize is the size of parent chunks (default: 4096).\nOnly used when EnableParentChild is true.",
+                    "type": "integer",
+                    "maximum": 20000,
+                    "minimum": 1,
+                    "x-agent": true
+                },
+                "parser_engine_rules": {
+                    "description": "ParserEngineRules configures which parser engine to use for each file type.\nWhen empty, DefaultParserEngine is used (builtin/simple routing, except\ntypes that only a specific engine can parse: ppt/pptx fall back to\nmarkitdown). A linked anydoc binding is preferred for every type it\nconverts.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.ParserEngineRule"
+                    },
+                    "x-agent": true,
+                    "x-agent-response": true
+                },
+                "separators": {
+                    "description": "Separators, in the order they are tried.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "x-agent": true,
+                    "x-agent-maximum": "20"
+                },
+                "strategy": {
+                    "description": "Strategy selects how documents are split: auto, heading, heuristic,\nrecursive or legacy. Empty keeps the server default.",
+                    "type": "string",
+                    "enum": [
+                        "auto",
+                        "heading",
+                        "heuristic",
+                        "recursive",
+                        "legacy"
+                    ],
+                    "x-agent": true
+                },
+                "table_metadata_instructions": {
+                    "description": "TableMetadataInstructions is extra guidance for CSV and Excel summaries. The output format stays fixed.",
+                    "type": "string",
+                    "x-agent": true,
+                    "x-agent-detail": true,
+                    "x-agent-max-bytes": "4000"
+                },
+                "token_limit": {
+                    "description": "TokenLimit inherits the knowledge base budget when nil and disables it when zero.",
+                    "type": "integer",
+                    "maximum": 100000,
+                    "minimum": 0,
+                    "x-agent": true
+                }
+            }
+        },
         "github_com_Tencent_WeKnora_internal_types.ConnectionConfig": {
             "type": "object",
             "properties": {
@@ -32395,7 +32498,7 @@
                     "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.ASRConfig"
                 },
                 "chunking_config": {
-                    "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.ChunkingConfig"
+                    "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.ChunkingConfigOverride"
                 },
                 "enable_multimodel": {
                     "type": "boolean"
@@ -35093,7 +35196,8 @@
                 "model_unavailable",
                 "no_model",
                 "disabled",
-                "no_candidates"
+                "no_candidates",
+                "no_query"
             ],
             "x-enum-varnames": [
                 "RerankOutcomeOK",
@@ -35104,7 +35208,8 @@
                 "RerankOutcomeModelUnavailable",
                 "RerankOutcomeNoModel",
                 "RerankOutcomeDisabled",
-                "RerankOutcomeNoCandidates"
+                "RerankOutcomeNoCandidates",
+                "RerankOutcomeNoQuery"
             ]
         },
         "github_com_Tencent_WeKnora_internal_types.Resource": {
@@ -42317,6 +42422,19 @@
                 "success": {
                     "type": "boolean",
                     "example": true
+                }
+            }
+        },
+        "internal_handler.RebuildIndexRequest": {
+            "type": "object",
+            "properties": {
+                "mode": {
+                    "description": "Mode is \"reparse\" (the default) or \"reembed\".",
+                    "type": "string",
+                    "enum": [
+                        "reparse",
+                        "reembed"
+                    ]
                 }
             }
         },
