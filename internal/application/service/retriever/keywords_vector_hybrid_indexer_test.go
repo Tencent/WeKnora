@@ -107,6 +107,28 @@ func TestBatchIndexTruncatesOversizedEmbeddingInput(t *testing.T) {
 	}
 }
 
+func TestSanitizeForEmbeddingPreservesRuneBoundaryAndInvalidByteHandling(t *testing.T) {
+	prefix := strings.Repeat("字", safetyMaxChars-2)
+	content := prefix + "\xff\xfe" + "尾部"
+	if got, want := sanitizeForEmbedding(context.Background(), content), prefix+"��"; got != want {
+		t.Fatal("truncation did not preserve the first runes and repair malformed UTF-8 as before")
+	}
+	validPrefix := strings.Repeat("字", safetyMaxChars)
+	if got := sanitizeForEmbedding(context.Background(), validPrefix+"尾部"); got != validPrefix {
+		t.Fatal("truncation changed valid multibyte characters")
+	}
+}
+
+func BenchmarkSanitizeOversizedEmbeddingInput(b *testing.B) {
+	content := strings.Repeat("字", 1<<20)
+	ctx := context.Background()
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		_ = sanitizeForEmbedding(ctx, content)
+	}
+}
+
 type capturingBatchRepository struct {
 	interfaces.RetrieveEngineRepository
 	saved [][]string // per BatchSave call, the source IDs in that batch

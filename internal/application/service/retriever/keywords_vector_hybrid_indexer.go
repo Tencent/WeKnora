@@ -229,12 +229,23 @@ func sanitizeForEmbedding(ctx context.Context, content string) string {
 		}
 	}
 
-	if utf8.RuneCountInString(sanitized) <= safetyMaxChars {
+	runeCount := utf8.RuneCountInString(sanitized)
+	if runeCount <= safetyMaxChars {
 		return sanitized
 	}
-	runes := []rune(sanitized)
-	logger.Warnf(ctx, "embedding input truncated: %d runes -> %d", len(runes), safetyMaxChars)
-	return string(runes[:safetyMaxChars])
+	end := 0
+	for range safetyMaxChars {
+		_, size := utf8.DecodeRuneInString(sanitized[end:])
+		end += size
+	}
+	logger.Warnf(ctx, "embedding input truncated: %d runes -> %d", runeCount, safetyMaxChars)
+	prefix := sanitized[:end]
+	if !utf8.ValidString(prefix) {
+		// Keep the previous per-byte replacement for malformed UTF-8.
+		return string([]rune(prefix))
+	}
+	// Do not retain the oversized input through a substring.
+	return strings.Clone(prefix)
 }
 
 // concurrentBatchSave saves all batches concurrently without concurrency limit
