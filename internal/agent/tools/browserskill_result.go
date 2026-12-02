@@ -112,6 +112,11 @@ func browserRecoveryHint(method string, err *browserskill.RPCError) string {
 	}
 	switch err.Code {
 	case "invalid_params":
+		if (method == "observe" || method == "snapshot" || method == "cooperate") &&
+			strings.Contains(err.Message, "max_tokens is too small to advance") {
+			return "This observation needs more space. Increase max_text_chars for the same read, " +
+				"or omit it to use the browser's default if no explicit cap is required."
+		}
 		if method == "press" {
 			return "press accepts a key or shortcut such as Enter or Ctrl+A. For text input use " +
 				"fill with a fresh ref and value."

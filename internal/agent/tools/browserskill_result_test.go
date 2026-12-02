@@ -129,6 +129,25 @@ func TestBrowserRPCFailureReachesModelAndAllowsFreshObservation(t *testing.T) {
 	require.Equal(t, 3, manager.calls)
 }
 
+func TestBrowserObservationBudgetRecoveryNamesModelFacingField(t *testing.T) {
+	for _, method := range []string{"observe", "snapshot", "cooperate"} {
+		t.Run(method, func(t *testing.T) {
+			err := &browserskill.RPCError{
+				Code:    "invalid_params",
+				Message: "max_tokens is too small to advance; increase the budget",
+			}
+			result := browserToolFailure(method, err)
+			require.False(t, result.Success)
+			var output struct {
+				Hint string `json:"recovery_hint"`
+			}
+			require.NoError(t, json.Unmarshal([]byte(result.Output), &output))
+			require.Contains(t, output.Hint, "max_text_chars")
+			require.Contains(t, output.Hint, "omit")
+		})
+	}
+}
+
 func TestNavigationTimeoutRetainsTask(t *testing.T) {
 	ctx := context.WithValue(t.Context(), types.TenantIDContextKey, uint64(7))
 	ctx = context.WithValue(ctx, types.UserIDContextKey, "alice")
