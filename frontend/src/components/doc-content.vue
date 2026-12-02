@@ -17,7 +17,7 @@ import {
 import { MessagePlugin } from "tdesign-vue-next";
 import { sanitizeHTML, safeMarkdownToHTML, createSafeImage, isValidImageURL, hydrateProtectedFileImages, isValidURL } from '@/utils/security';
 import { documentSourceUrl } from '@/utils/documentSourceUrl';
-import { normalizeSpuriousTablePrefixes } from '@/utils/markdownTableNormalize';
+import { normalizeSpuriousTablePrefixes, transformOutsideHtmlTables } from '@/utils/markdownTableNormalize';
 import { stripDuplicateLeadingH1 } from '@/utils/markdownTitleDedupe';
 import { ensureLiteralSingleTildeOnGlobalMarked } from '@/utils/markedLiteralTilde';
 import { openMermaidFullscreen } from '@/utils/mermaidViewer';
@@ -915,8 +915,9 @@ const processMarkdown = (markdownText) => {
   // 去除 Markdown 头部的 YAML Frontmatter（例如 --- title: xxx ---）
   let processedText = markdownText.replace(/^\s*---\r?\n[\s\S]*?\r?\n---\r?\n/, '');
 
-  // 先还原原始文本中的 HTML 实体，让它们作为普通字符参与渲染
-  processedText = processedText
+  // Decode legacy entity-encoded markup outside parser-emitted HTML tables.
+  // Cell entities must survive until the browser interprets the rendered table.
+  processedText = transformOutsideHtmlTables(processedText, text => text
     .replace(/&#39;/g, "'")
     .replace(/&#x27;/gi, "'")
     .replace(/&apos;/g, "'")
@@ -925,7 +926,7 @@ const processMarkdown = (markdownText) => {
     .replace(/&quot;/g, '"')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
-    .replace(/&amp;/g, '&');
+    .replace(/&amp;/g, '&'));
 
   // 抽屉标题已经显示条目名，正文第一行的同名 H1 会重复；仅在同名时剥掉。
   processedText = stripDuplicateLeadingH1(processedText, [props.details?.title]);
@@ -949,7 +950,7 @@ const processMarkdown = (markdownText) => {
   let html = marked.parse(safeMarkdown, { renderer }) as string;
 
   // 还原被转义的 <br>
-  html = html.replace(/&lt;br\s*\/?&gt;/gi, '<br>');
+  html = transformOutsideHtmlTables(html, text => text.replace(/&lt;br\s*\/?&gt;/gi, '<br>'));
 
   // 最终安全清理
   let result = sanitizeHTML(html);
