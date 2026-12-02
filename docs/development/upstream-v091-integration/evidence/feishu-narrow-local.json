@@ -1,0 +1,14 @@
+{
+  "status": "PASS",
+  "scope": "selected local synthetic Feishu core tests; not live source acceptance",
+  "production_source_main": "6c3f3aa6ff31a64cae5aad3bc2b47e35e27bbeb9",
+  "go_version": "1.26.11 windows/amd64",
+  "CGO_LDFLAGS": "-lssp",
+  "command": "go test ./internal/datasource/connector/feishu/core -run 'TestGetTenantAccessTokenDoesNotLogCredentials|TestNativeTable' -count=1 -timeout=90s",
+  "package_seconds": 2.963,
+  "candidate_client_security_test_sha256": "8c781fccaa0f3c919e7571ee356b7bc784d0ce241f8c708f53d4faba866b7db7",
+  "candidate_test_blob": "daa7b517fb2bed5999c0b371fbcc57b53b942d9a",
+  "ci": "NOT_RUN",
+  "live_feishu": "NOT_RUN",
+  "production_changes": false
+}
