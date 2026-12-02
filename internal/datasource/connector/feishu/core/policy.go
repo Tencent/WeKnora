@@ -28,6 +28,10 @@ const (
 
 type sleepFunc func(context.Context, time.Duration) error
 
+// Limiter admission can reject a predicted wait before the context expires.
+// Keep this distinguishable from caller cancellation and safety refusals.
+var errRateWaitBudget = fmt.Errorf("%w: rate limiter wait exceeds request budget", context.DeadlineExceeded)
+
 type retryPolicy struct {
 	maxRetries int
 	initial    time.Duration
@@ -156,7 +160,7 @@ func (p *appPolicy) beforeRequest(ctx context.Context) (func(), error) {
 			return nil, ctxErr
 		}
 		if _, hasDeadline := ctx.Deadline(); hasDeadline {
-			return nil, fmt.Errorf("%w: rate limiter wait: %v", context.DeadlineExceeded, err)
+			return nil, fmt.Errorf("%w: %v", errRateWaitBudget, err)
 		}
 		return nil, err
 	}

@@ -2,7 +2,9 @@ package core
 
 import (
 	"context"
+	"errors"
 	"net/http"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -11,7 +13,88 @@ import (
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/time/rate"
 )
+
+func TestBinaryRateWaitBudgetClassifiedBeforeDeadline(t *testing.T) {
+	var calls atomic.Int64
+	server, cfg := retryTestServer("/binary", func(http.ResponseWriter, *http.Request) { calls.Add(1) })
+	defer server.Close()
+	client := NewClient(cfg)
+	client.downloadTimeout = time.Hour
+	client.policy = &appPolicy{
+		limiter:     rate.NewLimiter(rate.Every(24*time.Hour), 1),
+		requestGate: make(chan struct{}, 1), now: time.Now, sleep: sleepCtx,
+	}
+	require.True(t, client.policy.limiter.Allow(), "consume the initial token")
+	ctx := t.Context()
+	data, err := client.doRequestBytes(ctx, "download_drive_file", http.MethodGet,
+		"/binary", nil, false, true, 1024)
+	require.Nil(t, data)
+	require.NoError(t, ctx.Err(), "a predicted rate wait must not cancel the caller")
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	require.ErrorIs(t, err, ErrTransient)
+	meta := FeishuErrorItemMeta(err, nil)
+	require.Equal(t, "transient", meta["feishu_error_category"])
+	require.Equal(t, "feishu_timeout", meta["error_reason_code"])
+	require.Equal(t, "download_drive_file", meta["feishu_operation"])
+	require.Zero(t, calls.Load(), "do not send a request when admission exceeds the local budget")
+	require.Zero(t, client.policy.retryCount.Load(), "classification must not add retries")
+}
+
+func TestBinaryRateWaitBudgetPreservesCallerEnd(t *testing.T) {
+	for _, kind := range []string{"cancelled", "expired", "future_deadline"} {
+		t.Run(kind, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			want := context.Canceled
+			if kind != "cancelled" {
+				cancel()
+				deadline := time.Now().Add(-time.Hour)
+				if kind == "future_deadline" {
+					deadline = time.Now().Add(time.Hour)
+				}
+				ctx, cancel = context.WithDeadline(t.Context(), deadline)
+				want = context.DeadlineExceeded
+			}
+			defer cancel()
+			if kind == "cancelled" {
+				cancel()
+			}
+			client := NewClient(&Config{BaseURL: "https://unused.invalid", AppID: uuid.NewString()})
+			client.downloadTimeout = 24 * time.Hour
+			client.policy = &appPolicy{
+				limiter:     rate.NewLimiter(rate.Every(48*time.Hour), 1),
+				requestGate: make(chan struct{}, 1), now: time.Now, sleep: sleepCtx,
+			}
+			require.True(t, client.policy.limiter.Allow())
+			data, err := client.doRequestBytes(ctx, "download_drive_file", http.MethodGet,
+				"/binary", nil, false, true, 1024)
+			require.Nil(t, data)
+			require.ErrorIs(t, err, want)
+			require.NotErrorIs(t, err, ErrTransient, "caller cancellation must not become retryable source failure")
+			if kind == "future_deadline" {
+				require.NoError(t, ctx.Err(), "the caller owns this still-live deadline")
+			}
+		})
+	}
+}
+
+func TestBinaryRateWaitBudgetDoesNotReclassifySafetyDeadline(t *testing.T) {
+	client := NewClient(&Config{BaseURL: "https://unused.invalid", AppID: uuid.NewString()})
+	closed := errors.Join(feishusafety.ErrClosed, context.DeadlineExceeded)
+	client.policy = &appPolicy{
+		limiter: rate.NewLimiter(rate.Inf, 1), requestGate: make(chan struct{}, 1), now: time.Now,
+		sleep: func(context.Context, time.Duration) error { return closed },
+	}
+	client.policy.extendCooldown(time.Hour)
+	data, err := client.doRequestBytes(t.Context(), "download_drive_file", http.MethodGet,
+		"/binary", nil, false, true, 1024)
+	require.Nil(t, data)
+	require.ErrorIs(t, err, feishusafety.ErrClosed)
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	require.NotErrorIs(t, err, ErrTransient, "a safety refusal must not be normalized as a local budget")
+	require.Zero(t, client.policy.retryCount.Load())
+}
 
 func TestBinaryDownloadContinuesPastMetadataDeadline(t *testing.T) {
 	server, cfg := retryTestServer("/binary", func(w http.ResponseWriter, r *http.Request) {
