@@ -1,0 +1,40 @@
+{
+  "manifest": {
+    "source_sha": "47dab72f4d98fcb1e0259a6738d69a11ff888d44",
+    "archive_sha256": "66301f51d1f03415c48c01ddd1bac59054e32599bf7886c4279deb9914113fb6"
+  },
+  "results.json": {
+    "source_sha": "47dab72f4d98fcb1e0259a6738d69a11ff888d44",
+    "checks": [
+      {
+        "name": "linux-metric",
+        "status": "PASS",
+        "exit_code": 0,
+        "container_id": "a6b7d34174ecc0a35cd4eca89e1560de9ef927d5e81840038a6dc6190539e4e5",
+        "started_utc": "2026-12-02T02:11:35.326769+00:00",
+        "log_sha256": "a5300ed8940d4669f41261426c2964a76a30c29f2541e9200878f322a3e869da"
+      },
+      {
+        "name": "linux-retrieval",
+        "status": "PASS",
+        "exit_code": 0,
+        "container_id": "387f8d76721600e4907552372a9adaccaad5fb0699527228fcb0312766b0786d",
+        "started_utc": "2026-12-02T02:11:51.023836+00:00",
+        "log_sha256": "a3ab5ed8603d5689807b7cc8936060154e9f51c5a17467eb109de421043de696"
+      }
+    ]
+  },
+  "done.json": {
+    "status": "PASS",
+    "source_sha": "47dab72f4d98fcb1e0259a6738d69a11ff888d44",
+    "scope": "real test-server synthetic regression, not business A/B",
+    "business_mutations": false,
+    "production_changes": false
+  },
+  "harness": {
+    "harness_sha256": "44071fab6e19010431feb49a0b119e2da0f60d45dee157c54006a4dc2430bd88",
+    "source_sha": "47dab72f4d98fcb1e0259a6738d69a11ff888d44",
+    "operator_revision": "6ee1d95970e56670c90d02591919ebb743849a23"
+  },
+  "worker_tail": "{\"status\": \"PASS\", \"source_sha\": \"47dab72f4d98fcb1e0259a6738d69a11ff888d44\", \"scope\": \"real test-server synthetic regression, not business A/B\", \"business_mutations\": false, \"production_changes\": false}\n"
+}

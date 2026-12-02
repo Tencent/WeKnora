@@ -9,3 +9,7 @@
 本次没有迁移、模型调用、队列重置、页面删除或全库重建。已有原子能力不是缺失能力；新增测试继续运行现有来源撤权、历史版本与保留式恢复回归。反向链接错误的原有日志行为保持，RebuildLinks 吞错与安全重建仍在剩余清单中。
 
 `semantic-reviews.json` 保存人工结论、检查路径和本地 blob；生成脚本在刷新 patch-id/祖先数据时保留这些结论。相关本地文件变更后标记 STALE，要求重新核对，不自动宣称旧结论适用于新实现。部署、生产验收和实际业务改善均 **NOT_RUN**。
+
+2026-12-02 重新对照 main `6c3f3aa6ff31a64cae5aad3bc2b47e35e27bbeb9` 与上游 v0.9.1：#338 已在 `UpdatePage` 和 `UpdateAutoLinkedContent` 接入 `syncInLinks`，只删除消失的目标，保留边经已有原子仓储作幂等补齐；本地来源证明与签封路径未被替换。最终 12 个已执行 CI PASS、3 项条件跳过，包含真实 PostgreSQL 更新审计及来源/恢复回归，见 `evidence/pr-338-acceptance.json`。旧表格中的 CI NOT_RUN 是开发时状态，现以此凭据为准。
+
+新 main 的 `RebuildLinks` 仍无条件 `UpdateMeta` 并吞掉失败；上游最终实现会跳过未变集合、带正文/旧边快照调用专用 `UpdateLinks` 并汇总错误。故整项继续 **PARTIAL**，没有因增量更新完成就宣称重建安全能力完成。已重新检查四个受跟踪文件并刷新 blob/基线；首次自动刷新出现的 STALE 由这次源码复核消除，未直接忽略失效标记。

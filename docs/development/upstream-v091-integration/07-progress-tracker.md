@@ -11,9 +11,13 @@
 | 300 题自建基线 | [PR #332](https://github.com/suoak/WeKnora/pull/332)；main merge `fbe269465086662a9cdac66b888add0d0b6afcbd` | DRAFT_REVIEW_REQUIRED；0 次真实运行；数据/生成器已合入 | NOT_RUN | NOT_RUN | 240 可回答 + 30 无答案 + 30 权限草案；尚未接入引擎/业务校核 |
 | 索引窗口/保护区间排序 | [PR #333](https://github.com/suoak/WeKnora/pull/333)；main merge `4f50fca6c5cebdbfc6a4f03bb32af2543e566d9c` | 本地 retriever/chunker PASS；601 行独立 ParadeDB + race、完整构建/镜像烟测及 MCP CI PASS；条件项 SKIPPED | 16,000 行单次微基准 268ms → 111ms；非生产延迟 | NOT_RUN | 已合入 |
 | 首批验收证据与清理 | [PR #334](https://github.com/suoak/WeKnora/pull/334)；main merge `22d237ef44f0d1b8df48dc8fbfa20d344158b4e1` | 已执行 CI PASS；条件项 SKIPPED；脱敏证据已保存 | 不适用 | 生产只读预检 | 已合入 |
-| 同父块 TopK/工具来源信息 | [PR #335](https://github.com/suoak/WeKnora/pull/335)，已吸收最新 main `78f7e2ccb` | 本地 searchutil/reranking/chat pipeline/新增 handler 用例 PASS；Windows 全量工具/handler FAIL，不冒充通过；原始 HybridSearch/候选池新用例的 Linux/真实 PG 与组合回归以最新 SHA 为准 | 122 命中集中父块与单 Embedding 调用等受控用例；真实业务 A/B NOT_RUN | NOT_RUN | 持续补齐/验证 |
+| 同父块 TopK/工具来源信息 | [PR #335](https://github.com/suoak/WeKnora/pull/335)；main merge `460ed5f36a03a45bbdac1e5aeb428d9fdb491417` | 最终 head `e852ae4a14e2f1b5d273e2f8c859b68f208d1bbc`：20 个已执行检查 PASS/3 SKIPPED；原始 HybridSearch、MCP 独立 Portal 路径及真实 PG 已覆盖；早期 Windows FAIL 保留 | 受控父块预算/单次 Embedding/权限回归 PASS；真实业务 A/B NOT_RUN | 见下方配套镜像/隔离测试进展；生产 NOT_RUN | 已合入 |
 | XLSX 百分比保真 | [PR #336](https://github.com/suoak/WeKnora/pull/336)；main merge `d48745790bf555c0bd60ce460aa1bea30f32930c` | 本地 235 项：231 PASS/4 SKIPPED；最新全部适用 CI PASS，条件项 SKIPPED；未改动的消费者探测首次 FAIL，重跑 PASS | 显式关闭/开启、只读/回退与 row-aware 保真已验证；真实业务 Excel 抽样 NOT_RUN | NOT_RUN | 已合入 |
 | 评测并发/快照/失败取消 | [PR #337](https://github.com/suoak/WeKnora/pull/337)；main merge `78f7e2ccb1e29238295d4d48ce48ce2e1468dbfd` | Linux race 重复 3 次与完整适用 CI PASS；条件项 SKIPPED；初轮 lint 未检查错误已修复 | 非业务评测；真实 300 题 NOT_RUN | NOT_RUN | 已合入，持久化/JSONL/中心未完成 |
+| Wiki 增量反向链接 | [PR #338](https://github.com/suoak/WeKnora/pull/338)；main merge `704b7ced521f7f325caace61c718e58eff464961` | 12 个已执行检查 PASS/3 SKIPPED；SQLite/真实 PostgreSQL 更新触发器验证保留边零重复写入，保留页面版本及来源证明 | 非业务 Wiki 质量评测 | 生产 NOT_RUN | 已合入；RebuildLinks 等后续仍 PARTIAL |
+| Personal MCP 长文档 query 分页 | [PR #339](https://github.com/suoak/WeKnora/pull/339)；main merge `029557e029c12006c3d9a2bc9a89b5307241201b` | 最终 14 PASS/3 SKIPPED；真实 PG、race、MCP 路由 PASS | 真实 Codex 在旧生产 7,823 块文档 query 读取 FAIL 已保留；新版本客户端复验 NOT_RUN | 生产 NOT_RUN | 已合入，保留协议及权限终检 |
+| 解析最终链语义审计及注册入口回归 | [PR #340](https://github.com/suoak/WeKnora/pull/340)；main merge `6561d038e109dcb89b8899a26186c91b80aabd7e` | 本地 248 项：244 PASS/4 SKIP；最终 CI 8 PASS/3 SKIPPED | 受控解析保真，非业务全量重解析 | 生产 NOT_RUN | 19 项解析复核；原 853 项中合计 20 项已复核、833 项仍待复核 |
+| 原生损坏 PDF 有界回退 | [PR #341](https://github.com/suoak/WeKnora/pull/341)；main merge `47dab72f4d98fcb1e0259a6738d69a11ff888d44` | 最终 CI 10 PASS/3 SKIPPED，含链接后原生 AnyDoc；加密/资源限制/IO/取消不误回退 | 受控损坏 PDF 实际 Read 路径及页码/图片定位验证 | 生产 NOT_RUN | 已合入 |
 | Wiki/评测中心/P1/P2 | 见 roadmap | NOT_RUN | NOT_RUN | NOT_RUN | 未完成 |
 
 阻碍不是批准替代物：不能以本地测试代替 CI、PostgreSQL/ParadeDB 或生产验收。
@@ -49,3 +53,17 @@
 - #335 head `15b1ed909d0d3735cfd37ef870c6a23cde2e6b0c` 所有已执行检查 PASS；实际业务 MCP 核查发现独立 Portal 输出层缺失定位与类型，继续补齐后必须重跑 CI，尚未合入。
 - 个人 Key 已加密保存，仅在其可读范围内执行只读 MCP 调用。实际可检索 81 库、7488 文档；已按 NTOS、测试、规范、Bug、规格、Excel 分类读取 18 份文档的前 8 块窗口，私有原文与版本元数据保留在仓库外。初轮 read_document limit 单位错误已保留 FAIL 记录，更正后 18/18 成功。未通过数据库权限扩大个人授权，未写入业务文档。
 - 以上是授权语料取样，不是题目正确答案审定、完整文档冻结或真实业务 A/B 完成。逐题结果、真实 Codex/Harness/网页、统一版本部署及生产验收仍 NOT_RUN。业软精确名称未命中，不能据此判定不存在相关内容。
+
+## 当前发布候选与实际边界（以本节及对应 receipt 为准）
+
+- 已重新 fetch main `6c3f3aa6ff31a64cae5aad3bc2b47e35e27bbeb9`。#335～#342 均已合并；[PR #342](https://github.com/suoak/WeKnora/pull/342) 是源码字节/构建溯源及 Engine 验证工具，5 个已执行 CI PASS/3 SKIPPED（完整后端套件 23m2s），见 acceptance receipt。上文较早状态按执行时间保留，不代表仍未合并。
+- 当前 main 的固定 Go 1.26.7/Rust 1.98.1 构建 [run 46791960778](https://github.com/suoak/WeKnora/actions/runs/46791960778) PASS：APP `vcs.modified=false`，原生解析链接回归、前端类型检查/构建和同源 Linux 测试二进制均完成。归档 SHA256 `66301f51d1f03415c48c01ddd1bac59054e32599bf7886c4279deb9914113fb6`；单次禁用 autocrlf，未修改用户 Git 设置。
+- `47dab72f…` 已在独立测试服务器执行指标及检索/维度/权限状态 ParadeDB 回归，均 PASS；见 `evidence/test-host-47dab72f4d98-engine.json`。这是实际 PostgreSQL 上的受控回归，不是业务 A/B。
+- 同一完整 SHA 的 APP（内嵌 Worker）、DocReader、前端镜像已串行构建并校验输入文件：分别 599、130、249 个文件。前端首次因 BusyBox 不支持 GNU 校验参数 FAIL，保留记录后改用兼容 `sha256sum -c`，重建 PASS。隔离 APP 与前端 HTTP 烟测 PASS，见 `evidence/test-site-47dab72f4d98-http.json`；前端首次刚启动探测连接重置 FAIL 保留，只读重测 PASS。HTTP 烟测不代表网页功能、Codex 或业务 A/B 通过。
+- 另冻结 13 道授权业务来源定向题（12 个有答案、1 个原文明确未确认项），每个有答案项均校验引句；题集 SHA256 `d3e73a0993337f99362e762275f5de0ee3df5dbd7ff3794ad5a7e3df63708726`。这是来源推导、待业务复核的定向用例，未使用真实用户提问日志，A/B 尚未执行，不计为完整 300 道业务评测完成。原文、答案及模型凭据均保存在仓库外，模型配置单独冻结。
+- 用户允许跳过独立 Harness 客户端：记 **SKIPPED（用户授权）**。继续真实 Codex、网页与可复现自有脚本验收；不将脚本称为 Harness 产品客户端 PASS。生产仍为旧基线 `dfcc585b…`，尚未切换。
+- 18 份授权取样窗口已通过现有应用 API 导入独立数据库，均实际处理完成；固定 4 库、6 个原有模型配置的隔离副本。关闭摘要、问题生成、画像和自动标签，按单并发串行处理，不写生产知识。默认 SSRF 正确拒绝内网 IP 模型后，只在隔离 APP 加入 2 个冻结模型精确主机地址，没有通配网段或生产权限变更；APP/前端代理复验通过。
+- 新 main `6c3f3aa6…` 的配套 CI 构建 run `46795123706` PASS，源码归档 SHA256 `8308ff7762fb3d2ddee425622aa68ca0756270ef6f1e3102420944a3f010d934`。产物已校验暂存，DocReader 已构建；其余镜像及新 main 部署仍进行中，不把旧候选测试直接套到新提交。
+- 全量提交/patch-id 台账已重新对齐 `6c3f3aa6…`。自动标记 Wiki 服务变更使 1 条旧复核 STALE；实际重看上游最终实现及 #338 差异后刷新。再完成指标最终链 6 项及 malformed PDF 1 项源码/测试/调用链复核，当前 27 条语义复核有效、0 STALE、其余 1,215 条未语义复核（包括历史祖先项），原 853 条中仍有 826 条待复核。详见 14、16 文档及生成矩阵。
+- 隔离旧版基线执行文件 SHA256 `cdb485f98840eac7bff518d4ffb1b03391e157d7014b910992eae46a7ebc38c0` 已与实际生产 APP 二进制只读比对一致；两端 Engine 镜像标识不同不代表文件不同，见 `evidence/production-baseline-binary.json`。基线已创建并运行、Worker/迁移关闭，但 HTTP 健康尚未通过，A/B 尚未开始，不伪造逐题结果或延迟。
+- 测试机负载升高至约 71；内存约 2.5GiB available、磁盘约 10.6GiB 可用。APP/基线/DocReader 容器实际使用约 225/193/120MB，CPU 无明显限流；顺序读取基线程序约 291MB 用时 117s，现场呈现严重 I/O/调度延迟。API 超时、隔离 Redis 超时及该环境来源守护 fencing 已保留，不清队列、不伪造成功或重放恢复签名。RPC 夹具文件传输首先超时（尚未执行解析）；后续模型无关验证单独记录。不能在此状态下宣称业务或生产验收通过。
