@@ -1,5 +1,5 @@
 {
-  "baseline": "9652a3602b230da1391d8356a1e63129a99f3329",
+  "baseline": "2a0372a13e5c39860ed192571ec71af068b95213",
   "merge_base": "bccb4b151bae403508da77fbb174efc79dc47c1a",
   "tags": {
     "v0.8.0": "1edcd54b43606d9079bb36650efe3f68707a79ea",
@@ -20,8 +20,8 @@
     "PATCH_ID": 2
   },
   "semantic_counts": {
-    "PENDING": 1201,
-    "REVIEWED": 41
+    "PENDING": 1197,
+    "REVIEWED": 45
   },
   "notice": "Exhaustive commit inventory is not completed semantic feature review.",
   "path_fix_chains": {
@@ -59636,7 +59636,7 @@
       "patch_id": "a5e7096d468da7e1d8f2320634e58ebfd97b46b5",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "PARTIAL",
+      "decision": "BETTER_LOCAL",
       "semantic_review": "REVIEWED",
       "paths": [
         "docs/assets/search-settings-rrf.png",
@@ -59659,9 +59659,13 @@
         "frontend/src/i18n/locales/ko-KR.ts",
         "frontend/src/i18n/locales/ru-RU.ts",
         "frontend/src/i18n/locales/zh-CN.ts",
+        "frontend/src/views/settings/RetrievalSettings.test.ts",
         "frontend/src/views/settings/RetrievalSettings.vue"
       ],
-      "identical_final_blobs": [],
+      "identical_final_blobs": [
+        "frontend/src/api/retrieval.ts",
+        "frontend/src/views/settings/RetrievalSettings.test.ts"
+      ],
       "tests": [
         "frontend/src/views/settings/RetrievalSettings.test.ts"
       ],
@@ -59669,7 +59673,7 @@
       "configuration": [],
       "dependency_review": "Read original API/palette patch and final settings setup/save/invalidation and serialization tests. Adapt with admin-only settings, enterprise inherited model defaults, tenant-switch invalidation, reopen pending-save boundary and preservation of omitted/zero/custom RRF values. Do not transplant the larger upstream palette over enterprise navigation.",
       "risk": "Candidate development and source review do not imply main completion, live business quality or production acceptance. Existing enterprise auth/source/ingest guards must remain.",
-      "validation": "SOURCE_REVIEW_ONLY;FRONTEND_ADAPTATION_NOT_RUN;LIVE_WEB_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation": "MERGED_APPLICABLE_CI_PASS;BUSINESS_AB_NOT_RUN;LIVE_WEB_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
         "frontend/src/components/GlobalCommandPalette.vue",
         "frontend/src/i18n/locales/en-US.ts",
@@ -59682,15 +59686,15 @@
         "frontend/src/views/settings/RetrievalSettings.vue"
       ],
       "semantic_evidence": {
-        "decision": "PARTIAL",
-        "reviewed_local_sha": "b7fe1019fd9a71e3f9449dbc4a7d99e478ca3ab5",
+        "decision": "BETTER_LOCAL",
+        "reviewed_local_sha": "2a0372a13e5c39860ed192571ec71af068b95213",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "local_blobs": {
-          "frontend/src/views/settings/RetrievalSettings.vue": "401d37654ea5f087a40599439c0b2dadf0b1e776",
-          "frontend/src/api/retrieval.ts": "24598d11c92ab4ca27f86550c589c3408e84ef9f",
+          "frontend/src/views/settings/RetrievalSettings.vue": "3829394ce5a6298db2e70e6d13773b5bb160dc92",
+          "frontend/src/api/retrieval.ts": "740599f9f825ea7cf8c37ce8baf3bea7e3ebb1bc",
           "frontend/src/components/GlobalCommandPalette.vue": "e3b166084fe30cac05df439975d91fce053f2bb5",
           "internal/types/retrieval_config.go": "4255bc05c73e16a267ea6c6f86b87bc48e31788b",
-          "internal/application/service/knowledgebase_search_fusion.go": "fe96a89c41ef06caf3ea8c543211fb7d3b12d880"
+          "internal/application/service/knowledgebase_search_fusion.go": "7b972212852cea4313e91ae453651d81a84e755c"
         },
         "reviewed_upstream_paths": [
           "docs/assets/search-settings-rrf.png",
@@ -59706,12 +59710,16 @@
           "frontend/src/views/settings/RetrievalSettings.vue"
         ],
         "upstream_pr": 4300,
-        "evidence_document": "24-datasource-and-rrf-review.md",
-        "difference": "Backend RRF K/weights and effective defaults exist; frontend type, loadConfig and controls omit all three fields. Saving another setting reconstructs a PUT without loaded RRF values. Final upstream adds typed optional fields, editable tabs/popover and a later serialized autosave chain; none of that frontend behavior is counted as present from the backend fields alone.",
+        "evidence_document": "28-rerank-final-chain-review.md",
+        "difference": "Merged #351 completes optional RRF fields, grouped controls and full final autosave chain. Preserve omitted/zero/custom values, serial immutable snapshots, tenant/permission/unmount invalidation and reopen waiting. Retain enterprise GlobalCommandPalette and five monolithic locales rather than replacing navigation/localization architecture.",
         "dependency_review": "Read original API/palette patch and final settings setup/save/invalidation and serialization tests. Adapt with admin-only settings, enterprise inherited model defaults, tenant-switch invalidation, reopen pending-save boundary and preservation of omitted/zero/custom RRF values. Do not transplant the larger upstream palette over enterprise navigation.",
         "risk": "Candidate development and source review do not imply main completion, live business quality or production acceptance. Existing enterprise auth/source/ingest guards must remain.",
-        "validation": "SOURCE_REVIEW_ONLY;FRONTEND_ADAPTATION_NOT_RUN;LIVE_WEB_NOT_RUN;PRODUCTION_NOT_RUN",
-        "validation_evidence": []
+        "validation": "MERGED_APPLICABLE_CI_PASS;BUSINESS_AB_NOT_RUN;LIVE_WEB_NOT_RUN;PRODUCTION_NOT_RUN",
+        "validation_evidence": [
+          "evidence/pr-351-acceptance.json"
+        ],
+        "local_pr": 351,
+        "local_merge_sha": "797f03adc9ce4e28264b3f353c8e8ac472fe40ae"
       },
       "changed_review_paths": []
     },
@@ -61150,6 +61158,7 @@
         "frontend/src/i18n/locales/ru-RU.ts",
         "frontend/src/i18n/locales/zh-CN.ts",
         "frontend/src/stores/chatResources.ts",
+        "frontend/src/test-utils/vueFixture.ts",
         "frontend/src/types/tool-results.ts",
         "frontend/src/utils/agent-tool-display.test.mjs",
         "frontend/src/utils/agent-tool-icons.ts",
@@ -68238,7 +68247,7 @@
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
       "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "semantic_review": "REVIEWED",
       "paths": [
         "internal/models/api/cohererank/client.go",
         "internal/models/api/cohererank/golden_test.go"
@@ -68253,13 +68262,38 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Read original patches, final v0.9.1 provider clients/tests and candidate-vs-final diff. Keep tenant model/provider settings, PostJSON transport, billing fences and original candidate checks. Final Cohere/NIM image APIs are intentionally not imported; no retry or protocol probing is added.",
+      "risk": "Strict malformed-row errors change formerly silent acceptance. HTTP fixtures are not live model or business quality measurements; partial valid and explicit-empty arrays remain supported. No deployment or production acceptance.",
+      "validation": "CONTROLLED_BASELINE_FAIL_CANDIDATE_SIX_PACKAGES_PASS;CANDIDATE_CI_PENDING;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
         "internal/models/api/cohererank/client.go",
         "internal/models/api/cohererank/golden_test.go"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "ADAPT",
+        "reviewed_local_sha": "2a0372a13e5c39860ed192571ec71af068b95213",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "upstream_pr": 4518,
+        "local_blobs": {
+          "internal/models/api/cohererank/client.go": "7aebd347431a7f17d05cd646c6c0068216b344c5",
+          "internal/models/api/cohererank/golden_test.go": "23b6c8e32dfd37072628927d7b9a9a718a12e932",
+          "internal/models/api/endpoint.go": "3df928d09ef33db0d5b0b30ecfcd5ee57e3db017"
+        },
+        "reviewed_upstream_paths": [
+          "internal/models/api/cohererank/client.go",
+          "internal/models/api/cohererank/golden_test.go"
+        ],
+        "evidence_document": "28-rerank-final-chain-review.md",
+        "difference": "Main rejects valid self-hosted bare arrays. Final RawMessage array/envelope decoder and three golden regressions adapted in candidate #354, preserving existing text-only single request and score aliases.",
+        "dependency_review": "Read original patches, final v0.9.1 provider clients/tests and candidate-vs-final diff. Keep tenant model/provider settings, PostJSON transport, billing fences and original candidate checks. Final Cohere/NIM image APIs are intentionally not imported; no retry or protocol probing is added.",
+        "risk": "Strict malformed-row errors change formerly silent acceptance. HTTP fixtures are not live model or business quality measurements; partial valid and explicit-empty arrays remain supported. No deployment or production acceptance.",
+        "validation": "CONTROLLED_BASELINE_FAIL_CANDIDATE_SIX_PACKAGES_PASS;CANDIDATE_CI_PENDING;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
+        "validation_evidence": [
+          "https://github.com/suoak/WeKnora/pull/354"
+        ],
+        "candidate_pr": 354
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "d5771334c434ccb00df54e6254e9b585d1cabca7",
@@ -71490,7 +71524,7 @@
       "patch_id": "40cb625c3aa76c817e20f3e0a7feb0468cb16397",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "ADAPT",
+      "decision": "BETTER_LOCAL",
       "semantic_review": "REVIEWED",
       "paths": [
         "frontend/src/views/settings/RetrievalSettings.test.ts",
@@ -71498,9 +71532,14 @@
         "frontend/src/views/settings/RetrievalSettingsAutosave.test.ts"
       ],
       "local_paths": [
-        "frontend/src/views/settings/RetrievalSettings.vue"
+        "frontend/src/views/settings/RetrievalSettings.test.ts",
+        "frontend/src/views/settings/RetrievalSettings.vue",
+        "frontend/src/views/settings/RetrievalSettingsAutosave.test.ts"
       ],
-      "identical_final_blobs": [],
+      "identical_final_blobs": [
+        "frontend/src/views/settings/RetrievalSettings.test.ts",
+        "frontend/src/views/settings/RetrievalSettingsAutosave.test.ts"
+      ],
       "tests": [
         "frontend/src/views/settings/RetrievalSettings.test.ts",
         "frontend/src/views/settings/RetrievalSettingsAutosave.test.ts"
@@ -71509,18 +71548,18 @@
       "configuration": [],
       "dependency_review": "Read final settings setup/save/invalidation and 610-line mounted autosave test with actual execution. Preserve Admin and inherited model defaults; no automatic retry on failure. Initial failed full Windows runs remain recorded; configured Bash/POSIX shells and concurrency=2 yielded 1818 PASS/1 SKIPPED. Full Linux frontend CI passed; other CI remains pending.",
       "risk": "Pending frontend candidate, not production web acceptance. Old on-the-wire saves cannot be revoked by unmount. Config/permission guards do not replace server-side authorization. No model inference/reindex or palette rewrite.",
-      "validation": "CANDIDATE_LOCAL_38_PASS_FULL_1818_PASS_1_SKIP_TYPE_BUILD_PASS;LINUX_FRONTEND_CI_PASS;OTHER_CI_PENDING;LIVE_WEB_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation": "MERGED_APPLICABLE_CI_PASS;BUSINESS_AB_NOT_RUN;LIVE_WEB_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
         "frontend/src/views/settings/RetrievalSettings.test.ts",
         "frontend/src/views/settings/RetrievalSettings.vue"
       ],
       "semantic_evidence": {
-        "decision": "ADAPT",
-        "reviewed_local_sha": "824320ba95e30e87c44255a71e09ba06b882568d",
+        "decision": "BETTER_LOCAL",
+        "reviewed_local_sha": "2a0372a13e5c39860ed192571ec71af068b95213",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "local_blobs": {
-          "frontend/src/views/settings/RetrievalSettings.vue": "401d37654ea5f087a40599439c0b2dadf0b1e776",
-          "frontend/src/api/retrieval.ts": "24598d11c92ab4ca27f86550c589c3408e84ef9f",
+          "frontend/src/views/settings/RetrievalSettings.vue": "3829394ce5a6298db2e70e6d13773b5bb160dc92",
+          "frontend/src/api/retrieval.ts": "740599f9f825ea7cf8c37ce8baf3bea7e3ebb1bc",
           "frontend/src/stores/auth.ts": "6151e42aee2a43dceb1941b305ef2eac4d8d46be",
           "frontend/src/utils/request.ts": "bfe45245954daa034469b9c75f67fad226ba8a8d"
         },
@@ -71530,16 +71569,18 @@
           "frontend/src/views/settings/RetrievalSettingsAutosave.test.ts"
         ],
         "upstream_pr": 4722,
-        "candidate_pr": 351,
-        "evidence_document": "24-datasource-and-rrf-review.md",
-        "difference": "Main acknowledges a mutable localConfig after PUT and permits overlapping autosaves; pending edits can be lost. Candidate #351 adapts the final serialized snapshot/tenant lifecycle implementation and 38 selected regressions, plus existing full frontend tests, type check/build. It preserves local navigation, theme and five monolithic locale files, trimming the test helper unrelated assistant dependency. Candidate is not main capability.",
+        "evidence_document": "28-rerank-final-chain-review.md",
+        "difference": "Merged #351 includes final serialized autosave and 38 mounted regression cases. Actual full local frontend 1818 PASS/1 SKIP, type/build and final Linux frontend/image CI PASS; old environment/timing failures retained. Re-read current save/tenant lifecycle source after main merge. Pending network requests cannot be revoked; server authorization remains required.",
         "dependency_review": "Read final settings setup/save/invalidation and 610-line mounted autosave test with actual execution. Preserve Admin and inherited model defaults; no automatic retry on failure. Initial failed full Windows runs remain recorded; configured Bash/POSIX shells and concurrency=2 yielded 1818 PASS/1 SKIPPED. Full Linux frontend CI passed; other CI remains pending.",
         "risk": "Pending frontend candidate, not production web acceptance. Old on-the-wire saves cannot be revoked by unmount. Config/permission guards do not replace server-side authorization. No model inference/reindex or palette rewrite.",
-        "validation": "CANDIDATE_LOCAL_38_PASS_FULL_1818_PASS_1_SKIP_TYPE_BUILD_PASS;LINUX_FRONTEND_CI_PASS;OTHER_CI_PENDING;LIVE_WEB_NOT_RUN;PRODUCTION_NOT_RUN",
+        "validation": "MERGED_APPLICABLE_CI_PASS;BUSINESS_AB_NOT_RUN;LIVE_WEB_NOT_RUN;PRODUCTION_NOT_RUN",
         "validation_evidence": [
           "evidence/retrieval-settings-local.json",
-          "https://github.com/suoak/WeKnora/pull/351"
-        ]
+          "https://github.com/suoak/WeKnora/pull/351",
+          "evidence/pr-351-acceptance.json"
+        ],
+        "local_pr": 351,
+        "local_merge_sha": "797f03adc9ce4e28264b3f353c8e8ac472fe40ae"
       },
       "changed_review_paths": []
     },
@@ -78134,6 +78175,7 @@
         "frontend/src/i18n/locales/ko-KR.ts",
         "frontend/src/i18n/locales/ru-RU.ts",
         "frontend/src/i18n/locales/zh-CN.ts",
+        "frontend/src/test-utils/vueFixture.ts",
         "helm/Chart.yaml",
         "website-docs/01-getting-started/01-introduction.md",
         "website-docs/01-getting-started/02-installation.md",
@@ -83660,7 +83702,7 @@
       "patch_id": "cea1c70d20c0e482ab7d9422bf9136a7a2ef0121",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "MERGE",
+      "decision": "ALREADY_PRESENT",
       "semantic_review": "REVIEWED",
       "paths": [
         "internal/application/service/knowledgebase_search_fusion.go",
@@ -83678,33 +83720,35 @@
       "configuration": [],
       "dependency_review": "Read complete patch and final sortByScoreDesc/bestRanks/fusion/dedup callers. Keep local candidate bounds, score normalization, weights and access fences. Candidate tests compile actual fusion files directly, not the complete service package; real ParadeDB/race workflow is pending.",
       "risk": "Candidate development and source review do not imply main completion, live business quality or production acceptance. Existing enterprise auth/source/ingest guards must remain.",
-      "validation": "CONTROLLED_BASELINE_FAIL_CANDIDATE_PASS;CI_PENDING;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation": "MERGED_APPLICABLE_CI_PASS;BUSINESS_AB_NOT_RUN;LIVE_WEB_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
         "internal/application/service/knowledgebase_search_fusion.go",
         "internal/application/service/knowledgebase_search_fusion_test.go"
       ],
       "semantic_evidence": {
-        "decision": "MERGE",
-        "reviewed_local_sha": "b7fe1019fd9a71e3f9449dbc4a7d99e478ca3ab5",
+        "decision": "ALREADY_PRESENT",
+        "reviewed_local_sha": "2a0372a13e5c39860ed192571ec71af068b95213",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "local_blobs": {
-          "internal/application/service/knowledgebase_search_fusion.go": "fe96a89c41ef06caf3ea8c543211fb7d3b12d880",
-          "internal/application/service/knowledgebase_search_fusion_test.go": "3c251a614842f42cb66c5212a30477f100887c0c"
+          "internal/application/service/knowledgebase_search_fusion.go": "7b972212852cea4313e91ae453651d81a84e755c",
+          "internal/application/service/knowledgebase_search_fusion_test.go": "a2dcbd622022279086cdf1f0a8f25689f02f8a9a"
         },
         "reviewed_upstream_paths": [
           "internal/application/service/knowledgebase_search_fusion.go",
           "internal/application/service/knowledgebase_search_fusion_test.go"
         ],
         "upstream_pr": 4869,
-        "evidence_document": "24-datasource-and-rrf-review.md",
-        "difference": "Main returns comparator equality for tied scores, leaving map/list order to alter rank and TopK. Reuse final ChunkID secondary comparison and three regressions. Candidate #350 reproduces original FAIL 1.901s and fixed full fusion-file test PASS 1.820s on the same cases. This controlled result is not business A/B or a merged capability.",
+        "evidence_document": "28-rerank-final-chain-review.md",
+        "difference": "Merged #350 adopts final deterministic ChunkID tiebreaker and all three final regression cases. Read current comparator, fusion and bestRanks chain after main merge. Original controlled baseline FAIL and candidate PASS retained; actual ParadeDB/race and all applicable final CI passed. No business A/B or production acceptance claimed.",
         "dependency_review": "Read complete patch and final sortByScoreDesc/bestRanks/fusion/dedup callers. Keep local candidate bounds, score normalization, weights and access fences. Candidate tests compile actual fusion files directly, not the complete service package; real ParadeDB/race workflow is pending.",
         "risk": "Candidate development and source review do not imply main completion, live business quality or production acceptance. Existing enterprise auth/source/ingest guards must remain.",
-        "validation": "CONTROLLED_BASELINE_FAIL_CANDIDATE_PASS;CI_PENDING;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
+        "validation": "MERGED_APPLICABLE_CI_PASS;BUSINESS_AB_NOT_RUN;LIVE_WEB_NOT_RUN;PRODUCTION_NOT_RUN",
         "validation_evidence": [
-          "https://github.com/suoak/WeKnora/pull/350"
+          "https://github.com/suoak/WeKnora/pull/350",
+          "evidence/pr-350-acceptance.json"
         ],
-        "candidate_pr": 350
+        "local_pr": 350,
+        "local_merge_sha": "99ec2b5b3607e3a126030dcd16addff41a48a971"
       },
       "changed_review_paths": []
     },
@@ -85710,7 +85754,7 @@
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
       "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "semantic_review": "REVIEWED",
       "paths": [
         "internal/models/api/cohererank/client.go",
         "internal/models/api/cohererank/response_shape_test.go"
@@ -85724,12 +85768,37 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Read original patches, final v0.9.1 provider clients/tests and candidate-vs-final diff. Keep tenant model/provider settings, PostJSON transport, billing fences and original candidate checks. Final Cohere/NIM image APIs are intentionally not imported; no retry or protocol probing is added.",
+      "risk": "Strict malformed-row errors change formerly silent acceptance. HTTP fixtures are not live model or business quality measurements; partial valid and explicit-empty arrays remain supported. No deployment or production acceptance.",
+      "validation": "CONTROLLED_BASELINE_FAIL_CANDIDATE_SIX_PACKAGES_PASS;CANDIDATE_CI_PENDING;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
         "internal/models/api/cohererank/client.go"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "ADAPT",
+        "reviewed_local_sha": "2a0372a13e5c39860ed192571ec71af068b95213",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "upstream_pr": 5130,
+        "local_blobs": {
+          "internal/models/api/cohererank/client.go": "7aebd347431a7f17d05cd646c6c0068216b344c5",
+          "internal/models/api/cohererank/golden_test.go": "23b6c8e32dfd37072628927d7b9a9a718a12e932",
+          "internal/models/api/endpoint.go": "3df928d09ef33db0d5b0b30ecfcd5ee57e3db017"
+        },
+        "reviewed_upstream_paths": [
+          "internal/models/api/cohererank/client.go",
+          "internal/models/api/cohererank/response_shape_test.go"
+        ],
+        "evidence_document": "28-rerank-final-chain-review.md",
+        "difference": "Main treats absent/null results and HTTP 200 error objects as success with zero results. Candidate #354 uses final explicit-array requirement; additionally rejects missing row index/score and duplicates beyond upstream final while preserving explicit zero and negative values.",
+        "dependency_review": "Read original patches, final v0.9.1 provider clients/tests and candidate-vs-final diff. Keep tenant model/provider settings, PostJSON transport, billing fences and original candidate checks. Final Cohere/NIM image APIs are intentionally not imported; no retry or protocol probing is added.",
+        "risk": "Strict malformed-row errors change formerly silent acceptance. HTTP fixtures are not live model or business quality measurements; partial valid and explicit-empty arrays remain supported. No deployment or production acceptance.",
+        "validation": "CONTROLLED_BASELINE_FAIL_CANDIDATE_SIX_PACKAGES_PASS;CANDIDATE_CI_PENDING;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
+        "validation_evidence": [
+          "https://github.com/suoak/WeKnora/pull/354"
+        ],
+        "candidate_pr": 354
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "3b2186b6864184e164e0157945bfe3ffe5562f5f",
@@ -90824,7 +90893,7 @@
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
       "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "semantic_review": "REVIEWED",
       "paths": [
         "internal/models/api/nimrerank/client.go",
         "internal/models/api/nimrerank/response_validation_test.go"
@@ -90838,12 +90907,37 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Read original patches, final v0.9.1 provider clients/tests and candidate-vs-final diff. Keep tenant model/provider settings, PostJSON transport, billing fences and original candidate checks. Final Cohere/NIM image APIs are intentionally not imported; no retry or protocol probing is added.",
+      "risk": "Strict malformed-row errors change formerly silent acceptance. HTTP fixtures are not live model or business quality measurements; partial valid and explicit-empty arrays remain supported. No deployment or production acceptance.",
+      "validation": "CONTROLLED_BASELINE_FAIL_CANDIDATE_SIX_PACKAGES_PASS;CANDIDATE_CI_PENDING;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
         "internal/models/api/nimrerank/client.go"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "ADAPT",
+        "reviewed_local_sha": "2a0372a13e5c39860ed192571ec71af068b95213",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "upstream_pr": 5527,
+        "local_blobs": {
+          "internal/models/api/nimrerank/client.go": "5aa803480c0f6075cc1fa78793c63245cba87178",
+          "internal/models/api/nimrerank/golden_test.go": "e44f1ebd231c477de499b80f220c16f591b51943",
+          "internal/models/api/endpoint.go": "3df928d09ef33db0d5b0b30ecfcd5ee57e3db017"
+        },
+        "reviewed_upstream_paths": [
+          "internal/models/api/nimrerank/client.go",
+          "internal/models/api/nimrerank/response_validation_test.go"
+        ],
+        "evidence_document": "28-rerank-final-chain-review.md",
+        "difference": "Main defaults absent index/logit to zero and accepts duplicate rankings. Candidate #354 adapts complete final text response validation and regressions. Final upstream image methods are a separate missing dependency and are not transplanted.",
+        "dependency_review": "Read original patches, final v0.9.1 provider clients/tests and candidate-vs-final diff. Keep tenant model/provider settings, PostJSON transport, billing fences and original candidate checks. Final Cohere/NIM image APIs are intentionally not imported; no retry or protocol probing is added.",
+        "risk": "Strict malformed-row errors change formerly silent acceptance. HTTP fixtures are not live model or business quality measurements; partial valid and explicit-empty arrays remain supported. No deployment or production acceptance.",
+        "validation": "CONTROLLED_BASELINE_FAIL_CANDIDATE_SIX_PACKAGES_PASS;CANDIDATE_CI_PENDING;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
+        "validation_evidence": [
+          "https://github.com/suoak/WeKnora/pull/354"
+        ],
+        "candidate_pr": 354
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "4b40f9c96dbd8fdbf6743d2cfc50c8e30afc1601",
@@ -91842,8 +91936,8 @@
       "patch_id": "e1d3412750f6dee6d7082bf5271ec04dfd25e519",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "decision": "MERGE",
+      "semantic_review": "REVIEWED",
       "paths": [
         "internal/models/api/dashscoperank/client.go",
         "internal/models/api/dashscoperank/response_validation_test.go"
@@ -91857,12 +91951,37 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Read original patches, final v0.9.1 provider clients/tests and candidate-vs-final diff. Keep tenant model/provider settings, PostJSON transport, billing fences and original candidate checks. Final Cohere/NIM image APIs are intentionally not imported; no retry or protocol probing is added.",
+      "risk": "Strict malformed-row errors change formerly silent acceptance. HTTP fixtures are not live model or business quality measurements; partial valid and explicit-empty arrays remain supported. No deployment or production acceptance.",
+      "validation": "CONTROLLED_BASELINE_FAIL_CANDIDATE_SIX_PACKAGES_PASS;CANDIDATE_CI_PENDING;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
         "internal/models/api/dashscoperank/client.go"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "MERGE",
+        "reviewed_local_sha": "2a0372a13e5c39860ed192571ec71af068b95213",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "upstream_pr": null,
+        "local_blobs": {
+          "internal/models/api/dashscoperank/client.go": "ccdcfbbf4ef2579e56a9bf4f3a106906b7207d36",
+          "internal/models/api/dashscoperank/golden_test.go": "42e7b26d4080bf1b22954b3576c6f05b23be1415",
+          "internal/models/api/endpoint.go": "3df928d09ef33db0d5b0b30ecfcd5ee57e3db017"
+        },
+        "reviewed_upstream_paths": [
+          "internal/models/api/dashscoperank/client.go",
+          "internal/models/api/dashscoperank/response_validation_test.go"
+        ],
+        "evidence_document": "28-rerank-final-chain-review.md",
+        "difference": "Main lacks required-field and duplicate checks. Candidate #354 client is identical to final v0.9.1 DashScope client; full final validation tests reused. Explicit zero/partial valid rankings retained.",
+        "dependency_review": "Read original patches, final v0.9.1 provider clients/tests and candidate-vs-final diff. Keep tenant model/provider settings, PostJSON transport, billing fences and original candidate checks. Final Cohere/NIM image APIs are intentionally not imported; no retry or protocol probing is added.",
+        "risk": "Strict malformed-row errors change formerly silent acceptance. HTTP fixtures are not live model or business quality measurements; partial valid and explicit-empty arrays remain supported. No deployment or production acceptance.",
+        "validation": "CONTROLLED_BASELINE_FAIL_CANDIDATE_SIX_PACKAGES_PASS;CANDIDATE_CI_PENDING;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
+        "validation_evidence": [
+          "https://github.com/suoak/WeKnora/pull/354"
+        ],
+        "candidate_pr": 354
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "a5f0fb3810630d64c3939817f24c765eadee9df3",

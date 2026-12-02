@@ -6,11 +6,11 @@
 
 以下状态覆盖后文较早的过程记录，已合入凭据见 `evidence/pr-*-acceptance.json`。
 
-当前矩阵对照 main `9652a3602b230da1391d8356a1e63129a99f3329`：1,242 个提交保持完整覆盖，41 项已语义复核、0 项 STALE；原 853 个非祖先/非 patch-id 项中仍有 812 项待复核。祖先/patch-id 的其余 389 项也不算已完成语义验收。
+当前矩阵固定对照 main `2a0372a13e5c39860ed192571ec71af068b95213`：1,242 个提交保持完整覆盖，45 项已语义复核、0 项 STALE；原 853 项仍有 808 项待复核。后续 main 的飞书/Confluence 变更须再次逐 blob 复核。祖先/patch-id 的其余 389 项也不算已完成语义验收。
 
 | 交付 | 已合入 main / 当前 PR | 实际验证与剩余边界 |
 |---|---|---|
-| #335 父块名额及 MCP 来源 | `460ed5f36a03a45bbdac1e5aeb428d9fdb491417` | 20 项执行 CI PASS，3 条件项 SKIPPED；真实排序 A/B NOT_RUN；Agent XML 类型仍有缺口 |
+| #335 父块名额及 MCP 来源 | `460ed5f36a03a45bbdac1e5aeb428d9fdb491417` | 20 项执行 CI PASS，3 条件项 SKIPPED；真实排序 A/B NOT_RUN；Agent XML 类型已由 #348 补齐 |
 | #338 Wiki 增量反链 | `704b7ced521f7f325caace61c718e58eff464961` | 已合入，真实 PG/race PASS；重建全图另由 #344 处理 |
 | #339 长文档匹配窗口 | `029557e029c12006c3d9a2bc9a89b5307241201b` | 已合入；旧生产真实 Codex 查询失败证据保留，新版本 Codex 验收 NOT_RUN |
 | #340 解析最终链及 #341 PDF 回退 | `6561d038e109dcb89b8899a26186c91b80aabd7e` / `47dab72f4d98fcb1e0259a6738d69a11ff888d44` | 已合入并有 CI；真实业务文档保真验收尚未完成 |
@@ -20,9 +20,11 @@
 | #346 KnowledgeQA 默认重排 | 已合入 `824320ba95e30e87c44255a71e09ba06b882568d` | 14 PASS/3 SKIPPED，含真实事件分发及父块/ParadeDB race；首轮夹具 FAIL 修正、Windows 链接 FAIL 保留；真实 A/B/部署 NOT_RUN |
 | #348 Agent XML Chunk 类型 | 已合入 `331e9fb36a63e80980df24684acca1ad7df45a00` | 11 PASS/3 SKIPPED；上游最终 XML 转义及回读回归已通过；Windows 链接 FAIL 保留；现场客户端/生产 NOT_RUN |
 | #347 检索源码复核及已合入证据 | 已合入 `9652a3602b230da1391d8356a1e63129a99f3329` | 全部适用 CI PASS；本批继续补齐新的六项复核和 #346/#348 合入后 blob，不将报告合入当作真实业务改善 |
-| #349 Confluence 表格保真 | OPEN，head `81239903b` | 本地完整包 PASS（3.263s）；CI FAIL：首次既有飞书 canary 出站、重跑为既有下载总预算超时分类；继续定位，不弱化安全断言；真实页面/生产 NOT_RUN |
-| #350 RRF 同分稳定性 | OPEN，head `c219c0f0b` | 同输入旧算法 FAIL、新算法完整 fusion 文件用例 PASS；首轮既有目录重命名浏览器 FAIL 已记录，吸收 main 后重跑 CI；业务 A/B/生产 NOT_RUN |
-| #351 RRF 设置/自动保存 | OPEN，head `6caedd4a3` | 本地最终全前端 1,818 PASS/1 SKIPPED，38 选择用例、类型、构建 PASS；初轮/二轮本地 FAIL 保留；Linux Frontend/镜像 PASS，其余 CI PENDING；真实网页/生产 NOT_RUN |
+| #349 Confluence 表格保真 | 已合入 `461414accbc2a980088721219192fa319a787d97` | 最终适用 CI PASS；早期飞书 canary/预算分类 FAIL 保留，后者由 #353 修复；真实页面/生产 NOT_RUN |
+| #350 RRF 同分稳定性 | 已合入 `99ec2b5b3607e3a126030dcd16addff41a48a971` | 最终适用 CI PASS，含真实 ParadeDB/race；初轮浏览器 FAIL 保留；业务 A/B/生产 NOT_RUN |
+| #351 RRF 设置/自动保存 | 已合入 `797f03adc9ce4e28264b3f353c8e8ac472fe40ae` | 最终适用 CI PASS；本地前端 1818 PASS/1 SKIPPED、38 选择用例、类型/构建 PASS；早期 FAIL 保留；真实网页/生产 NOT_RUN |
+
+#352 已合入 `2a0372a13`；#353 已合入 `d2c1c81d5`，最终适用 CI PASS。#354 Rerank 响应校验及 #356 Wiki 图片占位符修复已提交，CI PENDING，业务与部署 NOT_RUN。
 
 测试服务器连续 SSH 握手/通道超时。本人在该机新增过隔离服务、构建和验证，可能增加负载，尚不能确定故障原因；未重启 Docker 或操作其他项目服务。按用户最新指示停止追加该机工作，继续 CI、合入和源码复核。依赖该机的隔离基线 HTTP、DocReader RPC 和真实 A/B 标记 **BLOCKED**，不得伪报通过。
 
