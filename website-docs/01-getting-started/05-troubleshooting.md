@@ -33,6 +33,29 @@ docker compose logs --tail=200 postgres redis
 | 嵌入页面加载失败或返回 403 | 白名单填写实际宿主 Origin；检查 CSP、反向代理和安全模式 exchange 的 Origin，见[嵌入渠道](../03-features/13-embed-channel.md) |
 | 飞书应用测试成功但加载不到文件夹 | 连接测试只验证应用身份，文件夹还需授权；见[飞书云盘接入](../03-features/24-feishu-drive.md) |
 
+## Fedora 上的容器挂载权限 {#fedora-container-mounts}
+
+旧版 Compose 会把宿主机的 `./skills/preloaded` 挂载到 App 容器的 `/app/skills/preloaded`。如果启动日志在该路径报 `chown: ... Permission denied`，先核对实际生效的挂载和 SELinux 审计记录。当前 Compose 已移除这条技能挂载，沿用旧版 Compose 或本地覆盖文件时仍可能看到它。
+
+```bash
+docker compose config --format json | jq '.services.app.volumes[] | select(.type == "bind")'
+getenforce
+sudo ausearch -m AVC,USER_AVC -ts recent -i
+```
+
+若审计记录确认是该项目目录的 SELinux 标签问题，可在单机 Docker Compose 中为这个挂载单独指定标签。旧版 `app.volumes` 中仅由 App 容器使用的挂载示例如下：
+
+```yaml
+services:
+  app:
+    volumes:
+      - ./skills/preloaded:/app/skills/preloaded:Z
+```
+
+`Z` 适用于独占目录。多个容器确实需要共享同一目录时使用 `z`。标签会作用于宿主机路径，请只设置在项目专用目录上。保持 SELinux 强制模式，修改后重新创建 App 容器并检查启动日志。如果没有对应的 AVC 拒绝，检查绑定源是否存在，以及宿主目录的所有者、权限和 Docker 的用户命名空间设置。[Docker 挂载标签说明](https://docs.docker.com/engine/storage/bind-mounts/#configure-the-selinux-label)
+
+升级到当前版本时，检查本地 Compose 覆盖文件是否还带着这条旧挂载。已有自定义技能可按[技能目录与沙箱](../03-features/22-skills-sandbox.md)管理。
+
 ## 数据库迁移失败 {#database-migrations}
 
 应用默认在启动时执行迁移。失败后仍可能继续启动，因此“页面能打开”不代表表结构已经升级成功。系统信息中的迁移版本、dirty 标记和错误，以及 app 启动日志，是排查入口。
