@@ -641,11 +641,7 @@ export default {
       pathsHint: '选择要同步的文件夹或文件；不选择时同步整个项目',
       loadPaths: '加载仓库内容',
       addProject: '添加项目',
-      projectRequired: '请至少添加一个 GitLab 项目',
-      sourceKind: '数据源类型',
-      requirementDoc: '需求文档',
-      configTable: '配置表',
-      stableRecords: '按稳定记录增量处理'
+      projectRequired: '请至少添加一个 GitLab 项目'
     },
     nextcloud: {
       baseUrl: 'Nextcloud 地址',

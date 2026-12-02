@@ -3678,7 +3678,7 @@ const drawerConfirmText = computed(() => {
 }
 
 .gitlab-path-row{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%}
-.gitlab-path-options{display:flex;gap:4px;flex-wrap:wrap}.gitlab-option-help{display:inline-flex;align-items:center;gap:4px}.gitlab-path-options select{height:28px;border:1px solid var(--td-component-border);border-radius:6px;background:var(--td-bg-color-container)}.gitlab-help{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;background:var(--td-bg-color-component);font-size:11px;cursor:help}
+.gitlab-path-options{display:flex;gap:4px;flex-wrap:wrap}.gitlab-option-help{display:inline-flex;align-items:center;gap:4px}.gitlab-path-options select{height:28px;border:1px solid var(--td-component-border);border-radius:var(--app-radius-sm);background:var(--td-bg-color-container)}.gitlab-help{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;background:var(--td-bg-color-component);font-size:var(--app-text-2xs);cursor:help}
 </style>
 
 <!--
