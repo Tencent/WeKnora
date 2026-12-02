@@ -1300,6 +1300,16 @@ export default {
     }
   },
   graphSettings: {
+    importExample: 'Import JSON Example',
+    exportExample: 'Export JSON Example',
+    exampleImported: 'Example imported. Submit the current form to apply it.',
+    exampleImport: {
+      invalidJson: 'Invalid JSON. Select a JSON example file.',
+      invalidShape: 'The example must contain text, relationship types, entities and relationships in the documented format.',
+      invalidReferences: 'Entity names must be unique and every relationship must reference existing entities.',
+      tooLarge: 'Example limits: 256 KB, 5,000 text characters, 50 types, 100 entities and 200 relationships.',
+      readFailed: 'Unable to read or download the example file. Please try again.'
+    },
     title: 'Knowledge Graph Configuration',
     description: 'Configure entity-relationship extraction to automatically build a knowledge graph from text (note: this is different from the "page-link graph" inside the Wiki — that one shows references between Wiki pages, while this one is an LLM-extracted entity-relationship graph)',
     enableLabel: 'Enable Entity-Relationship Extraction',

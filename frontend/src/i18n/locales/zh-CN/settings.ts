@@ -73,6 +73,16 @@ export default {
     confirmRemove: '确认移除'
   },
   graphSettings: {
+    importExample: '导入 JSON 示例',
+    exportExample: '导出 JSON 示例',
+    exampleImported: '示例已导入，提交当前表单后生效',
+    exampleImport: {
+      invalidJson: 'JSON 格式无效，请选择 JSON 示例文件',
+      invalidShape: '示例须按文档格式包含文本、关系类型、实体和关系',
+      invalidReferences: '实体名称须唯一，关系的两端须引用已有实体',
+      tooLarge: '示例上限：256 KB、5000 字符文本、50 个类型、100 个实体和 200 条关系',
+      readFailed: '无法读取或下载示例文件，请重试'
+    },
     title: '知识图谱配置',
     description: '配置实体-关系提取功能，自动从文本中抽取实体和关系构建知识图谱（注意：这与 Wiki 知识库中的「页面链接图谱」是两回事——前者是基于 LLM 的实体-关系图，后者是 Wiki 页面之间的引用关系图）',
     enableLabel: '启用实体关系提取',

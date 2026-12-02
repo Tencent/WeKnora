@@ -55,6 +55,30 @@ func (kb *KnowledgeBase) IsGraphEnabled() bool {
 - `POST /initialization/extract/text-relation`（`ExtractTextRelations`）：对一段文本（≤5000 字符）按选定标签试跑关系抽取，用于预览效果；
 - `POST /initialization/extract/fabri-text` / `fabri-tag`（`FabriText` / `FabriTag`）：让 LLM 生成示例文本 / 推荐标签，帮助用户快速搭建 `ExtractConfig`。
 
+### 导入与导出图谱示例
+
+在知识库的图谱设置中启用实体关系提取后，可用「导入 JSON 示例」一次填入示例文本、关系类型、实体和关系，或用「导出 JSON 示例」保存当前有效示例，在其他知识库中复用。导入仅更新本地编辑表单；仍需保存知识库才能持久化，不调用模型或直接修改已抽取的图谱。已有的启用状态和自定义抽取指令保持不变。
+
+文件使用 UTF-8 JSON 数据格式，例如：
+
+```json
+{
+  "text": "Ada wrote Notes.",
+  "tags": ["Author"],
+  "nodes": [
+    {"name": "Ada", "attributes": ["Mathematician"]},
+    {"name": "Notes", "attributes": []}
+  ],
+  "relations": [{"node1": "Ada", "node2": "Notes", "type": "Author"}]
+}
+```
+
+示例须包含非空文本、关系类型、实体和关系；实体名称须唯一，关系两端引用已有实体。`attributes` 可省略，省略时为空数组。只导入上述四个字段，额外配置字段不覆盖知识库设置。为限制表单渲染开销，文件最大 256 KiB，文本最多 5000 个 UTF-16 单元（与输入框长度一致）、关系类型最多 50 个、实体最多 100 个、关系最多 200 条；无效文件不改变当前表单。
+
+此入口导入的是声明式 JSON 数据，不执行 `.js` 脚本、变量赋值或模块导出。已有 JavaScript 示例需先将数据对象另存为合法 JSON。
+
+上传确认窗口中的图谱设置也可导入示例，此时示例随本次上传配置提交，沿用已有的文件级覆盖规则，不会立即修改知识库默认设置。
+
 ## 实体关系抽取流程（构建）
 
 ### 触发与任务编排

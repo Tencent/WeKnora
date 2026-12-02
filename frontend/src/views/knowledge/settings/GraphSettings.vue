@@ -80,7 +80,7 @@
               v-if="canRunGraphExtract"
               theme="default"
               size="medium"
-              :disabled="!modelStatus.llm.available"
+              :disabled="!modelStatus.llm.available || importingExample"
               :loading="tagFabring"
               @click="handleFabriTag"
               class="gen-tags-btn"
@@ -117,7 +117,7 @@
               v-if="canRunGraphExtract"
               theme="default"
               size="medium"
-              :disabled="!modelStatus.llm.available"
+              :disabled="!modelStatus.llm.available || importingExample"
               :loading="textFabring"
               @click="handleFabriText"
               class="gen-text-btn"
@@ -301,10 +301,28 @@
         </div>
         <div class="setting-control">
           <div class="action-buttons">
+            <input
+              ref="exampleFileInput"
+              type="file"
+              accept=".json,application/json"
+              hidden
+              @change="handleImportExample"
+            />
+            <t-button
+              theme="default"
+              :loading="importingExample"
+              :disabled="extracting || tagFabring || textFabring"
+              @click="exampleFileInput?.click()"
+            >
+              {{ t('graphSettings.importExample') }}
+            </t-button>
+            <t-button theme="default" :disabled="importingExample || extracting" @click="handleExportExample">
+              {{ t('graphSettings.exportExample') }}
+            </t-button>
             <t-button
               v-if="canRunGraphExtract"
               theme="primary"
-              :disabled="!modelStatus.llm.available || !localGraphExtract.text"
+              :disabled="!modelStatus.llm.available || !localGraphExtract.text || importingExample"
               :loading="extracting"
               @click="handleExtract"
             >
@@ -330,13 +348,14 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch, onMounted, computed } from 'vue'
+import { ref, watch, onMounted, onBeforeUnmount, computed } from 'vue'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { useI18n } from 'vue-i18n'
 import { extractTextRelations, fabriText, fabriTag, type Node, type Relation } from '@/api/initialization'
 import { useEditorResourcesStore } from '@/stores/editorResources'
 import { useAuthStore } from '@/stores/auth'
 import { docsUrl } from '@/utils/docsUrl'
+import { GraphExampleError, MAX_GRAPH_EXAMPLE_BYTES, parseGraphExample, serializeGraphExample } from './graphExample'
 
 const { t } = useI18n()
 const authStore = useAuthStore()
@@ -388,6 +407,10 @@ const localGraphExtract = ref<GraphExtractConfig>({
 const tagFabring = ref(false)
 const textFabring = ref(false)
 const extracting = ref(false)
+const importingExample = ref(false)
+const exampleFileInput = ref<HTMLInputElement | null>(null)
+let exampleImportRequest = 0
+onBeforeUnmount(() => { exampleImportRequest++ })
 
 const graphAvailability = ref<'loading' | 'enabled' | 'disabled' | 'error'>('loading')
 const isGraphDatabaseEnabled = computed(() => graphAvailability.value === 'enabled')
@@ -399,6 +422,8 @@ const graphAvailabilityMessage = computed(() => {
 
 // Watch for prop changes
 watch(() => props.graphExtract, (newVal) => {
+  exampleImportRequest++
+  importingExample.value = false
   localGraphExtract.value = {
     ...newVal,
     nodes: newVal.nodes || [],
@@ -409,7 +434,57 @@ watch(() => props.graphExtract, (newVal) => {
 
 // 处理配置变更
 const handleConfigChange = () => {
+  exampleImportRequest++
+  importingExample.value = false
   emit('update:graphExtract', localGraphExtract.value)
+}
+
+const reportExampleError = (error: unknown) => {
+  const code = error instanceof GraphExampleError ? error.code : 'readFailed'
+  const messages = {
+    invalidJson: t('graphSettings.exampleImport.invalidJson'),
+    invalidShape: t('graphSettings.exampleImport.invalidShape'),
+    invalidReferences: t('graphSettings.exampleImport.invalidReferences'),
+    tooLarge: t('graphSettings.exampleImport.tooLarge'),
+    readFailed: t('graphSettings.exampleImport.readFailed'),
+  }
+  MessagePlugin.error(messages[code])
+}
+
+const handleImportExample = async (event: Event) => {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = '' // Selecting the same file again must trigger another change.
+  if (!file) return
+  const request = ++exampleImportRequest
+  importingExample.value = true
+  try {
+    if (file.size > MAX_GRAPH_EXAMPLE_BYTES) throw new GraphExampleError('tooLarge')
+    const text = await file.text()
+    if (request !== exampleImportRequest) return
+    const example = parseGraphExample(text)
+    localGraphExtract.value = { ...localGraphExtract.value, ...example }
+    handleConfigChange()
+    MessagePlugin.success(t('graphSettings.exampleImported'))
+  } catch (error) {
+    if (request === exampleImportRequest) reportExampleError(error)
+  } finally {
+    if (request === exampleImportRequest) importingExample.value = false
+  }
+}
+
+const handleExportExample = () => {
+  try {
+    const text = serializeGraphExample(localGraphExtract.value)
+    const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'weknora-graph-example.json'
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  } catch (error) {
+    reportExampleError(error)
+  }
 }
 
 // 处理启用/禁用切换
