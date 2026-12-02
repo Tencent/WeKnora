@@ -181,12 +181,18 @@ const splitLeft = ref(0)
 let splitStartX = 0
 let splitStartWidth = 0
 let splitObserver: ResizeObserver | null = null
+// Lifecycle / request guards: late async work must not touch state after unmount,
+// after the skill changed (list), or after another file was selected (file).
+let isUnmounted = false
+let listRequestSeq = 0
+let fileRequestSeq = 0
 
 function clampNavWidth(width: number) {
   return Math.max(MIN_NAV_WIDTH, Math.min(MAX_NAV_WIDTH, Math.round(width)))
 }
 
 function syncSplitHandle() {
+  if (isUnmounted) return
   const el = navEl.value
   if (!el) return
   splitLeft.value = Math.round(el.getBoundingClientRect().right - 12)
@@ -245,6 +251,7 @@ function cleanupSplit() {
 onMounted(() => {
   loadNavWidth()
   nextTick(() => {
+    if (isUnmounted) return
     syncSplitHandle()
     if (navEl.value && typeof ResizeObserver !== 'undefined') {
       splitObserver = new ResizeObserver(() => syncSplitHandle())
@@ -255,6 +262,9 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  isUnmounted = true
+  listRequestSeq += 1
+  fileRequestSeq += 1
   window.removeEventListener('resize', syncSplitHandle)
   splitObserver?.disconnect()
   splitObserver = null
@@ -483,13 +493,38 @@ function renderMarkdown(text: string) {
 }
 
 async function enhancePreview() {
-  if (!showMarkdown.value || fileLoading.value || !markdownHtml.value) return
+  if (isUnmounted || !showMarkdown.value || fileLoading.value || !markdownHtml.value) return
+  const listSeq = listRequestSeq
+  const fileSeq = fileRequestSeq
   await nextTick()
-  await enhanceMarkdownContainer(markdownEl.value)
+  if (
+    isUnmounted ||
+    listSeq !== listRequestSeq ||
+    fileSeq !== fileRequestSeq ||
+    !showMarkdown.value ||
+    fileLoading.value ||
+    !markdownHtml.value ||
+    !markdownEl.value
+  ) {
+    return
+  }
+  await enhanceMarkdownContainer(markdownEl.value, {
+    isCancelled: () => isUnmounted || listSeq !== listRequestSeq || fileSeq !== fileRequestSeq,
+  })
 }
 
+/**
+ * Load one file of the current skill. A newer selectFile / loadFiles (or unmount)
+ * invalidates this request, so only the latest request may write preview state.
+ */
 async function selectFile(path: string) {
-  if (!props.catalogId && (!props.configId || !props.skillId)) return
+  const catalogId = props.catalogId
+  const configId = props.configId || ''
+  const skillId = props.skillId || ''
+  if (isUnmounted || (!catalogId && (!configId || !skillId))) return
+  const listSeq = listRequestSeq
+  const fileSeq = ++fileRequestSeq
+  const isStale = () => isUnmounted || listSeq !== listRequestSeq || fileSeq !== fileRequestSeq
   selectedPath.value = path
   fileLoading.value = true
   fileError.value = ''
@@ -499,9 +534,10 @@ async function selectFile(path: string) {
   frontmatterFields.value = []
   markdownMode.value = 'preview'
   try {
-    const res = props.catalogId
-      ? await getCatalogSkillFile(props.catalogId, path)
-      : await getConfigSkillFile(props.configId || '', props.skillId || '', path)
+    const res = catalogId
+      ? await getCatalogSkillFile(catalogId, path)
+      : await getConfigSkillFile(configId, skillId, path)
+    if (isStale()) return
     const data = res?.data
     file.value = data || null
     if (!data) {
@@ -513,9 +549,10 @@ async function selectFile(path: string) {
       if (isMarkdown(path)) renderMarkdown(data.content)
     }
   } catch (e: any) {
+    if (isStale()) return
     fileError.value = e?.message || t('settings.sandbox.skillFilesFileLoadFailed')
   } finally {
-    fileLoading.value = false
+    if (!isStale()) fileLoading.value = false
   }
 }
 
@@ -525,30 +562,54 @@ async function copyContent() {
   await copyWithToast(text, 'common.copied')
 }
 
+/**
+ * Reload the file tree for the current skill. Any previous list / file request is
+ * invalidated and the previous skill's state is cleared immediately, including when
+ * the props became empty.
+ */
 async function loadFiles() {
-  if (!props.catalogId && (!props.configId || !props.skillId)) return
-  listLoading.value = true
+  if (isUnmounted) return
+  const listSeq = ++listRequestSeq
+  fileRequestSeq += 1
+  const isStale = () => isUnmounted || listSeq !== listRequestSeq
   listError.value = ''
   nodes.value = []
+  expandedDirs.value = new Set()
   selectedPath.value = ''
   file.value = null
   fileError.value = ''
+  markdownHtml.value = ''
+  highlightedHtml.value = ''
+  frontmatterFields.value = []
+  fileLoading.value = false
+  const catalogId = props.catalogId
+  const configId = props.configId || ''
+  const skillId = props.skillId || ''
+  if (!catalogId && (!configId || !skillId)) {
+    listLoading.value = false
+    return
+  }
+  listLoading.value = true
   try {
-    const res = props.catalogId
-      ? await listCatalogSkillFiles(props.catalogId)
-      : await listConfigSkillFiles(props.configId || '', props.skillId || '')
+    const res = catalogId
+      ? await listCatalogSkillFiles(catalogId)
+      : await listConfigSkillFiles(configId, skillId)
+    if (isStale()) return
     const list = res?.data || []
     const tree = buildTree(list)
     nodes.value = tree
     const dirs = new Set<string>()
     collectDirs(tree, dirs)
     expandedDirs.value = dirs
+    // The tree is ready; the preview pane is governed independently by fileLoading.
+    if (!isStale()) listLoading.value = false
     const initial = list.some((item) => item.path === 'SKILL.md') ? 'SKILL.md' : list[0]?.path
-    if (initial) await selectFile(initial)
+    if (initial && !isStale()) await selectFile(initial)
   } catch (e: any) {
+    if (isStale()) return
     listError.value = e?.message || t('settings.sandbox.skillFilesLoadFailed')
   } finally {
-    listLoading.value = false
+    if (!isStale()) listLoading.value = false
   }
 }
 

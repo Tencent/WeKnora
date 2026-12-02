@@ -111,19 +111,28 @@ export async function appendMermaidSvgCache(
   return next
 }
 
+export interface MermaidContainerOptions {
+  /** Polled between async steps; returning true aborts without touching the DOM further. */
+  isCancelled?: () => boolean
+}
+
 export const renderMermaidInContainer = async (
   rootElement: HTMLElement | null | undefined,
+  options?: MermaidContainerOptions,
 ) => {
   if (!rootElement) return
 
   const mermaid = await getMermaid()
+  if (options?.isCancelled?.()) return
   ensureMermaidInitialized()
   await initPromise
+  if (options?.isCancelled?.()) return
 
   const mermaidElements = rootElement.querySelectorAll<HTMLElement>(
     'pre[data-mermaid="false"], .chat-mermaid-block__canvas[data-mermaid="false"]',
   )
   for (const el of mermaidElements) {
+    if (options?.isCancelled?.()) return
     try {
       if (el.querySelector('svg')) {
         el.setAttribute('data-mermaid', 'true')
@@ -132,8 +141,10 @@ export const renderMermaidInContainer = async (
       const code = mermaidSourceFromElement(el)
       if (!code) continue
       await mermaid.parse(code)
+      if (options?.isCancelled?.()) return
       const renderId = `mermaid-render-${++mermaidCount}`
       const { svg } = await mermaid.render(renderId, code)
+      if (options?.isCancelled?.()) return
       el.classList.add('mermaid')
       el.innerHTML = svg
       el.setAttribute('data-mermaid', 'true')
@@ -146,10 +157,12 @@ export const renderMermaidInContainer = async (
 
 export async function enhanceMarkdownContainer(
   rootElement: HTMLElement | null | undefined,
+  options?: MermaidContainerOptions,
 ): Promise<void> {
   if (!rootElement) return
   attachMarkdownEnhancementListeners(rootElement)
   highlightCodeBlocksInContainer(rootElement)
-  await renderMermaidInContainer(rootElement)
+  await renderMermaidInContainer(rootElement, options)
+  if (options?.isCancelled?.()) return
   syncMermaidExpandButtons(rootElement)
 }
