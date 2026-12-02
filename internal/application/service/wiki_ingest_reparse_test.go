@@ -2,27 +2,21 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"path/filepath"
 	"testing"
 
+	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/models/chat"
 	"github.com/Tencent/WeKnora/internal/types"
-	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/stretchr/testify/require"
+	"gorm.io/driver/sqlite"
+	"gorm.io/gorm"
 )
 
 type wikiReparseChunks struct {
 	citedChunkRepo
-}
-
-// The ownership query uses PostgreSQL JSONB; the page store in this fixture is SQLite.
-type wikiReparsePages struct {
-	interfaces.WikiPageService
-	slugs []string
-}
-
-func (s wikiReparsePages) ListSlugsBySourceRef(context.Context, string, string) ([]string, error) {
-	return s.slugs, nil
 }
 
 func (wikiReparseChunks) ListChunksByKnowledgeIDAndTypes(
@@ -65,7 +59,7 @@ func TestWikiReparsePreservesPagesOmittedByExtraction(t *testing.T) {
 			page.SourceRefs = refs
 			require.NoError(t, pageSvc.UpdatePageMeta(ctx, page))
 			svc := &wikiIngestService{
-				wikiService: wikiReparsePages{WikiPageService: pageSvc, slugs: []string{page.Slug}},
+				wikiService: pageSvc,
 				chunkRepo:   &wikiReparseChunks{},
 				knowledgeSvc: &wikiKnowledgeLookupStub{lookup: func(context.Context, string) (*types.Knowledge, error) {
 					return &types.Knowledge{ID: "kn-1", Title: "Certification"}, nil
@@ -163,4 +157,201 @@ func TestWikiSourceDeletionStillReconcilesPages(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestWikiReparseRetractionWithSurvivingSourceDoesNotRequestRemovalNotice pins
+// the gate on the empty-page escape hatch: a page that still has a source
+// document after a retraction must not be told it may collapse to the
+// "(empty page)" notice. Only a page whose sources are all gone qualifies.
+func TestWikiReparseRetractionWithSurvivingSourceDoesNotRequestRemovalNotice(t *testing.T) {
+	ctx := context.Background()
+	pageSvc, page := newWikiWriteGuardStore(t, "# PMP\n\nCertification requirements.")
+	page.SourceRefs = types.StringArray{"kn-1|Certification", "kn-2|Handbook"}
+	require.NoError(t, pageSvc.UpdatePageMeta(ctx, page))
+	svc := &wikiIngestService{
+		wikiService: pageSvc,
+		knowledgeSvc: &wikiKnowledgeLookupStub{lookup: func(context.Context, string) (*types.Knowledge, error) {
+			return &types.Knowledge{ID: "kn-1"}, nil
+		}},
+	}
+	const updatedBody = "# PMP\n\nCertification requirements, now from the handbook."
+	model := &templateCaptureChatModel{response: "SUMMARY: Certification\n" + updatedBody}
+	batchCtx := &WikiBatchContext{
+		SummaryContentByKnowledgeID: func(_ context.Context, id string) string {
+			if id == "kn-2" {
+				return "Handbook contribution."
+			}
+			return ""
+		},
+		SlugTitleMany: func(context.Context, []string) map[string]string { return nil },
+	}
+	updates := []SlugUpdate{{
+		Slug: page.Slug, Type: "retract", KnowledgeID: "kn-1",
+		RetractDocContent: "Certification requirements.",
+	}}
+	changed, _, failed, deferred, err := svc.reduceSlugUpdates(
+		ctx, model, page.KnowledgeBaseID, page.Slug, updates, 1, batchCtx, nil)
+	require.NoError(t, err)
+	require.True(t, changed)
+	require.False(t, failed)
+	require.False(t, deferred)
+	require.NotEmpty(t, model.messages)
+	prompt := model.messages[len(model.messages)-1].Content
+	require.Contains(t, prompt, "Handbook contribution.")
+	require.NotContains(t, prompt, "(no remaining sources)")
+	require.NotContains(t, prompt, "This page's primary source document was removed.")
+	after, err := pageSvc.GetPageBySlug(ctx, page.KnowledgeBaseID, page.Slug)
+	require.NoError(t, err)
+	require.Equal(t, updatedBody, after.Content)
+	require.Equal(t, types.StringArray{"kn-2|Handbook"}, after.SourceRefs)
+}
+
+// TestWikiSourceRefFlowsEndToEndOnSQLite verifies the three top-level Lite/Desktop
+// workflows backed by real SQLite repositories (delete knowledge with Wiki,
+// reparse existing-slug lookup, and retract batch summary resolution).
+func TestWikiSourceRefFlowsEndToEndOnSQLite(t *testing.T) {
+	ctx := context.Background()
+	dsn := filepath.Join(t.TempDir(), "wiki-e2e.db") + "?_busy_timeout=5000"
+	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
+	require.NoError(t, err)
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	require.NoError(t, db.AutoMigrate(
+		&types.Tenant{},
+		&types.WikiFolder{},
+		&types.WikiPage{},
+		&types.WikiPageRevision{},
+		&types.TaskPendingOp{},
+	))
+
+	const (
+		tenantID uint64 = 1
+		kbID            = "kb-sqlite-e2e"
+	)
+	require.NoError(t, db.Create(&types.Tenant{ID: tenantID, Name: "sqlite-e2e"}).Error)
+	seedWikiTestKnowledgeBase(t, db, kbID, tenantID)
+
+	wikiRepo := repository.NewWikiPageRepository(db)
+	pendingRepo := repository.NewTaskPendingOpsRepository(db)
+	wikiSvc := NewWikiPageService(wikiRepo, nil, nil, nil, nil, nil)
+
+	createPage := func(slug, pageType, content string, refs types.StringArray) *types.WikiPage {
+		t.Helper()
+		page, createErr := wikiSvc.CreatePage(ctx, &types.WikiPage{
+			TenantID:        tenantID,
+			KnowledgeBaseID: kbID,
+			Slug:            slug,
+			Title:           slug,
+			PageType:        pageType,
+			Status:          types.WikiPageStatusPublished,
+			Content:         content,
+			Summary:         "summary of " + slug,
+			SourceRefs:      refs,
+		})
+		require.NoError(t, createErr)
+		return page
+	}
+
+	// Seed:
+	// - single-source summary for doc-1 (bare ref)
+	// - shared entity referencing doc-1 (titled) and doc-2 (titled)
+	// - surviving summary for doc-2 (titled)
+	// - unrelated entity for doc-2 only
+	// - index page (must be excluded by reparse/delete)
+	createPage("summary/doc-1", types.WikiPageTypeSummary, "Doc 1 summary", types.StringArray{"doc-1"})
+	createPage("entity/shared", types.WikiPageTypeEntity, "# Shared\n\nFrom doc-1 and doc-2.",
+		types.StringArray{"doc-1|Doc One", "doc-2|Doc Two"})
+	createPage("summary/doc-2", types.WikiPageTypeSummary, "Doc 2 summary body",
+		types.StringArray{"doc-2|Doc Two"})
+	createPage("entity/doc-2-only", types.WikiPageTypeEntity, "# Doc Two Only",
+		types.StringArray{"doc-2|Doc Two"})
+	createPage("index", types.WikiPageTypeIndex, "# Index", nil)
+
+	// 1) Reparse path: getExistingPageSlugsForKnowledge -> real SQLite ListSlugsBySourceRef.
+	ingestSvc := &wikiIngestService{
+		wikiService: wikiSvc,
+		knowledgeSvc: &wikiKnowledgeLookupStub{lookup: func(context.Context, string) (*types.Knowledge, error) {
+			return &types.Knowledge{ID: "doc-1", Title: "Doc One"}, nil
+		}},
+	}
+	existingSlugs := ingestSvc.getExistingPageSlugsForKnowledge(ctx, kbID, "doc-1")
+	require.Equal(t, map[string]bool{
+		"summary/doc-1": true,
+		"entity/shared": true,
+	}, existingSlugs)
+
+	// 2) Retract path: live ListPagesBySourceRef + newWikiBatchContext
+	// (real SQLite ListSummariesByKnowledgeIDs) during reduceSlugUpdates.
+	livePages, err := wikiSvc.ListPagesBySourceRef(ctx, kbID, "doc-1")
+	require.NoError(t, err)
+	require.Len(t, livePages, 2)
+
+	batchCtx := ingestSvc.newWikiBatchContext(kbID, nil)
+	model := &templateCaptureChatModel{
+		response: "SUMMARY: Shared updated\n# Shared\n\nNow sourced only from Doc Two.",
+	}
+	changed, _, failed, deferred, err := ingestSvc.reduceSlugUpdates(
+		ctx, model, kbID, "entity/shared",
+		[]SlugUpdate{{
+			Slug:              "entity/shared",
+			Type:              "retract",
+			KnowledgeID:       "doc-1",
+			DocTitle:          "Doc One",
+			RetractDocContent: "Doc 1 summary",
+		}},
+		tenantID, batchCtx, nil,
+	)
+	require.NoError(t, err)
+	require.True(t, changed)
+	require.False(t, failed)
+	require.False(t, deferred)
+	require.NotEmpty(t, model.messages)
+	// Surviving sibling doc-2's summary must have been fetched via SQLite ListSummariesByKnowledgeIDs.
+	prompt := model.messages[len(model.messages)-1].Content
+	require.Contains(t, prompt, "Doc 2 summary body")
+	require.NotContains(t, prompt, "(no remaining sources)")
+
+	retractedShared, err := wikiSvc.GetPageBySlug(ctx, kbID, "entity/shared")
+	require.NoError(t, err)
+	require.Equal(t, types.StringArray{"doc-2|Doc Two"}, retractedShared.SourceRefs)
+
+	// Re-attach doc-1 to entity/shared to verify the synchronous delete path next.
+	retractedShared.SourceRefs = types.StringArray{"doc-1|Doc One", "doc-2|Doc Two"}
+	require.NoError(t, wikiSvc.UpdatePageMeta(ctx, retractedShared))
+
+	// 3) Delete knowledge path: cleanupWikiReferences -> real SQLite ListBySourceRef,
+	// deleting single-source pages, stripping shared refs, and persisting retract op.
+	delCtx := context.WithValue(ctx, types.TenantIDContextKey, tenantID)
+	ks := &knowledgeService{
+		wikiRepo:        wikiRepo,
+		wikiService:     wikiSvc,
+		taskPendingRepo: pendingRepo,
+		task:            &folderPruneTaskStub{},
+	}
+	require.NoError(t, ks.cleanupWikiReferences(delCtx, &types.Knowledge{
+		ID:              "doc-1",
+		TenantID:        tenantID,
+		KnowledgeBaseID: kbID,
+		Title:           "Doc One",
+	}, nil))
+
+	_, err = wikiSvc.GetPageBySlug(ctx, kbID, "summary/doc-1")
+	require.Error(t, err, "single-source summary page must be deleted")
+
+	afterShared, err := wikiSvc.GetPageBySlug(ctx, kbID, "entity/shared")
+	require.NoError(t, err)
+	require.Equal(t, types.StringArray{"doc-2|Doc Two"}, afterShared.SourceRefs)
+
+	afterUnrelated, err := wikiSvc.GetPageBySlug(ctx, kbID, "entity/doc-2-only")
+	require.NoError(t, err)
+	require.Equal(t, types.StringArray{"doc-2|Doc Two"}, afterUnrelated.SourceRefs)
+
+	rows, err := pendingRepo.PeekBatch(ctx, wikiTaskType, wikiTaskScope, kbID, 10)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	require.Equal(t, WikiOpRetract, rows[0].Op)
+	var retractPayload WikiRetractPayload
+	require.NoError(t, json.Unmarshal(rows[0].Payload, &retractPayload))
+	require.ElementsMatch(t, []string{"summary/doc-1", "entity/shared"}, retractPayload.PageSlugs)
 }
