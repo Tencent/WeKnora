@@ -129,7 +129,6 @@ function showBadge(item: SettingsModalNavItem): boolean {
   align-items: center;
   justify-content: center;
   padding: 20px;
-  backdrop-filter: blur(4px);
   overscroll-behavior: none;
 }
 
