@@ -24,6 +24,8 @@
 #   - unchanged entries are not written, so restarts do not reconnect them;
 #   - an entry removed from the file is disabled (enabled=false), not deleted,
 #     so users' OAuth tokens survive re-adding it;
+#   - builtin_mcp_services: [] disables all YAML-managed services. A blank
+#     file or an omitted or null list skips reconciliation;
 #   - a row with the same id that was not created by this file is never
 #     touched;
 #   - changing url, auth.auth_server_metadata_url or auth.client_id resets the

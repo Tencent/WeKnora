@@ -547,6 +547,7 @@ builtin_mcp_services:
 - 内容未变的行不发 UPDATE：PostgreSQL 触发器 `trigger_mcp_services_updated_at` 会在每次 UPDATE 时刷新 `updated_at`，而连接缓存以 `updated_at` 为版本，无谓的更新会让每次重启都重建所有 builtin 连接。比较使用解密后的值。
 - `url`、`auth_server_metadata_url` 或 `client_id` 变化时，删除 `(0, id)` 下保存的 DCR 客户端，下次授权重新注册。
 - 从文件中移除的条目只置为 `enabled = false`，不删除，用户的授权会保留，重新加入后无需再次授权。
+- 显式设置 `builtin_mcp_services: []` 会停用所有由 YAML 管理的服务。省略该字段或将其设为 `null` 时跳过同步。
 
 **一次授权，所有空间可用**：builtin OAuth 服务的个人（`web_user`）令牌和 DCR 注册的客户端都存放在服务自己的租户（`tenant_id = 0`）下，由 `mcp.OAuthTokenTenant` 统一换算，覆盖运行时连接、`ReadDirectory` 重新列举、刷新与撤销。用户在任一空间授权一次，所有空间（包括共享 Agent 所在空间）都能使用；在任一空间撤销，所有空间同时失效。其他主体类型（IM、嵌入访客、API 调用方等）和空间自建服务仍按调用方租户存放令牌。
 
