@@ -170,7 +170,9 @@ func TestIntegration_FilteredCompleteness(t *testing.T) {
 		}
 	}
 
-	// recall@10 记录（vs 同过滤精确扫描）：prefilter 下应完整。
+	// recall@10 记录：与"真精确扫描"对照。对照查询必须显式关闭向量索引
+	// （query_plan_try_use_vector_search = 0，25.8/26.8 均支持），否则它自己
+	// 也会走 ANN + 默认 postfilter 而少返/降质，无法充当 ground truth。
 	results, err := repo.VectorRetrieve(ctx, types.RetrieveParams{
 		Embedding: q, TopK: 10, KnowledgeBaseIDs: []string{"kb1"},
 		RetrieverType: types.VectorRetrieverType,
@@ -178,8 +180,10 @@ func TestIntegration_FilteredCompleteness(t *testing.T) {
 	require.NoError(t, err)
 	var exact []string
 	rows, err := repo.conn.Query(ctx,
-		"SELECT source_id FROM it_embeddings_64 FINAL WHERE knowledge_base_id = ? "+
-			"ORDER BY cosineDistance(embedding, ?) ASC LIMIT 10", "kb1", q)
+		"SELECT source_id FROM it_embeddings_64 FINAL "+
+			"WHERE is_enabled = 1 AND knowledge_base_id IN (?) "+
+			"ORDER BY cosineDistance(embedding, ?) ASC LIMIT 10 "+
+			"SETTINGS query_plan_try_use_vector_search = 0", "kb1", q)
 	require.NoError(t, err)
 	for rows.Next() {
 		var id string
