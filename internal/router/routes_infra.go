@@ -96,6 +96,11 @@ func RegisterEvaluationRoutes(r *gin.RouterGroup, handler *handler.EvaluationHan
 	{
 		evaluationRoutes.POST("", g.Admin(), handler.Evaluation)
 		evaluationRoutes.GET("", g.Viewer(), handler.GetEvaluationResult)
+		// Dataset evidence can contain private text. Keep import, metadata and
+		// export within the existing workspace Admin and evaluation-Key gates.
+		evaluationRoutes.POST("/datasets", g.Admin(), handler.ImportEvaluationDataset)
+		evaluationRoutes.GET("/datasets", g.Admin(), handler.ListEvaluationDatasets)
+		evaluationRoutes.GET("/datasets/:dataset_id/versions/:version", g.Admin(), handler.ExportEvaluationDataset)
 	}
 }
 
