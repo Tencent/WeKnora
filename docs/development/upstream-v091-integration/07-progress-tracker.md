@@ -67,3 +67,10 @@
 - 全量提交/patch-id 台账已重新对齐 `6c3f3aa6…`。自动标记 Wiki 服务变更使 1 条旧复核 STALE；实际重看上游最终实现及 #338 差异后刷新。再完成指标最终链 6 项及 malformed PDF 1 项源码/测试/调用链复核，当前 27 条语义复核有效、0 STALE、其余 1,215 条未语义复核（包括历史祖先项），原 853 条中仍有 826 条待复核。详见 14、16 文档及生成矩阵。
 - 隔离旧版基线执行文件 SHA256 `cdb485f98840eac7bff518d4ffb1b03391e157d7014b910992eae46a7ebc38c0` 已与实际生产 APP 二进制只读比对一致；两端 Engine 镜像标识不同不代表文件不同，见 `evidence/production-baseline-binary.json`。基线已创建并运行、Worker/迁移关闭，但 HTTP 健康尚未通过，A/B 尚未开始，不伪造逐题结果或延迟。
 - 测试机负载升高至约 71；内存约 2.5GiB available、磁盘约 10.6GiB 可用。APP/基线/DocReader 容器实际使用约 225/193/120MB，CPU 无明显限流；顺序读取基线程序约 291MB 用时 117s，现场呈现严重 I/O/调度延迟。API 超时、隔离 Redis 超时及该环境来源守护 fencing 已保留，不清队列、不伪造成功或重放恢复签名。RPC 夹具文件传输首先超时（尚未执行解析）；后续模型无关验证单独记录。不能在此状态下宣称业务或生产验收通过。
+
+## 后续源码与 CI 进展
+
+- [#343](https://github.com/suoak/WeKnora/pull/343) 已通过 5 个已执行检查、3 个条件跳过并合入 `82a778c619bb5dee4fd3063935934dc2929a0bef`；其中完整后端套件 22m13s。当前清单已重新对齐该 main。
+- [#344](https://github.com/suoak/WeKnora/pull/344) 在独立分支实现 Wiki 链接重建的窄写、目标/来源快照与冲突汇总。`797fe28c14f5722d373c4979a44257586c1b5ad0` 的 Wiki recovery/provenance race 与真实 PostgreSQL 专项 PASS；lint 因 6 处测试行超长 FAIL，正在修复，未合入。Windows 本地构建因已有 MinGW 缺 `-lrstrtmgr` FAIL，未执行用例，不冒充通过。
+- 本分支继续复核 #4400 与 #4399：两项生产能力已经存在，复用本地嵌套表格和认证日志保护；只扩展已有安全测试，不改 OAuth/同步/发布链路。当前人工语义台账 29 项有效、0 STALE，原 853 项中尚有 824 项待复核；本地选择测试最终 PASS，Linux/race CI 与真实飞书验收仍 NOT_RUN。
+- 测试服务器后续连续出现 SSH 握手/会话通道超时。隔离基线健康及 DocReader RPC 完整回执 **BLOCKED**；初始连接/传输操作 **FAIL** 保留，逐项功能结果无法确认，不宣称 PASS。A/B 尚未开始；文档导入成功仅代表独立索引处理完成。已请求可用备用入口，同时继续源码和 CI，不扩大生产权限或移动业务数据。
