@@ -245,6 +245,7 @@ export default {
     belongsToKb: 'Knowledge base: ',
     belongsToOrg: 'Space: ',
     noCompatibleKbForAgent: 'This agent\'s tools don\'t match any knowledge base\'s capabilities in scope, so nothing can be referenced.',
+    sharedAgentKnowledgeScope: "Only knowledge bases in this shared agent’s permitted scope appear here.",
     tag: 'Tags',
     searchPlaceholder: 'Search KBs, files, skills…',
     searchInGroup: 'Search in {group}…',

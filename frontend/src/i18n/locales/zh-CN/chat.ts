@@ -489,6 +489,7 @@ export default {
     belongsToKb: '所属知识库：',
     belongsToOrg: '所属空间：',
     noCompatibleKbForAgent: '当前智能体的工具与作用域内知识库的能力不匹配，暂无可引用的知识库。',
+    sharedAgentKnowledgeScope: "这里只列出此共享智能体获准使用的知识库。",
     tag: '标签',
     searchPlaceholder: '搜索知识库、文件、技能等',
     searchInGroup: '在{group}中搜索…',

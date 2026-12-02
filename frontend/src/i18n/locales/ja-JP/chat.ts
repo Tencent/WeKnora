@@ -245,6 +245,7 @@ export default {
     belongsToKb: 'ナレッジベース: ',
     belongsToOrg: '共有スペース: ',
     noCompatibleKbForAgent: 'このエージェントのツールはスコープ内のナレッジベースの機能と一致しないため、参照できるナレッジベースがありません。',
+    sharedAgentKnowledgeScope: "この共有エージェントに使用が許可されたナレッジベースのみが表示されます。",
     tag: 'タグ',
     searchPlaceholder: 'ナレッジ・ファイル等を検索',
     searchInGroup: '{group}内を検索…',

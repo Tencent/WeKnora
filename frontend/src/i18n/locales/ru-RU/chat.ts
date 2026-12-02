@@ -489,6 +489,7 @@ export default {
     belongsToKb: 'База знаний: ',
     belongsToOrg: 'Пространство: ',
     noCompatibleKbForAgent: 'Инструменты текущего агента не соответствуют возможностям ни одной базы знаний в области видимости — нечего упомянуть.',
+    sharedAgentKnowledgeScope: "Здесь отображаются только базы знаний, доступные этому общему агенту.",
     tag: 'Теги',
     searchPlaceholder: 'Поиск баз, файлов, навыков…',
     searchInGroup: 'Поиск в разделе «{group}»…',

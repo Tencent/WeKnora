@@ -42,6 +42,8 @@
       </div>
     </div>
 
+    <p v-if="showKnowledgeScopeHint" class="mention-knowledge-scope">{{ knowledgeScopeHint }}</p>
+
     <div v-if="currentGroupType === 'file' && browserKnowledgeBases?.length" class="mention-browse-bar">
       <button type="button" class="mention-row mention-browse-entry" @click="openFileBrowser">
         <span class="mention-row__icon mention-browse-entry__icon">
@@ -296,6 +298,7 @@ const props = defineProps<{
   loading?: boolean;
   // 空态下替换默认 "无结果" 文案，用于给上游（如"被智能体工具兼容性过滤掉了"）透传具体原因
   emptyHint?: string;
+  knowledgeScopeHint?: string;
   browserKnowledgeBases?: BrowserKnowledgeBase[];
   browserContext?: FileBrowserContext;
   browserFileTypes?: string[];
@@ -400,6 +403,8 @@ const trimmedQuery = computed(() => (props.query ?? '').trim());
 const currentGroup = computed(() => mentionGroups.value.find(group => group.type === currentGroupType.value) || null);
 const isFlatMode = computed(() => !currentGroupType.value && trimmedQuery.value.length > 0);
 const isRootView = computed(() => !currentGroupType.value && !isFlatMode.value);
+const showKnowledgeScopeHint = computed(() => Boolean(props.knowledgeScopeHint)
+  && (!currentGroupType.value || currentGroupType.value === 'kb'));
 const groupRows = computed(() => mentionGroups.value.filter(group => group.count > 0 || (group.type === 'file' && !!props.browserKnowledgeBases?.length)));
 
 const visibleGroups = computed(() => {
@@ -756,6 +761,14 @@ const scrollToRow = (index: number) => {
   flex-shrink: 0;
   margin-bottom: 2px;
   border-bottom: .5px solid var(--td-component-stroke);
+}
+
+.mention-knowledge-scope {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 6px 10px;
+  color: var(--td-text-color-secondary);
+  font-size: var(--app-text-sm);
 }
 
 .mention-search__box {

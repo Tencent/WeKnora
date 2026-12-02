@@ -461,6 +461,12 @@ const mentionEmptyHint = computed(() => {
   return t('mentionDetail.noCompatibleKbForAgent');
 });
 
+const mentionKnowledgeScopeHint = computed(() =>
+  !props.embeddedMode && settingsStore.selectedAgentSourceTenantId && selectedAgentId.value
+    ? t('mentionDetail.sharedAgentKnowledgeScope')
+    : '',
+);
+
 // 智能体是否启用了图片上传（多模态）
 const isImageUploadEnabledByAgent = computed(() => {
   if (!hasAgentConfig.value) return false;
@@ -3353,6 +3359,7 @@ defineExpose({
     <Teleport to="body">
       <MentionSelector ref="mentionSelectorRef" :visible="showMention" :style="mentionStyle" :items="mentionItems" :hasMore="mentionHasMore"
         :loading="mentionLoading" :emptyHint="mentionEmptyHint" :query="mentionQuery" :searchable="isMentionTriggeredByButton"
+        :knowledge-scope-hint="mentionKnowledgeScopeHint"
         :group-counts="mentionGroupCounts" v-model:activeIndex="mentionActiveIndex"
         :browser-knowledge-bases="mentionBrowserKbs" :browser-context="mentionBrowserContext"
         :browser-file-types="agentSupportedFileTypes" :browser-selected-ids="selectedFileIds"
