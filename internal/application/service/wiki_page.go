@@ -140,6 +140,9 @@ func (s *wikiPageService) UpdatePage(ctx context.Context, page *types.WikiPage) 
 	// Carry the producer's dependency snapshot through to the atomic DB check.
 	existing.ReadETag = existing.DependencyETag()
 	stripWikiPageInlineChunkCitations(page)
+	if err := checkWikiWriteTableRows(ctx, existing.Content, page.Content); err != nil {
+		return nil, err
+	}
 
 	oldOutLinks := existing.OutLinks
 
