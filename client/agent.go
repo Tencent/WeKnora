@@ -15,6 +15,9 @@ import (
 
 // MentionedItem represents a mentioned item in the request
 type MentionedItem struct {
+	ServiceID string `json:"service_id,omitempty"`
+	SkillName string `json:"skill_name,omitempty"`
+
 	ID     string `json:"id"`
 	Name   string `json:"name"`
 	Type   string `json:"type"`    // "kb", "file", "tag", "mcp", or "skill"
@@ -68,6 +71,8 @@ const (
 
 // AgentStreamResponse agent streaming response
 type AgentStreamResponse struct {
+	Usage *TokenUsage `json:"usage,omitempty"`
+
 	ID                  string                 `json:"id"`                   // Unique identifier
 	ResponseType        AgentResponseType      `json:"response_type"`        // Response type
 	Content             string                 `json:"content,omitempty"`    // Current content fragment
@@ -126,6 +131,7 @@ func (c *Client) AgentQAStreamWithRequest(ctx context.Context,
 // processAgentSSEStream processes the SSE stream and invokes callback for each event
 func (c *Client) processAgentSSEStream(reader io.Reader, callback AgentEventCallback) error {
 	scanner := bufio.NewScanner(reader)
+	scanner.Split(newSSELineSplitter())
 	// Default 64KiB per-line cap truncates large SSE data lines (the
 	// references event bundles chunk contents that can reach hundreds of
 	// KiB). Raise the cap so those lines parse instead of erroring with

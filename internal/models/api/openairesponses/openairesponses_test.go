@@ -228,8 +228,13 @@ func TestBuildRequestBodyImagesAndAuto(t *testing.T) {
 		t.Fatalf("parts = %v", parts)
 	}
 	img := parts[1].(map[string]any)
-	if img["type"] != "input_image" || img["image_url"] != "https://example.com/a.png" || img["detail"] != "auto" {
+	if img["type"] != "input_image" || img["image_url"] != "https://example.com/a.png" {
 		t.Errorf("image part = %v", img)
+	}
+	// Unset caller detail stays unset on the wire (#3451): strict
+	// OpenAI-compatible endpoints reject the hardcoded "auto".
+	if _, ok := img["detail"]; ok {
+		t.Errorf("image part carries detail=%v, want omitted", img["detail"])
 	}
 	reasoning := got["reasoning"].(map[string]any)
 	if _, ok := reasoning["effort"]; ok {
@@ -755,5 +760,39 @@ func TestChatStreamEOFBeforeCompletedIsIncomplete(t *testing.T) {
 	if last.ResponseType != types.ResponseTypeAnswer || !last.Done ||
 		last.FinishReason != types.FinishReasonIncomplete {
 		t.Fatalf("last event = %+v", last)
+	}
+}
+
+func TestIsolatedRequestSendsTemperatureZeroDespiteExtraBody(t *testing.T) {
+	c := newTestClient(t, nil, false)
+	c.cfg.Settings.ExtraBody = map[string]any{"temperature": 0.9}
+	body, err := c.BuildRequestBody(
+		[]api.Message{{Role: "user", Content: "hi"}},
+		&api.Options{Isolated: true},
+		false,
+	)
+	if err != nil {
+		t.Fatalf("BuildRequestBody: %v", err)
+	}
+	got := roundTrip(t, body)
+	if got["temperature"] != 0.0 {
+		t.Fatalf("temperature = %v, want 0", got["temperature"])
+	}
+}
+
+func TestIsolatedReasoningModelOmitsTemperature(t *testing.T) {
+	c := newTestClient(t, nil, true)
+	c.cfg.Settings.ExtraBody = map[string]any{"temperature": 0.9}
+	body, err := c.BuildRequestBody(
+		[]api.Message{{Role: "user", Content: "hi"}},
+		&api.Options{Isolated: true},
+		false,
+	)
+	if err != nil {
+		t.Fatalf("BuildRequestBody: %v", err)
+	}
+	got := roundTrip(t, body)
+	if _, ok := got["temperature"]; ok {
+		t.Fatalf("temperature = %v, want it omitted", got["temperature"])
 	}
 }
