@@ -11,6 +11,10 @@ type wikiBacklinkStore interface {
 	UpdateBacklink(context.Context, string, string, string, bool) error
 }
 
+type wikiLinkRebuildStore interface {
+	UpdateRebuiltLinks(context.Context, *types.WikiPage, *types.WikiPage, map[string]*types.WikiPage) error
+}
+
 func wikiWriteSnapshotMatches(ctx context.Context, proposed, current *types.WikiPage) bool {
 	if proposed.ReadETag == "" {
 		return false
