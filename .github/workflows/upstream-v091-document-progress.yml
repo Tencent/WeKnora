@@ -1,0 +1,49 @@
+name: Upstream v091 document progress
+on:
+  pull_request:
+    paths:
+      - internal/application/service/document_progress*.go
+      - internal/application/service/wiki_ingest*.go
+      - internal/application/service/wiki_selected*.go
+      - internal/handler/system*.go
+      - internal/router/document_progress_test.go
+      - internal/router/routes_auth_tenant.go
+      - .github/workflows/upstream-v091-document-progress.yml
+permissions:
+  contents: read
+concurrency:
+  group: document-progress-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  document-progress-postgres-and-race:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: paradedb/paradedb:v0.22.2-pg17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: synthetic-progress-only
+          POSTGRES_DB: weknora_task_progress_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d weknora_task_progress_test"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: SQLite metadata, scheduling, ownership and API contracts
+        run: >-
+          go test -race -p 2 -count=1 -timeout=8m
+          ./internal/application/service ./internal/handler ./internal/router
+          -run '^(TestDocumentProgress|TestDocumentWikiStart|TestWikiSelected|TestSystemAdminAPIKeys|TestPersonalAPIKeys)'
+      - name: Real PostgreSQL progress snapshots and bounded idempotent starts
+        env:
+          WEKNORA_TEST_POSTGRES_DSN: host=127.0.0.1 port=5432 user=postgres password=synthetic-progress-only dbname=weknora_task_progress_test sslmode=disable
+          REQUIRE_TASK_PROGRESS_POSTGRES: '1'
+        run: >-
+          go test -race -p 2 -count=3 -timeout=8m ./internal/application/service
+          -run '^(TestDocumentProgress|TestDocumentWikiStart)'
