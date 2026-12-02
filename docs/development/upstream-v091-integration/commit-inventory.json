@@ -1,5 +1,5 @@
 {
-  "baseline": "b6b87d0fb987ebb42cfcfecdb384fc263e6f0228",
+  "baseline": "aa566557943801a466b6a01307f3b55c0ade8f65",
   "merge_base": "bccb4b151bae403508da77fbb174efc79dc47c1a",
   "tags": {
     "v0.8.0": "1edcd54b43606d9079bb36650efe3f68707a79ea",
@@ -20,8 +20,8 @@
     "PATCH_ID": 2
   },
   "semantic_counts": {
-    "PENDING": 1192,
-    "REVIEWED": 50
+    "PENDING": 1191,
+    "REVIEWED": 51
   },
   "notice": "Exhaustive commit inventory is not completed semantic feature review.",
   "path_fix_chains": {
@@ -64173,8 +64173,8 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Read original complete changed source/tests and corresponding final v0.9.1 helpers/call sites. Keep Wiki source proof, guarded revisions, preserving recovery, task idempotence and physical-call billing identity. No migration, reset, deletion or production writes. Features remain candidates until actual current-head CI and merge. Main #356 modifies only image placeholder masking/unmasking; re-read actual lower-file diff, original Map/citation and rewrite/reducer gaps remain. Candidate #358 additionally scopes hydration to the contributing document and enabled requested chunks before image enrichment; current-head full CI still required.",
-      "risk": "No deployed/live business acceptance. The isolated test host is restored but lacks kernel swap-limit support, so new heavy runtime validation is BLOCKED. See local PR #364. Broader Wiki row/technical-data guards, evaluation persistence/JSONL/UI and startup resource cleanup remain incomplete.",
+      "dependency_review": "Re-read actual #363 reducer, retry helper, source/cancel fences, changed PostgreSQL MVP assertions and conflict/unknown-physical-outcome/ledger/cancellation/source-deletion tests. Map/OCR and rewrite-quality protection are unchanged. Keep per-attempt contributor billing identity, guarded repository writes and preserving recovery. See 40-current-main-wiki-and-evaluation-review.md.",
+      "risk": "No live Wiki quality or production acceptance. Full table/technical-data protection and manual Wiki/admin progress are incomplete. New test-host workloads remain blocked by missing kernel swap control; business MySQL restoration is independently in progress.",
       "validation": "MERGED_ALL_APPLICABLE_CI_PASS;SOURCE_PERMISSIONS_RECOVERY_RACE_PASS;LIVE_BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
         "internal/application/service/knowledge_post_process_graph_chunks_test.go",
@@ -64186,11 +64186,11 @@
       ],
       "semantic_evidence": {
         "decision": "BETTER_LOCAL",
-        "reviewed_local_sha": "b6b87d0fb987ebb42cfcfecdb384fc263e6f0228",
+        "reviewed_local_sha": "aa566557943801a466b6a01307f3b55c0ade8f65",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "local_blobs": {
           "internal/application/service/wiki_ingest.go": "b51cef32626da440a668bba0942ce1b76443803f",
-          "internal/application/service/wiki_ingest_batch.go": "7290cd848057bbfd5830edfa637e93aaa40988a4",
+          "internal/application/service/wiki_ingest_batch.go": "1142f50daf60fcfa4743b15080225001f30d0b62",
           "internal/application/service/wiki_ingest_cite.go": "6fe94810d4f963b219655f2105ed89e01c1e31aa",
           "internal/application/service/knowledge_post_process_graph_chunks_test.go": "1fddd6e1300d66192f29d3c9a4ea395e85271b3b",
           "internal/application/service/wiki_ingest_cite_resolve_test.go": "fdb3099105a132b77024688ef5c49de2efd1d3a9"
@@ -64206,8 +64206,8 @@
         "upstream_pr": 4430,
         "evidence_document": "32-wiki-final-chain-review.md",
         "difference": "Merged #358 retains standalone scanned-page OCR Content through Map, citation copies and Reduce hydration, with enabled scan-parent/child checks, PDF order and dedup. Local hydration additionally validates tenant, contributing document, requested IDs and enabled status before image enrichment; enterprise operation/billing parameters are preserved.",
-        "dependency_review": "Read original complete changed source/tests and corresponding final v0.9.1 helpers/call sites. Keep Wiki source proof, guarded revisions, preserving recovery, task idempotence and physical-call billing identity. No migration, reset, deletion or production writes. Features remain candidates until actual current-head CI and merge. Main #356 modifies only image placeholder masking/unmasking; re-read actual lower-file diff, original Map/citation and rewrite/reducer gaps remain. Candidate #358 additionally scopes hydration to the contributing document and enabled requested chunks before image enrichment; current-head full CI still required.",
-        "risk": "No deployed/live business acceptance. The isolated test host is restored but lacks kernel swap-limit support, so new heavy runtime validation is BLOCKED. See local PR #364. Broader Wiki row/technical-data guards, evaluation persistence/JSONL/UI and startup resource cleanup remain incomplete.",
+        "dependency_review": "Re-read actual #363 reducer, retry helper, source/cancel fences, changed PostgreSQL MVP assertions and conflict/unknown-physical-outcome/ledger/cancellation/source-deletion tests. Map/OCR and rewrite-quality protection are unchanged. Keep per-attempt contributor billing identity, guarded repository writes and preserving recovery. See 40-current-main-wiki-and-evaluation-review.md.",
+        "risk": "No live Wiki quality or production acceptance. Full table/technical-data protection and manual Wiki/admin progress are incomplete. New test-host workloads remain blocked by missing kernel swap control; business MySQL restoration is independently in progress.",
         "validation": "MERGED_ALL_APPLICABLE_CI_PASS;SOURCE_PERMISSIONS_RECOVERY_RACE_PASS;LIVE_BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
         "validation_evidence": [
           "evidence/pr-358-acceptance.json"
@@ -79775,7 +79775,7 @@
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
       "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "semantic_review": "REVIEWED",
       "paths": [
         "frontend/src/views/knowledge/wiki/WikiBrowser.vue",
         "frontend/src/views/knowledge/wiki/wikiPageGroupTotals.test.ts"
@@ -79789,12 +79789,39 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Read original full patch, final component grouping and all three final tests; checked local GetStats, repository CountByType, archived/cross-KB exclusion test, API stats and pagination calculations. No migration or new dependency.",
+      "risk": "Implementation/tests/live web acceptance NOT_RUN; do not count a folder as a page or use whole-KB totals to request root pagination.",
+      "validation": "SOURCE_REVIEWED;DEVELOPMENT_NOT_RUN;TESTS_NOT_RUN;DEPLOYMENT_NOT_RUN",
       "same_path_chain": [
         "frontend/src/views/knowledge/wiki/WikiBrowser.vue"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "ADAPT",
+        "reviewed_local_sha": "aa566557943801a466b6a01307f3b55c0ade8f65",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "upstream_pr": 4788,
+        "local_blobs": {
+          "frontend/src/views/knowledge/wiki/WikiBrowser.vue": "6b2a7f772436103a64bf008dd3e060bc9c559471",
+          "frontend/src/api/wiki/index.ts": "96ac11c7fdfa3520fa7c3698a911d664798118fb",
+          "internal/application/service/wiki_page.go": "f418969d380ed176511fd65ce85b3bb9cd0ceb04",
+          "internal/application/repository/wiki_page.go": "8113559786ca8511ffa9a689bd61553393e7fb0c",
+          "internal/application/repository/wiki_page_test.go": "bda1c0783bf8aa0cfff34d2ff3370101582d2886"
+        },
+        "upstream_final_blobs": {
+          "frontend/src/views/knowledge/wiki/WikiBrowser.vue": "332bf7c8e998b2dc29f430235be144dd3071b3a5",
+          "frontend/src/views/knowledge/wiki/wikiPageGroupTotals.test.ts": "b152587815810f36928a8313bcd27d50d5ebe069"
+        },
+        "reviewed_upstream_paths": [
+          "frontend/src/views/knowledge/wiki/WikiBrowser.vue",
+          "frontend/src/views/knowledge/wiki/wikiPageGroupTotals.test.ts"
+        ],
+        "evidence_document": "40-current-main-wiki-and-evaluation-review.md",
+        "difference": "Local multi-level Wiki browser still prioritizes root-directory bucket.total and falls back to folder count. Use whole-KB pages_by_type for built-in tab totals; retain directory-scoped pagination and keep zero-page folders visible. Adapt two-line fix without replacing enterprise pages field or folder behavior.",
+        "dependency_review": "Read original full patch, final component grouping and all three final tests; checked local GetStats, repository CountByType, archived/cross-KB exclusion test, API stats and pagination calculations. No migration or new dependency.",
+        "risk": "Implementation/tests/live web acceptance NOT_RUN; do not count a folder as a page or use whole-KB totals to request root pagination.",
+        "validation": "SOURCE_REVIEWED;DEVELOPMENT_NOT_RUN;TESTS_NOT_RUN;DEPLOYMENT_NOT_RUN"
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "c67d936efad1af7c1781095adf2eebb8e5c96182",
@@ -82849,9 +82876,12 @@
       "local_paths": [
         "internal/application/repository/wiki_page.go",
         "internal/application/service/wiki_ingest_batch.go",
+        "internal/application/service/wiki_ingest_page_retry.go",
         "internal/application/service/wiki_page.go"
       ],
-      "identical_final_blobs": [],
+      "identical_final_blobs": [
+        "internal/application/service/wiki_ingest_page_retry.go"
+      ],
       "tests": [
         "internal/application/repository/wiki_page_write_snapshot_test.go",
         "internal/application/service/wiki_ingest_page_retry_test.go",
@@ -82860,9 +82890,9 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Read final retry helper, original reducer/repository/snapshot/test patch and final relevant cases including real conflict, cap, cancellation, source deletion and legacy inline citations. Local WikiPage.AfterFind binds raw ReadETag before display cleanup, so upstream raw-read/context snapshot DTO is redundant here. Preserve native physical-call identities; rebuild live contributor IDs per attempt. Adjust two existing real-PG MVP tests to verify same-batch success while retaining manual-body/source/idempotency and repository stale-write rejection tests.",
-      "risk": "Candidate full current-head CI remains pending; Windows linking FAIL -lrstrtmgr, initial extraction compile failure fixed. Interface model-call counts are not real supplier billing measurements. A genuinely changed dependency can require a new semantic inference, while unknown outcomes must not be replayed. Real Wiki quality/production acceptance NOT_RUN.",
-      "validation": "CANDIDATE_DEVELOPED;LOCAL_WINDOWS_LINK_FAIL;CI_PENDING;LIVE_WIKI_NOT_RUN;PRODUCTION_NOT_RUN",
+      "dependency_review": "Re-read actual #363 reducer, retry helper, source/cancel fences, changed PostgreSQL MVP assertions and conflict/unknown-physical-outcome/ledger/cancellation/source-deletion tests. Map/OCR and rewrite-quality protection are unchanged. Keep per-attempt contributor billing identity, guarded repository writes and preserving recovery. See 40-current-main-wiki-and-evaluation-review.md.",
+      "risk": "No live Wiki quality or production acceptance. Full table/technical-data protection and manual Wiki/admin progress are incomplete. New test-host workloads remain blocked by missing kernel swap control; business MySQL restoration is independently in progress.",
+      "validation": "MERGED_ALL_APPLICABLE_CI_PASS;WIKI_POSTGRES_PROVENANCE_RECOVERY_RACE_PASS;LIVE_WIKI_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
         "internal/application/repository/wiki_page.go",
         "internal/application/repository/wiki_page_write_snapshot_test.go",
@@ -82873,19 +82903,18 @@
       ],
       "semantic_evidence": {
         "decision": "ADAPT",
-        "reviewed_local_sha": "b6b87d0fb987ebb42cfcfecdb384fc263e6f0228",
+        "reviewed_local_sha": "aa566557943801a466b6a01307f3b55c0ade8f65",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "upstream_pr": 4820,
-        "candidate_pr": 363,
         "local_blobs": {
-          "internal/application/service/wiki_ingest_batch.go": "7290cd848057bbfd5830edfa637e93aaa40988a4",
+          "internal/application/service/wiki_ingest_batch.go": "1142f50daf60fcfa4743b15080225001f30d0b62",
           "internal/application/service/wiki_snapshot.go": "8acda59ab1554fd5d7f3080ff7e237db7656c988",
           "internal/application/service/wiki_model_checkpoint.go": "b540e442c022900fb7314f9f44a52d930c06b924",
           "internal/application/service/wiki_page_checkpoint.go": "6196d75d5f7e6e8bbdd77288ad2d73d4deb08291",
           "internal/types/wiki_page.go": "a47e116096c63c7437ea9fcabced246f6734f845",
           "internal/application/repository/wiki_page.go": "8113559786ca8511ffa9a689bd61553393e7fb0c",
-          "internal/application/service/wiki_mvp_concurrency_test.go": "8aaff563fd0bc460424b3e08295ffa77896483ae",
-          "internal/application/service/feishu_mvp_contract_test.go": "8cbc3d46145225b06d907d7009e5e7a5aa7c239d"
+          "internal/application/service/wiki_mvp_concurrency_test.go": "9d6f67950a7a2f7f0bd8512a618c121ac0247d22",
+          "internal/application/service/feishu_mvp_contract_test.go": "4d3703b7d0aa809378cfe6251cb61b5f2ee31d42"
         },
         "reviewed_upstream_paths": [
           "internal/application/repository/wiki_page.go",
@@ -82900,13 +82929,15 @@
           "internal/types/wiki_page_write_snapshot_test.go"
         ],
         "evidence_document": "35-evaluation-and-merged-review.md",
-        "difference": "Main has strong atomic dependency ETags/provenance/preserving recovery but retries a conflicted page only through document-level task replay. Candidate #363 adapts three bounded page attempts, fresh page/source/cache reads, one outer span and source/cancel checks before writing. It does not replay Map, retry arbitrary model/ledger errors, replace native snapshots, or clear pending work.",
-        "dependency_review": "Read final retry helper, original reducer/repository/snapshot/test patch and final relevant cases including real conflict, cap, cancellation, source deletion and legacy inline citations. Local WikiPage.AfterFind binds raw ReadETag before display cleanup, so upstream raw-read/context snapshot DTO is redundant here. Preserve native physical-call identities; rebuild live contributor IDs per attempt. Adjust two existing real-PG MVP tests to verify same-batch success while retaining manual-body/source/idempotency and repository stale-write rejection tests.",
-        "risk": "Candidate full current-head CI remains pending; Windows linking FAIL -lrstrtmgr, initial extraction compile failure fixed. Interface model-call counts are not real supplier billing measurements. A genuinely changed dependency can require a new semantic inference, while unknown outcomes must not be replayed. Real Wiki quality/production acceptance NOT_RUN.",
-        "validation": "CANDIDATE_DEVELOPED;LOCAL_WINDOWS_LINK_FAIL;CI_PENDING;LIVE_WIKI_NOT_RUN;PRODUCTION_NOT_RUN",
+        "difference": "Merged #363 adapts three bounded page-conflict attempts with fresh page/source/cache reads and source/cancel checks before writes. Unknown model outcomes, unavailable billing ledger and ordinary failures are not retried through this path. Native snapshots, history, physical-call checkpointing and pending work are preserved.",
+        "dependency_review": "Re-read actual #363 reducer, retry helper, source/cancel fences, changed PostgreSQL MVP assertions and conflict/unknown-physical-outcome/ledger/cancellation/source-deletion tests. Map/OCR and rewrite-quality protection are unchanged. Keep per-attempt contributor billing identity, guarded repository writes and preserving recovery. See 40-current-main-wiki-and-evaluation-review.md.",
+        "risk": "No live Wiki quality or production acceptance. Full table/technical-data protection and manual Wiki/admin progress are incomplete. New test-host workloads remain blocked by missing kernel swap control; business MySQL restoration is independently in progress.",
+        "validation": "MERGED_ALL_APPLICABLE_CI_PASS;WIKI_POSTGRES_PROVENANCE_RECOVERY_RACE_PASS;LIVE_WIKI_NOT_RUN;PRODUCTION_NOT_RUN",
         "validation_evidence": [
-          "https://github.com/suoak/WeKnora/pull/363"
-        ]
+          "evidence/pr-363-acceptance.json"
+        ],
+        "local_pr": 363,
+        "local_merge_sha": "4cd6ddbc9670ef5a65482b1d68168ac8842df6d3"
       },
       "changed_review_paths": []
     },
@@ -84306,8 +84337,8 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Read original complete changed source/tests and corresponding final v0.9.1 helpers/call sites. Keep Wiki source proof, guarded revisions, preserving recovery, task idempotence and physical-call billing identity. No migration, reset, deletion or production writes. Features remain candidates until actual current-head CI and merge. Main #356 modifies only image placeholder masking/unmasking; re-read actual lower-file diff, original Map/citation and rewrite/reducer gaps remain. Candidate #358 additionally scopes hydration to the contributing document and enabled requested chunks before image enrichment; current-head full CI still required.",
-      "risk": "No deployed/live business acceptance. The isolated test host is restored but lacks kernel swap-limit support, so new heavy runtime validation is BLOCKED. See local PR #364. Broader Wiki row/technical-data guards, evaluation persistence/JSONL/UI and startup resource cleanup remain incomplete.",
+      "dependency_review": "Re-read actual #363 reducer, retry helper, source/cancel fences, changed PostgreSQL MVP assertions and conflict/unknown-physical-outcome/ledger/cancellation/source-deletion tests. Map/OCR and rewrite-quality protection are unchanged. Keep per-attempt contributor billing identity, guarded repository writes and preserving recovery. See 40-current-main-wiki-and-evaluation-review.md.",
+      "risk": "No live Wiki quality or production acceptance. Full table/technical-data protection and manual Wiki/admin progress are incomplete. New test-host workloads remain blocked by missing kernel swap control; business MySQL restoration is independently in progress.",
       "validation": "MERGED_ALL_APPLICABLE_CI_PASS;SOURCE_PERMISSIONS_RECOVERY_RACE_PASS;LIVE_BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
         "internal/application/service/wiki_ingest.go",
@@ -84315,11 +84346,11 @@
       ],
       "semantic_evidence": {
         "decision": "BETTER_LOCAL",
-        "reviewed_local_sha": "b6b87d0fb987ebb42cfcfecdb384fc263e6f0228",
+        "reviewed_local_sha": "aa566557943801a466b6a01307f3b55c0ade8f65",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "local_blobs": {
           "internal/application/service/wiki_ingest.go": "b51cef32626da440a668bba0942ce1b76443803f",
-          "internal/application/service/wiki_ingest_batch.go": "7290cd848057bbfd5830edfa637e93aaa40988a4",
+          "internal/application/service/wiki_ingest_batch.go": "1142f50daf60fcfa4743b15080225001f30d0b62",
           "internal/application/service/wiki_page_rewrite_continuation_test.go": "2700687f3cbb31e0a1e8d2c200628d79e94a984b",
           "internal/application/service/wiki_model_checkpoint.go": "b540e442c022900fb7314f9f44a52d930c06b924",
           "internal/application/service/wiki_page_checkpoint.go": "6196d75d5f7e6e8bbdd77288ad2d73d4deb08291"
@@ -84333,8 +84364,8 @@
         "upstream_pr": 4825,
         "evidence_document": "32-wiki-final-chain-review.md",
         "difference": "Merged #357 validates accumulated rewrite output before continuation/checkpoint persistence and trims only substantial exact continuation overlap. Loops/abnormal growth are refused and reducer generation errors propagate without storing mutated page metadata or acknowledging failed work. Enterprise physical-call/first-add/history/source fences remain.",
-        "dependency_review": "Read original complete changed source/tests and corresponding final v0.9.1 helpers/call sites. Keep Wiki source proof, guarded revisions, preserving recovery, task idempotence and physical-call billing identity. No migration, reset, deletion or production writes. Features remain candidates until actual current-head CI and merge. Main #356 modifies only image placeholder masking/unmasking; re-read actual lower-file diff, original Map/citation and rewrite/reducer gaps remain. Candidate #358 additionally scopes hydration to the contributing document and enabled requested chunks before image enrichment; current-head full CI still required.",
-        "risk": "No deployed/live business acceptance. The isolated test host is restored but lacks kernel swap-limit support, so new heavy runtime validation is BLOCKED. See local PR #364. Broader Wiki row/technical-data guards, evaluation persistence/JSONL/UI and startup resource cleanup remain incomplete.",
+        "dependency_review": "Re-read actual #363 reducer, retry helper, source/cancel fences, changed PostgreSQL MVP assertions and conflict/unknown-physical-outcome/ledger/cancellation/source-deletion tests. Map/OCR and rewrite-quality protection are unchanged. Keep per-attempt contributor billing identity, guarded repository writes and preserving recovery. See 40-current-main-wiki-and-evaluation-review.md.",
+        "risk": "No live Wiki quality or production acceptance. Full table/technical-data protection and manual Wiki/admin progress are incomplete. New test-host workloads remain blocked by missing kernel swap control; business MySQL restoration is independently in progress.",
         "validation": "MERGED_ALL_APPLICABLE_CI_PASS;SOURCE_PERMISSIONS_RECOVERY_RACE_PASS;LIVE_BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
         "validation_evidence": [
           "evidence/pr-357-acceptance.json"
