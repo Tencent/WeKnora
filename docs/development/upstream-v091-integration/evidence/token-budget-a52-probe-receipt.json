@@ -1,0 +1,24 @@
+{
+  "source_sha": "a52bfbd1851b8d836aff3a1d8ceee974234d3ce9",
+  "upstream_test_source": "71c32af:internal/infrastructure/chunker/token_budget_test.go",
+  "probe_sha256": "00f94c116d59d3a551504b745f3363c70294acc326d8d7c441f64f8631c655a6",
+  "baseline_test_result": "FAIL",
+  "failed_top_level_tests": [
+    "TestSplitParentChild_ExplicitTokenLimitCapsEveryChild",
+    "TestSplitText_ExplicitTokenLimitCapsProtectedCodeBlock",
+    "TestSplitText_ExplicitTokenLimitCapsProtectedTable",
+    "TestSplitText_ExplicitTokenLimitCapsSeparatorlessText",
+    "TestSplitText_ExplicitTokenLimitWithOverlapStaysWithinBudget",
+    "TestSplitWithDiagnostics_ExplicitTokenLimitCapsOutput",
+    "TestSplit_ExplicitTokenLimitCapsEveryStrategy",
+    "TestSplit_ExplicitTokenLimitCountsHeadingOverhead"
+  ],
+  "passed_top_level_tests": [],
+  "notice": "Expected source audit failures, not a successful feature or business evaluation.",
+  "candidate": "NOT_IMPLEMENTED",
+  "business": "NOT_RUN",
+  "deployment": "NOT_RUN",
+  "production": "NOT_RUN",
+  "reviewed_current_baseline": "139f04e5ef832df49c602e6558bc30251da3f7d9",
+  "chunker_and_preview_diff_to_current": "EMPTY: a52bfbd1..139f04e5"
+}
