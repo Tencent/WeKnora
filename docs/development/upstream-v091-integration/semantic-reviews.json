@@ -892,12 +892,13 @@
       "local_pr": 330
     },
     "dd09f4f03ecf97b2bbe8441bdf20f8ae164ac9e8": {
-      "decision": "PARTIAL",
-      "reviewed_local_sha": "82a778c619bb5dee4fd3063935934dc2929a0bef",
+      "decision": "BETTER_LOCAL",
+      "reviewed_local_sha": "824320ba95e30e87c44255a71e09ba06b882568d",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "local_blobs": {
-        "internal/application/service/session_knowledge_qa.go": "744b10a4e750c70080347c2c7525fd23c0fbd894",
-        "internal/application/service/session_qa_helpers.go": "6e081d16d1e68ff06d5369c36f835e2a12b299d0",
+        "internal/application/service/session_knowledge_qa.go": "5d5bf44f2407cab5d25c20d79575252cdd44095c",
+        "internal/application/service/session_qa_helpers.go": "d2b2ead5cb9edec1e6f30616683cf20cb456bc7f",
+        "internal/application/service/session_qa_rerank_model_test.go": "64182c1f685341d387cae93beb6504cdc29b274f",
         "internal/application/service/session_model_requirement_test.go": "03f5949de5b4900204c478cff1c10411085c4c79"
       },
       "reviewed_upstream_paths": [
@@ -907,21 +908,23 @@
       ],
       "upstream_pr": 5259,
       "evidence_document": "20-retrieval-narrow-semantic-review.md",
-      "difference": "Main has a local enterprise-aware resolveRerankModelID helper used by AgentQA, but ordinary KnowledgeQA does not fill RerankModelID after agent overrides, causing empty_model_id skips. Candidate PR #346 connects the actual pipeline and includes event-dispatch regression; it is not merged and is not counted as main capability.",
-      "dependency_review": "Read upstream complete three-file patch/final helper and tests, local AgentQA caller, priority tests and PluginRerank empty-model branch. Adapt using local explicit > workspace > enterprise > active caller-tenant legacy priority. Do not copy upstream fallback over enterprise defaults.",
+      "difference": "Merged #346 fills the actual KnowledgeQA rerank model after agent overrides and only for retrieval. It reuses explicit > workspace > enterprise > active caller-tenant legacy precedence, avoids catalog reads for configured models/pure chat and preserves unranked catalog-failure fallback. Real event dispatch and priority tests passed in the actual PostgreSQL/race and full backend CI; no business A/B or deployment implied.",
+      "dependency_review": "Re-read merged implementation and caller contracts. Retain enterprise model inheritance, source proofs and existing Personal protocol. Do not repeat upstream patches over the verified local implementation.",
       "risk": "Narrow source review only. Missing subpaths are explicit; no live business A/B, production acceptance or full upstream feature completion is implied.",
-      "validation": "CANDIDATE_CI_PENDING;LOCAL_WINDOWS_LINK_FAIL_LRSTRTRMGR;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation": "MERGED_CI_PASS;REAL_POSTGRES_RACE_AND_BACKEND_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
       "validation_evidence": [
-        "https://github.com/suoak/WeKnora/pull/346"
-      ]
+        "evidence/pr-346-acceptance.json"
+      ],
+      "local_pr": 346,
+      "local_merge_sha": "824320ba95e30e87c44255a71e09ba06b882568d"
     },
     "2fac6381f7e086a204e7cc66257336535049fa2f": {
-      "decision": "PARTIAL",
-      "reviewed_local_sha": "82a778c619bb5dee4fd3063935934dc2929a0bef",
+      "decision": "BETTER_LOCAL",
+      "reviewed_local_sha": "824320ba95e30e87c44255a71e09ba06b882568d",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "local_blobs": {
-        "internal/agent/tools/search_knowledge.go": "ec6b0549527e0a1231354b809fd77b909c52dfa6",
-        "internal/agent/tools/search_knowledge_test.go": "fd40d03a19bd43be9029723b094155379ec90a18",
+        "internal/agent/tools/search_knowledge.go": "d8579e6f0599a7b203e8c61bae031df857cb125b",
+        "internal/agent/tools/search_knowledge_test.go": "3c999231a90fee2cea0f864aef5c7284394c6555",
         "internal/application/service/portal_mcp.go": "85fc098f87f0bf691d837c3304a257817da07b59",
         "internal/application/service/portal_parent_slots_test.go": "b21fd99f0b4d95b1f09e2e783271ab5eede5c427"
       },
@@ -932,14 +935,15 @@
       ],
       "upstream_pr": 4402,
       "evidence_document": "20-retrieval-narrow-semantic-review.md",
-      "difference": "Local PR #335 preserves chunk_type, parent/subchunk IDs, source locators and spans in structured Agent results and the independently authorized Personal MCP DTO. Upstream final also emits escaped chunk_type in the XML text consumed by the Agent model; that XML attribute is still absent locally. Structured metadata alone is not full equivalence.",
-      "dependency_review": "Read complete upstream patch, final formatOutput/tests and local XML/structured formatting plus Personal DTO hydration and locator deep-copy/sanitization regression. A narrow XML-output fix must not alter Personal tool names, input allowlists, reference grants, queues or rate limits.",
+      "difference": "Merged #335 preserves structured Agent/Personal source metadata, and #348 now also emits escaped chunk_type in XML sent to the Agent model. Final upstream XML round-trip tests cover standard, empty and special-character types. Existing Personal authorization, locator sanitization, deep copies, protocols, queues and partial markers remain local improvements. Actual current-head CI passed; live client/production acceptance NOT_RUN.",
+      "dependency_review": "Re-read merged implementation and caller contracts. Retain enterprise model inheritance, source proofs and existing Personal protocol. Do not repeat upstream patches over the verified local implementation.",
       "risk": "Narrow source review only. Missing subpaths are explicit; no live business A/B, production acceptance or full upstream feature completion is implied.",
-      "validation": "STRUCTURED_OUTPUT_MERGED_CI_PASS;AGENT_XML_TYPE_MISSING;BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation": "MERGED_CI_PASS;REAL_POSTGRES_RACE_AND_BACKEND_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
       "validation_evidence": [
-        "evidence/pr-335-acceptance.json"
+        "evidence/pr-348-acceptance.json"
       ],
-      "local_pr": 335
+      "local_pr": 348,
+      "local_merge_sha": "331e9fb36a63e80980df24684acca1ad7df45a00"
     },
     "b373374bf38a1437281d475109089962e1cb8389": {
       "decision": "ALREADY_PRESENT",
@@ -1141,6 +1145,33 @@
       "risk": "Candidate development and source review do not imply main completion, live business quality or production acceptance. Existing enterprise auth/source/ingest guards must remain.",
       "validation": "SOURCE_REVIEW_ONLY;FRONTEND_ADAPTATION_NOT_RUN;LIVE_WEB_NOT_RUN;PRODUCTION_NOT_RUN",
       "validation_evidence": []
+    },
+    "d8e380046735bcf05f2384834f3e335920641f1b": {
+      "decision": "ADAPT",
+      "reviewed_local_sha": "824320ba95e30e87c44255a71e09ba06b882568d",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "frontend/src/views/settings/RetrievalSettings.vue": "401d37654ea5f087a40599439c0b2dadf0b1e776",
+        "frontend/src/api/retrieval.ts": "24598d11c92ab4ca27f86550c589c3408e84ef9f",
+        "frontend/src/stores/auth.ts": "6151e42aee2a43dceb1941b305ef2eac4d8d46be",
+        "frontend/src/utils/request.ts": "bfe45245954daa034469b9c75f67fad226ba8a8d"
+      },
+      "reviewed_upstream_paths": [
+        "frontend/src/views/settings/RetrievalSettings.test.ts",
+        "frontend/src/views/settings/RetrievalSettings.vue",
+        "frontend/src/views/settings/RetrievalSettingsAutosave.test.ts"
+      ],
+      "upstream_pr": 4722,
+      "candidate_pr": 351,
+      "evidence_document": "24-datasource-and-rrf-review.md",
+      "difference": "Main acknowledges a mutable localConfig after PUT and permits overlapping autosaves; pending edits can be lost. Candidate #351 adapts the final serialized snapshot/tenant lifecycle implementation and 38 selected regressions, plus existing full frontend tests, type check/build. It preserves local navigation, theme and five monolithic locale files, trimming the test helper unrelated assistant dependency. Candidate is not main capability.",
+      "dependency_review": "Read final settings setup/save/invalidation and 610-line mounted autosave test with actual execution. Preserve Admin and inherited model defaults; no automatic retry on failure. Initial failed full Windows runs remain recorded; configured Bash/POSIX shells and concurrency=2 yielded 1818 PASS/1 SKIPPED. Full Linux frontend CI passed; other CI remains pending.",
+      "risk": "Pending frontend candidate, not production web acceptance. Old on-the-wire saves cannot be revoked by unmount. Config/permission guards do not replace server-side authorization. No model inference/reindex or palette rewrite.",
+      "validation": "CANDIDATE_LOCAL_38_PASS_FULL_1818_PASS_1_SKIP_TYPE_BUILD_PASS;LINUX_FRONTEND_CI_PASS;OTHER_CI_PENDING;LIVE_WEB_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation_evidence": [
+        "evidence/retrieval-settings-local.json",
+        "https://github.com/suoak/WeKnora/pull/351"
+      ]
     }
   }
 }
