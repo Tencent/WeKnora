@@ -269,7 +269,8 @@ func (s *DocumentProgressService) list(
 		Where("knowledge_id IN ? AND (kind=? OR name=?)", ids, types.SpanKindStage, "postprocess.wiki").
 		Group("knowledge_id,attempt,name")
 	if err := s.db.WithContext(ctx).Table("knowledge_processing_spans s").
-		Select("s.knowledge_id,s.name,s.status,s.error_code,s.started_at,s.finished_at,s.duration_ms").Where("s.id IN (?)", latest).
+		Select("s.knowledge_id,s.name,s.status,s.error_code,s.started_at,s.finished_at,s.duration_ms").
+		Where("s.id IN (?)", latest).
 		Where(`s.attempt=(SELECT MAX(a.attempt) FROM knowledge_processing_spans a
  WHERE a.knowledge_id=s.knowledge_id)`).
 		Order("s.id ASC").Scan(&stages).Error; err != nil {
@@ -394,8 +395,14 @@ func documentFailurePreview(raw string) (string, string) {
 	}{
 		{"cancelled", "Task was cancelled", []string{"context canceled", "context cancelled"}},
 		{"timeout", "Task exceeded its time limit", []string{"deadline exceeded", "timeout", "timed out"}},
-		{"rate_limited", "Upstream rate limit prevented processing", []string{"rate limit", "status 429", "status=429"}},
-		{"permission_denied", "Source access was denied or revoked", []string{"permission denied", "access denied", "unauthorized", "forbidden"}},
+		{
+			"rate_limited", "Upstream rate limit prevented processing",
+			[]string{"rate limit", "status 429", "status=429"},
+		},
+		{
+			"permission_denied", "Source access was denied or revoked",
+			[]string{"permission denied", "access denied", "unauthorized", "forbidden"},
+		},
 		{"task_failed", "Task failed; current stage error codes provide diagnostics", nil},
 	} {
 		if category.markers == nil {

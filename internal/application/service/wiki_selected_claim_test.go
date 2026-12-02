@@ -57,11 +57,15 @@ func TestWikiSelectedFollowUpsReturnToKnowledgeBaseScope(t *testing.T) {
 		"capped":         (*wikiIngestService).scheduleCappedRetry,
 		"finalize":       (*wikiIngestService).scheduleFinalize,
 		"finalize-retry": (*wikiIngestService).scheduleFinalizeRetry,
-		"stale":          func(s *wikiIngestService, c context.Context, p WikiIngestPayload) { s.scheduleStaleClaimRecheck(c, p) },
+		"stale": func(s *wikiIngestService, c context.Context, p WikiIngestPayload) {
+			s.scheduleStaleClaimRecheck(c, p)
+		},
 		"follow-up": func(s *wikiIngestService, c context.Context, p WikiIngestPayload) {
 			s.scheduleFollowUp(c, p, wikiFollowUpDelay, 10, 1, false)
 		},
-		"follow-up-recheck": func(s *wikiIngestService, c context.Context, p WikiIngestPayload) { s.scheduleFollowUpRecheck(c, p) },
+		"follow-up-recheck": func(s *wikiIngestService, c context.Context, p WikiIngestPayload) {
+			s.scheduleFollowUpRecheck(c, p)
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, queue := newFollowUpTestService(t, 3)
@@ -83,6 +87,7 @@ func TestWikiSelectedIdentityIsValidatedBeforeServices(t *testing.T) {
 	for _, id := range []string{" padded ", strings.Repeat("x", 65)} {
 		raw, err := json.Marshal(WikiIngestPayload{KnowledgeID: id})
 		require.NoError(t, err)
-		require.Error(t, (&wikiIngestService{}).ProcessWikiIngest(context.Background(), asynq.NewTask(types.TypeWikiIngest, raw)))
+		err = (&wikiIngestService{}).ProcessWikiIngest(context.Background(), asynq.NewTask(types.TypeWikiIngest, raw))
+		require.Error(t, err)
 	}
 }
