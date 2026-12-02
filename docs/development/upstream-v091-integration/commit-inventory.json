@@ -1,5 +1,5 @@
 {
-  "baseline": "2a0372a13e5c39860ed192571ec71af068b95213",
+  "baseline": "461414accbc2a980088721219192fa319a787d97",
   "merge_base": "bccb4b151bae403508da77fbb174efc79dc47c1a",
   "tags": {
     "v0.8.0": "1edcd54b43606d9079bb36650efe3f68707a79ea",
@@ -20,8 +20,8 @@
     "PATCH_ID": 2
   },
   "semantic_counts": {
-    "PENDING": 1197,
-    "REVIEWED": 45
+    "PENDING": 1194,
+    "REVIEWED": 48
   },
   "notice": "Exhaustive commit inventory is not completed semantic feature review.",
   "path_fix_chains": {
@@ -64144,7 +64144,7 @@
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
       "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "semantic_review": "REVIEWED",
       "paths": [
         "internal/application/service/knowledge_post_process_graph_chunks_test.go",
         "internal/application/service/wiki_ingest.go",
@@ -64168,9 +64168,9 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Read original complete changed source/tests and corresponding final v0.9.1 helpers/call sites. Keep Wiki source proof, guarded revisions, preserving recovery, task idempotence and physical-call billing identity. No migration, reset, deletion or production writes. Features remain candidates until actual current-head CI and merge.",
+      "risk": "No real Wiki/business/model acceptance. OCR errors must not synthesize evidence. Quality guard is heuristic, not full technical-data/table-cell preservation. Conflict in-batch retry/manual-only/admin bounded starts and GFM row guards remain separate incomplete features.",
+      "validation": "CANDIDATE_CI_PENDING;LIVE_WIKI_NOT_RUN;TEST_HOST_BLOCKED;PRODUCTION_NOT_RUN",
       "same_path_chain": [
         "internal/application/service/knowledge_post_process_graph_chunks_test.go",
         "internal/application/service/wiki_ingest.go",
@@ -64178,7 +64178,38 @@
         "internal/application/service/wiki_ingest_cancellation_test.go",
         "internal/application/service/wiki_ingest_cite.go",
         "internal/application/service/wiki_ingest_cite_resolve_test.go"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "ADAPT",
+        "reviewed_local_sha": "461414accbc2a980088721219192fa319a787d97",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "local_blobs": {
+          "internal/application/service/wiki_ingest.go": "298db91f3679abcc2316b5725c00e307ea29d5e8",
+          "internal/application/service/wiki_ingest_batch.go": "4f8788ff2e9062d6b710d7a3a875adc121509933",
+          "internal/application/service/wiki_ingest_cite.go": "270dfe0208de0cee45b7263180dc37b2978f9e48",
+          "internal/application/service/knowledge_post_process_graph_chunks_test.go": "a7801dfbd75a29b6d2b7e982c9db4b8a6e1e0522",
+          "internal/application/service/wiki_ingest_cite_resolve_test.go": "78122172c7a41e966189fe3a89b6e0c03a446c7d"
+        },
+        "reviewed_upstream_paths": [
+          "internal/application/service/knowledge_post_process_graph_chunks_test.go",
+          "internal/application/service/wiki_ingest.go",
+          "internal/application/service/wiki_ingest_batch.go",
+          "internal/application/service/wiki_ingest_cancellation_test.go",
+          "internal/application/service/wiki_ingest_cite.go",
+          "internal/application/service/wiki_ingest_cite_resolve_test.go"
+        ],
+        "upstream_pr": 4430,
+        "candidate_pr": 358,
+        "evidence_document": "32-wiki-final-chain-review.md",
+        "difference": "Main image_info enrichment exists but OCR Content without image_info is lost for image-only scanned pages. Candidate #358 adapts final Map read+append, citation copy and Reduce reload chain including enabled parent/child guards, page order and dedup. Retains enterprise kb/knowledge/operationID classifier signature rather than replacing it with upstream old API. Added final source/Reduce regression; local full package link FAIL -lrstrtmgr, never counted PASS.",
+        "dependency_review": "Read original complete changed source/tests and corresponding final v0.9.1 helpers/call sites. Keep Wiki source proof, guarded revisions, preserving recovery, task idempotence and physical-call billing identity. No migration, reset, deletion or production writes. Features remain candidates until actual current-head CI and merge.",
+        "risk": "No real Wiki/business/model acceptance. OCR errors must not synthesize evidence. Quality guard is heuristic, not full technical-data/table-cell preservation. Conflict in-batch retry/manual-only/admin bounded starts and GFM row guards remain separate incomplete features.",
+        "validation": "CANDIDATE_CI_PENDING;LIVE_WIKI_NOT_RUN;TEST_HOST_BLOCKED;PRODUCTION_NOT_RUN",
+        "validation_evidence": [
+          "https://github.com/suoak/WeKnora/pull/358"
+        ]
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "a7d915a70a96081dd697617ffb1f94af8e29fe29",
@@ -64750,7 +64781,7 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Read complete upstream patch and final renderer/client paths plus local personal_blocks/shared callers and identity provider branches. Retain personal OAuth, same-user refresh, source admission and checkpoint/recovery/publish flow. No migration/config/production change. Broader #3497/#4565 remains separate.",
+      "dependency_review": "Read complete upstream patch and final renderer/client paths plus local personal_blocks/shared callers and identity provider branches. Retain personal OAuth, same-user refresh, source admission and checkpoint/recovery/publish flow. No migration/config/production change. Broader #3497/#4565 remains separate. Re-read subsequent local #353 client/policy/download tests: only classification of predictive rate-wait exhaustion under an earlier local binary budget changes; no token logger or OAuth path change. Current token log regression is unchanged and final Feishu CI passed.",
       "risk": "Narrow source-level equivalence does not prove live Feishu data fidelity, every embedded object, OAuth revocation or all provider-error message privacy. Existing source behavior remains; candidate only extends the prior log regression.",
       "validation": "LOCAL_SELECTED_TESTS_PASS;MERGED_CI_PASS;LIVE_FEISHU_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
@@ -64758,10 +64789,10 @@
       ],
       "semantic_evidence": {
         "decision": "ALREADY_PRESENT",
-        "reviewed_local_sha": "0dddfb94edf360dd160149e0e53d7d9183285a4a",
+        "reviewed_local_sha": "461414accbc2a980088721219192fa319a787d97",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "local_blobs": {
-          "internal/datasource/connector/feishu/core/client.go": "49a87b9a0a5437112e759d07e239555aa47b9384",
+          "internal/datasource/connector/feishu/core/client.go": "cfeb6668e0ded1138e969b4143fe306d2f158b45",
           "internal/datasource/connector/feishu/core/client_security_test.go": "0cfb891297ed01064b069d1a44762740b8fe6781"
         },
         "reviewed_upstream_paths": [
@@ -64770,12 +64801,13 @@
         ],
         "evidence_document": "18-feishu-narrow-semantic-review.md",
         "difference": "Existing 104f6f6d9382c33109371944b8c7aa24184222b9 logs only token expiry. Existing credential-log test is extended in the candidate with short-token fragments, context-local logger, cached second call and safe expiry diagnostics; no new production auth path or duplicate test entry.",
-        "dependency_review": "Read complete upstream patch and final renderer/client paths plus local personal_blocks/shared callers and identity provider branches. Retain personal OAuth, same-user refresh, source admission and checkpoint/recovery/publish flow. No migration/config/production change. Broader #3497/#4565 remains separate.",
+        "dependency_review": "Read complete upstream patch and final renderer/client paths plus local personal_blocks/shared callers and identity provider branches. Retain personal OAuth, same-user refresh, source admission and checkpoint/recovery/publish flow. No migration/config/production change. Broader #3497/#4565 remains separate. Re-read subsequent local #353 client/policy/download tests: only classification of predictive rate-wait exhaustion under an earlier local binary budget changes; no token logger or OAuth path change. Current token log regression is unchanged and final Feishu CI passed.",
         "risk": "Narrow source-level equivalence does not prove live Feishu data fidelity, every embedded object, OAuth revocation or all provider-error message privacy. Existing source behavior remains; candidate only extends the prior log regression.",
         "validation": "LOCAL_SELECTED_TESTS_PASS;MERGED_CI_PASS;LIVE_FEISHU_NOT_RUN;PRODUCTION_NOT_RUN",
         "validation_evidence": [
           "evidence/feishu-narrow-local.json",
-          "evidence/pr-345-acceptance.json"
+          "evidence/pr-345-acceptance.json",
+          "evidence/pr-353-acceptance.json"
         ],
         "upstream_pr": 4399,
         "candidate_validation_branch": "test/upstream-v091-feishu-final-review",
@@ -68145,7 +68177,7 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Read final backend/PAT regression and frontend field filtering. Preserve enterprise builtin systemAccount configuration and redirect limits; do not interpret a datasource PAT as permission to replace the builtin account or source access scope. Test Basic, Cloud token, Server PAT, cache separation and no off-origin credential forwarding together.",
+      "dependency_review": "Read final backend/PAT regression and frontend field filtering. Preserve enterprise builtin systemAccount configuration and redirect limits; do not interpret a datasource PAT as permission to replace the builtin account or source access scope. Test Basic, Cloud token, Server PAT, cache separation and no off-origin credential forwarding together. Post-merge #349 connector diff re-read: only the HTML-to-Markdown call after private image resolution becomes convertPageHTML. No credentials, attachment enumeration, acknowledgement, ownership, limits or checkpoint changes; original ADAPT gap remains.",
       "risk": "Candidate development and source review do not imply main completion, live business quality or production acceptance. Existing enterprise auth/source/ingest guards must remain.",
       "validation": "SOURCE_REVIEW_ONLY;IMPLEMENTATION_NOT_RUN;LIVE_AUTH_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
@@ -68164,12 +68196,12 @@
       ],
       "semantic_evidence": {
         "decision": "ADAPT",
-        "reviewed_local_sha": "b7fe1019fd9a71e3f9449dbc4a7d99e478ca3ab5",
+        "reviewed_local_sha": "461414accbc2a980088721219192fa319a787d97",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "local_blobs": {
           "internal/datasource/connector/confluence/types.go": "d8ce03abdb6f7b4a25d8a9e2a41221a54f2ac42f",
           "internal/datasource/connector/confluence/client.go": "c240aa8cd17febb078fe35aee87daa71225a12c9",
-          "internal/datasource/connector/confluence/connector.go": "67460c0e86c4463663eaec2600f4ee88d8b6b1b8",
+          "internal/datasource/connector/confluence/connector.go": "c8c20d03e32555aeb08a78e15480f5b55783887f",
           "internal/datasource/connector/confluence/builtin.go": "f3ae02aa96dacb8f2dbd135e0fe5a725365d527a",
           "frontend/src/views/knowledge/settings/DataSourceEditorDialog.vue": "67a2bcaf37b0287ef3de303381f116ec5b416eec"
         },
@@ -68192,7 +68224,7 @@
         "upstream_pr": 4549,
         "evidence_document": "24-datasource-and-rrf-review.md",
         "difference": "Local Server/DC credentials still require username/password and both API/image requests use Basic auth. Cloud API token support is not Server PAT. Upstream adds PAT precedence without username, shared authenticate(), auth-mode cache partition and optional UI fields; no equivalent local Server PAT path found.",
-        "dependency_review": "Read final backend/PAT regression and frontend field filtering. Preserve enterprise builtin systemAccount configuration and redirect limits; do not interpret a datasource PAT as permission to replace the builtin account or source access scope. Test Basic, Cloud token, Server PAT, cache separation and no off-origin credential forwarding together.",
+        "dependency_review": "Read final backend/PAT regression and frontend field filtering. Preserve enterprise builtin systemAccount configuration and redirect limits; do not interpret a datasource PAT as permission to replace the builtin account or source access scope. Test Basic, Cloud token, Server PAT, cache separation and no off-origin credential forwarding together. Post-merge #349 connector diff re-read: only the HTML-to-Markdown call after private image resolution becomes convertPageHTML. No credentials, attachment enumeration, acknowledgement, ownership, limits or checkpoint changes; original ADAPT gap remains.",
         "risk": "Candidate development and source review do not imply main completion, live business quality or production acceptance. Existing enterprise auth/source/ingest guards must remain.",
         "validation": "SOURCE_REVIEW_ONLY;IMPLEMENTATION_NOT_RUN;LIVE_AUTH_NOT_RUN;PRODUCTION_NOT_RUN",
         "validation_evidence": []
@@ -69635,7 +69667,7 @@
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
       "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "semantic_review": "REVIEWED",
       "paths": [
         "internal/application/service/wiki_ingest.go",
         "internal/application/service/wiki_ingest_test.go"
@@ -69650,13 +69682,37 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Read original complete changed source/tests and corresponding final v0.9.1 helpers/call sites. Keep Wiki source proof, guarded revisions, preserving recovery, task idempotence and physical-call billing identity. No migration, reset, deletion or production writes. Features remain candidates until actual current-head CI and merge.",
+      "risk": "No real Wiki/business/model acceptance. OCR errors must not synthesize evidence. Quality guard is heuristic, not full technical-data/table-cell preservation. Conflict in-batch retry/manual-only/admin bounded starts and GFM row guards remain separate incomplete features.",
+      "validation": "CANDIDATE_CI_PENDING;LIVE_WIKI_NOT_RUN;TEST_HOST_BLOCKED;PRODUCTION_NOT_RUN",
       "same_path_chain": [
         "internal/application/service/wiki_ingest.go",
         "internal/application/service/wiki_ingest_test.go"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "ADAPT",
+        "reviewed_local_sha": "461414accbc2a980088721219192fa319a787d97",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "local_blobs": {
+          "internal/application/service/wiki_ingest.go": "298db91f3679abcc2316b5725c00e307ea29d5e8",
+          "internal/application/service/wiki_ingest_test.go": "31cdd99f0af3013979b0657ae803258e5329c85f"
+        },
+        "reviewed_upstream_paths": [
+          "internal/application/service/wiki_ingest.go",
+          "internal/application/service/wiki_ingest_test.go"
+        ],
+        "upstream_pr": 4552,
+        "candidate_pr": 356,
+        "evidence_document": "32-wiki-final-chain-review.md",
+        "difference": "Existing image URL masking is partial: separator/case rewrites persist broken links, including invented numeric IDs. Candidate #356 adopts final canonical unmask and regression, keeps digits exact and removes unknown variants. Selected actual source helpers reproduce original FAIL; candidate existing plus nine variant cases PASS; first ASCII transport failure retained.",
+        "dependency_review": "Read original complete changed source/tests and corresponding final v0.9.1 helpers/call sites. Keep Wiki source proof, guarded revisions, preserving recovery, task idempotence and physical-call billing identity. No migration, reset, deletion or production writes. Features remain candidates until actual current-head CI and merge.",
+        "risk": "No real Wiki/business/model acceptance. OCR errors must not synthesize evidence. Quality guard is heuristic, not full technical-data/table-cell preservation. Conflict in-batch retry/manual-only/admin bounded starts and GFM row guards remain separate incomplete features.",
+        "validation": "CANDIDATE_CI_PENDING;LIVE_WIKI_NOT_RUN;TEST_HOST_BLOCKED;PRODUCTION_NOT_RUN",
+        "validation_evidence": [
+          "https://github.com/suoak/WeKnora/pull/356"
+        ]
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "18ca9068738a04ac7b3aa7ec4a02b41d854b4c85",
@@ -79559,7 +79615,7 @@
       "patch_id": "a09ae20d6383be49f51610253b74a4e286475119",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "MERGE",
+      "decision": "ALREADY_PRESENT",
       "semantic_review": "REVIEWED",
       "paths": [
         "docs/design/confluence-table-markdown.md",
@@ -79568,9 +79624,14 @@
         "internal/datasource/connector/confluence/markdown_test.go"
       ],
       "local_paths": [
-        "internal/datasource/connector/confluence/connector.go"
+        "internal/datasource/connector/confluence/connector.go",
+        "internal/datasource/connector/confluence/markdown.go",
+        "internal/datasource/connector/confluence/markdown_test.go"
       ],
-      "identical_final_blobs": [],
+      "identical_final_blobs": [
+        "internal/datasource/connector/confluence/markdown.go",
+        "internal/datasource/connector/confluence/markdown_test.go"
+      ],
       "tests": [
         "internal/datasource/connector/confluence/markdown_test.go"
       ],
@@ -79578,18 +79639,20 @@
       "configuration": [],
       "dependency_review": "Final markdown.go/markdown_test.go are unchanged since #4795. Keep local asset resolver first, source URL/creator/time and existing streaming ownership/deletion/checkpoint semantics. Existing malformed historical Markdown needs original-source targeted refresh; no automatic whole-space rebuild.",
       "risk": "Candidate development and source review do not imply main completion, live business quality or production acceptance. Existing enterprise auth/source/ingest guards must remain.",
-      "validation": "CANDIDATE_LOCAL_PACKAGE_PASS;CANDIDATE_CI_PENDING;LIVE_PAGES_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation": "MERGED_APPLICABLE_CI_PASS;LOCAL_CONFLUENCE_PACKAGE_PASS;LIVE_PAGES_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
         "internal/datasource/connector/confluence/connector.go"
       ],
       "semantic_evidence": {
-        "decision": "MERGE",
-        "reviewed_local_sha": "b7fe1019fd9a71e3f9449dbc4a7d99e478ca3ab5",
+        "decision": "ALREADY_PRESENT",
+        "reviewed_local_sha": "461414accbc2a980088721219192fa319a787d97",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "local_blobs": {
-          "internal/datasource/connector/confluence/connector.go": "67460c0e86c4463663eaec2600f4ee88d8b6b1b8",
-          "internal/datasource/connector/confluence/connector_stream_test.go": "0197a55dd7bd6ce83803401251cad9753d1d505b",
-          "internal/infrastructure/docparser/html_table_normalizer.go": "a272e91d5bf5aa9984ade39e771b459a918b2e30"
+          "internal/datasource/connector/confluence/connector.go": "c8c20d03e32555aeb08a78e15480f5b55783887f",
+          "internal/datasource/connector/confluence/connector_stream_test.go": "235f488ce6c7c70bc990f01db826bf81a63e5975",
+          "internal/infrastructure/docparser/html_table_normalizer.go": "a272e91d5bf5aa9984ade39e771b459a918b2e30",
+          "internal/datasource/connector/confluence/markdown.go": "cbb8ed2bc75597e0c91975a515699a9bc0073538",
+          "internal/datasource/connector/confluence/markdown_test.go": "9c22f1f1474827e39b217909f94b1e1a8bf3bd7a"
         },
         "reviewed_upstream_paths": [
           "docs/design/confluence-table-markdown.md",
@@ -79599,14 +79662,15 @@
         ],
         "upstream_pr": 4795,
         "evidence_document": "24-datasource-and-rrf-review.md",
-        "difference": "Main markdownItem still calls the default HTML converter after private image resolution and flattens table structure. Final upstream tokenizer/table normalizer and four regressions can be reused without replacing the enterprise connector. Candidate #349 ports them plus Server/Cloud streamed source/checkpoint fidelity tests; candidate full local package PASS 3.263s, not main capability or live page acceptance.",
+        "difference": "Merged #349 final tokenizer/table converter plus upstream regressions and Server/Cloud streamed page integration. Re-read actual connector diff preserving private image resolver, metadata and cursor boundaries. All applicable final CI passed after separately merged #353; original canary and budget classification failures retained. Historical malformed Markdown requires targeted source fetch; no all-space rebuild.",
         "dependency_review": "Final markdown.go/markdown_test.go are unchanged since #4795. Keep local asset resolver first, source URL/creator/time and existing streaming ownership/deletion/checkpoint semantics. Existing malformed historical Markdown needs original-source targeted refresh; no automatic whole-space rebuild.",
         "risk": "Candidate development and source review do not imply main completion, live business quality or production acceptance. Existing enterprise auth/source/ingest guards must remain.",
-        "validation": "CANDIDATE_LOCAL_PACKAGE_PASS;CANDIDATE_CI_PENDING;LIVE_PAGES_NOT_RUN;PRODUCTION_NOT_RUN",
+        "validation": "MERGED_APPLICABLE_CI_PASS;LOCAL_CONFLUENCE_PACKAGE_PASS;LIVE_PAGES_NOT_RUN;PRODUCTION_NOT_RUN",
         "validation_evidence": [
-          "https://github.com/suoak/WeKnora/pull/349"
+          "evidence/pr-349-acceptance.json"
         ],
-        "candidate_pr": 349
+        "local_pr": 349,
+        "local_merge_sha": "461414accbc2a980088721219192fa319a787d97"
       },
       "changed_review_paths": []
     },
@@ -82696,7 +82760,7 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Read complete 321-line final attachment implementation, 397-line regression, connector/cursor wiring, FetchedItem and service acknowledgement delta/test. Final attachment files are unchanged since #4953. Adapt source lineage/identity, parent-page permission revocation, Office encryption/IRM gates, failed-emit no-ack, full retry dedup and deletion baselines together. No migration was introduced by the upstream commit.",
+      "dependency_review": "Read complete 321-line final attachment implementation, 397-line regression, connector/cursor wiring, FetchedItem and service acknowledgement delta/test. Final attachment files are unchanged since #4953. Adapt source lineage/identity, parent-page permission revocation, Office encryption/IRM gates, failed-emit no-ack, full retry dedup and deletion baselines together. No migration was introduced by the upstream commit. Post-merge #349 connector diff re-read: only the HTML-to-Markdown call after private image resolution becomes convertPageHTML. No credentials, attachment enumeration, acknowledgement, ownership, limits or checkpoint changes; original ADAPT gap remains.",
       "risk": "Candidate development and source review do not imply main completion, live business quality or production acceptance. Existing enterprise auth/source/ingest guards must remain.",
       "validation": "SOURCE_REVIEW_ONLY;IMPLEMENTATION_NOT_RUN;ATTACHMENT_SECURITY_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
@@ -82708,10 +82772,10 @@
       ],
       "semantic_evidence": {
         "decision": "ADAPT",
-        "reviewed_local_sha": "b7fe1019fd9a71e3f9449dbc4a7d99e478ca3ab5",
+        "reviewed_local_sha": "461414accbc2a980088721219192fa319a787d97",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "local_blobs": {
-          "internal/datasource/connector/confluence/connector.go": "67460c0e86c4463663eaec2600f4ee88d8b6b1b8",
+          "internal/datasource/connector/confluence/connector.go": "c8c20d03e32555aeb08a78e15480f5b55783887f",
           "internal/datasource/connector/confluence/types.go": "d8ce03abdb6f7b4a25d8a9e2a41221a54f2ac42f",
           "internal/datasource/connector/confluence/resource.go": "a34a16195ebf426ee0dbba69ab6ee0a2ad505cee",
           "internal/datasource/connector/confluence/asset_resolver.go": "f8b06f6067e67568b896548541042a0ea3d90986",
@@ -82731,7 +82795,7 @@
         "upstream_pr": 4953,
         "evidence_document": "24-datasource-and-rrf-review.md",
         "difference": "Main mirrors pages/private images, not independent PDF/Office attachments. Upstream final adds opt-in sync_attachments, 20MiB bounded downloads, complete enumeration, independent child version/owner/baseline maps and RetryOnFailure acknowledgement. Local has a different fenced ingest/drain/checkpoint contract and no RetryOnFailure field, so copying only attachments.go would lose recovery correctness.",
-        "dependency_review": "Read complete 321-line final attachment implementation, 397-line regression, connector/cursor wiring, FetchedItem and service acknowledgement delta/test. Final attachment files are unchanged since #4953. Adapt source lineage/identity, parent-page permission revocation, Office encryption/IRM gates, failed-emit no-ack, full retry dedup and deletion baselines together. No migration was introduced by the upstream commit.",
+        "dependency_review": "Read complete 321-line final attachment implementation, 397-line regression, connector/cursor wiring, FetchedItem and service acknowledgement delta/test. Final attachment files are unchanged since #4953. Adapt source lineage/identity, parent-page permission revocation, Office encryption/IRM gates, failed-emit no-ack, full retry dedup and deletion baselines together. No migration was introduced by the upstream commit. Post-merge #349 connector diff re-read: only the HTML-to-Markdown call after private image resolution becomes convertPageHTML. No credentials, attachment enumeration, acknowledgement, ownership, limits or checkpoint changes; original ADAPT gap remains.",
         "risk": "Candidate development and source review do not imply main completion, live business quality or production acceptance. Existing enterprise auth/source/ingest guards must remain.",
         "validation": "SOURCE_REVIEW_ONLY;IMPLEMENTATION_NOT_RUN;ATTACHMENT_SECURITY_NOT_RUN;PRODUCTION_NOT_RUN",
         "validation_evidence": []
@@ -84164,7 +84228,7 @@
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
       "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "semantic_review": "REVIEWED",
       "paths": [
         "internal/application/service/wiki_ingest.go",
         "internal/application/service/wiki_ingest_batch.go",
@@ -84181,13 +84245,42 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Read original complete changed source/tests and corresponding final v0.9.1 helpers/call sites. Keep Wiki source proof, guarded revisions, preserving recovery, task idempotence and physical-call billing identity. No migration, reset, deletion or production writes. Features remain candidates until actual current-head CI and merge.",
+      "risk": "No real Wiki/business/model acceptance. OCR errors must not synthesize evidence. Quality guard is heuristic, not full technical-data/table-cell preservation. Conflict in-batch retry/manual-only/admin bounded starts and GFM row guards remain separate incomplete features.",
+      "validation": "CANDIDATE_CI_PENDING;LIVE_WIKI_NOT_RUN;TEST_HOST_BLOCKED;PRODUCTION_NOT_RUN",
       "same_path_chain": [
         "internal/application/service/wiki_ingest.go",
         "internal/application/service/wiki_ingest_batch.go"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "ADAPT",
+        "reviewed_local_sha": "461414accbc2a980088721219192fa319a787d97",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "local_blobs": {
+          "internal/application/service/wiki_ingest.go": "298db91f3679abcc2316b5725c00e307ea29d5e8",
+          "internal/application/service/wiki_ingest_batch.go": "4f8788ff2e9062d6b710d7a3a875adc121509933",
+          "internal/application/service/wiki_page_rewrite_continuation_test.go": "2700687f3cbb31e0a1e8d2c200628d79e94a984b",
+          "internal/application/service/wiki_model_checkpoint.go": "b540e442c022900fb7314f9f44a52d930c06b924",
+          "internal/application/service/wiki_page_checkpoint.go": "6196d75d5f7e6e8bbdd77288ad2d73d4deb08291"
+        },
+        "reviewed_upstream_paths": [
+          "internal/application/service/wiki_ingest.go",
+          "internal/application/service/wiki_ingest_batch.go",
+          "internal/application/service/wiki_rewrite_quality.go",
+          "internal/application/service/wiki_rewrite_quality_test.go"
+        ],
+        "upstream_pr": 4825,
+        "candidate_pr": 357,
+        "evidence_document": "32-wiki-final-chain-review.md",
+        "difference": "Main continuation cap exists but looping/growing output is not rejected and legacy reducer swallows some model errors. Candidate #357 ports final quality/overlap functions and validates before next continuation/store, returns reducer failure immediately while preserving enterprise billing/checkpoint/first-add fences. Adds actual reducer old-body/version/source preservation and one-call rejection regression; first Linux lint FAIL fixed without suppression.",
+        "dependency_review": "Read original complete changed source/tests and corresponding final v0.9.1 helpers/call sites. Keep Wiki source proof, guarded revisions, preserving recovery, task idempotence and physical-call billing identity. No migration, reset, deletion or production writes. Features remain candidates until actual current-head CI and merge.",
+        "risk": "No real Wiki/business/model acceptance. OCR errors must not synthesize evidence. Quality guard is heuristic, not full technical-data/table-cell preservation. Conflict in-batch retry/manual-only/admin bounded starts and GFM row guards remain separate incomplete features.",
+        "validation": "CANDIDATE_CI_PENDING;LIVE_WIKI_NOT_RUN;TEST_HOST_BLOCKED;PRODUCTION_NOT_RUN",
+        "validation_evidence": [
+          "https://github.com/suoak/WeKnora/pull/357"
+        ]
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "e2a57344708f28b5860de7c48b41d423338cd887",
