@@ -12,15 +12,16 @@ logger = logging.getLogger(__name__)
 # OLE Compound File magic used by legacy binary Microsoft Office files.
 # Some WPS/Word documents keep this payload while being renamed to .docx.
 _OLE_COMPOUND_FILE_MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
+_ZIP_OPENXML_MAGIC = b"PK\x03\x04"
 
 
 def detect_effective_file_type(file_type: str, content: bytes) -> str:
     """Return the parser file type after checking trustworthy file magic.
 
-    OOXML ``.docx`` files are ZIP containers, while legacy ``.doc`` files
-    use the OLE Compound File format.  Word and WPS tolerate a legacy file
-    renamed to ``.docx``, so route that well-known mismatch through the DOC
-    parser instead of feeding binary OLE data to the DOCX parser.
+    OOXML ``.docx`` files are ZIP containers, while legacy ``.doc`` and
+    Kingsoft ``.wps`` files typically use the OLE Compound File format. Word
+    and WPS tolerate containers renamed across ``.docx`` / ``.doc`` / ``.wps``,
+    so route well-known container mismatches to the matching parser.
     """
     normalized = file_type.lower().lstrip(".")
     if normalized == "docx" and content.startswith(_OLE_COMPOUND_FILE_MAGIC):
@@ -28,6 +29,12 @@ def detect_effective_file_type(file_type: str, content: bytes) -> str:
             "Detected legacy DOC content with a DOCX extension; using DOC parser"
         )
         return "doc"
+    if normalized in ("doc", "wps") and content.startswith(_ZIP_OPENXML_MAGIC):
+        logger.warning(
+            "Detected OOXML ZIP content with a %s extension; using DOCX parser",
+            normalized.upper(),
+        )
+        return "docx"
     return normalized
 
 

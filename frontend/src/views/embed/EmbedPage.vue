@@ -51,7 +51,7 @@
         :close-on-overlay-click="true"
       >
         <t-alert v-if="historyError" theme="warning" :message="historyError" />
-        <p class="embed-history__hint">{{ $t('embedPublish.historyHint') }}</p>
+        <p v-if="!isVisitorBound" class="embed-history__hint">{{ $t('embedPublish.historyHint') }}</p>
         <p v-if="sessionHistory.length === 0" class="embed-history__hint">{{ $t('embedPublish.historyEmpty') }}</p>
         <nav class="embed-history" :aria-label="$t('embedPublish.history')">
           <button
@@ -67,7 +67,7 @@
             <time :datetime="new Date(entry.updatedAt).toISOString()">{{ new Date(entry.updatedAt).toLocaleString() }}</time>
           </button>
         </nav>
-        <t-popconfirm :content="$t('embedPublish.historyClearConfirm')" @confirm="handleClearHistory">
+        <t-popconfirm v-if="!isVisitorBound" :content="$t('embedPublish.historyClearConfirm')" @confirm="handleClearHistory">
           <t-button theme="danger" variant="outline" :disabled="sessionBusy || sessionHistory.length === 0">
             {{ $t('embedPublish.historyClear') }}
           </t-button>
@@ -123,6 +123,7 @@ const {
   sessionId,
   sessionSig,
   visitorId,
+  isVisitorBound,
   loadError,
   awaitingToken,
   bootstrapping,
