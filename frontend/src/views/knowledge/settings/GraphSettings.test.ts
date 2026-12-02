@@ -5,6 +5,7 @@ import { runInNewContext } from 'node:vm'
 import { compileScript, parse } from '@vue/compiler-sfc'
 import ts from 'typescript'
 import * as vue from 'vue'
+import * as presets from '../../../utils/graphExamplePresets.ts'
 
 const { descriptor } = parse(readFileSync(new URL('./GraphSettings.vue', import.meta.url), 'utf8'))
 const script = compileScript(descriptor, { id: 'graph-settings-test', inlineTemplate: true }).content
@@ -47,9 +48,10 @@ const flush = async () => {
 
 type Request = { force: boolean; resolve: (info: unknown) => void; reject: (error: Error) => void }
 
-function fixture(t: TestContext, embedded: boolean) {
+function fixture(t: TestContext, embedded: boolean, options = { allowChanges: false, locale: 'en-US' }) {
   const requests: Request[] = []
   const events: unknown[] = []
+  const notifications: string[] = []
   const opened: unknown[][] = []
   const graphExtract = {
     enabled: true,
@@ -74,11 +76,12 @@ function fixture(t: TestContext, embedded: boolean) {
     window: { open: (...args: unknown[]) => opened.push(args) },
     require(name: string) {
       if (name === 'vue') return vue
-      if (name === 'vue-i18n') return { useI18n: () => ({ t: (key: string) => key }) }
+      if (name === 'vue-i18n') return { useI18n: () => ({ t: (key: string) => key, locale: vue.ref(options.locale) }) }
       if (name === '@/stores/editorResources') return { useEditorResourcesStore: () => store }
       if (name === '@/stores/auth') return { useAuthStore: () => ({ hasRole: () => true }) }
       if (name === '@/utils/docsUrl') return { docsUrl: () => 'https://example.com/knowledge-graph' }
-      if (name === 'tdesign-vue-next') return { MessagePlugin: {} }
+      if (name === '@/utils/graphExamplePresets') return presets
+      if (name === 'tdesign-vue-next') return { MessagePlugin: { success: (message: string) => notifications.push(message) } }
       if (name === '@/api/initialization') return {
         extractTextRelations: () => assert.fail('Availability checks must not extract relations'),
         fabriText: () => assert.fail('Availability checks must not generate text'),
@@ -93,7 +96,7 @@ function fixture(t: TestContext, embedded: boolean) {
     embedded,
     'onUpdate:graphExtract': (value: unknown) => events.push(value),
   })
-  for (const name of ['t-button', 't-icon', 't-input', 't-option', 't-select', 't-switch', 't-textarea']) {
+  for (const name of ['t-button', 't-dropdown', 't-icon', 't-input', 't-option', 't-select', 't-switch', 't-textarea']) {
     app.component(name, vue.defineComponent({
       inheritAttrs: false,
       setup: (_props, { attrs, slots }) => () => vue.h(name, attrs, slots.message?.() ?? slots.default?.()),
@@ -104,7 +107,7 @@ function fixture(t: TestContext, embedded: boolean) {
   t.after(() => {
     app.unmount()
     assert.deepEqual(graphExtract, snapshot)
-    assert.deepEqual(events, [])
+    if (!options.allowChanges) assert.deepEqual(events, [])
   })
   const elements = (type: string) => all(root, el => el.type === type)
   const classes = (name: string) => all(root, el => hasClass(el, name))
@@ -145,8 +148,35 @@ function fixture(t: TestContext, embedded: boolean) {
   }
   assert.equal(requests.length, 1)
   assert.equal(requests[0]!.force, false)
-  return { requests, elements, opened, retry, expectState }
+  return { requests, elements, opened, retry, expectState, events, notifications, snapshot }
 }
+
+for (const id of presets.GRAPH_EXAMPLE_PRESET_IDS) {
+  for (const locale of ['en-US', 'zh-CN']) {
+    test(`${id} / ${locale}: loading a preset replaces the example atomically without mutating saved props`, async t => {
+      const f = fixture(t, false, { allowChanges: true, locale })
+      f.requests[0]!.resolve({ graph_database_engine: 'Neo4j' })
+      await flush()
+      const dropdown = f.elements('t-dropdown')[0]!
+      assert.equal(dropdown.props.options.length, 3)
+      dropdown.props.onClick({ value: id })
+      await flush()
+      assert.equal(f.events.length, 1)
+      const actual = JSON.parse(JSON.stringify(f.events[0]))
+      assert.deepEqual(actual, { ...f.snapshot, ...presets.graphExamplePreset(id, locale) })
+      assert.deepEqual(f.notifications, ['graphSettings.exampleLoaded'])
+      assert.equal(f.requests.length, 1, 'presets must not start model calls or save data')
+    })
+  }
+}
+
+test('unknown preset choices do not change the graph configuration', async t => {
+  const f = fixture(t, false)
+  f.requests[0]!.resolve({ graph_database_engine: 'Neo4j' })
+  await flush()
+  f.elements('t-dropdown')[0]!.props.onClick({ value: 'unknown' })
+  assert.equal(f.events.length, 0)
+})
 
 for (const embedded of [false, true]) {
   const mode = embedded ? 'embedded' : 'standalone'

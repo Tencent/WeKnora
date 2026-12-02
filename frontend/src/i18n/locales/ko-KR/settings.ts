@@ -73,6 +73,14 @@ export default {
     confirmRemove: '제거 확인'
   },
   graphSettings: {
+    presets: {
+      title: '업종별 예시',
+      description: '불러오면 현재 예제 텍스트, 관계 유형, 엔터티 및 관계가 바뀝니다. 가상의 예시를 편집한 후 지식 베이스를 저장하세요.',
+      load: '업종별 예시 불러오기',
+      construction: '건설 프로젝트',
+      contract: '서비스 계약',
+      healthcare: '의료 기관',
+    },
     title: '지식 그래프 설정',
     description: '엔티티-관계 추출 기능을 구성하여 텍스트에서 자동으로 엔티티와 관계를 추출하여 지식 그래프를 구축합니다 (참고: Wiki의 \'페이지 링크 그래프\'와는 다릅니다. 후자는 Wiki 페이지 간의 참조 관계를 보여주며, 이쪽은 LLM이 추출한 엔티티-관계 그래프입니다)',
     enableLabel: '엔티티 관계 추출 활성화',

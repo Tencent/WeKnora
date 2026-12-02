@@ -1300,6 +1300,14 @@ export default {
     }
   },
   graphSettings: {
+    presets: {
+      title: 'Industry examples',
+      description: 'Loading replaces the current sample text, relationship types, entities and relationships. Edit the fictional example before saving the knowledge base.',
+      load: 'Load an industry example',
+      construction: 'Construction project',
+      contract: 'Service agreement',
+      healthcare: 'Healthcare organization',
+    },
     title: 'Knowledge Graph Configuration',
     description: 'Configure entity-relationship extraction to automatically build a knowledge graph from text (note: this is different from the "page-link graph" inside the Wiki — that one shows references between Wiki pages, while this one is an LLM-extracted entity-relationship graph)',
     enableLabel: 'Enable Entity-Relationship Extraction',
