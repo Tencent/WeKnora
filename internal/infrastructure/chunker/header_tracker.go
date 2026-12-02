@@ -37,7 +37,8 @@ var defaultHeaderHooks = []headerTrackerHook{
 		// first <tr> whose cells are all <th>. The match keeps the <table>
 		// opener so later chunks still render as a table instead of bare rows.
 		// A table whose first row has no <th> has no header to track.
-		startPattern: regexp.MustCompile(`(?si)^\s*<table\b[^>]*>\s*(?:<thead\b[^>]*>.*?</thead>|<tr\b[^>]*>(?:\s*<th\b[^>]*>.*?</th>)+\s*</tr>)`),
+		startPattern: regexp.MustCompile(`(?si)^\s*<table\b[^>]*>\s*(?:<thead\b[^>]*>.*?</thead>|` +
+			`<tr\b[^>]*>(?:\s*<th\b[^>]*>.*?</th>)+\s*</tr>)`),
 		// The closing </table>, a blank line, or prose that does not start
 		// with a tag. A lone line break must NOT end the header: rows arrive
 		// as "<tr>...</tr>" and "\n" units, and the Markdown hook's blank

@@ -136,7 +136,8 @@ var protectedPatterns = []*regexp.Regexp{
 	// data rows still split normally (see #4272). The trailing line break
 	// stays inside the span: without it the break arrives as its own unit
 	// and the tracker's blank-line rule would end the header at once.
-	regexp.MustCompile(`(?s)<table\b[^>]*>\s*(?:<thead\b[^>]*>.*?</thead>|<tr\b[^>]*>(?:\s*<th\b[^>]*>.*?</th>)+\s*</tr>)[\r\n]*`),
+	regexp.MustCompile(`(?s)<table\b[^>]*>\s*(?:<thead\b[^>]*>.*?</thead>|` +
+		`<tr\b[^>]*>(?:\s*<th\b[^>]*>.*?</th>)+\s*</tr>)[\r\n]*`),
 	regexp.MustCompile("(?s)```(?:\\w+)?[\\r\\n].*?```"), // Fenced code blocks
 	regexp.MustCompile("`[^`\\r\\n]+`"),                  // Markdown inline code
 }
