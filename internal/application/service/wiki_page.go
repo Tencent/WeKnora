@@ -961,10 +961,15 @@ func (s *wikiPageService) RebuildLinks(ctx context.Context, kbID string) error {
 		return err
 	}
 
-	// Build slug-to-page map
+	// Keep the original graph immutable while computing its replacement.
 	pageMap := make(map[string]*types.WikiPage)
+	previous := make(map[string]*types.WikiPage, len(pages))
 	for _, p := range pages {
 		pageMap[p.Slug] = p
+		snapshot := *p
+		snapshot.InLinks = slices.Clone(p.InLinks)
+		snapshot.OutLinks = slices.Clone(p.OutLinks)
+		previous[p.Slug] = &snapshot
 	}
 
 	// Clear all inbound links first
@@ -977,20 +982,61 @@ func (s *wikiPageService) RebuildLinks(ctx context.Context, kbID string) error {
 		p.OutLinks = s.parseOutLinks(p.Content)
 		for _, target := range p.OutLinks {
 			if tp, exists := pageMap[target]; exists {
-				tp.InLinks = append(tp.InLinks, p.Slug)
+				if !slices.Contains(tp.InLinks, p.Slug) {
+					tp.InLinks = append(tp.InLinks, p.Slug)
+				}
 			}
 		}
 	}
 
-	// Save all pages (link rebuild is metadata-only, no version bump)
+	// Each changed page uses a narrow, proof-sealed snapshot write. A legacy
+	// adapter must not silently fall back to rewriting unrelated metadata.
+	store, supported := s.repo.(wikiLinkRebuildStore)
+	var failures []error
 	for _, p := range pages {
+		if err := ctx.Err(); err != nil {
+			return errors.Join(append(failures, err)...)
+		}
+		before := previous[p.Slug]
+		if wikiLinkSetsEqual(before.InLinks, p.InLinks) && wikiLinkSetsEqual(before.OutLinks, p.OutLinks) {
+			continue
+		}
+		if !supported {
+			return fmt.Errorf("wiki: repository does not support snapshot-aware link rebuilding")
+		}
+		// Include missing old sources: a concurrent creation may turn an old
+		// ghost backlink into a valid edge without changing the target's ETag.
+		dependencies := make(map[string]*types.WikiPage)
+		for _, slug := range before.InLinks {
+			dependencies[slug] = previous[slug]
+		}
+		for _, slug := range p.InLinks {
+			dependencies[slug] = previous[slug]
+		}
 		p.UpdatedAt = time.Now()
-		if err := s.repo.UpdateMeta(ctx, p); err != nil {
+		if err := store.UpdateRebuiltLinks(ctx, before, p, dependencies); err != nil {
 			logger.Warnf(ctx, "wiki: failed to update links for page %s: %v", p.Slug, err)
+			failures = append(failures, fmt.Errorf("%s: %w", p.Slug, err))
 		}
 	}
 
-	return nil
+	return errors.Join(failures...)
+}
+
+func wikiLinkSetsEqual(a, b types.StringArray) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	seen := make(map[string]bool, len(a))
+	for _, value := range a {
+		seen[value] = true
+	}
+	for _, value := range b {
+		if !seen[value] {
+			return false
+		}
+	}
+	return true
 }
 
 // ListAllPages retrieves all non-archived wiki pages without pagination.
