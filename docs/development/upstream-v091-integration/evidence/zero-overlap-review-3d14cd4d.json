@@ -15,7 +15,7 @@
     "count": 7
   },
   "frontend_typecheck": "PASS",
-  "ci": "PENDING",
+  "ci": "PASS_FINAL_HEAD_21_SUCCESS",
   "business_acceptance": "NOT_RUN",
   "deployment": "NOT_RUN",
   "production": "NOT_RUN",
@@ -26,5 +26,8 @@
     "empty_defaults": "PASS"
   },
   "initial_behavior_head": "2087675855942cc8b27a18cbed0d1f1c978760b8",
-  "first_lint": "FAIL: diagnostic line 121 columns; wrapped in final candidate; CI pending"
+  "first_lint": "FAIL: diagnostic line 121 columns; wrapped in final candidate; CI pending",
+  "original_ci_state": "PENDING",
+  "merged": "c5c3d0010e685da9cd885b18d78c6935a415adb7",
+  "final_ci_evidence": "pr-379-acceptance.json"
 }

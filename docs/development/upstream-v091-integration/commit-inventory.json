@@ -76904,7 +76904,7 @@
         "internal/application/service/knowledge_process_config_test.go"
       ],
       "dependency_review": "Read full #4276 patch/tests, final defaulting functions and later #5181 diff, actual buildSplitterConfigFromChunking/ResolveProcessConfig, preview normalization, parent-child derivation and frontend Wiki-only preset plus upload serialization. Explicit-zero helper is unchanged through v0.9.1. Token hard-budget work is separate. Parent-child child overlap remains independently derived; Wiki-only preset disables parent-child.",
-      "risk": "Changes future parses for saved size>0/overlap=0. Empty config retains package defaults. Existing indexes are untouched; do not reparse all documents. Linux native ingest/race and full CI remain pending; business/production acceptance not run.",
+      "risk": "Future parses with saved size>0/overlap=0 change behavior; empty config retains defaults and existing indexes are untouched. Final Linux ingest/race and all 21 head checks passed. No full rebuild. Business, deployment and production acceptance not run.",
       "validation": "BASELINE_TWO_FAIL_EMPTY_DEFAULT_PASS;CANDIDATE_CHUNKER_SOURCELOC_UPLOAD_TYPECHECK_PASS;MERGED_FINAL_HEAD_21_CI_SUCCESS;CURRENT_MAIN_COMBINED_CHUNKER_SOURCELOC_PASS;BUSINESS_NOT_RUN;DEPLOYMENT_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
         "internal/application/service/knowledge_process_config_test.go",
@@ -76942,7 +76942,7 @@
         "evidence_document": "56-post-merge-source-reconciliation.md",
         "difference": "Frozen baseline still overwrites explicit zero overlap in both normalizers. Local upload confirmation also uses ||80 and erases saved zero; upstream backend-only adoption would leave this enterprise entry point incorrect. Candidate #379 reuses final shared defaults and adapts the upload fallback to ??80. Candidate #379 subsequently merged as c5c3d001; frozen source remains 3d14cd4d, not latest main.",
         "dependency_review": "Read full #4276 patch/tests, final defaulting functions and later #5181 diff, actual buildSplitterConfigFromChunking/ResolveProcessConfig, preview normalization, parent-child derivation and frontend Wiki-only preset plus upload serialization. Explicit-zero helper is unchanged through v0.9.1. Token hard-budget work is separate. Parent-child child overlap remains independently derived; Wiki-only preset disables parent-child.",
-        "risk": "Changes future parses for saved size>0/overlap=0. Empty config retains package defaults. Existing indexes are untouched; do not reparse all documents. Linux native ingest/race and full CI remain pending; business/production acceptance not run.",
+        "risk": "Future parses with saved size>0/overlap=0 change behavior; empty config retains defaults and existing indexes are untouched. Final Linux ingest/race and all 21 head checks passed. No full rebuild. Business, deployment and production acceptance not run.",
         "validation": "BASELINE_TWO_FAIL_EMPTY_DEFAULT_PASS;CANDIDATE_CHUNKER_SOURCELOC_UPLOAD_TYPECHECK_PASS;MERGED_FINAL_HEAD_21_CI_SUCCESS;CURRENT_MAIN_COMBINED_CHUNKER_SOURCELOC_PASS;BUSINESS_NOT_RUN;DEPLOYMENT_NOT_RUN;PRODUCTION_NOT_RUN",
         "validation_evidence": [
           "evidence/zero-overlap-review-3d14cd4d.json",
