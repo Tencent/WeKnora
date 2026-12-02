@@ -6,7 +6,7 @@
 
 以下状态覆盖后文较早的过程记录，已合入凭据见 `evidence/pr-*-acceptance.json`。
 
-当前矩阵固定对照 main `2a0372a13e5c39860ed192571ec71af068b95213`：1,242 个提交保持完整覆盖，45 项已语义复核、0 项 STALE；原 853 项仍有 808 项待复核。后续 main 的飞书/Confluence 变更须再次逐 blob 复核。祖先/patch-id 的其余 389 项也不算已完成语义验收。
+当前矩阵固定对照 main `461414accbc2a980088721219192fa319a787d97`：1,242 个提交完整覆盖，48 项人工语义复核、0 STALE；原 853 项剩余 805 项，另 389 个祖先/patch-id 项仍不算人工验收。新增 Wiki 三项 ADAPT 是候选实现，未标记 main 完成。
 
 | 交付 | 已合入 main / 当前 PR | 实际验证与剩余边界 |
 |---|---|---|
@@ -24,7 +24,7 @@
 | #350 RRF 同分稳定性 | 已合入 `99ec2b5b3607e3a126030dcd16addff41a48a971` | 最终适用 CI PASS，含真实 ParadeDB/race；初轮浏览器 FAIL 保留；业务 A/B/生产 NOT_RUN |
 | #351 RRF 设置/自动保存 | 已合入 `797f03adc9ce4e28264b3f353c8e8ac472fe40ae` | 最终适用 CI PASS；本地前端 1818 PASS/1 SKIPPED、38 选择用例、类型/构建 PASS；早期 FAIL 保留；真实网页/生产 NOT_RUN |
 
-#352 已合入 `2a0372a13`；#353 已合入 `d2c1c81d5`，最终适用 CI PASS。#354 Rerank 响应校验及 #356 Wiki 图片占位符修复已提交，CI PENDING，业务与部署 NOT_RUN。
+#352 已合入 `2a0372a13`；#353 已合入 `d2c1c81d5`，最终适用 CI PASS。#354 Rerank 响应、#356 Wiki 图片占位符、#357 异常重写、#358 扫描 OCR 均已提交，当前 head CI PENDING。#357 初轮 lint FAIL 已修；#358 本地完整 service 链接 FAIL（缺 lrstrtmgr）。真实业务与部署 NOT_RUN。
 
 测试服务器连续 SSH 握手/通道超时。本人在该机新增过隔离服务、构建和验证，可能增加负载，尚不能确定故障原因；未重启 Docker 或操作其他项目服务。按用户最新指示停止追加该机工作，继续 CI、合入和源码复核。依赖该机的隔离基线 HTTP、DocReader RPC 和真实 A/B 标记 **BLOCKED**，不得伪报通过。
 
