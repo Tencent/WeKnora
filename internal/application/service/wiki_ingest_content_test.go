@@ -36,6 +36,7 @@ func TestLimitWikiIngestContentKeepsTail(t *testing.T) {
 func TestLimitWikiIngestContentKeepsShortContent(t *testing.T) {
 	content := strings.Repeat("short content. ", 100)
 	if got := limitWikiIngestContent(content); got != content {
-		t.Errorf("short content must pass through unchanged, got %d runes want %d", len([]rune(got)), len([]rune(content)))
+		t.Errorf("short content must pass through unchanged, got %d runes want %d",
+			len([]rune(got)), len([]rune(content)))
 	}
 }
