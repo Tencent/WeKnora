@@ -141,6 +141,19 @@
   caption="清空消息索引前，确认影响范围和数据保留规则"
   hint="消息管理页的确认对话框说明：操作影响当前空间所有成员，暂停索引，保留原始会话和消息，不会自动重建旧消息索引；管理员可以取消或确认清空。" />
 
+### 已索引消息一直为 0 {#chat-history-zero-indexed}
+
+在正在排查的空间保存「启用消息索引」和 Embedding 模型后，发起一轮新的文字对话。等回复完整结束后刷新统计。问答保存后才会异步写入消息索引，开启功能前的对话不会自动补录。这里统计的是空间专用的聊天历史索引，普通知识库的向量化结果不计入。
+
+1. 调用 `GET /api/v1/messages/chat-history-stats`，确认 `enabled` 为 `true`、`embedding_model_id` 和 `knowledge_base_id` 均已返回。没有模型 ID 时检查模型选择是否已保存。没有知识库 ID 时检查保存请求的结果和后台日志。启用时由服务自动创建或复用聊天历史库。调用方式见[消息 API](../04-api/02-api-chat.md)。
+2. 查看刚才完成那轮问答后的 `app` 日志。Docker Compose 部署可使用以下命令获取最近 15 分钟的相关记录。
+
+   ```sh
+   docker compose logs --since 15m app 2>&1 | grep -E 'Skipping message index|Failed to index message to chat history KB'
+   ```
+
+3. `Skipping message index` 后有跳过原因，例如索引已关闭、缺少模型或聊天历史库尚未创建。`Failed to index message to chat history KB` 后有实际失败原因，按该信息检查所选模型、聊天历史库使用的向量存储或服务故障。若没有匹配日志，检查同一轮问答是否成功保存，并查看该时间段的完整 `app` 日志。
+
 ## 查看渠道会话
 
 IM、网页嵌入和 API 调用产生的会话，分别按 IM 身份、访客或 API Key 隔离。普通会话列表默认只展示当前调用者自己的会话。
