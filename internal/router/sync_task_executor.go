@@ -28,6 +28,7 @@ type SyncTaskExecutor struct {
 	onFinalFailure func(context.Context, *asynq.Task, error)
 }
 
+// NewSyncTaskExecutor creates the in-process task executor used without Redis.
 func NewSyncTaskExecutor() *SyncTaskExecutor {
 	return &SyncTaskExecutor{
 		handlers: make(map[string]func(context.Context, *asynq.Task) error),
