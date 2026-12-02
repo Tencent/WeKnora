@@ -1,5 +1,16 @@
 name: Upstream v091 document progress
 on:
+  workflow_dispatch:
+  push:
+    branches: ['feat/upstream-v091-*']
+    paths:
+      - internal/application/service/document_progress*.go
+      - internal/application/service/wiki_ingest*.go
+      - internal/application/service/wiki_selected*.go
+      - internal/handler/system*.go
+      - internal/router/document_progress_test.go
+      - internal/router/routes_auth_tenant.go
+      - .github/workflows/upstream-v091-document-progress.yml
   pull_request:
     paths:
       - internal/application/service/document_progress*.go
