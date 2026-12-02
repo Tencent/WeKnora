@@ -447,7 +447,7 @@ func TestIntegration_CancelledWriteRetry(t *testing.T) {
 
 // T-INT-10（S2.5 T4）：跨维度部分失败 + 整批重试补偿。
 // 预置一张坏 schema 的 32 维表使该维度组写入失败；64 维组可能先成功
-//（map 遍历序不确定）。契约：BatchSave 返回错误后，上层整批重试必须
+// （map 遍历序不确定）。契约：BatchSave 返回错误后，上层整批重试必须
 // 安全（RMT 同键去重），最终每个键恰好一行。
 func TestIntegration_PartialFailureCompensation(t *testing.T) {
 	repo, cleanup := newIntegrationRepo(t)
@@ -617,7 +617,7 @@ func TestIntegration_ConcurrentSameKeyAndDisable(t *testing.T) {
 }
 
 // T-INT-13（S2.5 T4）：按 knowledge_id / source_id 删除的同步可见性
-//（T-INT-4 只覆盖了 chunk_id 路径）。
+// （T-INT-4 只覆盖了 chunk_id 路径）。
 func TestIntegration_DeleteByKnowledgeAndSourceID(t *testing.T) {
 	repo, cleanup := newIntegrationRepo(t)
 	defer cleanup()

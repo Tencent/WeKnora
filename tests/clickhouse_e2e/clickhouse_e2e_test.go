@@ -61,11 +61,11 @@ const (
 func deterministicEmbedding(text string) []float32 {
 	vec := make([]float32, e2eDims)
 	for _, tok := range strings.FieldsFunc(strings.ToLower(text), func(r rune) bool {
-		return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9')
+		return (r < 'a' || r > 'z') && (r < '0' || r > '9')
 	}) {
 		h := fnv.New32a()
 		_, _ = h.Write([]byte(tok))
-		vec[h.Sum32()%e2eDims] += 1
+		vec[h.Sum32()%e2eDims]++
 	}
 	var norm float64
 	for _, v := range vec {
@@ -117,7 +117,7 @@ func startMockModelServer(t *testing.T) *httptest.Server {
 			"usage": map[string]int{"prompt_tokens": 8, "total_tokens": 8},
 		})
 	})
-	mux.HandleFunc("/v1/chat/completions", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/v1/chat/completions", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"id": "chatcmpl-e2e", "object": "chat.completion", "created": time.Now().Unix(),
@@ -657,7 +657,9 @@ func uploadMarkdown(t *testing.T, client *http.Client, baseURL, token, kbID, fil
 	return out.Data.ID
 }
 
-func waitKnowledgeIndexed(t *testing.T, client *http.Client, baseURL, token, knowledgeID string, timeout time.Duration) {
+func waitKnowledgeIndexed(t *testing.T, client *http.Client, baseURL, token, knowledgeID string,
+	timeout time.Duration,
+) {
 	t.Helper()
 	deadline := time.Now().Add(timeout)
 	for time.Now().Before(deadline) {
