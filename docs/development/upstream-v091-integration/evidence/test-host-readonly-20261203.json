@@ -1,0 +1,36 @@
+{
+  "utc": "2026-12-02T18:08:17.475897+00:00",
+  "mysql_service": [
+    "MainPID=529606",
+    "ActiveState=active",
+    "SubState=running",
+    "ActiveEnterTimestamp=Wed 2026-12-02 10:53:50 UTC"
+  ],
+  "mysql_3306": "OPEN",
+  "memory": {
+    "MemAvailable": "20763156 kB",
+    "SwapTotal": "8388604 kB",
+    "SwapFree": "7824892 kB"
+  },
+  "cpu_count": 16,
+  "load": "8.28 8.17 7.46 2/1635 837744",
+  "pressure": {
+    "cpu": "some avg10=0.00 avg60=0.00 avg300=0.00 total=23033238",
+    "io": "some avg10=49.28 avg60=51.72 avg300=52.47 total=17030525188\nfull avg10=48.75 avg60=51.01 avg300=51.81 total=16788028073",
+    "memory": "some avg10=0.03 avg60=0.10 avg300=0.03 total=92182689\nfull avg10=0.02 avg60=0.08 avg300=0.02 total=79940414"
+  },
+  "disk": {
+    "/": {
+      "available_bytes": 272114970624
+    },
+    "/mnt/sata0": {
+      "available_bytes": 591959883776
+    }
+  },
+  "docker_followup": "BLOCKED: first read-only docker info timed out after 12s; no retry",
+  "recovery_process_present": true,
+  "operations": "READ_ONLY",
+  "business_read_write": "NOT_RUN",
+  "deployment": "NOT_RUN",
+  "production": "NOT_RUN"
+}
