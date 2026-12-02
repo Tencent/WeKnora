@@ -29,16 +29,21 @@ func TestBuiltinOAuthManualRefreshAndConnectionTestUsePlatformToken(t *testing.T
 	t.Cleanup(utils.ResetSSRFWhitelistForTest)
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
-	require.NoError(t, db.AutoMigrate(&types.MCPService{}, &types.MCPMetadata{}, &types.MCPOAuthToken{}, &types.MCPOAuthClient{}))
+	require.NoError(t, db.AutoMigrate(
+		&types.MCPService{}, &types.MCPMetadata{}, &types.MCPOAuthToken{}, &types.MCPOAuthClient{},
+	))
 	repo := repository.NewMCPServiceRepository(db)
 	oauth := repository.NewMCPOAuthRepository(db)
 	svc := NewMCPServiceService(repo, nil, oauth)
 	metadata := svc.(interfaces.MCPMetadataService)
 
 	server := sdkserver.NewMCPServer("Directory", "1")
-	server.AddTool(sdkmcp.NewTool("alice_lookup"), func(context.Context, sdkmcp.CallToolRequest) (*sdkmcp.CallToolResult, error) {
-		return sdkmcp.NewToolResultText("ok"), nil
-	})
+	server.AddTool(
+		sdkmcp.NewTool("alice_lookup"),
+		func(context.Context, sdkmcp.CallToolRequest) (*sdkmcp.CallToolResult, error) {
+			return sdkmcp.NewToolResultText("ok"), nil
+		},
+	)
 	handler := sdkserver.NewStreamableHTTPServer(server, sdkserver.WithStateLess(true))
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer alice-token" {

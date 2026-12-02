@@ -142,7 +142,9 @@ func (h *MCPOAuthHandler) AuthorizeURL(c *gin.Context) {
 	)
 	if err != nil {
 		if stderrors.Is(err, mcp.ErrInvalidFrontendRedirect) {
-			c.Error(errors.NewBadRequestError("frontend_redirect must be an application-relative path or use the configured frontend origin"))
+			c.Error(errors.NewBadRequestError(
+				"frontend_redirect must be an application-relative path or use the configured frontend origin",
+			))
 			return
 		}
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{

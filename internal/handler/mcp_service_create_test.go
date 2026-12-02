@@ -33,7 +33,8 @@ func TestMCPServiceCreateUsesServerOwnershipAndMasksStorageErrors(t *testing.T) 
 	router.POST("/mcp-services", h.CreateMCPService)
 
 	w := mcpMutationRequest(t, router, http.MethodPost, "/mcp-services",
-		`{"name":"Service","transport_type":"sse","id":"operator-id","tenant_id":15,"is_builtin":true,"deleted_at":"2026-01-01T00:00:00Z"}`)
+		`{"name":"Service","transport_type":"sse","id":"operator-id","tenant_id":15,`+
+			`"is_builtin":true,"deleted_at":"2026-01-01T00:00:00Z"}`)
 	require.Equal(t, http.StatusInternalServerError, w.Code)
 	require.Equal(t, "Failed to create MCP service", decodeMCPError(t, w).Error.Message)
 	require.NotNil(t, service.created)
