@@ -204,10 +204,7 @@ func (s *wikiPageService) UpdatePage(ctx context.Context, page *types.WikiPage) 
 		}
 	}
 
-	// Update inbound links: remove old, add new. If content didn't change,
-	// oldOutLinks == existing.OutLinks and these calls are effectively no-ops.
-	s.removeInLinks(ctx, existing.KnowledgeBaseID, existing.Slug, oldOutLinks)
-	s.updateInLinks(ctx, existing.KnowledgeBaseID, existing.Slug, existing.OutLinks)
+	s.syncInLinks(ctx, existing.KnowledgeBaseID, existing.Slug, oldOutLinks, existing.OutLinks)
 
 	return existing, nil
 }
@@ -244,8 +241,7 @@ func (s *wikiPageService) UpdateAutoLinkedContent(ctx context.Context, page *typ
 		return fmt.Errorf("update auto-linked content: %w", err)
 	}
 
-	s.removeInLinks(ctx, existing.KnowledgeBaseID, existing.Slug, oldOutLinks)
-	s.updateInLinks(ctx, existing.KnowledgeBaseID, existing.Slug, existing.OutLinks)
+	s.syncInLinks(ctx, existing.KnowledgeBaseID, existing.Slug, oldOutLinks, existing.OutLinks)
 
 	return nil
 }
@@ -1378,6 +1374,26 @@ func (s *wikiPageService) RepairContentLinks(
 		return resolved, true
 	})
 	return newContent, changed, nil
+}
+
+// syncInLinks removes only vanished edges. Retained edges still receive an
+// idempotent add so old missing backlinks can heal without rewriting intact ones.
+// The existing atomic store preserves generation proofs and other writers' edges.
+func (s *wikiPageService) syncInLinks(
+	ctx context.Context, kbID, sourceSlug string, oldTargets, newTargets types.StringArray,
+) {
+	retained := make(map[string]bool, len(newTargets))
+	for _, target := range newTargets {
+		retained[target] = true
+	}
+	var removed types.StringArray
+	for _, target := range oldTargets {
+		if !retained[target] {
+			removed = append(removed, target)
+		}
+	}
+	s.removeInLinks(ctx, kbID, sourceSlug, removed)
+	s.updateInLinks(ctx, kbID, sourceSlug, newTargets)
 }
 
 // updateInLinks adds the source slug to the in_links of target pages

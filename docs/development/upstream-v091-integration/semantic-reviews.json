@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "commits": {
+    "070ebae4fe235c6a22a52694267de7e116985e93": {
+      "decision": "PARTIAL",
+      "reviewed_local_sha": "78f7e2ccb1e29238295d4d48ce48ce2e1468dbfd",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/application/service/wiki_page.go": "639f782321c6b969485efe7d9baaa3e01c6a1c30",
+        "internal/application/service/wiki_snapshot.go": "f03e4f70b534e46043a7ef48ad590cef007bf43b",
+        "internal/application/repository/wiki_backlinks.go": "bd54e019a96329aedf19fa79f52bb565ae0559b9",
+        "internal/application/repository/wiki_page.go": "8113559786ca8511ffa9a689bd61553393e7fb0c"
+      },
+      "reviewed_upstream_paths": [
+        "internal/application/repository/wiki_page.go",
+        "internal/application/repository/wiki_page_links.go",
+        "internal/application/repository/wiki_page_links_test.go",
+        "internal/application/service/wiki_page.go",
+        "internal/application/service/wiki_page_backlinks_test.go",
+        "internal/types/interfaces/wiki_page.go"
+      ],
+      "evidence_document": "11-wiki-semantic-review.md",
+      "difference": "Atomic proof-sealed UpdateBacklink already exists; retained edges are unnecessarily removed/re-added. Adapt set-difference deletion and idempotent repair. RebuildLinks still needs narrow conflict-aware writes and error reporting.",
+      "dependency_review": "Preserve local ReadETag/ReadBodyETag and BeginWikiMCPGeneration proof/seal. Do not copy upstream direct SQL writes or broaden repository interface. Compared complete six-file upstream commit and final v0.9.1.",
+      "risk": "RebuildLinks remains incomplete; metadata snapshots and source mutation sealing must not be bypassed. No migration, queue reset, model calls or content rebuild.",
+      "validation": "NOT_RUN"
+    }
+  }
+}
