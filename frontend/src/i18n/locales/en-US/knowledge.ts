@@ -1012,6 +1012,14 @@ export default {
       rebuildSkip: 'You can manually trigger a rebuild later from Data Sources'
     },
     wikiBrowser: {
+      healthCheck: {
+        run: "Run health check",
+        title: "Wiki health check",
+        failed: "The Wiki health check failed.",
+        score: "Health score: {score}/100",
+        empty: "No findings.",
+        count: "Showing {shown} of {total} findings",
+      },
       editBtn: 'Edit',
       historyBtn: 'History',
       historyTitle: 'Revision history · {title}',

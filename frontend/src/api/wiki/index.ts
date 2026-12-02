@@ -341,6 +341,22 @@ export function getWikiStats(kbId: string) {
   return get(`/api/v1/knowledgebase/${kbId}/wiki/stats`);
 }
 
+export interface WikiLintFinding {
+  page_slug: string;
+  target_slug?: string;
+  description: string;
+}
+
+export interface WikiLintReport {
+  knowledge_base_id: string;
+  health_score: number;
+  issues: WikiLintFinding[] | null;
+}
+
+export function runWikiLint(kbId: string): Promise<WikiLintReport> {
+  return get(`/api/v1/knowledgebase/${encodeURIComponent(kbId)}/wiki/lint`) as Promise<WikiLintReport>;
+}
+
 export function searchWikiPages(kbId: string, q: string, limit?: number) {
   const params = new URLSearchParams({ q });
   if (limit) params.set('limit', String(limit));

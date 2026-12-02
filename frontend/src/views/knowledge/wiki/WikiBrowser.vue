@@ -222,6 +222,7 @@
             @enter="doSearch" @clear="searchResults = null">
             <template #prefixIcon><t-icon name="search" /></template>
           </t-input>
+          <WikiHealthCheckAction :knowledge-base-id="knowledgeBaseId" />
         </div>
 
         <div class="wiki-page-list" ref="pageListRef">
@@ -831,6 +832,7 @@ import type { ProtectedFileAccessContext } from '@/utils/protectedFileAccess'
 import picturePreview from '@/components/picture-preview.vue'
 import WikiFolderActions from './WikiFolderActions.vue'
 import WikiRevisionDrawer from './WikiRevisionDrawer.vue'
+import WikiHealthCheckAction from './WikiHealthCheckAction.vue'
 import {
   expandedWikiDirectoryPaths,
   expandWikiDirectoryPath,
