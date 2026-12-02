@@ -8,7 +8,7 @@
 
 切回旧 Worker 前还须确认它能识别未决任务归属和物理模型调用结果。无法识别时，不得把未决任务交给旧版重放、清队列或伪造完成；保留未决状态并选用兼容修复版本。APP、Worker、前端及 DocReader 等服务须记录同一源版本和各自实际身份。
 
-已启动固定 `d9b39b9e` 的云端发布材料构建 [46943180788](https://github.com/suoak/WeKnora/actions/runs/46943180788)，尚未完成构建验收或部署，该批不含随后合入的 #378。测试机只读复核见 [55](55-test-host-readonly-resource-followup.md)：主 MySQL active/3306 开放，但备份恢复和明显 I/O 等待仍存在，Docker 信息超时；不在此时构建、启动额外数据库或切换服务。正式部署及生产验收继续 NOT_RUN。
+固定 `d9b39b9e` 的云端发布材料构建 [46943180788](https://github.com/suoak/WeKnora/actions/runs/46943180788) 已 SUCCESS（native-app、frontend），尚未独立下载验收构件或部署，该批不含随后合入的 #378/#379。测试机只读采样见 [55](55-test-host-readonly-resource-followup.md)：当时主 MySQL active/3306 开放，但备份恢复和明显 I/O 等待存在，Docker 信息超时；部署前仍须重新核验资源，不追加构建、数据库或擅自切换服务。正式部署及生产验收继续 NOT_RUN。
 
 2026-12-02 测试机失联后，重负载验证必须先执行 `upstream_v091_test_host.py` 的资源准入；详见 [故障调查与防护](37-test-host-incident-and-prevention.md)。当前 172.30.232.42 的 Docker 不支持 Swap 限额，新的重负载启动为 BLOCKED，不在该机恢复构建或绕过门禁直接运行旧脚本。只读排查、CI 与源码合入继续进行；不得擅自重启主机、改内核或操作其他项目。
 

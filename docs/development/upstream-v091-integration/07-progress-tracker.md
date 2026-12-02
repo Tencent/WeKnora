@@ -2,11 +2,13 @@
 
 ## 合入后检查点（2026-12-03）
 
-#374 Wiki 状态/有界启动、#376 表格块来源保真、#375 JSONL 数据集版本库和 #378 Markdown 围栏保真均已合入；最近已确认 main `49baf20771045938892d917f3586c7b61658cc6c`。实际 merge SHA、独立适用检查与未完成重复检查的区别见 [56](56-post-merge-source-reconciliation.md)。#379 零重叠候选已修复 lint 失败，最终 CI 和合入待完成，不能使用旧 head 的通过记录替代。
+#374 Wiki 状态/有界启动、#376 表格块来源保真、#375 JSONL 数据集版本库、#378 Markdown 围栏保真及 #379 零重叠保留均已合入；最近已确认功能 main `c5c3d0010e685da9cd885b18d78c6935a415adb7`。#379 最终 head 的 21 项检查 SUCCESS，并在当前 main 组合后通过完整分块/定位器回归。此前 #375/#376 的重复检查也已全部结束且无失败；完整凭据已补齐。实际 merge SHA 与不同检查口径见 [56](56-post-merge-source-reconciliation.md)。
 
 源码矩阵重新完整生成并冻结在 `3d14cd4d`，61 REVIEWED、0 STALE；原 853 项完成 58 项、剩余 **795**，另有 3 项祖先人工复核。九项变动的共享文件已实际复核差异；新增 #4732 PARTIAL、#4276 ADAPT，没有将它们算作完整 Wiki 管理或已部署功能。
 
-固定 `d9b39b9e` 云端构建运行 46943180788 已启动；统一测试部署、真实业务 A/B、网页/Codex/MCP 业务验收、生产发布及验收仍 **NOT_RUN**。测试机仅只读核验；备份恢复进程、I/O 压力和 Docker 超时见 [55](55-test-host-readonly-resource-followup.md)，未操作 MySQL/备份或追加服务。
+固定 `d9b39b9e` 云端构建运行 46943180788 的 native-app、frontend 均 SUCCESS，该批不含 #378/#379，也不代表配套服务已部署。统一测试部署、真实业务 A/B、网页/Codex/MCP 业务验收、生产发布及验收仍 **NOT_RUN**。测试机只读采样及其恢复进程、I/O 压力和 Docker 超时见 [55](55-test-host-readonly-resource-followup.md)，未操作 MySQL/备份或追加服务，部署前仍须重新核验资源。
+
+新发现的评测后台标记缺失已开发为独立 #381，复用现有模型 governor；head `15757b0fc18bd7fb61d4d34df0cb533b5b5c6788` 正在真实隔离 Redis before/after 与 race CI，不计为已合入、费用预算或持久化完成。
 
 以下检查点保留其各自冻结时点，不覆盖上述进展。
 
