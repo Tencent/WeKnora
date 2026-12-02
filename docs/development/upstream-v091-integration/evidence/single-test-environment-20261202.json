@@ -1,5 +1,5 @@
 {
-  "utc": "2026-12-02T10:06:36.427346+00:00",
+  "utc": "2026-12-02T10:11:44.883501+00:00",
   "hostname": "aqyfzx10",
   "retained_project": "knowhub-feishu-v2-d6e99d894d3a",
   "retained_services": [
@@ -87,5 +87,17 @@
   "mysql_modified": false,
   "business_acceptance": "NOT_RUN",
   "new_main_deployed": false,
-  "server_evidence": "/mnt/sata0/disk-maintenance-20261117/weknora-container-retirement-20261202"
+  "server_evidence": "/mnt/sata0/disk-maintenance-20261117/weknora-container-retirement-20261202",
+  "unused_network_retirement": {
+    "utc": "2026-12-02T10:11:15.151510+00:00",
+    "removed_count": 94,
+    "skipped": [],
+    "remaining_networks": [
+      "host",
+      "none",
+      "knowhub-feishu-v2-d6e99d894d3a-network",
+      "bridge"
+    ],
+    "retained_network_endpoints": 8
+  }
 }
