@@ -310,7 +310,10 @@ type WikiIngestPayload struct {
 	types.TracingContext
 	TenantID        uint64 `json:"tenant_id"`
 	KnowledgeBaseID string `json:"knowledge_base_id"`
-	Language        string `json:"language,omitempty"`
+	// KnowledgeID restricts an operator trigger to one existing durable key.
+	// Automatic triggers leave it empty and retain ordinary batch selection.
+	KnowledgeID string `json:"knowledge_id,omitempty"`
+	Language    string `json:"language,omitempty"`
 }
 
 // WikiRetractPayload is the asynq task payload for wiki content retraction
@@ -934,10 +937,10 @@ func uniqueWikiFolderIDs(values []string) []string {
 // scheduleFinalize enqueues a debounced, coalesced KB-global finalize trigger.
 // asynq.TaskID ("wiki-finalize-<kbID>") makes concurrent schedules within the
 // debounce window collapse into one pending task; the conflict error is the
-// expected coalescing signal, not a failure. In Lite mode the sync executor
-// ignores TaskID, so finalize simply runs once per batch (acceptable at the
-// small scale Lite mode targets).
+// expected coalescing signal, not a failure. Lite mode reserves stable IDs
+// in-process until each delayed or running task has exited.
 func (s *wikiIngestService) scheduleFinalize(ctx context.Context, payload WikiIngestPayload) {
+	payload.KnowledgeID = ""
 	if err := s.rearmFinalize(ctx, payload); err != nil {
 		logger.Warnf(ctx, "wiki finalize: rearm failed: %v", err)
 	}
@@ -1000,6 +1003,7 @@ func (s *wikiIngestService) rearmFinalize(ctx context.Context, payload WikiInges
 // coalesce the only retry away. Duplicate retries are harmless because the
 // durable prune row is deleted exactly once and an empty lane is a no-op.
 func (s *wikiIngestService) scheduleFinalizeRetry(ctx context.Context, payload WikiIngestPayload) {
+	payload.KnowledgeID = ""
 	langfuse.InjectTracing(ctx, &payload)
 	b, _ := json.Marshal(payload)
 	t := asynq.NewTask(types.TypeWikiFinalize, b,
@@ -1081,6 +1085,28 @@ func (s *wikiIngestService) claimPendingListWithOwnership(
 		// as a false "no pending ops" success and stranding the queue.
 		return nil, nil, nil, err
 	}
+	return s.decodeClaimedWikiRows(ctx, kbID, rows)
+}
+
+func (s *wikiIngestService) claimSelectedWikiWithOwnership(
+	ctx context.Context, kbID, knowledgeID string,
+) (ops []WikiPendingOp, ids []int64, claims map[int64]time.Time, err error) {
+	claimer, ok := s.pendingRepo.(interfaces.TaskPendingOpsKnowledgeClaimer)
+	if !ok {
+		return nil, nil, nil, errors.New("wiki ingest: selected document claims are unavailable")
+	}
+	rows, err := claimer.ClaimKnowledge(ctx, wikiTaskType, wikiTaskScope, kbID,
+		knowledgeID, time.Now().Add(-wikiClaimStaleAfter))
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return s.decodeClaimedWikiRows(ctx, kbID, rows)
+}
+
+// decodeClaimedWikiRows preserves native ownership and shutdown cleanup in both modes.
+func (s *wikiIngestService) decodeClaimedWikiRows(
+	ctx context.Context, kbID string, rows []*types.TaskPendingOp,
+) (ops []WikiPendingOp, peekedIDs []int64, claims map[int64]time.Time, err error) {
 	claims = make(map[int64]time.Time, len(rows))
 	for _, row := range rows {
 		if row != nil && row.ClaimedAt != nil {
@@ -1261,6 +1287,7 @@ func (s *wikiIngestService) activeInflightSlots(ctx context.Context, kbID string
 // follow-ups on completion, so the turned-away rows are guaranteed to drain
 // once a slot frees.
 func (s *wikiIngestService) scheduleCappedRetry(ctx context.Context, payload WikiIngestPayload) {
+	payload.KnowledgeID = ""
 	langfuse.InjectTracing(ctx, &payload)
 	b, _ := json.Marshal(payload)
 	t := asynq.NewTask(types.TypeWikiIngest, b,
@@ -1293,6 +1320,7 @@ func (s *wikiIngestService) scheduleCappedRetry(ctx context.Context, payload Wik
 // drained and no net is needed. Returns true if a net is (or already was)
 // scheduled.
 func (s *wikiIngestService) scheduleStaleClaimRecheck(ctx context.Context, payload WikiIngestPayload) bool {
+	payload.KnowledgeID = ""
 	if s.pendingRepo == nil {
 		return false
 	}
