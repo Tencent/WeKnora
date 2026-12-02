@@ -1,0 +1,147 @@
+{
+  "status": "PASS",
+  "scope": "source archive byte identity; not deployment acceptance",
+  "source_sha": "029557e029c12006c3d9a2bc9a89b5307241201b",
+  "previous_archive_source_sha": "a66c1e5f3bbeec04b7bdbcef44caaba76fa1eb4d",
+  "observed_utc": "2026-12-02T01:31:52.415733+00:00",
+  "previous_source_byte_gate": "FAIL",
+  "canonical_source_byte_gate": "PASS",
+  "files": {
+    "docreader/pyproject.toml": {
+      "git_sha256": "757a432a66e826fbbc45f590bc41dd349cbafa2ecd1517596255a93b76d0259f",
+      "canonical": {
+        "sha256": "757a432a66e826fbbc45f590bc41dd349cbafa2ecd1517596255a93b76d0259f",
+        "matches_git": true,
+        "crlf_count": 0,
+        "matches_after_lf_normalization": true
+      },
+      "previous_windows_archive": {
+        "sha256": "a2fe9fecfd35f72e2a8fa9a7fc57edf974b7edfc38acf6775c4f8eb42e3484c7",
+        "matches_git": false,
+        "crlf_count": 30,
+        "matches_after_lf_normalization": true
+      }
+    },
+    "docreader/uv.lock": {
+      "git_sha256": "57861b67cfcbbaeee7e8ae49b8f22985b6eae4d83ffd3c0b59f761181af1bf85",
+      "canonical": {
+        "sha256": "57861b67cfcbbaeee7e8ae49b8f22985b6eae4d83ffd3c0b59f761181af1bf85",
+        "matches_git": true,
+        "crlf_count": 0,
+        "matches_after_lf_normalization": true
+      },
+      "previous_windows_archive": {
+        "sha256": "d79c605376ccbc2c6dca7529b87c3a579982eb4307d8a9c6e49e01cdd0191833",
+        "matches_git": false,
+        "crlf_count": 2072,
+        "matches_after_lf_normalization": true
+      }
+    },
+    "scripts/build-anydoc-lib.sh": {
+      "git_sha256": "d44fd4fdb9617420d1447432b721210f07c433be4dce9dbb43e0a6804b136324",
+      "canonical": {
+        "sha256": "d44fd4fdb9617420d1447432b721210f07c433be4dce9dbb43e0a6804b136324",
+        "matches_git": true,
+        "crlf_count": 0,
+        "matches_after_lf_normalization": true
+      },
+      "previous_windows_archive": {
+        "sha256": "d44fd4fdb9617420d1447432b721210f07c433be4dce9dbb43e0a6804b136324",
+        "matches_git": true,
+        "crlf_count": 0,
+        "matches_after_lf_normalization": true
+      }
+    },
+    "third_party/anydoc-go/Cargo.lock": {
+      "git_sha256": "ab8d5df23449ef85d8a3accb5d97cc7b90435da2e2694108af101147111c485c",
+      "canonical": {
+        "sha256": "ab8d5df23449ef85d8a3accb5d97cc7b90435da2e2694108af101147111c485c",
+        "matches_git": true,
+        "crlf_count": 0,
+        "matches_after_lf_normalization": true
+      },
+      "previous_windows_archive": {
+        "sha256": "9be931750791bde2aa0818753d2025864e601c6f13451eb8aa6bb22022c520eb",
+        "matches_git": false,
+        "crlf_count": 1487,
+        "matches_after_lf_normalization": true
+      }
+    },
+    "third_party/anydoc-go/Cargo.toml": {
+      "git_sha256": "11aeaf30ee6f1347d948a29deaba42447613b2fd3d6d11864a92c609530e9d76",
+      "canonical": {
+        "sha256": "11aeaf30ee6f1347d948a29deaba42447613b2fd3d6d11864a92c609530e9d76",
+        "matches_git": true,
+        "crlf_count": 0,
+        "matches_after_lf_normalization": true
+      },
+      "previous_windows_archive": {
+        "sha256": "c71c5ce8437a1b516ecac7d93912a47ffffaa0ea5a6a4310c040be37675fe23e",
+        "matches_git": false,
+        "crlf_count": 39,
+        "matches_after_lf_normalization": true
+      }
+    },
+    "third_party/anydoc-go/include/anydoc.h": {
+      "git_sha256": "cf81eaa532f4e0e71389faa8e29b46d01332c3370717446339ff17edd117062e",
+      "canonical": {
+        "sha256": "cf81eaa532f4e0e71389faa8e29b46d01332c3370717446339ff17edd117062e",
+        "matches_git": true,
+        "crlf_count": 0,
+        "matches_after_lf_normalization": true
+      },
+      "previous_windows_archive": {
+        "sha256": "c76188f9646000523d3112a6822ef82e25d482a87b11cae5ce39e0b5be5ef60d",
+        "matches_git": false,
+        "crlf_count": 286,
+        "matches_after_lf_normalization": true
+      }
+    },
+    "third_party/anydoc-go/src/asset_links.rs": {
+      "git_sha256": "e455b0ea2ee5e50587c6a42a78e7035dec7a871affafc354dac6bc1bccfc5f7c",
+      "canonical": {
+        "sha256": "e455b0ea2ee5e50587c6a42a78e7035dec7a871affafc354dac6bc1bccfc5f7c",
+        "matches_git": true,
+        "crlf_count": 0,
+        "matches_after_lf_normalization": true
+      },
+      "previous_windows_archive": {
+        "sha256": "bca625f1d6d625124f2c76ec6863ee0efbeca6b36c4758916bfa5458a826dce0",
+        "matches_git": false,
+        "crlf_count": 83,
+        "matches_after_lf_normalization": true
+      }
+    },
+    "third_party/anydoc-go/src/lib.rs": {
+      "git_sha256": "dac109b5225a4fb64f2ef5dd6d778bcd9647b65a8f7a99f06365ed322575f804",
+      "canonical": {
+        "sha256": "dac109b5225a4fb64f2ef5dd6d778bcd9647b65a8f7a99f06365ed322575f804",
+        "matches_git": true,
+        "crlf_count": 0,
+        "matches_after_lf_normalization": true
+      },
+      "previous_windows_archive": {
+        "sha256": "2fd994f9214d656504b9f46c4d01d869d28cbdbbbc93a60ac617bb3bae1e195d",
+        "matches_git": false,
+        "crlf_count": 656,
+        "matches_after_lf_normalization": true
+      }
+    },
+    "third_party/anydoc-go/src/model.rs": {
+      "git_sha256": "86836d3128729efa4fd0f897b55b9e04c40482a36e7a4ad39bf9920646a3840e",
+      "canonical": {
+        "sha256": "86836d3128729efa4fd0f897b55b9e04c40482a36e7a4ad39bf9920646a3840e",
+        "matches_git": true,
+        "crlf_count": 0,
+        "matches_after_lf_normalization": true
+      },
+      "previous_windows_archive": {
+        "sha256": "3707d89644b90d71bd2e86539d8691e447872a30019703254ca103854047befb",
+        "matches_git": false,
+        "crlf_count": 334,
+        "matches_after_lf_normalization": true
+      }
+    }
+  },
+  "note": "Prior Linux binaries match CI checksums. Old Windows archive text conversion was not a native-code failure; retained separately."
+}

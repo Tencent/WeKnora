@@ -133,7 +133,8 @@ print(json.dumps({'observed_utc':datetime.datetime.now(datetime.timezone.utc).is
             print(execute(client, code, 150))
         elif args.action == "stage":
             archive = ROOT / ".git/upstream-v091-candidate.tar.gz"
-            subprocess.run(["git", "archive", "--format=tar.gz", "--output=" + str(archive), sha], cwd=ROOT, check=True)
+            subprocess.run(["git", "-c", "core.autocrlf=false", "-c", "core.eol=lf", "archive",
+                            "--format=tar.gz", "--output=" + str(archive), sha], cwd=ROOT, check=True)
             digest = hashlib.sha256(archive.read_bytes()).hexdigest()
             code = guard + "\nbase=root.parent.parent;assert base.resolve()==base and base.stat().st_uid==os.geteuid();root.parent.mkdir(mode=0o700,exist_ok=True);root.mkdir(mode=0o700,exist_ok=True);assert root.resolve()==root and root.stat().st_uid==os.geteuid()\n"
             execute(client, code)
