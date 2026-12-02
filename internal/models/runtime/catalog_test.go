@@ -170,6 +170,7 @@ func TestResolve_MergesVendorModelAndOverrideLayers(t *testing.T) {
 	assert.True(t, r.OpenAICompletions.SupportsReasoningEffort)
 	assert.False(t, r.OpenAICompletions.SupportsTemperature, "model compat overrides the protocol default")
 	assert.True(t, r.OpenAICompletions.SupportsUsageInStreaming, "untouched defaults survive")
+	assert.False(t, r.OpenAICompletions.NullableToolSchema, "nullable schema conversion is opt-in")
 	assert.Equal(t, "max", r.ThinkingLevels.Value(api.ReasoningMax))
 	assert.True(t, r.ThinkingLevels.Supports(api.ReasoningMax))
 	assert.Equal(t, 200000, r.Spec.ContextWindow)
@@ -188,13 +189,18 @@ func TestResolve_MergesVendorModelAndOverrideLayers(t *testing.T) {
 			ContextWindow:  1000,
 			Reasoning:      &on,
 			ThinkingLevels: map[string]*string{"off": nil},
-			Compat:         map[string]any{"supports_temperature": true, "max_tokens_field": "max_completion_tokens"},
+			Compat: map[string]any{
+				"supports_temperature": true,
+				"max_tokens_field":     "max_completion_tokens",
+				"nullable_tool_schema": true,
+			},
 		},
 	})
 	require.NoError(t, err)
 	assert.Equal(t, "https://proxy.example.com/v1", r.BaseURL, "trailing slash trimmed, override kept")
 	assert.Equal(t, 1000, r.Spec.ContextWindow)
 	assert.True(t, r.OpenAICompletions.SupportsTemperature)
+	assert.True(t, r.OpenAICompletions.NullableToolSchema)
 	assert.Equal(t, "max_completion_tokens", r.OpenAICompletions.MaxTokensField)
 	assert.False(t, r.ThinkingLevels.Supports(api.ReasoningOff))
 }
