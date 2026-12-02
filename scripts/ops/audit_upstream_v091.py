@@ -55,6 +55,27 @@ def tree(ref):
     return result
 
 
+def apply_semantic_reviews(rows, local_tree):
+    """Keep human source reviews separate from regenerated patch-id evidence."""
+    path = OUT / "semantic-reviews.json"
+    if not path.exists():
+        return
+    reviews = json.loads(path.read_text(encoding="utf-8"))
+    indexed = {row["commit"]: row for row in rows}
+    allowed = {"ALREADY_PRESENT", "BETTER_LOCAL", "PARTIAL", "MERGE", "ADAPT", "DEFER", "REJECT"}
+    for commit, review in reviews["commits"].items():
+        if commit not in indexed or review["decision"] not in allowed:
+            raise ValueError("invalid semantic review commit or decision: " + commit)
+        row = indexed[commit]
+        changed = [name for name, blob in review["local_blobs"].items() if local_tree.get(name) != blob]
+        row["semantic_review"] = "STALE" if changed else "REVIEWED"
+        row["semantic_evidence"] = review
+        row["changed_review_paths"] = changed
+        row["decision"] = review["decision"]
+        for field in ("dependency_review", "risk", "validation"):
+            row[field] = review[field]
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     baseline = git("rev-parse", "origin/main").strip()
@@ -113,10 +134,12 @@ def main():
             by_path[path].append(row["commit"])
     for row in rows:
         row["same_path_chain"] = [p for p in row["paths"] if len(by_path[p]) > 1]
+    apply_semantic_reviews(rows, local_tree)
     inventory = {"baseline": baseline, "merge_base": ancestor,
                  "tags": {tag: git("rev-parse", tag + "^{commit}").strip() for tag in TAGS},
                  "interval_counts": interval_counts,
                  "counts": dict(collections.Counter(r["presence_evidence"] for r in rows)),
+                 "semantic_counts": dict(collections.Counter(r["semantic_review"] for r in rows)),
                  "notice": "Exhaustive commit inventory is not completed semantic feature review.",
                  "path_fix_chains": {p: chain for p, chain in by_path.items() if len(chain) > 1},
                  "commits": rows}
@@ -135,7 +158,8 @@ def main():
         paths = "<br>".join("`" + p + "`" for p in row["local_paths"][:2]) or "无同路径文件"
         lines.append(f"| {row['interval']} | [{row['commit'][:9]}]({url}) {prs} | "
                      f"{row['subject'].replace('|', '&#124;')} | {row['domain']} | "
-                     f"{row['decision']}/{row['presence_evidence']} | {paths} | PENDING/NOT_RUN |")
+                     f"{row['decision']}/{row['presence_evidence']} | {paths} | "
+                     f"{row['semantic_review']}/{row['validation']} |")
     (OUT / "01-upstream-feature-matrix.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(json.dumps({k: v for k, v in inventory.items() if k not in ("commits", "path_fix_chains")}, ensure_ascii=False))
 

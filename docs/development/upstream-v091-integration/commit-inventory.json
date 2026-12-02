@@ -1,5 +1,5 @@
 {
-  "baseline": "dfcc585b0a3f647f958bc27b9ae4cc29322bb1de",
+  "baseline": "78f7e2ccb1e29238295d4d48ce48ce2e1468dbfd",
   "merge_base": "bccb4b151bae403508da77fbb174efc79dc47c1a",
   "tags": {
     "v0.8.0": "1edcd54b43606d9079bb36650efe3f68707a79ea",
@@ -18,6 +18,10 @@
     "ANCESTRY": 387,
     "UNRESOLVED": 853,
     "PATCH_ID": 2
+  },
+  "semantic_counts": {
+    "PENDING": 1241,
+    "REVIEWED": 1
   },
   "notice": "Exhaustive commit inventory is not completed semantic feature review.",
   "path_fix_chains": {
@@ -31154,6 +31158,7 @@
       ],
       "identical_final_blobs": [
         "internal/infrastructure/chunker/protected_spans_test.go",
+        "internal/infrastructure/docparser/html_table_normalizer.go",
         "internal/infrastructure/docparser/html_table_normalizer_test.go"
       ],
       "tests": [
@@ -43379,6 +43384,7 @@
         "website-docs/06-development/02-database-schema.md"
       ],
       "identical_final_blobs": [
+        "docreader/parser/source_locator.py",
         "docreader/source_wire.py",
         "docreader/tests/test_source_locator.py",
         "frontend/src/components/source-preview/pdfjsLoader.ts",
@@ -48398,6 +48404,7 @@
       ],
       "identical_final_blobs": [
         "docreader/container_entrypoint.py",
+        "docreader/parser/source_locator.py",
         "docreader/tests/generate_source_location_browser_fixtures.py",
         "docreader/tests/test_container_entrypoint.py",
         "docreader/tests/test_source_locator.py",
@@ -52184,7 +52191,9 @@
         "docreader/tests/test_html_parser.py",
         "docreader/tests/test_mhtml_parser.py"
       ],
-      "identical_final_blobs": [],
+      "identical_final_blobs": [
+        "docreader/parser/mhtml_parser.py"
+      ],
       "tests": [
         "docreader/tests/test_html_parser.py",
         "docreader/tests/test_mhtml_parser.py"
@@ -63441,9 +63450,14 @@
       ],
       "local_paths": [
         "docreader/parser/markdown_parser.py",
-        "docreader/parser/mhtml_parser.py"
+        "docreader/parser/mhtml_parser.py",
+        "docreader/tests/test_table_cell_pipes.py"
       ],
-      "identical_final_blobs": [],
+      "identical_final_blobs": [
+        "docreader/parser/markdown_parser.py",
+        "docreader/parser/mhtml_parser.py",
+        "docreader/tests/test_table_cell_pipes.py"
+      ],
       "tests": [
         "docreader/tests/test_table_cell_pipes.py"
       ],
@@ -63934,9 +63948,12 @@
         "internal/infrastructure/docparser/csv_converter_test.go"
       ],
       "local_paths": [
-        "internal/infrastructure/docparser/builtin_converter.go"
+        "internal/infrastructure/docparser/builtin_converter.go",
+        "internal/infrastructure/docparser/csv_converter_test.go"
       ],
-      "identical_final_blobs": [],
+      "identical_final_blobs": [
+        "internal/infrastructure/docparser/csv_converter_test.go"
+      ],
       "tests": [
         "internal/infrastructure/docparser/csv_converter_test.go"
       ],
@@ -69739,7 +69756,8 @@
         "internal/application/service/retriever/keywords_vector_hybrid_indexer_window_test.go"
       ],
       "local_paths": [
-        "internal/application/service/retriever/keywords_vector_hybrid_indexer.go"
+        "internal/application/service/retriever/keywords_vector_hybrid_indexer.go",
+        "internal/application/service/retriever/keywords_vector_hybrid_indexer_window_test.go"
       ],
       "identical_final_blobs": [],
       "tests": [
@@ -70388,9 +70406,12 @@
         "internal/infrastructure/chunker/splitter.go"
       ],
       "local_paths": [
+        "internal/infrastructure/chunker/protected_spans_order_test.go",
         "internal/infrastructure/chunker/splitter.go"
       ],
-      "identical_final_blobs": [],
+      "identical_final_blobs": [
+        "internal/infrastructure/chunker/protected_spans_order_test.go"
+      ],
       "tests": [
         "internal/infrastructure/chunker/protected_spans_order_test.go"
       ],
@@ -70532,9 +70553,12 @@
         "internal/agent/tools/search_knowledge.go",
         "internal/application/service/chat_pipeline/search.go",
         "internal/application/service/knowledgebase_search.go",
+        "internal/application/service/knowledgebase_search_embedding_dimension_test.go",
         "internal/types/interfaces/knowledgebase.go"
       ],
-      "identical_final_blobs": [],
+      "identical_final_blobs": [
+        "internal/application/service/knowledgebase_search_embedding_dimension_test.go"
+      ],
       "tests": [
         "internal/application/service/knowledgebase_search_embedding_dimension_test.go"
       ],
@@ -71624,9 +71648,12 @@
         "internal/infrastructure/docparser/csv_converter_test.go"
       ],
       "local_paths": [
-        "internal/infrastructure/docparser/builtin_converter.go"
+        "internal/infrastructure/docparser/builtin_converter.go",
+        "internal/infrastructure/docparser/csv_converter_test.go"
       ],
-      "identical_final_blobs": [],
+      "identical_final_blobs": [
+        "internal/infrastructure/docparser/csv_converter_test.go"
+      ],
       "tests": [
         "internal/infrastructure/docparser/csv_converter_test.go"
       ],
@@ -72906,9 +72933,13 @@
         "internal/application/service/metric/common_test.go"
       ],
       "local_paths": [
-        "internal/application/service/metric/common.go"
+        "internal/application/service/metric/common.go",
+        "internal/application/service/metric/common_test.go"
       ],
-      "identical_final_blobs": [],
+      "identical_final_blobs": [
+        "internal/application/service/metric/common.go",
+        "internal/application/service/metric/common_test.go"
+      ],
       "tests": [
         "internal/application/service/metric/common_test.go"
       ],
@@ -72984,9 +73015,13 @@
       "local_paths": [
         "internal/application/service/knowledge_process.go",
         "internal/infrastructure/docparser/builtin_converter.go",
+        "internal/infrastructure/docparser/csv_converter.go",
+        "internal/infrastructure/docparser/csv_converter_test.go",
         "website-docs/03-features/03-document-parsing.md"
       ],
-      "identical_final_blobs": [],
+      "identical_final_blobs": [
+        "internal/infrastructure/docparser/csv_converter_test.go"
+      ],
       "tests": [
         "internal/application/service/knowledge_process_span_retry_test.go",
         "internal/application/service/temporary_document_csv_limits_test.go",
@@ -73197,9 +73232,13 @@
         "docreader/tests/test_mhtml_root.py"
       ],
       "local_paths": [
-        "docreader/parser/mhtml_parser.py"
+        "docreader/parser/mhtml_parser.py",
+        "docreader/tests/test_mhtml_root.py"
       ],
-      "identical_final_blobs": [],
+      "identical_final_blobs": [
+        "docreader/parser/mhtml_parser.py",
+        "docreader/tests/test_mhtml_root.py"
+      ],
       "tests": [
         "docreader/tests/test_mhtml_root.py"
       ],
@@ -73230,9 +73269,13 @@
         "docreader/tests/test_markdown_table_fences.py"
       ],
       "local_paths": [
-        "docreader/parser/markdown_parser.py"
+        "docreader/parser/markdown_parser.py",
+        "docreader/tests/test_markdown_table_fences.py"
       ],
-      "identical_final_blobs": [],
+      "identical_final_blobs": [
+        "docreader/parser/markdown_parser.py",
+        "docreader/tests/test_markdown_table_fences.py"
+      ],
       "tests": [
         "docreader/tests/test_markdown_table_fences.py"
       ],
@@ -73475,7 +73518,9 @@
         "docreader/parser/docx_parser.py",
         "docreader/tests/test_docx_tables.py"
       ],
-      "identical_final_blobs": [],
+      "identical_final_blobs": [
+        "docreader/parser/docx_parser.py"
+      ],
       "tests": [
         "docreader/tests/test_docx_tables.py"
       ],
@@ -73507,9 +73552,13 @@
         "docreader/tests/test_html_table_footer.py"
       ],
       "local_paths": [
-        "docreader/parser/mhtml_parser.py"
+        "docreader/parser/mhtml_parser.py",
+        "docreader/tests/test_html_table_footer.py"
       ],
-      "identical_final_blobs": [],
+      "identical_final_blobs": [
+        "docreader/parser/mhtml_parser.py",
+        "docreader/tests/test_html_table_footer.py"
+      ],
       "tests": [
         "docreader/tests/test_html_table_footer.py"
       ],
@@ -76461,7 +76510,10 @@
         "internal/application/service/metric/map.go",
         "internal/application/service/metric/map_test.go"
       ],
-      "identical_final_blobs": [],
+      "identical_final_blobs": [
+        "internal/application/service/metric/map.go",
+        "internal/application/service/metric/map_test.go"
+      ],
       "tests": [
         "internal/application/service/metric/map_test.go"
       ],
@@ -77217,9 +77269,13 @@
         "internal/application/service/metric/bleu_test.go"
       ],
       "local_paths": [
-        "internal/application/service/metric/bleu.go"
+        "internal/application/service/metric/bleu.go",
+        "internal/application/service/metric/bleu_test.go"
       ],
-      "identical_final_blobs": [],
+      "identical_final_blobs": [
+        "internal/application/service/metric/bleu.go",
+        "internal/application/service/metric/bleu_test.go"
+      ],
       "tests": [
         "internal/application/service/metric/bleu_test.go"
       ],
@@ -77246,9 +77302,13 @@
         "internal/application/service/metric/ndcg_test.go"
       ],
       "local_paths": [
-        "internal/application/service/metric/ndcg.go"
+        "internal/application/service/metric/ndcg.go",
+        "internal/application/service/metric/ndcg_test.go"
       ],
-      "identical_final_blobs": [],
+      "identical_final_blobs": [
+        "internal/application/service/metric/ndcg.go",
+        "internal/application/service/metric/ndcg_test.go"
+      ],
       "tests": [
         "internal/application/service/metric/ndcg_test.go"
       ],
@@ -78744,8 +78804,8 @@
       "patch_id": "26d98735a8a620b1933e0f9386b4577a8005c05e",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "decision": "PARTIAL",
+      "semantic_review": "REVIEWED",
       "paths": [
         "internal/application/repository/wiki_page.go",
         "internal/application/repository/wiki_page_links.go",
@@ -78766,15 +78826,40 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
+      "dependency_review": "Preserve local ReadETag/ReadBodyETag and BeginWikiMCPGeneration proof/seal. Do not copy upstream direct SQL writes or broaden repository interface. Compared complete six-file upstream commit and final v0.9.1.",
+      "risk": "RebuildLinks remains incomplete; metadata snapshots and source mutation sealing must not be bypassed. No migration, queue reset, model calls or content rebuild.",
       "validation": "NOT_RUN",
       "same_path_chain": [
         "internal/application/repository/wiki_page.go",
         "internal/application/service/wiki_page.go",
         "internal/application/service/wiki_page_backlinks_test.go",
         "internal/types/interfaces/wiki_page.go"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "PARTIAL",
+        "reviewed_local_sha": "78f7e2ccb1e29238295d4d48ce48ce2e1468dbfd",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "local_blobs": {
+          "internal/application/service/wiki_page.go": "639f782321c6b969485efe7d9baaa3e01c6a1c30",
+          "internal/application/service/wiki_snapshot.go": "f03e4f70b534e46043a7ef48ad590cef007bf43b",
+          "internal/application/repository/wiki_backlinks.go": "bd54e019a96329aedf19fa79f52bb565ae0559b9",
+          "internal/application/repository/wiki_page.go": "8113559786ca8511ffa9a689bd61553393e7fb0c"
+        },
+        "reviewed_upstream_paths": [
+          "internal/application/repository/wiki_page.go",
+          "internal/application/repository/wiki_page_links.go",
+          "internal/application/repository/wiki_page_links_test.go",
+          "internal/application/service/wiki_page.go",
+          "internal/application/service/wiki_page_backlinks_test.go",
+          "internal/types/interfaces/wiki_page.go"
+        ],
+        "evidence_document": "11-wiki-semantic-review.md",
+        "difference": "Atomic proof-sealed UpdateBacklink already exists; retained edges are unnecessarily removed/re-added. Adapt set-difference deletion and idempotent repair. RebuildLinks still needs narrow conflict-aware writes and error reporting.",
+        "dependency_review": "Preserve local ReadETag/ReadBodyETag and BeginWikiMCPGeneration proof/seal. Do not copy upstream direct SQL writes or broaden repository interface. Compared complete six-file upstream commit and final v0.9.1.",
+        "risk": "RebuildLinks remains incomplete; metadata snapshots and source mutation sealing must not be bypassed. No migration, queue reset, model calls or content rebuild.",
+        "validation": "NOT_RUN"
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "8bb2a368062c6cfa41c8c6fa0ddaddfcc6296751",
@@ -80457,9 +80542,13 @@
         "docreader/tests/test_source_combining_marks.py"
       ],
       "local_paths": [
-        "docreader/parser/source_locator.py"
+        "docreader/parser/source_locator.py",
+        "docreader/tests/test_source_combining_marks.py"
       ],
-      "identical_final_blobs": [],
+      "identical_final_blobs": [
+        "docreader/parser/source_locator.py",
+        "docreader/tests/test_source_combining_marks.py"
+      ],
       "tests": [
         "docreader/tests/test_source_combining_marks.py"
       ],
@@ -80493,7 +80582,9 @@
         "docreader/parser/docx_parser.py",
         "docreader/tests/test_docx_tables.py"
       ],
-      "identical_final_blobs": [],
+      "identical_final_blobs": [
+        "docreader/parser/docx_parser.py"
+      ],
       "tests": [
         "docreader/tests/test_docx_tables.py"
       ],
@@ -80525,9 +80616,13 @@
         "docreader/tests/test_mhtml_charset.py"
       ],
       "local_paths": [
-        "docreader/parser/mhtml_parser.py"
+        "docreader/parser/mhtml_parser.py",
+        "docreader/tests/test_mhtml_charset.py"
       ],
-      "identical_final_blobs": [],
+      "identical_final_blobs": [
+        "docreader/parser/mhtml_parser.py",
+        "docreader/tests/test_mhtml_charset.py"
+      ],
       "tests": [
         "docreader/tests/test_mhtml_charset.py"
       ],
@@ -80730,9 +80825,14 @@
       ],
       "local_paths": [
         "internal/application/service/metric/common.go",
-        "internal/application/service/metric/ndcg.go"
+        "internal/application/service/metric/ndcg.go",
+        "internal/application/service/metric/retrieval_duplicates_test.go"
       ],
-      "identical_final_blobs": [],
+      "identical_final_blobs": [
+        "internal/application/service/metric/common.go",
+        "internal/application/service/metric/ndcg.go",
+        "internal/application/service/metric/retrieval_duplicates_test.go"
+      ],
       "tests": [
         "internal/application/service/metric/retrieval_duplicates_test.go"
       ],
@@ -82249,9 +82349,13 @@
         "internal/infrastructure/chunker/patterns.go"
       ],
       "local_paths": [
+        "internal/infrastructure/chunker/heading_hashes_test.go",
         "internal/infrastructure/chunker/patterns.go"
       ],
-      "identical_final_blobs": [],
+      "identical_final_blobs": [
+        "internal/infrastructure/chunker/heading_hashes_test.go",
+        "internal/infrastructure/chunker/patterns.go"
+      ],
       "tests": [
         "internal/infrastructure/chunker/heading_hashes_test.go"
       ],
@@ -82280,9 +82384,13 @@
         "internal/infrastructure/docparser/html_table_normalizer_text_test.go"
       ],
       "local_paths": [
-        "internal/infrastructure/docparser/html_table_normalizer.go"
+        "internal/infrastructure/docparser/html_table_normalizer.go",
+        "internal/infrastructure/docparser/html_table_normalizer_text_test.go"
       ],
-      "identical_final_blobs": [],
+      "identical_final_blobs": [
+        "internal/infrastructure/docparser/html_table_normalizer.go",
+        "internal/infrastructure/docparser/html_table_normalizer_text_test.go"
+      ],
       "tests": [
         "internal/infrastructure/docparser/html_table_normalizer_text_test.go"
       ],
@@ -82586,9 +82694,13 @@
         "docreader/tests/test_markdown_image_fences.py"
       ],
       "local_paths": [
-        "docreader/parser/markdown_parser.py"
+        "docreader/parser/markdown_parser.py",
+        "docreader/tests/test_markdown_image_fences.py"
       ],
-      "identical_final_blobs": [],
+      "identical_final_blobs": [
+        "docreader/parser/markdown_parser.py",
+        "docreader/tests/test_markdown_image_fences.py"
+      ],
       "tests": [
         "docreader/tests/test_markdown_image_fences.py"
       ],
@@ -82851,9 +82963,13 @@
         "internal/application/service/metric/common_test.go"
       ],
       "local_paths": [
-        "internal/application/service/metric/common.go"
+        "internal/application/service/metric/common.go",
+        "internal/application/service/metric/common_test.go"
       ],
-      "identical_final_blobs": [],
+      "identical_final_blobs": [
+        "internal/application/service/metric/common.go",
+        "internal/application/service/metric/common_test.go"
+      ],
       "tests": [
         "internal/application/service/metric/common_test.go"
       ],
@@ -86120,7 +86236,9 @@
         "docreader/parser/docx_parser.py",
         "docreader/tests/test_docx_tables.py"
       ],
-      "identical_final_blobs": [],
+      "identical_final_blobs": [
+        "docreader/parser/docx_parser.py"
+      ],
       "tests": [
         "docreader/tests/test_docx_tables.py"
       ],
@@ -86187,9 +86305,13 @@
       ],
       "local_paths": [
         "docreader/parser/markdown_parser.py",
-        "docreader/tests/test_endecode.py"
+        "docreader/tests/test_endecode.py",
+        "docreader/tests/test_markdown_image_titles.py"
       ],
-      "identical_final_blobs": [],
+      "identical_final_blobs": [
+        "docreader/parser/markdown_parser.py",
+        "docreader/tests/test_markdown_image_titles.py"
+      ],
       "tests": [
         "docreader/tests/test_endecode.py",
         "docreader/tests/test_markdown_image_titles.py"
@@ -86957,9 +87079,13 @@
         "docreader/tests/test_mhtml_implicit_root.py"
       ],
       "local_paths": [
-        "docreader/parser/mhtml_parser.py"
+        "docreader/parser/mhtml_parser.py",
+        "docreader/tests/test_mhtml_implicit_root.py"
       ],
-      "identical_final_blobs": [],
+      "identical_final_blobs": [
+        "docreader/parser/mhtml_parser.py",
+        "docreader/tests/test_mhtml_implicit_root.py"
+      ],
       "tests": [
         "docreader/tests/test_mhtml_implicit_root.py"
       ],
@@ -88403,9 +88529,13 @@
         "docreader/tests/test_markdown_inline_images.py"
       ],
       "local_paths": [
-        "docreader/parser/markdown_parser.py"
+        "docreader/parser/markdown_parser.py",
+        "docreader/tests/test_markdown_inline_images.py"
       ],
-      "identical_final_blobs": [],
+      "identical_final_blobs": [
+        "docreader/parser/markdown_parser.py",
+        "docreader/tests/test_markdown_inline_images.py"
+      ],
       "tests": [
         "docreader/tests/test_markdown_inline_images.py"
       ],

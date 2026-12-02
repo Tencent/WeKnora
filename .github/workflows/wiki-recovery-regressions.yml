@@ -80,7 +80,7 @@ jobs:
           REQUIRE_SYNC_EXECUTION_POSTGRES: "1"
         run: >-
           go test -race -count=1 -timeout=15m ./internal/application/service
-          -run '^(TestWikiHistoryPostgres|TestWikiClaimAsynqShutdownPostgres|TestWikiSearchFindsLiteralMatchBeyondCandidateWindowPostgres|TestWikiPreservingIdenticalPendingDeliveriesPostgres|TestWikiReadSelectedProofSessionPostgres|TestWikiCandidateFanoutPostgres|TestWikiPreservingFinishTimezonePostgres|TestWikiNoWikiTerminalPostgres|TestAgentSharedWikiPostgres)$'
+          -run '^(TestWikiIncrementalBacklinksPostgres|TestWikiHistoryPostgres|TestWikiClaimAsynqShutdownPostgres|TestWikiSearchFindsLiteralMatchBeyondCandidateWindowPostgres|TestWikiPreservingIdenticalPendingDeliveriesPostgres|TestWikiReadSelectedProofSessionPostgres|TestWikiCandidateFanoutPostgres|TestWikiPreservingFinishTimezonePostgres|TestWikiNoWikiTerminalPostgres|TestAgentSharedWikiPostgres)$'
       - name: Retain native Wiki scope, routing and partial-result regressions
         run: go test -race -count=1 -timeout=3m ./internal/agent/tools -run 'TestWikiSearch|TestWikiRead'
       - name: Build operator regeneration command
