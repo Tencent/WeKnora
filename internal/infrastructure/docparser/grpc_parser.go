@@ -85,6 +85,8 @@ func (p *GRPCDocumentReader) dial(addr string) (*grpc.ClientConn, error) {
 	return conn, nil
 }
 
+// Reconnect dials and probes addr before atomically replacing the active gRPC
+// connection, keeping the existing connection intact if probing fails.
 func (p *GRPCDocumentReader) Reconnect(addr string) error {
 	addr = strings.TrimSpace(addr)
 	if addr == "" {
