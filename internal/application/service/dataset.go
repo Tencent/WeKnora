@@ -69,11 +69,7 @@ func (d *DatasetService) GetDatasetByID(ctx context.Context, datasetID string) (
 	return qaPairs, nil
 }
 
-// DefaultDataset loads and initializes the default dataset from parquet files
-func DefaultDataset() (dataset, error) {
-	return loadDefaultDataset("./dataset/samples")
-}
-
+// loadDefaultDataset loads the legacy format without panicking on file errors.
 func loadDefaultDataset(datasetDir string) (dataset, error) {
 	queries, err := loadParquet[TextInfo](fmt.Sprintf("%s/queries.parquet", datasetDir))
 	if err != nil {
