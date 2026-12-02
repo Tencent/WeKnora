@@ -21,3 +21,14 @@ func TestDingtalkOnlySupportsStream(t *testing.T) {
 	channel.Mode = "webhook"
 	require.NoError(t, validateChannelTransport(channel))
 }
+
+func TestZulipOnlySupportsWebhook(t *testing.T) {
+	channel := &IMChannel{Platform: "zulip"}
+	require.NoError(t, validateChannelTransport(channel))
+	channel.Mode = "webhook"
+	require.NoError(t, validateChannelTransport(channel))
+	channel.Mode = "websocket"
+	require.Error(t, validateChannelTransport(channel))
+	channel.Mode = "longpoll"
+	require.Error(t, validateChannelTransport(channel))
+}
