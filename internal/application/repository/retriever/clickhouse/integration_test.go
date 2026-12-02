@@ -13,6 +13,7 @@ package clickhouse
 import (
 	"context"
 	"fmt"
+	"math"
 	"os"
 	"strings"
 	"sync"
@@ -381,6 +382,271 @@ func TestIntegration_ConcurrentSaveRetrieve(t *testing.T) {
 		t.Fatalf("concurrent op failed: %v", err)
 	}
 	require.Equal(t, 200, countRows(t, repo, "it_embeddings_64 FINAL", ""))
+}
+
+// T-INT-8（S2.5 T4）：删除返回后延迟重写同键——mutation 只作用于已存在
+// parts，后写行不得被误删；FINAL 立即读到新内容（实验 E6c 的回归锁）。
+func TestIntegration_DeleteThenDelayedRewrite(t *testing.T) {
+	repo, cleanup := newIntegrationRepo(t)
+	defer cleanup()
+	ctx := context.Background()
+
+	info := itInfo("late1", "kbA")
+	require.NoError(t, repo.BatchSave(ctx, []*types.IndexInfo{info},
+		itParams(map[string][]float32{"late1": itVector(1)})))
+	require.NoError(t, repo.DeleteByChunkIDList(ctx, []string{"late1"}, itDim, ""))
+	require.Equal(t, 0, countRows(t, repo, "it_embeddings_64", "source_id = 'late1'"))
+
+	// 删除成功返回之后再写入同键（模拟上层"删除→重处理"流水线的延迟写）。
+	time.Sleep(50 * time.Millisecond)
+	info2 := itInfo("late1", "kbA")
+	info2.Content = "rewritten body"
+	require.NoError(t, repo.BatchSave(ctx, []*types.IndexInfo{info2},
+		itParams(map[string][]float32{"late1": itVector(2)})))
+
+	require.Equal(t, 1, countRows(t, repo, "it_embeddings_64 FINAL", "source_id = 'late1'"),
+		"row written after delete must survive the earlier mutation")
+	results, err := repo.VectorRetrieve(ctx, types.RetrieveParams{
+		Embedding: itVector(2), TopK: 1, RetrieverType: types.VectorRetrieverType,
+	})
+	require.NoError(t, err)
+	require.Len(t, results[0].Results, 1)
+	assert.Equal(t, "late1", results[0].Results[0].SourceID)
+	assert.Equal(t, "rewritten body", results[0].Results[0].Content)
+}
+
+// T-INT-9（S2.5 T4）：写入超时/取消 → 无部分行残留；换新 context 重试成功。
+func TestIntegration_CancelledWriteRetry(t *testing.T) {
+	repo, cleanup := newIntegrationRepo(t)
+	defer cleanup()
+	ctx := context.Background()
+
+	// 先建表（否则取消的写入连表都未创建，无法断言"零残留"）。
+	require.NoError(t, repo.BatchSave(ctx, []*types.IndexInfo{itInfo("sentinel", "kbA")},
+		itParams(map[string][]float32{"sentinel": itVector(0)})))
+
+	infos := make([]*types.IndexInfo, 10)
+	vecs := map[string][]float32{}
+	for i := range infos {
+		id := fmt.Sprintf("to%02d", i)
+		infos[i] = itInfo(id, "kbA")
+		vecs[id] = itVector(3000 + i)
+	}
+
+	deadCtx, cancel := context.WithCancel(ctx)
+	cancel()
+	err := repo.BatchSave(deadCtx, infos, itParams(vecs))
+	require.Error(t, err, "cancelled context must fail the write")
+	require.Equal(t, 0, countRows(t, repo, "it_embeddings_64", "chunk_id LIKE 'to%'"),
+		"failed write must not leave partial rows")
+
+	// 上层重试语义：同一批换新 context 重放，成功且无重复。
+	require.NoError(t, repo.BatchSave(ctx, infos, itParams(vecs)))
+	require.Equal(t, 10, countRows(t, repo, "it_embeddings_64 FINAL", "chunk_id LIKE 'to%'"))
+}
+
+// T-INT-10（S2.5 T4）：跨维度部分失败 + 整批重试补偿。
+// 预置一张坏 schema 的 32 维表使该维度组写入失败；64 维组可能先成功
+//（map 遍历序不确定）。契约：BatchSave 返回错误后，上层整批重试必须
+// 安全（RMT 同键去重），最终每个键恰好一行。
+func TestIntegration_PartialFailureCompensation(t *testing.T) {
+	repo, cleanup := newIntegrationRepo(t)
+	defer cleanup()
+	ctx := context.Background()
+
+	// 坏表：缺列，INSERT 全列列表必然失败；ensureTable 的 IF NOT EXISTS 不会修复它。
+	require.NoError(t, repo.conn.Exec(ctx,
+		"CREATE TABLE it_embeddings_32 (source_id String) ENGINE = MergeTree ORDER BY source_id"))
+
+	v32 := make([]float32, 32)
+	copy(v32, itVector(2))
+	infos := []*types.IndexInfo{itInfo("pf64", "kbA"), itInfo("pf32", "kbA")}
+	vecs := map[string][]float32{"pf64": itVector(1), "pf32": v32}
+
+	err := repo.BatchSave(ctx, infos, itParams(vecs))
+	require.Error(t, err, "broken dim-32 table must fail the batch")
+	assert.Contains(t, err.Error(), "dim=32")
+
+	// 修复环境后整批重试（上层补偿路径）。
+	require.NoError(t, repo.conn.Exec(ctx, "DROP TABLE it_embeddings_32"))
+	repo.initializedTables.Delete(32)
+	require.NoError(t, repo.BatchSave(ctx, infos, itParams(vecs)))
+
+	require.Equal(t, 1, countRows(t, repo, "it_embeddings_64 FINAL", "source_id = 'pf64'"),
+		"retry after partial success must not duplicate the already-written group")
+	require.Equal(t, 1, countRows(t, repo, "it_embeddings_32 FINAL", "source_id = 'pf32'"))
+
+	// 校验失败（NaN）发生在任何写入之前：整批拒绝，零残留。
+	bad := itVector(3)
+	bad[0] = float32(math.NaN())
+	err = repo.BatchSave(ctx, []*types.IndexInfo{itInfo("ok1", "kbA"), itInfo("nan1", "kbA")},
+		itParams(map[string][]float32{"ok1": itVector(4), "nan1": bad}))
+	require.Error(t, err)
+	require.Equal(t, 0, countRows(t, repo, "it_embeddings_64", "source_id IN ('ok1','nan1')"),
+		"validation failure must reject the whole batch before any insert")
+}
+
+// T-INT-11（S2.5 T4）：多租户共享同一 ClickHouse 库——不同 CollectionPrefix
+// 的仓储实例互不可见，同 chunk ID 不串数据。
+func TestIntegration_TenantPrefixIsolation(t *testing.T) {
+	repo, cleanup := newIntegrationRepo(t)
+	defer cleanup()
+	ctx := context.Background()
+
+	repoB := NewClickhouseRetrieveEngineRepository(repo.conn, repo.database,
+		&types.IndexConfig{CollectionPrefix: "it_tenantb"}).(*clickhouseRepository)
+	defer func() {
+		_ = repo.conn.Exec(context.Background(), "DROP TABLE IF EXISTS it_tenantb_64")
+	}()
+
+	infoA := itInfo("shared-id", "kbA")
+	infoA.Content = "tenant A secret"
+	require.NoError(t, repo.BatchSave(ctx, []*types.IndexInfo{infoA},
+		itParams(map[string][]float32{"shared-id": itVector(1)})))
+
+	infoB := itInfo("shared-id", "kbA")
+	infoB.Content = "tenant B secret"
+	require.NoError(t, repoB.BatchSave(ctx, []*types.IndexInfo{infoB},
+		itParams(map[string][]float32{"shared-id": itVector(2)})))
+
+	rA, err := repo.VectorRetrieve(ctx, types.RetrieveParams{
+		Embedding: itVector(1), TopK: 10, RetrieverType: types.VectorRetrieverType,
+	})
+	require.NoError(t, err)
+	require.Len(t, rA[0].Results, 1)
+	assert.Equal(t, "tenant A secret", rA[0].Results[0].Content)
+
+	rB, err := repoB.VectorRetrieve(ctx, types.RetrieveParams{
+		Embedding: itVector(2), TopK: 10, RetrieverType: types.VectorRetrieverType,
+	})
+	require.NoError(t, err)
+	require.Len(t, rB[0].Results, 1)
+	assert.Equal(t, "tenant B secret", rB[0].Results[0].Content)
+
+	// 租户 A 删除同 ID 不影响租户 B。
+	require.NoError(t, repo.DeleteByChunkIDList(ctx, []string{"shared-id"}, itDim, ""))
+	require.Equal(t, 1, countRows(t, repo, "it_tenantb_64 FINAL", "source_id = 'shared-id'"))
+}
+
+// T-INT-12（S2.5 T4）：同键并发重复写——FINAL 恰好一行，内容为并发写入
+// 版本之一（_version 最大者胜）；并发禁用×写入不产生错误，收敛后同步
+// 禁用立即生效（mutation 只覆盖已存在 parts，最终状态由上层重放保证）。
+func TestIntegration_ConcurrentSameKeyAndDisable(t *testing.T) {
+	repo, cleanup := newIntegrationRepo(t)
+	defer cleanup()
+	ctx := context.Background()
+
+	// 8 个 goroutine 并发写同一业务键，不同内容/向量。
+	var wg sync.WaitGroup
+	errCh := make(chan error, 16)
+	contents := make([]string, 8)
+	for w := 0; w < 8; w++ {
+		contents[w] = fmt.Sprintf("racer-%d", w)
+		wg.Add(1)
+		go func(w int) {
+			defer wg.Done()
+			info := itInfo("race1", "kbA")
+			info.Content = contents[w]
+			if err := repo.BatchSave(ctx, []*types.IndexInfo{info},
+				itParams(map[string][]float32{"race1": itVector(w)})); err != nil {
+				errCh <- err
+			}
+		}(w)
+	}
+	wg.Wait()
+	close(errCh)
+	for err := range errCh {
+		t.Fatalf("concurrent same-key save failed: %v", err)
+	}
+	require.Equal(t, 1, countRows(t, repo, "it_embeddings_64 FINAL", "source_id = 'race1'"))
+	var content string
+	require.NoError(t, repo.conn.QueryRow(ctx,
+		"SELECT content FROM it_embeddings_64 FINAL WHERE source_id = 'race1'").Scan(&content))
+	assert.Contains(t, contents, content, "winning row must be one of the written versions")
+
+	// 并发：新行写入 × 对固定 ID 集反复禁用。
+	errCh2 := make(chan error, 16)
+	for w := 0; w < 4; w++ {
+		wg.Add(1)
+		go func(w int) {
+			defer wg.Done()
+			infos := make([]*types.IndexInfo, 10)
+			vecs := map[string][]float32{}
+			for i := range infos {
+				id := fmt.Sprintf("cd%d-%02d", w, i)
+				infos[i] = itInfo(id, "kbA")
+				vecs[id] = itVector(4000 + w*10 + i)
+			}
+			if err := repo.BatchSave(ctx, infos, itParams(vecs)); err != nil {
+				errCh2 <- err
+			}
+		}(w)
+	}
+	for d := 0; d < 2; d++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for round := 0; round < 3; round++ {
+				if err := repo.BatchUpdateChunkEnabledStatus(ctx,
+					map[string]bool{"cd0-00": false, "cd0-01": false}); err != nil {
+					errCh2 <- err
+					return
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	close(errCh2)
+	for err := range errCh2 {
+		t.Fatalf("concurrent disable/save failed: %v", err)
+	}
+	require.Equal(t, 40, countRows(t, repo, "it_embeddings_64 FINAL", "chunk_id LIKE 'cd%'"),
+		"disable mutations must not delete rows")
+
+	// 收敛后上层重放禁用：同步返回即不可检索。
+	require.NoError(t, repo.BatchUpdateChunkEnabledStatus(ctx,
+		map[string]bool{"cd0-00": false, "cd0-01": false}))
+	results, err := repo.VectorRetrieve(ctx, types.RetrieveParams{
+		Embedding: itVector(4000), TopK: 50, KnowledgeBaseIDs: []string{"kbA"},
+		RetrieverType: types.VectorRetrieverType,
+	})
+	require.NoError(t, err)
+	for _, r := range results[0].Results {
+		assert.NotContains(t, []string{"cd0-00", "cd0-01"}, r.ChunkID)
+	}
+}
+
+// T-INT-13（S2.5 T4）：按 knowledge_id / source_id 删除的同步可见性
+//（T-INT-4 只覆盖了 chunk_id 路径）。
+func TestIntegration_DeleteByKnowledgeAndSourceID(t *testing.T) {
+	repo, cleanup := newIntegrationRepo(t)
+	defer cleanup()
+	ctx := context.Background()
+
+	infos := make([]*types.IndexInfo, 30)
+	vecs := map[string][]float32{}
+	for i := range infos {
+		id := fmt.Sprintf("dk%02d", i)
+		kb := "kbA"
+		if i >= 20 {
+			kb = "kbB" // knowledge_id = k-kbB
+		}
+		infos[i] = itInfo(id, kb)
+		vecs[id] = itVector(5000 + i)
+	}
+	require.NoError(t, repo.BatchSave(ctx, infos, itParams(vecs)))
+
+	require.NoError(t, repo.DeleteByKnowledgeIDList(ctx, []string{"k-kbA"}, itDim, ""))
+	require.Equal(t, 0, countRows(t, repo, "it_embeddings_64", "knowledge_id = 'k-kbA'"))
+	require.Equal(t, 10, countRows(t, repo, "it_embeddings_64", "knowledge_id = 'k-kbB'"),
+		"delete by knowledge_id must not touch other knowledge")
+
+	require.NoError(t, repo.DeleteBySourceIDList(ctx, []string{"dk20", "dk21"}, itDim, ""))
+	require.Equal(t, 8, countRows(t, repo, "it_embeddings_64", ""))
+
+	// 空列表 / 不存在的表：no-op 不报错。
+	require.NoError(t, repo.DeleteBySourceIDList(ctx, nil, itDim, ""))
+	require.NoError(t, repo.DeleteByChunkIDList(ctx, []string{"nope"}, 32, ""))
 }
 
 // 连接失败路径：错误可读、不 panic。
