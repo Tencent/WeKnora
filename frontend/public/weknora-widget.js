@@ -34,6 +34,7 @@
   var DEFAULT_TITLE = 'AI Assistant';
   var DEFAULT_WIDTH = 400;
   var DEFAULT_HEIGHT = 600;
+  var REFRESH_RETRY_DELAY_MS = 15000;
 
   var instance = null;
   var listeners = {};
@@ -93,11 +94,23 @@
       var ttl = Number(expiresInSec) > 0 ? Number(expiresInSec) : 1800;
       // Refresh at ~80% of the lifetime, never sooner than 30s.
       var delayMs = Math.max(Math.floor(ttl * 0.8), 30) * 1000;
-      refreshTimer = setTimeout(function () {
-        loadToken(true).then(function (tok) {
-          if (tok && !destroyed) sendTokenToIframe(tok);
-        }).catch(function () { /* keep last token; next interaction retries */ });
-      }, delayMs);
+      refreshTimer = setTimeout(function () { renewToken(true); }, delayMs);
+    }
+
+    function renewToken(canRetry) {
+      refreshTimer = null;
+      if (destroyed) return;
+      var renewal = loadToken(true);
+      var epoch = tokenEpoch;
+      renewal.then(function (tok) {
+        if (tok && !destroyed && epoch === tokenEpoch) sendTokenToIframe(tok);
+      }).catch(function (error) {
+        if (!canRetry || destroyed || epoch !== tokenEpoch) return;
+        var transient = error && (error.networkFailure === true || (error.status >= 500 && error.status < 600));
+        if (transient) {
+          refreshTimer = setTimeout(function () { renewToken(false); }, REFRESH_RETRY_DELAY_MS);
+        }
+      });
     }
 
     function fetchToken(epoch) {
@@ -105,9 +118,18 @@
         method: 'GET',
         credentials: 'include',
         headers: { Accept: 'application/json' },
+      }).catch(function (cause) {
+        var error = new Error('token endpoint network request failed');
+        error.networkFailure = true;
+        error.cause = cause;
+        throw error;
       })
         .then(function (res) {
-          if (!res.ok) throw new Error('token endpoint HTTP ' + res.status);
+          if (!res.ok) {
+            var error = new Error('token endpoint HTTP ' + res.status);
+            error.status = res.status;
+            throw error;
+          }
           return res.json();
         })
         .then(function (data) {
