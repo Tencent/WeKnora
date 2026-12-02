@@ -610,14 +610,14 @@ func (h *MCPServiceHandler) UpdateMCPService(c *gin.Context) {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{"service_id": secutils.SanitizeForLog(serviceID)})
 		switch {
 		case stderrors.Is(err, types.ErrMCPServiceBuiltin):
-			c.Error(errors.NewForbiddenError("builtin MCP services cannot be updated"))
+			_ = c.Error(errors.NewForbiddenError("builtin MCP services cannot be updated"))
 		case stderrors.Is(err, types.ErrMCPServiceNotFound):
-			c.Error(errors.NewNotFoundError("MCP service not found"))
+			_ = c.Error(errors.NewNotFoundError("MCP service not found"))
 		default:
 			// Reached only after the typed sentinels, so this is a raw
 			// repository/driver error. Its text must not reach the client;
 			// the full detail is already logged above.
-			c.Error(errors.NewInternalServerError("Failed to update MCP service"))
+			_ = c.Error(errors.NewInternalServerError("Failed to update MCP service"))
 		}
 		return
 	}
@@ -682,14 +682,14 @@ func (h *MCPServiceHandler) DeleteMCPService(c *gin.Context) {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{"service_id": secutils.SanitizeForLog(serviceID)})
 		switch {
 		case stderrors.Is(err, types.ErrMCPServiceBuiltin):
-			c.Error(errors.NewForbiddenError("builtin MCP services cannot be deleted"))
+			_ = c.Error(errors.NewForbiddenError("builtin MCP services cannot be deleted"))
 		case stderrors.Is(err, types.ErrMCPServiceNotFound):
-			c.Error(errors.NewNotFoundError("MCP service not found"))
+			_ = c.Error(errors.NewNotFoundError("MCP service not found"))
 		default:
 			// Reached only after the typed sentinels, so this is a raw
 			// repository/driver error. Its text must not reach the client;
 			// the full detail is already logged above.
-			c.Error(errors.NewInternalServerError("Failed to delete MCP service"))
+			_ = c.Error(errors.NewInternalServerError("Failed to delete MCP service"))
 		}
 		return
 	}
@@ -782,10 +782,10 @@ func (h *MCPServiceHandler) GetMCPServiceTools(c *gin.Context) {
 			return
 		}
 		if message, _ := mcpsecurity.ConnectionAuthFailure(err); message != "" {
-			c.Error(errors.NewBadRequestError(message))
+			_ = c.Error(errors.NewBadRequestError(message))
 			return
 		}
-		c.Error(errors.NewInternalServerError("Failed to get MCP service tools"))
+		_ = c.Error(errors.NewInternalServerError("Failed to get MCP service tools"))
 		return
 	}
 
