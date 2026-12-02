@@ -38,20 +38,55 @@ func RegisterChunkRoutes(r *gin.RouterGroup, handler *handler.ChunkHandler, g *r
 		chunkRead.GET("/by-id/:id", g.Viewer(), g.KBAccessReadFromChunkIDParam("id"), handler.GetChunkByIDOnly)
 		chunkRead.GET("/:knowledge_id/:id/revisions", g.Viewer(), g.KBAccessReadFromKnowledgeIDParam("knowledge_id"), handler.ListChunkRevisions)
 		// 删除分块 — KB owner OR Admin+，且对父 KB 有 write 权限
-		chunks.DELETE("/:knowledge_id/:id", g.OwnedChunkKBOrContributor(), g.KBAccessWriteFromKnowledgeIDParam("knowledge_id"), handler.DeleteChunk)
+		chunks.DELETE(
+			"/:knowledge_id/:id",
+			g.OwnedChunkKBOrContributor(),
+			g.KBAccessWriteFromKnowledgeIDParam("knowledge_id"),
+			handler.DeleteChunk,
+		)
 		// 删除知识下的所有分块 — KB owner OR Admin+，且对父 KB 有 write 权限
-		chunks.DELETE("/:knowledge_id", g.OwnedChunkKBOrContributor(), g.KBAccessWriteFromKnowledgeIDParam("knowledge_id"), handler.DeleteChunksByKnowledgeID)
+		chunks.DELETE(
+			"/:knowledge_id",
+			g.OwnedChunkKBOrContributor(),
+			g.KBAccessWriteFromKnowledgeIDParam("knowledge_id"),
+			handler.DeleteChunksByKnowledgeID,
+		)
 		// 更新分块信息 — KB owner OR Admin+，且对父 KB 有 write 权限
-		chunks.PUT("/:knowledge_id/:id", g.OwnedChunkKBOrContributor(), g.KBAccessWriteFromKnowledgeIDParam("knowledge_id"), handler.UpdateChunk)
-		chunks.POST("/:knowledge_id/:id/revert", g.OwnedChunkKBOrContributor(), g.KBAccessWriteFromKnowledgeIDParam("knowledge_id"), handler.RevertChunk)
+		chunks.PUT(
+			"/:knowledge_id/:id",
+			g.OwnedChunkKBOrContributor(),
+			g.KBAccessWriteFromKnowledgeIDParam("knowledge_id"),
+			handler.UpdateChunk,
+		)
+		chunks.POST(
+			"/:knowledge_id/:id/revert",
+			g.OwnedChunkKBOrContributor(),
+			g.KBAccessWriteFromKnowledgeIDParam("knowledge_id"),
+			handler.RevertChunk,
+		)
 		// 删除单个生成的问题（通过分块 id） — 与其它 chunk mutation 一致：
 		// KB owner OR Admin+。早期这里因为链路 (chunk_id -> knowledge_id ->
 		// kb -> creator_id) 还没接通，被临时降级成 Contributor，导致一个
 		// 「能编辑所有 chunk 的同样规则在这条路由上反而更宽松」的不一致。
 		// 现在通过 KBCreatorLookupFromChunkIDParam 把那一跳补上，统一矩阵。
-		chunks.DELETE("/by-id/:id/questions", g.OwnedChunkKBOrContributorFromChunkID(), g.KBAccessWriteFromChunkIDParam("id"), handler.DeleteGeneratedQuestion)
-		chunks.PUT("/by-id/:id/questions", g.OwnedChunkKBOrContributorFromChunkID(), g.KBAccessWriteFromChunkIDParam("id"), handler.UpsertGeneratedQuestion)
-		chunks.POST("/by-id/:id/questions/regenerate", g.OwnedChunkKBOrContributorFromChunkID(), g.KBAccessWriteFromChunkIDParam("id"), handler.RegenerateGeneratedQuestions)
+		chunks.DELETE(
+			"/by-id/:id/questions",
+			g.OwnedChunkKBOrContributorFromChunkID(),
+			g.KBAccessWriteFromChunkIDParam("id"),
+			handler.DeleteGeneratedQuestion,
+		)
+		chunks.PUT(
+			"/by-id/:id/questions",
+			g.OwnedChunkKBOrContributorFromChunkID(),
+			g.KBAccessWriteFromChunkIDParam("id"),
+			handler.UpsertGeneratedQuestion,
+		)
+		chunks.POST(
+			"/by-id/:id/questions/regenerate",
+			g.OwnedChunkKBOrContributorFromChunkID(),
+			g.KBAccessWriteFromChunkIDParam("id"),
+			handler.RegenerateGeneratedQuestions,
+		)
 	}
 }
 
@@ -140,12 +175,42 @@ func RegisterKnowledgeRoutes(r *gin.RouterGroup, handler *handler.KnowledgeHandl
 		kRead.GET("/:id", g.Viewer(), g.KBAccessReadFromKnowledgeIDParam("id"), handler.GetKnowledge)
 		kRead.GET("/:id/stages", g.Viewer(), g.KBAccessReadFromKnowledgeIDParam("id"), handler.GetKnowledgeSpans)
 		kRead.GET("/:id/spans", g.Viewer(), g.KBAccessReadFromKnowledgeIDParam("id"), handler.GetKnowledgeSpans)
-		k.DELETE("/:id", g.OwnedKnowledgeKBOrContributor(), g.KBAccessWriteFromKnowledgeIDParam("id"), handler.DeleteKnowledge)
-		k.PUT("/:id", g.OwnedKnowledgeKBOrContributor(), g.KBAccessWriteFromKnowledgeIDParam("id"), handler.UpdateKnowledge)
-		k.POST("/:id/regenerate-summary", g.OwnedKnowledgeKBOrContributor(), g.KBAccessWriteFromKnowledgeIDParam("id"), handler.RegenerateKnowledgeSummary)
-		k.PUT("/manual/:id", g.OwnedKnowledgeKBOrContributor(), g.KBAccessWriteFromKnowledgeIDParam("id"), handler.UpdateManualKnowledge)
-		k.POST("/:id/reparse", g.OwnedKnowledgeKBOrContributor(), g.KBAccessWriteFromKnowledgeIDParam("id"), handler.ReparseKnowledge)
-		k.POST("/:id/cancel-parse", g.OwnedKnowledgeKBOrContributor(), g.KBAccessWriteFromKnowledgeIDParam("id"), handler.CancelKnowledgeParse)
+		k.DELETE(
+			"/:id",
+			g.OwnedKnowledgeKBOrContributor(),
+			g.KBAccessWriteFromKnowledgeIDParam("id"),
+			handler.DeleteKnowledge,
+		)
+		k.PUT(
+			"/:id",
+			g.OwnedKnowledgeKBOrContributor(),
+			g.KBAccessWriteFromKnowledgeIDParam("id"),
+			handler.UpdateKnowledge,
+		)
+		k.POST(
+			"/:id/regenerate-summary",
+			g.OwnedKnowledgeKBOrContributor(),
+			g.KBAccessWriteFromKnowledgeIDParam("id"),
+			handler.RegenerateKnowledgeSummary,
+		)
+		k.PUT(
+			"/manual/:id",
+			g.OwnedKnowledgeKBOrContributor(),
+			g.KBAccessWriteFromKnowledgeIDParam("id"),
+			handler.UpdateManualKnowledge,
+		)
+		k.POST(
+			"/:id/reparse",
+			g.OwnedKnowledgeKBOrContributor(),
+			g.KBAccessWriteFromKnowledgeIDParam("id"),
+			handler.ReparseKnowledge,
+		)
+		k.POST(
+			"/:id/cancel-parse",
+			g.OwnedKnowledgeKBOrContributor(),
+			g.KBAccessWriteFromKnowledgeIDParam("id"),
+			handler.CancelKnowledgeParse,
+		)
 		// Downloading exposes the original source file, so it has a stricter
 		// boundary than viewing parsed content or previewing it: tenant Viewers
 		// cannot download from their own workspace, and org-shared Viewer access
@@ -154,7 +219,12 @@ func RegisterKnowledgeRoutes(r *gin.RouterGroup, handler *handler.KnowledgeHandl
 		// machine-principal authorization to the API-key gate.
 		kRead.GET("/:id/download", g.Contributor(), g.KBAccessWriteFromKnowledgeIDParam("id"), handler.DownloadKnowledgeFile)
 		kRead.GET("/:id/preview", g.Viewer(), g.KBAccessReadFromKnowledgeIDParam("id"), handler.PreviewKnowledgeFile)
-		k.PUT("/image/:id/:chunk_id", g.OwnedKnowledgeKBOrContributor(), g.KBAccessWriteFromKnowledgeIDParam("id"), handler.UpdateImageInfo)
+		k.PUT(
+			"/image/:id/:chunk_id",
+			g.OwnedKnowledgeKBOrContributor(),
+			g.KBAccessWriteFromKnowledgeIDParam("id"),
+			handler.UpdateImageInfo,
+		)
 		kRead.GET("/search", g.Viewer(), handler.SearchKnowledge)
 		kRead.GET("/move/progress/:task_id", g.Viewer(), handler.GetKnowledgeMoveProgress)
 		// Batch / cross-KB content writes: JWT Contributor+, or an API key
@@ -196,7 +266,12 @@ func RegisterFAQRoutes(r *gin.RouterGroup, handler *handler.FAQHandler, g *rbacG
 		faq.PATCH("/entries", g.OwnedKBOrContributor(), g.KBAccessWrite("id"), handler.PatchEntriesBatch)
 		faq.POST("/entry", g.OwnedKBOrContributor(), g.KBAccessWrite("id"), handler.CreateEntry)
 		faq.PUT("/entries/:entry_id", g.OwnedKBOrContributor(), g.KBAccessWrite("id"), handler.UpdateEntry)
-		faq.POST("/entries/:entry_id/similar-questions", g.OwnedKBOrContributor(), g.KBAccessWrite("id"), handler.AddSimilarQuestions)
+		faq.POST(
+			"/entries/:entry_id/similar-questions",
+			g.OwnedKBOrContributor(),
+			g.KBAccessWrite("id"),
+			handler.AddSimilarQuestions,
+		)
 		// Unified batch update API - supports is_enabled, is_recommended, tag_id
 		faq.PUT("/entries/fields", g.OwnedKBOrContributor(), g.KBAccessWrite("id"), handler.UpdateEntryFieldsBatch)
 		faq.PUT("/entries/tags", g.OwnedKBOrContributor(), g.KBAccessWrite("id"), handler.UpdateEntryTagBatch)
@@ -205,7 +280,12 @@ func RegisterFAQRoutes(r *gin.RouterGroup, handler *handler.FAQHandler, g *rbacG
 		// even though POST is otherwise an unsafe method.
 		faqRead.POST("/search", g.Viewer(), g.KBAccessRead("id"), handler.SearchFAQ)
 		// FAQ import result display status
-		faq.PUT("/import/last-result/display", g.OwnedKBOrContributor(), g.KBAccessWrite("id"), handler.UpdateLastImportResultDisplayStatus)
+		faq.PUT(
+			"/import/last-result/display",
+			g.OwnedKBOrContributor(),
+			g.KBAccessWrite("id"),
+			handler.UpdateLastImportResultDisplayStatus,
+		)
 	}
 	// FAQ import progress route (outside of knowledge-base scope) — Viewer+.
 	// Scoped API keys that can ingest (they start the import) or retrieve may
@@ -380,8 +460,18 @@ func RegisterWikiPageRoutes(r *gin.RouterGroup, wikiHandler *handler.WikiPageHan
 		// Folder tree (directory nodes)
 		wikiRead.GET("/folders", g.Viewer(), g.KBAccessRead("kb_id"), wikiHandler.ListFolders)
 		wiki.POST("/folders", g.OwnedWikiKBOrContributor(), g.KBAccessWrite("kb_id"), wikiHandler.CreateFolder)
-		wiki.PUT("/folders/:folder_id", g.OwnedWikiKBOrContributor(), g.KBAccessWrite("kb_id"), wikiHandler.UpdateFolder)
-		wiki.DELETE("/folders/:folder_id", g.OwnedWikiKBOrContributor(), g.KBAccessWrite("kb_id"), wikiHandler.DeleteFolder)
+		wiki.PUT(
+			"/folders/:folder_id",
+			g.OwnedWikiKBOrContributor(),
+			g.KBAccessWrite("kb_id"),
+			wikiHandler.UpdateFolder,
+		)
+		wiki.DELETE(
+			"/folders/:folder_id",
+			g.OwnedWikiKBOrContributor(),
+			g.KBAccessWrite("kb_id"),
+			wikiHandler.DeleteFolder,
+		)
 
 		// Special pages
 		wikiRead.GET("/index", g.Viewer(), g.KBAccessRead("kb_id"), wikiHandler.GetIndex)
@@ -398,7 +488,12 @@ func RegisterWikiPageRoutes(r *gin.RouterGroup, wikiHandler *handler.WikiPageHan
 
 		// Issues
 		wikiRead.GET("/issues", g.Viewer(), g.KBAccessRead("kb_id"), wikiHandler.ListIssues)
-		wiki.PUT("/issues/:issue_id/status", g.OwnedWikiKBOrContributor(), g.KBAccessWrite("kb_id"), wikiHandler.UpdateIssueStatus)
+		wiki.PUT(
+			"/issues/:issue_id/status",
+			g.OwnedWikiKBOrContributor(),
+			g.KBAccessWrite("kb_id"),
+			wikiHandler.UpdateIssueStatus,
+		)
 	}
 
 	wikiSearch := g.apiKeyGroup(r.Group("/wiki-search", g.Viewer()), apiKeyRetrieve(apiKeyFullAccess()))
