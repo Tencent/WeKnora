@@ -89,6 +89,8 @@ jobs:
         run: |
           docker build \
             -f frontend/Dockerfile \
+            --build-arg NPM_REGISTRY=https://registry.npmjs.org \
+            --build-arg NPM_REPLACE_REGISTRY_HOST=https://mirrors.tencent.com/npm \
             --build-arg VITE_FRONTEND_COMMIT="${GITHUB_SHA::7}" \
             -t weknora-ui:ci \
             frontend/

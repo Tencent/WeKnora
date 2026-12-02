@@ -13,6 +13,8 @@
 
 ## 已实际阅读源码并确认的结论
 
+下表记录初始 `dfcc585b` 的缺口；已完成的修复及当前 main 状态以 `07-progress-tracker.md` 和各 PR 验收证据为准。
+
 | 能力 | 分类 | main 证据与差异 | 最终修复链/依赖 | 风险与验证 |
 |---|---|---|---|---|
 | 统一检索与 Rerank #3675/#3687 | ALREADY_PRESENT | `knowledgebase_search_rerank.go`、`knowledgebase_search_fusion.go`；两个上游提交均在祖先中 | 后续过滤/回填修复仍缺失，不能以祖先存在代替最终链 | 保留本地 exact published read、调用租户模型上下文；service/MCP 回归 |
@@ -72,3 +74,6 @@
 - #4433 的 Markdown/MHTML 表格修复与截至 v0.9.1 的 footer、charset、root、代码围栏、图片标题和 inline base64 完整后继链已纳入同一解析 PR。最终本地 Python 回归 197 项，193 通过、4 跳过；Go 解析回归通过。完整 CI 仍须以最新 PR SHA 为准。
 - 现有 DatasetService.GetDatasetByID 忽略传入 ID、固定读取 samples；评测中心接入企业题集时必须补齐数据集路由，不能仅创建 JSONL 就声称 API 已能运行该题集。
 - #4584/#4633 已确认本地确有缺口并进入独立 PR #333：向量索引仍全量保留所有输入/向量，保护区间仍插入排序。适配后按 200 条完成 embedding/save 窗口，保留本地图片载荷清理、来源包装器和重试上下文；`exactPersonalEmbedder.check/accept` 支持逐输入验证并累积实际返回向量摘要，没有移除调用前后来源复核。未引入本地尚不存在的上游 precomputed 图像向量入口。
+- #4740 最终链经 `git log v0.9.1 -- <path>` 与最终版本核对：本地除缺少最后的 parent-slot 折叠外，`PluginRerank` 与 `PluginMerge.selectInputResults` 均提前按子块条数截断。当前适配复用 `searchutil.CollapseParentSlots`，保留有界候选池到父块折叠后，再对父块做 MMR/TopK；兼容未启用选项的请求。网页语义检索显式启用，Agent/Go MCP semantic/hybrid 共用该工具能力，keyword/正则保持逐块检索。按 KB/文档/父块隔离，不修改输入行，不伪造其他子块的原文坐标。原始 HybridSearch API 的父块名额与召回候选池仍需进一步统一，不能把本批称作全部检索入口完成。
+- #4402 在本地 Agent 工具 `formatOutput` 确认缺失：底层 SearchResult 已有 ChunkType/SourceLocators，但工具编码时被丢弃。本批只新增 chunk_type、parent/sub-chunk、source_locators、原文件名/来源和原始区间字段，不更改 Go Personal MCP 工具名称、输入白名单、授权快照、排队/限流或部分失败标记。
+- #335 继续补齐原始 HybridSearch、Rerank 与 exact fan-out 的父块名额，以及候选过度集中问题；当前新增代码/边界详见 `10-parent-slot-retrieval.md`，以最新 SHA 的 CI 和业务 A/B 为验收依据，旧 head 的通过不覆盖新增改动。

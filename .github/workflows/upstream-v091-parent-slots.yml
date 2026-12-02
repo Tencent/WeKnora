@@ -1,0 +1,53 @@
+name: Upstream v091 parent slots
+
+on:
+  pull_request:
+    paths:
+      - internal/searchutil/parent_slots*.go
+      - internal/reranking/**
+      - internal/agent/tools/search_knowledge*.go
+      - internal/application/service/chat_pipeline/**
+      - internal/application/service/knowledgebase_search_postgres_test.go
+      - internal/application/service/knowledgebase_parent_slots_test.go
+      - internal/application/service/portal_mcp.go
+      - internal/application/service/portal_parent_slots*.go
+      - internal/handler/session/**
+      - .github/workflows/upstream-v091-parent-slots.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: parent-slots-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  postgres-and-race:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: paradedb/paradedb:v0.22.2-pg17
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: upstream_v091
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d upstream_v091"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      CGO_ENABLED: '1'
+      GOMAXPROCS: '2'
+      WEKNORA_UPSTREAM_TEST_POSTGRES_DSN: postgres://postgres@127.0.0.1:5432/upstream_v091?sslmode=disable
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Validate parent slots, source provenance, fallback and request compatibility
+        run: >-
+          go test -race -p 2 -count=1 -v
+          ./internal/searchutil ./internal/reranking ./internal/application/service/chat_pipeline
+          ./internal/application/service ./internal/agent/tools ./internal/handler/session
+          -run 'ParentSlot|ParentDiversity|SearchParentPool|PortalSourceLocators|PortalSearchHydrates|UpstreamV091PostgresRetrievalEligibility'

@@ -159,7 +159,8 @@ func (s *knowledgeBaseService) HybridSearch(ctx context.Context,
 		return nil, err
 	}
 
-	results, err := s.processSearchResults(ctx, chunks, params.MatchCount, params.SkipContextEnrichment)
+	results, err := s.processSearchResultsSelected(ctx, chunks, params.MatchCount,
+		params.SkipContextEnrichment, nil, searchSelection(params))
 	if err != nil {
 		return nil, err
 	}
@@ -257,6 +258,12 @@ func (s *knowledgeBaseService) hybridSearchCandidates(ctx context.Context,
 	// the whole search.
 	matchCount := max(params.MatchCount*5, types.DefaultRetrievalTopK) * len(searchKBIDs)
 	if matchCount > maxRetrievalPoolSize {
+		matchCount = maxRetrievalPoolSize
+	}
+	// A bounded deep recall is necessary before hydrating parent identities.
+	// Widen once, retaining the existing single embedding call and store fan-out.
+	// No family outside this hard pool is claimed to have been searched.
+	if searchSelection(params) != individualChunkSlots {
 		matchCount = maxRetrievalPoolSize
 	}
 

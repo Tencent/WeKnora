@@ -28,6 +28,7 @@ FROM --platform=$BUILDPLATFORM node:24-bookworm-slim@sha256:ba849c60be29959425b8
 WORKDIR /frontend
 
 ARG NPM_REGISTRY=
+ARG NPM_REPLACE_REGISTRY_HOST=npmjs
 ARG NODE_MAX_OLD_SPACE_SIZE=4096
 
 ENV VITE_IS_DOCKER=true
@@ -37,7 +38,7 @@ ENV NODE_OPTIONS="--max-old-space-size=${NODE_MAX_OLD_SPACE_SIZE}"
 # The lockfile pins the remote SheetJS archive and its integrity hash.
 COPY package.json package-lock.json ./
 RUN if [ -n "$NPM_REGISTRY" ]; then \
-      npm ci --registry="$NPM_REGISTRY"; \
+      npm ci --registry="$NPM_REGISTRY" --replace-registry-host="$NPM_REPLACE_REGISTRY_HOST"; \
     else \
       npm ci; \
     fi

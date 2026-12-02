@@ -9,7 +9,11 @@
 | P0 检索/维度隔离 | [PR #330](https://github.com/suoak/WeKnora/pull/330)；main merge `90a8863b9c1049a40112e7f5f2160a68db6cf5bd` | 候选 `34effdbfb37eeee04d64e861d948ce14b874b77d` 隔离 CI 和真实测试服务器指标/ParadeDB 检索 PASS；PR 全套已执行 CI PASS | 权限/状态/排序 fixture；真实 300 题 NOT_RUN | NOT_RUN | 已合入 |
 | 指标最终修复链 | [PR #331](https://github.com/suoak/WeKnora/pull/331)；main merge `d4035e25687a4ae08af909ca60b88892935378ff` | 本地与全部已配置 CI PASS/SKIPPED | 同输入确定性数值对照已记录 | NOT_RUN | 已合入 |
 | 300 题自建基线 | [PR #332](https://github.com/suoak/WeKnora/pull/332)；main merge `fbe269465086662a9cdac66b888add0d0b6afcbd` | DRAFT_REVIEW_REQUIRED；0 次真实运行；数据/生成器已合入 | NOT_RUN | NOT_RUN | 240 可回答 + 30 无答案 + 30 权限草案；尚未接入引擎/业务校核 |
-| 索引窗口/保护区间排序 | [PR #333](https://github.com/suoak/WeKnora/pull/333)；`38097263b` | 本地 retriever/chunker PASS；601 行独立 ParadeDB + race CI PASS；其余 CI 运行中 | 16,000 行单次微基准 268ms → 111ms；非生产延迟 | NOT_RUN | 已开发，待剩余 CI/合入 |
+| 索引窗口/保护区间排序 | [PR #333](https://github.com/suoak/WeKnora/pull/333)；main merge `4f50fca6c5cebdbfc6a4f03bb32af2543e566d9c` | 本地 retriever/chunker PASS；601 行独立 ParadeDB + race、完整构建/镜像烟测及 MCP CI PASS；条件项 SKIPPED | 16,000 行单次微基准 268ms → 111ms；非生产延迟 | NOT_RUN | 已合入 |
+| 首批验收证据与清理 | [PR #334](https://github.com/suoak/WeKnora/pull/334)；main merge `22d237ef44f0d1b8df48dc8fbfa20d344158b4e1` | 已执行 CI PASS；条件项 SKIPPED；脱敏证据已保存 | 不适用 | 生产只读预检 | 已合入 |
+| 同父块 TopK/工具来源信息 | [PR #335](https://github.com/suoak/WeKnora/pull/335)，已吸收最新 main `78f7e2ccb` | 本地 searchutil/reranking/chat pipeline/新增 handler 用例 PASS；Windows 全量工具/handler FAIL，不冒充通过；原始 HybridSearch/候选池新用例的 Linux/真实 PG 与组合回归以最新 SHA 为准 | 122 命中集中父块与单 Embedding 调用等受控用例；真实业务 A/B NOT_RUN | NOT_RUN | 持续补齐/验证 |
+| XLSX 百分比保真 | [PR #336](https://github.com/suoak/WeKnora/pull/336)；main merge `d48745790bf555c0bd60ce460aa1bea30f32930c` | 本地 235 项：231 PASS/4 SKIPPED；最新全部适用 CI PASS，条件项 SKIPPED；未改动的消费者探测首次 FAIL，重跑 PASS | 显式关闭/开启、只读/回退与 row-aware 保真已验证；真实业务 Excel 抽样 NOT_RUN | NOT_RUN | 已合入 |
+| 评测并发/快照/失败取消 | [PR #337](https://github.com/suoak/WeKnora/pull/337)；main merge `78f7e2ccb1e29238295d4d48ce48ce2e1468dbfd` | Linux race 重复 3 次与完整适用 CI PASS；条件项 SKIPPED；初轮 lint 未检查错误已修复 | 非业务评测；真实 300 题 NOT_RUN | NOT_RUN | 已合入，持久化/JSONL/中心未完成 |
 | Wiki/评测中心/P1/P2 | 见 roadmap | NOT_RUN | NOT_RUN | NOT_RUN | 未完成 |
 
 阻碍不是批准替代物：不能以本地测试代替 CI、PostgreSQL/ParadeDB 或生产验收。
@@ -32,3 +36,16 @@
 - 完整功能语义复核、同父块 TopK、Wiki 增强、评测持久化/可视化中心与其余 P1/P2：**尚未完成**。本次不能称为整个专项验收完成。
 
 各 PR 的实际 head、merge SHA、执行/跳过的检查结果见 `evidence/pr-*-acceptance.json`；条件未触发的 SKIPPED 检查不计为已执行通过。
+
+## 后续组合验证与发布边界
+
+- 候选 `528c83bb14211cfa3fe7d0cd0b966a9a78e95d79` 的归档已校验并暂存测试服务器；组合 CI 因 Debian 测试容器缺少 ensurepip 失败（run `46766084600`），没有生成可用于该候选的通过凭据或冒充完成部署。补齐 CI 依赖后将以包含 #335 最新改动及 #336/#337 的新组合重新验证。
+- 发布不以完整 300 题多模式评测为统一门槛。检索改动须针对性真实 A/B 与延迟检查，解析须保真、权限/安全回归须通过；稳定能力按适用门槛分批发布。
+- 真实 NTOS/业软等业务取样只经已有个人 Key 的实际授权范围；已请求现有配置/DPAPI 路径，不通过数据库管理员权限扩大个人可读范围，不将生成题或受控 fixture 记为真实业务效果。
+
+## 2026-12-02 持续推进
+
+- 已重新 fetch origin/main：`78f7e2ccb1e29238295d4d48ce48ce2e1468dbfd`。#336 最终 CI 通过后合入 `d48745790bf555c0bd60ce460aa1bea30f32930c`；#337 最终 CI（含专项 race）通过后合入 `78f7e2ccb1e29238295d4d48ce48ce2e1468dbfd`。各执行/跳过检查见 acceptance evidence，部署仍 NOT_RUN。
+- #335 head `15b1ed909d0d3735cfd37ef870c6a23cde2e6b0c` 所有已执行检查 PASS；实际业务 MCP 核查发现独立 Portal 输出层缺失定位与类型，继续补齐后必须重跑 CI，尚未合入。
+- 个人 Key 已加密保存，仅在其可读范围内执行只读 MCP 调用。实际可检索 81 库、7488 文档；已按 NTOS、测试、规范、Bug、规格、Excel 分类读取 18 份文档的前 8 块窗口，私有原文与版本元数据保留在仓库外。初轮 read_document limit 单位错误已保留 FAIL 记录，更正后 18/18 成功。未通过数据库权限扩大个人授权，未写入业务文档。
+- 以上是授权语料取样，不是题目正确答案审定、完整文档冻结或真实业务 A/B 完成。逐题结果、真实 Codex/Harness/网页、统一版本部署及生产验收仍 NOT_RUN。业软精确名称未命中，不能据此判定不存在相关内容。

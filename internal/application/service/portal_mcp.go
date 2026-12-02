@@ -36,16 +36,22 @@ type PortalMCPKnowledge struct {
 }
 type PortalMCPHit struct {
 	canonicalDigest string
-	TenantID        uint64  `json:"tenant_id"`
-	Space           string  `json:"space"`
-	KBID            string  `json:"knowledge_base_id"`
-	KBName          string  `json:"knowledge_base_name"`
-	DocumentID      string  `json:"knowledge_id"`
-	ChunkID         string  `json:"chunk_id"`
-	Title           string  `json:"title"`
-	Text            string  `json:"content"`
-	Reference       string  `json:"reference"`
-	RankScore       float64 `json:"rank_score"`
+	TenantID        uint64               `json:"tenant_id"`
+	Space           string               `json:"space"`
+	KBID            string               `json:"knowledge_base_id"`
+	KBName          string               `json:"knowledge_base_name"`
+	DocumentID      string               `json:"knowledge_id"`
+	ChunkID         string               `json:"chunk_id"`
+	Title           string               `json:"title"`
+	Text            string               `json:"content"`
+	Reference       string               `json:"reference"`
+	RankScore       float64              `json:"rank_score"`
+	ChunkType       types.ChunkType      `json:"chunk_type,omitempty"`
+	ParentChunkID   string               `json:"parent_chunk_id,omitempty"`
+	SubChunkIDs     []string             `json:"sub_chunk_ids,omitempty"`
+	SourceLocators  types.SourceLocators `json:"source_locators,omitempty"`
+	StartAt         int                  `json:"start_at,omitempty"`
+	EndAt           int                  `json:"end_at,omitempty"`
 }
 type PortalMCPSearchResult struct {
 	Results         []PortalMCPHit        `json:"results"`
@@ -191,6 +197,10 @@ func portalHit(t *access.PortalKBTarget, row *types.Knowledge, c *types.Chunk) P
 	if c != nil {
 		h.ChunkID = c.ID
 		h.Text = c.Content
+		h.ChunkType = c.ChunkType
+		h.ParentChunkID = c.ParentChunkID
+		h.SourceLocators = portalSourceLocators(c.SourceLocators)
+		h.StartAt, h.EndAt = c.StartAt, c.EndAt
 	}
 	return h
 }
@@ -704,43 +714,20 @@ func (s *PortalMCPKnowledge) search(
 		}
 		return a.RankScore > b.RankScore
 	})
-	if len(result.Results) > limit {
+	if mode == "grep" && len(result.Results) > limit {
 		result.Results = result.Results[:limit]
 	}
 	mergeDone()
 	if mode != "grep" {
-		for i, ranked := range result.Results {
-			t := byKB[ranked.KBID]
-			if t == nil {
-				return nil, access.ErrForbidden
-			}
-			row, e := s.document(ctx, t, ranked.DocumentID)
-			if e != nil {
-				return nil, e
-			}
-			read, e := s.publishedDocumentContext(ctx, ranked.DocumentID)
-			if e != nil {
-				return nil, e
-			}
-			chunk, e := s.Chunks.GetChunkByID(read, ranked.TenantID, ranked.ChunkID)
-			if e != nil {
-				return nil, e
-			}
-			if chunk == nil || chunk.KnowledgeID != row.ID || chunk.KnowledgeBaseID != ranked.KBID ||
-				chunk.TenantID != ranked.TenantID || chunk.DeletedAt.Valid || !chunk.IsEnabled ||
-				chunk.ChunkType != types.ChunkTypeText ||
-				portalContentDigest(chunk.Content, "") != portalContentDigest(ranked.Text, ranked.canonicalDigest) {
-				return nil, access.ErrForbidden
-			}
-			text, e := access.SanitizePortalText(chunk.Content)
-			if e != nil {
-				return nil, e
-			}
-			canonical := *chunk
-			canonical.Content = text
-			hit := portalHit(t, row, &canonical)
-			hit.RankScore = ranked.RankScore
-			result.Results[i] = hit
+		var bounded bool
+		result.Results, bounded, err = s.finalizePortalParentSlots(ctx, byKB, result.Results, limit)
+		if err != nil {
+			return nil, err
+		}
+		if bounded {
+			result.Status = "partial"
+			result.PartialFailures = append(result.PartialFailures,
+				PortalMCPModeDetail{Mode: mode, Reason: "canonical_candidate_budget_exhausted"})
 		}
 	}
 	if diagnostics.Partial() {
@@ -766,7 +753,7 @@ func (s *PortalMCPKnowledge) search(
 		if consumer == nil {
 			return nil, access.ErrForbidden
 		}
-		if e := consumer(ctx, append([]PortalMCPHit(nil), result.Results...)); e != nil {
+		if e := consumer(ctx, clonePortalHits(result.Results)); e != nil {
 			return nil, e
 		}
 	}

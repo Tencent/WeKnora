@@ -4,6 +4,7 @@ import (
 	"context"
 	"sort"
 
+	"github.com/Tencent/WeKnora/internal/searchutil"
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
@@ -39,6 +40,9 @@ func (p *PluginFilterTopK) OnEvent(ctx context.Context,
 	})
 
 	filterTopK := func(searchResult []*types.SearchResult, topK int) []*types.SearchResult {
+		if chatManage.ParentSlotAggregation {
+			searchResult = searchutil.CollapseParentSlots(searchResult)
+		}
 		sortSearchResultsDeterministically(searchResult)
 		if topK > 0 && len(searchResult) > topK {
 			pipelineInfo(ctx, "FilterTopK", "filter", map[string]interface{}{

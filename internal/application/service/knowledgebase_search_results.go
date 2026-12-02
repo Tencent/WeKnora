@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"sort"
 
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/searchutil"
@@ -22,13 +23,83 @@ func (s *knowledgeBaseService) processSearchResults(ctx context.Context,
 func (s *knowledgeBaseService) processSearchResultsAtRevisions(ctx context.Context,
 	chunks []*types.IndexWithScore, primaryLimit int, skipEnrichment bool, expectedRevisions map[string]int,
 ) ([]*types.SearchResult, error) {
+	return s.processSearchResultsSelected(ctx, chunks, primaryLimit,
+		skipEnrichment, expectedRevisions, individualChunkSlots)
+}
+
+type searchResultSelection int
+
+const (
+	individualChunkSlots searchResultSelection = iota
+	aggregateParentSlots
+	diverseParentCandidates
+)
+
+func searchSelection(params types.SearchParams) searchResultSelection {
+	if params.DiversifyParentCandidates {
+		return diverseParentCandidates
+	}
+	if params.UsesParentSlots() {
+		return aggregateParentSlots
+	}
+	return individualChunkSlots
+}
+
+// Before chunk hydration reveals parent IDs, reserve the bounded pool across
+// documents so one large document from a store cannot erase other documents.
+func boundedSearchCandidatePool(
+	chunks []*types.IndexWithScore, selection searchResultSelection,
+) []*types.IndexWithScore {
+	if len(chunks) <= maxRetrievalPoolSize {
+		return chunks
+	}
+	if selection == individualChunkSlots {
+		return chunks[:maxRetrievalPoolSize]
+	}
+	type document struct{ kb, knowledge string }
+	byDocument := make(map[document]int)
+	var families [][]*types.IndexWithScore
+	for _, row := range chunks {
+		key := document{row.KnowledgeBaseID, row.KnowledgeID}
+		if key.knowledge == "" {
+			key.knowledge = row.ChunkID
+		}
+		index, found := byDocument[key]
+		if !found {
+			index = len(families)
+			byDocument[key] = index
+			families = append(families, nil)
+		}
+		families[index] = append(families[index], row)
+	}
+	out := make([]*types.IndexWithScore, 0, maxRetrievalPoolSize)
+	for round := 0; ; round++ {
+		before := len(out)
+		for _, family := range families {
+			if round < len(family) {
+				out = append(out, family[round])
+				if len(out) == maxRetrievalPoolSize {
+					return out
+				}
+			}
+		}
+		if len(out) == before {
+			return out
+		}
+	}
+}
+
+func (s *knowledgeBaseService) processSearchResultsSelected(ctx context.Context,
+	chunks []*types.IndexWithScore, primaryLimit int, skipEnrichment bool,
+	expectedRevisions map[string]int, selection searchResultSelection,
+) ([]*types.SearchResult, error) {
 	if len(chunks) == 0 || primaryLimit <= 0 {
 		return nil, nil
 	}
 
 	tenantID := types.MustTenantIDFromContext(ctx)
 
-	chunks = chunks[:min(len(chunks), maxRetrievalPoolSize)]
+	chunks = boundedSearchCandidatePool(chunks, selection)
 	index := s.buildChunkIndex(chunks)
 
 	// Batch fetch knowledge data (include shared KB so cross-tenant retrieval works)
@@ -85,9 +156,41 @@ func (s *knowledgeBaseService) processSearchResultsAtRevisions(ctx context.Conte
 		selectedKnowledge[chunk.KnowledgeID] = knowledgeMap[chunk.KnowledgeID]
 		chunkMap[chunk.ID] = chunk
 		allChunks = append(allChunks, chunk)
-		if len(selected) == primaryLimit {
+		if selection == individualChunkSlots && len(selected) == primaryLimit {
 			break
 		}
+	}
+	var selectedRows []*types.SearchResult
+	if selection != individualChunkSlots {
+		for _, candidate := range selected {
+			chunk := chunkMap[candidate.ChunkID]
+			selectedRows = append(selectedRows, s.buildSearchResult(chunk, selectedKnowledge[chunk.KnowledgeID],
+				candidate.Score, candidate.MatchType, candidate.Content))
+		}
+		sort.SliceStable(selectedRows, func(i, j int) bool { return selectedRows[i].Score > selectedRows[j].Score })
+		if selection == aggregateParentSlots {
+			selectedRows = searchutil.CollapseParentSlots(selectedRows)
+		} else {
+			selectedRows = searchutil.DiversifyParentCandidates(selectedRows)
+		}
+		selectedRows = selectedRows[:min(len(selectedRows), primaryLimit)]
+		byID := make(map[string]*types.IndexWithScore, len(selected))
+		for _, candidate := range selected {
+			byID[candidate.ChunkID] = candidate
+		}
+		selected = nil
+		allChunks = nil
+		chosenChunks := make(map[string]*types.Chunk, len(selectedRows))
+		chosenKnowledge := make(map[string]*types.Knowledge)
+		for _, row := range selectedRows {
+			candidate := *byID[row.ID]
+			candidate.Score = row.Score
+			selected = append(selected, &candidate)
+			chosenChunks[row.ID] = chunkMap[row.ID]
+			allChunks = append(allChunks, chunkMap[row.ID])
+			chosenKnowledge[row.KnowledgeID] = selectedKnowledge[row.KnowledgeID]
+		}
+		chunkMap, selectedKnowledge = chosenChunks, chosenKnowledge
 	}
 	index = s.buildChunkIndex(selected)
 
@@ -125,6 +228,18 @@ func (s *knowledgeBaseService) processSearchResultsAtRevisions(ctx context.Conte
 
 	// Build final search results
 	searchResults := s.assembleSearchResults(ctx, selected, chunkMap, selectedKnowledge, index, skipEnrichment)
+	if selection == aggregateParentSlots {
+		children := make(map[string][]string, len(selectedRows))
+		for _, row := range selectedRows {
+			children[row.ID] = row.SubChunkID
+		}
+		for _, row := range searchResults {
+			if ids := children[row.ID]; len(ids) > 0 {
+				row.SubChunkID = slices.Clone(ids)
+			}
+		}
+		searchResults = searchutil.CollapseParentSlots(searchResults)
+	}
 
 	// Results can come from org-shared KBs owned by another workspace; the
 	// chunks above were already permission checked, so look up their image
@@ -312,7 +427,7 @@ func (s *knowledgeBaseService) assembleSearchResults(
 			}
 
 			score, hasScore := idx.scores[chunkID]
-			if !hasScore || score <= 0 {
+			if !hasScore {
 				score = 0.0
 			}
 

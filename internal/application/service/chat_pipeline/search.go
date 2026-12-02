@@ -483,15 +483,17 @@ func (p *PluginSearch) searchByTargets(
 					defer innerWg.Done()
 
 					params := types.SearchParams{
-						QueryText:             queryText,
-						QueryEmbedding:        queryEmbedding,
-						KnowledgeBaseIDs:      fullKBIDs,
-						VectorThreshold:       chatManage.VectorThreshold,
-						KeywordThreshold:      chatManage.KeywordThreshold,
-						MatchCount:            chatManage.EmbeddingTopK,
-						SkipContextEnrichment: true,
-						DisableVectorMatch:    disableVector,
-						DisableKeywordsMatch:  chatManage.DisableKeywordsMatch,
+						QueryText:                 queryText,
+						QueryEmbedding:            queryEmbedding,
+						KnowledgeBaseIDs:          fullKBIDs,
+						VectorThreshold:           chatManage.VectorThreshold,
+						KeywordThreshold:          chatManage.KeywordThreshold,
+						MatchCount:                chatManage.EmbeddingTopK,
+						SkipContextEnrichment:     true,
+						ParentSlotAggregation:     new(bool),
+						DiversifyParentCandidates: chatManage.ParentSlotAggregation,
+						DisableVectorMatch:        disableVector,
+						DisableKeywordsMatch:      chatManage.DisableKeywordsMatch,
 					}
 					res, err := p.knowledgeBaseService.HybridSearch(ctx, fullKBIDs[0], params)
 					if err != nil {
@@ -562,16 +564,18 @@ func (p *PluginSearch) searchSingleTarget(
 		})
 	}
 	params := types.SearchParams{
-		QueryText:             queryText,
-		QueryEmbedding:        queryEmbedding,
-		VectorThreshold:       vectorThreshold,
-		KeywordThreshold:      keywordThreshold,
-		MatchCount:            chatManage.EmbeddingTopK,
-		TagIDs:                t.TagIDs,
-		ScopeTagIDs:           t.ScopeTagIDs,
-		SkipContextEnrichment: true,
-		DisableVectorMatch:    disableVector,
-		DisableKeywordsMatch:  chatManage.DisableKeywordsMatch,
+		QueryText:                 queryText,
+		QueryEmbedding:            queryEmbedding,
+		VectorThreshold:           vectorThreshold,
+		KeywordThreshold:          keywordThreshold,
+		MatchCount:                chatManage.EmbeddingTopK,
+		TagIDs:                    t.TagIDs,
+		ScopeTagIDs:               t.ScopeTagIDs,
+		SkipContextEnrichment:     true,
+		ParentSlotAggregation:     new(bool),
+		DiversifyParentCandidates: chatManage.ParentSlotAggregation,
+		DisableVectorMatch:        disableVector,
+		DisableKeywordsMatch:      chatManage.DisableKeywordsMatch,
 	}
 	if t.Type == types.SearchTargetTypeKnowledge {
 		params.KnowledgeIDs = t.KnowledgeIDs
