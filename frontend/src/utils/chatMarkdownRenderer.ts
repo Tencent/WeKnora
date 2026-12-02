@@ -1,5 +1,5 @@
 import { Marked, marked, type Renderer, type Token, type MarkedExtension } from 'marked'
-import markedKatex from 'marked-katex-extension'
+import { createMarkdownMathExtension, ensureMarkdownMathOnGlobalMarked } from './markedMath.ts'
 import type { Tokens } from 'marked'
 
 import type { CachedMermaidSvgHtml } from './mermaidStreaming.ts'
@@ -54,15 +54,8 @@ export function configureMarkedForChatMarkdown(): void {
   if (markedConfigured) return
   marked.use({ breaks: true, gfm: true })
   ensureLiteralSingleTildeOnGlobalMarked()
-  marked.use(markedKatex({ throwOnError: false, nonStandard: true }))
+  ensureMarkdownMathOnGlobalMarked()
   markedConfigured = true
-}
-
-export function preprocessMathDelimiters(rawText: string): string {
-  if (!rawText || typeof rawText !== 'string') return ''
-  return rawText
-    .replace(/\\\[([\s\S]*?)\\\]/g, '$$$$$1$$$$')
-    .replace(/\\\(([\s\S]*?)\\\)/g, '$$$1$$')
 }
 
 export function replaceIncompleteImageWithPlaceholder(content: string): string {
@@ -367,7 +360,7 @@ const chatEmphasis: MarkedExtension = {
 const chatMarked = new Marked(
   { breaks: true, gfm: true },
   literalSingleTildeExtension,
-  markedKatex({ throwOnError: false, nonStandard: true }),
+  createMarkdownMathExtension(),
   chatEmphasis,
 )
 
@@ -517,8 +510,7 @@ export function renderChatMarkdown(rawMarkdown: unknown, options: RenderChatMark
   // single token before parsing.
   const artifactSafe = normalizeSandboxArtifactRefs(normalizedImageMarkdown)
   const imageSafe = replaceIncompleteImageWithPlaceholder(artifactSafe)
-  const mathSafe = preprocessMathDelimiters(imageSafe)
-  const restoredTags = restoreCitationTags(mathSafe, tags)
+  const restoredTags = restoreCitationTags(imageSafe, tags)
   const inlineTags = joinCitationTagsToPreviousLine(restoredTags)
   // Run the list-marker guard again after emphasis balancing: closing/hiding a
   // dangling `*`/`**` (the first chars of the next bullet's bold) can re-expose a

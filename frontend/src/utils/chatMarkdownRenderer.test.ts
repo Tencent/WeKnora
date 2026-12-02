@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { marked } from 'marked'
+import { Marked, marked } from 'marked'
+import { DOMParser } from '@xmldom/xmldom'
+import { escapeHTML } from './security.ts'
 
 import {
   applyStreamingTailFade,
@@ -9,7 +11,6 @@ import {
   markStandaloneStrongParagraphs,
   normalizeFullwidthMarkdownImageParentheses,
   normalizeLegacyImageContextMarkup,
-  preprocessMathDelimiters,
   renderChatMarkdown,
   replaceIncompleteImageWithPlaceholder,
   stripTrailingStreamingHorizontalRule,
@@ -33,11 +34,21 @@ function stripFadeTail(html: string): string {
   return html.replace(/<span class="stream-fade-tail">([\s\S]*?)<\/span>/g, '$1')
 }
 
-test('preprocessMathDelimiters converts escaped math delimiters for marked-katex', () => {
-  assert.equal(
-    preprocessMathDelimiters('inline \\(a+b\\) and block \\[x^2\\]'),
-    'inline $a+b$ and block $$x^2$$',
-  )
+test('chat renders escaped and dollar-delimited math through its public renderer', () => {
+  const options = {
+    renderer: createChatMarkdownRenderer(),
+    escapeMarkdown: (value: string) => value,
+    sanitizeHtml: (value: string) => value,
+  }
+  for (const source of [
+    '\\(a+b\\)', '\\[x^2\\]', '\\[\nx^2\n\\]', '\\(\nx^2\n\\)',
+    '$a+b$', '$$\nx^2\n$$',
+    '\\[\r\nx^2\r\n\\]', '\\(\r\na+b\r\n\\)',
+    '- Formula \\(a+b\\)', '> Formula \\[x^2\\]',
+    '- \\[\n  x^2\n  \\]', '> \\(\n> a+b\n> \\)',
+  ]) {
+    assert.match(renderChatMarkdown(source, options), /class="katex/)
+  }
 })
 
 test('replaceIncompleteImageWithPlaceholder hides an unfinished streaming image', () => {
@@ -913,5 +924,96 @@ test('caller-provided code renderer receives the exact code and language', () =>
       sanitizeHtml: String,
     })
     assert.equal(stripFadeTail(html), '<pre>diagram</pre>')
+  }
+})
+
+
+test('chat math leaves code literals and Mermaid renderer input unchanged', async t => {
+  const tick = String.fromCharCode(96)
+  const fence = tick.repeat(3)
+  const code = 'const pattern = /\\(hello\\)/; // \\[A-Z\\]'
+  const cases: [string, string, string][] = [
+    ['backtick fence', fence + 'js\n' + code + '\n' + fence, code],
+    ['long fence', tick.repeat(4) + '\n' + fence + '\n' + code + '\n' + tick.repeat(4), fence + '\n' + code],
+    ['tilde fence', '~~~\n' + code + '\n~~~', code],
+    ['indented code', '    ' + code, code],
+    ['inline code', tick + code + tick, code],
+    ['multiple-backtick code span', tick.repeat(2) + ' a' + tick + '\\(hello\\) ' + tick.repeat(2), 'a' + tick + '\\(hello\\)'],
+    ['list code', '- item\n\n  ' + fence + '\n  ' + code + '\n  ' + fence, code],
+    ['quoted code', '> ' + fence + '\n> ' + code + '\n> ' + fence, code],
+    ['unfinished fence', fence + '\n' + code, code],
+    ['raw HTML block', '<pre><code>' + code + '</code></pre>', code],
+    ['Mermaid', fence + 'mermaid\nflowchart LR\nA["\\(literal\\)"] --> B\n' + fence, 'flowchart LR\nA["\\(literal\\)"] --> B'],
+  ]
+  for (const [name, markdown, expected] of cases) {
+    await t.test(name, () => {
+      const renderer = createChatMarkdownRenderer({
+        codeRenderer: ({ text }) => '<pre><code>' + escapeHTML(text) + '</code></pre>',
+      })
+      const html = renderChatMarkdown(markdown, {
+        renderer, escapeMarkdown: value => value, sanitizeHtml: value => value,
+      })
+      const dom = new DOMParser().parseFromString('<body>' + html + '</body>', 'text/html')
+      assert.equal(dom.getElementsByTagName('code')[0]?.textContent, expected)
+      assert.doesNotMatch(html, /class="katex/)
+    })
+  }
+})
+
+test('chat math keeps native HTML escapes, URL destinations, and adjacent body formulas', () => {
+  const options = {
+    renderer: createChatMarkdownRenderer(),
+    escapeMarkdown: (value: string) => value,
+    sanitizeHtml: (value: string) => value,
+  }
+  const htmlCode = '<code>/\\(literal\\)/</code>'
+  assert.equal(renderChatMarkdown(htmlCode, options), new Marked({ breaks: true, gfm: true }).parse(htmlCode))
+  const html = renderChatMarkdown(
+    '[label](https://example.com/\\(literal\\)) ![image](https://example.com/\\[literal\\].png)',
+    options,
+  )
+  const dom = new DOMParser().parseFromString('<body>' + html + '</body>', 'text/html')
+  assert.equal(dom.getElementsByTagName('a')[0]?.getAttribute('href'), 'https://example.com/(literal)')
+  assert.equal(dom.getElementsByTagName('img')[0]?.getAttribute('src'), 'https://example.com/%5Bliteral%5D.png')
+  const tick = String.fromCharCode(96)
+  const mixed = renderChatMarkdown(tick + '\\(literal\\)' + tick + ' and \\(x^2\\)', options)
+  assert.match(mixed, /<code>\\\(literal\\\)<\/code>/)
+  assert.match(mixed, /class="katex/)
+})
+
+
+test('chat native math keeps citation boundaries for knowledge and web references', async t => {
+  const formulas: [string, string, string][] = [
+    ['bracket block', '\\[\nx^2\n\\]', '$$\nx^2\n$$'],
+    ['parenthesis block', '\\(\nx^2\n\\)', '$\nx^2\n$'],
+    ['whole-line bracket', '\\[x^2\\]', '$$x^2$$'],
+  ]
+  const tags: [string, string][] = [
+    ['kb', '<kb doc="Handbook" chunk_id="1" />'],
+    ['web', '<web url="https://example.com" title="Web" />'],
+  ]
+  for (const [name, formula, dollarFormula] of formulas) {
+    for (const [type, tag] of tags) {
+      for (const gap of [1, 2]) {
+        for (const streaming of [false, true]) {
+          await t.test(name + ' ' + type + ' gap=' + gap + ' streaming=' + streaming, () => {
+            const options = {
+              renderer: createChatMarkdownRenderer(),
+              escapeMarkdown: (value: string) => value,
+              sanitizeHtml: (value: string) => value,
+              streaming,
+            }
+            const html = renderChatMarkdown(formula + '\n'.repeat(gap) + tag, options)
+            // A single-$ block has an existing blank-line join limitation.
+            // Its supported one-newline form is the layout reference for \(...\).
+            const referenceGap = name === 'parenthesis block' ? 1 : gap
+            const reference = renderChatMarkdown(dollarFormula + '\n'.repeat(referenceGap) + tag, options)
+            assert.match(html, /class="katex"/)
+            assert.match(html, new RegExp('class="citation citation-' + type + '"'))
+            assert.equal(html, reference)
+          })
+        }
+      }
+    }
   }
 })
