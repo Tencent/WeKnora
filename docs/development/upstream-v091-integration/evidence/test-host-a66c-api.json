@@ -1,0 +1,42 @@
+{
+  "results.json": {
+    "source_sha": "a66c1e5f3bbeec04b7bdbcef44caaba76fa1eb4d",
+    "checks": [
+      {
+        "name": "linux-metric",
+        "status": "PASS",
+        "exit_code": 0,
+        "container_id": "aa6fe093538900ecf2ca15f3fed5f606a56a5eb24abe64c973e410f973f7deb5",
+        "started_utc": "2026-12-02T01:01:36.941935+00:00",
+        "log_sha256": "a3d550dfca47f26922e80c8a4a92135f78765abdb6abb6fb83d5283d21a953b3"
+      },
+      {
+        "name": "linux-retrieval",
+        "status": "PASS",
+        "exit_code": 0,
+        "container_id": "9dc532a192947d0377f32b4dc009090b95b0eee57bb17c347779be145301bb8b",
+        "started_utc": "2026-12-02T01:01:48.062960+00:00",
+        "log_sha256": "a50a0262a3888bca1948a734be34f72e9c87897a8fd95e6493b23cf64848cdee"
+      }
+    ]
+  },
+  "done.json": {
+    "status": "PASS",
+    "source_sha": "a66c1e5f3bbeec04b7bdbcef44caaba76fa1eb4d",
+    "scope": "real test-server synthetic regression, not business A/B",
+    "business_mutations": false,
+    "production_changes": false
+  },
+  "harness": {
+    "harness_sha256": "44071fab6e19010431feb49a0b119e2da0f60d45dee157c54006a4dc2430bd88",
+    "source_sha": "a66c1e5f3bbeec04b7bdbcef44caaba76fa1eb4d"
+  },
+  "worker_tail": "{\"status\": \"PASS\", \"source_sha\": \"a66c1e5f3bbeec04b7bdbcef44caaba76fa1eb4d\", \"scope\": \"real test-server synthetic regression, not business A/B\", \"business_mutations\": false, \"production_changes\": false}\n",
+  "source_archive_byte_gate": "FAIL_CRLF_PACKAGING_DIFFERENCE",
+  "binary_checksums": "PASS_MATCHED_GHA",
+  "scope": "isolated test-server synthetic metric/retrieval/ParadeDB regression, not APP rollout or real business A/B",
+  "cpu_limit_per_container": 1,
+  "postgres_memory_mib": 512,
+  "test_memory_mib": 1024,
+  "temporary_postgres_stopped_by_owned_resource_guard": true
+}

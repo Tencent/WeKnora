@@ -1,0 +1,157 @@
+name: Upstream v091 pinned release material
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Full source commit to compile; this workflow never deploys
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: upstream-v091-material-${{ inputs.source_sha || github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  native-app:
+    runs-on: ubuntu-24.04
+    container: golang:1.26.7-bookworm
+    timeout-minutes: 55
+    env:
+      GOPROXY: https://proxy.golang.org,direct
+      GOMAXPROCS: '2'
+      CARGO_BUILD_JOBS: '2'
+      RUSTUP_TOOLCHAIN: '1.98.1'
+      CARGO_HOME: /root/.cargo
+      RUSTUP_HOME: /root/.rustup
+      GOCACHE: /root/.cache/go-build
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.source_sha || github.sha }}
+          fetch-depth: 0
+      - name: Verify source and bookworm toolchain
+        run: |
+          set -eu
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          test "$(git rev-parse HEAD)" = '${{ inputs.source_sha || github.sha }}'
+          go version | grep -F 'go1.26.7 '
+          test -z "$(git status --porcelain)"
+          mkdir -p /tmp/knowhub-release-material
+          git rev-parse HEAD > /tmp/knowhub-release-material/source-sha.txt
+          apt-get update && apt-get install -y --no-install-recommends libsqlite3-dev binutils file python3
+      - uses: actions/cache@v4
+        with:
+          path: |
+            /go/pkg/mod
+            /root/.cache/go-build
+          key: upstream-v091-release-go-bookworm-1.26.7-${{ hashFiles('go.sum', 'third_party/anydoc-go/Cargo.lock') }}
+          restore-keys: upstream-v091-release-go-bookworm-1.26.7-
+      - uses: actions/cache@v4
+        with:
+          path: |
+            /root/.cargo
+            /root/.rustup
+            third_party/anydoc-go/target
+          key: upstream-v091-release-rust-bookworm-1.98.1-${{ hashFiles('third_party/anydoc-go/Cargo.lock', 'third_party/anydoc-go/Cargo.toml', 'third_party/anydoc-go/src/**', 'scripts/build-anydoc-lib.sh') }}
+      - name: Install and verify exact Rust toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -x /root/.cargo/bin/rustup ]; then
+            curl --fail --location --silent --show-error https://static.rust-lang.org/rustup/dist/x86_64-unknown-linux-gnu/rustup-init -o /tmp/rustup-init
+            curl --fail --location --silent --show-error https://static.rust-lang.org/rustup/dist/x86_64-unknown-linux-gnu/rustup-init.sha256 -o /tmp/rustup-init.sha256
+            expected=$(cut -d ' ' -f 1 /tmp/rustup-init.sha256)
+            echo "$expected  /tmp/rustup-init" | sha256sum --check --strict
+            chmod +x /tmp/rustup-init
+            /tmp/rustup-init -y --profile minimal --default-toolchain 1.98.1 --no-modify-path
+          fi
+          export PATH=/root/.cargo/bin:$PATH
+          rustc --version | grep -F 'rustc 1.98.1 '
+          echo /root/.cargo/bin >> "$GITHUB_PATH"
+      - name: Verify upstream AnyDoc source and build locked patched archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          crate=/tmp/anydoc-0.2.4.crate
+          curl --fail --location --silent --show-error https://static.crates.io/crates/anydoc/anydoc-0.2.4.crate -o "$crate"
+          echo "cf0d78e4cfe3654eb3ea04422ec5a94352000ee56e97902125e68e51f7527062  $crate" | sha256sum --check --strict
+          mkdir -p /root/.cargo/registry/src/verified
+          tar -xzf "$crate" -C /root/.cargo/registry/src/verified
+          scripts/build-anydoc-lib.sh
+          grep -A1 '^\[dependencies.zip\]' third_party/anydoc-go/patched-anydoc/Cargo.toml | grep -F '=9.0.5'
+          cp third_party/anydoc-go/lib/linux_amd64_gnu/libanydoc_go.a /tmp/knowhub-release-material/
+          git ls-files third_party/anydoc-go/src third_party/anydoc-go/include third_party/anydoc-go/Cargo.lock third_party/anydoc-go/Cargo.toml scripts/build-anydoc-lib.sh | xargs sha256sum > /tmp/knowhub-release-material/native-inputs.sha256
+      - name: Compile production binary and run linked parser regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          export COMMIT_ID="$(git rev-parse HEAD)" BUILD_TIME="$(date -u +%FT%TZ)" GO_VERSION=1.26.7
+          test -z "$(git status --porcelain)"
+          make build-prod GO_BUILD_TAGS=anydoc BINARY_NAME=/tmp/knowhub-release-material/WeKnora
+          go test -tags anydoc -count=1 ./internal/infrastructure/docparser/...
+          test -z "$(git status --porcelain)"
+          go version -m /tmp/knowhub-release-material/WeKnora > /tmp/knowhub-release-material/go-build-info.txt
+          grep -F 'vcs.modified=false' /tmp/knowhub-release-material/go-build-info.txt
+          rustc --version > /tmp/knowhub-release-material/rust-version.txt
+          ldd /tmp/knowhub-release-material/WeKnora > /tmp/knowhub-release-material/ldd.txt
+          (cd /tmp/knowhub-release-material && sha256sum * > SHA256SUMS)
+      - name: Compile matching isolated-regression executables
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/knowhub-regression-material
+          go test -tags sqlite_fts5 -c -o /tmp/knowhub-regression-material/service.test ./internal/application/service
+          go test -tags sqlite_fts5 -c -o /tmp/knowhub-regression-material/metric.test ./internal/application/service/metric
+          cp /tmp/knowhub-release-material/source-sha.txt /tmp/knowhub-regression-material/
+          test -z "$(git status --porcelain)"
+          (cd /tmp/knowhub-regression-material && sha256sum service.test metric.test source-sha.txt > SHA256SUMS)
+      - uses: actions/upload-artifact@v6
+        with:
+          name: upstream-v091-app-material-${{ inputs.source_sha || github.sha }}
+          path: /tmp/knowhub-release-material/
+          retention-days: 14
+      - uses: actions/upload-artifact@v6
+        with:
+          name: upstream-v091-linux-tests-${{ inputs.source_sha || github.sha }}
+          path: /tmp/knowhub-regression-material/
+          retention-days: 14
+
+  frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.source_sha || github.sha }}
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Build versioned frontend assets
+        working-directory: frontend
+        env:
+          VITE_IS_DOCKER: 'true'
+          VITE_FRONTEND_COMMIT: ${{ inputs.source_sha || github.sha }}
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: |
+          npm ci --no-audit --no-fund
+          npm run type-check
+          npm run build
+          test -z "$(git status --porcelain)"
+          mkdir -p /tmp/knowhub-frontend-material
+          printf '%s\n' "$VITE_FRONTEND_COMMIT" > /tmp/knowhub-frontend-material/source-sha.txt
+          tar -czf /tmp/knowhub-frontend-material/frontend-dist.tar.gz dist
+          (cd /tmp/knowhub-frontend-material && sha256sum frontend-dist.tar.gz source-sha.txt > SHA256SUMS)
+      - uses: actions/upload-artifact@v6
+        with:
+          name: upstream-v091-frontend-material-${{ inputs.source_sha || github.sha }}
+          path: |
+            /tmp/knowhub-frontend-material/frontend-dist.tar.gz
+            /tmp/knowhub-frontend-material/source-sha.txt
+            /tmp/knowhub-frontend-material/SHA256SUMS
+          retention-days: 14

@@ -98,7 +98,8 @@ except Exception as error:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["preflight", "stage", "artifacts", "start", "status", "cleanup"])
+    parser.add_argument("action", choices=["preflight", "stage", "artifacts", "start", "status", "cleanup",
+                                          "start-engine", "engine-status"])
     parser.add_argument("--sha", required=True)
     parser.add_argument("--artifact-dir", type=Path)
     args = parser.parse_args()
@@ -133,7 +134,8 @@ print(json.dumps({'observed_utc':datetime.datetime.now(datetime.timezone.utc).is
             print(execute(client, code, 150))
         elif args.action == "stage":
             archive = ROOT / ".git/upstream-v091-candidate.tar.gz"
-            subprocess.run(["git", "archive", "--format=tar.gz", "--output=" + str(archive), sha], cwd=ROOT, check=True)
+            subprocess.run(["git", "-c", "core.autocrlf=false", "-c", "core.eol=lf", "archive",
+                            "--format=tar.gz", "--output=" + str(archive), sha], cwd=ROOT, check=True)
             digest = hashlib.sha256(archive.read_bytes()).hexdigest()
             code = guard + "\nbase=root.parent.parent;assert base.resolve()==base and base.stat().st_uid==os.geteuid();root.parent.mkdir(mode=0o700,exist_ok=True);root.mkdir(mode=0o700,exist_ok=True);assert root.resolve()==root and root.stat().st_uid==os.geteuid()\n"
             execute(client, code)
@@ -162,6 +164,43 @@ print(json.dumps({'observed_utc':datetime.datetime.now(datetime.timezone.utc).is
                             out.write(data)
                     sftp.chmod(remote + "/artifacts/" + name, 0o700 if name.endswith(".test") else 0o600)
             print(json.dumps({"source_sha": sha, "status": "ARTIFACTS_STAGED"}))
+        elif args.action == "start-engine":
+            operator = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT).decode().strip()
+            worker = subprocess.check_output(
+                ["git", "show", operator + ":scripts/ops/upstream_v091_engine_regression.py"], cwd=ROOT)
+            digest = hashlib.sha256(worker).hexdigest()
+            name = "engine-worker-" + digest + ".py"
+            execute(client, guard + "\nassert root.resolve()==root and root.stat().st_uid==os.geteuid()\n"
+                    + f"assert json.loads((root/'manifest.json').read_text())['source_sha']=={sha!r}\n"
+                    + "assert not (root/'engine-worker.pid').exists() and not (root/'api-results').exists(),"
+                    + "'already launched; inspect instead of replaying'\n")
+            with client.open_sftp() as sftp:
+                with sftp.open(remote + "/" + name, "wx") as outgoing:
+                    outgoing.write(worker)
+                sftp.chmod(remote + "/" + name, 0o600)
+            code = guard + f"\nimport hashlib,subprocess\nworker=root/{name!r}\n"
+            code += f"assert hashlib.sha256(worker.read_bytes()).hexdigest()=={digest!r}\n"
+            code += "log=(root/'engine-worker.log').open('xb')\n"
+            code += f"p=subprocess.Popen(['python3','-u',str(worker),str(root),{sha!r}],"
+            code += "stdout=log,stderr=subprocess.STDOUT,start_new_session=True)\n"
+            code += "(root/'engine-worker.pid').write_text(str(p.pid))\n"
+            code += f"(root/'engine-worker-provenance.json').write_text(json.dumps({{'harness_sha256':{digest!r},"
+            code += f"'source_sha':{sha!r},'operator_revision':{operator!r}}}))\n"
+            code += f"print(json.dumps({{'status':'STARTED','pid':p.pid,'source_sha':{sha!r}}}))\n"
+            print(execute(client, code))
+        elif args.action == "engine-status":
+            code = guard + "\nresult={'manifest':json.loads((root/'manifest.json').read_text())}\n"
+            code += "for name in ['results.json','done.json']:\n p=root/'api-results'/name\n"
+            code += " if p.exists():result[name]=json.loads(p.read_text())\n"
+            code += "result['harness']=json.loads((root/'engine-worker-provenance.json').read_text())\n"
+            code += "result['worker_tail']=(root/'engine-worker.log').read_text()[-3000:]\n"
+            code += "print(json.dumps(result))\n"
+            data = json.loads(execute(client, code))
+            evidence = ROOT / "docs/development/upstream-v091-integration/evidence"
+            evidence.mkdir(parents=True, exist_ok=True)
+            path = evidence / ("test-host-" + sha[:12] + "-engine.json")
+            path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+            print(json.dumps(data))
         elif args.action == "start":
             code = guard + f"\nimport subprocess\nassert json.loads((root/'manifest.json').read_text())['source_sha']=={sha!r}\nassert not (root/'worker.pid').exists(),'already started; inspect results instead of retrying'\nworker=root/'worker.py';worker.write_text('ROOT='+{remote!r}.__repr__()+'\\nSHA='+{sha!r}.__repr__()+'\\n'+{WORKER!r})\nlog=(root/'worker.log').open('xb');p=subprocess.Popen(['python3','-u',str(worker)],stdout=log,stderr=subprocess.STDOUT,start_new_session=True);(root/'worker.pid').write_text(str(p.pid));print(json.dumps({{'pid':p.pid,'source_sha':{sha!r},'status':'STARTED'}}))\n"
             print(execute(client, code))
