@@ -39,7 +39,7 @@
                 class="setting-drawer__maximize"
                 :aria-label="maximized ? t('common.exitFullscreen') : t('common.fullscreen')"
                 :aria-pressed="maximized"
-                @click="maximized = !maximized"
+                @click="toggleMaximized"
               >
                 <t-icon :name="maximized ? 'fullscreen-exit' : 'fullscreen'" />
               </button>
@@ -115,6 +115,8 @@ interface Props {
    * spans the viewport and the drag handle steps aside.
    */
   maximizable?: boolean
+  /** Opt in to remembering full screen between openings. */
+  rememberMaximized?: boolean
   /**
    * localStorage key used to remember the user's chosen width. Set to '' to
    * disable persistence. Default key is namespaced per-consumer using the
@@ -140,6 +142,7 @@ const props = withDefaults(defineProps<Props>(), {
   minWidth: 480,
   maxWidth: 1200,
   maximizable: false,
+  rememberMaximized: false,
   storageKey: '',
   confirmLoading: false,
   cancelDisabled: false,
@@ -217,12 +220,29 @@ const drawerWidthPx = computed(() =>
 
 // ---------- maximize ----------
 const maximized = ref(false)
+const maximizedStorageKey = computed(() => props.maximizable && props.rememberMaximized
+  ? `${resolvedStorageKey.value}:maximized` : '')
 
-// Leaving the drawer maximized would surprise the next caller of the same
-// storage key, so the toggle lives for one open.
-watch(drawerVisible, (val) => {
-  if (!val) maximized.value = false
-})
+watch([drawerVisible, maximizedStorageKey], ([visible, key]) => {
+  maximized.value = false
+  if (!visible || !key || typeof window === 'undefined') return
+  try {
+    maximized.value = window.localStorage.getItem(key) === '1'
+  } catch {
+    // The drawer also works when preference storage is unavailable.
+  }
+}, { immediate: true })
+
+function toggleMaximized() {
+  maximized.value = !maximized.value
+  const key = maximizedStorageKey.value
+  if (!key || typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(key, maximized.value ? '1' : '0')
+  } catch {
+    // Preserve the current view even if the browser cannot save it.
+  }
+}
 
 const effectiveWidth = computed(() =>
   maximized.value ? `${viewportWidth.value}px` : `${drawerWidthPx.value}px`,

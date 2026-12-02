@@ -962,6 +962,7 @@ onBeforeUnmount(() => {
     :min-width="600"
     :max-width="1440"
     maximizable
+    remember-maximized
     storage-key="setting-drawer:width:manual-markdown-editor"
     :hide-footer="!initialLoaded"
     @update:visible="(v: boolean) => { visible = v }"
