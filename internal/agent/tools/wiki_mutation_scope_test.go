@@ -164,7 +164,7 @@ func TestWikiWritePageCreatesInExplicitKnowledgeBase(t *testing.T) {
 	routes := NewWikiRouteResolver()
 	routes.remember(slug, "kb-1")
 	tool := NewWikiWritePageTool(service, []string{"kb-1", "kb-2"}, nil, routes)
-	result, err := tool.Execute(context.Background(), json.RawMessage(`{
+	result, err := tool.Execute(types.WithExecutionTenant(context.Background(), 42), json.RawMessage(`{
 		"knowledge_base_id":"kb-2","slug":"entity/da-zong-shi",
 		"title":"Chapter","summary":"Summary","content":"New page","page_type":"entity"
 	}`))

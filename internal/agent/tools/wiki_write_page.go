@@ -15,6 +15,7 @@ type wikiWritePageTool struct {
 	BaseTool
 	wikiPageService  interfaces.WikiPageService
 	knowledgeService interfaces.KnowledgeService
+	kbService        interfaces.KnowledgeBaseService
 	kbIDs            []string
 	routes           *WikiRouteResolver
 	searchTargets    types.SearchTargets
@@ -90,6 +91,16 @@ func NewWikiWritePageTool(
 func (t *wikiWritePageTool) WithSearchTargets(searchTargets types.SearchTargets) *wikiWritePageTool {
 	t.searchTargets = searchTargets
 	t.scopeEnforced = true
+	return t
+}
+
+// WithKnowledgeBaseService resolves the authoritative tenant for a newly
+// created page. The target kbID is already constrained to t.kbIDs, so this
+// does not widen the writable scope.
+func (t *wikiWritePageTool) WithKnowledgeBaseService(
+	svc interfaces.KnowledgeBaseService,
+) *wikiWritePageTool {
+	t.kbService = svc
 	return t
 }
 
@@ -206,8 +217,38 @@ func (t *wikiWritePageTool) Execute(ctx context.Context, args json.RawMessage) (
 		}
 		action = "updated"
 	} else {
-		// Create
+		// Create. The KB is already inside the writable t.kbIDs scope; use its
+		// authoritative tenant so a shared writable KB lands in the owner's
+		// workspace. Fall back to the request tenant for callers/tests that do
+		// not wire the KB service.
+		tenantID := uint64(0)
+		if t.kbService != nil {
+			kb, kbErr := t.kbService.GetKnowledgeBaseByIDOnly(ctx, kbID)
+			if kbErr != nil {
+				return &types.ToolResult{
+					Success: false,
+					Error:   "Failed to create page: " + kbErr.Error(),
+				}, nil
+			}
+			if kb == nil {
+				return &types.ToolResult{
+					Success: false,
+					Error:   "Failed to create page: knowledge base not found",
+				}, nil
+			}
+			tenantID = kb.TenantID
+		}
+		if tenantID == 0 {
+			tenantID, _ = types.TenantIDFromContext(ctx)
+		}
+		if tenantID == 0 {
+			return &types.ToolResult{
+				Success: false,
+				Error:   "Failed to create page: tenant context is missing",
+			}, nil
+		}
 		newPage := &types.WikiPage{
+			TenantID:        tenantID,
 			KnowledgeBaseID: kbID,
 			Slug:            params.Slug,
 			Title:           params.Title,

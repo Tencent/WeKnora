@@ -37,6 +37,15 @@ func (s *sourceRefWikiService) CreatePage(_ context.Context, page *types.WikiPag
 func (s *sourceRefWikiService) InjectCrossLinks(context.Context, string, []string) {}
 func (s *sourceRefWikiService) RebuildIndexPage(context.Context, string) error     { return nil }
 
+type wikiWriteKBService struct {
+	interfaces.KnowledgeBaseService
+	kb *types.KnowledgeBase
+}
+
+func (s *wikiWriteKBService) GetKnowledgeBaseByIDOnly(context.Context, string) (*types.KnowledgeBase, error) {
+	return s.kb, nil
+}
+
 func TestNormalizeAndValidateWikiSlug(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -179,7 +188,8 @@ func TestWikiWritePageRoutesNewPageFromAuthorizedSourceRefs(t *testing.T) {
 		service, []string{"kb-1", "kb-2"}, knowledgeService, NewWikiRouteResolver(),
 	).WithSearchTargets(searchTargets)
 
-	result, err := tool.Execute(context.Background(), json.RawMessage(
+	ctx := types.WithExecutionTenant(context.Background(), 42)
+	result, err := tool.Execute(ctx, json.RawMessage(
 		`{"slug":"concept/new","title":"New","summary":"Summary","content":"Content","page_type":"concept","source_refs":["doc-2"]}`,
 	))
 	if err != nil || result == nil || !result.Success {
@@ -187,5 +197,48 @@ func TestWikiWritePageRoutesNewPageFromAuthorizedSourceRefs(t *testing.T) {
 	}
 	if service.createdKB != "kb-2" {
 		t.Fatalf("new page routed to %q, want source-owned kb-2", service.createdKB)
+	}
+	if service.page.TenantID != 42 {
+		t.Fatalf("new page tenant = %d, want request tenant 42", service.page.TenantID)
+	}
+}
+
+func TestWikiWritePageCreateUsesAuthorizedKBTenant(t *testing.T) {
+	service := &sourceRefWikiService{}
+	kbService := &wikiWriteKBService{kb: &types.KnowledgeBase{ID: "kb-1", TenantID: 42}}
+	tool := NewWikiWritePageTool(service, []string{"kb-1"}, nil, NewWikiRouteResolver()).
+		WithKnowledgeBaseService(kbService)
+
+	result, err := tool.Execute(types.WithExecutionTenant(context.Background(), 7), json.RawMessage(
+		`{"slug":"concept/new","title":"New","summary":"Summary","content":"Content","page_type":"concept"}`,
+	))
+	if err != nil || result == nil || !result.Success {
+		t.Fatalf("write failed: result=%+v err=%v", result, err)
+	}
+	if service.page == nil || service.page.TenantID != 42 {
+		t.Fatalf("new page tenant = %+v, want authorized KB tenant 42", service.page)
+	}
+}
+
+func TestWikiWritePageCreateRequiresTenantContext(t *testing.T) {
+	service := &sourceRefWikiService{}
+	knowledgeService := &scopeKnowledgeService{knowledge: &types.Knowledge{
+		ID: "doc-2", KnowledgeBaseID: "kb-2", Title: "Document 2",
+	}}
+	tool := NewWikiWritePageTool(
+		service, []string{"kb-1", "kb-2"}, knowledgeService, NewWikiRouteResolver(),
+	)
+
+	result, err := tool.Execute(context.Background(), json.RawMessage(
+		`{"slug":"concept/new","title":"New","summary":"Summary","content":"Content","page_type":"concept"}`,
+	))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if result == nil || result.Success {
+		t.Fatalf("create without tenant should fail: result=%+v", result)
+	}
+	if service.page != nil {
+		t.Fatalf("create without tenant reached the service: %+v", service.page)
 	}
 }
