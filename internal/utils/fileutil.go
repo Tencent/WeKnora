@@ -27,15 +27,15 @@ func GetContentTypeByExt(ext string) string {
 		return "application/json"
 	case ".pdf":
 		return "application/pdf"
-	case ".doc":
+	case ".doc", ".wps":
 		return "application/msword"
 	case ".docx":
 		return "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-	case ".ppt":
+	case ".ppt", ".dps":
 		return "application/vnd.ms-powerpoint"
 	case ".pptx":
 		return "application/vnd.openxmlformats-officedocument.presentationml.presentation"
-	case ".xls":
+	case ".xls", ".et":
 		return "application/vnd.ms-excel"
 	case ".xlsx":
 		return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
