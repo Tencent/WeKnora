@@ -11,6 +11,9 @@ import sys
 import time
 from urllib.parse import quote, urlencode
 
+if '_resource_lease' not in globals():
+    raise RuntimeError('BLOCKED: launch through upstream_v091_test_host.py with resource admission and lease')
+
 ROOT = Path(sys.argv[1])
 SHA = sys.argv[2]
 assert socket.gethostname() == 'aqyfzx10' and os.geteuid() == 1000
@@ -55,6 +58,11 @@ def inspect_owned(identifier):
 
 
 def create(name, image, command, host, env=None, **extra):
+    # Admission verifies kernel support first; never silently rely on an
+    # unsupported memory-only limit while swap remains unlimited.
+    assert host.get('Memory', 0) > 0
+    host = dict(host, MemorySwap=host['Memory'])
+    host.setdefault('PidsLimit', 256)
     api('GET', '/images/' + quote(image, safe='') + '/json')
     value = {'Image': image, 'Cmd': command, 'Labels': {'knowhub.task': 'upstream-v091', 'knowhub.source': SHA},
              'HostConfig': host, 'Env': env or [], **extra}

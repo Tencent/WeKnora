@@ -1,0 +1,95 @@
+{
+  "scope": "read-only test-host incident diagnosis; no production or container mutations",
+  "preincident": {
+    "observed_utc": "2026-12-02T00:45:57.291331+00:00",
+    "loadavg": "29.62 26.79 24.15 3/8515 432531",
+    "memory": [
+      "MemAvailable:    3069896 kB",
+      "SwapTotal:       8388604 kB",
+      "SwapFree:              0 kB"
+    ],
+    "free_bytes": 17688875008
+  },
+  "recovery": {
+    "observed_utc": "2026-12-02T06:09:13.919214+00:00",
+    "host": "aqyfzx10",
+    "boot_id": "96c435e4-c5f5-4f51-8e22-e9d18b672104",
+    "uptime": "1067.65 15878.10",
+    "cpu_count": 16,
+    "load": "1.85 3.16 4.41 1/2343 47719",
+    "memory": {
+      "MemTotal": "32839372 kB",
+      "MemAvailable": "29764640 kB",
+      "SwapTotal": "8388604 kB",
+      "SwapFree": "8371196 kB",
+      "Dirty": "692 kB",
+      "Writeback": "0 kB"
+    },
+    "pressure": {
+      "cpu": "some avg10=0.00 avg60=0.00 avg300=0.00 total=2770237",
+      "io": "some avg10=0.19 avg60=0.05 avg300=2.89 total=173901720\nfull avg10=0.19 avg60=0.05 avg300=2.82 total=171131115",
+      "memory": "some avg10=0.00 avg60=0.00 avg300=0.00 total=2227282\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1593236"
+    },
+    "storage": {
+      "/": {
+        "total": 524594610176,
+        "available": 266311180288
+      },
+      "/mnt/sata0": {
+        "total": 3407821250560,
+        "available": 11750526976
+      }
+    },
+    "running_container_count": 41
+  },
+  "kernel_swap_limit_supported": false,
+  "docker_memory_limit_supported": true,
+  "kernel_warning": "WARNING: No swap limit support",
+  "previous_boot_oom_search": "NO_MATCH; does not prove no host memory pressure or no OOM",
+  "previous_boot_service_and_shutdown_search": "INCONCLUSIVE: journalctl Failed to get MESSAGE field: Bad message",
+  "historical_sysstat_available": false,
+  "admission_dry_run": {
+    "snapshot": {
+      "observed_utc": "2026-12-02T06:23:51.567184+00:00",
+      "available_memory": 30437588992,
+      "swap_total": 8589930496,
+      "swap_free": 8572104704,
+      "available_disk": 11745939456,
+      "cpu_count": 16,
+      "load1": 1.87,
+      "io_full_avg10": 0.64,
+      "memory_full_avg10": 0.0,
+      "docker_available": true,
+      "memory_limit": true,
+      "swap_limit": false,
+      "active_task_containers": 0
+    },
+    "runtime_admission": "BLOCKED",
+    "reasons": [
+      "kernel cannot enforce container swap limits"
+    ],
+    "container_actions_executed": false,
+    "kernel_or_daemon_changes": false
+  },
+  "limitations": [
+    "No historical per-process memory/swap/IO series; unique triggering process not established.",
+    "Docker OOMKilled=false cannot exclude host swap or IO starvation.",
+    "Prior 274-container inventory must not be treated as simultaneous running count."
+  ],
+  "raw_evidence_sha256": {
+    "upstream-test-host-health.json": "949e75bd4df73f198379fc5f45dcf7ca2035f6fb6412027b0064d79fc826ac24",
+    "test-host-incident-current.json": "1ab8e64e3725129e7925021b5936613d56c7e18f7798fd4ffa45f59ca557c4cd",
+    "test-host-incident-history.json": "14c9c5b1b1dac2cc4edea05130e010289132da7dafc034b5fe3d59d108bfd6f0",
+    "test-host-incident-limits.json": "2bbde9236097936c70befc3bde160e133e521064c9a4ea1ef74582029de25060",
+    "test-host-resource-admission-dry-run.json": "9aef7d9de4f7b61aaf28c770074c9ac19a22cc0380ea6a76741e8c9a3e5e2176"
+  },
+  "local_guard_tests": {
+    "passed": 9,
+    "skipped": 2,
+    "failed": 0,
+    "seconds": 0.143,
+    "linux_lease_tests": "CI_PENDING"
+  },
+  "host_container_actions_executed": false,
+  "host_global_config_changed": false
+}
