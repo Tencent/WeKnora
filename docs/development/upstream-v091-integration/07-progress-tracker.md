@@ -1,5 +1,17 @@
 # 专项进度与交付台账
 
+## 2026-12-03 当前检查点
+
+- #373 已合入 `660219f3052ef049117d30429162e6e9a8cfc917`，单文档领取 PostgreSQL/race 与全部适用 CI PASS；凭据见 `evidence/pr-373-acceptance.json`。
+- #374 最终 head `21b2b5aba61eca2af31d8c44d3a43a9b850580a4`，25 项检查 SUCCESS、3 项 SKIPPED，无失败或未完成检查；合入 `ae7e81a67cab579b319d2c6e983e14d2d0defcf1`。含真实隔离 PostgreSQL、race、来源证明、物理模型调用审计、权限及前端检查。文档状态页和选定任务有界启动已开发合入，尚未部署。
+- #375 不可变 JSONL 数据集版本库、导入导出校验及现有引擎接入已开发；候选合并 #374 后正在重跑适用 CI。原 SQLite 迁移元数据/断言失败已修复，失败记录仍保留。评测任务持久化、多模式运行及评测中心 UI 尚未完成。
+- #376 表格父子块源位置和转义 pipe 修复已开发。冻结 main 的相同 5 项行为测试 FAIL，候选 PASS；完整 chunker/定位器本机回归及云端 before/after race PASS。组合 main 后再次验证，尚未合入或部署；不以回归代替业务保真验收。
+- 源码矩阵冻结 `660219f3`：58 REVIEWED、0 STALE；原 853 项队列完成 55 项，剩余 **798**，另人工复核 3 项祖先提交。七项共享 Wiki 文件的历史复核已按实际差异重验。详细源码和测试证据见 [50](50-model-and-parser-source-review.md)。
+- #370 的 20% 行身份容忍、同身份行合并和其他列数值变化仍有缺口；[52](52-strict-wiki-table-policy.md) 是后续严格保护设计，NOT_IMPLEMENTED，不能宣称完整表格保真。
+- 测试机只读复核：主 MySQL active、3306 可达、KnowHub 页面 HTTP 200；备份目录 force-recovery 进程仍存在。没有操作 MySQL 数据/备份、追加构建或切换服务。新 main 统一部署、真实业务 A/B、真实客户端验收及生产发布继续 **NOT_RUN**。
+
+下方日期更早的检查点为历史记录，不覆盖上述状态；CI PASS 不代表已上线。
+
 目标仍在进行中；不能将本轮确定性缺陷修复当作整个 v0.8.2～v0.9.1 合入完成。
 
 2026-12-02 最新获取 main 为 `0719309303f54fb7c41bf5f23fe8ef1f86e9747f`：#370 表格行身份保护、#371 Lite 稳定任务身份均通过全部适用 CI 并合入，分别为 14 和 11 项 PASS，凭据见 `evidence/pr-370-acceptance.json`、`evidence/pr-371-acceptance.json`。测试机现只保留一套 8 容器环境，已移除 835 个多余测试/构建容器；原挂载的 405 个数据卷全部仍存在，首页及 APP 健康接口 HTTP 200。未修改 MySQL、未部署新 main。清理、当前服务版本、已成功但尚未部署的发布产物及剩余边界见 [46](46-single-test-environment.md)。下方源码矩阵仍是明确冻结的旧基线；真实业务 A/B、生产部署及生产验收继续 NOT_RUN。

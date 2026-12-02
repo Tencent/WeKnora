@@ -82,6 +82,12 @@ def apply_semantic_reviews(rows, local_tree):
         row["semantic_evidence"] = review
         row["changed_review_paths"] = changed
         row["decision"] = review["decision"]
+        discovered_prs = review.get("upstream_prs", [])
+        if any(not isinstance(pr, int) or isinstance(pr, bool) or pr <= 0 for pr in discovered_prs):
+            raise ValueError("invalid reviewed upstream PR: " + commit)
+        row["prs"] = sorted(set(row["prs"]) | {str(pr) for pr in discovered_prs}, key=int)
+        if review.get("domain"):
+            row["domain"] = review["domain"]
         for field in ("dependency_review", "risk", "validation"):
             row[field] = review[field]
 
