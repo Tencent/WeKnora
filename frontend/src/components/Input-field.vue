@@ -12,7 +12,10 @@ import BrowserIcon from '@/components/icons/BrowserIcon.vue';
 import { useMenuStore } from '@/stores/menu';
 import { listKnowledgeBases, searchKnowledge, batchQueryKnowledge, listKnowledgeTags } from '@/api/knowledge-base';
 import { listMCPServices, type MCPService } from '@/api/mcp-service';
-import { stopSession, transcribeVoice } from '@/api/chat';
+import { stopSession, transcribeVoice, downloadArtifact } from '@/api/chat';
+import type { ArtifactLibraryItem } from '@/api/artifacts';
+import { createArtifactAttachmentLoader } from '@/utils/artifactAttachment';
+import { MAX_FILE_SIZE_MB } from '@/utils';
 import type { SteerQueueItem } from '@/api/chat/steer';
 import { chatSubmitShortcut } from '@/utils/chatSubmitShortcut';
 import { loadPreference, savePreference, safeRemoveItem, userKey } from '@/composables/preferenceStorage';
@@ -92,6 +95,7 @@ const showKbSelector = ref(false);
 const uploadedImages = ref<Array<{ file: File; preview: string }>>([]);
 const imageInputRef = ref<HTMLInputElement>();
 const imageUploading = ref(false);
+const artifactDownloading = ref(false);
 
 // Attachment upload state
 const attachmentUploadRef = ref<InstanceType<typeof AttachmentUpload>>();
@@ -320,7 +324,7 @@ const isKnowledgeBaseDisabledByAgent = computed(() => {
   if (!hasAgentConfig.value) return false;
   return agentKBSelectionMode.value === 'none';
 });
-const isMentionDisabled = computed(() => {
+const isMentionScopeLocked = computed(() => {
   // The host pins the scope; @-mentions would edit the main chat's selection.
   if (props.embeddedMode) return true;
   if (settingsStore.isAgentStreamMode && isKnowledgeBaseDisabledByAgent.value) {
@@ -328,6 +332,11 @@ const isMentionDisabled = computed(() => {
   }
   return isKnowledgeBaseLockedByAgent.value && !settingsStore.isAgentStreamMode;
 });
+// Generated files use the attachment pipeline, independently of KB scope.
+const canMentionArtifacts = computed(() =>
+  !props.embeddedMode && deploymentCapabilities.isSupported('settings.sandbox'),
+);
+const isMentionDisabled = computed(() => props.embeddedMode || (isMentionScopeLocked.value && !canMentionArtifacts.value));
 
 // 智能体配置的模型 ID
 const agentModelId = computed(() => {
@@ -707,6 +716,22 @@ watch(() => [
 }, { flush: 'sync' });
 
 const isAgentEnabled = computed(() => settingsStore.isAgentEnabled);
+const artifactScope = computed(() => JSON.stringify([
+  props.sessionId, selectedAgentId.value, settingsStore.selectedAgentSourceTenantId,
+  mentionAuth.user?.id, mentionAuth.selectedTenantId, mentionAuth.tenant?.id,
+  props.embeddedMode, props.composerLocked, canMentionArtifacts.value,
+]));
+const artifactLoader = createArtifactAttachmentLoader({
+  scope: () => artifactScope.value,
+  count: () => uploadedAttachments.value.length,
+  maxFiles: 5,
+  maxBytes: MAX_FILE_SIZE_MB * 1024 * 1024,
+  download: item => downloadArtifact(item.session_id, item.message_id, item.index),
+  attach: async file => { await attachmentUploadRef.value?.addFiles([file]); },
+  loading: value => { artifactDownloading.value = value; },
+});
+watch(artifactScope, () => { artifactLoader.cancel(); showMention.value = false; }, { flush: 'sync' });
+onUnmounted(() => artifactLoader.cancel());
 const isWebSearchEnabled = computed(() => settingsStore.isWebSearchEnabled);
 const selectedKbIds = computed(() => settingsStore.settings.selectedKnowledgeBases || []);
 const selectedFileIds = computed(() => settingsStore.settings.selectedFiles || []);
@@ -1503,6 +1528,14 @@ const loadMentionItems = async (q: string, resetIndex = true, append = false) =>
   const seq = append ? mentionLoadSeq : ++mentionLoadSeq;
   const isStale = () => seq !== mentionLoadSeq;
   const nextGroupCounts: Partial<Record<MentionItemType, number>> = append ? mentionGroupCounts.value : {};
+  if (isMentionScopeLocked.value) {
+    mentionItems.value = [];
+    mentionGroupCounts.value = {};
+    mentionBrowserKbs.value = [];
+    mentionHasMore.value = false;
+    mentionLoading.value = false;
+    return;
+  }
   if (!append) {
     mentionOffset.value = 0;
   }
@@ -2042,7 +2075,10 @@ const onMentionSelect = (item: any) => {
   } else if (item.type === 'skill') {
     settingsStore.addSkill(item.skillName || item.id);
   }
+  finishMentionSelection();
+};
 
+const finishMentionSelection = () => {
   const textarea = getTextareaEl();
   if (textarea) {
     // 如果是通过输入 @ 触发的，需要删除 @ 和后面的查询文字
@@ -2076,6 +2112,19 @@ const onMentionSelect = (item: any) => {
   }
 
   showMention.value = false;
+};
+
+const onArtifactSelect = async (item: ArtifactLibraryItem) => {
+  if (artifactDownloading.value || props.composerLocked || props.embeddedMode) return;
+  finishMentionSelection();
+  try {
+    await artifactLoader.add(item);
+  } catch (error: any) {
+    if (error?.message === 'too_many') MessagePlugin.warning(t('chat.attachmentTooMany', { max: 5 }));
+    else if (error?.message === 'too_large') {
+      MessagePlugin.warning(t('chat.attachmentTooLarge', { name: item.file_name, max: MAX_FILE_SIZE_MB }));
+    } else MessagePlugin.error(error?.message || t('artifactLibrary.loadFailed'));
+  }
 };
 
 const removeFile = (id: string) => {
@@ -2292,7 +2341,7 @@ const createSession = async (
   delivery: 'inject' | 'after' = 'after',
   options: SendMessageOptions = {},
 ) => {
-  if (props.composerLocked) {
+  if (props.composerLocked || artifactDownloading.value) {
     return;
   }
   if (!val.trim()) {
@@ -3019,6 +3068,9 @@ defineExpose({
         :session-id="sessionId" :agent-id="selectedAgentId"
         :agent-source-tenant-id="settingsStore.selectedAgentSourceTenantId ?? undefined"
         @update:files="uploadedAttachments = $event" />
+      <div v-if="artifactDownloading" class="artifact-download-status" role="status">
+        <t-loading size="small" /> {{ $t('chat.artifactAttachmentLoading') }}
+      </div>
 
       <!-- 选中的知识库和文件标签（显示在输入框内顶部） -->
       <div v-if="$slots.chips || (!embeddedMode && allSelectedItems.length > 0)" class="selected-tags-inline">
@@ -3340,7 +3392,7 @@ defineExpose({
           </t-tooltip>
           <t-tooltip v-else :content="`${isReplying && canSteer ? $t('input.steerAfter') : $t('input.send')} · Enter`">
             <button type="button" @click="createSession(query)" class="control-btn send-btn" data-guide="chat-send"
-              :disabled="!query.trim() || composerLocked" :class="{ 'disabled': !query.trim() || composerLocked }"
+              :disabled="!query.trim() || composerLocked || artifactDownloading" :class="{ 'disabled': !query.trim() || composerLocked || artifactDownloading }"
               :aria-label="isReplying && canSteer ? $t('input.steerAfter') : $t('input.send')">
               <t-icon name="arrow-up" />
             </button>
@@ -3352,6 +3404,7 @@ defineExpose({
     <!-- Mention Selector -->
     <Teleport to="body">
       <MentionSelector ref="mentionSelectorRef" :visible="showMention" :style="mentionStyle" :items="mentionItems" :hasMore="mentionHasMore"
+        :allow-artifacts="canMentionArtifacts" @artifact-select="onArtifactSelect"
         :loading="mentionLoading" :emptyHint="mentionEmptyHint" :query="mentionQuery" :searchable="isMentionTriggeredByButton"
         :group-counts="mentionGroupCounts" v-model:activeIndex="mentionActiveIndex"
         :browser-knowledge-bases="mentionBrowserKbs" :browser-context="mentionBrowserContext"
@@ -3480,6 +3533,15 @@ const getImgSrc = (url: string) => {
   &:focus-within {
     border-color: var(--td-brand-color);
   }
+}
+
+.artifact-download-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  font-size: var(--app-text-sm);
+  color: var(--td-text-color-secondary);
 }
 
 /* 选中的知识库/文件标签（mention list 已选项） */

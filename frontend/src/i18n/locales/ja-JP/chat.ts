@@ -349,6 +349,8 @@ export default {
     }
   },
   chat: {
+    artifactAttachmentHint: '生成されたファイルを選択し、このチャットの添付ファイルとしてコピーします。',
+    artifactAttachmentLoading: '生成ファイルを読み込み中…',
     memoryUsedCount: '{count}件のメモリを使用',
     memoryForget: 'このメモリを削除',
     memoryForgotten: 'メモリを削除しました',

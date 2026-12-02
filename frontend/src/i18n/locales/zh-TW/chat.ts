@@ -126,6 +126,8 @@ export default {
     reconnectShort: '等待瀏覽器重連'
   },
   chat: {
+    artifactAttachmentHint: '選擇產生的檔案，將其複製為此次對話的附件。',
+    artifactAttachmentLoading: '正在載入產生的檔案…',
     memoryUsedCount: '本次使用了 {count} 條記憶',
     memoryForget: '刪除這條記憶',
     memoryForgotten: '已刪除這條記憶',

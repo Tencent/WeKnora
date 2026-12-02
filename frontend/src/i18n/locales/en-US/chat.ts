@@ -349,6 +349,8 @@ export default {
     }
   },
   chat: {
+    artifactAttachmentHint: 'Choose a generated file to copy into this chat as an attachment.',
+    artifactAttachmentLoading: 'Loading generated file…',
     memoryUsedCount: 'Used {count} memories',
     memoryForget: 'Delete this memory',
     memoryForgotten: 'Memory deleted',

@@ -1,6 +1,8 @@
 <template>
   <div v-if="visible" class="mention-menu" :style="[style, stableHeightStyle, browsingFiles ? browserMenuStyle : undefined]" ref="menuRef" @click.stop>
-    <MentionFileBrowser v-if="browsingFiles && browserContext" ref="fileBrowserRef"
+    <MentionArtifactBrowser v-if="browsingArtifacts" ref="artifactBrowserRef" :initial-query="query"
+      @select="$emit('artifact-select', $event)" @back="leaveArtifactBrowser" />
+    <MentionFileBrowser v-else-if="browsingFiles && browserContext" ref="fileBrowserRef"
       :knowledge-bases="browserKnowledgeBases || []" :context="browserContext"
       :supported-file-types="browserFileTypes || []" :selected-file-ids="browserSelectedIds || []"
       :whole-kb-ids="browserWholeKbIds || []" :tag-kb-ids="browserTagKbIds || []"
@@ -70,7 +72,7 @@
           <span class="mention-row__meta">{{ formatGroupCount(group) }}</span>
           <t-icon class="mention-row__arrow" name="chevron-right" />
         </button>
-        <div v-if="groupRows.length === 0 && !loading" class="empty">
+        <div v-if="groupRows.length === 0 && !loading && !allowArtifacts" class="empty">
           {{ emptyHint || $t('common.noResult') }}
         </div>
       </template>
@@ -260,10 +262,17 @@
           <t-loading size="small" />
         </div>
 
-        <div v-if="visibleItems.length === 0" class="empty">
+        <div v-if="visibleItems.length === 0 && (!allowArtifacts || currentGroupType)" class="empty">
           <template v-if="!loading">{{ emptyHint || $t('common.noResult') }}</template>
         </div>
       </template>
+      <button v-if="allowArtifacts && !currentGroupType" type="button" class="mention-row mention-group-entry"
+        :class="{ active: isRootView && groupActiveIndex === groupRows.length }"
+        @mouseenter="groupActiveIndex = groupRows.length" @click="browsingArtifacts = true">
+        <span class="mention-row__icon"><t-icon name="file" /></span>
+        <span class="mention-row__name">{{ $t('artifactLibrary.title') }}</span>
+        <t-icon class="mention-row__arrow" name="chevron-right" />
+      </button>
     </div>
 
     </template>
@@ -283,6 +292,7 @@ import { getKnowledgeBaseById } from '@/api/knowledge-base';
 import { getKnowledgeDetails } from '@/api/knowledge-base';
 import { useSettingsStore } from '@/stores/settings';
 import { SKILL_ICON, type MentionItem, type MentionItemType } from '@/types/mention';
+import MentionArtifactBrowser from './MentionArtifactBrowser.vue';
 
 type DetailState = { loading: boolean; error?: string; data?: any };
 
@@ -308,9 +318,10 @@ const props = defineProps<{
   searchable?: boolean;
   // 分组入口展示用的总数（如文件搜索的 total），避免仅用首屏已加载条数
   groupCounts?: Partial<Record<MentionItemType, number>>;
+  allowArtifacts?: boolean;
 }>();
 
-const emit = defineEmits(['select', 'update:activeIndex', 'update:query', 'loadMore', 'close', 'focus-input']);
+const emit = defineEmits(['select', 'artifact-select', 'update:activeIndex', 'update:query', 'loadMore', 'close', 'focus-input']);
 
 const FLAT_GROUP_LIMIT = 5;
 
@@ -326,6 +337,8 @@ const isComposing = ref(false);
 const currentGroupType = ref<MentionItemType | null>(null);
 const groupActiveIndex = ref(0);
 const browsingFiles = ref(false);
+const browsingArtifacts = ref(false);
+const artifactBrowserRef = ref<InstanceType<typeof MentionArtifactBrowser> | null>(null);
 const fileBrowserRef = ref<InstanceType<typeof MentionFileBrowser>>();
 const browserMenuStyle = ref<Record<string, string>>({});
 watch([browsingFiles, () => props.visible, () => props.style], (_, __, onCleanup) => {
@@ -364,7 +377,8 @@ watch([browsingFiles, () => props.visible, () => props.style], (_, __, onCleanup
 }, { flush: 'post' });
 const openFileBrowser = () => { browsingFiles.value = true; };
 const leaveFileBrowser = () => { browsingFiles.value = false; focusSearch(); if (!props.searchable) emit('focus-input'); };
-watch(() => props.browserContext?.key, () => { browsingFiles.value = false; }, { flush: 'sync' });
+const leaveArtifactBrowser = () => { browsingArtifacts.value = false; focusSearch(); if (!props.searchable) emit('focus-input'); };
+watch(() => props.browserContext?.key, () => { browsingFiles.value = false; browsingArtifacts.value = false; }, { flush: 'sync' });
 let scrollTimer: ReturnType<typeof setTimeout> | null = null;
 
 onBeforeUnmount(() => {
@@ -423,7 +437,7 @@ const visibleItems = computed(() => visibleGroups.value.flatMap(group => group.v
 // 菜单贴着输入框向上展开，结果条数变化会让顶边上下跳；搜索期间高度只增不减
 const stableMinHeight = ref(0);
 const stableHeightStyle = computed(() => (
-  !browsingFiles.value && !isRootView.value && stableMinHeight.value ? { minHeight: `${stableMinHeight.value}px` } : undefined
+  !browsingFiles.value && !browsingArtifacts.value && !isRootView.value && stableMinHeight.value ? { minHeight: `${stableMinHeight.value}px` } : undefined
 ));
 
 watch(
@@ -487,6 +501,7 @@ const enterGroup = (type: MentionItemType) => {
 };
 
 const leaveGroup = () => {
+  if (browsingArtifacts.value) { leaveArtifactBrowser(); return true; }
   if (browsingFiles.value) { fileBrowserRef.value?.back(); return true; }
   if (!currentGroupType.value) return false;
   const rowIndex = groupRows.value.findIndex(group => group.type === currentGroupType.value);
@@ -515,8 +530,9 @@ const enterActiveGroup = () => {
 };
 
 watch(groupRows, (groups) => {
-  if (groupActiveIndex.value >= groups.length) {
-    groupActiveIndex.value = Math.max(0, groups.length - 1);
+  const count = groups.length + Number(!!props.allowArtifacts);
+  if (groupActiveIndex.value >= count) {
+    groupActiveIndex.value = Math.max(0, count - 1);
   }
 });
 
@@ -527,9 +543,10 @@ watch(() => visibleItems.value.length, (len) => {
 });
 
 const moveActive = (delta: number) => {
+  if (browsingArtifacts.value) { artifactBrowserRef.value?.moveActive(delta); return; }
   if (browsingFiles.value) { fileBrowserRef.value?.moveActive(delta); return; }
   if (isRootView.value) {
-    const maxIndex = Math.max(0, groupRows.value.length - 1);
+    const maxIndex = Math.max(0, groupRows.value.length - 1 + Number(!!props.allowArtifacts));
     groupActiveIndex.value = Math.min(maxIndex, Math.max(0, groupActiveIndex.value + delta));
     scrollToRow(groupActiveIndex.value);
     return;
@@ -545,15 +562,18 @@ const moveActive = (delta: number) => {
 };
 
 const confirmActive = () => {
+  if (browsingArtifacts.value) { artifactBrowserRef.value?.confirmActive(); return; }
   if (browsingFiles.value) { fileBrowserRef.value?.confirmActive(); return; }
   if (currentGroupType.value === 'file' && !visibleItems.value.length && props.browserKnowledgeBases?.length) { openFileBrowser(); return; }
   if (isRootView.value) {
     const group = groupRows.value[groupActiveIndex.value];
     if (group) enterGroup(group.type);
+    else if (props.allowArtifacts) browsingArtifacts.value = true;
     return;
   }
   const item = visibleItems.value[props.activeIndex];
   if (item) emit('select', item);
+  else if (!currentGroupType.value && props.allowArtifacts) browsingArtifacts.value = true;
 };
 
 const focusSearch = () => {
@@ -673,6 +693,7 @@ watch(() => props.activeIndex, (newIndex) => {
 
 watch(() => props.visible, (newVisible) => {
   browsingFiles.value = false;
+  browsingArtifacts.value = false;
   if (newVisible) {
     stableMinHeight.value = 0;
     currentGroupType.value = null;
