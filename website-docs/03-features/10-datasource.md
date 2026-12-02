@@ -134,6 +134,11 @@
   - `sheet`/`bitable` → 导出 `.xlsx`；
   - `file` → drive 原文件下载（PDF/Word/图片等）；
   - `mindnote`/`slides` → **跳过**（无内容读取 API），并通过 `fetchTally` 统计输出 `discovered/fetched/failed/skipped_unsupported by_type` 摘要日志，解释"发现 13 篇为何只同步了 3 篇"（issue #2136）。
+- **可选来源修订版**：通过数据源 API 在现有 `settings` 中合并 `"record_docx_revision": true`（布尔值，默认关闭），仅作用于 `blocks` 模式的 docx。每次实际抓取先调用 `GET /docx/v1/documents/:id` 获取 `revision_id`，再将所有 blocks 分页固定到该版本；主文档的元数据记录 `feishu_docx_revision`。不会把抓取时间写成源修改时间，附件和嵌入表格也不会被冒称为这个 docx 修订版的历史快照。
+  - 开启会为每份实际抓取的 docx 增加一次元数据请求，需要文档读取权限。若抓取期间发生并发编辑，固定的修订版可能已成为历史版本，读取还需要编辑权限；权限不足会按条目失败重试。开关改变后，下一轮增量同步会重抓 docx 一次，随后继续按变更键跳过未修改文档；其他文件类型不受影响。
+  - 启用时，元数据或固定版本读取失败会报告条目失败并保留游标待重试，不会回退成未固定版本的导出结果。需要原有自动导出兜底时关闭该选项；显式 `export` 模式不记录修订版。
+  - 此项只保留来源版本信息，不改变图谱结构，也不实现历史版本检索、差异抽取或成本缓存。
+
 - **增量逻辑**：Wiki 游标 `FeishuCursor.SpaceNodeTimes` 保存 `resourceID → nodeToken → 变更键`，由 `obj_edit_time`、`node_edit_time` 的较新值、目标路径指纹以及 docx 的有效解析模式组成，同时识别内容编辑和祖先目录改名/移动；文档源更新时间仍保留内容编辑时间。旧格式游标会刷新一次以升级格式。抓取失败的节点**不推进游标**（保留旧变更键，下次重试），避免瞬时导出失败导致文档被永久跳过。
 - **FetchStream / FetchFullStream**：增量按变更键跳过未修改文档；全量重新抓取全部文档，同时保留旧游标中的删除基线，只有完整列举后才确认删除。若用户直接勾选的单个 Wiki 节点或云盘子资源在源端被删除（Wiki `131005` / Drive `1061003`），会按已删资源对账其知识条目并继续同步其余勾选资源，不会中断整轮同步（权限不足等非 404 错误仍按失败中止并保留知识条目）。中途 checkpoint 保留尚未遍历的旧节点，抓取失败的节点会在后续同步重试。每处理 `FeishuStreamCheckpointInterval = 50` 个节点、或距上次 checkpoint 超过 `FeishuStreamCheckpointMaxInterval = 30s` 就落盘一次游标——后者兜底"少量文档但每篇导出都极慢（被限流）"导致 2 小时超时前从未 checkpoint 的场景。
 - **错误分类**（`feishuFailure`）：把原始错误归类为稳定 i18n code（`feishu_auth_or_permission` / `feishu_rate_limited` / `feishu_timeout` / `feishu_server_unavailable` / `feishu_api_error`(+code) / `sync_failed`），前端本地化展示；原始 status/body/log_id 只留在服务端日志。

@@ -304,6 +304,15 @@ func ParseFeishuConfig(config *types.DataSourceConfig, region Region) (*Config, 
 			parseMode, ParseModeBlocks)
 		feishuConfig.ParseMode = ParseModeBlocks
 	}
+	// This is a data-source setting, not an application credential.
+	feishuConfig.RecordDocxRevision = false
+	if value, exists := config.Settings["record_docx_revision"]; exists {
+		enabled, valid := value.(bool)
+		if !valid {
+			return nil, fmt.Errorf("record_docx_revision must be a boolean")
+		}
+		feishuConfig.RecordDocxRevision = enabled
+	}
 
 	if err := datasource.ValidateConnectorBaseURL(feishuConfig.GetBaseURL()); err != nil {
 		return nil, err
@@ -470,8 +479,19 @@ func FetchDocxWithBlocks(ctx context.Context, client *Client, in DocxFetchInput)
 		return []*types.FetchedItem{item}, nil
 	}
 
-	blocks, err := client.listDocumentBlocks(ctx, in.ObjToken)
+	revision := -1
+	if client.recordDocxRevision {
+		var err error
+		revision, err = client.documentRevision(ctx, in.ObjToken)
+		if err != nil {
+			return nil, fmt.Errorf("read document source revision: %w", err)
+		}
+	}
+	blocks, err := client.listDocumentBlocksAtRevision(ctx, in.ObjToken, revision)
 	if err != nil {
+		if client.recordDocxRevision {
+			return nil, fmt.Errorf("read pinned document blocks: %w", err)
+		}
 		logger.Warnf(ctx, "[Feishu] blocks API failed for %s (%s), falling back to export: %v",
 			in.Title, in.ObjToken, err)
 		item, ferr := exportDocxFallback(ctx, client, in)
@@ -707,6 +727,12 @@ func FetchDocxWithBlocks(ctx context.Context, client *Client, in DocxFetchInput)
 	}
 
 	meta := maps.Clone(in.BaseMeta)
+	if revision >= 0 {
+		if meta == nil {
+			meta = make(map[string]string)
+		}
+		meta["feishu_docx_revision"] = strconv.Itoa(revision)
+	}
 	if len(attachmentIDs) > 0 {
 		if b, merr := json.Marshal(attachmentIDs); merr == nil {
 			meta["attachment_ids"] = string(b)
@@ -734,6 +760,9 @@ func FetchDocxWithBlocks(ctx context.Context, client *Client, in DocxFetchInput)
 // returns a single FetchedItem containing the exported .docx binary. Used by
 // FetchDocxWithBlocks when the blocks API is unavailable or renders empty.
 func exportDocxFallback(ctx context.Context, client *Client, in DocxFetchInput) (*types.FetchedItem, error) {
+	if client.recordDocxRevision && !strings.EqualFold(in.ParseMode, ParseModeExport) {
+		return nil, fmt.Errorf("cannot export an unversioned document while record_docx_revision is enabled")
+	}
 	data, fileName, err := client.ExportAndDownload(ctx, in.ObjToken, "docx")
 	if err != nil {
 		return nil, fmt.Errorf("export %s (docx): %w", in.Title, err)
