@@ -232,7 +232,7 @@ X-Accel-Buffering: no
 
 ## 检索接口怎么选 {#retrieval-api}
 
-对外有两个检索接口，都要求 API Key 有 `retrieve`（或 full）权限，都返回 `SearchResult` 列表。
+分块检索有两个主要接口，都要求 API Key 有 `retrieve`（或 full）权限，并返回 `SearchResult` 列表。
 
 **默认用 `POST /knowledge-search`**。它和产品内的问答走同一条检索流程（召回 → rerank → 合并 → 截断），返回的就是页面上问答会用到的那些片段。`POST /knowledge-bases/{id}/hybrid-search` 是更底层的召回接口：默认不做 rerank，分数就是召回分，适合需要看到或控制召回原始结果的场景。
 
@@ -264,6 +264,17 @@ X-Accel-Buffering: no
 | `meta.rerank` | 每次都返回 | 带了 `rerank` 才返回 |
 
 两个接口的召回参数（`vector_threshold`、`keyword_threshold`、`match_count`、`disable_keywords_match`、`disable_vector_match`）和 `rerank` 对象含义相同；`knowledge-search` 省略的参数沿用空间的检索配置（`GET /tenants/kv/retrieval-config`）。
+
+### Wiki 页面与实体关系图谱 {#wiki-and-graph-search}
+
+CLI 的 `weknora search chunks` 调用 `hybrid-search` 获取分块。直接查询生成的 Wiki 页面和实体关系时，使用下列只读接口。两个接口都支持用 `weknora api -X POST <路径> -d '<JSON>'` 调用，API Key 需有 `retrieve`（或 full）权限并能读取目标知识库。
+
+| 想获取的内容 | 接口 | 查询方式与结果 |
+| --- | --- | --- |
+| Wiki 页面或正文中的词 | [`POST /api/v1/wiki-search`](./02-api-faq-wiki.md#wiki-search-across-bases) | 传 `query` 与 `knowledge_base_ids`。查询已启用 Wiki 的库，返回页面标题、摘要和匹配片段。 |
+| 已知实体及其关系 | [`POST /api/v1/knowledge-bases/{id}/graph-search`](./02-api-knowledge.md#graph-search) | 在已构建实体图谱的库中传 `query`，按实体名区分大小写匹配，返回一跳邻居、关系及来源分块。 |
+
+如需生成自然语言答案，请使用已配置对应知识来源的智能体，通过会话发问。Wiki 自身的页面链接图用于查看页面之间的关系，由 `GET /api/v1/knowledgebase/{kb_id}/wiki/graph` 提供。
 
 ### rerank 对象
 
