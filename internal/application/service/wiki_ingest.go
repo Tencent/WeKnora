@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"text/template"
@@ -2741,6 +2743,13 @@ func (s *wikiIngestService) generateWithTemplateResult(
 		messages = []chat.Message{
 			{Role: "system", Content: systemPrompt},
 			{Role: "user", Content: prompt},
+		}
+		limit, _ := strconv.Atoi(strings.TrimSpace(os.Getenv("WEKNORA_WIKI_REWRITE_MAX_INPUT_BYTES")))
+		if size := len(systemPrompt) + len(prompt); limit > 0 && size > limit {
+			return wikiTemplateResult{}, fmt.Errorf(
+				"wiki rewrite input is %d bytes, exceeding WEKNORA_WIKI_REWRITE_MAX_INPUT_BYTES (%d); "+
+					"review the page size or use a model and limit that can fit the complete input", size, limit,
+			)
 		}
 	} else {
 		messages[0].Content = types.AppendCustomPromptInstructions(
