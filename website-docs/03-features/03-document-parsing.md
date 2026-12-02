@@ -23,6 +23,8 @@
 
 docreader 是独立的 Python gRPC 服务，负责将文件或 URL 转换为 Markdown 和原始图片引用。Go 主服务随后完成分块、图片存储、OCR、图片描述及向量化。
 
+设置页读取解析引擎列表时，Go App 最多等待远程 DocReader 的引擎能力检查 5 秒。超时或查询失败时，列表仍返回 App 侧的引擎信息。实际文档解析使用自己的任务超时。
+
 解析服务与后续处理的职责定义在 `docreader/parser/base_parser.py`：
 
 ```python
