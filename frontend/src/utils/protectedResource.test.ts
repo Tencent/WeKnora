@@ -114,6 +114,33 @@ function hydrationEnvironment(t: TestContext) {
 const messageAccess = { mode: 'message', sessionId: 'shared-session', messageId: 'assistant' } as const
 const pngResponse = () => new Response(new Blob(['png bytes'], { type: 'image/png' }))
 
+test('an explicit image retry bypasses only the relevant cooldown and preserves confirmed missing state', async t => {
+  hydrationEnvironment(t)
+  const current = imageRoot('resource://retry-image')
+  const unrelated = imageRoot('resource://retry-image')
+  const missing = imageRoot('resource://missing-image')
+  const access = { mode: 'knowledgeBase', kbId: 'wiki-current' } as const
+  const unrelatedAccess = { mode: 'knowledgeBase', kbId: 'wiki-unrelated' } as const
+  const requests = new Map<string, number>()
+  globalThis.fetch = async url => {
+    const request = String(url)
+    const count = (requests.get(request) ?? 0) + 1
+    requests.set(request, count)
+    if (request.includes('missing-image')) return new Response(null, { status: 404 })
+    return count === 1 ? new Response(null, { status: 503 }) : pngResponse()
+  }
+  await hydrateProtectedFileImages(current.root, access)
+  await hydrateProtectedFileImages(unrelated.root, unrelatedAccess)
+  await hydrateProtectedFileImages(missing.root, access)
+  await hydrateProtectedFileImages(current.root, access, { retryFailed: true })
+  await hydrateProtectedFileImages(unrelated.root, unrelatedAccess)
+  await hydrateProtectedFileImages(missing.root, access, { retryFailed: true })
+  assert.match(current.img.src, /^blob:/)
+  assert.equal(unrelated.img.dataset.authHydrated, '0')
+  assert.equal(missing.img.style.display, 'none')
+  assert.deepEqual([...requests.values()], [2, 1, 1])
+})
+
 for (const status of [403, 404]) {
   test(`completion retries an in-flight ${status} and hydrates all waiting image elements`, async (t) => {
     hydrationEnvironment(t)

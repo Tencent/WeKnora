@@ -504,6 +504,7 @@ export default {
       followUpDesc: '왼쪽에서 데이터 소스를 구성하거나 "공유 관리"에서 스페이스에 게시할 수 있습니다'
     },
     wikiBrowser: {
+      retryImages: "이미지 불러오기 재시도",
       editBtn: '편집',
       historyBtn: '기록',
       historyTitle: '버전 기록 · {title}',

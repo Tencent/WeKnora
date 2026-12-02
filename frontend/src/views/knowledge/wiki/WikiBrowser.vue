@@ -595,9 +595,15 @@
               </div>
 
               <!-- Content -->
-              <div v-if="!editingPage" ref="readerBodyRef" class="wiki-reader-body" v-html="renderedContent"
-                @click="handleContentClick">
-              </div>
+              <template v-if="!editingPage">
+                <div v-if="readerHasFailedImages || readerImagesRetrying" class="wiki-reader-image-retry">
+                  <t-button size="small" variant="outline" :loading="readerImagesRetrying"
+                    :disabled="readerImagesRetrying" @click="retryReaderImages">
+                    {{ $t('knowledgeEditor.wikiBrowser.retryImages') }}
+                  </t-button>
+                </div>
+                <div ref="readerBodyRef" class="wiki-reader-body" v-html="renderedContent" @click="handleContentClick" />
+              </template>
 
               <!-- Inline markdown editor (canEdit only). Saves are guarded by
                    the page version captured at edit start; the backend answers
@@ -1050,6 +1056,9 @@ const searchQuery = ref('')
 const graphSearchValue = ref('')
 const graphRef = ref<HTMLElement | null>(null)
 const readerBodyRef = ref<HTMLElement | null>(null)
+const readerHasFailedImages = ref(false)
+const readerImagesRetrying = ref(false)
+let readerHydrationGeneration = 0
 const drawerBodyRef = ref<HTMLElement | null>(null)
 const loading = ref(false)
 const graphLoading = ref(false)
@@ -2201,15 +2210,31 @@ const indexHasMore = computed(() => {
   return true
 })
 
-async function refreshReaderBody() {
+async function refreshReaderBody(retryFailed = false) {
+  const generation = ++readerHydrationGeneration
+  readerHasFailedImages.value = false
   await nextTick()
-  if (readerBodyRef.value) {
-    await hydrateProtectedFileImages(readerBodyRef.value, kbFileAccess.value)
-    await renderWikiMermaid(readerBodyRef.value)
+  const reader = readerBodyRef.value
+  if (!reader || generation !== readerHydrationGeneration) return
+  await hydrateProtectedFileImages(reader, kbFileAccess.value, { retryFailed })
+  if (generation !== readerHydrationGeneration || readerBodyRef.value !== reader) return
+  readerHasFailedImages.value = Boolean(reader.querySelector(
+    'img[data-protected-src][data-auth-hydrated="0"]:not([data-protected-hidden="1"])',
+  ))
+  await renderWikiMermaid(reader)
+}
+
+async function retryReaderImages() {
+  if (readerImagesRetrying.value) return
+  readerImagesRetrying.value = true
+  try {
+    await refreshReaderBody(true)
+  } finally {
+    readerImagesRetrying.value = false
   }
 }
 
-watch(renderedContent, refreshReaderBody)
+watch(renderedContent, () => refreshReaderBody())
 
 // Index body may contain image markdown from an LLM-generated intro;
 // hydrate the same way as regular page content so protected URLs
@@ -5320,12 +5345,7 @@ watch(() => props.view, (v) => {
   if (v === 'graph') {
     loadGraph()
   } else if (v === 'browser') {
-    nextTick(async () => {
-      if (readerBodyRef.value && renderedContent.value) {
-        await hydrateProtectedFileImages(readerBodyRef.value, kbFileAccess.value)
-        await renderWikiMermaid(readerBodyRef.value)
-      }
-    })
+    void refreshReaderBody()
   }
 })
 
@@ -5356,6 +5376,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  readerHydrationGeneration++
   disposeGraphPanZoom()
   if (statsTimer) {
     clearInterval(statsTimer)
@@ -5380,6 +5401,7 @@ onUnmounted(() => {
 </script>
 
 <style scoped lang="less">
+.wiki-reader-image-retry { margin-bottom: 12px; }
 .wiki-browser {
   display: flex;
   height: 100%;
