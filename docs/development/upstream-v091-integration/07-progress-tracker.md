@@ -2,9 +2,13 @@
 
 目标仍在进行中；不能将本轮确定性缺陷修复当作整个 v0.8.2～v0.9.1 合入完成。
 
-评测语料新增候选：避免按最大 PID 分配空位，拒绝冲突或不完整的语料关系，九项实际 helper 回归 PASS，完整 CI/业务验收未完成，见 [42](42-evaluation-corpus-validation.md)。#365 已全部适用 CI PASS 并合入 `2baf564fb13515ccbb45e5a0f696bf27d7a3f74c`；#366/#368 尚未合入。#368 本机串行构建 PASS（保留首轮 Less 超时 FAIL）。
+评测语料新增候选：避免按最大 PID 分配空位，拒绝冲突或不完整的语料关系，九项实际 helper 回归 PASS，完整 CI/业务验收未完成，见 [42](42-evaluation-corpus-validation.md)。#365 已全部适用 CI PASS 并合入 `2baf564fb13515ccbb45e5a0f696bf27d7a3f74c`；#368 尚未合入，本机串行构建 PASS（保留首轮 Less 超时 FAIL）。
+
+#366 指标排名修复已全部适用 CI PASS 并合入 `13b37bcffc35ffb66ad6f58c190b677b889c9305`；实际生产钩子 8 项回归、底层指标套件及 Linux race 专项通过，见 [39](39-evaluation-retrieval-rank-integrity.md)。这是上游最终实现也存在的缺陷，本次未新增人工源码覆盖计数；部署及真实业务 A/B 仍 NOT_RUN。
 
 ## 最新增量状态（2026-12-02）
+
+开发恢复时重新 fetch：main `aa566557943801a466b6a01307f3b55c0ade8f65`。#361 数据集加载、#362 源码复核、#363 Wiki 批次内冲突重试、#364 服务器资源准入均已合入；#364 适用检查全部通过，Linux 准入测试 11 PASS。该 main 尚未部署。正在补齐评测后台启动前的临时库清理，详见 [38](38-evaluation-startup-cleanup.md)，Linux CI 和部署仍 NOT_RUN。下述 b6b87d 矩阵保持为冻结基线，不能称为已对照此最新 main 完成全量复核。
 
 测试机已恢复，已完成只读故障调查：故障前可用内存约 2.9 GiB、8 GiB Swap 全满，Docker 不支持 Swap 限额。我在告警后仍继续追加验证，是操作失误；唯一触发进程尚不能确认。已补资源准入、进程锁和失败即停，新重负载启动因该内核能力缺口为 BLOCKED；不再把 SSH 失联作为当前原因。调查、验证与边界见 [37](37-test-host-incident-and-prevention.md)。CI、审计与合入继续，未启动服务器容器或改全局配置。
 
