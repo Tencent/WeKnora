@@ -99,10 +99,25 @@ jobs:
           rustc --version > /tmp/knowhub-release-material/rust-version.txt
           ldd /tmp/knowhub-release-material/WeKnora > /tmp/knowhub-release-material/ldd.txt
           (cd /tmp/knowhub-release-material && sha256sum * > SHA256SUMS)
+      - name: Compile matching isolated-regression executables
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/knowhub-regression-material
+          go test -tags sqlite_fts5 -c -o /tmp/knowhub-regression-material/service.test ./internal/application/service
+          go test -tags sqlite_fts5 -c -o /tmp/knowhub-regression-material/metric.test ./internal/application/service/metric
+          cp /tmp/knowhub-release-material/source-sha.txt /tmp/knowhub-regression-material/
+          test -z "$(git status --porcelain)"
+          (cd /tmp/knowhub-regression-material && sha256sum service.test metric.test source-sha.txt > SHA256SUMS)
       - uses: actions/upload-artifact@v6
         with:
           name: upstream-v091-app-material-${{ inputs.source_sha || github.sha }}
           path: /tmp/knowhub-release-material/
+          retention-days: 14
+      - uses: actions/upload-artifact@v6
+        with:
+          name: upstream-v091-linux-tests-${{ inputs.source_sha || github.sha }}
+          path: /tmp/knowhub-regression-material/
           retention-days: 14
 
   frontend:
