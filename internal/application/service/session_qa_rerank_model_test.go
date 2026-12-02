@@ -96,7 +96,9 @@ func TestKnowledgeQADispatchResolvesRerankOnlyForRetrieval(t *testing.T) {
 			capture := &qaRerankCapture{}
 			manager.Register(capture)
 			svc := &sessionService{
-				cfg:          &config.Config{Conversation: &config.ConversationConfig{}},
+				cfg: &config.Config{Conversation: &config.ConversationConfig{
+					Summary: &config.SummaryConfig{},
+				}},
 				modelService: models, eventManager: manager,
 			}
 			ctx := context.WithValue(context.Background(), types.TenantIDContextKey, uint64(17))
