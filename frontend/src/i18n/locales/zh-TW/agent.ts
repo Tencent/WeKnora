@@ -1753,6 +1753,7 @@ export default {
     saveFailed: '儲存失敗：{message}'
   },
   agent: {
+    exportSettings: "匯出設定",
     taskLabel: '任務:',
     think: '思考',
     copy: '複製',
@@ -1968,6 +1969,7 @@ export default {
       deleteFailed: '刪除失敗',
       saveFailed: '儲存失敗',
       copied: '已複製智慧代理',
+      settingsExportFailed: "無法匯出智慧代理設定",
       copyFailed: '複製失敗',
       disabled: '已停用',
       enabled: '已啟用'

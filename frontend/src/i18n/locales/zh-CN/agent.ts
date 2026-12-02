@@ -1753,6 +1753,7 @@ export default {
     saveFailed: '保存失败：{message}'
   },
   agent: {
+    exportSettings: "导出设置",
     taskLabel: '任务:',
     think: '思考',
     copy: '复制',
@@ -1968,6 +1969,7 @@ export default {
       deleteFailed: '删除失败',
       saveFailed: '保存失败',
       copied: '已复制智能体',
+      settingsExportFailed: "无法导出智能体设置",
       copyFailed: '复制失败',
       disabled: '已停用',
       enabled: '已启用'

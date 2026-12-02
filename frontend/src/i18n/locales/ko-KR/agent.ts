@@ -1753,6 +1753,7 @@ export default {
     saveFailed: '저장하지 못했습니다: {message}'
   },
   agent: {
+    exportSettings: "설정 내보내기",
     taskLabel: '작업:',
     think: '사고',
     copy: '복사',
@@ -1968,6 +1969,7 @@ export default {
       deleteFailed: '삭제 실패',
       saveFailed: '저장 실패',
       copied: '에이전트가 복사되었습니다.',
+      settingsExportFailed: "에이전트 설정을 내보낼 수 없습니다",
       copyFailed: '복사 실패',
       disabled: '비활성화됨',
       enabled: '활성화됨'

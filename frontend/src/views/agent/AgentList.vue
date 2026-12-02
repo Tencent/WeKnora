@@ -187,6 +187,8 @@
                       <div v-if="authStore.hasRole('contributor')" class="popup-menu-item" @click="handleCopy(agent)">
                         <t-icon class="menu-icon" name="file-copy" /><span>{{ $t('common.copy') }}</span>
                       </div>
+                      <AgentSettingsExport v-if="!agent.is_builtin && canManageAgent(agent)"
+                        :key="agent.id" :agent-id="agent.id" class="popup-menu-item" />
                       <div v-if="authStore.hasRole('admin')" class="popup-menu-item"
                         @click="handleToggleDisabled(agent)">
                         <t-icon class="menu-icon" name="poweroff" />
@@ -366,6 +368,8 @@
                         <t-icon class="menu-icon" name="file-copy" />
                         <span>{{ $t('common.copy') }}</span>
                       </div>
+                      <AgentSettingsExport v-if="!agent.is_builtin && canManageAgent(agent)"
+                        :key="agent.id" :agent-id="agent.id" class="popup-menu-item" />
                       <div v-if="authStore.hasRole('admin')" class="popup-menu-item"
                         @click="handleToggleDisabled(agent)">
                         <t-icon class="menu-icon" name="poweroff" />
@@ -753,6 +757,7 @@ import { useSettingsStore } from '@/stores/settings'
 import { useMenuStore } from '@/stores/menu'
 import type { SharedAgentInfo, OrganizationSharedAgentItem } from '@/api/organization'
 import AgentEditorModal from './AgentEditorModal.vue'
+import AgentSettingsExport from './AgentSettingsExport.vue'
 import AssistantCreateDialog from '@/components/assistant/AssistantCreateDialog.vue'
 import { useAssistantStore } from '@/stores/assistant'
 import { useAssistantPageContext } from '@/composables/useAssistantPageContext'
