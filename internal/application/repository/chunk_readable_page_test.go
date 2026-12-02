@@ -5,18 +5,32 @@ import (
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/application/access"
+	"github.com/Tencent/WeKnora/internal/testutil/syncdb"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 )
 
 func TestReadableTextPageLargeDocumentAndWorkerFences(t *testing.T) {
-	db := setupChunkTestDB(t)
+	testReadableTextPagesAndMatches(t, setupChunkTestDB(t))
+}
+
+func TestReadableTextMatchesPostgres(t *testing.T) {
+	db := syncdb.Open(t, "postgres")
+	require.NoError(t, db.AutoMigrate(&types.Chunk{}, &types.KnowledgeTag{}))
+	testReadableTextPagesAndMatches(t, db)
+}
+
+func testReadableTextPagesAndMatches(t *testing.T, db *gorm.DB) {
+	t.Helper()
 	require.NoError(t, db.Exec("CREATE TABLE knowledges(id text,knowledge_base_id text)").Error)
 	require.NoError(t, db.Exec("INSERT INTO knowledges VALUES ('doc','kb')").Error)
 	for i := range 1007 {
 		row := makeChunk("kb", "doc", types.ChunkTypeText)
 		row.ChunkIndex = i
+		if i == 10 || i == 11 || i == 1005 {
+			row.Content = "Literal NEEDLE %_ inside canonical text"
+		}
 		require.NoError(t, db.Create(row).Error)
 	}
 	for _, row := range []*types.Chunk{
@@ -48,6 +62,24 @@ func TestReadableTextPageLargeDocumentAndWorkerFences(t *testing.T) {
 		}, Commit: func(*gorm.DB) error { return nil },
 	})
 	require.NoError(t, err)
+	matched, totalMatches, err := repo.ListReadableTextMatches(ctx, 1, "doc", "kb", "needle %_", 0, 100)
+	require.NoError(t, err)
+	require.EqualValues(t, 7, totalMatches)
+	var indices []int
+	for _, row := range matched {
+		indices = append(indices, row.ChunkIndex)
+	}
+	require.Equal(t, []int{9, 10, 11, 12, 1004, 1005, 1006}, indices)
+	matched, totalMatches, err = repo.ListReadableTextMatches(ctx, 1, "doc", "kb", "needle %_", 2, 3)
+	require.NoError(t, err)
+	require.EqualValues(t, 7, totalMatches)
+	require.Len(t, matched, 3)
+	require.Equal(t, 11, matched[0].ChunkIndex)
+	require.Equal(t, 1004, matched[2].ChunkIndex)
+	matched, totalMatches, err = repo.ListReadableTextMatches(ctx, 1, "doc", "kb", "needle xx", 0, 100)
+	require.NoError(t, err)
+	require.Empty(t, matched, "percent and underscore are literal text, not LIKE wildcards")
+	require.Zero(t, totalMatches)
 	seen := map[string]bool{}
 	for offset := 0; offset < 1007; offset += 100 {
 		rows, total, err := repo.ListReadableTextPage(ctx, 1, "doc", "kb", offset, 100)
@@ -84,6 +116,11 @@ func TestReadableTextPageLargeDocumentAndWorkerFences(t *testing.T) {
 	require.ErrorIs(t, err, types.ErrExactDocumentScope)
 	require.Nil(t, rows, "revoked output never escapes the repository")
 	require.Zero(t, total)
+	refuseAt = calls + 2
+	matched, totalMatches, err = repo.ListReadableTextMatches(ctx, 1, "doc", "kb", "needle %_", 0, 100)
+	require.ErrorIs(t, err, types.ErrExactDocumentScope)
+	require.Nil(t, matched, "matching pages retain the post-read revocation fence")
+	require.Zero(t, totalMatches)
 }
 
 func TestPortalDocumentIdentityKeepsMissingAndPrivateDenialsNeutral(t *testing.T) {
