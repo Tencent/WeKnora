@@ -982,9 +982,9 @@ func (s *wikiPageService) RebuildLinks(ctx context.Context, kbID string) error {
 		p.OutLinks = s.parseOutLinks(p.Content)
 		for _, target := range p.OutLinks {
 			if tp, exists := pageMap[target]; exists {
-				if !slices.Contains(tp.InLinks, p.Slug) {
-					tp.InLinks = append(tp.InLinks, p.Slug)
-				}
+				// parseOutLinks already deduplicates each source's targets.
+				// Avoid rescanning a popular target's growing incoming set.
+				tp.InLinks = append(tp.InLinks, p.Slug)
 			}
 		}
 	}

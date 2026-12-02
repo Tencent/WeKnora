@@ -10,4 +10,4 @@
 
 新增 SQLite 与真实 PostgreSQL 共用回归：审计 SQL 实际列更新、未变页和重复重建零写入、正文/版本/来源证明保留、来源变化而目标未变、缺失来源并发出现、目标入边并发写及批次后续成功、旧适配器拒绝整页回写。已将 PostgreSQL 用例纳入现有 Wiki recovery/provenance race CI，不另建重复引擎。
 
-当前开发验证：格式与 `git diff --check` PASS；Windows 单元测试进行中，不能当作 Linux/真实 PG 通过。CI、实际业务 Wiki 图、配套版本部署与生产验收 **NOT_RUN**，最终以本 PR 最新 commit 的执行凭据更新。
+当前开发验证：格式与 `git diff --check` PASS；Windows Go 编译通过后在现有 MinGW 链接 DuckDB 时缺少 `-lrstrtmgr`，本地构建 **FAIL**、用例未执行，不能当作 Linux/真实 PG 通过。CI、实际业务 Wiki 图、配套版本部署与生产验收 **NOT_RUN**，最终以本 PR 最新 commit 的执行凭据更新。入边构建复用 `parseOutLinks` 已有的每来源去重，不对热门目标反复线性扫描增长中的入边数组。
