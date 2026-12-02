@@ -15,6 +15,12 @@
 
 跨空间 ID 不授予访问权。个人变量接口不能替代空间技能管理接口。
 
+### 用 API Key 查询技能时返回 403 {#skill-api-key-403}
+
+`GET /api/v1/skills` 查询智能体可用的技能，`GET /api/v1/skills/catalog` 浏览技能目录。这两个查询使用当前空间用户的登录 JWT。用 `Authorization: Bearer $TOKEN` 请求，登录方法见[认证 API](./02-api-auth.md)。使用 API Key 调用这两个查询时会返回 403，包含 `full_access` 的 Key 也适用该规则。
+
+如果自动化需要核对某个已知沙箱中的安装记录，可调用 `GET /api/v1/sandbox-configs/:id/skills`。该管理路由接受所属空间的 Admin+ 用户 JWT，也接受该空间的 `full_access` API Key。返回的是该沙箱配置的安装记录，包含状态和启用标记。目录登记、安装等操作的凭证要求见下文。
+
 ## 沙箱配置
 
 | 方法 | 路径 | 请求 / 响应 |
