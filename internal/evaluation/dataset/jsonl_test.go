@@ -114,12 +114,20 @@ func TestRepositoryDraft300PreservesNegativeAndPermissionQuestions(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer q.Close()
+	t.Cleanup(func() {
+		if err := q.Close(); err != nil {
+			t.Errorf("close draft questions: %v", err)
+		}
+	})
 	c, err := os.Open(root + "corpus.jsonl")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.Close()
+	t.Cleanup(func() {
+		if err := c.Close(); err != nil {
+			t.Errorf("close draft corpus: %v", err)
+		}
+	})
 	b, err := Parse(q, c)
 	if err != nil {
 		t.Fatal(err)
