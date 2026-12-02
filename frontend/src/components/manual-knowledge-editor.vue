@@ -891,7 +891,7 @@ const handleSave = async (targetStatus: ManualStatus) => {
       MessagePlugin.error(message)
     }
   } catch (error: any) {
-    const message = error?.error?.message || error?.message || t('manualEditor.error.saveFailed')
+    const message = error?.message || error?.error?.message || t('manualEditor.error.saveFailed')
     MessagePlugin.error(message)
   } finally {
     saving.value = false

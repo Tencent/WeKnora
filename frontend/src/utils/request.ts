@@ -5,6 +5,7 @@ import i18n from '@/i18n'
 import { getApiBaseUrl } from './api-base';
 import { isSkillBundleUploadUrl } from './uploadLimit';
 import { isTimeoutError, uploadTimeoutMs } from './requestTimeouts';
+import { localizedApiErrorMessage } from './apiErrorMessage';
 import {
   forceReloginRedirect,
   isEmbedPage,
@@ -163,7 +164,10 @@ instance.interceptors.response.use(
       const msg = typeof data === 'object'
         ? (typeof data?.error === 'string' ? data.error : (data?.error?.message || data?.message))
         : data;
-      return Promise.reject(withHttpStatus({ status, message: msg || t('error.invalidCredentials') }, status));
+      return Promise.reject(withHttpStatus({
+        ...(data && typeof data === 'object' ? data : {}), status,
+        message: localizedApiErrorMessage(data, t) || msg || t('error.invalidCredentials'),
+      }, status));
     }
 
     // Embed 调试页/挂件：无 JWT 时直接拒绝，勿走 refresh → /login
@@ -172,7 +176,10 @@ instance.interceptors.response.use(
       const msg = typeof data === 'object'
         ? (typeof data?.error === 'string' ? data.error : (data?.error?.message || data?.message))
         : data;
-      return Promise.reject(withHttpStatus({ status, message: msg || t('error.invalidCredentials') }, status));
+      return Promise.reject(withHttpStatus({
+        ...(data && typeof data === 'object' ? data : {}), status,
+        message: localizedApiErrorMessage(data, t) || msg || t('error.invalidCredentials'),
+      }, status));
     }
 
     // 如果是401错误且不是刷新token的请求，尝试刷新token
@@ -222,11 +229,14 @@ instance.interceptors.response.use(
     } else if (typeof data === 'string') {
       errorMessage = data;
     }
-    return Promise.reject(withHttpStatus({
+    const payload = {
       status,
       message: errorMessage,
       ...(typeof data === 'object' ? data : {}) 
-    }, status));
+    };
+    const localizedMessage = localizedApiErrorMessage(data, t);
+    if (localizedMessage) payload.message = localizedMessage;
+    return Promise.reject(withHttpStatus(payload, status));
   }
 );
 

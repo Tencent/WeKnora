@@ -1953,7 +1953,7 @@ const executeUrlImport = async (
       MessagePlugin.error(errorMessage);
     }
   } catch (error: any) {
-    let errorMessage = error?.error?.message || error?.message || t('knowledgeBase.urlImportFailed');
+    let errorMessage = error?.message || error?.error?.message || t('knowledgeBase.urlImportFailed');
     if (error?.code === 'duplicate_url') {
       errorMessage = t('knowledgeBase.urlExists');
     }

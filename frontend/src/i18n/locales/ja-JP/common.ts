@@ -424,6 +424,16 @@ export default {
     upload: 'ファイルをアップロード'
   },
   error: {
+    api: {
+      workspaceNotFound: 'ワークスペースが見つかりません。',
+      workspaceAlreadyExists: 'ワークスペースは既に存在します。',
+      workspaceInactive: 'このワークスペースは無効です。',
+      workspaceCreationDisabled: 'ワークスペースの作成は無効です。招待から参加してください。',
+      agentThinkingModelRequired: 'エージェントモードを有効にする前に思考モデルを選択してください。',
+      agentToolsRequired: '使用を許可するツールを少なくとも1つ選択してください。',
+      agentMaxIterationsInvalid: '最大反復回数は正の整数、または無制限を表す -1 にしてください。',
+      agentTemperatureInvalid: '温度は 0 から 2 の範囲にしてください。'
+    },
     networkError: 'ネットワークエラーです。接続を確認してください',
     requestTimeout: 'リクエストがタイムアウトしました。大きなファイルや低速な回線では再試行してください',
     invalidCredentials: 'ユーザ名またはパスワードが正しくありません',

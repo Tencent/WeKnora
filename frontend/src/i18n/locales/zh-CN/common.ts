@@ -244,6 +244,16 @@ export default {
     languageSaved: '语言设置已保存'
   },
   error: {
+    api: {
+      workspaceNotFound: '空间不存在',
+      workspaceAlreadyExists: '空间已存在',
+      workspaceInactive: '此空间已停用',
+      workspaceCreationDisabled: '自助创建空间已停用，请通过邀请加入空间',
+      agentThinkingModelRequired: '启用智能体模式前，请先选择思考模型',
+      agentToolsRequired: '请至少选择一个允许的工具',
+      agentMaxIterationsInvalid: '最大迭代次数须为正整数，或使用 -1 表示不限制',
+      agentTemperatureInvalid: '温度参数必须在 0 到 2 之间'
+    },
     networkError: '网络错误，请检查您的网络连接',
     requestTimeout: '请求超时，文件较大或网络较慢时请稍后重试',
     invalidCredentials: '用户名或密码错误',
