@@ -58,7 +58,7 @@ func (m *Manager) stopTask(ctx context.Context, s Scope, session string, d *devi
 				return errors.New("browser is disconnected; retry ending after reconnection")
 			}
 			result, err := rpc(ctx, d, "session.stop", map[string]any{"session_id": id, "all": false})
-			if err != nil && !sessionGone(err) && !sessionAlreadyStopped(err) {
+			if err != nil && !sessionGone(err, id) && !sessionAlreadyStopped(err) {
 				return err
 			}
 			if err == nil {
