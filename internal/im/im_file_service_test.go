@@ -163,6 +163,6 @@ func TestCleanIMContent_MinIOFallbackIntegration(t *testing.T) {
 		StorageEngineConfig: &types.StorageEngineConfig{DefaultProvider: "cos"},
 	}
 	in := "see ![x](minio://wizard-test/10000/exports/x.png) ok"
-	out := cleanIMContent(context.Background(), in, newIMFileServiceResolver(tenant, stub))
+	out := (&Service{}).cleanIMContent(context.Background(), in, newIMFileServiceResolver(tenant, stub))
 	assert.Contains(t, out, "https://minio.example/img.png")
 }

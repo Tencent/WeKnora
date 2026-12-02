@@ -223,7 +223,7 @@ func TestIMResourceStoragePreservesShortLinksAndRejectsUnavailableInstances(t *t
 	f.wire(s)
 	ctx := f.context()
 	t.Setenv("APP_EXTERNAL_URL", "https://weknora.example")
-	out := cleanIMContent(ctx, f.answer, s.newOutboundFileServiceResolver(f.tenant, nil, nil))
+	out := s.cleanIMContent(ctx, f.answer, s.newOutboundFileServiceResolver(f.tenant, nil, nil))
 	require.Equal(t, 3, strings.Count(out, "https://weknora.example/r/"))
 	require.NotContains(t, out, "resource://")
 
@@ -231,7 +231,7 @@ func TestIMResourceStoragePreservesShortLinksAndRejectsUnavailableInstances(t *t
 	require.NoError(t, f.db.Model(&types.StorageBackend{}).Where("id = ?", "oss-0").
 		Update("status", types.StorageBackendStatusDisabled).Error)
 	require.NoError(t, f.db.Where("id = ?", "oss-1").Delete(&types.StorageBackend{}).Error)
-	out = cleanIMContent(ctx, f.answer, s.newOutboundFileServiceResolver(f.tenant, nil, nil))
+	out = s.cleanIMContent(ctx, f.answer, s.newOutboundFileServiceResolver(f.tenant, nil, nil))
 	require.Contains(t, out, f.refs[0])
 	require.Contains(t, out, f.refs[1])
 	require.NotContains(t, out, f.refs[2], "the available shared instance still resolves")
@@ -294,4 +294,26 @@ func TestIMStreamUpdatesUseResourceStorageBeforeCompletion(t *testing.T) {
 	require.Positive(t, adapter.updates)
 	f.checkSignedImages(t, adapter.content)
 	f.checkSignedImages(t, adapter.finalContent)
+}
+
+func TestIMStreamSuppressesImagesInUpdatesAndFinalReply(t *testing.T) {
+	const answer = "See [the guide](https://example.test/manual). ![chart](resource://chart)"
+	f := newIMResourceStorageFixture(t)
+	s, base, _, _ := newFullOutputHarness(answer)
+	s.disableReplyImages = true
+	f.wire(s)
+	adapter := &resourceStreamingAdapter{fullOutputAdapter: base, updated: make(chan struct{})}
+	s.sessionService = &resourceStreamingSession{answer: answer, updated: adapter.updated}
+	ctx, cancel := context.WithTimeout(f.context(), 5*time.Second)
+	defer cancel()
+	err := s.handleMessageStream(ctx,
+		&IncomingMessage{Platform: PlatformWeCom, UserID: "test-user", Content: "Show the guide"},
+		&types.Session{ID: "test-session"}, nil, nil, nil, nil, adapter, adapter, "test-user", f.tenant)
+	require.NoError(t, err)
+	require.Positive(t, adapter.updates)
+	for _, output := range []string{adapter.content, adapter.finalContent} {
+		require.Contains(t, output, "[the guide](https://example.test/manual)")
+		require.NotContains(t, output, "resource://chart")
+		require.NotContains(t, output, "![chart]")
+	}
 }

@@ -74,7 +74,7 @@ func TestIMResourceAccessFailsClosed(t *testing.T) {
 				require.NoError(t, err)
 				for _, reference := range []string{f.refs[2], resource.PhysicalPath} {
 					content := "![private](" + reference + ")"
-					out := cleanIMContent(ctx, content, s.newOutboundFileServiceResolver(f.tenant, agent, kbIDs))
+					out := s.cleanIMContent(ctx, content, s.newOutboundFileServiceResolver(f.tenant, agent, kbIDs))
 					require.Equal(t, content, out, "an answer mentioning a resource cannot authorize access")
 				}
 				var grants int64
@@ -94,9 +94,9 @@ func TestIMResourceAccessRechecksSharingWithCachedStorage(t *testing.T) {
 	}}
 	resolver := s.newOutboundFileServiceResolver(f.tenant, agent, nil)
 	content := "![shared](" + f.refs[2] + ")"
-	first := cleanIMContent(f.context(), content, resolver)
+	first := s.cleanIMContent(f.context(), content, resolver)
 	require.Contains(t, first, "x-oss-signature=")
 	require.NoError(t, f.db.Where("id = ?", "share").Delete(&types.KnowledgeBaseShare{}).Error)
-	require.Equal(t, content, cleanIMContent(f.context(), content, resolver),
+	require.Equal(t, content, s.cleanIMContent(f.context(), content, resolver),
 		"a cached storage client must not bypass a revoked share on the next stream update")
 }

@@ -29,6 +29,22 @@ func TestStripIMCitationTags(t *testing.T) {
 	}
 }
 
+func TestIMReplyImageSuppressionPreservesOrdinaryLinks(t *testing.T) {
+	const guide = "See [the guide](https://example.test/manual)."
+	const inline = `![diagram](https://example.test/image(a).png "diagram")`
+	const enriched = `<image><image_original>![chart](resource://chart)</image_original></image>`
+	const answer = guide + "\n" + inline + "\n" + enriched
+	ctx := t.Context()
+	defaultService := &Service{}
+	assert.Contains(t, defaultService.cleanIMContent(ctx, answer, nil), inline)
+	assert.Contains(t, defaultService.cleanIMContent(ctx, answer, nil), `![chart](resource://chart)`)
+
+	textOnly := &Service{disableReplyImages: true}
+	assert.Equal(t, guide, strings.TrimSpace(textOnly.cleanIMContent(ctx, answer, nil)))
+	assert.Equal(t, guide, strings.TrimSpace(textOnly.formatIMOutboundAnswerOrFallback(ctx, answer, nil)))
+	assert.Equal(t, imNoAnswerFallback, textOnly.formatIMOutboundAnswerOrFallback(ctx, inline, nil))
+}
+
 func TestStripImageXMLTags(t *testing.T) {
 	tests := []struct {
 		name string
@@ -373,7 +389,7 @@ func TestCleanIMContent_AfterStreamReassembly(t *testing.T) {
 	sent, rem := simulateIMStreamFlush(parts)
 	require.Empty(t, rem)
 	joined := strings.Join(sent, "")
-	out := cleanIMContent(context.Background(), joined, newIMFileServiceResolver(tenant, nil))
+	out := (&Service{}).cleanIMContent(context.Background(), joined, newIMFileServiceResolver(tenant, nil))
 	assert.Contains(t, out, "/api/v1/files/presigned")
 	assert.NotContains(t, out, "local://10000")
 }
