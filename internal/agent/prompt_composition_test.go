@@ -220,3 +220,11 @@ func fmtBool(value bool) string {
 	}
 	return "off"
 }
+
+func TestAgentSystemPromptKeepsUnknownPlaceholdersLiteral(t *testing.T) {
+	got := renderPromptPlaceholdersWithStatus(
+		"Order region: {{order_region}}. Reply in {{language}}.",
+		nil, false, "2026-12-03", "Chinese (Simplified)",
+	)
+	require.Equal(t, "Order region: {{order_region}}. Reply in Chinese (Simplified).", got)
+}

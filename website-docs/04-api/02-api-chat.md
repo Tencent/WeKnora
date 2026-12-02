@@ -427,6 +427,8 @@ curl -N -X POST $BASE/api/v1/knowledge-chat/s-1 -H "X-API-Key: $API_KEY" \
 
 用途：Agent 问答（SSE 流式，含 `thinking/tool_call/tool_result/tool_approval_required/mcp_oauth_required` 等事件）。请求体同上。
 
+若调用方需要传入本轮业务数据，见[通过 API 传入本轮业务数据](../06-development/05-agent-prompts.md#agent-request-context)。
+
 - 工具执行失败以 `tool_result` 事件返回（`data.success: false`，`data.error` 为原因），智能体会继续处理；`error` 事件只表示整轮执行失败。
 - 智能体中途接收追加消息时发出 `user_message_injected`；命令执行过程中以 `command_output` 更新工具卡片输出。
 - 同一会话已有智能推理回答在生成时返回 409，此时应改用 [steer 接口](#steer)追加消息。
