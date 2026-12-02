@@ -28,6 +28,16 @@ IM 集成将智能体接入企业微信、飞书、钉钉、Slack、Telegram 等
 | QQ 机器人 `qqbot` | **websocket**（仅支持） | 否 | 否 | 否 | `app_id`、`client_secret`、`api_base_url`、`gateway_url` |
 | 云之家 `yunzhijia` | **webhook** / websocket（从 `send_msg_url` 推导 WS 地址） | 否 | 是 | 是（顶层 msgId / 回复 replyRootMsgId） | `send_msg_url`（必填）、`secret`、`app_id`、`app_secret`、`allowed_webhook_host_suffix`、`timeout_seconds` |
 
+### 企业微信群聊共享会话
+
+在渠道的「会话模式」选择「按群聊（企业微信）」并保存，或通过渠道 API 设置
+`session_mode: "chat"`。同一群的多名成员可以接着前面的问答继续提问，无需逐人建立上下文。
+不同群、租户、渠道与智能体的会话分别隔离；私聊或缺少群 ID 的消息仍按用户处理。
+该选项只对企业微信开放，默认仍为 `user`。
+
+这是群成员共同可见的会话历史：`/clear` 会为整个群开始新会话；每人的限流、排队上限和
+`/stop` 仍按发送者处理。普通 `user` 和 `thread` 模式继续使用原有会话，不会合并历史数据。
+
 ## 内置命令系统
 
 命令框架在 `command.go` / `command_registry.go`：命令只声明意图（`CommandResult.Action`），副作用由 Service 执行；`LooksLikeCommand` 区分"命令尝试"（`/help`）与应透传给 QA 的路径文本（`/api/v2/users`）——前者未注册时回复"未知指令"，后者正常进入问答。
@@ -108,7 +118,7 @@ flowchart LR
 | `OutputMode` | `stream`（默认，流式）或 `full`（等完整答案后一次性回复） |
 | `Locale` | 回复语言：`zh-CN` / `en-US` / `ja-JP` / `ko-KR` / `ru-RU`，其他值返回 400。留空（默认）使用 `WEKNORA_LANGUAGE`，未设置时为 `zh-CN`。IM 回调请求头里的 `Accept-Language` 来自平台而非提问者，因此不参与决定回复语言 |
 | `KnowledgeBaseID` | 可选"文件知识库"。无论是否配置，文件/图片都会下载后供 QA 理解；配置后会额外在后台入库（见下文） |
-| `SessionMode` | `user`（默认，按 平台+用户+群 维度映射会话）或 `thread`（按 平台+线程+群 维度，每个顶层消息开新会话） |
+| `SessionMode` | `user`（默认，按 平台+用户+群 维度映射会话）、`thread`（按 平台+线程+群 维度，每个顶层消息开新会话）或 `chat`（仅企业微信，同一群内不同用户共享上下文；私聊仍按用户隔离） |
 | `BotIdentity` | 由平台+模式+凭据推导的机器人唯一标识（`computeBotIdentity`，如 `feishu:<app_id>`、`telegram:<botID>`、`wecom:ws:<bot_id>`），数据库唯一索引防止同一个机器人被配置到两个渠道（`checkDuplicateBot` 返回 `duplicate_bot:` 前缀错误 → HTTP 409） |
 | `Credentials` | JSONB 凭据。列表接口（`IMChannelSummary`）**从不返回凭据内容**，只返回 `credentials_configured` 布尔值 |
 

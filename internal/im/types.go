@@ -155,6 +155,11 @@ func (ch *IMChannel) validateSessionMode() error {
 	switch SessionMode(ch.SessionMode) {
 	case SessionModeUser, SessionModeThread:
 		return nil
+	case SessionModeChat:
+		if ch.Platform == string(PlatformWeCom) {
+			return nil
+		}
+		return fmt.Errorf("chat session mode is only supported for WeCom channels")
 	default:
 		return fmt.Errorf("invalid session_mode: %s", ch.SessionMode)
 	}

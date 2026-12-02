@@ -850,6 +850,8 @@ export default {
       sessionMode: '會話模式',
       sessionModeUser: '按使用者（預設）',
       sessionModeThread: '按話題',
+      sessionModeChat: '依群聊（企業微信）',
+      sessionModeChatHint: '同一群內所有成員共享歷史。/clear 為整個群開啟新對話；/stop 僅停止自己的回覆。私聊仍依使用者隔離。',
       sessionModeHint: '使用者模式：每個使用者獨立對話，使用 /clear 開始新對話。話題模式：每個訊息話題獨立對話，同一話題中多人可協作。',
       replyLanguage: '回覆語言',
       replyLanguageDefault: '跟隨系統預設語言',

@@ -1917,6 +1917,8 @@ export default {
       sessionMode: 'セッションモード',
       sessionModeUser: 'ユーザ単位（デフォルト）',
       sessionModeThread: 'スレッド単位',
+      sessionModeChat: 'グループ別（WeCom）',
+      sessionModeChatHint: '同じグループのメンバーで履歴を共有します。/clear はグループ全体の会話を開始し直し、/stop は自分の応答のみを停止します。個別メッセージはユーザー別です。',
       sessionModeHint: 'ユーザモード: 各ユーザが個別の会話を持ちます。/clearで新しく開始できます。スレッドモード: メッセージスレッドごとに個別の会話になります。同じスレッドで複数人が共同作業できます。',
       replyLanguage: '返信言語',
       replyLanguageDefault: 'システムのデフォルトを使用',
