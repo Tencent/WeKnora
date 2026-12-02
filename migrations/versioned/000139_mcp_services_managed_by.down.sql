@@ -1,4 +1,4 @@
--- Down migration for 000138_mcp_services_managed_by.
+-- Down migration for 000139_mcp_services_managed_by.
 
 DROP INDEX IF EXISTS idx_mcp_services_managed_by_yaml;
 

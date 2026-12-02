@@ -542,7 +542,7 @@ builtin_mcp_services:
 
 **同步规则**：
 
-- 按 `id` UPSERT 到 `tenant_id = 0`、`is_builtin = true`、`managed_by = 'yaml'`（PostgreSQL 迁移 `000138_mcp_services_managed_by`、SQLite `000054_mcp_services_managed_by` 新增 `managed_by` 列，不在 API 中返回），已软删除的行会被恢复。
+- 按 `id` UPSERT 到 `tenant_id = 0`、`is_builtin = true`、`managed_by = 'yaml'`（PostgreSQL 迁移 `000139_mcp_services_managed_by`、SQLite `000054_mcp_services_managed_by` 新增 `managed_by` 列，不在 API 中返回），已软删除的行会被恢复。
 - `managed_by` 不是 `yaml` 的行（手工置备的 builtin 行或 ID 冲突）一律不动，只记录告警。
 - 内容未变的行不发 UPDATE：PostgreSQL 触发器 `trigger_mcp_services_updated_at` 会在每次 UPDATE 时刷新 `updated_at`，而连接缓存以 `updated_at` 为版本，无谓的更新会让每次重启都重建所有 builtin 连接。比较使用解密后的值。
 - `url`、`auth_server_metadata_url` 或 `client_id` 变化时，删除 `(0, id)` 下保存的 DCR 客户端，下次授权重新注册。
