@@ -55,13 +55,17 @@ func (p *largeDocumentPager) ListReadableTextPage(
 	return rows, 1007, nil
 }
 
-func documentPageRPC(ctx context.Context, t *testing.T, s *PersonalServer, offset, limit int) mcp.CallToolResult {
+func documentPageRPC(
+	ctx context.Context, t *testing.T, s *PersonalServer, offset, limit int, query ...string,
+) mcp.CallToolResult {
 	t.Helper()
+	args := map[string]any{"knowledge_id": "doc", "offset": offset, "limit": limit}
+	if len(query) > 0 {
+		args["query"] = query[0]
+	}
 	payload, err := json.Marshal(map[string]any{
 		"jsonrpc": "2.0", "id": 1, "method": "tools/call",
-		"params": map[string]any{"name": "read_document", "arguments": map[string]any{
-			"knowledge_id": "doc", "offset": offset, "limit": limit,
-		}},
+		"params": map[string]any{"name": "read_document", "arguments": args},
 	})
 	require.NoError(t, err)
 	r := httptest.NewRequest("POST", personalPath, bytes.NewReader(payload)).WithContext(ctx)
@@ -75,6 +79,43 @@ func documentPageRPC(ctx context.Context, t *testing.T, s *PersonalServer, offse
 	}
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &envelope))
 	return envelope.Result
+}
+
+func (p *largeDocumentPager) ListReadableTextMatches(
+	ctx context.Context, tenant uint64, doc, kb, phrase string, offset, limit int,
+) ([]*types.Chunk, int64, error) {
+	if phrase != "paragraph 1005" {
+		return nil, 0, access.ErrForbidden
+	}
+	rows, _, err := p.ListReadableTextPage(ctx, tenant, doc, kb, 1004+offset, min(limit, 3-offset))
+	return rows, 3, err
+}
+
+func TestPersonalDocumentQueryUsesBoundedMatchingPageAndLiveRevocation(t *testing.T) {
+	s, store, ctx := selectedMCPFixture()
+	s.knowledge.Knowledge = technicalKnowledgeRepo{}
+	pager := &largeDocumentPager{}
+	s.knowledge.Chunks = pager
+	result := documentPageRPC(ctx, t, s, 1, 1, "paragraph 1005")
+	require.False(t, result.IsError)
+	var page struct {
+		Total  int `json:"total"`
+		Chunks []struct {
+			ChunkID string `json:"chunk_id"`
+		} `json:"chunks"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(result.Content[0].(mcp.TextContent).Text), &page))
+	require.Equal(t, 3, page.Total)
+	require.Len(t, page.Chunks, 1)
+	require.Equal(t, "chunk-1005", page.Chunks[0].ChunkID)
+	require.Equal(t, 1, pager.calls)
+	pager.after = func() { store.revoked = true }
+	result = documentPageRPC(ctx, t, s, 0, 3, "paragraph 1005")
+	require.True(t, result.IsError)
+	raw, err := json.Marshal(result)
+	require.NoError(t, err)
+	require.NotContains(t, string(raw), "paragraph")
+	require.Zero(t, store.unrelatedReads)
 }
 
 func TestPersonalDocumentPagesRead1007ChunksWithinLiveSelectedScope(t *testing.T) {

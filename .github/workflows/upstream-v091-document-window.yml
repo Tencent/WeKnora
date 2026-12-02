@@ -1,0 +1,47 @@
+name: Personal document matching windows
+
+on:
+  pull_request:
+    paths:
+      - internal/application/repository/chunk_readable_page*.go
+      - internal/application/service/portal_document_page.go
+      - internal/mcpserver/personal.go
+      - internal/mcpserver/personal_document_page_test.go
+      - .github/workflows/upstream-v091-document-window.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: personal-document-window-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  matching-and-fences:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: paradedb/paradedb:v0.22.2-pg17
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: document_window
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d document_window"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      SYNC_EXECUTION_POSTGRES_DSN: postgres://postgres@127.0.0.1:5432/document_window?sslmode=disable
+      REQUIRE_SYNC_EXECUTION_POSTGRES: '1'
+      GOMAXPROCS: '2'
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Verify large-document matching, literal text, live scopes and cancellation
+        run: >-
+          go test -race -p 2 -count=1 -v
+          ./internal/application/repository ./internal/application/service ./internal/mcpserver
+          -run 'ReadableText|PersonalDocument|PersonalTechnicalReadDocument|PortalTechnicalRead'

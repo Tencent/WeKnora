@@ -493,44 +493,12 @@ func (s *PersonalServer) call(ctx context.Context, r mcp.CallToolRequest) (*mcp.
 			}
 			return personalJSON(ctx, map[string]any{"total": total, "chunks": rows})
 		}
-		rows, e := s.knowledge.ReadDocument(ctx, r.GetString("knowledge_id", ""))
+		rows, total, e := s.knowledge.ReadDocumentMatches(ctx, r.GetString("knowledge_id", ""),
+			r.GetString("query", ""), r.GetInt("offset", 0), r.GetInt("limit", 20))
 		if e != nil {
 			return personalFailure(ctx, perftrace.FailureDocumentRead, e)
 		}
-		if query := strings.ToLower(r.GetString("query", "")); query != "" {
-			keep := map[int]bool{}
-			for i, row := range rows {
-				if strings.Contains(strings.ToLower(row.Text), query) {
-					keep[i] = true
-					if i > 0 {
-						keep[i-1] = true
-					}
-					if i+1 < len(rows) {
-						keep[i+1] = true
-					}
-				}
-			}
-			filtered := []service.PortalMCPHit{}
-			for i, row := range rows {
-				if keep[i] {
-					filtered = append(filtered, row)
-				}
-			}
-			rows = filtered
-		}
-		offset := r.GetInt("offset", 0)
-		limit := r.GetInt("limit", 20)
-		if offset < 0 || limit < 1 || limit > 100 {
-			return fail()
-		}
-		if offset > len(rows) {
-			offset = len(rows)
-		}
-		end := offset + limit
-		if end > len(rows) {
-			end = len(rows)
-		}
-		return personalJSON(ctx, map[string]any{"total": len(rows), "chunks": rows[offset:end]})
+		return personalJSON(ctx, map[string]any{"total": total, "chunks": rows})
 	case "wiki_search", "wiki_read_page", "wiki_index":
 		if _, present := r.GetArguments()["regex"]; present && r.GetBool("regex", false) {
 			return usageFailure(ctx, "invalid_arguments",

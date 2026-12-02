@@ -11,6 +11,24 @@ import (
 func (r *chunkRepository) ListReadableTextPage(
 	ctx context.Context, tenant uint64, knowledge, kb string, offset, limit int,
 ) ([]*types.Chunk, int64, error) {
+	return r.listReadableTextPage(ctx, tenant, knowledge, kb, "", offset, limit)
+}
+
+// ListReadableTextMatches selects literal matches plus one readable neighbour
+// on either side. Only the requested page's bodies leave SQL, even for documents
+// beyond the legacy in-memory reader's 1,000-chunk safety limit.
+func (r *chunkRepository) ListReadableTextMatches(
+	ctx context.Context, tenant uint64, knowledge, kb, phrase string, offset, limit int,
+) ([]*types.Chunk, int64, error) {
+	if phrase == "" || len(phrase) > 4096 {
+		return nil, 0, types.ErrExactDocumentScope
+	}
+	return r.listReadableTextPage(ctx, tenant, knowledge, kb, phrase, offset, limit)
+}
+
+func (r *chunkRepository) listReadableTextPage(
+	ctx context.Context, tenant uint64, knowledge, kb, phrase string, offset, limit int,
+) ([]*types.Chunk, int64, error) {
 	if tenant == 0 || knowledge == "" || kb == "" || offset < 0 || limit < 1 || limit > 100 {
 		return nil, 0, types.ErrExactDocumentScope
 	}
@@ -28,6 +46,25 @@ func (r *chunkRepository) ListReadableTextPage(
 			"tenant_id=? AND knowledge_id=? AND knowledge_base_id=? AND chunk_type=? AND is_enabled=?",
 			tenant, knowledge, kb, types.ChunkTypeText, true,
 		)
+		if phrase != "" {
+			contains := "STRPOS(LOWER(content), LOWER(?)) > 0"
+			if r.db.Name() == "sqlite" {
+				contains = "INSTR(LOWER(content), LOWER(?)) > 0"
+			}
+			// Materialize identities, ordinals and match flags, not full bodies.
+			// All candidate and neighbour rows have the same canonical scope.
+			ids := db.Raw(`WITH eligible AS (
+				SELECT id, ROW_NUMBER() OVER (ORDER BY chunk_index, id) AS ordinal,
+				`+contains+` AS matched FROM chunks
+				WHERE tenant_id=? AND knowledge_id=? AND knowledge_base_id=?
+				AND chunk_type=? AND is_enabled=? AND deleted_at IS NULL
+			) SELECT id FROM eligible WHERE ordinal IN (
+				SELECT ordinal FROM eligible WHERE matched
+				UNION SELECT ordinal-1 FROM eligible WHERE matched
+				UNION SELECT ordinal+1 FROM eligible WHERE matched
+			)`, phrase, tenant, knowledge, kb, types.ChunkTypeText, true)
+			query = query.Where("id IN (?)", ids)
+		}
 		if err := query.Count(&total).Error; err != nil {
 			return err
 		}
