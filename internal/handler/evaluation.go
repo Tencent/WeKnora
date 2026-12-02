@@ -18,7 +18,9 @@ type EvaluationHandler struct {
 }
 
 // NewEvaluationHandler creates a new EvaluationHandler instance
-func NewEvaluationHandler(evaluationService interfaces.EvaluationService, datasetService interfaces.DatasetService) *EvaluationHandler {
+func NewEvaluationHandler(
+	evaluationService interfaces.EvaluationService, datasetService interfaces.DatasetService,
+) *EvaluationHandler {
 	return &EvaluationHandler{evaluationService: evaluationService, datasetService: datasetService}
 }
 

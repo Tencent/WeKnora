@@ -44,13 +44,16 @@ func datasetLibraryBundle() *evaldata.Bundle {
 		Questions: []evaldata.Question{{
 			ID: "q", Kind: "answerable", Question: "Question", ReferenceAnswer: "Answer",
 			RelevantPassageIDs: []string{"evidence"}, ExpectedCitations: []evaldata.Citation{source},
-			ExpectedAccess: "allow", Modes: []string{"hybrid"}, ReviewStatus: "REVIEW_REQUIRED", ExecutionStatus: "NOT_RUN",
+			ExpectedAccess: "allow", Modes: []string{"hybrid"},
+			ReviewStatus: "REVIEW_REQUIRED", ExecutionStatus: "NOT_RUN",
 		}},
 	}
 	for _, id := range []string{"evidence", "distractor"} {
 		text := "Private fixture " + id
 		digest := sha256.Sum256([]byte(text))
-		b.Corpus = append(b.Corpus, evaldata.Passage{ID: id, Text: text, Source: source, ContentSHA256: hex.EncodeToString(digest[:])})
+		b.Corpus = append(b.Corpus, evaldata.Passage{
+			ID: id, Text: text, Source: source, ContentSHA256: hex.EncodeToString(digest[:]),
+		})
 	}
 	return b
 }

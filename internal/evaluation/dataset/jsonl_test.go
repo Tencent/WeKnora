@@ -20,7 +20,8 @@ func testBundle(t *testing.T) *Bundle {
 		Questions: []Question{{
 			ID: "q", Kind: "answerable", Question: "What is the exact rate?",
 			ReferenceAnswer: "12.50%", RelevantPassageIDs: []string{"p"}, ExpectedCitations: []Citation{citation},
-			ExpectedAccess: "allow", Modes: []string{"hybrid"}, ReviewStatus: "REVIEW_REQUIRED", ExecutionStatus: "NOT_RUN",
+			ExpectedAccess: "allow", Modes: []string{"hybrid"},
+			ReviewStatus: "REVIEW_REQUIRED", ExecutionStatus: "NOT_RUN",
 		}},
 		Corpus: []Passage{{ID: "p", Text: text, Source: citation, ContentSHA256: hex.EncodeToString(digest[:])}},
 	}
@@ -41,7 +42,8 @@ func TestJSONLRoundTripVersionAndEvidence(t *testing.T) {
 		t.Fatal(err)
 	}
 	after, err := actual.Version()
-	if err != nil || after != version || actual.Corpus[0].Text != b.Corpus[0].Text || actual.Questions[0].ReviewStatus != "REVIEW_REQUIRED" {
+	if err != nil || after != version || actual.Corpus[0].Text != b.Corpus[0].Text ||
+		actual.Questions[0].ReviewStatus != "REVIEW_REQUIRED" {
 		t.Fatalf("version, content or review metadata changed: %v", err)
 	}
 	actual.Questions[0].ReferenceAnswer = "changed"
@@ -97,7 +99,8 @@ func TestJSONLStrictInputAndLimits(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := Parse(bytes.NewReader(input), bytes.NewReader(c))
-			if err == nil || strings.Contains(err.Error(), "PRIVATE_SECRET") || strings.Contains(err.Error(), "hidden") {
+			if err == nil || strings.Contains(err.Error(), "PRIVATE_SECRET") ||
+				strings.Contains(err.Error(), "hidden") {
 				t.Fatal("input accepted or private input leaked")
 			}
 		})
@@ -128,7 +131,8 @@ func TestRepositoryDraft300PreservesNegativeAndPermissionQuestions(t *testing.T)
 			t.Fatal("draft review/execution metadata changed")
 		}
 	}
-	if len(b.Questions) != 300 || counts["answerable"] != 240 || counts["no-answer"] != 30 || counts["permission-denied"] != 30 {
+	if len(b.Questions) != 300 || counts["answerable"] != 240 ||
+		counts["no-answer"] != 30 || counts["permission-denied"] != 30 {
 		t.Fatal("draft questions lost or reclassified")
 	}
 	raw, err := json.Marshal(b)

@@ -211,7 +211,8 @@ func validCitation(c Citation) bool {
 		if len(c.RepositorySHA) != 40 && len(c.RepositorySHA) != 64 {
 			return false
 		}
-		if _, err := hex.DecodeString(c.RepositorySHA); err != nil || c.Path == "" || c.LineStart < 1 || c.LineEnd < c.LineStart {
+		_, err := hex.DecodeString(c.RepositorySHA)
+		if err != nil || c.Path == "" || c.LineStart < 1 || c.LineEnd < c.LineStart {
 			return false
 		}
 	} else if c.DocumentID == "" || c.DocumentVersion == "" {
@@ -228,7 +229,8 @@ func validCitation(c Citation) bool {
 
 // Validate checks evidence references and preserves distinct negative cases.
 func (b *Bundle) Validate() error {
-	if b == nil || b.SchemaVersion != 1 || len(b.Questions) == 0 || len(b.Questions) > MaxQuestions || len(b.Corpus) == 0 || len(b.Corpus) > MaxPassages {
+	if b == nil || b.SchemaVersion != 1 || len(b.Questions) == 0 || len(b.Questions) > MaxQuestions ||
+		len(b.Corpus) == 0 || len(b.Corpus) > MaxPassages {
 		return errors.New("invalid schema version or dataset record counts")
 	}
 	passages := make(map[string]Passage, len(b.Corpus))
@@ -247,7 +249,8 @@ func (b *Bundle) Validate() error {
 	}
 	ids := map[string]bool{}
 	for i, q := range b.Questions {
-		if !validID(q.ID) || ids[q.ID] || strings.TrimSpace(q.Question) == "" || len(q.Modes) == 0 || q.ReviewStatus == "" {
+		if !validID(q.ID) || ids[q.ID] || strings.TrimSpace(q.Question) == "" ||
+			len(q.Modes) == 0 || q.ReviewStatus == "" {
 			return fmt.Errorf("invalid question identity, modes or review metadata at record %d", i+1)
 		}
 		ids[q.ID] = true
@@ -279,7 +282,8 @@ func (b *Bundle) Validate() error {
 		}
 		switch q.Kind {
 		case "answerable":
-			if q.ExpectedAccess != "allow" || strings.TrimSpace(q.ReferenceAnswer) == "" || len(q.RelevantPassageIDs) == 0 || len(q.ExpectedCitations) == 0 || len(q.ForbiddenPassageIDs) != 0 {
+			if q.ExpectedAccess != "allow" || strings.TrimSpace(q.ReferenceAnswer) == "" ||
+				len(q.RelevantPassageIDs) == 0 || len(q.ExpectedCitations) == 0 || len(q.ForbiddenPassageIDs) != 0 {
 				return fmt.Errorf("incomplete answer or evidence at question %d", i+1)
 			}
 		case "no-answer":
@@ -287,7 +291,9 @@ func (b *Bundle) Validate() error {
 				return fmt.Errorf("no-answer evidence conflicts at question %d", i+1)
 			}
 		case "permission-denied":
-			if q.ExpectedAccess != "deny" || len(q.RelevantPassageIDs) != 0 || len(q.ExpectedCitations) != 0 || len(q.ForbiddenPassageIDs) == 0 || q.Fixture == nil || q.Fixture.ActorScope == "" || q.Fixture.TargetScope == "" || q.Fixture.ActorScope == q.Fixture.TargetScope {
+			if q.ExpectedAccess != "deny" || len(q.RelevantPassageIDs) != 0 || len(q.ExpectedCitations) != 0 ||
+				len(q.ForbiddenPassageIDs) == 0 || q.Fixture == nil || q.Fixture.ActorScope == "" ||
+				q.Fixture.TargetScope == "" || q.Fixture.ActorScope == q.Fixture.TargetScope {
 				return fmt.Errorf("incomplete permission fixture at question %d", i+1)
 			}
 		default:

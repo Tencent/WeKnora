@@ -24,7 +24,9 @@ func evaluationDatasetTenant(ctx context.Context) (uint64, error) {
 }
 
 // ImportDatasetVersion stores validated material once per workspace and digest.
-func (d *DatasetService) ImportDatasetVersion(ctx context.Context, id string, bundle *evaldata.Bundle) (*types.EvaluationDatasetVersion, error) {
+func (d *DatasetService) ImportDatasetVersion(
+	ctx context.Context, id string, bundle *evaldata.Bundle,
+) (*types.EvaluationDatasetVersion, error) {
 	if !validEvaluationDatasetName(id) {
 		return nil, errors.New("invalid evaluation dataset name")
 	}
@@ -72,7 +74,8 @@ func (d *DatasetService) ListDatasetVersions(ctx context.Context, id string) ([]
 	if d.db == nil {
 		return nil, errors.New("evaluation dataset storage unavailable")
 	}
-	q := d.db.WithContext(ctx).Select("dataset_id,version,question_count,passage_count,created_at").Where("tenant_id=?", tenant)
+	q := d.db.WithContext(ctx).Select("dataset_id,version,question_count,passage_count,created_at").
+		Where("tenant_id=?", tenant)
 	if id != "" {
 		q = q.Where("dataset_id=?", id)
 	}
@@ -94,7 +97,8 @@ func (d *DatasetService) GetDatasetVersion(ctx context.Context, id, version stri
 		return nil, errors.New("evaluation dataset storage unavailable")
 	}
 	var row types.EvaluationDatasetVersion
-	if err := d.db.WithContext(ctx).Where("tenant_id=? AND dataset_id=? AND version=?", tenant, id, version).First(&row).Error; err != nil {
+	if err := d.db.WithContext(ctx).
+		Where("tenant_id=? AND dataset_id=? AND version=?", tenant, id, version).First(&row).Error; err != nil {
 		return nil, err
 	}
 	var bundle evaldata.Bundle
@@ -131,7 +135,7 @@ func legacyDatasetPairs(bundle *evaldata.Bundle) ([]*types.QAPair, error) {
 	pairs := make([]*types.QAPair, 0, len(bundle.Questions))
 	for i, q := range bundle.Questions {
 		if q.Kind != "answerable" || q.ExpectedAccess != "allow" {
-			return nil, errors.New("dataset requires no-answer or permission-aware evaluation; legacy execution is not supported")
+			return nil, errors.New("legacy evaluation does not support no-answer or permission-aware runs")
 		}
 		pair := &types.QAPair{QID: i, AID: i, Question: q.Question, Answer: q.ReferenceAnswer}
 		for _, id := range q.RelevantPassageIDs {
