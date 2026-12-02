@@ -30,6 +30,7 @@ import DocumentPreview from '@/components/document-preview.vue';
 import DocumentFileIcon from '@/views/knowledge/components/DocumentFileIcon.vue';
 import KnowledgeProcessingTimeline from '@/components/knowledge-processing-timeline.vue';
 import { resolveKnowledgeDownloadFileName } from '@/views/knowledge/knowledgeDownloadFileName';
+import { documentValidity } from '@/utils/documentValidity';
 import { isKnownPreviewableExt, resolveFilePreviewExt } from '@/utils/filePreview';
 
 const { t } = useI18n();
@@ -244,6 +245,7 @@ mermaid.initialize({
   }
 });
 const props = defineProps(["visible", "details", "knowledgeType", "sourceInfo", "canEditKB", "canDownloadKB", "parse_status", "kbId"]);
+const validity = computed(() => props.visible ? documentValidity(props.details?.custom_metadata?.valid_until) : null);
 const sourceUrl = computed(() => documentSourceUrl(props.details));
 const emit = defineEmits(["closeDoc", "getDoc", "questionDeleted", "summaryStateChange"]);
 const assistant = useAssistantStore();
@@ -1663,6 +1665,15 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
             <div v-if="details.time" class="doc-detail-row">
               <span class="doc-detail-label">{{ getTimeLabel() }}</span>
               <span class="doc-detail-value">{{ details.time }}</span>
+            </div>
+            <div v-if="validity" class="doc-detail-row">
+              <span class="doc-detail-label">{{ $t('knowledgeBase.documentValidity.label') }}</span>
+              <span class="doc-detail-value">
+                <t-tag size="small" variant="light" :theme="validity.expired ? 'warning' : 'success'">
+                  {{ $t(validity.expired ? 'knowledgeBase.documentValidity.expired' : 'knowledgeBase.documentValidity.valid',
+                    { date: validity.date }) }}
+                </t-tag>
+              </span>
             </div>
             <div v-if="details.type" class="doc-detail-row">
               <span class="doc-detail-label">{{ $t('knowledgeBase.infoCard.type') }}</span>

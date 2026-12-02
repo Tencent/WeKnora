@@ -1368,6 +1368,11 @@ export default {
     }
   },
   knowledgeBase: {
+    documentValidity: {
+      label: "Срок действия",
+      valid: "Действует до {date} включительно",
+      expired: "Истёк после {date}",
+    },
     tagAddAction: 'Добавить теги',
     documentCount: 'Документов: {count}',
     filters: 'Фильтры',

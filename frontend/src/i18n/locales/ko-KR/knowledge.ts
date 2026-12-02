@@ -1368,6 +1368,11 @@ export default {
     }
   },
   knowledgeBase: {
+    documentValidity: {
+      label: "유효기간",
+      valid: "{date}까지 유효",
+      expired: "만료됨 · {date}까지 유효",
+    },
     tagAddAction: '태그 추가',
     documentCount: '문서 {count}개',
     filters: '필터',

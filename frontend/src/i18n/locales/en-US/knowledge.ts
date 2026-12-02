@@ -55,6 +55,11 @@ export default {
     closeConfirmKeep: 'Keep uploading'
   },
   knowledgeBase: {
+    documentValidity: {
+      label: "Validity",
+      valid: "Valid through {date}",
+      expired: "Expired after {date}",
+    },
     tagAddAction: 'Add tags',
     documentCount: '{count} document | {count} documents',
     filters: 'Filters',
