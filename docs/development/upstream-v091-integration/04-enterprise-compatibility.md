@@ -1,5 +1,11 @@
 # 企业兼容性验收约束
 
+## 2026-12-03: accepted Feishu/model batch 358fd1cc
+
+Accepted #405 retains personal OAuth, bounded discovery/frontiers, source permissions and normal authorized sync; #406 retains builtin/SystemAdmin policy, immutable embedding space, separate credentials and redaction. No new approval, source grant, cursor reset or vector rebuild. Live enterprise compatibility and uniform deployment remain NOT_RUN.
+
+Full matrix at358fd1cc: 125 REVIEWED, 0 STALE, 1117 PENDING; original queue122 reviewed / **731 remain**. Four existing review revalidations add no completion. See [85](85-accepted-feishu-model-batch.md).
+
 ## 2026-12-03: accepted required-search source e7f7933e
 
 #403 preserves interactive fallback and source grants; required-search context grants no access and performs no paid replay. Candidate #405 keeps OAuth, directory frontiers and checkpoints; candidate #406 keeps shared-builtin policy, embedding identity and separate secret handling. All live enterprise compatibility/deployment remains NOT_RUN.
