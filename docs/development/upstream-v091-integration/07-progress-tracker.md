@@ -1,5 +1,15 @@
 # 专项进度与交付台账
 
+## Evaluation runtime identity candidate after9d5bd963
+
+The existing evaluation hash omitted model Name/Source although native clients
+use both. Candidate adds these fields to the existing recovery/comparison guard;
+same baseline contracts require actual model-role assertion failures and actual
+SQLite/PostgreSQL retained-resume failures. Metadata-only changes remain comparable.
+Existing invocation receipts, tasks and budgets are reused. Native/cloud CI,
+test deployment, real business quality/cost A/B and production remain NOT_RUN.
+No audit completion count added. See [104](104-evaluation-model-identity.md).
+
 
 ## Independent question-model candidate after9d5bd963
 

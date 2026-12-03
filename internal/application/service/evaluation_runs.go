@@ -504,7 +504,13 @@ func (e *EvaluationService) freezeEvaluationModels(
 		}
 		material = append(
 			material,
-			map[string]any{"id": m.ID, "type": m.Type, "parameters": m.Parameters},
+			// Runtime adapters select the remote model and local/remote route
+			// from Name and Source, even when the row ID is unchanged. Do not
+			// compare or resume results across a changed physical selection.
+			map[string]any{
+				"id": m.ID, "type": m.Type, "name": m.Name,
+				"source": m.Source, "parameters": m.Parameters,
+			},
 		)
 	}
 	raw, err := json.Marshal(material)
