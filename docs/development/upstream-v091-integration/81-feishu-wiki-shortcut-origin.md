@@ -57,3 +57,8 @@ These are loopback provider fixtures, not a live Feishu/OAuth acceptance. Live
 business sync, test deployment and production are NOT_RUN. No actual provider
 credentials, test-server operation, document reparse, index rebuilding, cursor
 reset, source deletion or MySQL operation is involved.
+
+Accepted update: #405 merged as463a4f963, final head11 SUCCESS/3 SKIPPED. Final-head
+cloud Core/Wiki/Drive241 passed roots x3 race PASS (723 root passes); two live roots
+SKIPPED. Same baseline three named subcase FAILs and source/artifact equivalence
+verified. Live sync/deployment NOT_RUN. See [85](85-accepted-feishu-model-batch.md).

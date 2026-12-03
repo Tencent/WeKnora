@@ -1,5 +1,11 @@
 # 企业知识质量评测基线
 
+## 2026-12-03: accepted Feishu/model batch 358fd1cc
+
+#405 native723 root passes and #406 native24 root passes are controlled regression evidence. Optional live Feishu tests are SKIPPED. No actual enterprise questions, answer/citation accuracy, model account savings or business A/B is inferred. Corpus isolation and missing modes remain separate P0 work.
+
+Full matrix at358fd1cc: 125 REVIEWED, 0 STALE, 1117 PENDING; original queue122 reviewed / **731 remain**. Four existing review revalidations add no completion. See [85](85-accepted-feishu-model-batch.md).
+
 ## 2026-12-03: accepted required-search source e7f7933e
 
 #403 native baseline: two actual behavior FAILs plus BM25 positive PASS on 3f400f81; candidate 20 root groups x3 race PASS with actual isolated PostgreSQL/SQLite. #405 controlled-connector regression has 241 passed groups x3; two live roots are SKIPPED. These are code regressions, not enterprise question/cost A/B. No business-quality gain is claimed.

@@ -1,5 +1,11 @@
 # 分专项执行路线
 
+## 2026-12-03: accepted Feishu/model batch 358fd1cc
+
+Release candidate358fd1cc is frozen independently of #408 and the 731 remaining source reviews. Native/frontend material is built and content-verified. Finish the complete component bundle and corresponding resource/business acceptance when permitted; do not append test-host load now. Continue owner-model, Wiki lifecycle, corpus isolation, evaluation modes and P1 independently.
+
+Full matrix at358fd1cc: 125 REVIEWED, 0 STALE, 1117 PENDING; original queue122 reviewed / **731 remain**. Four existing review revalidations add no completion. See [85](85-accepted-feishu-model-batch.md).
+
 ## 2026-12-03: accepted required-search source e7f7933e
 
 Follow final-head CI for independent #405 canonical Feishu decoding and #406 model identity preservation; retain their narrow enterprise adaptations. Next source decisions preserve bounded personal discovery and original model policy. Continue non-server work on corpus isolation, Wiki lifecycle and evaluation completeness; do not wait for host recovery.

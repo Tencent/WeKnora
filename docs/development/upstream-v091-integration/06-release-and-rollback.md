@@ -1,5 +1,11 @@
 # 发布与回滚
 
+## 2026-12-03: accepted Feishu/model batch 358fd1cc
+
+358fd1cc run47072787932 SUCCESS; all three downloaded manifest payloads, actual binary VCS/CommitID/native inputs and frontend source match. It includes #402/#403/#405/#406 but excludes #408. Scope remains common APP/Worker native binary/frontend/regression material, not a complete DocReader/MCP image bundle. Test/prod deployment and current production revision NOT_RUN; rollback resources untouched.
+
+Full matrix at358fd1cc: 125 REVIEWED, 0 STALE, 1117 PENDING; original queue122 reviewed / **731 remain**. Four existing review revalidations add no completion. See [85](85-accepted-feishu-model-batch.md).
+
 ## 2026-12-03: accepted required-search source e7f7933e
 
 35035f1c cloud material run47061832078 SUCCESS; all three downloaded manifests/payloads, actual binary revision/native inputs and frontend embedded revision PASS. It includes #402 but excludes #403/#405/#406 and is not a complete DocReader/MCP container bundle. Test and production deployment remain NOT_RUN; recovery/rollback resources untouched.

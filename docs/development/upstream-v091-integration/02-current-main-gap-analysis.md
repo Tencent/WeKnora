@@ -1,5 +1,11 @@
 # 当前 main 差异与已核实缺陷
 
+## 2026-12-03: accepted Feishu/model batch 358fd1cc
+
+Frozen main358fd1cc now includes #405 canonical Feishu origin decoding and #406 omitted model identity retention. Their actual native evidence is accepted. The shortcut feature remains ADAPT for legacy eager traversal/missing-origin policy. #408 owner-scoped shared chat models is a separate candidate. Historical model damage and business effects are unmeasured.
+
+Full matrix at358fd1cc: 125 REVIEWED, 0 STALE, 1117 PENDING; original queue122 reviewed / **731 remain**. Four existing review revalidations add no completion. See [85](85-accepted-feishu-model-batch.md).
+
 ## 2026-12-03: accepted required-search source e7f7933e
 
 #403 required-search contract is merged with native evaluator/SQLite/PostgreSQL evidence. Main still has the canonical Feishu origin-token gap (#405 candidate) and model partial identity gap (#406 candidate). Evaluation corpus visibility, Wiki lifecycle/delegation, missing evaluation modes and hard financial budgets remain open.
