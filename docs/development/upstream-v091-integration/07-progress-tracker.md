@@ -1,5 +1,14 @@
 # 专项进度与交付台账
 
+## Citation and model-configuration source checkpoint
+
+Functional pin 68db00df / #411: source MERGED, final-head CI PASS
+(16 SUCCESS / 3 SKIPPED), native citation regression 39 root passes.
+Inventory 128 REVIEWED / 0 STALE; original queue **728 remaining**.
+Independent question model remains ADAPT; #412/#413 are separate candidates.
+Deployment and real business acceptance remain NOT_RUN.
+See [complete evidence and dependencies](90-model-config-source-review.md).
+
 ## 2026-12-03: frozen358fd1cc accepted batch; owner-model candidate separate
 
 Frozen main `358fd1ccd5a46092708b9b8e55bc0b29f1744626` includes #402/#403/#405/#406. #405 final head11 SUCCESS /3 SKIPPED; #406 final head10 SUCCESS /3 SKIPPED. Baseline and final-head native source/artifact evidence retained, including the corrected initial #406 compile FAIL.

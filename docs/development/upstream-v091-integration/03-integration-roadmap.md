@@ -95,3 +95,12 @@ Functional pin 09d812f3 / #408: source MERGED, applicable cloud CI PASS
 Test deployment, real business acceptance and production remain NOT_RUN.
 Inventory: 126 REVIEWED / 0 STALE; original queue **730 remaining**.
 See [evidence and remaining limits](86-shared-owner-accepted-checkpoint.md).
+
+## Citation and model-configuration source checkpoint
+
+Functional pin 68db00df / #411: source MERGED, final-head CI PASS
+(16 SUCCESS / 3 SKIPPED), native citation regression 39 root passes.
+Inventory 128 REVIEWED / 0 STALE; original queue **728 remaining**.
+Independent question model remains ADAPT; #412/#413 are separate candidates.
+Deployment and real business acceptance remain NOT_RUN.
+See [complete evidence and dependencies](90-model-config-source-review.md).
