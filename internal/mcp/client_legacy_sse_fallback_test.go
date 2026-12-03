@@ -62,7 +62,7 @@ func TestInitializeReportsLegacyFallbackFailure(t *testing.T) {
 	utils.SetSSRFWhitelistFromRaw("127.0.0.1")
 	t.Cleanup(utils.ResetSSRFWhitelistForTest)
 
-	httpServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	httpServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 	}))
 	t.Cleanup(httpServer.Close)

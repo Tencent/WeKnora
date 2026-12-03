@@ -643,8 +643,10 @@ func (c *mcpGoClient) fallbackToLegacySSE(
 	// clears this client's connection state; the adopt restores it.
 	_ = c.Disconnect()
 	legacyClient.client.OnConnectionLost(c.onConnectionLost)
-	c.client, c.discovery, c.oauth, c.newProbe =
-		legacyClient.client, legacyClient.discovery, legacyClient.oauth, legacyClient.newProbe
+	c.client = legacyClient.client
+	c.discovery = legacyClient.discovery
+	c.oauth = legacyClient.oauth
+	c.newProbe = legacyClient.newProbe
 	c.service = &svc
 	c.connected.Store(true)
 	return result, nil
