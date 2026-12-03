@@ -1,5 +1,20 @@
 # 当前 main 差异与已核实缺陷
 
+## 2026-12-03: accepted Wiki/evaluation source 7e2a919d
+
+Functional source freeze `7e2a919d182b80bab2805cf5d063b714104eba27` includes merged #397/#398/#399/#400. Complete 1,242-row inventory regenerated; 12 existing source reviews actually revalidated, plus one new source-only #4689 ADAPT review. Pinned totals: 122 REVIEWED, 0 STALE, 1120 PENDING; original 853 queue: 119 reviewed / 734 remain.
+
+KB creators/tenant admins have scoped Wiki status, history and bounded starts
+through existing ownership/queue mechanisms. Durable center runs require
+verified model capacity at native physical boundaries. Evaluation UI rejects
+stale workspace/permission/unmount responses and duplicate simultaneous writes.
+All final-head applicable CI passed; this is not deployment or business effect.
+Full Wiki terminal/lifecycle/delegation, Wiki/MCP/negative-case evaluation modes,
+hard financial budgets and remaining P1 work are incomplete. #4689 needs a
+narrow source-authorized OCR classifier input path; direct repository injection
+is unsafe locally and was not transplanted. See [76](76-auto-tag-ocr-source-review.md)
+and [77](77-accepted-wiki-evaluation-checkpoint.md).
+
 ## 2026-12-03: accepted 27c0ab37 and independently tracked candidates
 
 Accepted source `27c0ab378cc931e932f9ab27703d57dc625c6604`; #394/#395 merged with final-head CI PASS. Full inventory regenerated and three changed reviews actually revalidated: 121 REVIEWED, 0 STALE, 1121 PENDING at this freeze. Original queue: 118 reviewed, 735 remain. Later candidate source is excluded from this audit pin.
