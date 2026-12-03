@@ -103,12 +103,12 @@
             </div>
 
             <div v-if="!isFAQ && formData.indexingStrategy.wikiEnabled && (editorMode === 'edit' || advancedCreateOpen)" class="form-item">
-              <label class="form-label">Wiki ????</label>
+              <label class="form-label">{{ $t('knowledgeEditor.wiki.tableProtectionLabel') }}</label>
               <t-select v-model="formData.wikiConfig.tableProtection">
-                <t-option value="row_identity" label="???????" />
-                <t-option value="strict_cells" label="????????????????" />
+                <t-option value="row_identity" :label="$t('knowledgeEditor.wiki.tableProtectionLegacy')" />
+                <t-option value="strict_cells" :label="$t('knowledgeEditor.wiki.tableProtectionStrict')" />
               </t-select>
-              <p class="form-tip">??????????????????????????????????????????????????????????????????????????</p>
+              <p class="form-tip">{{ $t('knowledgeEditor.wiki.tableProtectionTip') }}</p>
             </div>
             <div v-if="!isFAQ && formData.indexingStrategy.wikiEnabled && (editorMode === 'edit' || advancedCreateOpen)" class="form-item">
               <label class="form-label">{{ $t('knowledgeEditor.wiki.contentInstructionsLabel') }}</label>

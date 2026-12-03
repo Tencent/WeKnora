@@ -91,7 +91,7 @@ export interface WikiStats {
   processing_status?: string;
   blocked_reason?: string;
   block_checked_at?: string;
- block_review_id?: string;
+  block_review_id?: string;
   total_pages: number;
   pages_by_type: Record<string, number>;
   total_links: number;
@@ -358,6 +358,6 @@ export function rebuildWikiLinks(kbId: string) {
   return post(`/api/v1/knowledgebase/${kbId}/wiki/rebuild-links`, {});
 }
 
-export function resumeStrictWikiTableReview(kbId:string,checked_at:string,review_id:string){
- return post(`/api/v1/knowledgebase/${kbId}/wiki/table-review/resume`,{checked_at,review_id});
+export function resumeStrictWikiTableReview(kbId: string, checked_at: string, review_id: string) {
+  return post(`/api/v1/knowledgebase/${kbId}/wiki/table-review/resume`, { checked_at, review_id });
 }

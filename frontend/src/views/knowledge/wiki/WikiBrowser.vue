@@ -184,11 +184,14 @@
             }) }}</span>
           </div>
           <div v-if="stats?.blocked_reason === 'strict_table_review_required'" class="wiki-queue-status" role="alert">
-            <span>??????????????????????????????????????</span>
-            <t-button v-if="props.canEdit && stats.block_checked_at" size="small" variant="text" @click="resumeStrictTableReview">??????????</t-button>
+            <span>{{ $t('knowledgeEditor.wikiBrowser.strictTableReview') }}</span>
+            <t-button v-if="props.canEdit && stats.block_checked_at && stats.block_review_id"
+              size="small" variant="text" :loading="strictReviewResuming" @click="resumeStrictTableReview">
+              {{ $t('knowledgeEditor.wikiBrowser.strictTableResume') }}
+            </t-button>
           </div>
           <div v-if="stats?.blocked_reason === 'strict_table_configuration_required'" class="wiki-queue-status" role="alert">
-            ??????????????????????????????????????
+            {{ $t('knowledgeEditor.wikiBrowser.strictTableConfiguration') }}
           </div>
           <!-- Global Issues -->
 		  <details v-if="stats && (stats.skipped_documents || 0) > 0" class="wiki-queue-status wiki-skipped-status">
@@ -2902,10 +2905,20 @@ async function loadPages() {
 
 let statsTimer: ReturnType<typeof setInterval> | null = null
 
-async function resumeStrictTableReview(){
-  if(!stats.value?.block_checked_at || !stats.value.block_review_id)return
-  try{await resumeStrictWikiTableReview(props.knowledgeBaseId,stats.value.block_checked_at,stats.value.block_review_id);await loadStats()}
-  catch(error:any){MessagePlugin.error(error?.message || '?????????????')}
+const strictReviewResuming = ref(false)
+
+async function resumeStrictTableReview() {
+  const snapshot = stats.value
+  if (strictReviewResuming.value || !snapshot?.block_checked_at || !snapshot.block_review_id) return
+  strictReviewResuming.value = true
+  try {
+    await resumeStrictWikiTableReview(props.knowledgeBaseId, snapshot.block_checked_at, snapshot.block_review_id)
+    await loadStats()
+  } catch (error: unknown) {
+    MessagePlugin.error(error instanceof Error ? error.message : t('knowledgeEditor.wikiBrowser.strictTableResumeFailed'))
+  } finally {
+    strictReviewResuming.value = false
+  }
 }
 
 async function loadStats() {
