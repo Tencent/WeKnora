@@ -1,5 +1,16 @@
 # 专项进度与交付台账
 
+## JSON exact technical-data candidate
+
+Final upstream #4436/#4933 converter changes preserve numeric spelling, literal
+technical comparisons and deep wrapper splitting. The same four local native
+contracts fail on pre-fix source; candidate complete parser race regression is
+running. Initial Windows link failure is retained separately, not counted as a
+behavior failure. Cloud CI, deployment, real parsing/business A/B and production
+remain NOT_RUN. XLSX row-aware, Office gates and complete-input budget handling
+are retained. See [105](105-json-exact-technical-data.md). No new source-review
+count is claimed before the explicit semantic registry update.
+
 
 ## 2026-12-04 accepted Wiki retention and unified-source material
 

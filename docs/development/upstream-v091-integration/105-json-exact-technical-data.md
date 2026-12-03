@@ -1,0 +1,53 @@
+# JSON technical-data fidelity: final #4436 / #4933 chain
+
+Candidate follows functional `04e75eb497dac29cbe358147bccc3555c5b5ee49` and
+documentation main `9d5bd9636317cf97ff1f8ffb3234fb2dcef02f55`.
+
+Actual source inspection found `json.Unmarshal` into `interface{}` still routes
+numbers through float64. The converter therefore cannot preserve long numeric
+IDs, decimal trailing zeroes or exponent spelling. Its formatter also applies
+HTML escapes to literal technical comparisons, and `canSplitDict` only looks one
+single-key level down. These are missing implementations, independent of the
+local CSV safeguards and XLSX row-aware pipeline.
+
+Reuse the complete final upstream converter changes:
+
+| Upstream | Commit | Candidate action |
+|---|---|---|
+| #4436 | `e2a58ea3cbfa28f24b828ebc1a721a12fbcf41a1` | UseNumber and non-HTML-escaping JSON encoding consistently for sizing and output |
+| #4933 | `67a19c685a86ab45459623c20f3ec7b7da2bfe54` | Iteratively look through single-key wrappers to a genuinely splittable dictionary |
+
+The full v0.8.0–v0.9.1 converter history was checked: invalid-JSON admission
+#3360 and removal of unused private helpers are earlier dependencies, and #4933
+is the last converter change. No migration or configuration addition is needed.
+`SimpleFormatReader.Read` retains its JSON path and the existing upload validation.
+No XLSX/Office/CSV parser, chunker, source locator or embedding model is replaced.
+
+The same four contracts run on frozen source and candidate. Three are the exact
+final upstream behavior tests for long IDs/number spelling, recursive splitting
+and `<`, `>` and `&`; one exercises a four-level wrapper with 40 distinct records,
+path retention, valid JSON blocks and unchanged per-record numeric spelling.
+Cloud validation requires all four baseline assertions to fail and three race
+repetitions of the complete native converter package, including existing CSV
+expansion and JSON-invalid-input controls. Skipped tests are recorded separately.
+
+| Stage | Status |
+|---|---|
+| Local initial native attempt | FAIL: Windows stack-protector link dependency, no behavior evidence |
+| Local unchanged-contract baseline with existing CGO link flag | Four actual assertion FAILs, no compilation failure |
+| Candidate native contracts / complete converter regression | RUNNING |
+| Cloud CI / merge | NOT_RUN |
+| Test deployment / real business parsing / production | NOT_RUN |
+
+Semantic JSON paths remain protected, but the converter's 1536-byte target is an
+approximation, not a model tokenizer guarantee. This does not claim that JSON
+array-to-indexed-object formatting is byte-for-byte reproduction, nor that a
+single intrinsically oversized scalar can always fit. Downstream complete-input
+token budgets remain governed by the existing fidelity handling.
+
+Historical quality checks should target JSON documents parsed before the fix
+that contain integers above 2^53, precision-sensitive decimals/exponents,
+comparison/markup text or deeply nested wrapped records. Identify the original
+document and parser version, compare affected leaf values with the retained
+source, and schedule only confirmed affected documents for authorized targeted
+reparse. No bulk rebuild or production task has been dispatched.
