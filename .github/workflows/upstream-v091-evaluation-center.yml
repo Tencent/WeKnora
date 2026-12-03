@@ -55,6 +55,37 @@ jobs:
           cache: true
       - name: Install native test prerequisites
         run: sudo apt-get update && sudo apt-get install -y build-essential libsqlite3-dev
+      - name: Reproduce changed model identity and retained-resume failures
+        run: |
+          set -euo pipefail
+          mkdir -p evaluation-identity-evidence
+          baseline="$RUNNER_TEMP/evaluation-model-identity-baseline"
+          git worktree add --detach "$baseline" 04e75eb497dac29cbe358147bccc3555c5b5ee49
+          cp internal/application/service/evaluation_model_identity_test.go "$baseline/internal/application/service/"
+          set +e
+          (cd "$baseline" && go test -json -race -p 2 -count=1 -timeout=5m ./internal/application/service \
+            -run '^TestEvaluationCenterModelIdentity') \
+            > evaluation-identity-evidence/baseline.jsonl 2> evaluation-identity-evidence/baseline.stderr
+          result=$?
+          set -e
+          test "$result" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(x) for x in Path('evaluation-identity-evidence/baseline.jsonl').read_text().splitlines()]
+          assert not any(e.get('Action') in {'build-fail','skip'} for e in events)
+          failed={e.get('Test') for e in events if e.get('Action')=='fail'}
+          for role in ['embedding','chat','rerank']:
+              for field in ['name','source']:
+                  assert 'TestEvaluationCenterModelIdentityTracksRuntimeSelection/'+role+'/'+field in failed
+          for dialect in ['sqlite','postgres']:
+              for field in ['name','source']:
+                  assert 'TestEvaluationCenterModelIdentityFencesRetainedResume/'+dialect+'/'+field in failed
+          assert any(e.get('Action')=='pass' and e.get('Test')=='TestEvaluationCenterModelIdentityTracksRuntimeSelection/display_metadata_remains_comparable' for e in events)
+          output=''.join(e.get('Output','') for e in events)
+          assert 'runtime model name and source must invalidate evaluation identity' in output
+          assert 'changed runtime selection must not resume retained evaluation' in output
+          PY
       - name: Actual migrations, independent connections, restart fences and retained late receipts
         run: |
           set -euo pipefail
@@ -155,10 +186,19 @@ jobs:
           import json
           from pathlib import Path
           events=[json.loads(x) for x in Path('evaluation-rerank-evidence/candidate.jsonl').read_text().splitlines()]
-          for name in ['TestEvaluationHistoryHTTP','TestEvaluationHistoryHTTPLegacyCompatibility']:
+          assert not any(e.get('Action') in {'fail','build-fail'} for e in events)
+          for name in ['TestEvaluationHistoryHTTP','TestEvaluationHistoryHTTPLegacyCompatibility',
+                       'TestEvaluationCenterModelIdentityTracksRuntimeSelection',
+                       'TestEvaluationCenterModelIdentityFencesRetainedResume/sqlite',
+                       'TestEvaluationCenterModelIdentityFencesRetainedResume/postgres']:
               assert sum(e.get('Action')=='pass' and e.get('Test')==name for e in events)==3,name
           PY
           git rev-parse HEAD > evaluation-rerank-evidence/source.txt
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: evaluation-identity-evidence-${{ github.sha }}
+          path: evaluation-identity-evidence/
       - uses: actions/upload-artifact@v6
         if: always()
         with:
