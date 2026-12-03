@@ -28,6 +28,7 @@ BUILTIN_ENGINE = "builtin"
 _DEFAULT_ENGINE_BY_TYPE = {
     "ppt": "markitdown",
     "pptx": "markitdown",
+    "dps": "markitdown",
     "csv": "markitdown",
 }
 
@@ -161,13 +162,16 @@ def _build_default_registry() -> ParserEngineRegistry:
         {
             "docx": Docx2Parser,
             "doc": DocParser,
+            "wps": DocParser,
             "pdf": PDFParser,
             "md": MarkdownParser,
             "markdown": MarkdownParser,
             "xlsx": ExcelParser,
             "xls": ExcelParser,
+            "et": ExcelParser,
             "pptx": MarkitdownParser,
             "ppt": MarkitdownParser,
+            "dps": MarkitdownParser,
             "epub": EPUBParser,
             "html": HTMLParser,
             "htm": HTMLParser,
@@ -186,10 +190,13 @@ def _build_default_registry() -> ParserEngineRegistry:
             "pdf": MarkitdownParser,
             "docx": MarkitdownParser,
             "doc": MarkitdownParser,
+            "wps": MarkitdownParser,
             "pptx": MarkitdownParser,
             "ppt": MarkitdownParser,
+            "dps": MarkitdownParser,
             "xlsx": MarkitdownParser,
             "xls": MarkitdownParser,
+            "et": MarkitdownParser,
             "csv": MarkitdownParser,
         },
         description="MarkItDown 解析引擎（微软 MarkItDown 库）",
