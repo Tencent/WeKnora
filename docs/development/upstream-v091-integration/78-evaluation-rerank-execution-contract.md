@@ -36,6 +36,10 @@ Local policy functions: five top-level groups, race enabled, three repetitions
 PASS. Frontend comparison/component tests: 16 PASS; Vue types and service build
 PASS. An initial additional fixture compile error from using a promoted field in
 a struct literal was corrected and retained; it is not a behavior baseline FAIL.
+The first cloud attempt also found a test-adapter type error: native PluginError
+does not implement Go error. The adapter now unwraps its Err or returns a bounded
+fixture failure. That compile failure is retained; it cannot satisfy any of the
+seven required baseline contract assertions.
 
 Full local Windows service-test linking remains BLOCKED by the existing DuckDB
 `-lrstrtmgr` dependency. The extended existing center CI must run the actual

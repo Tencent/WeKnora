@@ -36,10 +36,17 @@
     "internal/application/service/evaluation_runs.go": "1e5688aa54970d48fdb14e25baf8f55598e337991cd5e7937af0876647c1b2ed",
     "internal/application/service/evaluation_rerank.go": "f95b11bfa605c3d28c4221f15f47fe6c8abd6806e26053903ded05030f0536bc",
     "internal/application/service/evaluation_rerank_test.go": "fe897a2f7fa057d39ed2bd608cb501b163d343c62e9d263be5b621b6db2f81be",
-    "internal/application/service/evaluation_rerank_outcome_test.go": "03ed0e26cca7d2b0909e349955541998ecfd4087361ac3f2cc6e0968d7e07538",
+    "internal/application/service/evaluation_rerank_outcome_test.go": "ba260538f04ea2e8e45a28973a5557eacb21ad1139454f30551e25a79ff21642",
     "internal/application/service/evaluation_rerank_contract_test.go": "76d8cd3330044a5b5d7f360e29c7c0c134ad06fd86b58426c9970ba787d85600",
     "internal/types/interfaces/evaluation_center.go": "1e1555b383a3764304f3748e0c0959f049fafcfd99c4f6bcc56a408f6c986340",
     "frontend/src/utils/evaluationComparison.ts": "f6288e2bd7d89c4962cd8f4e2b7f685fab35e9132fc06c03802738a010660ed9",
     "frontend/src/utils/evaluationComparison.test.ts": "cc4d36547216cea55bbf0c82156cb230a525242b9a73729f008d8dfb919efc70"
+  },
+  "first_cloud_attempt": {
+    "status": "FAIL_TEST_ADAPTER_COMPILE",
+    "corrected": true,
+    "reason": "Native PluginError requires explicit Err unwrapping; not a baseline behavior failure",
+    "log_sha256": "b260d8c7dd614b02436f1164b2b7beae88106b5dae4153b3aa4fd5adb5803815",
+    "baseline_contract_assertions_executed": false
   }
 }

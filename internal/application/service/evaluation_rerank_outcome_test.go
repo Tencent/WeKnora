@@ -45,7 +45,10 @@ func (s *evaluationRerankProbeSession) KnowledgeQAByEvent(
 		if err := plugin.OnEvent(
 			ctx, types.CHUNK_RERANK, cm, func() *chatpipeline.PluginError { return nil },
 		); err != nil {
-			return err
+			if err.Err != nil {
+				return err.Err
+			}
+			return errors.New("native rerank stage failed")
 		}
 		return nil
 	}
