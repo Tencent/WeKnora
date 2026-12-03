@@ -29,7 +29,7 @@
 
 services:
   app:
-    image: ghcr.io/leonye612/weknora-app@sha256:ea3ce3847d9433a0b46ace6bcbd02ea1c94a7f57b6f4141051fa871c35d68f22 # 621a0f8
+    image: ghcr.io/leonye612/weknora-app@sha256:f2af333f4aea19c58099f932326406c306d6a10dd33ac25cdffe55018db92a7f # b66e0f4
     build:
       # 只用于构建期：上游 Dockerfile.app 声明了 GOPROXY_ARG 但 compose 不传，
       # 空值会让 go mod download 走 proxy.golang.org（境外，实测极易卡住）。
@@ -63,4 +63,4 @@ services:
       - "7687:7687"
 
   frontend:
-    image: ghcr.io/leonye612/weknora-ui@sha256:dbbb51f37a5e8212a7932ca4dcfebca8bfe9ec4cd4ea51f3a0788636499d8af2 # 621a0f8
+    image: ghcr.io/leonye612/weknora-ui@sha256:643bebfc244480c9b566d4f7636974e945eb7c63bc6200d3f98ab65e5c0c0b2b # b66e0f4
