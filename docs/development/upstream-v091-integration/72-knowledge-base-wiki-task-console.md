@@ -82,3 +82,19 @@ is NOT_RUN until its actual final head completes. Live manager web/Codex/MCP,
 real business workflow and model-cost acceptance, test deployment and production
 remain NOT_RUN. No test-server builds, databases, containers, service switches,
 MySQL recovery/data/backup/volume or cleanup operations were performed.
+
+### Preserved CI failures and corrections
+
+The first CI lint failure required comments on three exported scoped handlers;
+those comments are now present. On head `83bb20e2`, run 47040425532 passed five
+browser tests but failed the folder persistence case with connection refused.
+Downloaded `browser-api.log` proves the fixture panicked at its existing
+eight-minute Go test deadline while Chromium/system dependencies were still
+being installed. The API had been ready at 05:14:31 UTC; installation completed
+after 05:23 UTC. This is recorded as FAIL, not a browser PASS.
+
+The workflow now installs the same browser before launching the bounded Go API,
+requires successful readiness and fails immediately if the fixture exits.
+The eight-minute fixture bound and all seven browser assertions are unchanged.
+The corrected candidate must pass the same full cloud browser workflow before
+merge. This CI correction performs no operations on the business test server.
