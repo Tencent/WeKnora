@@ -129,6 +129,9 @@ func (s *knowledgeBaseService) CreateKnowledgeBase(ctx context.Context,
 	if !kb.WikiConfig.ValidTableProtection() {
 		return nil, errors.New("unsupported Wiki table protection policy")
 	}
+	if err := kb.AutoTagConfig.ValidateConfidence(); err != nil {
+		return nil, apperrors.NewBadRequestError(err.Error())
+	}
 	// Generate UUID and set creation timestamps
 	if kb.ID == "" {
 		kb.ID = uuid.New().String()
@@ -516,6 +519,11 @@ func (s *knowledgeBaseService) UpdateKnowledgeBase(ctx context.Context,
 	if config != nil && !config.WikiConfig.ValidTableProtection() {
 		return nil, errors.New("unsupported Wiki table protection policy")
 	}
+	if config != nil {
+		if err := config.AutoTagConfig.ValidateConfidence(); err != nil {
+			return nil, apperrors.NewBadRequestError(err.Error())
+		}
+	}
 
 	if id == "" {
 		logger.Error(ctx, "Knowledge base ID is empty")
@@ -562,6 +570,7 @@ func (s *knowledgeBaseService) UpdateKnowledgeBase(ctx context.Context,
 			kb.WikiConfig = config.WikiConfig
 		}
 		if config.AutoTagConfig != nil {
+			config.AutoTagConfig.PreserveConfidencePolicy(kb.AutoTagConfig)
 			config.AutoTagConfig.Normalize()
 			kb.AutoTagConfig = config.AutoTagConfig
 		}

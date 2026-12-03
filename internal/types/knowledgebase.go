@@ -3,6 +3,8 @@ package types
 import (
 	"database/sql/driver"
 	"encoding/json"
+	"errors"
+	"math"
 	"strings"
 	"time"
 
@@ -188,20 +190,61 @@ const (
 	DefaultAutoTagMaxTags = 3
 	// MaximumAutoTagMaxTags caps how many tags one document may auto-acquire.
 	MaximumAutoTagMaxTags = 10
+	// DefaultAutoTagMinConfidence preserves the historical classification floor.
+	DefaultAutoTagMinConfidence = 0.75
 )
 
 // AutoTagConfig controls asynchronous document auto-tagging. It is deliberately
 // opt-in so upgrading an existing deployment does not add model calls or alter
 // document tags unexpectedly.
 type AutoTagConfig struct {
-	Enabled bool   `yaml:"enabled" json:"enabled"`
-	ModelID string `yaml:"model_id,omitempty" json:"model_id,omitempty"`
-	MaxTags int    `yaml:"max_tags,omitempty" json:"max_tags,omitempty"`
+	Enabled bool   `yaml:"enabled"                      json:"enabled"`
+	ModelID string `yaml:"model_id,omitempty"           json:"model_id,omitempty"`
+	MaxTags int    `yaml:"max_tags,omitempty"           json:"max_tags,omitempty"`
 	// SkipIfTagged leaves documents that already carry tags untouched, so a
 	// deliberate manual classification is not diluted by model guesses. It is
 	// a pointer because the default is true: rows written before this field
 	// existed decode to nil and must not silently flip to "always append".
-	SkipIfTagged *bool `yaml:"skip_if_tagged,omitempty" json:"skip_if_tagged,omitempty"`
+	SkipIfTagged *bool `yaml:"skip_if_tagged,omitempty"     json:"skip_if_tagged,omitempty"`
+	// Nil preserves the historical 0.75 floor and acceptance of omitted scores.
+	MinConfidence     *float64 `yaml:"min_confidence,omitempty"     json:"min_confidence,omitempty"`
+	RequireConfidence *bool    `yaml:"require_confidence,omitempty" json:"require_confidence,omitempty"`
+}
+
+// ConfidenceFloor returns the configured threshold, including explicit zero.
+func (c *AutoTagConfig) ConfidenceFloor() float64 {
+	if c == nil || c.MinConfidence == nil {
+		return DefaultAutoTagMinConfidence
+	}
+	return *c.MinConfidence
+}
+
+// NeedsReportedConfidence reports whether missing or malformed scores are rejected.
+func (c *AutoTagConfig) NeedsReportedConfidence() bool {
+	return c != nil && c.RequireConfidence != nil && *c.RequireConfidence
+}
+
+// ValidateConfidence checks the finite probability range without changing policy.
+func (c *AutoTagConfig) ValidateConfidence() error {
+	value := c.ConfidenceFloor()
+	if math.IsNaN(value) || math.IsInf(value, 0) || value < 0 || value > 1 {
+		return errors.New("auto_tag_config.min_confidence must be between 0 and 1")
+	}
+	return nil
+}
+
+// PreserveConfidencePolicy keeps policy fields unknown to older clients. Explicit
+// zero and false replace the stored values; reset via explicit 0.75 and false.
+func (c *AutoTagConfig) PreserveConfidencePolicy(previous *AutoTagConfig) {
+	if c == nil || previous == nil {
+		return
+	}
+	if c.MinConfidence == nil {
+		c.MinConfidence = previous.MinConfidence
+	}
+	if c.RequireConfidence == nil {
+		c.RequireConfidence = previous.RequireConfidence
+	}
 }
 
 // ShouldSkipIfTagged reports whether documents with existing tags are left

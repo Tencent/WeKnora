@@ -632,6 +632,7 @@ import KBStorageSettings from './settings/KBStorageSettings.vue'
 import KBChunkingSettings from './settings/KBChunkingSettings.vue'
 import KBVectorStoreSettings from './settings/KBVectorStoreSettings.vue'
 import KBAdvancedSettings from './settings/KBAdvancedSettings.vue'
+import { autoTagFromAPI, autoTagToAPI } from '@/utils/autoTagConfig'
 import ModelSelector from '@/components/ModelSelector.vue'
 import GraphSettings from './settings/GraphSettings.vue'
 import KBShareSettings from './settings/KBShareSettings.vue'
@@ -1017,12 +1018,7 @@ const initFormData = (type: 'document' | 'faq' = 'document') => {
       questionCount: 3,
       customInstructions: ''
     },
-    autoTagConfig: {
-      enabled: false,
-      modelId: '',
-      maxTags: 3,
-      skipIfTagged: true
-    },
+    autoTagConfig: autoTagFromAPI(),
     profileConfig: {
       enabled: false,
       modelId: '',
@@ -1182,14 +1178,7 @@ const loadKBData = async (
         questionCount: kb.question_generation_config?.question_count || 3,
         customInstructions: kb.question_generation_config?.custom_instructions || ''
       },
-      autoTagConfig: {
-        enabled: kb.auto_tag_config?.enabled || false,
-        modelId: kb.auto_tag_config?.model_id || '',
-        maxTags: kb.auto_tag_config?.max_tags || 3,
-        // Absent on knowledge bases saved before the toggle existed; the
-        // backend treats that as "skip", so mirror it here.
-        skipIfTagged: kb.auto_tag_config?.skip_if_tagged ?? true
-      },
+      autoTagConfig: autoTagFromAPI(kb.auto_tag_config),
       profileConfig: {
         enabled: kb.profile_config?.enabled || false,
         modelId: kb.profile_config?.model_id || '',
@@ -1622,12 +1611,7 @@ const buildSubmitData = () => {
     }
   }
 
-  data.auto_tag_config = {
-    enabled: formData.value.autoTagConfig?.enabled || false,
-    model_id: formData.value.autoTagConfig?.modelId || '',
-    max_tags: formData.value.autoTagConfig?.maxTags || 3,
-    skip_if_tagged: formData.value.autoTagConfig?.skipIfTagged ?? true
-  }
+  data.auto_tag_config = autoTagToAPI(formData.value.autoTagConfig)
 
   data.profile_config = {
     enabled: formData.value.profileConfig?.enabled || false,

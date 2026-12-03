@@ -1,0 +1,97 @@
+name: Upstream v091 auto-tag confidence policy
+on:
+  pull_request:
+    paths:
+      - internal/types/knowledgebase.go
+      - internal/types/auto_tag_confidence_json_test.go
+      - internal/application/service/knowledge_auto_tag*.go
+      - internal/application/service/knowledgebase*.go
+      - frontend/src/utils/autoTagConfig*
+      - frontend/src/views/knowledge/KnowledgeBaseEditorModal.vue
+      - frontend/src/views/knowledge/settings/KBAdvancedSettings*
+      - .github/workflows/upstream-v091-auto-tag-confidence.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: auto-tag-confidence-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native-confidence-before-after:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      GOMAXPROCS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Preserve actual configuration and classification failures
+        run: |
+          set -euo pipefail
+          mkdir auto-tag-confidence-evidence
+          baseline="$RUNNER_TEMP/auto-tag-confidence-baseline"
+          git worktree add --detach "$baseline" 6395d5d88dfcabfc73d13ccf15cfd6865a10570c
+          cp internal/types/auto_tag_confidence_json_test.go "$baseline/internal/types/"
+          cp internal/application/service/knowledge_auto_tag_confidence_outcome_test.go "$baseline/internal/application/service/"
+          set +e
+          (cd "$baseline" && go test -json -race -p 2 -count=1 -timeout=5m ./internal/types ./internal/application/service \
+            -run '^(TestAutoTagConfidence.*|TestAutoTagHandleConfiguredConfidencePolicy|TestAutoTagHandleConfidenceDefaultStillKeepsLegacyReplies)$') \
+            > auto-tag-confidence-evidence/baseline.jsonl 2> auto-tag-confidence-evidence/baseline.stderr
+          result=$?
+          set -e
+          test "$result" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(x) for x in Path('auto-tag-confidence-evidence/baseline.jsonl').read_text().splitlines()]
+          failed={e.get('Test') for e in events if e.get('Action')=='fail'}
+          assert 'TestAutoTagConfidenceJSONPreservesExplicitZeroAndFalse' in failed
+          root='TestAutoTagHandleConfiguredConfidencePolicy/'
+          assert {root+x for x in ['higher_floor','explicit_zero_floor','require_reported_confidence','reject_invalid_reported_confidence']} <= failed
+          passed={e.get('Test') for e in events if e.get('Action')=='pass'}
+          assert {'TestAutoTagConfidenceLegacyJSONDoesNotAddPolicyFields','TestAutoTagHandleConfidenceDefaultStillKeepsLegacyReplies'}<=passed
+          PY
+      - name: Test configured policies, manual tags, source scope and update compatibility
+        run: |
+          set -euo pipefail
+          go test -json -race -p 2 -count=3 -timeout=5m ./internal/types ./internal/application/service \
+            -run '^(TestAutoTag.*|TestValidateAutoTag.*|TestBuildAutoTag.*|TestEnqueueAutoTag.*|TestUpdateKnowledgeBase.*|TestKnowledgeBaseRejectsInvalidAutoTagBeforeDependencies)$' \
+            > auto-tag-confidence-evidence/candidate.jsonl 2> auto-tag-confidence-evidence/candidate.stderr
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(x) for x in Path('auto-tag-confidence-evidence/candidate.jsonl').read_text().splitlines()]
+          assert not any(e.get('Action') in {'fail','skip'} for e in events)
+          for name in ['TestAutoTagHandleConfiguredConfidencePolicy','TestAutoTagHandleSkipsDocumentThatAlreadyHasTags',
+                       'TestAutoTagHandleSkipsKnowledgeOutsidePayloadScope','TestAutoTagHandleSkipsCancelledKnowledge',
+                       'TestUpdateKnowledgeBaseAutoTagConfidenceCompatibility','TestAutoTagInvalidConfidenceDoesNotCallModelOrWrite']:
+              assert sum(e.get('Action')=='pass' and e.get('Test')==name for e in events)==3, name
+          PY
+          git rev-parse HEAD > auto-tag-confidence-evidence/source.txt
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: auto-tag-confidence-evidence-${{ github.sha }}
+          path: auto-tag-confidence-evidence/
+  settings-controller:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npx tsx --test src/utils/autoTagConfig.test.ts src/views/knowledge/settings/KBAdvancedSettings.test.ts src/views/knowledge/KnowledgeBaseEditorModal.test.mjs
+      - run: npm run type-check
+      - run: npm run build

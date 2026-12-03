@@ -485,6 +485,14 @@ definitions:
         type: boolean
       max_tags:
         type: integer
+      min_confidence:
+        description: Optional 0..1 threshold; omitted defaults to 0.75. Older clients preserve the stored threshold.
+        type: number
+        minimum: 0
+        maximum: 1
+      require_confidence:
+        description: Optional strict score validation; omitted defaults to false. Older clients preserve the stored policy.
+        type: boolean
       model_id:
         type: string
       skip_if_tagged:
