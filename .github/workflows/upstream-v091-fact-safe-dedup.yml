@@ -1,0 +1,75 @@
+name: Upstream v091 exact fact retention
+on:
+  pull_request:
+    paths:
+      - internal/application/service/chat_pipeline/**
+      - .github/workflows/upstream-v091-fact-safe-dedup.yml
+  push:
+    branches: ['fix/upstream-v091-fact-safe-overlap']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: fact-dedup-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  fact-retention-before-after:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GOMAXPROCS: '4'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Native test prerequisites
+        run: sudo apt-get update && sudo apt-get install -y build-essential libsqlite3-dev
+      - name: Six unchanged actual fact-loss regressions fail on baseline
+        run: |
+          set -euo pipefail
+          baseline="$RUNNER_TEMP/fact-retention-baseline"
+          git worktree add --detach "$baseline" d26a52a2d89a17259e2ada25c5cacf8bcaf71f67
+          cp internal/application/service/chat_pipeline/fact_safe_dedup_test.go "$baseline/internal/application/service/chat_pipeline/"
+          mkdir fact-retention-evidence
+          set +e
+          (cd "$baseline" && go test -json -p 2 -count=1 ./internal/application/service/chat_pipeline -run '^TestFactDedup') \
+            > fact-retention-evidence/baseline.jsonl 2> fact-retention-evidence/baseline.stderr
+          result=$?
+          set -e
+          test "$result" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(l) for l in Path('fact-retention-evidence/baseline.jsonl').read_text().splitlines()]
+          failed={e.get('Test') for e in events if e.get('Action')=='fail'}
+          for suffix in ['PreservesUniqueSpecificationNumbers','PreservesAssignmentsAndNegation',
+                         'PreservesCaseAndContext','HigherScoreDoesNotEraseLongerFacts',
+                         'RequiresSourceProof','RetainsOriginalCitationBodies']:
+              assert 'TestFactDedup'+suffix in failed, suffix+' must be an actual assertion failure'
+          PY
+      - name: Complete candidate pipeline, source citations, permissions and cancellation race
+        run: |
+          go test -json -race -p 2 -count=3 ./internal/application/service/chat_pipeline \
+            > fact-retention-evidence/candidate.jsonl 2> fact-retention-evidence/candidate.stderr
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(l) for l in Path('fact-retention-evidence/candidate.jsonl').read_text().splitlines()]
+          for suffix in ['PreservesUniqueSpecificationNumbers','PreservesAssignmentsAndNegation',
+                         'PreservesCaseAndContext','HigherScoreDoesNotEraseLongerFacts',
+                         'RequiresSourceProof','RetainsOriginalCitationBodies']:
+              name='TestFactDedup'+suffix
+              assert sum(e.get('Action')=='pass' and e.get('Test')==name for e in events)==3, name
+          PY
+          git rev-parse HEAD > fact-retention-evidence/source.txt
+      - name: Preserve native rerank, text merge and source locator contracts
+        run: go test -race -p 2 -count=1 ./internal/reranking ./internal/searchutil ./internal/sourceloc
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: fact-retention-evidence-${{ github.sha }}
+          path: fact-retention-evidence/
