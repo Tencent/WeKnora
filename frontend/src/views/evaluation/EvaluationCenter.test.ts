@@ -243,7 +243,8 @@ function reportRun(id: string) {
 function reportPage(id: string) {
   return { data: reportRun(id), items: [-1, 0].map(index => ({
     index, run_id: id, invocation_id: id + index, state: 'completed', latency_ms: 5,
-    input: { question: 'fixed' }, outcome: { search: [], answer: 'actual retained answer' },
+    input: index === -1 ? { corpus_sha256: 'a'.repeat(64) } : { question: 'fixed' },
+    outcome: { search: [], answer: 'actual retained answer' },
   })) }
 }
 

@@ -3,7 +3,7 @@ import { comparisonRows } from './evaluationComparison'
 
 type Page = { data: EvaluationRun; items: EvaluationItem[] }
 type ReadPage = (id: string, offset: number) => Promise<Page>
-type Snapshot = { run: EvaluationRun; items: EvaluationItem[] }
+type Snapshot = { run: EvaluationRun; items: EvaluationItem[]; corpus_input_sha256: string }
 type ReadBudget = { bytes: number }
 const maxReadBytes = 16 * 1024 * 1024
 
@@ -71,7 +71,13 @@ async function snapshot(
     throw new Error('评测逐题结果不完整，报告未导出。')
   }
   items.sort((a, b) => a.index - b.index)
-  return { run, items }
+  // The actual backend records this immutable input on the index -1 invocation.
+  // Its generated knowledge ID is an outcome and legitimately differs per run.
+  const corpus = items[0]?.input as { corpus_sha256?: unknown } | null
+  if (typeof corpus?.corpus_sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(corpus.corpus_sha256)) {
+    throw new Error('已保存回执缺少可验证的索引语料输入，报告未导出。')
+  }
+  return { run, items, corpus_input_sha256: corpus.corpus_sha256 }
 }
 
 // This report contains actual retained observations. It neither invokes models
@@ -87,6 +93,9 @@ export async function evaluationABReport(
   const left = await snapshot(baseline, read, current, budget)
   const right = await snapshot(candidate, read, current, budget)
   assertCurrent(current)
+  if (left.corpus_input_sha256 !== right.corpus_input_sha256) {
+    throw new Error('两个任务已保存的索引语料输入不一致，报告未导出。')
+  }
   const metrics = comparisonRows(left.run, right.run)
   if (!metrics?.length) throw new Error('已保存的任务缺少可比较检索指标。')
   for (let index = 1; index < left.items.length; index++) {
@@ -96,7 +105,7 @@ export async function evaluationABReport(
   }
   return {
     schema: 'knowhub.evaluation-ab-report.v1', exported_at: new Date().toISOString(),
-    basis: 'retained_evaluation_receipts', metrics,
+    basis: 'retained_evaluation_receipts', corpus_input_sha256: left.corpus_input_sha256, metrics,
     baseline: left, candidate: right,
     question_comparisons: left.items.filter(item => item.index >= 0).map(item => ({
       index: item.index, standard: item.input,
