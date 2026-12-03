@@ -1,0 +1,70 @@
+{
+  "pull_request": 435,
+  "tested_head": "fd043895fb39af01ba095c8acf2e2ef3e3785dad",
+  "tested_source": "f1c5c3a809c456ac1b5819ecce81152f3a86dab3",
+  "native_workflow_run": 47185998632,
+  "all_changed_file_blobs_match_tested_head": 6,
+  "baseline": {
+    "source": "79daa1dbf439205008b51e5af159c70cd30dfd69",
+    "mode": "baseline",
+    "results": [
+      {
+        "tests": 8,
+        "failed_assertions": [
+          "docreader.tests.test_pdf_numeric_fidelity_contract.NumericPDFFidelityContract.test_filtered_content_is_not_restored_from_plain",
+          "docreader.tests.test_pdf_numeric_fidelity_contract.NumericPDFFidelityContract.test_filtered_layout_failure_refuses_unsafe_plain_fallback",
+          "docreader.tests.test_pdf_numeric_fidelity_contract.NumericPDFFidelityContract.test_mixed_glyph_heights_stay_on_one_line",
+          "docreader.tests.test_pdf_numeric_fidelity_contract.NumericPDFFidelityContract.test_numeric_body_values_are_not_page_numbers",
+          "docreader.tests.test_pdf_numeric_fidelity_contract.NumericPDFFidelityContract.test_numeric_rows_and_identifiers_survive_before_figure",
+          "docreader.tests.test_pdf_numeric_fidelity_contract.NumericPDFFidelityContract.test_positioned_words_keep_their_spacing",
+          "docreader.tests.test_pdf_numeric_fidelity_contract.NumericPDFFidelityContract.test_reversed_crop_preserves_source_region (crop='[100 700 500 100]')",
+          "docreader.tests.test_pdf_numeric_fidelity_contract.NumericPDFFidelityContract.test_reversed_crop_preserves_source_region (crop='[500 100 100 700]')",
+          "docreader.tests.test_pdf_numeric_fidelity_contract.NumericPDFFidelityContract.test_reversed_crop_preserves_source_region (crop='[500 700 100 100]')"
+        ],
+        "errors": 0,
+        "skips": 0
+      }
+    ],
+    "ordinary_source_positive_control": "PASS"
+  },
+  "candidate": {
+    "targeted_tests": 8,
+    "repetitions": 3,
+    "targeted_passes": 24,
+    "errors": 0,
+    "skips": 0
+  },
+  "related_native_pdf": {
+    "tests": 74,
+    "passed": 71,
+    "failures": 0,
+    "skipped_cases": [
+      {
+        "case": "docreader.tests.test_pdf_router.Gpt3PaperLayoutTest.test_gpt3_page0_title_and_authors",
+        "reason": "gpt3.pdf not in testdata"
+      },
+      {
+        "case": "docreader.tests.test_pdf_router.ResNetPaperFigureTest.test_resnet_figures_and_captions",
+        "reason": "resnet.pdf not available"
+      },
+      {
+        "case": "docreader.tests.test_pdf_router.ScanEnglishDictLayoutTest.test_scan_en_dict_page0_has_word_spaces",
+        "reason": "scan_en_dict.pdf not in testdata"
+      }
+    ]
+  },
+  "files_sha256": {
+    "pdf-numeric-fidelity-evidence-f1c5c3a809c456ac1b5819ecce81152f3a86dab3\\baseline.json": "1df155c1d23ae3d4a2722c35d599626f4e5e6dba525300daddfba8786685bd2f",
+    "pdf-numeric-fidelity-evidence-f1c5c3a809c456ac1b5819ecce81152f3a86dab3\\baseline.log": "0b2125e7ec30d1c80720f1e7a525ae7dd84e5e6929cb95f692f5beef4f63f8b4",
+    "pdf-numeric-fidelity-evidence-f1c5c3a809c456ac1b5819ecce81152f3a86dab3\\candidate.json": "f982c9db414b7597a8473b0158e0c04c77b6b6bfe270402d4aa3c92a6b0a1768",
+    "pdf-numeric-fidelity-evidence-f1c5c3a809c456ac1b5819ecce81152f3a86dab3\\candidate.log": "bc6fd13f3b381518ffacd71ed4525dbc0eb1920aa3d64eb6368b4810496a7294",
+    "pdf-numeric-fidelity-evidence-f1c5c3a809c456ac1b5819ecce81152f3a86dab3\\related-native.log": "2cba8f2fe54a16e33ab51e28cf0f98e55b62b287bf9172fb5bc2fc2286c14a7c",
+    "pdf-numeric-fidelity-evidence-f1c5c3a809c456ac1b5819ecce81152f3a86dab3\\source.txt": "4883b68bc2f9e92335beb8d8d066a279367e9e13f5db31a6c40a58eef090c882"
+  },
+  "security_boundary": "Existing native PDF only; post-filter layout failure explicitly refuses unfiltered fallback; alternate engines not qualified",
+  "full_ci": "PENDING",
+  "merged_main": null,
+  "test_deployment": "NOT_RUN",
+  "real_business_quality_cost_and_large_document_performance": "NOT_RUN",
+  "production": "NOT_RUN"
+}

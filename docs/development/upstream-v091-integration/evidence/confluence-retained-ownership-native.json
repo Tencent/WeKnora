@@ -1,0 +1,44 @@
+{
+  "pull_request": 433,
+  "tested_head": "cf47fc4142cc51cf56844c7dc43a169f6f8f054a",
+  "tested_source": "8921a47913e6b81b356ba6e5b1621f5be9da378a",
+  "workflow_run": 47181062264,
+  "all_changed_file_blobs_match_tested_head": 5,
+  "baseline": {
+    "source": "79daa1dbf439205008b51e5af159c70cd30dfd69",
+    "actual_failed_tests": [
+      "TestConfluenceFullSyncKeepsFailedPageForDeletionReconciliation"
+    ],
+    "root_positive_controls": 0,
+    "build_failures": 0,
+    "skips": 0
+  },
+  "candidate": {
+    "root_groups": 114,
+    "race_repetitions": 3,
+    "root_passes": 342,
+    "failures": 0,
+    "skips": 0
+  },
+  "full_ci": "PENDING",
+  "merged_main": null,
+  "files_sha256": {
+    "confluence-ownership-evidence-8921a47913e6b81b356ba6e5b1621f5be9da378a\\baseline.jsonl": "8aeecab5b39bd413f44baf75824d2f6647de84fa95521639ca09680bce6d6d90",
+    "confluence-ownership-evidence-8921a47913e6b81b356ba6e5b1621f5be9da378a\\baseline.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "confluence-ownership-evidence-8921a47913e6b81b356ba6e5b1621f5be9da378a\\candidate.jsonl": "eed338c9ee6fbeaf0a615aca9dc9975e15f251136491cde9a8affcfc764c8df0",
+    "confluence-ownership-evidence-8921a47913e6b81b356ba6e5b1621f5be9da378a\\candidate.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "confluence-ownership-evidence-8921a47913e6b81b356ba6e5b1621f5be9da378a\\source.txt": "22063d7e080cabba8ba38af4016d82ae91c28af36a3be948f0c0365812e52bcd"
+  },
+  "test_deployment": "NOT_RUN",
+  "real_business_quality_and_cost_ab": "NOT_RUN",
+  "production": "NOT_RUN",
+  "retained_initial_ci_failure": {
+    "workflow_run": 47181062049,
+    "failed_test": "TestConsumerProbeDoesNotBorrowAnUnrelatedControllerDeadline",
+    "observed_error": "consumer probe failed",
+    "reported_test_seconds": 1.22,
+    "root_cause": "UNCONFIRMED; existing 500ms consumer inspection deadline; unrelated paths unchanged",
+    "log_sha256": "831ec0fb31e9a950e642c54b09b0f620d1e2aaa000e1028bc4c1720638c683c5",
+    "action": "one unchanged-head failed-job retry plus unchanged focused30-race local repetition; no assertion or production timeout change"
+  }
+}

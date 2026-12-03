@@ -1,5 +1,7 @@
 # Token 预算保真候选适配
 
+后续接受状态：#387 已合入 `3cf7b968e36ddb095874316b067d728ba72b0797`，最终适用 CI 为28 SUCCESS、3 SKIPPED，凭据及范围见 [67](67-retrieval-provider-semantic-batch.md)。下文保留候选开发过程和原始失败记录；不应将旧的“候选/等待 CI”文字作为当前仍未实现的结论。真实 tokenizer、部署和企业业务验收仍为 NOT_RUN。
+
 对照上游 #5181 `26723dca3ba555c2baaed83e6e8276664b8fa395`、#5444 `3ff8f28edd9a6022f1a4aa1632354cb5b3fd6cd3`，选择 ADAPT，未覆盖本地 chunker 或 Excel Parser。原始八项失败证据和测试文件保留在 [58](58-token-budget-and-preview-review.md)；候选将同一文件放入 chunker 包，仅按 gofmt 删除文件末尾一个空行；云端将原始文件 gofmt 后用 cmp 比较，验证所有测试和断言均未修改。原始文件及其失败证据保持不变。
 
 ## 源码行为

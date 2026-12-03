@@ -1,5 +1,5 @@
 {
-  "baseline": "79daa1dbf439205008b51e5af159c70cd30dfd69",
+  "baseline": "3afc16a0dc6ecc133c0aa74ff1b8fd122d0fcc6c",
   "merge_base": "bccb4b151bae403508da77fbb174efc79dc47c1a",
   "tags": {
     "v0.8.0": "1edcd54b43606d9079bb36650efe3f68707a79ea",
@@ -20,8 +20,8 @@
     "PATCH_ID": 2
   },
   "semantic_counts": {
-    "PENDING": 1105,
-    "REVIEWED": 137
+    "PENDING": 1099,
+    "REVIEWED": 143
   },
   "notice": "Exhaustive commit inventory is not completed semantic feature review.",
   "path_fix_chains": {
@@ -71667,8 +71667,8 @@
       "patch_id": "97557c440e2d43723cbdb81f0cee1bfb057b0d9a",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "decision": "MERGE",
+      "semantic_review": "REVIEWED",
       "paths": [
         "docreader/parser/pdf_parser.py",
         "docreader/tests/test_pdf_router.py"
@@ -71683,13 +71683,44 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Read both local render/encoding call sites, final helper and RenderedPageEncodingTest; preserve sorted page numbering, original source spans and all page outputs. This bounded unary memory improvement is separate from stream/proto4664 and candidate selection4715, which remain pending semantic review. Measure memory with actual scanning before claiming resource savings. No database migration or configuration schema change in this bounded upstream commit; no server/provider operation performed. Accepted434 source revalidation: actual79daa..3afc PDF delta adds Decimal import and ceiling only inside existing image repetition selector. Numeric cleanup, crop/glyph/router and raw scan encoding functions are unchanged in accepted main. Candidate435 adapts three already-reviewed numeric/geometry chains and has native evidence, but is not counted as merged or a new review. Baseline/candidate selector fixture and full native proof remain explicit.",
+      "risk": "Source review is not implementation acceptance. Candidate PRs require exact-head CI; business parsing/source permissions, deployment, memory/cost and production remain NOT_RUN. No blanket history reparse or full index rebuild.",
+      "validation": "SOURCE_FINAL_CHAIN_CALLS_TESTS_REVIEWED;IMPLEMENTATION_PENDING_OR_CANDIDATE;BUSINESS_AND_PRODUCTION_NOT_RUN",
       "same_path_chain": [
         "docreader/parser/pdf_parser.py",
         "docreader/tests/test_pdf_router.py"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "MERGE",
+        "reviewed_local_sha": "3afc16a0dc6ecc133c0aa74ff1b8fd122d0fcc6c",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "local_blobs": {
+          "docreader/parser/pdf_parser.py": "72aee95b10a9ca3329642e197595fb776a8496a4",
+          "docreader/parser/source_locator.py": "d5a1b7ad4cafd2dbf37a371f071f82dc2c5b34db",
+          "docreader/tests/test_pdf_router.py": "dc283eafbecf3c54ec9600a198d368c8866e2385",
+          "docreader/tests/test_source_locator_pdf.py": "daa652c9561ec927a5b4cc126df985edd179d5fa"
+        },
+        "upstream_final_blobs": {
+          "docreader/parser/pdf_parser.py": "f5be3e5de891aca191e348131d6e4589636dab91",
+          "docreader/tests/test_pdf_router.py": "66c920dbd966edc6ebab4158595f4cabb88c798e"
+        },
+        "reviewed_upstream_paths": [
+          "docreader/parser/pdf_parser.py",
+          "docreader/tests/test_pdf_router.py"
+        ],
+        "upstream_pr": 4562,
+        "evidence_document": "112-pdf-confluence-source-chain-review.md",
+        "difference": "Local scanned routes keep raw rendered JPEG mappings while constructing base64 copies. Final upstream pops each raw page before encoding via _encode_rendered_page_images, used by PDFScannedParser and the hybrid parser.",
+        "dependency_review": "Read both local render/encoding call sites, final helper and RenderedPageEncodingTest; preserve sorted page numbering, original source spans and all page outputs. This bounded unary memory improvement is separate from stream/proto4664 and candidate selection4715, which remain pending semantic review. Measure memory with actual scanning before claiming resource savings. No database migration or configuration schema change in this bounded upstream commit; no server/provider operation performed. Accepted434 source revalidation: actual79daa..3afc PDF delta adds Decimal import and ceiling only inside existing image repetition selector. Numeric cleanup, crop/glyph/router and raw scan encoding functions are unchanged in accepted main. Candidate435 adapts three already-reviewed numeric/geometry chains and has native evidence, but is not counted as merged or a new review. Baseline/candidate selector fixture and full native proof remain explicit.",
+        "risk": "Source review is not implementation acceptance. Candidate PRs require exact-head CI; business parsing/source permissions, deployment, memory/cost and production remain NOT_RUN. No blanket history reparse or full index rebuild.",
+        "validation": "SOURCE_FINAL_CHAIN_CALLS_TESTS_REVIEWED;IMPLEMENTATION_PENDING_OR_CANDIDATE;BUSINESS_AND_PRODUCTION_NOT_RUN",
+        "validation_evidence": [],
+        "revalidation_evidence_document": "113-evaluation-and-parser-checkpoint.md",
+        "revalidation_changed_paths": [
+          "docreader/parser/pdf_parser.py"
+        ]
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "1c0abaabb0da83466b14e87750236da6964afdcb",
@@ -76319,8 +76350,8 @@
       "patch_id": "781bf47c2b964c98487ed6631f8506dd226c771f",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "decision": "PARTIAL",
+      "semantic_review": "REVIEWED",
       "paths": [
         "docreader/parser/pdf_parser.py",
         "docreader/tests/test_pdf_router.py"
@@ -76335,13 +76366,45 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Reviewed complete initial407-line source/249-line test delta and final successor crop5222/height5149 functions. Preserve current locator/protobuf offsets and prohibit a fallback restoring intentionally hidden/off-page text. Do not copy numeric comparison alone or replace the whole parser with the unrelated streaming architecture. Actual hidden/off-page and numeric PDF routing tests are required. No database migration or configuration schema change in this bounded upstream commit; no server/provider operation performed. Accepted434 source revalidation: actual79daa..3afc PDF delta adds Decimal import and ceiling only inside existing image repetition selector. Numeric cleanup, crop/glyph/router and raw scan encoding functions are unchanged in accepted main. Candidate435 adapts three already-reviewed numeric/geometry chains and has native evidence, but is not counted as merged or a new review. Baseline/candidate selector fixture and full native proof remain explicit.",
+      "risk": "Source review is not implementation acceptance. Candidate PRs require exact-head CI; business parsing/source permissions, deployment, memory/cost and production remain NOT_RUN. No blanket history reparse or full index rebuild.",
+      "validation": "SOURCE_FINAL_CHAIN_CALLS_TESTS_REVIEWED;IMPLEMENTATION_PENDING_OR_CANDIDATE;BUSINESS_AND_PRODUCTION_NOT_RUN",
       "same_path_chain": [
         "docreader/parser/pdf_parser.py",
         "docreader/tests/test_pdf_router.py"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "PARTIAL",
+        "reviewed_local_sha": "3afc16a0dc6ecc133c0aa74ff1b8fd122d0fcc6c",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "local_blobs": {
+          "docreader/parser/pdf_parser.py": "72aee95b10a9ca3329642e197595fb776a8496a4",
+          "docreader/parser/source_locator.py": "d5a1b7ad4cafd2dbf37a371f071f82dc2c5b34db",
+          "docreader/tests/test_pdf_router.py": "dc283eafbecf3c54ec9600a198d368c8866e2385",
+          "docreader/tests/test_source_locator_pdf.py": "daa652c9561ec927a5b4cc126df985edd179d5fa"
+        },
+        "upstream_final_blobs": {
+          "docreader/parser/pdf_parser.py": "f5be3e5de891aca191e348131d6e4589636dab91",
+          "docreader/tests/test_pdf_router.py": "66c920dbd966edc6ebab4158595f4cabb88c798e"
+        },
+        "reviewed_upstream_paths": [
+          "docreader/parser/pdf_parser.py",
+          "docreader/tests/test_pdf_router.py"
+        ],
+        "upstream_pr": 3228,
+        "evidence_document": "112-pdf-confluence-source-chain-review.md",
+        "difference": "Local numeric-multiset plain/layout comparison exists, but unconditional page-number cleanup, numeric debris stripping and narrow-column filtering can still lose table rows or label/value identity. Final upstream adds geometry table hints, row-aware fallback, tight numeric kerning and filtered-text metadata; local router lacks these paths.",
+        "dependency_review": "Reviewed complete initial407-line source/249-line test delta and final successor crop5222/height5149 functions. Preserve current locator/protobuf offsets and prohibit a fallback restoring intentionally hidden/off-page text. Do not copy numeric comparison alone or replace the whole parser with the unrelated streaming architecture. Actual hidden/off-page and numeric PDF routing tests are required. No database migration or configuration schema change in this bounded upstream commit; no server/provider operation performed. Accepted434 source revalidation: actual79daa..3afc PDF delta adds Decimal import and ceiling only inside existing image repetition selector. Numeric cleanup, crop/glyph/router and raw scan encoding functions are unchanged in accepted main. Candidate435 adapts three already-reviewed numeric/geometry chains and has native evidence, but is not counted as merged or a new review. Baseline/candidate selector fixture and full native proof remain explicit.",
+        "risk": "Source review is not implementation acceptance. Candidate PRs require exact-head CI; business parsing/source permissions, deployment, memory/cost and production remain NOT_RUN. No blanket history reparse or full index rebuild.",
+        "validation": "SOURCE_FINAL_CHAIN_CALLS_TESTS_REVIEWED;IMPLEMENTATION_PENDING_OR_CANDIDATE;BUSINESS_AND_PRODUCTION_NOT_RUN",
+        "validation_evidence": [],
+        "local_pr": 435,
+        "revalidation_evidence_document": "113-evaluation-and-parser-checkpoint.md",
+        "revalidation_changed_paths": [
+          "docreader/parser/pdf_parser.py"
+        ]
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "35fa71361719c127e6fd7bd8a6d5cac9d5b84c29",
@@ -88784,8 +88847,8 @@
       "patch_id": "52f3e9aba2c87330914bc59f4f0207da10468179",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "decision": "PARTIAL",
+      "semantic_review": "REVIEWED",
       "paths": [
         "docreader/parser/pdf_parser.py",
         "docreader/tests/test_source_locator_pdf.py"
@@ -88800,13 +88863,45 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Read reversed crop/rotation native fixtures and source_blocks_to_proto boundary. Final assertion also requires off-crop text stay excluded from document content, so numeric/filtered-text router3228 must be adapted and tested together with existing source locator geometry. No database migration or configuration schema change in this bounded upstream commit; no server/provider operation performed. Accepted434 source revalidation: actual79daa..3afc PDF delta adds Decimal import and ceiling only inside existing image repetition selector. Numeric cleanup, crop/glyph/router and raw scan encoding functions are unchanged in accepted main. Candidate435 adapts three already-reviewed numeric/geometry chains and has native evidence, but is not counted as merged or a new review. Baseline/candidate selector fixture and full native proof remain explicit.",
+      "risk": "Source review is not implementation acceptance. Candidate PRs require exact-head CI; business parsing/source permissions, deployment, memory/cost and production remain NOT_RUN. No blanket history reparse or full index rebuild.",
+      "validation": "SOURCE_FINAL_CHAIN_CALLS_TESTS_REVIEWED;IMPLEMENTATION_PENDING_OR_CANDIDATE;BUSINESS_AND_PRODUCTION_NOT_RUN",
       "same_path_chain": [
         "docreader/parser/pdf_parser.py",
         "docreader/tests/test_source_locator_pdf.py"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "PARTIAL",
+        "reviewed_local_sha": "3afc16a0dc6ecc133c0aa74ff1b8fd122d0fcc6c",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "local_blobs": {
+          "docreader/parser/pdf_parser.py": "72aee95b10a9ca3329642e197595fb776a8496a4",
+          "docreader/parser/source_locator.py": "d5a1b7ad4cafd2dbf37a371f071f82dc2c5b34db",
+          "docreader/tests/test_pdf_router.py": "dc283eafbecf3c54ec9600a198d368c8866e2385",
+          "docreader/tests/test_source_locator_pdf.py": "daa652c9561ec927a5b4cc126df985edd179d5fa"
+        },
+        "upstream_final_blobs": {
+          "docreader/parser/pdf_parser.py": "f5be3e5de891aca191e348131d6e4589636dab91",
+          "docreader/tests/test_source_locator_pdf.py": "7c4f7a50446b3353dedd20efaa5f18d99a12277a"
+        },
+        "reviewed_upstream_paths": [
+          "docreader/parser/pdf_parser.py",
+          "docreader/tests/test_source_locator_pdf.py"
+        ],
+        "upstream_pr": 5222,
+        "evidence_document": "112-pdf-confluence-source-chain-review.md",
+        "difference": "PageGeometry already normalizes displayed crop bounds, but _page_chars still compares against raw possibly reversed crop corners and can lose visible glyphs. Four upstream normalization lines are not alone proof of full source/content fidelity.",
+        "dependency_review": "Read reversed crop/rotation native fixtures and source_blocks_to_proto boundary. Final assertion also requires off-crop text stay excluded from document content, so numeric/filtered-text router3228 must be adapted and tested together with existing source locator geometry. No database migration or configuration schema change in this bounded upstream commit; no server/provider operation performed. Accepted434 source revalidation: actual79daa..3afc PDF delta adds Decimal import and ceiling only inside existing image repetition selector. Numeric cleanup, crop/glyph/router and raw scan encoding functions are unchanged in accepted main. Candidate435 adapts three already-reviewed numeric/geometry chains and has native evidence, but is not counted as merged or a new review. Baseline/candidate selector fixture and full native proof remain explicit.",
+        "risk": "Source review is not implementation acceptance. Candidate PRs require exact-head CI; business parsing/source permissions, deployment, memory/cost and production remain NOT_RUN. No blanket history reparse or full index rebuild.",
+        "validation": "SOURCE_FINAL_CHAIN_CALLS_TESTS_REVIEWED;IMPLEMENTATION_PENDING_OR_CANDIDATE;BUSINESS_AND_PRODUCTION_NOT_RUN",
+        "validation_evidence": [],
+        "local_pr": 435,
+        "revalidation_evidence_document": "113-evaluation-and-parser-checkpoint.md",
+        "revalidation_changed_paths": [
+          "docreader/parser/pdf_parser.py"
+        ]
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "4d2ff8ee6cf3aef0e62bf8ea362ce27616dc9653",
@@ -90827,8 +90922,8 @@
       "patch_id": "b3405e1450cf871862f917a618a8cfb11574eab8",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "decision": "PARTIAL",
+      "semantic_review": "REVIEWED",
       "paths": [
         "docreader/parser/pdf_parser.py",
         "docreader/tests/test_pdf_router.py"
@@ -90843,13 +90938,45 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Read _page_chars/_page_line_boxes/_extract_layout_text call chains, actual PDF fixtures and final cropped-bound successor. Preserve older fake/PDFium TypeError fallback and locator offsets. Do not simply make all boxes loose horizontally; native spaced-word and mixed-height controls are required. No database migration or configuration schema change in this bounded upstream commit; no server/provider operation performed. Accepted434 source revalidation: actual79daa..3afc PDF delta adds Decimal import and ceiling only inside existing image repetition selector. Numeric cleanup, crop/glyph/router and raw scan encoding functions are unchanged in accepted main. Candidate435 adapts three already-reviewed numeric/geometry chains and has native evidence, but is not counted as merged or a new review. Baseline/candidate selector fixture and full native proof remain explicit.",
+      "risk": "Source review is not implementation acceptance. Candidate PRs require exact-head CI; business parsing/source permissions, deployment, memory/cost and production remain NOT_RUN. No blanket history reparse or full index rebuild.",
+      "validation": "SOURCE_FINAL_CHAIN_CALLS_TESTS_REVIEWED;IMPLEMENTATION_PENDING_OR_CANDIDATE;BUSINESS_AND_PRODUCTION_NOT_RUN",
       "same_path_chain": [
         "docreader/parser/pdf_parser.py",
         "docreader/tests/test_pdf_router.py"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "PARTIAL",
+        "reviewed_local_sha": "3afc16a0dc6ecc133c0aa74ff1b8fd122d0fcc6c",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "local_blobs": {
+          "docreader/parser/pdf_parser.py": "72aee95b10a9ca3329642e197595fb776a8496a4",
+          "docreader/parser/source_locator.py": "d5a1b7ad4cafd2dbf37a371f071f82dc2c5b34db",
+          "docreader/tests/test_pdf_router.py": "dc283eafbecf3c54ec9600a198d368c8866e2385",
+          "docreader/tests/test_source_locator_pdf.py": "daa652c9561ec927a5b4cc126df985edd179d5fa"
+        },
+        "upstream_final_blobs": {
+          "docreader/parser/pdf_parser.py": "f5be3e5de891aca191e348131d6e4589636dab91",
+          "docreader/tests/test_pdf_router.py": "66c920dbd966edc6ebab4158595f4cabb88c798e"
+        },
+        "reviewed_upstream_paths": [
+          "docreader/parser/pdf_parser.py",
+          "docreader/tests/test_pdf_router.py"
+        ],
+        "upstream_pr": 5149,
+        "evidence_document": "112-pdf-confluence-source-chain-review.md",
+        "difference": "Local source-line boxes request loose glyph bounds, while layout extraction uses tight vertical bounds. Final upstream consistently combines tight horizontal spacing with loose vertical extent, preventing apostrophe/ascender line fragments without joining separately positioned words.",
+        "dependency_review": "Read _page_chars/_page_line_boxes/_extract_layout_text call chains, actual PDF fixtures and final cropped-bound successor. Preserve older fake/PDFium TypeError fallback and locator offsets. Do not simply make all boxes loose horizontally; native spaced-word and mixed-height controls are required. No database migration or configuration schema change in this bounded upstream commit; no server/provider operation performed. Accepted434 source revalidation: actual79daa..3afc PDF delta adds Decimal import and ceiling only inside existing image repetition selector. Numeric cleanup, crop/glyph/router and raw scan encoding functions are unchanged in accepted main. Candidate435 adapts three already-reviewed numeric/geometry chains and has native evidence, but is not counted as merged or a new review. Baseline/candidate selector fixture and full native proof remain explicit.",
+        "risk": "Source review is not implementation acceptance. Candidate PRs require exact-head CI; business parsing/source permissions, deployment, memory/cost and production remain NOT_RUN. No blanket history reparse or full index rebuild.",
+        "validation": "SOURCE_FINAL_CHAIN_CALLS_TESTS_REVIEWED;IMPLEMENTATION_PENDING_OR_CANDIDATE;BUSINESS_AND_PRODUCTION_NOT_RUN",
+        "validation_evidence": [],
+        "local_pr": 435,
+        "revalidation_evidence_document": "113-evaluation-and-parser-checkpoint.md",
+        "revalidation_changed_paths": [
+          "docreader/parser/pdf_parser.py"
+        ]
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "de53f6838c37bb475e60d874ad4d4727faf255d5",
@@ -90929,27 +91056,68 @@
       "patch_id": "651a6925724f6082ec3c2b4dc6428af2c9e82c21",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "decision": "ALREADY_PRESENT",
+      "semantic_review": "REVIEWED",
       "paths": [
         "docreader/parser/pdf_parser.py",
         "docreader/tests/test_pdf_repeat_threshold.py"
       ],
       "local_paths": [
-        "docreader/parser/pdf_parser.py"
+        "docreader/parser/pdf_parser.py",
+        "docreader/tests/test_pdf_repeat_threshold.py"
       ],
-      "identical_final_blobs": [],
+      "identical_final_blobs": [
+        "docreader/tests/test_pdf_repeat_threshold.py"
+      ],
       "tests": [
         "docreader/tests/test_pdf_repeat_threshold.py"
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Read final selector and actual five-page generator, scanned/blank denominators, duplicate and decimal tests; local selector signature and surrounding extraction agree. No dependency on upstream streamed-proto transport. Existing locked native DocReader workflow must prove baseline assertions and candidate real PDF behavior. No database migration or configuration schema change in this bounded upstream commit; no server/provider operation performed. Accepted434 source revalidation: actual79daa..3afc PDF delta adds Decimal import and ceiling only inside existing image repetition selector. Numeric cleanup, crop/glyph/router and raw scan encoding functions are unchanged in accepted main. Candidate435 adapts three already-reviewed numeric/geometry chains and has native evidence, but is not counted as merged or a new review. Baseline/candidate selector fixture and full native proof remain explicit.",
+      "risk": "Source review is not implementation acceptance. Candidate PRs require exact-head CI; business parsing/source permissions, deployment, memory/cost and production remain NOT_RUN. No blanket history reparse or full index rebuild.",
+      "validation": "MERGED_NATIVE_BEFORE_AFTER_AND_FULL_CI_PASS;FULL_DOCREADER_13_EXPLICIT_SKIPS;BUSINESS_DEPLOYMENT_PRODUCTION_NOT_RUN",
       "same_path_chain": [
         "docreader/parser/pdf_parser.py"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "ALREADY_PRESENT",
+        "reviewed_local_sha": "3afc16a0dc6ecc133c0aa74ff1b8fd122d0fcc6c",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "local_blobs": {
+          "docreader/parser/pdf_parser.py": "72aee95b10a9ca3329642e197595fb776a8496a4",
+          "docreader/parser/source_locator.py": "d5a1b7ad4cafd2dbf37a371f071f82dc2c5b34db",
+          "docreader/tests/test_pdf_router.py": "dc283eafbecf3c54ec9600a198d368c8866e2385",
+          "docreader/tests/test_source_locator_pdf.py": "daa652c9561ec927a5b4cc126df985edd179d5fa",
+          "docreader/tests/test_pdf_embedded_images.py": "d435a9c7fcd6a78303bbb99b91bb47dd466bc2a3",
+          "docreader/tests/test_pdf_repeat_threshold.py": "47a8562ae21562695407d828593358c6d0f57aef"
+        },
+        "upstream_final_blobs": {
+          "docreader/parser/pdf_parser.py": "f5be3e5de891aca191e348131d6e4589636dab91",
+          "docreader/tests/test_pdf_repeat_threshold.py": "47a8562ae21562695407d828593358c6d0f57aef"
+        },
+        "reviewed_upstream_paths": [
+          "docreader/parser/pdf_parser.py",
+          "docreader/tests/test_pdf_repeat_threshold.py"
+        ],
+        "upstream_pr": 5136,
+        "evidence_document": "112-pdf-confluence-source-chain-review.md",
+        "difference": "Accepted434 implements final minimum-share Decimal ceiling. Existing minimum two distinct pages, dimension/area/cap/dedup and scanned/blank denominators stay intact. Same baseline4 actual assertions fail; unchanged native5testsx3PASS, full441PASS13knownSKIP and final8SUCCESS3SKIP. No live reparse or business improvement claimed.",
+        "dependency_review": "Read final selector and actual five-page generator, scanned/blank denominators, duplicate and decimal tests; local selector signature and surrounding extraction agree. No dependency on upstream streamed-proto transport. Existing locked native DocReader workflow must prove baseline assertions and candidate real PDF behavior. No database migration or configuration schema change in this bounded upstream commit; no server/provider operation performed. Accepted434 source revalidation: actual79daa..3afc PDF delta adds Decimal import and ceiling only inside existing image repetition selector. Numeric cleanup, crop/glyph/router and raw scan encoding functions are unchanged in accepted main. Candidate435 adapts three already-reviewed numeric/geometry chains and has native evidence, but is not counted as merged or a new review. Baseline/candidate selector fixture and full native proof remain explicit.",
+        "risk": "Source review is not implementation acceptance. Candidate PRs require exact-head CI; business parsing/source permissions, deployment, memory/cost and production remain NOT_RUN. No blanket history reparse or full index rebuild.",
+        "validation": "MERGED_NATIVE_BEFORE_AFTER_AND_FULL_CI_PASS;FULL_DOCREADER_13_EXPLICIT_SKIPS;BUSINESS_DEPLOYMENT_PRODUCTION_NOT_RUN",
+        "validation_evidence": [
+          "evidence/pr-434-acceptance.json",
+          "evidence/pdf-repeat-threshold-native.json"
+        ],
+        "local_pr": 434,
+        "local_merge_sha": "3afc16a0dc6ecc133c0aa74ff1b8fd122d0fcc6c",
+        "revalidation_evidence_document": "113-evaluation-and-parser-checkpoint.md",
+        "revalidation_changed_paths": [
+          "docreader/parser/pdf_parser.py"
+        ]
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "44574c8e7c39fe605066387e6a60f6abdfc2bb0f",
@@ -92441,7 +92609,7 @@
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
       "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "semantic_review": "REVIEWED",
       "paths": [
         "internal/datasource/connector/confluence/connector.go",
         "internal/datasource/connector/confluence/full_sync_failed_page_test.go"
@@ -92455,12 +92623,39 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Inspected final error block, local prepareSyncCursors, failedPageItem, root reconciliation, no-empty/mass deletion guards and native fixtures. Final attachment4953 and typed ingest continuation8941b3a86 are separate unaccepted dependencies; do not import them through this small fix. No database migration or configuration schema change in this bounded upstream commit; no server/provider operation performed.",
+      "risk": "Source review is not implementation acceptance. Candidate PRs require exact-head CI; business parsing/source permissions, deployment, memory/cost and production remain NOT_RUN. No blanket history reparse or full index rebuild.",
+      "validation": "SOURCE_FINAL_CHAIN_CALLS_TESTS_REVIEWED;IMPLEMENTATION_PENDING_OR_CANDIDATE;BUSINESS_AND_PRODUCTION_NOT_RUN",
       "same_path_chain": [
         "internal/datasource/connector/confluence/connector.go"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "ADAPT",
+        "reviewed_local_sha": "79daa1dbf439205008b51e5af159c70cd30dfd69",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "local_blobs": {
+          "internal/datasource/connector/confluence/connector.go": "c8c20d03e32555aeb08a78e15480f5b55783887f",
+          "internal/datasource/connector/confluence/types.go": "d8ce03abdb6f7b4a25d8a9e2a41221a54f2ac42f",
+          "internal/datasource/connector/confluence/connector_stream_test.go": "235f488ce6c7c70bc990f01db826bf81a63e5975"
+        },
+        "upstream_final_blobs": {
+          "internal/datasource/connector/confluence/connector.go": "bcf352ee3c817c128b49aa004cfd2ed4ad0afb3a",
+          "internal/datasource/connector/confluence/full_sync_failed_page_test.go": "0d80bef8ae8eb6a763b301f1f6dde44a013de0a3"
+        },
+        "reviewed_upstream_paths": [
+          "internal/datasource/connector/confluence/connector.go",
+          "internal/datasource/connector/confluence/full_sync_failed_page_test.go"
+        ],
+        "upstream_pr": 5431,
+        "evidence_document": "112-pdf-confluence-source-chain-review.md",
+        "difference": "Full refresh drops prior page ownership on body/conversion failure. Candidate433 preserves deletion ownership with an empty freshness version through the existing enterprise stream. This is not a new sync engine.",
+        "dependency_review": "Inspected final error block, local prepareSyncCursors, failedPageItem, root reconciliation, no-empty/mass deletion guards and native fixtures. Final attachment4953 and typed ingest continuation8941b3a86 are separate unaccepted dependencies; do not import them through this small fix. No database migration or configuration schema change in this bounded upstream commit; no server/provider operation performed.",
+        "risk": "Source review is not implementation acceptance. Candidate PRs require exact-head CI; business parsing/source permissions, deployment, memory/cost and production remain NOT_RUN. No blanket history reparse or full index rebuild.",
+        "validation": "SOURCE_FINAL_CHAIN_CALLS_TESTS_REVIEWED;IMPLEMENTATION_PENDING_OR_CANDIDATE;BUSINESS_AND_PRODUCTION_NOT_RUN",
+        "validation_evidence": [],
+        "local_pr": 433
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "881e9e914bd2ac8a9908f551b87c2c1ae4a76e14",
@@ -93364,7 +93559,7 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Read original three-file patch, complete final two regressions, local Evaluation always-created isolated KB path, deleteReferencedKnowledge source/tenant validation, existing worker snapshots/cancel tests and full current candidate diff. Keep source KB configuration-only copy; no business-KB deletion or permission changes. Async processing status protocol remains unchanged. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete. Re-read merged #369 passage-compaction helper and pre-index validation: actual PID count drives allocation; QA IDs/text remain immutable and hook content matching is unchanged. Invalid corpus returns before indexing and still cleans the owned KB. Nine actual-helper cases and current-head Linux race/full CI passed; full distractor corpus and JSONL remain pending. Re-read the full 3d14cd4d..139f04e5 evaluation/dataset diff: strict JSONL admission before model/setup resources, complete versioned corpus including distractors, and the original background-governor mark. Metric equations, per-item clone/worker/error handling and authorized cleanup are unchanged. Native #375/#381 full CI, migration, Redis and race receipts apply. Revalidated shared changed paths at b8067ee6649c78c49021d9e464cfbb0f513656b5: internal/application/service/evaluation.go, internal/application/service/knowledge_create.go. Read actual 139f04e5..b8067ee6 diff: optional center run binding/store is added around the existing metric hook; shared scoring, sparse/no-answer handling and corpus order remain unchanged. Snapshots persist before publication and input/step receipts precede pipeline execution, cached receipts bypass model calls; legacy invocation remains separate. Bound corpus disables post-processing through original upload overrides; cancel context retained for owned runs. Dataset/mode eligibility and same-configuration A/B are added in separate center files. No claim that missing permission/citation correctness metrics or hard fees are implemented. Revalidated actual b8067ee6..d26a52a2 changed hunks: explicit TokenLimit now enforces complete title+heading+synthetic context through SplitText/strategy/parent-child before mapping child source offsets; zero-limit keeps prior defaults and protection ordering. Coalescing refuses synthetic prefixes in source spans; new row pieces retain identity/field context, escaped-pipe offsets and source coverage. Preserved parser rows are validated unchanged before model resolution or old-index deletion. processChunks reuses cancellation/source-replacement/persist-error terminal guards instead of acknowledging unrecorded failure. Preview keeps old detected-language size_tokens_approx and adds optional configured full-input diagnostics before preview truncation. Wiki UI only repairs labels/localization and requires existing review UUID with a double-click busy guard; endpoint/proof semantics and directory totals stay intact. Native source/row tests and exact-head #387/#389 CI pass; this is not model tokenizer verification, live business fidelity or deployment acceptance. Re-read exact 27c0ab37..7e2a919d evaluation.go delta: one limiter import and a binding-scoped WithRequiredAdmission call before corpus indexing/QA. Legacy evaluator context, worker count, corpus/metric input, cancellation, memory snapshots, persistent invocation receipts and no-unknown-replay fences are unchanged. #398 complete Linux evaluation tests, real PostgreSQL center/restart receipts, isolated Redis and model wrapper/race regressions pass. #399 changes only asynchronous frontend request generations and mutation admission; API authorization and evaluator algorithms are unchanged. This shared-path revalidation adds no reviewed upstream commit. Re-read actual 7e2a919d..35035f1c evaluation.go metric-input delta and #402 evaluator/receipt/config/comparison/test chain. The existing metric equations are unchanged. Explicit center rerank uses final rankings even when empty; retrieval-only modes pass no fixed fallback as generated response. Rerank outcomes/model identity are validated and safely persisted, verified receipts reused, historical unverifiable receipts retained without replay, and model fallback disabled for retrieval-only modes. Baseline413ec44 has seven required named behavior FAILs; the final-head native isolated PostgreSQL/SQLite race suite has 17 root groups times three PASS, including six new PostgreSQL parent groups. #402 final head has 16 SUCCESS and 3 SKIPPED checks. One unrelated unchanged Feishu deadline test originally failed; local same test race-ten and one failed-job rerun passed, with original FAIL retained. No metric formula, migration, authorization, business source, model retry or deployment changes. Revalidating these existing shared-path reviews adds no newly reviewed upstream commit. Re-read complete #403 required-search context, native search/parallel gates, evaluator normalization/observation/replay and frontend comparison deltas. Required contexts reject metadata/model-key/embedding/empty-vector failures and operational partial errors; ordinary interactive fallback and explicit BM25 are preserved. The server-owned contract is retained in immutable config and receipts; old unverified completed observations remain untouched and cannot silently score or replay. Actual baseline3f400f81 has two required behavior FAILs plus a positive BM25 control; candidate native evaluator/PG/SQLite suite has 20 root groups times three race PASS. Final #403 head has 17 SUCCESS/3 SKIPPED. No physical model retry, broader source grant, migration, corpus reindex or hard-fee accounting is introduced. Accepted #412 read-only A/B export was read and exercised through actual Vue controller/utility logic with controlled API fixtures: 29 local tests, TypeScript/build and final-head cloud CI pass. It reads existing durable admin APIs with 20-row/offset-300 pagination, snapshot/provenance/standard-input checks and an epoch fence including ABA switches; 16 MiB aggregate UTF-8 input bounds browser memory. No task/model is invoked. Add these previously untracked UI blobs to future change detection; zero new source review count. Corpus-input hash agreement is a separate in-progress report followup, not yet in this accepted source. Retained corpus visibility isolation and broader modes/fee budgets remain separate uncompleted work; no real business acceptance follows from frontend fixtures. Accepted #415 revalidation: read actual backend evaluationCorpusIdentity and index -1 receipt, then report snapshot pagination, receipt input validation and hash comparison. The persisted SHA256(JSON(passages)) must be well formed and identical; generated knowledge IDs remain outcomes and may differ. Same 31 controller/utility tests: base29PASS/2actualFAIL, candidate31PASS, TypeScript/build and exact-head8SUCCESS/3SKIP. No database, task, provider or permission path changes. Zero new source reviews. Broader evaluation modes, isolation and fee budgets remain open. Accepted #421 revalidation: read the complete final store/service/optional-interface/handler/API/UI changes, new SQLite/PostgreSQL and current/legacy HTTP tests, controller tests and native workflow. Tenant-owned stored immutable created_at/id anchors, grouped predicates,100+1 reads, bounded UI with two pinned comparison snapshots, scope/version/permission fences and original run receipts/admission retained. Three native race repetitions for each SQL backend and current/legacy HTTP contract passed; Vue36PASS, type/buildPASS. List keeps its previous expired-owner recovery; no task start/resume/model replay or new migration. Real business evaluation, financial budgets and additional modes remain incomplete. This revalidation adds zero counts. Accepted #426 revalidation: inspected the complete question-model delta and existing reviewed caller contracts. Only question resolution in the three existing generation paths, optional presence-aware settings/UI/schema, model references and omitted-storage preservation change. Existing parser-row maps, full-input token budgets, source/Office fences, explicit-zero defaults, auto-tag OCR gap, model ownership/secret merges and evaluation receipt/cancellation mechanisms remain. Native20groupsx3race, required PostgreSQL/SQLite and full applicable CI24SUCCESS/3SKIP are retained. No new review count; no business quality/cost/deployment claim. Accepted #427: read exact Name/Source hash delta, real runtime client Name/Source selection and unchanged admission/resume/receipt paths. Existing configuration mismatch fence now rejects changed physical selection; display metadata stays comparable. Native baseline10 leaf assertion failures plus positive control become24groupsx3race72rootPASS0skip, native PostgreSQL/SQLite and all applicable CI14SUCCESS/3SKIP. Old hashes and receipts remain retained and are not silently upgraded; no provider call replay or migration. External provider catalog/default snapshot and full fee budgets remain incomplete. This adds zero new reviewed commits. The same review also revalidates the changed evaluation-center workflow: unchanged before/after native contracts, required PostgreSQL, actual leaf-name evidence assertions and retained artifacts were inspected and executed. It adds no production invocation or scoring behavior. The intermediate review with stale workflow blob was detected and corrected by the full inventory rather than counted as reviewed.",
+      "dependency_review": "Read original three-file patch, complete final two regressions, local Evaluation always-created isolated KB path, deleteReferencedKnowledge source/tenant validation, existing worker snapshots/cancel tests and full current candidate diff. Keep source KB configuration-only copy; no business-KB deletion or permission changes. Async processing status protocol remains unchanged. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete. Re-read merged #369 passage-compaction helper and pre-index validation: actual PID count drives allocation; QA IDs/text remain immutable and hook content matching is unchanged. Invalid corpus returns before indexing and still cleans the owned KB. Nine actual-helper cases and current-head Linux race/full CI passed; full distractor corpus and JSONL remain pending. Re-read the full 3d14cd4d..139f04e5 evaluation/dataset diff: strict JSONL admission before model/setup resources, complete versioned corpus including distractors, and the original background-governor mark. Metric equations, per-item clone/worker/error handling and authorized cleanup are unchanged. Native #375/#381 full CI, migration, Redis and race receipts apply. Revalidated shared changed paths at b8067ee6649c78c49021d9e464cfbb0f513656b5: internal/application/service/evaluation.go, internal/application/service/knowledge_create.go. Read actual 139f04e5..b8067ee6 diff: optional center run binding/store is added around the existing metric hook; shared scoring, sparse/no-answer handling and corpus order remain unchanged. Snapshots persist before publication and input/step receipts precede pipeline execution, cached receipts bypass model calls; legacy invocation remains separate. Bound corpus disables post-processing through original upload overrides; cancel context retained for owned runs. Dataset/mode eligibility and same-configuration A/B are added in separate center files. No claim that missing permission/citation correctness metrics or hard fees are implemented. Revalidated actual b8067ee6..d26a52a2 changed hunks: explicit TokenLimit now enforces complete title+heading+synthetic context through SplitText/strategy/parent-child before mapping child source offsets; zero-limit keeps prior defaults and protection ordering. Coalescing refuses synthetic prefixes in source spans; new row pieces retain identity/field context, escaped-pipe offsets and source coverage. Preserved parser rows are validated unchanged before model resolution or old-index deletion. processChunks reuses cancellation/source-replacement/persist-error terminal guards instead of acknowledging unrecorded failure. Preview keeps old detected-language size_tokens_approx and adds optional configured full-input diagnostics before preview truncation. Wiki UI only repairs labels/localization and requires existing review UUID with a double-click busy guard; endpoint/proof semantics and directory totals stay intact. Native source/row tests and exact-head #387/#389 CI pass; this is not model tokenizer verification, live business fidelity or deployment acceptance. Re-read exact 27c0ab37..7e2a919d evaluation.go delta: one limiter import and a binding-scoped WithRequiredAdmission call before corpus indexing/QA. Legacy evaluator context, worker count, corpus/metric input, cancellation, memory snapshots, persistent invocation receipts and no-unknown-replay fences are unchanged. #398 complete Linux evaluation tests, real PostgreSQL center/restart receipts, isolated Redis and model wrapper/race regressions pass. #399 changes only asynchronous frontend request generations and mutation admission; API authorization and evaluator algorithms are unchanged. This shared-path revalidation adds no reviewed upstream commit. Re-read actual 7e2a919d..35035f1c evaluation.go metric-input delta and #402 evaluator/receipt/config/comparison/test chain. The existing metric equations are unchanged. Explicit center rerank uses final rankings even when empty; retrieval-only modes pass no fixed fallback as generated response. Rerank outcomes/model identity are validated and safely persisted, verified receipts reused, historical unverifiable receipts retained without replay, and model fallback disabled for retrieval-only modes. Baseline413ec44 has seven required named behavior FAILs; the final-head native isolated PostgreSQL/SQLite race suite has 17 root groups times three PASS, including six new PostgreSQL parent groups. #402 final head has 16 SUCCESS and 3 SKIPPED checks. One unrelated unchanged Feishu deadline test originally failed; local same test race-ten and one failed-job rerun passed, with original FAIL retained. No metric formula, migration, authorization, business source, model retry or deployment changes. Revalidating these existing shared-path reviews adds no newly reviewed upstream commit. Re-read complete #403 required-search context, native search/parallel gates, evaluator normalization/observation/replay and frontend comparison deltas. Required contexts reject metadata/model-key/embedding/empty-vector failures and operational partial errors; ordinary interactive fallback and explicit BM25 are preserved. The server-owned contract is retained in immutable config and receipts; old unverified completed observations remain untouched and cannot silently score or replay. Actual baseline3f400f81 has two required behavior FAILs plus a positive BM25 control; candidate native evaluator/PG/SQLite suite has 20 root groups times three race PASS. Final #403 head has 17 SUCCESS/3 SKIPPED. No physical model retry, broader source grant, migration, corpus reindex or hard-fee accounting is introduced. Accepted #412 read-only A/B export was read and exercised through actual Vue controller/utility logic with controlled API fixtures: 29 local tests, TypeScript/build and final-head cloud CI pass. It reads existing durable admin APIs with 20-row/offset-300 pagination, snapshot/provenance/standard-input checks and an epoch fence including ABA switches; 16 MiB aggregate UTF-8 input bounds browser memory. No task/model is invoked. Add these previously untracked UI blobs to future change detection; zero new source review count. Corpus-input hash agreement is a separate in-progress report followup, not yet in this accepted source. Retained corpus visibility isolation and broader modes/fee budgets remain separate uncompleted work; no real business acceptance follows from frontend fixtures. Accepted #415 revalidation: read actual backend evaluationCorpusIdentity and index -1 receipt, then report snapshot pagination, receipt input validation and hash comparison. The persisted SHA256(JSON(passages)) must be well formed and identical; generated knowledge IDs remain outcomes and may differ. Same 31 controller/utility tests: base29PASS/2actualFAIL, candidate31PASS, TypeScript/build and exact-head8SUCCESS/3SKIP. No database, task, provider or permission path changes. Zero new source reviews. Broader evaluation modes, isolation and fee budgets remain open. Accepted #421 revalidation: read the complete final store/service/optional-interface/handler/API/UI changes, new SQLite/PostgreSQL and current/legacy HTTP tests, controller tests and native workflow. Tenant-owned stored immutable created_at/id anchors, grouped predicates,100+1 reads, bounded UI with two pinned comparison snapshots, scope/version/permission fences and original run receipts/admission retained. Three native race repetitions for each SQL backend and current/legacy HTTP contract passed; Vue36PASS, type/buildPASS. List keeps its previous expired-owner recovery; no task start/resume/model replay or new migration. Real business evaluation, financial budgets and additional modes remain incomplete. This revalidation adds zero counts. Accepted #426 revalidation: inspected the complete question-model delta and existing reviewed caller contracts. Only question resolution in the three existing generation paths, optional presence-aware settings/UI/schema, model references and omitted-storage preservation change. Existing parser-row maps, full-input token budgets, source/Office fences, explicit-zero defaults, auto-tag OCR gap, model ownership/secret merges and evaluation receipt/cancellation mechanisms remain. Native20groupsx3race, required PostgreSQL/SQLite and full applicable CI24SUCCESS/3SKIP are retained. No new review count; no business quality/cost/deployment claim. Accepted #427: read exact Name/Source hash delta, real runtime client Name/Source selection and unchanged admission/resume/receipt paths. Existing configuration mismatch fence now rejects changed physical selection; display metadata stays comparable. Native baseline10 leaf assertion failures plus positive control become24groupsx3race72rootPASS0skip, native PostgreSQL/SQLite and all applicable CI14SUCCESS/3SKIP. Old hashes and receipts remain retained and are not silently upgraded; no provider call replay or migration. External provider catalog/default snapshot and full fee budgets remain incomplete. This adds zero new reviewed commits. The same review also revalidates the changed evaluation-center workflow: unchanged before/after native contracts, required PostgreSQL, actual leaf-name evidence assertions and retained artifacts were inspected and executed. It adds no production invocation or scoring behavior. The intermediate review with stale workflow blob was detected and corrected by the full inventory rather than counted as reviewed. Accepted432 revalidation: resume now passes only server-retained EmbeddingID through a private helper; fresh requests still clear client IDs and template/current-model/hash checks are unchanged. Reviewed the actual two changed source/workflow hunks and real same-baseline PG/SQLite contracts; prior receipts and task/governor framework stay intact. This is no new semantic-review count.",
       "risk": "Persistent center MVP, JSONL and verified explicit rerank execution are merged; full Wiki/MCP/negative-case/citation evaluation, strict Hybrid degradation evidence, corpus isolation verification, hard financial budgets, real enterprise A/B and deployment remain incomplete. No claimed production quality or cost effect.",
       "validation": "MERGED_ALL_APPLICABLE_CI_PASS;SOURCE_PERMISSIONS_RECOVERY_RACE_PASS;LIVE_BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
@@ -93374,7 +93569,7 @@
       ],
       "semantic_evidence": {
         "decision": "BETTER_LOCAL",
-        "reviewed_local_sha": "5e809bc2b50b38ac8df00945501fbb6b52e62099",
+        "reviewed_local_sha": "3afc16a0dc6ecc133c0aa74ff1b8fd122d0fcc6c",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "upstream_pr": 5385,
         "local_blobs": {
@@ -93383,7 +93578,7 @@
           "internal/application/service/knowledge_process.go": "08d15edeb01f8f6073c6c977aba74266e8cac653",
           "internal/application/service/evaluation_concurrency_test.go": "3de42c71a52d5fcde6469a03fb887e34b2ab084e",
           "internal/application/service/knowledge_delete_plan.go": "b00e42fbdbec61ab2cc1170d540b97a934726836",
-          "internal/application/service/evaluation_runs.go": "0b008ddeb2416b21df71ab1625e3ee7fb2aa52e8",
+          "internal/application/service/evaluation_runs.go": "180a9a88399b25d6a83e0bc83faa578b359ead51",
           "internal/application/service/evaluation_rerank.go": "613c664b87cabf22d57d1763445e60fc910b3957",
           "internal/application/service/evaluation_rerank_outcome_test.go": "26c450e35c79052a51e7b18be0d7a704326e320c",
           "internal/application/service/evaluation_rerank_contract_test.go": "bc09031dab98e2550af799a6003c01b29afa44ff",
@@ -93399,11 +93594,12 @@
           "frontend/src/views/evaluation/EvaluationCenter.test.ts": "410614b31df7b68faea9d0008258ae029538b05a",
           "frontend/src/utils/evaluationReport.ts": "0aea9b7298dfbda76bbd1280e14e74e216efc20c",
           "frontend/src/utils/evaluationReport.test.ts": "209ed2fa6c7e76f2bafc14a436e2397a5a0f4d99",
-          ".github/workflows/upstream-v091-evaluation-center.yml": "8e525ead1a42d38c3b562cb83e4b9d667e6ffdaf",
+          ".github/workflows/upstream-v091-evaluation-center.yml": "9c1c1fb72fd3383a3d4bb12bf36e7981bd844d6f",
           "internal/evaluation/runs/store.go": "a41727243cbc5a163d2b402d4262d167fa49b999",
           "internal/evaluation/runs/history_test.go": "7ef0de5be9c336a28ebab80dc50c6a18107936f4",
           "internal/handler/evaluation_runs.go": "6ad9a55d084a7ecd0deb35e7dcf66aebb62751f4",
-          "internal/handler/evaluation_history_test.go": "8266ae661be6e88513cf17dd012fde0a62d669ab"
+          "internal/handler/evaluation_history_test.go": "8266ae661be6e88513cf17dd012fde0a62d669ab",
+          "internal/application/service/evaluation_embedding_pin_test.go": "c649fd469ec4956009327f98668eaf3d5299b35d"
         },
         "reviewed_upstream_paths": [
           "internal/application/service/evaluation.go",
@@ -93414,36 +93610,16 @@
         ],
         "evidence_document": "35-evaluation-and-merged-review.md",
         "difference": "Merged #360 returns synchronous passage processing/failed-state errors with failed audit outcome and partial knowledge identity. EvalDataset cleanup is registered before dataset loading, has a detached-but-authorized 10s deadline after cancellation, validates referenced-document ownership and rejects nil knowledge. Existing two-worker/snapshot/empty-set behavior remains; pre-EvalDataset startup resource leaks are separate. Subsequent #365 completed pre-run temporary-resource cleanup; #375 added strict immutable JSONL versions and #381 restored background-model governance. Subsequent merged #383 now persists runs, per-step receipts and item results with explicit unknown-outcome review; evaluation-mode completeness and exact cost budgets remain separate gaps.",
-        "dependency_review": "Read original three-file patch, complete final two regressions, local Evaluation always-created isolated KB path, deleteReferencedKnowledge source/tenant validation, existing worker snapshots/cancel tests and full current candidate diff. Keep source KB configuration-only copy; no business-KB deletion or permission changes. Async processing status protocol remains unchanged. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete. Re-read merged #369 passage-compaction helper and pre-index validation: actual PID count drives allocation; QA IDs/text remain immutable and hook content matching is unchanged. Invalid corpus returns before indexing and still cleans the owned KB. Nine actual-helper cases and current-head Linux race/full CI passed; full distractor corpus and JSONL remain pending. Re-read the full 3d14cd4d..139f04e5 evaluation/dataset diff: strict JSONL admission before model/setup resources, complete versioned corpus including distractors, and the original background-governor mark. Metric equations, per-item clone/worker/error handling and authorized cleanup are unchanged. Native #375/#381 full CI, migration, Redis and race receipts apply. Revalidated shared changed paths at b8067ee6649c78c49021d9e464cfbb0f513656b5: internal/application/service/evaluation.go, internal/application/service/knowledge_create.go. Read actual 139f04e5..b8067ee6 diff: optional center run binding/store is added around the existing metric hook; shared scoring, sparse/no-answer handling and corpus order remain unchanged. Snapshots persist before publication and input/step receipts precede pipeline execution, cached receipts bypass model calls; legacy invocation remains separate. Bound corpus disables post-processing through original upload overrides; cancel context retained for owned runs. Dataset/mode eligibility and same-configuration A/B are added in separate center files. No claim that missing permission/citation correctness metrics or hard fees are implemented. Revalidated actual b8067ee6..d26a52a2 changed hunks: explicit TokenLimit now enforces complete title+heading+synthetic context through SplitText/strategy/parent-child before mapping child source offsets; zero-limit keeps prior defaults and protection ordering. Coalescing refuses synthetic prefixes in source spans; new row pieces retain identity/field context, escaped-pipe offsets and source coverage. Preserved parser rows are validated unchanged before model resolution or old-index deletion. processChunks reuses cancellation/source-replacement/persist-error terminal guards instead of acknowledging unrecorded failure. Preview keeps old detected-language size_tokens_approx and adds optional configured full-input diagnostics before preview truncation. Wiki UI only repairs labels/localization and requires existing review UUID with a double-click busy guard; endpoint/proof semantics and directory totals stay intact. Native source/row tests and exact-head #387/#389 CI pass; this is not model tokenizer verification, live business fidelity or deployment acceptance. Re-read exact 27c0ab37..7e2a919d evaluation.go delta: one limiter import and a binding-scoped WithRequiredAdmission call before corpus indexing/QA. Legacy evaluator context, worker count, corpus/metric input, cancellation, memory snapshots, persistent invocation receipts and no-unknown-replay fences are unchanged. #398 complete Linux evaluation tests, real PostgreSQL center/restart receipts, isolated Redis and model wrapper/race regressions pass. #399 changes only asynchronous frontend request generations and mutation admission; API authorization and evaluator algorithms are unchanged. This shared-path revalidation adds no reviewed upstream commit. Re-read actual 7e2a919d..35035f1c evaluation.go metric-input delta and #402 evaluator/receipt/config/comparison/test chain. The existing metric equations are unchanged. Explicit center rerank uses final rankings even when empty; retrieval-only modes pass no fixed fallback as generated response. Rerank outcomes/model identity are validated and safely persisted, verified receipts reused, historical unverifiable receipts retained without replay, and model fallback disabled for retrieval-only modes. Baseline413ec44 has seven required named behavior FAILs; the final-head native isolated PostgreSQL/SQLite race suite has 17 root groups times three PASS, including six new PostgreSQL parent groups. #402 final head has 16 SUCCESS and 3 SKIPPED checks. One unrelated unchanged Feishu deadline test originally failed; local same test race-ten and one failed-job rerun passed, with original FAIL retained. No metric formula, migration, authorization, business source, model retry or deployment changes. Revalidating these existing shared-path reviews adds no newly reviewed upstream commit. Re-read complete #403 required-search context, native search/parallel gates, evaluator normalization/observation/replay and frontend comparison deltas. Required contexts reject metadata/model-key/embedding/empty-vector failures and operational partial errors; ordinary interactive fallback and explicit BM25 are preserved. The server-owned contract is retained in immutable config and receipts; old unverified completed observations remain untouched and cannot silently score or replay. Actual baseline3f400f81 has two required behavior FAILs plus a positive BM25 control; candidate native evaluator/PG/SQLite suite has 20 root groups times three race PASS. Final #403 head has 17 SUCCESS/3 SKIPPED. No physical model retry, broader source grant, migration, corpus reindex or hard-fee accounting is introduced. Accepted #412 read-only A/B export was read and exercised through actual Vue controller/utility logic with controlled API fixtures: 29 local tests, TypeScript/build and final-head cloud CI pass. It reads existing durable admin APIs with 20-row/offset-300 pagination, snapshot/provenance/standard-input checks and an epoch fence including ABA switches; 16 MiB aggregate UTF-8 input bounds browser memory. No task/model is invoked. Add these previously untracked UI blobs to future change detection; zero new source review count. Corpus-input hash agreement is a separate in-progress report followup, not yet in this accepted source. Retained corpus visibility isolation and broader modes/fee budgets remain separate uncompleted work; no real business acceptance follows from frontend fixtures. Accepted #415 revalidation: read actual backend evaluationCorpusIdentity and index -1 receipt, then report snapshot pagination, receipt input validation and hash comparison. The persisted SHA256(JSON(passages)) must be well formed and identical; generated knowledge IDs remain outcomes and may differ. Same 31 controller/utility tests: base29PASS/2actualFAIL, candidate31PASS, TypeScript/build and exact-head8SUCCESS/3SKIP. No database, task, provider or permission path changes. Zero new source reviews. Broader evaluation modes, isolation and fee budgets remain open. Accepted #421 revalidation: read the complete final store/service/optional-interface/handler/API/UI changes, new SQLite/PostgreSQL and current/legacy HTTP tests, controller tests and native workflow. Tenant-owned stored immutable created_at/id anchors, grouped predicates,100+1 reads, bounded UI with two pinned comparison snapshots, scope/version/permission fences and original run receipts/admission retained. Three native race repetitions for each SQL backend and current/legacy HTTP contract passed; Vue36PASS, type/buildPASS. List keeps its previous expired-owner recovery; no task start/resume/model replay or new migration. Real business evaluation, financial budgets and additional modes remain incomplete. This revalidation adds zero counts. Accepted #426 revalidation: inspected the complete question-model delta and existing reviewed caller contracts. Only question resolution in the three existing generation paths, optional presence-aware settings/UI/schema, model references and omitted-storage preservation change. Existing parser-row maps, full-input token budgets, source/Office fences, explicit-zero defaults, auto-tag OCR gap, model ownership/secret merges and evaluation receipt/cancellation mechanisms remain. Native20groupsx3race, required PostgreSQL/SQLite and full applicable CI24SUCCESS/3SKIP are retained. No new review count; no business quality/cost/deployment claim. Accepted #427: read exact Name/Source hash delta, real runtime client Name/Source selection and unchanged admission/resume/receipt paths. Existing configuration mismatch fence now rejects changed physical selection; display metadata stays comparable. Native baseline10 leaf assertion failures plus positive control become24groupsx3race72rootPASS0skip, native PostgreSQL/SQLite and all applicable CI14SUCCESS/3SKIP. Old hashes and receipts remain retained and are not silently upgraded; no provider call replay or migration. External provider catalog/default snapshot and full fee budgets remain incomplete. This adds zero new reviewed commits. The same review also revalidates the changed evaluation-center workflow: unchanged before/after native contracts, required PostgreSQL, actual leaf-name evidence assertions and retained artifacts were inspected and executed. It adds no production invocation or scoring behavior. The intermediate review with stale workflow blob was detected and corrected by the full inventory rather than counted as reviewed.",
+        "dependency_review": "Read original three-file patch, complete final two regressions, local Evaluation always-created isolated KB path, deleteReferencedKnowledge source/tenant validation, existing worker snapshots/cancel tests and full current candidate diff. Keep source KB configuration-only copy; no business-KB deletion or permission changes. Async processing status protocol remains unchanged. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete. Re-read merged #369 passage-compaction helper and pre-index validation: actual PID count drives allocation; QA IDs/text remain immutable and hook content matching is unchanged. Invalid corpus returns before indexing and still cleans the owned KB. Nine actual-helper cases and current-head Linux race/full CI passed; full distractor corpus and JSONL remain pending. Re-read the full 3d14cd4d..139f04e5 evaluation/dataset diff: strict JSONL admission before model/setup resources, complete versioned corpus including distractors, and the original background-governor mark. Metric equations, per-item clone/worker/error handling and authorized cleanup are unchanged. Native #375/#381 full CI, migration, Redis and race receipts apply. Revalidated shared changed paths at b8067ee6649c78c49021d9e464cfbb0f513656b5: internal/application/service/evaluation.go, internal/application/service/knowledge_create.go. Read actual 139f04e5..b8067ee6 diff: optional center run binding/store is added around the existing metric hook; shared scoring, sparse/no-answer handling and corpus order remain unchanged. Snapshots persist before publication and input/step receipts precede pipeline execution, cached receipts bypass model calls; legacy invocation remains separate. Bound corpus disables post-processing through original upload overrides; cancel context retained for owned runs. Dataset/mode eligibility and same-configuration A/B are added in separate center files. No claim that missing permission/citation correctness metrics or hard fees are implemented. Revalidated actual b8067ee6..d26a52a2 changed hunks: explicit TokenLimit now enforces complete title+heading+synthetic context through SplitText/strategy/parent-child before mapping child source offsets; zero-limit keeps prior defaults and protection ordering. Coalescing refuses synthetic prefixes in source spans; new row pieces retain identity/field context, escaped-pipe offsets and source coverage. Preserved parser rows are validated unchanged before model resolution or old-index deletion. processChunks reuses cancellation/source-replacement/persist-error terminal guards instead of acknowledging unrecorded failure. Preview keeps old detected-language size_tokens_approx and adds optional configured full-input diagnostics before preview truncation. Wiki UI only repairs labels/localization and requires existing review UUID with a double-click busy guard; endpoint/proof semantics and directory totals stay intact. Native source/row tests and exact-head #387/#389 CI pass; this is not model tokenizer verification, live business fidelity or deployment acceptance. Re-read exact 27c0ab37..7e2a919d evaluation.go delta: one limiter import and a binding-scoped WithRequiredAdmission call before corpus indexing/QA. Legacy evaluator context, worker count, corpus/metric input, cancellation, memory snapshots, persistent invocation receipts and no-unknown-replay fences are unchanged. #398 complete Linux evaluation tests, real PostgreSQL center/restart receipts, isolated Redis and model wrapper/race regressions pass. #399 changes only asynchronous frontend request generations and mutation admission; API authorization and evaluator algorithms are unchanged. This shared-path revalidation adds no reviewed upstream commit. Re-read actual 7e2a919d..35035f1c evaluation.go metric-input delta and #402 evaluator/receipt/config/comparison/test chain. The existing metric equations are unchanged. Explicit center rerank uses final rankings even when empty; retrieval-only modes pass no fixed fallback as generated response. Rerank outcomes/model identity are validated and safely persisted, verified receipts reused, historical unverifiable receipts retained without replay, and model fallback disabled for retrieval-only modes. Baseline413ec44 has seven required named behavior FAILs; the final-head native isolated PostgreSQL/SQLite race suite has 17 root groups times three PASS, including six new PostgreSQL parent groups. #402 final head has 16 SUCCESS and 3 SKIPPED checks. One unrelated unchanged Feishu deadline test originally failed; local same test race-ten and one failed-job rerun passed, with original FAIL retained. No metric formula, migration, authorization, business source, model retry or deployment changes. Revalidating these existing shared-path reviews adds no newly reviewed upstream commit. Re-read complete #403 required-search context, native search/parallel gates, evaluator normalization/observation/replay and frontend comparison deltas. Required contexts reject metadata/model-key/embedding/empty-vector failures and operational partial errors; ordinary interactive fallback and explicit BM25 are preserved. The server-owned contract is retained in immutable config and receipts; old unverified completed observations remain untouched and cannot silently score or replay. Actual baseline3f400f81 has two required behavior FAILs plus a positive BM25 control; candidate native evaluator/PG/SQLite suite has 20 root groups times three race PASS. Final #403 head has 17 SUCCESS/3 SKIPPED. No physical model retry, broader source grant, migration, corpus reindex or hard-fee accounting is introduced. Accepted #412 read-only A/B export was read and exercised through actual Vue controller/utility logic with controlled API fixtures: 29 local tests, TypeScript/build and final-head cloud CI pass. It reads existing durable admin APIs with 20-row/offset-300 pagination, snapshot/provenance/standard-input checks and an epoch fence including ABA switches; 16 MiB aggregate UTF-8 input bounds browser memory. No task/model is invoked. Add these previously untracked UI blobs to future change detection; zero new source review count. Corpus-input hash agreement is a separate in-progress report followup, not yet in this accepted source. Retained corpus visibility isolation and broader modes/fee budgets remain separate uncompleted work; no real business acceptance follows from frontend fixtures. Accepted #415 revalidation: read actual backend evaluationCorpusIdentity and index -1 receipt, then report snapshot pagination, receipt input validation and hash comparison. The persisted SHA256(JSON(passages)) must be well formed and identical; generated knowledge IDs remain outcomes and may differ. Same 31 controller/utility tests: base29PASS/2actualFAIL, candidate31PASS, TypeScript/build and exact-head8SUCCESS/3SKIP. No database, task, provider or permission path changes. Zero new source reviews. Broader evaluation modes, isolation and fee budgets remain open. Accepted #421 revalidation: read the complete final store/service/optional-interface/handler/API/UI changes, new SQLite/PostgreSQL and current/legacy HTTP tests, controller tests and native workflow. Tenant-owned stored immutable created_at/id anchors, grouped predicates,100+1 reads, bounded UI with two pinned comparison snapshots, scope/version/permission fences and original run receipts/admission retained. Three native race repetitions for each SQL backend and current/legacy HTTP contract passed; Vue36PASS, type/buildPASS. List keeps its previous expired-owner recovery; no task start/resume/model replay or new migration. Real business evaluation, financial budgets and additional modes remain incomplete. This revalidation adds zero counts. Accepted #426 revalidation: inspected the complete question-model delta and existing reviewed caller contracts. Only question resolution in the three existing generation paths, optional presence-aware settings/UI/schema, model references and omitted-storage preservation change. Existing parser-row maps, full-input token budgets, source/Office fences, explicit-zero defaults, auto-tag OCR gap, model ownership/secret merges and evaluation receipt/cancellation mechanisms remain. Native20groupsx3race, required PostgreSQL/SQLite and full applicable CI24SUCCESS/3SKIP are retained. No new review count; no business quality/cost/deployment claim. Accepted #427: read exact Name/Source hash delta, real runtime client Name/Source selection and unchanged admission/resume/receipt paths. Existing configuration mismatch fence now rejects changed physical selection; display metadata stays comparable. Native baseline10 leaf assertion failures plus positive control become24groupsx3race72rootPASS0skip, native PostgreSQL/SQLite and all applicable CI14SUCCESS/3SKIP. Old hashes and receipts remain retained and are not silently upgraded; no provider call replay or migration. External provider catalog/default snapshot and full fee budgets remain incomplete. This adds zero new reviewed commits. The same review also revalidates the changed evaluation-center workflow: unchanged before/after native contracts, required PostgreSQL, actual leaf-name evidence assertions and retained artifacts were inspected and executed. It adds no production invocation or scoring behavior. The intermediate review with stale workflow blob was detected and corrected by the full inventory rather than counted as reviewed. Accepted432 revalidation: resume now passes only server-retained EmbeddingID through a private helper; fresh requests still clear client IDs and template/current-model/hash checks are unchanged. Reviewed the actual two changed source/workflow hunks and real same-baseline PG/SQLite contracts; prior receipts and task/governor framework stay intact. This is no new semantic-review count.",
         "risk": "Persistent center MVP, JSONL and verified explicit rerank execution are merged; full Wiki/MCP/negative-case/citation evaluation, strict Hybrid degradation evidence, corpus isolation verification, hard financial budgets, real enterprise A/B and deployment remain incomplete. No claimed production quality or cost effect.",
         "validation": "MERGED_ALL_APPLICABLE_CI_PASS;SOURCE_PERMISSIONS_RECOVERY_RACE_PASS;LIVE_BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
         "validation_evidence": [
-          "evidence/pr-360-acceptance.json",
-          "evidence/pr-375-acceptance.json",
-          "evidence/pr-381-acceptance.json",
-          "evidence/pr-383-acceptance.json",
-          "evidence/pr-387-acceptance.json",
-          "evidence/pr-389-acceptance.json",
-          "evidence/pr-398-acceptance.json",
-          "evidence/pr-399-acceptance.json",
-          "evidence/pr-402-acceptance.json",
-          "evidence/evaluation-rerank-native-before-after.json",
-          "evidence/pr-402-ci-retry.json",
-          "evidence/pr-403-acceptance.json",
-          "evidence/evaluation-required-search-native-before-after.json",
-          "evidence/pr-412-acceptance.json",
-          "evidence/pr-415-acceptance.json",
-          "evidence/evaluation-corpus-report-local.json",
-          "evidence/pr-421-acceptance.json",
-          "evidence/evaluation-history-native-acceptance.json",
-          "evidence/pr-426-acceptance.json",
-          "evidence/independent-question-model-native.json",
-          "evidence/pr-427-acceptance.json",
-          "evidence/evaluation-runtime-identity-native.json"
+          "evidence/pr-432-acceptance.json",
+          "evidence/evaluation-retained-embedding-native.json"
         ],
         "local_pr": 360,
         "local_merge_sha": "b6b87d0fb987ebb42cfcfecdb384fc263e6f0228",
-        "revalidation_evidence_document": "106-question-model-and-parser-source-checkpoint.md",
+        "revalidation_evidence_document": "113-evaluation-and-parser-checkpoint.md",
         "revalidation_changed_paths": [
           "internal/application/service/evaluation_runs.go",
           ".github/workflows/upstream-v091-evaluation-center.yml"

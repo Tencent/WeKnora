@@ -1,0 +1,107 @@
+{
+  "pull_request": 434,
+  "tested_head": "b248f5a6bd019f76b3f2da8063771424c3222cb3",
+  "tested_source": "ab2eaabada0aa9079ae13a977c246b1166e5e77c",
+  "native_workflow_run": 47182538629,
+  "all_changed_file_blobs_match_tested_head": 4,
+  "new_contract_file_identical_to_v091": true,
+  "baseline": {
+    "source": "79daa1dbf439205008b51e5af159c70cd30dfd69",
+    "mode": "baseline",
+    "results": [
+      {
+        "tests": 5,
+        "failed_assertions": [
+          "docreader.tests.test_pdf_repeat_threshold.RepeatedImageThresholdTest.test_minimum_two_and_odd_page_boundaries (pages=5, appearances=2)",
+          "docreader.tests.test_pdf_repeat_threshold.RepeatedImageThresholdTest.test_minimum_two_and_odd_page_boundaries (pages=7, appearances=3)",
+          "docreader.tests.test_pdf_repeat_threshold.RepeatedImageThresholdTest.test_real_five_page_pdf_keeps_two_but_drops_three (count=2)",
+          "docreader.tests.test_pdf_repeat_threshold.RepeatedImageThresholdTest.test_scanned_pages_excluded_and_blank_pages_still_count"
+        ],
+        "errors": 0,
+        "skips": 0
+      }
+    ]
+  },
+  "candidate": {
+    "targeted_tests": 5,
+    "repetitions": 3,
+    "targeted_passes": 15,
+    "targeted_errors": 0,
+    "targeted_skips": 0
+  },
+  "full_native_docreader": {
+    "tests": 454,
+    "passed": 441,
+    "failures": 0,
+    "errors": 0,
+    "skipped_cases": [
+      {
+        "case": "test_excel_parser.ExcelFormatDetectionTest.test_open_legacy_xls_bytes_with_xlsx_extension",
+        "reason": "LibreOffice not available"
+      },
+      {
+        "case": "test_excel_parser.ExcelParserTest.test_parse_en_calcchain_shared_strings_case",
+        "reason": "en_calcchain.xlsx fixture not available"
+      },
+      {
+        "case": "test_excel_parser.XlsxMergeFillTest.test_parse_en_mergecell_workbook",
+        "reason": "en_mergecell.xlsx fixture not available"
+      },
+      {
+        "case": "test_markdown_table_util.TestMarkdownTableUtil.test_normalize_markitdown_en_tables",
+        "reason": "en_tables.docx fixture not available"
+      },
+      {
+        "case": "test_pdf_router.Gpt3PaperLayoutTest.test_gpt3_page0_title_and_authors",
+        "reason": "gpt3.pdf not in testdata"
+      },
+      {
+        "case": "test_pdf_router.ResNetPaperFigureTest.test_resnet_figures_and_captions",
+        "reason": "resnet.pdf not available"
+      },
+      {
+        "case": "test_pdf_router.ScanEnglishDictLayoutTest.test_scan_en_dict_page0_has_word_spaces",
+        "reason": "scan_en_dict.pdf not in testdata"
+      },
+      {
+        "case": "test_ppt_convert.TestPptConvert.test_image_heavy_legacy_ppt_extracts_images",
+        "reason": "LibreOffice not available"
+      },
+      {
+        "case": "test_ppt_convert.TestPptConvert.test_legacy_ppt_magic",
+        "reason": "legacy PPT fixture not available"
+      },
+      {
+        "case": "test_ppt_convert.TestPptConvert.test_legacy_ppt_requires_soffice",
+        "reason": "legacy PPT fixture not available"
+      },
+      {
+        "case": "test_ppt_convert.TestPptConvert.test_normalize_pptx_passthrough",
+        "reason": "PPTX fixture not available"
+      },
+      {
+        "case": "test_ppt_convert.TestPptConvert.test_pptx_does_not_need_conversion",
+        "reason": "PPTX fixture not available"
+      },
+      {
+        "case": "test_ppt_convert.TestPptConvert.test_wmf_legacy_ppt_extracts_rasterized_image",
+        "reason": "LibreOffice not available"
+      }
+    ],
+    "go_grpc_client_job": "SUCCESS",
+    "log_sha256": "6659b494d3a4a5b49ccb0ceb8495a7f2b4849ed7cce461e2fe64313479279f94"
+  },
+  "files_sha256": {
+    "pdf-repeat-threshold-evidence-ab2eaabada0aa9079ae13a977c246b1166e5e77c\\baseline.json": "0ba97cc689b99f63f645f2ed9b1df262de38aca7425edc4d1ce174dce9b7c9b6",
+    "pdf-repeat-threshold-evidence-ab2eaabada0aa9079ae13a977c246b1166e5e77c\\baseline.log": "dcdf35d6f0d6f9720a301c23e0b01f671d344452f84be3845233d9bf5f22af7a",
+    "pdf-repeat-threshold-evidence-ab2eaabada0aa9079ae13a977c246b1166e5e77c\\candidate.json": "c27adb013f9f0fb3afe7eea5cccc51d05bf51c28bd127ecc8da66a860e2b0bec",
+    "pdf-repeat-threshold-evidence-ab2eaabada0aa9079ae13a977c246b1166e5e77c\\candidate.log": "fe1b79ff2027e4454f9b14ed272c1a6034b245675b4b5b877dac0158bf9028bc",
+    "pdf-repeat-threshold-evidence-ab2eaabada0aa9079ae13a977c246b1166e5e77c\\source.txt": "5eaad3bf22fca1333e8a23ccdc8cd68e434249fd8fcf4605d9fd027c87031557"
+  },
+  "full_ci": "8_SUCCESS_3_SKIPPED",
+  "merged_main": "3afc16a0dc6ecc133c0aa74ff1b8fd122d0fcc6c",
+  "test_deployment": "NOT_RUN",
+  "real_business_quality_and_cost_ab": "NOT_RUN",
+  "production": "NOT_RUN",
+  "all_changed_file_blobs_match_accepted_merge": 4
+}

@@ -1,5 +1,7 @@
 # 显式 token 预算与预览估值复核
 
+当前状态更正：下文为 `139f04e5` 的历史失败/设计快照，八项原始 FAIL 证据继续保留。后续 #387 已按同一契约完成保真适配并合入；实现见 [64](64-token-budget-fidelity-adaptation.md)，实际合入及 CI 见 [67](67-retrieval-provider-semantic-batch.md)。这不代表真实模型 tokenizer、部署、企业数据及成本 A/B 已验收；这些仍为 NOT_RUN。
+
 重新完整生成台账并冻结 main `139f04e5ef832df49c602e6558bc30251da3f7d9`。全表 **63 REVIEWED、0 STALE、1179 PENDING**；原 853 项已复核 60 项、剩余 **793**，另 3 项祖先人工复核未重复抵扣。11 项共享文件变化已检查实际 `3d14cd4d → 139f04e5` 差异后重验：围栏、零重叠、上传默认值、JSONL 准入/完整语料、原模型 governor。指标公式、源坐标映射和 protected-span 排序未被这些修改改写。
 
 ## #5181：ADAPT，尚未实现
