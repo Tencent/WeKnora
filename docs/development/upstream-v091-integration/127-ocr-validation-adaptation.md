@@ -32,7 +32,7 @@ is retained. Tests protect short repetitions, single symbols/numbers, dates,
 leading-zero IDs, percentages and structured fields. This does not establish
 complete table/OCR fidelity or authorize rebuilding existing images.
 
-Identical baseline contract requires four actual failures and seven positive
+Identical baseline contract requires five actual failures and six positive
 controls; final native candidate and existing sanitizer/source/prompt tests
 repeat three times with race detection. Source, CI, test deployment, real
 business/cost and production remain separate. At candidate creation syntax/
@@ -44,3 +44,10 @@ Local evidence: final sanitizer tests executed as named Go files PASS (1.758s),
 full-service vet PASS after correcting a new test fixture reference (initial
 undefined testPNG failure retained privately). Final native full-service/race
 contracts still require cloud CI. No Windows full-service link is claimed.
+
+First cloud attempt retained: baseline actually demonstrates FIVE failures,
+including HTML-emphasized no-text being incorrectly indexed. Its original
+four-failure expectation stops the job before candidate execution; update
+expectation to the actual fifth public behavior failure without changing the
+contract. Six positive controls remain required. Initial gofumpt failure on
+new tracker method spacing is corrected; no lint rule or threshold changed.

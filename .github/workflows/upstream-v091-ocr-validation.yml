@@ -45,10 +45,10 @@ jobs:
           e=[json.loads(l) for l in Path('ocr-validation-evidence/baseline.jsonl').read_text().splitlines()]
           assert not any(x['Action'] in ['skip','build-fail'] for x in e)
           root='TestOCRValidationContract'
-          cases={'empty_response','empty_table_skeleton','split_repetition','request_error_clears_stale'}
+          cases={'empty_response','empty_table_skeleton','split_repetition','request_error_clears_stale','wrapped_no_text'}
           actual={x['Test'] for x in e if x['Action']=='fail' and x.get('Test')}
           assert actual=={root}|{root+'/'+c for c in cases},actual
-          assert sum(x['Action']=='pass' and bool(x.get('Test')) for x in e)==7
+          assert sum(x['Action']=='pass' and bool(x.get('Test')) for x in e)==6
           PY
       - name: Final sanitizer, retained caption, trace and source regression with race detection
         env:

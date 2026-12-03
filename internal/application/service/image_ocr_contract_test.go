@@ -83,12 +83,15 @@ type ocrValidationTracker struct {
 func (t *ocrValidationTracker) LookupStage(context.Context, string, int, string) *Span {
 	return &Span{Name: "multimodal"}
 }
+
 func (t *ocrValidationTracker) BeginSubSpan(_ context.Context, _ *Span, name, kind string, _ types.JSONMap) *Span {
 	return &Span{Name: name, Kind: kind}
 }
+
 func (t *ocrValidationTracker) FailSpan(_ context.Context, s *Span, code, _ string, _ error) {
 	t.failed[s.Name] = code
 }
+
 func (t *ocrValidationTracker) EndSpan(_ context.Context, s *Span, out types.JSONMap) {
 	t.done[s.Name] = out
 }
