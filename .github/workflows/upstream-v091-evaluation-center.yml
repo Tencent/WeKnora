@@ -85,6 +85,17 @@ jobs:
             'TestEvaluationCenterRerankEmptyRecallRemainsObservableAndReusable',
           }
           assert expected<=failed, f'expected actual behavior failures, not compilation/fixture failure: {expected-failed}'
+          output=''.join(e.get('Output','') for e in events)
+          reasons=[
+            'explicit rerank evaluation must reject retrieval-order fallback',
+            'retained receipts must preserve the actual ranking outcome',
+            'a retained result without diagnostics cannot prove the configured rerank ran',
+            'native fallback cannot be scored as rerank execution',
+            'final ranking metrics must not reuse initial recall',
+            'retrieval-only run must not inherit model fallback',
+            'empty recall must be explicitly observed, not inferred as a model run',
+          ]
+          assert all(reason in output for reason in reasons), 'require actual contract assertions, not fixture failures'
           PY
       - name: Native evaluator modes, replay protection and API capability boundaries
         run: |

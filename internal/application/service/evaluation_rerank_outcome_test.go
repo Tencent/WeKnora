@@ -180,7 +180,8 @@ func TestEvaluationCenterNativeRerankFallbackRemainsInteractiveOnly(t *testing.T
 			session := &evaluationRerankProbeSession{nativeFallback: true}
 			ctx, svc, row := evaluationRerankFixture(t, dialect, session)
 			cm := evaluationRerankChat()
-			require.Error(t, svc.executeEvaluationQuestion(ctx, 0, &types.QAPair{Question: "fixture question"}, cm))
+			require.Error(t, svc.executeEvaluationQuestion(ctx, 0, &types.QAPair{Question: "fixture question"}, cm),
+				"native fallback cannot be scored as rerank execution")
 			require.NotEmpty(t, cm.SearchResult, "the native interactive fallback still retains retrieval results")
 			require.NotNil(t, cm.RerankDiagnostics)
 			require.Equal(t, types.RerankOutcomeModelUnavailable, cm.RerankDiagnostics.Outcome)
@@ -218,7 +219,8 @@ func TestEvaluationCenterRerankEmptyFinalRankingDoesNotScoreInitialRecall(t *tes
 			snapshot, err := svc.evaluationMemoryStorage.get(row.ID)
 			require.NoError(t, err)
 			require.NotNil(t, snapshot.Metric)
-			require.Zero(t, snapshot.Metric.RetrievalMetrics.Precision)
+			require.Zero(t, snapshot.Metric.RetrievalMetrics.Precision,
+				"final ranking metrics must not reuse initial recall")
 			require.Zero(t, snapshot.Metric.RetrievalMetrics.Recall,
 				"a model-rejected ranking must not inherit perfect recall from the search stage")
 			require.Zero(t, snapshot.Metric.GenerationMetrics.BLEU1,
@@ -235,7 +237,8 @@ func TestEvaluationCenterRerankRetrievalOnlyDoesNotInheritModelFallback(t *testi
 	cm := evaluationRerankChat()
 	cm.FallbackStrategy = types.FallbackStrategyModel
 	require.NoError(t, svc.executeEvaluationQuestion(ctx, 0, &types.QAPair{Question: "fixture question"}, cm))
-	require.Equal(t, types.FallbackStrategyFixed, cm.FallbackStrategy)
+	require.Equal(t, types.FallbackStrategyFixed, cm.FallbackStrategy,
+		"retrieval-only run must not inherit model fallback")
 }
 
 func TestEvaluationCenterRerankEmptyRecallRemainsObservableAndReusable(t *testing.T) {
@@ -247,7 +250,8 @@ func TestEvaluationCenterRerankEmptyRecallRemainsObservableAndReusable(t *testin
 			require.NoError(t, svc.executeEvaluationQuestion(ctx, 0, qa, evaluationRerankChat()))
 			items, err := svc.runStore.Items(ctx, 1, row.ID)
 			require.NoError(t, err)
-			require.Contains(t, items[0].OutcomeJSON, `"rerank_skipped_no_candidates":true`)
+			require.Contains(t, items[0].OutcomeJSON, `"rerank_skipped_no_candidates":true`,
+				"empty recall must be explicitly observed, not inferred as a model run")
 			cm := evaluationRerankChat()
 			require.NoError(t, svc.executeEvaluationQuestion(ctx, 0, qa, cm))
 			require.Empty(t, cm.SearchResult)
