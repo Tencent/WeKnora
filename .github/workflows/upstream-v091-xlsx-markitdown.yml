@@ -1,0 +1,84 @@
+name: Upstream v091 bounded XLSX alternate conversion
+on:
+  pull_request:
+    paths:
+      - docreader/parser/markitdown_parser.py
+      - docreader/tests/test_markitdown_parser.py
+      - .github/workflows/upstream-v091-xlsx-markitdown.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: xlsx-markitdown-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native-workbook-before-after:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.10.18'
+      - uses: astral-sh/setup-uv@v4
+        with:
+          enable-cache: true
+          cache-dependency-glob: docreader/uv.lock
+      - name: Install unchanged locked full parser environment
+        run: uv sync --project docreader --locked --no-dev --python 3.10.18
+      - name: Identical original-workbook contracts on baseline and candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p xlsx-markitdown-evidence
+          baseline="$RUNNER_TEMP/xlsx-markitdown-baseline"
+          git worktree add --detach "$baseline" 39468b1033e0bc7daf9315b34b4f1a4c4ecac7d6
+          cp docreader/tests/test_markitdown_parser.py "$baseline/docreader/tests/"
+          cat > "$RUNNER_TEMP/run-xlsx-markitdown.py" <<'PY'
+          import json, sys, unittest
+          from pathlib import Path
+          mode, output=sys.argv[1:]
+          rows=[]
+          for _ in range(1 if mode=='baseline' else 3):
+              suite=unittest.defaultTestLoader.loadTestsFromNames([
+                  'docreader.tests.test_docx_merge.DocxMarkitdownDispatchTest.'+name
+                  for name in ['test_xlsx_starts_without_embedded_data_uris',
+                  'test_xlsx_conversion_failure_is_not_retried_with_data_uris',
+                  'test_xlsx_conversion_exception_is_wrapped_without_retry',
+                  'test_non_xlsx_parser_has_one_bounded_fallback']])
+              result=unittest.TextTestRunner(verbosity=2).run(suite)
+              assert result.testsRun==4 and not result.errors and not result.skipped
+              failures=[t.id().rsplit('.',1)[-1] for t,_ in result.failures]
+              if mode=='baseline':
+                  assert set(failures)=={'test_xlsx_starts_without_embedded_data_uris','test_xlsx_conversion_failure_is_not_retried_with_data_uris','test_xlsx_conversion_exception_is_wrapped_without_retry'}
+                  assert all('AssertionError' in traceback for _,traceback in result.failures)
+              else:
+                  assert result.wasSuccessful()
+              rows.append({'tests':4,'failed_assertions':failures,'errors':0,'skips':0})
+          Path(output).write_text(json.dumps({'mode':mode,'results':rows},indent=2)+'\n')
+          PY
+          export PYTHONPATH="$baseline"
+          (cd "$baseline" && "$GITHUB_WORKSPACE/docreader/.venv/bin/python" \
+            "$RUNNER_TEMP/run-xlsx-markitdown.py" baseline "$GITHUB_WORKSPACE/xlsx-markitdown-evidence/baseline.json") \
+            > xlsx-markitdown-evidence/baseline.log 2>&1
+          export PYTHONPATH="$GITHUB_WORKSPACE"
+          docreader/.venv/bin/python "$RUNNER_TEMP/run-xlsx-markitdown.py" candidate \
+            xlsx-markitdown-evidence/candidate.json > xlsx-markitdown-evidence/candidate.log 2>&1
+          git rev-parse HEAD > xlsx-markitdown-evidence/source.txt
+      - name: Existing row-aware, readonly, styles, percent, IRM and source contracts
+        run: |
+          set -euo pipefail
+          docreader/.venv/bin/python -m unittest -v \
+            docreader.tests.test_docx_merge docreader.tests.test_xlsx_styles_repair \
+            docreader.tests.test_excel_protected docreader.tests.test_xlsx_rows \
+            docreader.tests.test_upstream_v091_spreadsheet_types \
+            docreader.tests.test_upstream_v091_percent_formats \
+            docreader.tests.test_excel_readonly_merges docreader.tests.test_xlsx_strings \
+            > xlsx-markitdown-evidence/related-native.log 2>&1
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: xlsx-markitdown-evidence-${{ github.sha }}
+          path: xlsx-markitdown-evidence/
