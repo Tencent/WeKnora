@@ -1,0 +1,72 @@
+name: Upstream v091 image extension fidelity
+on:
+  pull_request:
+    paths:
+      - internal/application/service/knowledge_util.go
+      - internal/application/service/knowledge_image_case_test.go
+      - .github/workflows/upstream-v091-image-filetype.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: image-filetype-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native-image-before-after:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GOMAXPROCS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Reproduce actual image-gate failures with audio/video controls
+        run: |
+          set -euo pipefail
+          mkdir image-filetype-evidence
+          baseline="$RUNNER_TEMP/image-filetype-baseline"
+          git worktree add --detach "$baseline" 89063f84e996d1b2bdfe62a32913d7175d32645b
+          cp internal/application/service/knowledge_image_case_test.go "$baseline/internal/application/service/"
+          set +e
+          (cd "$baseline" && go test -json -race -p 2 -count=1 -timeout=5m ./internal/application/service \
+            -run '^(TestFileTypePredicatesAreCaseInsensitive|TestGetFileTypeUppercaseImageDrivesFullChain)$') \
+            > image-filetype-evidence/baseline.jsonl 2> image-filetype-evidence/baseline.stderr
+          result=$?
+          set -e
+          test "$result" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(x) for x in Path('image-filetype-evidence/baseline.jsonl').read_text().splitlines()]
+          failed={e.get('Test') for e in events if e.get('Action')=='fail'}
+          root='TestFileTypePredicatesAreCaseInsensitive'
+          assert {root+'/IsImageType','TestGetFileTypeUppercaseImageDrivesFullChain'}<=failed
+          passed={e.get('Test') for e in events if e.get('Action')=='pass'}
+          assert {root+'/IsAudioType',root+'/IsVideoType'}<=passed
+          PY
+      - name: Verify final predicates and existing upload/import admission
+        run: |
+          set -euo pipefail
+          go test -json -race -p 2 -count=3 -timeout=5m ./internal/application/service \
+            -run '^(TestFileTypePredicatesAreCaseInsensitive|TestGetFileTypeUppercaseImageDrivesFullChain|TestIsValidFileTypeHTML|TestIsSupportedImportExtension|TestImportExtensionSetIsSharedAcrossPaths|TestIsDataTableFileType)$' \
+            > image-filetype-evidence/candidate.jsonl 2> image-filetype-evidence/candidate.stderr
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(x) for x in Path('image-filetype-evidence/candidate.jsonl').read_text().splitlines()]
+          assert not any(e.get('Action') in {'fail','skip'} for e in events)
+          for name in ['TestFileTypePredicatesAreCaseInsensitive','TestGetFileTypeUppercaseImageDrivesFullChain',
+                       'TestIsValidFileTypeHTML','TestIsSupportedImportExtension','TestImportExtensionSetIsSharedAcrossPaths']:
+              assert sum(e.get('Action')=='pass' and e.get('Test')==name for e in events)==3,name
+          PY
+          git rev-parse HEAD > image-filetype-evidence/source.txt
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: image-filetype-evidence-${{ github.sha }}
+          path: image-filetype-evidence/
