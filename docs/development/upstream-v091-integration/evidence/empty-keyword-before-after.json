@@ -1,0 +1,58 @@
+{
+  "baseline_sha": "b8067ee6649c78c49021d9e464cfbb0f513656b5",
+  "upstream_commit": "e8e0d2ed4bd660c46313884d2f2b3b243d7c318d",
+  "tags": [
+    "sqlite_fts5"
+  ],
+  "backend": "real SQLite/FTS5/vec0, no remote server",
+  "environment_prerequisite_failure": "initial sqlite3.h missing; NOT a behavior baseline",
+  "business_ab": "NOT_RUN",
+  "deployment": "NOT_RUN",
+  "baseline": {
+    "sha256_utf8": "b00e99198d92a1c4520713758f2608922b4a478774066cb6d9f064fd685be764",
+    "passes": [],
+    "failures": [
+      "TestKeywordsRetrieveWithoutSearchableTerms",
+      "TestRetrieveWithoutKeywordTermsStillReturnsVectors"
+    ],
+    "package_events": [
+      {
+        "Time": "2026-12-03T11:03:40.0219093+08:00",
+        "Action": "fail",
+        "Package": "github.com/Tencent/WeKnora/internal/application/repository/retriever/sqlite",
+        "Elapsed": 2.515
+      }
+    ]
+  },
+  "candidate": {
+    "sha256_utf8": "548d83a0a8fa3d140f18f76d101f02ffb746b334713e39d9040c6d157d4d391f",
+    "passes": [
+      "TestKeywordsRetrieveIgnoresIDColumns",
+      "TestKeywordsRetrieveWithoutSearchableTerms",
+      "TestRetrieveWithoutKeywordTermsStillReturnsVectors",
+      "TestMoveIndicesPreservesVectorsAndExactScopeAcrossRetry",
+      "TestVectorRetrieveFiltersBeforeTopK",
+      "TestVectorRetrieveZeroThresholdDoesNotFilter",
+      "TestVectorRetrieveAppliesSimilarityThreshold",
+      "TestRetrieveReturnsVectorQueryError",
+      "TestRetrieveReturnsKeywordQueryError",
+      "TestBatchSaveReplacesExistingSource",
+      "TestBatchSaveKeepsVectorsAlignedWhenSomeSourcesExist",
+      "TestBatchSaveKeepsLastDuplicateInBatch",
+      "TestConcurrentBatchSaveNewDimensions",
+      "TestCopyIndicesCopiesEveryRowOfAChunk",
+      "TestEnableImageChunkIndexesRepairsOnlyEnabledImageChunks",
+      "TestBatchSaveKeepsOldRowWhenInsertFails",
+      "TestSanitizeFTS5QueryScopesToContent"
+    ],
+    "failures": [],
+    "package_events": [
+      {
+        "Time": "2026-12-03T11:04:40.4988931+08:00",
+        "Action": "pass",
+        "Package": "github.com/Tencent/WeKnora/internal/application/repository/retriever/sqlite",
+        "Elapsed": 2.439
+      }
+    ]
+  }
+}

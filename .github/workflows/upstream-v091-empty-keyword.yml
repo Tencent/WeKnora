@@ -1,0 +1,63 @@
+﻿name: Upstream v091 SQLite empty keyword leg
+on:
+  pull_request:
+    paths:
+      - internal/application/repository/retriever/sqlite/**
+      - .github/workflows/upstream-v091-empty-keyword.yml
+  push:
+    branches: ['fix/upstream-v091-empty-keyword-query']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: empty-keyword-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  sqlite-fts5-before-after:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Real native SQLite and vec0 prerequisites
+        run: sudo apt-get update && sudo apt-get install -y build-essential libsqlite3-dev
+      - name: Baseline must fail both actual FTS5 behaviors
+        run: |
+          set -euo pipefail
+          baseline="$RUNNER_TEMP/empty-keyword-baseline"
+          git worktree add --detach "$baseline" b8067ee6649c78c49021d9e464cfbb0f513656b5
+          cp internal/application/repository/retriever/sqlite/fts_query_test.go "$baseline/internal/application/repository/retriever/sqlite/fts_query_test.go"
+          mkdir empty-keyword-evidence
+          set +e
+          (cd "$baseline" && go test -json -race -tags sqlite_fts5 -count=1 ./internal/application/repository/retriever/sqlite -run '^(TestKeywordsRetrieveWithoutSearchableTerms|TestRetrieveWithoutKeywordTermsStillReturnsVectors)$') > empty-keyword-evidence/baseline.jsonl 2> empty-keyword-evidence/baseline.stderr
+          result=$?
+          set -e
+          test "$result" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(l) for l in Path('empty-keyword-evidence/baseline.jsonl').read_text().splitlines()]
+          failed={e.get('Test') for e in events if e.get('Action')=='fail'}
+          assert {'TestKeywordsRetrieveWithoutSearchableTerms','TestRetrieveWithoutKeywordTermsStillReturnsVectors'}<=failed
+          PY
+      - name: Candidate complete native retriever and authorization race regression
+        run: |
+          go test -json -race -tags sqlite_fts5 -count=3 ./internal/application/repository/retriever/sqlite > empty-keyword-evidence/candidate.jsonl 2> empty-keyword-evidence/candidate.stderr
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(l) for l in Path('empty-keyword-evidence/candidate.jsonl').read_text().splitlines()]
+          for name in ['TestKeywordsRetrieveWithoutSearchableTerms','TestRetrieveWithoutKeywordTermsStillReturnsVectors']:
+              assert sum(e.get('Test')==name and e.get('Action')=='pass' for e in events)==3, f'{name} was skipped or missing'
+          PY
+          git rev-parse HEAD > empty-keyword-evidence/source.txt
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: empty-keyword-evidence-${{ github.sha }}
+          path: empty-keyword-evidence/
