@@ -1,0 +1,19 @@
+{
+  "observation_utc": "2026-12-03T22:32:55.608595+00:00",
+  "scope": "UNPRIVILEGED_READONLY_NO_DOCKER_NO_SQL_NO_SERVICE_CHANGES",
+  "short_sample_seconds": 0.8,
+  "short_sample_io_wait_percent": 0.31,
+  "io_pressure_10s_full_percent": 13.3,
+  "io_pressure_5min_some_percent": 47.08,
+  "io_pressure_5min_full_percent": 46.76,
+  "mysql_active_running": true,
+  "port_3306_listening": true,
+  "visible_mysql_instances": 1,
+  "force_recovery_argument_visible": false,
+  "recovery_referenced_copy_visible": true,
+  "recovery_completion": "NOT_PROVEN",
+  "deployment_admission": "NOT_GRANTED",
+  "process_visibility_does_not_prove_state_or_cause": true,
+  "raw_private_receipt_sha256": "155cde350168df9a8836431041fc734e7a60bac153dfc0b14ceb907e53334812",
+  "capture_note": "Initial partial projection retained privately; final complete bounded capture includes resource fields. Both observations read-only; no Docker/SQL/service changes."
+}

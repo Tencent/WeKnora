@@ -1535,13 +1535,13 @@
     },
     "79298a35838719cdc332e039ff2f31c5d722fa09": {
       "decision": "BETTER_LOCAL",
-      "reviewed_local_sha": "9639c936a8de91eb00c96abd5d59dda532d2ba36",
+      "reviewed_local_sha": "39468b1033e0bc7daf9315b34b4f1a4c4ecac7d6",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "upstream_pr": 5385,
       "local_blobs": {
         "internal/application/service/evaluation.go": "3a892430ea76f5e9b6b0fdfd6586755ced533f8a",
         "internal/application/service/knowledge_create.go": "1b5e11e4ef528ea96bae3b11789d07328ed89420",
-        "internal/application/service/knowledge_process.go": "08d15edeb01f8f6073c6c977aba74266e8cac653",
+        "internal/application/service/knowledge_process.go": "31d67dc83229a18587362f705dbecce953e4be10",
         "internal/application/service/evaluation_concurrency_test.go": "3de42c71a52d5fcde6469a03fb887e34b2ab084e",
         "internal/application/service/knowledge_delete_plan.go": "b00e42fbdbec61ab2cc1170d540b97a934726836",
         "internal/application/service/evaluation_runs.go": "180a9a88399b25d6a83e0bc83faa578b359ead51",
@@ -1581,23 +1581,28 @@
       "difference": "Merged #360 returns synchronous passage processing/failed-state errors with failed audit outcome and partial knowledge identity. EvalDataset cleanup is registered before dataset loading, has a detached-but-authorized 10s deadline after cancellation, validates referenced-document ownership and rejects nil knowledge. Existing two-worker/snapshot/empty-set behavior remains; pre-EvalDataset startup resource leaks are separate. Subsequent #365 completed pre-run temporary-resource cleanup; #375 added strict immutable JSONL versions and #381 restored background-model governance. Subsequent merged #383 now persists runs, per-step receipts and item results with explicit unknown-outcome review; evaluation-mode completeness and exact cost budgets remain separate gaps.",
       "dependency_review": "Read original three-file patch, complete final two regressions, local Evaluation always-created isolated KB path, deleteReferencedKnowledge source/tenant validation, existing worker snapshots/cancel tests and full current candidate diff. Keep source KB configuration-only copy; no business-KB deletion or permission changes. Async processing status protocol remains unchanged. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete. Re-read merged #369 passage-compaction helper and pre-index validation: actual PID count drives allocation; QA IDs/text remain immutable and hook content matching is unchanged. Invalid corpus returns before indexing and still cleans the owned KB. Nine actual-helper cases and current-head Linux race/full CI passed; full distractor corpus and JSONL remain pending. Re-read the full 3d14cd4d..139f04e5 evaluation/dataset diff: strict JSONL admission before model/setup resources, complete versioned corpus including distractors, and the original background-governor mark. Metric equations, per-item clone/worker/error handling and authorized cleanup are unchanged. Native #375/#381 full CI, migration, Redis and race receipts apply. Revalidated shared changed paths at b8067ee6649c78c49021d9e464cfbb0f513656b5: internal/application/service/evaluation.go, internal/application/service/knowledge_create.go. Read actual 139f04e5..b8067ee6 diff: optional center run binding/store is added around the existing metric hook; shared scoring, sparse/no-answer handling and corpus order remain unchanged. Snapshots persist before publication and input/step receipts precede pipeline execution, cached receipts bypass model calls; legacy invocation remains separate. Bound corpus disables post-processing through original upload overrides; cancel context retained for owned runs. Dataset/mode eligibility and same-configuration A/B are added in separate center files. No claim that missing permission/citation correctness metrics or hard fees are implemented. Revalidated actual b8067ee6..d26a52a2 changed hunks: explicit TokenLimit now enforces complete title+heading+synthetic context through SplitText/strategy/parent-child before mapping child source offsets; zero-limit keeps prior defaults and protection ordering. Coalescing refuses synthetic prefixes in source spans; new row pieces retain identity/field context, escaped-pipe offsets and source coverage. Preserved parser rows are validated unchanged before model resolution or old-index deletion. processChunks reuses cancellation/source-replacement/persist-error terminal guards instead of acknowledging unrecorded failure. Preview keeps old detected-language size_tokens_approx and adds optional configured full-input diagnostics before preview truncation. Wiki UI only repairs labels/localization and requires existing review UUID with a double-click busy guard; endpoint/proof semantics and directory totals stay intact. Native source/row tests and exact-head #387/#389 CI pass; this is not model tokenizer verification, live business fidelity or deployment acceptance. Re-read exact 27c0ab37..7e2a919d evaluation.go delta: one limiter import and a binding-scoped WithRequiredAdmission call before corpus indexing/QA. Legacy evaluator context, worker count, corpus/metric input, cancellation, memory snapshots, persistent invocation receipts and no-unknown-replay fences are unchanged. #398 complete Linux evaluation tests, real PostgreSQL center/restart receipts, isolated Redis and model wrapper/race regressions pass. #399 changes only asynchronous frontend request generations and mutation admission; API authorization and evaluator algorithms are unchanged. This shared-path revalidation adds no reviewed upstream commit. Re-read actual 7e2a919d..35035f1c evaluation.go metric-input delta and #402 evaluator/receipt/config/comparison/test chain. The existing metric equations are unchanged. Explicit center rerank uses final rankings even when empty; retrieval-only modes pass no fixed fallback as generated response. Rerank outcomes/model identity are validated and safely persisted, verified receipts reused, historical unverifiable receipts retained without replay, and model fallback disabled for retrieval-only modes. Baseline413ec44 has seven required named behavior FAILs; the final-head native isolated PostgreSQL/SQLite race suite has 17 root groups times three PASS, including six new PostgreSQL parent groups. #402 final head has 16 SUCCESS and 3 SKIPPED checks. One unrelated unchanged Feishu deadline test originally failed; local same test race-ten and one failed-job rerun passed, with original FAIL retained. No metric formula, migration, authorization, business source, model retry or deployment changes. Revalidating these existing shared-path reviews adds no newly reviewed upstream commit. Re-read complete #403 required-search context, native search/parallel gates, evaluator normalization/observation/replay and frontend comparison deltas. Required contexts reject metadata/model-key/embedding/empty-vector failures and operational partial errors; ordinary interactive fallback and explicit BM25 are preserved. The server-owned contract is retained in immutable config and receipts; old unverified completed observations remain untouched and cannot silently score or replay. Actual baseline3f400f81 has two required behavior FAILs plus a positive BM25 control; candidate native evaluator/PG/SQLite suite has 20 root groups times three race PASS. Final #403 head has 17 SUCCESS/3 SKIPPED. No physical model retry, broader source grant, migration, corpus reindex or hard-fee accounting is introduced. Accepted #412 read-only A/B export was read and exercised through actual Vue controller/utility logic with controlled API fixtures: 29 local tests, TypeScript/build and final-head cloud CI pass. It reads existing durable admin APIs with 20-row/offset-300 pagination, snapshot/provenance/standard-input checks and an epoch fence including ABA switches; 16 MiB aggregate UTF-8 input bounds browser memory. No task/model is invoked. Add these previously untracked UI blobs to future change detection; zero new source review count. Corpus-input hash agreement is a separate in-progress report followup, not yet in this accepted source. Retained corpus visibility isolation and broader modes/fee budgets remain separate uncompleted work; no real business acceptance follows from frontend fixtures. Accepted #415 revalidation: read actual backend evaluationCorpusIdentity and index -1 receipt, then report snapshot pagination, receipt input validation and hash comparison. The persisted SHA256(JSON(passages)) must be well formed and identical; generated knowledge IDs remain outcomes and may differ. Same 31 controller/utility tests: base29PASS/2actualFAIL, candidate31PASS, TypeScript/build and exact-head8SUCCESS/3SKIP. No database, task, provider or permission path changes. Zero new source reviews. Broader evaluation modes, isolation and fee budgets remain open. Accepted #421 revalidation: read the complete final store/service/optional-interface/handler/API/UI changes, new SQLite/PostgreSQL and current/legacy HTTP tests, controller tests and native workflow. Tenant-owned stored immutable created_at/id anchors, grouped predicates,100+1 reads, bounded UI with two pinned comparison snapshots, scope/version/permission fences and original run receipts/admission retained. Three native race repetitions for each SQL backend and current/legacy HTTP contract passed; Vue36PASS, type/buildPASS. List keeps its previous expired-owner recovery; no task start/resume/model replay or new migration. Real business evaluation, financial budgets and additional modes remain incomplete. This revalidation adds zero counts. Accepted #426 revalidation: inspected the complete question-model delta and existing reviewed caller contracts. Only question resolution in the three existing generation paths, optional presence-aware settings/UI/schema, model references and omitted-storage preservation change. Existing parser-row maps, full-input token budgets, source/Office fences, explicit-zero defaults, auto-tag OCR gap, model ownership/secret merges and evaluation receipt/cancellation mechanisms remain. Native20groupsx3race, required PostgreSQL/SQLite and full applicable CI24SUCCESS/3SKIP are retained. No new review count; no business quality/cost/deployment claim. Accepted #427: read exact Name/Source hash delta, real runtime client Name/Source selection and unchanged admission/resume/receipt paths. Existing configuration mismatch fence now rejects changed physical selection; display metadata stays comparable. Native baseline10 leaf assertion failures plus positive control become24groupsx3race72rootPASS0skip, native PostgreSQL/SQLite and all applicable CI14SUCCESS/3SKIP. Old hashes and receipts remain retained and are not silently upgraded; no provider call replay or migration. External provider catalog/default snapshot and full fee budgets remain incomplete. This adds zero new reviewed commits. The same review also revalidates the changed evaluation-center workflow: unchanged before/after native contracts, required PostgreSQL, actual leaf-name evidence assertions and retained artifacts were inspected and executed. It adds no production invocation or scoring behavior. The intermediate review with stale workflow blob was detected and corrected by the full inventory rather than counted as reviewed. Accepted432 revalidation: resume now passes only server-retained EmbeddingID through a private helper; fresh requests still clear client IDs and template/current-model/hash checks are unchanged. Reviewed the actual two changed source/workflow hunks and real same-baseline PG/SQLite contracts; prior receipts and task/governor framework stay intact. This is no new semantic-review count.",
       "risk": "Persistent center MVP, JSONL and verified explicit rerank execution are merged; full Wiki/MCP/negative-case/citation evaluation, strict Hybrid degradation evidence, corpus isolation verification, hard financial budgets, real enterprise A/B and deployment remain incomplete. No claimed production quality or cost effect.",
-      "validation": "SOURCE_FINAL_CHAIN_REVALIDATED_9639;NATIVE_PG_RACE_AND_FINAL_UI_CI_PASS;BUSINESS_DEPLOYMENT_PRODUCTION_NOT_RUN",
+      "validation": "MERGED_443_444_NATIVE_REGRESSION_PASS;FULL_513_TESTS_500PASS_13EXPLICIT_SKIP;BUSINESS_DEPLOYMENT_PRODUCTION_NOT_RUN",
       "validation_evidence": [
         "evidence/pr-432-acceptance.json",
         "evidence/evaluation-retained-embedding-native.json",
         "evidence/evaluation-cancel-settlement-native.json",
         "evidence/pr-440-acceptance.json",
         "evidence/evaluation-item-analysis-cloud.json",
-        "evidence/pr-442-acceptance.json"
+        "evidence/pr-442-acceptance.json",
+        "evidence/pdf-lazy-stream-native.json",
+        "evidence/pr-443-acceptance.json",
+        "evidence/pdf-image-source-native.json",
+        "evidence/pr-444-acceptance.json"
       ],
       "local_pr": 360,
       "local_merge_sha": "b6b87d0fb987ebb42cfcfecdb384fc263e6f0228",
-      "revalidation_evidence_document": "113-evaluation-and-parser-checkpoint.md",
+      "revalidation_evidence_document": "126-accepted-parser-evaluation-and-release-checkpoint.md",
       "revalidation_changed_paths": [
         "internal/application/service/evaluation_runs.go",
         ".github/workflows/upstream-v091-evaluation-center.yml"
       ],
-      "revalidation_after_440_442": "Read final store cancellation condition/receipt and lease transitions plus new PG ordering tests, shared native workflow and protected parent/child UI. Existing evaluator cleanup/source identity and no-replay remain; exact last successful response cannot undo cancel. Pure child reads existing authorized retained props; parent role/workspace/stale-response controls unchanged. Native required PostgreSQL/SQLite whole-store48allPASS and evaluator/API354allPASS; both actual frontend1887PASS1knownSKIP/type/build/browsersteps and exact6UI blobs verified. No extra semantic count or enterprise quality/cost claim."
+      "revalidation_after_440_442": "Read final store cancellation condition/receipt and lease transitions plus new PG ordering tests, shared native workflow and protected parent/child UI. Existing evaluator cleanup/source identity and no-replay remain; exact last successful response cannot undo cancel. Pure child reads existing authorized retained props; parent role/workspace/stale-response controls unchanged. Native required PostgreSQL/SQLite whole-store48allPASS and evaluator/API354allPASS; both actual frontend1887PASS1knownSKIP/type/build/browsersteps and exact6UI blobs verified. No extra semantic count or enterprise quality/cost claim.",
+      "revalidation_after_443_444": "Actual knowledge_process.go delta since previous reviewed source is only enqueueImageMultimodalTasks per-image metadata lookup and payload kind. All JSON/numeric/source-map/token budget/evaluation/question-model/image-admission functions are unchanged. New real enqueue/consumer race tests retain owner, tenant, KB, knowledge, attempt, locators, actions, number of tasks and fallback; applicable App/MCP/PG Wiki/evaluation/governance CI PASS. No revalidation count increment."
     },
     "961c9304e40eeaefa5b5ed23be70298088ec09bc": {
       "decision": "ADAPT",
@@ -1949,7 +1954,7 @@
     },
     "e915adb147d721fc265b22db24a56a535b5bcf6c": {
       "decision": "ALREADY_PRESENT",
-      "reviewed_local_sha": "444e30fd884826a3d1a0ae2b8bc914d382b77b4a",
+      "reviewed_local_sha": "39468b1033e0bc7daf9315b34b4f1a4c4ecac7d6",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "domain": "parsing",
       "upstream_prs": [
@@ -1958,7 +1963,7 @@
       "local_blobs": {
         "internal/infrastructure/chunker/splitter.go": "6a06ea9b9206d7f24f6871e68a2a6e8a59307c8c",
         "internal/infrastructure/chunker/strategy.go": "24c62808dd5a42b3a3409dc683435f48add2a31d",
-        "internal/application/service/knowledge_process.go": "08d15edeb01f8f6073c6c977aba74266e8cac653"
+        "internal/application/service/knowledge_process.go": "31d67dc83229a18587362f705dbecce953e4be10"
       },
       "upstream_final_blobs": {
         "internal/infrastructure/chunker/splitter.go": "68ba6776bd97c5caf247fb6e4b12e86c88f29921",
@@ -1974,7 +1979,7 @@
       "difference": "Frozen main adds parent.Start to children of synthetic-header parents; actual baseline source-offset and source-row citation cases fail. Candidate #376 uses final mapChildrenToSource in all three native split entry points, retaining ContextHeader and parser-chunk preservation. Now merged as local #376/ad10c28d; actual source helper and escaped-pipe algorithm match the reviewed final implementation.",
       "dependency_review": "Read the complete upstream patch and final tests, the native parent-child/diagnostics wrappers and sourceIndex.Locators ingestion calls. #3979 has no later same-path implementation change; #3969 helper is unchanged through v0.9.1. Later explicit-zero-overlap and token-budget changes are separate reviewed dependencies, not copied wholesale. Rechecked the complete 660219f3..3d14cd4d diff: parent-child source translation and escaped-pipe width matching only. Protected-span sorting and existing multilingual/row-aware routing were not changed. The actual #376 head and its proposed merge had identical file trees; all distinct applicable checks passed. Re-read full 3d14cd4d..139f04e5 chunker, upload and configuration-test diff: only final Markdown fence scanning and shared explicit-zero defaults/upload nullish fallback. Parent-source mapping and protected-span sorting are unchanged. #378/#379 full CI and combined-current-main regressions passed. Revalidated actual b8067ee6..d26a52a2 changed hunks: explicit TokenLimit now enforces complete title+heading+synthetic context through SplitText/strategy/parent-child before mapping child source offsets; zero-limit keeps prior defaults and protection ordering. Coalescing refuses synthetic prefixes in source spans; new row pieces retain identity/field context, escaped-pipe offsets and source coverage. Preserved parser rows are validated unchanged before model resolution or old-index deletion. processChunks reuses cancellation/source-replacement/persist-error terminal guards instead of acknowledging unrecorded failure. Preview keeps old detected-language size_tokens_approx and adds optional configured full-input diagnostics before preview truncation. Wiki UI only repairs labels/localization and requires existing review UUID with a double-click busy guard; endpoint/proof semantics and directory totals stay intact. Native source/row tests and exact-head #387/#389 CI pass; this is not model tokenizer verification, live business fidelity or deployment acceptance. Accepted #426 revalidation: inspected the complete question-model delta and existing reviewed caller contracts. Only question resolution in the three existing generation paths, optional presence-aware settings/UI/schema, model references and omitted-storage preservation change. Existing parser-row maps, full-input token budgets, source/Office fences, explicit-zero defaults, auto-tag OCR gap, model ownership/secret merges and evaluation receipt/cancellation mechanisms remain. Native20groupsx3race, required PostgreSQL/SQLite and full applicable CI24SUCCESS/3SKIP are retained. No new review count; no business quality/cost/deployment claim.",
       "risk": "Five deterministic baseline failures and complete local candidate chunker/locator suites establish code behavior, not real business PDF/Excel fidelity. Parser selection and PRESERVE_PARSER_CHUNKS can bypass ordinary chunking. Cloud CI, live documents and production remain outstanding.",
-      "validation": "MERGED_DISTINCT_APPLICABLE_CI_PASS;DUPLICATE_CHECKS_FOLLOWUP;BUSINESS_NOT_RUN;DEPLOYMENT_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation": "MERGED_443_444_NATIVE_REGRESSION_PASS;FULL_513_TESTS_500PASS_13EXPLICIT_SKIP;BUSINESS_DEPLOYMENT_PRODUCTION_NOT_RUN",
       "validation_evidence": [
         "evidence/model-and-parser-review-660219f3.json",
         "evidence/pr-376-merge-gate.json",
@@ -1983,7 +1988,11 @@
         "evidence/pr-387-acceptance.json",
         "evidence/pr-389-acceptance.json",
         "evidence/pr-426-acceptance.json",
-        "evidence/independent-question-model-native.json"
+        "evidence/independent-question-model-native.json",
+        "evidence/pdf-lazy-stream-native.json",
+        "evidence/pr-443-acceptance.json",
+        "evidence/pdf-image-source-native.json",
+        "evidence/pr-444-acceptance.json"
       ],
       "local_pr": 376,
       "local_candidate_sha": "e5f81320b55162b0f82cde921f3e700c0de6dcb3",
@@ -1991,7 +2000,8 @@
       "revalidation_changed_paths": [
         "internal/application/service/knowledge_process.go"
       ],
-      "revalidation_evidence_document": "106-question-model-and-parser-source-checkpoint.md"
+      "revalidation_evidence_document": "126-accepted-parser-evaluation-and-release-checkpoint.md",
+      "revalidation_after_443_444": "Actual knowledge_process.go delta since previous reviewed source is only enqueueImageMultimodalTasks per-image metadata lookup and payload kind. All JSON/numeric/source-map/token budget/evaluation/question-model/image-admission functions are unchanged. New real enqueue/consumer race tests retain owner, tenant, KB, knowledge, attempt, locators, actions, number of tasks and fallback; applicable App/MCP/PG Wiki/evaluation/governance CI PASS. No revalidation count increment."
     },
     "98feef38de5c39e57ef1c817e43ef6a4879f4029": {
       "decision": "ALREADY_PRESENT",
@@ -2245,14 +2255,14 @@
       "upstream_prs": [
         5181
       ],
-      "reviewed_local_sha": "444e30fd884826a3d1a0ae2b8bc914d382b77b4a",
+      "reviewed_local_sha": "39468b1033e0bc7daf9315b34b4f1a4c4ecac7d6",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "local_blobs": {
         "internal/infrastructure/chunker/splitter.go": "6a06ea9b9206d7f24f6871e68a2a6e8a59307c8c",
         "internal/infrastructure/chunker/strategy.go": "24c62808dd5a42b3a3409dc683435f48add2a31d",
         "internal/infrastructure/chunker/tokens.go": "6c0195f4bf28613943f81b757a025b9fbd817321",
         "internal/infrastructure/chunker/budget.go": "e496cfe45cffee62099e8dbd3fe1a868b6cfdbf8",
-        "internal/application/service/knowledge_process.go": "08d15edeb01f8f6073c6c977aba74266e8cac653",
+        "internal/application/service/knowledge_process.go": "31d67dc83229a18587362f705dbecce953e4be10",
         "internal/handler/chunker_debug.go": "76c46eae960c69203f4fdbe6f9e22691ccb43d77",
         "internal/application/service/knowledge_index_content.go": "1b079645284a27f32d6ad166817a3c0f2715bd1f"
       },
@@ -2273,21 +2283,26 @@
       "dependency_review": "Read all final budget.go and token_budget_test.go, full #5181 patch and sole successor #5444, native token ratios/defaulting/split entry points, actual EmbeddingContent use, parser-preserved row routing and preview. Source offsets alone do not establish cell or row semantic fidelity. Reuse #376 source mapping and #379 zero-overlap behavior; keep row-aware/PRESERVE_PARSER_CHUNKS/Office guards and validate actual model tokenization at provider boundary. Revalidated actual b8067ee6..d26a52a2 changed hunks: explicit TokenLimit now enforces complete title+heading+synthetic context through SplitText/strategy/parent-child before mapping child source offsets; zero-limit keeps prior defaults and protection ordering. Coalescing refuses synthetic prefixes in source spans; new row pieces retain identity/field context, escaped-pipe offsets and source coverage. Preserved parser rows are validated unchanged before model resolution or old-index deletion. processChunks reuses cancellation/source-replacement/persist-error terminal guards instead of acknowledging unrecorded failure. Preview keeps old detected-language size_tokens_approx and adds optional configured full-input diagnostics before preview truncation. Wiki UI only repairs labels/localization and requires existing review UUID with a double-click busy guard; endpoint/proof semantics and directory totals stay intact. Native source/row tests and exact-head #387/#389 CI pass; this is not model tokenizer verification, live business fidelity or deployment acceptance. Accepted #426 revalidation: inspected the complete question-model delta and existing reviewed caller contracts. Only question resolution in the three existing generation paths, optional presence-aware settings/UI/schema, model references and omitted-storage preservation change. Existing parser-row maps, full-input token budgets, source/Office fences, explicit-zero defaults, auto-tag OCR gap, model ownership/secret merges and evaluation receipt/cancellation mechanisms remain. Native20groupsx3race, required PostgreSQL/SQLite and full applicable CI24SUCCESS/3SKIP are retained. No new review count; no business quality/cost/deployment claim.",
       "risk": "Dropping or failing to repeat headers can detach values from fields; arbitrary rune cuts do not retain row identity. A language-ratio rune budget is not exact provider tokenization. No candidate implementation, no all-store rebuild and no business/model calls were made.",
       "planned_validation": "All strategies/direct/diagnostic/parent-child; source reconstruction and exact spans; multi-piece table row IDs, repeated header/column contexts, leading zeros, percentages and dates; impossible context budget must preserve evidence or fail explicitly; model-tokenizer boundary; baseline/candidate and controlled business A/B.",
-      "validation": "MERGED_CI_PASS;EIGHT_ORIGINAL_BASELINE_BEHAVIOR_FAIL;CANDIDATE_RACE_PASS;ACTUAL_TOKENIZER_NOT_RUN;BUSINESS_FIDELITY_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation": "MERGED_443_444_NATIVE_REGRESSION_PASS;FULL_513_TESTS_500PASS_13EXPLICIT_SKIP;BUSINESS_DEPLOYMENT_PRODUCTION_NOT_RUN",
       "validation_evidence": [
         "evidence/token-budget-a52-probe-receipt.json",
         "verification/token-budget-a52-probe.go.txt",
         "evidence/pr-387-acceptance.json",
         "evidence/pr-389-acceptance.json",
         "evidence/pr-426-acceptance.json",
-        "evidence/independent-question-model-native.json"
+        "evidence/independent-question-model-native.json",
+        "evidence/pdf-lazy-stream-native.json",
+        "evidence/pr-443-acceptance.json",
+        "evidence/pdf-image-source-native.json",
+        "evidence/pr-444-acceptance.json"
       ],
       "local_pr": 387,
       "revalidation_changed_paths": [
         "internal/application/service/knowledge_process.go"
       ],
-      "revalidation_evidence_document": "106-question-model-and-parser-source-checkpoint.md",
-      "local_merge_sha": "3cf7b968e36ddb095874316b067d728ba72b0797"
+      "revalidation_evidence_document": "126-accepted-parser-evaluation-and-release-checkpoint.md",
+      "local_merge_sha": "3cf7b968e36ddb095874316b067d728ba72b0797",
+      "revalidation_after_443_444": "Actual knowledge_process.go delta since previous reviewed source is only enqueueImageMultimodalTasks per-image metadata lookup and payload kind. All JSON/numeric/source-map/token budget/evaluation/question-model/image-admission functions are unchanged. New real enqueue/consumer race tests retain owner, tenant, KB, knowledge, attempt, locators, actions, number of tasks and fallback; applicable App/MCP/PG Wiki/evaluation/governance CI PASS. No revalidation count increment."
     },
     "3ff8f28edd9a6022f1a4aa1632354cb5b3fd6cd3": {
       "decision": "BETTER_LOCAL",
@@ -4420,7 +4435,7 @@
       "upstream_prs": [
         4718
       ],
-      "reviewed_local_sha": "444e30fd884826a3d1a0ae2b8bc914d382b77b4a",
+      "reviewed_local_sha": "39468b1033e0bc7daf9315b34b4f1a4c4ecac7d6",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "reviewed_upstream_paths": [
         "docs/docs.go",
@@ -4477,7 +4492,7 @@
         "internal/application/repository/model_usage.go": "a897f7057d9ea0da170d6e4a885f8c62d6eb3ce1",
         "internal/application/repository/model_usage_test.go": "597af4ff5096d3cf9433eaaad7c1cc4192e11f57",
         "internal/application/service/knowledge_post_process.go": "0c664af7103abba2ffbdf6b5dc0058b7b5640c8e",
-        "internal/application/service/knowledge_process.go": "08d15edeb01f8f6073c6c977aba74266e8cac653",
+        "internal/application/service/knowledge_process.go": "31d67dc83229a18587362f705dbecce953e4be10",
         "internal/application/service/knowledge_process_config.go": "7044fe315fd6f744d7bb08d75520a1ebdfb55631",
         "internal/application/service/knowledgebase.go": "1f49c849d3f9681869df146707d60532371638f8",
         "internal/application/service/model.go": "cee5a9956ee020c093c691a2700c087a0b8802f2",
@@ -4536,7 +4551,7 @@
       "difference": "Accepted #426 implements final #4718 independent question-model binding across all three generation entries, settings/API/reference guards and five existing locales. Empty inherits enterprise SummaryModelID; old clients preserve omissions, shared administrators cannot rebind owner infrastructure, and document pins cannot reroute arbitrary models. Existing question background usage retained; no universal new question physical-call replay ledger or financial budget is claimed.",
       "dependency_review": "Read all 32 initial changed paths, tests, generated schema/locale deltas, final unchanged model resolver/tests and the #5223 initialization successor. Existing JSON config column means no new migration. Local task payload/attempt, physical-call audit and unknown-result protection must fence old attempts even if model settings change; no cross-model replay or automatic historical reparse. Real PostgreSQL/SQLite model-usage and all three generation paths require future candidate tests. Upstream Agent annotation is not approval for browser/shell/credential features. Re-read all accepted #413 initialization hunks and the new vision merge helper: only the settings request/merge path changes; lower initialization create/reuse/secret-fill paths and model authority remain unchanged. New native race cases retain owner stamps, existing model ownership, editor parameters, response redaction and shared-admin storage restrictions. No new provider request or schema is introduced. This revalidation adds zero reviewed commits. Accepted #417 revalidation: read actual model/classifier task, source-aware ChunkService, background usage identity, configuration service, Swagger fields, five locales and actual editor adapter/controller/loader. Optional confidence pointers preserve old update omissions and explicit zero/false; validation is before provider lookup. No prompt, physical-call fingerprint, task dispatch, vector update, Office/source grant or independent question-model field changes. Native unchanged tests reproduce five actual failures/two positive controls; candidate31groupsx3race=93PASS0skip, frontend13PASS and complete applicable CI passed. New policy does not implement OCR authorization or historical batch tagging. Existing question/embedding/partial-init contracts and Wiki-only explicit-zero/overlap defaults remain unchanged; source revalidation adds zero new counts. Accepted #426 revalidation: inspected the complete question-model delta and existing reviewed caller contracts. Only question resolution in the three existing generation paths, optional presence-aware settings/UI/schema, model references and omitted-storage preservation change. Existing parser-row maps, full-input token budgets, source/Office fences, explicit-zero defaults, auto-tag OCR gap, model ownership/secret merges and evaluation receipt/cancellation mechanisms remain. Native20groupsx3race, required PostgreSQL/SQLite and full applicable CI24SUCCESS/3SKIP are retained. No new review count; no business quality/cost/deployment claim.",
       "risk": "Source review is not deployment or business/cost acceptance. Preserve original caller/source authorization and unknown-call settlement. No production reparse or model switch.",
-      "validation": "NATIVE20_GROUPS_X3_RACE_POSTGRES_SQLITE_AND_FULL_CI_PASS;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation": "MERGED_443_444_NATIVE_REGRESSION_PASS;FULL_513_TESTS_500PASS_13EXPLICIT_SKIP;BUSINESS_DEPLOYMENT_PRODUCTION_NOT_RUN",
       "revalidation_changed_paths": [
         "docs/docs.go",
         "docs/swagger.json",
@@ -4565,17 +4580,22 @@
         "internal/types/knowledgebase.go",
         "internal/types/model.go"
       ],
-      "revalidation_evidence_document": "106-question-model-and-parser-source-checkpoint.md",
+      "revalidation_evidence_document": "126-accepted-parser-evaluation-and-release-checkpoint.md",
       "validation_evidence": [
         "evidence/pr-413-acceptance.json",
         "evidence/kb-partial-config-native-before-after.json",
         "evidence/pr-417-acceptance.json",
         "evidence/auto-tag-confidence-native-before-after.json",
         "evidence/pr-426-acceptance.json",
-        "evidence/independent-question-model-native.json"
+        "evidence/independent-question-model-native.json",
+        "evidence/pdf-lazy-stream-native.json",
+        "evidence/pr-443-acceptance.json",
+        "evidence/pdf-image-source-native.json",
+        "evidence/pr-444-acceptance.json"
       ],
       "local_pr": 426,
-      "local_merge_sha": "444e30fd884826a3d1a0ae2b8bc914d382b77b4a"
+      "local_merge_sha": "444e30fd884826a3d1a0ae2b8bc914d382b77b4a",
+      "revalidation_after_443_444": "Actual knowledge_process.go delta since previous reviewed source is only enqueueImageMultimodalTasks per-image metadata lookup and payload kind. All JSON/numeric/source-map/token budget/evaluation/question-model/image-admission functions are unchanged. New real enqueue/consumer race tests retain owner, tenant, KB, knowledge, attempt, locators, actions, number of tasks and fallback; applicable App/MCP/PG Wiki/evaluation/governance CI PASS. No revalidation count increment."
     },
     "417e3959364233f3c2747d620e9b0ae42694cf24": {
       "decision": "ALREADY_PRESENT",
@@ -4583,7 +4603,7 @@
       "upstream_prs": [
         5223
       ],
-      "reviewed_local_sha": "444e30fd884826a3d1a0ae2b8bc914d382b77b4a",
+      "reviewed_local_sha": "39468b1033e0bc7daf9315b34b4f1a4c4ecac7d6",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "reviewed_upstream_paths": [
         "internal/handler/initialization.go",
@@ -4591,7 +4611,7 @@
       ],
       "local_blobs": {
         "internal/application/service/knowledge_post_process.go": "0c664af7103abba2ffbdf6b5dc0058b7b5640c8e",
-        "internal/application/service/knowledge_process.go": "08d15edeb01f8f6073c6c977aba74266e8cac653",
+        "internal/application/service/knowledge_process.go": "31d67dc83229a18587362f705dbecce953e4be10",
         "internal/application/service/knowledge_process_config.go": "7044fe315fd6f744d7bb08d75520a1ebdfb55631",
         "internal/application/service/model.go": "cee5a9956ee020c093c691a2700c087a0b8802f2",
         "internal/application/service/model_policy.go": "b9fa5582a4a0827933d0e187b1ea0481b5c3503d",
@@ -4612,7 +4632,7 @@
       "difference": "Accepted #413 and #426 provide presence-aware initialization fields, including optional independent question-model binding. Omissions preserve values, explicit clears inherit, and shared administrator model authority remains owner-fenced. Local explicit invalid VLM rejection remains stricter. No automatic regeneration or migration.",
       "dependency_review": "Read both upstream changed paths, complete native HTTP test and final configuration-presence implementation. Native local identical baseline has five actual failing subcases and three positive controls; candidate 13 roots x3 race PASS. Keep KB admin-share/storage ownership and explicit embedding restrictions. Preserve omitted credentials; explicit disable clears legacy activation. No new SQL column/migration, reparse, rebuild or provider invocation. Dedicated final-head cloud before/after and applicable CI remain pending. Re-read all accepted #413 initialization hunks and the new vision merge helper: only the settings request/merge path changes; lower initialization create/reuse/secret-fill paths and model authority remain unchanged. New native race cases retain owner stamps, existing model ownership, editor parameters, response redaction and shared-admin storage restrictions. No new provider request or schema is introduced. This revalidation adds zero reviewed commits. Accepted #417 revalidation: read actual model/classifier task, source-aware ChunkService, background usage identity, configuration service, Swagger fields, five locales and actual editor adapter/controller/loader. Optional confidence pointers preserve old update omissions and explicit zero/false; validation is before provider lookup. No prompt, physical-call fingerprint, task dispatch, vector update, Office/source grant or independent question-model field changes. Native unchanged tests reproduce five actual failures/two positive controls; candidate31groupsx3race=93PASS0skip, frontend13PASS and complete applicable CI passed. New policy does not implement OCR authorization or historical batch tagging. Existing question/embedding/partial-init contracts and Wiki-only explicit-zero/overlap defaults remain unchanged; source revalidation adds zero new counts. Accepted #426 revalidation: inspected the complete question-model delta and existing reviewed caller contracts. Only question resolution in the three existing generation paths, optional presence-aware settings/UI/schema, model references and omitted-storage preservation change. Existing parser-row maps, full-input token budgets, source/Office fences, explicit-zero defaults, auto-tag OCR gap, model ownership/secret merges and evaluation receipt/cancellation mechanisms remain. Native20groupsx3race, required PostgreSQL/SQLite and full applicable CI24SUCCESS/3SKIP are retained. No new review count; no business quality/cost/deployment claim.",
       "risk": "Source review is not deployment or business/cost acceptance. Preserve original caller/source authorization and unknown-call settlement. No production reparse or model switch.",
-      "validation": "MERGED_CI_PASS;NATIVE_BEFORE_AFTER_RACE_PASS;BUSINESS_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation": "MERGED_443_444_NATIVE_REGRESSION_PASS;FULL_513_TESTS_500PASS_13EXPLICIT_SKIP;BUSINESS_DEPLOYMENT_PRODUCTION_NOT_RUN",
       "local_pr": 413,
       "validation_evidence": [
         "evidence/kb-partial-config-local-before-after.json",
@@ -4621,7 +4641,11 @@
         "evidence/pr-417-acceptance.json",
         "evidence/auto-tag-confidence-native-before-after.json",
         "evidence/pr-426-acceptance.json",
-        "evidence/independent-question-model-native.json"
+        "evidence/independent-question-model-native.json",
+        "evidence/pdf-lazy-stream-native.json",
+        "evidence/pr-443-acceptance.json",
+        "evidence/pdf-image-source-native.json",
+        "evidence/pr-444-acceptance.json"
       ],
       "revalidation_changed_paths": [
         "internal/application/service/knowledge_process.go",
@@ -4629,10 +4653,11 @@
         "internal/handler/initialization.go",
         "internal/types/knowledgebase.go"
       ],
-      "revalidation_evidence_document": "106-question-model-and-parser-source-checkpoint.md",
+      "revalidation_evidence_document": "126-accepted-parser-evaluation-and-release-checkpoint.md",
       "integration_decision": "ADAPT",
       "implementation_status": "ACCEPTED_ADAPTATION",
-      "local_merge_sha": "6395d5d88dfcabfc73d13ccf15cfd6865a10570c"
+      "local_merge_sha": "6395d5d88dfcabfc73d13ccf15cfd6865a10570c",
+      "revalidation_after_443_444": "Actual knowledge_process.go delta since previous reviewed source is only enqueueImageMultimodalTasks per-image metadata lookup and payload kind. All JSON/numeric/source-map/token budget/evaluation/question-model/image-admission functions are unchanged. New real enqueue/consumer race tests retain owner, tenant, KB, knowledge, attempt, locators, actions, number of tasks and fallback; applicable App/MCP/PG Wiki/evaluation/governance CI PASS. No revalidation count increment."
     },
     "f59bc1cc3a246865c205c2ba746b41f7664cbfac": {
       "decision": "ALREADY_PRESENT",
@@ -4640,14 +4665,14 @@
       "upstream_prs": [
         5371
       ],
-      "reviewed_local_sha": "444e30fd884826a3d1a0ae2b8bc914d382b77b4a",
+      "reviewed_local_sha": "39468b1033e0bc7daf9315b34b4f1a4c4ecac7d6",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "local_blobs": {
         "internal/application/service/knowledge_util.go": "7782931a85abebb7e52614df8436bc0310590dc4",
         "internal/application/service/knowledge_util_filetype_test.go": "80129a4b9cb33d53246b12b1a74a9577f36137cf",
         "internal/application/service/knowledge_image_case_test.go": "b6723fe12f131cec05b57917f1c2c4e234fc4898",
         "internal/application/service/knowledge_create.go": "1b5e11e4ef528ea96bae3b11789d07328ed89420",
-        "internal/application/service/knowledge_process.go": "08d15edeb01f8f6073c6c977aba74266e8cac653",
+        "internal/application/service/knowledge_process.go": "31d67dc83229a18587362f705dbecce953e4be10",
         "internal/application/service/knowledge_clone_move.go": "596589761e1732c5bbf318b835e948a2b2ae0368",
         ".github/workflows/upstream-v091-image-filetype.yml": "df2e1088f3701dd851bfed7cb134a3fdc329220c"
       },
@@ -4660,21 +4685,26 @@
         "internal/application/service/knowledge_util_filetype_test.go"
       ],
       "evidence_document": "95-uppercase-image-gate.md",
-      "revalidation_evidence_document": "106-question-model-and-parser-source-checkpoint.md",
+      "revalidation_evidence_document": "126-accepted-parser-evaluation-and-release-checkpoint.md",
       "implementation_status": "ACCEPTED_UPSTREAM_FIX",
       "difference": "Merged #419 normalizes IsImageType with ToLower and retains both final native upstream regression cases. #426 changes only question-generation selection in the same process file; raw upload/clone/retry FileType and image allow-list remain protected. Live image-quality acceptance is still NOT_RUN.",
       "dependency_review": "Read both initial changed paths, final v0.9.1 source/tests and empty successor path history. Read getFileType, common import gate, upload FileType assignment, clone/retry payload construction, multimodal-disabled guard and post-process image branch. No schema/config migration. Native base two actual failure groups and audio/video positive controls; candidate six groups xthree race=18PASS0skip and applicable CI passed. Default model, Office/IRM/source grants and image format allow-list remain unchanged. Accepted #426 revalidation: inspected the complete question-model delta and existing reviewed caller contracts. Only question resolution in the three existing generation paths, optional presence-aware settings/UI/schema, model references and omitted-storage preservation change. Existing parser-row maps, full-input token budgets, source/Office fences, explicit-zero defaults, auto-tag OCR gap, model ownership/secret merges and evaluation receipt/cancellation mechanisms remain. Native20groupsx3race, required PostgreSQL/SQLite and full applicable CI24SUCCESS/3SKIP are retained. No new review count; no business quality/cost/deployment claim.",
       "risk": "Existing multimodal enabled/disabled policy now also applies to uppercase images. Does not prove OCR/VLM output quality or real model cost. No automatic historical reparse, index rebuild, production data mutation or provider call performed.",
-      "validation": "MERGED_CI_PASS;NATIVE_BEFORE_AFTER_RACE_PASS;BUSINESS_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation": "MERGED_443_444_NATIVE_REGRESSION_PASS;FULL_513_TESTS_500PASS_13EXPLICIT_SKIP;BUSINESS_DEPLOYMENT_PRODUCTION_NOT_RUN",
       "validation_evidence": [
         "evidence/pr-419-acceptance.json",
         "evidence/image-filetype-native-before-after.json",
         "evidence/pr-426-acceptance.json",
-        "evidence/independent-question-model-native.json"
+        "evidence/independent-question-model-native.json",
+        "evidence/pdf-lazy-stream-native.json",
+        "evidence/pr-443-acceptance.json",
+        "evidence/pdf-image-source-native.json",
+        "evidence/pr-444-acceptance.json"
       ],
       "revalidation_changed_paths": [
         "internal/application/service/knowledge_process.go"
-      ]
+      ],
+      "revalidation_after_443_444": "Actual knowledge_process.go delta since previous reviewed source is only enqueueImageMultimodalTasks per-image metadata lookup and payload kind. All JSON/numeric/source-map/token budget/evaluation/question-model/image-admission functions are unchanged. New real enqueue/consumer race tests retain owner, tenant, KB, knowledge, attempt, locators, actions, number of tasks and fallback; applicable App/MCP/PG Wiki/evaluation/governance CI PASS. No revalidation count increment."
     },
     "3fc6f5743b483c8a1c6ea4fc183245978c3aa424": {
       "decision": "ADAPT",
@@ -4831,7 +4861,7 @@
       "upstream_prs": [
         4436
       ],
-      "reviewed_local_sha": "79daa1dbf439205008b51e5af159c70cd30dfd69",
+      "reviewed_local_sha": "39468b1033e0bc7daf9315b34b4f1a4c4ecac7d6",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "reviewed_upstream_paths": [
         "internal/infrastructure/docparser/builtin_converter.go",
@@ -4842,7 +4872,7 @@
         "internal/infrastructure/docparser/json_converter_test.go"
       ],
       "local_blobs": {
-        "internal/application/service/knowledge_process.go": "08d15edeb01f8f6073c6c977aba74266e8cac653",
+        "internal/application/service/knowledge_process.go": "31d67dc83229a18587362f705dbecce953e4be10",
         "internal/application/service/temporary_document.go": "4a932fc9b052b2309017b1cc4ff9c8303aa29b75",
         "internal/infrastructure/docparser/builtin_converter.go": "0525ddb886434ce8388180037a670d561ac26d82",
         "internal/infrastructure/docparser/csv_converter.go": "2d184b8e48ba68bd5ded073371468bf2df868098",
@@ -4867,20 +4897,25 @@
       "difference": "Accepted #428 reuses the final #4436/#4933 chain: JSON numbers retain long IDs, decimal zeroes and exponent spelling; literal technical <,>,& formatting is consistent with size accounting; deep wrappers no longer block semantic splitting. Original invalid-JSON admission, protected chunking, row-aware/Office/source boundaries and oversized-scalar limitations remain. Exact same four baseline assertions fail; complete native176groupsx3race528PASS plus3 malformed-PDF fallback SKIP. Real business parsing/reindex/deployment NOT_RUN.",
       "dependency_review": "Read original deltas, all final converter implementations and final CSV/JSON tests, complete same-file successor logs, native reader and both current knowledge/temporary processing callers. No schema migration. JSON chain #3360 -> #4436 -> #4933; CSV chain #4435 -> #4702 -> #4485. Preserve Office/source fences, XLSX modes and parser chunks; do not copy upstream service file layout or bypass current retry/settlement guards. Accepted #428/#429 final-source revalidation: read the actual JSON UseNumber, literal encoder/size accounting and iterative deep-wrapper delta, plus knowledge typed permanent-error classification and temporary retry/persistence/UTF8 changes. CSV converter row/cell/preflight/context code itself remains unchanged. Existing source/cancel/delete/Office/fork guards stay in their original paths; no source-wide parser, task, permission or migration replacement. Exact baseline/native/CI receipts are retained. These five reviews were already counted; this revalidation adds zero completion.",
       "risk": "Business parsing and targeted historical document repair remain NOT_RUN. JSON byte-oriented chunk target is not a real model tokenizer guarantee. Parser terminal-state durability does not imply universal exactly-once delivery or a new model-call ledger.",
-      "validation": "SOURCE_FINAL_CHAIN_AND_NATIVE_BEFORE_AFTER_REVIEWED;JSON528_ROOT_PASS_3_SKIP;CSV63_ROOT_PASS_0_SKIP_REAL_POSTGRES_SQLITE;FULL_CI_PASS;BUSINESS_AB_DEPLOYMENT_PRODUCTION_NOT_RUN",
+      "validation": "MERGED_443_444_NATIVE_REGRESSION_PASS;FULL_513_TESTS_500PASS_13EXPLICIT_SKIP;BUSINESS_DEPLOYMENT_PRODUCTION_NOT_RUN",
       "revalidation_changed_paths": [
         "internal/application/service/temporary_document.go",
         "internal/infrastructure/docparser/json_converter.go"
       ],
-      "revalidation_evidence_document": "108-json-csv-accepted-and-service-material.md",
+      "revalidation_evidence_document": "126-accepted-parser-evaluation-and-release-checkpoint.md",
       "validation_evidence": [
         "evidence/pr-428-acceptance.json",
         "evidence/json-fidelity-native-before-after.json",
         "evidence/pr-429-acceptance.json",
-        "evidence/csv-terminal-native-before-after.json"
+        "evidence/csv-terminal-native-before-after.json",
+        "evidence/pdf-lazy-stream-native.json",
+        "evidence/pr-443-acceptance.json",
+        "evidence/pdf-image-source-native.json",
+        "evidence/pr-444-acceptance.json"
       ],
       "local_pr": 428,
-      "local_merge_sha": "4d3461feea6fcba1c1884de8a0d18bd4a74ddc18"
+      "local_merge_sha": "4d3461feea6fcba1c1884de8a0d18bd4a74ddc18",
+      "revalidation_after_443_444": "Actual knowledge_process.go delta since previous reviewed source is only enqueueImageMultimodalTasks per-image metadata lookup and payload kind. All JSON/numeric/source-map/token budget/evaluation/question-model/image-admission functions are unchanged. New real enqueue/consumer race tests retain owner, tenant, KB, knowledge, attempt, locators, actions, number of tasks and fallback; applicable App/MCP/PG Wiki/evaluation/governance CI PASS. No revalidation count increment."
     },
     "67a19c685a86ab45459623c20f3ec7b7da2bfe54": {
       "decision": "ALREADY_PRESENT",
@@ -4888,7 +4923,7 @@
       "upstream_prs": [
         4933
       ],
-      "reviewed_local_sha": "79daa1dbf439205008b51e5af159c70cd30dfd69",
+      "reviewed_local_sha": "39468b1033e0bc7daf9315b34b4f1a4c4ecac7d6",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "reviewed_upstream_paths": [
         "internal/infrastructure/docparser/builtin_converter.go",
@@ -4900,7 +4935,7 @@
         "internal/infrastructure/docparser/json_deep_split_test.go"
       ],
       "local_blobs": {
-        "internal/application/service/knowledge_process.go": "08d15edeb01f8f6073c6c977aba74266e8cac653",
+        "internal/application/service/knowledge_process.go": "31d67dc83229a18587362f705dbecce953e4be10",
         "internal/application/service/temporary_document.go": "4a932fc9b052b2309017b1cc4ff9c8303aa29b75",
         "internal/infrastructure/docparser/builtin_converter.go": "0525ddb886434ce8388180037a670d561ac26d82",
         "internal/infrastructure/docparser/csv_converter.go": "2d184b8e48ba68bd5ded073371468bf2df868098",
@@ -4927,20 +4962,25 @@
       "difference": "Accepted #428 reuses the final #4436/#4933 chain: JSON numbers retain long IDs, decimal zeroes and exponent spelling; literal technical <,>,& formatting is consistent with size accounting; deep wrappers no longer block semantic splitting. Original invalid-JSON admission, protected chunking, row-aware/Office/source boundaries and oversized-scalar limitations remain. Exact same four baseline assertions fail; complete native176groupsx3race528PASS plus3 malformed-PDF fallback SKIP. Real business parsing/reindex/deployment NOT_RUN.",
       "dependency_review": "Read original deltas, all final converter implementations and final CSV/JSON tests, complete same-file successor logs, native reader and both current knowledge/temporary processing callers. No schema migration. JSON chain #3360 -> #4436 -> #4933; CSV chain #4435 -> #4702 -> #4485. Preserve Office/source fences, XLSX modes and parser chunks; do not copy upstream service file layout or bypass current retry/settlement guards. Accepted #428/#429 final-source revalidation: read the actual JSON UseNumber, literal encoder/size accounting and iterative deep-wrapper delta, plus knowledge typed permanent-error classification and temporary retry/persistence/UTF8 changes. CSV converter row/cell/preflight/context code itself remains unchanged. Existing source/cancel/delete/Office/fork guards stay in their original paths; no source-wide parser, task, permission or migration replacement. Exact baseline/native/CI receipts are retained. These five reviews were already counted; this revalidation adds zero completion.",
       "risk": "Business parsing and targeted historical document repair remain NOT_RUN. JSON byte-oriented chunk target is not a real model tokenizer guarantee. Parser terminal-state durability does not imply universal exactly-once delivery or a new model-call ledger.",
-      "validation": "SOURCE_FINAL_CHAIN_AND_NATIVE_BEFORE_AFTER_REVIEWED;JSON528_ROOT_PASS_3_SKIP;CSV63_ROOT_PASS_0_SKIP_REAL_POSTGRES_SQLITE;FULL_CI_PASS;BUSINESS_AB_DEPLOYMENT_PRODUCTION_NOT_RUN",
+      "validation": "MERGED_443_444_NATIVE_REGRESSION_PASS;FULL_513_TESTS_500PASS_13EXPLICIT_SKIP;BUSINESS_DEPLOYMENT_PRODUCTION_NOT_RUN",
       "revalidation_changed_paths": [
         "internal/application/service/temporary_document.go",
         "internal/infrastructure/docparser/json_converter.go"
       ],
-      "revalidation_evidence_document": "108-json-csv-accepted-and-service-material.md",
+      "revalidation_evidence_document": "126-accepted-parser-evaluation-and-release-checkpoint.md",
       "validation_evidence": [
         "evidence/pr-428-acceptance.json",
         "evidence/json-fidelity-native-before-after.json",
         "evidence/pr-429-acceptance.json",
-        "evidence/csv-terminal-native-before-after.json"
+        "evidence/csv-terminal-native-before-after.json",
+        "evidence/pdf-lazy-stream-native.json",
+        "evidence/pr-443-acceptance.json",
+        "evidence/pdf-image-source-native.json",
+        "evidence/pr-444-acceptance.json"
       ],
       "local_pr": 428,
-      "local_merge_sha": "4d3461feea6fcba1c1884de8a0d18bd4a74ddc18"
+      "local_merge_sha": "4d3461feea6fcba1c1884de8a0d18bd4a74ddc18",
+      "revalidation_after_443_444": "Actual knowledge_process.go delta since previous reviewed source is only enqueueImageMultimodalTasks per-image metadata lookup and payload kind. All JSON/numeric/source-map/token budget/evaluation/question-model/image-admission functions are unchanged. New real enqueue/consumer race tests retain owner, tenant, KB, knowledge, attempt, locators, actions, number of tasks and fallback; applicable App/MCP/PG Wiki/evaluation/governance CI PASS. No revalidation count increment."
     },
     "da3317039bdb3a3063d675b747245c8036d187cc": {
       "decision": "ALREADY_PRESENT",
@@ -4948,7 +4988,7 @@
       "upstream_prs": [
         4435
       ],
-      "reviewed_local_sha": "79daa1dbf439205008b51e5af159c70cd30dfd69",
+      "reviewed_local_sha": "39468b1033e0bc7daf9315b34b4f1a4c4ecac7d6",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "reviewed_upstream_paths": [
         "internal/infrastructure/docparser/builtin_converter.go",
@@ -4959,7 +4999,7 @@
         "internal/infrastructure/docparser/json_converter_test.go"
       ],
       "local_blobs": {
-        "internal/application/service/knowledge_process.go": "08d15edeb01f8f6073c6c977aba74266e8cac653",
+        "internal/application/service/knowledge_process.go": "31d67dc83229a18587362f705dbecce953e4be10",
         "internal/application/service/temporary_document.go": "4a932fc9b052b2309017b1cc4ff9c8303aa29b75",
         "internal/infrastructure/docparser/builtin_converter.go": "0525ddb886434ce8388180037a670d561ac26d82",
         "internal/infrastructure/docparser/csv_converter.go": "2d184b8e48ba68bd5ded073371468bf2df868098",
@@ -4980,18 +5020,23 @@
       "difference": "Current CSV converter retains ragged rows by maximum width, pads short rows, strips UTF-8 BOM, escapes pipes/backslashes and preserves quoted line breaks as cell breaks. Native CSV fixtures match final semantics. No reason to replace XLSX row-aware parsing.",
       "dependency_review": "Read original deltas, all final converter implementations and final CSV/JSON tests, complete same-file successor logs, native reader and both current knowledge/temporary processing callers. No schema migration. JSON chain #3360 -> #4436 -> #4933; CSV chain #4435 -> #4702 -> #4485. Preserve Office/source fences, XLSX modes and parser chunks; do not copy upstream service file layout or bypass current retry/settlement guards. Accepted #428/#429 final-source revalidation: read the actual JSON UseNumber, literal encoder/size accounting and iterative deep-wrapper delta, plus knowledge typed permanent-error classification and temporary retry/persistence/UTF8 changes. CSV converter row/cell/preflight/context code itself remains unchanged. Existing source/cancel/delete/Office/fork guards stay in their original paths; no source-wide parser, task, permission or migration replacement. Exact baseline/native/CI receipts are retained. These five reviews were already counted; this revalidation adds zero completion.",
       "risk": "Business parsing and targeted historical document repair remain NOT_RUN. JSON byte-oriented chunk target is not a real model tokenizer guarantee. Parser terminal-state durability does not imply universal exactly-once delivery or a new model-call ledger.",
-      "validation": "SOURCE_FINAL_CHAIN_AND_NATIVE_BEFORE_AFTER_REVIEWED;JSON528_ROOT_PASS_3_SKIP;CSV63_ROOT_PASS_0_SKIP_REAL_POSTGRES_SQLITE;FULL_CI_PASS;BUSINESS_AB_DEPLOYMENT_PRODUCTION_NOT_RUN",
+      "validation": "MERGED_443_444_NATIVE_REGRESSION_PASS;FULL_513_TESTS_500PASS_13EXPLICIT_SKIP;BUSINESS_DEPLOYMENT_PRODUCTION_NOT_RUN",
       "revalidation_changed_paths": [
         "internal/application/service/temporary_document.go",
         "internal/infrastructure/docparser/json_converter.go"
       ],
-      "revalidation_evidence_document": "108-json-csv-accepted-and-service-material.md",
+      "revalidation_evidence_document": "126-accepted-parser-evaluation-and-release-checkpoint.md",
       "validation_evidence": [
         "evidence/pr-428-acceptance.json",
         "evidence/json-fidelity-native-before-after.json",
         "evidence/pr-429-acceptance.json",
-        "evidence/csv-terminal-native-before-after.json"
-      ]
+        "evidence/csv-terminal-native-before-after.json",
+        "evidence/pdf-lazy-stream-native.json",
+        "evidence/pr-443-acceptance.json",
+        "evidence/pdf-image-source-native.json",
+        "evidence/pr-444-acceptance.json"
+      ],
+      "revalidation_after_443_444": "Actual knowledge_process.go delta since previous reviewed source is only enqueueImageMultimodalTasks per-image metadata lookup and payload kind. All JSON/numeric/source-map/token budget/evaluation/question-model/image-admission functions are unchanged. New real enqueue/consumer race tests retain owner, tenant, KB, knowledge, attempt, locators, actions, number of tasks and fallback; applicable App/MCP/PG Wiki/evaluation/governance CI PASS. No revalidation count increment."
     },
     "657a3ffc88c774ce8b4da0e7842826f5f04e08da": {
       "decision": "ALREADY_PRESENT",
@@ -4999,7 +5044,7 @@
       "upstream_prs": [
         4702
       ],
-      "reviewed_local_sha": "79daa1dbf439205008b51e5af159c70cd30dfd69",
+      "reviewed_local_sha": "39468b1033e0bc7daf9315b34b4f1a4c4ecac7d6",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "reviewed_upstream_paths": [
         "internal/infrastructure/docparser/builtin_converter.go",
@@ -5010,7 +5055,7 @@
         "internal/infrastructure/docparser/json_converter_test.go"
       ],
       "local_blobs": {
-        "internal/application/service/knowledge_process.go": "08d15edeb01f8f6073c6c977aba74266e8cac653",
+        "internal/application/service/knowledge_process.go": "31d67dc83229a18587362f705dbecce953e4be10",
         "internal/application/service/temporary_document.go": "4a932fc9b052b2309017b1cc4ff9c8303aa29b75",
         "internal/infrastructure/docparser/builtin_converter.go": "0525ddb886434ce8388180037a670d561ac26d82",
         "internal/infrastructure/docparser/csv_converter.go": "2d184b8e48ba68bd5ded073371468bf2df868098",
@@ -5031,18 +5076,23 @@
       "difference": "Current converter preflights exact escaped content, row framing and widening/padding before allocating the table. Divide-before-multiply guards prevent overflow. The local 64MiB constant intentionally avoids coupling to unrelated ZIP parser changes.",
       "dependency_review": "Read original deltas, all final converter implementations and final CSV/JSON tests, complete same-file successor logs, native reader and both current knowledge/temporary processing callers. No schema migration. JSON chain #3360 -> #4436 -> #4933; CSV chain #4435 -> #4702 -> #4485. Preserve Office/source fences, XLSX modes and parser chunks; do not copy upstream service file layout or bypass current retry/settlement guards. Accepted #428/#429 final-source revalidation: read the actual JSON UseNumber, literal encoder/size accounting and iterative deep-wrapper delta, plus knowledge typed permanent-error classification and temporary retry/persistence/UTF8 changes. CSV converter row/cell/preflight/context code itself remains unchanged. Existing source/cancel/delete/Office/fork guards stay in their original paths; no source-wide parser, task, permission or migration replacement. Exact baseline/native/CI receipts are retained. These five reviews were already counted; this revalidation adds zero completion.",
       "risk": "Business parsing and targeted historical document repair remain NOT_RUN. JSON byte-oriented chunk target is not a real model tokenizer guarantee. Parser terminal-state durability does not imply universal exactly-once delivery or a new model-call ledger.",
-      "validation": "SOURCE_FINAL_CHAIN_AND_NATIVE_BEFORE_AFTER_REVIEWED;JSON528_ROOT_PASS_3_SKIP;CSV63_ROOT_PASS_0_SKIP_REAL_POSTGRES_SQLITE;FULL_CI_PASS;BUSINESS_AB_DEPLOYMENT_PRODUCTION_NOT_RUN",
+      "validation": "MERGED_443_444_NATIVE_REGRESSION_PASS;FULL_513_TESTS_500PASS_13EXPLICIT_SKIP;BUSINESS_DEPLOYMENT_PRODUCTION_NOT_RUN",
       "revalidation_changed_paths": [
         "internal/application/service/temporary_document.go",
         "internal/infrastructure/docparser/json_converter.go"
       ],
-      "revalidation_evidence_document": "108-json-csv-accepted-and-service-material.md",
+      "revalidation_evidence_document": "126-accepted-parser-evaluation-and-release-checkpoint.md",
       "validation_evidence": [
         "evidence/pr-428-acceptance.json",
         "evidence/json-fidelity-native-before-after.json",
         "evidence/pr-429-acceptance.json",
-        "evidence/csv-terminal-native-before-after.json"
-      ]
+        "evidence/csv-terminal-native-before-after.json",
+        "evidence/pdf-lazy-stream-native.json",
+        "evidence/pr-443-acceptance.json",
+        "evidence/pdf-image-source-native.json",
+        "evidence/pr-444-acceptance.json"
+      ],
+      "revalidation_after_443_444": "Actual knowledge_process.go delta since previous reviewed source is only enqueueImageMultimodalTasks per-image metadata lookup and payload kind. All JSON/numeric/source-map/token budget/evaluation/question-model/image-admission functions are unchanged. New real enqueue/consumer race tests retain owner, tenant, KB, knowledge, attempt, locators, actions, number of tasks and fallback; applicable App/MCP/PG Wiki/evaluation/governance CI PASS. No revalidation count increment."
     },
     "b595e874eabacf0685bbcbfa86fb7f3e5e1d9d29": {
       "decision": "ALREADY_PRESENT",
@@ -5050,7 +5100,7 @@
       "upstream_prs": [
         4485
       ],
-      "reviewed_local_sha": "79daa1dbf439205008b51e5af159c70cd30dfd69",
+      "reviewed_local_sha": "39468b1033e0bc7daf9315b34b4f1a4c4ecac7d6",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "reviewed_upstream_paths": [
         "internal/application/service/knowledge_process.go",
@@ -5066,7 +5116,7 @@
         "website-docs/03-features/03-document-parsing.md"
       ],
       "local_blobs": {
-        "internal/application/service/knowledge_process.go": "08d15edeb01f8f6073c6c977aba74266e8cac653",
+        "internal/application/service/knowledge_process.go": "31d67dc83229a18587362f705dbecce953e4be10",
         "internal/application/service/knowledge_process_span_retry_test.go": null,
         "internal/application/service/temporary_document.go": "4a932fc9b052b2309017b1cc4ff9c8303aa29b75",
         "internal/application/service/temporary_document_csv_limits_test.go": null,
@@ -5100,20 +5150,25 @@
       "difference": "Accepted #429 completes final #4485 semantics through the existing enterprise classifier and retry adapter. Wrapped typed CSV limits persist safe terminal knowledge state before SkipRetry. Temporary CSV limits save failure early, never acknowledge a failed terminal write, retain transient budgets and bound valid UTF8 messages. Actual SQLite/PostgreSQL repositories retain configuration/scope; three Office entry guards, additional Office cases and all six attachment-fork guards pass. No new framework, model call, migration or production reparse. This is behavioral adaptation to the current single-file layout, not wholesale upstream service replacement.",
       "dependency_review": "Read original deltas, all final converter implementations and final CSV/JSON tests, complete same-file successor logs, native reader and both current knowledge/temporary processing callers. No schema migration. JSON chain #3360 -> #4436 -> #4933; CSV chain #4435 -> #4702 -> #4485. Preserve Office/source fences, XLSX modes and parser chunks; do not copy upstream service file layout or bypass current retry/settlement guards. Accepted #428/#429 final-source revalidation: read the actual JSON UseNumber, literal encoder/size accounting and iterative deep-wrapper delta, plus knowledge typed permanent-error classification and temporary retry/persistence/UTF8 changes. CSV converter row/cell/preflight/context code itself remains unchanged. Existing source/cancel/delete/Office/fork guards stay in their original paths; no source-wide parser, task, permission or migration replacement. Exact baseline/native/CI receipts are retained. These five reviews were already counted; this revalidation adds zero completion.",
       "risk": "Business parsing and targeted historical document repair remain NOT_RUN. JSON byte-oriented chunk target is not a real model tokenizer guarantee. Parser terminal-state durability does not imply universal exactly-once delivery or a new model-call ledger.",
-      "validation": "SOURCE_FINAL_CHAIN_AND_NATIVE_BEFORE_AFTER_REVIEWED;JSON528_ROOT_PASS_3_SKIP;CSV63_ROOT_PASS_0_SKIP_REAL_POSTGRES_SQLITE;FULL_CI_PASS;BUSINESS_AB_DEPLOYMENT_PRODUCTION_NOT_RUN",
+      "validation": "MERGED_443_444_NATIVE_REGRESSION_PASS;FULL_513_TESTS_500PASS_13EXPLICIT_SKIP;BUSINESS_DEPLOYMENT_PRODUCTION_NOT_RUN",
       "revalidation_changed_paths": [
         "internal/application/service/temporary_document.go",
         "internal/infrastructure/docparser/json_converter.go"
       ],
-      "revalidation_evidence_document": "108-json-csv-accepted-and-service-material.md",
+      "revalidation_evidence_document": "126-accepted-parser-evaluation-and-release-checkpoint.md",
       "validation_evidence": [
         "evidence/pr-428-acceptance.json",
         "evidence/json-fidelity-native-before-after.json",
         "evidence/pr-429-acceptance.json",
-        "evidence/csv-terminal-native-before-after.json"
+        "evidence/csv-terminal-native-before-after.json",
+        "evidence/pdf-lazy-stream-native.json",
+        "evidence/pr-443-acceptance.json",
+        "evidence/pdf-image-source-native.json",
+        "evidence/pr-444-acceptance.json"
       ],
       "local_pr": 429,
-      "local_merge_sha": "79daa1dbf439205008b51e5af159c70cd30dfd69"
+      "local_merge_sha": "79daa1dbf439205008b51e5af159c70cd30dfd69",
+      "revalidation_after_443_444": "Actual knowledge_process.go delta since previous reviewed source is only enqueueImageMultimodalTasks per-image metadata lookup and payload kind. All JSON/numeric/source-map/token budget/evaluation/question-model/image-admission functions are unchanged. New real enqueue/consumer race tests retain owner, tenant, KB, knowledge, attempt, locators, actions, number of tasks and fallback; applicable App/MCP/PG Wiki/evaluation/governance CI PASS. No revalidation count increment."
     },
     "ff016ebf322bd46f52d7af113b07f0cd894c8747": {
       "decision": "ALREADY_PRESENT",
@@ -5153,12 +5208,12 @@
     },
     "735eeb1f2db4a9fe7fec34aa0a961cbcc8da9f71": {
       "decision": "ALREADY_PRESENT",
-      "reviewed_local_sha": "53b950ea5f0d48a58e925c65af04e115fb1a065f",
+      "reviewed_local_sha": "39468b1033e0bc7daf9315b34b4f1a4c4ecac7d6",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "local_blobs": {
-        "docreader/parser/pdf_parser.py": "b47553ff835e14a985db501a22ea3abd22cb1e1d",
+        "docreader/parser/pdf_parser.py": "42431574f50c6b717063f1ed22b7e124fcc99bf7",
         "docreader/parser/source_locator.py": "d5a1b7ad4cafd2dbf37a371f071f82dc2c5b34db",
-        "docreader/tests/test_pdf_router.py": "ef30d93154451a8f268d416d6ec79cb11269c902",
+        "docreader/tests/test_pdf_router.py": "66c920dbd966edc6ebab4158595f4cabb88c798e",
         "docreader/tests/test_source_locator_pdf.py": "7c4f7a50446b3353dedd20efaa5f18d99a12277a",
         "docreader/tests/test_pdf_numeric_fidelity_contract.py": "52616035cb68a77420a822a798c9d9842fb3e5b9",
         ".github/workflows/upstream-v091-pdf-numeric-fidelity.yml": "fe10ecf2d4b57879f1f7776d75e43391147b0f40"
@@ -5176,30 +5231,35 @@
       "difference": "Accepted435 adapts final #3228/#5222/#5149 source and native tests: numeric body/table identity/kerning and source-safe plain-vs-layout choice, normalized reversed crop coordinates, tight horizontal and loose vertical glyph geometry. Additional post-filter exception explicitly refuses unsafe plain fallback. Same contracts baseline9 assertion/subcaseFAIL with ordinary controlPASS -> native24PASS; related71PASS3knownSKIP, full471PASS13SKIP and final9SUCCESS3SKIP. Enterprise per-value/source/permission/business acceptance NOT_RUN.",
       "dependency_review": "Reviewed complete initial407-line source/249-line test delta and final successor crop5222/height5149 functions. Preserve current locator/protobuf offsets and prohibit a fallback restoring intentionally hidden/off-page text. Do not copy numeric comparison alone or replace the whole parser with the unrelated streaming architecture. Actual hidden/off-page and numeric PDF routing tests are required. No database migration or configuration schema change in this bounded upstream commit; no server/provider operation performed. Accepted434 source revalidation: actual79daa..3afc PDF delta adds Decimal import and ceiling only inside existing image repetition selector. Numeric cleanup, crop/glyph/router and raw scan encoding functions are unchanged in accepted main. Candidate435 adapts three already-reviewed numeric/geometry chains and has native evidence, but is not counted as merged or a new review. Baseline/candidate selector fixture and full native proof remain explicit. Accepted435 revalidation: adapted complete numeric/table-hint/filter-metadata/crop-corner/tight-X-loose-Y chain and read all actual source/test hunks. Post-filter layout exception refuses unsafe plain fallback explicitly; ordinary fallback remains. Native baseline9 assertions/subcases and ordinary control, candidate8x3PASS, related71PASS3skip and full471PASS13skip retain source/proto and image routing. Same accepted head also passes prior threshold5x3. No raw-rendered-JPEG release or streaming protocol was introduced; no claim of true table completeness or actual large-document cost/latency. No new review count for implementing these existing chains.",
       "risk": "Source review is not implementation acceptance. Candidate PRs require exact-head CI; business parsing/source permissions, deployment, memory/cost and production remain NOT_RUN. No blanket history reparse or full index rebuild.",
-      "validation": "SOURCE_FINAL_CHAIN_REVALIDATED_53b950ea;439_441_NATIVE_CANDIDATE_PASS;COMBINED_MAIN_492TESTS_479PASS_13EXPLICIT_SKIP;BUSINESS_PRODUCTION_NOT_RUN",
+      "validation": "MERGED_443_444_NATIVE_REGRESSION_PASS;FULL_513_TESTS_500PASS_13EXPLICIT_SKIP;BUSINESS_DEPLOYMENT_PRODUCTION_NOT_RUN",
       "validation_evidence": [
         "evidence/pr-435-acceptance.json",
         "evidence/pdf-numeric-geometry-native.json",
-        "evidence/pdf-memory-combined-main-native.json"
+        "evidence/pdf-memory-combined-main-native.json",
+        "evidence/pdf-lazy-stream-native.json",
+        "evidence/pr-443-acceptance.json",
+        "evidence/pdf-image-source-native.json",
+        "evidence/pr-444-acceptance.json"
       ],
       "local_pr": 435,
-      "revalidation_evidence_document": "116-confluence-and-feishu-accepted-checkpoint.md",
+      "revalidation_evidence_document": "126-accepted-parser-evaluation-and-release-checkpoint.md",
       "revalidation_changed_paths": [
         "docreader/parser/pdf_parser.py",
         "docreader/tests/test_pdf_router.py",
         "docreader/tests/test_source_locator_pdf.py"
       ],
       "local_merge_sha": "0179a3ccfef7fb9df6082db83a2005ccecfd039f",
-      "revalidation_after_439_441": "Read exact targeted unary pop-and-encode and metadata/redecode/close diffs, final source and native tests. Existing text/geometry/source locator and image threshold bodies retained; independent native image output/lifetime contracts pass. Combined main full native suite tracked separately. No repeated semantic completion count."
+      "revalidation_after_439_441": "Read exact targeted unary pop-and-encode and metadata/redecode/close diffs, final source and native tests. Existing text/geometry/source locator and image threshold bodies retained; independent native image output/lifetime contracts pass. Combined main full native suite tracked separately. No repeated semantic completion count.",
+      "revalidation_after_443_444": "Read actual 53b950ea..39468b10 protected request/facade/PDF/source/proto/test diff. Deferred scan rendering preserves source blocks, semantic max-chars, parser-defined row chunks and structured failures. Native lazy/meta-first, cancellation cleanup, old unary raw-image and embedded pixel/lifetime contracts pass; #444 exact per-image metadata adds no image output transformation or task count. Preserved numeric/geometry/threshold bodies and untouched Go wire consumer checked. No extra review count for these revalidations."
     },
     "755669619637c2c2912320b12dff67ce0fa2a2a4": {
       "decision": "ALREADY_PRESENT",
-      "reviewed_local_sha": "53b950ea5f0d48a58e925c65af04e115fb1a065f",
+      "reviewed_local_sha": "39468b1033e0bc7daf9315b34b4f1a4c4ecac7d6",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "local_blobs": {
-        "docreader/parser/pdf_parser.py": "b47553ff835e14a985db501a22ea3abd22cb1e1d",
+        "docreader/parser/pdf_parser.py": "42431574f50c6b717063f1ed22b7e124fcc99bf7",
         "docreader/parser/source_locator.py": "d5a1b7ad4cafd2dbf37a371f071f82dc2c5b34db",
-        "docreader/tests/test_pdf_router.py": "ef30d93154451a8f268d416d6ec79cb11269c902",
+        "docreader/tests/test_pdf_router.py": "66c920dbd966edc6ebab4158595f4cabb88c798e",
         "docreader/tests/test_source_locator_pdf.py": "7c4f7a50446b3353dedd20efaa5f18d99a12277a",
         "docreader/tests/test_pdf_numeric_fidelity_contract.py": "52616035cb68a77420a822a798c9d9842fb3e5b9",
         ".github/workflows/upstream-v091-pdf-numeric-fidelity.yml": "fe10ecf2d4b57879f1f7776d75e43391147b0f40"
@@ -5217,30 +5277,35 @@
       "difference": "Accepted435 adapts final #3228/#5222/#5149 source and native tests: numeric body/table identity/kerning and source-safe plain-vs-layout choice, normalized reversed crop coordinates, tight horizontal and loose vertical glyph geometry. Additional post-filter exception explicitly refuses unsafe plain fallback. Same contracts baseline9 assertion/subcaseFAIL with ordinary controlPASS -> native24PASS; related71PASS3knownSKIP, full471PASS13SKIP and final9SUCCESS3SKIP. Enterprise per-value/source/permission/business acceptance NOT_RUN.",
       "dependency_review": "Read reversed crop/rotation native fixtures and source_blocks_to_proto boundary. Final assertion also requires off-crop text stay excluded from document content, so numeric/filtered-text router3228 must be adapted and tested together with existing source locator geometry. No database migration or configuration schema change in this bounded upstream commit; no server/provider operation performed. Accepted434 source revalidation: actual79daa..3afc PDF delta adds Decimal import and ceiling only inside existing image repetition selector. Numeric cleanup, crop/glyph/router and raw scan encoding functions are unchanged in accepted main. Candidate435 adapts three already-reviewed numeric/geometry chains and has native evidence, but is not counted as merged or a new review. Baseline/candidate selector fixture and full native proof remain explicit. Accepted435 revalidation: adapted complete numeric/table-hint/filter-metadata/crop-corner/tight-X-loose-Y chain and read all actual source/test hunks. Post-filter layout exception refuses unsafe plain fallback explicitly; ordinary fallback remains. Native baseline9 assertions/subcases and ordinary control, candidate8x3PASS, related71PASS3skip and full471PASS13skip retain source/proto and image routing. Same accepted head also passes prior threshold5x3. No raw-rendered-JPEG release or streaming protocol was introduced; no claim of true table completeness or actual large-document cost/latency. No new review count for implementing these existing chains.",
       "risk": "Source review is not implementation acceptance. Candidate PRs require exact-head CI; business parsing/source permissions, deployment, memory/cost and production remain NOT_RUN. No blanket history reparse or full index rebuild.",
-      "validation": "SOURCE_FINAL_CHAIN_REVALIDATED_53b950ea;439_441_NATIVE_CANDIDATE_PASS;COMBINED_MAIN_492TESTS_479PASS_13EXPLICIT_SKIP;BUSINESS_PRODUCTION_NOT_RUN",
+      "validation": "MERGED_443_444_NATIVE_REGRESSION_PASS;FULL_513_TESTS_500PASS_13EXPLICIT_SKIP;BUSINESS_DEPLOYMENT_PRODUCTION_NOT_RUN",
       "validation_evidence": [
         "evidence/pr-435-acceptance.json",
         "evidence/pdf-numeric-geometry-native.json",
-        "evidence/pdf-memory-combined-main-native.json"
+        "evidence/pdf-memory-combined-main-native.json",
+        "evidence/pdf-lazy-stream-native.json",
+        "evidence/pr-443-acceptance.json",
+        "evidence/pdf-image-source-native.json",
+        "evidence/pr-444-acceptance.json"
       ],
       "local_pr": 435,
-      "revalidation_evidence_document": "116-confluence-and-feishu-accepted-checkpoint.md",
+      "revalidation_evidence_document": "126-accepted-parser-evaluation-and-release-checkpoint.md",
       "revalidation_changed_paths": [
         "docreader/parser/pdf_parser.py",
         "docreader/tests/test_pdf_router.py",
         "docreader/tests/test_source_locator_pdf.py"
       ],
       "local_merge_sha": "0179a3ccfef7fb9df6082db83a2005ccecfd039f",
-      "revalidation_after_439_441": "Read exact targeted unary pop-and-encode and metadata/redecode/close diffs, final source and native tests. Existing text/geometry/source locator and image threshold bodies retained; independent native image output/lifetime contracts pass. Combined main full native suite tracked separately. No repeated semantic completion count."
+      "revalidation_after_439_441": "Read exact targeted unary pop-and-encode and metadata/redecode/close diffs, final source and native tests. Existing text/geometry/source locator and image threshold bodies retained; independent native image output/lifetime contracts pass. Combined main full native suite tracked separately. No repeated semantic completion count.",
+      "revalidation_after_443_444": "Read actual 53b950ea..39468b10 protected request/facade/PDF/source/proto/test diff. Deferred scan rendering preserves source blocks, semantic max-chars, parser-defined row chunks and structured failures. Native lazy/meta-first, cancellation cleanup, old unary raw-image and embedded pixel/lifetime contracts pass; #444 exact per-image metadata adds no image output transformation or task count. Preserved numeric/geometry/threshold bodies and untouched Go wire consumer checked. No extra review count for these revalidations."
     },
     "f124adc54742be8106348a7b12640aaff1f2b8c1": {
       "decision": "ALREADY_PRESENT",
-      "reviewed_local_sha": "53b950ea5f0d48a58e925c65af04e115fb1a065f",
+      "reviewed_local_sha": "39468b1033e0bc7daf9315b34b4f1a4c4ecac7d6",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "local_blobs": {
-        "docreader/parser/pdf_parser.py": "b47553ff835e14a985db501a22ea3abd22cb1e1d",
+        "docreader/parser/pdf_parser.py": "42431574f50c6b717063f1ed22b7e124fcc99bf7",
         "docreader/parser/source_locator.py": "d5a1b7ad4cafd2dbf37a371f071f82dc2c5b34db",
-        "docreader/tests/test_pdf_router.py": "ef30d93154451a8f268d416d6ec79cb11269c902",
+        "docreader/tests/test_pdf_router.py": "66c920dbd966edc6ebab4158595f4cabb88c798e",
         "docreader/tests/test_source_locator_pdf.py": "7c4f7a50446b3353dedd20efaa5f18d99a12277a",
         "docreader/tests/test_pdf_numeric_fidelity_contract.py": "52616035cb68a77420a822a798c9d9842fb3e5b9",
         ".github/workflows/upstream-v091-pdf-numeric-fidelity.yml": "fe10ecf2d4b57879f1f7776d75e43391147b0f40"
@@ -5258,30 +5323,35 @@
       "difference": "Accepted435 adapts final #3228/#5222/#5149 source and native tests: numeric body/table identity/kerning and source-safe plain-vs-layout choice, normalized reversed crop coordinates, tight horizontal and loose vertical glyph geometry. Additional post-filter exception explicitly refuses unsafe plain fallback. Same contracts baseline9 assertion/subcaseFAIL with ordinary controlPASS -> native24PASS; related71PASS3knownSKIP, full471PASS13SKIP and final9SUCCESS3SKIP. Enterprise per-value/source/permission/business acceptance NOT_RUN.",
       "dependency_review": "Read _page_chars/_page_line_boxes/_extract_layout_text call chains, actual PDF fixtures and final cropped-bound successor. Preserve older fake/PDFium TypeError fallback and locator offsets. Do not simply make all boxes loose horizontally; native spaced-word and mixed-height controls are required. No database migration or configuration schema change in this bounded upstream commit; no server/provider operation performed. Accepted434 source revalidation: actual79daa..3afc PDF delta adds Decimal import and ceiling only inside existing image repetition selector. Numeric cleanup, crop/glyph/router and raw scan encoding functions are unchanged in accepted main. Candidate435 adapts three already-reviewed numeric/geometry chains and has native evidence, but is not counted as merged or a new review. Baseline/candidate selector fixture and full native proof remain explicit. Accepted435 revalidation: adapted complete numeric/table-hint/filter-metadata/crop-corner/tight-X-loose-Y chain and read all actual source/test hunks. Post-filter layout exception refuses unsafe plain fallback explicitly; ordinary fallback remains. Native baseline9 assertions/subcases and ordinary control, candidate8x3PASS, related71PASS3skip and full471PASS13skip retain source/proto and image routing. Same accepted head also passes prior threshold5x3. No raw-rendered-JPEG release or streaming protocol was introduced; no claim of true table completeness or actual large-document cost/latency. No new review count for implementing these existing chains.",
       "risk": "Source review is not implementation acceptance. Candidate PRs require exact-head CI; business parsing/source permissions, deployment, memory/cost and production remain NOT_RUN. No blanket history reparse or full index rebuild.",
-      "validation": "SOURCE_FINAL_CHAIN_REVALIDATED_53b950ea;439_441_NATIVE_CANDIDATE_PASS;COMBINED_MAIN_492TESTS_479PASS_13EXPLICIT_SKIP;BUSINESS_PRODUCTION_NOT_RUN",
+      "validation": "MERGED_443_444_NATIVE_REGRESSION_PASS;FULL_513_TESTS_500PASS_13EXPLICIT_SKIP;BUSINESS_DEPLOYMENT_PRODUCTION_NOT_RUN",
       "validation_evidence": [
         "evidence/pr-435-acceptance.json",
         "evidence/pdf-numeric-geometry-native.json",
-        "evidence/pdf-memory-combined-main-native.json"
+        "evidence/pdf-memory-combined-main-native.json",
+        "evidence/pdf-lazy-stream-native.json",
+        "evidence/pr-443-acceptance.json",
+        "evidence/pdf-image-source-native.json",
+        "evidence/pr-444-acceptance.json"
       ],
       "local_pr": 435,
-      "revalidation_evidence_document": "116-confluence-and-feishu-accepted-checkpoint.md",
+      "revalidation_evidence_document": "126-accepted-parser-evaluation-and-release-checkpoint.md",
       "revalidation_changed_paths": [
         "docreader/parser/pdf_parser.py",
         "docreader/tests/test_pdf_router.py",
         "docreader/tests/test_source_locator_pdf.py"
       ],
       "local_merge_sha": "0179a3ccfef7fb9df6082db83a2005ccecfd039f",
-      "revalidation_after_439_441": "Read exact targeted unary pop-and-encode and metadata/redecode/close diffs, final source and native tests. Existing text/geometry/source locator and image threshold bodies retained; independent native image output/lifetime contracts pass. Combined main full native suite tracked separately. No repeated semantic completion count."
+      "revalidation_after_439_441": "Read exact targeted unary pop-and-encode and metadata/redecode/close diffs, final source and native tests. Existing text/geometry/source locator and image threshold bodies retained; independent native image output/lifetime contracts pass. Combined main full native suite tracked separately. No repeated semantic completion count.",
+      "revalidation_after_443_444": "Read actual 53b950ea..39468b10 protected request/facade/PDF/source/proto/test diff. Deferred scan rendering preserves source blocks, semantic max-chars, parser-defined row chunks and structured failures. Native lazy/meta-first, cancellation cleanup, old unary raw-image and embedded pixel/lifetime contracts pass; #444 exact per-image metadata adds no image output transformation or task count. Preserved numeric/geometry/threshold bodies and untouched Go wire consumer checked. No extra review count for these revalidations."
     },
     "3a42b5a0ac654c3f2fbe18452bd08abf4f88b037": {
       "decision": "ALREADY_PRESENT",
-      "reviewed_local_sha": "53b950ea5f0d48a58e925c65af04e115fb1a065f",
+      "reviewed_local_sha": "39468b1033e0bc7daf9315b34b4f1a4c4ecac7d6",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "local_blobs": {
-        "docreader/parser/pdf_parser.py": "b47553ff835e14a985db501a22ea3abd22cb1e1d",
+        "docreader/parser/pdf_parser.py": "42431574f50c6b717063f1ed22b7e124fcc99bf7",
         "docreader/parser/source_locator.py": "d5a1b7ad4cafd2dbf37a371f071f82dc2c5b34db",
-        "docreader/tests/test_pdf_router.py": "ef30d93154451a8f268d416d6ec79cb11269c902",
+        "docreader/tests/test_pdf_router.py": "66c920dbd966edc6ebab4158595f4cabb88c798e",
         "docreader/tests/test_source_locator_pdf.py": "7c4f7a50446b3353dedd20efaa5f18d99a12277a",
         "docreader/tests/test_pdf_embedded_images.py": "8694ada7b83b20d79a83441bff59df15542cea07",
         "docreader/tests/test_pdf_repeat_threshold.py": "47a8562ae21562695407d828593358c6d0f57aef"
@@ -5299,30 +5369,35 @@
       "difference": "Accepted434 implements final minimum-share Decimal ceiling. Existing minimum two distinct pages, dimension/area/cap/dedup and scanned/blank denominators stay intact. Same baseline4 actual assertions fail; unchanged native5testsx3PASS, full441PASS13knownSKIP and final8SUCCESS3SKIP. No live reparse or business improvement claimed.",
       "dependency_review": "Read final selector and actual five-page generator, scanned/blank denominators, duplicate and decimal tests; local selector signature and surrounding extraction agree. No dependency on upstream streamed-proto transport. Existing locked native DocReader workflow must prove baseline assertions and candidate real PDF behavior. No database migration or configuration schema change in this bounded upstream commit; no server/provider operation performed. Accepted434 source revalidation: actual79daa..3afc PDF delta adds Decimal import and ceiling only inside existing image repetition selector. Numeric cleanup, crop/glyph/router and raw scan encoding functions are unchanged in accepted main. Candidate435 adapts three already-reviewed numeric/geometry chains and has native evidence, but is not counted as merged or a new review. Baseline/candidate selector fixture and full native proof remain explicit. Accepted435 revalidation: adapted complete numeric/table-hint/filter-metadata/crop-corner/tight-X-loose-Y chain and read all actual source/test hunks. Post-filter layout exception refuses unsafe plain fallback explicitly; ordinary fallback remains. Native baseline9 assertions/subcases and ordinary control, candidate8x3PASS, related71PASS3skip and full471PASS13skip retain source/proto and image routing. Same accepted head also passes prior threshold5x3. No raw-rendered-JPEG release or streaming protocol was introduced; no claim of true table completeness or actual large-document cost/latency. No new review count for implementing these existing chains.",
       "risk": "Source review is not implementation acceptance. Candidate PRs require exact-head CI; business parsing/source permissions, deployment, memory/cost and production remain NOT_RUN. No blanket history reparse or full index rebuild.",
-      "validation": "SOURCE_FINAL_CHAIN_REVALIDATED_53b950ea;439_441_NATIVE_CANDIDATE_PASS;COMBINED_MAIN_492TESTS_479PASS_13EXPLICIT_SKIP;BUSINESS_PRODUCTION_NOT_RUN",
+      "validation": "MERGED_443_444_NATIVE_REGRESSION_PASS;FULL_513_TESTS_500PASS_13EXPLICIT_SKIP;BUSINESS_DEPLOYMENT_PRODUCTION_NOT_RUN",
       "validation_evidence": [
         "evidence/pr-434-acceptance.json",
         "evidence/pdf-repeat-threshold-native.json",
-        "evidence/pdf-memory-combined-main-native.json"
+        "evidence/pdf-memory-combined-main-native.json",
+        "evidence/pdf-lazy-stream-native.json",
+        "evidence/pr-443-acceptance.json",
+        "evidence/pdf-image-source-native.json",
+        "evidence/pr-444-acceptance.json"
       ],
       "local_pr": 434,
       "local_merge_sha": "3afc16a0dc6ecc133c0aa74ff1b8fd122d0fcc6c",
-      "revalidation_evidence_document": "116-confluence-and-feishu-accepted-checkpoint.md",
+      "revalidation_evidence_document": "126-accepted-parser-evaluation-and-release-checkpoint.md",
       "revalidation_changed_paths": [
         "docreader/parser/pdf_parser.py",
         "docreader/tests/test_pdf_router.py",
         "docreader/tests/test_source_locator_pdf.py"
       ],
-      "revalidation_after_439_441": "Read exact targeted unary pop-and-encode and metadata/redecode/close diffs, final source and native tests. Existing text/geometry/source locator and image threshold bodies retained; independent native image output/lifetime contracts pass. Combined main full native suite tracked separately. No repeated semantic completion count."
+      "revalidation_after_439_441": "Read exact targeted unary pop-and-encode and metadata/redecode/close diffs, final source and native tests. Existing text/geometry/source locator and image threshold bodies retained; independent native image output/lifetime contracts pass. Combined main full native suite tracked separately. No repeated semantic completion count.",
+      "revalidation_after_443_444": "Read actual 53b950ea..39468b10 protected request/facade/PDF/source/proto/test diff. Deferred scan rendering preserves source blocks, semantic max-chars, parser-defined row chunks and structured failures. Native lazy/meta-first, cancellation cleanup, old unary raw-image and embedded pixel/lifetime contracts pass; #444 exact per-image metadata adds no image output transformation or task count. Preserved numeric/geometry/threshold bodies and untouched Go wire consumer checked. No extra review count for these revalidations."
     },
     "b581f95217364241be4690db3e28d54c2895dc91": {
       "decision": "ALREADY_PRESENT",
-      "reviewed_local_sha": "53b950ea5f0d48a58e925c65af04e115fb1a065f",
+      "reviewed_local_sha": "39468b1033e0bc7daf9315b34b4f1a4c4ecac7d6",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "local_blobs": {
-        "docreader/parser/pdf_parser.py": "b47553ff835e14a985db501a22ea3abd22cb1e1d",
+        "docreader/parser/pdf_parser.py": "42431574f50c6b717063f1ed22b7e124fcc99bf7",
         "docreader/parser/source_locator.py": "d5a1b7ad4cafd2dbf37a371f071f82dc2c5b34db",
-        "docreader/tests/test_pdf_router.py": "ef30d93154451a8f268d416d6ec79cb11269c902",
+        "docreader/tests/test_pdf_router.py": "66c920dbd966edc6ebab4158595f4cabb88c798e",
         "docreader/tests/test_source_locator_pdf.py": "7c4f7a50446b3353dedd20efaa5f18d99a12277a"
       },
       "upstream_final_blobs": {
@@ -5338,13 +5413,17 @@
       "difference": "Accepted439 reuses final v0.9.1 raw page pop/encode helper in both unary scanned paths. Identical real3page native contracts fail two actual lifetime assertions on baseline and pass2x3 on candidate; decoded JPEG hashes/order and page/Markdown references preserved. Full474PASS13explicitSKIP;10CI SUCCESS3SKIP. Lazy streaming and embedded selection are distinct; not a constant-memory response claim.",
       "dependency_review": "Read both local render/encoding call sites, final helper and RenderedPageEncodingTest; preserve sorted page numbering, original source spans and all page outputs. This bounded unary memory improvement is separate from stream/proto4664 and candidate selection4715, which remain pending semantic review. Measure memory with actual scanning before claiming resource savings. No database migration or configuration schema change in this bounded upstream commit; no server/provider operation performed. Accepted434 source revalidation: actual79daa..3afc PDF delta adds Decimal import and ceiling only inside existing image repetition selector. Numeric cleanup, crop/glyph/router and raw scan encoding functions are unchanged in accepted main. Candidate435 adapts three already-reviewed numeric/geometry chains and has native evidence, but is not counted as merged or a new review. Baseline/candidate selector fixture and full native proof remain explicit. Accepted435 revalidation: adapted complete numeric/table-hint/filter-metadata/crop-corner/tight-X-loose-Y chain and read all actual source/test hunks. Post-filter layout exception refuses unsafe plain fallback explicitly; ordinary fallback remains. Native baseline9 assertions/subcases and ordinary control, candidate8x3PASS, related71PASS3skip and full471PASS13skip retain source/proto and image routing. Same accepted head also passes prior threshold5x3. No raw-rendered-JPEG release or streaming protocol was introduced; no claim of true table completeness or actual large-document cost/latency. No new review count for implementing these existing chains.",
       "risk": "Source review is not implementation acceptance. Candidate PRs require exact-head CI; business parsing/source permissions, deployment, memory/cost and production remain NOT_RUN. No blanket history reparse or full index rebuild.",
-      "validation": "SOURCE_FINAL_CHAIN_REVALIDATED_53b950ea;439_441_NATIVE_CANDIDATE_PASS;COMBINED_MAIN_492TESTS_479PASS_13EXPLICIT_SKIP;BUSINESS_PRODUCTION_NOT_RUN",
+      "validation": "MERGED_443_444_NATIVE_REGRESSION_PASS;FULL_513_TESTS_500PASS_13EXPLICIT_SKIP;BUSINESS_DEPLOYMENT_PRODUCTION_NOT_RUN",
       "validation_evidence": [
         "evidence/pdf-raw-image-lifetime-native.json",
         "evidence/pr-439-acceptance.json",
-        "evidence/pdf-memory-combined-main-native.json"
+        "evidence/pdf-memory-combined-main-native.json",
+        "evidence/pdf-lazy-stream-native.json",
+        "evidence/pr-443-acceptance.json",
+        "evidence/pdf-image-source-native.json",
+        "evidence/pr-444-acceptance.json"
       ],
-      "revalidation_evidence_document": "116-confluence-and-feishu-accepted-checkpoint.md",
+      "revalidation_evidence_document": "126-accepted-parser-evaluation-and-release-checkpoint.md",
       "revalidation_changed_paths": [
         "docreader/parser/pdf_parser.py",
         "docreader/tests/test_pdf_router.py",
@@ -5352,7 +5431,8 @@
       ],
       "revalidation_after_439_441": "Read exact targeted unary pop-and-encode and metadata/redecode/close diffs, final source and native tests. Existing text/geometry/source locator and image threshold bodies retained; independent native image output/lifetime contracts pass. Combined main full native suite tracked separately. No repeated semantic completion count.",
       "local_pr": 439,
-      "accepted_main_sha": "c68da90a4545d565362bcd213fb888e8bb3cb9d9"
+      "accepted_main_sha": "c68da90a4545d565362bcd213fb888e8bb3cb9d9",
+      "revalidation_after_443_444": "Read actual 53b950ea..39468b10 protected request/facade/PDF/source/proto/test diff. Deferred scan rendering preserves source blocks, semantic max-chars, parser-defined row chunks and structured failures. Native lazy/meta-first, cancellation cleanup, old unary raw-image and embedded pixel/lifetime contracts pass; #444 exact per-image metadata adds no image output transformation or task count. Preserved numeric/geometry/threshold bodies and untouched Go wire consumer checked. No extra review count for these revalidations."
     },
     "d93888dcd94c88698189c869ae0fc94e83ea74a7": {
       "decision": "BETTER_LOCAL",
@@ -5473,13 +5553,13 @@
     "14ca4824dd774c40208916cd51aad84ba24c1151": {
       "decision": "ALREADY_PRESENT",
       "upstream_pr": 4715,
-      "reviewed_local_sha": "53b950ea5f0d48a58e925c65af04e115fb1a065f",
+      "reviewed_local_sha": "39468b1033e0bc7daf9315b34b4f1a4c4ecac7d6",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "local_blobs": {
-        "docreader/parser/pdf_parser.py": "b47553ff835e14a985db501a22ea3abd22cb1e1d",
+        "docreader/parser/pdf_parser.py": "42431574f50c6b717063f1ed22b7e124fcc99bf7",
         "docreader/tests/test_pdf_embedded_images.py": "8694ada7b83b20d79a83441bff59df15542cea07",
         "docreader/tests/test_pdf_repeat_threshold.py": "47a8562ae21562695407d828593358c6d0f57aef",
-        "docreader/tests/test_pdf_router.py": "ef30d93154451a8f268d416d6ec79cb11269c902"
+        "docreader/tests/test_pdf_router.py": "66c920dbd966edc6ebab4158595f4cabb88c798e"
       },
       "upstream_final_blobs": {
         "docreader/parser/pdf_parser.py": "f5be3e5de891aca191e348131d6e4589636dab91",
@@ -5493,30 +5573,36 @@
       "difference": "Accepted441 reuses final metadata-only candidate selection and selected-image redecode/closure, preserving output references/order/SMask. Baseline4resource assertions fail with2positive controls; candidate6x3PASS0skip, full476PASS13explicitSKIP;10CI SUCCESS3SKIP. Selected figures decode twice; true enterprise CPU/RSS NOT_RUN.",
       "dependency_review": "Full patch, final source/tests/callers and same-path successors reviewed. Preserve accepted numeric/geometry/filtering and threshold adaptations; #4562 unary release independent; #4972 per-image kind is separate end-to-end dependency and not counted. No migration/config in either bounded chain. Local Go stream/source wire and row-aware/semantic-chunk forwarding examined.",
       "risk": "No true enterprise RSS/latency/image fidelity, test deployment or production acceptance; no test host/model operations. Selected figures decode twice. For4664 partial-delivery/cancel/malformed-frame and local protected wire behavior require adaptation; upstream tests not executed against absent local streaming implementation.",
-      "validation": "SOURCE_FINAL_CHAIN_REVALIDATED_53b950ea;439_441_NATIVE_CANDIDATE_PASS;COMBINED_MAIN_492TESTS_479PASS_13EXPLICIT_SKIP;BUSINESS_PRODUCTION_NOT_RUN",
+      "validation": "MERGED_443_444_NATIVE_REGRESSION_PASS;FULL_513_TESTS_500PASS_13EXPLICIT_SKIP;BUSINESS_DEPLOYMENT_PRODUCTION_NOT_RUN",
       "revalidation_after_439_441": "Read exact targeted unary pop-and-encode and metadata/redecode/close diffs, final source and native tests. Existing text/geometry/source locator and image threshold bodies retained; independent native image output/lifetime contracts pass. Combined main full native suite tracked separately. No repeated semantic completion count.",
       "local_pr": 441,
       "validation_evidence": [
         "evidence/pdf-embedded-image-lifetime-native.json",
         "evidence/pr-441-acceptance.json",
-        "evidence/pdf-memory-combined-main-native.json"
+        "evidence/pdf-memory-combined-main-native.json",
+        "evidence/pdf-lazy-stream-native.json",
+        "evidence/pr-443-acceptance.json",
+        "evidence/pdf-image-source-native.json",
+        "evidence/pr-444-acceptance.json"
       ],
-      "accepted_main_sha": "53b950ea5f0d48a58e925c65af04e115fb1a065f"
+      "accepted_main_sha": "53b950ea5f0d48a58e925c65af04e115fb1a065f",
+      "revalidation_evidence_document": "126-accepted-parser-evaluation-and-release-checkpoint.md",
+      "revalidation_after_443_444": "Read actual 53b950ea..39468b10 protected request/facade/PDF/source/proto/test diff. Deferred scan rendering preserves source blocks, semantic max-chars, parser-defined row chunks and structured failures. Native lazy/meta-first, cancellation cleanup, old unary raw-image and embedded pixel/lifetime contracts pass; #444 exact per-image metadata adds no image output transformation or task count. Preserved numeric/geometry/threshold bodies and untouched Go wire consumer checked. No extra review count for these revalidations."
     },
     "9688748b73ffc34f507cdb20aeaff4e4377aa37c": {
-      "decision": "PARTIAL",
+      "decision": "ALREADY_PRESENT",
       "upstream_pr": 4664,
-      "reviewed_local_sha": "53b950ea5f0d48a58e925c65af04e115fb1a065f",
+      "reviewed_local_sha": "39468b1033e0bc7daf9315b34b4f1a4c4ecac7d6",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "local_blobs": {
-        "docreader/main.py": "3d989c16b92581dc0768002ad41c4ed981f7adc3",
-        "docreader/parser/parser.py": "5b9a8d2dd32daad0ff2d67fa7e0620f29367e7e5",
+        "docreader/main.py": "3b58f6d5273236fa62233f489070a01f86ac7d59",
+        "docreader/parser/parser.py": "d92c7dc3583d153f66baf525a5958d82cd4e5e70",
         "docreader/parser/base_parser.py": "b868c1e747ca03034db6dc1bfa616c61ff649b63",
-        "docreader/parser/pdf_parser.py": "b47553ff835e14a985db501a22ea3abd22cb1e1d",
-        "docreader/proto/docreader.proto": "f877b28170f339549373a6152d52f4381dd2e59e",
+        "docreader/parser/pdf_parser.py": "42431574f50c6b717063f1ed22b7e124fcc99bf7",
+        "docreader/proto/docreader.proto": "d1d19ca25694798ac36808e8c91cfc16375d36f4",
         "docreader/tests/test_parser_defined_chunks.py": "0e889a7ea17b7a9740091050be35a55698f0be93",
-        "docreader/tests/test_parser_routing.py": "44d8faf9b233daec8576268ea790aa105ef3b385",
-        "docreader/tests/test_pdf_router.py": "ef30d93154451a8f268d416d6ec79cb11269c902",
+        "docreader/tests/test_parser_routing.py": "ad8b636aa61b38ab383519a79500207aa3dcb74c",
+        "docreader/tests/test_pdf_router.py": "66c920dbd966edc6ebab4158595f4cabb88c798e",
         "internal/infrastructure/docparser/grpc_parser.go": "1e47df6a06c4f36fee8aa56a9cc8a9c475ae5d26",
         "internal/infrastructure/docparser/source_transport_test.go": "652f5f80a664041a197935080f133ff9669ffc5d"
       },
@@ -5541,14 +5627,62 @@
         "docreader/tests/test_pdf_router.py"
       ],
       "evidence_document": "121-pdf-memory-final-chain-review.md",
-      "difference": "Local gRPC frame streaming exists but materializes all parser images before meta; final lazy parser result, source-temp cleanup,16-page renderer restart, bounded futures and cancellation cleanup are absent. Adapt rather than replace local semantic max chars/structured failure metadata/parsed chunks/segments/source wire. Go consumer still accumulates images, so server streaming alone is not end-to-end bounded memory.",
+      "difference": "Accepted443 adapts final lazy parser stream: metadata before scan renders,16-page renderer batches, bounded futures and owned cleanup including real gRPC client cancellation. Local semantic max-chars/protected row chunks/segments/source wire/structured errors retained. Go still accumulates images, so this is bounded server rendering, not constant-RSS end-to-end ingestion.",
       "dependency_review": "Full patch, final source/tests/callers and same-path successors reviewed. Preserve accepted numeric/geometry/filtering and threshold adaptations; #4562 unary release independent; #4972 per-image kind is separate end-to-end dependency and not counted. No migration/config in either bounded chain. Local Go stream/source wire and row-aware/semantic-chunk forwarding examined.",
-      "risk": "No true enterprise RSS/latency/image fidelity, test deployment or production acceptance; no test host/model operations. Selected figures decode twice. For4664 partial-delivery/cancel/malformed-frame and local protected wire behavior require adaptation; upstream tests not executed against absent local streaming implementation.",
-      "validation": "SOURCE_FINAL_CHAIN_REVALIDATED_53b950ea;439_441_NATIVE_CANDIDATE_PASS;COMBINED_MAIN_492TESTS_479PASS_13EXPLICIT_SKIP;BUSINESS_PRODUCTION_NOT_RUN",
+      "risk": "Cooperative native render cancellation can wait for in-flight PDFium work; no hard stuck-native deadline. Go image accumulation and actual large enterprise RSS/CPU/latency remain outside this change. Deployment and real business acceptance NOT_RUN.",
+      "validation": "MERGED_443_444_NATIVE_REGRESSION_PASS;FULL_513_TESTS_500PASS_13EXPLICIT_SKIP;BUSINESS_DEPLOYMENT_PRODUCTION_NOT_RUN",
       "revalidation_after_439_441": "Read exact targeted unary pop-and-encode and metadata/redecode/close diffs, final source and native tests. Existing text/geometry/source locator and image threshold bodies retained; independent native image output/lifetime contracts pass. Combined main full native suite tracked separately. No repeated semantic completion count.",
       "validation_evidence": [
-        "evidence/pdf-memory-combined-main-native.json"
-      ]
+        "evidence/pdf-memory-combined-main-native.json",
+        "evidence/pdf-lazy-stream-native.json",
+        "evidence/pr-443-acceptance.json",
+        "evidence/pdf-image-source-native.json",
+        "evidence/pr-444-acceptance.json"
+      ],
+      "revalidation_evidence_document": "126-accepted-parser-evaluation-and-release-checkpoint.md",
+      "revalidation_after_443_444": "Read actual 53b950ea..39468b10 protected request/facade/PDF/source/proto/test diff. Deferred scan rendering preserves source blocks, semantic max-chars, parser-defined row chunks and structured failures. Native lazy/meta-first, cancellation cleanup, old unary raw-image and embedded pixel/lifetime contracts pass; #444 exact per-image metadata adds no image output transformation or task count. Preserved numeric/geometry/threshold bodies and untouched Go wire consumer checked. No extra review count for these revalidations.",
+      "local_pr": 443,
+      "accepted_main_sha": "3feb8932d7c5c84b4737b7c7f6aadded1af546f2"
+    },
+    "2bc713be516a4d89348fa4a56d7c286fd72b5f06": {
+      "decision": "ALREADY_PRESENT",
+      "upstream_prs": [
+        4972
+      ],
+      "domain": "parser",
+      "reviewed_local_sha": "39468b1033e0bc7daf9315b34b4f1a4c4ecac7d6",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        ".github/workflows/upstream-v091-pdf-image-source.yml": "a0f6e749f311cd7874c677711362e14fce5331fe",
+        "docreader/parser/pdf_parser.py": "42431574f50c6b717063f1ed22b7e124fcc99bf7",
+        "docreader/tests/test_pdf_image_sources.py": "9cd8733c04757aba5844f4c089ca19222e34a395",
+        "docs/development/upstream-v091-integration/125-mixed-pdf-image-source-adaptation.md": "45c18e16d8a3899b9cfc222e247dad3b938f2c6d",
+        "internal/application/service/image_source_type_test.go": "4868de630d65373ce33f85e710d6a7a146d0514c",
+        "internal/application/service/knowledge_process.go": "31d67dc83229a18587362f705dbecce953e4be10",
+        "internal/application/service/image_multimodal.go": "07c43b2f68a9135fc5bc725213e22a84940dc730",
+        "internal/application/service/image_multimodal_prompt_test.go": "578af6623eca77964c74798fa20466da73036bfa",
+        "internal/types/knowledge.go": "ca1e419a2cbadb48b882eca0f2949a4917817109",
+        "docreader/main.py": "3b58f6d5273236fa62233f489070a01f86ac7d59",
+        "internal/infrastructure/docparser/grpc_parser.go": "1e47df6a06c4f36fee8aa56a9cc8a9c475ae5d26"
+      },
+      "reviewed_upstream_paths": [
+        "docreader/parser/pdf_parser.py",
+        "docreader/tests/test_pdf_image_sources.py",
+        "internal/application/service/image_source_type_test.go",
+        "internal/application/service/knowledge_process.go",
+        "internal/application/service/image_multimodal.go"
+      ],
+      "evidence_document": "126-accepted-parser-evaluation-and-release-checkpoint.md",
+      "difference": "Accepted444 adapts final #4972 metadata map and exact OriginalRef lookup to existing OCR/caption fan-out. Known-kind allowlist and old/malformed/missing/unknown-kind fallback preserve existing prompts/tasks/owner/source locators. Full upstream vector-index fixtures deliberately not copied: local OCR pipeline has no indexImageVector; image-vector indexing remains a separate unmet P1 dependency, not capability supplied by #4972.",
+      "dependency_review": "Read complete four-file upstream patch and final PDF/Go source/tests through v0.9.1, final image-vector method and current worker/enqueue/OCR prompt consumers. Metadata-key/test successor scan finds no later patch in scope. Native unary/stream compare JPEG hashes, Markdown, exact source blocks and mixed/native/forced/vector-clip identity. Existing governor/attempt/counter/policy and physical-call journal are reused unchanged. No DB migration, new config, model switch, permissions or historic rebuild.",
+      "risk": "Historical mixed PDFs without retained per-image metadata need authorized original inspection, not inference from document-wide flag. This does not implement multimodal vector adapters, image-vector fields/dimensions or real enterprise image retrieval. Generated PDF and fake model fixtures are not business quality/cost evidence.",
+      "validation": "MERGED_444_24CI_SUCCESS_3SKIP;NATIVE_PYTHON_12PASS_GO_RACE_48PASS_ZERO_SKIP;FULL_500PASS_13SKIP;BUSINESS_PRODUCTION_NOT_RUN",
+      "validation_evidence": [
+        "evidence/pdf-image-source-native.json",
+        "evidence/pr-444-acceptance.json"
+      ],
+      "local_pr": 444,
+      "accepted_main_sha": "39468b1033e0bc7daf9315b34b4f1a4c4ecac7d6"
     }
   }
 }

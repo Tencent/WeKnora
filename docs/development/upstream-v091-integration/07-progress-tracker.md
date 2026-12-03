@@ -1,5 +1,11 @@
 # 专项进度与交付台账
 
+## Current accepted checkpoint39468b10
+
+#438-#444 are MERGED with applicable exact-head CI successful. Evaluation cancel settlement and readable item analysis, bounded PDF streaming and mixed-image source identity are accepted code. Audit150REVIEWED/0STALE; original queue706 pending; revalidations add zero counts. Stable9639 native and allthree runtime image materials are independently verified and exclude443/444. Actual existing IO-pressure guard blocks deployment; test/live business/production remain NOT_RUN, not CI PASS. [Full five-layer status, exact commits, test failures/skips, source evidence and remaining work](126-accepted-parser-evaluation-and-release-checkpoint.md).
+
+The sections below are historical snapshots at their stated source revisions.
+
 ## Accepted438/439/441 and active evaluation work
 
 Frozen main53b950ea:43812SUCCESS/3SKIP,43910SUCCESS/3SKIP,44110SUCCESS/3SKIP. Combined PDF479PASS/13explicitSKIP. Matrix149REVIEWED/0STALE, original707pending; exactly2new reviews,7revalidations add zero. Candidate440 native PG/race PASS, full CI pending;442 corrected style/full local1887PASS1knownSKIP, corrected CI pending. All test deployment/live business/production NOT_RUN; Harness remains waived. Full commits, five delivery layers, evidence, remaining work and server boundary: [123](123-memory-and-evaluation-development-checkpoint.md).

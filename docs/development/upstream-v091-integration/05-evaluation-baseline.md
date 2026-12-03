@@ -1,5 +1,11 @@
 # 企业知识质量评测基线
 
+## Current accepted checkpoint39468b10
+
+#438-#444 are MERGED with applicable exact-head CI successful. Evaluation cancel settlement and readable item analysis, bounded PDF streaming and mixed-image source identity are accepted code. Audit150REVIEWED/0STALE; original queue706 pending; revalidations add zero counts. Stable9639 native and allthree runtime image materials are independently verified and exclude443/444. Actual existing IO-pressure guard blocks deployment; test/live business/production remain NOT_RUN, not CI PASS. [Full five-layer status, exact commits, test failures/skips, source evidence and remaining work](126-accepted-parser-evaluation-and-release-checkpoint.md).
+
+The sections below are historical snapshots at their stated source revisions.
+
 ## Actual contract evidence and business boundary
 
 Combined main53b PDF492 tests:479PASS/13explicitSKIP. Candidate440 required real PostgreSQL+SQLite store race48allPASS and evaluator/API race354allPASS, zero skips. Candidate442 local40 targeted/type/initial bundle and corrected full frontend1887PASS/1knownSKIP; initial style/missing-shell failures retained. These are software contracts, not enterprise query A/B or cost results; actual business300/A-B remains NOT_RUN. Full commits, five delivery layers, evidence, remaining work and server boundary: [123](123-memory-and-evaluation-development-checkpoint.md).

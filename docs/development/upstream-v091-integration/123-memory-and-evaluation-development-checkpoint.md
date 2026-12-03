@@ -1,5 +1,7 @@
 # Accepted PDF memory and continuing evaluation delivery
 
+Historical53b snapshot;440/442/443/444 have since merged. Current source, evidence and status: [126](126-accepted-parser-evaluation-and-release-checkpoint.md).
+
 Frozen accepted main: `53b950ea5f0d48a58e925c65af04e115fb1a065f`.
 This checkpoint distinguishes accepted code/CI from deployment and business
 effects. It does not complete the upstream project.

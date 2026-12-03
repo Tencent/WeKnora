@@ -1,5 +1,11 @@
 # 企业兼容性验收约束
 
+## Current accepted checkpoint39468b10
+
+#438-#444 are MERGED with applicable exact-head CI successful. Evaluation cancel settlement and readable item analysis, bounded PDF streaming and mixed-image source identity are accepted code. Audit150REVIEWED/0STALE; original queue706 pending; revalidations add zero counts. Stable9639 native and allthree runtime image materials are independently verified and exclude443/444. Actual existing IO-pressure guard blocks deployment; test/live business/production remain NOT_RUN, not CI PASS. [Full five-layer status, exact commits, test failures/skips, source evidence and remaining work](126-accepted-parser-evaluation-and-release-checkpoint.md).
+
+The sections below are historical snapshots at their stated source revisions.
+
 ## Memory and evaluation compatibility checkpoint
 
 Accepted439/441 retain parser routing, source geometry, SMask, image references/order and thresholds; they replace no Office/IRM, row-aware/chunk/source wire, personal MCP/auth/SSO or Wiki/model-journal path. Candidate440 retains invocation identities;442 reads existing authorized props without new requests or HTML rendering. Native regressions are not live enterprise permission acceptance. Full commits, five delivery layers, evidence, remaining work and server boundary: [123](123-memory-and-evaluation-development-checkpoint.md).

@@ -1,5 +1,11 @@
 # 发布与回滚
 
+## Current accepted checkpoint39468b10
+
+#438-#444 are MERGED with applicable exact-head CI successful. Evaluation cancel settlement and readable item analysis, bounded PDF streaming and mixed-image source identity are accepted code. Audit150REVIEWED/0STALE; original queue706 pending; revalidations add zero counts. Stable9639 native and allthree runtime image materials are independently verified and exclude443/444. Actual existing IO-pressure guard blocks deployment; test/live business/production remain NOT_RUN, not CI PASS. [Full five-layer status, exact commits, test failures/skips, source evidence and remaining work](126-accepted-parser-evaluation-and-release-checkpoint.md).
+
+The sections below are historical snapshots at their stated source revisions.
+
 ## No deployment; preserve source identity
 
 Accepted main53b950ea is newer than verified2d7c67e8 runtime archives. Existing earlier materials remain valid at their recorded source and exclude435/438/439/441 and current440/442. No relabeling, mixed-source deployment or test-host load. Last bounded historical observation20:17UTC did not prove recovery completion or grant admission. Freeze/build one candidate only after applicable CI; genuine deployment/business/production remain NOT_RUN. Full commits, five delivery layers, evidence, remaining work and server boundary: [123](123-memory-and-evaluation-development-checkpoint.md).
