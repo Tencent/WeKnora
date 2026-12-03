@@ -1,0 +1,64 @@
+{
+  "baseline_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+  "upstream_final": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+  "upstream_commits": [
+    "f5b055319377",
+    "b9c8e86ebc9a",
+    "8b7c9d84dc94"
+  ],
+  "baseline": {
+    "result": "FAIL",
+    "actual_named_behavior_failures": [
+      "TestChatPreservesRefusal",
+      "TestChatStreamPreservesRefusal",
+      "TestChatIncompleteWithToolCallIsLength",
+      "TestChatStreamIncompleteWithToolCallIsLength",
+      "TestChatStreamTerminalToolCalls",
+      "TestChatStreamRejectsMalformedTerminalToolCall"
+    ],
+    "log_sha256": "2ca72a105ac32ef6c5e6607c8c8311a3f07a79953b9d4ef42a88f5c051169b0c"
+  },
+  "candidate": {
+    "result": "PASS",
+    "race": true,
+    "repetitions": 3,
+    "complete_package_top_level_tests": 20,
+    "names": [
+      "TestBuildRequestBodyGolden",
+      "TestBuildRequestBodyImagesAndAuto",
+      "TestBuildRequestBodyNonReasoningStream",
+      "TestBuildRequestBodyOffWithoutMapping",
+      "TestChatDecodesResponse",
+      "TestChatIncompleteAndError",
+      "TestChatIncompleteWithToolCallIsLength",
+      "TestChatMalformedOutputItemIsAnError",
+      "TestChatPreservesRefusal",
+      "TestChatStreamAssemblesToolCall",
+      "TestChatStreamCorrelatesToolCallsWithoutItemIDs",
+      "TestChatStreamEOFBeforeCompletedIsIncomplete",
+      "TestChatStreamFailedEvent",
+      "TestChatStreamIncompleteWithToolCallIsLength",
+      "TestChatStreamMalformedOutputItemFailsTheStream",
+      "TestChatStreamPreservesRefusal",
+      "TestChatStreamRejectsMalformedTerminalToolCall",
+      "TestChatStreamTerminalToolCalls",
+      "TestChatStreamUndecodableEventFailsTheStream",
+      "TestOffLevelMapsToNone"
+    ],
+    "log_sha256": "cd25839f0f29a6c048a815cd4f8775068fc137a369ceed95bd611823d8b9fe66"
+  },
+  "source_files_sha256": {
+    "internal/models/api/openairesponses/client.go": "940aceab1e8bcf045668851ec7f029ff944a5cc53f58ef9d1ee9331c706af1f0",
+    "internal/models/api/openairesponses/refusal_test.go": "2f76677233f1389e9de94da1c5e7a068e5436ef03a658d726b2a13b841a9d8ad",
+    "internal/models/api/openairesponses/terminal_tool_calls_test.go": "5a71e244a3a6fa778aa4fa79f80a98a976f3e10598bdca2cfaae12300e57edcd",
+    "internal/models/api/openairesponses/incomplete_tool_calls_test.go": "9bcca1ee75d61868324685e310f16d0c5c4a153e27d587f543a7eace9bcdfdbd"
+  },
+  "baseline_and_candidate_behavior_assertions": "IDENTICAL; refusal and terminal tests verified identical to final upstream after newline normalization",
+  "platform": "Windows amd64; native Go 1.26.11; CGO_ENABLED=1; CGO_LDFLAGS=-lssp; GOMAXPROCS=2",
+  "provider_calls": "LOCAL_HTTP_SSE_FIXTURES_ONLY_NO_PAID_VENDOR_CALLS",
+  "cloud_ci": "NOT_RUN_PENDING_WORKFLOW",
+  "business_ab": "NOT_RUN",
+  "model_cost_change": "NOT_RUN",
+  "test_deployment": "NOT_RUN",
+  "production_deployment": "NOT_RUN"
+}
