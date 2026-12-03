@@ -44,7 +44,12 @@ func TestEvaluationRunsCancelWinsBeforeSettlement(t *testing.T) {
 					require.NoError(t, s.Finish(ctx, 1, run.ID, run.Owner, true))
 					stored, err := s.Get(ctx, 1, run.ID)
 					require.NoError(t, err)
-					require.Equal(t, "canceled", stored.State, "successful last response must not overwrite committed cancellation")
+					require.Equal(
+						t,
+						"canceled",
+						stored.State,
+						"successful last response must not overwrite committed cancellation",
+					)
 					require.Equal(t, "cancel", stored.Control)
 					require.Equal(t, "canceled", stored.ErrorCode)
 					require.Equal(t, 1, stored.Finished)
