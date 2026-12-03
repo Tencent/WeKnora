@@ -20286,59 +20286,6 @@ paths:
       summary: 列出知识库图片资产（body 版）
       tags:
       - knowledge
-  /knowledge-bases/{id}/impact-reports:
-    get:
-      description: 列出本知识库已持久化的回归影响报告（增量或全量），最新在前。
-      parameters:
-      - description: 知识库ID
-        in: path
-        name: id
-        required: true
-        type: string
-      - description: 返回条数（默认 20，最大 100）
-        in: query
-        name: limit
-        type: integer
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/internal_handler.DataResponse'
-      security:
-      - Bearer: []
-      - ApiKeyAuth: []
-      summary: 回归清单列表
-      tags:
-      - 知识管理
-  /knowledge-bases/{id}/impact-reports/{report_id}:
-    get:
-      description: 按报告 ID 读取一份回归影响报告，含差异、命中规则、功能点、测试点与证据位置。
-      parameters:
-      - description: 知识库ID
-        in: path
-        name: id
-        required: true
-        type: string
-      - description: 报告ID
-        in: path
-        name: report_id
-        required: true
-        type: integer
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/internal_handler.DataResponse'
-      security:
-      - Bearer: []
-      - ApiKeyAuth: []
-      summary: 回归清单详情
-      tags:
-      - 知识管理
   /knowledge-bases/{id}/knowledge:
     delete:
       consumes:
@@ -20504,47 +20451,6 @@ paths:
         risk: read
       x-agent-hint: Use parse_status=failed to find documents that failed to parse;
         meta.total counts every match.
-  /knowledge-bases/{id}/knowledge/{knowledge_id}/impact-analysis:
-    post:
-      description: |-
-        读取知识库中一份已上传的 Excel（PRD 含「回归引用」页签则更新规则；配置表则按业务 ID 增量比较并只写差异行），
-        生成绑定版本对的持久化回归清单。mode=full 时以空基线全量重建，用于与增量路径对照。
-      parameters:
-      - description: 知识库ID
-        in: path
-        name: id
-        required: true
-        type: string
-      - description: 文档ID
-        in: path
-        name: knowledge_id
-        required: true
-        type: string
-      - description: incremental（默认）或 full
-        in: query
-        name: mode
-        type: string
-      - description: 只分析指定配置页签
-        in: query
-        name: sheet
-        type: string
-      - description: 参与比较的最后一列（A 起）；缺省按表头宽度
-        in: query
-        name: last_column
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/internal_handler.DataResponse'
-      security:
-      - Bearer: []
-      - ApiKeyAuth: []
-      summary: 对已上传文档执行回归影响分析
-      tags:
-      - 知识管理
   /knowledge-bases/{id}/knowledge/batch-download:
     post:
       consumes:
