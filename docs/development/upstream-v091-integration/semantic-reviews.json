@@ -5145,12 +5145,12 @@
     },
     "735eeb1f2db4a9fe7fec34aa0a961cbcc8da9f71": {
       "decision": "ALREADY_PRESENT",
-      "reviewed_local_sha": "0179a3ccfef7fb9df6082db83a2005ccecfd039f",
+      "reviewed_local_sha": "53b950ea5f0d48a58e925c65af04e115fb1a065f",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "local_blobs": {
-        "docreader/parser/pdf_parser.py": "640a8df15e6bb26c6713c0a92ada75bd7c9ebdb6",
+        "docreader/parser/pdf_parser.py": "b47553ff835e14a985db501a22ea3abd22cb1e1d",
         "docreader/parser/source_locator.py": "d5a1b7ad4cafd2dbf37a371f071f82dc2c5b34db",
-        "docreader/tests/test_pdf_router.py": "6a7806d5b15ccaf53516db64b7a76a1b69f891e4",
+        "docreader/tests/test_pdf_router.py": "ef30d93154451a8f268d416d6ec79cb11269c902",
         "docreader/tests/test_source_locator_pdf.py": "7c4f7a50446b3353dedd20efaa5f18d99a12277a",
         "docreader/tests/test_pdf_numeric_fidelity_contract.py": "52616035cb68a77420a822a798c9d9842fb3e5b9",
         ".github/workflows/upstream-v091-pdf-numeric-fidelity.yml": "fe10ecf2d4b57879f1f7776d75e43391147b0f40"
@@ -5168,10 +5168,11 @@
       "difference": "Accepted435 adapts final #3228/#5222/#5149 source and native tests: numeric body/table identity/kerning and source-safe plain-vs-layout choice, normalized reversed crop coordinates, tight horizontal and loose vertical glyph geometry. Additional post-filter exception explicitly refuses unsafe plain fallback. Same contracts baseline9 assertion/subcaseFAIL with ordinary controlPASS -> native24PASS; related71PASS3knownSKIP, full471PASS13SKIP and final9SUCCESS3SKIP. Enterprise per-value/source/permission/business acceptance NOT_RUN.",
       "dependency_review": "Reviewed complete initial407-line source/249-line test delta and final successor crop5222/height5149 functions. Preserve current locator/protobuf offsets and prohibit a fallback restoring intentionally hidden/off-page text. Do not copy numeric comparison alone or replace the whole parser with the unrelated streaming architecture. Actual hidden/off-page and numeric PDF routing tests are required. No database migration or configuration schema change in this bounded upstream commit; no server/provider operation performed. Accepted434 source revalidation: actual79daa..3afc PDF delta adds Decimal import and ceiling only inside existing image repetition selector. Numeric cleanup, crop/glyph/router and raw scan encoding functions are unchanged in accepted main. Candidate435 adapts three already-reviewed numeric/geometry chains and has native evidence, but is not counted as merged or a new review. Baseline/candidate selector fixture and full native proof remain explicit. Accepted435 revalidation: adapted complete numeric/table-hint/filter-metadata/crop-corner/tight-X-loose-Y chain and read all actual source/test hunks. Post-filter layout exception refuses unsafe plain fallback explicitly; ordinary fallback remains. Native baseline9 assertions/subcases and ordinary control, candidate8x3PASS, related71PASS3skip and full471PASS13skip retain source/proto and image routing. Same accepted head also passes prior threshold5x3. No raw-rendered-JPEG release or streaming protocol was introduced; no claim of true table completeness or actual large-document cost/latency. No new review count for implementing these existing chains.",
       "risk": "Source review is not implementation acceptance. Candidate PRs require exact-head CI; business parsing/source permissions, deployment, memory/cost and production remain NOT_RUN. No blanket history reparse or full index rebuild.",
-      "validation": "MERGED_NATIVE_PDF_BEFORE_AFTER_AND_FULL_CI_PASS;EXPLICIT_FIXTURE_SKIPS;REAL_BUSINESS_DEPLOYMENT_PRODUCTION_NOT_RUN",
+      "validation": "SOURCE_FINAL_CHAIN_REVALIDATED_53b950ea;439_441_NATIVE_CANDIDATE_PASS;COMBINED_MAIN_492TESTS_479PASS_13EXPLICIT_SKIP;BUSINESS_PRODUCTION_NOT_RUN",
       "validation_evidence": [
         "evidence/pr-435-acceptance.json",
-        "evidence/pdf-numeric-geometry-native.json"
+        "evidence/pdf-numeric-geometry-native.json",
+        "evidence/pdf-memory-combined-main-native.json"
       ],
       "local_pr": 435,
       "revalidation_evidence_document": "116-confluence-and-feishu-accepted-checkpoint.md",
@@ -5180,16 +5181,17 @@
         "docreader/tests/test_pdf_router.py",
         "docreader/tests/test_source_locator_pdf.py"
       ],
-      "local_merge_sha": "0179a3ccfef7fb9df6082db83a2005ccecfd039f"
+      "local_merge_sha": "0179a3ccfef7fb9df6082db83a2005ccecfd039f",
+      "revalidation_after_439_441": "Read exact targeted unary pop-and-encode and metadata/redecode/close diffs, final source and native tests. Existing text/geometry/source locator and image threshold bodies retained; independent native image output/lifetime contracts pass. Combined main full native suite tracked separately. No repeated semantic completion count."
     },
     "755669619637c2c2912320b12dff67ce0fa2a2a4": {
       "decision": "ALREADY_PRESENT",
-      "reviewed_local_sha": "0179a3ccfef7fb9df6082db83a2005ccecfd039f",
+      "reviewed_local_sha": "53b950ea5f0d48a58e925c65af04e115fb1a065f",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "local_blobs": {
-        "docreader/parser/pdf_parser.py": "640a8df15e6bb26c6713c0a92ada75bd7c9ebdb6",
+        "docreader/parser/pdf_parser.py": "b47553ff835e14a985db501a22ea3abd22cb1e1d",
         "docreader/parser/source_locator.py": "d5a1b7ad4cafd2dbf37a371f071f82dc2c5b34db",
-        "docreader/tests/test_pdf_router.py": "6a7806d5b15ccaf53516db64b7a76a1b69f891e4",
+        "docreader/tests/test_pdf_router.py": "ef30d93154451a8f268d416d6ec79cb11269c902",
         "docreader/tests/test_source_locator_pdf.py": "7c4f7a50446b3353dedd20efaa5f18d99a12277a",
         "docreader/tests/test_pdf_numeric_fidelity_contract.py": "52616035cb68a77420a822a798c9d9842fb3e5b9",
         ".github/workflows/upstream-v091-pdf-numeric-fidelity.yml": "fe10ecf2d4b57879f1f7776d75e43391147b0f40"
@@ -5207,10 +5209,11 @@
       "difference": "Accepted435 adapts final #3228/#5222/#5149 source and native tests: numeric body/table identity/kerning and source-safe plain-vs-layout choice, normalized reversed crop coordinates, tight horizontal and loose vertical glyph geometry. Additional post-filter exception explicitly refuses unsafe plain fallback. Same contracts baseline9 assertion/subcaseFAIL with ordinary controlPASS -> native24PASS; related71PASS3knownSKIP, full471PASS13SKIP and final9SUCCESS3SKIP. Enterprise per-value/source/permission/business acceptance NOT_RUN.",
       "dependency_review": "Read reversed crop/rotation native fixtures and source_blocks_to_proto boundary. Final assertion also requires off-crop text stay excluded from document content, so numeric/filtered-text router3228 must be adapted and tested together with existing source locator geometry. No database migration or configuration schema change in this bounded upstream commit; no server/provider operation performed. Accepted434 source revalidation: actual79daa..3afc PDF delta adds Decimal import and ceiling only inside existing image repetition selector. Numeric cleanup, crop/glyph/router and raw scan encoding functions are unchanged in accepted main. Candidate435 adapts three already-reviewed numeric/geometry chains and has native evidence, but is not counted as merged or a new review. Baseline/candidate selector fixture and full native proof remain explicit. Accepted435 revalidation: adapted complete numeric/table-hint/filter-metadata/crop-corner/tight-X-loose-Y chain and read all actual source/test hunks. Post-filter layout exception refuses unsafe plain fallback explicitly; ordinary fallback remains. Native baseline9 assertions/subcases and ordinary control, candidate8x3PASS, related71PASS3skip and full471PASS13skip retain source/proto and image routing. Same accepted head also passes prior threshold5x3. No raw-rendered-JPEG release or streaming protocol was introduced; no claim of true table completeness or actual large-document cost/latency. No new review count for implementing these existing chains.",
       "risk": "Source review is not implementation acceptance. Candidate PRs require exact-head CI; business parsing/source permissions, deployment, memory/cost and production remain NOT_RUN. No blanket history reparse or full index rebuild.",
-      "validation": "MERGED_NATIVE_PDF_BEFORE_AFTER_AND_FULL_CI_PASS;EXPLICIT_FIXTURE_SKIPS;REAL_BUSINESS_DEPLOYMENT_PRODUCTION_NOT_RUN",
+      "validation": "SOURCE_FINAL_CHAIN_REVALIDATED_53b950ea;439_441_NATIVE_CANDIDATE_PASS;COMBINED_MAIN_492TESTS_479PASS_13EXPLICIT_SKIP;BUSINESS_PRODUCTION_NOT_RUN",
       "validation_evidence": [
         "evidence/pr-435-acceptance.json",
-        "evidence/pdf-numeric-geometry-native.json"
+        "evidence/pdf-numeric-geometry-native.json",
+        "evidence/pdf-memory-combined-main-native.json"
       ],
       "local_pr": 435,
       "revalidation_evidence_document": "116-confluence-and-feishu-accepted-checkpoint.md",
@@ -5219,16 +5222,17 @@
         "docreader/tests/test_pdf_router.py",
         "docreader/tests/test_source_locator_pdf.py"
       ],
-      "local_merge_sha": "0179a3ccfef7fb9df6082db83a2005ccecfd039f"
+      "local_merge_sha": "0179a3ccfef7fb9df6082db83a2005ccecfd039f",
+      "revalidation_after_439_441": "Read exact targeted unary pop-and-encode and metadata/redecode/close diffs, final source and native tests. Existing text/geometry/source locator and image threshold bodies retained; independent native image output/lifetime contracts pass. Combined main full native suite tracked separately. No repeated semantic completion count."
     },
     "f124adc54742be8106348a7b12640aaff1f2b8c1": {
       "decision": "ALREADY_PRESENT",
-      "reviewed_local_sha": "0179a3ccfef7fb9df6082db83a2005ccecfd039f",
+      "reviewed_local_sha": "53b950ea5f0d48a58e925c65af04e115fb1a065f",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "local_blobs": {
-        "docreader/parser/pdf_parser.py": "640a8df15e6bb26c6713c0a92ada75bd7c9ebdb6",
+        "docreader/parser/pdf_parser.py": "b47553ff835e14a985db501a22ea3abd22cb1e1d",
         "docreader/parser/source_locator.py": "d5a1b7ad4cafd2dbf37a371f071f82dc2c5b34db",
-        "docreader/tests/test_pdf_router.py": "6a7806d5b15ccaf53516db64b7a76a1b69f891e4",
+        "docreader/tests/test_pdf_router.py": "ef30d93154451a8f268d416d6ec79cb11269c902",
         "docreader/tests/test_source_locator_pdf.py": "7c4f7a50446b3353dedd20efaa5f18d99a12277a",
         "docreader/tests/test_pdf_numeric_fidelity_contract.py": "52616035cb68a77420a822a798c9d9842fb3e5b9",
         ".github/workflows/upstream-v091-pdf-numeric-fidelity.yml": "fe10ecf2d4b57879f1f7776d75e43391147b0f40"
@@ -5246,10 +5250,11 @@
       "difference": "Accepted435 adapts final #3228/#5222/#5149 source and native tests: numeric body/table identity/kerning and source-safe plain-vs-layout choice, normalized reversed crop coordinates, tight horizontal and loose vertical glyph geometry. Additional post-filter exception explicitly refuses unsafe plain fallback. Same contracts baseline9 assertion/subcaseFAIL with ordinary controlPASS -> native24PASS; related71PASS3knownSKIP, full471PASS13SKIP and final9SUCCESS3SKIP. Enterprise per-value/source/permission/business acceptance NOT_RUN.",
       "dependency_review": "Read _page_chars/_page_line_boxes/_extract_layout_text call chains, actual PDF fixtures and final cropped-bound successor. Preserve older fake/PDFium TypeError fallback and locator offsets. Do not simply make all boxes loose horizontally; native spaced-word and mixed-height controls are required. No database migration or configuration schema change in this bounded upstream commit; no server/provider operation performed. Accepted434 source revalidation: actual79daa..3afc PDF delta adds Decimal import and ceiling only inside existing image repetition selector. Numeric cleanup, crop/glyph/router and raw scan encoding functions are unchanged in accepted main. Candidate435 adapts three already-reviewed numeric/geometry chains and has native evidence, but is not counted as merged or a new review. Baseline/candidate selector fixture and full native proof remain explicit. Accepted435 revalidation: adapted complete numeric/table-hint/filter-metadata/crop-corner/tight-X-loose-Y chain and read all actual source/test hunks. Post-filter layout exception refuses unsafe plain fallback explicitly; ordinary fallback remains. Native baseline9 assertions/subcases and ordinary control, candidate8x3PASS, related71PASS3skip and full471PASS13skip retain source/proto and image routing. Same accepted head also passes prior threshold5x3. No raw-rendered-JPEG release or streaming protocol was introduced; no claim of true table completeness or actual large-document cost/latency. No new review count for implementing these existing chains.",
       "risk": "Source review is not implementation acceptance. Candidate PRs require exact-head CI; business parsing/source permissions, deployment, memory/cost and production remain NOT_RUN. No blanket history reparse or full index rebuild.",
-      "validation": "MERGED_NATIVE_PDF_BEFORE_AFTER_AND_FULL_CI_PASS;EXPLICIT_FIXTURE_SKIPS;REAL_BUSINESS_DEPLOYMENT_PRODUCTION_NOT_RUN",
+      "validation": "SOURCE_FINAL_CHAIN_REVALIDATED_53b950ea;439_441_NATIVE_CANDIDATE_PASS;COMBINED_MAIN_492TESTS_479PASS_13EXPLICIT_SKIP;BUSINESS_PRODUCTION_NOT_RUN",
       "validation_evidence": [
         "evidence/pr-435-acceptance.json",
-        "evidence/pdf-numeric-geometry-native.json"
+        "evidence/pdf-numeric-geometry-native.json",
+        "evidence/pdf-memory-combined-main-native.json"
       ],
       "local_pr": 435,
       "revalidation_evidence_document": "116-confluence-and-feishu-accepted-checkpoint.md",
@@ -5258,18 +5263,19 @@
         "docreader/tests/test_pdf_router.py",
         "docreader/tests/test_source_locator_pdf.py"
       ],
-      "local_merge_sha": "0179a3ccfef7fb9df6082db83a2005ccecfd039f"
+      "local_merge_sha": "0179a3ccfef7fb9df6082db83a2005ccecfd039f",
+      "revalidation_after_439_441": "Read exact targeted unary pop-and-encode and metadata/redecode/close diffs, final source and native tests. Existing text/geometry/source locator and image threshold bodies retained; independent native image output/lifetime contracts pass. Combined main full native suite tracked separately. No repeated semantic completion count."
     },
     "3a42b5a0ac654c3f2fbe18452bd08abf4f88b037": {
       "decision": "ALREADY_PRESENT",
-      "reviewed_local_sha": "0179a3ccfef7fb9df6082db83a2005ccecfd039f",
+      "reviewed_local_sha": "53b950ea5f0d48a58e925c65af04e115fb1a065f",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "local_blobs": {
-        "docreader/parser/pdf_parser.py": "640a8df15e6bb26c6713c0a92ada75bd7c9ebdb6",
+        "docreader/parser/pdf_parser.py": "b47553ff835e14a985db501a22ea3abd22cb1e1d",
         "docreader/parser/source_locator.py": "d5a1b7ad4cafd2dbf37a371f071f82dc2c5b34db",
-        "docreader/tests/test_pdf_router.py": "6a7806d5b15ccaf53516db64b7a76a1b69f891e4",
+        "docreader/tests/test_pdf_router.py": "ef30d93154451a8f268d416d6ec79cb11269c902",
         "docreader/tests/test_source_locator_pdf.py": "7c4f7a50446b3353dedd20efaa5f18d99a12277a",
-        "docreader/tests/test_pdf_embedded_images.py": "d435a9c7fcd6a78303bbb99b91bb47dd466bc2a3",
+        "docreader/tests/test_pdf_embedded_images.py": "8694ada7b83b20d79a83441bff59df15542cea07",
         "docreader/tests/test_pdf_repeat_threshold.py": "47a8562ae21562695407d828593358c6d0f57aef"
       },
       "upstream_final_blobs": {
@@ -5285,10 +5291,11 @@
       "difference": "Accepted434 implements final minimum-share Decimal ceiling. Existing minimum two distinct pages, dimension/area/cap/dedup and scanned/blank denominators stay intact. Same baseline4 actual assertions fail; unchanged native5testsx3PASS, full441PASS13knownSKIP and final8SUCCESS3SKIP. No live reparse or business improvement claimed.",
       "dependency_review": "Read final selector and actual five-page generator, scanned/blank denominators, duplicate and decimal tests; local selector signature and surrounding extraction agree. No dependency on upstream streamed-proto transport. Existing locked native DocReader workflow must prove baseline assertions and candidate real PDF behavior. No database migration or configuration schema change in this bounded upstream commit; no server/provider operation performed. Accepted434 source revalidation: actual79daa..3afc PDF delta adds Decimal import and ceiling only inside existing image repetition selector. Numeric cleanup, crop/glyph/router and raw scan encoding functions are unchanged in accepted main. Candidate435 adapts three already-reviewed numeric/geometry chains and has native evidence, but is not counted as merged or a new review. Baseline/candidate selector fixture and full native proof remain explicit. Accepted435 revalidation: adapted complete numeric/table-hint/filter-metadata/crop-corner/tight-X-loose-Y chain and read all actual source/test hunks. Post-filter layout exception refuses unsafe plain fallback explicitly; ordinary fallback remains. Native baseline9 assertions/subcases and ordinary control, candidate8x3PASS, related71PASS3skip and full471PASS13skip retain source/proto and image routing. Same accepted head also passes prior threshold5x3. No raw-rendered-JPEG release or streaming protocol was introduced; no claim of true table completeness or actual large-document cost/latency. No new review count for implementing these existing chains.",
       "risk": "Source review is not implementation acceptance. Candidate PRs require exact-head CI; business parsing/source permissions, deployment, memory/cost and production remain NOT_RUN. No blanket history reparse or full index rebuild.",
-      "validation": "MERGED_NATIVE_BEFORE_AFTER_AND_FULL_CI_PASS;FULL_DOCREADER_13_EXPLICIT_SKIPS;BUSINESS_DEPLOYMENT_PRODUCTION_NOT_RUN",
+      "validation": "SOURCE_FINAL_CHAIN_REVALIDATED_53b950ea;439_441_NATIVE_CANDIDATE_PASS;COMBINED_MAIN_492TESTS_479PASS_13EXPLICIT_SKIP;BUSINESS_PRODUCTION_NOT_RUN",
       "validation_evidence": [
         "evidence/pr-434-acceptance.json",
-        "evidence/pdf-repeat-threshold-native.json"
+        "evidence/pdf-repeat-threshold-native.json",
+        "evidence/pdf-memory-combined-main-native.json"
       ],
       "local_pr": 434,
       "local_merge_sha": "3afc16a0dc6ecc133c0aa74ff1b8fd122d0fcc6c",
@@ -5297,16 +5304,17 @@
         "docreader/parser/pdf_parser.py",
         "docreader/tests/test_pdf_router.py",
         "docreader/tests/test_source_locator_pdf.py"
-      ]
+      ],
+      "revalidation_after_439_441": "Read exact targeted unary pop-and-encode and metadata/redecode/close diffs, final source and native tests. Existing text/geometry/source locator and image threshold bodies retained; independent native image output/lifetime contracts pass. Combined main full native suite tracked separately. No repeated semantic completion count."
     },
     "b581f95217364241be4690db3e28d54c2895dc91": {
-      "decision": "MERGE",
-      "reviewed_local_sha": "0179a3ccfef7fb9df6082db83a2005ccecfd039f",
+      "decision": "ALREADY_PRESENT",
+      "reviewed_local_sha": "53b950ea5f0d48a58e925c65af04e115fb1a065f",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "local_blobs": {
-        "docreader/parser/pdf_parser.py": "640a8df15e6bb26c6713c0a92ada75bd7c9ebdb6",
+        "docreader/parser/pdf_parser.py": "b47553ff835e14a985db501a22ea3abd22cb1e1d",
         "docreader/parser/source_locator.py": "d5a1b7ad4cafd2dbf37a371f071f82dc2c5b34db",
-        "docreader/tests/test_pdf_router.py": "6a7806d5b15ccaf53516db64b7a76a1b69f891e4",
+        "docreader/tests/test_pdf_router.py": "ef30d93154451a8f268d416d6ec79cb11269c902",
         "docreader/tests/test_source_locator_pdf.py": "7c4f7a50446b3353dedd20efaa5f18d99a12277a"
       },
       "upstream_final_blobs": {
@@ -5319,17 +5327,24 @@
       ],
       "upstream_pr": 4562,
       "evidence_document": "112-pdf-confluence-source-chain-review.md",
-      "difference": "Local scanned routes keep raw rendered JPEG mappings while constructing base64 copies. Final upstream pops each raw page before encoding via _encode_rendered_page_images, used by PDFScannedParser and the hybrid parser.",
+      "difference": "Accepted439 reuses final v0.9.1 raw page pop/encode helper in both unary scanned paths. Identical real3page native contracts fail two actual lifetime assertions on baseline and pass2x3 on candidate; decoded JPEG hashes/order and page/Markdown references preserved. Full474PASS13explicitSKIP;10CI SUCCESS3SKIP. Lazy streaming and embedded selection are distinct; not a constant-memory response claim.",
       "dependency_review": "Read both local render/encoding call sites, final helper and RenderedPageEncodingTest; preserve sorted page numbering, original source spans and all page outputs. This bounded unary memory improvement is separate from stream/proto4664 and candidate selection4715, which remain pending semantic review. Measure memory with actual scanning before claiming resource savings. No database migration or configuration schema change in this bounded upstream commit; no server/provider operation performed. Accepted434 source revalidation: actual79daa..3afc PDF delta adds Decimal import and ceiling only inside existing image repetition selector. Numeric cleanup, crop/glyph/router and raw scan encoding functions are unchanged in accepted main. Candidate435 adapts three already-reviewed numeric/geometry chains and has native evidence, but is not counted as merged or a new review. Baseline/candidate selector fixture and full native proof remain explicit. Accepted435 revalidation: adapted complete numeric/table-hint/filter-metadata/crop-corner/tight-X-loose-Y chain and read all actual source/test hunks. Post-filter layout exception refuses unsafe plain fallback explicitly; ordinary fallback remains. Native baseline9 assertions/subcases and ordinary control, candidate8x3PASS, related71PASS3skip and full471PASS13skip retain source/proto and image routing. Same accepted head also passes prior threshold5x3. No raw-rendered-JPEG release or streaming protocol was introduced; no claim of true table completeness or actual large-document cost/latency. No new review count for implementing these existing chains.",
       "risk": "Source review is not implementation acceptance. Candidate PRs require exact-head CI; business parsing/source permissions, deployment, memory/cost and production remain NOT_RUN. No blanket history reparse or full index rebuild.",
-      "validation": "SOURCE_FINAL_CHAIN_CALLS_TESTS_REVIEWED;IMPLEMENTATION_PENDING_OR_CANDIDATE;BUSINESS_AND_PRODUCTION_NOT_RUN",
-      "validation_evidence": [],
+      "validation": "SOURCE_FINAL_CHAIN_REVALIDATED_53b950ea;439_441_NATIVE_CANDIDATE_PASS;COMBINED_MAIN_492TESTS_479PASS_13EXPLICIT_SKIP;BUSINESS_PRODUCTION_NOT_RUN",
+      "validation_evidence": [
+        "evidence/pdf-raw-image-lifetime-native.json",
+        "evidence/pr-439-acceptance.json",
+        "evidence/pdf-memory-combined-main-native.json"
+      ],
       "revalidation_evidence_document": "116-confluence-and-feishu-accepted-checkpoint.md",
       "revalidation_changed_paths": [
         "docreader/parser/pdf_parser.py",
         "docreader/tests/test_pdf_router.py",
         "docreader/tests/test_source_locator_pdf.py"
-      ]
+      ],
+      "revalidation_after_439_441": "Read exact targeted unary pop-and-encode and metadata/redecode/close diffs, final source and native tests. Existing text/geometry/source locator and image threshold bodies retained; independent native image output/lifetime contracts pass. Combined main full native suite tracked separately. No repeated semantic completion count.",
+      "local_pr": 439,
+      "accepted_main_sha": "c68da90a4545d565362bcd213fb888e8bb3cb9d9"
     },
     "d93888dcd94c88698189c869ae0fc94e83ea74a7": {
       "decision": "BETTER_LOCAL",
@@ -5448,15 +5463,15 @@
       "upstream_pr": 5555
     },
     "14ca4824dd774c40208916cd51aad84ba24c1151": {
-      "decision": "MERGE",
+      "decision": "ALREADY_PRESENT",
       "upstream_pr": 4715,
-      "reviewed_local_sha": "1c478caee431b34319bba7444718a045dc8eda4d",
+      "reviewed_local_sha": "53b950ea5f0d48a58e925c65af04e115fb1a065f",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "local_blobs": {
-        "docreader/parser/pdf_parser.py": "640a8df15e6bb26c6713c0a92ada75bd7c9ebdb6",
-        "docreader/tests/test_pdf_embedded_images.py": "d435a9c7fcd6a78303bbb99b91bb47dd466bc2a3",
+        "docreader/parser/pdf_parser.py": "b47553ff835e14a985db501a22ea3abd22cb1e1d",
+        "docreader/tests/test_pdf_embedded_images.py": "8694ada7b83b20d79a83441bff59df15542cea07",
         "docreader/tests/test_pdf_repeat_threshold.py": "47a8562ae21562695407d828593358c6d0f57aef",
-        "docreader/tests/test_pdf_router.py": "6a7806d5b15ccaf53516db64b7a76a1b69f891e4"
+        "docreader/tests/test_pdf_router.py": "ef30d93154451a8f268d416d6ec79cb11269c902"
       },
       "upstream_final_blobs": {
         "docreader/parser/pdf_parser.py": "f5be3e5de891aca191e348131d6e4589636dab91",
@@ -5467,25 +5482,33 @@
         "docreader/tests/test_pdf_embedded_images.py"
       ],
       "evidence_document": "121-pdf-memory-final-chain-review.md",
-      "difference": "Local selection keeps decoded PIL candidates; final metadata-only candidate indexing/redecode and explicit image/page closure match candidate441. Exact final extractor and complete upstream test module retained; native source-equal baseline4fail/2controls and candidate18pass, related76pass3knownskip, full476pass13knownskip; full applicable CI and merge still pending at frozen source.",
+      "difference": "Accepted441 reuses final metadata-only candidate selection and selected-image redecode/closure, preserving output references/order/SMask. Baseline4resource assertions fail with2positive controls; candidate6x3PASS0skip, full476PASS13explicitSKIP;10CI SUCCESS3SKIP. Selected figures decode twice; true enterprise CPU/RSS NOT_RUN.",
       "dependency_review": "Full patch, final source/tests/callers and same-path successors reviewed. Preserve accepted numeric/geometry/filtering and threshold adaptations; #4562 unary release independent; #4972 per-image kind is separate end-to-end dependency and not counted. No migration/config in either bounded chain. Local Go stream/source wire and row-aware/semantic-chunk forwarding examined.",
       "risk": "No true enterprise RSS/latency/image fidelity, test deployment or production acceptance; no test host/model operations. Selected figures decode twice. For4664 partial-delivery/cancel/malformed-frame and local protected wire behavior require adaptation; upstream tests not executed against absent local streaming implementation.",
-      "validation": "SOURCE_FINAL_CHAIN_CALLERS_TESTS_REVIEWED;4715_NATIVE_CANDIDATE_PASS_APPLICABLE_CI_PENDING;4664_IMPLEMENTATION_AND_NATIVE_NOT_RUN;BUSINESS_PRODUCTION_NOT_RUN"
+      "validation": "SOURCE_FINAL_CHAIN_REVALIDATED_53b950ea;439_441_NATIVE_CANDIDATE_PASS;COMBINED_MAIN_492TESTS_479PASS_13EXPLICIT_SKIP;BUSINESS_PRODUCTION_NOT_RUN",
+      "revalidation_after_439_441": "Read exact targeted unary pop-and-encode and metadata/redecode/close diffs, final source and native tests. Existing text/geometry/source locator and image threshold bodies retained; independent native image output/lifetime contracts pass. Combined main full native suite tracked separately. No repeated semantic completion count.",
+      "local_pr": 441,
+      "validation_evidence": [
+        "evidence/pdf-embedded-image-lifetime-native.json",
+        "evidence/pr-441-acceptance.json",
+        "evidence/pdf-memory-combined-main-native.json"
+      ],
+      "accepted_main_sha": "53b950ea5f0d48a58e925c65af04e115fb1a065f"
     },
     "9688748b73ffc34f507cdb20aeaff4e4377aa37c": {
       "decision": "PARTIAL",
       "upstream_pr": 4664,
-      "reviewed_local_sha": "1c478caee431b34319bba7444718a045dc8eda4d",
+      "reviewed_local_sha": "53b950ea5f0d48a58e925c65af04e115fb1a065f",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "local_blobs": {
         "docreader/main.py": "3d989c16b92581dc0768002ad41c4ed981f7adc3",
         "docreader/parser/parser.py": "5b9a8d2dd32daad0ff2d67fa7e0620f29367e7e5",
         "docreader/parser/base_parser.py": "b868c1e747ca03034db6dc1bfa616c61ff649b63",
-        "docreader/parser/pdf_parser.py": "640a8df15e6bb26c6713c0a92ada75bd7c9ebdb6",
+        "docreader/parser/pdf_parser.py": "b47553ff835e14a985db501a22ea3abd22cb1e1d",
         "docreader/proto/docreader.proto": "f877b28170f339549373a6152d52f4381dd2e59e",
         "docreader/tests/test_parser_defined_chunks.py": "0e889a7ea17b7a9740091050be35a55698f0be93",
         "docreader/tests/test_parser_routing.py": "44d8faf9b233daec8576268ea790aa105ef3b385",
-        "docreader/tests/test_pdf_router.py": "6a7806d5b15ccaf53516db64b7a76a1b69f891e4",
+        "docreader/tests/test_pdf_router.py": "ef30d93154451a8f268d416d6ec79cb11269c902",
         "internal/infrastructure/docparser/grpc_parser.go": "1e47df6a06c4f36fee8aa56a9cc8a9c475ae5d26",
         "internal/infrastructure/docparser/source_transport_test.go": "652f5f80a664041a197935080f133ff9669ffc5d"
       },
@@ -5513,7 +5536,11 @@
       "difference": "Local gRPC frame streaming exists but materializes all parser images before meta; final lazy parser result, source-temp cleanup,16-page renderer restart, bounded futures and cancellation cleanup are absent. Adapt rather than replace local semantic max chars/structured failure metadata/parsed chunks/segments/source wire. Go consumer still accumulates images, so server streaming alone is not end-to-end bounded memory.",
       "dependency_review": "Full patch, final source/tests/callers and same-path successors reviewed. Preserve accepted numeric/geometry/filtering and threshold adaptations; #4562 unary release independent; #4972 per-image kind is separate end-to-end dependency and not counted. No migration/config in either bounded chain. Local Go stream/source wire and row-aware/semantic-chunk forwarding examined.",
       "risk": "No true enterprise RSS/latency/image fidelity, test deployment or production acceptance; no test host/model operations. Selected figures decode twice. For4664 partial-delivery/cancel/malformed-frame and local protected wire behavior require adaptation; upstream tests not executed against absent local streaming implementation.",
-      "validation": "SOURCE_FINAL_CHAIN_CALLERS_TESTS_REVIEWED;4715_NATIVE_CANDIDATE_PASS_APPLICABLE_CI_PENDING;4664_IMPLEMENTATION_AND_NATIVE_NOT_RUN;BUSINESS_PRODUCTION_NOT_RUN"
+      "validation": "SOURCE_FINAL_CHAIN_REVALIDATED_53b950ea;439_441_NATIVE_CANDIDATE_PASS;COMBINED_MAIN_492TESTS_479PASS_13EXPLICIT_SKIP;BUSINESS_PRODUCTION_NOT_RUN",
+      "revalidation_after_439_441": "Read exact targeted unary pop-and-encode and metadata/redecode/close diffs, final source and native tests. Existing text/geometry/source locator and image threshold bodies retained; independent native image output/lifetime contracts pass. Combined main full native suite tracked separately. No repeated semantic completion count.",
+      "validation_evidence": [
+        "evidence/pdf-memory-combined-main-native.json"
+      ]
     }
   }
 }

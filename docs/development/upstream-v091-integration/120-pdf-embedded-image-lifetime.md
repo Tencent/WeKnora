@@ -1,5 +1,21 @@
 # Embedded PDF image selection lifetime
 
+Accepted [#441](https://github.com/suoak/WeKnora/pull/441), head
+`59271f2c6a8102899f09588cacc467d707910de3`, merged main
+`53b950ea5f0d48a58e925c65af04e115fb1a065f`:10CI SUCCESS/3 SKIP.
+Native extraction baseline4 actual resource assertions fail/2 controls PASS;
+candidate6x3=18PASS/0SKIP, related76PASS/3missing-PDF SKIP and full476PASS/
+13 explicit SKIP. Actual tested source `38a5349dc0718fb5f4a5349b8b2e5d08b1334cfd`
+matches all4 candidate file blobs. Accepted merge preserves the exact extractor
+and3 other files; whole parser blob also includes439's independent unary fix.
+Combined accepted main53b runs492 native tests:479PASS/13 explicit SKIP,
+including both new memory contracts. [Candidate/source proof](evidence/pdf-embedded-image-lifetime-native.json),
+[exact-head CI](evidence/pr-441-acceptance.json),
+[combined main proof](evidence/pdf-memory-combined-main-native.json).
+No deployment, real enterprise image/RSS/latency or production acceptance.
+
+The candidate-creation snapshot below is retained as history.
+
 Upstream [#4715](https://github.com/Tencent/WeKnora/pull/4715), commit
 `14ca4824dd774c40208916cd51aad84ba24c1151`, is a separate resource fix from
 #4562's unary raw JPEG encoding and #4664's lazy renderer/stream cleanup.

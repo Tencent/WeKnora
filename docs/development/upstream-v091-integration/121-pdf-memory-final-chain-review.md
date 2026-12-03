@@ -1,5 +1,13 @@
 # PDF memory chain semantic review
 
+Current revalidation: accepted main `53b950ea5f0d48a58e925c65af04e115fb1a065f`.
+#439/#441 are accepted; #4562/#4715 are ALREADY_PRESENT in the matrix. Seven
+changed source reviews were revalidated against actual unary/selection changes,
+not counted again. Full inventory149REVIEWED/0STALE/1093PENDING; original853
+queue146reviewed/707remaining. Combined main native492=479PASS/13 explicit
+SKIP; no live large-document or production claim. #4664 remains PARTIAL and
+requires enterprise adaptation. The frozen pre-candidate decisions follow.
+
 Frozen accepted review source: `1c478caee431b34319bba7444718a045dc8eda4d`.
 Final upstream: `71c32af9273482e0dad013d0e3bea2f4d719516c`.
 This adds exactly two distinct semantic reviews, not a50–100 batch. Implementing

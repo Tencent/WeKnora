@@ -1,5 +1,9 @@
 # 企业兼容性验收约束
 
+## Memory and evaluation compatibility checkpoint
+
+Accepted439/441 retain parser routing, source geometry, SMask, image references/order and thresholds; they replace no Office/IRM, row-aware/chunk/source wire, personal MCP/auth/SSO or Wiki/model-journal path. Candidate440 retains invocation identities;442 reads existing authorized props without new requests or HTML rendering. Native regressions are not live enterprise permission acceptance. Full commits, five delivery layers, evidence, remaining work and server boundary: [123](123-memory-and-evaluation-development-checkpoint.md).
+
 ## Accepted parsing/source preservation and existing Feishu behavior
 
 Accepted433 preserves prior source ownership while marking a failed full-refresh

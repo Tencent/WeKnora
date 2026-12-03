@@ -1,5 +1,9 @@
 # 企业知识质量评测基线
 
+## Actual contract evidence and business boundary
+
+Combined main53b PDF492 tests:479PASS/13explicitSKIP. Candidate440 required real PostgreSQL+SQLite store race48allPASS and evaluator/API race354allPASS, zero skips. Candidate442 local40 targeted/type/initial bundle and corrected full frontend1887PASS/1knownSKIP; initial style/missing-shell failures retained. These are software contracts, not enterprise query A/B or cost results; actual business300/A-B remains NOT_RUN. Full commits, five delivery layers, evidence, remaining work and server boundary: [123](123-memory-and-evaluation-development-checkpoint.md).
+
 ## Accepted native results and limits of business evidence
 
 #433 native114groups x3race342rootPASS0skip and final10SUCCESS3SKIP; initial

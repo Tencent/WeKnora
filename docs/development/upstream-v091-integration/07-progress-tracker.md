@@ -1,5 +1,9 @@
 # 专项进度与交付台账
 
+## Accepted438/439/441 and active evaluation work
+
+Frozen main53b950ea:43812SUCCESS/3SKIP,43910SUCCESS/3SKIP,44110SUCCESS/3SKIP. Combined PDF479PASS/13explicitSKIP. Matrix149REVIEWED/0STALE, original707pending; exactly2new reviews,7revalidations add zero. Candidate440 native PG/race PASS, full CI pending;442 corrected style/full local1887PASS1knownSKIP, corrected CI pending. All test deployment/live business/production NOT_RUN; Harness remains waived. Full commits, five delivery layers, evidence, remaining work and server boundary: [123](123-memory-and-evaluation-development-checkpoint.md).
+
 ## Current candidate: PDF raw-image lifetime
 
 Accepted main `1c478cae` includes documentation437. Existing reviewed #4562 is

@@ -1,5 +1,9 @@
 # 发布与回滚
 
+## No deployment; preserve source identity
+
+Accepted main53b950ea is newer than verified2d7c67e8 runtime archives. Existing earlier materials remain valid at their recorded source and exclude435/438/439/441 and current440/442. No relabeling, mixed-source deployment or test-host load. Last bounded historical observation20:17UTC did not prove recovery completion or grant admission. Freeze/build one candidate only after applicable CI; genuine deployment/business/production remain NOT_RUN. Full commits, five delivery layers, evidence, remaining work and server boundary: [123](123-memory-and-evaluation-development-checkpoint.md).
+
 ## Fixed2d7 source material and newer0179 code
 
 Functional0179 includes accepted432–435; the matching fixed-source build batch
