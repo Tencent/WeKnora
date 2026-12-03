@@ -1,5 +1,17 @@
 # 发布与回滚
 
+## 2026-12-03: accepted 27c0ab37 and independently tracked candidates
+
+Accepted source `27c0ab378cc931e932f9ab27703d57dc625c6604`; #394/#395 merged with final-head CI PASS. Full inventory regenerated and three changed reviews actually revalidated: 121 REVIEWED, 0 STALE, 1121 PENDING at this freeze. Original queue: 118 reviewed, 735 remain. Later candidate source is excluded from this audit pin.
+
+Pinned source a6ae1e14 run 47033257057 completed both APP and frontend jobs;
+all three downloaded payload manifests, actual binary/VCS, native input hashes
+and embedded frontend revision are verified PASS. This excludes #394 and later
+changes, and is not a matching DocReader/MCP container bundle. No test/production
+deployment or migration execution is claimed. Recovery processes and high I/O
+pressure remain observed; admission is NOT_GRANTED. Preserve original data and
+rollback artifacts. Independent Harness remains waived. See [74](74-cloud-material-and-resource-admission.md).
+
 Frozen accepted build source is now a6ae1e14; cloud material run 47033257057 has
 frontend SUCCESS and native-app RUNNING at this checkpoint. Earlier b4b7b52a
 material is fully hash/source/binary/frontend verified, but does not contain all

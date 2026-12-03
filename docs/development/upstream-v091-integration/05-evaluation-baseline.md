@@ -1,5 +1,18 @@
 # 企业知识质量评测基线
 
+## 2026-12-03: accepted 27c0ab37 and independently tracked candidates
+
+Accepted source `27c0ab378cc931e932f9ab27703d57dc625c6604`; #394/#395 merged with final-head CI PASS. Full inventory regenerated and three changed reviews actually revalidated: 121 REVIEWED, 0 STALE, 1121 PENDING at this freeze. Original queue: 118 reviewed, 735 remain. Later candidate source is excluded from this audit pin.
+
+Fact-safe dedup has six actual baseline behavior failures and passing candidate
+pipeline/race/cloud regressions; VLM precision has an actual baseline wire
+failure and passing candidate/cloud tests. These are code evidence, not real
+enterprise A/B or cost savings. #394 business retrieval A/B and prompt Token/cost
+comparison remain NOT_RUN_REQUIRED_BEFORE_DEPLOYMENT. Existing JSONL/history/UI
+MVP is retained; Wiki/MCP/negative cases and hard physical call/Token/fees budgets
+remain incomplete. The initial repository-derived 300 questions still do not
+constitute completed business evaluation. No large-scale evaluation was run.
+
 Accepted source a6ae1e14 adds actual model-identity baseline/candidate regressions
 and six Responses behavior failures followed by full package/race-three PASS.
 #394 has six fact-loss baseline failures and 136 local pipeline tests PASS;

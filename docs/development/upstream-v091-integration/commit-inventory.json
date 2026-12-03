@@ -1,5 +1,5 @@
 {
-  "baseline": "a6ae1e145513c90669f47b237f3023e231f9ce6b",
+  "baseline": "27c0ab378cc931e932f9ab27703d57dc625c6604",
   "merge_base": "bccb4b151bae403508da77fbb174efc79dc47c1a",
   "tags": {
     "v0.8.0": "1edcd54b43606d9079bb36650efe3f68707a79ea",
@@ -42892,7 +42892,6 @@
         "internal/application/service/chat_pipeline/merge_history.go",
         "internal/application/service/chat_pipeline/merge_history_test.go",
         "internal/application/service/chat_pipeline/merge_shared_lookup_test.go",
-        "internal/application/service/chat_pipeline/overlap_dedup_test.go",
         "internal/application/service/knowledge_shared_storage_failure_test.go",
         "internal/application/service/knowledgebase_search_faq.go",
         "internal/application/service/knowledgebase_search_faq_negative_test.go",
@@ -71905,7 +71904,7 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "No SQL migration. Retain exact published-source authorization, parent-slot quotas, fair queues, model call audit and GoPersonalMCP response compatibility. Diagnostic full image paths depend on multimodal recall work and must not force production embedding migration. Existing env_file is part of configuration evidence. Re-read actual d26a52a2..a6ae1e14 changed hunks and identity helper: only ResolveEmbeddingModelKeys changes behavior, using existing owner context, opaque ConfigFromModel identity, tenant-scoped fallback and empty Wiki-only identity. Store-group and pipeline caller changes are comments. No eligibility, parent-slot, RRF/MMR, passage/metadata, raw-body-cap, DB pool, partial-result or authorization algorithm is replaced. #391 exact-head applicable CI and baseline/candidate identity regression PASS. This shared-path revalidation is not an additional reviewed upstream commit.",
+      "dependency_review": "No SQL migration. Retain exact published-source authorization, parent-slot quotas, fair queues, model call audit and GoPersonalMCP response compatibility. Diagnostic full image paths depend on multimodal recall work and must not force production embedding migration. Existing env_file is part of configuration evidence. Re-read actual d26a52a2..a6ae1e14 changed hunks and identity helper: only ResolveEmbeddingModelKeys changes behavior, using existing owner context, opaque ConfigFromModel identity, tenant-scoped fallback and empty Wiki-only identity. Store-group and pipeline caller changes are comments. No eligibility, parent-slot, RRF/MMR, passage/metadata, raw-body-cap, DB pool, partial-result or authorization algorithm is replaced. #391 exact-head applicable CI and baseline/candidate identity regression PASS. This shared-path revalidation is not an additional reviewed upstream commit. Re-read the a6ae1e14..27c0ab37 shared search.go patch: #394 changes dedup/containment only. searchByTargets, ResolveEmbeddingModelKeys, owner model lookup, failure fallback and dimension/store grouping are unchanged; #391 opaque configuration isolation and compatible reuse tests/receipts still apply. This shared-path revalidation adds no upstream review count.",
       "risk": "Source review only; new code not yet implemented except already-local equivalents. Real retrieval quality/latency/model-cost A/B, raw API permission regression for new adaptations, live webpage/Codex/GoMCP and deployment NOT_RUN. Do not count synthetic parity/benchmark/fixture results as business improvement. Conservative differences in ciphertext, trace-only headers or signing tenant can increase query calls; real cost/quality A/B NOT_RUN. Identity is request-local configuration grouping, not immutable provider weights/index revision, nor a snapshot guard against concurrent administrator model reconfiguration.",
       "validation": "FOUR_ACTUAL_BASELINE_IDENTITY_FAIL;CANDIDATE_IDENTITY_RACE_THREE_PASS;COMPATIBLE_REUSE_OWNER_DIMENSION_PASS;MERGED_CI_PASS;MODEL_COST_BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
       "same_path_chain": [
@@ -71916,11 +71915,11 @@
       ],
       "semantic_evidence": {
         "decision": "BETTER_LOCAL",
-        "reviewed_local_sha": "a6ae1e145513c90669f47b237f3023e231f9ce6b",
+        "reviewed_local_sha": "27c0ab378cc931e932f9ab27703d57dc625c6604",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "local_blobs": {
           "internal/agent/tools/search_knowledge.go": "d8579e6f0599a7b203e8c61bae031df857cb125b",
-          "internal/application/service/chat_pipeline/search.go": "e4f279371f61569d6d3d5f481fe8a92e2270ea06",
+          "internal/application/service/chat_pipeline/search.go": "0f6101cce1be58572be053f816f6f40ec36269d5",
           "internal/application/service/knowledgebase_search.go": "3a3c0f6bfe29351710bfb49a4d8579dbe7fccce3",
           "internal/application/service/knowledgebase_search_embedding_dimension_test.go": "5157d70fbb169e7bef78af30eae6935094e00ceb",
           "internal/application/service/knowledgebase_search_storegroup.go": "57174c411c6a443755b04201b8a2ac7bff22d992",
@@ -71947,18 +71946,16 @@
         "source_group": "retrieval_pipeline",
         "source_evidence_document": "evidence/semantic-batch03-source-review.json",
         "difference": "Local #4659 dimension and source-owner model resolution already existed. Merged #391 further separates gateway headers, credentials, provider/options, spec, input truncation and dimension override via opaque factory-config SHA256 keys, retaining compatible cross-tenant reuse. Signed WeKnoraCloud credential fallback is scoped to owner tenant; unresolved model references never share across owners. No provider construction or paid call occurs while grouping, and no production model/index is switched.",
-        "dependency_review": "No SQL migration. Retain exact published-source authorization, parent-slot quotas, fair queues, model call audit and GoPersonalMCP response compatibility. Diagnostic full image paths depend on multimodal recall work and must not force production embedding migration. Existing env_file is part of configuration evidence. Re-read actual d26a52a2..a6ae1e14 changed hunks and identity helper: only ResolveEmbeddingModelKeys changes behavior, using existing owner context, opaque ConfigFromModel identity, tenant-scoped fallback and empty Wiki-only identity. Store-group and pipeline caller changes are comments. No eligibility, parent-slot, RRF/MMR, passage/metadata, raw-body-cap, DB pool, partial-result or authorization algorithm is replaced. #391 exact-head applicable CI and baseline/candidate identity regression PASS. This shared-path revalidation is not an additional reviewed upstream commit.",
+        "dependency_review": "No SQL migration. Retain exact published-source authorization, parent-slot quotas, fair queues, model call audit and GoPersonalMCP response compatibility. Diagnostic full image paths depend on multimodal recall work and must not force production embedding migration. Existing env_file is part of configuration evidence. Re-read actual d26a52a2..a6ae1e14 changed hunks and identity helper: only ResolveEmbeddingModelKeys changes behavior, using existing owner context, opaque ConfigFromModel identity, tenant-scoped fallback and empty Wiki-only identity. Store-group and pipeline caller changes are comments. No eligibility, parent-slot, RRF/MMR, passage/metadata, raw-body-cap, DB pool, partial-result or authorization algorithm is replaced. #391 exact-head applicable CI and baseline/candidate identity regression PASS. This shared-path revalidation is not an additional reviewed upstream commit. Re-read the a6ae1e14..27c0ab37 shared search.go patch: #394 changes dedup/containment only. searchByTargets, ResolveEmbeddingModelKeys, owner model lookup, failure fallback and dimension/store grouping are unchanged; #391 opaque configuration isolation and compatible reuse tests/receipts still apply. This shared-path revalidation adds no upstream review count.",
         "risk": "Source review only; new code not yet implemented except already-local equivalents. Real retrieval quality/latency/model-cost A/B, raw API permission regression for new adaptations, live webpage/Codex/GoMCP and deployment NOT_RUN. Do not count synthetic parity/benchmark/fixture results as business improvement. Conservative differences in ciphertext, trace-only headers or signing tenant can increase query calls; real cost/quality A/B NOT_RUN. Identity is request-local configuration grouping, not immutable provider weights/index revision, nor a snapshot guard against concurrent administrator model reconfiguration.",
         "validation": "FOUR_ACTUAL_BASELINE_IDENTITY_FAIL;CANDIDATE_IDENTITY_RACE_THREE_PASS;COMPATIBLE_REUSE_OWNER_DIMENSION_PASS;MERGED_CI_PASS;MODEL_COST_BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
         "validation_evidence": [
           "evidence/pr-391-acceptance.json"
         ],
         "revalidation_changed_paths": [
-          "internal/application/service/chat_pipeline/search.go",
-          "internal/application/service/knowledgebase_search.go",
-          "internal/application/service/knowledgebase_search_storegroup.go"
+          "internal/application/service/chat_pipeline/search.go"
         ],
-        "revalidation_evidence_document": "70-accepted-model-and-release-checkpoint.md",
+        "revalidation_evidence_document": "74-cloud-material-and-resource-admission.md",
         "local_pr": 391,
         "local_merge_sha": "326c3260008f2d269450bf48cfc71def8a9567ae"
       },
@@ -72318,7 +72315,7 @@
       "patch_id": "354ffed8f849fa5b1ec83aa242224e655f381f3d",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "ADAPT",
+      "decision": "BETTER_LOCAL",
       "semantic_review": "REVIEWED",
       "paths": [
         "internal/application/service/chat_pipeline/search.go",
@@ -72333,21 +72330,23 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "No SQL migration. Retain exact published-source authorization, parent-slot quotas, fair queues, model call audit and GoPersonalMCP response compatibility. Diagnostic full image paths depend on multimodal recall work and must not force production embedding migration. Existing env_file is part of configuration evidence. Re-read actual d26a52a2..a6ae1e14 changed hunks and identity helper: only ResolveEmbeddingModelKeys changes behavior, using existing owner context, opaque ConfigFromModel identity, tenant-scoped fallback and empty Wiki-only identity. Store-group and pipeline caller changes are comments. No eligibility, parent-slot, RRF/MMR, passage/metadata, raw-body-cap, DB pool, partial-result or authorization algorithm is replaced. #391 exact-head applicable CI and baseline/candidate identity regression PASS. This shared-path revalidation is not an additional reviewed upstream commit.",
-      "risk": "Source review only; new code not yet implemented except already-local equivalents. Real retrieval quality/latency/model-cost A/B, raw API permission regression for new adaptations, live webpage/Codex/GoMCP and deployment NOT_RUN. Do not count synthetic parity/benchmark/fixture results as business improvement.",
-      "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "dependency_review": "No SQL migration. Retain exact published-source authorization, parent-slot quotas, fair queues, model call audit and GoPersonalMCP response compatibility. Diagnostic full image paths depend on multimodal recall work and must not force production embedding migration. Existing env_file is part of configuration evidence. Re-read actual d26a52a2..a6ae1e14 changed hunks and identity helper: only ResolveEmbeddingModelKeys changes behavior, using existing owner context, opaque ConfigFromModel identity, tenant-scoped fallback and empty Wiki-only identity. Store-group and pipeline caller changes are comments. No eligibility, parent-slot, RRF/MMR, passage/metadata, raw-body-cap, DB pool, partial-result or authorization algorithm is replaced. #391 exact-head applicable CI and baseline/candidate identity regression PASS. This shared-path revalidation is not an additional reviewed upstream commit. Re-read actual final upstream #4719 and a6ae1e14..27c0ab37 search.go hunks, exact-position helper, changed old overlap fixture, fact/metadata tests and accepted #394 receipt. Reuses chunkTrusted, recordMergedChild, source locators and existing citation hydration. No RRF, parent quota, model grouping or raw Personal MCP protocol replacement. This revalidation is not a newly covered upstream commit.",
+      "risk": "Source review only; new code not yet implemented except already-local equivalents. Real retrieval quality/latency/model-cost A/B, raw API permission regression for new adaptations, live webpage/Codex/GoMCP and deployment NOT_RUN. Do not count synthetic parity/benchmark/fixture results as business improvement. Conservative retention can increase duplicate-looking context, prompt tokens, latency and cost. Real retrieval A/B and prompt-cost observation remain mandatory before deployment; unit/CI results do not establish business improvement.",
+      "validation": "SIX_ACTUAL_BASELINE_BEHAVIOR_FAIL;CANDIDATE_136_PIPELINE_TESTS_RACE_THREE_PASS;MERGED_CI_PASS;TARGETED_BUSINESS_AB_AND_PROMPT_COST_REQUIRED_BEFORE_DEPLOYMENT;DEPLOYMENT_NOT_RUN",
       "same_path_chain": [
         "internal/application/service/chat_pipeline/search.go"
       ],
       "semantic_evidence": {
-        "decision": "ADAPT",
-        "reviewed_local_sha": "a6ae1e145513c90669f47b237f3023e231f9ce6b",
+        "decision": "BETTER_LOCAL",
+        "reviewed_local_sha": "27c0ab378cc931e932f9ab27703d57dc625c6604",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "local_blobs": {
-          "internal/application/service/chat_pipeline/search.go": "e4f279371f61569d6d3d5f481fe8a92e2270ea06",
+          "internal/application/service/chat_pipeline/search.go": "0f6101cce1be58572be053f816f6f40ec36269d5",
           "internal/application/service/chat_pipeline/search_test.go": null,
           "internal/application/service/knowledgebase_search.go": "3a3c0f6bfe29351710bfb49a4d8579dbe7fccce3",
-          "internal/application/service/knowledgebase_search_storegroup.go": "57174c411c6a443755b04201b8a2ac7bff22d992"
+          "internal/application/service/knowledgebase_search_storegroup.go": "57174c411c6a443755b04201b8a2ac7bff22d992",
+          "internal/application/service/chat_pipeline/fact_safe_dedup_test.go": "9b8dce4add6fadd53a64759fd5223921d5944c04",
+          "internal/application/service/chat_pipeline/fact_safe_metadata_test.go": "c054d31f8ee383cac7659780fa7461df37f90701"
         },
         "upstream_final_blobs": {
           "internal/application/service/chat_pipeline/search.go": "9a8f44475b6d7284a73c51ba8b105fdf29ed0676",
@@ -72360,19 +72359,21 @@
         "evidence_document": "67-retrieval-provider-semantic-batch.md",
         "source_group": "retrieval_pipeline",
         "source_evidence_document": "evidence/semantic-batch03-source-review.json",
-        "difference": "ADAPT local overlap0.85 can remove distinct facts; final shorter-only<=0.02 reduces risk but STILL drops one unique number/requirement in a long55-token stem. Final test expressly drops one leftover token and distinct-number fixture is shorter. Enterprise exact specs require fact/number/identifier/negation/context-preserving guard, not blanket2% tolerance.",
-        "dependency_review": "No SQL migration. Retain exact published-source authorization, parent-slot quotas, fair queues, model call audit and GoPersonalMCP response compatibility. Diagnostic full image paths depend on multimodal recall work and must not force production embedding migration. Existing env_file is part of configuration evidence. Re-read actual d26a52a2..a6ae1e14 changed hunks and identity helper: only ResolveEmbeddingModelKeys changes behavior, using existing owner context, opaque ConfigFromModel identity, tenant-scoped fallback and empty Wiki-only identity. Store-group and pipeline caller changes are comments. No eligibility, parent-slot, RRF/MMR, passage/metadata, raw-body-cap, DB pool, partial-result or authorization algorithm is replaced. #391 exact-head applicable CI and baseline/candidate identity regression PASS. This shared-path revalidation is not an additional reviewed upstream commit.",
-        "risk": "Source review only; new code not yet implemented except already-local equivalents. Real retrieval quality/latency/model-cost A/B, raw API permission regression for new adaptations, live webpage/Codex/GoMCP and deployment NOT_RUN. Do not count synthetic parity/benchmark/fixture results as business improvement.",
-        "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+        "difference": "Merged #394 adapts the final #4719 intent more strictly: repeated IDs only, and overlap removal only for a lower-ranked, exact source-position substring in the same KB/document with equal heading/type/metadata/locators and trusted unchanged content. Unique numbers, case-sensitive units, code indentation, independent evidence and better-ranked shorter passages remain. Removed children retain citation/provenance linkage. No 2% unique-token tolerance is accepted.",
+        "dependency_review": "No SQL migration. Retain exact published-source authorization, parent-slot quotas, fair queues, model call audit and GoPersonalMCP response compatibility. Diagnostic full image paths depend on multimodal recall work and must not force production embedding migration. Existing env_file is part of configuration evidence. Re-read actual d26a52a2..a6ae1e14 changed hunks and identity helper: only ResolveEmbeddingModelKeys changes behavior, using existing owner context, opaque ConfigFromModel identity, tenant-scoped fallback and empty Wiki-only identity. Store-group and pipeline caller changes are comments. No eligibility, parent-slot, RRF/MMR, passage/metadata, raw-body-cap, DB pool, partial-result or authorization algorithm is replaced. #391 exact-head applicable CI and baseline/candidate identity regression PASS. This shared-path revalidation is not an additional reviewed upstream commit. Re-read actual final upstream #4719 and a6ae1e14..27c0ab37 search.go hunks, exact-position helper, changed old overlap fixture, fact/metadata tests and accepted #394 receipt. Reuses chunkTrusted, recordMergedChild, source locators and existing citation hydration. No RRF, parent quota, model grouping or raw Personal MCP protocol replacement. This revalidation is not a newly covered upstream commit.",
+        "risk": "Source review only; new code not yet implemented except already-local equivalents. Real retrieval quality/latency/model-cost A/B, raw API permission regression for new adaptations, live webpage/Codex/GoMCP and deployment NOT_RUN. Do not count synthetic parity/benchmark/fixture results as business improvement. Conservative retention can increase duplicate-looking context, prompt tokens, latency and cost. Real retrieval A/B and prompt-cost observation remain mandatory before deployment; unit/CI results do not establish business improvement.",
+        "validation": "SIX_ACTUAL_BASELINE_BEHAVIOR_FAIL;CANDIDATE_136_PIPELINE_TESTS_RACE_THREE_PASS;MERGED_CI_PASS;TARGETED_BUSINESS_AB_AND_PROMPT_COST_REQUIRED_BEFORE_DEPLOYMENT;DEPLOYMENT_NOT_RUN",
         "validation_evidence": [
-          "evidence/pr-391-acceptance.json"
+          "evidence/pr-391-acceptance.json",
+          "evidence/pr-394-acceptance.json",
+          "evidence/fact-safe-dedup-before-after.json"
         ],
         "revalidation_changed_paths": [
-          "internal/application/service/chat_pipeline/search.go",
-          "internal/application/service/knowledgebase_search.go",
-          "internal/application/service/knowledgebase_search_storegroup.go"
+          "internal/application/service/chat_pipeline/search.go"
         ],
-        "revalidation_evidence_document": "70-accepted-model-and-release-checkpoint.md"
+        "revalidation_evidence_document": "74-cloud-material-and-resource-admission.md",
+        "local_pr": 394,
+        "local_merge_sha": "951bc21fc0af03715b9fb1deacb5b18685e9ab03"
       },
       "changed_review_paths": []
     },
@@ -88211,36 +88212,39 @@
       "patch_id": "b1479ccedeb9b292bd9092e25ba975c6f40d5ffc",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "MERGE",
+      "decision": "ALREADY_PRESENT",
       "semantic_review": "REVIEWED",
       "paths": [
         "internal/models/vlm/remote_api.go",
         "internal/models/vlm/remote_api_temperature_test.go"
       ],
       "local_paths": [
-        "internal/models/vlm/remote_api.go"
+        "internal/models/vlm/remote_api.go",
+        "internal/models/vlm/remote_api_temperature_test.go"
       ],
-      "identical_final_blobs": [],
+      "identical_final_blobs": [
+        "internal/models/vlm/remote_api_temperature_test.go"
+      ],
       "tests": [
         "internal/models/vlm/remote_api_temperature_test.go"
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Same Ollama SDK v0.23.2 local/upstream, no dependency upgrade or SQL migration. Add a local typed VLM truncation error without removing enterprise remote OCR guards. Final buffered done_reason successor is treated as part of the final chain, not an extra reviewed commit outside this batch.",
+      "dependency_review": "Same Ollama SDK v0.23.2 local/upstream, no dependency upgrade or SQL migration. Add a local typed VLM truncation error without removing enterprise remote OCR guards. Final buffered done_reason successor is treated as part of the final chain, not an extra reviewed commit outside this batch. Re-read final upstream #5105, local two-file #395 patch and exact-head cloud acceptance. Only float32(0.1) becomes an untyped constant; the final provider JSON is now exactly 0.1. No OCR retry, model selection, permission, parser, schema or truncation flow changes. This is an existing source review revalidation, not a new queue completion.",
       "risk": "No local Ollama server or paid VLM calls started. Existing adapter direct channel sends are not a cancellation-safe redesign. Repeated batch frames/numeric native IDs require adaptation. Preserve unknown-call review and no speculative automatic retry; live OCR/model/agent acceptance NOT_RUN.",
-      "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation": "ACTUAL_BASELINE_WIRE_FAIL;CANDIDATE_22_VLM_TESTS_RACE_THREE_PASS;MERGED_CI_PASS;NO_PAID_PROVIDER_CALLS;BUSINESS_OCR_NOT_RUN;DEPLOYMENT_NOT_RUN",
       "same_path_chain": [
         "internal/models/vlm/remote_api.go"
       ],
       "semantic_evidence": {
-        "decision": "MERGE",
-        "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+        "decision": "ALREADY_PRESENT",
+        "reviewed_local_sha": "27c0ab378cc931e932f9ab27703d57dc625c6604",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "local_blobs": {
           "internal/agent/act.go": "4d3ef0c1b529ac2a581fd8c24ea17347a5f31e27",
           "internal/agent/think.go": "e7a5ad109911cb2f3f4fe3ae7977c73ec80dc18c",
-          "internal/models/vlm/remote_api.go": "dff8356d0f2fde950f049d1d5030cecec68cde2f",
-          "internal/models/vlm/remote_api_temperature_test.go": null
+          "internal/models/vlm/remote_api.go": "a8c98bb2729bc035c8a46cce5d4f2ef76da87c40",
+          "internal/models/vlm/remote_api_temperature_test.go": "5a7826f0d0b40db4ceb711ae0ebb93e36a917d63"
         },
         "upstream_final_blobs": {
           "internal/models/vlm/remote_api.go": "3eb83f47254101d51ea094bb95c74ce2f4278ba2",
@@ -88253,11 +88257,21 @@
         "evidence_document": "67-retrieval-provider-semantic-batch.md",
         "source_group": "ollama_and_vlm_integrity",
         "source_evidence_document": "evidence/semantic-batch03-source-review.json",
-        "difference": "MERGE selected defaultTemp untyped literal 0.1; current float64(float32(0.1)) emits 0.10000000149011612. Preserve local scoped extraction, structured schema, retry budget/deadline and caller overrides. No whole-file upstream replacement.",
-        "dependency_review": "Same Ollama SDK v0.23.2 local/upstream, no dependency upgrade or SQL migration. Add a local typed VLM truncation error without removing enterprise remote OCR guards. Final buffered done_reason successor is treated as part of the final chain, not an extra reviewed commit outside this batch.",
+        "difference": "Merged #395 applies the exact upstream #5105 untyped 0.1 default and unchanged wire regression. Configured temperatures are retained. Local Feishu OCR scope, structured result checks, finite known-truncation retry, VLM request budgets, SSRF and shared admission remain intact.",
+        "dependency_review": "Same Ollama SDK v0.23.2 local/upstream, no dependency upgrade or SQL migration. Add a local typed VLM truncation error without removing enterprise remote OCR guards. Final buffered done_reason successor is treated as part of the final chain, not an extra reviewed commit outside this batch. Re-read final upstream #5105, local two-file #395 patch and exact-head cloud acceptance. Only float32(0.1) becomes an untyped constant; the final provider JSON is now exactly 0.1. No OCR retry, model selection, permission, parser, schema or truncation flow changes. This is an existing source review revalidation, not a new queue completion.",
         "risk": "No local Ollama server or paid VLM calls started. Existing adapter direct channel sends are not a cancellation-safe redesign. Repeated batch frames/numeric native IDs require adaptation. Preserve unknown-call review and no speculative automatic retry; live OCR/model/agent acceptance NOT_RUN.",
-        "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
-        "validation_evidence": []
+        "validation": "ACTUAL_BASELINE_WIRE_FAIL;CANDIDATE_22_VLM_TESTS_RACE_THREE_PASS;MERGED_CI_PASS;NO_PAID_PROVIDER_CALLS;BUSINESS_OCR_NOT_RUN;DEPLOYMENT_NOT_RUN",
+        "validation_evidence": [
+          "evidence/pr-395-acceptance.json",
+          "evidence/vlm-temperature-before-after.json"
+        ],
+        "revalidation_changed_paths": [
+          "internal/models/vlm/remote_api.go",
+          "internal/models/vlm/remote_api_temperature_test.go"
+        ],
+        "revalidation_evidence_document": "74-cloud-material-and-resource-admission.md",
+        "local_pr": 395,
+        "local_merge_sha": "2e67abd3cf3094a74da88e97fbd69d517963af53"
       },
       "changed_review_paths": []
     },

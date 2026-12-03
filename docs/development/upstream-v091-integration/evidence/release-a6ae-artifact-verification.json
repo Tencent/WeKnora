@@ -1,0 +1,112 @@
+{
+  "workflow_run": 47033257057,
+  "compiled_source": "a6ae1e145513c90669f47b237f3023e231f9ce6b",
+  "artifacts": [
+    {
+      "artifact": "upstream-v091-app-material-a6ae1e145513c90669f47b237f3023e231f9ce6b",
+      "checksums": "PASS",
+      "source_sha": "a6ae1e145513c90669f47b237f3023e231f9ce6b",
+      "files": [
+        {
+          "name": "WeKnora",
+          "sha256": "bfbc7b8277edde76214a475dafbd766bd4b46a16425e20ba0dfbca15284a9a52",
+          "bytes": 291634112
+        },
+        {
+          "name": "go-build-info.txt",
+          "sha256": "8c5d4beebe8e1c3050c43dd6957aafd4d810ad87304ccc11817e6af1887f1962",
+          "bytes": 29692
+        },
+        {
+          "name": "ldd.txt",
+          "sha256": "efd826207f6a1bc1504ad6c59719c94332d170e62c87ec350604c5cf5be4a016",
+          "bytes": 374
+        },
+        {
+          "name": "libanydoc_go.a",
+          "sha256": "3b9c2398af1f9f280f199ba3a6ed439742b302b5aece492e7d50d4617fda1180",
+          "bytes": 31007256
+        },
+        {
+          "name": "native-inputs.sha256",
+          "sha256": "4d5e299b8013f09aef4a2fa850ac9228525f94a7ebf0f8eeacb9799fe4281944",
+          "bytes": 704
+        },
+        {
+          "name": "rust-version.txt",
+          "sha256": "2073de5abf149185c2f4d7473dc833bc921b99135560d24ae7b2293f33a9c376",
+          "bytes": 36
+        },
+        {
+          "name": "source-sha.txt",
+          "sha256": "772f3a2c3f650bd4f358aa5afcf5eee831f5aaee7b19473cea93c0d3fc4c3492",
+          "bytes": 41
+        }
+      ]
+    },
+    {
+      "artifact": "upstream-v091-frontend-material-a6ae1e145513c90669f47b237f3023e231f9ce6b",
+      "checksums": "PASS",
+      "source_sha": "a6ae1e145513c90669f47b237f3023e231f9ce6b",
+      "files": [
+        {
+          "name": "frontend-dist.tar.gz",
+          "sha256": "7cc843dc2147f4c85e6bc4a3357a5e563aae12d8905580a2e7b6abb7cc6d99fd",
+          "bytes": 7299061
+        },
+        {
+          "name": "source-sha.txt",
+          "sha256": "772f3a2c3f650bd4f358aa5afcf5eee831f5aaee7b19473cea93c0d3fc4c3492",
+          "bytes": 41
+        }
+      ]
+    },
+    {
+      "artifact": "upstream-v091-linux-tests-a6ae1e145513c90669f47b237f3023e231f9ce6b",
+      "checksums": "PASS",
+      "source_sha": "a6ae1e145513c90669f47b237f3023e231f9ce6b",
+      "files": [
+        {
+          "name": "service.test",
+          "sha256": "f29e21dc3050eaed47b767cbadb15557798856fe673a81672a221716d000a192",
+          "bytes": 249012280
+        },
+        {
+          "name": "metric.test",
+          "sha256": "8c66fdddefebb303620dfbb2be3e023a503af97942d18db450ea1e05d9e37504",
+          "bytes": 26684208
+        },
+        {
+          "name": "source-sha.txt",
+          "sha256": "772f3a2c3f650bd4f358aa5afcf5eee831f5aaee7b19473cea93c0d3fc4c3492",
+          "bytes": 41
+        }
+      ]
+    }
+  ],
+  "deployment": "NOT_RUN",
+  "live_acceptance": "NOT_RUN",
+  "current_main_material": "NO_PINNED_SOURCE_EXCLUDES_LATER_ACCEPTED_FIXES",
+  "component_scope": "Native APP/Worker common binary, frontend archive and regression executables; no separately built DocReader/MCP container bundle",
+  "binary_metadata": {
+    "go": "1.26.7",
+    "vcs_revision": "a6ae1e145513c90669f47b237f3023e231f9ce6b",
+    "vcs_modified": false,
+    "anydoc": true,
+    "checked_against_actual_downloaded_binary": true
+  },
+  "native_source_inputs_verified_against_git": [
+    "scripts/build-anydoc-lib.sh",
+    "third_party/anydoc-go/Cargo.lock",
+    "third_party/anydoc-go/Cargo.toml",
+    "third_party/anydoc-go/include/anydoc.h",
+    "third_party/anydoc-go/src/asset_links.rs",
+    "third_party/anydoc-go/src/lib.rs",
+    "third_party/anydoc-go/src/model.rs"
+  ],
+  "frontend_embedded_revision": "a6ae1e1",
+  "frontend_revision_matches": [
+    "dist/assets/index-B01uSfUL.js"
+  ],
+  "frontend_revision_contract": "Seven-character Vite display; full SHA in artifact source file and pinned checkout"
+}

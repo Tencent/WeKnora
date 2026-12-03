@@ -1,5 +1,25 @@
 # 专项进度与交付台账
 
+## 2026-12-03: accepted 27c0ab37 and independently tracked candidates
+
+Accepted source `27c0ab378cc931e932f9ab27703d57dc625c6604`; #394/#395 merged with final-head CI PASS. Full inventory regenerated and three changed reviews actually revalidated: 121 REVIEWED, 0 STALE, 1121 PENDING at this freeze. Original queue: 118 reviewed, 735 remain. Later candidate source is excluded from this audit pin.
+
+| Delivery | Source | Cloud CI | Test deployment | Business acceptance | Production |
+|---|---|---|---|---|---|
+| #394 fact-safe chat merge | MERGED | PASS | NOT_RUN | NOT_RUN_REQUIRED_BEFORE_DEPLOYMENT | NOT_RUN |
+| #395 exact VLM temperature | MERGED | PASS | NOT_RUN | NOT_RUN | NOT_RUN |
+| #397 KB-scoped Wiki task console | CANDIDATE | RUNNING_AFTER_ACTUAL_CI_FIXES | NOT_RUN | NOT_RUN | NOT_RUN |
+| #398 evaluation required model admission | CANDIDATE | RUNNING | NOT_RUN | NOT_RUN | NOT_RUN |
+| #399 evaluation UI async workspace boundaries | CANDIDATE | RUNNING | NOT_RUN | NOT_RUN | NOT_RUN |
+| Pinned a6ae1e14 APP/frontend material | SOURCE_PINNED | BUILD_AND_DOWNLOADED_PAYLOAD_VERIFICATION_PASS | NOT_RUN | NOT_RUN | NOT_RUN |
+
+#397's initial exported-comment lint and browser-fixture timeout failures are
+preserved and corrected; final-head CI remains required. #398 retains durable
+receipts and adds no automatic replay; it does not claim a hard money budget.
+Read-only resource evidence shows ongoing recovery/copy activity and high I/O
+pressure. No server build/deployment/DB/container/service/data operation occurred.
+Production revision and live business effects were not re-probed. See [74](74-cloud-material-and-resource-admission.md).
+
 ## 2026-12-03: a6ae1e14 accepted source and cloud material
 
 Frozen functional main `a6ae1e145513c90669f47b237f3023e231f9ce6b` includes #391,

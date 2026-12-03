@@ -1,0 +1,36 @@
+{
+  "observed_at_utc": "2026-12-03T05:04:01.896776+00:00",
+  "observed_at_shanghai": "2026-12-03T13:04:01+08:00",
+  "scope": "UNPRIVILEGED_READONLY_NO_DOCKER_NO_SQL_NO_SERVICE_CHANGES",
+  "raw_observation_sha256": "f8325727c535da7fcafc294be8f7e9903294491e46f14ac42362202e0c02db90",
+  "sample_seconds": 0.8,
+  "cpu_count": 16,
+  "load": [
+    "7.94",
+    "6.54",
+    "5.53"
+  ],
+  "io_wait_percent": 34.79,
+  "memory": {
+    "MemAvailable": "13970288 kB",
+    "SwapTotal": "8388604 kB",
+    "SwapFree": "6010108 kB"
+  },
+  "pressure": {
+    "io": "some avg10=35.56 avg60=33.32 avg300=26.72 total=36120722800\nfull avg10=35.10 avg60=32.91 avg300=26.42 total=35680158549",
+    "memory": "some avg10=0.00 avg60=0.01 avg300=0.00 total=166168988\nfull avg10=0.00 avg60=0.01 avg300=0.00 total=150116386"
+  },
+  "primary_mysql_service": "active/running",
+  "port_3306_listening": true,
+  "mysql_sql_health": "NOT_RUN_NO_DATABASE_CONNECTION",
+  "extra_force_recovery_instance_observed": true,
+  "recovery_copy_process_observed": true,
+  "disk_available_bytes": {
+    "/": 271105429504,
+    "/mnt/sata0": 532089708544
+  },
+  "deployment_admission": "NOT_GRANTED_NO_AUTOMATIC_ACTION",
+  "recovery_completion": "NOT_PROVEN_BY_RESOURCE_SAMPLE",
+  "deployment": "NOT_RUN",
+  "limitations": "One short resource observation; does not establish recovery completion or sustained stability. No service, container, SQL, data, backup, volume or cleanup operations."
+}
