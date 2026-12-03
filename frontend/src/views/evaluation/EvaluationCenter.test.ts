@@ -45,6 +45,7 @@ function mount(t: TestContext, api: Record<string, unknown> = {}, loadKB: () => 
     } },
     '@/api/knowledge-base': { listKnowledgeBases: loadKB },
     '@/utils/evaluationReport': { evaluationABReport },
+    '@/views/evaluation/EvaluationItemAnalysis.vue': { default: {} },
   })
   return { auth, downloads, ...f.mount(compiled.default) }
 }

@@ -1,0 +1,77 @@
+<template>
+  <div class="item-analysis">
+    <template v-if="item.index>=0">
+      <h3>标准问题与答案</h3>
+      <p>{{ question || '问题未记录' }}</p>
+      <pre>{{ reference || '标准答案未记录' }}</pre>
+      <details v-if="standard"><summary>标准证据、版本与权限预期</summary><pre>{{ json(standard) }}</pre></details>
+      <p v-if="failure" role="alert">失败原因：{{ failure }}</p>
+      <template v-for="group in groups" :key="group.key">
+        <h3>{{ group.label }}</h3>
+        <p v-if="!group.rows">未记录列表；不能推断该步骤已执行。</p>
+        <p v-else-if="!group.rows.length">已记录空列表。</p>
+        <table v-else><thead><tr><th>保存顺序</th><th>文档 / Chunk</th><th>分数 / 类型</th><th>正文与定位</th></tr></thead>
+          <tbody><tr v-for="(row,index) in group.rows" :key="index">
+            <td>{{ index+1 }}</td>
+            <template v-if="record(row)">
+              <td>{{ text(record(row)?.knowledge_title) || text(record(row)?.knowledge_filename) || '标题未记录' }}
+                <br>文档：{{ text(record(row)?.knowledge_id) || '未记录' }}
+                <br>Chunk：{{ text(record(row)?.id) || '未记录' }}
+                <br>父块：{{ text(record(row)?.parent_chunk_id) || '未记录' }}</td>
+              <td>{{ score(record(row)?.score) }}<br>{{ text(record(row)?.chunk_type) || '类型未记录' }}</td>
+              <td><details><summary>查看保存正文与来源</summary>
+                <pre>{{ text(record(row)?.content) || '正文未记录' }}</pre>
+                <pre>{{ json(record(row)?.source_locators) }}</pre>
+              </details></td>
+            </template>
+            <td v-else colspan="3">条目格式无法识别；详见原始回执。</td>
+          </tr></tbody>
+        </table>
+      </template>
+      <h3>实际答案与执行信息</h3>
+      <pre>{{ text(observed.answer) || '未保存答案正文' }}</pre>
+      <p>答案生成：{{ observed.generation_executed===true?'已记录执行':observed.generation_executed===false?'已记录未执行':'未记录' }}。
+        保存顺序与分数来自原始回执，不表示自动判定答案或引用正确。</p>
+      <details v-if="observed.rerank_diagnostics"><summary>Rerank 执行诊断</summary><pre>{{ json(observed.rerank_diagnostics) }}</pre></details>
+      <p v-if="observed.rerank_skipped_no_candidates===true">回执标记：无候选，跳过 Rerank。</p>
+      <pre v-if="observed.usage_observed===true">已报告用量：{{ json(observed.usage) }}</pre>
+      <p v-else>用量未观测，不能据此计算费用。</p>
+    </template>
+    <details><summary>原始标准输入与完整回执</summary>
+      <h3>标准输入</h3><pre>{{ json(item.input) }}</pre>
+      <h3>完整回执</h3><pre>{{ json(item.outcome) }}</pre>
+    </details>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed } from 'vue'
+import type { EvaluationItem } from '@/api/evaluation'
+const props=defineProps<{item:EvaluationItem}>()
+function record(value:unknown):Record<string,unknown>|undefined {
+  return value!==null && typeof value==='object' && !Array.isArray(value)?value as Record<string,unknown>:undefined
+}
+const text=(value:unknown)=>typeof value==='string'?value:''
+const score=(value:unknown)=>typeof value==='number' && Number.isFinite(value)?String(value):'分数未记录'
+const json=(value:unknown)=>JSON.stringify(value,null,2) ?? '未记录'
+const input=computed(()=>record(props.item.input) || {})
+const standard=computed(()=>record(input.value.standard_evidence))
+const qa=computed(()=>record(input.value.qa) || input.value)
+const question=computed(()=>text(standard.value?.question) || text(qa.value.Question) || text(qa.value.question))
+const reference=computed(()=>text(standard.value?.reference_answer) || text(qa.value.Answer) || text(qa.value.answer))
+const observed=computed(()=>record(props.item.outcome) || {})
+const failure=computed(()=>text(observed.value.failure_reason) || props.item.error_code || '')
+const groups=computed(()=>[
+  {key:'search',label:'初始召回'},
+  {key:'rerank',label:'保存的排序结果'},
+  {key:'citation_bodies',label:'独立引用正文'},
+].map(group=>({...group,rows:Array.isArray(observed.value[group.key])?observed.value[group.key] as unknown[]:undefined})))
+</script>
+
+<style scoped>
+.item-analysis{margin:12px 0;padding:14px;border:1px solid var(--td-component-stroke);border-radius:8px}
+h3{font-size:14px;margin-top:16px}p,summary{font-size:13px;line-height:1.8}summary{cursor:pointer}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:10px;text-align:left;vertical-align:top;border-bottom:1px solid var(--td-component-stroke);overflow-wrap:anywhere}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:400px;overflow:auto;padding:10px;background:var(--td-bg-color-secondarycontainer);font-size:12px}
+[role=alert]{color:var(--td-error-color)}
+</style>

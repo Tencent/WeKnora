@@ -49,8 +49,7 @@
     <section v-if="selected"><h2>逐题诊断 · {{ selected.id.slice(0,8) }}</h2>
       <p>{{ selected.state }} · 已启动 {{ selected.pipeline_steps_started }}/{{ selected.pipeline_step_budget }} 个流水线步骤（含一次语料索引）。</p>
       <details v-for="item in items" :key="item.index"><summary>{{ item.index===-1?'语料索引':'问题 '+(item.index+1) }} · {{ item.state }} · {{ item.latency_ms }} ms · {{ item.error_code }}</summary>
-        <h3>标准问题 / 证据</h3><pre>{{ JSON.stringify(item.input,null,2) }}</pre>
-        <h3>实际召回 / 排序 / 引用正文 / 答案 / 已报告用量</h3><pre>{{ JSON.stringify(item.outcome,null,2) }}</pre>
+        <EvaluationItemAnalysis :item="item" />
       </details>
       <div class="pager"><t-button variant="outline" :disabled="offset===0" @click="select(selected.id,Math.max(0,offset-20))">上一页</t-button>
         <span>{{ offset+1 }}–{{ offset+items.length }}</span><t-button variant="outline" :disabled="items.length<20" @click="select(selected.id,offset+20)">下一页</t-button></div>
@@ -74,6 +73,7 @@ import { useAuthStore } from '@/stores/auth'
 import { evaluationAPI, comparisonRows, type DatasetVersion, type EvaluationConfig, type EvaluationRun, type EvaluationItem } from '@/api/evaluation'
 import { listKnowledgeBases } from '@/api/knowledge-base'
 import { evaluationABReport } from '@/utils/evaluationReport'
+import EvaluationItemAnalysis from '@/views/evaluation/EvaluationItemAnalysis.vue'
 const auth=useAuthStore()
 const allowed=computed(()=>auth.isSystemAdmin || ['owner','admin'].includes(auth.currentTenantRole))
 const datasets=ref<DatasetVersion[]>([]), runs=ref<EvaluationRun[]>([]), knowledgeBases=ref<{id:string;name:string}[]>([])
