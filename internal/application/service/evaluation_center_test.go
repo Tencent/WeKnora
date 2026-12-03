@@ -80,6 +80,10 @@ func (s *evaluationCenterSession) KnowledgeQAByEvent(
 	expected := 1
 	if s.mode == "rerank" {
 		expected = 2
+		cm.RerankDiagnostics = &types.RerankDiagnostics{
+			ModelID: cm.RerankModelID, Outcome: types.RerankOutcomeOK, Applied: true,
+			CandidateCount: 1, ResultCount: 1,
+		}
 	}
 	if s.mode == "rag" {
 		expected = len(types.Pipline["rag"])
@@ -124,7 +128,7 @@ func TestEvaluationCenterRetainsActualResultsWithoutReplayingPipeline(t *testing
 					require.NoError(t, err)
 					b := &evaluationRunBinding{
 						row:    row,
-						config: interfaces.EvaluationRunConfig{Mode: mode, TopK: 5},
+						config: interfaces.EvaluationRunConfig{Mode: mode, TopK: 5, RerankModelID: "fixture-rerank"},
 					}
 					ctx = context.WithValue(ctx, evaluationRunKey{}, b)
 					knowledge := &evaluationCenterKnowledge{requireAdmission: true}

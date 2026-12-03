@@ -1,5 +1,24 @@
 # 专项进度与交付台账
 
+## 2026-12-03: explicit Rerank evaluation contract candidate
+
+Accepted main is `413ec44e77ee925ac45839dc336902e37ec60f8c` (documentation-only
+#401 after functional source 7e2a919d). The next candidate reuses native ranking
+diagnostics and durable receipts to reject non-reranked fallback scores, retain
+empty final rankings, preserve/reuse verified outcomes and expose safe failure
+reasons. Retrieval-only modes avoid model fallback and generated-answer scores.
+See [78](78-evaluation-rerank-execution-contract.md).
+
+| Delivery | Source | Cloud CI | Test deployment | Business acceptance | Production |
+|---|---|---|---|---|---|
+| Explicit Rerank evaluation diagnostics/empty ranking contract | CANDIDATE | NOT_RUN_REQUIRED | NOT_RUN | NOT_RUN | NOT_RUN |
+
+Local five policy groups pass race-three; 16 frontend tests, Vue types and
+service build PASS. Actual baseline/native SQLite/PostgreSQL reproduction and
+full candidate integration require cloud CI; they are not counted as passed.
+The matrix remains pinned at 7e2a919d: 119 of the original 853 reviewed, 734
+pending. No candidate feature is declared deployed or a business improvement.
+
 ## 2026-12-03: accepted Wiki/evaluation source 7e2a919d
 
 Functional source freeze `7e2a919d182b80bab2805cf5d063b714104eba27` includes merged #397/#398/#399/#400. Complete 1,242-row inventory regenerated; 12 existing source reviews actually revalidated, plus one new source-only #4689 ADAPT review. Pinned totals: 122 REVIEWED, 0 STALE, 1120 PENDING; original 853 queue: 119 reviewed / 734 remain.

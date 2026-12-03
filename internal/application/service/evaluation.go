@@ -686,9 +686,17 @@ func (e *EvaluationService) EvalDataset(
 			logger.Infof(ctx, "Recording metrics for QA pair %d", i)
 			metricHook.recordInit(i)
 			metricHook.recordQaPair(i, qaPair)
-			metricHook.recordSearchResult(i, chatManage.SearchResult)
+			metricSearch := chatManage.SearchResult
+			metricResponse := chatManage.ChatResponse
+			if binding := evaluationBinding(evaluationCtx); binding != nil {
+				metricSearch = evaluationMetricSearch(binding.config.Mode, chatManage)
+				if binding.config.Mode != "rag" {
+					metricResponse = nil
+				}
+			}
+			metricHook.recordSearchResult(i, metricSearch)
 			metricHook.recordRerankResult(i, chatManage.RerankResult)
-			metricHook.recordChatResponse(i, chatManage.ChatResponse)
+			metricHook.recordChatResponse(i, metricResponse)
 			metricHook.recordFinish(i)
 
 			// Update progress metrics

@@ -53,7 +53,7 @@
     <section><h2>A/B 对比</h2>
       <label>基线<select v-model="baseline"><option value="">请选择</option><option v-for="r in completed" :key="r.id" :value="r.id">{{ r.id.slice(0,8) }} · {{ r.config.mode }}</option></select></label>
       <label>候选<select v-model="candidate"><option value="">请选择</option><option v-for="r in completed" :key="r.id" :value="r.id">{{ r.id.slice(0,8) }} · {{ r.config.mode }}</option></select></label>
-      <p>仅比较同语料版本、模型配置、TopK 和输出上限的成功任务。检索指标为隔离语料结果；答案正确性、引用准确性和业务质量仍需对应专项验收。</p>
+      <p>仅比较同语料版本、模型配置、TopK 和输出上限的成功任务。Rerank 任务还需保留可验证的排序执行诊断；缺少诊断的历史任务继续保留，不自动重跑。检索指标为隔离语料结果；答案正确性、引用准确性和业务质量仍需对应专项验收。</p>
       <table v-if="comparison"><thead><tr><th>检索指标</th><th>基线</th><th>候选</th><th>变化</th></tr></thead><tbody>
         <tr v-for="row in comparison" :key="row.key"><td>{{ row.key }}</td><td>{{ row.baseline.toFixed(4) }}</td><td>{{ row.candidate.toFixed(4) }}</td><td>{{ row.delta.toFixed(4) }}</td></tr>
       </tbody></table><p v-else>请选择配置可比且已完成的两个任务。</p>
