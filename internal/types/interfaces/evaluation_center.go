@@ -21,6 +21,8 @@ type EvaluationRunConfig struct {
 	EngineRevision   string `json:"engine_revision"`
 	EmbeddingModelID string `json:"embedding_model_id"`
 	ModelConfigHash  string `json:"model_config_hash"`
+	// RerankDiagnosticsRequired is set by the server for verifiable explicit rerank runs.
+	RerankDiagnosticsRequired bool `json:"rerank_diagnostics_required,omitempty"`
 }
 
 // EvaluationRunRequest adds a client retry identity to the immutable configuration.

@@ -1,0 +1,45 @@
+{
+  "local_policy": {
+    "status": "PASS",
+    "race": true,
+    "repetitions": 3,
+    "tests": {
+      "TestEvaluationRerankOutcomeRequiresActualConfiguredModel": 3,
+      "TestEvaluationRerankOutcomeRetainsScoredThresholdPolicies": 3,
+      "TestEvaluationRerankDiagnosticKeepsEvidenceWithoutRawProviderError": 3,
+      "TestEvaluationRerankMetricUsesAnEmptyFinalRanking": 3,
+      "TestEvaluationRerankEmptyRecallIsExplicitWithoutInventingModelExecution": 3
+    }
+  },
+  "frontend": {
+    "component_and_comparison_tests": "PASS_16",
+    "vue_types": "PASS"
+  },
+  "service_build": "PASS",
+  "fixture_compile_failure": "CORRECTED_PROMOTED_FIELD_LITERAL_NOT_A_BEHAVIOR_BASELINE_FAILURE",
+  "full_local_service_tests": "BLOCKED_EXISTING_WINDOWS_DUCKDB_LRSTRtMGR_LINK_DEPENDENCY",
+  "baseline_source": "413ec44e77ee925ac45839dc336902e37ec60f8c",
+  "baseline_native_behavior": "NOT_RUN_REQUIRED_IN_CLOUD",
+  "cloud_ci": "NOT_RUN_PENDING_PR",
+  "test_deployment": "NOT_RUN",
+  "business_ab": "NOT_RUN",
+  "production": "NOT_RUN",
+  "logs": {
+    "evaluation-rerank-policy-candidate.jsonl": "e09099ed108515d72a5120ef593d180c299b4a74004c4bca7bba1799207ab68d",
+    "evaluation-rerank-ui-local.log": "04f44f7db9c6f39eb459628daf78c46ee7958cab78dd316d4362ae9b970fe477",
+    "evaluation-rerank-policy-complete.jsonl": "a3ddad255faa1024c6c6bccc8e4ab38900f6c6c32146ea39ec529813438ef91b",
+    "evaluation-rerank-ui-types.log": "38b8bc1a0bc4f4fa3c94903bf6259af541cef228ec6c3bf9210a497e693c4061",
+    "evaluation-rerank-service-final-build.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "source_sha256": {
+    "internal/application/service/evaluation.go": "0f6eebfa74659f9facf1a27f1fcffea623d32747e2e7858e7216cbeea831b001",
+    "internal/application/service/evaluation_runs.go": "1e5688aa54970d48fdb14e25baf8f55598e337991cd5e7937af0876647c1b2ed",
+    "internal/application/service/evaluation_rerank.go": "f95b11bfa605c3d28c4221f15f47fe6c8abd6806e26053903ded05030f0536bc",
+    "internal/application/service/evaluation_rerank_test.go": "fe897a2f7fa057d39ed2bd608cb501b163d343c62e9d263be5b621b6db2f81be",
+    "internal/application/service/evaluation_rerank_outcome_test.go": "a4ec6716b1e086c61f5aa8a9255618def837d0b6ed4c1db35d99b99ab7f5cdfd",
+    "internal/application/service/evaluation_rerank_contract_test.go": "76d8cd3330044a5b5d7f360e29c7c0c134ad06fd86b58426c9970ba787d85600",
+    "internal/types/interfaces/evaluation_center.go": "1e1555b383a3764304f3748e0c0959f049fafcfd99c4f6bcc56a408f6c986340",
+    "frontend/src/utils/evaluationComparison.ts": "f6288e2bd7d89c4962cd8f4e2b7f685fab35e9132fc06c03802738a010660ed9",
+    "frontend/src/utils/evaluationComparison.test.ts": "cc4d36547216cea55bbf0c82156cb230a525242b9a73729f008d8dfb919efc70"
+  }
+}

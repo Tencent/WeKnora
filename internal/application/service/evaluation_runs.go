@@ -65,6 +65,8 @@ func normalizeEvaluationRunConfig(c *interfaces.EvaluationRunConfig) error {
 	default:
 		return errors.New("unsupported evaluation mode")
 	}
+	// This is a server-owned execution contract, not a caller override.
+	c.RerankDiagnosticsRequired = c.Mode == "rerank"
 	if c.MaxQuestions == 0 {
 		c.MaxQuestions = 20
 	}
@@ -505,13 +507,16 @@ func (e *EvaluationService) freezeEvaluationModels(
 }
 
 type evaluationObservation struct {
-	Search             []*types.SearchResult `json:"search"`
-	Rerank             []*types.SearchResult `json:"rerank"`
-	CitationBodies     []*types.SearchResult `json:"citation_bodies"`
-	Answer             string                `json:"answer"`
-	Usage              types.TokenUsage      `json:"usage"`
-	UsageObserved      bool                  `json:"usage_observed"`
-	GenerationExecuted bool                  `json:"generation_executed"`
+	Search                    []*types.SearchResult    `json:"search"`
+	Rerank                    []*types.SearchResult    `json:"rerank"`
+	CitationBodies            []*types.SearchResult    `json:"citation_bodies"`
+	Answer                    string                   `json:"answer"`
+	Usage                     types.TokenUsage         `json:"usage"`
+	UsageObserved             bool                     `json:"usage_observed"`
+	GenerationExecuted        bool                     `json:"generation_executed"`
+	RerankDiagnostics         *types.RerankDiagnostics `json:"rerank_diagnostics,omitempty"`
+	FailureReason             string                   `json:"failure_reason,omitempty"`
+	RerankSkippedNoCandidates bool                     `json:"rerank_skipped_no_candidates,omitempty"`
 }
 
 func (e *EvaluationService) executeEvaluationQuestion(
@@ -539,8 +544,14 @@ func (e *EvaluationService) executeEvaluationQuestion(
 		}
 		cm.SearchResult = observed.Search
 		cm.RerankResult = observed.Rerank
+		cm.RerankDiagnostics = evaluationRerankDiagnostic(observed.RerankDiagnostics)
 		if observed.GenerationExecuted {
 			cm.ChatResponse = &types.ChatResponse{Content: observed.Answer, Usage: observed.Usage}
+		}
+		if failure := evaluationRerankObservedFailure(
+			b.config.Mode, b.config.RerankModelID, cm, observed.RerankSkippedNoCandidates,
+		); failure != "" {
+			return errors.New(failure)
 		}
 		return nil
 	}
@@ -548,8 +559,13 @@ func (e *EvaluationService) executeEvaluationQuestion(
 	cm.DisableKeywordsMatch = b.config.Mode == "vector"
 	cm.EmbeddingTopK = b.config.TopK
 	cm.RerankTopK = b.config.TopK
+	if b.config.Mode != "rag" {
+		// Retrieval-only evaluation must not inherit an answer-model fallback.
+		cm.FallbackStrategy = types.FallbackStrategyFixed
+	}
 	events := []types.EventType{types.CHUNK_SEARCH}
 	if b.config.Mode == "rerank" {
+		cm.RerankModelID = b.config.RerankModelID
 		events = append(events, types.CHUNK_RERANK)
 	}
 	if b.config.Mode == "rag" {
@@ -559,6 +575,18 @@ func (e *EvaluationService) executeEvaluationQuestion(
 	err = e.sessionService.KnowledgeQAByEvent(ctx, cm, events)
 	observed.Search = cm.SearchResult
 	observed.Rerank = cm.RerankResult
+	observed.RerankDiagnostics = evaluationRerankDiagnostic(cm.RerankDiagnostics)
+	if err == nil {
+		// Search may stop before rerank when recall is honestly empty. Record
+		// that observation explicitly; do not invent a model execution result.
+		observed.RerankSkippedNoCandidates = evaluationRerankCanSkipEmpty(b.config.Mode, b.config.RerankModelID, cm)
+		observed.FailureReason = evaluationRerankObservedFailure(
+			b.config.Mode, b.config.RerankModelID, cm, observed.RerankSkippedNoCandidates,
+		)
+		if observed.FailureReason != "" {
+			err = errors.New(observed.FailureReason)
+		}
+	}
 	for _, result := range append(append([]*types.SearchResult{}, cm.SearchResult...), cm.RerankResult...) {
 		if result != nil {
 			observed.CitationBodies = append(observed.CitationBodies, result.CitationSources...)
