@@ -25,8 +25,8 @@ production data, source permissions or server services change.
 
 | Delivery | Status |
 |---|---|
-| Source and deterministic component/proxy tests | candidate; local 16 PASS |
-| Cloud exact-head CI and baseline replay | NOT_RUN at authoring; attach final result |
+| Source and deterministic component/proxy tests | MERGED #422; local16 PASS |
+| Cloud exact-head CI and baseline replay | PASS exact-head; cloud baseline7 assertion failures/2controls, candidate16PASS; proof in99 |
 | Browser against deployed gallery / authorized image backend | NOT_RUN |
 | Test deployment / real business acceptance / production | NOT_RUN |
 

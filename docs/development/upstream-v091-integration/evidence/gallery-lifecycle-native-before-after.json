@@ -1,0 +1,55 @@
+{
+  "workflow_run": 47128828865,
+  "workflow_result": "SUCCESS",
+  "candidate_head": "2fd9fbb6ae2caefd6fa6361c3911b49c7f681e41",
+  "baseline": "7609093811a6387a64592f122dcf787e850c3fc3",
+  "tested_pr_merge": "3fa721ed5ac7bf0876d757da9f9d667282673223",
+  "tested_paths_equal_to_candidate_head": [
+    "frontend/src/views/knowledge/gallery/ImageGallery.vue",
+    "frontend/src/views/knowledge/gallery/ImageGallery.test.ts",
+    "frontend/src/views/knowledge/gallery/galleryImageSrc.ts",
+    "frontend/src/views/knowledge/gallery/galleryImageSrc.test.ts",
+    ".github/workflows/upstream-v091-gallery-cancellation.yml"
+  ],
+  "same_component_tests": {
+    "before": {
+      "assertion_failures": 7,
+      "positive_controls_pass": 2
+    },
+    "after": {
+      "pass": 9,
+      "fail": 0
+    }
+  },
+  "existing_protected_proxy_tests": {
+    "pass": 7,
+    "fail": 0
+  },
+  "candidate_total": {
+    "pass": 16,
+    "fail": 0,
+    "skip": 0
+  },
+  "artifact": {
+    "id": 15734841314,
+    "name": "gallery-lifecycle-3fa721ed5ac7bf0876d757da9f9d667282673223",
+    "reported_github_archive_digest": "sha256:060d0ba6ccdc792e77529d863dedc0cb1e936d50114ea45e0ba05e9144477765",
+    "downloaded_files": {
+      "baseline.txt": "9e65596b495e0ecdfa1bace9555587f987dc37c692e94171217ef891a443ea0a",
+      "candidate.txt": "b10d93616fb46d6f01ea7b26da518e764f238f72fa3e4e6b45bbb911833d8c8f",
+      "source.txt": "4046341a0a0c4e98892324c63d4c06856a108212965fb6ba7fa2e241aae3f50c"
+    }
+  },
+  "local": {
+    "type_check": "PASS",
+    "production_frontend_build": "PASS",
+    "component_and_proxy": "16_PASS"
+  },
+  "retained_initial_imported_suite": "1 PASS/11 FAIL; five infinite-scroll missing-method failures are test/local pagination incompatibility, not product defect evidence. Replaced by local nine-test suite before changing product.",
+  "test_server_operations": 0,
+  "real_provider_calls": 0,
+  "live_authorized_gallery": "NOT_RUN",
+  "test_deployment": "NOT_RUN",
+  "real_business_acceptance": "NOT_RUN",
+  "production": "NOT_RUN"
+}

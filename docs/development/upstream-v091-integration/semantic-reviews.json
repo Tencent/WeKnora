@@ -1502,7 +1502,7 @@
     },
     "79298a35838719cdc332e039ff2f31c5d722fa09": {
       "decision": "BETTER_LOCAL",
-      "reviewed_local_sha": "89063f84e996d1b2bdfe62a32913d7175d32645b",
+      "reviewed_local_sha": "839d26839ae0e451ede1dda6e5ed7933bc307f2a",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "upstream_pr": 5385,
       "local_blobs": {
@@ -1511,23 +1511,27 @@
         "internal/application/service/knowledge_process.go": "da34cd8f4dca7d2596bbdaaca0f9cbdc6f9ba69a",
         "internal/application/service/evaluation_concurrency_test.go": "3de42c71a52d5fcde6469a03fb887e34b2ab084e",
         "internal/application/service/knowledge_delete_plan.go": "b00e42fbdbec61ab2cc1170d540b97a934726836",
-        "internal/application/service/evaluation_runs.go": "f7136a8802eaa6d0bd33c83c6934dc6840fafda1",
+        "internal/application/service/evaluation_runs.go": "b28be72c50ab3974ca5889d6b8f3d63f20c657a5",
         "internal/application/service/evaluation_rerank.go": "613c664b87cabf22d57d1763445e60fc910b3957",
         "internal/application/service/evaluation_rerank_outcome_test.go": "26c450e35c79052a51e7b18be0d7a704326e320c",
         "internal/application/service/evaluation_rerank_contract_test.go": "bc09031dab98e2550af799a6003c01b29afa44ff",
-        "internal/types/interfaces/evaluation_center.go": "d8868e41f2cd65b5bd328eabc408415085fc64ae",
+        "internal/types/interfaces/evaluation_center.go": "bb52f19582446265acaf4a115a1a467aa0565fab",
         "frontend/src/utils/evaluationComparison.ts": "3ee9782218946c016196130055a9dee483ea3238",
         "frontend/src/utils/evaluationComparison.test.ts": "33f47e87b852c50b21c65ffec52361df439714ae",
         "internal/application/service/chat_pipeline/required_search.go": "974d4627f196a866cb498cc675bebfcc0261b104",
         "internal/application/service/chat_pipeline/search.go": "8562120303d073b3b3ad8ca0612fdda4fecbb10b",
         "internal/application/service/chat_pipeline/search_parallel.go": "74c9a99331b9cb8d6579d434b5970ab540ca3351",
         "internal/application/service/evaluation_search_outcome_test.go": "9990b6c289d7ab095eac9b82c6fc87c30ead9ae1",
-        "frontend/src/api/evaluation.ts": "7eb7a802133d6f2cd14309976b58ee77a99887d7",
-        "frontend/src/views/evaluation/EvaluationCenter.vue": "380242ecf20da7edaebe0f277354af11f5019f21",
-        "frontend/src/views/evaluation/EvaluationCenter.test.ts": "c5b735351c9c36bd5eee6c89ae500ac067357d13",
+        "frontend/src/api/evaluation.ts": "74b0d8ca9453d62ff8d7b634915cf1bfc014164f",
+        "frontend/src/views/evaluation/EvaluationCenter.vue": "71eee8706ad4ddcc56ed31ecafe6a27935ed0fc2",
+        "frontend/src/views/evaluation/EvaluationCenter.test.ts": "410614b31df7b68faea9d0008258ae029538b05a",
         "frontend/src/utils/evaluationReport.ts": "0aea9b7298dfbda76bbd1280e14e74e216efc20c",
         "frontend/src/utils/evaluationReport.test.ts": "209ed2fa6c7e76f2bafc14a436e2397a5a0f4d99",
-        ".github/workflows/upstream-v091-evaluation-center.yml": "61e2301958e2b59df7ce87b0abc878d479ba0ccc"
+        ".github/workflows/upstream-v091-evaluation-center.yml": "37ad925b11b20cef0acef9a13a6ca74c256299f6",
+        "internal/evaluation/runs/store.go": "a41727243cbc5a163d2b402d4262d167fa49b999",
+        "internal/evaluation/runs/history_test.go": "7ef0de5be9c336a28ebab80dc50c6a18107936f4",
+        "internal/handler/evaluation_runs.go": "6ad9a55d084a7ecd0deb35e7dcf66aebb62751f4",
+        "internal/handler/evaluation_history_test.go": "8266ae661be6e88513cf17dd012fde0a62d669ab"
       },
       "reviewed_upstream_paths": [
         "internal/application/service/evaluation.go",
@@ -1538,7 +1542,7 @@
       ],
       "evidence_document": "35-evaluation-and-merged-review.md",
       "difference": "Merged #360 returns synchronous passage processing/failed-state errors with failed audit outcome and partial knowledge identity. EvalDataset cleanup is registered before dataset loading, has a detached-but-authorized 10s deadline after cancellation, validates referenced-document ownership and rejects nil knowledge. Existing two-worker/snapshot/empty-set behavior remains; pre-EvalDataset startup resource leaks are separate. Subsequent #365 completed pre-run temporary-resource cleanup; #375 added strict immutable JSONL versions and #381 restored background-model governance. Subsequent merged #383 now persists runs, per-step receipts and item results with explicit unknown-outcome review; evaluation-mode completeness and exact cost budgets remain separate gaps.",
-      "dependency_review": "Read original three-file patch, complete final two regressions, local Evaluation always-created isolated KB path, deleteReferencedKnowledge source/tenant validation, existing worker snapshots/cancel tests and full current candidate diff. Keep source KB configuration-only copy; no business-KB deletion or permission changes. Async processing status protocol remains unchanged. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete. Re-read merged #369 passage-compaction helper and pre-index validation: actual PID count drives allocation; QA IDs/text remain immutable and hook content matching is unchanged. Invalid corpus returns before indexing and still cleans the owned KB. Nine actual-helper cases and current-head Linux race/full CI passed; full distractor corpus and JSONL remain pending. Re-read the full 3d14cd4d..139f04e5 evaluation/dataset diff: strict JSONL admission before model/setup resources, complete versioned corpus including distractors, and the original background-governor mark. Metric equations, per-item clone/worker/error handling and authorized cleanup are unchanged. Native #375/#381 full CI, migration, Redis and race receipts apply. Revalidated shared changed paths at b8067ee6649c78c49021d9e464cfbb0f513656b5: internal/application/service/evaluation.go, internal/application/service/knowledge_create.go. Read actual 139f04e5..b8067ee6 diff: optional center run binding/store is added around the existing metric hook; shared scoring, sparse/no-answer handling and corpus order remain unchanged. Snapshots persist before publication and input/step receipts precede pipeline execution, cached receipts bypass model calls; legacy invocation remains separate. Bound corpus disables post-processing through original upload overrides; cancel context retained for owned runs. Dataset/mode eligibility and same-configuration A/B are added in separate center files. No claim that missing permission/citation correctness metrics or hard fees are implemented. Revalidated actual b8067ee6..d26a52a2 changed hunks: explicit TokenLimit now enforces complete title+heading+synthetic context through SplitText/strategy/parent-child before mapping child source offsets; zero-limit keeps prior defaults and protection ordering. Coalescing refuses synthetic prefixes in source spans; new row pieces retain identity/field context, escaped-pipe offsets and source coverage. Preserved parser rows are validated unchanged before model resolution or old-index deletion. processChunks reuses cancellation/source-replacement/persist-error terminal guards instead of acknowledging unrecorded failure. Preview keeps old detected-language size_tokens_approx and adds optional configured full-input diagnostics before preview truncation. Wiki UI only repairs labels/localization and requires existing review UUID with a double-click busy guard; endpoint/proof semantics and directory totals stay intact. Native source/row tests and exact-head #387/#389 CI pass; this is not model tokenizer verification, live business fidelity or deployment acceptance. Re-read exact 27c0ab37..7e2a919d evaluation.go delta: one limiter import and a binding-scoped WithRequiredAdmission call before corpus indexing/QA. Legacy evaluator context, worker count, corpus/metric input, cancellation, memory snapshots, persistent invocation receipts and no-unknown-replay fences are unchanged. #398 complete Linux evaluation tests, real PostgreSQL center/restart receipts, isolated Redis and model wrapper/race regressions pass. #399 changes only asynchronous frontend request generations and mutation admission; API authorization and evaluator algorithms are unchanged. This shared-path revalidation adds no reviewed upstream commit. Re-read actual 7e2a919d..35035f1c evaluation.go metric-input delta and #402 evaluator/receipt/config/comparison/test chain. The existing metric equations are unchanged. Explicit center rerank uses final rankings even when empty; retrieval-only modes pass no fixed fallback as generated response. Rerank outcomes/model identity are validated and safely persisted, verified receipts reused, historical unverifiable receipts retained without replay, and model fallback disabled for retrieval-only modes. Baseline413ec44 has seven required named behavior FAILs; the final-head native isolated PostgreSQL/SQLite race suite has 17 root groups times three PASS, including six new PostgreSQL parent groups. #402 final head has 16 SUCCESS and 3 SKIPPED checks. One unrelated unchanged Feishu deadline test originally failed; local same test race-ten and one failed-job rerun passed, with original FAIL retained. No metric formula, migration, authorization, business source, model retry or deployment changes. Revalidating these existing shared-path reviews adds no newly reviewed upstream commit. Re-read complete #403 required-search context, native search/parallel gates, evaluator normalization/observation/replay and frontend comparison deltas. Required contexts reject metadata/model-key/embedding/empty-vector failures and operational partial errors; ordinary interactive fallback and explicit BM25 are preserved. The server-owned contract is retained in immutable config and receipts; old unverified completed observations remain untouched and cannot silently score or replay. Actual baseline3f400f81 has two required behavior FAILs plus a positive BM25 control; candidate native evaluator/PG/SQLite suite has 20 root groups times three race PASS. Final #403 head has 17 SUCCESS/3 SKIPPED. No physical model retry, broader source grant, migration, corpus reindex or hard-fee accounting is introduced. Accepted #412 read-only A/B export was read and exercised through actual Vue controller/utility logic with controlled API fixtures: 29 local tests, TypeScript/build and final-head cloud CI pass. It reads existing durable admin APIs with 20-row/offset-300 pagination, snapshot/provenance/standard-input checks and an epoch fence including ABA switches; 16 MiB aggregate UTF-8 input bounds browser memory. No task/model is invoked. Add these previously untracked UI blobs to future change detection; zero new source review count. Corpus-input hash agreement is a separate in-progress report followup, not yet in this accepted source. Retained corpus visibility isolation and broader modes/fee budgets remain separate uncompleted work; no real business acceptance follows from frontend fixtures. Accepted #415 revalidation: read actual backend evaluationCorpusIdentity and index -1 receipt, then report snapshot pagination, receipt input validation and hash comparison. The persisted SHA256(JSON(passages)) must be well formed and identical; generated knowledge IDs remain outcomes and may differ. Same 31 controller/utility tests: base29PASS/2actualFAIL, candidate31PASS, TypeScript/build and exact-head8SUCCESS/3SKIP. No database, task, provider or permission path changes. Zero new source reviews. Broader evaluation modes, isolation and fee budgets remain open.",
+      "dependency_review": "Read original three-file patch, complete final two regressions, local Evaluation always-created isolated KB path, deleteReferencedKnowledge source/tenant validation, existing worker snapshots/cancel tests and full current candidate diff. Keep source KB configuration-only copy; no business-KB deletion or permission changes. Async processing status protocol remains unchanged. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete. Re-read merged #369 passage-compaction helper and pre-index validation: actual PID count drives allocation; QA IDs/text remain immutable and hook content matching is unchanged. Invalid corpus returns before indexing and still cleans the owned KB. Nine actual-helper cases and current-head Linux race/full CI passed; full distractor corpus and JSONL remain pending. Re-read the full 3d14cd4d..139f04e5 evaluation/dataset diff: strict JSONL admission before model/setup resources, complete versioned corpus including distractors, and the original background-governor mark. Metric equations, per-item clone/worker/error handling and authorized cleanup are unchanged. Native #375/#381 full CI, migration, Redis and race receipts apply. Revalidated shared changed paths at b8067ee6649c78c49021d9e464cfbb0f513656b5: internal/application/service/evaluation.go, internal/application/service/knowledge_create.go. Read actual 139f04e5..b8067ee6 diff: optional center run binding/store is added around the existing metric hook; shared scoring, sparse/no-answer handling and corpus order remain unchanged. Snapshots persist before publication and input/step receipts precede pipeline execution, cached receipts bypass model calls; legacy invocation remains separate. Bound corpus disables post-processing through original upload overrides; cancel context retained for owned runs. Dataset/mode eligibility and same-configuration A/B are added in separate center files. No claim that missing permission/citation correctness metrics or hard fees are implemented. Revalidated actual b8067ee6..d26a52a2 changed hunks: explicit TokenLimit now enforces complete title+heading+synthetic context through SplitText/strategy/parent-child before mapping child source offsets; zero-limit keeps prior defaults and protection ordering. Coalescing refuses synthetic prefixes in source spans; new row pieces retain identity/field context, escaped-pipe offsets and source coverage. Preserved parser rows are validated unchanged before model resolution or old-index deletion. processChunks reuses cancellation/source-replacement/persist-error terminal guards instead of acknowledging unrecorded failure. Preview keeps old detected-language size_tokens_approx and adds optional configured full-input diagnostics before preview truncation. Wiki UI only repairs labels/localization and requires existing review UUID with a double-click busy guard; endpoint/proof semantics and directory totals stay intact. Native source/row tests and exact-head #387/#389 CI pass; this is not model tokenizer verification, live business fidelity or deployment acceptance. Re-read exact 27c0ab37..7e2a919d evaluation.go delta: one limiter import and a binding-scoped WithRequiredAdmission call before corpus indexing/QA. Legacy evaluator context, worker count, corpus/metric input, cancellation, memory snapshots, persistent invocation receipts and no-unknown-replay fences are unchanged. #398 complete Linux evaluation tests, real PostgreSQL center/restart receipts, isolated Redis and model wrapper/race regressions pass. #399 changes only asynchronous frontend request generations and mutation admission; API authorization and evaluator algorithms are unchanged. This shared-path revalidation adds no reviewed upstream commit. Re-read actual 7e2a919d..35035f1c evaluation.go metric-input delta and #402 evaluator/receipt/config/comparison/test chain. The existing metric equations are unchanged. Explicit center rerank uses final rankings even when empty; retrieval-only modes pass no fixed fallback as generated response. Rerank outcomes/model identity are validated and safely persisted, verified receipts reused, historical unverifiable receipts retained without replay, and model fallback disabled for retrieval-only modes. Baseline413ec44 has seven required named behavior FAILs; the final-head native isolated PostgreSQL/SQLite race suite has 17 root groups times three PASS, including six new PostgreSQL parent groups. #402 final head has 16 SUCCESS and 3 SKIPPED checks. One unrelated unchanged Feishu deadline test originally failed; local same test race-ten and one failed-job rerun passed, with original FAIL retained. No metric formula, migration, authorization, business source, model retry or deployment changes. Revalidating these existing shared-path reviews adds no newly reviewed upstream commit. Re-read complete #403 required-search context, native search/parallel gates, evaluator normalization/observation/replay and frontend comparison deltas. Required contexts reject metadata/model-key/embedding/empty-vector failures and operational partial errors; ordinary interactive fallback and explicit BM25 are preserved. The server-owned contract is retained in immutable config and receipts; old unverified completed observations remain untouched and cannot silently score or replay. Actual baseline3f400f81 has two required behavior FAILs plus a positive BM25 control; candidate native evaluator/PG/SQLite suite has 20 root groups times three race PASS. Final #403 head has 17 SUCCESS/3 SKIPPED. No physical model retry, broader source grant, migration, corpus reindex or hard-fee accounting is introduced. Accepted #412 read-only A/B export was read and exercised through actual Vue controller/utility logic with controlled API fixtures: 29 local tests, TypeScript/build and final-head cloud CI pass. It reads existing durable admin APIs with 20-row/offset-300 pagination, snapshot/provenance/standard-input checks and an epoch fence including ABA switches; 16 MiB aggregate UTF-8 input bounds browser memory. No task/model is invoked. Add these previously untracked UI blobs to future change detection; zero new source review count. Corpus-input hash agreement is a separate in-progress report followup, not yet in this accepted source. Retained corpus visibility isolation and broader modes/fee budgets remain separate uncompleted work; no real business acceptance follows from frontend fixtures. Accepted #415 revalidation: read actual backend evaluationCorpusIdentity and index -1 receipt, then report snapshot pagination, receipt input validation and hash comparison. The persisted SHA256(JSON(passages)) must be well formed and identical; generated knowledge IDs remain outcomes and may differ. Same 31 controller/utility tests: base29PASS/2actualFAIL, candidate31PASS, TypeScript/build and exact-head8SUCCESS/3SKIP. No database, task, provider or permission path changes. Zero new source reviews. Broader evaluation modes, isolation and fee budgets remain open. Accepted #421 revalidation: read the complete final store/service/optional-interface/handler/API/UI changes, new SQLite/PostgreSQL and current/legacy HTTP tests, controller tests and native workflow. Tenant-owned stored immutable created_at/id anchors, grouped predicates,100+1 reads, bounded UI with two pinned comparison snapshots, scope/version/permission fences and original run receipts/admission retained. Three native race repetitions for each SQL backend and current/legacy HTTP contract passed; Vue36PASS, type/buildPASS. List keeps its previous expired-owner recovery; no task start/resume/model replay or new migration. Real business evaluation, financial budgets and additional modes remain incomplete. This revalidation adds zero counts.",
       "risk": "Persistent center MVP, JSONL and verified explicit rerank execution are merged; full Wiki/MCP/negative-case/citation evaluation, strict Hybrid degradation evidence, corpus isolation verification, hard financial budgets, real enterprise A/B and deployment remain incomplete. No claimed production quality or cost effect.",
       "validation": "MERGED_ALL_APPLICABLE_CI_PASS;SOURCE_PERMISSIONS_RECOVERY_RACE_PASS;LIVE_BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
       "validation_evidence": [
@@ -1557,15 +1561,20 @@
         "evidence/evaluation-required-search-native-before-after.json",
         "evidence/pr-412-acceptance.json",
         "evidence/pr-415-acceptance.json",
-        "evidence/evaluation-corpus-report-local.json"
+        "evidence/evaluation-corpus-report-local.json",
+        "evidence/pr-421-acceptance.json",
+        "evidence/evaluation-history-native-acceptance.json"
       ],
       "local_pr": 360,
       "local_merge_sha": "b6b87d0fb987ebb42cfcfecdb384fc263e6f0228",
-      "revalidation_evidence_document": "94-corpus-and-tag-accepted-checkpoint.md",
+      "revalidation_evidence_document": "99-history-gallery-accepted-checkpoint.md",
       "revalidation_changed_paths": [
+        "internal/application/service/evaluation_runs.go",
+        "internal/types/interfaces/evaluation_center.go",
+        "frontend/src/api/evaluation.ts",
+        "frontend/src/views/evaluation/EvaluationCenter.vue",
         "frontend/src/views/evaluation/EvaluationCenter.test.ts",
-        "frontend/src/utils/evaluationReport.ts",
-        "frontend/src/utils/evaluationReport.test.ts"
+        ".github/workflows/upstream-v091-evaluation-center.yml"
       ]
     },
     "961c9304e40eeaefa5b5ed23be70298088ec09bc": {
@@ -4595,6 +4604,155 @@
       "validation_evidence": [
         "evidence/pr-419-acceptance.json",
         "evidence/image-filetype-native-before-after.json"
+      ]
+    },
+    "3fc6f5743b483c8a1c6ea4fc183245978c3aa424": {
+      "decision": "ADAPT",
+      "domain": "frontend",
+      "upstream_prs": [
+        4588
+      ],
+      "reviewed_local_sha": "839d26839ae0e451ede1dda6e5ed7933bc307f2a",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "frontend/src/views/knowledge/gallery/ImageGallery.vue": "929a05775e68271b8e37c07bc075c945e7f4d5b9",
+        "frontend/src/views/knowledge/gallery/ImageGallery.test.ts": "b2ab67d1c5cfcf1912ad56f3f3d5d5d42ea6b959",
+        "frontend/src/views/knowledge/gallery/galleryImageSrc.ts": "c91f95c1b2a20be4a33c52bade41acd129935dd1",
+        "frontend/src/views/knowledge/gallery/galleryImageSrc.test.ts": "20473e33b4df08d1c41e23559ac0993a203b4a52",
+        "frontend/src/utils/protectedFileAccess.ts": "875e06e0ca51d3f420add94849932e57ef0bc44b",
+        "internal/application/service/chunk.go": "03b127ac9040ae2ecbbc20a0a692230315acba0c",
+        ".github/workflows/upstream-v091-gallery-cancellation.yml": "c9f33dcf10f32e94d1a91ded4f7b2c47f3487279"
+      },
+      "upstream_final_blobs": {
+        "frontend/src/views/knowledge/gallery/ImageGallery.vue": "9743220cb9cf80e7959c2166bf1d011cf021c929",
+        "frontend/src/views/knowledge/gallery/ImageGallery.test.ts": "7e25fdb388a5d5dce2716b7950dbd82ec2fd0cb2"
+      },
+      "reviewed_upstream_paths": [
+        "frontend/src/views/knowledge/gallery/ImageGallery.vue",
+        "frontend/src/views/knowledge/gallery/ImageGallery.test.ts"
+      ],
+      "evidence_document": "98-gallery-request-lifecycle.md",
+      "revalidation_evidence_document": "99-history-gallery-accepted-checkpoint.md",
+      "implementation_status": "ACCEPTED_ENTERPRISE_ADAPTATION",
+      "difference": "Retain manual pages instead of importing infinite scroll. Adapt request abortion, body-read fences and same-URL replacement identity; invalidate pending config/list/search on library change and unmount. Preserve existing protected proxy and backend fail-closed document ACL.",
+      "dependency_review": "Read both initial changed paths and final v0.9.1 same-path successor chain (#4942 editor hooks, #4649 page ordering/tests). Cancellation semantics are retained in the final chain; other features are separate pending adaptations. Initial upstream suite had five inapplicable infinite-scroll missing-method failures; remove those before touching product and add manual pagination/config-unmount controls. Same nine local tests on unchanged76090938 produce seven actual assertion failures/two positive controls. Final exact-source cloud9PASS plus existing protected proxy7PASS, local types/buildPASS, full applicable CI passed. No migration, source grant change, live backend/provider call or test-server operation.",
+      "risk": "Mock-response component/proxy tests do not prove a deployed authorized image gallery or OCR quality. Preserve document ACL fail-closed; source filter/page-order/editor not implemented by this fix.",
+      "validation": "MERGED_CI_PASS;COMPONENT_BEFORE_AFTER_PASS;LIVE_GALLERY_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation_evidence": [
+        "evidence/pr-422-acceptance.json",
+        "evidence/gallery-lifecycle-native-before-after.json"
+      ]
+    },
+    "1c9e9896d0eb39d6de868cf17d938bc2e7f3c2e5": {
+      "decision": "ADAPT",
+      "domain": "knowledge",
+      "upstream_prs": [
+        4942
+      ],
+      "reviewed_local_sha": "839d26839ae0e451ede1dda6e5ed7933bc307f2a",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/application/service/chunk.go": "03b127ac9040ae2ecbbc20a0a692230315acba0c",
+        "internal/application/service/chunk_write.go": "5006e8d0e74127245fd4cea9f4fdb474bce772b2",
+        "internal/application/repository/chunk.go": "19e793ad35d2e3b30b88f87a2767158ed42c284c",
+        "frontend/src/views/knowledge/KnowledgeBase.vue": "ce28b4af47d79816aec0215da3689a396e9dc4cb",
+        "frontend/src/views/knowledge/gallery/GalleryViewer.vue": "48c6f8e3eb2f16faad59a051570f6b97553f1b8c",
+        "frontend/src/views/knowledge/gallery/ImageGallery.vue": "929a05775e68271b8e37c07bc075c945e7f4d5b9",
+        "frontend/src/utils/protectedFileAccess.ts": "875e06e0ca51d3f420add94849932e57ef0bc44b"
+      },
+      "upstream_final_blobs": {
+        "frontend/src/views/knowledge/KnowledgeBase.vue": "11fdcbb6b2bb63470ee27dbd5a947ecec75d4232",
+        "frontend/src/views/knowledge/gallery/GalleryViewer.vue": "4be1ef829bf3b67469e3d917e29b87fc520229ed",
+        "frontend/src/views/knowledge/gallery/ImageEvidenceEditor.test.ts": "c6ffa5aac9959564df8a3c8908c963d204153e9e",
+        "frontend/src/views/knowledge/gallery/ImageEvidenceEditor.vue": "d94fb4995ceae78cd2bb11df2c42265cab5791e9",
+        "frontend/src/views/knowledge/gallery/ImageGallery.vue": "9743220cb9cf80e7959c2166bf1d011cf021c929",
+        "internal/application/repository/chunk.go": "782a8da72329095f4a8ba8fc01159a2bd6213992",
+        "internal/application/repository/chunk_image_edit.go": "861f32b67377855dbf38d6c2d533dbd49935aa7c",
+        "internal/application/repository/chunk_image_edit_test.go": "507a6361e63a1db07d27521dc14c57936c0d0f39",
+        "internal/application/service/chunk.go": "f68794c052c0a79d16c2780734cc20173b09274b",
+        "internal/application/service/chunk_edit_parent_test.go": "3b9afd68e584c877694547541398448507b03fdd",
+        "internal/application/service/chunk_image_edit_test.go": "76f47e639f9cb50bb9d96fe52b10862e4ac67ed9",
+        "website-docs/04-api/02-api-chunks.md": "f384ad2812cb156d0aafd74e4c412fefa66db3b4"
+      },
+      "reviewed_upstream_paths": [
+        "frontend/src/views/knowledge/KnowledgeBase.vue",
+        "frontend/src/views/knowledge/gallery/GalleryViewer.vue",
+        "frontend/src/views/knowledge/gallery/ImageEvidenceEditor.test.ts",
+        "frontend/src/views/knowledge/gallery/ImageEvidenceEditor.vue",
+        "frontend/src/views/knowledge/gallery/ImageGallery.vue",
+        "internal/application/repository/chunk.go",
+        "internal/application/repository/chunk_image_edit.go",
+        "internal/application/repository/chunk_image_edit_test.go",
+        "internal/application/service/chunk.go",
+        "internal/application/service/chunk_edit_parent_test.go",
+        "internal/application/service/chunk_image_edit_test.go",
+        "website-docs/04-api/02-api-chunks.md"
+      ],
+      "evidence_document": "100-image-evidence-edit-source-review.md",
+      "implementation_status": "SOURCE_REVIEWED_ADAPTATION_PENDING",
+      "difference": "Existing local versioned edit permits text only after writableChunk/source write authorization; SaveChunkRevision has optimistic snapshot transaction but no edited-image replica merge. Upstream adds OCR/caption edits and ordered same-document image locks, field-only replica merge and unchanged visual vectors; #5032 is the dependent final viewer/editor UI. Keep both commit mappings in one feature chain, not two separate implementations.",
+      "dependency_review": "Read initial service/repository/caller/API-doc patches, final repository/service/editor tests and final #5032 editor/viewer controls. Read local writableChunk, SaveChunkRevision, UpdateDocumentChunk, syncChunkIndex embedding budget path and existing fail-closed gallery policy. Final backend differs only by separate FAQ stable ordering/page projection; editor has no later successor through v0.9.1. No migration or new config. Upstream regression coverage includes replica transaction rollback, caption/OCR merge, unrelated-document isolation, stale parent indexing repair, failed-index retry, parent-text preservation, CAS and stale editor navigation. These source tests were inspected, not run as local implemented behavior. Decorative screenshot is excluded from executable review.",
+      "risk": "Do not enable by weakening source authorization or gallery fail-closed policy. Scope UI by tenant/KB/document/image/field and permission epoch, not image ID alone. Preserve image metadata/source locators, history, index token checks and unknown-paid-result receipts; bounded three-pass upstream index repair is not billing idempotence. Unknown model outcomes cannot be blindly retried. Real business OCR quality and costs unmeasured.",
+      "validation": "SOURCE_REVIEW_ONLY;IMPLEMENTATION_NOT_RUN;NATIVE_NOT_RUN;BUSINESS_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "related_commits": [
+        "1c9e9896d0eb39d6de868cf17d938bc2e7f3c2e5",
+        "43f63dec29ea2386fe70509dd8ab5458649d4235"
+      ]
+    },
+    "43f63dec29ea2386fe70509dd8ab5458649d4235": {
+      "decision": "ADAPT",
+      "domain": "frontend",
+      "upstream_prs": [
+        5032
+      ],
+      "reviewed_local_sha": "839d26839ae0e451ede1dda6e5ed7933bc307f2a",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/application/service/chunk.go": "03b127ac9040ae2ecbbc20a0a692230315acba0c",
+        "internal/application/service/chunk_write.go": "5006e8d0e74127245fd4cea9f4fdb474bce772b2",
+        "internal/application/repository/chunk.go": "19e793ad35d2e3b30b88f87a2767158ed42c284c",
+        "frontend/src/views/knowledge/KnowledgeBase.vue": "ce28b4af47d79816aec0215da3689a396e9dc4cb",
+        "frontend/src/views/knowledge/gallery/GalleryViewer.vue": "48c6f8e3eb2f16faad59a051570f6b97553f1b8c",
+        "frontend/src/views/knowledge/gallery/ImageGallery.vue": "929a05775e68271b8e37c07bc075c945e7f4d5b9",
+        "frontend/src/utils/protectedFileAccess.ts": "875e06e0ca51d3f420add94849932e57ef0bc44b"
+      },
+      "upstream_final_blobs": {
+        "frontend/src/views/knowledge/KnowledgeBase.vue": "11fdcbb6b2bb63470ee27dbd5a947ecec75d4232",
+        "frontend/src/views/knowledge/gallery/GalleryViewer.vue": "4be1ef829bf3b67469e3d917e29b87fc520229ed",
+        "frontend/src/views/knowledge/gallery/ImageEvidenceEditor.test.ts": "c6ffa5aac9959564df8a3c8908c963d204153e9e",
+        "frontend/src/views/knowledge/gallery/ImageEvidenceEditor.vue": "d94fb4995ceae78cd2bb11df2c42265cab5791e9",
+        "frontend/src/views/knowledge/gallery/ImageGallery.vue": "9743220cb9cf80e7959c2166bf1d011cf021c929",
+        "internal/application/repository/chunk.go": "782a8da72329095f4a8ba8fc01159a2bd6213992",
+        "internal/application/repository/chunk_image_edit.go": "861f32b67377855dbf38d6c2d533dbd49935aa7c",
+        "internal/application/repository/chunk_image_edit_test.go": "507a6361e63a1db07d27521dc14c57936c0d0f39",
+        "internal/application/service/chunk.go": "f68794c052c0a79d16c2780734cc20173b09274b",
+        "internal/application/service/chunk_edit_parent_test.go": "3b9afd68e584c877694547541398448507b03fdd",
+        "internal/application/service/chunk_image_edit_test.go": "76f47e639f9cb50bb9d96fe52b10862e4ac67ed9",
+        "website-docs/04-api/02-api-chunks.md": "f384ad2812cb156d0aafd74e4c412fefa66db3b4"
+      },
+      "reviewed_upstream_paths": [
+        "frontend/src/views/knowledge/KnowledgeBase.vue",
+        "frontend/src/views/knowledge/gallery/GalleryViewer.vue",
+        "frontend/src/views/knowledge/gallery/ImageEvidenceEditor.test.ts",
+        "frontend/src/views/knowledge/gallery/ImageEvidenceEditor.vue",
+        "frontend/src/views/knowledge/gallery/ImageGallery.vue",
+        "internal/application/repository/chunk.go",
+        "internal/application/repository/chunk_image_edit.go",
+        "internal/application/repository/chunk_image_edit_test.go",
+        "internal/application/service/chunk.go",
+        "internal/application/service/chunk_edit_parent_test.go",
+        "internal/application/service/chunk_image_edit_test.go",
+        "website-docs/04-api/02-api-chunks.md"
+      ],
+      "evidence_document": "100-image-evidence-edit-source-review.md",
+      "implementation_status": "SOURCE_REVIEWED_ADAPTATION_PENDING",
+      "difference": "Existing local versioned edit permits text only after writableChunk/source write authorization; SaveChunkRevision has optimistic snapshot transaction but no edited-image replica merge. Upstream adds OCR/caption edits and ordered same-document image locks, field-only replica merge and unchanged visual vectors; #5032 is the dependent final viewer/editor UI. Keep both commit mappings in one feature chain, not two separate implementations.",
+      "dependency_review": "Read initial service/repository/caller/API-doc patches, final repository/service/editor tests and final #5032 editor/viewer controls. Read local writableChunk, SaveChunkRevision, UpdateDocumentChunk, syncChunkIndex embedding budget path and existing fail-closed gallery policy. Final backend differs only by separate FAQ stable ordering/page projection; editor has no later successor through v0.9.1. No migration or new config. Upstream regression coverage includes replica transaction rollback, caption/OCR merge, unrelated-document isolation, stale parent indexing repair, failed-index retry, parent-text preservation, CAS and stale editor navigation. These source tests were inspected, not run as local implemented behavior. Decorative screenshot is excluded from executable review.",
+      "risk": "Do not enable by weakening source authorization or gallery fail-closed policy. Scope UI by tenant/KB/document/image/field and permission epoch, not image ID alone. Preserve image metadata/source locators, history, index token checks and unknown-paid-result receipts; bounded three-pass upstream index repair is not billing idempotence. Unknown model outcomes cannot be blindly retried. Real business OCR quality and costs unmeasured.",
+      "validation": "SOURCE_REVIEW_ONLY;IMPLEMENTATION_NOT_RUN;NATIVE_NOT_RUN;BUSINESS_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "related_commits": [
+        "1c9e9896d0eb39d6de868cf17d938bc2e7f3c2e5",
+        "43f63dec29ea2386fe70509dd8ab5458649d4235"
       ]
     }
   }

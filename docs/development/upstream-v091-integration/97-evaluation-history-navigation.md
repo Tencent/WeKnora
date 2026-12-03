@@ -16,14 +16,14 @@ Existing List expired-owner recovery and transaction/admission logic are reused.
 
 | Stage | Candidate status |
 | --- | --- |
-| Source/API/UI | IMPLEMENTED, pending applicable CI/merge |
+| Source/API/UI | MERGED #421; `7609093811a6387a64592f122dcf787e850c3fc3`; final-head CI23 SUCCESS/3 SKIP |
 | Real local SQLite/race | PASS: tied timestamps, newer arrival, foreign/missing anchors, legacy limit, zero invocation receipts |
-| Native local HTTP/race | Base validation/cursor/not-found case PASS; new legacy-implementation case included in required cloud checks |
+| Native local HTTP/race | PASS current and legacy contracts; cloud both3 race PASS |
 | Actual Vue controller/report/comparison | 36 PASS, zero skips |
 | Local source type check | PASS |
 | Local frontend build | First FAIL (`[less] timed-out` in unchanged BrowserConnectionSettings.vue), identical serial retry PASS; no timeout/assertion weakening, exact cause unproven |
 | Separate optional local service vet | NOT_RUN to completion: interrupted during overlapping native compilation; mandatory cloud App vet required |
-| PostgreSQL/ParadeDB and applicable CI | NOT_RUN at creation; required before acceptance |
+| PostgreSQL/ParadeDB and applicable CI | PASS: required isolated PostgreSQL/SQLite contracts, App vet and applicable exact-head CI; full proof in99 |
 | Live webpage, real business history/A/B/model cost | NOT_RUN |
 | Test deployment / production | NOT_RUN |
 

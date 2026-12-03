@@ -1,5 +1,18 @@
 # 专项进度与交付台账
 
+
+## 2026-12-03 evaluation history and gallery accepted batch
+
+Frozen functional main `839d26839ae0e451ede1dda6e5ed7933bc307f2a` includes accepted #421 (evaluation history,
+23 SUCCESS/3 SKIP; SQLite/PostgreSQL/current+legacy HTTP each3 race PASS) and #422
+(gallery request lifecycle; same9 tests7 assertion FAIL/2controls before,
+9 PASS after, plus7 existing proxy controls; exact-head CI PASS).
+Full inventory132 REVIEWED/0 STALE at this pin; original853 queue724 pending.
+Existing evaluation source chain is revalidated, not counted as a new review.
+See [accepted scope and source/artifact proofs](99-history-gallery-accepted-checkpoint.md).
+No server/provider operations. Deployment, live business A/B, actual cost and
+production remain NOT_RUN; older57054ead materials exclude these new features.
+
 ## Gallery lifecycle candidate (after evaluation history #421)
 
 Functional baseline `7609093811a6387a64592f122dcf787e850c3fc3` includes merged
