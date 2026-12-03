@@ -29,11 +29,28 @@ import (
 // @Security Bearer
 // @Router /system/admin/runtime/documents [get]
 func (h *SystemHandler) ListDocumentProgress(c *gin.Context) {
+	h.listDocumentProgress(c, "")
+}
+
+func (h *SystemHandler) ListKnowledgeBaseDocumentProgress(c *gin.Context) {
+	if kbID, ok := wikiDocumentProgressScope(c); ok {
+		h.listDocumentProgress(c, kbID)
+	}
+}
+
+func (h *SystemHandler) listDocumentProgress(c *gin.Context, kbID string) {
 	page, pageErr := strconv.Atoi(c.DefaultQuery("page", "1"))
 	size, sizeErr := strconv.Atoi(c.DefaultQuery("page_size", "25"))
 	filter := service.DocumentProgressFilter{
 		Page: page, PageSize: size, Status: c.DefaultQuery("status", "unfinished"),
 		KnowledgeBaseID: c.Query("kb_id"), Search: c.Query("search"),
+	}
+	if kbID != "" {
+		if filter.KnowledgeBaseID != "" && filter.KnowledgeBaseID != kbID {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Knowledge base scope must match the request path"})
+			return
+		}
+		filter.KnowledgeBaseID = kbID
 	}
 	if pageErr != nil || sizeErr != nil || !filter.Valid() {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid document progress filter"})
@@ -63,6 +80,16 @@ func (h *SystemHandler) ListDocumentProgress(c *gin.Context) {
 // @Security Bearer
 // @Router /system/admin/runtime/documents/{knowledge_id} [get]
 func (h *SystemHandler) GetDocumentProgress(c *gin.Context) {
+	h.getDocumentProgress(c, "")
+}
+
+func (h *SystemHandler) GetKnowledgeBaseDocumentProgress(c *gin.Context) {
+	if kbID, ok := wikiDocumentProgressScope(c); ok {
+		h.getDocumentProgress(c, kbID)
+	}
+}
+
+func (h *SystemHandler) getDocumentProgress(c *gin.Context, kbID string) {
 	id := c.Param("knowledge_id")
 	if id == "" || len(id) > 64 || strings.TrimSpace(id) != id {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid knowledge ID"})
@@ -72,7 +99,13 @@ func (h *SystemHandler) GetDocumentProgress(c *gin.Context) {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Document progress is unavailable"})
 		return
 	}
-	data, err := h.documentProgress.Detail(c.Request.Context(), id)
+	var data *service.DocumentProgressDetail
+	var err error
+	if kbID == "" {
+		data, err = h.documentProgress.Detail(c.Request.Context(), id)
+	} else {
+		data, err = h.documentProgress.DetailForKnowledgeBase(c.Request.Context(), kbID, id)
+	}
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Document not found"})
 		return
@@ -99,10 +132,28 @@ func (h *SystemHandler) GetDocumentProgress(c *gin.Context) {
 // @Security Bearer
 // @Router /system/admin/runtime/documents/wiki-start [post]
 func (h *SystemHandler) StartDocumentWiki(c *gin.Context) {
+	h.startDocumentWiki(c, "")
+}
+
+func (h *SystemHandler) StartKnowledgeBaseDocumentWiki(c *gin.Context) {
+	if kbID, ok := wikiDocumentProgressScope(c); ok {
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 2048)
+		h.startDocumentWiki(c, kbID)
+	}
+}
+
+func (h *SystemHandler) startDocumentWiki(c *gin.Context, kbID string) {
 	var request service.DocumentWikiStartRequest
 	if err := c.ShouldBindJSON(&request); err != nil || !request.Valid() {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Use a count between 1 and 100; one document requires count 1"})
 		return
+	}
+	if kbID != "" {
+		if request.KnowledgeBaseID != "" && request.KnowledgeBaseID != kbID {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Knowledge base scope must match the request path"})
+			return
+		}
+		request.KnowledgeBaseID = kbID
 	}
 	if h.documentProgress == nil {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Wiki task queue is unavailable"})
@@ -136,4 +187,13 @@ func (h *SystemHandler) StartDocumentWiki(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": result})
+}
+
+func wikiDocumentProgressScope(c *gin.Context) (string, bool) {
+	kbID := c.Param("kb_id")
+	if kbID == "" || len(kbID) > 64 || strings.TrimSpace(kbID) != kbID {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid knowledge base ID"})
+		return "", false
+	}
+	return kbID, true
 }

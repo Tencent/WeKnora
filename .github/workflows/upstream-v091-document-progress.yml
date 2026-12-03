@@ -10,6 +10,12 @@ on:
       - internal/handler/system*.go
       - internal/router/document_progress_test.go
       - internal/router/routes_auth_tenant.go
+      - internal/router/wiki_document_progress_test.go
+      - internal/router/routes_knowledge.go
+      - internal/router/rbac.go
+      - internal/handler/wiki_document_progress_test.go
+      - frontend/src/api/system/documentProgress*
+      - frontend/src/views/system/DocumentProgress*
       - .github/workflows/upstream-v091-document-progress.yml
   pull_request:
     paths:
@@ -19,6 +25,12 @@ on:
       - internal/handler/system*.go
       - internal/router/document_progress_test.go
       - internal/router/routes_auth_tenant.go
+      - internal/router/wiki_document_progress_test.go
+      - internal/router/routes_knowledge.go
+      - internal/router/rbac.go
+      - internal/handler/wiki_document_progress_test.go
+      - frontend/src/api/system/documentProgress*
+      - frontend/src/views/system/DocumentProgress*
       - .github/workflows/upstream-v091-document-progress.yml
 permissions:
   contents: read
@@ -50,7 +62,7 @@ jobs:
         run: >-
           go test -race -p 2 -count=1 -timeout=8m
           ./internal/application/service ./internal/handler ./internal/router
-          -run '^(TestDocumentProgress|TestDocumentWikiStart|TestWikiSelected|TestSystemAdminAPIKeys|TestPersonalAPIKeys)'
+          -run '^(TestDocumentProgress|TestDocumentWikiStart|TestWikiSelected|TestSystemAdminAPIKeys|TestPersonalAPIKeys|TestKnowledgeBaseDocumentProgress|TestWikiDocumentProgress)'
       - name: Real PostgreSQL progress snapshots and bounded idempotent starts
         env:
           WEKNORA_TEST_POSTGRES_DSN: host=127.0.0.1 port=5432 user=postgres password=synthetic-progress-only dbname=weknora_task_progress_test sslmode=disable

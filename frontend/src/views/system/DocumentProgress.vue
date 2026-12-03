@@ -3,7 +3,7 @@
     <div class="dp-section-head">
       <div class="dp-section-copy">
         <h3 class="dp-section-title">{{ t('documentProgress.title') }}</h3>
-        <p>{{ t('documentProgress.description') }}</p>
+        <p>{{ t(props.knowledgeBaseId === undefined ? 'documentProgress.description' : 'documentProgress.kbDescription') }}</p>
       </div>
       <span v-if="loadedOnce" class="dp-total-pill">
         {{ t('documentProgress.totalCount', { count: total }) }}
@@ -96,7 +96,8 @@
       <t-icon name="file-search" size="28px" />
       <strong class="dp-empty__title">{{ t('documentProgress.emptyTitle') }}</strong>
       <span class="dp-empty__desc">
-        {{ status === 'unfinished' && !search ? t('documentProgress.emptyUnfinished') : t('documentProgress.description') }}
+        {{ status === 'unfinished' && !search ? t('documentProgress.emptyUnfinished')
+          : t(props.knowledgeBaseId === undefined ? 'documentProgress.description' : 'documentProgress.kbDescription') }}
       </span>
       <div class="dp-empty__actions">
         <t-button v-if="search" size="small" variant="outline" @click="clearSearch">
@@ -294,10 +295,13 @@ import {
 } from '@/api/system/documentProgress'
 
 const props = withDefaults(defineProps<{
+  knowledgeBaseId?: string
+  autoRefresh?: boolean
   refreshToken?: string
   refreshSeq?: number
   silentRefreshSeq?: number
 }>(), {
+  autoRefresh: false,
   refreshToken: '',
   refreshSeq: 0,
   silentRefreshSeq: 0,
@@ -331,6 +335,8 @@ const detailError = ref('')
 let listVersion = 0
 let detailVersion = 0
 let alive = true
+let pendingReads = 0
+let refreshTimer: ReturnType<typeof setInterval> | undefined
 
 const batchDisabled = computed(() =>
   starting.value || !batchStatusAllowed.value || !validCount.value || (loadedOnce.value && total.value === 0),
@@ -425,12 +431,16 @@ function formatTime(value?: string): string {
 
 async function reload(showSpinner = true) {
   const version = ++listVersion
+  pendingReads++
   if (showSpinner) {
     loading.value = true
     emit('loading-change', true)
   }
   try {
-    const response = await listDocumentProgress({ page: page.value, page_size: pageSize, status: status.value, search: search.value })
+    const params = { page: page.value, page_size: pageSize, status: status.value, search: search.value }
+    const response = props.knowledgeBaseId === undefined
+      ? await listDocumentProgress(params)
+      : await listDocumentProgress(params, props.knowledgeBaseId)
     if (!alive || version !== listVersion) return
     const lastPage = Math.max(1, Math.ceil(response.data.total / pageSize))
     if (page.value > lastPage) {
@@ -445,6 +455,7 @@ async function reload(showSpinner = true) {
   } catch {
     if (alive && version === listVersion) error.value = t('documentProgress.loadError')
   } finally {
+    pendingReads--
     if (alive && version === listVersion && showSpinner) {
       loading.value = false
       emit('loading-change', false)
@@ -470,7 +481,9 @@ async function openDetail(id: string) {
   detailError.value = ''
   detail.value = undefined
   try {
-    const response = await getDocumentProgress(id)
+    const response = props.knowledgeBaseId === undefined
+      ? await getDocumentProgress(id)
+      : await getDocumentProgress(id, props.knowledgeBaseId)
     if (alive && version === detailVersion) detail.value = response.data
   } catch {
     if (alive && version === detailVersion) detailError.value = t('documentProgress.loadError')
@@ -483,12 +496,16 @@ async function startWiki(id?: string) {
   if (starting.value || (!id && (!validCount.value || !batchStatusAllowed.value))) return
   starting.value = true
   startingID.value = id || ''
+  const scope = props.knowledgeBaseId
   try {
-    const response = await startDocumentWiki({ count: id ? 1 : Number(count.value), ...(id ? { knowledge_id: id } : { search: search.value }) })
-    if (!alive) return
+    const request = { count: id ? 1 : Number(count.value), ...(id ? { knowledge_id: id } : { search: search.value }) }
+    const response = scope === undefined
+      ? await startDocumentWiki(request)
+      : await startDocumentWiki(request, scope)
+    if (!alive || props.knowledgeBaseId !== scope) return
     MessagePlugin.success(t('documentProgress.started', { count: response.data.started, queued: response.data.already_queued }))
   } catch (cause) {
-    if (!alive) return
+    if (!alive || props.knowledgeBaseId !== scope) return
     const partial = (cause as { data?: Partial<WikiStartResult> })?.data
     MessagePlugin.error(t('documentProgress.startError', { count: Number(partial?.started) || 0 }))
   } finally {
@@ -500,14 +517,42 @@ async function startWiki(id?: string) {
   }
 }
 
+function configureAutoRefresh() {
+  if (refreshTimer !== undefined) clearInterval(refreshTimer)
+  refreshTimer = undefined
+  if (props.autoRefresh) {
+    refreshTimer = setInterval(() => {
+      if (alive && pendingReads === 0 && !starting.value) void reload(false)
+    }, 5000)
+  }
+}
+
+watch(() => props.knowledgeBaseId, () => {
+  listVersion++
+  detailVersion++
+  documents.value = []
+  total.value = 0
+  detail.value = undefined
+  detailVisible.value = false
+  loadedOnce.value = false
+  error.value = ''
+  if (page.value === 1) void reload(true)
+  else page.value = 1
+})
+watch(() => props.autoRefresh, configureAutoRefresh)
 watch(page, () => { void reload(true) })
 watch(status, () => { if (page.value === 1) void reload(true); else page.value = 1 })
 watch(() => props.refreshToken, () => { void reload(false) })
 watch(() => props.refreshSeq, (seq) => { if (seq > 0) void reload(true) })
 watch(() => props.silentRefreshSeq, (seq) => { if (seq > 0) void reload(false) })
 watch(detailVisible, visible => { if (!visible) { detailVersion++; detailLoading.value = false } })
-onMounted(() => { void reload(true) })
-onUnmounted(() => { alive = false; listVersion++; detailVersion++ })
+onMounted(() => { configureAutoRefresh(); void reload(true) })
+onUnmounted(() => {
+  alive = false
+  listVersion++
+  detailVersion++
+  if (refreshTimer !== undefined) clearInterval(refreshTimer)
+})
 </script>
 
 <style scoped lang="less">

@@ -3,6 +3,7 @@ import { branding } from '../../config/branding'
 
 export default {
   documentProgress: {
+    kbDescription: '查看本知识库的文档与 Wiki 处理进度，按需启动已有待处理任务；历史失败和已生成内容均保留。',
     queueView: '队列任务',
     title: '资料与 Wiki 进度',
     description: '分别查看当前入库和 Wiki 处理情况，恢复后的原始失败记录继续保留。',

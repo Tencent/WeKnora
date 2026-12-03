@@ -176,6 +176,9 @@
       <!-- Left Panel: Page List -->
       <aside class="wiki-sidebar">
         <div class="wiki-sidebar-header">
+          <t-button v-if="props.canEdit" size="small" variant="outline" @click="taskConsoleVisible = true">
+            {{ $t('documentProgress.title') }}
+          </t-button>
           <div v-if="stats && (stats.pending_tasks > 0 || stats.is_active)" class="wiki-queue-status">
             <t-loading v-if="stats.is_active" size="small" />
             <t-icon v-else-if="stats.processing_status === 'blocked' || stats.processing_status === 'source_verification_required'" name="error-circle" />
@@ -822,6 +825,11 @@
         </div>
       </div>
     </teleport>
+    <t-drawer v-model:visible="taskConsoleVisible" :header="$t('documentProgress.title')"
+      size="90%" :footer="false" destroy-on-close>
+      <DocumentProgress v-if="taskConsoleVisible && props.canEdit" :key="props.knowledgeBaseId"
+        :knowledge-base-id="props.knowledgeBaseId" auto-refresh />
+    </t-drawer>
   </div>
 </template>
 
@@ -840,6 +848,7 @@ import { classifyLoadError, type LoadErrorKind } from '@/utils/loadErrorPresenta
 import picturePreview from '@/components/picture-preview.vue'
 import WikiFolderActions from './WikiFolderActions.vue'
 import WikiRevisionDrawer from './WikiRevisionDrawer.vue'
+import DocumentProgress from '@/views/system/DocumentProgress.vue'
 import {
   expandedWikiDirectoryPaths,
   expandWikiDirectoryPath,
@@ -880,6 +889,7 @@ const menuStore = useMenuStore()
 const settingsStore = useSettingsStore()
 
 const { t } = useI18n()
+const taskConsoleVisible = ref(false)
 
 const props = defineProps<{
   knowledgeBaseId: string

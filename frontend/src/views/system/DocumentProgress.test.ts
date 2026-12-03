@@ -191,3 +191,56 @@ test('batch start disables on empty results and reflects active search scope saf
   vm.applySearch()
   assert.equal(vm.batchConfirmContent, 'documentProgress.confirmBatchScoped')
 })
+
+test('knowledge-base console sends all reads and starts to its explicit scope', async t => {
+  const calls: Array<{ action: string; scope?: string; body?: object }> = []
+  const f = fixture(t)
+  const { vm } = f.component(new URL('./DocumentProgress.vue', import.meta.url), dependencies({
+    listDocumentProgress: async (_params: object, scope?: string) => {
+      calls.push({ action: 'list', scope }); return page('doc')
+    },
+    getDocumentProgress: async (_id: string, scope?: string) => {
+      calls.push({ action: 'detail', scope }); return { data: { document: { id: 'doc' }, failures: [] } }
+    },
+    startDocumentWiki: async (body: object, scope?: string) => {
+      calls.push({ action: 'start', scope, body: JSON.parse(JSON.stringify(body)) })
+      return { data: { started: 1, already_queued: 0 } }
+    },
+  }), { knowledgeBaseId: 'kb-owned' })
+  await flush()
+  await vm.openDetail('doc')
+  await vm.startWiki('doc')
+  assert.ok(calls.some(c => c.action === 'list'))
+  assert.ok(calls.some(c => c.action === 'detail'))
+  assert.deepEqual(calls.find(c => c.action === 'start')?.body, { count: 1, knowledge_id: 'doc' })
+  assert.ok(calls.every(c => c.scope === 'kb-owned'))
+})
+
+test('switching KB scope clears private rows and rejects stale list/detail responses', async t => {
+  const f = fixture(t)
+  const oldList = deferred<ReturnType<typeof page>>()
+  const oldDetail = deferred<any>()
+  const fresh = deferred<ReturnType<typeof page>>()
+  const scopes: string[] = []
+  const { vm } = f.component(new URL('./DocumentProgress.vue', import.meta.url), dependencies({
+    listDocumentProgress: (_params: object, scope: string) => {
+      scopes.push(scope); return scope === 'kb-old' ? oldList.promise : fresh.promise
+    },
+    getDocumentProgress: () => oldDetail.promise,
+  }), { knowledgeBaseId: 'kb-old' })
+  const detail = vm.openDetail('old-doc')
+  vm.$.props.knowledgeBaseId = 'kb-new'
+  await flush()
+  assert.equal(vm.documents.length, 0)
+  assert.equal(vm.detailVisible, false)
+  assert.equal(vm.detail, undefined)
+  fresh.resolve(page('new-doc'))
+  await flush()
+  oldList.resolve(page('private-old-doc'))
+  oldDetail.resolve({ data: { document: { id: 'private-old-doc' }, failures: [] } })
+  await detail
+  await flush()
+  assert.equal(vm.documents[0].id, 'new-doc')
+  assert.equal(vm.detail, undefined)
+  assert.deepEqual(scopes, ['kb-old', 'kb-new'])
+})

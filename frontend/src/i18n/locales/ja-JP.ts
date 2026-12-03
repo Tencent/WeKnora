@@ -2,6 +2,7 @@ import enUS from './en-US'
 
 const messages = {
   documentProgress: {
+    kbDescription: 'このナレッジベースの文書と Wiki の処理状況を確認し、既存の保留タスクを開始します。失敗履歴と生成済み内容は保持されます。',
     queueView: 'キュータスク',
     title: '資料と Wiki の進捗',
     description: '取り込みと Wiki の現在の状態を個別に確認できます。復旧後も元の失敗履歴は保持されます。',
