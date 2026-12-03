@@ -14,7 +14,7 @@ import (
 func (h *WikiPageHandler) ResumeStrictTableReview(c *gin.Context) {
 	kb, _, err := h.validateWikiKB(c)
 	if err != nil {
-		c.Error(err)
+		_ = c.Error(err)
 		return
 	}
 	var body struct {
