@@ -1,5 +1,11 @@
 # 企业兼容性验收约束
 
+## 2026-12-03: accepted Rerank source 35035f1c
+
+#402 preserves interactive fallback, existing ACL/source/MCP contracts and conservative unknown-result settlement. Historical observations are retained without automatic paid replay. Isolated native tests do not establish live business permissions or corpus-discovery isolation; those remain NOT_RUN. No test-host or MySQL operation.
+
+Matrix pin 35035f1c: 122 REVIEWED, 0 STALE, 1120 PENDING; original queue 119 reviewed / 734 remain. Seven shared-path revalidations add no new completions. Exact source, CI attempts and limitations: [80](80-accepted-rerank-native-checkpoint.md).
+
 ## 2026-12-03: accepted Wiki/evaluation source 7e2a919d
 
 Functional source freeze `7e2a919d182b80bab2805cf5d063b714104eba27` includes merged #397/#398/#399/#400. Complete 1,242-row inventory regenerated; 12 existing source reviews actually revalidated, plus one new source-only #4689 ADAPT review. Pinned totals: 122 REVIEWED, 0 STALE, 1120 PENDING; original 853 queue: 119 reviewed / 734 remain.

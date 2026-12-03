@@ -1,5 +1,18 @@
 # 专项进度与交付台账
 
+## 2026-12-03: #402 merged; #403 independent candidate
+
+Accepted main `35035f1c29b37e43480e5f59a144d5213f584c1f`. #402 final head has 16 SUCCESS / 3 SKIPPED. Actual native baseline seven FAILs; candidate 17 root groups x3 race PASS, including six new PostgreSQL parent groups x3. Original unrelated Feishu CI FAIL and one successful rerun are retained, not erased.
+
+| Delivery | Source | Cloud CI | Test deployment | Business acceptance | Production |
+|---|---|---|---|---|---|
+| #402 verified Rerank observations/final-ranking metrics | MERGED | PASS | NOT_RUN | NOT_RUN | NOT_RUN |
+| #403 required search / hidden Hybrid degradation | PR_OPEN_97b40ad4d | RUNNING | NOT_RUN | NOT_RUN | NOT_RUN |
+| 35035f1c release material | SOURCE_PINNED | BUILD_RUNNING_47061832078 | NOT_RUN | NOT_RUN | NOT_RUN |
+| Evaluation corpus visibility boundary | VERIFICATION_GAP_NOT_IMPLEMENTED | NOT_RUN | NOT_RUN | NOT_RUN | NOT_RUN |
+
+Full inventory regenerated: 122 REVIEWED, 0 STALE, 1120 PENDING. Original queue 119/853 reviewed, **734 remain**; seven existing review revalidations add no new completion. #403 local native search race-three, four comparison tests, types and service build pass, but actual full native candidate CI remains pending. No real business quality/cost result or deployment is claimed. See [80](80-accepted-rerank-native-checkpoint.md). Earlier entries below are historical.
+
 ## 2026-12-03: explicit Rerank evaluation contract candidate
 
 Accepted main is `413ec44e77ee925ac45839dc336902e37ec60f8c` (documentation-only

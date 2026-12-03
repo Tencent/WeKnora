@@ -1,5 +1,11 @@
 # 发布与回滚
 
+## 2026-12-03: accepted Rerank source 35035f1c
+
+Main 35035f1c includes #402 (16 SUCCESS / 3 SKIPPED at final head). Cloud material build 47061832078 is pinned to this exact source and is still pending. Previously verified 7e2a artifacts exclude #402. Neither represents a complete matching DocReader/MCP deployment bundle; test and production deployment remain NOT_RUN. No test-host changes.
+
+Matrix pin 35035f1c: 122 REVIEWED, 0 STALE, 1120 PENDING; original queue 119 reviewed / 734 remain. Seven shared-path revalidations add no new completions. Exact source, CI attempts and limitations: [80](80-accepted-rerank-native-checkpoint.md).
+
 ## 2026-12-03: accepted Wiki/evaluation source 7e2a919d
 
 Functional source freeze `7e2a919d182b80bab2805cf5d063b714104eba27` includes merged #397/#398/#399/#400. Complete 1,242-row inventory regenerated; 12 existing source reviews actually revalidated, plus one new source-only #4689 ADAPT review. Pinned totals: 122 REVIEWED, 0 STALE, 1120 PENDING; original 853 queue: 119 reviewed / 734 remain.
