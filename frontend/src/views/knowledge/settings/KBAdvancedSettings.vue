@@ -105,6 +105,25 @@
         </div>
         <div class="setting-row">
           <div class="setting-info">
+            <label>{{ $t('knowledgeEditor.advanced.autoTag.minConfidenceLabel') }}</label>
+            <p class="desc">{{ $t('knowledgeEditor.advanced.autoTag.minConfidenceDescription') }}</p>
+          </div>
+          <div class="setting-control">
+            <t-input-number v-model="localAutoTag.minConfidence" :min="0" :max="1" :step="0.05"
+              theme="normal" style="width: 120px;" @change="emitAutoTag" />
+          </div>
+        </div>
+        <div class="setting-row">
+          <div class="setting-info">
+            <label>{{ $t('knowledgeEditor.advanced.autoTag.requireConfidenceLabel') }}</label>
+            <p class="desc">{{ $t('knowledgeEditor.advanced.autoTag.requireConfidenceDescription') }}</p>
+          </div>
+          <div class="setting-control">
+            <t-switch v-model="localAutoTag.requireConfidence" size="medium" @change="emitAutoTag" />
+          </div>
+        </div>
+        <div class="setting-row">
+          <div class="setting-info">
             <label>{{ $t('knowledgeEditor.advanced.autoTag.skipIfTaggedLabel') }}</label>
             <p class="desc">{{ $t('knowledgeEditor.advanced.autoTag.skipIfTaggedDescription') }}</p>
           </div>
@@ -181,6 +200,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import ModelSelector from '@/components/ModelSelector.vue'
+import { autoTagFromAPI, type AutoTagFormConfig } from '@/utils/autoTagConfig'
 
 interface QuestionGenerationConfig {
   enabled: boolean
@@ -188,12 +208,7 @@ interface QuestionGenerationConfig {
   customInstructions?: string
 }
 
-interface AutoTagConfig {
-  enabled: boolean
-  modelId: string
-  maxTags: number
-  skipIfTagged: boolean
-}
+type AutoTagConfig = AutoTagFormConfig
 
 interface ProfileConfig {
   enabled: boolean
@@ -243,7 +258,7 @@ const localQuestionGeneration = ref<QuestionGenerationConfig>(
 )
 
 const localAutoTag = ref<AutoTagConfig>(
-  props.autoTag ? { ...props.autoTag } : { enabled: false, modelId: '', maxTags: 3, skipIfTagged: true }
+  props.autoTag ? { ...props.autoTag } : autoTagFromAPI()
 )
 
 watch(() => props.questionGeneration, (newVal) => {
@@ -253,7 +268,7 @@ watch(() => props.questionGeneration, (newVal) => {
 }, { deep: true })
 
 watch(() => props.autoTag, (newVal) => {
-  if (newVal) localAutoTag.value = { ...newVal }
+  localAutoTag.value = newVal ? { ...newVal } : autoTagFromAPI()
 }, { deep: true })
 
 const emitAutoTag = () => {

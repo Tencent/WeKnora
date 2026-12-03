@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import vm from 'node:vm'
 import ts from 'typescript'
+import { autoTagFromAPI } from '../../utils/autoTagConfig.ts'
 
 // Exercise the actual editor loader without mounting unrelated settings tabs.
 const source = readFileSync(new URL('./KnowledgeBaseEditorModal.vue', import.meta.url), 'utf8')
@@ -28,6 +29,7 @@ for (const [count, locked] of [[1, true], [0, false], [undefined, true]]) {
       },
       listKnowledgeFiles: async () => { throw new Error('document publication verification failed') },
       mergeImageActions: () => ({}), loadImageAttrSchema: () => {},
+      autoTagFromAPI,
       t: (key) => key, MessagePlugin: { error: (message) => errors.push(message) },
       handleClose: () => errors.push('closed'), modalShell: { markClean: () => {} },
       console: { error: (...args) => errors.push(args) },
@@ -37,6 +39,8 @@ for (const [count, locked] of [[1, true], [0, false], [undefined, true]]) {
     assert.deepEqual(errors, [])
     assert.deepEqual(calls, ['kb'])
     assert.equal(context.formData.value.name, 'Knowledge archive')
+    assert.equal(context.formData.value.autoTagConfig.minConfidence, 0.75)
+    assert.equal(context.formData.value.autoTagConfig.requireConfidence, false)
     assert.equal(context.hasFiles.value, locked)
     assert.equal(context.loading.value, false)
   })
