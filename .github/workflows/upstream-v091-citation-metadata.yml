@@ -1,0 +1,77 @@
+name: Upstream v091 citation metadata fidelity
+on:
+  pull_request:
+    paths:
+      - internal/application/service/chat_pipeline/data_analysis.go
+      - internal/application/service/chat_pipeline/search_entity.go
+      - internal/application/service/chat_pipeline/search_entity_metadata_test.go
+      - internal/handler/session/helpers.go
+      - internal/handler/session/citation_metadata_roundtrip_test.go
+      - .github/workflows/upstream-v091-citation-metadata.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: citation-metadata-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native-citation-before-after:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      GOMAXPROCS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Identical citation regressions fail on accepted baseline
+        run: |
+          set -euo pipefail
+          mkdir citation-metadata-evidence
+          baseline="$RUNNER_TEMP/citation-metadata-baseline"
+          git worktree add --detach "$baseline" 09d812f37e59840672b7d499500e551c2cab0e6c
+          cp internal/application/service/chat_pipeline/search_entity_metadata_test.go "$baseline/internal/application/service/chat_pipeline/"
+          cp internal/handler/session/citation_metadata_roundtrip_test.go "$baseline/internal/handler/session/"
+          set +e
+          (cd "$baseline" && go test -json -race -p 2 -count=1 -timeout=5m \
+            ./internal/application/service/chat_pipeline ./internal/handler/session \
+            -run '^(TestGraphCitationKeepsDocumentMetadata|TestCachedCitationKeepsDocumentMetadata|TestCachedLegacyCitationNeedsNoNewFields)$') \
+            > citation-metadata-evidence/baseline.jsonl 2> citation-metadata-evidence/baseline.stderr
+          result=$?
+          set -e
+          test "$result" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(line) for line in Path('citation-metadata-evidence/baseline.jsonl').read_text().splitlines()]
+          failed={e.get('Test') for e in events if e.get('Action')=='fail'}
+          assert {'TestGraphCitationKeepsDocumentMetadata','TestCachedCitationKeepsDocumentMetadata'}<=failed
+          assert any(e.get('Action')=='pass' and e.get('Test')=='TestCachedLegacyCitationNeedsNoNewFields' for e in events)
+          PY
+      - name: Native citation, owner scope and existing cache compatibility race
+        run: |
+          set -euo pipefail
+          go test -json -race -p 2 -count=3 -timeout=5m \
+            ./internal/application/service/chat_pipeline ./internal/handler/session \
+            -run '^(TestGraphCitationKeepsDocumentMetadata|TestCachedCitationKeepsDocumentMetadata|TestCachedLegacyCitationNeedsNoNewFields|TestSearchResultFromMap_RoundTrip|TestSharedChatModelPipelineScope|TestQuickAnswer.*)$' \
+            > citation-metadata-evidence/candidate.jsonl 2> citation-metadata-evidence/candidate.stderr
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(line) for line in Path('citation-metadata-evidence/candidate.jsonl').read_text().splitlines()]
+          assert not any(e.get('Action') in {'fail','skip'} for e in events)
+          for name in ['TestGraphCitationKeepsDocumentMetadata','TestCachedCitationKeepsDocumentMetadata',
+                       'TestCachedLegacyCitationNeedsNoNewFields','TestSearchResultFromMap_RoundTrip',
+                       'TestSharedChatModelPipelineScope']:
+              assert sum(e.get('Action')=='pass' and e.get('Test')==name for e in events)==3, name
+          PY
+          git rev-parse HEAD > citation-metadata-evidence/source.txt
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: citation-metadata-evidence-${{ github.sha }}
+          path: citation-metadata-evidence/

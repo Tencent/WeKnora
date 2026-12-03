@@ -1,0 +1,44 @@
+{
+  "baseline": {
+    "raw_log_sha256": "45895b6d6ec7859f5fae1fa87c0183e4fcc9d35b283ad52ac9aca41c46f5fa58",
+    "root_passes": {
+      "TestCachedLegacyCitationNeedsNoNewFields": 1
+    },
+    "root_failures": [
+      "TestCachedCitationKeepsDocumentMetadata",
+      "TestGraphCitationKeepsDocumentMetadata"
+    ],
+    "skips": 0
+  },
+  "candidate": {
+    "raw_log_sha256": "37a53049e37651e69331385dbe21973041cc46588444baaab87df90eacae6467",
+    "root_passes": {
+      "TestSharedChatModelPipelineScope": 3,
+      "TestGraphCitationKeepsDocumentMetadata": 3,
+      "TestSearchResultFromMap_RoundTrip": 3,
+      "TestQuickAnswerCompletionPersistsAfterGenerationCancellation": 3,
+      "TestQuickAnswerTimelineRecorderPersistsSearchWithoutResults": 3,
+      "TestQuickAnswerTimelineRecorderKeepsStageOrderAndIgnoresOtherTools": 3,
+      "TestQuickAnswerTimelineRecorderSkipsStagesWithoutResult": 3,
+      "TestQuickAnswerReasoningAndTimelineShareOneStep": 3,
+      "TestQuickAnswerTruncationPersistsOnSharedStep": 3,
+      "TestQuickAnswerFallbackTruncationSurvivesCompletion": 3,
+      "TestQuickAnswerCompletionPersistsSandboxCheckpoint": 3,
+      "TestCachedLegacyCitationNeedsNoNewFields": 3,
+      "TestCachedCitationKeepsDocumentMetadata": 3
+    },
+    "root_failures": [],
+    "skips": 0
+  },
+  "baseline_source_sha": "09d812f37e59840672b7d499500e551c2cab0e6c",
+  "validation": "ACTUAL_LOCAL_PACKAGES_RACE_PASS;CLOUD_PENDING;BUSINESS_NOT_RUN;DEPLOYMENT_NOT_RUN",
+  "toolchain": "go1.26.11 windows/amd64",
+  "CGO_ENABLED": "1",
+  "CGO_LDFLAGS": "-lssp",
+  "model_calls": 0,
+  "server_operations": 0,
+  "test_files_sha256": {
+    "internal/application/service/chat_pipeline/search_entity_metadata_test.go": "465fec2cf8f65522b2c67b9bd43b6713aacc6bf7320ac5426377b6a9388a04c6",
+    "internal/handler/session/citation_metadata_roundtrip_test.go": "e08dd593cccc850d1620f1880db0c2a93857921d2febe2b99f47639592dacc2b"
+  }
+}
