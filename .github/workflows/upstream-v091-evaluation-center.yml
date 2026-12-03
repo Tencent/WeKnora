@@ -189,8 +189,10 @@ jobs:
           assert not any(e.get('Action') in {'fail','build-fail'} for e in events)
           for name in ['TestEvaluationHistoryHTTP','TestEvaluationHistoryHTTPLegacyCompatibility',
                        'TestEvaluationCenterModelIdentityTracksRuntimeSelection',
-                       'TestEvaluationCenterModelIdentityFencesRetainedResume/sqlite',
-                       'TestEvaluationCenterModelIdentityFencesRetainedResume/postgres']:
+                       'TestEvaluationCenterModelIdentityFencesRetainedResume/sqlite/name',
+                       'TestEvaluationCenterModelIdentityFencesRetainedResume/sqlite/source',
+                       'TestEvaluationCenterModelIdentityFencesRetainedResume/postgres/name',
+                       'TestEvaluationCenterModelIdentityFencesRetainedResume/postgres/source']:
               assert sum(e.get('Action')=='pass' and e.get('Test')==name for e in events)==3,name
           PY
           git rev-parse HEAD > evaluation-rerank-evidence/source.txt
