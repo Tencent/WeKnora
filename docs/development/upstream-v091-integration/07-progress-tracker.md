@@ -394,3 +394,8 @@ Cloud material run `47110619437` is pinned to this source; build/verification ev
 
 
 Pinned material acceptance: workflow [47110619437](https://github.com/suoak/WeKnora/actions/runs/47110619437) **SUCCESS**, functional source `57054ead0c5119940e4ff517cfc7c23c00376f8e`. Three downloaded artifacts pass independent checksums, actual binary full SHA/AnyDoc/toolchain/unmodified VCS, native inputs and frontend source/feature checks. See `evidence/release-57054ead-artifact-verification.json`. Scope is common APP/Worker binary, frontend and regression executables; complete DocReader/MCP container packaging, test deployment, real business quality/cost and production remain **NOT_RUN**. This result does not lift test-server restrictions.
+
+
+## Evaluation history navigation candidate
+
+Branch `feat/upstream-v091-evaluation-history-pages` adds tenant-owned older/newer history navigation and cross-page A/B using the existing persisted evaluator. Local SQLite/race, base HTTP/race, 36 actual frontend tests, type checking and serial build pass; initial fixture/Less failures remain recorded. Applicable PostgreSQL/race/CI is pending. Test deployment, real business/cost and production remain NOT_RUN. The verified `57054ead` material excludes this candidate; see [97](97-evaluation-history-navigation.md). No source-audit count is added.

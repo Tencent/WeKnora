@@ -27,7 +27,7 @@ export const evaluationAPI = {
   importDataset: (dataset_id:string,questions_jsonl:string,corpus_jsonl:string) =>
     post<{evaluation_dataset_id:string}>(root+'/datasets',{dataset_id,questions_jsonl,corpus_jsonl}),
   exportDataset: (d:DatasetVersion) => get<{data:{questions_jsonl:string;corpus_jsonl:string}}>(root+'/datasets/'+encodeURIComponent(d.dataset_id)+'/versions/'+d.version),
-  list: () => get<{data:EvaluationRun[]}>(root+'/runs'),
+  list: (before='') => get<{data:EvaluationRun[];next_cursor?:string}>(root+'/runs'+(before?'?before='+encodeURIComponent(before):'')),
   start: (config:EvaluationConfig,idempotency_key:string) => post<{data:EvaluationRun}>(root+'/runs',{...config,idempotency_key}),
   detail: (id:string,offset=0) => get<{data:EvaluationRun;items:EvaluationItem[]}>(root+'/runs/'+encodeURIComponent(id)+'?offset='+offset),
   control: (id:string,action:string) => post<{data:EvaluationRun}>(root+'/runs/'+encodeURIComponent(id)+'/control',{action}),
