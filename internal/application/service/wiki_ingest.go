@@ -1531,28 +1531,20 @@ func (s *wikiIngestService) requeueFailedOps(
 		// knowledge's finalizing counter (ingest ops only; retracts are
 		// for deleted knowledge that has no counter to drain). The
 		// matching +1 was seeded by KnowledgePostProcess.SetFinalizing.
-		firstAddFailure := false
 		if op.Op == WikiOpIngest && s.knowledgeSvc != nil {
-			knowledge, lookupErr := s.generationKnowledge(ctx, op.KnowledgeID)
+			_, lookupErr := s.generationKnowledge(ctx, op.KnowledgeID)
 			if lookupErr != nil {
 				settleErrs = append(settleErrs, lookupErr)
 				continue
 			}
-			var metadata map[string]any
-			firstAddFailure = knowledge != nil && knowledge.Channel == "feishu_personal" &&
-				json.Unmarshal(knowledge.Metadata, &metadata) == nil &&
-				metadata["feishu_mvp_attempt"] != ""
 		}
-		if firstAddFailure && s.deadLetterRepo == nil {
-			settleErrs = append(settleErrs, errors.New("first-add failure requires durable dead letter"))
+		if s.deadLetterRepo == nil {
+			settleErrs = append(settleErrs, errors.New("terminal Wiki failure requires durable dead letter"))
 			continue
-		}
-		if op.Op == WikiOpIngest && !firstAddFailure {
-			s.finalizeWikiSubtask(ctx, op.KnowledgeID, op.Attempt)
 		}
 		logger.Warnf(
 			ctx,
-			"wiki ingest: dropping op %s (%s) after %d failures (limit %d)",
+			"wiki ingest: archiving op %s (%s) after %d failures (limit %d)",
 			op.KnowledgeID,
 			op.DocTitle,
 			count,
@@ -1577,12 +1569,13 @@ func (s *wikiIngestService) requeueFailedOps(
 					dlErr,
 				)
 				settleErrs = append(settleErrs, fmt.Errorf("archive dead letter id=%d: %w", op.dbID, dlErr))
-				if firstAddFailure {
-					continue
-				}
+				continue
 			}
 		}
-		if firstAddFailure {
+		// Keep the pending row and its finalizing slot until the original
+		// failure is durable. This also applies to ordinary and retract ops,
+		// not only first-add personal documents.
+		if op.Op == WikiOpIngest {
 			s.finalizeWikiSubtask(ctx, op.KnowledgeID, op.Attempt)
 		}
 		if err := s.pendingRepo.DeleteByIDs(ctx, []int64{op.dbID}); err != nil {
