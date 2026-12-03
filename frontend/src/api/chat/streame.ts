@@ -242,7 +242,9 @@ export function useStream() {
           "X-Request-ID": requestID,
           ...(!embedToken && tenantIdHeader ? { "X-Tenant-ID": tenantIdHeader } : {}),
           ...(params.embed_session_sig ? { "X-Embed-Session": params.embed_session_sig } : {}),
-          ...(params.embed_visitor_id ? { "X-Embed-Visitor": params.embed_visitor_id } : {}),
+          ...(params.embed_visitor_id && /^[ -~]+$/.test(params.embed_visitor_id.trim())
+            ? { "X-Embed-Visitor": params.embed_visitor_id.trim() }
+            : {}),
         },
         body:
           streamMethod == "POST"

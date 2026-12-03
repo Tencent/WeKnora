@@ -3,9 +3,11 @@ package chatpipeline
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
+	"github.com/Tencent/WeKnora/internal/application/access"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/stretchr/testify/require"
 )
@@ -196,4 +198,264 @@ func TestModelHandlesReferenceTheActualExpandedChild(t *testing.T) {
 	messages, _ = prepareMessagesWithModelContext(context.Background(), manage)
 	require.NotContains(t, messages[1].Content, rendered)
 	require.Contains(t, messages[1].Content, "could not be verified")
+}
+
+func TestPrepareMessagesDropsRewrittenEvidenceWhenAnchorRevisionChanges(t *testing.T) {
+	ctx := context.Background()
+	repo := &expandChunkRepo{chunks: map[string]*types.Chunk{
+		"edited": {
+			ID: "edited", KnowledgeID: "document-a", KnowledgeBaseID: "knowledge-library",
+			Content:   "Replacement passage written after reranking.",
+			ChunkType: types.ChunkTypeText, IsEnabled: true, ContentRevision: 2,
+		},
+		"unchanged": {
+			ID: "unchanged", KnowledgeID: "document-a", KnowledgeBaseID: "knowledge-library",
+			Content:   "Verified original passage.",
+			ChunkType: types.ChunkTypeText, IsEnabled: true, ContentRevision: 1,
+		},
+	}}
+	merge := &PluginMerge{chunkRepo: repo}
+	results := []*types.SearchResult{
+		{
+			ID: "edited", KnowledgeID: "document-a", KnowledgeBaseID: "knowledge-library",
+			Content: "Stale expanded context.", ContentRewritten: true, ContentRevision: 1,
+		},
+		{
+			ID: "unchanged", KnowledgeID: "document-a", KnowledgeBaseID: "knowledge-library",
+			Content: "Larger context around verified passage.", ContentRewritten: true, ContentRevision: 1,
+		},
+		{
+			ID: "plain", KnowledgeID: "other", KnowledgeBaseID: "knowledge-library",
+			Content: "Plain result without a reconstruction lookup.",
+		},
+	}
+	merge.attachCitationSources(ctx, results)
+	const rendered = "Stale expanded context."
+	manage := &types.ChatManage{
+		PipelineRequest: types.PipelineRequest{
+			Query: "question", SummaryConfig: types.SummaryConfig{Prompt: "system"},
+		},
+		PipelineState: types.PipelineState{
+			RenderedContexts: rendered, UserContent: rendered + "\nQuestion: question", MergeResult: results,
+		},
+	}
+	messages, refs := prepareMessagesWithModelContext(ctx, manage)
+	require.Len(t, messages, 2)
+	prompt := messages[1].Content
+	require.NotContains(t, prompt, "Replacement passage written after reranking.")
+	require.NotContains(t, prompt, rendered)
+	require.Contains(t, prompt, "Verified original passage.")
+	require.Contains(t, prompt, "Plain result without a reconstruction lookup.")
+	require.Contains(t, refs.DecodeOutputText(`<ref id="chunk://1"/>`), `chunk_id="unchanged"`)
+}
+
+type sharedCitationAuthStub struct {
+	sharedKBs  map[string]bool
+	kbTenants  map[string]uint64
+	refTenants map[string]uint64
+	boundByKB  map[string]map[string]bool
+}
+
+func (s sharedCitationAuthStub) CheckTenantKBPermission(
+	_ context.Context, kbID string, _ uint64, _ types.TenantRole,
+) (types.OrgMemberRole, bool, error) {
+	return types.OrgRoleViewer, s.sharedKBs[kbID], nil
+}
+
+func (s sharedCitationAuthStub) GetKnowledgeBasesByIDsOnly(
+	_ context.Context, ids []string,
+) ([]*types.KnowledgeBase, error) {
+	out := make([]*types.KnowledgeBase, 0, len(ids))
+	for _, id := range ids {
+		if tid, ok := s.kbTenants[id]; ok {
+			out = append(out, &types.KnowledgeBase{ID: id, TenantID: tid})
+		}
+	}
+	return out, nil
+}
+
+func (s sharedCitationAuthStub) IsReferencedByKnowledgeBase(
+	_ context.Context, tenantID uint64, kbID, ref string,
+) (bool, error) {
+	return s.kbTenants[kbID] == tenantID && s.boundByKB[kbID][ref], nil
+}
+
+func (s sharedCitationAuthStub) ResolvePath(
+	_ context.Context, reference string,
+) (string, *types.StoredResource, error) {
+	handle, ok := types.ParseResourcePath(reference)
+	if !ok {
+		return reference, nil, nil
+	}
+	tid := s.refTenants[reference]
+	if tid == 0 {
+		return "", nil, access.ErrNotFound
+	}
+	return "local://2/img/" + handle + ".png", &types.StoredResource{
+		Handle: handle, TenantID: tid, PhysicalPath: "local://2/img/" + handle + ".png",
+	}, nil
+}
+
+// An image child citation source whose OCR/caption content omits the Markdown
+// image still receives `![image](resource://...)` from getEnrichedPassageForChat.
+// Its handle must survive JSON persistence on the merged SearchResult so
+// org-shared KB viewers can authorize the rendered image, while unrelated text
+// in caption/OCR metadata must never authorize another handle.
+func TestImageChildCitationSourceEvidenceSurvivesPersistenceAndAuthorizes(t *testing.T) {
+	const (
+		kbID          = "33333333-3333-4333-8333-333333333333"
+		imageHandle   = "ChIlDiMaGeHaNdLe000001"
+		captionHandle = "CaPtIoNoNlYhAnDlE00002"
+	)
+	imageRef := types.BuildResourcePath(imageHandle)
+	captionRef := types.BuildResourcePath(captionHandle)
+	imageInfo, err := json.Marshal([]types.ImageInfo{{
+		URL:     imageRef,
+		Caption: "do not trust caption text " + captionRef,
+	}})
+	require.NoError(t, err)
+
+	imgChunk := &types.Chunk{
+		ID:              "img-ocr-1",
+		KnowledgeID:     "doc-1",
+		KnowledgeBaseID: kbID,
+		ParentChunkID:   "text-parent-1",
+		ChunkType:       types.ChunkTypeImageOCR,
+		Content:         "图表识别文字：季度收入增长 32%",
+		ImageInfo:       string(imageInfo),
+		IsEnabled:       true,
+	}
+	textParent := &types.Chunk{
+		ID:              "text-parent-1",
+		KnowledgeID:     "doc-1",
+		KnowledgeBaseID: kbID,
+		ChunkType:       types.ChunkTypeText,
+		Content:         "本节概述了季度业绩表现。",
+		IsEnabled:       true,
+	}
+	repo := &expandChunkRepo{chunks: map[string]*types.Chunk{
+		imgChunk.ID:   imgChunk,
+		textParent.ID: textParent,
+	}}
+
+	merged := &types.SearchResult{
+		ID:               imgChunk.ID,
+		KnowledgeID:      "doc-1",
+		KnowledgeBaseID:  kbID,
+		ParentChunkID:    textParent.ID,
+		ChunkType:        string(types.ChunkTypeImageOCR),
+		Content:          textParent.Content + "\n\n" + imgChunk.Content,
+		ImageInfo:        "",
+		SubChunkID:       []string{imgChunk.ID},
+		ContentRewritten: true,
+	}
+	(&PluginMerge{chunkRepo: repo}).attachCitationSources(context.Background(), []*types.SearchResult{merged})
+
+	manage := &types.ChatManage{
+		PipelineRequest: types.PipelineRequest{
+			Query:         "季度收入情况",
+			SummaryConfig: types.SummaryConfig{Prompt: "system"},
+		},
+		PipelineState: types.PipelineState{
+			RenderedContexts: "ctx",
+			UserContent:      "ctx",
+			MergeResult:      []*types.SearchResult{merged},
+		},
+	}
+	messages, registry := prepareMessagesWithModelContext(context.Background(), manage)
+	require.Contains(t, registry.DecodeOutputText(messages[1].Content), imageRef,
+		"model prompt must expose the image child URL from ImageInfo")
+
+	raw, err := json.Marshal(types.References{merged})
+	require.NoError(t, err)
+	var persisted types.References
+	require.NoError(t, json.Unmarshal(raw, &persisted))
+
+	callerCtx := types.WithCaller(context.Background(), types.Caller{
+		TenantID: 1, UserID: "viewer", Role: types.TenantRoleViewer,
+	})
+	stub := sharedCitationAuthStub{
+		sharedKBs:  map[string]bool{kbID: true},
+		kbTenants:  map[string]uint64{kbID: 2},
+		refTenants: map[string]uint64{imageRef: 2, captionRef: 2},
+		boundByKB:  map[string]map[string]bool{kbID: {imageRef: true, captionRef: true}},
+	}
+	auth := access.MessageKBShareAuthorizer{ShareGuard: stub, KBs: stub, Bindings: stub}
+	msg := &types.Message{
+		ID:                  "msg-rag-img",
+		Role:                "assistant",
+		AgentID:             "builtin-quick-answer",
+		AgentTenantID:       1,
+		Content:             "如图：![收入](" + imageRef + ") ![](" + captionRef + ")",
+		KnowledgeReferences: persisted,
+	}
+
+	_, err = access.AuthorizeMessageFile(callerCtx, msg, imageRef, nil, stub, auth)
+	require.NoError(t, err)
+
+	_, err = access.AuthorizeMessageFile(callerCtx, msg, captionRef, nil, stub, auth)
+	require.True(t, errors.Is(err, access.ErrForbidden),
+		"handle appearing only inside ImageInfo.Caption must not authorize")
+}
+
+// When ParentSlotAggregation collapses an image_vector hit into a text parent
+// hit, the image URL survives only in MatchedImages (with its own KB ID).
+// Persisted references must still authorize that shared-KB image.
+func TestParentSlotAggregationMatchedImageAuthorizesSharedKB(t *testing.T) {
+	const (
+		textKB   = "44444444-4444-4444-8444-444444444444"
+		imageKB  = "55555555-5555-4555-8555-555555555555"
+		chartRef = "resource://MaTcHeDiMaGe0000000001"
+	)
+	info, err := json.Marshal([]types.ImageInfo{{URL: chartRef, Caption: "Revenue chart"}})
+	require.NoError(t, err)
+
+	textHit := &types.SearchResult{
+		ID: "page-1", KnowledgeID: "doc-1", KnowledgeBaseID: textKB, Score: 0.9,
+		ChunkType: string(types.ChunkTypeText), Content: "Summary without image link",
+	}
+	imageHit := &types.SearchResult{
+		ID: "chart-1", KnowledgeID: "doc-1", KnowledgeBaseID: imageKB, ParentChunkID: textHit.ID,
+		Score: 0.8, ChunkType: string(types.ChunkTypeImageVector), Content: "Chart caption",
+		ImageInfo: string(info),
+	}
+	cm := &types.ChatManage{
+		PipelineRequest: types.PipelineRequest{RerankTopK: 1, ParentSlotAggregation: true},
+		PipelineState:   types.PipelineState{MergeResult: []*types.SearchResult{textHit, imageHit}},
+	}
+	require.Nil(t, (&PluginFilterTopK{}).OnEvent(
+		context.Background(), types.FILTER_TOP_K, cm, func() *PluginError { return nil },
+	))
+	require.Len(t, cm.MergeResult, 1)
+
+	raw, err := json.Marshal(types.References(cm.MergeResult))
+	require.NoError(t, err)
+	var persisted types.References
+	require.NoError(t, json.Unmarshal(raw, &persisted))
+
+	callerCtx := types.WithCaller(context.Background(), types.Caller{
+		TenantID: 1, UserID: "viewer", Role: types.TenantRoleViewer,
+	})
+	stub := sharedCitationAuthStub{
+		sharedKBs:  map[string]bool{imageKB: true},
+		kbTenants:  map[string]uint64{textKB: 2, imageKB: 2},
+		refTenants: map[string]uint64{chartRef: 2},
+		boundByKB:  map[string]map[string]bool{imageKB: {chartRef: true}},
+	}
+	auth := access.MessageKBShareAuthorizer{ShareGuard: stub, KBs: stub, Bindings: stub}
+	msg := &types.Message{
+		ID:                  "msg-matched-img",
+		Role:                "assistant",
+		AgentID:             "builtin-quick-answer",
+		AgentTenantID:       1,
+		Content:             "![chart](" + chartRef + ")",
+		KnowledgeReferences: persisted,
+	}
+
+	_, err = access.AuthorizeMessageFile(callerCtx, msg, chartRef, nil, stub, auth)
+	require.NoError(t, err)
+
+	stub.sharedKBs[imageKB] = false
+	_, err = access.AuthorizeMessageFile(callerCtx, msg, chartRef, nil, stub, auth)
+	require.True(t, errors.Is(err, access.ErrForbidden))
 }
