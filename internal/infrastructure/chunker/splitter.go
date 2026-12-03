@@ -73,11 +73,11 @@ type SplitterConfig struct {
 	Strategy string
 	// TokenLimit caps chunk size in approximate tokens. 0 = use ChunkSize chars.
 	TokenLimit int
-	// Languages hints multilingual heuristic patterns. Empty = auto-detect.
 	// EmbeddingPrefix is the exact external text prepended at indexing time.
 	// It consumes the budget but is not stored in Content or source offsets.
 	EmbeddingPrefix string
-	Languages       []string
+	// Languages hints multilingual heuristic patterns. Empty = auto-detect.
+	Languages []string
 }
 
 // Default chunk sizing constants. Single source of truth for the entire
