@@ -31,14 +31,15 @@ storage restrictions, owner/model tenancy, credential redaction, valid existing
 initialization behavior and explicit bad-VLM refusal.
 
 The dedicated cloud workflow repeats the actual before/after and preserves logs.
-Final-head CI remains PENDING until observed. These handler tests use existing
+Final-head CI for #413 passed: 10 SUCCESS / 3 SKIPPED, accepted at `6395d5d8`.
+See [accepted batch](91-evaluation-settings-accepted-checkpoint.md). These handler tests use existing
 repository/model fixtures; they are not live PostgreSQL business configuration or
 real web acceptance. Test deployment, business acceptance and production remain
 NOT_RUN. There were no paid model calls or test-server operations.
 See [local before/after receipt](evidence/kb-partial-config-local-before-after.json).
 The first cloud lint run 47088140682 failed on one 121-character line. It was
 wrapped to the repository's 120-character limit without changing behavior; the
-original FAIL is retained. Final-head CI still requires its own passing result.
+original FAIL is retained. The fixed final head has its own passing result.
 
 This is also a prerequisite for safely adding upstream #4718's independent
 question model. That feature's complete 32-file initial patch and tests were

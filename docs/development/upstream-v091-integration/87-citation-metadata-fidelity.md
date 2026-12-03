@@ -29,9 +29,10 @@ regressions. See [local evidence](evidence/citation-metadata-local-before-after.
 This particular local pipeline/handler test link succeeded; it does not remove
 the separate Windows whole-service test linker limitation.
 
-The dedicated native cloud workflow repeats the same baseline failures and
-candidate race checks and preserves artifacts. Final-head applicable CI is
-PENDING until its actual result is recorded. Live website/Redis navigation,
+The dedicated native cloud workflow repeated the same baseline failures and
+candidate race checks and preserved artifacts. #411 is accepted at `68db00df`:
+16 final-head checks SUCCESS / 3 SKIPPED, native 39 root passes. See
+[accepted batch](91-evaluation-settings-accepted-checkpoint.md). Live website/Redis navigation,
 Codex/Go MCP, enterprise business A/B, test deployment and production remain
 NOT_RUN. No paid provider call or test-server operation was made.
 

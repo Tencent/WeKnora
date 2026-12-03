@@ -32,14 +32,14 @@ drift, old unverified contracts, unknown outcomes, API bounds, missing provenanc
 workspace changes and successful current-scope download without a start call.
 Existing evaluation-center permission, cancellation/idempotency and comparison
 tests also pass. Local TypeScript check and Vite build are recorded separately
-in the validation receipt; cloud final-head CI remains pending until observed.
+in the validation receipt; final-head cloud CI passed in accepted #412.
 See [local check receipt](evidence/evaluation-ab-report-local.json) and
 [sanitized private pilot manifest](evidence/private-business-pilot-v2-sanitized-manifest.json).
 
 | State | Result |
 |---|---|
-| Source development | Candidate complete, independent PR |
-| Cloud CI | PENDING |
+| Source development | MERGED #412 at 8400a696 |
+| Cloud CI | PASS, final head 13 SUCCESS / 3 SKIPPED |
 | Test deployment | NOT_RUN |
 | Real web/Codex/Go MCP/business A/B | NOT_RUN |
 | Production | NOT_RUN |
