@@ -1,6 +1,7 @@
 # Evaluation runtime model identity and retained recovery
 
-Candidate based on `9d5bd9636317cf97ff1f8ffb3234fb2dcef02f55`.
+Accepted #427, merged main `5e809bc2b50b38ac8df00945501fbb6b52e62099`,
+final head `0d12f008ab97bb41e5bf4344f5e85411aed5e639`.
 No source-review completion count is added by this fix.
 
 The existing center persists exact invocation receipts, freezes selected model
@@ -31,10 +32,10 @@ native Rerank/search, historical recovery and HTTP regressions.
 
 | Delivery stage | State |
 |---|---|
-| Candidate code and unchanged baseline contract | DEVELOPED |
+| Candidate code and unchanged baseline contract | MERGED #427 |
 | Local service vet / workflow YAML / whitespace | PASS |
-| Native baseline reproduction / candidate race / required PostgreSQL | NOT_RUN |
-| Applicable cloud CI / merge | NOT_RUN |
+| Native baseline reproduction / candidate race / required PostgreSQL | Ten leaf assertion FAILs plus metadata PASS before; 24groups x3race=72rootPASS0skip after; native durable stores PASS |
+| Applicable cloud CI / merge | 14 SUCCESS /3 SKIP; accepted5e809bc2 |
 | Test deployment / live center / real quality and cost A/B | NOT_RUN |
 | Production | NOT_RUN |
 
@@ -49,3 +50,9 @@ snapshot of externally mutable provider catalogs, deployment defaults or upstrea
 model weights. It does not establish a hard financial budget or business quality
 improvement. Additional Wiki/MCP/negative/permission evaluation modes and the
 recorded financial-governance work remain separate outstanding requirements.
+
+Evidence: [native before/after and exact source](evidence/evaluation-runtime-identity-native.json),
+[final-head CI receipt](evidence/pr-427-acceptance.json). Initial run47155393680
+failed only its evidence script's nonexistent intermediate test names; actual
+leaf contracts passed. The corrected checker requires the four actual SQLite/
+PostgreSQL leaves, with original tests and assertions retained.

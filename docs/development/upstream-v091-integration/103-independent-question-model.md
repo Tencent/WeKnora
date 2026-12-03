@@ -1,7 +1,9 @@
 # Independent question generation model: enterprise adaptation
 
 Upstream #4718 / `c3b9c71ca568789086bfda0dc5a2d223475cd339`, final runtime
-implementation through v0.9.1. Local decision: ADAPT. This extends the existing
+implementation through v0.9.1. Adaptation accepted as local #426, merged main
+`444e30fd884826a3d1a0ae2b8bc914d382b77b4a`; current decision ALREADY_PRESENT.
+This extends the existing
 question-generation configuration, model catalog, update endpoint and three
 generation paths; it does not create another model or task framework.
 
@@ -52,12 +54,12 @@ Enterprise differences from upstream:
 
 | Stage | Status |
 | --- | --- |
-| Source/API/settings UI | IMPLEMENTED candidate; pending cloud CI and merge |
+| Source/API/settings UI | MERGED #426; final head 899444e3a; 24 SUCCESS /3 SKIP |
 | Local frontend controllers/loader/model usage/locales | 31 PASS, zero skips |
 | Local Vue type check and Vite build | PASS |
 | Legacy JSON round trip | 3 native race repetitions PASS; exact inherited bytes preserved |
 | Service/handler/repository/types vet | PASS |
-| New service/HTTP/real PostgreSQL behavior | NOT_RUN locally; existing Windows-rstrtmgr link constraint; required Linux CI |
+| New service/HTTP/real PostgreSQL behavior | Required Linux native20groups x3race PASS0skip, including isolated SQLite/PostgreSQL; local service linking remains unavailable |
 | OpenAPI | Two fields generated from actual source with pinned swag1.16.6, applied to existing JSON/YAML/Go definitions; all other paths/definitions verified unchanged |
 | Full unfiltered OpenAPI generation | FAIL: existing folder/system annotations reference undefined handler.DataResponse; not claimed repaired |
 | Test deployment / actual question quality and cost A/B / production | NOT_RUN |
@@ -84,3 +86,10 @@ Do not count synthetic/native tests as that business validation. Frozen04e75eb4
 materials exclude this candidate; a release needs consistent APP/Worker/frontend
 versions and the remaining existing service-packaging/admission gates. No
 test-server, business data or real provider operation was used in development.
+
+Accepted native evidence and exact changed-file identity are retained in
+[the checkpoint](106-question-model-and-parser-source-checkpoint.md),
+[native proof](evidence/independent-question-model-native.json) and
+[final-head CI receipt](evidence/pr-426-acceptance.json). The original lll test
+fixture failure and format-only correction are recorded. They are distinct from
+the real unchanged baseline owner-storage assertion failure reproduced in CI.

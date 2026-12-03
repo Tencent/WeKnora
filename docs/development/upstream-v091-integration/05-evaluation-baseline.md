@@ -1,5 +1,20 @@
 # 企业知识质量评测基线
 
+## Question model / parser regression evidence at444e30fd
+
+#426 has native20groupsx3race PASS0skip and actual pre-fix owner-storage assertion
+failure; JSON #428 has local unchanged4FAIL ->4x3PASS and full-parser528rootPASS,
+three malformed-PDF fallback SKIP. Initial lll/link/fixture failures are retained.
+These are controlled technical regressions, not real enterprise question,
+retrieval, answer/citation or cost A/B. The existing 300-question initial dataset
+and private pilot do not establish those results. Actual question-model changes
+need fixed-source/model/parameter business A/B before use in business ingestion.
+See [106](106-question-model-and-parser-source-checkpoint.md).
+
+Accepted #427 adds actual model-selection baseline ten leaf failures, a metadata
+positive control, native24groupsx3race72PASS0skip and retained SQLite/PostgreSQL
+recovery. Existing scoring/answer correctness/real cost acceptance is not inferred.
+
 ## 2026-12-03: accepted Feishu/model batch 358fd1cc
 
 #405 native723 root passes and #406 native24 root passes are controlled regression evidence. Optional live Feishu tests are SKIPPED. No actual enterprise questions, answer/citation accuracy, model account savings or business A/B is inferred. Corpus isolation and missing modes remain separate P0 work.

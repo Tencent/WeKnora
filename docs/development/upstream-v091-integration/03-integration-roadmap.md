@@ -1,5 +1,17 @@
 # 分专项执行路线
 
+## After accepted question model 444e30fd
+
+Accepted #427 completes its bounded runtime-identity fix. Complete final-head
+CI/main compatibility and merge #428/#429 when applicable checks pass.
+Adapt remaining typed permanent CSV failures to the existing
+knowledge/temporary task and durable failure-state paths. Continue Wiki lifecycle,
+administrator delegation/manual management, evaluation additional modes and hard
+resource/financial budgets, remaining P1 and grouped source reviews. The five new
+parser reviews do not satisfy the requested 50–100 batch. Build unified matching
+service material on a frozen accepted source; deployment remains subject to the
+existing server resource/recovery admission. See [106](106-question-model-and-parser-source-checkpoint.md).
+
 ## 2026-12-03: accepted Feishu/model batch 358fd1cc
 
 Release candidate358fd1cc is frozen independently of #408 and the 731 remaining source reviews. Native/frontend material is built and content-verified. Finish the complete component bundle and corresponding resource/business acceptance when permitted; do not append test-host load now. Continue owner-model, Wiki lifecycle, corpus isolation, evaluation modes and P1 independently.

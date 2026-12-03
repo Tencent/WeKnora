@@ -1,5 +1,21 @@
 # 发布与回滚
 
+## Accepted question model 444e30fd; deployment NOT_RUN
+
+#426 source/CI acceptance does not deploy a model binding. Verified04e75eb4
+APP/Worker-native/frontend material predates #426/#427 and excludes candidate #428.
+Freeze a new accepted source for matching APP/Worker/frontend and the remaining
+DocReader/MCP packaging; native material alone is not the full container bundle.
+Question/retrieval/cost A/B and JSON fidelity acceptance remain applicable.
+No test-server build, DB/container/service switch, recovery/data/backup/volume or
+rollback-image operation was performed. Test and production remain NOT_RUN;
+Harness remains waived. See [106](106-question-model-and-parser-source-checkpoint.md).
+
+Cloud-only material run47165876285 has been dispatched for immutable source
+5e809bc2 (includes #426/#427; excludes #428/#429). Build, download and independent
+payload/version verification remain PENDING. It does not deploy services and does
+not establish complete DocReader/MCP container packaging or server admission.
+
 ## 2026-12-03: accepted Feishu/model batch 358fd1cc
 
 358fd1cc run47072787932 SUCCESS; all three downloaded manifest payloads, actual binary VCS/CommitID/native inputs and frontend source match. It includes #402/#403/#405/#406 but excludes #408. Scope remains common APP/Worker native binary/frontend/regression material, not a complete DocReader/MCP image bundle. Test/prod deployment and current production revision NOT_RUN; rollback resources untouched.
