@@ -24,6 +24,7 @@ import os
 import re
 import statistics
 import threading
+from decimal import Decimal, ROUND_CEILING
 
 from docreader.config import CONFIG
 from docreader.models.document import Document
@@ -1259,7 +1260,12 @@ def _select_embedded_images(
     for m in meta:
         hash_pages[m["hash"]].add(m["page"])
 
-    repeat_threshold = max(2, int(num_text_pages * repeat_frac)) if num_text_pages else 2
+    # A minimum page share must round up; flooring can suppress a legitimate
+    # figure that occurs on fewer pages than the configured fraction.
+    repeat_threshold = (
+        max(2, int((Decimal(str(repeat_frac)) * num_text_pages).to_integral_value(rounding=ROUND_CEILING)))
+        if num_text_pages else 2
+    )
     banned = {h for h, pages in hash_pages.items() if len(pages) >= repeat_threshold}
 
     kept: list = []
