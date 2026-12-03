@@ -1,5 +1,14 @@
 # 企业兼容性验收约束
 
+At a6ae1e14, #391 uses the same embedding factory mapping and source-owner
+lookup, adds no provider calls during grouping and keeps Wiki-only no-vector
+behavior. Equivalent configurations still reuse vectors; unknown/signing routes
+isolate conservatively. #393 preserves physical-call receipts and shared stream
+assembly; existing Agent length refusal remains authoritative. Full accepted
+checks are recorded in [70](70-accepted-model-and-release-checkpoint.md).
+Live business/authorization and deployment acceptance remain NOT_RUN; component
+fixtures do not replace these release gates.
+
 At source d26a52a2, #387 retains row-aware/PRESERVE parser chunks, exact source
 ranges and existing preview fields; impossible required context is retained and
 blocked before paid embedding/index deletion. #389 preserves strict review CAS

@@ -1,5 +1,36 @@
 # 专项进度与交付台账
 
+## 2026-12-03: a6ae1e14 accepted source and cloud material
+
+Frozen functional main `a6ae1e145513c90669f47b237f3023e231f9ce6b` includes #391,
+#392 and #393. Exact head/check/merge receipts are committed. Matrix fully
+regenerated at this source: **121 REVIEWED, 0 STALE, 1121 PENDING**. Original 853
+queue: **118 reviewed, 735 remain**. Sixteen existing reviews were revalidated
+after actual shared-path reading; no additional completion count is claimed.
+
+| Delivery | Source | Cloud CI | Test deployment | Business acceptance | Production |
+|---|---|---|---|---|---|
+| #387 complete approximate Token budget | MERGED | PASS | NOT_RUN | NOT_RUN | NOT_RUN |
+| #389 Wiki policy/review localization | MERGED | PASS | NOT_RUN | NOT_RUN | NOT_RUN |
+| #390 SQLite empty keyword leg | MERGED | PASS | NOT_RUN | NOT_RUN | NOT_RUN |
+| #391 Embedding routing/credential isolation | MERGED | PASS | NOT_RUN | NOT_RUN | NOT_RUN |
+| #392 50 grouped source reviews | SOURCE_REVIEWED / MERGED | PASS | NOT_RUN | NOT_RUN | NOT_RUN |
+| #393 Responses refusal/incomplete/terminal recovery | MERGED | PASS | NOT_RUN | NOT_RUN | NOT_RUN |
+| #394 fact-safe merge dedup | CANDIDATE | RUNNING | NOT_RUN | NOT_RUN_REQUIRED_BEFORE_DEPLOYMENT | NOT_RUN |
+| #395 VLM exact default temperature | CANDIDATE | RUNNING | NOT_RUN | NOT_RUN | NOT_RUN |
+
+Pinned a6ae1e14 cloud material run 47033257057: frontend SUCCESS, native-app
+RUNNING; final download/hash checks NOT_RUN until completion. Prior b4b7b52a
+three-artifact manifests, actual binary/VCS, native input files and embedded
+frontend revision all verified PASS. Neither fact proves deployment or a full
+matching DocReader/MCP bundle. See [70](70-accepted-model-and-release-checkpoint.md).
+
+Evaluation MVP/strict Wiki are merged as recorded below; full delegated Wiki
+lifecycle, evaluation Wiki/MCP/negative-case metrics and hard physical cost
+budgets remain incomplete. Real 300-question enterprise evidence, business A/B,
+cost changes and live web/Codex/MCP acceptance remain NOT_RUN. No test-server
+operations or load were introduced. Earlier entries are historical snapshots.
+
 ## 2026-12-03: d26a52a2 verified checkpoint
 
 Latest frozen functional main: `d26a52a2d89a17259e2ada25c5cacf8bcaf71f67`.

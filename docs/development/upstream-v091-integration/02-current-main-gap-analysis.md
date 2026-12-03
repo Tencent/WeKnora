@@ -1,5 +1,16 @@
 # 当前 main 差异与已核实缺陷
 
+## 2026-12-03: a6ae1e14 accepted checkpoint
+
+#391 model routing identity, #392 source-review registration and #393 complete
+Responses integrity chain are merged with exact-head CI PASS. The matrix is
+fully regenerated at a6ae1e14: 121 REVIEWED, zero STALE, original queue remaining
+735. Sixteen changed shared-path reviews were reread, not counted as new.
+#394 exact-fact dedup and #395 VLM wire precision are independent candidates.
+See [70](70-accepted-model-and-release-checkpoint.md) for source, build evidence
+and still-NOT_RUN live deployment/business/cost acceptance. Older checkpoints
+below do not override this source snapshot.
+
 ## 2026-12-03: d26a52a2 source checkpoint
 
 #387 Token fidelity, #389 Wiki localization and #390 empty SQLite keyword leg

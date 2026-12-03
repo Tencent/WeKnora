@@ -1,5 +1,13 @@
 # 分专项执行路线
 
+Accepted source checkpoint a6ae1e14 includes #391/#393; source audit remains
+121 reviewed/original queue 735 pending after revalidation. Continue #394 exact
+fact retention and #395 VLM precision CI, delegated Wiki lifecycle/scheduling,
+evaluation Wiki/MCP/negative-case modes, physical usage/cost controls and remaining
+P1 work. Reuse existing manual Wiki/model/ingestion implementations. Cloud build
+47033257057 pins the accepted source; no server deployment is performed.
+See [70](70-accepted-model-and-release-checkpoint.md).
+
 Current source checkpoint: d26a52a2. Evaluation MVP/003057 and strict Wiki opt-in
 are merged; #387 resolves the eight original approximate-budget contract failures
 and preserves context, while actual model tokenizer validation remains NOT_RUN.
