@@ -1,0 +1,83 @@
+name: Upstream v091 native PDF embedded image lifetime
+on:
+  pull_request:
+    paths:
+      - docreader/parser/pdf_parser.py
+      - docreader/tests/test_pdf_embedded_images.py
+      - .github/workflows/upstream-v091-pdf-embedded-lifetime.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pdf-embedded-lifetime-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native-pdf-embedded-lifetime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.10.18'
+      - uses: astral-sh/setup-uv@v4
+        with:
+          enable-cache: true
+          cache-dependency-glob: docreader/uv.lock
+      - name: Install unchanged locked native dependencies
+        run: uv sync --project docreader --locked --no-dev --python 3.10.18
+      - name: Identical native lifetime and response contracts before and after
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p pdf-embedded-lifetime-evidence
+          baseline="$RUNNER_TEMP/pdf-embedded-lifetime-baseline"
+          git worktree add --detach "$baseline" 1c478caee431b34319bba7444718a045dc8eda4d
+          cp docreader/tests/test_pdf_embedded_images.py "$baseline/docreader/tests/"
+          cat > "$RUNNER_TEMP/run-pdf-embedded-lifetime.py" <<'PY'
+          import json, sys, unittest
+          from pathlib import Path
+          mode, output = sys.argv[1:]
+          results=[]
+          for repetition in range(1 if mode=='baseline' else 3):
+              suite=unittest.defaultTestLoader.loadTestsFromName('docreader.tests.test_pdf_embedded_images.ExtractEmbeddedImagesTest')
+              result=unittest.TextTestRunner(verbosity=2).run(suite)
+              assert result.testsRun==6 and not result.errors and not result.skipped
+              failures=[test.id() for test, _ in result.failures]
+              if mode=='baseline':
+                  expected={
+                      'test_candidates_release_pixels_before_decoding_the_next_figure',
+                      'test_filtered_candidates_release_pixels',
+                      'test_hash_failure_releases_pixels_and_page',
+                      'test_jpeg_failure_releases_selected_pixels_and_page',
+                  }
+                  assert {name.rsplit('.',1)[-1] for name in failures}==expected
+                  assert all('AssertionError' in traceback for _, traceback in result.failures)
+              else:
+                  assert result.wasSuccessful()
+              results.append({'tests':result.testsRun,'failed_assertions':failures,'errors':0,'skips':0})
+          Path(output).write_text(json.dumps({'mode':mode,'results':results},indent=2)+'\n')
+          PY
+          export PYTHONPATH="$baseline"
+          (cd "$baseline" && "$GITHUB_WORKSPACE/docreader/.venv/bin/python" \
+            "$RUNNER_TEMP/run-pdf-embedded-lifetime.py" baseline "$GITHUB_WORKSPACE/pdf-embedded-lifetime-evidence/baseline.json") \
+            > pdf-embedded-lifetime-evidence/baseline.log 2>&1
+          export PYTHONPATH="$GITHUB_WORKSPACE"
+          docreader/.venv/bin/python "$RUNNER_TEMP/run-pdf-embedded-lifetime.py" candidate \
+            "$GITHUB_WORKSPACE/pdf-embedded-lifetime-evidence/candidate.json" \
+            > pdf-embedded-lifetime-evidence/candidate.log 2>&1
+          git rev-parse HEAD > pdf-embedded-lifetime-evidence/source.txt
+      - name: Existing native image routing and source locator regression
+        run: |
+          set -euo pipefail
+          docreader/.venv/bin/python -m unittest -v \
+            docreader.tests.test_pdf_router docreader.tests.test_pdf_embedded_images \
+            docreader.tests.test_source_locator_pdf \
+            > pdf-embedded-lifetime-evidence/related-native.log 2>&1
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: pdf-embedded-lifetime-evidence-${{ github.sha }}
+          path: pdf-embedded-lifetime-evidence/
