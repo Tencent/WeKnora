@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/evaluation/runs"
+	"github.com/Tencent/WeKnora/internal/models/limiter"
 	"github.com/Tencent/WeKnora/internal/testutil/syncdb"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -16,15 +17,21 @@ import (
 
 type evaluationCenterKnowledge struct {
 	interfaces.KnowledgeService
-	calls atomic.Int32
+	calls            atomic.Int32
+	requireAdmission bool
 }
 
 func (s *evaluationCenterKnowledge) CreateKnowledgeFromPassageSync(
-	context.Context,
-	string,
-	[]string,
-	string,
+	ctx context.Context,
+	_ string,
+	_ []string,
+	_ string,
 ) (*types.Knowledge, error) {
+	if s.requireAdmission {
+		if err := checkEvaluationAdmissionPolicy(ctx); err != nil {
+			return nil, err
+		}
+	}
 	s.calls.Add(1)
 	return &types.Knowledge{
 		ID:              "retained",
@@ -46,9 +53,10 @@ func (s *evaluationCenterKnowledge) GetKnowledgeByID(
 
 type evaluationCenterSession struct {
 	interfaces.SessionService
-	calls atomic.Int32
-	mode  string
-	err   error
+	calls            atomic.Int32
+	mode             string
+	err              error
+	requireAdmission bool
 }
 
 func (s *evaluationCenterSession) KnowledgeQAByEvent(
@@ -56,6 +64,11 @@ func (s *evaluationCenterSession) KnowledgeQAByEvent(
 	cm *types.ChatManage,
 	events []types.EventType,
 ) error {
+	if s.requireAdmission {
+		if err := checkEvaluationAdmissionPolicy(ctx); err != nil {
+			return err
+		}
+	}
 	s.calls.Add(1)
 	if !types.IsBackgroundTask(ctx) {
 		return errors.New("missing background governor")
@@ -114,8 +127,8 @@ func TestEvaluationCenterRetainsActualResultsWithoutReplayingPipeline(t *testing
 						config: interfaces.EvaluationRunConfig{Mode: mode, TopK: 5},
 					}
 					ctx = context.WithValue(ctx, evaluationRunKey{}, b)
-					knowledge := &evaluationCenterKnowledge{}
-					session := &evaluationCenterSession{mode: mode}
+					knowledge := &evaluationCenterKnowledge{requireAdmission: true}
+					session := &evaluationCenterSession{mode: mode, requireAdmission: true}
 					detail := &types.EvaluationDetail{
 						Task: &types.EvaluationTask{
 							ID:        row.ID,
@@ -168,6 +181,17 @@ func TestEvaluationCenterRetainsActualResultsWithoutReplayingPipeline(t *testing
 			}
 		})
 	}
+}
+
+// An empty model key can never reserve capacity, even with a configured backend.
+// This checks policy propagation through corpus and per-question task contexts.
+func checkEvaluationAdmissionPolicy(ctx context.Context) error {
+	release, err := limiter.AcquireNamedN(ctx, "", "", 0)
+	release()
+	if !errors.Is(err, limiter.ErrAdmissionUnavailable) {
+		return errors.New("evaluation center lost required model admission policy")
+	}
+	return nil
 }
 
 func TestEvaluationCenterUnknownInvocationCannotChargeAgain(t *testing.T) {
