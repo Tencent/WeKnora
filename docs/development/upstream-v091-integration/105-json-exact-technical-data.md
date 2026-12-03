@@ -35,7 +35,9 @@ expansion and JSON-invalid-input controls. Skipped tests are recorded separately
 |---|---|
 | Local initial native attempt | FAIL: Windows stack-protector link dependency, no behavior evidence |
 | Local unchanged-contract baseline with existing CGO link flag | Four actual assertion FAILs, no compilation failure |
-| Candidate native contracts / complete converter regression | RUNNING |
+| Candidate JSON contracts | All four x3 race PASS |
+| Initial complete local converter regression | FAIL: two existing MinerU SSRF assertions inherit a test-only loopback whitelist in repetitions 2/3; 524 root PASS, three malformed-PDF fallback SKIP |
+| Candidate complete regression after fixture cache cleanup | NOT_RUN |
 | Cloud CI / merge | NOT_RUN |
 | Test deployment / real business parsing / production | NOT_RUN |
 
@@ -51,3 +53,10 @@ comparison/markup text or deeply nested wrapped records. Identify the original
 document and parser version, compare affected leaf values with the retained
 source, and schedule only confirmed affected documents for authorized targeted
 reparse. No bulk rebuild or production task has been dispatched.
+
+The complete repeated parser run exposed a separate fixture isolation defect:
+`allowLocalhost` and the keep-URL test reset and populate the lazy whitelist but
+restore only ENV afterward. Add cache cleanup ordered after ENV restoration,
+using the existing `ResetSSRFWhitelistForTest`. Keep every private-endpoint
+rejection assertion and all production SSRF code unchanged. The original full
+run remains a failed run, not a blanket PASS for the parser package.
