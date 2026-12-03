@@ -1,5 +1,13 @@
 # 企业知识质量评测基线
 
+At d26a52a2, Token's original eight component failures and SQLite's two native
+FTS behavior failures have before/after PASS evidence, with original failures
+retained. These are engineering regressions, **not** real enterprise retrieval
+A/B or completed 300-question business evaluation. Model gateway routing gap is
+under #391 fake-provider regression; no paid business calls or server load were
+introduced. Actual NTOS/enterprise evidence, fixed-version business A/B and cost
+change reports remain NOT_RUN; see [67](67-retrieval-provider-semantic-batch.md).
+
 ## 2026-12-03 MVP 与真实基线边界
 
 #383 已合入 b4b7b52a：新增 003057 原生 PG/SQLite 任务及逐题收据、跨进程两任务准入、租户历史、受控暂停/取消/安全恢复及管理员中心，复用原 EvaluationService/JSONL 版本库/指标。五种模式 bm25/vector/hybrid/rerank/rag 可配置；A/B 仅比较相同语料/模型配置参数的已完成结果，不将缺项计零。#385 追加物理 Rerank 批次治理。最终适用 CI PASS，但没有实际部署或生产调用。

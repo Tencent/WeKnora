@@ -1,5 +1,35 @@
 # 专项进度与交付台账
 
+## 2026-12-03: d26a52a2 verified checkpoint
+
+Latest frozen functional main: `d26a52a2d89a17259e2ada25c5cacf8bcaf71f67`.
+#387 through #390 are merged; accepted final-head checks are preserved in
+`evidence/pr-387-acceptance.json` through `evidence/pr-390-acceptance.json`.
+
+| Delivery | Source | Cloud CI | Test deployment | Business acceptance | Production |
+|---|---|---|---|---|---|
+| #383 evaluation MVP / 003057 / item receipts / administrator UI | MERGED | PASS | NOT_RUN | NOT_RUN | NOT_RUN |
+| #384 strict Wiki fact/table preservation | MERGED | PASS | NOT_RUN | NOT_RUN | NOT_RUN |
+| #385 physical model governor / rerank batching | MERGED | PASS | NOT_RUN | NOT_RUN | NOT_RUN |
+| #386 SSE/Unicode fidelity | MERGED | PASS | NOT_RUN | NOT_RUN | NOT_RUN |
+| #387 complete approximate embedding budget | MERGED | PASS | NOT_RUN | NOT_RUN | NOT_RUN |
+| #389 Wiki policy/review localization | MERGED | PASS | NOT_RUN | NOT_RUN | NOT_RUN |
+| #390 SQLite empty keyword leg | MERGED | PASS | NOT_RUN | NOT_RUN | NOT_RUN |
+| #391 embedding gateway/credential isolation | CANDIDATE | RUNNING | NOT_RUN | NOT_RUN | NOT_RUN |
+| New 50-commit source review batch | SOURCE_REVIEWED | NOT_RUN | NOT_RUN | NOT_RUN | NOT_RUN |
+
+Matrix frozen at this SHA: **121 REVIEWED, 0 STALE, 1121 PENDING**. Original 853
+queue: **118 reviewed, 735 remain**; three other ancestry reviews are not deducted.
+Eight changed previous reviews were actually revalidated and not counted as new.
+See [67](67-retrieval-provider-semantic-batch.md) for complete behavior chains,
+dependencies, source hashes and risks; source review is not implementation.
+
+Original Token eight FAILs are retained and now pass the same candidate/race
+tests. Actual tokenizer, business fidelity/A-B and cost effects remain NOT_RUN.
+Evaluation Wiki/MCP/negative-case metrics and hard cost budgets, full delegated
+Wiki management and remaining P1 work are still incomplete. No server changes or
+new load were introduced. The following checkpoints are historical snapshots.
+
 ## 2026-12-03 最新可验证检查点
 
 最新功能 main `b8067ee6649c78c49021d9e464cfbb0f513656b5`。#383～#386 已全部合入，最终 head 适用 CI 均通过；完整检查与 merge 凭据见 evidence/pr-383～386-acceptance.json。

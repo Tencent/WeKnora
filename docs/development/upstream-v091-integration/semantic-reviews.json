@@ -881,10 +881,10 @@
     },
     "b040b97d4708d4248624408bd736005b7a895ddc": {
       "decision": "ALREADY_PRESENT",
-      "reviewed_local_sha": "139f04e5ef832df49c602e6558bc30251da3f7d9",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "local_blobs": {
-        "internal/infrastructure/chunker/splitter.go": "6e7a58da7f82291e6c152040f9e4f9819f616d3c",
+        "internal/infrastructure/chunker/splitter.go": "6a06ea9b9206d7f24f6871e68a2a6e8a59307c8c",
         "internal/infrastructure/chunker/protected_spans_order_test.go": "f7dae2f049ef8a82c0df8aee39e26aebafd142d6"
       },
       "reviewed_upstream_paths": [
@@ -894,16 +894,22 @@
       "upstream_pr": 4633,
       "evidence_document": "20-retrieval-narrow-semantic-review.md",
       "difference": "Local PR #333 uses the same slices.SortFunc comparator: start ascending, end descending for equal starts. The complete final mixed-pattern ordering regression/benchmark file is byte-identical. Other splitter token-budget/offset changes in final upstream are separate pending features, not silently covered by this narrow performance review.",
-      "dependency_review": "Read complete target patch and final protectedSpans overlap removal plus local public SplitText regression. Sorting does not request reparsing/reindexing. Preserve local row-aware parser chunks and source proof contracts. Rechecked the complete 660219f3..3d14cd4d diff: parent-child source translation and escaped-pipe width matching only. Protected-span sorting and existing multilingual/row-aware routing were not changed. The actual #376 head and its proposed merge had identical file trees; all distinct applicable checks passed. Re-read full 3d14cd4d..139f04e5 chunker, upload and configuration-test diff: only final Markdown fence scanning and shared explicit-zero defaults/upload nullish fallback. Parent-source mapping and protected-span sorting are unchanged. #378/#379 full CI and combined-current-main regressions passed.",
+      "dependency_review": "Read complete target patch and final protectedSpans overlap removal plus local public SplitText regression. Sorting does not request reparsing/reindexing. Preserve local row-aware parser chunks and source proof contracts. Rechecked the complete 660219f3..3d14cd4d diff: parent-child source translation and escaped-pipe width matching only. Protected-span sorting and existing multilingual/row-aware routing were not changed. The actual #376 head and its proposed merge had identical file trees; all distinct applicable checks passed. Re-read full 3d14cd4d..139f04e5 chunker, upload and configuration-test diff: only final Markdown fence scanning and shared explicit-zero defaults/upload nullish fallback. Parent-source mapping and protected-span sorting are unchanged. #378/#379 full CI and combined-current-main regressions passed. Revalidated actual b8067ee6..d26a52a2 changed hunks: explicit TokenLimit now enforces complete title+heading+synthetic context through SplitText/strategy/parent-child before mapping child source offsets; zero-limit keeps prior defaults and protection ordering. Coalescing refuses synthetic prefixes in source spans; new row pieces retain identity/field context, escaped-pipe offsets and source coverage. Preserved parser rows are validated unchanged before model resolution or old-index deletion. processChunks reuses cancellation/source-replacement/persist-error terminal guards instead of acknowledging unrecorded failure. Preview keeps old detected-language size_tokens_approx and adds optional configured full-input diagnostics before preview truncation. Wiki UI only repairs labels/localization and requires existing review UUID with a double-click busy guard; endpoint/proof semantics and directory totals stay intact. Native source/row tests and exact-head #387/#389 CI pass; this is not model tokenizer verification, live business fidelity or deployment acceptance.",
       "risk": "Narrow source review only. Missing subpaths are explicit; no live business A/B, production acceptance or full upstream feature completion is implied.",
       "validation": "MERGED_CI_PASS;LOCAL_BENCHMARK_RECORDED;BUSINESS_NOT_RUN",
       "validation_evidence": [
         "evidence/pr-333-acceptance.json",
         "evidence/protected-spans-benchmark.json",
         "evidence/pr-378-acceptance.json",
-        "evidence/pr-379-acceptance.json"
+        "evidence/pr-379-acceptance.json",
+        "evidence/pr-387-acceptance.json",
+        "evidence/pr-389-acceptance.json"
       ],
-      "local_pr": 333
+      "local_pr": 333,
+      "revalidation_changed_paths": [
+        "internal/infrastructure/chunker/splitter.go"
+      ],
+      "revalidation_evidence_document": "67-retrieval-provider-semantic-batch.md"
     },
     "0d8a820065e0f24c5deac5d7a58f4ce0d3226b0f": {
       "decision": "BETTER_LOCAL",
@@ -1430,13 +1436,13 @@
     },
     "79298a35838719cdc332e039ff2f31c5d722fa09": {
       "decision": "BETTER_LOCAL",
-      "reviewed_local_sha": "b8067ee6649c78c49021d9e464cfbb0f513656b5",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "upstream_pr": 5385,
       "local_blobs": {
         "internal/application/service/evaluation.go": "55b0e851f861b4086b5266778d1142d2474d99ad",
-        "internal/application/service/knowledge_create.go": "07f168ca8bd4a6f1ffbf4ae9db9194511231a10e",
-        "internal/application/service/knowledge_process.go": "20b4624198d2fb54f171aef3ae458e22d2a5baf1",
+        "internal/application/service/knowledge_create.go": "1b5e11e4ef528ea96bae3b11789d07328ed89420",
+        "internal/application/service/knowledge_process.go": "da34cd8f4dca7d2596bbdaaca0f9cbdc6f9ba69a",
         "internal/application/service/evaluation_concurrency_test.go": "3de42c71a52d5fcde6469a03fb887e34b2ab084e",
         "internal/application/service/knowledge_delete_plan.go": "b00e42fbdbec61ab2cc1170d540b97a934726836"
       },
@@ -1448,19 +1454,25 @@
         "internal/application/service/knowledge_process.go"
       ],
       "evidence_document": "35-evaluation-and-merged-review.md",
-      "difference": "Merged #360 returns synchronous passage processing/failed-state errors with failed audit outcome and partial knowledge identity. EvalDataset cleanup is registered before dataset loading, has a detached-but-authorized 10s deadline after cancellation, validates referenced-document ownership and rejects nil knowledge. Existing two-worker/snapshot/empty-set behavior remains; pre-EvalDataset startup resource leaks are separate. Subsequent #365 completed pre-run temporary-resource cleanup; #375 added strict immutable JSONL versions and #381 restored background-model governance. Current tasks/results still live in memory.",
-      "dependency_review": "Read original three-file patch, complete final two regressions, local Evaluation always-created isolated KB path, deleteReferencedKnowledge source/tenant validation, existing worker snapshots/cancel tests and full current candidate diff. Keep source KB configuration-only copy; no business-KB deletion or permission changes. Async processing status protocol remains unchanged. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete. Re-read merged #369 passage-compaction helper and pre-index validation: actual PID count drives allocation; QA IDs/text remain immutable and hook content matching is unchanged. Invalid corpus returns before indexing and still cleans the owned KB. Nine actual-helper cases and current-head Linux race/full CI passed; full distractor corpus and JSONL remain pending. Re-read the full 3d14cd4d..139f04e5 evaluation/dataset diff: strict JSONL admission before model/setup resources, complete versioned corpus including distractors, and the original background-governor mark. Metric equations, per-item clone/worker/error handling and authorized cleanup are unchanged. Native #375/#381 full CI, migration, Redis and race receipts apply. Revalidated shared changed paths at b8067ee6649c78c49021d9e464cfbb0f513656b5: internal/application/service/evaluation.go, internal/application/service/knowledge_create.go. Read actual 139f04e5..b8067ee6 diff: optional center run binding/store is added around the existing metric hook; shared scoring, sparse/no-answer handling and corpus order remain unchanged. Snapshots persist before publication and input/step receipts precede pipeline execution, cached receipts bypass model calls; legacy invocation remains separate. Bound corpus disables post-processing through original upload overrides; cancel context retained for owned runs. Dataset/mode eligibility and same-configuration A/B are added in separate center files. No claim that missing permission/citation correctness metrics or hard fees are implemented.",
+      "difference": "Merged #360 returns synchronous passage processing/failed-state errors with failed audit outcome and partial knowledge identity. EvalDataset cleanup is registered before dataset loading, has a detached-but-authorized 10s deadline after cancellation, validates referenced-document ownership and rejects nil knowledge. Existing two-worker/snapshot/empty-set behavior remains; pre-EvalDataset startup resource leaks are separate. Subsequent #365 completed pre-run temporary-resource cleanup; #375 added strict immutable JSONL versions and #381 restored background-model governance. Subsequent merged #383 now persists runs, per-step receipts and item results with explicit unknown-outcome review; evaluation-mode completeness and exact cost budgets remain separate gaps.",
+      "dependency_review": "Read original three-file patch, complete final two regressions, local Evaluation always-created isolated KB path, deleteReferencedKnowledge source/tenant validation, existing worker snapshots/cancel tests and full current candidate diff. Keep source KB configuration-only copy; no business-KB deletion or permission changes. Async processing status protocol remains unchanged. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete. Re-read merged #369 passage-compaction helper and pre-index validation: actual PID count drives allocation; QA IDs/text remain immutable and hook content matching is unchanged. Invalid corpus returns before indexing and still cleans the owned KB. Nine actual-helper cases and current-head Linux race/full CI passed; full distractor corpus and JSONL remain pending. Re-read the full 3d14cd4d..139f04e5 evaluation/dataset diff: strict JSONL admission before model/setup resources, complete versioned corpus including distractors, and the original background-governor mark. Metric equations, per-item clone/worker/error handling and authorized cleanup are unchanged. Native #375/#381 full CI, migration, Redis and race receipts apply. Revalidated shared changed paths at b8067ee6649c78c49021d9e464cfbb0f513656b5: internal/application/service/evaluation.go, internal/application/service/knowledge_create.go. Read actual 139f04e5..b8067ee6 diff: optional center run binding/store is added around the existing metric hook; shared scoring, sparse/no-answer handling and corpus order remain unchanged. Snapshots persist before publication and input/step receipts precede pipeline execution, cached receipts bypass model calls; legacy invocation remains separate. Bound corpus disables post-processing through original upload overrides; cancel context retained for owned runs. Dataset/mode eligibility and same-configuration A/B are added in separate center files. No claim that missing permission/citation correctness metrics or hard fees are implemented. Revalidated actual b8067ee6..d26a52a2 changed hunks: explicit TokenLimit now enforces complete title+heading+synthetic context through SplitText/strategy/parent-child before mapping child source offsets; zero-limit keeps prior defaults and protection ordering. Coalescing refuses synthetic prefixes in source spans; new row pieces retain identity/field context, escaped-pipe offsets and source coverage. Preserved parser rows are validated unchanged before model resolution or old-index deletion. processChunks reuses cancellation/source-replacement/persist-error terminal guards instead of acknowledging unrecorded failure. Preview keeps old detected-language size_tokens_approx and adds optional configured full-input diagnostics before preview truncation. Wiki UI only repairs labels/localization and requires existing review UUID with a double-click busy guard; endpoint/proof semantics and directory totals stay intact. Native source/row tests and exact-head #387/#389 CI pass; this is not model tokenizer verification, live business fidelity or deployment acceptance.",
       "risk": "Metric fixes and fixture tests are not real business quality evidence. JSONL dataset persistence is merged, but evaluation task/per-question persistence, center UI, multimode execution, hard model budgets, real business A/B, deployment and production acceptance remain incomplete.",
       "validation": "MERGED_ALL_APPLICABLE_CI_PASS;SOURCE_PERMISSIONS_RECOVERY_RACE_PASS;LIVE_BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
       "validation_evidence": [
         "evidence/pr-360-acceptance.json",
         "evidence/pr-375-acceptance.json",
         "evidence/pr-381-acceptance.json",
-        "evidence/pr-383-acceptance.json"
+        "evidence/pr-383-acceptance.json",
+        "evidence/pr-387-acceptance.json",
+        "evidence/pr-389-acceptance.json"
       ],
       "local_pr": 360,
       "local_merge_sha": "b6b87d0fb987ebb42cfcfecdb384fc263e6f0228",
-      "revalidation_evidence_document": "61-model-chain-semantic-registration.md"
+      "revalidation_evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "revalidation_changed_paths": [
+        "internal/application/service/knowledge_create.go",
+        "internal/application/service/knowledge_process.go"
+      ]
     },
     "961c9304e40eeaefa5b5ed23be70298088ec09bc": {
       "decision": "ADAPT",
@@ -1508,12 +1520,12 @@
     },
     "59e33a71f1f896e0204da46ad594eb2ba1d2f68e": {
       "decision": "ADAPT",
-      "reviewed_local_sha": "b8067ee6649c78c49021d9e464cfbb0f513656b5",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "upstream_pr": 4788,
       "local_blobs": {
-        "frontend/src/views/knowledge/wiki/WikiBrowser.vue": "5abfac97dba083d5c289464971e5a7fd198812ef",
-        "frontend/src/api/wiki/index.ts": "09137d658789316489bc8e24361ab098921ccb37",
+        "frontend/src/views/knowledge/wiki/WikiBrowser.vue": "64f5d5e5af0072aa8c06cf6c9bd5c5dfb58e3065",
+        "frontend/src/api/wiki/index.ts": "861c8c1ff82773958e6cbef322ca273b6359d6ea",
         "internal/application/service/wiki_page.go": "15641fd063a7d094006f8e595b0d6ab5f472abc0",
         "internal/application/repository/wiki_page.go": "bb275689f1200bce8412a14231f3744b97a3654b",
         "internal/application/repository/wiki_page_test.go": "b8779b7cfcdc4bca09256a9a32671ff7da1bcf12"
@@ -1528,7 +1540,7 @@
       ],
       "evidence_document": "40-current-main-wiki-and-evaluation-review.md",
       "difference": "Merged #368 uses whole-library pages_by_type for built-in tab totals while retaining directory-scoped hasMore, zero-page folders, local pages field and multi-level directory persistence. Actual production component regressions, type-check, serial build and all applicable frontend/browser/image/backend CI passed.",
-      "dependency_review": "Read original full patch, final component grouping and all three final tests; checked local GetStats, repository CountByType, archived/cross-KB exclusion test, API stats and pagination calculations. No migration or new dependency. Re-reviewed the exact changed hunks through main 660219f3: the only shared Wiki deltas are #370 guarded UpdatePage, deliberate retract/exact-edit shrink grants and non-inheritable context keys. OCR, backlink set-difference, nested totals, conflict retry and degenerate-rewrite paths are otherwise unchanged. Revalidated shared changed paths at b8067ee6649c78c49021d9e464cfbb0f513656b5: frontend/src/views/knowledge/wiki/WikiBrowser.vue, frontend/src/api/wiki/index.ts, internal/application/service/wiki_page.go, internal/application/repository/wiki_page.go, internal/application/repository/wiki_page_test.go. Read actual 139f04e5..b8067ee6 diff: strict_cells is opt-in, while empty/row_identity retains previous behavior. Guarded writes still wrap source proof, row-lock/CAS, snapshot retirement and recovery; body=false is only metadata/link updates. Strict reduction exits before postprocess or settlement, retains operations/results and uses existing physical-call receipt. Exact table edit grant narrows the old shrink bypass. Existing backlink set-difference, conflict retry, claim framework and degenerate rewrite logic are not replaced. UI adds only the policy/review controls and keeps prior upload/directory/history behavior; damaged new labels are a known follow-up UI fix, not a business PASS.",
+      "dependency_review": "Read original full patch, final component grouping and all three final tests; checked local GetStats, repository CountByType, archived/cross-KB exclusion test, API stats and pagination calculations. No migration or new dependency. Re-reviewed the exact changed hunks through main 660219f3: the only shared Wiki deltas are #370 guarded UpdatePage, deliberate retract/exact-edit shrink grants and non-inheritable context keys. OCR, backlink set-difference, nested totals, conflict retry and degenerate-rewrite paths are otherwise unchanged. Revalidated shared changed paths at b8067ee6649c78c49021d9e464cfbb0f513656b5: frontend/src/views/knowledge/wiki/WikiBrowser.vue, frontend/src/api/wiki/index.ts, internal/application/service/wiki_page.go, internal/application/repository/wiki_page.go, internal/application/repository/wiki_page_test.go. Read actual 139f04e5..b8067ee6 diff: strict_cells is opt-in, while empty/row_identity retains previous behavior. Guarded writes still wrap source proof, row-lock/CAS, snapshot retirement and recovery; body=false is only metadata/link updates. Strict reduction exits before postprocess or settlement, retains operations/results and uses existing physical-call receipt. Exact table edit grant narrows the old shrink bypass. Existing backlink set-difference, conflict retry, claim framework and degenerate rewrite logic are not replaced. UI adds only the policy/review controls and keeps prior upload/directory/history behavior; damaged new labels are a known follow-up UI fix, not a business PASS. Revalidated actual b8067ee6..d26a52a2 changed hunks: explicit TokenLimit now enforces complete title+heading+synthetic context through SplitText/strategy/parent-child before mapping child source offsets; zero-limit keeps prior defaults and protection ordering. Coalescing refuses synthetic prefixes in source spans; new row pieces retain identity/field context, escaped-pipe offsets and source coverage. Preserved parser rows are validated unchanged before model resolution or old-index deletion. processChunks reuses cancellation/source-replacement/persist-error terminal guards instead of acknowledging unrecorded failure. Preview keeps old detected-language size_tokens_approx and adds optional configured full-input diagnostics before preview truncation. Wiki UI only repairs labels/localization and requires existing review UUID with a double-click busy guard; endpoint/proof semantics and directory totals stay intact. Native source/row tests and exact-head #387/#389 CI pass; this is not model tokenizer verification, live business fidelity or deployment acceptance.",
       "risk": "No deployed test-host webpage or production acceptance; initial CRLF fixture and local Less timeout failures retained. No migration or reindex.",
       "validation": "MERGED_ALL_APPLICABLE_CI_PASS;COMPONENT_DIRECTORY_TYPES_BUILD_PASS;LIVE_WEB_NOT_RUN;PRODUCTION_NOT_RUN",
       "local_pr": 368,
@@ -1537,10 +1549,16 @@
         "evidence/pr-368-acceptance.json",
         "evidence/pr-370-acceptance.json",
         "evidence/pr-373-acceptance.json",
-        "evidence/pr-384-acceptance.json"
+        "evidence/pr-384-acceptance.json",
+        "evidence/pr-387-acceptance.json",
+        "evidence/pr-389-acceptance.json"
       ],
       "recheck_document": "50-model-and-parser-source-review.md",
-      "revalidation_evidence_document": "61-model-chain-semantic-registration.md"
+      "revalidation_evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "revalidation_changed_paths": [
+        "frontend/src/views/knowledge/wiki/WikiBrowser.vue",
+        "frontend/src/api/wiki/index.ts"
+      ]
     },
     "abc365f919191317020d395e9af19e4129357ff3": {
       "decision": "PARTIAL",
@@ -1774,16 +1792,16 @@
     },
     "e915adb147d721fc265b22db24a56a535b5bcf6c": {
       "decision": "ALREADY_PRESENT",
-      "reviewed_local_sha": "139f04e5ef832df49c602e6558bc30251da3f7d9",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "domain": "parsing",
       "upstream_prs": [
         3969
       ],
       "local_blobs": {
-        "internal/infrastructure/chunker/splitter.go": "6e7a58da7f82291e6c152040f9e4f9819f616d3c",
-        "internal/infrastructure/chunker/strategy.go": "6a6e913083bedfcad155101ab1d07be24d68df8a",
-        "internal/application/service/knowledge_process.go": "20b4624198d2fb54f171aef3ae458e22d2a5baf1"
+        "internal/infrastructure/chunker/splitter.go": "6a06ea9b9206d7f24f6871e68a2a6e8a59307c8c",
+        "internal/infrastructure/chunker/strategy.go": "24c62808dd5a42b3a3409dc683435f48add2a31d",
+        "internal/application/service/knowledge_process.go": "da34cd8f4dca7d2596bbdaaca0f9cbdc6f9ba69a"
       },
       "upstream_final_blobs": {
         "internal/infrastructure/chunker/splitter.go": "68ba6776bd97c5caf247fb6e4b12e86c88f29921",
@@ -1797,18 +1815,26 @@
       ],
       "evidence_document": "50-model-and-parser-source-review.md",
       "difference": "Frozen main adds parent.Start to children of synthetic-header parents; actual baseline source-offset and source-row citation cases fail. Candidate #376 uses final mapChildrenToSource in all three native split entry points, retaining ContextHeader and parser-chunk preservation. Now merged as local #376/ad10c28d; actual source helper and escaped-pipe algorithm match the reviewed final implementation.",
-      "dependency_review": "Read the complete upstream patch and final tests, the native parent-child/diagnostics wrappers and sourceIndex.Locators ingestion calls. #3979 has no later same-path implementation change; #3969 helper is unchanged through v0.9.1. Later explicit-zero-overlap and token-budget changes are separate reviewed dependencies, not copied wholesale. Rechecked the complete 660219f3..3d14cd4d diff: parent-child source translation and escaped-pipe width matching only. Protected-span sorting and existing multilingual/row-aware routing were not changed. The actual #376 head and its proposed merge had identical file trees; all distinct applicable checks passed. Re-read full 3d14cd4d..139f04e5 chunker, upload and configuration-test diff: only final Markdown fence scanning and shared explicit-zero defaults/upload nullish fallback. Parent-source mapping and protected-span sorting are unchanged. #378/#379 full CI and combined-current-main regressions passed.",
+      "dependency_review": "Read the complete upstream patch and final tests, the native parent-child/diagnostics wrappers and sourceIndex.Locators ingestion calls. #3979 has no later same-path implementation change; #3969 helper is unchanged through v0.9.1. Later explicit-zero-overlap and token-budget changes are separate reviewed dependencies, not copied wholesale. Rechecked the complete 660219f3..3d14cd4d diff: parent-child source translation and escaped-pipe width matching only. Protected-span sorting and existing multilingual/row-aware routing were not changed. The actual #376 head and its proposed merge had identical file trees; all distinct applicable checks passed. Re-read full 3d14cd4d..139f04e5 chunker, upload and configuration-test diff: only final Markdown fence scanning and shared explicit-zero defaults/upload nullish fallback. Parent-source mapping and protected-span sorting are unchanged. #378/#379 full CI and combined-current-main regressions passed. Revalidated actual b8067ee6..d26a52a2 changed hunks: explicit TokenLimit now enforces complete title+heading+synthetic context through SplitText/strategy/parent-child before mapping child source offsets; zero-limit keeps prior defaults and protection ordering. Coalescing refuses synthetic prefixes in source spans; new row pieces retain identity/field context, escaped-pipe offsets and source coverage. Preserved parser rows are validated unchanged before model resolution or old-index deletion. processChunks reuses cancellation/source-replacement/persist-error terminal guards instead of acknowledging unrecorded failure. Preview keeps old detected-language size_tokens_approx and adds optional configured full-input diagnostics before preview truncation. Wiki UI only repairs labels/localization and requires existing review UUID with a double-click busy guard; endpoint/proof semantics and directory totals stay intact. Native source/row tests and exact-head #387/#389 CI pass; this is not model tokenizer verification, live business fidelity or deployment acceptance.",
       "risk": "Five deterministic baseline failures and complete local candidate chunker/locator suites establish code behavior, not real business PDF/Excel fidelity. Parser selection and PRESERVE_PARSER_CHUNKS can bypass ordinary chunking. Cloud CI, live documents and production remain outstanding.",
       "validation": "MERGED_DISTINCT_APPLICABLE_CI_PASS;DUPLICATE_CHECKS_FOLLOWUP;BUSINESS_NOT_RUN;DEPLOYMENT_NOT_RUN;PRODUCTION_NOT_RUN",
       "validation_evidence": [
         "evidence/model-and-parser-review-660219f3.json",
         "evidence/pr-376-merge-gate.json",
         "evidence/pr-378-acceptance.json",
-        "evidence/pr-379-acceptance.json"
+        "evidence/pr-379-acceptance.json",
+        "evidence/pr-387-acceptance.json",
+        "evidence/pr-389-acceptance.json"
       ],
       "local_pr": 376,
       "local_candidate_sha": "e5f81320b55162b0f82cde921f3e700c0de6dcb3",
-      "local_merge_sha": "ad10c28d59838863a31125ff145f9811799b3bfe"
+      "local_merge_sha": "ad10c28d59838863a31125ff145f9811799b3bfe",
+      "revalidation_changed_paths": [
+        "internal/infrastructure/chunker/splitter.go",
+        "internal/infrastructure/chunker/strategy.go",
+        "internal/application/service/knowledge_process.go"
+      ],
+      "revalidation_evidence_document": "67-retrieval-provider-semantic-batch.md"
     },
     "98feef38de5c39e57ef1c817e43ef6a4879f4029": {
       "decision": "ALREADY_PRESENT",
@@ -1845,14 +1871,14 @@
     },
     "2a02807a618a18196ebc1ddbe9888fb742b24117": {
       "decision": "ALREADY_PRESENT",
-      "reviewed_local_sha": "139f04e5ef832df49c602e6558bc30251da3f7d9",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "domain": "parsing",
       "upstream_prs": [
         3952
       ],
       "local_blobs": {
-        "internal/infrastructure/chunker/heading_splitter.go": "a6d09f1356d383dddb5f6670b91a386c75a69247",
+        "internal/infrastructure/chunker/heading_splitter.go": "bdae5d4d7f7a8b783d389681ef85aafee6d7df1f",
         "internal/infrastructure/chunker/profiler.go": "950f2199a7c1e46fd1d5de29e8e65952e4c8757c"
       },
       "upstream_final_blobs": {
@@ -1869,17 +1895,23 @@
       ],
       "evidence_document": "50-model-and-parser-source-review.md",
       "difference": "Final #3952 four-file fence implementation is now present in #378, retaining source ranges and native context. Top-level fences only; container Markdown remains a separate limitation.",
-      "dependency_review": "Read all four complete upstream files and final behavioral tests, native scanner callers and source-context propagation. No same-path successors from this commit through v0.9.1. Exact local blobs at frozen 660 remain unchanged at candidate base ae7. PR #3952 independently verified through commit-to-pulls API. Independent of table parent offsets, zero overlap and token budget changes. Re-read full 3d14cd4d..139f04e5 chunker, upload and configuration-test diff: only final Markdown fence scanning and shared explicit-zero defaults/upload nullish fallback. Parent-source mapping and protected-span sorting are unchanged. #378/#379 full CI and combined-current-main regressions passed.",
+      "dependency_review": "Read all four complete upstream files and final behavioral tests, native scanner callers and source-context propagation. No same-path successors from this commit through v0.9.1. Exact local blobs at frozen 660 remain unchanged at candidate base ae7. PR #3952 independently verified through commit-to-pulls API. Independent of table parent offsets, zero overlap and token budget changes. Re-read full 3d14cd4d..139f04e5 chunker, upload and configuration-test diff: only final Markdown fence scanning and shared explicit-zero defaults/upload nullish fallback. Parent-source mapping and protected-span sorting are unchanged. #378/#379 full CI and combined-current-main regressions passed. Revalidated actual b8067ee6..d26a52a2 changed hunks: explicit TokenLimit now enforces complete title+heading+synthetic context through SplitText/strategy/parent-child before mapping child source offsets; zero-limit keeps prior defaults and protection ordering. Coalescing refuses synthetic prefixes in source spans; new row pieces retain identity/field context, escaped-pipe offsets and source coverage. Preserved parser rows are validated unchanged before model resolution or old-index deletion. processChunks reuses cancellation/source-replacement/persist-error terminal guards instead of acknowledging unrecorded failure. Preview keeps old detected-language size_tokens_approx and adds optional configured full-input diagnostics before preview truncation. Wiki UI only repairs labels/localization and requires existing review UUID with a double-click busy guard; endpoint/proof semantics and directory totals stay intact. Native source/row tests and exact-head #387/#389 CI pass; this is not model tokenizer verification, live business fidelity or deployment acceptance.",
       "risk": "Top-level Markdown fences only; list and quote containers are not a complete CommonMark implementation. Historical documents require targeted reparsing after release, never full-store rebuild. Live enterprise source and MCP acceptance, deployment and production not run.",
       "validation": "MERGED_FINAL_HEAD_CI_PASS;BASELINE_THREE_FAIL_CANDIDATE_FULL_CHUNKER_SOURCELOC_PASS;BUSINESS_NOT_RUN;DEPLOYMENT_NOT_RUN;PRODUCTION_NOT_RUN",
       "validation_evidence": [
         "evidence/markdown-fence-review-660219f3.json",
         "evidence/pr-378-acceptance.json",
-        "evidence/pr-379-acceptance.json"
+        "evidence/pr-379-acceptance.json",
+        "evidence/pr-387-acceptance.json",
+        "evidence/pr-389-acceptance.json"
       ],
       "local_pr": 378,
       "local_candidate_sha": "4252f5a3aee30bf9f68b86b7c195aa259c58b872",
-      "local_merge_sha": "49baf20771045938892d917f3586c7b61658cc6c"
+      "local_merge_sha": "49baf20771045938892d917f3586c7b61658cc6c",
+      "revalidation_changed_paths": [
+        "internal/infrastructure/chunker/heading_splitter.go"
+      ],
+      "revalidation_evidence_document": "67-retrieval-provider-semantic-batch.md"
     },
     "2d1cd2712acbbd56f38c55d6dd48515cf94888bc": {
       "decision": "PARTIAL",
@@ -1992,15 +2024,15 @@
       "upstream_prs": [
         4276
       ],
-      "reviewed_local_sha": "b8067ee6649c78c49021d9e464cfbb0f513656b5",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "local_blobs": {
         "internal/application/service/knowledge_process_config_test.go": "f1aec7d0871e9c0462fed2fbd21b8e2e0b96ce22",
-        "internal/infrastructure/chunker/splitter.go": "6e7a58da7f82291e6c152040f9e4f9819f616d3c",
-        "internal/infrastructure/chunker/strategy.go": "6a6e913083bedfcad155101ab1d07be24d68df8a",
+        "internal/infrastructure/chunker/splitter.go": "6a06ea9b9206d7f24f6871e68a2a6e8a59307c8c",
+        "internal/infrastructure/chunker/strategy.go": "24c62808dd5a42b3a3409dc683435f48add2a31d",
         "internal/infrastructure/chunker/strategy_test.go": "4c565ec00390ec9feac4e010348cdfa5c1c86275",
         "frontend/src/views/knowledge/components/UploadConfirmDialog.vue": "053d8254e34a9e6a0bd7884ce97215d3c347b39b",
-        "frontend/src/views/knowledge/KnowledgeBaseEditorModal.vue": "f0cb7e74479b511da9fa912722db512921fc8496"
+        "frontend/src/views/knowledge/KnowledgeBaseEditorModal.vue": "392628d90be621e26c9a239c0b66bf57775d90d8"
       },
       "upstream_final_blobs": {
         "internal/application/service/knowledge_process_config_test.go": "731f882fcd3cfb9d1a2a14334b9e87237220b31c",
@@ -2016,35 +2048,42 @@
       ],
       "evidence_document": "56-post-merge-source-reconciliation.md",
       "difference": "Final shared explicit-zero defaulting and native Wiki-only preset are present in #379; the local upload fallback additionally preserves saved zero. Empty configs retain defaults; parent-child child overlap is still independent. No index rebuild.",
-      "dependency_review": "Read full #4276 patch/tests, final defaulting functions and later #5181 diff, actual buildSplitterConfigFromChunking/ResolveProcessConfig, preview normalization, parent-child derivation and frontend Wiki-only preset plus upload serialization. Explicit-zero helper is unchanged through v0.9.1. Token hard-budget work is separate. Parent-child child overlap remains independently derived; Wiki-only preset disables parent-child. Re-read full 3d14cd4d..139f04e5 chunker, upload and configuration-test diff: only final Markdown fence scanning and shared explicit-zero defaults/upload nullish fallback. Parent-source mapping and protected-span sorting are unchanged. #378/#379 full CI and combined-current-main regressions passed. Revalidated shared changed paths at b8067ee6649c78c49021d9e464cfbb0f513656b5: frontend/src/views/knowledge/KnowledgeBaseEditorModal.vue. Read actual 139f04e5..b8067ee6 diff: strict_cells is opt-in, while empty/row_identity retains previous behavior. Guarded writes still wrap source proof, row-lock/CAS, snapshot retirement and recovery; body=false is only metadata/link updates. Strict reduction exits before postprocess or settlement, retains operations/results and uses existing physical-call receipt. Exact table edit grant narrows the old shrink bypass. Existing backlink set-difference, conflict retry, claim framework and degenerate rewrite logic are not replaced. UI adds only the policy/review controls and keeps prior upload/directory/history behavior; damaged new labels are a known follow-up UI fix, not a business PASS.",
+      "dependency_review": "Read full #4276 patch/tests, final defaulting functions and later #5181 diff, actual buildSplitterConfigFromChunking/ResolveProcessConfig, preview normalization, parent-child derivation and frontend Wiki-only preset plus upload serialization. Explicit-zero helper is unchanged through v0.9.1. Token hard-budget work is separate. Parent-child child overlap remains independently derived; Wiki-only preset disables parent-child. Re-read full 3d14cd4d..139f04e5 chunker, upload and configuration-test diff: only final Markdown fence scanning and shared explicit-zero defaults/upload nullish fallback. Parent-source mapping and protected-span sorting are unchanged. #378/#379 full CI and combined-current-main regressions passed. Revalidated shared changed paths at b8067ee6649c78c49021d9e464cfbb0f513656b5: frontend/src/views/knowledge/KnowledgeBaseEditorModal.vue. Read actual 139f04e5..b8067ee6 diff: strict_cells is opt-in, while empty/row_identity retains previous behavior. Guarded writes still wrap source proof, row-lock/CAS, snapshot retirement and recovery; body=false is only metadata/link updates. Strict reduction exits before postprocess or settlement, retains operations/results and uses existing physical-call receipt. Exact table edit grant narrows the old shrink bypass. Existing backlink set-difference, conflict retry, claim framework and degenerate rewrite logic are not replaced. UI adds only the policy/review controls and keeps prior upload/directory/history behavior; damaged new labels are a known follow-up UI fix, not a business PASS. Revalidated actual b8067ee6..d26a52a2 changed hunks: explicit TokenLimit now enforces complete title+heading+synthetic context through SplitText/strategy/parent-child before mapping child source offsets; zero-limit keeps prior defaults and protection ordering. Coalescing refuses synthetic prefixes in source spans; new row pieces retain identity/field context, escaped-pipe offsets and source coverage. Preserved parser rows are validated unchanged before model resolution or old-index deletion. processChunks reuses cancellation/source-replacement/persist-error terminal guards instead of acknowledging unrecorded failure. Preview keeps old detected-language size_tokens_approx and adds optional configured full-input diagnostics before preview truncation. Wiki UI only repairs labels/localization and requires existing review UUID with a double-click busy guard; endpoint/proof semantics and directory totals stay intact. Native source/row tests and exact-head #387/#389 CI pass; this is not model tokenizer verification, live business fidelity or deployment acceptance.",
       "risk": "Future parses with saved size>0/overlap=0 change behavior; empty config retains defaults and existing indexes are untouched. Final Linux ingest/race and all 21 head checks passed. No full rebuild. Business, deployment and production acceptance not run.",
       "validation": "MERGED_FINAL_HEAD_21_SUCCESS;ACTUAL_MAIN_COMBINED_CHUNKER_SOURCELOC_PASS;UPLOAD_7_TYPECHECK_PASS;BUSINESS_NOT_RUN;DEPLOYMENT_NOT_RUN;PRODUCTION_NOT_RUN",
       "validation_evidence": [
         "evidence/zero-overlap-review-3d14cd4d.json",
         "evidence/pr-379-acceptance.json",
         "evidence/pr-378-acceptance.json",
-        "evidence/pr-384-acceptance.json"
+        "evidence/pr-384-acceptance.json",
+        "evidence/pr-387-acceptance.json",
+        "evidence/pr-389-acceptance.json"
       ],
       "local_pr": 379,
       "local_candidate_sha": "003a1f65482d3d09ec5bb1fe7235773d086edc94",
       "local_merge_sha": "c5c3d0010e685da9cd885b18d78c6935a415adb7",
-      "revalidation_evidence_document": "61-model-chain-semantic-registration.md"
+      "revalidation_evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "revalidation_changed_paths": [
+        "internal/infrastructure/chunker/splitter.go",
+        "internal/infrastructure/chunker/strategy.go",
+        "frontend/src/views/knowledge/KnowledgeBaseEditorModal.vue"
+      ]
     },
     "26723dca3ba555c2baaed83e6e8276664b8fa395": {
-      "decision": "ADAPT",
+      "decision": "BETTER_LOCAL",
       "domain": "parsing",
       "upstream_prs": [
         5181
       ],
-      "reviewed_local_sha": "139f04e5ef832df49c602e6558bc30251da3f7d9",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "local_blobs": {
-        "internal/infrastructure/chunker/splitter.go": "6e7a58da7f82291e6c152040f9e4f9819f616d3c",
-        "internal/infrastructure/chunker/strategy.go": "6a6e913083bedfcad155101ab1d07be24d68df8a",
+        "internal/infrastructure/chunker/splitter.go": "6a06ea9b9206d7f24f6871e68a2a6e8a59307c8c",
+        "internal/infrastructure/chunker/strategy.go": "24c62808dd5a42b3a3409dc683435f48add2a31d",
         "internal/infrastructure/chunker/tokens.go": "6c0195f4bf28613943f81b757a025b9fbd817321",
-        "internal/infrastructure/chunker/budget.go": null,
-        "internal/application/service/knowledge_process.go": "20b4624198d2fb54f171aef3ae458e22d2a5baf1",
-        "internal/handler/chunker_debug.go": "6d045a9171e7223bd73a629e1bb30d756e78bcba",
+        "internal/infrastructure/chunker/budget.go": "e496cfe45cffee62099e8dbd3fe1a868b6cfdbf8",
+        "internal/application/service/knowledge_process.go": "da34cd8f4dca7d2596bbdaaca0f9cbdc6f9ba69a",
+        "internal/handler/chunker_debug.go": "76c46eae960c69203f4fdbe6f9e22691ccb43d77",
         "internal/application/service/knowledge_index_content.go": "1b079645284a27f32d6ad166817a3c0f2715bd1f"
       },
       "upstream_final_blobs": {
@@ -2060,32 +2099,43 @@
         "internal/infrastructure/chunker/token_budget_test.go"
       ],
       "evidence_document": "58-token-budget-and-preview-review.md",
-      "difference": "PARTIAL native capability: adaptive size is heuristically clamped, but direct, protected, parent-child and context-overhead paths are not hard bounded. Eight actual final public-API regressions fail on a52bfbd1; relevant source is identical at this baseline. Upstream budget enforcement drops oversized context/table headers and puts synthetic prefixes only on the first resulting piece, so wholesale reuse conflicts with enterprise row/field context preservation. Native buildKnowledgeIndexContent adds title plus newline after Chunk.EmbeddingContent; that input is outside the upstream chunk budget.",
-      "dependency_review": "Read all final budget.go and token_budget_test.go, full #5181 patch and sole successor #5444, native token ratios/defaulting/split entry points, actual EmbeddingContent use, parser-preserved row routing and preview. Source offsets alone do not establish cell or row semantic fidelity. Reuse #376 source mapping and #379 zero-overlap behavior; keep row-aware/PRESERVE_PARSER_CHUNKS/Office guards and validate actual model tokenization at provider boundary.",
+      "difference": "Local #387 now enforces the explicit approximate allowance over complete embedding input in ordinary/protected/Markdown/parent-child paths, including title and every required synthetic context. Unlike upstream final #5181, it does not drop oversized headers or row identity: impossible content remains intact and fails before model calls/index deletion with review diagnostics. Source spans map after final budget enforcement and parser row-aware/PRESERVE chunks remain unchanged. All original eight behavior failures reproduce on b4b7b52a and pass on the candidate with race regression. This is character approximation, not a verified model tokenizer budget.",
+      "dependency_review": "Read all final budget.go and token_budget_test.go, full #5181 patch and sole successor #5444, native token ratios/defaulting/split entry points, actual EmbeddingContent use, parser-preserved row routing and preview. Source offsets alone do not establish cell or row semantic fidelity. Reuse #376 source mapping and #379 zero-overlap behavior; keep row-aware/PRESERVE_PARSER_CHUNKS/Office guards and validate actual model tokenization at provider boundary. Revalidated actual b8067ee6..d26a52a2 changed hunks: explicit TokenLimit now enforces complete title+heading+synthetic context through SplitText/strategy/parent-child before mapping child source offsets; zero-limit keeps prior defaults and protection ordering. Coalescing refuses synthetic prefixes in source spans; new row pieces retain identity/field context, escaped-pipe offsets and source coverage. Preserved parser rows are validated unchanged before model resolution or old-index deletion. processChunks reuses cancellation/source-replacement/persist-error terminal guards instead of acknowledging unrecorded failure. Preview keeps old detected-language size_tokens_approx and adds optional configured full-input diagnostics before preview truncation. Wiki UI only repairs labels/localization and requires existing review UUID with a double-click busy guard; endpoint/proof semantics and directory totals stay intact. Native source/row tests and exact-head #387/#389 CI pass; this is not model tokenizer verification, live business fidelity or deployment acceptance.",
       "risk": "Dropping or failing to repeat headers can detach values from fields; arbitrary rune cuts do not retain row identity. A language-ratio rune budget is not exact provider tokenization. No candidate implementation, no all-store rebuild and no business/model calls were made.",
       "planned_validation": "All strategies/direct/diagnostic/parent-child; source reconstruction and exact spans; multi-piece table row IDs, repeated header/column contexts, leading zeros, percentages and dates; impossible context budget must preserve evidence or fail explicitly; model-tokenizer boundary; baseline/candidate and controlled business A/B.",
-      "validation": "SOURCE_REVIEW_COMPLETE;EIGHT_ACTUAL_BASELINE_BEHAVIOR_FAIL;ENTERPRISE_ADAPTATION_NOT_IMPLEMENTED;BUSINESS_NOT_RUN;DEPLOYMENT_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation": "MERGED_CI_PASS;EIGHT_ORIGINAL_BASELINE_BEHAVIOR_FAIL;CANDIDATE_RACE_PASS;ACTUAL_TOKENIZER_NOT_RUN;BUSINESS_FIDELITY_NOT_RUN;DEPLOYMENT_NOT_RUN",
       "validation_evidence": [
         "evidence/token-budget-a52-probe-receipt.json",
-        "verification/token-budget-a52-probe.go.txt"
+        "verification/token-budget-a52-probe.go.txt",
+        "evidence/pr-387-acceptance.json",
+        "evidence/pr-389-acceptance.json"
       ],
-      "local_pr": null
+      "local_pr": 387,
+      "revalidation_changed_paths": [
+        "internal/infrastructure/chunker/splitter.go",
+        "internal/infrastructure/chunker/strategy.go",
+        "internal/infrastructure/chunker/budget.go",
+        "internal/application/service/knowledge_process.go",
+        "internal/handler/chunker_debug.go"
+      ],
+      "revalidation_evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "local_merge_sha": "3cf7b968e36ddb095874316b067d728ba72b0797"
     },
     "3ff8f28edd9a6022f1a4aa1632354cb5b3fd6cd3": {
-      "decision": "ADAPT",
+      "decision": "BETTER_LOCAL",
       "domain": "parsing",
       "upstream_prs": [
         5444
       ],
-      "reviewed_local_sha": "139f04e5ef832df49c602e6558bc30251da3f7d9",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "local_blobs": {
-        "internal/handler/chunker_debug.go": "6d045a9171e7223bd73a629e1bb30d756e78bcba",
-        "internal/infrastructure/chunker/budget.go": null,
-        "internal/infrastructure/chunker/strategy.go": "6a6e913083bedfcad155101ab1d07be24d68df8a",
+        "internal/handler/chunker_debug.go": "76c46eae960c69203f4fdbe6f9e22691ccb43d77",
+        "internal/infrastructure/chunker/budget.go": "e496cfe45cffee62099e8dbd3fe1a868b6cfdbf8",
+        "internal/infrastructure/chunker/strategy.go": "24c62808dd5a42b3a3409dc683435f48add2a31d",
         "internal/infrastructure/chunker/tokens.go": "6c0195f4bf28613943f81b757a025b9fbd817321",
-        "frontend/src/types/chunker.ts": "7cf536592f495d51dd0991b612ae0cc4f60bec5e",
-        "frontend/src/views/knowledge/settings/KBChunkingDebug.vue": "fcf539920516e113b33efb690e7ee697e33c7ea3"
+        "frontend/src/types/chunker.ts": "295948e67c480bba42a5738240c130b58838d6c3",
+        "frontend/src/views/knowledge/settings/KBChunkingDebug.vue": "4c2fd5bcc76f6802f52a2c30a773a3b6ba231e3b"
       },
       "upstream_final_blobs": {
         "internal/handler/chunker_debug.go": "3ece73af3e984e4cb8e716dad7b25f36e5a2eb7b",
@@ -2098,15 +2148,26 @@
         "internal/infrastructure/chunker/budget.go"
       ],
       "evidence_document": "58-token-budget-and-preview-review.md",
-      "difference": "Preview currently estimates from detected document language while configured budget uses the first language hint or mixed. Final upstream changes the existing size_tokens_approx metric to the configured basis when a limit is set. Its actual 345-Chinese-rune fixture expects 115 (mixed) or 86 (English hint); native UI consumes this existing field, so changing its meaning could hide a hint/document mismatch.",
-      "dependency_review": "Read final 37-line HTTP regression, budget helper change, handler, token ratios/rounding, native DTO and UI consumption. Depends on #5181 shared language helper, absent locally. Plan compatible detected-versus-configured and full embedding-context diagnostics rather than claiming either ratio is exact model tokenization.",
+      "difference": "Local #387 retains the existing detected-language size_tokens_approx meaning and adds separate optional configured budget/full-input rune estimates, exact external title cost, language mismatch visibility, retained-context violations and tokenizer_validation=not_verified. It measures complete chunks before the existing preview display cap. Upstream final #5444 changes the old field meaning; local compatibility-preserving diagnostics are more explicit. Type/build and HTTP contracts pass; no actual model tokenizer or deployed browser acceptance is claimed.",
+      "dependency_review": "Read final 37-line HTTP regression, budget helper change, handler, token ratios/rounding, native DTO and UI consumption. Depends on #5181 shared language helper, absent locally. Plan compatible detected-versus-configured and full embedding-context diagnostics rather than claiming either ratio is exact model tokenization. Revalidated actual b8067ee6..d26a52a2 changed hunks: explicit TokenLimit now enforces complete title+heading+synthetic context through SplitText/strategy/parent-child before mapping child source offsets; zero-limit keeps prior defaults and protection ordering. Coalescing refuses synthetic prefixes in source spans; new row pieces retain identity/field context, escaped-pipe offsets and source coverage. Preserved parser rows are validated unchanged before model resolution or old-index deletion. processChunks reuses cancellation/source-replacement/persist-error terminal guards instead of acknowledging unrecorded failure. Preview keeps old detected-language size_tokens_approx and adds optional configured full-input diagnostics before preview truncation. Wiki UI only repairs labels/localization and requires existing review UUID with a double-click busy guard; endpoint/proof semantics and directory totals stay intact. Native source/row tests and exact-head #387/#389 CI pass; this is not model tokenizer verification, live business fidelity or deployment acceptance.",
       "risk": "Configured hints may differ from real text/model tokenizer. Existing estimates exclude embedding context overhead. Do not equate a small displayed heuristic with safe provider input or silently change established field meaning.",
       "planned_validation": "HTTP preview for mixed/en/zh/de and zero limit, hint/text mismatch, heading and table prefixes, long rows and truncated preview; native UI/API compatibility; exact provider tokenizer checks separate.",
-      "validation": "SOURCE_UI_CALLER_REVIEW_COMPLETE;HTTP_BEHAVIOR_NOT_RUN;ADAPTATION_NOT_IMPLEMENTED;BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation": "MERGED_CI_PASS;LOCAL_PREVIEW_HTTP_PASS;FRONTEND_TYPES_BUILD_PASS;ACTUAL_TOKENIZER_NOT_RUN;LIVE_BROWSER_NOT_RUN;DEPLOYMENT_NOT_RUN",
       "validation_evidence": [
-        "verification/token-budget-a52-probe.go.txt"
+        "verification/token-budget-a52-probe.go.txt",
+        "evidence/pr-387-acceptance.json",
+        "evidence/pr-389-acceptance.json"
       ],
-      "local_pr": null
+      "local_pr": 387,
+      "revalidation_changed_paths": [
+        "internal/handler/chunker_debug.go",
+        "internal/infrastructure/chunker/budget.go",
+        "internal/infrastructure/chunker/strategy.go",
+        "frontend/src/types/chunker.ts",
+        "frontend/src/views/knowledge/settings/KBChunkingDebug.vue"
+      ],
+      "revalidation_evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "local_merge_sha": "3cf7b968e36ddb095874316b067d728ba72b0797"
     },
     "aa58192f810496223745848a4e814a1846020f28": {
       "decision": "ALREADY_PRESENT",
@@ -2336,6 +2397,1399 @@
       "local_pr": 386,
       "local_merge_sha": "7b77115d440fb32e65bed3437594eb540322f527",
       "domain": "models"
+    },
+    "4eb23a85607c0cabfa050f5e87eb71fb0ce2554c": {
+      "decision": "MERGE",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/application/repository/retriever/qdrant/copy_test.go": null,
+        "internal/application/repository/retriever/qdrant/repository.go": "473731aef1daf1e84a44dcc61dd9fc9bf7a4aef6"
+      },
+      "upstream_final_blobs": {
+        "internal/application/repository/retriever/qdrant/copy_test.go": "6fe71e724aa6f83020ef4672b7c6eca65c8a1011",
+        "internal/application/repository/retriever/qdrant/repository.go": "cc4ed2a79ff38086d5b51ab8c3b31299352f8719"
+      },
+      "reviewed_upstream_paths": [
+        "internal/application/repository/retriever/qdrant/copy_test.go",
+        "internal/application/repository/retriever/qdrant/repository.go"
+      ],
+      "evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "source_group": "qdrant",
+      "source_evidence_document": "evidence/semantic-batch03-source-review.json",
+      "difference": "MERGE server-supplied inclusive cursor; repeated-cursor fail before writing repeated page, terminate nil cursor; final deliberately removes page cap",
+      "dependency_review": "No SQL migration/new SDK/config needed. Select functions/tests, not entire repository; partial-failure keyword additions depend on composite/fanout chain and need enterprise response markers, not warning-only downgrade. Preserve filters and all enterprise guards.",
+      "risk": "Live Qdrant NOT_RUN, current production backend not changed. Copy still uses random target point IDs and is not guaranteed idempotent across task restarts. Unique advancing endless cursor relies on caller finite context; do not reintroduce fixed page cap that breaks large sources. Existing collection vector-schema mismatch not newly solved. Source review is not implementation or business PASS.",
+      "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation_evidence": []
+    },
+    "45a022aac23448e270f23046c9018cf8b2e37761": {
+      "decision": "MERGE",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/application/repository/retriever/qdrant/repository.go": "473731aef1daf1e84a44dcc61dd9fc9bf7a4aef6",
+        "internal/application/repository/retriever/qdrant/repository_test.go": "62b97995ec5d2b59a2cf5c5b651c1cafcb716ac8"
+      },
+      "upstream_final_blobs": {
+        "internal/application/repository/retriever/qdrant/repository.go": "cc4ed2a79ff38086d5b51ab8c3b31299352f8719",
+        "internal/application/repository/retriever/qdrant/repository_test.go": "28a47749451210a8c2235d9370d8248b6aecc116"
+      },
+      "reviewed_upstream_paths": [
+        "internal/application/repository/retriever/qdrant/repository.go",
+        "internal/application/repository/retriever/qdrant/repository_test.go"
+      ],
+      "evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "source_group": "qdrant",
+      "source_evidence_document": "evidence/semantic-batch03-source-review.json",
+      "difference": "MERGE Wait=true for save/batch/copy/delete/enable/tag/move; report application error/deadline rather than acknowledged-only success",
+      "dependency_review": "No SQL migration/new SDK/config needed. Select functions/tests, not entire repository; partial-failure keyword additions depend on composite/fanout chain and need enterprise response markers, not warning-only downgrade. Preserve filters and all enterprise guards.",
+      "risk": "Live Qdrant NOT_RUN, current production backend not changed. Copy still uses random target point IDs and is not guaranteed idempotent across task restarts. Unique advancing endless cursor relies on caller finite context; do not reintroduce fixed page cap that breaks large sources. Existing collection vector-schema mismatch not newly solved. Source review is not implementation or business PASS.",
+      "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation_evidence": []
+    },
+    "9b031a657656cddaddafe3cb2e124ccfc2f0693e": {
+      "decision": "MERGE",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/application/repository/retriever/qdrant/repository.go": "473731aef1daf1e84a44dcc61dd9fc9bf7a4aef6",
+        "internal/application/repository/retriever/qdrant/repository_test.go": "62b97995ec5d2b59a2cf5c5b651c1cafcb716ac8"
+      },
+      "upstream_final_blobs": {
+        "internal/application/repository/retriever/qdrant/repository.go": "cc4ed2a79ff38086d5b51ab8c3b31299352f8719",
+        "internal/application/repository/retriever/qdrant/repository_test.go": "28a47749451210a8c2235d9370d8248b6aecc116"
+      },
+      "reviewed_upstream_paths": [
+        "internal/application/repository/retriever/qdrant/repository.go",
+        "internal/application/repository/retriever/qdrant/repository_test.go"
+      ],
+      "evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "source_group": "qdrant",
+      "source_evidence_document": "evidence/semantic-batch03-source-review.json",
+      "difference": "MERGE handle gRPC AlreadyExists race while still ensuring payload indexes; other errors neither cached nor swallowed",
+      "dependency_review": "No SQL migration/new SDK/config needed. Select functions/tests, not entire repository; partial-failure keyword additions depend on composite/fanout chain and need enterprise response markers, not warning-only downgrade. Preserve filters and all enterprise guards.",
+      "risk": "Live Qdrant NOT_RUN, current production backend not changed. Copy still uses random target point IDs and is not guaranteed idempotent across task restarts. Unique advancing endless cursor relies on caller finite context; do not reintroduce fixed page cap that breaks large sources. Existing collection vector-schema mismatch not newly solved. Source review is not implementation or business PASS.",
+      "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation_evidence": []
+    },
+    "448eac4426739521b3ea4523eaf5ef9e83092f35": {
+      "decision": "MERGE",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/application/repository/retriever/qdrant/repository_test.go": "62b97995ec5d2b59a2cf5c5b651c1cafcb716ac8"
+      },
+      "upstream_final_blobs": {
+        "internal/application/repository/retriever/qdrant/repository_test.go": "28a47749451210a8c2235d9370d8248b6aecc116"
+      },
+      "reviewed_upstream_paths": [
+        "internal/application/repository/retriever/qdrant/repository_test.go"
+      ],
+      "evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "source_group": "qdrant",
+      "source_evidence_document": "evidence/semantic-batch03-source-review.json",
+      "difference": "MERGE supplementary cardinalities 0/1/63/64/65/128/130/200 numeric cursor tests as same final chain",
+      "dependency_review": "No SQL migration/new SDK/config needed. Select functions/tests, not entire repository; partial-failure keyword additions depend on composite/fanout chain and need enterprise response markers, not warning-only downgrade. Preserve filters and all enterprise guards.",
+      "risk": "Live Qdrant NOT_RUN, current production backend not changed. Copy still uses random target point IDs and is not guaranteed idempotent across task restarts. Unique advancing endless cursor relies on caller finite context; do not reintroduce fixed page cap that breaks large sources. Existing collection vector-schema mismatch not newly solved. Source review is not implementation or business PASS.",
+      "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation_evidence": []
+    },
+    "dcec06cbe248661c09baf38f8cbe10826ddc4c44": {
+      "decision": "MERGE",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/application/repository/retriever/qdrant/repository.go": "473731aef1daf1e84a44dcc61dd9fc9bf7a4aef6",
+        "internal/application/repository/retriever/qdrant/repository_test.go": "62b97995ec5d2b59a2cf5c5b651c1cafcb716ac8"
+      },
+      "upstream_final_blobs": {
+        "internal/application/repository/retriever/qdrant/repository.go": "cc4ed2a79ff38086d5b51ab8c3b31299352f8719",
+        "internal/application/repository/retriever/qdrant/repository_test.go": "28a47749451210a8c2235d9370d8248b6aecc116"
+      },
+      "reviewed_upstream_paths": [
+        "internal/application/repository/retriever/qdrant/repository.go",
+        "internal/application/repository/retriever/qdrant/repository_test.go"
+      ],
+      "evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "source_group": "qdrant",
+      "source_evidence_document": "evidence/semantic-batch03-source-review.json",
+      "difference": "MERGE validate all source-keyed embeddings before any write so missing later vector cannot silently disappear",
+      "dependency_review": "No SQL migration/new SDK/config needed. Select functions/tests, not entire repository; partial-failure keyword additions depend on composite/fanout chain and need enterprise response markers, not warning-only downgrade. Preserve filters and all enterprise guards.",
+      "risk": "Live Qdrant NOT_RUN, current production backend not changed. Copy still uses random target point IDs and is not guaranteed idempotent across task restarts. Unique advancing endless cursor relies on caller finite context; do not reintroduce fixed page cap that breaks large sources. Existing collection vector-schema mismatch not newly solved. Source review is not implementation or business PASS.",
+      "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation_evidence": []
+    },
+    "c100c07fde346ff0e7118ccba947c80a9e669abf": {
+      "decision": "MERGE",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/application/repository/retriever/qdrant/repository.go": "473731aef1daf1e84a44dcc61dd9fc9bf7a4aef6",
+        "internal/application/repository/retriever/qdrant/repository_test.go": "62b97995ec5d2b59a2cf5c5b651c1cafcb716ac8"
+      },
+      "upstream_final_blobs": {
+        "internal/application/repository/retriever/qdrant/repository.go": "cc4ed2a79ff38086d5b51ab8c3b31299352f8719",
+        "internal/application/repository/retriever/qdrant/repository_test.go": "28a47749451210a8c2235d9370d8248b6aecc116"
+      },
+      "reviewed_upstream_paths": [
+        "internal/application/repository/retriever/qdrant/repository.go",
+        "internal/application/repository/retriever/qdrant/repository_test.go"
+      ],
+      "evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "source_group": "qdrant",
+      "source_evidence_document": "evidence/semantic-batch03-source-review.json",
+      "difference": "MERGE exact base_ + canonical positive decimal dimension, reject backup/leadingzero/overflow/other namespaces",
+      "dependency_review": "No SQL migration/new SDK/config needed. Select functions/tests, not entire repository; partial-failure keyword additions depend on composite/fanout chain and need enterprise response markers, not warning-only downgrade. Preserve filters and all enterprise guards.",
+      "risk": "Live Qdrant NOT_RUN, current production backend not changed. Copy still uses random target point IDs and is not guaranteed idempotent across task restarts. Unique advancing endless cursor relies on caller finite context; do not reintroduce fixed page cap that breaks large sources. Existing collection vector-schema mismatch not newly solved. Source review is not implementation or business PASS.",
+      "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation_evidence": []
+    },
+    "72b8a106c77a3337bd5d785c595c8575686b6025": {
+      "decision": "ADAPT",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/application/repository/retriever/sqlite/batch_update_test.go": null,
+        "internal/application/repository/retriever/sqlite/repository.go": "8feefdd026f037117df7ff7b2f0e8d4907a5ffe9"
+      },
+      "upstream_final_blobs": {
+        "internal/application/repository/retriever/sqlite/batch_update_test.go": "c5a3d58313153b9c30ddc58f145970f78dd054b4",
+        "internal/application/repository/retriever/sqlite/repository.go": "28e68f4e08ffccebba73039b6e6ef5446a9d7063"
+      },
+      "reviewed_upstream_paths": [
+        "internal/application/repository/retriever/sqlite/batch_update_test.go",
+        "internal/application/repository/retriever/sqlite/repository.go"
+      ],
+      "evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "source_group": "sqlite",
+      "source_evidence_document": "evidence/semantic-batch03-source-review.json",
+      "difference": "ADAPT return joined errors for EVERY failed enable/tag statement, continue healthy rows; zero affected rows warn, NOT batch-transaction semantics",
+      "dependency_review": "No versioned schema migrations. Final initFTS5 may rebuild old content-linked schema in one transaction; must not automatically copy that bootstrap to production. Preserve local source identity, exact document tenant/content revision checks, excludes and materialized KNN IN capability HOLD. FTS5 build-unavailable skip is distinct from runtime missing table; enterprise keyword capability must be explicit.",
+      "risk": "Final copy/batch metadata updates intentionally allow partial successful rows and need repair diagnostics; no false all-or-nothing claim. FTS5/vec0 enabled, disabled-build and error-injection tests need real isolated native builds; no live rebuild or Lite enablement done. Source review only, not implementation/business PASS.",
+      "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation_evidence": []
+    },
+    "a8a2c17b892c378686e4d0f3916b064d2b38da80": {
+      "decision": "ADAPT",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/application/repository/retriever/sqlite/index_write_errors_test.go": null,
+        "internal/application/repository/retriever/sqlite/repository.go": "8feefdd026f037117df7ff7b2f0e8d4907a5ffe9"
+      },
+      "upstream_final_blobs": {
+        "internal/application/repository/retriever/sqlite/index_write_errors_test.go": "ba95980dd14d04042732aca97788f8d61b8b2a19",
+        "internal/application/repository/retriever/sqlite/repository.go": "28e68f4e08ffccebba73039b6e6ef5446a9d7063"
+      },
+      "reviewed_upstream_paths": [
+        "internal/application/repository/retriever/sqlite/index_write_errors_test.go",
+        "internal/application/repository/retriever/sqlite/repository.go"
+      ],
+      "evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "source_group": "sqlite",
+      "source_evidence_document": "evidence/semantic-batch03-source-review.json",
+      "difference": "ADAPT ensureVecTable returns/checks errors and only verified vec0 cache, failed write unmarks dimension, FTS/vec insertion errors roll back BatchSave; CopyIndices retains successful siblings but aggregates index/row failures, not atomic entire clone",
+      "dependency_review": "No versioned schema migrations. Final initFTS5 may rebuild old content-linked schema in one transaction; must not automatically copy that bootstrap to production. Preserve local source identity, exact document tenant/content revision checks, excludes and materialized KNN IN capability HOLD. FTS5 build-unavailable skip is distinct from runtime missing table; enterprise keyword capability must be explicit.",
+      "risk": "Final copy/batch metadata updates intentionally allow partial successful rows and need repair diagnostics; no false all-or-nothing claim. FTS5/vec0 enabled, disabled-build and error-injection tests need real isolated native builds; no live rebuild or Lite enablement done. Source review only, not implementation/business PASS.",
+      "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation_evidence": []
+    },
+    "31b50f39a5783277521976a1a06c5251098d560a": {
+      "decision": "ADAPT",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/application/repository/retriever/sqlite/delete_atomicity_test.go": null,
+        "internal/application/repository/retriever/sqlite/repository.go": "8feefdd026f037117df7ff7b2f0e8d4907a5ffe9"
+      },
+      "upstream_final_blobs": {
+        "internal/application/repository/retriever/sqlite/delete_atomicity_test.go": "c393861cea4f2cd6a5e40e5653212d29b0a986e8",
+        "internal/application/repository/retriever/sqlite/repository.go": "28e68f4e08ffccebba73039b6e6ef5446a9d7063"
+      },
+      "reviewed_upstream_paths": [
+        "internal/application/repository/retriever/sqlite/delete_atomicity_test.go",
+        "internal/application/repository/retriever/sqlite/repository.go"
+      ],
+      "evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "source_group": "sqlite",
+      "source_evidence_document": "evidence/semantic-batch03-source-review.json",
+      "difference": "ADAPT fixed-column deletion transaction spans metadata/FTS/multiple vec dimensions; current deletes can commit partial state; preserve tenant/read fencing and do not port upstream retrieval SQL",
+      "dependency_review": "No versioned schema migrations. Final initFTS5 may rebuild old content-linked schema in one transaction; must not automatically copy that bootstrap to production. Preserve local source identity, exact document tenant/content revision checks, excludes and materialized KNN IN capability HOLD. FTS5 build-unavailable skip is distinct from runtime missing table; enterprise keyword capability must be explicit.",
+      "risk": "Final copy/batch metadata updates intentionally allow partial successful rows and need repair diagnostics; no false all-or-nothing claim. FTS5/vec0 enabled, disabled-build and error-injection tests need real isolated native builds; no live rebuild or Lite enablement done. Source review only, not implementation/business PASS.",
+      "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation_evidence": []
+    },
+    "e8e0d2ed4bd660c46313884d2f2b3b243d7c318d": {
+      "decision": "ALREADY_PRESENT",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/application/repository/retriever/sqlite/fts_query_test.go": "9d9208590ae04aa2ca8b0b7202c98ff482bc26f3",
+        "internal/application/repository/retriever/sqlite/repository.go": "8feefdd026f037117df7ff7b2f0e8d4907a5ffe9"
+      },
+      "upstream_final_blobs": {
+        "internal/application/repository/retriever/sqlite/fts_query_test.go": "9d9208590ae04aa2ca8b0b7202c98ff482bc26f3",
+        "internal/application/repository/retriever/sqlite/repository.go": "28e68f4e08ffccebba73039b6e6ef5446a9d7063"
+      },
+      "reviewed_upstream_paths": [
+        "internal/application/repository/retriever/sqlite/fts_query_test.go",
+        "internal/application/repository/retriever/sqlite/repository.go"
+      ],
+      "evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "source_group": "sqlite",
+      "source_evidence_document": "evidence/semantic-batch03-source-review.json",
+      "difference": "ALREADY_PRESENT local #390 returns no keyword hits before empty MATCH, retaining vector leg and all enterprise canonical authorization/KNN guards. Baseline actual two FTS behaviors FAIL; candidate complete native SQLite/FTS5/vec0 suite PASS and final exact-head CI PASS.",
+      "dependency_review": "No versioned schema migrations. Final initFTS5 may rebuild old content-linked schema in one transaction; must not automatically copy that bootstrap to production. Preserve local source identity, exact document tenant/content revision checks, excludes and materialized KNN IN capability HOLD. FTS5 build-unavailable skip is distinct from runtime missing table; enterprise keyword capability must be explicit.",
+      "risk": "Final copy/batch metadata updates intentionally allow partial successful rows and need repair diagnostics; no false all-or-nothing claim. FTS5/vec0 enabled, disabled-build and error-injection tests need real isolated native builds; no live rebuild or Lite enablement done. Source review only, not implementation/business PASS.",
+      "validation": "LOCAL_NATIVE_SQLITE_FTS5_VEC0_PASS;MERGED_CI_PASS;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation_evidence": [
+        "evidence/pr-390-acceptance.json",
+        "evidence/empty-keyword-before-after.json"
+      ],
+      "local_pr": 390,
+      "local_merge_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67"
+    },
+    "f9eeb8dc8535d678e206b00c6e24540db542b868": {
+      "decision": "MERGE",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/application/repository/retriever/elasticsearch/v7/bulk_test.go": null,
+        "internal/application/repository/retriever/elasticsearch/v7/repository.go": "973f9fb147dd4874e1146b05c1a06cf8189bc168",
+        "internal/application/repository/retriever/elasticsearch/v8/bulk_test.go": null,
+        "internal/application/repository/retriever/elasticsearch/v8/repository.go": "9b10671d1bedef9cc3ec049713c00db8bac8ade7"
+      },
+      "upstream_final_blobs": {
+        "internal/application/repository/retriever/elasticsearch/v7/bulk_test.go": "ad0414a5baaf5245fc17542797ab5b8c16369b89",
+        "internal/application/repository/retriever/elasticsearch/v7/repository.go": "b801127e0617fb43508bc3e5a4d0bd29edf6395b",
+        "internal/application/repository/retriever/elasticsearch/v8/bulk_test.go": "d23019537b33156329c25e922344935cd19fddf9",
+        "internal/application/repository/retriever/elasticsearch/v8/repository.go": "bae1bbe93ba212f44642ec24c07317fe6e5a8750"
+      },
+      "reviewed_upstream_paths": [
+        "internal/application/repository/retriever/elasticsearch/v7/bulk_test.go",
+        "internal/application/repository/retriever/elasticsearch/v7/repository.go",
+        "internal/application/repository/retriever/elasticsearch/v8/bulk_test.go",
+        "internal/application/repository/retriever/elasticsearch/v8/repository.go"
+      ],
+      "evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "source_group": "elasticsearch",
+      "source_evidence_document": "evidence/semantic-batch03-source-review.json",
+      "difference": "MERGE selected bulk-error inspection and both native SDK httptest suites: HTTP200 still fails on rejected individual documents; v7 malformed JSON now fails instead of warn+nil. Report every failure count, summarize first five IDs/types, exclude error.reason from returned errors; v8 must inspect typed bulk response instead of discarding it.",
+      "dependency_review": "Existing SDKs and typed bulk package, no SQL migration or schema/config change. Keep local metadata/permission/identity handling and retry audit; transplant only changed error inspection helpers and call sites.",
+      "risk": "Not an atomic bulk operation: successful documents stay written. Existing per-source retry/index checkpoints must govern partial repair without repeating embedding calls. Final v8 nil response is accepted by helper and typed error strings are count-bounded, not byte-bounded; malformed/unknown outcomes and safe presentation still need enterprise review before broad rollout. Live ES7/8 tests NOT_RUN; source review is not implementation PASS.",
+      "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation_evidence": []
+    },
+    "8c51520c15b9c88bb230201e3b49532c616b2426": {
+      "decision": "ADAPT",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/application/repository/retriever/doris/streamload.go": "5f19995cbce4ce8cae4090a25144f920f6d97149",
+        "internal/application/repository/retriever/doris/streamload_limit_test.go": null
+      },
+      "upstream_final_blobs": {
+        "internal/application/repository/retriever/doris/streamload.go": "b76c8f14c4e84fb8cd511b54173f275424c2b1b2",
+        "internal/application/repository/retriever/doris/streamload_limit_test.go": "0bc14cb819f288e2b238164dfb0af58029cd643b"
+      },
+      "reviewed_upstream_paths": [
+        "internal/application/repository/retriever/doris/streamload.go",
+        "internal/application/repository/retriever/doris/streamload_limit_test.go"
+      ],
+      "evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "source_group": "doris",
+      "source_evidence_document": "evidence/semantic-batch03-source-review.json",
+      "difference": "ADAPT 1MiB+1 response cap and 4KiB UTF-8 boundary previews for HTTP/decode errors; current io.ReadAll unbounded. Reuse helper only after accounting for local missing common.TruncateUTF8Bytes dependency.",
+      "dependency_review": "No SQL migration/config change; existing request batching, Basic auth, redirects, Success/Publish Timeout handling remain. Final helper introduced by #4609 is absent locally; do not blindly copy all five unrelated error paths.",
+      "risk": "Final valid Status=Fail still returns unbounded Message/ErrorURL up to 1MiB and previews can expose returned private source. UTF8 helper preserves rune boundaries only for valid input. Unknown/oversized response after accepted write does not prove transaction failed; preserve source-index checkpoint/idempotence before retry. Live Doris NOT_RUN; source review only.",
+      "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation_evidence": []
+    },
+    "5648d24a93d353dca6d719178752e26d72a2478a": {
+      "decision": "ADAPT",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/application/repository/retriever/milvus/copy_test.go": null,
+        "internal/application/repository/retriever/milvus/repository.go": "5ddba22bce174e3b62c8284b9e233bdd4697b1b0"
+      },
+      "upstream_final_blobs": {
+        "internal/application/repository/retriever/milvus/copy_test.go": "bf247b9b0b7acee78fd0e296b1461825603222b8",
+        "internal/application/repository/retriever/milvus/repository.go": "9ca39412cab24db1a721997e815239232ea5102e"
+      },
+      "reviewed_upstream_paths": [
+        "internal/application/repository/retriever/milvus/copy_test.go",
+        "internal/application/repository/retriever/milvus/repository.go"
+      ],
+      "evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "source_group": "milvus",
+      "source_evidence_document": "evidence/semantic-batch03-source-review.json",
+      "difference": "ADAPT sorted mapped chunk IDs in groups64 with KB AND chunkID IN typed predicates; remove drifting offset windows while copying into same collection. Final fake gRPC test asserts all200 mapped chunks once and excludes unselected source rows.",
+      "dependency_review": "Same SDK/go.mod; no SQL schema/config change. Copy filter adapter already supports AND/IN templates. Preserve owner/model/dimension routing and source identity/enable/tag fields. Keyword partial-result changes in same final file are a separate chain, not automatically included.",
+      "risk": "A mapping group can contain multiple source rows per chunk; SDK sets no explicit limit when nil and real backend response cardinality must be verified, not inferred from 64 keys. Final tests cover one vector per mapped chunk, not missing-source completeness or restart idempotence; random target IDs still allow cross-attempt duplicates. Live Milvus NOT_RUN, source review not implementation.",
+      "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation_evidence": []
+    },
+    "04da26024c2412b34b3b30e7b283c98197ef95f1": {
+      "decision": "ADAPT",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/application/repository/retriever/weaviate/copy_test.go": null,
+        "internal/application/repository/retriever/weaviate/repository.go": "de4bcafc5bc228260b928b9cbf1c139586d67e20",
+        "internal/application/repository/retriever/weaviate/structs.go": "32bf981c503cfa6df36ee0e20e98e0cd750da235"
+      },
+      "upstream_final_blobs": {
+        "internal/application/repository/retriever/weaviate/copy_test.go": "33e2655d95e5de3088e298d08ae41136649349d8",
+        "internal/application/repository/retriever/weaviate/repository.go": "37cca3d421ab116a74a4dc0c37c1703fed738b8e",
+        "internal/application/repository/retriever/weaviate/structs.go": "35c652dbb6d2736899d06b84cf0150c826e7588b"
+      },
+      "reviewed_upstream_paths": [
+        "internal/application/repository/retriever/weaviate/copy_test.go",
+        "internal/application/repository/retriever/weaviate/repository.go",
+        "internal/application/repository/retriever/weaviate/structs.go"
+      ],
+      "evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "source_group": "weaviate",
+      "source_evidence_document": "evidence/semantic-batch03-source-review.json",
+      "difference": "ADAPT replace invalid where+after+limit GraphQL cursor with mapped chunk groups64; typed response checks reject HTTP200 GraphQL errors/missing data, adaptive server cap lowering and recursive split detect truncated multi-source pages; one full-limit chunk fails rather than silent loss. No new migration but select helpers rather than complete repository.",
+      "dependency_review": "No SQL migration/SDK change. Existing object shape retained; preserve exact namespace/owner filters and deterministic source identities. Preexisting body-ID objects overwritten by questions need targeted reconciliation using canonical chunks and only affected sources, not global rebuild.",
+      "risk": "Final CopyIndices still uses random target UUIDs, forces copied is_enabled=true, skips untyped vector rows, type-asserts scalar floats and only logs per-object batch errors before counting all as copied. Those are unresolved source-data fidelity risks and must not be described as complete clone correctness. Metadata collection matching still prefix-based and full limit is conservative refusal. New fake endpoint tests do not prove live Weaviate behavior. Live backend/deployment/business NOT_RUN.",
+      "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation_evidence": []
+    },
+    "04bfe31236129344e78bf9fd67c58d496b6601a0": {
+      "decision": "ADAPT",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/application/repository/retriever/weaviate/repository.go": "de4bcafc5bc228260b928b9cbf1c139586d67e20",
+        "internal/application/repository/retriever/weaviate/source_identity_test.go": null
+      },
+      "upstream_final_blobs": {
+        "internal/application/repository/retriever/weaviate/repository.go": "37cca3d421ab116a74a4dc0c37c1703fed738b8e",
+        "internal/application/repository/retriever/weaviate/source_identity_test.go": "92e95ea0833fc4d7a769006d07fd5b65e9043163"
+      },
+      "reviewed_upstream_paths": [
+        "internal/application/repository/retriever/weaviate/repository.go",
+        "internal/application/repository/retriever/weaviate/source_identity_test.go"
+      ],
+      "evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "source_group": "weaviate",
+      "source_evidence_document": "evidence/semantic-batch03-source-review.json",
+      "difference": "ADAPT keep legacy body object ID=chunkID, derive stable SHA1 UUID from chunkID+sourceID only for independent sources; prevent questions overwriting body. Metadata queries all object IDs and uses PATCH merge so tags/disable affect every source without destroying vectors/properties; per-object failures return errors.",
+      "dependency_review": "No SQL migration/SDK change. Existing object shape retained; preserve exact namespace/owner filters and deterministic source identities. Preexisting body-ID objects overwritten by questions need targeted reconciliation using canonical chunks and only affected sources, not global rebuild.",
+      "risk": "Final CopyIndices still uses random target UUIDs, forces copied is_enabled=true, skips untyped vector rows, type-asserts scalar floats and only logs per-object batch errors before counting all as copied. Those are unresolved source-data fidelity risks and must not be described as complete clone correctness. Metadata collection matching still prefix-based and full limit is conservative refusal. New fake endpoint tests do not prove live Weaviate behavior. Live backend/deployment/business NOT_RUN.",
+      "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation_evidence": []
+    },
+    "de616ed4b7d2a6e55c9d380bd6068f792fe9f3a1": {
+      "decision": "ALREADY_PRESENT",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/application/service/knowledgebase_search.go": "c16b875fcd38e0280658859de8ecab69bb6941f5",
+        "internal/application/service/knowledgebase_search_fusion_test.go": "a2dcbd622022279086cdf1f0a8f25689f02f8a9a",
+        "internal/application/service/knowledgebase_search_storegroup.go": "00f5dc69430c07ed0b863e1a0b6091186b6d18a0"
+      },
+      "upstream_final_blobs": {
+        "internal/application/service/knowledgebase_search_fusion_test.go": "40053bcb96fa9249650452be50d66ff172dca3dc"
+      },
+      "reviewed_upstream_paths": [
+        "internal/application/service/knowledgebase_search_fusion_test.go"
+      ],
+      "evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "source_group": "retrieval_pipeline",
+      "source_evidence_document": "evidence/semantic-batch03-source-review.json",
+      "difference": "ALREADY_PRESENT RRF sorts/deduplicates each leg, ranks independently and normalizes weights; local per-list FAQ, tie-order and repeated fusion tests cover equivalent behavior. Exact two added upstream arrival-reversal tests optional test-gap, not missing engine.",
+      "dependency_review": "No SQL migration. Retain exact published-source authorization, parent-slot quotas, fair queues, model call audit and GoPersonalMCP response compatibility. Diagnostic full image paths depend on multimodal recall work and must not force production embedding migration. Existing env_file is part of configuration evidence.",
+      "risk": "Source review only; new code not yet implemented except already-local equivalents. Real retrieval quality/latency/model-cost A/B, raw API permission regression for new adaptations, live webpage/Codex/GoMCP and deployment NOT_RUN. Do not count synthetic parity/benchmark/fixture results as business improvement.",
+      "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation_evidence": []
+    },
+    "98e9dc078625265ba1ea85ee3538a547f85a5be0": {
+      "decision": "MERGE",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/application/service/knowledgebase_search.go": "c16b875fcd38e0280658859de8ecab69bb6941f5",
+        "internal/application/service/knowledgebase_search_storegroup.go": "00f5dc69430c07ed0b863e1a0b6091186b6d18a0",
+        "internal/reranking/mmr.go": "124ef65d9c18fc47f3477a08e8f67975216826d1",
+        "internal/reranking/mmr_test.go": "44c714ed75345bf31f4b1cb851f6119db890bcf6",
+        "website-docs/02-architecture/04-rag-pipeline.md": "448c55374775554eb6f8de5ce2667c805e685030"
+      },
+      "upstream_final_blobs": {
+        "internal/reranking/mmr.go": "3120f654adf7a4c673dfae68250f5b8433a053bb",
+        "internal/reranking/mmr_test.go": "a7932ab5268d7c139c61f6d2f4c139d3eb48f258",
+        "website-docs/02-architecture/04-rag-pipeline.md": "37fd0785b6932cbff0b8dd187e126d499ba130df"
+      },
+      "reviewed_upstream_paths": [
+        "internal/reranking/mmr.go",
+        "internal/reranking/mmr_test.go",
+        "website-docs/02-architecture/04-rag-pipeline.md"
+      ],
+      "evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "source_group": "retrieval_pipeline",
+      "source_evidence_document": "evidence/semantic-batch03-source-review.json",
+      "difference": "MERGE sparse token posting lists replace all-pair Jaccard comparisons and top1 avoids tokenization. Local incremental MMR is correct but less efficient. Preserve stable first-input ties; tests compare naive selection over multilingual enriched inputs, k/lambda/empty passages. Benchmarks synthetic, not business A/B.",
+      "dependency_review": "No SQL migration. Retain exact published-source authorization, parent-slot quotas, fair queues, model call audit and GoPersonalMCP response compatibility. Diagnostic full image paths depend on multimodal recall work and must not force production embedding migration. Existing env_file is part of configuration evidence.",
+      "risk": "Source review only; new code not yet implemented except already-local equivalents. Real retrieval quality/latency/model-cost A/B, raw API permission regression for new adaptations, live webpage/Codex/GoMCP and deployment NOT_RUN. Do not count synthetic parity/benchmark/fixture results as business improvement.",
+      "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation_evidence": []
+    },
+    "0bd6cde1210306488cbb49e29a4fb3fc204b5557": {
+      "decision": "ADAPT",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/application/service/chat_pipeline/search.go": "0f075907517832c4565f17fa73dbfe2a8fd668c2",
+        "internal/application/service/chat_pipeline/search_test.go": null,
+        "internal/application/service/knowledgebase_search.go": "c16b875fcd38e0280658859de8ecab69bb6941f5",
+        "internal/application/service/knowledgebase_search_storegroup.go": "00f5dc69430c07ed0b863e1a0b6091186b6d18a0"
+      },
+      "upstream_final_blobs": {
+        "internal/application/service/chat_pipeline/search.go": "9a8f44475b6d7284a73c51ba8b105fdf29ed0676",
+        "internal/application/service/chat_pipeline/search_test.go": "a408a9b556bb3b1148f5ef289118b59484cf1e14"
+      },
+      "reviewed_upstream_paths": [
+        "internal/application/service/chat_pipeline/search.go",
+        "internal/application/service/chat_pipeline/search_test.go"
+      ],
+      "evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "source_group": "retrieval_pipeline",
+      "source_evidence_document": "evidence/semantic-batch03-source-review.json",
+      "difference": "ADAPT local overlap0.85 can remove distinct facts; final shorter-only<=0.02 reduces risk but STILL drops one unique number/requirement in a long55-token stem. Final test expressly drops one leftover token and distinct-number fixture is shorter. Enterprise exact specs require fact/number/identifier/negation/context-preserving guard, not blanket2% tolerance.",
+      "dependency_review": "No SQL migration. Retain exact published-source authorization, parent-slot quotas, fair queues, model call audit and GoPersonalMCP response compatibility. Diagnostic full image paths depend on multimodal recall work and must not force production embedding migration. Existing env_file is part of configuration evidence.",
+      "risk": "Source review only; new code not yet implemented except already-local equivalents. Real retrieval quality/latency/model-cost A/B, raw API permission regression for new adaptations, live webpage/Codex/GoMCP and deployment NOT_RUN. Do not count synthetic parity/benchmark/fixture results as business improvement.",
+      "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation_evidence": []
+    },
+    "1bcc004a5e5e4e96b7aedba455f3b7a29651e091": {
+      "decision": "MERGE",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/application/service/knowledgebase_search.go": "c16b875fcd38e0280658859de8ecab69bb6941f5",
+        "internal/application/service/knowledgebase_search_storegroup.go": "00f5dc69430c07ed0b863e1a0b6091186b6d18a0",
+        "internal/reranking/passage.go": "364d3c13a14fb22648f8b90084675f73f12691d5",
+        "internal/reranking/passage_code_test.go": null,
+        "website-docs/02-architecture/04-rag-pipeline.md": "448c55374775554eb6f8de5ce2667c805e685030"
+      },
+      "upstream_final_blobs": {
+        "internal/reranking/passage.go": "23a6632b4dfe3ea7677802b458d4c77bfd1ff123",
+        "internal/reranking/passage_code_test.go": "c9720196e85591bf0727a6e1442e7a6670b82def",
+        "website-docs/02-architecture/04-rag-pipeline.md": "37fd0785b6932cbff0b8dd187e126d499ba130df"
+      },
+      "reviewed_upstream_paths": [
+        "internal/reranking/passage.go",
+        "internal/reranking/passage_code_test.go",
+        "website-docs/02-architecture/04-rag-pipeline.md"
+      ],
+      "evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "source_group": "retrieval_pipeline",
+      "source_evidence_document": "evidence/semantic-batch03-source-review.json",
+      "difference": "MERGE selected fenced code/prose separation and helper plus final code tests: XML URLs operators literal Markdown stay in rerank/MMR passage, stored/cited content unchanged. Top-level CommonMark fences only; indented/container code not fully protected. Do not also import unrelated generated-question policy.",
+      "dependency_review": "No SQL migration. Retain exact published-source authorization, parent-slot quotas, fair queues, model call audit and GoPersonalMCP response compatibility. Diagnostic full image paths depend on multimodal recall work and must not force production embedding migration. Existing env_file is part of configuration evidence.",
+      "risk": "Source review only; new code not yet implemented except already-local equivalents. Real retrieval quality/latency/model-cost A/B, raw API permission regression for new adaptations, live webpage/Codex/GoMCP and deployment NOT_RUN. Do not count synthetic parity/benchmark/fixture results as business improvement.",
+      "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation_evidence": []
+    },
+    "8125ed250f5ea404445e7952359a6ac686d90afc": {
+      "decision": "MERGE",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/application/service/chat_pipeline/data_analysis.go": "9a60d2e18f55bdca8c4b204abef8e7f49f000e3c",
+        "internal/application/service/chat_pipeline/search_entity.go": "f6af4aa16f9f55137f3af2b9043e3c032c49a4c5",
+        "internal/application/service/chat_pipeline/search_entity_metadata_test.go": null,
+        "internal/application/service/knowledgebase_search.go": "c16b875fcd38e0280658859de8ecab69bb6941f5",
+        "internal/application/service/knowledgebase_search_storegroup.go": "00f5dc69430c07ed0b863e1a0b6091186b6d18a0",
+        "internal/handler/session/helpers.go": "ca08215e66c590e34ac853690e225375dd0a49de",
+        "internal/handler/session/helpers_test.go": "709369ba7a6caf641fa04a7973d38fbc92903f3a"
+      },
+      "upstream_final_blobs": {
+        "internal/application/service/chat_pipeline/data_analysis.go": "1fd8d1c89ac2bb4a5fcc04c66e3595185de17485",
+        "internal/application/service/chat_pipeline/search_entity.go": "fb6f33045a3207ee1324899418e920a6d23338b9",
+        "internal/application/service/chat_pipeline/search_entity_metadata_test.go": "1ba11a5626a2b992400d1cf9fdd8ec9c55b08c96",
+        "internal/handler/session/helpers.go": "e7a58d9b1e81a8610adbe2177240c20701f041a4",
+        "internal/handler/session/helpers_test.go": "59909d3119ef6e8dc466bff37aa9da266418f716"
+      },
+      "reviewed_upstream_paths": [
+        "internal/application/service/chat_pipeline/data_analysis.go",
+        "internal/application/service/chat_pipeline/search_entity.go",
+        "internal/application/service/chat_pipeline/search_entity_metadata_test.go",
+        "internal/handler/session/helpers.go",
+        "internal/handler/session/helpers_test.go"
+      ],
+      "evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "source_group": "retrieval_pipeline",
+      "source_evidence_document": "evidence/semantic-batch03-source-review.json",
+      "difference": "MERGE existing custom metadata/description/channel/matched content fields lost by graph/data-analysis/cached map constructors. Final roundtrip keeps locators and original zero graph score; preserve current authorization and canonical-source checks, add only existing DTO fields; no vector rebuild.",
+      "dependency_review": "No SQL migration. Retain exact published-source authorization, parent-slot quotas, fair queues, model call audit and GoPersonalMCP response compatibility. Diagnostic full image paths depend on multimodal recall work and must not force production embedding migration. Existing env_file is part of configuration evidence.",
+      "risk": "Source review only; new code not yet implemented except already-local equivalents. Real retrieval quality/latency/model-cost A/B, raw API permission regression for new adaptations, live webpage/Codex/GoMCP and deployment NOT_RUN. Do not count synthetic parity/benchmark/fixture results as business improvement.",
+      "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation_evidence": []
+    },
+    "8cb53fdbc58e4c15aafdba973d65742551e4c9cd": {
+      "decision": "ADAPT",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/application/service/knowledgebase_search.go": "c16b875fcd38e0280658859de8ecab69bb6941f5",
+        "internal/application/service/knowledgebase_search_fanout.go": "c787006cc84df42c78e601739d35d05881bd3723",
+        "internal/application/service/knowledgebase_search_image_obs.go": null,
+        "internal/application/service/knowledgebase_search_storegroup.go": "00f5dc69430c07ed0b863e1a0b6091186b6d18a0",
+        "internal/reranking/observability.go": null,
+        "website-docs/03-features/16-observability.md": "5396f4a39c9a2ada00671bbebbb799638aaf6353"
+      },
+      "upstream_final_blobs": {
+        "internal/application/service/knowledgebase_search.go": "d13114c3775b7b7dd834147b06305a36262f05fd",
+        "internal/application/service/knowledgebase_search_fanout.go": "e9395aadcdfab90ea8d04e0590ce26e3ef8eaf13",
+        "internal/application/service/knowledgebase_search_image_obs.go": "345ee3a007b4b88235723d024f0553b905ea19a0",
+        "internal/reranking/observability.go": "8d43c11cd4a8cd2425eaae2f08d1a7f6b07c9aa2",
+        "website-docs/03-features/16-observability.md": "46795d431439dd5033b512be437f5e54efc91eee"
+      },
+      "reviewed_upstream_paths": [
+        "internal/application/service/knowledgebase_search.go",
+        "internal/application/service/knowledgebase_search_fanout.go",
+        "internal/application/service/knowledgebase_search_image_obs.go",
+        "internal/reranking/observability.go",
+        "website-docs/03-features/16-observability.md"
+      ],
+      "evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "source_group": "retrieval_pipeline",
+      "source_evidence_document": "evidence/semantic-batch03-source-review.json",
+      "difference": "ADAPT diagnostic naming and observation_kind distinguish snapshots from real retrieval/model spans. Final helper counts full pools and samples<=10 image vectors, labels unknown missing-image reasons. Local lacks image-pool helpers and multimodal result fields; do not add misleading dummy spans or double-count physical calls.",
+      "dependency_review": "No SQL migration. Retain exact published-source authorization, parent-slot quotas, fair queues, model call audit and GoPersonalMCP response compatibility. Diagnostic full image paths depend on multimodal recall work and must not force production embedding migration. Existing env_file is part of configuration evidence.",
+      "risk": "Source review only; new code not yet implemented except already-local equivalents. Real retrieval quality/latency/model-cost A/B, raw API permission regression for new adaptations, live webpage/Codex/GoMCP and deployment NOT_RUN. Do not count synthetic parity/benchmark/fixture results as business improvement.",
+      "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation_evidence": []
+    },
+    "97d7f0ad7b2b9fbd8bd717d737b9e79be6ace4c9": {
+      "decision": "ADAPT",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/application/service/knowledgebase_search.go": "c16b875fcd38e0280658859de8ecab69bb6941f5",
+        "internal/application/service/knowledgebase_search_fanout.go": "c787006cc84df42c78e601739d35d05881bd3723",
+        "internal/application/service/knowledgebase_search_storegroup.go": "00f5dc69430c07ed0b863e1a0b6091186b6d18a0",
+        "internal/application/service/retriever/composite.go": "7ca93284fab3844f165db0d2d899b0e7eac81ed1",
+        "internal/application/service/retriever/composite_partial_test.go": null
+      },
+      "upstream_final_blobs": {
+        "internal/application/service/knowledgebase_search_fanout.go": "e9395aadcdfab90ea8d04e0590ce26e3ef8eaf13",
+        "internal/application/service/retriever/composite.go": "08420aa282f4f92af3fe5801182d6095b8b635b4",
+        "internal/application/service/retriever/composite_partial_test.go": "91ba34515f99194a16574051149e371068d7110b"
+      },
+      "reviewed_upstream_paths": [
+        "internal/application/service/knowledgebase_search_fanout.go",
+        "internal/application/service/retriever/composite.go",
+        "internal/application/service/retriever/composite_partial_test.go"
+      ],
+      "evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "source_group": "retrieval_pipeline",
+      "source_evidence_document": "evidence/semantic-batch03-source-review.json",
+      "difference": "ADAPT composite must return healthy leg results alongside joined error and surface embedded RetrieveResult.Error. Final fanout retains via WARN then nil, which is insufficient for enterprise explicit partial markers. Wire existing GoMCP partial/error/cancellation protocol across webpage/Agent/eval rather than swallowing failure or discarding healthy evidence.",
+      "dependency_review": "No SQL migration. Retain exact published-source authorization, parent-slot quotas, fair queues, model call audit and GoPersonalMCP response compatibility. Diagnostic full image paths depend on multimodal recall work and must not force production embedding migration. Existing env_file is part of configuration evidence.",
+      "risk": "Source review only; new code not yet implemented except already-local equivalents. Real retrieval quality/latency/model-cost A/B, raw API permission regression for new adaptations, live webpage/Codex/GoMCP and deployment NOT_RUN. Do not count synthetic parity/benchmark/fixture results as business improvement.",
+      "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation_evidence": []
+    },
+    "96d99e52097297630df2db9ef721ab4a6d6e5cc5": {
+      "decision": "BETTER_LOCAL",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/application/service/knowledgebase_search.go": "c16b875fcd38e0280658859de8ecab69bb6941f5",
+        "internal/application/service/knowledgebase_search_results.go": "ea160ddd23fd3ca7efccfcc772988eccfe2c8456",
+        "internal/application/service/knowledgebase_search_results_slots_test.go": null,
+        "internal/application/service/knowledgebase_search_storegroup.go": "00f5dc69430c07ed0b863e1a0b6091186b6d18a0"
+      },
+      "upstream_final_blobs": {
+        "internal/application/service/knowledgebase_search_results.go": "a32ac52675e30d8fb8e4b6e573a0ded4a1d3a9ab",
+        "internal/application/service/knowledgebase_search_results_slots_test.go": "52a05a092b545cfd4e8ae015f05726a315ce7d8e"
+      },
+      "reviewed_upstream_paths": [
+        "internal/application/service/knowledgebase_search_results.go",
+        "internal/application/service/knowledgebase_search_results_slots_test.go"
+      ],
+      "evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "source_group": "retrieval_pipeline",
+      "source_evidence_document": "evidence/semantic-batch03-source-review.json",
+      "difference": "BETTER_LOCAL eligible canonical rows/revisions hydrated BEFORE primary limit, only selected rows seed enrichment; plus bounded per-document/parent-slot selection, identity checks and current permission/source proofs. Final narrower slot fix already covered.",
+      "dependency_review": "No SQL migration. Retain exact published-source authorization, parent-slot quotas, fair queues, model call audit and GoPersonalMCP response compatibility. Diagnostic full image paths depend on multimodal recall work and must not force production embedding migration. Existing env_file is part of configuration evidence.",
+      "risk": "Source review only; new code not yet implemented except already-local equivalents. Real retrieval quality/latency/model-cost A/B, raw API permission regression for new adaptations, live webpage/Codex/GoMCP and deployment NOT_RUN. Do not count synthetic parity/benchmark/fixture results as business improvement.",
+      "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation_evidence": []
+    },
+    "eceeb94324126b2b54d6a013e1abd256ac29d365": {
+      "decision": "BETTER_LOCAL",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/application/service/knowledgebase_search.go": "c16b875fcd38e0280658859de8ecab69bb6941f5",
+        "internal/application/service/knowledgebase_search_rerank.go": "72791ea4af6ed47a05a3e58b38da8fdb224476e5",
+        "internal/application/service/knowledgebase_search_rerank_revision_test.go": null,
+        "internal/application/service/knowledgebase_search_results.go": "ea160ddd23fd3ca7efccfcc772988eccfe2c8456",
+        "internal/application/service/knowledgebase_search_storegroup.go": "00f5dc69430c07ed0b863e1a0b6091186b6d18a0"
+      },
+      "upstream_final_blobs": {
+        "internal/application/service/knowledgebase_search_rerank.go": "bb34f8b58b09351c5cc399fd50748ff7aafe4611",
+        "internal/application/service/knowledgebase_search_rerank_revision_test.go": "15d54056a25074e4c65125a921608b08bd429f81",
+        "internal/application/service/knowledgebase_search_results.go": "a32ac52675e30d8fb8e4b6e573a0ded4a1d3a9ab"
+      },
+      "reviewed_upstream_paths": [
+        "internal/application/service/knowledgebase_search_rerank.go",
+        "internal/application/service/knowledgebase_search_rerank_revision_test.go",
+        "internal/application/service/knowledgebase_search_results.go"
+      ],
+      "evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "source_group": "retrieval_pipeline",
+      "source_evidence_document": "evidence/semantic-batch03-source-review.json",
+      "difference": "BETTER_LOCAL refreshRerankedResults rechecks revision/parse state/permissions even skip-enrichment and uses published read bundles, preserves scored rows only at same revision. Final enrichment-only guard would weaken enterprise behavior.",
+      "dependency_review": "No SQL migration. Retain exact published-source authorization, parent-slot quotas, fair queues, model call audit and GoPersonalMCP response compatibility. Diagnostic full image paths depend on multimodal recall work and must not force production embedding migration. Existing env_file is part of configuration evidence.",
+      "risk": "Source review only; new code not yet implemented except already-local equivalents. Real retrieval quality/latency/model-cost A/B, raw API permission regression for new adaptations, live webpage/Codex/GoMCP and deployment NOT_RUN. Do not count synthetic parity/benchmark/fixture results as business improvement.",
+      "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation_evidence": []
+    },
+    "4cfb929df6f209f88f0fecb6606833ede5fa9b70": {
+      "decision": "ALREADY_PRESENT",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        ".env.example": "038e17ff78bfe3247eef321fdc94d972affca157",
+        "docker-compose.yml": "9ae60d3e2ccf3c255de24ccc11289d09f5798996",
+        "internal/application/service/knowledgebase_search.go": "c16b875fcd38e0280658859de8ecab69bb6941f5",
+        "internal/application/service/knowledgebase_search_fanout.go": "c787006cc84df42c78e601739d35d05881bd3723",
+        "internal/application/service/knowledgebase_search_storegroup.go": "00f5dc69430c07ed0b863e1a0b6091186b6d18a0",
+        "internal/container/container.go": "1335d5d1b3cf9fe5eed39c9944eea7b631de8ba8",
+        "internal/container/db_pool.go": "1c4ab39fc5d8530c69182735f1d1aeaa08e89b14",
+        "internal/container/db_pool_test.go": "74883c4acff57c3c9fb02af053793e74b1769304",
+        "website-docs/01-getting-started/04-configuration.md": "e97cf2b3f6c24e431790e4ccfdbc7e4e4e68b77b"
+      },
+      "upstream_final_blobs": {
+        ".env.example": "6f24324d1aea3ffc87ac8d2c248876b602d27b13",
+        "docker-compose.yml": "0272fca02a27b3f5dcbbded972cad48eb3478a6c",
+        "internal/application/service/knowledgebase_search_fanout.go": "e9395aadcdfab90ea8d04e0590ce26e3ef8eaf13",
+        "internal/container/container.go": "61f79bba40e8068f4826d6b90077312d4867c1fb",
+        "internal/container/db_pool.go": "1c4ab39fc5d8530c69182735f1d1aeaa08e89b14",
+        "internal/container/db_pool_test.go": "74883c4acff57c3c9fb02af053793e74b1769304",
+        "website-docs/01-getting-started/04-configuration.md": "98be47ac6c5a6d58d75f862a9a1918709e3a10fd"
+      },
+      "reviewed_upstream_paths": [
+        ".env.example",
+        "docker-compose.yml",
+        "internal/application/service/knowledgebase_search_fanout.go",
+        "internal/container/container.go",
+        "internal/container/db_pool.go",
+        "internal/container/db_pool_test.go",
+        "website-docs/01-getting-started/04-configuration.md"
+      ],
+      "evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "source_group": "retrieval_pipeline",
+      "source_evidence_document": "evidence/semantic-batch03-source-review.json",
+      "difference": "ALREADY_PRESENT DB_MAX_OPEN_CONNS helper/test/hook already present. Compose env_file loads ALL .env values, so absence of explicit environment line is not missing propagation. Example docs discoverability remains optional. Unset0 remains unlimited; no operator cap changed.",
+      "dependency_review": "No SQL migration. Retain exact published-source authorization, parent-slot quotas, fair queues, model call audit and GoPersonalMCP response compatibility. Diagnostic full image paths depend on multimodal recall work and must not force production embedding migration. Existing env_file is part of configuration evidence.",
+      "risk": "Source review only; new code not yet implemented except already-local equivalents. Real retrieval quality/latency/model-cost A/B, raw API permission regression for new adaptations, live webpage/Codex/GoMCP and deployment NOT_RUN. Do not count synthetic parity/benchmark/fixture results as business improvement.",
+      "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation_evidence": []
+    },
+    "8c188986a51049b6b6b3d801907ae36405705b0d": {
+      "decision": "ADAPT",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/agent/tools/search_knowledge.go": "d8579e6f0599a7b203e8c61bae031df857cb125b",
+        "internal/application/service/chat_pipeline/search.go": "0f075907517832c4565f17fa73dbfe2a8fd668c2",
+        "internal/application/service/knowledgebase_search.go": "c16b875fcd38e0280658859de8ecab69bb6941f5",
+        "internal/application/service/knowledgebase_search_embedding_dimension_test.go": "5157d70fbb169e7bef78af30eae6935094e00ceb",
+        "internal/application/service/knowledgebase_search_storegroup.go": "00f5dc69430c07ed0b863e1a0b6091186b6d18a0",
+        "internal/types/interfaces/knowledgebase.go": "ddf5071e0fa5c4ee24154b8d28db245dc1f5105e"
+      },
+      "upstream_final_blobs": {
+        "internal/agent/tools/search_knowledge.go": "ee66db772627ed16eb87aaee5ce7b34117d23823",
+        "internal/application/service/chat_pipeline/search.go": "9a8f44475b6d7284a73c51ba8b105fdf29ed0676",
+        "internal/application/service/knowledgebase_search.go": "d13114c3775b7b7dd834147b06305a36262f05fd",
+        "internal/application/service/knowledgebase_search_embedding_dimension_test.go": "5157d70fbb169e7bef78af30eae6935094e00ceb",
+        "internal/types/interfaces/knowledgebase.go": "f89061185ae51c7d442698a56c1180f78aa22c7a"
+      },
+      "reviewed_upstream_paths": [
+        "internal/agent/tools/search_knowledge.go",
+        "internal/application/service/chat_pipeline/search.go",
+        "internal/application/service/knowledgebase_search.go",
+        "internal/application/service/knowledgebase_search_embedding_dimension_test.go",
+        "internal/types/interfaces/knowledgebase.go"
+      ],
+      "evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "source_group": "retrieval_pipeline",
+      "source_evidence_document": "evidence/semantic-batch03-source-review.json",
+      "difference": "ADAPT dimension and source-tenant resolution already present/equivalent. New enterprise gap: key only name|endpoint|dimension, while ModelParameters.CustomHeaders routing, credentials, provider/protocol/Spec can select different embedding spaces at same endpoint/name/dimension. Need opaque full effective-identity fingerprint preserving genuinely compatible reuse; do not redevelop dimension grouping.",
+      "dependency_review": "No SQL migration. Retain exact published-source authorization, parent-slot quotas, fair queues, model call audit and GoPersonalMCP response compatibility. Diagnostic full image paths depend on multimodal recall work and must not force production embedding migration. Existing env_file is part of configuration evidence.",
+      "risk": "Source review only; new code not yet implemented except already-local equivalents. Real retrieval quality/latency/model-cost A/B, raw API permission regression for new adaptations, live webpage/Codex/GoMCP and deployment NOT_RUN. Do not count synthetic parity/benchmark/fixture results as business improvement.",
+      "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation_evidence": []
+    },
+    "ee49d73560f9ed8cf54720536b8c3bee0e739a63": {
+      "decision": "MERGE",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/application/service/knowledgebase_search.go": "c16b875fcd38e0280658859de8ecab69bb6941f5",
+        "internal/application/service/knowledgebase_search_storegroup.go": "00f5dc69430c07ed0b863e1a0b6091186b6d18a0",
+        "internal/handler/hybrid_search_body_limit_test.go": null,
+        "internal/handler/knowledgebase.go": "e54f245226383e53ba0fba342ca240854969d69e",
+        "internal/handler/upload_limit.go": "281e7121694a890141341357d8977fe7c2cbc7cc"
+      },
+      "upstream_final_blobs": {
+        "internal/handler/hybrid_search_body_limit_test.go": "d68f0521a8a81b5bbc772287fa430d0cbae0d397",
+        "internal/handler/knowledgebase.go": "356440cfd5d80a54abe330752b9f00f31cdd87de",
+        "internal/handler/upload_limit.go": "cebdbf923a48b1e5fac9a93c4bbf9e842a7992ef"
+      },
+      "reviewed_upstream_paths": [
+        "internal/handler/hybrid_search_body_limit_test.go",
+        "internal/handler/knowledgebase.go",
+        "internal/handler/upload_limit.go"
+      ],
+      "evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "source_group": "retrieval_pipeline",
+      "source_evidence_document": "evidence/semantic-batch03-source-review.json",
+      "difference": "MERGE missing 1MiB raw HybridSearch body cap and separate oversized400 message using existing helper, retain legal8192-wide embeddings and malformed400 semantics. No MCP tool protocol changes.",
+      "dependency_review": "No SQL migration. Retain exact published-source authorization, parent-slot quotas, fair queues, model call audit and GoPersonalMCP response compatibility. Diagnostic full image paths depend on multimodal recall work and must not force production embedding migration. Existing env_file is part of configuration evidence.",
+      "risk": "Source review only; new code not yet implemented except already-local equivalents. Real retrieval quality/latency/model-cost A/B, raw API permission regression for new adaptations, live webpage/Codex/GoMCP and deployment NOT_RUN. Do not count synthetic parity/benchmark/fixture results as business improvement.",
+      "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation_evidence": []
+    },
+    "188d9026d8d344464676c7919c09730a5181adb6": {
+      "decision": "MERGE",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/models/parity/parity_test.go": "81acf27d0db3b5058d2a66ef7b48c81eb38525d3",
+        "internal/models/runtime/legacy.go": "5ecb00ae69ba4f7b2107738e54dd4401468c6dbc",
+        "internal/models/runtime/resolve.go": "805eb082089ef71687a09b8ae9838fb34742840d"
+      },
+      "upstream_final_blobs": {
+        "internal/models/parity/parity_test.go": "6b563bf62ca4efc4d5b2cd3bfa0fca4a9125a0e2",
+        "internal/models/runtime/legacy.go": "2c1cb1d44a7e6bae44c47bbc19d1ea3f50b90d81",
+        "internal/models/runtime/resolve.go": "04534736a96551dccac94fa0a277eb31b5801ab0"
+      },
+      "reviewed_upstream_paths": [
+        "internal/models/parity/parity_test.go",
+        "internal/models/runtime/legacy.go",
+        "internal/models/runtime/resolve.go"
+      ],
+      "evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "source_group": "provider_request_compatibility",
+      "source_evidence_document": "evidence/semantic-batch03-source-review.json",
+      "difference": "MERGE ignore only OpenRouter legacy none default when native OpenRouter thinking format is selected; preserve explicit non-default overrides and reapply non-reasoning catalog suppression. Keep local deterministic DNS parity harness rather than copying upstream TestMain removal.",
+      "dependency_review": "Existing catalog/runtime/protocol adapters. Six catalog entries and generated parity hashes are one semantic change, not separate capabilities. Final ThinkingOffType comes from later model metadata and must remain compatible without blanket catalog overwrite. No database migration.",
+      "risk": "Provider compatibility source review; candidate implementation/tests not run here. Preserve enterprise model catalog, endpoint validation, encrypted credentials and model-call auditing. No new catalog defaults applied to enterprise tenants; paid provider/live acceptance NOT_RUN.",
+      "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation_evidence": []
+    },
+    "ea7cf8d5d77cf0deb46215836262405ad91d4b44": {
+      "decision": "MERGE",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/models/api/openaicompletions/golden_test.go": "663ad3328288141e0aba49676030aa07e1560bdc",
+        "internal/models/api/openaicompletions/request.go": "7e57ca21bdf474cbb8d010d369b0c6eca22d8edd"
+      },
+      "upstream_final_blobs": {
+        "internal/models/api/openaicompletions/golden_test.go": "73b01e72d5c14bdfc211a4f7b2016fac3d9081bf",
+        "internal/models/api/openaicompletions/request.go": "fd80074833f83b54c17b4f76e7d7764a232a030c"
+      },
+      "reviewed_upstream_paths": [
+        "internal/models/api/openaicompletions/golden_test.go",
+        "internal/models/api/openaicompletions/request.go"
+      ],
+      "evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "source_group": "provider_request_compatibility",
+      "source_evidence_document": "evidence/semantic-batch03-source-review.json",
+      "difference": "MERGE explicit pointer-to-empty-string assistant content beside tool_calls, required by strict Qwen serving templates. Preserve tool metadata/reasoning history and every nonempty/multimodal message; omit unrelated runtime-notice/Isolated changes.",
+      "dependency_review": "Existing catalog/runtime/protocol adapters. Six catalog entries and generated parity hashes are one semantic change, not separate capabilities. Final ThinkingOffType comes from later model metadata and must remain compatible without blanket catalog overwrite. No database migration.",
+      "risk": "Provider compatibility source review; candidate implementation/tests not run here. Preserve enterprise model catalog, endpoint validation, encrypted credentials and model-call auditing. No new catalog defaults applied to enterprise tenants; paid provider/live acceptance NOT_RUN.",
+      "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation_evidence": []
+    },
+    "5343ac47b730d451ad267004530084e08a5f599b": {
+      "decision": "MERGE",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/models/catalog/data/models.generated.json": "8978688c628a98554ea0d70700103118935ad2cc",
+        "internal/models/catalog/data/overrides.json": "57d1efcbdc5555c149f651c85025f806707b09fd",
+        "internal/models/parity/testdata/catalog-baseline.json": "cddddfde6d710ff7615f50deb27a0db89a783f32",
+        "internal/models/providers/anthropic.go": "15158664e57143aa7fb9eba2418e36fd599b33f6",
+        "internal/models/providers/providers_test.go": "465c1c564e8cde7a1b109c60645cf407525f58c5"
+      },
+      "upstream_final_blobs": {
+        "internal/models/catalog/data/models.generated.json": "10593b9d52374c369029edb0626835165585312f",
+        "internal/models/catalog/data/overrides.json": "9f55f19dec4a87d521e71c3c37081d101259e3bb",
+        "internal/models/parity/testdata/catalog-baseline.json": "7f8131ca2a4b23cfd479719e1231cbc9ebdfa295",
+        "internal/models/providers/anthropic.go": "e5610a54364144e7c6d1f49a582dbf7c8d1d0eb1",
+        "internal/models/providers/providers_test.go": "fbe67fc7d9bda347f8438a20fce95b65342abc11"
+      },
+      "reviewed_upstream_paths": [
+        "internal/models/catalog/data/models.generated.json",
+        "internal/models/catalog/data/overrides.json",
+        "internal/models/parity/testdata/catalog-baseline.json",
+        "internal/models/providers/anthropic.go",
+        "internal/models/providers/providers_test.go"
+      ],
+      "evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "source_group": "provider_request_compatibility",
+      "source_evidence_document": "evidence/semantic-batch03-source-review.json",
+      "difference": "MERGE six model-specific supports_temperature=false AND supports_top_p=false overrides, regenerate matching catalog/parity hashes with existing generator, retain Sonnet4.6 sampling. Do not replace the whole catalog or infer all Anthropic models reject sampling.",
+      "dependency_review": "Existing catalog/runtime/protocol adapters. Six catalog entries and generated parity hashes are one semantic change, not separate capabilities. Final ThinkingOffType comes from later model metadata and must remain compatible without blanket catalog overwrite. No database migration.",
+      "risk": "Provider compatibility source review; candidate implementation/tests not run here. Preserve enterprise model catalog, endpoint validation, encrypted credentials and model-call auditing. No new catalog defaults applied to enterprise tenants; paid provider/live acceptance NOT_RUN.",
+      "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation_evidence": []
+    },
+    "b476e008e6794864e481d13b52d07591786e221b": {
+      "decision": "MERGE",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/models/api/anthropicmessages/anthropicmessages_test.go": "43e8a5d83dfc41110bc12d23a81b91ad29f6e023",
+        "internal/models/api/anthropicmessages/request.go": "93deae6f688219f46b2f86cabcdf57f1d8d98fcb",
+        "internal/models/parity/testdata/catalog-baseline.json": "cddddfde6d710ff7615f50deb27a0db89a783f32"
+      },
+      "upstream_final_blobs": {
+        "internal/models/api/anthropicmessages/anthropicmessages_test.go": "07c16b972b82933af7fd999f6a665d5f6d3fd2ea",
+        "internal/models/api/anthropicmessages/request.go": "66b964367ea080efa1967b784c09895ead56d04b",
+        "internal/models/parity/testdata/catalog-baseline.json": "7f8131ca2a4b23cfd479719e1231cbc9ebdfa295"
+      },
+      "reviewed_upstream_paths": [
+        "internal/models/api/anthropicmessages/anthropicmessages_test.go",
+        "internal/models/api/anthropicmessages/request.go",
+        "internal/models/parity/testdata/catalog-baseline.json"
+      ],
+      "evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "source_group": "provider_request_compatibility",
+      "source_evidence_document": "evidence/semantic-batch03-source-review.json",
+      "difference": "MERGE display=summarized only in adaptive thinking plans; preserve disabled/budget/effort logic and final ThinkingOffType successor compatibility. Recalculate affected parity fixtures; unrelated isolated-agent/runtime notice behavior excluded.",
+      "dependency_review": "Existing catalog/runtime/protocol adapters. Six catalog entries and generated parity hashes are one semantic change, not separate capabilities. Final ThinkingOffType comes from later model metadata and must remain compatible without blanket catalog overwrite. No database migration.",
+      "risk": "Provider compatibility source review; candidate implementation/tests not run here. Preserve enterprise model catalog, endpoint validation, encrypted credentials and model-call auditing. No new catalog defaults applied to enterprise tenants; paid provider/live acceptance NOT_RUN.",
+      "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation_evidence": []
+    },
+    "9a3f80c6daf3b56bd21a01e36f9cc8fe67bc5cf5": {
+      "decision": "MERGE",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/models/api/googlegenai/client.go": "4bb1e2b5079f3189131a496376fd0722e89aaa63",
+        "internal/models/api/googlegenai/googlegenai_test.go": "18b60184c8a0e63e462608aa65aa635b5672a9ed"
+      },
+      "upstream_final_blobs": {
+        "internal/models/api/googlegenai/client.go": "b6c1215b970cdc2324744a0235b986a51737e973",
+        "internal/models/api/googlegenai/googlegenai_test.go": "22f860e85641897e70bcf5bc8cd9cae28a06d689"
+      },
+      "reviewed_upstream_paths": [
+        "internal/models/api/googlegenai/client.go",
+        "internal/models/api/googlegenai/googlegenai_test.go"
+      ],
+      "evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "source_group": "gemini_usage_finish_and_schema",
+      "source_evidence_document": "evidence/semantic-batch03-source-review.json",
+      "difference": "MERGE map LANGUAGE/SPII/IMAGE_SAFETY/IMAGE_PROHIBITED_CONTENT/IMAGE_RECITATION to content_filter, retaining STOP tool_calls, MAX_TOKENS length and unknown lowercase reason. Prompt-feedback errors remain separate.",
+      "dependency_review": "Retain shared TokenUsage cache status semantics and SSE reader. Schema is decoded before recursive mutation, so caller RawMessage remains intact. Do not import unrelated Isolated/runtime notice or response-cap dependencies merely because they share files. No migration.",
+      "risk": "Tools remain subject to existing agent allowlist and permissions. Multi-concrete unions remain potentially unsupported by provider; this fix does not promise universal schema conversion. Real Gemini billing and business evaluation NOT_RUN.",
+      "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation_evidence": []
+    },
+    "e807e6523eea42ec22a5f7e212ae92bb2d788216": {
+      "decision": "MERGE",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/models/api/googlegenai/client.go": "4bb1e2b5079f3189131a496376fd0722e89aaa63",
+        "internal/models/api/googlegenai/googlegenai_test.go": "18b60184c8a0e63e462608aa65aa635b5672a9ed"
+      },
+      "upstream_final_blobs": {
+        "internal/models/api/googlegenai/client.go": "b6c1215b970cdc2324744a0235b986a51737e973",
+        "internal/models/api/googlegenai/googlegenai_test.go": "22f860e85641897e70bcf5bc8cd9cae28a06d689"
+      },
+      "reviewed_upstream_paths": [
+        "internal/models/api/googlegenai/client.go",
+        "internal/models/api/googlegenai/googlegenai_test.go"
+      ],
+      "evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "source_group": "gemini_usage_finish_and_schema",
+      "source_evidence_document": "evidence/semantic-batch03-source-review.json",
+      "difference": "MERGE add toolUsePromptTokenCount to input and uncached-input accounting; include it in total fallback while retaining provider total when supplied. Candidate tests assert 16 input/8 completion/24 total and cache4/12; no price calculation or exact physical cost budget is supplied by this fix.",
+      "dependency_review": "Retain shared TokenUsage cache status semantics and SSE reader. Schema is decoded before recursive mutation, so caller RawMessage remains intact. Do not import unrelated Isolated/runtime notice or response-cap dependencies merely because they share files. No migration.",
+      "risk": "Tools remain subject to existing agent allowlist and permissions. Multi-concrete unions remain potentially unsupported by provider; this fix does not promise universal schema conversion. Real Gemini billing and business evaluation NOT_RUN.",
+      "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation_evidence": []
+    },
+    "8a553a0e6a3c41fb3751451244c84d3f6de13de7": {
+      "decision": "MERGE",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/models/api/googlegenai/nullable_schema_test.go": null,
+        "internal/models/api/googlegenai/request.go": "f7fd1ddf403a3fb559635d88f87d5a59e92da5a0"
+      },
+      "upstream_final_blobs": {
+        "internal/models/api/googlegenai/nullable_schema_test.go": "42a3d2556fef13acdef140716c7c21bd525d30c1",
+        "internal/models/api/googlegenai/request.go": "f5e988d29865d97c336e19c1bcb9771adc294d97"
+      },
+      "reviewed_upstream_paths": [
+        "internal/models/api/googlegenai/nullable_schema_test.go",
+        "internal/models/api/googlegenai/request.go"
+      ],
+      "evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "source_group": "gemini_usage_finish_and_schema",
+      "source_evidence_document": "evidence/semantic-batch03-source-review.json",
+      "difference": "MERGE recursively normalize exactly two-member [concrete,null] type unions to scalar concrete+nullable=true, including nested properties/array items/anyOf. Preserve property names, raw JSON input and multi-concrete unions; explicit nullable=false yields to union semantics. This is not a complete JSON Schema validator.",
+      "dependency_review": "Retain shared TokenUsage cache status semantics and SSE reader. Schema is decoded before recursive mutation, so caller RawMessage remains intact. Do not import unrelated Isolated/runtime notice or response-cap dependencies merely because they share files. No migration.",
+      "risk": "Tools remain subject to existing agent allowlist and permissions. Multi-concrete unions remain potentially unsupported by provider; this fix does not promise universal schema conversion. Real Gemini billing and business evaluation NOT_RUN.",
+      "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation_evidence": []
+    },
+    "f5b0553193772dc928831bc037ec3ef02835a9d0": {
+      "decision": "MERGE",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/agent/act.go": "4d3ef0c1b529ac2a581fd8c24ea17347a5f31e27",
+        "internal/agent/think.go": "e7a5ad109911cb2f3f4fe3ae7977c73ec80dc18c",
+        "internal/models/api/openairesponses/client.go": "2949a57abec9c886dce22c5da9cc1d5ec38065ac",
+        "internal/models/api/openairesponses/refusal_test.go": null
+      },
+      "upstream_final_blobs": {
+        "internal/models/api/openairesponses/client.go": "76805f2c3729045e57528b211b7d74e379aa6697",
+        "internal/models/api/openairesponses/refusal_test.go": "0470e399fe2ba824e12c1e58b57de839a6269829"
+      },
+      "reviewed_upstream_paths": [
+        "internal/models/api/openairesponses/client.go",
+        "internal/models/api/openairesponses/refusal_test.go"
+      ],
+      "evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "source_group": "responses_terminal_recovery",
+      "source_evidence_document": "evidence/semantic-batch03-source-review.json",
+      "difference": "MERGE preserve refusal text in ordered buffered content parts and response.refusal.delta stream, with done events not duplicating deltas. Unknown content part types ignored; no claim that terminal-only refusal fallback is implemented.",
+      "dependency_review": "Reuse existing StreamAssembler, protocol tool metadata and source-neutral Agent rejection of truncated tool calls. No schema/SQL migration. Preserve physical call receipts and unknown-outcome policy; stream assembly does not justify replaying a request.",
+      "risk": "Terminal schema validation is limited to supported item shape, not full argument/tool-schema validation. Already-received partial deltas are not replaced with terminal arguments. Live vendor and enterprise agent acceptance NOT_RUN; no new tools enabled.",
+      "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation_evidence": []
+    },
+    "b9c8e86ebc9a2a4e926bc3ace254d3299d8367fc": {
+      "decision": "MERGE",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/agent/act.go": "4d3ef0c1b529ac2a581fd8c24ea17347a5f31e27",
+        "internal/agent/think.go": "e7a5ad109911cb2f3f4fe3ae7977c73ec80dc18c",
+        "internal/models/api/openairesponses/client.go": "2949a57abec9c886dce22c5da9cc1d5ec38065ac",
+        "internal/models/api/openairesponses/openairesponses_test.go": "1a92a9d5e95a9f960dde0d7eccae992449884c70"
+      },
+      "upstream_final_blobs": {
+        "internal/models/api/openairesponses/client.go": "76805f2c3729045e57528b211b7d74e379aa6697",
+        "internal/models/api/openairesponses/openairesponses_test.go": "0903ed2f8d4289134d4c63fec4e7c3abcb942043"
+      },
+      "reviewed_upstream_paths": [
+        "internal/models/api/openairesponses/client.go",
+        "internal/models/api/openairesponses/openairesponses_test.go"
+      ],
+      "evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "source_group": "responses_terminal_recovery",
+      "source_evidence_document": "evidence/semantic-batch03-source-review.json",
+      "difference": "MERGE check incomplete max_output_tokens/content_filter before tool_calls, and map response.incomplete without details to length even when calls exist. Existing local Agent.executeToolCalls refuses length calls; preserve that dependency so truncated arguments never execute.",
+      "dependency_review": "Reuse existing StreamAssembler, protocol tool metadata and source-neutral Agent rejection of truncated tool calls. No schema/SQL migration. Preserve physical call receipts and unknown-outcome policy; stream assembly does not justify replaying a request.",
+      "risk": "Terminal schema validation is limited to supported item shape, not full argument/tool-schema validation. Already-received partial deltas are not replaced with terminal arguments. Live vendor and enterprise agent acceptance NOT_RUN; no new tools enabled.",
+      "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation_evidence": []
+    },
+    "8b7c9d84dc945c1c6f58da3b7436d5632aacac55": {
+      "decision": "MERGE",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/agent/act.go": "4d3ef0c1b529ac2a581fd8c24ea17347a5f31e27",
+        "internal/agent/think.go": "e7a5ad109911cb2f3f4fe3ae7977c73ec80dc18c",
+        "internal/models/api/openairesponses/client.go": "2949a57abec9c886dce22c5da9cc1d5ec38065ac",
+        "internal/models/api/openairesponses/terminal_tool_calls_test.go": null
+      },
+      "upstream_final_blobs": {
+        "internal/models/api/openairesponses/client.go": "76805f2c3729045e57528b211b7d74e379aa6697",
+        "internal/models/api/openairesponses/terminal_tool_calls_test.go": "c65e35aca803f84ade3064fb20f0c98b6c6ed546"
+      },
+      "reviewed_upstream_paths": [
+        "internal/models/api/openairesponses/client.go",
+        "internal/models/api/openairesponses/terminal_tool_calls_test.go"
+      ],
+      "evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "source_group": "responses_terminal_recovery",
+      "source_evidence_document": "evidence/semantic-batch03-source-review.json",
+      "difference": "MERGE final call-id/item-id/output-index reconciliation, recover terminal-only and missing parallel function calls, avoid appending already streamed arguments twice, retain item IDs/reasoning/usage. Invalid terminal item errors must remain explicit; combine with incomplete finish-reason fix.",
+      "dependency_review": "Reuse existing StreamAssembler, protocol tool metadata and source-neutral Agent rejection of truncated tool calls. No schema/SQL migration. Preserve physical call receipts and unknown-outcome policy; stream assembly does not justify replaying a request.",
+      "risk": "Terminal schema validation is limited to supported item shape, not full argument/tool-schema validation. Already-received partial deltas are not replaced with terminal arguments. Live vendor and enterprise agent acceptance NOT_RUN; no new tools enabled.",
+      "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation_evidence": []
+    },
+    "1451b5df41637b3bfa058dbc58cf29a24a02c025": {
+      "decision": "MERGE",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/agent/act.go": "4d3ef0c1b529ac2a581fd8c24ea17347a5f31e27",
+        "internal/agent/think.go": "e7a5ad109911cb2f3f4fe3ae7977c73ec80dc18c",
+        "internal/models/chat/ollama.go": "7597863e8606fe800dec38203d15564ddc36508b",
+        "internal/models/chat/ollama_test.go": "837702699c7b5830c46fac27e55f0fcf51127ad7"
+      },
+      "upstream_final_blobs": {
+        "internal/models/chat/ollama.go": "4ce992e056d925df80fcdea7c67cc91e3cc7217e",
+        "internal/models/chat/ollama_test.go": "5f4b490ba5ef947d2b78ae4c185a6e2a09c6b689"
+      },
+      "reviewed_upstream_paths": [
+        "internal/models/chat/ollama.go",
+        "internal/models/chat/ollama_test.go"
+      ],
+      "evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "source_group": "ollama_and_vlm_integrity",
+      "source_evidence_document": "evidence/semantic-batch03-source-review.json",
+      "difference": "MERGE carry done_reason on final stream chunk, together with final buffered done_reason behavior in v0.9.1. Graph/Wiki extraction must distinguish length from normal stop. Does not itself retry model calls.",
+      "dependency_review": "Same Ollama SDK v0.23.2 local/upstream, no dependency upgrade or SQL migration. Add a local typed VLM truncation error without removing enterprise remote OCR guards. Final buffered done_reason successor is treated as part of the final chain, not an extra reviewed commit outside this batch.",
+      "risk": "No local Ollama server or paid VLM calls started. Existing adapter direct channel sends are not a cancellation-safe redesign. Repeated batch frames/numeric native IDs require adaptation. Preserve unknown-call review and no speculative automatic retry; live OCR/model/agent acceptance NOT_RUN.",
+      "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation_evidence": []
+    },
+    "9d872b33dc93ad4ddd3bbb0745ccd58bf953500e": {
+      "decision": "MERGE",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/agent/act.go": "4d3ef0c1b529ac2a581fd8c24ea17347a5f31e27",
+        "internal/agent/think.go": "e7a5ad109911cb2f3f4fe3ae7977c73ec80dc18c",
+        "internal/models/chat/ollama_test.go": "837702699c7b5830c46fac27e55f0fcf51127ad7"
+      },
+      "upstream_final_blobs": {
+        "internal/models/chat/ollama_test.go": "5f4b490ba5ef947d2b78ae4c185a6e2a09c6b689"
+      },
+      "reviewed_upstream_paths": [
+        "internal/models/chat/ollama_test.go"
+      ],
+      "evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "source_group": "ollama_and_vlm_integrity",
+      "source_evidence_document": "evidence/semantic-batch03-source-review.json",
+      "difference": "MERGE test formatting only, covered by final Ollama done_reason fixture chain; no independent runtime feature or extra business uplift.",
+      "dependency_review": "Same Ollama SDK v0.23.2 local/upstream, no dependency upgrade or SQL migration. Add a local typed VLM truncation error without removing enterprise remote OCR guards. Final buffered done_reason successor is treated as part of the final chain, not an extra reviewed commit outside this batch.",
+      "risk": "No local Ollama server or paid VLM calls started. Existing adapter direct channel sends are not a cancellation-safe redesign. Repeated batch frames/numeric native IDs require adaptation. Preserve unknown-call review and no speculative automatic retry; live OCR/model/agent acceptance NOT_RUN.",
+      "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation_evidence": []
+    },
+    "791881b54b3beb925a9ca5bc55b9dd2d9916dbe2": {
+      "decision": "ADAPT",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/agent/act.go": "4d3ef0c1b529ac2a581fd8c24ea17347a5f31e27",
+        "internal/agent/think.go": "e7a5ad109911cb2f3f4fe3ae7977c73ec80dc18c",
+        "internal/models/vlm/ollama.go": "2c9afbd7b9a84dc6bfffb4ecf95f6b4f54aea706",
+        "internal/models/vlm/ollama_test.go": null
+      },
+      "upstream_final_blobs": {
+        "internal/models/vlm/ollama.go": "abdb88d360bdaae8f92e3fda30c759604365d216",
+        "internal/models/vlm/ollama_test.go": "f877ee1e2b0617bb1d589d6d3aed3db19ee850ff"
+      },
+      "reviewed_upstream_paths": [
+        "internal/models/vlm/ollama.go",
+        "internal/models/vlm/ollama_test.go"
+      ],
+      "evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "source_group": "ollama_and_vlm_integrity",
+      "source_evidence_document": "evidence/semantic-batch03-source-review.json",
+      "difference": "ADAPT reject Ollama length VLM replies with errors.Is-compatible truncated sentinel and no returned partial OCR; current Ollama VLM accepts partial caption. Keep local remote Feishu structured OCR, one known-truncated retry and finite deadline; do not overwrite remote_api.go from upstream.",
+      "dependency_review": "Same Ollama SDK v0.23.2 local/upstream, no dependency upgrade or SQL migration. Add a local typed VLM truncation error without removing enterprise remote OCR guards. Final buffered done_reason successor is treated as part of the final chain, not an extra reviewed commit outside this batch.",
+      "risk": "No local Ollama server or paid VLM calls started. Existing adapter direct channel sends are not a cancellation-safe redesign. Repeated batch frames/numeric native IDs require adaptation. Preserve unknown-call review and no speculative automatic retry; live OCR/model/agent acceptance NOT_RUN.",
+      "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation_evidence": []
+    },
+    "a40d398be0771e213d166ff9989257b4ea159ef8": {
+      "decision": "MERGE",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/agent/act.go": "4d3ef0c1b529ac2a581fd8c24ea17347a5f31e27",
+        "internal/agent/think.go": "e7a5ad109911cb2f3f4fe3ae7977c73ec80dc18c",
+        "internal/models/chat/ollama_test.go": "837702699c7b5830c46fac27e55f0fcf51127ad7",
+        "internal/models/utils/ollama/chat_completion_test.go": null,
+        "internal/models/utils/ollama/ollama.go": "f0dba310347ac07527a658891360fd699fea55c2"
+      },
+      "upstream_final_blobs": {
+        "internal/models/chat/ollama_test.go": "5f4b490ba5ef947d2b78ae4c185a6e2a09c6b689",
+        "internal/models/utils/ollama/chat_completion_test.go": "36fb0c3612cd318e425c7bd015c595174688c486",
+        "internal/models/utils/ollama/ollama.go": "44b23730c54bb7a0160b1ce83810df79774696d5"
+      },
+      "reviewed_upstream_paths": [
+        "internal/models/chat/ollama_test.go",
+        "internal/models/utils/ollama/chat_completion_test.go",
+        "internal/models/utils/ollama/ollama.go"
+      ],
+      "evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "source_group": "ollama_and_vlm_integrity",
+      "source_evidence_document": "evidence/semantic-batch03-source-review.json",
+      "difference": "MERGE require at least one done callback before SDK Chat success for buffered and streaming paths; preserve callback/provider/cancellation errors and wrap unexpected EOF. Partial answer/tool frames must not settle successfully or trigger unknown-result paid replay.",
+      "dependency_review": "Same Ollama SDK v0.23.2 local/upstream, no dependency upgrade or SQL migration. Add a local typed VLM truncation error without removing enterprise remote OCR guards. Final buffered done_reason successor is treated as part of the final chain, not an extra reviewed commit outside this batch.",
+      "risk": "No local Ollama server or paid VLM calls started. Existing adapter direct channel sends are not a cancellation-safe redesign. Repeated batch frames/numeric native IDs require adaptation. Preserve unknown-call review and no speculative automatic retry; live OCR/model/agent acceptance NOT_RUN.",
+      "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation_evidence": []
+    },
+    "7ee3db86356225bf30bd2e2e0890921957790bfa": {
+      "decision": "MERGE",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/agent/act.go": "4d3ef0c1b529ac2a581fd8c24ea17347a5f31e27",
+        "internal/agent/think.go": "e7a5ad109911cb2f3f4fe3ae7977c73ec80dc18c",
+        "internal/models/utils/ollama/availability_race_test.go": null,
+        "internal/models/utils/ollama/ollama.go": "f0dba310347ac07527a658891360fd699fea55c2"
+      },
+      "upstream_final_blobs": {
+        "internal/models/utils/ollama/availability_race_test.go": "e3e87441ee1df6733a1ac29f81fe3a9310298b08",
+        "internal/models/utils/ollama/ollama.go": "44b23730c54bb7a0160b1ce83810df79774696d5"
+      },
+      "reviewed_upstream_paths": [
+        "internal/models/utils/ollama/availability_race_test.go",
+        "internal/models/utils/ollama/ollama.go"
+      ],
+      "evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "source_group": "ollama_and_vlm_integrity",
+      "source_evidence_document": "evidence/semantic-batch03-source-review.json",
+      "difference": "MERGE replace the two unsynchronized isAvailable reads with existing mutex-protected IsAvailable; StartService already locks writes. Immutable isOptional remains unchanged. Race fixture alternates eight concurrent model-check/pull actors.",
+      "dependency_review": "Same Ollama SDK v0.23.2 local/upstream, no dependency upgrade or SQL migration. Add a local typed VLM truncation error without removing enterprise remote OCR guards. Final buffered done_reason successor is treated as part of the final chain, not an extra reviewed commit outside this batch.",
+      "risk": "No local Ollama server or paid VLM calls started. Existing adapter direct channel sends are not a cancellation-safe redesign. Repeated batch frames/numeric native IDs require adaptation. Preserve unknown-call review and no speculative automatic retry; live OCR/model/agent acceptance NOT_RUN.",
+      "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation_evidence": []
+    },
+    "2e369ec4d4b8e988a5a8ed37052a27a46b16592f": {
+      "decision": "MERGE",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/agent/act.go": "4d3ef0c1b529ac2a581fd8c24ea17347a5f31e27",
+        "internal/agent/think.go": "e7a5ad109911cb2f3f4fe3ae7977c73ec80dc18c",
+        "internal/models/vlm/remote_api.go": "dff8356d0f2fde950f049d1d5030cecec68cde2f",
+        "internal/models/vlm/remote_api_temperature_test.go": null
+      },
+      "upstream_final_blobs": {
+        "internal/models/vlm/remote_api.go": "3eb83f47254101d51ea094bb95c74ce2f4278ba2",
+        "internal/models/vlm/remote_api_temperature_test.go": "5a7826f0d0b40db4ceb711ae0ebb93e36a917d63"
+      },
+      "reviewed_upstream_paths": [
+        "internal/models/vlm/remote_api.go",
+        "internal/models/vlm/remote_api_temperature_test.go"
+      ],
+      "evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "source_group": "ollama_and_vlm_integrity",
+      "source_evidence_document": "evidence/semantic-batch03-source-review.json",
+      "difference": "MERGE selected defaultTemp untyped literal 0.1; current float64(float32(0.1)) emits 0.10000000149011612. Preserve local scoped extraction, structured schema, retry budget/deadline and caller overrides. No whole-file upstream replacement.",
+      "dependency_review": "Same Ollama SDK v0.23.2 local/upstream, no dependency upgrade or SQL migration. Add a local typed VLM truncation error without removing enterprise remote OCR guards. Final buffered done_reason successor is treated as part of the final chain, not an extra reviewed commit outside this batch.",
+      "risk": "No local Ollama server or paid VLM calls started. Existing adapter direct channel sends are not a cancellation-safe redesign. Repeated batch frames/numeric native IDs require adaptation. Preserve unknown-call review and no speculative automatic retry; live OCR/model/agent acceptance NOT_RUN.",
+      "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation_evidence": []
+    },
+    "5be3f08639827c8cee589f568c237b1b5496c7a3": {
+      "decision": "ADAPT",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/agent/act.go": "4d3ef0c1b529ac2a581fd8c24ea17347a5f31e27",
+        "internal/agent/think.go": "e7a5ad109911cb2f3f4fe3ae7977c73ec80dc18c",
+        "internal/models/chat/ollama.go": "7597863e8606fe800dec38203d15564ddc36508b",
+        "internal/models/chat/ollama_tool_frames_test.go": null
+      },
+      "upstream_final_blobs": {
+        "internal/models/chat/ollama.go": "4ce992e056d925df80fcdea7c67cc91e3cc7217e",
+        "internal/models/chat/ollama_tool_frames_test.go": "da41b3378dddbc823da1702ba82f7d1f9af576ae"
+      },
+      "reviewed_upstream_paths": [
+        "internal/models/chat/ollama.go",
+        "internal/models/chat/ollama_tool_frames_test.go"
+      ],
+      "evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "source_group": "ollama_and_vlm_integrity",
+      "source_evidence_document": "evidence/semantic-batch03-source-review.json",
+      "difference": "ADAPT accumulate complete Ollama tool batches in arrival order and emit full final snapshot for Agent last-nonempty behavior; keep physical admission/cancellation ownership. Final upstream appends frames without deduplication, so repeated snapshots and absent native IDs still need explicit contract tests.",
+      "dependency_review": "Same Ollama SDK v0.23.2 local/upstream, no dependency upgrade or SQL migration. Add a local typed VLM truncation error without removing enterprise remote OCR guards. Final buffered done_reason successor is treated as part of the final chain, not an extra reviewed commit outside this batch.",
+      "risk": "No local Ollama server or paid VLM calls started. Existing adapter direct channel sends are not a cancellation-safe redesign. Repeated batch frames/numeric native IDs require adaptation. Preserve unknown-call review and no speculative automatic retry; live OCR/model/agent acceptance NOT_RUN.",
+      "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation_evidence": []
+    },
+    "11da4aa71fc8ac1e8b0a0a5d2a8632e10d4c4894": {
+      "decision": "ADAPT",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/agent/act.go": "4d3ef0c1b529ac2a581fd8c24ea17347a5f31e27",
+        "internal/agent/think.go": "e7a5ad109911cb2f3f4fe3ae7977c73ec80dc18c",
+        "internal/models/chat/ollama.go": "7597863e8606fe800dec38203d15564ddc36508b",
+        "internal/models/chat/ollama_native_id_test.go": null
+      },
+      "upstream_final_blobs": {
+        "internal/models/chat/ollama.go": "4ce992e056d925df80fcdea7c67cc91e3cc7217e",
+        "internal/models/chat/ollama_native_id_test.go": "3b7287abbec963cc711cdb06be23438083d3416d"
+      },
+      "reviewed_upstream_paths": [
+        "internal/models/chat/ollama.go",
+        "internal/models/chat/ollama_native_id_test.go"
+      ],
+      "evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "source_group": "ollama_and_vlm_integrity",
+      "source_evidence_document": "evidence/semantic-batch03-source-review.json",
+      "difference": "ADAPT preserve native ID on assistant calls and tool replies, prefer wire ID over index, retain legacy numeric-index compatibility. Matching SDK v0.23.2 already has fields. Upstream treats any numeric ID as legacy; purely numeric native IDs remain ambiguous and require deliberate compatibility policy, not silent identity loss.",
+      "dependency_review": "Same Ollama SDK v0.23.2 local/upstream, no dependency upgrade or SQL migration. Add a local typed VLM truncation error without removing enterprise remote OCR guards. Final buffered done_reason successor is treated as part of the final chain, not an extra reviewed commit outside this batch.",
+      "risk": "No local Ollama server or paid VLM calls started. Existing adapter direct channel sends are not a cancellation-safe redesign. Repeated batch frames/numeric native IDs require adaptation. Preserve unknown-call review and no speculative automatic retry; live OCR/model/agent acceptance NOT_RUN.",
+      "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation_evidence": []
+    },
+    "93ec8dad0ec2ce92126a3445d10cff5b595dc63b": {
+      "decision": "ADAPT",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/agent/act.go": "4d3ef0c1b529ac2a581fd8c24ea17347a5f31e27",
+        "internal/agent/think.go": "e7a5ad109911cb2f3f4fe3ae7977c73ec80dc18c",
+        "internal/models/api/openaicompletions/client.go": "ee789cfd5c4dc1da9de43a24ee9fe4f858a55d9f",
+        "internal/models/api/openaicompletions/stream_tool_index_test.go": null
+      },
+      "upstream_final_blobs": {
+        "internal/models/api/openaicompletions/client.go": "b7c23f327905b861ce9efc89eb396f8d86803927",
+        "internal/models/api/openaicompletions/stream_tool_index_test.go": "449105f502928e657b7d48482fb178e05c8e7a6d"
+      },
+      "reviewed_upstream_paths": [
+        "internal/models/api/openaicompletions/client.go",
+        "internal/models/api/openaicompletions/stream_tool_index_test.go"
+      ],
+      "evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "source_group": "completions_stream_and_dsml",
+      "source_evidence_document": "evidence/semantic-batch03-source-review.json",
+      "difference": "ADAPT stable missing-index call allocation across chunks: new ID begins a new call; omitted/repeated last ID continues; explicit indices advance allocator. Current per-chunk positional fallback merges parallel calls. Final helper remembers only lastID, so interleaved A,B,A without explicit index is not resolved by this patch; add per-ID reconciliation before claiming arbitrary parallel compatibility.",
+      "dependency_review": "Reuse existing shared SSE/StreamAssembler and tool dispatch validation. DSML three commits are one final behavior chain; no added tool protocols or database migrations. Do not import unrelated response-body caps or runtime-notice plumbing without separate review.",
+      "risk": "Final DSML keeps additional prefix/held buffers without an overall stream capture cap; packet cap is insufficient. Random recovered call IDs are not restart idempotency. Do not convert arbitrary business examples into actions or retry unknown physical calls. Source-only review, new provider fixtures/live business NOT_RUN.",
+      "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation_evidence": []
+    },
+    "fb14a9be5731c1f6736204f257ca6810c6fd621b": {
+      "decision": "MERGE",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/agent/act.go": "4d3ef0c1b529ac2a581fd8c24ea17347a5f31e27",
+        "internal/agent/think.go": "e7a5ad109911cb2f3f4fe3ae7977c73ec80dc18c",
+        "internal/models/api/openaicompletions/client.go": "ee789cfd5c4dc1da9de43a24ee9fe4f858a55d9f",
+        "internal/models/api/openaicompletions/content_parts_test.go": null
+      },
+      "upstream_final_blobs": {
+        "internal/models/api/openaicompletions/client.go": "b7c23f327905b861ce9efc89eb396f8d86803927",
+        "internal/models/api/openaicompletions/content_parts_test.go": "73b575b68154a0b0f61b2e977c20df434d5ad46d"
+      },
+      "reviewed_upstream_paths": [
+        "internal/models/api/openaicompletions/client.go",
+        "internal/models/api/openaicompletions/content_parts_test.go"
+      ],
+      "evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "source_group": "completions_stream_and_dsml",
+      "source_evidence_document": "evidence/semantic-batch03-source-review.json",
+      "difference": "MERGE decode string/null/list message content, concatenate text parts and separate nested thinking parts, preserve explicit reasoning-field precedence; ignore nontext references/images. Buffered and streamed cases covered. Malformed nested thinking is quietly empty in final helper; not universal multimodal output support.",
+      "dependency_review": "Reuse existing shared SSE/StreamAssembler and tool dispatch validation. DSML three commits are one final behavior chain; no added tool protocols or database migrations. Do not import unrelated response-body caps or runtime-notice plumbing without separate review.",
+      "risk": "Final DSML keeps additional prefix/held buffers without an overall stream capture cap; packet cap is insufficient. Random recovered call IDs are not restart idempotency. Do not convert arbitrary business examples into actions or retry unknown physical calls. Source-only review, new provider fixtures/live business NOT_RUN.",
+      "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation_evidence": []
+    },
+    "c8c8406079154e3f88c775b94a2113a4c7825163": {
+      "decision": "ADAPT",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/agent/act.go": "4d3ef0c1b529ac2a581fd8c24ea17347a5f31e27",
+        "internal/agent/think.go": "e7a5ad109911cb2f3f4fe3ae7977c73ec80dc18c",
+        "internal/models/api/openaicompletions/client.go": "ee789cfd5c4dc1da9de43a24ee9fe4f858a55d9f",
+        "internal/models/api/openaicompletions/dsml.go": null,
+        "internal/models/api/openaicompletions/dsml_test.go": null
+      },
+      "upstream_final_blobs": {
+        "internal/models/api/openaicompletions/client.go": "b7c23f327905b861ce9efc89eb396f8d86803927",
+        "internal/models/api/openaicompletions/dsml.go": "774bdc054d89c36ed7c824468b28e2e27b5567da",
+        "internal/models/api/openaicompletions/dsml_test.go": "88d46ee9fd1e54a686bccafd4ff9f6476b6cb4c5"
+      },
+      "reviewed_upstream_paths": [
+        "internal/models/api/openaicompletions/client.go",
+        "internal/models/api/openaicompletions/dsml.go",
+        "internal/models/api/openaicompletions/dsml_test.go"
+      ],
+      "evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "source_group": "completions_stream_and_dsml",
+      "source_evidence_document": "evidence/semantic-batch03-source-review.json",
+      "difference": "ADAPT DSML text-to-tool recovery only as the complete validated final chain with bb73a15241bc and 5504b9bf1b8d. Initial permissive parsing must not be ported independently. Existing declared tools/permissions remain authoritative; recovered text is never authorization.",
+      "dependency_review": "Reuse existing shared SSE/StreamAssembler and tool dispatch validation. DSML three commits are one final behavior chain; no added tool protocols or database migrations. Do not import unrelated response-body caps or runtime-notice plumbing without separate review.",
+      "risk": "Final DSML keeps additional prefix/held buffers without an overall stream capture cap; packet cap is insufficient. Random recovered call IDs are not restart idempotency. Do not convert arbitrary business examples into actions or retry unknown physical calls. Source-only review, new provider fixtures/live business NOT_RUN.",
+      "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation_evidence": []
+    },
+    "bb73a15241bcc2a5f3cba75b8a223a6d20ece573": {
+      "decision": "ADAPT",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/agent/act.go": "4d3ef0c1b529ac2a581fd8c24ea17347a5f31e27",
+        "internal/agent/think.go": "e7a5ad109911cb2f3f4fe3ae7977c73ec80dc18c",
+        "internal/models/api/openaicompletions/client.go": "ee789cfd5c4dc1da9de43a24ee9fe4f858a55d9f",
+        "internal/models/api/openaicompletions/dsml.go": null,
+        "internal/models/api/openaicompletions/dsml_recovery_test.go": null,
+        "internal/models/api/openaicompletions/dsml_test.go": null
+      },
+      "upstream_final_blobs": {
+        "internal/models/api/openaicompletions/client.go": "b7c23f327905b861ce9efc89eb396f8d86803927",
+        "internal/models/api/openaicompletions/dsml.go": "774bdc054d89c36ed7c824468b28e2e27b5567da",
+        "internal/models/api/openaicompletions/dsml_recovery_test.go": "422d20dd9dd506b64656b1427029d06e358ba231",
+        "internal/models/api/openaicompletions/dsml_test.go": "88d46ee9fd1e54a686bccafd4ff9f6476b6cb4c5"
+      },
+      "reviewed_upstream_paths": [
+        "internal/models/api/openaicompletions/client.go",
+        "internal/models/api/openaicompletions/dsml.go",
+        "internal/models/api/openaicompletions/dsml_recovery_test.go",
+        "internal/models/api/openaicompletions/dsml_test.go"
+      ],
+      "evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "source_group": "completions_stream_and_dsml",
+      "source_evidence_document": "evidence/semantic-batch03-source-review.json",
+      "difference": "ADAPT final all-or-nothing trailing envelope parse, own-line/fence/indent guards, declared tool and ToolChoice/ParallelToolCalls checks, duplicate/malformed argument refusal, exact JSON numbers via RawMessage, native-call precedence and finish-reason gate. Needs enterprise opt-in/provider applicability, bounded capture and normal tool-schema validation; a prose example without markup guards remains ambiguous.",
+      "dependency_review": "Reuse existing shared SSE/StreamAssembler and tool dispatch validation. DSML three commits are one final behavior chain; no added tool protocols or database migrations. Do not import unrelated response-body caps or runtime-notice plumbing without separate review.",
+      "risk": "Final DSML keeps additional prefix/held buffers without an overall stream capture cap; packet cap is insufficient. Random recovered call IDs are not restart idempotency. Do not convert arbitrary business examples into actions or retry unknown physical calls. Source-only review, new provider fixtures/live business NOT_RUN.",
+      "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation_evidence": []
+    },
+    "5504b9bf1b8db6a7a63857926d7ff50939d5332c": {
+      "decision": "ADAPT",
+      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/agent/act.go": "4d3ef0c1b529ac2a581fd8c24ea17347a5f31e27",
+        "internal/agent/think.go": "e7a5ad109911cb2f3f4fe3ae7977c73ec80dc18c",
+        "internal/models/api/openaicompletions/dsml.go": null,
+        "internal/models/api/openaicompletions/dsml_test.go": null
+      },
+      "upstream_final_blobs": {
+        "internal/models/api/openaicompletions/dsml.go": "774bdc054d89c36ed7c824468b28e2e27b5567da",
+        "internal/models/api/openaicompletions/dsml_test.go": "88d46ee9fd1e54a686bccafd4ff9f6476b6cb4c5"
+      },
+      "reviewed_upstream_paths": [
+        "internal/models/api/openaicompletions/dsml.go",
+        "internal/models/api/openaicompletions/dsml_test.go"
+      ],
+      "evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "source_group": "completions_stream_and_dsml",
+      "source_evidence_document": "evidence/semantic-batch03-source-review.json",
+      "difference": "ADAPT final single/double ASCII/full-width bars and calls/function_calls envelope variants as same DSML recovery chain. Parameters remain nested as emitted; do not unwrap arguments or lose large integers. Retain raw content on incomplete/filtered/malformed output.",
+      "dependency_review": "Reuse existing shared SSE/StreamAssembler and tool dispatch validation. DSML three commits are one final behavior chain; no added tool protocols or database migrations. Do not import unrelated response-body caps or runtime-notice plumbing without separate review.",
+      "risk": "Final DSML keeps additional prefix/held buffers without an overall stream capture cap; packet cap is insufficient. Random recovered call IDs are not restart idempotency. Do not convert arbitrary business examples into actions or retry unknown physical calls. Source-only review, new provider fixtures/live business NOT_RUN.",
+      "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation_evidence": []
     }
   }
 }
