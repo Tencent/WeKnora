@@ -10,6 +10,9 @@ const (
 	BackupTriggerManual    = "manual"
 	BackupTriggerScheduled = "scheduled"
 	BackupTriggerRestore   = "restore"
+	// BackupTriggerPreRelease marks a dump created by the host release-agent
+	// during a deploy and archived into MinIO by the platform.
+	BackupTriggerPreRelease = "pre_release"
 
 	BackupStatusRunning = "running"
 	BackupStatusSuccess = "success"
@@ -112,6 +115,17 @@ type DatabaseBackupsResponse struct {
 	LastBackup     *AgentBackupResult   `json:"last_backup,omitempty"`
 	LastRestore    *AgentRestoreResult  `json:"last_restore,omitempty"`
 	Storage        BackupStorageInfo    `json:"storage"`
+}
+
+// BackupAdoptResult reports whether a host-side dump had to be archived.
+// Required is false when the configured target is local: the agent then keeps
+// its copy and the deploy continues.
+type BackupAdoptResult struct {
+	Required  bool   `json:"required"`
+	Adopted   bool   `json:"adopted"`
+	Storage   string `json:"storage"`
+	SizeBytes int64  `json:"size_bytes,omitempty"`
+	Message   string `json:"message,omitempty"`
 }
 
 // BackupConfig is the resolved schedule configuration (system_settings keys

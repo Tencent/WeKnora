@@ -1489,6 +1489,27 @@ export function restoreDatabaseBackup(name: string): Promise<{ started: boolean 
   ) as unknown as Promise<{ started: boolean }>
 }
 
+export interface DatabaseBackupAdoptResult {
+  required: boolean
+  adopted: boolean
+  storage: string
+  size_bytes?: number
+  message?: string
+}
+
+/**
+ * Archives a dump that still lives on the host into MinIO. Dumps of several
+ * hundred MB are downloaded and re-uploaded, so the timeout must cover the
+ * transfer, not just the request round trip.
+ */
+export function archiveDatabaseBackup(name: string): Promise<DatabaseBackupAdoptResult> {
+  return post(
+    `/api/v1/system/admin/database/backups/archive?name=${encodeURIComponent(name)}`,
+    undefined,
+    { timeout: 30 * 60 * 1000 },
+  ) as unknown as Promise<DatabaseBackupAdoptResult>
+}
+
 export function getConfigSkillGuidance(configId: string, skillId: string) {
   return get(`/api/v1/sandbox-configs/${configId}/skills/${skillId}/guidance`) as unknown as Promise<{ data: SkillInstallGuidanceState }>
 }

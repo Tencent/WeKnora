@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { MessagePlugin } from 'tdesign-vue-next'
 
 import {
+  archiveDatabaseBackup,
   createDatabaseBackup,
   deleteDatabaseBackup,
   getDatabaseBackups,
@@ -56,6 +57,7 @@ const overviewError = ref('')
 const startingBackup = ref(false)
 const deletingName = ref('')
 const restoringName = ref('')
+const archivingName = ref('')
 
 const restoreDialogVisible = ref(false)
 const restoreTarget = ref<DatabaseBackupFile | null>(null)
@@ -136,6 +138,8 @@ function triggerLabel(value?: string): string {
       return t('system.databaseBackup.trigger.restore')
     case 'manual':
       return t('system.databaseBackup.trigger.manual')
+    case 'pre_release':
+      return t('system.databaseBackup.trigger.preRelease')
     default:
       return value || t('system.databaseBackup.trigger.unknown')
   }
@@ -172,6 +176,28 @@ function fileTrigger(f: DatabaseBackupFile): string {
   if (f.name.includes('-pre-')) return t('system.databaseBackup.trigger.preRelease')
   return t('system.databaseBackup.trigger.unknown')
 }
+
+/**
+ * 发布前备份由宿主 release-agent 在发布流程里生成，平台只负责归档和展示。
+ * 这里从文件列表里筛出这一类，供下方面板汇总；列表本身仍统一展示。
+ */
+const preReleaseFiles = computed(() => files.value.filter((f) => f.name.includes('-pre-')))
+const latestPreRelease = computed<DatabaseBackupFile | null>(() => preReleaseFiles.value[0] ?? null)
+const preReleaseHostOnly = computed(
+  () => cfg.target === 'minio' && latestPreRelease.value?.storage !== 'minio',
+)
+
+const preReleaseStorageLabel = computed(() => {
+  if (cfg.target !== 'minio') return t('system.databaseBackup.config.targetLocal')
+  const bucket = storageInfo.value?.bucket
+  return bucket ? `MinIO · ${bucket}` : 'MinIO'
+})
+
+const preReleaseStorageHint = computed(() => (
+  cfg.target === 'minio'
+    ? t('system.databaseBackup.preRelease.storageHintMinio')
+    : t('system.databaseBackup.preRelease.storageHintLocal')
+))
 
 const latestScheduledSuccess = computed<DatabaseBackupRun | null>(() => {
   const list = runs.value
@@ -323,6 +349,20 @@ async function removeFile(name: string) {
     MessagePlugin.error(errMessage(err, t('system.databaseBackup.message.deleteFailed')))
   } finally {
     deletingName.value = ''
+  }
+}
+
+async function archiveFile(name: string) {
+  archivingName.value = name
+  try {
+    const res = await archiveDatabaseBackup(name)
+    if (res.adopted) MessagePlugin.success(t('system.databaseBackup.message.archived'))
+    else MessagePlugin.info(res.message || t('system.databaseBackup.message.archiveSkipped'))
+    await loadOverview(true)
+  } catch (err) {
+    MessagePlugin.error(errMessage(err, t('system.databaseBackup.message.archiveFailed')))
+  } finally {
+    archivingName.value = ''
   }
 }
 
@@ -568,6 +608,74 @@ watch(() => props.active, (active) => {
 
     <div class="database-backup__card">
       <div class="database-backup__card-head">
+        <h3>{{ t('system.databaseBackup.preRelease.title') }}</h3>
+        <t-tag size="small" variant="light" theme="warning">
+          {{ t('system.databaseBackup.preRelease.badge') }}
+        </t-tag>
+      </div>
+
+      <div class="database-backup__form">
+        <div class="database-backup__row">
+          <div class="database-backup__label">
+            <span>{{ t('system.databaseBackup.preRelease.trigger') }}</span>
+            <p class="database-backup__hint">{{ t('system.databaseBackup.preRelease.triggerHint') }}</p>
+          </div>
+          <span class="database-backup__next">{{ t('system.databaseBackup.preRelease.triggerValue') }}</span>
+        </div>
+
+        <div class="database-backup__row">
+          <div class="database-backup__label">
+            <span>{{ t('system.databaseBackup.preRelease.storage') }}</span>
+            <p class="database-backup__hint">{{ preReleaseStorageHint }}</p>
+          </div>
+          <span class="database-backup__next">{{ preReleaseStorageLabel }}</span>
+        </div>
+
+        <div class="database-backup__row">
+          <div class="database-backup__label">
+            <span>{{ t('system.databaseBackup.preRelease.naming') }}</span>
+            <p class="database-backup__hint">{{ t('system.databaseBackup.preRelease.namingHint') }}</p>
+          </div>
+          <code class="database-backup__mono">weknora-pre-&lt;sha7&gt;-&lt;yyyyMMdd-HHmmss&gt;.dump</code>
+        </div>
+
+        <div class="database-backup__row">
+          <div class="database-backup__label">
+            <span>{{ t('system.databaseBackup.preRelease.retention') }}</span>
+            <p class="database-backup__hint">{{ t('system.databaseBackup.preRelease.retentionHint') }}</p>
+          </div>
+          <span class="database-backup__next">{{ cfg.max_keep }}</span>
+        </div>
+
+        <div class="database-backup__row database-backup__row--meta">
+          <div class="database-backup__label">
+            <span>{{ t('system.databaseBackup.preRelease.latest') }}</span>
+            <p v-if="preReleaseHostOnly" class="database-backup__hint database-backup__hint--warn">
+              {{ t('system.databaseBackup.preRelease.hostOnly') }}
+            </p>
+          </div>
+          <div v-if="latestPreRelease" class="database-backup__pre-latest">
+            <span class="database-backup__mono">{{ latestPreRelease.name }}</span>
+            <span class="database-backup__next">
+              {{ formatBytes(latestPreRelease.size_bytes) }} · {{ formatTime(latestPreRelease.created_at) }}
+            </span>
+            <t-tag
+              size="small"
+              variant="light"
+              :theme="latestPreRelease.storage === 'minio' ? 'primary' : 'default'"
+            >
+              {{ latestPreRelease.storage === 'minio' ? 'MinIO' : t('system.databaseBackup.config.targetLocal') }}
+            </t-tag>
+          </div>
+          <span v-else class="database-backup__next">
+            {{ t('system.databaseBackup.preRelease.latestEmpty') }}
+          </span>
+        </div>
+      </div>
+    </div>
+
+    <div class="database-backup__card">
+      <div class="database-backup__card-head">
         <h3>{{ t('system.databaseBackup.files.title') }}</h3>
         <span class="database-backup__count">{{ files.length }}</span>
       </div>
@@ -605,6 +713,17 @@ watch(() => props.active, (active) => {
               </t-tag>
             </td>
             <td class="database-backup__ops">
+              <t-button
+                v-if="cfg.target === 'minio' && f.storage !== 'minio'"
+                size="small"
+                theme="primary"
+                variant="text"
+                :loading="archivingName === f.name"
+                :disabled="busy || Boolean(restoringName)"
+                @click="archiveFile(f.name)"
+              >
+                {{ t('system.databaseBackup.files.archive') }}
+              </t-button>
               <t-button
                 size="small"
                 theme="danger"
@@ -772,6 +891,18 @@ watch(() => props.active, (active) => {
   line-height: 1.5;
   color: var(--td-text-color-secondary);
   max-width: 620px;
+}
+
+.database-backup__hint--warn {
+  color: var(--td-warning-color);
+}
+
+.database-backup__pre-latest {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  text-align: right;
 }
 
 .database-backup__next {

@@ -120,7 +120,7 @@ export default {
         intervalHint: '取值 1-8760 小時。手動備份不會重設此間隔。',
         intervalInvalid: '間隔必須介於 1-8760 小時。',
         maxKeep: '最大保留份數',
-        maxKeepHint: '每次備份成功後自動刪除最舊的檔案；發佈流程產生的 pre-<sha7> 備份同樣計入份數。',
+        maxKeepHint: '每次備份成功後自動刪除最舊的檔案；發佈前備份（weknora-pre-<sha7>-<時間>.dump）同樣計入份數。',
         maxKeepInvalid: '保留份數必須介於 1-365。',
         target: '儲存位置',
         targetHint: 'local = 主機 release-agent 的 backup_dir；minio = 上傳到物件儲存後刪除主機副本。回滾時 MinIO 物件會先取回主機再執行。',
@@ -147,7 +147,8 @@ export default {
         restore: '回滾',
         delete: '刪除',
         deleteConfirm: '確認刪除這個備份檔？刪除後無法復原。',
-        storage: '儲存'
+        storage: '儲存',
+        archive: '歸檔到 MinIO'
       },
       runs: {
         title: '任務記錄',
@@ -163,6 +164,23 @@ export default {
         restore: '回滾',
         unknown: '未知',
         preRelease: '發佈前自動備份'
+      },
+      preRelease: {
+        title: '發佈前自動備份',
+        badge: '由發佈流程觸發',
+        trigger: '觸發方式',
+        triggerValue: '每次發佈到生產',
+        triggerHint: '在改寫映像與重建容器之前自動執行 pg_dump；備份失敗會中止發佈，不會改動容器。',
+        storage: '儲存位置',
+        storageHintLocal: '跟隨上方「儲存位置」：目前為本機，備份只落在宿主 release-agent 的 backup_dir。',
+        storageHintMinio: '跟隨上方「儲存位置」：備份產生後立即歸檔到 MinIO，成功後刪除宿主副本；歸檔失敗會保留宿主副本並繼續發佈。',
+        hostOnly: '最近一次備份仍在主機（未歸檔或歸檔失敗），回滾會直接使用本機檔案。',
+        naming: '檔案命名',
+        namingHint: '帶版本與時間戳，同一天多次發佈不會互相覆蓋。',
+        retention: '保留份數',
+        retentionHint: '與定時備份共用上方「最大保留份數」，超過後依時間淘汰最舊檔案。',
+        latest: '最近一次發佈前備份',
+        latestEmpty: '尚無發佈前備份。下一次發佈到生產時自動產生。'
       },
       status: {
         success: '成功',
@@ -189,6 +207,9 @@ export default {
         backupFailed: '啟動備份失敗',
         deleted: '備份已刪除',
         deleteFailed: '刪除備份失敗',
+        archived: '已歸檔到 MinIO',
+        archiveSkipped: '目前儲存位置為本機，未歸檔',
+        archiveFailed: '歸檔到 MinIO 失敗',
         restoreStarted: '回滾已開始，正在等待服務恢復……',
         restoreDone: '回滾完成',
         restoreFailed: '回滾失敗',

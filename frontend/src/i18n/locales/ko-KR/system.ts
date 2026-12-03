@@ -120,7 +120,7 @@ export default {
         intervalHint: '1~8760시간. 수동 백업은 간격을 초기화하지 않습니다.',
         intervalInvalid: '간격은 1~8760시간 사이여야 합니다.',
         maxKeep: '최대 보관 수',
-        maxKeepHint: '백업 성공 시 가장 오래된 파일을 삭제합니다. 릴리스 전 pre-<sha7> 백업도 이 수에 포함됩니다.',
+        maxKeepHint: '백업 성공 시 가장 오래된 파일을 삭제합니다. 릴리스 전 백업(weknora-pre-<sha7>-<타임스탬프>.dump)도 이 수에 포함됩니다.',
         maxKeepInvalid: '보관 수는 1~365 사이여야 합니다.',
         target: '저장 위치',
         targetHint: 'local = 호스트 release-agent의 backup_dir, minio = 오브젝트 스토리지에 업로드한 뒤 호스트 사본을 삭제합니다. 복원 시 MinIO 객체를 호스트로 다시 가져와 실행합니다.',
@@ -147,7 +147,8 @@ export default {
         restore: '복원',
         delete: '삭제',
         deleteConfirm: '이 백업 파일을 삭제할까요? 되돌릴 수 없습니다.',
-        storage: '저장소'
+        storage: '저장소',
+        archive: 'MinIO로 보관'
       },
       runs: {
         title: '작업 기록',
@@ -163,6 +164,23 @@ export default {
         restore: '복원',
         unknown: '알 수 없음',
         preRelease: '릴리스 전 자동 백업'
+      },
+      preRelease: {
+        title: '릴리스 전 자동 백업',
+        badge: '릴리스 플로우가 실행',
+        trigger: '트리거',
+        triggerValue: '프로덕션 배포마다',
+        triggerHint: '이미지 교체와 컨테이너 재생성 전에 pg_dump를 자동 실행합니다. 백업 실패 시 컨테이너를 건드리지 않고 배포를 중단합니다.',
+        storage: '저장 위치',
+        storageHintLocal: '위 「저장 위치」를 따릅니다. 현재 로컬이므로 백업은 호스트 release-agent의 backup_dir에만 저장됩니다.',
+        storageHintMinio: '위 「저장 위치」를 따릅니다. 생성 직후 MinIO로 보관하고 성공하면 호스트 사본을 삭제합니다. 보관 실패 시 호스트 사본을 유지하고 배포를 계속합니다.',
+        hostOnly: '최근 백업이 아직 호스트에 있습니다(미보관 또는 보관 실패). 복원은 로컬 파일을 사용합니다.',
+        naming: '파일 이름',
+        namingHint: '릴리스 SHA와 타임스탬프가 포함되어 같은 날 여러 번 배포해도 덮어쓰지 않습니다.',
+        retention: '보관 수',
+        retentionHint: '위 「최대 보관 수」를 정기 백업과 공유하며, 오래된 파일부터 정리됩니다.',
+        latest: '최근 릴리스 전 백업',
+        latestEmpty: '릴리스 전 백업이 없습니다. 다음 프로덕션 배포 시 자동 생성됩니다.'
       },
       status: {
         success: '성공',
@@ -189,6 +207,9 @@ export default {
         backupFailed: '백업 시작에 실패했습니다',
         deleted: '백업을 삭제했습니다',
         deleteFailed: '백업 삭제에 실패했습니다',
+        archived: 'MinIO로 보관했습니다',
+        archiveSkipped: '저장 위치가 로컬이라 보관하지 않았습니다',
+        archiveFailed: 'MinIO 보관에 실패했습니다',
         restoreStarted: '복원을 시작했습니다. 서비스 복귀를 기다리는 중입니다.',
         restoreDone: '복원이 완료되었습니다',
         restoreFailed: '복원에 실패했습니다',

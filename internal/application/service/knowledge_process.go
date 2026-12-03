@@ -1279,7 +1279,13 @@ func validateSummaryOutput(response *types.ChatResponse) (string, error) {
 	}
 	content := strings.TrimSpace(tools.StripThinkBlocks(response.Content))
 	if content == "" {
-		return "", errEmptySummaryOutput
+		// 带上完成原因与 token 用量：空 content 既可能是模型把预算花在
+		// 思考上（finish_reason=length、completion_tokens 顶满），也可能是
+		// 网关返回 200 假成功（usage 为 0）。缺了这两个量，任务中心只能
+		// 看到"空输出"，根因无法区分。
+		return "", fmt.Errorf("%w (finish_reason=%q, completion_tokens=%d, reasoning_len=%d)",
+			errEmptySummaryOutput, response.FinishReason,
+			response.Usage.CompletionTokens, len([]rune(response.ReasoningContent)))
 	}
 	return content, nil
 }

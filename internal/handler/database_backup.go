@@ -1,7 +1,9 @@
 package handler
 
 import (
+	"crypto/subtle"
 	"net/http"
+	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -117,4 +119,51 @@ func (h *SystemHandler) RestoreDatabaseBackup(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusAccepted, gin.H{"started": true, "run": run})
+}
+
+// AdoptDatabaseBackup archives a dump that the release-agent created outside
+// the platform (the pre-release dump taken before swapping images).
+// This route is registered before the global Auth middleware and is
+// authenticated with the shared RELEASE_AGENT_TOKEN: the caller is the host
+// agent, not a user.
+// POST /api/v1/system/admin/database/backups/adopt?name=weknora-pre-xxx.dump
+func (h *SystemHandler) AdoptDatabaseBackup(c *gin.Context) {
+	token := strings.TrimSpace(os.Getenv("RELEASE_AGENT_TOKEN"))
+	if token == "" {
+		c.JSON(http.StatusServiceUnavailable,
+			gin.H{"error": "未配置 RELEASE_AGENT_TOKEN，无法接受 release-agent 回调"})
+		return
+	}
+	got := strings.TrimSpace(c.GetHeader("X-Release-Token"))
+	if subtle.ConstantTimeCompare([]byte(got), []byte(token)) != 1 {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+	h.archiveDatabaseBackup(c)
+}
+
+// ArchiveDatabaseBackup archives a host-side dump on behalf of a system admin,
+// e.g. a pre-release dump left behind when the agent could not reach the app
+// during a deploy.
+// POST /system/admin/database/backups/archive?name=xxx.dump
+func (h *SystemHandler) ArchiveDatabaseBackup(c *gin.Context) {
+	h.archiveDatabaseBackup(c)
+}
+
+func (h *SystemHandler) archiveDatabaseBackup(c *gin.Context) {
+	if h.databaseBackupUnavailable(c) {
+		return
+	}
+	name := strings.TrimSpace(c.Query("name"))
+	if name == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "缺少 name 参数"})
+		return
+	}
+	ctx := logger.CloneContext(c.Request.Context())
+	res, err := h.databaseBackupSvc.AdoptHostBackup(ctx, name)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, res)
 }

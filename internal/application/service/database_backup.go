@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -38,6 +39,11 @@ import (
 // backup/restore result.
 
 var errBackupBusy = errors.New("已有备份或回滚任务在执行，请稍后再试")
+
+// backupFilenameRe matches the names the agent is allowed to create. The
+// pre-release dump uses weknora-pre-<sha7>-<yyyyMMdd-HHmmss>.dump, so a dated
+// suffix stays compatible.
+var backupFilenameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*\.dump$`)
 
 const (
 	backupKeyEnabled       = "backup.enabled"
@@ -514,7 +520,102 @@ func (s *DatabaseBackupService) pruneRetention(ctx context.Context) {
 	}
 }
 
-// ---------- delete / restore ----------
+// ---------- delete / restore / archive ----------
+
+// AdoptHostBackup archives a dump created outside the platform, currently the
+// pre-release dump the release-agent writes before it swaps images. The agent
+// calls this synchronously while the app container is still running; when the
+// call fails it keeps the host copy and proceeds with the deploy, so a MinIO
+// outage never blocks a release and the runbook's local fallback still exists.
+func (s *DatabaseBackupService) AdoptHostBackup(
+	ctx context.Context,
+	name string,
+) (*types.BackupAdoptResult, error) {
+	name = strings.TrimSpace(name)
+	if !backupFilenameRe.MatchString(name) || strings.ContainsAny(name, `/\`) {
+		return nil, errors.New("备份文件名非法")
+	}
+	cfg := s.LoadConfig(ctx)
+	res := &types.BackupAdoptResult{Storage: cfg.Target}
+	if cfg.Target != types.BackupTargetMinIO {
+		res.Message = "存储位置为本地，宿主副本保留"
+		return res, nil
+	}
+	res.Required = true
+	store, err := s.minioStore(ctx, cfg)
+	if err != nil {
+		return nil, err
+	}
+
+	// A retry after a partially failed round must not download the dump twice.
+	if stat, statErr := store.client.StatObject(ctx, store.bucket, store.objectKey(name),
+		minio.StatObjectOptions{}); statErr == nil {
+		res.Adopted = true
+		res.SizeBytes = stat.Size
+		res.Message = "MinIO 已存在同名对象，删除宿主副本"
+		s.dropHostCopy(ctx, name)
+		s.recordPreReleaseRun(ctx, name, stat.Size, store)
+		return res, nil
+	}
+
+	resp, err := s.openAgentBackup(ctx, name)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	size := resp.ContentLength
+	if size <= 0 {
+		return nil, errors.New("无法确定备份文件大小")
+	}
+	if _, err := store.client.PutObject(ctx, store.bucket, store.objectKey(name),
+		resp.Body, size, minio.PutObjectOptions{ContentType: "application/octet-stream"}); err != nil {
+		return nil, fmt.Errorf("上传 MinIO 失败: %w", err)
+	}
+	s.dropHostCopy(ctx, name)
+	s.recordPreReleaseRun(ctx, name, size, store)
+	res.Adopted = true
+	res.SizeBytes = size
+	res.Message = "已归档到 MinIO"
+	return res, nil
+}
+
+// dropHostCopy removes the agent-side file after a verified upload. Failure is
+// not fatal: the leftover stays visible in the UI as a local file.
+func (s *DatabaseBackupService) dropHostCopy(ctx context.Context, name string) {
+	if err := s.callAgent(ctx, http.MethodDelete,
+		"/db/backups?name="+url.QueryEscape(name), nil, nil); err != nil {
+		logger.Warnf(ctx, "[database_backup] remove host copy %s failed: %v", name, err)
+	}
+}
+
+// recordPreReleaseRun keeps the pre-release dump visible in the task history.
+// The file itself is owned by the agent; this row only records the archive.
+func (s *DatabaseBackupService) recordPreReleaseRun(
+	ctx context.Context,
+	name string,
+	size int64,
+	store *minioStore,
+) {
+	if existing, err := s.repo.GetByFilename(ctx, name); err == nil && existing != nil {
+		return
+	}
+	now := time.Now()
+	run := &types.DatabaseBackupRun{
+		Filename:    name,
+		TriggerType: types.BackupTriggerPreRelease,
+		Status:      types.BackupStatusSuccess,
+		SizeBytes:   size,
+		CreatedBy:   "release-agent",
+		Storage:     types.BackupStorageMinIO,
+		ObjectKey:   store.objectKey(name),
+		Bucket:      store.bucket,
+		StartedAt:   now,
+		FinishedAt:  &now,
+	}
+	if err := s.repo.Create(ctx, run); err != nil {
+		logger.Warnf(ctx, "[database_backup] record pre-release run %s failed: %v", name, err)
+	}
+}
 
 func (s *DatabaseBackupService) DeleteBackup(ctx context.Context, name string) error {
 	name = strings.TrimSpace(name)

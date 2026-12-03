@@ -95,6 +95,8 @@ docker exec WeKnora-postgres pg_dump -U postgres -d WeKnora -Fc \
 
 判定：文件大小 > 0 且接近历史 dump 体积。
 
+> 发布面板的自动流程会用 `weknora-pre-<sha7>-<yyyyMMdd-HHmmss>.dump` 命名；当「数据库管理 → 存储位置」为 MinIO 时，dump 生成后会立即归档到 MinIO 并删除宿主副本，回滚走数据库管理页即可（手工执行本步骤时不受影响）。
+
 ```bash
 ls -lh F:/WorkBuddyProjects/docker/pg-dumps/ | tail -3
 ```

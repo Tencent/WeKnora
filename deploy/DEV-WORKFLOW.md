@@ -220,6 +220,18 @@ docker exec wktc-app /tmp/asynq-seed -redis wktc-redis:6379 -password devpass -m
 
 **默认路径（脚本已落地，Windows 侧 2026-11-30 已部署）**：基础设施跑 Windows 的独立开发栈 `deploy/devstack/docker-compose.windows.yml`（项目名 `weknora-dev`，容器前缀 `WeKnora-dev-*`，与生产 `weknora` 和 Mac `wktc` 完全隔离）。开发端口：PG **5434**、Redis **6380**、Neo4j **7476/7689**、MinIO **9000/9001**、Docreader **50051**；文件存储用 MinIO（Mac 与 Windows 看到同一份文件），不用 local 卷。
 
+**MinIO endpoint 是"消费者视角"，不是主机地址（2026-11-30 定版）**：导入生产库后，实际生效的是 `storage_backends` 里 `source='env'` 行的 `config.endpoint`（知识库与资源都绑定这些行的 UUID），`.env.local` 的 `MINIO_ENDPOINT` 只是兜底。Mac 用 `mac-portfwd.py` 把本机 `19000` 转发到 101 的 MinIO `9000`，因此 dev 库该字段存的是 `127.0.0.1:19000`，这个值只对 Mac 成立。
+
+- 新增第二个消费者（101 容器内的 app、另一台开发机）前，必须先把该行改成该消费者可达的地址（容器内 `weknora-dev-minio:9000`，其他机器 `172.20.19.101:9000`），否则该消费者的预览/下载全部 404，日志只会报 storage resolve 失败。
+- Mac 直连 `172.20.19.101:9000` 实测 timeout，不要为了"地址统一"把 DB 改回 LAN IP。
+- `check-remote-dev.sh` 目前硬编码 MinIO 端口 `9000`（校验 `MINIO_ENDPOINT` 以 `*:9000` 结尾、探测 `DEV_REMOTE_HOST:9000`），与 `127.0.0.1:19000` 不兼容；使用本地转发时需改为从 `MINIO_ENDPOINT` 解析 host:port 再探测。
+
+```sql
+-- 期望：env 行 endpoint 与当前消费者一致，且不存在指向备份 MinIO 的存活后端
+SELECT id, tenant_id, provider, config->>'endpoint', config->>'bucket_name'
+FROM storage_backends WHERE source='env' AND deleted_at IS NULL;
+```
+
 Windows 侧（一次性）：
 ```bash
 cp deploy/devstack/.env.windows-dev.example deploy/devstack/.env.windows-dev

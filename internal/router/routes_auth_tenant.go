@@ -332,6 +332,9 @@ func RegisterSystemAdminRoutes(
 		adminRoutes.POST("/database/backups", handler.CreateDatabaseBackup)
 		adminRoutes.DELETE("/database/backups", handler.DeleteDatabaseBackup)
 		adminRoutes.POST("/database/backups/restore", handler.RestoreDatabaseBackup)
+		// 手动归档：把仍留在宿主的 dump（例如发布前备份在归档 MinIO 时
+		// agent 联系不上 app）补传到 MinIO。
+		adminRoutes.POST("/database/backups/archive", handler.ArchiveDatabaseBackup)
 
 		// P0: SystemAdmin role management
 		adminRoutes.POST("/promote", handler.PromoteUserToSystemAdmin)

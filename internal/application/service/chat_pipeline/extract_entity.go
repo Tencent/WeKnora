@@ -198,6 +198,22 @@ func (e *Extractor) Extract(ctx context.Context, content string) (*types.GraphDa
 		return nil, err
 	}
 
+	// 空 content 交给 parseOutput 只能报 "empty or invalid input string"，
+	// 无法区分"模型把预算花在思考上"和"网关 200 假成功"。在进入解析前
+	// 补上 finish_reason 与用量，任务错误本身即可定位。
+	if chatResponse == nil || strings.TrimSpace(chatResponse.Content) == "" {
+		finishReason, completionTokens, reasoningLen := "", 0, 0
+		if chatResponse != nil {
+			finishReason = chatResponse.FinishReason
+			completionTokens = chatResponse.Usage.CompletionTokens
+			reasoningLen = len([]rune(chatResponse.ReasoningContent))
+		}
+		err := fmt.Errorf("empty model output: finish_reason=%q, completion_tokens=%d, reasoning_len=%d",
+			finishReason, completionTokens, reasoningLen)
+		logger.Errorf(ctx, "graph extraction returned no content: %v", err)
+		return nil, err
+	}
+
 	graph, err := e.formater.ParseGraph(ctx, chatResponse.Content)
 	if err != nil {
 		if errors.Is(err, ErrModelDeclined) && !modelStoppedOnItsOwn(chatResponse.FinishReason) {

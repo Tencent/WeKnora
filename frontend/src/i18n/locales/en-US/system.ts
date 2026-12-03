@@ -124,7 +124,7 @@ export default {
         intervalHint: '1-8760 hours. Manual backups do not reset the interval.',
         intervalInvalid: 'Interval must be between 1 and 8760 hours.',
         maxKeep: 'Maximum backups kept',
-        maxKeepHint: 'Oldest dumps are deleted after each successful backup. Pre-release dumps count towards this limit.',
+        maxKeepHint: 'Oldest dumps are deleted after each successful backup. Pre-release dumps (weknora-pre-<sha7>-<timestamp>.dump) count towards this limit.',
         maxKeepInvalid: 'Retention must be between 1 and 365.',
         target: 'Storage location',
         targetHint: 'local = host release-agent backup_dir; minio = upload to object storage and delete the host copy. A restore pulls the object back to the host first.',
@@ -151,7 +151,8 @@ export default {
         restore: 'Restore',
         delete: 'Delete',
         deleteConfirm: 'Delete this backup file? This cannot be undone.',
-        storage: 'Storage'
+        storage: 'Storage',
+        archive: 'Archive to MinIO'
       },
       runs: {
         title: 'Task history',
@@ -167,6 +168,23 @@ export default {
         restore: 'Restore',
         unknown: 'Unknown',
         preRelease: 'Pre-release'
+      },
+      preRelease: {
+        title: 'Pre-release automatic backup',
+        badge: 'Run by the release flow',
+        trigger: 'Trigger',
+        triggerValue: 'Every production deploy',
+        triggerHint: 'pg_dump runs automatically before the image swap and container recreation. A failed dump aborts the deploy without touching containers.',
+        storage: 'Storage location',
+        storageHintLocal: 'Follows the storage location above: currently local, so dumps stay in the host release-agent backup_dir.',
+        storageHintMinio: 'Follows the storage location above: the dump is archived to MinIO right after it is created and the host copy is deleted on success. A failed archive keeps the host copy and the deploy continues.',
+        hostOnly: 'The latest dump is still on the host (not archived or the archive failed); a restore uses the local file.',
+        naming: 'File naming',
+        namingHint: 'Includes the release SHA and a timestamp, so multiple deploys per day never overwrite each other.',
+        retention: 'Retention',
+        retentionHint: 'Shares the maximum backups kept setting above; the oldest dumps are pruned first.',
+        latest: 'Latest pre-release backup',
+        latestEmpty: 'No pre-release backup yet. One is created on the next production deploy.'
       },
       status: {
         success: 'Success',
@@ -193,6 +211,9 @@ export default {
         backupFailed: 'Failed to start backup',
         deleted: 'Backup deleted',
         deleteFailed: 'Failed to delete backup',
+        archived: 'Archived to MinIO',
+        archiveSkipped: 'Storage location is local; nothing to archive',
+        archiveFailed: 'Failed to archive to MinIO',
         restoreStarted: 'Restore started. Waiting for the service to come back.',
         restoreDone: 'Restore completed',
         restoreFailed: 'Restore failed',

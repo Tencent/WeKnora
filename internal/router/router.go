@@ -209,6 +209,11 @@ func NewRouter(params RouterParams) *gin.Engine {
 	r.POST("/api/v1/local-browser/extension/authorize", params.SessionHandler.BrowserSkillAuthorize)
 	r.POST("/api/v1/local-browser/internal", params.SessionHandler.BrowserSkillInternal)
 
+	// 宿主 release-agent 回调：把发布前备份的 dump 归档到 MinIO。调用方不是
+	// 用户，改用共享的 RELEASE_AGENT_TOKEN 自鉴权，因此必须注册在全局 Auth
+	// 中间件之前。
+	r.POST("/api/v1/system/admin/database/backups/adopt", params.SystemHandler.AdoptDatabaseBackup)
+
 	// 认证中间件
 	r.Use(middleware.Auth(params.TenantService, params.UserService, params.TenantMemberService, params.TenantAPIKeyService, params.Config))
 
