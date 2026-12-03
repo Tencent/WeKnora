@@ -307,8 +307,30 @@ type Resource struct {
 	Metadata map[string]interface{} `json:"metadata,omitempty"`
 }
 
+// Notion attachment metadata keys persist source identity and migration evidence.
+const (
+	MetaKeyNotionPageID                     = "notion_page_id"
+	MetaKeyNotionBlockID                    = "notion_block_id"
+	MetaKeyLegacyExternalID                 = "legacy_external_id"
+	MetaKeyNotionIdentityAssignment         = "notion_identity_assignment"
+	MetaKeyNotionAttachmentSnapshotComplete = "notion_attachment_snapshot_complete"
+)
+
+// DataSourceIdentityMigration pins a legacy row selected by a batch migration
+// plan. Consumers must revalidate the source scope and snapshot before retiring
+// it; a filename alone is never permission to change an existing identity.
+type DataSourceIdentityMigration struct {
+	PreviousKnowledgeID string
+	PreviousExternalID  string
+	PreviousUpdatedAt   time.Time
+}
+
 // FetchedItem represents a single document/content item fetched from external source
 type FetchedItem struct {
+	// IdentityMigration is an ingestion-owned plan, not connector input or a
+	// persisted cursor. Only validated Notion attachment transitions use it.
+	IdentityMigration *DataSourceIdentityMigration `json:"-"`
+
 	// RetryOnFailure requires streaming ingestion to reject recorded failures
 	// before a connector checkpoints this item. Existing connectors retain their
 	// best-effort handling unless they explicitly opt in.

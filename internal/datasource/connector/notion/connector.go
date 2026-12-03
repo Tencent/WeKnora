@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -15,11 +16,12 @@ import (
 )
 
 const (
-	contentTypeMarkdown  = "text/markdown"
-	objectTypePage       = "page"
-	objectTypeDatabase   = "database"
-	objectTypeAttachment = "attachment"
-	defaultUntitledName  = "Untitled"
+	contentTypeMarkdown       = "text/markdown"
+	objectTypePage            = "page"
+	objectTypeDatabase        = "database"
+	objectTypeAttachment      = "attachment"
+	defaultUntitledName       = "Untitled"
+	attachmentIdentityVersion = 1
 )
 
 // Connector implements the datasource.Connector interface for Notion.
@@ -197,6 +199,14 @@ func (c *Connector) FetchIncremental(ctx context.Context, config *types.DataSour
 		_ = json.Unmarshal(cursorBytes, &prevCursor)
 	}
 
+	// Attachment-shaped cursor keys are not Notion page IDs. Their absence
+	// from discovery must not delete a live or newly migrated attachment.
+	for pageID := range prevCursor.PageEditTimes {
+		if strings.Contains(pageID, ":") || strings.Contains(pageID, "#file#") {
+			delete(prevCursor.PageEditTimes, pageID)
+		}
+	}
+
 	// First sync: use FetchAll then build cursor from Search API (one call, no block traversal)
 	isFirstSync := len(prevCursor.PageEditTimes) == 0
 	if isFirstSync {
@@ -259,7 +269,10 @@ func (c *Connector) FetchIncremental(ctx context.Context, config *types.DataSour
 		pageID := pg.ID
 		newTime := pg.LastEditedTime
 		prevTime, existed := prevCursor.PageEditTimes[pageID]
-		if existed && newTime.Equal(prevTime) {
+		bootstrapAttachments := prevCursor.AttachmentIdentityVersion < attachmentIdentityVersion &&
+			pg.Object == objectTypePage && pg.Parent.Type != parentTypeDatabaseID &&
+			pg.Parent.Type != parentTypeDataSourceID
+		if existed && newTime.Equal(prevTime) && !bootstrapAttachments {
 			continue
 		}
 		if fetchVisited[pageID] {
@@ -333,7 +346,8 @@ func (c *Connector) FetchIncremental(ctx context.Context, config *types.DataSour
 func buildCursor(editTimes map[string]time.Time) *types.SyncCursor {
 	now := time.Now()
 	cursorData := notionCursor{
-		PageEditTimes: editTimes,
+		AttachmentIdentityVersion: attachmentIdentityVersion,
+		PageEditTimes:             editTimes,
 	}
 	cursorBytes, _ := json.Marshal(cursorData)
 	var cursorMap map[string]interface{}
@@ -389,7 +403,7 @@ func (c *Connector) fetchPage(
 		return nil, false, nil
 	}
 
-	blocks, err := client.GetBlockChildrenAll(ctx, page.ID)
+	blocks, complete, err := client.GetBlockChildrenSnapshot(ctx, page.ID)
 	if err != nil {
 		return nil, false, fmt.Errorf("get blocks for notion page %s: %w", page.ID, err)
 	}
@@ -409,6 +423,11 @@ func (c *Connector) fetchPage(
 		markdown = "# " + title + "\n"
 	}
 
+	pageMetadata := map[string]string{
+		"channel": types.ChannelNotion, "object_type": objectTypePage,
+		types.MetaKeyNotionPageID:                     page.ID,
+		types.MetaKeyNotionAttachmentSnapshotComplete: strconv.FormatBool(complete),
+	}
 	var items []types.FetchedItem
 
 	// Do not replace unreadable blocks or attachment-only pages with a title.
@@ -426,20 +445,37 @@ func (c *Connector) fetchPage(
 			FileName:    fileName,
 			URL:         page.URL,
 			UpdatedAt:   page.LastEditedTime,
-			Metadata: map[string]string{
-				"channel":     types.ChannelNotion,
-				"object_type": objectTypePage,
-			},
+			Metadata:    pageMetadata,
+		})
+	}
+
+	// An unreadable block tree is not a title-only document. Keep a contentless
+	// control item so ingestion can validate the page group before legacy cleanup.
+	if len(items) == 0 && len(attachmentList) == 0 {
+		items = append(items, types.FetchedItem{
+			ExternalID: page.ID, Title: page.Title, UpdatedAt: page.LastEditedTime,
+			Metadata: pageMetadata,
 		})
 	}
 
 	// Download file attachments (PDF, documents, etc.)
 	// Skip images — they're already referenced in Markdown as ![](url),
 	// and downloading them as separate items requires VLM to process.
+	seenAttachments := make(map[string]bool)
 	for _, att := range attachmentList {
 		if att.URL == "" || att.Type == "image" {
 			continue
 		}
+		if strings.TrimSpace(att.BlockID) == "" {
+			return nil, false, fmt.Errorf("%w: attachment on notion page %s has no block ID",
+				datasource.ErrFetchFailed, page.ID)
+		}
+		// Synced content can expose the same block more than once in a page.
+		// Keep its Markdown links, but ingest that source attachment only once.
+		if seenAttachments[att.BlockID] {
+			continue
+		}
+		seenAttachments[att.BlockID] = true
 		data, err := client.DownloadFile(ctx, att.URL)
 		if err != nil {
 			// The page cannot be stored completely: acknowledging its edit time
@@ -449,15 +485,18 @@ func (c *Connector) fetchPage(
 				datasource.ErrFetchFailed, att.FileName, page.ID, err)
 		}
 		items = append(items, types.FetchedItem{
-			ExternalID:       fmt.Sprintf("%s:%s", page.ID, att.FileName),
+			ExternalID:       types.SubtreeChildID(page.ID, "file", att.BlockID),
 			Title:            att.FileName,
 			Content:          data,
 			ContentType:      mimeTypeForAttachment(att.Type),
 			FileName:         att.FileName,
 			SourceResourceID: page.ID,
 			Metadata: map[string]string{
-				"channel":     types.ChannelNotion,
-				"object_type": objectTypeAttachment,
+				"channel":                  types.ChannelNotion,
+				"object_type":              objectTypeAttachment,
+				types.MetaKeyNotionPageID:  page.ID,
+				types.MetaKeyNotionBlockID: att.BlockID,
+				types.MetaKeyNotionAttachmentSnapshotComplete: strconv.FormatBool(complete),
 			},
 		})
 	}

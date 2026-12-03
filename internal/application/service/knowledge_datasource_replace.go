@@ -2,9 +2,12 @@ package service
 
 import (
 	"context"
+	"crypto/md5"
 	"errors"
 	"fmt"
+	"strings"
 
+	"github.com/Tencent/WeKnora/internal/application/repository"
 	werrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -14,6 +17,8 @@ import (
 // datasource replacement so sync treats it as a permanent per-item rejection
 // without changing the HTTP upload API's error code.
 var errInvalidJSONContent = errors.New("invalid JSON content")
+
+var errNotionCreateOutcomeUnknown = errors.New("notion attachment create outcome is unknown")
 
 // knowledgeReplacement is local to a single creation pipeline; a successful
 // persist switches the live rows before that pipeline can enqueue a worker.
@@ -38,7 +43,24 @@ func (s *knowledgeService) persistKnowledgeForCreation(ctx context.Context, know
 	replacement *knowledgeReplacement,
 ) error {
 	if replacement == nil {
-		return s.repo.CreateKnowledge(ctx, knowledge)
+		err := s.repo.CreateKnowledge(ctx, knowledge)
+		if err == nil || !canonicalNotionKnowledge(knowledge) {
+			return err
+		}
+		// This UUID belongs only to this attempt. A failed read is not proof
+		// that COMMIT rolled back, so the staged file must stay available.
+		current, readErr := s.repo.GetKnowledgeByID(context.WithoutCancel(ctx), knowledge.TenantID, knowledge.ID)
+		if current == nil && (readErr == nil || errors.Is(readErr, repository.ErrKnowledgeNotFound)) {
+			return err
+		}
+		if readErr != nil || current.ID != knowledge.ID || current.TenantID != knowledge.TenantID ||
+			current.KnowledgeBaseID != knowledge.KnowledgeBaseID || current.FilePath != knowledge.FilePath ||
+			current.GetMetadata()["datasource_id"] != knowledge.GetMetadata()["datasource_id"] ||
+			current.GetMetadata()["external_id"] != knowledge.GetMetadata()["external_id"] {
+			return errors.Join(errNotionCreateOutcomeUnknown, err, readErr)
+		}
+		logger.Warnf(ctx, "Notion attachment %s committed despite reported error: %v", knowledge.ID, err)
+		return nil
 	}
 	// URL creation normally has no datasource metadata. Include it in the same
 	// INSERT so a committed replacement is immediately discoverable on retry.
@@ -80,9 +102,16 @@ func (s *knowledgeService) ReplaceKnowledgeFromDataSource(ctx context.Context, k
 	if err != nil {
 		return nil, err
 	}
+	if len(plan.knowledge) != 1 {
+		return nil, fmt.Errorf("datasource replacement snapshot is missing")
+	}
 	previous := plan.knowledge[0]
 	stored := previous.GetMetadata()
-	if metadata["datasource_id"] == "" || metadata["external_id"] == "" ||
+	if item.IdentityMigration != nil {
+		if !validNotionIdentityMigration(previous, item, metadata, channel) {
+			return nil, fmt.Errorf("invalid Notion attachment migration snapshot")
+		}
+	} else if metadata["datasource_id"] == "" || metadata["external_id"] == "" ||
 		stored["datasource_id"] != metadata["datasource_id"] || stored["external_id"] != metadata["external_id"] {
 		return nil, fmt.Errorf("datasource knowledge identity changed")
 	}
@@ -127,6 +156,97 @@ func (s *knowledgeService) ReplaceKnowledgeFromDataSource(ctx context.Context, k
 			knowledgeID, cleanupErr)
 	}
 	return created, err
+}
+
+func canonicalNotionKnowledge(knowledge *types.Knowledge) bool {
+	metadata := knowledge.GetMetadata()
+	page, block := metadata[types.MetaKeyNotionPageID], metadata[types.MetaKeyNotionBlockID]
+	return knowledge.Channel == types.ChannelNotion && knowledge.Type == "file" && page != "" && block != "" &&
+		metadata["datasource_id"] != "" && metadata["channel"] == types.ChannelNotion &&
+		metadata["object_type"] == "attachment" && metadata["source_resource_id"] == page &&
+		metadata["external_id"] == types.SubtreeChildID(page, "file", block)
+}
+
+func matchesNotionLegacySnapshot(knowledge *types.Knowledge, kbID, dataSourceID, pageID string,
+	previous *types.DataSourceIdentityMigration,
+) bool {
+	if previous == nil || knowledge == nil {
+		return false
+	}
+	metadata := knowledge.GetMetadata()
+	return knowledge.ID == previous.PreviousKnowledgeID && knowledge.KnowledgeBaseID == kbID &&
+		!previous.PreviousUpdatedAt.IsZero() && knowledge.UpdatedAt.Equal(previous.PreviousUpdatedAt) &&
+		knowledge.Type == "file" && knowledge.Channel == types.ChannelNotion && dataSourceID != "" && pageID != "" &&
+		metadata["channel"] == types.ChannelNotion && metadata["object_type"] == "attachment" &&
+		metadata["datasource_id"] == dataSourceID && metadata["source_resource_id"] == pageID &&
+		metadata["external_id"] == previous.PreviousExternalID &&
+		strings.HasPrefix(previous.PreviousExternalID, pageID+":") &&
+		len(previous.PreviousExternalID) > len(pageID)+1 &&
+		metadata[types.MetaKeyNotionBlockID] == "" &&
+		(metadata[types.MetaKeyNotionPageID] == "" || metadata[types.MetaKeyNotionPageID] == pageID)
+}
+
+func validNotionIdentityMigration(previous *types.Knowledge, item *types.FetchedItem,
+	metadata map[string]string, channel string,
+) bool {
+	page, block := metadata[types.MetaKeyNotionPageID], metadata[types.MetaKeyNotionBlockID]
+	if channel != types.ChannelNotion || page == "" || block == "" || strings.Contains(page+block, "#") ||
+		!matchesNotionLegacySnapshot(previous, previous.KnowledgeBaseID, metadata["datasource_id"], page,
+			item.IdentityMigration) || metadata["channel"] != types.ChannelNotion ||
+		metadata["object_type"] != "attachment" ||
+		metadata["source_resource_id"] != page || item.SourceResourceID != page ||
+		metadata["external_id"] != types.SubtreeChildID(page, "file", block) ||
+		item.ExternalID != metadata["external_id"] ||
+		metadata[types.MetaKeyNotionAttachmentSnapshotComplete] != "true" ||
+		metadata[types.MetaKeyLegacyExternalID] != item.IdentityMigration.PreviousExternalID || len(item.Content) == 0 {
+		return false
+	}
+	switch metadata[types.MetaKeyNotionIdentityAssignment] {
+	case "filename_fallback":
+		return item.IdentityMigration.PreviousExternalID == page+":"+item.FileName
+	case "payload_match":
+		return previous.FileHash != "" &&
+			strings.EqualFold(previous.FileHash, fmt.Sprintf("%x", md5.Sum(item.Content))) &&
+			strings.EqualFold(previous.FileType, getFileType(item.FileName))
+	default:
+		return false
+	}
+}
+
+// RetireNotionAttachment retires only the exact legacy row pinned by the batch
+// plan. The CAS must confirm success before any non-transactional cleanup runs.
+func (s *knowledgeService) RetireNotionAttachment(ctx context.Context, kbID, dataSourceID, pageID string,
+	previous *types.DataSourceIdentityMigration,
+) error {
+	if previous == nil || previous.PreviousKnowledgeID == "" {
+		return fmt.Errorf("missing Notion attachment retirement snapshot")
+	}
+	plan, err := s.planKnowledgeDelete(ctx, []string{previous.PreviousKnowledgeID})
+	if err != nil {
+		return err
+	}
+	if len(plan.knowledge) != 1 {
+		return fmt.Errorf("notion attachment retirement snapshot is missing")
+	}
+	knowledge := plan.knowledge[0]
+	if !matchesNotionLegacySnapshot(knowledge, kbID, dataSourceID, pageID, previous) {
+		return fmt.Errorf("notion attachment retirement snapshot changed")
+	}
+	if err := s.repo.RetireNotionAttachment(plan.ctx, knowledge); err != nil {
+		// With no newly inserted UUID, absence cannot prove that THIS attempt
+		// committed (another worker may have retired and cleaned it already).
+		return fmt.Errorf("retire Notion attachment: %w", err)
+	}
+	plan.rowsDeleted = true
+	plan.ctx = context.WithoutCancel(plan.ctx)
+	if cleanupErr := s.executeKnowledgeDelete(plan, true); cleanupErr != nil {
+		logger.Warnf(plan.ctx, "Notion attachment retired; resource cleanup failed for %s: %v",
+			knowledge.ID, cleanupErr)
+	} else if cleanupErr := s.repo.HardDeleteKnowledge(plan.ctx, knowledge.TenantID, knowledge.ID); cleanupErr != nil {
+		logger.Warnf(plan.ctx, "Notion attachment retired; tombstone cleanup failed for %s: %v",
+			knowledge.ID, cleanupErr)
+	}
+	return nil
 }
 
 // Replacement tags were inserted with the row transaction. Normal uploads keep
