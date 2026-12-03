@@ -1,4 +1,6 @@
-# Lazy PDF streaming adaptation candidate
+# Lazy PDF streaming adaptation
+
+Accepted as #443. Exact final head, native before/after, full CI, accepted main and open deployment/business risks: [current checkpoint](126-accepted-parser-evaluation-and-release-checkpoint.md). Candidate-creation statements below are retained historical evidence.
 
 Upstream #4664 `9688748b73ffc34f507cdb20aeaff4e4377aa37c` is already reviewed
 PARTIAL; this candidate adds no new source-review count. Baseline main53b950ea

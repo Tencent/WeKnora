@@ -1,5 +1,16 @@
 # Preserve administrator cancellation at evaluation settlement
 
+Accepted [#440](https://github.com/suoak/WeKnora/pull/440), final head
+`c855b121a0d5eb9caa6e8d709d4c5cf1c7545bb5`, merged main
+`7a4eecaac024cf578c611e5a82cd37ae2e33dd39`:10CI SUCCESS/3 SKIP.
+Required real PostgreSQL/SQLite baseline4 ordering assertions FAIL; candidate
+store race12root/48allPASS, existing evaluator/API race81root/354allPASS,
+zero skips. Actual tested source `3f9d3669d9958b0c7312edefd2bcaddb4a3eca50`
+matches all6 changed blobs in final head and accepted merge.
+[Native/source proof](evidence/evaluation-cancel-settlement-native.json),
+[exact-head CI](evidence/pr-440-acceptance.json). Deployment, real administrator/
+business and production acceptance NOT_RUN. Candidate-creation history follows.
+
 Baseline accepted main `1c478caee431b34319bba7444718a045dc8eda4d` has a real
 transactional ordering defect: `Store.Finish` first derives `canceled` from
 the committed control, then overwrites it with `succeeded` when the last

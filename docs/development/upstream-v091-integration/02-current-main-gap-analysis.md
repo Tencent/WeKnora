@@ -1,5 +1,15 @@
 # 当前 main 差异与已核实缺陷
 
+## Current accepted checkpoint39468b10
+
+#438-#444 are MERGED with applicable exact-head CI successful. Evaluation cancel settlement and readable item analysis, bounded PDF streaming and mixed-image source identity are accepted code. Audit150REVIEWED/0STALE; original queue706 pending; revalidations add zero counts. Stable9639 native and allthree runtime image materials are independently verified and exclude443/444. Actual existing IO-pressure guard blocks deployment; test/live business/production remain NOT_RUN, not CI PASS. [Full five-layer status, exact commits, test failures/skips, source evidence and remaining work](126-accepted-parser-evaluation-and-release-checkpoint.md).
+
+The sections below are historical snapshots at their stated source revisions.
+
+## Accepted memory fixes and remaining gaps
+
+Frozen main53b950ea includes438/439/441; final raw JPEG and embedded selection memory fixes are accepted, while4664 remains PARTIAL. Inventory149 REVIEWED/0 STALE; original853 queue707 remaining. Evaluation440 cancellation and442 readable item analysis are final-head CI candidates. Wiki lifecycle/delegation, extra evaluation modes/budgets, true tokenizer and P1 remain open. Full commits, five delivery layers, evidence, remaining work and server boundary: [123](123-memory-and-evaluation-development-checkpoint.md).
+
 ## Accepted functional source0179 and four Feishu equivalence reviews
 
 #432/#433/#434/#435 are merged; documentation #436 is merged at e3efd6ae.

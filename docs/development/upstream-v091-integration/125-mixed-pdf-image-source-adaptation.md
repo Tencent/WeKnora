@@ -1,4 +1,6 @@
-# Mixed PDF image source adaptation candidate
+# Mixed PDF image source adaptation
+
+Accepted as #444. Exact final head, native before/after, full CI, accepted main and open deployment/business risks: [current checkpoint](126-accepted-parser-evaluation-and-release-checkpoint.md). Candidate-creation statements below are retained historical evidence.
 
 Upstream #4972 `2bc713be516a4d89348fa4a56d7c286fd72b5f06` adds an exact
 reference-to-source mapping across PDF parsing and Go image tasks. The current
