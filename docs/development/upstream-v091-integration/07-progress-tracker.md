@@ -1,5 +1,19 @@
 # 专项进度与交付台账
 
+## 2026-12-03: #403/#404 merged; #405/#406 independent candidates
+
+Checked main `f8a21ef5e8c7da49a1432e5db09c40c086404fe9`; functional source/inventory pin `e7f7933e9d8754675a1272fa054785a263b6bd43`. The intervening delta is documentation-only. #403 final head: 17 SUCCESS / 3 SKIPPED. Two actual native baseline FAILs plus positive BM25 PASS; candidate 20 root groups x3 race PASS with isolated PostgreSQL/SQLite.
+
+| Delivery | Source | Cloud validation | Test deployment | Business acceptance | Production |
+|---|---|---|---|---|---|
+| #403 strict evaluation search / verified receipt reuse | MERGED | PASS | NOT_RUN | NOT_RUN | NOT_RUN |
+| #404 Rerank evidence/source matrix | MERGED | 5 SUCCESS / 3 SKIPPED | NOT_RUN | NOT_RUN | NOT_RUN |
+| #405 canonical Feishu origin token | PR_OPEN_c06e1c183 | NATIVE_241_GROUPS_X3_PASS_FULL_CI_PENDING | NOT_RUN | NOT_RUN | NOT_RUN |
+| #406 partial model identity | PR_OPEN | INITIAL_FIXTURE_FAIL_CORRECTED_CI_PENDING | NOT_RUN | NOT_RUN | NOT_RUN |
+| 35035f1c material (excludes #403/#405/#406) | PINNED | DOWNLOADED_PAYLOAD_BINARY_FRONTEND_VERIFICATION_PASS | NOT_RUN | NOT_RUN | NOT_RUN |
+
+Source totals: 125 REVIEWED, 0 STALE, 1117 PENDING. Original queue: 122/853 reviewed, **731 remain**. New reviews: #4565/#5027 final shortcut chain ADAPT and #5301 MERGE; their implementation/deployment states remain separate. Three existing shared-path revalidations add no completion. Live Feishu tests are SKIPPED, not PASS. Enterprise A/B, actual cost, test/prod deployment remain NOT_RUN. See [82](82-accepted-search-and-source-checkpoint.md); earlier entries below remain historical.
+
 ## 2026-12-03: #402 merged; #403 independent candidate
 
 Accepted main `35035f1c29b37e43480e5f59a144d5213f584c1f`. #402 final head has 16 SUCCESS / 3 SKIPPED. Actual native baseline seven FAILs; candidate 17 root groups x3 race PASS, including six new PostgreSQL parent groups x3. Original unrelated Feishu CI FAIL and one successful rerun are retained, not erased.

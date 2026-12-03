@@ -21,8 +21,9 @@ automatic replay, extra provider attempt, index rebuild or status rewriting.
 
 Local native search regressions, including the existing interactive fallback
 tests, PASS with race and three repetitions. Four comparison tests and Vue types
-PASS. Native service build PASS. Full native evaluator
-integration remains NOT_RUN until cloud CI runs the PostgreSQL/SQLite fixture.
+PASS. Native service build PASS. Full native evaluator integration now PASS in cloud PostgreSQL/SQLite: two named
+baseline behavior FAILs plus BM25 positive control, candidate 20 root groups x3
+race PASS. #403 merged at e7f7933e, final head 17 SUCCESS / 3 SKIPPED. See [82](82-accepted-search-and-source-checkpoint.md) and the archived native evidence.
 The workflow requires two actual named baseline failures on previous Rerank source
 3f400f81, then the candidate race suite; compilation errors do not qualify.
 

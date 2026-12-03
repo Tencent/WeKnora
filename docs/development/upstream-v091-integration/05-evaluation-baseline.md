@@ -1,5 +1,11 @@
 # 企业知识质量评测基线
 
+## 2026-12-03: accepted required-search source e7f7933e
+
+#403 native baseline: two actual behavior FAILs plus BM25 positive PASS on 3f400f81; candidate 20 root groups x3 race PASS with actual isolated PostgreSQL/SQLite. #405 controlled-connector regression has 241 passed groups x3; two live roots are SKIPPED. These are code regressions, not enterprise question/cost A/B. No business-quality gain is claimed.
+
+Current main f8a21ef5 is checked as documentation-only after functional pin e7f7933e. Matrix: 125 REVIEWED, 0 STALE, 1117 PENDING; original queue 122 reviewed / **731 remain**. Three new source reviews and three existing revalidations are distinct. See [82](82-accepted-search-and-source-checkpoint.md).
+
 ## 2026-12-03: accepted Rerank source 35035f1c
 
 #402 native regression baseline: seven named behavior FAILs on 413ec44; candidate 17 root groups x3 race PASS, including six new PostgreSQL parent groups x3. This is controlled-fixture execution/metric evidence, not the 300-question enterprise business baseline or quality/cost A/B. Existing enterprise A/B remains NOT_RUN.

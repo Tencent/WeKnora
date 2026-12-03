@@ -1,5 +1,11 @@
 # 分专项执行路线
 
+## 2026-12-03: accepted required-search source e7f7933e
+
+Follow final-head CI for independent #405 canonical Feishu decoding and #406 model identity preservation; retain their narrow enterprise adaptations. Next source decisions preserve bounded personal discovery and original model policy. Continue non-server work on corpus isolation, Wiki lifecycle and evaluation completeness; do not wait for host recovery.
+
+Current main f8a21ef5 is checked as documentation-only after functional pin e7f7933e. Matrix: 125 REVIEWED, 0 STALE, 1117 PENDING; original queue 122 reviewed / **731 remain**. Three new source reviews and three existing revalidations are distinct. See [82](82-accepted-search-and-source-checkpoint.md).
+
 ## 2026-12-03: accepted Rerank source 35035f1c
 
 Accepted #402 is followed by independent #403 required-search validation. Continue Wiki lifecycle/delegation, evaluation-corpus isolation, missing modes and financial governance without waiting for the test host. Cloud-only source-pinned material build 47061832078 is running; deployment still requires resource admission and corresponding real acceptance.

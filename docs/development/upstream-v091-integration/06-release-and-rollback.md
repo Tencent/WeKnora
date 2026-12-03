@@ -1,5 +1,11 @@
 # 发布与回滚
 
+## 2026-12-03: accepted required-search source e7f7933e
+
+35035f1c cloud material run47061832078 SUCCESS; all three downloaded manifests/payloads, actual binary revision/native inputs and frontend embedded revision PASS. It includes #402 but excludes #403/#405/#406 and is not a complete DocReader/MCP container bundle. Test and production deployment remain NOT_RUN; recovery/rollback resources untouched.
+
+Current main f8a21ef5 is checked as documentation-only after functional pin e7f7933e. Matrix: 125 REVIEWED, 0 STALE, 1117 PENDING; original queue 122 reviewed / **731 remain**. Three new source reviews and three existing revalidations are distinct. See [82](82-accepted-search-and-source-checkpoint.md).
+
 ## 2026-12-03: accepted Rerank source 35035f1c
 
 Main 35035f1c includes #402 (16 SUCCESS / 3 SKIPPED at final head). Cloud material build 47061832078 is pinned to this exact source and is still pending. Previously verified 7e2a artifacts exclude #402. Neither represents a complete matching DocReader/MCP deployment bundle; test and production deployment remain NOT_RUN. No test-host changes.

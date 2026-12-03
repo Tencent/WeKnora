@@ -1,5 +1,5 @@
 {
-  "baseline": "35035f1c29b37e43480e5f59a144d5213f584c1f",
+  "baseline": "e7f7933e9d8754675a1272fa054785a263b6bd43",
   "merge_base": "bccb4b151bae403508da77fbb174efc79dc47c1a",
   "tags": {
     "v0.8.0": "1edcd54b43606d9079bb36650efe3f68707a79ea",
@@ -20,8 +20,8 @@
     "PATCH_ID": 2
   },
   "semantic_counts": {
-    "PENDING": 1120,
-    "REVIEWED": 122
+    "PENDING": 1117,
+    "REVIEWED": 125
   },
   "notice": "Exhaustive commit inventory is not completed semantic feature review.",
   "path_fix_chains": {
@@ -70487,12 +70487,12 @@
       "prs": [
         "4565"
       ],
-      "domain": "wiki",
+      "domain": "datasource",
       "patch_id": "b17e73888f484986dadfbb6129bc566aa6a2a9d4",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
       "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "semantic_review": "REVIEWED",
       "paths": [
         "internal/datasource/connector/feishu/core/types.go",
         "internal/datasource/connector/feishu/core/wiki_shortcuts.go",
@@ -70506,14 +70506,60 @@
       "tests": [],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Read all #4565 three-file changes and #5027 helper/three regression tests, complete final helper through v0.9.1, successor history, final provider type/connector changes and local resource/discovery/collection consumers. Personal ListResources resolves OAuth identity and checks cursor user/connection/parent/resolved-space identity. Collection work revalidates batch context, credential config and lease before transactional admission; one-page visited/depth/capacity bounds and denied-child frontiers remain. No schema/config change. Shared connector commits for unrelated live-delete/ingest/quiet-round behavior remain separately pending rather than receiving blanket coverage.",
+      "risk": "Do not copy eager cross-space recursion, silently acknowledge unresolved subtrees, reset discovery/sync cursors or substitute app credentials for personal identity. Candidate fixes provider decoding only. Missing-origin legacy-content handling still requires explicit source proof. Live Feishu and ordinary authorized daily sync acceptance NOT_RUN; no extra routine approval added.",
+      "validation": "SOURCE_FINAL_CHAIN_REVIEW_PASS;CANDIDATE_405_NATIVE_CONNECTORS_241_GROUPS_RACE3_PASS;SOURCE_FIX_NOT_MERGED;TWO_LIVE_ROOTS_SKIPPED_NOT_PASS;LIVE_NOT_RUN;DEPLOYMENT_NOT_RUN",
       "same_path_chain": [
         "internal/datasource/connector/feishu/core/types.go",
         "internal/datasource/connector/feishu/core/wiki_shortcuts.go",
         "internal/datasource/connector/feishu/wiki/connector.go"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "ADAPT",
+        "domain": "datasource",
+        "upstream_prs": [
+          4565
+        ],
+        "reviewed_local_sha": "e7f7933e9d8754675a1272fa054785a263b6bd43",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "feature_chain_commits": [
+          "f0e93abafa7f51a1c2a67517640e6563ec17f0d5",
+          "110be5e87469ddbff0e26f4dfb0dab0d59876117"
+        ],
+        "local_blobs": {
+          "internal/datasource/connector/feishu/core/types.go": "997d6f9efc1ea3c2fd25b97cc51b484fcc2a49a8",
+          "internal/datasource/connector/feishu/core/resource_page.go": "026f8c7286cb66059217efe1e63c6d99f58f7dd9",
+          "internal/datasource/connector/feishu/core/discovery_frontier.go": "73d53b6da5316548be21896af86b4472781e322e",
+          "internal/datasource/connector/feishu/core/wiki_resource_page_test.go": "5dbcb6459f9053b05860c3507f70b9150d8c1b51",
+          "internal/datasource/connector/feishu/core/discovery_frontier_test.go": "cde7cabfdd81349c7866fe7e805beb71b67fd861",
+          "internal/datasource/connector/feishu/core/wiki_node_json.go": null,
+          "internal/datasource/connector/feishu/core/wiki_node_json_test.go": null,
+          "internal/datasource/connector/feishu/wiki/connector.go": "fb08d8b809bd7bcdc96ad739a35620a4b7d1dfe4",
+          "internal/application/service/feishu_resources_v2.go": "84acc79c7ca2debc313f84fb30ddafa12511199b",
+          "internal/application/service/feishu_collections_v2.go": "df892c76b597d2d60fb9f2889b7ada661f625465"
+        },
+        "upstream_final_blobs": {
+          "internal/datasource/connector/feishu/core/types.go": "44b988b10ce0f6928b56c0b23bad979260d0de1c",
+          "internal/datasource/connector/feishu/core/wiki_shortcuts.go": "c7fae613cc6695035ae16fcf958e5c1b5b760502",
+          "internal/datasource/connector/feishu/core/wiki_shortcuts_test.go": "c737e37e888bc08877090614a053bf546865cc58",
+          "internal/datasource/connector/feishu/wiki/connector.go": "4c0fa9a57bc83830519b4cb1ca180b59c7b686a6"
+        },
+        "reviewed_upstream_paths": [
+          "internal/datasource/connector/feishu/core/types.go",
+          "internal/datasource/connector/feishu/core/wiki_shortcuts.go",
+          "internal/datasource/connector/feishu/core/wiki_shortcuts_test.go",
+          "internal/datasource/connector/feishu/wiki/connector.go"
+        ],
+        "evidence_document": "82-accepted-search-and-source-checkpoint.md",
+        "difference": "Local personal browser/collection already has bounded, credential-bound shortcut resolution and persisted discovery frontiers, but main still decodes legacy origin_node_id rather than canonical origin_node_token. Candidate #405 fixes that wire gap and retains legacy/null compatibility; it is not merged at this source pin. Legacy wikiOps still lacks eager upstream shortcut-descendant expansion. Final #5027 missing-origin skip cannot be assumed equivalent to local identity/frontier retention.",
+        "dependency_review": "Read all #4565 three-file changes and #5027 helper/three regression tests, complete final helper through v0.9.1, successor history, final provider type/connector changes and local resource/discovery/collection consumers. Personal ListResources resolves OAuth identity and checks cursor user/connection/parent/resolved-space identity. Collection work revalidates batch context, credential config and lease before transactional admission; one-page visited/depth/capacity bounds and denied-child frontiers remain. No schema/config change. Shared connector commits for unrelated live-delete/ingest/quiet-round behavior remain separately pending rather than receiving blanket coverage.",
+        "risk": "Do not copy eager cross-space recursion, silently acknowledge unresolved subtrees, reset discovery/sync cursors or substitute app credentials for personal identity. Candidate fixes provider decoding only. Missing-origin legacy-content handling still requires explicit source proof. Live Feishu and ordinary authorized daily sync acceptance NOT_RUN; no extra routine approval added.",
+        "validation": "SOURCE_FINAL_CHAIN_REVIEW_PASS;CANDIDATE_405_NATIVE_CONNECTORS_241_GROUPS_RACE3_PASS;SOURCE_FIX_NOT_MERGED;TWO_LIVE_ROOTS_SKIPPED_NOT_PASS;LIVE_NOT_RUN;DEPLOYMENT_NOT_RUN",
+        "validation_evidence": [
+          "evidence/feishu-origin-token-native-before-after.json"
+        ]
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "2bceacb6378faa39fec055252bd4443c4850f595",
@@ -71904,7 +71950,7 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "No SQL migration. Retain exact published-source authorization, parent-slot quotas, fair queues, model call audit and GoPersonalMCP response compatibility. Diagnostic full image paths depend on multimodal recall work and must not force production embedding migration. Existing env_file is part of configuration evidence. Re-read actual d26a52a2..a6ae1e14 changed hunks and identity helper: only ResolveEmbeddingModelKeys changes behavior, using existing owner context, opaque ConfigFromModel identity, tenant-scoped fallback and empty Wiki-only identity. Store-group and pipeline caller changes are comments. No eligibility, parent-slot, RRF/MMR, passage/metadata, raw-body-cap, DB pool, partial-result or authorization algorithm is replaced. #391 exact-head applicable CI and baseline/candidate identity regression PASS. This shared-path revalidation is not an additional reviewed upstream commit. Re-read the a6ae1e14..27c0ab37 shared search.go patch: #394 changes dedup/containment only. searchByTargets, ResolveEmbeddingModelKeys, owner model lookup, failure fallback and dimension/store grouping are unchanged; #391 opaque configuration isolation and compatible reuse tests/receipts still apply. This shared-path revalidation adds no upstream review count.",
+      "dependency_review": "No SQL migration. Retain exact published-source authorization, parent-slot quotas, fair queues, model call audit and GoPersonalMCP response compatibility. Diagnostic full image paths depend on multimodal recall work and must not force production embedding migration. Existing env_file is part of configuration evidence. Re-read actual d26a52a2..a6ae1e14 changed hunks and identity helper: only ResolveEmbeddingModelKeys changes behavior, using existing owner context, opaque ConfigFromModel identity, tenant-scoped fallback and empty Wiki-only identity. Store-group and pipeline caller changes are comments. No eligibility, parent-slot, RRF/MMR, passage/metadata, raw-body-cap, DB pool, partial-result or authorization algorithm is replaced. #391 exact-head applicable CI and baseline/candidate identity regression PASS. This shared-path revalidation is not an additional reviewed upstream commit. Re-read the a6ae1e14..27c0ab37 shared search.go patch: #394 changes dedup/containment only. searchByTargets, ResolveEmbeddingModelKeys, owner model lookup, failure fallback and dimension/store grouping are unchanged; #391 opaque configuration isolation and compatible reuse tests/receipts still apply. This shared-path revalidation adds no upstream review count. Re-read actual #403 shared search.go delta: only required-context propagation of search errors, metadata/model configuration checks and failed/empty query-embedding rejection. Factory configuration digests, owner credentials/model grouping, parent selection and exact fact/range deduplication functions are unchanged. Interactive callers retain existing fallback; required evaluation contexts fail before a degraded search. Native search and existing interactive regression race-three plus final #403 full CI PASS. No new upstream completion is counted for this shared-path revalidation; existing real retrieval/prompt-cost A/B requirement before #394 deployment remains.",
       "risk": "Source review only; new code not yet implemented except already-local equivalents. Real retrieval quality/latency/model-cost A/B, raw API permission regression for new adaptations, live webpage/Codex/GoMCP and deployment NOT_RUN. Do not count synthetic parity/benchmark/fixture results as business improvement. Conservative differences in ciphertext, trace-only headers or signing tenant can increase query calls; real cost/quality A/B NOT_RUN. Identity is request-local configuration grouping, not immutable provider weights/index revision, nor a snapshot guard against concurrent administrator model reconfiguration.",
       "validation": "FOUR_ACTUAL_BASELINE_IDENTITY_FAIL;CANDIDATE_IDENTITY_RACE_THREE_PASS;COMPATIBLE_REUSE_OWNER_DIMENSION_PASS;MERGED_CI_PASS;MODEL_COST_BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
       "same_path_chain": [
@@ -71915,11 +71961,11 @@
       ],
       "semantic_evidence": {
         "decision": "BETTER_LOCAL",
-        "reviewed_local_sha": "27c0ab378cc931e932f9ab27703d57dc625c6604",
+        "reviewed_local_sha": "e7f7933e9d8754675a1272fa054785a263b6bd43",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "local_blobs": {
           "internal/agent/tools/search_knowledge.go": "d8579e6f0599a7b203e8c61bae031df857cb125b",
-          "internal/application/service/chat_pipeline/search.go": "0f6101cce1be58572be053f816f6f40ec36269d5",
+          "internal/application/service/chat_pipeline/search.go": "8562120303d073b3b3ad8ca0612fdda4fecbb10b",
           "internal/application/service/knowledgebase_search.go": "3a3c0f6bfe29351710bfb49a4d8579dbe7fccce3",
           "internal/application/service/knowledgebase_search_embedding_dimension_test.go": "5157d70fbb169e7bef78af30eae6935094e00ceb",
           "internal/application/service/knowledgebase_search_storegroup.go": "57174c411c6a443755b04201b8a2ac7bff22d992",
@@ -71946,16 +71992,18 @@
         "source_group": "retrieval_pipeline",
         "source_evidence_document": "evidence/semantic-batch03-source-review.json",
         "difference": "Local #4659 dimension and source-owner model resolution already existed. Merged #391 further separates gateway headers, credentials, provider/options, spec, input truncation and dimension override via opaque factory-config SHA256 keys, retaining compatible cross-tenant reuse. Signed WeKnoraCloud credential fallback is scoped to owner tenant; unresolved model references never share across owners. No provider construction or paid call occurs while grouping, and no production model/index is switched.",
-        "dependency_review": "No SQL migration. Retain exact published-source authorization, parent-slot quotas, fair queues, model call audit and GoPersonalMCP response compatibility. Diagnostic full image paths depend on multimodal recall work and must not force production embedding migration. Existing env_file is part of configuration evidence. Re-read actual d26a52a2..a6ae1e14 changed hunks and identity helper: only ResolveEmbeddingModelKeys changes behavior, using existing owner context, opaque ConfigFromModel identity, tenant-scoped fallback and empty Wiki-only identity. Store-group and pipeline caller changes are comments. No eligibility, parent-slot, RRF/MMR, passage/metadata, raw-body-cap, DB pool, partial-result or authorization algorithm is replaced. #391 exact-head applicable CI and baseline/candidate identity regression PASS. This shared-path revalidation is not an additional reviewed upstream commit. Re-read the a6ae1e14..27c0ab37 shared search.go patch: #394 changes dedup/containment only. searchByTargets, ResolveEmbeddingModelKeys, owner model lookup, failure fallback and dimension/store grouping are unchanged; #391 opaque configuration isolation and compatible reuse tests/receipts still apply. This shared-path revalidation adds no upstream review count.",
+        "dependency_review": "No SQL migration. Retain exact published-source authorization, parent-slot quotas, fair queues, model call audit and GoPersonalMCP response compatibility. Diagnostic full image paths depend on multimodal recall work and must not force production embedding migration. Existing env_file is part of configuration evidence. Re-read actual d26a52a2..a6ae1e14 changed hunks and identity helper: only ResolveEmbeddingModelKeys changes behavior, using existing owner context, opaque ConfigFromModel identity, tenant-scoped fallback and empty Wiki-only identity. Store-group and pipeline caller changes are comments. No eligibility, parent-slot, RRF/MMR, passage/metadata, raw-body-cap, DB pool, partial-result or authorization algorithm is replaced. #391 exact-head applicable CI and baseline/candidate identity regression PASS. This shared-path revalidation is not an additional reviewed upstream commit. Re-read the a6ae1e14..27c0ab37 shared search.go patch: #394 changes dedup/containment only. searchByTargets, ResolveEmbeddingModelKeys, owner model lookup, failure fallback and dimension/store grouping are unchanged; #391 opaque configuration isolation and compatible reuse tests/receipts still apply. This shared-path revalidation adds no upstream review count. Re-read actual #403 shared search.go delta: only required-context propagation of search errors, metadata/model configuration checks and failed/empty query-embedding rejection. Factory configuration digests, owner credentials/model grouping, parent selection and exact fact/range deduplication functions are unchanged. Interactive callers retain existing fallback; required evaluation contexts fail before a degraded search. Native search and existing interactive regression race-three plus final #403 full CI PASS. No new upstream completion is counted for this shared-path revalidation; existing real retrieval/prompt-cost A/B requirement before #394 deployment remains.",
         "risk": "Source review only; new code not yet implemented except already-local equivalents. Real retrieval quality/latency/model-cost A/B, raw API permission regression for new adaptations, live webpage/Codex/GoMCP and deployment NOT_RUN. Do not count synthetic parity/benchmark/fixture results as business improvement. Conservative differences in ciphertext, trace-only headers or signing tenant can increase query calls; real cost/quality A/B NOT_RUN. Identity is request-local configuration grouping, not immutable provider weights/index revision, nor a snapshot guard against concurrent administrator model reconfiguration.",
         "validation": "FOUR_ACTUAL_BASELINE_IDENTITY_FAIL;CANDIDATE_IDENTITY_RACE_THREE_PASS;COMPATIBLE_REUSE_OWNER_DIMENSION_PASS;MERGED_CI_PASS;MODEL_COST_BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
         "validation_evidence": [
-          "evidence/pr-391-acceptance.json"
+          "evidence/pr-391-acceptance.json",
+          "evidence/pr-403-acceptance.json",
+          "evidence/evaluation-required-search-native-before-after.json"
         ],
         "revalidation_changed_paths": [
           "internal/application/service/chat_pipeline/search.go"
         ],
-        "revalidation_evidence_document": "74-cloud-material-and-resource-admission.md",
+        "revalidation_evidence_document": "82-accepted-search-and-source-checkpoint.md",
         "local_pr": 391,
         "local_merge_sha": "326c3260008f2d269450bf48cfc71def8a9567ae"
       },
@@ -72330,7 +72378,7 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "No SQL migration. Retain exact published-source authorization, parent-slot quotas, fair queues, model call audit and GoPersonalMCP response compatibility. Diagnostic full image paths depend on multimodal recall work and must not force production embedding migration. Existing env_file is part of configuration evidence. Re-read actual d26a52a2..a6ae1e14 changed hunks and identity helper: only ResolveEmbeddingModelKeys changes behavior, using existing owner context, opaque ConfigFromModel identity, tenant-scoped fallback and empty Wiki-only identity. Store-group and pipeline caller changes are comments. No eligibility, parent-slot, RRF/MMR, passage/metadata, raw-body-cap, DB pool, partial-result or authorization algorithm is replaced. #391 exact-head applicable CI and baseline/candidate identity regression PASS. This shared-path revalidation is not an additional reviewed upstream commit. Re-read actual final upstream #4719 and a6ae1e14..27c0ab37 search.go hunks, exact-position helper, changed old overlap fixture, fact/metadata tests and accepted #394 receipt. Reuses chunkTrusted, recordMergedChild, source locators and existing citation hydration. No RRF, parent quota, model grouping or raw Personal MCP protocol replacement. This revalidation is not a newly covered upstream commit.",
+      "dependency_review": "No SQL migration. Retain exact published-source authorization, parent-slot quotas, fair queues, model call audit and GoPersonalMCP response compatibility. Diagnostic full image paths depend on multimodal recall work and must not force production embedding migration. Existing env_file is part of configuration evidence. Re-read actual d26a52a2..a6ae1e14 changed hunks and identity helper: only ResolveEmbeddingModelKeys changes behavior, using existing owner context, opaque ConfigFromModel identity, tenant-scoped fallback and empty Wiki-only identity. Store-group and pipeline caller changes are comments. No eligibility, parent-slot, RRF/MMR, passage/metadata, raw-body-cap, DB pool, partial-result or authorization algorithm is replaced. #391 exact-head applicable CI and baseline/candidate identity regression PASS. This shared-path revalidation is not an additional reviewed upstream commit. Re-read actual final upstream #4719 and a6ae1e14..27c0ab37 search.go hunks, exact-position helper, changed old overlap fixture, fact/metadata tests and accepted #394 receipt. Reuses chunkTrusted, recordMergedChild, source locators and existing citation hydration. No RRF, parent quota, model grouping or raw Personal MCP protocol replacement. This revalidation is not a newly covered upstream commit. Re-read actual #403 shared search.go delta: only required-context propagation of search errors, metadata/model configuration checks and failed/empty query-embedding rejection. Factory configuration digests, owner credentials/model grouping, parent selection and exact fact/range deduplication functions are unchanged. Interactive callers retain existing fallback; required evaluation contexts fail before a degraded search. Native search and existing interactive regression race-three plus final #403 full CI PASS. No new upstream completion is counted for this shared-path revalidation; existing real retrieval/prompt-cost A/B requirement before #394 deployment remains.",
       "risk": "Source review only; new code not yet implemented except already-local equivalents. Real retrieval quality/latency/model-cost A/B, raw API permission regression for new adaptations, live webpage/Codex/GoMCP and deployment NOT_RUN. Do not count synthetic parity/benchmark/fixture results as business improvement. Conservative retention can increase duplicate-looking context, prompt tokens, latency and cost. Real retrieval A/B and prompt-cost observation remain mandatory before deployment; unit/CI results do not establish business improvement.",
       "validation": "SIX_ACTUAL_BASELINE_BEHAVIOR_FAIL;CANDIDATE_136_PIPELINE_TESTS_RACE_THREE_PASS;MERGED_CI_PASS;TARGETED_BUSINESS_AB_AND_PROMPT_COST_REQUIRED_BEFORE_DEPLOYMENT;DEPLOYMENT_NOT_RUN",
       "same_path_chain": [
@@ -72338,10 +72386,10 @@
       ],
       "semantic_evidence": {
         "decision": "BETTER_LOCAL",
-        "reviewed_local_sha": "27c0ab378cc931e932f9ab27703d57dc625c6604",
+        "reviewed_local_sha": "e7f7933e9d8754675a1272fa054785a263b6bd43",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "local_blobs": {
-          "internal/application/service/chat_pipeline/search.go": "0f6101cce1be58572be053f816f6f40ec36269d5",
+          "internal/application/service/chat_pipeline/search.go": "8562120303d073b3b3ad8ca0612fdda4fecbb10b",
           "internal/application/service/chat_pipeline/search_test.go": null,
           "internal/application/service/knowledgebase_search.go": "3a3c0f6bfe29351710bfb49a4d8579dbe7fccce3",
           "internal/application/service/knowledgebase_search_storegroup.go": "57174c411c6a443755b04201b8a2ac7bff22d992",
@@ -72360,18 +72408,20 @@
         "source_group": "retrieval_pipeline",
         "source_evidence_document": "evidence/semantic-batch03-source-review.json",
         "difference": "Merged #394 adapts the final #4719 intent more strictly: repeated IDs only, and overlap removal only for a lower-ranked, exact source-position substring in the same KB/document with equal heading/type/metadata/locators and trusted unchanged content. Unique numbers, case-sensitive units, code indentation, independent evidence and better-ranked shorter passages remain. Removed children retain citation/provenance linkage. No 2% unique-token tolerance is accepted.",
-        "dependency_review": "No SQL migration. Retain exact published-source authorization, parent-slot quotas, fair queues, model call audit and GoPersonalMCP response compatibility. Diagnostic full image paths depend on multimodal recall work and must not force production embedding migration. Existing env_file is part of configuration evidence. Re-read actual d26a52a2..a6ae1e14 changed hunks and identity helper: only ResolveEmbeddingModelKeys changes behavior, using existing owner context, opaque ConfigFromModel identity, tenant-scoped fallback and empty Wiki-only identity. Store-group and pipeline caller changes are comments. No eligibility, parent-slot, RRF/MMR, passage/metadata, raw-body-cap, DB pool, partial-result or authorization algorithm is replaced. #391 exact-head applicable CI and baseline/candidate identity regression PASS. This shared-path revalidation is not an additional reviewed upstream commit. Re-read actual final upstream #4719 and a6ae1e14..27c0ab37 search.go hunks, exact-position helper, changed old overlap fixture, fact/metadata tests and accepted #394 receipt. Reuses chunkTrusted, recordMergedChild, source locators and existing citation hydration. No RRF, parent quota, model grouping or raw Personal MCP protocol replacement. This revalidation is not a newly covered upstream commit.",
+        "dependency_review": "No SQL migration. Retain exact published-source authorization, parent-slot quotas, fair queues, model call audit and GoPersonalMCP response compatibility. Diagnostic full image paths depend on multimodal recall work and must not force production embedding migration. Existing env_file is part of configuration evidence. Re-read actual d26a52a2..a6ae1e14 changed hunks and identity helper: only ResolveEmbeddingModelKeys changes behavior, using existing owner context, opaque ConfigFromModel identity, tenant-scoped fallback and empty Wiki-only identity. Store-group and pipeline caller changes are comments. No eligibility, parent-slot, RRF/MMR, passage/metadata, raw-body-cap, DB pool, partial-result or authorization algorithm is replaced. #391 exact-head applicable CI and baseline/candidate identity regression PASS. This shared-path revalidation is not an additional reviewed upstream commit. Re-read actual final upstream #4719 and a6ae1e14..27c0ab37 search.go hunks, exact-position helper, changed old overlap fixture, fact/metadata tests and accepted #394 receipt. Reuses chunkTrusted, recordMergedChild, source locators and existing citation hydration. No RRF, parent quota, model grouping or raw Personal MCP protocol replacement. This revalidation is not a newly covered upstream commit. Re-read actual #403 shared search.go delta: only required-context propagation of search errors, metadata/model configuration checks and failed/empty query-embedding rejection. Factory configuration digests, owner credentials/model grouping, parent selection and exact fact/range deduplication functions are unchanged. Interactive callers retain existing fallback; required evaluation contexts fail before a degraded search. Native search and existing interactive regression race-three plus final #403 full CI PASS. No new upstream completion is counted for this shared-path revalidation; existing real retrieval/prompt-cost A/B requirement before #394 deployment remains.",
         "risk": "Source review only; new code not yet implemented except already-local equivalents. Real retrieval quality/latency/model-cost A/B, raw API permission regression for new adaptations, live webpage/Codex/GoMCP and deployment NOT_RUN. Do not count synthetic parity/benchmark/fixture results as business improvement. Conservative retention can increase duplicate-looking context, prompt tokens, latency and cost. Real retrieval A/B and prompt-cost observation remain mandatory before deployment; unit/CI results do not establish business improvement.",
         "validation": "SIX_ACTUAL_BASELINE_BEHAVIOR_FAIL;CANDIDATE_136_PIPELINE_TESTS_RACE_THREE_PASS;MERGED_CI_PASS;TARGETED_BUSINESS_AB_AND_PROMPT_COST_REQUIRED_BEFORE_DEPLOYMENT;DEPLOYMENT_NOT_RUN",
         "validation_evidence": [
           "evidence/pr-391-acceptance.json",
           "evidence/pr-394-acceptance.json",
-          "evidence/fact-safe-dedup-before-after.json"
+          "evidence/fact-safe-dedup-before-after.json",
+          "evidence/pr-403-acceptance.json",
+          "evidence/evaluation-required-search-native-before-after.json"
         ],
         "revalidation_changed_paths": [
           "internal/application/service/chat_pipeline/search.go"
         ],
-        "revalidation_evidence_document": "74-cloud-material-and-resource-admission.md",
+        "revalidation_evidence_document": "82-accepted-search-and-source-checkpoint.md",
         "local_pr": 394,
         "local_merge_sha": "951bc21fc0af03715b9fb1deacb5b18685e9ab03"
       },
@@ -88833,8 +88883,8 @@
       "patch_id": "cae6490b270521e20880a5d4add776edd9f50575",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "decision": "MERGE",
+      "semantic_review": "REVIEWED",
       "paths": [
         "internal/handler/model.go",
         "internal/handler/model_update_test.go",
@@ -88850,13 +88900,50 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Read full three-file upstream implementation, all six native HTTP cases and API contract; no successor on any changed path through v0.9.1. Read local handler request/effective validation/secret-preservation and response DTO, existing recording fixture, model service tenant/builtin/system-admin and embedding-identity validation, repository explicit zero-field update and original isolated PostgreSQL model-defaults workflow. No schema or provider/model switch. Reuse actual local handler tests and original policy checks, not a second model registry. Read the actual embedding_model_compatibility.go implementation: existing embedding IDs reject type/name/source/provider/endpoint/interface/dimension/options/header/spec changes. Read NewModelResponse detail/builtin/vendor-secret redaction and UpdateModelRequest optional typed fields. The first #406 copied fixture failed compilation because the local constructor additionally requires ModelPolicyService; that adapter is corrected to the existing handler-unit-test nil-policy convention. No runtime baseline behavior is counted from that compilation failure.",
+      "risk": "This fixes source/type identity only, not every optional model parameter. Preserve scoped builtin modification, embedding model identity, secret redaction and separate credential writes. Local HTTP runtime NOT_RUN due known Windows native-test linkage; candidate Linux before/after and PostgreSQL policy CI still required. No real model use/cost or deployment claim.",
+      "validation": "SOURCE_FINAL_NO_SUCCESSOR_REVIEW_PASS;CANDIDATE_406_HANDLER_BUILD_PASS;INITIAL_FIXTURE_COMPILE_FAIL_RETAINED;LOCAL_HTTP_NOT_RUN;CORRECTED_CLOUD_PENDING;BUSINESS_NOT_RUN;DEPLOYMENT_NOT_RUN",
       "same_path_chain": [
         "internal/handler/model.go",
         "website-docs/04-api/02-api-model-system.md"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "MERGE",
+        "domain": "models",
+        "upstream_prs": [
+          5301
+        ],
+        "reviewed_local_sha": "e7f7933e9d8754675a1272fa054785a263b6bd43",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "local_blobs": {
+          "internal/handler/model.go": "e4f179d63f5c93f86f6e490ad42b47697c18bbad",
+          "internal/handler/model_update_test.go": null,
+          "website-docs/04-api/02-api-model-system.md": "127cfdfbd04ae82a103b5b8af788c1c36d51d931",
+          "internal/handler/model_secret_extra_test.go": "f9137932df9e11ad3050ce07a71d3faeb3f514e2",
+          "internal/application/service/model.go": "cee5a9956ee020c093c691a2700c087a0b8802f2",
+          "internal/application/repository/model.go": "ca6b7f716e30b5e78c175a3781fd20f99fdf3aab",
+          ".github/workflows/model-defaults.yml": "05ddfc9d6a75a68bc0ee3a55a81bfbfea9e530bf",
+          "internal/application/service/embedding_model_compatibility.go": "d1458a22020cd8d6a44a63817f61ee1dfe15f3f5",
+          "internal/handler/dto/model.go": "7b4f38f50a95772d2a9e7c707b9bc46c207994f0"
+        },
+        "upstream_final_blobs": {
+          "internal/handler/model.go": "47c5951b76fd89ef3dc938d705d259e6ba6b7ca5",
+          "internal/handler/model_update_test.go": "70ac28392882dc79c26deaf55c703c99b94c50cf",
+          "website-docs/04-api/02-api-model-system.md": "4895a0d4736f3ebd91168b3ae3c26237d4620ab7"
+        },
+        "reviewed_upstream_paths": [
+          "internal/handler/model.go",
+          "internal/handler/model_update_test.go",
+          "website-docs/04-api/02-api-model-system.md"
+        ],
+        "evidence_document": "82-accepted-search-and-source-checkpoint.md",
+        "difference": "Main resolves effective model type for validation but then assigns empty request source/type; repository Select(*) explicitly persists zero values. Upstream narrow field repair is reusable. Candidate #406 preserves omitted/null/empty identity and explicit validated updates while retaining stronger local credential endpoints, stored-secret handling and builtin/embedding policy. Candidate not merged at this source pin.",
+        "dependency_review": "Read full three-file upstream implementation, all six native HTTP cases and API contract; no successor on any changed path through v0.9.1. Read local handler request/effective validation/secret-preservation and response DTO, existing recording fixture, model service tenant/builtin/system-admin and embedding-identity validation, repository explicit zero-field update and original isolated PostgreSQL model-defaults workflow. No schema or provider/model switch. Reuse actual local handler tests and original policy checks, not a second model registry. Read the actual embedding_model_compatibility.go implementation: existing embedding IDs reject type/name/source/provider/endpoint/interface/dimension/options/header/spec changes. Read NewModelResponse detail/builtin/vendor-secret redaction and UpdateModelRequest optional typed fields. The first #406 copied fixture failed compilation because the local constructor additionally requires ModelPolicyService; that adapter is corrected to the existing handler-unit-test nil-policy convention. No runtime baseline behavior is counted from that compilation failure.",
+        "risk": "This fixes source/type identity only, not every optional model parameter. Preserve scoped builtin modification, embedding model identity, secret redaction and separate credential writes. Local HTTP runtime NOT_RUN due known Windows native-test linkage; candidate Linux before/after and PostgreSQL policy CI still required. No real model use/cost or deployment claim.",
+        "validation": "SOURCE_FINAL_NO_SUCCESSOR_REVIEW_PASS;CANDIDATE_406_HANDLER_BUILD_PASS;INITIAL_FIXTURE_COMPILE_FAIL_RETAINED;LOCAL_HTTP_NOT_RUN;CORRECTED_CLOUD_PENDING;BUSINESS_NOT_RUN;DEPLOYMENT_NOT_RUN",
+        "validation_evidence": []
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "015408bc9691fae3015f75cc2510870874903b53",
@@ -92378,7 +92465,7 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Read original three-file patch, complete final two regressions, local Evaluation always-created isolated KB path, deleteReferencedKnowledge source/tenant validation, existing worker snapshots/cancel tests and full current candidate diff. Keep source KB configuration-only copy; no business-KB deletion or permission changes. Async processing status protocol remains unchanged. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete. Re-read merged #369 passage-compaction helper and pre-index validation: actual PID count drives allocation; QA IDs/text remain immutable and hook content matching is unchanged. Invalid corpus returns before indexing and still cleans the owned KB. Nine actual-helper cases and current-head Linux race/full CI passed; full distractor corpus and JSONL remain pending. Re-read the full 3d14cd4d..139f04e5 evaluation/dataset diff: strict JSONL admission before model/setup resources, complete versioned corpus including distractors, and the original background-governor mark. Metric equations, per-item clone/worker/error handling and authorized cleanup are unchanged. Native #375/#381 full CI, migration, Redis and race receipts apply. Revalidated shared changed paths at b8067ee6649c78c49021d9e464cfbb0f513656b5: internal/application/service/evaluation.go, internal/application/service/knowledge_create.go. Read actual 139f04e5..b8067ee6 diff: optional center run binding/store is added around the existing metric hook; shared scoring, sparse/no-answer handling and corpus order remain unchanged. Snapshots persist before publication and input/step receipts precede pipeline execution, cached receipts bypass model calls; legacy invocation remains separate. Bound corpus disables post-processing through original upload overrides; cancel context retained for owned runs. Dataset/mode eligibility and same-configuration A/B are added in separate center files. No claim that missing permission/citation correctness metrics or hard fees are implemented. Revalidated actual b8067ee6..d26a52a2 changed hunks: explicit TokenLimit now enforces complete title+heading+synthetic context through SplitText/strategy/parent-child before mapping child source offsets; zero-limit keeps prior defaults and protection ordering. Coalescing refuses synthetic prefixes in source spans; new row pieces retain identity/field context, escaped-pipe offsets and source coverage. Preserved parser rows are validated unchanged before model resolution or old-index deletion. processChunks reuses cancellation/source-replacement/persist-error terminal guards instead of acknowledging unrecorded failure. Preview keeps old detected-language size_tokens_approx and adds optional configured full-input diagnostics before preview truncation. Wiki UI only repairs labels/localization and requires existing review UUID with a double-click busy guard; endpoint/proof semantics and directory totals stay intact. Native source/row tests and exact-head #387/#389 CI pass; this is not model tokenizer verification, live business fidelity or deployment acceptance. Re-read exact 27c0ab37..7e2a919d evaluation.go delta: one limiter import and a binding-scoped WithRequiredAdmission call before corpus indexing/QA. Legacy evaluator context, worker count, corpus/metric input, cancellation, memory snapshots, persistent invocation receipts and no-unknown-replay fences are unchanged. #398 complete Linux evaluation tests, real PostgreSQL center/restart receipts, isolated Redis and model wrapper/race regressions pass. #399 changes only asynchronous frontend request generations and mutation admission; API authorization and evaluator algorithms are unchanged. This shared-path revalidation adds no reviewed upstream commit. Re-read actual 7e2a919d..35035f1c evaluation.go metric-input delta and #402 evaluator/receipt/config/comparison/test chain. The existing metric equations are unchanged. Explicit center rerank uses final rankings even when empty; retrieval-only modes pass no fixed fallback as generated response. Rerank outcomes/model identity are validated and safely persisted, verified receipts reused, historical unverifiable receipts retained without replay, and model fallback disabled for retrieval-only modes. Baseline413ec44 has seven required named behavior FAILs; the final-head native isolated PostgreSQL/SQLite race suite has 17 root groups times three PASS, including six new PostgreSQL parent groups. #402 final head has 16 SUCCESS and 3 SKIPPED checks. One unrelated unchanged Feishu deadline test originally failed; local same test race-ten and one failed-job rerun passed, with original FAIL retained. No metric formula, migration, authorization, business source, model retry or deployment changes. Revalidating these existing shared-path reviews adds no newly reviewed upstream commit.",
+      "dependency_review": "Read original three-file patch, complete final two regressions, local Evaluation always-created isolated KB path, deleteReferencedKnowledge source/tenant validation, existing worker snapshots/cancel tests and full current candidate diff. Keep source KB configuration-only copy; no business-KB deletion or permission changes. Async processing status protocol remains unchanged. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete. Re-read merged #369 passage-compaction helper and pre-index validation: actual PID count drives allocation; QA IDs/text remain immutable and hook content matching is unchanged. Invalid corpus returns before indexing and still cleans the owned KB. Nine actual-helper cases and current-head Linux race/full CI passed; full distractor corpus and JSONL remain pending. Re-read the full 3d14cd4d..139f04e5 evaluation/dataset diff: strict JSONL admission before model/setup resources, complete versioned corpus including distractors, and the original background-governor mark. Metric equations, per-item clone/worker/error handling and authorized cleanup are unchanged. Native #375/#381 full CI, migration, Redis and race receipts apply. Revalidated shared changed paths at b8067ee6649c78c49021d9e464cfbb0f513656b5: internal/application/service/evaluation.go, internal/application/service/knowledge_create.go. Read actual 139f04e5..b8067ee6 diff: optional center run binding/store is added around the existing metric hook; shared scoring, sparse/no-answer handling and corpus order remain unchanged. Snapshots persist before publication and input/step receipts precede pipeline execution, cached receipts bypass model calls; legacy invocation remains separate. Bound corpus disables post-processing through original upload overrides; cancel context retained for owned runs. Dataset/mode eligibility and same-configuration A/B are added in separate center files. No claim that missing permission/citation correctness metrics or hard fees are implemented. Revalidated actual b8067ee6..d26a52a2 changed hunks: explicit TokenLimit now enforces complete title+heading+synthetic context through SplitText/strategy/parent-child before mapping child source offsets; zero-limit keeps prior defaults and protection ordering. Coalescing refuses synthetic prefixes in source spans; new row pieces retain identity/field context, escaped-pipe offsets and source coverage. Preserved parser rows are validated unchanged before model resolution or old-index deletion. processChunks reuses cancellation/source-replacement/persist-error terminal guards instead of acknowledging unrecorded failure. Preview keeps old detected-language size_tokens_approx and adds optional configured full-input diagnostics before preview truncation. Wiki UI only repairs labels/localization and requires existing review UUID with a double-click busy guard; endpoint/proof semantics and directory totals stay intact. Native source/row tests and exact-head #387/#389 CI pass; this is not model tokenizer verification, live business fidelity or deployment acceptance. Re-read exact 27c0ab37..7e2a919d evaluation.go delta: one limiter import and a binding-scoped WithRequiredAdmission call before corpus indexing/QA. Legacy evaluator context, worker count, corpus/metric input, cancellation, memory snapshots, persistent invocation receipts and no-unknown-replay fences are unchanged. #398 complete Linux evaluation tests, real PostgreSQL center/restart receipts, isolated Redis and model wrapper/race regressions pass. #399 changes only asynchronous frontend request generations and mutation admission; API authorization and evaluator algorithms are unchanged. This shared-path revalidation adds no reviewed upstream commit. Re-read actual 7e2a919d..35035f1c evaluation.go metric-input delta and #402 evaluator/receipt/config/comparison/test chain. The existing metric equations are unchanged. Explicit center rerank uses final rankings even when empty; retrieval-only modes pass no fixed fallback as generated response. Rerank outcomes/model identity are validated and safely persisted, verified receipts reused, historical unverifiable receipts retained without replay, and model fallback disabled for retrieval-only modes. Baseline413ec44 has seven required named behavior FAILs; the final-head native isolated PostgreSQL/SQLite race suite has 17 root groups times three PASS, including six new PostgreSQL parent groups. #402 final head has 16 SUCCESS and 3 SKIPPED checks. One unrelated unchanged Feishu deadline test originally failed; local same test race-ten and one failed-job rerun passed, with original FAIL retained. No metric formula, migration, authorization, business source, model retry or deployment changes. Revalidating these existing shared-path reviews adds no newly reviewed upstream commit. Re-read complete #403 required-search context, native search/parallel gates, evaluator normalization/observation/replay and frontend comparison deltas. Required contexts reject metadata/model-key/embedding/empty-vector failures and operational partial errors; ordinary interactive fallback and explicit BM25 are preserved. The server-owned contract is retained in immutable config and receipts; old unverified completed observations remain untouched and cannot silently score or replay. Actual baseline3f400f81 has two required behavior FAILs plus a positive BM25 control; candidate native evaluator/PG/SQLite suite has 20 root groups times three race PASS. Final #403 head has 17 SUCCESS/3 SKIPPED. No physical model retry, broader source grant, migration, corpus reindex or hard-fee accounting is introduced.",
       "risk": "Persistent center MVP, JSONL and verified explicit rerank execution are merged; full Wiki/MCP/negative-case/citation evaluation, strict Hybrid degradation evidence, corpus isolation verification, hard financial budgets, real enterprise A/B and deployment remain incomplete. No claimed production quality or cost effect.",
       "validation": "MERGED_ALL_APPLICABLE_CI_PASS;SOURCE_PERMISSIONS_RECOVERY_RACE_PASS;LIVE_BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
@@ -92388,7 +92475,7 @@
       ],
       "semantic_evidence": {
         "decision": "BETTER_LOCAL",
-        "reviewed_local_sha": "35035f1c29b37e43480e5f59a144d5213f584c1f",
+        "reviewed_local_sha": "e7f7933e9d8754675a1272fa054785a263b6bd43",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "upstream_pr": 5385,
         "local_blobs": {
@@ -92397,13 +92484,17 @@
           "internal/application/service/knowledge_process.go": "da34cd8f4dca7d2596bbdaaca0f9cbdc6f9ba69a",
           "internal/application/service/evaluation_concurrency_test.go": "3de42c71a52d5fcde6469a03fb887e34b2ab084e",
           "internal/application/service/knowledge_delete_plan.go": "b00e42fbdbec61ab2cc1170d540b97a934726836",
-          "internal/application/service/evaluation_runs.go": "b2b573292c01cbbfc4bbfdc58b3a6f4e6cf4ca4e",
+          "internal/application/service/evaluation_runs.go": "f7136a8802eaa6d0bd33c83c6934dc6840fafda1",
           "internal/application/service/evaluation_rerank.go": "613c664b87cabf22d57d1763445e60fc910b3957",
           "internal/application/service/evaluation_rerank_outcome_test.go": "26c450e35c79052a51e7b18be0d7a704326e320c",
-          "internal/application/service/evaluation_rerank_contract_test.go": "ab311d942455bc12007a0b2e579ea35d043e727a",
-          "internal/types/interfaces/evaluation_center.go": "3f27416267c07832f418ee9b3046c531c1483e2c",
-          "frontend/src/utils/evaluationComparison.ts": "36df6a3126187888029f36f177294916ebe1d690",
-          "frontend/src/utils/evaluationComparison.test.ts": "0d7cf918893fe66ced4ef00db599c17b6fcbba2c"
+          "internal/application/service/evaluation_rerank_contract_test.go": "bc09031dab98e2550af799a6003c01b29afa44ff",
+          "internal/types/interfaces/evaluation_center.go": "d8868e41f2cd65b5bd328eabc408415085fc64ae",
+          "frontend/src/utils/evaluationComparison.ts": "3ee9782218946c016196130055a9dee483ea3238",
+          "frontend/src/utils/evaluationComparison.test.ts": "33f47e87b852c50b21c65ffec52361df439714ae",
+          "internal/application/service/chat_pipeline/required_search.go": "974d4627f196a866cb498cc675bebfcc0261b104",
+          "internal/application/service/chat_pipeline/search.go": "8562120303d073b3b3ad8ca0612fdda4fecbb10b",
+          "internal/application/service/chat_pipeline/search_parallel.go": "74c9a99331b9cb8d6579d434b5970ab540ca3351",
+          "internal/application/service/evaluation_search_outcome_test.go": "9990b6c289d7ab095eac9b82c6fc87c30ead9ae1"
         },
         "reviewed_upstream_paths": [
           "internal/application/service/evaluation.go",
@@ -92414,7 +92505,7 @@
         ],
         "evidence_document": "35-evaluation-and-merged-review.md",
         "difference": "Merged #360 returns synchronous passage processing/failed-state errors with failed audit outcome and partial knowledge identity. EvalDataset cleanup is registered before dataset loading, has a detached-but-authorized 10s deadline after cancellation, validates referenced-document ownership and rejects nil knowledge. Existing two-worker/snapshot/empty-set behavior remains; pre-EvalDataset startup resource leaks are separate. Subsequent #365 completed pre-run temporary-resource cleanup; #375 added strict immutable JSONL versions and #381 restored background-model governance. Subsequent merged #383 now persists runs, per-step receipts and item results with explicit unknown-outcome review; evaluation-mode completeness and exact cost budgets remain separate gaps.",
-        "dependency_review": "Read original three-file patch, complete final two regressions, local Evaluation always-created isolated KB path, deleteReferencedKnowledge source/tenant validation, existing worker snapshots/cancel tests and full current candidate diff. Keep source KB configuration-only copy; no business-KB deletion or permission changes. Async processing status protocol remains unchanged. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete. Re-read merged #369 passage-compaction helper and pre-index validation: actual PID count drives allocation; QA IDs/text remain immutable and hook content matching is unchanged. Invalid corpus returns before indexing and still cleans the owned KB. Nine actual-helper cases and current-head Linux race/full CI passed; full distractor corpus and JSONL remain pending. Re-read the full 3d14cd4d..139f04e5 evaluation/dataset diff: strict JSONL admission before model/setup resources, complete versioned corpus including distractors, and the original background-governor mark. Metric equations, per-item clone/worker/error handling and authorized cleanup are unchanged. Native #375/#381 full CI, migration, Redis and race receipts apply. Revalidated shared changed paths at b8067ee6649c78c49021d9e464cfbb0f513656b5: internal/application/service/evaluation.go, internal/application/service/knowledge_create.go. Read actual 139f04e5..b8067ee6 diff: optional center run binding/store is added around the existing metric hook; shared scoring, sparse/no-answer handling and corpus order remain unchanged. Snapshots persist before publication and input/step receipts precede pipeline execution, cached receipts bypass model calls; legacy invocation remains separate. Bound corpus disables post-processing through original upload overrides; cancel context retained for owned runs. Dataset/mode eligibility and same-configuration A/B are added in separate center files. No claim that missing permission/citation correctness metrics or hard fees are implemented. Revalidated actual b8067ee6..d26a52a2 changed hunks: explicit TokenLimit now enforces complete title+heading+synthetic context through SplitText/strategy/parent-child before mapping child source offsets; zero-limit keeps prior defaults and protection ordering. Coalescing refuses synthetic prefixes in source spans; new row pieces retain identity/field context, escaped-pipe offsets and source coverage. Preserved parser rows are validated unchanged before model resolution or old-index deletion. processChunks reuses cancellation/source-replacement/persist-error terminal guards instead of acknowledging unrecorded failure. Preview keeps old detected-language size_tokens_approx and adds optional configured full-input diagnostics before preview truncation. Wiki UI only repairs labels/localization and requires existing review UUID with a double-click busy guard; endpoint/proof semantics and directory totals stay intact. Native source/row tests and exact-head #387/#389 CI pass; this is not model tokenizer verification, live business fidelity or deployment acceptance. Re-read exact 27c0ab37..7e2a919d evaluation.go delta: one limiter import and a binding-scoped WithRequiredAdmission call before corpus indexing/QA. Legacy evaluator context, worker count, corpus/metric input, cancellation, memory snapshots, persistent invocation receipts and no-unknown-replay fences are unchanged. #398 complete Linux evaluation tests, real PostgreSQL center/restart receipts, isolated Redis and model wrapper/race regressions pass. #399 changes only asynchronous frontend request generations and mutation admission; API authorization and evaluator algorithms are unchanged. This shared-path revalidation adds no reviewed upstream commit. Re-read actual 7e2a919d..35035f1c evaluation.go metric-input delta and #402 evaluator/receipt/config/comparison/test chain. The existing metric equations are unchanged. Explicit center rerank uses final rankings even when empty; retrieval-only modes pass no fixed fallback as generated response. Rerank outcomes/model identity are validated and safely persisted, verified receipts reused, historical unverifiable receipts retained without replay, and model fallback disabled for retrieval-only modes. Baseline413ec44 has seven required named behavior FAILs; the final-head native isolated PostgreSQL/SQLite race suite has 17 root groups times three PASS, including six new PostgreSQL parent groups. #402 final head has 16 SUCCESS and 3 SKIPPED checks. One unrelated unchanged Feishu deadline test originally failed; local same test race-ten and one failed-job rerun passed, with original FAIL retained. No metric formula, migration, authorization, business source, model retry or deployment changes. Revalidating these existing shared-path reviews adds no newly reviewed upstream commit.",
+        "dependency_review": "Read original three-file patch, complete final two regressions, local Evaluation always-created isolated KB path, deleteReferencedKnowledge source/tenant validation, existing worker snapshots/cancel tests and full current candidate diff. Keep source KB configuration-only copy; no business-KB deletion or permission changes. Async processing status protocol remains unchanged. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete. Re-read merged #369 passage-compaction helper and pre-index validation: actual PID count drives allocation; QA IDs/text remain immutable and hook content matching is unchanged. Invalid corpus returns before indexing and still cleans the owned KB. Nine actual-helper cases and current-head Linux race/full CI passed; full distractor corpus and JSONL remain pending. Re-read the full 3d14cd4d..139f04e5 evaluation/dataset diff: strict JSONL admission before model/setup resources, complete versioned corpus including distractors, and the original background-governor mark. Metric equations, per-item clone/worker/error handling and authorized cleanup are unchanged. Native #375/#381 full CI, migration, Redis and race receipts apply. Revalidated shared changed paths at b8067ee6649c78c49021d9e464cfbb0f513656b5: internal/application/service/evaluation.go, internal/application/service/knowledge_create.go. Read actual 139f04e5..b8067ee6 diff: optional center run binding/store is added around the existing metric hook; shared scoring, sparse/no-answer handling and corpus order remain unchanged. Snapshots persist before publication and input/step receipts precede pipeline execution, cached receipts bypass model calls; legacy invocation remains separate. Bound corpus disables post-processing through original upload overrides; cancel context retained for owned runs. Dataset/mode eligibility and same-configuration A/B are added in separate center files. No claim that missing permission/citation correctness metrics or hard fees are implemented. Revalidated actual b8067ee6..d26a52a2 changed hunks: explicit TokenLimit now enforces complete title+heading+synthetic context through SplitText/strategy/parent-child before mapping child source offsets; zero-limit keeps prior defaults and protection ordering. Coalescing refuses synthetic prefixes in source spans; new row pieces retain identity/field context, escaped-pipe offsets and source coverage. Preserved parser rows are validated unchanged before model resolution or old-index deletion. processChunks reuses cancellation/source-replacement/persist-error terminal guards instead of acknowledging unrecorded failure. Preview keeps old detected-language size_tokens_approx and adds optional configured full-input diagnostics before preview truncation. Wiki UI only repairs labels/localization and requires existing review UUID with a double-click busy guard; endpoint/proof semantics and directory totals stay intact. Native source/row tests and exact-head #387/#389 CI pass; this is not model tokenizer verification, live business fidelity or deployment acceptance. Re-read exact 27c0ab37..7e2a919d evaluation.go delta: one limiter import and a binding-scoped WithRequiredAdmission call before corpus indexing/QA. Legacy evaluator context, worker count, corpus/metric input, cancellation, memory snapshots, persistent invocation receipts and no-unknown-replay fences are unchanged. #398 complete Linux evaluation tests, real PostgreSQL center/restart receipts, isolated Redis and model wrapper/race regressions pass. #399 changes only asynchronous frontend request generations and mutation admission; API authorization and evaluator algorithms are unchanged. This shared-path revalidation adds no reviewed upstream commit. Re-read actual 7e2a919d..35035f1c evaluation.go metric-input delta and #402 evaluator/receipt/config/comparison/test chain. The existing metric equations are unchanged. Explicit center rerank uses final rankings even when empty; retrieval-only modes pass no fixed fallback as generated response. Rerank outcomes/model identity are validated and safely persisted, verified receipts reused, historical unverifiable receipts retained without replay, and model fallback disabled for retrieval-only modes. Baseline413ec44 has seven required named behavior FAILs; the final-head native isolated PostgreSQL/SQLite race suite has 17 root groups times three PASS, including six new PostgreSQL parent groups. #402 final head has 16 SUCCESS and 3 SKIPPED checks. One unrelated unchanged Feishu deadline test originally failed; local same test race-ten and one failed-job rerun passed, with original FAIL retained. No metric formula, migration, authorization, business source, model retry or deployment changes. Revalidating these existing shared-path reviews adds no newly reviewed upstream commit. Re-read complete #403 required-search context, native search/parallel gates, evaluator normalization/observation/replay and frontend comparison deltas. Required contexts reject metadata/model-key/embedding/empty-vector failures and operational partial errors; ordinary interactive fallback and explicit BM25 are preserved. The server-owned contract is retained in immutable config and receipts; old unverified completed observations remain untouched and cannot silently score or replay. Actual baseline3f400f81 has two required behavior FAILs plus a positive BM25 control; candidate native evaluator/PG/SQLite suite has 20 root groups times three race PASS. Final #403 head has 17 SUCCESS/3 SKIPPED. No physical model retry, broader source grant, migration, corpus reindex or hard-fee accounting is introduced.",
         "risk": "Persistent center MVP, JSONL and verified explicit rerank execution are merged; full Wiki/MCP/negative-case/citation evaluation, strict Hybrid degradation evidence, corpus isolation verification, hard financial budgets, real enterprise A/B and deployment remain incomplete. No claimed production quality or cost effect.",
         "validation": "MERGED_ALL_APPLICABLE_CI_PASS;SOURCE_PERMISSIONS_RECOVERY_RACE_PASS;LIVE_BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
         "validation_evidence": [
@@ -92428,13 +92519,19 @@
           "evidence/pr-399-acceptance.json",
           "evidence/pr-402-acceptance.json",
           "evidence/evaluation-rerank-native-before-after.json",
-          "evidence/pr-402-ci-retry.json"
+          "evidence/pr-402-ci-retry.json",
+          "evidence/pr-403-acceptance.json",
+          "evidence/evaluation-required-search-native-before-after.json"
         ],
         "local_pr": 360,
         "local_merge_sha": "b6b87d0fb987ebb42cfcfecdb384fc263e6f0228",
-        "revalidation_evidence_document": "80-accepted-rerank-native-checkpoint.md",
+        "revalidation_evidence_document": "82-accepted-search-and-source-checkpoint.md",
         "revalidation_changed_paths": [
-          "internal/application/service/evaluation.go"
+          "internal/application/service/evaluation_runs.go",
+          "internal/application/service/evaluation_rerank_contract_test.go",
+          "internal/types/interfaces/evaluation_center.go",
+          "frontend/src/utils/evaluationComparison.ts",
+          "frontend/src/utils/evaluationComparison.test.ts"
         ]
       },
       "changed_review_paths": []
@@ -93014,12 +93111,12 @@
       "prs": [
         "5027"
       ],
-      "domain": "wiki",
+      "domain": "datasource",
       "patch_id": "8506f3f922fb0ebd7d02c391cef4cad09ba997ca",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
       "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "semantic_review": "REVIEWED",
       "paths": [
         "internal/datasource/connector/feishu/core/wiki_shortcuts.go",
         "internal/datasource/connector/feishu/core/wiki_shortcuts_test.go"
@@ -93031,12 +93128,58 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Read all #4565 three-file changes and #5027 helper/three regression tests, complete final helper through v0.9.1, successor history, final provider type/connector changes and local resource/discovery/collection consumers. Personal ListResources resolves OAuth identity and checks cursor user/connection/parent/resolved-space identity. Collection work revalidates batch context, credential config and lease before transactional admission; one-page visited/depth/capacity bounds and denied-child frontiers remain. No schema/config change. Shared connector commits for unrelated live-delete/ingest/quiet-round behavior remain separately pending rather than receiving blanket coverage.",
+      "risk": "Do not copy eager cross-space recursion, silently acknowledge unresolved subtrees, reset discovery/sync cursors or substitute app credentials for personal identity. Candidate fixes provider decoding only. Missing-origin legacy-content handling still requires explicit source proof. Live Feishu and ordinary authorized daily sync acceptance NOT_RUN; no extra routine approval added.",
+      "validation": "SOURCE_FINAL_CHAIN_REVIEW_PASS;CANDIDATE_405_NATIVE_CONNECTORS_241_GROUPS_RACE3_PASS;SOURCE_FIX_NOT_MERGED;TWO_LIVE_ROOTS_SKIPPED_NOT_PASS;LIVE_NOT_RUN;DEPLOYMENT_NOT_RUN",
       "same_path_chain": [
         "internal/datasource/connector/feishu/core/wiki_shortcuts.go"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "ADAPT",
+        "domain": "datasource",
+        "upstream_prs": [
+          5027
+        ],
+        "reviewed_local_sha": "e7f7933e9d8754675a1272fa054785a263b6bd43",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "feature_chain_commits": [
+          "f0e93abafa7f51a1c2a67517640e6563ec17f0d5",
+          "110be5e87469ddbff0e26f4dfb0dab0d59876117"
+        ],
+        "local_blobs": {
+          "internal/datasource/connector/feishu/core/types.go": "997d6f9efc1ea3c2fd25b97cc51b484fcc2a49a8",
+          "internal/datasource/connector/feishu/core/resource_page.go": "026f8c7286cb66059217efe1e63c6d99f58f7dd9",
+          "internal/datasource/connector/feishu/core/discovery_frontier.go": "73d53b6da5316548be21896af86b4472781e322e",
+          "internal/datasource/connector/feishu/core/wiki_resource_page_test.go": "5dbcb6459f9053b05860c3507f70b9150d8c1b51",
+          "internal/datasource/connector/feishu/core/discovery_frontier_test.go": "cde7cabfdd81349c7866fe7e805beb71b67fd861",
+          "internal/datasource/connector/feishu/core/wiki_node_json.go": null,
+          "internal/datasource/connector/feishu/core/wiki_node_json_test.go": null,
+          "internal/datasource/connector/feishu/wiki/connector.go": "fb08d8b809bd7bcdc96ad739a35620a4b7d1dfe4",
+          "internal/application/service/feishu_resources_v2.go": "84acc79c7ca2debc313f84fb30ddafa12511199b",
+          "internal/application/service/feishu_collections_v2.go": "df892c76b597d2d60fb9f2889b7ada661f625465"
+        },
+        "upstream_final_blobs": {
+          "internal/datasource/connector/feishu/core/types.go": "44b988b10ce0f6928b56c0b23bad979260d0de1c",
+          "internal/datasource/connector/feishu/core/wiki_shortcuts.go": "c7fae613cc6695035ae16fcf958e5c1b5b760502",
+          "internal/datasource/connector/feishu/core/wiki_shortcuts_test.go": "c737e37e888bc08877090614a053bf546865cc58",
+          "internal/datasource/connector/feishu/wiki/connector.go": "4c0fa9a57bc83830519b4cb1ca180b59c7b686a6"
+        },
+        "reviewed_upstream_paths": [
+          "internal/datasource/connector/feishu/core/types.go",
+          "internal/datasource/connector/feishu/core/wiki_shortcuts.go",
+          "internal/datasource/connector/feishu/core/wiki_shortcuts_test.go",
+          "internal/datasource/connector/feishu/wiki/connector.go"
+        ],
+        "evidence_document": "82-accepted-search-and-source-checkpoint.md",
+        "difference": "Local personal browser/collection already has bounded, credential-bound shortcut resolution and persisted discovery frontiers, but main still decodes legacy origin_node_id rather than canonical origin_node_token. Candidate #405 fixes that wire gap and retains legacy/null compatibility; it is not merged at this source pin. Legacy wikiOps still lacks eager upstream shortcut-descendant expansion. Final #5027 missing-origin skip cannot be assumed equivalent to local identity/frontier retention.",
+        "dependency_review": "Read all #4565 three-file changes and #5027 helper/three regression tests, complete final helper through v0.9.1, successor history, final provider type/connector changes and local resource/discovery/collection consumers. Personal ListResources resolves OAuth identity and checks cursor user/connection/parent/resolved-space identity. Collection work revalidates batch context, credential config and lease before transactional admission; one-page visited/depth/capacity bounds and denied-child frontiers remain. No schema/config change. Shared connector commits for unrelated live-delete/ingest/quiet-round behavior remain separately pending rather than receiving blanket coverage.",
+        "risk": "Do not copy eager cross-space recursion, silently acknowledge unresolved subtrees, reset discovery/sync cursors or substitute app credentials for personal identity. Candidate fixes provider decoding only. Missing-origin legacy-content handling still requires explicit source proof. Live Feishu and ordinary authorized daily sync acceptance NOT_RUN; no extra routine approval added.",
+        "validation": "SOURCE_FINAL_CHAIN_REVIEW_PASS;CANDIDATE_405_NATIVE_CONNECTORS_241_GROUPS_RACE3_PASS;SOURCE_FIX_NOT_MERGED;TWO_LIVE_ROOTS_SKIPPED_NOT_PASS;LIVE_NOT_RUN;DEPLOYMENT_NOT_RUN",
+        "validation_evidence": [
+          "evidence/feishu-origin-token-native-before-after.json"
+        ]
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "e91630db0e8dade2136e08d520ee0ed960454f2e",

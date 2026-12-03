@@ -1,5 +1,11 @@
 # 当前 main 差异与已核实缺陷
 
+## 2026-12-03: accepted required-search source e7f7933e
+
+#403 required-search contract is merged with native evaluator/SQLite/PostgreSQL evidence. Main still has the canonical Feishu origin-token gap (#405 candidate) and model partial identity gap (#406 candidate). Evaluation corpus visibility, Wiki lifecycle/delegation, missing evaluation modes and hard financial budgets remain open.
+
+Current main f8a21ef5 is checked as documentation-only after functional pin e7f7933e. Matrix: 125 REVIEWED, 0 STALE, 1117 PENDING; original queue 122 reviewed / **731 remain**. Three new source reviews and three existing revalidations are distinct. See [82](82-accepted-search-and-source-checkpoint.md).
+
 ## 2026-12-03: accepted Rerank source 35035f1c
 
 #402 is merged at main 35035f1c: explicit Rerank execution/empty-ranking metrics and durable diagnostic reuse are verified in native isolated PostgreSQL/SQLite CI. Strict Hybrid degradation is a separate open #403 candidate. Corpus visibility boundaries, remaining evaluation modes, hard financial budgets and enterprise A/B remain incomplete.
