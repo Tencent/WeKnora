@@ -50,14 +50,22 @@ export interface WikiStartResult {
 }
 
 const endpoint = '/api/v1/system/admin/runtime/documents'
+function progressEndpoint(knowledgeBaseId?: string): string {
+  if (knowledgeBaseId === undefined) return endpoint
+  if (!knowledgeBaseId || knowledgeBaseId.trim() !== knowledgeBaseId || knowledgeBaseId.length > 64) {
+    throw new Error('Invalid knowledge base scope')
+  }
+  return `/api/v1/knowledgebase/${encodeURIComponent(knowledgeBaseId)}/wiki/document-progress`
+}
 export function listDocumentProgress(params: {
   page: number; page_size: number; status: DocumentProgressStatus; search?: string; kb_id?: string
-}): Promise<{ data: DocumentProgressPage }> {
-  return get(endpoint, { params })
+}, knowledgeBaseId?: string): Promise<{ data: DocumentProgressPage }> {
+  return get(progressEndpoint(knowledgeBaseId), { params })
 }
-export function getDocumentProgress(id: string): Promise<{ data: DocumentProgressDetail }> {
-  return get(`${endpoint}/${encodeURIComponent(id)}`)
+export function getDocumentProgress(id: string, knowledgeBaseId?: string): Promise<{ data: DocumentProgressDetail }> {
+  return get(`${progressEndpoint(knowledgeBaseId)}/${encodeURIComponent(id)}`)
 }
-export function startDocumentWiki(request: WikiStartRequest): Promise<{ data: WikiStartResult }> {
-  return post(`${endpoint}/wiki-start`, request)
+export function startDocumentWiki(request: WikiStartRequest, knowledgeBaseId?: string): Promise<{ data: WikiStartResult }> {
+  const path = progressEndpoint(knowledgeBaseId)
+  return post(`${path}/${knowledgeBaseId === undefined ? 'wiki-start' : 'start'}`, request)
 }

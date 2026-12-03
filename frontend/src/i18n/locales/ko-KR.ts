@@ -3,6 +3,7 @@ import enUS from './en-US'
 
 const messages = {
   documentProgress: {
+    kbDescription: '이 지식베이스의 문서 및 Wiki 처리 상태를 확인하고 기존 대기 작업을 시작합니다. 실패 기록과 생성된 내용은 유지됩니다.',
     queueView: '큐 작업',
     title: '자료 및 Wiki 진행 상황',
     description: '수집과 Wiki의 현재 처리 상태를 각각 확인합니다. 복구 후에도 원래 실패 기록은 유지됩니다.',

@@ -1,0 +1,60 @@
+{
+  "upstream_pr": 4732,
+  "upstream_commit": "2d1cd2712acbbd56f38c55d6dd48515cf94888bc",
+  "reuse": "Existing DocumentProgressService, StartWiki, pending ops, ClaimKnowledge, worker receipts and frontend component",
+  "frontend": {
+    "behavior_tests": "PASS_11",
+    "existing_wiki_tests": "PASS_6",
+    "locale_audit": "PASS_16",
+    "vue_types": "PASS",
+    "production_build": "PASS",
+    "live_browser": "NOT_RUN",
+    "scope_switch_and_no_admin_fallback": "PASS"
+  },
+  "backend_build": "PASS_SERVICE_HANDLER_ROUTER_AFTER_API_WRAPPER_CORRECTION",
+  "handler_router": {
+    "result": "PASS",
+    "race": true,
+    "repetitions": 3,
+    "tests": {
+      "TestDocumentProgressHTTPValidation": 3,
+      "TestKnowledgeBaseDocumentProgressHTTPScopeValidation": 3,
+      "TestWikiDocumentProgressUsesExistingKnowledgeBaseManagementGuards": 3,
+      "TestWikiDocumentProgressScopesAPIKeysWithoutPlatformCapability": 3,
+      "TestWikiDocumentProgressManagementEnforcedDuringContentRollout": 3
+    },
+    "log_sha256": "06c9b1a9f767d21a67cf5a648d93714040f7e914faa0985f3f3863bf22441ed2"
+  },
+  "local_service_tests": {
+    "result": "BLOCKED",
+    "reason": "Windows DuckDB test linking cannot find -lrstrtmgr",
+    "log_sha256": "1521edabe9ab4ad19dab1f16c3a5c44cc0fee340fcbfd9488d98ad6fe885e60a",
+    "real_assertions_executed": false
+  },
+  "earlier_failures": {
+    "api_wrapper_compile": "CORRECTED_USE_CONCRETE_ROUTE_METHODS",
+    "frontend_cross_realm_fixture": "CORRECTED_NO_PRODUCT_FAILURE",
+    "api_key_fixture": "CORRECTED_INSTALL_ACTUAL_ROUTE_AUTHORIZER"
+  },
+  "cloud_sqlite_postgres_race": "NOT_RUN_REQUIRED_BEFORE_MERGE",
+  "source_files_sha256": {
+    "internal/application/service/document_progress.go": "5cd2ec5586d1aa1ca75c8fe814e07e21456954b3075a1e1af21192b515c128ee",
+    "internal/application/service/document_progress_kb_test.go": "8aa1bc3038c98ce2ce9d172974bed9bdd814b7b2791181bab0d02420ee507100",
+    "internal/handler/system_document_progress.go": "e862724b45187422818ff70b1030d36e128aacb38a8812c5f959fcc52e970328",
+    "internal/handler/wiki_document_progress_test.go": "92bf0386f30350c45a4be9252c2dac7e55ca70443c0494df5a679be2176afecf",
+    "internal/router/rbac.go": "f2e8e9e273f06ff4f8bc73b64ab43b229cb8f5f729b9f30a047c24a5d237abe5",
+    "internal/router/routes_knowledge.go": "42a3a7927fca7bbe18edac534a967516bf400d5591cf6c1e6dda0a076fdb3b7e",
+    "internal/router/wiki_document_progress_test.go": "9348270156bfcd5bf9239e384d5b0fd44127a428fe4d220919b12bfd29074a59",
+    "frontend/src/api/system/documentProgress.ts": "78bb0333bb488a498d6c7ec7f39c68295044175da443de7027fa7a842b1c927b",
+    "frontend/src/api/system/documentProgress.test.ts": "60c909b58311e104bc74aff85fa4c00c28f47960294bc0ef35e731cbb0f2fd96",
+    "frontend/src/views/system/DocumentProgress.vue": "f370f4f90b12577d99150c9ab95520711202c3d051b59c6bebf11c7c6a04df84",
+    "frontend/src/views/system/DocumentProgress.test.ts": "1d8d87fc1eb6752f9e53325938fedf989ed025138277ac12b961ff69841b6d02",
+    "frontend/src/views/knowledge/wiki/WikiBrowser.vue": "8c1bec58e1885ebecd2d87f793ca0814417bdeae0f3212c310851f74497a5d70"
+  },
+  "model_calls": "NONE_HTTP_AND_LOCAL_FIXTURES",
+  "test_server_operations": "NONE",
+  "test_deployment": "NOT_RUN",
+  "live_business_acceptance": "NOT_RUN",
+  "production": "NOT_RUN",
+  "remaining": "Terminal task restoration without pending work, per-document pause/cancel, global cost budgets and arbitrary delegated-manager assignment remain incomplete"
+}

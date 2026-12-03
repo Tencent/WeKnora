@@ -3,6 +3,7 @@ import { branding } from '../../config/branding'
 
 export default {
   documentProgress: {
+    kbDescription: 'View document and Wiki progress in this knowledge base and start existing pending work. Failure history and generated content are retained.',
     queueView: 'Queue tasks',
     title: 'Document and Wiki progress',
     description: 'Inspect current ingestion and Wiki work separately. Failure history remains available after recovery.',

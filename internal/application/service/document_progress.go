@@ -344,6 +344,23 @@ func (s *DocumentProgressService) list(
 
 // Detail includes the latest 50 original failure records for one live document.
 func (s *DocumentProgressService) Detail(ctx context.Context, id string) (*DocumentProgressDetail, error) {
+	return s.documentDetail(ctx, id, "")
+}
+
+// DetailForKnowledgeBase fences the document lookup before reading its stage or
+// failure archive. Callers must use the existing KB management access guards.
+func (s *DocumentProgressService) DetailForKnowledgeBase(
+	ctx context.Context, kbID, id string,
+) (*DocumentProgressDetail, error) {
+	if kbID == "" || !validWikiStartKnowledgeID(kbID) {
+		return nil, errors.New("invalid knowledge base ID")
+	}
+	return s.documentDetail(ctx, id, kbID)
+}
+
+func (s *DocumentProgressService) documentDetail(
+	ctx context.Context, id, kbID string,
+) (*DocumentProgressDetail, error) {
 	if id == "" || !validWikiStartKnowledgeID(id) {
 		return nil, errors.New("invalid knowledge ID")
 	}
@@ -352,14 +369,16 @@ func (s *DocumentProgressService) Detail(ctx context.Context, id string) (*Docum
 		reader := *s
 		reader.db = tx
 		var err error
-		result, err = reader.detail(ctx, id)
+		result, err = reader.detail(ctx, id, kbID)
 		return err
 	}, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
 	return result, err
 }
 
-func (s *DocumentProgressService) detail(ctx context.Context, id string) (*DocumentProgressDetail, error) {
-	page, err := s.list(ctx, DocumentProgressFilter{Status: "all", Page: 1, PageSize: 1}, id)
+func (s *DocumentProgressService) detail(ctx context.Context, id, kbID string) (*DocumentProgressDetail, error) {
+	page, err := s.list(ctx, DocumentProgressFilter{
+		KnowledgeBaseID: kbID, Status: "all", Page: 1, PageSize: 1,
+	}, id)
 	if err != nil {
 		return nil, err
 	}

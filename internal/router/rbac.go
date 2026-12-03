@@ -501,6 +501,24 @@ func (g *rbacGuards) OwnedWikiKBOrAdmin() gin.HandlerFunc {
 	return middleware.RequireOwnershipOrRole(types.TenantRoleAdmin, g.wikiKBCreator, g.cfg)
 }
 
+// WikiTaskManager reuses the KB ownership decision but always enforces it for
+// runtime metadata and task dispatch, independently of content-RBAC rollout.
+// Never mutate the shared configuration or grant platform administration.
+func (g *rbacGuards) WikiTaskManager() gin.HandlerFunc {
+	cfg := config.Config{}
+	if g.cfg != nil {
+		cfg = *g.cfg
+	}
+	tenant := config.TenantConfig{}
+	if cfg.Tenant != nil {
+		tenant = *cfg.Tenant
+	}
+	enforced := true
+	tenant.EnableRBAC = &enforced
+	cfg.Tenant = &tenant
+	return middleware.RequireOwnershipOrRole(types.TenantRoleAdmin, g.wikiKBCreator, &cfg)
+}
+
 // Tenant-access guards. Distinct from the role guards above: these
 // answer the orthogonal question "may this caller touch this tenant
 // at all", before role membership inside the tenant is even

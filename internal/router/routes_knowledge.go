@@ -509,3 +509,14 @@ func RegisterWikiPageRoutes(r *gin.RouterGroup, wikiHandler *handler.WikiPageHan
 		wikiSearch.POST("", wikiHandler.SearchPagesAcross)
 	}
 }
+
+// RegisterWikiDocumentProgressRoutes delegates only KB-fenced metadata and
+// existing pending-operation handoff. It never grants platform runtime access.
+func RegisterWikiDocumentProgressRoutes(r *gin.RouterGroup, h *handler.SystemHandler, g *rbacGuards) {
+	group := g.apiKeyGroup(r.Group("/knowledgebase/:kb_id/wiki/document-progress"), apiKeyIngest(apiKeyFullAccess()))
+	group.GET("", g.WikiTaskManager(), g.KBAccessWrite("kb_id"), h.ListKnowledgeBaseDocumentProgress)
+	group.GET(
+		"/:knowledge_id", g.WikiTaskManager(), g.KBAccessWrite("kb_id"), h.GetKnowledgeBaseDocumentProgress,
+	)
+	group.POST("/start", g.WikiTaskManager(), g.KBAccessWrite("kb_id"), h.StartKnowledgeBaseDocumentWiki)
+}
