@@ -1,5 +1,7 @@
 # PDF numeric rows, crop geometry and layout adaptation
 
+Subsequent acceptance: merged with exact-head applicable CI and native before/after evidence. The candidate-time status below is retained as history; current delivery/explicit skips and NOT_RUN boundaries are recorded in [116](116-confluence-and-feishu-accepted-checkpoint.md).
+
 Candidate implements the source gaps documented in review112: upstream #3228 `735eeb1f2db4a9fe7fec34aa0a961cbcc8da9f71`, #5222 `755669619637c2c2912320b12dff67ce0fa2a2a4` and #5149 `f124adc54742be8106348a7b12640aaff1f2b8c1`, checked against final v0.9.1. Functional baseline is `79daa1dbf439205008b51e5af159c70cd30dfd69`; candidate parent main is `2261efe036defc0c7a702113614c3e5a5f613776`.
 
 ## Resulting behavior

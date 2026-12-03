@@ -20,8 +20,8 @@
     "failures": 0,
     "skips": 0
   },
-  "full_ci": "PENDING",
-  "merged_main": null,
+  "full_ci": "10_SUCCESS_3_SKIPPED",
+  "merged_main": "2d7c67e8114b58a427263edec15df71470604b44",
   "files_sha256": {
     "confluence-ownership-evidence-8921a47913e6b81b356ba6e5b1621f5be9da378a\\baseline.jsonl": "8aeecab5b39bd413f44baf75824d2f6647de84fa95521639ca09680bce6d6d90",
     "confluence-ownership-evidence-8921a47913e6b81b356ba6e5b1621f5be9da378a\\baseline.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -39,6 +39,14 @@
     "reported_test_seconds": 1.22,
     "root_cause": "UNCONFIRMED; existing 500ms consumer inspection deadline; unrelated paths unchanged",
     "log_sha256": "831ec0fb31e9a950e642c54b09b0f620d1e2aaa000e1028bc4c1720638c683c5",
-    "action": "one unchanged-head failed-job retry plus unchanged focused30-race local repetition; no assertion or production timeout change"
-  }
+    "action": "one unchanged-head failed-job retry plus unchanged focused30-race local repetition; no assertion or production timeout change",
+    "unchanged_focused_repetition": {
+      "command": "go test -race -p 2 -count=30 -timeout=5m ./internal/feishusynccontrol -run ^TestConsumerProbeDoesNotBorrowAnUnrelatedControllerDeadline$",
+      "result": "PASS",
+      "exit_code": 0,
+      "log_sha256": "8b821058e109389431672be998682ac93df6ac42293d7a4a58b68328f393ab67"
+    },
+    "unchanged_head_retry_result": "PASS; verify and downstream startup smoke succeeded, initial cause remains unconfirmed"
+  },
+  "all_changed_file_blobs_match_accepted_merge": 5
 }

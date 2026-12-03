@@ -1,5 +1,18 @@
 # 企业知识质量评测基线
 
+## Accepted native results and limits of business evidence
+
+#433 native114groups x3race342rootPASS0skip and final10SUCCESS3SKIP; initial
+consumer-probe failure and unchanged30-racePASS plus exact-head retry retained.
+#435 same baseline9 actual assertions/subcases + ordinary controlPASS -> native
+8tests x3PASS; related71PASS3SKIP; full471PASS13explicitSKIP, Go/client and both
+image buildsPASS, final9SUCCESS3SKIP. Prior #434 threshold tests rerun x3 in the
+same accepted head. Existing Feishu HTTP/stream9groups x3race27rootPASS/237allPASS
+0skip supports four equivalence decisions. These are synthetic native contracts,
+not enterprise A/B, permission/answer/citation scores or financial savings.
+Real tokenizer, fixed authorized domain corpus/300case expansion, business quality/
+latency/cost and live web/Codex/Go MCP remain NOT_RUN; [116](116-confluence-and-feishu-accepted-checkpoint.md).
+
 ## Actual native evidence and remaining business baseline
 
 Accepted #432: same native baseline DB assertion failures and positive controls,

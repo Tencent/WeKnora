@@ -1,5 +1,7 @@
 # Confluence failed full-refresh ownership
 
+Subsequent acceptance: merged with exact-head applicable CI and native before/after evidence. The candidate-time status below is retained as history; current delivery/explicit skips and NOT_RUN boundaries are recorded in [116](116-confluence-and-feishu-accepted-checkpoint.md).
+
 Upstream: #5431, `ff016ebf322bd46f52d7af113b07f0cd894c8747`; final implementation inspected at `71c32af9273482e0dad013d0e3bea2f4d719516c`. Local functional baseline: `79daa1dbf439205008b51e5af159c70cd30dfd69`; candidate parent includes documentation main `f7db08bcce8f9bb5161b66f7d3f6263e11a8eaf4`.
 
 ## Actual gap and adaptation

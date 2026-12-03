@@ -1,5 +1,17 @@
 # 当前 main 差异与已核实缺陷
 
+## Accepted functional source0179 and four Feishu equivalence reviews
+
+#432/#433/#434/#435 are merged; documentation #436 is merged at e3efd6ae.
+Frozen functional0179 inventory:147 REVIEWED/0 STALE/1095 PENDING; original853
+queue709 remaining. Four new Feishu pagination/encoding reviews retain equivalent
+or stronger local code; five PDF and four Confluence revalidations add zero counts.
+The earlier six-entry snapshot is historical. Extra Wiki lifecycle/delegation,
+evaluation modes/no-answer/permission/citation/global budgets, raw-PDF memory,
+source attachments/PAT and remaining P1/audit remain open. Existing strict Wiki,
+manual-page basics, token adaptation and evaluation center are not redeveloped.
+Real source/security/business A/B and all deployments NOT_RUN; [116](116-confluence-and-feishu-accepted-checkpoint.md).
+
 ## Accepted recovery/PDF source3afc and active candidates
 
 Frozen main `3afc16a0dc6ecc133c0aa74ff1b8fd122d0fcc6c` contains accepted #432 retained Embedding selection
