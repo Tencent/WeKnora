@@ -3050,16 +3050,16 @@
       "revalidation_evidence_document": "70-accepted-model-and-release-checkpoint.md"
     },
     "8125ed250f5ea404445e7952359a6ac686d90afc": {
-      "decision": "MERGE",
-      "reviewed_local_sha": "09d812f37e59840672b7d499500e551c2cab0e6c",
+      "decision": "ALREADY_PRESENT",
+      "reviewed_local_sha": "68db00df4361ba1bec1bd1273e5b055ba10a0e0c",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "local_blobs": {
-        "internal/application/service/chat_pipeline/data_analysis.go": "40b1df5d9c4a53eccc0f5a51333487529abf951a",
-        "internal/application/service/chat_pipeline/search_entity.go": "f6af4aa16f9f55137f3af2b9043e3c032c49a4c5",
-        "internal/application/service/chat_pipeline/search_entity_metadata_test.go": null,
+        "internal/application/service/chat_pipeline/data_analysis.go": "86e6dc7ce511d013d8d6d9c800a6fa142be85593",
+        "internal/application/service/chat_pipeline/search_entity.go": "057fb8d20194c8002fa8bff3ac6888bc6cc96eb1",
+        "internal/application/service/chat_pipeline/search_entity_metadata_test.go": "536a598361bc27e638a19f77e7c8a51436778aa9",
         "internal/application/service/knowledgebase_search.go": "3a3c0f6bfe29351710bfb49a4d8579dbe7fccce3",
         "internal/application/service/knowledgebase_search_storegroup.go": "57174c411c6a443755b04201b8a2ac7bff22d992",
-        "internal/handler/session/helpers.go": "ca08215e66c590e34ac853690e225375dd0a49de",
+        "internal/handler/session/helpers.go": "41dfe8f4a48dc3f889abab4f9c74382f6999673e",
         "internal/handler/session/helpers_test.go": "709369ba7a6caf641fa04a7973d38fbc92903f3a"
       },
       "upstream_final_blobs": {
@@ -3079,18 +3079,25 @@
       "evidence_document": "67-retrieval-provider-semantic-batch.md",
       "source_group": "retrieval_pipeline",
       "source_evidence_document": "evidence/semantic-batch03-source-review.json",
-      "difference": "MERGE existing custom metadata/description/channel/matched content fields lost by graph/data-analysis/cached map constructors. Final roundtrip keeps locators and original zero graph score; preserve current authorization and canonical-source checks, add only existing DTO fields; no vector rebuild.",
+      "difference": "Accepted #411 propagates the final #4087 document description/custom metadata through graph and successful data analysis, and channel/custom metadata/matched content through cached references. Existing zero graph scores, revisions, parent IDs, locators and source guards remain. Native identical baseline has two actual failures; native candidate 13 groups x3 race PASS. No full multimodal completion implied.",
       "dependency_review": "No SQL migration. Retain exact published-source authorization, parent-slot quotas, fair queues, model call audit and GoPersonalMCP response compatibility. Diagnostic full image paths depend on multimodal recall work and must not force production embedding migration. Existing env_file is part of configuration evidence. Re-read actual d26a52a2..a6ae1e14 changed hunks and identity helper: only ResolveEmbeddingModelKeys changes behavior, using existing owner context, opaque ConfigFromModel identity, tenant-scoped fallback and empty Wiki-only identity. Store-group and pipeline caller changes are comments. No eligibility, parent-slot, RRF/MMR, passage/metadata, raw-body-cap, DB pool, partial-result or authorization algorithm is replaced. #391 exact-head applicable CI and baseline/candidate identity regression PASS. This shared-path revalidation is not an additional reviewed upstream commit. Revalidated #408 against accepted 358fd1cc..09d812f3: owner-only factory context; rerank selection and metadata constructors unchanged. Existing ID-only wrappers remain, agent inheritance and source permission checks preserved; the Wiki model fixture now supplies a real tenant. Native model requirement tests pass; this is not another reviewed commit.",
       "risk": "Source review only; new code not yet implemented except already-local equivalents. Real retrieval quality/latency/model-cost A/B, raw API permission regression for new adaptations, live webpage/Codex/GoMCP and deployment NOT_RUN. Do not count synthetic parity/benchmark/fixture results as business improvement.",
-      "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation": "MERGED_CI_PASS;NATIVE_BEFORE_AFTER_PASS;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
       "validation_evidence": [
         "evidence/pr-391-acceptance.json",
-        "evidence/pr-408-acceptance.json"
+        "evidence/pr-408-acceptance.json",
+        "evidence/pr-411-acceptance.json",
+        "evidence/citation-metadata-native-before-after.json"
       ],
       "revalidation_changed_paths": [
-        "internal/application/service/chat_pipeline/data_analysis.go"
+        "internal/application/service/chat_pipeline/data_analysis.go",
+        "internal/application/service/chat_pipeline/search_entity.go",
+        "internal/application/service/chat_pipeline/search_entity_metadata_test.go",
+        "internal/handler/session/helpers.go"
       ],
-      "revalidation_evidence_document": "86-shared-owner-accepted-checkpoint.md"
+      "revalidation_evidence_document": "90-model-config-source-review.md",
+      "local_pr": 411,
+      "local_merge_sha": "68db00df4361ba1bec1bd1273e5b055ba10a0e0c"
     },
     "8cb53fdbc58e4c15aafdba973d65742551e4c9cd": {
       "decision": "ADAPT",
@@ -4235,7 +4242,7 @@
       "upstream_prs": [
         4557
       ],
-      "reviewed_local_sha": "09d812f37e59840672b7d499500e551c2cab0e6c",
+      "reviewed_local_sha": "68db00df4361ba1bec1bd1273e5b055ba10a0e0c",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "reviewed_upstream_paths": [
         "internal/application/service/chat_pipeline/common.go",
@@ -4255,7 +4262,7 @@
       ],
       "local_blobs": {
         "internal/application/service/chat_pipeline/common.go": "b4a1313b9ce308f7393aaa7ca27137e93a5dfb92",
-        "internal/application/service/chat_pipeline/data_analysis.go": "40b1df5d9c4a53eccc0f5a51333487529abf951a",
+        "internal/application/service/chat_pipeline/data_analysis.go": "86e6dc7ce511d013d8d6d9c800a6fa142be85593",
         "internal/application/service/chat_pipeline/extract_entity.go": "d8409b96cabd0192f20b9eee191c9c9b8793cdbe",
         "internal/application/service/chat_pipeline/query_understand.go": "72837dfc27b087b245653b848df3d003a855b020",
         "internal/application/service/chat_pipeline/shared_chat_model_test.go": "0cdd5ed61713ee8d3db6b1f408ff315949e4096e",
@@ -4297,15 +4304,180 @@
       },
       "evidence_document": "84-shared-kb-chat-model-owner.md",
       "difference": "Merged #408 resolves authorized shared-KB chat models and credentials in their owner tenant without impersonating the original caller. Local unconfigured agents retain enterprise inheritance, read-only shared agents cannot override models, configured invalid agents fail closed. Server-only owner context survives clones and scopes metadata/factories only; independent rewrite/VLM choices retain request scope. Original source and API-key grants are checked before model resolution; no new source permission or public MCP field.",
-      "dependency_review": "Read all 14 upstream changed paths and final v0.9.1 implementation, native tests and ownership successor chain. Actual local QA/Agent/common/data-analysis/entity/query-understanding/fallback call sites, tenant credential cache, private SQL model/KB repository and physical source guards were reviewed. Existing call audit/fingerprint/unknown outcome/usage wrappers unchanged. No SQL migration, provider retry, full reindex or new task framework.",
+      "dependency_review": "Read all 14 upstream changed paths and final v0.9.1 implementation, native tests and ownership successor chain. Actual local QA/Agent/common/data-analysis/entity/query-understanding/fallback call sites, tenant credential cache, private SQL model/KB repository and physical source guards were reviewed. Existing call audit/fingerprint/unknown outcome/usage wrappers unchanged. No SQL migration, provider retry, full reindex or new task framework. Revalidated #411 field-only propagation: owner-scoped data-analysis GetChatModel remains unchanged; added custom metadata is unrelated to model tenant/caller/source/billing guards. No additional reviewed-commit count.",
       "risk": "Controlled native streams and SQL scope tests do not prove live enterprise answer quality, complete cross-account financial budgets or real model cost. Live web/Codex/GoMCP shared QA, business A/B, test deployment and production acceptance NOT_RUN.",
       "validation": "MERGED_CI_PASS;NATIVE_BEFORE_AFTER_PASS;POSTGRES_SQLITE_RACE_PASS;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
       "validation_evidence": [
         "evidence/pr-408-acceptance.json",
-        "evidence/shared-chat-model-owner-native-before-after.json"
+        "evidence/shared-chat-model-owner-native-before-after.json",
+        "evidence/pr-411-acceptance.json",
+        "evidence/citation-metadata-native-before-after.json"
       ],
       "local_pr": 408,
-      "local_merge_sha": "09d812f37e59840672b7d499500e551c2cab0e6c"
+      "local_merge_sha": "09d812f37e59840672b7d499500e551c2cab0e6c",
+      "revalidation_changed_paths": [
+        "internal/application/service/chat_pipeline/data_analysis.go"
+      ],
+      "revalidation_evidence_document": "90-model-config-source-review.md"
+    },
+    "c3b9c71ca568789086bfda0dc5a2d223475cd339": {
+      "decision": "ADAPT",
+      "domain": "models",
+      "upstream_prs": [
+        4718
+      ],
+      "reviewed_local_sha": "68db00df4361ba1bec1bd1273e5b055ba10a0e0c",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "reviewed_upstream_paths": [
+        "docs/docs.go",
+        "docs/swagger.json",
+        "docs/swagger.yaml",
+        "frontend/src/api/initialization/index.ts",
+        "frontend/src/api/model/modelUsage.test.ts",
+        "frontend/src/api/model/modelUsage.ts",
+        "frontend/src/i18n/locales/en-US.ts",
+        "frontend/src/i18n/locales/ja-JP.ts",
+        "frontend/src/i18n/locales/ko-KR.ts",
+        "frontend/src/i18n/locales/ru-RU.ts",
+        "frontend/src/i18n/locales/zh-CN.ts",
+        "frontend/src/i18n/locales/zh-TW.ts",
+        "frontend/src/types/knowledgeProcess.ts",
+        "frontend/src/views/knowledge/KnowledgeBaseEditorModal.vue",
+        "frontend/src/views/knowledge/settings/KBAdvancedSettings.vue",
+        "internal/agent/operations/parsing_faq_test.go",
+        "internal/application/repository/knowledgebase.go",
+        "internal/application/repository/model_usage.go",
+        "internal/application/repository/model_usage_test.go",
+        "internal/application/service/knowledge_process.go",
+        "internal/application/service/knowledge_process_config.go",
+        "internal/application/service/knowledgebase.go",
+        "internal/application/service/question_model.go",
+        "internal/application/service/question_model_test.go",
+        "internal/handler/initialization.go",
+        "internal/handler/knowledgebase.go",
+        "internal/handler/knowledgebase_settings_access_test.go",
+        "internal/handler/question_generation_model.go",
+        "internal/handler/question_generation_model_test.go",
+        "internal/types/knowledgebase.go",
+        "internal/types/model.go",
+        "website-docs/03-features/02-knowledge-base.md"
+      ],
+      "local_blobs": {
+        "docs/docs.go": "5c079d963855f58c962c0b74793124f32d13f8f6",
+        "docs/swagger.json": "af0dfc14154613ad03ae8b38c469029ba8daf0cc",
+        "docs/swagger.yaml": "511633212265f14b9c9699c2d230aeff2510a1dd",
+        "frontend/src/api/initialization/index.ts": "be8e110062f9de05724b88fb827d9e5c4ae110e9",
+        "frontend/src/api/model/modelUsage.test.ts": "a6e0c3fc96c9ac0a7e9701d875e7ff73120e5131",
+        "frontend/src/api/model/modelUsage.ts": "0850e8e59901678abc97470c650f09332f5c4ea3",
+        "frontend/src/i18n/locales/en-US.ts": "d06d24c6910022049edaaa41137cbc159a9982f4",
+        "frontend/src/i18n/locales/ja-JP.ts": "009ff3ed38e4a20ca92a25c4cd5d95fdfa34d270",
+        "frontend/src/i18n/locales/ko-KR.ts": "b39a61e6f885da45437a35a221ed013f8870fc68",
+        "frontend/src/i18n/locales/ru-RU.ts": "0a3d052a7ee91600abf3569981f1d8ac446ad57a",
+        "frontend/src/i18n/locales/zh-CN.ts": "9a8d2d6ed69039a767334ab1cb66be37b907a8e7",
+        "frontend/src/i18n/locales/zh-TW.ts": null,
+        "frontend/src/types/knowledgeProcess.ts": "c11c498d167b0e4e83f3b7554e122e328629556b",
+        "frontend/src/views/knowledge/KnowledgeBaseEditorModal.vue": "392628d90be621e26c9a239c0b66bf57775d90d8",
+        "frontend/src/views/knowledge/settings/KBAdvancedSettings.vue": "4df8f0731789894b073ca9af9d29dccc5abb0378",
+        "internal/agent/operations/parsing_faq_test.go": null,
+        "internal/application/repository/knowledgebase.go": "1746fc2436a6d8cb917aa8abee30bb47e8028f1a",
+        "internal/application/repository/model_usage.go": "af15966aba65e36fc33cffa611331b08ee839efd",
+        "internal/application/repository/model_usage_test.go": "597af4ff5096d3cf9433eaaad7c1cc4192e11f57",
+        "internal/application/service/knowledge_post_process.go": "0c664af7103abba2ffbdf6b5dc0058b7b5640c8e",
+        "internal/application/service/knowledge_process.go": "da34cd8f4dca7d2596bbdaaca0f9cbdc6f9ba69a",
+        "internal/application/service/knowledge_process_config.go": "9e5b2d82aa01cbec927abeb2ed69e36c81aaf1f9",
+        "internal/application/service/knowledgebase.go": "0383b68d399fdd863b92ba17794cb94a4cc2faae",
+        "internal/application/service/model.go": "cee5a9956ee020c093c691a2700c087a0b8802f2",
+        "internal/application/service/model_policy.go": "b9fa5582a4a0827933d0e187b1ea0481b5c3503d",
+        "internal/application/service/question_model.go": null,
+        "internal/application/service/question_model_test.go": null,
+        "internal/handler/initialization.go": "5d2ee8c3de9ca61dbf90e3305dd5271a88b7b3d2",
+        "internal/handler/initialization_owner_test.go": "5dcae28d933b6e62bf514238bb23cbfe514ca80b",
+        "internal/handler/knowledgebase.go": "e54f245226383e53ba0fba342ca240854969d69e",
+        "internal/handler/knowledgebase_settings_access_test.go": null,
+        "internal/handler/question_generation_model.go": null,
+        "internal/handler/question_generation_model_test.go": null,
+        "internal/types/knowledge_process.go": "99936c0da6898f3e390e15627a30c57dfbd85f3f",
+        "internal/types/knowledgebase.go": "377c4bcd933ac92c27d2cabc50963a4487d26a39",
+        "internal/types/model.go": "7f7d2f7e1b0acd1046aff15e21f6d23131d9a42a",
+        "website-docs/03-features/02-knowledge-base.md": "85a1528ceff32c80149ce02093826fed7dd464fb"
+      },
+      "upstream_final_blobs": {
+        "docs/docs.go": "893b2bad14f1c7d79a44cf6096eea9f429a687e5",
+        "docs/swagger.json": "ec26587b786a3d364972f77c1de3b9935e722716",
+        "docs/swagger.yaml": "fd29e2aa77ecd52abdad133290dc00fe868d2b69",
+        "frontend/src/api/initialization/index.ts": "a268e95e993f75e692d386390f853204256f31c8",
+        "frontend/src/api/model/modelUsage.test.ts": "09159aa520250488f6c8c93120e967f88bd563f1",
+        "frontend/src/api/model/modelUsage.ts": "94f19b8bd62faebcb1fe3484ac4c326764e9ca49",
+        "frontend/src/i18n/locales/en-US.ts": "b0a2d26ed926d85294b63c222ee6fecce531076f",
+        "frontend/src/i18n/locales/ja-JP.ts": "7681860cc8f6a8a69cd527cbf15016ed6823015e",
+        "frontend/src/i18n/locales/ko-KR.ts": "50e6b20c948011209b4811292d1bcc7cda8bad09",
+        "frontend/src/i18n/locales/ru-RU.ts": "38d5b031682ae0b20db76337c9f5ee9ce1335876",
+        "frontend/src/i18n/locales/zh-CN.ts": "6f96b53f68d6d4dffdf95faa3ab0d649b6f08ecf",
+        "frontend/src/i18n/locales/zh-TW.ts": "ca3bbc6af0afa3d55f79f94baf5ff94b15932cfe",
+        "frontend/src/types/knowledgeProcess.ts": "2f45fcebe8752dec12cc9b1bfcb1dd162449888e",
+        "frontend/src/views/knowledge/KnowledgeBaseEditorModal.vue": "27e7ad677604118a2e412c027a28376c36797cc3",
+        "frontend/src/views/knowledge/settings/KBAdvancedSettings.vue": "5777e5c2b4196a1bf479f3e05cf4ef8c345eb099",
+        "internal/agent/operations/parsing_faq_test.go": "7a5ebf5377834d64f5993ec63496ae51c1ade21b",
+        "internal/application/repository/knowledgebase.go": "29ffca9e153859dd9ea7dc49c6dd8cde49dde733",
+        "internal/application/repository/model_usage.go": "a897f7057d9ea0da170d6e4a885f8c62d6eb3ce1",
+        "internal/application/repository/model_usage_test.go": "ba01de2e9452930dc4454336e88dcdba6540ee26",
+        "internal/application/service/knowledge_process.go": "c57b082d5266043247a5db9afe6cfa01600d7f0a",
+        "internal/application/service/knowledge_process_config.go": "7825e59c655d3a0db9c97ee32ea8a1c057bb4f83",
+        "internal/application/service/knowledgebase.go": "436765f5cf62c8d8332e34e94dc8d40f9ae6f9d0",
+        "internal/application/service/question_model.go": "09c51ac765bd32bccbfab5acb7aaaf3b3038b038",
+        "internal/application/service/question_model_test.go": "41e322035e01599014ac296818b191b477375bf1",
+        "internal/handler/initialization.go": "6c01476f8928f4cc2bb4e5007c80a666c3634f4a",
+        "internal/handler/knowledgebase.go": "356440cfd5d80a54abe330752b9f00f31cdd87de",
+        "internal/handler/knowledgebase_settings_access_test.go": "72c820faf0923081e586e66249600399938242cf",
+        "internal/handler/question_generation_model.go": "b2c50469e6214a028f757a6c4d5eb90ed47e5169",
+        "internal/handler/question_generation_model_test.go": "d6c44deaa422640c9145c35c34308f6fe54cb865",
+        "internal/types/knowledgebase.go": "761672c454cf70b32e5843013230b62913649720",
+        "internal/types/model.go": "97e98afdc33a8f2ef2beba827ff6713fcc498839",
+        "website-docs/03-features/02-knowledge-base.md": "462e83d4cfa1a7374c4df169526f890124498696"
+      },
+      "evidence_document": "90-model-config-source-review.md",
+      "difference": "Independent question generation is missing: the existing QuestionGenerationConfig has no ModelID, and full-document, batched and manual regeneration still choose SummaryModelID. Adapt the upstream model field, runtime resolver, active/visible-chat validation, old-client presence semantics, reference/deletion guards, optional administrator selector and generated API definitions; retain enterprise default inheritance. No runtime implementation of this feature is claimed.",
+      "dependency_review": "Read all 32 initial changed paths, tests, generated schema/locale deltas, final unchanged model resolver/tests and the #5223 initialization successor. Existing JSON config column means no new migration. Local task payload/attempt, physical-call audit and unknown-result protection must fence old attempts even if model settings change; no cross-model replay or automatic historical reparse. Real PostgreSQL/SQLite model-usage and all three generation paths require future candidate tests. Upstream Agent annotation is not approval for browser/shell/credential features.",
+      "risk": "Source review is not deployment or business/cost acceptance. Preserve original caller/source authorization and unknown-call settlement. No production reparse or model switch.",
+      "validation": "SOURCE_REVIEWED;IMPLEMENTATION_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN"
+    },
+    "417e3959364233f3c2747d620e9b0ae42694cf24": {
+      "decision": "ADAPT",
+      "domain": "models",
+      "upstream_prs": [
+        5223
+      ],
+      "reviewed_local_sha": "68db00df4361ba1bec1bd1273e5b055ba10a0e0c",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "reviewed_upstream_paths": [
+        "internal/handler/initialization.go",
+        "internal/handler/initialization_partial_test.go"
+      ],
+      "local_blobs": {
+        "internal/application/service/knowledge_post_process.go": "0c664af7103abba2ffbdf6b5dc0058b7b5640c8e",
+        "internal/application/service/knowledge_process.go": "da34cd8f4dca7d2596bbdaaca0f9cbdc6f9ba69a",
+        "internal/application/service/knowledge_process_config.go": "9e5b2d82aa01cbec927abeb2ed69e36c81aaf1f9",
+        "internal/application/service/model.go": "cee5a9956ee020c093c691a2700c087a0b8802f2",
+        "internal/application/service/model_policy.go": "b9fa5582a4a0827933d0e187b1ea0481b5c3503d",
+        "internal/handler/initialization.go": "5d2ee8c3de9ca61dbf90e3305dd5271a88b7b3d2",
+        "internal/handler/initialization_owner_test.go": "5dcae28d933b6e62bf514238bb23cbfe514ca80b",
+        "internal/handler/initialization_partial_test.go": null,
+        "internal/types/knowledge_process.go": "99936c0da6898f3e390e15627a30c57dfbd85f3f",
+        "internal/types/knowledgebase.go": "377c4bcd933ac92c27d2cabc50963a4487d26a39"
+      },
+      "upstream_final_blobs": {
+        "internal/handler/initialization.go": "6c01476f8928f4cc2bb4e5007c80a666c3634f4a",
+        "internal/handler/initialization_partial_test.go": "8ab3c81e878ae7cac04d098998775902b620421e"
+      },
+      "evidence_document": "90-model-config-source-review.md",
+      "difference": "Accepted main initialization-config PUT still resets omitted ASR/parser/parent-child/graph/question settings. Adapt presence-aware merge while retaining stronger local invalid-VLM refusal; native candidate #413 is developed but not yet merged. Existing generic PATCH is separate and is retained.",
+      "dependency_review": "Read both upstream changed paths, complete native HTTP test and final configuration-presence implementation. Native local identical baseline has five actual failing subcases and three positive controls; candidate 13 roots x3 race PASS. Keep KB admin-share/storage ownership and explicit embedding restrictions. Preserve omitted credentials; explicit disable clears legacy activation. No new SQL column/migration, reparse, rebuild or provider invocation. Dedicated final-head cloud before/after and applicable CI remain pending.",
+      "risk": "Source review is not deployment or business/cost acceptance. Preserve original caller/source authorization and unknown-call settlement. No production reparse or model switch.",
+      "validation": "SOURCE_REVIEWED;CANDIDATE_LOCAL_NATIVE_RACE_PASS;CLOUD_CI_PENDING;BUSINESS_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "local_pr": 413,
+      "validation_evidence": [
+        "evidence/kb-partial-config-local-before-after.json"
+      ]
     }
   }
 }
