@@ -68,7 +68,10 @@ func (r *protocolReranker) Rerank(
 	for i, batch := range batches {
 		group.Go(func() error {
 			// Gate every provider batch, not the operation that can fan out into four calls.
-			release := limiter.GateNamedN(groupCtx, r.modelID, r.modelName, r.backgroundLimit)
+			release, err := limiter.AcquireNamedN(groupCtx, r.modelID, r.modelName, r.backgroundLimit)
+			if err != nil {
+				return err
+			}
 			defer release()
 			if err := groupCtx.Err(); err != nil {
 				return err

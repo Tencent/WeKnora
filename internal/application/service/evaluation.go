@@ -11,6 +11,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/evaluation/runs"
 	"github.com/Tencent/WeKnora/internal/logger"
+	"github.com/Tencent/WeKnora/internal/models/limiter"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/Tencent/WeKnora/internal/utils"
@@ -512,6 +513,11 @@ func (e *EvaluationService) EvalDataset(
 	// Evaluations run outside Asynq's background middleware. Preserve its model
 	// governance contract for both corpus indexing and QA across concurrent runs.
 	ctx = types.WithBackgroundTask(ctx)
+	if evaluationBinding(ctx) != nil {
+		// Durable center runs must not bypass shared capacity during a Redis
+		// outage. Existing receipts retain failed/unknown work without replay.
+		ctx = limiter.WithRequiredAdmission(ctx)
+	}
 	logger.Info(ctx, "Start evaluating dataset")
 	logger.Infof(ctx, "Task ID: %s, Dataset ID: %s", detail.Task.ID, detail.Task.DatasetID)
 

@@ -5,6 +5,10 @@ on:
     paths:
       - internal/application/service/evaluation*.go
       - internal/models/limiter/**
+      - internal/models/chat/**
+      - internal/models/embedding/**
+      - internal/models/vlm/**
+      - internal/models/rerank/**
       - internal/types/context_clone.go
       - .github/workflows/upstream-v091-evaluation-governor.yml
   push:
@@ -32,6 +36,8 @@ jobs:
       GOMAXPROCS: '4'
       EVALUATION_GOVERNOR_REDIS_ADDR: 127.0.0.1:6379
       REQUIRE_EVALUATION_GOVERNOR_REDIS: '1'
+      MODEL_GOVERNOR_REDIS_ADDR: 127.0.0.1:6379
+      REQUIRE_MODEL_GOVERNOR_REDIS: '1'
     steps:
       - uses: actions/checkout@v6
         with:
@@ -70,7 +76,10 @@ jobs:
       - name: Actual Redis-backed cross-task governor and evaluation lifecycle race
         run: go test -race -p 2 -count=3 -timeout=8m ./internal/application/service -run '^TestEvaluation'
       - name: Preserve existing limiter fairness, cancellation and lease behavior
-        run: go test -race -p 2 -count=1 -timeout=5m ./internal/models/limiter
+        run: >-
+          go test -race -p 2 -count=3 -timeout=8m
+          ./internal/models/limiter ./internal/models/chat ./internal/models/embedding
+          ./internal/models/vlm ./internal/models/rerank
       - uses: actions/upload-artifact@v6
         if: always()
         with:

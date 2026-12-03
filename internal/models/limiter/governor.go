@@ -4,8 +4,6 @@ import (
 	"context"
 	"sort"
 	"sync"
-
-	"github.com/Tencent/WeKnora/internal/types"
 )
 
 // The concurrency governor is process-wide, shared by every model-client layer
@@ -58,24 +56,9 @@ func GateN(ctx context.Context, modelID string, modelLimit int) func() {
 }
 
 func GateNamedN(ctx context.Context, modelID, modelName string, modelLimit int) func() {
-	governorMu.RLock()
-	l, defaultLimit := governor, governorN
-	governorMu.RUnlock()
-
-	limit := modelLimit
-	if limit <= 0 {
-		limit = defaultLimit
-	}
-	if l == nil || limit <= 0 || !types.IsBackgroundTask(ctx) {
-		return noop
-	}
-	if named, ok := l.(interface{ SetModelName(string, string) }); ok {
-		named.SetModelName(modelID, modelName)
-	}
-	release, err := l.Acquire(ctx, modelID, limit)
-	if err != nil || release == nil {
-		return noop
-	}
+	// Legacy callers cannot propagate admission errors. Provider wrappers use
+	// AcquireNamedN directly so required admission cannot be silently ignored.
+	release, _ := AcquireNamedN(ctx, modelID, modelName, modelLimit)
 	return release
 }
 
@@ -137,7 +120,7 @@ func NewLocalLimiter() ModelConcurrencyLimiter {
 
 func (l *localLimiter) Acquire(ctx context.Context, key string, limit int) (func(), error) {
 	if l == nil || limit <= 0 || key == "" {
-		return noop, nil
+		return admissionFailure(ctx)
 	}
 
 	l.mu.Lock()
@@ -188,7 +171,7 @@ func (l *localLimiter) Acquire(ctx context.Context, key string, limit int) (func
 		grantLocalWaiters(sem)
 		l.mu.Unlock()
 		// Fail open on cancellation, mirroring the Redis limiter.
-		return noop, nil
+		return admissionFailure(ctx)
 	}
 }
 

@@ -1,0 +1,49 @@
+{
+  "local_model_packages": {
+    "status": "PASS",
+    "race": true,
+    "repetitions": 3,
+    "top_level_tests": 139
+  },
+  "live_redis": {
+    "status": "NOT_RUN_LOCALLY",
+    "cloud_required": true
+  },
+  "service_tests": {
+    "status": "BLOCKED_LOCALLY",
+    "reason": "Existing Windows DuckDB -lrstrtmgr linker dependency",
+    "cloud_sqlite_postgresql_required": true
+  },
+  "previous_failure": {
+    "test": "TestSignedVendorNeedsItsIdentityPair",
+    "reason": "External DNS resolved to restricted address",
+    "correction": "Test-only authorized loopback endpoint; production SSRF unchanged"
+  },
+  "cloud_ci": "NOT_RUN_PENDING_PR",
+  "test_deployment": "NOT_RUN",
+  "business_ab": "NOT_RUN",
+  "production": "NOT_RUN",
+  "physical_call_budget": "NOT_IMPLEMENTED",
+  "token_money_budget": "NOT_IMPLEMENTED",
+  "logs": {
+    "evaluation-required-admission-local.jsonl": "687dc05724bd5c7ae35c7884d6375e27f044cde9a1401dab7afb52362af253d8",
+    "evaluation-required-admission-candidate.jsonl": "13a2170ad5e06f3efe89cc8d90635239ad5f40938f1b9c914d36ea5bb35baf07",
+    "evaluation-required-admission-final-limiter.jsonl": "e2d6972530471fedbee117faa1b7a5acaf40aeabdd083dac4d30c9d1a9147c81"
+  },
+  "source_sha256": {
+    "internal/application/service/evaluation.go": "e2a722dffa942624cd5faf8f502892a1170169a71553c984b3a916fab3fd5b81",
+    "internal/application/service/evaluation_center_test.go": "94208805a5b9bc91658e92f63d106de116ad02b09cc2c9ddccaa00444b6a8240",
+    "internal/models/chat/concurrency_wrapper.go": "95bf376e9fcbeaeb711ab52a7cbfdeec2ffb920e4c2ed1322273f212d4b267f4",
+    "internal/models/chat/required_admission_test.go": "a7ef4a25f784d9e0590125e634b32aefa3201b0846b738c2fd47496c48b2d139",
+    "internal/models/embedding/concurrency_wrapper.go": "9b3eaa90a0d24eeb44d345a9184607577915cf29ebe62ad61bbca23dad5ae7d8",
+    "internal/models/embedding/required_admission_test.go": "14ab89c6ae41ed7a04431d712a3a12ca399f77aa351e92266e0d75a836ad3e73",
+    "internal/models/limiter/governor.go": "25f4dbb1636a49293c3a954e034dda2f19be68a2bf2bb20094f409cf9cba488e",
+    "internal/models/limiter/limiter.go": "cad8955fd73c96eba1379ff33ecc32a06b251a248c00bfe0826db73c5dba3f69",
+    "internal/models/limiter/required_admission.go": "13870df92cddd83b58a867ff7e7160a97eec0bcd79b6ffe76eee2f7aa03edd5d",
+    "internal/models/limiter/required_admission_test.go": "982f9bd6b6d4b088e0e54a9427129134eb992c9fbf45d658c926c1ef2ba986f7",
+    "internal/models/rerank/protocol.go": "d3e6150e224521d65e5b2647ede070d556a371100ae597a1b5cb2c34850f9a24",
+    "internal/models/rerank/required_admission_test.go": "81dbc5011819b5d29a1ca23b49a2add9e51ca95412d4d9baf8ff2cfdcb18c5ad",
+    "internal/models/vlm/concurrency_wrapper.go": "1c769d7061b3ec4e6dd5cd7f8691084cada00ca5208d4379fb2e083649858725",
+    "internal/models/vlm/required_admission_test.go": "fb0d4d8bae2538c774b52aa844af953a4d068e4e2b5704ca1d6daca5b3d71edb"
+  }
+}
