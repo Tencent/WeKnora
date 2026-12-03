@@ -1,5 +1,5 @@
 {
-  "baseline": "e7f7933e9d8754675a1272fa054785a263b6bd43",
+  "baseline": "358fd1ccd5a46092708b9b8e55bc0b29f1744626",
   "merge_base": "bccb4b151bae403508da77fbb174efc79dc47c1a",
   "tags": {
     "v0.8.0": "1edcd54b43606d9079bb36650efe3f68707a79ea",
@@ -64796,7 +64796,7 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Read complete upstream patch and final renderer/client paths plus local personal_blocks/shared callers and identity provider branches. Retain personal OAuth, same-user refresh, source admission and checkpoint/recovery/publish flow. No migration/config/production change. Broader #3497/#4565 remains separate.",
+      "dependency_review": "Read complete upstream patch and final renderer/client paths plus local personal_blocks/shared callers and identity provider branches. Retain personal OAuth, same-user refresh, source admission and checkpoint/recovery/publish flow. No migration/config/production change. Broader #3497/#4565 remains separate. Re-read exact #405 one-tag types.go delta plus custom WikiNode decoding, standard-null/malformed-identity/legacy/canonical-priority tests and the unchanged personal browser/frontier/credential consumers. Only WikiNode origin serialization changes; DocxBlock/table definitions and nested-cell traversal are unchanged. Same canonical HTTP fixture has three actual baseline subcase FAILs. Final native core/wiki/drive241 passed roots x3 race (723 root passes), with two optional live root groups separately SKIPPED. Final #405 head11 SUCCESS/3 SKIPPED; no private source proof, table body, cursor, migration or legacy eager-recursion policy is relaxed.",
       "risk": "Narrow source-level equivalence does not prove live Feishu data fidelity, every embedded object, OAuth revocation or all provider-error message privacy. Existing source behavior remains; candidate only extends the prior log regression.",
       "validation": "LOCAL_SELECTED_TESTS_PASS;MERGED_CI_PASS;LIVE_FEISHU_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
@@ -64804,11 +64804,11 @@
       ],
       "semantic_evidence": {
         "decision": "ALREADY_PRESENT",
-        "reviewed_local_sha": "0dddfb94edf360dd160149e0e53d7d9183285a4a",
+        "reviewed_local_sha": "358fd1ccd5a46092708b9b8e55bc0b29f1744626",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "local_blobs": {
           "internal/datasource/connector/feishu/core/markdown.go": "ca7f11aab2dd5361f8c0fd0f7ff9005c8822ce4c",
-          "internal/datasource/connector/feishu/core/types.go": "997d6f9efc1ea3c2fd25b97cc51b484fcc2a49a8",
+          "internal/datasource/connector/feishu/core/types.go": "c87665b4d022d8679faa77dac9b3f3721898b356",
           "internal/datasource/connector/feishu/core/markdown_cell_nested_test.go": "609f847fce352d446aa23e1aaece990e49785eac",
           "internal/datasource/connector/feishu/core/personal_blocks.go": "138485c13449289fe6ab73b82bb4009a18815bae",
           "internal/datasource/connector/feishu/core/shared.go": "767fe663c33e852c26eb72816e8d629f8e0fa8ce"
@@ -64819,17 +64819,23 @@
         ],
         "evidence_document": "18-feishu-narrow-semantic-review.md",
         "difference": "Existing b9d21b196095f13b2273cfe05941129c0c68d9e2 provides ordered nested cell traversal, cycle/duplicate/missing-child bounds and independent file/image subtree handling; local renderer/types differ from upstream. Native cell regression already exists; do not duplicate the implementation or claim the larger #3497 Board/table adaptation is complete.",
-        "dependency_review": "Read complete upstream patch and final renderer/client paths plus local personal_blocks/shared callers and identity provider branches. Retain personal OAuth, same-user refresh, source admission and checkpoint/recovery/publish flow. No migration/config/production change. Broader #3497/#4565 remains separate.",
+        "dependency_review": "Read complete upstream patch and final renderer/client paths plus local personal_blocks/shared callers and identity provider branches. Retain personal OAuth, same-user refresh, source admission and checkpoint/recovery/publish flow. No migration/config/production change. Broader #3497/#4565 remains separate. Re-read exact #405 one-tag types.go delta plus custom WikiNode decoding, standard-null/malformed-identity/legacy/canonical-priority tests and the unchanged personal browser/frontier/credential consumers. Only WikiNode origin serialization changes; DocxBlock/table definitions and nested-cell traversal are unchanged. Same canonical HTTP fixture has three actual baseline subcase FAILs. Final native core/wiki/drive241 passed roots x3 race (723 root passes), with two optional live root groups separately SKIPPED. Final #405 head11 SUCCESS/3 SKIPPED; no private source proof, table body, cursor, migration or legacy eager-recursion policy is relaxed.",
         "risk": "Narrow source-level equivalence does not prove live Feishu data fidelity, every embedded object, OAuth revocation or all provider-error message privacy. Existing source behavior remains; candidate only extends the prior log regression.",
         "validation": "LOCAL_SELECTED_TESTS_PASS;MERGED_CI_PASS;LIVE_FEISHU_NOT_RUN;PRODUCTION_NOT_RUN",
         "validation_evidence": [
           "evidence/feishu-narrow-local.json",
-          "evidence/pr-345-acceptance.json"
+          "evidence/pr-345-acceptance.json",
+          "evidence/pr-405-acceptance.json",
+          "evidence/feishu-origin-token-native-before-after.json"
         ],
         "upstream_pr": 4400,
         "candidate_validation_branch": "test/upstream-v091-feishu-final-review",
         "local_pr": 345,
-        "local_merge_sha": "0dddfb94edf360dd160149e0e53d7d9183285a4a"
+        "local_merge_sha": "0dddfb94edf360dd160149e0e53d7d9183285a4a",
+        "revalidation_changed_paths": [
+          "internal/datasource/connector/feishu/core/types.go"
+        ],
+        "revalidation_evidence_document": "85-accepted-feishu-model-batch.md"
       },
       "changed_review_paths": []
     },
@@ -70506,9 +70512,9 @@
       "tests": [],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Read all #4565 three-file changes and #5027 helper/three regression tests, complete final helper through v0.9.1, successor history, final provider type/connector changes and local resource/discovery/collection consumers. Personal ListResources resolves OAuth identity and checks cursor user/connection/parent/resolved-space identity. Collection work revalidates batch context, credential config and lease before transactional admission; one-page visited/depth/capacity bounds and denied-child frontiers remain. No schema/config change. Shared connector commits for unrelated live-delete/ingest/quiet-round behavior remain separately pending rather than receiving blanket coverage.",
+      "dependency_review": "Read all #4565 three-file changes and #5027 helper/three regression tests, complete final helper through v0.9.1, successor history, final provider type/connector changes and local resource/discovery/collection consumers. Personal ListResources resolves OAuth identity and checks cursor user/connection/parent/resolved-space identity. Collection work revalidates batch context, credential config and lease before transactional admission; one-page visited/depth/capacity bounds and denied-child frontiers remain. No schema/config change. Shared connector commits for unrelated live-delete/ingest/quiet-round behavior remain separately pending rather than receiving blanket coverage. Re-read exact #405 one-tag types.go delta plus custom WikiNode decoding, standard-null/malformed-identity/legacy/canonical-priority tests and the unchanged personal browser/frontier/credential consumers. Only WikiNode origin serialization changes; DocxBlock/table definitions and nested-cell traversal are unchanged. Same canonical HTTP fixture has three actual baseline subcase FAILs. Final native core/wiki/drive241 passed roots x3 race (723 root passes), with two optional live root groups separately SKIPPED. Final #405 head11 SUCCESS/3 SKIPPED; no private source proof, table body, cursor, migration or legacy eager-recursion policy is relaxed.",
       "risk": "Do not copy eager cross-space recursion, silently acknowledge unresolved subtrees, reset discovery/sync cursors or substitute app credentials for personal identity. Candidate fixes provider decoding only. Missing-origin legacy-content handling still requires explicit source proof. Live Feishu and ordinary authorized daily sync acceptance NOT_RUN; no extra routine approval added.",
-      "validation": "SOURCE_FINAL_CHAIN_REVIEW_PASS;CANDIDATE_405_NATIVE_CONNECTORS_241_GROUPS_RACE3_PASS;SOURCE_FIX_NOT_MERGED;TWO_LIVE_ROOTS_SKIPPED_NOT_PASS;LIVE_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation": "SOURCE_FINAL_CHAIN_REVIEW_PASS;MERGED_405_FINAL_HEAD_11_SUCCESS_3_SKIP;THREE_ACTUAL_BASELINE_SUBCASE_FAIL;NATIVE_CONNECTORS_241_GROUPS_RACE3_PASS;TWO_LIVE_ROOT_GROUPS_SKIPPED_NOT_PASS;LIVE_NOT_RUN;DEPLOYMENT_NOT_RUN",
       "same_path_chain": [
         "internal/datasource/connector/feishu/core/types.go",
         "internal/datasource/connector/feishu/core/wiki_shortcuts.go",
@@ -70520,20 +70526,20 @@
         "upstream_prs": [
           4565
         ],
-        "reviewed_local_sha": "e7f7933e9d8754675a1272fa054785a263b6bd43",
+        "reviewed_local_sha": "358fd1ccd5a46092708b9b8e55bc0b29f1744626",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "feature_chain_commits": [
           "f0e93abafa7f51a1c2a67517640e6563ec17f0d5",
           "110be5e87469ddbff0e26f4dfb0dab0d59876117"
         ],
         "local_blobs": {
-          "internal/datasource/connector/feishu/core/types.go": "997d6f9efc1ea3c2fd25b97cc51b484fcc2a49a8",
+          "internal/datasource/connector/feishu/core/types.go": "c87665b4d022d8679faa77dac9b3f3721898b356",
           "internal/datasource/connector/feishu/core/resource_page.go": "026f8c7286cb66059217efe1e63c6d99f58f7dd9",
           "internal/datasource/connector/feishu/core/discovery_frontier.go": "73d53b6da5316548be21896af86b4472781e322e",
-          "internal/datasource/connector/feishu/core/wiki_resource_page_test.go": "5dbcb6459f9053b05860c3507f70b9150d8c1b51",
+          "internal/datasource/connector/feishu/core/wiki_resource_page_test.go": "59391f6381c2af0c6cd10d787bcbc21d8292ba56",
           "internal/datasource/connector/feishu/core/discovery_frontier_test.go": "cde7cabfdd81349c7866fe7e805beb71b67fd861",
-          "internal/datasource/connector/feishu/core/wiki_node_json.go": null,
-          "internal/datasource/connector/feishu/core/wiki_node_json_test.go": null,
+          "internal/datasource/connector/feishu/core/wiki_node_json.go": "afc5260966fd16862051f5aefa9c319434480bbd",
+          "internal/datasource/connector/feishu/core/wiki_node_json_test.go": "c13c00580df7ad5ad9052cc39e105b054664cae5",
           "internal/datasource/connector/feishu/wiki/connector.go": "fb08d8b809bd7bcdc96ad739a35620a4b7d1dfe4",
           "internal/application/service/feishu_resources_v2.go": "84acc79c7ca2debc313f84fb30ddafa12511199b",
           "internal/application/service/feishu_collections_v2.go": "df892c76b597d2d60fb9f2889b7ada661f625465"
@@ -70551,13 +70557,21 @@
           "internal/datasource/connector/feishu/wiki/connector.go"
         ],
         "evidence_document": "82-accepted-search-and-source-checkpoint.md",
-        "difference": "Local personal browser/collection already has bounded, credential-bound shortcut resolution and persisted discovery frontiers, but main still decodes legacy origin_node_id rather than canonical origin_node_token. Candidate #405 fixes that wire gap and retains legacy/null compatibility; it is not merged at this source pin. Legacy wikiOps still lacks eager upstream shortcut-descendant expansion. Final #5027 missing-origin skip cannot be assumed equivalent to local identity/frontier retention.",
-        "dependency_review": "Read all #4565 three-file changes and #5027 helper/three regression tests, complete final helper through v0.9.1, successor history, final provider type/connector changes and local resource/discovery/collection consumers. Personal ListResources resolves OAuth identity and checks cursor user/connection/parent/resolved-space identity. Collection work revalidates batch context, credential config and lease before transactional admission; one-page visited/depth/capacity bounds and denied-child frontiers remain. No schema/config change. Shared connector commits for unrelated live-delete/ingest/quiet-round behavior remain separately pending rather than receiving blanket coverage.",
+        "difference": "Merged #405 repairs canonical origin_node_token decoding and retains legacy/null compatibility in bounded personal browser/collection discovery. Original caller/OAuth, resolved-target pagination, persisted frontiers and denied-child retention remain. Overall shortcut feature stays ADAPT: legacy wikiOps still lacks upstream eager descendant expansion and final #5027 missing-origin acknowledgement is not copied over source-identity retention.",
+        "dependency_review": "Read all #4565 three-file changes and #5027 helper/three regression tests, complete final helper through v0.9.1, successor history, final provider type/connector changes and local resource/discovery/collection consumers. Personal ListResources resolves OAuth identity and checks cursor user/connection/parent/resolved-space identity. Collection work revalidates batch context, credential config and lease before transactional admission; one-page visited/depth/capacity bounds and denied-child frontiers remain. No schema/config change. Shared connector commits for unrelated live-delete/ingest/quiet-round behavior remain separately pending rather than receiving blanket coverage. Re-read exact #405 one-tag types.go delta plus custom WikiNode decoding, standard-null/malformed-identity/legacy/canonical-priority tests and the unchanged personal browser/frontier/credential consumers. Only WikiNode origin serialization changes; DocxBlock/table definitions and nested-cell traversal are unchanged. Same canonical HTTP fixture has three actual baseline subcase FAILs. Final native core/wiki/drive241 passed roots x3 race (723 root passes), with two optional live root groups separately SKIPPED. Final #405 head11 SUCCESS/3 SKIPPED; no private source proof, table body, cursor, migration or legacy eager-recursion policy is relaxed.",
         "risk": "Do not copy eager cross-space recursion, silently acknowledge unresolved subtrees, reset discovery/sync cursors or substitute app credentials for personal identity. Candidate fixes provider decoding only. Missing-origin legacy-content handling still requires explicit source proof. Live Feishu and ordinary authorized daily sync acceptance NOT_RUN; no extra routine approval added.",
-        "validation": "SOURCE_FINAL_CHAIN_REVIEW_PASS;CANDIDATE_405_NATIVE_CONNECTORS_241_GROUPS_RACE3_PASS;SOURCE_FIX_NOT_MERGED;TWO_LIVE_ROOTS_SKIPPED_NOT_PASS;LIVE_NOT_RUN;DEPLOYMENT_NOT_RUN",
+        "validation": "SOURCE_FINAL_CHAIN_REVIEW_PASS;MERGED_405_FINAL_HEAD_11_SUCCESS_3_SKIP;THREE_ACTUAL_BASELINE_SUBCASE_FAIL;NATIVE_CONNECTORS_241_GROUPS_RACE3_PASS;TWO_LIVE_ROOT_GROUPS_SKIPPED_NOT_PASS;LIVE_NOT_RUN;DEPLOYMENT_NOT_RUN",
         "validation_evidence": [
-          "evidence/feishu-origin-token-native-before-after.json"
-        ]
+          "evidence/feishu-origin-token-native-before-after.json",
+          "evidence/pr-405-acceptance.json"
+        ],
+        "revalidation_changed_paths": [
+          "internal/datasource/connector/feishu/core/types.go",
+          "internal/datasource/connector/feishu/core/wiki_resource_page_test.go",
+          "internal/datasource/connector/feishu/core/wiki_node_json.go",
+          "internal/datasource/connector/feishu/core/wiki_node_json_test.go"
+        ],
+        "revalidation_evidence_document": "85-accepted-feishu-model-batch.md"
       },
       "changed_review_paths": []
     },
@@ -88883,7 +88897,7 @@
       "patch_id": "cae6490b270521e20880a5d4add776edd9f50575",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "MERGE",
+      "decision": "ALREADY_PRESENT",
       "semantic_review": "REVIEWED",
       "paths": [
         "internal/handler/model.go",
@@ -88892,6 +88906,7 @@
       ],
       "local_paths": [
         "internal/handler/model.go",
+        "internal/handler/model_update_test.go",
         "website-docs/04-api/02-api-model-system.md"
       ],
       "identical_final_blobs": [],
@@ -88900,29 +88915,29 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Read full three-file upstream implementation, all six native HTTP cases and API contract; no successor on any changed path through v0.9.1. Read local handler request/effective validation/secret-preservation and response DTO, existing recording fixture, model service tenant/builtin/system-admin and embedding-identity validation, repository explicit zero-field update and original isolated PostgreSQL model-defaults workflow. No schema or provider/model switch. Reuse actual local handler tests and original policy checks, not a second model registry. Read the actual embedding_model_compatibility.go implementation: existing embedding IDs reject type/name/source/provider/endpoint/interface/dimension/options/header/spec changes. Read NewModelResponse detail/builtin/vendor-secret redaction and UpdateModelRequest optional typed fields. The first #406 copied fixture failed compilation because the local constructor additionally requires ModelPolicyService; that adapter is corrected to the existing handler-unit-test nil-policy convention. No runtime baseline behavior is counted from that compilation failure.",
-      "risk": "This fixes source/type identity only, not every optional model parameter. Preserve scoped builtin modification, embedding model identity, secret redaction and separate credential writes. Local HTTP runtime NOT_RUN due known Windows native-test linkage; candidate Linux before/after and PostgreSQL policy CI still required. No real model use/cost or deployment claim.",
-      "validation": "SOURCE_FINAL_NO_SUCCESSOR_REVIEW_PASS;CANDIDATE_406_HANDLER_BUILD_PASS;INITIAL_FIXTURE_COMPILE_FAIL_RETAINED;LOCAL_HTTP_NOT_RUN;CORRECTED_CLOUD_PENDING;BUSINESS_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "dependency_review": "Read full three-file upstream implementation, all six native HTTP cases and API contract; no successor on any changed path through v0.9.1. Read local handler request/effective validation/secret-preservation and response DTO, existing recording fixture, model service tenant/builtin/system-admin and embedding-identity validation, repository explicit zero-field update and original isolated PostgreSQL model-defaults workflow. No schema or provider/model switch. Reuse actual local handler tests and original policy checks, not a second model registry. Read the actual embedding_model_compatibility.go implementation: existing embedding IDs reject type/name/source/provider/endpoint/interface/dimension/options/header/spec changes. Read NewModelResponse detail/builtin/vendor-secret redaction and UpdateModelRequest optional typed fields. The first #406 copied fixture failed compilation because the local constructor additionally requires ModelPolicyService; that adapter is corrected to the existing handler-unit-test nil-policy convention. No runtime baseline behavior is counted from that compilation failure. Re-read final #406 production two-field delta, corrected native constructor fixture, six native HTTP cases and existing seven credential/redaction roots. Actual baselinee7 has five named identity-loss failures plus explicit-update positive PASS. Final candidate8 root groups times3 race PASS (24 root passes). The original isolated PostgreSQL model-policy/migration step completes SUCCESS; it did not emit per-test JSON, so no individual PG pass counts are inferred. Final head10 SUCCESS/3 SKIPPED; first constructor-arity compile FAIL remains separately archived and never counts as a behavior baseline. No model instance, migration, source permission or production data is changed by this acceptance.",
+      "risk": "Omitted source/type no longer erase identity, but historical corruption remains unmeasured and broader optional parameter merging is not implemented. Diagnose old empty/invalid rows read-only and restore only from trusted historical configuration without changing embedding space or rebuilding vectors. Live administrator/cost/deployment NOT_RUN.",
+      "validation": "MERGED_406_FINAL_HEAD_10_SUCCESS_3_SKIP;FIVE_ACTUAL_BASELINE_CASE_FAIL_PLUS_POSITIVE_PASS;NATIVE_HTTP_CREDENTIALS_RACE3_24_ROOT_PASS;POSTGRES_POLICY_WORKFLOW_STEP_SUCCESS;INITIAL_FIXTURE_FAIL_RETAINED;BUSINESS_NOT_RUN;DEPLOYMENT_NOT_RUN",
       "same_path_chain": [
         "internal/handler/model.go",
         "website-docs/04-api/02-api-model-system.md"
       ],
       "semantic_evidence": {
-        "decision": "MERGE",
+        "decision": "ALREADY_PRESENT",
         "domain": "models",
         "upstream_prs": [
           5301
         ],
-        "reviewed_local_sha": "e7f7933e9d8754675a1272fa054785a263b6bd43",
+        "reviewed_local_sha": "358fd1ccd5a46092708b9b8e55bc0b29f1744626",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "local_blobs": {
-          "internal/handler/model.go": "e4f179d63f5c93f86f6e490ad42b47697c18bbad",
-          "internal/handler/model_update_test.go": null,
+          "internal/handler/model.go": "cd72d77f4dbe5fe08819e655b5581e9963c2aa72",
+          "internal/handler/model_update_test.go": "0be33f79395a1d22960669d2387a4e77be9f6b97",
           "website-docs/04-api/02-api-model-system.md": "127cfdfbd04ae82a103b5b8af788c1c36d51d931",
           "internal/handler/model_secret_extra_test.go": "f9137932df9e11ad3050ce07a71d3faeb3f514e2",
           "internal/application/service/model.go": "cee5a9956ee020c093c691a2700c087a0b8802f2",
           "internal/application/repository/model.go": "ca6b7f716e30b5e78c175a3781fd20f99fdf3aab",
-          ".github/workflows/model-defaults.yml": "05ddfc9d6a75a68bc0ee3a55a81bfbfea9e530bf",
+          ".github/workflows/model-defaults.yml": "9d206f7b227b5c76267b06120e3f7f007b29318f",
           "internal/application/service/embedding_model_compatibility.go": "d1458a22020cd8d6a44a63817f61ee1dfe15f3f5",
           "internal/handler/dto/model.go": "7b4f38f50a95772d2a9e7c707b9bc46c207994f0"
         },
@@ -88937,11 +88952,20 @@
           "website-docs/04-api/02-api-model-system.md"
         ],
         "evidence_document": "82-accepted-search-and-source-checkpoint.md",
-        "difference": "Main resolves effective model type for validation but then assigns empty request source/type; repository Select(*) explicitly persists zero values. Upstream narrow field repair is reusable. Candidate #406 preserves omitted/null/empty identity and explicit validated updates while retaining stronger local credential endpoints, stored-secret handling and builtin/embedding policy. Candidate not merged at this source pin.",
-        "dependency_review": "Read full three-file upstream implementation, all six native HTTP cases and API contract; no successor on any changed path through v0.9.1. Read local handler request/effective validation/secret-preservation and response DTO, existing recording fixture, model service tenant/builtin/system-admin and embedding-identity validation, repository explicit zero-field update and original isolated PostgreSQL model-defaults workflow. No schema or provider/model switch. Reuse actual local handler tests and original policy checks, not a second model registry. Read the actual embedding_model_compatibility.go implementation: existing embedding IDs reject type/name/source/provider/endpoint/interface/dimension/options/header/spec changes. Read NewModelResponse detail/builtin/vendor-secret redaction and UpdateModelRequest optional typed fields. The first #406 copied fixture failed compilation because the local constructor additionally requires ModelPolicyService; that adapter is corrected to the existing handler-unit-test nil-policy convention. No runtime baseline behavior is counted from that compilation failure.",
-        "risk": "This fixes source/type identity only, not every optional model parameter. Preserve scoped builtin modification, embedding model identity, secret redaction and separate credential writes. Local HTTP runtime NOT_RUN due known Windows native-test linkage; candidate Linux before/after and PostgreSQL policy CI still required. No real model use/cost or deployment claim.",
-        "validation": "SOURCE_FINAL_NO_SUCCESSOR_REVIEW_PASS;CANDIDATE_406_HANDLER_BUILD_PASS;INITIAL_FIXTURE_COMPILE_FAIL_RETAINED;LOCAL_HTTP_NOT_RUN;CORRECTED_CLOUD_PENDING;BUSINESS_NOT_RUN;DEPLOYMENT_NOT_RUN",
-        "validation_evidence": []
+        "difference": "Merged #406 preserves omitted/null/empty source and type and persists the validated effective type. Explicit values still pass original enterprise service policy. The actual repository Select(*) zero-field corruption path is repaired; local builtin/SystemAdmin, immutable embedding identity, separate credentials and secret DTO controls remain. This is a narrow identity fix, not general optional-parameter merging or historical-row repair.",
+        "dependency_review": "Read full three-file upstream implementation, all six native HTTP cases and API contract; no successor on any changed path through v0.9.1. Read local handler request/effective validation/secret-preservation and response DTO, existing recording fixture, model service tenant/builtin/system-admin and embedding-identity validation, repository explicit zero-field update and original isolated PostgreSQL model-defaults workflow. No schema or provider/model switch. Reuse actual local handler tests and original policy checks, not a second model registry. Read the actual embedding_model_compatibility.go implementation: existing embedding IDs reject type/name/source/provider/endpoint/interface/dimension/options/header/spec changes. Read NewModelResponse detail/builtin/vendor-secret redaction and UpdateModelRequest optional typed fields. The first #406 copied fixture failed compilation because the local constructor additionally requires ModelPolicyService; that adapter is corrected to the existing handler-unit-test nil-policy convention. No runtime baseline behavior is counted from that compilation failure. Re-read final #406 production two-field delta, corrected native constructor fixture, six native HTTP cases and existing seven credential/redaction roots. Actual baselinee7 has five named identity-loss failures plus explicit-update positive PASS. Final candidate8 root groups times3 race PASS (24 root passes). The original isolated PostgreSQL model-policy/migration step completes SUCCESS; it did not emit per-test JSON, so no individual PG pass counts are inferred. Final head10 SUCCESS/3 SKIPPED; first constructor-arity compile FAIL remains separately archived and never counts as a behavior baseline. No model instance, migration, source permission or production data is changed by this acceptance.",
+        "risk": "Omitted source/type no longer erase identity, but historical corruption remains unmeasured and broader optional parameter merging is not implemented. Diagnose old empty/invalid rows read-only and restore only from trusted historical configuration without changing embedding space or rebuilding vectors. Live administrator/cost/deployment NOT_RUN.",
+        "validation": "MERGED_406_FINAL_HEAD_10_SUCCESS_3_SKIP;FIVE_ACTUAL_BASELINE_CASE_FAIL_PLUS_POSITIVE_PASS;NATIVE_HTTP_CREDENTIALS_RACE3_24_ROOT_PASS;POSTGRES_POLICY_WORKFLOW_STEP_SUCCESS;INITIAL_FIXTURE_FAIL_RETAINED;BUSINESS_NOT_RUN;DEPLOYMENT_NOT_RUN",
+        "validation_evidence": [
+          "evidence/pr-406-acceptance.json",
+          "evidence/model-partial-identity-native-before-after.json"
+        ],
+        "revalidation_changed_paths": [
+          "internal/handler/model.go",
+          "internal/handler/model_update_test.go",
+          ".github/workflows/model-defaults.yml"
+        ],
+        "revalidation_evidence_document": "85-accepted-feishu-model-batch.md"
       },
       "changed_review_paths": []
     },
@@ -93128,9 +93152,9 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Read all #4565 three-file changes and #5027 helper/three regression tests, complete final helper through v0.9.1, successor history, final provider type/connector changes and local resource/discovery/collection consumers. Personal ListResources resolves OAuth identity and checks cursor user/connection/parent/resolved-space identity. Collection work revalidates batch context, credential config and lease before transactional admission; one-page visited/depth/capacity bounds and denied-child frontiers remain. No schema/config change. Shared connector commits for unrelated live-delete/ingest/quiet-round behavior remain separately pending rather than receiving blanket coverage.",
+      "dependency_review": "Read all #4565 three-file changes and #5027 helper/three regression tests, complete final helper through v0.9.1, successor history, final provider type/connector changes and local resource/discovery/collection consumers. Personal ListResources resolves OAuth identity and checks cursor user/connection/parent/resolved-space identity. Collection work revalidates batch context, credential config and lease before transactional admission; one-page visited/depth/capacity bounds and denied-child frontiers remain. No schema/config change. Shared connector commits for unrelated live-delete/ingest/quiet-round behavior remain separately pending rather than receiving blanket coverage. Re-read exact #405 one-tag types.go delta plus custom WikiNode decoding, standard-null/malformed-identity/legacy/canonical-priority tests and the unchanged personal browser/frontier/credential consumers. Only WikiNode origin serialization changes; DocxBlock/table definitions and nested-cell traversal are unchanged. Same canonical HTTP fixture has three actual baseline subcase FAILs. Final native core/wiki/drive241 passed roots x3 race (723 root passes), with two optional live root groups separately SKIPPED. Final #405 head11 SUCCESS/3 SKIPPED; no private source proof, table body, cursor, migration or legacy eager-recursion policy is relaxed.",
       "risk": "Do not copy eager cross-space recursion, silently acknowledge unresolved subtrees, reset discovery/sync cursors or substitute app credentials for personal identity. Candidate fixes provider decoding only. Missing-origin legacy-content handling still requires explicit source proof. Live Feishu and ordinary authorized daily sync acceptance NOT_RUN; no extra routine approval added.",
-      "validation": "SOURCE_FINAL_CHAIN_REVIEW_PASS;CANDIDATE_405_NATIVE_CONNECTORS_241_GROUPS_RACE3_PASS;SOURCE_FIX_NOT_MERGED;TWO_LIVE_ROOTS_SKIPPED_NOT_PASS;LIVE_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation": "SOURCE_FINAL_CHAIN_REVIEW_PASS;MERGED_405_FINAL_HEAD_11_SUCCESS_3_SKIP;THREE_ACTUAL_BASELINE_SUBCASE_FAIL;NATIVE_CONNECTORS_241_GROUPS_RACE3_PASS;TWO_LIVE_ROOT_GROUPS_SKIPPED_NOT_PASS;LIVE_NOT_RUN;DEPLOYMENT_NOT_RUN",
       "same_path_chain": [
         "internal/datasource/connector/feishu/core/wiki_shortcuts.go"
       ],
@@ -93140,20 +93164,20 @@
         "upstream_prs": [
           5027
         ],
-        "reviewed_local_sha": "e7f7933e9d8754675a1272fa054785a263b6bd43",
+        "reviewed_local_sha": "358fd1ccd5a46092708b9b8e55bc0b29f1744626",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "feature_chain_commits": [
           "f0e93abafa7f51a1c2a67517640e6563ec17f0d5",
           "110be5e87469ddbff0e26f4dfb0dab0d59876117"
         ],
         "local_blobs": {
-          "internal/datasource/connector/feishu/core/types.go": "997d6f9efc1ea3c2fd25b97cc51b484fcc2a49a8",
+          "internal/datasource/connector/feishu/core/types.go": "c87665b4d022d8679faa77dac9b3f3721898b356",
           "internal/datasource/connector/feishu/core/resource_page.go": "026f8c7286cb66059217efe1e63c6d99f58f7dd9",
           "internal/datasource/connector/feishu/core/discovery_frontier.go": "73d53b6da5316548be21896af86b4472781e322e",
-          "internal/datasource/connector/feishu/core/wiki_resource_page_test.go": "5dbcb6459f9053b05860c3507f70b9150d8c1b51",
+          "internal/datasource/connector/feishu/core/wiki_resource_page_test.go": "59391f6381c2af0c6cd10d787bcbc21d8292ba56",
           "internal/datasource/connector/feishu/core/discovery_frontier_test.go": "cde7cabfdd81349c7866fe7e805beb71b67fd861",
-          "internal/datasource/connector/feishu/core/wiki_node_json.go": null,
-          "internal/datasource/connector/feishu/core/wiki_node_json_test.go": null,
+          "internal/datasource/connector/feishu/core/wiki_node_json.go": "afc5260966fd16862051f5aefa9c319434480bbd",
+          "internal/datasource/connector/feishu/core/wiki_node_json_test.go": "c13c00580df7ad5ad9052cc39e105b054664cae5",
           "internal/datasource/connector/feishu/wiki/connector.go": "fb08d8b809bd7bcdc96ad739a35620a4b7d1dfe4",
           "internal/application/service/feishu_resources_v2.go": "84acc79c7ca2debc313f84fb30ddafa12511199b",
           "internal/application/service/feishu_collections_v2.go": "df892c76b597d2d60fb9f2889b7ada661f625465"
@@ -93171,13 +93195,21 @@
           "internal/datasource/connector/feishu/wiki/connector.go"
         ],
         "evidence_document": "82-accepted-search-and-source-checkpoint.md",
-        "difference": "Local personal browser/collection already has bounded, credential-bound shortcut resolution and persisted discovery frontiers, but main still decodes legacy origin_node_id rather than canonical origin_node_token. Candidate #405 fixes that wire gap and retains legacy/null compatibility; it is not merged at this source pin. Legacy wikiOps still lacks eager upstream shortcut-descendant expansion. Final #5027 missing-origin skip cannot be assumed equivalent to local identity/frontier retention.",
-        "dependency_review": "Read all #4565 three-file changes and #5027 helper/three regression tests, complete final helper through v0.9.1, successor history, final provider type/connector changes and local resource/discovery/collection consumers. Personal ListResources resolves OAuth identity and checks cursor user/connection/parent/resolved-space identity. Collection work revalidates batch context, credential config and lease before transactional admission; one-page visited/depth/capacity bounds and denied-child frontiers remain. No schema/config change. Shared connector commits for unrelated live-delete/ingest/quiet-round behavior remain separately pending rather than receiving blanket coverage.",
+        "difference": "Merged #405 repairs canonical origin_node_token decoding and retains legacy/null compatibility in bounded personal browser/collection discovery. Original caller/OAuth, resolved-target pagination, persisted frontiers and denied-child retention remain. Overall shortcut feature stays ADAPT: legacy wikiOps still lacks upstream eager descendant expansion and final #5027 missing-origin acknowledgement is not copied over source-identity retention.",
+        "dependency_review": "Read all #4565 three-file changes and #5027 helper/three regression tests, complete final helper through v0.9.1, successor history, final provider type/connector changes and local resource/discovery/collection consumers. Personal ListResources resolves OAuth identity and checks cursor user/connection/parent/resolved-space identity. Collection work revalidates batch context, credential config and lease before transactional admission; one-page visited/depth/capacity bounds and denied-child frontiers remain. No schema/config change. Shared connector commits for unrelated live-delete/ingest/quiet-round behavior remain separately pending rather than receiving blanket coverage. Re-read exact #405 one-tag types.go delta plus custom WikiNode decoding, standard-null/malformed-identity/legacy/canonical-priority tests and the unchanged personal browser/frontier/credential consumers. Only WikiNode origin serialization changes; DocxBlock/table definitions and nested-cell traversal are unchanged. Same canonical HTTP fixture has three actual baseline subcase FAILs. Final native core/wiki/drive241 passed roots x3 race (723 root passes), with two optional live root groups separately SKIPPED. Final #405 head11 SUCCESS/3 SKIPPED; no private source proof, table body, cursor, migration or legacy eager-recursion policy is relaxed.",
         "risk": "Do not copy eager cross-space recursion, silently acknowledge unresolved subtrees, reset discovery/sync cursors or substitute app credentials for personal identity. Candidate fixes provider decoding only. Missing-origin legacy-content handling still requires explicit source proof. Live Feishu and ordinary authorized daily sync acceptance NOT_RUN; no extra routine approval added.",
-        "validation": "SOURCE_FINAL_CHAIN_REVIEW_PASS;CANDIDATE_405_NATIVE_CONNECTORS_241_GROUPS_RACE3_PASS;SOURCE_FIX_NOT_MERGED;TWO_LIVE_ROOTS_SKIPPED_NOT_PASS;LIVE_NOT_RUN;DEPLOYMENT_NOT_RUN",
+        "validation": "SOURCE_FINAL_CHAIN_REVIEW_PASS;MERGED_405_FINAL_HEAD_11_SUCCESS_3_SKIP;THREE_ACTUAL_BASELINE_SUBCASE_FAIL;NATIVE_CONNECTORS_241_GROUPS_RACE3_PASS;TWO_LIVE_ROOT_GROUPS_SKIPPED_NOT_PASS;LIVE_NOT_RUN;DEPLOYMENT_NOT_RUN",
         "validation_evidence": [
-          "evidence/feishu-origin-token-native-before-after.json"
-        ]
+          "evidence/feishu-origin-token-native-before-after.json",
+          "evidence/pr-405-acceptance.json"
+        ],
+        "revalidation_changed_paths": [
+          "internal/datasource/connector/feishu/core/types.go",
+          "internal/datasource/connector/feishu/core/wiki_resource_page_test.go",
+          "internal/datasource/connector/feishu/core/wiki_node_json.go",
+          "internal/datasource/connector/feishu/core/wiki_node_json_test.go"
+        ],
+        "revalidation_evidence_document": "85-accepted-feishu-model-batch.md"
       },
       "changed_review_paths": []
     },

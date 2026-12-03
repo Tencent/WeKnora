@@ -41,3 +41,9 @@ does not count as any of the five required baseline behavior assertions.
 Local `go vet ./internal/handler`, including actual test type checking, now PASS.
 See `evidence/model-partial-identity-local.json`; final-head Linux behavior and
 PostgreSQL policy CI remain required.
+
+Accepted update: #406 merged as358fd1ccd, final head10 SUCCESS/3 SKIPPED. Five
+actual baseline identity-loss cases FAIL plus explicit-update positive PASS; final
+native HTTP/credential8 root groups x3 race PASS. Original PostgreSQL policy step
+SUCCESS, with no invented per-test counts. Initial fixture compile FAIL retained.
+Historical metadata scan/business/cost/deployment NOT_RUN. See [85](85-accepted-feishu-model-batch.md).

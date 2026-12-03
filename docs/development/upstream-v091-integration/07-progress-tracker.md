@@ -1,5 +1,18 @@
 # 专项进度与交付台账
 
+## 2026-12-03: frozen358fd1cc accepted batch; owner-model candidate separate
+
+Frozen main `358fd1ccd5a46092708b9b8e55bc0b29f1744626` includes #402/#403/#405/#406. #405 final head11 SUCCESS /3 SKIPPED; #406 final head10 SUCCESS /3 SKIPPED. Baseline and final-head native source/artifact evidence retained, including the corrected initial #406 compile FAIL.
+
+| Delivery | Source | Cloud CI / material | Test deployment | Business acceptance | Production |
+|---|---|---|---|---|---|
+| #405 canonical Feishu origin token | MERGED_463a4f963 | NATIVE241_GROUPS_X3_PASS_FULL_CI_PASS | NOT_RUN | NOT_RUN | NOT_RUN |
+| #406 omitted model identity | MERGED_358fd1ccd | FIVE_BASELINE_CASE_FAIL_NATIVE8_GROUPS_X3_PASS_FULL_CI_PASS | NOT_RUN | NOT_RUN | NOT_RUN |
+| 358fd1cc APP/Worker-native/frontend material | FROZEN | DOWNLOADED_PAYLOAD_BINARY_FRONTEND_CONTENT_VERIFIED | NOT_RUN | NOT_RUN | NOT_RUN |
+| #408 shared chat model owner scope | PR_OPEN | LOCAL3_GROUPS_X3_RACE_VET_BUILD_PASS_CLOUD_PENDING | NOT_RUN | NOT_RUN | NOT_RUN |
+
+Complete matrix regenerated:125 REVIEWED /0 STALE /1117 PENDING. Original queue122/853 reviewed, **731 remain**. Four existing reviews revalidated, no new count. #5301 becomes ALREADY_PRESENT after actual merge; the Feishu shortcut chain remains ADAPT. Historical model metadata scan, actual enterprise/cost A/B, complete deployment bundle and live web/Codex/Go MCP remain NOT_RUN. See [85](85-accepted-feishu-model-batch.md); prior entries below are historical.
+
 ## 2026-12-03: #403/#404 merged; #405/#406 independent candidates
 
 Checked main `f8a21ef5e8c7da49a1432e5db09c40c086404fe9`; functional source/inventory pin `e7f7933e9d8754675a1272fa054785a263b6bd43`. The intervening delta is documentation-only. #403 final head: 17 SUCCESS / 3 SKIPPED. Two actual native baseline FAILs plus positive BM25 PASS; candidate 20 root groups x3 race PASS with isolated PostgreSQL/SQLite.
