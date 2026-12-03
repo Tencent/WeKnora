@@ -1,5 +1,12 @@
 # 企业知识质量评测基线
 
+## 2026-12-03 MVP 与真实基线边界
+
+#383 已合入 b4b7b52a：新增 003057 原生 PG/SQLite 任务及逐题收据、跨进程两任务准入、租户历史、受控暂停/取消/安全恢复及管理员中心，复用原 EvaluationService/JSONL 版本库/指标。五种模式 bm25/vector/hybrid/rerank/rag 可配置；A/B 仅比较相同语料/模型配置参数的已完成结果，不将缺项计零。#385 追加物理 Rerank 批次治理。最终适用 CI PASS，但没有实际部署或生产调用。
+
+Wiki/Wiki+RAG/Go MCP、专门的无答案/权限/引用准确性评分、精确物理调用/Token/费用总预算仍未完成。300题仍是初始仓库文档题集；实际企业授权语料、固定模型/参数下逐题业务 A/B 和成本前后变化 NOT_RUN。不能用组件 FAIL→PASS 代替真实业务提升。
+
+
 2026-12-03 增量：#375 已合入 `d9b39b9e5b863d9089d5d81b176ad69600fbe47e`，新增严格 JSONL 导入/导出/校验、租户隔离和不可变数据集版本表 `evaluation_dataset_versions`（迁移 003056）。这是数据集持久化，以下评测任务仍在内存，不能宣称任务/逐题结果、重启恢复、A/B 历史或可视化中心已完成。多模式/无答案/权限真实评测仍 NOT_RUN；当前引擎明确拒绝尚不支持的负例，不静默丢题。实际边界见 [49](49-evaluation-jsonl-versions.md)、[56](56-post-merge-source-reconciliation.md)。
 
 现有引擎：`internal/application/service/evaluation.go`；现有路由：`internal/router/routes_infra.go`。
