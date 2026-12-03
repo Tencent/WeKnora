@@ -1,7 +1,7 @@
 {
   "source_commit": "dd68653db17d8ce9e033c89fb925a2a84ce93598",
   "baseline_evidence": "token-budget-a52-probe-receipt.json",
-  "probe_unchanged_in_git": true,
+  "probe_unchanged_in_git": false,
   "original_eight_contract_status": "PASS",
   "model_tokenizer": "NOT_RUN",
   "test_deployment": "NOT_RUN",
@@ -284,6 +284,9 @@
     "CGO_DISABLED_PG_QUERY_BUILD_FAILURE",
     "INITIAL_HEADING_SOURCE_SPAN_FAILURE_FIXED",
     "SINGLE_HEADING_CONTEXT_LOSS_FIXED",
-    "WRONG_SOURCELOC_PACKAGE_PATH_FIXED"
-  ]
+    "WRONG_SOURCELOC_PACKAGE_PATH_FIXED",
+    "INITIAL_CI_FORMAT_FAILURE_47022338517_TRAILING_BLANK_ONLY_FIXED"
+  ],
+  "probe_assertions_unchanged_after_gofmt": true,
+  "probe_format_only_change": "remove one trailing blank line; original verification .txt and original FAIL receipt unchanged"
 }

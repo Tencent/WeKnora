@@ -1,6 +1,6 @@
 # Token 预算保真候选适配
 
-对照上游 #5181 `26723dca3ba555c2baaed83e6e8276664b8fa395`、#5444 `3ff8f28edd9a6022f1a4aa1632354cb5b3fd6cd3`，选择 ADAPT，未覆盖本地 chunker 或 Excel Parser。原始八项失败证据和测试文件保留在 [58](58-token-budget-and-preview-review.md)；候选将同一文件原样放入 chunker 包，云端用 cmp 验证没有修改测试。
+对照上游 #5181 `26723dca3ba555c2baaed83e6e8276664b8fa395`、#5444 `3ff8f28edd9a6022f1a4aa1632354cb5b3fd6cd3`，选择 ADAPT，未覆盖本地 chunker 或 Excel Parser。原始八项失败证据和测试文件保留在 [58](58-token-budget-and-preview-review.md)；候选将同一文件放入 chunker 包，仅按 gofmt 删除文件末尾一个空行；云端将原始文件 gofmt 后用 cmp 比较，验证所有测试和断言均未修改。原始文件及其失败证据保持不变。
 
 ## 源码行为
 
@@ -26,3 +26,5 @@ input-row 是当前分块输入切片的字符锚点，不充当 Excel 全局行
 这不等于完成真实 PDF/Word/Excel 企业数据验收或成本 A/B。新增业务环境部署、真实模型 tokenizer、网页/Codex/Go MCP 业务验收及生产发布均 **NOT_RUN**。没有操作测试机、MySQL、生产知识库、队列或现有向量。回滚只回退源码；历史文档不无差别重建。
 
 当前为独立 PR 候选；本机凭据见 [候选回归](evidence/token-budget-candidate-local.json)，云端 CI、合入状态以最终 head 的实际凭据更新。本批不将其他独立治理测试误记为原 Token 八项通过。
+
+首个候选 head 的格式检查因原始探针末尾多一个空行而 FAIL；仅规范末尾空行，未改任何断言，失败凭据留在 GitHub Actions 47022338517。

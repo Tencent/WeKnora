@@ -1,4 +1,4 @@
-﻿name: Upstream v091 token budget fidelity
+name: Upstream v091 token budget fidelity
 on:
   pull_request:
     paths:
@@ -33,7 +33,8 @@ jobs:
       - name: Reproduce all original eight behavior failures without changing the probe
         run: |
           set -euo pipefail
-          cmp docs/development/upstream-v091-integration/verification/token-budget-a52-probe.go.txt internal/infrastructure/chunker/token_budget_contract_test.go
+          gofmt docs/development/upstream-v091-integration/verification/token-budget-a52-probe.go.txt > "$RUNNER_TEMP/original-budget-probe.go"
+          cmp "$RUNNER_TEMP/original-budget-probe.go" internal/infrastructure/chunker/token_budget_contract_test.go
           baseline="$RUNNER_TEMP/token-budget-baseline"
           git worktree add --detach "$baseline" b4b7b52a451f0cb105f2999d0f41c5135b205551
           cp internal/infrastructure/chunker/token_budget_contract_test.go "$baseline/internal/infrastructure/chunker/"
