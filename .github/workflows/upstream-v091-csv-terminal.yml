@@ -1,0 +1,101 @@
+name: Upstream v091 CSV terminal failure retention
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - internal/application/service/csv_terminal_failure_test.go
+      - internal/application/service/knowledge_parse_failure*.go
+      - internal/application/service/temporary_document.go
+      - .github/workflows/upstream-v091-csv-terminal.yml
+permissions:
+  contents: read
+concurrency:
+  group: csv-terminal-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  csv-terminal-postgres-and-race:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: paradedb/paradedb:v0.22.2-pg17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: synthetic-csv-only
+          POSTGRES_DB: weknora_csv_terminal_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d weknora_csv_terminal_test"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      GOMAXPROCS: '2'
+      SYNC_EXECUTION_POSTGRES_DSN: postgres://postgres:synthetic-csv-only@127.0.0.1:5432/weknora_csv_terminal_test?sslmode=disable
+      REQUIRE_SYNC_EXECUTION_POSTGRES: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Unchanged terminal-state contracts on accepted pre-fix source
+        run: |
+          set -euo pipefail
+          mkdir csv-terminal-evidence
+          baseline="$RUNNER_TEMP/csv-terminal-baseline"
+          git worktree add --detach "$baseline" 5e809bc2b50b38ac8df00945501fbb6b52e62099
+          cp internal/application/service/csv_terminal_failure_test.go "$baseline/internal/application/service/"
+          set +e
+          (cd "$baseline" && go test -json -race -p 2 -count=1 -timeout=5m ./internal/application/service \
+            -run '^(TestCSVResourceFailure|TestCSVTerminalFailure|TestTemporaryDocumentCSV)') \
+            > csv-terminal-evidence/baseline.jsonl 2> csv-terminal-evidence/baseline.stderr
+          result=$?
+          set -e
+          test "$result" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(x) for x in Path('csv-terminal-evidence/baseline.jsonl').read_text().splitlines()]
+          assert not any(e.get('Action') in {'build-fail','skip'} for e in events)
+          failed={e.get('Test') for e in events if e.get('Action')=='fail'}
+          required={
+            'TestCSVResourceFailureUsesExistingTerminalPolicy',
+            'TestTemporaryDocumentCSVTerminalStateRequiresDurableSave/true',
+            'TestTemporaryDocumentCSVTransientRetryAndFailureSave/false',
+            'TestTemporaryDocumentCSVTransientRetryAndFailureSave/true',
+            'TestCSVTerminalFailureNativeStores/sqlite',
+            'TestCSVTerminalFailureNativeStores/postgres',
+          }
+          assert required<=failed, required-failed
+          assert any(e.get('Action')=='pass' and e.get('Test')=='TestTemporaryDocumentCSVTerminalStateRequiresDurableSave/false' for e in events)
+          output=''.join(e.get('Output','') for e in events)
+          assert 'typed CSV limits must use the existing permanent policy' in output
+          assert 'failed terminal persistence must remain retryable' in output
+          assert 'native CSV rejection must persist terminal status before SkipRetry' in output
+          PY
+      - name: Native PostgreSQL and SQLite failure state and unchanged source/Office protection
+        run: |
+          set -euo pipefail
+          go test -json -race -p 2 -count=3 -timeout=8m ./internal/application/service \
+            -run '^(TestCSVResourceFailure|TestCSVTerminalFailure|TestTemporaryDocumentCSV|TestKnowledgeParseFailure|TestKnowledgeOffice|TestTemporaryDocument.*Fork|TestTemporaryDocument.*Access)' \
+            > csv-terminal-evidence/candidate.jsonl 2> csv-terminal-evidence/candidate.stderr
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(x) for x in Path('csv-terminal-evidence/candidate.jsonl').read_text().splitlines()]
+          assert not any(e.get('Action') in {'fail','build-fail','skip'} for e in events)
+          for name in ['TestCSVResourceFailureUsesExistingTerminalPolicy',
+                       'TestTemporaryDocumentCSVTerminalStateRequiresDurableSave',
+                       'TestTemporaryDocumentCSVTransientRetryAndFailureSave',
+                       'TestCSVTerminalFailureNativeStores/sqlite',
+                       'TestCSVTerminalFailureNativeStores/postgres',
+                       'TestKnowledgeParseFailurePersistsBoundedRetryAndRespectsCancellation']:
+              assert sum(e.get('Action')=='pass' and e.get('Test')==name for e in events)==3,name
+          PY
+          git rev-parse HEAD > csv-terminal-evidence/source.txt
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: csv-terminal-evidence-${{ github.sha }}
+          path: csv-terminal-evidence/

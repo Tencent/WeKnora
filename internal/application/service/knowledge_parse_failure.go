@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/infrastructure/docparser"
 	"github.com/Tencent/WeKnora/internal/officeguard"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/hibiken/asynq"
@@ -31,6 +32,9 @@ func documentDispatchFailureTerminal(ctx context.Context, current *types.Knowled
 // Only diagnosed permanent conditions stop early. Unknown parser errors keep
 // the existing finite task retry budget; they never imply corrupt source data.
 func classifyKnowledgeParseFailure(err error) (code, action string, permanent bool) {
+	if errors.Is(err, docparser.ErrCSVMarkdownTooLarge) {
+		return "parser_resource_limit", "split_document", true
+	}
 	if officeguard.IsEncryptedError(err) {
 		return "encrypted_file", "provide_unencrypted_copy", true
 	}
