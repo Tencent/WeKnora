@@ -234,7 +234,7 @@ func (s *Store) ApplyConfigWorkbook(ctx context.Context, tenantID uint64, kbID, 
 			if err != nil {
 				return err
 			}
-			if _, _, err = store.ApplySnapshot(ctx, tenantID, kbID, knowledgeID, knowledgeID, after, changes); err != nil {
+			if _, _, err = store.ApplySnapshot(ctx, tenantID, kbID, knowledgeID, after, changes); err != nil {
 				return err
 			}
 			if exists {

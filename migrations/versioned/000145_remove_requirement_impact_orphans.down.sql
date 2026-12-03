@@ -1,0 +1,35 @@
+-- Migration: 000145_remove_requirement_impact_orphans (rollback)
+-- Description: Restore the removed requirement-impact tables. Dropped rows
+--              cannot be reconstructed.
+
+CREATE TABLE IF NOT EXISTS "references" (
+    id                BIGSERIAL PRIMARY KEY,
+    tenant_id         BIGINT        NOT NULL,
+    knowledge_base_id VARCHAR(36)   NOT NULL,
+    knowledge_id      VARCHAR(36)   NOT NULL,
+    rule_id           VARCHAR(255)  NOT NULL,
+    field             VARCHAR(512)  NOT NULL,
+    row_id            VARCHAR(255),
+    feature           VARCHAR(512)  NOT NULL,
+    tests_json        TEXT          NOT NULL DEFAULT '[]',
+    source            VARCHAR(1024) NOT NULL,
+    updated_at        TIMESTAMPTZ   NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_req_refs_scope ON "references" (tenant_id, knowledge_base_id, knowledge_id);
+CREATE INDEX IF NOT EXISTS idx_references_field ON "references" (field);
+
+CREATE TABLE IF NOT EXISTS report_rows (
+    id                  BIGSERIAL PRIMARY KEY,
+    tenant_id           BIGINT       NOT NULL,
+    knowledge_base_id   VARCHAR(36)  NOT NULL,
+    table_name          VARCHAR(255) NOT NULL,
+    before_knowledge_id VARCHAR(36)  NOT NULL,
+    after_knowledge_id  VARCHAR(36)  NOT NULL,
+    mode                VARCHAR(16)  NOT NULL DEFAULT 'incremental',
+    status              VARCHAR(32)  NOT NULL,
+    report_json         TEXT         NOT NULL,
+    created_at          TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    updated_at          TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_req_reports_pair
+    ON report_rows (tenant_id, knowledge_base_id, table_name, before_knowledge_id, after_knowledge_id);

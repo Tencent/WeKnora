@@ -44,24 +44,11 @@ func (s *Store) AutoMigrate() error {
 }
 
 // ApplySnapshot materializes one version of a sheet inside its own knowledge
-// partition. baselineKnowledgeID names the version the diff was computed
-// against; when it differs from knowledgeID the unchanged rows are carried
-// over first, so every version owns a complete copy and LoadSnapshot stays a
-// plain partition read.
-func (s *Store) ApplySnapshot(ctx context.Context, tenantID uint64, kbID, knowledgeID, baselineKnowledgeID string,
+// partition and keeps LoadSnapshot a plain partition read.
+func (s *Store) ApplySnapshot(ctx context.Context, tenantID uint64, kbID, knowledgeID string,
 	after Snapshot, changes []Change,
 ) (written, deleted int, err error) {
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if baselineKnowledgeID != "" && baselineKnowledgeID != knowledgeID {
-			if e := tx.Exec(`INSERT INTO config_rows (tenant_id, knowledge_base_id, knowledge_id, table_name, row_id, values_json, updated_at)
-				SELECT tenant_id, knowledge_base_id, ?, table_name, row_id, values_json, ?
-				FROM config_rows
-				WHERE tenant_id = ? AND knowledge_base_id = ? AND knowledge_id = ? AND table_name = ?
-				ON CONFLICT (tenant_id, knowledge_base_id, knowledge_id, table_name, row_id) DO NOTHING`,
-				knowledgeID, time.Now(), tenantID, kbID, baselineKnowledgeID, after.Table).Error; e != nil {
-				return e
-			}
-		}
 		byID := make(map[string]Row, len(after.Rows))
 		for _, r := range after.Rows {
 			byID[r.ID] = r
@@ -132,21 +119,4 @@ func (s *Store) lockHead(ctx context.Context, tenantID uint64, kbID, knowledgeID
 	}
 	err := db.Clauses(clause.Locking{Strength: "UPDATE"}).Where(&head).Take(&head).Error
 	return head, err
-}
-
-// latestTableOwner returns the most recent knowledge that materialized this
-// sheet in the KB, excluding exclude. Impact analysis compares one logical
-// table across versions, so a fresh delivery needs the previous version's rows
-// as its baseline. Empty means the sheet has never been ingested.
-func latestTableOwner(tx *gorm.DB, tenantID uint64, kbID, table, exclude string) string {
-	var row struct{ KnowledgeID string }
-	q := tx.Model(&ConfigRow{}).Select("knowledge_id").
-		Where("tenant_id = ? AND knowledge_base_id = ? AND table_name = ?", tenantID, kbID, table)
-	if exclude != "" {
-		q = q.Where("knowledge_id <> ?", exclude)
-	}
-	if err := q.Order("updated_at DESC").Limit(1).Scan(&row).Error; err != nil {
-		return ""
-	}
-	return row.KnowledgeID
 }
