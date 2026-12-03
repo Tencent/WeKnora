@@ -2,17 +2,20 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sync"
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/config"
+	"github.com/Tencent/WeKnora/internal/evaluation/runs"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/Tencent/WeKnora/internal/utils"
 	"golang.org/x/sync/errgroup"
+	"gorm.io/gorm"
 )
 
 // Evaluation calls remote models and creates isolated temporary knowledge.
@@ -37,6 +40,7 @@ type EvaluationService struct {
 	modelService         interfaces.ModelService         // Service for model operations
 
 	evaluationMemoryStorage *evaluationMemoryStorage // In-memory storage for evaluation tasks
+	runStore                *runs.Store
 }
 
 func NewEvaluationService(
@@ -46,6 +50,7 @@ func NewEvaluationService(
 	knowledgeService interfaces.KnowledgeService,
 	sessionService interfaces.SessionService,
 	modelService interfaces.ModelService,
+	db *gorm.DB,
 ) interfaces.EvaluationService {
 	evaluationMemoryStorage := newEvaluationMemoryStorage()
 	return &EvaluationService{
@@ -56,6 +61,7 @@ func NewEvaluationService(
 		sessionService:          sessionService,
 		modelService:            modelService,
 		evaluationMemoryStorage: evaluationMemoryStorage,
+		runStore:                runs.New(db),
 	}
 }
 
@@ -119,6 +125,15 @@ func (e *EvaluationService) EvaluationResult(ctx context.Context, taskID string)
 	logger.Infof(ctx, "Task ID: %s", taskID)
 
 	detail, err := e.evaluationMemoryStorage.get(taskID)
+	if err != nil && e.runStore != nil {
+		row, loadErr := e.runStore.Get(ctx, types.MustTenantIDFromContext(ctx), taskID)
+		if loadErr == nil {
+			detail = decodeEvaluationSnapshot(row.SnapshotJSON)
+			if detail != nil {
+				err = nil
+			}
+		}
+	}
 	if err != nil {
 		logger.Errorf(ctx, "Failed to get evaluation task: %v", err)
 		return nil, err
@@ -148,6 +163,18 @@ func (e *EvaluationService) EvaluationResult(ctx context.Context, taskID string)
 func (e *EvaluationService) Evaluation(ctx context.Context,
 	datasetID string, knowledgeBaseID string, chatModelID string, rerankModelID string,
 ) (*types.EvaluationDetail, error) {
+	if b := evaluationBinding(ctx); b != nil && b.resume != nil {
+		// Resume only an existing isolated corpus and immutable parameters.
+		kb, err := e.knowledgeBaseService.GetKnowledgeBaseByID(ctx, b.row.KBID)
+		if err != nil {
+			return nil, err
+		}
+		if kb == nil || kb.TenantID != b.row.TenantID {
+			return nil, errors.New("retained evaluation corpus is unavailable")
+		}
+		e.evaluationMemoryStorage.register(b.resume)
+		return e.launchEvaluation(ctx, b.resume, b.row.KBID)
+	}
 	logger.Info(ctx, "Start evaluation")
 	logger.Infof(ctx, "Dataset ID: %s, Knowledge Base ID: %s, Chat Model ID: %s, Rerank Model ID: %s",
 		datasetID, knowledgeBaseID, chatModelID, rerankModelID)
@@ -202,12 +229,19 @@ func (e *EvaluationService) Evaluation(ctx context.Context,
 		if embeddingModelID == "" || llmModelID == "" {
 			return nil, fmt.Errorf("no default models found for evaluation")
 		}
+		if b := evaluationBinding(ctx); b != nil {
+			embeddingModelID = b.config.EmbeddingModelID
+			llmModelID = b.config.ChatModelID
+		}
 
 		kb, err := e.knowledgeBaseService.CreateKnowledgeBase(ctx, &types.KnowledgeBase{
-			Name:             "evaluation",
-			Description:      "evaluation",
-			EmbeddingModelID: embeddingModelID,
-			SummaryModelID:   llmModelID,
+			Name:                     "evaluation",
+			Description:              "evaluation",
+			EmbeddingModelID:         embeddingModelID,
+			SummaryModelID:           llmModelID,
+			IndexingStrategy:         evaluationIndexingStrategy(ctx),
+			AutoTagConfig:            evaluationAutoTagConfig(ctx),
+			QuestionGenerationConfig: evaluationQuestionConfig(ctx),
 		})
 		if err != nil {
 			logger.Errorf(ctx, "Failed to create knowledge base: %v", err)
@@ -217,6 +251,12 @@ func (e *EvaluationService) Evaluation(ctx context.Context,
 			return nil, errors.New("evaluation knowledge base creation returned no ID")
 		}
 		temporaryKBID = kb.ID
+		if b := evaluationBinding(ctx); b != nil {
+			if err := e.runStore.Update(ctx, b.row.TenantID, b.row.ID, b.row.Owner, map[string]any{"kb_id": kb.ID, "stage": "setup"}); err != nil {
+				return nil, err
+			}
+			b.row.KBID = kb.ID
+		}
 		knowledgeBaseID = temporaryKBID
 		logger.Infof(ctx, "Created new knowledge base with ID: %s", knowledgeBaseID)
 	} else {
@@ -230,13 +270,24 @@ func (e *EvaluationService) Evaluation(ctx context.Context,
 		if kb == nil {
 			return nil, errors.New("evaluation source knowledge base was not found")
 		}
+		if b := evaluationBinding(ctx); b != nil && kb.EmbeddingModelID != b.config.EmbeddingModelID {
+			return nil, runs.ErrConflict
+		}
 
-		kb, err = e.knowledgeBaseService.CreateKnowledgeBase(ctx, &types.KnowledgeBase{
-			Name:             "evaluation",
-			Description:      "evaluation",
-			EmbeddingModelID: kb.EmbeddingModelID,
-			SummaryModelID:   kb.SummaryModelID,
-		})
+		template := &types.KnowledgeBase{
+			Name:                     "evaluation",
+			Description:              "evaluation",
+			EmbeddingModelID:         kb.EmbeddingModelID,
+			SummaryModelID:           kb.SummaryModelID,
+			IndexingStrategy:         evaluationIndexingStrategy(ctx),
+			AutoTagConfig:            evaluationAutoTagConfig(ctx),
+			QuestionGenerationConfig: evaluationQuestionConfig(ctx),
+		}
+		if evaluationBinding(ctx) != nil {
+			template.ChunkingConfig = kb.ChunkingConfig
+			template.VectorStoreID = kb.VectorStoreID
+		}
+		kb, err = e.knowledgeBaseService.CreateKnowledgeBase(ctx, template)
 		if err != nil {
 			logger.Errorf(ctx, "Failed to create knowledge base: %v", err)
 			return nil, err
@@ -245,6 +296,12 @@ func (e *EvaluationService) Evaluation(ctx context.Context,
 			return nil, errors.New("evaluation knowledge base creation returned no ID")
 		}
 		temporaryKBID = kb.ID
+		if b := evaluationBinding(ctx); b != nil {
+			if err := e.runStore.Update(ctx, b.row.TenantID, b.row.ID, b.row.Owner, map[string]any{"kb_id": kb.ID, "stage": "setup"}); err != nil {
+				return nil, err
+			}
+			b.row.KBID = kb.ID
+		}
 		knowledgeBaseID = temporaryKBID
 		logger.Infof(ctx, "Created new knowledge base with ID: %s based on existing one", knowledgeBaseID)
 	}
@@ -299,6 +356,9 @@ func (e *EvaluationService) Evaluation(ctx context.Context,
 	// Create evaluation task with unique ID
 	logger.Info(ctx, "Creating evaluation task")
 	taskID := utils.GenerateTaskID("evaluation", tenantID, datasetID)
+	if b := evaluationBinding(ctx); b != nil {
+		taskID = b.row.ID
+	}
 	logger.Infof(ctx, "Generated task ID: %s", taskID)
 
 	// Prepare evaluation detail with all parameters
@@ -342,44 +402,77 @@ func (e *EvaluationService) Evaluation(ctx context.Context,
 	}
 
 	// Store evaluation task in memory storage
+	if b := evaluationBinding(ctx); b != nil {
+		detail.Params.EmbeddingTopK = b.config.TopK
+		detail.Params.RerankTopK = b.config.TopK
+		detail.Params.SummaryConfig.MaxTokens = b.config.MaxOutputTokens
+		detail.Params.SummaryConfig.MaxCompletionTokens = b.config.MaxOutputTokens
+	}
 	logger.Info(ctx, "Registering evaluation task")
 	e.evaluationMemoryStorage.register(detail)
+	if err := e.updateEvaluation(ctx, taskID, func(*types.EvaluationDetail) {}); err != nil {
+		return nil, err
+	}
+	backgroundStarted = true
+	return e.launchEvaluation(ctx, detail, knowledgeBaseID)
+}
+
+func (e *EvaluationService) launchEvaluation(ctx context.Context, detail *types.EvaluationDetail, knowledgeBaseID string) (*types.EvaluationDetail, error) {
+	taskID := detail.Task.ID
 
 	// Start evaluation in background goroutine
 	logger.Info(ctx, "Starting evaluation in background")
-	backgroundStarted = true
 	go func() {
 		// Create new context with logger for background task
 		newCtx := logger.CloneContext(ctx)
+		b := evaluationBinding(ctx)
+		if b != nil {
+			newCtx = ctx // Keep the worker's cancellation and lease-loss signal.
+			newCtx = context.WithValue(newCtx, evaluationRunKey{}, b)
+			defer b.stop()
+		}
 		logger.Infof(newCtx, "Background evaluation started for task ID: %s", taskID)
 
 		// Update task status to running
-		if err := e.evaluationMemoryStorage.update(taskID, func(stored *types.EvaluationDetail) {
+		if err := e.updateEvaluation(newCtx, taskID, func(stored *types.EvaluationDetail) {
 			stored.Task.Status = types.EvaluationStatueRunning
 		}); err != nil {
 			logger.Errorf(newCtx, "Cannot mark evaluation running: %v", err)
+			if b != nil {
+				e.finishEvaluationRun(newCtx, b, false)
+			}
 			return
 		}
 		logger.Info(newCtx, "Evaluation task status set to running")
 
 		// Execute actual evaluation
 		if err := e.EvalDataset(newCtx, detail, knowledgeBaseID); err != nil {
-			if statusErr := e.evaluationMemoryStorage.update(taskID, func(stored *types.EvaluationDetail) {
+			if statusErr := e.updateEvaluation(context.WithoutCancel(newCtx), taskID, func(stored *types.EvaluationDetail) {
 				stored.Task.Status = types.EvaluationStatueFailed
 				stored.Task.ErrMsg = err.Error()
+				if b != nil {
+					stored.Task.ErrMsg = "execution failed; retained invocation diagnostics available"
+				}
 			}); statusErr != nil {
 				logger.Errorf(newCtx, "Cannot persist evaluation failure: %v", statusErr)
 			}
 			logger.Errorf(newCtx, "Evaluation task failed: %v, task ID: %s", err, taskID)
+			if b != nil {
+				e.finishEvaluationRun(newCtx, b, false)
+			}
 			return
 		}
 
 		// Mark task as completed successfully
 		logger.Infof(newCtx, "Evaluation task completed successfully, task ID: %s", taskID)
-		if err := e.evaluationMemoryStorage.update(taskID, func(stored *types.EvaluationDetail) {
+		statusErr := e.updateEvaluation(newCtx, taskID, func(stored *types.EvaluationDetail) {
 			stored.Task.Status = types.EvaluationStatueSuccess
-		}); err != nil {
+		})
+		if err := statusErr; err != nil {
 			logger.Errorf(newCtx, "Cannot mark evaluation complete: %v", err)
+		}
+		if b != nil {
+			e.finishEvaluationRun(newCtx, b, statusErr == nil)
 		}
 	}()
 
@@ -400,6 +493,9 @@ func (e *EvaluationService) EvalDataset(ctx context.Context, detail *types.Evalu
 	// the dataset or indexing so failed setup cannot leak isolated resources.
 	var knowledge *types.Knowledge
 	defer func() {
+		if evaluationBinding(ctx) != nil {
+			return
+		}
 		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 		defer cancel()
 		if knowledge != nil {
@@ -434,10 +530,12 @@ func (e *EvaluationService) EvalDataset(ctx context.Context, detail *types.Evalu
 	}
 
 	// Update total QA pairs count in task details
-	e.evaluationMemoryStorage.update(detail.Task.ID, func(params *types.EvaluationDetail) {
+	if err := e.updateEvaluation(ctx, detail.Task.ID, func(params *types.EvaluationDetail) {
 		params.Task.Total = len(dataset)
 		logger.Infof(ctx, "Updated task total to %d QA pairs", params.Task.Total)
-	})
+	}); err != nil {
+		return err
+	}
 
 	// Extract and organize passages from dataset
 	passages, err := getPassageList(dataset)
@@ -459,7 +557,32 @@ func (e *EvaluationService) EvalDataset(ctx context.Context, detail *types.Evalu
 	logger.Infof(ctx, "Creating knowledge from %d passages", len(passages))
 
 	// Create knowledge base from passages (sync: wait for indexing to complete before querying)
-	knowledge, err = e.knowledgeService.CreateKnowledgeFromPassageSync(ctx, knowledgeBaseID, passages, "")
+	indexStep, cached, indexErr := e.beginEvaluationStep(ctx, -1, map[string]any{"corpus_sha256": evaluationCorpusIdentity(passages)})
+	if indexErr != nil {
+		return indexErr
+	}
+	if cached {
+		var receipt struct {
+			KnowledgeID string `json:"knowledge_id"`
+		}
+		if json.Unmarshal([]byte(indexStep.OutcomeJSON), &receipt) != nil || receipt.KnowledgeID == "" {
+			return runs.ErrUnknown
+		}
+		knowledge, err = e.knowledgeService.GetKnowledgeByID(ctx, receipt.KnowledgeID)
+		if err == nil && (knowledge == nil || knowledge.KnowledgeBaseID != knowledgeBaseID || knowledge.ParseStatus != types.ParseStatusCompleted) {
+			err = errors.New("retained evaluation corpus is unavailable; automatic reindex refused")
+		}
+	} else {
+		knowledge, err = e.knowledgeService.CreateKnowledgeFromPassageSync(ctx, knowledgeBaseID, passages, "")
+		if err == nil && knowledge == nil {
+			err = errors.New("synchronous passage creation returned no knowledge")
+		}
+		id := ""
+		if knowledge != nil {
+			id = knowledge.ID
+		}
+		err = e.completeEvaluationStep(ctx, indexStep, map[string]any{"knowledge_id": id}, err)
+	}
 	if err != nil {
 		logger.Errorf(ctx, "Failed to create knowledge from passages: %v", err)
 		return err
@@ -468,6 +591,13 @@ func (e *EvaluationService) EvalDataset(ctx context.Context, detail *types.Evalu
 		return errors.New("synchronous passage creation returned no knowledge")
 	}
 	logger.Infof(ctx, "Knowledge created and indexed successfully, ID: %s", knowledge.ID)
+	if b := evaluationBinding(ctx); b != nil {
+		if err := e.runStore.Update(ctx, b.row.TenantID, b.row.ID, b.row.Owner, map[string]any{
+			"knowledge_id": knowledge.ID, "stage": "questions",
+		}); err != nil {
+			return err
+		}
+	}
 
 	// Initialize parallel evaluation metrics
 	var finished int
@@ -503,7 +633,7 @@ func (e *EvaluationService) EvalDataset(ctx context.Context, detail *types.Evalu
 
 			// Execute knowledge QA pipeline
 			logger.Infof(ctx, "Running knowledge QA for question: %s", qaPair.Question)
-			if err := e.sessionService.KnowledgeQAByEvent(evaluationCtx, chatManage, types.Pipline["rag"]); err != nil {
+			if err := e.executeEvaluationQuestion(evaluationCtx, i, qaPair, chatManage); err != nil {
 				logger.Errorf(ctx, "Failed to process question %d: %v", i, err)
 				return err
 			}
@@ -521,13 +651,13 @@ func (e *EvaluationService) EvalDataset(ctx context.Context, detail *types.Evalu
 			mu.Lock()
 			finished += 1
 			metricResult := metricHook.MetricResult()
-			e.evaluationMemoryStorage.update(detail.Task.ID, func(params *types.EvaluationDetail) {
+			updateErr := e.updateEvaluation(evaluationCtx, detail.Task.ID, func(params *types.EvaluationDetail) {
 				params.Metric = metricResult
 				params.Task.Finished = finished
 				logger.Infof(ctx, "Updated task progress: %d/%d completed", finished, params.Task.Total)
 			})
 			mu.Unlock()
-			return nil
+			return updateErr
 		})
 	}
 
@@ -539,10 +669,12 @@ func (e *EvaluationService) EvalDataset(ctx context.Context, detail *types.Evalu
 	}
 
 	// Final update of evaluation metrics
-	e.evaluationMemoryStorage.update(detail.Task.ID, func(params *types.EvaluationDetail) {
+	if err := e.updateEvaluation(ctx, detail.Task.ID, func(params *types.EvaluationDetail) {
 		params.Metric = metricHook.MetricResult()
 		params.Task.Finished = finished
-	})
+	}); err != nil {
+		return err
+	}
 
 	logger.Infof(ctx, "Dataset evaluation completed successfully, task ID: %s", detail.Task.ID)
 	return nil

@@ -377,6 +377,10 @@ func TestTenantInfrastructureRoutesDeclareSpecificCapabilities(t *testing.T) {
 		{http.MethodDelete, "/api/v1/models/:id", types.APIKeyCapabilityManageModels},
 		{http.MethodPost, "/api/v1/models/:id/copy", types.APIKeyCapabilityManageModels},
 		{http.MethodPost, "/api/v1/evaluation", types.APIKeyCapabilityRunEvaluations},
+		{http.MethodPost, "/api/v1/evaluation/runs", types.APIKeyCapabilityRunEvaluations},
+		{http.MethodGet, "/api/v1/evaluation/runs", types.APIKeyCapabilityRunEvaluations},
+		{http.MethodGet, "/api/v1/evaluation/runs/:run_id", types.APIKeyCapabilityRunEvaluations},
+		{http.MethodPost, "/api/v1/evaluation/runs/:run_id/control", types.APIKeyCapabilityRunEvaluations},
 		{http.MethodPost, "/api/v1/evaluation/datasets", types.APIKeyCapabilityRunEvaluations},
 		{http.MethodGet, "/api/v1/evaluation/datasets", types.APIKeyCapabilityRunEvaluations},
 		{

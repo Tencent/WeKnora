@@ -38,6 +38,7 @@ export const NAVIGATION_REGISTRY: readonly NavigationEntry[] = [
   { id: 'members', labelKey: 'navigation.members', icon: 'usergroup', route: '/platform/settings?section=members', settingsSection: 'members', group: 'workspace', order: 40 },
   { id: 'feedback', labelKey: 'navigation.feedback', icon: 'chat-message', externalUrl: FEEDBACK_URL, group: 'workspace', order: 45 },
   { id: 'user-help', labelKey: 'navigation.userHelp', icon: 'help-circle', externalUrl: USER_HELP_URL, group: 'workspace', order: 46 },
+  { id: 'evaluation-center', labelKey: 'navigation.evaluationCenter', icon: 'chart-bar', route: '/platform/evaluations', group: 'management', visibility: 'management', order: 49 },
   { id: 'management-center', labelKey: 'navigation.managementCenter', icon: 'setting', route: '/platform/settings?section=tenant', group: 'management', visibility: 'management', order: 50 },
 ] as const
 

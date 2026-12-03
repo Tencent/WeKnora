@@ -215,6 +215,12 @@ const router = createRouter({
           meta: { requiresInit: true, requiresAuth: true }
         },
         {
+          path: "evaluations",
+          name: "evaluationCenter",
+          component: () => import("../views/evaluation/EvaluationCenter.vue"),
+          meta: { requiresInit: true, requiresAuth: true, requiresWorkspaceAdmin: true },
+        },
+        {
           path: "organizations",
           name: "organizationList",
           component: () => import("../views/organization/OrganizationList.vue"),
@@ -442,6 +448,11 @@ router.beforeEach(async (to, from, next) => {
     }
   }
 
+  if (to.meta.requiresWorkspaceAdmin === true && !authStore.isSystemAdmin
+      && !['admin', 'owner'].includes(authStore.currentTenantRole)) {
+    next('/platform/knowledge-bases')
+    return
+  }
   next()
 })
 

@@ -101,6 +101,10 @@ func RegisterEvaluationRoutes(r *gin.RouterGroup, handler *handler.EvaluationHan
 		evaluationRoutes.POST("/datasets", g.Admin(), handler.ImportEvaluationDataset)
 		evaluationRoutes.GET("/datasets", g.Admin(), handler.ListEvaluationDatasets)
 		evaluationRoutes.GET("/datasets/:dataset_id/versions/:version", g.Admin(), handler.ExportEvaluationDataset)
+		evaluationRoutes.POST("/runs", g.Admin(), handler.StartEvaluationRun)
+		evaluationRoutes.GET("/runs", g.Admin(), handler.ListEvaluationRuns)
+		evaluationRoutes.GET("/runs/:run_id", g.Admin(), handler.GetEvaluationRun)
+		evaluationRoutes.POST("/runs/:run_id/control", g.Admin(), handler.ControlEvaluationRun)
 	}
 }
 
