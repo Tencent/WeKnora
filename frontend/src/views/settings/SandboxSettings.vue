@@ -53,9 +53,10 @@
           :confirm-btn="{ content: $t('settings.sandbox.disableScripts'), theme: 'danger' }"
           :cancel-btn="{ content: $t('common.cancel') }" placement="left"
           @confirm="setScriptsDisabled(true)">
-          <t-switch :value="true" :loading="policySaving" />
+          <t-switch :value="true" :loading="policySaving" :disabled="policySaving" />
         </t-popconfirm>
-        <t-switch v-else :value="false" :loading="policySaving" @change="setScriptsDisabled(false)" />
+        <t-switch v-else :value="false" :loading="policySaving" :disabled="policySaving"
+          @change="setScriptsDisabled(false)" />
       </div>
     </div>
 
@@ -233,11 +234,12 @@
         unverifiable warning above the button.
       -->
       <template v-if="inventoryNotice === 'unverifiable' && inventoryRecord" #footer-right>
-        <t-popconfirm theme="warning" :content="$t('settings.sandbox.forceDeleteConfirm')"
+        <t-popconfirm :key="drawerGen" theme="warning" :content="$t('settings.sandbox.forceDeleteConfirm')"
           :confirm-btn="{ content: $t('settings.sandbox.forceDelete'), theme: 'danger' }"
           :cancel-btn="{ content: $t('common.cancel') }" placement="top"
           @confirm="forceRemove(inventoryRecord)">
-          <t-button theme="danger">
+          <t-button theme="danger" :loading="deletingIds.has(inventoryRecord.id)"
+            :disabled="deletingIds.has(inventoryRecord.id)">
             {{ $t('settings.sandbox.forceDelete') }}
           </t-button>
         </t-popconfirm>
@@ -261,7 +263,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
@@ -293,6 +295,27 @@ const { t } = useI18n()
 const router = useRouter()
 const confirmDelete = useConfirmDelete()
 const deploymentCapabilities = useDeploymentCapabilitiesStore()
+
+let isUnmounted = false
+let listSeq = 0
+let policySeq = 0
+// Only a successful save supersedes the policy from an earlier list request.
+let policyAppliedSeq = 0
+const drawerGen = ref(0)
+let inventoryReqSeq = 0
+let userSandboxesSeq = 0
+let sessionTitlesSeq = 0
+let releaseTicket = 0
+let deleteConfirmSeq = 0
+let activeDeleteDialog: { hide?: () => void; destroy?: () => void } | null = null
+let activeReleaseCtx: {
+  gen: number
+  ticket: number
+  configId: string
+  digest: string
+  allocationMode?: string
+} | null = null
+
 const dockerBackendEnabled = computed(() =>
   deploymentCapabilities.isSupported('settings.sandbox.docker'),
 )
@@ -331,6 +354,7 @@ const inventoryRecord = ref<SandboxConfigRecord | null>(null)
 const inventoryNotice = ref<'' | 'blocked' | 'unverifiable'>('')
 // Agent names per config, filled in when a delete confirmation opens.
 const deleteAgents = ref<Record<string, string[]>>({})
+const deletingIds = ref(new Set<string>())
 
 const backendLabel = (value: string) => t(`settings.sandbox.backends.${value}`)
 
@@ -380,6 +404,7 @@ const userSandboxesLoading = ref(false)
 const releaseTarget = ref<UserSandbox | null>(null)
 const releaseDialogVisible = ref(false)
 const releasing = ref(false)
+const releasingKeys = ref(new Set<string>())
 const userSandboxColumns = computed(() => [
   { colKey: 'owner', title: t('settings.sandbox.userSandboxOwner'), ellipsis: true, minWidth: 120 },
   { colKey: 'live_sessions', title: t('settings.sandbox.userSandboxLiveSessions'), width: 88 },
@@ -387,6 +412,33 @@ const userSandboxColumns = computed(() => [
   { colKey: 'reclaim_after', title: t('settings.sandbox.userSandboxReclaimAfter'), width: 160 },
   { colKey: 'op', title: t('settings.sandbox.userSandboxRelease'), width: 80 },
 ])
+
+function invalidateInventoryDrawer() {
+  ++drawerGen.value
+  ++inventoryReqSeq
+  ++userSandboxesSeq
+  ++sessionTitlesSeq
+  ++releaseTicket
+  activeReleaseCtx = null
+  releaseDialogVisible.value = false
+  releaseTarget.value = null
+  releasing.value = false
+  inventoryLoading.value = false
+  userSandboxesLoading.value = false
+}
+
+// Invalidate on close even when another drawer or dialog opens in the same tick.
+watch(showInventory, (visible) => {
+  if (!visible) invalidateInventoryDrawer()
+}, { flush: 'sync' })
+
+watch(releaseDialogVisible, (visible) => {
+  if (visible) return
+  ++releaseTicket
+  activeReleaseCtx = null
+  releaseTarget.value = null
+  releasing.value = false
+}, { flush: 'sync' })
 
 function formatSandboxTime(value?: string): string {
   if (!value) return '—'
@@ -401,52 +453,102 @@ function isUserSandboxBusy(err: unknown): boolean {
   return body.status === 409 || body.$httpStatus === 409 || body.error === 'USER_SANDBOX_BUSY'
 }
 
-async function loadUserSandboxes(configId: string) {
-  if (inventoryRecord.value?.config?.allocation_mode !== 'user') {
+async function loadUserSandboxes(
+  configId: string,
+  gen = drawerGen.value,
+  allocationMode: string | undefined = inventoryRecord.value?.config?.allocation_mode,
+) {
+  if (isUnmounted || gen !== drawerGen.value) return
+  const seq = ++userSandboxesSeq
+  if (allocationMode !== 'user') {
     userSandboxes.value = []
+    userSandboxesLoading.value = false
     return
   }
   userSandboxesLoading.value = true
   try {
     const res = await listUserSandboxes(configId)
+    if (isUnmounted || gen !== drawerGen.value || seq !== userSandboxesSeq) return
     userSandboxes.value = res?.data || []
   } catch (e: any) {
+    if (isUnmounted || gen !== drawerGen.value || seq !== userSandboxesSeq) return
     userSandboxes.value = []
     MessagePlugin.error(e?.message || t('settings.sandbox.inventoryFailed'))
   } finally {
-    userSandboxesLoading.value = false
+    if (!isUnmounted && gen === drawerGen.value && seq === userSandboxesSeq) {
+      userSandboxesLoading.value = false
+    }
   }
 }
 
 function askRelease(row: UserSandbox) {
+  const record = inventoryRecord.value
+  if (isUnmounted || !record || !showInventory.value) return
+  const ticket = ++releaseTicket
+  activeReleaseCtx = {
+    gen: drawerGen.value,
+    ticket,
+    configId: record.id,
+    digest: row.digest,
+    allocationMode: record.config?.allocation_mode,
+  }
   releaseTarget.value = row
+  releasing.value = false
   releaseDialogVisible.value = true
 }
 
 async function confirmRelease() {
-  const row = releaseTarget.value
-  const record = inventoryRecord.value
-  if (!row || !record) return
+  const ctx = activeReleaseCtx
+  if (isUnmounted || !ctx || !releaseDialogVisible.value || ctx.gen !== drawerGen.value || ctx.ticket !== releaseTicket) return
+  const key = `${ctx.configId}:${ctx.digest}`
+  if (releasing.value || releasingKeys.value.has(key)) return
+
+  releasingKeys.value.add(key)
   releasing.value = true
   try {
-    await releaseUserSandbox(record.id, row.digest)
-    releaseDialogVisible.value = false
-    releaseTarget.value = null
     try {
-      const res = await getSandboxConfigInventory(record.id)
-      inventory.value = res?.data || inventory.value
-    } catch {
-      // The shared-machine table is refreshed below either way.
-    }
-    await loadUserSandboxes(record.id)
-  } catch (e: any) {
-    if (isUserSandboxBusy(e)) {
-      MessagePlugin.warning(t('settings.sandbox.userSandboxBusy'))
+      await releaseUserSandbox(ctx.configId, ctx.digest)
+    } catch (e: any) {
+      if (isUserSandboxBusy(e)) {
+        MessagePlugin.warning(t('settings.sandbox.userSandboxBusy'))
+      } else {
+        MessagePlugin.error(e?.message || t('common.operationFailed'))
+      }
       return
     }
+
+    MessagePlugin.success(t('common.success'))
+    if (isUnmounted || drawerGen.value !== ctx.gen) return
+    if (releaseTicket === ctx.ticket) {
+      releaseDialogVisible.value = false
+      releaseTarget.value = null
+    }
+    await Promise.all([
+      refreshInventory(ctx.configId, ctx.gen),
+      loadUserSandboxes(ctx.configId, ctx.gen, ctx.allocationMode),
+    ])
+  } finally {
+    releasingKeys.value.delete(key)
+    if (!isUnmounted && releaseTicket === ctx.ticket && drawerGen.value === ctx.gen) {
+      releasing.value = false
+    }
+  }
+}
+
+async function refreshInventory(configId: string, gen: number) {
+  if (isUnmounted || gen !== drawerGen.value) return
+  const seq = ++inventoryReqSeq
+  try {
+    const res = await getSandboxConfigInventory(configId)
+    if (isUnmounted || gen !== drawerGen.value || seq !== inventoryReqSeq) return
+    inventory.value = res?.data || inventory.value
+    await loadSessionTitles(inventory.value?.session_ids || [], gen)
+  } catch (e: any) {
+    if (isUnmounted || gen !== drawerGen.value || seq !== inventoryReqSeq) return
     MessagePlugin.error(e?.message || t('settings.sandbox.inventoryFailed'))
   } finally {
-    releasing.value = false
+    // A refresh can supersede the initial inventory load while its child reads are pending.
+    if (!isUnmounted && gen === drawerGen.value && seq === inventoryReqSeq) inventoryLoading.value = false
   }
 }
 
@@ -458,7 +560,9 @@ function sessionTitle(id: string) {
   return t('settings.sandbox.inventoryUntitledSession')
 }
 
-async function loadSessionTitles(ids: string[]) {
+async function loadSessionTitles(ids: string[], gen = drawerGen.value) {
+  if (isUnmounted || gen !== drawerGen.value) return
+  const seq = ++sessionTitlesSeq
   const unique = [...new Set(ids.filter(Boolean))]
   if (!unique.length) {
     sessionTitles.value = {}
@@ -473,7 +577,7 @@ async function loadSessionTitles(ids: string[]) {
       next[id] = ''
     }
   }))
-  sessionTitles.value = next
+  if (!isUnmounted && gen === drawerGen.value && seq === sessionTitlesSeq) sessionTitles.value = next
 }
 
 function openSession(id: string) {
@@ -506,16 +610,6 @@ function deleteConfirmText(record: SandboxConfigRecord): string {
     })
   }
   return t('settings.sandbox.confirmDelete', { name: record.name })
-}
-
-async function onDeleteConfirmOpen(visible: boolean, record: SandboxConfigRecord) {
-  if (!visible || deleteAgents.value[record.id]) return
-  try {
-    const res = await getSandboxConfigInventory(record.id)
-    deleteAgents.value = { ...deleteAgents.value, [record.id]: res?.data?.agent_names || [] }
-  } catch {
-    // An unreachable backend must not stop the admin from trying to delete.
-  }
 }
 
 function openCreate() {
@@ -597,30 +691,41 @@ function buildCardWarnings(record: SandboxConfigRecord): CardWarning[] {
 }
 
 async function load() {
+  if (isUnmounted) return
+  const seq = ++listSeq
+  const pApplied = policyAppliedSeq
   loading.value = true
   try {
     const res = await listSandboxConfigs()
+    if (isUnmounted || seq !== listSeq) return
     records.value = res?.data || []
-    workspaceScriptsDisabled.value = res?.workspace_scripts_disabled === true
+    if (!policySaving.value && pApplied === policyAppliedSeq) {
+      workspaceScriptsDisabled.value = res?.workspace_scripts_disabled === true
+    }
   } catch (e: any) {
-    MessagePlugin.error(e?.message || t('settings.sandbox.loadFailed'))
+    if (!isUnmounted && seq === listSeq) MessagePlugin.error(e?.message || t('settings.sandbox.loadFailed'))
   } finally {
-    loading.value = false
+    if (!isUnmounted && seq === listSeq) loading.value = false
   }
 }
 
 async function setScriptsDisabled(disabled: boolean) {
+  if (isUnmounted || policySaving.value) return
   policySaving.value = true
+  const pSeq = ++policySeq
   try {
     const res = await setSandboxWorkspacePolicy(disabled)
-    workspaceScriptsDisabled.value = res?.workspace_scripts_disabled === true
+    if (!isUnmounted && pSeq === policySeq) {
+      ++policyAppliedSeq
+      workspaceScriptsDisabled.value = res?.workspace_scripts_disabled === true
+    }
     MessagePlugin.success(
       disabled ? t('settings.sandbox.scriptsDisabled') : t('settings.sandbox.scriptsEnabled'),
     )
   } catch (e: any) {
     MessagePlugin.error(e?.message || t('settings.sandbox.policySaveFailed'))
   } finally {
-    policySaving.value = false
+    if (pSeq === policySeq) policySaving.value = false
   }
 }
 
@@ -639,14 +744,45 @@ async function onMenuAction(action: string, record: SandboxConfigRecord) {
 }
 
 async function confirmRemove(record: SandboxConfigRecord) {
-  await onDeleteConfirmOpen(true, record)
-  confirmDelete({
+  if (isUnmounted || deletingIds.value.has(record.id)) return
+  const seq = ++deleteConfirmSeq
+  closeDeleteDialog()
+
+  let agents: string[] = []
+  try {
+    const res = await getSandboxConfigInventory(record.id)
+    agents = res?.data?.agent_names || []
+  } catch {
+    // An unreachable backend must not stop the admin from trying to delete.
+  }
+  if (isUnmounted || seq !== deleteConfirmSeq || deletingIds.value.has(record.id)) return
+  deleteAgents.value = { ...deleteAgents.value, [record.id]: agents }
+  activeDeleteDialog = confirmDelete({
     body: deleteConfirmText(record),
-    onConfirm: () => removeRecord(record),
+    onConfirm: () => {
+      if (!isUnmounted && seq === deleteConfirmSeq) return removeRecord(record)
+    },
   })
 }
 
+function closeDeleteDialog() {
+  const dialog = activeDeleteDialog
+  activeDeleteDialog = null
+  try {
+    dialog?.hide?.()
+  } catch {}
+  try {
+    dialog?.destroy?.()
+  } catch {}
+}
+
 async function openInventory(record: SandboxConfigRecord) {
+  if (isUnmounted) return
+  invalidateInventoryDrawer()
+  const gen = ++drawerGen.value
+  const reqSeq = ++inventoryReqSeq
+  const configId = record.id
+  const allocationMode = record.config?.allocation_mode
   inventoryRecord.value = record
   inventoryNotice.value = ''
   showInventory.value = true
@@ -654,45 +790,50 @@ async function openInventory(record: SandboxConfigRecord) {
   inventory.value = null
   sessionTitles.value = {}
   userSandboxes.value = []
-  releaseDialogVisible.value = false
-  releaseTarget.value = null
   try {
-    const res = await getSandboxConfigInventory(record.id)
+    const res = await getSandboxConfigInventory(configId)
+    if (isUnmounted || gen !== drawerGen.value || reqSeq !== inventoryReqSeq) return
     inventory.value = res?.data || null
     await Promise.all([
-      loadSessionTitles(inventory.value?.session_ids || []),
-      loadUserSandboxes(record.id),
+      loadSessionTitles(inventory.value?.session_ids || [], gen),
+      loadUserSandboxes(configId, gen, allocationMode),
     ])
   } catch (e: any) {
+    if (isUnmounted || gen !== drawerGen.value || reqSeq !== inventoryReqSeq) return
     MessagePlugin.error(e?.message || t('settings.sandbox.inventoryFailed'))
     showInventory.value = false
   } finally {
-    inventoryLoading.value = false
+    if (!isUnmounted && gen === drawerGen.value && reqSeq === inventoryReqSeq) inventoryLoading.value = false
   }
 }
 
 async function removeRecord(record: SandboxConfigRecord, force = false) {
+  const configId = record.id
+  if (isUnmounted || deletingIds.value.has(configId)) return
+  deletingIds.value.add(configId)
   try {
-    await deleteSandboxConfig(record.id, force)
+    try {
+      await deleteSandboxConfig(configId, force)
+    } catch (e: any) {
+      const refusal = parseSandboxConflict(e)
+      // Both refusals explain the occupancy in the drawer. Only unverifiable
+      // occupancy can be overridden because known sandboxes would be orphaned.
+      if (!isUnmounted && refusal?.code === 'sandboxes_still_live') {
+        showRefusal(record, 'blocked', refusal.inventory)
+      } else if (!isUnmounted && refusal?.code === 'sandbox_inventory_unverifiable') {
+        showRefusal(record, 'unverifiable', refusal.inventory)
+      } else {
+        MessagePlugin.error(e?.message || t('settings.sandbox.deleteFailed'))
+      }
+      return
+    }
+
     MessagePlugin.success(t('settings.sandbox.deleted'))
-    showInventory.value = false
+    if (isUnmounted) return
+    if (showInventory.value && inventoryRecord.value?.id === configId) showInventory.value = false
     await load()
-  } catch (e: any) {
-    const refusal = parseSandboxConflict(e)
-    // Both refusals are about what the config still occupies, so both land in
-    // the occupancy drawer where that state is spelled out. Counted sandboxes
-    // are never overridable — forcing the row away would leave paused instances
-    // nobody can reach, billing indefinitely — so only the unverifiable case
-    // offers a force option there.
-    if (refusal?.code === 'sandboxes_still_live') {
-      showRefusal(record, 'blocked', refusal.inventory)
-      return
-    }
-    if (refusal?.code === 'sandbox_inventory_unverifiable') {
-      showRefusal(record, 'unverifiable', refusal.inventory)
-      return
-    }
-    MessagePlugin.error(e?.message || t('settings.sandbox.deleteFailed'))
+  } finally {
+    deletingIds.value.delete(configId)
   }
 }
 
@@ -701,25 +842,41 @@ function showRefusal(
   notice: 'blocked' | 'unverifiable',
   inv?: SandboxInventory,
 ) {
+  if (isUnmounted) return
+  invalidateInventoryDrawer()
+  const gen = ++drawerGen.value
+  const configId = record.id
+  const allocationMode = record.config?.allocation_mode
   inventoryRecord.value = record
   inventoryNotice.value = notice
   inventory.value = inv || { sandbox_count: 0, unverifiable: notice === 'unverifiable' }
   inventoryLoading.value = false
-  showInventory.value = true
+  sessionTitles.value = {}
   userSandboxes.value = []
-  releaseDialogVisible.value = false
-  releaseTarget.value = null
-  void loadSessionTitles(inventory.value.session_ids || [])
-  void loadUserSandboxes(record.id)
+  userSandboxesLoading.value = false
+  showInventory.value = true
+  void loadSessionTitles(inventory.value.session_ids || [], gen)
+  void loadUserSandboxes(configId, gen, allocationMode)
 }
 
 async function forceRemove(record: SandboxConfigRecord) {
+  if (isUnmounted || !showInventory.value || inventoryRecord.value?.id !== record.id || inventoryNotice.value !== 'unverifiable') return
   await removeRecord(record, true)
 }
 
 onMounted(async () => {
   await deploymentCapabilities.ensureLoaded()
-  load()
+  if (isUnmounted) return
+  void load()
+})
+
+onBeforeUnmount(() => {
+  isUnmounted = true
+  ++listSeq
+  ++policySeq
+  ++deleteConfirmSeq
+  invalidateInventoryDrawer()
+  closeDeleteDialog()
 })
 </script>
 
