@@ -189,7 +189,14 @@ async function findExactFiles(
   let total = Number.POSITIVE_INFINITY
   for (let page = 1; page <= MAX_PREVIEW_IMAGE_LIST_PAGES && found.size < needed.size; page += 1) {
     if ((page - 1) * PREVIEW_IMAGE_PAGE_SIZE >= total) break
-    const result = await deps.listFiles(knowledgeBaseId, folderPath, page)
+    let result: PreviewImageListPage
+    try {
+      result = await deps.listFiles(knowledgeBaseId, folderPath, page)
+    } catch {
+      // A missing folder or failed page must not hide already-resolved images
+      // or prevent independent folders from being previewed.
+      break
+    }
     const rows = result.rows || []
     total = Number.isFinite(result.total) ? result.total : rows.length
     for (const row of rows) {

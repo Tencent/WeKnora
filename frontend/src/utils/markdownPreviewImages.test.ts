@@ -250,3 +250,26 @@ function fakeDeps(options: {
     createObjectURL: () => `blob:preview-${loadedId}`,
   }
 }
+
+test('an unavailable image folder does not hide healthy images in another folder', async () => {
+  const deps = fakeDeps({ folderPath: '', listFiles: async (_kb, folder) => {
+    if (folder === 'missing') throw new Error('folder not found')
+    return { rows: [{ id: 'good', fileName: 'chart.png', folderPath: 'images' }], total: 1 }
+  } })
+  const result = await rewriteKnowledgeMarkdownImages('![](missing/old.png) ![](images/chart.png)', 'doc', deps)
+  assert.ok(result.markdown.includes('blob:preview-good'))
+  assert.ok(result.markdown.includes('missing/old.png'))
+  assert.deepEqual(result.objectUrls, ['blob:preview-good'])
+})
+
+test('a later image-list page failure retains images already found', async () => {
+  const deps = fakeDeps({ folderPath: '', listFiles: async (_kb, folder, page) => {
+    if (page === 2) throw new Error('temporary error')
+    return { rows: Array.from({ length: 100 }, (_, i) => ({
+      id: i === 0 ? 'good' : `other-${i}`, fileName: i === 0 ? 'chart.png' : `other-${i}.png`, folderPath: folder,
+    })), total: 101 }
+  } })
+  const result = await rewriteKnowledgeMarkdownImages('![](images/chart.png) ![](images/missing.png)', 'doc', deps)
+  assert.ok(result.markdown.includes('blob:preview-good'))
+  assert.deepEqual(result.objectUrls, ['blob:preview-good'])
+})
