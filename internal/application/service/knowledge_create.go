@@ -1151,6 +1151,16 @@ func (s *knowledgeService) createKnowledgeFromPassageInternal(ctx context.Contex
 		EmbeddingModelID: kb.EmbeddingModelID,
 	}
 
+	if evaluationBinding(ctx) != nil {
+		off := false
+		if err := knowledge.SetProcessOverrides(&types.KnowledgeProcessOverrides{
+			SummaryEnabled: &off, GraphEnabled: &off, EnableMultimodel: &off, ImageAttrsEnabled: &off,
+			QuestionGenerationConfig: &types.QuestionGenerationConfig{Enabled: false},
+		}); err != nil {
+			return nil, err
+		}
+	}
+
 	// Save knowledge record
 	logger.Infof(ctx, "Saving knowledge record to database, ID: %s", knowledge.ID)
 	if err := s.repo.CreateKnowledge(ctx, knowledge); err != nil {

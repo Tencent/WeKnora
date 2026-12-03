@@ -258,7 +258,7 @@ func (b *Bundle) Validate() error {
 		for _, mode := range q.Modes {
 			valid := false
 			switch mode {
-			case "keyword", "bm25", "vector", "hybrid", "rerank", "wiki", "wiki+rag", "go-mcp":
+			case "keyword", "bm25", "vector", "hybrid", "rerank", "rag", "wiki", "wiki+rag", "go-mcp":
 				valid = true
 			}
 			if modes[mode] || !valid {

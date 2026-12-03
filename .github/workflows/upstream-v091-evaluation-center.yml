@@ -1,0 +1,57 @@
+name: Upstream v091 evaluation center
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - internal/evaluation/runs/**
+      - internal/application/service/evaluation*.go
+      - internal/application/service/knowledge_create.go
+      - internal/handler/evaluation*.go
+      - internal/router/routes_infra.go
+      - migrations/**/003057_evaluation_runs.*.sql
+      - frontend/src/api/evaluation.ts
+      - frontend/src/views/evaluation/**
+      - .github/workflows/upstream-v091-evaluation-center.yml
+  push:
+    branches: ['feat/upstream-v091-evaluation-center']
+permissions:
+  contents: read
+concurrency:
+  group: evaluation-center-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  evaluation-center-postgres-race:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: paradedb/paradedb:v0.22.2-pg17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: synthetic-center-only
+          POSTGRES_DB: weknora_evaluation_runs_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d weknora_evaluation_runs_test"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      GOMAXPROCS: '4'
+      EVALUATION_RUNS_POSTGRES_DSN: postgres://postgres:synthetic-center-only@127.0.0.1:5432/weknora_evaluation_runs_test?sslmode=disable
+      REQUIRE_EVALUATION_RUNS_POSTGRES: '1'
+      SYNC_EXECUTION_POSTGRES_DSN: postgres://postgres:synthetic-center-only@127.0.0.1:5432/weknora_evaluation_runs_test?sslmode=disable
+      REQUIRE_SYNC_EXECUTION_POSTGRES: '1'
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Install native test prerequisites
+        run: sudo apt-get update && sudo apt-get install -y build-essential libsqlite3-dev
+      - name: Actual migrations, independent connections, restart fences and retained late receipts
+        run: go test -race -p 2 -count=3 -timeout=5m ./internal/evaluation/runs
+      - name: Native evaluator modes, replay protection and API capability boundaries
+        run: >-
+          go test -race -p 2 -count=3 -timeout=8m
+          ./internal/application/service ./internal/handler ./internal/router
+          -run '^(TestEvaluationCenter|TestEvaluationRunHTTP|TestTenantInfrastructureRoutesDeclareSpecificCapabilities)'

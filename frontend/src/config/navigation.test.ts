@@ -22,10 +22,10 @@ test('viewer and contributor see global and accessible workspace navigation only
 
 test('management center is visible to workspace admins and system admins', () => {
   const admin = visibleNavigationEntries({ role: 'admin', isSystemAdmin: false, supports: supported })
-  assert.deepEqual(admin.map((entry) => entry.id), ['portal', 'knowledge-bases', 'agents', 'mcp-access', 'members', 'feedback', 'user-help', 'management-center'])
+  assert.deepEqual(admin.map((entry) => entry.id), ['portal', 'knowledge-bases', 'agents', 'mcp-access', 'members', 'feedback', 'user-help', 'evaluation-center', 'management-center'])
 
   const systemAdmin = visibleNavigationEntries({ role: 'viewer', isSystemAdmin: true, supports: supported })
-  assert.deepEqual(systemAdmin.map((entry) => entry.id), ['portal', 'knowledge-bases', 'agents', 'mcp-access', 'members', 'feedback', 'user-help', 'management-center'])
+  assert.deepEqual(systemAdmin.map((entry) => entry.id), ['portal', 'knowledge-bases', 'agents', 'mcp-access', 'members', 'feedback', 'user-help', 'evaluation-center', 'management-center'])
 })
 
 test('capabilities and active settings section are respected', () => {
@@ -34,7 +34,7 @@ test('capabilities and active settings section are respected', () => {
   const management = NAVIGATION_REGISTRY.find((entry) => entry.id === 'management-center')!
   assert.equal(isNavigationEntryActive(management, '/platform/settings', 'usage-analytics'), true)
   assert.equal(isNavigationEntryActive(management, '/platform/knowledge-bases'), false)
-  assert.deepEqual(NAVIGATION_REGISTRY.map((entry) => entry.id), ['portal', 'knowledge-bases', 'agents', 'mcp-access', 'members', 'feedback', 'user-help', 'management-center'])
+  assert.deepEqual(NAVIGATION_REGISTRY.map((entry) => entry.id), ['portal', 'knowledge-bases', 'agents', 'mcp-access', 'members', 'feedback', 'user-help', 'evaluation-center', 'management-center'])
 })
 
 test('feedback is a role-independent external destination and never becomes active', () => {
