@@ -27,6 +27,37 @@ func TestBackupDueIntervalUsesAttemptAnchor(t *testing.T) {
 	}
 }
 
+// A stale success must never mask a fresh failure: the newest scheduled
+// attempt is the only valid anchor. This is the regression that turned a 48h
+// interval into a 10-minute retry loop.
+func TestBackupDueIgnoresOlderSuccessWhenLatestAttemptFailed(t *testing.T) {
+	now := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+	cfg := types.BackupConfig{Mode: "interval", IntervalHours: 48}
+	failedAt := now.Add(-10 * time.Minute)
+	latest := &types.DatabaseBackupRun{
+		Status: types.BackupStatusFailed, StartedAt: failedAt.Add(-2 * time.Minute), FinishedAt: &failedAt,
+	}
+	require.False(t, backupDue(cfg, latest, now))
+}
+
+func TestBackupDueDailyUsesAttemptAnchor(t *testing.T) {
+	now := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+	cfg := types.BackupConfig{Mode: "daily", DailyTime: "02:00"}
+
+	// Failed today after the target time: retry belongs to tomorrow, not the
+	// next 10-minute tick.
+	today := time.Date(2026, 12, 3, 2, 5, 0, 0, time.UTC)
+	require.False(t, backupDue(cfg, &types.DatabaseBackupRun{
+		Status: types.BackupStatusFailed, StartedAt: today.Add(-2 * time.Minute), FinishedAt: &today,
+	}, now))
+
+	// Yesterday's attempt no longer blocks today's window.
+	yesterday := time.Date(2026, 12, 2, 2, 5, 0, 0, time.UTC)
+	require.True(t, backupDue(cfg, &types.DatabaseBackupRun{
+		Status: types.BackupStatusFailed, StartedAt: yesterday.Add(-2 * time.Minute), FinishedAt: &yesterday,
+	}, now))
+}
+
 type backupScheduleSettings struct {
 	interfaces.SystemSettingService
 }

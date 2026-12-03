@@ -753,34 +753,29 @@ func (s *DatabaseBackupService) scheduledTick(ctx context.Context) {
 	if !cfg.Enabled {
 		return
 	}
-	// A failed attempt must not be retried every tick: require a 10 minute
-	// cool-down. A run still marked "running" means the previous execution
-	// lost its result (e.g. process restart); let the new tick proceed only
-	// after the same cool-down.
+	// A run still marked "running" means the previous execution lost its
+	// result (e.g. process restart). Let the next tick proceed only after a
+	// cool-down so a stuck row cannot pin the schedule forever.
 	latest, err := s.repo.LatestScheduled(ctx)
 	if err != nil {
 		logger.Warnf(ctx, "[database_backup] read latest scheduled run failed: %v", err)
 		return
 	}
-	if latest != nil {
-		anchor := latest.StartedAt
-		if latest.FinishedAt != nil {
-			anchor = *latest.FinishedAt
-		}
-		if latest.Status != types.BackupStatusSuccess && time.Since(anchor) < 10*time.Minute {
-			return
-		}
-	}
-	last := latest
-	if cfg.Mode != "interval" {
-		last, err = s.repo.LatestScheduledSuccess(ctx)
-		if err != nil {
-			logger.Warnf(ctx, "[database_backup] read schedule anchor failed: %v", err)
-			return
-		}
-	}
-	if !backupDue(cfg, last, time.Now()) {
+	if latest != nil && latest.Status == types.BackupStatusRunning &&
+		time.Since(runAnchor(latest)) < 10*time.Minute {
 		return
+	}
+	// Always anchor on the newest scheduled attempt, whatever its status. A
+	// failed dump must not reset the clock to "due" (or fall back to an older
+	// success): doing so turned a 48h interval into a retry every 10 minutes.
+	if !backupDue(cfg, latest, time.Now()) {
+		return
+	}
+	if latest != nil {
+		logger.Infof(ctx,
+			"[database_backup] schedule due: mode=%s interval_hours=%d last_run=%d status=%s anchor=%s",
+			cfg.Mode, cfg.IntervalHours, latest.ID, latest.Status,
+			runAnchor(latest).Local().Format(time.RFC3339))
 	}
 	if _, err := s.StartBackup(ctx, types.BackupTriggerScheduled, "scheduler"); err != nil {
 		if !errors.Is(err, errBackupBusy) {
@@ -789,17 +784,24 @@ func (s *DatabaseBackupService) scheduledTick(ctx context.Context) {
 	}
 }
 
-// backupDue decides whether the next scheduled run should fire now. Anchoring
-// on the last scheduled attempt for interval mode prevents repeated failed dumps.
-// Daily mode is anchored on the last scheduled success. Manual runs do not reset either.
+// runAnchor returns the moment a run should be considered finished for
+// scheduling purposes: its finish time when recorded, otherwise its start.
+func runAnchor(run *types.DatabaseBackupRun) time.Time {
+	if run.FinishedAt != nil {
+		return *run.FinishedAt
+	}
+	return run.StartedAt
+}
+
+// backupDue decides whether the next scheduled run should fire now. Both
+// modes are anchored on the last scheduled attempt (any status), so a failed
+// dump waits for the next interval/day instead of retrying every tick. Manual
+// runs never shift the schedule.
 func backupDue(cfg types.BackupConfig, last *types.DatabaseBackupRun, now time.Time) bool {
 	if last == nil {
 		return true
 	}
-	anchor := last.StartedAt
-	if last.FinishedAt != nil {
-		anchor = *last.FinishedAt
-	}
+	anchor := runAnchor(last)
 	switch cfg.Mode {
 	case "interval":
 		return now.Sub(anchor) >= time.Duration(cfg.IntervalHours)*time.Hour
