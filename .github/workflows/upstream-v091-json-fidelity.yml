@@ -6,6 +6,7 @@ on:
       - internal/infrastructure/docparser/json*.go
       - internal/infrastructure/docparser/builtin_converter.go
       - internal/infrastructure/docparser/resolve_remote_html_images_test.go
+      - internal/infrastructure/docparser/resolve_remote_images_test.go
       - .github/workflows/upstream-v091-json-fidelity.yml
 permissions:
   contents: read

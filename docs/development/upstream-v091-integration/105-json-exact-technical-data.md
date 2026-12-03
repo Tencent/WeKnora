@@ -37,7 +37,8 @@ expansion and JSON-invalid-input controls. Skipped tests are recorded separately
 | Local unchanged-contract baseline with existing CGO link flag | Four actual assertion FAILs, no compilation failure |
 | Candidate JSON contracts | All four x3 race PASS |
 | Initial complete local converter regression | FAIL: two existing MinerU SSRF assertions inherit a test-only loopback whitelist in repetitions 2/3; 524 root PASS, three malformed-PDF fallback SKIP |
-| Candidate complete regression after fixture cache cleanup | NOT_RUN |
+| Partial fixture cleanup attempt | FAIL: four Markdown-image fixtures still changed ENV without restoring the lazy cache |
+| Complete regression after all six fixture sites use cache cleanup | NOT_RUN |
 | Cloud CI / merge | NOT_RUN |
 | Test deployment / real business parsing / production | NOT_RUN |
 
@@ -60,3 +61,7 @@ restore only ENV afterward. Add cache cleanup ordered after ENV restoration,
 using the existing `ResetSSRFWhitelistForTest`. Keep every private-endpoint
 rejection assertion and all production SSRF code unchanged. The original full
 run remains a failed run, not a blanket PASS for the parser package.
+The first cleanup fixed the two HTML sites but missed the four Markdown-image
+sites; its unchanged two negative-test failures are also retained. Those four
+now reuse the same cleanup-aware fixture. No rejection assertion is removed or
+relaxed, and no production whitelist setting is modified.
