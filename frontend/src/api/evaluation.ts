@@ -8,6 +8,7 @@ export interface EvaluationConfig {
   max_questions: number; max_output_tokens: number; top_k: number
   engine_revision?: string; model_config_hash?: string
   rerank_diagnostics_required?: boolean
+  search_errors_required?: boolean
 }
 export interface EvaluationRun {
   id: string; state: string; control: string; total: number; finished: number; error_code?: string

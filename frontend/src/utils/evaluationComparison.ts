@@ -4,6 +4,7 @@ import type { EvaluationRun } from '@/api/evaluation'
 // become zero scores. Algorithm and engine revision may differ intentionally.
 export function comparisonRows(a?:EvaluationRun,b?:EvaluationRun) {
   if (!a || !b || !a.config.model_config_hash || !b.config.model_config_hash || a.total!==b.total || a.state!=='succeeded' || b.state!=='succeeded') return null
+  if ([a,b].some(run=>run.config.search_errors_required!==true)) return null
   // Older explicit rerank runs may have silently used retrieval-order fallback.
   // Keep their history, but do not present unverified execution as a comparable score.
   if ([a,b].some(run=>run.config.mode==='rerank' && run.config.rerank_diagnostics_required!==true)) return null

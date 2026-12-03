@@ -23,6 +23,8 @@ type EvaluationRunConfig struct {
 	ModelConfigHash  string `json:"model_config_hash"`
 	// RerankDiagnosticsRequired is set by the server for verifiable explicit rerank runs.
 	RerankDiagnosticsRequired bool `json:"rerank_diagnostics_required,omitempty"`
+	// SearchErrorsRequired identifies runs that reject hidden retrieval degradation.
+	SearchErrorsRequired bool `json:"search_errors_required,omitempty"`
 }
 
 // EvaluationRunRequest adds a client retry identity to the immutable configuration.

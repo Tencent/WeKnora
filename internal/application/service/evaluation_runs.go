@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	chatpipeline "github.com/Tencent/WeKnora/internal/application/service/chat_pipeline"
 	evaldata "github.com/Tencent/WeKnora/internal/evaluation/dataset"
 	"github.com/Tencent/WeKnora/internal/evaluation/runs"
 	"github.com/Tencent/WeKnora/internal/logger"
@@ -67,6 +68,7 @@ func normalizeEvaluationRunConfig(c *interfaces.EvaluationRunConfig) error {
 	}
 	// This is a server-owned execution contract, not a caller override.
 	c.RerankDiagnosticsRequired = c.Mode == "rerank"
+	c.SearchErrorsRequired = true
 	if c.MaxQuestions == 0 {
 		c.MaxQuestions = 20
 	}
@@ -517,6 +519,7 @@ type evaluationObservation struct {
 	RerankDiagnostics         *types.RerankDiagnostics `json:"rerank_diagnostics,omitempty"`
 	FailureReason             string                   `json:"failure_reason,omitempty"`
 	RerankSkippedNoCandidates bool                     `json:"rerank_skipped_no_candidates,omitempty"`
+	SearchErrorsRequired      bool                     `json:"search_errors_required,omitempty"`
 }
 
 func (e *EvaluationService) executeEvaluationQuestion(
@@ -553,6 +556,9 @@ func (e *EvaluationService) executeEvaluationQuestion(
 		); failure != "" {
 			return errors.New(failure)
 		}
+		if !observed.SearchErrorsRequired {
+			return errors.New("retained_search_contract_unverified")
+		}
 		return nil
 	}
 	cm.DisableVectorMatch = b.config.Mode == "bm25"
@@ -572,10 +578,14 @@ func (e *EvaluationService) executeEvaluationQuestion(
 		events = types.Pipline["rag"]
 		observed.GenerationExecuted = true
 	}
-	err = e.sessionService.KnowledgeQAByEvent(ctx, cm, events)
+	observed.SearchErrorsRequired = true
+	err = e.sessionService.KnowledgeQAByEvent(chatpipeline.WithRequiredSearch(ctx), cm, events)
 	observed.Search = cm.SearchResult
 	observed.Rerank = cm.RerankResult
 	observed.RerankDiagnostics = evaluationRerankDiagnostic(cm.RerankDiagnostics)
+	if err != nil {
+		observed.FailureReason = "pipeline_execution_failed"
+	}
 	if err == nil {
 		// Search may stop before rerank when recall is honestly empty. Record
 		// that observation explicitly; do not invent a model execution result.

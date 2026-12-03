@@ -13,6 +13,7 @@ func TestEvaluationCenterRerankContractIsServerOwned(t *testing.T) {
 	}
 	require.NoError(t, normalizeEvaluationRunConfig(&config))
 	require.True(t, config.RerankDiagnosticsRequired, "client false cannot disable execution validation")
+	require.True(t, config.SearchErrorsRequired, "client false cannot permit hidden retrieval degradation")
 	config.Mode = "hybrid"
 	require.NoError(t, normalizeEvaluationRunConfig(&config))
 	require.False(t, config.RerankDiagnosticsRequired, "the server must not claim rerank ran for another mode")

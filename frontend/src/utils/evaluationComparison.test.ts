@@ -5,7 +5,7 @@ import type { EvaluationRun } from '../api/evaluation.ts'
 function run(mode:'hybrid'|'rerank'):EvaluationRun {
  return { id:mode,state:'succeeded',control:'run',total:2,finished:2,created_at:'',
   pipeline_step_budget:3,pipeline_steps_started:3,
-  config:{mode,dataset_id:'jsonl:spec:version',knowledge_base_id:'',top_k:5,max_questions:20,max_output_tokens:256,model_config_hash:'frozen',rerank_diagnostics_required:mode==='rerank'},
+  config:{mode,dataset_id:'jsonl:spec:version',knowledge_base_id:'',top_k:5,max_questions:20,max_output_tokens:256,model_config_hash:'frozen',rerank_diagnostics_required:mode==='rerank',search_errors_required:true},
   detail:{metric:{retrieval_metrics:{recall:.5,mrr:.25},generation_metrics:{}}},
  }
 }
@@ -23,6 +23,13 @@ test('A/B retains history but refuses legacy rerank scores without execution evi
  assert.equal(b.state,'succeeded')
  b.config.rerank_diagnostics_required=false
  assert.equal(comparisonRows(a,b),null)
+})
+
+test('A/B retains but does not score historical runs with unverified retrieval degradation',()=>{
+ const a=run('hybrid'),b=run('hybrid')
+ b.config.search_errors_required=undefined
+ assert.equal(comparisonRows(a,b),null)
+ assert.equal(b.state,'succeeded')
 })
 test('A/B refuses incomplete results or different fixed material rather than inventing zeros',()=>{
  for(const change of [

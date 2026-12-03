@@ -5,6 +5,8 @@ on:
     paths:
       - internal/evaluation/runs/**
       - internal/application/service/evaluation*.go
+      - internal/application/service/chat_pipeline/required_search*.go
+      - internal/application/service/chat_pipeline/search*.go
       - internal/application/service/knowledge_create.go
       - internal/handler/evaluation*.go
       - internal/router/routes_infra.go
@@ -54,6 +56,37 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y build-essential libsqlite3-dev
       - name: Actual migrations, independent connections, restart fences and retained late receipts
         run: go test -race -p 2 -count=3 -timeout=5m ./internal/evaluation/runs
+      - name: Required search and unchanged interactive keyword fallback
+        run: go test -race -p 2 -count=3 -timeout=5m ./internal/application/service/chat_pipeline -run 'TestRequiredSearch|TestSearchEmbeddingFailure'
+      - name: Reproduce hidden Hybrid degradation on the previous rerank candidate
+        env:
+          SEARCH_BASELINE_SHA: 3f400f81b0e081b14979f40c151e59c42ad02c55
+        run: |
+          set -euo pipefail
+          mkdir -p evaluation-rerank-evidence
+          baseline="$RUNNER_TEMP/evaluation-search-baseline"
+          git worktree add --detach "$baseline" "$SEARCH_BASELINE_SHA"
+          cp internal/application/service/evaluation_search_outcome_test.go "$baseline/internal/application/service/"
+          set +e
+          (cd "$baseline" && go test -json -p 2 -count=1 -timeout=5m ./internal/application/service \
+            -run '^TestEvaluationCenterRequiredSearch') \
+            > evaluation-rerank-evidence/search-baseline.jsonl 2> evaluation-rerank-evidence/search-baseline.stderr
+          result=$?
+          set -e
+          test "$result" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(l) for l in Path('evaluation-rerank-evidence/search-baseline.jsonl').read_text().splitlines()]
+          failed={e.get('Test') for e in events if e.get('Action')=='fail'}
+          root='TestEvaluationCenterRequiredSearchRejectsNativeKeywordDegradation'
+          assert {root,root+'/sqlite',root+'/postgres'}<=failed, 'require actual native/DB behavior failures'
+          history='TestEvaluationCenterRequiredSearchRetainsUnverifiedHistoryWithoutReplay'
+          assert {history,history+'/sqlite',history+'/postgres'}<=failed
+          output=''.join(e.get('Output','') for e in events)
+          assert 'hybrid evaluation must reject native keyword degradation' in output
+          assert 'unverified search history must not be silently scored or replayed' in output
+          PY
       - name: Reproduce actual rerank fallback and lost-evidence failures on the accepted baseline
         env:
           BASELINE_SHA: 413ec44e77ee925ac45839dc336902e37ec60f8c
