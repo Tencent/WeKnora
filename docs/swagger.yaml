@@ -14496,6 +14496,11 @@ definitions:
     required:
     - source
     type: object
+  internal_handler.storageBackendConnectionTestRequest:
+    properties:
+      config:
+        $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.StorageBackendConfig'
+    type: object
   internal_handler.storageBackendRequest:
     properties:
       config:
@@ -28450,15 +28455,23 @@ paths:
       - StorageBackend
   /storage-backends/{id}/test:
     post:
-      description: Test connectivity of an existing saved storage backend using its
-        stored credentials. Returns success=false with a sanitized error message on
-        failure (the HTTP status stays 200).
+      consumes:
+      - application/json
+      description: |-
+        Test a saved backend, optionally using unsaved config with masked credentials preserved.
+        The storage destination cannot change and nothing is persisted.
+        Connection failures return success=false with a sanitized error.
       parameters:
       - description: Storage backend ID
         in: path
         name: id
         required: true
         type: string
+      - description: Optional edited configuration
+        in: body
+        name: request
+        schema:
+          $ref: '#/definitions/internal_handler.storageBackendConnectionTestRequest'
       produces:
       - application/json
       responses:
@@ -28466,6 +28479,10 @@ paths:
           description: Connectivity test result (success, error)
           schema:
             $ref: '#/definitions/internal_handler.SuccessErrorResponse'
+        "400":
+          description: Invalid config or changed storage destination
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
         "401":
           description: Unauthorized
           schema:
