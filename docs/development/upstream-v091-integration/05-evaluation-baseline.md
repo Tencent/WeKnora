@@ -1,5 +1,20 @@
 # 企业知识质量评测基线
 
+## 2026-12-03: accepted Wiki/evaluation source 7e2a919d
+
+Functional source freeze `7e2a919d182b80bab2805cf5d063b714104eba27` includes merged #397/#398/#399/#400. Complete 1,242-row inventory regenerated; 12 existing source reviews actually revalidated, plus one new source-only #4689 ADAPT review. Pinned totals: 122 REVIEWED, 0 STALE, 1120 PENDING; original 853 queue: 119 reviewed / 734 remain.
+
+Existing persistent five-mode MVP is retained. #398 complete model suites pass
+race-three, including actual pooled Embedding admission; live isolated Redis
+and PostgreSQL/restart tests pass in CI. #399 has 11 actual baseline behavior
+FAILs, two positive controls, then all 13 candidate component tests/types/build
+and applicable CI PASS. These are regression evidence, not business quality or
+model savings. Original Token eight FAILs remain preserved and pass on merged
+#387; actual tokenizer and enterprise fidelity remain NOT_RUN. The initial 300
+questions, Wiki/MCP/negative-case metrics and hard financial accounting remain
+incomplete. Real business A/B, citation/permission effectiveness and costs are
+NOT_RUN, including #394's required retrieval/prompt-cost comparison.
+
 ## 2026-12-03: accepted 27c0ab37 and independently tracked candidates
 
 Accepted source `27c0ab378cc931e932f9ab27703d57dc625c6604`; #394/#395 merged with final-head CI PASS. Full inventory regenerated and three changed reviews actually revalidated: 121 REVIEWED, 0 STALE, 1121 PENDING at this freeze. Original queue: 118 reviewed, 735 remain. Later candidate source is excluded from this audit pin.

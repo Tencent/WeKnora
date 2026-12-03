@@ -1,5 +1,30 @@
 # 专项进度与交付台账
 
+## 2026-12-03: accepted Wiki/evaluation source 7e2a919d
+
+Functional source freeze `7e2a919d182b80bab2805cf5d063b714104eba27` includes merged #397/#398/#399/#400. Complete 1,242-row inventory regenerated; 12 existing source reviews actually revalidated, plus one new source-only #4689 ADAPT review. Pinned totals: 122 REVIEWED, 0 STALE, 1120 PENDING; original 853 queue: 119 reviewed / 734 remain.
+
+| Delivery | Source | Cloud CI | Test deployment | Business acceptance | Production |
+|---|---|---|---|---|---|
+| #383 persistent evaluation/UI MVP | MERGED | PASS | NOT_RUN | NOT_RUN | NOT_RUN |
+| #384 strict Wiki table policy | MERGED | PASS | NOT_RUN | NOT_RUN | NOT_RUN |
+| #387 complete approximate input budget | MERGED | PASS | NOT_RUN | NOT_RUN | NOT_RUN |
+| #394 fact-safe chat merge | MERGED | PASS | NOT_RUN | NOT_RUN_REQUIRED_BEFORE_DEPLOYMENT | NOT_RUN |
+| #397 KB-scoped Wiki task console | MERGED | 19 SUCCESS / 3 SKIPPED | NOT_RUN | NOT_RUN | NOT_RUN |
+| #398 evaluation required model admission | MERGED | 18 SUCCESS / 3 SKIPPED | NOT_RUN | NOT_RUN | NOT_RUN |
+| #399 evaluation UI workspace boundaries | MERGED | 8 SUCCESS / 3 SKIPPED | NOT_RUN | NOT_RUN | NOT_RUN |
+| #400 source/material/resource evidence | MERGED | 5 SUCCESS / 3 SKIPPED | NOT_RUN | NOT_RUN | NOT_RUN |
+| Pinned 7e2a919d APP/frontend material | SOURCE_PINNED | BUILD_AND_DOWNLOADED_PAYLOAD_VERIFICATION_PASS | NOT_RUN | NOT_RUN | NOT_RUN |
+| #4689 OCR auto-tag input adaptation | SOURCE_REVIEWED_ADAPT_NOT_IMPLEMENTED | NOT_RUN | NOT_RUN | NOT_RUN | NOT_RUN |
+
+No skipped check counts as a test PASS. Wiki starts require existing pending
+operations; full terminal restoration/lifecycle remains incomplete. Required
+model admission is not a hard physical-call/Token/fee budget. Actual tokenizer,
+remaining evaluation modes, business 300-question evidence, A/B, live web/Codex/
+Go Personal MCP, cost effects and production release remain incomplete. No
+test-server build, deployment, new container/DB, data/backup/volume or MySQL
+operation occurred. Earlier checkpoints below remain historical. See [77](77-accepted-wiki-evaluation-checkpoint.md).
+
 ## 2026-12-03: accepted 27c0ab37 and independently tracked candidates
 
 Accepted source `27c0ab378cc931e932f9ab27703d57dc625c6604`; #394/#395 merged with final-head CI PASS. Full inventory regenerated and three changed reviews actually revalidated: 121 REVIEWED, 0 STALE, 1121 PENDING at this freeze. Original queue: 118 reviewed, 735 remain. Later candidate source is excluded from this audit pin.

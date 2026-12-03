@@ -1,5 +1,18 @@
 # 企业兼容性验收约束
 
+## 2026-12-03: accepted Wiki/evaluation source 7e2a919d
+
+Functional source freeze `7e2a919d182b80bab2805cf5d063b714104eba27` includes merged #397/#398/#399/#400. Complete 1,242-row inventory regenerated; 12 existing source reviews actually revalidated, plus one new source-only #4689 ADAPT review. Pinned totals: 122 REVIEWED, 0 STALE, 1120 PENDING; original 853 queue: 119 reviewed / 734 remain.
+
+#397 uses actual API-key route authorization, KBWrite scope and copied runtime
+management configuration; content-RBAC rollout and platform privilege remain
+unchanged. #398 preserves original caller contexts and durable receipts; only
+center contexts require admission. #399 adds UI request generations without
+changing server authorization or retry keys. Existing source grants explain why
+#4689 is ADAPT rather than a raw repository transplant. Source history, recovery,
+Personal MCP protocol, row-aware/Office/SID/OA/Feishu safeguards and migration
+lineages are retained. No server or production mutation occurred.
+
 ## 2026-12-03: accepted 27c0ab37 and independently tracked candidates
 
 Accepted source `27c0ab378cc931e932f9ab27703d57dc625c6604`; #394/#395 merged with final-head CI PASS. Full inventory regenerated and three changed reviews actually revalidated: 121 REVIEWED, 0 STALE, 1121 PENDING at this freeze. Original queue: 118 reviewed, 735 remain. Later candidate source is excluded from this audit pin.

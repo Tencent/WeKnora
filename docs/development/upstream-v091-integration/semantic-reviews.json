@@ -571,13 +571,13 @@
     },
     "db1b0e1e519c3f422549bc826aa2a9e1ae72313d": {
       "decision": "ALREADY_PRESENT",
-      "reviewed_local_sha": "b8067ee6649c78c49021d9e464cfbb0f513656b5",
+      "reviewed_local_sha": "7e2a919d182b80bab2805cf5d063b714104eba27",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "local_blobs": {
         "internal/application/service/metric/common.go": "a381023d8bab66a315938e4a8d049628dbd84a2c",
         "internal/application/service/metric/common_test.go": "d78f518f5b7568225b03fa862983dfea3dc5bda0",
         "internal/application/service/metric_hook.go": "827809ef010a27f73c2073b4431e4e1ff58510f2",
-        "internal/application/service/evaluation.go": "55b0e851f861b4086b5266778d1142d2474d99ad"
+        "internal/application/service/evaluation.go": "4fdbd7d34a8576daf59d76500e30cc03d59833a0"
       },
       "upstream_final_blobs": {
         "internal/application/service/metric/common.go": "a381023d8bab66a315938e4a8d049628dbd84a2c",
@@ -589,7 +589,7 @@
       ],
       "evidence_document": "16-metric-final-chain-semantic-review.md",
       "difference": "Final repaired metric formulas and original regression coverage remain equivalent; native duplicate/ranking/error diagnostics are retained. The caller now also has JSONL admission, complete corpus and shared model governance; no claim that the entire enterprise caller file is byte-identical upstream.",
-      "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete. Re-read merged #369 passage-compaction helper and pre-index validation: actual PID count drives allocation; QA IDs/text remain immutable and hook content matching is unchanged. Invalid corpus returns before indexing and still cleans the owned KB. Nine actual-helper cases and current-head Linux race/full CI passed; full distractor corpus and JSONL remain pending. Re-read the full 3d14cd4d..139f04e5 evaluation/dataset diff: strict JSONL admission before model/setup resources, complete versioned corpus including distractors, and the original background-governor mark. Metric equations, per-item clone/worker/error handling and authorized cleanup are unchanged. Native #375/#381 full CI, migration, Redis and race receipts apply. Revalidated shared changed paths at b8067ee6649c78c49021d9e464cfbb0f513656b5: internal/application/service/evaluation.go. Read actual 139f04e5..b8067ee6 diff: optional center run binding/store is added around the existing metric hook; shared scoring, sparse/no-answer handling and corpus order remain unchanged. Snapshots persist before publication and input/step receipts precede pipeline execution, cached receipts bypass model calls; legacy invocation remains separate. Bound corpus disables post-processing through original upload overrides; cancel context retained for owned runs. Dataset/mode eligibility and same-configuration A/B are added in separate center files. No claim that missing permission/citation correctness metrics or hard fees are implemented.",
+      "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete. Re-read merged #369 passage-compaction helper and pre-index validation: actual PID count drives allocation; QA IDs/text remain immutable and hook content matching is unchanged. Invalid corpus returns before indexing and still cleans the owned KB. Nine actual-helper cases and current-head Linux race/full CI passed; full distractor corpus and JSONL remain pending. Re-read the full 3d14cd4d..139f04e5 evaluation/dataset diff: strict JSONL admission before model/setup resources, complete versioned corpus including distractors, and the original background-governor mark. Metric equations, per-item clone/worker/error handling and authorized cleanup are unchanged. Native #375/#381 full CI, migration, Redis and race receipts apply. Revalidated shared changed paths at b8067ee6649c78c49021d9e464cfbb0f513656b5: internal/application/service/evaluation.go. Read actual 139f04e5..b8067ee6 diff: optional center run binding/store is added around the existing metric hook; shared scoring, sparse/no-answer handling and corpus order remain unchanged. Snapshots persist before publication and input/step receipts precede pipeline execution, cached receipts bypass model calls; legacy invocation remains separate. Bound corpus disables post-processing through original upload overrides; cancel context retained for owned runs. Dataset/mode eligibility and same-configuration A/B are added in separate center files. No claim that missing permission/citation correctness metrics or hard fees are implemented. Re-read exact 27c0ab37..7e2a919d evaluation.go delta: one limiter import and a binding-scoped WithRequiredAdmission call before corpus indexing/QA. Legacy evaluator context, worker count, corpus/metric input, cancellation, memory snapshots, persistent invocation receipts and no-unknown-replay fences are unchanged. #398 complete Linux evaluation tests, real PostgreSQL center/restart receipts, isolated Redis and model wrapper/race regressions pass. #399 changes only asynchronous frontend request generations and mutation admission; API authorization and evaluator algorithms are unchanged. This shared-path revalidation adds no reviewed upstream commit.",
       "risk": "Metric fixes and fixture tests are not real business quality evidence. JSONL dataset persistence is merged, but evaluation task/per-question persistence, center UI, multimode execution, hard model budgets, real business A/B, deployment and production acceptance remain incomplete.",
       "validation": "MERGED_CI_PASS;TEST_SERVER_METRIC_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
       "validation_evidence": [
@@ -601,21 +601,26 @@
         "evidence/pr-356-acceptance.json",
         "evidence/pr-375-acceptance.json",
         "evidence/pr-381-acceptance.json",
-        "evidence/pr-383-acceptance.json"
+        "evidence/pr-383-acceptance.json",
+        "evidence/pr-398-acceptance.json",
+        "evidence/pr-399-acceptance.json"
       ],
       "local_pr": 331,
       "local_merge_sha": "d4035e25687a4ae08af909ca60b88892935378ff",
-      "revalidation_evidence_document": "61-model-chain-semantic-registration.md"
+      "revalidation_evidence_document": "77-accepted-wiki-evaluation-checkpoint.md",
+      "revalidation_changed_paths": [
+        "internal/application/service/evaluation.go"
+      ]
     },
     "25cdf45209ab1ad9c9b0bacf0a517edac608a849": {
       "decision": "ALREADY_PRESENT",
-      "reviewed_local_sha": "b8067ee6649c78c49021d9e464cfbb0f513656b5",
+      "reviewed_local_sha": "7e2a919d182b80bab2805cf5d063b714104eba27",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "local_blobs": {
         "internal/application/service/metric/map.go": "9cf1a897637434f4dd724af9d4b134913ea6ddfb",
         "internal/application/service/metric/map_test.go": "737ece85dbcb4796d97caf37bf0128d3728a76f8",
         "internal/application/service/metric_hook.go": "827809ef010a27f73c2073b4431e4e1ff58510f2",
-        "internal/application/service/evaluation.go": "55b0e851f861b4086b5266778d1142d2474d99ad"
+        "internal/application/service/evaluation.go": "4fdbd7d34a8576daf59d76500e30cc03d59833a0"
       },
       "upstream_final_blobs": {
         "internal/application/service/metric/map.go": "9cf1a897637434f4dd724af9d4b134913ea6ddfb",
@@ -627,7 +632,7 @@
       ],
       "evidence_document": "16-metric-final-chain-semantic-review.md",
       "difference": "Final repaired metric formulas and original regression coverage remain equivalent; native duplicate/ranking/error diagnostics are retained. The caller now also has JSONL admission, complete corpus and shared model governance; no claim that the entire enterprise caller file is byte-identical upstream.",
-      "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete. Re-read merged #369 passage-compaction helper and pre-index validation: actual PID count drives allocation; QA IDs/text remain immutable and hook content matching is unchanged. Invalid corpus returns before indexing and still cleans the owned KB. Nine actual-helper cases and current-head Linux race/full CI passed; full distractor corpus and JSONL remain pending. Re-read the full 3d14cd4d..139f04e5 evaluation/dataset diff: strict JSONL admission before model/setup resources, complete versioned corpus including distractors, and the original background-governor mark. Metric equations, per-item clone/worker/error handling and authorized cleanup are unchanged. Native #375/#381 full CI, migration, Redis and race receipts apply. Revalidated shared changed paths at b8067ee6649c78c49021d9e464cfbb0f513656b5: internal/application/service/evaluation.go. Read actual 139f04e5..b8067ee6 diff: optional center run binding/store is added around the existing metric hook; shared scoring, sparse/no-answer handling and corpus order remain unchanged. Snapshots persist before publication and input/step receipts precede pipeline execution, cached receipts bypass model calls; legacy invocation remains separate. Bound corpus disables post-processing through original upload overrides; cancel context retained for owned runs. Dataset/mode eligibility and same-configuration A/B are added in separate center files. No claim that missing permission/citation correctness metrics or hard fees are implemented.",
+      "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete. Re-read merged #369 passage-compaction helper and pre-index validation: actual PID count drives allocation; QA IDs/text remain immutable and hook content matching is unchanged. Invalid corpus returns before indexing and still cleans the owned KB. Nine actual-helper cases and current-head Linux race/full CI passed; full distractor corpus and JSONL remain pending. Re-read the full 3d14cd4d..139f04e5 evaluation/dataset diff: strict JSONL admission before model/setup resources, complete versioned corpus including distractors, and the original background-governor mark. Metric equations, per-item clone/worker/error handling and authorized cleanup are unchanged. Native #375/#381 full CI, migration, Redis and race receipts apply. Revalidated shared changed paths at b8067ee6649c78c49021d9e464cfbb0f513656b5: internal/application/service/evaluation.go. Read actual 139f04e5..b8067ee6 diff: optional center run binding/store is added around the existing metric hook; shared scoring, sparse/no-answer handling and corpus order remain unchanged. Snapshots persist before publication and input/step receipts precede pipeline execution, cached receipts bypass model calls; legacy invocation remains separate. Bound corpus disables post-processing through original upload overrides; cancel context retained for owned runs. Dataset/mode eligibility and same-configuration A/B are added in separate center files. No claim that missing permission/citation correctness metrics or hard fees are implemented. Re-read exact 27c0ab37..7e2a919d evaluation.go delta: one limiter import and a binding-scoped WithRequiredAdmission call before corpus indexing/QA. Legacy evaluator context, worker count, corpus/metric input, cancellation, memory snapshots, persistent invocation receipts and no-unknown-replay fences are unchanged. #398 complete Linux evaluation tests, real PostgreSQL center/restart receipts, isolated Redis and model wrapper/race regressions pass. #399 changes only asynchronous frontend request generations and mutation admission; API authorization and evaluator algorithms are unchanged. This shared-path revalidation adds no reviewed upstream commit.",
       "risk": "Metric fixes and fixture tests are not real business quality evidence. JSONL dataset persistence is merged, but evaluation task/per-question persistence, center UI, multimode execution, hard model budgets, real business A/B, deployment and production acceptance remain incomplete.",
       "validation": "MERGED_CI_PASS;TEST_SERVER_METRIC_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
       "validation_evidence": [
@@ -639,21 +644,26 @@
         "evidence/pr-356-acceptance.json",
         "evidence/pr-375-acceptance.json",
         "evidence/pr-381-acceptance.json",
-        "evidence/pr-383-acceptance.json"
+        "evidence/pr-383-acceptance.json",
+        "evidence/pr-398-acceptance.json",
+        "evidence/pr-399-acceptance.json"
       ],
       "local_pr": 331,
       "local_merge_sha": "d4035e25687a4ae08af909ca60b88892935378ff",
-      "revalidation_evidence_document": "61-model-chain-semantic-registration.md"
+      "revalidation_evidence_document": "77-accepted-wiki-evaluation-checkpoint.md",
+      "revalidation_changed_paths": [
+        "internal/application/service/evaluation.go"
+      ]
     },
     "500d2ff43f106495a0b2aee3b544f6ba001af60d": {
       "decision": "ALREADY_PRESENT",
-      "reviewed_local_sha": "b8067ee6649c78c49021d9e464cfbb0f513656b5",
+      "reviewed_local_sha": "7e2a919d182b80bab2805cf5d063b714104eba27",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "local_blobs": {
         "internal/application/service/metric/bleu.go": "bb83e6108222127b3bf7c7aa81673763ace3873f",
         "internal/application/service/metric/bleu_test.go": "2aa0a699e8851722cfa1cb87f7ce8e3db50a508d",
         "internal/application/service/metric_hook.go": "827809ef010a27f73c2073b4431e4e1ff58510f2",
-        "internal/application/service/evaluation.go": "55b0e851f861b4086b5266778d1142d2474d99ad"
+        "internal/application/service/evaluation.go": "4fdbd7d34a8576daf59d76500e30cc03d59833a0"
       },
       "upstream_final_blobs": {
         "internal/application/service/metric/bleu.go": "bb83e6108222127b3bf7c7aa81673763ace3873f",
@@ -665,7 +675,7 @@
       ],
       "evidence_document": "16-metric-final-chain-semantic-review.md",
       "difference": "Final repaired metric formulas and original regression coverage remain equivalent; native duplicate/ranking/error diagnostics are retained. The caller now also has JSONL admission, complete corpus and shared model governance; no claim that the entire enterprise caller file is byte-identical upstream.",
-      "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete. Re-read merged #369 passage-compaction helper and pre-index validation: actual PID count drives allocation; QA IDs/text remain immutable and hook content matching is unchanged. Invalid corpus returns before indexing and still cleans the owned KB. Nine actual-helper cases and current-head Linux race/full CI passed; full distractor corpus and JSONL remain pending. Re-read the full 3d14cd4d..139f04e5 evaluation/dataset diff: strict JSONL admission before model/setup resources, complete versioned corpus including distractors, and the original background-governor mark. Metric equations, per-item clone/worker/error handling and authorized cleanup are unchanged. Native #375/#381 full CI, migration, Redis and race receipts apply. Revalidated shared changed paths at b8067ee6649c78c49021d9e464cfbb0f513656b5: internal/application/service/evaluation.go. Read actual 139f04e5..b8067ee6 diff: optional center run binding/store is added around the existing metric hook; shared scoring, sparse/no-answer handling and corpus order remain unchanged. Snapshots persist before publication and input/step receipts precede pipeline execution, cached receipts bypass model calls; legacy invocation remains separate. Bound corpus disables post-processing through original upload overrides; cancel context retained for owned runs. Dataset/mode eligibility and same-configuration A/B are added in separate center files. No claim that missing permission/citation correctness metrics or hard fees are implemented.",
+      "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete. Re-read merged #369 passage-compaction helper and pre-index validation: actual PID count drives allocation; QA IDs/text remain immutable and hook content matching is unchanged. Invalid corpus returns before indexing and still cleans the owned KB. Nine actual-helper cases and current-head Linux race/full CI passed; full distractor corpus and JSONL remain pending. Re-read the full 3d14cd4d..139f04e5 evaluation/dataset diff: strict JSONL admission before model/setup resources, complete versioned corpus including distractors, and the original background-governor mark. Metric equations, per-item clone/worker/error handling and authorized cleanup are unchanged. Native #375/#381 full CI, migration, Redis and race receipts apply. Revalidated shared changed paths at b8067ee6649c78c49021d9e464cfbb0f513656b5: internal/application/service/evaluation.go. Read actual 139f04e5..b8067ee6 diff: optional center run binding/store is added around the existing metric hook; shared scoring, sparse/no-answer handling and corpus order remain unchanged. Snapshots persist before publication and input/step receipts precede pipeline execution, cached receipts bypass model calls; legacy invocation remains separate. Bound corpus disables post-processing through original upload overrides; cancel context retained for owned runs. Dataset/mode eligibility and same-configuration A/B are added in separate center files. No claim that missing permission/citation correctness metrics or hard fees are implemented. Re-read exact 27c0ab37..7e2a919d evaluation.go delta: one limiter import and a binding-scoped WithRequiredAdmission call before corpus indexing/QA. Legacy evaluator context, worker count, corpus/metric input, cancellation, memory snapshots, persistent invocation receipts and no-unknown-replay fences are unchanged. #398 complete Linux evaluation tests, real PostgreSQL center/restart receipts, isolated Redis and model wrapper/race regressions pass. #399 changes only asynchronous frontend request generations and mutation admission; API authorization and evaluator algorithms are unchanged. This shared-path revalidation adds no reviewed upstream commit.",
       "risk": "Metric fixes and fixture tests are not real business quality evidence. JSONL dataset persistence is merged, but evaluation task/per-question persistence, center UI, multimode execution, hard model budgets, real business A/B, deployment and production acceptance remain incomplete.",
       "validation": "MERGED_CI_PASS;TEST_SERVER_METRIC_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
       "validation_evidence": [
@@ -677,21 +687,26 @@
         "evidence/pr-356-acceptance.json",
         "evidence/pr-375-acceptance.json",
         "evidence/pr-381-acceptance.json",
-        "evidence/pr-383-acceptance.json"
+        "evidence/pr-383-acceptance.json",
+        "evidence/pr-398-acceptance.json",
+        "evidence/pr-399-acceptance.json"
       ],
       "local_pr": 331,
       "local_merge_sha": "d4035e25687a4ae08af909ca60b88892935378ff",
-      "revalidation_evidence_document": "61-model-chain-semantic-registration.md"
+      "revalidation_evidence_document": "77-accepted-wiki-evaluation-checkpoint.md",
+      "revalidation_changed_paths": [
+        "internal/application/service/evaluation.go"
+      ]
     },
     "c7e3ed396e7fc933386e2011e92417d2f2db4e61": {
       "decision": "ALREADY_PRESENT",
-      "reviewed_local_sha": "b8067ee6649c78c49021d9e464cfbb0f513656b5",
+      "reviewed_local_sha": "7e2a919d182b80bab2805cf5d063b714104eba27",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "local_blobs": {
         "internal/application/service/metric/ndcg.go": "4062e62e1c81bc3f9de433c961454baf42451e78",
         "internal/application/service/metric/ndcg_test.go": "88fef0db626d106f5aa9a93764f03f6ec3a73330",
         "internal/application/service/metric_hook.go": "827809ef010a27f73c2073b4431e4e1ff58510f2",
-        "internal/application/service/evaluation.go": "55b0e851f861b4086b5266778d1142d2474d99ad"
+        "internal/application/service/evaluation.go": "4fdbd7d34a8576daf59d76500e30cc03d59833a0"
       },
       "upstream_final_blobs": {
         "internal/application/service/metric/ndcg.go": "4062e62e1c81bc3f9de433c961454baf42451e78",
@@ -703,7 +718,7 @@
       ],
       "evidence_document": "16-metric-final-chain-semantic-review.md",
       "difference": "Final repaired metric formulas and original regression coverage remain equivalent; native duplicate/ranking/error diagnostics are retained. The caller now also has JSONL admission, complete corpus and shared model governance; no claim that the entire enterprise caller file is byte-identical upstream.",
-      "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete. Re-read merged #369 passage-compaction helper and pre-index validation: actual PID count drives allocation; QA IDs/text remain immutable and hook content matching is unchanged. Invalid corpus returns before indexing and still cleans the owned KB. Nine actual-helper cases and current-head Linux race/full CI passed; full distractor corpus and JSONL remain pending. Re-read the full 3d14cd4d..139f04e5 evaluation/dataset diff: strict JSONL admission before model/setup resources, complete versioned corpus including distractors, and the original background-governor mark. Metric equations, per-item clone/worker/error handling and authorized cleanup are unchanged. Native #375/#381 full CI, migration, Redis and race receipts apply. Revalidated shared changed paths at b8067ee6649c78c49021d9e464cfbb0f513656b5: internal/application/service/evaluation.go. Read actual 139f04e5..b8067ee6 diff: optional center run binding/store is added around the existing metric hook; shared scoring, sparse/no-answer handling and corpus order remain unchanged. Snapshots persist before publication and input/step receipts precede pipeline execution, cached receipts bypass model calls; legacy invocation remains separate. Bound corpus disables post-processing through original upload overrides; cancel context retained for owned runs. Dataset/mode eligibility and same-configuration A/B are added in separate center files. No claim that missing permission/citation correctness metrics or hard fees are implemented.",
+      "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete. Re-read merged #369 passage-compaction helper and pre-index validation: actual PID count drives allocation; QA IDs/text remain immutable and hook content matching is unchanged. Invalid corpus returns before indexing and still cleans the owned KB. Nine actual-helper cases and current-head Linux race/full CI passed; full distractor corpus and JSONL remain pending. Re-read the full 3d14cd4d..139f04e5 evaluation/dataset diff: strict JSONL admission before model/setup resources, complete versioned corpus including distractors, and the original background-governor mark. Metric equations, per-item clone/worker/error handling and authorized cleanup are unchanged. Native #375/#381 full CI, migration, Redis and race receipts apply. Revalidated shared changed paths at b8067ee6649c78c49021d9e464cfbb0f513656b5: internal/application/service/evaluation.go. Read actual 139f04e5..b8067ee6 diff: optional center run binding/store is added around the existing metric hook; shared scoring, sparse/no-answer handling and corpus order remain unchanged. Snapshots persist before publication and input/step receipts precede pipeline execution, cached receipts bypass model calls; legacy invocation remains separate. Bound corpus disables post-processing through original upload overrides; cancel context retained for owned runs. Dataset/mode eligibility and same-configuration A/B are added in separate center files. No claim that missing permission/citation correctness metrics or hard fees are implemented. Re-read exact 27c0ab37..7e2a919d evaluation.go delta: one limiter import and a binding-scoped WithRequiredAdmission call before corpus indexing/QA. Legacy evaluator context, worker count, corpus/metric input, cancellation, memory snapshots, persistent invocation receipts and no-unknown-replay fences are unchanged. #398 complete Linux evaluation tests, real PostgreSQL center/restart receipts, isolated Redis and model wrapper/race regressions pass. #399 changes only asynchronous frontend request generations and mutation admission; API authorization and evaluator algorithms are unchanged. This shared-path revalidation adds no reviewed upstream commit.",
       "risk": "Metric fixes and fixture tests are not real business quality evidence. JSONL dataset persistence is merged, but evaluation task/per-question persistence, center UI, multimode execution, hard model budgets, real business A/B, deployment and production acceptance remain incomplete.",
       "validation": "MERGED_CI_PASS;TEST_SERVER_METRIC_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
       "validation_evidence": [
@@ -715,22 +730,27 @@
         "evidence/pr-356-acceptance.json",
         "evidence/pr-375-acceptance.json",
         "evidence/pr-381-acceptance.json",
-        "evidence/pr-383-acceptance.json"
+        "evidence/pr-383-acceptance.json",
+        "evidence/pr-398-acceptance.json",
+        "evidence/pr-399-acceptance.json"
       ],
       "local_pr": 331,
       "local_merge_sha": "d4035e25687a4ae08af909ca60b88892935378ff",
-      "revalidation_evidence_document": "61-model-chain-semantic-registration.md"
+      "revalidation_evidence_document": "77-accepted-wiki-evaluation-checkpoint.md",
+      "revalidation_changed_paths": [
+        "internal/application/service/evaluation.go"
+      ]
     },
     "fb928da8b85ec8fd50c7f2400b7d8761bfab4a01": {
       "decision": "ALREADY_PRESENT",
-      "reviewed_local_sha": "b8067ee6649c78c49021d9e464cfbb0f513656b5",
+      "reviewed_local_sha": "7e2a919d182b80bab2805cf5d063b714104eba27",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "local_blobs": {
         "internal/application/service/metric/common.go": "a381023d8bab66a315938e4a8d049628dbd84a2c",
         "internal/application/service/metric/ndcg.go": "4062e62e1c81bc3f9de433c961454baf42451e78",
         "internal/application/service/metric/retrieval_duplicates_test.go": "724cb323097c3dc9f9f382517bf492f853e88dd7",
         "internal/application/service/metric_hook.go": "827809ef010a27f73c2073b4431e4e1ff58510f2",
-        "internal/application/service/evaluation.go": "55b0e851f861b4086b5266778d1142d2474d99ad"
+        "internal/application/service/evaluation.go": "4fdbd7d34a8576daf59d76500e30cc03d59833a0"
       },
       "upstream_final_blobs": {
         "internal/application/service/metric/common.go": "a381023d8bab66a315938e4a8d049628dbd84a2c",
@@ -744,7 +764,7 @@
       ],
       "evidence_document": "16-metric-final-chain-semantic-review.md",
       "difference": "Final repaired metric formulas and original regression coverage remain equivalent; native duplicate/ranking/error diagnostics are retained. The caller now also has JSONL admission, complete corpus and shared model governance; no claim that the entire enterprise caller file is byte-identical upstream.",
-      "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete. Re-read merged #369 passage-compaction helper and pre-index validation: actual PID count drives allocation; QA IDs/text remain immutable and hook content matching is unchanged. Invalid corpus returns before indexing and still cleans the owned KB. Nine actual-helper cases and current-head Linux race/full CI passed; full distractor corpus and JSONL remain pending. Re-read the full 3d14cd4d..139f04e5 evaluation/dataset diff: strict JSONL admission before model/setup resources, complete versioned corpus including distractors, and the original background-governor mark. Metric equations, per-item clone/worker/error handling and authorized cleanup are unchanged. Native #375/#381 full CI, migration, Redis and race receipts apply. Revalidated shared changed paths at b8067ee6649c78c49021d9e464cfbb0f513656b5: internal/application/service/evaluation.go. Read actual 139f04e5..b8067ee6 diff: optional center run binding/store is added around the existing metric hook; shared scoring, sparse/no-answer handling and corpus order remain unchanged. Snapshots persist before publication and input/step receipts precede pipeline execution, cached receipts bypass model calls; legacy invocation remains separate. Bound corpus disables post-processing through original upload overrides; cancel context retained for owned runs. Dataset/mode eligibility and same-configuration A/B are added in separate center files. No claim that missing permission/citation correctness metrics or hard fees are implemented.",
+      "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete. Re-read merged #369 passage-compaction helper and pre-index validation: actual PID count drives allocation; QA IDs/text remain immutable and hook content matching is unchanged. Invalid corpus returns before indexing and still cleans the owned KB. Nine actual-helper cases and current-head Linux race/full CI passed; full distractor corpus and JSONL remain pending. Re-read the full 3d14cd4d..139f04e5 evaluation/dataset diff: strict JSONL admission before model/setup resources, complete versioned corpus including distractors, and the original background-governor mark. Metric equations, per-item clone/worker/error handling and authorized cleanup are unchanged. Native #375/#381 full CI, migration, Redis and race receipts apply. Revalidated shared changed paths at b8067ee6649c78c49021d9e464cfbb0f513656b5: internal/application/service/evaluation.go. Read actual 139f04e5..b8067ee6 diff: optional center run binding/store is added around the existing metric hook; shared scoring, sparse/no-answer handling and corpus order remain unchanged. Snapshots persist before publication and input/step receipts precede pipeline execution, cached receipts bypass model calls; legacy invocation remains separate. Bound corpus disables post-processing through original upload overrides; cancel context retained for owned runs. Dataset/mode eligibility and same-configuration A/B are added in separate center files. No claim that missing permission/citation correctness metrics or hard fees are implemented. Re-read exact 27c0ab37..7e2a919d evaluation.go delta: one limiter import and a binding-scoped WithRequiredAdmission call before corpus indexing/QA. Legacy evaluator context, worker count, corpus/metric input, cancellation, memory snapshots, persistent invocation receipts and no-unknown-replay fences are unchanged. #398 complete Linux evaluation tests, real PostgreSQL center/restart receipts, isolated Redis and model wrapper/race regressions pass. #399 changes only asynchronous frontend request generations and mutation admission; API authorization and evaluator algorithms are unchanged. This shared-path revalidation adds no reviewed upstream commit.",
       "risk": "Metric fixes and fixture tests are not real business quality evidence. JSONL dataset persistence is merged, but evaluation task/per-question persistence, center UI, multimode execution, hard model budgets, real business A/B, deployment and production acceptance remain incomplete.",
       "validation": "MERGED_CI_PASS;TEST_SERVER_METRIC_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
       "validation_evidence": [
@@ -756,21 +776,26 @@
         "evidence/pr-356-acceptance.json",
         "evidence/pr-375-acceptance.json",
         "evidence/pr-381-acceptance.json",
-        "evidence/pr-383-acceptance.json"
+        "evidence/pr-383-acceptance.json",
+        "evidence/pr-398-acceptance.json",
+        "evidence/pr-399-acceptance.json"
       ],
       "local_pr": 331,
       "local_merge_sha": "d4035e25687a4ae08af909ca60b88892935378ff",
-      "revalidation_evidence_document": "61-model-chain-semantic-registration.md"
+      "revalidation_evidence_document": "77-accepted-wiki-evaluation-checkpoint.md",
+      "revalidation_changed_paths": [
+        "internal/application/service/evaluation.go"
+      ]
     },
     "98d3bbc62e7fc38c2703e001dc2b7d9a94b74564": {
       "decision": "ALREADY_PRESENT",
-      "reviewed_local_sha": "b8067ee6649c78c49021d9e464cfbb0f513656b5",
+      "reviewed_local_sha": "7e2a919d182b80bab2805cf5d063b714104eba27",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "local_blobs": {
         "internal/application/service/metric/common.go": "a381023d8bab66a315938e4a8d049628dbd84a2c",
         "internal/application/service/metric/common_test.go": "d78f518f5b7568225b03fa862983dfea3dc5bda0",
         "internal/application/service/metric_hook.go": "827809ef010a27f73c2073b4431e4e1ff58510f2",
-        "internal/application/service/evaluation.go": "55b0e851f861b4086b5266778d1142d2474d99ad"
+        "internal/application/service/evaluation.go": "4fdbd7d34a8576daf59d76500e30cc03d59833a0"
       },
       "upstream_final_blobs": {
         "internal/application/service/metric/common.go": "a381023d8bab66a315938e4a8d049628dbd84a2c",
@@ -782,7 +807,7 @@
       ],
       "evidence_document": "16-metric-final-chain-semantic-review.md",
       "difference": "Final repaired metric formulas and original regression coverage remain equivalent; native duplicate/ranking/error diagnostics are retained. The caller now also has JSONL admission, complete corpus and shared model governance; no claim that the entire enterprise caller file is byte-identical upstream.",
-      "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete. Re-read merged #369 passage-compaction helper and pre-index validation: actual PID count drives allocation; QA IDs/text remain immutable and hook content matching is unchanged. Invalid corpus returns before indexing and still cleans the owned KB. Nine actual-helper cases and current-head Linux race/full CI passed; full distractor corpus and JSONL remain pending. Re-read the full 3d14cd4d..139f04e5 evaluation/dataset diff: strict JSONL admission before model/setup resources, complete versioned corpus including distractors, and the original background-governor mark. Metric equations, per-item clone/worker/error handling and authorized cleanup are unchanged. Native #375/#381 full CI, migration, Redis and race receipts apply. Revalidated shared changed paths at b8067ee6649c78c49021d9e464cfbb0f513656b5: internal/application/service/evaluation.go. Read actual 139f04e5..b8067ee6 diff: optional center run binding/store is added around the existing metric hook; shared scoring, sparse/no-answer handling and corpus order remain unchanged. Snapshots persist before publication and input/step receipts precede pipeline execution, cached receipts bypass model calls; legacy invocation remains separate. Bound corpus disables post-processing through original upload overrides; cancel context retained for owned runs. Dataset/mode eligibility and same-configuration A/B are added in separate center files. No claim that missing permission/citation correctness metrics or hard fees are implemented.",
+      "dependency_review": "Read complete implementation/test deltas and final Compute methods plus existing evaluation.go -> metric_hook.go callers. Preserve #337 concurrency/snapshots; default BLEU hook uses smoothing, so non-smoothed fix is not described as changing that default. No migrations/configuration/API changes. Re-read main #360 EvalDataset diff: cleanup moves before loading/indexing, errors propagate and nil is rejected; ranking parameter wiring, bounded worker/cancel/snapshot loop and metric formulas are unchanged. Failed indexing now correctly ends as task failure instead of producing misleading metrics. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete. Re-read merged #369 passage-compaction helper and pre-index validation: actual PID count drives allocation; QA IDs/text remain immutable and hook content matching is unchanged. Invalid corpus returns before indexing and still cleans the owned KB. Nine actual-helper cases and current-head Linux race/full CI passed; full distractor corpus and JSONL remain pending. Re-read the full 3d14cd4d..139f04e5 evaluation/dataset diff: strict JSONL admission before model/setup resources, complete versioned corpus including distractors, and the original background-governor mark. Metric equations, per-item clone/worker/error handling and authorized cleanup are unchanged. Native #375/#381 full CI, migration, Redis and race receipts apply. Revalidated shared changed paths at b8067ee6649c78c49021d9e464cfbb0f513656b5: internal/application/service/evaluation.go. Read actual 139f04e5..b8067ee6 diff: optional center run binding/store is added around the existing metric hook; shared scoring, sparse/no-answer handling and corpus order remain unchanged. Snapshots persist before publication and input/step receipts precede pipeline execution, cached receipts bypass model calls; legacy invocation remains separate. Bound corpus disables post-processing through original upload overrides; cancel context retained for owned runs. Dataset/mode eligibility and same-configuration A/B are added in separate center files. No claim that missing permission/citation correctness metrics or hard fees are implemented. Re-read exact 27c0ab37..7e2a919d evaluation.go delta: one limiter import and a binding-scoped WithRequiredAdmission call before corpus indexing/QA. Legacy evaluator context, worker count, corpus/metric input, cancellation, memory snapshots, persistent invocation receipts and no-unknown-replay fences are unchanged. #398 complete Linux evaluation tests, real PostgreSQL center/restart receipts, isolated Redis and model wrapper/race regressions pass. #399 changes only asynchronous frontend request generations and mutation admission; API authorization and evaluator algorithms are unchanged. This shared-path revalidation adds no reviewed upstream commit.",
       "risk": "Metric fixes and fixture tests are not real business quality evidence. JSONL dataset persistence is merged, but evaluation task/per-question persistence, center UI, multimode execution, hard model budgets, real business A/B, deployment and production acceptance remain incomplete.",
       "validation": "MERGED_CI_PASS;TEST_SERVER_METRIC_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
       "validation_evidence": [
@@ -794,11 +819,16 @@
         "evidence/pr-356-acceptance.json",
         "evidence/pr-375-acceptance.json",
         "evidence/pr-381-acceptance.json",
-        "evidence/pr-383-acceptance.json"
+        "evidence/pr-383-acceptance.json",
+        "evidence/pr-398-acceptance.json",
+        "evidence/pr-399-acceptance.json"
       ],
       "local_pr": 331,
       "local_merge_sha": "d4035e25687a4ae08af909ca60b88892935378ff",
-      "revalidation_evidence_document": "61-model-chain-semantic-registration.md"
+      "revalidation_evidence_document": "77-accepted-wiki-evaluation-checkpoint.md",
+      "revalidation_changed_paths": [
+        "internal/application/service/evaluation.go"
+      ]
     },
     "52e4cf8f8e0741d34ba82f1a2e61e9c6364248ae": {
       "decision": "ALREADY_PRESENT",
@@ -1441,11 +1471,11 @@
     },
     "79298a35838719cdc332e039ff2f31c5d722fa09": {
       "decision": "BETTER_LOCAL",
-      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+      "reviewed_local_sha": "7e2a919d182b80bab2805cf5d063b714104eba27",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "upstream_pr": 5385,
       "local_blobs": {
-        "internal/application/service/evaluation.go": "55b0e851f861b4086b5266778d1142d2474d99ad",
+        "internal/application/service/evaluation.go": "4fdbd7d34a8576daf59d76500e30cc03d59833a0",
         "internal/application/service/knowledge_create.go": "1b5e11e4ef528ea96bae3b11789d07328ed89420",
         "internal/application/service/knowledge_process.go": "da34cd8f4dca7d2596bbdaaca0f9cbdc6f9ba69a",
         "internal/application/service/evaluation_concurrency_test.go": "3de42c71a52d5fcde6469a03fb887e34b2ab084e",
@@ -1460,7 +1490,7 @@
       ],
       "evidence_document": "35-evaluation-and-merged-review.md",
       "difference": "Merged #360 returns synchronous passage processing/failed-state errors with failed audit outcome and partial knowledge identity. EvalDataset cleanup is registered before dataset loading, has a detached-but-authorized 10s deadline after cancellation, validates referenced-document ownership and rejects nil knowledge. Existing two-worker/snapshot/empty-set behavior remains; pre-EvalDataset startup resource leaks are separate. Subsequent #365 completed pre-run temporary-resource cleanup; #375 added strict immutable JSONL versions and #381 restored background-model governance. Subsequent merged #383 now persists runs, per-step receipts and item results with explicit unknown-outcome review; evaluation-mode completeness and exact cost budgets remain separate gaps.",
-      "dependency_review": "Read original three-file patch, complete final two regressions, local Evaluation always-created isolated KB path, deleteReferencedKnowledge source/tenant validation, existing worker snapshots/cancel tests and full current candidate diff. Keep source KB configuration-only copy; no business-KB deletion or permission changes. Async processing status protocol remains unchanged. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete. Re-read merged #369 passage-compaction helper and pre-index validation: actual PID count drives allocation; QA IDs/text remain immutable and hook content matching is unchanged. Invalid corpus returns before indexing and still cleans the owned KB. Nine actual-helper cases and current-head Linux race/full CI passed; full distractor corpus and JSONL remain pending. Re-read the full 3d14cd4d..139f04e5 evaluation/dataset diff: strict JSONL admission before model/setup resources, complete versioned corpus including distractors, and the original background-governor mark. Metric equations, per-item clone/worker/error handling and authorized cleanup are unchanged. Native #375/#381 full CI, migration, Redis and race receipts apply. Revalidated shared changed paths at b8067ee6649c78c49021d9e464cfbb0f513656b5: internal/application/service/evaluation.go, internal/application/service/knowledge_create.go. Read actual 139f04e5..b8067ee6 diff: optional center run binding/store is added around the existing metric hook; shared scoring, sparse/no-answer handling and corpus order remain unchanged. Snapshots persist before publication and input/step receipts precede pipeline execution, cached receipts bypass model calls; legacy invocation remains separate. Bound corpus disables post-processing through original upload overrides; cancel context retained for owned runs. Dataset/mode eligibility and same-configuration A/B are added in separate center files. No claim that missing permission/citation correctness metrics or hard fees are implemented. Revalidated actual b8067ee6..d26a52a2 changed hunks: explicit TokenLimit now enforces complete title+heading+synthetic context through SplitText/strategy/parent-child before mapping child source offsets; zero-limit keeps prior defaults and protection ordering. Coalescing refuses synthetic prefixes in source spans; new row pieces retain identity/field context, escaped-pipe offsets and source coverage. Preserved parser rows are validated unchanged before model resolution or old-index deletion. processChunks reuses cancellation/source-replacement/persist-error terminal guards instead of acknowledging unrecorded failure. Preview keeps old detected-language size_tokens_approx and adds optional configured full-input diagnostics before preview truncation. Wiki UI only repairs labels/localization and requires existing review UUID with a double-click busy guard; endpoint/proof semantics and directory totals stay intact. Native source/row tests and exact-head #387/#389 CI pass; this is not model tokenizer verification, live business fidelity or deployment acceptance.",
+      "dependency_review": "Read original three-file patch, complete final two regressions, local Evaluation always-created isolated KB path, deleteReferencedKnowledge source/tenant validation, existing worker snapshots/cancel tests and full current candidate diff. Keep source KB configuration-only copy; no business-KB deletion or permission changes. Async processing status protocol remains unchanged. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete. Re-read merged #369 passage-compaction helper and pre-index validation: actual PID count drives allocation; QA IDs/text remain immutable and hook content matching is unchanged. Invalid corpus returns before indexing and still cleans the owned KB. Nine actual-helper cases and current-head Linux race/full CI passed; full distractor corpus and JSONL remain pending. Re-read the full 3d14cd4d..139f04e5 evaluation/dataset diff: strict JSONL admission before model/setup resources, complete versioned corpus including distractors, and the original background-governor mark. Metric equations, per-item clone/worker/error handling and authorized cleanup are unchanged. Native #375/#381 full CI, migration, Redis and race receipts apply. Revalidated shared changed paths at b8067ee6649c78c49021d9e464cfbb0f513656b5: internal/application/service/evaluation.go, internal/application/service/knowledge_create.go. Read actual 139f04e5..b8067ee6 diff: optional center run binding/store is added around the existing metric hook; shared scoring, sparse/no-answer handling and corpus order remain unchanged. Snapshots persist before publication and input/step receipts precede pipeline execution, cached receipts bypass model calls; legacy invocation remains separate. Bound corpus disables post-processing through original upload overrides; cancel context retained for owned runs. Dataset/mode eligibility and same-configuration A/B are added in separate center files. No claim that missing permission/citation correctness metrics or hard fees are implemented. Revalidated actual b8067ee6..d26a52a2 changed hunks: explicit TokenLimit now enforces complete title+heading+synthetic context through SplitText/strategy/parent-child before mapping child source offsets; zero-limit keeps prior defaults and protection ordering. Coalescing refuses synthetic prefixes in source spans; new row pieces retain identity/field context, escaped-pipe offsets and source coverage. Preserved parser rows are validated unchanged before model resolution or old-index deletion. processChunks reuses cancellation/source-replacement/persist-error terminal guards instead of acknowledging unrecorded failure. Preview keeps old detected-language size_tokens_approx and adds optional configured full-input diagnostics before preview truncation. Wiki UI only repairs labels/localization and requires existing review UUID with a double-click busy guard; endpoint/proof semantics and directory totals stay intact. Native source/row tests and exact-head #387/#389 CI pass; this is not model tokenizer verification, live business fidelity or deployment acceptance. Re-read exact 27c0ab37..7e2a919d evaluation.go delta: one limiter import and a binding-scoped WithRequiredAdmission call before corpus indexing/QA. Legacy evaluator context, worker count, corpus/metric input, cancellation, memory snapshots, persistent invocation receipts and no-unknown-replay fences are unchanged. #398 complete Linux evaluation tests, real PostgreSQL center/restart receipts, isolated Redis and model wrapper/race regressions pass. #399 changes only asynchronous frontend request generations and mutation admission; API authorization and evaluator algorithms are unchanged. This shared-path revalidation adds no reviewed upstream commit.",
       "risk": "Metric fixes and fixture tests are not real business quality evidence. JSONL dataset persistence is merged, but evaluation task/per-question persistence, center UI, multimode execution, hard model budgets, real business A/B, deployment and production acceptance remain incomplete.",
       "validation": "MERGED_ALL_APPLICABLE_CI_PASS;SOURCE_PERMISSIONS_RECOVERY_RACE_PASS;LIVE_BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
       "validation_evidence": [
@@ -1469,14 +1499,15 @@
         "evidence/pr-381-acceptance.json",
         "evidence/pr-383-acceptance.json",
         "evidence/pr-387-acceptance.json",
-        "evidence/pr-389-acceptance.json"
+        "evidence/pr-389-acceptance.json",
+        "evidence/pr-398-acceptance.json",
+        "evidence/pr-399-acceptance.json"
       ],
       "local_pr": 360,
       "local_merge_sha": "b6b87d0fb987ebb42cfcfecdb384fc263e6f0228",
-      "revalidation_evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "revalidation_evidence_document": "77-accepted-wiki-evaluation-checkpoint.md",
       "revalidation_changed_paths": [
-        "internal/application/service/knowledge_create.go",
-        "internal/application/service/knowledge_process.go"
+        "internal/application/service/evaluation.go"
       ]
     },
     "961c9304e40eeaefa5b5ed23be70298088ec09bc": {
@@ -1525,11 +1556,11 @@
     },
     "59e33a71f1f896e0204da46ad594eb2ba1d2f68e": {
       "decision": "ADAPT",
-      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+      "reviewed_local_sha": "7e2a919d182b80bab2805cf5d063b714104eba27",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "upstream_pr": 4788,
       "local_blobs": {
-        "frontend/src/views/knowledge/wiki/WikiBrowser.vue": "64f5d5e5af0072aa8c06cf6c9bd5c5dfb58e3065",
+        "frontend/src/views/knowledge/wiki/WikiBrowser.vue": "a3b79f9748a21c5bf4030686042e58510dc58fc6",
         "frontend/src/api/wiki/index.ts": "861c8c1ff82773958e6cbef322ca273b6359d6ea",
         "internal/application/service/wiki_page.go": "15641fd063a7d094006f8e595b0d6ab5f472abc0",
         "internal/application/repository/wiki_page.go": "bb275689f1200bce8412a14231f3744b97a3654b",
@@ -1545,7 +1576,7 @@
       ],
       "evidence_document": "40-current-main-wiki-and-evaluation-review.md",
       "difference": "Merged #368 uses whole-library pages_by_type for built-in tab totals while retaining directory-scoped hasMore, zero-page folders, local pages field and multi-level directory persistence. Actual production component regressions, type-check, serial build and all applicable frontend/browser/image/backend CI passed.",
-      "dependency_review": "Read original full patch, final component grouping and all three final tests; checked local GetStats, repository CountByType, archived/cross-KB exclusion test, API stats and pagination calculations. No migration or new dependency. Re-reviewed the exact changed hunks through main 660219f3: the only shared Wiki deltas are #370 guarded UpdatePage, deliberate retract/exact-edit shrink grants and non-inheritable context keys. OCR, backlink set-difference, nested totals, conflict retry and degenerate-rewrite paths are otherwise unchanged. Revalidated shared changed paths at b8067ee6649c78c49021d9e464cfbb0f513656b5: frontend/src/views/knowledge/wiki/WikiBrowser.vue, frontend/src/api/wiki/index.ts, internal/application/service/wiki_page.go, internal/application/repository/wiki_page.go, internal/application/repository/wiki_page_test.go. Read actual 139f04e5..b8067ee6 diff: strict_cells is opt-in, while empty/row_identity retains previous behavior. Guarded writes still wrap source proof, row-lock/CAS, snapshot retirement and recovery; body=false is only metadata/link updates. Strict reduction exits before postprocess or settlement, retains operations/results and uses existing physical-call receipt. Exact table edit grant narrows the old shrink bypass. Existing backlink set-difference, conflict retry, claim framework and degenerate rewrite logic are not replaced. UI adds only the policy/review controls and keeps prior upload/directory/history behavior; damaged new labels are a known follow-up UI fix, not a business PASS. Revalidated actual b8067ee6..d26a52a2 changed hunks: explicit TokenLimit now enforces complete title+heading+synthetic context through SplitText/strategy/parent-child before mapping child source offsets; zero-limit keeps prior defaults and protection ordering. Coalescing refuses synthetic prefixes in source spans; new row pieces retain identity/field context, escaped-pipe offsets and source coverage. Preserved parser rows are validated unchanged before model resolution or old-index deletion. processChunks reuses cancellation/source-replacement/persist-error terminal guards instead of acknowledging unrecorded failure. Preview keeps old detected-language size_tokens_approx and adds optional configured full-input diagnostics before preview truncation. Wiki UI only repairs labels/localization and requires existing review UUID with a double-click busy guard; endpoint/proof semantics and directory totals stay intact. Native source/row tests and exact-head #387/#389 CI pass; this is not model tokenizer verification, live business fidelity or deployment acceptance.",
+      "dependency_review": "Read original full patch, final component grouping and all three final tests; checked local GetStats, repository CountByType, archived/cross-KB exclusion test, API stats and pagination calculations. No migration or new dependency. Re-reviewed the exact changed hunks through main 660219f3: the only shared Wiki deltas are #370 guarded UpdatePage, deliberate retract/exact-edit shrink grants and non-inheritable context keys. OCR, backlink set-difference, nested totals, conflict retry and degenerate-rewrite paths are otherwise unchanged. Revalidated shared changed paths at b8067ee6649c78c49021d9e464cfbb0f513656b5: frontend/src/views/knowledge/wiki/WikiBrowser.vue, frontend/src/api/wiki/index.ts, internal/application/service/wiki_page.go, internal/application/repository/wiki_page.go, internal/application/repository/wiki_page_test.go. Read actual 139f04e5..b8067ee6 diff: strict_cells is opt-in, while empty/row_identity retains previous behavior. Guarded writes still wrap source proof, row-lock/CAS, snapshot retirement and recovery; body=false is only metadata/link updates. Strict reduction exits before postprocess or settlement, retains operations/results and uses existing physical-call receipt. Exact table edit grant narrows the old shrink bypass. Existing backlink set-difference, conflict retry, claim framework and degenerate rewrite logic are not replaced. UI adds only the policy/review controls and keeps prior upload/directory/history behavior; damaged new labels are a known follow-up UI fix, not a business PASS. Revalidated actual b8067ee6..d26a52a2 changed hunks: explicit TokenLimit now enforces complete title+heading+synthetic context through SplitText/strategy/parent-child before mapping child source offsets; zero-limit keeps prior defaults and protection ordering. Coalescing refuses synthetic prefixes in source spans; new row pieces retain identity/field context, escaped-pipe offsets and source coverage. Preserved parser rows are validated unchanged before model resolution or old-index deletion. processChunks reuses cancellation/source-replacement/persist-error terminal guards instead of acknowledging unrecorded failure. Preview keeps old detected-language size_tokens_approx and adds optional configured full-input diagnostics before preview truncation. Wiki UI only repairs labels/localization and requires existing review UUID with a double-click busy guard; endpoint/proof semantics and directory totals stay intact. Native source/row tests and exact-head #387/#389 CI pass; this is not model tokenizer verification, live business fidelity or deployment acceptance. Re-read actual #397 WikiBrowser.vue diff: only the canEdit task button, scoped DocumentProgress drawer and imports/state are added. Existing whole-library type totals, folder counts, hasMore, empty directories, pagination, history and protected edits remain unchanged; no page API or source grant is broadened. Final #397 component, type, full frontend/browser and native authorization checks pass. This is a shared component revalidation, not another queue completion.",
       "risk": "No deployed test-host webpage or production acceptance; initial CRLF fixture and local Less timeout failures retained. No migration or reindex.",
       "validation": "MERGED_ALL_APPLICABLE_CI_PASS;COMPONENT_DIRECTORY_TYPES_BUILD_PASS;LIVE_WEB_NOT_RUN;PRODUCTION_NOT_RUN",
       "local_pr": 368,
@@ -1556,13 +1587,13 @@
         "evidence/pr-373-acceptance.json",
         "evidence/pr-384-acceptance.json",
         "evidence/pr-387-acceptance.json",
-        "evidence/pr-389-acceptance.json"
+        "evidence/pr-389-acceptance.json",
+        "evidence/pr-397-acceptance.json"
       ],
       "recheck_document": "50-model-and-parser-source-review.md",
-      "revalidation_evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "revalidation_evidence_document": "77-accepted-wiki-evaluation-checkpoint.md",
       "revalidation_changed_paths": [
-        "frontend/src/views/knowledge/wiki/WikiBrowser.vue",
-        "frontend/src/api/wiki/index.ts"
+        "frontend/src/views/knowledge/wiki/WikiBrowser.vue"
       ]
     },
     "abc365f919191317020d395e9af19e4129357ff3": {
@@ -1924,21 +1955,23 @@
       "upstream_prs": [
         4732
       ],
-      "reviewed_local_sha": "b8067ee6649c78c49021d9e464cfbb0f513656b5",
+      "reviewed_local_sha": "7e2a919d182b80bab2805cf5d063b714104eba27",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "local_blobs": {
-        "internal/application/service/document_progress.go": "208b8eaf86bdec7f0eea9fb40e604bca19e9ba6d",
+        "internal/application/service/document_progress.go": "5417255dc906c9ee42a577fa45015947c91230ab",
         "internal/application/service/document_progress_start.go": "5bf849e69bd1f3ccb78bf5be8b8585dc6b399e83",
         "internal/application/service/document_progress_test.go": "f6d8d3269e0c0820ca8952e321e55dfa5bc02c56",
         "internal/application/service/wiki_ingest.go": "9adc170dfd62586ef1c84209322118a8556b4b63",
         "internal/application/service/wiki_ingest_batch.go": "62474374f936c1c234e4cce40a947a7df127fa6b",
         "internal/application/repository/task_queue.go": "d962f98e68407fe73d480c580eb907aa6c9484f5",
-        "internal/handler/system_document_progress.go": "469050178f4192e38aecebd474d391ca5d355b4c",
+        "internal/handler/system_document_progress.go": "6d5feda65def2ff6e96a4c216a59106c31b72e0d",
         "internal/router/routes_auth_tenant.go": "6dd43a59cc63fb7be965378c0308772bd48209cf",
         "internal/router/sync_task.go": "8b8efbfaf05692f96be4ce7bb419e3e3082a10c7",
-        "frontend/src/api/system/documentProgress.ts": "cd4aa418ed5e2e9531a833fbe4713c512e387991",
-        "frontend/src/views/system/DocumentProgress.vue": "c212c8f62d74ba30f45a65d630ccda096bf04dd2",
-        "frontend/src/views/system/DocumentProgress.test.ts": "82867711981f812f80e4b71a55fb5f6a7877561e"
+        "frontend/src/api/system/documentProgress.ts": "820bfcce616f099ec2a1cd084bbbe5559fe3e2d3",
+        "frontend/src/views/system/DocumentProgress.vue": "61d311440fa1299744bbd60d2995169241bd24bc",
+        "frontend/src/views/system/DocumentProgress.test.ts": "3a9b5a54ae9ae1b021e064d58487617dcc24f1da",
+        "internal/application/service/document_progress_kb_test.go": "9ebca81241f74dc60a45a354ce880dd4f08e6190",
+        "internal/router/wiki_document_progress_test.go": "69e9ed55905189c65b4d67ae28e992c1935677f0"
       },
       "upstream_final_blobs": {
         "docs/docs.go": "893b2bad14f1c7d79a44cf6096eea9f429a687e5",
@@ -2011,17 +2044,26 @@
         "website-docs/04-api/02-api-system.md"
       ],
       "evidence_document": "56-post-merge-source-reconciliation.md",
-      "difference": "Local #371/#373/#374 reuse native stable Lite IDs, ClaimKnowledge/transactions and claim ownership. Final v0.9.1 progress query, bounded starts, stages/history, final UI, filters and five native locales are adapted. Failures expose categories, never raw payloads. Generated Swagger document paths still need reconciliation; KB-admin scoped management, terminal failed-task retry and complete pause/resume/cancel remain incomplete.",
-      "dependency_review": "Read original and final service/start/handler/frontend/tests and their successor diffs, and the reused queue/interface/DI/router implementation. Final upstream depends on #4707 IsWikiAutoGenerateEnabled absent locally; local SQL projects the same auto_generate gate within the repeatable-read snapshot instead of adding incomplete manual-mode config or discarding pending tasks. Native ownership, proven sources, retained Wiki history and physical call protections are preserved. No migration or index rebuild. Revalidated shared changed paths at b8067ee6649c78c49021d9e464cfbb0f513656b5: internal/application/service/wiki_ingest.go, internal/application/service/wiki_ingest_batch.go. Read actual 139f04e5..b8067ee6 diff: strict_cells is opt-in, while empty/row_identity retains previous behavior. Guarded writes still wrap source proof, row-lock/CAS, snapshot retirement and recovery; body=false is only metadata/link updates. Strict reduction exits before postprocess or settlement, retains operations/results and uses existing physical-call receipt. Exact table edit grant narrows the old shrink bypass. Existing backlink set-difference, conflict retry, claim framework and degenerate rewrite logic are not replaced. UI adds only the policy/review controls and keeps prior upload/directory/history behavior; damaged new labels are a known follow-up UI fix, not a business PASS.",
-      "risk": "Platform system administrators only; selected starts need an existing durable pending key. Accepted is not completed. Full enterprise task administration, manual Wiki, global budgets, live web/MCP acceptance and deployment are not complete.",
-      "validation": "MERGED_HEAD_APPLICABLE_CI_PASS;REAL_POSTGRES_RACE_PROOF_PHYSICAL_CALLS_PASS;FRONTEND_8_PASS_TYPECHECK_PASS;BUSINESS_NOT_RUN;DEPLOYMENT_NOT_RUN;PRODUCTION_NOT_RUN",
+      "difference": "Merged #371/#373/#374 retain stable Lite IDs, ClaimKnowledge, queue transactions and ownership. #397 now adds per-KB creator/tenant-admin scoped list/detail/bounded starts and an auto-refresh Wiki drawer by reusing DocumentProgressService and the existing UI. Scoped detail fences KB before reading failure history; native API-key authorizer and KBWrite scope apply. Runtime management ownership stays enforced independently of content-RBAC rollout. Terminal tasks without pending work, arbitrary manager assignment and per-document pause/resume/cancel remain incomplete; generated Swagger reconciliation remains separate.",
+      "dependency_review": "Read original and final service/start/handler/frontend/tests and their successor diffs, and the reused queue/interface/DI/router implementation. Final upstream depends on #4707 IsWikiAutoGenerateEnabled absent locally; local SQL projects the same auto_generate gate within the repeatable-read snapshot instead of adding incomplete manual-mode config or discarding pending tasks. Native ownership, proven sources, retained Wiki history and physical call protections are preserved. No migration or index rebuild. Revalidated shared changed paths at b8067ee6649c78c49021d9e464cfbb0f513656b5: internal/application/service/wiki_ingest.go, internal/application/service/wiki_ingest_batch.go. Read actual 139f04e5..b8067ee6 diff: strict_cells is opt-in, while empty/row_identity retains previous behavior. Guarded writes still wrap source proof, row-lock/CAS, snapshot retirement and recovery; body=false is only metadata/link updates. Strict reduction exits before postprocess or settlement, retains operations/results and uses existing physical-call receipt. Exact table edit grant narrows the old shrink bypass. Existing backlink set-difference, conflict retry, claim framework and degenerate rewrite logic are not replaced. UI adds only the policy/review controls and keeps prior upload/directory/history behavior; damaged new labels are a known follow-up UI fix, not a business PASS. Re-read #397 service, handler, API, component and router diffs plus scoped SQLite/PostgreSQL fixtures and actual API-key/rollout tests. One repeatable-read detail query gets a KB filter before history. Existing bounded StartWiki and ClaimKnowledge dispatch are reused. The guard copies configuration to enforce ownership without modifying content rollout or granting platform administration. UI clears stale KB state and ignores superseded/unmounted requests, polls only an open scoped console and preserves platform API signatures. No migration, reset, result deletion or model-call replay. Corrected CI only adds handler comments and moves Chromium installation before the bounded folder fixture, retaining its timeout and assertions. Final head has 19 SUCCESS and 3 SKIPPED checks.",
+      "risk": "KB creator and tenant-admin management is merged, not arbitrary delegated role assignment. Starts require existing durable pending work and accepted does not mean completed. Full terminal restoration, per-document lifecycle, hard financial budgets and live manager web/MCP/deployment remain incomplete. No historical failure or Wiki body is discarded.",
+      "validation": "MERGED_FINAL_HEAD_19_SUCCESS_3_SKIP;ISOLATED_POSTGRES_SQLITE_SCOPED_HISTORY_RACE_PASS;REAL_APIKEY_AND_RBAC_ROLLOUT_GUARDS_PASS;COMPONENT_TYPES_BUILD_BROWSER_CI_PASS;LIVE_BUSINESS_NOT_RUN;DEPLOYMENT_NOT_RUN",
       "validation_evidence": [
         "evidence/pr-374-acceptance.json",
-        "evidence/pr-384-acceptance.json"
+        "evidence/pr-384-acceptance.json",
+        "evidence/pr-397-acceptance.json",
+        "evidence/kb-wiki-task-console-local.json"
       ],
-      "local_pr": 374,
-      "local_merge_sha": "ae7e81a67cab579b319d2c6e983e14d2d0defcf1",
-      "revalidation_evidence_document": "61-model-chain-semantic-registration.md"
+      "local_pr": 397,
+      "local_merge_sha": "ae1663f358a8e2e4527dba58805ac1f4f92175a3",
+      "revalidation_evidence_document": "77-accepted-wiki-evaluation-checkpoint.md",
+      "revalidation_changed_paths": [
+        "internal/application/service/document_progress.go",
+        "internal/handler/system_document_progress.go",
+        "frontend/src/api/system/documentProgress.ts",
+        "frontend/src/views/system/DocumentProgress.vue",
+        "frontend/src/views/system/DocumentProgress.test.ts"
+      ]
     },
     "1bc28444f4a75baffa76aea84824b90fa78d9e41": {
       "decision": "ALREADY_PRESENT",
@@ -2176,11 +2218,12 @@
     },
     "aa58192f810496223745848a4e814a1846020f28": {
       "decision": "ALREADY_PRESENT",
-      "reviewed_local_sha": "b8067ee6649c78c49021d9e464cfbb0f513656b5",
+      "reviewed_local_sha": "7e2a919d182b80bab2805cf5d063b714104eba27",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "local_blobs": {
-        "internal/models/limiter/limiter.go": "b5ccdd3a31bbc57b499cf55ff36722933addf2e6",
-        "internal/models/limiter/heartbeat_test.go": "1d79b5b2e5d728e4e9218b627f1ecd5e47b3b806"
+        "internal/models/limiter/limiter.go": "df7c284cc99e4defb03747939456ff706efc49e8",
+        "internal/models/limiter/heartbeat_test.go": "1d79b5b2e5d728e4e9218b627f1ecd5e47b3b806",
+        "internal/models/limiter/required_admission.go": "dfe13766f4006a72fb6cc23abae0157a044e7092"
       },
       "upstream_final_blobs": {
         "internal/models/limiter/heartbeat_test.go": "1d79b5b2e5d728e4e9218b627f1ecd5e47b3b806",
@@ -2192,23 +2235,30 @@
       ],
       "evidence_document": "61-model-chain-semantic-registration.md",
       "difference": "Heartbeat uses ZAddXX so a released lease cannot be resurrected; preserves enterprise four-key FIFO Lua and waiting leases.",
-      "dependency_review": "Read final implementation and tests and full same-file successor chain to v0.9.1. Existing protocol factories, background context and runtime model parameters reused. No schema/config migration. Preserve authorization, physical invocation ownership and no unknown-result replay. Details in 62/63.",
-      "risk": "Redis fallback remains fail-open and cross-model Token/fee hard budgets remain incomplete. Idle provider ignoring cancellation may leave a drain goroutine. No test-host changes; business quality/cost A/B and deployment NOT_RUN.",
+      "dependency_review": "Read final implementation and tests and full same-file successor chain to v0.9.1. Existing protocol factories, background context and runtime model parameters reused. No schema/config migration. Preserve authorization, physical invocation ownership and no unknown-result replay. Details in 62/63. Re-read #398 checked-admission helper and physical Chat/stream, Embedding/pool, VLM and Rerank wrappers, plus Redis/local acquisition error/cancellation branches. Ordinary contexts retain fail-open, while durable evaluation contexts reject unavailable capacity before provider invocation. FIFO holder/waiter accounting, ZAddXX heartbeat, local limit retuning and stream drain/release behavior are unchanged. Model packages pass complete race-three local suites; real isolated Redis and Linux evaluation/PostgreSQL regression pass. No new retry, provider-unknown reset or second queue framework. This existing review revalidation adds no queue completion.",
+      "risk": "Required admission applies to durable evaluation-center contexts only; ordinary worker/interactive failure policy remains unchanged. Admission does not revoke already-sent calls after lease renewal loss, cap shared-account usage across independent model IDs, or implement hard physical-call/Token/money budgets. Business/cost A/B and deployment NOT_RUN.",
       "validation": "MERGED_CI_PASS;ISOLATED_REDIS_BASELINE_BEHAVIOR_FAIL_CANDIDATE_RACE_PASS;BUSINESS_NOT_RUN;DEPLOYMENT_NOT_RUN",
       "validation_evidence": [
-        "evidence/pr-385-acceptance.json"
+        "evidence/pr-385-acceptance.json",
+        "evidence/pr-398-acceptance.json",
+        "evidence/evaluation-required-admission-local.json"
       ],
       "local_pr": 385,
       "local_merge_sha": "b8067ee6649c78c49021d9e464cfbb0f513656b5",
-      "domain": "models"
+      "domain": "models",
+      "revalidation_changed_paths": [
+        "internal/models/limiter/limiter.go"
+      ],
+      "revalidation_evidence_document": "77-accepted-wiki-evaluation-checkpoint.md"
     },
     "dbacd57841d45fea55288bc2428bfeaa22a59629": {
       "decision": "ALREADY_PRESENT",
-      "reviewed_local_sha": "b8067ee6649c78c49021d9e464cfbb0f513656b5",
+      "reviewed_local_sha": "7e2a919d182b80bab2805cf5d063b714104eba27",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "local_blobs": {
-        "internal/models/chat/concurrency_wrapper.go": "f11a972c41316a3978263aec79b0adb9015bdf84",
-        "internal/models/chat/concurrency_wrapper_test.go": "651fa17c862bbb12164ca51e2a84928a8c424c94"
+        "internal/models/chat/concurrency_wrapper.go": "371653720438774f2cf0b77a9fb28c04fd86452b",
+        "internal/models/chat/concurrency_wrapper_test.go": "651fa17c862bbb12164ca51e2a84928a8c424c94",
+        "internal/models/limiter/required_admission.go": "dfe13766f4006a72fb6cc23abae0157a044e7092"
       },
       "upstream_final_blobs": {
         "internal/models/chat/concurrency_wrapper.go": "f11a972c41316a3978263aec79b0adb9015bdf84",
@@ -2220,24 +2270,31 @@
       ],
       "evidence_document": "61-model-chain-semantic-registration.md",
       "difference": "Idle receive and send both select cancellation, release before output close and drain late stream; no physical retry.",
-      "dependency_review": "Read final implementation and tests and full same-file successor chain to v0.9.1. Existing protocol factories, background context and runtime model parameters reused. No schema/config migration. Preserve authorization, physical invocation ownership and no unknown-result replay. Details in 62/63.",
-      "risk": "Redis fallback remains fail-open and cross-model Token/fee hard budgets remain incomplete. Idle provider ignoring cancellation may leave a drain goroutine. No test-host changes; business quality/cost A/B and deployment NOT_RUN.",
+      "dependency_review": "Read final implementation and tests and full same-file successor chain to v0.9.1. Existing protocol factories, background context and runtime model parameters reused. No schema/config migration. Preserve authorization, physical invocation ownership and no unknown-result replay. Details in 62/63. Re-read #398 checked-admission helper and physical Chat/stream, Embedding/pool, VLM and Rerank wrappers, plus Redis/local acquisition error/cancellation branches. Ordinary contexts retain fail-open, while durable evaluation contexts reject unavailable capacity before provider invocation. FIFO holder/waiter accounting, ZAddXX heartbeat, local limit retuning and stream drain/release behavior are unchanged. Model packages pass complete race-three local suites; real isolated Redis and Linux evaluation/PostgreSQL regression pass. No new retry, provider-unknown reset or second queue framework. This existing review revalidation adds no queue completion.",
+      "risk": "Required admission applies to durable evaluation-center contexts only; ordinary worker/interactive failure policy remains unchanged. Admission does not revoke already-sent calls after lease renewal loss, cap shared-account usage across independent model IDs, or implement hard physical-call/Token/money budgets. Business/cost A/B and deployment NOT_RUN.",
       "validation": "MERGED_CI_PASS;ISOLATED_REDIS_BASELINE_BEHAVIOR_FAIL_CANDIDATE_RACE_PASS;BUSINESS_NOT_RUN;DEPLOYMENT_NOT_RUN",
       "validation_evidence": [
-        "evidence/pr-385-acceptance.json"
+        "evidence/pr-385-acceptance.json",
+        "evidence/pr-398-acceptance.json",
+        "evidence/evaluation-required-admission-local.json"
       ],
       "local_pr": 385,
       "local_merge_sha": "b8067ee6649c78c49021d9e464cfbb0f513656b5",
-      "domain": "models"
+      "domain": "models",
+      "revalidation_changed_paths": [
+        "internal/models/chat/concurrency_wrapper.go"
+      ],
+      "revalidation_evidence_document": "77-accepted-wiki-evaluation-checkpoint.md"
     },
     "a07b171d45e812b0f9aa85a3fc2ac06211e19c6d": {
       "decision": "BETTER_LOCAL",
-      "reviewed_local_sha": "b8067ee6649c78c49021d9e464cfbb0f513656b5",
+      "reviewed_local_sha": "7e2a919d182b80bab2805cf5d063b714104eba27",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "local_blobs": {
-        "internal/models/limiter/governor.go": "e2cceb6ab49c8a6ec2c5d04ff7ccdbec706696a6",
+        "internal/models/limiter/governor.go": "a640ada7d86b392158b3b9a77e95518f84f3b1f5",
         "internal/models/limiter/local_limit_update_test.go": "17956d1aef87d33b46c065a43dc3152d21697a91",
-        "internal/models/limiter/local_fifo_update_test.go": "d229162f46803b4cb2d339f867c0cfbd81a9fcd4"
+        "internal/models/limiter/local_fifo_update_test.go": "d229162f46803b4cb2d339f867c0cfbd81a9fcd4",
+        "internal/models/limiter/required_admission.go": "dfe13766f4006a72fb6cc23abae0157a044e7092"
       },
       "upstream_final_blobs": {
         "internal/models/limiter/governor.go": "ec9aeb7be4cbd07bf774997ea53fb1c257adc83c",
@@ -2249,15 +2306,21 @@
       ],
       "evidence_document": "61-model-chain-semantic-registration.md",
       "difference": "Final upstream dynamic local semaphore greedily wakes waiters. Local adaptation preserves FIFO, handles cancellation/admission races, lowers limit without cancelling already paid holders, and admits original waiters first when raised.",
-      "dependency_review": "Read final implementation and tests and full same-file successor chain to v0.9.1. Existing protocol factories, background context and runtime model parameters reused. No schema/config migration. Preserve authorization, physical invocation ownership and no unknown-result replay. Details in 62/63.",
-      "risk": "Redis fallback remains fail-open and cross-model Token/fee hard budgets remain incomplete. Idle provider ignoring cancellation may leave a drain goroutine. No test-host changes; business quality/cost A/B and deployment NOT_RUN.",
+      "dependency_review": "Read final implementation and tests and full same-file successor chain to v0.9.1. Existing protocol factories, background context and runtime model parameters reused. No schema/config migration. Preserve authorization, physical invocation ownership and no unknown-result replay. Details in 62/63. Re-read #398 checked-admission helper and physical Chat/stream, Embedding/pool, VLM and Rerank wrappers, plus Redis/local acquisition error/cancellation branches. Ordinary contexts retain fail-open, while durable evaluation contexts reject unavailable capacity before provider invocation. FIFO holder/waiter accounting, ZAddXX heartbeat, local limit retuning and stream drain/release behavior are unchanged. Model packages pass complete race-three local suites; real isolated Redis and Linux evaluation/PostgreSQL regression pass. No new retry, provider-unknown reset or second queue framework. This existing review revalidation adds no queue completion.",
+      "risk": "Required admission applies to durable evaluation-center contexts only; ordinary worker/interactive failure policy remains unchanged. Admission does not revoke already-sent calls after lease renewal loss, cap shared-account usage across independent model IDs, or implement hard physical-call/Token/money budgets. Business/cost A/B and deployment NOT_RUN.",
       "validation": "MERGED_CI_PASS;ISOLATED_REDIS_BASELINE_BEHAVIOR_FAIL_CANDIDATE_RACE_PASS;BUSINESS_NOT_RUN;DEPLOYMENT_NOT_RUN",
       "validation_evidence": [
-        "evidence/pr-385-acceptance.json"
+        "evidence/pr-385-acceptance.json",
+        "evidence/pr-398-acceptance.json",
+        "evidence/evaluation-required-admission-local.json"
       ],
       "local_pr": 385,
       "local_merge_sha": "b8067ee6649c78c49021d9e464cfbb0f513656b5",
-      "domain": "models"
+      "domain": "models",
+      "revalidation_changed_paths": [
+        "internal/models/limiter/governor.go"
+      ],
+      "revalidation_evidence_document": "77-accepted-wiki-evaluation-checkpoint.md"
     },
     "b2cccea772c5587dd84908303d307bbcd1cd9165": {
       "decision": "ALREADY_PRESENT",
@@ -3926,6 +3989,38 @@
       "dependency_review": "Reuse existing shared SSE/StreamAssembler and tool dispatch validation. DSML three commits are one final behavior chain; no added tool protocols or database migrations. Do not import unrelated response-body caps or runtime-notice plumbing without separate review.",
       "risk": "Final DSML keeps additional prefix/held buffers without an overall stream capture cap; packet cap is insufficient. Random recovered call IDs are not restart idempotency. Do not convert arbitrary business examples into actions or retry unknown physical calls. Source-only review, new provider fixtures/live business NOT_RUN.",
       "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation_evidence": []
+    },
+    "7aa881cac7b7351475261f885e8b712f9a8d6197": {
+      "decision": "ADAPT",
+      "reviewed_local_sha": "95c7e5112360f9ef653c09059038d4da975dc0ea",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/application/service/knowledge_auto_tag.go": "570750cfcae84ea526d40eac967350dfd00bdd49",
+        "internal/application/service/knowledge_auto_tag_test.go": "2e662edc5e2ef8d460c422f8e8966bece0fe1b84",
+        "internal/application/service/knowledge_post_process.go": "0c664af7103abba2ffbdf6b5dc0058b7b5640c8e",
+        "internal/application/service/chunk.go": "03b127ac9040ae2ecbbc20a0a692230315acba0c",
+        "internal/application/service/document_read_access.go": "519876d91a51af17539e2d62ed5420dbf3673f67",
+        "internal/application/service/feishu_personal_published_chunks.go": "1e0140fb79a97bb2f0056bf7c0a16240ac485888",
+        "internal/application/repository/chunk.go": "19e793ad35d2e3b30b88f87a2767158ed42c284c",
+        "internal/application/access/kb_write.go": "5b35ebae0dc426df8cfb8e06b7cd078af4de328c",
+        "internal/types/interfaces/chunk.go": "6db7bf00093d68a4ec0c413f6e8856fefd987178",
+        "internal/types/task.go": "8a254631754daf12051e83a23235364398478b0e",
+        "internal/container/container.go": "1335d5d1b3cf9fe5eed39c9944eea7b631de8ba8"
+      },
+      "upstream_final_blobs": {
+        "internal/application/service/knowledge_auto_tag.go": "971abd5cdb875b748ae061b439502a59dd9381c9",
+        "internal/application/service/knowledge_auto_tag_test.go": "db084015a0e7d35354f35def335b77cf3f59962e"
+      },
+      "reviewed_upstream_paths": [
+        "internal/application/service/knowledge_auto_tag.go",
+        "internal/application/service/knowledge_auto_tag_test.go"
+      ],
+      "evidence_document": "76-auto-tag-ocr-source-review.md",
+      "difference": "Local auto-tag builder accepts OCR/caption text but its chunk-service/repository selection is text-only. Final upstream #4689 selects three types through the repository and inherits parent positions; that direct repository injection would bypass local document ACL and exact published-document service boundaries. Local typed ACL page and individual safe projection explicitly reject non-text. No runtime fix or wider grant is introduced by this source review.",
+      "dependency_review": "Read all two upstream changed paths, final v0.9.1 source and OCR classifier fixture; git successor history for both paths is empty. Read local postprocess enqueue, constructor/DI, model selection, skip/append/manual-tag tests, source usage context, KB task-write grant, ChunkService text/page methods, typed repository selection, authorized page/individual projections and exact published read context. No database migration. Required implementation is a narrowly source-authorized classifier input path with current revision/state/final grant retention and ephemeral ordering, rather than weakening text APIs or mutating stored source offsets.",
+      "risk": "OCR/caption input remains incomplete. Raw tenant/knowledge filters do not replace source permissions. A mixed-type page request currently fails closed under document ACL, so simply changing the existing request would regress ordinary tagging. Preserve manual tags, initial skip-if-tagged no-call behavior, source/model usage audit and existing task limits; no bulk reparse, reindex or unbudgeted historical classification.",
+      "validation": "SOURCE_AND_FINAL_TEST_REVIEW_ONLY;LOCAL_RUNTIME_NOT_RUN;CANDIDATE_NOT_IMPLEMENTED;CLOUD_NOT_RUN;BUSINESS_NOT_RUN;DEPLOYMENT_NOT_RUN",
       "validation_evidence": []
     }
   }

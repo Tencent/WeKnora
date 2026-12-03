@@ -1,5 +1,19 @@
 # 分专项执行路线
 
+## 2026-12-03: accepted Wiki/evaluation source 7e2a919d
+
+Functional source freeze `7e2a919d182b80bab2805cf5d063b714104eba27` includes merged #397/#398/#399/#400. Complete 1,242-row inventory regenerated; 12 existing source reviews actually revalidated, plus one new source-only #4689 ADAPT review. Pinned totals: 122 REVIEWED, 0 STALE, 1120 PENDING; original 853 queue: 119 reviewed / 734 remain.
+
+Continue full Wiki terminal retention/retry and per-document lifecycle, negative
+and Wiki/MCP evaluation modes, hard physical call/Token/financial accounting and
+grouped source reviews. Adapt OCR classifier input under existing document and
+published-source grants before widening eligible content; preserve source spans,
+manual tags and no-call skips. Stable accepted code is ready for the next
+appropriate verification stage, but the server has not met recorded resource
+admission. #394 still requires targeted real retrieval A/B and prompt-cost
+observation before deployment. Remaining 734 reviews and unrelated P1 items are
+not blanket blockers for otherwise validated releases.
+
 ## 2026-12-03: accepted 27c0ab37 and independently tracked candidates
 
 Accepted source `27c0ab378cc931e932f9ab27703d57dc625c6604`; #394/#395 merged with final-head CI PASS. Full inventory regenerated and three changed reviews actually revalidated: 121 REVIEWED, 0 STALE, 1121 PENDING at this freeze. Original queue: 118 reviewed, 735 remain. Later candidate source is excluded from this audit pin.

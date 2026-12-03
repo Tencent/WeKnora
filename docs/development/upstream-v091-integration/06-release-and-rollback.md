@@ -1,5 +1,19 @@
 # 发布与回滚
 
+## 2026-12-03: accepted Wiki/evaluation source 7e2a919d
+
+Functional source freeze `7e2a919d182b80bab2805cf5d063b714104eba27` includes merged #397/#398/#399/#400. Complete 1,242-row inventory regenerated; 12 existing source reviews actually revalidated, plus one new source-only #4689 ADAPT review. Pinned totals: 122 REVIEWED, 0 STALE, 1120 PENDING; original 853 queue: 119 reviewed / 734 remain.
+
+Pinned run 47046753250 completed APP and frontend jobs at this exact source.
+All three downloaded artifact manifests, actual APP binary/VCS, native input
+hashes and embedded frontend revision are verified PASS. Scope is the common
+native APP/Worker binary, frontend and regression executables; no complete
+matching DocReader/MCP container bundle is claimed. No test/production service
+switch or migration execution occurred. Latest resource observation still shows
+recovery/copy activity and high I/O wait; recovery completion/stability are not
+proven. Preserve data, backups and rollback images; no build/deploy load is added
+to the server. Independent Harness remains waived. See [77](77-accepted-wiki-evaluation-checkpoint.md).
+
 ## 2026-12-03: accepted 27c0ab37 and independently tracked candidates
 
 Accepted source `27c0ab378cc931e932f9ab27703d57dc625c6604`; #394/#395 merged with final-head CI PASS. Full inventory regenerated and three changed reviews actually revalidated: 121 REVIEWED, 0 STALE, 1121 PENDING at this freeze. Original queue: 118 reviewed, 735 remain. Later candidate source is excluded from this audit pin.
