@@ -123,6 +123,7 @@ func (e *evaluationMemoryStorage) update(
 	return nil
 }
 
+// EvaluationResult loads a tenant-scoped snapshot, including retained center runs after restart.
 func (e *EvaluationService) EvaluationResult(
 	ctx context.Context,
 	taskID string,
