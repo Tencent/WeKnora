@@ -3815,6 +3815,11 @@ const messages = {
       debug: {
         toggle: 'チャンク分割をプレビュー',
         toggleHint: '再アップロードせずに、サンプルテキストでチャンク分割を試せます',
+        documentTitle: 'Document title (included in input allowance)',
+        budgetBlocked: 'Required context or an indivisible value exceeds the allowance. Source retained; indexing is blocked. Increase the allowance or adjust the parser configuration.',
+        budgetApproximate: 'Character estimate only. The actual model tokenizer has not been verified.',
+        budgetDetails: 'Allowance: {allowance} characters; title overhead: {prefix}; estimate language: {language}; blocked chunks: {count}.',
+        fullInput: 'Full input: {count} characters',
         sampleLabel: 'サンプルテキスト',
         samplePlaceholder: 'Markdownまたはプレーンテキストの断片を貼り付けると、現在の設定でどう分割されるか確認できます…',
         presetLabel: 'サンプルを読み込む:',

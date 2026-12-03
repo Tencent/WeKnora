@@ -5,6 +5,7 @@ package chunker
 
 import (
 	"cmp"
+	"math"
 	"regexp"
 	"slices"
 	"strings"
@@ -59,8 +60,9 @@ type ImageRef struct {
 }
 
 // SplitterConfig configures the text splitter. Strategy and TokenLimit are
-// honored by the strategy entry point in strategy.go; the legacy SplitText
-// path uses only ChunkSize/Overlap/Separators.
+// honored by the strategy entry point in strategy.go. An explicit TokenLimit
+// is also applied by SplitText; impossible fidelity constraints are retained
+// and must be checked with CheckEmbeddingBudget before indexing.
 type SplitterConfig struct {
 	ChunkSize    int
 	ChunkOverlap int
@@ -72,7 +74,10 @@ type SplitterConfig struct {
 	// TokenLimit caps chunk size in approximate tokens. 0 = use ChunkSize chars.
 	TokenLimit int
 	// Languages hints multilingual heuristic patterns. Empty = auto-detect.
-	Languages []string
+	// EmbeddingPrefix is the exact external text prepended at indexing time.
+	// It consumes the budget but is not stored in Content or source offsets.
+	EmbeddingPrefix string
+	Languages       []string
 }
 
 // Default chunk sizing constants. Single source of truth for the entire
@@ -128,10 +133,16 @@ var protectedPatterns = []*regexp.Regexp{
 	// cannot swallow a paragraph (CommonMark forbids blank-line spans).
 	regexp.MustCompile(`!\[[^\]\n]{0,200}\]\([^)\n]{1,500}\)`),
 	regexp.MustCompile(`\[[^\]\n]{1,200}\]\([^)\n]{1,500}\)`),
-	regexp.MustCompile("(?m)[ ]*(?:\\|[^|\\n]*)+\\|[\\r\\n]+\\s*(?:\\|\\s*:?-{3,}:?\\s*)+\\|[\\r\\n]+"), // Table header+separator
-	regexp.MustCompile("(?m)[ ]*(?:\\|[^|\\n]*)+\\|[\\r\\n]+"),                                          // Table rows
-	regexp.MustCompile("(?s)```(?:\\w+)?[\\r\\n].*?```"),                                                // Fenced code blocks
-	regexp.MustCompile("`[^`\\r\\n]+`"),                                                                 // Markdown inline code
+	regexp.MustCompile(
+		"(?m)[ ]*(?:\\|[^|\\n]*)+\\|[\\r\\n]+\\s*(?:\\|\\s*:?-{3,}:?\\s*)+\\|[\\r\\n]+",
+	), // Table header+separator
+	regexp.MustCompile("(?m)[ ]*(?:\\|[^|\\n]*)+\\|[\\r\\n]+"), // Table rows
+	regexp.MustCompile(
+		"(?s)```(?:\\w+)?[\\r\\n].*?```",
+	), // Fenced code blocks
+	regexp.MustCompile(
+		"`[^`\\r\\n]+`",
+	), // Markdown inline code
 }
 
 type span struct {
@@ -297,10 +308,10 @@ func SplitText(text string, cfg SplitterConfig) []Chunk {
 	// Step 2: Split non-protected regions by separators, keep protected as atomic units.
 	// chunkSize is forwarded so splitBySeparators can recursively apply lower-priority
 	// separators to oversize pieces (Python-parity recursive split).
-	units := buildUnitsWithProtection(text, protected, separators, chunkSize)
+	units := buildUnitsWithProtection(text, protected, separators, chunkSize, cfg.TokenLimit > 0)
 
 	// Step 3: Merge units into chunks with overlap
-	return mergeUnits(units, chunkSize, chunkOverlap)
+	return enforceEmbeddingBudget(text, mergeUnits(units, chunkSize, chunkOverlap, cfg.TokenLimit > 0), cfg)
 }
 
 // buildUnitsWithProtection splits text into units, preserving protected spans as atomic.
@@ -310,9 +321,18 @@ func SplitText(text string, cfg SplitterConfig) []Chunk {
 // creating chunks that are too large for downstream processing (e.g., embedding APIs).
 // chunkSize is forwarded to splitBySeparators so recursive splitting can keep pieces
 // under the budget when one separator alone leaves a piece oversize.
-func buildUnitsWithProtection(text string, protected []span, separators []string, chunkSize int) []splitUnit {
-	const maxProtectedSize = 7500 // Maximum size for a protected unit (留余量给标题等)
+func buildUnitsWithProtection(
+	text string,
+	protected []span,
+	separators []string,
+	chunkSize int,
+	preserve ...bool,
+) []splitUnit {
+	maxProtectedSize := 7500 // Maximum size for a protected unit (留余量给标题等)
 
+	if len(preserve) > 0 && preserve[0] {
+		maxProtectedSize = math.MaxInt
+	}
 	var units []splitUnit
 	bytePos := 0
 	runePos := 0
@@ -399,12 +419,15 @@ func buildUnitsWithProtection(text string, protected []span, separators []string
 // Enforces an absolute maximum chunk size to prevent exceeding downstream limits (e.g., embedding APIs).
 // Active contextual headers (e.g., Markdown table headers) are prepended to new
 // chunks so that every chunk carries its own header context.
-func mergeUnits(units []splitUnit, chunkSize, chunkOverlap int) []Chunk {
+func mergeUnits(units []splitUnit, chunkSize, chunkOverlap int, preserve ...bool) []Chunk {
 	if len(units) == 0 {
 		return nil
 	}
 
-	const absoluteMaxSize = 7500
+	absoluteMaxSize := 7500
+	if len(preserve) > 0 && preserve[0] {
+		absoluteMaxSize = math.MaxInt
+	}
 
 	ht := newHeaderTracker()
 
