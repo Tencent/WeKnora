@@ -28,7 +28,10 @@ func TestQuestionModelSettingsHTTPPreservesScopeAndOmissions(t *testing.T) {
 		{"owner inherit", `,"questionGeneration":{"modelId":""}`, "", false, 200},
 		{"invalid type", `,"questionGeneration":{"modelId":"embedding"}`, "", false, 400},
 		{"inactive", `,"questionGeneration":{"modelId":"inactive"}`, "", false, 400},
-		{"shared unchanged", `,"questionGeneration":{"modelId":"previous","customInstructions":"updated"}`, "previous", true, 200},
+		{
+			"shared unchanged", `,"questionGeneration":{"modelId":"previous","customInstructions":"updated"}`,
+			"previous", true, 200,
+		},
 		{"shared rebind", `,"questionGeneration":{"modelId":"questions"}`, "", true, 403},
 		{"shared inherit", `,"questionGeneration":{"modelId":""}`, "", true, 403},
 	} {
