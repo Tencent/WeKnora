@@ -1,5 +1,16 @@
 # Evaluation item analysis UI
 
+Accepted [#442](https://github.com/suoak/WeKnora/pull/442), final corrected head
+`91f6c55fc395c78e0c2b87d80affb5ac829553e2`, merged main
+`9639c936a8de91eb00c96abd5d59dda532d2ba36`:13CI SUCCESS/3 SKIP. Both actual
+push/pull frontend jobs run1888 tests:1887PASS/1existing handoff SKIP, with
+type-check, production build and existing folder/Office/Portal/upload browser
+regression steps SUCCESS. All6 changed blobs in actual tested sources match
+head and accepted merge. [Cloud/source proof](evidence/evaluation-item-analysis-cloud.json),
+[exact-head CI](evidence/pr-442-acceptance.json). This is not real authorized
+evaluation-center browser/business or deployment/production acceptance; those
+remain NOT_RUN. Initial failures below are retained and are not called flakes.
+
 The existing evaluation center already supports dataset import/versioning,
 durable task history, controls, pagination and retained A/B reports. This
 candidate improves the existing item panel rather than building another

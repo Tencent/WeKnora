@@ -1,0 +1,44 @@
+{
+  "pull_request": 442,
+  "head": "91f6c55fc395c78e0c2b87d80affb5ac829553e2",
+  "accepted_main": "9639c936a8de91eb00c96abd5d59dda532d2ba36",
+  "applicable_ci": {
+    "success": 13,
+    "skip": 3
+  },
+  "frontend_push_and_pull_jobs": [
+    {
+      "job": 144609361852,
+      "tested_source": "5ba12e03687ff80b51a17579d4fbacc73ddf8d9d",
+      "changed_file_blobs_match_head_and_accepted_main": 6,
+      "tests": 1888,
+      "passes": 1887,
+      "failures": 0,
+      "skips": 1,
+      "known_skip": "human handoff expands, stays reachable on narrow screens, focuses the browser, and collapses after completion",
+      "typecheck": "SUCCESS",
+      "production_build": "SUCCESS",
+      "existing_browser_regression_steps": "SUCCESS",
+      "log_sha256": "8755c1657593b72c76ea2f8d5625b3232dd2a3085a6a7a8d203cae989bffd952"
+    },
+    {
+      "job": 144609316931,
+      "tested_source": "91f6c55fc395c78e0c2b87d80affb5ac829553e2",
+      "changed_file_blobs_match_head_and_accepted_main": 6,
+      "tests": 1888,
+      "passes": 1887,
+      "failures": 0,
+      "skips": 1,
+      "known_skip": "human handoff expands, stays reachable on narrow screens, focuses the browser, and collapses after completion",
+      "typecheck": "SUCCESS",
+      "production_build": "SUCCESS",
+      "existing_browser_regression_steps": "SUCCESS",
+      "log_sha256": "e8ea5880d6d8210a784401ec0cbd951acbad22cadf1b7f933464bc2830baf6d2"
+    }
+  ],
+  "initial_style_and_posix_failures_retained_in": "evaluation-item-analysis-local.json",
+  "test_deployment": "NOT_RUN",
+  "real_authorized_evaluation_browser_and_business": "NOT_RUN",
+  "production": "NOT_RUN",
+  "external_live_provider_calls": 0
+}
