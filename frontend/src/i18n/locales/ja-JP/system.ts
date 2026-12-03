@@ -151,7 +151,8 @@ export default {
         restore: 'リストア',
         delete: '削除',
         deleteConfirm: 'このバックアップファイルを削除しますか？元に戻せません。',
-        storage: '保存先'
+        storage: '保存先',
+        archive: 'MinIO へアーカイブ'
       },
       runs: {
         title: 'タスク履歴',
@@ -167,6 +168,23 @@ export default {
         restore: 'リストア',
         unknown: '不明',
         preRelease: 'リリース前の自動バックアップ'
+      },
+      preRelease: {
+        title: 'リリース前の自動バックアップ',
+        badge: 'リリースフローが実行',
+        trigger: 'トリガー',
+        triggerValue: '本番デプロイごと',
+        triggerHint: 'イメージ切り替えとコンテナ再作成の前に pg_dump を自動実行します。ダンプに失敗した場合、コンテナには触れずデプロイを中止します。',
+        storage: '保存先',
+        storageHintLocal: '上記の保存先設定に従います。現在はローカルのため、ダンプはホストの release-agent backup_dir に残ります。',
+        storageHintMinio: '上記の保存先設定に従います。ダンプは作成直後に MinIO へアーカイブされ、成功するとホスト側のコピーは削除されます。アーカイブに失敗した場合はホスト側のコピーを保持したままデプロイを続行します。',
+        hostOnly: '最新のダンプはまだホスト上にあります（未アーカイブまたはアーカイブ失敗）。リストアにはローカルファイルを使用します。',
+        naming: 'ファイル名',
+        namingHint: 'リリース SHA とタイムスタンプを含むため、1 日に複数回デプロイしても上書きされません。',
+        retention: '保持期間',
+        retentionHint: '上記の「最大バックアップ数」設定を共有し、古いダンプから順に削除されます。',
+        latest: '最新のリリース前バックアップ',
+        latestEmpty: 'リリース前バックアップはまだありません。次回の本番デプロイ時に作成されます。'
       },
       status: {
         success: '成功',
@@ -193,6 +211,9 @@ export default {
         backupFailed: 'バックアップの開始に失敗しました',
         deleted: 'バックアップを削除しました',
         deleteFailed: 'バックアップの削除に失敗しました',
+        archived: 'MinIO へアーカイブしました',
+        archiveSkipped: '保存先がローカルのため、アーカイブする対象はありません',
+        archiveFailed: 'MinIO へのアーカイブに失敗しました',
         restoreStarted: 'リストアを開始しました。サービス復帰を待っています。',
         restoreDone: 'リストアが完了しました',
         restoreFailed: 'リストアに失敗しました',
