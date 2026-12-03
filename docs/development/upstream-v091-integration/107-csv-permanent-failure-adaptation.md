@@ -31,7 +31,8 @@ injection tests prove database-save failures remain visible.
 |---|---|
 | Candidate source / unchanged baseline contracts | DEVELOPED |
 | Local service vet / workflow YAML / whitespace | PASS |
-| Native baseline/candidate/required isolated PostgreSQL | NOT_RUN |
+| Initial native baseline/candidate/required isolated PostgreSQL | Actual six required failures before; seven root groups x3race=21PASS0skip after, including real SQLite/PostgreSQL |
+| Final expanded Office/fork/source contracts | PENDING |
 | Applicable cloud CI / merge | NOT_RUN |
 | Test deployment / real business parsing / production | NOT_RUN |
 
@@ -40,3 +41,9 @@ native behavior evidence must come from the mandatory Linux job. This does not
 claim exactly-once task delivery or alter all parser permanent-error categories.
 Generic errors keep their finite retry budget, and late durable-save failures
 may retry deterministic parsing. No historical or production task is dispatched.
+
+Initial cloud lint flagged an unused fake-repository context parameter; rename
+it `_` without changing assertions. The first native run included the existing
+failure-policy/source controls; the final job also explicitly requires all three
+real Office guards and six attachment fork-scope cases by their actual names.
+Final applicable CI remains pending; initial results do not represent that gate.

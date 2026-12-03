@@ -78,7 +78,7 @@ jobs:
         run: |
           set -euo pipefail
           go test -json -race -p 2 -count=3 -timeout=8m ./internal/application/service \
-            -run '^(TestCSVResourceFailure|TestCSVTerminalFailure|TestTemporaryDocumentCSV|TestKnowledgeParseFailure|TestKnowledgeOffice|TestTemporaryDocument.*Fork|TestTemporaryDocument.*Access)' \
+            -run '^(TestCSVResourceFailure|TestCSVTerminalFailure|TestTemporaryDocumentCSV|TestKnowledgeParseFailure|TestOffice|TestGetUsesOwningSessionScope|TestGetResolvesParentAttachment|TestGetHidesParentAttachment|TestOpenFileResolvesParentAttachment|TestResolveForPromptUsesParentAttachment|TestResolveForPromptHidesParentAttachment)' \
             > csv-terminal-evidence/candidate.jsonl 2> csv-terminal-evidence/candidate.stderr
           python3 - <<'PY'
           import json
@@ -90,7 +90,16 @@ jobs:
                        'TestTemporaryDocumentCSVTransientRetryAndFailureSave',
                        'TestCSVTerminalFailureNativeStores/sqlite',
                        'TestCSVTerminalFailureNativeStores/postgres',
-                       'TestKnowledgeParseFailurePersistsBoundedRetryAndRespectsCancellation']:
+                       'TestKnowledgeParseFailurePersistsBoundedRetryAndRespectsCancellation',
+                       'TestOfficeCreateRejectsBeforeStorageDatabaseAndQueue',
+                       'TestOfficeReplaceRejectsBeforeDequeueOrOldVersionMutation',
+                       'TestOfficePlaceholderStopsParserResultAndRetry',
+                       'TestGetUsesOwningSessionScopeWithoutMessageLookup',
+                       'TestGetResolvesParentAttachmentReferencedByForkedSession',
+                       'TestGetHidesParentAttachmentNotOnForkedHistory',
+                       'TestOpenFileResolvesParentAttachmentReferencedByForkedSession',
+                       'TestResolveForPromptUsesParentAttachmentReferencedByFork',
+                       'TestResolveForPromptHidesParentAttachmentNotOnForkedHistory']:
               assert sum(e.get('Action')=='pass' and e.get('Test')==name for e in events)==3,name
           PY
           git rev-parse HEAD > csv-terminal-evidence/source.txt

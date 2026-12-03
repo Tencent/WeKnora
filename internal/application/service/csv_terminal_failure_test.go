@@ -65,7 +65,7 @@ func (r *csvTerminalTemporaryRepo) MarkProcessing(context.Context, uint64, strin
 	return nil
 }
 
-func (r *csvTerminalTemporaryRepo) MarkFailed(ctx context.Context, tenant uint64, id, message string) error {
+func (r *csvTerminalTemporaryRepo) MarkFailed(_ context.Context, tenant uint64, id, message string) error {
 	if tenant != r.document.TenantID || id != r.document.ID {
 		return errors.New("wrong attachment ownership")
 	}
