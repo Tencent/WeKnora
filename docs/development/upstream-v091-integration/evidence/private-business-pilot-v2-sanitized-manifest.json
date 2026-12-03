@@ -1,0 +1,20 @@
+{
+  "version": 2,
+  "status": "FROZEN_SOURCE_DERIVED_PILOT; A/B NOT_RUN; OWNER_REVIEW_PENDING",
+  "parent_dataset_sha256": "d3e73a0993337f99362e762275f5de0ee3df5dbd7ff3794ad5a7e3df63708726",
+  "sha256": "083f8d92831f426a046a67de05d4ea1652c2a936e3f0bb3e293346119e92c68f",
+  "case_count": 13,
+  "answerable": 12,
+  "explicit_unknown": 1,
+  "permission_denial_cases": 0,
+  "questions_and_expected_answers_changed": false,
+  "all_quotes_checked_against_frozen_window": true,
+  "full_300_business_evaluation_complete": false,
+  "complete_original_corpus": false,
+  "current_authorization_revalidation": "NOT_RUN",
+  "business_owner_review": "NOT_RUN",
+  "business_AB": "NOT_RUN",
+  "model_calls": 0,
+  "remote_calls": 0,
+  "application_jsonl_import": "NOT_RUN; private pilot schema, not an application-import acceptance"
+}

@@ -12,11 +12,13 @@ export interface EvaluationConfig {
 }
 export interface EvaluationRun {
   id: string; state: string; control: string; total: number; finished: number; error_code?: string
+  revision?: number
   config: EvaluationConfig; created_at: string; pipeline_steps_started: number; pipeline_step_budget: number
   detail?: { metric?: { retrieval_metrics: Record<string,number>; generation_metrics: Record<string,number> } }
 }
 export interface EvaluationItem {
   index: number; state: string; error_code?: string; latency_ms: number
+  run_id?: string; invocation_id?: string
   input: unknown; outcome: unknown
 }
 const root='/api/v1/evaluation'

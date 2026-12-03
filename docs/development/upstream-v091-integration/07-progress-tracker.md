@@ -344,3 +344,9 @@ new load were introduced. The following checkpoints are historical snapshots.
 ## Wiki 跨目录页数候选
 
 适配上游 #4788，使用全库统计显示页签数量，保留根目录分页和零页空目录。本机三项生产组件基线实际 FAIL，修复后连同既有目录状态共 6 PASS，类型检查 PASS；构建因 EnvVarSettings.vue Less timed-out 为 FAIL，正串行复核，完整 CI、测试网页、合入和部署未完成。详见 [41](41-wiki-nested-page-totals.md)。当前不启动测试机运行时服务，不干预另一会话的 MySQL 恢复。
+
+## Evaluation A/B report candidate
+
+Independent read-only report export implemented; 28 local frontend tests PASS.
+Cloud CI PENDING; test deployment, real business acceptance and production NOT_RUN.
+See [scope, validation and remaining limits](88-evaluation-ab-report.md).

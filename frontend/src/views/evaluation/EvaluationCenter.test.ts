@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import * as vue from 'vue'
 import { parse, compileScript } from '@vue/compiler-sfc'
 import { fixture, flush } from '../../test-utils/vueFixture.ts'
+import { evaluationABReport } from '../../utils/evaluationReport.ts'
 
 function deferred<T>() {
   let resolve!: (value: T) => void
@@ -42,6 +43,7 @@ function mount(t: TestContext, api: Record<string, unknown> = {}, loadKB: () => 
       ...api,
     } },
     '@/api/knowledge-base': { listKnowledgeBases: loadKB },
+    '@/utils/evaluationReport': { evaluationABReport },
   })
   return { auth, downloads, ...f.mount(compiled.default) }
 }
@@ -227,5 +229,66 @@ test('evaluation old mutation completion cannot unlock a new workspace request',
   second.resolve({})
   await b
   assert.equal(stillBusy, true)
+  assert.equal(vm.busy, false)
+})
+
+function reportRun(id: string) {
+  return {
+    id, state: 'succeeded', revision: 1, total: 1, finished: 1,
+    config: { dataset_id: 'jsonl:fixed:version', model_config_hash: 'fixed-model', mode: 'hybrid',
+      top_k: 5, max_output_tokens: 256, search_errors_required: true, engine_revision: id },
+    detail: { metric: { retrieval_metrics: { recall: .5 } } },
+  }
+}
+function reportPage(id: string) {
+  return { data: reportRun(id), items: [-1, 0].map(index => ({
+    index, run_id: id, invocation_id: id + index, state: 'completed', latency_ms: 5,
+    input: { question: 'fixed' }, outcome: { search: [], answer: 'actual retained answer' },
+  })) }
+}
+
+test('evaluation A/B report downloads actual retained results without starting a run', async t => {
+  let starts = 0
+  const reads: string[] = []
+  const { vm, downloads } = mount(t, {
+    detail: async (id: string) => { reads.push(id); return reportPage(id) },
+    start: async () => { starts++; return {} },
+  })
+  await flush()
+  vm.runs = [reportRun('baseline'), reportRun('candidate')]
+  vm.baseline = 'baseline'; vm.candidate = 'candidate'
+  await vm.exportReport()
+  assert.deepEqual(reads, ['baseline', 'candidate'])
+  assert.deepEqual(downloads, ['knowhub-ab-baseline-candidat.json'])
+  assert.equal(starts, 0)
+  assert.equal(vm.busy, false)
+  assert.equal(vm.error, '')
+})
+
+test('evaluation A/B report cannot download or continue after ABA workspace switches', async t => {
+  const response = deferred<any>()
+  let reads = 0
+  const { vm, auth, downloads } = mount(t, { detail: () => { reads++; return response.promise } })
+  await flush()
+  vm.runs = [reportRun('baseline'), reportRun('candidate')]
+  vm.baseline = 'baseline'; vm.candidate = 'candidate'
+  const exporting = vm.exportReport()
+  auth.effectiveTenantId = 2; auth.effectiveTenantId = 1
+  await flush()
+  response.resolve(reportPage('baseline'))
+  await exporting
+  assert.equal(reads, 1)
+  assert.equal(downloads.length, 0)
+  assert.equal(vm.error, '')
+})
+
+test('evaluation A/B report rejects incomplete pages and reports failure without a file', async t => {
+  const { vm, downloads } = mount(t, { detail: async () => ({ data: reportRun('baseline'), items: [] }) })
+  await flush()
+  vm.runs = [reportRun('baseline'), reportRun('candidate')]
+  vm.baseline = 'baseline'; vm.candidate = 'candidate'
+  await vm.exportReport()
+  assert.equal(downloads.length, 0)
+  assert.match(vm.error, /不完整/)
   assert.equal(vm.busy, false)
 })
