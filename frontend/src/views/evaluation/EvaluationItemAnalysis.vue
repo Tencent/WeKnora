@@ -69,9 +69,9 @@ const groups=computed(()=>[
 </script>
 
 <style scoped>
-.item-analysis{margin:12px 0;padding:14px;border:1px solid var(--td-component-stroke);border-radius:8px}
-h3{font-size:14px;margin-top:16px}p,summary{font-size:13px;line-height:1.8}summary{cursor:pointer}
-table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:10px;text-align:left;vertical-align:top;border-bottom:1px solid var(--td-component-stroke);overflow-wrap:anywhere}
-pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:400px;overflow:auto;padding:10px;background:var(--td-bg-color-secondarycontainer);font-size:12px}
+.item-analysis{margin:12px 0;padding:14px;border:1px solid var(--td-component-stroke);border-radius:var(--app-radius-md)}
+h3{font-size:var(--app-text-base);margin-top:16px}p,summary{font-size:var(--app-text-md);line-height:1.8}summary{cursor:pointer}
+table{width:100%;border-collapse:collapse;font-size:var(--app-text-md)}th,td{padding:10px;text-align:left;vertical-align:top;border-bottom:1px solid var(--td-component-stroke);overflow-wrap:anywhere}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:400px;overflow:auto;padding:10px;background:var(--td-bg-color-secondarycontainer);font-size:var(--app-text-sm)}
 [role=alert]{color:var(--td-error-color)}
 </style>

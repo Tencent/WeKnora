@@ -29,13 +29,24 @@ Local focused tests:40PASS/0FAIL/0SKIP, including four actual compiled Vue
 render-to-HTML checks for exact order, numbers/identifiers, source versions,
 escaping, missing observations, malformed positions, failure details and
 corpus receipts. This is native component rendering, not real authenticated
-browser acceptance. Native type/build and applicable cloud CI statuses are
-recorded separately before merge.
+browser acceptance. Local vue-tsc and initial production bundle build passed;
+the bundle retained its size warnings and is not a release artifact.
+
+Initial cloud source `c382ec4645a86fab25fc5dc7d071cd284e1c0e29` failed the
+existing font-size style guard in both push/PR workflows:256 literals versus
+baseline253. This was a real introduced style defect, not a flaky test.
+Candidate replaces all new font sizes and radius with existing theme tokens;
+the guard and its baseline remain unchanged. Local complete suite then ran
+1888 tests:1887PASS/0FAIL/1 existing explicit human-handoff SKIP. A preceding
+Windows run had two missing-POSIX-shell failures (1885PASS/2FAIL/1SKIP);
+the corrected run uses existing Git Bash through supported test environment
+variables, without editing tests. Both failure evidence sets remain retained.
+Final-head cloud frontend/browser/type/build checks are still required.
 
 | Delivery layer | Status at candidate creation |
 | --- | --- |
-| Source/local tests | CANDIDATE;40 targeted tests PASS; vue-tsc type-check PASS; production bundle build running |
-| Cloud CI | NOT_RUN |
+| Source/local tests | CANDIDATE;40 targeted PASS; final style-adjusted full suite1887PASS/1 known SKIP; type-check and initial bundle PASS |
+| Cloud CI | Initial frontend style guard FAIL retained; corrected head PENDING |
 | Test environment deployment | NOT_RUN |
 | Real authorized administrator/browser use | NOT_RUN |
 | Production | NOT_RUN |
