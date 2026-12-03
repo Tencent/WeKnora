@@ -347,6 +347,6 @@ new load were introduced. The following checkpoints are historical snapshots.
 
 ## Evaluation A/B report candidate
 
-Independent read-only report export implemented; 28 local frontend tests PASS.
+Independent read-only report export implemented; 29 local frontend tests PASS, with a 16 MiB read budget.
 Cloud CI PENDING; test deployment, real business acceptance and production NOT_RUN.
 See [scope, validation and remaining limits](88-evaluation-ab-report.md).

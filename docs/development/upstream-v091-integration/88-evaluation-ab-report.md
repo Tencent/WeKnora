@@ -13,7 +13,8 @@ It does not compute or assert new answer/citation correctness or business qualit
 Exports require two distinct successful comparable runs with strict search and,
 where applicable, rerank contracts. Only existing authorized read APIs are used.
 At most 16 serial pages per run cover 300 questions plus the corpus receipt;
-the existing 20-row and offset-300 API limits remain unchanged. Missing,
+the existing 20-row and offset-300 API limits remain unchanged. Aggregate UTF-8
+page reads are capped at 16 MiB across both runs to bound browser memory. Missing,
 duplicate, cross-run, unresolved or changed receipts abort the export, as do
 changed immutable configuration, standard question/evidence or snapshot revision.
 
@@ -25,7 +26,7 @@ scope; nothing is uploaded to this public repository by the feature.
 
 ## Verification and delivery
 
-Local 28 native frontend utility/component tests PASS, zero skips/failures.
+Local 29 native frontend utility/component tests PASS, zero skips/failures.
 They include real retained-page assembly, all 300 questions, config/evidence
 drift, old unverified contracts, unknown outcomes, API bounds, missing provenance,
 workspace changes and successful current-scope download without a start call.

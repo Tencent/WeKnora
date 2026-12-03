@@ -4,6 +4,8 @@ import { comparisonRows } from './evaluationComparison'
 type Page = { data: EvaluationRun; items: EvaluationItem[] }
 type ReadPage = (id: string, offset: number) => Promise<Page>
 type Snapshot = { run: EvaluationRun; items: EvaluationItem[] }
+type ReadBudget = { bytes: number }
+const maxReadBytes = 16 * 1024 * 1024
 
 // Compare JSON values independently of transport object key order. Array order
 // is significant, including ranking, evidence and ordered question input.
@@ -21,7 +23,9 @@ function assertCurrent(current: () => boolean) {
   if (!current()) throw new Error('评测报告导出已失效，请在当前空间重新选择任务。')
 }
 
-async function snapshot(expected: EvaluationRun, read: ReadPage, current: () => boolean): Promise<Snapshot> {
+async function snapshot(
+  expected: EvaluationRun, read: ReadPage, current: () => boolean, budget: ReadBudget,
+): Promise<Snapshot> {
   if (!Number.isInteger(expected.total) || expected.total < 1 || expected.total > 300 ||
       expected.finished !== expected.total || expected.state !== 'succeeded' ||
       !expected.config.engine_revision || expected.config.engine_revision === 'unknown') {
@@ -36,6 +40,10 @@ async function snapshot(expected: EvaluationRun, read: ReadPage, current: () => 
     assertCurrent(current)
     const page = await read(expected.id, offset)
     assertCurrent(current)
+    budget.bytes += new TextEncoder().encode(JSON.stringify(page)).byteLength
+    if (budget.bytes > maxReadBytes) {
+      throw new Error('报告已超过 16 MiB 读取预算，请使用较小的数据集。')
+    }
     if (!page.data || page.data.id !== expected.id || page.data.state !== 'succeeded' ||
         page.data.total !== expected.total || page.data.finished !== expected.total ||
         canonical(page.data.config) !== canonical(expected.config) ||
@@ -75,8 +83,9 @@ export async function evaluationABReport(
   if (baseline.id === candidate.id || !comparisonRows(baseline, candidate)?.length) {
     throw new Error('请选择配置可比且已完成的两个不同任务。')
   }
-  const left = await snapshot(baseline, read, current)
-  const right = await snapshot(candidate, read, current)
+  const budget = { bytes: 0 }
+  const left = await snapshot(baseline, read, current, budget)
+  const right = await snapshot(candidate, read, current, budget)
   assertCurrent(current)
   const metrics = comparisonRows(left.run, right.run)
   if (!metrics?.length) throw new Error('已保存的任务缺少可比较检索指标。')

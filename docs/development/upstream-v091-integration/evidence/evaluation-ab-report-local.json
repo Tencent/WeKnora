@@ -2,20 +2,21 @@
   "validation": "LOCAL_TESTS_TYPECHECK_BUILD_PASS;CLOUD_PENDING;BUSINESS_NOT_RUN;DEPLOYMENT_NOT_RUN",
   "tests": {
     "command": "npm test -- src/utils/evaluationReport.test.ts src/utils/evaluationComparison.test.ts src/views/evaluation/EvaluationCenter.test.ts",
-    "passed": 28,
+    "passed": 29,
     "failed": 0,
     "skipped": 0
   },
   "type_check": "PASS",
   "vite_build": "PASS",
   "log_sha256": {
-    "evaluation-ab-report-local-tests.log": "8dbf92ad8acdfeb940d63da51007bb08daff0ae06edbab896b8239a133f8bfed",
+    "evaluation-ab-report-local-tests.log": "3b1ac46f027e5b61f04ca50094da61af1e8ad3f0ef92092193e819a8c9f47b4c",
     "evaluation-ab-report-typecheck.log": "38b8bc1a0bc4f4fa3c94903bf6259af541cef228ec6c3bf9210a497e693c4061",
-    "evaluation-ab-report-build.log": "1bf217424dbdca2e62e384c8bb957ff4d9caab580626e6a96fa917b2a9f639ec"
+    "evaluation-ab-report-build.log": "91aa8d1ca16627798fa731e1d35832d9746d787afaf27014acaa90cbd3daa6f4"
   },
   "model_calls": 0,
   "server_operations": 0,
   "test_deployment": "NOT_RUN",
   "real_business_AB": "NOT_RUN",
-  "production": "NOT_RUN"
+  "production": "NOT_RUN",
+  "read_budget_bytes": 16777216
 }

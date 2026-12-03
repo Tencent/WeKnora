@@ -136,3 +136,15 @@ test('A/B report requires a known engine revision and a retained snapshot revisi
     data: { ...a, revision: undefined }, items: items(a),
   }), () => true), /配置或结果已变化/)
 })
+
+test('A/B report bounds aggregate UTF-8 reads and stops rather than retaining oversized answers', async () => {
+  const a = run('baseline', 1), b = run('candidate', 1)
+  let calls = 0
+  await assert.rejects(evaluationABReport(a, b, async () => {
+    calls++
+    const rows = items(a)
+    rows[1]!.outcome = { answer: '规'.repeat(6 * 1024 * 1024) }
+    return { data: a, items: rows }
+  }, () => true), /16 MiB/)
+  assert.equal(calls, 1)
+})
