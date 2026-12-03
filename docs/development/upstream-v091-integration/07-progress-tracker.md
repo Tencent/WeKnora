@@ -1,5 +1,14 @@
 # 专项进度与交付台账
 
+## Gallery lifecycle candidate (after evaluation history #421)
+
+Functional baseline `7609093811a6387a64592f122dcf787e850c3fc3` includes merged
+#421 evaluation history pagination. Gallery #4588 adaptation: same local
+nine-test suite 7 assertion FAIL /2 PASS before, 9 PASS after; existing protected
+proxy controls 7 PASS. Cloud CI pending; deployment, real business acceptance
+and production NOT_RUN. Source audit counts are not increased by this candidate.
+See [bounded changes and evidence](98-gallery-request-lifecycle.md).
+
 ## Accepted evaluation/settings checkpoint
 
 Frozen functional source 6395d5d8: #412 and #413 MERGED, final-head CI PASS.

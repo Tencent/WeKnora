@@ -1,0 +1,56 @@
+name: Upstream v091 gallery request lifecycle
+on:
+  pull_request:
+    paths:
+      - frontend/src/views/knowledge/gallery/**
+      - .github/workflows/upstream-v091-gallery-cancellation.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: gallery-lifecycle-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  gallery-before-after:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        working-directory: frontend
+      - name: Reproduce assertion failures against the original component
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          mkdir gallery-evidence
+          git show 7609093811a6387a64592f122dcf787e850c3fc3:frontend/src/views/knowledge/gallery/ImageGallery.vue > "$RUNNER_TEMP/gallery-baseline.vue"
+          set +e
+          GALLERY_COMPONENT_TEST_SOURCE="$RUNNER_TEMP/gallery-baseline.vue" node --import tsx --test --test-reporter spec src/views/knowledge/gallery/ImageGallery.test.ts > gallery-evidence/baseline.txt 2>&1
+          result=$?
+          set -e
+          test "$result" -ne 0
+          python3 - <<'PY'
+          from pathlib import Path
+          text=Path('gallery-evidence/baseline.txt').read_text()
+          assert 'tests 9' in text and 'pass 2' in text and 'fail 7' in text, text
+          assert 'ERR_ASSERTION' in text, text
+          assert 'TypeError' not in text and 'ReferenceError' not in text, text
+          PY
+      - name: Verify cancellation, scoped cache ownership and protected proxy behavior
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          node --import tsx --test --test-reporter spec src/views/knowledge/gallery/ImageGallery.test.ts src/views/knowledge/gallery/galleryImageSrc.test.ts > gallery-evidence/candidate.txt 2>&1
+          git rev-parse HEAD > gallery-evidence/source.txt
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: gallery-lifecycle-${{ github.sha }}
+          path: frontend/gallery-evidence/
