@@ -29,3 +29,6 @@ The fingerprint proves agreement of recorded indexing inputs. It does not by
 itself prove index completeness, identical preprocessing, citation correctness,
 answer quality or live business performance. Full business A/B, test deployment
 and production remain NOT_RUN. Final-head cloud CI is PENDING until observed.
+
+
+Acceptance: #415 merged `b341ae400107051f4fbbbe029059f2a9cc033e68`, exact head `928796d3dc02901526e39ad0fb628518ab3d7ac6`, final 8 SUCCESS/3 SKIP. See `evidence/pr-415-acceptance.json`; deployment and real business acceptance remain NOT_RUN.

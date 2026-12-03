@@ -375,3 +375,10 @@ See [evidence and remaining limits](86-shared-owner-accepted-checkpoint.md).
 Independent read-only report export implemented; 29 local frontend tests PASS, with a 16 MiB read budget.
 Cloud CI PENDING; test deployment, real business acceptance and production NOT_RUN.
 See [scope, validation and remaining limits](88-evaluation-ab-report.md).
+
+
+## 2026-12-03 corpus report accepted checkpoint
+
+Accepted main `89063f84e996d1b2bdfe62a32913d7175d32645b`: [#415](https://github.com/suoak/WeKnora/pull/415) adds retained-corpus input verification to the read-only A/B export (base 29 PASS/2 actual FAIL; candidate 31 PASS; final-head CI 8 SUCCESS/3 SKIP). [#416](https://github.com/suoak/WeKnora/pull/416) preserves the preceding source/material/server evidence. Full pinned inventory and actual evaluation-chain revalidation: **128 REVIEWED, zero STALE, original queue 728 pending**, no added audit count. The corpus report does not run tasks or models.
+
+Independent P1 [#417](https://github.com/suoak/WeKnora/pull/417) implements per-library auto-tag confidence and settings compatibility; it remains a separate candidate pending applicable CI/merge. Test deployment, real business A/B, actual model-cost comparison and production remain **NOT_RUN**. The previously verified `6395d5d8` material excludes #415/#417; do not present it as a new-source complete service bundle. See [94](94-corpus-and-tag-accepted-checkpoint.md).
