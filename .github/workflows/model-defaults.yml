@@ -43,13 +43,54 @@ jobs:
       WEKNORA_MIGRATION_TEST_POSTGRES_DSN: postgres://postgres:postgres@localhost:5432/enterprise_defaults?sslmode=disable
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
       - uses: actions/setup-go@v6
         with:
           go-version: "1.26"
           cache: true
+      - name: Reproduce omitted model identity loss on accepted source
+        env:
+          BASELINE_SHA: e7f7933e9d8754675a1272fa054785a263b6bd43
+        run: |
+          set -euo pipefail
+          mkdir -p model-identity-evidence
+          baseline="$RUNNER_TEMP/model-identity-baseline"
+          git worktree add --detach "$baseline" "$BASELINE_SHA"
+          cp internal/handler/model_update_test.go "$baseline/internal/handler/"
+          set +e
+          (cd "$baseline" && go test -json -race -p 1 -count=1 -timeout=3m \
+            ./internal/handler -run '^TestUpdateModelPreservesOmittedIdentity$') \
+            > model-identity-evidence/baseline.jsonl 2> model-identity-evidence/baseline.stderr
+          result=$?
+          set -e
+          test "$result" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(l) for l in Path('model-identity-evidence/baseline.jsonl').read_text().splitlines()]
+          failed={e.get('Test') for e in events if e.get('Action')=='fail'}
+          root='TestUpdateModelPreservesOmittedIdentity'
+          cases=['SDK_request_omits_both_fields','source_update_preserves_type',
+                 'type_update_preserves_source','empty_fields_preserve_identity','null_fields_preserve_identity']
+          assert {root,*[root+'/'+case for case in cases]}<=failed, 'require actual five identity-loss failures'
+          assert any(e.get('Action')=='pass' and e.get('Test')==root+'/explicit_updates_still_apply' for e in events)
+          PY
+      - name: Native HTTP identity and credential-preservation regressions
+        run: |
+          set -euo pipefail
+          go test -json -race -p 1 -count=3 -timeout=5m ./internal/handler \
+            -run '^TestUpdateModelPreservesOmittedIdentity$|^TestUpdateModel_' \
+            > model-identity-evidence/candidate.jsonl 2> model-identity-evidence/candidate.stderr
+          git rev-parse HEAD > model-identity-evidence/source.txt
       - name: Validate inherited defaults, HTTP permissions, atomic audit and migration rollback
         run: |
           go test -p 1 -race -count=1 -timeout=300s \
             ./internal/types ./internal/application/repository ./internal/application/service \
             ./internal/handler ./internal/router ./internal/database \
             -run 'TestWorkspaceDefaults|TestModelPolicy|TestEmbeddingIdentity|TestApplyModelDefaults|TestPick|TestVision|TestApplyKnowledgeBaseDefaults|TestChangingEmbeddingDefault|TestMigrationGovernanceManifest|TestPostgresMigrationsServeAgentHistory'
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: model-identity-evidence-${{ github.sha }}
+          path: model-identity-evidence/
