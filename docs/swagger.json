@@ -28474,6 +28474,13 @@
                     "type": "boolean",
                     "x-agent": "auto_tag_enabled"
                 },
+                "fallback_model_ids": {
+                    "description": "FallbackModelIDs are tried in order when ModelID is rate limited or unavailable.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "max_tags": {
                     "description": "MaxTags is how many tags one document may receive, from 1 to 10.",
                     "type": "integer",
@@ -29833,6 +29840,13 @@
                     "description": "Whether to enable query rewrite for multi-turn conversations",
                     "type": "boolean"
                 },
+                "fallback_model_ids": {
+                    "description": "FallbackModelIDs are tried in order when ModelID is rate limited or unavailable.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "fallback_prompt": {
                     "description": "Fallback prompt (when FallbackStrategy is \"model\")",
                     "type": "string"
@@ -29938,6 +29952,13 @@
                     "type": "boolean",
                     "x-agent": true,
                     "x-agent-detail": true
+                },
+                "query_understand_fallback_model_ids": {
+                    "description": "QueryUnderstandFallbackIDs are tried in order when QueryUnderstandModelID is unavailable.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "query_understand_model_id": {
                     "description": "Dedicated chat model ID for the query-understanding (rewrite + intent) step.\nWhen empty, the main conversation ModelID is used as a fallback.",
@@ -31083,6 +31104,12 @@
                 },
                 "enabled": {
                     "type": "boolean"
+                },
+                "fallback_model_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "knowledge_fallback": {
                     "type": "boolean"
@@ -32305,6 +32332,13 @@
                         }
                     ]
                 },
+                "summary_fallback_model_ids": {
+                    "description": "SummaryFallbackModelIDs are tried in order when SummaryModelID is rate limited or unavailable.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "summary_model_id": {
                     "description": "Summary model ID. model.list returns the ids. Used for summaries, and as\nthe default for auto-tagging and the AI description.",
                     "type": "string",
@@ -32440,6 +32474,12 @@
                     "description": "StorageBackendID rebinds file storage. nil means no change.",
                     "type": "string"
                 },
+                "summary_fallback_model_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "summary_model_id": {
                     "description": "SummaryModelID changes the summary model. nil means no change.",
                     "type": "string"
@@ -32525,6 +32565,13 @@
                     "description": "Enabled turns the AI knowledge-base description on.",
                     "type": "boolean",
                     "x-agent": "profile_enabled"
+                },
+                "fallback_model_ids": {
+                    "description": "FallbackModelIDs are tried in order when ModelID is rate limited or unavailable.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "model_id": {
                     "description": "ModelID overrides the summary model. Empty uses summary_model_id.",
@@ -35276,6 +35323,13 @@
                     "description": "Enabled turns question generation on. Generated questions are indexed beside the chunk.",
                     "type": "boolean",
                     "x-agent": "question_generation_enabled"
+                },
+                "fallback_model_ids": {
+                    "description": "FallbackModelIDs are tried in order when ModelID is rate limited or unavailable.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "model_id": {
                     "description": "ModelID selects a chat model for questions. Empty inherits the summary model.",
@@ -38666,6 +38720,13 @@
                     "x-agent-detail": true,
                     "x-agent-max-bytes": "4000"
                 },
+                "fallback_model_ids": {
+                    "description": "FallbackModelIDs are tried in order when SynthesisModelID is rate limited or unavailable.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "ingest_batch_size": {
                     "description": "IngestBatchSize controls how many pending ops a single batch claims and\nprocesses before scheduling a follow-up. 0 falls back to the hard-coded\ndefault (5). Larger batches amortize per-batch setup and let more docs\nshare the batch-internal Map/Reduce fan-out; smaller batches spread a\nKB's backlog across more concurrent batches (finer scheduling grain).",
                     "type": "integer"
@@ -41302,6 +41363,13 @@
                             "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.StorageProviderConfig"
                         }
                     ]
+                },
+                "summary_fallback_model_ids": {
+                    "description": "SummaryFallbackModelIDs are tried in order when SummaryModelID is rate limited or unavailable.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "summary_model_id": {
                     "description": "Summary model ID. model.list returns the ids. Used for summaries, and as\nthe default for auto-tagging and the AI description.",

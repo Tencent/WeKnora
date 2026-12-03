@@ -1946,6 +1946,12 @@ definitions:
           that already exist.
         type: boolean
         x-agent: auto_tag_enabled
+      fallback_model_ids:
+        description: FallbackModelIDs are tried in order when ModelID is rate limited
+          or unavailable.
+        items:
+          type: string
+        type: array
       max_tags:
         description: MaxTags is how many tags one document may receive, from 1 to
           10.
@@ -3099,6 +3105,12 @@ definitions:
       enable_rewrite:
         description: Whether to enable query rewrite for multi-turn conversations
         type: boolean
+      fallback_model_ids:
+        description: FallbackModelIDs are tried in order when ModelID is rate limited
+          or unavailable.
+        items:
+          type: string
+        type: array
       fallback_prompt:
         description: Fallback prompt (when FallbackStrategy is "model")
         type: string
@@ -3214,6 +3226,12 @@ definitions:
         type: boolean
         x-agent: true
         x-agent-detail: true
+      query_understand_fallback_model_ids:
+        description: QueryUnderstandFallbackIDs are tried in order when QueryUnderstandModelID
+          is unavailable.
+        items:
+          type: string
+        type: array
       query_understand_model_id:
         description: |-
           Dedicated chat model ID for the query-understanding (rewrite + intent) step.
@@ -4111,6 +4129,10 @@ definitions:
         type: integer
       enabled:
         type: boolean
+      fallback_model_ids:
+        items:
+          type: string
+        type: array
       knowledge_fallback:
         type: boolean
       max_context_turns:
@@ -5082,6 +5104,12 @@ definitions:
         - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.StorageProviderConfig'
         description: 'Storage provider config (new): only stores provider selection;
           credentials from workspace StorageEngineConfig'
+      summary_fallback_model_ids:
+        description: SummaryFallbackModelIDs are tried in order when SummaryModelID
+          is rate limited or unavailable.
+        items:
+          type: string
+        type: array
       summary_model_id:
         description: |-
           Summary model ID. model.list returns the ids. Used for summaries, and as
@@ -5193,6 +5221,10 @@ definitions:
       storage_backend_id:
         description: StorageBackendID rebinds file storage. nil means no change.
         type: string
+      summary_fallback_model_ids:
+        items:
+          type: string
+        type: array
       summary_model_id:
         description: SummaryModelID changes the summary model. nil means no change.
         type: string
@@ -5257,6 +5289,12 @@ definitions:
         description: Enabled turns the AI knowledge-base description on.
         type: boolean
         x-agent: profile_enabled
+      fallback_model_ids:
+        description: FallbackModelIDs are tried in order when ModelID is rate limited
+          or unavailable.
+        items:
+          type: string
+        type: array
       model_id:
         description: ModelID overrides the summary model. Empty uses summary_model_id.
         type: string
@@ -7394,6 +7432,12 @@ definitions:
           indexed beside the chunk.
         type: boolean
         x-agent: question_generation_enabled
+      fallback_model_ids:
+        description: FallbackModelIDs are tried in order when ModelID is rate limited
+          or unavailable.
+        items:
+          type: string
+        type: array
       model_id:
         description: ModelID selects a chat model for questions. Empty inherits the
           summary model.
@@ -10114,6 +10158,12 @@ definitions:
         x-agent: wiki_extraction_instructions
         x-agent-detail: true
         x-agent-max-bytes: "4000"
+      fallback_model_ids:
+        description: FallbackModelIDs are tried in order when SynthesisModelID is
+          rate limited or unavailable.
+        items:
+          type: string
+        type: array
       ingest_batch_size:
         description: |-
           IngestBatchSize controls how many pending ops a single batch claims and
@@ -12130,6 +12180,12 @@ definitions:
         - $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.StorageProviderConfig'
         description: 'Storage provider config (new): only stores provider selection;
           credentials from workspace StorageEngineConfig'
+      summary_fallback_model_ids:
+        description: SummaryFallbackModelIDs are tried in order when SummaryModelID
+          is rate limited or unavailable.
+        items:
+          type: string
+        type: array
       summary_model_id:
         description: |-
           Summary model ID. model.list returns the ids. Used for summaries, and as

@@ -36,12 +36,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestMain whitelists the loopback host: several vendors ship a placeholder
-// default URL (self-hosted runtimes) or a templated one (Azure), which the
-// SSRF guard rejects before any request is built. Those cases are re-pointed
-// at 127.0.0.1 by reachableBaseURL.
+// TestMain whitelists loopback and OpenAI: these tests inspect request bodies,
+// not network destinations, and some environments resolve api.openai.com to a
+// restricted transition address.
 func TestMain(m *testing.M) {
-	secutils.SetSSRFWhitelistFromRaw("127.0.0.1")
+	secutils.SetSSRFWhitelistFromRaw("127.0.0.1,api.openai.com")
 	defer secutils.ResetSSRFWhitelistForTest()
 	os.Exit(m.Run())
 }
