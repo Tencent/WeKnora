@@ -1,0 +1,54 @@
+{
+  "baseline_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+  "upstream_pr": 4719,
+  "upstream_commit": "0bd6cde1210306488cbb49e29a4fb3fc204b5557",
+  "decision": "ADAPT",
+  "baseline": {
+    "result": "FAIL",
+    "actual_named_behavior_failures": [
+      "TestFactDedupPreservesUniqueSpecificationNumbers",
+      "TestFactDedupPreservesAssignmentsAndNegation",
+      "TestFactDedupPreservesCaseAndContext",
+      "TestFactDedupHigherScoreDoesNotEraseLongerFacts",
+      "TestFactDedupRequiresSourceProof",
+      "TestFactDedupRetainsOriginalCitationBodies"
+    ],
+    "log_sha256": "4f3fffce48050dc68a71c6f83c18bde755dc369453de08bb39c8eb6573302785"
+  },
+  "candidate": {
+    "result": "PASS",
+    "race": true,
+    "repetitions": 3,
+    "complete_pipeline_top_level_tests": 136,
+    "new_fact_and_evidence_tests": {
+      "TestFactDedupPreservesUniqueSpecificationNumbers": 3,
+      "TestFactDedupPreservesAssignmentsAndNegation": 3,
+      "TestFactDedupPreservesCaseAndContext": 3,
+      "TestFactDedupHigherScoreDoesNotEraseLongerFacts": 3,
+      "TestFactDedupRequiresSourceProof": 3,
+      "TestFactDedupRetainsOriginalCitationBodies": 3,
+      "TestVerifiedFactDedupKeepsDifferentSourceEvidence": 3,
+      "TestVerifiedFactDedupKeepsStableIdentityAndNestedCitations": 3
+    },
+    "log_sha256": "782cfe6fbc5d96fe2ff3a26e794fba27692f6214c2569b8abb4256bf5ea7bc8c"
+  },
+  "preserved_candidate_failure": {
+    "result": "BUILD_FAIL_CORRECTED",
+    "reason": "unused logger import removed",
+    "log_sha256": "80a0c2fdb759db74db83eeb54cf5921ce9fb84b07cf77241f67a9d23641bad13"
+  },
+  "source_files_sha256": {
+    "internal/application/service/chat_pipeline/search.go": "44f9a826065b5aee2c7074ace337a6fbc519fdc700738d9a9531542bfde4a971",
+    "internal/application/service/chat_pipeline/fact_safe_dedup_test.go": "96e4531e6e4525c32356744be1839404627e6d0c812749ac4b138ac8b1ef10c1",
+    "internal/application/service/chat_pipeline/fact_safe_metadata_test.go": "bac9512e67d87d87f94a85d8c056189dc2b72286fc7bd7004edc36080090d1a4",
+    "internal/application/service/chat_pipeline/overlap_dedup_test.go": "54a624bb83b0a65cac16f9ca535925d52fa5f7c34b1c29e106466a4f761492aa"
+  },
+  "behavior_assertions": "Same six new baseline and candidate regressions; legacy expectation that erased unique iota intentionally changed",
+  "platform": "Windows amd64 native Go1.26.11 CGO_ENABLED=1 CGO_LDFLAGS=-lssp GOMAXPROCS=2",
+  "model_calls": "NONE",
+  "cloud_ci": "NOT_RUN_PENDING_WORKFLOW",
+  "business_ab": "NOT_RUN_REQUIRED_BEFORE_DEPLOYMENT",
+  "prompt_cost_change": "NOT_RUN_MAY_INCREASE_WITH_MORE_INDEPENDENT_EVIDENCE",
+  "test_deployment": "NOT_RUN",
+  "production_deployment": "NOT_RUN"
+}
