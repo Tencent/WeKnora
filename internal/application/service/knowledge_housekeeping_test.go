@@ -604,6 +604,31 @@ func TestHousekeeping_FinalizingStallFailsTheRunningSubspan(t *testing.T) {
 	assert.Equal(t, types.SpanStatusDone, spans["root"].Status)
 }
 
+// Start runs one sweep immediately so a restart repairs rows that were
+// already stale instead of leaving them for the first 5-minute tick.
+func TestHousekeeping_StartRunsOneSweepImmediately(t *testing.T) {
+	t.Setenv("WEKNORA_HOUSEKEEPING_ENABLED", "true")
+	db := setupHousekeepingDB(t)
+	svc := newHousekeepingSvcForTest(db)
+	stale := time.Now().Add(-3 * time.Hour)
+	insertKnowledge(t, db, "kid-start", types.ParseStatusFinalizing, stale)
+	insertTreeSpan(t, db, "kid-start", "root", "", "knowledge_processing", types.SpanKindRoot,
+		types.SpanStatusDone, stale)
+	insertTreeSpan(t, db, "kid-start", "post", "root", types.StagePostProcess, types.SpanKindStage,
+		types.SpanStatusDone, stale)
+	insertTreeSpan(t, db, "kid-start", "summary", "post", "postprocess.summary", types.SpanKindSubSpan,
+		types.SpanStatusRunning, stale)
+
+	require.NoError(t, svc.Start(context.Background()))
+	t.Cleanup(func() { svc.Stop() })
+
+	require.Eventually(t, func() bool {
+		spans := stalledSpanRows(t, db, "kid-start")
+		return spans["summary"].Status == types.SpanStatusFailed
+	}, 5*time.Second, 50*time.Millisecond,
+		"the startup sweep must close the stale subspan without waiting for a tick")
+}
+
 // Two stages stalled together are both named, in pipeline order.
 func TestHousekeeping_NamesEveryStalledStageInOrder(t *testing.T) {
 	db := setupHousekeepingDB(t)
