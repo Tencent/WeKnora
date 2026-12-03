@@ -1,5 +1,19 @@
 # 专项进度与交付台账
 
+## Accepted432–436 and latest source-review snapshot
+
+Functional0179 includes432 retained evaluation pins,433 failed-refresh ownership,
+434 PDF image share and435 numeric/geometry/filtering. All exact-head applicable
+CI PASS; original433 failure, unchanged30-race repetition and successful retry
+retained. Documentation436 merged e3efd6ae. Matrix at0179:147 REVIEWED/0 STALE/
+1095 PENDING; original853 queue709 remaining. Four new Feishu reviews reuse local
+code; revalidations and implementing reviewed features add zero counts.
+Earlier fixed2d7 native+APP/Worker/Frontend/DocReader builds succeed and exclude435;
+native payloads and allthree image archives pass independent source/layer/runtime verification.
+No test deployment, real business quality/cost A/B, web/Codex/Go MCP acceptance
+or production. No test-server operations; Harness waived. Detailed five-layer
+status and continuing Wiki/evaluation/P1/audit: [116](116-confluence-and-feishu-accepted-checkpoint.md).
+
 ## Accepted evaluation/PDF batch and six source reviews
 
 Frozen functional main `3afc16a0dc6ecc133c0aa74ff1b8fd122d0fcc6c` includes #432 (13 SUCCESS/3 SKIP,

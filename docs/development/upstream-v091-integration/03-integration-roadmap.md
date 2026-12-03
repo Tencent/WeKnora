@@ -1,5 +1,17 @@
 # 分专项执行路线
 
+## Stable batch and continuing independent tracks
+
+Accepted432–435 source is ready for the appropriate release gates; #436 records
+its earlier snapshot. Four additional Feishu reviews prove reuse without product
+changes. Continue remaining709 reviews by final functional chains, delegated Wiki
+lifecycle/retained terminal recovery and evaluation extra modes/global financial
+budgets; do not recreate claim/governor/manual-page/evaluator frameworks.
+Earlier accepted2d7 release material and uniform images are independently being
+qualified and exclude435. Freeze/version each actual batch; no relabeling or
+mixed-source deployment. Test-server admission and real A/B remain separate;
+[116](116-confluence-and-feishu-accepted-checkpoint.md).
+
 ## Current accepted batch and next work
 
 Accepted #432/#434 form the next source batch; #433/#435 continue independently

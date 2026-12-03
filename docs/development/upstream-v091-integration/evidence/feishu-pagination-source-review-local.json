@@ -1,0 +1,27 @@
+{
+  "source": "2d7c67e8114b58a427263edec15df71470604b44",
+  "scope": "Unchanged existing native Feishu HTTP/retry/stream fixtures; no live OAuth or source calls",
+  "command": "go test -json -race -p 2 -count=3 -timeout=8m ./internal/datasource/connector/feishu/core -run '^Test(Pagination|ReadBitableRecords_(Empty|Exactly)|ListDocumentBlocks_Empty|BlocksToMarkdown_Incomplete|P4BitableBrokenPagination)'",
+  "root_groups": 9,
+  "race_repetitions": 3,
+  "root_passes": 27,
+  "all_test_pass_events": 237,
+  "failures": 0,
+  "skips": 0,
+  "root_results": {
+    "TestP4BitableBrokenPaginationNeverSucceeds": 3,
+    "TestReadBitableRecords_Exactly500NotTruncated": 3,
+    "TestReadBitableRecords_EmptyRecordPageTerminates": 3,
+    "TestReadBitableRecords_EmptyFieldsPageTerminates": 3,
+    "TestListDocumentBlocks_EmptyPageTerminates": 3,
+    "TestBlocksToMarkdown_IncompleteTablesRefused": 3,
+    "TestPaginationIntegrityHTTP": 3,
+    "TestPaginationContentLimits": 3,
+    "TestPaginationFailureCannotDeleteOrCheckpoint": 3
+  },
+  "log_sha256": "813f2da6727798fdb7567866b3af962ad7c5079f8af76852fdb7a9615bebefa4",
+  "toolchain": "Go1.26.11 Windows amd64; CGO_LDFLAGS=-lssp",
+  "test_deployment": "NOT_RUN",
+  "real_business_and_OAuth_acceptance": "NOT_RUN",
+  "production": "NOT_RUN"
+}

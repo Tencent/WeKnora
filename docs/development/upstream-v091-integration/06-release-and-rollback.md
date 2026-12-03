@@ -1,5 +1,18 @@
 # 发布与回滚
 
+## Fixed2d7 source material and newer0179 code
+
+Functional0179 includes accepted432–435; the matching fixed-source build batch
+is earlier2d7 and excludes435. Native material47187845872 and image workflows
+47187854153/47187861764 SUCCESS. Downloaded native material independently passes
+actual payload/source/VCS/native/UI checks; allthree actual image archives also pass their
+independent layer/runtime proof (structured65PASS2explicit SKIP). Keep older verified5e artifacts; never relabel2d7
+as0179 or deploy mixed sources. Named release ref is pinned2d7; initial rejected
+SHA-only dispatch and auxiliary dockerbuild-download error are retained.
+No server/container/service/data/MySQL/recovery/backup cleanup operations. Resource
+admission, real source/security/business A/B, deployment and production NOT_RUN.
+Independent Harness remains waived; [116](116-confluence-and-feishu-accepted-checkpoint.md).
+
 ## New source and artifact admission boundary
 
 Accepted functional source3afc contains #432/#434; #433/#435 remain candidates.

@@ -1,5 +1,5 @@
 {
-  "baseline": "3afc16a0dc6ecc133c0aa74ff1b8fd122d0fcc6c",
+  "baseline": "0179a3ccfef7fb9df6082db83a2005ccecfd039f",
   "merge_base": "bccb4b151bae403508da77fbb174efc79dc47c1a",
   "tags": {
     "v0.8.0": "1edcd54b43606d9079bb36650efe3f68707a79ea",
@@ -20,8 +20,8 @@
     "PATCH_ID": 2
   },
   "semantic_counts": {
-    "PENDING": 1099,
-    "REVIEWED": 143
+    "PENDING": 1095,
+    "REVIEWED": 147
   },
   "notice": "Exhaustive commit inventory is not completed semantic feature review.",
   "path_fix_chains": {
@@ -48565,6 +48565,7 @@
         "docreader/tests/generate_source_location_browser_fixtures.py",
         "docreader/tests/test_container_entrypoint.py",
         "docreader/tests/test_source_locator.py",
+        "docreader/tests/test_source_locator_pdf.py",
         "frontend/src/components/source-preview/pdfjsLoader.ts",
         "frontend/src/utils/citationAnchor.ts",
         "frontend/src/utils/fragmentedSource.test.ts",
@@ -69260,7 +69261,7 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Read final backend/PAT regression and frontend field filtering. Preserve enterprise builtin systemAccount configuration and redirect limits; do not interpret a datasource PAT as permission to replace the builtin account or source access scope. Test Basic, Cloud token, Server PAT, cache separation and no off-origin credential forwarding together. Post-merge #349 connector diff re-read: only the HTML-to-Markdown call after private image resolution becomes convertPageHTML. No credentials, attachment enumeration, acknowledgement, ownership, limits or checkpoint changes; original ADAPT gap remains.",
+      "dependency_review": "Read final backend/PAT regression and frontend field filtering. Preserve enterprise builtin systemAccount configuration and redirect limits; do not interpret a datasource PAT as permission to replace the builtin account or source access scope. Test Basic, Cloud token, Server PAT, cache separation and no off-origin credential forwarding together. Post-merge #349 connector diff re-read: only the HTML-to-Markdown call after private image resolution becomes convertPageHTML. No credentials, attachment enumeration, acknowledgement, ownership, limits or checkpoint changes; original ADAPT gap remains. Accepted433 revalidation: inspected only body/conversion failure consolidation and prior-version ownership preservation in the existing stream. Cancellation still aborts, failed Emit returns before state mutation, full refresh retains an empty unrefreshed version, and successful checkpoints/root reconciliation stay unchanged. No PAT, attachment, image or table-converter capability is added by this delta. Existing three reviewed decisions remain unchanged; this revalidation adds zero completion.",
       "risk": "Candidate development and source review do not imply main completion, live business quality or production acceptance. Existing enterprise auth/source/ingest guards must remain.",
       "validation": "SOURCE_REVIEW_ONLY;IMPLEMENTATION_NOT_RUN;LIVE_AUTH_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
@@ -69279,12 +69280,12 @@
       ],
       "semantic_evidence": {
         "decision": "ADAPT",
-        "reviewed_local_sha": "461414accbc2a980088721219192fa319a787d97",
+        "reviewed_local_sha": "2d7c67e8114b58a427263edec15df71470604b44",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "local_blobs": {
           "internal/datasource/connector/confluence/types.go": "d8ce03abdb6f7b4a25d8a9e2a41221a54f2ac42f",
           "internal/datasource/connector/confluence/client.go": "c240aa8cd17febb078fe35aee87daa71225a12c9",
-          "internal/datasource/connector/confluence/connector.go": "c8c20d03e32555aeb08a78e15480f5b55783887f",
+          "internal/datasource/connector/confluence/connector.go": "3d4bb79e3684f0a462ae7f2abb7873d3aaffaf52",
           "internal/datasource/connector/confluence/builtin.go": "f3ae02aa96dacb8f2dbd135e0fe5a725365d527a",
           "frontend/src/views/knowledge/settings/DataSourceEditorDialog.vue": "67a2bcaf37b0287ef3de303381f116ec5b416eec"
         },
@@ -69307,10 +69308,14 @@
         "upstream_pr": 4549,
         "evidence_document": "24-datasource-and-rrf-review.md",
         "difference": "Local Server/DC credentials still require username/password and both API/image requests use Basic auth. Cloud API token support is not Server PAT. Upstream adds PAT precedence without username, shared authenticate(), auth-mode cache partition and optional UI fields; no equivalent local Server PAT path found.",
-        "dependency_review": "Read final backend/PAT regression and frontend field filtering. Preserve enterprise builtin systemAccount configuration and redirect limits; do not interpret a datasource PAT as permission to replace the builtin account or source access scope. Test Basic, Cloud token, Server PAT, cache separation and no off-origin credential forwarding together. Post-merge #349 connector diff re-read: only the HTML-to-Markdown call after private image resolution becomes convertPageHTML. No credentials, attachment enumeration, acknowledgement, ownership, limits or checkpoint changes; original ADAPT gap remains.",
+        "dependency_review": "Read final backend/PAT regression and frontend field filtering. Preserve enterprise builtin systemAccount configuration and redirect limits; do not interpret a datasource PAT as permission to replace the builtin account or source access scope. Test Basic, Cloud token, Server PAT, cache separation and no off-origin credential forwarding together. Post-merge #349 connector diff re-read: only the HTML-to-Markdown call after private image resolution becomes convertPageHTML. No credentials, attachment enumeration, acknowledgement, ownership, limits or checkpoint changes; original ADAPT gap remains. Accepted433 revalidation: inspected only body/conversion failure consolidation and prior-version ownership preservation in the existing stream. Cancellation still aborts, failed Emit returns before state mutation, full refresh retains an empty unrefreshed version, and successful checkpoints/root reconciliation stay unchanged. No PAT, attachment, image or table-converter capability is added by this delta. Existing three reviewed decisions remain unchanged; this revalidation adds zero completion.",
         "risk": "Candidate development and source review do not imply main completion, live business quality or production acceptance. Existing enterprise auth/source/ingest guards must remain.",
         "validation": "SOURCE_REVIEW_ONLY;IMPLEMENTATION_NOT_RUN;LIVE_AUTH_NOT_RUN;PRODUCTION_NOT_RUN",
-        "validation_evidence": []
+        "validation_evidence": [],
+        "revalidation_changed_paths": [
+          "internal/datasource/connector/confluence/connector.go"
+        ],
+        "revalidation_evidence_document": "116-confluence-and-feishu-accepted-checkpoint.md"
       },
       "changed_review_paths": []
     },
@@ -71683,7 +71688,7 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Read both local render/encoding call sites, final helper and RenderedPageEncodingTest; preserve sorted page numbering, original source spans and all page outputs. This bounded unary memory improvement is separate from stream/proto4664 and candidate selection4715, which remain pending semantic review. Measure memory with actual scanning before claiming resource savings. No database migration or configuration schema change in this bounded upstream commit; no server/provider operation performed. Accepted434 source revalidation: actual79daa..3afc PDF delta adds Decimal import and ceiling only inside existing image repetition selector. Numeric cleanup, crop/glyph/router and raw scan encoding functions are unchanged in accepted main. Candidate435 adapts three already-reviewed numeric/geometry chains and has native evidence, but is not counted as merged or a new review. Baseline/candidate selector fixture and full native proof remain explicit.",
+      "dependency_review": "Read both local render/encoding call sites, final helper and RenderedPageEncodingTest; preserve sorted page numbering, original source spans and all page outputs. This bounded unary memory improvement is separate from stream/proto4664 and candidate selection4715, which remain pending semantic review. Measure memory with actual scanning before claiming resource savings. No database migration or configuration schema change in this bounded upstream commit; no server/provider operation performed. Accepted434 source revalidation: actual79daa..3afc PDF delta adds Decimal import and ceiling only inside existing image repetition selector. Numeric cleanup, crop/glyph/router and raw scan encoding functions are unchanged in accepted main. Candidate435 adapts three already-reviewed numeric/geometry chains and has native evidence, but is not counted as merged or a new review. Baseline/candidate selector fixture and full native proof remain explicit. Accepted435 revalidation: adapted complete numeric/table-hint/filter-metadata/crop-corner/tight-X-loose-Y chain and read all actual source/test hunks. Post-filter layout exception refuses unsafe plain fallback explicitly; ordinary fallback remains. Native baseline9 assertions/subcases and ordinary control, candidate8x3PASS, related71PASS3skip and full471PASS13skip retain source/proto and image routing. Same accepted head also passes prior threshold5x3. No raw-rendered-JPEG release or streaming protocol was introduced; no claim of true table completeness or actual large-document cost/latency. No new review count for implementing these existing chains.",
       "risk": "Source review is not implementation acceptance. Candidate PRs require exact-head CI; business parsing/source permissions, deployment, memory/cost and production remain NOT_RUN. No blanket history reparse or full index rebuild.",
       "validation": "SOURCE_FINAL_CHAIN_CALLS_TESTS_REVIEWED;IMPLEMENTATION_PENDING_OR_CANDIDATE;BUSINESS_AND_PRODUCTION_NOT_RUN",
       "same_path_chain": [
@@ -71692,13 +71697,13 @@
       ],
       "semantic_evidence": {
         "decision": "MERGE",
-        "reviewed_local_sha": "3afc16a0dc6ecc133c0aa74ff1b8fd122d0fcc6c",
+        "reviewed_local_sha": "0179a3ccfef7fb9df6082db83a2005ccecfd039f",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "local_blobs": {
-          "docreader/parser/pdf_parser.py": "72aee95b10a9ca3329642e197595fb776a8496a4",
+          "docreader/parser/pdf_parser.py": "640a8df15e6bb26c6713c0a92ada75bd7c9ebdb6",
           "docreader/parser/source_locator.py": "d5a1b7ad4cafd2dbf37a371f071f82dc2c5b34db",
-          "docreader/tests/test_pdf_router.py": "dc283eafbecf3c54ec9600a198d368c8866e2385",
-          "docreader/tests/test_source_locator_pdf.py": "daa652c9561ec927a5b4cc126df985edd179d5fa"
+          "docreader/tests/test_pdf_router.py": "6a7806d5b15ccaf53516db64b7a76a1b69f891e4",
+          "docreader/tests/test_source_locator_pdf.py": "7c4f7a50446b3353dedd20efaa5f18d99a12277a"
         },
         "upstream_final_blobs": {
           "docreader/parser/pdf_parser.py": "f5be3e5de891aca191e348131d6e4589636dab91",
@@ -71711,13 +71716,15 @@
         "upstream_pr": 4562,
         "evidence_document": "112-pdf-confluence-source-chain-review.md",
         "difference": "Local scanned routes keep raw rendered JPEG mappings while constructing base64 copies. Final upstream pops each raw page before encoding via _encode_rendered_page_images, used by PDFScannedParser and the hybrid parser.",
-        "dependency_review": "Read both local render/encoding call sites, final helper and RenderedPageEncodingTest; preserve sorted page numbering, original source spans and all page outputs. This bounded unary memory improvement is separate from stream/proto4664 and candidate selection4715, which remain pending semantic review. Measure memory with actual scanning before claiming resource savings. No database migration or configuration schema change in this bounded upstream commit; no server/provider operation performed. Accepted434 source revalidation: actual79daa..3afc PDF delta adds Decimal import and ceiling only inside existing image repetition selector. Numeric cleanup, crop/glyph/router and raw scan encoding functions are unchanged in accepted main. Candidate435 adapts three already-reviewed numeric/geometry chains and has native evidence, but is not counted as merged or a new review. Baseline/candidate selector fixture and full native proof remain explicit.",
+        "dependency_review": "Read both local render/encoding call sites, final helper and RenderedPageEncodingTest; preserve sorted page numbering, original source spans and all page outputs. This bounded unary memory improvement is separate from stream/proto4664 and candidate selection4715, which remain pending semantic review. Measure memory with actual scanning before claiming resource savings. No database migration or configuration schema change in this bounded upstream commit; no server/provider operation performed. Accepted434 source revalidation: actual79daa..3afc PDF delta adds Decimal import and ceiling only inside existing image repetition selector. Numeric cleanup, crop/glyph/router and raw scan encoding functions are unchanged in accepted main. Candidate435 adapts three already-reviewed numeric/geometry chains and has native evidence, but is not counted as merged or a new review. Baseline/candidate selector fixture and full native proof remain explicit. Accepted435 revalidation: adapted complete numeric/table-hint/filter-metadata/crop-corner/tight-X-loose-Y chain and read all actual source/test hunks. Post-filter layout exception refuses unsafe plain fallback explicitly; ordinary fallback remains. Native baseline9 assertions/subcases and ordinary control, candidate8x3PASS, related71PASS3skip and full471PASS13skip retain source/proto and image routing. Same accepted head also passes prior threshold5x3. No raw-rendered-JPEG release or streaming protocol was introduced; no claim of true table completeness or actual large-document cost/latency. No new review count for implementing these existing chains.",
         "risk": "Source review is not implementation acceptance. Candidate PRs require exact-head CI; business parsing/source permissions, deployment, memory/cost and production remain NOT_RUN. No blanket history reparse or full index rebuild.",
         "validation": "SOURCE_FINAL_CHAIN_CALLS_TESTS_REVIEWED;IMPLEMENTATION_PENDING_OR_CANDIDATE;BUSINESS_AND_PRODUCTION_NOT_RUN",
         "validation_evidence": [],
-        "revalidation_evidence_document": "113-evaluation-and-parser-checkpoint.md",
+        "revalidation_evidence_document": "116-confluence-and-feishu-accepted-checkpoint.md",
         "revalidation_changed_paths": [
-          "docreader/parser/pdf_parser.py"
+          "docreader/parser/pdf_parser.py",
+          "docreader/tests/test_pdf_router.py",
+          "docreader/tests/test_source_locator_pdf.py"
         ]
       },
       "changed_review_paths": []
@@ -76350,7 +76357,7 @@
       "patch_id": "781bf47c2b964c98487ed6631f8506dd226c771f",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "PARTIAL",
+      "decision": "ALREADY_PRESENT",
       "semantic_review": "REVIEWED",
       "paths": [
         "docreader/parser/pdf_parser.py",
@@ -76366,22 +76373,24 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Reviewed complete initial407-line source/249-line test delta and final successor crop5222/height5149 functions. Preserve current locator/protobuf offsets and prohibit a fallback restoring intentionally hidden/off-page text. Do not copy numeric comparison alone or replace the whole parser with the unrelated streaming architecture. Actual hidden/off-page and numeric PDF routing tests are required. No database migration or configuration schema change in this bounded upstream commit; no server/provider operation performed. Accepted434 source revalidation: actual79daa..3afc PDF delta adds Decimal import and ceiling only inside existing image repetition selector. Numeric cleanup, crop/glyph/router and raw scan encoding functions are unchanged in accepted main. Candidate435 adapts three already-reviewed numeric/geometry chains and has native evidence, but is not counted as merged or a new review. Baseline/candidate selector fixture and full native proof remain explicit.",
+      "dependency_review": "Reviewed complete initial407-line source/249-line test delta and final successor crop5222/height5149 functions. Preserve current locator/protobuf offsets and prohibit a fallback restoring intentionally hidden/off-page text. Do not copy numeric comparison alone or replace the whole parser with the unrelated streaming architecture. Actual hidden/off-page and numeric PDF routing tests are required. No database migration or configuration schema change in this bounded upstream commit; no server/provider operation performed. Accepted434 source revalidation: actual79daa..3afc PDF delta adds Decimal import and ceiling only inside existing image repetition selector. Numeric cleanup, crop/glyph/router and raw scan encoding functions are unchanged in accepted main. Candidate435 adapts three already-reviewed numeric/geometry chains and has native evidence, but is not counted as merged or a new review. Baseline/candidate selector fixture and full native proof remain explicit. Accepted435 revalidation: adapted complete numeric/table-hint/filter-metadata/crop-corner/tight-X-loose-Y chain and read all actual source/test hunks. Post-filter layout exception refuses unsafe plain fallback explicitly; ordinary fallback remains. Native baseline9 assertions/subcases and ordinary control, candidate8x3PASS, related71PASS3skip and full471PASS13skip retain source/proto and image routing. Same accepted head also passes prior threshold5x3. No raw-rendered-JPEG release or streaming protocol was introduced; no claim of true table completeness or actual large-document cost/latency. No new review count for implementing these existing chains.",
       "risk": "Source review is not implementation acceptance. Candidate PRs require exact-head CI; business parsing/source permissions, deployment, memory/cost and production remain NOT_RUN. No blanket history reparse or full index rebuild.",
-      "validation": "SOURCE_FINAL_CHAIN_CALLS_TESTS_REVIEWED;IMPLEMENTATION_PENDING_OR_CANDIDATE;BUSINESS_AND_PRODUCTION_NOT_RUN",
+      "validation": "MERGED_NATIVE_PDF_BEFORE_AFTER_AND_FULL_CI_PASS;EXPLICIT_FIXTURE_SKIPS;REAL_BUSINESS_DEPLOYMENT_PRODUCTION_NOT_RUN",
       "same_path_chain": [
         "docreader/parser/pdf_parser.py",
         "docreader/tests/test_pdf_router.py"
       ],
       "semantic_evidence": {
-        "decision": "PARTIAL",
-        "reviewed_local_sha": "3afc16a0dc6ecc133c0aa74ff1b8fd122d0fcc6c",
+        "decision": "ALREADY_PRESENT",
+        "reviewed_local_sha": "0179a3ccfef7fb9df6082db83a2005ccecfd039f",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "local_blobs": {
-          "docreader/parser/pdf_parser.py": "72aee95b10a9ca3329642e197595fb776a8496a4",
+          "docreader/parser/pdf_parser.py": "640a8df15e6bb26c6713c0a92ada75bd7c9ebdb6",
           "docreader/parser/source_locator.py": "d5a1b7ad4cafd2dbf37a371f071f82dc2c5b34db",
-          "docreader/tests/test_pdf_router.py": "dc283eafbecf3c54ec9600a198d368c8866e2385",
-          "docreader/tests/test_source_locator_pdf.py": "daa652c9561ec927a5b4cc126df985edd179d5fa"
+          "docreader/tests/test_pdf_router.py": "6a7806d5b15ccaf53516db64b7a76a1b69f891e4",
+          "docreader/tests/test_source_locator_pdf.py": "7c4f7a50446b3353dedd20efaa5f18d99a12277a",
+          "docreader/tests/test_pdf_numeric_fidelity_contract.py": "52616035cb68a77420a822a798c9d9842fb3e5b9",
+          ".github/workflows/upstream-v091-pdf-numeric-fidelity.yml": "fe10ecf2d4b57879f1f7776d75e43391147b0f40"
         },
         "upstream_final_blobs": {
           "docreader/parser/pdf_parser.py": "f5be3e5de891aca191e348131d6e4589636dab91",
@@ -76393,16 +76402,22 @@
         ],
         "upstream_pr": 3228,
         "evidence_document": "112-pdf-confluence-source-chain-review.md",
-        "difference": "Local numeric-multiset plain/layout comparison exists, but unconditional page-number cleanup, numeric debris stripping and narrow-column filtering can still lose table rows or label/value identity. Final upstream adds geometry table hints, row-aware fallback, tight numeric kerning and filtered-text metadata; local router lacks these paths.",
-        "dependency_review": "Reviewed complete initial407-line source/249-line test delta and final successor crop5222/height5149 functions. Preserve current locator/protobuf offsets and prohibit a fallback restoring intentionally hidden/off-page text. Do not copy numeric comparison alone or replace the whole parser with the unrelated streaming architecture. Actual hidden/off-page and numeric PDF routing tests are required. No database migration or configuration schema change in this bounded upstream commit; no server/provider operation performed. Accepted434 source revalidation: actual79daa..3afc PDF delta adds Decimal import and ceiling only inside existing image repetition selector. Numeric cleanup, crop/glyph/router and raw scan encoding functions are unchanged in accepted main. Candidate435 adapts three already-reviewed numeric/geometry chains and has native evidence, but is not counted as merged or a new review. Baseline/candidate selector fixture and full native proof remain explicit.",
+        "difference": "Accepted435 adapts final #3228/#5222/#5149 source and native tests: numeric body/table identity/kerning and source-safe plain-vs-layout choice, normalized reversed crop coordinates, tight horizontal and loose vertical glyph geometry. Additional post-filter exception explicitly refuses unsafe plain fallback. Same contracts baseline9 assertion/subcaseFAIL with ordinary controlPASS -> native24PASS; related71PASS3knownSKIP, full471PASS13SKIP and final9SUCCESS3SKIP. Enterprise per-value/source/permission/business acceptance NOT_RUN.",
+        "dependency_review": "Reviewed complete initial407-line source/249-line test delta and final successor crop5222/height5149 functions. Preserve current locator/protobuf offsets and prohibit a fallback restoring intentionally hidden/off-page text. Do not copy numeric comparison alone or replace the whole parser with the unrelated streaming architecture. Actual hidden/off-page and numeric PDF routing tests are required. No database migration or configuration schema change in this bounded upstream commit; no server/provider operation performed. Accepted434 source revalidation: actual79daa..3afc PDF delta adds Decimal import and ceiling only inside existing image repetition selector. Numeric cleanup, crop/glyph/router and raw scan encoding functions are unchanged in accepted main. Candidate435 adapts three already-reviewed numeric/geometry chains and has native evidence, but is not counted as merged or a new review. Baseline/candidate selector fixture and full native proof remain explicit. Accepted435 revalidation: adapted complete numeric/table-hint/filter-metadata/crop-corner/tight-X-loose-Y chain and read all actual source/test hunks. Post-filter layout exception refuses unsafe plain fallback explicitly; ordinary fallback remains. Native baseline9 assertions/subcases and ordinary control, candidate8x3PASS, related71PASS3skip and full471PASS13skip retain source/proto and image routing. Same accepted head also passes prior threshold5x3. No raw-rendered-JPEG release or streaming protocol was introduced; no claim of true table completeness or actual large-document cost/latency. No new review count for implementing these existing chains.",
         "risk": "Source review is not implementation acceptance. Candidate PRs require exact-head CI; business parsing/source permissions, deployment, memory/cost and production remain NOT_RUN. No blanket history reparse or full index rebuild.",
-        "validation": "SOURCE_FINAL_CHAIN_CALLS_TESTS_REVIEWED;IMPLEMENTATION_PENDING_OR_CANDIDATE;BUSINESS_AND_PRODUCTION_NOT_RUN",
-        "validation_evidence": [],
+        "validation": "MERGED_NATIVE_PDF_BEFORE_AFTER_AND_FULL_CI_PASS;EXPLICIT_FIXTURE_SKIPS;REAL_BUSINESS_DEPLOYMENT_PRODUCTION_NOT_RUN",
+        "validation_evidence": [
+          "evidence/pr-435-acceptance.json",
+          "evidence/pdf-numeric-geometry-native.json"
+        ],
         "local_pr": 435,
-        "revalidation_evidence_document": "113-evaluation-and-parser-checkpoint.md",
+        "revalidation_evidence_document": "116-confluence-and-feishu-accepted-checkpoint.md",
         "revalidation_changed_paths": [
-          "docreader/parser/pdf_parser.py"
-        ]
+          "docreader/parser/pdf_parser.py",
+          "docreader/tests/test_pdf_router.py",
+          "docreader/tests/test_source_locator_pdf.py"
+        ],
+        "local_merge_sha": "0179a3ccfef7fb9df6082db83a2005ccecfd039f"
       },
       "changed_review_paths": []
     },
@@ -82049,7 +82064,7 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Final markdown.go/markdown_test.go are unchanged since #4795. Keep local asset resolver first, source URL/creator/time and existing streaming ownership/deletion/checkpoint semantics. Existing malformed historical Markdown needs original-source targeted refresh; no automatic whole-space rebuild.",
+      "dependency_review": "Final markdown.go/markdown_test.go are unchanged since #4795. Keep local asset resolver first, source URL/creator/time and existing streaming ownership/deletion/checkpoint semantics. Existing malformed historical Markdown needs original-source targeted refresh; no automatic whole-space rebuild. Accepted433 revalidation: inspected only body/conversion failure consolidation and prior-version ownership preservation in the existing stream. Cancellation still aborts, failed Emit returns before state mutation, full refresh retains an empty unrefreshed version, and successful checkpoints/root reconciliation stay unchanged. No PAT, attachment, image or table-converter capability is added by this delta. Existing three reviewed decisions remain unchanged; this revalidation adds zero completion.",
       "risk": "Candidate development and source review do not imply main completion, live business quality or production acceptance. Existing enterprise auth/source/ingest guards must remain.",
       "validation": "MERGED_APPLICABLE_CI_PASS;LOCAL_CONFLUENCE_PACKAGE_PASS;LIVE_PAGES_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
@@ -82057,10 +82072,10 @@
       ],
       "semantic_evidence": {
         "decision": "ALREADY_PRESENT",
-        "reviewed_local_sha": "461414accbc2a980088721219192fa319a787d97",
+        "reviewed_local_sha": "2d7c67e8114b58a427263edec15df71470604b44",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "local_blobs": {
-          "internal/datasource/connector/confluence/connector.go": "c8c20d03e32555aeb08a78e15480f5b55783887f",
+          "internal/datasource/connector/confluence/connector.go": "3d4bb79e3684f0a462ae7f2abb7873d3aaffaf52",
           "internal/datasource/connector/confluence/connector_stream_test.go": "235f488ce6c7c70bc990f01db826bf81a63e5975",
           "internal/infrastructure/docparser/html_table_normalizer.go": "a272e91d5bf5aa9984ade39e771b459a918b2e30",
           "internal/datasource/connector/confluence/markdown.go": "cbb8ed2bc75597e0c91975a515699a9bc0073538",
@@ -82075,14 +82090,18 @@
         "upstream_pr": 4795,
         "evidence_document": "24-datasource-and-rrf-review.md",
         "difference": "Merged #349 final tokenizer/table converter plus upstream regressions and Server/Cloud streamed page integration. Re-read actual connector diff preserving private image resolver, metadata and cursor boundaries. All applicable final CI passed after separately merged #353; original canary and budget classification failures retained. Historical malformed Markdown requires targeted source fetch; no all-space rebuild.",
-        "dependency_review": "Final markdown.go/markdown_test.go are unchanged since #4795. Keep local asset resolver first, source URL/creator/time and existing streaming ownership/deletion/checkpoint semantics. Existing malformed historical Markdown needs original-source targeted refresh; no automatic whole-space rebuild.",
+        "dependency_review": "Final markdown.go/markdown_test.go are unchanged since #4795. Keep local asset resolver first, source URL/creator/time and existing streaming ownership/deletion/checkpoint semantics. Existing malformed historical Markdown needs original-source targeted refresh; no automatic whole-space rebuild. Accepted433 revalidation: inspected only body/conversion failure consolidation and prior-version ownership preservation in the existing stream. Cancellation still aborts, failed Emit returns before state mutation, full refresh retains an empty unrefreshed version, and successful checkpoints/root reconciliation stay unchanged. No PAT, attachment, image or table-converter capability is added by this delta. Existing three reviewed decisions remain unchanged; this revalidation adds zero completion.",
         "risk": "Candidate development and source review do not imply main completion, live business quality or production acceptance. Existing enterprise auth/source/ingest guards must remain.",
         "validation": "MERGED_APPLICABLE_CI_PASS;LOCAL_CONFLUENCE_PACKAGE_PASS;LIVE_PAGES_NOT_RUN;PRODUCTION_NOT_RUN",
         "validation_evidence": [
           "evidence/pr-349-acceptance.json"
         ],
         "local_pr": 349,
-        "local_merge_sha": "461414accbc2a980088721219192fa319a787d97"
+        "local_merge_sha": "461414accbc2a980088721219192fa319a787d97",
+        "revalidation_changed_paths": [
+          "internal/datasource/connector/confluence/connector.go"
+        ],
+        "revalidation_evidence_document": "116-confluence-and-feishu-accepted-checkpoint.md"
       },
       "changed_review_paths": []
     },
@@ -85506,7 +85525,7 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Read complete 321-line final attachment implementation, 397-line regression, connector/cursor wiring, FetchedItem and service acknowledgement delta/test. Final attachment files are unchanged since #4953. Adapt source lineage/identity, parent-page permission revocation, Office encryption/IRM gates, failed-emit no-ack, full retry dedup and deletion baselines together. No migration was introduced by the upstream commit. Post-merge #349 connector diff re-read: only the HTML-to-Markdown call after private image resolution becomes convertPageHTML. No credentials, attachment enumeration, acknowledgement, ownership, limits or checkpoint changes; original ADAPT gap remains.",
+      "dependency_review": "Read complete 321-line final attachment implementation, 397-line regression, connector/cursor wiring, FetchedItem and service acknowledgement delta/test. Final attachment files are unchanged since #4953. Adapt source lineage/identity, parent-page permission revocation, Office encryption/IRM gates, failed-emit no-ack, full retry dedup and deletion baselines together. No migration was introduced by the upstream commit. Post-merge #349 connector diff re-read: only the HTML-to-Markdown call after private image resolution becomes convertPageHTML. No credentials, attachment enumeration, acknowledgement, ownership, limits or checkpoint changes; original ADAPT gap remains. Accepted433 revalidation: inspected only body/conversion failure consolidation and prior-version ownership preservation in the existing stream. Cancellation still aborts, failed Emit returns before state mutation, full refresh retains an empty unrefreshed version, and successful checkpoints/root reconciliation stay unchanged. No PAT, attachment, image or table-converter capability is added by this delta. Existing three reviewed decisions remain unchanged; this revalidation adds zero completion.",
       "risk": "Candidate development and source review do not imply main completion, live business quality or production acceptance. Existing enterprise auth/source/ingest guards must remain.",
       "validation": "SOURCE_REVIEW_ONLY;IMPLEMENTATION_NOT_RUN;ATTACHMENT_SECURITY_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
@@ -85518,10 +85537,10 @@
       ],
       "semantic_evidence": {
         "decision": "ADAPT",
-        "reviewed_local_sha": "461414accbc2a980088721219192fa319a787d97",
+        "reviewed_local_sha": "2d7c67e8114b58a427263edec15df71470604b44",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "local_blobs": {
-          "internal/datasource/connector/confluence/connector.go": "c8c20d03e32555aeb08a78e15480f5b55783887f",
+          "internal/datasource/connector/confluence/connector.go": "3d4bb79e3684f0a462ae7f2abb7873d3aaffaf52",
           "internal/datasource/connector/confluence/types.go": "d8ce03abdb6f7b4a25d8a9e2a41221a54f2ac42f",
           "internal/datasource/connector/confluence/resource.go": "a34a16195ebf426ee0dbba69ab6ee0a2ad505cee",
           "internal/datasource/connector/confluence/asset_resolver.go": "f8b06f6067e67568b896548541042a0ea3d90986",
@@ -85541,10 +85560,14 @@
         "upstream_pr": 4953,
         "evidence_document": "24-datasource-and-rrf-review.md",
         "difference": "Main mirrors pages/private images, not independent PDF/Office attachments. Upstream final adds opt-in sync_attachments, 20MiB bounded downloads, complete enumeration, independent child version/owner/baseline maps and RetryOnFailure acknowledgement. Local has a different fenced ingest/drain/checkpoint contract and no RetryOnFailure field, so copying only attachments.go would lose recovery correctness.",
-        "dependency_review": "Read complete 321-line final attachment implementation, 397-line regression, connector/cursor wiring, FetchedItem and service acknowledgement delta/test. Final attachment files are unchanged since #4953. Adapt source lineage/identity, parent-page permission revocation, Office encryption/IRM gates, failed-emit no-ack, full retry dedup and deletion baselines together. No migration was introduced by the upstream commit. Post-merge #349 connector diff re-read: only the HTML-to-Markdown call after private image resolution becomes convertPageHTML. No credentials, attachment enumeration, acknowledgement, ownership, limits or checkpoint changes; original ADAPT gap remains.",
+        "dependency_review": "Read complete 321-line final attachment implementation, 397-line regression, connector/cursor wiring, FetchedItem and service acknowledgement delta/test. Final attachment files are unchanged since #4953. Adapt source lineage/identity, parent-page permission revocation, Office encryption/IRM gates, failed-emit no-ack, full retry dedup and deletion baselines together. No migration was introduced by the upstream commit. Post-merge #349 connector diff re-read: only the HTML-to-Markdown call after private image resolution becomes convertPageHTML. No credentials, attachment enumeration, acknowledgement, ownership, limits or checkpoint changes; original ADAPT gap remains. Accepted433 revalidation: inspected only body/conversion failure consolidation and prior-version ownership preservation in the existing stream. Cancellation still aborts, failed Emit returns before state mutation, full refresh retains an empty unrefreshed version, and successful checkpoints/root reconciliation stay unchanged. No PAT, attachment, image or table-converter capability is added by this delta. Existing three reviewed decisions remain unchanged; this revalidation adds zero completion.",
         "risk": "Candidate development and source review do not imply main completion, live business quality or production acceptance. Existing enterprise auth/source/ingest guards must remain.",
         "validation": "SOURCE_REVIEW_ONLY;IMPLEMENTATION_NOT_RUN;ATTACHMENT_SECURITY_NOT_RUN;PRODUCTION_NOT_RUN",
-        "validation_evidence": []
+        "validation_evidence": [],
+        "revalidation_changed_paths": [
+          "internal/datasource/connector/confluence/connector.go"
+        ],
+        "revalidation_evidence_document": "116-confluence-and-feishu-accepted-checkpoint.md"
       },
       "changed_review_paths": []
     },
@@ -88847,7 +88870,7 @@
       "patch_id": "52f3e9aba2c87330914bc59f4f0207da10468179",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "PARTIAL",
+      "decision": "ALREADY_PRESENT",
       "semantic_review": "REVIEWED",
       "paths": [
         "docreader/parser/pdf_parser.py",
@@ -88857,28 +88880,32 @@
         "docreader/parser/pdf_parser.py",
         "docreader/tests/test_source_locator_pdf.py"
       ],
-      "identical_final_blobs": [],
+      "identical_final_blobs": [
+        "docreader/tests/test_source_locator_pdf.py"
+      ],
       "tests": [
         "docreader/tests/test_source_locator_pdf.py"
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Read reversed crop/rotation native fixtures and source_blocks_to_proto boundary. Final assertion also requires off-crop text stay excluded from document content, so numeric/filtered-text router3228 must be adapted and tested together with existing source locator geometry. No database migration or configuration schema change in this bounded upstream commit; no server/provider operation performed. Accepted434 source revalidation: actual79daa..3afc PDF delta adds Decimal import and ceiling only inside existing image repetition selector. Numeric cleanup, crop/glyph/router and raw scan encoding functions are unchanged in accepted main. Candidate435 adapts three already-reviewed numeric/geometry chains and has native evidence, but is not counted as merged or a new review. Baseline/candidate selector fixture and full native proof remain explicit.",
+      "dependency_review": "Read reversed crop/rotation native fixtures and source_blocks_to_proto boundary. Final assertion also requires off-crop text stay excluded from document content, so numeric/filtered-text router3228 must be adapted and tested together with existing source locator geometry. No database migration or configuration schema change in this bounded upstream commit; no server/provider operation performed. Accepted434 source revalidation: actual79daa..3afc PDF delta adds Decimal import and ceiling only inside existing image repetition selector. Numeric cleanup, crop/glyph/router and raw scan encoding functions are unchanged in accepted main. Candidate435 adapts three already-reviewed numeric/geometry chains and has native evidence, but is not counted as merged or a new review. Baseline/candidate selector fixture and full native proof remain explicit. Accepted435 revalidation: adapted complete numeric/table-hint/filter-metadata/crop-corner/tight-X-loose-Y chain and read all actual source/test hunks. Post-filter layout exception refuses unsafe plain fallback explicitly; ordinary fallback remains. Native baseline9 assertions/subcases and ordinary control, candidate8x3PASS, related71PASS3skip and full471PASS13skip retain source/proto and image routing. Same accepted head also passes prior threshold5x3. No raw-rendered-JPEG release or streaming protocol was introduced; no claim of true table completeness or actual large-document cost/latency. No new review count for implementing these existing chains.",
       "risk": "Source review is not implementation acceptance. Candidate PRs require exact-head CI; business parsing/source permissions, deployment, memory/cost and production remain NOT_RUN. No blanket history reparse or full index rebuild.",
-      "validation": "SOURCE_FINAL_CHAIN_CALLS_TESTS_REVIEWED;IMPLEMENTATION_PENDING_OR_CANDIDATE;BUSINESS_AND_PRODUCTION_NOT_RUN",
+      "validation": "MERGED_NATIVE_PDF_BEFORE_AFTER_AND_FULL_CI_PASS;EXPLICIT_FIXTURE_SKIPS;REAL_BUSINESS_DEPLOYMENT_PRODUCTION_NOT_RUN",
       "same_path_chain": [
         "docreader/parser/pdf_parser.py",
         "docreader/tests/test_source_locator_pdf.py"
       ],
       "semantic_evidence": {
-        "decision": "PARTIAL",
-        "reviewed_local_sha": "3afc16a0dc6ecc133c0aa74ff1b8fd122d0fcc6c",
+        "decision": "ALREADY_PRESENT",
+        "reviewed_local_sha": "0179a3ccfef7fb9df6082db83a2005ccecfd039f",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "local_blobs": {
-          "docreader/parser/pdf_parser.py": "72aee95b10a9ca3329642e197595fb776a8496a4",
+          "docreader/parser/pdf_parser.py": "640a8df15e6bb26c6713c0a92ada75bd7c9ebdb6",
           "docreader/parser/source_locator.py": "d5a1b7ad4cafd2dbf37a371f071f82dc2c5b34db",
-          "docreader/tests/test_pdf_router.py": "dc283eafbecf3c54ec9600a198d368c8866e2385",
-          "docreader/tests/test_source_locator_pdf.py": "daa652c9561ec927a5b4cc126df985edd179d5fa"
+          "docreader/tests/test_pdf_router.py": "6a7806d5b15ccaf53516db64b7a76a1b69f891e4",
+          "docreader/tests/test_source_locator_pdf.py": "7c4f7a50446b3353dedd20efaa5f18d99a12277a",
+          "docreader/tests/test_pdf_numeric_fidelity_contract.py": "52616035cb68a77420a822a798c9d9842fb3e5b9",
+          ".github/workflows/upstream-v091-pdf-numeric-fidelity.yml": "fe10ecf2d4b57879f1f7776d75e43391147b0f40"
         },
         "upstream_final_blobs": {
           "docreader/parser/pdf_parser.py": "f5be3e5de891aca191e348131d6e4589636dab91",
@@ -88890,16 +88917,22 @@
         ],
         "upstream_pr": 5222,
         "evidence_document": "112-pdf-confluence-source-chain-review.md",
-        "difference": "PageGeometry already normalizes displayed crop bounds, but _page_chars still compares against raw possibly reversed crop corners and can lose visible glyphs. Four upstream normalization lines are not alone proof of full source/content fidelity.",
-        "dependency_review": "Read reversed crop/rotation native fixtures and source_blocks_to_proto boundary. Final assertion also requires off-crop text stay excluded from document content, so numeric/filtered-text router3228 must be adapted and tested together with existing source locator geometry. No database migration or configuration schema change in this bounded upstream commit; no server/provider operation performed. Accepted434 source revalidation: actual79daa..3afc PDF delta adds Decimal import and ceiling only inside existing image repetition selector. Numeric cleanup, crop/glyph/router and raw scan encoding functions are unchanged in accepted main. Candidate435 adapts three already-reviewed numeric/geometry chains and has native evidence, but is not counted as merged or a new review. Baseline/candidate selector fixture and full native proof remain explicit.",
+        "difference": "Accepted435 adapts final #3228/#5222/#5149 source and native tests: numeric body/table identity/kerning and source-safe plain-vs-layout choice, normalized reversed crop coordinates, tight horizontal and loose vertical glyph geometry. Additional post-filter exception explicitly refuses unsafe plain fallback. Same contracts baseline9 assertion/subcaseFAIL with ordinary controlPASS -> native24PASS; related71PASS3knownSKIP, full471PASS13SKIP and final9SUCCESS3SKIP. Enterprise per-value/source/permission/business acceptance NOT_RUN.",
+        "dependency_review": "Read reversed crop/rotation native fixtures and source_blocks_to_proto boundary. Final assertion also requires off-crop text stay excluded from document content, so numeric/filtered-text router3228 must be adapted and tested together with existing source locator geometry. No database migration or configuration schema change in this bounded upstream commit; no server/provider operation performed. Accepted434 source revalidation: actual79daa..3afc PDF delta adds Decimal import and ceiling only inside existing image repetition selector. Numeric cleanup, crop/glyph/router and raw scan encoding functions are unchanged in accepted main. Candidate435 adapts three already-reviewed numeric/geometry chains and has native evidence, but is not counted as merged or a new review. Baseline/candidate selector fixture and full native proof remain explicit. Accepted435 revalidation: adapted complete numeric/table-hint/filter-metadata/crop-corner/tight-X-loose-Y chain and read all actual source/test hunks. Post-filter layout exception refuses unsafe plain fallback explicitly; ordinary fallback remains. Native baseline9 assertions/subcases and ordinary control, candidate8x3PASS, related71PASS3skip and full471PASS13skip retain source/proto and image routing. Same accepted head also passes prior threshold5x3. No raw-rendered-JPEG release or streaming protocol was introduced; no claim of true table completeness or actual large-document cost/latency. No new review count for implementing these existing chains.",
         "risk": "Source review is not implementation acceptance. Candidate PRs require exact-head CI; business parsing/source permissions, deployment, memory/cost and production remain NOT_RUN. No blanket history reparse or full index rebuild.",
-        "validation": "SOURCE_FINAL_CHAIN_CALLS_TESTS_REVIEWED;IMPLEMENTATION_PENDING_OR_CANDIDATE;BUSINESS_AND_PRODUCTION_NOT_RUN",
-        "validation_evidence": [],
+        "validation": "MERGED_NATIVE_PDF_BEFORE_AFTER_AND_FULL_CI_PASS;EXPLICIT_FIXTURE_SKIPS;REAL_BUSINESS_DEPLOYMENT_PRODUCTION_NOT_RUN",
+        "validation_evidence": [
+          "evidence/pr-435-acceptance.json",
+          "evidence/pdf-numeric-geometry-native.json"
+        ],
         "local_pr": 435,
-        "revalidation_evidence_document": "113-evaluation-and-parser-checkpoint.md",
+        "revalidation_evidence_document": "116-confluence-and-feishu-accepted-checkpoint.md",
         "revalidation_changed_paths": [
-          "docreader/parser/pdf_parser.py"
-        ]
+          "docreader/parser/pdf_parser.py",
+          "docreader/tests/test_pdf_router.py",
+          "docreader/tests/test_source_locator_pdf.py"
+        ],
+        "local_merge_sha": "0179a3ccfef7fb9df6082db83a2005ccecfd039f"
       },
       "changed_review_paths": []
     },
@@ -90922,7 +90955,7 @@
       "patch_id": "b3405e1450cf871862f917a618a8cfb11574eab8",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "PARTIAL",
+      "decision": "ALREADY_PRESENT",
       "semantic_review": "REVIEWED",
       "paths": [
         "docreader/parser/pdf_parser.py",
@@ -90938,22 +90971,24 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Read _page_chars/_page_line_boxes/_extract_layout_text call chains, actual PDF fixtures and final cropped-bound successor. Preserve older fake/PDFium TypeError fallback and locator offsets. Do not simply make all boxes loose horizontally; native spaced-word and mixed-height controls are required. No database migration or configuration schema change in this bounded upstream commit; no server/provider operation performed. Accepted434 source revalidation: actual79daa..3afc PDF delta adds Decimal import and ceiling only inside existing image repetition selector. Numeric cleanup, crop/glyph/router and raw scan encoding functions are unchanged in accepted main. Candidate435 adapts three already-reviewed numeric/geometry chains and has native evidence, but is not counted as merged or a new review. Baseline/candidate selector fixture and full native proof remain explicit.",
+      "dependency_review": "Read _page_chars/_page_line_boxes/_extract_layout_text call chains, actual PDF fixtures and final cropped-bound successor. Preserve older fake/PDFium TypeError fallback and locator offsets. Do not simply make all boxes loose horizontally; native spaced-word and mixed-height controls are required. No database migration or configuration schema change in this bounded upstream commit; no server/provider operation performed. Accepted434 source revalidation: actual79daa..3afc PDF delta adds Decimal import and ceiling only inside existing image repetition selector. Numeric cleanup, crop/glyph/router and raw scan encoding functions are unchanged in accepted main. Candidate435 adapts three already-reviewed numeric/geometry chains and has native evidence, but is not counted as merged or a new review. Baseline/candidate selector fixture and full native proof remain explicit. Accepted435 revalidation: adapted complete numeric/table-hint/filter-metadata/crop-corner/tight-X-loose-Y chain and read all actual source/test hunks. Post-filter layout exception refuses unsafe plain fallback explicitly; ordinary fallback remains. Native baseline9 assertions/subcases and ordinary control, candidate8x3PASS, related71PASS3skip and full471PASS13skip retain source/proto and image routing. Same accepted head also passes prior threshold5x3. No raw-rendered-JPEG release or streaming protocol was introduced; no claim of true table completeness or actual large-document cost/latency. No new review count for implementing these existing chains.",
       "risk": "Source review is not implementation acceptance. Candidate PRs require exact-head CI; business parsing/source permissions, deployment, memory/cost and production remain NOT_RUN. No blanket history reparse or full index rebuild.",
-      "validation": "SOURCE_FINAL_CHAIN_CALLS_TESTS_REVIEWED;IMPLEMENTATION_PENDING_OR_CANDIDATE;BUSINESS_AND_PRODUCTION_NOT_RUN",
+      "validation": "MERGED_NATIVE_PDF_BEFORE_AFTER_AND_FULL_CI_PASS;EXPLICIT_FIXTURE_SKIPS;REAL_BUSINESS_DEPLOYMENT_PRODUCTION_NOT_RUN",
       "same_path_chain": [
         "docreader/parser/pdf_parser.py",
         "docreader/tests/test_pdf_router.py"
       ],
       "semantic_evidence": {
-        "decision": "PARTIAL",
-        "reviewed_local_sha": "3afc16a0dc6ecc133c0aa74ff1b8fd122d0fcc6c",
+        "decision": "ALREADY_PRESENT",
+        "reviewed_local_sha": "0179a3ccfef7fb9df6082db83a2005ccecfd039f",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "local_blobs": {
-          "docreader/parser/pdf_parser.py": "72aee95b10a9ca3329642e197595fb776a8496a4",
+          "docreader/parser/pdf_parser.py": "640a8df15e6bb26c6713c0a92ada75bd7c9ebdb6",
           "docreader/parser/source_locator.py": "d5a1b7ad4cafd2dbf37a371f071f82dc2c5b34db",
-          "docreader/tests/test_pdf_router.py": "dc283eafbecf3c54ec9600a198d368c8866e2385",
-          "docreader/tests/test_source_locator_pdf.py": "daa652c9561ec927a5b4cc126df985edd179d5fa"
+          "docreader/tests/test_pdf_router.py": "6a7806d5b15ccaf53516db64b7a76a1b69f891e4",
+          "docreader/tests/test_source_locator_pdf.py": "7c4f7a50446b3353dedd20efaa5f18d99a12277a",
+          "docreader/tests/test_pdf_numeric_fidelity_contract.py": "52616035cb68a77420a822a798c9d9842fb3e5b9",
+          ".github/workflows/upstream-v091-pdf-numeric-fidelity.yml": "fe10ecf2d4b57879f1f7776d75e43391147b0f40"
         },
         "upstream_final_blobs": {
           "docreader/parser/pdf_parser.py": "f5be3e5de891aca191e348131d6e4589636dab91",
@@ -90965,16 +91000,22 @@
         ],
         "upstream_pr": 5149,
         "evidence_document": "112-pdf-confluence-source-chain-review.md",
-        "difference": "Local source-line boxes request loose glyph bounds, while layout extraction uses tight vertical bounds. Final upstream consistently combines tight horizontal spacing with loose vertical extent, preventing apostrophe/ascender line fragments without joining separately positioned words.",
-        "dependency_review": "Read _page_chars/_page_line_boxes/_extract_layout_text call chains, actual PDF fixtures and final cropped-bound successor. Preserve older fake/PDFium TypeError fallback and locator offsets. Do not simply make all boxes loose horizontally; native spaced-word and mixed-height controls are required. No database migration or configuration schema change in this bounded upstream commit; no server/provider operation performed. Accepted434 source revalidation: actual79daa..3afc PDF delta adds Decimal import and ceiling only inside existing image repetition selector. Numeric cleanup, crop/glyph/router and raw scan encoding functions are unchanged in accepted main. Candidate435 adapts three already-reviewed numeric/geometry chains and has native evidence, but is not counted as merged or a new review. Baseline/candidate selector fixture and full native proof remain explicit.",
+        "difference": "Accepted435 adapts final #3228/#5222/#5149 source and native tests: numeric body/table identity/kerning and source-safe plain-vs-layout choice, normalized reversed crop coordinates, tight horizontal and loose vertical glyph geometry. Additional post-filter exception explicitly refuses unsafe plain fallback. Same contracts baseline9 assertion/subcaseFAIL with ordinary controlPASS -> native24PASS; related71PASS3knownSKIP, full471PASS13SKIP and final9SUCCESS3SKIP. Enterprise per-value/source/permission/business acceptance NOT_RUN.",
+        "dependency_review": "Read _page_chars/_page_line_boxes/_extract_layout_text call chains, actual PDF fixtures and final cropped-bound successor. Preserve older fake/PDFium TypeError fallback and locator offsets. Do not simply make all boxes loose horizontally; native spaced-word and mixed-height controls are required. No database migration or configuration schema change in this bounded upstream commit; no server/provider operation performed. Accepted434 source revalidation: actual79daa..3afc PDF delta adds Decimal import and ceiling only inside existing image repetition selector. Numeric cleanup, crop/glyph/router and raw scan encoding functions are unchanged in accepted main. Candidate435 adapts three already-reviewed numeric/geometry chains and has native evidence, but is not counted as merged or a new review. Baseline/candidate selector fixture and full native proof remain explicit. Accepted435 revalidation: adapted complete numeric/table-hint/filter-metadata/crop-corner/tight-X-loose-Y chain and read all actual source/test hunks. Post-filter layout exception refuses unsafe plain fallback explicitly; ordinary fallback remains. Native baseline9 assertions/subcases and ordinary control, candidate8x3PASS, related71PASS3skip and full471PASS13skip retain source/proto and image routing. Same accepted head also passes prior threshold5x3. No raw-rendered-JPEG release or streaming protocol was introduced; no claim of true table completeness or actual large-document cost/latency. No new review count for implementing these existing chains.",
         "risk": "Source review is not implementation acceptance. Candidate PRs require exact-head CI; business parsing/source permissions, deployment, memory/cost and production remain NOT_RUN. No blanket history reparse or full index rebuild.",
-        "validation": "SOURCE_FINAL_CHAIN_CALLS_TESTS_REVIEWED;IMPLEMENTATION_PENDING_OR_CANDIDATE;BUSINESS_AND_PRODUCTION_NOT_RUN",
-        "validation_evidence": [],
+        "validation": "MERGED_NATIVE_PDF_BEFORE_AFTER_AND_FULL_CI_PASS;EXPLICIT_FIXTURE_SKIPS;REAL_BUSINESS_DEPLOYMENT_PRODUCTION_NOT_RUN",
+        "validation_evidence": [
+          "evidence/pr-435-acceptance.json",
+          "evidence/pdf-numeric-geometry-native.json"
+        ],
         "local_pr": 435,
-        "revalidation_evidence_document": "113-evaluation-and-parser-checkpoint.md",
+        "revalidation_evidence_document": "116-confluence-and-feishu-accepted-checkpoint.md",
         "revalidation_changed_paths": [
-          "docreader/parser/pdf_parser.py"
-        ]
+          "docreader/parser/pdf_parser.py",
+          "docreader/tests/test_pdf_router.py",
+          "docreader/tests/test_source_locator_pdf.py"
+        ],
+        "local_merge_sha": "0179a3ccfef7fb9df6082db83a2005ccecfd039f"
       },
       "changed_review_paths": []
     },
@@ -91074,7 +91115,7 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Read final selector and actual five-page generator, scanned/blank denominators, duplicate and decimal tests; local selector signature and surrounding extraction agree. No dependency on upstream streamed-proto transport. Existing locked native DocReader workflow must prove baseline assertions and candidate real PDF behavior. No database migration or configuration schema change in this bounded upstream commit; no server/provider operation performed. Accepted434 source revalidation: actual79daa..3afc PDF delta adds Decimal import and ceiling only inside existing image repetition selector. Numeric cleanup, crop/glyph/router and raw scan encoding functions are unchanged in accepted main. Candidate435 adapts three already-reviewed numeric/geometry chains and has native evidence, but is not counted as merged or a new review. Baseline/candidate selector fixture and full native proof remain explicit.",
+      "dependency_review": "Read final selector and actual five-page generator, scanned/blank denominators, duplicate and decimal tests; local selector signature and surrounding extraction agree. No dependency on upstream streamed-proto transport. Existing locked native DocReader workflow must prove baseline assertions and candidate real PDF behavior. No database migration or configuration schema change in this bounded upstream commit; no server/provider operation performed. Accepted434 source revalidation: actual79daa..3afc PDF delta adds Decimal import and ceiling only inside existing image repetition selector. Numeric cleanup, crop/glyph/router and raw scan encoding functions are unchanged in accepted main. Candidate435 adapts three already-reviewed numeric/geometry chains and has native evidence, but is not counted as merged or a new review. Baseline/candidate selector fixture and full native proof remain explicit. Accepted435 revalidation: adapted complete numeric/table-hint/filter-metadata/crop-corner/tight-X-loose-Y chain and read all actual source/test hunks. Post-filter layout exception refuses unsafe plain fallback explicitly; ordinary fallback remains. Native baseline9 assertions/subcases and ordinary control, candidate8x3PASS, related71PASS3skip and full471PASS13skip retain source/proto and image routing. Same accepted head also passes prior threshold5x3. No raw-rendered-JPEG release or streaming protocol was introduced; no claim of true table completeness or actual large-document cost/latency. No new review count for implementing these existing chains.",
       "risk": "Source review is not implementation acceptance. Candidate PRs require exact-head CI; business parsing/source permissions, deployment, memory/cost and production remain NOT_RUN. No blanket history reparse or full index rebuild.",
       "validation": "MERGED_NATIVE_BEFORE_AFTER_AND_FULL_CI_PASS;FULL_DOCREADER_13_EXPLICIT_SKIPS;BUSINESS_DEPLOYMENT_PRODUCTION_NOT_RUN",
       "same_path_chain": [
@@ -91082,13 +91123,13 @@
       ],
       "semantic_evidence": {
         "decision": "ALREADY_PRESENT",
-        "reviewed_local_sha": "3afc16a0dc6ecc133c0aa74ff1b8fd122d0fcc6c",
+        "reviewed_local_sha": "0179a3ccfef7fb9df6082db83a2005ccecfd039f",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "local_blobs": {
-          "docreader/parser/pdf_parser.py": "72aee95b10a9ca3329642e197595fb776a8496a4",
+          "docreader/parser/pdf_parser.py": "640a8df15e6bb26c6713c0a92ada75bd7c9ebdb6",
           "docreader/parser/source_locator.py": "d5a1b7ad4cafd2dbf37a371f071f82dc2c5b34db",
-          "docreader/tests/test_pdf_router.py": "dc283eafbecf3c54ec9600a198d368c8866e2385",
-          "docreader/tests/test_source_locator_pdf.py": "daa652c9561ec927a5b4cc126df985edd179d5fa",
+          "docreader/tests/test_pdf_router.py": "6a7806d5b15ccaf53516db64b7a76a1b69f891e4",
+          "docreader/tests/test_source_locator_pdf.py": "7c4f7a50446b3353dedd20efaa5f18d99a12277a",
           "docreader/tests/test_pdf_embedded_images.py": "d435a9c7fcd6a78303bbb99b91bb47dd466bc2a3",
           "docreader/tests/test_pdf_repeat_threshold.py": "47a8562ae21562695407d828593358c6d0f57aef"
         },
@@ -91103,7 +91144,7 @@
         "upstream_pr": 5136,
         "evidence_document": "112-pdf-confluence-source-chain-review.md",
         "difference": "Accepted434 implements final minimum-share Decimal ceiling. Existing minimum two distinct pages, dimension/area/cap/dedup and scanned/blank denominators stay intact. Same baseline4 actual assertions fail; unchanged native5testsx3PASS, full441PASS13knownSKIP and final8SUCCESS3SKIP. No live reparse or business improvement claimed.",
-        "dependency_review": "Read final selector and actual five-page generator, scanned/blank denominators, duplicate and decimal tests; local selector signature and surrounding extraction agree. No dependency on upstream streamed-proto transport. Existing locked native DocReader workflow must prove baseline assertions and candidate real PDF behavior. No database migration or configuration schema change in this bounded upstream commit; no server/provider operation performed. Accepted434 source revalidation: actual79daa..3afc PDF delta adds Decimal import and ceiling only inside existing image repetition selector. Numeric cleanup, crop/glyph/router and raw scan encoding functions are unchanged in accepted main. Candidate435 adapts three already-reviewed numeric/geometry chains and has native evidence, but is not counted as merged or a new review. Baseline/candidate selector fixture and full native proof remain explicit.",
+        "dependency_review": "Read final selector and actual five-page generator, scanned/blank denominators, duplicate and decimal tests; local selector signature and surrounding extraction agree. No dependency on upstream streamed-proto transport. Existing locked native DocReader workflow must prove baseline assertions and candidate real PDF behavior. No database migration or configuration schema change in this bounded upstream commit; no server/provider operation performed. Accepted434 source revalidation: actual79daa..3afc PDF delta adds Decimal import and ceiling only inside existing image repetition selector. Numeric cleanup, crop/glyph/router and raw scan encoding functions are unchanged in accepted main. Candidate435 adapts three already-reviewed numeric/geometry chains and has native evidence, but is not counted as merged or a new review. Baseline/candidate selector fixture and full native proof remain explicit. Accepted435 revalidation: adapted complete numeric/table-hint/filter-metadata/crop-corner/tight-X-loose-Y chain and read all actual source/test hunks. Post-filter layout exception refuses unsafe plain fallback explicitly; ordinary fallback remains. Native baseline9 assertions/subcases and ordinary control, candidate8x3PASS, related71PASS3skip and full471PASS13skip retain source/proto and image routing. Same accepted head also passes prior threshold5x3. No raw-rendered-JPEG release or streaming protocol was introduced; no claim of true table completeness or actual large-document cost/latency. No new review count for implementing these existing chains.",
         "risk": "Source review is not implementation acceptance. Candidate PRs require exact-head CI; business parsing/source permissions, deployment, memory/cost and production remain NOT_RUN. No blanket history reparse or full index rebuild.",
         "validation": "MERGED_NATIVE_BEFORE_AFTER_AND_FULL_CI_PASS;FULL_DOCREADER_13_EXPLICIT_SKIPS;BUSINESS_DEPLOYMENT_PRODUCTION_NOT_RUN",
         "validation_evidence": [
@@ -91112,9 +91153,11 @@
         ],
         "local_pr": 434,
         "local_merge_sha": "3afc16a0dc6ecc133c0aa74ff1b8fd122d0fcc6c",
-        "revalidation_evidence_document": "113-evaluation-and-parser-checkpoint.md",
+        "revalidation_evidence_document": "116-confluence-and-feishu-accepted-checkpoint.md",
         "revalidation_changed_paths": [
-          "docreader/parser/pdf_parser.py"
+          "docreader/parser/pdf_parser.py",
+          "docreader/tests/test_pdf_router.py",
+          "docreader/tests/test_source_locator_pdf.py"
         ]
       },
       "changed_review_paths": []
@@ -92608,14 +92651,15 @@
       "patch_id": "3c84f3e857bd8e963665d44f4433acffd5cac085",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "ADAPT",
+      "decision": "ALREADY_PRESENT",
       "semantic_review": "REVIEWED",
       "paths": [
         "internal/datasource/connector/confluence/connector.go",
         "internal/datasource/connector/confluence/full_sync_failed_page_test.go"
       ],
       "local_paths": [
-        "internal/datasource/connector/confluence/connector.go"
+        "internal/datasource/connector/confluence/connector.go",
+        "internal/datasource/connector/confluence/full_sync_failed_page_test.go"
       ],
       "identical_final_blobs": [],
       "tests": [
@@ -92623,20 +92667,22 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Inspected final error block, local prepareSyncCursors, failedPageItem, root reconciliation, no-empty/mass deletion guards and native fixtures. Final attachment4953 and typed ingest continuation8941b3a86 are separate unaccepted dependencies; do not import them through this small fix. No database migration or configuration schema change in this bounded upstream commit; no server/provider operation performed.",
+      "dependency_review": "Inspected final error block, local prepareSyncCursors, failedPageItem, root reconciliation, no-empty/mass deletion guards and native fixtures. Final attachment4953 and typed ingest continuation8941b3a86 are separate unaccepted dependencies; do not import them through this small fix. No database migration or configuration schema change in this bounded upstream commit; no server/provider operation performed. Accepted433 revalidation: inspected only body/conversion failure consolidation and prior-version ownership preservation in the existing stream. Cancellation still aborts, failed Emit returns before state mutation, full refresh retains an empty unrefreshed version, and successful checkpoints/root reconciliation stay unchanged. No PAT, attachment, image or table-converter capability is added by this delta. Existing three reviewed decisions remain unchanged; this revalidation adds zero completion.",
       "risk": "Source review is not implementation acceptance. Candidate PRs require exact-head CI; business parsing/source permissions, deployment, memory/cost and production remain NOT_RUN. No blanket history reparse or full index rebuild.",
-      "validation": "SOURCE_FINAL_CHAIN_CALLS_TESTS_REVIEWED;IMPLEMENTATION_PENDING_OR_CANDIDATE;BUSINESS_AND_PRODUCTION_NOT_RUN",
+      "validation": "MERGED_NATIVE_BEFORE_AFTER_FULL_CI_PASS_WITH_RETAINED_INITIAL_FAILURE;LIVE_BUSINESS_DEPLOYMENT_PRODUCTION_NOT_RUN",
       "same_path_chain": [
         "internal/datasource/connector/confluence/connector.go"
       ],
       "semantic_evidence": {
-        "decision": "ADAPT",
-        "reviewed_local_sha": "79daa1dbf439205008b51e5af159c70cd30dfd69",
+        "decision": "ALREADY_PRESENT",
+        "reviewed_local_sha": "2d7c67e8114b58a427263edec15df71470604b44",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "local_blobs": {
-          "internal/datasource/connector/confluence/connector.go": "c8c20d03e32555aeb08a78e15480f5b55783887f",
+          "internal/datasource/connector/confluence/connector.go": "3d4bb79e3684f0a462ae7f2abb7873d3aaffaf52",
           "internal/datasource/connector/confluence/types.go": "d8ce03abdb6f7b4a25d8a9e2a41221a54f2ac42f",
-          "internal/datasource/connector/confluence/connector_stream_test.go": "235f488ce6c7c70bc990f01db826bf81a63e5975"
+          "internal/datasource/connector/confluence/connector_stream_test.go": "235f488ce6c7c70bc990f01db826bf81a63e5975",
+          "internal/datasource/connector/confluence/full_sync_failed_page_test.go": "df81c81efae7a23c052a1680cb9be3a88b17a392",
+          ".github/workflows/upstream-v091-confluence-retained-ownership.yml": "88fd8eff642a1c680620ff64d66fb0b0bb47d91c"
         },
         "upstream_final_blobs": {
           "internal/datasource/connector/confluence/connector.go": "bcf352ee3c817c128b49aa004cfd2ed4ad0afb3a",
@@ -92648,12 +92694,20 @@
         ],
         "upstream_pr": 5431,
         "evidence_document": "112-pdf-confluence-source-chain-review.md",
-        "difference": "Full refresh drops prior page ownership on body/conversion failure. Candidate433 preserves deletion ownership with an empty freshness version through the existing enterprise stream. This is not a new sync engine.",
-        "dependency_review": "Inspected final error block, local prepareSyncCursors, failedPageItem, root reconciliation, no-empty/mass deletion guards and native fixtures. Final attachment4953 and typed ingest continuation8941b3a86 are separate unaccepted dependencies; do not import them through this small fix. No database migration or configuration schema change in this bounded upstream commit; no server/provider operation performed.",
+        "difference": "Accepted433 preserves failed full-refresh page deletion ownership with empty freshness version, through the existing enterprise stream. Same baseline ownership assertionFAIL; native114groupsx3race342rootPASS0skip and exact-head10SUCCESS3SKIP. Initial unrelated probe failure, unchanged30-racePASS and exact-head successful retry retained. No live source sync, deletion or reindex.",
+        "dependency_review": "Inspected final error block, local prepareSyncCursors, failedPageItem, root reconciliation, no-empty/mass deletion guards and native fixtures. Final attachment4953 and typed ingest continuation8941b3a86 are separate unaccepted dependencies; do not import them through this small fix. No database migration or configuration schema change in this bounded upstream commit; no server/provider operation performed. Accepted433 revalidation: inspected only body/conversion failure consolidation and prior-version ownership preservation in the existing stream. Cancellation still aborts, failed Emit returns before state mutation, full refresh retains an empty unrefreshed version, and successful checkpoints/root reconciliation stay unchanged. No PAT, attachment, image or table-converter capability is added by this delta. Existing three reviewed decisions remain unchanged; this revalidation adds zero completion.",
         "risk": "Source review is not implementation acceptance. Candidate PRs require exact-head CI; business parsing/source permissions, deployment, memory/cost and production remain NOT_RUN. No blanket history reparse or full index rebuild.",
-        "validation": "SOURCE_FINAL_CHAIN_CALLS_TESTS_REVIEWED;IMPLEMENTATION_PENDING_OR_CANDIDATE;BUSINESS_AND_PRODUCTION_NOT_RUN",
-        "validation_evidence": [],
-        "local_pr": 433
+        "validation": "MERGED_NATIVE_BEFORE_AFTER_FULL_CI_PASS_WITH_RETAINED_INITIAL_FAILURE;LIVE_BUSINESS_DEPLOYMENT_PRODUCTION_NOT_RUN",
+        "validation_evidence": [
+          "evidence/pr-433-acceptance.json",
+          "evidence/confluence-retained-ownership-native.json"
+        ],
+        "local_pr": 433,
+        "revalidation_changed_paths": [
+          "internal/datasource/connector/confluence/connector.go"
+        ],
+        "revalidation_evidence_document": "116-confluence-and-feishu-accepted-checkpoint.md",
+        "local_merge_sha": "2d7c67e8114b58a427263edec15df71470604b44"
       },
       "changed_review_paths": []
     },
@@ -92769,8 +92823,8 @@
       "patch_id": "200ee962e74006d2eb5280915e8d18441a05ef26",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "decision": "ALREADY_PRESENT",
+      "semantic_review": "REVIEWED",
       "paths": [
         "internal/datasource/connector/feishu/core/client.go",
         "internal/datasource/connector/feishu/wiki/connector_test.go"
@@ -92785,13 +92839,42 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Checked final Wiki readers and successor5555 token encoding, actual HTTP tests across six readers and streaming no-delete/no-checkpoint behavior. Direct reader errors and recursive partial discovery remain separate; do not import final deleted-resource handling as a side effect. No database migration or new configuration in this bounded change; actual source and tests reviewed, not just filenames or patch-id.",
+      "risk": "Live enterprise/OAuth/permission and source sync acceptance NOT_RUN. These checks do not prove an arbitrary unique-token empty-page sequence has a separate global hop cap, or qualify all recursive/attachment/deleted-resource paths. No live sync or publication/cursor change.",
+      "validation": "UNCHANGED_LOCAL_NATIVE_HTTP_STREAM_RACE_9GROUPS_X3_PASS_0_SKIP;SOURCE_FINAL_CHAIN_REVIEWED;LIVE_BUSINESS_PRODUCTION_NOT_RUN",
       "same_path_chain": [
         "internal/datasource/connector/feishu/core/client.go",
         "internal/datasource/connector/feishu/wiki/connector_test.go"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "ALREADY_PRESENT",
+        "reviewed_local_sha": "2d7c67e8114b58a427263edec15df71470604b44",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "local_blobs": {
+          "internal/datasource/connector/feishu/core/client.go": "cfeb6668e0ded1138e969b4143fe306d2f158b45",
+          "internal/datasource/connector/feishu/core/pagination.go": "770b884dc7f965af41d075a00c18c890acb99f75",
+          "internal/datasource/connector/feishu/core/pagination_integrity_test.go": "4917d11acb8fed3256d5d36b6ec232d8934b23cc",
+          "internal/datasource/connector/feishu/core/shared.go": "767fe663c33e852c26eb72816e8d629f8e0fa8ce"
+        },
+        "upstream_final_blobs": {
+          "internal/datasource/connector/feishu/core/client.go": "6aaab30b586ed64b098655c131e9f65a2ab6eed2",
+          "internal/datasource/connector/feishu/wiki/connector_test.go": "8f61be4c040ab98ad0239d9560e101f738923184"
+        },
+        "reviewed_upstream_paths": [
+          "internal/datasource/connector/feishu/core/client.go",
+          "internal/datasource/connector/feishu/wiki/connector_test.go"
+        ],
+        "evidence_document": "115-feishu-pagination-equivalence-review.md",
+        "difference": "Existing ListWikiSpaces/ListWikiNodes require a fresh nonempty continuation token while has_more is true, discard partial prefixes on request/token error, and encode page/parent tokens. Equivalent local implementation already exists; changing string wording adds no capability.",
+        "dependency_review": "Checked final Wiki readers and successor5555 token encoding, actual HTTP tests across six readers and streaming no-delete/no-checkpoint behavior. Direct reader errors and recursive partial discovery remain separate; do not import final deleted-resource handling as a side effect. No database migration or new configuration in this bounded change; actual source and tests reviewed, not just filenames or patch-id.",
+        "risk": "Live enterprise/OAuth/permission and source sync acceptance NOT_RUN. These checks do not prove an arbitrary unique-token empty-page sequence has a separate global hop cap, or qualify all recursive/attachment/deleted-resource paths. No live sync or publication/cursor change.",
+        "validation": "UNCHANGED_LOCAL_NATIVE_HTTP_STREAM_RACE_9GROUPS_X3_PASS_0_SKIP;SOURCE_FINAL_CHAIN_REVIEWED;LIVE_BUSINESS_PRODUCTION_NOT_RUN",
+        "validation_evidence": [
+          "evidence/feishu-pagination-source-review-local.json"
+        ],
+        "upstream_pr": 5553
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "f120e8f220f67880077f47662072c09f7d0f166d",
@@ -92804,8 +92887,8 @@
       "patch_id": "fd2e80517861a00915fd9db2a08ba91b8b5dd8fe",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "decision": "ALREADY_PRESENT",
+      "semantic_review": "REVIEWED",
       "paths": [
         "internal/datasource/connector/feishu/core/client.go",
         "internal/datasource/connector/feishu/drive/pagination_test.go"
@@ -92820,13 +92903,42 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Read listDriveFiles and AllPages/recursive distinction, final upstream regression, real six-reader HTTP matrix and runSync failure contract. Preserve personal OAuth, source permission and retry/checkpoint implementation; no new source discovery or sync operation. No database migration or new configuration in this bounded change; actual source and tests reviewed, not just filenames or patch-id.",
+      "risk": "Live enterprise/OAuth/permission and source sync acceptance NOT_RUN. These checks do not prove an arbitrary unique-token empty-page sequence has a separate global hop cap, or qualify all recursive/attachment/deleted-resource paths. No live sync or publication/cursor change.",
+      "validation": "UNCHANGED_LOCAL_NATIVE_HTTP_STREAM_RACE_9GROUPS_X3_PASS_0_SKIP;SOURCE_FINAL_CHAIN_REVIEWED;LIVE_BUSINESS_PRODUCTION_NOT_RUN",
       "same_path_chain": [
         "internal/datasource/connector/feishu/core/client.go",
         "internal/datasource/connector/feishu/drive/pagination_test.go"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "ALREADY_PRESENT",
+        "reviewed_local_sha": "2d7c67e8114b58a427263edec15df71470604b44",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "local_blobs": {
+          "internal/datasource/connector/feishu/core/client.go": "cfeb6668e0ded1138e969b4143fe306d2f158b45",
+          "internal/datasource/connector/feishu/core/pagination.go": "770b884dc7f965af41d075a00c18c890acb99f75",
+          "internal/datasource/connector/feishu/core/pagination_integrity_test.go": "4917d11acb8fed3256d5d36b6ec232d8934b23cc",
+          "internal/datasource/connector/feishu/core/shared.go": "767fe663c33e852c26eb72816e8d629f8e0fa8ce"
+        },
+        "upstream_final_blobs": {
+          "internal/datasource/connector/feishu/core/client.go": "6aaab30b586ed64b098655c131e9f65a2ab6eed2",
+          "internal/datasource/connector/feishu/drive/pagination_test.go": "93e1524b09a8cfe08a43b2082fadd02405d679f6"
+        },
+        "reviewed_upstream_paths": [
+          "internal/datasource/connector/feishu/core/client.go",
+          "internal/datasource/connector/feishu/drive/pagination_test.go"
+        ],
+        "evidence_document": "115-feishu-pagination-equivalence-review.md",
+        "difference": "Existing ListDriveFilesAllPages rejects absent/repeated next tokens and returns nil prefix on error, with has_more=false authoritative even if a stale token remains. Existing source/cursor preservation tests cover the same protocol outcomes.",
+        "dependency_review": "Read listDriveFiles and AllPages/recursive distinction, final upstream regression, real six-reader HTTP matrix and runSync failure contract. Preserve personal OAuth, source permission and retry/checkpoint implementation; no new source discovery or sync operation. No database migration or new configuration in this bounded change; actual source and tests reviewed, not just filenames or patch-id.",
+        "risk": "Live enterprise/OAuth/permission and source sync acceptance NOT_RUN. These checks do not prove an arbitrary unique-token empty-page sequence has a separate global hop cap, or qualify all recursive/attachment/deleted-resource paths. No live sync or publication/cursor change.",
+        "validation": "UNCHANGED_LOCAL_NATIVE_HTTP_STREAM_RACE_9GROUPS_X3_PASS_0_SKIP;SOURCE_FINAL_CHAIN_REVIEWED;LIVE_BUSINESS_PRODUCTION_NOT_RUN",
+        "validation_evidence": [
+          "evidence/feishu-pagination-source-review-local.json"
+        ],
+        "upstream_pr": 5554
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "04bfe31236129344e78bf9fd67c58d496b6601a0",
@@ -94698,8 +94810,8 @@
       "patch_id": "6e6416c42140508cdf327a7ff707fab6a85aa70f",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "decision": "ALREADY_PRESENT",
+      "semantic_review": "REVIEWED",
       "paths": [
         "internal/datasource/connector/feishu/core/client.go",
         "internal/datasource/connector/feishu/wiki/connector_test.go"
@@ -94714,13 +94826,42 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Compared both final continuation URL sites and upstream reserved-character test with local query decoding assertions. Later final client changes for deleted resources, attachment sweep and nested shortcuts are distinct chains and are not counted as reviewed here. No database migration or new configuration in this bounded change; actual source and tests reviewed, not just filenames or patch-id.",
+      "risk": "Live enterprise/OAuth/permission and source sync acceptance NOT_RUN. These checks do not prove an arbitrary unique-token empty-page sequence has a separate global hop cap, or qualify all recursive/attachment/deleted-resource paths. No live sync or publication/cursor change.",
+      "validation": "UNCHANGED_LOCAL_NATIVE_HTTP_STREAM_RACE_9GROUPS_X3_PASS_0_SKIP;SOURCE_FINAL_CHAIN_REVIEWED;LIVE_BUSINESS_PRODUCTION_NOT_RUN",
       "same_path_chain": [
         "internal/datasource/connector/feishu/core/client.go",
         "internal/datasource/connector/feishu/wiki/connector_test.go"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "ALREADY_PRESENT",
+        "reviewed_local_sha": "2d7c67e8114b58a427263edec15df71470604b44",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "local_blobs": {
+          "internal/datasource/connector/feishu/core/client.go": "cfeb6668e0ded1138e969b4143fe306d2f158b45",
+          "internal/datasource/connector/feishu/core/pagination.go": "770b884dc7f965af41d075a00c18c890acb99f75",
+          "internal/datasource/connector/feishu/core/pagination_integrity_test.go": "4917d11acb8fed3256d5d36b6ec232d8934b23cc",
+          "internal/datasource/connector/feishu/core/shared.go": "767fe663c33e852c26eb72816e8d629f8e0fa8ce"
+        },
+        "upstream_final_blobs": {
+          "internal/datasource/connector/feishu/core/client.go": "6aaab30b586ed64b098655c131e9f65a2ab6eed2",
+          "internal/datasource/connector/feishu/wiki/connector_test.go": "8f61be4c040ab98ad0239d9560e101f738923184"
+        },
+        "reviewed_upstream_paths": [
+          "internal/datasource/connector/feishu/core/client.go",
+          "internal/datasource/connector/feishu/wiki/connector_test.go"
+        ],
+        "evidence_document": "115-feishu-pagination-equivalence-review.md",
+        "difference": "Wiki space/node continuation uses url.QueryEscape already; local parent_node_token is encoded too. Existing real HTTP regression requires exact roundtrip of next+&#%? and encoded parent values; no double encoding or parser rewrite is needed.",
+        "dependency_review": "Compared both final continuation URL sites and upstream reserved-character test with local query decoding assertions. Later final client changes for deleted resources, attachment sweep and nested shortcuts are distinct chains and are not counted as reviewed here. No database migration or new configuration in this bounded change; actual source and tests reviewed, not just filenames or patch-id.",
+        "risk": "Live enterprise/OAuth/permission and source sync acceptance NOT_RUN. These checks do not prove an arbitrary unique-token empty-page sequence has a separate global hop cap, or qualify all recursive/attachment/deleted-resource paths. No live sync or publication/cursor change.",
+        "validation": "UNCHANGED_LOCAL_NATIVE_HTTP_STREAM_RACE_9GROUPS_X3_PASS_0_SKIP;SOURCE_FINAL_CHAIN_REVIEWED;LIVE_BUSINESS_PRODUCTION_NOT_RUN",
+        "validation_evidence": [
+          "evidence/feishu-pagination-source-review-local.json"
+        ],
+        "upstream_pr": 5555
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "1c44d6a4131e9da19ef21af90216916e608a7393",
@@ -95224,8 +95365,8 @@
       "patch_id": "42133e45dd05be0da9422c5e6594730d41cdcdf8",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "decision": "BETTER_LOCAL",
+      "semantic_review": "REVIEWED",
       "paths": [
         "internal/datasource/connector/feishu/core/blocks.go",
         "internal/datasource/connector/feishu/core/blocks_test.go"
@@ -95240,13 +95381,46 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Read local listDocumentBlocks/readBitableRecords, validation, inlineTable and FetchDocxWithBlocks typed-error propagation: incomplete/truncated blocks do not fall back to export, partial tables do not publish. Reviewed full final upstream patch/tests and actual native HTTP/cap/stream preservation tests. No database migration or new configuration in this bounded change; actual source and tests reviewed, not just filenames or patch-id.",
+      "risk": "Live enterprise/OAuth/permission and source sync acceptance NOT_RUN. These checks do not prove an arbitrary unique-token empty-page sequence has a separate global hop cap, or qualify all recursive/attachment/deleted-resource paths. No live sync or publication/cursor change.",
+      "validation": "UNCHANGED_LOCAL_NATIVE_HTTP_STREAM_RACE_9GROUPS_X3_PASS_0_SKIP;SOURCE_FINAL_CHAIN_REVIEWED;LIVE_BUSINESS_PRODUCTION_NOT_RUN",
       "same_path_chain": [
         "internal/datasource/connector/feishu/core/blocks.go",
         "internal/datasource/connector/feishu/core/blocks_test.go"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "BETTER_LOCAL",
+        "reviewed_local_sha": "2d7c67e8114b58a427263edec15df71470604b44",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "local_blobs": {
+          "internal/datasource/connector/feishu/core/client.go": "cfeb6668e0ded1138e969b4143fe306d2f158b45",
+          "internal/datasource/connector/feishu/core/pagination.go": "770b884dc7f965af41d075a00c18c890acb99f75",
+          "internal/datasource/connector/feishu/core/pagination_integrity_test.go": "4917d11acb8fed3256d5d36b6ec232d8934b23cc",
+          "internal/datasource/connector/feishu/core/shared.go": "767fe663c33e852c26eb72816e8d629f8e0fa8ce",
+          "internal/datasource/connector/feishu/core/blocks.go": "cb2eaaa01ba983cd26707a0e120aa7c8d4cc9ea9",
+          "internal/datasource/connector/feishu/core/blocks_test.go": "50eebe9938c25aefa49a276527b60f1122ec40a5",
+          "internal/datasource/connector/feishu/core/markdown.go": "ca7f11aab2dd5361f8c0fd0f7ff9005c8822ce4c",
+          "internal/datasource/connector/feishu/core/markdown_test.go": "0f02913c7ca78bad4985a3c8e97162dafbaa46c3",
+          "internal/datasource/connector/feishu/core/application_tables_test.go": "a2220d4ec94c504270d4dd2e0fa8c44c5c165606"
+        },
+        "upstream_final_blobs": {
+          "internal/datasource/connector/feishu/core/blocks.go": "fdd72618f76b836ffd1cd0849b6aafc9dece15a8",
+          "internal/datasource/connector/feishu/core/blocks_test.go": "97ec73f32436e59e9ef94b6f8713e3279c9d10a5"
+        },
+        "reviewed_upstream_paths": [
+          "internal/datasource/connector/feishu/core/blocks.go",
+          "internal/datasource/connector/feishu/core/blocks_test.go"
+        ],
+        "evidence_document": "115-feishu-pagination-equivalence-review.md",
+        "difference": "Local typed IncompletePaginationError rejects missing/repeated tokens and empty non-final docx/bitable pages; typed ContentTruncatedError prevents complete-looking document publication at caps. Upstream still breaks successfully on empty non-final content pages. Preserve stronger local handling; no transplant needed.",
+        "dependency_review": "Read local listDocumentBlocks/readBitableRecords, validation, inlineTable and FetchDocxWithBlocks typed-error propagation: incomplete/truncated blocks do not fall back to export, partial tables do not publish. Reviewed full final upstream patch/tests and actual native HTTP/cap/stream preservation tests. No database migration or new configuration in this bounded change; actual source and tests reviewed, not just filenames or patch-id.",
+        "risk": "Live enterprise/OAuth/permission and source sync acceptance NOT_RUN. These checks do not prove an arbitrary unique-token empty-page sequence has a separate global hop cap, or qualify all recursive/attachment/deleted-resource paths. No live sync or publication/cursor change.",
+        "validation": "UNCHANGED_LOCAL_NATIVE_HTTP_STREAM_RACE_9GROUPS_X3_PASS_0_SKIP;SOURCE_FINAL_CHAIN_REVIEWED;LIVE_BUSINESS_PRODUCTION_NOT_RUN",
+        "validation_evidence": [
+          "evidence/feishu-pagination-source-review-local.json"
+        ]
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "20bee1c1c7f0733bf765a90471624b6e8618ba58",

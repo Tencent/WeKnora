@@ -1,5 +1,17 @@
 # 企业兼容性验收约束
 
+## Accepted parsing/source preservation and existing Feishu behavior
+
+Accepted433 preserves prior source ownership while marking a failed full-refresh
+body unrefreshed. Accepted435 preserves numeric/table/source geometry and refuses
+post-filter unsafe plain fallback. Native controls pass; no universal alternate-
+engine or first-generation Wiki completeness claim follows. Feishu pagination
+already rejects malformed continuation, discards prefixes and protects cursor/
+publication; stronger typed content/limit handling is retained. SID/OA, portal/
+MCP scopes/protocol, personal OAuth, enterprise model inheritance, directories,
+submitter, Office/IRM, row-aware chunks and Wiki invocation/history/proof guards
+are unchanged. Live authorization/deployment/business/production NOT_RUN; [116](116-confluence-and-feishu-accepted-checkpoint.md).
+
 ## Recovery and PDF compatibility boundary
 
 Accepted #432 preserves server-owned model pins on resume, new-request selection,
