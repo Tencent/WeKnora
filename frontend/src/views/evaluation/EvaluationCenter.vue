@@ -79,39 +79,116 @@ const comparison=computed(()=>baseline.value===candidate.value?null:comparisonRo
 const key=(d:DatasetVersion)=>'jsonl:'+d.dataset_id+':'+d.version
 const canResume=(r:EvaluationRun)=>r.control==='pause' || ['queued','failed','needs_review'].includes(r.state)
 function fail(e:unknown){error.value=(e as {message?:string})?.message || '操作失败，请查看任务状态后重试。'}
-async function refresh(){
-  if(!allowed.value){error.value='仅知识库空间管理员可以访问评测中心。';return}
-  try{const tenant=auth.effectiveTenantId;const [d,r]=await Promise.all([evaluationAPI.datasets(),evaluationAPI.list()]);if(tenant!==auth.effectiveTenantId)return;datasets.value=d.data||[];runs.value=r.data||[];if(selected.value)await select(selected.value.id,offset.value)}catch(e){fail(e)}
+let scopeEpoch=0, listVersion=0, detailVersion=0, modelVersion=0, writeVersion=0, pendingReads=0
+let disposed=false
+const fileVersion={questions:0,corpus:0}
+const current=(scope:number)=>!disposed && allowed.value && scope===scopeEpoch
+type WriteTicket={scope:number;version:number}
+function beginWrite():WriteTicket|undefined {
+  if(!current(scopeEpoch) || busy.value)return
+  busy.value=true
+  error.value=''
+  return {scope:scopeEpoch,version:++writeVersion}
 }
-async function select(id:string,page=0){try{const tenant=auth.effectiveTenantId;const r=await evaluationAPI.detail(id,page);if(tenant!==auth.effectiveTenantId)return;selected.value=r.data;items.value=r.items;offset.value=page}catch(e){fail(e)}}
+const currentWrite=(ticket:WriteTicket)=>current(ticket.scope) && ticket.version===writeVersion
+function finishWrite(ticket:WriteTicket){if(currentWrite(ticket))busy.value=false}
+async function refresh(){
+  const scope=scopeEpoch, version=++listVersion
+  if(!current(scope))return
+  pendingReads++
+  try{
+    const [d,r]=await Promise.all([evaluationAPI.datasets(),evaluationAPI.list()])
+    if(!current(scope) || version!==listVersion)return
+    datasets.value=d.data||[];runs.value=r.data||[]
+    if(selected.value)await select(selected.value.id,offset.value)
+  }catch(e){if(current(scope) && version===listVersion)fail(e)}finally{pendingReads--}
+}
+async function loadKnowledgeBases(){
+  const scope=scopeEpoch, version=++modelVersion
+  if(!current(scope))return
+  try{
+    const r=await listKnowledgeBases()
+    if(current(scope) && version===modelVersion)knowledgeBases.value=r.data||[]
+  }catch(e){if(current(scope) && version===modelVersion)fail(e)}
+}
+async function select(id:string,page=0){
+  const scope=scopeEpoch, version=++detailVersion
+  if(!current(scope))return
+  try{
+    const r=await evaluationAPI.detail(id,page)
+    if(!current(scope) || version!==detailVersion)return
+    selected.value=r.data;items.value=r.items;offset.value=page
+  }catch(e){if(current(scope) && version===detailVersion)fail(e)}
+}
 async function start(){
-  error.value='';busy.value=true
+  if(!config.dataset_id)return
+  const ticket=beginWrite();if(!ticket)return
   try{
     const fingerprint=JSON.stringify(config)
     if(!pendingKey.value || pendingFingerprint.value!==fingerprint){pendingKey.value=crypto.randomUUID();pendingFingerprint.value=fingerprint}
-    const tenant=auth.effectiveTenantId;const r=await evaluationAPI.start({...config},pendingKey.value)
-    if(tenant!==auth.effectiveTenantId)return
-    pendingKey.value='';await refresh();await select(r.data.id)
-  }catch(e){fail(e)}finally{busy.value=false}
+    const r=await evaluationAPI.start({...config},pendingKey.value)
+    if(!currentWrite(ticket))return
+    pendingKey.value='';await refresh()
+    if(currentWrite(ticket))await select(r.data.id)
+  }catch(e){if(currentWrite(ticket))fail(e)}finally{finishWrite(ticket)}
 }
-async function control(id:string,action:string){error.value='';try{await evaluationAPI.control(id,action);await refresh()}catch(e){fail(e)}}
+async function control(id:string,action:string){
+  const ticket=beginWrite();if(!ticket)return
+  try{
+    await evaluationAPI.control(id,action)
+    if(currentWrite(ticket))await refresh()
+  }catch(e){if(currentWrite(ticket))fail(e)}finally{finishWrite(ticket)}
+}
 async function readFile(event:Event,target:'questions'|'corpus'){
+  const scope=scopeEpoch, version=++fileVersion[target]
+  if(!current(scope))return
   const file=(event.target as HTMLInputElement).files?.[0];if(!file)return
   if(file.size>8*1024*1024){error.value='每份 JSONL 文件最大 8 MiB';return}
-  try{const text=await file.text();if(target==='questions')questions.value=text;else corpus.value=text}catch(e){fail(e)}
+  try{
+    const text=await file.text()
+    if(!current(scope) || version!==fileVersion[target])return
+    if(target==='questions')questions.value=text;else corpus.value=text
+  }catch(e){if(current(scope) && version===fileVersion[target])fail(e)}
 }
-async function importDataset(){busy.value=true;error.value='';try{const r=await evaluationAPI.importDataset(importName.value,questions.value,corpus.value);config.dataset_id=r.evaluation_dataset_id;await refresh()}catch(e){fail(e)}finally{busy.value=false}}
+async function importDataset(){
+  const ticket=beginWrite();if(!ticket)return
+  try{
+    const r=await evaluationAPI.importDataset(importName.value,questions.value,corpus.value)
+    if(!currentWrite(ticket))return
+    config.dataset_id=r.evaluation_dataset_id;await refresh()
+  }catch(e){if(currentWrite(ticket))fail(e)}finally{finishWrite(ticket)}
+}
 async function exportDataset(){
   const d=datasets.value.find(d=>key(d)===config.dataset_id);if(!d)return
-  try{const {data}=await evaluationAPI.exportDataset(d);for(const [name,text] of [['questions',data.questions_jsonl],['corpus',data.corpus_jsonl]]){
-    const url=URL.createObjectURL(new Blob([text!],{type:'application/x-ndjson'}));const a=document.createElement('a');a.href=url;a.download=d.dataset_id+'-'+d.version.slice(0,12)+'-'+name+'.jsonl';a.click();URL.revokeObjectURL(url)
-  }}catch(e){fail(e)}
+  const ticket=beginWrite();if(!ticket)return
+  try{
+    const {data}=await evaluationAPI.exportDataset(d)
+    if(!currentWrite(ticket))return
+    for(const [name,text] of [['questions',data.questions_jsonl],['corpus',data.corpus_jsonl]]){
+      const url=URL.createObjectURL(new Blob([text!],{type:'application/x-ndjson'}))
+      const a=document.createElement('a');a.href=url;a.download=d.dataset_id+'-'+d.version.slice(0,12)+'-'+name+'.jsonl'
+      a.click();URL.revokeObjectURL(url)
+    }
+  }catch(e){if(currentWrite(ticket))fail(e)}finally{finishWrite(ticket)}
 }
-watch(()=>auth.effectiveTenantId,()=>{datasets.value=[];runs.value=[];selected.value=undefined;items.value=[];knowledgeBases.value=[];baseline.value='';candidate.value='';config.dataset_id='';config.knowledge_base_id='';pendingKey.value='';questions.value='';corpus.value='';void refresh()})
+watch(()=>[auth.effectiveTenantId,allowed.value],()=>{
+  // Increment synchronously, including A -> B -> A, before pending promises
+  // can write an old workspace's material or clear a newer mutation's lock.
+  scopeEpoch++
+  datasets.value=[];runs.value=[];selected.value=undefined;items.value=[];knowledgeBases.value=[]
+  baseline.value='';candidate.value='';config.dataset_id='';config.knowledge_base_id=''
+  pendingKey.value='';pendingFingerprint.value='';questions.value='';corpus.value='';importName.value=''
+  offset.value=0;busy.value=false;error.value=''
+  if(allowed.value){void refresh();void loadKnowledgeBases()}
+},{flush:'sync'})
 
 let timer:ReturnType<typeof setInterval>|undefined
-onMounted(async()=>{await refresh();if(allowed.value){try{const r=await listKnowledgeBases();knowledgeBases.value=r.data||[]}catch(e){fail(e)}timer=setInterval(()=>{if(!busy.value && !document.hidden)void refresh()},10000)}})
-onUnmounted(()=>{if(timer)clearInterval(timer)})
+onMounted(()=>{
+  if(!allowed.value){error.value='仅知识库空间管理员可以访问评测中心。';return}
+  void refresh();void loadKnowledgeBases()
+  timer=setInterval(()=>{if(!busy.value && pendingReads===0 && !document.hidden)void refresh()},10000)
+})
+onUnmounted(()=>{disposed=true;scopeEpoch++;if(timer)clearInterval(timer)})
 </script>
 
 <style scoped>
