@@ -142,6 +142,8 @@ const (
 	// marks a no-op hit on an already-existing identity.
 	// TenantID=0 (system-scope).
 	AuditActionSystemUserCreated   AuditAction = "system.user_created"
+	AuditActionSystemUserRenamed   AuditAction = "system.user_renamed"
+	AuditActionSystemUserDeleted   AuditAction = "system.user_deleted"
 	AuditActionSystemAPIKeyCreated AuditAction = "system.api_key_created"
 	AuditActionSystemAPIKeyRevoked AuditAction = "system.api_key_revoked"
 

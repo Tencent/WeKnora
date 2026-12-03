@@ -140,6 +140,7 @@ flowchart LR
 | 名称 | 默认值 | 说明 |
 | --- | --- | --- |
 | `GIN_MODE` | release | `debug` 开发模式（启用 Swagger）/ `release` 生产 |
+| `WEKNORA_DEPLOY_ENV` | 空 | 部署环境标识：`production` 生产 / `devstack` 开发。驱动侧栏用户栏环境标签（生产红 / 开发绿 / 未知黄）与发布面板「发布/更新」语义，经 no-auth `GET /auth/config` 与 `GET /system/info` 暴露。未设置时启动日志告警、界面显示「未知环境」 |
 | `LOG_LEVEL` / `LOG_PATH` / `WEKNORA_LOG_FORMAT` | debug / 空 / 空 | 日志级别、文件路径（空则仅 stdout）、自定义格式（非空须含 `%msg`；未设置时兼容旧 `LOG_FORMAT`，显式空值禁用回退；不支持 `json` 关键字） |
 | `LLM_DEBUG_LOG` | false | true 时在 LOG_PATH 同目录写 `llm_debug.log` |
 | `TZ` | Asia/Shanghai | 时区 |

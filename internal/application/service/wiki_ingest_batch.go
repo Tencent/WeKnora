@@ -409,17 +409,20 @@ func (s *wikiIngestService) ProcessWikiIngest(ctx context.Context, t *asynq.Task
 	}
 
 	var synthesisModelID string
+	var synthesisFallbacks []string
 	if kb.WikiConfig != nil {
 		synthesisModelID = kb.WikiConfig.SynthesisModelID
+		synthesisFallbacks = kb.WikiConfig.FallbackModelIDs
 	}
 	if synthesisModelID == "" {
 		synthesisModelID = kb.SummaryModelID
+		synthesisFallbacks = kb.SummaryFallbackModelIDs
 	}
 	if synthesisModelID == "" {
 		exitStatus = "missing_synthesis_model"
 		return s.releaseIngestForUnavailableWiki(ctx, kb.ID, "no synthesis model configured")
 	}
-	chatModel, err := s.modelService.GetChatModel(ctx, synthesisModelID)
+	chatModel, err := s.modelService.GetChatModelWithFallback(ctx, synthesisModelID, synthesisFallbacks)
 	if errors.Is(err, ErrModelNotFound) {
 		exitStatus = "synthesis_model_not_found"
 		return s.releaseIngestForUnavailableWiki(ctx, kb.ID, "synthesis model "+synthesisModelID+" not found")
@@ -1257,11 +1260,14 @@ func (s *wikiIngestService) ProcessWikiFinalize(ctx context.Context, t *asynq.Ta
 	}
 
 	synthesisModelID := ""
+	var synthesisFallbacks []string
 	if kb.WikiConfig != nil {
 		synthesisModelID = kb.WikiConfig.SynthesisModelID
+		synthesisFallbacks = kb.WikiConfig.FallbackModelIDs
 	}
 	if synthesisModelID == "" {
 		synthesisModelID = kb.SummaryModelID
+		synthesisFallbacks = kb.SummaryFallbackModelIDs
 	}
 	if synthesisModelID == "" {
 		// No model to rebuild the index with; still run the pure-text passes,
@@ -1274,7 +1280,7 @@ func (s *wikiIngestService) ProcessWikiFinalize(ctx context.Context, t *asynq.Ta
 
 	indexRebuilt := false
 	if kb.IsWikiAutoGenerateEnabled() && changeDesc.Len() > 0 && synthesisModelID != "" {
-		chatModel, mErr := s.modelService.GetChatModel(ctx, synthesisModelID)
+		chatModel, mErr := s.modelService.GetChatModelWithFallback(ctx, synthesisModelID, synthesisFallbacks)
 		if mErr != nil {
 			logger.Warnf(ctx, "wiki finalize: get chat model failed: %v", mErr)
 		} else if err := s.rebuildIndexPage(ctx, chatModel, payload, changeDesc.String(), lang,

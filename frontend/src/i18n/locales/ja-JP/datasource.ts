@@ -381,10 +381,20 @@ export default {
       projectIdPlaceholder: '例: 12345またはgroup/project',
       ref: 'ブランチ',
       refPlaceholder: '空欄の場合はデフォルトブランチを使用します',
-      paths: 'ディレクトリ',
-      pathsPlaceholder: '1行に1つのディレクトリを入力します。空欄の場合はプロジェクト全体を同期します',
+      paths: '同期範囲',
+      pathsPlaceholder: 'フォルダーまたはファイルを選択',
+      pathsHint: '同期するフォルダーまたはファイルを選択します。未選択の場合はプロジェクト全体を同期します',
+      loadPaths: 'リポジトリを読み込む',
       addProject: 'プロジェクトを追加',
-      projectRequired: 'GitLabプロジェクトを1つ以上追加してください'
+      projectRequired: 'GitLabプロジェクトを1つ以上追加してください',
+      configKeys: '業務キー列',
+      configKeysHint: 'このワークブックの各シートに業務キー列を宣言します。既定は先頭列です。先頭列が一意でない場合は宣言が必要で、ない場合そのシートはスキップされ旧データが保持されます。',
+      configKeysFor: '{file} の業務キー',
+      configKeysSheetHint: 'シートごとに列名をカンマ区切りで入力してください（例: テンプレートID, レベル）。空欄の場合は先頭列を使用します。',
+      configKeysPlaceholder: '列名（カンマ区切り）',
+      configKeysNewSheet: '新しいシート',
+      configKeysNewSheetPlaceholder: 'シート名',
+      configKeysAddSheet: '追加',
     },
     nextcloud: {
       baseUrl: 'Nextcloud URL',
@@ -472,7 +482,8 @@ export default {
       deletedItemsMore: '他{n}件の削除されたドキュメントは表示されていません',
       failedItems: '失敗したドキュメント',
       failedItemsMore: '他{n}件の失敗したドキュメントは表示されていません',
-      docsFailedSummary: '{n}件のドキュメントの同期に失敗しました'
+      docsFailedSummary: '{n}件のドキュメントの同期に失敗しました',
+      warnings: '一部のコンテンツをスキップしました'
     },
     connector: {
       feishu: 'Feishu',

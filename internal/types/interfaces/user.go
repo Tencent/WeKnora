@@ -91,6 +91,8 @@ type UserService interface {
 	// Disabling also revokes all of that user's outstanding tokens. The
 	// repository enforces self-disable and last-system-admin guards.
 	SetUserActive(ctx context.Context, userID, actorID string, active bool) (*types.User, error)
+	RenameUser(ctx context.Context, id, username string) (*types.User, error)
+	SoftDeleteUser(ctx context.Context, id, actorID string) (*types.User, error)
 	// ListAllUsers lists every platform user (across tenants) newest-first,
 	// optionally filtered by a case-insensitive username/email substring query.
 	// Returns the page plus a has_more flag so the system-admin user-list UI
@@ -138,6 +140,8 @@ type UserRepository interface {
 	// SetUserActive atomically changes status and revokes sessions on disable,
 	// preserving at least one active system administrator.
 	SetUserActive(ctx context.Context, userID, actorID string, active bool) (*types.User, error)
+	RenameUser(ctx context.Context, id, username string) (*types.User, error)
+	SoftDeleteUser(ctx context.Context, id, actorID string, retireSandboxes bool) (*types.User, error)
 	// DeleteUser deletes a user
 	DeleteUser(ctx context.Context, id string) error
 	// ListUsers lists users with pagination and optional username/email filter

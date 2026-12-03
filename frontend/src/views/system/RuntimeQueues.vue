@@ -36,10 +36,11 @@
       <t-tab-panel value="console" :label="t('system.globalSettings.runtime.console.tab')" />
       <t-tab-panel value="documents" :label="t('documentProgress.title')" />
     </t-tabs>
+    <div v-if="activeView === 'console' && queuesError" class="rq-state rq-state--error" role="alert">{{ t('system.globalSettings.runtime.queueReadError') }}</div>
     <RuntimeTaskConsole
       v-if="activeView === 'console'"
-      :queues="queues"
-      :refresh-token="updatedAt"
+      :queues="queuesError ? [] : queues"
+      :refresh-token="refreshSeq"
     />
 
     <DocumentProgress
@@ -83,7 +84,7 @@
       </t-button>
     </div>
 
-    <div v-else-if="!available && !modelLimiterAvailable" class="rq-state">
+    <div v-else-if="!available && !modelLimiterAvailable && !queuesError && !workersError && !modelsError" class="rq-state">
       <div class="rq-state-icon"><t-icon name="info-circle" size="24px" /></div>
       <div class="rq-state-copy">
         <strong>{{ t('system.globalSettings.runtime.unavailableTitle') }}</strong>
@@ -93,7 +94,7 @@
 
     <template v-else>
       <template v-if="available">
-      <section class="rq-overview" :aria-label="t('system.globalSettings.runtime.summary.title')">
+      <section v-if="!queuesError" class="rq-overview" :aria-label="t('system.globalSettings.runtime.summary.title')">
         <div class="rq-overview-title">
           <span class="rq-overview-mark"><t-icon name="chart-line" /></span>
           <span>{{ t('system.globalSettings.runtime.summary.title') }}</span>
@@ -126,14 +127,16 @@
           </div>
           <span class="rq-pools-note">{{ t('system.globalSettings.runtime.perInstance') }}</span>
         </div>
-        <div class="rq-pool-grid">
+        <div v-if="workersError" class="rq-state rq-state--error" role="alert">{{ t('system.globalSettings.runtime.workerReadError') }}</div>
+        <div v-else class="rq-pool-grid">
           <div v-for="pool in pools" :key="pool.name" class="rq-pool-card">
             <div class="rq-pool-topline">
               <span class="rq-pool-name">{{ poolLabel(pool.name) }}</span>
               <strong class="rq-pool-value">
-                {{ pool.instances > 0 ? `${pool.active}/${pool.cluster_capacity}` : pool.concurrency }}
+                {{ pool.instances > 0 ? `${pool.active}/${pool.cluster_capacity}` : '—' }}
               </strong>
             </div>
+            <p v-if="pool.instances > 0 && pool.cluster_capacity !== pool.concurrency * pool.instances" class="rq-pool-mismatch">{{ t('system.globalSettings.runtime.poolMismatch') }}</p>
             <p class="rq-pool-desc">
               {{ poolDescription(pool.name) }}
               <span class="rq-pool-meta">
@@ -149,7 +152,15 @@
         </div>
       </section>
 
-      <section class="rq-details">
+      <section v-if="!queuesError && topBacklogs.length" class="rq-details">
+        <h3 class="rq-section-title">{{ t('system.globalSettings.runtime.topBacklogs') }}</h3>
+        <div class="rq-backlog-links">
+          <t-button v-for="row in topBacklogs" :key="row.name" variant="outline" size="small" @click="openRuntimeTasks(row, 'pending')">
+            {{ queueLabel(row.name) }} · {{ row.pending }} · {{ t('system.globalSettings.runtime.columns.latency') }} {{ formatLatency(row.latency_ms) }}
+          </t-button>
+        </div>
+      </section>
+      <section v-if="!queuesError" class="rq-details">
         <div class="rq-details-header">
           <div>
             <h3 class="rq-section-title">{{ t('system.globalSettings.runtime.detailsTitle') }}</h3>
@@ -273,6 +284,8 @@
       </section>
       </template>
 
+      <div v-if="workersError && !available" class="rq-state rq-state--error" role="alert">{{ t('system.globalSettings.runtime.workerReadError') }}</div>
+      <div v-if="queuesError" class="rq-state rq-state--error" role="alert">{{ t('system.globalSettings.runtime.queueReadError') }}</div>
       <section class="rq-details rq-models">
         <div class="rq-details-header">
           <div>
@@ -281,7 +294,8 @@
           </div>
           <span class="rq-pools-note">{{ t('system.globalSettings.runtime.models.scope') }}</span>
         </div>
-        <div v-if="!modelLimiterAvailable" class="rq-empty">
+        <div v-if="modelsError" class="rq-state rq-state--error" role="alert">{{ t('system.globalSettings.runtime.modelReadError') }}</div>
+        <div v-else-if="!modelLimiterAvailable" class="rq-empty">
           <t-icon name="info-circle" size="28px" />
           <span>{{ t('system.globalSettings.runtime.models.disabled') }}</span>
         </div>
@@ -324,6 +338,8 @@
       width="720px"
       :min-width="520"
       :max-width="1040"
+      :close-on-overlay-click="!retryingAll"
+      :close-on-esc-keydown="!retryingAll"
       storage-key="setting-drawer:width:runtime-tasks"
       hide-footer
     >
@@ -341,6 +357,7 @@
             class="rq-task-state-option"
             :class="{ 'is-active': taskState === state }"
             :aria-selected="taskState === state"
+            :disabled="retryingAll"
             @click="selectTaskState(state)"
           >
             <span class="rq-task-state-option__label">{{ taskStateLabel(state) }}</span>
@@ -362,6 +379,17 @@
           </h4>
           <div class="rq-failed-section-actions">
             <t-popconfirm
+              v-if="taskState === 'archived' && taskStateCount(taskQueue, 'archived') > 0"
+              theme="warning"
+              :content="t('system.globalSettings.runtime.tasks.retryAllConfirm', { count: taskStateCount(taskQueue, 'archived') })"
+              @confirm="retryAllArchived"
+            >
+              <t-button variant="text" size="small" theme="warning" :loading="retryingAll" :disabled="purging || Boolean(taskActionID)">
+                <template #icon><t-icon name="refresh" /></template>
+                {{ t('system.globalSettings.runtime.tasks.retryAll') }}
+              </t-button>
+            </t-popconfirm>
+            <t-popconfirm
               v-if="taskState === 'archived' && tasks.length > 0"
               theme="danger"
               :content="t('system.globalSettings.runtime.tasks.purgeArchivedConfirm', { count: taskStateCount(taskQueue, 'archived') })"
@@ -372,7 +400,7 @@
                 size="small"
                 theme="danger"
                 :loading="purging"
-                :disabled="Boolean(taskActionID)"
+                :disabled="Boolean(taskActionID) || retryingAll"
               >
                 <template #icon><t-icon name="clear" /></template>
                 {{ t('system.globalSettings.runtime.tasks.purgeArchived') }}
@@ -390,6 +418,11 @@
           </div>
         </div>
 
+        <p v-if="retryAllProgress" aria-live="polite">{{ retryAllProgress }}</p>
+        <div v-if="retryAllFailures.length" role="alert">
+          <strong>{{ t('system.globalSettings.runtime.bulkFailures') }}</strong>
+          <ul><li v-for="item in retryAllFailures" :key="item.id">{{ item.id }}: {{ item.reason }}</li></ul>
+        </div>
         <div v-if="tasksLoading && tasks.length === 0" class="rq-failed-loading">
           <t-loading size="small" />
           <span>{{ t('system.globalSettings.runtime.loading') }}</span>
@@ -452,7 +485,7 @@
                   :title="t('system.globalSettings.runtime.tasks.cancel')"
                   :aria-label="t('system.globalSettings.runtime.tasks.cancel')"
                   :loading="taskActionID === task.id && taskAction === 'cancel'"
-                  :disabled="Boolean(taskActionID)"
+                  :disabled="Boolean(taskActionID) || retryingAll"
                 ><t-icon name="close-circle" /></t-button>
               </t-popconfirm>
               <t-popconfirm
@@ -469,7 +502,7 @@
                   :title="t('system.globalSettings.runtime.tasks.runNow')"
                   :aria-label="t('system.globalSettings.runtime.tasks.runNow')"
                   :loading="taskActionID === task.id && taskAction === 'run_now'"
-                  :disabled="Boolean(taskActionID)"
+                  :disabled="Boolean(taskActionID) || retryingAll"
                 >
                   <t-icon name="refresh" />
                 </t-button>
@@ -489,7 +522,7 @@
                   :title="t('system.globalSettings.runtime.tasks.deleteRecord')"
                   :aria-label="t('system.globalSettings.runtime.tasks.deleteRecord')"
                   :loading="taskActionID === task.id && taskAction === 'delete'"
-                  :disabled="Boolean(taskActionID)"
+                  :disabled="Boolean(taskActionID) || retryingAll"
                 >
                   <t-icon name="delete" />
                 </t-button>
@@ -530,6 +563,7 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
+import { retryArchivedSnapshot } from './retryArchived'
 import { useI18n } from 'vue-i18n'
 import { MessagePlugin } from 'tdesign-vue-next'
 import SettingDrawer from '@/components/settings/SettingDrawer.vue'
@@ -557,6 +591,11 @@ const queues = ref<QueueStat[]>([])
 const pools = ref<RuntimeWorkerPool[]>([])
 const models = ref<ModelRuntimeStat[]>([])
 const modelLimiterAvailable = ref(false)
+const queuesError = ref(false)
+const workersError = ref(false)
+const modelsError = ref(false)
+const refreshSeq = ref(0)
+let requestInFlight = false
 const available = ref(true)
 const loading = ref(false)
 const loadedOnce = ref(false)
@@ -584,6 +623,10 @@ const tasksSentinelRef = ref<HTMLElement | null>(null)
 const taskActionID = ref('')
 const taskAction = ref<RuntimeTaskAction | ''>('')
 const purging = ref(false)
+const retryingAll = ref(false)
+let retryAllStopped = false
+const retryAllProgress = ref('')
+const retryAllFailures = ref<Array<{ id: string; reason: string }>>([])
 
 const TASK_PAGE_SIZE = 20
 const taskStates: RuntimeTaskState[] = ['active', 'pending', 'scheduled', 'retry', 'archived', 'completed']
@@ -619,7 +662,7 @@ const columns = computed(() => [
   { colKey: 'pending', title: t('system.globalSettings.runtime.columns.pending'), width: 84, align: 'center' as const },
   { colKey: 'retry', title: t('system.globalSettings.runtime.columns.retry'), width: 68, align: 'center' as const },
   { colKey: 'archived', title: t('system.globalSettings.runtime.columns.archived'), width: 96, align: 'center' as const },
-  { colKey: 'completed', title: t('system.globalSettings.runtime.columns.completed'), width: 84, align: 'center' as const },
+  { colKey: 'completed', title: t('system.globalSettings.runtime.retainedCompleted'), width: 84, align: 'center' as const },
   { colKey: 'latency_ms', title: t('system.globalSettings.runtime.columns.latency'), width: 104, align: 'center' as const },
   { colKey: 'status', title: t('system.globalSettings.runtime.columns.status'), width: 96 },
 ])
@@ -642,6 +685,7 @@ function modelState(row: ModelRuntimeStat): { label: string; tone: string } {
   return { label: t('system.globalSettings.runtime.status.idle'), tone: 'idle' }
 }
 
+const topBacklogs = computed(() => [...queues.value].filter(q => q.pending > 0).sort((a, b) => b.pending - a.pending).slice(0, 3))
 const totalActive = computed(() => queues.value.reduce((s, q) => s + q.active, 0))
 const totalPending = computed(() => queues.value.reduce((s, q) => s + q.pending, 0))
 const totalRetry = computed(() => queues.value.reduce((s, q) => s + q.retry, 0))
@@ -684,6 +728,7 @@ interface RuntimeTaskMeta {
 }
 
 function taskStateLabel(state: RuntimeTaskState): string {
+  if (state === 'completed') return t('system.globalSettings.runtime.retainedCompleted')
   return t(`system.globalSettings.runtime.tasks.states.${state}`)
 }
 
@@ -896,6 +941,7 @@ function loadMoreRuntimeTasks() {
 }
 
 async function runTaskAction(task: RuntimeTask, action: RuntimeTaskAction) {
+  if (retryingAll.value) return
   const queue = taskQueue.value?.name
   if (!queue) return
   taskActionID.value = task.id
@@ -913,9 +959,37 @@ async function runTaskAction(task: RuntimeTask, action: RuntimeTaskAction) {
   }
 }
 
+async function retryAllArchived() {
+  const queue = taskQueue.value?.name
+  if (!queue || retryingAll.value || purging.value) return
+  retryingAll.value = true
+  retryAllStopped = false
+  retryAllFailures.value = []
+  retryAllProgress.value = t('system.globalSettings.runtime.tasks.retryAllCollecting')
+  try {
+    const result = await retryArchivedSnapshot(queue,
+      (name, cursor) => getRuntimeTasks(name, 'archived', cursor, 100),
+      (name, id) => mutateRuntimeTask(name, id, 'run_now'),
+      (done, total) => { retryAllProgress.value = t('system.globalSettings.runtime.tasks.retryAllProgress', { done, total }) },
+      () => retryAllStopped,
+      failure => retryAllFailures.value.push(failure),
+    )
+    retryAllFailures.value = result.failures
+    const summary = t('system.globalSettings.runtime.tasks.retryAllResult', { succeeded: result.succeeded, failed: result.failures.length })
+    if (result.failures.length || result.stopped) MessagePlugin.warning(summary)
+    else MessagePlugin.success(summary)
+  } catch (err: any) {
+    MessagePlugin.error(err?.message || t('system.globalSettings.runtime.tasks.loadError'))
+  } finally {
+    retryingAll.value = false
+    retryAllProgress.value = ''
+    if (taskQueue.value?.name === queue) await Promise.all([reloadRuntimeTasks(), load(false)])
+  }
+}
+
 async function purgeArchivedTasks() {
   const queue = taskQueue.value?.name
-  if (!queue || purging.value) return
+  if (!queue || purging.value || retryingAll.value) return
   purging.value = true
   try {
     const { deleted } = await purgeArchivedRuntimeTasks(queue)
@@ -930,9 +1004,14 @@ async function purgeArchivedTasks() {
 }
 
 async function load(showSpinner: boolean) {
+  if (requestInFlight) return
+  requestInFlight = true
   if (showSpinner) loading.value = true
   try {
     const resp = await getRuntimeQueues()
+    queuesError.value = Boolean(resp.queues_error)
+    workersError.value = Boolean(resp.workers_error)
+    modelsError.value = Boolean(resp.models_error)
     available.value = resp.available
     pools.value = resp.pools || []
     queues.value = resp.queues || []
@@ -944,10 +1023,12 @@ async function load(showSpinner: boolean) {
     updatedAt.value = new Date((resp.timestamp || Date.now() / 1000) * 1000)
       .toLocaleTimeString(locale.value, { hour12: false })
     error.value = ''
+    refreshSeq.value++
     loadedOnce.value = true
   } catch (err: any) {
     error.value = err?.message || t('system.globalSettings.runtime.errors.generic')
   } finally {
+    requestInFlight = false
     if (showSpinner) loading.value = false
   }
 }
@@ -968,6 +1049,7 @@ function startPolling() {
   stopPolling()
   if (!autoRefresh.value) return
   pollTimer = setInterval(() => {
+    if (document.visibilityState === 'hidden') return
     if (activeView.value === 'documents') {
       if (!documentsLoading.value) documentsSilentRefreshSeq.value++
       return
@@ -997,6 +1079,7 @@ watch(autoRefresh, (on) => {
 
 watch(taskDrawerVisible, async (open) => {
   if (!open) {
+    if (retryingAll.value) retryAllStopped = true
     detachTasksScrollObserver()
     return
   }
@@ -1016,12 +1099,15 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  retryAllStopped = true
   stopPolling()
   detachTasksScrollObserver()
 })
 </script>
 
 <style lang="less" scoped>
+.rq-pool-mismatch { color: var(--td-warning-color); font-size: var(--app-text-sm); margin: 4px 0; }
+.rq-backlog-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .runtime-queues {
   color: var(--td-text-color-primary);
 }

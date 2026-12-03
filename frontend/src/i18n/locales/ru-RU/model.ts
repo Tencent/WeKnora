@@ -360,6 +360,8 @@ export default {
     addModelInSettings: 'Перейти в общие настройки для добавления моделей',
     loadFailed: 'Не удалось загрузить список моделей',
     selectModelPlaceholder: 'Выберите модель',
+    fallbackAdd: '+ Добавить запасную',
+    fallbackHint: 'Переключается по порядку при ограничении или недоступности, до 10 (сейчас {count})',
     searchPlaceholder: 'Поиск моделей...',
     builtinTag: 'Built-in',
     editor: {
@@ -466,7 +468,7 @@ export default {
       fillModelAndUrl: 'Сначала заполните идентификатор модели и Base URL',
       remoteBaseUrlRequired: 'Для Remote API необходимо указать Base URL',
       unsupportedModelType: 'Неподдерживаемый тип модели',
-      saveAndClose: 'Сохранить и закрыть',
+      saveAndClose: 'Сохранить',
       testDraftHint: 'Проверка текущих настроек подключения без предварительного сохранения.',
       testDraftEditHint: 'Проверка текущих настроек подключения с отдельно сохранённым API-ключом.',
       testStale: 'Настройки изменены. Повторите проверку.',

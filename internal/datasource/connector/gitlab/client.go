@@ -80,6 +80,8 @@ func (e *apiError) Error() string {
 }
 
 type project struct {
+	pathTypes         map[string]documentType
+	configKeys        map[string]map[string][]string
 	ID                int64  `json:"id"`
 	PathWithNamespace string `json:"path_with_namespace"`
 	Name              string `json:"name"`

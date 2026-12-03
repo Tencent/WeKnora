@@ -4,7 +4,7 @@
       <div v-show="active">
         <CreateUserDialog v-model:visible="createVisible" :active="active" @created="onUserCreated" @announced="announce">
           <t-button variant="text" size="small" class="user-management__create"
-            :disabled="loading || busyId !== null || resetVisibleId !== null">
+            :disabled="loading || locked">
             <template #icon><t-icon name="add" size="16px" /></template>
             {{ t('system.globalSettings.createUser.action') }}
           </t-button>
@@ -32,9 +32,13 @@
         <t-table :aria-label="t('system.globalSettings.userList.title')" row-key="id" :data="users" :columns="columns" :loading="loading" size="medium" hover>
           <template #user="{ row }">
             <div class="user-management__identity">
+              <div class="user-management__name-row">
               <span class="user-management__name">{{ row.username }}
                 <span v-if="row.id === authStore.currentUserId" class="user-management__self">{{ t('common.me') }}</span>
               </span>
+              <t-button variant="text" theme="primary" size="small" class="user-management__action"
+                :disabled="loading || locked" @click="openRename(row)">{{ t('system.globalSettings.userList.editUsername') }}</t-button>
+              </div>
               <span class="user-management__email">{{ row.email }}</span>
             </div>
           </template>
@@ -70,7 +74,7 @@
                 @update:visible="value => { resetVisibleId = value ? row.id : null }"
                 @busy-change="resetBusy = $event" @announced="announce">
                 <t-button variant="text" class="user-management__action"
-                  :disabled="loading || busyId !== null || resetBusy || (resetVisibleId !== null && resetVisibleId !== row.id) || createVisible || row.id === authStore.currentUserId || !row.is_active"
+                  :disabled="loading || busyId !== null || resetBusy || (resetVisibleId !== null && resetVisibleId !== row.id) || createVisible || identityAction !== null || row.id === authStore.currentUserId || !row.is_active"
                   :title="t('system.globalSettings.userList.resetPassword')" :aria-label="t('system.globalSettings.userList.resetPassword')">
                   {{ t('system.globalSettings.userList.resetPassword') }}
                 </t-button>
@@ -88,6 +92,10 @@
                   {{ t(row.is_active ? 'system.globalSettings.userList.disable' : 'system.globalSettings.userList.enable') }}
                 </t-button>
               </t-popconfirm>
+              <t-button variant="text" theme="danger" class="user-management__action"
+                :disabled="loading || locked || row.is_system_admin || row.id === authStore.currentUserId" @click="openDelete(row)">
+                {{ t('common.delete') }}
+              </t-button>
             </div>
           </template>
         </t-table>
@@ -105,6 +113,19 @@
         </t-button>
       </div>
     </div>
+    <t-dialog v-if="identityAction" :visible="active" :z-index="3100"
+      :header="identityAction.kind === 'rename' ? t('system.globalSettings.userList.renameTitle') : t('system.globalSettings.userList.deleteTitle')"
+      :confirm-btn="identityAction.kind === 'rename'
+        ? { content: t('common.save'), disabled: !validUsername, loading: busyId !== null }
+        : { content: t('common.delete'), theme: 'danger', loading: busyId !== null }"
+      :cancel-btn="{ content: t('common.cancel'), disabled: busyId !== null }"
+      :close-on-overlay-click="false" @close="closeIdentityAction" @confirm="submitIdentityAction">
+      <p>{{ identityAction.user.username }} · {{ identityAction.user.email }}</p>
+      <t-input v-if="identityAction.kind === 'rename'" v-model="usernameDraft" :disabled="busyId !== null"
+        :aria-label="t('system.globalSettings.userList.colUsername')"
+        :placeholder="t('system.globalSettings.createUser.usernamePlaceholder')" @enter="submitIdentityAction" />
+      <p v-else>{{ t('system.globalSettings.userList.deleteNotice') }}</p>
+    </t-dialog>
   </section>
 </template>
 
@@ -112,7 +133,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { MessagePlugin } from 'tdesign-vue-next'
-import { listAllUsers, setUserStatus, promoteUserToSystemAdmin, revokeSystemAdmin, type SystemAdminUser } from '@/api/system'
+import { listAllUsers, setUserStatus, promoteUserToSystemAdmin, revokeSystemAdmin, renameSystemUser, softDeleteSystemUser, type SystemAdminUser } from '@/api/system'
 import { useAuthStore } from '@/stores/auth'
 import CreateUserDialog from './CreateUserDialog.vue'
 import ResetPasswordDialog from './ResetPasswordDialog.vue'
@@ -136,13 +157,20 @@ const statusVisibleId = ref<string | null>(null)
 const resetVisibleId = ref<string | null>(null)
 const resetBusy = ref(false)
 const createVisible = ref(false)
+const identityAction = ref<{ kind: 'rename' | 'delete'; user: SystemAdminUser } | null>(null)
+const usernameDraft = ref('')
+const validUsername = computed(() => {
+  const name = usernameDraft.value.trim()
+  const length = Array.from(name).length
+  return length >= 2 && length <= 50 && name !== identityAction.value?.user.username
+})
 let requestSeq = 0
 let inFlightQuery: string | null = null
 let searchTimer: ReturnType<typeof setTimeout> | undefined
 let unmounted = false
 
 const rowActionBlocked = computed(() => busyId.value !== null || resetVisibleId.value !== null || resetBusy.value)
-const locked = computed(() => busyId.value !== null || resetVisibleId.value !== null || createVisible.value)
+const locked = computed(() => busyId.value !== null || resetVisibleId.value !== null || createVisible.value || identityAction.value !== null)
 const hasPendingSearch = computed(() => search.value.trim() !== appliedQuery.value)
 const roleOptions = computed(() => [
   { value: 'user', label: t('system.globalSettings.userList.roleUser') },
@@ -153,7 +181,7 @@ const columns = computed(() => [
   { colKey: 'role', title: t('system.globalSettings.userList.colRole'), width: 160 },
   { colKey: 'status', title: t('system.globalSettings.userList.colStatus'), width: 100 },
   { colKey: 'created', title: t('system.globalSettings.userList.colCreated'), width: 130 },
-  { colKey: 'actions', title: t('system.globalSettings.userList.colAction'), width: 170 },
+  { colKey: 'actions', title: t('system.globalSettings.userList.colAction'), width: 225 },
 ])
 function clearSearchTimer() {
   if (searchTimer !== undefined) {
@@ -170,7 +198,7 @@ function errorMessage(error: any, key: string): string {
 }
 function announce(message: string) { emit('announced', message) }
 async function fetchPage(nextOffset: number, query = search.value.trim()) {
-  if (unmounted || rowActionBlocked.value) return
+  if (unmounted || rowActionBlocked.value || identityAction.value) return
   clearSearchTimer()
   const normalizedQuery = query.trim()
   const safeOffset = Math.max(0, nextOffset)
@@ -214,6 +242,43 @@ function refreshUsers() {
 }
 function onUserCreated() {
   void fetchPage(0, search.value.trim())
+}
+function openRename(user: SystemAdminUser) {
+  if (!props.active || locked.value || loading.value) return
+  usernameDraft.value = user.username
+  identityAction.value = { kind: 'rename', user }
+}
+function openDelete(user: SystemAdminUser) {
+  if (!props.active || locked.value || loading.value || user.is_system_admin || user.id === authStore.currentUserId) return
+  identityAction.value = { kind: 'delete', user }
+}
+function closeIdentityAction() {
+  if (busyId.value === null) identityAction.value = null
+}
+async function submitIdentityAction() {
+  const action = identityAction.value
+  if (!props.active || !action || busyId.value !== null) return
+  if (action.kind === 'rename' ? !validUsername.value : action.user.id === authStore.currentUserId) return
+  const { user, kind } = action
+  busyId.value = user.id
+  try {
+    if (kind === 'rename') {
+      const updated = await renameSystemUser(user.id, usernameDraft.value.trim())
+      user.username = updated.username
+      if (user.id === authStore.currentUserId) void authStore.refreshFromAuthMe().catch(() => {})
+    } else {
+      await softDeleteSystemUser(user.id)
+      users.value = users.value.filter(row => row.id !== user.id)
+    }
+    identityAction.value = null
+    const message = kind === 'rename' ? t('system.globalSettings.userList.renamedMsg') : t('system.globalSettings.userList.deletedMsg')
+    MessagePlugin.success(message)
+    announce(message)
+  } catch (error) {
+    MessagePlugin.error(errorMessage(error, 'system.globalSettings.userList.actionFailed'))
+    return
+  } finally { busyId.value = null }
+  if (props.active) refreshUsers()
 }
 async function changeStatus(row: SystemAdminUser) {
   if (busyId.value || row.id === authStore.currentUserId) return
@@ -271,6 +336,7 @@ watch(() => props.active, active => {
     clearSearchTimer()
     pendingRole.value = null
     statusVisibleId.value = null
+    closeIdentityAction()
   }
 }, { immediate: true })
 onBeforeUnmount(() => {

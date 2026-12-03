@@ -360,6 +360,8 @@ export default {
     addModelInSettings: '前往全局設定新增模型',
     loadFailed: '載入模型清單失敗',
     selectModelPlaceholder: '請選擇模型',
+    fallbackAdd: '+ 新增備選',
+    fallbackHint: '限流或不可用時依序自動切換，最多 10 個（目前 {count}）',
     searchPlaceholder: '搜尋模型...',
     builtinTag: '內建',
     editor: {
@@ -466,7 +468,7 @@ export default {
       fillModelAndUrl: '請先填寫模型標識和 Base URL',
       remoteBaseUrlRequired: 'Remote API 類型必須填寫 Base URL',
       unsupportedModelType: '不支援的模型類型',
-      saveAndClose: '儲存並關閉',
+      saveAndClose: '儲存',
       testDraftHint: '使用當前填寫的連結設定，無需提前儲存。',
       testDraftEditHint: '使用當前填寫的連結設定；API Key 使用已單獨儲存的值。',
       testStale: '設定已修改，請重新測試。',

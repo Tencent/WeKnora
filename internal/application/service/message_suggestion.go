@@ -366,8 +366,10 @@ func (s *messageSuggestionService) generateWithModel(
 	count int,
 ) (types.SuggestionItems, types.TokenUsage, error) {
 	modelID := config.ModelID
+	fallbackIDs := config.FallbackModelIDs
 	if modelID == "" {
 		modelID = message.ModelID
+		fallbackIDs = nil
 	}
 	if modelID == "" {
 		return nil, types.TokenUsage{}, errors.New("suggestion model is not configured")
@@ -377,7 +379,7 @@ func (s *messageSuggestionService) generateWithModel(
 	if message.AgentTenantID != 0 {
 		modelCtx = types.WithExecutionTenant(modelCtx, message.AgentTenantID)
 	}
-	chatModel, err := s.modelService.GetChatModel(modelCtx, modelID)
+	chatModel, err := s.modelService.GetChatModelWithFallback(modelCtx, modelID, fallbackIDs)
 	if err != nil {
 		return nil, types.TokenUsage{}, err
 	}

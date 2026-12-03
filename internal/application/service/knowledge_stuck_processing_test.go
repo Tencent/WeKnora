@@ -62,6 +62,9 @@ type wikiUnavailableModelService struct {
 func (s *wikiUnavailableModelService) GetChatModel(context.Context, string) (chat.Chat, error) {
 	return nil, s.err
 }
+func (s *wikiUnavailableModelService) GetChatModelWithFallback(ctx context.Context, id string, _ []string) (chat.Chat, error) {
+	return s.GetChatModel(ctx, id)
+}
 
 // A wiki that cannot run (disabled, no model, model deleted) fails the same
 // way on every retry, so its queued ingest ops must be released instead of

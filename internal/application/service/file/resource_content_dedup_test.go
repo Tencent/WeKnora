@@ -22,6 +22,8 @@ type contentCatalogStub struct {
 	registered []interfaces.ResourceRegistration
 	reuseCalls int
 	reuseErr   error
+	binds      []string // "ref|ownerType|ownerID|relation"
+	bindErr    error
 }
 
 func newContentCatalogStub() *contentCatalogStub {
@@ -66,8 +68,14 @@ func (c *contentCatalogStub) ResolvePath(
 	return value, nil, nil
 }
 
-func (c *contentCatalogStub) Bind(context.Context, string, string, string, string) error { return nil }
-func (c *contentCatalogStub) MarkDeleted(context.Context, string) error                  { return nil }
+func (c *contentCatalogStub) Bind(_ context.Context, ref, ownerType, ownerID, relation string) error {
+	if c.bindErr != nil {
+		return c.bindErr
+	}
+	c.binds = append(c.binds, ref+"|"+ownerType+"|"+ownerID+"|"+relation)
+	return nil
+}
+func (c *contentCatalogStub) MarkDeleted(context.Context, string) error { return nil }
 
 func (c *contentCatalogStub) Release(context.Context, string, string, string) (int64, error) {
 	return 0, nil
@@ -211,4 +219,44 @@ func TestIsImagePayloadKeepsNameBoundary(t *testing.T) {
 	for _, tc := range cases {
 		require.Equalf(t, tc.want, isImagePayload(tc.name, tc.data), "case %s", tc.label)
 	}
+}
+
+// A replacement document reuses the retired run's image handle through the
+// content index. The claim must land at reuse time: the old owner's delete
+// cascade counts live bindings, and a claim deferred to post-chunking left a
+// window where cleanup deleted the shared bytes ("resource not found").
+func TestResourceCatalogFileServiceClaimsReusedImageAtReuseTime(t *testing.T) {
+	inner := &countingFileStub{}
+	catalog := newContentCatalogStub()
+	svc := NewResourceCatalogFileService(inner, catalog)
+
+	first, err := svc.SaveBytes(context.Background(), pngPayload(), 7, "page-1.png", false)
+	require.NoError(t, err)
+	require.Empty(t, catalog.binds, "no owner in context: nothing to claim")
+
+	ctx := types.WithImageOwnerKnowledge(context.Background(), "doc-new")
+	second, err := svc.SaveBytes(ctx, pngPayload(), 7, "page-2.png", false)
+	require.NoError(t, err)
+	require.Equal(t, first, second)
+	require.Equal(t, 1, inner.saveBytesCalls, "reuse must still avoid a second write")
+	require.Equal(t, []string{first + "|knowledge|doc-new|extracted_image"}, catalog.binds,
+		"the new owner must hold a claim before SaveBytes returns")
+}
+
+// A claim that cannot be recorded must not hand out shared bytes another
+// owner may delete: fall back to a private copy.
+func TestResourceCatalogFileServiceFallsBackToPrivateCopyWhenClaimFails(t *testing.T) {
+	inner := &countingFileStub{}
+	catalog := newContentCatalogStub()
+	svc := NewResourceCatalogFileService(inner, catalog)
+
+	_, err := svc.SaveBytes(context.Background(), pngPayload(), 7, "page-1.png", false)
+	require.NoError(t, err)
+
+	catalog.bindErr = errors.New("catalog unavailable")
+	ctx := types.WithImageOwnerKnowledge(context.Background(), "doc-new")
+	second, err := svc.SaveBytes(ctx, pngPayload(), 7, "page-2.png", false)
+	require.NoError(t, err)
+	require.NotEmpty(t, second)
+	require.Equal(t, 2, inner.saveBytesCalls, "unclaimable reuse must write a private copy")
 }

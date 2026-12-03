@@ -1,20 +1,20 @@
 # 二开开发与发布流程
 
-> 面向 agent / 新接手的人：先看双机分工；涉及命令时按所在机器、目标环境和前置条件执行。
+> 面向 agent / 新接手的人：先看双机分工；`流程 B` 是当前默认开发路径。
 > 文中统一用 `$REPO` 指代仓库根目录，**不出现任何硬编码绝对路径** —— 第一件事是把 `$REPO` 设成你自己的 clone 位置。
 
 ---
 
 ## 阅读前：Mac 开发和发版，Windows 跑服务
 
-**2026-11-30 确定的目标方案**：Windows 常开、不休眠，承载唯一一套生产，并优先运行开发依赖和 GPU 推理服务。Mac 是日常开发和发版入口，也可以换到 Windows 开发。两台电脑访问的是同一套生产，不各跑一套生产。**本节记录分工，不表示依赖迁移或生产切换已完成。**
+**2026-11-30 当前状态**：Windows 常开、不休眠，承载唯一一套生产，并承载开发依赖与共享 GPU 推理服务；Mac 是日常开发和发版入口，也可在 Windows 直接开发。两台电脑访问同一套生产，不各跑一套生产。**生产仍在 Windows，未迁移到 Mac；双机开发链路已完成端到端验收。**
 
 - **平时改代码**：Go 后端和 Vite 前端优先在写代码的机器上跑；Mac 通过局域网连 Windows 上的开发数据库、Redis 和按需启用的服务，能放 Windows 的 Docker 服务就不在 Mac 再起一份。必须本地运行的服务、离线开发或破坏性实验，才在 Mac 起所需的独立容器。
 - **正式发布**：在 Mac 上验证并发起发布，Windows 拉取并运行正式镜像。正式版的前端、App、Docreader 和生产数据服务放 Windows，不依赖 Mac 持续在线。首次切换前确认 Windows 重启后 Docker 和生产服务能恢复。
 - **哪些能共用**：开发与生产可以共用 Windows 上的 GPU 推理服务，不必各加载一份模型。但数据库、Redis 队列、知识库文件及启用的图谱/向量数据各自独立；模型选择等应用设置也分开保存。
 - **配置要不要配两遍**：只发代码时，生产沿用已有设置，不用重配。例如测试把聊天模型从 A 换成 B，发代码后生产仍用 A；确实要让生产也用 B，再单独修改并验证生产这项设置，不把整个测试库或测试 `.env` 覆盖到生产。
 
-下文部分命令沿用 Windows + WSL2 + Docker Desktop 的写法。
+`wktc` 已于 2026-11-30 停止，不再作为默认开发/联调环境；本文凡提到 `wktc` 的章节均为历史/备用资料，除非明确说明，不要重新启动。
 
 ### 一、立刻要替换的东西
 
@@ -63,7 +63,7 @@ git config core.autocrlf input && git rm --cached -r . && git reset --hard
 | 章节 / 内容 | 为什么 Mac 用不了 | Mac 替代做法 |
 |---|---|---|
 | 第 2 节「9p 覆盖写不同步 mtime」 | WSL2 的 9p 文件系统问题，Docker Desktop for Mac 同样有 mtime 延迟但表现不同 | 改完代码直接 `docker restart`，别指望热重载 |
-| `deploy/devstack/devstack-watch.ps1` | PowerShell 脚本 | 用 `fswatch -o src | xargs -n1 -I{} docker restart wktc-app`，或手动重启 |
+| `deploy/devstack/devstack-watch.ps1` | PowerShell 脚本（旧 wktc 热重载，已停用） | 当前开发链路 Go/Vite 在宿主机运行，编辑后由 `go run`/Vite 自行生效 |
 | release-agent 的 nssm 托管 | nssm 是 Windows 服务管理器 | macOS 用 `launchd`（plist）或 `supervisord` |
 
 ### 五、macOS 反而是好事的地方
@@ -139,11 +139,11 @@ git push origin dev
 
 ## 2. 环境拓扑
 
-双机日常开发优先连 Windows 上**独立的开发依赖**，不连生产库。下面的表是现有编排及其端口约定，不代表开发依赖已开放给 Mac，也不代表现有 `wktc` 可直接当共享依赖使用：其 Redis 未发布宿主端口，且测试 App 借用了生产 Docreader（见流程 A 和第 12 节）。
+双机日常开发**已经切到 Windows `weknora-dev` 栈**，不再连 `wktc` 或生产库。`wktc` 已停止；其旧端口（5433/7475/7688/8081/5174）不再作为默认开发入口。下表保留生产/旧测试栈口径，仅用于识别历史资料，实际当前端口以流程 B 为准。
 
 落地双机开发时，先核对开发库、队列、文件存储和解析链路，只对受信开发机开放必要的开发端口。生产 App 与 Docreader 保持同机：默认 Compose 中二者共用 `docreader-tmp` 卷，不能把跨机拆分当作只改 `DOCREADER_ADDR`。需要同时启动两台开发机的 App 时，先按流程 B-3 处理数据库迁移、worker 队列和共享文件；未隔离前不要并行运行。
 
-| | 生产（Windows） | 现有测试栈 `wktc` | 本地独立开发（备用） |
+| | 生产（Windows，当前） | 旧测试栈 `wktc`（2026-11-30 已停止） | 当前开发依赖（Windows `weknora-dev`） |
 |---|---|---|---|
 | 前端 | `http://$HOST/` (:80) | `http://$HOST:5174/` | `http://localhost:5173/`（vite 跑宿主机） |
 | API | 容器内 `:8080`，**不发布到宿主**；局域网经前端 nginx `:80` 转发 `/api/` | `:8081`（Mac 本机 devstack 为 `:8091`，见第 4 节） | `:8080`（Go 跑宿主机，`APP_PORT` 可改） |
@@ -151,7 +151,7 @@ git push origin dev
 | 数据库 | `WeKnora-postgres`（宿主 :5432） | `wktc-postgres`（宿主 :5433） | 自己的一套（`*-dev` 容器），见流程 B / 第 11 节 |
 | 图库 | `WeKnora-neo4j`（:7474/7687） | `wktc-neo4j`（:7475/7688） | 自己的一套 `*-dev` 容器，见第 12 节 |
 | Compose | `docker-compose.yml` + override | `deploy/devstack/docker-compose.devstack.yml` | `docker-compose.dev.yml`（基础设施容器）+ app/前端跑宿主机 |
-| 项目名 | `weknora` | `wktc`（容器前缀 `wktc-`） | `weknora`（容器后缀 `-dev`） |
+| 项目名 | `weknora` | `wktc`（已停止） | `weknora-dev`（容器前缀 `WeKnora-dev-`） |
 
 `$HOST` 指部署机的 LAN IP（Windows 侧示例为 `172.20.19.101`）。
 
@@ -169,9 +169,9 @@ git push origin dev
 
 ---
 
-## 4. 流程 A：现有 devstack 自测
+## 4. 流程 A：旧 devstack 自测（历史/备用，当前默认不要使用）
 
-适用于已有 `wktc` 的机器；不是 Mac 接入 Windows 开发依赖的必经步骤。
+`wktc` 已于 2026-11-30 停止；本节仅保留给需要重建历史测试栈的人。当前开发请走流程 B。
 
 ```bash
 cd "$REPO"
@@ -250,9 +250,11 @@ bash deploy/devstack/start-remote-dev.sh         # 探测通过后启动 Go app�
 make dev-frontend                                # Vite :5173
 ```
 
+`.env.local` 必须含 `WEKNORA_DEPLOY_ENV=devstack`（模板已带）。它驱动前端左下角用户栏的环境标签（开发=绿 / 生产=红 / 未知=黄）与发布面板的「发布/更新」语义；未设置时启动日志会告警、界面显示「未知环境」。生产侧由 `docker-compose.override.yml` 固定注入 `WEKNORA_DEPLOY_ENV=production`，`.env.example` 同步带默认值。
+
 `scripts/dev.sh` 在设置了 `DEV_REMOTE_HOST` 时**只加载 `.env.local`，不再先读 `.env`**——避免"地址改了、端口/凭据还连生产"。`DEV_REMOTE_HOST` 的兜底默认值里 Redis 端口已改为开发端口 6380。共用开发库前先读 B-3（默认只开一个消费队列的 App）。
 
-**备用路径（B-1）**：Windows 开发依赖未就绪、需要离线开发或做破坏性实验时，才用 `docker-compose.dev.yml` 起独立容器（后缀 `-dev`）。不要把 `deploy/devstack/` 或生产 `.env` 直接复制到开发机：现有 devstack 依赖同一 Docker 主机上的外部 Compose 网络，请用独立的开发配置。
+**备用路径（B-1）**：仅在 `weknora-dev` 不可用、需要离线/隔离实验时使用 `docker-compose.dev.yml`（`-dev` 容器）。不要复用 `wktc`、生产 `.env` 或生产网络。
 
 开发机前置：Docker Desktop、Git、Go 1.26、Node 22（可选 `air` 热重载）。
 
@@ -319,13 +321,13 @@ tar xzf tc-files.tgz -C "$REPO/.local-data/files"
 以下只针对开发环境；默认只开一个会执行迁移和消费任务的 App（Mac 或 Windows 二选一）。
 
 1. **迁移互踩**：本地 app `AUTO_MIGRATE=true` 且代码比测试栈新时，会直接把共享库 schema 推前进，101 上的旧代码可能立刻报错。共用期间本地设 `AUTO_MIGRATE=false`。
-2. **双 worker 抢任务**：101 的 `wktc-app` 和本地 app 消费同一个 Redis 队列。要么停 `wktc-app`，要么本地不启 worker。
-3. **数据面不完整**：只连 PG 时图谱（Neo4j）、异步任务（Redis）、文件（101 卷/MinIO）都不在本地，功能残缺但不报错。
+2. **双 worker 抢任务**：`wktc-app` 已停止；若有人临时重建 `wktc-app`，不要让它与当前开发 App 消费同一个 Redis 队列。
+3. **数据面完整性**：当前 `weknora-dev` 已包含 PG/Redis/Neo4j/MinIO/DocReader；不要只连 PG。少连任一组件都会造成静默功能缺失。
 
 ### B-4. 与 101 测试栈的分工
 
-- 日常开发：在 Mac 或 Windows 改代码，优先使用 Windows 上的开发依赖。
-- 本地独立环境：用于离线、破坏性实验和删数据演练；现有 `wktc` 联调自测仍见流程 A。
+- 日常开发：在 Mac 或 Windows 改代码，使用 Windows `weknora-dev` 栈。
+- 本地独立环境：仅在离线/破坏性实验时使用；`wktc` 已停止，流程 A 只是历史资料。
 - 发布前先在开发环境验证；不拿生产数据面作为日常开发依赖。
 
 ---
@@ -416,13 +418,14 @@ docker compose up -d app
 | `frontend/src/views/system/RuntimeQueues.vue` | 新增任务台 tab |
 | `frontend/src/views/system/RuntimeTaskConsole.vue` | 新增文件（任务台组件） |
 | `internal/handler/release.go` | 发布面板后端（4 个接口，转发 release-agent） |
-| `frontend/src/components/settings/ReleasePanel.vue` | 发布面板 UI |
-| `frontend/src/components/UserMenu.vue` | GitHub 项 → 环境感知的发布入口 |
-| `docker-compose.override.yml` | docker.sock、builtin_models 挂载、GOPROXY_ARG、镜像 digest 钉死 |
+| `frontend/src/components/settings/ReleasePanel.vue` | 发布面板 UI；发布前 DialogPlugin 二次确认 |
+| `frontend/src/components/UserMenu.vue` | GitHub 项 → 环境感知的发布入口；用户栏环境标签（no-auth `/auth/config` 的 `deploy_env`） |
+| `internal/handler/auth.go` | `GetAuthConfig` 增 `deploy_env` 字段（与 `/system/info` 同源 `WEKNORA_DEPLOY_ENV`） |
+| `docker-compose.override.yml` | docker.sock、builtin_models 挂载、GOPROXY_ARG、镜像 digest 钉死、`WEKNORA_DEPLOY_ENV=production` |
 | `deploy/devstack/**` | 独立测试栈（上游无此目录） |
 | `config/builtin_models.yaml` | 声明 Embedding/Rerank，不含 gpt-4o-mini |
 | `.github/workflows/build-fork-image.yml` | fork 专用 CI（ghcr + amd64） |
-| `deploy/TODO.md` | 二开技术债清单（如索引版本化：reparse 期间旧索引保持可检索） |
+| `docs/technical-docs/TODO.md` | 二开技术债清单（如索引版本化：reparse 期间旧索引保持可检索） |
 | `deploy/UPGRADE-RUNBOOK-v0.9.1.html` | 上游升级到 v0.9.1 的操作手册 |
 | `deploy/devstack/rechunk-test.sh` | 重切 chunk_size 的 A/B 验证脚本（对比块数与召回） |
 
@@ -596,12 +599,15 @@ curl -s -u "neo4j:$NEO4J_PASSWORD" -o /dev/null -w "%{http_code}\n" http://$HOST
 
 ### 端口分配总表（避免混连）
 
-| 服务 | 生产 | 测试 |
-|---|---|---|
-| 前端 | 80 | 5174 |
-| API | 8080 | 8081 |
-| PostgreSQL | 5432 | 5433 |
-| Neo4j HTTP | 7474 | 7475 |
-| Neo4j Bolt | 7687 | 7688 |
+| 服务 | 生产（Windows） | 旧 `wktc`（已停止） | 当前 `weknora-dev` |
+|---|---|---|---|
+| 前端 | 80 | 5174 | Mac Vite 5173 |
+| API | 经 :80 `/api/` 转发 | 8081 | Mac Go 8080 |
+| PostgreSQL | 5432 | 5433 | 5434 |
+| Redis | 6379（勿连） | 未发布 | 6380 |
+| Neo4j HTTP | 7474 | 7475 | 7476 |
+| Neo4j Bolt | 7687 | 7688 | 7689 |
+| MinIO | 按生产配置 | 无 | 9000/9001 |
+| DocReader | 容器内 50051 | 借用生产 | 50051 |
 
 > **本机自动部署已关闭（2026-11-30）**：根因是 `~/.zshenv` 的 `chpwd` 自动执行 `doc_dedup_guard.py init`。仓库根 `.no-doc-guard` 已验证能阻止它。若误部署产物重新出现，先恢复该文件，再执行：`rm -rf .githooks scripts/doc_dedup_guard.py && ./scripts/install-git-hooks.sh`。

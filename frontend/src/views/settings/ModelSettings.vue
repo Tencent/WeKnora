@@ -760,10 +760,14 @@ const handleModelSave = async (modelData: any) => {
     }
 
     if (editingModel.value && editingModel.value.id) {
-      await updateModelAPI(editingModel.value.id, apiModelData)
+      const updated = await updateModelAPI(editingModel.value.id, apiModelData)
+      if (updated) editingModel.value = convertToLegacyFormat(updated)
       MessagePlugin.success(t('modelSettings.toasts.updated'))
     } else {
-      await createModel(apiModelData)
+      const created = await createModel(apiModelData)
+      // The model editor stays open after Save. Flip its parent state to edit
+      // so the next Save updates this row instead of creating a duplicate.
+      if (created) editingModel.value = convertToLegacyFormat(created)
       MessagePlugin.success(t('modelSettings.toasts.added'))
     }
 

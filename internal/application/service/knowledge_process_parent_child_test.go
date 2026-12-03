@@ -38,6 +38,10 @@ func (s *parentChildChunkService) DeleteChunksByKnowledgeID(context.Context, uin
 	return nil
 }
 
+func (s *parentChildChunkService) ListAllChunksByKnowledgeID(context.Context, uint64, string) ([]*types.Chunk, error) {
+	return nil, nil
+}
+
 func (s *parentChildChunkService) PurgeSupersededChunksByKnowledgeID(context.Context, uint64, string) (int64, error) {
 	s.purges++
 	return 0, nil

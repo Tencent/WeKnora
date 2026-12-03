@@ -1829,11 +1829,11 @@ export default {
       editTitle: '编辑智能体',
       buttons: {
         create: '创建智能体',
-        saveAndClose: '保存并关闭'
+        saveAndClose: '保存'
       },
       postCreateHint: {
         title: '创建成功',
-        footer: '可继续调整配置，设置共享与发布渠道，完成后点击「保存并关闭」。',
+        footer: '可继续调整配置，设置共享与发布渠道，完成后点击「保存」。可点右上角关闭按钮或点击空白处关闭。',
         integrationDesc: '前往集成中心配置 IM、网页嵌入等发布渠道'
       },
       basicInfo: '基本信息',

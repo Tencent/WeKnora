@@ -307,6 +307,13 @@ type Resource struct {
 	Metadata map[string]interface{} `json:"metadata,omitempty"`
 }
 
+// MetaKeyGitLabDocumentType carries the selected document type into ingestion.
+const MetaKeyGitLabDocumentType = "gitlab_document_type"
+
+// MetaKeyGitLabConfigKeys carries the per-workbook sheet business-key
+// declarations (JSON object: sheet -> column names) into ingestion.
+const MetaKeyGitLabConfigKeys = "gitlab_config_keys"
+
 // FetchedItem represents a single document/content item fetched from external source
 type FetchedItem struct {
 	// RetryOnFailure requires streaming ingestion to reject recorded failures
@@ -340,6 +347,10 @@ type FetchedItem struct {
 
 	// Additional metadata to preserve
 	Metadata map[string]string `json:"metadata"`
+
+	// Warnings are non-fatal diagnostics produced while ingesting this item.
+	// They are surfaced in the sync log but do not fail the item.
+	Warnings []SyncItemError `json:"warnings,omitempty"`
 
 	// Whether the item was deleted in the source
 	IsDeleted bool `json:"is_deleted"`
@@ -443,6 +454,11 @@ type SyncResult struct {
 
 	// Per-item failure samples (capped), shown in the sync-log UI.
 	Errors []SyncItemError `json:"errors,omitempty"`
+
+	// Per-item warnings for work that was deliberately skipped while the rest
+	// of the item was imported (e.g. config sheets without a unique key).
+	// They do not fail the item and do not advance the failed counter.
+	Warnings []SyncItemError `json:"warnings,omitempty"`
 
 	// Per-item source-deletion samples (capped), shown in the sync-log UI.
 	DeletedItems []SyncDeletedItem `json:"deleted_items,omitempty"`

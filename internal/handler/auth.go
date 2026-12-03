@@ -865,6 +865,10 @@ func (h *AuthHandler) GetAuthConfig(c *gin.Context) {
 		"success":                  true,
 		"registration_mode":        mode,
 		"complex_password_enabled": complexPasswordEnabled,
+		// DeployEnv lets the SPA render an unmistakable environment banner.
+		// Sourced from the same WEKNORA_DEPLOY_ENV as /system/info so the
+		// two endpoints can never disagree.
+		"deploy_env": deployEnv(),
 	})
 }
 

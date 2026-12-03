@@ -36,6 +36,7 @@ type fakeMinerUTasks struct {
 	downloads  int
 	uploaded   []byte
 	unexpected []string
+	tiers      []string // published /v1/tiers; nil = full protocol set
 }
 
 func (f *fakeMinerUTasks) handler() http.Handler {
@@ -53,6 +54,16 @@ func (f *fakeMinerUTasks) handler() http.Handler {
 		}
 		assert.Equal(f.t, "Bearer server-key", r.Header.Get("Authorization"), r.URL.Path)
 		switch r.Method + " " + strings.TrimPrefix(r.URL.Path, f.prefix) {
+		case "GET /v1/tiers":
+			tiers := f.tiers
+			if tiers == nil {
+				tiers = []string{"flash", "basic", "standard", "advanced"}
+			}
+			data := make([]any, 0, len(tiers))
+			for _, id := range tiers {
+				data = append(data, map[string]any{"id": id})
+			}
+			writeJSON(http.StatusOK, map[string]any{"object": "list", "data": data})
 		case "POST /v1/tasks":
 			assert.Equal(f.t, "application/json", r.Header.Get("Content-Type"))
 			assert.NoError(f.t, json.NewDecoder(r.Body).Decode(&f.manifest))
@@ -137,4 +148,27 @@ func TestMinerUReaderTasksFullFlow(t *testing.T) {
 		"file_name": "report.pdf", "bytes": float64(len(content)),
 		"sha256sum": hex.EncodeToString(sum[:]),
 	}}, fake.manifest["files"])
+}
+
+// Tasks protocol: a configured tier the server does not publish degrades to
+// the server default instead of a 400 on every create call.
+func TestMinerUTasksDowngradesUnavailableTier(t *testing.T) {
+	allowLoopbackSSRF(t)
+	fake := &fakeMinerUTasks{t: t, zipData: v1TestZip(t), tiers: []string{"flash", "basic"}}
+	server := httptest.NewServer(fake.handler())
+	defer server.Close()
+	reader := NewMinerUReader(map[string]string{
+		"mineru_endpoint": server.URL, "mineru_server_api_key": "server-key",
+		"mineru_tier": "standard",
+	})
+	result, err := reader.Read(context.Background(), &types.ReadRequest{
+		FileContent: []byte("%PDF"), FileName: "report.pdf", FileType: "pdf",
+	})
+	require.NoError(t, err)
+	require.Empty(t, result.Error)
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	_, hasTier := fake.manifest["tier"]
+	assert.False(t, hasTier, "unavailable tier must fall back to server default")
+	assert.Empty(t, fake.unexpected)
 }

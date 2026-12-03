@@ -40,6 +40,86 @@ func TestListResourcesIncludesProjectsAfterFirstPage(t *testing.T) {
 	require.Equal(t, []string{"1", "2", "3"}, recordedProjectPages(requests))
 }
 
+func TestListResourcesIncludesRepositoryDirectoriesAndFiles(t *testing.T) {
+	allowLocalGitLabServer(t)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v4/projects/1":
+			_, _ = fmt.Fprint(w, `{"id":1,"name":"docs","default_branch":"main"}`)
+		case "/api/v4/projects/1/repository/tree":
+			require.Equal(t, "develop", r.URL.Query().Get("ref"))
+			require.Equal(t, "docs", r.URL.Query().Get("path"))
+			_, _ = fmt.Fprint(w, `[
+				{"type":"tree","name":"guide","path":"docs/guide"},
+				{"type":"blob","name":"README.md","path":"docs/README.md"},
+				{"type":"blob","name":"image.xyz","path":"docs/image.xyz"}
+			]`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	ds := &types.DataSourceConfig{
+		Credentials: map[string]interface{}{"base_url": server.URL, "access_token": "token"},
+		Settings: map[string]interface{}{"projects": []interface{}{
+			map[string]interface{}{"project_id": "1", "ref": "develop"},
+		}},
+	}
+	resources, err := NewConnector().ListResources(context.Background(), ds, "1:docs")
+	require.NoError(t, err)
+	require.Len(t, resources, 2)
+	require.Equal(t, "directory", resources[0].Type)
+	require.True(t, resources[0].HasChildren)
+	require.Equal(t, "file", resources[1].Type)
+	require.False(t, resources[1].HasChildren)
+	require.Equal(t, "1:docs/README.md", resources[1].ExternalID)
+}
+
+func TestWalkFilesAcceptsAFileSelection(t *testing.T) {
+	allowLocalGitLabServer(t)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v4/projects/1/repository/tree" {
+			http.NotFound(w, r)
+			return
+		}
+		switch r.URL.Query().Get("path") {
+		case "":
+			_, _ = fmt.Fprint(w, `[{"type":"blob","path":"README.md"}]`)
+		case "docs/README.md":
+			http.NotFound(w, r)
+		case "docs":
+			_, _ = fmt.Fprint(w, `[{"type":"blob","path":"docs/README.md"}]`)
+		default:
+			http.Error(w, "unexpected path", http.StatusBadRequest)
+		}
+	}))
+	defer server.Close()
+	c, err := NewConnector().configured(&types.DataSourceConfig{
+		Credentials: map[string]interface{}{"base_url": server.URL, "access_token": "token"},
+		Settings: map[string]interface{}{"projects": []interface{}{
+			map[string]interface{}{"project_id": "1", "paths": []interface{}{"docs/README.md"}},
+		}},
+	})
+	require.NoError(t, err)
+	require.True(t, c.inScope("docs/README.md", []string{"docs/README.md"}))
+	files, err := c.files(context.Background(), "1", "main", []string{"docs/README.md"})
+	require.NoError(t, err)
+	require.Equal(t, []string{"docs/README.md"}, files)
+	files, err = c.files(context.Background(), "1", "main", []string{"README.md"})
+	require.NoError(t, err)
+	require.Equal(t, []string{"README.md"}, files)
+}
+
+func TestResolveResourceAncestorsReturnsRepositoryDirectoryChain(t *testing.T) {
+	ancestors, err := NewConnector().ResolveResourceAncestors(context.Background(), nil, []string{
+		"1:docs/guide/README.md",
+		"1:docs/faq.md",
+		"2:src/main.go",
+	})
+	require.NoError(t, err)
+	require.ElementsMatch(t, []string{"1:docs", "1:docs/guide", "2:src"}, ancestors)
+}
+
 func TestProjectsStopsAtFinalPage(t *testing.T) {
 	const pageSize = 100
 	for _, count := range []int{0, pageSize} {

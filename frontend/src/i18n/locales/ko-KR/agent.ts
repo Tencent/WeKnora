@@ -1829,11 +1829,11 @@ export default {
       editTitle: '에이전트 편집',
       buttons: {
         create: '에이전트 만들기',
-        saveAndClose: '저장 후 닫기'
+        saveAndClose: '저장'
       },
       postCreateHint: {
         title: '생성 완료',
-        footer: '설정을 계속 조정하고 공유·배포 채널을 구성한 뒤 "저장 후 닫기"를 클릭하세요.',
+        footer: '설정을 계속 조정하고 공유·배포 채널을 구성한 뒤 "저장"을 클릭하세요. 오른쪽 위 X 또는 바깥 영역을 클릭해 닫을 수 있습니다.',
         integrationDesc: '통합 센터에서 IM, 웹 임베드 등 배포 채널을 설정하세요'
       },
       basicInfo: '기본정보',

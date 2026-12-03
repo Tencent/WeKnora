@@ -8260,6 +8260,93 @@
                 ]
             }
         },
+        "/knowledge-bases/{id}/impact-reports": {
+            "get": {
+                "description": "列出本知识库已持久化的回归影响报告（增量或全量），最新在前。",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "知识管理"
+                ],
+                "summary": "回归清单列表",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "知识库ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "返回条数（默认 20，最大 100）",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ]
+            }
+        },
+        "/knowledge-bases/{id}/impact-reports/{report_id}": {
+            "get": {
+                "description": "按报告 ID 读取一份回归影响报告，含差异、命中规则、功能点、测试点与证据位置。",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "知识管理"
+                ],
+                "summary": "回归清单详情",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "知识库ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "报告ID",
+                        "name": "report_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ]
+            }
+        },
         "/knowledge-bases/{id}/knowledge": {
             "get": {
                 "description": "获取知识库下的知识列表，支持分页和筛选\n不传 parse_status 时不返回删除中（deleting）的文档。",
@@ -8985,6 +9072,68 @@
                     "target": "knowledge_base.get"
                 },
                 "x-agent-hint": "Imports a user-provided public web page or file URL as a source document; ingests asynchronously. Check knowledge.get_parse_progress."
+            }
+        },
+        "/knowledge-bases/{id}/knowledge/{knowledge_id}/impact-analysis": {
+            "post": {
+                "description": "读取知识库中一份已上传的 Excel（PRD 含「回归引用」页签则更新规则；配置表则按业务 ID 增量比较并只写差异行），\n生成绑定版本对的持久化回归清单。mode=full 时以空基线全量重建，用于与增量路径对照。",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "知识管理"
+                ],
+                "summary": "对已上传文档执行回归影响分析",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "知识库ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "文档ID",
+                        "name": "knowledge_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "incremental（默认）或 full",
+                        "name": "mode",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "只分析指定配置页签",
+                        "name": "sheet",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "参与比较的最后一列（A 起）；缺省按表头宽度",
+                        "name": "last_column",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DataResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ]
             }
         },
         "/knowledge-bases/{id}/move-targets": {
@@ -22540,6 +22689,129 @@
                 }
             }
         },
+        "/system/admin/users/{user_id}": {
+            "delete": {
+                "description": "Revokes login sessions and marks the user deleted without removing their database row. Self-deletion and deleting the last active system administrator are rejected.",
+                "tags": [
+                    "System Admin"
+                ],
+                "summary": "Soft-delete a platform user (SystemAdmin)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "User ID",
+                        "name": "user_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
+        "/system/admin/users/{user_id}/username": {
+            "patch": {
+                "description": "Updates only the username (2–50 characters after trimming whitespace).",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "System Admin"
+                ],
+                "summary": "Rename a platform user (SystemAdmin)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "User ID",
+                        "name": "user_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "New username",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.RenameSystemUserRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.UserInfo"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
+            }
+        },
         "/system/capabilities": {
             "get": {
                 "description": "返回当前部署版本及实际注册的后端路由所对应的功能能力；仅 supported=false 表示入口应隐藏",
@@ -27992,6 +28264,8 @@
                 "system.admin_revoked",
                 "system.user_password_reset",
                 "system.user_created",
+                "system.user_renamed",
+                "system.user_deleted",
                 "system.api_key_created",
                 "system.api_key_revoked",
                 "system.queue_task_retried",
@@ -28062,6 +28336,8 @@
                 "AuditActionSystemAdminRevoked",
                 "AuditActionSystemUserPasswordReset",
                 "AuditActionSystemUserCreated",
+                "AuditActionSystemUserRenamed",
+                "AuditActionSystemUserDeleted",
                 "AuditActionSystemAPIKeyCreated",
                 "AuditActionSystemAPIKeyRevoked",
                 "AuditActionSystemQueueTaskRetried",
@@ -40249,6 +40525,10 @@
                 "complex_password_enabled": {
                     "type": "boolean"
                 },
+                "deploy_env": {
+                    "description": "DeployEnv identifies the running deployment (production / devstack /\nunknown) from WEKNORA_DEPLOY_ENV, so the SPA can show an unmistakable\nenvironment banner. Additive field: existing clients ignore it.",
+                    "type": "string"
+                },
                 "registration_mode": {
                     "type": "string"
                 },
@@ -42571,6 +42851,17 @@
                     "description": "New folder path.",
                     "type": "string",
                     "x-agent": "to_path"
+                }
+            }
+        },
+        "internal_handler.RenameSystemUserRequest": {
+            "type": "object",
+            "required": [
+                "username"
+            ],
+            "properties": {
+                "username": {
+                    "type": "string"
                 }
             }
         },

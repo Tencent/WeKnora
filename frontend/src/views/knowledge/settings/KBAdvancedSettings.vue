@@ -35,8 +35,11 @@
               :selected-model-id="localQuestionGeneration.modelId || ''"
               :all-models="allModels"
               clearable
+              fallback
+              :fallback-model-ids="localQuestionGeneration.fallbackModelIds"
               :placeholder="$t('knowledgeEditor.advanced.questionGeneration.modelPlaceholder')"
               @update:selected-model-id="(value: string) => { localQuestionGeneration.modelId = value; handleQuestionGenerationChange() }"
+              @update:fallback-model-ids="(ids: string[]) => { localQuestionGeneration.fallbackModelIds = ids; handleQuestionGenerationChange() }"
             />
           </div>
         </div>
@@ -97,8 +100,11 @@
               :selected-model-id="localAutoTag.modelId"
               :all-models="allModels"
               clearable
+              fallback
+              :fallback-model-ids="localAutoTag.fallbackModelIds"
               :placeholder="$t('knowledgeEditor.advanced.autoTag.modelPlaceholder')"
               @update:selected-model-id="(value: string) => { localAutoTag.modelId = value; emitAutoTag() }"
+              @update:fallback-model-ids="(ids: string[]) => { localAutoTag.fallbackModelIds = ids; emitAutoTag() }"
             />
           </div>
         </div>
@@ -152,8 +158,11 @@
               :selected-model-id="localProfile.modelId"
               :all-models="allModels"
               clearable
+              fallback
+              :fallback-model-ids="localProfile.fallbackModelIds"
               :placeholder="$t('knowledgeEditor.advanced.profile.modelPlaceholder')"
               @update:selected-model-id="(value: string) => { localProfile.modelId = value; emitProfile() }"
+              @update:fallback-model-ids="(ids: string[]) => { localProfile.fallbackModelIds = ids; emitProfile() }"
             />
           </div>
         </div>
@@ -200,6 +209,7 @@ import ModelSelector from '@/components/ModelSelector.vue'
 
 interface QuestionGenerationConfig {
   modelId?: string
+  fallbackModelIds?: string[]
   enabled: boolean
   questionCount: number
   customInstructions?: string
@@ -208,6 +218,7 @@ interface QuestionGenerationConfig {
 interface AutoTagConfig {
   enabled: boolean
   modelId: string
+  fallbackModelIds?: string[]
   maxTags: number
   skipIfTagged: boolean
 }
@@ -215,6 +226,7 @@ interface AutoTagConfig {
 interface ProfileConfig {
   enabled: boolean
   modelId: string
+  fallbackModelIds?: string[]
   customInstructions: string
 }
 
@@ -242,7 +254,7 @@ const emit = defineEmits<{
 const localProfile = ref<ProfileConfig>(
   props.profileConfig
     ? { ...props.profileConfig }
-    : { enabled: false, modelId: '', customInstructions: '' }
+    : { enabled: false, modelId: '', fallbackModelIds: [], customInstructions: '' }
 )
 
 watch(() => props.profileConfig, (newVal) => {
@@ -260,7 +272,7 @@ const localQuestionGeneration = ref<QuestionGenerationConfig>(
 )
 
 const localAutoTag = ref<AutoTagConfig>(
-  props.autoTag ? { ...props.autoTag } : { enabled: false, modelId: '', maxTags: 3, skipIfTagged: true }
+  props.autoTag ? { ...props.autoTag } : { enabled: false, modelId: '', fallbackModelIds: [], maxTags: 3, skipIfTagged: true }
 )
 
 watch(() => props.questionGeneration, (newVal) => {

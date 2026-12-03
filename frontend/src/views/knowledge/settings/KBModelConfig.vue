@@ -18,7 +18,10 @@
             model-type="KnowledgeQA"
             :selected-model-id="config.llmModelId"
             :all-models="allModels"
+            fallback
+            :fallback-model-ids="config.llmFallbackModelIds"
             @update:selected-model-id="handleLLMChange"
+            @update:fallback-model-ids="handleLLMFallbackChange"
             @add-model="handleAddModel('chat')"
             :placeholder="$t('knowledgeEditor.models.llmPlaceholder')"
           />
@@ -70,7 +73,10 @@
             :selected-model-id="config.wikiSynthesisModelId"
             :all-models="allModels"
             clearable
+            fallback
+            :fallback-model-ids="config.wikiFallbackModelIds"
             @update:selected-model-id="handleWikiModelChange"
+            @update:fallback-model-ids="handleWikiFallbackChange"
             @add-model="handleAddModel('knowledgeqa')"
             :placeholder="$t('knowledgeEditor.wiki.synthesisModelPlaceholder')"
           />
@@ -89,9 +95,11 @@ import { useI18n } from 'vue-i18n'
 
 interface ModelConfig {
   llmModelId?: string
+  llmFallbackModelIds?: string[]
   embeddingModelId?: string
   vllmModelId?: string
   wikiSynthesisModelId?: string
+  wikiFallbackModelIds?: string[]
 }
 
 interface Props {
@@ -121,6 +129,10 @@ const handleLLMChange = (modelId: string) => {
   })
 }
 
+const handleLLMFallbackChange = (ids: string[]) => {
+  emit('update:config', { ...props.config, llmFallbackModelIds: ids })
+}
+
 const handleEmbeddingChange = (modelId: string) => {
   emit('update:config', {
     ...props.config,
@@ -133,6 +145,10 @@ const handleWikiModelChange = (modelId: string) => {
     ...props.config,
     wikiSynthesisModelId: modelId
   })
+}
+
+const handleWikiFallbackChange = (ids: string[]) => {
+  emit('update:config', { ...props.config, wikiFallbackModelIds: ids })
 }
 
 const handleAddModel = (subSection: string) => {

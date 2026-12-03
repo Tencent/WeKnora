@@ -696,6 +696,17 @@ func (s *knowledgeBaseService) UpdateKnowledgeBase(ctx context.Context,
 			}
 			kb.SummaryModelID = next
 		}
+		if config.SummaryFallbackModelIDs != nil {
+			if len(*config.SummaryFallbackModelIDs) > 9 {
+				return nil, fmt.Errorf("summary fallback chain exceeds 10 models")
+			}
+			for _, id := range *config.SummaryFallbackModelIDs {
+				if err := s.requireModelType(ctx, id, types.ModelTypeKnowledgeQA, "summary_fallback_model_ids"); err != nil {
+					return nil, err
+				}
+			}
+			kb.SummaryFallbackModelIDs = append([]string{}, (*config.SummaryFallbackModelIDs)...)
+		}
 		if config.StorageBackendID != nil {
 			changed, err := s.updateStorageBackend(ctx, kb, *config.StorageBackendID)
 			if err != nil {

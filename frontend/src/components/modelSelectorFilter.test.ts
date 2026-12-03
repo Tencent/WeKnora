@@ -40,7 +40,7 @@ test('VLLM selector keeps the standard model-name presentation without type suff
 
 test('VLM selection, knowledge-base and agent saves, and deletion preserve the selected model ID', () => {
   assert.match(selectorSource, /:key="model\.id"[\s\S]*:value="model\.id"/)
-  assert.match(selectorSource, /emit\('update:selectedModelId', value \|\| ''\)/)
+  assert.match(selectorSource, /const next = value \|\| ''[\s\S]*emit\('update:selectedModelId', next\)/)
   assert.match(kbEditorSource, /handleMultimodalVLLMChange[\s\S]*vllmModelId = modelId/)
   assert.match(kbEditorSource, /vlm_config = \{[\s\S]*model_id:[\s\S]*vllmModelId/)
   assert.match(agentEditorSource, /model-type="VLLM"[\s\S]*formData\.config\.vlm_model_id[\s\S]*formData\.config\.vlm_model_id = val/)

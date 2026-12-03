@@ -48,11 +48,13 @@ type PipelineRequest struct {
 	ChatModelTenantID uint64 `json:"-"`
 
 	// Chat model parameters
-	ChatModelID      string           `json:"chat_model_id"`
-	SummaryConfig    SummaryConfig    `json:"summary_config"`
-	FallbackStrategy FallbackStrategy `json:"fallback_strategy"`
-	FallbackResponse string           `json:"fallback_response"`
-	FallbackPrompt   string           `json:"fallback_prompt"`
+	ChatModelID string `json:"chat_model_id"`
+	// ChatModelFallbackIDs are tried in order when ChatModelID is rate limited or unavailable.
+	ChatModelFallbackIDs []string         `json:"-"`
+	SummaryConfig        SummaryConfig    `json:"summary_config"`
+	FallbackStrategy     FallbackStrategy `json:"fallback_strategy"`
+	FallbackResponse     string           `json:"fallback_response"`
+	FallbackPrompt       string           `json:"fallback_prompt"`
 	// CitationEnabled controls only final knowledge/web source citations. Nil
 	// defaults to true for requests and agents created before this option existed.
 	CitationEnabled *bool `json:"citation_enabled,omitempty"`
@@ -66,6 +68,8 @@ type PipelineRequest struct {
 	// the query-understanding (rewrite + intent classification) stage only.
 	// Empty means fall back to ChatModelID.
 	QueryUnderstandModelID string `json:"query_understand_model_id,omitempty"`
+	// QueryUnderstandFallbackIDs are tried in order when the query-understand model is unavailable.
+	QueryUnderstandFallbackIDs []string `json:"-"`
 
 	// FAQ strategy
 	FAQPriorityEnabled       bool    `json:"-"`
@@ -327,51 +331,53 @@ func (c *ChatManage) Clone() *ChatManage {
 
 	return &ChatManage{
 		PipelineRequest: PipelineRequest{
-			Query:                    c.Query,
-			SessionID:                c.SessionID,
-			UserID:                   c.UserID,
-			MaxRounds:                c.MaxRounds,
-			KnowledgeBaseIDs:         knowledgeBaseIDs,
-			KnowledgeIDs:             knowledgeIDs,
-			SearchTargets:            searchTargets,
-			VectorThreshold:          c.VectorThreshold,
-			KeywordThreshold:         c.KeywordThreshold,
-			EmbeddingTopK:            c.EmbeddingTopK,
-			VectorDatabase:           c.VectorDatabase,
-			DisableVectorMatch:       c.DisableVectorMatch,
-			DisableKeywordsMatch:     c.DisableKeywordsMatch,
-			ParentSlotAggregation:    c.ParentSlotAggregation,
-			RerankModelID:            c.RerankModelID,
-			RerankTopK:               c.RerankTopK,
-			RerankThreshold:          c.RerankThreshold,
-			ChatModelID:              c.ChatModelID,
-			ChatModelTenantID:        c.ChatModelTenantID,
-			SummaryConfig:            c.SummaryConfig,
-			FallbackStrategy:         c.FallbackStrategy,
-			FallbackResponse:         c.FallbackResponse,
-			FallbackPrompt:           c.FallbackPrompt,
-			CitationEnabled:          c.CitationEnabled,
-			EnableRewrite:            c.EnableRewrite,
-			EnableQueryExpansion:     c.EnableQueryExpansion,
-			RewritePromptSystem:      c.RewritePromptSystem,
-			RewritePromptUser:        c.RewritePromptUser,
-			QueryUnderstandModelID:   c.QueryUnderstandModelID,
-			FAQPriorityEnabled:       c.FAQPriorityEnabled,
-			FAQDirectAnswerThreshold: c.FAQDirectAnswerThreshold,
-			FAQScoreBoost:            c.FAQScoreBoost,
-			DataAnalysisEnabled:      c.DataAnalysisEnabled,
-			Images:                   append([]string(nil), c.Images...),
-			VLMModelID:               c.VLMModelID,
-			ChatModelSupportsVision:  c.ChatModelSupportsVision,
-			Attachments:              append(MessageAttachments(nil), c.Attachments...),
-			TenantID:                 c.TenantID,
-			WebSearchEnabled:         c.WebSearchEnabled,
-			WebSearchProviderID:      c.WebSearchProviderID,
-			WebSearchMaxResults:      c.WebSearchMaxResults,
-			WebFetchEnabled:          c.WebFetchEnabled,
-			WebFetchTopN:             c.WebFetchTopN,
-			Language:                 c.Language,
-			IntentPromptOverrides:    maps.Clone(c.IntentPromptOverrides),
+			Query:                      c.Query,
+			SessionID:                  c.SessionID,
+			UserID:                     c.UserID,
+			MaxRounds:                  c.MaxRounds,
+			KnowledgeBaseIDs:           knowledgeBaseIDs,
+			KnowledgeIDs:               knowledgeIDs,
+			SearchTargets:              searchTargets,
+			VectorThreshold:            c.VectorThreshold,
+			KeywordThreshold:           c.KeywordThreshold,
+			EmbeddingTopK:              c.EmbeddingTopK,
+			VectorDatabase:             c.VectorDatabase,
+			DisableVectorMatch:         c.DisableVectorMatch,
+			DisableKeywordsMatch:       c.DisableKeywordsMatch,
+			ParentSlotAggregation:      c.ParentSlotAggregation,
+			RerankModelID:              c.RerankModelID,
+			RerankTopK:                 c.RerankTopK,
+			RerankThreshold:            c.RerankThreshold,
+			ChatModelID:                c.ChatModelID,
+			ChatModelFallbackIDs:       append([]string(nil), c.ChatModelFallbackIDs...),
+			ChatModelTenantID:          c.ChatModelTenantID,
+			SummaryConfig:              c.SummaryConfig,
+			FallbackStrategy:           c.FallbackStrategy,
+			FallbackResponse:           c.FallbackResponse,
+			FallbackPrompt:             c.FallbackPrompt,
+			CitationEnabled:            c.CitationEnabled,
+			EnableRewrite:              c.EnableRewrite,
+			EnableQueryExpansion:       c.EnableQueryExpansion,
+			RewritePromptSystem:        c.RewritePromptSystem,
+			RewritePromptUser:          c.RewritePromptUser,
+			QueryUnderstandModelID:     c.QueryUnderstandModelID,
+			QueryUnderstandFallbackIDs: append([]string(nil), c.QueryUnderstandFallbackIDs...),
+			FAQPriorityEnabled:         c.FAQPriorityEnabled,
+			FAQDirectAnswerThreshold:   c.FAQDirectAnswerThreshold,
+			FAQScoreBoost:              c.FAQScoreBoost,
+			DataAnalysisEnabled:        c.DataAnalysisEnabled,
+			Images:                     append([]string(nil), c.Images...),
+			VLMModelID:                 c.VLMModelID,
+			ChatModelSupportsVision:    c.ChatModelSupportsVision,
+			Attachments:                append(MessageAttachments(nil), c.Attachments...),
+			TenantID:                   c.TenantID,
+			WebSearchEnabled:           c.WebSearchEnabled,
+			WebSearchProviderID:        c.WebSearchProviderID,
+			WebSearchMaxResults:        c.WebSearchMaxResults,
+			WebFetchEnabled:            c.WebFetchEnabled,
+			WebFetchTopN:               c.WebFetchTopN,
+			Language:                   c.Language,
+			IntentPromptOverrides:      maps.Clone(c.IntentPromptOverrides),
 		},
 		PipelineState: PipelineState{
 			RewriteQuery:         c.RewriteQuery,

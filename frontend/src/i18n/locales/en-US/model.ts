@@ -193,6 +193,8 @@ export default {
     addModelInSettings: 'Go to global settings to add models',
     loadFailed: 'Failed to load model list',
     selectModelPlaceholder: 'Select a model',
+    fallbackAdd: '+ Add fallback',
+    fallbackHint: 'Switches in order when rate limited or unavailable, up to 10 ({count} now)',
     searchPlaceholder: 'Search models...',
     editor: {
       maxOutputTokensLabel: 'Max output tokens',
@@ -313,7 +315,7 @@ export default {
       fillModelAndUrl: 'Please fill in the model identifier and Base URL first',
       remoteBaseUrlRequired: 'Remote API type requires a Base URL',
       unsupportedModelType: 'Unsupported model type',
-      saveAndClose: 'Save and close',
+      saveAndClose: 'Save',
       testDraftHint: 'Test the current connection settings without saving first.',
       testDraftEditHint: 'Test the current connection settings using the API key saved separately.',
       testStale: 'Settings changed. Run the test again.',

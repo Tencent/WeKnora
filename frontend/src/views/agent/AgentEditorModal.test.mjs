@@ -30,11 +30,12 @@ test('the agent editor marks rerank required only for the built-in knowledge sea
   assert.equal(required({ allowedTools: [], ragEnabled: true, isAgent: false }), true)
 })
 
-test('editing an agent closes the editor after a successful save', () => {
+test('editing an agent keeps the editor open after a successful save', () => {
   assert.match(
     source,
-    /await updateAgent\(formData\.value\.id, payload\);\s*MessagePlugin\.success\(t\('agent\.messages\.updated'\)\);\s*emit\('success'\);\s*handleClose\(\);/
+    /await updateAgent\(formData\.value\.id, payload\);\s*modalShell\.markClean\(\);\s*MessagePlugin\.success\(t\('agent\.messages\.updated'\)\);\s*emit\('success'\);/
   )
+  assert.doesNotMatch(source, /await updateAgent\(formData\.value\.id, payload\);[\s\S]*?handleClose\(\);/)
 })
 
 test('the first successful create stays open for integration setup', () => {
@@ -47,10 +48,10 @@ test('the first successful create stays open for integration setup', () => {
   assert.match(createBranch, /savedAgent\.value = created;/)
 })
 
-test('save button labels distinguish create from save-and-close', () => {
+test('save button labels distinguish create from save', () => {
   assert.match(
     source,
-    /const saveButtonLabel = computed\(\(\) =>\s*editorMode\.value === 'create'\s*\? t\('agent\.editor\.buttons\.create'\)\s*: t\('agent\.editor\.buttons\.saveAndClose'\)\s*\)/
+    /const saveButtonLabel = computed\(\(\) =>\s*editorMode\.value === 'create'\s*\? t\('agent\.editor\.buttons\.create'\)\s*: t\('common\.save'\)\s*\)/
   )
   assert.match(source, /saveButtonLabel/)
 })

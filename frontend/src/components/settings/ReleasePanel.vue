@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { MessagePlugin } from 'tdesign-vue-next'
+import { DialogPlugin, MessagePlugin } from 'tdesign-vue-next'
 import {
   getReleaseCandidates,
   getReleaseStatus,
@@ -142,16 +142,31 @@ async function refresh() {
   loading.value = false
 }
 
+// 发布 = 拉镜像 + 备份 + 重建生产容器，必须二次确认。
+// confirmTitle/confirmBody 文案早已定义但从未接线（曾一点即发），此处补上。
 async function onPublish() {
   if (!canPublish.value) return
   const sha = selectedSha.value
-  try {
-    await triggerRelease(sha)
-    MessagePlugin.success(T.value.published)
-    startPoll()
-  } catch (e: any) {
-    MessagePlugin.error(`${T.value.error}: ${e?.message || ''}`)
-  }
+  const dialog = DialogPlugin.confirm({
+    header: T.value.confirmTitle,
+    body: T.value.confirmBody(sha),
+    theme: 'warning',
+    confirmBtn: { content: T.value.confirmOk, theme: 'danger' },
+    cancelBtn: T.value.confirmCancel,
+    onConfirm: async () => {
+      dialog.destroy()
+      // 确认框弹出到点击之间状态可能变化（如轮询发现 busy），执行前再核一次
+      if (!canPublish.value || selectedSha.value !== sha) return
+      try {
+        await triggerRelease(sha)
+        MessagePlugin.success(T.value.published)
+        startPoll()
+      } catch (e: any) {
+        MessagePlugin.error(`${T.value.error}: ${e?.message || ''}`)
+      }
+    },
+    onClose: () => dialog.destroy(),
+  })
 }
 
 async function onRollback() {

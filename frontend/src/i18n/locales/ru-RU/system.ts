@@ -277,6 +277,8 @@ export default {
           'system.admin_revoked': 'Отозван системный администратор',
           'system.user_password_reset': 'Сброшен пароль пользователя',
           'system.user_created': 'Создан пользователь',
+          'system.user_renamed': 'Имя пользователя изменено',
+          'system.user_deleted': 'Пользователь удалён',
           'system.queue_task_retried': 'Повторно запущена сбойная задача',
           'system.queue_task_deleted': 'Удалена запись о сбойной задаче',
           'system.queue_task_run_now': 'Задача очереди запущена сейчас',
@@ -307,6 +309,12 @@ export default {
         failed: 'Ошибка применения ко всем пространствам'
       },
       userList: {
+        editUsername: 'Изменить',
+        renameTitle: 'Изменить имя пользователя',
+        deleteTitle: 'Удалить аккаунт',
+        deleteNotice: 'Аккаунт будет помечен удалённым, а сеансы отозваны. Запись в базе сохранится.',
+        renamedMsg: 'Имя пользователя изменено',
+        deletedMsg: 'Аккаунт удалён',
         title: 'Пользователи платформы',
         rowLabel: 'Управление пользователями',
         rowDesc: 'Все зарегистрированные пользователи во всех пространствах, с постраничным просмотром и фильтром по имени/почте.',
@@ -504,6 +512,13 @@ export default {
         }
       },
       runtime: {
+        queueReadError: 'Queue statistics could not be read; counts are unavailable.',
+        workerReadError: 'Worker status could not be read; capacity is unavailable.',
+        modelReadError: 'Model concurrency status could not be read.',
+        poolMismatch: 'Live capacity differs from current configuration. Check instance configuration and startup state.',
+        retainedCompleted: 'Completed (retained)',
+        topBacklogs: 'Largest pending queues',
+        bulkFailures: 'Bulk operation failures',
         title: 'Среда выполнения очередей',
         description: 'Текущая нагрузка фоновых очередей и ёмкость каждого изолированного пула на процесс. Автообновление каждые 5 сек.',
         refresh: 'Обновить',
@@ -547,6 +562,11 @@ export default {
           tab: 'Консоль задач',
           queueFilter: 'Фильтр по очереди',
           allQueues: 'Все очереди',
+          pendingAllScope: '{count} pending tasks in the current filter; all pages are scanned and cancellable tasks grouped by document.',
+          pendingAllButton: 'Cancel all pending tasks',
+          pendingAllConfirm: 'Scan pending tasks in the current queue filter and cancel by document. This also cancels related running and waiting tasks in other queues and changes document state. Unsupported tasks are skipped. Leaving stops remaining requests. Continue?',
+          pendingReading: 'Scanning pending tasks: {count} read…',
+          pendingAllResult: 'Submitted cancellation for {succeeded} documents; grouped {grouped} related tasks; unsupported {skipped}; failed {failed}. Refresh to verify remaining tasks.',
           bulkScope: 'Доступно действий для {count} загруженных задач (массовые операции — только для загруженного списка)',
           bulkCancel: 'Отменить все',
           bulkCancelConfirm: 'Отменить {count} задач из списка по одной с обновлением бизнес-состояния. Продолжить?',
@@ -598,6 +618,11 @@ export default {
           runNowConfirm: 'Задача сразу перейдёт в ожидание без сброса счётчика повторов. Продолжить?',
           deleteRecord: 'Очистить запись',
           deleteConfirm: 'Запись будет удалена только из этой очереди; исходная задача не будет выполнена, а исторические журналы сохранятся. Очистить?',
+          retryAll: 'Retry all',
+          retryAllConfirm: 'Read all failed tasks in this queue and requeue them individually without resetting retry counts. Tasks may fail again if the upstream is rate-limited or the target no longer exists. Continue?',
+          retryAllCollecting: 'Reading all failed tasks in this queue…',
+          retryAllProgress: 'Processed {done} / {total}',
+          retryAllResult: 'Requeued {succeeded}; failed {failed}',
           purgeArchived: 'Очистить все сбойные задачи',
           purgeArchivedConfirm: 'Удалить сразу все {count} сбойных записей из этой очереди. Очищаются только сбойные задачи в очереди — это не затронет выполняемые или ожидающие задачи и не откатит бизнес-статус уже сбойных документов. Очистить?',
           purgeArchivedSuccess: 'Очищено сбойных задач: {count}',
@@ -739,6 +764,7 @@ export default {
           description: 'Белый список SSRF и разрешение песочницы Docker (локальный docker.sock равносилен root на хосте).'
         },
         runtime: {
+
           title: 'Среда и параллелизм',
           description: 'Параллелизм фоновых пулов и сервисов моделей.',
           restartHint: 'Настройки воркеров требуют перезапуска'

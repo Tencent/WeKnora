@@ -74,10 +74,15 @@ var contextCloneAcrossDetach = map[ContextKey]bool{
 	// The Langfuse trace in particular must stay alive so the LLM / embedder /
 	// reranker / VLM / ASR wrappers attach their generations to the trace
 	// GinMiddleware opened, rather than each auto-creating an orphan.
-	LoggerContextKey:        true,
-	RequestIDContextKey:     true,
-	LanguageContextKey:      true,
-	LangfuseTraceContextKey: true,
+	LoggerContextKey:    true,
+	RequestIDContextKey: true,
+	// Image ingestion ownership: the resource catalog claims content-hash
+	// reused image handles for this knowledge at reuse time. Image resolution
+	// runs on the ingest context; a detached clone that lost the owner would
+	// silently hand out unclaimed shared handles a retired run can delete.
+	ImageOwnerKnowledgeIDContextKey: true,
+	LanguageContextKey:              true,
+	LangfuseTraceContextKey:         true,
 
 	// The agent-level opt-out from long-term memory. Recall is gated inside
 	// the QA services, but extraction, the explicit "remember this" route and

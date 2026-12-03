@@ -96,6 +96,9 @@ type stubModelService struct {
 func (s *stubModelService) GetChatModel(context.Context, string) (chat.Chat, error) {
 	return s.model, nil
 }
+func (s *stubModelService) GetChatModelWithFallback(ctx context.Context, id string, _ []string) (chat.Chat, error) {
+	return s.GetChatModel(ctx, id)
+}
 
 // TestStreamDropsIncompleteHandleOnCancel verifies that cancellation cannot
 // leak a model-context protocol fragment to the client.

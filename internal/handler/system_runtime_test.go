@@ -672,3 +672,27 @@ func TestRuntimeTaskCancelPurgesOrphanWhenSweepAlreadyRemovedTask(t *testing.T) 
 		t.Fatalf("expected force delete attempt, got %q", inspector.forceDeleted)
 	}
 }
+
+type runtimePartialFailureInspector struct{ runtimeTestInspector }
+
+func (runtimePartialFailureInspector) QueueStats(context.Context) ([]types.QueueStat, bool, error) {
+	return []types.QueueStat{{Name: types.QueueDefault, Pending: 13985}}, true, errors.New("queue read failed")
+}
+func (runtimePartialFailureInspector) WorkerServerStats(context.Context) ([]types.WorkerServerStat, bool, error) {
+	return nil, true, errors.New("worker read failed")
+}
+func TestGetRuntimeQueuesReportsPartialFailuresWithoutDiscardingAvailableData(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	handler := &SystemHandler{systemSettingSvc: runtimeTestSettings{}, taskInspector: runtimePartialFailureInspector{}}
+	recorder := httptest.NewRecorder()
+	ctx, _ := gin.CreateTestContext(recorder)
+	ctx.Request = httptest.NewRequest(http.MethodGet, "/api/v1/system/admin/runtime/queues", nil)
+	handler.GetRuntimeQueues(ctx)
+	var response RuntimeQueuesResponse
+	if err := json.Unmarshal(recorder.Body.Bytes(), &response); err != nil {
+		t.Fatal(err)
+	}
+	if recorder.Code != http.StatusOK || !response.Available || !response.QueuesError || !response.WorkersError || len(response.Queues) != 1 || response.Queues[0].Pending != 13985 {
+		t.Fatalf("unexpected partial response: status=%d response=%+v", recorder.Code, response)
+	}
+}

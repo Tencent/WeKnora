@@ -291,3 +291,40 @@ func TestPostProcessRejectsMovedKnowledgeBeforeWikiOrSpanWrites(t *testing.T) {
 	require.Zero(t, repo.expectedSubtasks)
 	require.Equal(t, types.ParseStatusProcessing, repo.knowledge.ParseStatus)
 }
+
+func (r *wikiEnqueueFailureKnowledgeRepo) CompleteProcessingWithoutSubtasks(context.Context, string) (bool, error) {
+	r.knowledge.ParseStatus = types.ParseStatusCompleted
+	return true, nil
+}
+
+func TestGitLabWorkbookPostProcessByLabel(t *testing.T) {
+	t.Setenv("NEO4J_ENABLE", "true")
+	for _, tc := range []struct {
+		name, kind  string
+		wiki, graph bool
+		want        []string
+	}{
+		{"prd both", "requirement", true, true, []string{types.TypeChunkExtract, types.TypeWikiIngest}},
+		{"prd wiki", "requirement", true, false, []string{types.TypeWikiIngest}},
+		{"prd graph", "requirement", false, true, []string{types.TypeChunkExtract}},
+		{"prd neither", "requirement", false, false, nil},
+		{"config neither", "config", true, true, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pending := &wikiEnqueueFailurePendingRepo{}
+			queue := &wikiEnqueueFailureTaskQueue{}
+			svc, repo := newWikiEnqueueTestService("book", pending, queue)
+			repo.knowledge.Channel = types.ConnectorTypeGitLab
+			repo.knowledge.Metadata = types.JSON(`{"gitlab_workbook_indexed":"1","gitlab_document_type":"` + tc.kind + `"}`)
+			kb := svc.kbService.(*wikiEnqueueFailureKBService).kb
+			kb.IndexingStrategy.WikiEnabled = tc.wiki
+			kb.IndexingStrategy.GraphEnabled = tc.graph
+			kb.ExtractConfig = &types.ExtractConfig{Enabled: true}
+			require.NoError(t, svc.Handle(context.Background(), newWikiEnqueuePostProcessTask(t, "book")))
+			require.Equal(t, tc.want, queue.taskTypes)
+			if len(tc.want) == 0 {
+				require.Equal(t, types.ParseStatusCompleted, repo.knowledge.ParseStatus)
+			}
+		})
+	}
+}

@@ -1829,11 +1829,11 @@ export default {
       editTitle: '編輯智慧代理',
       buttons: {
         create: '建立智慧代理',
-        saveAndClose: '儲存並關閉'
+        saveAndClose: '儲存'
       },
       postCreateHint: {
         title: '建立成功',
-        footer: '可繼續調整設定，設定共享與發布通路，完成後點擊「儲存並關閉」。',
+        footer: '可繼續調整設定，設定共享與發布通路，完成後點擊「儲存」。可點右上角關閉按鈕或點擊空白處關閉。',
         integrationDesc: '前往集成中心設定 IM、網頁內嵌等發布通路'
       },
       basicInfo: '基本資訊',

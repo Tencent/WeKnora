@@ -150,6 +150,9 @@ type tableSummaryModelService struct {
 func (s tableSummaryModelService) GetChatModel(context.Context, string) (chat.Chat, error) {
 	return s.model, nil
 }
+func (s tableSummaryModelService) GetChatModelWithFallback(ctx context.Context, id string, _ []string) (chat.Chat, error) {
+	return s.GetChatModel(ctx, id)
+}
 
 func (s tableSummaryModelService) GetEmbeddingModel(context.Context, string) (embedding.Embedder, error) {
 	return nil, nil // The recording index below does not call an embedding provider.

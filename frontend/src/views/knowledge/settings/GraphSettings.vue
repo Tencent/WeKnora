@@ -413,14 +413,10 @@ const handleConfigChange = () => {
 }
 
 // 处理启用/禁用切换
+// 关闭只停用抽取流水线，不清空已填写的模板。示例文本、关系类型、实体和关系
+// 都是用户配置出来的 few-shot 抽取模板，重新启用后应当原样恢复；此处清空会
+// 连保存后的配置一并抹掉，用户只能从头重填。要主动丢弃模板请用「清除示例」。
 const handleEnabledChange = () => {
-  // 当关闭提取功能时，清空示例数据，但保留自定义指令以便再次启用时恢复。
-  if (!localGraphExtract.value.enabled) {
-    localGraphExtract.value.text = ''
-    localGraphExtract.value.tags = []
-    localGraphExtract.value.nodes = []
-    localGraphExtract.value.relations = []
-  }
   handleConfigChange()
 }
 

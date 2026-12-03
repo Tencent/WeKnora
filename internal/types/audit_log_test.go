@@ -126,6 +126,8 @@ func TestAuditAction_NoCollisionsAcrossNamespaces(t *testing.T) {
 	register("AuditActionSystemAdminRevoked", AuditActionSystemAdminRevoked)
 	register("AuditActionSystemUserPasswordReset", AuditActionSystemUserPasswordReset)
 	register("AuditActionSystemUserCreated", AuditActionSystemUserCreated)
+	register("AuditActionSystemUserRenamed", AuditActionSystemUserRenamed)
+	register("AuditActionSystemUserDeleted", AuditActionSystemUserDeleted)
 	register("AuditActionSystemQueueTaskRetried", AuditActionSystemQueueTaskRetried)
 	register("AuditActionSystemQueueTaskDeleted", AuditActionSystemQueueTaskDeleted)
 	register("AuditActionSystemQueueTaskRunNow", AuditActionSystemQueueTaskRunNow)
@@ -146,6 +148,8 @@ func TestAuditAction_SystemNamespacePrefix(t *testing.T) {
 		AuditActionSystemAdminRevoked,
 		AuditActionSystemUserPasswordReset,
 		AuditActionSystemUserCreated,
+		AuditActionSystemUserRenamed,
+		AuditActionSystemUserDeleted,
 		AuditActionSystemQueueTaskRetried,
 		AuditActionSystemQueueTaskDeleted,
 		AuditActionSystemQueueTaskRunNow,
@@ -174,6 +178,8 @@ func TestAuditAction_SystemWireValues(t *testing.T) {
 		{AuditActionSystemAdminRevoked, "system.admin_revoked"},
 		{AuditActionSystemUserPasswordReset, "system.user_password_reset"},
 		{AuditActionSystemUserCreated, "system.user_created"},
+		{AuditActionSystemUserRenamed, "system.user_renamed"},
+		{AuditActionSystemUserDeleted, "system.user_deleted"},
 		{AuditActionSystemQueueTaskRetried, "system.queue_task_retried"},
 		{AuditActionSystemQueueTaskDeleted, "system.queue_task_deleted"},
 		{AuditActionSystemQueueTaskRunNow, "system.queue_task_run_now"},

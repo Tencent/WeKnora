@@ -722,7 +722,7 @@ const isPostCreateSession = computed(() => !!savedKbId.value)
 const saveButtonLabel = computed(() =>
   editorMode.value === 'create'
     ? t('knowledgeEditor.buttons.create')
-    : t('knowledgeEditor.buttons.saveAndClose')
+    : t('common.save')
 )
 
 const copyKbId = async () => {
@@ -970,8 +970,10 @@ const initFormData = (type: 'document' | 'faq' = 'document') => {
     },
     modelConfig: {
       llmModelId: '',
+      llmFallbackModelIds: [] as string[],
       embeddingModelId: '',
       wikiSynthesisModelId: '',
+      wikiFallbackModelIds: [] as string[],
     },
     chunkingConfig: {
       chunkSize: 512,
@@ -1034,6 +1036,7 @@ const initFormData = (type: 'document' | 'faq' = 'document') => {
     },
     questionGenerationConfig: {
       modelId: '',
+      fallbackModelIds: [] as string[],
       enabled: true,
       questionCount: 3,
       customInstructions: ''
@@ -1041,12 +1044,14 @@ const initFormData = (type: 'document' | 'faq' = 'document') => {
     autoTagConfig: {
       enabled: false,
       modelId: '',
+      fallbackModelIds: [] as string[],
       maxTags: 3,
       skipIfTagged: true
     },
     profileConfig: {
       enabled: false,
       modelId: '',
+      fallbackModelIds: [] as string[],
       customInstructions: ''
     },
     wikiConfig: {
@@ -1135,8 +1140,10 @@ const loadKBData = async (
       },
       modelConfig: {
         llmModelId: kb.summary_model_id || '',
+        llmFallbackModelIds: kb.summary_fallback_model_ids || [],
         embeddingModelId: kb.embedding_model_id || '',
-        wikiSynthesisModelId: kb.wiki_config?.synthesis_model_id || ''
+        wikiSynthesisModelId: kb.wiki_config?.synthesis_model_id || '',
+        wikiFallbackModelIds: kb.wiki_config?.fallback_model_ids || []
       },
       chunkingConfig: {
         chunkSize: kb.chunking_config?.chunk_size || 512,
@@ -1203,6 +1210,7 @@ const loadKBData = async (
       },
       questionGenerationConfig: {
         modelId: kb.question_generation_config?.model_id || '',
+        fallbackModelIds: kb.question_generation_config?.fallback_model_ids || [],
         enabled: kb.question_generation_config?.enabled || false,
         questionCount: kb.question_generation_config?.question_count || 3,
         customInstructions: kb.question_generation_config?.custom_instructions || ''
@@ -1210,6 +1218,7 @@ const loadKBData = async (
       autoTagConfig: {
         enabled: kb.auto_tag_config?.enabled || false,
         modelId: kb.auto_tag_config?.model_id || '',
+        fallbackModelIds: kb.auto_tag_config?.fallback_model_ids || [],
         maxTags: kb.auto_tag_config?.max_tags || 3,
         // Absent on knowledge bases saved before the toggle existed; the
         // backend treats that as "skip", so mirror it here.
@@ -1218,6 +1227,7 @@ const loadKBData = async (
       profileConfig: {
         enabled: kb.profile_config?.enabled || false,
         modelId: kb.profile_config?.model_id || '',
+        fallbackModelIds: kb.profile_config?.fallback_model_ids || [],
         customInstructions: kb.profile_config?.custom_instructions || ''
       },
       wikiConfig: {
@@ -1580,7 +1590,8 @@ const buildSubmitData = () => {
         : {})
     },
     embedding_model_id: formData.value.modelConfig.embeddingModelId,
-    summary_model_id: formData.value.modelConfig.llmModelId
+    summary_model_id: formData.value.modelConfig.llmModelId,
+    summary_fallback_model_ids: formData.value.modelConfig.llmFallbackModelIds || []
   }
 
   // Vector-store binding. Only attach the field when the user actively
@@ -1651,6 +1662,7 @@ const buildSubmitData = () => {
   if (formData.value.questionGenerationConfig?.enabled) {
     data.question_generation_config = {
       model_id: formData.value.questionGenerationConfig?.modelId || '',
+      fallback_model_ids: formData.value.questionGenerationConfig?.fallbackModelIds || [],
       enabled: true,
       question_count: formData.value.questionGenerationConfig.questionCount || 3,
       custom_instructions: formData.value.questionGenerationConfig.customInstructions || ''
@@ -1658,6 +1670,7 @@ const buildSubmitData = () => {
   } else {
     data.question_generation_config = {
       model_id: formData.value.questionGenerationConfig?.modelId || '',
+      fallback_model_ids: formData.value.questionGenerationConfig?.fallbackModelIds || [],
       enabled: false,
       question_count: 3,
       custom_instructions: formData.value.questionGenerationConfig?.customInstructions || ''
@@ -1667,6 +1680,7 @@ const buildSubmitData = () => {
   data.auto_tag_config = {
     enabled: formData.value.autoTagConfig?.enabled || false,
     model_id: formData.value.autoTagConfig?.modelId || '',
+    fallback_model_ids: formData.value.autoTagConfig?.fallbackModelIds || [],
     max_tags: formData.value.autoTagConfig?.maxTags || 3,
     skip_if_tagged: formData.value.autoTagConfig?.skipIfTagged ?? true
   }
@@ -1674,6 +1688,7 @@ const buildSubmitData = () => {
   data.profile_config = {
     enabled: formData.value.profileConfig?.enabled || false,
     model_id: formData.value.profileConfig?.modelId || '',
+    fallback_model_ids: formData.value.profileConfig?.fallbackModelIds || [],
     custom_instructions: formData.value.profileConfig?.customInstructions || ''
   }
 
@@ -1690,6 +1705,7 @@ const buildSubmitData = () => {
     data.wiki_config = {
       auto_generate: formData.value.wikiConfig?.autoGenerate ?? true,
       synthesis_model_id: formData.value.modelConfig?.wikiSynthesisModelId || '',
+      fallback_model_ids: formData.value.modelConfig?.wikiFallbackModelIds || [],
       max_pages_per_ingest: formData.value.wikiConfig?.maxPagesPerIngest || 0,
       extraction_granularity: formData.value.wikiConfig?.extractionGranularity || 'standard',
       content_instructions: formData.value.wikiConfig?.contentInstructions || '',
@@ -1785,7 +1801,7 @@ const doSubmit = async () => {
       }
 
       // 1. 更新基本信息（名称、描述）和 FAQ/Wiki 配置
-      const updateConfig: any = {}
+      const updateConfig: any = { summary_fallback_model_ids: data.summary_fallback_model_ids }
       if (formData.value.type === 'faq' && formData.value.faqConfig) {
         updateConfig.faq_config = {
           index_mode: formData.value.faqConfig.indexMode || 'question_only',
@@ -1796,6 +1812,7 @@ const doSubmit = async () => {
         updateConfig.wiki_config = {
           auto_generate: formData.value.wikiConfig.autoGenerate ?? true,
           synthesis_model_id: formData.value.modelConfig?.wikiSynthesisModelId || '',
+          fallback_model_ids: formData.value.modelConfig?.wikiFallbackModelIds || [],
           max_pages_per_ingest: formData.value.wikiConfig.maxPagesPerIngest || 0,
           extraction_granularity: formData.value.wikiConfig.extractionGranularity || 'standard',
           content_instructions: formData.value.wikiConfig.contentInstructions || '',
@@ -1803,6 +1820,7 @@ const doSubmit = async () => {
         }
       }
       if (formData.value.type !== 'faq') {
+        updateConfig.question_generation_config = data.question_generation_config
         updateConfig.auto_tag_config = data.auto_tag_config
         updateConfig.profile_config = data.profile_config
         updateConfig.indexing_strategy = {
@@ -1904,8 +1922,12 @@ const doSubmit = async () => {
         }
       }
 
+      // Save commits the form but keeps the editor open. Closing is a separate
+      // action (X / overlay / Cancel), so refresh the baseline after a success.
+      initialStorageProvider.value = formData.value?.storageProvider || ''
+      initialIndexingStrategy.value = formData.value ? { ...formData.value.indexingStrategy } : null
+      modalShell.markClean()
       emit('success', kbId)
-      handleClose()
     }
   } catch (error: any) {
     console.error('Knowledge base operation failed:', error)

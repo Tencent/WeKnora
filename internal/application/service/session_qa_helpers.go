@@ -141,7 +141,7 @@ func (s *sessionService) resolveChatModelID(
 	req *types.QARequest,
 	knowledgeBaseIDs []string,
 	knowledgeIDs []string,
-) (string, uint64, error) {
+) (string, []string, uint64, error) {
 	summaryModelID := req.SummaryModelID
 	customAgent := req.CustomAgent
 	tenantID, _ := types.TenantIDFromContext(ctx)
@@ -156,12 +156,12 @@ func (s *sessionService) resolveChatModelID(
 	if customAgent != nil {
 		configuredAgentModelID = strings.TrimSpace(customAgent.Config.ModelID)
 		if configuredAgentModelID == "" && !types.UsesWorkspaceModelFallback(customAgent) {
-			return "", 0, fmt.Errorf("chat model is not configured: please set model_id on agent %s", customAgent.ID)
+			return "", nil, 0, fmt.Errorf("chat model is not configured: please set model_id on agent %s", customAgent.ID)
 		}
 		if configuredAgentModelID != "" {
 			model, err := s.modelService.GetModelByID(ctx, configuredAgentModelID)
 			if err != nil || model == nil || model.Type != types.ModelTypeKnowledgeQA {
-				return "", 0, fmt.Errorf(
+				return "", nil, 0, fmt.Errorf(
 					"configured chat model %s is unavailable for agent %s", configuredAgentModelID, customAgent.ID,
 				)
 			}
@@ -178,15 +178,16 @@ func (s *sessionService) resolveChatModelID(
 		if model, err := s.modelService.GetModelByID(ctx, summaryModelID); err == nil && model != nil &&
 			model.Type == types.ModelTypeKnowledgeQA {
 			logger.Infof(ctx, "Using request's summary model override: %s", summaryModelID)
-			return summaryModelID, tenantID, nil
+			return summaryModelID, nil, tenantID, nil
 		}
 		logger.Warnf(ctx, "Request provided invalid summary model ID %s, falling back", summaryModelID)
 	}
 	if configuredAgentModelID != "" {
 		logger.Infof(ctx, "Using custom agent's model_id: %s", configuredAgentModelID)
-		return configuredAgentModelID, tenantID, nil
+		return configuredAgentModelID, customAgent.Config.FallbackModelIDs, tenantID, nil
 	}
-	return s.selectChatModelID(ctx, knowledgeBaseIDs, knowledgeIDs)
+	id, tenant, err := s.selectChatModelID(ctx, knowledgeBaseIDs, knowledgeIDs)
+	return id, nil, tenant, err
 }
 
 // resolveRetrievalTenantID determines the tenant ID to use for retrieval scope.
@@ -287,6 +288,7 @@ func (s *sessionService) applyAgentOverridesToChatManage(
 	}
 	if customAgent.Config.QueryUnderstandModelID != "" {
 		cm.QueryUnderstandModelID = customAgent.Config.QueryUnderstandModelID
+		cm.QueryUnderstandFallbackIDs = customAgent.Config.QueryUnderstandFallbackIDs
 		logger.Infof(ctx, "Using custom agent's query_understand_model_id: %s",
 			customAgent.Config.QueryUnderstandModelID)
 	}

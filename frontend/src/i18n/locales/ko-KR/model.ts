@@ -360,6 +360,8 @@ export default {
     addModelInSettings: '전역 설정에서 모델 추가하기',
     loadFailed: '모델 목록 로드 실패',
     selectModelPlaceholder: '모델을 선택해주세요',
+    fallbackAdd: '+ 대체 추가',
+    fallbackHint: '제한이나 장애 시 순서대로 전환합니다. 최대 10개 (현재 {count})',
     searchPlaceholder: '모델 검색...',
     builtinTag: '내장',
     editor: {
@@ -466,7 +468,7 @@ export default {
       fillModelAndUrl: '먼저 모델 식별자와 Base URL을 입력해주세요',
       remoteBaseUrlRequired: 'Remote API 유형은 Base URL이 필수입니다',
       unsupportedModelType: '지원되지 않는 모델 유형',
-      saveAndClose: '저장 후 닫기',
+      saveAndClose: '저장',
       testDraftHint: '저장하지 않고 현재 입력한 연결 설정을 테스트합니다.',
       testDraftEditHint: '현재 연결 설정과 별도로 저장한 API 키를 사용하여 테스트합니다.',
       testStale: '설정이 변경되었습니다. 다시 테스트해 주세요.',

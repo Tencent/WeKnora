@@ -165,6 +165,9 @@ type tableSummaryUnusedModels struct{ interfaces.ModelService }
 func (tableSummaryUnusedModels) GetChatModel(context.Context, string) (chat.Chat, error) {
 	return nil, nil
 }
+func (m tableSummaryUnusedModels) GetChatModelWithFallback(ctx context.Context, id string, _ []string) (chat.Chat, error) {
+	return m.GetChatModel(ctx, id)
+}
 
 func (tableSummaryUnusedModels) GetEmbeddingModel(context.Context, string) (embedding.Embedder, error) {
 	return nil, nil

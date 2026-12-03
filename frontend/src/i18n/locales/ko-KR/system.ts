@@ -277,6 +277,8 @@ export default {
           'system.admin_revoked': '시스템 관리자 회수',
           'system.user_password_reset': '사용자 비밀번호 재설정',
           'system.user_created': '사용자 생성',
+          'system.user_renamed': '사용자 이름 변경',
+          'system.user_deleted': '사용자 삭제',
           'system.queue_task_retried': '실패 작업 다시 실행',
           'system.queue_task_deleted': '실패 작업 기록 삭제',
           'system.queue_task_run_now': '큐 작업 즉시 실행',
@@ -307,6 +309,12 @@ export default {
         failed: '모든 워크스페이스에 적용 실패'
       },
       userList: {
+        editUsername: '편집',
+        renameTitle: '사용자 이름 변경',
+        deleteTitle: '계정 삭제',
+        deleteNotice: '계정을 논리적으로 삭제하고 로그인 세션을 취소합니다. 데이터베이스 기록은 유지됩니다.',
+        renamedMsg: '사용자 이름이 변경되었습니다',
+        deletedMsg: '계정이 삭제되었습니다',
         title: '플랫폼 사용자 목록',
         rowLabel: '사용자 관리',
         rowDesc: '워크스페이스 전체의 등록 사용자를 페이지네이션 및 사용자 이름/이메일 필터와 함께 표시합니다.',
@@ -504,6 +512,13 @@ export default {
         }
       },
       runtime: {
+        queueReadError: 'Queue statistics could not be read; counts are unavailable.',
+        workerReadError: 'Worker status could not be read; capacity is unavailable.',
+        modelReadError: 'Model concurrency status could not be read.',
+        poolMismatch: 'Live capacity differs from current configuration. Check instance configuration and startup state.',
+        retainedCompleted: 'Completed (retained)',
+        topBacklogs: 'Largest pending queues',
+        bulkFailures: 'Bulk operation failures',
         title: '작업 큐 런타임',
         description: '백그라운드 작업 큐의 실시간 부하와 각 독립 워커 풀의 프로세스별 동시성 설정입니다. 5초마다 자동 새로고침됩니다.',
         refresh: '새로고침',
@@ -547,6 +562,11 @@ export default {
           tab: '작업 콘솔',
           queueFilter: '큐별 필터',
           allQueues: '모든 큐',
+          pendingAllScope: '{count} pending tasks in the current filter; all pages are scanned and cancellable tasks grouped by document.',
+          pendingAllButton: 'Cancel all pending tasks',
+          pendingAllConfirm: 'Scan pending tasks in the current queue filter and cancel by document. This also cancels related running and waiting tasks in other queues and changes document state. Unsupported tasks are skipped. Leaving stops remaining requests. Continue?',
+          pendingReading: 'Scanning pending tasks: {count} read…',
+          pendingAllResult: 'Submitted cancellation for {succeeded} documents; grouped {grouped} related tasks; unsupported {skipped}; failed {failed}. Refresh to verify remaining tasks.',
           bulkScope: '불러온 작업 중 {count}개 조작 가능 (일괄 작업은 불러온 목록에만 적용)',
           bulkCancel: '일괄 취소',
           bulkCancelConfirm: '목록의 {count}개 작업을 하나씩 취소하고 비즈니스 상태도 동기화합니다. 진행할까요?',
@@ -598,6 +618,11 @@ export default {
           runNowConfirm: '재시도 횟수를 초기화하지 않고 즉시 대기 상태로 이동합니다. 계속할까요?',
           deleteRecord: '기록 지우기',
           deleteConfirm: '현재 큐에서만 기록을 제거합니다. 원래 작업은 실행되거나 완료되지 않으며 기록 로그는 유지됩니다. 지울까요?',
+          retryAll: 'Retry all',
+          retryAllConfirm: 'Read all failed tasks in this queue and requeue them individually without resetting retry counts. Tasks may fail again if the upstream is rate-limited or the target no longer exists. Continue?',
+          retryAllCollecting: 'Reading all failed tasks in this queue…',
+          retryAllProgress: 'Processed {done} / {total}',
+          retryAllResult: 'Requeued {succeeded}; failed {failed}',
           purgeArchived: '실패 작업 모두 지우기',
           purgeArchivedConfirm: '현재 큐의 실패 기록 {count}건을 한 번에 제거합니다. 큐의 실패 작업만 정리하며 실행 중이거나 대기 중인 작업에는 영향이 없고, 이미 실패한 문서의 비즈니스 상태도 되돌리지 않습니다. 지울까요?',
           purgeArchivedSuccess: '실패 작업 {count}건을 지웠습니다',
@@ -739,6 +764,7 @@ export default {
           description: 'SSRF 허용 목록과 Docker 샌드박스 허용 여부(로컬 docker.sock은 호스트 root와 같음)를 관리합니다.'
         },
         runtime: {
+
           title: '런타임 및 동시성',
           description: '백그라운드 워커 풀과 모델 서비스의 동시 처리 용량을 설정합니다.',
           restartHint: '워커 설정은 재시작 후 적용'

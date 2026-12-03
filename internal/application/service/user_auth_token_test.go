@@ -78,6 +78,13 @@ type stubUserRepoForAuth struct {
 	updateCalls int
 }
 
+func (*stubUserRepoForAuth) RenameUser(context.Context, string, string) (*types.User, error) {
+	panic("unexpected RenameUser")
+}
+func (*stubUserRepoForAuth) SoftDeleteUser(context.Context, string, string, bool) (*types.User, error) {
+	panic("unexpected SoftDeleteUser")
+}
+
 func (s *stubUserRepoForAuth) CreateUser(context.Context, *types.User) error { return nil }
 func (s *stubUserRepoForAuth) GetUserByID(_ context.Context, id string) (*types.User, error) {
 	user, ok := s.users[id]

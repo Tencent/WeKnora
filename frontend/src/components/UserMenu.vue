@@ -7,8 +7,16 @@
       <div class="user-avatar">
         <img v-if="userAvatar" :src="userAvatar" :alt="$t('common.avatar')" />
         <span v-else class="avatar-placeholder">{{ userInitial }}</span>
+        <t-tooltip v-if="uiStore.sidebarCollapsed" :content="deployEnvLabel" placement="right">
+          <i class="user-env-dot" :class="`user-env-dot--${deployEnvTheme}`" aria-hidden="true" />
+        </t-tooltip>
       </div>
       <div v-if="!uiStore.sidebarCollapsed" class="user-info">
+          <div class="user-env-row">
+            <t-tag size="small" variant="light" :theme="deployEnvTheme" class="user-env-tag">
+              {{ deployEnvLabel }}
+            </t-tag>
+          </div>
           <!-- 多空间 / superuser：首行空间名，次行 username · 角色。单空间：昵称 + 邮箱。 -->
           <template v-if="showTenantIdentityLine">
             <div class="user-tenant-name" :title="activeTenantName">{{ activeTenantName }}</div>
@@ -141,7 +149,7 @@
           <t-icon name="cloud-upload" class="menu-icon" />
           <span class="menu-text-with-icon">
             <span>{{ releaseMenuLabel }}</span>
-            <t-tag v-if="deployEnvLabel" size="small" variant="light" :theme="isProdEnv ? 'danger' : 'warning'">
+            <t-tag size="small" variant="light" :theme="deployEnvTheme">
               {{ deployEnvLabel }}
             </t-tag>
           </span>
@@ -230,7 +238,7 @@ import { useRouter } from 'vue-router'
 import { useUIStore } from '@/stores/ui'
 import { useAuthStore } from '@/stores/auth'
 import { MessagePlugin } from 'tdesign-vue-next'
-import { logout as logoutApi } from '@/api/auth'
+import { logout as logoutApi, getAuthConfig } from '@/api/auth'
 import { useI18n } from 'vue-i18n'
 import CreateTenantDialog from '@/components/CreateTenantDialog.vue'
 import GlobalInvitationBell from '@/components/GlobalInvitationBell.vue'
@@ -246,7 +254,6 @@ import { openNewUserGuide } from '@/config/contextualGuides'
 import { SETTINGS_MANAGEMENT_SHORTCUT_MIN_ROLE } from '@/config/settingsAccess'
 import { docsUrl } from '@/utils/docsUrl'
 import ReleasePanel from '@/components/settings/ReleasePanel.vue'
-import { getSystemInfo } from '@/api/system'
 const { t, locale } = useI18n()
 
 const router = useRouter()
@@ -536,9 +543,15 @@ const deployEnv = ref('')
 const isProdEnv = computed(() => deployEnv.value === 'production')
 const canRelease = computed(() => authStore.isSystemAdmin)
 const deployEnvLabel = computed(() => {
-  if (deployEnv.value === 'production') return isZh.value ? '生产' : 'prod'
-  if (deployEnv.value === 'devstack') return isZh.value ? '测试' : 'dev'
-  return ''
+  if (deployEnv.value === 'production') return isZh.value ? '生产环境' : 'Production'
+  if (deployEnv.value === 'devstack') return isZh.value ? '开发环境' : 'Dev'
+  // unknown / 请求失败：显式警示，不再静默隐藏——分不清环境正是本功能要消除的
+  return isZh.value ? '未知环境' : 'Unknown env'
+})
+const deployEnvTheme = computed(() => {
+  if (isProdEnv.value) return 'danger'
+  if (deployEnv.value === 'devstack') return 'success'
+  return 'warning'
 })
 const releaseMenuLabel = computed(() => {
   if (isProdEnv.value) return isZh.value ? '发布' : 'Release'
@@ -554,13 +567,10 @@ const openRelease = () => {
 }
 
 const loadDeployEnv = async () => {
-  if (!authStore.isSystemAdmin) return
-  try {
-    const res = (await getSystemInfo()) as unknown as { data?: { deploy_env?: string } }
-    deployEnv.value = res?.data?.deploy_env || ''
-  } catch {
-    // 环境未知时只是不显示环境标签，不阻塞任何功能
-  }
+  // no-auth 端点：所有用户可见，且反映真正应答请求的后端环境
+  // （构建期 VITE 配置可能与实际连的后端不一致，不能用前端配置冒充）。
+  const res = await getAuthConfig()
+  deployEnv.value = res.success ? (res.deploy_env || 'unknown') : 'unknown'
 }
 
 onMounted(loadDeployEnv)
@@ -692,10 +702,11 @@ onUnmounted(() => {
 }
 
 .user-avatar {
+  position: relative;
   width: 24px;
   height: 24px;
   border-radius: 50%;
-  overflow: hidden;
+  overflow: visible;
   flex-shrink: 0;
   background: linear-gradient(135deg, var(--td-brand-color) 0%, var(--td-brand-color-active) 100%);
   display: flex;
@@ -707,6 +718,22 @@ onUnmounted(() => {
     width: 100%;
     height: 100%;
     object-fit: cover;
+    border-radius: 50%;
+  }
+
+  .user-env-dot {
+    position: absolute;
+    right: -2px;
+    bottom: -2px;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    border: 2px solid var(--td-bg-color-container);
+    box-sizing: content-box;
+
+    &--danger { background: var(--td-error-color); }
+    &--success { background: var(--td-success-color); }
+    &--warning { background: var(--td-warning-color); }
   }
 
   .avatar-placeholder {
@@ -725,6 +752,18 @@ onUnmounted(() => {
   flex-direction: column;
   gap: 2px;
   justify-content: center;
+
+  .user-env-row {
+    display: flex;
+    min-width: 0;
+
+    .user-env-tag {
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
 
   .user-name {
     font-size: var(--app-text-base);

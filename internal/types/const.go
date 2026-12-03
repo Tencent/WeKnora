@@ -16,6 +16,10 @@ const (
 	SharedAgentGrantContextKey ContextKey = "ResourceSharedAgentGrant"
 	// TenantInfoContextKey is the context key for tenant information
 	TenantInfoContextKey ContextKey = "TenantInfo"
+	// ImageOwnerKnowledgeIDContextKey names the knowledge currently ingesting
+	// images. The resource catalog uses it to claim content-hash-reused image
+	// handles at reuse time, before any retired run's cleanup can release them.
+	ImageOwnerKnowledgeIDContextKey ContextKey = "ImageOwnerKnowledgeID"
 	// RequestIDContextKey is the context key for request ID
 	RequestIDContextKey ContextKey = "RequestID"
 	// LoggerContextKey is the context key for logger

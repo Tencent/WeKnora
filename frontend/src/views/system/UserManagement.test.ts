@@ -34,6 +34,7 @@ function mountUserManagement(
   t: TestContext,
   getImpl: (url: string) => Promise<unknown>,
   activeProp = true,
+  writes: { patch?: (url: string, body: { username: string }) => Promise<unknown>; del?: (url: string) => Promise<unknown> } = {},
 ) {
   const f = fixture(t)
   const systemApiSource = readFileSync(new URL('../../api/system/index.ts', import.meta.url), 'utf8')
@@ -43,8 +44,8 @@ function mountUserManagement(
       get: getImpl,
       post: async () => ({}),
       put: async () => ({}),
-      del: async () => ({}),
-      patch: async () => ({}),
+      del: writes.del ?? (async () => ({})),
+      patch: writes.patch ?? (async () => ({})),
       postUpload: async () => ({}),
     },
   })
@@ -388,4 +389,53 @@ test('inactive tab ignores clearing search without firing background requests', 
   vm.search = ''
   await flush()
   assert.equal(inactiveCalls.length, 0)
+})
+
+test('rename saves only the trimmed username; delete requires confirmation and refreshes the roster', async t => {
+  const own = makeUser(1)
+  const target = makeUser(2, { is_active: false })
+  let roster = [own, target]
+  const calls: string[] = []
+  const { vm } = mountUserManagement(t, async () => ({
+    users: roster.map(user => ({ ...user })), offset: 0, limit: 20, has_more: false,
+  }), true, {
+    patch: async (url, body) => {
+      assert.equal(url, '/api/v1/system/admin/users/u-02/username')
+      assert.equal(JSON.stringify(body), '{"username":"新用户名"}')
+      calls.push('rename')
+      target.username = body.username
+      return { ...target }
+    },
+    del: async url => {
+      assert.equal(url, '/api/v1/system/admin/users/u-02')
+      calls.push('delete')
+      roster = [own]
+    },
+  })
+  await flush()
+  vm.openRename(vm.users[1])
+  vm.usernameDraft = ' x '
+  await vm.submitIdentityAction()
+  assert.deepEqual(calls, [])
+  vm.usernameDraft = ' 新用户名 '
+  await vm.submitIdentityAction()
+  await flush()
+  assert.equal(vm.users[1].username, '新用户名')
+  assert.equal(vm.users[1].email, target.email)
+  vm.openDelete(vm.users[0])
+  assert.equal(vm.identityAction, null)
+  vm.users[1].is_system_admin = true
+  vm.openDelete(vm.users[1])
+  assert.equal(vm.identityAction, null)
+  vm.users[1].is_system_admin = false
+  vm.openDelete(vm.users[1])
+  vm.closeIdentityAction()
+  await vm.submitIdentityAction()
+  assert.deepEqual(calls, ['rename'])
+  vm.openDelete(vm.users[1])
+  await vm.submitIdentityAction()
+  await flush()
+  assert.deepEqual(calls, ['rename', 'delete'])
+  assert.equal(vm.users.length, 1)
+  assert.equal(vm.users[0].id, own.id)
 })

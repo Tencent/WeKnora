@@ -24,6 +24,10 @@ type GetAuthConfigResponse struct {
 	Success                bool   `json:"success" example:"true"`
 	RegistrationMode       string `json:"registration_mode"`
 	ComplexPasswordEnabled bool   `json:"complex_password_enabled"`
+	// DeployEnv identifies the running deployment (production / devstack /
+	// unknown) from WEKNORA_DEPLOY_ENV, so the SPA can show an unmistakable
+	// environment banner. Additive field: existing clients ignore it.
+	DeployEnv string `json:"deploy_env"`
 }
 
 // ValidateTokenResponse is the JSON body written by this handler.

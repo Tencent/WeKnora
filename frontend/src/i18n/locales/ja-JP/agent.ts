@@ -814,11 +814,11 @@ export default {
       editTitle: 'エージェントを編集',
       buttons: {
         create: 'エージェントを作成',
-        saveAndClose: '保存して閉じる'
+        saveAndClose: '保存'
       },
       postCreateHint: {
         title: '作成しました',
-        footer: '引き続き設定を調整し、共有と公開チャネルを設定してから「保存して閉じる」をクリックしてください。',
+        footer: '引き続き設定を調整し、共有と公開チャネルを設定してから「保存」をクリックしてください。右上の×または外側をクリックして閉じられます。',
         integrationDesc: '連携センターでIM、Web埋め込みなどの公開チャネルを設定できます'
       },
       basicInfo: '基本情報',

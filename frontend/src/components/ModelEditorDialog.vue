@@ -2,7 +2,7 @@
   <SettingDrawer :visible="dialogVisible" :title="isEdit ? $t('model.editor.editTitle') : $t('model.editor.addTitle')"
     :z-index="2300"
     :description="getModalDescription()" :icon="modelTypeIcon" :confirm-loading="saving" :cancel-disabled="saving"
-    :confirm-text="$t('model.editor.saveAndClose')"
+    :confirm-text="$t('common.save')"
     :close-on-overlay-click="!saving" :close-on-esc-keydown="!saving"
     :confirm-disabled="formData.provider === 'weknoracloud' && wkcCredentialState !== 'configured'"
     @update:visible="(v: boolean) => dialogVisible = v" @confirm="handleConfirm" @cancel="handleCancel">
@@ -2091,11 +2091,9 @@ const handleConfirm = async () => {
       extraConfig: buildExtraConfig(),
       ...(isEdit.value ? {} : { modelType: activeModelType.value }),
     })
-    emit('update:visible', false)
     invalidateConnectionTest(false)
-    // 保存成功后重置草稿，下次打开新增模型时是空白
-    resetForm()
-    lastOpenedModelId.value = null
+    // Save persists the form and keeps the editor open. Closing is a separate
+    // action (X / overlay / Cancel), so the saved values stay on screen.
     // 移除此处的成功提示，由父组件统一处理
   } catch (error: any) {
     saveError.value = error?.message || t('modelSettings.toasts.saveFailed')

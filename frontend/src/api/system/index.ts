@@ -721,6 +721,9 @@ export interface ModelRuntimeStat {
  * server heartbeats.
  */
 export interface RuntimeQueuesResponse {
+  queues_error: boolean
+  workers_error: boolean
+  models_error: boolean
   available: boolean
   upstream_concurrency: number
   parse_concurrency: number
@@ -1518,4 +1521,12 @@ export function steerConfigSkill(configId: string, skillId: string, payload: {
   expected_message_id: string; steer_id: string; content: string
 }) {
   return post(`/api/v1/sandbox-configs/${configId}/skills/${skillId}/guidance`, payload)
+}
+
+export function renameSystemUser(id: string, username: string) {
+  return patch<SystemAdminUser>(`/api/v1/system/admin/users/${encodeURIComponent(id)}/username`, { username })
+}
+
+export async function softDeleteSystemUser(id: string): Promise<void> {
+  await del(`/api/v1/system/admin/users/${encodeURIComponent(id)}`)
 }

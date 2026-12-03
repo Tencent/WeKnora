@@ -1361,6 +1361,7 @@ func (s *knowledgeService) triggerManualProcessing(ctx context.Context,
 	var inlineParseErr error
 	if s.imageResolver != nil {
 		fileSvc = s.resolveFileService(ctx, kb)
+		ctx = types.WithImageOwnerKnowledge(ctx, knowledge.ID)
 		updatedMarkdown, inlineImages, resolveErr := s.imageResolver.ResolveAndStore(ctx,
 			&types.ReadResult{MarkdownContent: clean}, fileSvc, knowledge.TenantID)
 		if errors.Is(resolveErr, docparser.ErrAmbiguousInlineImage) {

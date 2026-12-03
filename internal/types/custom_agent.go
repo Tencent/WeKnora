@@ -178,6 +178,8 @@ type CustomAgentConfig struct {
 	// ===== Model Settings =====
 	// Model ID to use for conversations
 	ModelID string `yaml:"model_id" json:"model_id" extensions:"x-agent"`
+	// FallbackModelIDs are tried in order when ModelID is rate limited or unavailable.
+	FallbackModelIDs []string `yaml:"fallback_model_ids,omitempty" json:"fallback_model_ids,omitempty"`
 	// ReRank model ID for retrieval
 	RerankModelID string `yaml:"rerank_model_id" json:"rerank_model_id" extensions:"x-agent"`
 	// Temperature for LLM (0-1)
@@ -349,6 +351,8 @@ type CustomAgentConfig struct {
 	// Dedicated chat model ID for the query-understanding (rewrite + intent) step.
 	// When empty, the main conversation ModelID is used as a fallback.
 	QueryUnderstandModelID string `yaml:"query_understand_model_id" json:"query_understand_model_id,omitempty"`
+	// QueryUnderstandFallbackIDs are tried in order when QueryUnderstandModelID is unavailable.
+	QueryUnderstandFallbackIDs []string `yaml:"query_understand_fallback_model_ids,omitempty" json:"query_understand_fallback_model_ids,omitempty"`
 	// Fallback strategy: "fixed" for fixed response, "model" for model generation
 	FallbackStrategy string `yaml:"fallback_strategy" json:"fallback_strategy"`
 	// Fixed fallback response (when FallbackStrategy is "fixed")
@@ -401,6 +405,7 @@ type FollowUpSuggestionConfig struct {
 	Mode                           string   `yaml:"mode" json:"mode"`
 	Count                          int      `yaml:"count" json:"count"`
 	ModelID                        string   `yaml:"model_id,omitempty" json:"model_id,omitempty"`
+	FallbackModelIDs               []string `yaml:"fallback_model_ids,omitempty" json:"fallback_model_ids,omitempty"`
 	AdditionalInstruction          string   `yaml:"additional_instruction,omitempty" json:"additional_instruction,omitempty"`
 	Categories                     []string `yaml:"categories,omitempty" json:"categories,omitempty"`
 	MaxContextTurns                int      `yaml:"max_context_turns" json:"max_context_turns"`

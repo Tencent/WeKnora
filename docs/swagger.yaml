@@ -1765,6 +1765,8 @@ definitions:
     - system.admin_revoked
     - system.user_password_reset
     - system.user_created
+    - system.user_renamed
+    - system.user_deleted
     - system.api_key_created
     - system.api_key_revoked
     - system.queue_task_retried
@@ -1835,6 +1837,8 @@ definitions:
     - AuditActionSystemAdminRevoked
     - AuditActionSystemUserPasswordReset
     - AuditActionSystemUserCreated
+    - AuditActionSystemUserRenamed
+    - AuditActionSystemUserDeleted
     - AuditActionSystemAPIKeyCreated
     - AuditActionSystemAPIKeyRevoked
     - AuditActionSystemQueueTaskRetried
@@ -11551,6 +11555,12 @@ definitions:
     properties:
       complex_password_enabled:
         type: boolean
+      deploy_env:
+        description: |-
+          DeployEnv identifies the running deployment (production / devstack /
+          unknown) from WEKNORA_DEPLOY_ENV, so the SPA can show an unmistakable
+          environment banner. Additive field: existing clients ignore it.
+        type: string
       registration_mode:
         type: string
       success:
@@ -13247,6 +13257,13 @@ definitions:
     required:
     - from
     - to
+    type: object
+  internal_handler.RenameSystemUserRequest:
+    properties:
+      username:
+        type: string
+    required:
+    - username
     type: object
   internal_handler.ReparseKnowledgeRequest:
     properties:
@@ -20213,6 +20230,59 @@ paths:
       summary: 列出知识库图片资产（body 版）
       tags:
       - knowledge
+  /knowledge-bases/{id}/impact-reports:
+    get:
+      description: 列出本知识库已持久化的回归影响报告（增量或全量），最新在前。
+      parameters:
+      - description: 知识库ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 返回条数（默认 20，最大 100）
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 回归清单列表
+      tags:
+      - 知识管理
+  /knowledge-bases/{id}/impact-reports/{report_id}:
+    get:
+      description: 按报告 ID 读取一份回归影响报告，含差异、命中规则、功能点、测试点与证据位置。
+      parameters:
+      - description: 知识库ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 报告ID
+        in: path
+        name: report_id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 回归清单详情
+      tags:
+      - 知识管理
   /knowledge-bases/{id}/knowledge:
     delete:
       consumes:
@@ -20378,6 +20448,47 @@ paths:
         risk: read
       x-agent-hint: Use parse_status=failed to find documents that failed to parse;
         meta.total counts every match.
+  /knowledge-bases/{id}/knowledge/{knowledge_id}/impact-analysis:
+    post:
+      description: |-
+        读取知识库中一份已上传的 Excel（PRD 含「回归引用」页签则更新规则；配置表则按业务 ID 增量比较并只写差异行），
+        生成绑定版本对的持久化回归清单。mode=full 时以空基线全量重建，用于与增量路径对照。
+      parameters:
+      - description: 知识库ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 文档ID
+        in: path
+        name: knowledge_id
+        required: true
+        type: string
+      - description: incremental（默认）或 full
+        in: query
+        name: mode
+        type: string
+      - description: 只分析指定配置页签
+        in: query
+        name: sheet
+        type: string
+      - description: 参与比较的最后一列（A 起）；缺省按表头宽度
+        in: query
+        name: last_column
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DataResponse'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 对已上传文档执行回归影响分析
+      tags:
+      - 知识管理
   /knowledge-bases/{id}/knowledge/batch-download:
     post:
       consumes:
@@ -29446,6 +29557,89 @@ paths:
         state and system administrator flag. q filters username or email (not role);
         follow has_more using offset + limit. tenant_id is the home workspace, not
         a list of memberships.
+  /system/admin/users/{user_id}:
+    delete:
+      description: Revokes login sessions and marks the user deleted without removing
+        their database row. Self-deletion and deleting the last active system administrator
+        are rejected.
+      parameters:
+      - description: User ID
+        in: path
+        name: user_id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties: true
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties: true
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - Bearer: []
+      summary: Soft-delete a platform user (SystemAdmin)
+      tags:
+      - System Admin
+  /system/admin/users/{user_id}/username:
+    patch:
+      consumes:
+      - application/json
+      description: Updates only the username (2–50 characters after trimming whitespace).
+      parameters:
+      - description: User ID
+        in: path
+        name: user_id
+        required: true
+        type: string
+      - description: New username
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handler.RenameSystemUserRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.UserInfo'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties: true
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties: true
+            type: object
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties: true
+            type: object
+        "409":
+          description: Conflict
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - Bearer: []
+      summary: Rename a platform user (SystemAdmin)
+      tags:
+      - System Admin
   /system/admin/users/create:
     post:
       consumes:

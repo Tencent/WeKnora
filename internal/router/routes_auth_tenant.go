@@ -341,6 +341,8 @@ func RegisterSystemAdminRoutes(
 		adminRoutes.POST("/revoke", handler.RevokeSystemAdmin)
 		adminRoutes.GET("/list", handler.ListSystemAdmins)
 		adminRoutes.GET("/users", handler.ListUsers)
+		adminRoutes.PATCH("/users/:user_id/username", handler.RenameUser)
+		adminRoutes.DELETE("/users/:user_id", handler.SoftDeleteUser)
 		adminRoutes.POST("/users/status", handler.SetUserStatus)
 		adminRoutes.POST("/users/reset-password", handler.ResetUserPassword)
 		adminRoutes.POST("/users/create", handler.CreateSystemUser)

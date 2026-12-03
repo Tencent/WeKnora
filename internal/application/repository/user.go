@@ -8,6 +8,7 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
+	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -131,7 +132,7 @@ func (r *userRepository) UpdateUser(ctx context.Context, user *types.User) error
 			// Keep status and the nullable tenant column out of the struct
 			// write, then explicitly store NULL for the tenant.
 			// Writing uint64(0) would violate the PostgreSQL tenant FK.
-			if err := tx.Omit("tenant_id", "is_active").Save(user).Error; err != nil {
+			if err := updateExistingUser(tx, user, "tenant_id"); err != nil {
 				return err
 			}
 			return tx.Model(&types.User{}).
@@ -139,7 +140,77 @@ func (r *userRepository) UpdateUser(ctx context.Context, user *types.User) error
 				UpdateColumn("tenant_id", nil).Error
 		})
 	}
-	return r.db.WithContext(ctx).Omit("is_active").Save(user).Error
+	return updateExistingUser(r.db.WithContext(ctx), user)
+}
+
+// Only update live rows. Save's upsert fallback could resurrect an account
+// deleted between a caller's read and write.
+func updateExistingUser(db *gorm.DB, user *types.User, omit ...string) error {
+	result := db.Model(user).Select("*").Omit(append(omit, "id", "is_active", "deleted_at")...).Updates(user)
+	if result.Error == nil && result.RowsAffected == 0 {
+		return ErrUserNotFound
+	}
+	return result.Error
+}
+
+// RenameUser updates only the username and lets the database enforce uniqueness,
+// including for names reserved by soft-deleted rows.
+func (r *userRepository) RenameUser(ctx context.Context, id, username string) (*types.User, error) {
+	var user types.User
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		result := tx.Model(&types.User{}).Where("id = ?", id).Update("username", username)
+		if result.Error != nil {
+			var pgErr *pgconn.PgError
+			if errors.Is(result.Error, gorm.ErrDuplicatedKey) ||
+				(errors.As(result.Error, &pgErr) && pgErr.Code == "23505") ||
+				(tx.Name() == "sqlite" && strings.Contains(result.Error.Error(), "UNIQUE constraint failed: users.username")) {
+				return ErrUserAlreadyExists
+			}
+			return result.Error
+		}
+		if result.RowsAffected == 0 {
+			return ErrUserNotFound
+		}
+		return tx.Where("id = ?", id).First(&user).Error
+	})
+	return &user, err
+}
+
+var (
+	ErrCannotDeleteSelf        = errors.New("cannot delete your own account")
+	ErrCannotDeleteSystemAdmin = errors.New("cannot delete a system administrator")
+)
+
+// SoftDeleteUser serializes with admin status changes and role revocation.
+func (r *userRepository) SoftDeleteUser(ctx context.Context, id, actorID string, retireSandboxes bool) (*types.User, error) {
+	if id == actorID {
+		return nil, ErrCannotDeleteSelf
+	}
+	var user types.User
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if _, err := lockSystemAdmins(tx); err != nil {
+			return err
+		}
+		if err := lockUserRows(tx).Where("id = ?", id).First(&user).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrUserNotFound
+			}
+			return err
+		}
+		if user.IsSystemAdmin {
+			return ErrCannotDeleteSystemAdmin
+		}
+		if retireSandboxes {
+			if err := retireUserSandboxes(tx, id, time.Now()); err != nil {
+				return err
+			}
+		}
+		if err := tx.Model(&types.AuthToken{}).Where("user_id = ?", id).Update("is_revoked", true).Error; err != nil {
+			return err
+		}
+		return tx.Delete(&user).Error
+	})
+	return &user, err
 }
 
 // DeleteUser deletes a user
@@ -157,15 +228,20 @@ func (r *userRepository) DeleteUserRetiringSessions(ctx context.Context, id stri
 		if err != nil && !errors.Is(err, errWebUserDeleted) {
 			return err
 		}
-		ids, err := ownerSessionIDs(tx, id)
-		if err != nil {
-			return err
-		}
-		if _, err := RetireSessionsTx(tx, ids, at); err != nil {
+		if err := retireUserSandboxes(tx, id, at); err != nil {
 			return err
 		}
 		return tx.Where("id = ?", id).Delete(&types.User{}).Error
 	})
+}
+
+func retireUserSandboxes(tx *gorm.DB, id string, at time.Time) error {
+	ids, err := ownerSessionIDs(tx, id)
+	if err != nil {
+		return err
+	}
+	_, err = RetireSessionsTx(tx, ids, at)
+	return err
 }
 
 // applyUserKeywordFilter adds a dialect-aware, LIKE-escaped substring match

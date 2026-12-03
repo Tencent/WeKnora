@@ -636,10 +636,20 @@ export default {
       projectIdPlaceholder: '例如：12345 或 group/project',
       ref: '分支',
       refPlaceholder: '留空时使用默认分支',
-      paths: '同步目录',
-      pathsPlaceholder: '每行一个目录；留空同步整个项目',
+      paths: '同步范围',
+      pathsPlaceholder: '选择文件夹或文件',
+      pathsHint: '选择要同步的文件夹或文件；不选择时同步整个项目',
+      loadPaths: '加载仓库内容',
       addProject: '添加项目',
-      projectRequired: '请至少添加一个 GitLab 项目'
+      projectRequired: '请至少添加一个 GitLab 项目',
+      configKeys: '业务键列',
+      configKeysHint: '为该工作簿的每个 Sheet 声明业务键列。默认取首列；首列不唯一时必须声明，否则该 Sheet 会被跳过并保留旧数据。',
+      configKeysFor: '{file} 的业务键',
+      configKeysSheetHint: '按 Sheet 填写列名，多个列用逗号分隔（例如：模板id, 突破等级）。留空表示使用首列。',
+      configKeysPlaceholder: '列名，多个用逗号分隔',
+      configKeysNewSheet: '新 Sheet',
+      configKeysNewSheetPlaceholder: 'Sheet 名称',
+      configKeysAddSheet: '添加',
     },
     nextcloud: {
       baseUrl: 'Nextcloud 地址',
@@ -853,7 +863,8 @@ export default {
       deletedItemsMore: '还有 {n} 个已删除文档未显示',
       failedItems: '失败文档',
       failedItemsMore: '还有 {n} 个失败文档未显示',
-      docsFailedSummary: '{n} 个文档同步失败'
+      docsFailedSummary: '{n} 个文档同步失败',
+      warnings: '部分内容已跳过'
     },
     logSummary: {
       total: '总次数',
