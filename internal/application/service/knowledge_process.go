@@ -405,6 +405,28 @@ func (s *knowledgeService) processChunks(ctx context.Context,
 		return nil
 	}
 
+	// Validate before resolving models, deleting old chunks or writing vectors.
+	// Parser-controlled rows remain intact on refusal.
+	budgetOverrides, budgetErr := knowledge.ProcessOverrides()
+	if budgetErr != nil {
+		return fmt.Errorf("invalid processing budget configuration: %w", budgetErr)
+	}
+	budgetConfig := buildSplitterConfigFromChunking(ResolveProcessConfig(kb, budgetOverrides).ChunkingConfig)
+	budgetConfig.EmbeddingPrefix = buildKnowledgeIndexContent(knowledge, "")
+	if budgetErr := validateParsedEmbeddingBudget(chunks, budgetConfig); budgetErr != nil {
+		if s.currentAttemptSuperseded(ctx, knowledge.ID) {
+			return nil
+		}
+		// Reuse the pre-embedding settlement guard: cancellation, source
+		// replacement and a failed state write must not be acknowledged as
+		// a successfully recorded terminal refusal.
+		if err := s.failKnowledgeAtEmbedding(ctx, kb, knowledge, werrors.ErrCodeChunkingFailed,
+			"embedding budget requires review; source and required context retained", budgetErr); err != nil {
+			return err
+		}
+		return fmt.Errorf("%v: %w", budgetErr, asynq.SkipRetry)
+	}
+
 	// Get embedding model for vectorization — only needed when vector/keyword indexing is enabled
 	var embeddingModel embedding.Embedder
 	if kb.NeedsEmbeddingModel() {
@@ -4579,6 +4601,7 @@ func (s *knowledgeService) processDocument(ctx context.Context, t *asynq.Task) e
 		convertResult.MarkdownContent = chunker.NormalizeLineEndings(convertResult.MarkdownContent)
 	}
 	chunkCfg := buildSplitterConfigFromChunking(eff.ChunkingConfig)
+	chunkCfg.EmbeddingPrefix = buildKnowledgeIndexContent(knowledge, "")
 
 	processOpts := ProcessChunksOptions{
 		EnableQuestionGeneration: payload.EnableQuestionGeneration,

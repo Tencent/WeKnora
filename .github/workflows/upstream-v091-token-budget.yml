@@ -1,0 +1,76 @@
+name: Upstream v091 token budget fidelity
+on:
+  pull_request:
+    paths:
+      - internal/infrastructure/chunker/**
+      - internal/handler/chunker*
+      - internal/application/service/knowledge_embedding_budget*
+      - .github/workflows/upstream-v091-token-budget.yml
+  push:
+    branches: ['fix/upstream-v091-token-budget-fidelity']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: token-budget-fidelity-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  token-budget-before-after-and-fidelity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      GOMAXPROCS: '4'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Native parser prerequisites
+        run: sudo apt-get update && sudo apt-get install -y build-essential libsqlite3-dev
+      - name: Reproduce all original eight behavior failures without changing the probe
+        run: |
+          set -euo pipefail
+          gofmt docs/development/upstream-v091-integration/verification/token-budget-a52-probe.go.txt > "$RUNNER_TEMP/original-budget-probe.go"
+          cmp "$RUNNER_TEMP/original-budget-probe.go" internal/infrastructure/chunker/token_budget_contract_test.go
+          baseline="$RUNNER_TEMP/token-budget-baseline"
+          git worktree add --detach "$baseline" b4b7b52a451f0cb105f2999d0f41c5135b205551
+          cp internal/infrastructure/chunker/token_budget_contract_test.go "$baseline/internal/infrastructure/chunker/"
+          mkdir token-budget-evidence
+          set +e
+          (cd "$baseline" && go test -json -race -count=1 ./internal/infrastructure/chunker -run ExplicitTokenLimit) > token-budget-evidence/baseline.jsonl 2> token-budget-evidence/baseline.stderr
+          result=$?
+          set -e
+          test "$result" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(l) for l in Path('token-budget-evidence/baseline.jsonl').read_text().splitlines()]
+          failed={e.get('Test') for e in events if e.get('Action')=='fail'}
+          required={
+            'TestSplitText_ExplicitTokenLimitCapsSeparatorlessText',
+            'TestSplitText_ExplicitTokenLimitCapsProtectedCodeBlock',
+            'TestSplitText_ExplicitTokenLimitCapsProtectedTable',
+            'TestSplit_ExplicitTokenLimitCapsEveryStrategy',
+            'TestSplit_ExplicitTokenLimitCountsHeadingOverhead',
+            'TestSplitParentChild_ExplicitTokenLimitCapsEveryChild',
+            'TestSplitWithDiagnostics_ExplicitTokenLimitCapsOutput',
+            'TestSplitText_ExplicitTokenLimitWithOverlapStaysWithinBudget',
+          }
+          assert required<=failed, f'missing actual failures: {required-failed}'
+          PY
+      - name: Same contracts and complete chunker and locator race regression
+        run: |
+          go test -json -race -count=3 ./internal/infrastructure/chunker ./internal/sourceloc > token-budget-evidence/candidate.jsonl 2> token-budget-evidence/candidate.stderr
+          git rev-parse HEAD > token-budget-evidence/source.txt
+      - name: HTTP compatibility, retained parser rows and native XLSX regression
+        run: |
+          go test -race -p 2 -count=1 -timeout=8m ./internal/handler ./internal/application/service ./internal/infrastructure/docparser -run '^(TestPreview|TestParsedEmbeddingBudget|TestProcessChunksBudget|TestParserDefined|TestMaterializeParser|TestSplitMaterialized|TestXLSX|TestXlsx|TestKnowledgeIndexContent)'
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: token-budget-evidence-${{ github.sha }}
+          path: token-budget-evidence/
+

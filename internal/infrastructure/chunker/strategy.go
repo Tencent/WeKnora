@@ -42,8 +42,11 @@ func Split(text string, cfg SplitterConfig) []Chunk {
 	var lastOut []Chunk
 	for i, tier := range chain {
 		out := runTier(tier, text, cfg, profile)
+		if cfg.TokenLimit > 0 && budgetSourceValid(text, out) {
+			return enforceEmbeddingBudget(text, out, cfg)
+		}
 		if v := ValidateChunks(out, totalChars, cfg.ChunkSize); v.OK {
-			return out
+			return enforceEmbeddingBudget(text, out, cfg)
 		} else {
 			logger.Debugf(context.Background(), "chunker: tier %s rejected: %s", tier, v.Reason)
 		}
@@ -52,7 +55,7 @@ func Split(text string, cfg SplitterConfig) []Chunk {
 		}
 	}
 	if lastOut != nil {
-		return lastOut
+		return enforceEmbeddingBudget(text, lastOut, cfg)
 	}
 	return SplitText(text, cfg)
 }
@@ -102,10 +105,14 @@ func SplitWithDiagnostics(text string, cfg SplitterConfig) ([]Chunk, *Diagnostic
 	var lastTier StrategyTier
 	for i, tier := range chain {
 		out := runTier(tier, text, cfg, profile)
+		if cfg.TokenLimit > 0 && budgetSourceValid(text, out) {
+			diag.SelectedTier = tier
+			return enforceEmbeddingBudget(text, out, cfg), diag
+		}
 		v := ValidateChunks(out, totalChars, cfg.ChunkSize)
 		if v.OK {
 			diag.SelectedTier = tier
-			return out, diag
+			return enforceEmbeddingBudget(text, out, cfg), diag
 		}
 		diag.Rejected = append(diag.Rejected, TierRejection{Tier: tier, Reason: v.Reason})
 		logger.Debugf(context.Background(), "chunker: tier %s rejected: %s", tier, v.Reason)
@@ -116,7 +123,7 @@ func SplitWithDiagnostics(text string, cfg SplitterConfig) ([]Chunk, *Diagnostic
 	}
 	if lastOut != nil {
 		diag.SelectedTier = lastTier
-		return lastOut, diag
+		return enforceEmbeddingBudget(text, lastOut, cfg), diag
 	}
 	// Defensive last-ditch fallback.
 	return SplitText(text, cfg), diag
@@ -166,7 +173,11 @@ func splitParentChild(text string, parentCfg, childCfg SplitterConfig, withDiagn
 	var children []ChildChunk
 	childSeq := 0
 	for _, parent := range parents {
-		subs := mapChildrenToSource(parent, Split(parent.Content, childCfg))
+		subs := Split(parent.Content, childCfg)
+		for i := range subs {
+			subs[i].ContextHeader = mergeBreadcrumbs(parent.ContextHeader, subs[i].ContextHeader)
+		}
+		subs = mapChildrenToSource(parent, enforceEmbeddingBudget(parent.Content, subs, childCfg))
 
 		parentIndex := -1
 		if len(subs) > 1 || (len(subs) == 1 && subs[0].Content != parent.Content) {
@@ -175,7 +186,6 @@ func splitParentChild(text string, parentCfg, childCfg SplitterConfig, withDiagn
 		}
 		for _, sub := range subs {
 			sub.Seq = childSeq
-			sub.ContextHeader = mergeBreadcrumbs(parent.ContextHeader, sub.ContextHeader)
 			children = append(children, ChildChunk{Chunk: sub, ParentIndex: parentIndex})
 			childSeq++
 		}
@@ -242,12 +252,13 @@ func DeriveParentChildConfigs(base SplitterConfig, parentSize, childSize int) (p
 		Languages:    base.Languages,
 	}
 	child = SplitterConfig{
-		ChunkSize:    childSize,
-		ChunkOverlap: childSize / 5,
-		Separators:   base.Separators,
-		Strategy:     base.Strategy,
-		TokenLimit:   base.TokenLimit,
-		Languages:    base.Languages,
+		ChunkSize:       childSize,
+		ChunkOverlap:    childSize / 5,
+		Separators:      base.Separators,
+		Strategy:        base.Strategy,
+		TokenLimit:      base.TokenLimit,
+		EmbeddingPrefix: base.EmbeddingPrefix,
+		Languages:       base.Languages,
 	}
 	return
 }
@@ -329,7 +340,7 @@ func runTier(tier StrategyTier, text string, cfg SplitterConfig, profile *DocPro
 //
 // When cfg.TokenLimit is set, ChunkSize is clamped to the character budget
 // that fits within that token limit (with a 10% safety factor). This makes
-// chunks safe for embedding APIs that have hard token caps.
+// an approximate allowance; this does not establish a model tokenizer limit.
 func ensureDefaults(cfg SplitterConfig) SplitterConfig {
 	cfg = defaultChunkSizeAndOverlap(cfg)
 	if len(cfg.Separators) == 0 {

@@ -3924,6 +3924,11 @@ export default {
       debug: {
         toggle: 'Preview chunking',
         toggleHint: 'Run the chunker against sample text without re-uploading',
+        documentTitle: 'Document title (included in input allowance)',
+        budgetBlocked: 'Required context or an indivisible value exceeds the allowance. Source retained; indexing is blocked. Increase the allowance or adjust the parser configuration.',
+        budgetApproximate: 'Character estimate only. The actual model tokenizer has not been verified.',
+        budgetDetails: 'Allowance: {allowance} characters; title overhead: {prefix}; estimate language: {language}; blocked chunks: {count}.',
+        fullInput: 'Full input: {count} characters',
         sampleLabel: 'Sample text',
         samplePlaceholder: 'Paste a Markdown / plain-text snippet to see how the current configuration would chunk it…',
         presetLabel: 'Load sample:',

@@ -4232,6 +4232,11 @@ export default {
       debug: {
         toggle: '测试分块效果',
         toggleHint: '无需重新上传即可对示例文本运行分块器',
+        documentTitle: '文档标题（计入完整输入预算）',
+        budgetBlocked: '必要上下文或不可拆分值超出预算，已保留原文并阻止索引。请增大预算或调整解析配置。',
+        budgetApproximate: '当前为字符近似预算，尚未验证模型的实际 tokenizer。',
+        budgetDetails: '字符预算：{allowance}；标题开销：{prefix}；估算语言：{language}；阻塞块数：{count}。',
+        fullInput: '完整输入：{count} 字符',
         sampleLabel: '示例文本',
         samplePlaceholder: '粘贴 Markdown / 纯文本片段以查看当前配置的分块结果…',
         presetLabel: '载入示例：',

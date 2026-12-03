@@ -414,6 +414,7 @@ func (s *knowledgeService) stageFeishuLegacyItem(
 	var parts []types.ParsedChunk
 	var parents []types.ParsedParentChunk
 	baseConfig := buildSplitterConfigFromChunking(eff.ChunkingConfig)
+	baseConfig.EmbeddingPrefix = item.Title + "\n\n"
 	parentConfig, childConfig := buildParentChildConfigs(eff.ChunkingConfig, baseConfig)
 	if segmented {
 		parts, parents, err = splitMaterializedParserSegments(
@@ -456,6 +457,9 @@ func (s *knowledgeService) stageFeishuLegacyItem(
 				})
 			}
 		}
+	}
+	if err := validateParsedEmbeddingBudget(parts, baseConfig); err != nil {
+		return nil, &feishuStagingRefusal{reason: "embedding_budget_exceeded"}
 	}
 	chunkLimit := 10000
 	if _, _, ok := repository.LargeSourceReparseRequest(ctx); ok && fileType == "xlsx" {

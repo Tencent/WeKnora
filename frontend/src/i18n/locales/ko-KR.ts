@@ -4158,6 +4158,11 @@ const messages = {
       debug: {
         toggle: '청킹 결과 미리보기',
         toggleHint: '재업로드 없이 샘플 텍스트에 대해 청커 실행',
+        documentTitle: 'Document title (included in input allowance)',
+        budgetBlocked: 'Required context or an indivisible value exceeds the allowance. Source retained; indexing is blocked. Increase the allowance or adjust the parser configuration.',
+        budgetApproximate: 'Character estimate only. The actual model tokenizer has not been verified.',
+        budgetDetails: 'Allowance: {allowance} characters; title overhead: {prefix}; estimate language: {language}; blocked chunks: {count}.',
+        fullInput: 'Full input: {count} characters',
         sampleLabel: '샘플 텍스트',
         samplePlaceholder: '현재 구성으로 어떻게 청크되는지 보려면 Markdown / 일반 텍스트 스니펫을 붙여넣으세요…',
         presetLabel: '샘플 불러오기:',

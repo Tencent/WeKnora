@@ -1652,6 +1652,7 @@ func (s *knowledgeService) triggerManualProcessing(ctx context.Context,
 
 	// Manual content is markdown - chunk directly with Go chunker
 	chunkCfg := buildSplitterConfigFromChunking(eff.ChunkingConfig)
+	chunkCfg.EmbeddingPrefix = buildKnowledgeIndexContent(knowledge, "")
 
 	var parsed []types.ParsedChunk
 	opts := ProcessChunksOptions{

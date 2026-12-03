@@ -154,7 +154,8 @@ func coalesceTinyChunks(in []Chunk, chunkSize int) []Chunk {
 		nextLen := utf8.RuneCountInString(next.Content)
 		sharedHeader := commonHeadingPrefix(cur.ContextHeader, next.ContextHeader)
 		// Adjacent + still-small + would not blow the size budget → merge.
-		if sharedHeader != "" && cur.End == next.Start && curLen < target && curLen+nextLen <= chunkSize {
+		if sharedHeader != "" && cur.End == next.Start && curLen < target && curLen+nextLen <= chunkSize &&
+			cur.End-cur.Start == curLen && next.End-next.Start == nextLen {
 			cur.Content += next.Content
 			cur.ContextHeader = sharedHeader
 			cur.End = next.End

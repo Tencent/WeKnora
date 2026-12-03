@@ -47,6 +47,9 @@
               </t-button>
             </div>
           </div>
+          <t-input v-model="documentTitle" :maxlength="4096"
+            :placeholder="$t('knowledgeEditor.chunking.debug.documentTitle')"
+            :aria-label="$t('knowledgeEditor.chunking.debug.documentTitle')" />
           <t-textarea
             v-model="sample"
             :placeholder="$t('knowledgeEditor.chunking.debug.samplePlaceholder')"
@@ -85,6 +88,16 @@
         </div>
 
         <section v-else-if="result" class="drawer-section debug-result">
+          <t-alert v-if="result.budget && result.budget.token_limit > 0"
+            :theme="result.budget.state === 'blocked_required_context_retained' ? 'error' : 'warning'">
+            {{ $t(result.budget.state === 'blocked_required_context_retained'
+              ? 'knowledgeEditor.chunking.debug.budgetBlocked'
+              : 'knowledgeEditor.chunking.debug.budgetApproximate') }}
+            {{ $t('knowledgeEditor.chunking.debug.budgetDetails', {
+              allowance: result.budget.rune_allowance, prefix: result.budget.external_prefix_runes,
+              language: result.budget.language, count: result.budget.violations?.length ?? 0
+            }) }}
+          </t-alert>
           <!-- Tier summary -->
           <div class="result-header">
             <div class="tier-row">
@@ -188,6 +201,9 @@
                 <span class="chunk-size">
                   {{ c.size_chars }} {{ $t('knowledgeEditor.chunking.characters') }}
                   <span class="chunk-tokens">· ~{{ c.size_tokens_approx }} tok</span>
+                  <span v-if="result.budget && result.budget.token_limit > 0" class="chunk-tokens">
+                    · {{ $t('knowledgeEditor.chunking.debug.fullInput', { count: c.embedding_input_runes }) }}
+                  </span>
                 </span>
                 <span class="chunk-pos">{{ c.start }}–{{ c.end }}</span>
                 <span v-if="c.context_header" class="chunk-context-pill" :title="c.context_header">
@@ -241,6 +257,7 @@ const MAX_CHARS = 64 * 1024
 
 const open = ref(false)
 const sample = ref('')
+const documentTitle = ref('')
 const loading = ref(false)
 const error = ref('')
 const result = ref<PreviewChunkingResponse | null>(null)
@@ -284,6 +301,7 @@ const runPreview = async () => {
     // the buildSubmitData convention in KnowledgeBaseEditorModal.
     const resp = await previewChunking({
       text: sample.value,
+      document_title: documentTitle.value,
       chunking_config: {
         chunk_size: props.config.chunkSize,
         chunk_overlap: props.config.chunkOverlap,
