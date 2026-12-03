@@ -55,6 +55,34 @@ jobs:
           cache: true
       - name: Install native test prerequisites
         run: sudo apt-get update && sudo apt-get install -y build-essential libsqlite3-dev
+      - name: Reproduce committed cancellation overwritten by last successful response
+        run: |
+          set -euo pipefail
+          mkdir -p evaluation-cancel-settlement-evidence
+          baseline="$RUNNER_TEMP/evaluation-cancel-settlement-baseline"
+          git worktree add --detach "$baseline" 1c478caee431b34319bba7444718a045dc8eda4d
+          cp internal/evaluation/runs/cancel_settlement_test.go "$baseline/internal/evaluation/runs/"
+          set +e
+          (cd "$baseline" && go test -json -race -p 2 -count=1 -timeout=3m ./internal/evaluation/runs \
+            -run '^TestEvaluationRunsCancelWinsBeforeSettlement$') \
+            > evaluation-cancel-settlement-evidence/baseline.jsonl 2> evaluation-cancel-settlement-evidence/baseline.stderr
+          result=$?
+          set -e
+          test "$result" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(x) for x in Path('evaluation-cancel-settlement-evidence/baseline.jsonl').read_text().splitlines()]
+          assert not any(e.get('Action') in {'build-fail','skip'} for e in events)
+          failed={e.get('Test') for e in events if e.get('Action')=='fail'}
+          root='TestEvaluationRunsCancelWinsBeforeSettlement'
+          for dialect in ['sqlite','postgres']:
+              for timing in ['before_response','after_response']:
+                  assert root+'/'+dialect+'/'+timing in failed
+          output=''.join(e.get('Output','') for e in events)
+          assert output.count('successful last response must not overwrite committed cancellation')==4
+          PY
+          git rev-parse HEAD > evaluation-cancel-settlement-evidence/source.txt
       - name: Reproduce retained embedding selection failure without changing baseline source
         run: |
           set -euo pipefail
@@ -127,6 +155,11 @@ jobs:
           assert not any(e.get('Action') in {'fail','build-fail'} for e in events)
           for name in ['TestEvaluationHistoryKeysetPagination/sqlite','TestEvaluationHistoryKeysetPagination/postgres']:
               assert sum(e.get('Action')=='pass' and e.get('Test')==name for e in events)==3,name
+          assert not any(e.get('Action')=='skip' for e in events)
+          for dialect in ['sqlite','postgres']:
+              for timing in ['before_response','after_response']:
+                  name='TestEvaluationRunsCancelWinsBeforeSettlement/'+dialect+'/'+timing
+                  assert sum(e.get('Action')=='pass' and e.get('Test')==name for e in events)==3,name
           PY
           git rev-parse HEAD > evaluation-history-evidence/source.txt
       - name: Required search and unchanged interactive keyword fallback
@@ -247,3 +280,8 @@ jobs:
         with:
           name: evaluation-history-evidence-${{ github.sha }}
           path: evaluation-history-evidence/
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: evaluation-cancel-settlement-evidence-${{ github.sha }}
+          path: evaluation-cancel-settlement-evidence/

@@ -4,7 +4,16 @@
 
 Frozen main53b950ea:43812SUCCESS/3SKIP,43910SUCCESS/3SKIP,44110SUCCESS/3SKIP. Combined PDF479PASS/13explicitSKIP. Matrix149REVIEWED/0STALE, original707pending; exactly2new reviews,7revalidations add zero. Candidate440 native PG/race PASS, full CI pending;442 corrected style/full local1887PASS1knownSKIP, corrected CI pending. All test deployment/live business/production NOT_RUN; Harness remains waived. Full commits, five delivery layers, evidence, remaining work and server boundary: [123](123-memory-and-evaluation-development-checkpoint.md).
 
-## Current candidate: PDF raw-image lifetime
+## Evaluation cancellation candidate-creation snapshot
+
+Baseline main `1c478cae` reproducibly reports succeeded after committed cancel
+in two last-response orderings. Candidate retains cancellation and original
+results without replay. Whole-store local race x3:12 root PASS,33 all PASS,
+15 explicit missing-PostgreSQL skip events. Cloud real PostgreSQL/ParadeDB and
+applicable CI required; test/business/production NOT_RUN. No extra audit count,
+model call or test-host load. [119](119-evaluation-cancel-settlement.md).
+
+## PDF raw-image candidate-creation snapshot
 
 Accepted main `1c478cae` includes documentation437. Existing reviewed #4562 is
 implemented as a separate candidate using the final v0.9.1 unary helper;
