@@ -2,7 +2,9 @@
 
 ## Current accepted checkpoint39468b10
 
-#438-#444 are MERGED with applicable exact-head CI successful. Evaluation cancel settlement and readable item analysis, bounded PDF streaming and mixed-image source identity are accepted code. Audit150REVIEWED/0STALE; original queue706 pending; revalidations add zero counts. Stable9639 native and allthree runtime image materials are independently verified and exclude443/444. Actual existing IO-pressure guard blocks deployment; test/live business/production remain NOT_RUN, not CI PASS. [Full five-layer status, exact commits, test failures/skips, source evidence and remaining work](126-accepted-parser-evaluation-and-release-checkpoint.md).
+#438-#444 are MERGED with applicable exact-head CI successful. Evaluation cancel settlement and readable item analysis, bounded PDF streaming and mixed-image source identity are accepted code. Audit154REVIEWED/0STALE; original queue702 pending; revalidations add zero counts. Stable9639 native and allthree runtime image materials are independently verified and exclude443/444. Actual existing IO-pressure guard blocks deployment; test/live business/production remain NOT_RUN, not CI PASS. [Full five-layer status, exact commits, test failures/skips, source evidence and remaining work](126-accepted-parser-evaluation-and-release-checkpoint.md).
+
+Four additional spreadsheet final-chain reviews retain two better local implementations and identify two bounded adaptation gaps; no new edge-test PASS is claimed. [Exact source, tests, decisions and dependencies](128-spreadsheet-final-chain-review.md).
 
 The sections below are historical snapshots at their stated source revisions.
 
