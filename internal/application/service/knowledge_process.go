@@ -5058,6 +5058,16 @@ func (s *knowledgeService) enqueueImageMultimodalTasks(
 	overrides, _ := knowledge.ProcessOverrides()
 	eff := ResolveProcessConfig(kb, overrides)
 
+	// Mixed PDFs need the source of this exact image, not the whole document.
+	// Malformed or unknown values retain the older document-level fallback.
+	var imageSourceTypes map[string]string
+	if raw := metadata["image_source_types"]; raw != "" {
+		if err := json.Unmarshal([]byte(raw), &imageSourceTypes); err != nil {
+			logger.Warnf(ctx, "Invalid image source metadata for knowledge %s: %v", knowledge.ID, err)
+			imageSourceTypes = nil
+		}
+	}
+
 	enqueued := 0
 	for idx, img := range images {
 		// Match image to the ParsedChunk whose content contains the image URL.
@@ -5072,6 +5082,10 @@ func (s *knowledgeService) enqueueImageMultimodalTasks(
 			)
 		}
 
+		imageSourceType := metadata["image_source_type"]
+		if source := imageSourceTypes[img.OriginalRef]; source == "scanned_pdf" || source == "pdf_text_layer" {
+			imageSourceType = source
+		}
 		payload := types.ImageMultimodalPayload{
 			TenantID:          knowledge.TenantID,
 			KnowledgeID:       knowledge.ID,
@@ -5083,7 +5097,7 @@ func (s *knowledgeService) enqueueImageMultimodalTasks(
 			ImageAttrsEnabled: eff.ImageAttrsEnabled,
 			ImageActions:      eff.ImageActions,
 			Language:          lang,
-			ImageSourceType:   metadata["image_source_type"],
+			ImageSourceType:   imageSourceType,
 			Attempt:           attempt,
 			ImageIndex:        idx,
 			SourceLocators:    img.SourceLocators,
