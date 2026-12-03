@@ -241,8 +241,9 @@ func PreviewChunking(c *gin.Context) {
 	}
 	budget := PreviewBudgetDiagnostics{
 		TokenLimit: cfg.TokenLimit, Language: chunker.TokenBudgetLanguage(cfg), DetectedLanguage: lang,
-		RuneAllowance: chunker.EmbeddingRuneBudget(cfg), ExternalPrefixRunes: utf8.RuneCountInString(cfg.EmbeddingPrefix),
-		Violations: chunker.CheckEmbeddingBudget(chunks, cfg), State: "disabled", TokenizerValidation: "not_verified",
+		RuneAllowance:       chunker.EmbeddingRuneBudget(cfg),
+		ExternalPrefixRunes: utf8.RuneCountInString(cfg.EmbeddingPrefix),
+		Violations:          chunker.CheckEmbeddingBudget(chunks, cfg), State: "disabled", TokenizerValidation: "not_verified",
 	}
 	if cfg.TokenLimit > 0 {
 		budget.State = "fits_approximate_allowance"
