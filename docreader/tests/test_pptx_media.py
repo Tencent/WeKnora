@@ -1,9 +1,11 @@
 import base64
 import io
+import os
 import re
-import shutil
+import tempfile
 import unittest
 import zipfile
+from pathlib import Path
 from unittest.mock import patch
 
 from lxml import etree
@@ -277,7 +279,15 @@ class TestPptxMediaBrokenPictureRelationships(unittest.TestCase):
 
 
 class TestPptxMediaRealFallback(unittest.TestCase):
-    @unittest.skipUnless(shutil.which("convert"), "ImageMagick is not installed")
+    def test_discovers_imagemagick_without_the_legacy_convert_command(self):
+        with tempfile.TemporaryDirectory() as directory:
+            executable = Path(directory, "magick.exe" if os.name == "nt" else "magick")
+            executable.touch()
+            executable.chmod(0o755)
+            with patch.dict(os.environ, {"PATH": directory}):
+                self.assertEqual(Path(pptx_media._find_convert()), executable)
+
+    @unittest.skipUnless(pptx_media._find_convert(), "ImageMagick is not installed")
     def test_svg_fallback_preserves_picture_order(self):
         # SVG is valid Office media, but Pillow cannot identify it. That makes
         # pinned MarkItDown 0.1.3 naturally enter the actual fallback path.
