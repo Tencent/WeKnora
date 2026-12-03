@@ -32,10 +32,6 @@ const (
 func normalizeAutoTagMaxTags(maxTags int) int {
 	config := types.AutoTagConfig{MaxTags: maxTags}
 	config.Normalize()
-	if err := config.ValidateConfidence(); err != nil {
-		s.tracker().FailSpan(ctx, span, "AUTO_TAG_INVALID_CONFIG", err.Error(), err)
-		return err
-	}
 	return config.MaxTags
 }
 
@@ -168,6 +164,10 @@ func (s *KnowledgeAutoTagService) Handle(ctx context.Context, task *asynq.Task) 
 		return skip("auto_tag_disabled", nil)
 	}
 	config.Normalize()
+	if err := config.ValidateConfidence(); err != nil {
+		s.tracker().FailSpan(ctx, span, "AUTO_TAG_INVALID_CONFIG", err.Error(), err)
+		return err
+	}
 
 	tags, totalTags, err := s.tagRepo.ListByKB(
 		ctx,
