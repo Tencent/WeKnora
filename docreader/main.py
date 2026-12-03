@@ -18,6 +18,7 @@ from docreader.config import CONFIG
 from docreader.models.document import ChunkingPolicy
 from docreader.parser import Parser
 from docreader.parser.registry import registry
+from docreader.parser.stream import ParsedDocumentStream
 from docreader.shutdown import wait_for_termination
 from docreader.proto import docreader_pb2_grpc
 from docreader.proto.docreader_pb2 import (
@@ -305,12 +306,19 @@ def _iter_image_refs(images: dict):
         )
 
 
+def _image_ref_from_streamed_data(ref_path: str, image_data: bytes) -> ImageRef:
+    fname, mime = _mime_for_ref(ref_path)
+    return ImageRef(
+        filename=fname, original_ref=ref_path, mime_type=mime, image_data=image_data,
+    )
+
+
 class DocReaderServicer(docreader_pb2_grpc.DocReaderServicer):
     def __init__(self):
         super().__init__()
         self.parser = Parser()
 
-    def _parse_request(self, request: ReadRequest):
+    def _parse_request(self, request: ReadRequest, *, streaming: bool = False):
         """Run the parser for a ReadRequest, returning (result, source_desc).
 
         Shared by the unary Read and streaming ReadStream RPCs.
@@ -341,7 +349,12 @@ class DocReaderServicer(docreader_pb2_grpc.DocReaderServicer):
             file_type,
             len(request.file_content),
         )
-        result = self.parser.parse_file(
+        parse_file = self.parser.parse_file
+        if streaming:
+            parse_stream = getattr(self.parser, "parse_file_stream", None)
+            if callable(parse_stream):
+                parse_file = parse_stream
+        result = parse_file(
             request.file_name,
             file_type,
             request.file_content,
@@ -395,68 +408,79 @@ class DocReaderServicer(docreader_pb2_grpc.DocReaderServicer):
                 return ReadResponse(error=str(e))
 
     def ReadStream(self, request: ReadRequest, context):
-        """Streaming read: yields one meta frame, then one frame per image.
-
-        Each frame is a small, independent gRPC message, so documents with many
-        page images (large scanned PDFs) are returned without hitting the unary
-        message-size cap, and neither side has to hold the whole payload at once.
-        """
+        """Yield the protected wire header, then materialized or lazy images."""
         request_id = request.request_id or str(uuid.uuid4())
-
         with request_id_context(request_id):
-            _c = to_valid_utf8_text
+            parsed_stream = None
             try:
-                result, source_desc = self._parse_request(request)
-            except Exception as e:
-                logger.error("Error reading document: %s", e)
-                logger.info("Traceback: %s", traceback.format_exc())
-                yield ReadStreamResponse(meta=ReadStreamMeta(error=str(e)))
-                return
+                try:
+                    result, source_desc = self._parse_request(request, streaming=True)
+                    if isinstance(result, ParsedDocumentStream):
+                        parsed_stream = result
+                        result = parsed_stream.document
+                    else:
+                        parsed_stream = ParsedDocumentStream(
+                            document=result,
+                            image_count=len(result.images or {}) if result else 0,
+                        )
+                except Exception as e:
+                    logger.error("Error reading document: %s", e)
+                    logger.info("Traceback: %s", traceback.format_exc())
+                    yield ReadStreamResponse(meta=ReadStreamMeta(error=str(e)))
+                    return
 
-            if not result or not result.content:
-                error_msg, metadata = _empty_parse_failure(result, source_desc)
-                logger.error(error_msg)
+                # Lazy PDF streams retain their own source file, not request bytes.
+                del request
+                if not result or not result.content:
+                    error_msg, metadata = _empty_parse_failure(result, source_desc)
+                    logger.error(error_msg)
+                    yield ReadStreamResponse(
+                        meta=ReadStreamMeta(error=error_msg, metadata=metadata)
+                    )
+                    return
+
+                try:
+                    wire_content, chunking_policy, parsed_chunks, parsed_segments = (
+                        _prepare_wire_segments(result)
+                    )
+                except Exception as e:
+                    logger.error("Invalid parser-defined chunks: %s", e)
+                    logger.info("Traceback: %s", traceback.format_exc())
+                    yield ReadStreamResponse(meta=ReadStreamMeta(error=str(e)))
+                    return
+
+                _c = to_valid_utf8_text
                 yield ReadStreamResponse(
-                    meta=ReadStreamMeta(error=error_msg, metadata=metadata)
+                    meta=ReadStreamMeta(
+                        markdown_content=wire_content,
+                        image_dir_path="",
+                        metadata={k: _c(str(v)) for k, v in result.metadata.items()}
+                        if result.metadata else {},
+                        image_count=parsed_stream.image_count,
+                        chunking_policy=chunking_policy,
+                        parsed_chunks=parsed_chunks,
+                        parsed_segments=parsed_segments,
+                        source_blocks=source_blocks_to_proto(result),
+                    )
                 )
-                return
 
-            images = result.images or {}
-            image_count = len(images)
-            try:
-                wire_content, chunking_policy, parsed_chunks, parsed_segments = (
-                    _prepare_wire_segments(result)
+                sent = 0
+                for ref in _iter_image_refs(result.images or {}):
+                    yield ReadStreamResponse(image=ref)
+                    sent += 1
+                for image in parsed_stream.images:
+                    yield ReadStreamResponse(
+                        image=_image_ref_from_streamed_data(
+                            image.ref_path, image.image_data,
+                        )
+                    )
+                    sent += 1
+                logger.info(
+                    "ReadStream response: content_len=%d, images=%d", len(result.content), sent,
                 )
-            except Exception as e:
-                logger.error("Invalid parser-defined chunks: %s", e)
-                logger.info("Traceback: %s", traceback.format_exc())
-                yield ReadStreamResponse(meta=ReadStreamMeta(error=str(e)))
-                return
-            yield ReadStreamResponse(
-                meta=ReadStreamMeta(
-                    markdown_content=wire_content,
-                    image_dir_path="",
-                    metadata={k: _c(str(v)) for k, v in result.metadata.items()}
-                    if result.metadata
-                    else {},
-                    image_count=image_count,
-                    chunking_policy=chunking_policy,
-                    parsed_chunks=parsed_chunks,
-                    parsed_segments=parsed_segments,
-                    source_blocks=source_blocks_to_proto(result),
-                )
-            )
-
-            sent = 0
-            for ref in _iter_image_refs(images):
-                yield ReadStreamResponse(image=ref)
-                sent += 1
-
-            logger.info(
-                "ReadStream response: content_len=%d, images=%d",
-                len(result.content),
-                sent,
-            )
+            finally:
+                if parsed_stream is not None:
+                    parsed_stream.close()
 
     def ListEngines(self, request, context):
         overrides = dict(getattr(request, "config_overrides", None) or {})
