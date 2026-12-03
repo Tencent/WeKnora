@@ -5,6 +5,7 @@ import * as vue from 'vue'
 import { parse, compileScript } from '@vue/compiler-sfc'
 import { fixture, flush } from '../../test-utils/vueFixture.ts'
 import { evaluationABReport } from '../../utils/evaluationReport.ts'
+import { comparisonRows } from '../../utils/evaluationComparison.ts'
 
 function deferred<T>() {
   let resolve!: (value: T) => void
@@ -34,7 +35,7 @@ function mount(t: TestContext, api: Record<string, unknown> = {}, loadKB: () => 
       } },
     },
     '@/stores/auth': { useAuthStore: () => auth },
-    '@/api/evaluation': { comparisonRows: () => null, evaluationAPI: {
+    '@/api/evaluation': { comparisonRows, evaluationAPI: {
       datasets: async () => ({ data: [] }), list: async () => ({ data: [] }),
       detail: async (id: string) => ({ data: { id }, items: [] }),
       start: async () => ({ data: { id: 'started' } }), control: async () => ({}),
@@ -247,6 +248,98 @@ function reportPage(id: string) {
     outcome: { search: [], answer: 'actual retained answer' },
   })) }
 }
+
+test('evaluation history navigation retains cross-page A/B snapshots without starting tasks', async t => {
+  const cursors: string[] = []
+  const { vm, downloads } = mount(t, {
+    list: async (before: string) => {
+      cursors.push(before)
+      return before ? { data: [reportRun('older')], next_cursor: '' }
+        : { data: [reportRun('newer')], next_cursor: 'cursor' }
+    },
+    detail: async (id: string) => reportPage(id),
+    start: async () => { throw new Error('history cannot start a task') },
+  })
+  await flush()
+  vm.baseline='newer'
+  await vm.nextHistory()
+  assert.equal(vm.runs[0].id,'older')
+  assert.equal(vm.historyBefore,'cursor')
+  vm.candidate='older'
+  assert.ok(vm.comparison?.length)
+  await vm.exportReport()
+  assert.deepEqual(downloads,['knowhub-ab-newer-older.json'])
+  await vm.previousHistory()
+  assert.equal(vm.historyBefore,'')
+  assert.equal(vm.runs[0].id,'newer')
+  assert.equal(vm.completed.some((run:any)=>run.id==='older'),true)
+  assert.deepEqual(cursors,['','cursor',''])
+})
+
+test('evaluation delayed history page cannot return after a workspace switch', async t => {
+  const old=deferred<any>()
+  const { vm, auth }=mount(t, { list: async (before:string)=>before ? old.promise
+    : {data:[reportRun('current')],next_cursor:'cursor'} })
+  await flush()
+  const paging=vm.nextHistory()
+  auth.effectiveTenantId=2
+  await flush()
+  old.resolve({data:[reportRun('private-old')],next_cursor:'old-next'})
+  await paging
+  assert.equal(vm.historyBefore,'')
+  assert.equal(vm.historyStack.length,0)
+  assert.equal(vm.historyNext,'cursor')
+  assert.equal(vm.runs[0].id,'current')
+  assert.equal(vm.baselineRun,undefined)
+  assert.equal(vm.candidateRun,undefined)
+})
+
+test('evaluation rejected history navigation retains the last usable page', async t => {
+  const { vm }=mount(t,{list:async (before:string)=>{
+    if(before)throw new Error('anchor no longer available')
+    return {data:[reportRun('retained')],next_cursor:'cursor'}
+  }})
+  await flush()
+  await vm.nextHistory()
+  assert.equal(vm.runs[0].id,'retained')
+  assert.equal(vm.historyBefore,'')
+  assert.equal(vm.historyStack.length,0)
+  assert.equal(vm.historyLoading,false)
+  assert.match(vm.error,/anchor/)
+})
+
+test('evaluation permission loss clears retained cross-page A/B snapshots', async t => {
+  const { vm, auth, downloads }=mount(t)
+  await flush()
+  vm.runs=[reportRun('private-base'),reportRun('private-candidate')]
+  vm.baseline='private-base';vm.candidate='private-candidate'
+  assert.equal(vm.baselineRun.id,'private-base')
+  assert.equal(vm.candidateRun.id,'private-candidate')
+  vm.runs=[]
+  assert.ok(vm.comparison?.length)
+  auth.currentTenantRole='viewer'
+  await flush()
+  await vm.exportReport()
+  assert.equal(vm.baselineRun,undefined)
+  assert.equal(vm.candidateRun,undefined)
+  assert.equal(vm.completed.length,0)
+  assert.deepEqual(downloads,[])
+})
+
+test('evaluation confirmed new task returns history to its newest page', async t => {
+  const { vm }=mount(t,{
+    list:async (before:string)=>({data:[reportRun(before?'older':'newer')],next_cursor:before?'':'cursor'}),
+    detail:async(id:string)=>reportPage(id),
+  })
+  await flush()
+  await vm.nextHistory()
+  vm.config.dataset_id='jsonl:fixed:version'
+  await vm.start()
+  assert.equal(vm.historyBefore,'')
+  assert.equal(vm.historyStack.length,0)
+  assert.equal(vm.runs[0].id,'newer')
+  assert.equal(vm.selected.id,'started')
+})
 
 test('evaluation A/B report downloads actual retained results without starting a run', async t => {
   let starts = 0

@@ -497,6 +497,13 @@ func (s *Store) Get(ctx context.Context, tenant uint64, id string) (*Run, error)
 
 // List returns bounded history and marks expired owners for review.
 func (s *Store) List(ctx context.Context, tenant uint64, limit int) ([]Run, error) {
+	rows, _, err := s.ListPage(ctx, tenant, limit, "")
+	return rows, err
+}
+
+// ListPage uses a tenant-owned immutable anchor; new runs cannot shift older
+// pages. It retains the same expired-lease recovery as List, without replay.
+func (s *Store) ListPage(ctx context.Context, tenant uint64, limit int, before string) ([]Run, string, error) {
 	if limit < 1 || limit > 100 {
 		limit = 50
 	}
@@ -505,13 +512,30 @@ func (s *Store) List(ctx context.Context, tenant uint64, limit int) ([]Run, erro
 		if err := recoverExpired(tx, now); err != nil {
 			return err
 		}
-		return tx.Where("tenant_id=?", tenant).
+		query := tx.Where("tenant_id=?", tenant)
+		if before != "" {
+			var anchor Run
+			if err := scoped(tx, tenant, before).First(&anchor).Error; err != nil {
+				return err
+			}
+			query = query.Where("(created_at < ? OR (created_at = ? AND id < ?))",
+				anchor.CreatedAt, anchor.CreatedAt, anchor.ID)
+		}
+		return query.
 			Order("created_at DESC,id DESC").
-			Limit(limit).
+			Limit(limit + 1).
 			Find(&rows).
 			Error
 	})
-	return rows, err
+	if err != nil {
+		return nil, "", err
+	}
+	next := ""
+	if len(rows) > limit {
+		rows = rows[:limit]
+		next = rows[len(rows)-1].ID
+	}
+	return rows, next, nil
 }
 
 // Items returns all retained receipts for a tenant-scoped run.

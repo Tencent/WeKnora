@@ -10,6 +10,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/evaluation/runs"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -73,6 +74,26 @@ func (e *EvaluationHandler) StartEvaluationRun(c *gin.Context) {
 func (e *EvaluationHandler) ListEvaluationRuns(c *gin.Context) {
 	center := e.evaluationCenter(c)
 	if center == nil {
+		return
+	}
+	before := c.Query("before")
+	if before != "" {
+		if _, err := uuid.Parse(before); err != nil || len(before) != 36 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid history cursor"})
+			return
+		}
+	}
+	if history, ok := center.(interfaces.EvaluationRunHistory); ok {
+		rows, next, err := history.ListEvaluationRunsPage(c.Request.Context(), before)
+		if err != nil {
+			evaluationRunError(c, err)
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"success": true, "data": rows, "limit": 100, "next_cursor": next})
+		return
+	}
+	if before != "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "History pagination unavailable"})
 		return
 	}
 	rows, err := center.ListEvaluationRuns(c.Request.Context())

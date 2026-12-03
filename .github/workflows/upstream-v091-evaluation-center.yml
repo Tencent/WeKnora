@@ -56,7 +56,20 @@ jobs:
       - name: Install native test prerequisites
         run: sudo apt-get update && sudo apt-get install -y build-essential libsqlite3-dev
       - name: Actual migrations, independent connections, restart fences and retained late receipts
-        run: go test -race -p 2 -count=3 -timeout=5m ./internal/evaluation/runs
+        run: |
+          set -euo pipefail
+          mkdir -p evaluation-history-evidence
+          go test -json -race -p 2 -count=3 -timeout=5m ./internal/evaluation/runs \
+            > evaluation-history-evidence/runs.jsonl 2> evaluation-history-evidence/runs.stderr
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(x) for x in Path('evaluation-history-evidence/runs.jsonl').read_text().splitlines()]
+          assert not any(e.get('Action') in {'fail','build-fail'} for e in events)
+          for name in ['TestEvaluationHistoryKeysetPagination/sqlite','TestEvaluationHistoryKeysetPagination/postgres']:
+              assert sum(e.get('Action')=='pass' and e.get('Test')==name for e in events)==3,name
+          PY
+          git rev-parse HEAD > evaluation-history-evidence/source.txt
       - name: Required search and unchanged interactive keyword fallback
         run: go test -race -p 2 -count=3 -timeout=5m ./internal/application/service/chat_pipeline -run 'TestRequiredSearch|TestSearchEmbeddingFailure'
       - name: Reproduce hidden Hybrid degradation on the previous rerank candidate
@@ -136,11 +149,23 @@ jobs:
           set -euo pipefail
           go test -json -race -p 2 -count=3 -timeout=8m \
             ./internal/application/service ./internal/handler ./internal/router \
-            -run '^(TestEvaluationCenter|TestEvaluationRerank|TestEvaluationRunHTTP|TestTenantInfrastructureRoutesDeclareSpecificCapabilities)' \
+            -run '^(TestEvaluationCenter|TestEvaluationRerank|TestEvaluationRunHTTP|TestEvaluationHistoryHTTP|TestTenantInfrastructureRoutesDeclareSpecificCapabilities)' \
             > evaluation-rerank-evidence/candidate.jsonl 2> evaluation-rerank-evidence/candidate.stderr
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(x) for x in Path('evaluation-rerank-evidence/candidate.jsonl').read_text().splitlines()]
+          for name in ['TestEvaluationHistoryHTTP','TestEvaluationHistoryHTTPLegacyCompatibility']:
+              assert sum(e.get('Action')=='pass' and e.get('Test')==name for e in events)==3,name
+          PY
           git rev-parse HEAD > evaluation-rerank-evidence/source.txt
       - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: evaluation-rerank-evidence-${{ github.sha }}
           path: evaluation-rerank-evidence/
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: evaluation-history-evidence-${{ github.sha }}
+          path: evaluation-history-evidence/

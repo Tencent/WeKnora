@@ -306,19 +306,27 @@ func (e *EvaluationService) completeEvaluationStep(
 func (e *EvaluationService) ListEvaluationRuns(
 	ctx context.Context,
 ) ([]interfaces.EvaluationRunView, error) {
+	rows, _, err := e.ListEvaluationRunsPage(ctx, "")
+	return rows, err
+}
+
+// ListEvaluationRunsPage returns a bounded page scoped to the current workspace.
+func (e *EvaluationService) ListEvaluationRunsPage(
+	ctx context.Context, before string,
+) ([]interfaces.EvaluationRunView, string, error) {
 	tenant, err := evaluationDatasetTenant(ctx)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	rows, err := e.runStore.List(ctx, tenant, 100)
+	rows, next, err := e.runStore.ListPage(ctx, tenant, 100, before)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	out := make([]interfaces.EvaluationRunView, 0, len(rows))
 	for i := range rows {
 		out = append(out, *evaluationRunView(&rows[i]))
 	}
-	return out, nil
+	return out, next, nil
 }
 
 // GetEvaluationRun returns a run snapshot and a bounded page of actual observations.

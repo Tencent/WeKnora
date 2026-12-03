@@ -39,6 +39,11 @@
             <t-button v-if="canResume(run)" size="small" variant="text" @click="control(run.id,'resume')">恢复 / 安全重试</t-button>
             <t-button v-if="['queued','running','paused'].includes(run.state)" size="small" variant="text" @click="control(run.id,'cancel')">取消</t-button></td>
         </tr></tbody></table>
+      <div class="pager">
+        <t-button variant="outline" :disabled="!historyStack.length || historyLoading || busy" @click="previousHistory">较新任务</t-button>
+        <span>历史第 {{ historyStack.length+1 }} 页 · 本页 {{ runs.length }} 项</span>
+        <t-button variant="outline" :disabled="!historyNext || historyLoading || busy" @click="nextHistory">更早任务</t-button>
+      </div>
       <p v-if="!runs.length">尚无任务。构建、单元测试和生成题目不会计为真实业务评测完成。</p>
     </section>
     <section v-if="selected"><h2>逐题诊断 · {{ selected.id.slice(0,8) }}</h2>
@@ -74,11 +79,20 @@ const allowed=computed(()=>auth.isSystemAdmin || ['owner','admin'].includes(auth
 const datasets=ref<DatasetVersion[]>([]), runs=ref<EvaluationRun[]>([]), knowledgeBases=ref<{id:string;name:string}[]>([])
 const selected=ref<EvaluationRun>(), items=ref<EvaluationItem[]>([]), offset=ref(0)
 const busy=ref(false), error=ref(''), pendingKey=ref(''), pendingFingerprint=ref('')
+const baselineRun=ref<EvaluationRun>(), candidateRun=ref<EvaluationRun>()
+const historyBefore=ref(''), historyNext=ref(''), historyStack=ref<string[]>([]), historyLoading=ref(false)
 const baseline=ref(''), candidate=ref(''), importName=ref(''), questions=ref(''), corpus=ref('')
 const modes=['bm25','vector','hybrid','rerank','rag'] as const
 const config=reactive<EvaluationConfig>({dataset_id:'',mode:'hybrid',knowledge_base_id:'',max_questions:20,max_output_tokens:256,top_k:5})
-const completed=computed(()=>runs.value.filter(r=>r.state==='succeeded'))
-const comparison=computed(()=>baseline.value===candidate.value?null:comparisonRows(runs.value.find(r=>r.id===baseline.value),runs.value.find(r=>r.id===candidate.value)))
+const completed=computed(()=>Array.from(new Map([
+  ...runs.value, ...[baselineRun.value,candidateRun.value].filter((r):r is EvaluationRun=>!!r),
+].filter(r=>r.state==='succeeded').map(r=>[r.id,r] as const)).values()))
+const comparisonRun=(id:string)=>runs.value.find(r=>r.id===id) || [baselineRun.value,candidateRun.value].find(r=>r?.id===id)
+watch([baseline,candidate,runs],()=>{
+  baselineRun.value=comparisonRun(baseline.value)
+  candidateRun.value=comparisonRun(candidate.value)
+},{flush:'sync'})
+const comparison=computed(()=>baseline.value===candidate.value?null:comparisonRows(comparisonRun(baseline.value),comparisonRun(candidate.value)))
 const key=(d:DatasetVersion)=>'jsonl:'+d.dataset_id+':'+d.version
 const canResume=(r:EvaluationRun)=>r.control==='pause' || ['queued','failed','needs_review'].includes(r.state)
 function fail(e:unknown){error.value=(e as {message?:string})?.message || '操作失败，请查看任务状态后重试。'}
@@ -95,16 +109,27 @@ function beginWrite():WriteTicket|undefined {
 }
 const currentWrite=(ticket:WriteTicket)=>current(ticket.scope) && ticket.version===writeVersion
 function finishWrite(ticket:WriteTicket){if(currentWrite(ticket))busy.value=false}
-async function refresh(){
+async function refresh(){await loadHistory(historyBefore.value,[...historyStack.value])}
+async function nextHistory(){
+  if(historyLoading.value || busy.value || !historyNext.value)return
+  await loadHistory(historyNext.value,[...historyStack.value,historyBefore.value])
+}
+async function previousHistory(){
+  if(historyLoading.value || busy.value || !historyStack.value.length)return
+  const stack=[...historyStack.value], before=stack.pop()!
+  await loadHistory(before,stack)
+}
+async function loadHistory(before:string,stack:string[]){
   const scope=scopeEpoch, version=++listVersion
   if(!current(scope))return
-  pendingReads++
+  pendingReads++;historyLoading.value=true
   try{
-    const [d,r]=await Promise.all([evaluationAPI.datasets(),evaluationAPI.list()])
+    const [d,r]=await Promise.all([evaluationAPI.datasets(),evaluationAPI.list(before)])
     if(!current(scope) || version!==listVersion)return
     datasets.value=d.data||[];runs.value=r.data||[]
+    historyBefore.value=before;historyStack.value=stack;historyNext.value=r.next_cursor||''
     if(selected.value)await select(selected.value.id,offset.value)
-  }catch(e){if(current(scope) && version===listVersion)fail(e)}finally{pendingReads--}
+  }catch(e){if(current(scope) && version===listVersion)fail(e)}finally{pendingReads--;if(current(scope) && version===listVersion)historyLoading.value=false}
 }
 async function loadKnowledgeBases(){
   const scope=scopeEpoch, version=++modelVersion
@@ -131,7 +156,7 @@ async function start(){
     if(!pendingKey.value || pendingFingerprint.value!==fingerprint){pendingKey.value=crypto.randomUUID();pendingFingerprint.value=fingerprint}
     const r=await evaluationAPI.start({...config},pendingKey.value)
     if(!currentWrite(ticket))return
-    pendingKey.value='';await refresh()
+    pendingKey.value='';await loadHistory('',[])
     if(currentWrite(ticket))await select(r.data.id)
   }catch(e){if(currentWrite(ticket))fail(e)}finally{finishWrite(ticket)}
 }
@@ -175,7 +200,7 @@ async function exportDataset(){
   }catch(e){if(currentWrite(ticket))fail(e)}finally{finishWrite(ticket)}
 }
 async function exportReport(){
-  const a=runs.value.find(r=>r.id===baseline.value), b=runs.value.find(r=>r.id===candidate.value)
+  const a=comparisonRun(baseline.value), b=comparisonRun(candidate.value)
   if(!a || !b)return
   const ticket=beginWrite();if(!ticket)return
   try{
@@ -193,7 +218,9 @@ watch(()=>[auth.effectiveTenantId,allowed.value],()=>{
   // can write an old workspace's material or clear a newer mutation's lock.
   scopeEpoch++
   datasets.value=[];runs.value=[];selected.value=undefined;items.value=[];knowledgeBases.value=[]
-  baseline.value='';candidate.value='';config.dataset_id='';config.knowledge_base_id=''
+  baseline.value='';candidate.value='';baselineRun.value=undefined;candidateRun.value=undefined
+  historyBefore.value='';historyNext.value='';historyStack.value=[];historyLoading.value=false
+  config.dataset_id='';config.knowledge_base_id=''
   pendingKey.value='';pendingFingerprint.value='';questions.value='';corpus.value='';importName.value=''
   offset.value=0;busy.value=false;error.value=''
   if(allowed.value){void refresh();void loadKnowledgeBases()}

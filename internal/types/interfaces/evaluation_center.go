@@ -54,3 +54,8 @@ type EvaluationCenter interface {
 	GetEvaluationRun(context.Context, string, int) (*EvaluationRunView, []EvaluationItemView, error)
 	ControlEvaluationRun(context.Context, string, string, string) (*EvaluationRunView, error)
 }
+
+// EvaluationRunHistory adds cursor navigation without breaking legacy centers.
+type EvaluationRunHistory interface {
+	ListEvaluationRunsPage(context.Context, string) ([]EvaluationRunView, string, error)
+}
