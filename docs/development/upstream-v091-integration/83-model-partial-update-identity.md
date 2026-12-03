@@ -31,3 +31,13 @@ link dependency requires Linux CI; no fake service implementation or stub native
 library is introduced. Local handler source build PASS; cloud results remain pending at this
 checkpoint. Live administrator UI, business model use, cost impact, test deployment
 and production remain NOT_RUN. No paid model call or test-server operation.
+
+The first cloud attempt at 12c4fe098 failed test compilation: the upstream fixture
+omitted the local handler constructor's ModelPolicyService argument. The fixture
+now uses the same explicit nil policy argument as existing handler unit tests;
+production constructor/policy behavior is unchanged. This FAIL is retained and
+does not count as any of the five required baseline behavior assertions.
+
+Local `go vet ./internal/handler`, including actual test type checking, now PASS.
+See `evidence/model-partial-identity-local.json`; final-head Linux behavior and
+PostgreSQL policy CI remain required.
