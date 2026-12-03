@@ -134,3 +134,11 @@ Inventory 128 REVIEWED / 0 STALE; original queue **728 remaining**.
 Independent question model remains ADAPT; #412/#413 are separate candidates.
 Deployment and real business acceptance remain NOT_RUN.
 See [complete evidence and dependencies](90-model-config-source-review.md).
+
+## Accepted evaluation/settings checkpoint
+
+Frozen functional source 6395d5d8: #412 and #413 MERGED, final-head CI PASS.
+All three native/Worker/frontend materials downloaded and verified; this is not
+a complete DocReader/MCP container release. Test deployment, real business A/B,
+cost comparison and production remain NOT_RUN. Inventory 128 REVIEWED /0 STALE,
+original queue 728 remaining. See [accepted evidence and remaining work](91-evaluation-settings-accepted-checkpoint.md).

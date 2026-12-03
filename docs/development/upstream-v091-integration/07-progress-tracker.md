@@ -1,5 +1,13 @@
 # 专项进度与交付台账
 
+## Accepted evaluation/settings checkpoint
+
+Frozen functional source 6395d5d8: #412 and #413 MERGED, final-head CI PASS.
+All three native/Worker/frontend materials downloaded and verified; this is not
+a complete DocReader/MCP container release. Test deployment, real business A/B,
+cost comparison and production remain NOT_RUN. Inventory 128 REVIEWED /0 STALE,
+original queue 728 remaining. See [accepted evidence and remaining work](91-evaluation-settings-accepted-checkpoint.md).
+
 ## Citation and model-configuration source checkpoint
 
 Functional pin 68db00df / #411: source MERGED, final-head CI PASS
