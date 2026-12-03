@@ -32,6 +32,7 @@ func (h *SystemHandler) ListDocumentProgress(c *gin.Context) {
 	h.listDocumentProgress(c, "")
 }
 
+// ListKnowledgeBaseDocumentProgress lists progress within the authorized knowledge base.
 func (h *SystemHandler) ListKnowledgeBaseDocumentProgress(c *gin.Context) {
 	if kbID, ok := wikiDocumentProgressScope(c); ok {
 		h.listDocumentProgress(c, kbID)
@@ -83,6 +84,7 @@ func (h *SystemHandler) GetDocumentProgress(c *gin.Context) {
 	h.getDocumentProgress(c, "")
 }
 
+// GetKnowledgeBaseDocumentProgress reads one document within the authorized knowledge base.
 func (h *SystemHandler) GetKnowledgeBaseDocumentProgress(c *gin.Context) {
 	if kbID, ok := wikiDocumentProgressScope(c); ok {
 		h.getDocumentProgress(c, kbID)
@@ -135,6 +137,7 @@ func (h *SystemHandler) StartDocumentWiki(c *gin.Context) {
 	h.startDocumentWiki(c, "")
 }
 
+// StartKnowledgeBaseDocumentWiki schedules bounded Wiki work within the authorized knowledge base.
 func (h *SystemHandler) StartKnowledgeBaseDocumentWiki(c *gin.Context) {
 	if kbID, ok := wikiDocumentProgressScope(c); ok {
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 2048)
