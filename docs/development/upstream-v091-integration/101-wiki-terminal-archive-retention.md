@@ -26,10 +26,10 @@ and existing real PostgreSQL/ParadeDB selected-document/queue/progress contracts
 
 | Stage | Status |
 | --- | --- |
-| Candidate source | IMPLEMENTED; pending applicable CI and merge |
+| Candidate source | MERGED #424; main04e75eb4; final-head CI14 SUCCESS/3 SKIP |
 | First local test compilation | FAIL: test used an incorrect interface name; corrected; not product evidence |
 | Local unchanged-baseline native behavior | BLOCKED by existing Windows `-lrstrtmgr` link dependency; build FAIL retained, no behavior result claimed |
-| Cloud same-test before/after, race, PostgreSQL | NOT_RUN at authoring |
+| Cloud same-test before/after, race, PostgreSQL | PASS: same baseline3 assertion FAIL/3controls PASS; candidate7 groups x3race=21PASS0skip; required isolated PostgreSQL/ParadeDB PASS |
 | Test deployment / business retry / production | NOT_RUN |
 
 This does not implement administrator terminal-retry controls, pause/cancel,
@@ -38,3 +38,6 @@ atomic transaction, solve a later DeleteByIDs failure, or prove all repeated
 terminal settlement is idempotent. Existing claim ownership, generation/source
 proofs, retained model results and unknown-outcome protections remain unchanged.
 No production data, history, queue clearing, server or provider operation occurs.
+
+
+Accepted source, material, retained first App CI failure /unchanged30 local race passes /full retry PASS and unconfirmed root cause are recorded in [102](102-wiki-archive-accepted-checkpoint.md).
