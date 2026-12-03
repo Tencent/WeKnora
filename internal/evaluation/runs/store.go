@@ -419,7 +419,7 @@ func (s *Store) Finish(ctx context.Context, tenant uint64, id, owner string, suc
 			state = "needs_review"
 			code = "invocation_outcome_unconfirmed"
 		}
-		if success && unknown == 0 && int(done) == r.Total && indexed == 1 {
+		if success && r.Control != "cancel" && unknown == 0 && int(done) == r.Total && indexed == 1 {
 			state = "succeeded"
 			code = ""
 		}
