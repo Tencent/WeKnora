@@ -790,3 +790,96 @@ test('clicking Clear triggers a single entry search without a duplicate debounce
   await s.tick(350)
   assert.equal(s.entryCalls.length, callsAfterClear, 'Clear must not trigger a second debounced fetch')
 })
+
+test('KB switch isolates same-type batch loading per KB and restores in-flight lock on A -> B -> A', async (t) => {
+  const s = await setup(t, 'kb-a')
+  s.vm.selectedRowKeys = [1, 2]
+  const deleteA = s.vm.handleBatchDelete()
+  assert.equal(s.batchDeleteRequests.length, 1)
+  assert.equal(s.vm.batchDeleteLoading, true)
+  assert.equal(s.vm.batchActionLoading, true)
+
+  // Switching to FAQ KB B resets batchDeleteLoading immediately so KB B can run the same batch operation.
+  await s.switchKb('kb-b')
+  s.kbInfoRequests[1].d.resolve({ data: { id: 'kb-b', type: 'faq' } })
+  await flush()
+  assert.equal(s.vm.batchDeleteLoading, false)
+  assert.equal(s.vm.batchActionLoading, false)
+
+  // Start the SAME operation (handleBatchDelete) on KB B while KB A's delete is still in flight.
+  s.vm.selectedRowKeys = [10]
+  const deleteB = s.vm.handleBatchDelete()
+  assert.equal(s.batchDeleteRequests.length, 2)
+  assert.equal(s.vm.batchDeleteLoading, true)
+
+  // Settling KB A's delete while viewing KB B must NOT clear KB B's batchDeleteLoading.
+  s.batchDeleteRequests[0].d.resolve({ success: true })
+  await deleteA
+  await flush()
+  assert.equal(s.vm.batchDeleteLoading, true)
+  assert.equal(s.vm.batchActionLoading, true)
+
+  s.batchDeleteRequests[1].d.resolve({ success: true })
+  await deleteB
+  await flush()
+  assert.equal(s.vm.batchDeleteLoading, false)
+
+  // Switch back to KB A, start batch tag, bounce A -> B -> A while in flight: KB A's lock must stay active.
+  await s.switchKb('kb-a')
+  s.kbInfoRequests[2].d.resolve({ data: { id: 'kb-a', type: 'faq' } })
+  await flush()
+  s.vm.selectedRowKeys = [3]
+  const tagA = s.vm.handleBatchTag()
+  assert.equal(s.tagUpdateRequests.length, 1)
+  assert.equal(s.vm.batchTagLoading, true)
+
+  await s.switchKb('kb-b')
+  assert.equal(s.vm.batchTagLoading, false)
+  await s.switchKb('kb-a')
+  assert.equal(s.vm.batchTagLoading, true, 'returning to kb-a while its batch tag is in flight must restore its lock')
+  assert.equal(s.vm.batchActionLoading, true)
+
+  // Attempted duplicate batch tag on kb-a must be rejected while the first request is in flight.
+  s.vm.selectedRowKeys = [3]
+  await s.vm.handleBatchTag()
+  assert.equal(s.tagUpdateRequests.length, 1)
+
+  s.kbInfoRequests[4].d.resolve({ data: { id: 'kb-a', type: 'faq' } })
+  await flush()
+  s.tagUpdateRequests[0].d.resolve({ success: true })
+  await flush()
+  // refreshAfterPostSwitchMutation(targetKbId, true) triggers loadTags(true); settle it so tagA finishes.
+  s.tagRequests.at(-1)!.d.resolve({ data: { data: [], total: 0 } })
+  await tagA
+  await flush()
+  assert.equal(s.vm.batchTagLoading, false)
+  assert.equal(s.vm.batchActionLoading, false)
+})
+
+test('loadEntries captures targetKbId so a pre-flush KB switch before total check returns does not query the new KB', async (t) => {
+  const s = await setup(t, 'kb-a')
+  s.vm.overallFAQTotal = 0
+  s.setHoldEntries(true)
+
+  const callsBefore = s.entryCalls.length
+  const loading = s.vm.loadEntries()
+  // total check (page_size: 1) for kb-a is in flight.
+  assert.equal(s.entryRequests.length, 1)
+  assert.equal(s.entryRequests[0].kb, 'kb-a')
+  assert.equal(s.entryCalls.length, callsBefore + 1)
+
+  // Resolve total check and advance one microtask so the VM realm's await unwraps before
+  // Vue's pre-flush watcher updates loadRequestSeq, putting loadEntries into the pre-flush window.
+  s.entryRequests.shift()!.d.resolve({ data: { data: [], total: 5 } })
+  await Promise.resolve()
+  s.vm.$.props.kbId = 'kb-b'
+  await Promise.resolve()
+
+  // Neither kb-a nor kb-b may receive a second listFAQEntries call from the stale loadEntries.
+  assert.equal(s.entryCalls.length, callsBefore + 1)
+  await loading
+  await flush()
+  assert.equal(s.entryCalls.length, callsBefore + 1)
+  s.kbInfoRequests.at(-1)?.d.resolve({ data: { id: 'kb-b', type: 'document' } })
+  await flush()
+})

@@ -1088,6 +1088,15 @@ const selectedRowKeys = ref<number[]>([])
 const batchDeleteLoading = ref(false)
 const batchTagLoading = ref(false)
 const batchStatusAction = ref<'enable' | 'disable' | null>(null)
+const pendingBatchDeleteKbs = new Set<string>()
+const pendingBatchTagKbs = new Set<string>()
+const pendingBatchStatusByKb = new Map<string, 'enable' | 'disable'>()
+let isUnmounted = false
+const syncBatchLoadingForKb = (kbId: string) => {
+  batchDeleteLoading.value = Boolean(kbId && pendingBatchDeleteKbs.has(kbId))
+  batchTagLoading.value = Boolean(kbId && pendingBatchTagKbs.has(kbId))
+  batchStatusAction.value = (kbId ? pendingBatchStatusByKb.get(kbId) : undefined) ?? null
+}
 const selectedEntries = computed(() => {
   const selectedIds = new Set(selectedRowKeys.value)
   return entries.value.filter(entry => selectedIds.has(entry.id))
@@ -1639,6 +1648,7 @@ const editorRules: FormRules<FAQEntryPayload> = {
 
 const loadEntries = async (append = false, options: { preserveSelection?: boolean } = {}) => {
   if (!isActiveFaqKb()) return
+  const targetKbId = props.kbId
   const seq = ++loadRequestSeq
   if (append) {
     loadingMore.value = true
@@ -1659,23 +1669,23 @@ const loadEntries = async (append = false, options: { preserveSelection?: boolea
   try {
     // If overallFAQTotal is not initialized, fetch it first (without tag_id filter)
     if (overallFAQTotal.value === 0 && !append) {
-      const totalRes = await listFAQEntries(props.kbId, {
+      const totalRes = await listFAQEntries(targetKbId, {
         page: 1,
         page_size: 1,
       })
-      if (seq !== loadRequestSeq) return
+      if (seq !== loadRequestSeq || props.kbId !== targetKbId || !isActiveFaqKb()) return
       const totalData = (totalRes.data || {}) as { total: number }
       overallFAQTotal.value = totalData.total || 0
     }
 
-    const res = await listFAQEntries(props.kbId, {
+    const res = await listFAQEntries(targetKbId, {
       page: currentPage,
       page_size: pageSize,
       tag_ids: selectedTagIds.value.length > 0 ? selectedTagIds.value.join(',') : undefined,
       keyword: entrySearchKeyword.value ? entrySearchKeyword.value.trim() : undefined,
     })
-    // 过期响应直接丢弃：过滤条件可能已变，旧数据既不是当前页也不是当前过滤集
-    if (seq !== loadRequestSeq) return
+    // 过期响应直接丢弃：过滤条件或所属知识库可能已变，旧数据既不是当前页也不是当前过滤集
+    if (seq !== loadRequestSeq || props.kbId !== targetKbId || !isActiveFaqKb()) return
     const pageData = (res.data || {}) as {
       data: FAQEntry[]
       total: number
@@ -1702,12 +1712,12 @@ const loadEntries = async (append = false, options: { preserveSelection?: boolea
     await nextTick()
     arrangeCards()
   } catch (error: any) {
-    if (seq === loadRequestSeq) {
+    if (seq === loadRequestSeq && props.kbId === targetKbId && isActiveFaqKb()) {
       MessagePlugin.error(error?.message || t('common.operationFailed'))
     }
   } finally {
-    // 过期请求的 finally 不得触碰标志位、也不得触发自动填充，全部交给最新请求
-    if (seq !== loadRequestSeq) return
+    // 过期请求或已切库的 finally 不得触碰标志位、也不得触发自动填充，全部交给最新请求
+    if (seq !== loadRequestSeq || props.kbId !== targetKbId || !isActiveFaqKb()) return
     loading.value = false
     loadingMore.value = false
 
@@ -1716,7 +1726,7 @@ const loadEntries = async (append = false, options: { preserveSelection?: boolea
     cancelAutoFillTimer()
     autoFillTimer = window.setTimeout(() => {
       autoFillTimer = null
-      if (seq === loadRequestSeq) {
+      if (seq === loadRequestSeq && props.kbId === targetKbId && isActiveFaqKb()) {
         checkAndLoadMore()
       }
     }, 350)
@@ -1911,6 +1921,7 @@ const handleBatchDelete = async () => {
   if (!canManage.value || !selectedRowKeys.value.length || !targetKbId || batchActionLoading.value) return
   const opSwitchSeq = kbSwitchSeq
   const selectedIds = [...selectedRowKeys.value]
+  pendingBatchDeleteKbs.add(targetKbId)
   batchDeleteLoading.value = true
   try {
     await deleteFAQEntries(targetKbId, selectedIds)
@@ -1926,7 +1937,10 @@ const handleBatchDelete = async () => {
     if (!isCurrentMutationOp(opSwitchSeq, targetKbId)) return
     MessagePlugin.error(error?.message || t('common.operationFailed'))
   } finally {
-    batchDeleteLoading.value = false
+    pendingBatchDeleteKbs.delete(targetKbId)
+    if (!isUnmounted && props.kbId === targetKbId) {
+      batchDeleteLoading.value = false
+    }
   }
 }
 
@@ -1945,6 +1959,7 @@ const handleBatchTag = async () => {
   if (!canEdit.value || !selectedRowKeys.value.length || !targetKbId || batchActionLoading.value) return
   const opSwitchSeq = kbSwitchSeq
   const selectedIds = [...selectedRowKeys.value]
+  pendingBatchTagKbs.add(targetKbId)
   batchTagLoading.value = true
   try {
     const updates: Record<number, number | null> = {}
@@ -1968,7 +1983,10 @@ const handleBatchTag = async () => {
     if (!isCurrentMutationOp(opSwitchSeq, targetKbId)) return
     MessagePlugin.error(error?.message || t('common.operationFailed'))
   } finally {
-    batchTagLoading.value = false
+    pendingBatchTagKbs.delete(targetKbId)
+    if (!isUnmounted && props.kbId === targetKbId) {
+      batchTagLoading.value = false
+    }
   }
 }
 
@@ -1977,7 +1995,9 @@ const handleBatchStatusChange = async (isEnabled: boolean) => {
   if (!canEdit.value || !selectedRowKeys.value.length || !targetKbId || batchActionLoading.value) return
   const opSwitchSeq = kbSwitchSeq
   const selectedIds = [...selectedRowKeys.value]
-  batchStatusAction.value = isEnabled ? 'enable' : 'disable'
+  const nextAction = isEnabled ? 'enable' : 'disable'
+  pendingBatchStatusByKb.set(targetKbId, nextAction)
+  batchStatusAction.value = nextAction
   try {
     const by_id: Record<number, { is_enabled: boolean }> = {}
     selectedIds.forEach(id => {
@@ -1996,7 +2016,10 @@ const handleBatchStatusChange = async (isEnabled: boolean) => {
     if (!isCurrentMutationOp(opSwitchSeq, targetKbId)) return
     MessagePlugin.error(error?.message || t('common.operationFailed'))
   } finally {
-    batchStatusAction.value = null
+    pendingBatchStatusByKb.delete(targetKbId)
+    if (!isUnmounted && props.kbId === targetKbId) {
+      batchStatusAction.value = null
+    }
   }
 }
 
@@ -2761,6 +2784,7 @@ watch(
     selectedRowKeys.value = []
     batchTagDialogVisible.value = false
     batchTagValue.value = ''
+    syncBatchLoadingForKb(newKbId)
     tagFilterCleared.value = false
     uiStore.clearSelectedTagIds()
     overallFAQTotal.value = 0
@@ -3037,6 +3061,7 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  isUnmounted = true
   kbSwitchSeq++
   kbInfoRequestSeq++
   tagRequestSeq++
