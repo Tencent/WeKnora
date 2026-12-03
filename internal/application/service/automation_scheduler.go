@@ -251,40 +251,15 @@ func (s *AutomationService) expireLeases(ctx context.Context, now time.Time) err
 		return err
 	}
 	for _, run := range stale {
-		ok, err := s.finishRun(ctx, run, []string{types.AutomationRunRunning},
+		_, err := s.finishRun(ctx, run, []string{types.AutomationRunRunning},
 			types.AutomationRunNeedsAttention,
 			"the instance executing this run stopped; check the conversation for what it already did",
 			func(db *gorm.DB) *gorm.DB { return db.Where("lease_until < ?", now) })
 		if err != nil {
 			return err
 		}
-		if ok {
-			s.closeAbandonedMessage(ctx, run)
-		}
 	}
 	return nil
-}
-
-// closeAbandonedMessage completes the message of a run whose executor died,
-// so its conversation does not look generating forever.
-func (s *AutomationService) closeAbandonedMessage(ctx context.Context, run *types.AutomationRun) {
-	if run.SessionID == "" || run.AssistantMessageID == "" {
-		return
-	}
-	msg, err := s.messages.GetMessage(ctx, run.SessionID, run.AssistantMessageID)
-	if err != nil || msg == nil || msg.IsCompleted || msg.RunState == types.MessageRunStateAwaitingInput {
-		return
-	}
-	msg.IsCompleted, msg.UpdatedAt = true, s.now()
-	if msg.Content == "" {
-		msg.Content = "The run was interrupted."
-	}
-	if err := s.messages.UpdateMessage(ctx, msg); err != nil {
-		logger.Warnf(ctx, "Close message of abandoned automation run %s: %v", run.ID, err)
-	}
-	if s.streams != nil {
-		_ = s.streams.ClearLiveRun(ctx, run.SessionID, run.AssistantMessageID)
-	}
 }
 
 // reconcileAwaiting moves waiting runs on once their approval is answered,
@@ -433,28 +408,7 @@ func (s *AutomationService) finishRun(
 	ctx context.Context, run *types.AutomationRun, from []string, status, reason string,
 	narrow func(*gorm.DB) *gorm.DB,
 ) (bool, error) {
-	now := s.now()
-	query := s.db.WithContext(context.WithoutCancel(ctx)).Model(&types.AutomationRun{}).
-		Where("id = ? AND status IN ?", run.ID, from)
-	if narrow != nil {
-		query = narrow(query)
-	}
-	res := query.Updates(map[string]any{
-		"status": status, "error": reason, "finished_at": now, "updated_at": now, "lease_until": nil,
-	})
-	if res.Error != nil || res.RowsAffected == 0 {
-		return false, res.Error
-	}
-	run.Status, run.Error, run.FinishedAt = status, reason, &now
-	// Only the winning finalizer may stop work. A stale approval reaper must
-	// not cancel a run that another scheduler has already resumed.
-	var stopErr error
-	if status == types.AutomationRunFailed || status == types.AutomationRunCancelled ||
-		status == types.AutomationRunNeedsAttention {
-		stopErr = s.stopRunDelegation(context.WithoutCancel(ctx), run)
-	}
-	s.settle(ctx, run)
-	return true, stopErr
+	return s.finishRunWithUpdates(ctx, run, from, status, reason, narrow, nil)
 }
 
 // settle records a finished run on its automation, pauses it after too many

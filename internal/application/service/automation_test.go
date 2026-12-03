@@ -28,36 +28,19 @@ const automationTenant uint64 = 7
 
 type automationMessages struct {
 	interfaces.MessageService
-	mu   sync.Mutex
-	rows map[string]*types.Message
+	repo interfaces.MessageRepository
 }
 
-func (f *automationMessages) CreateMessage(_ context.Context, m *types.Message) (*types.Message, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	m.ID = uuid.NewString()
-	copied := *m
-	f.rows[m.ID] = &copied
-	return m, nil
+func (f *automationMessages) CreateMessage(ctx context.Context, m *types.Message) (*types.Message, error) {
+	return f.repo.CreateMessage(ctx, m)
 }
 
-func (f *automationMessages) GetMessage(_ context.Context, _, id string) (*types.Message, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	m, ok := f.rows[id]
-	if !ok {
-		return nil, errors.New("message not found")
-	}
-	copied := *m
-	return &copied, nil
+func (f *automationMessages) GetMessage(ctx context.Context, sessionID, id string) (*types.Message, error) {
+	return f.repo.GetMessage(ctx, sessionID, id)
 }
 
-func (f *automationMessages) UpdateMessage(_ context.Context, m *types.Message) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	copied := *m
-	f.rows[m.ID] = &copied
-	return nil
+func (f *automationMessages) UpdateMessage(ctx context.Context, m *types.Message) error {
+	return f.repo.UpdateMessage(ctx, m)
 }
 
 // automationCall is what one AgentQA call of a run saw.
@@ -138,11 +121,16 @@ func newAutomationFixture(t *testing.T) *automationFixture {
 	raw, err := db.DB()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = raw.Close() })
+	return newAutomationFixtureDB(t, db)
+}
+
+func newAutomationFixtureDB(t *testing.T, db *gorm.DB) *automationFixture {
+	t.Helper()
 	require.NoError(t, db.AutoMigrate(&types.Automation{}, &types.AutomationRun{}, &types.Notification{},
-		&types.Session{}, &types.AgentGrant{}, &types.AgentPrompt{}))
+		&types.Session{}, &types.AgentGrant{}, &types.AgentPrompt{}, &types.Message{}, &types.MessageArtifactRecord{}))
 	f := &automationFixture{
 		db:       db,
-		messages: &automationMessages{rows: map[string]*types.Message{}},
+		messages: &automationMessages{repo: repository.NewMessageRepository(db)},
 		users:    &collaborationUsers{active: true},
 		members:  &collaborationMembers{active: true},
 		agents: &automationAgents{agent: &types.CustomAgent{
