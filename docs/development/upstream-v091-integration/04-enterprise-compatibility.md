@@ -1,5 +1,11 @@
 # 企业兼容性验收约束
 
+## 2026-12-03: accepted required-search source e7f7933e
+
+#403 preserves interactive fallback and source grants; required-search context grants no access and performs no paid replay. Candidate #405 keeps OAuth, directory frontiers and checkpoints; candidate #406 keeps shared-builtin policy, embedding identity and separate secret handling. All live enterprise compatibility/deployment remains NOT_RUN.
+
+Current main f8a21ef5 is checked as documentation-only after functional pin e7f7933e. Matrix: 125 REVIEWED, 0 STALE, 1117 PENDING; original queue 122 reviewed / **731 remain**. Three new source reviews and three existing revalidations are distinct. See [82](82-accepted-search-and-source-checkpoint.md).
+
 ## 2026-12-03: accepted Rerank source 35035f1c
 
 #402 preserves interactive fallback, existing ACL/source/MCP contracts and conservative unknown-result settlement. Historical observations are retained without automatic paid replay. Isolated native tests do not establish live business permissions or corpus-discovery isolation; those remain NOT_RUN. No test-host or MySQL operation.
