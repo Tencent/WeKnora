@@ -8,6 +8,7 @@ on:
       - internal/application/service/knowledgebase*.go
       - frontend/src/utils/autoTagConfig*
       - frontend/src/views/knowledge/KnowledgeBaseEditorModal.vue
+      - frontend/src/views/knowledge/knowledgeSettingsLoad.test.mjs
       - frontend/src/views/knowledge/settings/KBAdvancedSettings*
       - .github/workflows/upstream-v091-auto-tag-confidence.yml
   workflow_dispatch:
@@ -92,6 +93,6 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
-      - run: npx tsx --test src/utils/autoTagConfig.test.ts src/views/knowledge/settings/KBAdvancedSettings.test.ts src/views/knowledge/KnowledgeBaseEditorModal.test.mjs
+      - run: npx tsx --test src/utils/autoTagConfig.test.ts src/views/knowledge/settings/KBAdvancedSettings.test.ts src/views/knowledge/KnowledgeBaseEditorModal.test.mjs src/views/knowledge/knowledgeSettingsLoad.test.mjs
       - run: npm run type-check
       - run: npm run build
