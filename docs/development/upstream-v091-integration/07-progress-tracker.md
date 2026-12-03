@@ -1,5 +1,14 @@
 # 专项进度与交付台账
 
+## Current candidate: evaluation cancellation settlement
+
+Baseline main `1c478cae` reproducibly reports succeeded after committed cancel
+in two last-response orderings. Candidate retains cancellation and original
+results without replay. Whole-store local race x3:12 root PASS,33 all PASS,
+15 explicit missing-PostgreSQL skip events. Cloud real PostgreSQL/ParadeDB and
+applicable CI required; test/business/production NOT_RUN. No extra audit count,
+model call or test-host load. [119](119-evaluation-cancel-settlement.md).
+
 ## Accepted432–436 and latest source-review snapshot
 
 Functional0179 includes432 retained evaluation pins,433 failed-refresh ownership,

@@ -1,0 +1,43 @@
+{
+  "baseline_sha": "1c478caee431b34319bba7444718a045dc8eda4d",
+  "baseline": {
+    "log_sha256": "dbcf003a036967101ab0d91df633fba2e180ab498d53a011ffa38184a404a5d4",
+    "root_pass": 0,
+    "all_test_pass": 1,
+    "failed_tests": [
+      "TestEvaluationRunsCancelWinsBeforeSettlement/sqlite/after_response",
+      "TestEvaluationRunsCancelWinsBeforeSettlement/sqlite/before_response",
+      "TestEvaluationRunsCancelWinsBeforeSettlement/sqlite",
+      "TestEvaluationRunsCancelWinsBeforeSettlement"
+    ],
+    "skipped_tests": [
+      "TestEvaluationRunsCancelWinsBeforeSettlement/postgres/after_response",
+      "TestEvaluationRunsCancelWinsBeforeSettlement/postgres/before_response"
+    ],
+    "skip_events": 2
+  },
+  "candidate": {
+    "log_sha256": "160e90413f08f21683feb258fedfcf6761c265d5143a3832cd015c86437333f8",
+    "root_pass": 12,
+    "all_test_pass": 33,
+    "failed_tests": [],
+    "skipped_tests": [
+      "TestEvaluationHistoryKeysetPagination/postgres",
+      "TestEvaluationRunsCancelWinsBeforeSettlement/postgres/after_response",
+      "TestEvaluationRunsCancelWinsBeforeSettlement/postgres/before_response",
+      "TestEvaluationRunsGlobalAdmissionAndControls/postgres",
+      "TestEvaluationRunsReceiptsAndRestart/postgres"
+    ],
+    "skip_events": 15
+  },
+  "candidate_go_command": "go test -json -race -p 2 -count=3 -timeout=5m ./internal/evaluation/runs",
+  "native_runtime": "Windows Go1.26.11 SQLite; PostgreSQL not locally configured",
+  "source_sha256": {
+    "internal/evaluation/runs/store.go": "b1cd2cccb23aa4eb3b8876f2ea3b8b81c1e0b36bf4094f63748f74da2ff4c967",
+    "internal/evaluation/runs/cancel_settlement_test.go": "bbd3a3b304470fd3943faffe2ee6d29d7fc8abf30593547885a00b725f8bd38a"
+  },
+  "provider_calls": 0,
+  "test_deployment": "NOT_RUN",
+  "business_acceptance": "NOT_RUN",
+  "production": "NOT_RUN"
+}
