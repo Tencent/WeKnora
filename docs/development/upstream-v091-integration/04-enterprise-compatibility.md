@@ -120,3 +120,16 @@ Frozen functional main `57054ead0c5119940e4ff517cfc7c23c00376f8e` includes accep
 The complete 1,242-commit inventory was regenerated. Four changed existing review chains were actually revalidated, and #5371 is one newly reviewed final source chain: **129 REVIEWED, zero STALE at this pin; original 853 queue has 727 pending**. Patch IDs remain evidence of equality only, not a missing-feature rule. Model confidence does not implement the still-open OCR authorization, independent question model, or complete historical tagging work.
 
 Cloud material run `47110619437` is pinned to this source; build/verification evidence is separate from complete service packaging and deployment. No provider or server operation was used for these native tests. Test deployment, real business A/B, actual model-cost comparison and production remain **NOT_RUN**. See [96](96-auto-tag-and-image-accepted-checkpoint.md) and its exact-head/native receipts. Do not infer a production quality improvement from these tests.
+
+
+## 2026-12-03 evaluation history and gallery accepted batch
+
+Frozen functional main `839d26839ae0e451ede1dda6e5ed7933bc307f2a` includes accepted #421 (evaluation history,
+23 SUCCESS/3 SKIP; SQLite/PostgreSQL/current+legacy HTTP each3 race PASS) and #422
+(gallery request lifecycle; same9 tests7 assertion FAIL/2controls before,
+9 PASS after, plus7 existing proxy controls; exact-head CI PASS).
+Full inventory132 REVIEWED/0 STALE at this pin; original853 queue724 pending.
+Existing evaluation source chain is revalidated, not counted as a new review.
+See [accepted scope and source/artifact proofs](99-history-gallery-accepted-checkpoint.md).
+No server/provider operations. Deployment, live business A/B, actual cost and
+production remain NOT_RUN; older57054ead materials exclude these new features.
