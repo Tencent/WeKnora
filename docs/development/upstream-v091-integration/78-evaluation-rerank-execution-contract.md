@@ -42,15 +42,17 @@ fixture failure. That compile failure is retained; it cannot satisfy any of the
 seven required baseline contract assertions.
 
 Full local Windows service-test linking remains BLOCKED by the existing DuckDB
-`-lrstrtmgr` dependency. The extended existing center CI must run the actual
-SQLite/PostgreSQL evaluator and native rerank plugin, retain seven named baseline
-behavior failures on accepted source `413ec44e77ee925ac45839dc336902e37ec60f8c`,
-and pass the candidate race suite. Until those jobs complete, baseline runtime
-reproduction and full native integration are **NOT_RUN**, not PASS.
+`-lrstrtmgr` dependency. Cloud native PostgreSQL/SQLite integration is now PASS:
+seven named baseline behavior FAILs on accepted source 413ec44; candidate 17
+root groups x3 race PASS, including six new PostgreSQL parent groups x3.
+#402 merged as 35035f1c, final head 16 SUCCESS / 3 SKIPPED. Original unrelated
+Feishu deadline CI failure and its one successful rerun are retained separately.
 
-See `evidence/evaluation-rerank-local.json` for actual local results/source/log
-hashes. The source matrix remains frozen at 7e2a919d and does not claim semantic
-revalidation of this newer candidate. No database migration is required.
+See `evidence/evaluation-rerank-local.json`,
+`evidence/evaluation-rerank-native-before-after.json`, `evidence/pr-402-acceptance.json`
+and [80](80-accepted-rerank-native-checkpoint.md). The complete matrix is now
+frozen at 35035f1c with seven existing source reviews revalidated. No new audit
+completion is claimed, and no database migration is required.
 
 ## Remaining limits
 

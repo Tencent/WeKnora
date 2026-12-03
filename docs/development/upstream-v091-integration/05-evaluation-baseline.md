@@ -1,5 +1,11 @@
 # 企业知识质量评测基线
 
+## 2026-12-03: accepted Rerank source 35035f1c
+
+#402 native regression baseline: seven named behavior FAILs on 413ec44; candidate 17 root groups x3 race PASS, including six new PostgreSQL parent groups x3. This is controlled-fixture execution/metric evidence, not the 300-question enterprise business baseline or quality/cost A/B. Existing enterprise A/B remains NOT_RUN.
+
+Matrix pin 35035f1c: 122 REVIEWED, 0 STALE, 1120 PENDING; original queue 119 reviewed / 734 remain. Seven shared-path revalidations add no new completions. Exact source, CI attempts and limitations: [80](80-accepted-rerank-native-checkpoint.md).
+
 ## 2026-12-03: accepted Wiki/evaluation source 7e2a919d
 
 Functional source freeze `7e2a919d182b80bab2805cf5d063b714104eba27` includes merged #397/#398/#399/#400. Complete 1,242-row inventory regenerated; 12 existing source reviews actually revalidated, plus one new source-only #4689 ADAPT review. Pinned totals: 122 REVIEWED, 0 STALE, 1120 PENDING; original 853 queue: 119 reviewed / 734 remain.
