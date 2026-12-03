@@ -26,6 +26,7 @@ import {
   embedHistoryStorageKey, embedHistoryRevisionKey, readEmbedHistoryRevision, type EmbedHistoryEntry,
 } from '@/utils/embedSessionHistory'
 import { applyEmbedLocale, readEmbedLocaleFromUrl, syncEmbedLocaleFromUrl } from '@/i18n/embed'
+import { createEmbedTokenRefresher, type EmbedTokenRefresher } from '@/utils/embedTokenRefresh'
 
 // Persist the chat session id per channel so a page refresh resumes the same
 // conversation (and its history) instead of silently starting a new session.
@@ -206,6 +207,42 @@ export function useEmbedBridge(channelId: Ref<string>) {
   let rotation = 0
   let identityEpoch = 0
   let hostLocalePinned = false
+
+  // A plain (`data-token`) integration hands the widget the long-lived publish
+  // token, and the exchange endpoint is the only one that accepts it — the
+  // session token it returns cannot mint a replacement for itself. That token
+  // also expires after 30 idle minutes, so the widget renews on the same
+  // 80%-of-lifetime cadence weknora-widget.js already uses for secure mode,
+  // and the streaming handshake retries once with the result (#5174).
+  let publishToken = ''
+  let tokenRefresher: EmbedTokenRefresher | null = null
+  const stopSessionRefresh = () => {
+    tokenRefresher?.stop()
+    tokenRefresher = null
+    publishToken = ''
+  }
+  const armSessionRefresh = (expiresIn: number) => {
+    if (!publishToken) return
+    if (!tokenRefresher) {
+      const channel = channelId.value
+      const source = publishToken
+      tokenRefresher = createEmbedTokenRefresher({
+        mint: async () => {
+          const res = await exchangeEmbedSession(channel, source)
+          const minted = String(res?.data?.session_token || '')
+          if (!minted) throw new Error('embed session exchange returned no token')
+          return { token: minted, expiresIn: Number(res?.data?.expires_in) || 0 }
+        },
+        apply: (next) => { token.value = next },
+      })
+    }
+    tokenRefresher.arm(expiresIn)
+  }
+  const renewSessionToken = async (): Promise<string> => {
+    if (!tokenRefresher) throw new Error('embed token refresh unavailable')
+    return tokenRefresher.renew()
+  }
+
   if (typeof window !== 'undefined') {
     hostLocalePinned = Boolean(readEmbedLocaleFromUrl())
     if (hostLocalePinned) {
@@ -235,14 +272,18 @@ export function useEmbedBridge(channelId: Ref<string>) {
 
     try {
       let apiToken = embedToken
+      let sessionExpiresIn = 0
       // Secure mode: the host already handed us a short-lived session token
       // (minted server-side from the publish token). Use it directly — the
       // exchange endpoint only accepts publish tokens and would reject this.
       if (!preloadedConfig && !isEmbedSessionToken(embedToken)) {
+        // Only this branch holds a publish token, so only it can renew.
+        publishToken = embedToken
         try {
           const exchangeRes = await exchangeEmbedSession(id, embedToken)
           if (exchangeRes?.data?.session_token) {
             apiToken = exchangeRes.data.session_token
+            sessionExpiresIn = Number(exchangeRes.data.expires_in) || 0
           } else if (!import.meta.env.DEV) {
             // Fail closed in production: a missing session token must not silently
             // fall back to the long-lived publish token.
@@ -321,6 +362,7 @@ export function useEmbedBridge(channelId: Ref<string>) {
         sessionId.value = resolved.id
         sessionSig.value = resolved.sig
         token.value = apiToken
+        armSessionRefresh(sessionExpiresIn)
         postEmbedReady(id)
         return
       }
@@ -360,6 +402,7 @@ export function useEmbedBridge(channelId: Ref<string>) {
       sessionSig.value = resolved.sig
       writeStoredSession(id, resolved)
       token.value = apiToken
+      armSessionRefresh(sessionExpiresIn)
       postEmbedReady(id)
     } catch (e: unknown) {
       if (startIdentity !== identityEpoch || (expectedRotation !== undefined && expectedRotation !== rotation)) return
@@ -492,6 +535,7 @@ export function useEmbedBridge(channelId: Ref<string>) {
       sessionId.value = ''
       sessionSig.value = ''
       token.value = ''
+      stopSessionRefresh()
       visitorId.value = ''
       isVisitorBound.value = false
       hostContext.value = {}
@@ -597,6 +641,7 @@ export function useEmbedBridge(channelId: Ref<string>) {
     operation++
     rotation++
     identityEpoch++
+    stopSessionRefresh()
     window.removeEventListener('storage', onHistoryStorage)
     removeHostListener?.()
     removeLocaleListener?.()
@@ -606,6 +651,7 @@ export function useEmbedBridge(channelId: Ref<string>) {
 
   return {
     token,
+    renewToken: renewSessionToken,
     config,
     sessionId,
     sessionSig,

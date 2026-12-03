@@ -5,6 +5,7 @@
     :visitor-id="visitorId"
     :channel-id="channelId"
     :token="token"
+    :renew-token="renewToken"
     :agent-id="agentId"
     :kb-ids="kbIds"
     :welcome-message="welcomeMessage"
@@ -31,6 +32,7 @@ defineProps<{
   visitorId: string
   channelId: string
   token: string
+  renewToken?: () => Promise<string>
   agentId: string
   kbIds: string[]
   welcomeMessage?: string
