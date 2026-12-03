@@ -458,16 +458,11 @@ func (s *knowledgeService) processChunks(ctx context.Context,
 	})
 
 	// 仅为文本类型的Chunk设置前后关系（child chunks only, parents already linked above）
-	textChunks := make([]*types.Chunk, 0, len(chunks))
-	for _, chunk := range insertChunks {
-		if chunk.ChunkType == types.ChunkTypeText && chunk.ParentChunkID != "" {
-			// This is a child chunk in parent-child mode
-			textChunks = append(textChunks, chunk)
-		} else if chunk.ChunkType == types.ChunkTypeText && !hasParentChild {
-			// Normal flat chunk (no parent-child mode)
-			textChunks = append(textChunks, chunk)
-		}
-	}
+	// Embeddable text chunks: every ChunkTypeText chunk, with or without a
+	// ParentChunkID. Sections that fit in a single child (ParentIndex = -1, no
+	// parent row) are self-contained and must be indexed too — see
+	// collectIndexableTextChunks.
+	textChunks := collectIndexableTextChunks(insertChunks)
 
 	// 设置文本Chunk之间的前后关系 (skip if parent-child, children don't need prev/next links)
 	if !hasParentChild {
