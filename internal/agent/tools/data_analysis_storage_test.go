@@ -41,7 +41,7 @@ func TestDataAnalysisRemoteStorageFailureIsLoud(t *testing.T) {
 	t.Run("kb provider minio without tenant config errors", func(t *testing.T) {
 		tool := newTool(&types.KnowledgeBase{
 			ID: "kb", TenantID: 7,
-			StorageConfig: types.StorageConfig{Provider: "minio"},
+			StorageProviderConfig: &types.StorageProviderConfig{Provider: "minio"},
 		})
 		knowledge := &types.Knowledge{ID: "doc", KnowledgeBaseID: "kb", FilePath: "minio://weknora/10000/doc.xls"}
 		_, err := tool.resolveFileServiceForKnowledge(ctx, knowledge)

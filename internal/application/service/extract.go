@@ -610,7 +610,9 @@ func (s *DataTableSummaryService) prepareResources(
 // default: the default is the local driver, which would misroute the
 // remote path as /data/files/minio:/... and fail with a misleading
 // "no such file" (#4212).
-func (s *DataTableSummaryService) resolveFileServiceForKnowledge(ctx context.Context, resources *extractionResources) (interfaces.FileService, error) {
+func (s *DataTableSummaryService) resolveFileServiceForKnowledge(
+	ctx context.Context, resources *extractionResources,
+) (interfaces.FileService, error) {
 	if resources == nil || resources.knowledge == nil {
 		return s.fileService, nil
 	}
@@ -634,7 +636,8 @@ func (s *DataTableSummaryService) resolveFileServiceForKnowledge(ctx context.Con
 	// and a usable backendID/provider rather than requiring a non-empty provider.
 	if s.storageResolver == nil || (backendID == "" && provider == "") {
 		if provider != "" && provider != "local" {
-			return nil, fmt.Errorf("cannot resolve %s file service for knowledge %s: no storage resolver available; the file is stored in %s, not local storage",
+			return nil, fmt.Errorf("cannot resolve %s file service for knowledge %s: "+
+				"no storage resolver available; the file is stored in %s, not local storage",
 				provider, resources.knowledge.ID, provider)
 		}
 		return s.fileService, nil
@@ -644,7 +647,8 @@ func (s *DataTableSummaryService) resolveFileServiceForKnowledge(ctx context.Con
 	if err != nil {
 		logger.Warnf(ctx, "[TableSummary] Failed to resolve file service for provider=%s, fallback to default: %v", provider, err)
 		if provider != "" && provider != "local" {
-			return nil, fmt.Errorf("cannot resolve %s file service for knowledge %s: %w; the file is stored in %s, not local storage",
+			return nil, fmt.Errorf("cannot resolve %s file service for knowledge %s: %w; "+
+				"the file is stored in %s, not local storage",
 				provider, resources.knowledge.ID, err, provider)
 		}
 		return s.fileService, nil

@@ -1077,7 +1077,9 @@ func (t *TableSchema) Description() string {
 // driver, which would misroute the remote path as
 // /data/files/minio:/... and fail with a misleading "no such file"
 // (#4212).
-func (t *DataAnalysisTool) resolveFileServiceForKnowledge(ctx context.Context, knowledge *types.Knowledge) (interfaces.FileService, error) {
+func (t *DataAnalysisTool) resolveFileServiceForKnowledge(
+	ctx context.Context, knowledge *types.Knowledge,
+) (interfaces.FileService, error) {
 	if knowledge == nil {
 		logger.Warnf(ctx, "[Tool][DataAnalysis][storage] fallback default: session_id=%s reason=knowledge_nil", t.sessionID)
 		return t.fileService, nil
@@ -1226,9 +1228,11 @@ func isRemoteStorageProvider(provider string) bool {
 // misread as a missing local file (#4212).
 func errRemoteStorageUnresolved(provider, knowledgeID string, err error) error {
 	if err != nil {
-		return fmt.Errorf("cannot resolve %s file service for knowledge %s: %w; the file is stored in %s, not local storage",
+		return fmt.Errorf("cannot resolve %s file service for knowledge %s: %w; "+
+			"the file is stored in %s, not local storage",
 			provider, knowledgeID, err, provider)
 	}
-	return fmt.Errorf("cannot resolve %s file service for knowledge %s: no usable %s storage configuration; the file is stored in %s, not local storage",
+	return fmt.Errorf("cannot resolve %s file service for knowledge %s: "+
+		"no usable %s storage configuration; the file is stored in %s, not local storage",
 		provider, knowledgeID, provider, provider)
 }
