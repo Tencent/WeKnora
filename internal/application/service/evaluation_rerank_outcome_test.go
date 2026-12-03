@@ -53,9 +53,9 @@ func (s *evaluationRerankProbeSession) KnowledgeQAByEvent(
 		return nil
 	}
 	if s.diagnostic != nil {
-		copy := *s.diagnostic
-		cm.RerankDiagnostics = &copy
-		if copy.Applied && !s.zeroResult {
+		snapshot := *s.diagnostic
+		cm.RerankDiagnostics = &snapshot
+		if snapshot.Applied && !s.zeroResult {
 			cm.RerankResult = cm.SearchResult
 		}
 	}
