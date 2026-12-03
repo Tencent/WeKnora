@@ -414,10 +414,17 @@ func (s *knowledgeService) processChunks(ctx context.Context,
 	budgetConfig := buildSplitterConfigFromChunking(ResolveProcessConfig(kb, budgetOverrides).ChunkingConfig)
 	budgetConfig.EmbeddingPrefix = buildKnowledgeIndexContent(knowledge, "")
 	if budgetErr := validateParsedEmbeddingBudget(chunks, budgetConfig); budgetErr != nil {
-		s.failStage(ctx, knowledge.ID, types.StageChunking, werrors.ErrCodeChunkingFailed,
-			"embedding budget requires review; original content retained", budgetErr)
-		_, failErr := s.failKnowledge(ctx, knowledge, true, "%v", budgetErr)
-		return fmt.Errorf("%v: %w", failErr, asynq.SkipRetry)
+		if s.currentAttemptSuperseded(ctx, knowledge.ID) {
+			return nil
+		}
+		// Reuse the pre-embedding settlement guard: cancellation, source
+		// replacement and a failed state write must not be acknowledged as
+		// a successfully recorded terminal refusal.
+		if err := s.failKnowledgeAtEmbedding(ctx, kb, knowledge, werrors.ErrCodeChunkingFailed,
+			"embedding budget requires review; source and required context retained", budgetErr); err != nil {
+			return err
+		}
+		return fmt.Errorf("%v: %w", budgetErr, asynq.SkipRetry)
 	}
 
 	// Get embedding model for vectorization — only needed when vector/keyword indexing is enabled
