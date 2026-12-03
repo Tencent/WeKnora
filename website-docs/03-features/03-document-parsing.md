@@ -6,7 +6,7 @@
 
 | 类别 | 格式 |
 | --- | --- |
-| 文档 | PDF、Word（doc/docx）、PPT（ppt/pptx）、Excel（xls/xlsx）、EPUB、XMind |
+| 文档 | PDF、Word（doc/docx/wps）、PPT（ppt/pptx/dps）、Excel（xls/xlsx/et）、EPUB、XMind |
 | 文本 | txt、Markdown、CSV、JSON |
 | 网页 | 在线 URL 抓取、本地 HTML / MHTML 归档 |
 | 图片 | jpg、png、gif、bmp、tiff、webp（需配置视觉模型才能理解内容） |
@@ -16,7 +16,7 @@
 
 - **PDF 版式还原差、表格错位**：在知识库的解析设置里为 `pdf` 指定其他解析引擎（MarkItDown / OpenDataLoader / MinerU）；
 - **扫描件没识别出文字**：确认已配置视觉模型，必要时强制走扫描件模式；
-- **Excel 首行是列名却被当成数据**：为 `xlsx`/`xls` 打开「首行作为表头」；
+- **Excel 首行是列名却被当成数据**：为 `xlsx`/`xls`/`et` 打开「首行作为表头」；
 - **分块内容需要修正**：在分块列表中编辑正文，见[知识库与知识管理](02-knowledge-base.md#编辑分块与补充元数据)。
 
 ## 解析机制与配置参考

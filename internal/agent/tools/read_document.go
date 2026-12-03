@@ -635,6 +635,15 @@ func readDocumentResourceReferences(rows []readChunkRow) []map[string]interface{
 		for _, ref := range types.ScanResourceReferences(row.chunk.Content) {
 			add(ref)
 		}
+		if row.chunk.ChunkType == types.ChunkTypeFAQ {
+			if meta, err := row.chunk.FAQMetadata(); err == nil && meta != nil {
+				for _, answer := range meta.Answers {
+					for _, ref := range types.ScanResourceReferences(answer) {
+						add(ref)
+					}
+				}
+			}
+		}
 		var images []types.ImageInfo
 		if json.Unmarshal([]byte(row.chunk.ImageInfo), &images) == nil {
 			for _, image := range images {

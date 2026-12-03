@@ -1945,7 +1945,7 @@ func initDocReaderClient(cfg *config.Config) (interfaces.DocumentReader, error) 
 	switch transport {
 	case "http", "https":
 		if addr != "" && !strings.HasPrefix(addr, "http://") && !strings.HasPrefix(addr, "https://") {
-			addr = "http://" + addr
+			addr = transport + "://" + addr
 		}
 		return docparser.NewHTTPDocumentReader(addr)
 	default:
