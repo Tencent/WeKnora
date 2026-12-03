@@ -1,5 +1,13 @@
 # 企业知识质量评测基线
 
+Accepted source a6ae1e14 adds actual model-identity baseline/candidate regressions
+and six Responses behavior failures followed by full package/race-three PASS.
+#394 has six fact-loss baseline failures and 136 local pipeline tests PASS;
+#395 has a real loopback VLM wire precision failure followed by full 22-test
+VLM/race-three PASS. None is real enterprise A/B or measured model cost change.
+The 300 initial questions still require enterprise evidence and fixed-corpus
+business evaluation. See [70](70-accepted-model-and-release-checkpoint.md).
+
 At d26a52a2, Token's original eight component failures and SQLite's two native
 FTS behavior failures have before/after PASS evidence, with original failures
 retained. These are engineering regressions, **not** real enterprise retrieval

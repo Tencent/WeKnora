@@ -1,5 +1,14 @@
 # 发布与回滚
 
+Frozen accepted build source is now a6ae1e14; cloud material run 47033257057 has
+frontend SUCCESS and native-app RUNNING at this checkpoint. Earlier b4b7b52a
+material is fully hash/source/binary/frontend verified, but does not contain all
+newer fixes and is not claimed current. New-source final artifact verification,
+matching DocReader/MCP bundle, resource admission, live 003056/003057 upgrade,
+targeted business A/B and deployment remain NOT_RUN. #394 is excluded from this
+build and needs real retrieval/prompt-cost A/B before deployment. No server or
+MySQL operation occurred. Evidence and limitations: [70](70-accepted-model-and-release-checkpoint.md).
+
 Source checkpoint d26a52a2 includes merged #383/003057 through #390. Exact CI
 and build/startup smoke success do not authorize claiming production deployment.
 No test-server build, new database, service switching or MySQL/data/backup/volume
