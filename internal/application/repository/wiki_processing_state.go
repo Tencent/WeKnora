@@ -9,6 +9,7 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -32,6 +33,13 @@ func ResolveWikiProcessingBlockIfIdle(
 		if err := anchorQuery.Take(&anchor).Error; err != nil {
 			return err
 		}
+		block, err := ReadWikiProcessingBlock(ctx, NewWikiPageRepository(tx), kb)
+		if err != nil {
+			return err
+		}
+		if block != nil && block.Reason == "strict_table_review_required" {
+			return nil
+		}
 		var pending int64
 		pendingQuery := tx.Table("task_pending_ops").Where("scope=? AND scope_id=? AND task_type IN ?",
 			types.TaskScopeKnowledgeBase, kb, []string{"wiki:ingest", "wiki:finalize"})
@@ -53,6 +61,7 @@ func ResolveWikiProcessingBlockIfIdle(
 // WikiProcessingBlock is metadata only. Original work, payloads, claims and
 // attempt identities remain in their original lanes, untouched.
 type WikiProcessingBlock struct {
+	ReviewID                 string            `json:"review_id,omitempty"`
 	Reason                   string            `json:"reason"`
 	CheckedAt                time.Time         `json:"checked_at"`
 	RetryAfter               time.Time         `json:"retry_after"`
@@ -122,6 +131,9 @@ func WriteWikiProcessingBlock(
 			return err
 		}
 		block := WikiProcessingBlock{Reason: reason, CheckedAt: time.Now().UTC()}
+		if reason == "strict_table_review_required" {
+			block.ReviewID = uuid.NewString()
+		}
 		if fingerprint != "" {
 			block.DependencyFingerprint = fingerprint
 			block.SourceProofVersion = "metadata-source-check-v1"
@@ -149,6 +161,16 @@ func WriteWikiProcessingBlock(
 		}
 		var previous WikiProcessingBlock
 		if json.Unmarshal(row.Payload, &previous) == nil {
+			if previous.Reason == "strict_table_review_required" {
+				grant, _ := ctx.Value(strictTableReviewResolutionKey{}).(strictTableReviewResolution)
+				if reason == "" && (grant.KB != kb || grant.ReviewID == "" || grant.ReviewID != previous.ReviewID) {
+					return nil
+				}
+				if reason != "" && reason != "strict_table_review_required" {
+					return nil
+				}
+			}
+
 			block.LastRecoveryFingerprint = previous.LastRecoveryFingerprint
 			block.RecoveryGeneration = previous.RecoveryGeneration
 			block.LastProbeAt = previous.LastProbeAt

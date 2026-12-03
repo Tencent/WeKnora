@@ -20,6 +20,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/tracing/langfuse"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
+	"github.com/Tencent/WeKnora/internal/wiki/tableguard"
 	"github.com/google/uuid"
 	"github.com/hibiken/asynq"
 	"golang.org/x/sync/errgroup"
@@ -255,6 +256,7 @@ func (s *wikiIngestService) newWikiBatchContext(
 		extractionInstructions = wikiConfig.ExtractionInstructions
 	}
 	return &WikiBatchContext{
+		StrictTables: wikiConfig != nil && wikiConfig.TableProtection == "strict_cells",
 		SlugTitle: func(ctx context.Context, slug string) string {
 			m := resolveSlugs(ctx, []string{slug})
 			return m[slug]
@@ -438,6 +440,13 @@ func (s *wikiIngestService) processWikiIngest(ctx context.Context, t *asynq.Task
 		return s.releaseIngestForUnavailableWiki(ctx, kb.ID, "wiki disabled")
 	}
 
+	if !kb.WikiConfig.ValidTableProtection() {
+		return errWikiStrictTableConfiguration
+	}
+	if kb.WikiConfig != nil && kb.WikiConfig.TableProtection == "strict_cells" && !wikiPageRecoveryEnabled() {
+		exitStatus = "strict_table_configuration_required"
+		return errWikiStrictTableConfiguration
+	}
 	var synthesisModelID string
 	if kb.WikiConfig != nil {
 		synthesisModelID = kb.WikiConfig.SynthesisModelID
@@ -856,6 +865,7 @@ func (s *wikiIngestService) processWikiIngest(ctx context.Context, t *asynq.Task
 	egReduce.SetLimit(reduceParallel) // Reduce phase limit (LLM + DB concurrent connections, configurable)
 
 	var reduceMu sync.Mutex
+	var strictTableErr error
 	var allPagesAffected []string
 	var ingestPagesAffected []string
 	var retractPagesAffected []string
@@ -954,6 +964,11 @@ func (s *wikiIngestService) processWikiIngest(ctx context.Context, t *asynq.Task
 				return nil
 			}
 			if reduceErr != nil {
+				if errors.Is(reduceErr, tableguard.ErrChanged) || errors.Is(reduceErr, tableguard.ErrUnsupported) {
+					reduceMu.Lock()
+					strictTableErr = errors.Join(strictTableErr, reduceErr)
+					reduceMu.Unlock()
+				}
 				// The page's read-modify-write failed, so this slug's update
 				// never landed. Re-queue the contributing documents (same
 				// fail_count budget as a map failure) so a later batch retries
@@ -985,6 +1000,19 @@ func (s *wikiIngestService) processWikiIngest(ctx context.Context, t *asynq.Task
 		})
 	}
 	_ = egReduce.Wait()
+	if strictTableErr != nil {
+		exitStatus = "strict_table_review_required"
+		failureCtx, stopFailure := wikiIngestCleanupContext(ctx)
+		for _, result := range docResults {
+			if result.WikiSpan != nil {
+				s.tracker().FailSpan(failureCtx, result.WikiSpan, "STRICT_TABLE_REVIEW_REQUIRED",
+					"Generated table changes were not applied; original work retained", strictTableErr)
+			}
+		}
+		stopFailure()
+		return strictTableErr // Retain operations and original claims; abnormal-exit cleanup only releases ownership.
+	}
+
 	advanceStage("postprocess")
 
 	tailCtx, tailCancel := wikiIngestPostProcessContext(ctx, len(allPagesAffected))
@@ -2478,6 +2506,11 @@ func (s *wikiIngestService) reduceSlugUpdatesOnce(
 		}
 	}
 
+	if exists && len(retracts) > 0 && batchCtx != nil && batchCtx.StrictTables {
+		if err := tableguard.Check(page.Content, ""); err != nil {
+			return false, affectedType, false, tableguard.ErrUnsupported
+		}
+	}
 	if summaryUpdate != nil {
 		page.Title = summaryUpdate.DocTitle + " - Summary"
 		page.Content = summaryUpdate.SummaryBody

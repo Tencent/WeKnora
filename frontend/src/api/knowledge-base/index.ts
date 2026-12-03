@@ -270,6 +270,7 @@ export function createKnowledgeBase(data: {
     synthesis_model_id?: string;
     max_pages_per_ingest?: number;
     extraction_granularity?: 'focused' | 'standard' | 'exhaustive';
+    table_protection?: 'row_identity' | 'strict_cells';
     content_instructions?: string;
     extraction_instructions?: string;
   };
@@ -302,6 +303,7 @@ export function updateKnowledgeBase(id: string, data: {
       synthesis_model_id?: string;
       max_pages_per_ingest?: number;
       extraction_granularity?: 'focused' | 'standard' | 'exhaustive';
+    table_protection?: 'row_identity' | 'strict_cells';
       content_instructions?: string;
       extraction_instructions?: string;
     };

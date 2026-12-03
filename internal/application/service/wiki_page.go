@@ -897,6 +897,8 @@ func (s *wikiPageService) GetStats(ctx context.Context, kbID string) (*types.Wik
 		isActive = active > 0
 	}
 	status, blockedReason := "idle", ""
+	var blockCheckedAt *time.Time
+	var blockReviewID string
 	if pendingTasks > 0 {
 		status = "waiting"
 	}
@@ -920,6 +922,8 @@ func (s *wikiPageService) GetStats(ctx context.Context, kbID string) (*types.Wik
 			}
 			if !resolved {
 				status, blockedReason, isActive = "blocked", block.Reason, false
+				blockCheckedAt = &block.CheckedAt
+				blockReviewID = block.ReviewID
 				if block.Reason == "source_verification_required" {
 					status = "source_verification_required"
 				}
@@ -946,6 +950,8 @@ func (s *wikiPageService) GetStats(ctx context.Context, kbID string) (*types.Wik
 		SkippedByReason:  skippedByReason,
 		ProcessingStatus: status,
 		BlockedReason:    blockedReason,
+		BlockCheckedAt:   blockCheckedAt,
+		BlockReviewID:    blockReviewID,
 		TotalPages:       total,
 		PagesByType:      counts,
 		TotalLinks:       totalLinks,

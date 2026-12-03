@@ -23,7 +23,7 @@ func (r *wikiPageRepository) UpdateRebuiltLinks(
 	}
 	proposed := *after
 	proposed.ReadETag, proposed.ReadBodyETag = before.ReadETag, before.ReadBodyETag
-	err := r.guardedWikiWrite(ctx, &proposed, func(tx *gorm.DB) error {
+	err := r.guardedWikiWrite(ctx, &proposed, false, func(tx *gorm.DB) error {
 		var current types.WikiPage
 		if err := tx.Where("id=?", before.ID).First(&current).Error; err != nil {
 			return err

@@ -12,7 +12,7 @@ import (
 // withWikiDependencies uses a short row lock only around compare + commit.
 // LLM calls and remote requests occur before this transaction. PostgreSQL
 // serializes even writers that UPDATE the row without using this helper.
-func withWikiDependencies(db *gorm.DB, page *types.WikiPage, write func(*gorm.DB) error) error {
+func withWikiDependencies(db *gorm.DB, page *types.WikiPage, mutatesBody bool, write func(*gorm.DB) error) error {
 	if page.ReadETag == "" {
 		return ErrWikiPageConflict
 	}
@@ -53,6 +53,11 @@ func withWikiDependencies(db *gorm.DB, page *types.WikiPage, write func(*gorm.DB
 			// Merge only incoming links and retain every content dependency.
 			page.InLinks = append(types.StringArray(nil), current.InLinks...)
 		}
+		if mutatesBody {
+			if err := checkStrictWikiTables(db.Statement.Context, tx, &current, page); err != nil {
+				return err
+			}
+		}
 		if err := write(tx); err != nil {
 			return err
 		}
@@ -76,6 +81,7 @@ func withWikiDependencies(db *gorm.DB, page *types.WikiPage, write func(*gorm.DB
 func (r *wikiPageRepository) guardedWikiWrite(
 	ctx context.Context,
 	page *types.WikiPage,
+	mutatesBody bool,
 	write func(*gorm.DB) error,
 ) (writeErr error) {
 	defer func() {
@@ -84,7 +90,7 @@ func (r *wikiPageRepository) guardedWikiWrite(
 		}
 	}()
 	return withWikiMCPProofWrite(ctx, func() error {
-		return withWikiDependencies(r.db.WithContext(ctx), page, func(tx *gorm.DB) error {
+		return withWikiDependencies(r.db.WithContext(ctx), page, mutatesBody, func(tx *gorm.DB) error {
 			var recoveryBefore *types.WikiPage
 			if wikiRecoveryPostprocessActive(ctx) {
 				recoveryBefore = &types.WikiPage{}

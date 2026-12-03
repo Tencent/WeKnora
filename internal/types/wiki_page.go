@@ -573,6 +573,8 @@ func (g WikiExtractionGranularity) Normalize() WikiExtractionGranularity {
 // Whether the wiki feature is turned on is controlled by IndexingStrategy.WikiEnabled;
 // this struct only carries wiki-specific tunables.
 type WikiConfig struct {
+	// TableProtection is opt-in; empty retains the historical row identity policy.
+	TableProtection string `yaml:"table_protection,omitempty" json:"table_protection,omitempty"`
 	// SynthesisModelID is the LLM model ID used for wiki page generation and updates
 	SynthesisModelID string `yaml:"synthesis_model_id" json:"synthesis_model_id"`
 	// MaxPagesPerIngest limits pages created/updated per ingest operation (0 = no limit)
@@ -777,9 +779,11 @@ type WikiGraphEdge struct {
 
 // WikiStats provides aggregate statistics about the wiki
 type WikiStats struct {
+	BlockReviewID    string           `json:"block_review_id,omitempty"`
 	SkippedDocuments int64            `json:"skipped_documents,omitempty"`
 	SkippedByReason  map[string]int64 `json:"skipped_by_reason,omitempty"`
 	ProcessingStatus string           `json:"processing_status"`
+	BlockCheckedAt   *time.Time       `json:"block_checked_at,omitempty"`
 	BlockedReason    string           `json:"blocked_reason,omitempty"`
 	TotalPages       int64            `json:"total_pages"`
 	PagesByType      map[string]int64 `json:"pages_by_type"`

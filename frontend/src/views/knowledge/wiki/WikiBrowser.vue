@@ -183,6 +183,13 @@
               count: stats.pending_tasks || 0
             }) }}</span>
           </div>
+          <div v-if="stats?.blocked_reason === 'strict_table_review_required'" class="wiki-queue-status" role="alert">
+            <span>??????????????????????????????????????</span>
+            <t-button v-if="props.canEdit && stats.block_checked_at" size="small" variant="text" @click="resumeStrictTableReview">??????????</t-button>
+          </div>
+          <div v-if="stats?.blocked_reason === 'strict_table_configuration_required'" class="wiki-queue-status" role="alert">
+            ??????????????????????????????????????
+          </div>
           <!-- Global Issues -->
 		  <details v-if="stats && (stats.skipped_documents || 0) > 0" class="wiki-queue-status wiki-skipped-status">
 		    <summary>{{ $t('knowledgeEditor.wikiBrowser.skippedStatus', { count: stats.skipped_documents }) }}</summary>
@@ -851,6 +858,7 @@ import {
   getWikiIndex,
   getWikiGraph,
   getWikiStats,
+  resumeStrictWikiTableReview,
   searchWikiPages,
   listWikiIssues,
   updateWikiIssueStatus,
@@ -2893,6 +2901,12 @@ async function loadPages() {
 }
 
 let statsTimer: ReturnType<typeof setInterval> | null = null
+
+async function resumeStrictTableReview(){
+  if(!stats.value?.block_checked_at || !stats.value.block_review_id)return
+  try{await resumeStrictWikiTableReview(props.knowledgeBaseId,stats.value.block_checked_at,stats.value.block_review_id);await loadStats()}
+  catch(error:any){MessagePlugin.error(error?.message || '?????????????')}
+}
 
 async function loadStats() {
   try {
