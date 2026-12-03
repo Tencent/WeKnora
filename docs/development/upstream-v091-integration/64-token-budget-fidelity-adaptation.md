@@ -25,4 +25,4 @@ input-row 是当前分块输入切片的字符锚点，不充当 Excel 全局行
 
 这不等于完成真实 PDF/Word/Excel 企业数据验收或成本 A/B。新增业务环境部署、真实模型 tokenizer、网页/Codex/Go MCP 业务验收及生产发布均 **NOT_RUN**。没有操作测试机、MySQL、生产知识库、队列或现有向量。回滚只回退源码；历史文档不无差别重建。
 
-当前为待提交候选；云端 CI、合入状态以最终 head 的实际凭据更新。本批不将其他独立治理测试误记为原 Token 八项通过。
+当前为独立 PR 候选；本机凭据见 [候选回归](evidence/token-budget-candidate-local.json)，云端 CI、合入状态以最终 head 的实际凭据更新。本批不将其他独立治理测试误记为原 Token 八项通过。
