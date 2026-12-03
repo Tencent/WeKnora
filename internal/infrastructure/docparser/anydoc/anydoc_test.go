@@ -2,9 +2,33 @@ package anydoc
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 )
+
+func TestPDFInvalidStructureLegacyErrors(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{"nil", nil, false},
+		{"legacy structure", errors.New("Invalid PDF structure"), true},
+		{"wrapped structure", fmt.Errorf("convert: %w", errors.New("invalid PDF structure")), true},
+		{"ocr", errors.New("no extractable text: OCR is required"), false},
+		{"encrypted", errors.New("password required"), false},
+		{"io", errors.New("failed to read input"), false},
+		{"unavailable", fmt.Errorf("%w: invalid PDF structure", ErrUnavailable), false},
+		{"resource limit", fmt.Errorf("%w: invalid PDF structure", ErrResourceLimit), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := PDFInvalidStructure(tc.err); got != tc.want {
+				t.Fatalf("PDFInvalidStructure(%v) = %v, want %v", tc.err, got, tc.want)
+			}
+		})
+	}
+}
 
 func TestFormatForFileResolvesTypeAndName(t *testing.T) {
 	cases := []struct {
@@ -18,6 +42,9 @@ func TestFormatForFileResolvesTypeAndName(t *testing.T) {
 		{name: "dotted file type", fileType: ".DOCX", wantFormat: "docx", wantOK: true},
 		{name: "macro format maps to base format", fileType: "pptm", wantFormat: "pptx", wantOK: true},
 		{name: "legacy excel maps to xlsx parser", fileType: "xls", wantFormat: "xlsx", wantOK: true},
+		{name: "kingsoft writer maps to doc parser", fileType: "wps", wantFormat: "doc", wantOK: true},
+		{name: "kingsoft sheet maps to xlsx parser", fileType: ".ET", wantFormat: "xlsx", wantOK: true},
+		{name: "kingsoft slides maps to ppt parser", fileName: "汇报.dps", wantFormat: "ppt", wantOK: true},
 		{name: "falls back to file name", fileName: "report.odt", wantFormat: "odt", wantOK: true},
 		{name: "unsupported type", fileType: "png", wantOK: false},
 		{name: "nothing to go on", wantOK: false},

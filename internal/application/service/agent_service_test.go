@@ -9,8 +9,11 @@ import (
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/agent"
+	"github.com/Tencent/WeKnora/internal/agent/approval"
+	"github.com/Tencent/WeKnora/internal/agent/operations"
 	"github.com/Tencent/WeKnora/internal/agent/skills"
 	"github.com/Tencent/WeKnora/internal/agent/tools"
+	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/models/chat"
 	"github.com/Tencent/WeKnora/internal/sandbox"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -29,6 +32,20 @@ func (s *fakeAgentKnowledgeBaseService) GetKnowledgeBaseByID(context.Context, st
 		return nil, errors.New("knowledge base not found")
 	}
 	return s.kb, nil
+}
+
+func (s *fakeAgentKnowledgeBaseService) GetKnowledgeBasesByIDsOnly(
+	_ context.Context, ids []string,
+) ([]*types.KnowledgeBase, error) {
+	if s.kb == nil {
+		return nil, nil
+	}
+	for _, id := range ids {
+		if id == s.kb.ID {
+			return []*types.KnowledgeBase{s.kb}, nil
+		}
+	}
+	return nil, nil
 }
 
 type fakeAgentKnowledgeService struct {
@@ -99,9 +116,11 @@ func (stubSessionFileStore) ReadSessionFile(context.Context, string, string) ([]
 func (stubSessionFileStore) WriteSessionInputFile(context.Context, string, string, []byte) error {
 	return nil
 }
+
 func (stubSessionFileStore) WriteSessionWorkspaceFile(context.Context, string, string, []byte) error {
 	return nil
 }
+
 func (stubSessionFileStore) WriteSessionWorkspaceFiles(context.Context, string, []sandbox.SessionWorkspaceFile) error {
 	return nil
 }
@@ -508,6 +527,159 @@ func TestSkillInstallerIsHiddenFromThePicker(t *testing.T) {
 		"it must not clutter the tenant's agent picker")
 }
 
+func TestWeKnoraAssistantIsAHiddenBuiltinWithOperations(t *testing.T) {
+	require.NoError(t, types.LoadBuiltinAgentsConfig(filepath.Join("..", "..", "..", "config")))
+
+	agent := types.GetBuiltinAgent(types.BuiltinWeKnoraAssistantID, 1)
+	require.NotNil(t, agent)
+	require.NotContains(t, types.GetBuiltinAgentIDs(), types.BuiltinWeKnoraAssistantID)
+	require.True(t, types.GrantsOperationCatalog(agent))
+	require.True(t, types.UsesWorkspaceModelFallback(agent))
+	require.Equal(t, "weknora_assistant", agent.Config.SystemPromptID)
+	require.Equal(t, "all", agent.Config.KBSelectionMode)
+	require.Equal(t, 24576, agent.Config.MaxCompletionTokens)
+	require.Equal(t, types.UnlimitedMaxIterations, agent.Config.MaxIterations)
+	require.NotContains(t, agent.Config.AllowedTools, tools.ToolRunOperation,
+		"operations are granted by ID, never through the editable allowlist")
+	for _, def := range tools.AvailableToolDefinitions() {
+		require.NotEqual(t, tools.ToolRunOperation, def.Name)
+		require.NotEqual(t, tools.ToolFindOperations, def.Name)
+	}
+
+	require.True(t, types.GrantsProductDocs(agent))
+	require.NotContains(t, agent.Config.AllowedTools, tools.ToolSearchWeKnoraDocs)
+	for _, def := range tools.AvailableToolDefinitions() {
+		require.NotEqual(t, tools.ToolSearchWeKnoraDocs, def.Name)
+		require.NotEqual(t, tools.ToolReadWeKnoraDoc, def.Name)
+	}
+
+	stored := *agent
+	stored.IsBuiltin = false
+	require.False(t, types.GrantsOperationCatalog(&stored))
+	require.False(t, types.GrantsProductDocs(&stored))
+}
+
+// The documentation is public, so the grant alone decides: no signed-in user
+// is needed, and a shared read-only run still gets it.
+func TestRegisterProductDocToolsFollowsTheGrant(t *testing.T) {
+	registered := func(cfg *types.AgentConfig) []string {
+		registry := tools.NewToolRegistry()
+		registerProductDocTools(context.Background(), registry, cfg)
+		return registry.ListTools()
+	}
+	require.ElementsMatch(t, []string{tools.ToolSearchWeKnoraDocs, tools.ToolReadWeKnoraDoc},
+		registered(&types.AgentConfig{ProductDocs: true, SharedAgentReadOnly: true}))
+	require.Empty(t, registered(&types.AgentConfig{}))
+	require.Empty(t, registered(nil))
+}
+
+func TestRegisterOperationToolsRequiresGrantAndWebUser(t *testing.T) {
+	webUser := types.WithCaller(types.WithPrincipal(context.Background(),
+		types.Principal{Type: types.PrincipalWebUser, ID: "u1"}),
+		types.Caller{TenantID: 7, UserID: "u1"})
+	svc := &agentService{operationDispatcher: operations.NewHandlerDispatcher()}
+	registered := func(ctx context.Context, cfg *types.AgentConfig) []string {
+		registry := tools.NewToolRegistry()
+		svc.registerOperationTools(ctx, registry, cfg)
+		return registry.ListTools()
+	}
+
+	granted := &types.AgentConfig{OperationsAgentID: types.BuiltinWeKnoraAssistantID}
+	require.ElementsMatch(t, []string{tools.ToolFindOperations, tools.ToolRunOperation, tools.ToolOpenPage},
+		registered(webUser, granted))
+	require.Empty(t, registered(webUser, &types.AgentConfig{}))
+	require.Empty(t, registered(webUser, &types.AgentConfig{
+		OperationsAgentID: types.BuiltinWeKnoraAssistantID, SharedAgentReadOnly: true,
+	}))
+	apiKey := types.WithTenantAPIKeyScope(webUser, types.TenantAPIKeyScope{KeyID: 1})
+	require.Empty(t, registered(apiKey, granted))
+}
+
+func TestRegisterOperationToolsOffersPageToolsByAccessLevel(t *testing.T) {
+	webUser := types.WithCaller(types.WithPrincipal(context.Background(),
+		types.Principal{Type: types.PrincipalWebUser, ID: "u1"}),
+		types.Caller{TenantID: 7, UserID: "u1"})
+	svc := &agentService{
+		operationDispatcher: operations.NewHandlerDispatcher(),
+		toolApprovalGate:    approval.NewGate(nil, nil, nil),
+	}
+	for level, wantFill := range map[types.AssistantAccessLevel]bool{
+		types.AssistantAccessReadOnly:  false,
+		types.AssistantAccessConfirm:   true,
+		types.AssistantAccessAutoWrite: true,
+	} {
+		registry := tools.NewToolRegistry()
+		svc.registerOperationTools(webUser, registry, &types.AgentConfig{
+			OperationsAgentID: types.BuiltinWeKnoraAssistantID, AssistantAccess: level,
+		})
+		_, err := registry.GetTool(tools.ToolReadPage)
+		assert.NoError(t, err, "reading the page is offered at every level")
+		_, err = registry.GetTool(tools.ToolViewPage)
+		assert.NoError(t, err, "viewing a page is offered at every level")
+		_, err = registry.GetTool(tools.ToolSelectTab)
+		assert.NoError(t, err, "selecting a tab is offered at every level")
+		_, err = registry.GetTool(tools.ToolFillPage)
+		assert.Equal(t, wantFill, err == nil, level)
+	}
+}
+
+func TestRegisterOperationToolsHonorsSuperuserBypass(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		crossTenant bool
+		superuser   bool
+		level       types.AssistantAccessLevel
+		wantAllowed bool
+	}{
+		{"superuser", true, true, types.AssistantAccessConfirm, true},
+		{"ordinary viewer", true, false, types.AssistantAccessConfirm, false},
+		{"cross-tenant access disabled", false, true, types.AssistantAccessConfirm, false},
+		{"superuser stays read-only", true, true, types.AssistantAccessReadOnly, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			enforce := true
+			ctx := types.WithCaller(types.WithPrincipal(context.Background(),
+				types.Principal{Type: types.PrincipalWebUser, ID: "u1"}),
+				types.Caller{TenantID: 7, UserID: "u1", Role: types.TenantRoleViewer})
+			ctx = context.WithValue(ctx, types.UserContextKey, &types.User{
+				ID: "u1", CanAccessAllTenants: tc.superuser,
+			})
+			svc := &agentService{
+				cfg: &config.Config{Tenant: &config.TenantConfig{
+					EnableRBAC: &enforce, EnableCrossTenantAccess: tc.crossTenant,
+				}},
+				operationDispatcher: operations.NewHandlerDispatcher(),
+			}
+			registry := tools.NewToolRegistry()
+			svc.registerOperationTools(ctx, registry, &types.AgentConfig{
+				OperationsAgentID: types.BuiltinWeKnoraAssistantID, AssistantAccess: tc.level,
+			})
+			find, err := registry.GetTool(tools.ToolFindOperations)
+			require.NoError(t, err)
+			res, err := find.Execute(ctx, []byte(`{"query":"knowledge.delete"}`))
+			require.NoError(t, err)
+			require.True(t, res.Success)
+			if tc.wantAllowed {
+				assert.NotContains(t, res.Output, `"unavailable"`)
+			} else {
+				assert.Contains(t, res.Output, `"unavailable"`)
+			}
+			// Exercise run_operation too: an allowed call reaches the approval
+			// gate, while a withheld one is refused before requesting approval.
+			run, err := registry.GetTool(tools.ToolRunOperation)
+			require.NoError(t, err)
+			res, err = run.Execute(ctx, []byte(`{"operation":"knowledge.delete","params":{"knowledge_id":"k1"}}`))
+			require.NoError(t, err)
+			if tc.wantAllowed {
+				assert.Contains(t, res.Error, "confirmation")
+				assert.NotContains(t, res.Error, "unavailable")
+			} else {
+				assert.Contains(t, res.Error, "unavailable")
+			}
+		})
+	}
+}
+
 func TestGetKnowledgeBaseInfos_SharedKnowledgeBaseUsesSourceTenant(t *testing.T) {
 	const (
 		receiverTenantID = uint64(7)
@@ -538,7 +710,9 @@ func TestGetKnowledgeBaseInfos_SharedKnowledgeBaseUsesSourceTenant(t *testing.T)
 	}
 	ctx := context.WithValue(context.Background(), types.TenantIDContextKey, receiverTenantID)
 
-	infos, err := service.getKnowledgeBaseInfos(ctx, []string{"shared-kb"}, map[string]uint64{"shared-kb": sourceTenantID})
+	infos, err := service.getKnowledgeBaseInfos(
+		ctx, []string{"shared-kb"}, map[string]uint64{"shared-kb": sourceTenantID}, nil,
+	)
 
 	require.NoError(t, err)
 	require.Len(t, infos, 1)
@@ -546,6 +720,158 @@ func TestGetKnowledgeBaseInfos_SharedKnowledgeBaseUsesSourceTenant(t *testing.T)
 	require.Len(t, infos[0].RecentDocs, 1)
 	assert.Equal(t, "shared-doc", infos[0].RecentDocs[0].KnowledgeID)
 	assert.Equal(t, sourceTenantID, knowledgeService.lastTenant)
+}
+
+type countingAgentKnowledgeBaseService struct {
+	*fakeAgentKnowledgeBaseService
+	kbs     map[string]*types.KnowledgeBase
+	batches int
+	singles int
+}
+
+func (s *countingAgentKnowledgeBaseService) GetKnowledgeBasesByIDsOnly(
+	_ context.Context, ids []string,
+) ([]*types.KnowledgeBase, error) {
+	s.batches++
+	out := make([]*types.KnowledgeBase, 0, len(ids))
+	for _, id := range ids {
+		if kb := s.kbs[id]; kb != nil {
+			out = append(out, kb)
+		}
+	}
+	return out, nil
+}
+
+func (s *countingAgentKnowledgeBaseService) GetKnowledgeBaseByID(
+	_ context.Context, id string,
+) (*types.KnowledgeBase, error) {
+	s.singles++
+	if kb := s.kbs[id]; kb != nil {
+		return kb, nil
+	}
+	return nil, errors.New("knowledge base not found")
+}
+
+func (s *countingAgentKnowledgeBaseService) GetKnowledgeBaseByIDOnly(
+	ctx context.Context, id string,
+) (*types.KnowledgeBase, error) {
+	return s.GetKnowledgeBaseByID(ctx, id)
+}
+
+func TestAgentEngineKBLookupsKeepPerItemFallbackWhenBatchFails(t *testing.T) {
+	const tenantID = uint64(7)
+	ctx := context.WithValue(context.Background(), types.TenantIDContextKey, tenantID)
+	kb := &types.KnowledgeBase{ID: "kb-1", Name: "One", TenantID: tenantID}
+	kb.IndexingStrategy.VectorEnabled = true
+	kbService := &failingBatchAgentKBService{countingAgentKnowledgeBaseService{
+		fakeAgentKnowledgeBaseService: &fakeAgentKnowledgeBaseService{},
+		kbs:                           map[string]*types.KnowledgeBase{"kb-1": kb},
+	}}
+	service := &agentService{
+		knowledgeBaseService: kbService,
+		knowledgeService:     &fakeAgentKnowledgeService{},
+	}
+	config := &types.AgentConfig{
+		KnowledgeBases: []string{"kb-1", "missing"},
+		SearchTargets: types.SearchTargets{
+			{Type: types.SearchTargetTypeKnowledgeBase, KnowledgeBaseID: "kb-1", TenantID: tenantID},
+			{Type: types.SearchTargetTypeKnowledgeBase, KnowledgeBaseID: "missing", TenantID: tenantID},
+		},
+		AllowedTools: []string{tools.ToolSearchKnowledge},
+	}
+
+	snapshot := loadAgentKnowledgeBaseSnapshot(ctx, kbService, []string{"kb-1", "missing"})
+	registry := tools.NewToolRegistry()
+	require.NoError(t, service.registerTools(ctx, registry, config, nil, nil, "s", snapshot))
+	kbInfos, _ := service.resolveKBAndDocInfos(ctx, config, snapshot)
+
+	require.True(t, toolRegistered(registry, tools.ToolSearchKnowledge))
+	require.Len(t, kbInfos, 2)
+	require.Equal(t, "One", kbInfos[0].Name)
+	require.Equal(t, "missing", kbInfos[1].Name,
+		"a missing KB must get the same ID-only placeholder as the old per-item path")
+	require.Equal(t, 1, kbService.batches)
+	require.Equal(t, 3, kbService.singles,
+		"kb-1 is read once and reused; the missing KB keeps the old two-consumer lookup behavior")
+}
+
+func TestAgentEngineKBLookupsAreBatchedOnceForToolAndPromptMetadata(t *testing.T) {
+	const tenantID = uint64(7)
+	ctx := context.WithValue(context.Background(), types.TenantIDContextKey, tenantID)
+	kbOne := &types.KnowledgeBase{ID: "kb-1", Name: "One", TenantID: tenantID}
+	kbOne.IndexingStrategy.VectorEnabled = true
+	kbTwo := &types.KnowledgeBase{ID: "kb-2", Name: "Two", TenantID: tenantID}
+	kbTwo.IndexingStrategy.VectorEnabled = true
+	kbService := &countingAgentKnowledgeBaseService{
+		fakeAgentKnowledgeBaseService: &fakeAgentKnowledgeBaseService{},
+		kbs:                           map[string]*types.KnowledgeBase{"kb-1": kbOne, "kb-2": kbTwo},
+	}
+	knowledgeService := &fakeAgentKnowledgeService{knowledges: []*types.Knowledge{
+		{ID: "doc-1", KnowledgeBaseID: "kb-1", ParseStatus: types.ParseStatusCompleted},
+		{ID: "doc-2", KnowledgeBaseID: "kb-2", ParseStatus: types.ParseStatusCompleted},
+	}}
+	service := &agentService{knowledgeBaseService: kbService, knowledgeService: knowledgeService}
+	config := &types.AgentConfig{
+		KnowledgeBases: []string{"kb-1", "kb-2"},
+		SearchTargets: types.SearchTargets{
+			{Type: types.SearchTargetTypeKnowledgeBase, KnowledgeBaseID: "kb-1", TenantID: tenantID},
+			{Type: types.SearchTargetTypeKnowledgeBase, KnowledgeBaseID: "kb-2", TenantID: tenantID},
+		},
+		AllowedTools: []string{tools.ToolSearchKnowledge},
+	}
+
+	kbs := loadAgentKnowledgeBaseSnapshot(ctx, kbService, agentKnowledgeBaseIDsForEngine(config))
+	registry := tools.NewToolRegistry()
+	require.NoError(t, service.registerTools(ctx, registry, config, nil, nil, "s", kbs))
+	kbInfos, _ := service.resolveKBAndDocInfos(ctx, config, kbs)
+
+	require.True(t, toolRegistered(registry, tools.ToolSearchKnowledge))
+	require.Len(t, kbInfos, 2)
+	require.Equal(t, 1, kbService.batches, "both KBs must arrive in one batch")
+	require.Zero(t, kbService.singles, "neither consumer may fall back to per-KB reads")
+}
+
+type failingBatchAgentKBService struct {
+	countingAgentKnowledgeBaseService
+}
+
+func (s *failingBatchAgentKBService) GetKnowledgeBasesByIDsOnly(
+	context.Context, []string,
+) ([]*types.KnowledgeBase, error) {
+	s.batches++
+	return nil, errors.New("batch unavailable")
+}
+
+func TestAgentEngineKBLookupsFallBackAndShareSuccessfulReadAcrossCaches(t *testing.T) {
+	const tenantID = uint64(7)
+	ctx := context.WithValue(context.Background(), types.TenantIDContextKey, tenantID)
+	kb := &types.KnowledgeBase{ID: "kb-1", Name: "One", TenantID: tenantID}
+	kb.IndexingStrategy.VectorEnabled = true
+	kbService := &failingBatchAgentKBService{countingAgentKnowledgeBaseService{
+		fakeAgentKnowledgeBaseService: &fakeAgentKnowledgeBaseService{},
+		kbs:                           map[string]*types.KnowledgeBase{"kb-1": kb},
+	}}
+	service := &agentService{
+		knowledgeBaseService: kbService,
+		knowledgeService:     &fakeAgentKnowledgeService{},
+	}
+	config := &types.AgentConfig{
+		KnowledgeBases: []string{"kb-1"},
+		SearchTargets: types.SearchTargets{
+			{Type: types.SearchTargetTypeKnowledgeBase, KnowledgeBaseID: "kb-1", TenantID: tenantID},
+		},
+		AllowedTools: []string{tools.ToolSearchKnowledge},
+	}
+
+	snapshot := loadAgentKnowledgeBaseSnapshot(ctx, kbService, []string{"kb-1"})
+	registry := tools.NewToolRegistry()
+	require.NoError(t, service.registerTools(ctx, registry, config, nil, nil, "s", snapshot))
+	_, _ = service.resolveKBAndDocInfos(ctx, config, snapshot)
+
+	require.True(t, toolRegistered(registry, tools.ToolSearchKnowledge))
+	require.Equal(t, 1, kbService.batches)
+	require.Equal(t, 1, kbService.singles,
+		"the successful fallback read must be reused by prompt construction")
 }
 
 func TestGetKnowledgeBaseInfos_ExcludesUnprocessedDocuments(t *testing.T) {
@@ -584,7 +910,7 @@ func TestGetKnowledgeBaseInfos_ExcludesUnprocessedDocuments(t *testing.T) {
 		knowledgeService: knowledgeService,
 	}
 
-	infos, err := service.getKnowledgeBaseInfos(context.Background(), []string{"kb-1"}, nil)
+	infos, err := service.getKnowledgeBaseInfos(context.Background(), []string{"kb-1"}, nil, nil)
 
 	require.NoError(t, err)
 	require.Len(t, infos, 1)
@@ -606,7 +932,7 @@ func TestRegisterSandboxShellIfAllowedHostIgnoresSkillsGate(t *testing.T) {
 
 	svc.registerSandboxShellIfAllowed(ctx, registry, "sess-1", &types.AgentConfig{
 		SkillsEnabled: false,
-	})
+	}, tools.HostApprovals{})
 
 	require.True(t, toolRegistered(registry, tools.ToolShellExec),
 		"the host backend is the Lite feature and must not wait on SkillsEnabled")
@@ -731,7 +1057,7 @@ func TestRegisterSandboxShellIfAllowedRemoteKeepsSkillsGate(t *testing.T) {
 	svc.registerSandboxShellIfAllowed(ctx, registry, "sess-1", &types.AgentConfig{
 		SandboxConfigID: "cfg-1",
 		SkillsEnabled:   false,
-	})
+	}, tools.HostApprovals{})
 
 	require.False(t, toolRegistered(registry, tools.ToolShellExec),
 		"a remote shell still exists only to serve skill scripts")
@@ -780,4 +1106,74 @@ func TestValidInstallDirUsesTheHostVersionsRoot(t *testing.T) {
 	noRoot := &agentService{}
 	_, ok = noRoot.validInstallDir(host)
 	require.False(t, ok)
+}
+
+// TestSwitchManagedToolsIgnoreTheAllowlist pins tools.SwitchManagedTools to
+// what registerTools does: with every switch off, naming those tools in the
+// allowlist must not offer any of them. The agent editor relies on this list
+// to tell users that such stored entries have no effect. It covers the
+// allowlist path only: registering a listed tool from the allowlist, or no
+// longer stripping a web or memory tool, fails it. The code that registers
+// sandbox, skill and MCP tools from their own settings is tested elsewhere.
+func TestSwitchManagedToolsIgnoreTheAllowlist(t *testing.T) {
+	ctx := context.WithValue(context.Background(), types.TenantIDContextKey, uint64(7))
+	allowed := []string{tools.ToolThinking}
+	allowed = append(allowed, tools.SwitchManagedTools()...)
+	chatModel := &fakeAgentChatModel{}
+	config := &types.AgentConfig{AllowedTools: allowed}
+
+	engine, err := (&agentService{}).CreateAgentEngine(ctx, config, chatModel, nil, nil, "sess-1", "msg-1")
+	require.NoError(t, err)
+	_, err = engine.Execute(ctx, "sess-1", "msg-1", "hello", nil)
+	require.NoError(t, err)
+
+	require.True(t, toolOffered(chatModel.lastToolNames, tools.ToolThinking), "the run must have offered tools at all")
+	for _, managed := range tools.SwitchManagedTools() {
+		require.False(t, toolOffered(chatModel.lastToolNames, managed),
+			"%s follows another agent setting, not the allowlist", managed)
+	}
+}
+
+func TestRegisterOperationToolsKeepsSystemAdminIndependentOfWorkspaceRole(t *testing.T) {
+	for _, enforce := range []bool{true, false} {
+		for _, isAdmin := range []bool{true, false} {
+			ctx := types.WithCaller(types.WithPrincipal(
+				context.Background(),
+				types.Principal{
+					Type: types.PrincipalWebUser,
+					ID:   "u1",
+				},
+			),
+				types.Caller{TenantID: 7, UserID: "u1", Role: types.TenantRoleOwner})
+			ctx = context.WithValue(ctx, types.SystemAdminContextKey, isAdmin)
+			ctx = context.WithValue(ctx, types.UserContextKey, &types.User{ID: "u1", CanAccessAllTenants: true})
+			svc := &agentService{
+				cfg: &config.Config{
+					Tenant: &config.TenantConfig{
+						EnableRBAC:              &enforce,
+						EnableCrossTenantAccess: true,
+					},
+				},
+				operationDispatcher: operations.NewHandlerDispatcher(),
+			}
+			registry := tools.NewToolRegistry()
+			svc.registerOperationTools(
+				ctx,
+				registry,
+				&types.AgentConfig{
+					OperationsAgentID: types.BuiltinWeKnoraAssistantID,
+					AssistantAccess:   types.AssistantAccessReadOnly,
+				},
+			)
+			find, err := registry.GetTool(tools.ToolFindOperations)
+			require.NoError(t, err)
+			result, err := find.Execute(ctx, []byte(`{"query":"system_admin.list_users"}`))
+			require.NoError(t, err)
+			if isAdmin {
+				assert.NotContains(t, result.Output, `"unavailable"`)
+			} else {
+				assert.Contains(t, result.Output, "Requires system administrator permission")
+			}
+		}
+	}
 }

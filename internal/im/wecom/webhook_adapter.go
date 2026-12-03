@@ -30,6 +30,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Tencent/WeKnora/internal/im"
 	"github.com/Tencent/WeKnora/internal/logger"
@@ -74,7 +75,19 @@ func validateEndpointURL(endpoint, defaultEndpoint, requiredScheme string) error
 	if u.Scheme != requiredScheme {
 		return fmt.Errorf("endpoint must use %s:// scheme, got %s://", requiredScheme, u.Scheme)
 	}
-	if err := secutils.ValidateURLForSSRF(endpoint); err != nil {
+	// ValidateURLForSSRF only accepts http/https, which made every custom
+	// ws/wss endpoint fail with "invalid scheme: wss". Validate WebSocket
+	// endpoints under an https mask instead: the scheme itself was already
+	// pinned above, and every host-level guard (restricted hostnames,
+	// private/metadata IPs, DNS rebinding, port blocklist, SSRF_WHITELIST)
+	// still applies unchanged. Same approach as qqbot.validateGatewayURL.
+	ssrfTarget := endpoint
+	if u.Scheme == "ws" || u.Scheme == "wss" {
+		masked := *u
+		masked.Scheme = "https"
+		ssrfTarget = masked.String()
+	}
+	if err := secutils.ValidateURLForSSRF(ssrfTarget); err != nil {
 		return fmt.Errorf("%w (for private deployments on internal networks, add the hostname to SSRF_WHITELIST)", err)
 	}
 	return nil
@@ -149,6 +162,7 @@ func (a *WebhookAdapter) VerifyCallback(c *gin.Context) error {
 		encrypt = c.Query("echostr")
 	} else {
 		var body callbackRequestBody
+		im.LimitWebhookBody(c)
 		bodyBytes, err := io.ReadAll(c.Request.Body)
 		if err != nil {
 			return fmt.Errorf("read request body: %w", err)
@@ -192,6 +206,7 @@ func (a *WebhookAdapter) HandleURLVerification(c *gin.Context) bool {
 
 // ParseCallback parses a WeCom callback into a unified IncomingMessage.
 func (a *WebhookAdapter) ParseCallback(c *gin.Context) (*im.IncomingMessage, error) {
+	im.LimitWebhookBody(c)
 	bodyBytes, err := io.ReadAll(c.Request.Body)
 	if err != nil {
 		return nil, fmt.Errorf("read body: %w", err)
@@ -285,15 +300,51 @@ func (a *WebhookAdapter) SendReply(ctx context.Context, incoming *im.IncomingMes
 
 	// For group chats, try sending to the group via appchat API first.
 	// This works for groups created via /cgi-bin/appchat/create.
-	if incoming.ChatType == im.ChatTypeGroup && incoming.ChatID != "" {
-		if err := a.sendToAppChat(ctx, accessToken, incoming.ChatID, reply); err == nil {
-			return nil
+	toGroup := incoming.ChatType == im.ChatTypeGroup && incoming.ChatID != ""
+	for i, content := range splitMarkdown(reply.Content) {
+		if i > 0 && strings.TrimSpace(content) == "" {
+			continue // a line break just past the limit; WeCom has nothing to show for it
 		}
-		logger.Debugf(ctx, "[WeCom] appchat/send failed for chat=%s, falling back to touser: %v", incoming.ChatID, err)
+		part := *reply
+		part.Content = content
+		if toGroup {
+			err := a.sendToAppChat(ctx, accessToken, incoming.ChatID, &part)
+			if err == nil {
+				continue
+			}
+			logger.Debugf(ctx, "[WeCom] appchat/send failed for chat=%s, falling back to touser: %v",
+				incoming.ChatID, err)
+			toGroup = false
+		}
+		// Fallback (or direct message): send to the user directly.
+		if err := a.sendToUser(ctx, accessToken, incoming.UserID, &part); err != nil {
+			return err
+		}
 	}
+	return nil
+}
 
-	// Fallback (or direct message): send to the user directly.
-	return a.sendToUser(ctx, accessToken, incoming.UserID, reply)
+// maxMarkdownBytes is the WeCom limit on markdown.content for both
+// message/send and appchat/send: "最长不超过2048个字节，必须是utf8编码".
+const maxMarkdownBytes = 2048
+
+// splitMarkdown cuts text into parts of at most maxMarkdownBytes, at a rune
+// boundary, and at a line break when one falls in the second half of a part.
+// The parts joined together are the original text.
+func splitMarkdown(text string) []string {
+	var parts []string
+	for len(text) > maxMarkdownBytes {
+		cut := maxMarkdownBytes
+		for i := 1; i < utf8.UTFMax && !utf8.RuneStart(text[cut]); i++ {
+			cut--
+		}
+		if newline := strings.LastIndexByte(text[:cut], '\n'); newline >= cut/2 {
+			cut = newline + 1
+		}
+		parts = append(parts, text[:cut])
+		text = text[cut:]
+	}
+	return append(parts, text)
 }
 
 // sendToAppChat sends a message to a WeCom group chat via the appchat API.
@@ -329,7 +380,7 @@ func (a *WebhookAdapter) sendToAppChat(ctx context.Context, accessToken, chatID 
 		ErrCode int    `json:"errcode"`
 		ErrMsg  string `json:"errmsg"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+	if err := im.DecodeIMResponse(resp.Body, &result); err != nil {
 		return fmt.Errorf("decode response: %w", err)
 	}
 	if result.ErrCode != 0 {
@@ -373,7 +424,7 @@ func (a *WebhookAdapter) sendToUser(ctx context.Context, accessToken, userID str
 		ErrCode int    `json:"errcode"`
 		ErrMsg  string `json:"errmsg"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+	if err := im.DecodeIMResponse(resp.Body, &result); err != nil {
 		return fmt.Errorf("decode response: %w", err)
 	}
 	if result.ErrCode != 0 {
@@ -413,7 +464,7 @@ func (a *WebhookAdapter) getAccessToken(ctx context.Context) (string, error) {
 		AccessToken string `json:"access_token"`
 		ExpiresIn   int    `json:"expires_in"` // seconds
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+	if err := im.DecodeIMResponse(resp.Body, &result); err != nil {
 		return "", fmt.Errorf("decode token response: %w", err)
 	}
 	if result.ErrCode != 0 {

@@ -7,11 +7,15 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Tencent/WeKnora/internal/datasource"
 	"github.com/Tencent/WeKnora/internal/logger"
@@ -31,6 +35,14 @@ const (
 
 	// Max body we accept from get_media_info-URLs. 200MB matches IMA's largest
 	maxDownloadBytes = 200 * 1024 * 1024
+
+	// maxJSONResponseBytes bounds every API response body. Listings and document
+	// payloads are small; a larger body means a broken or hostile server.
+	maxJSONResponseBytes = 16 << 20
+
+	// Longer Retry-After hints end the request instead of retrying too early
+	// or tying up the sync worker for an unbounded period.
+	maxRateLimitWait = 30 * time.Second
 )
 
 // client wraps the IMA OpenAPI. It is safe for concurrent use.
@@ -39,6 +51,9 @@ type client struct {
 	clientID   string
 	apiKey     string
 	httpClient *http.Client
+	// jsonLimit caps each API response body; a field so tests can lower it
+	// without materialising the production limit.
+	jsonLimit int64
 	// downloadClient is a separate client with a longer timeout for pulling
 	// media bodies from COS/CDN URLs returned by get_media_info.
 	downloadClient    *http.Client
@@ -53,7 +68,30 @@ func newClient(cfg *Config) *client {
 		apiKey:         cfg.APIKey,
 		httpClient:     datasource.NewConnectorHTTPClient(defaultTimeout),
 		downloadClient: datasource.NewConnectorHTTPClient(downloadTimeout),
+		jsonLimit:      maxJSONResponseBytes,
 	}
+}
+
+// errResponseTooLarge marks a body over the cap. It is deterministic: the same
+// request returns the same oversized body, so callers must not retry it.
+var errResponseTooLarge = errors.New("response exceeds maximum size")
+
+// readCapped reads a response body, refusing anything larger than limit instead
+// of buffering it. Oversized payloads are reported as an error: a truncated
+// body would be indexed as if it were the whole document. A non-positive limit
+// (e.g. a zero-value client built in tests) falls back to maxJSONResponseBytes.
+func readCapped(body io.Reader, limit int64) ([]byte, error) {
+	if limit <= 0 {
+		limit = maxJSONResponseBytes
+	}
+	data, err := io.ReadAll(io.LimitReader(body, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > limit {
+		return nil, fmt.Errorf("%w (%d bytes)", errResponseTooLarge, limit)
+	}
+	return data, nil
 }
 
 // callAPI executes an authenticated POST to /openapi/wiki/v1/<action>.
@@ -128,11 +166,11 @@ func (c *client) callAPIAt(
 			return lastErr
 		}
 
-		respBody, readErr := io.ReadAll(resp.Body)
+		respBody, readErr := readCapped(resp.Body, c.jsonLimit)
 		_ = resp.Body.Close()
 		if readErr != nil {
 			lastErr = fmt.Errorf("read response: %w", readErr)
-			if attempt < maxRetries {
+			if attempt < maxRetries && !errors.Is(readErr, errResponseTooLarge) {
 				if sErr := sleepCtx(ctx, backoff[attempt]); sErr != nil {
 					return sErr
 				}
@@ -147,22 +185,34 @@ func (c *client) callAPIAt(
 		bodyPreview := truncate(string(respBody), 500)
 		logger.Infof(ctx, "[IMA] POST %s → status=%d bodyLen=%d", label, resp.StatusCode, len(respBody))
 
-		// HTTP-level auth failures: surface as ErrInvalidCredentials.
+		ok := resp.StatusCode >= 200 && resp.StatusCode < 300
+		var env apiEnvelope
+		var decodeErr error
+		if ok || resp.StatusCode == http.StatusForbidden {
+			decodeErr = json.Unmarshal(respBody, &env)
+		}
+
+		// IMA can report throttling as a business code in a 403 or 2xx
+		// response. Classify it before treating a 403 as an auth failure.
+		code := env.statusCode()
+		if resp.StatusCode == http.StatusTooManyRequests || (decodeErr == nil && (code == 110021 || code == 200001)) {
+			lastErr = fmt.Errorf("ima rate limited: status=%d body=%s", resp.StatusCode, bodyPreview)
+			if attempt == maxRetries {
+				return lastErr
+			}
+			wait := rateLimitDelay(resp.Header.Get("Retry-After"), backoff[attempt])
+			if wait > maxRateLimitWait {
+				return lastErr
+			}
+			if sErr := sleepCtx(ctx, wait); sErr != nil {
+				return sErr
+			}
+			continue
+		}
+
 		if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
 			return fmt.Errorf("%w: status=%d body=%s",
 				datasource.ErrInvalidCredentials, resp.StatusCode, bodyPreview)
-		}
-
-		if resp.StatusCode == http.StatusTooManyRequests {
-			wait := backoff[minInt(attempt, len(backoff)-1)]
-			lastErr = fmt.Errorf("ima rate limited: status=429 body=%s", bodyPreview)
-			if attempt < maxRetries {
-				if sErr := sleepCtx(ctx, wait); sErr != nil {
-					return sErr
-				}
-				continue
-			}
-			return lastErr
 		}
 
 		if resp.StatusCode >= 500 && resp.StatusCode < 600 {
@@ -176,32 +226,24 @@ func (c *client) callAPIAt(
 			return lastErr
 		}
 
-		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		if !ok {
 			return fmt.Errorf("ima api http error: status=%d body=%s", resp.StatusCode, bodyPreview)
 		}
 
-		var env apiEnvelope
-		if err := json.Unmarshal(respBody, &env); err != nil {
-			return fmt.Errorf("decode envelope: %w", err)
+		if decodeErr != nil {
+			return fmt.Errorf("decode envelope: %w", decodeErr)
 		}
 
 		// Business-level errors.
 		// 110030 (无权限) is mapped to ErrInvalidCredentials so the service marks
 		// the source in `error` state and stops scheduling until re-authenticated.
-		// 110021 (限频) is retried. Everything else — including 110001 (参数非法),
+		// Everything else — including 110001 (参数非法),
 		// which is a bug on our side rather than a credential problem — surfaces
 		// verbatim so the user sees IMA's own message.
-		if code := env.statusCode(); code != 0 {
+		if code != 0 {
 			if code == 110030 {
 				return fmt.Errorf("%w: ima code=%d msg=%s",
 					datasource.ErrInvalidCredentials, code, env.message())
-			}
-			if code == 110021 && attempt < maxRetries {
-				lastErr = fmt.Errorf("ima rate limited: code=%d msg=%s", code, env.message())
-				if sErr := sleepCtx(ctx, backoff[minInt(attempt, len(backoff)-1)]); sErr != nil {
-					return sErr
-				}
-				continue
 			}
 			return fmt.Errorf("ima api error: code=%d msg=%s", code, env.message())
 		}
@@ -384,7 +426,14 @@ func truncate(s string, maxLen int) string {
 	if len(s) <= maxLen {
 		return s
 	}
-	return s[:maxLen] + "..."
+	// Back off to a rune boundary: a partial multi-byte rune is invalid UTF-8,
+	// and this preview reaches sync_logs / data_sources through the sync error
+	// message, which PostgreSQL rejects. Same rule as #4555.
+	cut := maxLen
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut] + "..."
 }
 
 // redact returns a masked form of a credential for logging (never log full).
@@ -395,9 +444,18 @@ func redact(t string) string {
 	return t[:6] + "..." + t[len(t)-4:]
 }
 
-func minInt(a, b int) int {
-	if a < b {
-		return a
+func rateLimitDelay(header string, fallback time.Duration) time.Duration {
+	header = strings.TrimSpace(header)
+	if seconds, err := strconv.ParseUint(header, 10, 64); err == nil {
+		if seconds > uint64(maxRateLimitWait/time.Second) {
+			return maxRateLimitWait + time.Second
+		}
+		return time.Duration(seconds) * time.Second
+	} else if errors.Is(err, strconv.ErrRange) {
+		return maxRateLimitWait + time.Second
 	}
-	return b
+	if retryAt, err := http.ParseTime(header); err == nil {
+		return max(0, time.Until(retryAt))
+	}
+	return fallback
 }

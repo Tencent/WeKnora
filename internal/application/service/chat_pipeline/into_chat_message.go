@@ -2,6 +2,7 @@ package chatpipeline
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"html"
 	"strings"
@@ -16,11 +17,16 @@ import (
 // PluginIntoChatMessage handles the transformation of search results into chat messages
 type PluginIntoChatMessage struct {
 	messageService interfaces.MessageService
+	// kbService reads retrieved images for a vision chat model. Nil leaves
+	// the model with their captions.
+	kbService interfaces.KnowledgeBaseService
 }
 
 // NewPluginIntoChatMessage creates and registers a new PluginIntoChatMessage instance
-func NewPluginIntoChatMessage(eventManager *EventManager, messageService interfaces.MessageService) *PluginIntoChatMessage {
-	res := &PluginIntoChatMessage{messageService: messageService}
+func NewPluginIntoChatMessage(
+	eventManager *EventManager, messageService interfaces.MessageService, kbService interfaces.KnowledgeBaseService,
+) *PluginIntoChatMessage {
+	res := &PluginIntoChatMessage{messageService: messageService, kbService: kbService}
 	eventManager.Register(res)
 	return res
 }
@@ -128,6 +134,9 @@ func (p *PluginIntoChatMessage) OnEvent(ctx context.Context,
 	}
 
 	var contextsBuilder strings.Builder
+	// Keep the result order for image selection; final model handles are
+	// assigned later, in prepareMessagesWithModelContext.
+	var contextOrder []*types.SearchResult
 
 	// Collect unique document metadata (title + description), once per knowledge
 	allResults := chatManage.MergeResult
@@ -145,6 +154,7 @@ func (p *PluginIntoChatMessage) OnEvent(ctx context.Context,
 		contextsBuilder.WriteString("<source type=\"faq\" priority=\"high\">\n")
 		for i, result := range faqResults {
 			passage := getEnrichedPassageForChat(ctx, result)
+			contextOrder = append(contextOrder, result)
 			if i == exactFAQ {
 				contextsBuilder.WriteString(fmt.Sprintf("<context id=\"FAQ-%d\" match=\"exact\">%s</context>\n", i+1, passage))
 			} else {
@@ -157,6 +167,7 @@ func (p *PluginIntoChatMessage) OnEvent(ctx context.Context,
 			contextsBuilder.WriteString("<source type=\"document\" priority=\"supplementary\">\n")
 			for i, result := range docResults {
 				passage := getEnrichedPassageForChat(ctx, result)
+				contextOrder = append(contextOrder, result)
 				contextsBuilder.WriteString(fmt.Sprintf("<context id=\"DOC-%d\">%s</context>\n", i+1, passage))
 			}
 			contextsBuilder.WriteString("</source>")
@@ -164,6 +175,7 @@ func (p *PluginIntoChatMessage) OnEvent(ctx context.Context,
 	} else {
 		for i, result := range chatManage.MergeResult {
 			passage := getEnrichedPassageForChat(ctx, result)
+			contextOrder = append(contextOrder, result)
 			if i > 0 {
 				contextsBuilder.WriteString("\n")
 			}
@@ -185,6 +197,7 @@ func (p *PluginIntoChatMessage) OnEvent(ctx context.Context,
 	if chatManage.ImageDescription != "" && !chatManage.ChatModelSupportsVision {
 		userContent += "\n\n[用户上传图片内容]\n" + chatManage.ImageDescription
 	}
+	p.attachContextImages(ctx, chatManage, contextOrder)
 	if chatManage.QuotedContext != "" {
 		userContent += "\n\n" + chatManage.QuotedContext
 	}
@@ -206,6 +219,36 @@ func (p *PluginIntoChatMessage) OnEvent(ctx context.Context,
 
 	p.persistRenderedContent(ctx, chatManage)
 	return next()
+}
+
+// attachContextImages reads, for a vision chat model, the images of the
+// contexts that rest on an image matched by its own vector: the caption a
+// context carries may leave out exactly what matched. It sets ContextImages
+// and durable chunk IDs; the final message renderer supplies their handles.
+func (p *PluginIntoChatMessage) attachContextImages(
+	ctx context.Context, chatManage *types.ChatManage, contexts []*types.SearchResult,
+) {
+	chatManage.ContextImages = nil
+	chatManage.ContextImageChunkIDs = nil
+	if !chatManage.ChatModelSupportsVision || p.kbService == nil {
+		return
+	}
+	images, positions := searchutil.ContextImages(
+		ctx, contexts, p.kbService.ReadChunkImage, searchutil.MaxContextImages)
+	if len(images) == 0 {
+		return
+	}
+	chatManage.ContextImages = images
+	named := make([]string, len(positions))
+	for i, pos := range positions {
+		named[i] = contexts[pos].ID
+	}
+	chatManage.ContextImageChunkIDs = named
+	pipelineInfo(ctx, "IntoChatMessage", "context_images", map[string]interface{}{
+		"session_id": chatManage.SessionID,
+		"count":      len(images),
+		"contexts":   named,
+	})
 }
 
 // persistRenderedContent asynchronously writes the RAG-augmented UserContent back
@@ -313,8 +356,47 @@ func getEnrichedPassageForChat(ctx context.Context, result *types.SearchResult) 
 		return result.Content
 	}
 
-	// 处理图片信息并与内容合并
-	return enrichContentWithImageInfo(ctx, result.Content, result.ImageInfo)
+	content, imageInfo := result.Content, result.ImageInfo
+	if types.IsImageChildChunkType(result.ChunkType) {
+		// Standalone image hits can carry only OCR/caption text, without the
+		// Markdown image present in their parent. Expose their own addresses,
+		// but keep ordinary text passages from inheriting orphan thumbnails.
+		imageInfo = searchutil.ClearImageInfoTextMatchingBody(imageInfo, content, result.ChunkType)
+		content = appendImageChunkLinks(content, imageInfo)
+	}
+	return enrichContentWithImageInfo(ctx, content, imageInfo)
+}
+
+func appendImageChunkLinks(content, imageInfo string) string {
+	var infos []types.ImageInfo
+	if err := json.Unmarshal([]byte(imageInfo), &infos); err != nil {
+		return content
+	}
+	present := searchutil.ImageURLsInContent(content)
+	for _, info := range infos {
+		if present[info.URL] || present[info.OriginalURL] {
+			continue
+		}
+		url := info.URL
+		if url == "" {
+			url = info.OriginalURL
+		}
+		if strings.TrimSpace(url) == "" {
+			continue
+		}
+		if content != "" {
+			content += "\n\n"
+		}
+		// Add only the link here; the shared chat enricher adds metadata once.
+		content += searchutil.BuildImageInfoMarkdownWithURL(url, &types.ImageInfo{})
+		if info.URL != "" {
+			present[info.URL] = true
+		}
+		if info.OriginalURL != "" {
+			present[info.OriginalURL] = true
+		}
+	}
+	return content
 }
 
 // enrichContentWithImageInfo delegates to the shared searchutil implementation.

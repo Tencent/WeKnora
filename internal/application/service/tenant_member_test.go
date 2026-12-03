@@ -293,7 +293,7 @@ func (r *cleanupUserRepo) UpdateUser(_ context.Context, user *types.User) error 
 	return nil
 }
 func (r *cleanupUserRepo) DeleteUser(context.Context, string) error { return nil }
-func (r *cleanupUserRepo) ListUsers(context.Context, int, int) ([]*types.User, error) {
+func (r *cleanupUserRepo) ListUsers(context.Context, string, int, int) ([]*types.User, error) {
 	return nil, nil
 }
 func (r *cleanupUserRepo) ListSystemAdmins(context.Context, int, int) ([]*types.User, int64, error) {
@@ -645,4 +645,8 @@ func TestTenantRole_HasPermission(t *testing.T) {
 			t.Errorf("HasPermission(%s, %s) = %v, want %v", c.caller, c.required, got, c.want)
 		}
 	}
+}
+
+func (r *cleanupUserRepo) SetUserActive(context.Context, string, string, bool) (*types.User, error) {
+	panic("unexpected SetUserActive call")
 }

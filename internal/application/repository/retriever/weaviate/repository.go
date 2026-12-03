@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/Tencent/WeKnora/internal/logger"
@@ -34,6 +36,17 @@ const (
 	fieldEmbedding        = "embedding"
 	fieldIsEnabled        = "is_enabled"
 	fieldID               = "id"
+
+	// defaultCopyQueryLimit is the row limit CopyIndices reads source vectors
+	// with. Weaviate caps a single query at QUERY_MAXIMUM_RESULTS, 10000 by
+	// default in v1.37.3 (weaviate/usecases/config.DefaultQueryMaximumResults),
+	// and refuses anything above it with "query maximum results exceeded".
+	// Without an explicit limit a GraphQL Get would instead fall back to
+	// QUERY_DEFAULTS_LIMIT_GRAPHQL (100) and truncate silently. The setting is not
+	// exposed to clients - /v1/meta reports only version, hostname and modules
+	// - so ask for the default and, if the server refuses, take the value it
+	// names in the refusal.
+	defaultCopyQueryLimit = 10000
 )
 
 // NewWeaviateRetrieveEngineRepository creates and initializes a new Weaviate repository.
@@ -225,7 +238,7 @@ func (w *weaviateRepository) Save(ctx context.Context,
 	collectionName := w.getCollectionName(dimension)
 	dataSchema := createPayload(embeddingDB)
 
-	id := embedding.ChunkID
+	id := indexObjectID(embedding.SourceID, embedding.ChunkID)
 	// Create point in Weaviate
 	_, err := w.client.Data().Creator().
 		WithClassName(collectionName).
@@ -288,7 +301,7 @@ func (w *weaviateRepository) BatchSave(ctx context.Context,
 
 			obj := &models.Object{
 				Class:      collectionName,
-				ID:         strfmt.UUID(embeddingDB.ChunkID),
+				ID:         strfmt.UUID(indexObjectID(embeddingDB.SourceID, embeddingDB.ChunkID)),
 				Properties: dataSchema,
 				Vector:     embeddingDB.Embedding,
 			}
@@ -397,105 +410,99 @@ func (w *weaviateRepository) DeleteBySourceIDList(ctx context.Context,
 	return nil
 }
 
-// BatchUpdateChunkEnabledStatus updates the enabled status of chunks in batch
+// BatchUpdateChunkEnabledStatus updates every retrieval source belonging to the chunks.
 func (w *weaviateRepository) BatchUpdateChunkEnabledStatus(ctx context.Context, chunkStatusMap map[string]bool) error {
-	log := logger.GetLogger(ctx)
-	if len(chunkStatusMap) == 0 {
-		log.Warn("[Weaviate] Empty chunk status map provided, skipping")
-		return nil
+	updates := make(map[string]map[string]interface{}, len(chunkStatusMap))
+	for chunkID, enabled := range chunkStatusMap {
+		updates[chunkID] = map[string]interface{}{fieldIsEnabled: enabled}
 	}
-
-	log.Infof("[Weaviate] Batch updating chunk enabled status, count: %d", len(chunkStatusMap))
-
-	// Get all collections
-	collections, err := w.ListCollections(ctx)
-	if err != nil {
-		log.Errorf("[Weaviate] Failed to list collections: %v", err)
-		return fmt.Errorf("failed to list collections: %w", err)
-	}
-
-	// Update in all matching collections
-	for _, collectionName := range collections {
-		// Only process collections that start with our base name
-		if len(collectionName) <= len(w.collectionBaseName) ||
-			collectionName[:len(w.collectionBaseName)] != w.collectionBaseName {
-			continue
-		}
-		for chunkID, enabled := range chunkStatusMap {
-			if err != nil {
-				log.Errorf("[Weaviate] Failed to search ID by chunk ID %s in %s: %v", chunkID, collectionName, err)
-				continue
-			}
-			err = w.client.Data().Updater().
-				WithClassName(collectionName).
-				WithID(chunkID).
-				WithProperties(map[string]interface{}{
-					fieldIsEnabled: enabled,
-				}).
-				Do(ctx)
-
-			isEnabled := "enabled"
-			if !enabled {
-				isEnabled = "disabled"
-			}
-
-			if err != nil {
-				log.Errorf("[Weaviate] Failed to update chunk %s status in %s: %v", isEnabled, collectionName, err)
-				continue
-			}
-		}
-	}
-	log.Infof("[Weaviate] Batch update chunk enabled status completed")
-	return nil
+	return w.updateChunkProperties(ctx, updates)
 }
 
-// BatchUpdateChunkTagID updates the tag ID of chunks in batch
+// BatchUpdateChunkTagID updates every retrieval source belonging to the chunks.
 func (w *weaviateRepository) BatchUpdateChunkTagID(ctx context.Context, chunkTagMap map[string]string) error {
-	log := logger.GetLogger(ctx)
-	if len(chunkTagMap) == 0 {
-		log.Warn("[Weaviate] Empty chunk tag map provided, skipping")
-		return nil
+	updates := make(map[string]map[string]interface{}, len(chunkTagMap))
+	for chunkID, tagID := range chunkTagMap {
+		updates[chunkID] = map[string]interface{}{fieldTagID: tagID}
 	}
-
-	log.Infof("[Weaviate] Batch updating chunk tag ID, count: %d", len(chunkTagMap))
-
-	// Get all collections
-	collections, err := w.ListCollections(ctx)
-	if err != nil {
-		log.Errorf("[Weaviate] Failed to list collections: %v", err)
-		return fmt.Errorf("failed to list collections: %w", err)
-	}
-
-	for _, collectionName := range collections {
-		// Only process collections that start with our base name
-		if len(collectionName) <= len(w.collectionBaseName) ||
-			collectionName[:len(w.collectionBaseName)] != w.collectionBaseName {
-			continue
-		}
-
-		for chunkID, tagID := range chunkTagMap {
-			if err != nil {
-				log.Warnf("[Weaviate] Failed to search ID by chunk ID %s in %s: %v", chunkID, collectionName, err)
-				continue
-			}
-			err = w.client.Data().Updater().
-				WithClassName(collectionName).
-				WithID(chunkID).
-				WithProperties(map[string]interface{}{
-					fieldTagID: tagID,
-				}).
-				Do(ctx)
-			if err != nil {
-				log.Warnf("[Weaviate] Failed to update chunk %s tag ID in %s: %v", chunkID, collectionName, err)
-				continue
-			}
-		}
-	}
-	log.Infof("[Weaviate] Batch update chunk tag ID completed")
-	return nil
-
+	return w.updateChunkProperties(ctx, updates)
 }
 
+func (w *weaviateRepository) updateChunkProperties(
+	ctx context.Context, updates map[string]map[string]interface{},
+) error {
+	if len(updates) == 0 {
+		return nil
+	}
+	collections, err := w.ListCollections(ctx)
+	if err != nil {
+		return err
+	}
+	for _, collection := range collections {
+		if !strings.HasPrefix(collection, w.collectionBaseName+"_") {
+			continue
+		}
+		for chunkID, properties := range updates {
+			ids, err := w.chunkObjectIDs(ctx, collection, chunkID)
+			if err != nil {
+				return err
+			}
+			for _, id := range ids {
+				if err := w.client.Data().Updater().WithClassName(collection).WithID(id).WithMerge().
+					WithProperties(properties).Do(ctx); err != nil {
+					return fmt.Errorf("update chunk %s object %s: %w", chunkID, id, err)
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// Object IDs identify individual retrieval sources, whereas chunk_id groups a
+// body and its generated questions. Resolve that group before changing metadata.
+func (w *weaviateRepository) chunkObjectIDs(ctx context.Context, collection, chunkID string) ([]string, error) {
+	limit := defaultCopyQueryLimit
+	for {
+		result, err := w.client.GraphQL().Get().WithClassName(collection).
+			WithWhere(filters.Where().WithPath([]string{fieldChunkID}).
+				WithOperator(filters.Equal).WithValueString(chunkID)).
+			WithFields(graphql.Field{Name: "_additional", Fields: []graphql.Field{{Name: "id"}}}).
+			WithLimit(limit).Do(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if len(result.Errors) > 0 {
+			message := result.Errors[0].Message
+			if serverLimit, ok := queryMaximumResults(message); ok && serverLimit < limit {
+				limit = serverLimit
+				continue
+			}
+			return nil, fmt.Errorf("list chunk %s objects: %s", chunkID, message)
+		}
+		get, ok := result.Data["Get"].(map[string]interface{})
+		if !ok {
+			return nil, fmt.Errorf("invalid chunk object response")
+		}
+		rows, ok := get[collection].([]interface{})
+		if !ok {
+			return nil, fmt.Errorf("invalid chunk object collection %s", collection)
+		}
+		if len(rows) >= limit {
+			return nil, fmt.Errorf("chunk %s reaches query limit %d; metadata update stopped", chunkID, limit)
+		}
+		ids := make([]string, 0, len(rows))
+		for _, row := range rows {
+			object, _ := row.(map[string]interface{})
+			additional, _ := object["_additional"].(map[string]interface{})
+			id, _ := additional["id"].(string)
+			if id == "" {
+				return nil, fmt.Errorf("chunk %s object has no id", chunkID)
+			}
+			ids = append(ids, id)
+		}
+		return ids, nil
+	}
+}
 func (w *weaviateRepository) getBaseFilter(params types.RetrieveParams) *filters.WhereBuilder {
 	var operands []*filters.WhereBuilder
 	operands = append(operands, filters.Where().
@@ -719,35 +726,31 @@ func (w *weaviateRepository) CopyIndices(ctx context.Context,
 	}
 
 	collectionName := w.getCollectionName(dimension)
-	batchSize := 64
-	var lastID string
+	reader := newCopySourceReader(w, collectionName, getVectorFields())
 	totalCopied := 0
-	fields := getVectorFields()
 
-	for {
-		result, err := w.client.GraphQL().Get().
-			WithClassName(collectionName).
-			WithWhere(filters.Where().
-				WithPath([]string{fieldKnowledgeBaseID}).
-				WithOperator(filters.Equal).
-				WithValueString(sourceKnowledgeBaseID)).
-			WithLimit(batchSize).
-			WithFields(fields...).
-			WithAfter(lastID).
-			Do(ctx)
+	// Read the rows the mapping names, in batches of source chunk IDs. The
+	// mapping is the set of chunks this copy has to move, so a predicate over
+	// it makes every read self-contained.
+	//
+	// The cursor walk this replaces could not be made correct: Weaviate refuses
+	// `after` together with `where` and `limit` ("where cannot be set with
+	// after and limit parameters"), and anywhere a cursor is accepted it is a
+	// position in a result order the data node never promised to keep between
+	// requests. Every request still succeeds, which is how such a walk reports
+	// an incomplete target as a finished copy. A mapping predicate has no
+	// cursor that can drift.
+	sourceChunkIDs := slices.Sorted(maps.Keys(sourceToTargetChunkIDMap))
+	const chunkBatchSize = 64
+	for chunkBatch := range slices.Chunk(sourceChunkIDs, chunkBatchSize) {
+		objects, err := reader.readBatch(ctx, sourceKnowledgeBaseID, chunkBatch)
 		if err != nil {
-			log.Errorf("[Weaviate] Failed to query source points: %v", err)
 			return err
 		}
-
-		objects, ok := result.Data["Get"].(map[string]interface{})[collectionName].([]interface{})
-		if !ok || len(objects) == 0 {
-			break
+		if len(objects) == 0 {
+			continue
 		}
 		log.Infof("[Weaviate] Found %d source points in batch", len(objects))
-
-		batcher := w.client.Batch().ObjectsBatcher()
-		currentBatchCount := 0
 
 		targetObjects := make([]*models.Object, 0, len(objects))
 		for _, obj := range objects {
@@ -760,7 +763,12 @@ func (w *weaviateRepository) CopyIndices(ctx context.Context,
 				continue
 			}
 
-			lastID = additional["id"].(string)
+			// The id is no longer a cursor, but a row whose id cannot be read
+			// is still a response this copy does not understand; it must not be
+			// counted towards a copy reported as complete.
+			if id, ok := additional["id"].(string); !ok || id == "" {
+				return fmt.Errorf("weaviate: copy indices source object has no id")
+			}
 
 			sourceChunkID, ok := data[fieldChunkID].(string)
 			if !ok {
@@ -823,10 +831,10 @@ func (w *weaviateRepository) CopyIndices(ctx context.Context,
 				Vector: vector,
 			}
 			targetObjects = append(targetObjects, newObj)
-			currentBatchCount++
 		}
+
 		if len(targetObjects) > 0 {
-			resp, err := batcher.WithObjects(targetObjects...).Do(ctx)
+			resp, err := w.client.Batch().ObjectsBatcher().WithObjects(targetObjects...).Do(ctx)
 			if err != nil {
 				return fmt.Errorf("batch upsert failed: %w", err)
 			}
@@ -843,6 +851,160 @@ func (w *weaviateRepository) CopyIndices(ctx context.Context,
 	return nil
 }
 
+// copySourceReader reads the source vectors a copy needs, one batch of source
+// chunk IDs at a time.
+//
+// A chunk is not one vector: it is stored as a row for its own content plus one
+// row per generated question, all sharing the same chunk_id. A batch of n chunk
+// IDs therefore says nothing about how many rows come back, and the only reads
+// that can be trusted as complete are the ones that returned fewer rows than
+// the limit they asked for. A batch that comes back full is split and re-read;
+// a single chunk that still fills the limit cannot be read completely, and the
+// copy reports that instead of returning success on a partial index.
+type copySourceReader struct {
+	repo           *weaviateRepository
+	collectionName string
+	fields         []graphql.Field
+	// limit is the row limit every query asks for. It starts at the server's
+	// documented default and is lowered to the value the server names if it
+	// refuses a query for exceeding QUERY_MAXIMUM_RESULTS.
+	limit int
+}
+
+func newCopySourceReader(repo *weaviateRepository, collectionName string, fields []graphql.Field) *copySourceReader {
+	limit := repo.copyQueryLimit
+	if limit <= 0 {
+		limit = defaultCopyQueryLimit
+	}
+	return &copySourceReader{
+		repo:           repo,
+		collectionName: collectionName,
+		fields:         fields,
+		limit:          limit,
+	}
+}
+
+// readBatch returns every source vector whose chunk_id is in chunkIDs.
+func (r *copySourceReader) readBatch(ctx context.Context,
+	sourceKnowledgeBaseID string, chunkIDs []string,
+) ([]interface{}, error) {
+	if len(chunkIDs) == 0 {
+		return nil, nil
+	}
+
+	objects, err := r.query(ctx, sourceKnowledgeBaseID, chunkIDs)
+	if err != nil {
+		return nil, err
+	}
+	if len(objects) < r.limit {
+		return objects, nil
+	}
+
+	// The batch filled the limit, so it may have been cut off. A batch of one
+	// chunk that does so cannot be split any further.
+	if len(chunkIDs) == 1 {
+		return nil, fmt.Errorf(
+			"weaviate: source chunk %q returned a full query page of %d vectors, "+
+				"which reaches the server's query limit (QUERY_MAXIMUM_RESULTS); "+
+				"the chunk cannot be read completely and the copy was stopped",
+			chunkIDs[0], r.limit)
+	}
+
+	middle := len(chunkIDs) / 2
+	front, err := r.readBatch(ctx, sourceKnowledgeBaseID, chunkIDs[:middle])
+	if err != nil {
+		return nil, err
+	}
+	back, err := r.readBatch(ctx, sourceKnowledgeBaseID, chunkIDs[middle:])
+	if err != nil {
+		return nil, err
+	}
+	return append(front, back...), nil
+}
+
+// query runs one chunk_id-bounded Get. Weaviate answers a query it could not
+// run with HTTP 200, an errors array and no data, so a failed query has to be
+// read as a failure here - reading it as "the source has no more rows" is how
+// a failed copy gets reported as a finished one.
+func (r *copySourceReader) query(ctx context.Context,
+	sourceKnowledgeBaseID string, chunkIDs []string,
+) ([]interface{}, error) {
+	log := logger.GetLogger(ctx)
+	result, err := r.repo.client.GraphQL().Get().
+		WithClassName(r.collectionName).
+		WithWhere(filters.Where().
+			WithOperator(filters.And).
+			WithOperands([]*filters.WhereBuilder{
+				filters.Where().
+					WithPath([]string{fieldKnowledgeBaseID}).
+					WithOperator(filters.Equal).
+					WithValueString(sourceKnowledgeBaseID),
+				filters.Where().
+					WithPath([]string{fieldChunkID}).
+					WithOperator(filters.ContainsAny).
+					WithValueText(chunkIDs...),
+			})).
+		WithLimit(r.limit).
+		WithFields(r.fields...).
+		Do(ctx)
+
+	var queryError string
+	switch {
+	case err != nil:
+		queryError = err.Error()
+	case len(result.Errors) > 0:
+		queryError = result.Errors[0].Message
+	}
+	if queryError != "" {
+		if serverLimit, ok := queryMaximumResults(queryError); ok && serverLimit < r.limit {
+			// QUERY_MAXIMUM_RESULTS is a server setting with no client-facing
+			// API, so the refusal is the only place it can be read. Retry the
+			// same read under the limit the server actually enforces; the
+			// completeness check above uses the lowered limit from here on.
+			log.Warnf("[Weaviate] Source query limit %d exceeds the server's "+
+				"QUERY_MAXIMUM_RESULTS %d; retrying with %d",
+				r.limit, serverLimit, serverLimit)
+			r.limit = serverLimit
+			return r.query(ctx, sourceKnowledgeBaseID, chunkIDs)
+		}
+		log.Errorf("[Weaviate] Failed to query source points: %s", queryError)
+		if err != nil {
+			return nil, err
+		}
+		return nil, fmt.Errorf("weaviate: copy indices query failed: %s", queryError)
+	}
+
+	get, ok := result.Data["Get"].(map[string]interface{})
+	if !ok {
+		return nil, fmt.Errorf("weaviate: copy indices invalid response")
+	}
+	objects, ok := get[r.collectionName].([]interface{})
+	if !ok {
+		return nil, fmt.Errorf("weaviate: copy indices invalid response for collection %s", r.collectionName)
+	}
+	return objects, nil
+}
+
+// queryMaximumResultsPattern matches the refusal Weaviate returns for a query
+// that asks for more rows than QUERY_MAXIMUM_RESULTS allows, e.g. "query
+// maximum results exceeded: ... exceeds the configured value for
+// QUERY_MAXIMUM_RESULTS '10000'" (weaviate/adapters/repos/db/search.go).
+var queryMaximumResultsPattern = regexp.MustCompile(`QUERY_MAXIMUM_RESULTS '(\d+)'`)
+
+// queryMaximumResults returns the row cap the server names in a refusal, if
+// message is one.
+func queryMaximumResults(message string) (int, bool) {
+	match := queryMaximumResultsPattern.FindStringSubmatch(message)
+	if match == nil {
+		return 0, false
+	}
+	limit, err := strconv.Atoi(match[1])
+	if err != nil || limit <= 0 {
+		return 0, false
+	}
+	return limit, true
+}
+
 func (w *weaviateRepository) ListCollections(ctx context.Context) ([]string, error) {
 	schema, err := w.client.Schema().Getter().Do(ctx)
 	if err != nil {
@@ -854,6 +1016,16 @@ func (w *weaviateRepository) ListCollections(ctx context.Context) ([]string, err
 	}
 
 	return collectionNames, nil
+}
+
+// indexObjectID keeps the existing ID of a chunk's body while assigning each
+// generated question its own stable UUID. Source IDs are not necessarily UUIDs.
+// Deterministic IDs let a retried batch update the same objects.
+func indexObjectID(sourceID, chunkID string) string {
+	if sourceID == "" || sourceID == chunkID {
+		return chunkID
+	}
+	return uuid.NewSHA1(uuid.NameSpaceURL, []byte(chunkID+"\x00"+sourceID)).String()
 }
 
 func createPayload(embedding *WeaviateVectorEmbedding) map[string]interface{} {

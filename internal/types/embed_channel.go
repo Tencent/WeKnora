@@ -17,7 +17,7 @@ type EmbedChannel struct {
 	Name                   string         `json:"name"                gorm:"type:varchar(255);not null;default:''"`
 	Enabled                bool           `json:"enabled"             gorm:"not null;default:true"`
 	PublishToken           string         `json:"-"                   gorm:"type:varchar(64);not null;default:''"`
-	AllowedOrigins         JSON           `json:"allowed_origins"     gorm:"type:jsonb;not null;default:'[]'"`
+	AllowedOrigins         JSON           `json:"allowed_origins"     gorm:"type:jsonb;not null;default:'[]'" swaggertype:"array,string"`
 	WelcomeMessage         string         `json:"welcome_message"      gorm:"type:text;not null;default:''"`
 	RateLimitPerMinute     int            `json:"rate_limit_per_minute" gorm:"not null;default:30"`
 	RateLimitPerDay        int            `json:"rate_limit_per_day"    gorm:"not null;default:10000"`
@@ -124,6 +124,26 @@ type EmbedChannelPublicConfig struct {
 	// AgentImageUploadEnabled reflects whether the bound agent supports image upload.
 	AgentImageUploadEnabled bool   `json:"agent_image_upload_enabled"`
 	DefaultLocale           string `json:"default_locale,omitempty"`
+	// VisitorID is populated only when authenticated with a host-bound ems_
+	// session token (minted via /exchange with visitor_id). Empty in anonymous mode.
+	VisitorID string `json:"visitor_id,omitempty"`
+}
+
+// EmbedSessionGrant holds the server-side identity bound to a short-lived ems_
+// embed session token stored in Redis.
+type EmbedSessionGrant struct {
+	ChannelID string `json:"channel_id"`
+	VisitorID string `json:"visitor_id,omitempty"`
+}
+
+// EmbedVisitorSessionItem represents a stored embed chat session owned by a
+// host-bound visitor within one embed channel.
+type EmbedVisitorSessionItem struct {
+	ID          string    `gorm:"column:id"`
+	Title       string    `gorm:"column:title"`
+	HasMessages bool      `gorm:"column:has_messages"`
+	CreatedAt   time.Time `gorm:"column:created_at"`
+	UpdatedAt   time.Time `gorm:"column:updated_at"`
 }
 
 // NormalizeEmbedDefaultLocale returns a supported locale tag or empty string

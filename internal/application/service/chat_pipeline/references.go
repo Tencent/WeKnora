@@ -26,7 +26,11 @@ func prepareMessagesWithModelContext(
 	if len(messages) > 0 {
 		messages[0].Content = strings.TrimRight(messages[0].Content, " \t\r\n") + registry.ProtocolPrompt()
 	}
-	if len(chatManage.MergeResult) == 0 || len(messages) == 0 {
+	if len(messages) == 0 {
+		return messages, registry
+	}
+	if len(chatManage.MergeResult) == 0 {
+		appendDataAnalysisFailureNote(messages, chatManage.DataAnalysisFailure)
 		return messages, registry
 	}
 
@@ -61,12 +65,22 @@ func prepareMessagesWithModelContext(
 	registry.RegisterSearchResults(knowledgeResults)
 	var contextParts []string
 	if len(knowledgeRows) > 0 {
+		data := map[string]interface{}{
+			"display_type": "search_results",
+			"results":      knowledgeRows,
+		}
+		// The ranked filter chain (rerank → merge → FILTER_TOP_K) may have
+		// dropped candidates before this view was built. Carry the recorded
+		// pool and the number of knowledge passages actually rendered, so the
+		// model context can say the passages are a subset without restating
+		// the pool as a knowledge-base match count.
+		if truncation := chatManage.Truncation; truncation != nil {
+			data["retrieval_shown"] = len(knowledgeRows)
+			data["retrieval_candidates"] = truncation.Candidates
+		}
 		contextParts = append(contextParts, registry.ModelToolResult(&types.ToolResult{
 			Success: true,
-			Data: map[string]interface{}{
-				"display_type": "search_results",
-				"results":      knowledgeRows,
-			},
+			Data:    data,
 		}))
 	}
 	if len(webRows) > 0 {
@@ -95,7 +109,32 @@ func prepareMessagesWithModelContext(
 	if !replaced {
 		messages[last].Content = modelContexts + "\n\n" + messages[last].Content
 	}
+	if chatManage.ChatModelSupportsVision && len(chatManage.ContextImages) > 0 {
+		count := min(len(chatManage.ContextImageChunkIDs), len(chatManage.ContextImages))
+		ids := chatManage.ContextImageChunkIDs[:count]
+		messages[last].Content += registry.ImageSourcesNote(ids, len(chatManage.Images))
+	}
+	appendDataAnalysisFailureNote(messages, chatManage.DataAnalysisFailure)
 	return messages, registry
+}
+
+func appendDataAnalysisFailureNote(messages []chat.Message, failure *types.DataAnalysisFailure) {
+	if failure == nil || len(messages) == 0 {
+		return
+	}
+	last := len(messages) - 1
+	target := strings.TrimSpace(failure.FileName)
+	if target == "" {
+		target = "the tabular document"
+	}
+	reason := strings.TrimSpace(failure.Reason)
+	if reason == "" {
+		reason = "SQL data analysis failed"
+	}
+	messages[last].Content += "\n\n[Data Analysis Notice: Automated SQL data analysis on \"" + target +
+		"\" failed (" + reason + "). Do not manually calculate or fabricate exact totals, aggregations, " +
+		"or percentage shares from partial text excerpts; if answering the user's question requires exact " +
+		"statistics over this table, explicitly state that structured data analysis failed.]"
 }
 
 func isPipelineWebReference(result *types.SearchResult) bool {

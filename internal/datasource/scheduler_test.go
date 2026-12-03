@@ -53,6 +53,15 @@ func (r *fakeDataSourceRepo) Update(_ context.Context, ds *types.DataSource) err
 	return nil
 }
 
+func (r *fakeDataSourceRepo) UpdateStatus(_ context.Context, id, status string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if ds, ok := r.dataSources[id]; ok {
+		ds.Status = status
+	}
+	return nil
+}
+
 func (r *fakeDataSourceRepo) UpdateSyncState(ctx context.Context, ds *types.DataSource) error {
 	return r.Update(ctx, ds)
 }
@@ -462,4 +471,8 @@ func TestScheduler_TriggerSync_NotFound(t *testing.T) {
 	if enqueuer.count.Load() != 0 {
 		t.Error("should not enqueue for non-existent data source")
 	}
+}
+
+func (*fakeDataSourceRepo) PatchSyncSettings(context.Context, *types.DataSource, types.JSON, []string) error {
+	panic("unexpected PatchSyncSettings call")
 }

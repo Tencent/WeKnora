@@ -93,6 +93,10 @@ const DOMPurifyConfig = {
     'mathvariant', 'encoding', 'aria-hidden'
   ],
   USE_PROFILES: { html: true, svg: true, mathMl: true },
+  // USE_PROFILES 会整体替换 ALLOWED_ATTR，而 html profile 默认不含 target，
+  // 导致 afterSanitizeElements hook 加上的 target="_blank" 在随后的
+  // _sanitizeAttributes 中被剥离。用 ADD_ATTR 在 profile 之上追加该属性。
+  ADD_ATTR: ['target'],
   ...domPurifySecurityOptions,
 };
 
@@ -129,9 +133,10 @@ export function applyDocumentPreviewImageAttributes(currentNode: Node): void {
   element.setAttribute('fetchpriority', 'low');
 }
 
-const documentPreviewDomPurifyConfig = {
+export const documentPreviewDomPurifyConfig = {
   ...DOMPurifyConfig,
-  ADD_ATTR: [...DOCUMENT_PREVIEW_IMAGE_ATTRS],
+  // 在基础 ADD_ATTR 上追加，而不是覆盖，否则链接的 target="_blank" 又会被剥掉。
+  ADD_ATTR: [...DOMPurifyConfig.ADD_ATTR, ...DOCUMENT_PREVIEW_IMAGE_ATTRS],
 };
 
 const documentPreviewSecurityHooks: SecurityHooks = {
@@ -505,6 +510,43 @@ export function clearProtectedFileFailureCache(): void {
   protectedFileMissingRequests.clear();
 }
 
+/**
+ * 登出或切换工作空间时清空受保护文件缓存并释放 blob URL，
+ * 避免 SPA 导航下后续账号/工作空间复用上一身份的缓存字节。
+ */
+export function clearProtectedFileCache(): void {
+  protectedFileCacheState.retryGeneration++;
+  if (typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+    const revoked = new Set<string>();
+    for (const file of protectedFileBlobCache.values()) {
+      if (file?.blobURL && !revoked.has(file.blobURL)) {
+        revoked.add(file.blobURL);
+        URL.revokeObjectURL(file.blobURL);
+      }
+    }
+    for (const file of protectedFileBySource.values()) {
+      if (file?.blobURL && !revoked.has(file.blobURL)) {
+        revoked.add(file.blobURL);
+        URL.revokeObjectURL(file.blobURL);
+      }
+    }
+  }
+  protectedFileBlobCache.clear();
+  protectedFileBySource.clear();
+  protectedFileMissingRequests.clear();
+  protectedFileFailureCache.clear();
+  protectedFileInflight.clear();
+}
+
+function resetFailedProtectedImage(img: HTMLImageElement): void {
+  img.dataset.authHydrated = '0';
+  // If protectProviderImageSrcInHTML optimistically inserted a cached blob URL
+  // from an earlier scope/account, clear it when the current scope denies access.
+  if ((img.getAttribute('src') || '').trim().startsWith('blob:')) {
+    img.src = PROVIDER_IMAGE_PLACEHOLDER;
+  }
+}
+
 function protectedImageSource(img: HTMLImageElement): string {
   return normalizeProtectedImageElement(img)
     || (img.getAttribute('data-protected-src') || '').trim()
@@ -630,7 +672,7 @@ export async function hydrateProtectedFileImages(
     // yet). Leave the placeholder so a later pass can retry.
     const request = buildProtectedFileRequest(sourceURL, resolvedAccess);
     if (!request) {
-      img.dataset.authHydrated = '0';
+      resetFailedProtectedImage(img);
       return;
     }
     const { url: requestURL, headers } = request;
@@ -653,7 +695,7 @@ export async function hydrateProtectedFileImages(
 
     const lastFailure = protectedFileFailureCache.get(requestKey);
     if (lastFailure !== undefined && Date.now() - lastFailure < PROTECTED_FILE_RETRY_COOLDOWN_MS) {
-      img.dataset.authHydrated = '0';
+      resetFailedProtectedImage(img);
       return;
     }
 
@@ -713,7 +755,7 @@ export async function hydrateProtectedFileImages(
       return;
     }
     if (result.status === 'failed') {
-      img.dataset.authHydrated = '0';
+      resetFailedProtectedImage(img);
     }
   }));
 }

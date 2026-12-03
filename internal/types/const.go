@@ -26,6 +26,9 @@ const (
 	UserIDContextKey ContextKey = "UserID"
 	// PrincipalContextKey is the context key for the terminal caller principal.
 	PrincipalContextKey ContextKey = "Principal"
+	// PrincipalAuthSourceContextKey records how the auth middleware verified
+	// the principal (web session, API key mode, embed, IM, MCP endpoint).
+	PrincipalAuthSourceContextKey ContextKey = "PrincipalAuthSource"
 	// TenantAPIKeyScopeContextKey carries per-API-key operation and KB scopes.
 	TenantAPIKeyScopeContextKey ContextKey = "TenantAPIKeyScope"
 	// AuditAPIKeyContextKey carries the API key id/name for activity
@@ -55,6 +58,9 @@ const (
 	// distinct key from SessionTenantIDContextKey, which also re-scopes
 	// session/message repository lookups. See SandboxTenantIDFromContext.
 	SandboxTenantIDContextKey ContextKey = "SandboxTenantID"
+	// SandboxAdmissionExemptContextKey carries the shared-machine admission
+	// members of the current request and its chat turn ([]string).
+	SandboxAdmissionExemptContextKey ContextKey = "sandbox_admission_exempt"
 	// EmbedQueryContextKey marks an embedding call as a search query; see
 	// WithEmbedQuery.
 	EmbedQueryContextKey ContextKey = "EmbedQuery"
@@ -62,10 +68,19 @@ const (
 	// page write (user / agent / revert). Absent means the wiki ingest
 	// pipeline. See types.WithWikiEditSource.
 	WikiEditSourceContextKey ContextKey = "WikiEditSource"
+	// WikiShrinkAllowedContextKey marks one wiki page write as allowed to
+	// remove table rows the stored page still has; see
+	// types.WithWikiShrinkAllowed.
+	WikiShrinkAllowedContextKey ContextKey = "WikiShrinkAllowed"
 	// LanguageContextKey is the context key for user language preference (e.g. "zh-CN", "en-US")
 	LanguageContextKey ContextKey = "Language"
-	// EmbedVisitorContextKey is the anonymous visitor id for embed OAuth isolation.
+	// EmbedVisitorContextKey is the visitor id for embed OAuth isolation.
 	EmbedVisitorContextKey ContextKey = "EmbedVisitorID"
+	// EmbedBoundVisitorContextKey is the host-verified visitor id bound to an
+	// ems_ session token at /exchange. Distinct from EmbedVisitorContextKey so
+	// handlers can distinguish server-verified identity from the untrusted
+	// client X-Embed-Visitor header.
+	EmbedBoundVisitorContextKey ContextKey = "EmbedBoundVisitorID"
 	// EmbedChannelContextKey stores the authenticated embed channel (an
 	// *EmbedChannel) on the request context. Declared here rather than in the
 	// middleware that authenticates it, for the same reason as
@@ -101,6 +116,15 @@ const (
 	// the agent emits a one-shot authorization notice and continues instead of
 	// blocking until the OAuth wait times out. See IsMCPOAuthNonInteractive.
 	MCPOAuthNonInteractiveContextKey ContextKey = "MCPOAuthNonInteractive"
+	// RunModeContextKey carries the RunMode of the agent run. See
+	// RunModeFromContext.
+	RunModeContextKey ContextKey = "RunMode"
+	// AccessLevelContextKey carries the agent run's effective access level.
+	AccessLevelContextKey ContextKey = "AccessLevel"
+	// GrantScopeContextKey carries the GrantScope of the agent run.
+	GrantScopeContextKey ContextKey = "GrantScope"
+	// StandingGrantScopeContextKey carries the standing GrantScope of an agent run; see WithStandingGrantScope.
+	StandingGrantScopeContextKey ContextKey = "StandingGrantScope"
 	// ChatParserEngineContextKey carries the resolved parser engine
 	// from the agent's ChatParserEngineRules for chat attachment processing.
 	ChatParserEngineContextKey ContextKey = "ChatParserEngine"

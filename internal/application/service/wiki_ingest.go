@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Tencent/WeKnora/internal/agent"
+	apprepo "github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/models/chat"
 	"github.com/Tencent/WeKnora/internal/searchutil"
@@ -315,7 +316,10 @@ type WikiIngestPayload struct {
 	types.TracingContext
 	TenantID        uint64 `json:"tenant_id"`
 	KnowledgeBaseID string `json:"knowledge_base_id"`
-	Language        string `json:"language,omitempty"`
+	// KnowledgeID restricts an operator trigger to one existing durable key.
+	// Automatic triggers leave it empty and keep their normal batch selection.
+	KnowledgeID string `json:"knowledge_id,omitempty"`
+	Language    string `json:"language,omitempty"`
 }
 
 // WikiRetractPayload is the asynq task payload for wiki content retraction
@@ -531,7 +535,6 @@ func EnqueueWikiIngest(
 	kbID, knowledgeID string,
 ) (bool, error) {
 	pendingOp, err := newWikiIngestPendingOp(ctx, tenantID, kbID, knowledgeID)
-
 	// Persist the pending op. A re-ingest of the same knowledge id while
 	// a previous op is still queued simply appends another row; the
 	// peekPendingList consumer collapses by dedup_key (== knowledge_id),
@@ -791,88 +794,76 @@ func (s *wikiIngestService) releaseIngestForUnavailableWiki(ctx context.Context,
 	return nil
 }
 
-func (s *wikiIngestService) enqueueFinalizeRow(ctx context.Context, op *types.TaskPendingOp) bool {
-	accepted, err := enqueueWikiPendingOp(ctx, s.pendingRepo, op)
-	if err != nil {
-		logger.Warnf(ctx, "wiki finalize: enqueue %s row failed: %v", op.Op, err)
-		return false
-	}
-	return accepted
-}
-
-// enqueueFinalize persists this batch's KB-global convergence work into the
-// finalize lane of task_pending_ops and schedules a debounced trigger. One
-// "slug" row per affected page (carrying its fresh title when this batch wrote
-// it, for cross-linking) plus one "change" row per doc added/removed (for the
-// index-intro change description).
+// enqueueFinalize persists convergence work before the ingest batch settles
+// its source rows. Persistence has its own bounded budget, independent of any
+// earlier cleanup work or the cancelled task context. The returned count is
+// the number of rows not persisted when an error occurs.
 func (s *wikiIngestService) enqueueFinalize(
-	ctx context.Context,
-	payload WikiIngestPayload,
-	affectedSlugs []string,
-	freshTitleBySlug map[string]string,
-	changes []wikiFinalizeChange,
-	folderIDs []string,
-) {
+	ctx context.Context, payload WikiIngestPayload,
+	affectedSlugs []string, freshTitleBySlug map[string]string,
+	changes []wikiFinalizeChange, folderIDs []string,
+) (int, error) {
 	if s.pendingRepo == nil {
-		return
+		return 0, nil
 	}
-	acceptedAny := false
-	for _, slug := range affectedSlugs {
-		row := wikiFinalizeRow{Slug: slug, Title: freshTitleBySlug[slug]}
+	rows := make([]*types.TaskPendingOp, 0, len(affectedSlugs)+len(changes)+1)
+	appendRow := func(op, key string, row wikiFinalizeRow) error {
 		b, err := json.Marshal(row)
 		if err != nil {
-			continue
+			return err
 		}
-		if s.enqueueFinalizeRow(ctx, &types.TaskPendingOp{
-			TenantID: payload.TenantID,
-			TaskType: wikiFinalizeTaskType,
-			Scope:    wikiTaskScope,
-			ScopeID:  payload.KnowledgeBaseID,
-			Op:       wikiFinalizeOpSlug,
-			DedupKey: slug,
-			Payload:  b,
-		}) {
-			acceptedAny = true
+		rows = append(rows, &types.TaskPendingOp{
+			TenantID: payload.TenantID, TaskType: wikiFinalizeTaskType,
+			Scope: wikiTaskScope, ScopeID: payload.KnowledgeBaseID, Op: op, DedupKey: key, Payload: b,
+		})
+		return nil
+	}
+	for _, slug := range affectedSlugs {
+		row := wikiFinalizeRow{Slug: slug, Title: freshTitleBySlug[slug]}
+		if err := appendRow(wikiFinalizeOpSlug, slug, row); err != nil {
+			return len(affectedSlugs) + len(changes), err
 		}
 	}
 	for i := range changes {
-		row := wikiFinalizeRow{Change: &changes[i]}
-		b, err := json.Marshal(row)
-		if err != nil {
-			continue
-		}
-		if s.enqueueFinalizeRow(ctx, &types.TaskPendingOp{
-			TenantID: payload.TenantID,
-			TaskType: wikiFinalizeTaskType,
-			Scope:    wikiTaskScope,
-			ScopeID:  payload.KnowledgeBaseID,
-			Op:       wikiFinalizeOpChange,
-			DedupKey: "",
-			Payload:  b,
-		}) {
-			acceptedAny = true
+		if err := appendRow(wikiFinalizeOpChange, "", wikiFinalizeRow{Change: &changes[i]}); err != nil {
+			return len(affectedSlugs) + len(changes), err
 		}
 	}
 	if len(folderIDs) > 0 {
 		row := wikiFinalizeRow{FolderIDs: uniqueWikiFolderIDs(folderIDs)}
-		if b, err := json.Marshal(row); err == nil {
-			if s.enqueueFinalizeRow(ctx, &types.TaskPendingOp{
-				TenantID: payload.TenantID,
-				TaskType: wikiFinalizeTaskType,
-				Scope:    wikiTaskScope,
-				ScopeID:  payload.KnowledgeBaseID,
-				Op:       wikiFinalizeOpFolderPrune,
-				DedupKey: "",
-				Payload:  b,
-			}) {
-				acceptedAny = true
-			}
+		if err := appendRow(wikiFinalizeOpFolderPrune, "", row); err != nil {
+			return len(rows) + 1, err
 		}
 	}
-	if !acceptedAny {
-		return
+	if len(rows) == 0 {
+		return 0, nil
 	}
-	s.scheduleFinalize(ctx, payload)
+	// Allow larger batches more time, but never detach unbounded work.
+	budget := max(30*time.Second, min(5*time.Minute, time.Duration((len(rows)-1)/100+1)*5*time.Second))
+	enqueueCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), budget)
+	defer cancel()
+	accepted := false
+	if batch, ok := s.pendingRepo.(interfaces.TaskPendingOpsKnowledgeBaseBatchGuard); ok {
+		var err error
+		accepted, err = batch.EnqueueBatchIfKnowledgeBaseActive(enqueueCtx, rows)
+		if err != nil {
+			return len(rows), fmt.Errorf("wiki finalize: persist %d rows: %w", len(rows), err)
+		}
+	} else {
+		// Alternate repositories retain their existing guarded single-row path;
+		// errors still stop the ingest batch from trimming its source operations.
+		for i, row := range rows {
+			ok, err := enqueueWikiPendingOp(enqueueCtx, s.pendingRepo, row)
+			if err != nil {
+				return len(rows) - i, fmt.Errorf("wiki finalize: persist row %d/%d: %w", i+1, len(rows), err)
+			}
+			accepted = accepted || ok
+		}
+	}
+	if accepted {
+		s.scheduleFinalize(enqueueCtx, payload)
+	}
+	return 0, nil
 }
 
 func uniqueWikiFolderIDs(values []string) []string {
@@ -895,9 +886,8 @@ func uniqueWikiFolderIDs(values []string) []string {
 // scheduleFinalize enqueues a debounced, coalesced KB-global finalize trigger.
 // asynq.TaskID ("wiki-finalize-<kbID>") makes concurrent schedules within the
 // debounce window collapse into one pending task; the conflict error is the
-// expected coalescing signal, not a failure. In Lite mode the sync executor
-// ignores TaskID, so finalize simply runs once per batch (acceptable at the
-// small scale Lite mode targets).
+// expected coalescing signal, not a failure. Lite mode reserves stable IDs
+// in-process for the lifetime of each delayed or running task.
 func (s *wikiIngestService) scheduleFinalize(ctx context.Context, payload WikiIngestPayload) {
 	langfuse.InjectTracing(ctx, &payload)
 	b, _ := json.Marshal(payload)
@@ -1305,7 +1295,7 @@ func (s *wikiIngestService) finalizeWikiSubtask(ctx context.Context, knowledgeID
 	// attempt's counter, and draining now would release a slot of the new
 	// run, promoting it to completed before its own enrichment finished.
 	superseded := attemptSuperseded(ctx, s.tracker(), knowledgeID, attempt)
-	finalizeSubtaskDetached(ctx, s.knowledgeRepo, knowledgeID, "wiki", nil, superseded, true)
+	finalizeSubtaskDetached(ctx, s.knowledgeRepo, knowledgeID, "wiki", nil, superseded, true, attempt)
 }
 
 // requeueFailedOps records in-batch failures.
@@ -1773,6 +1763,10 @@ func (s *wikiIngestService) resolveLiveSlugs(
 //     plain text (display text when present; otherwise a humanized
 //     last-segment of the slug). This is the original behaviour.
 //
+// References inside fenced code, indented code and inline code are literal
+// examples rather than links, and are left untouched — the same rule
+// derivation and repair use.
+//
 // The resolver is optional: when liveSlugs / titleToSlug are nil or
 // empty, every dead slug falls through to the strip path. This keeps
 // backward compatibility for tests / call sites that don't yet wire
@@ -1786,46 +1780,59 @@ func stripDeadWikiLinks(
 	if len(deadSlugs) == 0 || content == "" {
 		return content, false
 	}
+	code := markdownCodeSpans(content)
+	var out strings.Builder
+	last := 0
 	changed := false
-	out := wikiLinkRE.ReplaceAllStringFunc(content, func(match string) string {
-		sub := wikiLinkRE.FindStringSubmatch(match)
-		if len(sub) < 2 {
-			return match
+	for _, match := range wikiLinkRE.FindAllStringSubmatchIndex(content, -1) {
+		start, end := match[0], match[1]
+		if spanContains(code, start, end) {
+			continue
 		}
-		slug := sub[1]
+		slug := content[match[2]:match[3]]
 		if _, dead := deadSlugs[slug]; !dead {
-			return match
+			continue
 		}
 		display := ""
-		if len(sub) >= 3 {
-			display = strings.TrimSpace(sub[2])
+		if match[4] >= 0 {
+			display = strings.TrimSpace(content[match[4]:match[5]])
 		}
 
+		replacement := ""
 		// (1) Try fuzzy resolve before falling back to strip. The
 		// resolver consults display-text reverse lookup, hyphen-
 		// normalized equality, and bigram similarity in that order;
 		// returns "" only when no candidate is safe.
 		if resolved, ok := resolveDeadSlug(slug, display, liveSlugs, titleToSlug); ok && resolved != slug {
-			changed = true
 			if display != "" {
-				return "[[" + resolved + "|" + display + "]]"
+				replacement = "[[" + resolved + "|" + display + "]]"
+			} else {
+				replacement = "[[" + resolved + "]]"
 			}
-			return "[[" + resolved + "]]"
+		} else if display != "" {
+			// (2) Strip — best-effort plain text, preferring the
+			// LLM-supplied display text.
+			replacement = display
+		} else {
+			// Otherwise humanize the slug's last path segment so the
+			// prose stays readable.
+			parts := strings.Split(slug, "/")
+			label := parts[len(parts)-1]
+			replacement = strings.ReplaceAll(label, "-", " ")
 		}
-
-		// (2) Strip — best-effort plain text. Prefer the LLM-supplied
-		// display text; otherwise humanize the slug's last path segment
-		// so the prose stays readable.
+		if replacement == content[start:end] {
+			continue
+		}
 		changed = true
-		if display != "" {
-			return display
-		}
-		parts := strings.Split(slug, "/")
-		label := parts[len(parts)-1]
-		label = strings.ReplaceAll(label, "-", " ")
-		return label
-	})
-	return out, changed
+		out.WriteString(content[last:start])
+		out.WriteString(replacement)
+		last = end
+	}
+	if !changed {
+		return content, false
+	}
+	out.WriteString(content[last:])
+	return out.String(), true
 }
 
 // cleanDeadLinks rewrites `[[slug]]` references in the batch's affected
@@ -2839,7 +2846,16 @@ func (s *wikiIngestService) generateWithTemplateResult(
 				break
 			}
 
-			rewrite.WriteString(response.Content)
+			fragment := response.Content
+			if canContinue && round > 0 {
+				fragment = trimWikiContinuationOverlap(rewrite.String(), fragment)
+			}
+			rewrite.WriteString(fragment)
+			if canContinue {
+				if err := validateWikiRewrite(rewrite.String(), maskedData); err != nil {
+					return wikiTemplateResult{}, err
+				}
+			}
 
 			if !canContinue || !isLengthStopFinishReason(finishReason) || round >= wikiPageModifyMaxContinuations {
 				break
@@ -3034,6 +3050,7 @@ func isTransientLLMError(ctx context.Context, err error) bool {
 		"no such host", // DNS hiccup
 		"i/o timeout",
 		"unexpected eof",
+		"decode response: unexpected end of json input", // incomplete HTTP response envelope
 		"tls handshake",
 		"context deadline exceeded", // nested per-call deadline
 	} {
@@ -3052,45 +3069,58 @@ func isTransientLLMError(ctx context.Context, err error) bool {
 // to the DB. A nil result from GetKnowledgeByIDOnly also counts as gone: the
 // repo layer uses GORM First() which filters soft-deleted rows, so a
 // soft-deleted knowledge surfaces as "not found" here — exactly what we want.
-func (s *wikiIngestService) isKnowledgeGone(ctx context.Context, kbID, knowledgeID string) bool {
+// Other lookup errors leave liveness unknown and must reach the caller so it
+// can retry instead of discarding the document's pending work.
+func (s *wikiIngestService) isKnowledgeGone(ctx context.Context, kbID, knowledgeID string) (bool, error) {
 	if knowledgeID == "" {
-		return true
+		return true, nil
 	}
 	if s.redisClient != nil {
 		if exists, err := s.redisClient.Exists(ctx, WikiDeletedTombstoneKey(kbID, knowledgeID)).Result(); err == nil && exists > 0 {
-			return true
+			return true, nil
 		}
 	}
 	kn, err := s.knowledgeSvc.GetKnowledgeByIDOnly(ctx, knowledgeID)
-	if err != nil || kn == nil {
-		return true
+	if errors.Is(err, apprepo.ErrKnowledgeNotFound) {
+		return true, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("wiki ingest: check knowledge %s: %w", knowledgeID, err)
+	}
+	if kn == nil {
+		return true, nil
 	}
 	switch kn.ParseStatus {
 	case types.ParseStatusDeleting, types.ParseStatusCancelled:
-		return true
+		return true, nil
 	}
-	return false
+	return false, nil
 }
 
 // filterLiveUpdates drops additions/summaries whose source knowledge has been
 // deleted since the Map phase finished. Retract updates are preserved so
 // pages still get cleaned up. Caches per-knowledge results to avoid DB
 // hammering when a single reduce slug carries many updates for the same doc.
-func (s *wikiIngestService) filterLiveUpdates(ctx context.Context, kbID string, updates []SlugUpdate) []SlugUpdate {
+func (s *wikiIngestService) filterLiveUpdates(
+	ctx context.Context, kbID string, updates []SlugUpdate,
+) ([]SlugUpdate, error) {
 	if len(updates) == 0 {
-		return updates
+		return updates, nil
 	}
 	goneCache := make(map[string]bool)
-	isGone := func(kid string) bool {
+	isGone := func(kid string) (bool, error) {
 		if kid == "" {
-			return false
+			return false, nil
 		}
 		if v, ok := goneCache[kid]; ok {
-			return v
+			return v, nil
 		}
-		v := s.isKnowledgeGone(ctx, kbID, kid)
+		v, err := s.isKnowledgeGone(ctx, kbID, kid)
+		if err != nil {
+			return false, err
+		}
 		goneCache[kid] = v
-		return v
+		return v, nil
 	}
 	filtered := make([]SlugUpdate, 0, len(updates))
 	dropped := 0
@@ -3099,7 +3129,11 @@ func (s *wikiIngestService) filterLiveUpdates(ctx context.Context, kbID string, 
 		case "retract", "retractStale":
 			filtered = append(filtered, u)
 		default:
-			if isGone(u.KnowledgeID) {
+			gone, err := isGone(u.KnowledgeID)
+			if err != nil {
+				return nil, err
+			}
+			if gone {
 				dropped++
 				continue
 			}
@@ -3109,7 +3143,7 @@ func (s *wikiIngestService) filterLiveUpdates(ctx context.Context, kbID string, 
 	if dropped > 0 {
 		logger.Infof(ctx, "wiki ingest: reduce dropped %d updates for deleted knowledge(s)", dropped)
 	}
-	return filtered
+	return filtered, nil
 }
 
 // reconstructContent rebuilds document text from chunks.
@@ -3166,6 +3200,134 @@ func reconstructEnrichedContent(
 	return searchutil.EnrichContentWithImageInfo(content, mergedImageInfo)
 }
 
+// appendScannedPageText adds OCR from pages whose parent text is only an
+// image link. reconstructEnrichedContent inlines image_info when that JSON
+// exists; scanned pages often keep the recognized text only on the image_ocr
+// chunk. A document that already has some prose still receives those pages.
+// Disabled chunks, OCR beside real prose, and text already present are left out.
+func appendScannedPageText(content string, chunks []*types.Chunk) string {
+	var b strings.Builder
+	b.WriteString(content)
+	written := content
+	for _, c := range scannedOCRForWiki(chunks) {
+		text := strings.TrimSpace(c.Content)
+		if text == "" || strings.Contains(written, text) {
+			continue
+		}
+		if b.Len() > 0 {
+			b.WriteByte('\n')
+		}
+		b.WriteString(text)
+		written = b.String()
+	}
+	return b.String()
+}
+
+// wikiCitationChunks gives the citation pass the scanned-page OCR on the
+// parent text chunk. splitChunksIntoCitationBatches only reads text chunks,
+// so an image-link parent would otherwise be cited without the page text.
+// The returned chunks are copies; stored rows are not changed.
+func wikiCitationChunks(chunks []*types.Chunk) []*types.Chunk {
+	ocrByParent := map[string][]*types.Chunk{}
+	var orphans []*types.Chunk
+	for _, c := range scannedOCRForWiki(chunks) {
+		if c.ParentChunkID == "" {
+			orphans = append(orphans, c)
+			continue
+		}
+		ocrByParent[c.ParentChunkID] = append(ocrByParent[c.ParentChunkID], c)
+	}
+	out := make([]*types.Chunk, 0, len(chunks)+len(orphans))
+	for _, c := range chunks {
+		if c == nil || !c.IsEnabled {
+			continue
+		}
+		if c.ChunkType != types.ChunkTypeText && c.ChunkType != "" {
+			continue
+		}
+		ocrs := ocrByParent[c.ID]
+		if len(ocrs) == 0 || chunkHasExtractableText(c.Content) {
+			out = append(out, c)
+			continue
+		}
+		clone := *c
+		var b strings.Builder
+		b.WriteString(c.Content)
+		for _, o := range ocrs {
+			text := strings.TrimSpace(o.Content)
+			if text == "" || strings.Contains(b.String(), text) {
+				continue
+			}
+			b.WriteByte('\n')
+			b.WriteString(text)
+		}
+		clone.Content = b.String()
+		out = append(out, &clone)
+	}
+	for _, o := range orphans {
+		clone := *o
+		clone.ChunkType = types.ChunkTypeText
+		out = append(out, &clone)
+	}
+	return out
+}
+
+// scannedOCRForWiki returns enabled OCR chunks whose parent is only an image
+// link, ordered by the parent text chunk and then the PDF page.
+func scannedOCRForWiki(chunks []*types.Chunk) []*types.Chunk {
+	parentIndex := make(map[string]int, len(chunks))
+	disabledParent := make(map[string]bool)
+	for _, c := range chunks {
+		if c == nil || (c.ChunkType != types.ChunkTypeText && c.ChunkType != "") {
+			continue
+		}
+		parentIndex[c.ID] = c.ChunkIndex
+		if !c.IsEnabled {
+			disabledParent[c.ID] = true
+		}
+	}
+	enabled := make([]*types.Chunk, 0, len(chunks))
+	for _, c := range chunks {
+		if c == nil || !c.IsEnabled || disabledParent[c.ParentChunkID] {
+			continue
+		}
+		enabled = append(enabled, c)
+	}
+	var ocr []*types.Chunk
+	for _, c := range selectGraphChunks(enabled) {
+		if c != nil && c.ChunkType == types.ChunkTypeImageOCR {
+			ocr = append(ocr, c)
+		}
+	}
+	sort.SliceStable(ocr, func(i, j int) bool {
+		pi, pj := parentIndex[ocr[i].ParentChunkID], parentIndex[ocr[j].ParentChunkID]
+		if pi != pj {
+			return pi < pj
+		}
+		pageI, pageJ := pdfPageOf(ocr[i]), pdfPageOf(ocr[j])
+		if pageI != pageJ {
+			return pageI < pageJ
+		}
+		if ocr[i].ChunkIndex != ocr[j].ChunkIndex {
+			return ocr[i].ChunkIndex < ocr[j].ChunkIndex
+		}
+		return ocr[i].StartAt < ocr[j].StartAt
+	})
+	return ocr
+}
+
+func pdfPageOf(c *types.Chunk) int {
+	if c == nil {
+		return 0
+	}
+	for _, loc := range c.SourceLocators {
+		if loc.Type == types.SourceLocatorPDF && loc.Page > 0 {
+			return loc.Page
+		}
+	}
+	return 0
+}
+
 // slugify creates a URL-friendly slug from a string
 func slugify(s string) string {
 	s = strings.ToLower(strings.TrimSpace(s))
@@ -3191,15 +3353,6 @@ func slugify(s string) string {
 		s = s[:200]
 	}
 	return s
-}
-
-// truncateString truncates a string to maxLen runes
-func truncateString(s string, maxLen int) string {
-	runes := []rune(s)
-	if len(runes) <= maxLen {
-		return s
-	}
-	return string(runes[:maxLen]) + "..."
 }
 
 // appendUnique appends a string to a StringArray if not already present
@@ -3258,7 +3411,14 @@ var (
 	// e.g. <image url="...">. Capture both double- and single-quoted forms.
 	imageURLAttrRE = regexp.MustCompile(`(?i)<image\b[^>]*\surl\s*=\s*(?:"([^"]*)"|'([^']*)')`)
 
-	imagePlaceholderTokenRE = regexp.MustCompile(`wkimg:[A-Za-z0-9_-]+`)
+	imagePlaceholderTokenRE = regexp.MustCompile(`(?i)wkimg\s*[:：/_\-]?\s*[0-9]{1,6}`)
+
+	// looseImagePlaceholderTokenRE matches a whole token that the synthesis
+	// model may have rewritten with a different separator (wkimg/0010,
+	// wkimg_0010, wkimg-0010, "wkimg 0010", full-width colon). The numeric
+	// suffix still identifies the image, so these are normalised back to the
+	// canonical wkimg:0010 form before lookup.
+	looseImagePlaceholderTokenRE = regexp.MustCompile(`(?i)^wkimg\s*[:：/_\-]?\s*([0-9]{1,6})$`)
 )
 
 func maskTemplateDataImageURLs(data map[string]string) (map[string]string, map[string]string) {
@@ -3364,13 +3524,36 @@ func unmaskImageURLs(out string, urlMap map[string]string) string {
 			}
 			return match[:idx+1] + realURL + ")"
 		}
-		if strings.HasPrefix(url, "wkimg:") {
+		if canonical, ok := canonicalImagePlaceholder(url); ok {
+			realURL, known := urlMap[canonical]
+			if !known {
+				return ""
+			}
+			idx := strings.LastIndex(match, "(")
+			if idx < 0 {
+				return match
+			}
+			return match[:idx+1] + realURL + ")"
+		}
+		if strings.HasPrefix(strings.ToLower(url), "wkimg") {
 			return ""
 		}
 		return match
 	})
 
 	return replaceImagePlaceholderTokensOutsideMarkdown(out, urlMap)
+}
+
+// canonicalImagePlaceholder normalises the separator variants a model may
+// introduce and reports whether token is a whole image placeholder. Only the
+// separator is normalised: the digits are preserved verbatim so an invented
+// index such as wkimg:9999 does not accidentally resolve to a real image.
+func canonicalImagePlaceholder(token string) (string, bool) {
+	m := looseImagePlaceholderTokenRE.FindStringSubmatch(strings.TrimSpace(token))
+	if m == nil {
+		return "", false
+	}
+	return "wkimg:" + m[1], true
 }
 
 func replaceImagePlaceholderTokensOutsideMarkdown(s string, urlMap map[string]string) string {
@@ -3396,7 +3579,11 @@ func replaceImagePlaceholderTokensOutsideMarkdown(s string, urlMap map[string]st
 
 func replaceImagePlaceholderTokens(s string, urlMap map[string]string) string {
 	return imagePlaceholderTokenRE.ReplaceAllStringFunc(s, func(token string) string {
-		if realURL, ok := urlMap[token]; ok {
+		canonical, ok := canonicalImagePlaceholder(token)
+		if !ok {
+			return ""
+		}
+		if realURL, ok := urlMap[canonical]; ok {
 			return realURL
 		}
 		return ""

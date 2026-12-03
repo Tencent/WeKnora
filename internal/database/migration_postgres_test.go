@@ -18,7 +18,7 @@ import (
 // at a disposable database, for example:
 //
 //	docker run -d --rm -e POSTGRES_PASSWORD=pg -e POSTGRES_DB=weknora -p 55432:5432 \
-//	  paradedb/paradedb:v0.22.6-pg17
+//	  paradedb/paradedb:v0.25.11-pg17
 //	WEKNORA_MIGRATION_TEST_POSTGRES_DSN=postgres://postgres:pg@localhost:55432/weknora?sslmode=disable
 //
 // It checks what SQLite cannot: that 000106 builds its index CONCURRENTLY
@@ -49,12 +49,12 @@ func TestPostgresMigrationsServeAgentHistory(t *testing.T) {
 	m, err := migrate.New("file://migrations/versioned", dsn)
 	require.NoError(t, err)
 	t.Cleanup(func() { _, _ = m.Close() })
-	require.NoError(t, m.Steps(-1))
+	require.NoError(t, ignoreNoChange(m.Migrate(versionedMigrationBefore(t, root, 106))))
 	var indexes int
 	require.NoError(t, db.QueryRow(
 		"SELECT count(*) FROM pg_class WHERE relname = 'idx_messages_session_created_id'").Scan(&indexes))
 	require.Zero(t, indexes, "the down migration drops the index")
-	require.NoError(t, m.Steps(1))
+	require.NoError(t, RunMigrationsWithOptions(dsn, MigrationOptions{}))
 	requirePostgresIndexValid(t, db)
 
 	ctx := context.Background()

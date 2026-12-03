@@ -2,11 +2,13 @@ package agent
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Tencent/WeKnora/internal/agent/compaction"
 	agenttools "github.com/Tencent/WeKnora/internal/agent/tools"
@@ -61,24 +63,45 @@ func (e *AgentEngine) streamLLMToEventBus(
 	reportModelContextLeaks(ctx, "Agent", e.modelContext, messages)
 	prefixFingerprint := chat.PromptPrefixFingerprint(messages, opts)
 	llmCtx = types.WithLLMCallMetadata(llmCtx, "agent_round", prefixFingerprint)
+	// ChatStream may wait for connection setup and response headers before
+	// returning a channel. Count that silence toward the same idle budget.
+	stallTimeout := e.getLLMStallTimeout()
+	stalled, stopWatchdog := watchStreamStall(ctx, llmCancel, stallTimeout, &lastChunkAt)
+	defer stopWatchdog()
 	stream, err := e.chatModel.ChatStream(llmCtx, messages, opts)
 	if err != nil {
+		if ctx.Err() == nil && stalled.Load() {
+			return nil, fmt.Errorf("LLM stream stalled: no output for %s", stallTimeout)
+		}
 		logger.Errorf(ctx, "[Agent][Stream] Failed to start LLM stream: %v", err)
 		return nil, err
 	}
 
 	result := &streamLLMResult{}
+	// Keep incremental answer snapshots without copying the accumulated text on each chunk.
+	var answerText, reasoningText strings.Builder
 	chunkCount := 0
 	responseTypeCounts := make(map[string]int)
 	firstChunkTime := time.Time{}
+	answerGuard := &agenttools.ProtocolAnswerGuard{}
+	var protocolErr error
 	answerDecoder := e.modelContext.StreamDecoder()
 	thinkingDecoder := e.modelContext.StreamDecoder()
 
-	stallTimeout := e.getLLMStallTimeout()
-	stalled, stopWatchdog := watchStreamStall(ctx, llmCancel, stallTimeout, &lastChunkAt)
-	defer stopWatchdog()
-
-	for chunk := range stream {
+	// A provider may take time to close its channel after cancellation.
+streamLoop:
+	for {
+		var chunk types.StreamResponse
+		var ok bool
+		select {
+		case <-llmCtx.Done():
+			break streamLoop
+		case chunk, ok = <-stream:
+			// A buffered chunk and cancellation can both be ready.
+			if !ok || llmCtx.Err() != nil {
+				break streamLoop
+			}
+		}
 		lastChunkAt.Store(time.Now().UnixNano())
 		chunkCount++
 		if chunkCount == 1 {
@@ -113,15 +136,26 @@ func (e *AgentEngine) streamLLMToEventBus(
 				chunk.Content += answerDecoder.Flush()
 			}
 		}
+		if chunk.ResponseType == types.ResponseTypeAnswer {
+			chunk.Content = answerGuard.Feed(chunk.Content)
+			if chunk.Done {
+				tail, guardErr := answerGuard.Flush()
+				if guardErr != nil {
+					protocolErr = guardErr
+				} else {
+					chunk.Content += tail
+				}
+			}
+		}
 		e.modelContext.DecodeToolCalls(chunk.ToolCalls)
 
 		if chunk.Content != "" {
 			isExtracted := chunk.Data != nil && chunk.Data["source"] != nil
 			if !isExtracted {
 				if chunk.ResponseType == types.ResponseTypeThinking {
-					result.ReasoningContent += chunk.Content
+					reasoningText.WriteString(chunk.Content)
 				} else {
-					result.Content += chunk.Content
+					answerText.WriteString(chunk.Content)
 				}
 			}
 		}
@@ -145,16 +179,31 @@ func (e *AgentEngine) streamLLMToEventBus(
 		}
 
 		if emitFunc != nil {
-			emitFunc(&chunk, result.Content)
+			emitFunc(&chunk, answerText.String())
 		}
 	}
-	answerTail := answerDecoder.Flush()
+	if err := ctx.Err(); err != nil {
+		return result, err
+	}
+	guardTail, guardErr := answerGuard.Flush()
+	if guardErr != nil {
+		protocolErr = guardErr
+	}
+	if protocolErr != nil {
+		return nil, protocolErr
+	}
+	answerTail := guardTail + answerDecoder.Flush()
 	thinkingTail := thinkingDecoder.Flush()
-	result.Content += answerTail
-	result.ReasoningContent += thinkingTail
+	answerText.WriteString(answerTail)
+	reasoningText.WriteString(thinkingTail)
+	result.Content = answerText.String()
+	result.ReasoningContent = reasoningText.String()
 	if emitFunc != nil {
 		if thinkingTail != "" {
-			emitFunc(&types.StreamResponse{ResponseType: types.ResponseTypeThinking, Content: thinkingTail}, result.Content)
+			emitFunc(
+				&types.StreamResponse{ResponseType: types.ResponseTypeThinking, Content: thinkingTail},
+				result.Content,
+			)
 		}
 		if answerTail != "" {
 			emitFunc(&types.StreamResponse{ResponseType: types.ResponseTypeAnswer, Content: answerTail}, result.Content)
@@ -227,7 +276,10 @@ func watchStreamStall(
 	stalled := &atomic.Bool{}
 	done := make(chan struct{})
 
-	go func() {
+	// This goroutine cancels a stream in flight: a panic here (a non-positive
+	// stall timeout reaches time.NewTicker) must not end the process, and no
+	// unit of work needs a failure recorded.
+	agenttools.GoRecovered(ctx, func() {
 		// Poll well inside the window so the detected gap stays close to the
 		// configured timeout instead of rounding up to twice it.
 		ticker := time.NewTicker(stallTimeout / 4)
@@ -249,7 +301,7 @@ func watchStreamStall(
 				return
 			}
 		}
-	}()
+	})
 
 	var once sync.Once
 	return stalled, func() { once.Do(func() { close(done) }) }
@@ -262,13 +314,23 @@ func (e *AgentEngine) streamThinkingToEventBus(
 	tools []chat.Tool,
 	iteration int,
 	sessionID string,
+	runtimeNotices ...string,
 ) (*types.ChatResponse, error) {
-	budget := e.clampCompletionBudgetToContext(e.tokenEstimator.EstimateMessages(messages))
+	runtimeNotice := strings.Join(runtimeNotices, "\n")
+	budgetMessages := messages
+	if runtimeNotice != "" {
+		budgetMessages = append(
+			append([]chat.Message(nil), messages...),
+			chat.Message{Role: "system", Content: runtimeNotice},
+		)
+	}
+	budget := e.clampCompletionBudgetToContext(e.tokenEstimator.EstimateMessages(budgetMessages))
 	logger.Debugf(ctx, "[Agent][Thinking] Iteration-%d: temp=%.2f, tools=%d, thinking=%v, max_tokens=%d",
 		iteration+1, e.config.Temperature, len(tools), e.config.Thinking, budget)
 
 	parallelToolCalls := true
 	opts := &chat.ChatOptions{
+		RuntimeNotice:       runtimeNotice,
 		Temperature:         e.config.Temperature,
 		MaxCompletionTokens: budget,
 		Tools:               tools,
@@ -324,6 +386,9 @@ func (e *AgentEngine) streamThinkingToEventBus(
 		}
 	}
 	emitAnswer := func(content string) {
+		if e.holdCollaborationAnswer {
+			return
+		}
 		if content == "" {
 			return
 		}
@@ -436,6 +501,16 @@ func (e *AgentEngine) streamThinkingToEventBus(
 			// to the thought area instead.
 			if chunk.Content != "" {
 				thinkPart, answerPart := splitter.Feed(chunk.Content)
+				if splitter.TakeAnswerReset() && answerStreamed {
+					_ = e.eventBus.Emit(
+						ctx,
+						event.Event{
+							ID: answerID, Type: event.EventAgentFinalAnswer, SessionID: sessionID,
+							Data: event.AgentFinalAnswerData{Replace: true},
+						},
+					)
+					answerStreamed = false
+				}
 				if thinkPart != "" {
 					thinkingOpen = true
 					emitThought(thinkPart, false)
@@ -454,6 +529,19 @@ func (e *AgentEngine) streamThinkingToEventBus(
 		},
 	)
 	if err != nil {
+		// A failed attempt may already have streamed answer text. The retry
+		// starts a new answer event, so leaving this draft live would make the
+		// final message concatenate the failed attempt with the recovered one.
+		// A user cancellation is the exception: there is no retry, and the
+		// partial text is the only answer the user has.
+		if ctx.Err() == nil && answerStreamed {
+			_ = e.eventBus.Emit(ctx, event.Event{
+				ID:        answerID,
+				Type:      event.EventAgentFinalAnswer,
+				SessionID: sessionID,
+				Data:      event.AgentFinalAnswerData{Replace: true},
+			})
+		}
 		logger.Errorf(ctx, "[Agent][Thinking] Iteration-%d failed: %v", iteration+1, err)
 		return nil, err
 	}
@@ -462,7 +550,8 @@ func (e *AgentEngine) streamThinkingToEventBus(
 	logger.Infof(ctx, "[Agent][Thinking] Iteration-%d completed: content=%d chars, tool_calls=%d, emitted_events=%v",
 		iteration+1, len(llmResult.Content), len(llmResult.ToolCalls), emittedEventTypes)
 
-	fullContent := agenttools.StripThinkBlocks(llmResult.Content)
+	inlineReasoning, cleanContent := agenttools.SplitThinkContent(llmResult.Content)
+	fullContent := strings.TrimSpace(cleanContent)
 
 	// Use actual finish_reason from LLM stream instead of hardcoding "stop".
 	// Fallback to "stop" when the stream did not report a finish_reason
@@ -474,7 +563,7 @@ func (e *AgentEngine) streamThinkingToEventBus(
 
 	resp := &types.ChatResponse{
 		Content:            fullContent,
-		ReasoningContent:   llmResult.ReasoningContent,
+		ReasoningContent:   llmResult.ReasoningContent + inlineReasoning,
 		ReasoningSignature: llmResult.ReasoningSignature,
 		ReasoningMetadata:  llmResult.ReasoningMetadata,
 		ToolCalls:          llmResult.ToolCalls,
@@ -501,6 +590,7 @@ func (e *AgentEngine) streamThinkingToEventBus(
 func (e *AgentEngine) callLLMWithRetry(
 	ctx context.Context, messagesPtr *[]chat.Message, tools []chat.Tool,
 	state *types.AgentState, query string, iteration int, sessionID string,
+	runtimeNotices ...string,
 ) (*types.ChatResponse, error) {
 	round := iteration + 1
 	messages := *messagesPtr
@@ -528,10 +618,7 @@ func (e *AgentEngine) callLLMWithRetry(
 			logger.Debugf(ctx, "[Agent][Round-%d] msg[%d]: role=%s, len=%d, tool_calls=%v",
 				round, i, msg.Role, len(msg.Content), tcNames)
 		} else {
-			preview := msg.Content
-			if len(preview) > 100 {
-				preview = preview[:100] + "..."
-			}
+			preview := cutDebugPreview(msg.Content, 100)
 			logger.Debugf(ctx, "[Agent][Round-%d] msg[%d]: role=%s, len=%d, content=%s",
 				round, i, msg.Role, len(msg.Content), preview)
 		}
@@ -545,7 +632,7 @@ func (e *AgentEngine) callLLMWithRetry(
 	// Sanitize messages before sending to LLM (fix consecutive roles, orphaned tool results)
 	messages = agenttools.SanitizeMessages(messages)
 
-	response, err := e.streamThinkingToEventBus(ctx, messages, tools, iteration, sessionID)
+	response, err := e.streamThinkingToEventBus(ctx, messages, tools, iteration, sessionID, runtimeNotices...)
 
 	// A rejected-for-size request is neither transient nor fatal, and reading
 	// it as either is wrong in a specific way: retried unchanged it fails
@@ -561,11 +648,34 @@ func (e *AgentEngine) callLLMWithRetry(
 		// into the summary envelope, where the next compaction cannot read it
 		// back out. The provider gets the sanitized view; the engine keeps the
 		// structured one.
-		compacted := e.forceCompaction(ctx, messages, round)
+		compacted := e.forceCompaction(ctx, *messagesPtr, round)
 		*messagesPtr = compacted
 		messages = agenttools.SanitizeMessages(compacted)
 		e.lastSentMsgCount = len(compacted)
-		response, err = e.streamThinkingToEventBus(ctx, messages, tools, iteration, sessionID)
+		response, err = e.streamThinkingToEventBus(ctx, messages, tools, iteration, sessionID, runtimeNotices...)
+	}
+
+	// Invalid protocol text is not an answer or executable tool request. Retry
+	// the model once using the already-collected evidence; do not replay tools.
+	if errors.Is(err, agenttools.ErrProtocolArtifact) && ctx.Err() == nil {
+		logger.Warnf(ctx, "[Agent][Round-%d] Invalid provider protocol output; retrying once", round)
+		notice := "<runtime_event>{\"source\":\"runtime\",\"type\":\"invalid_response_retry\",\"message\":\"Th" +
+			"e previous model response was invalid provider protocol data, not an answer. " +
+			"Continue from the existing tool and delegated results and provide the actual " +
+			"requested response. Do not repeat completed operations or output internal " +
+			"serialization metadata.\"}</runtime_event>"
+		response, err = e.streamThinkingToEventBus(
+			ctx,
+			messages,
+			tools,
+			iteration,
+			sessionID,
+			strings.Join(runtimeNotices, "\n"),
+			notice,
+		)
+	}
+	if errors.Is(err, agenttools.ErrProtocolArtifact) {
+		return nil, fmt.Errorf("model response remained invalid after recovery: %w", err)
 	}
 
 	if err != nil && isTransientError(err) {
@@ -584,7 +694,7 @@ func (e *AgentEngine) callLLMWithRetry(
 				break
 			}
 
-			response, err = e.streamThinkingToEventBus(ctx, messages, tools, iteration, sessionID)
+			response, err = e.streamThinkingToEventBus(ctx, messages, tools, iteration, sessionID, runtimeNotices...)
 			if err == nil || !isTransientError(err) {
 				break
 			}
@@ -644,10 +754,7 @@ func (e *AgentEngine) callLLMWithRetry(
 		}
 	}
 	if response.Content != "" {
-		preview := response.Content
-		if len(preview) > 300 {
-			preview = preview[:300] + "..."
-		}
+		preview := cutDebugPreview(response.Content, 300)
 		logger.Debugf(ctx, "[Agent][Round-%d] LLM content preview:\n%s", round, preview)
 	}
 
@@ -666,4 +773,17 @@ func reportModelContextLeaks(
 	}
 	logger.Warnf(ctx, "[%s][ModelContext] %d message field(s) carry raw identifiers after encoding: %s",
 		scope, len(leaks), modelcontext.SummarizeLeaks(leaks))
+}
+
+// cutDebugPreview keeps at most limit bytes of s for a debug log line, backing
+// off to a rune start so Chinese model output is never cut inside a character.
+func cutDebugPreview(s string, limit int) string {
+	if len(s) <= limit {
+		return s
+	}
+	cut := limit
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut] + "..."
 }
