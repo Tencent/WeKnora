@@ -18,13 +18,16 @@ import (
 // the agent answered nothing (Tencent/WeKnora#3570).
 func TestChatStream_MessageFallbackWhenDeltaIsEmpty(t *testing.T) {
 	t.Setenv("SSRF_WHITELIST", "127.0.0.1")
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		_, _ = w.Write([]byte(
-			"data: {\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"Hello from the gateway\"," +
+			"data: {\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\"," +
+				"\"content\":\"Hello from the gateway\"," +
 				"\"tool_calls\":[" +
-				"{\"id\":\"call-a\",\"type\":\"function\",\"function\":{\"name\":\"search\",\"arguments\":\"{\\\"q\\\":\\\"a\\\"}\"}}," +
-				"{\"id\":\"call-b\",\"type\":\"function\",\"function\":{\"name\":\"lookup\",\"arguments\":\"{\\\"q\\\":\\\"b\\\"}\"}}" +
+				"{\"id\":\"call-a\",\"type\":\"function\"," +
+				"\"function\":{\"name\":\"search\",\"arguments\":\"{\\\"q\\\":\\\"a\\\"}\"}}," +
+				"{\"id\":\"call-b\",\"type\":\"function\"," +
+				"\"function\":{\"name\":\"lookup\",\"arguments\":\"{\\\"q\\\":\\\"b\\\"}\"}}" +
 				"]},\"finish_reason\":\"tool_calls\"}]}\n\n" +
 				"data: [DONE]\n\n"))
 	}))
@@ -63,7 +66,7 @@ func TestChatStream_MessageFallbackWhenDeltaIsEmpty(t *testing.T) {
 // fallback for empty fields, not an override.
 func TestChatStream_DeltaWinsOverMessageWhenBothPresent(t *testing.T) {
 	t.Setenv("SSRF_WHITELIST", "127.0.0.1")
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		_, _ = w.Write([]byte(
 			"data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"delta wins\"}," +
