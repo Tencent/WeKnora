@@ -54,13 +54,13 @@ func TestAttachmentGateRejectsUnsupportedAndExtensionless(t *testing.T) {
 // error told the user that ".txt is unsupported" — a format the gate accepts.
 func TestProcessAttachmentReportsTheExtensionItActuallyRejected(t *testing.T) {
 	_, err := (&AttachmentProcessor{}).ProcessAttachment(
-		context.Background(), []byte("hello"), "README", 5, 1, "")
+		context.Background(), []byte("hello"), "README", 5, 1, AttachmentProcessOptions{})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "(none)")
 	assert.NotContains(t, err.Error(), ".txt")
 
 	_, err = (&AttachmentProcessor{}).ProcessAttachment(
-		context.Background(), []byte("hello"), "setup.exe", 5, 1, "")
+		context.Background(), []byte("hello"), "setup.exe", 5, 1, AttachmentProcessOptions{})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), ".exe")
 }
