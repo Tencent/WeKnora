@@ -1,0 +1,75 @@
+name: Upstream v091 Confluence retained ownership
+on:
+  pull_request:
+    paths:
+      - internal/datasource/connector/confluence/**
+      - .github/workflows/upstream-v091-confluence-retained-ownership.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: confluence-retained-ownership-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native-confluence-before-after:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      GOMAXPROCS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Reproduce lost ownership on unchanged accepted source
+        run: |
+          set -euo pipefail
+          mkdir -p confluence-ownership-evidence
+          baseline="$RUNNER_TEMP/confluence-ownership-baseline"
+          git worktree add --detach "$baseline" 79daa1dbf439205008b51e5af159c70cd30dfd69
+          cp internal/datasource/connector/confluence/full_sync_failed_page_test.go "$baseline/internal/datasource/connector/confluence/"
+          set +e
+          (cd "$baseline" && go test -json -race -p 2 -count=1 -timeout=5m \
+            ./internal/datasource/connector/confluence \
+            -run '^TestConfluenceFullSyncKeepsFailedPageForDeletionReconciliation$') \
+            > confluence-ownership-evidence/baseline.jsonl 2> confluence-ownership-evidence/baseline.stderr
+          result=$?
+          set -e
+          test "$result" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(x) for x in Path('confluence-ownership-evidence/baseline.jsonl').read_text().splitlines()]
+          assert not any(e.get('Action') in {'build-fail','skip'} for e in events)
+          root='TestConfluenceFullSyncKeepsFailedPageForDeletionReconciliation'
+          assert any(e.get('Action')=='fail' and e.get('Test')==root for e in events)
+          output=''.join(e.get('Output','') for e in events)
+          assert 'failed full refresh must retain prior deletion ownership' in output
+          PY
+      - name: Native connector, source fidelity and deletion/permission regressions
+        run: |
+          set -euo pipefail
+          go test -json -race -p 2 -count=3 -timeout=10m ./internal/datasource/connector/confluence \
+            > confluence-ownership-evidence/candidate.jsonl 2> confluence-ownership-evidence/candidate.stderr
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(x) for x in Path('confluence-ownership-evidence/candidate.jsonl').read_text().splitlines()]
+          assert not any(e.get('Action') in {'fail','build-fail','skip'} for e in events)
+          root='TestConfluenceFullSyncKeepsFailedPageForDeletionReconciliation'
+          for name in [root,root+'/later_deletion',root+'/later_retry',
+                       'TestFetchStreamPreservesTableFieldsAndSourceMetadata',
+                       'TestFetchFullStreamRetryRefetchesFailedPage',
+                       'TestFetchStreamRefusesMassDeletion',
+                       'TestFetchStreamCheckpointsOnlyAfterSuccessfulEmit']:
+              assert sum(e.get('Action')=='pass' and e.get('Test')==name for e in events)==3,name
+          PY
+          git rev-parse HEAD > confluence-ownership-evidence/source.txt
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: confluence-ownership-evidence-${{ github.sha }}
+          path: confluence-ownership-evidence/
