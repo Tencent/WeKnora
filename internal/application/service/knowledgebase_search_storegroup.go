@@ -200,9 +200,8 @@ func (s *knowledgeBaseService) authorizeKBAccess(
 // KB lacks an embedding model, validation passes and HybridSearch returns
 // an empty result set via the allBaseParamsEmpty fast path.
 //
-// Log fields are sanitized via secutils.SanitizeForLog because resolved
-// keys are derived from model.Parameters.BaseURL, which is tenant-
-// configured and can contain CR/LF or other control characters.
+// Configuration identities are opaque digests. Keep log sanitization for the
+// owner/model fallback used when model resolution fails.
 func (s *knowledgeBaseService) validateSameEmbeddingModel(
 	ctx context.Context,
 	kbs []*types.KnowledgeBase,

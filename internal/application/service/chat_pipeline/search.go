@@ -393,8 +393,8 @@ func (p *PluginSearch) searchByTargets(
 		})
 	}
 
-	// Resolve actual model identities (name + endpoint) so that cross-tenant
-	// KBs backed by the same physical model share one embedding computation.
+	// Resolve configuration identities so compatible KBs share one embedding
+	// computation without mixing gateway routes, credentials or vector spaces.
 	modelKeyMap := p.knowledgeBaseService.ResolveEmbeddingModelKeys(ctx, kbList)
 
 	groups := make(map[string][]*types.SearchTarget)

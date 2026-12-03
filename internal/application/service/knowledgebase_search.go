@@ -85,8 +85,8 @@ func validateQueryEmbeddingDimension(model embedding.Embedder, actual int) error
 }
 
 // ResolveEmbeddingModelKeys resolves embedding model IDs to their actual model
-// identity key (name + endpoint + configured dimension). Compatible KBs can
-// share a query embedding without mixing different output widths.
+// opaque configuration identity key. Compatible KBs can share a query embedding
+// without mixing vector spaces behind different credentials or gateway routes.
 func (s *knowledgeBaseService) ResolveEmbeddingModelKeys(ctx context.Context, kbs []*types.KnowledgeBase) map[string]string {
 	type modelRef struct {
 		ModelID  string
@@ -105,15 +105,25 @@ func (s *knowledgeBaseService) ResolveEmbeddingModelKeys(ctx context.Context, kb
 	// Resolve each unique (modelID, tenantID) to a model identity key
 	resolvedKeys := make(map[modelRef]string, len(uniqueRefs))
 	for ref := range uniqueRefs {
+		if ref.ModelID == "" {
+			// Wiki-only / graph-only KBs must retain the no-embedding path.
+			resolvedKeys[ref] = ""
+			continue
+		}
+		// Failed resolution must never join another tenant's model group.
+		resolvedKeys[ref] = fmt.Sprintf("unresolved:%d:%s", ref.TenantID, ref.ModelID)
 		tenantCtx := types.WithExecutionTenant(ctx, ref.TenantID)
 		model, err := s.modelService.GetModelByID(tenantCtx, ref.ModelID)
 		if err != nil || model == nil {
 			logger.Warnf(ctx, "ResolveEmbeddingModelKeys: cannot resolve model %s for tenant %d: %v", ref.ModelID, ref.TenantID, err)
-			resolvedKeys[ref] = ref.ModelID
 			continue
 		}
-		resolvedKeys[ref] = fmt.Sprintf("%s|%s|%d", model.Name, model.Parameters.BaseURL,
-			model.Parameters.EmbeddingParameters.Dimension)
+		key, err := embeddingIdentityKey(model, ref.TenantID)
+		if err != nil {
+			logger.Warn(ctx, "ResolveEmbeddingModelKeys: cannot encode model identity; retaining isolated group")
+			continue
+		}
+		resolvedKeys[ref] = key
 	}
 
 	result := make(map[string]string, len(kbs))
