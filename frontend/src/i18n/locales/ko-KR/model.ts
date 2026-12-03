@@ -360,6 +360,8 @@ export default {
     addModelInSettings: '전역 설정에서 모델 추가하기',
     loadFailed: '모델 목록 로드 실패',
     selectModelPlaceholder: '모델을 선택해주세요',
+    fallbackAdd: '+ 대체 추가',
+    fallbackHint: '제한이나 장애 시 순서대로 전환합니다. 최대 10개 (현재 {count})',
     searchPlaceholder: '모델 검색...',
     builtinTag: '내장',
     editor: {

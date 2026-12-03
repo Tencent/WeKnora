@@ -130,7 +130,7 @@ func (s *sessionService) AgentQA(
 	}
 
 	// Resolve model ID using shared helper (AgentQA requires a model, so error if not found)
-	effectiveModelID, modelTenantID, err := s.resolveChatModelID(
+	effectiveModelID, modelFallbacks, modelTenantID, err := s.resolveChatModelID(
 		ctx, req, agentConfig.KnowledgeBases, agentConfig.KnowledgeIDs,
 	)
 	if err != nil {
@@ -142,7 +142,7 @@ func (s *sessionService) AgentQA(
 	}
 
 	modelCtx := types.WithExecutionTenant(ctx, modelTenantID)
-	summaryModel, err := s.modelService.GetChatModel(modelCtx, effectiveModelID)
+	summaryModel, err := s.modelService.GetChatModelWithFallback(modelCtx, effectiveModelID, modelFallbacks)
 	if err != nil {
 		logger.Warnf(ctx, "Failed to get chat model: %v", err)
 		return fmt.Errorf("failed to get chat model: %w", err)

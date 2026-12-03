@@ -350,3 +350,15 @@ func equalStrings(left, right []string) bool {
 	}
 	return true
 }
+
+func TestQueueStatsReportsRedisFailure(t *testing.T) {
+	server := miniredis.RunT(t)
+	client := redis.NewClient(&redis.Options{Addr: server.Addr(), MaxRetries: -1, DialTimeout: 100 * time.Millisecond})
+	t.Cleanup(func() { _ = client.Close() })
+	inspector := &asynqTaskInspector{inspector: asynq.NewInspectorFromRedisClient(client), redis: client}
+	server.Close()
+	_, supported, err := inspector.QueueStats(context.Background())
+	if !supported || err == nil {
+		t.Fatalf("expected supported with error, got supported=%v error=%v", supported, err)
+	}
+}

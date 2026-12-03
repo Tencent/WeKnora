@@ -1896,7 +1896,7 @@ func (s *knowledgeService) ProcessSummaryGeneration(ctx context.Context, t *asyn
 
 	// Initialize chat model for summary. Model resolution failures use the same
 	// retry budget and terminal first-chunk fallback as LLM request failures.
-	chatModel, err := s.modelService.GetChatModel(ctx, kb.SummaryModelID)
+	chatModel, err := s.modelService.GetChatModelWithFallback(ctx, kb.SummaryModelID, kb.SummaryFallbackModelIDs)
 	if err != nil {
 		logger.Errorf(ctx, "Failed to get chat model: %v", err)
 		return handleRetryableSummaryFailure(fmt.Errorf("get chat model: %w", err))
@@ -2306,7 +2306,7 @@ func (s *knowledgeService) processQuestionGenerationForKnowledge(ctx context.Con
 		qErr = err
 		return err
 	}
-	chatModel, err := s.modelService.GetChatModel(ctx, questionModelID)
+	chatModel, err := s.modelService.GetChatModelWithFallback(ctx, questionModelID, questionGenCfg.FallbackModelIDs)
 	if err != nil {
 		exitStatus = "get_chat_model_failed"
 		logger.Errorf(ctx, "Failed to get chat model: %v", err)
@@ -2636,7 +2636,7 @@ func (s *knowledgeService) processQuestionGenerationForChunks(ctx context.Contex
 		qErr = err
 		return err
 	}
-	chatModel, err := s.modelService.GetChatModel(ctx, questionModelID)
+	chatModel, err := s.modelService.GetChatModelWithFallback(ctx, questionModelID, questionGenCfg.FallbackModelIDs)
 	if err != nil {
 		exitStatus = "get_chat_model_failed"
 		logger.Errorf(ctx, "Failed to get chat model: %v", err)
@@ -2985,7 +2985,7 @@ func (s *knowledgeService) RegenerateChunkQuestions(
 	if questionModelID == "" {
 		return nil, fmt.Errorf("a chat model is required for question generation")
 	}
-	chatModel, err := s.modelService.GetChatModel(ctx, questionModelID)
+	chatModel, err := s.modelService.GetChatModelWithFallback(ctx, questionModelID, ResolveProcessConfig(kb, overrides).QuestionGenerationConfig.FallbackModelIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -3129,7 +3129,7 @@ func (s *knowledgeService) RegenerateKnowledgeSummary(
 		return knowledge, generationErr
 	}
 
-	chatModel, err := s.modelService.GetChatModel(ctx, kb.SummaryModelID)
+	chatModel, err := s.modelService.GetChatModelWithFallback(ctx, kb.SummaryModelID, kb.SummaryFallbackModelIDs)
 	if err != nil {
 		return handleGenerationFailure(fmt.Errorf("get chat model: %w", err))
 	}
@@ -3231,6 +3231,10 @@ func (s *knowledgeService) reparseKnowledge(
 	if err != nil {
 		logger.Errorf(ctx, "Failed to load knowledge: %v", err)
 		return nil, err
+	}
+
+	if isManagedGitLabWorkbook(existing) {
+		return nil, werrors.NewBadRequestError("GitLab 工作簿请从数据源同步，不支持通用重解析")
 	}
 
 	tenantID := existing.TenantID
@@ -4515,6 +4519,7 @@ func (s *knowledgeService) ProcessDocument(ctx context.Context, t *asynq.Task) e
 	if s.imageResolver != nil && convertResult != nil {
 		imageFileSvc = s.resolveFileService(ctx, kb)
 		tenantID, _ := ctx.Value(types.TenantIDContextKey).(uint64)
+		ctx = types.WithImageOwnerKnowledge(ctx, knowledge.ID)
 		updatedMarkdown, images, resolveErr := s.imageResolver.ResolveAndStore(
 			ctx, convertResult, imageFileSvc, tenantID)
 		if errors.Is(resolveErr, docparser.ErrAmbiguousInlineImage) {
@@ -5211,7 +5216,7 @@ func (s *knowledgeService) decrMultimodalSlots(
 // this enqueue is the only thing that moves the row out of "processing", so
 // swallowing it acked the task with the row stranded until housekeeping.
 func (s *knowledgeService) enqueueKnowledgePostProcessTask(
-	ctx context.Context, knowledge *types.Knowledge,
+	ctx context.Context, knowledge *types.Knowledge, options ...asynq.Option,
 ) error {
 	if s.task == nil {
 		return nil
@@ -5230,8 +5235,11 @@ func (s *knowledgeService) enqueueKnowledgePostProcessTask(
 		return fmt.Errorf("marshal post process payload: %w", err)
 	}
 	task := asynq.NewTask(types.TypeKnowledgePostProcess, payloadBytes,
-		knowledgePostProcessTaskOptions()...)
+		append(knowledgePostProcessTaskOptions(), options...)...)
 	if err := enqueueWithRetry(ctx, s.task, task); err != nil {
+		if len(options) > 0 && errors.Is(err, asynq.ErrTaskIDConflict) {
+			return nil
+		}
 		logger.Errorf(ctx, "Failed to enqueue knowledge post process task for %s: %v", knowledge.ID, err)
 		return err
 	}

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/application/access"
+	apprepo "github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/infrastructure/docparser"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/tracing/langfuse"
@@ -29,6 +30,7 @@ type KnowledgePostProcessService struct {
 	pendingRepo   interfaces.TaskPendingOpsRepository
 	redisClient   *redis.Client
 	spanTracker   SpanTracker
+	graphEngine   interfaces.RetrieveGraphRepository
 }
 
 func NewKnowledgePostProcessService(
@@ -40,6 +42,7 @@ func NewKnowledgePostProcessService(
 	pendingRepo interfaces.TaskPendingOpsRepository,
 	redisClient *redis.Client,
 	spanTracker SpanTracker,
+	graphEngine interfaces.RetrieveGraphRepository,
 ) interfaces.TaskHandler {
 	return &KnowledgePostProcessService{
 		knowledgeRepo: knowledgeRepo,
@@ -49,6 +52,7 @@ func NewKnowledgePostProcessService(
 		taskEnqueuer:  taskEnqueuer,
 		pendingRepo:   pendingRepo,
 		redisClient:   redisClient,
+		graphEngine:   graphEngine,
 		spanTracker:   spanTracker,
 	}
 }
@@ -95,6 +99,12 @@ func (s *KnowledgePostProcessService) Handle(ctx context.Context, task *asynq.Ta
 
 	// 1. Fetch Knowledge and KB
 	knowledge, err := s.knowledgeRepo.GetKnowledgeByIDOnly(ctx, payload.KnowledgeID)
+	if errors.Is(err, apprepo.ErrKnowledgeNotFound) {
+		// Deleted or retired by a datasource replacement after enqueue; the
+		// whole post-process fan-out is moot. Retrying only burns the queue.
+		logger.Warnf(ctx, "[KnowledgePostProcess] Knowledge %s no longer exists, skipping.", payload.KnowledgeID)
+		return nil
+	}
 	if err != nil {
 		return fmt.Errorf("get knowledge %s: %w", payload.KnowledgeID, err)
 	}
@@ -213,11 +223,13 @@ func (s *KnowledgePostProcessService) Handle(ctx context.Context, task *asynq.Ta
 	//    until wiki generation actually finishes instead of flipping to
 	//    completed while wiki runs minutes later. A wiki op that never
 	//    drains is bounded by the housekeeping finalizing sweep.
-	willSpawnSummary := eff.SummaryEnabled && len(textChunks) > 0
-	willSpawnQuestion := len(textChunks) > 0 && kb.NeedsEmbeddingModel() &&
+	managedWorkbook := isManagedGitLabWorkbook(knowledge)
+	willSpawnSummary := !managedWorkbook && eff.SummaryEnabled && len(textChunks) > 0
+	willSpawnQuestion := !managedWorkbook && len(textChunks) > 0 && kb.NeedsEmbeddingModel() &&
 		eff.QuestionGenerationConfig.Enabled
-	willSpawnWiki := kb.IsWikiAutoGenerateEnabled() && len(textChunks) > 0
-	willSpawnAutoTag := kb.Type == types.KnowledgeBaseTypeDocument &&
+	allowWikiGraph := !managedWorkbook || knowledge.GetMetadata()[types.MetaKeyGitLabDocumentType] == "requirement"
+	willSpawnWiki := allowWikiGraph && kb.IsWikiAutoGenerateEnabled() && len(textChunks) > 0
+	willSpawnAutoTag := !managedWorkbook && kb.Type == types.KnowledgeBaseTypeDocument &&
 		kb.AutoTagConfig != nil && kb.AutoTagConfig.Enabled && len(textChunks) > 0
 	enqueuedAutoTag := false
 
@@ -249,7 +261,7 @@ func (s *KnowledgePostProcessService) Handle(ctx context.Context, task *asynq.Ta
 	questionBatchCount := (len(questionChunks) + questionGenChunkBatchSize - 1) / questionGenChunkBatchSize
 
 	graphChunkCount := 0
-	if eff.GraphEnabled {
+	if allowWikiGraph && eff.GraphEnabled {
 		graphChunkCount = len(graphChunks)
 	}
 	expectedSubtasks := 0
@@ -267,6 +279,16 @@ func (s *KnowledgePostProcessService) Handle(ctx context.Context, task *asynq.Ta
 	// also persists the pending Wiki op in the same transaction.
 	enteredFinalizing := false
 	wikiSlotOwned := false
+
+	// A workbook can retain chunk IDs across revisions, but the graph is
+	// merged by document namespace, not replaced per chunk. Reset only that
+	// document before the new extraction is handed off.
+	if knowledge.ParseStatus == types.ParseStatusProcessing && managedWorkbook && graphChunkCount > 0 && s.graphEngine != nil {
+		ns := types.NameSpace{KnowledgeBase: kb.ID, Knowledge: knowledge.ID}
+		if err := s.graphEngine.DelGraph(ctx, []types.NameSpace{ns}); err != nil {
+			return fmt.Errorf("reset GitLab workbook graph: %w", err)
+		}
+	}
 
 	switch {
 	case knowledge.ParseStatus == types.ParseStatusFinalizing && kb.IndexingStrategy.WikiEnabled:

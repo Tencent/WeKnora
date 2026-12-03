@@ -55,6 +55,9 @@ func (m *titleGenerationModels) GetChatModel(_ context.Context, id string) (chat
 	m.selectedID = id
 	return m.model, nil
 }
+func (m *titleGenerationModels) GetChatModelWithFallback(ctx context.Context, id string, _ []string) (chat.Chat, error) {
+	return m.GetChatModel(ctx, id)
+}
 
 type titleGenerationRepository struct {
 	interfaces.SessionRepository

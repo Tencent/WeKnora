@@ -48,6 +48,10 @@ func (s *knowledgeService) ReplaceKnowledgeFile(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
+	if isManagedGitLabWorkbook(existing) {
+		return nil, werrors.NewBadRequestError("GitLab 工作簿请从数据源更新")
+	}
+
 	if kb != nil && kb.Type == types.KnowledgeBaseTypeFAQ {
 		return nil, werrors.NewBadRequestError("FAQ 知识库不支持文件上传，请使用 FAQ 导入功能")
 	}

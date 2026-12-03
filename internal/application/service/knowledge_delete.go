@@ -10,6 +10,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/application/service/retriever"
 	apperrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/logger"
+	"github.com/Tencent/WeKnora/internal/requirementimpact"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/hibiken/asynq"
@@ -501,6 +502,15 @@ func (s *knowledgeService) executeKnowledgeDelete(plan *knowledgeDeletePlan, sin
 			inFlightIDs = append(inFlightIDs, knowledge.ID)
 		}
 	}
+	for _, knowledge := range knowledgeList {
+		if isManagedGitLabWorkbook(knowledge) && knowledge.GetMetadata()[types.MetaKeyGitLabDocumentType] == "config" {
+			if err := requirementimpact.NewStore(s.workbookDB).ApplyConfigWorkbook(ctx,
+				knowledge.TenantID, knowledge.KnowledgeBaseID, knowledge.ID, requirementimpact.ConfigWorkbook{}); err != nil {
+				return err
+			}
+		}
+	}
+
 	logger.Infof(ctx, "Marked %d knowledge entries as deleting", len(knowledgeList))
 
 	// Best-effort dequeue of downstream tasks for in-flight entries.

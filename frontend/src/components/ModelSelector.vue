@@ -55,6 +55,24 @@
         </div>
       </t-option>
     </t-select>
+    <div v-if="fallback" class="fallback-chain">
+      <span v-for="id in fallbackIds" :key="id" class="fallback-chip">
+        <span class="fallback-chip__name">{{ modelById(id) ? modelDisplayName(modelById(id)!) : id }}</span>
+        <button type="button" class="fallback-chip__remove" :disabled="disabled" @click="removeFallback(id)">×</button>
+      </span>
+      <t-select
+        v-if="chainLength < 10 && fallbackOptions.length"
+        class="fallback-add"
+        :value="''"
+        :disabled="disabled"
+        :placeholder="$t('model.fallbackAdd')"
+        filterable
+        @change="addFallback"
+      >
+        <t-option v-for="model in fallbackOptions" :key="model.id" :value="model.id" :label="modelDisplayName(model)" />
+      </t-select>
+      <span class="fallback-hint">{{ $t('model.fallbackHint', { count: chainLength }) }}</span>
+    </div>
   </div>
 </template>
 
@@ -82,6 +100,9 @@ interface Props {
   clearable?: boolean
   // 可选：外部传入的所有模型列表，如果提供则不调用API
   allModels?: ModelConfig[]
+  // 备选模型：主模型限流或不可用时按顺序降级。仅对话模型入口开启。
+  fallback?: boolean
+  fallbackModelIds?: string[]
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -93,6 +114,7 @@ const props = withDefaults(defineProps<Props>(), {
 
 const emit = defineEmits<{
   'update:selectedModelId': [value: string]
+  'update:fallbackModelIds': [value: string[]]
   'add-model': []
 }>()
 
@@ -107,7 +129,7 @@ const placeholderText = computed(() => {
 
 const modelDisplayName = (model: ModelConfig) => {
   const displayName = model.display_name?.trim()
-  return displayName || model.name
+  return displayName || model.name || ''
 }
 
 const showContextWindow = computed(() => modelHasContextWindow(props.modelType))
@@ -154,13 +176,39 @@ const loadModels = async () => {
 }
 
 // 处理模型选择变化
+const MAX_FALLBACK_CHAIN = 10
+
+const fallbackIds = computed(() => (props.fallbackModelIds ?? []).filter(id => id && id !== props.selectedModelId))
+
+const chainLength = computed(() => (props.selectedModelId ? 1 : 0) + fallbackIds.value.length)
+
+const fallbackOptions = computed(() =>
+  models.value.filter(m => m.id && m.id !== props.selectedModelId && !fallbackIds.value.includes(m.id)),
+)
+
+const modelById = (id: string) => models.value.find(m => m.id === id)
+
 const handleModelChange = (value?: string) => {
   // 如果选择的是添加模型选项，触发添加事件而不更新选中值
   if (value === '__add_model__') {
     emit('add-model')
     return
   }
-  emit('update:selectedModelId', value || '')
+  const next = value || ''
+  emit('update:selectedModelId', next)
+  if (props.fallback && fallbackIds.value.includes(next)) {
+    emit('update:fallbackModelIds', fallbackIds.value.filter(id => id !== next))
+  }
+}
+
+const addFallback = (value?: string) => {
+  if (!value || value === '__add_model__' || chainLength.value >= MAX_FALLBACK_CHAIN) return
+  if (value === props.selectedModelId || fallbackIds.value.includes(value)) return
+  emit('update:fallbackModelIds', [...fallbackIds.value, value])
+}
+
+const removeFallback = (id: string) => {
+  emit('update:fallbackModelIds', fallbackIds.value.filter(item => item !== id))
 }
 
 // 暴露刷新方法给父组件
@@ -240,6 +288,50 @@ onMounted(() => {
   &--default {
     color: var(--td-text-color-placeholder);
   }
+}
+
+.fallback-chain {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.fallback-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 0 6px;
+  border-radius: var(--app-radius-xs);
+  background: var(--td-bg-color-secondarycontainer);
+  line-height: 22px;
+
+  &__name {
+    font-size: var(--app-text-sm);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__remove {
+    border: 0;
+    background: transparent;
+    color: var(--td-text-color-placeholder);
+    cursor: pointer;
+    padding: 0;
+    line-height: 1;
+  }
+}
+
+.fallback-add {
+  width: 140px;
+}
+
+.fallback-hint {
+  font-size: var(--app-text-xs);
+  color: var(--td-text-color-placeholder);
 }
 
 .selected-model {

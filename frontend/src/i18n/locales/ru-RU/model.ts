@@ -360,6 +360,8 @@ export default {
     addModelInSettings: 'Перейти в общие настройки для добавления моделей',
     loadFailed: 'Не удалось загрузить список моделей',
     selectModelPlaceholder: 'Выберите модель',
+    fallbackAdd: '+ Добавить запасную',
+    fallbackHint: 'Переключается по порядку при ограничении или недоступности, до 10 (сейчас {count})',
     searchPlaceholder: 'Поиск моделей...',
     builtinTag: 'Built-in',
     editor: {

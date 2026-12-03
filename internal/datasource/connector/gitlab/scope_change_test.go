@@ -1,14 +1,17 @@
 package gitlab
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/stretchr/testify/require"
+	"github.com/xuri/excelize/v2"
 )
 
 func TestGitLabExpandedScopeImportsUnchangedFiles(t *testing.T) {
@@ -277,4 +280,190 @@ func TestGitLabLegacyCursorWithoutPathsReimportsOnce(t *testing.T) {
 	items, _, err = NewConnector().FetchIncremental(context.Background(), cfg, next)
 	require.NoError(t, err)
 	require.Empty(t, items, "selection unchanged after scope was recorded")
+}
+
+func TestGitLabDocumentTypeChangeAtSameCommit(t *testing.T) {
+	allowLocalGitLabServer(t)
+	workbook := testPolicyWorkbook(t)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v4/projects/1":
+			fmt.Fprint(w, `{"id":1,"name":"docs","default_branch":"main"}`)
+		case "/api/v4/projects/1/repository/commits/main":
+			fmt.Fprint(w, `{"id":"unchanged"}`)
+		case "/api/v4/projects/1/repository/tree":
+			fmt.Fprint(w, `[{"type":"blob","path":"tables/a.xlsx"}]`)
+		case "/api/v4/projects/1/repository/files/tables/a.xlsx/raw":
+			_, _ = w.Write(workbook)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	for _, mode := range []string{"incremental", "stream"} {
+		t.Run(mode, func(t *testing.T) {
+			project := map[string]any{"project_id": "1"}
+			cfg := &types.DataSourceConfig{
+				Credentials: map[string]any{"base_url": server.URL, "access_token": "token"},
+				Settings:    map[string]any{"projects": []any{project}},
+			}
+			fetch := func(old *types.SyncCursor) ([]types.FetchedItem, *types.SyncCursor) {
+				if mode == "stream" {
+					h := &gitLabStreamRecorder{}
+					next, err := NewConnector().FetchStream(context.Background(), cfg, old, h)
+					require.NoError(t, err)
+					return h.items, next
+				}
+				items, next, err := NewConnector().FetchIncremental(context.Background(), cfg, old)
+				require.NoError(t, err)
+				return items, next
+			}
+			items, cursor := fetch(nil)
+			require.Len(t, items, 1)
+			original := items[0]
+			require.NotContains(t, original.Metadata, types.MetaKeyGitLabDocumentType)
+			project["path_types"] = map[string]any{"tables": "config"}
+			items, cursor = fetch(cursor)
+			require.Len(t, items, 1)
+			require.Equal(t, original.ExternalID, items[0].ExternalID)
+			require.True(t, bytes.Equal(workbook, items[0].Content), "workbook bytes changed")
+			require.Equal(t, "config", items[0].Metadata[types.MetaKeyGitLabDocumentType])
+			require.True(t, items[0].RetryOnFailure)
+			items, cursor = fetch(cursor)
+			require.Len(t, items, 0)
+			delete(project, "path_types")
+			items, cursor = fetch(cursor)
+			require.Len(t, items, 1)
+			require.Equal(t, original, items[0])
+			items, _ = fetch(cursor)
+			require.Empty(t, items)
+		})
+	}
+}
+
+func TestGitLabConfigKeysTravelWithConfigWorkbook(t *testing.T) {
+	allowLocalGitLabServer(t)
+	workbook := testPolicyWorkbook(t)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v4/projects/1":
+			fmt.Fprint(w, `{"id":1,"name":"docs","default_branch":"main"}`)
+		case "/api/v4/projects/1/repository/commits/main":
+			fmt.Fprint(w, `{"id":"c1"}`)
+		case "/api/v4/projects/1/repository/tree":
+			fmt.Fprint(w, `[{"type":"blob","path":"tables/a.xlsx"}]`)
+		case "/api/v4/projects/1/repository/files/tables/a.xlsx/raw":
+			_, _ = w.Write(workbook)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	cfg := &types.DataSourceConfig{
+		Credentials: map[string]interface{}{"base_url": server.URL, "access_token": "token"},
+		Settings: map[string]interface{}{"projects": []interface{}{map[string]interface{}{
+			"project_id": "1", "path_types": map[string]interface{}{"tables": "config"},
+			"config_keys": map[string]interface{}{"tables/a.xlsx": map[string]interface{}{"Sheet1": []interface{}{"角色ID"}}},
+		}}},
+	}
+	h := &gitLabStreamRecorder{}
+	_, err := NewConnector().FetchStream(context.Background(), cfg, nil, h)
+	require.NoError(t, err)
+	require.Len(t, h.items, 1)
+	require.Equal(t, `{"Sheet1":["角色ID"]}`, h.items[0].Metadata[types.MetaKeyGitLabConfigKeys])
+	require.True(t, h.items[0].RetryOnFailure)
+}
+
+func testPolicyWorkbook(t *testing.T) []byte {
+	t.Helper()
+	if path := os.Getenv("WEKNORA_POLICY_TEST_XLSX"); path != "" {
+		data, err := os.ReadFile(path)
+		require.NoError(t, err)
+		return data
+	}
+	f := excelize.NewFile()
+	t.Cleanup(func() { require.NoError(t, f.Close()) })
+	require.NoError(t, f.SetCellStr("Sheet1", "A1", "角色ID"))
+	require.NoError(t, f.SetCellInt("Sheet1", "A2", 1234))
+	data, err := f.WriteToBuffer()
+	require.NoError(t, err)
+	return data.Bytes()
+}
+
+func TestGitLabDocumentTypeChangeScansOnlyAffectedPaths(t *testing.T) {
+	allowLocalGitLabServer(t)
+	var registrations, reqs, pricing []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/v4/projects/1":
+			_, _ = fmt.Fprint(w, `{"id":1,"name":"docs","default_branch":"main"}`)
+		case "/api/v4/projects/1/repository/commits/main":
+			_, _ = fmt.Fprint(w, `{"id":"unchanged"}`)
+		case "/api/v4/projects/1/repository/tree":
+			switch r.URL.Query().Get("path") {
+			case "registrations":
+				registrations = append(registrations, "registrations")
+				_, _ = fmt.Fprint(w, `[{"type":"blob","path":"registrations/a.xlsx"}]`)
+			case "pricing":
+				pricing = append(pricing, "pricing")
+				_, _ = fmt.Fprint(w, `[{"type":"blob","path":"pricing/b.xlsx"}]`)
+			case "requests":
+				reqs = append(reqs, "requests")
+				_, _ = fmt.Fprint(w, `[{"type":"blob","path":"requests/c.xlsx"}]`)
+			case "":
+				_, _ = fmt.Fprint(w, `[
+					{"type":"tree","path":"registrations"},
+					{"type":"tree","path":"pricing"},
+					{"type":"tree","path":"requests"}
+				]`)
+			case "registrations/a.xlsx", "pricing/b.xlsx", "requests/c.xlsx":
+			default:
+				http.NotFound(w, r)
+			}
+		default:
+			_, _ = fmt.Fprint(w, "workbook")
+		}
+	}))
+	defer server.Close()
+
+	for _, mode := range []string{"incremental", "stream"} {
+		t.Run(mode, func(t *testing.T) {
+			registrations, reqs, pricing = nil, nil, nil
+			project := map[string]any{
+				"project_id": "1",
+				"ref":        "main",
+				"paths":      []any{"registrations", "pricing", "requests"},
+			}
+			cfg := &types.DataSourceConfig{
+				Credentials: map[string]any{"base_url": server.URL, "access_token": "token"},
+				Settings:    map[string]any{"projects": []any{project}},
+			}
+			fetch := func(old *types.SyncCursor) ([]types.FetchedItem, *types.SyncCursor) {
+				if mode == "stream" {
+					h := &gitLabStreamRecorder{}
+					next, err := NewConnector().FetchStream(context.Background(), cfg, old, h)
+					require.NoError(t, err)
+					return h.items, next
+				}
+				items, next, err := NewConnector().FetchIncremental(context.Background(), cfg, old)
+				require.NoError(t, err)
+				return items, next
+			}
+			cursor := &types.SyncCursor{ConnectorCursor: map[string]any{
+				"projects": map[string]string{"1": "unchanged"},
+				"paths":    map[string][]string{"1": {"pricing", "registrations", "requests"}},
+			}}
+
+			registrations, reqs, pricing = nil, nil, nil
+			project["path_types"] = map[string]any{"pricing": "config", "registrations": "requirement", "requests": "requirement"}
+			items, _ := fetch(cursor)
+			require.Len(t, items, 1)
+			require.Equal(t, "pricing/b.xlsx", items[0].Metadata["gitlab_path"])
+			require.Empty(t, registrations, "unchanged sibling roots must not be rescanned")
+			require.Empty(t, reqs, "unchanged sibling roots must not be rescanned")
+			require.Equal(t, []string{"pricing"}, pricing, "only the type-changed root must be rescanned")
+		})
+	}
 }

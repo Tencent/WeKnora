@@ -173,9 +173,9 @@ function fileTrigger(f: DatabaseBackupFile): string {
   return t('system.databaseBackup.trigger.unknown')
 }
 
-const latestScheduledSuccess = computed<DatabaseBackupRun | null>(() => {
+const latestScheduledAttempt = computed<DatabaseBackupRun | null>(() => {
   const list = runs.value
-    .filter((r) => r.trigger_type === 'scheduled' && r.status === 'success')
+    .filter((r) => r.trigger_type === 'scheduled')
     .slice()
     .sort((a, b) => new Date(b.started_at).getTime() - new Date(a.started_at).getTime())
   return list[0] ?? null
@@ -192,7 +192,7 @@ const nextRunLabel = computed(() => {
     if (target.getTime() <= now.getTime()) target.setDate(target.getDate() + 1)
     return target.toLocaleString()
   }
-  const last = latestScheduledSuccess.value
+  const last = latestScheduledAttempt.value
   if (!last) return t('system.databaseBackup.config.nextRunSoon')
   const base = new Date(last.finished_at || last.started_at)
   if (Number.isNaN(base.getTime())) return '-'

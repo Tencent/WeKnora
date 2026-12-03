@@ -3,6 +3,7 @@ package requirementimpact
 import (
 	"bytes"
 	"context"
+	"errors"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -236,3 +237,27 @@ func TestStoreScopeIsolation(t *testing.T) {
 }
 
 var _ = filepath.Join
+
+// A logical table already managed by another document is a permanent
+// rejection: the sentinel must be matchable with errors.Is so datasource sync
+// classifies it non-retryable instead of aborting every round on it.
+func TestApplyConfigWorkbookOwnershipConflictIsSentinel(t *testing.T) {
+	s := newTestStore(t)
+	rows := [][]string{{"ID", "名称"}, {"1", "a"}}
+	sheetsA, err := ReadConfigWorkbook(bytes.NewReader(workbookBytes(t, map[string][][]string{"共享表": rows})), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if err := s.ApplyConfigWorkbook(ctx, 1, "kb", "doc-a", sheetsA); err != nil {
+		t.Fatal(err)
+	}
+	sheetsB, err := ReadConfigWorkbook(bytes.NewReader(workbookBytes(t, map[string][][]string{"共享表": rows})), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = s.ApplyConfigWorkbook(ctx, 1, "kb", "doc-b", sheetsB)
+	if !errors.Is(err, ErrConfigTableOwnedElsewhere) {
+		t.Fatalf("ownership conflict must carry ErrConfigTableOwnedElsewhere, got %v", err)
+	}
+}

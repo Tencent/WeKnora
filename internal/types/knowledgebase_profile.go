@@ -63,6 +63,8 @@ type KnowledgeBaseProfileConfig struct {
 	Enabled bool `yaml:"enabled" json:"enabled" extensions:"x-agent=profile_enabled"`
 	// ModelID overrides the summary model. Empty uses summary_model_id.
 	ModelID string `yaml:"model_id,omitempty" json:"model_id,omitempty" extensions:"x-agent=profile_model_id"`
+	// FallbackModelIDs are tried in order when ModelID is rate limited or unavailable.
+	FallbackModelIDs []string `yaml:"fallback_model_ids,omitempty" json:"fallback_model_ids,omitempty"`
 	// CustomInstructions is extra guidance for the description, such as the audience. The format stays fixed.
 	CustomInstructions string `yaml:"custom_instructions,omitempty" json:"custom_instructions,omitempty" extensions:"x-agent=profile_instructions,x-agent-detail,x-agent-max-bytes=4000"`
 }

@@ -193,6 +193,8 @@ export default {
     addModelInSettings: 'Go to global settings to add models',
     loadFailed: 'Failed to load model list',
     selectModelPlaceholder: 'Select a model',
+    fallbackAdd: '+ Add fallback',
+    fallbackHint: 'Switches in order when rate limited or unavailable, up to 10 ({count} now)',
     searchPlaceholder: 'Search models...',
     editor: {
       maxOutputTokensLabel: 'Max output tokens',

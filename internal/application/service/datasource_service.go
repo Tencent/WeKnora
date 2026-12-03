@@ -514,6 +514,15 @@ func (s *DataSourceService) ManualSync(ctx context.Context, dsID string) (*types
 		return nil, datasource.ErrDataSourceNotActive
 	}
 
+	// The scheduler already skips overlapping rounds; manual triggers must
+	// obey the same rule. Two concurrent rounds race the same items and the
+	// loser reports a bogus "source created concurrently" ingest failure.
+	if running, err := s.syncLogRepo.HasRunningSync(ctx, dsID); err != nil {
+		return nil, fmt.Errorf("check running sync: %w", err)
+	} else if running {
+		return nil, datasource.ErrSyncAlreadyRunning
+	}
+
 	// Create sync log
 	syncLog := &types.SyncLog{
 		DataSourceID: dsID,
@@ -860,6 +869,9 @@ func (s *DataSourceService) ProcessSync(ctx context.Context, task *asynq.Task) e
 		} else if err != nil && ingestErr == nil {
 			ingestErr = err
 		}
+		if len(item.Warnings) > 0 {
+			recordSyncWarnings(result, item.Warnings)
+		}
 	}
 
 	resultJSON, _ := result.ToJSON()
@@ -946,6 +958,30 @@ func recordSyncError(result *types.SyncResult, item types.SyncItemError) {
 	if len(result.Errors) < maxSyncResultErrors {
 		result.Errors = append(result.Errors, item)
 	}
+}
+
+// recordSyncWarnings keeps non-fatal diagnostics (for example a skipped
+// worksheet that retained its previous baseline) in the same bounded detail
+// channel without incrementing Failed.
+func recordSyncWarnings(result *types.SyncResult, warnings []types.SyncItemError) {
+	for _, warning := range warnings {
+		if len(result.Warnings) >= maxSyncResultErrors {
+			return
+		}
+		result.Warnings = append(result.Warnings, warning)
+	}
+}
+
+// lastSyncErrorMessage surfaces the most recent recorded rejection so a
+// retryable stream abort names its cause instead of a generic wrapper.
+func lastSyncErrorMessage(result *types.SyncResult) string {
+	if n := len(result.Errors); n > 0 {
+		if msg := result.Errors[n-1].Message; msg != "" {
+			return msg
+		}
+		return result.Errors[n-1].Code
+	}
+	return "ingest failed; see server logs"
 }
 
 // recordSyncDeletedItem appends a source-deleted item sample to
@@ -1210,6 +1246,12 @@ func (s *DataSourceService) applyFetchedItem(
 				Title: itemLabel, Code: "invalid_url", Message: "Invalid or unsafe URL",
 			})
 			return true, nil
+		case errors.Is(err, errGitLabWorkbook):
+			result.Failed++
+			recordSyncError(result, types.SyncItemError{
+				Title: itemLabel, Code: "invalid_gitlab_workbook", Message: err.Error(),
+			})
+			return true, nil
 		case errors.Is(err, errInvalidJSONContent):
 			result.Failed++
 			recordSyncError(result, types.SyncItemError{
@@ -1395,13 +1437,21 @@ func (h *streamSyncHandler) Emit(ctx context.Context, item types.FetchedItem) er
 	createdBefore := h.result.Created
 	updatedBefore := h.result.Updated
 	nonBlocking, err := h.svc.applyFetchedItem(withKBActivitySuppressed(ctx), h.ds, &item, h.tagIDs, h.result)
-	if item.RetryOnFailure && h.result.Failed > failedBefore {
-		h.ingestErr = fmt.Errorf("streamed item %q was not accepted; retry synchronization", item.ExternalID)
-		return h.ingestErr
-	}
+	// A permanent per-item rejection (nonBlocking, unsupported file type) can
+	// never succeed on replay: it stays visible in the sync log and the cursor
+	// advances past it. RetryOnFailure must not re-arm it — doing so aborted the
+	// whole round and hid the real rejection behind a generic retry message.
 	if nonBlocking || errors.Is(err, ErrInvalidFileType) {
 		h.nonBlockingFailures++
 		return nil
+	}
+	if len(item.Warnings) > 0 {
+		recordSyncWarnings(h.result, item.Warnings)
+	}
+	if item.RetryOnFailure && h.result.Failed > failedBefore {
+		h.ingestErr = fmt.Errorf("streamed item %q was not accepted (%s); retry synchronization",
+			item.ExternalID, lastSyncErrorMessage(h.result))
+		return h.ingestErr
 	}
 	if err == nil {
 		if h.result.Created > createdBefore || h.result.Updated > updatedBefore {
@@ -1595,6 +1645,11 @@ func (s *DataSourceService) processSyncStreaming(
 		if result.DeletionFailed > 0 {
 			errMsg += fmt.Sprintf("; %d deletion failure(s) will only retry on the next full sync", result.DeletionFailed)
 		}
+	} else if len(result.Warnings) > 0 {
+		// A partial import (valid sheets published, unkeyed sheets kept on their
+		// previous baseline) is not a clean success; name the skipped work.
+		status = types.SyncLogStatusPartial
+		errMsg = fmt.Sprintf("%d document(s) imported with skipped content", len(result.Warnings))
 	}
 	if err := s.updateSyncRunResult(ctx, ds, syncLog, result, resultJSON, status, errMsg, wasPaused); err != nil {
 		return err
@@ -1871,6 +1926,15 @@ func (s *DataSourceService) ingestItem(ctx context.Context, ds *types.DataSource
 	}
 	if sourceURL := types.ValidSourceURL(item.URL); sourceURL != "" {
 		metadata["source_url"] = sourceURL
+	}
+
+	if kind := metadata[types.MetaKeyGitLabDocumentType]; ds.Type == types.ConnectorTypeGitLab &&
+		(kind == "config" || (kind == "requirement" && getFileType(item.FileName) == "xlsx")) {
+		ks, ok := s.knowledgeService.(*knowledgeService)
+		if !ok {
+			return false, fmt.Errorf("%w: configuration table ingestion is not available", errGitLabWorkbook)
+		}
+		return ks.ingestGitLabWorkbook(ctx, ds, item, metadata, tagIDs)
 	}
 
 	// Existing items are replaced through a short DB transaction. Validation and

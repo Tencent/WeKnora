@@ -234,7 +234,7 @@ func (p *PluginQueryUnderstand) loadHistory(ctx context.Context, chatManage *typ
 func (p *PluginQueryUnderstand) selectModel(ctx context.Context, chatManage *types.ChatManage, hasImages bool) (chat.Chat, bool) {
 	if hasImages {
 		if chatManage.ChatModelSupportsVision {
-			m, err := p.modelService.GetChatModel(chatManage.ChatModelContext(ctx), chatManage.ChatModelID)
+			m, err := p.modelService.GetChatModelWithFallback(chatManage.ChatModelContext(ctx), chatManage.ChatModelID, chatManage.ChatModelFallbackIDs)
 			if err == nil {
 				return m, true
 			}
@@ -265,7 +265,11 @@ func (p *PluginQueryUnderstand) selectModel(ctx context.Context, chatManage *typ
 		textModelID = chatManage.QueryUnderstandModelID
 		modelCtx = ctx
 	}
-	m, err := p.modelService.GetChatModel(modelCtx, textModelID)
+	textFallbacks := chatManage.ChatModelFallbackIDs
+	if chatManage.QueryUnderstandModelID != "" {
+		textFallbacks = chatManage.QueryUnderstandFallbackIDs
+	}
+	m, err := p.modelService.GetChatModelWithFallback(modelCtx, textModelID, textFallbacks)
 	if err != nil {
 		// Fall back to ChatModelID when a dedicated query-understand model was
 		// configured but cannot be resolved (e.g. deleted / disabled).
@@ -276,7 +280,7 @@ func (p *PluginQueryUnderstand) selectModel(ctx context.Context, chatManage *typ
 				"error":                     err.Error(),
 			})
 			fallbackCtx := chatManage.ChatModelContext(ctx)
-			if fallback, fbErr := p.modelService.GetChatModel(fallbackCtx, chatManage.ChatModelID); fbErr == nil {
+			if fallback, fbErr := p.modelService.GetChatModelWithFallback(fallbackCtx, chatManage.ChatModelID, chatManage.ChatModelFallbackIDs); fbErr == nil {
 				return fallback, false
 			}
 		}

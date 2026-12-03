@@ -173,7 +173,22 @@ func (s *resourceCatalogFileService) SaveBytes(
 	if !temp && isImagePayload(fileName, data) {
 		ref, ok, err := s.catalog.ReuseByContentHash(ctx, tenantID, contentHash)
 		if err == nil && ok {
-			return ref, nil
+			// Claim the shared handle for its new owner NOW. The previous
+			// owner's delete cascade counts live bindings; a replacement
+			// document that binds only after chunking left a window where
+			// the retired run's cleanup deleted the shared bytes ("resource
+			// not found" on every reused image).
+			if ownerID := types.ImageOwnerKnowledgeFromContext(ctx); ownerID != "" {
+				if bindErr := s.catalog.Bind(
+					ctx, ref, types.ResourceOwnerKnowledge, ownerID, types.ResourceRelationExtractedImage,
+				); bindErr == nil {
+					return ref, nil
+				}
+				// A claim we cannot record must not hand out bytes another
+				// owner may delete: fall through to a private copy.
+			} else {
+				return ref, nil
+			}
 		}
 		// Fail open: a lookup failure or a miss must never stop bytes from
 		// being stored, so fall through to the normal write-and-register path.

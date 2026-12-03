@@ -180,6 +180,9 @@ func (s *stubModelService) GetChatModel(_ context.Context, modelID string) (chat
 	s.mu.Unlock()
 	return &stubChatModel{owner: s}, nil
 }
+func (s *stubModelService) GetChatModelWithFallback(ctx context.Context, modelID string, _ []string) (chat.Chat, error) {
+	return s.GetChatModel(ctx, modelID)
+}
 
 // callCount is how many times the model has been asked anything.
 func (s *stubModelService) callCount() int {

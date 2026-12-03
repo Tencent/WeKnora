@@ -11,10 +11,14 @@ import (
 )
 
 type projectSelection struct {
-	ProjectID     string   `json:"project_id"`
-	Ref           string   `json:"ref"`
-	Paths         []string `json:"paths"`
-	ExcludedPaths []string `json:"excluded_paths,omitempty"`
+	ProjectID     string                  `json:"project_id"`
+	Ref           string                  `json:"ref"`
+	Paths         []string                `json:"paths"`
+	ExcludedPaths []string                `json:"excluded_paths,omitempty"`
+	PathTypes     map[string]documentType `json:"path_types,omitempty"`
+	// ConfigKeys maps a repository file path to per-sheet business-key column
+	// declarations. Missing entries keep the legacy first-column behavior.
+	ConfigKeys map[string]map[string][]string `json:"config_keys,omitempty"`
 }
 
 type config struct {
@@ -82,6 +86,16 @@ func parseConfig(ds *types.DataSourceConfig) (*config, error) {
 				p.ExcludedPaths = append(p.ExcludedPaths, n)
 			}
 		}
+		policies, err := parsePathTypes(m["path_types"])
+		if err != nil {
+			return nil, err
+		}
+		p.PathTypes = policies
+		keys, err := parseConfigKeys(m["config_keys"])
+		if err != nil {
+			return nil, err
+		}
+		p.ConfigKeys = keys
 		if len(p.ExcludedPaths) == 0 {
 			p.Paths = collapsePaths(p.Paths)
 		} else {
@@ -136,4 +150,54 @@ func collapsePaths(paths []string) []string {
 		retained[p] = true
 	}
 	return out
+}
+
+// parseConfigKeys validates per-file sheet key declarations. A declaration is
+// only accepted for config workbooks; key columns are stored in header order.
+func parseConfigKeys(raw any) (map[string]map[string][]string, error) {
+	if raw == nil {
+		return nil, nil
+	}
+	entries, ok := raw.(map[string]any)
+	if !ok {
+		return nil, fmt.Errorf("%w: config_keys must be an object", datasource.ErrInvalidConfig)
+	}
+	if len(entries) == 0 {
+		return nil, nil
+	}
+	out := make(map[string]map[string][]string, len(entries))
+	for file, value := range entries {
+		normal, err := normalizePath(file)
+		if err != nil || normal != file || file == "" {
+			return nil, fmt.Errorf("%w: invalid config_keys path %q", datasource.ErrInvalidConfig, file)
+		}
+		sheets, ok := value.(map[string]any)
+		if !ok || len(sheets) == 0 {
+			return nil, fmt.Errorf("%w: config_keys for %q must be a non-empty sheet map", datasource.ErrInvalidConfig, file)
+		}
+		keys := make(map[string][]string, len(sheets))
+		for sheet, rawColumns := range sheets {
+			if strings.TrimSpace(sheet) == "" {
+				return nil, fmt.Errorf("%w: config_keys sheet name cannot be empty", datasource.ErrInvalidConfig)
+			}
+			values, ok := rawColumns.([]any)
+			if !ok || len(values) == 0 {
+				return nil, fmt.Errorf("%w: config_keys.%s.%s must be a non-empty array", datasource.ErrInvalidConfig, file, sheet)
+			}
+			cols := make([]string, 0, len(values))
+			seen := map[string]bool{}
+			for _, rawColumn := range values {
+				column, ok := rawColumn.(string)
+				column = strings.TrimSpace(column)
+				if !ok || column == "" || seen[column] {
+					return nil, fmt.Errorf("%w: invalid or duplicate key column in %s.%s", datasource.ErrInvalidConfig, file, sheet)
+				}
+				seen[column] = true
+				cols = append(cols, column)
+			}
+			keys[sheet] = cols
+		}
+		out[file] = keys
+	}
+	return out, nil
 }

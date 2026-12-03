@@ -360,6 +360,8 @@ export default {
     addModelInSettings: '前往全局设置添加模型',
     loadFailed: '加载模型列表失败',
     selectModelPlaceholder: '请选择模型',
+    fallbackAdd: '+ 添加备选',
+    fallbackHint: '限流或不可用时按顺序自动切换，最多 10 个（当前 {count}）',
     searchPlaceholder: '搜索模型...',
     builtinTag: '内置',
     editor: {

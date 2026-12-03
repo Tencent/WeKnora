@@ -491,6 +491,13 @@ export default {
         }
       },
       runtime: {
+        queueReadError: '队列数据读取失败，计数不可用。',
+        workerReadError: 'Worker 状态读取失败，容量不可用。',
+        modelReadError: '模型并发状态读取失败。',
+        poolMismatch: '运行容量与当前配置不一致，请核对各实例配置和启动状态。',
+        retainedCompleted: '已完成（留存）',
+        topBacklogs: '排队最多的队列',
+        bulkFailures: '批量操作失败明细',
         title: '任務佇列運行時',
         description: '後台任務佇列的實時負載，以及各獨立 worker 池的每實例併發設定。支援查看任務明細和安全管理，每 5 秒自動重新整理。',
         refresh: '重新整理',
@@ -534,6 +541,11 @@ export default {
           tab: '全域任務台',
           queueFilter: '按佇列篩選',
           allQueues: '全部佇列',
+          pendingAllScope: '当前筛选范围有 {count} 条排队任务；将扫描全部队列分页，可取消项按文档合并处理。',
+          pendingAllButton: '一键终止全部排队任务',
+          pendingAllConfirm: '将扫描当前队列筛选范围内全部排队任务，按文档取消。此操作还会取消这些文档在其他队列中运行或等待的关联任务，并改变文档业务状态；不支持取消的任务会跳过。关闭页面将停止后续处理。确认继续？',
+          pendingReading: '正在扫描排队任务，已读取 {count} 条…',
+          pendingAllResult: '已提交 {succeeded} 份文档取消；{grouped} 条合并至同一文档，不支持 {skipped} 条，失败 {failed} 条。请刷新核对剩余任务。',
           bulkScope: '當前已載入任務中 {count} 條可操作（批次只作用於已載入清單）',
           bulkCancel: '一鍵終止',
           bulkCancelConfirm: '將逐條終止當前清單中的 {count} 條任務，並同步更新業務狀態。確認終止？',
@@ -585,6 +597,11 @@ export default {
           runNowConfirm: '該任務將立即進入待執行佇列，重試次數不會重設。確認繼續？',
           deleteRecord: '清除記錄',
           deleteConfirm: '僅從當前佇列移除這條失敗記錄，不會執行或完成原任務，歷史日誌仍會保留。確認清除？',
+          retryAll: '一键全部重试',
+          retryAllConfirm: '将读取当前队列全部失败任务并逐条重新入队（不重置重试次数）。若上游仍限流或任务对象已删除，可能再次失败。确认继续？',
+          retryAllCollecting: '正在读取当前队列全部失败任务…',
+          retryAllProgress: '已处理 {done} / {total}',
+          retryAllResult: '已重新入队 {succeeded} 条，失败 {failed} 条',
           purgeArchived: '清除全部失敗任務',
           purgeArchivedConfirm: '將從當前佇列免洗移除全部 {count} 條失敗記錄，僅清理佇列裡的失敗任務，不影響運行中或排隊中的任務，也不會回滾已失敗文件的業務狀態。確認清除？',
           purgeArchivedSuccess: '已清除 {count} 條失敗任務',
@@ -726,6 +743,7 @@ export default {
           description: '管理 SSRF 白名單，以及是否允許 Docker 沙箱（本機 docker.sock 等同宿主機 root）。'
         },
         runtime: {
+
           title: '運行與併發',
           description: '設定後台任務池與模型服務的併發容量。',
           restartHint: 'Worker 設定需重啟生效'

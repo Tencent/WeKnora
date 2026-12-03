@@ -223,7 +223,7 @@ test('GitLab repository picker loads folders and files as paths', async () => {
     assert.deepEqual(JSON.parse(JSON.stringify(f.vm.gitlabProjects[0].paths)), ['docs'])
     f.vm.updateGitLabPaths(f.vm.gitlabProjects[0], ['docs/README.md'])
     const saved = f.vm.buildConfigPayload().settings.projects
-    assert.deepEqual(JSON.parse(JSON.stringify(saved)), [{ project_id: '1', ref: '', paths: ['docs/README.md'], excluded_paths: [], source_kind: 'requirement', stable_records: false, sheet_mode: 'split', path_overrides: {} }])
+    assert.deepEqual(JSON.parse(JSON.stringify(saved)), [{ project_id: '1', ref: '', paths: ['docs/README.md'], excluded_paths: [], path_types: { 'docs/README.md': 'requirement' } }])
   } finally { f.close() }
 })
 
@@ -897,5 +897,56 @@ test('unavailable Feishu selection refreshes deleted item title when list snapsh
       { external_id: deletedId, label: '文档 A.md' },
     ])
     assert.ok(f.calls.some(c => c.method === 'getDataSource' && c.args[0] === 'ds-feishu-stale'))
+  } finally { f.close() }
+})
+
+test('GitLab document types inherit and save per path, not as independent modes', async () => {
+  const f = await fixture({ settings: { projects: [{ project_id: '1', paths: ['docs', 'other'], source_kind: 'config' }] } })
+  try {
+    const project = f.vm.gitlabProjects[0]
+    f.vm.setGitLabDocumentType(project, 'docs', 'config')
+    f.vm.setGitLabDocumentType(project, 'docs/a.xlsx', 'requirement')
+    assert.equal(f.vm.gitLabDocumentType(project, 'docs/nested/b.xlsx'), 'config')
+    assert.equal(f.vm.gitLabDocumentType(project, 'docs/a.xlsx'), 'requirement')
+    assert.equal(f.vm.gitLabDocumentType(project, 'other/a.xlsx'), 'requirement')
+    const saved = JSON.parse(JSON.stringify(f.vm.buildConfigPayload().settings.projects[0]))
+    assert.deepEqual(saved.path_types, { docs: 'config', 'docs/a.xlsx': 'requirement', other: 'requirement' })
+    assert.equal(Object.hasOwn(saved, 'source_kind'), false)
+    project.paths = ['docs', 'other', 'tables']
+    project.paths = ['docs', 'other', 'tables']
+    project.path_types = { '': 'requirement' }
+    assert.deepEqual(JSON.parse(JSON.stringify(f.vm.buildConfigPayload().settings.projects[0].path_types)), { '': 'requirement' })
+  } finally { f.close() }
+})
+
+test('GitLab config keys persist per file and sheet, and drop for non-config files', async () => {
+  const f = await fixture({ settings: { projects: [{ project_id: '1', paths: ['tables'], path_types: { tables: 'config' } }] } })
+  try {
+    const project = f.vm.gitlabProjects[0]
+    f.vm.setGitLabConfigKeyColumns(project, 'tables/a.xlsx', '突破模板', '模板id, 突破等级')
+    f.vm.setGitLabConfigKeyColumns(project, 'tables/a.xlsx', '点位模版', '层数ID')
+    let saved = JSON.parse(JSON.stringify(f.vm.buildConfigPayload().settings.projects[0]))
+    assert.deepEqual(saved.config_keys, { 'tables/a.xlsx': { 突破模板: ['模板id', '突破等级'], 点位模版: ['层数ID'] } })
+    // Blank input removes the sheet; the last removal drops the file entry.
+    f.vm.setGitLabConfigKeyColumns(project, 'tables/a.xlsx', '点位模版', ' , ')
+    saved = JSON.parse(JSON.stringify(f.vm.buildConfigPayload().settings.projects[0]))
+    assert.deepEqual(saved.config_keys, { 'tables/a.xlsx': { 突破模板: ['模板id', '突破等级'] } })
+    // Switching the file back to a requirement document must not persist keys.
+    f.vm.setGitLabDocumentType(project, 'tables/a.xlsx', 'requirement')
+    saved = JSON.parse(JSON.stringify(f.vm.buildConfigPayload().settings.projects[0]))
+    assert.equal(Object.hasOwn(saved, 'config_keys'), false)
+  } finally { f.close() }
+})
+
+test('GitLab saved config keys restore into the editor state', async () => {
+  const f = await fixture({ settings: { projects: [{
+    project_id: '1', paths: ['tables'], path_types: { tables: 'config' },
+    config_keys: { 'tables/a.xlsx': { 突破模板: ['模板id', '突破等级'] } },
+  }] } })
+  try {
+    const project = f.vm.gitlabProjects[0]
+    assert.equal(f.vm.gitLabConfigKeyColumns(project, 'tables/a.xlsx', '突破模板'), '模板id, 突破等级')
+    const saved = JSON.parse(JSON.stringify(f.vm.buildConfigPayload().settings.projects[0]))
+    assert.deepEqual(saved.config_keys, { 'tables/a.xlsx': { 突破模板: ['模板id', '突破等级'] } })
   } finally { f.close() }
 })

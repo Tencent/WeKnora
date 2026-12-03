@@ -304,16 +304,19 @@ func (s *KnowledgeBaseProfileService) GenerateKnowledgeBaseProfile(
 	}
 
 	modelID := ""
+	var fallbackIDs []string
 	if kb.ProfileConfig != nil {
 		modelID = strings.TrimSpace(kb.ProfileConfig.ModelID)
+		fallbackIDs = kb.ProfileConfig.FallbackModelIDs
 	}
 	if modelID == "" {
 		modelID = strings.TrimSpace(kb.SummaryModelID)
+		fallbackIDs = kb.SummaryFallbackModelIDs
 	}
 	if modelID == "" {
 		return s.persistFailure(ctx, kb, agg, ErrKnowledgeBaseProfileModelNotConfigured)
 	}
-	chatModel, err := s.modelService.GetChatModel(ctx, modelID)
+	chatModel, err := s.modelService.GetChatModelWithFallback(ctx, modelID, fallbackIDs)
 	if err != nil {
 		return s.persistFailure(ctx, kb, agg, fmt.Errorf("get chat model %s: %w", modelID, err))
 	}

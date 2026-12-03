@@ -44,6 +44,9 @@ func (s *sharedChatModels) GetChatModel(ctx context.Context, id string) (chat.Ch
 	}
 	return s.chatModel, nil
 }
+func (s *sharedChatModels) GetChatModelWithFallback(ctx context.Context, id string, _ []string) (chat.Chat, error) {
+	return s.GetChatModel(ctx, id)
+}
 
 func sharedChatFixture() (context.Context, *sessionService, *sharedChatModels) {
 	ctx := context.WithValue(context.Background(), types.TenantIDContextKey, uint64(2))
@@ -106,7 +109,7 @@ func TestSharedKBChatModelSelection(t *testing.T) {
 				kbIDs, knowledgeIDs = nil, []string{"doc"}
 			}
 			req := &types.QARequest{SummaryModelID: tc.override}
-			id, tenant, err := svc.resolveChatModelID(ctx, req, kbIDs, knowledgeIDs)
+			id, _, tenant, err := svc.resolveChatModelID(ctx, req, kbIDs, knowledgeIDs)
 			if tc.denied {
 				require.Error(t, err)
 				require.Empty(t, models.lookups, "no model lookup before KB authorization")
@@ -204,7 +207,7 @@ func TestSharedKBRemoteModelPriority(t *testing.T) {
 	kbs := svc.knowledgeBaseService.(*sharedChatKBs)
 	kbs.kbs["local"] = &types.KnowledgeBase{ID: "local", TenantID: 2, SummaryModelID: "caller-model"}
 	models.modelsByID["caller-model"].Source = types.ModelSourceLocal
-	id, tenant, err := svc.resolveChatModelID(ctx, &types.QARequest{}, []string{"local", "shared"}, nil)
+	id, _, tenant, err := svc.resolveChatModelID(ctx, &types.QARequest{}, []string{"local", "shared"}, nil)
 	require.NoError(t, err)
 	require.Equal(t, "owner-model", id)
 	require.Equal(t, uint64(1), tenant)

@@ -156,6 +156,9 @@ func (wikiLookupModelService) GetChatModel(context.Context, string) (chat.Chat, 
 	// The recovery fixture has no chunks, so the real pipeline skips the LLM.
 	return nil, nil
 }
+func (m wikiLookupModelService) GetChatModelWithFallback(ctx context.Context, id string, _ []string) (chat.Chat, error) {
+	return nil, nil
+}
 
 type wikiLookupEmptyChunks struct{ interfaces.ChunkRepository }
 

@@ -641,7 +641,15 @@ export default {
       pathsHint: '동기화할 폴더 또는 파일을 선택하세요. 선택하지 않으면 전체 프로젝트를 동기화합니다',
       loadPaths: '저장소 불러오기',
       addProject: '프로젝트 추가',
-      projectRequired: 'GitLab 프로젝트를 하나 이상 추가하세요'
+      projectRequired: 'GitLab 프로젝트를 하나 이상 추가하세요',
+      configKeys: '업무 키 컬럼',
+      configKeysHint: '이 워크북의 각 시트에 업무 키 컬럼을 선언합니다. 기본값은 첫 번째 컬럼이며, 첫 번째 컬럼이 고유하지 않으면 선언해야 합니다. 선언하지 않으면 해당 시트는 건너뛰고 기존 데이터가 유지됩니다.',
+      configKeysFor: '{file}의 업무 키',
+      configKeysSheetHint: '시트별로 컬럼 이름을 쉼표로 구분해 입력하세요 (예: 템플릿 ID, 레벨). 비워 두면 첫 번째 컬럼을 사용합니다.',
+      configKeysPlaceholder: '컬럼 이름, 쉼표 구분',
+      configKeysNewSheet: '새 시트',
+      configKeysNewSheetPlaceholder: '시트 이름',
+      configKeysAddSheet: '추가',
     },
     nextcloud: {
       baseUrl: 'Nextcloud URL',
@@ -855,7 +863,8 @@ export default {
       deletedItemsMore: '표시되지 않은 삭제 문서 {n}개',
       failedItems: '실패한 문서',
       failedItemsMore: '표시되지 않은 실패 문서 {n}개',
-      docsFailedSummary: '문서 {n}개 동기화 실패'
+      docsFailedSummary: '문서 {n}개 동기화 실패',
+      warnings: '일부 콘텐츠를 건너뛰었습니다'
     },
     logSummary: {
       total: '총 횟수',

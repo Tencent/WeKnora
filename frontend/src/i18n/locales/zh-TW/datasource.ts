@@ -641,7 +641,15 @@ export default {
       pathsHint: '選擇要同步的資料夾或檔案；不選擇時同步整個專案',
       loadPaths: '載入專案內容',
       addProject: '新增專案',
-      projectRequired: '請至少新增一個 GitLab 專案'
+      projectRequired: '請至少新增一個 GitLab 專案',
+      configKeys: '業務鍵列',
+      configKeysHint: '為該工作簿的每個 Sheet 宣告業務鍵列。預設取首列；首列不唯一時必須宣告，否則該 Sheet 會被跳過並保留舊資料。',
+      configKeysFor: '{file} 的業務鍵',
+      configKeysSheetHint: '按 Sheet 填寫列名，多個列用逗號分隔（例如：模板id, 突破等級）。留空表示使用首列。',
+      configKeysPlaceholder: '列名，多個用逗號分隔',
+      configKeysNewSheet: '新 Sheet',
+      configKeysNewSheetPlaceholder: 'Sheet 名稱',
+      configKeysAddSheet: '新增',
     },
     nextcloud: {
       baseUrl: 'Nextcloud 位址',
@@ -855,7 +863,8 @@ export default {
       deletedItemsMore: '還有 {n} 個已刪除文件未顯示',
       failedItems: '失敗文件',
       failedItemsMore: '還有 {n} 個失敗文件未顯示',
-      docsFailedSummary: '{n} 個文件同步失敗'
+      docsFailedSummary: '{n} 個文件同步失敗',
+      warnings: '部分內容已跳過'
     },
     logSummary: {
       total: '總次數',

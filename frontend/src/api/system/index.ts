@@ -721,6 +721,9 @@ export interface ModelRuntimeStat {
  * server heartbeats.
  */
 export interface RuntimeQueuesResponse {
+  queues_error: boolean
+  workers_error: boolean
+  models_error: boolean
   available: boolean
   upstream_concurrency: number
   parse_concurrency: number

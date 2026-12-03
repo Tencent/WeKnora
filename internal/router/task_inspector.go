@@ -280,6 +280,7 @@ func (a *asynqTaskInspector) QueueStats(
 	}
 	definitions := types.QueueDefinitions()
 	stats := make([]types.QueueStat, 0, len(definitions))
+	var queueErrors []error
 	for _, definition := range definitions {
 		queue := definition.Name
 		stat := types.QueueStat{
@@ -291,6 +292,7 @@ func (a *asynqTaskInspector) QueueStats(
 		if err != nil {
 			if !isAsynqQueueNotFound(err) {
 				logger.Warnf(ctx, "[TaskInspector] queue info queue=%s: %v", queue, err)
+				queueErrors = append(queueErrors, fmt.Errorf("queue %s: %w", queue, err))
 			}
 			// Zeroed row: queue not created yet (or transient error).
 			stats = append(stats, stat)
@@ -310,7 +312,7 @@ func (a *asynqTaskInspector) QueueStats(
 		stat.MemoryUsageBytes = info.MemoryUsage
 		stats = append(stats, stat)
 	}
-	return stats, true, nil
+	return stats, true, errors.Join(queueErrors...)
 }
 
 type runtimeWorkerMetadata struct {

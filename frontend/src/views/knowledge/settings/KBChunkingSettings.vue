@@ -40,10 +40,11 @@
       </div>
 
       <!-- Chunk Size -->
-      <div class="setting-row">
+      <div class="setting-row" :class="{ 'setting-row--inactive': parentChildOn }">
         <div class="setting-info">
           <label>{{ $t('knowledgeEditor.chunking.sizeLabel') }}</label>
           <p class="desc">{{ $t('knowledgeEditor.chunking.sizeDescription') }}</p>
+          <p v-if="parentChildOn" class="hint">{{ $t('knowledgeEditor.chunking.sizeInactiveParentChild') }}</p>
         </div>
         <div class="setting-control">
           <div class="slider-container">
@@ -53,6 +54,7 @@
               :max="4000"
               :step="50"
               :marks="embedded ? undefined : chunkSizeMarks"
+              :disabled="parentChildOn"
               @change="handleChunkSizeChange"
               :style="sliderStyle"
             />
@@ -66,6 +68,9 @@
         <div class="setting-info">
           <label>{{ $t('knowledgeEditor.chunking.overlapLabel') }}</label>
           <p class="desc">{{ $t('knowledgeEditor.chunking.overlapDescription') }}</p>
+          <p v-if="parentChildOn" class="hint">
+            {{ $t('knowledgeEditor.chunking.overlapParentOnly', { overlap: childOverlapPreview }) }}
+          </p>
           <p v-if="overlapTooHigh" class="warn">{{ $t('knowledgeEditor.chunking.overlapWarning') }}</p>
         </div>
         <div class="setting-control">
@@ -319,8 +324,19 @@ const currentStrategyInfo = computed(() => {
 
 const advancedDisabled = computed(() => localStrategy.value === 'legacy')
 
+// Parent-child mode ignores chunkSize for splitting (parentChunkSize /
+// childChunkSize take over) and uses chunkOverlap only for parent blocks.
+// Mirror DeriveParentChildConfigs so the hint shows the real child overlap.
+const parentChildOn = computed(() => localEnableParentChild.value)
+const childOverlapPreview = computed(() => Math.floor(localChildChunkSize.value / 5))
+
+// The overlap warning must compare against the size the overlap actually
+// applies to: parent size in parent-child mode, chunk size otherwise.
+const overlapReferenceSize = computed(() =>
+  parentChildOn.value ? localParentChunkSize.value : localChunkSize.value
+)
 const overlapTooHigh = computed(
-  () => localChunkOverlap.value > 0 && localChunkOverlap.value >= localChunkSize.value / 2
+  () => localChunkOverlap.value > 0 && localChunkOverlap.value >= overlapReferenceSize.value / 2
 )
 
 // Live config snapshot for the debug panel — uses current local form values
@@ -457,6 +473,11 @@ const emitUpdate = () => {
   &.disabled {
     opacity: 0.5;
   }
+
+  // Dim only the control; keep the explanatory hint readable.
+  &.setting-row--inactive .slider-container {
+    opacity: 0.55;
+  }
 }
 
 .strategy-info-panel {
@@ -513,6 +534,13 @@ const emitUpdate = () => {
   .warn {
     font-size: var(--app-text-sm);
     color: var(--td-warning-color);
+    margin: 4px 0 0 0;
+    line-height: 1.4;
+  }
+
+  .hint {
+    font-size: var(--app-text-sm);
+    color: var(--td-text-color-placeholder);
     margin: 4px 0 0 0;
     line-height: 1.4;
   }

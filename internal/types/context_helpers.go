@@ -458,3 +458,14 @@ func LanguageLocaleName(locale string) string {
 		return locale
 	}
 }
+
+// WithImageOwnerKnowledge marks ctx as ingesting images for one knowledge row.
+func WithImageOwnerKnowledge(ctx context.Context, knowledgeID string) context.Context {
+	return context.WithValue(ctx, ImageOwnerKnowledgeIDContextKey, knowledgeID)
+}
+
+// ImageOwnerKnowledgeFromContext returns the ingesting knowledge ID, or "".
+func ImageOwnerKnowledgeFromContext(ctx context.Context) string {
+	v, _ := ctx.Value(ImageOwnerKnowledgeIDContextKey).(string)
+	return v
+}

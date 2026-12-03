@@ -193,6 +193,8 @@ export default {
     addModelInSettings: 'モデルを追加するにはシステム設定を開いてください',
     loadFailed: 'モデル一覧の読み込みに失敗しました',
     selectModelPlaceholder: 'モデルを選択',
+    fallbackAdd: '+ 予備を追加',
+    fallbackHint: '制限や障害時に順に切り替えます。最大10個（現在 {count}）',
     searchPlaceholder: 'モデルを検索...',
     editor: {
       maxOutputTokensLabel: '最大出力トークン',

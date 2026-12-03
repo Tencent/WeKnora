@@ -740,6 +740,35 @@ func (s *modelService) GetChatModel(ctx context.Context, modelId string) (chat.C
 	return chatModel, nil
 }
 
+// GetChatModelWithFallback returns a client that tries fallbackIDs, in order,
+// when the primary model answers 429, 503 or times out. A chain of one is the
+// plain client, so callers without backups pay nothing.
+func (s *modelService) GetChatModelWithFallback(
+	ctx context.Context, modelId string, fallbackIDs []string,
+) (chat.Chat, error) {
+	chain := chat.FallbackChain(modelId, fallbackIDs)
+	if len(chain) <= 1 {
+		return s.GetChatModel(ctx, modelId)
+	}
+	clients := make([]chat.Chat, 0, len(chain))
+	var firstErr error
+	for _, id := range chain {
+		client, err := s.GetChatModel(ctx, id)
+		if err != nil {
+			logger.Warnf(ctx, "chat fallback: skip model %s: %v", id, err)
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		clients = append(clients, client)
+	}
+	if len(clients) == 0 {
+		return nil, firstErr
+	}
+	return chat.Fallback(clients), nil
+}
+
 // GetVLMModel retrieves and initializes a vision language model instance.
 func (s *modelService) GetVLMModel(ctx context.Context, modelId string) (vlm.VLM, error) {
 	if modelId == "" {

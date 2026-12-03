@@ -30,6 +30,9 @@ func (s *scopedChatModels) GetChatModel(ctx context.Context, id string) (chat.Ch
 	}
 	return nil, errors.New("model not found")
 }
+func (s *scopedChatModels) GetChatModelWithFallback(ctx context.Context, id string, _ []string) (chat.Chat, error) {
+	return s.GetChatModel(ctx, id)
+}
 
 func TestSharedChatModelPipelineScope(t *testing.T) {
 	ctx := context.WithValue(context.Background(), types.TenantIDContextKey, uint64(2))

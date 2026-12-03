@@ -386,7 +386,15 @@ export default {
       pathsHint: 'Select folders or files to sync; leave empty to sync the whole project',
       loadPaths: 'Load repository',
       addProject: 'Add project',
-      projectRequired: 'Add at least one GitLab project'
+      projectRequired: 'Add at least one GitLab project',
+      configKeys: 'Business key columns',
+      configKeysHint: 'Declare business key columns per sheet for this workbook. The first column is the default; when it is not unique you must declare a key, otherwise that sheet is skipped and its previous data is kept.',
+      configKeysFor: 'Business keys for {file}',
+      configKeysSheetHint: 'Enter column names per sheet, separated by commas (e.g. template id, level). Leave empty to use the first column.',
+      configKeysPlaceholder: 'Column names, comma separated',
+      configKeysNewSheet: 'New sheet',
+      configKeysNewSheetPlaceholder: 'Sheet name',
+      configKeysAddSheet: 'Add',
     },
     nextcloud: {
       baseUrl: 'Nextcloud URL',
@@ -474,7 +482,8 @@ export default {
       deletedItemsMore: '{n} more deleted documents not shown',
       failedItems: 'Failed documents',
       failedItemsMore: '{n} more failed documents not shown',
-      docsFailedSummary: '{n} document(s) failed to sync'
+      docsFailedSummary: '{n} document(s) failed to sync',
+      warnings: 'Some content was skipped'
     },
     connector: {
       feishu: 'Feishu',

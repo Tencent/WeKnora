@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/application/access"
+	apprepo "github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/models/chat"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -34,6 +35,7 @@ func confidencePtr(value float64) *float64 { return &value }
 type autoTagKnowledgeRepo struct {
 	interfaces.KnowledgeRepository
 	knowledge *types.Knowledge
+	loadErr   error
 	existing  map[string][]*types.KnowledgeTag
 	added     []string
 	addErr    error
@@ -41,6 +43,9 @@ type autoTagKnowledgeRepo struct {
 }
 
 func (r *autoTagKnowledgeRepo) GetKnowledgeByIDOnly(context.Context, string) (*types.Knowledge, error) {
+	if r.loadErr != nil {
+		return nil, r.loadErr
+	}
 	return r.knowledge, nil
 }
 
@@ -255,6 +260,25 @@ func TestAutoTagHandleSkipsKnowledgeOutsidePayloadScope(t *testing.T) {
 	fixture.repo.knowledge.TenantID = 99
 	require.NoError(t, fixture.handle(t))
 	assert.Empty(t, fixture.repo.added)
+}
+
+// A datasource replacement hard-deletes the retired row while its post-process
+// tasks may still be queued. Not-found is permanent: the handler must skip,
+// not return a retryable error that burns the retry budget into a dead letter.
+func TestAutoTagHandleSkipsKnowledgeRowGoneAfterReplacement(t *testing.T) {
+	fixture := newAutoTagFixture(t, `{"matches":[{"index":1,"confidence":0.9}]}`)
+	fixture.repo.knowledge = nil
+	fixture.repo.loadErr = apprepo.ErrKnowledgeNotFound
+	require.NoError(t, fixture.handle(t))
+	assert.Empty(t, fixture.repo.added)
+	assert.Empty(t, fixture.chatModel.messages, "no model call for a gone row")
+}
+
+// A transient DB failure is still retryable — only not-found is permanent.
+func TestAutoTagHandleRetriesTransientKnowledgeLoadFailure(t *testing.T) {
+	fixture := newAutoTagFixture(t, `{"matches":[]}`)
+	fixture.repo.loadErr = errors.New("connection reset")
+	require.Error(t, fixture.handle(t))
 }
 
 func TestAutoTagHandleSkipsCancelledKnowledge(t *testing.T) {

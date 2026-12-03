@@ -64,6 +64,9 @@ func (m *questionSelectionModels) GetChatModel(_ context.Context, id string) (ch
 	m.chatIDs = append(m.chatIDs, id)
 	return nil, m.chatErr
 }
+func (m *questionSelectionModels) GetChatModelWithFallback(ctx context.Context, id string, _ []string) (chat.Chat, error) {
+	return m.GetChatModel(ctx, id)
+}
 
 func TestRegenerateChunkQuestionsUsesIndependentModel(t *testing.T) {
 	f := newDocumentWriteFixture(t)

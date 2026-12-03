@@ -84,6 +84,8 @@ type KnowledgeBase struct {
 	// Summary model ID. model.list returns the ids. Used for summaries, and as
 	// the default for auto-tagging and the AI description.
 	SummaryModelID string `yaml:"summary_model_id"        json:"summary_model_id" extensions:"x-agent=summary_model_id"`
+	// SummaryFallbackModelIDs are tried in order when SummaryModelID is rate limited or unavailable.
+	SummaryFallbackModelIDs []string `yaml:"summary_fallback_model_ids,omitempty" json:"summary_fallback_model_ids,omitempty" gorm:"type:json;serializer:json"`
 	// VLM config
 	VLMConfig VLMConfig `yaml:"vlm_config"              json:"vlm_config"              gorm:"type:json" extensions:"x-agent,x-agent-detail"`
 	// ASR config (Automatic Speech Recognition)
@@ -185,7 +187,8 @@ type KnowledgeBaseConfig struct {
 	// A knowledge base that already has documents cannot switch models.
 	EmbeddingModelID *string `json:"embedding_model_id,omitempty"`
 	// SummaryModelID changes the summary model. nil means no change.
-	SummaryModelID *string `json:"summary_model_id,omitempty"`
+	SummaryModelID          *string   `json:"summary_model_id,omitempty"`
+	SummaryFallbackModelIDs *[]string `json:"summary_fallback_model_ids,omitempty"`
 	// StorageBackendID rebinds file storage. nil means no change.
 	StorageBackendID *string `json:"storage_backend_id,omitempty"`
 	// ASRConfig replaces speech-recognition settings when set. nil means no change.
@@ -211,6 +214,8 @@ type AutoTagConfig struct {
 	Enabled bool `yaml:"enabled" json:"enabled" extensions:"x-agent=auto_tag_enabled"`
 	// ModelID overrides the summary model. Empty uses summary_model_id.
 	ModelID string `yaml:"model_id,omitempty" json:"model_id,omitempty" extensions:"x-agent=auto_tag_model_id"`
+	// FallbackModelIDs are tried in order when ModelID is rate limited or unavailable.
+	FallbackModelIDs []string `yaml:"fallback_model_ids,omitempty" json:"fallback_model_ids,omitempty"`
 	// MaxTags is how many tags one document may receive, from 1 to 10.
 	MaxTags int `yaml:"max_tags,omitempty" json:"max_tags,omitempty" minimum:"1" maximum:"10" extensions:"x-agent=auto_tag_max_tags"`
 	// SkipIfTagged leaves a document alone when it already has tags. Empty means yes.
@@ -748,6 +753,8 @@ func (c VLMConfig) IsEnabled() bool {
 type QuestionGenerationConfig struct {
 	// ModelID selects a chat model for questions. Empty inherits the summary model.
 	ModelID string `yaml:"model_id,omitempty" json:"model_id,omitempty" extensions:"x-agent=question_model_id"`
+	// FallbackModelIDs are tried in order when ModelID is rate limited or unavailable.
+	FallbackModelIDs []string `yaml:"fallback_model_ids,omitempty" json:"fallback_model_ids,omitempty"`
 	// Enabled turns question generation on. Generated questions are indexed beside the chunk.
 	Enabled bool `yaml:"enabled"  json:"enabled" extensions:"x-agent=question_generation_enabled"`
 	// QuestionCount is how many questions to write per chunk, from 1 to 10.

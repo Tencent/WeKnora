@@ -670,10 +670,13 @@ func (s *DatabaseBackupService) scheduledTick(ctx context.Context) {
 			return
 		}
 	}
-	last, err := s.repo.LatestScheduledSuccess(ctx)
-	if err != nil {
-		logger.Warnf(ctx, "[database_backup] read schedule anchor failed: %v", err)
-		return
+	last := latest
+	if cfg.Mode != "interval" {
+		last, err = s.repo.LatestScheduledSuccess(ctx)
+		if err != nil {
+			logger.Warnf(ctx, "[database_backup] read schedule anchor failed: %v", err)
+			return
+		}
 	}
 	if !backupDue(cfg, last, time.Now()) {
 		return
@@ -686,7 +689,8 @@ func (s *DatabaseBackupService) scheduledTick(ctx context.Context) {
 }
 
 // backupDue decides whether the next scheduled run should fire now. Anchoring
-// on the last *scheduled success* means manual backups never reset the clock.
+// on the last scheduled attempt for interval mode prevents repeated failed dumps.
+// Daily mode is anchored on the last scheduled success. Manual runs do not reset either.
 func backupDue(cfg types.BackupConfig, last *types.DatabaseBackupRun, now time.Time) bool {
 	if last == nil {
 		return true

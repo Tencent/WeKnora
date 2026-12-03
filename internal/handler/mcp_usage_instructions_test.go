@@ -88,6 +88,9 @@ func (s *usageModelService) GetChatModel(_ context.Context, id string) (chat.Cha
 	s.selected = id
 	return s.chat, nil
 }
+func (s *usageModelService) GetChatModelWithFallback(ctx context.Context, id string, _ []string) (chat.Chat, error) {
+	return s.GetChatModel(ctx, id)
+}
 
 func usageHandlerFixture() (*MCPServiceHandler, *usageMCPService, *usageModelService) {
 	svc := &usageMCPService{

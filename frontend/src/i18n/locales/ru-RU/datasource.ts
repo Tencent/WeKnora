@@ -641,7 +641,15 @@ export default {
       pathsHint: 'Выберите папки или файлы для синхронизации; если ничего не выбрано, синхронизируется весь проект',
       loadPaths: 'Загрузить репозиторий',
       addProject: 'Добавить проект',
-      projectRequired: 'Добавьте хотя бы один проект GitLab'
+      projectRequired: 'Добавьте хотя бы один проект GitLab',
+      configKeys: 'Столбцы бизнес-ключа',
+      configKeysHint: 'Объявите столбцы бизнес-ключа для каждого листа этой книги. По умолчанию используется первый столбец; если он не уникален, ключ необходимо объявить, иначе лист будет пропущен, а прежние данные сохранятся.',
+      configKeysFor: 'Бизнес-ключи для {file}',
+      configKeysSheetHint: 'Укажите имена столбцов по листам через запятую (например: id шаблона, уровень). Пустое значение — использовать первый столбец.',
+      configKeysPlaceholder: 'Имена столбцов через запятую',
+      configKeysNewSheet: 'Новый лист',
+      configKeysNewSheetPlaceholder: 'Имя листа',
+      configKeysAddSheet: 'Добавить',
     },
     nextcloud: {
       baseUrl: 'URL Nextcloud',
@@ -855,7 +863,8 @@ export default {
       deletedItemsMore: 'Ещё {n} удалённых документов не показаны',
       failedItems: 'Документы с ошибкой',
       failedItemsMore: 'Ещё {n} документов с ошибкой не показаны',
-      docsFailedSummary: 'Не удалось синхронизировать документов: {n}'
+      docsFailedSummary: 'Не удалось синхронизировать документов: {n}',
+      warnings: 'Часть содержимого пропущена'
     },
     logSummary: {
       total: 'Всего запусков',

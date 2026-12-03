@@ -44,6 +44,9 @@ type ModelService interface {
 	GetRerankModel(ctx context.Context, modelId string) (rerank.Reranker, error)
 	// GetChatModel gets a chat model
 	GetChatModel(ctx context.Context, modelId string) (chat.Chat, error)
+	// GetChatModelWithFallback gets a chat model that walks fallbackIDs, in
+	// order, when the primary model is rate limited or unavailable.
+	GetChatModelWithFallback(ctx context.Context, modelId string, fallbackIDs []string) (chat.Chat, error)
 	// GetVLMModel gets a vision language model
 	GetVLMModel(ctx context.Context, modelId string) (vlm.VLM, error)
 	// GetASRModel gets an automatic speech recognition model

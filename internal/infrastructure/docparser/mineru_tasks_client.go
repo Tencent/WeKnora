@@ -55,6 +55,7 @@ func (c *minerUTasksClient) ParseWithLayout(
 	ctx, cancel := context.WithTimeout(ctx, c.jobTimeout)
 	defer cancel()
 
+	opts = c.downgradeUnsupportedTier(ctx, opts)
 	sum := sha256.Sum256(content)
 	payload := map[string]any{
 		"files": []map[string]any{{

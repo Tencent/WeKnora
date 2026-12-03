@@ -81,25 +81,31 @@ func readConfigSheet(f *excelize.File, table, lastColumn string) (Snapshot, erro
 	if width < 2 || len(header) < width {
 		return Snapshot{}, fmt.Errorf("首行表头未覆盖指定列范围")
 	}
-	fields := header[:width]
+	return readConfigRows(table, header[:width], rows[1:], 0, 2)
+}
+
+func readConfigRows(table string, fields []string, rows [][]string, startCol, firstRow int) (Snapshot, error) {
 	seen := map[string]bool{}
 	for _, field := range fields {
 		if strings.TrimSpace(field) == "" || seen[field] {
-			return Snapshot{}, fmt.Errorf("首行表头为空或重复: %q", field)
+			return Snapshot{}, fmt.Errorf("表头为空或重复: %q", field)
 		}
 		seen[field] = true
 	}
 	snap := Snapshot{Table: table, Complete: true}
-	for i, row := range rows[1:] {
-		selected := row[:min(len(row), width)]
+	for i, row := range rows {
+		if len(row) <= startCol {
+			continue
+		}
+		selected := row[startCol:min(len(row), startCol+len(fields))]
 		if !slices.ContainsFunc(selected, func(v string) bool { return v != "" }) {
 			continue
 		}
 		if strings.TrimSpace(selected[0]) == "" {
-			return Snapshot{}, fmt.Errorf("第 %d 行缺主键", i+2)
+			return Snapshot{}, fmt.Errorf("第 %d 行缺主键", i+firstRow)
 		}
-		values := make(map[string]any, width-1)
-		for j := 1; j < width; j++ {
+		values := make(map[string]any, len(fields)-1)
+		for j := 1; j < len(fields); j++ {
 			v := ""
 			if j < len(selected) {
 				v = selected[j]

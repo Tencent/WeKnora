@@ -151,6 +151,52 @@ func minerUV1JobTerminal(status string) bool {
 	return false
 }
 
+// listMinerUV1Tiers reads the tiers this deployment can actually serve. The
+// protocol whitelist accepts flash/basic/standard/advanced, but a given server
+// publishes only a subset (e.g. a CPU box serves flash+basic). A configured
+// tier outside that subset fails every create call with 400 invalid_request.
+// Returns nil when the server has no /v1/tiers route (pre-4.2): absence of the
+// list is not evidence the tier is unavailable.
+func (c *minerUV1Client) listMinerUV1Tiers(ctx context.Context) map[string]struct{} {
+	var listing struct {
+		Data []struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}
+	if err := c.doJSON(ctx, http.MethodGet, "/v1/tiers", nil, &listing); err != nil {
+		return nil
+	}
+	if len(listing.Data) == 0 {
+		return nil
+	}
+	tiers := make(map[string]struct{}, len(listing.Data))
+	for _, t := range listing.Data {
+		tiers[strings.ToLower(strings.TrimSpace(t.ID))] = struct{}{}
+	}
+	return tiers
+}
+
+// downgradeUnsupportedTier drops a configured tier the server does not
+// publish, falling back to the server's default selection instead of failing
+// every parse with 400 invalid_request. Fail-open: no tier list (older server
+// or probe failure) keeps the configured tier.
+func (c *minerUV1Client) downgradeUnsupportedTier(ctx context.Context, opts minerUV1ParseOptions) minerUV1ParseOptions {
+	if opts.Tier == "" {
+		return opts
+	}
+	tiers := c.listMinerUV1Tiers(ctx)
+	if tiers == nil {
+		return opts
+	}
+	if _, ok := tiers[opts.Tier]; ok {
+		return opts
+	}
+	logger.Warnf(ctx, "[%s] configured tier %q not published by this server; using server default",
+		c.logLabel, opts.Tier)
+	opts.Tier = ""
+	return opts
+}
+
 // --- protocol detection ---
 
 // detectMinerUProtocol probes GET /v1/health. MinerU 4.0 answers 200 (or 503
@@ -290,6 +336,7 @@ func (c *minerUV1Client) ParseWithLayout(
 	ctx, cancel := context.WithTimeout(ctx, c.jobTimeout)
 	defer cancel()
 
+	opts = c.downgradeUnsupportedTier(ctx, opts)
 	fileID, err := c.upload(ctx, content, fileName)
 	if err != nil {
 		return "", nil, nil, fmt.Errorf("upload: %w", err)

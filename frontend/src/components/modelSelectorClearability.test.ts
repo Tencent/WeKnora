@@ -27,7 +27,7 @@ function assertNotClearable(tag: string): void {
 test('ModelSelector 清空时向父组件回传空字符串，默认仍不可清空', () => {
   assert.match(selector, /:clearable="clearable"/)
   assert.match(selector, /clearable:\s*false/)
-  assert.match(selector, /emit\('update:selectedModelId', value \|\| ''\)/)
+  assert.match(selector, /const next = value \|\| ''[\s\S]*emit\('update:selectedModelId', next\)/)
 })
 
 test('智能体中允许继承或关闭的可选模型可以恢复为空', () => {

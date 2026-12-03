@@ -49,6 +49,9 @@ func (s *debugImageService) GetRerankModel(context.Context, string) (rerank.Rera
 func (s *debugImageService) GetChatModel(context.Context, string) (chat.Chat, error) {
 	return s.chat, nil
 }
+func (s *debugImageService) GetChatModelWithFallback(ctx context.Context, id string, _ []string) (chat.Chat, error) {
+	return s.GetChatModel(ctx, id)
+}
 
 type debugImageEmbedder struct {
 	embedding.Embedder

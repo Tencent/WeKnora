@@ -14,6 +14,7 @@
           class="rq-task-state-option"
           :class="{ 'is-active': taskState === state }"
           :aria-selected="taskState === state"
+          :disabled="Boolean(bulkRunning)"
           @click="selectState(state)"
         >
           <span class="rq-task-state-option__label">{{ stateLabel(state) }}</span>
@@ -25,6 +26,7 @@
       <div class="rtc-toolbar-side">
         <t-select
           v-model="queueFilter"
+          :disabled="Boolean(bulkRunning)"
           class="rtc-queue-select"
           :options="queueOptions"
           :aria-label="t('system.globalSettings.runtime.console.queueFilter')"
@@ -43,20 +45,20 @@
 
     <p class="rtc-guide">{{ t(`system.globalSettings.runtime.tasks.guides.${taskState}`) }}</p>
 
-    <section v-if="bulkActions.length > 0" class="rtc-bulk">
+    <section v-if="bulkActions.length > 0 || (taskState === 'pending' && stateTotal('pending') > 0)" class="rtc-bulk">
       <span class="rtc-bulk-hint">
-        {{ t('system.globalSettings.runtime.console.bulkScope', { count: actionableTasks.length }) }}
+        {{ taskState === 'pending' ? t('system.globalSettings.runtime.console.pendingAllScope', { count: stateTotal('pending') }) : t('system.globalSettings.runtime.console.bulkScope', { count: actionableTasks.length }) }}
       </span>
       <div class="rtc-bulk-actions">
         <t-popconfirm
-          v-if="bulkActions.includes('cancel')"
+          v-if="bulkActions.includes('cancel') || (taskState === 'pending' && stateTotal('pending') > 0)"
           theme="danger"
-          :content="t('system.globalSettings.runtime.console.bulkCancelConfirm', { count: bulkCount('cancel') })"
+          :content="taskState === 'pending' ? t('system.globalSettings.runtime.console.pendingAllConfirm') : t('system.globalSettings.runtime.console.bulkCancelConfirm', { count: bulkCount('cancel') })"
           @confirm="runBulk('cancel')"
         >
-          <t-button theme="danger" variant="outline" size="small" :loading="bulkRunning === 'cancel'" :disabled="Boolean(bulkRunning)">
+          <t-button theme="danger" variant="outline" size="small" :loading="bulkRunning === 'cancel'" :disabled="Boolean(bulkRunning) || Boolean(actionKey) || loading || loadingMore">
             <template #icon><t-icon name="close-circle" /></template>
-            {{ t('system.globalSettings.runtime.console.bulkCancel') }}
+            {{ taskState === 'pending' ? t('system.globalSettings.runtime.console.pendingAllButton') : t('system.globalSettings.runtime.console.bulkCancel') }}
           </t-button>
         </t-popconfirm>
         <t-popconfirm
@@ -83,6 +85,10 @@
         </t-popconfirm>
       </div>
     </section>
+    <div v-if="bulkFailures.length" class="rtc-bulk-failures" role="alert">
+      <strong>{{ t('system.globalSettings.runtime.bulkFailures') }}</strong>
+      <ul><li v-for="item in bulkFailures" :key="item.queue + item.id">{{ item.queue }} / {{ item.id }}: {{ item.reason }}</li></ul>
+    </div>
     <p v-if="bulkProgress" class="rtc-bulk-progress" aria-live="polite">{{ bulkProgress }}</p>
 
     <div v-if="loading && tasks.length === 0" class="rq-failed-loading">
@@ -191,6 +197,7 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { cancelPendingSnapshot } from './cancelPending'
 import { useI18n } from 'vue-i18n'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { mergeRuntimeTaskPage } from './runtimeTaskPagination'
@@ -206,12 +213,11 @@ import {
 
 const props = defineProps<{
   queues: QueueStat[]
-  refreshToken?: string
+  refreshToken?: number
 }>()
 
 const { t, te, locale } = useI18n()
 
-const POLL_INTERVAL_MS = 5000
 const PAGE_SIZE = 50
 
 const taskStates: RuntimeTaskState[] = ['active', 'pending', 'scheduled', 'retry', 'archived', 'completed']
@@ -225,6 +231,8 @@ const hasMore = ref(false)
 const actionKey = ref('')
 const bulkRunning = ref<RuntimeTaskAction | ''>('')
 const bulkProgress = ref('')
+let cancelledByUnmount = false
+const bulkFailures = ref<Array<{ queue: string; id: string; reason: string }>>([])
 
 // Continuation cursors per queue for the merged view. The cross-queue
 // endpoint only serves first pages; deeper pages drain one queue at a time
@@ -233,7 +241,6 @@ const queueCursors = ref<Map<string, string>>(new Map())
 const drainedQueues = ref<Set<string>>(new Set())
 
 let requestID = 0
-let pollTimer: ReturnType<typeof setInterval> | null = null
 
 const runtimeTaskTypeKeys: Record<string, string> = {
   'document:process': 'documentProcess',
@@ -438,9 +445,15 @@ async function runAction(task: RuntimeTask, action: RuntimeTaskAction) {
 // endpoint is the upgrade path if thousand-task batches become routine.
 async function runBulk(action: RuntimeTaskAction) {
   if (bulkRunning.value) return
+  if (actionKey.value || loading.value || loadingMore.value) return
+  if (action === 'cancel' && taskState.value === 'pending') {
+    await cancelAllPending()
+    return
+  }
   const targets = actionableTasks.value.filter((task) => task.allowed_actions.includes(action))
   if (targets.length === 0) return
   bulkRunning.value = action
+  bulkFailures.value = []
   let succeeded = 0
   let failed = 0
   try {
@@ -451,7 +464,8 @@ async function runBulk(action: RuntimeTaskAction) {
       try {
         await mutateRuntimeTask(task.queue, task.id, action)
         succeeded += 1
-      } catch {
+      } catch (err: any) {
+        bulkFailures.value.push({ queue: task.queue, id: task.id, reason: err?.message || String(err) })
         failed += 1
       }
     }
@@ -464,6 +478,35 @@ async function runBulk(action: RuntimeTaskAction) {
     await fetchFirstPage()
   }
 }
+
+async function cancelAllPending() {
+  bulkRunning.value = 'cancel'
+  bulkFailures.value = []
+  cancelledByUnmount = false
+  const queues = props.queues.filter(q => !queueFilter.value || q.name === queueFilter.value).map(q => q.name)
+  try {
+    const result = await cancelPendingSnapshot(queues,
+      (queue, cursor) => getRuntimeTasks(queue, 'pending', cursor, 100),
+      (queue, id) => mutateRuntimeTask(queue, id, 'cancel'),
+      (phase, done, total) => { bulkProgress.value = phase === 'reading'
+        ? t('system.globalSettings.runtime.console.pendingReading', { count: done })
+        : t('system.globalSettings.runtime.console.bulkProgress', { done, total }) },
+      () => cancelledByUnmount,
+    )
+    bulkFailures.value = result.failures
+    MessagePlugin.warning(t('system.globalSettings.runtime.console.pendingAllResult', {
+      succeeded: result.succeeded, grouped: result.grouped, skipped: result.skipped, failed: result.failures.length,
+    }))
+  } catch (err: any) {
+    MessagePlugin.error(err?.message || t('system.globalSettings.runtime.tasks.loadError'))
+  } finally {
+    bulkRunning.value = ''
+    bulkProgress.value = ''
+    if (!cancelledByUnmount) await fetchFirstPage()
+  }
+}
+
+onUnmounted(() => { cancelledByUnmount = true })
 
 watch(queueFilter, () => {
   tasks.value = []
@@ -478,15 +521,6 @@ watch(() => props.refreshToken, () => {
 
 onMounted(() => {
   void fetchFirstPage()
-  pollTimer = setInterval(() => {
-    if (document.visibilityState === 'hidden') return
-    if (loading.value || loadingMore.value || bulkRunning.value || actionKey.value) return
-    void fetchFirstPage(true)
-  }, POLL_INTERVAL_MS)
-})
-
-onUnmounted(() => {
-  if (pollTimer) clearInterval(pollTimer)
 })
 </script>
 

@@ -159,6 +159,10 @@ function failedItems(log: SyncLog): SyncItemError[] {
   return (log.result?.errors || []).slice(0, FAILED_ITEMS_CAP)
 }
 
+function warningItems(log: SyncLog): SyncItemError[] {
+  return (log.result?.warnings || []).slice(0, FAILED_ITEMS_CAP)
+}
+
 function deletedItems(log: SyncLog): SyncDeletedItem[] {
   return (log.result?.deleted_items || []).slice(0, FAILED_ITEMS_CAP)
 }
@@ -337,6 +341,20 @@ const groupedLogs = computed(() => {
                       error_samples: failedItems(log).slice(0, 5).map(e => formatSyncError(e).slice(0, 300)),
                     }, null, 2),
                   }" />
+
+                <!-- Non-fatal diagnostics: work that was skipped while the item still
+                     imported (for example a config sheet without a unique key). -->
+                <div v-if="warningItems(log).length" class="tl-warnings">
+                  <div class="tl-warnings-title">{{ t('datasource.logDetail.warnings') }}</div>
+                  <div
+                    v-for="(w, i) in warningItems(log)"
+                    :key="i"
+                    class="tl-warning-item"
+                    :title="formatSyncError(w)"
+                  >
+                    {{ formatSyncError(w) }}
+                  </div>
+                </div>
 
                 <!-- Per-item source deletions: which documents were deleted upstream. -->
                 <div v-if="deletedItems(log).length" class="tl-deleted">
@@ -592,6 +610,9 @@ const groupedLogs = computed(() => {
 .pill.updated { background: var(--td-brand-color-light); color: var(--td-brand-color); }
 .pill.deleted { background: var(--td-warning-color-1); color: var(--td-warning-color); }
 .pill.skipped { background: var(--td-bg-color-component); color: var(--td-text-color-placeholder); }
+.tl-warnings { margin-top: var(--app-space-3); }
+.tl-warnings-title { color: var(--td-warning-color); font-size: var(--app-text-xs); margin-bottom: 4px; }
+.tl-warning-item { color: var(--td-text-color-secondary); font-size: var(--app-text-xs); line-height: 1.6; word-break: break-all; }
 .pill.failed { background: var(--td-error-color-1); color: var(--td-error-color); }
 
 /* --- Expanded detail --- */

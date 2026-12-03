@@ -45,5 +45,6 @@ tmp_dir = "tmp"
   keep_scroll = true
 
 [cmd]
-  # 重启前执行的清理命令
-  stop = "sudo lsof -t -i :18080 | xargs -r sudo kill -9"
+  # 重启前执行的清理命令（原为 sudo lsof :18080，非交互 sudo 卡死热重载且端口不匹配；
+  # air 自身会按 kill_delay 停掉子进程，无需外部清理）
+  stop = ""

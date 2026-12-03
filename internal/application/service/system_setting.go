@@ -351,7 +351,7 @@ var registry = map[string]settingSpec{
 		Default:  int64(24),
 		Category: "backup",
 		Description: "按间隔备份时的小时数（1-8760）。仅在 backup.schedule_mode=interval 时生效。" +
-			"锚点是上一次「定时备份成功」的时间，手动备份不会重置周期。",
+			"锚点是上一次定时备份尝试结束的时间（失败也计入）；手动备份不会重置周期。",
 	},
 	"backup.daily_time": {
 		Type:     "string",

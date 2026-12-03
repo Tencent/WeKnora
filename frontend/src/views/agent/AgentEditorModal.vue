@@ -584,7 +584,10 @@
             <div class="setting-control">
               <ModelSelector model-type="KnowledgeQA" :selected-model-id="formData.config.model_id"
                 :all-models="allModels"
+                fallback
+                :fallback-model-ids="formData.config.fallback_model_ids"
                 @update:selected-model-id="(val: string) => formData.config.model_id = val"
+                @update:fallback-model-ids="(ids: string[]) => formData.config.fallback_model_ids = ids"
                 @add-model="handleAddModel('llm')" :placeholder="$t('agent.editor.modelPlaceholder')" />
             </div>
           </div>
@@ -705,7 +708,10 @@
               <ModelSelector model-type="KnowledgeQA"
                 :selected-model-id="formData.config.query_understand_model_id" :all-models="allModels"
                 clearable
+                fallback
+                :fallback-model-ids="formData.config.query_understand_fallback_model_ids"
                 @update:selected-model-id="(val: string) => formData.config.query_understand_model_id = val"
+                @update:fallback-model-ids="(ids: string[]) => formData.config.query_understand_fallback_model_ids = ids"
                 @add-model="handleAddModel('llm')"
                 :placeholder="$t('agent.editor.queryUnderstandModelPlaceholder')" />
             </div>
@@ -1068,7 +1074,10 @@
                   :selected-model-id="formData.config.question_suggestions.follow_ups.model_id"
                   :all-models="allModels"
                   clearable
+                  fallback
+                  :fallback-model-ids="formData.config.question_suggestions.follow_ups.fallback_model_ids"
                   @update:selected-model-id="(val: string) => formData.config.question_suggestions.follow_ups.model_id = val"
+                  @update:fallback-model-ids="(ids: string[]) => formData.config.question_suggestions.follow_ups.fallback_model_ids = ids"
                   @add-model="handleAddModel('summary')" />
               </div>
             </div>
@@ -2916,6 +2925,7 @@ const defaultFormData = {
     context_template: '',
     // 模型设置
     model_id: '',
+    fallback_model_ids: [] as string[],
     rerank_model_id: '',
     temperature: 0.7,
     max_completion_tokens: 0,
@@ -2988,6 +2998,7 @@ const defaultFormData = {
     enable_query_expansion: true,
     enable_rewrite: true,
     query_understand_model_id: '',
+    query_understand_fallback_model_ids: [] as string[],
     rewrite_prompt_system: '',
     rewrite_prompt_user: '',
     fallback_strategy: 'model' as 'fixed' | 'model',
@@ -3005,6 +3016,7 @@ const defaultFormData = {
         mode: 'hybrid' as 'generated' | 'knowledge' | 'hybrid',
         count: 3,
         model_id: '',
+        fallback_model_ids: [] as string[],
         additional_instruction: '',
         categories: ['clarify', 'deepen', 'action'] as Array<'clarify' | 'deepen' | 'action'>,
         max_context_turns: 2,
@@ -3697,6 +3709,11 @@ watch(() => props.visible, async (val) => {
       if (agentData.config.attachment_ocr_max_pages == null) agentData.config.attachment_ocr_max_pages = 0;
       if (agentData.config.attachment_parse_wait_timeout_sec == null) agentData.config.attachment_parse_wait_timeout_sec = 0;
       if (agentData.config.max_completion_tokens == null) agentData.config.max_completion_tokens = 0;
+      if (!agentData.config.fallback_model_ids) agentData.config.fallback_model_ids = [];
+      if (!agentData.config.query_understand_fallback_model_ids) agentData.config.query_understand_fallback_model_ids = [];
+      if (agentData.config.question_suggestions?.follow_ups && !agentData.config.question_suggestions.follow_ups.fallback_model_ids) {
+        agentData.config.question_suggestions.follow_ups.fallback_model_ids = [];
+      }
       // 长期记忆：后端用 omitempty，跟随空间设置的智能体不带这个字段。
       // 不补成 true 的话开关会显示为"关"，用户随手一存就真的把记忆关了。
       if (agentData.config.memory_enabled == null) agentData.config.memory_enabled = true;

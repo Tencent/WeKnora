@@ -24,6 +24,10 @@ var (
 
 	// Sync errors
 	ErrSyncFailed       = errors.New("sync operation failed")
+	// ErrSyncAlreadyRunning rejects a manual trigger while a round is still
+	// executing. Overlapping rounds race the same items and surface as bogus
+	// "source created concurrently" ingest failures.
+	ErrSyncAlreadyRunning = errors.New("a sync is already running for this data source")
 	ErrSyncCanceled     = errors.New("sync operation was canceled")
 	ErrFetchFailed      = errors.New("failed to fetch items from source")
 	ErrResourceNotFound = errors.New("resource not found in source system")

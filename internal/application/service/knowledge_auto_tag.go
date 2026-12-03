@@ -3,11 +3,13 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
 
 	"github.com/Tencent/WeKnora/internal/application/access"
+	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/common"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/models/chat"
@@ -133,6 +135,11 @@ func (s *KnowledgeAutoTagService) Handle(ctx context.Context, task *asynq.Task) 
 	}
 
 	knowledge, err := s.knowledgeRepo.GetKnowledgeByIDOnly(ctx, payload.KnowledgeID)
+	if errors.Is(err, repository.ErrKnowledgeNotFound) {
+		// The row was deleted or retired by a datasource replacement after this
+		// task was enqueued. Retrying can never bring it back.
+		return skip("knowledge_not_found", nil)
+	}
 	if err != nil {
 		s.tracker().FailSpan(ctx, span, "AUTO_TAG_KNOWLEDGE_LOAD_FAILED", err.Error(), err)
 		return fmt.Errorf("get knowledge for auto tag: %w", err)
@@ -210,8 +217,10 @@ func (s *KnowledgeAutoTagService) Handle(ctx context.Context, task *asynq.Task) 
 	}
 
 	modelID := strings.TrimSpace(config.ModelID)
+	fallbackIDs := config.FallbackModelIDs
 	if modelID == "" {
 		modelID = strings.TrimSpace(kb.SummaryModelID)
+		fallbackIDs = kb.SummaryFallbackModelIDs
 	}
 	if modelID == "" {
 		return skip("model_not_configured", nil)
@@ -235,7 +244,7 @@ func (s *KnowledgeAutoTagService) Handle(ctx context.Context, task *asynq.Task) 
 		return skip("no_text_chunks", nil)
 	}
 
-	chatModel, err := s.modelService.GetChatModel(ctx, modelID)
+	chatModel, err := s.modelService.GetChatModelWithFallback(ctx, modelID, fallbackIDs)
 	if err != nil {
 		s.tracker().FailSpan(ctx, span, "AUTO_TAG_MODEL_LOAD_FAILED", err.Error(), err)
 		return fmt.Errorf("get auto tag model: %w", err)

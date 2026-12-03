@@ -22,6 +22,9 @@ func (m *clearingModelService) GetChatModel(ctx context.Context, id string) (cha
 	model, err := m.ModelService.GetChatModel(ctx, id)
 	return &clearingChat{delegateChat: model, beforeReturn: m.beforeReturn}, err
 }
+func (m *clearingModelService) GetChatModelWithFallback(ctx context.Context, id string, _ []string) (chat.Chat, error) {
+	return m.GetChatModel(ctx, id)
+}
 
 type delegateChat = chat.Chat
 

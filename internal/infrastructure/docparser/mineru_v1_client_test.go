@@ -39,6 +39,8 @@ type fakeMinerUV1 struct {
 	canceled      bool
 	zipData       []byte
 	downloadCalls int
+	tiers         []string // published /v1/tiers; nil = full protocol set
+	noTiersRoute  bool
 }
 
 func (f *fakeMinerUV1) handler() http.Handler {
@@ -60,6 +62,21 @@ func (f *fakeMinerUV1) handler() http.Handler {
 		}
 	}
 
+	mux.HandleFunc("GET /v1/tiers", authed(func(w http.ResponseWriter, _ *http.Request) {
+		if f.noTiersRoute {
+			writeJSON(w, http.StatusNotFound, map[string]any{"detail": "Not Found"})
+			return
+		}
+		tiers := f.tiers
+		if tiers == nil {
+			tiers = []string{"flash", "basic", "standard", "advanced"}
+		}
+		data := make([]any, 0, len(tiers))
+		for _, id := range tiers {
+			data = append(data, map[string]any{"id": id})
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"object": "list", "data": data})
+	}))
 	mux.HandleFunc("GET /v1/health", func(w http.ResponseWriter, r *http.Request) {
 		if f.authHealth && f.apiKey != "" && r.Header.Get("Authorization") != "Bearer "+f.apiKey {
 			writeJSON(w, http.StatusUnauthorized, map[string]any{
@@ -512,4 +529,47 @@ func TestMinerUV1MimeTypeXlsx(t *testing.T) {
 			t.Errorf("minerUV1MimeType(%q) = %q, want %q", name, got, want)
 		}
 	}
+}
+
+// A configured tier the server does not publish must degrade to the server
+// default instead of failing every create call with 400 (the "Tier 'standard'
+// is not available" incident: a CPU-only 4.2.3 box publishes flash+basic).
+func TestMinerUV1ClientDowngradesUnavailableTier(t *testing.T) {
+	allowLoopbackSSRF(t)
+	fake := &fakeMinerUV1{t: t, zipData: v1TestZip(t), tiers: []string{"flash", "basic"}}
+	server := httptest.NewServer(fake.handler())
+	defer server.Close()
+
+	_, _, err := fastV1Client(server.URL, "").Parse(context.Background(), []byte("x"), "a.pdf",
+		minerUV1ParseOptions{Tier: "standard"})
+	require.NoError(t, err)
+	_, hasTier := fake.jobPayload["tier"]
+	assert.False(t, hasTier, "unavailable tier must fall back to server default")
+}
+
+// A published tier is kept as configured.
+func TestMinerUV1ClientKeepsPublishedTier(t *testing.T) {
+	allowLoopbackSSRF(t)
+	fake := &fakeMinerUV1{t: t, zipData: v1TestZip(t), tiers: []string{"flash", "basic"}}
+	server := httptest.NewServer(fake.handler())
+	defer server.Close()
+
+	_, _, err := fastV1Client(server.URL, "").Parse(context.Background(), []byte("x"), "a.pdf",
+		minerUV1ParseOptions{Tier: "basic"})
+	require.NoError(t, err)
+	assert.Equal(t, "basic", fake.jobPayload["tier"])
+}
+
+// No /v1/tiers route (pre-4.2 server): absence of the list is not evidence of
+// unavailability; the configured tier passes through untouched.
+func TestMinerUV1ClientKeepsTierWhenServerHasNoTiersRoute(t *testing.T) {
+	allowLoopbackSSRF(t)
+	fake := &fakeMinerUV1{t: t, zipData: v1TestZip(t), noTiersRoute: true}
+	server := httptest.NewServer(fake.handler())
+	defer server.Close()
+
+	_, _, err := fastV1Client(server.URL, "").Parse(context.Background(), []byte("x"), "a.pdf",
+		minerUV1ParseOptions{Tier: "standard"})
+	require.NoError(t, err)
+	assert.Equal(t, "standard", fake.jobPayload["tier"])
 }

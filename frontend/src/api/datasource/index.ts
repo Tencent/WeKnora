@@ -52,6 +52,8 @@ export interface SyncResultDetail {
   failed?: number
   /** Per-item failure samples (capped); localised in the sync-log drawer. */
   errors?: SyncItemError[]
+  /** Non-fatal diagnostics (e.g. skipped config sheets); shown without failing the item. */
+  warnings?: SyncItemError[]
   /** Per-item source-deletion samples (capped); shown in the sync-log drawer. */
   deleted_items?: SyncDeletedItem[]
 }
