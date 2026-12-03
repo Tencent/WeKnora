@@ -1,0 +1,37 @@
+{
+  "baseline": {
+    "source": "35035f1c29b37e43480e5f59a144d5213f584c1f",
+    "result": "FAIL",
+    "actual_failed_cases": [
+      "TestWikiResourcePageShortcutIsExplicitBoundedAndIdentityBound",
+      "TestWikiResourcePageShortcutIsExplicitBoundedAndIdentityBound/children",
+      "TestWikiResourcePageShortcutIsExplicitBoundedAndIdentityBound/cycle",
+      "TestWikiResourcePageShortcutIsExplicitBoundedAndIdentityBound/denied"
+    ],
+    "changed_fixture": "Two response fields use canonical origin_node_token; all assertions/identity checks unchanged",
+    "fixture_compile_failure_counted": false
+  },
+  "candidate": {
+    "result": "PASS",
+    "race": true,
+    "repetitions": 3,
+    "top_level_groups": 6,
+    "top_level_passes": 18
+  },
+  "logs": {
+    "feishu-origin-token-baseline.jsonl": {
+      "sha256": "803d90d4ac60b6eca36d35c905169cda91111d18734e605364ce51ae9e3c2278",
+      "bytes": 26450
+    },
+    "feishu-origin-token-candidate.jsonl": {
+      "sha256": "baf716398d9267462d21fbc317e5680ac4d7c65b54dc2c89439c3dadebbb5c54",
+      "bytes": 129454
+    }
+  },
+  "full_connector_regression": "RUNNING",
+  "cloud_ci": "NOT_RUN",
+  "live_feishu_oauth": "NOT_RUN",
+  "test_deployment": "NOT_RUN",
+  "production": "NOT_RUN",
+  "model_or_provider_business_requests": "NONE_LOOPBACK_FIXTURES_ONLY"
+}
