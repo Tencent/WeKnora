@@ -25,10 +25,12 @@ The dedicated cloud workflow copies unchanged black-box tests onto the pinned ba
 
 | Stage | Status |
 | --- | --- |
-| Source and UI | IMPLEMENTED, pending PR acceptance |
+| Source and UI | MERGED #417, `09a733a91369e896a908ffff7c4ff3785c6de49f` |
 | Local JSON/race and settings tests/type checking | PASS as stated above |
-| Linux native task tests / applicable CI | NOT_RUN at document creation; workflow result required |
+| Linux native task tests / applicable CI | PASS: 31 groups × 3 race = 93 PASS; final head 24 SUCCESS/3 SKIP |
 | Real provider confidence quality/cost | NOT_RUN; zero real provider calls made |
 | Test deployment / real business acceptance / production | NOT_RUN |
 
 Release requires ordinary CI and scoped webpage/API/tag checks when server admission permits. This feature does not justify lifting the MySQL/server protection constraints. No claim is made that the complete historical auto-tag batch interface or tag taxonomy recommendation has been delivered.
+
+Accepted native proof and exact-head merge receipt are retained in `evidence/auto-tag-confidence-native-before-after.json` and `evidence/pr-417-acceptance.json`. See [96](96-auto-tag-and-image-accepted-checkpoint.md) for the combined frozen functional source. Runtime deployment and real business/cost acceptance remain NOT_RUN.
