@@ -27,7 +27,7 @@ const (
 	// One bounded full retry for dense background extraction; partial text is
 	// discarded. Ordinary interactive VLM requests keep their existing budget.
 	extractionMaxToks = 20000
-	defaultTemp       = float32(0.1)
+	defaultTemp       = 0.1
 )
 
 // vlmHTTPTimeout returns the HTTP client timeout for VLM requests, read from
