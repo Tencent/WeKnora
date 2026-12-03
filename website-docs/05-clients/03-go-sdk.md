@@ -186,7 +186,8 @@ kb, err := apiClient.GetKnowledgeBase(ctx, kbID)
 
 | 方法 | 说明 | 源文件 |
 |---|---|---|
-| `LoadMessages` | 按时间加载消息 | `client/message.go` |
+| `LoadMessages` | 加载单页消息，保留严格时间筛选 | `client/message.go` |
+| `LoadMessagesPage` | 加载单页及不透明续页游标 | `client/message.go` |
 | `GetRecentMessages` | 获取最近 N 条消息 | `client/message.go` |
 | `GetMessagesBefore` | 获取某时间点之前的消息 | `client/message.go` |
 | `SearchMessages` | 搜索历史消息 | `client/message.go` |
@@ -195,6 +196,10 @@ kb, err := apiClient.GetKnowledgeBase(ctx, kbID)
 | `EnsureMessageSuggestions` | 确保（可强制重新）生成推荐问题 | `client/message_suggestion.go` |
 | `GetMessageSuggestions` | 获取消息的推荐问题 | `client/message_suggestion.go` |
 | `RecordMessageSuggestionEvent` | 上报推荐问题点击/曝光事件 | `client/message_suggestion.go` |
+
+使用 `LoadMessagesPage`，传入 `MessagePageOptions`（`Limit`、`Cursor`、`BeforeTime`）翻页，返回 `*MessageListResponse`。
+
+`NextCursor == nil` 表示旧服务端未提供游标，不能当作结束；指向空字符串表示历史已读完；非空值原样传给下一次调用。`Cursor` 与严格时间筛选 `BeforeTime` 互斥。首次按时间定位后，用返回游标继续，清空 `BeforeTime`。已发送非空游标后若响应缺少游标元数据，SDK 返回错误。旧的 `LoadMessages/GetRecentMessages/GetMessagesBefore` 签名和资源 URL 选项保留。
 
 ### Agent 对话（流式）— `client/agent.go`
 

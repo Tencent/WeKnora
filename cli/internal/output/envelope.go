@@ -40,6 +40,9 @@ type Meta struct {
 	Count      *int `json:"count,omitempty"`
 	HasMore    bool `json:"has_more,omitempty"`
 	TotalCount *int `json:"total_count,omitempty"`
+	// NextCursor distinguishes an explicit history EOF from older servers that
+	// do not provide continuation metadata.
+	NextCursor *string `json:"next_cursor,omitempty"`
 	// Successes and Failures are *int so zero is serialized when explicitly set
 	// by the batch path (omitempty on *int omits only nil, not zero).
 	// Non-batch commands leave these nil so they are omitted from the envelope.

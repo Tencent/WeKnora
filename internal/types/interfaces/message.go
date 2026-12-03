@@ -18,6 +18,11 @@ type MessageService interface {
 	// GetMessagesBySession gets all messages of a session
 	GetMessagesBySession(ctx context.Context, sessionID string, page int, pageSize int) ([]*types.Message, error)
 
+	// GetHistoryPage reads a stable display-order page under the caller's read scope.
+	GetHistoryPage(
+		ctx context.Context, sessionID string, options types.MessageHistoryOptions,
+	) (*types.MessageHistoryPage, error)
+
 	// GetRecentMessagesBySession gets recent messages of a session
 	GetRecentMessagesBySession(ctx context.Context, sessionID string, limit int) ([]*types.Message, error)
 
@@ -98,6 +103,11 @@ type MessageRepository interface {
 	GetMessage(ctx context.Context, sessionID string, id string) (*types.Message, error)
 	// GetMessagesBySession gets all messages of a session
 	GetMessagesBySession(ctx context.Context, sessionID string, page int, pageSize int) ([]*types.Message, error)
+	// ListMessageHistory returns oldest-first rows and whether earlier rows remain.
+	// Artifacts are loaded only for the selected rows, not the lookahead.
+	ListMessageHistory(ctx context.Context, sessionID string, cursor *types.MessageHistoryCursor,
+		beforeTime *time.Time, limit int) ([]*types.Message, bool, error)
+
 	// GetRecentMessagesBySession gets recent messages of a session
 	GetRecentMessagesBySession(ctx context.Context, sessionID string, limit int) ([]*types.Message, error)
 	// GetRecentUserMessages returns a session's latest user messages, oldest

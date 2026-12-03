@@ -37,10 +37,13 @@ fields are `omitempty` — they only appear when populated:
 
 `data` is omitted on mutation-only success (no payload). `meta` carries list
 counters (`count`, `has_more`) and batch successes/failures, and is omitted
-when empty. `meta.next_cursor`, `meta.total_count`, and `meta.request_id` are
-reserved — not currently populated; planned for v0.8 when the SDK exposes
-pagination cursors and response headers. `_notice` is reserved — open-map
-infrastructure is in place for deprecation / version_skew / security notices;
+when empty. `message list` passes through `meta.next_cursor` from servers
+that support opaque history pagination: a nonempty value is the bookmark for
+`--cursor`, and an explicit empty string means the start of history. Missing
+metadata identifies an older server and must not be treated as EOF.
+`--cursor` and the strict time filter `--before` are mutually exclusive.
+`meta.total_count` and `meta.request_id` remain reserved, not currently
+populated. `_notice` is reserved — open-map infrastructure is in place for deprecation / version_skew / security notices;
 the field is omitted until a producer is wired in v0.8. `profile` echoes the
 resolved profile name and is omitted when no profile is configured.
 
