@@ -6272,6 +6272,24 @@
         "source": "https://docs.cohere.com/docs/models#rerank"
       }
     ],
+    "worldrouter": [
+      {
+        "id": "claude-sonnet-5-5",
+        "name": "Claude Sonnet 5.5",
+        "input": [
+          "text"
+        ],
+        "source": "https://inference-api.worldrouter.ai/v1/models"
+      },
+      {
+        "id": "deepseek-v4-flash",
+        "name": "DeepSeek V4 Flash",
+        "input": [
+          "text"
+        ],
+        "source": "https://inference-api.worldrouter.ai/v1/models"
+      }
+    ],
     "runcrate": [
       {
         "id": "deepseek-ai/DeepSeek-V4.1-Flash",
