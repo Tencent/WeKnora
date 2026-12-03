@@ -31,3 +31,9 @@ from #4683 into enterprise ProcessDocument; their diagnostic coverage remains
 separately reviewable. No migration, model setting, history rewrite/reparse,
 index rebuild, original upload modification or test-server operation. Existing
 source-review #4683 receives no extra count for implementing its Python path.
+
+Initial dedicated run47226910969 failed before test execution because its
+copy path referenced nonexistent test_markitdown_parser.py. Correct to the
+actual test_docx_merge.py; baseline/candidate behavior in that initial run is
+NOT_RUN. Keep the original job log, require unchanged4 contracts on new head,
+and retain applicable full DocReader evidence separately.

@@ -3,7 +3,7 @@ on:
   pull_request:
     paths:
       - docreader/parser/markitdown_parser.py
-      - docreader/tests/test_markitdown_parser.py
+      - docreader/tests/test_docx_merge.py
       - .github/workflows/upstream-v091-xlsx-markitdown.yml
   workflow_dispatch:
 permissions:
@@ -35,7 +35,7 @@ jobs:
           mkdir -p xlsx-markitdown-evidence
           baseline="$RUNNER_TEMP/xlsx-markitdown-baseline"
           git worktree add --detach "$baseline" 39468b1033e0bc7daf9315b34b4f1a4c4ecac7d6
-          cp docreader/tests/test_markitdown_parser.py "$baseline/docreader/tests/"
+          cp docreader/tests/test_docx_merge.py "$baseline/docreader/tests/"
           cat > "$RUNNER_TEMP/run-xlsx-markitdown.py" <<'PY'
           import json, sys, unittest
           from pathlib import Path
