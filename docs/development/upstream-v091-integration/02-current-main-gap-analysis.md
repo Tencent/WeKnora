@@ -1,5 +1,18 @@
 # 当前 main 差异与已核实缺陷
 
+## 2026-12-03: accepted 27c0ab37 and independently tracked candidates
+
+Accepted source `27c0ab378cc931e932f9ab27703d57dc625c6604`; #394/#395 merged with final-head CI PASS. Full inventory regenerated and three changed reviews actually revalidated: 121 REVIEWED, 0 STALE, 1121 PENDING at this freeze. Original queue: 118 reviewed, 735 remain. Later candidate source is excluded from this audit pin.
+
+#394 now protects distinct facts and exact provenance during chat merge; real
+retrieval A/B and prompt-cost observation are required before deployment.
+#395 sends the VLM default as exactly 0.1 while retaining enterprise OCR rules.
+Open #397 adds KB-scoped task management via existing services; #398 adds
+required model admission for durable evaluations. Neither candidate is reported
+as merged or deployed here. Open #399 fences asynchronous evaluation UI state
+by workspace, permission and request generation. Full Wiki lifecycle, remaining evaluation modes,
+hard cross-model financial budgets and P1 work remain incomplete. See [74](74-cloud-material-and-resource-admission.md).
+
 ## 2026-12-03: a6ae1e14 accepted checkpoint
 
 #391 model routing identity, #392 source-review registration and #393 complete

@@ -1,5 +1,18 @@
 # 企业兼容性验收约束
 
+## 2026-12-03: accepted 27c0ab37 and independently tracked candidates
+
+Accepted source `27c0ab378cc931e932f9ab27703d57dc625c6604`; #394/#395 merged with final-head CI PASS. Full inventory regenerated and three changed reviews actually revalidated: 121 REVIEWED, 0 STALE, 1121 PENDING at this freeze. Original queue: 118 reviewed, 735 remain. Later candidate source is excluded from this audit pin.
+
+#394 retains independent sources, case-sensitive values, headings, metadata,
+trusted source ranges and citation bodies; #395 preserves local Feishu OCR
+scope and bounded retry. Enterprise auth, Personal MCP protocol and provenance,
+row-aware parsing, Office restrictions and migration history are retained.
+One bounded unprivileged resource observation found recovery/copy activity and
+34.79% I/O wait. No SQL, Docker, privileged operation, service change, build,
+reparse, recovery/data/backup/volume or cleanup operation occurred. That
+observation does not establish MySQL SQL health or release readiness. See [74](74-cloud-material-and-resource-admission.md).
+
 At a6ae1e14, #391 uses the same embedding factory mapping and source-owner
 lookup, adds no provider calls during grouping and keeps Wiki-only no-vector
 behavior. Equivalent configurations still reuse vectors; unknown/signing routes

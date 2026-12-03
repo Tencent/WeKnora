@@ -1,5 +1,18 @@
 # 分专项执行路线
 
+## 2026-12-03: accepted 27c0ab37 and independently tracked candidates
+
+Accepted source `27c0ab378cc931e932f9ab27703d57dc625c6604`; #394/#395 merged with final-head CI PASS. Full inventory regenerated and three changed reviews actually revalidated: 121 REVIEWED, 0 STALE, 1121 PENDING at this freeze. Original queue: 118 reviewed, 735 remain. Later candidate source is excluded from this audit pin.
+
+Finish applicable final-head CI for independent Wiki management and evaluation
+admission PRs; fix actual failures and merge when ready. Continue evaluation UI
+scope protection and remaining grouped source reviews. No waiting for MySQL is
+required for source/cloud work. Before deployment, freeze one accepted revision,
+produce matching component material and satisfy resource admission plus each
+change's appropriate business validation; #394 additionally requires targeted
+retrieval A/B and prompt-cost observation. Remaining 735 reviews and unrelated
+P1 work are not blanket release blockers.
+
 Accepted source checkpoint a6ae1e14 includes #391/#393; source audit remains
 121 reviewed/original queue 735 pending after revalidation. Continue #394 exact
 fact retention and #395 VLM precision CI, delegated Wiki lifecycle/scheduling,
