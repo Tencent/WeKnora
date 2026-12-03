@@ -1,6 +1,8 @@
 # CSV permanent failure and durable terminal state
 
-Candidate based on accepted main `5e809bc2b50b38ac8df00945501fbb6b52e62099`.
+Accepted #429, main `79daa1dbf439205008b51e5af159c70cd30dfd69`, final head
+`51fba24210bcaa6303c602fcd8d40e9b13807152`. Initial base was accepted main
+`5e809bc2b50b38ac8df00945501fbb6b52e62099`.
 Upstream #4485 (`b595e874eabacf0685bbcbfa86fb7f3e5e1d9d29`) is partially
 present: bounded streaming, preflight and cancellation already exist. The pending
 gap is failure handling in the current enterprise service layout.
@@ -29,11 +31,11 @@ injection tests prove database-save failures remain visible.
 
 | Stage | Status |
 |---|---|
-| Candidate source / unchanged baseline contracts | DEVELOPED |
+| Candidate source / unchanged baseline contracts | MERGED #429 |
 | Local service vet / workflow YAML / whitespace | PASS |
 | Initial native baseline/candidate/required isolated PostgreSQL | Actual six required failures before; seven root groups x3race=21PASS0skip after, including real SQLite/PostgreSQL |
-| Final expanded Office/fork/source contracts | PENDING |
-| Applicable cloud CI / merge | NOT_RUN |
+| Final expanded Office/fork/source contracts |21groups x3race=63rootPASS0skip, required actual SQLite/PostgreSQL |
+| Applicable cloud CI / merge |15 SUCCESS/3 SKIP; exact five changed-file blobs match native source/head/accepted merge |
 | Test deployment / real business parsing / production | NOT_RUN |
 
 Local service runtime linking has the recorded Windows dependency constraint;
@@ -46,4 +48,7 @@ Initial cloud lint flagged an unused fake-repository context parameter; rename
 it `_` without changing assertions. The first native run included the existing
 failure-policy/source controls; the final job also explicitly requires all three
 real Office guards and six attachment fork-scope cases by their actual names.
-Final applicable CI remains pending; initial results do not represent that gate.
+Final applicable CI passed. Initial results remain distinct from that final gate.
+See [native before/after/source proof](evidence/csv-terminal-native-before-after.json)
+and [final-head CI receipt](evidence/pr-429-acceptance.json). Deployment and real
+business acceptance remain NOT_RUN; frozen5e809bc2 materials predate this change.

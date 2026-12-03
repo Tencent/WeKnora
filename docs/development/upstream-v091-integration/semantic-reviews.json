@@ -4825,12 +4825,12 @@
       ]
     },
     "e2a58ea3cbfa28f24b828ebc1a721a12fbcf41a1": {
-      "decision": "MERGE",
+      "decision": "ALREADY_PRESENT",
       "domain": "parsing",
       "upstream_prs": [
         4436
       ],
-      "reviewed_local_sha": "444e30fd884826a3d1a0ae2b8bc914d382b77b4a",
+      "reviewed_local_sha": "79daa1dbf439205008b51e5af159c70cd30dfd69",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "reviewed_upstream_paths": [
         "internal/infrastructure/docparser/builtin_converter.go",
@@ -4842,13 +4842,17 @@
       ],
       "local_blobs": {
         "internal/application/service/knowledge_process.go": "08d15edeb01f8f6073c6c977aba74266e8cac653",
-        "internal/application/service/temporary_document.go": "197230ec35bedd25702da0d087f44f669bff1fe2",
+        "internal/application/service/temporary_document.go": "4a932fc9b052b2309017b1cc4ff9c8303aa29b75",
         "internal/infrastructure/docparser/builtin_converter.go": "0525ddb886434ce8388180037a670d561ac26d82",
         "internal/infrastructure/docparser/csv_converter.go": "2d184b8e48ba68bd5ded073371468bf2df868098",
         "internal/infrastructure/docparser/csv_converter_test.go": "025fa284b01ee698706d4578228bcaafc99c8547",
         "internal/infrastructure/docparser/csv_limits_test.go": null,
-        "internal/infrastructure/docparser/json_converter.go": "a637ab81b8b76a378d03b451064a09ec7487b901",
-        "internal/infrastructure/docparser/json_converter_test.go": "15c36e750d472b3ca9bc6618778dd6c24fb191b0"
+        "internal/infrastructure/docparser/json_converter.go": "1165ab9b462d3f96c0c143a8d8e2e7852c6eb53d",
+        "internal/infrastructure/docparser/json_converter_test.go": "15c36e750d472b3ca9bc6618778dd6c24fb191b0",
+        "internal/infrastructure/docparser/json_fidelity_test.go": "517d4f49321ceeb4c678ae90fac3badc242f37ac",
+        "internal/infrastructure/docparser/resolve_remote_images_test.go": "e0afc45b4b2a19a425e47459e909780657ba672b",
+        "internal/infrastructure/docparser/resolve_remote_html_images_test.go": "e66184b7b9257a32ce4c7c2cc9e7ee1bc1a6c9d2",
+        ".github/workflows/upstream-v091-json-fidelity.yml": "ebf195c9f5a894f90373fad827b90ae4f1e15c52"
       },
       "upstream_final_blobs": {
         "internal/infrastructure/docparser/builtin_converter.go": "5ffa676a0d88c40e8a5df06f7432951eb62d014b",
@@ -4859,18 +4863,31 @@
         "internal/infrastructure/docparser/json_converter_test.go": "9d5c1575d1e00c9364df3fae590583e2d578f9d8"
       },
       "evidence_document": "106-question-model-and-parser-source-checkpoint.md",
-      "difference": "Current frozen converter still decodes interface{} via float64 and HTML-escapes technical text. Reuse final UseNumber and consistent non-HTML-escaping encoding for size/output; #4933 is the later same-file dependency. Candidate #428 exists but is not merged at this pin.",
-      "dependency_review": "Read original deltas, all final converter implementations and final CSV/JSON tests, complete same-file successor logs, native reader and both current knowledge/temporary processing callers. No schema migration. JSON chain #3360 -> #4436 -> #4933; CSV chain #4435 -> #4702 -> #4485. Preserve Office/source fences, XLSX modes and parser chunks; do not copy upstream service file layout or bypass current retry/settlement guards.",
-      "risk": "Source review is distinct from candidate/production deployment. Typed permanent-failure handling and failure-state durability still need adaptation. JSON A/B and historical targeted reparse NOT_RUN; no full rebuild.",
-      "validation": "SOURCE_AND_FINAL_CHAIN_REVIEWED;LOCAL_JSON_BASELINE4_ASSERTION_FAIL_CANDIDATE4X3_RACE_PASS_FULL_PARSER528_ROOT_PASS_3_SKIP;CANDIDATE_CLOUD_ACCEPTANCE_PENDING;BUSINESS_AND_DEPLOYMENT_NOT_RUN"
+      "difference": "Accepted #428 reuses the final #4436/#4933 chain: JSON numbers retain long IDs, decimal zeroes and exponent spelling; literal technical <,>,& formatting is consistent with size accounting; deep wrappers no longer block semantic splitting. Original invalid-JSON admission, protected chunking, row-aware/Office/source boundaries and oversized-scalar limitations remain. Exact same four baseline assertions fail; complete native176groupsx3race528PASS plus3 malformed-PDF fallback SKIP. Real business parsing/reindex/deployment NOT_RUN.",
+      "dependency_review": "Read original deltas, all final converter implementations and final CSV/JSON tests, complete same-file successor logs, native reader and both current knowledge/temporary processing callers. No schema migration. JSON chain #3360 -> #4436 -> #4933; CSV chain #4435 -> #4702 -> #4485. Preserve Office/source fences, XLSX modes and parser chunks; do not copy upstream service file layout or bypass current retry/settlement guards. Accepted #428/#429 final-source revalidation: read the actual JSON UseNumber, literal encoder/size accounting and iterative deep-wrapper delta, plus knowledge typed permanent-error classification and temporary retry/persistence/UTF8 changes. CSV converter row/cell/preflight/context code itself remains unchanged. Existing source/cancel/delete/Office/fork guards stay in their original paths; no source-wide parser, task, permission or migration replacement. Exact baseline/native/CI receipts are retained. These five reviews were already counted; this revalidation adds zero completion.",
+      "risk": "Business parsing and targeted historical document repair remain NOT_RUN. JSON byte-oriented chunk target is not a real model tokenizer guarantee. Parser terminal-state durability does not imply universal exactly-once delivery or a new model-call ledger.",
+      "validation": "SOURCE_FINAL_CHAIN_AND_NATIVE_BEFORE_AFTER_REVIEWED;JSON528_ROOT_PASS_3_SKIP;CSV63_ROOT_PASS_0_SKIP_REAL_POSTGRES_SQLITE;FULL_CI_PASS;BUSINESS_AB_DEPLOYMENT_PRODUCTION_NOT_RUN",
+      "revalidation_changed_paths": [
+        "internal/application/service/temporary_document.go",
+        "internal/infrastructure/docparser/json_converter.go"
+      ],
+      "revalidation_evidence_document": "108-json-csv-accepted-and-service-material.md",
+      "validation_evidence": [
+        "evidence/pr-428-acceptance.json",
+        "evidence/json-fidelity-native-before-after.json",
+        "evidence/pr-429-acceptance.json",
+        "evidence/csv-terminal-native-before-after.json"
+      ],
+      "local_pr": 428,
+      "local_merge_sha": "4d3461feea6fcba1c1884de8a0d18bd4a74ddc18"
     },
     "67a19c685a86ab45459623c20f3ec7b7da2bfe54": {
-      "decision": "MERGE",
+      "decision": "ALREADY_PRESENT",
       "domain": "parsing",
       "upstream_prs": [
         4933
       ],
-      "reviewed_local_sha": "444e30fd884826a3d1a0ae2b8bc914d382b77b4a",
+      "reviewed_local_sha": "79daa1dbf439205008b51e5af159c70cd30dfd69",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "reviewed_upstream_paths": [
         "internal/infrastructure/docparser/builtin_converter.go",
@@ -4883,14 +4900,18 @@
       ],
       "local_blobs": {
         "internal/application/service/knowledge_process.go": "08d15edeb01f8f6073c6c977aba74266e8cac653",
-        "internal/application/service/temporary_document.go": "197230ec35bedd25702da0d087f44f669bff1fe2",
+        "internal/application/service/temporary_document.go": "4a932fc9b052b2309017b1cc4ff9c8303aa29b75",
         "internal/infrastructure/docparser/builtin_converter.go": "0525ddb886434ce8388180037a670d561ac26d82",
         "internal/infrastructure/docparser/csv_converter.go": "2d184b8e48ba68bd5ded073371468bf2df868098",
         "internal/infrastructure/docparser/csv_converter_test.go": "025fa284b01ee698706d4578228bcaafc99c8547",
         "internal/infrastructure/docparser/csv_limits_test.go": null,
-        "internal/infrastructure/docparser/json_converter.go": "a637ab81b8b76a378d03b451064a09ec7487b901",
+        "internal/infrastructure/docparser/json_converter.go": "1165ab9b462d3f96c0c143a8d8e2e7852c6eb53d",
         "internal/infrastructure/docparser/json_converter_test.go": "15c36e750d472b3ca9bc6618778dd6c24fb191b0",
-        "internal/infrastructure/docparser/json_deep_split_test.go": null
+        "internal/infrastructure/docparser/json_deep_split_test.go": null,
+        "internal/infrastructure/docparser/json_fidelity_test.go": "517d4f49321ceeb4c678ae90fac3badc242f37ac",
+        "internal/infrastructure/docparser/resolve_remote_images_test.go": "e0afc45b4b2a19a425e47459e909780657ba672b",
+        "internal/infrastructure/docparser/resolve_remote_html_images_test.go": "e66184b7b9257a32ce4c7c2cc9e7ee1bc1a6c9d2",
+        ".github/workflows/upstream-v091-json-fidelity.yml": "ebf195c9f5a894f90373fad827b90ae4f1e15c52"
       },
       "upstream_final_blobs": {
         "internal/infrastructure/docparser/builtin_converter.go": "5ffa676a0d88c40e8a5df06f7432951eb62d014b",
@@ -4902,10 +4923,23 @@
         "internal/infrastructure/docparser/json_deep_split_test.go": "0aedbafed8f41d5aec67857099fc70a840aad116"
       },
       "evidence_document": "106-question-model-and-parser-source-checkpoint.md",
-      "difference": "Current frozen canSplitDict checks only one single-key wrapper. Reuse the final iterative traversal, retaining valid JSON blocks, ancestor paths and per-record identity. Candidate #428 preserves original numeric spelling; oversized scalar/model-tokenizer limits remain explicit.",
-      "dependency_review": "Read original deltas, all final converter implementations and final CSV/JSON tests, complete same-file successor logs, native reader and both current knowledge/temporary processing callers. No schema migration. JSON chain #3360 -> #4436 -> #4933; CSV chain #4435 -> #4702 -> #4485. Preserve Office/source fences, XLSX modes and parser chunks; do not copy upstream service file layout or bypass current retry/settlement guards.",
-      "risk": "Source review is distinct from candidate/production deployment. Typed permanent-failure handling and failure-state durability still need adaptation. JSON A/B and historical targeted reparse NOT_RUN; no full rebuild.",
-      "validation": "SOURCE_AND_FINAL_CHAIN_REVIEWED;LOCAL_JSON_BASELINE4_ASSERTION_FAIL_CANDIDATE4X3_RACE_PASS_FULL_PARSER528_ROOT_PASS_3_SKIP;CANDIDATE_CLOUD_ACCEPTANCE_PENDING;BUSINESS_AND_DEPLOYMENT_NOT_RUN"
+      "difference": "Accepted #428 reuses the final #4436/#4933 chain: JSON numbers retain long IDs, decimal zeroes and exponent spelling; literal technical <,>,& formatting is consistent with size accounting; deep wrappers no longer block semantic splitting. Original invalid-JSON admission, protected chunking, row-aware/Office/source boundaries and oversized-scalar limitations remain. Exact same four baseline assertions fail; complete native176groupsx3race528PASS plus3 malformed-PDF fallback SKIP. Real business parsing/reindex/deployment NOT_RUN.",
+      "dependency_review": "Read original deltas, all final converter implementations and final CSV/JSON tests, complete same-file successor logs, native reader and both current knowledge/temporary processing callers. No schema migration. JSON chain #3360 -> #4436 -> #4933; CSV chain #4435 -> #4702 -> #4485. Preserve Office/source fences, XLSX modes and parser chunks; do not copy upstream service file layout or bypass current retry/settlement guards. Accepted #428/#429 final-source revalidation: read the actual JSON UseNumber, literal encoder/size accounting and iterative deep-wrapper delta, plus knowledge typed permanent-error classification and temporary retry/persistence/UTF8 changes. CSV converter row/cell/preflight/context code itself remains unchanged. Existing source/cancel/delete/Office/fork guards stay in their original paths; no source-wide parser, task, permission or migration replacement. Exact baseline/native/CI receipts are retained. These five reviews were already counted; this revalidation adds zero completion.",
+      "risk": "Business parsing and targeted historical document repair remain NOT_RUN. JSON byte-oriented chunk target is not a real model tokenizer guarantee. Parser terminal-state durability does not imply universal exactly-once delivery or a new model-call ledger.",
+      "validation": "SOURCE_FINAL_CHAIN_AND_NATIVE_BEFORE_AFTER_REVIEWED;JSON528_ROOT_PASS_3_SKIP;CSV63_ROOT_PASS_0_SKIP_REAL_POSTGRES_SQLITE;FULL_CI_PASS;BUSINESS_AB_DEPLOYMENT_PRODUCTION_NOT_RUN",
+      "revalidation_changed_paths": [
+        "internal/application/service/temporary_document.go",
+        "internal/infrastructure/docparser/json_converter.go"
+      ],
+      "revalidation_evidence_document": "108-json-csv-accepted-and-service-material.md",
+      "validation_evidence": [
+        "evidence/pr-428-acceptance.json",
+        "evidence/json-fidelity-native-before-after.json",
+        "evidence/pr-429-acceptance.json",
+        "evidence/csv-terminal-native-before-after.json"
+      ],
+      "local_pr": 428,
+      "local_merge_sha": "4d3461feea6fcba1c1884de8a0d18bd4a74ddc18"
     },
     "da3317039bdb3a3063d675b747245c8036d187cc": {
       "decision": "ALREADY_PRESENT",
@@ -4913,7 +4947,7 @@
       "upstream_prs": [
         4435
       ],
-      "reviewed_local_sha": "444e30fd884826a3d1a0ae2b8bc914d382b77b4a",
+      "reviewed_local_sha": "79daa1dbf439205008b51e5af159c70cd30dfd69",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "reviewed_upstream_paths": [
         "internal/infrastructure/docparser/builtin_converter.go",
@@ -4925,12 +4959,12 @@
       ],
       "local_blobs": {
         "internal/application/service/knowledge_process.go": "08d15edeb01f8f6073c6c977aba74266e8cac653",
-        "internal/application/service/temporary_document.go": "197230ec35bedd25702da0d087f44f669bff1fe2",
+        "internal/application/service/temporary_document.go": "4a932fc9b052b2309017b1cc4ff9c8303aa29b75",
         "internal/infrastructure/docparser/builtin_converter.go": "0525ddb886434ce8388180037a670d561ac26d82",
         "internal/infrastructure/docparser/csv_converter.go": "2d184b8e48ba68bd5ded073371468bf2df868098",
         "internal/infrastructure/docparser/csv_converter_test.go": "025fa284b01ee698706d4578228bcaafc99c8547",
         "internal/infrastructure/docparser/csv_limits_test.go": null,
-        "internal/infrastructure/docparser/json_converter.go": "a637ab81b8b76a378d03b451064a09ec7487b901",
+        "internal/infrastructure/docparser/json_converter.go": "1165ab9b462d3f96c0c143a8d8e2e7852c6eb53d",
         "internal/infrastructure/docparser/json_converter_test.go": "15c36e750d472b3ca9bc6618778dd6c24fb191b0"
       },
       "upstream_final_blobs": {
@@ -4943,9 +4977,20 @@
       },
       "evidence_document": "106-question-model-and-parser-source-checkpoint.md",
       "difference": "Current CSV converter retains ragged rows by maximum width, pads short rows, strips UTF-8 BOM, escapes pipes/backslashes and preserves quoted line breaks as cell breaks. Native CSV fixtures match final semantics. No reason to replace XLSX row-aware parsing.",
-      "dependency_review": "Read original deltas, all final converter implementations and final CSV/JSON tests, complete same-file successor logs, native reader and both current knowledge/temporary processing callers. No schema migration. JSON chain #3360 -> #4436 -> #4933; CSV chain #4435 -> #4702 -> #4485. Preserve Office/source fences, XLSX modes and parser chunks; do not copy upstream service file layout or bypass current retry/settlement guards.",
-      "risk": "Source review is distinct from candidate/production deployment. Typed permanent-failure handling and failure-state durability still need adaptation. JSON A/B and historical targeted reparse NOT_RUN; no full rebuild.",
-      "validation": "SOURCE_AND_FINAL_CHAIN_REVIEWED;LOCAL_JSON_BASELINE4_ASSERTION_FAIL_CANDIDATE4X3_RACE_PASS_FULL_PARSER528_ROOT_PASS_3_SKIP;CANDIDATE_CLOUD_ACCEPTANCE_PENDING;BUSINESS_AND_DEPLOYMENT_NOT_RUN"
+      "dependency_review": "Read original deltas, all final converter implementations and final CSV/JSON tests, complete same-file successor logs, native reader and both current knowledge/temporary processing callers. No schema migration. JSON chain #3360 -> #4436 -> #4933; CSV chain #4435 -> #4702 -> #4485. Preserve Office/source fences, XLSX modes and parser chunks; do not copy upstream service file layout or bypass current retry/settlement guards. Accepted #428/#429 final-source revalidation: read the actual JSON UseNumber, literal encoder/size accounting and iterative deep-wrapper delta, plus knowledge typed permanent-error classification and temporary retry/persistence/UTF8 changes. CSV converter row/cell/preflight/context code itself remains unchanged. Existing source/cancel/delete/Office/fork guards stay in their original paths; no source-wide parser, task, permission or migration replacement. Exact baseline/native/CI receipts are retained. These five reviews were already counted; this revalidation adds zero completion.",
+      "risk": "Business parsing and targeted historical document repair remain NOT_RUN. JSON byte-oriented chunk target is not a real model tokenizer guarantee. Parser terminal-state durability does not imply universal exactly-once delivery or a new model-call ledger.",
+      "validation": "SOURCE_FINAL_CHAIN_AND_NATIVE_BEFORE_AFTER_REVIEWED;JSON528_ROOT_PASS_3_SKIP;CSV63_ROOT_PASS_0_SKIP_REAL_POSTGRES_SQLITE;FULL_CI_PASS;BUSINESS_AB_DEPLOYMENT_PRODUCTION_NOT_RUN",
+      "revalidation_changed_paths": [
+        "internal/application/service/temporary_document.go",
+        "internal/infrastructure/docparser/json_converter.go"
+      ],
+      "revalidation_evidence_document": "108-json-csv-accepted-and-service-material.md",
+      "validation_evidence": [
+        "evidence/pr-428-acceptance.json",
+        "evidence/json-fidelity-native-before-after.json",
+        "evidence/pr-429-acceptance.json",
+        "evidence/csv-terminal-native-before-after.json"
+      ]
     },
     "657a3ffc88c774ce8b4da0e7842826f5f04e08da": {
       "decision": "ALREADY_PRESENT",
@@ -4953,7 +4998,7 @@
       "upstream_prs": [
         4702
       ],
-      "reviewed_local_sha": "444e30fd884826a3d1a0ae2b8bc914d382b77b4a",
+      "reviewed_local_sha": "79daa1dbf439205008b51e5af159c70cd30dfd69",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "reviewed_upstream_paths": [
         "internal/infrastructure/docparser/builtin_converter.go",
@@ -4965,12 +5010,12 @@
       ],
       "local_blobs": {
         "internal/application/service/knowledge_process.go": "08d15edeb01f8f6073c6c977aba74266e8cac653",
-        "internal/application/service/temporary_document.go": "197230ec35bedd25702da0d087f44f669bff1fe2",
+        "internal/application/service/temporary_document.go": "4a932fc9b052b2309017b1cc4ff9c8303aa29b75",
         "internal/infrastructure/docparser/builtin_converter.go": "0525ddb886434ce8388180037a670d561ac26d82",
         "internal/infrastructure/docparser/csv_converter.go": "2d184b8e48ba68bd5ded073371468bf2df868098",
         "internal/infrastructure/docparser/csv_converter_test.go": "025fa284b01ee698706d4578228bcaafc99c8547",
         "internal/infrastructure/docparser/csv_limits_test.go": null,
-        "internal/infrastructure/docparser/json_converter.go": "a637ab81b8b76a378d03b451064a09ec7487b901",
+        "internal/infrastructure/docparser/json_converter.go": "1165ab9b462d3f96c0c143a8d8e2e7852c6eb53d",
         "internal/infrastructure/docparser/json_converter_test.go": "15c36e750d472b3ca9bc6618778dd6c24fb191b0"
       },
       "upstream_final_blobs": {
@@ -4983,17 +5028,28 @@
       },
       "evidence_document": "106-question-model-and-parser-source-checkpoint.md",
       "difference": "Current converter preflights exact escaped content, row framing and widening/padding before allocating the table. Divide-before-multiply guards prevent overflow. The local 64MiB constant intentionally avoids coupling to unrelated ZIP parser changes.",
-      "dependency_review": "Read original deltas, all final converter implementations and final CSV/JSON tests, complete same-file successor logs, native reader and both current knowledge/temporary processing callers. No schema migration. JSON chain #3360 -> #4436 -> #4933; CSV chain #4435 -> #4702 -> #4485. Preserve Office/source fences, XLSX modes and parser chunks; do not copy upstream service file layout or bypass current retry/settlement guards.",
-      "risk": "Source review is distinct from candidate/production deployment. Typed permanent-failure handling and failure-state durability still need adaptation. JSON A/B and historical targeted reparse NOT_RUN; no full rebuild.",
-      "validation": "SOURCE_AND_FINAL_CHAIN_REVIEWED;LOCAL_JSON_BASELINE4_ASSERTION_FAIL_CANDIDATE4X3_RACE_PASS_FULL_PARSER528_ROOT_PASS_3_SKIP;CANDIDATE_CLOUD_ACCEPTANCE_PENDING;BUSINESS_AND_DEPLOYMENT_NOT_RUN"
+      "dependency_review": "Read original deltas, all final converter implementations and final CSV/JSON tests, complete same-file successor logs, native reader and both current knowledge/temporary processing callers. No schema migration. JSON chain #3360 -> #4436 -> #4933; CSV chain #4435 -> #4702 -> #4485. Preserve Office/source fences, XLSX modes and parser chunks; do not copy upstream service file layout or bypass current retry/settlement guards. Accepted #428/#429 final-source revalidation: read the actual JSON UseNumber, literal encoder/size accounting and iterative deep-wrapper delta, plus knowledge typed permanent-error classification and temporary retry/persistence/UTF8 changes. CSV converter row/cell/preflight/context code itself remains unchanged. Existing source/cancel/delete/Office/fork guards stay in their original paths; no source-wide parser, task, permission or migration replacement. Exact baseline/native/CI receipts are retained. These five reviews were already counted; this revalidation adds zero completion.",
+      "risk": "Business parsing and targeted historical document repair remain NOT_RUN. JSON byte-oriented chunk target is not a real model tokenizer guarantee. Parser terminal-state durability does not imply universal exactly-once delivery or a new model-call ledger.",
+      "validation": "SOURCE_FINAL_CHAIN_AND_NATIVE_BEFORE_AFTER_REVIEWED;JSON528_ROOT_PASS_3_SKIP;CSV63_ROOT_PASS_0_SKIP_REAL_POSTGRES_SQLITE;FULL_CI_PASS;BUSINESS_AB_DEPLOYMENT_PRODUCTION_NOT_RUN",
+      "revalidation_changed_paths": [
+        "internal/application/service/temporary_document.go",
+        "internal/infrastructure/docparser/json_converter.go"
+      ],
+      "revalidation_evidence_document": "108-json-csv-accepted-and-service-material.md",
+      "validation_evidence": [
+        "evidence/pr-428-acceptance.json",
+        "evidence/json-fidelity-native-before-after.json",
+        "evidence/pr-429-acceptance.json",
+        "evidence/csv-terminal-native-before-after.json"
+      ]
     },
     "b595e874eabacf0685bbcbfa86fb7f3e5e1d9d29": {
-      "decision": "PARTIAL",
+      "decision": "ALREADY_PRESENT",
       "domain": "parsing",
       "upstream_prs": [
         4485
       ],
-      "reviewed_local_sha": "444e30fd884826a3d1a0ae2b8bc914d382b77b4a",
+      "reviewed_local_sha": "79daa1dbf439205008b51e5af159c70cd30dfd69",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "reviewed_upstream_paths": [
         "internal/application/service/knowledge_process.go",
@@ -5011,16 +5067,20 @@
       "local_blobs": {
         "internal/application/service/knowledge_process.go": "08d15edeb01f8f6073c6c977aba74266e8cac653",
         "internal/application/service/knowledge_process_span_retry_test.go": null,
-        "internal/application/service/temporary_document.go": "197230ec35bedd25702da0d087f44f669bff1fe2",
+        "internal/application/service/temporary_document.go": "4a932fc9b052b2309017b1cc4ff9c8303aa29b75",
         "internal/application/service/temporary_document_csv_limits_test.go": null,
         "internal/application/service/temporary_document_parse.go": null,
         "internal/infrastructure/docparser/builtin_converter.go": "0525ddb886434ce8388180037a670d561ac26d82",
         "internal/infrastructure/docparser/csv_converter.go": "2d184b8e48ba68bd5ded073371468bf2df868098",
         "internal/infrastructure/docparser/csv_converter_test.go": "025fa284b01ee698706d4578228bcaafc99c8547",
         "internal/infrastructure/docparser/csv_limits_test.go": null,
-        "internal/infrastructure/docparser/json_converter.go": "a637ab81b8b76a378d03b451064a09ec7487b901",
+        "internal/infrastructure/docparser/json_converter.go": "1165ab9b462d3f96c0c143a8d8e2e7852c6eb53d",
         "internal/infrastructure/docparser/json_converter_test.go": "15c36e750d472b3ca9bc6618778dd6c24fb191b0",
-        "website-docs/03-features/03-document-parsing.md": "299e464959f61a6c8081c00009517d4ac34dd67e"
+        "website-docs/03-features/03-document-parsing.md": "299e464959f61a6c8081c00009517d4ac34dd67e",
+        "internal/application/service/knowledge_parse_failure.go": "cb42c7101cc335cfe2497dce357bc830f0d76714",
+        "internal/application/service/knowledge_parse_failure_test.go": "d996ca8266cef5dac464b084da34abfb23166749",
+        "internal/application/service/csv_terminal_failure_test.go": "1b089f41558324cc3ccfd24ac1a13b45b75d5f08",
+        ".github/workflows/upstream-v091-csv-terminal.yml": "73f6766ccf8fff18466259cf9af07b0b4456e9c0"
       },
       "upstream_final_blobs": {
         "internal/application/service/knowledge_process.go": "c57b082d5266043247a5db9afe6cfa01600d7f0a",
@@ -5036,10 +5096,23 @@
         "website-docs/03-features/03-document-parsing.md": "364c61840e7e128890ff46b2e89726e6cb8c6fdb"
       },
       "evidence_document": "106-question-model-and-parser-source-checkpoint.md",
-      "difference": "Current CSV helper already performs two-pass bounded streaming with context checks and typed ErrCSVMarkdownTooLarge. Full final retry/failure chain is incomplete: knowledge convert sends the error through generic retry handling, and temporary_document.go retries before terminal classification and ignores MarkFailed errors. Upstream moved this path to temporary_document_parse.go; adapt behavior, not the file layout. Final cancellation/temporary failure tests are not all present.",
-      "dependency_review": "Read original deltas, all final converter implementations and final CSV/JSON tests, complete same-file successor logs, native reader and both current knowledge/temporary processing callers. No schema migration. JSON chain #3360 -> #4436 -> #4933; CSV chain #4435 -> #4702 -> #4485. Preserve Office/source fences, XLSX modes and parser chunks; do not copy upstream service file layout or bypass current retry/settlement guards.",
-      "risk": "Source review is distinct from candidate/production deployment. Typed permanent-failure handling and failure-state durability still need adaptation. JSON A/B and historical targeted reparse NOT_RUN; no full rebuild.",
-      "validation": "SOURCE_AND_FINAL_CHAIN_REVIEWED;LOCAL_JSON_BASELINE4_ASSERTION_FAIL_CANDIDATE4X3_RACE_PASS_FULL_PARSER528_ROOT_PASS_3_SKIP;CANDIDATE_CLOUD_ACCEPTANCE_PENDING;BUSINESS_AND_DEPLOYMENT_NOT_RUN"
+      "difference": "Accepted #429 completes final #4485 semantics through the existing enterprise classifier and retry adapter. Wrapped typed CSV limits persist safe terminal knowledge state before SkipRetry. Temporary CSV limits save failure early, never acknowledge a failed terminal write, retain transient budgets and bound valid UTF8 messages. Actual SQLite/PostgreSQL repositories retain configuration/scope; three Office entry guards, additional Office cases and all six attachment-fork guards pass. No new framework, model call, migration or production reparse. This is behavioral adaptation to the current single-file layout, not wholesale upstream service replacement.",
+      "dependency_review": "Read original deltas, all final converter implementations and final CSV/JSON tests, complete same-file successor logs, native reader and both current knowledge/temporary processing callers. No schema migration. JSON chain #3360 -> #4436 -> #4933; CSV chain #4435 -> #4702 -> #4485. Preserve Office/source fences, XLSX modes and parser chunks; do not copy upstream service file layout or bypass current retry/settlement guards. Accepted #428/#429 final-source revalidation: read the actual JSON UseNumber, literal encoder/size accounting and iterative deep-wrapper delta, plus knowledge typed permanent-error classification and temporary retry/persistence/UTF8 changes. CSV converter row/cell/preflight/context code itself remains unchanged. Existing source/cancel/delete/Office/fork guards stay in their original paths; no source-wide parser, task, permission or migration replacement. Exact baseline/native/CI receipts are retained. These five reviews were already counted; this revalidation adds zero completion.",
+      "risk": "Business parsing and targeted historical document repair remain NOT_RUN. JSON byte-oriented chunk target is not a real model tokenizer guarantee. Parser terminal-state durability does not imply universal exactly-once delivery or a new model-call ledger.",
+      "validation": "SOURCE_FINAL_CHAIN_AND_NATIVE_BEFORE_AFTER_REVIEWED;JSON528_ROOT_PASS_3_SKIP;CSV63_ROOT_PASS_0_SKIP_REAL_POSTGRES_SQLITE;FULL_CI_PASS;BUSINESS_AB_DEPLOYMENT_PRODUCTION_NOT_RUN",
+      "revalidation_changed_paths": [
+        "internal/application/service/temporary_document.go",
+        "internal/infrastructure/docparser/json_converter.go"
+      ],
+      "revalidation_evidence_document": "108-json-csv-accepted-and-service-material.md",
+      "validation_evidence": [
+        "evidence/pr-428-acceptance.json",
+        "evidence/json-fidelity-native-before-after.json",
+        "evidence/pr-429-acceptance.json",
+        "evidence/csv-terminal-native-before-after.json"
+      ],
+      "local_pr": 429,
+      "local_merge_sha": "79daa1dbf439205008b51e5af159c70cd30dfd69"
     }
   }
 }

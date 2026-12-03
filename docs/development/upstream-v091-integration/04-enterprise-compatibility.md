@@ -1,5 +1,15 @@
 # 企业兼容性验收约束
 
+## Accepted parser compatibility79daa1db
+
+Final native21groupsx3race63PASS0skip covers real PostgreSQL/SQLite terminal
+state, original configuration preservation/tenant scope, Office entry guards,
+forked attachment access and existing cancel/delete/source fences. JSON preserves
+technical number/text spelling and required ancestor paths. No parser/task,
+permission, model-budget, migration, row-aware/PRESERVE or source-proof framework
+is replaced. Offline DocReader65PASS2SKIP is separate from live enterprise
+acceptance, which remains NOT_RUN. See [108](108-json-csv-accepted-and-service-material.md).
+
 ## Accepted question-model compatibility 444e30fd
 
 Default inherits the existing enterprise summary model. Owner-scoped model

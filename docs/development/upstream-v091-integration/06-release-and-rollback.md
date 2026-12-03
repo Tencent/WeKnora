@@ -1,5 +1,20 @@
 # 发布与回滚
 
+## Independently verified5e809bc2 images; newer parser source79daa1db
+
+Native material47165876285 and image runs47167136076/47167144524 completed.
+All3 native/frontend/regression artifacts and all3 APP/Worker-common, Frontend,
+DocReader image payloads are downloaded and independently verified against
+source/checksums/config/layer/payload metadata. Preserve their distinct Go1.26.7
+native and Go1.26.8 container provenance. The images include #426/#427 and exclude
+newer #428/#429; do not describe them as containing79daa1db parser fixes.
+
+One unprivileged read-only sample still sees a recovery-related copy process;
+recovery completion and sustained resource admission are not proven. No SQL,
+Docker/service switch, build, data/backup/volume or recovery mutation occurred.
+Test/live/production deployment remain NOT_RUN; no rollback material was removed.
+See [108](108-json-csv-accepted-and-service-material.md) for exact evidence/skips.
+
 ## Accepted question model 444e30fd; deployment NOT_RUN
 
 #426 source/CI acceptance does not deploy a model binding. Verified04e75eb4
