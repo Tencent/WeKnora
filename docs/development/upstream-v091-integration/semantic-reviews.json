@@ -5683,6 +5683,135 @@
       ],
       "local_pr": 444,
       "accepted_main_sha": "39468b1033e0bc7daf9315b34b4f1a4c4ecac7d6"
+    },
+    "f420ecfa995bf5da88183c9429a4d02c7d9f36de": {
+      "decision": "BETTER_LOCAL",
+      "upstream_prs": [
+        4452
+      ],
+      "domain": "parsing",
+      "reviewed_local_sha": "39468b1033e0bc7daf9315b34b4f1a4c4ecac7d6",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "docreader/parser/excel_parser.py": "7ce9ad48a8377ae30cbe1e012c0a05b2a3009bde",
+        "docreader/parser/xlsx_repair.py": "466d0d0125d61ea62265e84e92df83590d679aa6",
+        "docreader/parser/markitdown_parser.py": "327f80603e19fdd1b6954e45141ef58f89a51dda",
+        "docreader/parser/registry.py": "3d09e505f4c51dc265e0b350f3c96f22c62053db",
+        "docreader/tests/test_excel_parser.py": "1c0666a066d7341e41aacc49cb5ad969ff1aa23b",
+        "docreader/tests/test_upstream_v091_spreadsheet_types.py": "c539ab95487d66239f290e7e54a1dc61db1d67da",
+        "docreader/tests/test_docx_merge.py": "a86f901b8da2a849b2f61d1bcf824f40a9620965",
+        "docreader/tests/test_xlsx_repair.py": null,
+        "internal/application/service/knowledge_process.go": "31d67dc83229a18587362f705dbecce953e4be10"
+      },
+      "reviewed_upstream_paths": [
+        "docreader/parser/excel_parser.py",
+        "docreader/tests/test_excel_parser.py"
+      ],
+      "evidence_document": "128-spreadsheet-final-chain-review.md",
+      "difference": "Local _read_sheet_dataframe already passes keep_default_na=False and dtype=object, masks only actual empty strings and retains source row identity. This preserves literal NA/NULL and cell types in auto/row-aware/legacy without replacing local chunks. Upstream pandas whole-row representation is not transplanted.",
+      "dependency_review": "Read full patch, final changed source/tests and actual local read/repair/format/registry/Go preservation call chain. Same-path final successors checked: Excel #4986 follows #4452/#4160; no subsequent xlsx_repair or Markitdown patch changes these bounded fixes throughv0.9.1. None of these four commits adds a DB migration or config schema. Preserve Office/IRM, readonly merges, parser-defined chunks, source locators, numeric/date/percent/leading-zero types and source identity. Inspect None/N/A/NaN/nan and NA headers as literal strings versus actual blank/error cells; extend exact fixture coverage without default-header or numeric-type changes.",
+      "risk": "Source review is not new implementation or actual business fidelity. Exact upstream edge cases NOT_RUN locally; #4666/#4683 adaptation remains required. Do not trigger blanket history reparse, embedding rebuild or any test-host load.",
+      "validation": "SOURCE_FINAL_CHAIN_REVIEW_COMPLETE;EXACT_UPSTREAM_EDGE_CONTRACTS_NOT_RUN;BUSINESS_DEPLOYMENT_PRODUCTION_NOT_RUN",
+      "validation_evidence": [
+        "128-spreadsheet-final-chain-review.md"
+      ]
+    },
+    "868198a9d667502ddf110e0361d2dd4ec855391d": {
+      "decision": "BETTER_LOCAL",
+      "upstream_prs": [
+        4160
+      ],
+      "domain": "parsing",
+      "reviewed_local_sha": "39468b1033e0bc7daf9315b34b4f1a4c4ecac7d6",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "docreader/parser/excel_parser.py": "7ce9ad48a8377ae30cbe1e012c0a05b2a3009bde",
+        "docreader/parser/xlsx_repair.py": "466d0d0125d61ea62265e84e92df83590d679aa6",
+        "docreader/parser/markitdown_parser.py": "327f80603e19fdd1b6954e45141ef58f89a51dda",
+        "docreader/parser/registry.py": "3d09e505f4c51dc265e0b350f3c96f22c62053db",
+        "docreader/tests/test_excel_parser.py": "1c0666a066d7341e41aacc49cb5ad969ff1aa23b",
+        "docreader/tests/test_upstream_v091_spreadsheet_types.py": "c539ab95487d66239f290e7e54a1dc61db1d67da",
+        "docreader/tests/test_docx_merge.py": "a86f901b8da2a849b2f61d1bcf824f40a9620965",
+        "docreader/tests/test_xlsx_repair.py": null,
+        "internal/application/service/knowledge_process.go": "31d67dc83229a18587362f705dbecce953e4be10"
+      },
+      "reviewed_upstream_paths": [
+        "docreader/parser/excel_parser.py",
+        "docreader/tests/test_excel_parser.py"
+      ],
+      "evidence_document": "128-spreadsheet-final-chain-review.md",
+      "difference": "Local used-label set plus reserved_real_labels prevents generated names from stealing later explicit real headers. Missing names use __column_*; duplicates use __N, preserving existing context and avoiding upstream single-underscore protocol drift. Retain current more conservative row-table detector.",
+      "dependency_review": "Read full patch, final changed source/tests and actual local read/repair/format/registry/Go preservation call chain. Same-path final successors checked: Excel #4986 follows #4452/#4160; no subsequent xlsx_repair or Markitdown patch changes these bounded fixes throughv0.9.1. None of these four commits adds a DB migration or config schema. Preserve Office/IRM, readonly merges, parser-defined chunks, source locators, numeric/date/percent/leading-zero types and source identity. Test duplicate labels, generated-vs-real collisions and later explicit suffix names in multiple column orders; source workbook must remain unchanged.",
+      "risk": "Source review is not new implementation or actual business fidelity. Exact upstream edge cases NOT_RUN locally; #4666/#4683 adaptation remains required. Do not trigger blanket history reparse, embedding rebuild or any test-host load.",
+      "validation": "SOURCE_FINAL_CHAIN_REVIEW_COMPLETE;EXACT_UPSTREAM_EDGE_CONTRACTS_NOT_RUN;BUSINESS_DEPLOYMENT_PRODUCTION_NOT_RUN",
+      "validation_evidence": [
+        "128-spreadsheet-final-chain-review.md"
+      ]
+    },
+    "42835ae56c774611e432668b54a60e5aadcb3f70": {
+      "decision": "ADAPT",
+      "upstream_prs": [
+        4666
+      ],
+      "domain": "parsing",
+      "reviewed_local_sha": "39468b1033e0bc7daf9315b34b4f1a4c4ecac7d6",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "docreader/parser/excel_parser.py": "7ce9ad48a8377ae30cbe1e012c0a05b2a3009bde",
+        "docreader/parser/xlsx_repair.py": "466d0d0125d61ea62265e84e92df83590d679aa6",
+        "docreader/parser/markitdown_parser.py": "327f80603e19fdd1b6954e45141ef58f89a51dda",
+        "docreader/parser/registry.py": "3d09e505f4c51dc265e0b350f3c96f22c62053db",
+        "docreader/tests/test_excel_parser.py": "1c0666a066d7341e41aacc49cb5ad969ff1aa23b",
+        "docreader/tests/test_upstream_v091_spreadsheet_types.py": "c539ab95487d66239f290e7e54a1dc61db1d67da",
+        "docreader/tests/test_docx_merge.py": "a86f901b8da2a849b2f61d1bcf824f40a9620965",
+        "docreader/tests/test_xlsx_repair.py": null,
+        "internal/application/service/knowledge_process.go": "31d67dc83229a18587362f705dbecce953e4be10"
+      },
+      "reviewed_upstream_paths": [
+        "docreader/parser/xlsx_repair.py",
+        "docreader/tests/test_xlsx_repair.py"
+      ],
+      "evidence_document": "128-spreadsheet-final-chain-review.md",
+      "difference": "Actual gap: local repair_xlsx_bytes renames any noncanonical matched sharedStrings part without first honoring [Content_Types].xml. Final upstream preserves declared existing mixed-case/nested parts and namespace-prefixed manifests. Add only the manifest-aware early return; preserve local bounded blank-underline/rich-text style repair, original ZIP bytes on no-op and dangling/inline safeguards.",
+      "dependency_review": "Read full patch, final changed source/tests and actual local read/repair/format/registry/Go preservation call chain. Same-path final successors checked: Excel #4986 follows #4452/#4160; no subsequent xlsx_repair or Markitdown patch changes these bounded fixes throughv0.9.1. None of these four commits adds a DB migration or config schema. Preserve Office/IRM, readonly merges, parser-defined chunks, source locators, numeric/date/percent/leading-zero types and source identity. Run all nine final self-contained workbook tests against original and candidate, including three declared-part forms, alternate filenames, dangling canonical repair, inline-only missing table and shared-cell missing table. Include row-aware/date/percent/IRM regressions. No live failure reproduction claimed yet.",
+      "risk": "Source review is not new implementation or actual business fidelity. Exact upstream edge cases NOT_RUN locally; #4666/#4683 adaptation remains required. Do not trigger blanket history reparse, embedding rebuild or any test-host load.",
+      "validation": "SOURCE_FINAL_CHAIN_REVIEW_COMPLETE;EXACT_UPSTREAM_EDGE_CONTRACTS_NOT_RUN;BUSINESS_DEPLOYMENT_PRODUCTION_NOT_RUN",
+      "validation_evidence": [
+        "128-spreadsheet-final-chain-review.md"
+      ]
+    },
+    "8a52858d877189fec1ccbd6770d3649b835ad206": {
+      "decision": "ADAPT",
+      "upstream_prs": [
+        4683
+      ],
+      "domain": "parsing",
+      "reviewed_local_sha": "39468b1033e0bc7daf9315b34b4f1a4c4ecac7d6",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "docreader/parser/excel_parser.py": "7ce9ad48a8377ae30cbe1e012c0a05b2a3009bde",
+        "docreader/parser/xlsx_repair.py": "466d0d0125d61ea62265e84e92df83590d679aa6",
+        "docreader/parser/markitdown_parser.py": "327f80603e19fdd1b6954e45141ef58f89a51dda",
+        "docreader/parser/registry.py": "3d09e505f4c51dc265e0b350f3c96f22c62053db",
+        "docreader/tests/test_excel_parser.py": "1c0666a066d7341e41aacc49cb5ad969ff1aa23b",
+        "docreader/tests/test_upstream_v091_spreadsheet_types.py": "c539ab95487d66239f290e7e54a1dc61db1d67da",
+        "docreader/tests/test_docx_merge.py": "a86f901b8da2a849b2f61d1bcf824f40a9620965",
+        "docreader/tests/test_xlsx_repair.py": null,
+        "internal/application/service/knowledge_process.go": "31d67dc83229a18587362f705dbecce953e4be10"
+      },
+      "reviewed_upstream_paths": [
+        "docreader/parser/markitdown_parser.py",
+        "docreader/tests/test_docx_merge.py",
+        "internal/application/service/knowledge_process.go"
+      ],
+      "evidence_document": "128-spreadsheet-final-chain-review.md",
+      "difference": "Actual alternate-engine gap: StdMarkitdownParser still starts XLSX with keep_data_uris=True and uses the general fallback; final upstream starts XLSX/XLSM without embedded data URIs, wraps explicit failures and adds timing diagnostics. Builtin registry uses local ExcelParser and retains row-aware/PRESERVE behavior; same suffix can select alternate engine explicitly. Do not replace the default parser or its data/source contracts.",
+      "dependency_review": "Read full patch, final changed source/tests and actual local read/repair/format/registry/Go preservation call chain. Same-path final successors checked: Excel #4986 follows #4452/#4160; no subsequent xlsx_repair or Markitdown patch changes these bounded fixes throughv0.9.1. None of these four commits adds a DB migration or config schema. Preserve Office/IRM, readonly merges, parser-defined chunks, source locators, numeric/date/percent/leading-zero types and source identity. Run the four final dispatch contracts: XLSX first pass disables URIs, None/exception causes one explicit failure, non-XLSX keeps one bounded fallback. Then real XLSX/PPTX/DOCX fidelity; timers are observations, not a hard deadline or actual performance result.",
+      "risk": "Source review is not new implementation or actual business fidelity. Exact upstream edge cases NOT_RUN locally; #4666/#4683 adaptation remains required. Do not trigger blanket history reparse, embedding rebuild or any test-host load.",
+      "validation": "SOURCE_FINAL_CHAIN_REVIEW_COMPLETE;EXACT_UPSTREAM_EDGE_CONTRACTS_NOT_RUN;BUSINESS_DEPLOYMENT_PRODUCTION_NOT_RUN",
+      "validation_evidence": [
+        "128-spreadsheet-final-chain-review.md"
+      ]
     }
   }
 }
