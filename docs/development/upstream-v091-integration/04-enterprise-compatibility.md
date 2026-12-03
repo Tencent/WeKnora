@@ -79,3 +79,11 @@ performed. Exact CI evidence and unresolved acceptance are in [67](67-retrieval-
 | 历史数据/迁移 | `migrations/versioned/`、`migrations/sqlite/` | 第一批无 schema 变化 | 后续迁移逐项审查 |
 
 “不修改”不等于“验收通过”。状态只有实际执行后才可改 PASS。
+
+## Accepted shared-model owner checkpoint
+
+Functional pin 09d812f3 / #408: source MERGED, applicable cloud CI PASS
+(16 SUCCESS / 3 SKIPPED), native PostgreSQL/SQLite race 84 root passes.
+Test deployment, real business acceptance and production remain NOT_RUN.
+Inventory: 126 REVIEWED / 0 STALE; original queue **730 remaining**.
+See [evidence and remaining limits](86-shared-owner-accepted-checkpoint.md).

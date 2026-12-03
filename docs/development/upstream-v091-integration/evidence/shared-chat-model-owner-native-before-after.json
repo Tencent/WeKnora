@@ -1,0 +1,50 @@
+{
+  "workflow_run": "47076275826",
+  "result": "PASS",
+  "candidate_head": "317d469b186bd9782657f6e73c2d5e915c84b08a",
+  "tested_pr_merge": "7ff0bcaf155d22be98b4cea09a798a4f3d7a14d7",
+  "entire_tested_tree_equal_to_head": true,
+  "baseline": {
+    "source": "358fd1ccd5a46092708b9b8e55bc0b29f1744626",
+    "result": "FAIL",
+    "actual_failed_cases": [
+      "TestKnowledgeQASharedKBStreamsWithOwnerModel",
+      "TestKnowledgeQASharedKBStreamsWithOwnerModel/override=",
+      "TestSharedChatModelCredentialsUseModelTenant"
+    ],
+    "caller_model_override_positive_control": "PASS",
+    "fixture_compile_failure_counted": false
+  },
+  "candidate": {
+    "result": "PASS",
+    "race": true,
+    "repetitions": 3,
+    "root_groups": 28,
+    "root_passes": 84,
+    "skipped_tests": 0,
+    "actual_scoped_sql_repository": {
+      "sqlite_parent_passes": 3,
+      "postgres_parent_passes": 3,
+      "required_postgresql_not_skipped": true
+    }
+  },
+  "artifact": {
+    "id": 15703253817,
+    "name": "shared-chat-model-evidence-7ff0bcaf155d22be98b4cea09a798a4f3d7a14d7",
+    "github_digest": "sha256:b9f02b5f4e6b155ef8ea5fd80c076c66d6e272f14f2b6f5906d9720c861e557e",
+    "downloaded_file_sha256": {
+      "baseline.jsonl": "76cdb2c06f404ff4cbc9c58a66a2c48fac98be426ebe93035d0d64c3794bf94e",
+      "baseline.stderr": "b2e3d521d81665ade5867806c9e7dd4ce4501d16d20bc9f30343aa214ba27ea7",
+      "candidate.jsonl": "6bd08a029fd99d59b2b936b5a70925c68b83b237ac52b3ee84c99433ec219be5",
+      "candidate.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "source.txt": "6621150215e178fb6d2d47ea034a9706bc3b3c59955c20ce713dc62b58a227d8"
+    }
+  },
+  "model_boundary": "Controlled model factories/streams plus actual native QA/plugins, existing input guard tests and actual isolated SQL KB/model repositories",
+  "paid_business_provider_calls": "NONE",
+  "live_shared_kb_qa": "NOT_RUN",
+  "actual_account_cost_effect": "NOT_RUN",
+  "business_ab": "NOT_RUN",
+  "test_deployment": "NOT_RUN",
+  "production": "NOT_RUN"
+}
