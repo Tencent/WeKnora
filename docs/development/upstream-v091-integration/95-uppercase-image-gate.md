@@ -14,12 +14,14 @@ The existing image extension set remains unchanged. File admission, Office encry
 
 Dedicated Linux workflow must reproduce the same upstream tests on the pinned base: uppercase image predicate and full filename chain fail, while audio/video controls pass. Candidate repeats the same tests and the existing import-extension/table admission tests under race detection. Baseline compilation failure is not accepted as behavior evidence.
 
-| Stage | Status at PR creation |
+| Stage | Current status |
 | --- | --- |
 | Source comparison, final chain and enterprise call sites | REVIEWED |
 | Source fix and preserved upstream regressions | IMPLEMENTED |
-| Actual baseline/candidate Linux tests and applicable CI | NOT_RUN; required before acceptance |
+| Actual baseline/candidate Linux tests and applicable CI | PASS: two actual baseline failing groups, two positive controls; candidate 6 groups × 3 race = 18 PASS; final head 14 SUCCESS/3 SKIP |
 | Real image parsing, webpage/MCP, business quality and cost | NOT_RUN |
 | Test deployment / production | NOT_RUN |
 
 The completed semantic audit count is not incremented in this feature PR; the pinned inventory/registry must be updated with actual final CI evidence in the acceptance checkpoint.
+
+Accepted #419 merge: `57054ead0c5119940e4ff517cfc7c23c00376f8e`. Native artifact/source/file hashes and exact-head CI are retained in `evidence/image-filetype-native-before-after.json` and `evidence/pr-419-acceptance.json`. The combined acceptance checkpoint [96](96-auto-tag-and-image-accepted-checkpoint.md) performs the inventory update; real image-quality/cost/deployment acceptance remains NOT_RUN.

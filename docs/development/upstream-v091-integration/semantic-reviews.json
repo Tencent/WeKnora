@@ -2147,7 +2147,7 @@
       "upstream_prs": [
         4276
       ],
-      "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+      "reviewed_local_sha": "57054ead0c5119940e4ff517cfc7c23c00376f8e",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "local_blobs": {
         "internal/application/service/knowledge_process_config_test.go": "f1aec7d0871e9c0462fed2fbd21b8e2e0b96ce22",
@@ -2155,7 +2155,7 @@
         "internal/infrastructure/chunker/strategy.go": "24c62808dd5a42b3a3409dc683435f48add2a31d",
         "internal/infrastructure/chunker/strategy_test.go": "4c565ec00390ec9feac4e010348cdfa5c1c86275",
         "frontend/src/views/knowledge/components/UploadConfirmDialog.vue": "053d8254e34a9e6a0bd7884ce97215d3c347b39b",
-        "frontend/src/views/knowledge/KnowledgeBaseEditorModal.vue": "392628d90be621e26c9a239c0b66bf57775d90d8"
+        "frontend/src/views/knowledge/KnowledgeBaseEditorModal.vue": "e938e1e054d5a00a39803155e288471266ea4afa"
       },
       "upstream_final_blobs": {
         "internal/application/service/knowledge_process_config_test.go": "731f882fcd3cfb9d1a2a14334b9e87237220b31c",
@@ -2171,7 +2171,7 @@
       ],
       "evidence_document": "56-post-merge-source-reconciliation.md",
       "difference": "Final shared explicit-zero defaulting and native Wiki-only preset are present in #379; the local upload fallback additionally preserves saved zero. Empty configs retain defaults; parent-child child overlap is still independent. No index rebuild.",
-      "dependency_review": "Read full #4276 patch/tests, final defaulting functions and later #5181 diff, actual buildSplitterConfigFromChunking/ResolveProcessConfig, preview normalization, parent-child derivation and frontend Wiki-only preset plus upload serialization. Explicit-zero helper is unchanged through v0.9.1. Token hard-budget work is separate. Parent-child child overlap remains independently derived; Wiki-only preset disables parent-child. Re-read full 3d14cd4d..139f04e5 chunker, upload and configuration-test diff: only final Markdown fence scanning and shared explicit-zero defaults/upload nullish fallback. Parent-source mapping and protected-span sorting are unchanged. #378/#379 full CI and combined-current-main regressions passed. Revalidated shared changed paths at b8067ee6649c78c49021d9e464cfbb0f513656b5: frontend/src/views/knowledge/KnowledgeBaseEditorModal.vue. Read actual 139f04e5..b8067ee6 diff: strict_cells is opt-in, while empty/row_identity retains previous behavior. Guarded writes still wrap source proof, row-lock/CAS, snapshot retirement and recovery; body=false is only metadata/link updates. Strict reduction exits before postprocess or settlement, retains operations/results and uses existing physical-call receipt. Exact table edit grant narrows the old shrink bypass. Existing backlink set-difference, conflict retry, claim framework and degenerate rewrite logic are not replaced. UI adds only the policy/review controls and keeps prior upload/directory/history behavior; damaged new labels are a known follow-up UI fix, not a business PASS. Revalidated actual b8067ee6..d26a52a2 changed hunks: explicit TokenLimit now enforces complete title+heading+synthetic context through SplitText/strategy/parent-child before mapping child source offsets; zero-limit keeps prior defaults and protection ordering. Coalescing refuses synthetic prefixes in source spans; new row pieces retain identity/field context, escaped-pipe offsets and source coverage. Preserved parser rows are validated unchanged before model resolution or old-index deletion. processChunks reuses cancellation/source-replacement/persist-error terminal guards instead of acknowledging unrecorded failure. Preview keeps old detected-language size_tokens_approx and adds optional configured full-input diagnostics before preview truncation. Wiki UI only repairs labels/localization and requires existing review UUID with a double-click busy guard; endpoint/proof semantics and directory totals stay intact. Native source/row tests and exact-head #387/#389 CI pass; this is not model tokenizer verification, live business fidelity or deployment acceptance.",
+      "dependency_review": "Read full #4276 patch/tests, final defaulting functions and later #5181 diff, actual buildSplitterConfigFromChunking/ResolveProcessConfig, preview normalization, parent-child derivation and frontend Wiki-only preset plus upload serialization. Explicit-zero helper is unchanged through v0.9.1. Token hard-budget work is separate. Parent-child child overlap remains independently derived; Wiki-only preset disables parent-child. Re-read full 3d14cd4d..139f04e5 chunker, upload and configuration-test diff: only final Markdown fence scanning and shared explicit-zero defaults/upload nullish fallback. Parent-source mapping and protected-span sorting are unchanged. #378/#379 full CI and combined-current-main regressions passed. Revalidated shared changed paths at b8067ee6649c78c49021d9e464cfbb0f513656b5: frontend/src/views/knowledge/KnowledgeBaseEditorModal.vue. Read actual 139f04e5..b8067ee6 diff: strict_cells is opt-in, while empty/row_identity retains previous behavior. Guarded writes still wrap source proof, row-lock/CAS, snapshot retirement and recovery; body=false is only metadata/link updates. Strict reduction exits before postprocess or settlement, retains operations/results and uses existing physical-call receipt. Exact table edit grant narrows the old shrink bypass. Existing backlink set-difference, conflict retry, claim framework and degenerate rewrite logic are not replaced. UI adds only the policy/review controls and keeps prior upload/directory/history behavior; damaged new labels are a known follow-up UI fix, not a business PASS. Revalidated actual b8067ee6..d26a52a2 changed hunks: explicit TokenLimit now enforces complete title+heading+synthetic context through SplitText/strategy/parent-child before mapping child source offsets; zero-limit keeps prior defaults and protection ordering. Coalescing refuses synthetic prefixes in source spans; new row pieces retain identity/field context, escaped-pipe offsets and source coverage. Preserved parser rows are validated unchanged before model resolution or old-index deletion. processChunks reuses cancellation/source-replacement/persist-error terminal guards instead of acknowledging unrecorded failure. Preview keeps old detected-language size_tokens_approx and adds optional configured full-input diagnostics before preview truncation. Wiki UI only repairs labels/localization and requires existing review UUID with a double-click busy guard; endpoint/proof semantics and directory totals stay intact. Native source/row tests and exact-head #387/#389 CI pass; this is not model tokenizer verification, live business fidelity or deployment acceptance. Accepted #417 revalidation: read actual model/classifier task, source-aware ChunkService, background usage identity, configuration service, Swagger fields, five locales and actual editor adapter/controller/loader. Optional confidence pointers preserve old update omissions and explicit zero/false; validation is before provider lookup. No prompt, physical-call fingerprint, task dispatch, vector update, Office/source grant or independent question-model field changes. Native unchanged tests reproduce five actual failures/two positive controls; candidate31groupsx3race=93PASS0skip, frontend13PASS and complete applicable CI passed. New policy does not implement OCR authorization or historical batch tagging. Existing question/embedding/partial-init contracts and Wiki-only explicit-zero/overlap defaults remain unchanged; source revalidation adds zero new counts.",
       "risk": "Future parses with saved size>0/overlap=0 change behavior; empty config retains defaults and existing indexes are untouched. Final Linux ingest/race and all 21 head checks passed. No full rebuild. Business, deployment and production acceptance not run.",
       "validation": "MERGED_FINAL_HEAD_21_SUCCESS;ACTUAL_MAIN_COMBINED_CHUNKER_SOURCELOC_PASS;UPLOAD_7_TYPECHECK_PASS;BUSINESS_NOT_RUN;DEPLOYMENT_NOT_RUN;PRODUCTION_NOT_RUN",
       "validation_evidence": [
@@ -2180,15 +2180,15 @@
         "evidence/pr-378-acceptance.json",
         "evidence/pr-384-acceptance.json",
         "evidence/pr-387-acceptance.json",
-        "evidence/pr-389-acceptance.json"
+        "evidence/pr-389-acceptance.json",
+        "evidence/pr-417-acceptance.json",
+        "evidence/auto-tag-confidence-native-before-after.json"
       ],
       "local_pr": 379,
       "local_candidate_sha": "003a1f65482d3d09ec5bb1fe7235773d086edc94",
       "local_merge_sha": "c5c3d0010e685da9cd885b18d78c6935a415adb7",
-      "revalidation_evidence_document": "67-retrieval-provider-semantic-batch.md",
+      "revalidation_evidence_document": "96-auto-tag-and-image-accepted-checkpoint.md",
       "revalidation_changed_paths": [
-        "internal/infrastructure/chunker/splitter.go",
-        "internal/infrastructure/chunker/strategy.go",
         "frontend/src/views/knowledge/KnowledgeBaseEditorModal.vue"
       ]
     },
@@ -4080,10 +4080,10 @@
     },
     "7aa881cac7b7351475261f885e8b712f9a8d6197": {
       "decision": "ADAPT",
-      "reviewed_local_sha": "95c7e5112360f9ef653c09059038d4da975dc0ea",
+      "reviewed_local_sha": "57054ead0c5119940e4ff517cfc7c23c00376f8e",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "local_blobs": {
-        "internal/application/service/knowledge_auto_tag.go": "570750cfcae84ea526d40eac967350dfd00bdd49",
+        "internal/application/service/knowledge_auto_tag.go": "8e6abce58a2ac23a56c07162e9d46b674461d5f2",
         "internal/application/service/knowledge_auto_tag_test.go": "2e662edc5e2ef8d460c422f8e8966bece0fe1b84",
         "internal/application/service/knowledge_post_process.go": "0c664af7103abba2ffbdf6b5dc0058b7b5640c8e",
         "internal/application/service/chunk.go": "03b127ac9040ae2ecbbc20a0a692230315acba0c",
@@ -4093,7 +4093,18 @@
         "internal/application/access/kb_write.go": "5b35ebae0dc426df8cfb8e06b7cd078af4de328c",
         "internal/types/interfaces/chunk.go": "6db7bf00093d68a4ec0c413f6e8856fefd987178",
         "internal/types/task.go": "8a254631754daf12051e83a23235364398478b0e",
-        "internal/container/container.go": "1335d5d1b3cf9fe5eed39c9944eea7b631de8ba8"
+        "internal/container/container.go": "1335d5d1b3cf9fe5eed39c9944eea7b631de8ba8",
+        "internal/types/knowledgebase.go": "fdc7465ed74ee399352c6e30f4832e43d624a4b2",
+        "internal/application/service/knowledgebase.go": "9cac5dd030182b4dc704d3ef83b5b1de2c4e0c70",
+        "internal/application/service/knowledge_auto_tag_confidence_outcome_test.go": "2bee561c36abf63b1291b81bcebe7dc796d8ae56",
+        "internal/application/service/knowledgebase_auto_tag_confidence_test.go": "33b0b436ad081378b8fd3b7d65991f692a44966d",
+        "internal/types/auto_tag_confidence_json_test.go": "1a88fb920708f2603bb639ca6d3aec78f72f695a",
+        "frontend/src/utils/autoTagConfig.ts": "d0524d32e7af7459056e56e8e1d8301774f2d847",
+        "frontend/src/utils/autoTagConfig.test.ts": "469cfb6d06ee8c903e3c8a2c823a072b20b3c949",
+        "frontend/src/views/knowledge/settings/KBAdvancedSettings.vue": "f6d60ca90b29841b55c0de447f295ee542ea9789",
+        "frontend/src/views/knowledge/settings/KBAdvancedSettings.test.ts": "a4e8d3a7f436679fea4d1113027c9fb006beed93",
+        "frontend/src/views/knowledge/knowledgeSettingsLoad.test.mjs": "fc0e6a005a6a14a14be822cf318f468570de0aa4",
+        ".github/workflows/upstream-v091-auto-tag-confidence.yml": "68ffdd35065854abd97a6012a58f4b85c20595d2"
       },
       "upstream_final_blobs": {
         "internal/application/service/knowledge_auto_tag.go": "971abd5cdb875b748ae061b439502a59dd9381c9",
@@ -4105,10 +4116,17 @@
       ],
       "evidence_document": "76-auto-tag-ocr-source-review.md",
       "difference": "Local auto-tag builder accepts OCR/caption text but its chunk-service/repository selection is text-only. Final upstream #4689 selects three types through the repository and inherits parent positions; that direct repository injection would bypass local document ACL and exact published-document service boundaries. Local typed ACL page and individual safe projection explicitly reject non-text. No runtime fix or wider grant is introduced by this source review.",
-      "dependency_review": "Read all two upstream changed paths, final v0.9.1 source and OCR classifier fixture; git successor history for both paths is empty. Read local postprocess enqueue, constructor/DI, model selection, skip/append/manual-tag tests, source usage context, KB task-write grant, ChunkService text/page methods, typed repository selection, authorized page/individual projections and exact published read context. No database migration. Required implementation is a narrowly source-authorized classifier input path with current revision/state/final grant retention and ephemeral ordering, rather than weakening text APIs or mutating stored source offsets.",
+      "dependency_review": "Read all two upstream changed paths, final v0.9.1 source and OCR classifier fixture; git successor history for both paths is empty. Read local postprocess enqueue, constructor/DI, model selection, skip/append/manual-tag tests, source usage context, KB task-write grant, ChunkService text/page methods, typed repository selection, authorized page/individual projections and exact published read context. No database migration. Required implementation is a narrowly source-authorized classifier input path with current revision/state/final grant retention and ephemeral ordering, rather than weakening text APIs or mutating stored source offsets. Accepted #417 revalidation: read actual model/classifier task, source-aware ChunkService, background usage identity, configuration service, Swagger fields, five locales and actual editor adapter/controller/loader. Optional confidence pointers preserve old update omissions and explicit zero/false; validation is before provider lookup. No prompt, physical-call fingerprint, task dispatch, vector update, Office/source grant or independent question-model field changes. Native unchanged tests reproduce five actual failures/two positive controls; candidate31groupsx3race=93PASS0skip, frontend13PASS and complete applicable CI passed. New policy does not implement OCR authorization or historical batch tagging. Existing question/embedding/partial-init contracts and Wiki-only explicit-zero/overlap defaults remain unchanged; source revalidation adds zero new counts.",
       "risk": "OCR/caption input remains incomplete. Raw tenant/knowledge filters do not replace source permissions. A mixed-type page request currently fails closed under document ACL, so simply changing the existing request would regress ordinary tagging. Preserve manual tags, initial skip-if-tagged no-call behavior, source/model usage audit and existing task limits; no bulk reparse, reindex or unbudgeted historical classification.",
       "validation": "SOURCE_AND_FINAL_TEST_REVIEW_ONLY;LOCAL_RUNTIME_NOT_RUN;CANDIDATE_NOT_IMPLEMENTED;CLOUD_NOT_RUN;BUSINESS_NOT_RUN;DEPLOYMENT_NOT_RUN",
-      "validation_evidence": []
+      "validation_evidence": [
+        "evidence/pr-417-acceptance.json",
+        "evidence/auto-tag-confidence-native-before-after.json"
+      ],
+      "revalidation_changed_paths": [
+        "internal/application/service/knowledge_auto_tag.go"
+      ],
+      "revalidation_evidence_document": "96-auto-tag-and-image-accepted-checkpoint.md"
     },
     "f0e93abafa7f51a1c2a67517640e6563ec17f0d5": {
       "decision": "ADAPT",
@@ -4351,7 +4369,7 @@
       "upstream_prs": [
         4718
       ],
-      "reviewed_local_sha": "6395d5d88dfcabfc73d13ccf15cfd6865a10570c",
+      "reviewed_local_sha": "57054ead0c5119940e4ff517cfc7c23c00376f8e",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "reviewed_upstream_paths": [
         "docs/docs.go",
@@ -4388,21 +4406,21 @@
         "website-docs/03-features/02-knowledge-base.md"
       ],
       "local_blobs": {
-        "docs/docs.go": "5c079d963855f58c962c0b74793124f32d13f8f6",
-        "docs/swagger.json": "af0dfc14154613ad03ae8b38c469029ba8daf0cc",
-        "docs/swagger.yaml": "511633212265f14b9c9699c2d230aeff2510a1dd",
+        "docs/docs.go": "7ba49c658138b8e321c181f77dcac35409984c08",
+        "docs/swagger.json": "12eddae9f4a5bb32f5b56aa3a8115b7efa213543",
+        "docs/swagger.yaml": "61c0716af98852474472530d3432323f40f1b367",
         "frontend/src/api/initialization/index.ts": "be8e110062f9de05724b88fb827d9e5c4ae110e9",
         "frontend/src/api/model/modelUsage.test.ts": "a6e0c3fc96c9ac0a7e9701d875e7ff73120e5131",
         "frontend/src/api/model/modelUsage.ts": "0850e8e59901678abc97470c650f09332f5c4ea3",
-        "frontend/src/i18n/locales/en-US.ts": "d06d24c6910022049edaaa41137cbc159a9982f4",
-        "frontend/src/i18n/locales/ja-JP.ts": "009ff3ed38e4a20ca92a25c4cd5d95fdfa34d270",
-        "frontend/src/i18n/locales/ko-KR.ts": "b39a61e6f885da45437a35a221ed013f8870fc68",
-        "frontend/src/i18n/locales/ru-RU.ts": "0a3d052a7ee91600abf3569981f1d8ac446ad57a",
-        "frontend/src/i18n/locales/zh-CN.ts": "9a8d2d6ed69039a767334ab1cb66be37b907a8e7",
+        "frontend/src/i18n/locales/en-US.ts": "f05f77ae3a55e79a65a5010dae7c7828a6b9eaa3",
+        "frontend/src/i18n/locales/ja-JP.ts": "61f5f8e75d68de1f4af7ebcba2406de14611bf27",
+        "frontend/src/i18n/locales/ko-KR.ts": "6c8cca327aefe50f956a445c268b628f4a16bb74",
+        "frontend/src/i18n/locales/ru-RU.ts": "fc70f88b64d35ad0ff14118d821537666efbe55b",
+        "frontend/src/i18n/locales/zh-CN.ts": "db99101b77dfaa37a064b82e3eaca890fca199a3",
         "frontend/src/i18n/locales/zh-TW.ts": null,
         "frontend/src/types/knowledgeProcess.ts": "c11c498d167b0e4e83f3b7554e122e328629556b",
-        "frontend/src/views/knowledge/KnowledgeBaseEditorModal.vue": "392628d90be621e26c9a239c0b66bf57775d90d8",
-        "frontend/src/views/knowledge/settings/KBAdvancedSettings.vue": "4df8f0731789894b073ca9af9d29dccc5abb0378",
+        "frontend/src/views/knowledge/KnowledgeBaseEditorModal.vue": "e938e1e054d5a00a39803155e288471266ea4afa",
+        "frontend/src/views/knowledge/settings/KBAdvancedSettings.vue": "f6d60ca90b29841b55c0de447f295ee542ea9789",
         "internal/agent/operations/parsing_faq_test.go": null,
         "internal/application/repository/knowledgebase.go": "1746fc2436a6d8cb917aa8abee30bb47e8028f1a",
         "internal/application/repository/model_usage.go": "af15966aba65e36fc33cffa611331b08ee839efd",
@@ -4410,7 +4428,7 @@
         "internal/application/service/knowledge_post_process.go": "0c664af7103abba2ffbdf6b5dc0058b7b5640c8e",
         "internal/application/service/knowledge_process.go": "da34cd8f4dca7d2596bbdaaca0f9cbdc6f9ba69a",
         "internal/application/service/knowledge_process_config.go": "9e5b2d82aa01cbec927abeb2ed69e36c81aaf1f9",
-        "internal/application/service/knowledgebase.go": "0383b68d399fdd863b92ba17794cb94a4cc2faae",
+        "internal/application/service/knowledgebase.go": "9cac5dd030182b4dc704d3ef83b5b1de2c4e0c70",
         "internal/application/service/model.go": "cee5a9956ee020c093c691a2700c087a0b8802f2",
         "internal/application/service/model_policy.go": "b9fa5582a4a0827933d0e187b1ea0481b5c3503d",
         "internal/application/service/question_model.go": null,
@@ -4422,7 +4440,7 @@
         "internal/handler/question_generation_model.go": null,
         "internal/handler/question_generation_model_test.go": null,
         "internal/types/knowledge_process.go": "99936c0da6898f3e390e15627a30c57dfbd85f3f",
-        "internal/types/knowledgebase.go": "377c4bcd933ac92c27d2cabc50963a4487d26a39",
+        "internal/types/knowledgebase.go": "fdc7465ed74ee399352c6e30f4832e43d624a4b2",
         "internal/types/model.go": "7f7d2f7e1b0acd1046aff15e21f6d23131d9a42a",
         "website-docs/03-features/02-knowledge-base.md": "85a1528ceff32c80149ce02093826fed7dd464fb",
         "internal/handler/initialization_vision_patch.go": "089700501cb971e3f2c5f259d6b9f20d07554fc7",
@@ -4465,16 +4483,29 @@
       },
       "evidence_document": "90-model-config-source-review.md",
       "difference": "Independent question generation is missing: the existing QuestionGenerationConfig has no ModelID, and full-document, batched and manual regeneration still choose SummaryModelID. Adapt the upstream model field, runtime resolver, active/visible-chat validation, old-client presence semantics, reference/deletion guards, optional administrator selector and generated API definitions; retain enterprise default inheritance. No runtime implementation of this feature is claimed.",
-      "dependency_review": "Read all 32 initial changed paths, tests, generated schema/locale deltas, final unchanged model resolver/tests and the #5223 initialization successor. Existing JSON config column means no new migration. Local task payload/attempt, physical-call audit and unknown-result protection must fence old attempts even if model settings change; no cross-model replay or automatic historical reparse. Real PostgreSQL/SQLite model-usage and all three generation paths require future candidate tests. Upstream Agent annotation is not approval for browser/shell/credential features. Re-read all accepted #413 initialization hunks and the new vision merge helper: only the settings request/merge path changes; lower initialization create/reuse/secret-fill paths and model authority remain unchanged. New native race cases retain owner stamps, existing model ownership, editor parameters, response redaction and shared-admin storage restrictions. No new provider request or schema is introduced. This revalidation adds zero reviewed commits.",
+      "dependency_review": "Read all 32 initial changed paths, tests, generated schema/locale deltas, final unchanged model resolver/tests and the #5223 initialization successor. Existing JSON config column means no new migration. Local task payload/attempt, physical-call audit and unknown-result protection must fence old attempts even if model settings change; no cross-model replay or automatic historical reparse. Real PostgreSQL/SQLite model-usage and all three generation paths require future candidate tests. Upstream Agent annotation is not approval for browser/shell/credential features. Re-read all accepted #413 initialization hunks and the new vision merge helper: only the settings request/merge path changes; lower initialization create/reuse/secret-fill paths and model authority remain unchanged. New native race cases retain owner stamps, existing model ownership, editor parameters, response redaction and shared-admin storage restrictions. No new provider request or schema is introduced. This revalidation adds zero reviewed commits. Accepted #417 revalidation: read actual model/classifier task, source-aware ChunkService, background usage identity, configuration service, Swagger fields, five locales and actual editor adapter/controller/loader. Optional confidence pointers preserve old update omissions and explicit zero/false; validation is before provider lookup. No prompt, physical-call fingerprint, task dispatch, vector update, Office/source grant or independent question-model field changes. Native unchanged tests reproduce five actual failures/two positive controls; candidate31groupsx3race=93PASS0skip, frontend13PASS and complete applicable CI passed. New policy does not implement OCR authorization or historical batch tagging. Existing question/embedding/partial-init contracts and Wiki-only explicit-zero/overlap defaults remain unchanged; source revalidation adds zero new counts.",
       "risk": "Source review is not deployment or business/cost acceptance. Preserve original caller/source authorization and unknown-call settlement. No production reparse or model switch.",
       "validation": "SOURCE_REVIEWED;IMPLEMENTATION_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
       "revalidation_changed_paths": [
-        "internal/handler/initialization.go"
+        "docs/docs.go",
+        "docs/swagger.json",
+        "docs/swagger.yaml",
+        "frontend/src/i18n/locales/en-US.ts",
+        "frontend/src/i18n/locales/ja-JP.ts",
+        "frontend/src/i18n/locales/ko-KR.ts",
+        "frontend/src/i18n/locales/ru-RU.ts",
+        "frontend/src/i18n/locales/zh-CN.ts",
+        "frontend/src/views/knowledge/KnowledgeBaseEditorModal.vue",
+        "frontend/src/views/knowledge/settings/KBAdvancedSettings.vue",
+        "internal/application/service/knowledgebase.go",
+        "internal/types/knowledgebase.go"
       ],
-      "revalidation_evidence_document": "91-evaluation-settings-accepted-checkpoint.md",
+      "revalidation_evidence_document": "96-auto-tag-and-image-accepted-checkpoint.md",
       "validation_evidence": [
         "evidence/pr-413-acceptance.json",
-        "evidence/kb-partial-config-native-before-after.json"
+        "evidence/kb-partial-config-native-before-after.json",
+        "evidence/pr-417-acceptance.json",
+        "evidence/auto-tag-confidence-native-before-after.json"
       ]
     },
     "417e3959364233f3c2747d620e9b0ae42694cf24": {
@@ -4483,7 +4514,7 @@
       "upstream_prs": [
         5223
       ],
-      "reviewed_local_sha": "6395d5d88dfcabfc73d13ccf15cfd6865a10570c",
+      "reviewed_local_sha": "57054ead0c5119940e4ff517cfc7c23c00376f8e",
       "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
       "reviewed_upstream_paths": [
         "internal/handler/initialization.go",
@@ -4499,7 +4530,7 @@
         "internal/handler/initialization_owner_test.go": "5dcae28d933b6e62bf514238bb23cbfe514ca80b",
         "internal/handler/initialization_partial_test.go": "8ab3c81e878ae7cac04d098998775902b620421e",
         "internal/types/knowledge_process.go": "99936c0da6898f3e390e15627a30c57dfbd85f3f",
-        "internal/types/knowledgebase.go": "377c4bcd933ac92c27d2cabc50963a4487d26a39",
+        "internal/types/knowledgebase.go": "fdc7465ed74ee399352c6e30f4832e43d624a4b2",
         "internal/handler/initialization_vision_patch.go": "089700501cb971e3f2c5f259d6b9f20d07554fc7",
         "internal/handler/initialization_vision_patch_test.go": "9cc69db6cca81ed8d60c97a359f4e6754c64b277",
         ".github/workflows/upstream-v091-kb-partial-config.yml": "1794a40cd7bebdb341e40539b8f4fa4d38ad1a5b"
@@ -4510,23 +4541,61 @@
       },
       "evidence_document": "90-model-config-source-review.md",
       "difference": "Accepted #413 implements presence-aware initialization configuration for existing local fields and retains stricter invalid explicit VLM rejection. Omitted configuration/credentials survive, explicit clears and legacy disable are honored. This does not expose #4718 independent question-model fields, which remain a separately missing feature.",
-      "dependency_review": "Read both upstream changed paths, complete native HTTP test and final configuration-presence implementation. Native local identical baseline has five actual failing subcases and three positive controls; candidate 13 roots x3 race PASS. Keep KB admin-share/storage ownership and explicit embedding restrictions. Preserve omitted credentials; explicit disable clears legacy activation. No new SQL column/migration, reparse, rebuild or provider invocation. Dedicated final-head cloud before/after and applicable CI remain pending. Re-read all accepted #413 initialization hunks and the new vision merge helper: only the settings request/merge path changes; lower initialization create/reuse/secret-fill paths and model authority remain unchanged. New native race cases retain owner stamps, existing model ownership, editor parameters, response redaction and shared-admin storage restrictions. No new provider request or schema is introduced. This revalidation adds zero reviewed commits.",
+      "dependency_review": "Read both upstream changed paths, complete native HTTP test and final configuration-presence implementation. Native local identical baseline has five actual failing subcases and three positive controls; candidate 13 roots x3 race PASS. Keep KB admin-share/storage ownership and explicit embedding restrictions. Preserve omitted credentials; explicit disable clears legacy activation. No new SQL column/migration, reparse, rebuild or provider invocation. Dedicated final-head cloud before/after and applicable CI remain pending. Re-read all accepted #413 initialization hunks and the new vision merge helper: only the settings request/merge path changes; lower initialization create/reuse/secret-fill paths and model authority remain unchanged. New native race cases retain owner stamps, existing model ownership, editor parameters, response redaction and shared-admin storage restrictions. No new provider request or schema is introduced. This revalidation adds zero reviewed commits. Accepted #417 revalidation: read actual model/classifier task, source-aware ChunkService, background usage identity, configuration service, Swagger fields, five locales and actual editor adapter/controller/loader. Optional confidence pointers preserve old update omissions and explicit zero/false; validation is before provider lookup. No prompt, physical-call fingerprint, task dispatch, vector update, Office/source grant or independent question-model field changes. Native unchanged tests reproduce five actual failures/two positive controls; candidate31groupsx3race=93PASS0skip, frontend13PASS and complete applicable CI passed. New policy does not implement OCR authorization or historical batch tagging. Existing question/embedding/partial-init contracts and Wiki-only explicit-zero/overlap defaults remain unchanged; source revalidation adds zero new counts.",
       "risk": "Source review is not deployment or business/cost acceptance. Preserve original caller/source authorization and unknown-call settlement. No production reparse or model switch.",
       "validation": "MERGED_CI_PASS;NATIVE_BEFORE_AFTER_RACE_PASS;BUSINESS_NOT_RUN;DEPLOYMENT_NOT_RUN",
       "local_pr": 413,
       "validation_evidence": [
         "evidence/kb-partial-config-local-before-after.json",
         "evidence/pr-413-acceptance.json",
-        "evidence/kb-partial-config-native-before-after.json"
+        "evidence/kb-partial-config-native-before-after.json",
+        "evidence/pr-417-acceptance.json",
+        "evidence/auto-tag-confidence-native-before-after.json"
       ],
       "revalidation_changed_paths": [
-        "internal/handler/initialization.go",
-        "internal/handler/initialization_partial_test.go"
+        "internal/types/knowledgebase.go"
       ],
-      "revalidation_evidence_document": "91-evaluation-settings-accepted-checkpoint.md",
+      "revalidation_evidence_document": "96-auto-tag-and-image-accepted-checkpoint.md",
       "integration_decision": "ADAPT",
       "implementation_status": "ACCEPTED_ADAPTATION",
       "local_merge_sha": "6395d5d88dfcabfc73d13ccf15cfd6865a10570c"
+    },
+    "f59bc1cc3a246865c205c2ba746b41f7664cbfac": {
+      "decision": "MERGE",
+      "domain": "parsing",
+      "upstream_prs": [
+        5371
+      ],
+      "reviewed_local_sha": "57054ead0c5119940e4ff517cfc7c23c00376f8e",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "local_blobs": {
+        "internal/application/service/knowledge_util.go": "7782931a85abebb7e52614df8436bc0310590dc4",
+        "internal/application/service/knowledge_util_filetype_test.go": "80129a4b9cb33d53246b12b1a74a9577f36137cf",
+        "internal/application/service/knowledge_image_case_test.go": "b6723fe12f131cec05b57917f1c2c4e234fc4898",
+        "internal/application/service/knowledge_create.go": "1b5e11e4ef528ea96bae3b11789d07328ed89420",
+        "internal/application/service/knowledge_process.go": "da34cd8f4dca7d2596bbdaaca0f9cbdc6f9ba69a",
+        "internal/application/service/knowledge_clone_move.go": "596589761e1732c5bbf318b835e948a2b2ae0368",
+        ".github/workflows/upstream-v091-image-filetype.yml": "df2e1088f3701dd851bfed7cb134a3fdc329220c"
+      },
+      "upstream_final_blobs": {
+        "internal/application/service/knowledge_util.go": "ab42b6106ff68f2b9c85644d4e0e7bc175de8811",
+        "internal/application/service/knowledge_util_filetype_test.go": "7654924cb48dac03c8ee2b892116c835e0f4ca45"
+      },
+      "reviewed_upstream_paths": [
+        "internal/application/service/knowledge_util.go",
+        "internal/application/service/knowledge_util_filetype_test.go"
+      ],
+      "evidence_document": "95-uppercase-image-gate.md",
+      "revalidation_evidence_document": "96-auto-tag-and-image-accepted-checkpoint.md",
+      "implementation_status": "ACCEPTED_UPSTREAM_FIX",
+      "difference": "Uppercase extensions pass local import admission and remain raw in upload/clone/retry FileType. Local IsImageType lacked normalization while audio/video already normalize. Reuse final upstream ToLower and both native upstream regressions in a separate file, retaining custom HTML/XMind/import/table tests. No parser replacement or wider image allow-list.",
+      "dependency_review": "Read both initial changed paths, final v0.9.1 source/tests and empty successor path history. Read getFileType, common import gate, upload FileType assignment, clone/retry payload construction, multimodal-disabled guard and post-process image branch. No schema/config migration. Native base two actual failure groups and audio/video positive controls; candidate six groups xthree race=18PASS0skip and applicable CI passed. Default model, Office/IRM/source grants and image format allow-list remain unchanged.",
+      "risk": "Existing multimodal enabled/disabled policy now also applies to uppercase images. Does not prove OCR/VLM output quality or real model cost. No automatic historical reparse, index rebuild, production data mutation or provider call performed.",
+      "validation": "MERGED_CI_PASS;NATIVE_BEFORE_AFTER_RACE_PASS;BUSINESS_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation_evidence": [
+        "evidence/pr-419-acceptance.json",
+        "evidence/image-filetype-native-before-after.json"
+      ]
     }
   }
 }

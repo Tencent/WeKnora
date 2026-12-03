@@ -1,6 +1,6 @@
 # 上游完整提交覆盖清单
 
-远端基线：`89063f84e996d1b2bdfe62a32913d7175d32645b`；共同祖先：`bccb4b151bae403508da77fbb174efc79dc47c1a`。
+远端基线：`57054ead0c5119940e4ff517cfc7c23c00376f8e`；共同祖先：`bccb4b151bae403508da77fbb174efc79dc47c1a`。
 
 此文件由 `scripts/ops/audit_upstream_v091.py` 生成。覆盖所有非 merge 提交；merge 的最终树变化包含在区间源码差异中。
 `ALREADY_PRESENT/PENDING` 仅表示祖先或稳定 patch-id；REVIEWED 项另有最终源码、调用链及测试证据。
@@ -1245,7 +1245,7 @@
 | v0.9.0..v0.9.1 | [2b964af2c](https://github.com/Tencent/WeKnora/commit/2b964af2cde01577c15a742a67659e8e59a3c18d) [#5578](https://github.com/Tencent/WeKnora/pull/5578) | fix(search): highlight keywords without rewriting markup (#5578) | frontend | ADAPT/UNRESOLVED | `frontend/src/components/GlobalCommandPalette/useHighlight.ts` | PENDING/NOT_RUN |
 | v0.9.0..v0.9.1 | [40013f001](https://github.com/Tencent/WeKnora/commit/40013f001af502e89a1b2baa43e5457728554a6c) [#5822](https://github.com/Tencent/WeKnora/pull/5822) | fix(mcp-server): create knowledge bases with the web UI chunking defaults (#5822) | other | ADAPT/UNRESOLVED | `mcp-server/weknora_mcp_server.py` | PENDING/NOT_RUN |
 | v0.9.0..v0.9.1 | [fc39b1ff2](https://github.com/Tencent/WeKnora/commit/fc39b1ff21b27c2ac3d101b4435c173215dd2fed) [#5369](https://github.com/Tencent/WeKnora/pull/5369) | fix(kb): persist the default indexing strategy for FAQ knowledge bases (#5369) | other | ADAPT/UNRESOLVED | `internal/types/knowledgebase.go` | PENDING/NOT_RUN |
-| v0.9.0..v0.9.1 | [f59bc1cc3](https://github.com/Tencent/WeKnora/commit/f59bc1cc3a246865c205c2ba746b41f7664cbfac) [#5371](https://github.com/Tencent/WeKnora/pull/5371) | fix(service): make IsImageType case-insensitive like IsAudioType/IsVideoType (#5371) | other | ADAPT/UNRESOLVED | `internal/application/service/knowledge_util.go`<br>`internal/application/service/knowledge_util_filetype_test.go` | PENDING/NOT_RUN |
+| v0.9.0..v0.9.1 | [f59bc1cc3](https://github.com/Tencent/WeKnora/commit/f59bc1cc3a246865c205c2ba746b41f7664cbfac) [#5371](https://github.com/Tencent/WeKnora/pull/5371) | fix(service): make IsImageType case-insensitive like IsAudioType/IsVideoType (#5371) | parsing | MERGE/UNRESOLVED | `internal/application/service/knowledge_util.go`<br>`internal/application/service/knowledge_util_filetype_test.go` | REVIEWED/MERGED_CI_PASS;NATIVE_BEFORE_AFTER_RACE_PASS;BUSINESS_NOT_RUN;DEPLOYMENT_NOT_RUN |
 | v0.9.0..v0.9.1 | [6087a8e1f](https://github.com/Tencent/WeKnora/commit/6087a8e1f69e93108551de0c96572639ebff03eb) [#5734](https://github.com/Tencent/WeKnora/pull/5734) | fix(knowledge): keep leading digits in generated questions (#5734) | other | ADAPT/UNRESOLVED | `internal/application/service/knowledge_process.go` | PENDING/NOT_RUN |
 | v0.9.0..v0.9.1 | [032c67f30](https://github.com/Tencent/WeKnora/commit/032c67f30d63f744ffa9131887c35f7d15121224) [#5751](https://github.com/Tencent/WeKnora/pull/5751) | fix(client): reject trailing data in JSON responses (#5751) | other | ADAPT/UNRESOLVED | `client/client.go` | PENDING/NOT_RUN |
 | v0.9.0..v0.9.1 | [89cb4ba6e](https://github.com/Tencent/WeKnora/commit/89cb4ba6e41dc0ff3f614c03f6c84d5e55e7e0cb)  | fix(system): refine document progress UI, refresh flow, and backend filters | wiki | ADAPT/UNRESOLVED | `frontend/src/views/system/DocumentProgress.test.ts`<br>`frontend/src/views/system/DocumentProgress.vue` | PENDING/NOT_RUN |
