@@ -21,8 +21,8 @@ whole pipeline was free.
 ## Verification
 
 - Five model packages: local complete suites, race enabled, three repetitions
-  PASS (139 top-level tests per repetition before adding the optional live Redis
-  connection test). Seven new admission groups check rejected provider calls,
+  PASS (139 top-level tests per repetition; optional live Redis test skipped
+  locally). Seven new admission groups check rejected provider calls,
   FIFO cancellation cleanup, backend failure, safe errors and policy isolation.
 - The optional live Redis test is NOT_RUN locally. Cloud CI requires isolated
   Redis, verifies successful acquisition, then rejects a closed client. It does
