@@ -126,6 +126,9 @@ func (s *knowledgeBaseService) GetRepository() interfaces.KnowledgeBaseRepositor
 func (s *knowledgeBaseService) CreateKnowledgeBase(ctx context.Context,
 	kb *types.KnowledgeBase,
 ) (*types.KnowledgeBase, error) {
+	if !kb.WikiConfig.ValidTableProtection() {
+		return nil, errors.New("unsupported Wiki table protection policy")
+	}
 	// Generate UUID and set creation timestamps
 	if kb.ID == "" {
 		kb.ID = uuid.New().String()
@@ -510,6 +513,10 @@ func (s *knowledgeBaseService) UpdateKnowledgeBase(ctx context.Context,
 	description string,
 	config *types.KnowledgeBaseConfig,
 ) (*types.KnowledgeBase, error) {
+	if config != nil && !config.WikiConfig.ValidTableProtection() {
+		return nil, errors.New("unsupported Wiki table protection policy")
+	}
+
 	if id == "" {
 		logger.Error(ctx, "Knowledge base ID is empty")
 		return nil, errors.New("knowledge base ID cannot be empty")

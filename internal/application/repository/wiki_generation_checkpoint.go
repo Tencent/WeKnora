@@ -12,6 +12,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/models/physicalcall"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
+	"github.com/Tencent/WeKnora/internal/wiki/tableguard"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 	"gorm.io/gorm/logger"
@@ -545,6 +546,8 @@ func noteWikiRecoveryPersistenceFailure(ctx context.Context, db *gorm.DB, cause 
 	}
 	class := "page_storage_failed"
 	switch {
+	case errors.Is(cause, tableguard.ErrChanged), errors.Is(cause, tableguard.ErrUnsupported):
+		class = "strict_table_review_required"
 	case errors.Is(cause, ErrWikiPageConflict), errors.Is(cause, ErrWikiMCPInputsChanged):
 		class = "input_conflict"
 	case errors.Is(cause, ErrWikiMCPUnverified),

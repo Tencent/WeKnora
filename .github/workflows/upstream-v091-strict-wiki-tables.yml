@@ -1,0 +1,59 @@
+name: Upstream v091 strict Wiki tables
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - internal/wiki/tableguard/**
+      - internal/application/repository/wiki*.go
+      - internal/application/service/wiki*.go
+      - internal/application/service/knowledgebase.go
+      - internal/types/wiki*.go
+      - internal/agent/tools/wiki_replace_text.go
+      - internal/handler/wiki_strict_tables.go
+      - frontend/src/views/knowledge/KnowledgeBaseEditorModal.vue
+      - frontend/src/views/knowledge/wiki/WikiBrowser.vue
+      - .github/workflows/upstream-v091-strict-wiki-tables.yml
+  push:
+    branches: ['feat/upstream-v091-strict-wiki-tables']
+permissions:
+  contents: read
+concurrency:
+  group: strict-wiki-tables-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  strict-tables-postgres-and-race:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: paradedb/paradedb:v0.22.2-pg17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: synthetic-strict-only
+          POSTGRES_DB: weknora_wiki_strict_tables_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d weknora_wiki_strict_tables_test"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      GOMAXPROCS: '4'
+      SYNC_EXECUTION_POSTGRES_DSN: postgres://postgres:synthetic-strict-only@127.0.0.1:5432/weknora_wiki_strict_tables_test?sslmode=disable
+      REQUIRE_SYNC_EXECUTION_POSTGRES: '1'
+      WIKI_STRICT_TABLES_POSTGRES_DSN: postgres://postgres:synthetic-strict-only@127.0.0.1:5432/weknora_wiki_strict_tables_test?sslmode=disable
+      WIKI_HISTORY_POSTGRES_DSN: postgres://postgres:synthetic-strict-only@127.0.0.1:5432/weknora_wiki_strict_tables_test?sslmode=disable
+      REQUIRE_WIKI_STRICT_POSTGRES: '1'
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Install native test prerequisites
+        run: sudo apt-get update && sudo apt-get install -y build-essential libsqlite3-dev
+      - name: Exact contextual facts, reference targets and ambiguous table refusal
+        run: go test -race -count=3 ./internal/wiki/tableguard
+      - name: Native atomic write, retained source proof, history, scoped edit and review
+        run: >-
+          go test -race -p 2 -count=3 -timeout=8m
+          ./internal/application/repository ./internal/application/service ./internal/router
+          -run '^(TestWikiStrict|TestWikiWriteRoutesDenyOutOfScopeAPIKeyKB)'

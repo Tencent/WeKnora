@@ -103,6 +103,14 @@
             </div>
 
             <div v-if="!isFAQ && formData.indexingStrategy.wikiEnabled && (editorMode === 'edit' || advancedCreateOpen)" class="form-item">
+              <label class="form-label">Wiki ????</label>
+              <t-select v-model="formData.wikiConfig.tableProtection">
+                <t-option value="row_identity" label="???????" />
+                <t-option value="strict_cells" label="????????????????" />
+              </t-select>
+              <p class="form-tip">??????????????????????????????????????????????????????????????????????????</p>
+            </div>
+            <div v-if="!isFAQ && formData.indexingStrategy.wikiEnabled && (editorMode === 'edit' || advancedCreateOpen)" class="form-item">
               <label class="form-label">{{ $t('knowledgeEditor.wiki.contentInstructionsLabel') }}</label>
               <p class="form-tip">{{ $t('knowledgeEditor.wiki.contentInstructionsTip') }}</p>
               <t-textarea
@@ -1024,6 +1032,7 @@ const initFormData = (type: 'document' | 'faq' = 'document') => {
       synthesisModelId: '',
       maxPagesPerIngest: 0,
       extractionGranularity: 'standard' as 'focused' | 'standard' | 'exhaustive',
+      tableProtection: 'row_identity' as 'row_identity' | 'strict_cells',
       contentInstructions: '',
       extractionInstructions: '',
     },
@@ -1188,6 +1197,7 @@ const loadKBData = async (
       },
       wikiConfig: {
         synthesisModelId: kb.wiki_config?.synthesis_model_id || '',
+        tableProtection: (kb.wiki_config?.table_protection || 'row_identity') as 'row_identity' | 'strict_cells',
         maxPagesPerIngest: kb.wiki_config?.max_pages_per_ingest || 0,
         extractionGranularity: (
           kb.wiki_config?.extraction_granularity === 'focused' ||
@@ -1639,6 +1649,7 @@ const buildSubmitData = () => {
       synthesis_model_id: formData.value.modelConfig?.wikiSynthesisModelId || '',
       max_pages_per_ingest: formData.value.wikiConfig?.maxPagesPerIngest || 0,
       extraction_granularity: formData.value.wikiConfig?.extractionGranularity || 'standard',
+      table_protection: formData.value.wikiConfig?.tableProtection || 'row_identity',
       content_instructions: formData.value.wikiConfig?.contentInstructions || '',
       extraction_instructions: formData.value.wikiConfig?.extractionInstructions || '',
     }
@@ -1742,6 +1753,7 @@ const doSubmit = async () => {
           synthesis_model_id: formData.value.modelConfig?.wikiSynthesisModelId || '',
           max_pages_per_ingest: formData.value.wikiConfig.maxPagesPerIngest || 0,
           extraction_granularity: formData.value.wikiConfig.extractionGranularity || 'standard',
+          table_protection: formData.value.wikiConfig.tableProtection || 'row_identity',
           content_instructions: formData.value.wikiConfig.contentInstructions || '',
           extraction_instructions: formData.value.wikiConfig.extractionInstructions || '',
         }

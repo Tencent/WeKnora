@@ -1,0 +1,45 @@
+package handler
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"time"
+
+	"github.com/Tencent/WeKnora/internal/types/interfaces"
+	"github.com/gin-gonic/gin"
+)
+
+// ResumeStrictTableReview uses the normal Wiki ownership and KB write guards.
+func (h *WikiPageHandler) ResumeStrictTableReview(c *gin.Context) {
+	kb, _, err := h.validateWikiKB(c)
+	if err != nil {
+		c.Error(err)
+		return
+	}
+	var body struct {
+		CheckedAt time.Time `json:"checked_at"`
+		ReviewID  string    `json:"review_id"`
+	}
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 2048)
+	decoder := json.NewDecoder(c.Request.Body)
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(&body) != nil || decoder.Decode(new(any)) != io.EOF ||
+		body.CheckedAt.IsZero() || body.ReviewID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid review identity"})
+		return
+	}
+	manager, ok := h.wikiService.(interfaces.WikiStrictTableReviewManager)
+	if !ok {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Strict table review unavailable"})
+		return
+	}
+	if err := manager.ResumeStrictTableReview(c.Request.Context(), kb, body.CheckedAt, body.ReviewID); err != nil {
+		c.JSON(
+			http.StatusConflict,
+			gin.H{"error": "Review changed or durable model recovery is unavailable; refresh status"},
+		)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "work_retained": true})
+}

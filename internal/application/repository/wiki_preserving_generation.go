@@ -186,6 +186,9 @@ func replacePreservedWikiPage(ctx context.Context, tx *gorm.DB, page *types.Wiki
 	if wikiDigest(&previous) != expected || previous.Slug != page.Slug {
 		return false, ErrWikiPageConflict
 	}
+	if err := checkStrictWikiTables(ctx, tx, &previous, page); err != nil {
+		return false, err
+	}
 	if err := retainWikiPublishedSnapshot(ctx, tx, &previous, page); err != nil {
 		return false, err
 	}

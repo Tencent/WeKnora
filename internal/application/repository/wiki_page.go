@@ -156,7 +156,7 @@ func (r *wikiPageRepository) Create(ctx context.Context, page *types.WikiPage) (
 // map call *did* write empty status — one inconsistent half-update. The map
 // covers every column UpdatePage mutates, so no UpdateMeta chaser is needed.
 func (r *wikiPageRepository) Update(ctx context.Context, page *types.WikiPage) error {
-	return r.guardedWikiWrite(ctx, page, func(tx *gorm.DB) error { return updateWikiPageRow(tx, page) })
+	return r.guardedWikiWrite(ctx, page, true, func(tx *gorm.DB) error { return updateWikiPageRow(tx, page) })
 }
 
 // UpdateWithRevision snapshots the version being superseded and applies the
@@ -167,7 +167,7 @@ func (r *wikiPageRepository) Update(ctx context.Context, page *types.WikiPage) e
 func (r *wikiPageRepository) UpdateWithRevision(
 	ctx context.Context, page *types.WikiPage, rev *types.WikiPageRevision,
 ) error {
-	return r.guardedWikiWrite(ctx, page, func(tx *gorm.DB) error {
+	return r.guardedWikiWrite(ctx, page, true, func(tx *gorm.DB) error {
 		if rev != nil {
 			// An already-present (page_id, version) pair means a concurrent
 			// writer snapshotted the same version first; its copy is
@@ -323,7 +323,7 @@ func (r *wikiPageRepository) DeleteRevisionsByPage(ctx context.Context, pageID s
 // pages appear as v2 on first view and confuse users who expect `version` to
 // correspond to the number of intentional revisions.
 func (r *wikiPageRepository) UpdateAutoLinkedContent(ctx context.Context, page *types.WikiPage) error {
-	return r.guardedWikiWrite(ctx, page, func(tx *gorm.DB) error {
+	return r.guardedWikiWrite(ctx, page, true, func(tx *gorm.DB) error {
 		result := tx.
 			Model(page).
 			Where("id = ?", page.ID).
@@ -350,7 +350,7 @@ func (r *wikiPageRepository) UpdateAutoLinkedContent(ctx context.Context, page *
 //
 // Used by link maintenance, re-ingest (same-content case), and status changes.
 func (r *wikiPageRepository) UpdateMeta(ctx context.Context, page *types.WikiPage) error {
-	return r.guardedWikiWrite(ctx, page, func(tx *gorm.DB) error {
+	return r.guardedWikiWrite(ctx, page, false, func(tx *gorm.DB) error {
 		result := tx.
 			Model(page).
 			Where("id = ?", page.ID).
