@@ -27,9 +27,9 @@ type EmbedChannelService interface {
 	RotateToken(ctx context.Context, tenantID uint64, id string) (*types.EmbedChannel, string, error)
 	LookupForEmbed(ctx context.Context, channelID, token string) (*types.EmbedChannel, error)
 	LookupEnabledChannel(ctx context.Context, channelID string) (*types.EmbedChannel, error)
-	IssueSessionToken(ctx context.Context, channelID string) (sessionToken string, expiresIn int, err error)
+	IssueSessionToken(ctx context.Context, channelID, visitorID string) (sessionToken string, expiresIn int, err error)
 	IssuePreviewSession(ctx context.Context, tenantID uint64, channelID string) (sessionToken string, expiresIn int, err error)
-	ResolveSessionToken(ctx context.Context, token string) (channelID string, err error)
+	ResolveSessionToken(ctx context.Context, token string) (*types.EmbedSessionGrant, error)
 	PublicConfig(ctx context.Context, ch *types.EmbedChannel) types.EmbedChannelPublicConfig
 	// MentionableKnowledgeBaseIDs returns the knowledge bases an embed
 	// visitor may @-mention: exactly the agent's mounted set (#4046).

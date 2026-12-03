@@ -261,9 +261,11 @@ func RegisterAuthRoutes(r *gin.RouterGroup, handler *handler.AuthHandler, g *rba
 //
 // Reads (GetSystemInfo / ListParserEngines / GetStorageEngineStatus)
 // are gated to Viewer+ — any tenant member can see "is the parser
-// reachable". The /*-check / /reconnect endpoints actively probe
-// remote services with tenant credentials and could trigger network
-// fanout, so they're Admin+.
+// reachable". The /*-check endpoints actively probe remote services with
+// tenant credentials without mutating process-global state, so they're
+// Admin+. ReconnectDocReader mutates the process-wide DocumentReader
+// singleton shared by all tenants, so it is restricted to SystemAdmin
+// JWT sessions and undeclared for API keys (default-deny).
 func RegisterSystemRoutes(
 	r *gin.RouterGroup,
 	handler *handler.SystemHandler,
@@ -273,13 +275,18 @@ func RegisterSystemRoutes(
 	// not trigger it. Undeclared for the API-key gate, so keys are denied.
 	r.POST("/system/host-project-dir", g.Viewer(), handler.PickHostProjectDir)
 
+	// Process-global DocReader singleton mutation: restricted to SystemAdmin
+	// JWT sessions. Registered outside systemRoutes so API keys (including
+	// tenant full-access, manage_vector_stores, and platform keys) remain
+	// default-denied.
+	r.POST("/system/docreader/reconnect", g.SystemAdmin(), handler.ReconnectDocReader)
+
 	systemRoutes := g.apiKeyGroup(r.Group("/system"), apiKeyManageVectorStores(apiKeyFullAccess()))
 	{
 		systemRoutes.With(apiKeyAny()).GET("/capabilities", g.Viewer(), handler.GetDeploymentCapabilities)
 		systemRoutes.GET("/info", g.Viewer(), handler.GetSystemInfo)
 		systemRoutes.GET("/parser-engines", g.Viewer(), handler.ListParserEngines)
 		systemRoutes.POST("/parser-engines/check", g.Admin(), handler.CheckParserEngines)
-		systemRoutes.POST("/docreader/reconnect", g.Admin(), handler.ReconnectDocReader)
 		systemRoutes.GET("/storage-engine-status", g.Viewer(), handler.GetStorageEngineStatus)
 		systemRoutes.POST("/storage-engine-check", g.Admin(), handler.CheckStorageEngine)
 		systemRoutes.POST("/sandbox-check", g.Admin(), handler.CheckSandboxConfig)
