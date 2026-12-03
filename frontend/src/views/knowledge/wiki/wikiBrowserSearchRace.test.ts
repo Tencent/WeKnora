@@ -1025,9 +1025,9 @@ test('the 300ms select clear timer does not clear after a KB switch', async t =>
 
 const SCHEDULE_CLEAR_MS = 300
 
-test('KnowledgeBase.vue keys <WikiBrowser> by kbId so a KB switch remounts it', () => {
+test('KnowledgeBase.vue keys <WikiBrowser> by kbId and guards mount until kbInfo matches kbId', () => {
   const source = readFileSync(new URL('../KnowledgeBase.vue', import.meta.url), 'utf8')
-  assert.match(source, /<WikiBrowser\b[^>]*:key="kbId"/)
+  assert.match(source, /<WikiBrowser\b[^>]*v-if="kbId && kbInfo\?\.id === kbId"[^>]*:key="kbId"/)
 })
 
 test('KB switch clears reader, index, drawer and canvas state without reloading pages', async t => {
@@ -1292,4 +1292,116 @@ test('loadStats resolving after unmount does not emit status-change or start a 5
 
   assert.equal(s.statusChanges.length, statusCountBeforeUnmount, 'unmounted loadStats must not emit status-change')
   assert.equal(intervalCalls.mock.callCount(), 0, 'unmounted loadStats must not schedule a 5s stats polling interval')
+})
+
+test('loadEgoGraph with empty type filter still clears graphLoading when superseded before nextTick', async t => {
+  const s = await setup(t)
+  s.vm.graphFilterTypes = new Set()
+  let current = true
+  const loadingPromise = s.vm.loadEgoGraph('off-canvas', 1, () => current)
+  assert.equal(s.vm.graphLoading, true)
+
+  // Caller loses ownership (e.g. an on-canvas selection superseded it) before await nextTick() settles.
+  current = false
+  await loadingPromise
+  assert.equal(s.vm.graphLoading, false)
+})
+
+test('openGraphDrawer ignores out-of-order click/search responses, KB switches, and unmount', async t => {
+  const s = await setup(t)
+  s.vm.graphData = {
+    nodes: [{ slug: 'page-a', title: 'Page A' }, { slug: 'page-b', title: 'Page B' }, { slug: 'page-c', title: 'Page C' }],
+    edges: [],
+    meta: { mode: 'overview', total: 3, returned: 3, truncated: false },
+  }
+  s.pageDrawerLoads.hold = true
+
+  // 1. Canvas click on B arms the 220ms timer; a search selection for A within 220ms supersedes B.
+  s.vm.scheduleGraphNodeClick('page-b')
+  const searchOpen = s.vm.handleGraphSearchSelect('page-a')
+  await flush()
+  s.tick(220)
+  await flush()
+  assert.deepEqual(s.drawerOpens, [['kb', 'page-a']])
+  s.pageDrawerLoads.pending.shift()!.resolve({ data: wikiPage('page-a') })
+  await searchOpen
+  assert.equal(s.vm.graphDrawerVisible, true)
+  assert.equal(s.vm.graphDrawerPage?.slug, 'page-a')
+
+  // 2. Canvas click on B after search A starts supersedes an in-flight search A drawer load,
+  // while the 300ms search input clear timer for A still clears graphSearchValue.
+  s.vm.graphDrawerVisible = false
+  s.vm.graphDrawerPage = null
+  s.vm.graphSearchValue = 'page-a'
+  const slowSearchA = await s.startEgoSelect('page-a')
+  await s.resolveGraph([{ slug: 'page-a', title: 'Page A' }, { slug: 'page-b', title: 'Page B' }], 0, 'ego')
+  s.graphLoads.hold = false
+  await flush()
+  s.vm.scheduleGraphNodeClick('page-b')
+  s.tick(220)
+  await flush()
+  assert.equal(s.vm.graphSelectedSlug, 'page-b')
+  assert.equal(s.pageDrawerLoads.pending.length, 2)
+  s.pageDrawerLoads.pending.pop()!.resolve({ data: wikiPage('page-b') })
+  await flush()
+  assert.equal(s.vm.graphDrawerVisible, true)
+  assert.equal(s.vm.graphDrawerPage?.slug, 'page-b')
+  s.pageDrawerLoads.pending.shift()!.resolve({ data: wikiPage('page-a') })
+  await slowSearchA.done
+  assert.equal(s.vm.graphDrawerPage?.slug, 'page-b', 'stale search drawer load must not overwrite newer canvas click')
+  s.tick(100)
+  await flush()
+  assert.equal(s.vm.graphSearchValue, '', 'canvas click must not freeze search input value before 300ms clear')
+
+  // 3. Pending canvas click invalidates an earlier Enter search fallback in flight,
+  // and survives an intermediate renderGraph() call while the target node remains in graphData.
+  s.vm.graphDrawerVisible = false
+  s.vm.graphDrawerPage = null
+  const origSearch = s.requests
+  const beforeReqs = origSearch.length
+  s.vm.handleGraphSearchInput('page-a')
+  const enterPromise = s.vm.handleGraphSearchEnter({ inputValue: 'page-a' })
+  assert.equal(origSearch.length, beforeReqs + 1)
+  s.vm.scheduleGraphNodeClick('page-b')
+  s.vm.renderGraph()
+  origSearch[beforeReqs].settle.resolve({ data: { pages: [wikiPage('page-a')] } })
+  await enterPromise
+  await flush()
+  assert.equal(s.pageDrawerLoads.pending.length, 0, 'stale Enter fallback must not open drawer A after canvas click B')
+  s.tick(220)
+  await flush()
+  assert.equal(s.pageDrawerLoads.pending.length, 1)
+  assert.deepEqual(s.drawerOpens.at(-1), ['kb', 'page-b'])
+  s.pageDrawerLoads.pending.shift()!.resolve({ data: wikiPage('page-b') })
+  await flush()
+  assert.equal(s.vm.graphDrawerPage?.slug, 'page-b')
+
+  // 4. KB switch drops an in-flight canvas click drawer load on the previous KB.
+  s.vm.graphDrawerVisible = false
+  s.vm.graphDrawerPage = null
+  s.vm.scheduleGraphNodeClick('page-b')
+  s.tick(220)
+  await flush()
+  assert.equal(s.pageDrawerLoads.pending.length, 1)
+  await s.switchKb('kb2')
+  s.pageDrawerLoads.pending.shift()!.resolve({ data: wikiPage('page-b') })
+  await flush()
+  assert.equal(s.vm.graphDrawerVisible, false)
+  assert.equal(s.vm.graphDrawerPage, null)
+
+  // 5. Unmount stops an unguarded click drawer request on the same kbId from writing state.
+  s.vm.graphData = {
+    nodes: [{ slug: 'page-c', title: 'Page C' }],
+    edges: [],
+    meta: { mode: 'overview', total: 1, returned: 1, truncated: false },
+  }
+  s.vm.scheduleGraphNodeClick('page-c')
+  s.tick(220)
+  await flush()
+  assert.equal(s.pageDrawerLoads.pending.length, 1)
+  s.close()
+  s.pageDrawerLoads.pending.shift()!.resolve({ data: wikiPage('page-c') })
+  await flush()
+  assert.equal(s.vm.graphDrawerVisible, false)
+  assert.equal(s.vm.graphDrawerPage, null)
 })

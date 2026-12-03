@@ -1069,6 +1069,50 @@ let isUnmounted = false
 // Graph canvas ownership: bumped by loadGraph / loadEgoGraph, KB switch and
 // unmount so only the newest graph request may write graph state.
 let graphLoadSeq = 0
+let graphDrawerSeq = 0
+let pendingGraphClickTimer: ReturnType<typeof setTimeout> | null = null
+
+function clearPendingGraphClickTimer() {
+  if (pendingGraphClickTimer) {
+    clearTimeout(pendingGraphClickTimer)
+    pendingGraphClickTimer = null
+  }
+}
+
+function scheduleGraphNodeClick(slug: string) {
+  clearPendingGraphClickTimer()
+  graphEnterSeq++
+  const seq = ++graphSelectSeq
+  const switchSeq = kbSwitchSeq
+  const kbId = props.knowledgeBaseId
+  const isCurrent = () =>
+    !isUnmounted && seq === graphSelectSeq && switchSeq === kbSwitchSeq && kbId === props.knowledgeBaseId
+  pendingGraphClickTimer = setTimeout(() => {
+    pendingGraphClickTimer = null
+    if (!isCurrent()) return
+    const renderedNode = graphNodes.find(item => item.slug === slug)
+    const hasRenderedCanvas = graphNodes.length > 0 || graphNodeElsRef.length > 0
+    if (hasRenderedCanvas && !renderedNode) return
+    if (!hasRenderedCanvas && !graphData.value?.nodes?.some(item => item.slug === slug)) return
+
+    graphSelectedSlug.value = slug
+    if (graphNodeElsRef.length > 0) {
+      applyHighlight(slug, graphAdjacencyRef, graphNodeElsRef, graphEdgeElsRef)
+    }
+    if (renderedNode && graphPanZoomRef) {
+      const container = graphRef.value
+      if (container) {
+        const width = container.clientWidth
+        const height = container.clientHeight
+        graphPanZoomRef.flyTo(
+          width / 2 - renderedNode.x * graphPanZoomRef.getScale() - 240,
+          height / 2 - renderedNode.y * graphPanZoomRef.getScale()
+        )
+      }
+    }
+    void openGraphDrawer(slug, isCurrent)
+  }, 220)
+}
 // Index intro ownership: bumped by loadIndex, KB switch and unmount so a late
 // getWikiIndex response cannot overwrite another KB's (or a newer) index.
 let indexLoadSeq = 0
@@ -1723,14 +1767,22 @@ function renderMarkdown(content: string): string {
 }
 
 async function openGraphDrawer(slug: string, stillCurrent?: () => boolean) {
+  const seq = ++graphDrawerSeq
+  const switchSeq = kbSwitchSeq
+  const kbId = props.knowledgeBaseId
+  const isCurrent = () =>
+    !isUnmounted &&
+    seq === graphDrawerSeq &&
+    switchSeq === kbSwitchSeq &&
+    kbId === props.knowledgeBaseId &&
+    (!stillCurrent || stillCurrent())
   try {
-    const kbId = props.knowledgeBaseId
     const res = await getWikiPage(kbId, slug)
-    if (stillCurrent && !stillCurrent()) return
-    if (kbId !== props.knowledgeBaseId) return
+    if (!isCurrent()) return
     graphDrawerPage.value = (res as any).data || res as any
     graphDrawerVisible.value = true
   } catch (e) {
+    if (!isCurrent()) return
     console.error(`Failed to load page ${slug}:`, e)
   }
 }
@@ -3488,19 +3540,18 @@ async function loadEgoGraph(slug: string, depth = GRAPH_EGO_DEFAULT_DEPTH, still
   showUnlinkedNodes.value = true
   graphLoading.value = true
   graphReady.value = false
-  if (graphFilterSelectsNothing()) {
-    graphData.value = { nodes: [], edges: [], meta: { mode: 'ego', total: 0, returned: 0, truncated: false, center: slug, depth } }
-    graphMode.value = 'ego'
-    graphCenter.value = slug
-    resetBloomGenerations(graphData.value.nodes)
-    await nextTick()
-    if (!isCurrent()) return
-    rendered = true
-    renderGraph()
-    graphLoading.value = false
-    return
-  }
   try {
+    if (graphFilterSelectsNothing()) {
+      graphData.value = { nodes: [], edges: [], meta: { mode: 'ego', total: 0, returned: 0, truncated: false, center: slug, depth } }
+      graphMode.value = 'ego'
+      graphCenter.value = slug
+      resetBloomGenerations(graphData.value.nodes)
+      await nextTick()
+      if (!isCurrent()) return
+      rendered = true
+      renderGraph()
+      return
+    }
     const res = await getWikiGraph(kbId, {
       mode: 'ego',
       center: slug,
@@ -4655,11 +4706,10 @@ function renderGraph(opts: RenderGraphOpts = {}) {
     //
     // Implementation note: we listen to click AND dblclick. The browser
     // fires both click events of a dblclick too, but we debounce via
-    // `pendingSingleClick` — the first click sets a 220ms timer to open
+    // `pendingGraphClickTimer` — the first click sets a 220ms timer to open
     // the drawer; dblclick arriving inside that window cancels the
     // timer and runs expand instead. `event.detail` (click count) is
     // less portable across synthetic events, so we track state explicitly.
-    let pendingSingleClick: ReturnType<typeof setTimeout> | null = null
     g.addEventListener('click', (e) => {
       e.stopPropagation()
 
@@ -4668,40 +4718,19 @@ function renderGraph(opts: RenderGraphOpts = {}) {
         // user's intent is "bring in the neighbors", not "read this page".
         // Center / isOverview cases are handled inside loadBloomNeighbors
         // (center no-ops, overview pivots to ego).
-        if (pendingSingleClick) { clearTimeout(pendingSingleClick); pendingSingleClick = null }
+        clearPendingGraphClickTimer()
         loadBloomNeighbors(n.slug)
         return
       }
 
-      if (pendingSingleClick) clearTimeout(pendingSingleClick)
-      pendingSingleClick = setTimeout(() => {
-        pendingSingleClick = null
-
-        // Select and highlight
-        graphSelectedSlug.value = n.slug
-        applyHighlight(n.slug, adjacency, nodeEls, edgeEls)
-
-        // Auto pan to center the node, shifted left for drawer
-        if (graphPanZoomRef) {
-          const container = graphRef.value
-          if (container) {
-            const width = container.clientWidth
-            const height = container.clientHeight
-            graphPanZoomRef.flyTo(
-              width / 2 - n.x * graphPanZoomRef.getScale() - 240,
-              height / 2 - n.y * graphPanZoomRef.getScale()
-            )
-          }
-        }
-
-        // Open drawer (it will handle drawer visibility and fetching content)
-        openGraphDrawer(n.slug)
-      }, 220)
+      scheduleGraphNodeClick(n.slug)
     })
 
     g.addEventListener('dblclick', (e) => {
       e.stopPropagation()
-      if (pendingSingleClick) { clearTimeout(pendingSingleClick); pendingSingleClick = null }
+      clearPendingGraphClickTimer()
+      graphEnterSeq++
+      graphSelectSeq++
       loadEgoGraph(n.slug)
     })
 
@@ -5317,6 +5346,7 @@ let graphSearchInputSwitchSeq: number | null = 0
 let graphSearchInputQuery: string | null = null
 // Select→ego→drawer navigation; bumped per select, on KB switch and unmount.
 let graphSelectSeq = 0
+let graphSearchClearSeq = 0
 let graphSearchClearTimer: ReturnType<typeof setTimeout> | null = null
 
 function clearGraphSearchClearTimer() {
@@ -5435,13 +5465,17 @@ let graphAdjacencyRef = new Map<string, Set<string>>()
 // the target sits in the link_count ranking.
 async function handleGraphSearchSelect(value: string) {
   if (!value || isUnmounted) return
-  // An explicit selection supersedes any Enter fallback still in flight.
+  // An explicit selection supersedes any Enter fallback or pending canvas click.
+  clearPendingGraphClickTimer()
   graphEnterSeq++
   const seq = ++graphSelectSeq
+  const clearSeq = ++graphSearchClearSeq
   const switchSeq = kbSwitchSeq
   const kbId = props.knowledgeBaseId
   const isCurrent = () =>
     !isUnmounted && seq === graphSelectSeq && switchSeq === kbSwitchSeq && kbId === props.knowledgeBaseId
+  const isClearCurrent = () =>
+    !isUnmounted && clearSeq === graphSearchClearSeq && switchSeq === kbSwitchSeq && kbId === props.knowledgeBaseId
   // A search result must remain reachable even when its shelf was collapsed.
   const revealUnlinked = !showUnlinkedNodes.value && graphUnlinkedSlugs.value.has(value)
   if (revealUnlinked) showUnlinkedNodes.value = true
@@ -5475,7 +5509,7 @@ async function handleGraphSearchSelect(value: string) {
       // page). loadEgoGraph will have surfaced the backend error in the
       // console; still open the drawer so the user sees the not-found
       // page body rather than a silent no-op.
-      scheduleGraphSearchClear(isCurrent)
+      scheduleGraphSearchClear(isClearCurrent)
       await openGraphDrawer(value, isCurrent)
       return
     }
@@ -5509,7 +5543,7 @@ async function handleGraphSearchSelect(value: string) {
   }
 
   // Clear search input shortly after selection so users can re-pick while drawer loads
-  scheduleGraphSearchClear(isCurrent)
+  scheduleGraphSearchClear(isClearCurrent)
 
   // Open drawer automatically when searching
   await openGraphDrawer(value, isCurrent)
@@ -5597,10 +5631,13 @@ watch(() => props.knowledgeBaseId, () => {
   graphSearchInputSwitchSeq = null
   graphSearchInputQuery = null
   graphSelectSeq++
+  graphSearchClearSeq++
   graphLoadSeq++
+  graphDrawerSeq++
   pagesLoadSeq++
   clearGraphRouteSlugTimer()
   clearGraphSearchClearTimer()
+  clearPendingGraphClickTimer()
   if (statsTimer) {
     clearInterval(statsTimer)
     statsTimer = null
@@ -5689,10 +5726,13 @@ onUnmounted(() => {
   graphSearchInputSwitchSeq = null
   graphSearchInputQuery = null
   graphSelectSeq++
+  graphSearchClearSeq++
   graphLoadSeq++
+  graphDrawerSeq++
   pagesLoadSeq++
   clearGraphRouteSlugTimer()
   clearGraphSearchClearTimer()
+  clearPendingGraphClickTimer()
   if (statsTimer) {
     clearInterval(statsTimer)
     statsTimer = null
