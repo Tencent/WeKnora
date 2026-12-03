@@ -46,8 +46,9 @@ checkpoint, publication and source-permission mechanisms remain authoritative.
 Same existing canonical-response test: actual baseline FAIL in three named child
 scenarios; candidate PASS. Six related top-level decoder/resource/discovery groups
 pass three race repetitions (18 root passes). Legacy field, canonical priority,
-empty identity and malformed-type cases are included. Full Core/Wiki/Drive race
-regression is RUNNING at this checkpoint; cloud CI must still pass. The focused
+empty identity and malformed-type cases are included. Full Core/Wiki/Drive race-three regression PASS on 0bcf2868b. A subsequent
+JSON-null compatibility correction also passes the six targeted groups race-three;
+the final-head full connector cloud CI must still pass. The focused
 cloud workflow retains actual baseline assertion failures and full candidate
 connector evidence. Compilation failures cannot count as behavior reproduction.
 

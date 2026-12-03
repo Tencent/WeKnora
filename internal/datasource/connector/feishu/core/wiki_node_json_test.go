@@ -36,4 +36,7 @@ func TestWikiNodeMalformedOriginDoesNotPartiallyReplaceIdentity(t *testing.T) {
 	require.Error(t, json.Unmarshal([]byte(`{"node_token":"changed","origin_node_token":123}`), &node))
 	require.Equal(t, "retained", node.NodeToken)
 	require.Equal(t, "retained-origin", node.OriginNodeID)
+	require.NoError(t, json.Unmarshal([]byte(`null`), &node))
+	require.Equal(t, "retained", node.NodeToken)
+	require.Equal(t, "retained-origin", node.OriginNodeID)
 }
