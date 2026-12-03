@@ -219,7 +219,14 @@
               <template #empty_since="{ row }">{{ formatSandboxTime(row.empty_since) }}</template>
               <template #reclaim_after="{ row }">{{ formatSandboxTime(row.reclaim_after) }}</template>
               <template #op="{ row }">
-                <t-button size="small" theme="danger" variant="text" @click="askRelease(row)">
+                <t-button
+                  size="small"
+                  theme="danger"
+                  variant="text"
+                  :loading="isReleasingUserSandbox(row)"
+                  :disabled="isReleasingUserSandbox(row)"
+                  @click="askRelease(row)"
+                >
                   {{ $t('settings.sandbox.userSandboxRelease') }}
                 </t-button>
               </template>
@@ -481,9 +488,15 @@ async function loadUserSandboxes(
   }
 }
 
+function isReleasingUserSandbox(row: UserSandbox): boolean {
+  const record = inventoryRecord.value
+  return !!record && releasingKeys.value.has(`${record.id}:${row.digest}`)
+}
+
 function askRelease(row: UserSandbox) {
   const record = inventoryRecord.value
   if (isUnmounted || !record || !showInventory.value) return
+  if (releasingKeys.value.has(`${record.id}:${row.digest}`)) return
   const ticket = ++releaseTicket
   activeReleaseCtx = {
     gen: drawerGen.value,

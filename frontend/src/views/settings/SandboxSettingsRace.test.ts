@@ -177,6 +177,12 @@ test('the template binds policy and force-delete controls to their reactive stat
   assert.ok(forceButton)
   assert.equal(templateBinding(forceButton, 'bind', 'loading'), 'deletingIds.has(inventoryRecord.id)')
   assert.equal(templateBinding(forceButton, 'bind', 'disabled'), 'deletingIds.has(inventoryRecord.id)')
+
+  const releaseButton = elements.find(node =>
+    node.tag === 't-button' && templateBinding(node, 'on', 'click') === 'askRelease(row)')
+  assert.ok(releaseButton)
+  assert.equal(templateBinding(releaseButton, 'bind', 'loading'), 'isReleasingUserSandbox(row)')
+  assert.equal(templateBinding(releaseButton, 'bind', 'disabled'), 'isReleasingUserSandbox(row)')
 })
 
 test('list requests only use the last response and its loading state', async t => {
@@ -814,4 +820,36 @@ test('opening a chat closes the drawer and silences late title and table settlem
   assert.deepEqual(Object.keys(vm.sessionTitles), [])
   assert.deepEqual(digests(vm), [])
   assert.deepEqual(toast, [])
+})
+
+test('a releasing user sandbox cannot reopen a stale release dialog until the request settles', async t => {
+  const settings = await readySettings(t)
+  const { vm, inventories, userLists, releases } = settings
+  await showInventory(settings, config('A'))
+  const row = sandbox('digest-A')
+
+  assert.equal(vm.isReleasingUserSandbox(row), false)
+  vm.askRelease(row)
+  assert.equal(vm.releaseDialogVisible, true)
+  const releasing = vm.confirmRelease()
+  assert.equal(vm.isReleasingUserSandbox(row), true)
+
+  // Close the confirmation dialog while the release request is still in flight.
+  vm.releaseDialogVisible = false
+  await flush()
+  assert.equal(vm.releasing, false)
+  assert.equal(vm.isReleasingUserSandbox(row), true)
+
+  // Re-clicking release on the same row is ignored instead of opening a dead confirm dialog.
+  vm.askRelease(row)
+  assert.equal(vm.releaseDialogVisible, false)
+
+  releases[0].reject(new Error('release failed'))
+  await releasing
+  assert.equal(vm.isReleasingUserSandbox(row), false)
+  assert.equal(inventories.length, 1)
+  assert.equal(userLists.length, 1)
+
+  vm.askRelease(row)
+  assert.equal(vm.releaseDialogVisible, true)
 })
