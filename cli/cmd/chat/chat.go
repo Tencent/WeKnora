@@ -213,9 +213,13 @@ func runChatNDJSON(ctx context.Context, opts *Options, sessionID string, svc Cha
 		WebSearchEnabled: false,
 		Channel:          "api",
 	}
+	var sawTerminal bool
 	cb := func(r *sdk.StreamResponse) error {
 		// NDJSON is the raw protocol/debug surface: do not filter events or
 		// mutate their payloads. JSON/text modes own presentation filtering.
+		if r != nil && (r.ResponseType == sdk.ResponseTypeComplete || (r.ResponseType == "stop" && r.Done)) {
+			sawTerminal = true
+		}
 		return output.EmitSDKEvent(w, r)
 	}
 	if err := svc.KnowledgeQAStream(ctx, sessionID, req, cb); err != nil {
@@ -223,6 +227,9 @@ func runChatNDJSON(ctx context.Context, opts *Options, sessionID string, svc Cha
 			return cmdutil.Wrapf(cmdutil.CodeOperationCancelled, err, "chat cancelled")
 		}
 		return cmdutil.WrapStream(err, "knowledge qa stream")
+	}
+	if !sawTerminal {
+		return cmdutil.NewError(cmdutil.CodeSSEStreamAborted, "stream ended without a terminal event")
 	}
 	return nil
 }
