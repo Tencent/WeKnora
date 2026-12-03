@@ -36,6 +36,9 @@ repository/model fixtures; they are not live PostgreSQL business configuration o
 real web acceptance. Test deployment, business acceptance and production remain
 NOT_RUN. There were no paid model calls or test-server operations.
 See [local before/after receipt](evidence/kb-partial-config-local-before-after.json).
+The first cloud lint run 47088140682 failed on one 121-character line. It was
+wrapped to the repository's 120-character limit without changing behavior; the
+original FAIL is retained. Final-head CI still requires its own passing result.
 
 This is also a prerequisite for safely adding upstream #4718's independent
 question model. That feature's complete 32-file initial patch and tests were

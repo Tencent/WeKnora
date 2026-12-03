@@ -371,7 +371,9 @@ func (h *InitializationHandler) UpdateKBConfig(c *gin.Context) {
 		kb.ChunkingConfig.Languages = *req.DocumentSplitting.Languages
 	}
 	if req.DocumentSplitting.TableMetadataInstructions != nil {
-		kb.ChunkingConfig.TableMetadataInstructions = strings.TrimSpace(*req.DocumentSplitting.TableMetadataInstructions)
+		kb.ChunkingConfig.TableMetadataInstructions = strings.TrimSpace(
+			*req.DocumentSplitting.TableMetadataInstructions,
+		)
 	}
 
 	// Storage backends resolve per workspace and belong to the owner's
