@@ -114,9 +114,9 @@ func (s *AutomationService) heartbeat(ctx context.Context, runID string, cancel 
 // record stores how the execution ended, if this instance still owns it.
 func (s *AutomationService) record(ctx context.Context, run *types.AutomationRun, out runOutcome) {
 	ctx = context.WithoutCancel(ctx)
-	run.Answer = clipRunes(out.answer, maxStoredAnswerRunes)
+	storedAnswer := clipRunes(out.answer, maxStoredAnswerRunes)
 	updates := map[string]any{
-		"answer": run.Answer, "updated_at": s.now(),
+		"answer": storedAnswer, "updated_at": s.now(),
 		"execution_duration_ms": gorm.Expr("execution_duration_ms + ?", out.elapsed.Milliseconds()),
 	}
 	if out.usage != nil {
@@ -142,15 +142,13 @@ func (s *AutomationService) record(ctx context.Context, run *types.AutomationRun
 		s.Wake()
 		return
 	}
-	if err := owned(s.db.WithContext(ctx).Model(&types.AutomationRun{}).
-		Where("id = ? AND status = ?", run.ID, types.AutomationRunRunning)).Updates(updates).Error; err != nil {
-		logger.Warnf(ctx, "Record automation run %s: %v", run.ID, err)
-	}
 	running := []string{types.AutomationRunRunning}
-	if _, err := s.finishRun(ctx, run, running, out.status, out.reason, owned); err != nil {
+	won, err := s.finishRunWithUpdates(ctx, run, running, out.status, out.reason, owned, updates)
+	if err != nil {
 		logger.Warnf(ctx, "Finish automation run %s: %v", run.ID, err)
 	}
-	if out.pause != "" {
+
+	if won && out.pause != "" {
 		if a, err := s.automationOf(ctx, run); err == nil {
 			_ = s.pause(ctx, a, out.pause)
 		}
@@ -294,6 +292,16 @@ func (s *AutomationService) runOnce(ctx context.Context, run *types.AutomationRu
 	if err := s.validateModel(ctx, modelID, a.TenantID); err != nil {
 		return failed(err.Error())
 	}
+	if resume != nil {
+		// Until preflight succeeds the approval snapshot still owns its closed
+		// steps and references; let the broker repair an unconsumed resume.
+		answer.RunState = ""
+		answer.UpdatedAt = s.now()
+		if err := s.messages.UpdateMessage(ctx, answer); err != nil {
+			s.closePrompt(ctx, run.PendingPromptID, types.AgentPromptFailed, hitl.ReasonResumeStopped)
+			return failed("could not continue after the approval: " + err.Error())
+		}
+	}
 	if modelID != "" {
 		// Keep the shared agent configuration untouched. The per-run copy also
 		// allows an explicit model when the agent's default is no longer available.
@@ -387,33 +395,7 @@ func (s *AutomationService) runSession(
 func (s *AutomationService) startMessages(
 	ctx context.Context, run *types.AutomationRun, session *types.Session, query string,
 ) (*types.Message, *types.Message, error) {
-	now := s.now()
-	userMsg, err := s.messages.CreateMessage(ctx, &types.Message{
-		SessionID: session.ID, RequestID: run.ID, Role: "user", Content: query,
-		IsCompleted: true, CreatedAt: now, Channel: types.ChannelWeb,
-	})
-	if err != nil {
-		return nil, nil, err
-	}
-	answer, err := s.messages.CreateMessage(ctx, &types.Message{
-		SessionID: session.ID, RequestID: run.ID, Role: "assistant", CreatedAt: now, Channel: types.ChannelWeb,
-	})
-	if err != nil {
-		return nil, nil, err
-	}
-	res := s.db.WithContext(ctx).Model(&types.AutomationRun{}).
-		Where("id = ? AND status = ? AND owner = ?", run.ID, types.AutomationRunRunning, s.instance).
-		Updates(map[string]any{
-			"session_id": session.ID, "user_message_id": userMsg.ID, "assistant_message_id": answer.ID,
-		})
-	if res.Error != nil {
-		return nil, nil, res.Error
-	}
-	if res.RowsAffected == 0 {
-		return nil, nil, errors.New("the run was taken over")
-	}
-	run.SessionID, run.UserMessageID, run.AssistantMessageID = session.ID, userMsg.ID, answer.ID
-	return userMsg, answer, nil
+	return s.allocateAutomationMessages(ctx, run, session.ID, query)
 }
 
 // resumeState loads what a run waiting on an answered approval continues
@@ -450,11 +432,6 @@ func (s *AutomationService) resumeState(ctx context.Context, run *types.Automati
 	if answer == nil || answer.IsCompleted {
 		return nil, nil, nil, nil, stop, errors.New("the run's message was closed")
 	}
-	answer.RunState = ""
-	answer.UpdatedAt = s.now()
-	if err := s.messages.UpdateMessage(ctx, answer); err != nil {
-		return nil, nil, nil, nil, stop, err
-	}
 	resume = &types.AgentResume{Snapshot: []byte(snapshot.Snapshot), Prompt: prompt}
 	return session, &types.Message{ID: run.UserMessageID}, answer, resume, stop, nil
 }
@@ -476,7 +453,9 @@ func (s *AutomationService) agentQA(
 			}
 		}()
 		if req.Resume != nil {
-			_ = s.streams.ResetEvents(ctx, session.ID, answer.ID)
+			if err := s.streams.ResetEvents(ctx, session.ID, answer.ID); err != nil {
+				return failed("could not reset the resumed run: " + err.Error())
+			}
 		}
 		answer.Content = ""
 		finishStream = s.Events(ctx, session, answer, bus)
@@ -570,10 +549,11 @@ func (s *AutomationService) agentQA(
 	}
 	persistCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
-	if saveErr := s.messages.UpdateMessage(persistCtx, answer); saveErr != nil && err == nil {
+	saveErr := s.messages.UpdateMessage(persistCtx, answer)
+	if saveErr != nil && err == nil {
 		err = saveErr
 	}
-	if finishStream != nil {
+	if saveErr == nil && finishStream != nil {
 		if streamErr := finishStream(persistCtx); streamErr != nil && err == nil {
 			err = streamErr
 		}
