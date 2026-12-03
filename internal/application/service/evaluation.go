@@ -109,7 +109,10 @@ func (e *evaluationMemoryStorage) get(taskID string) (*types.EvaluationDetail, e
 	return &snapshot, nil
 }
 
-func (e *evaluationMemoryStorage) update(taskID string, fn func(params *types.EvaluationDetail)) error {
+func (e *evaluationMemoryStorage) update(
+	taskID string,
+	fn func(params *types.EvaluationDetail),
+) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	params, ok := e.store[taskID]
@@ -120,7 +123,10 @@ func (e *evaluationMemoryStorage) update(taskID string, fn func(params *types.Ev
 	return nil
 }
 
-func (e *EvaluationService) EvaluationResult(ctx context.Context, taskID string) (*types.EvaluationDetail, error) {
+func (e *EvaluationService) EvaluationResult(
+	ctx context.Context,
+	taskID string,
+) (*types.EvaluationDetail, error) {
 	logger.Info(ctx, "Start getting evaluation result")
 	logger.Infof(ctx, "Task ID: %s", taskID)
 
@@ -176,8 +182,14 @@ func (e *EvaluationService) Evaluation(ctx context.Context,
 		return e.launchEvaluation(ctx, b.resume, b.row.KBID)
 	}
 	logger.Info(ctx, "Start evaluation")
-	logger.Infof(ctx, "Dataset ID: %s, Knowledge Base ID: %s, Chat Model ID: %s, Rerank Model ID: %s",
-		datasetID, knowledgeBaseID, chatModelID, rerankModelID)
+	logger.Infof(
+		ctx,
+		"Dataset ID: %s, Knowledge Base ID: %s, Chat Model ID: %s, Rerank Model ID: %s",
+		datasetID,
+		knowledgeBaseID,
+		chatModelID,
+		rerankModelID,
+	)
 
 	// Get tenant ID from context for multi-tenancy support
 	tenantID := types.MustTenantIDFromContext(ctx)
@@ -417,7 +429,11 @@ func (e *EvaluationService) Evaluation(ctx context.Context,
 	return e.launchEvaluation(ctx, detail, knowledgeBaseID)
 }
 
-func (e *EvaluationService) launchEvaluation(ctx context.Context, detail *types.EvaluationDetail, knowledgeBaseID string) (*types.EvaluationDetail, error) {
+func (e *EvaluationService) launchEvaluation(
+	ctx context.Context,
+	detail *types.EvaluationDetail,
+	knowledgeBaseID string,
+) (*types.EvaluationDetail, error) {
 	taskID := detail.Task.ID
 
 	// Start evaluation in background goroutine
@@ -482,7 +498,11 @@ func (e *EvaluationService) launchEvaluation(ctx context.Context, detail *types.
 
 // EvalDataset performs the actual evaluation of a dataset
 // Processes each QA pair in parallel and records metrics
-func (e *EvaluationService) EvalDataset(ctx context.Context, detail *types.EvaluationDetail, knowledgeBaseID string) error {
+func (e *EvaluationService) EvalDataset(
+	ctx context.Context,
+	detail *types.EvaluationDetail,
+	knowledgeBaseID string,
+) error {
 	// Evaluations run outside Asynq's background middleware. Preserve its model
 	// governance contract for both corpus indexing and QA across concurrent runs.
 	ctx = types.WithBackgroundTask(ctx)
@@ -504,7 +524,12 @@ func (e *EvaluationService) EvalDataset(ctx context.Context, detail *types.Evalu
 				e.knowledgeService,
 				knowledgeBaseID,
 				[]string{knowledge.ID}); err != nil {
-				logger.Errorf(ctx, "Failed to delete knowledge: %v, knowledge ID: %s", err, knowledge.ID)
+				logger.Errorf(
+					ctx,
+					"Failed to delete knowledge: %v, knowledge ID: %s",
+					err,
+					knowledge.ID,
+				)
 			}
 		}
 
@@ -557,7 +582,11 @@ func (e *EvaluationService) EvalDataset(ctx context.Context, detail *types.Evalu
 	logger.Infof(ctx, "Creating knowledge from %d passages", len(passages))
 
 	// Create knowledge base from passages (sync: wait for indexing to complete before querying)
-	indexStep, cached, indexErr := e.beginEvaluationStep(ctx, -1, map[string]any{"corpus_sha256": evaluationCorpusIdentity(passages)})
+	indexStep, cached, indexErr := e.beginEvaluationStep(
+		ctx,
+		-1,
+		map[string]any{"corpus_sha256": evaluationCorpusIdentity(passages)},
+	)
 	if indexErr != nil {
 		return indexErr
 	}
@@ -565,11 +594,13 @@ func (e *EvaluationService) EvalDataset(ctx context.Context, detail *types.Evalu
 		var receipt struct {
 			KnowledgeID string `json:"knowledge_id"`
 		}
-		if json.Unmarshal([]byte(indexStep.OutcomeJSON), &receipt) != nil || receipt.KnowledgeID == "" {
+		if json.Unmarshal([]byte(indexStep.OutcomeJSON), &receipt) != nil ||
+			receipt.KnowledgeID == "" {
 			return runs.ErrUnknown
 		}
 		knowledge, err = e.knowledgeService.GetKnowledgeByID(ctx, receipt.KnowledgeID)
-		if err == nil && (knowledge == nil || knowledge.KnowledgeBaseID != knowledgeBaseID || knowledge.ParseStatus != types.ParseStatusCompleted) {
+		if err == nil &&
+			(knowledge == nil || knowledge.KnowledgeBaseID != knowledgeBaseID || knowledge.ParseStatus != types.ParseStatusCompleted) {
 			err = errors.New("retained evaluation corpus is unavailable; automatic reindex refused")
 		}
 	} else {
@@ -651,11 +682,20 @@ func (e *EvaluationService) EvalDataset(ctx context.Context, detail *types.Evalu
 			mu.Lock()
 			finished += 1
 			metricResult := metricHook.MetricResult()
-			updateErr := e.updateEvaluation(evaluationCtx, detail.Task.ID, func(params *types.EvaluationDetail) {
-				params.Metric = metricResult
-				params.Task.Finished = finished
-				logger.Infof(ctx, "Updated task progress: %d/%d completed", finished, params.Task.Total)
-			})
+			updateErr := e.updateEvaluation(
+				evaluationCtx,
+				detail.Task.ID,
+				func(params *types.EvaluationDetail) {
+					params.Metric = metricResult
+					params.Task.Finished = finished
+					logger.Infof(
+						ctx,
+						"Updated task progress: %d/%d completed",
+						finished,
+						params.Task.Total,
+					)
+				},
+			)
 			mu.Unlock()
 			return updateErr
 		})
@@ -675,7 +715,3 @@ func (e *EvaluationService) EvalDataset(ctx context.Context, detail *types.Evalu
 	}); err != nil {
 		return err
 	}
-
-	logger.Infof(ctx, "Dataset evaluation completed successfully, task ID: %s", detail.Task.ID)
-	return nil
-}

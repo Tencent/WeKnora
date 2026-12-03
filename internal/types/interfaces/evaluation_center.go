@@ -8,6 +8,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
+// EvaluationRunConfig pins the dataset, engine and bounded runtime configuration.
 type EvaluationRunConfig struct {
 	DatasetID        string `json:"dataset_id"`
 	KnowledgeBaseID  string `json:"knowledge_base_id"`
@@ -21,20 +22,28 @@ type EvaluationRunConfig struct {
 	EmbeddingModelID string `json:"embedding_model_id"`
 	ModelConfigHash  string `json:"model_config_hash"`
 }
+
+// EvaluationRunRequest adds a client retry identity to the immutable configuration.
 type EvaluationRunRequest struct {
 	EvaluationRunConfig
 	IdempotencyKey string `json:"idempotency_key"`
 }
+
+// EvaluationRunView exposes retained state without provider credentials or lease-owner secrets.
 type EvaluationRunView struct {
 	runs.Run
 	Config EvaluationRunConfig     `json:"config"`
 	Detail *types.EvaluationDetail `json:"detail,omitempty"`
 }
+
+// EvaluationItemView exposes one original input and its actual retained observation.
 type EvaluationItemView struct {
 	runs.Item
 	Input   json.RawMessage `json:"input"`
 	Outcome json.RawMessage `json:"outcome"`
 }
+
+// EvaluationCenter extends the existing evaluation service without breaking legacy implementers.
 type EvaluationCenter interface {
 	StartEvaluationRun(context.Context, EvaluationRunRequest) (*EvaluationRunView, error)
 	ListEvaluationRuns(context.Context) ([]EvaluationRunView, error)

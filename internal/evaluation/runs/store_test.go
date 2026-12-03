@@ -36,13 +36,18 @@ func fixture(t *testing.T, pg bool) (*Store, *gorm.DB) {
 		if !strings.Contains(dsn, "/weknora_evaluation_runs_test?") {
 			t.Fatal("dedicated test database required")
 		}
-		admin, err := gorm.Open(postgres.Open(dsn), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+		admin, err := gorm.Open(
+			postgres.Open(dsn),
+			&gorm.Config{Logger: logger.Default.LogMode(logger.Silent)},
+		)
 		require.NoError(t, err)
 		adminPool, err := admin.DB()
 		require.NoError(t, err)
 		schema := "runs_" + strings.ReplaceAll(uuid.NewString(), "-", "")
 		require.NoError(t, admin.Exec("CREATE SCHEMA "+schema).Error)
-		t.Cleanup(func() { require.NoError(t, admin.Exec("DROP SCHEMA "+schema+" CASCADE").Error); _ = adminPool.Close() })
+		t.Cleanup(
+			func() { require.NoError(t, admin.Exec("DROP SCHEMA "+schema+" CASCADE").Error); _ = adminPool.Close() },
+		)
 		parsed, err := url.Parse(dsn)
 		require.NoError(t, err)
 		query := parsed.Query()
@@ -62,7 +67,9 @@ func fixture(t *testing.T, pg bool) (*Store, *gorm.DB) {
 		conn.SetMaxOpenConns(8)
 		conn.SetMaxIdleConns(8)
 	}
-	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "migrations", dialect, "003057_evaluation_runs.up.sql"))
+	raw, err := os.ReadFile(
+		filepath.Join("..", "..", "..", "migrations", dialect, "003057_evaluation_runs.up.sql"),
+	)
 	require.NoError(t, err)
 	for range 2 {
 		require.NoError(t, db.Exec(string(raw)).Error)
@@ -79,9 +86,23 @@ func TestEvaluationRunsReceiptsAndRestart(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s, db := fixture(t, pg)
 			ctx := context.Background()
-			r, err := s.Create(ctx, 1, "same-run-key", map[string]any{"dataset": "immutable-v1"}, 1, 2)
+			r, err := s.Create(
+				ctx,
+				1,
+				"same-run-key",
+				map[string]any{"dataset": "immutable-v1"},
+				1,
+				2,
+			)
 			require.NoError(t, err)
-			same, err := s.Create(ctx, 1, "same-run-key", map[string]any{"dataset": "immutable-v1"}, 1, 2)
+			same, err := s.Create(
+				ctx,
+				1,
+				"same-run-key",
+				map[string]any{"dataset": "immutable-v1"},
+				1,
+				2,
+			)
 			require.NoError(t, err)
 			require.Equal(t, r.ID, same.ID)
 			_, err = s.Create(ctx, 1, "same-run-key", map[string]any{"dataset": "changed"}, 1, 2)
@@ -96,13 +117,23 @@ func TestEvaluationRunsReceiptsAndRestart(t *testing.T) {
 			require.NoError(t, s.Complete(ctx, i, "{}", nil))
 			q, _, err := s.Begin(ctx, 1, r.ID, r.Owner, 0, "{}")
 			require.NoError(t, err)
-			require.NoError(t, db.Model(&Run{}).Where("tenant_id=? AND id=?", 1, r.ID).Update("lease_until", time.Now().UTC().Add(-time.Minute)).Error)
+			require.NoError(
+				t,
+				db.Model(&Run{}).
+					Where("tenant_id=? AND id=?", 1, r.ID).
+					Update("lease_until", time.Now().UTC().Add(-time.Minute)).
+					Error,
+			)
 			restarted := New(db)
 			expired, err := restarted.Get(ctx, 1, r.ID)
 			require.NoError(t, err)
 			require.Equal(t, "needs_review", expired.State)
 			require.ErrorIs(t, restarted.Control(ctx, 1, r.ID, "resume"), ErrUnknown)
-			require.ErrorIs(t, restarted.Update(ctx, 1, r.ID, r.Owner, map[string]any{"finished": 1}), ErrFence)
+			require.ErrorIs(
+				t,
+				restarted.Update(ctx, 1, r.ID, r.Owner, map[string]any{"finished": 1}),
+				ErrFence,
+			)
 			// A late exact receipt may settle the original call without a new charge.
 			require.NoError(t, restarted.Complete(ctx, q, `{"answer":"retained"}`, nil))
 			require.NoError(t, restarted.Control(ctx, 1, r.ID, "resume"))
@@ -119,7 +150,16 @@ func TestEvaluationRunsReceiptsAndRestart(t *testing.T) {
 			require.Equal(t, "succeeded", done.State)
 			require.Equal(t, 2, done.StepsStarted)
 			require.ErrorIs(t, restarted.Control(ctx, 1, r.ID, "resume"), ErrConflict)
-			raw, err := os.ReadFile(filepath.Join("..", "..", "..", "migrations", map[bool]string{true: "versioned", false: "sqlite"}[pg], "003057_evaluation_runs.down.sql"))
+			raw, err := os.ReadFile(
+				filepath.Join(
+					"..",
+					"..",
+					"..",
+					"migrations",
+					map[bool]string{true: "versioned", false: "sqlite"}[pg],
+					"003057_evaluation_runs.down.sql",
+				),
+			)
 			require.NoError(t, err)
 			require.NoError(t, db.Exec(string(raw)).Error)
 			items, err := restarted.Items(ctx, 1, r.ID)
@@ -182,9 +222,4 @@ func TestEvaluationRunsGlobalAdmissionAndControls(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, "canceled", canceled.State)
 			// Missing admission sentinel must fail closed, independent of Redis.
-			require.NoError(t, db.Exec("DELETE FROM evaluation_run_admission").Error)
-			_, err = s.Claim(ctx, 8, ids[7])
-			require.Error(t, err)
-		})
-	}
-}
+			require.NoError(t, db.Exec("DELETE FROM evaluation

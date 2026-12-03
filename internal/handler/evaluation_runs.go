@@ -27,7 +27,9 @@ func evaluationRunError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, gorm.ErrRecordNotFound):
 		status, message = http.StatusNotFound, "Evaluation not found"
-	case errors.Is(err, runs.ErrConflict), errors.Is(err, runs.ErrFence), errors.Is(err, runs.ErrUnknown):
+	case errors.Is(err, runs.ErrConflict),
+		errors.Is(err, runs.ErrFence),
+		errors.Is(err, runs.ErrUnknown):
 		status, message = http.StatusConflict, "Evaluation state conflicts; unresolved calls cannot be replayed"
 	case errors.Is(err, runs.ErrBusy):
 		status, message = http.StatusTooManyRequests, "Evaluation execution capacity unavailable"
@@ -46,6 +48,7 @@ func evaluationRunBody(c *gin.Context, target any) bool {
 	return true
 }
 
+// StartEvaluationRun admits an immutable, bounded run through the existing evaluator.
 func (e *EvaluationHandler) StartEvaluationRun(c *gin.Context) {
 	var request interfaces.EvaluationRunRequest
 	if !evaluationRunBody(c, &request) {
@@ -65,6 +68,7 @@ func (e *EvaluationHandler) StartEvaluationRun(c *gin.Context) {
 	c.JSON(http.StatusAccepted, gin.H{"success": true, "data": row})
 }
 
+// ListEvaluationRuns lists private evaluation history in the current workspace.
 func (e *EvaluationHandler) ListEvaluationRuns(c *gin.Context) {
 	center := e.evaluationCenter(c)
 	if center == nil {
@@ -78,6 +82,7 @@ func (e *EvaluationHandler) ListEvaluationRuns(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": rows, "limit": 100})
 }
 
+// GetEvaluationRun returns a run snapshot and a bounded page of actual observations.
 func (e *EvaluationHandler) GetEvaluationRun(c *gin.Context) {
 	center := e.evaluationCenter(c)
 	if center == nil {
@@ -93,9 +98,13 @@ func (e *EvaluationHandler) GetEvaluationRun(c *gin.Context) {
 		evaluationRunError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"success": true, "data": row, "items": items, "offset": offset, "limit": 20})
+	c.JSON(
+		http.StatusOK,
+		gin.H{"success": true, "data": row, "items": items, "offset": offset, "limit": 20},
+	)
 }
 
+// ControlEvaluationRun applies administrator lifecycle requests without replaying unknown calls.
 func (e *EvaluationHandler) ControlEvaluationRun(c *gin.Context) {
 	var request struct {
 		Action string `json:"action"`
@@ -107,10 +116,14 @@ func (e *EvaluationHandler) ControlEvaluationRun(c *gin.Context) {
 	if center == nil {
 		return
 	}
-	row, err := center.ControlEvaluationRun(c.Request.Context(), c.Param("run_id"), request.Action, CommitID)
+	row, err := center.ControlEvaluationRun(
+		c.Request.Context(),
+		c.Param("run_id"),
+		request.Action,
+		CommitID,
+	)
 	if err != nil {
 		evaluationRunError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"success": true, "data": row})
-}
+	c.JSON(http.StatusOK, gin.H{"success"

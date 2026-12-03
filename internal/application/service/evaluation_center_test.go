@@ -19,13 +19,29 @@ type evaluationCenterKnowledge struct {
 	calls atomic.Int32
 }
 
-func (s *evaluationCenterKnowledge) CreateKnowledgeFromPassageSync(context.Context, string, []string, string) (*types.Knowledge, error) {
+func (s *evaluationCenterKnowledge) CreateKnowledgeFromPassageSync(
+	context.Context,
+	string,
+	[]string,
+	string,
+) (*types.Knowledge, error) {
 	s.calls.Add(1)
-	return &types.Knowledge{ID: "retained", KnowledgeBaseID: "isolated", ParseStatus: types.ParseStatusCompleted}, nil
+	return &types.Knowledge{
+		ID:              "retained",
+		KnowledgeBaseID: "isolated",
+		ParseStatus:     types.ParseStatusCompleted,
+	}, nil
 }
 
-func (s *evaluationCenterKnowledge) GetKnowledgeByID(context.Context, string) (*types.Knowledge, error) {
-	return &types.Knowledge{ID: "retained", KnowledgeBaseID: "isolated", ParseStatus: types.ParseStatusCompleted}, nil
+func (s *evaluationCenterKnowledge) GetKnowledgeByID(
+	context.Context,
+	string,
+) (*types.Knowledge, error) {
+	return &types.Knowledge{
+		ID:              "retained",
+		KnowledgeBaseID: "isolated",
+		ParseStatus:     types.ParseStatusCompleted,
+	}, nil
 }
 
 type evaluationCenterSession struct {
@@ -35,12 +51,17 @@ type evaluationCenterSession struct {
 	err   error
 }
 
-func (s *evaluationCenterSession) KnowledgeQAByEvent(ctx context.Context, cm *types.ChatManage, events []types.EventType) error {
+func (s *evaluationCenterSession) KnowledgeQAByEvent(
+	ctx context.Context,
+	cm *types.ChatManage,
+	events []types.EventType,
+) error {
 	s.calls.Add(1)
 	if !types.IsBackgroundTask(ctx) {
 		return errors.New("missing background governor")
 	}
-	if cm.DisableVectorMatch != (s.mode == "bm25") || cm.DisableKeywordsMatch != (s.mode == "vector") {
+	if cm.DisableVectorMatch != (s.mode == "bm25") ||
+		cm.DisableKeywordsMatch != (s.mode == "vector") {
 		return errors.New("incorrect native retrieval flags")
 	}
 	expected := 1
@@ -68,27 +89,56 @@ func TestEvaluationCenterRetainsActualResultsWithoutReplayingPipeline(t *testing
 			if dialect == "postgres" {
 				directory = "versioned"
 			}
-			raw, err := os.ReadFile("../../../migrations/" + directory + "/003057_evaluation_runs.up.sql")
+			raw, err := os.ReadFile(
+				"../../../migrations/" + directory + "/003057_evaluation_runs.up.sql",
+			)
 			require.NoError(t, err)
 			require.NoError(t, db.Exec(string(raw)).Error)
 			for _, mode := range []string{"bm25", "vector", "hybrid", "rerank", "rag"} {
 				t.Run(mode, func(t *testing.T) {
 					ctx := types.WithExecutionTenant(t.Context(), 1)
 					store := runs.New(db)
-					row, err := store.Create(ctx, 1, "center-"+mode, map[string]string{"mode": mode}, 1, 2)
+					row, err := store.Create(
+						ctx,
+						1,
+						"center-"+mode,
+						map[string]string{"mode": mode},
+						1,
+						2,
+					)
 					require.NoError(t, err)
 					row, err = store.Claim(ctx, 1, row.ID)
 					require.NoError(t, err)
-					b := &evaluationRunBinding{row: row, config: interfaces.EvaluationRunConfig{Mode: mode, TopK: 5}}
+					b := &evaluationRunBinding{
+						row:    row,
+						config: interfaces.EvaluationRunConfig{Mode: mode, TopK: 5},
+					}
 					ctx = context.WithValue(ctx, evaluationRunKey{}, b)
 					knowledge := &evaluationCenterKnowledge{}
 					session := &evaluationCenterSession{mode: mode}
-					detail := &types.EvaluationDetail{Task: &types.EvaluationTask{ID: row.ID, TenantID: 1, DatasetID: "fixture"}, Params: &types.ChatManage{}}
+					detail := &types.EvaluationDetail{
+						Task: &types.EvaluationTask{
+							ID:        row.ID,
+							TenantID:  1,
+							DatasetID: "fixture",
+						},
+						Params: &types.ChatManage{},
+					}
 					memory := newEvaluationMemoryStorage()
 					memory.register(detail)
 					svc := &EvaluationService{
 						runStore: store, evaluationMemoryStorage: memory, knowledgeService: knowledge, sessionService: session,
-						dataset: evaluationDatasetStub{pairs: []*types.QAPair{{QID: 0, Question: "question", Answer: "answer", PIDs: []int{0}, Passages: []string{"evidence"}}}},
+						dataset: evaluationDatasetStub{
+							pairs: []*types.QAPair{
+								{
+									QID:      0,
+									Question: "question",
+									Answer:   "answer",
+									PIDs:     []int{0},
+									Passages: []string{"evidence"},
+								},
+							},
+						},
 					}
 					require.NoError(t, svc.EvalDataset(ctx, detail, "isolated"))
 					persisted, err := store.Get(ctx, 1, row.ID)
@@ -130,13 +180,15 @@ func TestEvaluationCenterUnknownInvocationCannotChargeAgain(t *testing.T) {
 	require.NoError(t, err)
 	row, err = store.Claim(ctx, 1, row.ID)
 	require.NoError(t, err)
-	b := &evaluationRunBinding{row: row, config: interfaces.EvaluationRunConfig{Mode: "hybrid", TopK: 5}}
+	b := &evaluationRunBinding{
+		row:    row,
+		config: interfaces.EvaluationRunConfig{Mode: "hybrid", TopK: 5},
+	}
 	ctx = context.WithValue(ctx, evaluationRunKey{}, b)
 	ctx = types.WithBackgroundTask(ctx)
 	session := &evaluationCenterSession{mode: "hybrid", err: context.DeadlineExceeded}
 	svc := &EvaluationService{runStore: store, sessionService: session}
 	qa := &types.QAPair{Question: "question"}
-	require.ErrorIs(t, svc.executeEvaluationQuestion(ctx, 0, qa, &types.ChatManage{}), context.DeadlineExceeded)
-	require.ErrorIs(t, svc.executeEvaluationQuestion(ctx, 0, qa, &types.ChatManage{}), runs.ErrUnknown)
-	require.EqualValues(t, 1, session.calls.Load())
-}
+	require.ErrorIs(
+		t,
+		svc.executeEvaluationQuestion(ctx, 0, qa, &types.Cha

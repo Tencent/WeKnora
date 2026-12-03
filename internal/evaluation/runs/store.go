@@ -18,55 +18,66 @@ import (
 )
 
 var (
+	// ErrConflict signals reuse with a different immutable configuration or an invalid state transition.
 	ErrConflict = errors.New("evaluation idempotency configuration conflict")
-	ErrBusy     = errors.New("evaluation execution capacity unavailable")
-	ErrFence    = errors.New("evaluation execution lease lost")
-	ErrPaused   = errors.New("evaluation paused")
+	// ErrBusy signals that another owner or the global task cap prevents admission.
+	ErrBusy = errors.New("evaluation execution capacity unavailable")
+	// ErrFence signals that the worker no longer owns a live execution lease.
+	ErrFence = errors.New("evaluation execution lease lost")
+	// ErrPaused stops admission of the next invocation until resumed.
+	ErrPaused = errors.New("evaluation paused")
+	// ErrCanceled prevents further invocation after a cancel request.
 	ErrCanceled = errors.New("evaluation canceled")
-	ErrUnknown  = errors.New("unresolved invocation; replay refused")
+	// ErrUnknown refuses replay of an invocation whose outcome is not confirmed.
+	ErrUnknown = errors.New("unresolved invocation; replay refused")
 )
 
+// LeaseDuration bounds ownership after the last successful heartbeat.
 const LeaseDuration = 45 * time.Second
 
+// Run retains one immutable evaluation configuration and its mutable lifecycle.
 type Run struct {
 	TenantID     uint64     `gorm:"primaryKey;autoIncrement:false" json:"-"`
-	ID           string     `gorm:"primaryKey" json:"id"`
-	Fingerprint  string     `json:"fingerprint"`
-	State        string     `json:"state"`
-	Control      string     `json:"control"`
-	Stage        string     `json:"stage"`
-	Owner        string     `json:"-"`
-	LeaseUntil   *time.Time `json:"lease_until,omitempty"`
-	ConfigJSON   string     `json:"-"`
-	SnapshotJSON string     `json:"-"`
-	Revision     int64      `json:"revision"`
-	KBID         string     `json:"isolated_kb_id,omitempty"`
-	KnowledgeID  string     `json:"isolated_knowledge_id,omitempty"`
-	Total        int        `json:"total"`
-	Finished     int        `json:"finished"`
-	StepBudget   int        `json:"pipeline_step_budget"`
-	StepsStarted int        `json:"pipeline_steps_started"`
-	ErrorCode    string     `json:"error_code,omitempty"`
-	CreatedAt    time.Time  `json:"created_at"`
-	UpdatedAt    time.Time  `json:"updated_at"`
+	ID           string     `gorm:"primaryKey"                     json:"id"`
+	Fingerprint  string     `                                      json:"fingerprint"`
+	State        string     `                                      json:"state"`
+	Control      string     `                                      json:"control"`
+	Stage        string     `                                      json:"stage"`
+	Owner        string     `                                      json:"-"`
+	LeaseUntil   *time.Time `                                      json:"lease_until,omitempty"`
+	ConfigJSON   string     `                                      json:"-"`
+	SnapshotJSON string     `                                      json:"-"`
+	Revision     int64      `                                      json:"revision"`
+	KBID         string     `                                      json:"isolated_kb_id,omitempty"`
+	KnowledgeID  string     `                                      json:"isolated_knowledge_id,omitempty"`
+	Total        int        `                                      json:"total"`
+	Finished     int        `                                      json:"finished"`
+	StepBudget   int        `                                      json:"pipeline_step_budget"`
+	StepsStarted int        `                                      json:"pipeline_steps_started"`
+	ErrorCode    string     `                                      json:"error_code,omitempty"`
+	CreatedAt    time.Time  `                                      json:"created_at"`
+	UpdatedAt    time.Time  `                                      json:"updated_at"`
 }
 
+// TableName selects durable evaluation runs.
 func (Run) TableName() string { return "evaluation_runs" }
 
+// Item records one corpus or question invocation, including uncertain outcomes.
 type Item struct {
-	TenantID     uint64     `gorm:"primaryKey;autoIncrement:false" json:"-"`
-	RunID        string     `gorm:"primaryKey" json:"run_id"`
+	TenantID     uint64     `gorm:"primaryKey;autoIncrement:false"                   json:"-"`
+	RunID        string     `gorm:"primaryKey"                                       json:"run_id"`
 	Index        int        `gorm:"primaryKey;column:item_index;autoIncrement:false" json:"index"`
-	InvocationID string     `json:"invocation_id"`
-	State        string     `json:"state"`
-	InputJSON    string     `json:"-"`
-	OutcomeJSON  string     `json:"-"`
-	ErrorCode    string     `json:"error_code,omitempty"`
-	StartedAt    time.Time  `json:"started_at"`
-	FinishedAt   *time.Time `json:"finished_at,omitempty"`
-	LatencyMS    int64      `json:"latency_ms"`
+	InvocationID string     `                                                        json:"invocation_id"`
+	State        string     `                                                        json:"state"`
+	InputJSON    string     `                                                        json:"-"`
+	OutcomeJSON  string     `                                                        json:"-"`
+	ErrorCode    string     `                                                        json:"error_code,omitempty"`
+	StartedAt    time.Time  `                                                        json:"started_at"`
+	FinishedAt   *time.Time `                                                        json:"finished_at,omitempty"`
+	LatencyMS    int64      `                                                        json:"latency_ms"`
 }
 
+// TableName selects the exact-invocation receipt table.
 func (Item) TableName() string { return "evaluation_run_items" }
 
 type admission struct {
@@ -76,9 +87,12 @@ type admission struct {
 
 func (admission) TableName() string { return "evaluation_run_admission" }
 
+// Store uses native database transactions for admission and recovery fences.
 type Store struct{ db *gorm.DB }
 
+// New attaches to the application DB; migrations remain the runtime runner's responsibility.
 func New(db *gorm.DB) *Store { return &Store{db: db} }
+
 func scoped(tx *gorm.DB, tenant uint64, id string) *gorm.DB {
 	return tx.Where("tenant_id=? AND id=?", tenant, id)
 }
@@ -98,7 +112,7 @@ func (s *Store) transaction(ctx context.Context, fn func(*gorm.DB, time.Time) er
 			return errors.New("evaluation admission migration missing")
 		}
 		now := time.Now().UTC()
-		if tx.Dialector.Name() == "postgres" {
+		if tx.Name() == "postgres" {
 			if err := tx.Raw("SELECT clock_timestamp()").Scan(&now).Error; err != nil {
 				return err
 			}
@@ -107,8 +121,19 @@ func (s *Store) transaction(ctx context.Context, fn func(*gorm.DB, time.Time) er
 	})
 }
 
-func (s *Store) Create(ctx context.Context, tenant uint64, key string, config any, total, steps int) (*Run, error) {
-	if tenant == 0 || len(key) < 8 || len(key) > 128 || strings.TrimSpace(key) != key || total < 1 || total > 300 || steps < total+1 || steps > 301 {
+// Create fixes the tenant-scoped idempotency key and immutable configuration.
+func (s *Store) Create(
+	ctx context.Context,
+	tenant uint64,
+	key string,
+	config any,
+	total, steps int,
+) (*Run, error) {
+	if tenant == 0 || len(key) < 8 || len(key) > 128 || strings.TrimSpace(key) != key ||
+		total < 1 ||
+		total > 300 ||
+		steps < total+1 ||
+		steps > 301 {
 		return nil, errors.New("invalid evaluation identity or pipeline budget")
 	}
 	raw, err := json.Marshal(config)
@@ -171,6 +196,7 @@ func recoverExpired(tx *gorm.DB, now time.Time) error {
 	return nil
 }
 
+// Claim acquires a fenced execution slot under the cluster-wide task cap.
 func (s *Store) Claim(ctx context.Context, tenant uint64, id string) (*Run, error) {
 	var row *Run
 	err := s.transaction(ctx, func(tx *gorm.DB, now time.Time) error {
@@ -208,6 +234,7 @@ func (s *Store) Claim(ctx context.Context, tenant uint64, id string) (*Run, erro
 	return row, err
 }
 
+// Heartbeat renews ownership and observes administrator controls.
 func (s *Store) Heartbeat(ctx context.Context, tenant uint64, id, owner string) (string, error) {
 	var control string
 	err := s.transaction(ctx, func(tx *gorm.DB, now time.Time) error {
@@ -217,7 +244,8 @@ func (s *Store) Heartbeat(ctx context.Context, tenant uint64, id, owner string) 
 		}
 		control = r.Control
 		state := r.State
-		if control == "pause" {
+		switch control {
+		case "pause":
 			var active int64
 			if err := tx.Model(&Item{}).Where("tenant_id=? AND run_id=? AND state='running'", tenant, id).Count(&active).Error; err != nil {
 				return err
@@ -225,7 +253,7 @@ func (s *Store) Heartbeat(ctx context.Context, tenant uint64, id, owner string) 
 			if active == 0 {
 				state = "paused"
 			}
-		} else if control == "run" {
+		case "run":
 			state = "running"
 		}
 		return scoped(tx.Model(&Run{}), tenant, id).Updates(map[string]any{
@@ -235,7 +263,13 @@ func (s *Store) Heartbeat(ctx context.Context, tenant uint64, id, owner string) 
 	return control, err
 }
 
-func (s *Store) Update(ctx context.Context, tenant uint64, id, owner string, values map[string]any) error {
+// Update persists an allow-listed progress snapshot under the current lease.
+func (s *Store) Update(
+	ctx context.Context,
+	tenant uint64,
+	id, owner string,
+	values map[string]any,
+) error {
 	for k := range values {
 		switch k {
 		case "stage", "snapshot_json", "revision", "kb_id", "knowledge_id", "finished":
@@ -252,7 +286,14 @@ func (s *Store) Update(ctx context.Context, tenant uint64, id, owner string, val
 	})
 }
 
-func (s *Store) Begin(ctx context.Context, tenant uint64, id, owner string, index int, input string) (*Item, bool, error) {
+// Begin persists admission before a call or returns its exact completed receipt.
+func (s *Store) Begin(
+	ctx context.Context,
+	tenant uint64,
+	id, owner string,
+	index int,
+	input string,
+) (*Item, bool, error) {
 	if index < -1 || len(input) > 2*1024*1024 || !json.Valid([]byte(input)) {
 		return nil, false, errors.New("invalid evaluation item")
 	}
@@ -303,6 +344,7 @@ func (s *Store) Begin(ctx context.Context, tenant uint64, id, owner string, inde
 	return &item, cached, err
 }
 
+// Complete settles only the original invocation; late responses cannot reassign work.
 func (s *Store) Complete(ctx context.Context, item *Item, outcome string, callErr error) error {
 	if len(outcome) > 4*1024*1024 || !json.Valid([]byte(outcome)) {
 		return errors.New("invalid evaluation outcome")
@@ -329,14 +371,18 @@ func (s *Store) Complete(ctx context.Context, item *Item, outcome string, callEr
 		}
 		// Retain a late response for the exact original invocation even after
 		// lease loss. Never resurrect or reassign its task.
-		return tx.Model(&Item{}).Where("tenant_id=? AND run_id=? AND item_index=? AND invocation_id=?",
-			item.TenantID, item.RunID, item.Index, item.InvocationID).Updates(map[string]any{
-			"state": state, "error_code": code, "outcome_json": outcome, "finished_at": now,
-			"latency_ms": now.Sub(current.StartedAt).Milliseconds(),
-		}).Error
+		return tx.Model(&Item{}).
+			Where("tenant_id=? AND run_id=? AND item_index=? AND invocation_id=?",
+				item.TenantID, item.RunID, item.Index, item.InvocationID).
+			Updates(map[string]any{
+				"state": state, "error_code": code, "outcome_json": outcome, "finished_at": now,
+				"latency_ms": now.Sub(current.StartedAt).Milliseconds(),
+			}).
+			Error
 	})
 }
 
+// Finish derives a terminal state from controls and all retained invocation receipts.
 func (s *Store) Finish(ctx context.Context, tenant uint64, id, owner string, success bool) error {
 	return s.transaction(ctx, func(tx *gorm.DB, now time.Time) error {
 		r, err := fence(tx, tenant, id, owner, now)
@@ -373,6 +419,7 @@ func (s *Store) Finish(ctx context.Context, tenant uint64, id, owner string, suc
 	})
 }
 
+// Control requests pause, safe resume or cancellation without clearing outcomes.
 func (s *Store) Control(ctx context.Context, tenant uint64, id, action string) error {
 	if action != "pause" && action != "resume" && action != "cancel" {
 		return errors.New("unsupported evaluation action")
@@ -424,6 +471,7 @@ func (s *Store) Control(ctx context.Context, tenant uint64, id, action string) e
 	})
 }
 
+// Get recovers interrupted ownership and loads a tenant-scoped run.
 func (s *Store) Get(ctx context.Context, tenant uint64, id string) (*Run, error) {
 	var row Run
 	err := s.transaction(ctx, func(tx *gorm.DB, now time.Time) error {
@@ -435,6 +483,7 @@ func (s *Store) Get(ctx context.Context, tenant uint64, id string) (*Run, error)
 	return &row, err
 }
 
+// List returns bounded history and marks expired owners for review.
 func (s *Store) List(ctx context.Context, tenant uint64, limit int) ([]Run, error) {
 	if limit < 1 || limit > 100 {
 		limit = 50
@@ -444,22 +493,36 @@ func (s *Store) List(ctx context.Context, tenant uint64, limit int) ([]Run, erro
 		if err := recoverExpired(tx, now); err != nil {
 			return err
 		}
-		return tx.Where("tenant_id=?", tenant).Order("created_at DESC,id DESC").Limit(limit).Find(&rows).Error
+		return tx.Where("tenant_id=?", tenant).
+			Order("created_at DESC,id DESC").
+			Limit(limit).
+			Find(&rows).
+			Error
 	})
 	return rows, err
 }
 
+// Items returns all retained receipts for a tenant-scoped run.
 func (s *Store) Items(ctx context.Context, tenant uint64, id string) ([]Item, error) {
 	if _, err := s.Get(ctx, tenant, id); err != nil {
 		return nil, err
 	}
 	var rows []Item
-	err := s.db.WithContext(ctx).Where("tenant_id=? AND run_id=?", tenant, id).Order("item_index").Find(&rows).Error
+	err := s.db.WithContext(ctx).
+		Where("tenant_id=? AND run_id=?", tenant, id).
+		Order("item_index").
+		Find(&rows).
+		Error
 	return rows, err
 }
 
 // ItemsPage bounds private source text in each administrator response.
-func (s *Store) ItemsPage(ctx context.Context, tenant uint64, id string, offset int) ([]Item, error) {
+func (s *Store) ItemsPage(
+	ctx context.Context,
+	tenant uint64,
+	id string,
+	offset int,
+) ([]Item, error) {
 	if offset < 0 || offset > 300 {
 		return nil, errors.New("invalid item offset")
 	}
@@ -468,6 +531,4 @@ func (s *Store) ItemsPage(ctx context.Context, tenant uint64, id string, offset 
 	}
 	var rows []Item
 	err := s.db.WithContext(ctx).Where("tenant_id=? AND run_id=?", tenant, id).
-		Order("item_index").Offset(offset).Limit(20).Find(&rows).Error
-	return rows, err
-}
+		Order("item_i

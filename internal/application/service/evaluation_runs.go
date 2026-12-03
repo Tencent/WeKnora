@@ -43,11 +43,18 @@ func decodeEvaluationSnapshot(raw string) *types.EvaluationDetail {
 	if json.Unmarshal([]byte(raw), &v) != nil || v.Task == nil {
 		return nil
 	}
-	return &types.EvaluationDetail{Task: v.Task, Params: &types.ChatManage{PipelineRequest: v.Params}, Metric: v.Metric}
+	return &types.EvaluationDetail{
+		Task:   v.Task,
+		Params: &types.ChatManage{PipelineRequest: v.Params},
+		Metric: v.Metric,
+	}
 }
 
 func evaluationRunView(row *runs.Run) *interfaces.EvaluationRunView {
-	v := &interfaces.EvaluationRunView{Run: *row, Detail: decodeEvaluationSnapshot(row.SnapshotJSON)}
+	v := &interfaces.EvaluationRunView{
+		Run:    *row,
+		Detail: decodeEvaluationSnapshot(row.SnapshotJSON),
+	}
 	_ = json.Unmarshal([]byte(row.ConfigJSON), &v.Config)
 	return v
 }
@@ -70,7 +77,8 @@ func normalizeEvaluationRunConfig(c *interfaces.EvaluationRunConfig) error {
 	if c.TopK < 1 || c.TopK > 20 {
 		return errors.New("top_k must be between 1 and 20")
 	}
-	if c.MaxQuestions < 1 || c.MaxQuestions > 300 || c.MaxOutputTokens < 32 || c.MaxOutputTokens > 1024 {
+	if c.MaxQuestions < 1 || c.MaxQuestions > 300 || c.MaxOutputTokens < 32 ||
+		c.MaxOutputTokens > 1024 {
 		return errors.New("evaluation question/output budget outside supported range")
 	}
 	if !strings.HasPrefix(c.DatasetID, "jsonl:") {
@@ -85,7 +93,11 @@ func normalizeEvaluationRunConfig(c *interfaces.EvaluationRunConfig) error {
 	return nil
 }
 
-func (e *EvaluationService) StartEvaluationRun(ctx context.Context, request interfaces.EvaluationRunRequest) (
+// StartEvaluationRun admits an immutable, bounded run through the existing evaluator.
+func (e *EvaluationService) StartEvaluationRun(
+	ctx context.Context,
+	request interfaces.EvaluationRunRequest,
+) (
 	*interfaces.EvaluationRunView, error,
 ) {
 	c := request.EvaluationRunConfig
@@ -144,7 +156,11 @@ func (e *EvaluationService) StartEvaluationRun(ctx context.Context, request inte
 	return e.launchEvaluationRun(ctx, row, &c)
 }
 
-func (e *EvaluationService) launchEvaluationRun(ctx context.Context, row *runs.Run, c *interfaces.EvaluationRunConfig) (
+func (e *EvaluationService) launchEvaluationRun(
+	ctx context.Context,
+	row *runs.Run,
+	c *interfaces.EvaluationRunConfig,
+) (
 	*interfaces.EvaluationRunView, error,
 ) {
 	questions, err := e.evaluationRunQuestions(ctx, *c)
@@ -169,7 +185,13 @@ func (e *EvaluationService) launchEvaluationRun(ctx context.Context, row *runs.R
 		b.resume = decodeEvaluationSnapshot(row.SnapshotJSON)
 		if b.resume == nil && claimed.StepsStarted > 0 {
 			cancel()
-			_ = e.runStore.Finish(context.WithoutCancel(ctx), row.TenantID, row.ID, claimed.Owner, false)
+			_ = e.runStore.Finish(
+				context.WithoutCancel(ctx),
+				row.TenantID,
+				row.ID,
+				claimed.Owner,
+				false,
+			)
 			return nil, runs.ErrUnknown
 		}
 	}
@@ -177,7 +199,13 @@ func (e *EvaluationService) launchEvaluationRun(ctx context.Context, row *runs.R
 	go e.heartbeatEvaluationRun(worker, b)
 	_, err = e.Evaluation(worker, c.DatasetID, c.KnowledgeBaseID, c.ChatModelID, c.RerankModelID)
 	if err != nil {
-		_ = e.runStore.Finish(context.WithoutCancel(worker), row.TenantID, row.ID, claimed.Owner, false)
+		_ = e.runStore.Finish(
+			context.WithoutCancel(worker),
+			row.TenantID,
+			row.ID,
+			claimed.Owner,
+			false,
+		)
 		cancel()
 		return nil, err
 	}
@@ -207,7 +235,11 @@ func (e *EvaluationService) heartbeatEvaluationRun(ctx context.Context, b *evalu
 	}
 }
 
-func (e *EvaluationService) beginEvaluationStep(ctx context.Context, index int, input any) (*runs.Item, bool, error) {
+func (e *EvaluationService) beginEvaluationStep(
+	ctx context.Context,
+	index int,
+	input any,
+) (*runs.Item, bool, error) {
 	b := evaluationBinding(ctx)
 	if b == nil {
 		return nil, false, nil
@@ -217,7 +249,14 @@ func (e *EvaluationService) beginEvaluationStep(ctx context.Context, index int, 
 		return nil, false, err
 	}
 	for {
-		item, cached, err := e.runStore.Begin(ctx, b.row.TenantID, b.row.ID, b.row.Owner, index, string(raw))
+		item, cached, err := e.runStore.Begin(
+			ctx,
+			b.row.TenantID,
+			b.row.ID,
+			b.row.Owner,
+			index,
+			string(raw),
+		)
 		if !errors.Is(err, runs.ErrPaused) {
 			return item, cached, err
 		}
@@ -231,7 +270,12 @@ func (e *EvaluationService) beginEvaluationStep(ctx context.Context, index int, 
 	}
 }
 
-func (e *EvaluationService) completeEvaluationStep(ctx context.Context, item *runs.Item, outcome any, callErr error) error {
+func (e *EvaluationService) completeEvaluationStep(
+	ctx context.Context,
+	item *runs.Item,
+	outcome any,
+	callErr error,
+) error {
 	if item == nil {
 		return callErr
 	}
@@ -254,7 +298,10 @@ func (e *EvaluationService) completeEvaluationStep(ctx context.Context, item *ru
 	return err
 }
 
-func (e *EvaluationService) ListEvaluationRuns(ctx context.Context) ([]interfaces.EvaluationRunView, error) {
+// ListEvaluationRuns lists private evaluation history in the current workspace.
+func (e *EvaluationService) ListEvaluationRuns(
+	ctx context.Context,
+) ([]interfaces.EvaluationRunView, error) {
 	tenant, err := evaluationDatasetTenant(ctx)
 	if err != nil {
 		return nil, err
@@ -270,6 +317,7 @@ func (e *EvaluationService) ListEvaluationRuns(ctx context.Context) ([]interface
 	return out, nil
 }
 
+// GetEvaluationRun returns a run snapshot and a bounded page of actual observations.
 func (e *EvaluationService) GetEvaluationRun(ctx context.Context, id string, offset int) (
 	*interfaces.EvaluationRunView, []interfaces.EvaluationItemView, error,
 ) {
@@ -294,6 +342,7 @@ func (e *EvaluationService) GetEvaluationRun(ctx context.Context, id string, off
 	return evaluationRunView(row), out, nil
 }
 
+// ControlEvaluationRun applies administrator lifecycle requests without replaying unknown calls.
 func (e *EvaluationService) ControlEvaluationRun(ctx context.Context, id, action, revision string) (
 	*interfaces.EvaluationRunView, error,
 ) {
@@ -331,7 +380,11 @@ func (e *EvaluationService) ControlEvaluationRun(ctx context.Context, id, action
 	return evaluationRunView(row), nil
 }
 
-func (e *EvaluationService) updateEvaluation(ctx context.Context, id string, fn func(*types.EvaluationDetail)) error {
+func (e *EvaluationService) updateEvaluation(
+	ctx context.Context,
+	id string,
+	fn func(*types.EvaluationDetail),
+) error {
 	b := evaluationBinding(ctx)
 	if b == nil {
 		return e.evaluationMemoryStorage.update(id, fn)
@@ -343,26 +396,32 @@ func (e *EvaluationService) updateEvaluation(ctx context.Context, id string, fn 
 	if !ok {
 		return errors.New("evaluation task not found")
 	}
-	copy := *old
+	snapshot := *old
 	task := *old.Task
-	copy.Task = &task
+	snapshot.Task = &task
 	if old.Metric != nil {
 		metric := *old.Metric
-		copy.Metric = &metric
+		snapshot.Metric = &metric
 	}
-	fn(&copy)
-	raw, err := json.Marshal(evaluationSnapshot{Task: copy.Task, Params: copy.Params.PipelineRequest, Metric: copy.Metric})
+	fn(&snapshot)
+	raw, err := json.Marshal(
+		evaluationSnapshot{
+			Task:   snapshot.Task,
+			Params: snapshot.Params.PipelineRequest,
+			Metric: snapshot.Metric,
+		},
+	)
 	if err != nil {
 		return err
 	}
 	write, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	if err := e.runStore.Update(write, b.row.TenantID, id, b.row.Owner, map[string]any{
-		"snapshot_json": string(raw), "finished": copy.Task.Finished,
+		"snapshot_json": string(raw), "finished": snapshot.Task.Finished,
 	}); err != nil {
 		return err
 	}
-	m.store[id] = &copy
+	m.store[id] = &snapshot
 	return nil
 }
 
@@ -372,7 +431,10 @@ func evaluationCorpusIdentity(passages []string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func (e *EvaluationService) freezeEvaluationModels(ctx context.Context, c *interfaces.EvaluationRunConfig) error {
+func (e *EvaluationService) freezeEvaluationModels(
+	ctx context.Context,
+	c *interfaces.EvaluationRunConfig,
+) error {
 	models, err := e.modelService.ListModels(ctx)
 	if err != nil {
 		return err
@@ -392,7 +454,10 @@ func (e *EvaluationService) freezeEvaluationModels(ctx context.Context, c *inter
 			return errors.New("evaluation template must belong to the current workspace")
 		}
 		c.EmbeddingModelID = kb.EmbeddingModelID
-		material = append(material, map[string]any{"chunking": kb.ChunkingConfig, "vector_store_id": kb.VectorStoreID})
+		material = append(
+			material,
+			map[string]any{"chunking": kb.ChunkingConfig, "vector_store_id": kb.VectorStoreID},
+		)
 	}
 	for _, m := range models {
 		if m == nil {
@@ -425,7 +490,10 @@ func (e *EvaluationService) freezeEvaluationModels(ctx context.Context, c *inter
 		if m == nil {
 			return errors.New("evaluation model not found")
 		}
-		material = append(material, map[string]any{"id": m.ID, "type": m.Type, "parameters": m.Parameters})
+		material = append(
+			material,
+			map[string]any{"id": m.ID, "type": m.Type, "parameters": m.Parameters},
+		)
 	}
 	raw, err := json.Marshal(material)
 	if err != nil {
@@ -446,7 +514,12 @@ type evaluationObservation struct {
 	GenerationExecuted bool                  `json:"generation_executed"`
 }
 
-func (e *EvaluationService) executeEvaluationQuestion(ctx context.Context, index int, qa *types.QAPair, cm *types.ChatManage) error {
+func (e *EvaluationService) executeEvaluationQuestion(
+	ctx context.Context,
+	index int,
+	qa *types.QAPair,
+	cm *types.ChatManage,
+) error {
 	b := evaluationBinding(ctx)
 	if b == nil {
 		return e.sessionService.KnowledgeQAByEvent(ctx, cm, types.Pipline["rag"])
@@ -494,7 +567,9 @@ func (e *EvaluationService) executeEvaluationQuestion(ctx context.Context, index
 	if cm.ChatResponse != nil {
 		observed.Answer = cm.ChatResponse.Content
 		observed.Usage = cm.ChatResponse.Usage
-		observed.UsageObserved = observed.Usage.TotalTokens > 0 || observed.Usage.PromptTokens > 0 || observed.Usage.CompletionTokens > 0
+		observed.UsageObserved = observed.Usage.TotalTokens > 0 ||
+			observed.Usage.PromptTokens > 0 ||
+			observed.Usage.CompletionTokens > 0
 	}
 	return e.completeEvaluationStep(ctx, step, observed, err)
 }
@@ -504,7 +579,10 @@ func evaluationIndexingStrategy(ctx context.Context) types.IndexingStrategy {
 	if b == nil {
 		return types.IndexingStrategy{}
 	}
-	return types.IndexingStrategy{VectorEnabled: b.config.Mode != "bm25", KeywordEnabled: b.config.Mode != "vector"}
+	return types.IndexingStrategy{
+		VectorEnabled:  b.config.Mode != "bm25",
+		KeywordEnabled: b.config.Mode != "vector",
+	}
 }
 
 func evaluationAutoTagConfig(ctx context.Context) *types.AutoTagConfig {
@@ -521,7 +599,11 @@ func evaluationQuestionConfig(ctx context.Context) *types.QuestionGenerationConf
 	return &types.QuestionGenerationConfig{Enabled: false}
 }
 
-func (e *EvaluationService) finishEvaluationRun(ctx context.Context, b *evaluationRunBinding, success bool) {
+func (e *EvaluationService) finishEvaluationRun(
+	ctx context.Context,
+	b *evaluationRunBinding,
+	success bool,
+) {
 	write, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	if err := e.runStore.Finish(write, b.row.TenantID, b.row.ID, b.row.Owner, success); err != nil {
@@ -551,7 +633,10 @@ func (e *EvaluationService) finishEvaluationRun(ctx context.Context, b *evaluati
 	}
 }
 
-func (e *EvaluationService) evaluationRunQuestions(ctx context.Context, c interfaces.EvaluationRunConfig) ([]evaldata.Question, error) {
+func (e *EvaluationService) evaluationRunQuestions(
+	ctx context.Context,
+	c interfaces.EvaluationRunConfig,
+) ([]evaldata.Question, error) {
 	library, ok := e.dataset.(interfaces.EvaluationDatasetLibrary)
 	if !ok {
 		return nil, errors.New("immutable dataset library unavailable")
@@ -570,13 +655,4 @@ func (e *EvaluationService) evaluationRunQuestions(ctx context.Context, c interf
 	for _, q := range bundle.Questions {
 		eligible := false
 		for _, mode := range q.Modes {
-			if mode == c.Mode || (mode == "keyword" && c.Mode == "bm25") {
-				eligible = true
-			}
-		}
-		if !eligible {
-			return nil, errors.New("selected evaluation mode is not declared for every question")
-		}
-	}
-	return bundle.Questions, nil
-}
+			if mode == c.Mode || (mode == "keyword" && c.Mode == "b

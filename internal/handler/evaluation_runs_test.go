@@ -17,7 +17,10 @@ type evaluationRunHTTPStub struct {
 	revision string
 }
 
-func (s *evaluationRunHTTPStub) StartEvaluationRun(_ context.Context, r interfaces.EvaluationRunRequest) (*interfaces.EvaluationRunView, error) {
+func (s *evaluationRunHTTPStub) StartEvaluationRun(
+	_ context.Context,
+	r interfaces.EvaluationRunRequest,
+) (*interfaces.EvaluationRunView, error) {
 	s.revision = r.EngineRevision
 	return &interfaces.EvaluationRunView{}, nil
 }
