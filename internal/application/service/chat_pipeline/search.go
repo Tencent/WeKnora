@@ -3,6 +3,7 @@ package chatpipeline
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"reflect"
 	"strings"
@@ -122,7 +123,7 @@ func (p *PluginSearch) OnEvent(ctx context.Context,
 	}()
 
 	wg.Wait()
-	if kbSearchErr != nil && len(allResults) == 0 {
+	if kbSearchErr != nil && (len(allResults) == 0 || requiredSearch(ctx)) {
 		pipelineError(ctx, "Search", "kb_search_failed", map[string]interface{}{
 			"error": kbSearchErr.Error(),
 		})
@@ -350,6 +351,9 @@ func (p *PluginSearch) searchByTargets(
 			}
 		}
 	} else {
+		if requiredSearch(ctx) {
+			return nil, errors.New("required_search_metadata_unavailable")
+		}
 		pipelineWarn(ctx, "Search", "batch_kb_fetch_error", map[string]interface{}{
 			"error": err.Error(),
 		})
@@ -362,6 +366,12 @@ func (p *PluginSearch) searchByTargets(
 	groups := make(map[string][]*types.SearchTarget)
 	for _, t := range chatManage.SearchTargets {
 		key := modelKeyMap[t.KnowledgeBaseID] // empty string if unresolved
+		if requiredSearch(ctx) && !chatManage.DisableVectorMatch {
+			kb := kbMap[t.KnowledgeBaseID]
+			if key == "" || kb == nil || !kb.IsVectorEnabled() {
+				return nil, errors.New("required_search_vector_configuration_unavailable")
+			}
+		}
 		groups[key] = append(groups[key], t)
 	}
 
@@ -394,6 +404,10 @@ func (p *PluginSearch) searchByTargets(
 			searchableTargets := targets
 			if modelKey != "" && !disableVector {
 				emb, err := p.knowledgeBaseService.GetQueryEmbedding(ctx, targets[0].KnowledgeBaseID, queryText)
+				if requiredSearch(ctx) && (err != nil || len(emb) == 0) {
+					recordError(errors.New("required_search_embedding_unavailable"))
+					return
+				}
 				if err != nil {
 					searchableTargets = make([]*types.SearchTarget, 0, len(targets))
 					for _, target := range targets {

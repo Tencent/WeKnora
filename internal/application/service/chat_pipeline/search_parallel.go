@@ -159,6 +159,14 @@ func (p *PluginSearchParallel) OnEvent(ctx context.Context,
 	for name, err := range errs {
 		logger.Warnf(ctx, "[SearchParallel] %s error: %v", name, err.Err)
 	}
+	if requiredSearch(ctx) {
+		if err, ok := errs["chunk_search"]; ok {
+			return err
+		}
+		if err, ok := errs["entity_search"]; ok {
+			return err
+		}
+	}
 
 	pipelineInfo(ctx, "SearchParallel", "complete", map[string]interface{}{
 		"session_id":     chatManage.SessionID,
