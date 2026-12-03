@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"fmt"
 	"slices"
 	"strings"
 
@@ -135,50 +134,10 @@ func (s *sessionService) restrictTagScopesToAgentScope(
 // Without an agent, the legacy KB / session / system fallback remains
 // available for non-agent callers.
 func (s *sessionService) resolveChatModelID(
-	ctx context.Context,
-	req *types.QARequest,
-	knowledgeBaseIDs []string,
-	knowledgeIDs []string,
+	ctx context.Context, req *types.QARequest, knowledgeBaseIDs, knowledgeIDs []string,
 ) (string, error) {
-	summaryModelID := req.SummaryModelID
-	customAgent := req.CustomAgent
-	session := req.Session
-	configuredAgentModelID := ""
-	// A shared agent runs in its owner's workspace, where an override could
-	// pick any of the owner's models rather than the one the agent was
-	// configured with.
-	if req.SharedAgentReadOnly {
-		summaryModelID = ""
-	}
-
-	if customAgent != nil {
-		configuredAgentModelID = strings.TrimSpace(customAgent.Config.ModelID)
-		if configuredAgentModelID != "" {
-			model, err := s.modelService.GetModelByID(ctx, configuredAgentModelID)
-			if err != nil || model == nil || model.Type != types.ModelTypeKnowledgeQA {
-				return "", fmt.Errorf("configured chat model %s is unavailable for agent %s", configuredAgentModelID, customAgent.ID)
-			}
-		} else {
-			// An unconfigured agent inherits from its KB and then the system
-			// policy. Explicit agent and request choices still win below.
-			logger.Infof(ctx, "No model_id configured for agent %s, using KB/system fallback", customAgent.ID)
-		}
-	}
-
-	summaryModelID = strings.TrimSpace(summaryModelID)
-	if summaryModelID != "" {
-		if model, err := s.modelService.GetModelByID(ctx, summaryModelID); err == nil && model != nil &&
-			model.Type == types.ModelTypeKnowledgeQA {
-			logger.Infof(ctx, "Using request's summary model override: %s", summaryModelID)
-			return summaryModelID, nil
-		}
-		logger.Warnf(ctx, "Request provided invalid summary model ID %s, falling back", summaryModelID)
-	}
-	if configuredAgentModelID != "" {
-		logger.Infof(ctx, "Using custom agent's model_id: %s", configuredAgentModelID)
-		return configuredAgentModelID, nil
-	}
-	return s.selectChatModelID(ctx, session, knowledgeBaseIDs, knowledgeIDs)
+	id, _, err := s.resolveChatModelForOwner(ctx, req, knowledgeBaseIDs, knowledgeIDs)
+	return id, err
 }
 
 // resolveRerankModelID applies the shared model precedence used by both RAG

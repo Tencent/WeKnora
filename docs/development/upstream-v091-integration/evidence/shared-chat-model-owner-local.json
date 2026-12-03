@@ -1,0 +1,42 @@
+{
+  "base_main": "358fd1ccd5a46092708b9b8e55bc0b29f1744626",
+  "local_types_pipeline": {
+    "result": "PASS",
+    "race": true,
+    "repetitions": 3,
+    "root_groups": 3,
+    "root_passes": 9,
+    "tests": [
+      "TestChatModelOwnerCannotBeSuppliedThroughJSON",
+      "TestChatModelScopePreservesCallerAndClone",
+      "TestSharedChatModelPipelineScope"
+    ]
+  },
+  "local_service_types_pipeline_vet_including_test_typecheck": "PASS",
+  "local_service_build": "PASS",
+  "initial_incomplete_refactor_typecheck": "FAIL_UNUSED_FMT_IMPORT_CORRECTED_BEFORE_PUBLICATION_NOT_A_RUNTIME_BASELINE",
+  "local_native_service_runtime": "NOT_RUN_KNOWN_WINDOWS_TEST_LINK_LIMIT",
+  "cloud_native_qa_and_scoped_postgresql": "NOT_RUN_REQUIRED",
+  "business_account_cost": "NOT_RUN",
+  "test_deployment": "NOT_RUN",
+  "production": "NOT_RUN",
+  "paid_provider_requests": "NONE_CONTROLLED_LOCAL_FACTORIES",
+  "logs": {
+    "shared-chat-model-owner-local.jsonl": {
+      "sha256": "e1f62c16a3588c1ff8ed263eca0c81643c65d621090d055fd626acbfdaeee4c3",
+      "bytes": 71056
+    },
+    "shared-chat-model-owner-final-vet.log": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "shared-chat-model-owner-build.log": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "shared-chat-model-owner-vet.log": {
+      "sha256": "9976cfbbeba4acea7a2b37e836245f635fde57a4548d06129fa1fc141ff9a8b3",
+      "bytes": 1096
+    }
+  }
+}

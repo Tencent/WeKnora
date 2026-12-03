@@ -1,6 +1,7 @@
 package types
 
 import (
+	"context"
 	"maps"
 	"strings"
 )
@@ -33,11 +34,14 @@ type PipelineRequest struct {
 	RerankThreshold float64 `json:"rerank_threshold"`
 
 	// Chat model parameters
-	ChatModelID      string           `json:"chat_model_id"`
-	SummaryConfig    SummaryConfig    `json:"summary_config"`
-	FallbackStrategy FallbackStrategy `json:"fallback_strategy"`
-	FallbackResponse string           `json:"fallback_response"`
-	FallbackPrompt   string           `json:"fallback_prompt"`
+	// ChatModelTenantID is assigned after KB authorization. It scopes model
+	// initialization only, never retrieval, caller identity or message storage.
+	ChatModelTenantID uint64           `json:"-"`
+	ChatModelID       string           `json:"chat_model_id"`
+	SummaryConfig     SummaryConfig    `json:"summary_config"`
+	FallbackStrategy  FallbackStrategy `json:"fallback_strategy"`
+	FallbackResponse  string           `json:"fallback_response"`
+	FallbackPrompt    string           `json:"fallback_prompt"`
 	// CitationEnabled controls only final knowledge/web source citations. Nil
 	// defaults to true for requests and agents created before this option existed.
 	CitationEnabled *bool `json:"citation_enabled,omitempty"`
@@ -82,6 +86,15 @@ type PipelineRequest struct {
 	WebFetchEnabled     bool   `json:"-"` // Auto-fetch full page content for web search results after rerank
 	WebFetchTopN        int    `json:"-"` // Max pages to fetch (default 3)
 	Language            string `json:"-"`
+}
+
+// ChatModelContext retains the original caller while selecting model ownership.
+// Independent rewrite and vision overrides keep their original request scope.
+func (c *PipelineRequest) ChatModelContext(ctx context.Context) context.Context {
+	if c.ChatModelTenantID == 0 {
+		return ctx
+	}
+	return WithExecutionTenant(ctx, c.ChatModelTenantID)
 }
 
 // CitationsEnabled returns the effective citation setting for this request.
@@ -257,6 +270,7 @@ func (c *ChatManage) Clone() *ChatManage {
 			RerankTopK:               c.RerankTopK,
 			RerankThreshold:          c.RerankThreshold,
 			ChatModelID:              c.ChatModelID,
+			ChatModelTenantID:        c.ChatModelTenantID,
 			SummaryConfig:            c.SummaryConfig,
 			FallbackStrategy:         c.FallbackStrategy,
 			FallbackResponse:         c.FallbackResponse,
