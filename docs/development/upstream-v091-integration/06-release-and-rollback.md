@@ -160,3 +160,21 @@ Existing evaluation source chain is revalidated, not counted as a new review.
 See [accepted scope and source/artifact proofs](99-history-gallery-accepted-checkpoint.md).
 No server/provider operations. Deployment, live business A/B, actual cost and
 production remain NOT_RUN; older57054ead materials exclude these new features.
+
+
+## 2026-12-04 accepted Wiki retention and unified-source material
+
+Frozen functional main `04e75eb497dac29cbe358147bccc3555c5b5ee49` includes merged #423 source/evidence records and
+#424 Wiki archive-first retention (14 SUCCESS/3 SKIP). Same native baseline3
+assertion FAIL/3controls PASS; candidate7groups x3race=21PASS0skip; required
+isolated PostgreSQL progress/claim/queue PASS. Initial App probe FAIL, unchanged
+local30racePASS and full retryPASS are retained; probe root cause unconfirmed.
+Full inventory132 REVIEWED/0 STALE at this pin; original853 queue724 remaining;
+four actual revalidations add zero new counts.
+
+Cloud material47142967573 SUCCESS: all3 downloaded and independently verified,
+actual binary full SHA/AnyDoc/clean VCS/native inputs/archive guard and frontend
+04e75eb. Common APP/Worker/frontend/regression material is not a complete
+DocReader/MCP container bundle. Test deployment, real business quality/cost A/B
+and production remain NOT_RUN. Server restrictions remain; Harness stays waived.
+See [accepted scope, failures and proofs](102-wiki-archive-accepted-checkpoint.md).
