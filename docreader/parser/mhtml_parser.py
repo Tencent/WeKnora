@@ -349,6 +349,13 @@ class MHTMLParser(BaseParser):
                 tag.decompose()
             if strip_internal_links:
                 self._strip_internal_links(soup)
+            for img in soup.find_all("img"):
+                if not (img.get("src") or "").strip():
+                    # There is no viewport during import. Retain the first
+                    # srcset candidate, keeping commas inside its URL intact.
+                    candidates = (img.get("srcset") or "").lstrip(" \t\n\r\f,").split()
+                    if candidates:
+                        img["src"] = candidates[0].rstrip(",")
             if image_aliases:
                 self._rewrite_image_sources(soup, image_aliases, base_location)
             self._unwrap_whitespace_only_inline(soup)
