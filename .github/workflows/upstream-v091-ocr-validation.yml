@@ -1,0 +1,74 @@
+name: Upstream v091 OCR output validation
+on:
+  pull_request:
+    paths:
+      - internal/application/service/ocr_sanitizer*.go
+      - internal/application/service/image_ocr_contract_test.go
+      - internal/application/service/image_multimodal.go
+      - .github/workflows/upstream-v091-ocr-validation.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ocr-validation-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  actual-ocr-contract-before-after:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Actual unchanged OCR contracts on accepted baseline
+        env:
+          GOMAXPROCS: '2'
+        run: |
+          set -euo pipefail
+          mkdir -p ocr-validation-evidence
+          baseline="$RUNNER_TEMP/ocr-validation-baseline"
+          git worktree add --detach "$baseline" 39468b1033e0bc7daf9315b34b4f1a4c4ecac7d6
+          cp internal/application/service/image_ocr_contract_test.go "$baseline/internal/application/service/"
+          set +e
+          (cd "$baseline" && go test -json -race -p 2 -count=1 -timeout=5m ./internal/application/service -run '^TestOCRValidationContract$') \
+            > ocr-validation-evidence/baseline.jsonl 2> ocr-validation-evidence/baseline.stderr
+          result=$?
+          set -e
+          test "$result" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          e=[json.loads(l) for l in Path('ocr-validation-evidence/baseline.jsonl').read_text().splitlines()]
+          assert not any(x['Action'] in ['skip','build-fail'] for x in e)
+          root='TestOCRValidationContract'
+          cases={'empty_response','empty_table_skeleton','split_repetition','request_error_clears_stale','wrapped_no_text'}
+          actual={x['Test'] for x in e if x['Action']=='fail' and x.get('Test')}
+          assert actual=={root}|{root+'/'+c for c in cases},actual
+          assert sum(x['Action']=='pass' and bool(x.get('Test')) for x in e)==6
+          PY
+      - name: Final sanitizer, retained caption, trace and source regression with race detection
+        env:
+          GOMAXPROCS: '2'
+        run: |
+          set -euo pipefail
+          go test -json -race -p 2 -count=3 -timeout=5m ./internal/application/service \
+            -run '^(TestOCRValidationContract|TestOCRFailurePreservesCaptionWithoutReplay|TestValidateOCRTextRejectsDegenerateOutput|TestValidateOCRTextPreservesRealContent|TestSanitizeOCRText|TestIsKnownEmptyReply|TestPDFImageSourceReachesExistingOCR|TestVLMOCRPromptExcludesCustomInstructions|TestBuildVLMCaptionPrompt)$' \
+            > ocr-validation-evidence/candidate.jsonl 2> ocr-validation-evidence/candidate.stderr
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          e=[json.loads(l) for l in Path('ocr-validation-evidence/candidate.jsonl').read_text().splitlines()]
+          assert not any(x['Action'] in ['fail','build-fail','skip'] for x in e)
+          for root in ['TestOCRValidationContract','TestOCRFailurePreservesCaptionWithoutReplay','TestValidateOCRTextRejectsDegenerateOutput','TestValidateOCRTextPreservesRealContent']:
+              assert sum(x['Action']=='pass' and x.get('Test')==root for x in e)==3,root
+          PY
+          git rev-parse HEAD > ocr-validation-evidence/source.txt
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: ocr-validation-evidence-${{ github.sha }}
+          path: ocr-validation-evidence/
