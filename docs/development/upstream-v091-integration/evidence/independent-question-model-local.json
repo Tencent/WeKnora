@@ -1,0 +1,46 @@
+{
+  "baseline_source": "9d5bd9636317cf97ff1f8ffb3234fb2dcef02f55",
+  "source_status": "CANDIDATE_WORKTREE",
+  "frontend_component_loader_usage_locale_tests": {
+    "pass": 31,
+    "fail": 0,
+    "skip": 0
+  },
+  "Vue_type_check": "PASS",
+  "Vite_production_build": "PASS",
+  "service_handler_repository_types_vet": "PASS",
+  "additional_storage_handler_vet": "PASS",
+  "legacy_JSON_native_race_repetitions": 3,
+  "legacy_JSON_result": "PASS",
+  "native_Linux_and_required_PostgreSQL_behavior": "NOT_RUN; mandatory cloud workflow added",
+  "OpenAPI": {
+    "generator": "swag1.16.6",
+    "targeted_initialization_and_KB_generation": "PASS",
+    "source_generated_fields_transferred": 2,
+    "artifacts_updated": [
+      "docs.go",
+      "swagger.json",
+      "swagger.yaml"
+    ],
+    "all_other_API_paths_and_definitions": "VERIFIED_UNCHANGED",
+    "full_unfiltered_generation": "FAIL; existing handler.DataResponse annotation is undefined",
+    "first_sparse_worktree_attempt": "FAIL; cmd path not materialized, corrected only in own worktree"
+  },
+  "model_only_owner_storage_before_after": "NOT_RUN; independent old-type-compatible baseline contract added to cloud checks",
+  "log_sha256": {
+    "question-model-frontend.log": "13bf2baca38d2e63c91822319bbb63aec1acefe9fa57c9f559a1897499f2adbd",
+    "question-model-types-native.jsonl": "343052652925f1985f9b77c35c6a731406e3eb955609eed8dc71fe161379205f",
+    "question-model-typescript.log": "38b8bc1a0bc4f4fa3c94903bf6259af541cef228ec6c3bf9210a497e693c4061",
+    "question-model-build.log": "0746f7803351deac83509ef6e219c620db5bfb8842e40ed6a3ffccd4e18d4887",
+    "question-model-go-vet.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "question-model-storage-vet.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "question-model-openapi-generation.log": "4b0303cc02a9c40b0bc342bdd7a3cbc95de519892b0e59d541956e66c7c4e57e",
+    "question-model-openapi-generation-cmd.log": "f009f2a4a7259cc1c67e56a1d3ce19dc8d37935173eb3ccb5d0a1deada84937c",
+    "question-model-openapi-targeted.log": "cf9e0df68c92f73c906dacca27d8090df1dfae49222fa743adac2abd40069b1e"
+  },
+  "real_provider_calls": 0,
+  "test_server_operations": 0,
+  "test_deployment": "NOT_RUN",
+  "business_quality_and_cost_AB": "NOT_RUN",
+  "production": "NOT_RUN"
+}

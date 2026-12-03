@@ -696,7 +696,9 @@ func (c VLMConfig) IsEnabled() bool {
 // When enabled, the system will use LLM to generate questions for each chunk during document parsing
 // These generated questions will be indexed separately to improve recall
 type QuestionGenerationConfig struct {
-	Enabled bool `yaml:"enabled"  json:"enabled"`
+	// ModelID optionally selects a question model; empty inherits the summary model.
+	ModelID string `yaml:"model_id,omitempty" json:"model_id,omitempty"`
+	Enabled bool   `yaml:"enabled"  json:"enabled"`
 	// Number of questions to generate per chunk (default: 3, max: 10)
 	QuestionCount int `yaml:"question_count" json:"question_count"`
 	// CustomInstructions describes the intended audience or question style.

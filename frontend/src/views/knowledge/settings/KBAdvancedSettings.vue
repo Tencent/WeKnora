@@ -24,6 +24,23 @@
 
       <!-- Question Generation configuration -->
       <div v-if="localQuestionGeneration.enabled" class="subsection">
+        <div class="setting-row setting-row-vertical">
+          <div class="setting-info">
+            <label>{{ $t('knowledgeEditor.advanced.questionGeneration.modelLabel') }}</label>
+            <p class="desc">{{ $t('knowledgeEditor.advanced.questionGeneration.modelDescription') }}</p>
+          </div>
+          <div class="setting-control">
+            <ModelSelector
+              model-type="KnowledgeQA"
+              :selected-model-id="localQuestionGeneration.modelId || ''"
+              :all-models="allModels"
+              :disabled="questionModelEditable === false"
+              clearable
+              :placeholder="$t('knowledgeEditor.advanced.questionGeneration.modelPlaceholder')"
+              @update:selected-model-id="(value: string) => { localQuestionGeneration.modelId = value; handleQuestionGenerationChange() }"
+            />
+          </div>
+        </div>
         <div class="setting-row">
           <div class="setting-info">
             <label>{{ $t('knowledgeEditor.advanced.questionGeneration.countLabel') }}</label>
@@ -203,6 +220,7 @@ import ModelSelector from '@/components/ModelSelector.vue'
 import { autoTagFromAPI, type AutoTagFormConfig } from '@/utils/autoTagConfig'
 
 interface QuestionGenerationConfig {
+  modelId?: string
   enabled: boolean
   questionCount: number
   customInstructions?: string
@@ -217,6 +235,7 @@ interface ProfileConfig {
 }
 
 interface Props {
+  questionModelEditable?: boolean
   questionGeneration?: QuestionGenerationConfig
   autoTag?: AutoTagConfig
   profileConfig?: ProfileConfig
@@ -262,9 +281,8 @@ const localAutoTag = ref<AutoTagConfig>(
 )
 
 watch(() => props.questionGeneration, (newVal) => {
-  if (newVal) {
-    localQuestionGeneration.value = { customInstructions: '', ...newVal }
-  }
+  localQuestionGeneration.value = newVal ? { customInstructions: '', ...newVal }
+    : { enabled: false, questionCount: 3, customInstructions: '' }
 }, { deep: true })
 
 watch(() => props.autoTag, (newVal) => {
