@@ -1,5 +1,16 @@
 # 企业知识质量评测基线
 
+## Accepted JSON/CSV evidence79daa1db
+
+JSON actual4 baseline FAIL -> native176groupsx3race528PASS with3 known malformed-
+PDF fallback skips. CSV six required baseline failures plus positive control ->
+native21groupsx3race63PASS0skip, actual PostgreSQL/SQLite. Offline DocReader
+65PASS2SKIP: the skipped external calcchain/mergecell fixtures are absent from
+the frozen tree, not passed. These remain technical regressions, not real NTOS/
+business questions, full interference/permission evaluation, answer/citation
+accuracy or measured cost savings. Real fixed-corpus/model/parameter business
+A/B and deployment remain NOT_RUN. See [108](108-json-csv-accepted-and-service-material.md).
+
 ## Question model / parser regression evidence at444e30fd
 
 #426 has native20groupsx3race PASS0skip and actual pre-fix owner-storage assertion

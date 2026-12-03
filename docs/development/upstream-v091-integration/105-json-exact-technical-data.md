@@ -1,7 +1,9 @@
 # JSON technical-data fidelity: final #4436 / #4933 chain
 
-Candidate follows functional `04e75eb497dac29cbe358147bccc3555c5b5ee49` and
-documentation main `9d5bd9636317cf97ff1f8ffb3234fb2dcef02f55`.
+Accepted #428, main `4d3461feea6fcba1c1884de8a0d18bd4a74ddc18`, final head
+`806578914d4059f9d55fefff9ec4fa80606ef3c0`. It follows the earlier functional
+`04e75eb497dac29cbe358147bccc3555c5b5ee49` and documentation baseline
+`9d5bd9636317cf97ff1f8ffb3234fb2dcef02f55`.
 
 Actual source inspection found `json.Unmarshal` into `interface{}` still routes
 numbers through float64. The converter therefore cannot preserve long numeric
@@ -38,8 +40,8 @@ expansion and JSON-invalid-input controls. Skipped tests are recorded separately
 | Candidate JSON contracts | All four x3 race PASS |
 | Initial complete local converter regression | FAIL: two existing MinerU SSRF assertions inherit a test-only loopback whitelist in repetitions 2/3; 524 root PASS, three malformed-PDF fallback SKIP |
 | Partial fixture cleanup attempt | FAIL: four Markdown-image fixtures still changed ENV without restoring the lazy cache |
-| Complete regression after all six fixture sites use cache cleanup | NOT_RUN |
-| Cloud CI / merge | NOT_RUN |
+| Complete regression after all six fixture sites use cache cleanup | Local and Linux each528rootPASS/3 malformed-PDF fallback SKIP, zero failures, three race repetitions |
+| Cloud CI / merge | MERGED #428;11 SUCCESS/3 SKIP; exact seven changed-file blobs match tested and accepted source |
 | Test deployment / real business parsing / production | NOT_RUN |
 
 Semantic JSON paths remain protected, but the converter's 1536-byte target is an
@@ -65,3 +67,15 @@ The first cleanup fixed the two HTML sites but missed the four Markdown-image
 sites; its unchanged two negative-test failures are also retained. Those four
 now reuse the same cleanup-aware fixture. No rejection assertion is removed or
 relaxed, and no production whitelist setting is modified.
+
+The main-compatibility merge preserved both independent progress records; it had
+no product-code conflict. Its final exact source completed native before/after,
+full backend, native AnyDoc and applicable image/startup checks. Original failed
+runs and all actual source/file hashes remain in [native proof](evidence/json-fidelity-native-before-after.json)
+and [final-head CI receipt](evidence/pr-428-acceptance.json). None of the skipped
+malformed-PDF fallback executions is recorded as passed.
+
+The independently frozen5e809bc2 material/image jobs predate this merge and
+exclude #428. A deployment containing JSON fixes requires a corresponding
+accepted source and consistent APP/Worker version. No business document has been
+reparsed or deployed as a result of source/CI acceptance.

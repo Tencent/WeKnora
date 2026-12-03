@@ -1,5 +1,17 @@
 # 分专项执行路线
 
+## After accepted parser source79daa1db
+
+#428/#429 are merged. Keep the existing task/governor/claim/evaluation engine
+and advance Wiki management plus evaluation additional modes and exact resource
+budgets, alongside grouped source review and P1. Existing four-family provider
+wrappers already gate required center work, including each Rerank batch; avoid
+duplicating that mechanism. Frozen5e809bc2 images are independently verified but
+exclude these parser fixes. Continue toward an admitted uniform deployment and
+real fixed-corpus A/B; a short idle resource sample does not establish recovery
+completion. Do not wait for all719 reviews/P1 work to release qualified batches.
+See [108](108-json-csv-accepted-and-service-material.md).
+
 ## After accepted question model 444e30fd
 
 Accepted #427 completes its bounded runtime-identity fix. Complete final-head

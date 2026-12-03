@@ -1,5 +1,24 @@
 # 专项进度与交付台账
 
+## Accepted parser batch79daa1db and verified5e809bc2 material
+
+#426～#430 are MERGED. Functional source79daa1db includes #428 exact JSON and
+#429 durable CSV terminal failures; mainf7db08bc adds documentation only.
+#428 CI11SUCCESS/3SKIP; same4 baseline assertions fail and native528rootPASS/
+3knownSKIP. #429 CI15SUCCESS/3SKIP; actual six required failures plus positive
+control -> native21groupsx3race63PASS0skip, required PostgreSQL/SQLite and original
+Office/source/fork guards. Full inventory137 REVIEWED/0 STALE, original853
+queue719 remaining. Five existing parser revalidations add zero new counts.
+
+Frozen5e809bc2 native material and all3 APP/Worker-common, Frontend and DocReader
+images independently pass source/config/layer/payload verification; they exclude
+#428/#429. DocReader65PASS2external-fixtureSKIP. Initial native/lint/fixture/
+verifier failures remain recorded. One bounded unprivileged resource sample
+still sees a recovery-related copy process, so deployment admission is not
+established. Test deployment, real business quality/cost A/B and production
+remain NOT_RUN. Wiki, additional evaluation modes/budgets, P1 and the remaining
+audit continue. See [108](108-json-csv-accepted-and-service-material.md).
+
 ## JSON exact technical-data candidate
 
 Final upstream #4436/#4933 converter changes preserve numeric spelling, literal

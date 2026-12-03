@@ -1,5 +1,16 @@
 # 当前 main 差异与已核实缺陷
 
+## Accepted JSON/CSV functional source79daa1db
+
+#428/#429 are merged, including exact JSON value spelling/deep wrappers and the
+remaining CSV permanent-state/retry persistence behavior. Required native and
+full applicable CI pass; known skips and initial failures remain recorded.
+The same five prior parser reviews are revalidated, adding zero new completion:
+137 REVIEWED/0 STALE/1105 PENDING; original853 queue719 remaining. Newest known
+mainf7db08bc adds docs only. Wiki lifecycle/delegation/manual management, extra
+evaluation modes and physical-call/token/fee budgets, P1 and real deployment/
+business A/B remain open. See [108](108-json-csv-accepted-and-service-material.md).
+
 ## Accepted question-model source 444e30fd
 
 #426 is merged with final-head CI24SUCCESS/3SKIP and native20groupsx3race,
