@@ -23,6 +23,17 @@ func startProbeConsumer(t *testing.T, client *redis.Client) {
 	})
 	require.NoError(t, server.Start(asynq.NewServeMux()))
 	t.Cleanup(server.Shutdown)
+	// Asynq writes the server ZSET before its metadata Lua script. Cardinality
+	// alone can expose a registered consumer whose payload is not ready yet.
+	// Wait only during fixture startup; the actual canceled-context assertion
+	// below still probes once with its original production deadline.
+	require.Eventually(t, func() bool {
+		keys, err := client.ZRange(context.Background(), "asynq:servers", 0, -1).Result()
+		if err != nil || len(keys) != 1 {
+			return false
+		}
+		return client.Get(context.Background(), keys[0]).Err() == nil
+	}, 3*time.Second, time.Millisecond)
 }
 
 func TestConsumerProbeDoesNotBorrowAnUnrelatedControllerDeadline(t *testing.T) {
