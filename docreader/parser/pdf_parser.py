@@ -192,6 +192,36 @@ def _normalize_image_quality(quality: int) -> int:
     return min(95, max(1, quality))
 
 
+# Bytes that Markdown gives structural meaning to inside a link destination or
+# its alt text. A raw ``)`` closes the destination early, and a leading ``<``
+# switches the parser into angle-bracket mode. Uploaded names mix full-width
+# and half-width parens all the time -- a Chinese IME produces ``（`` on open
+# and ``)`` on close out of the box -- so ``报价（2024-2028).pdf`` silently
+# truncated every image reference to ``images/报价（2024-2028`` and the
+# resolver, which looks the path up verbatim, dropped every image it had just
+# decoded.
+_MARKDOWN_REF_UNSAFE = frozenset("()<>[]\\\"'% \t\r\n")
+
+
+def _markdown_safe_stem(file_name: str) -> str:
+    """Return a file stem that is safe inside ``![alt](images/<stem>...)``.
+
+    Unsafe bytes are percent-encoded rather than stripped so distinct uploads
+    keep distinct names. Non-ASCII text is left as-is: the destination grammar
+    gives it no special meaning and encoding it would bloat every reference.
+    """
+    stem = os.path.splitext(file_name or "document")[0]
+    if not any(ch in _MARKDOWN_REF_UNSAFE for ch in stem):
+        return stem
+    safe = []
+    for ch in stem:
+        if ch in _MARKDOWN_REF_UNSAFE or ord(ch) < 0x20 or ord(ch) == 0x7F:
+            safe.append("".join(f"%{byte:02X}" for byte in ch.encode("utf-8")))
+        else:
+            safe.append(ch)
+    return "".join(safe)
+
+
 def _classify_page(image_area_ratio: float, text_len: int) -> str:
     """Classify a page as ``"scanned"`` or ``"text"``.
 
@@ -2079,7 +2109,7 @@ class PDFScannedParser(BaseParser):
 
         images = {}
         markdown_lines = []
-        base_name = os.path.splitext(self.file_name or "document")[0]
+        base_name = _markdown_safe_stem(self.file_name)
 
         logger.info(
             "PDFScannedParser: Rendering PDF pages to JPEG images for %s",
@@ -2146,7 +2176,7 @@ class PDFScannedParser(BaseParser):
         """Return metadata first and lazily render each scanned page."""
         import pypdfium2 as pdfium
 
-        base_name = os.path.splitext(self.file_name or "document")[0]
+        base_name = _markdown_safe_stem(self.file_name)
         with _PDFIUM_LOCK:
             pdf = pdfium.PdfDocument(content)
             try:
@@ -2302,7 +2332,7 @@ class PDFParser(BaseParser):
 
         scale = max(1, CONFIG.pdf_render_dpi) / 72
         quality = _normalize_image_quality(CONFIG.pdf_jpeg_quality)
-        base_name = os.path.splitext(self.file_name or "document")[0]
+        base_name = _markdown_safe_stem(self.file_name)
 
         # Use a temporary source file for every stream mode so each fixed-size
         # batch can close its PdfDocument before the next batch starts. This
@@ -2338,7 +2368,7 @@ class PDFParser(BaseParser):
         import pypdfium2 as pdfium
         import pypdfium2.raw as pdfium_r
 
-        base_name = os.path.splitext(self.file_name or "document")[0]
+        base_name = _markdown_safe_stem(self.file_name)
         scale = max(1, CONFIG.pdf_render_dpi) / 72
         quality = _normalize_image_quality(CONFIG.pdf_jpeg_quality)
 
