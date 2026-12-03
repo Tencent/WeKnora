@@ -1,5 +1,18 @@
 # 企业兼容性验收约束
 
+## Recovery and PDF compatibility boundary
+
+Accepted #432 preserves server-owned model pins on resume, new-request selection,
+current hash/template authority and exact prior receipts. Accepted #434 changes
+only image repetition rounding. Candidate #433 retains the enterprise stream's
+scope/checkpoint/deletion protection; candidate #435 reuses the native PDF/source
+wire and refuses post-filter unsafe fallback. No SID/OA, portal/Personal MCP,
+Feishu OAuth, unified model inheritance, directories, submitter, Office/IRM,
+Wiki history/proof/invocation audit or row-aware chunker is replaced. Strict Wiki
+remains opt-in; approximate token budgets do not qualify every true tokenizer.
+Native permission controls are CI evidence, not live enterprise authorization
+acceptance. Deployment/business/production NOT_RUN; [113](113-evaluation-and-parser-checkpoint.md).
+
 ## Accepted parser compatibility79daa1db
 
 Final native21groupsx3race63PASS0skip covers real PostgreSQL/SQLite terminal

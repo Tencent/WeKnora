@@ -1,5 +1,19 @@
 # 发布与回滚
 
+## New source and artifact admission boundary
+
+Accepted functional source3afc contains #432/#434; #433/#435 remain candidates.
+Verified5e809bc2 native material and allthree APP/Worker-common, Frontend and
+DocReader images remain traceable preparation/rollback artifacts but exclude
+these and #428/#429. CI image builds are not a deployed unified revision.
+Build/freeze the later accepted source uniformly before any admitted deployment.
+Prior resource observation did not prove MySQL recovery completion; no test-server
+build, new DB/container, service switch, bulk evaluation, data/backup/volume or
+recovery operation is performed. No blanket reparse/index rebuild; targeted lost
+image/cursor inspection remains separately scoped. Real web/Codex/Go MCP,
+source/security, targeted business retrieval/prompt-cost A/B, test deployment and
+production NOT_RUN. Independent Harness remains waived. See [113](113-evaluation-and-parser-checkpoint.md).
+
 ## Independently verified5e809bc2 images; newer parser source79daa1db
 
 Native material47165876285 and image runs47167136076/47167144524 completed.

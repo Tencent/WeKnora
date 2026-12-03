@@ -1,5 +1,19 @@
 # 当前 main 差异与已核实缺陷
 
+## Accepted recovery/PDF source3afc and active candidates
+
+Frozen main `3afc16a0dc6ecc133c0aa74ff1b8fd122d0fcc6c` contains accepted #432 retained Embedding selection
+(13 SUCCESS/3 SKIP) and #434 minimum PDF image-share rounding (8 SUCCESS/3 SKIP).
+Full inventory at this pin:143 REVIEWED/0 STALE/1099 PENDING; original853 queue
+has713 remaining. Six new semantic reviews are distinct; six revalidations add
+zero counts. #433 Confluence ownership and #435 numeric/geometry are candidates
+with native evidence, pending full CI/merge. This is not the50–100-review milestone.
+Token adaptation #387 and opt-in strict Wiki #384 are already source-complete;
+documents52/58/64 now distinguish historical design/failure from current code.
+Basic manual Wiki create/edit/history already exist; delegated task ownership,
+terminal recovery/pause/cancel, extra evaluation modes and global financial
+budgets remain open. Test/business A/B/production NOT_RUN. See [113](113-evaluation-and-parser-checkpoint.md).
+
 ## Accepted JSON/CSV functional source79daa1db
 
 #428/#429 are merged, including exact JSON value spelling/deep wrappers and the

@@ -1,5 +1,20 @@
 # 企业知识质量评测基线
 
+## Actual native evidence and remaining business baseline
+
+Accepted #432: same native baseline DB assertion failures and positive controls,
+candidate27groups x3race81PASS0skip plus required real PG/SQLite durable9rootPASS.
+Accepted #434: baseline4 actual assertions; candidate unchanged five native PDF
+tests x3=15PASS; full441PASS13 explicit skips. Candidate #435: baseline9 actual
+assertion/subcase failures, ordinary-source controlPASS; candidate24PASS0skip and
+related71PASS3known skips. Candidate #433: same ownership assertionFAIL, native
+114groups x3race342rootPASS0skip; initial App probe failure/retry is retained.
+These are isolated synthetic regression results, not business recall, citation,
+answer or cost improvements. Existing300 questions remain a repository-derived
+base; private13-case pilot is not300 enterprise cases. Real tokenizer, authorized
+fixed-corpus A/B, domain/permission/no-answer/citation acceptance, physical usage
+and cost comparison remain NOT_RUN. See [113](113-evaluation-and-parser-checkpoint.md).
+
 ## Accepted JSON/CSV evidence79daa1db
 
 JSON actual4 baseline FAIL -> native176groupsx3race528PASS with3 known malformed-

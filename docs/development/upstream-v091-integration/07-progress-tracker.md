@@ -1,5 +1,20 @@
 # 专项进度与交付台账
 
+## Accepted evaluation/PDF batch and six source reviews
+
+Frozen functional main `3afc16a0dc6ecc133c0aa74ff1b8fd122d0fcc6c` includes #432 (13 SUCCESS/3 SKIP,
+native81rootPASS/required PG+SQLite) and #434 (8 SUCCESS/3 SKIP, native15PASS,
+full441PASS13knownSKIP). #431 documentation is accepted. #433 ownership and #435
+numeric/geometry candidates have actual baseline/candidate native evidence and
+are still awaiting full CI/merge. Their deployment/business/production states
+remain NOT_RUN; the initial #433 App probe failure is retained, not erased by
+retry. Full inventory143 REVIEWED/0 STALE/1099 PENDING; original853 queue713
+remaining. Six actual new reviews, six revalidations add zero counts. No50–100
+review milestone or completed project is claimed. Existing #384 strict Wiki and
+#387 token adaptation historical notes are corrected without repeating code.
+Detailed five-layer status, proofs/skips, remaining budgets/modes/lifecycle and
+artifact/server boundaries: [113](113-evaluation-and-parser-checkpoint.md).
+
 ## Accepted parser batch79daa1db and verified5e809bc2 material
 
 #426～#430 are MERGED. Functional source79daa1db includes #428 exact JSON and

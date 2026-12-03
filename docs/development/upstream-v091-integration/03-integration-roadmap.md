@@ -1,5 +1,17 @@
 # 分专项执行路线
 
+## Current accepted batch and next work
+
+Accepted #432/#434 form the next source batch; #433/#435 continue independently
+through exact-head CI and compatible merges. Six verified source decisions leave
+713 original-queue entries, not a completed50–100-review milestone. Reuse existing
+Wiki console/manual pages, claim/history/source/invocation framework and evaluation
+center; prioritize delegated lifecycle/retained terminal recovery, missing
+Wiki/MCP/no-answer/permission/citation modes and global physical-call/Token/fee
+budgets. Continue P1 PAT/attachment/source/OCR work without replacing local guards.
+No test-server build/deploy follows from CI success. Freeze and uniformly build
+an admitted batch before real source/security/quality/cost acceptance; see [113](113-evaluation-and-parser-checkpoint.md).
+
 ## After accepted parser source79daa1db
 
 #428/#429 are merged. Keep the existing task/governor/claim/evaluation engine
