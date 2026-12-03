@@ -1,5 +1,17 @@
 # 专项进度与交付台账
 
+## JSON exact technical-data candidate
+
+Final upstream #4436/#4933 converter changes preserve numeric spelling, literal
+technical comparisons and deep wrapper splitting. The same four local native
+contracts fail on pre-fix source; candidate complete parser race regression has
+528 root PASS /3 malformed-PDF fallback SKIP locally and in cloud native CI.
+Initial Windows link and fixture failures are retained separately. Final
+main-compatible CI is pending; deployment, real parsing/business A/B and production
+remain NOT_RUN. XLSX row-aware, Office gates and complete-input budget handling
+are retained. See [105](105-json-exact-technical-data.md). No new source-review
+count is claimed before the explicit semantic registry update.
+
 ## Evaluation runtime identity candidate after9d5bd963
 
 The existing evaluation hash omitted model Name/Source although native clients
