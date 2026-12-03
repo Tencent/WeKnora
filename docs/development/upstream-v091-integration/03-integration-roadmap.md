@@ -1,5 +1,14 @@
 # 分专项执行路线
 
+Current source checkpoint: d26a52a2. Evaluation MVP/003057 and strict Wiki opt-in
+are merged; #387 resolves the eight original approximate-budget contract failures
+and preserves context, while actual model tokenizer validation remains NOT_RUN.
+Next development includes #391 routing identity, exact fact-safe deduplication,
+Wiki delegated lifecycle/manual editing, evaluation Wiki/MCP/negative-case modes,
+hard cost budgets and prioritized P1 work. Register the remaining 735 audit
+commits by final behavior chains. Deployment remains subject to the user's server
+resource restrictions; cloud CI and local development continue. See [67](67-retrieval-provider-semantic-batch.md).
+
 最新 #381 已合入；继续 Wiki 管理/严格表格保护、评测任务/逐题持久化，并推进 #5181/#5444 的保留上下文预算适配。审计冻结 `139f04e5`，原队列剩余 793，见 [58](58-token-budget-and-preview-review.md)。稳定修复发布不等待完整 300 题，但部署资源、针对性业务 A/B 和权限回归仍须各自满足；目前部署/业务验收 NOT_RUN。
 
 最新批次：#374/#375/#376/#378/#379 已合入，#381 评测复用原模型 governor 的入口修复在 CI；继续评测任务/逐题结果持久化、Wiki 管理和严格表格保护。矩阵冻结 `3d14cd4d`，原队列剩余 795，实际台账见 [56](56-post-merge-source-reconciliation.md)。固定 `d9b39b9e` 的云端发布材料构建 SUCCESS，测试机不追加负载，部署/业务 A/B/生产验收仍 NOT_RUN。下方较早冻结点按历史记录保留。

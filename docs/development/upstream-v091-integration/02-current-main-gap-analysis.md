@@ -1,5 +1,15 @@
 # 当前 main 差异与已核实缺陷
 
+## 2026-12-03: d26a52a2 source checkpoint
+
+#387 Token fidelity, #389 Wiki localization and #390 empty SQLite keyword leg
+are merged with exact-head CI PASS. Fifty additional grouped source reviews are
+registered: 121 REVIEWED, 0 STALE; original queue remaining 735. Complete decisions
+and uncovered gateway/fact-retention/partial-result gaps are in [67](67-retrieval-provider-semantic-batch.md).
+#391 embedding routing isolation is a candidate, not part of this frozen main.
+Real business A/B, deployment and production acceptance remain NOT_RUN.
+Older checkpoints below retain their historical meaning.
+
 ## 2026-12-03 增量：以 b8067ee6 为准
 
 #383～#386 已合入并通过最终适用 CI。评测持久化、隔离运行收据与管理员中心五模式 MVP 已补齐；严格 Wiki 单元格策略、Rerank 物理批次限流和流式 JSON 保真已合入。完整矩阵当前 71 REVIEWED、0 STALE，原队列剩余785；不是全部上游功能已经实现。具体完整边界和剩余工作见 [61](61-model-chain-semantic-registration.md)。Token 八项仅候选通过，本地化文案缺陷正在独立修复。部署、业务 A/B、真实费用和生产验收 NOT_RUN。

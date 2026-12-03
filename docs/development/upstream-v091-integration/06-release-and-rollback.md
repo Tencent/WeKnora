@@ -1,5 +1,14 @@
 # 发布与回滚
 
+Source checkpoint d26a52a2 includes merged #383/003057 through #390. Exact CI
+and build/startup smoke success do not authorize claiming production deployment.
+No test-server build, new database, service switching or MySQL/data/backup/volume
+operation was performed. Unified APP/Worker/Frontend/DocReader/MCP deployment,
+live 003056/003057 migration checks and real business acceptance remain NOT_RUN.
+Keep existing rollback images and retention/no-op migration-down semantics.
+The old b4b7b52a cloud material does not include all newer fixes; freeze and verify
+matching artifacts for the eventual candidate before resource-approved deployment.
+
 ## 2026-12-03 增量发布边界
 
 #375 已引入语义审查后的 003056 数据集版本表，不能继续用下方“第一批无迁移”概括全部新 main。PostgreSQL/SQLite 对应迁移、重复应用、保留数据及 native 升级治理均已检查；生产尚未执行。down 为保留数据的 no-op，不删除作者数据集；重新升级仍须使用原生迁移流程。

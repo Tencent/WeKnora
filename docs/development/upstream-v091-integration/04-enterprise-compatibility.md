@@ -1,5 +1,14 @@
 # 企业兼容性验收约束
 
+At source d26a52a2, #387 retains row-aware/PRESERVE parser chunks, exact source
+ranges and existing preview fields; impossible required context is retained and
+blocked before paid embedding/index deletion. #389 preserves strict review CAS
+and source/history guards. #390 retains canonical tenant/document eligibility
+and the materialized SQLite vector allowset. Candidate #391 changes only query
+reuse identity, retaining source-owner lookup and compatible configuration reuse.
+No upstream whole-store/parser/catalog overwrite or production policy change is
+performed. Exact CI evidence and unresolved acceptance are in [67](67-retrieval-provider-semantic-batch.md).
+
 | 必须保留 | 源码/已有证据入口 | 本批处理 | 发布验收 |
 |---|---|---|---|
 | SID/OA 与账号映射 | `docs/integration/sourceid/` | 不修改认证配置或账号 | NOT_RUN |
