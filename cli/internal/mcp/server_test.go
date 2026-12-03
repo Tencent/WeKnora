@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"testing"
 )
 
@@ -33,5 +34,27 @@ func TestIsCleanShutdown(t *testing.T) {
 		if isCleanShutdown(e) {
 			t.Errorf("isCleanShutdown(%v) = true, want false", e)
 		}
+	}
+}
+
+func TestRunStdio_PreCancelledContextLeavesStdinOpen(t *testing.T) {
+	stdin, err := os.CreateTemp(t.TempDir(), "stdin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	originalStdin := os.Stdin
+	os.Stdin = stdin
+	t.Cleanup(func() {
+		os.Stdin = originalStdin
+		_ = stdin.Close()
+	})
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := RunStdio(ctx, nil); err != nil {
+		t.Fatalf("pre-cancelled server should exit cleanly: %v", err)
+	}
+	if _, err := stdin.Stat(); err != nil {
+		t.Fatalf("pre-cancelled server should leave stdin open: %v", err)
 	}
 }
