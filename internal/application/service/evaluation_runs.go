@@ -621,7 +621,8 @@ func (e *EvaluationService) finishEvaluationRun(
 	cleanup, stop := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer stop()
 	if row.KnowledgeID != "" {
-		if err := deleteReferencedKnowledge(cleanup, e.knowledgeService, row.KBID, []string{row.KnowledgeID}); err != nil {
+		ids := []string{row.KnowledgeID}
+		if err := deleteReferencedKnowledge(cleanup, e.knowledgeService, row.KBID, ids); err != nil {
 			logger.Errorf(ctx, "Evaluation corpus cleanup failed: %v", err)
 			return
 		}
@@ -655,4 +656,13 @@ func (e *EvaluationService) evaluationRunQuestions(
 	for _, q := range bundle.Questions {
 		eligible := false
 		for _, mode := range q.Modes {
-			if mode == c.Mode || (mode == "keyword" && c.Mode == "b
+			if mode == c.Mode || (mode == "keyword" && c.Mode == "bm25") {
+				eligible = true
+			}
+		}
+		if !eligible {
+			return nil, errors.New("selected evaluation mode is not declared for every question")
+		}
+	}
+	return bundle.Questions, nil
+}

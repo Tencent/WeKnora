@@ -23,7 +23,8 @@ func (e *EvaluationHandler) evaluationCenter(c *gin.Context) interfaces.Evaluati
 }
 
 func evaluationRunError(c *gin.Context, err error) {
-	status, message := http.StatusBadRequest, "Evaluation request rejected; check dataset, models, revision and resource limits"
+	status := http.StatusBadRequest
+	message := "Evaluation request rejected; check dataset, models, revision and resource limits"
 	switch {
 	case errors.Is(err, gorm.ErrRecordNotFound):
 		status, message = http.StatusNotFound, "Evaluation not found"
@@ -126,4 +127,5 @@ func (e *EvaluationHandler) ControlEvaluationRun(c *gin.Context) {
 		evaluationRunError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"success"
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": row})
+}

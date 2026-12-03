@@ -127,7 +127,8 @@ func TestEvaluationCenterRetainsActualResultsWithoutReplayingPipeline(t *testing
 					memory := newEvaluationMemoryStorage()
 					memory.register(detail)
 					svc := &EvaluationService{
-						runStore: store, evaluationMemoryStorage: memory, knowledgeService: knowledge, sessionService: session,
+						runStore: store, evaluationMemoryStorage: memory,
+						knowledgeService: knowledge, sessionService: session,
 						dataset: evaluationDatasetStub{
 							pairs: []*types.QAPair{
 								{
@@ -191,4 +192,13 @@ func TestEvaluationCenterUnknownInvocationCannotChargeAgain(t *testing.T) {
 	qa := &types.QAPair{Question: "question"}
 	require.ErrorIs(
 		t,
-		svc.executeEvaluationQuestion(ctx, 0, qa, &types.Cha
+		svc.executeEvaluationQuestion(ctx, 0, qa, &types.ChatManage{}),
+		context.DeadlineExceeded,
+	)
+	require.ErrorIs(
+		t,
+		svc.executeEvaluationQuestion(ctx, 0, qa, &types.ChatManage{}),
+		runs.ErrUnknown,
+	)
+	require.EqualValues(t, 1, session.calls.Load())
+}

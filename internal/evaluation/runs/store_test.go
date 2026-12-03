@@ -222,4 +222,9 @@ func TestEvaluationRunsGlobalAdmissionAndControls(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, "canceled", canceled.State)
 			// Missing admission sentinel must fail closed, independent of Redis.
-			require.NoError(t, db.Exec("DELETE FROM evaluation
+			require.NoError(t, db.Exec("DELETE FROM evaluation_run_admission").Error)
+			_, err = s.Claim(ctx, 8, ids[7])
+			require.Error(t, err)
+		})
+	}
+}

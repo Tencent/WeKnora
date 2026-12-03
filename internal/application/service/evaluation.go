@@ -264,7 +264,9 @@ func (e *EvaluationService) Evaluation(ctx context.Context,
 		}
 		temporaryKBID = kb.ID
 		if b := evaluationBinding(ctx); b != nil {
-			if err := e.runStore.Update(ctx, b.row.TenantID, b.row.ID, b.row.Owner, map[string]any{"kb_id": kb.ID, "stage": "setup"}); err != nil {
+			if err := e.runStore.Update(ctx, b.row.TenantID, b.row.ID, b.row.Owner, map[string]any{
+				"kb_id": kb.ID, "stage": "setup",
+			}); err != nil {
 				return nil, err
 			}
 			b.row.KBID = kb.ID
@@ -309,7 +311,9 @@ func (e *EvaluationService) Evaluation(ctx context.Context,
 		}
 		temporaryKBID = kb.ID
 		if b := evaluationBinding(ctx); b != nil {
-			if err := e.runStore.Update(ctx, b.row.TenantID, b.row.ID, b.row.Owner, map[string]any{"kb_id": kb.ID, "stage": "setup"}); err != nil {
+			if err := e.runStore.Update(ctx, b.row.TenantID, b.row.ID, b.row.Owner, map[string]any{
+				"kb_id": kb.ID, "stage": "setup",
+			}); err != nil {
 				return nil, err
 			}
 			b.row.KBID = kb.ID
@@ -463,7 +467,8 @@ func (e *EvaluationService) launchEvaluation(
 
 		// Execute actual evaluation
 		if err := e.EvalDataset(newCtx, detail, knowledgeBaseID); err != nil {
-			if statusErr := e.updateEvaluation(context.WithoutCancel(newCtx), taskID, func(stored *types.EvaluationDetail) {
+			failureCtx := context.WithoutCancel(newCtx)
+			if statusErr := e.updateEvaluation(failureCtx, taskID, func(stored *types.EvaluationDetail) {
 				stored.Task.Status = types.EvaluationStatueFailed
 				stored.Task.ErrMsg = err.Error()
 				if b != nil {
@@ -600,7 +605,8 @@ func (e *EvaluationService) EvalDataset(
 		}
 		knowledge, err = e.knowledgeService.GetKnowledgeByID(ctx, receipt.KnowledgeID)
 		if err == nil &&
-			(knowledge == nil || knowledge.KnowledgeBaseID != knowledgeBaseID || knowledge.ParseStatus != types.ParseStatusCompleted) {
+			(knowledge == nil || knowledge.KnowledgeBaseID != knowledgeBaseID ||
+				knowledge.ParseStatus != types.ParseStatusCompleted) {
 			err = errors.New("retained evaluation corpus is unavailable; automatic reindex refused")
 		}
 	} else {
@@ -715,3 +721,7 @@ func (e *EvaluationService) EvalDataset(
 	}); err != nil {
 		return err
 	}
+
+	logger.Infof(ctx, "Dataset evaluation completed successfully, task ID: %s", detail.Task.ID)
+	return nil
+}

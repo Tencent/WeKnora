@@ -179,16 +179,19 @@ func fence(tx *gorm.DB, tenant uint64, id, owner string, now time.Time) (*Run, e
 
 func recoverExpired(tx *gorm.DB, now time.Time) error {
 	var rows []Run
-	if err := tx.Where("state IN ? AND lease_until<=?", []string{"running", "paused"}, now).Find(&rows).Error; err != nil {
+	if err := tx.
+		Where("state IN ? AND lease_until<=?", []string{"running", "paused"}, now).Find(&rows).Error; err != nil {
 		return err
 	}
 	for _, r := range rows {
-		if err := tx.Model(&Item{}).Where("tenant_id=? AND run_id=? AND state='running'", r.TenantID, r.ID).
+		if err := tx.Model(&Item{}).
+			Where("tenant_id=? AND run_id=? AND state='running'", r.TenantID, r.ID).
 			Updates(map[string]any{"state": "unknown", "error_code": "owner_interrupted"}).Error; err != nil {
 			return err
 		}
 		if err := scoped(tx.Model(&Run{}), r.TenantID, r.ID).Updates(map[string]any{
-			"state": "needs_review", "error_code": "owner_interrupted", "updated_at": now, "revision": gorm.Expr("revision+1"),
+			"state": "needs_review", "error_code": "owner_interrupted",
+			"updated_at": now, "revision": gorm.Expr("revision+1"),
 		}).Error; err != nil {
 			return err
 		}
@@ -247,7 +250,8 @@ func (s *Store) Heartbeat(ctx context.Context, tenant uint64, id, owner string) 
 		switch control {
 		case "pause":
 			var active int64
-			if err := tx.Model(&Item{}).Where("tenant_id=? AND run_id=? AND state='running'", tenant, id).Count(&active).Error; err != nil {
+			if err := tx.Model(&Item{}).
+				Where("tenant_id=? AND run_id=? AND state='running'", tenant, id).Count(&active).Error; err != nil {
 				return err
 			}
 			if active == 0 {
@@ -390,13 +394,20 @@ func (s *Store) Finish(ctx context.Context, tenant uint64, id, owner string, suc
 			return err
 		}
 		var unknown, done, indexed int64
-		if err := tx.Model(&Item{}).Where("tenant_id=? AND run_id=? AND state<>'completed'", tenant, id).Count(&unknown).Error; err != nil {
+		if err := tx.Model(&Item{}).
+			Where("tenant_id=? AND run_id=? AND state<>'completed'", tenant, id).Count(&unknown).Error; err != nil {
 			return err
 		}
-		if err := tx.Model(&Item{}).Where("tenant_id=? AND run_id=? AND state='completed' AND item_index>=0", tenant, id).Count(&done).Error; err != nil {
+		if err := tx.Model(&Item{}).
+			Where(
+				"tenant_id=? AND run_id=? AND state='completed' AND item_index>=0", tenant, id,
+			).Count(&done).Error; err != nil {
 			return err
 		}
-		if err := tx.Model(&Item{}).Where("tenant_id=? AND run_id=? AND state='completed' AND item_index=-1", tenant, id).Count(&indexed).Error; err != nil {
+		if err := tx.Model(&Item{}).
+			Where(
+				"tenant_id=? AND run_id=? AND state='completed' AND item_index=-1", tenant, id,
+			).Count(&indexed).Error; err != nil {
 			return err
 		}
 		state, code := "failed", "execution_failed"
@@ -452,7 +463,8 @@ func (s *Store) Control(ctx context.Context, tenant uint64, id, action string) e
 			v["control"] = "pause"
 		case "resume":
 			var unresolved int64
-			if err := tx.Model(&Item{}).Where("tenant_id=? AND run_id=? AND state<>'completed'", tenant, id).
+			if err := tx.Model(&Item{}).
+				Where("tenant_id=? AND run_id=? AND state<>'completed'", tenant, id).
 				Count(&unresolved).Error; err != nil {
 				return err
 			}
@@ -531,4 +543,6 @@ func (s *Store) ItemsPage(
 	}
 	var rows []Item
 	err := s.db.WithContext(ctx).Where("tenant_id=? AND run_id=?", tenant, id).
-		Order("item_i
+		Order("item_index").Offset(offset).Limit(20).Find(&rows).Error
+	return rows, err
+}
