@@ -2,22 +2,16 @@ package requirementimpact
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"sort"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/xuri/excelize/v2"
 	"gorm.io/gorm"
 )
-
-// ErrConfigTableOwnedElsewhere marks a permanent ownership conflict: another
-// document already manages the same logical table. Callers can surface it as a
-// per-file rejection instead of retrying the whole sync forever.
-var ErrConfigTableOwnedElsewhere = errors.New("配置表已由其他文档管理")
 
 // ConfigSheet keeps indexable field descriptions separate from the row values.
 type ConfigSheet struct {
@@ -42,11 +36,12 @@ type ConfigWorkbook struct {
 }
 
 // ReadConfigWorkbook validates every worksheet before the caller can publish
-// any rows. Blank worksheets are ignored. Configuration keys are explicit
-// column names per sheet; without a declaration, a unique first column keeps
-// the legacy behavior. A sheet whose key cannot be established is reported as
-// an issue and preserved, rather than failing the whole workbook.
-func ReadConfigWorkbook(content io.Reader, keys map[string][]string) (ConfigWorkbook, error) {
+// any rows. Blank worksheets are ignored. A row's identity is the SHA-256 of
+// its content (fields sorted by header name), so no business key has to be
+// declared or inferred; identical rows collapse to one record. A sheet whose
+// header block is unusable is reported as an issue and preserved, rather than
+// failing the whole workbook.
+func ReadConfigWorkbook(content io.Reader) (ConfigWorkbook, error) {
 	f, err := excelize.OpenReader(content)
 	if err != nil {
 		return ConfigWorkbook{}, fmt.Errorf("打开配置工作簿失败: %w", err)
@@ -82,16 +77,9 @@ func ReadConfigWorkbook(content io.Reader, keys map[string][]string) (ConfigWork
 			continue
 		}
 		fields := header[start:end]
-		keyNames := keys[name]
-		snap, idColumn, implicitUnique, err := readConfigSnapshot(name, fields, rows[headerRow+1:], start, headerRow+2, keyNames)
+		snap, err := readConfigSnapshot(name, fields, rows[headerRow+1:], start)
 		if err != nil {
-			code := "config_sheet_invalid"
-			if len(keyNames) > 0 {
-				code = "config_key_invalid"
-			} else if !implicitUnique {
-				code = "config_key_required"
-			}
-			out.skip(name, code, err.Error())
+			out.skip(name, "config_sheet_invalid", err.Error())
 			continue
 		}
 		comments, err := f.GetComments(name)
@@ -110,9 +98,6 @@ func ReadConfigWorkbook(content io.Reader, keys map[string][]string) (ConfigWork
 				return ConfigWorkbook{}, err
 			}
 			fmt.Fprintf(&text, "- %s", field)
-			if idColumn[col] {
-				text.WriteString("（业务主键）")
-			}
 			if note := byCell[cell]; note != "" {
 				fmt.Fprintf(&text, "：%s", note)
 			}
@@ -131,52 +116,21 @@ func (w *ConfigWorkbook) skip(sheet, code, message string) {
 	w.SkippedSheets = append(w.SkippedSheets, sheet)
 }
 
-// readConfigSnapshot builds one sheet snapshot. keyNames nil means legacy
-// first-column identity; any non-empty declaration must name real, unique
-// header fields and every data row must have a non-empty value for each.
-func readConfigSnapshot(
-	table string, fields []string, rows [][]string, startCol, firstRow int, keyNames []string,
-) (Snapshot, []bool, bool, error) {
+// readConfigSnapshot turns one sheet's header and data rows into a Snapshot
+// whose Row.ID is the content fingerprint. Duplicate headers make the field
+// to value mapping ambiguous and reject the sheet; duplicate rows are
+// identical records and collapse silently.
+func readConfigSnapshot(table string, fields []string, rows [][]string, startCol int) (Snapshot, error) {
 	seen := map[string]bool{}
 	for _, field := range fields {
 		if strings.TrimSpace(field) == "" || seen[field] {
-			return Snapshot{}, nil, false, fmt.Errorf("表头为空或重复: %q", field)
+			return Snapshot{}, fmt.Errorf("表头为空或重复: %q", field)
 		}
 		seen[field] = true
 	}
-	explicit := len(keyNames) > 0
-	keyColumn := make([]bool, len(fields))
-	keyIndexes := make([]int, 0, len(keyNames))
-	if explicit {
-		seenKeys := map[string]bool{}
-		for _, name := range keyNames {
-			name = strings.TrimSpace(name)
-			if name == "" || seenKeys[name] {
-				return Snapshot{}, nil, false, fmt.Errorf("业务键列为空或重复")
-			}
-			seenKeys[name] = true
-			idx := -1
-			for i, field := range fields {
-				if strings.TrimSpace(field) == name {
-					idx = i
-					break
-				}
-			}
-			if idx < 0 {
-				return Snapshot{}, nil, false, fmt.Errorf("业务键列 %q 不存在", name)
-			}
-			keyColumn[idx] = true
-			keyIndexes = append(keyIndexes, idx)
-		}
-	} else {
-		keyColumn[0] = true
-		keyIndexes = append(keyIndexes, 0)
-	}
 	snap := Snapshot{Table: table, Complete: true}
 	ids := make(map[string]bool, len(rows))
-	implicitUnique := !explicit
-	implicitFirst := ""
-	for i, row := range rows {
+	for _, row := range rows {
 		if len(row) <= startCol {
 			continue
 		}
@@ -184,59 +138,40 @@ func readConfigSnapshot(
 		if !slicesContainsNonEmpty(selected) {
 			continue
 		}
-		values := make(map[string]any, len(fields)-len(keyIndexes))
-		keyValues := make([]string, 0, len(keyIndexes))
-		for _, idx := range keyIndexes {
-			v := ""
-			if idx < len(selected) {
-				v = strings.TrimSpace(selected[idx])
-			}
-			if v == "" {
-				return Snapshot{}, nil, implicitUnique, fmt.Errorf("第 %d 行业务键为空", i+firstRow)
-			}
-			keyValues = append(keyValues, v)
-		}
-		var id string
-		if explicit {
-			obj := make(map[string]string, len(keyNames))
-			for j, name := range keyNames {
-				obj[strings.TrimSpace(name)] = keyValues[j]
-			}
-			raw, err := json.Marshal(obj)
-			if err != nil {
-				return Snapshot{}, nil, implicitUnique, err
-			}
-			id = string(raw)
-		} else {
-			id = selected[0]
-			keyValues[0] = id
-		}
-		if utf8.RuneCountInString(id) > 255 {
-			return Snapshot{}, nil, implicitUnique, fmt.Errorf("业务键超过 255 字符")
-		}
-		if ids[id] {
-			if !explicit && implicitFirst == id {
-				implicitUnique = false
-			}
-			return Snapshot{}, nil, implicitUnique, fmt.Errorf("业务主键重复: %q", id)
-		}
-		if !explicit {
-			implicitFirst = id
-		}
-		ids[id] = true
+		values := make(map[string]any, len(fields))
 		for j, field := range fields {
-			if keyColumn[j] {
-				continue
-			}
 			v := ""
 			if j < len(selected) {
 				v = selected[j]
 			}
 			values[field] = v
 		}
+		id := rowFingerprint(values)
+		if ids[id] {
+			continue
+		}
+		ids[id] = true
 		snap.Rows = append(snap.Rows, Row{ID: id, Values: values})
 	}
-	return snap, keyColumn, implicitUnique, nil
+	return snap, nil
+}
+
+// rowFingerprint hashes a row's content with fields in a stable order so the
+// same row always yields the same ID regardless of column order in the file.
+func rowFingerprint(values map[string]any) string {
+	keys := make([]string, 0, len(values))
+	for k := range values {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	h := sha256.New()
+	for _, k := range keys {
+		h.Write([]byte(k))
+		h.Write([]byte{0})
+		fmt.Fprint(h, values[k])
+		h.Write([]byte{0})
+	}
+	return hex.EncodeToString(h.Sum(nil))
 }
 
 func slicesContainsNonEmpty(values []string) bool {
@@ -249,10 +184,9 @@ func slicesContainsNonEmpty(values []string) bool {
 }
 
 // ApplyConfigWorkbook applies a complete version for a stable knowledge ID.
-// A logical table already owned by a different file is rejected, not replaced.
 // A removed sheet is represented by an empty snapshot and releases its head.
-// Skipped sheets are excluded from that deletion accounting so a key/config
-// error cannot silently wipe the last good baseline.
+// Skipped sheets are excluded from that deletion accounting so an unusable
+// header cannot silently wipe the last good baseline.
 func (s *Store) ApplyConfigWorkbook(ctx context.Context, tenantID uint64, kbID, knowledgeID string,
 	workbook ConfigWorkbook,
 ) error {
@@ -285,19 +219,12 @@ func (s *Store) ApplyConfigWorkbook(ctx context.Context, tenantID uint64, kbID, 
 		}
 		sort.Strings(tables) // Consistent lock order for overlapping workbooks.
 		for _, table := range tables {
-			head, err := store.lockHead(ctx, tenantID, kbID, table)
-			if err != nil {
+			if _, err := store.lockHead(ctx, tenantID, kbID, knowledgeID, table); err != nil {
 				return err
 			}
-			if head.KnowledgeID != "" && head.KnowledgeID != knowledgeID {
-				return fmt.Errorf("%w: %q", ErrConfigTableOwnedElsewhere, table)
-			}
-			before, err := store.LoadSnapshot(ctx, tenantID, kbID, table)
+			before, err := store.LoadSnapshot(ctx, tenantID, kbID, knowledgeID, table)
 			if err != nil {
 				return err
-			}
-			if head.KnowledgeID == "" && len(before.Rows) > 0 {
-				return fmt.Errorf("配置表 %q 有现存数据但缺少来源基线", table)
 			}
 			after, exists := incoming[table]
 			if !exists {
@@ -307,15 +234,16 @@ func (s *Store) ApplyConfigWorkbook(ctx context.Context, tenantID uint64, kbID, 
 			if err != nil {
 				return err
 			}
-			if _, _, err = store.ApplySnapshot(ctx, tenantID, kbID, knowledgeID, after, changes); err != nil {
+			if _, _, err = store.ApplySnapshot(ctx, tenantID, kbID, knowledgeID, knowledgeID, after, changes); err != nil {
 				return err
 			}
 			if exists {
-				err = tx.Model(&head).Update("knowledge_id", knowledgeID).Error
-			} else {
-				err = tx.Delete(&head).Error
-			}
-			if err != nil {
+				if err := tx.Model(&SnapshotHead{TenantID: tenantID, KnowledgeBaseID: kbID, KnowledgeID: knowledgeID, TableName: table}).
+					Update("knowledge_id", knowledgeID).Error; err != nil {
+					return err
+				}
+			} else if err := tx.Where("tenant_id = ? AND knowledge_base_id = ? AND knowledge_id = ? AND table_name = ?",
+				tenantID, kbID, knowledgeID, table).Delete(&SnapshotHead{}).Error; err != nil {
 				return err
 			}
 		}

@@ -331,14 +331,10 @@ interface GitLabProjectInput {
   paths: string[]
   excluded_paths: string[]
   path_types: Record<string, GitLabDocumentType>
-  // config_keys: 文件路径 -> Sheet -> 业务键列名。空对象表示走首列兼容行为。
-  config_keys: Record<string, Record<string, string[]>>
   rootResourceId: string
   treeData: GitLabTreeNode[]
   treeLoaded: boolean
   treeLoading: boolean
-  keysEditingFile: string
-  keysNewSheet: string
 }
 interface GitLabTreeNode {
   label: string
@@ -360,54 +356,6 @@ function persistedGitLabPathTypes(project: GitLabProjectInput): Record<string, G
   return types
 }
 
-// Only config-typed files may declare keys; drop declarations for files that
-// are no longer selected so the saved payload mirrors the visible selection.
-function persistedGitLabConfigKeys(project: GitLabProjectInput): Record<string, unknown> {
-  const out: Record<string, Record<string, string[]>> = {}
-  for (const [file, sheets] of Object.entries(project.config_keys)) {
-    if (gitLabDocumentType(project, file) !== 'config') continue
-    const kept: Record<string, string[]> = {}
-    for (const [sheet, columns] of Object.entries(sheets)) {
-      const cols = (columns || []).map(c => String(c).trim()).filter(Boolean)
-      if (cols.length > 0) kept[sheet] = cols
-    }
-    if (Object.keys(kept).length > 0) out[file] = kept
-  }
-  return Object.keys(out).length > 0 ? { config_keys: out } : {}
-}
-
-function setGitLabConfigKeyFile(project: GitLabProjectInput, file: string) {
-  project.keysEditingFile = project.keysEditingFile === file ? '' : file
-}
-
-function gitLabConfigKeySheets(project: GitLabProjectInput, file: string): string[] {
-  return Object.keys(project.config_keys[file] || {}).sort()
-}
-
-function addGitLabConfigKeySheet(project: GitLabProjectInput, file: string) {
-  const sheet = project.keysNewSheet.trim()
-  if (!sheet) return
-  const sheets = { ...(project.config_keys[file] || {}) }
-  if (!Object.hasOwn(sheets, sheet)) sheets[sheet] = []
-  project.config_keys = { ...project.config_keys, [file]: sheets }
-  project.keysNewSheet = ''
-}
-
-function gitLabConfigKeyColumns(project: GitLabProjectInput, file: string, sheet: string): string {
-  return (project.config_keys[file]?.[sheet] || []).join(', ')
-}
-
-function setGitLabConfigKeyColumns(project: GitLabProjectInput, file: string, sheet: string, value: string) {
-  const columns = value.split(/[,，]/).map(c => c.trim()).filter(Boolean)
-  const sheets = { ...(project.config_keys[file] || {}) }
-  if (columns.length > 0) sheets[sheet] = columns
-  else delete sheets[sheet]
-  const next = { ...project.config_keys }
-  if (Object.keys(sheets).length > 0) next[file] = sheets
-  else delete next[file]
-  project.config_keys = next
-}
-
 function syncGitLabProjectsToSettings() {
   if (!isGitLabConnector(form.value.type)) return
   form.value.config.settings.projects = gitlabProjects.value
@@ -418,7 +366,6 @@ function syncGitLabProjectsToSettings() {
       paths: [...project.paths],
       excluded_paths: [...project.excluded_paths],
       path_types: persistedGitLabPathTypes(project),
-      ...persistedGitLabConfigKeys(project),
     }))
 }
 
@@ -434,8 +381,8 @@ function setGitLabDocumentType(project: GitLabProjectInput, path: string, type: 
 }
 function addGitLabProject() {
   gitlabProjects.value.push({
-    project_id: '', ref: '', paths: [], excluded_paths: [], path_types: {}, config_keys: {},
-    rootResourceId: '', treeData: [], treeLoaded: false, treeLoading: false, keysEditingFile: '', keysNewSheet: '',
+    project_id: '', ref: '', paths: [], excluded_paths: [], path_types: {},
+    rootResourceId: '', treeData: [], treeLoaded: false, treeLoading: false,
   })
 }
 function removeGitLabProject(index: number) {
@@ -1206,15 +1153,10 @@ watch(visible, async (v) => {
         ref: String(project.ref || ''),
         paths: Array.isArray(project.paths) ? project.paths.map(String) : [],
         excluded_paths: Array.isArray(project.excluded_paths) ? project.excluded_paths.map(String) : [],
-        config_keys: Object.fromEntries(Object.entries((project.config_keys ?? {}) as Record<string, unknown>)
-          .map(([file, sheets]) => [file, Object.fromEntries(Object.entries((sheets || {}) as Record<string, unknown>)
-            .map(([sheet, cols]) => [sheet, Array.isArray(cols) ? cols.map(String) : []]))])),
         rootResourceId: '',
         treeData: [],
         treeLoaded: false,
         treeLoading: false,
-        keysEditingFile: '',
-        keysNewSheet: '',
       }))
     }
     // Pre-fill the Drive root folder_token from the saved resource_ids so the
@@ -2428,42 +2370,10 @@ const drawerConfirmText = computed(() => {
                         <t-option value="requirement" label="需求文档" />
                         <t-option value="config" label="配置表" />
                       </t-select>
-                      <t-tooltip v-if="gitLabDocumentType(project, String(node.value)) === 'config'" :content="t('datasource.gitlab.configKeysHint')" placement="top">
-                        <t-button size="small" variant="text" shape="square"
-                          :aria-label="t('datasource.gitlab.configKeys')"
-                          @click="setGitLabConfigKeyFile(project, String(node.value))">
-                          <template #icon><t-icon :name="project.keysEditingFile === String(node.value) ? 'view-list' : 'edit'" /></template>
-                        </t-button>
-                      </t-tooltip>
                     </span>
                   </span>
                 </template>
               </t-tree>
-            </div>
-            <div v-if="project.keysEditingFile" class="gitlab-keys-editor">
-              <div class="gitlab-keys-editor__header">
-                <span class="gitlab-keys-editor__title">{{ t('datasource.gitlab.configKeysFor', { file: project.keysEditingFile }) }}</span>
-                <span class="gitlab-keys-editor__hint">{{ t('datasource.gitlab.configKeysSheetHint') }}</span>
-              </div>
-              <div v-for="sheet in gitLabConfigKeySheets(project, project.keysEditingFile)" :key="sheet" class="gitlab-keys-editor__row">
-                <label class="gitlab-keys-editor__sheet">{{ sheet }}</label>
-                <t-input
-                  :value="gitLabConfigKeyColumns(project, project.keysEditingFile, sheet)"
-                  :placeholder="t('datasource.gitlab.configKeysPlaceholder')"
-                  @change="(value: string) => setGitLabConfigKeyColumns(project, project.keysEditingFile, sheet, value)"
-                />
-              </div>
-              <div class="gitlab-keys-editor__row">
-                <label class="gitlab-keys-editor__sheet">{{ t('datasource.gitlab.configKeysNewSheet') }}</label>
-                <t-input
-                  v-model="project.keysNewSheet"
-                  :placeholder="t('datasource.gitlab.configKeysNewSheetPlaceholder')"
-                  @enter="addGitLabConfigKeySheet(project, project.keysEditingFile)"
-                />
-                <t-button size="small" variant="outline" @click="addGitLabConfigKeySheet(project, project.keysEditingFile)">
-                  {{ t('datasource.gitlab.configKeysAddSheet') }}
-                </t-button>
-              </div>
             </div>
           </div>
           <t-button variant="outline" @click="addGitLabProject"><template #icon><t-icon name="add" /></template>{{ t('datasource.gitlab.addProject') }}</t-button>
@@ -3780,12 +3690,6 @@ const drawerConfirmText = computed(() => {
 .gitlab-option__label{color:var(--td-text-color-secondary);font-size:var(--app-text-xs)}
 .gitlab-option :deep(.t-select){width:100px}
 .gitlab-help{display:inline-flex;align-items:center;padding:0;border:0;background:transparent;color:var(--td-text-color-secondary);cursor:pointer}
-.gitlab-keys-editor{display:flex;flex-direction:column;gap:8px;margin:8px 0 12px;padding:12px;border:1px solid var(--td-component-border);border-radius:var(--app-radius-sm);background:var(--td-bg-color-container)}
-.gitlab-keys-editor__header{display:flex;flex-direction:column;gap:2px}
-.gitlab-keys-editor__title{font-size:var(--app-text-sm);font-weight:600;word-break:break-all}
-.gitlab-keys-editor__hint{color:var(--td-text-color-secondary);font-size:var(--app-text-xs)}
-.gitlab-keys-editor__row{display:grid;grid-template-columns:160px 1fr auto;align-items:center;gap:8px}
-.gitlab-keys-editor__sheet{font-size:var(--app-text-sm);color:var(--td-text-color-secondary);word-break:break-all}
 
 </style>
 

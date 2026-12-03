@@ -46,37 +46,6 @@ func TestKnowledgeRelativePathPreservesRepositoryTreeBelowProjectAndBranch(t *te
 	}
 }
 
-func TestParseConfigKeys(t *testing.T) {
-	cfg, err := parseConfig(&types.DataSourceConfig{Settings: map[string]interface{}{
-		"projects": []interface{}{map[string]interface{}{
-			"project_id": "1", "path_types": map[string]interface{}{"tables": "config"},
-			"config_keys": map[string]interface{}{
-				"tables/a.xlsx": map[string]interface{}{"突破模板": []interface{}{"模板id", "突破等级"}},
-			},
-		}},
-	}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := cfg.Projects[0].ConfigKeys["tables/a.xlsx"]["突破模板"]
-	if len(got) != 2 || got[0] != "模板id" || got[1] != "突破等级" {
-		t.Fatalf("config keys = %#v", got)
-	}
-	for name, raw := range map[string]any{
-		"not object":      []interface{}{"tables/a.xlsx"},
-		"empty path":      map[string]any{"": map[string]any{"Sheet": []interface{}{"ID"}}},
-		"empty sheet map": map[string]any{"tables/a.xlsx": map[string]any{}},
-		"empty columns":   map[string]any{"tables/a.xlsx": map[string]any{"Sheet": []interface{}{}}},
-		"blank column":    map[string]any{"tables/a.xlsx": map[string]any{"Sheet": []interface{}{" "}}},
-		"dup column":      map[string]any{"tables/a.xlsx": map[string]any{"Sheet": []interface{}{"ID", "ID"}}},
-		"traversal path":  map[string]any{"../escape.xlsx": map[string]any{"Sheet": []interface{}{"ID"}}},
-	} {
-		if _, err := parseConfigKeys(raw); err == nil {
-			t.Fatalf("%s: expected rejection", name)
-		}
-	}
-}
-
 func TestDocumentTypeUsesNearestAncestor(t *testing.T) {
 	kinds, err := parsePathTypes(map[string]any{"": "requirement", "tables": "config", "tables/a.xlsx": "requirement"})
 	if err != nil {

@@ -153,7 +153,6 @@ func (c *Connector) FetchAll(ctx context.Context, ds *types.DataSourceConfig, _ 
 			return nil, err
 		}
 		p.pathTypes = s.PathTypes
-		p.configKeys = s.ConfigKeys
 		ref := s.Ref
 		if ref == "" {
 			ref = p.DefaultBranch
@@ -181,10 +180,9 @@ type cursor struct {
 	// has not moved: files under newly added paths must be imported even
 	// though no commit changed. Absent for cursors written before this
 	// field existed; those are treated as unknown scope.
-	Paths         map[string][]string                       `json:"paths"`
-	ExcludedPaths map[string][]string                       `json:"excluded_paths"`
-	PathTypes     map[string]map[string]documentType        `json:"path_types,omitempty"`
-	ConfigKeys    map[string]map[string]map[string][]string `json:"config_keys,omitempty"`
+	Paths         map[string][]string                `json:"paths"`
+	ExcludedPaths map[string][]string                `json:"excluded_paths"`
+	PathTypes     map[string]map[string]documentType `json:"path_types,omitempty"`
 }
 
 // addedPaths returns the roots of current that were not covered by the
@@ -305,7 +303,6 @@ func (c *Connector) FetchIncremental(
 		Paths:         map[string][]string{},
 		ExcludedPaths: map[string][]string{},
 		PathTypes:     map[string]map[string]documentType{},
-		ConfigKeys:    map[string]map[string]map[string][]string{},
 	}
 	for _, s := range cfg.Projects {
 		p, err := c.client.project(ctx, s.ProjectID)
@@ -313,7 +310,6 @@ func (c *Connector) FetchIncremental(
 			return nil, nil, err
 		}
 		p.pathTypes = s.PathTypes
-		p.configKeys = s.ConfigKeys
 		ref := s.Ref
 		if ref == "" {
 			ref = p.DefaultBranch
@@ -382,9 +378,6 @@ func (c *Connector) FetchIncremental(
 		if len(s.PathTypes) > 0 {
 			next.PathTypes[s.ProjectID] = s.PathTypes
 		}
-		if len(s.ConfigKeys) > 0 {
-			next.ConfigKeys[s.ProjectID] = s.ConfigKeys
-		}
 	}
 	return out, gitLabCursor(next), nil
 }
@@ -418,7 +411,6 @@ func (c *Connector) FetchStream(
 		Paths:         make(map[string][]string, len(cfg.Projects)),
 		ExcludedPaths: make(map[string][]string, len(cfg.Projects)),
 		PathTypes:     make(map[string]map[string]documentType, len(cfg.Projects)),
-		ConfigKeys:    make(map[string]map[string]map[string][]string, len(cfg.Projects)),
 	}
 	for projectID, commit := range prev.Projects {
 		next.Projects[projectID] = commit
@@ -433,17 +425,12 @@ func (c *Connector) FetchStream(
 	for projectID, policies := range prev.PathTypes {
 		next.PathTypes[projectID] = policies
 	}
-	for projectID, keys := range prev.ConfigKeys {
-		next.ConfigKeys[projectID] = keys
-	}
-
 	for _, selection := range cfg.Projects {
 		project, err := c.client.project(ctx, selection.ProjectID)
 		if err != nil {
 			return nil, err
 		}
 		project.pathTypes = selection.PathTypes
-		project.configKeys = selection.ConfigKeys
 		ref := selection.Ref
 		if ref == "" {
 			ref = project.DefaultBranch
@@ -477,11 +464,6 @@ func (c *Connector) FetchStream(
 		} else {
 			delete(next.PathTypes, selection.ProjectID)
 		}
-		if len(selection.ConfigKeys) > 0 {
-			next.ConfigKeys[selection.ProjectID] = selection.ConfigKeys
-		} else {
-			delete(next.ConfigKeys, selection.ProjectID)
-		}
 		checkpoint := gitLabCursor(next)
 		if err := h.Checkpoint(ctx, checkpoint); err != nil {
 			return nil, err
@@ -499,7 +481,6 @@ func gitLabCursor(value cursor) *types.SyncCursor {
 			"paths":          value.Paths,
 			"excluded_paths": value.ExcludedPaths,
 			"path_types":     value.PathTypes,
-			"config_keys":    value.ConfigKeys,
 			"raw":            string(raw),
 		},
 	}
@@ -779,11 +760,6 @@ func (c *Connector) item(ctx context.Context, p *project, ref, file string) (typ
 	if kind != "" {
 		item.Metadata[types.MetaKeyGitLabDocumentType] = string(kind)
 		item.RetryOnFailure = kind == documentTypeConfig
-		if keys := p.configKeys[file]; kind == documentTypeConfig && len(keys) > 0 {
-			if raw, err := json.Marshal(keys); err == nil {
-				item.Metadata[types.MetaKeyGitLabConfigKeys] = string(raw)
-			}
-		}
 	}
 	return item, nil
 }

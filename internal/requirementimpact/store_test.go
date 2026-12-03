@@ -3,7 +3,7 @@ package requirementimpact
 import (
 	"bytes"
 	"context"
-	"errors"
+	"encoding/json"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -93,19 +93,27 @@ func TestIngestSingleCellChange(t *testing.T) {
 		t.Fatalf("source=%s", got)
 	}
 	// Unchanged rows keep their original ingest pointer: only row 1 was rewritten.
-	snap, err := s.LoadSnapshot(ctx, 1, "kb", "挑战奖励")
+	owner := ""
+	if err := s.db.Raw("SELECT knowledge_id FROM config_rows WHERE tenant_id = 1 AND knowledge_base_id = 'kb' AND table_name = '挑战奖励' ORDER BY updated_at DESC LIMIT 1").Scan(&owner).Error; err != nil {
+		t.Fatal(err)
+	}
+	snap, err := s.LoadSnapshot(ctx, 1, "kb", owner, "挑战奖励")
 	if err != nil || len(snap.Rows) != 3 {
 		t.Fatalf("snap=%+v err=%v", snap, err)
 	}
+	// Rows are knowledge-partitioned: cfg-2 owns a complete copy of the sheet
+	// (row 1 updated, rows 2-3 carried over from cfg-1).
 	var rows []ConfigRow
-	s.db.Where("table_name = ?", "挑战奖励").Find(&rows)
+	s.db.Where("table_name = ? AND knowledge_id = ?", "挑战奖励", "cfg-2").Find(&rows)
+	if len(rows) != 3 {
+		t.Fatalf("cfg-2 partition has %d rows, want 3", len(rows))
+	}
 	for _, r := range rows {
-		want := "cfg-1"
 		if r.RowID == "1" {
-			want = "cfg-2"
-		}
-		if r.KnowledgeID != want {
-			t.Fatalf("row %s rewritten by %s, want %s", r.RowID, r.KnowledgeID, want)
+			var values map[string]any
+			if err := json.Unmarshal([]byte(r.ValuesJSON), &values); err != nil || values["达标人数"] != "9" {
+				t.Fatalf("row 1 values=%v err=%v", values, err)
+			}
 		}
 	}
 	// Same version pair re-delivered: no duplicate report rows.
@@ -212,7 +220,7 @@ func TestFullRebuildMatchesIncremental(t *testing.T) {
 		t.Fatalf("full report missing row 1: %+v", fr.Scope.Changes)
 	}
 	// Persisted snapshot after rebuild equals the new file exactly.
-	snap, err := s.LoadSnapshot(ctx, 1, "kb", "T")
+	snap, err := s.LoadSnapshot(ctx, 1, "kb", "c2", "T")
 	if err != nil || len(snap.Rows) != 2 || snap.Rows[0].Values["x"] != "2" {
 		t.Fatalf("snap=%+v err=%v", snap, err)
 	}
@@ -226,11 +234,11 @@ func TestStoreScopeIsolation(t *testing.T) {
 	if _, err := IngestWorkbook(ctx, s, 1, "kb", "c1", "a.xlsx", bytes.NewReader(cfg), "T", "B"); err != nil {
 		t.Fatal(err)
 	}
-	snap, err := s.LoadSnapshot(ctx, 1, "other", "T")
+	snap, err := s.LoadSnapshot(ctx, 1, "other", "c1", "T")
 	if err != nil || len(snap.Rows) != 0 {
 		t.Fatalf("leak=%+v", snap)
 	}
-	snap, err = s.LoadSnapshot(ctx, 2, "kb", "T")
+	snap, err = s.LoadSnapshot(ctx, 2, "kb", "c1", "T")
 	if err != nil || len(snap.Rows) != 0 {
 		t.Fatalf("tenant leak=%+v", snap)
 	}
@@ -238,13 +246,13 @@ func TestStoreScopeIsolation(t *testing.T) {
 
 var _ = filepath.Join
 
-// A logical table already managed by another document is a permanent
-// rejection: the sentinel must be matchable with errors.Is so datasource sync
-// classifies it non-retryable instead of aborting every round on it.
-func TestApplyConfigWorkbookOwnershipConflictIsSentinel(t *testing.T) {
+// Two workbooks may own a sheet with the same name: storage is partitioned by
+// knowledge, so neither delivery is rejected (the old KB-wide ownership
+// conflict made 37 workbooks fail per round with "配置表已由其他文档管理").
+func TestApplyConfigWorkbookSameSheetNameAcrossWorkbooks(t *testing.T) {
 	s := newTestStore(t)
 	rows := [][]string{{"ID", "名称"}, {"1", "a"}}
-	sheetsA, err := ReadConfigWorkbook(bytes.NewReader(workbookBytes(t, map[string][][]string{"共享表": rows})), nil)
+	sheetsA, err := ReadConfigWorkbook(bytes.NewReader(workbookBytes(t, map[string][][]string{"共享表": rows})))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -252,12 +260,19 @@ func TestApplyConfigWorkbookOwnershipConflictIsSentinel(t *testing.T) {
 	if err := s.ApplyConfigWorkbook(ctx, 1, "kb", "doc-a", sheetsA); err != nil {
 		t.Fatal(err)
 	}
-	sheetsB, err := ReadConfigWorkbook(bytes.NewReader(workbookBytes(t, map[string][][]string{"共享表": rows})), nil)
+	sheetsB, err := ReadConfigWorkbook(bytes.NewReader(workbookBytes(t, map[string][][]string{"共享表": rows})))
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = s.ApplyConfigWorkbook(ctx, 1, "kb", "doc-b", sheetsB)
-	if !errors.Is(err, ErrConfigTableOwnedElsewhere) {
-		t.Fatalf("ownership conflict must carry ErrConfigTableOwnedElsewhere, got %v", err)
+	if err := s.ApplyConfigWorkbook(ctx, 1, "kb", "doc-b", sheetsB); err != nil {
+		t.Fatalf("same-named sheet in another workbook must not conflict: %v", err)
+	}
+	snap, err := s.LoadSnapshot(ctx, 1, "kb", "doc-a", "共享表")
+	if err != nil || len(snap.Rows) != 1 {
+		t.Fatalf("doc-a rows=%+v err=%v", snap, err)
+	}
+	snap, err = s.LoadSnapshot(ctx, 1, "kb", "doc-b", "共享表")
+	if err != nil || len(snap.Rows) != 1 {
+		t.Fatalf("doc-b rows=%+v err=%v", snap, err)
 	}
 }

@@ -310,10 +310,6 @@ type Resource struct {
 // MetaKeyGitLabDocumentType carries the selected document type into ingestion.
 const MetaKeyGitLabDocumentType = "gitlab_document_type"
 
-// MetaKeyGitLabConfigKeys carries the per-workbook sheet business-key
-// declarations (JSON object: sheet -> column names) into ingestion.
-const MetaKeyGitLabConfigKeys = "gitlab_config_keys"
-
 // FetchedItem represents a single document/content item fetched from external source
 type FetchedItem struct {
 	// RetryOnFailure requires streaming ingestion to reject recorded failures

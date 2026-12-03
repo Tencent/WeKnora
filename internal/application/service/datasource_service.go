@@ -861,9 +861,14 @@ func (s *DataSourceService) ProcessSync(ctx context.Context, task *asynq.Task) e
 
 	var ingestErr error
 	nonBlockingFailures := 0
+	itemTagCache := map[string][]string{}
 	for _, item := range items {
 		item := item
-		nonBlocking, err := s.applyFetchedItem(withKBActivitySuppressed(ctx), ds, &item, autoTagIDs, result)
+		itemTagIDs := s.resolveItemTagIDs(ctx, ds, &item, itemTagCache)
+		if len(itemTagIDs) == 0 {
+			itemTagIDs = autoTagIDs
+		}
+		nonBlocking, err := s.applyFetchedItem(withKBActivitySuppressed(ctx), ds, &item, itemTagIDs, result)
 		if nonBlocking || errors.Is(err, ErrInvalidFileType) {
 			nonBlockingFailures++
 		} else if err != nil && ingestErr == nil {
@@ -930,10 +935,26 @@ func (s *DataSourceService) ProcessSync(ctx context.Context, task *asynq.Task) e
 	return nil
 }
 
+// gitLabDocumentTypeTagNames maps the connector's per-path document type to
+// the knowledge-base tag a synced item must carry. The type is a document
+// property chosen in the data-source editor ("需求文档" / "配置表"), so it must
+// not be replaced by the data-source name.
+var gitLabDocumentTypeTagNames = map[string]string{
+	"requirement": "需求文档",
+	"config":      "配置表",
+}
+
 // resolveAutoTagIDs finds or creates the per-data-source tag applied to every
 // synced item so results are identifiable in the KB. A tag failure is
 // non-fatal: the sync proceeds untagged.
 func (s *DataSourceService) resolveAutoTagIDs(ctx context.Context, ds *types.DataSource) []string {
+	if ds.Type == types.ConnectorTypeGitLab {
+		// GitLab carries its classification per path (需求文档 / 配置表, see
+		// resolveItemTagIDs), so it never gets a per-data-source tag. Creating
+		// one from the data source name ("GitLab") produced a tag that described
+		// the connector instead of the document.
+		return nil
+	}
 	autoTagIDs := []string{}
 	if autoTag, tagErr := s.tagService.FindOrCreateTagByName(ctx, ds.KnowledgeBaseID, ds.Name); tagErr != nil {
 		logger.Warnf(ctx, "failed to find/create auto-tag %q: %v (proceeding without tag)", ds.Name, tagErr)
@@ -942,6 +963,41 @@ func (s *DataSourceService) resolveAutoTagIDs(ctx context.Context, ds *types.Dat
 		logger.Infof(ctx, "using auto-tag %q (id=%s) for data source sync", ds.Name, autoTag.ID)
 	}
 	return autoTagIDs
+}
+
+// resolveItemTagIDs returns the tags one synced item should carry. GitLab items
+// declare their document type per path (metadata gitlab_document_type), and the
+// KB tag must mirror that choice; other connectors keep the per-data-source tag.
+func (s *DataSourceService) resolveItemTagIDs(
+	ctx context.Context, ds *types.DataSource, item *types.FetchedItem, cache map[string][]string,
+) []string {
+	if ds.Type != types.ConnectorTypeGitLab || item == nil {
+		return nil
+	}
+	kind := strings.TrimSpace(item.Metadata[types.MetaKeyGitLabDocumentType])
+	if kind == "" {
+		// The connector omits the key when no path_types are configured; that
+		// is the connector's "requirement" default (see documentTypeChanged).
+		kind = "requirement"
+	}
+	if ids, ok := cache[kind]; ok {
+		return ids
+	}
+	name, ok := gitLabDocumentTypeTagNames[kind]
+	if !ok {
+		cache[kind] = nil
+		return nil
+	}
+	tag, err := s.tagService.FindOrCreateTagByName(ctx, ds.KnowledgeBaseID, name)
+	if err != nil || tag == nil {
+		logger.Warnf(ctx, "failed to find/create tag %q for GitLab document type %q: %v (proceeding without tag)",
+			name, kind, err)
+		cache[kind] = nil
+		return nil
+	}
+	ids := []string{tag.ID}
+	cache[kind] = ids
+	return ids
 }
 
 // maxSyncResultErrors bounds the per-item error sample retained in
@@ -1396,12 +1452,14 @@ const maxConsecutiveIsolatedIngestFailures = 10
 // Emit ingests each item as it arrives (bounding memory) and Checkpoint persists
 // the connector cursor plus live progress counts at page boundaries.
 type streamSyncHandler struct {
-	svc       *DataSourceService
-	ds        *types.DataSource
-	tagIDs    []string
-	result    *types.SyncResult
-	syncLog   *types.SyncLog
-	ingestErr error
+	svc    *DataSourceService
+	ds     *types.DataSource
+	tagIDs []string
+	// itemTagCache dedupes the per-document-type tag lookup across a stream.
+	itemTagCache map[string][]string
+	result       *types.SyncResult
+	syncLog      *types.SyncLog
+	ingestErr    error
 	// Count separately from the capped error samples; unsupported and oversized
 	// files must not disable future syncs, including runs with both failure types.
 	nonBlockingFailures int
@@ -1436,7 +1494,11 @@ func (h *streamSyncHandler) Emit(ctx context.Context, item types.FetchedItem) er
 	failedBefore := h.result.Failed
 	createdBefore := h.result.Created
 	updatedBefore := h.result.Updated
-	nonBlocking, err := h.svc.applyFetchedItem(withKBActivitySuppressed(ctx), h.ds, &item, h.tagIDs, h.result)
+	itemTagIDs := h.tagIDs
+	if itemTags := h.svc.resolveItemTagIDs(ctx, h.ds, &item, h.itemTagCache); len(itemTags) > 0 {
+		itemTagIDs = itemTags
+	}
+	nonBlocking, err := h.svc.applyFetchedItem(withKBActivitySuppressed(ctx), h.ds, &item, itemTagIDs, h.result)
 	// A permanent per-item rejection (nonBlocking, unsupported file type) can
 	// never succeed on replay: it stays visible in the sync log and the cursor
 	// advances past it. RetryOnFailure must not re-arm it — doing so aborted the
@@ -1568,6 +1630,7 @@ func (s *DataSourceService) processSyncStreaming(
 		svc:                 s,
 		ds:                  ds,
 		tagIDs:              autoTagIDs,
+		itemTagCache:        map[string][]string{},
 		result:              result,
 		syncLog:             syncLog,
 		isolateItemFailures: isolateItemFailures,

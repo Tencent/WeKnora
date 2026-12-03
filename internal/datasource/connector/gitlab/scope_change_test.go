@@ -342,39 +342,6 @@ func TestGitLabDocumentTypeChangeAtSameCommit(t *testing.T) {
 	}
 }
 
-func TestGitLabConfigKeysTravelWithConfigWorkbook(t *testing.T) {
-	allowLocalGitLabServer(t)
-	workbook := testPolicyWorkbook(t)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/api/v4/projects/1":
-			fmt.Fprint(w, `{"id":1,"name":"docs","default_branch":"main"}`)
-		case "/api/v4/projects/1/repository/commits/main":
-			fmt.Fprint(w, `{"id":"c1"}`)
-		case "/api/v4/projects/1/repository/tree":
-			fmt.Fprint(w, `[{"type":"blob","path":"tables/a.xlsx"}]`)
-		case "/api/v4/projects/1/repository/files/tables/a.xlsx/raw":
-			_, _ = w.Write(workbook)
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	defer server.Close()
-	cfg := &types.DataSourceConfig{
-		Credentials: map[string]interface{}{"base_url": server.URL, "access_token": "token"},
-		Settings: map[string]interface{}{"projects": []interface{}{map[string]interface{}{
-			"project_id": "1", "path_types": map[string]interface{}{"tables": "config"},
-			"config_keys": map[string]interface{}{"tables/a.xlsx": map[string]interface{}{"Sheet1": []interface{}{"角色ID"}}},
-		}}},
-	}
-	h := &gitLabStreamRecorder{}
-	_, err := NewConnector().FetchStream(context.Background(), cfg, nil, h)
-	require.NoError(t, err)
-	require.Len(t, h.items, 1)
-	require.Equal(t, `{"Sheet1":["角色ID"]}`, h.items[0].Metadata[types.MetaKeyGitLabConfigKeys])
-	require.True(t, h.items[0].RetryOnFailure)
-}
-
 func testPolicyWorkbook(t *testing.T) []byte {
 	t.Helper()
 	if path := os.Getenv("WEKNORA_POLICY_TEST_XLSX"); path != "" {

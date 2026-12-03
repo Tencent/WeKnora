@@ -61,6 +61,16 @@ Commit only to `dev`; `main` mirrors `Tencent/WeKnora` and accepts fast-forwards
 
 Durable project-specific rules live in `docs/design/project-knowledge.md` (single source). Read it before changing data ingestion, retrieval, or configuration-table behavior. When a new important project rule is confirmed, append it there with the date and evidence instead of creating parallel copies.
 
+## Build on What Already Exists (2026-12-03)
+
+Before designing a new storage, parsing, or query path, search the repo for an existing one and say in the reply what you found and why it does not fit. The CodeGraph gate above is the search entry point, not a formality.
+
+Check at minimum: `internal/container/` (registered engines and stores), `internal/agent/tools/` (capabilities already exposed to agents), `internal/application/service/` (existing pipelines), and `go.mod` (libraries already vendored). For spreadsheet work specifically, DuckDB with the `excel`/`spatial` extensions and the `data_analysis` agent tool already load any `.xlsx` sheet for SQL querying (`internal/container/container.go` `NewDuckDB`, `internal/agent/tools/data_analysis*.go`).
+
+Do not encode one project's data contracts (business keys, sheet naming, "which cell maps to which test") into generic connector code. Put project-specific contracts in the project's own repo or a declarative config the project owns; WeKnora keeps only the generic capability.
+
+Background: on 2026-12-03 a parallel Excel-to-structured-storage path was built inside the datasource connector without checking that DuckDB + `data_analysis` already covered the generic case, then grew a primary-key migration to keep the parallel path working. The check above exists to stop that at design time.
+
 ## Agent-Specific Instructions
 
 Read `cli/AGENTS.md` before touching the CLI: it defines the stable JSON/exit-code contract consumed by AI agents. `deploy/DEV-WORKFLOW.md` and `deploy/RELEASE-RUNBOOK.md` are authoritative for environment and release procedure.

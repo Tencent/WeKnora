@@ -561,8 +561,6 @@ test('new Feishu sources keep the blocks default and do not leak it to another c
     assert.equal(f.vm.form.config.settings.parse_mode, undefined)
   } finally { f.close() }
 })
-
-
 test('Confluence PAT permits connection testing and saving without Basic credentials', async () => {
   const f = await fixture({ create: true, configured: false, settings: {} })
   try {
@@ -916,37 +914,5 @@ test('GitLab document types inherit and save per path, not as independent modes'
     project.paths = ['docs', 'other', 'tables']
     project.path_types = { '': 'requirement' }
     assert.deepEqual(JSON.parse(JSON.stringify(f.vm.buildConfigPayload().settings.projects[0].path_types)), { '': 'requirement' })
-  } finally { f.close() }
-})
-
-test('GitLab config keys persist per file and sheet, and drop for non-config files', async () => {
-  const f = await fixture({ settings: { projects: [{ project_id: '1', paths: ['tables'], path_types: { tables: 'config' } }] } })
-  try {
-    const project = f.vm.gitlabProjects[0]
-    f.vm.setGitLabConfigKeyColumns(project, 'tables/a.xlsx', '突破模板', '模板id, 突破等级')
-    f.vm.setGitLabConfigKeyColumns(project, 'tables/a.xlsx', '点位模版', '层数ID')
-    let saved = JSON.parse(JSON.stringify(f.vm.buildConfigPayload().settings.projects[0]))
-    assert.deepEqual(saved.config_keys, { 'tables/a.xlsx': { 突破模板: ['模板id', '突破等级'], 点位模版: ['层数ID'] } })
-    // Blank input removes the sheet; the last removal drops the file entry.
-    f.vm.setGitLabConfigKeyColumns(project, 'tables/a.xlsx', '点位模版', ' , ')
-    saved = JSON.parse(JSON.stringify(f.vm.buildConfigPayload().settings.projects[0]))
-    assert.deepEqual(saved.config_keys, { 'tables/a.xlsx': { 突破模板: ['模板id', '突破等级'] } })
-    // Switching the file back to a requirement document must not persist keys.
-    f.vm.setGitLabDocumentType(project, 'tables/a.xlsx', 'requirement')
-    saved = JSON.parse(JSON.stringify(f.vm.buildConfigPayload().settings.projects[0]))
-    assert.equal(Object.hasOwn(saved, 'config_keys'), false)
-  } finally { f.close() }
-})
-
-test('GitLab saved config keys restore into the editor state', async () => {
-  const f = await fixture({ settings: { projects: [{
-    project_id: '1', paths: ['tables'], path_types: { tables: 'config' },
-    config_keys: { 'tables/a.xlsx': { 突破模板: ['模板id', '突破等级'] } },
-  }] } })
-  try {
-    const project = f.vm.gitlabProjects[0]
-    assert.equal(f.vm.gitLabConfigKeyColumns(project, 'tables/a.xlsx', '突破模板'), '模板id, 突破等级')
-    const saved = JSON.parse(JSON.stringify(f.vm.buildConfigPayload().settings.projects[0]))
-    assert.deepEqual(saved.config_keys, { 'tables/a.xlsx': { 突破模板: ['模板id', '突破等级'] } })
   } finally { f.close() }
 })

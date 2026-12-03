@@ -7,9 +7,9 @@ import (
 )
 
 // The real failure mode from the field: one sheet's first column is not unique
-// (template id repeats per breakthrough level). Without a declaration the sheet
-// is skipped with a diagnostic and its previous baseline survives; with the
-// composite key declared, both rows publish and the baseline advances.
+// (template id repeats per breakthrough level). Content fingerprints publish
+// both rows without any key declaration, and re-delivering the same workbook
+// is idempotent.
 func TestConfigWorkbookSkippedSheetKeepsBaselineAndExplicitKeyPublishes(t *testing.T) {
 	store := newTestStore(t)
 	ctx := context.Background()
@@ -24,58 +24,73 @@ func TestConfigWorkbookSkippedSheetKeepsBaselineAndExplicitKeyPublishes(t *testi
 		})
 	}
 
-	first, err := ReadConfigWorkbook(bytes.NewReader(composite("old")), map[string][]string{"突破模板": {"模板id", "突破等级"}})
+	first, err := ReadConfigWorkbook(bytes.NewReader(composite("old")))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := store.ApplyConfigWorkbook(ctx, 1, "kb", "doc", first); err != nil {
 		t.Fatal(err)
 	}
-	before, err := store.LoadSnapshot(ctx, 1, "kb", "突破模板")
+	before, err := store.LoadSnapshot(ctx, 1, "kb", "doc", "突破模板")
 	if err != nil || len(before.Rows) != 2 {
 		t.Fatalf("baseline rows=%d err=%v", len(before.Rows), err)
 	}
-
-	// Same knowledge ID re-delivers the workbook WITHOUT the key declaration:
-	// the sheet cannot establish identity, so it must be skipped and its own
-	// previous baseline must survive.
-	undoc, err := ReadConfigWorkbook(bytes.NewReader(composite("new")), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(undoc.Sheets) != 0 || len(undoc.Issues) != 1 || undoc.Issues[0].Code != "config_key_required" {
-		t.Fatalf("workbook=%+v", undoc)
-	}
-	if err := store.ApplyConfigWorkbook(ctx, 1, "kb", "doc", undoc); err != nil {
-		t.Fatal(err)
-	}
-	after, err := store.LoadSnapshot(ctx, 1, "kb", "突破模板")
-	if err != nil || len(after.Rows) != 2 {
-		t.Fatalf("skipped sheet wiped baseline: rows=%d err=%v", len(after.Rows), err)
-	}
-	for _, row := range after.Rows {
-		if row.Values["属性"] == "new" {
-			t.Fatalf("skipped sheet still published: %+v", row)
+	// Rows come back ordered by fingerprint, so locate them by value.
+	beforeKeepID, beforeOldID := "", ""
+	for _, r := range before.Rows {
+		if r.Values["属性"] == "keep" {
+			beforeKeepID = r.ID
+		} else {
+			beforeOldID = r.ID
 		}
 	}
 
-	// Declaring the composite key publishes both rows under stable IDs.
-	documented, err := ReadConfigWorkbook(bytes.NewReader(composite("new")), map[string][]string{"突破模板": {"模板id", "突破等级"}})
+	// One cell changes: the old fingerprint disappears and the new one
+	// appears; the untouched row keeps its ID.
+	changed, err := ReadConfigWorkbook(bytes.NewReader(composite("new")))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.ApplyConfigWorkbook(ctx, 1, "kb", "doc", documented); err != nil {
+	if err := store.ApplyConfigWorkbook(ctx, 1, "kb", "doc", changed); err != nil {
 		t.Fatal(err)
 	}
-	final, err := store.LoadSnapshot(ctx, 1, "kb", "突破模板")
+	after, err := store.LoadSnapshot(ctx, 1, "kb", "doc", "突破模板")
+	if err != nil || len(after.Rows) != 2 {
+		t.Fatalf("after rows=%d err=%v", len(after.Rows), err)
+	}
+	// Rows are ordered by row_id (the fingerprint), so locate by value.
+	keepID, changedID := "", ""
+	for _, r := range after.Rows {
+		if r.Values["属性"] == "keep" {
+			keepID = r.ID
+		} else {
+			changedID = r.ID
+		}
+	}
+	if keepID != beforeKeepID {
+		t.Fatalf("untouched row changed: %+v", after.Rows)
+	}
+	if changedID == beforeOldID || changedID == "" {
+		t.Fatalf("changed row must get a new fingerprint: %+v", after.Rows)
+	}
+
+	// An unusable header on another sheet keeps the previous baseline.
+	mixed := workbookBytes(t, map[string][][]string{
+		"突破模板": {{"模板id", "突破等级", "属性"}, {"201", "309", "new"}, {"201", "609", "keep"}},
+		"坏表":   {{"唯一列"}},
+	})
+	wb, err := ReadConfigWorkbook(bytes.NewReader(mixed))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(wb.Issues) != 1 || wb.Issues[0].Code != "config_sheet_invalid" {
+		t.Fatalf("issues=%+v", wb.Issues)
+	}
+	if err := store.ApplyConfigWorkbook(ctx, 1, "kb", "doc", wb); err != nil {
+		t.Fatal(err)
+	}
+	final, err := store.LoadSnapshot(ctx, 1, "kb", "doc", "突破模板")
 	if err != nil || len(final.Rows) != 2 {
 		t.Fatalf("final rows=%d err=%v", len(final.Rows), err)
-	}
-	seen := map[string]string{}
-	for _, row := range final.Rows {
-		seen[row.ID] = row.Values["属性"].(string)
-	}
-	if seen[`{"模板id":"201","突破等级":"309"}`] != "new" || seen[`{"模板id":"201","突破等级":"609"}`] != "keep" {
-		t.Fatalf("composite key rows = %+v", final.Rows)
 	}
 }

@@ -125,13 +125,7 @@ func (s *knowledgeService) ingestGitLabWorkbook(ctx context.Context, ds *types.D
 	var configs requirementimpact.ConfigWorkbook
 	var err error
 	if kind == "config" {
-		keys := map[string][]string{}
-		if raw := metadata[types.MetaKeyGitLabConfigKeys]; raw != "" {
-			if err := json.Unmarshal([]byte(raw), &keys); err != nil {
-				return false, fmt.Errorf("%w: config_keys 格式无效", errGitLabWorkbook)
-			}
-		}
-		configs, err = requirementimpact.ReadConfigWorkbook(bytes.NewReader(item.Content), keys)
+		configs, err = requirementimpact.ReadConfigWorkbook(bytes.NewReader(item.Content))
 		for _, cfg := range configs.Sheets {
 			sheets = append(sheets, workbookSheet{name: cfg.Snapshot.Table, text: cfg.Description, digest: recordDigest(cfg.Description)})
 		}
@@ -215,11 +209,6 @@ func (s *knowledgeService) ingestGitLabWorkbook(ctx context.Context, ds *types.D
 		k.CreatedAt = previous.CreatedAt
 	}
 	metadata["gitlab_workbook_indexed"] = "1"
-	if kind == "config" && len(configs.Issues) > 0 {
-		if raw, marshalErr := json.Marshal(configs.Issues); marshalErr == nil {
-			metadata[types.MetaKeyGitLabConfigKeys+"_issues"] = string(raw)
-		}
-	}
 	if previous != nil {
 		k.Metadata = previous.Metadata
 	}
@@ -368,11 +357,6 @@ func (s *knowledgeService) ingestGitLabWorkbook(ctx context.Context, ds *types.D
 		}
 		if kind == "config" || (previous != nil && previous.GetMetadata()[types.MetaKeyGitLabDocumentType] == "config") {
 			if err := requirementimpact.NewStore(tx).ApplyConfigWorkbook(ctx, k.TenantID, kb.ID, k.ID, configs); err != nil {
-				if errors.Is(err, requirementimpact.ErrConfigTableOwnedElsewhere) {
-					// Permanent per-item rejection: another document owns the
-					// logical table. Retrying the same workbook cannot succeed.
-					return fmt.Errorf("%w: %v", errGitLabWorkbook, err)
-				}
 				return err
 			}
 		}
