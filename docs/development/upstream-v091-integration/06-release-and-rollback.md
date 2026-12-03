@@ -103,3 +103,11 @@ matching artifacts for the eventual candidate before resource-approved deploymen
 
 生产只读预检证据：`evidence/production-readonly-release-preflight.json`。实际 APP/前端 revision 为 `dfcc585b0a3f647f958bc27b9ae4cc29322bb1de`，schema 3055 且 dirty=false，pg_search 0.22.2/vector 0.8.1。
 本批代码无新增迁移，与生产 schema 版本一致。新 APP/Worker/前端/DocReader 的配套制品、部署与真实客户端验收尚未执行，不能将容器 CI 烟测写为生产上线。
+
+## Accepted shared-model owner checkpoint
+
+Functional pin 09d812f3 / #408: source MERGED, applicable cloud CI PASS
+(16 SUCCESS / 3 SKIPPED), native PostgreSQL/SQLite race 84 root passes.
+Test deployment, real business acceptance and production remain NOT_RUN.
+Inventory: 126 REVIEWED / 0 STALE; original queue **730 remaining**.
+See [evidence and remaining limits](86-shared-owner-accepted-checkpoint.md).

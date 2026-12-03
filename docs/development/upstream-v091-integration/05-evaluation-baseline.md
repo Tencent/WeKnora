@@ -117,3 +117,11 @@ A/B 必须使用相同题集与语料；指标修正版本单独标记，避免�
 
 本地确定性数值对照已实际运行：Recall duplicate 3.0 → 1.0；NDCG duplicate 2.130929754 → 1.0；MAP partial 1.0 → 0.333333333；NDCG partial 1.0 → 0.469278726。
 原始 FAIL 和候选 PASS 分别保存在 `evidence/metric-baseline.json` 与 `evidence/metric-candidate.json`，解析证据见 `parsers-*.json`、`go-parsers-candidate.json`。
+
+## Accepted shared-model owner checkpoint
+
+Functional pin 09d812f3 / #408: source MERGED, applicable cloud CI PASS
+(16 SUCCESS / 3 SKIPPED), native PostgreSQL/SQLite race 84 root passes.
+Test deployment, real business acceptance and production remain NOT_RUN.
+Inventory: 126 REVIEWED / 0 STALE; original queue **730 remaining**.
+See [evidence and remaining limits](86-shared-owner-accepted-checkpoint.md).

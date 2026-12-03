@@ -87,3 +87,11 @@ resource restrictions; cloud CI and local development continue. See [67](67-retr
 任何实际已完成且满足上述验证的 PR 及时合入。不能将 NOT_RUN 的真实数据库/权限验收算作通过后提前发布。
 数据库只新增语义唯一的新迁移，不复制冲突版本号；已有 000xxx 与 003xxx 分支均需审查。
 第一批代码只修改读路径和解析/指标，无数据库迁移、任务清空或历史文档批量写入。
+
+## Accepted shared-model owner checkpoint
+
+Functional pin 09d812f3 / #408: source MERGED, applicable cloud CI PASS
+(16 SUCCESS / 3 SKIPPED), native PostgreSQL/SQLite race 84 root passes.
+Test deployment, real business acceptance and production remain NOT_RUN.
+Inventory: 126 REVIEWED / 0 STALE; original queue **730 remaining**.
+See [evidence and remaining limits](86-shared-owner-accepted-checkpoint.md).
