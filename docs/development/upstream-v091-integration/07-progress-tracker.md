@@ -472,3 +472,19 @@ Pinned material acceptance: workflow [47110619437](https://github.com/suoak/WeKn
 ## Evaluation history navigation candidate
 
 Branch `feat/upstream-v091-evaluation-history-pages` adds tenant-owned older/newer history navigation and cross-page A/B using the existing persisted evaluator. Local SQLite/race, base HTTP/race, 36 actual frontend tests, type checking and serial build pass; initial fixture/Less failures remain recorded. Applicable PostgreSQL/race/CI is pending. Test deployment, real business/cost and production remain NOT_RUN. The verified `57054ead` material excludes this candidate; see [97](97-evaluation-history-navigation.md). No source-audit count is added.
+
+## Accepted question model/evaluation identity at5e809bc2
+
+This newer receipt supersedes historical candidate states above. #426 MERGED,
+CI24SUCCESS/3SKIP, native20groupsx3race=60rootPASS0skip; #427 MERGED,
+CI14SUCCESS/3SKIP, actual baseline10leafFAIL plus positive control and candidate
+24groupsx3race=72rootPASS0skip, required isolated PostgreSQL/SQLite PASS.
+The frozen functional SHA is `5e809bc2b50b38ac8df00945501fbb6b52e62099`.
+#428/#429 remain independent candidates. Five new parser reviews and eleven
+question-model plus one evaluation revalidation are recorded; revalidations add
+zero completion counts. Inventory137 REVIEWED, original853 queue719 remaining;
+the full inventory is regenerated at this newer frozen source:137 REVIEWED,
+0 STALE,1105 PENDING; original853 queue719 remaining.
+Test deployment, real business quality/cost A/B and production remain NOT_RUN.
+No server/provider operations; Harness stays waived.
+See [106](106-question-model-and-parser-source-checkpoint.md).

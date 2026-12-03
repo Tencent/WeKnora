@@ -1,5 +1,22 @@
 # 当前 main 差异与已核实缺陷
 
+## Accepted question-model source 444e30fd
+
+#426 is merged with final-head CI24SUCCESS/3SKIP and native20groupsx3race,
+including required isolated PostgreSQL/SQLite. Independent question generation
+and its presence-aware model field are now present. New final-chain reviews find
+CSV row/cell preservation and padding preflight already present, but permanent
+CSV failure/retry persistence only PARTIAL. JSON numeric/text fidelity and deep
+wrappers require #428; evaluation runtime identity requires #427, both unmerged
+at this frozen pin. These are source decisions, not deployed business effects.
+See [106](106-question-model-and-parser-source-checkpoint.md).
+
+Later accepted #427 at5e809bc2 additionally binds evaluation configuration to
+runtime model Name/Source using the existing hash/resume guard; actual baseline
+ten leaf failures become native24groupsx3race72PASS0skip and full CI PASS.
+The refreshed source inventory is pinned to5e809bc2. #428 JSON and #429 remaining
+CSV terminal persistence remain separate unmerged candidates at that pin.
+
 ## 2026-12-03: accepted Feishu/model batch 358fd1cc
 
 Frozen main358fd1cc now includes #405 canonical Feishu origin decoding and #406 omitted model identity retention. Their actual native evidence is accepted. The shortcut feature remains ADAPT for legacy eager traversal/missing-origin policy. #408 owner-scoped shared chat models is a separate candidate. Historical model damage and business effects are unmeasured.

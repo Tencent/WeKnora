@@ -1,5 +1,5 @@
 {
-  "baseline": "04e75eb497dac29cbe358147bccc3555c5b5ee49",
+  "baseline": "5e809bc2b50b38ac8df00945501fbb6b52e62099",
   "merge_base": "bccb4b151bae403508da77fbb174efc79dc47c1a",
   "tags": {
     "v0.8.0": "1edcd54b43606d9079bb36650efe3f68707a79ea",
@@ -20,8 +20,8 @@
     "PATCH_ID": 2
   },
   "semantic_counts": {
-    "PENDING": 1110,
-    "REVIEWED": 132
+    "PENDING": 1105,
+    "REVIEWED": 137
   },
   "notice": "Exhaustive commit inventory is not completed semantic feature review.",
   "path_fix_chains": {
@@ -17467,7 +17467,7 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Existing initialization fill-secret cases are source-identical to the final upstream test. Read the native DTO fallback and all initialization test call sites; requests do not grant access to inaccessible stored models. Re-read all accepted #413 initialization hunks and the new vision merge helper: only the settings request/merge path changes; lower initialization create/reuse/secret-fill paths and model authority remain unchanged. New native race cases retain owner stamps, existing model ownership, editor parameters, response redaction and shared-admin storage restrictions. No new provider request or schema is introduced. This revalidation adds zero reviewed commits.",
+      "dependency_review": "Existing initialization fill-secret cases are source-identical to the final upstream test. Read the native DTO fallback and all initialization test call sites; requests do not grant access to inaccessible stored models. Re-read all accepted #413 initialization hunks and the new vision merge helper: only the settings request/merge path changes; lower initialization create/reuse/secret-fill paths and model authority remain unchanged. New native race cases retain owner stamps, existing model ownership, editor parameters, response redaction and shared-admin storage restrictions. No new provider request or schema is introduced. This revalidation adds zero reviewed commits. Accepted #426 revalidation: inspected the complete question-model delta and existing reviewed caller contracts. Only question resolution in the three existing generation paths, optional presence-aware settings/UI/schema, model references and omitted-storage preservation change. Existing parser-row maps, full-input token budgets, source/Office fences, explicit-zero defaults, auto-tag OCR gap, model ownership/secret merges and evaluation receipt/cancellation mechanisms remain. Native20groupsx3race, required PostgreSQL/SQLite and full applicable CI24SUCCESS/3SKIP are retained. No new review count; no business quality/cost/deployment claim.",
       "risk": "No real provider connection was executed. A request-supplied vendor/endpoint still requires existing SSRF and model-access validation; this source review does not replace it.",
       "validation": "SOURCE_REVIEW_COMPLETE;NATIVE_MODEL_USAGE_SQLITE_PASS;FRONTEND_USAGE_8_PASS;DTO_PASS;INIT_HANDLER_RUNTIME_NOT_RUN_LOCAL;BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
@@ -17475,13 +17475,13 @@
       ],
       "semantic_evidence": {
         "decision": "BETTER_LOCAL",
-        "reviewed_local_sha": "6395d5d88dfcabfc73d13ccf15cfd6865a10570c",
+        "reviewed_local_sha": "444e30fd884826a3d1a0ae2b8bc914d382b77b4a",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "upstream_prs": [
           3063
         ],
         "local_blobs": {
-          "internal/handler/initialization.go": "6c46d78ee7072e75d2a4317a4541ea4de499ceac",
+          "internal/handler/initialization.go": "9463c81b8cebfcfbdebbebe59693ff3b043269c6",
           "internal/handler/initialization_fill_secrets_test.go": "fc9b9838228e608d03803eed3e389e4de4683115",
           "internal/handler/dto/model.go": "7b4f38f50a95772d2a9e7c707b9bc46c207994f0",
           "internal/handler/initialization_vision_patch.go": "089700501cb971e3f2c5f259d6b9f20d07554fc7",
@@ -17498,20 +17498,22 @@
         ],
         "evidence_document": "50-model-and-parser-source-review.md",
         "difference": "The stored ExtraConfig fallback and request precedence already exist. Native DTO handling additionally preserves masked secret extras within the same vendor, drops old-vendor credentials on vendor switches, and retains the stored model spec. Do not regress to the older shallow fallback.",
-        "dependency_review": "Existing initialization fill-secret cases are source-identical to the final upstream test. Read the native DTO fallback and all initialization test call sites; requests do not grant access to inaccessible stored models. Re-read all accepted #413 initialization hunks and the new vision merge helper: only the settings request/merge path changes; lower initialization create/reuse/secret-fill paths and model authority remain unchanged. New native race cases retain owner stamps, existing model ownership, editor parameters, response redaction and shared-admin storage restrictions. No new provider request or schema is introduced. This revalidation adds zero reviewed commits.",
+        "dependency_review": "Existing initialization fill-secret cases are source-identical to the final upstream test. Read the native DTO fallback and all initialization test call sites; requests do not grant access to inaccessible stored models. Re-read all accepted #413 initialization hunks and the new vision merge helper: only the settings request/merge path changes; lower initialization create/reuse/secret-fill paths and model authority remain unchanged. New native race cases retain owner stamps, existing model ownership, editor parameters, response redaction and shared-admin storage restrictions. No new provider request or schema is introduced. This revalidation adds zero reviewed commits. Accepted #426 revalidation: inspected the complete question-model delta and existing reviewed caller contracts. Only question resolution in the three existing generation paths, optional presence-aware settings/UI/schema, model references and omitted-storage preservation change. Existing parser-row maps, full-input token budgets, source/Office fences, explicit-zero defaults, auto-tag OCR gap, model ownership/secret merges and evaluation receipt/cancellation mechanisms remain. Native20groupsx3race, required PostgreSQL/SQLite and full applicable CI24SUCCESS/3SKIP are retained. No new review count; no business quality/cost/deployment claim.",
         "risk": "No real provider connection was executed. A request-supplied vendor/endpoint still requires existing SSRF and model-access validation; this source review does not replace it.",
         "validation": "SOURCE_REVIEW_COMPLETE;NATIVE_MODEL_USAGE_SQLITE_PASS;FRONTEND_USAGE_8_PASS;DTO_PASS;INIT_HANDLER_RUNTIME_NOT_RUN_LOCAL;BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
         "validation_evidence": [
           "evidence/model-and-parser-review-660219f3.json",
           "evidence/pr-373-acceptance.json",
           "evidence/pr-413-acceptance.json",
-          "evidence/kb-partial-config-native-before-after.json"
+          "evidence/kb-partial-config-native-before-after.json",
+          "evidence/pr-426-acceptance.json",
+          "evidence/independent-question-model-native.json"
         ],
         "domain": "models",
         "revalidation_changed_paths": [
           "internal/handler/initialization.go"
         ],
-        "revalidation_evidence_document": "91-evaluation-settings-accepted-checkpoint.md"
+        "revalidation_evidence_document": "106-question-model-and-parser-source-checkpoint.md"
       },
       "changed_review_paths": []
     },
@@ -24462,14 +24464,18 @@
         "internal/types/model.go",
         "website-docs/04-api/02-api-model-system.md"
       ],
-      "identical_final_blobs": [],
+      "identical_final_blobs": [
+        "frontend/src/api/model/modelUsage.test.ts",
+        "frontend/src/api/model/modelUsage.ts",
+        "internal/application/repository/model_usage.go"
+      ],
       "tests": [
         "frontend/src/api/model/modelUsage.test.ts",
         "internal/application/repository/model_usage_test.go"
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Read model-delete usage/count callers and soft-delete/tenant filtering, the complete binding helper and both dialect queries; checked the upstream patch and final question-model extension separately rather than conflating the two.",
+      "dependency_review": "Read model-delete usage/count callers and soft-delete/tenant filtering, the complete binding helper and both dialect queries; checked the upstream patch and final question-model extension separately rather than conflating the two. Accepted #426 revalidation: inspected the complete question-model delta and existing reviewed caller contracts. Only question resolution in the three existing generation paths, optional presence-aware settings/UI/schema, model references and omitted-storage preservation change. Existing parser-row maps, full-input token budgets, source/Office fences, explicit-zero defaults, auto-tag OCR gap, model ownership/secret merges and evaluation receipt/cancellation mechanisms remain. Native20groupsx3race, required PostgreSQL/SQLite and full applicable CI24SUCCESS/3SKIP are retained. No new review count; no business quality/cost/deployment claim.",
       "risk": "Independent question-generation model #4718 remains a separate gap. Auto-tag reference safety does not establish automatic tagging confidence, backfill or taxonomy quality.",
       "validation": "SOURCE_REVIEW_COMPLETE;NATIVE_MODEL_USAGE_SQLITE_PASS;FRONTEND_USAGE_8_PASS;DTO_PASS;INIT_HANDLER_RUNTIME_NOT_RUN_LOCAL;BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
@@ -24489,19 +24495,19 @@
       ],
       "semantic_evidence": {
         "decision": "ALREADY_PRESENT",
-        "reviewed_local_sha": "660219f3052ef049117d30429162e6e9a8cfc917",
+        "reviewed_local_sha": "444e30fd884826a3d1a0ae2b8bc914d382b77b4a",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "upstream_prs": [
           3242
         ],
         "local_blobs": {
-          "internal/application/repository/model_usage.go": "af15966aba65e36fc33cffa611331b08ee839efd",
-          "internal/application/repository/knowledgebase.go": "1746fc2436a6d8cb917aa8abee30bb47e8028f1a",
+          "internal/application/repository/model_usage.go": "a897f7057d9ea0da170d6e4a885f8c62d6eb3ce1",
+          "internal/application/repository/knowledgebase.go": "3796b60b9adcd167a962e89737f60634dd591d1f",
           "internal/application/repository/model_usage_test.go": "597af4ff5096d3cf9433eaaad7c1cc4192e11f57",
           "internal/application/service/model.go": "cee5a9956ee020c093c691a2700c087a0b8802f2",
-          "internal/types/model.go": "7f7d2f7e1b0acd1046aff15e21f6d23131d9a42a",
-          "frontend/src/api/model/modelUsage.ts": "0850e8e59901678abc97470c650f09332f5c4ea3",
-          "frontend/src/api/model/modelUsage.test.ts": "a6e0c3fc96c9ac0a7e9701d875e7ff73120e5131"
+          "internal/types/model.go": "06d26ec032ff51358633fe0a7363d3cdcd55ed8f",
+          "frontend/src/api/model/modelUsage.ts": "94f19b8bd62faebcb1fe3484ac4c326764e9ca49",
+          "frontend/src/api/model/modelUsage.test.ts": "09159aa520250488f6c8c93120e967f88bd563f1"
         },
         "upstream_final_blobs": {
           "internal/application/repository/model_usage.go": "a897f7057d9ea0da170d6e4a885f8c62d6eb3ce1",
@@ -24521,14 +24527,24 @@
         ],
         "evidence_document": "50-model-and-parser-source-review.md",
         "difference": "AutoTagConfig.ModelID is already included in PostgreSQL and SQLite usage predicates, usage binding DTOs, selected KB fields, deletion usage checks and the frontend configuration-section mapping. Existing native locale labels cover all five languages.",
-        "dependency_review": "Read model-delete usage/count callers and soft-delete/tenant filtering, the complete binding helper and both dialect queries; checked the upstream patch and final question-model extension separately rather than conflating the two.",
+        "dependency_review": "Read model-delete usage/count callers and soft-delete/tenant filtering, the complete binding helper and both dialect queries; checked the upstream patch and final question-model extension separately rather than conflating the two. Accepted #426 revalidation: inspected the complete question-model delta and existing reviewed caller contracts. Only question resolution in the three existing generation paths, optional presence-aware settings/UI/schema, model references and omitted-storage preservation change. Existing parser-row maps, full-input token budgets, source/Office fences, explicit-zero defaults, auto-tag OCR gap, model ownership/secret merges and evaluation receipt/cancellation mechanisms remain. Native20groupsx3race, required PostgreSQL/SQLite and full applicable CI24SUCCESS/3SKIP are retained. No new review count; no business quality/cost/deployment claim.",
         "risk": "Independent question-generation model #4718 remains a separate gap. Auto-tag reference safety does not establish automatic tagging confidence, backfill or taxonomy quality.",
         "validation": "SOURCE_REVIEW_COMPLETE;NATIVE_MODEL_USAGE_SQLITE_PASS;FRONTEND_USAGE_8_PASS;DTO_PASS;INIT_HANDLER_RUNTIME_NOT_RUN_LOCAL;BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
         "validation_evidence": [
           "evidence/model-and-parser-review-660219f3.json",
-          "evidence/pr-373-acceptance.json"
+          "evidence/pr-373-acceptance.json",
+          "evidence/pr-426-acceptance.json",
+          "evidence/independent-question-model-native.json"
         ],
-        "domain": "models"
+        "domain": "models",
+        "revalidation_changed_paths": [
+          "internal/application/repository/model_usage.go",
+          "internal/application/repository/knowledgebase.go",
+          "internal/types/model.go",
+          "frontend/src/api/model/modelUsage.ts",
+          "frontend/src/api/model/modelUsage.test.ts"
+        ],
+        "revalidation_evidence_document": "106-question-model-and-parser-source-checkpoint.md"
       },
       "changed_review_paths": []
     },
@@ -27294,7 +27310,7 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Read the full create/reuse loop, model descriptors and upstream/native tenant-stamp tests. No schema or historical tenant-row rewrite is needed. Re-read all accepted #413 initialization hunks and the new vision merge helper: only the settings request/merge path changes; lower initialization create/reuse/secret-fill paths and model authority remain unchanged. New native race cases retain owner stamps, existing model ownership, editor parameters, response redaction and shared-admin storage restrictions. No new provider request or schema is introduced. This revalidation adds zero reviewed commits.",
+      "dependency_review": "Read the full create/reuse loop, model descriptors and upstream/native tenant-stamp tests. No schema or historical tenant-row rewrite is needed. Re-read all accepted #413 initialization hunks and the new vision merge helper: only the settings request/merge path changes; lower initialization create/reuse/secret-fill paths and model authority remain unchanged. New native race cases retain owner stamps, existing model ownership, editor parameters, response redaction and shared-admin storage restrictions. No new provider request or schema is introduced. This revalidation adds zero reviewed commits. Accepted #426 revalidation: inspected the complete question-model delta and existing reviewed caller contracts. Only question resolution in the three existing generation paths, optional presence-aware settings/UI/schema, model references and omitted-storage preservation change. Existing parser-row maps, full-input token budgets, source/Office fences, explicit-zero defaults, auto-tag OCR gap, model ownership/secret merges and evaluation receipt/cancellation mechanisms remain. Native20groupsx3race, required PostgreSQL/SQLite and full applicable CI24SUCCESS/3SKIP are retained. No new review count; no business quality/cost/deployment claim.",
       "risk": "Existing tenant_id=0 historical rows are not silently repaired. Actual cross-workspace initialization and production acceptance remain NOT_RUN.",
       "validation": "SOURCE_REVIEW_COMPLETE;NATIVE_MODEL_USAGE_SQLITE_PASS;FRONTEND_USAGE_8_PASS;DTO_PASS;INIT_HANDLER_RUNTIME_NOT_RUN_LOCAL;BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
@@ -27302,13 +27318,13 @@
       ],
       "semantic_evidence": {
         "decision": "ALREADY_PRESENT",
-        "reviewed_local_sha": "6395d5d88dfcabfc73d13ccf15cfd6865a10570c",
+        "reviewed_local_sha": "444e30fd884826a3d1a0ae2b8bc914d382b77b4a",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "upstream_prs": [
           3336
         ],
         "local_blobs": {
-          "internal/handler/initialization.go": "6c46d78ee7072e75d2a4317a4541ea4de499ceac",
+          "internal/handler/initialization.go": "9463c81b8cebfcfbdebbebe59693ff3b043269c6",
           "internal/handler/initialization_model_tenant_test.go": "a69ac3b6846177e625caaf3179419ba64de9f5dc",
           "internal/handler/initialization_vision_patch.go": "089700501cb971e3f2c5f259d6b9f20d07554fc7",
           "internal/handler/initialization_vision_patch_test.go": "9cc69db6cca81ed8d60c97a359f4e6754c64b277",
@@ -27324,20 +27340,22 @@
         ],
         "evidence_document": "50-model-and-parser-source-review.md",
         "difference": "The initialization loop already stamps freshly constructed models with kb.TenantID before CreateModel and preserves an existing model owner on reuse. Native administrator checks around updates remain in place.",
-        "dependency_review": "Read the full create/reuse loop, model descriptors and upstream/native tenant-stamp tests. No schema or historical tenant-row rewrite is needed. Re-read all accepted #413 initialization hunks and the new vision merge helper: only the settings request/merge path changes; lower initialization create/reuse/secret-fill paths and model authority remain unchanged. New native race cases retain owner stamps, existing model ownership, editor parameters, response redaction and shared-admin storage restrictions. No new provider request or schema is introduced. This revalidation adds zero reviewed commits.",
+        "dependency_review": "Read the full create/reuse loop, model descriptors and upstream/native tenant-stamp tests. No schema or historical tenant-row rewrite is needed. Re-read all accepted #413 initialization hunks and the new vision merge helper: only the settings request/merge path changes; lower initialization create/reuse/secret-fill paths and model authority remain unchanged. New native race cases retain owner stamps, existing model ownership, editor parameters, response redaction and shared-admin storage restrictions. No new provider request or schema is introduced. This revalidation adds zero reviewed commits. Accepted #426 revalidation: inspected the complete question-model delta and existing reviewed caller contracts. Only question resolution in the three existing generation paths, optional presence-aware settings/UI/schema, model references and omitted-storage preservation change. Existing parser-row maps, full-input token budgets, source/Office fences, explicit-zero defaults, auto-tag OCR gap, model ownership/secret merges and evaluation receipt/cancellation mechanisms remain. Native20groupsx3race, required PostgreSQL/SQLite and full applicable CI24SUCCESS/3SKIP are retained. No new review count; no business quality/cost/deployment claim.",
         "risk": "Existing tenant_id=0 historical rows are not silently repaired. Actual cross-workspace initialization and production acceptance remain NOT_RUN.",
         "validation": "SOURCE_REVIEW_COMPLETE;NATIVE_MODEL_USAGE_SQLITE_PASS;FRONTEND_USAGE_8_PASS;DTO_PASS;INIT_HANDLER_RUNTIME_NOT_RUN_LOCAL;BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
         "validation_evidence": [
           "evidence/model-and-parser-review-660219f3.json",
           "evidence/pr-373-acceptance.json",
           "evidence/pr-413-acceptance.json",
-          "evidence/kb-partial-config-native-before-after.json"
+          "evidence/kb-partial-config-native-before-after.json",
+          "evidence/pr-426-acceptance.json",
+          "evidence/independent-question-model-native.json"
         ],
         "domain": "models",
         "revalidation_changed_paths": [
           "internal/handler/initialization.go"
         ],
-        "revalidation_evidence_document": "91-evaluation-settings-accepted-checkpoint.md"
+        "revalidation_evidence_document": "106-question-model-and-parser-source-checkpoint.md"
       },
       "changed_review_paths": []
     },
@@ -51022,7 +51040,7 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Read the complete upstream patch and final tests, the native parent-child/diagnostics wrappers and sourceIndex.Locators ingestion calls. #3979 has no later same-path implementation change; #3969 helper is unchanged through v0.9.1. Later explicit-zero-overlap and token-budget changes are separate reviewed dependencies, not copied wholesale. Rechecked the complete 660219f3..3d14cd4d diff: parent-child source translation and escaped-pipe width matching only. Protected-span sorting and existing multilingual/row-aware routing were not changed. The actual #376 head and its proposed merge had identical file trees; all distinct applicable checks passed. Re-read full 3d14cd4d..139f04e5 chunker, upload and configuration-test diff: only final Markdown fence scanning and shared explicit-zero defaults/upload nullish fallback. Parent-source mapping and protected-span sorting are unchanged. #378/#379 full CI and combined-current-main regressions passed. Revalidated actual b8067ee6..d26a52a2 changed hunks: explicit TokenLimit now enforces complete title+heading+synthetic context through SplitText/strategy/parent-child before mapping child source offsets; zero-limit keeps prior defaults and protection ordering. Coalescing refuses synthetic prefixes in source spans; new row pieces retain identity/field context, escaped-pipe offsets and source coverage. Preserved parser rows are validated unchanged before model resolution or old-index deletion. processChunks reuses cancellation/source-replacement/persist-error terminal guards instead of acknowledging unrecorded failure. Preview keeps old detected-language size_tokens_approx and adds optional configured full-input diagnostics before preview truncation. Wiki UI only repairs labels/localization and requires existing review UUID with a double-click busy guard; endpoint/proof semantics and directory totals stay intact. Native source/row tests and exact-head #387/#389 CI pass; this is not model tokenizer verification, live business fidelity or deployment acceptance.",
+      "dependency_review": "Read the complete upstream patch and final tests, the native parent-child/diagnostics wrappers and sourceIndex.Locators ingestion calls. #3979 has no later same-path implementation change; #3969 helper is unchanged through v0.9.1. Later explicit-zero-overlap and token-budget changes are separate reviewed dependencies, not copied wholesale. Rechecked the complete 660219f3..3d14cd4d diff: parent-child source translation and escaped-pipe width matching only. Protected-span sorting and existing multilingual/row-aware routing were not changed. The actual #376 head and its proposed merge had identical file trees; all distinct applicable checks passed. Re-read full 3d14cd4d..139f04e5 chunker, upload and configuration-test diff: only final Markdown fence scanning and shared explicit-zero defaults/upload nullish fallback. Parent-source mapping and protected-span sorting are unchanged. #378/#379 full CI and combined-current-main regressions passed. Revalidated actual b8067ee6..d26a52a2 changed hunks: explicit TokenLimit now enforces complete title+heading+synthetic context through SplitText/strategy/parent-child before mapping child source offsets; zero-limit keeps prior defaults and protection ordering. Coalescing refuses synthetic prefixes in source spans; new row pieces retain identity/field context, escaped-pipe offsets and source coverage. Preserved parser rows are validated unchanged before model resolution or old-index deletion. processChunks reuses cancellation/source-replacement/persist-error terminal guards instead of acknowledging unrecorded failure. Preview keeps old detected-language size_tokens_approx and adds optional configured full-input diagnostics before preview truncation. Wiki UI only repairs labels/localization and requires existing review UUID with a double-click busy guard; endpoint/proof semantics and directory totals stay intact. Native source/row tests and exact-head #387/#389 CI pass; this is not model tokenizer verification, live business fidelity or deployment acceptance. Accepted #426 revalidation: inspected the complete question-model delta and existing reviewed caller contracts. Only question resolution in the three existing generation paths, optional presence-aware settings/UI/schema, model references and omitted-storage preservation change. Existing parser-row maps, full-input token budgets, source/Office fences, explicit-zero defaults, auto-tag OCR gap, model ownership/secret merges and evaluation receipt/cancellation mechanisms remain. Native20groupsx3race, required PostgreSQL/SQLite and full applicable CI24SUCCESS/3SKIP are retained. No new review count; no business quality/cost/deployment claim.",
       "risk": "Five deterministic baseline failures and complete local candidate chunker/locator suites establish code behavior, not real business PDF/Excel fidelity. Parser selection and PRESERVE_PARSER_CHUNKS can bypass ordinary chunking. Cloud CI, live documents and production remain outstanding.",
       "validation": "MERGED_DISTINCT_APPLICABLE_CI_PASS;DUPLICATE_CHECKS_FOLLOWUP;BUSINESS_NOT_RUN;DEPLOYMENT_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
@@ -51031,7 +51049,7 @@
       ],
       "semantic_evidence": {
         "decision": "ALREADY_PRESENT",
-        "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+        "reviewed_local_sha": "444e30fd884826a3d1a0ae2b8bc914d382b77b4a",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "domain": "parsing",
         "upstream_prs": [
@@ -51040,7 +51058,7 @@
         "local_blobs": {
           "internal/infrastructure/chunker/splitter.go": "6a06ea9b9206d7f24f6871e68a2a6e8a59307c8c",
           "internal/infrastructure/chunker/strategy.go": "24c62808dd5a42b3a3409dc683435f48add2a31d",
-          "internal/application/service/knowledge_process.go": "da34cd8f4dca7d2596bbdaaca0f9cbdc6f9ba69a"
+          "internal/application/service/knowledge_process.go": "08d15edeb01f8f6073c6c977aba74266e8cac653"
         },
         "upstream_final_blobs": {
           "internal/infrastructure/chunker/splitter.go": "68ba6776bd97c5caf247fb6e4b12e86c88f29921",
@@ -51054,7 +51072,7 @@
         ],
         "evidence_document": "50-model-and-parser-source-review.md",
         "difference": "Frozen main adds parent.Start to children of synthetic-header parents; actual baseline source-offset and source-row citation cases fail. Candidate #376 uses final mapChildrenToSource in all three native split entry points, retaining ContextHeader and parser-chunk preservation. Now merged as local #376/ad10c28d; actual source helper and escaped-pipe algorithm match the reviewed final implementation.",
-        "dependency_review": "Read the complete upstream patch and final tests, the native parent-child/diagnostics wrappers and sourceIndex.Locators ingestion calls. #3979 has no later same-path implementation change; #3969 helper is unchanged through v0.9.1. Later explicit-zero-overlap and token-budget changes are separate reviewed dependencies, not copied wholesale. Rechecked the complete 660219f3..3d14cd4d diff: parent-child source translation and escaped-pipe width matching only. Protected-span sorting and existing multilingual/row-aware routing were not changed. The actual #376 head and its proposed merge had identical file trees; all distinct applicable checks passed. Re-read full 3d14cd4d..139f04e5 chunker, upload and configuration-test diff: only final Markdown fence scanning and shared explicit-zero defaults/upload nullish fallback. Parent-source mapping and protected-span sorting are unchanged. #378/#379 full CI and combined-current-main regressions passed. Revalidated actual b8067ee6..d26a52a2 changed hunks: explicit TokenLimit now enforces complete title+heading+synthetic context through SplitText/strategy/parent-child before mapping child source offsets; zero-limit keeps prior defaults and protection ordering. Coalescing refuses synthetic prefixes in source spans; new row pieces retain identity/field context, escaped-pipe offsets and source coverage. Preserved parser rows are validated unchanged before model resolution or old-index deletion. processChunks reuses cancellation/source-replacement/persist-error terminal guards instead of acknowledging unrecorded failure. Preview keeps old detected-language size_tokens_approx and adds optional configured full-input diagnostics before preview truncation. Wiki UI only repairs labels/localization and requires existing review UUID with a double-click busy guard; endpoint/proof semantics and directory totals stay intact. Native source/row tests and exact-head #387/#389 CI pass; this is not model tokenizer verification, live business fidelity or deployment acceptance.",
+        "dependency_review": "Read the complete upstream patch and final tests, the native parent-child/diagnostics wrappers and sourceIndex.Locators ingestion calls. #3979 has no later same-path implementation change; #3969 helper is unchanged through v0.9.1. Later explicit-zero-overlap and token-budget changes are separate reviewed dependencies, not copied wholesale. Rechecked the complete 660219f3..3d14cd4d diff: parent-child source translation and escaped-pipe width matching only. Protected-span sorting and existing multilingual/row-aware routing were not changed. The actual #376 head and its proposed merge had identical file trees; all distinct applicable checks passed. Re-read full 3d14cd4d..139f04e5 chunker, upload and configuration-test diff: only final Markdown fence scanning and shared explicit-zero defaults/upload nullish fallback. Parent-source mapping and protected-span sorting are unchanged. #378/#379 full CI and combined-current-main regressions passed. Revalidated actual b8067ee6..d26a52a2 changed hunks: explicit TokenLimit now enforces complete title+heading+synthetic context through SplitText/strategy/parent-child before mapping child source offsets; zero-limit keeps prior defaults and protection ordering. Coalescing refuses synthetic prefixes in source spans; new row pieces retain identity/field context, escaped-pipe offsets and source coverage. Preserved parser rows are validated unchanged before model resolution or old-index deletion. processChunks reuses cancellation/source-replacement/persist-error terminal guards instead of acknowledging unrecorded failure. Preview keeps old detected-language size_tokens_approx and adds optional configured full-input diagnostics before preview truncation. Wiki UI only repairs labels/localization and requires existing review UUID with a double-click busy guard; endpoint/proof semantics and directory totals stay intact. Native source/row tests and exact-head #387/#389 CI pass; this is not model tokenizer verification, live business fidelity or deployment acceptance. Accepted #426 revalidation: inspected the complete question-model delta and existing reviewed caller contracts. Only question resolution in the three existing generation paths, optional presence-aware settings/UI/schema, model references and omitted-storage preservation change. Existing parser-row maps, full-input token budgets, source/Office fences, explicit-zero defaults, auto-tag OCR gap, model ownership/secret merges and evaluation receipt/cancellation mechanisms remain. Native20groupsx3race, required PostgreSQL/SQLite and full applicable CI24SUCCESS/3SKIP are retained. No new review count; no business quality/cost/deployment claim.",
         "risk": "Five deterministic baseline failures and complete local candidate chunker/locator suites establish code behavior, not real business PDF/Excel fidelity. Parser selection and PRESERVE_PARSER_CHUNKS can bypass ordinary chunking. Cloud CI, live documents and production remain outstanding.",
         "validation": "MERGED_DISTINCT_APPLICABLE_CI_PASS;DUPLICATE_CHECKS_FOLLOWUP;BUSINESS_NOT_RUN;DEPLOYMENT_NOT_RUN;PRODUCTION_NOT_RUN",
         "validation_evidence": [
@@ -51063,17 +51081,17 @@
           "evidence/pr-378-acceptance.json",
           "evidence/pr-379-acceptance.json",
           "evidence/pr-387-acceptance.json",
-          "evidence/pr-389-acceptance.json"
+          "evidence/pr-389-acceptance.json",
+          "evidence/pr-426-acceptance.json",
+          "evidence/independent-question-model-native.json"
         ],
         "local_pr": 376,
         "local_candidate_sha": "e5f81320b55162b0f82cde921f3e700c0de6dcb3",
         "local_merge_sha": "ad10c28d59838863a31125ff145f9811799b3bfe",
         "revalidation_changed_paths": [
-          "internal/infrastructure/chunker/splitter.go",
-          "internal/infrastructure/chunker/strategy.go",
           "internal/application/service/knowledge_process.go"
         ],
-        "revalidation_evidence_document": "67-retrieval-provider-semantic-batch.md"
+        "revalidation_evidence_document": "106-question-model-and-parser-source-checkpoint.md"
       },
       "changed_review_paths": []
     },
@@ -64494,8 +64512,8 @@
       "patch_id": "325bb5090289f0902ede87adc498f8be9a080ac1",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "decision": "MERGE",
+      "semantic_review": "REVIEWED",
       "paths": [
         "internal/infrastructure/docparser/json_converter.go",
         "internal/infrastructure/docparser/json_converter_test.go"
@@ -64510,13 +64528,54 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Read original deltas, all final converter implementations and final CSV/JSON tests, complete same-file successor logs, native reader and both current knowledge/temporary processing callers. No schema migration. JSON chain #3360 -> #4436 -> #4933; CSV chain #4435 -> #4702 -> #4485. Preserve Office/source fences, XLSX modes and parser chunks; do not copy upstream service file layout or bypass current retry/settlement guards.",
+      "risk": "Source review is distinct from candidate/production deployment. Typed permanent-failure handling and failure-state durability still need adaptation. JSON A/B and historical targeted reparse NOT_RUN; no full rebuild.",
+      "validation": "SOURCE_AND_FINAL_CHAIN_REVIEWED;LOCAL_JSON_BASELINE4_ASSERTION_FAIL_CANDIDATE4X3_RACE_PASS_FULL_PARSER528_ROOT_PASS_3_SKIP;CANDIDATE_CLOUD_ACCEPTANCE_PENDING;BUSINESS_AND_DEPLOYMENT_NOT_RUN",
       "same_path_chain": [
         "internal/infrastructure/docparser/json_converter.go",
         "internal/infrastructure/docparser/json_converter_test.go"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "MERGE",
+        "domain": "parsing",
+        "upstream_prs": [
+          4436
+        ],
+        "reviewed_local_sha": "444e30fd884826a3d1a0ae2b8bc914d382b77b4a",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "reviewed_upstream_paths": [
+          "internal/infrastructure/docparser/builtin_converter.go",
+          "internal/infrastructure/docparser/csv_converter.go",
+          "internal/infrastructure/docparser/csv_converter_test.go",
+          "internal/infrastructure/docparser/csv_limits_test.go",
+          "internal/infrastructure/docparser/json_converter.go",
+          "internal/infrastructure/docparser/json_converter_test.go"
+        ],
+        "local_blobs": {
+          "internal/application/service/knowledge_process.go": "08d15edeb01f8f6073c6c977aba74266e8cac653",
+          "internal/application/service/temporary_document.go": "197230ec35bedd25702da0d087f44f669bff1fe2",
+          "internal/infrastructure/docparser/builtin_converter.go": "0525ddb886434ce8388180037a670d561ac26d82",
+          "internal/infrastructure/docparser/csv_converter.go": "2d184b8e48ba68bd5ded073371468bf2df868098",
+          "internal/infrastructure/docparser/csv_converter_test.go": "025fa284b01ee698706d4578228bcaafc99c8547",
+          "internal/infrastructure/docparser/csv_limits_test.go": null,
+          "internal/infrastructure/docparser/json_converter.go": "a637ab81b8b76a378d03b451064a09ec7487b901",
+          "internal/infrastructure/docparser/json_converter_test.go": "15c36e750d472b3ca9bc6618778dd6c24fb191b0"
+        },
+        "upstream_final_blobs": {
+          "internal/infrastructure/docparser/builtin_converter.go": "5ffa676a0d88c40e8a5df06f7432951eb62d014b",
+          "internal/infrastructure/docparser/csv_converter.go": "6b68cf481dfacc8acd2ba3aadc7666bb16497f9a",
+          "internal/infrastructure/docparser/csv_converter_test.go": "025fa284b01ee698706d4578228bcaafc99c8547",
+          "internal/infrastructure/docparser/csv_limits_test.go": "1f3cff38549e4560edd3f097055f4975dbe0efc4",
+          "internal/infrastructure/docparser/json_converter.go": "1165ab9b462d3f96c0c143a8d8e2e7852c6eb53d",
+          "internal/infrastructure/docparser/json_converter_test.go": "9d5c1575d1e00c9364df3fae590583e2d578f9d8"
+        },
+        "evidence_document": "106-question-model-and-parser-source-checkpoint.md",
+        "difference": "Current frozen converter still decodes interface{} via float64 and HTML-escapes technical text. Reuse final UseNumber and consistent non-HTML-escaping encoding for size/output; #4933 is the later same-file dependency. Candidate #428 exists but is not merged at this pin.",
+        "dependency_review": "Read original deltas, all final converter implementations and final CSV/JSON tests, complete same-file successor logs, native reader and both current knowledge/temporary processing callers. No schema migration. JSON chain #3360 -> #4436 -> #4933; CSV chain #4435 -> #4702 -> #4485. Preserve Office/source fences, XLSX modes and parser chunks; do not copy upstream service file layout or bypass current retry/settlement guards.",
+        "risk": "Source review is distinct from candidate/production deployment. Typed permanent-failure handling and failure-state durability still need adaptation. JSON A/B and historical targeted reparse NOT_RUN; no full rebuild.",
+        "validation": "SOURCE_AND_FINAL_CHAIN_REVIEWED;LOCAL_JSON_BASELINE4_ASSERTION_FAIL_CANDIDATE4X3_RACE_PASS_FULL_PARSER528_ROOT_PASS_3_SKIP;CANDIDATE_CLOUD_ACCEPTANCE_PENDING;BUSINESS_AND_DEPLOYMENT_NOT_RUN"
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "e6dc60be3278a598064a667369eb698d6c819eda",
@@ -64951,8 +65010,8 @@
       "patch_id": "ef10113d9d6c16cbce96f76a24b0a14021c5122c",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "decision": "ALREADY_PRESENT",
+      "semantic_review": "REVIEWED",
       "paths": [
         "internal/infrastructure/docparser/builtin_converter.go",
         "internal/infrastructure/docparser/csv_converter_test.go"
@@ -64969,13 +65028,54 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Read original deltas, all final converter implementations and final CSV/JSON tests, complete same-file successor logs, native reader and both current knowledge/temporary processing callers. No schema migration. JSON chain #3360 -> #4436 -> #4933; CSV chain #4435 -> #4702 -> #4485. Preserve Office/source fences, XLSX modes and parser chunks; do not copy upstream service file layout or bypass current retry/settlement guards.",
+      "risk": "Source review is distinct from candidate/production deployment. Typed permanent-failure handling and failure-state durability still need adaptation. JSON A/B and historical targeted reparse NOT_RUN; no full rebuild.",
+      "validation": "SOURCE_AND_FINAL_CHAIN_REVIEWED;LOCAL_JSON_BASELINE4_ASSERTION_FAIL_CANDIDATE4X3_RACE_PASS_FULL_PARSER528_ROOT_PASS_3_SKIP;CANDIDATE_CLOUD_ACCEPTANCE_PENDING;BUSINESS_AND_DEPLOYMENT_NOT_RUN",
       "same_path_chain": [
         "internal/infrastructure/docparser/builtin_converter.go",
         "internal/infrastructure/docparser/csv_converter_test.go"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "ALREADY_PRESENT",
+        "domain": "parsing",
+        "upstream_prs": [
+          4435
+        ],
+        "reviewed_local_sha": "444e30fd884826a3d1a0ae2b8bc914d382b77b4a",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "reviewed_upstream_paths": [
+          "internal/infrastructure/docparser/builtin_converter.go",
+          "internal/infrastructure/docparser/csv_converter.go",
+          "internal/infrastructure/docparser/csv_converter_test.go",
+          "internal/infrastructure/docparser/csv_limits_test.go",
+          "internal/infrastructure/docparser/json_converter.go",
+          "internal/infrastructure/docparser/json_converter_test.go"
+        ],
+        "local_blobs": {
+          "internal/application/service/knowledge_process.go": "08d15edeb01f8f6073c6c977aba74266e8cac653",
+          "internal/application/service/temporary_document.go": "197230ec35bedd25702da0d087f44f669bff1fe2",
+          "internal/infrastructure/docparser/builtin_converter.go": "0525ddb886434ce8388180037a670d561ac26d82",
+          "internal/infrastructure/docparser/csv_converter.go": "2d184b8e48ba68bd5ded073371468bf2df868098",
+          "internal/infrastructure/docparser/csv_converter_test.go": "025fa284b01ee698706d4578228bcaafc99c8547",
+          "internal/infrastructure/docparser/csv_limits_test.go": null,
+          "internal/infrastructure/docparser/json_converter.go": "a637ab81b8b76a378d03b451064a09ec7487b901",
+          "internal/infrastructure/docparser/json_converter_test.go": "15c36e750d472b3ca9bc6618778dd6c24fb191b0"
+        },
+        "upstream_final_blobs": {
+          "internal/infrastructure/docparser/builtin_converter.go": "5ffa676a0d88c40e8a5df06f7432951eb62d014b",
+          "internal/infrastructure/docparser/csv_converter.go": "6b68cf481dfacc8acd2ba3aadc7666bb16497f9a",
+          "internal/infrastructure/docparser/csv_converter_test.go": "025fa284b01ee698706d4578228bcaafc99c8547",
+          "internal/infrastructure/docparser/csv_limits_test.go": "1f3cff38549e4560edd3f097055f4975dbe0efc4",
+          "internal/infrastructure/docparser/json_converter.go": "1165ab9b462d3f96c0c143a8d8e2e7852c6eb53d",
+          "internal/infrastructure/docparser/json_converter_test.go": "9d5c1575d1e00c9364df3fae590583e2d578f9d8"
+        },
+        "evidence_document": "106-question-model-and-parser-source-checkpoint.md",
+        "difference": "Current CSV converter retains ragged rows by maximum width, pads short rows, strips UTF-8 BOM, escapes pipes/backslashes and preserves quoted line breaks as cell breaks. Native CSV fixtures match final semantics. No reason to replace XLSX row-aware parsing.",
+        "dependency_review": "Read original deltas, all final converter implementations and final CSV/JSON tests, complete same-file successor logs, native reader and both current knowledge/temporary processing callers. No schema migration. JSON chain #3360 -> #4436 -> #4933; CSV chain #4435 -> #4702 -> #4485. Preserve Office/source fences, XLSX modes and parser chunks; do not copy upstream service file layout or bypass current retry/settlement guards.",
+        "risk": "Source review is distinct from candidate/production deployment. Typed permanent-failure handling and failure-state durability still need adaptation. JSON A/B and historical targeted reparse NOT_RUN; no full rebuild.",
+        "validation": "SOURCE_AND_FINAL_CHAIN_REVIEWED;LOCAL_JSON_BASELINE4_ASSERTION_FAIL_CANDIDATE4X3_RACE_PASS_FULL_PARSER528_ROOT_PASS_3_SKIP;CANDIDATE_CLOUD_ACCEPTANCE_PENDING;BUSINESS_AND_DEPLOYMENT_NOT_RUN"
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "42f91f7aa7158e3a9debf6a6f5c292ddb21461ae",
@@ -73147,7 +73247,7 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Read all two upstream changed paths, final v0.9.1 source and OCR classifier fixture; git successor history for both paths is empty. Read local postprocess enqueue, constructor/DI, model selection, skip/append/manual-tag tests, source usage context, KB task-write grant, ChunkService text/page methods, typed repository selection, authorized page/individual projections and exact published read context. No database migration. Required implementation is a narrowly source-authorized classifier input path with current revision/state/final grant retention and ephemeral ordering, rather than weakening text APIs or mutating stored source offsets. Accepted #417 revalidation: read actual model/classifier task, source-aware ChunkService, background usage identity, configuration service, Swagger fields, five locales and actual editor adapter/controller/loader. Optional confidence pointers preserve old update omissions and explicit zero/false; validation is before provider lookup. No prompt, physical-call fingerprint, task dispatch, vector update, Office/source grant or independent question-model field changes. Native unchanged tests reproduce five actual failures/two positive controls; candidate31groupsx3race=93PASS0skip, frontend13PASS and complete applicable CI passed. New policy does not implement OCR authorization or historical batch tagging. Existing question/embedding/partial-init contracts and Wiki-only explicit-zero/overlap defaults remain unchanged; source revalidation adds zero new counts.",
+      "dependency_review": "Read all two upstream changed paths, final v0.9.1 source and OCR classifier fixture; git successor history for both paths is empty. Read local postprocess enqueue, constructor/DI, model selection, skip/append/manual-tag tests, source usage context, KB task-write grant, ChunkService text/page methods, typed repository selection, authorized page/individual projections and exact published read context. No database migration. Required implementation is a narrowly source-authorized classifier input path with current revision/state/final grant retention and ephemeral ordering, rather than weakening text APIs or mutating stored source offsets. Accepted #417 revalidation: read actual model/classifier task, source-aware ChunkService, background usage identity, configuration service, Swagger fields, five locales and actual editor adapter/controller/loader. Optional confidence pointers preserve old update omissions and explicit zero/false; validation is before provider lookup. No prompt, physical-call fingerprint, task dispatch, vector update, Office/source grant or independent question-model field changes. Native unchanged tests reproduce five actual failures/two positive controls; candidate31groupsx3race=93PASS0skip, frontend13PASS and complete applicable CI passed. New policy does not implement OCR authorization or historical batch tagging. Existing question/embedding/partial-init contracts and Wiki-only explicit-zero/overlap defaults remain unchanged; source revalidation adds zero new counts. Accepted #426 revalidation: inspected the complete question-model delta and existing reviewed caller contracts. Only question resolution in the three existing generation paths, optional presence-aware settings/UI/schema, model references and omitted-storage preservation change. Existing parser-row maps, full-input token budgets, source/Office fences, explicit-zero defaults, auto-tag OCR gap, model ownership/secret merges and evaluation receipt/cancellation mechanisms remain. Native20groupsx3race, required PostgreSQL/SQLite and full applicable CI24SUCCESS/3SKIP are retained. No new review count; no business quality/cost/deployment claim.",
       "risk": "OCR/caption input remains incomplete. Raw tenant/knowledge filters do not replace source permissions. A mixed-type page request currently fails closed under document ACL, so simply changing the existing request would regress ordinary tagging. Preserve manual tags, initial skip-if-tagged no-call behavior, source/model usage audit and existing task limits; no bulk reparse, reindex or unbudgeted historical classification.",
       "validation": "SOURCE_AND_FINAL_TEST_REVIEW_ONLY;LOCAL_RUNTIME_NOT_RUN;CANDIDATE_NOT_IMPLEMENTED;CLOUD_NOT_RUN;BUSINESS_NOT_RUN;DEPLOYMENT_NOT_RUN",
       "same_path_chain": [
@@ -73156,7 +73256,7 @@
       ],
       "semantic_evidence": {
         "decision": "ADAPT",
-        "reviewed_local_sha": "57054ead0c5119940e4ff517cfc7c23c00376f8e",
+        "reviewed_local_sha": "444e30fd884826a3d1a0ae2b8bc914d382b77b4a",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "local_blobs": {
           "internal/application/service/knowledge_auto_tag.go": "8e6abce58a2ac23a56c07162e9d46b674461d5f2",
@@ -73170,16 +73270,16 @@
           "internal/types/interfaces/chunk.go": "6db7bf00093d68a4ec0c413f6e8856fefd987178",
           "internal/types/task.go": "8a254631754daf12051e83a23235364398478b0e",
           "internal/container/container.go": "1335d5d1b3cf9fe5eed39c9944eea7b631de8ba8",
-          "internal/types/knowledgebase.go": "fdc7465ed74ee399352c6e30f4832e43d624a4b2",
-          "internal/application/service/knowledgebase.go": "9cac5dd030182b4dc704d3ef83b5b1de2c4e0c70",
+          "internal/types/knowledgebase.go": "0b14c8b9dbd114e247359dd89287cecc7bc33a0f",
+          "internal/application/service/knowledgebase.go": "1f49c849d3f9681869df146707d60532371638f8",
           "internal/application/service/knowledge_auto_tag_confidence_outcome_test.go": "2bee561c36abf63b1291b81bcebe7dc796d8ae56",
           "internal/application/service/knowledgebase_auto_tag_confidence_test.go": "33b0b436ad081378b8fd3b7d65991f692a44966d",
           "internal/types/auto_tag_confidence_json_test.go": "1a88fb920708f2603bb639ca6d3aec78f72f695a",
           "frontend/src/utils/autoTagConfig.ts": "d0524d32e7af7459056e56e8e1d8301774f2d847",
           "frontend/src/utils/autoTagConfig.test.ts": "469cfb6d06ee8c903e3c8a2c823a072b20b3c949",
-          "frontend/src/views/knowledge/settings/KBAdvancedSettings.vue": "f6d60ca90b29841b55c0de447f295ee542ea9789",
-          "frontend/src/views/knowledge/settings/KBAdvancedSettings.test.ts": "a4e8d3a7f436679fea4d1113027c9fb006beed93",
-          "frontend/src/views/knowledge/knowledgeSettingsLoad.test.mjs": "fc0e6a005a6a14a14be822cf318f468570de0aa4",
+          "frontend/src/views/knowledge/settings/KBAdvancedSettings.vue": "06e5df0b06532024666c33c2ef255cbefec4d459",
+          "frontend/src/views/knowledge/settings/KBAdvancedSettings.test.ts": "06d7de9dd4cd3160cb38bc358aa56120f6622177",
+          "frontend/src/views/knowledge/knowledgeSettingsLoad.test.mjs": "ce1403b26bd5c25d7e8b825fe2a98940ac6eb1f2",
           ".github/workflows/upstream-v091-auto-tag-confidence.yml": "68ffdd35065854abd97a6012a58f4b85c20595d2"
         },
         "upstream_final_blobs": {
@@ -73192,17 +73292,23 @@
         ],
         "evidence_document": "76-auto-tag-ocr-source-review.md",
         "difference": "Local auto-tag builder accepts OCR/caption text but its chunk-service/repository selection is text-only. Final upstream #4689 selects three types through the repository and inherits parent positions; that direct repository injection would bypass local document ACL and exact published-document service boundaries. Local typed ACL page and individual safe projection explicitly reject non-text. No runtime fix or wider grant is introduced by this source review.",
-        "dependency_review": "Read all two upstream changed paths, final v0.9.1 source and OCR classifier fixture; git successor history for both paths is empty. Read local postprocess enqueue, constructor/DI, model selection, skip/append/manual-tag tests, source usage context, KB task-write grant, ChunkService text/page methods, typed repository selection, authorized page/individual projections and exact published read context. No database migration. Required implementation is a narrowly source-authorized classifier input path with current revision/state/final grant retention and ephemeral ordering, rather than weakening text APIs or mutating stored source offsets. Accepted #417 revalidation: read actual model/classifier task, source-aware ChunkService, background usage identity, configuration service, Swagger fields, five locales and actual editor adapter/controller/loader. Optional confidence pointers preserve old update omissions and explicit zero/false; validation is before provider lookup. No prompt, physical-call fingerprint, task dispatch, vector update, Office/source grant or independent question-model field changes. Native unchanged tests reproduce five actual failures/two positive controls; candidate31groupsx3race=93PASS0skip, frontend13PASS and complete applicable CI passed. New policy does not implement OCR authorization or historical batch tagging. Existing question/embedding/partial-init contracts and Wiki-only explicit-zero/overlap defaults remain unchanged; source revalidation adds zero new counts.",
+        "dependency_review": "Read all two upstream changed paths, final v0.9.1 source and OCR classifier fixture; git successor history for both paths is empty. Read local postprocess enqueue, constructor/DI, model selection, skip/append/manual-tag tests, source usage context, KB task-write grant, ChunkService text/page methods, typed repository selection, authorized page/individual projections and exact published read context. No database migration. Required implementation is a narrowly source-authorized classifier input path with current revision/state/final grant retention and ephemeral ordering, rather than weakening text APIs or mutating stored source offsets. Accepted #417 revalidation: read actual model/classifier task, source-aware ChunkService, background usage identity, configuration service, Swagger fields, five locales and actual editor adapter/controller/loader. Optional confidence pointers preserve old update omissions and explicit zero/false; validation is before provider lookup. No prompt, physical-call fingerprint, task dispatch, vector update, Office/source grant or independent question-model field changes. Native unchanged tests reproduce five actual failures/two positive controls; candidate31groupsx3race=93PASS0skip, frontend13PASS and complete applicable CI passed. New policy does not implement OCR authorization or historical batch tagging. Existing question/embedding/partial-init contracts and Wiki-only explicit-zero/overlap defaults remain unchanged; source revalidation adds zero new counts. Accepted #426 revalidation: inspected the complete question-model delta and existing reviewed caller contracts. Only question resolution in the three existing generation paths, optional presence-aware settings/UI/schema, model references and omitted-storage preservation change. Existing parser-row maps, full-input token budgets, source/Office fences, explicit-zero defaults, auto-tag OCR gap, model ownership/secret merges and evaluation receipt/cancellation mechanisms remain. Native20groupsx3race, required PostgreSQL/SQLite and full applicable CI24SUCCESS/3SKIP are retained. No new review count; no business quality/cost/deployment claim.",
         "risk": "OCR/caption input remains incomplete. Raw tenant/knowledge filters do not replace source permissions. A mixed-type page request currently fails closed under document ACL, so simply changing the existing request would regress ordinary tagging. Preserve manual tags, initial skip-if-tagged no-call behavior, source/model usage audit and existing task limits; no bulk reparse, reindex or unbudgeted historical classification.",
         "validation": "SOURCE_AND_FINAL_TEST_REVIEW_ONLY;LOCAL_RUNTIME_NOT_RUN;CANDIDATE_NOT_IMPLEMENTED;CLOUD_NOT_RUN;BUSINESS_NOT_RUN;DEPLOYMENT_NOT_RUN",
         "validation_evidence": [
           "evidence/pr-417-acceptance.json",
-          "evidence/auto-tag-confidence-native-before-after.json"
+          "evidence/auto-tag-confidence-native-before-after.json",
+          "evidence/pr-426-acceptance.json",
+          "evidence/independent-question-model-native.json"
         ],
         "revalidation_changed_paths": [
-          "internal/application/service/knowledge_auto_tag.go"
+          "internal/types/knowledgebase.go",
+          "internal/application/service/knowledgebase.go",
+          "frontend/src/views/knowledge/settings/KBAdvancedSettings.vue",
+          "frontend/src/views/knowledge/settings/KBAdvancedSettings.test.ts",
+          "frontend/src/views/knowledge/knowledgeSettingsLoad.test.mjs"
         ],
-        "revalidation_evidence_document": "96-auto-tag-and-image-accepted-checkpoint.md"
+        "revalidation_evidence_document": "106-question-model-and-parser-source-checkpoint.md"
       },
       "changed_review_paths": []
     },
@@ -73425,8 +73531,8 @@
       "patch_id": "3e6d351c1e85fc86ebcdc57bca28b583f9abb0ef",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "decision": "ALREADY_PRESENT",
+      "semantic_review": "REVIEWED",
       "paths": [
         "internal/infrastructure/docparser/builtin_converter.go",
         "internal/infrastructure/docparser/csv_converter_test.go"
@@ -73443,13 +73549,54 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Read original deltas, all final converter implementations and final CSV/JSON tests, complete same-file successor logs, native reader and both current knowledge/temporary processing callers. No schema migration. JSON chain #3360 -> #4436 -> #4933; CSV chain #4435 -> #4702 -> #4485. Preserve Office/source fences, XLSX modes and parser chunks; do not copy upstream service file layout or bypass current retry/settlement guards.",
+      "risk": "Source review is distinct from candidate/production deployment. Typed permanent-failure handling and failure-state durability still need adaptation. JSON A/B and historical targeted reparse NOT_RUN; no full rebuild.",
+      "validation": "SOURCE_AND_FINAL_CHAIN_REVIEWED;LOCAL_JSON_BASELINE4_ASSERTION_FAIL_CANDIDATE4X3_RACE_PASS_FULL_PARSER528_ROOT_PASS_3_SKIP;CANDIDATE_CLOUD_ACCEPTANCE_PENDING;BUSINESS_AND_DEPLOYMENT_NOT_RUN",
       "same_path_chain": [
         "internal/infrastructure/docparser/builtin_converter.go",
         "internal/infrastructure/docparser/csv_converter_test.go"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "ALREADY_PRESENT",
+        "domain": "parsing",
+        "upstream_prs": [
+          4702
+        ],
+        "reviewed_local_sha": "444e30fd884826a3d1a0ae2b8bc914d382b77b4a",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "reviewed_upstream_paths": [
+          "internal/infrastructure/docparser/builtin_converter.go",
+          "internal/infrastructure/docparser/csv_converter.go",
+          "internal/infrastructure/docparser/csv_converter_test.go",
+          "internal/infrastructure/docparser/csv_limits_test.go",
+          "internal/infrastructure/docparser/json_converter.go",
+          "internal/infrastructure/docparser/json_converter_test.go"
+        ],
+        "local_blobs": {
+          "internal/application/service/knowledge_process.go": "08d15edeb01f8f6073c6c977aba74266e8cac653",
+          "internal/application/service/temporary_document.go": "197230ec35bedd25702da0d087f44f669bff1fe2",
+          "internal/infrastructure/docparser/builtin_converter.go": "0525ddb886434ce8388180037a670d561ac26d82",
+          "internal/infrastructure/docparser/csv_converter.go": "2d184b8e48ba68bd5ded073371468bf2df868098",
+          "internal/infrastructure/docparser/csv_converter_test.go": "025fa284b01ee698706d4578228bcaafc99c8547",
+          "internal/infrastructure/docparser/csv_limits_test.go": null,
+          "internal/infrastructure/docparser/json_converter.go": "a637ab81b8b76a378d03b451064a09ec7487b901",
+          "internal/infrastructure/docparser/json_converter_test.go": "15c36e750d472b3ca9bc6618778dd6c24fb191b0"
+        },
+        "upstream_final_blobs": {
+          "internal/infrastructure/docparser/builtin_converter.go": "5ffa676a0d88c40e8a5df06f7432951eb62d014b",
+          "internal/infrastructure/docparser/csv_converter.go": "6b68cf481dfacc8acd2ba3aadc7666bb16497f9a",
+          "internal/infrastructure/docparser/csv_converter_test.go": "025fa284b01ee698706d4578228bcaafc99c8547",
+          "internal/infrastructure/docparser/csv_limits_test.go": "1f3cff38549e4560edd3f097055f4975dbe0efc4",
+          "internal/infrastructure/docparser/json_converter.go": "1165ab9b462d3f96c0c143a8d8e2e7852c6eb53d",
+          "internal/infrastructure/docparser/json_converter_test.go": "9d5c1575d1e00c9364df3fae590583e2d578f9d8"
+        },
+        "evidence_document": "106-question-model-and-parser-source-checkpoint.md",
+        "difference": "Current converter preflights exact escaped content, row framing and widening/padding before allocating the table. Divide-before-multiply guards prevent overflow. The local 64MiB constant intentionally avoids coupling to unrelated ZIP parser changes.",
+        "dependency_review": "Read original deltas, all final converter implementations and final CSV/JSON tests, complete same-file successor logs, native reader and both current knowledge/temporary processing callers. No schema migration. JSON chain #3360 -> #4436 -> #4933; CSV chain #4435 -> #4702 -> #4485. Preserve Office/source fences, XLSX modes and parser chunks; do not copy upstream service file layout or bypass current retry/settlement guards.",
+        "risk": "Source review is distinct from candidate/production deployment. Typed permanent-failure handling and failure-state durability still need adaptation. JSON A/B and historical targeted reparse NOT_RUN; no full rebuild.",
+        "validation": "SOURCE_AND_FINAL_CHAIN_REVIEWED;LOCAL_JSON_BASELINE4_ASSERTION_FAIL_CANDIDATE4X3_RACE_PASS_FULL_PARSER528_ROOT_PASS_3_SKIP;CANDIDATE_CLOUD_ACCEPTANCE_PENDING;BUSINESS_AND_DEPLOYMENT_NOT_RUN"
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "ee49d73560f9ed8cf54720536b8c3bee0e739a63",
@@ -74974,8 +75121,8 @@
       "patch_id": "9c58c30a176e667c9096a2572e5530665fb5d194",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "decision": "PARTIAL",
+      "semantic_review": "REVIEWED",
       "paths": [
         "internal/application/service/knowledge_process.go",
         "internal/application/service/knowledge_process_span_retry_test.go",
@@ -75005,9 +75152,9 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Read original deltas, all final converter implementations and final CSV/JSON tests, complete same-file successor logs, native reader and both current knowledge/temporary processing callers. No schema migration. JSON chain #3360 -> #4436 -> #4933; CSV chain #4435 -> #4702 -> #4485. Preserve Office/source fences, XLSX modes and parser chunks; do not copy upstream service file layout or bypass current retry/settlement guards.",
+      "risk": "Source review is distinct from candidate/production deployment. Typed permanent-failure handling and failure-state durability still need adaptation. JSON A/B and historical targeted reparse NOT_RUN; no full rebuild.",
+      "validation": "SOURCE_AND_FINAL_CHAIN_REVIEWED;LOCAL_JSON_BASELINE4_ASSERTION_FAIL_CANDIDATE4X3_RACE_PASS_FULL_PARSER528_ROOT_PASS_3_SKIP;CANDIDATE_CLOUD_ACCEPTANCE_PENDING;BUSINESS_AND_DEPLOYMENT_NOT_RUN",
       "same_path_chain": [
         "internal/application/service/knowledge_process.go",
         "internal/application/service/knowledge_process_span_retry_test.go",
@@ -75015,7 +75162,62 @@
         "internal/infrastructure/docparser/builtin_converter.go",
         "internal/infrastructure/docparser/csv_converter_test.go",
         "website-docs/03-features/03-document-parsing.md"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "PARTIAL",
+        "domain": "parsing",
+        "upstream_prs": [
+          4485
+        ],
+        "reviewed_local_sha": "444e30fd884826a3d1a0ae2b8bc914d382b77b4a",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "reviewed_upstream_paths": [
+          "internal/application/service/knowledge_process.go",
+          "internal/application/service/knowledge_process_span_retry_test.go",
+          "internal/application/service/temporary_document_csv_limits_test.go",
+          "internal/application/service/temporary_document_parse.go",
+          "internal/infrastructure/docparser/builtin_converter.go",
+          "internal/infrastructure/docparser/csv_converter.go",
+          "internal/infrastructure/docparser/csv_converter_test.go",
+          "internal/infrastructure/docparser/csv_limits_test.go",
+          "internal/infrastructure/docparser/json_converter.go",
+          "internal/infrastructure/docparser/json_converter_test.go",
+          "website-docs/03-features/03-document-parsing.md"
+        ],
+        "local_blobs": {
+          "internal/application/service/knowledge_process.go": "08d15edeb01f8f6073c6c977aba74266e8cac653",
+          "internal/application/service/knowledge_process_span_retry_test.go": null,
+          "internal/application/service/temporary_document.go": "197230ec35bedd25702da0d087f44f669bff1fe2",
+          "internal/application/service/temporary_document_csv_limits_test.go": null,
+          "internal/application/service/temporary_document_parse.go": null,
+          "internal/infrastructure/docparser/builtin_converter.go": "0525ddb886434ce8388180037a670d561ac26d82",
+          "internal/infrastructure/docparser/csv_converter.go": "2d184b8e48ba68bd5ded073371468bf2df868098",
+          "internal/infrastructure/docparser/csv_converter_test.go": "025fa284b01ee698706d4578228bcaafc99c8547",
+          "internal/infrastructure/docparser/csv_limits_test.go": null,
+          "internal/infrastructure/docparser/json_converter.go": "a637ab81b8b76a378d03b451064a09ec7487b901",
+          "internal/infrastructure/docparser/json_converter_test.go": "15c36e750d472b3ca9bc6618778dd6c24fb191b0",
+          "website-docs/03-features/03-document-parsing.md": "299e464959f61a6c8081c00009517d4ac34dd67e"
+        },
+        "upstream_final_blobs": {
+          "internal/application/service/knowledge_process.go": "c57b082d5266043247a5db9afe6cfa01600d7f0a",
+          "internal/application/service/knowledge_process_span_retry_test.go": "9cfc6813e6ac8f1a165a9d19056f5e7fa3c74619",
+          "internal/application/service/temporary_document_csv_limits_test.go": "1295e7f9bf96082c3d656a12f93d479d19d321be",
+          "internal/application/service/temporary_document_parse.go": "a6a88c540ee7d6674f44dd73257f2757c090966c",
+          "internal/infrastructure/docparser/builtin_converter.go": "5ffa676a0d88c40e8a5df06f7432951eb62d014b",
+          "internal/infrastructure/docparser/csv_converter.go": "6b68cf481dfacc8acd2ba3aadc7666bb16497f9a",
+          "internal/infrastructure/docparser/csv_converter_test.go": "025fa284b01ee698706d4578228bcaafc99c8547",
+          "internal/infrastructure/docparser/csv_limits_test.go": "1f3cff38549e4560edd3f097055f4975dbe0efc4",
+          "internal/infrastructure/docparser/json_converter.go": "1165ab9b462d3f96c0c143a8d8e2e7852c6eb53d",
+          "internal/infrastructure/docparser/json_converter_test.go": "9d5c1575d1e00c9364df3fae590583e2d578f9d8",
+          "website-docs/03-features/03-document-parsing.md": "364c61840e7e128890ff46b2e89726e6cb8c6fdb"
+        },
+        "evidence_document": "106-question-model-and-parser-source-checkpoint.md",
+        "difference": "Current CSV helper already performs two-pass bounded streaming with context checks and typed ErrCSVMarkdownTooLarge. Full final retry/failure chain is incomplete: knowledge convert sends the error through generic retry handling, and temporary_document.go retries before terminal classification and ignores MarkFailed errors. Upstream moved this path to temporary_document_parse.go; adapt behavior, not the file layout. Final cancellation/temporary failure tests are not all present.",
+        "dependency_review": "Read original deltas, all final converter implementations and final CSV/JSON tests, complete same-file successor logs, native reader and both current knowledge/temporary processing callers. No schema migration. JSON chain #3360 -> #4436 -> #4933; CSV chain #4435 -> #4702 -> #4485. Preserve Office/source fences, XLSX modes and parser chunks; do not copy upstream service file layout or bypass current retry/settlement guards.",
+        "risk": "Source review is distinct from candidate/production deployment. Typed permanent-failure handling and failure-state durability still need adaptation. JSON A/B and historical targeted reparse NOT_RUN; no full rebuild.",
+        "validation": "SOURCE_AND_FINAL_CHAIN_REVIEWED;LOCAL_JSON_BASELINE4_ASSERTION_FAIL_CANDIDATE4X3_RACE_PASS_FULL_PARSER528_ROOT_PASS_3_SKIP;CANDIDATE_CLOUD_ACCEPTANCE_PENDING;BUSINESS_AND_DEPLOYMENT_NOT_RUN"
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "60ef4d77c4b09144691005f6e637271072188c3e",
@@ -78226,7 +78428,7 @@
       "configuration": [
         "internal/application/service/knowledge_process_config_test.go"
       ],
-      "dependency_review": "Read full #4276 patch/tests, final defaulting functions and later #5181 diff, actual buildSplitterConfigFromChunking/ResolveProcessConfig, preview normalization, parent-child derivation and frontend Wiki-only preset plus upload serialization. Explicit-zero helper is unchanged through v0.9.1. Token hard-budget work is separate. Parent-child child overlap remains independently derived; Wiki-only preset disables parent-child. Re-read full 3d14cd4d..139f04e5 chunker, upload and configuration-test diff: only final Markdown fence scanning and shared explicit-zero defaults/upload nullish fallback. Parent-source mapping and protected-span sorting are unchanged. #378/#379 full CI and combined-current-main regressions passed. Revalidated shared changed paths at b8067ee6649c78c49021d9e464cfbb0f513656b5: frontend/src/views/knowledge/KnowledgeBaseEditorModal.vue. Read actual 139f04e5..b8067ee6 diff: strict_cells is opt-in, while empty/row_identity retains previous behavior. Guarded writes still wrap source proof, row-lock/CAS, snapshot retirement and recovery; body=false is only metadata/link updates. Strict reduction exits before postprocess or settlement, retains operations/results and uses existing physical-call receipt. Exact table edit grant narrows the old shrink bypass. Existing backlink set-difference, conflict retry, claim framework and degenerate rewrite logic are not replaced. UI adds only the policy/review controls and keeps prior upload/directory/history behavior; damaged new labels are a known follow-up UI fix, not a business PASS. Revalidated actual b8067ee6..d26a52a2 changed hunks: explicit TokenLimit now enforces complete title+heading+synthetic context through SplitText/strategy/parent-child before mapping child source offsets; zero-limit keeps prior defaults and protection ordering. Coalescing refuses synthetic prefixes in source spans; new row pieces retain identity/field context, escaped-pipe offsets and source coverage. Preserved parser rows are validated unchanged before model resolution or old-index deletion. processChunks reuses cancellation/source-replacement/persist-error terminal guards instead of acknowledging unrecorded failure. Preview keeps old detected-language size_tokens_approx and adds optional configured full-input diagnostics before preview truncation. Wiki UI only repairs labels/localization and requires existing review UUID with a double-click busy guard; endpoint/proof semantics and directory totals stay intact. Native source/row tests and exact-head #387/#389 CI pass; this is not model tokenizer verification, live business fidelity or deployment acceptance. Accepted #417 revalidation: read actual model/classifier task, source-aware ChunkService, background usage identity, configuration service, Swagger fields, five locales and actual editor adapter/controller/loader. Optional confidence pointers preserve old update omissions and explicit zero/false; validation is before provider lookup. No prompt, physical-call fingerprint, task dispatch, vector update, Office/source grant or independent question-model field changes. Native unchanged tests reproduce five actual failures/two positive controls; candidate31groupsx3race=93PASS0skip, frontend13PASS and complete applicable CI passed. New policy does not implement OCR authorization or historical batch tagging. Existing question/embedding/partial-init contracts and Wiki-only explicit-zero/overlap defaults remain unchanged; source revalidation adds zero new counts.",
+      "dependency_review": "Read full #4276 patch/tests, final defaulting functions and later #5181 diff, actual buildSplitterConfigFromChunking/ResolveProcessConfig, preview normalization, parent-child derivation and frontend Wiki-only preset plus upload serialization. Explicit-zero helper is unchanged through v0.9.1. Token hard-budget work is separate. Parent-child child overlap remains independently derived; Wiki-only preset disables parent-child. Re-read full 3d14cd4d..139f04e5 chunker, upload and configuration-test diff: only final Markdown fence scanning and shared explicit-zero defaults/upload nullish fallback. Parent-source mapping and protected-span sorting are unchanged. #378/#379 full CI and combined-current-main regressions passed. Revalidated shared changed paths at b8067ee6649c78c49021d9e464cfbb0f513656b5: frontend/src/views/knowledge/KnowledgeBaseEditorModal.vue. Read actual 139f04e5..b8067ee6 diff: strict_cells is opt-in, while empty/row_identity retains previous behavior. Guarded writes still wrap source proof, row-lock/CAS, snapshot retirement and recovery; body=false is only metadata/link updates. Strict reduction exits before postprocess or settlement, retains operations/results and uses existing physical-call receipt. Exact table edit grant narrows the old shrink bypass. Existing backlink set-difference, conflict retry, claim framework and degenerate rewrite logic are not replaced. UI adds only the policy/review controls and keeps prior upload/directory/history behavior; damaged new labels are a known follow-up UI fix, not a business PASS. Revalidated actual b8067ee6..d26a52a2 changed hunks: explicit TokenLimit now enforces complete title+heading+synthetic context through SplitText/strategy/parent-child before mapping child source offsets; zero-limit keeps prior defaults and protection ordering. Coalescing refuses synthetic prefixes in source spans; new row pieces retain identity/field context, escaped-pipe offsets and source coverage. Preserved parser rows are validated unchanged before model resolution or old-index deletion. processChunks reuses cancellation/source-replacement/persist-error terminal guards instead of acknowledging unrecorded failure. Preview keeps old detected-language size_tokens_approx and adds optional configured full-input diagnostics before preview truncation. Wiki UI only repairs labels/localization and requires existing review UUID with a double-click busy guard; endpoint/proof semantics and directory totals stay intact. Native source/row tests and exact-head #387/#389 CI pass; this is not model tokenizer verification, live business fidelity or deployment acceptance. Accepted #417 revalidation: read actual model/classifier task, source-aware ChunkService, background usage identity, configuration service, Swagger fields, five locales and actual editor adapter/controller/loader. Optional confidence pointers preserve old update omissions and explicit zero/false; validation is before provider lookup. No prompt, physical-call fingerprint, task dispatch, vector update, Office/source grant or independent question-model field changes. Native unchanged tests reproduce five actual failures/two positive controls; candidate31groupsx3race=93PASS0skip, frontend13PASS and complete applicable CI passed. New policy does not implement OCR authorization or historical batch tagging. Existing question/embedding/partial-init contracts and Wiki-only explicit-zero/overlap defaults remain unchanged; source revalidation adds zero new counts. Accepted #426 revalidation: inspected the complete question-model delta and existing reviewed caller contracts. Only question resolution in the three existing generation paths, optional presence-aware settings/UI/schema, model references and omitted-storage preservation change. Existing parser-row maps, full-input token budgets, source/Office fences, explicit-zero defaults, auto-tag OCR gap, model ownership/secret merges and evaluation receipt/cancellation mechanisms remain. Native20groupsx3race, required PostgreSQL/SQLite and full applicable CI24SUCCESS/3SKIP are retained. No new review count; no business quality/cost/deployment claim.",
       "risk": "Future parses with saved size>0/overlap=0 change behavior; empty config retains defaults and existing indexes are untouched. Final Linux ingest/race and all 21 head checks passed. No full rebuild. Business, deployment and production acceptance not run.",
       "validation": "MERGED_FINAL_HEAD_21_SUCCESS;ACTUAL_MAIN_COMBINED_CHUNKER_SOURCELOC_PASS;UPLOAD_7_TYPECHECK_PASS;BUSINESS_NOT_RUN;DEPLOYMENT_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
@@ -78240,7 +78442,7 @@
         "upstream_prs": [
           4276
         ],
-        "reviewed_local_sha": "57054ead0c5119940e4ff517cfc7c23c00376f8e",
+        "reviewed_local_sha": "444e30fd884826a3d1a0ae2b8bc914d382b77b4a",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "local_blobs": {
           "internal/application/service/knowledge_process_config_test.go": "f1aec7d0871e9c0462fed2fbd21b8e2e0b96ce22",
@@ -78248,7 +78450,7 @@
           "internal/infrastructure/chunker/strategy.go": "24c62808dd5a42b3a3409dc683435f48add2a31d",
           "internal/infrastructure/chunker/strategy_test.go": "4c565ec00390ec9feac4e010348cdfa5c1c86275",
           "frontend/src/views/knowledge/components/UploadConfirmDialog.vue": "053d8254e34a9e6a0bd7884ce97215d3c347b39b",
-          "frontend/src/views/knowledge/KnowledgeBaseEditorModal.vue": "e938e1e054d5a00a39803155e288471266ea4afa"
+          "frontend/src/views/knowledge/KnowledgeBaseEditorModal.vue": "f40570f43985d3be4b039caf710506bc2e131f06"
         },
         "upstream_final_blobs": {
           "internal/application/service/knowledge_process_config_test.go": "731f882fcd3cfb9d1a2a14334b9e87237220b31c",
@@ -78264,7 +78466,7 @@
         ],
         "evidence_document": "56-post-merge-source-reconciliation.md",
         "difference": "Final shared explicit-zero defaulting and native Wiki-only preset are present in #379; the local upload fallback additionally preserves saved zero. Empty configs retain defaults; parent-child child overlap is still independent. No index rebuild.",
-        "dependency_review": "Read full #4276 patch/tests, final defaulting functions and later #5181 diff, actual buildSplitterConfigFromChunking/ResolveProcessConfig, preview normalization, parent-child derivation and frontend Wiki-only preset plus upload serialization. Explicit-zero helper is unchanged through v0.9.1. Token hard-budget work is separate. Parent-child child overlap remains independently derived; Wiki-only preset disables parent-child. Re-read full 3d14cd4d..139f04e5 chunker, upload and configuration-test diff: only final Markdown fence scanning and shared explicit-zero defaults/upload nullish fallback. Parent-source mapping and protected-span sorting are unchanged. #378/#379 full CI and combined-current-main regressions passed. Revalidated shared changed paths at b8067ee6649c78c49021d9e464cfbb0f513656b5: frontend/src/views/knowledge/KnowledgeBaseEditorModal.vue. Read actual 139f04e5..b8067ee6 diff: strict_cells is opt-in, while empty/row_identity retains previous behavior. Guarded writes still wrap source proof, row-lock/CAS, snapshot retirement and recovery; body=false is only metadata/link updates. Strict reduction exits before postprocess or settlement, retains operations/results and uses existing physical-call receipt. Exact table edit grant narrows the old shrink bypass. Existing backlink set-difference, conflict retry, claim framework and degenerate rewrite logic are not replaced. UI adds only the policy/review controls and keeps prior upload/directory/history behavior; damaged new labels are a known follow-up UI fix, not a business PASS. Revalidated actual b8067ee6..d26a52a2 changed hunks: explicit TokenLimit now enforces complete title+heading+synthetic context through SplitText/strategy/parent-child before mapping child source offsets; zero-limit keeps prior defaults and protection ordering. Coalescing refuses synthetic prefixes in source spans; new row pieces retain identity/field context, escaped-pipe offsets and source coverage. Preserved parser rows are validated unchanged before model resolution or old-index deletion. processChunks reuses cancellation/source-replacement/persist-error terminal guards instead of acknowledging unrecorded failure. Preview keeps old detected-language size_tokens_approx and adds optional configured full-input diagnostics before preview truncation. Wiki UI only repairs labels/localization and requires existing review UUID with a double-click busy guard; endpoint/proof semantics and directory totals stay intact. Native source/row tests and exact-head #387/#389 CI pass; this is not model tokenizer verification, live business fidelity or deployment acceptance. Accepted #417 revalidation: read actual model/classifier task, source-aware ChunkService, background usage identity, configuration service, Swagger fields, five locales and actual editor adapter/controller/loader. Optional confidence pointers preserve old update omissions and explicit zero/false; validation is before provider lookup. No prompt, physical-call fingerprint, task dispatch, vector update, Office/source grant or independent question-model field changes. Native unchanged tests reproduce five actual failures/two positive controls; candidate31groupsx3race=93PASS0skip, frontend13PASS and complete applicable CI passed. New policy does not implement OCR authorization or historical batch tagging. Existing question/embedding/partial-init contracts and Wiki-only explicit-zero/overlap defaults remain unchanged; source revalidation adds zero new counts.",
+        "dependency_review": "Read full #4276 patch/tests, final defaulting functions and later #5181 diff, actual buildSplitterConfigFromChunking/ResolveProcessConfig, preview normalization, parent-child derivation and frontend Wiki-only preset plus upload serialization. Explicit-zero helper is unchanged through v0.9.1. Token hard-budget work is separate. Parent-child child overlap remains independently derived; Wiki-only preset disables parent-child. Re-read full 3d14cd4d..139f04e5 chunker, upload and configuration-test diff: only final Markdown fence scanning and shared explicit-zero defaults/upload nullish fallback. Parent-source mapping and protected-span sorting are unchanged. #378/#379 full CI and combined-current-main regressions passed. Revalidated shared changed paths at b8067ee6649c78c49021d9e464cfbb0f513656b5: frontend/src/views/knowledge/KnowledgeBaseEditorModal.vue. Read actual 139f04e5..b8067ee6 diff: strict_cells is opt-in, while empty/row_identity retains previous behavior. Guarded writes still wrap source proof, row-lock/CAS, snapshot retirement and recovery; body=false is only metadata/link updates. Strict reduction exits before postprocess or settlement, retains operations/results and uses existing physical-call receipt. Exact table edit grant narrows the old shrink bypass. Existing backlink set-difference, conflict retry, claim framework and degenerate rewrite logic are not replaced. UI adds only the policy/review controls and keeps prior upload/directory/history behavior; damaged new labels are a known follow-up UI fix, not a business PASS. Revalidated actual b8067ee6..d26a52a2 changed hunks: explicit TokenLimit now enforces complete title+heading+synthetic context through SplitText/strategy/parent-child before mapping child source offsets; zero-limit keeps prior defaults and protection ordering. Coalescing refuses synthetic prefixes in source spans; new row pieces retain identity/field context, escaped-pipe offsets and source coverage. Preserved parser rows are validated unchanged before model resolution or old-index deletion. processChunks reuses cancellation/source-replacement/persist-error terminal guards instead of acknowledging unrecorded failure. Preview keeps old detected-language size_tokens_approx and adds optional configured full-input diagnostics before preview truncation. Wiki UI only repairs labels/localization and requires existing review UUID with a double-click busy guard; endpoint/proof semantics and directory totals stay intact. Native source/row tests and exact-head #387/#389 CI pass; this is not model tokenizer verification, live business fidelity or deployment acceptance. Accepted #417 revalidation: read actual model/classifier task, source-aware ChunkService, background usage identity, configuration service, Swagger fields, five locales and actual editor adapter/controller/loader. Optional confidence pointers preserve old update omissions and explicit zero/false; validation is before provider lookup. No prompt, physical-call fingerprint, task dispatch, vector update, Office/source grant or independent question-model field changes. Native unchanged tests reproduce five actual failures/two positive controls; candidate31groupsx3race=93PASS0skip, frontend13PASS and complete applicable CI passed. New policy does not implement OCR authorization or historical batch tagging. Existing question/embedding/partial-init contracts and Wiki-only explicit-zero/overlap defaults remain unchanged; source revalidation adds zero new counts. Accepted #426 revalidation: inspected the complete question-model delta and existing reviewed caller contracts. Only question resolution in the three existing generation paths, optional presence-aware settings/UI/schema, model references and omitted-storage preservation change. Existing parser-row maps, full-input token budgets, source/Office fences, explicit-zero defaults, auto-tag OCR gap, model ownership/secret merges and evaluation receipt/cancellation mechanisms remain. Native20groupsx3race, required PostgreSQL/SQLite and full applicable CI24SUCCESS/3SKIP are retained. No new review count; no business quality/cost/deployment claim.",
         "risk": "Future parses with saved size>0/overlap=0 change behavior; empty config retains defaults and existing indexes are untouched. Final Linux ingest/race and all 21 head checks passed. No full rebuild. Business, deployment and production acceptance not run.",
         "validation": "MERGED_FINAL_HEAD_21_SUCCESS;ACTUAL_MAIN_COMBINED_CHUNKER_SOURCELOC_PASS;UPLOAD_7_TYPECHECK_PASS;BUSINESS_NOT_RUN;DEPLOYMENT_NOT_RUN;PRODUCTION_NOT_RUN",
         "validation_evidence": [
@@ -78275,12 +78477,14 @@
           "evidence/pr-387-acceptance.json",
           "evidence/pr-389-acceptance.json",
           "evidence/pr-417-acceptance.json",
-          "evidence/auto-tag-confidence-native-before-after.json"
+          "evidence/auto-tag-confidence-native-before-after.json",
+          "evidence/pr-426-acceptance.json",
+          "evidence/independent-question-model-native.json"
         ],
         "local_pr": 379,
         "local_candidate_sha": "003a1f65482d3d09ec5bb1fe7235773d086edc94",
         "local_merge_sha": "c5c3d0010e685da9cd885b18d78c6935a415adb7",
-        "revalidation_evidence_document": "96-auto-tag-and-image-accepted-checkpoint.md",
+        "revalidation_evidence_document": "106-question-model-and-parser-source-checkpoint.md",
         "revalidation_changed_paths": [
           "frontend/src/views/knowledge/KnowledgeBaseEditorModal.vue"
         ]
@@ -82120,7 +82324,7 @@
       "patch_id": "5719fa92d3206aed3240490d28abd6c663e336a1",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "ADAPT",
+      "decision": "ALREADY_PRESENT",
       "semantic_review": "REVIEWED",
       "paths": [
         "docs/docs.go",
@@ -82177,13 +82381,21 @@
         "internal/application/service/knowledge_process.go",
         "internal/application/service/knowledge_process_config.go",
         "internal/application/service/knowledgebase.go",
+        "internal/application/service/question_model.go",
+        "internal/application/service/question_model_test.go",
         "internal/handler/initialization.go",
         "internal/handler/knowledgebase.go",
+        "internal/handler/question_generation_model.go",
+        "internal/handler/question_generation_model_test.go",
         "internal/types/knowledgebase.go",
         "internal/types/model.go",
         "website-docs/03-features/02-knowledge-base.md"
       ],
-      "identical_final_blobs": [],
+      "identical_final_blobs": [
+        "frontend/src/api/model/modelUsage.test.ts",
+        "frontend/src/api/model/modelUsage.ts",
+        "internal/application/repository/model_usage.go"
+      ],
       "tests": [
         "frontend/src/api/model/modelUsage.test.ts",
         "internal/agent/operations/parsing_faq_test.go",
@@ -82197,9 +82409,9 @@
         "docs/swagger.yaml",
         "internal/application/service/knowledge_process_config.go"
       ],
-      "dependency_review": "Read all 32 initial changed paths, tests, generated schema/locale deltas, final unchanged model resolver/tests and the #5223 initialization successor. Existing JSON config column means no new migration. Local task payload/attempt, physical-call audit and unknown-result protection must fence old attempts even if model settings change; no cross-model replay or automatic historical reparse. Real PostgreSQL/SQLite model-usage and all three generation paths require future candidate tests. Upstream Agent annotation is not approval for browser/shell/credential features. Re-read all accepted #413 initialization hunks and the new vision merge helper: only the settings request/merge path changes; lower initialization create/reuse/secret-fill paths and model authority remain unchanged. New native race cases retain owner stamps, existing model ownership, editor parameters, response redaction and shared-admin storage restrictions. No new provider request or schema is introduced. This revalidation adds zero reviewed commits. Accepted #417 revalidation: read actual model/classifier task, source-aware ChunkService, background usage identity, configuration service, Swagger fields, five locales and actual editor adapter/controller/loader. Optional confidence pointers preserve old update omissions and explicit zero/false; validation is before provider lookup. No prompt, physical-call fingerprint, task dispatch, vector update, Office/source grant or independent question-model field changes. Native unchanged tests reproduce five actual failures/two positive controls; candidate31groupsx3race=93PASS0skip, frontend13PASS and complete applicable CI passed. New policy does not implement OCR authorization or historical batch tagging. Existing question/embedding/partial-init contracts and Wiki-only explicit-zero/overlap defaults remain unchanged; source revalidation adds zero new counts.",
+      "dependency_review": "Read all 32 initial changed paths, tests, generated schema/locale deltas, final unchanged model resolver/tests and the #5223 initialization successor. Existing JSON config column means no new migration. Local task payload/attempt, physical-call audit and unknown-result protection must fence old attempts even if model settings change; no cross-model replay or automatic historical reparse. Real PostgreSQL/SQLite model-usage and all three generation paths require future candidate tests. Upstream Agent annotation is not approval for browser/shell/credential features. Re-read all accepted #413 initialization hunks and the new vision merge helper: only the settings request/merge path changes; lower initialization create/reuse/secret-fill paths and model authority remain unchanged. New native race cases retain owner stamps, existing model ownership, editor parameters, response redaction and shared-admin storage restrictions. No new provider request or schema is introduced. This revalidation adds zero reviewed commits. Accepted #417 revalidation: read actual model/classifier task, source-aware ChunkService, background usage identity, configuration service, Swagger fields, five locales and actual editor adapter/controller/loader. Optional confidence pointers preserve old update omissions and explicit zero/false; validation is before provider lookup. No prompt, physical-call fingerprint, task dispatch, vector update, Office/source grant or independent question-model field changes. Native unchanged tests reproduce five actual failures/two positive controls; candidate31groupsx3race=93PASS0skip, frontend13PASS and complete applicable CI passed. New policy does not implement OCR authorization or historical batch tagging. Existing question/embedding/partial-init contracts and Wiki-only explicit-zero/overlap defaults remain unchanged; source revalidation adds zero new counts. Accepted #426 revalidation: inspected the complete question-model delta and existing reviewed caller contracts. Only question resolution in the three existing generation paths, optional presence-aware settings/UI/schema, model references and omitted-storage preservation change. Existing parser-row maps, full-input token budgets, source/Office fences, explicit-zero defaults, auto-tag OCR gap, model ownership/secret merges and evaluation receipt/cancellation mechanisms remain. Native20groupsx3race, required PostgreSQL/SQLite and full applicable CI24SUCCESS/3SKIP are retained. No new review count; no business quality/cost/deployment claim.",
       "risk": "Source review is not deployment or business/cost acceptance. Preserve original caller/source authorization and unknown-call settlement. No production reparse or model switch.",
-      "validation": "SOURCE_REVIEWED;IMPLEMENTATION_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+      "validation": "NATIVE20_GROUPS_X3_RACE_POSTGRES_SQLITE_AND_FULL_CI_PASS;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
         "docs/docs.go",
         "docs/swagger.json",
@@ -82231,12 +82443,12 @@
         "website-docs/03-features/02-knowledge-base.md"
       ],
       "semantic_evidence": {
-        "decision": "ADAPT",
+        "decision": "ALREADY_PRESENT",
         "domain": "models",
         "upstream_prs": [
           4718
         ],
-        "reviewed_local_sha": "57054ead0c5119940e4ff517cfc7c23c00376f8e",
+        "reviewed_local_sha": "444e30fd884826a3d1a0ae2b8bc914d382b77b4a",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "reviewed_upstream_paths": [
           "docs/docs.go",
@@ -82273,42 +82485,42 @@
           "website-docs/03-features/02-knowledge-base.md"
         ],
         "local_blobs": {
-          "docs/docs.go": "7ba49c658138b8e321c181f77dcac35409984c08",
-          "docs/swagger.json": "12eddae9f4a5bb32f5b56aa3a8115b7efa213543",
-          "docs/swagger.yaml": "61c0716af98852474472530d3432323f40f1b367",
-          "frontend/src/api/initialization/index.ts": "be8e110062f9de05724b88fb827d9e5c4ae110e9",
-          "frontend/src/api/model/modelUsage.test.ts": "a6e0c3fc96c9ac0a7e9701d875e7ff73120e5131",
-          "frontend/src/api/model/modelUsage.ts": "0850e8e59901678abc97470c650f09332f5c4ea3",
-          "frontend/src/i18n/locales/en-US.ts": "f05f77ae3a55e79a65a5010dae7c7828a6b9eaa3",
-          "frontend/src/i18n/locales/ja-JP.ts": "61f5f8e75d68de1f4af7ebcba2406de14611bf27",
-          "frontend/src/i18n/locales/ko-KR.ts": "6c8cca327aefe50f956a445c268b628f4a16bb74",
-          "frontend/src/i18n/locales/ru-RU.ts": "fc70f88b64d35ad0ff14118d821537666efbe55b",
-          "frontend/src/i18n/locales/zh-CN.ts": "db99101b77dfaa37a064b82e3eaca890fca199a3",
+          "docs/docs.go": "274cae15b0911ef6a5edf1e1e30f9f01496ab2ae",
+          "docs/swagger.json": "0bdd913ba4e575770f1483a277c6fbcaf5c96d9b",
+          "docs/swagger.yaml": "d85263f9e24aba405b1c730b81d012c16171aeb8",
+          "frontend/src/api/initialization/index.ts": "bdf0cde7cecd76264d9924e876abea7ccad4ab57",
+          "frontend/src/api/model/modelUsage.test.ts": "09159aa520250488f6c8c93120e967f88bd563f1",
+          "frontend/src/api/model/modelUsage.ts": "94f19b8bd62faebcb1fe3484ac4c326764e9ca49",
+          "frontend/src/i18n/locales/en-US.ts": "4ae6f76caaf03c12bf90c1886cab7d9402f8c087",
+          "frontend/src/i18n/locales/ja-JP.ts": "77727ebd42c51bd11093233eff7200e6af4575e7",
+          "frontend/src/i18n/locales/ko-KR.ts": "3ff7bf8c7b684d0e704d140943f87e953169858e",
+          "frontend/src/i18n/locales/ru-RU.ts": "31b25ea4847ec7628b98118f7350d06a321a9118",
+          "frontend/src/i18n/locales/zh-CN.ts": "6e92d730b55313795ddc23e76dfdb541f0fce307",
           "frontend/src/i18n/locales/zh-TW.ts": null,
-          "frontend/src/types/knowledgeProcess.ts": "c11c498d167b0e4e83f3b7554e122e328629556b",
-          "frontend/src/views/knowledge/KnowledgeBaseEditorModal.vue": "e938e1e054d5a00a39803155e288471266ea4afa",
-          "frontend/src/views/knowledge/settings/KBAdvancedSettings.vue": "f6d60ca90b29841b55c0de447f295ee542ea9789",
+          "frontend/src/types/knowledgeProcess.ts": "2f699420212c200b2854602e641f7605a0dda47f",
+          "frontend/src/views/knowledge/KnowledgeBaseEditorModal.vue": "f40570f43985d3be4b039caf710506bc2e131f06",
+          "frontend/src/views/knowledge/settings/KBAdvancedSettings.vue": "06e5df0b06532024666c33c2ef255cbefec4d459",
           "internal/agent/operations/parsing_faq_test.go": null,
-          "internal/application/repository/knowledgebase.go": "1746fc2436a6d8cb917aa8abee30bb47e8028f1a",
-          "internal/application/repository/model_usage.go": "af15966aba65e36fc33cffa611331b08ee839efd",
+          "internal/application/repository/knowledgebase.go": "3796b60b9adcd167a962e89737f60634dd591d1f",
+          "internal/application/repository/model_usage.go": "a897f7057d9ea0da170d6e4a885f8c62d6eb3ce1",
           "internal/application/repository/model_usage_test.go": "597af4ff5096d3cf9433eaaad7c1cc4192e11f57",
           "internal/application/service/knowledge_post_process.go": "0c664af7103abba2ffbdf6b5dc0058b7b5640c8e",
-          "internal/application/service/knowledge_process.go": "da34cd8f4dca7d2596bbdaaca0f9cbdc6f9ba69a",
-          "internal/application/service/knowledge_process_config.go": "9e5b2d82aa01cbec927abeb2ed69e36c81aaf1f9",
-          "internal/application/service/knowledgebase.go": "9cac5dd030182b4dc704d3ef83b5b1de2c4e0c70",
+          "internal/application/service/knowledge_process.go": "08d15edeb01f8f6073c6c977aba74266e8cac653",
+          "internal/application/service/knowledge_process_config.go": "7044fe315fd6f744d7bb08d75520a1ebdfb55631",
+          "internal/application/service/knowledgebase.go": "1f49c849d3f9681869df146707d60532371638f8",
           "internal/application/service/model.go": "cee5a9956ee020c093c691a2700c087a0b8802f2",
           "internal/application/service/model_policy.go": "b9fa5582a4a0827933d0e187b1ea0481b5c3503d",
-          "internal/application/service/question_model.go": null,
-          "internal/application/service/question_model_test.go": null,
-          "internal/handler/initialization.go": "6c46d78ee7072e75d2a4317a4541ea4de499ceac",
+          "internal/application/service/question_model.go": "e616ff79966c17102e9a07f4037ee99099a7edef",
+          "internal/application/service/question_model_test.go": "57b8d08da53b8948d062abb467d592218e2d38da",
+          "internal/handler/initialization.go": "9463c81b8cebfcfbdebbebe59693ff3b043269c6",
           "internal/handler/initialization_owner_test.go": "5dcae28d933b6e62bf514238bb23cbfe514ca80b",
           "internal/handler/knowledgebase.go": "e54f245226383e53ba0fba342ca240854969d69e",
           "internal/handler/knowledgebase_settings_access_test.go": null,
-          "internal/handler/question_generation_model.go": null,
-          "internal/handler/question_generation_model_test.go": null,
+          "internal/handler/question_generation_model.go": "12e71b7322922ba97a689a85f3a4e0beb42e417b",
+          "internal/handler/question_generation_model_test.go": "2047aa4574d3c8662bee9fcc42346c1a1924e84c",
           "internal/types/knowledge_process.go": "99936c0da6898f3e390e15627a30c57dfbd85f3f",
-          "internal/types/knowledgebase.go": "fdc7465ed74ee399352c6e30f4832e43d624a4b2",
-          "internal/types/model.go": "7f7d2f7e1b0acd1046aff15e21f6d23131d9a42a",
+          "internal/types/knowledgebase.go": "0b14c8b9dbd114e247359dd89287cecc7bc33a0f",
+          "internal/types/model.go": "06d26ec032ff51358633fe0a7363d3cdcd55ed8f",
           "website-docs/03-features/02-knowledge-base.md": "85a1528ceff32c80149ce02093826fed7dd464fb",
           "internal/handler/initialization_vision_patch.go": "089700501cb971e3f2c5f259d6b9f20d07554fc7",
           "internal/handler/initialization_vision_patch_test.go": "9cc69db6cca81ed8d60c97a359f4e6754c64b277",
@@ -82349,31 +82561,49 @@
           "website-docs/03-features/02-knowledge-base.md": "462e83d4cfa1a7374c4df169526f890124498696"
         },
         "evidence_document": "90-model-config-source-review.md",
-        "difference": "Independent question generation is missing: the existing QuestionGenerationConfig has no ModelID, and full-document, batched and manual regeneration still choose SummaryModelID. Adapt the upstream model field, runtime resolver, active/visible-chat validation, old-client presence semantics, reference/deletion guards, optional administrator selector and generated API definitions; retain enterprise default inheritance. No runtime implementation of this feature is claimed.",
-        "dependency_review": "Read all 32 initial changed paths, tests, generated schema/locale deltas, final unchanged model resolver/tests and the #5223 initialization successor. Existing JSON config column means no new migration. Local task payload/attempt, physical-call audit and unknown-result protection must fence old attempts even if model settings change; no cross-model replay or automatic historical reparse. Real PostgreSQL/SQLite model-usage and all three generation paths require future candidate tests. Upstream Agent annotation is not approval for browser/shell/credential features. Re-read all accepted #413 initialization hunks and the new vision merge helper: only the settings request/merge path changes; lower initialization create/reuse/secret-fill paths and model authority remain unchanged. New native race cases retain owner stamps, existing model ownership, editor parameters, response redaction and shared-admin storage restrictions. No new provider request or schema is introduced. This revalidation adds zero reviewed commits. Accepted #417 revalidation: read actual model/classifier task, source-aware ChunkService, background usage identity, configuration service, Swagger fields, five locales and actual editor adapter/controller/loader. Optional confidence pointers preserve old update omissions and explicit zero/false; validation is before provider lookup. No prompt, physical-call fingerprint, task dispatch, vector update, Office/source grant or independent question-model field changes. Native unchanged tests reproduce five actual failures/two positive controls; candidate31groupsx3race=93PASS0skip, frontend13PASS and complete applicable CI passed. New policy does not implement OCR authorization or historical batch tagging. Existing question/embedding/partial-init contracts and Wiki-only explicit-zero/overlap defaults remain unchanged; source revalidation adds zero new counts.",
+        "difference": "Accepted #426 implements final #4718 independent question-model binding across all three generation entries, settings/API/reference guards and five existing locales. Empty inherits enterprise SummaryModelID; old clients preserve omissions, shared administrators cannot rebind owner infrastructure, and document pins cannot reroute arbitrary models. Existing question background usage retained; no universal new question physical-call replay ledger or financial budget is claimed.",
+        "dependency_review": "Read all 32 initial changed paths, tests, generated schema/locale deltas, final unchanged model resolver/tests and the #5223 initialization successor. Existing JSON config column means no new migration. Local task payload/attempt, physical-call audit and unknown-result protection must fence old attempts even if model settings change; no cross-model replay or automatic historical reparse. Real PostgreSQL/SQLite model-usage and all three generation paths require future candidate tests. Upstream Agent annotation is not approval for browser/shell/credential features. Re-read all accepted #413 initialization hunks and the new vision merge helper: only the settings request/merge path changes; lower initialization create/reuse/secret-fill paths and model authority remain unchanged. New native race cases retain owner stamps, existing model ownership, editor parameters, response redaction and shared-admin storage restrictions. No new provider request or schema is introduced. This revalidation adds zero reviewed commits. Accepted #417 revalidation: read actual model/classifier task, source-aware ChunkService, background usage identity, configuration service, Swagger fields, five locales and actual editor adapter/controller/loader. Optional confidence pointers preserve old update omissions and explicit zero/false; validation is before provider lookup. No prompt, physical-call fingerprint, task dispatch, vector update, Office/source grant or independent question-model field changes. Native unchanged tests reproduce five actual failures/two positive controls; candidate31groupsx3race=93PASS0skip, frontend13PASS and complete applicable CI passed. New policy does not implement OCR authorization or historical batch tagging. Existing question/embedding/partial-init contracts and Wiki-only explicit-zero/overlap defaults remain unchanged; source revalidation adds zero new counts. Accepted #426 revalidation: inspected the complete question-model delta and existing reviewed caller contracts. Only question resolution in the three existing generation paths, optional presence-aware settings/UI/schema, model references and omitted-storage preservation change. Existing parser-row maps, full-input token budgets, source/Office fences, explicit-zero defaults, auto-tag OCR gap, model ownership/secret merges and evaluation receipt/cancellation mechanisms remain. Native20groupsx3race, required PostgreSQL/SQLite and full applicable CI24SUCCESS/3SKIP are retained. No new review count; no business quality/cost/deployment claim.",
         "risk": "Source review is not deployment or business/cost acceptance. Preserve original caller/source authorization and unknown-call settlement. No production reparse or model switch.",
-        "validation": "SOURCE_REVIEWED;IMPLEMENTATION_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+        "validation": "NATIVE20_GROUPS_X3_RACE_POSTGRES_SQLITE_AND_FULL_CI_PASS;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN;PRODUCTION_NOT_RUN",
         "revalidation_changed_paths": [
           "docs/docs.go",
           "docs/swagger.json",
           "docs/swagger.yaml",
+          "frontend/src/api/initialization/index.ts",
+          "frontend/src/api/model/modelUsage.test.ts",
+          "frontend/src/api/model/modelUsage.ts",
           "frontend/src/i18n/locales/en-US.ts",
           "frontend/src/i18n/locales/ja-JP.ts",
           "frontend/src/i18n/locales/ko-KR.ts",
           "frontend/src/i18n/locales/ru-RU.ts",
           "frontend/src/i18n/locales/zh-CN.ts",
+          "frontend/src/types/knowledgeProcess.ts",
           "frontend/src/views/knowledge/KnowledgeBaseEditorModal.vue",
           "frontend/src/views/knowledge/settings/KBAdvancedSettings.vue",
+          "internal/application/repository/knowledgebase.go",
+          "internal/application/repository/model_usage.go",
+          "internal/application/service/knowledge_process.go",
+          "internal/application/service/knowledge_process_config.go",
           "internal/application/service/knowledgebase.go",
-          "internal/types/knowledgebase.go"
+          "internal/application/service/question_model.go",
+          "internal/application/service/question_model_test.go",
+          "internal/handler/initialization.go",
+          "internal/handler/question_generation_model.go",
+          "internal/handler/question_generation_model_test.go",
+          "internal/types/knowledgebase.go",
+          "internal/types/model.go"
         ],
-        "revalidation_evidence_document": "96-auto-tag-and-image-accepted-checkpoint.md",
+        "revalidation_evidence_document": "106-question-model-and-parser-source-checkpoint.md",
         "validation_evidence": [
           "evidence/pr-413-acceptance.json",
           "evidence/kb-partial-config-native-before-after.json",
           "evidence/pr-417-acceptance.json",
-          "evidence/auto-tag-confidence-native-before-after.json"
-        ]
+          "evidence/auto-tag-confidence-native-before-after.json",
+          "evidence/pr-426-acceptance.json",
+          "evidence/independent-question-model-native.json"
+        ],
+        "local_pr": 426,
+        "local_merge_sha": "444e30fd884826a3d1a0ae2b8bc914d382b77b4a"
       },
       "changed_review_paths": []
     },
@@ -85782,8 +86012,8 @@
       "patch_id": "3d46c8a44ef01cca26d024e798eacb20149743e0",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "decision": "MERGE",
+      "semantic_review": "REVIEWED",
       "paths": [
         "internal/infrastructure/docparser/json_converter.go",
         "internal/infrastructure/docparser/json_deep_split_test.go"
@@ -85797,12 +86027,56 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Read original deltas, all final converter implementations and final CSV/JSON tests, complete same-file successor logs, native reader and both current knowledge/temporary processing callers. No schema migration. JSON chain #3360 -> #4436 -> #4933; CSV chain #4435 -> #4702 -> #4485. Preserve Office/source fences, XLSX modes and parser chunks; do not copy upstream service file layout or bypass current retry/settlement guards.",
+      "risk": "Source review is distinct from candidate/production deployment. Typed permanent-failure handling and failure-state durability still need adaptation. JSON A/B and historical targeted reparse NOT_RUN; no full rebuild.",
+      "validation": "SOURCE_AND_FINAL_CHAIN_REVIEWED;LOCAL_JSON_BASELINE4_ASSERTION_FAIL_CANDIDATE4X3_RACE_PASS_FULL_PARSER528_ROOT_PASS_3_SKIP;CANDIDATE_CLOUD_ACCEPTANCE_PENDING;BUSINESS_AND_DEPLOYMENT_NOT_RUN",
       "same_path_chain": [
         "internal/infrastructure/docparser/json_converter.go"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "MERGE",
+        "domain": "parsing",
+        "upstream_prs": [
+          4933
+        ],
+        "reviewed_local_sha": "444e30fd884826a3d1a0ae2b8bc914d382b77b4a",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "reviewed_upstream_paths": [
+          "internal/infrastructure/docparser/builtin_converter.go",
+          "internal/infrastructure/docparser/csv_converter.go",
+          "internal/infrastructure/docparser/csv_converter_test.go",
+          "internal/infrastructure/docparser/csv_limits_test.go",
+          "internal/infrastructure/docparser/json_converter.go",
+          "internal/infrastructure/docparser/json_converter_test.go",
+          "internal/infrastructure/docparser/json_deep_split_test.go"
+        ],
+        "local_blobs": {
+          "internal/application/service/knowledge_process.go": "08d15edeb01f8f6073c6c977aba74266e8cac653",
+          "internal/application/service/temporary_document.go": "197230ec35bedd25702da0d087f44f669bff1fe2",
+          "internal/infrastructure/docparser/builtin_converter.go": "0525ddb886434ce8388180037a670d561ac26d82",
+          "internal/infrastructure/docparser/csv_converter.go": "2d184b8e48ba68bd5ded073371468bf2df868098",
+          "internal/infrastructure/docparser/csv_converter_test.go": "025fa284b01ee698706d4578228bcaafc99c8547",
+          "internal/infrastructure/docparser/csv_limits_test.go": null,
+          "internal/infrastructure/docparser/json_converter.go": "a637ab81b8b76a378d03b451064a09ec7487b901",
+          "internal/infrastructure/docparser/json_converter_test.go": "15c36e750d472b3ca9bc6618778dd6c24fb191b0",
+          "internal/infrastructure/docparser/json_deep_split_test.go": null
+        },
+        "upstream_final_blobs": {
+          "internal/infrastructure/docparser/builtin_converter.go": "5ffa676a0d88c40e8a5df06f7432951eb62d014b",
+          "internal/infrastructure/docparser/csv_converter.go": "6b68cf481dfacc8acd2ba3aadc7666bb16497f9a",
+          "internal/infrastructure/docparser/csv_converter_test.go": "025fa284b01ee698706d4578228bcaafc99c8547",
+          "internal/infrastructure/docparser/csv_limits_test.go": "1f3cff38549e4560edd3f097055f4975dbe0efc4",
+          "internal/infrastructure/docparser/json_converter.go": "1165ab9b462d3f96c0c143a8d8e2e7852c6eb53d",
+          "internal/infrastructure/docparser/json_converter_test.go": "9d5c1575d1e00c9364df3fae590583e2d578f9d8",
+          "internal/infrastructure/docparser/json_deep_split_test.go": "0aedbafed8f41d5aec67857099fc70a840aad116"
+        },
+        "evidence_document": "106-question-model-and-parser-source-checkpoint.md",
+        "difference": "Current frozen canSplitDict checks only one single-key wrapper. Reuse the final iterative traversal, retaining valid JSON blocks, ancestor paths and per-record identity. Candidate #428 preserves original numeric spelling; oversized scalar/model-tokenizer limits remain explicit.",
+        "dependency_review": "Read original deltas, all final converter implementations and final CSV/JSON tests, complete same-file successor logs, native reader and both current knowledge/temporary processing callers. No schema migration. JSON chain #3360 -> #4436 -> #4933; CSV chain #4435 -> #4702 -> #4485. Preserve Office/source fences, XLSX modes and parser chunks; do not copy upstream service file layout or bypass current retry/settlement guards.",
+        "risk": "Source review is distinct from candidate/production deployment. Typed permanent-failure handling and failure-state durability still need adaptation. JSON A/B and historical targeted reparse NOT_RUN; no full rebuild.",
+        "validation": "SOURCE_AND_FINAL_CHAIN_REVIEWED;LOCAL_JSON_BASELINE4_ASSERTION_FAIL_CANDIDATE4X3_RACE_PASS_FULL_PARSER528_ROOT_PASS_3_SKIP;CANDIDATE_CLOUD_ACCEPTANCE_PENDING;BUSINESS_AND_DEPLOYMENT_NOT_RUN"
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "164f436852ad2637508ec386a965f3fe85045835",
@@ -90958,7 +91232,7 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Read all final budget.go and token_budget_test.go, full #5181 patch and sole successor #5444, native token ratios/defaulting/split entry points, actual EmbeddingContent use, parser-preserved row routing and preview. Source offsets alone do not establish cell or row semantic fidelity. Reuse #376 source mapping and #379 zero-overlap behavior; keep row-aware/PRESERVE_PARSER_CHUNKS/Office guards and validate actual model tokenization at provider boundary. Revalidated actual b8067ee6..d26a52a2 changed hunks: explicit TokenLimit now enforces complete title+heading+synthetic context through SplitText/strategy/parent-child before mapping child source offsets; zero-limit keeps prior defaults and protection ordering. Coalescing refuses synthetic prefixes in source spans; new row pieces retain identity/field context, escaped-pipe offsets and source coverage. Preserved parser rows are validated unchanged before model resolution or old-index deletion. processChunks reuses cancellation/source-replacement/persist-error terminal guards instead of acknowledging unrecorded failure. Preview keeps old detected-language size_tokens_approx and adds optional configured full-input diagnostics before preview truncation. Wiki UI only repairs labels/localization and requires existing review UUID with a double-click busy guard; endpoint/proof semantics and directory totals stay intact. Native source/row tests and exact-head #387/#389 CI pass; this is not model tokenizer verification, live business fidelity or deployment acceptance.",
+      "dependency_review": "Read all final budget.go and token_budget_test.go, full #5181 patch and sole successor #5444, native token ratios/defaulting/split entry points, actual EmbeddingContent use, parser-preserved row routing and preview. Source offsets alone do not establish cell or row semantic fidelity. Reuse #376 source mapping and #379 zero-overlap behavior; keep row-aware/PRESERVE_PARSER_CHUNKS/Office guards and validate actual model tokenization at provider boundary. Revalidated actual b8067ee6..d26a52a2 changed hunks: explicit TokenLimit now enforces complete title+heading+synthetic context through SplitText/strategy/parent-child before mapping child source offsets; zero-limit keeps prior defaults and protection ordering. Coalescing refuses synthetic prefixes in source spans; new row pieces retain identity/field context, escaped-pipe offsets and source coverage. Preserved parser rows are validated unchanged before model resolution or old-index deletion. processChunks reuses cancellation/source-replacement/persist-error terminal guards instead of acknowledging unrecorded failure. Preview keeps old detected-language size_tokens_approx and adds optional configured full-input diagnostics before preview truncation. Wiki UI only repairs labels/localization and requires existing review UUID with a double-click busy guard; endpoint/proof semantics and directory totals stay intact. Native source/row tests and exact-head #387/#389 CI pass; this is not model tokenizer verification, live business fidelity or deployment acceptance. Accepted #426 revalidation: inspected the complete question-model delta and existing reviewed caller contracts. Only question resolution in the three existing generation paths, optional presence-aware settings/UI/schema, model references and omitted-storage preservation change. Existing parser-row maps, full-input token budgets, source/Office fences, explicit-zero defaults, auto-tag OCR gap, model ownership/secret merges and evaluation receipt/cancellation mechanisms remain. Native20groupsx3race, required PostgreSQL/SQLite and full applicable CI24SUCCESS/3SKIP are retained. No new review count; no business quality/cost/deployment claim.",
       "risk": "Dropping or failing to repeat headers can detach values from fields; arbitrary rune cuts do not retain row identity. A language-ratio rune budget is not exact provider tokenization. No candidate implementation, no all-store rebuild and no business/model calls were made.",
       "validation": "MERGED_CI_PASS;EIGHT_ORIGINAL_BASELINE_BEHAVIOR_FAIL;CANDIDATE_RACE_PASS;ACTUAL_TOKENIZER_NOT_RUN;BUSINESS_FIDELITY_NOT_RUN;DEPLOYMENT_NOT_RUN",
       "same_path_chain": [
@@ -90972,14 +91246,14 @@
         "upstream_prs": [
           5181
         ],
-        "reviewed_local_sha": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+        "reviewed_local_sha": "444e30fd884826a3d1a0ae2b8bc914d382b77b4a",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "local_blobs": {
           "internal/infrastructure/chunker/splitter.go": "6a06ea9b9206d7f24f6871e68a2a6e8a59307c8c",
           "internal/infrastructure/chunker/strategy.go": "24c62808dd5a42b3a3409dc683435f48add2a31d",
           "internal/infrastructure/chunker/tokens.go": "6c0195f4bf28613943f81b757a025b9fbd817321",
           "internal/infrastructure/chunker/budget.go": "e496cfe45cffee62099e8dbd3fe1a868b6cfdbf8",
-          "internal/application/service/knowledge_process.go": "da34cd8f4dca7d2596bbdaaca0f9cbdc6f9ba69a",
+          "internal/application/service/knowledge_process.go": "08d15edeb01f8f6073c6c977aba74266e8cac653",
           "internal/handler/chunker_debug.go": "76c46eae960c69203f4fdbe6f9e22691ccb43d77",
           "internal/application/service/knowledge_index_content.go": "1b079645284a27f32d6ad166817a3c0f2715bd1f"
         },
@@ -90997,7 +91271,7 @@
         ],
         "evidence_document": "58-token-budget-and-preview-review.md",
         "difference": "Local #387 now enforces the explicit approximate allowance over complete embedding input in ordinary/protected/Markdown/parent-child paths, including title and every required synthetic context. Unlike upstream final #5181, it does not drop oversized headers or row identity: impossible content remains intact and fails before model calls/index deletion with review diagnostics. Source spans map after final budget enforcement and parser row-aware/PRESERVE chunks remain unchanged. All original eight behavior failures reproduce on b4b7b52a and pass on the candidate with race regression. This is character approximation, not a verified model tokenizer budget.",
-        "dependency_review": "Read all final budget.go and token_budget_test.go, full #5181 patch and sole successor #5444, native token ratios/defaulting/split entry points, actual EmbeddingContent use, parser-preserved row routing and preview. Source offsets alone do not establish cell or row semantic fidelity. Reuse #376 source mapping and #379 zero-overlap behavior; keep row-aware/PRESERVE_PARSER_CHUNKS/Office guards and validate actual model tokenization at provider boundary. Revalidated actual b8067ee6..d26a52a2 changed hunks: explicit TokenLimit now enforces complete title+heading+synthetic context through SplitText/strategy/parent-child before mapping child source offsets; zero-limit keeps prior defaults and protection ordering. Coalescing refuses synthetic prefixes in source spans; new row pieces retain identity/field context, escaped-pipe offsets and source coverage. Preserved parser rows are validated unchanged before model resolution or old-index deletion. processChunks reuses cancellation/source-replacement/persist-error terminal guards instead of acknowledging unrecorded failure. Preview keeps old detected-language size_tokens_approx and adds optional configured full-input diagnostics before preview truncation. Wiki UI only repairs labels/localization and requires existing review UUID with a double-click busy guard; endpoint/proof semantics and directory totals stay intact. Native source/row tests and exact-head #387/#389 CI pass; this is not model tokenizer verification, live business fidelity or deployment acceptance.",
+        "dependency_review": "Read all final budget.go and token_budget_test.go, full #5181 patch and sole successor #5444, native token ratios/defaulting/split entry points, actual EmbeddingContent use, parser-preserved row routing and preview. Source offsets alone do not establish cell or row semantic fidelity. Reuse #376 source mapping and #379 zero-overlap behavior; keep row-aware/PRESERVE_PARSER_CHUNKS/Office guards and validate actual model tokenization at provider boundary. Revalidated actual b8067ee6..d26a52a2 changed hunks: explicit TokenLimit now enforces complete title+heading+synthetic context through SplitText/strategy/parent-child before mapping child source offsets; zero-limit keeps prior defaults and protection ordering. Coalescing refuses synthetic prefixes in source spans; new row pieces retain identity/field context, escaped-pipe offsets and source coverage. Preserved parser rows are validated unchanged before model resolution or old-index deletion. processChunks reuses cancellation/source-replacement/persist-error terminal guards instead of acknowledging unrecorded failure. Preview keeps old detected-language size_tokens_approx and adds optional configured full-input diagnostics before preview truncation. Wiki UI only repairs labels/localization and requires existing review UUID with a double-click busy guard; endpoint/proof semantics and directory totals stay intact. Native source/row tests and exact-head #387/#389 CI pass; this is not model tokenizer verification, live business fidelity or deployment acceptance. Accepted #426 revalidation: inspected the complete question-model delta and existing reviewed caller contracts. Only question resolution in the three existing generation paths, optional presence-aware settings/UI/schema, model references and omitted-storage preservation change. Existing parser-row maps, full-input token budgets, source/Office fences, explicit-zero defaults, auto-tag OCR gap, model ownership/secret merges and evaluation receipt/cancellation mechanisms remain. Native20groupsx3race, required PostgreSQL/SQLite and full applicable CI24SUCCESS/3SKIP are retained. No new review count; no business quality/cost/deployment claim.",
         "risk": "Dropping or failing to repeat headers can detach values from fields; arbitrary rune cuts do not retain row identity. A language-ratio rune budget is not exact provider tokenization. No candidate implementation, no all-store rebuild and no business/model calls were made.",
         "planned_validation": "All strategies/direct/diagnostic/parent-child; source reconstruction and exact spans; multi-piece table row IDs, repeated header/column contexts, leading zeros, percentages and dates; impossible context budget must preserve evidence or fail explicitly; model-tokenizer boundary; baseline/candidate and controlled business A/B.",
         "validation": "MERGED_CI_PASS;EIGHT_ORIGINAL_BASELINE_BEHAVIOR_FAIL;CANDIDATE_RACE_PASS;ACTUAL_TOKENIZER_NOT_RUN;BUSINESS_FIDELITY_NOT_RUN;DEPLOYMENT_NOT_RUN",
@@ -91005,17 +91279,15 @@
           "evidence/token-budget-a52-probe-receipt.json",
           "verification/token-budget-a52-probe.go.txt",
           "evidence/pr-387-acceptance.json",
-          "evidence/pr-389-acceptance.json"
+          "evidence/pr-389-acceptance.json",
+          "evidence/pr-426-acceptance.json",
+          "evidence/independent-question-model-native.json"
         ],
         "local_pr": 387,
         "revalidation_changed_paths": [
-          "internal/infrastructure/chunker/splitter.go",
-          "internal/infrastructure/chunker/strategy.go",
-          "internal/infrastructure/chunker/budget.go",
-          "internal/application/service/knowledge_process.go",
-          "internal/handler/chunker_debug.go"
+          "internal/application/service/knowledge_process.go"
         ],
-        "revalidation_evidence_document": "67-retrieval-provider-semantic-batch.md",
+        "revalidation_evidence_document": "106-question-model-and-parser-source-checkpoint.md",
         "local_merge_sha": "3cf7b968e36ddb095874316b067d728ba72b0797"
       },
       "changed_review_paths": []
@@ -91231,7 +91503,7 @@
       "patch_id": "b31a12fe3ff6b86681a64c3014fe598992a48631",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "ADAPT",
+      "decision": "ALREADY_PRESENT",
       "semantic_review": "REVIEWED",
       "paths": [
         "internal/handler/initialization.go",
@@ -91249,19 +91521,19 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Read both upstream changed paths, complete native HTTP test and final configuration-presence implementation. Native local identical baseline has five actual failing subcases and three positive controls; candidate 13 roots x3 race PASS. Keep KB admin-share/storage ownership and explicit embedding restrictions. Preserve omitted credentials; explicit disable clears legacy activation. No new SQL column/migration, reparse, rebuild or provider invocation. Dedicated final-head cloud before/after and applicable CI remain pending. Re-read all accepted #413 initialization hunks and the new vision merge helper: only the settings request/merge path changes; lower initialization create/reuse/secret-fill paths and model authority remain unchanged. New native race cases retain owner stamps, existing model ownership, editor parameters, response redaction and shared-admin storage restrictions. No new provider request or schema is introduced. This revalidation adds zero reviewed commits. Accepted #417 revalidation: read actual model/classifier task, source-aware ChunkService, background usage identity, configuration service, Swagger fields, five locales and actual editor adapter/controller/loader. Optional confidence pointers preserve old update omissions and explicit zero/false; validation is before provider lookup. No prompt, physical-call fingerprint, task dispatch, vector update, Office/source grant or independent question-model field changes. Native unchanged tests reproduce five actual failures/two positive controls; candidate31groupsx3race=93PASS0skip, frontend13PASS and complete applicable CI passed. New policy does not implement OCR authorization or historical batch tagging. Existing question/embedding/partial-init contracts and Wiki-only explicit-zero/overlap defaults remain unchanged; source revalidation adds zero new counts.",
+      "dependency_review": "Read both upstream changed paths, complete native HTTP test and final configuration-presence implementation. Native local identical baseline has five actual failing subcases and three positive controls; candidate 13 roots x3 race PASS. Keep KB admin-share/storage ownership and explicit embedding restrictions. Preserve omitted credentials; explicit disable clears legacy activation. No new SQL column/migration, reparse, rebuild or provider invocation. Dedicated final-head cloud before/after and applicable CI remain pending. Re-read all accepted #413 initialization hunks and the new vision merge helper: only the settings request/merge path changes; lower initialization create/reuse/secret-fill paths and model authority remain unchanged. New native race cases retain owner stamps, existing model ownership, editor parameters, response redaction and shared-admin storage restrictions. No new provider request or schema is introduced. This revalidation adds zero reviewed commits. Accepted #417 revalidation: read actual model/classifier task, source-aware ChunkService, background usage identity, configuration service, Swagger fields, five locales and actual editor adapter/controller/loader. Optional confidence pointers preserve old update omissions and explicit zero/false; validation is before provider lookup. No prompt, physical-call fingerprint, task dispatch, vector update, Office/source grant or independent question-model field changes. Native unchanged tests reproduce five actual failures/two positive controls; candidate31groupsx3race=93PASS0skip, frontend13PASS and complete applicable CI passed. New policy does not implement OCR authorization or historical batch tagging. Existing question/embedding/partial-init contracts and Wiki-only explicit-zero/overlap defaults remain unchanged; source revalidation adds zero new counts. Accepted #426 revalidation: inspected the complete question-model delta and existing reviewed caller contracts. Only question resolution in the three existing generation paths, optional presence-aware settings/UI/schema, model references and omitted-storage preservation change. Existing parser-row maps, full-input token budgets, source/Office fences, explicit-zero defaults, auto-tag OCR gap, model ownership/secret merges and evaluation receipt/cancellation mechanisms remain. Native20groupsx3race, required PostgreSQL/SQLite and full applicable CI24SUCCESS/3SKIP are retained. No new review count; no business quality/cost/deployment claim.",
       "risk": "Source review is not deployment or business/cost acceptance. Preserve original caller/source authorization and unknown-call settlement. No production reparse or model switch.",
       "validation": "MERGED_CI_PASS;NATIVE_BEFORE_AFTER_RACE_PASS;BUSINESS_NOT_RUN;DEPLOYMENT_NOT_RUN",
       "same_path_chain": [
         "internal/handler/initialization.go"
       ],
       "semantic_evidence": {
-        "decision": "ADAPT",
+        "decision": "ALREADY_PRESENT",
         "domain": "models",
         "upstream_prs": [
           5223
         ],
-        "reviewed_local_sha": "57054ead0c5119940e4ff517cfc7c23c00376f8e",
+        "reviewed_local_sha": "444e30fd884826a3d1a0ae2b8bc914d382b77b4a",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "reviewed_upstream_paths": [
           "internal/handler/initialization.go",
@@ -91269,15 +91541,15 @@
         ],
         "local_blobs": {
           "internal/application/service/knowledge_post_process.go": "0c664af7103abba2ffbdf6b5dc0058b7b5640c8e",
-          "internal/application/service/knowledge_process.go": "da34cd8f4dca7d2596bbdaaca0f9cbdc6f9ba69a",
-          "internal/application/service/knowledge_process_config.go": "9e5b2d82aa01cbec927abeb2ed69e36c81aaf1f9",
+          "internal/application/service/knowledge_process.go": "08d15edeb01f8f6073c6c977aba74266e8cac653",
+          "internal/application/service/knowledge_process_config.go": "7044fe315fd6f744d7bb08d75520a1ebdfb55631",
           "internal/application/service/model.go": "cee5a9956ee020c093c691a2700c087a0b8802f2",
           "internal/application/service/model_policy.go": "b9fa5582a4a0827933d0e187b1ea0481b5c3503d",
-          "internal/handler/initialization.go": "6c46d78ee7072e75d2a4317a4541ea4de499ceac",
+          "internal/handler/initialization.go": "9463c81b8cebfcfbdebbebe59693ff3b043269c6",
           "internal/handler/initialization_owner_test.go": "5dcae28d933b6e62bf514238bb23cbfe514ca80b",
           "internal/handler/initialization_partial_test.go": "8ab3c81e878ae7cac04d098998775902b620421e",
           "internal/types/knowledge_process.go": "99936c0da6898f3e390e15627a30c57dfbd85f3f",
-          "internal/types/knowledgebase.go": "fdc7465ed74ee399352c6e30f4832e43d624a4b2",
+          "internal/types/knowledgebase.go": "0b14c8b9dbd114e247359dd89287cecc7bc33a0f",
           "internal/handler/initialization_vision_patch.go": "089700501cb971e3f2c5f259d6b9f20d07554fc7",
           "internal/handler/initialization_vision_patch_test.go": "9cc69db6cca81ed8d60c97a359f4e6754c64b277",
           ".github/workflows/upstream-v091-kb-partial-config.yml": "1794a40cd7bebdb341e40539b8f4fa4d38ad1a5b"
@@ -91287,8 +91559,8 @@
           "internal/handler/initialization_partial_test.go": "8ab3c81e878ae7cac04d098998775902b620421e"
         },
         "evidence_document": "90-model-config-source-review.md",
-        "difference": "Accepted #413 implements presence-aware initialization configuration for existing local fields and retains stricter invalid explicit VLM rejection. Omitted configuration/credentials survive, explicit clears and legacy disable are honored. This does not expose #4718 independent question-model fields, which remain a separately missing feature.",
-        "dependency_review": "Read both upstream changed paths, complete native HTTP test and final configuration-presence implementation. Native local identical baseline has five actual failing subcases and three positive controls; candidate 13 roots x3 race PASS. Keep KB admin-share/storage ownership and explicit embedding restrictions. Preserve omitted credentials; explicit disable clears legacy activation. No new SQL column/migration, reparse, rebuild or provider invocation. Dedicated final-head cloud before/after and applicable CI remain pending. Re-read all accepted #413 initialization hunks and the new vision merge helper: only the settings request/merge path changes; lower initialization create/reuse/secret-fill paths and model authority remain unchanged. New native race cases retain owner stamps, existing model ownership, editor parameters, response redaction and shared-admin storage restrictions. No new provider request or schema is introduced. This revalidation adds zero reviewed commits. Accepted #417 revalidation: read actual model/classifier task, source-aware ChunkService, background usage identity, configuration service, Swagger fields, five locales and actual editor adapter/controller/loader. Optional confidence pointers preserve old update omissions and explicit zero/false; validation is before provider lookup. No prompt, physical-call fingerprint, task dispatch, vector update, Office/source grant or independent question-model field changes. Native unchanged tests reproduce five actual failures/two positive controls; candidate31groupsx3race=93PASS0skip, frontend13PASS and complete applicable CI passed. New policy does not implement OCR authorization or historical batch tagging. Existing question/embedding/partial-init contracts and Wiki-only explicit-zero/overlap defaults remain unchanged; source revalidation adds zero new counts.",
+        "difference": "Accepted #413 and #426 provide presence-aware initialization fields, including optional independent question-model binding. Omissions preserve values, explicit clears inherit, and shared administrator model authority remains owner-fenced. Local explicit invalid VLM rejection remains stricter. No automatic regeneration or migration.",
+        "dependency_review": "Read both upstream changed paths, complete native HTTP test and final configuration-presence implementation. Native local identical baseline has five actual failing subcases and three positive controls; candidate 13 roots x3 race PASS. Keep KB admin-share/storage ownership and explicit embedding restrictions. Preserve omitted credentials; explicit disable clears legacy activation. No new SQL column/migration, reparse, rebuild or provider invocation. Dedicated final-head cloud before/after and applicable CI remain pending. Re-read all accepted #413 initialization hunks and the new vision merge helper: only the settings request/merge path changes; lower initialization create/reuse/secret-fill paths and model authority remain unchanged. New native race cases retain owner stamps, existing model ownership, editor parameters, response redaction and shared-admin storage restrictions. No new provider request or schema is introduced. This revalidation adds zero reviewed commits. Accepted #417 revalidation: read actual model/classifier task, source-aware ChunkService, background usage identity, configuration service, Swagger fields, five locales and actual editor adapter/controller/loader. Optional confidence pointers preserve old update omissions and explicit zero/false; validation is before provider lookup. No prompt, physical-call fingerprint, task dispatch, vector update, Office/source grant or independent question-model field changes. Native unchanged tests reproduce five actual failures/two positive controls; candidate31groupsx3race=93PASS0skip, frontend13PASS and complete applicable CI passed. New policy does not implement OCR authorization or historical batch tagging. Existing question/embedding/partial-init contracts and Wiki-only explicit-zero/overlap defaults remain unchanged; source revalidation adds zero new counts. Accepted #426 revalidation: inspected the complete question-model delta and existing reviewed caller contracts. Only question resolution in the three existing generation paths, optional presence-aware settings/UI/schema, model references and omitted-storage preservation change. Existing parser-row maps, full-input token budgets, source/Office fences, explicit-zero defaults, auto-tag OCR gap, model ownership/secret merges and evaluation receipt/cancellation mechanisms remain. Native20groupsx3race, required PostgreSQL/SQLite and full applicable CI24SUCCESS/3SKIP are retained. No new review count; no business quality/cost/deployment claim.",
         "risk": "Source review is not deployment or business/cost acceptance. Preserve original caller/source authorization and unknown-call settlement. No production reparse or model switch.",
         "validation": "MERGED_CI_PASS;NATIVE_BEFORE_AFTER_RACE_PASS;BUSINESS_NOT_RUN;DEPLOYMENT_NOT_RUN",
         "local_pr": 413,
@@ -91297,12 +91569,17 @@
           "evidence/pr-413-acceptance.json",
           "evidence/kb-partial-config-native-before-after.json",
           "evidence/pr-417-acceptance.json",
-          "evidence/auto-tag-confidence-native-before-after.json"
+          "evidence/auto-tag-confidence-native-before-after.json",
+          "evidence/pr-426-acceptance.json",
+          "evidence/independent-question-model-native.json"
         ],
         "revalidation_changed_paths": [
+          "internal/application/service/knowledge_process.go",
+          "internal/application/service/knowledge_process_config.go",
+          "internal/handler/initialization.go",
           "internal/types/knowledgebase.go"
         ],
-        "revalidation_evidence_document": "96-auto-tag-and-image-accepted-checkpoint.md",
+        "revalidation_evidence_document": "106-question-model-and-parser-source-checkpoint.md",
         "integration_decision": "ADAPT",
         "implementation_status": "ACCEPTED_ADAPTATION",
         "local_merge_sha": "6395d5d88dfcabfc73d13ccf15cfd6865a10570c"
@@ -93008,7 +93285,7 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Read original three-file patch, complete final two regressions, local Evaluation always-created isolated KB path, deleteReferencedKnowledge source/tenant validation, existing worker snapshots/cancel tests and full current candidate diff. Keep source KB configuration-only copy; no business-KB deletion or permission changes. Async processing status protocol remains unchanged. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete. Re-read merged #369 passage-compaction helper and pre-index validation: actual PID count drives allocation; QA IDs/text remain immutable and hook content matching is unchanged. Invalid corpus returns before indexing and still cleans the owned KB. Nine actual-helper cases and current-head Linux race/full CI passed; full distractor corpus and JSONL remain pending. Re-read the full 3d14cd4d..139f04e5 evaluation/dataset diff: strict JSONL admission before model/setup resources, complete versioned corpus including distractors, and the original background-governor mark. Metric equations, per-item clone/worker/error handling and authorized cleanup are unchanged. Native #375/#381 full CI, migration, Redis and race receipts apply. Revalidated shared changed paths at b8067ee6649c78c49021d9e464cfbb0f513656b5: internal/application/service/evaluation.go, internal/application/service/knowledge_create.go. Read actual 139f04e5..b8067ee6 diff: optional center run binding/store is added around the existing metric hook; shared scoring, sparse/no-answer handling and corpus order remain unchanged. Snapshots persist before publication and input/step receipts precede pipeline execution, cached receipts bypass model calls; legacy invocation remains separate. Bound corpus disables post-processing through original upload overrides; cancel context retained for owned runs. Dataset/mode eligibility and same-configuration A/B are added in separate center files. No claim that missing permission/citation correctness metrics or hard fees are implemented. Revalidated actual b8067ee6..d26a52a2 changed hunks: explicit TokenLimit now enforces complete title+heading+synthetic context through SplitText/strategy/parent-child before mapping child source offsets; zero-limit keeps prior defaults and protection ordering. Coalescing refuses synthetic prefixes in source spans; new row pieces retain identity/field context, escaped-pipe offsets and source coverage. Preserved parser rows are validated unchanged before model resolution or old-index deletion. processChunks reuses cancellation/source-replacement/persist-error terminal guards instead of acknowledging unrecorded failure. Preview keeps old detected-language size_tokens_approx and adds optional configured full-input diagnostics before preview truncation. Wiki UI only repairs labels/localization and requires existing review UUID with a double-click busy guard; endpoint/proof semantics and directory totals stay intact. Native source/row tests and exact-head #387/#389 CI pass; this is not model tokenizer verification, live business fidelity or deployment acceptance. Re-read exact 27c0ab37..7e2a919d evaluation.go delta: one limiter import and a binding-scoped WithRequiredAdmission call before corpus indexing/QA. Legacy evaluator context, worker count, corpus/metric input, cancellation, memory snapshots, persistent invocation receipts and no-unknown-replay fences are unchanged. #398 complete Linux evaluation tests, real PostgreSQL center/restart receipts, isolated Redis and model wrapper/race regressions pass. #399 changes only asynchronous frontend request generations and mutation admission; API authorization and evaluator algorithms are unchanged. This shared-path revalidation adds no reviewed upstream commit. Re-read actual 7e2a919d..35035f1c evaluation.go metric-input delta and #402 evaluator/receipt/config/comparison/test chain. The existing metric equations are unchanged. Explicit center rerank uses final rankings even when empty; retrieval-only modes pass no fixed fallback as generated response. Rerank outcomes/model identity are validated and safely persisted, verified receipts reused, historical unverifiable receipts retained without replay, and model fallback disabled for retrieval-only modes. Baseline413ec44 has seven required named behavior FAILs; the final-head native isolated PostgreSQL/SQLite race suite has 17 root groups times three PASS, including six new PostgreSQL parent groups. #402 final head has 16 SUCCESS and 3 SKIPPED checks. One unrelated unchanged Feishu deadline test originally failed; local same test race-ten and one failed-job rerun passed, with original FAIL retained. No metric formula, migration, authorization, business source, model retry or deployment changes. Revalidating these existing shared-path reviews adds no newly reviewed upstream commit. Re-read complete #403 required-search context, native search/parallel gates, evaluator normalization/observation/replay and frontend comparison deltas. Required contexts reject metadata/model-key/embedding/empty-vector failures and operational partial errors; ordinary interactive fallback and explicit BM25 are preserved. The server-owned contract is retained in immutable config and receipts; old unverified completed observations remain untouched and cannot silently score or replay. Actual baseline3f400f81 has two required behavior FAILs plus a positive BM25 control; candidate native evaluator/PG/SQLite suite has 20 root groups times three race PASS. Final #403 head has 17 SUCCESS/3 SKIPPED. No physical model retry, broader source grant, migration, corpus reindex or hard-fee accounting is introduced. Accepted #412 read-only A/B export was read and exercised through actual Vue controller/utility logic with controlled API fixtures: 29 local tests, TypeScript/build and final-head cloud CI pass. It reads existing durable admin APIs with 20-row/offset-300 pagination, snapshot/provenance/standard-input checks and an epoch fence including ABA switches; 16 MiB aggregate UTF-8 input bounds browser memory. No task/model is invoked. Add these previously untracked UI blobs to future change detection; zero new source review count. Corpus-input hash agreement is a separate in-progress report followup, not yet in this accepted source. Retained corpus visibility isolation and broader modes/fee budgets remain separate uncompleted work; no real business acceptance follows from frontend fixtures. Accepted #415 revalidation: read actual backend evaluationCorpusIdentity and index -1 receipt, then report snapshot pagination, receipt input validation and hash comparison. The persisted SHA256(JSON(passages)) must be well formed and identical; generated knowledge IDs remain outcomes and may differ. Same 31 controller/utility tests: base29PASS/2actualFAIL, candidate31PASS, TypeScript/build and exact-head8SUCCESS/3SKIP. No database, task, provider or permission path changes. Zero new source reviews. Broader evaluation modes, isolation and fee budgets remain open. Accepted #421 revalidation: read the complete final store/service/optional-interface/handler/API/UI changes, new SQLite/PostgreSQL and current/legacy HTTP tests, controller tests and native workflow. Tenant-owned stored immutable created_at/id anchors, grouped predicates,100+1 reads, bounded UI with two pinned comparison snapshots, scope/version/permission fences and original run receipts/admission retained. Three native race repetitions for each SQL backend and current/legacy HTTP contract passed; Vue36PASS, type/buildPASS. List keeps its previous expired-owner recovery; no task start/resume/model replay or new migration. Real business evaluation, financial budgets and additional modes remain incomplete. This revalidation adds zero counts.",
+      "dependency_review": "Read original three-file patch, complete final two regressions, local Evaluation always-created isolated KB path, deleteReferencedKnowledge source/tenant validation, existing worker snapshots/cancel tests and full current candidate diff. Keep source KB configuration-only copy; no business-KB deletion or permission changes. Async processing status protocol remains unchanged. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete. Re-read merged #369 passage-compaction helper and pre-index validation: actual PID count drives allocation; QA IDs/text remain immutable and hook content matching is unchanged. Invalid corpus returns before indexing and still cleans the owned KB. Nine actual-helper cases and current-head Linux race/full CI passed; full distractor corpus and JSONL remain pending. Re-read the full 3d14cd4d..139f04e5 evaluation/dataset diff: strict JSONL admission before model/setup resources, complete versioned corpus including distractors, and the original background-governor mark. Metric equations, per-item clone/worker/error handling and authorized cleanup are unchanged. Native #375/#381 full CI, migration, Redis and race receipts apply. Revalidated shared changed paths at b8067ee6649c78c49021d9e464cfbb0f513656b5: internal/application/service/evaluation.go, internal/application/service/knowledge_create.go. Read actual 139f04e5..b8067ee6 diff: optional center run binding/store is added around the existing metric hook; shared scoring, sparse/no-answer handling and corpus order remain unchanged. Snapshots persist before publication and input/step receipts precede pipeline execution, cached receipts bypass model calls; legacy invocation remains separate. Bound corpus disables post-processing through original upload overrides; cancel context retained for owned runs. Dataset/mode eligibility and same-configuration A/B are added in separate center files. No claim that missing permission/citation correctness metrics or hard fees are implemented. Revalidated actual b8067ee6..d26a52a2 changed hunks: explicit TokenLimit now enforces complete title+heading+synthetic context through SplitText/strategy/parent-child before mapping child source offsets; zero-limit keeps prior defaults and protection ordering. Coalescing refuses synthetic prefixes in source spans; new row pieces retain identity/field context, escaped-pipe offsets and source coverage. Preserved parser rows are validated unchanged before model resolution or old-index deletion. processChunks reuses cancellation/source-replacement/persist-error terminal guards instead of acknowledging unrecorded failure. Preview keeps old detected-language size_tokens_approx and adds optional configured full-input diagnostics before preview truncation. Wiki UI only repairs labels/localization and requires existing review UUID with a double-click busy guard; endpoint/proof semantics and directory totals stay intact. Native source/row tests and exact-head #387/#389 CI pass; this is not model tokenizer verification, live business fidelity or deployment acceptance. Re-read exact 27c0ab37..7e2a919d evaluation.go delta: one limiter import and a binding-scoped WithRequiredAdmission call before corpus indexing/QA. Legacy evaluator context, worker count, corpus/metric input, cancellation, memory snapshots, persistent invocation receipts and no-unknown-replay fences are unchanged. #398 complete Linux evaluation tests, real PostgreSQL center/restart receipts, isolated Redis and model wrapper/race regressions pass. #399 changes only asynchronous frontend request generations and mutation admission; API authorization and evaluator algorithms are unchanged. This shared-path revalidation adds no reviewed upstream commit. Re-read actual 7e2a919d..35035f1c evaluation.go metric-input delta and #402 evaluator/receipt/config/comparison/test chain. The existing metric equations are unchanged. Explicit center rerank uses final rankings even when empty; retrieval-only modes pass no fixed fallback as generated response. Rerank outcomes/model identity are validated and safely persisted, verified receipts reused, historical unverifiable receipts retained without replay, and model fallback disabled for retrieval-only modes. Baseline413ec44 has seven required named behavior FAILs; the final-head native isolated PostgreSQL/SQLite race suite has 17 root groups times three PASS, including six new PostgreSQL parent groups. #402 final head has 16 SUCCESS and 3 SKIPPED checks. One unrelated unchanged Feishu deadline test originally failed; local same test race-ten and one failed-job rerun passed, with original FAIL retained. No metric formula, migration, authorization, business source, model retry or deployment changes. Revalidating these existing shared-path reviews adds no newly reviewed upstream commit. Re-read complete #403 required-search context, native search/parallel gates, evaluator normalization/observation/replay and frontend comparison deltas. Required contexts reject metadata/model-key/embedding/empty-vector failures and operational partial errors; ordinary interactive fallback and explicit BM25 are preserved. The server-owned contract is retained in immutable config and receipts; old unverified completed observations remain untouched and cannot silently score or replay. Actual baseline3f400f81 has two required behavior FAILs plus a positive BM25 control; candidate native evaluator/PG/SQLite suite has 20 root groups times three race PASS. Final #403 head has 17 SUCCESS/3 SKIPPED. No physical model retry, broader source grant, migration, corpus reindex or hard-fee accounting is introduced. Accepted #412 read-only A/B export was read and exercised through actual Vue controller/utility logic with controlled API fixtures: 29 local tests, TypeScript/build and final-head cloud CI pass. It reads existing durable admin APIs with 20-row/offset-300 pagination, snapshot/provenance/standard-input checks and an epoch fence including ABA switches; 16 MiB aggregate UTF-8 input bounds browser memory. No task/model is invoked. Add these previously untracked UI blobs to future change detection; zero new source review count. Corpus-input hash agreement is a separate in-progress report followup, not yet in this accepted source. Retained corpus visibility isolation and broader modes/fee budgets remain separate uncompleted work; no real business acceptance follows from frontend fixtures. Accepted #415 revalidation: read actual backend evaluationCorpusIdentity and index -1 receipt, then report snapshot pagination, receipt input validation and hash comparison. The persisted SHA256(JSON(passages)) must be well formed and identical; generated knowledge IDs remain outcomes and may differ. Same 31 controller/utility tests: base29PASS/2actualFAIL, candidate31PASS, TypeScript/build and exact-head8SUCCESS/3SKIP. No database, task, provider or permission path changes. Zero new source reviews. Broader evaluation modes, isolation and fee budgets remain open. Accepted #421 revalidation: read the complete final store/service/optional-interface/handler/API/UI changes, new SQLite/PostgreSQL and current/legacy HTTP tests, controller tests and native workflow. Tenant-owned stored immutable created_at/id anchors, grouped predicates,100+1 reads, bounded UI with two pinned comparison snapshots, scope/version/permission fences and original run receipts/admission retained. Three native race repetitions for each SQL backend and current/legacy HTTP contract passed; Vue36PASS, type/buildPASS. List keeps its previous expired-owner recovery; no task start/resume/model replay or new migration. Real business evaluation, financial budgets and additional modes remain incomplete. This revalidation adds zero counts. Accepted #426 revalidation: inspected the complete question-model delta and existing reviewed caller contracts. Only question resolution in the three existing generation paths, optional presence-aware settings/UI/schema, model references and omitted-storage preservation change. Existing parser-row maps, full-input token budgets, source/Office fences, explicit-zero defaults, auto-tag OCR gap, model ownership/secret merges and evaluation receipt/cancellation mechanisms remain. Native20groupsx3race, required PostgreSQL/SQLite and full applicable CI24SUCCESS/3SKIP are retained. No new review count; no business quality/cost/deployment claim. Accepted #427: read exact Name/Source hash delta, real runtime client Name/Source selection and unchanged admission/resume/receipt paths. Existing configuration mismatch fence now rejects changed physical selection; display metadata stays comparable. Native baseline10 leaf assertion failures plus positive control become24groupsx3race72rootPASS0skip, native PostgreSQL/SQLite and all applicable CI14SUCCESS/3SKIP. Old hashes and receipts remain retained and are not silently upgraded; no provider call replay or migration. External provider catalog/default snapshot and full fee budgets remain incomplete. This adds zero new reviewed commits. The same review also revalidates the changed evaluation-center workflow: unchanged before/after native contracts, required PostgreSQL, actual leaf-name evidence assertions and retained artifacts were inspected and executed. It adds no production invocation or scoring behavior. The intermediate review with stale workflow blob was detected and corrected by the full inventory rather than counted as reviewed.",
       "risk": "Persistent center MVP, JSONL and verified explicit rerank execution are merged; full Wiki/MCP/negative-case/citation evaluation, strict Hybrid degradation evidence, corpus isolation verification, hard financial budgets, real enterprise A/B and deployment remain incomplete. No claimed production quality or cost effect.",
       "validation": "MERGED_ALL_APPLICABLE_CI_PASS;SOURCE_PERMISSIONS_RECOVERY_RACE_PASS;LIVE_BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
@@ -93018,16 +93295,16 @@
       ],
       "semantic_evidence": {
         "decision": "BETTER_LOCAL",
-        "reviewed_local_sha": "839d26839ae0e451ede1dda6e5ed7933bc307f2a",
+        "reviewed_local_sha": "5e809bc2b50b38ac8df00945501fbb6b52e62099",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "upstream_pr": 5385,
         "local_blobs": {
           "internal/application/service/evaluation.go": "3a892430ea76f5e9b6b0fdfd6586755ced533f8a",
           "internal/application/service/knowledge_create.go": "1b5e11e4ef528ea96bae3b11789d07328ed89420",
-          "internal/application/service/knowledge_process.go": "da34cd8f4dca7d2596bbdaaca0f9cbdc6f9ba69a",
+          "internal/application/service/knowledge_process.go": "08d15edeb01f8f6073c6c977aba74266e8cac653",
           "internal/application/service/evaluation_concurrency_test.go": "3de42c71a52d5fcde6469a03fb887e34b2ab084e",
           "internal/application/service/knowledge_delete_plan.go": "b00e42fbdbec61ab2cc1170d540b97a934726836",
-          "internal/application/service/evaluation_runs.go": "b28be72c50ab3974ca5889d6b8f3d63f20c657a5",
+          "internal/application/service/evaluation_runs.go": "0b008ddeb2416b21df71ab1625e3ee7fb2aa52e8",
           "internal/application/service/evaluation_rerank.go": "613c664b87cabf22d57d1763445e60fc910b3957",
           "internal/application/service/evaluation_rerank_outcome_test.go": "26c450e35c79052a51e7b18be0d7a704326e320c",
           "internal/application/service/evaluation_rerank_contract_test.go": "bc09031dab98e2550af799a6003c01b29afa44ff",
@@ -93043,7 +93320,7 @@
           "frontend/src/views/evaluation/EvaluationCenter.test.ts": "410614b31df7b68faea9d0008258ae029538b05a",
           "frontend/src/utils/evaluationReport.ts": "0aea9b7298dfbda76bbd1280e14e74e216efc20c",
           "frontend/src/utils/evaluationReport.test.ts": "209ed2fa6c7e76f2bafc14a436e2397a5a0f4d99",
-          ".github/workflows/upstream-v091-evaluation-center.yml": "37ad925b11b20cef0acef9a13a6ca74c256299f6",
+          ".github/workflows/upstream-v091-evaluation-center.yml": "8e525ead1a42d38c3b562cb83e4b9d667e6ffdaf",
           "internal/evaluation/runs/store.go": "a41727243cbc5a163d2b402d4262d167fa49b999",
           "internal/evaluation/runs/history_test.go": "7ef0de5be9c336a28ebab80dc50c6a18107936f4",
           "internal/handler/evaluation_runs.go": "6ad9a55d084a7ecd0deb35e7dcf66aebb62751f4",
@@ -93058,7 +93335,7 @@
         ],
         "evidence_document": "35-evaluation-and-merged-review.md",
         "difference": "Merged #360 returns synchronous passage processing/failed-state errors with failed audit outcome and partial knowledge identity. EvalDataset cleanup is registered before dataset loading, has a detached-but-authorized 10s deadline after cancellation, validates referenced-document ownership and rejects nil knowledge. Existing two-worker/snapshot/empty-set behavior remains; pre-EvalDataset startup resource leaks are separate. Subsequent #365 completed pre-run temporary-resource cleanup; #375 added strict immutable JSONL versions and #381 restored background-model governance. Subsequent merged #383 now persists runs, per-step receipts and item results with explicit unknown-outcome review; evaluation-mode completeness and exact cost budgets remain separate gaps.",
-        "dependency_review": "Read original three-file patch, complete final two regressions, local Evaluation always-created isolated KB path, deleteReferencedKnowledge source/tenant validation, existing worker snapshots/cancel tests and full current candidate diff. Keep source KB configuration-only copy; no business-KB deletion or permission changes. Async processing status protocol remains unchanged. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete. Re-read merged #369 passage-compaction helper and pre-index validation: actual PID count drives allocation; QA IDs/text remain immutable and hook content matching is unchanged. Invalid corpus returns before indexing and still cleans the owned KB. Nine actual-helper cases and current-head Linux race/full CI passed; full distractor corpus and JSONL remain pending. Re-read the full 3d14cd4d..139f04e5 evaluation/dataset diff: strict JSONL admission before model/setup resources, complete versioned corpus including distractors, and the original background-governor mark. Metric equations, per-item clone/worker/error handling and authorized cleanup are unchanged. Native #375/#381 full CI, migration, Redis and race receipts apply. Revalidated shared changed paths at b8067ee6649c78c49021d9e464cfbb0f513656b5: internal/application/service/evaluation.go, internal/application/service/knowledge_create.go. Read actual 139f04e5..b8067ee6 diff: optional center run binding/store is added around the existing metric hook; shared scoring, sparse/no-answer handling and corpus order remain unchanged. Snapshots persist before publication and input/step receipts precede pipeline execution, cached receipts bypass model calls; legacy invocation remains separate. Bound corpus disables post-processing through original upload overrides; cancel context retained for owned runs. Dataset/mode eligibility and same-configuration A/B are added in separate center files. No claim that missing permission/citation correctness metrics or hard fees are implemented. Revalidated actual b8067ee6..d26a52a2 changed hunks: explicit TokenLimit now enforces complete title+heading+synthetic context through SplitText/strategy/parent-child before mapping child source offsets; zero-limit keeps prior defaults and protection ordering. Coalescing refuses synthetic prefixes in source spans; new row pieces retain identity/field context, escaped-pipe offsets and source coverage. Preserved parser rows are validated unchanged before model resolution or old-index deletion. processChunks reuses cancellation/source-replacement/persist-error terminal guards instead of acknowledging unrecorded failure. Preview keeps old detected-language size_tokens_approx and adds optional configured full-input diagnostics before preview truncation. Wiki UI only repairs labels/localization and requires existing review UUID with a double-click busy guard; endpoint/proof semantics and directory totals stay intact. Native source/row tests and exact-head #387/#389 CI pass; this is not model tokenizer verification, live business fidelity or deployment acceptance. Re-read exact 27c0ab37..7e2a919d evaluation.go delta: one limiter import and a binding-scoped WithRequiredAdmission call before corpus indexing/QA. Legacy evaluator context, worker count, corpus/metric input, cancellation, memory snapshots, persistent invocation receipts and no-unknown-replay fences are unchanged. #398 complete Linux evaluation tests, real PostgreSQL center/restart receipts, isolated Redis and model wrapper/race regressions pass. #399 changes only asynchronous frontend request generations and mutation admission; API authorization and evaluator algorithms are unchanged. This shared-path revalidation adds no reviewed upstream commit. Re-read actual 7e2a919d..35035f1c evaluation.go metric-input delta and #402 evaluator/receipt/config/comparison/test chain. The existing metric equations are unchanged. Explicit center rerank uses final rankings even when empty; retrieval-only modes pass no fixed fallback as generated response. Rerank outcomes/model identity are validated and safely persisted, verified receipts reused, historical unverifiable receipts retained without replay, and model fallback disabled for retrieval-only modes. Baseline413ec44 has seven required named behavior FAILs; the final-head native isolated PostgreSQL/SQLite race suite has 17 root groups times three PASS, including six new PostgreSQL parent groups. #402 final head has 16 SUCCESS and 3 SKIPPED checks. One unrelated unchanged Feishu deadline test originally failed; local same test race-ten and one failed-job rerun passed, with original FAIL retained. No metric formula, migration, authorization, business source, model retry or deployment changes. Revalidating these existing shared-path reviews adds no newly reviewed upstream commit. Re-read complete #403 required-search context, native search/parallel gates, evaluator normalization/observation/replay and frontend comparison deltas. Required contexts reject metadata/model-key/embedding/empty-vector failures and operational partial errors; ordinary interactive fallback and explicit BM25 are preserved. The server-owned contract is retained in immutable config and receipts; old unverified completed observations remain untouched and cannot silently score or replay. Actual baseline3f400f81 has two required behavior FAILs plus a positive BM25 control; candidate native evaluator/PG/SQLite suite has 20 root groups times three race PASS. Final #403 head has 17 SUCCESS/3 SKIPPED. No physical model retry, broader source grant, migration, corpus reindex or hard-fee accounting is introduced. Accepted #412 read-only A/B export was read and exercised through actual Vue controller/utility logic with controlled API fixtures: 29 local tests, TypeScript/build and final-head cloud CI pass. It reads existing durable admin APIs with 20-row/offset-300 pagination, snapshot/provenance/standard-input checks and an epoch fence including ABA switches; 16 MiB aggregate UTF-8 input bounds browser memory. No task/model is invoked. Add these previously untracked UI blobs to future change detection; zero new source review count. Corpus-input hash agreement is a separate in-progress report followup, not yet in this accepted source. Retained corpus visibility isolation and broader modes/fee budgets remain separate uncompleted work; no real business acceptance follows from frontend fixtures. Accepted #415 revalidation: read actual backend evaluationCorpusIdentity and index -1 receipt, then report snapshot pagination, receipt input validation and hash comparison. The persisted SHA256(JSON(passages)) must be well formed and identical; generated knowledge IDs remain outcomes and may differ. Same 31 controller/utility tests: base29PASS/2actualFAIL, candidate31PASS, TypeScript/build and exact-head8SUCCESS/3SKIP. No database, task, provider or permission path changes. Zero new source reviews. Broader evaluation modes, isolation and fee budgets remain open. Accepted #421 revalidation: read the complete final store/service/optional-interface/handler/API/UI changes, new SQLite/PostgreSQL and current/legacy HTTP tests, controller tests and native workflow. Tenant-owned stored immutable created_at/id anchors, grouped predicates,100+1 reads, bounded UI with two pinned comparison snapshots, scope/version/permission fences and original run receipts/admission retained. Three native race repetitions for each SQL backend and current/legacy HTTP contract passed; Vue36PASS, type/buildPASS. List keeps its previous expired-owner recovery; no task start/resume/model replay or new migration. Real business evaluation, financial budgets and additional modes remain incomplete. This revalidation adds zero counts.",
+        "dependency_review": "Read original three-file patch, complete final two regressions, local Evaluation always-created isolated KB path, deleteReferencedKnowledge source/tenant validation, existing worker snapshots/cancel tests and full current candidate diff. Keep source KB configuration-only copy; no business-KB deletion or permission changes. Async processing status protocol remains unchanged. Re-read merged #365 temporary-KB startup ownership/cleanup and #366 preservation of missed retrieval rank slots, with actual startup tests and eight production hook regressions. Core formulas and dataset loop remain unchanged; the hook change repairs inputs rather than equations. Full corpus/distractor loading, JSONL, persistence, permission/no-answer modes and production acceptance remain incomplete. Re-read merged #369 passage-compaction helper and pre-index validation: actual PID count drives allocation; QA IDs/text remain immutable and hook content matching is unchanged. Invalid corpus returns before indexing and still cleans the owned KB. Nine actual-helper cases and current-head Linux race/full CI passed; full distractor corpus and JSONL remain pending. Re-read the full 3d14cd4d..139f04e5 evaluation/dataset diff: strict JSONL admission before model/setup resources, complete versioned corpus including distractors, and the original background-governor mark. Metric equations, per-item clone/worker/error handling and authorized cleanup are unchanged. Native #375/#381 full CI, migration, Redis and race receipts apply. Revalidated shared changed paths at b8067ee6649c78c49021d9e464cfbb0f513656b5: internal/application/service/evaluation.go, internal/application/service/knowledge_create.go. Read actual 139f04e5..b8067ee6 diff: optional center run binding/store is added around the existing metric hook; shared scoring, sparse/no-answer handling and corpus order remain unchanged. Snapshots persist before publication and input/step receipts precede pipeline execution, cached receipts bypass model calls; legacy invocation remains separate. Bound corpus disables post-processing through original upload overrides; cancel context retained for owned runs. Dataset/mode eligibility and same-configuration A/B are added in separate center files. No claim that missing permission/citation correctness metrics or hard fees are implemented. Revalidated actual b8067ee6..d26a52a2 changed hunks: explicit TokenLimit now enforces complete title+heading+synthetic context through SplitText/strategy/parent-child before mapping child source offsets; zero-limit keeps prior defaults and protection ordering. Coalescing refuses synthetic prefixes in source spans; new row pieces retain identity/field context, escaped-pipe offsets and source coverage. Preserved parser rows are validated unchanged before model resolution or old-index deletion. processChunks reuses cancellation/source-replacement/persist-error terminal guards instead of acknowledging unrecorded failure. Preview keeps old detected-language size_tokens_approx and adds optional configured full-input diagnostics before preview truncation. Wiki UI only repairs labels/localization and requires existing review UUID with a double-click busy guard; endpoint/proof semantics and directory totals stay intact. Native source/row tests and exact-head #387/#389 CI pass; this is not model tokenizer verification, live business fidelity or deployment acceptance. Re-read exact 27c0ab37..7e2a919d evaluation.go delta: one limiter import and a binding-scoped WithRequiredAdmission call before corpus indexing/QA. Legacy evaluator context, worker count, corpus/metric input, cancellation, memory snapshots, persistent invocation receipts and no-unknown-replay fences are unchanged. #398 complete Linux evaluation tests, real PostgreSQL center/restart receipts, isolated Redis and model wrapper/race regressions pass. #399 changes only asynchronous frontend request generations and mutation admission; API authorization and evaluator algorithms are unchanged. This shared-path revalidation adds no reviewed upstream commit. Re-read actual 7e2a919d..35035f1c evaluation.go metric-input delta and #402 evaluator/receipt/config/comparison/test chain. The existing metric equations are unchanged. Explicit center rerank uses final rankings even when empty; retrieval-only modes pass no fixed fallback as generated response. Rerank outcomes/model identity are validated and safely persisted, verified receipts reused, historical unverifiable receipts retained without replay, and model fallback disabled for retrieval-only modes. Baseline413ec44 has seven required named behavior FAILs; the final-head native isolated PostgreSQL/SQLite race suite has 17 root groups times three PASS, including six new PostgreSQL parent groups. #402 final head has 16 SUCCESS and 3 SKIPPED checks. One unrelated unchanged Feishu deadline test originally failed; local same test race-ten and one failed-job rerun passed, with original FAIL retained. No metric formula, migration, authorization, business source, model retry or deployment changes. Revalidating these existing shared-path reviews adds no newly reviewed upstream commit. Re-read complete #403 required-search context, native search/parallel gates, evaluator normalization/observation/replay and frontend comparison deltas. Required contexts reject metadata/model-key/embedding/empty-vector failures and operational partial errors; ordinary interactive fallback and explicit BM25 are preserved. The server-owned contract is retained in immutable config and receipts; old unverified completed observations remain untouched and cannot silently score or replay. Actual baseline3f400f81 has two required behavior FAILs plus a positive BM25 control; candidate native evaluator/PG/SQLite suite has 20 root groups times three race PASS. Final #403 head has 17 SUCCESS/3 SKIPPED. No physical model retry, broader source grant, migration, corpus reindex or hard-fee accounting is introduced. Accepted #412 read-only A/B export was read and exercised through actual Vue controller/utility logic with controlled API fixtures: 29 local tests, TypeScript/build and final-head cloud CI pass. It reads existing durable admin APIs with 20-row/offset-300 pagination, snapshot/provenance/standard-input checks and an epoch fence including ABA switches; 16 MiB aggregate UTF-8 input bounds browser memory. No task/model is invoked. Add these previously untracked UI blobs to future change detection; zero new source review count. Corpus-input hash agreement is a separate in-progress report followup, not yet in this accepted source. Retained corpus visibility isolation and broader modes/fee budgets remain separate uncompleted work; no real business acceptance follows from frontend fixtures. Accepted #415 revalidation: read actual backend evaluationCorpusIdentity and index -1 receipt, then report snapshot pagination, receipt input validation and hash comparison. The persisted SHA256(JSON(passages)) must be well formed and identical; generated knowledge IDs remain outcomes and may differ. Same 31 controller/utility tests: base29PASS/2actualFAIL, candidate31PASS, TypeScript/build and exact-head8SUCCESS/3SKIP. No database, task, provider or permission path changes. Zero new source reviews. Broader evaluation modes, isolation and fee budgets remain open. Accepted #421 revalidation: read the complete final store/service/optional-interface/handler/API/UI changes, new SQLite/PostgreSQL and current/legacy HTTP tests, controller tests and native workflow. Tenant-owned stored immutable created_at/id anchors, grouped predicates,100+1 reads, bounded UI with two pinned comparison snapshots, scope/version/permission fences and original run receipts/admission retained. Three native race repetitions for each SQL backend and current/legacy HTTP contract passed; Vue36PASS, type/buildPASS. List keeps its previous expired-owner recovery; no task start/resume/model replay or new migration. Real business evaluation, financial budgets and additional modes remain incomplete. This revalidation adds zero counts. Accepted #426 revalidation: inspected the complete question-model delta and existing reviewed caller contracts. Only question resolution in the three existing generation paths, optional presence-aware settings/UI/schema, model references and omitted-storage preservation change. Existing parser-row maps, full-input token budgets, source/Office fences, explicit-zero defaults, auto-tag OCR gap, model ownership/secret merges and evaluation receipt/cancellation mechanisms remain. Native20groupsx3race, required PostgreSQL/SQLite and full applicable CI24SUCCESS/3SKIP are retained. No new review count; no business quality/cost/deployment claim. Accepted #427: read exact Name/Source hash delta, real runtime client Name/Source selection and unchanged admission/resume/receipt paths. Existing configuration mismatch fence now rejects changed physical selection; display metadata stays comparable. Native baseline10 leaf assertion failures plus positive control become24groupsx3race72rootPASS0skip, native PostgreSQL/SQLite and all applicable CI14SUCCESS/3SKIP. Old hashes and receipts remain retained and are not silently upgraded; no provider call replay or migration. External provider catalog/default snapshot and full fee budgets remain incomplete. This adds zero new reviewed commits. The same review also revalidates the changed evaluation-center workflow: unchanged before/after native contracts, required PostgreSQL, actual leaf-name evidence assertions and retained artifacts were inspected and executed. It adds no production invocation or scoring behavior. The intermediate review with stale workflow blob was detected and corrected by the full inventory rather than counted as reviewed.",
         "risk": "Persistent center MVP, JSONL and verified explicit rerank execution are merged; full Wiki/MCP/negative-case/citation evaluation, strict Hybrid degradation evidence, corpus isolation verification, hard financial budgets, real enterprise A/B and deployment remain incomplete. No claimed production quality or cost effect.",
         "validation": "MERGED_ALL_APPLICABLE_CI_PASS;SOURCE_PERMISSIONS_RECOVERY_RACE_PASS;LIVE_BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
         "validation_evidence": [
@@ -93079,17 +93356,17 @@
           "evidence/pr-415-acceptance.json",
           "evidence/evaluation-corpus-report-local.json",
           "evidence/pr-421-acceptance.json",
-          "evidence/evaluation-history-native-acceptance.json"
+          "evidence/evaluation-history-native-acceptance.json",
+          "evidence/pr-426-acceptance.json",
+          "evidence/independent-question-model-native.json",
+          "evidence/pr-427-acceptance.json",
+          "evidence/evaluation-runtime-identity-native.json"
         ],
         "local_pr": 360,
         "local_merge_sha": "b6b87d0fb987ebb42cfcfecdb384fc263e6f0228",
-        "revalidation_evidence_document": "99-history-gallery-accepted-checkpoint.md",
+        "revalidation_evidence_document": "106-question-model-and-parser-source-checkpoint.md",
         "revalidation_changed_paths": [
           "internal/application/service/evaluation_runs.go",
-          "internal/types/interfaces/evaluation_center.go",
-          "frontend/src/api/evaluation.ts",
-          "frontend/src/views/evaluation/EvaluationCenter.vue",
-          "frontend/src/views/evaluation/EvaluationCenter.test.ts",
           ".github/workflows/upstream-v091-evaluation-center.yml"
         ]
       },
@@ -97849,7 +98126,7 @@
       "patch_id": "6e4843badd54d690aa7bf083324c2f4f8b7008ed",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "MERGE",
+      "decision": "ALREADY_PRESENT",
       "semantic_review": "REVIEWED",
       "paths": [
         "internal/application/service/knowledge_util.go",
@@ -97865,7 +98142,7 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Read both initial changed paths, final v0.9.1 source/tests and empty successor path history. Read getFileType, common import gate, upload FileType assignment, clone/retry payload construction, multimodal-disabled guard and post-process image branch. No schema/config migration. Native base two actual failure groups and audio/video positive controls; candidate six groups xthree race=18PASS0skip and applicable CI passed. Default model, Office/IRM/source grants and image format allow-list remain unchanged.",
+      "dependency_review": "Read both initial changed paths, final v0.9.1 source/tests and empty successor path history. Read getFileType, common import gate, upload FileType assignment, clone/retry payload construction, multimodal-disabled guard and post-process image branch. No schema/config migration. Native base two actual failure groups and audio/video positive controls; candidate six groups xthree race=18PASS0skip and applicable CI passed. Default model, Office/IRM/source grants and image format allow-list remain unchanged. Accepted #426 revalidation: inspected the complete question-model delta and existing reviewed caller contracts. Only question resolution in the three existing generation paths, optional presence-aware settings/UI/schema, model references and omitted-storage preservation change. Existing parser-row maps, full-input token budgets, source/Office fences, explicit-zero defaults, auto-tag OCR gap, model ownership/secret merges and evaluation receipt/cancellation mechanisms remain. Native20groupsx3race, required PostgreSQL/SQLite and full applicable CI24SUCCESS/3SKIP are retained. No new review count; no business quality/cost/deployment claim.",
       "risk": "Existing multimodal enabled/disabled policy now also applies to uppercase images. Does not prove OCR/VLM output quality or real model cost. No automatic historical reparse, index rebuild, production data mutation or provider call performed.",
       "validation": "MERGED_CI_PASS;NATIVE_BEFORE_AFTER_RACE_PASS;BUSINESS_NOT_RUN;DEPLOYMENT_NOT_RUN",
       "same_path_chain": [
@@ -97873,19 +98150,19 @@
         "internal/application/service/knowledge_util_filetype_test.go"
       ],
       "semantic_evidence": {
-        "decision": "MERGE",
+        "decision": "ALREADY_PRESENT",
         "domain": "parsing",
         "upstream_prs": [
           5371
         ],
-        "reviewed_local_sha": "57054ead0c5119940e4ff517cfc7c23c00376f8e",
+        "reviewed_local_sha": "444e30fd884826a3d1a0ae2b8bc914d382b77b4a",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "local_blobs": {
           "internal/application/service/knowledge_util.go": "7782931a85abebb7e52614df8436bc0310590dc4",
           "internal/application/service/knowledge_util_filetype_test.go": "80129a4b9cb33d53246b12b1a74a9577f36137cf",
           "internal/application/service/knowledge_image_case_test.go": "b6723fe12f131cec05b57917f1c2c4e234fc4898",
           "internal/application/service/knowledge_create.go": "1b5e11e4ef528ea96bae3b11789d07328ed89420",
-          "internal/application/service/knowledge_process.go": "da34cd8f4dca7d2596bbdaaca0f9cbdc6f9ba69a",
+          "internal/application/service/knowledge_process.go": "08d15edeb01f8f6073c6c977aba74266e8cac653",
           "internal/application/service/knowledge_clone_move.go": "596589761e1732c5bbf318b835e948a2b2ae0368",
           ".github/workflows/upstream-v091-image-filetype.yml": "df2e1088f3701dd851bfed7cb134a3fdc329220c"
         },
@@ -97898,15 +98175,20 @@
           "internal/application/service/knowledge_util_filetype_test.go"
         ],
         "evidence_document": "95-uppercase-image-gate.md",
-        "revalidation_evidence_document": "96-auto-tag-and-image-accepted-checkpoint.md",
+        "revalidation_evidence_document": "106-question-model-and-parser-source-checkpoint.md",
         "implementation_status": "ACCEPTED_UPSTREAM_FIX",
-        "difference": "Uppercase extensions pass local import admission and remain raw in upload/clone/retry FileType. Local IsImageType lacked normalization while audio/video already normalize. Reuse final upstream ToLower and both native upstream regressions in a separate file, retaining custom HTML/XMind/import/table tests. No parser replacement or wider image allow-list.",
-        "dependency_review": "Read both initial changed paths, final v0.9.1 source/tests and empty successor path history. Read getFileType, common import gate, upload FileType assignment, clone/retry payload construction, multimodal-disabled guard and post-process image branch. No schema/config migration. Native base two actual failure groups and audio/video positive controls; candidate six groups xthree race=18PASS0skip and applicable CI passed. Default model, Office/IRM/source grants and image format allow-list remain unchanged.",
+        "difference": "Merged #419 normalizes IsImageType with ToLower and retains both final native upstream regression cases. #426 changes only question-generation selection in the same process file; raw upload/clone/retry FileType and image allow-list remain protected. Live image-quality acceptance is still NOT_RUN.",
+        "dependency_review": "Read both initial changed paths, final v0.9.1 source/tests and empty successor path history. Read getFileType, common import gate, upload FileType assignment, clone/retry payload construction, multimodal-disabled guard and post-process image branch. No schema/config migration. Native base two actual failure groups and audio/video positive controls; candidate six groups xthree race=18PASS0skip and applicable CI passed. Default model, Office/IRM/source grants and image format allow-list remain unchanged. Accepted #426 revalidation: inspected the complete question-model delta and existing reviewed caller contracts. Only question resolution in the three existing generation paths, optional presence-aware settings/UI/schema, model references and omitted-storage preservation change. Existing parser-row maps, full-input token budgets, source/Office fences, explicit-zero defaults, auto-tag OCR gap, model ownership/secret merges and evaluation receipt/cancellation mechanisms remain. Native20groupsx3race, required PostgreSQL/SQLite and full applicable CI24SUCCESS/3SKIP are retained. No new review count; no business quality/cost/deployment claim.",
         "risk": "Existing multimodal enabled/disabled policy now also applies to uppercase images. Does not prove OCR/VLM output quality or real model cost. No automatic historical reparse, index rebuild, production data mutation or provider call performed.",
         "validation": "MERGED_CI_PASS;NATIVE_BEFORE_AFTER_RACE_PASS;BUSINESS_NOT_RUN;DEPLOYMENT_NOT_RUN",
         "validation_evidence": [
           "evidence/pr-419-acceptance.json",
-          "evidence/image-filetype-native-before-after.json"
+          "evidence/image-filetype-native-before-after.json",
+          "evidence/pr-426-acceptance.json",
+          "evidence/independent-question-model-native.json"
+        ],
+        "revalidation_changed_paths": [
+          "internal/application/service/knowledge_process.go"
         ]
       },
       "changed_review_paths": []

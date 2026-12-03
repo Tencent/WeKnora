@@ -1,5 +1,17 @@
 # 企业兼容性验收约束
 
+## Accepted question-model compatibility 444e30fd
+
+Default inherits the existing enterprise summary model. Owner-scoped model
+bindings, shared-admin omission/unchanged behavior, document pin restrictions,
+disabled-model references and legacy serialized bytes have native/HTTP/real
+isolated PostgreSQL/SQLite evidence. Model-only settings retain omitted remote
+storage. No migration, reparse, index rebuild or provider call is dispatched by
+saving; existing Wiki/evaluation physical-call safeguards are retained. This is
+not a new universal question replay ledger or hard fee budget. SID/OA, directory,
+Office/source and Personal MCP paths are not replaced. Live enterprise acceptance
+remains NOT_RUN. See [106](106-question-model-and-parser-source-checkpoint.md).
+
 ## 2026-12-03: accepted Feishu/model batch 358fd1cc
 
 Accepted #405 retains personal OAuth, bounded discovery/frontiers, source permissions and normal authorized sync; #406 retains builtin/SystemAdmin policy, immutable embedding space, separate credentials and redaction. No new approval, source grant, cursor reset or vector rebuild. Live enterprise compatibility and uniform deployment remain NOT_RUN.
