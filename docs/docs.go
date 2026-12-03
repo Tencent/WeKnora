@@ -21549,6 +21549,10 @@ const docTemplate = `{
                 "enabled": {
                     "type": "boolean"
                 },
+                "model_id": {
+                    "description": "ModelID optionally selects a question model; empty inherits the summary model.",
+                    "type": "string"
+                },
                 "question_count": {
                     "description": "Number of questions to generate per chunk (default: 3, max: 10)",
                     "type": "integer"
@@ -24915,6 +24919,9 @@ const docTemplate = `{
                         },
                         "enabled": {
                             "type": "boolean"
+                        },
+                        "modelId": {
+                            "type": "string"
                         },
                         "questionCount": {
                             "type": "integer"

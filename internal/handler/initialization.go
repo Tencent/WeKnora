@@ -155,6 +155,7 @@ type KBModelConfigRequest struct {
 
 	// 问题生成配置
 	QuestionGeneration struct {
+		ModelID            *string `json:"modelId,omitempty"`
 		Enabled            *bool   `json:"enabled"`
 		QuestionCount      *int    `json:"questionCount"`
 		CustomInstructions *string `json:"customInstructions"`
@@ -272,6 +273,11 @@ func (h *InitializationHandler) UpdateKBConfig(c *gin.Context) {
 		_ = c.Error(err)
 		return
 	}
+	questionModelID, err := h.resolveQuestionGenerationModel(ctx, req.QuestionGeneration.ModelID, kb, ownWorkspace)
+	if err != nil {
+		_ = c.Error(err)
+		return
+	}
 
 	// 检查Embedding模型是否可以修改
 	if kb.EmbeddingModelID != "" && req.EmbeddingModelID != "" && kb.EmbeddingModelID != req.EmbeddingModelID {
@@ -380,9 +386,12 @@ func (h *InitializationHandler) UpdateKBConfig(c *gin.Context) {
 	// infrastructure: another workspace can neither see the owner's backends
 	// nor bind the KB to one of its own, so it may only leave them unchanged.
 	if ownWorkspace {
-		if err := h.applyKBStorageBinding(ctx, kb, kbIDStr, &req); err != nil {
-			_ = c.Error(err)
-			return
+		// Model-only saves must not turn an omitted provider into "local".
+		if strings.TrimSpace(req.StorageProvider) != "" || strings.TrimSpace(req.StorageBackendID) != "" {
+			if err := h.applyKBStorageBinding(ctx, kb, kbIDStr, &req); err != nil {
+				_ = c.Error(err)
+				return
+			}
 		}
 	} else if kbStorageBindingChanged(kb, req.StorageBackendID, req.StorageProvider) {
 		_ = c.Error(errors.NewForbiddenError("只有知识库所属空间可以修改存储配置"))
@@ -428,12 +437,15 @@ func (h *InitializationHandler) UpdateKBConfig(c *gin.Context) {
 			return
 		}
 	}
-	if req.QuestionGeneration.Enabled != nil ||
+	if req.QuestionGeneration.ModelID != nil || req.QuestionGeneration.Enabled != nil ||
 		req.QuestionGeneration.QuestionCount != nil ||
 		req.QuestionGeneration.CustomInstructions != nil {
 		firstEnable := kb.QuestionGenerationConfig == nil || !kb.QuestionGenerationConfig.Enabled
 		if kb.QuestionGenerationConfig == nil {
 			kb.QuestionGenerationConfig = &types.QuestionGenerationConfig{}
+		}
+		if req.QuestionGeneration.ModelID != nil {
+			kb.QuestionGenerationConfig.ModelID = questionModelID
 		}
 		if req.QuestionGeneration.Enabled != nil {
 			kb.QuestionGenerationConfig.Enabled = *req.QuestionGeneration.Enabled
@@ -1778,6 +1790,7 @@ func (h *InitializationHandler) buildConfigResponse(ctx context.Context, models 
 
 	if kb.QuestionGenerationConfig != nil {
 		config["questionGeneration"] = map[string]interface{}{
+			"modelId":            kb.QuestionGenerationConfig.ModelID,
 			"enabled":            kb.QuestionGenerationConfig.Enabled,
 			"questionCount":      kb.QuestionGenerationConfig.QuestionCount,
 			"customInstructions": kb.QuestionGenerationConfig.CustomInstructions,

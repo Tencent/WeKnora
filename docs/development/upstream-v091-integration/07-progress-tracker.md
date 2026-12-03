@@ -1,6 +1,17 @@
 # 专项进度与交付台账
 
 
+## Independent question-model candidate after9d5bd963
+
+Upstream #4718 adaptation connects existing settings, model references and three
+generation entries, preserving enterprise-summary inheritance and old-client
+omissions. Local31 UI/controller/loader/locale tests, types/build/vet and3 native
+legacy-JSON race repetitions PASS. Linux/required PostgreSQL behavior and cloud
+CI pending; deployment, real business question/retrieval/cost A/B and production
+NOT_RUN. A separate unchanged pre-feature owner-storage contract is included for
+the model-only omitted-provider fix. Source audit counts are not increased by
+this candidate. See [103](103-independent-question-model.md) and local evidence.
+
 ## 2026-12-04 accepted Wiki retention and unified-source material
 
 Frozen functional main `04e75eb497dac29cbe358147bccc3555c5b5ee49` includes merged #423 source/evidence records and

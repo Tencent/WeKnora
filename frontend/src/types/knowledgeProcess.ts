@@ -40,6 +40,8 @@ export interface ASRConfigOverride {
 }
 
 export interface QuestionGenerationConfigOverride {
+  /** Optional pin to the KB's configured model; a different binding is rejected. */
+  model_id?: string
   enabled?: boolean
   question_count?: number
   custom_instructions?: string
