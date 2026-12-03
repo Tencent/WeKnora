@@ -14,6 +14,7 @@ on:
       - frontend/src/api/evaluation.ts
       - frontend/src/views/evaluation/**
       - frontend/src/utils/evaluationComparison*
+      - frontend/src/utils/evaluationReport*
       - internal/types/interfaces/evaluation_center.go
       - .github/workflows/upstream-v091-evaluation-center.yml
   push:

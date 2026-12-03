@@ -352,3 +352,9 @@ Functional pin 09d812f3 / #408: source MERGED, applicable cloud CI PASS
 Test deployment, real business acceptance and production remain NOT_RUN.
 Inventory: 126 REVIEWED / 0 STALE; original queue **730 remaining**.
 See [evidence and remaining limits](86-shared-owner-accepted-checkpoint.md).
+
+## Evaluation A/B report candidate
+
+Independent read-only report export implemented; 29 local frontend tests PASS, with a 16 MiB read budget.
+Cloud CI PENDING; test deployment, real business acceptance and production NOT_RUN.
+See [scope, validation and remaining limits](88-evaluation-ab-report.md).

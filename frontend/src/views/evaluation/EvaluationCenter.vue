@@ -53,6 +53,8 @@
     <section><h2>A/B 对比</h2>
       <label>基线<select v-model="baseline"><option value="">请选择</option><option v-for="r in completed" :key="r.id" :value="r.id">{{ r.id.slice(0,8) }} · {{ r.config.mode }}</option></select></label>
       <label>候选<select v-model="candidate"><option value="">请选择</option><option v-for="r in completed" :key="r.id" :value="r.id">{{ r.id.slice(0,8) }} · {{ r.config.mode }}</option></select></label>
+      <t-button variant="outline" :disabled="!comparison?.length || busy" :loading="busy" @click="exportReport">导出 A/B 报告</t-button>
+      <p>报告包含已保存的逐题标准证据、召回、排序、引用、答案和延迟，仅供当前授权范围内使用。导出不会重新执行评测或调用模型。</p>
       <p>仅比较同语料版本、模型配置、TopK 和输出上限、且执行严格检索错误校验的成功任务。Rerank 任务还需保留可验证的排序执行诊断；无法验证检索或排序执行的历史任务继续保留，不自动重跑。检索指标为隔离语料结果；答案正确性、引用准确性和业务质量仍需对应专项验收。</p>
       <table v-if="comparison"><thead><tr><th>检索指标</th><th>基线</th><th>候选</th><th>变化</th></tr></thead><tbody>
         <tr v-for="row in comparison" :key="row.key"><td>{{ row.key }}</td><td>{{ row.baseline.toFixed(4) }}</td><td>{{ row.candidate.toFixed(4) }}</td><td>{{ row.delta.toFixed(4) }}</td></tr>
@@ -66,6 +68,7 @@ import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { evaluationAPI, comparisonRows, type DatasetVersion, type EvaluationConfig, type EvaluationRun, type EvaluationItem } from '@/api/evaluation'
 import { listKnowledgeBases } from '@/api/knowledge-base'
+import { evaluationABReport } from '@/utils/evaluationReport'
 const auth=useAuthStore()
 const allowed=computed(()=>auth.isSystemAdmin || ['owner','admin'].includes(auth.currentTenantRole))
 const datasets=ref<DatasetVersion[]>([]), runs=ref<EvaluationRun[]>([]), knowledgeBases=ref<{id:string;name:string}[]>([])
@@ -169,6 +172,20 @@ async function exportDataset(){
       const a=document.createElement('a');a.href=url;a.download=d.dataset_id+'-'+d.version.slice(0,12)+'-'+name+'.jsonl'
       a.click();URL.revokeObjectURL(url)
     }
+  }catch(e){if(currentWrite(ticket))fail(e)}finally{finishWrite(ticket)}
+}
+async function exportReport(){
+  const a=runs.value.find(r=>r.id===baseline.value), b=runs.value.find(r=>r.id===candidate.value)
+  if(!a || !b)return
+  const ticket=beginWrite();if(!ticket)return
+  try{
+    const report=await evaluationABReport(a,b,evaluationAPI.detail,()=>currentWrite(ticket))
+    if(!currentWrite(ticket))return
+    const url=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}))
+    try{
+      const link=document.createElement('a');link.href=url
+      link.download='knowhub-ab-'+a.id.slice(0,8)+'-'+b.id.slice(0,8)+'.json';link.click()
+    }finally{URL.revokeObjectURL(url)}
   }catch(e){if(currentWrite(ticket))fail(e)}finally{finishWrite(ticket)}
 }
 watch(()=>[auth.effectiveTenantId,allowed.value],()=>{
