@@ -55,6 +55,34 @@ jobs:
           cache: true
       - name: Install native test prerequisites
         run: sudo apt-get update && sudo apt-get install -y build-essential libsqlite3-dev
+      - name: Reproduce retained embedding selection failure without changing baseline source
+        run: |
+          set -euo pipefail
+          mkdir -p evaluation-embedding-pin-evidence
+          baseline="$RUNNER_TEMP/evaluation-embedding-pin-baseline"
+          git worktree add --detach "$baseline" 79daa1dbf439205008b51e5af159c70cd30dfd69
+          cp internal/application/service/evaluation_embedding_pin_test.go "$baseline/internal/application/service/"
+          set +e
+          (cd "$baseline" && go test -json -race -p 2 -count=1 -timeout=5m ./internal/application/service \
+            -run '^TestEvaluationCenter(RetainedEmbeddingPin|FreshRunsIgnoreCallerEmbeddingPin)') \
+            > evaluation-embedding-pin-evidence/baseline.jsonl 2> evaluation-embedding-pin-evidence/baseline.stderr
+          result=$?
+          set -e
+          test "$result" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(x) for x in Path('evaluation-embedding-pin-evidence/baseline.jsonl').read_text().splitlines()]
+          assert not any(e.get('Action') in {'build-fail','skip'} for e in events)
+          failed={e.get('Test') for e in events if e.get('Action')=='fail'}
+          root='TestEvaluationCenterRetainedEmbeddingPinSurvivesCatalogReorder'
+          assert {root,root+'/sqlite',root+'/postgres'}<=failed
+          for name in ['TestEvaluationCenterFreshRunsIgnoreCallerEmbeddingPin',
+                       'TestEvaluationCenterRetainedEmbeddingPinKeepsExistingGuards']:
+              assert any(e.get('Action')=='pass' and e.get('Test')==name for e in events),name
+          output=''.join(e.get('Output','') for e in events)
+          assert 'catalog reorder must not replace the retained embedding selection' in output
+          PY
       - name: Reproduce changed model identity and retained-resume failures
         run: |
           set -euo pipefail
@@ -188,6 +216,9 @@ jobs:
           events=[json.loads(x) for x in Path('evaluation-rerank-evidence/candidate.jsonl').read_text().splitlines()]
           assert not any(e.get('Action') in {'fail','build-fail'} for e in events)
           for name in ['TestEvaluationHistoryHTTP','TestEvaluationHistoryHTTPLegacyCompatibility',
+                       'TestEvaluationCenterRetainedEmbeddingPinSurvivesCatalogReorder',
+                       'TestEvaluationCenterFreshRunsIgnoreCallerEmbeddingPin',
+                       'TestEvaluationCenterRetainedEmbeddingPinKeepsExistingGuards',
                        'TestEvaluationCenterModelIdentityTracksRuntimeSelection',
                        'TestEvaluationCenterModelIdentityFencesRetainedResume/sqlite/name',
                        'TestEvaluationCenterModelIdentityFencesRetainedResume/sqlite/source',
@@ -196,6 +227,11 @@ jobs:
               assert sum(e.get('Action')=='pass' and e.get('Test')==name for e in events)==3,name
           PY
           git rev-parse HEAD > evaluation-rerank-evidence/source.txt
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: evaluation-embedding-pin-evidence-${{ github.sha }}
+          path: evaluation-embedding-pin-evidence/
       - uses: actions/upload-artifact@v6
         if: always()
         with:
