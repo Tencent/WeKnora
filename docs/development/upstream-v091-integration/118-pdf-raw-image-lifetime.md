@@ -1,4 +1,18 @@
-# PDF raw JPEG release candidate
+# Accepted PDF raw JPEG release
+
+Accepted [#439](https://github.com/suoak/WeKnora/pull/439), head
+`0bb9722ffa1fc1320331f52242aed3da3c5cee4a`, merged main
+`c68da90a4545d565362bcd213fb888e8bb3cb9d9`:10 CI SUCCESS/3 SKIP.
+Same native baseline contract2 actual assertion failures; candidate2x3=6PASS,
+zero errors/skips. Existing native router/image/locator regression72PASS/3
+missing-PDF SKIP; full DocReader474PASS/13 explicit SKIP and Go client PASS.
+Actual tested source `90702664cfbda9b565fc527bbb9cf3b5e046e400` matches all6
+changed file blobs in head and accepted merge.
+[Native logs/source/skips proof](evidence/pdf-raw-image-lifetime-native.json),
+[exact-head CI receipt](evidence/pr-439-acceptance.json). Test deployment,
+real large-document RSS/fidelity/latency, business and production NOT_RUN.
+
+The following candidate-creation snapshot is retained as history.
 
 Upstream [#4562](https://github.com/Tencent/WeKnora/pull/4562),
 commit `b581f95217364241be4690db3e28d54c2895dc91`, is already semantically reviewed.
@@ -20,7 +34,7 @@ avoid mocks retaining image arguments. Both automatic and forced-scanned public
 entry points run the same assertions on baseline and candidate; errors/skips
 cannot count as the expected baseline assertion failures.
 
-| Delivery layer | Status |
+| Delivery layer | Status at candidate creation |
 | --- | --- |
 | Source | CANDIDATE; exact upstream patch, local syntax/diff checks PASS |
 | Native/cloud CI | NOT_RUN at candidate creation; required before merge |
