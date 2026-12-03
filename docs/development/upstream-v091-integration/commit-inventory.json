@@ -1,5 +1,5 @@
 {
-  "baseline": "358fd1ccd5a46092708b9b8e55bc0b29f1744626",
+  "baseline": "09d812f37e59840672b7d499500e551c2cab0e6c",
   "merge_base": "bccb4b151bae403508da77fbb174efc79dc47c1a",
   "tags": {
     "v0.8.0": "1edcd54b43606d9079bb36650efe3f68707a79ea",
@@ -20,8 +20,8 @@
     "PATCH_ID": 2
   },
   "semantic_counts": {
-    "PENDING": 1117,
-    "REVIEWED": 125
+    "PENDING": 1116,
+    "REVIEWED": 126
   },
   "notice": "Exhaustive commit inventory is not completed semantic feature review.",
   "path_fix_chains": {
@@ -55727,7 +55727,7 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "No SQL migration. Retain exact published-source authorization, parent-slot quotas, fair queues, model call audit and GoPersonalMCP response compatibility. Diagnostic full image paths depend on multimodal recall work and must not force production embedding migration. Existing env_file is part of configuration evidence. Re-read actual d26a52a2..a6ae1e14 changed hunks and identity helper: only ResolveEmbeddingModelKeys changes behavior, using existing owner context, opaque ConfigFromModel identity, tenant-scoped fallback and empty Wiki-only identity. Store-group and pipeline caller changes are comments. No eligibility, parent-slot, RRF/MMR, passage/metadata, raw-body-cap, DB pool, partial-result or authorization algorithm is replaced. #391 exact-head applicable CI and baseline/candidate identity regression PASS. This shared-path revalidation is not an additional reviewed upstream commit.",
+      "dependency_review": "No SQL migration. Retain exact published-source authorization, parent-slot quotas, fair queues, model call audit and GoPersonalMCP response compatibility. Diagnostic full image paths depend on multimodal recall work and must not force production embedding migration. Existing env_file is part of configuration evidence. Re-read actual d26a52a2..a6ae1e14 changed hunks and identity helper: only ResolveEmbeddingModelKeys changes behavior, using existing owner context, opaque ConfigFromModel identity, tenant-scoped fallback and empty Wiki-only identity. Store-group and pipeline caller changes are comments. No eligibility, parent-slot, RRF/MMR, passage/metadata, raw-body-cap, DB pool, partial-result or authorization algorithm is replaced. #391 exact-head applicable CI and baseline/candidate identity regression PASS. This shared-path revalidation is not an additional reviewed upstream commit. Revalidated #408 against accepted 358fd1cc..09d812f3: owner-only factory context; rerank selection and metadata constructors unchanged. Existing ID-only wrappers remain, agent inheritance and source permission checks preserved; the Wiki model fixture now supplies a real tenant. Native model requirement tests pass; this is not another reviewed commit.",
       "risk": "Source review only; new code not yet implemented except already-local equivalents. Real retrieval quality/latency/model-cost A/B, raw API permission regression for new adaptations, live webpage/Codex/GoMCP and deployment NOT_RUN. Do not count synthetic parity/benchmark/fixture results as business improvement.",
       "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
       "same_path_chain": [
@@ -55738,10 +55738,10 @@
       ],
       "semantic_evidence": {
         "decision": "MERGE",
-        "reviewed_local_sha": "a6ae1e145513c90669f47b237f3023e231f9ce6b",
+        "reviewed_local_sha": "09d812f37e59840672b7d499500e551c2cab0e6c",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "local_blobs": {
-          "internal/application/service/chat_pipeline/data_analysis.go": "9a60d2e18f55bdca8c4b204abef8e7f49f000e3c",
+          "internal/application/service/chat_pipeline/data_analysis.go": "40b1df5d9c4a53eccc0f5a51333487529abf951a",
           "internal/application/service/chat_pipeline/search_entity.go": "f6af4aa16f9f55137f3af2b9043e3c032c49a4c5",
           "internal/application/service/chat_pipeline/search_entity_metadata_test.go": null,
           "internal/application/service/knowledgebase_search.go": "3a3c0f6bfe29351710bfb49a4d8579dbe7fccce3",
@@ -55767,17 +55767,17 @@
         "source_group": "retrieval_pipeline",
         "source_evidence_document": "evidence/semantic-batch03-source-review.json",
         "difference": "MERGE existing custom metadata/description/channel/matched content fields lost by graph/data-analysis/cached map constructors. Final roundtrip keeps locators and original zero graph score; preserve current authorization and canonical-source checks, add only existing DTO fields; no vector rebuild.",
-        "dependency_review": "No SQL migration. Retain exact published-source authorization, parent-slot quotas, fair queues, model call audit and GoPersonalMCP response compatibility. Diagnostic full image paths depend on multimodal recall work and must not force production embedding migration. Existing env_file is part of configuration evidence. Re-read actual d26a52a2..a6ae1e14 changed hunks and identity helper: only ResolveEmbeddingModelKeys changes behavior, using existing owner context, opaque ConfigFromModel identity, tenant-scoped fallback and empty Wiki-only identity. Store-group and pipeline caller changes are comments. No eligibility, parent-slot, RRF/MMR, passage/metadata, raw-body-cap, DB pool, partial-result or authorization algorithm is replaced. #391 exact-head applicable CI and baseline/candidate identity regression PASS. This shared-path revalidation is not an additional reviewed upstream commit.",
+        "dependency_review": "No SQL migration. Retain exact published-source authorization, parent-slot quotas, fair queues, model call audit and GoPersonalMCP response compatibility. Diagnostic full image paths depend on multimodal recall work and must not force production embedding migration. Existing env_file is part of configuration evidence. Re-read actual d26a52a2..a6ae1e14 changed hunks and identity helper: only ResolveEmbeddingModelKeys changes behavior, using existing owner context, opaque ConfigFromModel identity, tenant-scoped fallback and empty Wiki-only identity. Store-group and pipeline caller changes are comments. No eligibility, parent-slot, RRF/MMR, passage/metadata, raw-body-cap, DB pool, partial-result or authorization algorithm is replaced. #391 exact-head applicable CI and baseline/candidate identity regression PASS. This shared-path revalidation is not an additional reviewed upstream commit. Revalidated #408 against accepted 358fd1cc..09d812f3: owner-only factory context; rerank selection and metadata constructors unchanged. Existing ID-only wrappers remain, agent inheritance and source permission checks preserved; the Wiki model fixture now supplies a real tenant. Native model requirement tests pass; this is not another reviewed commit.",
         "risk": "Source review only; new code not yet implemented except already-local equivalents. Real retrieval quality/latency/model-cost A/B, raw API permission regression for new adaptations, live webpage/Codex/GoMCP and deployment NOT_RUN. Do not count synthetic parity/benchmark/fixture results as business improvement.",
         "validation": "SOURCE_REVIEWED;NEW_BEHAVIOR_TESTS_NOT_RUN;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
         "validation_evidence": [
-          "evidence/pr-391-acceptance.json"
+          "evidence/pr-391-acceptance.json",
+          "evidence/pr-408-acceptance.json"
         ],
         "revalidation_changed_paths": [
-          "internal/application/service/knowledgebase_search.go",
-          "internal/application/service/knowledgebase_search_storegroup.go"
+          "internal/application/service/chat_pipeline/data_analysis.go"
         ],
-        "revalidation_evidence_document": "70-accepted-model-and-release-checkpoint.md"
+        "revalidation_evidence_document": "86-shared-owner-accepted-checkpoint.md"
       },
       "changed_review_paths": []
     },
@@ -68617,7 +68617,7 @@
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
       "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "semantic_review": "REVIEWED",
       "paths": [
         "internal/application/service/chat_pipeline/common.go",
         "internal/application/service/chat_pipeline/data_analysis.go",
@@ -68639,14 +68639,19 @@
         "internal/application/service/chat_pipeline/data_analysis.go",
         "internal/application/service/chat_pipeline/extract_entity.go",
         "internal/application/service/chat_pipeline/query_understand.go",
+        "internal/application/service/chat_pipeline/shared_chat_model_test.go",
         "internal/application/service/session_agent_qa.go",
         "internal/application/service/session_knowledge_qa.go",
         "internal/application/service/session_model_requirement_test.go",
         "internal/application/service/session_qa_helpers.go",
+        "internal/application/service/session_shared_chat_model_test.go",
         "internal/application/service/tenant.go",
+        "internal/application/service/tenant_model_credentials_test.go",
         "internal/types/chat_manage.go"
       ],
-      "identical_final_blobs": [],
+      "identical_final_blobs": [
+        "internal/application/service/chat_pipeline/shared_chat_model_test.go"
+      ],
       "tests": [
         "internal/application/service/chat_pipeline/shared_chat_model_test.go",
         "internal/application/service/session_model_requirement_test.go",
@@ -68656,9 +68661,9 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Read all 14 upstream changed paths and final v0.9.1 implementation, native tests and ownership successor chain. Actual local QA/Agent/common/data-analysis/entity/query-understanding/fallback call sites, tenant credential cache, private SQL model/KB repository and physical source guards were reviewed. Existing call audit/fingerprint/unknown outcome/usage wrappers unchanged. No SQL migration, provider retry, full reindex or new task framework.",
+      "risk": "Controlled native streams and SQL scope tests do not prove live enterprise answer quality, complete cross-account financial budgets or real model cost. Live web/Codex/GoMCP shared QA, business A/B, test deployment and production acceptance NOT_RUN.",
+      "validation": "MERGED_CI_PASS;NATIVE_BEFORE_AFTER_PASS;POSTGRES_SQLITE_RACE_PASS;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
       "same_path_chain": [
         "internal/application/service/chat_pipeline/common.go",
         "internal/application/service/chat_pipeline/data_analysis.go",
@@ -68672,7 +68677,86 @@
         "internal/application/service/tenant.go",
         "internal/handler/session/quick_answer_error_test.go",
         "internal/types/chat_manage.go"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "ADAPT",
+        "domain": "models",
+        "upstream_prs": [
+          4557
+        ],
+        "reviewed_local_sha": "09d812f37e59840672b7d499500e551c2cab0e6c",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "reviewed_upstream_paths": [
+          "internal/application/service/chat_pipeline/common.go",
+          "internal/application/service/chat_pipeline/data_analysis.go",
+          "internal/application/service/chat_pipeline/extract_entity.go",
+          "internal/application/service/chat_pipeline/query_understand.go",
+          "internal/application/service/chat_pipeline/shared_chat_model_test.go",
+          "internal/application/service/session_agent_qa.go",
+          "internal/application/service/session_knowledge_qa.go",
+          "internal/application/service/session_model_requirement_test.go",
+          "internal/application/service/session_qa_helpers.go",
+          "internal/application/service/session_shared_chat_model_test.go",
+          "internal/application/service/tenant.go",
+          "internal/application/service/tenant_model_credentials_test.go",
+          "internal/handler/session/quick_answer_error_test.go",
+          "internal/types/chat_manage.go"
+        ],
+        "local_blobs": {
+          "internal/application/service/chat_pipeline/common.go": "b4a1313b9ce308f7393aaa7ca27137e93a5dfb92",
+          "internal/application/service/chat_pipeline/data_analysis.go": "40b1df5d9c4a53eccc0f5a51333487529abf951a",
+          "internal/application/service/chat_pipeline/extract_entity.go": "d8409b96cabd0192f20b9eee191c9c9b8793cdbe",
+          "internal/application/service/chat_pipeline/query_understand.go": "72837dfc27b087b245653b848df3d003a855b020",
+          "internal/application/service/chat_pipeline/shared_chat_model_test.go": "0cdd5ed61713ee8d3db6b1f408ff315949e4096e",
+          "internal/application/service/session_agent_qa.go": "167b96bf6578eb9529e64f27e64e5bb9f5d8ea20",
+          "internal/application/service/session_knowledge_qa.go": "7f935163d2970435ce7e64fcc17ccda4cf05aa60",
+          "internal/application/service/session_model_requirement_test.go": "c56349ea9811c35c2821d667bb5b61f56f6eaa36",
+          "internal/application/service/session_qa_helpers.go": "4fc6f372c040fc18b701eb5f2772c61c8f9fdf06",
+          "internal/application/service/session_shared_chat_model_test.go": "45bad5c824ee9dd65899550c2e28b1df4523d4b6",
+          "internal/application/service/tenant.go": "9c7dbd24c6728e0030e2e568e7bb659efcec35c2",
+          "internal/application/service/tenant_model_credentials_test.go": "9babe6de83dc20e3d48c8dd847889578ad0b67c0",
+          "internal/handler/session/quick_answer_error_test.go": null,
+          "internal/types/chat_manage.go": "d7975bfcffd34a44bd44d79b45caa46e15edc29f",
+          "internal/application/service/session_chat_model_owner.go": "73c0cf852f37677e5862bcd7e97fe25ed8e937c1",
+          "internal/application/service/session_shared_chat_model_outcome_test.go": "3677677c6fa21b06262d657cadbd7b5e49b4ef54",
+          "internal/application/service/session_shared_chat_model_owner_db_test.go": "ca00e022d8a8277170aba78c062c428f8e7dbbd9",
+          "internal/types/chat_model_scope_test.go": "7825333c2144c6885397a5e403c029659260d4a2",
+          "internal/application/service/model.go": "cee5a9956ee020c093c691a2700c087a0b8802f2",
+          "internal/application/service/feishu_legacy_model_guard.go": "a5ed6b7f967de3973537ae69c1f95491cdf1cd0d",
+          "internal/application/service/feishu_personal_exact_model.go": "1bf2837f5b2e1c39987bcb74ae582e26d71a26e3",
+          "internal/application/repository/feishu_legacy_read.go": "49edd85906cb7b58a509d0fdb81f64b7f9e943d3",
+          "internal/application/repository/wiki_mcp_provenance.go": "c57082790e52551df64461a4f440be157f42b594",
+          ".github/workflows/upstream-v091-shared-chat-model.yml": "712c67aa0dd71ff4fe97809c611bfa8ca06317d4"
+        },
+        "upstream_final_blobs": {
+          "internal/application/service/chat_pipeline/common.go": "d434168f3cb8d3631c9cb8ba3f4ba1f471df88a8",
+          "internal/application/service/chat_pipeline/data_analysis.go": "1fd8d1c89ac2bb4a5fcc04c66e3595185de17485",
+          "internal/application/service/chat_pipeline/extract_entity.go": "9f438192eb0c704364d95c62785006925f903c83",
+          "internal/application/service/chat_pipeline/query_understand.go": "a691a46807f6ab24045f72f54a6f9bfb282b7829",
+          "internal/application/service/chat_pipeline/shared_chat_model_test.go": "0cdd5ed61713ee8d3db6b1f408ff315949e4096e",
+          "internal/application/service/session_agent_qa.go": "766055b4aa9c24292ce153acddc6b7f03e520b00",
+          "internal/application/service/session_knowledge_qa.go": "6b9c79ac0d2b3d2d488a1d411a56a67ccb51e3d3",
+          "internal/application/service/session_model_requirement_test.go": "b633445ff6626f6a8b055c6279a455e287ef8820",
+          "internal/application/service/session_qa_helpers.go": "a845d36b37842262a76571b4ea20a152b4ee420c",
+          "internal/application/service/session_shared_chat_model_test.go": "5620a69ca184ac85bda4434caeef7252a7d50b5d",
+          "internal/application/service/tenant.go": "46badc689f31fbc65108017e3c8942d8cd28220b",
+          "internal/application/service/tenant_model_credentials_test.go": "fb561ea842457ab57bca399263c5b0a54b7b4448",
+          "internal/handler/session/quick_answer_error_test.go": "bbe733a15998cb4cb80cd275ff0aa2a7bfce7f61",
+          "internal/types/chat_manage.go": "862b0b7e6cadffeb68d836d8856a29dd93716f9b"
+        },
+        "evidence_document": "84-shared-kb-chat-model-owner.md",
+        "difference": "Merged #408 resolves authorized shared-KB chat models and credentials in their owner tenant without impersonating the original caller. Local unconfigured agents retain enterprise inheritance, read-only shared agents cannot override models, configured invalid agents fail closed. Server-only owner context survives clones and scopes metadata/factories only; independent rewrite/VLM choices retain request scope. Original source and API-key grants are checked before model resolution; no new source permission or public MCP field.",
+        "dependency_review": "Read all 14 upstream changed paths and final v0.9.1 implementation, native tests and ownership successor chain. Actual local QA/Agent/common/data-analysis/entity/query-understanding/fallback call sites, tenant credential cache, private SQL model/KB repository and physical source guards were reviewed. Existing call audit/fingerprint/unknown outcome/usage wrappers unchanged. No SQL migration, provider retry, full reindex or new task framework.",
+        "risk": "Controlled native streams and SQL scope tests do not prove live enterprise answer quality, complete cross-account financial budgets or real model cost. Live web/Codex/GoMCP shared QA, business A/B, test deployment and production acceptance NOT_RUN.",
+        "validation": "MERGED_CI_PASS;NATIVE_BEFORE_AFTER_PASS;POSTGRES_SQLITE_RACE_PASS;BUSINESS_AB_NOT_RUN;DEPLOYMENT_NOT_RUN",
+        "validation_evidence": [
+          "evidence/pr-408-acceptance.json",
+          "evidence/shared-chat-model-owner-native-before-after.json"
+        ],
+        "local_pr": 408,
+        "local_merge_sha": "09d812f37e59840672b7d499500e551c2cab0e6c"
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "5839a611c0b1240318004f07c595c397cfe15725",
@@ -89454,7 +89538,7 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "Re-read merged implementation and caller contracts. Retain enterprise model inheritance, source proofs and existing Personal protocol. Do not repeat upstream patches over the verified local implementation.",
+      "dependency_review": "Re-read merged implementation and caller contracts. Retain enterprise model inheritance, source proofs and existing Personal protocol. Do not repeat upstream patches over the verified local implementation. Revalidated #408 against accepted 358fd1cc..09d812f3: owner-only factory context; rerank selection and metadata constructors unchanged. Existing ID-only wrappers remain, agent inheritance and source permission checks preserved; the Wiki model fixture now supplies a real tenant. Native model requirement tests pass; this is not another reviewed commit.",
       "risk": "Narrow source review only. Missing subpaths are explicit; no live business A/B, production acceptance or full upstream feature completion is implied.",
       "validation": "MERGED_CI_PASS;REAL_POSTGRES_RACE_AND_BACKEND_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
       "same_path_chain": [
@@ -89463,13 +89547,13 @@
       ],
       "semantic_evidence": {
         "decision": "BETTER_LOCAL",
-        "reviewed_local_sha": "824320ba95e30e87c44255a71e09ba06b882568d",
+        "reviewed_local_sha": "09d812f37e59840672b7d499500e551c2cab0e6c",
         "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
         "local_blobs": {
-          "internal/application/service/session_knowledge_qa.go": "5d5bf44f2407cab5d25c20d79575252cdd44095c",
-          "internal/application/service/session_qa_helpers.go": "d2b2ead5cb9edec1e6f30616683cf20cb456bc7f",
+          "internal/application/service/session_knowledge_qa.go": "7f935163d2970435ce7e64fcc17ccda4cf05aa60",
+          "internal/application/service/session_qa_helpers.go": "4fc6f372c040fc18b701eb5f2772c61c8f9fdf06",
           "internal/application/service/session_qa_rerank_model_test.go": "64182c1f685341d387cae93beb6504cdc29b274f",
-          "internal/application/service/session_model_requirement_test.go": "03f5949de5b4900204c478cff1c10411085c4c79"
+          "internal/application/service/session_model_requirement_test.go": "c56349ea9811c35c2821d667bb5b61f56f6eaa36"
         },
         "reviewed_upstream_paths": [
           "internal/application/service/session_knowledge_qa.go",
@@ -89479,14 +89563,21 @@
         "upstream_pr": 5259,
         "evidence_document": "20-retrieval-narrow-semantic-review.md",
         "difference": "Merged #346 fills the actual KnowledgeQA rerank model after agent overrides and only for retrieval. It reuses explicit > workspace > enterprise > active caller-tenant legacy precedence, avoids catalog reads for configured models/pure chat and preserves unranked catalog-failure fallback. Real event dispatch and priority tests passed in the actual PostgreSQL/race and full backend CI; no business A/B or deployment implied.",
-        "dependency_review": "Re-read merged implementation and caller contracts. Retain enterprise model inheritance, source proofs and existing Personal protocol. Do not repeat upstream patches over the verified local implementation.",
+        "dependency_review": "Re-read merged implementation and caller contracts. Retain enterprise model inheritance, source proofs and existing Personal protocol. Do not repeat upstream patches over the verified local implementation. Revalidated #408 against accepted 358fd1cc..09d812f3: owner-only factory context; rerank selection and metadata constructors unchanged. Existing ID-only wrappers remain, agent inheritance and source permission checks preserved; the Wiki model fixture now supplies a real tenant. Native model requirement tests pass; this is not another reviewed commit.",
         "risk": "Narrow source review only. Missing subpaths are explicit; no live business A/B, production acceptance or full upstream feature completion is implied.",
         "validation": "MERGED_CI_PASS;REAL_POSTGRES_RACE_AND_BACKEND_PASS;BUSINESS_AB_NOT_RUN;PRODUCTION_NOT_RUN",
         "validation_evidence": [
-          "evidence/pr-346-acceptance.json"
+          "evidence/pr-346-acceptance.json",
+          "evidence/pr-408-acceptance.json"
         ],
         "local_pr": 346,
-        "local_merge_sha": "824320ba95e30e87c44255a71e09ba06b882568d"
+        "local_merge_sha": "824320ba95e30e87c44255a71e09ba06b882568d",
+        "revalidation_changed_paths": [
+          "internal/application/service/session_knowledge_qa.go",
+          "internal/application/service/session_qa_helpers.go",
+          "internal/application/service/session_model_requirement_test.go"
+        ],
+        "revalidation_evidence_document": "86-shared-owner-accepted-checkpoint.md"
       },
       "changed_review_paths": []
     },
@@ -92588,6 +92679,7 @@
         "internal/application/service/chat_pipeline/chat_completion_stream_test.go",
         "internal/application/service/session_knowledge_qa.go",
         "internal/application/service/session_knowledge_qa_truncation_test.go",
+        "internal/application/service/session_shared_chat_model_test.go",
         "internal/event/event_data.go",
         "internal/handler/session/qa.go"
       ],

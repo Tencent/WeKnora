@@ -61,7 +61,10 @@ capabilities or promotes the original caller.
 
 ## Remaining states
 
-Candidate source only; native cloud before/after and final-head CI pending.
+Accepted in #408 at `09d812f37e59840672b7d499500e551c2cab0e6c`.
+Final-head CI: 16 SUCCESS / 3 SKIPPED. Identical native baseline behavior fails;
+candidate 28 groups x3 race = 84 PASS, including mandatory PostgreSQL and SQLite.
+See [accepted checkpoint](86-shared-owner-accepted-checkpoint.md) for evidence.
 Controlled factories/streams are not live enterprise answers, model account-cost
 measurements or proof of complete cross-account resource budgets. Live shared-KB
 QA, administrator UI, web/Codex/Go Personal MCP, business A/B, test deployment and

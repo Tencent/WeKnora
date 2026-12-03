@@ -161,3 +161,11 @@ Older checkpoints below retain their historical meaning.
 - #4740 最终链经 `git log v0.9.1 -- <path>` 与最终版本核对：本地除缺少最后的 parent-slot 折叠外，`PluginRerank` 与 `PluginMerge.selectInputResults` 均提前按子块条数截断。当前适配复用 `searchutil.CollapseParentSlots`，保留有界候选池到父块折叠后，再对父块做 MMR/TopK；兼容未启用选项的请求。网页语义检索显式启用，Agent/Go MCP semantic/hybrid 共用该工具能力，keyword/正则保持逐块检索。按 KB/文档/父块隔离，不修改输入行，不伪造其他子块的原文坐标。原始 HybridSearch API 的父块名额与召回候选池仍需进一步统一，不能把本批称作全部检索入口完成。
 - #4402 在本地 Agent 工具 `formatOutput` 确认缺失：底层 SearchResult 已有 ChunkType/SourceLocators，但工具编码时被丢弃。本批只新增 chunk_type、parent/sub-chunk、source_locators、原文件名/来源和原始区间字段，不更改 Go Personal MCP 工具名称、输入白名单、授权快照、排队/限流或部分失败标记。
 - #335 继续补齐原始 HybridSearch、Rerank 与 exact fan-out 的父块名额，以及候选过度集中问题；当前新增代码/边界详见 `10-parent-slot-retrieval.md`，以最新 SHA 的 CI 和业务 A/B 为验收依据，旧 head 的通过不覆盖新增改动。
+
+## Accepted shared-model owner checkpoint
+
+Functional pin 09d812f3 / #408: source MERGED, applicable cloud CI PASS
+(16 SUCCESS / 3 SKIPPED), native PostgreSQL/SQLite race 84 root passes.
+Test deployment, real business acceptance and production remain NOT_RUN.
+Inventory: 126 REVIEWED / 0 STALE; original queue **730 remaining**.
+See [evidence and remaining limits](86-shared-owner-accepted-checkpoint.md).
