@@ -72,12 +72,12 @@ func TestWikiStrictTableReducerAndRetainedBlock(t *testing.T) {
 			}}
 			_, _, _, err = svc.reduceSlugUpdates(ctx, model, page.KnowledgeBaseID, page.Slug, []SlugUpdate{{
 				Slug: page.Slug, Type: types.WikiPageTypeConcept, KnowledgeID: "public-two-doc",
- SourceRef: "public-two-doc",
-				DocTitle: "spec", Item: extractedItem{Name: "spec", Details: "new fact"},
+				SourceRef: "public-two-doc",
+				DocTitle:  "spec", Item: extractedItem{Name: "spec", Details: "new fact"},
 			}}, 1, &WikiBatchContext{
- SlugTitleMany: func(context.Context, []string) map[string]string { return nil },
- StrictTables: true,
- }, nil)
+				SlugTitleMany: func(context.Context, []string) map[string]string { return nil },
+				StrictTables:  true,
+			}, nil)
 			require.ErrorIs(t, err, tableguard.ErrChanged)
 			require.Equal(t, 1, model.calls, "strict refusal is not a model retry trigger")
 			require.Equal(t, 1, store.writes)
