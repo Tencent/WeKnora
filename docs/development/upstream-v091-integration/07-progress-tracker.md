@@ -9,6 +9,16 @@ results without replay. Whole-store local race x3:12 root PASS,33 all PASS,
 applicable CI required; test/business/production NOT_RUN. No extra audit count,
 model call or test-host load. [119](119-evaluation-cancel-settlement.md).
 
+## Current candidate: PDF raw-image lifetime
+
+Accepted main `1c478cae` includes documentation437. Existing reviewed #4562 is
+implemented as a separate candidate using the final v0.9.1 unary helper;
+native before/after lifetime+response contracts and existing regressions
+are required before acceptance. Source syntax/diff PASS; cloud CI, deployment,
+real business memory/fidelity and production remain NOT_RUN at creation.
+No review-count increment, streaming-memory claim, provider call or test-host
+load. Details: [118](118-pdf-raw-image-lifetime.md).
+
 ## Accepted432–436 and latest source-review snapshot
 
 Functional0179 includes432 retained evaluation pins,433 failed-refresh ownership,
