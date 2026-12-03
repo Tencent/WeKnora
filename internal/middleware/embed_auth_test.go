@@ -97,7 +97,7 @@ func (f *fakeEmbedChannelService) IssueSessionToken(
 	return "ems_testtoken", 1800, nil
 }
 
-func (f *fakeEmbedChannelService) ResolveSessionToken(ctx context.Context, token string) (string, error) {
+func (f *fakeEmbedChannelService) ResolveSessionToken(_ context.Context, token string) (string, error) {
 	channelID, ok := f.sessions[token]
 	if !ok {
 		return "", service.ErrEmbedTokenInvalid
@@ -112,7 +112,7 @@ func (f *fakeEmbedChannelService) PublicConfig(
 }
 
 func (f *fakeEmbedChannelService) MentionableKnowledgeBaseIDs(
-	ctx context.Context, ch *types.EmbedChannel,
+	_ context.Context, _ *types.EmbedChannel,
 ) []string {
 	return nil
 }

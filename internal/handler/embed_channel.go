@@ -749,7 +749,9 @@ var (
 // else in mentioned_items (other KBs, documents, tags, MCP, skills) is
 // dropped, so an anonymous visitor cannot reach other KBs or models of the
 // workspace by ID.
-func patchEmbedChatPayload(body io.Reader, ch *types.EmbedChannel, agentMode bool, allowedKBIDs []string) ([]byte, error) {
+func patchEmbedChatPayload(
+	body io.Reader, ch *types.EmbedChannel, agentMode bool, allowedKBIDs []string,
+) ([]byte, error) {
 	raw, err := io.ReadAll(body)
 	if err != nil {
 		// Keep the read error reachable: an oversized body arrives as
