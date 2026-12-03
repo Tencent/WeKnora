@@ -18,7 +18,7 @@ function run(id: string, total = 21): EvaluationRun {
 function items(r: EvaluationRun): EvaluationItem[] {
   return Array.from({ length: r.total + 1 }, (_, n) => ({
     index: n - 1, run_id: r.id, invocation_id: r.id + '-' + n, state: 'completed', latency_ms: n * 10,
-    input: n === 0 ? { corpus: r.id } : { question: 'spec ' + n, evidence: '001 and 12.50%' },
+    input: n === 0 ? { corpus_sha256: 'a'.repeat(64) } : { question: 'spec ' + n, evidence: '001 and 12.50%' },
     outcome: { search: [{ id: 'chunk-' + n }], answer: 'retained ' + r.id, usage_observed: false },
   }))
 }
@@ -147,4 +147,24 @@ test('A/B report bounds aggregate UTF-8 reads and stops rather than retaining ov
     return { data: a, items: rows }
   }, () => true), /16 MiB/)
   assert.equal(calls, 1)
+})
+
+test('A/B report refuses a different retained corpus input despite identical dataset configuration', async () => {
+  const a = run('baseline', 1), b = run('candidate', 1)
+  await assert.rejects(evaluationABReport(a, b, async id => {
+    const r = id === a.id ? a : b, rows = items(r)
+    rows[0]!.input = { corpus_sha256: (id === a.id ? 'a' : 'b').repeat(64) }
+    return { data: r, items: rows }
+  }, () => true), /语料输入不一致/)
+})
+
+test('A/B report refuses missing or malformed retained corpus input hashes without replay', async () => {
+  for (const input of [{}, { corpus_sha256: 'unverified' }, { corpus_sha256: 1 }]) {
+    const a = run('baseline', 1), b = run('candidate', 1)
+    await assert.rejects(evaluationABReport(a, b, async id => {
+      const r = id === a.id ? a : b, rows = items(r)
+      rows[0]!.input = input
+      return { data: r, items: rows }
+    }, () => true), /缺少可验证的索引语料输入/)
+  }
 })
