@@ -372,7 +372,7 @@ func (e *EvaluationService) ControlEvaluationRun(ctx context.Context, id, action
 	}
 	if action == "resume" {
 		current := view.Config
-		if err := e.freezeEvaluationModels(ctx, &current); err != nil {
+		if err := e.freezeEvaluationModelSelection(ctx, &current, view.Config.EmbeddingModelID); err != nil {
 			return nil, err
 		}
 		if current.ModelConfigHash != view.Config.ModelConfigHash {
@@ -447,11 +447,22 @@ func (e *EvaluationService) freezeEvaluationModels(
 	ctx context.Context,
 	c *interfaces.EvaluationRunConfig,
 ) error {
+	// New requests cannot supply the server-owned embedding selection.
+	return e.freezeEvaluationModelSelection(ctx, c, "")
+}
+
+func (e *EvaluationService) freezeEvaluationModelSelection(
+	ctx context.Context,
+	c *interfaces.EvaluationRunConfig,
+	retainedEmbeddingID string,
+) error {
 	models, err := e.modelService.ListModels(ctx)
 	if err != nil {
 		return err
 	}
-	c.EmbeddingModelID = ""
+	// Only retained, workspace-scoped run configuration supplies this pin.
+	// Fresh model metadata and any KB template are still checked below.
+	c.EmbeddingModelID = retainedEmbeddingID
 	var material []any
 	if e.config != nil {
 		material = append(material, map[string]any{"conversation": e.config.Conversation})
