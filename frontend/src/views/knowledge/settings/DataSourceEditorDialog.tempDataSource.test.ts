@@ -601,3 +601,30 @@ test('a skipped create leaves a diagnostic behind', async () => {
     assert.deepEqual(f.messages, [])
   } finally { f.close() }
 })
+
+test('an edit session never creates a second row when a background load outlives the save', async () => {
+  const f = await fixture({ resources: TREE_RESOURCES })
+  try {
+    f.props.dataSource = {
+      id: 'source-one', name: 'GitLab', type: 'gitlab',
+      config: { credentials: {}, resource_ids: [], settings: {} },
+      sync_schedule: '', sync_mode: 'incremental', conflict_strategy: 'overwrite', sync_deletions: true,
+    }
+    f.props.visible = false
+    await nextTick()
+    f.props.visible = true
+    await nextTick()
+    assert.equal(f.vm.tempDsId, 'source-one')
+
+    // Saving clears tempDsId (and closes the drawer) while a GitLab tree walk
+    // may still be in flight. A later listing must reuse the row the edit
+    // session opened — creating one would POST empty inline credentials for a
+    // row that already has stored ones and fail with "platform configuration
+    // is missing".
+    f.vm.tempDsId = ''
+    await f.vm.loadResources()
+    assert.equal(f.creates(), 0)
+    assert.deepEqual(f.resourceCalls, ['source-one'])
+    assert.deepEqual(f.messages, [])
+  } finally { f.close() }
+})

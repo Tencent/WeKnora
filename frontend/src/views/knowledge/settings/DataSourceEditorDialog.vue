@@ -465,13 +465,17 @@ async function loadGitLabPaths(project: GitLabProjectInput) {
     project.treeLoaded = false
     return
   }
+  // Opening/closing the drawer starts a new session. A repair walk over a
+  // large tree runs for minutes; once the drawer is gone it must stop instead
+  // of listing through (or, worse, creating) a data source the user saved.
+  const session = drawerSession
   project.treeLoading = true
   project.treeData = []
   project.treeLoaded = false
   try {
     syncGitLabProjectsToSettings()
     const dsId = await ensureTempDataSource(true)
-    if (!dsId) return
+    if (!dsId || drawerSession !== session || !visible.value) return
     // ListResources accepts a numeric ID or namespace path directly and
     // resolves it through GET /projects/:id, so manual IDs keep working even
     // when the token's membership list omits the project.
@@ -497,6 +501,7 @@ async function loadGitLabPaths(project: GitLabProjectInput) {
       collect(project.treeData)
       const rootResourceId = project.rootResourceId || projectID
       for (const path of [...project.paths, ...project.excluded_paths].filter(path => path && !loaded.has(path))) {
+        if (drawerSession !== session || !visible.value) return
         const parts = path.split('/').slice(0, -1)
         let current = ''
         for (const part of parts) {
@@ -1386,6 +1391,14 @@ async function ensureTempDataSource(persist = false): Promise<string> {
       } as any)
     }
     return tempDsId.value
+  }
+  // An edit session always lists through the row it was opened on. A
+  // background tree load can outlive the save that clears tempDsId; falling
+  // through to the create path would POST a duplicate row whose inline
+  // credentials are empty by design in edit mode (the backend rejects it with
+  // "platform configuration is missing").
+  if (isEdit.value) {
+    return props.dataSource?.id || ''
   }
   // A form that cannot produce a data source yet has nothing to list through,
   // so the create is skipped rather than sent: no request, no error, and — this
