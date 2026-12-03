@@ -477,6 +477,12 @@ export default {
     titleReparse: 'Confirm reparse',
     confirmReparse: 'Confirm and reparse',
     reparseSource: 'Document to reparse',
+    reparseKb: 'Use current knowledge base settings',
+    reparsePrevious: 'Use previous document settings',
+    reparseEach: 'Keep each document’s previous settings',
+    reparseCounts: '{count} eligible, {skipped} skipped',
+    reparseSaveHint: 'Confirming saves these settings to the selected documents.',
+    reparseLoadFailed: 'Could not load the knowledge base settings. Please retry.',
     reparseHint: 'Reuses the last parse settings; adjust them here',
     manualCharCount: '{count} characters'
   },
