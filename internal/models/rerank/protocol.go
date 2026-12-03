@@ -9,6 +9,7 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/models/api"
+	"github.com/Tencent/WeKnora/internal/models/limiter"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -17,11 +18,12 @@ import (
 // itself: splitting a candidate set that exceeds the documented per-request
 // ceilings, and putting the returned scores on one scale.
 type protocolReranker struct {
-	inner     api.Reranker
-	settings  api.RerankSettings
-	endpoint  string
-	modelName string
-	modelID   string
+	backgroundLimit int
+	inner           api.Reranker
+	settings        api.RerankSettings
+	endpoint        string
+	modelName       string
+	modelID         string
 }
 
 // defaultBatchConcurrency bounds in-flight batches when a vendor declares no
@@ -65,6 +67,12 @@ func (r *protocolReranker) Rerank(
 	group.SetLimit(r.concurrency())
 	for i, batch := range batches {
 		group.Go(func() error {
+			// Gate every provider batch, not the operation that can fan out into four calls.
+			release := limiter.GateNamedN(groupCtx, r.modelID, r.modelName, r.backgroundLimit)
+			defer release()
+			if err := groupCtx.Err(); err != nil {
+				return err
+			}
 			out, err := r.inner.Rerank(groupCtx, query, batch.Items)
 			if err != nil {
 				return err
