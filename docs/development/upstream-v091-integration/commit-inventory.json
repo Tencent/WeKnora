@@ -1,5 +1,5 @@
 {
-  "baseline": "0179a3ccfef7fb9df6082db83a2005ccecfd039f",
+  "baseline": "1c478caee431b34319bba7444718a045dc8eda4d",
   "merge_base": "bccb4b151bae403508da77fbb174efc79dc47c1a",
   "tags": {
     "v0.8.0": "1edcd54b43606d9079bb36650efe3f68707a79ea",
@@ -20,8 +20,8 @@
     "PATCH_ID": 2
   },
   "semantic_counts": {
-    "PENDING": 1095,
-    "REVIEWED": 147
+    "PENDING": 1093,
+    "REVIEWED": 149
   },
   "notice": "Exhaustive commit inventory is not completed semantic feature review.",
   "path_fix_chains": {
@@ -72876,8 +72876,8 @@
       "patch_id": "5fbcde8811d95daf719196ee5fb3d7d0bbed8be3",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "decision": "MERGE",
+      "semantic_review": "REVIEWED",
       "paths": [
         "docreader/parser/pdf_parser.py",
         "docreader/tests/test_pdf_embedded_images.py"
@@ -72892,12 +72892,38 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Full patch, final source/tests/callers and same-path successors reviewed. Preserve accepted numeric/geometry/filtering and threshold adaptations; #4562 unary release independent; #4972 per-image kind is separate end-to-end dependency and not counted. No migration/config in either bounded chain. Local Go stream/source wire and row-aware/semantic-chunk forwarding examined.",
+      "risk": "No true enterprise RSS/latency/image fidelity, test deployment or production acceptance; no test host/model operations. Selected figures decode twice. For4664 partial-delivery/cancel/malformed-frame and local protected wire behavior require adaptation; upstream tests not executed against absent local streaming implementation.",
+      "validation": "SOURCE_FINAL_CHAIN_CALLERS_TESTS_REVIEWED;4715_NATIVE_CANDIDATE_PASS_APPLICABLE_CI_PENDING;4664_IMPLEMENTATION_AND_NATIVE_NOT_RUN;BUSINESS_PRODUCTION_NOT_RUN",
       "same_path_chain": [
         "docreader/parser/pdf_parser.py"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "MERGE",
+        "upstream_pr": 4715,
+        "reviewed_local_sha": "1c478caee431b34319bba7444718a045dc8eda4d",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "local_blobs": {
+          "docreader/parser/pdf_parser.py": "640a8df15e6bb26c6713c0a92ada75bd7c9ebdb6",
+          "docreader/tests/test_pdf_embedded_images.py": "d435a9c7fcd6a78303bbb99b91bb47dd466bc2a3",
+          "docreader/tests/test_pdf_repeat_threshold.py": "47a8562ae21562695407d828593358c6d0f57aef",
+          "docreader/tests/test_pdf_router.py": "6a7806d5b15ccaf53516db64b7a76a1b69f891e4"
+        },
+        "upstream_final_blobs": {
+          "docreader/parser/pdf_parser.py": "f5be3e5de891aca191e348131d6e4589636dab91",
+          "docreader/tests/test_pdf_embedded_images.py": "8694ada7b83b20d79a83441bff59df15542cea07"
+        },
+        "reviewed_upstream_paths": [
+          "docreader/parser/pdf_parser.py",
+          "docreader/tests/test_pdf_embedded_images.py"
+        ],
+        "evidence_document": "121-pdf-memory-final-chain-review.md",
+        "difference": "Local selection keeps decoded PIL candidates; final metadata-only candidate indexing/redecode and explicit image/page closure match candidate441. Exact final extractor and complete upstream test module retained; native source-equal baseline4fail/2controls and candidate18pass, related76pass3knownskip, full476pass13knownskip; full applicable CI and merge still pending at frozen source.",
+        "dependency_review": "Full patch, final source/tests/callers and same-path successors reviewed. Preserve accepted numeric/geometry/filtering and threshold adaptations; #4562 unary release independent; #4972 per-image kind is separate end-to-end dependency and not counted. No migration/config in either bounded chain. Local Go stream/source wire and row-aware/semantic-chunk forwarding examined.",
+        "risk": "No true enterprise RSS/latency/image fidelity, test deployment or production acceptance; no test host/model operations. Selected figures decode twice. For4664 partial-delivery/cancel/malformed-frame and local protected wire behavior require adaptation; upstream tests not executed against absent local streaming implementation.",
+        "validation": "SOURCE_FINAL_CHAIN_CALLERS_TESTS_REVIEWED;4715_NATIVE_CANDIDATE_PASS_APPLICABLE_CI_PENDING;4664_IMPLEMENTATION_AND_NATIVE_NOT_RUN;BUSINESS_PRODUCTION_NOT_RUN"
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "46f1331a3380644ed6f655116fad94f3e749b6f8",
@@ -73868,8 +73894,8 @@
       "patch_id": "d0ec6481651004c6b56297de1dbfca85dae5d5fd",
       "equivalent_local_commits": [],
       "presence_evidence": "UNRESOLVED",
-      "decision": "ADAPT",
-      "semantic_review": "PENDING",
+      "decision": "PARTIAL",
+      "semantic_review": "REVIEWED",
       "paths": [
         "docreader/main.py",
         "docreader/parser/parser.py",
@@ -73896,15 +73922,59 @@
       ],
       "migrations": [],
       "configuration": [],
-      "dependency_review": "PENDING: inspect same-path successor chain and caller contracts",
-      "risk": "pending semantic/security/migration review",
-      "validation": "NOT_RUN",
+      "dependency_review": "Full patch, final source/tests/callers and same-path successors reviewed. Preserve accepted numeric/geometry/filtering and threshold adaptations; #4562 unary release independent; #4972 per-image kind is separate end-to-end dependency and not counted. No migration/config in either bounded chain. Local Go stream/source wire and row-aware/semantic-chunk forwarding examined.",
+      "risk": "No true enterprise RSS/latency/image fidelity, test deployment or production acceptance; no test host/model operations. Selected figures decode twice. For4664 partial-delivery/cancel/malformed-frame and local protected wire behavior require adaptation; upstream tests not executed against absent local streaming implementation.",
+      "validation": "SOURCE_FINAL_CHAIN_CALLERS_TESTS_REVIEWED;4715_NATIVE_CANDIDATE_PASS_APPLICABLE_CI_PENDING;4664_IMPLEMENTATION_AND_NATIVE_NOT_RUN;BUSINESS_PRODUCTION_NOT_RUN",
       "same_path_chain": [
         "docreader/main.py",
         "docreader/parser/pdf_parser.py",
         "docreader/proto/docreader.proto",
         "docreader/tests/test_pdf_router.py"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "PARTIAL",
+        "upstream_pr": 4664,
+        "reviewed_local_sha": "1c478caee431b34319bba7444718a045dc8eda4d",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "local_blobs": {
+          "docreader/main.py": "3d989c16b92581dc0768002ad41c4ed981f7adc3",
+          "docreader/parser/parser.py": "5b9a8d2dd32daad0ff2d67fa7e0620f29367e7e5",
+          "docreader/parser/base_parser.py": "b868c1e747ca03034db6dc1bfa616c61ff649b63",
+          "docreader/parser/pdf_parser.py": "640a8df15e6bb26c6713c0a92ada75bd7c9ebdb6",
+          "docreader/proto/docreader.proto": "f877b28170f339549373a6152d52f4381dd2e59e",
+          "docreader/tests/test_parser_defined_chunks.py": "0e889a7ea17b7a9740091050be35a55698f0be93",
+          "docreader/tests/test_parser_routing.py": "44d8faf9b233daec8576268ea790aa105ef3b385",
+          "docreader/tests/test_pdf_router.py": "6a7806d5b15ccaf53516db64b7a76a1b69f891e4",
+          "internal/infrastructure/docparser/grpc_parser.go": "1e47df6a06c4f36fee8aa56a9cc8a9c475ae5d26",
+          "internal/infrastructure/docparser/source_transport_test.go": "652f5f80a664041a197935080f133ff9669ffc5d"
+        },
+        "upstream_final_blobs": {
+          "docreader/main.py": "c1b68c2922118a759fd9476e6d1adea0806a097b",
+          "docreader/parser/parser.py": "d92c7dc3583d153f66baf525a5958d82cd4e5e70",
+          "docreader/parser/pdf_parser.py": "f5be3e5de891aca191e348131d6e4589636dab91",
+          "docreader/parser/stream.py": "7524d6bd3469e3ef74ef420ed7e8d8c61c52514e",
+          "docreader/proto/docreader.proto": "06c1dbc90af7b2def784da6a3e6aca7d58205e6e",
+          "docreader/tests/test_docreader_stream.py": "db344ff7c1ee98a2c627623382ecbe787dd222cd",
+          "docreader/tests/test_parser_routing.py": "68ca13cc367e81c34d486d594d983ee9fad9737a",
+          "docreader/tests/test_pdf_router.py": "66c920dbd966edc6ebab4158595f4cabb88c798e"
+        },
+        "reviewed_upstream_paths": [
+          "docreader/main.py",
+          "docreader/parser/parser.py",
+          "docreader/parser/pdf_parser.py",
+          "docreader/parser/stream.py",
+          "docreader/proto/docreader.proto",
+          "docreader/tests/test_docreader_stream.py",
+          "docreader/tests/test_parser_routing.py",
+          "docreader/tests/test_pdf_router.py"
+        ],
+        "evidence_document": "121-pdf-memory-final-chain-review.md",
+        "difference": "Local gRPC frame streaming exists but materializes all parser images before meta; final lazy parser result, source-temp cleanup,16-page renderer restart, bounded futures and cancellation cleanup are absent. Adapt rather than replace local semantic max chars/structured failure metadata/parsed chunks/segments/source wire. Go consumer still accumulates images, so server streaming alone is not end-to-end bounded memory.",
+        "dependency_review": "Full patch, final source/tests/callers and same-path successors reviewed. Preserve accepted numeric/geometry/filtering and threshold adaptations; #4562 unary release independent; #4972 per-image kind is separate end-to-end dependency and not counted. No migration/config in either bounded chain. Local Go stream/source wire and row-aware/semantic-chunk forwarding examined.",
+        "risk": "No true enterprise RSS/latency/image fidelity, test deployment or production acceptance; no test host/model operations. Selected figures decode twice. For4664 partial-delivery/cancel/malformed-frame and local protected wire behavior require adaptation; upstream tests not executed against absent local streaming implementation.",
+        "validation": "SOURCE_FINAL_CHAIN_CALLERS_TESTS_REVIEWED;4715_NATIVE_CANDIDATE_PASS_APPLICABLE_CI_PENDING;4664_IMPLEMENTATION_AND_NATIVE_NOT_RUN;BUSINESS_PRODUCTION_NOT_RUN"
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "139b4b481b9b9c9f4e4eb87d3e1f548a083de8f3",
