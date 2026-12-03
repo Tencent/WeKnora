@@ -4,13 +4,35 @@
 
 Final upstream #4436/#4933 converter changes preserve numeric spelling, literal
 technical comparisons and deep wrapper splitting. The same four local native
-contracts fail on pre-fix source; candidate complete parser race regression is
-running. Initial Windows link failure is retained separately, not counted as a
-behavior failure. Cloud CI, deployment, real parsing/business A/B and production
+contracts fail on pre-fix source; candidate complete parser race regression has
+528 root PASS /3 malformed-PDF fallback SKIP locally and in cloud native CI.
+Initial Windows link and fixture failures are retained separately. Final
+main-compatible CI is pending; deployment, real parsing/business A/B and production
 remain NOT_RUN. XLSX row-aware, Office gates and complete-input budget handling
 are retained. See [105](105-json-exact-technical-data.md). No new source-review
 count is claimed before the explicit semantic registry update.
 
+## Evaluation runtime identity candidate after9d5bd963
+
+The existing evaluation hash omitted model Name/Source although native clients
+use both. Candidate adds these fields to the existing recovery/comparison guard;
+same baseline contracts require actual model-role assertion failures and actual
+SQLite/PostgreSQL retained-resume failures. Metadata-only changes remain comparable.
+Existing invocation receipts, tasks and budgets are reused. Native/cloud CI,
+test deployment, real business quality/cost A/B and production remain NOT_RUN.
+No audit completion count added. See [104](104-evaluation-model-identity.md).
+
+
+## Independent question-model candidate after9d5bd963
+
+Upstream #4718 adaptation connects existing settings, model references and three
+generation entries, preserving enterprise-summary inheritance and old-client
+omissions. Local31 UI/controller/loader/locale tests, types/build/vet and3 native
+legacy-JSON race repetitions PASS. Linux/required PostgreSQL behavior and cloud
+CI pending; deployment, real business question/retrieval/cost A/B and production
+NOT_RUN. A separate unchanged pre-feature owner-storage contract is included for
+the model-only omitted-provider fix. Source audit counts are not increased by
+this candidate. See [103](103-independent-question-model.md) and local evidence.
 
 ## 2026-12-04 accepted Wiki retention and unified-source material
 

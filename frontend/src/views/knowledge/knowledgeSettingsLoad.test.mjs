@@ -12,7 +12,7 @@ const executable = ts.transpileModule(loader + '\nglobalThis.load = loadKBData',
   compilerOptions: { target: ts.ScriptTarget.ES2022 },
 }).outputText
 
-for (const [count, locked] of [[1, true], [0, false], [undefined, true]]) {
+for (const [count, locked, questionModel] of [[1, true, 'questions'], [0, false, ''], [undefined, true, undefined]]) {
   test(`settings open without reading failed documents; count=${count}`, async () => {
     const ref = (value) => ({ value })
     const errors = []
@@ -25,7 +25,8 @@ for (const [count, locked] of [[1, true], [0, false], [undefined, true]]) {
       isCurrentKBLoad: () => true,
       getKnowledgeBaseById: async (id) => {
         calls.push(id)
-        return { data: { id, name: 'Knowledge archive', tenant_id: 1, knowledge_count: count } }
+        return { data: { id, name: 'Knowledge archive', tenant_id: 1, knowledge_count: count,
+          question_generation_config: questionModel === undefined ? undefined : { model_id: questionModel } } }
       },
       listKnowledgeFiles: async () => { throw new Error('document publication verification failed') },
       mergeImageActions: () => ({}), loadImageAttrSchema: () => {},
@@ -41,6 +42,7 @@ for (const [count, locked] of [[1, true], [0, false], [undefined, true]]) {
     assert.equal(context.formData.value.name, 'Knowledge archive')
     assert.equal(context.formData.value.autoTagConfig.minConfidence, 0.75)
     assert.equal(context.formData.value.autoTagConfig.requireConfidence, false)
+    assert.equal(context.formData.value.questionGenerationConfig.modelId, questionModel || '')
     assert.equal(context.hasFiles.value, locked)
     assert.equal(context.loading.value, false)
   })
