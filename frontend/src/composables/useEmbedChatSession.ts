@@ -30,6 +30,8 @@ export function useEmbedChatSession(options: {
   visitorId: Ref<string>
   channelId: string
   token: Ref<string>
+  /** Mint a replacement for an expired session token (static publish-token mode only). */
+  renewToken?: () => Promise<string>
   agentId: string
   kbIds: string[]
   allowWebSearch?: boolean
@@ -350,6 +352,7 @@ export function useEmbedChatSession(options: {
       method: 'POST',
       url: endpoint,
       embed_token: options.token.value,
+      renew_embed_token: options.renewToken,
       embed_session_sig: options.sessionSig.value,
       embed_visitor_id: options.visitorId.value,
     })

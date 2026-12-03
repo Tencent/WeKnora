@@ -202,12 +202,20 @@ export async function refreshAccessTokenShared(
  * redirected; a second 401 after a successful refresh is surfaced to the
  * caller without wiping the newly minted session (axios does the same).
  *
+ * Embed widgets authenticate with a short-lived session token instead of the
+ * login JWT. That token is minted from the widget's publish token and carries a
+ * 30-minute idle TTL, so a conversation picked up after a longer pause 401s on
+ * the handshake (#5174). `renewEmbedToken` mints a replacement; when the caller
+ * can mint one, the handshake is replayed with it, which is just as invisible as
+ * the JWT refresh because nothing has been streamed yet.
+ *
  * Returns undefined when a newer send or an abort superseded the replay.
  */
 export async function runStreamWithAuthRetry<T>(options: {
   run: (token: string) => Promise<T>
   initialToken: string
   isEmbed: boolean
+  renewEmbedToken?: () => Promise<string>
   isCurrent: () => boolean
   refreshAccessToken: () => Promise<string>
   reloginMessage: string
@@ -215,7 +223,22 @@ export async function runStreamWithAuthRetry<T>(options: {
   try {
     return await options.run(options.initialToken)
   } catch (err) {
-    if (!isStreamAuthError(err) || options.isEmbed) throw err
+    if (!isStreamAuthError(err)) throw err
+
+    if (options.isEmbed) {
+      // No renewal path means this widget cannot recover on its own (e.g. a
+      // host-supplied session token in secure mode, where the host refreshes).
+      // Surface the 401 exactly as before.
+      if (!options.renewEmbedToken) throw err
+      let renewed: string
+      try {
+        renewed = await options.renewEmbedToken()
+      } catch {
+        throw err
+      }
+      if (!options.isCurrent()) return undefined
+      return await options.run(renewed)
+    }
 
     let refreshedToken: string
     try {

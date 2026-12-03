@@ -98,6 +98,7 @@ export interface StreamStartParams {
   url: string
   resume_pending_id?: string
   embed_token?: string
+  renew_embed_token?: () => Promise<string>
   embed_session_sig?: string
   embed_visitor_id?: string
 }
@@ -150,7 +151,9 @@ export function useStream() {
     // 获取API配置
     const apiUrl = getApiBaseUrl();
     
-    const embedToken = params.embed_token;
+    // Mutable: an embed widget renews its session token when the handshake
+    // rejects it as expired, and the replay has to carry the new one.
+    let embedToken = params.embed_token;
     const token = embedToken || localStorage.getItem('weknora_token');
     if (!token) {
       error.value = i18n.global.t('error.tokenNotFound');
@@ -386,6 +389,13 @@ export function useStream() {
             run: runStream,
             initialToken: token,
             isEmbed: Boolean(embedToken),
+            renewEmbedToken: params.renew_embed_token
+              ? async () => {
+                const renewed = await params.renew_embed_token!()
+                embedToken = renewed
+                return renewed
+              }
+              : undefined,
             isCurrent: () => myGeneration === streamGeneration && !streamAbort.signal.aborted,
             refreshAccessToken: () => refreshAccessTokenShared({
               messages: {
