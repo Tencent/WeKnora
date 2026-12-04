@@ -60,7 +60,9 @@ export function normalizeSettingsSection(section: string, tab?: string | null): 
 
 /** Settings entries that are now standalone product pages. */
 export function standaloneSettingsRoute(section?: string | null): string | null {
-  return section === MCP_ACCESS_SETTINGS_SECTION ? MCP_ACCESS_ROUTE : null
+  if (section === MCP_ACCESS_SETTINGS_SECTION) return MCP_ACCESS_ROUTE
+  if (section === 'evaluation-center') return '/platform/evaluations'
+  return null
 }
 
 /**

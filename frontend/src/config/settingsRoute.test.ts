@@ -94,3 +94,7 @@ test('legacy MCP settings section resolves to the standalone access center', () 
   assert.equal(standaloneSettingsRoute('general'), null)
   assert.equal(standaloneSettingsRoute(), null)
 })
+
+test('evaluation is a secondary management destination with the existing workspace route', () => {
+  assert.equal(standaloneSettingsRoute('evaluation-center'), '/platform/evaluations')
+})

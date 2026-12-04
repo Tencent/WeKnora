@@ -25,6 +25,24 @@ try {
   const table = page.locator('.user-management__table')
   await expect(table).toBeVisible()
   await expect(table.locator('tbody tr')).toHaveCount(20)
+  const verifyActionLayout = async () => {
+    const layout = await page.locator('.user-management__actions').evaluateAll(rows => {
+      const localRows = rows.filter(row => row.querySelectorAll('button').length >= 3)
+      const clipped = localRows.flatMap(row => [...row.querySelectorAll('button')].filter(button => {
+        const text = button.querySelector('.t-button__text')
+        const cell = button.closest('td').getBoundingClientRect()
+        const bounds = button.getBoundingClientRect()
+        return (text && text.scrollWidth > text.clientWidth + 1) || bounds.right > cell.right + 1 || bounds.left < cell.left - 1
+      }).map(button => button.textContent.trim()))
+      return { checkedRows: localRows.length, clipped }
+    })
+    expect(layout.checkedRows).toBeGreaterThan(0)
+    expect(layout.clipped).toEqual([])
+  }
+  await verifyActionLayout()
+  await page.setViewportSize({ width: 860, height: 1100 })
+  await verifyActionLayout()
+  await page.setViewportSize({ width: 1440, height: 1100 })
   const label = key => page.evaluate(key => window.__platformFixture.t(`system.globalSettings.userList.${key}`), key)
   await page.getByRole('button', { name: await label('next'), exact: true }).click()
   await expect(page.locator('.user-management__page')).toHaveText('2')

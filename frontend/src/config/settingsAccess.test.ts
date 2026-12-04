@@ -31,6 +31,10 @@ test('personal skill environment variables are visible to every member', () => {
   )
 })
 
+test('evaluation management matches the existing workspace administrator API gate', () => {
+  assert.equal(SETTINGS_SECTION_MIN_ROLE['evaluation-center'], 'admin')
+})
+
 test('system administration settings stay explicitly system-admin-only', () => {
   assert.deepEqual(
     [...SYSTEM_ADMIN_SETTINGS_SECTIONS],

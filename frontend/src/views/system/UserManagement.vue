@@ -70,11 +70,11 @@
           <template #created="{ row }"><span class="user-management__date">{{ formatDate(row.created_at) }}</span></template>
           <template #actions="{ row }">
             <div class="user-management__actions">
- <t-button variant="text" size="small" @click="detailsUserId = row.id; detailsVisible = true">{{ t('system.globalSettings.userList.details') }}</t-button>
+              <t-button variant="text" size="small" class="user-management__action" @click="detailsUserId = row.id; detailsVisible = true">{{ t('system.globalSettings.userList.details') }}</t-button>
               <ResetPasswordDialog v-if="row.auth_source !== 'oa'" :visible="resetVisibleId === row.id" :active="active" :email="row.email"
                 @update:visible="value => { resetVisibleId = value ? row.id : null }"
                 @busy-change="resetBusy = $event" @announced="announce">
-                <t-button variant="text" class="user-management__action"
+                <t-button variant="text" size="small" class="user-management__action"
                   :disabled="loading || busyId !== null || resetBusy || (resetVisibleId !== null && resetVisibleId !== row.id) || createVisible || row.id === authStore.currentUserId || !row.is_active"
                   :title="t('system.globalSettings.userList.resetPassword')" :aria-label="t('system.globalSettings.userList.resetPassword')">
                   {{ t('system.globalSettings.userList.resetPassword') }}
@@ -86,7 +86,7 @@
                 :confirm-btn="{ content: t(row.is_active ? 'system.globalSettings.userList.disable' : 'system.globalSettings.userList.enable'), theme: row.is_active ? 'danger' : 'primary', loading: busyId === row.id }"
                 :cancel-btn="t('common.cancel')" @visible-change="(value: boolean) => { statusVisibleId = value ? row.id : null }"
                 @confirm="changeStatus(row)">
-                <t-button variant="text" class="user-management__action"
+                <t-button variant="text" size="small" class="user-management__action"
                   :disabled="loading || locked || row.id === authStore.currentUserId"
                   :title="t(row.is_active ? 'system.globalSettings.userList.disable' : 'system.globalSettings.userList.enable')"
                   :aria-label="t(row.is_active ? 'system.globalSettings.userList.disable' : 'system.globalSettings.userList.enable')">
@@ -164,7 +164,7 @@ const columns = computed(() => [
   { colKey: 'role', title: t('system.globalSettings.userList.colRole'), width: 160 },
   { colKey: 'status', title: t('system.globalSettings.userList.colStatus'), width: 100 },
   { colKey: 'created', title: t('system.globalSettings.userList.colCreated'), width: 130 },
-  { colKey: 'actions', title: t('system.globalSettings.userList.colAction'), width: 170 },
+  { colKey: 'actions', title: t('system.globalSettings.userList.colAction'), width: 240 },
 ])
 function clearSearchTimer() {
   if (searchTimer !== undefined) {

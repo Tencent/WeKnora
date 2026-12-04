@@ -40,7 +40,10 @@
     }
     :deep(.t-table tbody tr:last-child td) { border-bottom: 0; }
   }
-  &__scroll { overflow-x: auto; }
+  &__scroll {
+    overflow-x: auto;
+    :deep(.t-table) { min-width: 1000px; }
+  }
   &__identity { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   &__name { font-size: var(--app-text-base); font-weight: 500; color: var(--td-text-color-primary); line-height: 22px; }
   &__email { font-size: var(--app-text-sm); line-height: 18px; color: var(--td-text-color-secondary); }
@@ -53,8 +56,8 @@
   &__status { display: inline-flex; align-items: center; gap: 7px; font-size: var(--app-text-md); color: var(--td-text-color-secondary); }
   &__status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--td-text-color-disabled); }
   &__status.is-active &__status-dot { background: var(--td-success-color); }
-  &__actions { gap: 8px; margin-left: -8px; }
-  &__action { padding: 0 8px; font-size: var(--app-text-md); }
+  &__actions { flex-wrap: wrap; gap: 4px 8px; margin-left: -8px; }
+  &__action { flex: 0 0 auto; padding: 0 8px; font-size: var(--app-text-md); }
   &__pager { justify-content: flex-end; padding: 10px 16px; border-top: 1px solid var(--td-component-stroke); }
   &__count { margin-right: auto; font-size: var(--app-text-sm); color: var(--td-text-color-secondary); }
   &__page { min-width: 24px; text-align: center; font-size: var(--app-text-sm); color: var(--td-text-color-primary); }
