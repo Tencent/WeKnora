@@ -70,7 +70,7 @@ func (s *WebSearchService) Resolve(ctx context.Context, providerID string) (inte
 		timeout:      timeout,
 	}
 	if cfg != nil {
-		client.blacklist = cfg.Blacklist
+		client.blacklist = compileBlacklist(ctx, cfg.Blacklist)
 	}
 	// The fetch client is built once so a run reuses its connections.
 	client.fetcher, err = s.registry.NewFetcher(providerType, params)
@@ -88,7 +88,7 @@ type webClient struct {
 	params       types.WebSearchProviderParameters
 	capabilities types.WebSearchCapabilities
 	timeout      time.Duration
-	blacklist    []string
+	blacklist    []*regexp.Regexp
 	fetcher      interfaces.WebFetcher
 }
 
@@ -117,7 +117,7 @@ func (c *webClient) Search(ctx context.Context, req types.WebSearchRequest) ([]*
 	if err != nil {
 		return nil, fmt.Errorf("web search failed: %w", err)
 	}
-	return filterBlacklist(results, c.blacklist), nil
+	return filterCompiledBlacklist(results, c.blacklist), nil
 }
 
 func (c *webClient) Fetch(ctx context.Context, pageURL string) (*types.WebPage, error) {
@@ -161,58 +161,42 @@ func mergeProxyFromWebSearchConfig(base types.WebSearchProviderParameters, cfg *
 	return base
 }
 
-// filterBlacklist filters results based on blacklist rules
-func filterBlacklist(
-	results []*types.WebSearchResult,
-	blacklist []string,
-) []*types.WebSearchResult {
-	if len(blacklist) == 0 {
+// compileBlacklist snapshots a run's policy; invalid expressions are logged once.
+func compileBlacklist(ctx context.Context, rules []string) []*regexp.Regexp {
+	compiled := make([]*regexp.Regexp, 0, len(rules))
+	for _, rule := range rules {
+		pattern := "^" + strings.ReplaceAll(regexp.QuoteMeta(rule), `\*`, ".*") + "$"
+		if len(rule) >= 2 && strings.HasPrefix(rule, "/") && strings.HasSuffix(rule, "/") {
+			pattern = rule[1 : len(rule)-1]
+		}
+		expression, err := regexp.Compile(pattern)
+		if err != nil {
+			logger.Warnf(ctx, "Invalid blacklist rule %q: %v", rule, err)
+			continue
+		}
+		compiled = append(compiled, expression)
+	}
+	return compiled
+}
+
+func filterCompiledBlacklist(results []*types.WebSearchResult, rules []*regexp.Regexp) []*types.WebSearchResult {
+	if len(rules) == 0 {
 		return results
 	}
-
 	filtered := make([]*types.WebSearchResult, 0, len(results))
-
 	for _, result := range results {
-		shouldFilter := false
-
-		for _, rule := range blacklist {
-			if matchesBlacklistRule(result.URL, rule) {
-				shouldFilter = true
+		blocked := false
+		for _, rule := range rules {
+			if rule.MatchString(result.URL) {
+				blocked = true
 				break
 			}
 		}
-
-		if !shouldFilter {
+		if !blocked {
 			filtered = append(filtered, result)
 		}
 	}
-
 	return filtered
-}
-
-// matchesBlacklistRule checks if a URL matches a blacklist rule
-// Supports both pattern matching (e.g., *://*.example.com/*) and regex patterns (e.g., /example\.(net|org)/)
-func matchesBlacklistRule(url, rule string) bool {
-	// Check if it's a regex pattern (starts and ends with /)
-	if strings.HasPrefix(rule, "/") && strings.HasSuffix(rule, "/") {
-		pattern := rule[1 : len(rule)-1]
-		matched, err := regexp.MatchString(pattern, url)
-		if err != nil {
-			logger.Warnf(context.Background(), "Invalid regex pattern in blacklist: %s, error: %v", rule, err)
-			return false
-		}
-		return matched
-	}
-
-	// Pattern matching (e.g., *://*.example.com/*)
-	pattern := strings.ReplaceAll(rule, "*", ".*")
-	pattern = "^" + pattern + "$"
-	matched, err := regexp.MatchString(pattern, url)
-	if err != nil {
-		logger.Warnf(context.Background(), "Invalid pattern in blacklist: %s, error: %v", rule, err)
-		return false
-	}
-	return matched
 }
 
 // ConvertWebSearchResults converts WebSearchResult to SearchResult
