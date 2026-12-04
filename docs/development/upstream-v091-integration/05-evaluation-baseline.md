@@ -1,5 +1,11 @@
 # 企业知识质量评测基线
 
+## Fifth module source checkpoint
+
+[Batch136](136-next-module-source-review.md):50 new whole-source reviews,39 original unresolved+11 ancestry. Registry435 REVIEWED/0 STALE; original853 queue432 remaining. History reviews and12 source-delta revalidations do not reduce that queue. Earlier checkpoints below retain their original revisions/counters.
+
+Accepted463 and candidates464/466 are distinct from deployment acceptance. Frozen2a378c66 material verified; existing-runtime metric53/dataset4/ParadeDB2/DocReader17 targeted tests PASS. No new container/database, service switch, reboot or MySQL change. New-version business A/B/clients/production NOT_RUN; reboot floor19:00 Asia/Shanghai and waived Harness retained.
+
 ## Current fourth-module checkpoint 2d7db803
 
 [Batch135](135-next-module-source-review.md) adds52 whole-commit source reviews. Registry385 REVIEWED/0 STALE; original853 queue471 remaining. Sixty-four actual shared-source delta revalidations add0. Accepted453/458/460/461 have native before/after and exact-head CI receipts; Rerank defaults462 is subsequently accepted at mainc0125113 (20 SUCCESS3SKIP/native69PASS); task-view lifecycle463 remains a candidate. The reused model/task/evaluation framework is retained.

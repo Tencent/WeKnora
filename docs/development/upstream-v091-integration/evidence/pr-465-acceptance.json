@@ -1,0 +1,194 @@
+{
+  "headRefOid": "1c112c689be0b2e875fa356eee13de4162e8f928",
+  "mergeCommit": {
+    "oid": "84e282ba321c59a401c12d51bdd4c0d443e06d1b"
+  },
+  "mergedAt": "2026-12-04T05:50:06Z",
+  "number": 465,
+  "state": "MERGED",
+  "statusCheckRollup": [
+    {
+      "name": "PostgreSQL fresh and existing KnowHub upgrade governance",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47273382555/job/144841257852",
+      "id": 144841257852,
+      "head_sha": "1c112c689be0b2e875fa356eee13de4162e8f928",
+      "startedAt": "2026-12-04T05:22:43Z",
+      "completedAt": "2026-12-04T05:23:55Z"
+    },
+    {
+      "name": "M1 Linux backend and MCP compatibility",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47273382555/job/144841257826",
+      "id": 144841257826,
+      "head_sha": "1c112c689be0b2e875fa356eee13de4162e8f928",
+      "startedAt": "2026-12-04T05:22:44Z",
+      "completedAt": "2026-12-04T05:46:18Z"
+    },
+    {
+      "name": "Portal contracts, RBAC, race, and branding",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47273382555/job/144841257608",
+      "id": 144841257608,
+      "head_sha": "1c112c689be0b2e875fa356eee13de4162e8f928",
+      "startedAt": "2026-12-04T05:22:44Z",
+      "completedAt": "2026-12-04T05:30:51Z"
+    },
+    {
+      "name": "Frozen upstream source evidence",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47273382555/job/144841257290",
+      "id": 144841257290,
+      "head_sha": "1c112c689be0b2e875fa356eee13de4162e8f928",
+      "startedAt": "2026-12-04T05:22:43Z",
+      "completedAt": "2026-12-04T05:23:01Z"
+    },
+    {
+      "name": "Complete resilience race (${{ matrix.repetition }})",
+      "status": "COMPLETED",
+      "conclusion": "SKIPPED",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47273382606/job/144841214806",
+      "id": 144841214806,
+      "head_sha": "1c112c689be0b2e875fa356eee13de4162e8f928",
+      "startedAt": "2026-12-04T05:22:34Z",
+      "completedAt": "2026-12-04T05:22:26Z"
+    },
+    {
+      "name": "postgres",
+      "status": "COMPLETED",
+      "conclusion": "SKIPPED",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47273382606/job/144841210717",
+      "id": 144841210717,
+      "head_sha": "1c112c689be0b2e875fa356eee13de4162e8f928",
+      "startedAt": "2026-12-04T05:22:32Z",
+      "completedAt": "2026-12-04T05:22:26Z"
+    },
+    {
+      "name": "verify",
+      "status": "COMPLETED",
+      "conclusion": "SKIPPED",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47273382606/job/144841166895",
+      "id": 144841166895,
+      "head_sha": "1c112c689be0b2e875fa356eee13de4162e8f928",
+      "startedAt": "2026-12-04T05:22:26Z",
+      "completedAt": "2026-12-04T05:22:26Z"
+    },
+    {
+      "name": "Personal MCP authenticated concurrency and SSE isolation",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47273382639/job/144841164504",
+      "id": 144841164504,
+      "head_sha": "1c112c689be0b2e875fa356eee13de4162e8f928",
+      "startedAt": "2026-12-04T05:22:27Z",
+      "completedAt": "2026-12-04T05:27:43Z"
+    },
+    {
+      "name": "accounting",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47273382639/job/144841164125",
+      "id": 144841164125,
+      "head_sha": "1c112c689be0b2e875fa356eee13de4162e8f928",
+      "startedAt": "2026-12-04T05:22:27Z",
+      "completedAt": "2026-12-04T05:25:17Z"
+    }
+  ],
+  "url": "https://github.com/suoak/WeKnora/pull/465",
+  "pullRequestStatusCheckRollup": [
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-04T05:22:26Z",
+      "conclusion": "SKIPPED",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47273382606/job/144841166895",
+      "name": "verify",
+      "startedAt": "2026-12-04T05:22:26Z",
+      "status": "COMPLETED",
+      "workflowName": "Datasource Sync Execution Gate"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-04T05:25:17Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47273382639/job/144841164125",
+      "name": "accounting",
+      "startedAt": "2026-12-04T05:22:27Z",
+      "status": "COMPLETED",
+      "workflowName": "MCP usage accounting"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-04T05:23:01Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47273382555/job/144841257290",
+      "name": "Frozen upstream source evidence",
+      "startedAt": "2026-12-04T05:22:43Z",
+      "status": "COMPLETED",
+      "workflowName": "Portal Final Gate"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-04T05:22:26Z",
+      "conclusion": "SKIPPED",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47273382606/job/144841210717",
+      "name": "postgres",
+      "startedAt": "2026-12-04T05:22:32Z",
+      "status": "COMPLETED",
+      "workflowName": "Datasource Sync Execution Gate"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-04T05:27:43Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47273382639/job/144841164504",
+      "name": "Personal MCP authenticated concurrency and SSE isolation",
+      "startedAt": "2026-12-04T05:22:27Z",
+      "status": "COMPLETED",
+      "workflowName": "MCP usage accounting"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-04T05:30:51Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47273382555/job/144841257608",
+      "name": "Portal contracts, RBAC, race, and branding",
+      "startedAt": "2026-12-04T05:22:44Z",
+      "status": "COMPLETED",
+      "workflowName": "Portal Final Gate"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-04T05:22:26Z",
+      "conclusion": "SKIPPED",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47273382606/job/144841214806",
+      "name": "Complete resilience race (${{ matrix.repetition }})",
+      "startedAt": "2026-12-04T05:22:34Z",
+      "status": "COMPLETED",
+      "workflowName": "Datasource Sync Execution Gate"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-04T05:46:18Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47273382555/job/144841257826",
+      "name": "M1 Linux backend and MCP compatibility",
+      "startedAt": "2026-12-04T05:22:44Z",
+      "status": "COMPLETED",
+      "workflowName": "Portal Final Gate"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-04T05:23:55Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47273382555/job/144841257852",
+      "name": "PostgreSQL fresh and existing KnowHub upgrade governance",
+      "startedAt": "2026-12-04T05:22:43Z",
+      "status": "COMPLETED",
+      "workflowName": "Portal Final Gate"
+    }
+  ]
+}
