@@ -360,7 +360,8 @@ class MHTMLParser(BaseParser):
             # drops the image from the document
             image_parents = sorted({img.parent.name for img in soup.find_all("img")})
             markdown_text = md(
-                str(soup), heading_style="ATX", keep_inline_images_in=image_parents
+                str(soup), heading_style="ATX", keep_inline_images_in=image_parents,
+                sub_symbol="<sub>", sup_symbol="<sup>",
             )
             result = self._normalize_markdown(markdown_text)
             if not result and text_fallback:
