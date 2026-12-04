@@ -1,0 +1,90 @@
+name: MCP explicit creation state
+on:
+  pull_request:
+    paths:
+      - internal/types/mcp.go
+      - internal/handler/mcp_service*.go
+      - internal/application/repository/mcp_service*.go
+      - .github/workflows/upstream-v091-mcp-create-state.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  explicit-state-postgres-race:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GOMAXPROCS: '2'
+      SYNC_EXECUTION_POSTGRES_DSN: postgres://postgres:synthetic-mcp-state@127.0.0.1:5432/weknora_evaluation_dataset_test?sslmode=disable
+      REQUIRE_SYNC_EXECUTION_POSTGRES: '1'
+    services:
+      postgres:
+        image: paradedb/paradedb:v0.22.2-pg17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: synthetic-mcp-state
+          POSTGRES_DB: weknora_evaluation_dataset_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d weknora_evaluation_dataset_test"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Reproduce baseline creation errors with identical fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir mcp-state-evidence
+          baseline="$RUNNER_TEMP/mcp-state-baseline"
+          git worktree add --detach "$baseline" e4c5111b358aa685d233810f0ae33c22b5eaf3ec
+          cp internal/application/repository/mcp_service_create_test.go "$baseline/internal/application/repository/"
+          cp internal/handler/mcp_service_create_test.go "$baseline/internal/handler/"
+          set +e
+          (cd "$baseline" && go test -json -race -p 2 -count=1 -timeout=4m \
+            ./internal/application/repository ./internal/handler \
+            -run '^Test(CreateMCPServicePreservesEnabledState|MCPServiceCreateEnabledDefaultAndExplicitValues|CreateDisabledMCPServiceWithExistingPostgresDefault)$') \
+            > mcp-state-evidence/baseline.jsonl 2> mcp-state-evidence/baseline.stderr
+          result=$?
+          set -e
+          test "$result" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          rows=[json.loads(x) for x in Path('mcp-state-evidence/baseline.jsonl').read_text().splitlines()]
+          assert not any(r.get('Action') in ('skip','build-fail') for r in rows)
+          failures={r['Test'] for r in rows if r.get('Action')=='fail' and 'Test' in r}
+          assert failures=={
+              'TestCreateMCPServicePreservesEnabledState',
+              'TestCreateMCPServicePreservesEnabledState/disabled',
+              'TestMCPServiceCreateEnabledDefaultAndExplicitValues',
+              'TestMCPServiceCreateEnabledDefaultAndExplicitValues/omitted',
+              'TestCreateDisabledMCPServiceWithExistingPostgresDefault'},failures
+          PY
+      - name: Candidate API defaults and persisted visibility on both SQL engines
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD > mcp-state-evidence/source.txt
+          go test -json -race -p 2 -count=3 -timeout=4m \
+            ./internal/application/repository ./internal/handler \
+            -run '^Test(CreateMCPServicePreservesEnabledState|MCPServiceCreateEnabledDefaultAndExplicitValues|CreateDisabledMCPServiceWithExistingPostgresDefault)$' \
+            > mcp-state-evidence/candidate.jsonl 2> mcp-state-evidence/candidate.stderr
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          rows=[json.loads(x) for x in Path('mcp-state-evidence/candidate.jsonl').read_text().splitlines()]
+          assert not any(r.get('Action') in ('fail','build-fail','skip') for r in rows)
+          assert sum(r.get('Action')=='pass' and '/' in r.get('Test','') for r in rows)==15
+          assert sum(r.get('Action')=='pass' and r.get('Test')=='TestCreateDisabledMCPServiceWithExistingPostgresDefault' for r in rows)==3
+          PY
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: mcp-create-state-${{ github.sha }}
+          path: mcp-state-evidence/
