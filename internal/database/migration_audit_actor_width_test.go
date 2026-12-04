@@ -19,7 +19,8 @@ const actorWidthMigration = "003059_audit_log_actor_width"
 
 func auditActorMigrationSQL(t *testing.T, dialect, direction string) string {
 	t.Helper()
-	body, err := os.ReadFile(filepath.Join(sqliteRepoRoot(t), "migrations", dialect, actorWidthMigration+"."+direction+".sql"))
+	file := filepath.Join(sqliteRepoRoot(t), "migrations", dialect, actorWidthMigration+"."+direction+".sql")
+	body, err := os.ReadFile(file)
 	require.NoError(t, err)
 	return string(body)
 }
@@ -62,8 +63,9 @@ func actorWidthPostgresFixture(t *testing.T, legacy bool) (*sql.DB, *gorm.DB) {
 func actorWidthCapacity(t *testing.T, db *sql.DB) sql.NullInt64 {
 	t.Helper()
 	var capacity sql.NullInt64
-	require.NoError(t, db.QueryRow(`SELECT character_maximum_length FROM information_schema.columns
-		WHERE table_schema=current_schema() AND table_name='audit_logs' AND column_name='actor_user_id'`).Scan(&capacity))
+	query := `SELECT character_maximum_length FROM information_schema.columns
+		WHERE table_schema=current_schema() AND table_name='audit_logs' AND column_name='actor_user_id'`
+	require.NoError(t, db.QueryRow(query).Scan(&capacity))
 	return capacity
 }
 
@@ -79,7 +81,7 @@ func auditActorRows(t *testing.T, db *sql.DB) []string {
 	t.Helper()
 	rows, err := db.Query("SELECT actor_user_id FROM audit_logs ORDER BY id")
 	require.NoError(t, err)
-	defer rows.Close()
+	defer func() { require.NoError(t, rows.Close()) }()
 	var actors []string
 	for rows.Next() {
 		var actor string
@@ -148,7 +150,8 @@ func TestPostgresAuditActorWidthPreservesProvenance(t *testing.T) {
 			_, err := db.Exec("ALTER TABLE audit_logs ALTER COLUMN actor_user_id TYPE " + columnType)
 			require.NoError(t, err)
 			wideActor := strings.Repeat("p", 80)
-			_, err = db.Exec("INSERT INTO audit_logs(tenant_id, actor_user_id, action) VALUES($1,$2,$3)", 991503, wideActor, "width_fixture")
+			_, err = db.Exec("INSERT INTO audit_logs(tenant_id, actor_user_id, action) VALUES($1,$2,$3)",
+				991503, wideActor, "width_fixture")
 			require.NoError(t, err)
 			before := actorWidthCapacity(t, db)
 			for _, direction := range []string{"up", "down"} {
@@ -172,13 +175,14 @@ func TestSQLiteAuditActorWidthMarkerPreservesHistory(t *testing.T) {
 		require.NoError(t, err, "SQLite already accepts prefixed actors before the marker")
 	}
 	var before string
-	require.NoError(t, db.QueryRow("SELECT sql FROM sqlite_master WHERE type='table' AND name='audit_logs'").Scan(&before))
+	const tableSQL = "SELECT sql FROM sqlite_master WHERE type='table' AND name='audit_logs'"
+	require.NoError(t, db.QueryRow(tableSQL).Scan(&before))
 	for _, direction := range []string{"up", "down", "up"} {
 		_, err = db.Exec(auditActorMigrationSQL(t, "sqlite", direction))
 		require.NoError(t, err)
 		require.Equal(t, want, auditActorRows(t, db))
 		var after string
-		require.NoError(t, db.QueryRow("SELECT sql FROM sqlite_master WHERE type='table' AND name='audit_logs'").Scan(&after))
+		require.NoError(t, db.QueryRow(tableSQL).Scan(&after))
 		require.Equal(t, before, after, "no SQLite table rebuild is needed")
 		require.True(t, sqliteIndexExists(t, db, "idx_audit_logs_actor"))
 	}
