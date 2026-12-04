@@ -27,3 +27,27 @@ jobs:
         with:
           go-version: '1.26.8'
       - run: go test -race ./internal/application/repository ./internal/application/service ./internal/handler ./internal/middleware ./internal/mcpserver -run 'PlatformUser|SetUser|UserStatus|ListUsers|ListAllUsers|SourceID|PersonalMCP|UserMCP|AdminReset|SystemUser' -count=1
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+        working-directory: frontend
+      - run: go test -v ./internal/handler -run '^TestPlatformUserConsoleHTTPAndBrowser$' -count=1 -timeout=5m
+        env:
+          CGO_ENABLED: '1'
+          PLATFORM_USER_BROWSER: '1'
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: platform-user-browser-${{ github.sha }}
+          path: frontend/tests/platform-users/evidence/

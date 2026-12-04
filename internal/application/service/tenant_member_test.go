@@ -136,7 +136,12 @@ func (r *fakeTenantMemberRepo) ListPagedByTenant(
 	return append([]*types.TenantMember(nil), all[offset:end]...), nil
 }
 
-func (r *fakeTenantMemberRepo) UpdateRole(ctx context.Context, userID string, tenantID uint64, role types.TenantRole) error {
+func (r *fakeTenantMemberRepo) UpdateRole(
+	ctx context.Context,
+	userID string,
+	tenantID uint64,
+	role types.TenantRole,
+) error {
 	if r.failUpdateRole != nil {
 		return r.failUpdateRole
 	}
@@ -555,7 +560,10 @@ func TestTenantMemberService_UpdateRole_RejectsInvalidRole(t *testing.T) {
 
 func TestTenantMemberService_UpdateRole_ReturnsNotFound(t *testing.T) {
 	svc, _ := newServiceWithRepo()
-	if err := svc.UpdateRole(context.Background(), "ghost", 1, types.TenantRoleAdmin); !errors.Is(err, ErrMembershipNotFound) {
+	if err := svc.UpdateRole(context.Background(), "ghost", 1, types.TenantRoleAdmin); !errors.Is(
+		err,
+		ErrMembershipNotFound,
+	) {
 		t.Fatalf("want ErrMembershipNotFound, got %v", err)
 	}
 }

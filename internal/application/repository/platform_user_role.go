@@ -21,7 +21,8 @@ func (r *userRepository) GrantSystemAdmin(ctx context.Context, id string) (*type
 		if err := lockUserRows(tx).Where("id = ?", id).First(&user).Error; err != nil {
 			return err
 		}
-		if expected, ok := ctx.Value(types.PlatformUserExpectedVersionKey{}).(time.Time); ok && !user.UpdatedAt.Equal(expected) {
+		if expected, ok := ctx.Value(types.PlatformUserExpectedVersionKey{}).(time.Time); ok &&
+			!user.UpdatedAt.Equal(expected) {
 			return ErrUserVersionConflict
 		}
 		if user.IsSystemAdmin {
@@ -29,7 +30,9 @@ func (r *userRepository) GrantSystemAdmin(ctx context.Context, id string) (*type
 		}
 		user.IsSystemAdmin = true
 		user.UpdatedAt = time.Now().UTC().Truncate(time.Microsecond)
-		return tx.Model(&user).Updates(map[string]interface{}{"is_system_admin": true, "updated_at": user.UpdatedAt}).Error
+		return tx.Model(&user).
+			Updates(map[string]interface{}{"is_system_admin": true, "updated_at": user.UpdatedAt}).
+			Error
 	})
 	return &user, err
 }

@@ -338,7 +338,11 @@ func TestChangePasswordRejectsSamePassword(t *testing.T) {
 		t.Fatalf("ChangePassword(same) err = %v, want ErrSamePassword", err)
 	}
 	if repo.updateCalls != 0 || len(tokenRepo.revokedUserIDs) != 0 {
-		t.Fatalf("same password caused side effects: updates=%d revocations=%v", repo.updateCalls, tokenRepo.revokedUserIDs)
+		t.Fatalf(
+			"same password caused side effects: updates=%d revocations=%v",
+			repo.updateCalls,
+			tokenRepo.revokedUserIDs,
+		)
 	}
 }
 

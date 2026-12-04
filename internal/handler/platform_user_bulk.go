@@ -34,7 +34,17 @@ func (h *SystemHandler) BulkPlatformUsers(c *gin.Context) {
 	if request.Apply {
 		for _, result := range results {
 			if result.Error == "" && result.UserID != "" && result.Action != "skipped_duplicate" {
-				h.emitAdminAudit(c.Request.Context(), types.AuditAction("system.user_bulk_"+request.Operation), &types.User{ID: result.UserID}, map[string]any{"row": result.Row, "result": result.Action, "tenant_id": request.TenantID, "role": request.Role})
+				h.emitAdminAudit(
+					c.Request.Context(),
+					types.AuditAction("system.user_bulk_"+request.Operation),
+					&types.User{ID: result.UserID},
+					map[string]any{
+						"row":       result.Row,
+						"result":    result.Action,
+						"tenant_id": request.TenantID,
+						"role":      request.Role,
+					},
+				)
 			}
 		}
 	}

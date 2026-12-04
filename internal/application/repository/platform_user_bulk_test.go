@@ -12,7 +12,19 @@ func TestPlatformUserBulkImportPreservesExistingIdentityAndGrants(t *testing.T) 
 	r, db := sourceIDTestDB(t)
 	ctx := context.Background()
 	require.NoError(t, db.AutoMigrate(&types.TenantMember{}))
-	require.NoError(t, r.CreateUser(ctx, &types.User{ID: "admin", Username: "admin", Email: "admin@example.test", IsActive: true, IsSystemAdmin: true}))
+	require.NoError(
+		t,
+		r.CreateUser(
+			ctx,
+			&types.User{
+				ID:            "admin",
+				Username:      "admin",
+				Email:         "admin@example.test",
+				IsActive:      true,
+				IsSystemAdmin: true,
+			},
+		),
+	)
 	require.NoError(t, db.Create(&types.Tenant{ID: 42, Name: "workspace", Status: "active"}).Error)
 	row := types.PlatformUserImportRow{EmployeeNo: "001", Username: "employee", Email: "employee@example.test"}
 	_, created, err := r.ImportPlatformEmployee(ctx, "issuer", "admin", row, 42, types.TenantRoleViewer, false)
@@ -29,7 +41,13 @@ func TestPlatformUserBulkImportPreservesExistingIdentityAndGrants(t *testing.T) 
 	require.False(t, user.IsSystemAdmin)
 	require.NotNil(t, user.Preferences.OidcOnlyLogin)
 	require.True(t, *user.Preferences.OidcOnlyLogin)
-	require.NoError(t, db.Model(&types.User{}).Where("id=?", user.ID).Updates(map[string]interface{}{"is_active": false, "is_system_admin": true}).Error)
+	require.NoError(
+		t,
+		db.Model(&types.User{}).
+			Where("id=?", user.ID).
+			Updates(map[string]interface{}{"is_active": false, "is_system_admin": true}).
+			Error,
+	)
 	row.Username = "replacement"
 	row.Email = "replacement@example.test"
 	repeated, created, err := r.ImportPlatformEmployee(ctx, "issuer", "admin", row, 42, types.TenantRoleAdmin, true)
@@ -44,10 +62,26 @@ func TestPlatformUserBulkImportPreservesExistingIdentityAndGrants(t *testing.T) 
 	var member types.TenantMember
 	require.NoError(t, db.Where("user_id=? AND tenant_id=?", user.ID, 42).First(&member).Error)
 	require.Equal(t, types.TenantRoleViewer, member.Role)
-	_, _, err = r.ImportPlatformEmployee(ctx, "issuer", "admin", types.PlatformUserImportRow{EmployeeNo: "002", Username: "new-employee", Email: "new@example.test"}, 999, types.TenantRoleViewer, true)
+	_, _, err = r.ImportPlatformEmployee(
+		ctx,
+		"issuer",
+		"admin",
+		types.PlatformUserImportRow{EmployeeNo: "002", Username: "new-employee", Email: "new@example.test"},
+		999,
+		types.TenantRoleViewer,
+		true,
+	)
 	require.Error(t, err)
 	require.NoError(t, db.Model(&types.User{}).Where("username=?", "new-employee").Count(&count).Error)
 	require.Zero(t, count)
-	_, _, err = r.ImportPlatformEmployee(ctx, "issuer", "employee", types.PlatformUserImportRow{EmployeeNo: "003", Username: "unauthorized", Email: "u@example.test"}, 0, "", true)
+	_, _, err = r.ImportPlatformEmployee(
+		ctx,
+		"issuer",
+		"employee",
+		types.PlatformUserImportRow{EmployeeNo: "003", Username: "unauthorized", Email: "u@example.test"},
+		0,
+		"",
+		true,
+	)
 	require.Error(t, err)
 }

@@ -20,11 +20,33 @@ func TestPlatformUserOAPasswordResetIsDenied(t *testing.T) {
 	t.Cleanup(func() { require.NoError(t, connection.Close()) })
 	require.NoError(t, db.AutoMigrate(&types.User{}, &types.ExternalIdentity{}, &types.AuthToken{}))
 	repo := repository.NewUserRepository(db)
-	u := &types.User{ID: "employee", Username: "employee", Email: "employee@example.test", PasswordHash: "original-hash", IsActive: true}
+	u := &types.User{
+		ID:           "employee",
+		Username:     "employee",
+		Email:        "employee@example.test",
+		PasswordHash: "original-hash",
+		IsActive:     true,
+	}
 	require.NoError(t, repo.CreateUser(context.Background(), u))
-	require.NoError(t, db.Create(&types.ExternalIdentity{ID: "bound", Provider: "sourceid", Issuer: "issuer", Subject: "subject", EmployeeNo: "001", UserID: u.ID}).Error)
+	require.NoError(
+		t,
+		db.Create(
+			&types.ExternalIdentity{
+				ID:         "bound",
+				Provider:   "sourceid",
+				Issuer:     "issuer",
+				Subject:    "subject",
+				EmployeeNo: "001",
+				UserID:     u.ID,
+			},
+		).Error,
+	)
 	svc := &userService{userRepo: repo, tokenRepo: repository.NewAuthTokenRepository(db)}
-	require.ErrorIs(t, svc.AdminResetPassword(context.Background(), u.ID, "Test-password-2026!"), ErrExternalAccountPassword)
+	require.ErrorIs(
+		t,
+		svc.AdminResetPassword(context.Background(), u.ID, "Test-password-2026!"),
+		ErrExternalAccountPassword,
+	)
 	stored, err := repo.GetUserByID(context.Background(), u.ID)
 	require.NoError(t, err)
 	require.Equal(t, "original-hash", stored.PasswordHash)

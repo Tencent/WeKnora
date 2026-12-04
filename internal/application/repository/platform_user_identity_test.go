@@ -43,7 +43,20 @@ func TestPlatformUserExternalIdentity(t *testing.T) {
 	external, err := r.IsExternalAccount(ctx, u.ID)
 	require.NoError(t, err)
 	require.False(t, external)
-	require.NoError(t, db.Create(&types.ExternalIdentity{ID: "binding", Provider: "sourceid", Issuer: "issuer", Subject: "sub", EmployeeNo: "001", UserID: u.ID, CreatedAt: time.Now()}).Error)
+	require.NoError(
+		t,
+		db.Create(
+			&types.ExternalIdentity{
+				ID:         "binding",
+				Provider:   "sourceid",
+				Issuer:     "issuer",
+				Subject:    "sub",
+				EmployeeNo: "001",
+				UserID:     u.ID,
+				CreatedAt:  time.Now(),
+			},
+		).Error,
+	)
 	external, err = r.IsExternalAccount(ctx, u.ID)
 	require.NoError(t, err)
 	require.True(t, external)

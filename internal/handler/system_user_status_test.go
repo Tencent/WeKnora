@@ -53,7 +53,9 @@ func TestSetUserStatus_Success(t *testing.T) {
 	h := &SystemHandler{userSvc: svc}
 	r := statusRouter(h, "admin-1")
 
-	body, _ := json.Marshal(map[string]any{"user_id": "u2", "is_active": false, "expected_updated_at": "0001-01-01T00:00:00Z"})
+	body, _ := json.Marshal(
+		map[string]any{"user_id": "u2", "is_active": false, "expected_updated_at": "0001-01-01T00:00:00Z"},
+	)
 	req := httptest.NewRequest(http.MethodPost, "/system/admin/users/status", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
@@ -72,7 +74,9 @@ func TestSetUserStatus_GuardErrors400(t *testing.T) {
 		svc := &setUserStatusService{err: sentinel}
 		h := &SystemHandler{userSvc: svc}
 		r := statusRouter(h, "admin-1")
-		body, _ := json.Marshal(map[string]any{"user_id": "x", "is_active": false, "expected_updated_at": "0001-01-01T00:00:00Z"})
+		body, _ := json.Marshal(
+			map[string]any{"user_id": "x", "is_active": false, "expected_updated_at": "0001-01-01T00:00:00Z"},
+		)
 		req := httptest.NewRequest(http.MethodPost, "/system/admin/users/status", bytes.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()
@@ -93,7 +97,9 @@ func TestSetUserStatus_NotFound404(t *testing.T) {
 	svc := service.NewUserService(nil, repository.NewUserRepository(db), nil, nil, nil, nil)
 	h := &SystemHandler{userSvc: svc}
 	r := statusRouter(h, "admin-1")
-	body, _ := json.Marshal(map[string]any{"user_id": "ghost", "is_active": true, "expected_updated_at": "0001-01-01T00:00:00Z"})
+	body, _ := json.Marshal(
+		map[string]any{"user_id": "ghost", "is_active": true, "expected_updated_at": "0001-01-01T00:00:00Z"},
+	)
 	req := httptest.NewRequest(http.MethodPost, "/system/admin/users/status", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()

@@ -41,13 +41,24 @@ func resolvePlatformEmployee(tx *gorm.DB, issuer, employee string) (*types.User,
 	return &user, err
 }
 
-func (r *userRepository) PreviewPlatformEmployee(ctx context.Context, issuer string, row types.PlatformUserImportRow) (*types.User, error) {
+func (r *userRepository) PreviewPlatformEmployee(
+	ctx context.Context,
+	issuer string,
+	row types.PlatformUserImportRow,
+) (*types.User, error) {
 	return resolvePlatformEmployee(r.db.WithContext(ctx), issuer, row.EmployeeNo)
 }
 
 // ImportPlatformEmployee creates a reviewed enrollment, never an authenticated
 // external identity. First OA login must still pass every existing SID check.
-func (r *userRepository) ImportPlatformEmployee(ctx context.Context, issuer, actor string, row types.PlatformUserImportRow, tenant uint64, role types.TenantRole, apply bool) (*types.User, bool, error) {
+func (r *userRepository) ImportPlatformEmployee(
+	ctx context.Context,
+	issuer, actor string,
+	row types.PlatformUserImportRow,
+	tenant uint64,
+	role types.TenantRole,
+	apply bool,
+) (*types.User, bool, error) {
 	var user *types.User
 	created := false
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -81,7 +92,13 @@ func (r *userRepository) ImportPlatformEmployee(ctx context.Context, issuer, act
 				return errors.New("username or email already exists; employee mapping requires review")
 			}
 			oaOnly := true
-			user = &types.User{ID: uuid.NewString(), Username: row.Username, Email: row.Email, IsActive: true, Preferences: types.UserPreferences{OidcOnlyLogin: &oaOnly}}
+			user = &types.User{
+				ID:          uuid.NewString(),
+				Username:    row.Username,
+				Email:       row.Email,
+				IsActive:    true,
+				Preferences: types.UserPreferences{OidcOnlyLogin: &oaOnly},
+			}
 			created = true
 		}
 		if tenant != 0 {
@@ -109,7 +126,15 @@ func (r *userRepository) ImportPlatformEmployee(ctx context.Context, issuer, act
 			if err := (&userRepository{db: tx}).CreateUser(ctx, user); err != nil {
 				return err
 			}
-			enrollment := types.SourceIDEnrollment{ID: uuid.NewString(), Issuer: issuer, EmployeeNo: row.EmployeeNo, UserID: user.ID, ReviewedBy: actor, ReviewReference: "platform-import:" + uuid.NewString(), CreatedAt: time.Now().UTC()}
+			enrollment := types.SourceIDEnrollment{
+				ID:              uuid.NewString(),
+				Issuer:          issuer,
+				EmployeeNo:      row.EmployeeNo,
+				UserID:          user.ID,
+				ReviewedBy:      actor,
+				ReviewReference: "platform-import:" + uuid.NewString(),
+				CreatedAt:       time.Now().UTC(),
+			}
 			if err := tx.Create(&enrollment).Error; err != nil {
 				return err
 			}
@@ -122,7 +147,16 @@ func (r *userRepository) ImportPlatformEmployee(ctx context.Context, issuer, act
 				return err
 			}
 			if count == 0 {
-				return tx.Create(&types.TenantMember{UserID: user.ID, TenantID: tenant, Role: role, Status: types.TenantMemberStatusActive, InvitedBy: &actor, JoinedAt: time.Now().UTC()}).Error
+				return tx.Create(
+					&types.TenantMember{
+						UserID:    user.ID,
+						TenantID:  tenant,
+						Role:      role,
+						Status:    types.TenantMemberStatusActive,
+						InvitedBy: &actor,
+						JoinedAt:  time.Now().UTC(),
+					},
+				).Error
 			}
 		}
 		return nil
@@ -133,7 +167,12 @@ func (r *userRepository) ImportPlatformEmployee(ctx context.Context, issuer, act
 func (r *userRepository) PlatformUserDetails(ctx context.Context, id string) (*types.PlatformUserDetails, error) {
 	details := &types.PlatformUserDetails{UserID: id, Memberships: []types.Membership{}}
 	db := r.db.WithContext(ctx)
-	err := db.Table("tenant_members m").Select("m.tenant_id,t.name AS tenant_name,m.role").Joins("JOIN tenants t ON t.id=m.tenant_id").Where("m.user_id=? AND m.deleted_at IS NULL AND m.status='active' AND t.deleted_at IS NULL", id).Scan(&details.Memberships).Error
+	err := db.Table("tenant_members m").
+		Select("m.tenant_id,t.name AS tenant_name,m.role").
+		Joins("JOIN tenants t ON t.id=m.tenant_id").
+		Where("m.user_id=? AND m.deleted_at IS NULL AND m.status='active' AND t.deleted_at IS NULL", id).
+		Scan(&details.Memberships).
+		Error
 	if err != nil {
 		return nil, err
 	}

@@ -11,7 +11,15 @@ import (
 
 type platformBulkStore interface {
 	PreviewPlatformEmployee(context.Context, string, types.PlatformUserImportRow) (*types.User, error)
-	ImportPlatformEmployee(context.Context, string, string, types.PlatformUserImportRow, uint64, types.TenantRole, bool) (*types.User, bool, error)
+	ImportPlatformEmployee(
+		context.Context,
+		string,
+		string,
+		types.PlatformUserImportRow,
+		uint64,
+		types.TenantRole,
+		bool,
+	) (*types.User, bool, error)
 	PlatformUserDetails(context.Context, string) (*types.PlatformUserDetails, error)
 }
 
@@ -26,7 +34,11 @@ func (s *userService) PlatformUserDetails(ctx context.Context, id string) (*type
 	return store.PlatformUserDetails(ctx, id)
 }
 
-func (s *userService) BulkPlatformUsers(ctx context.Context, actor string, request types.PlatformUserBulkRequest) ([]types.PlatformUserBulkResult, error) {
+func (s *userService) BulkPlatformUsers(
+	ctx context.Context,
+	actor string,
+	request types.PlatformUserBulkRequest,
+) ([]types.PlatformUserBulkResult, error) {
 	if len(request.Rows) == 0 || len(request.Rows) > 200 {
 		return nil, errors.New("provide 1 to 200 rows")
 	}
@@ -61,7 +73,15 @@ func (s *userService) BulkPlatformUsers(ctx context.Context, actor string, reque
 		var err error
 		if request.Operation == "import" {
 			var created bool
-			user, created, err = store.ImportPlatformEmployee(ctx, issuer, actor, row, request.TenantID, request.Role, request.Apply)
+			user, created, err = store.ImportPlatformEmployee(
+				ctx,
+				issuer,
+				actor,
+				row,
+				request.TenantID,
+				request.Role,
+				request.Apply,
+			)
 			result.Action = "existing_preserved"
 			if created {
 				result.Action = "create_pending_oa"

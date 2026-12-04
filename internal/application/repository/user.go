@@ -272,7 +272,8 @@ func (r *userRepository) SetUserActive(ctx context.Context, userID, actorID stri
 			}
 			return err
 		}
-		if expected, ok := ctx.Value(types.PlatformUserExpectedVersionKey{}).(time.Time); ok && !user.UpdatedAt.Equal(expected) {
+		if expected, ok := ctx.Value(types.PlatformUserExpectedVersionKey{}).(time.Time); ok &&
+			!user.UpdatedAt.Equal(expected) {
 			return ErrUserVersionConflict
 		}
 		if user.IsActive == active {
@@ -337,7 +338,8 @@ func (r *userRepository) RevokeSystemAdmin(ctx context.Context, userID, actorID 
 			}
 			return err
 		}
-		if expected, ok := ctx.Value(types.PlatformUserExpectedVersionKey{}).(time.Time); ok && !user.UpdatedAt.Equal(expected) {
+		if expected, ok := ctx.Value(types.PlatformUserExpectedVersionKey{}).(time.Time); ok &&
+			!user.UpdatedAt.Equal(expected) {
 			return ErrUserVersionConflict
 		}
 		if !user.IsSystemAdmin {
