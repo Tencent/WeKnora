@@ -1,0 +1,83 @@
+{
+  "pr": 449,
+  "head": "00fd28c4fe81220155f3c77e34ab6b2145a6c89f",
+  "tested_source": "7d401dfe3f4bf9b83f56f05a3563f136521c2608",
+  "native_run": 47228153157,
+  "baseline": {
+    "mode": "baseline",
+    "results": [
+      {
+        "tests": 4,
+        "failed_assertions": [
+          "test_xlsx_starts_without_embedded_data_uris",
+          "test_xlsx_conversion_failure_is_not_retried_with_data_uris",
+          "test_xlsx_conversion_exception_is_wrapped_without_retry"
+        ],
+        "errors": 0,
+        "skips": 0
+      }
+    ]
+  },
+  "candidate": {
+    "mode": "candidate",
+    "results": [
+      {
+        "tests": 4,
+        "failed_assertions": [],
+        "errors": 0,
+        "skips": 0
+      },
+      {
+        "tests": 4,
+        "failed_assertions": [],
+        "errors": 0,
+        "skips": 0
+      },
+      {
+        "tests": 4,
+        "failed_assertions": [],
+        "errors": 0,
+        "skips": 0
+      }
+    ]
+  },
+  "related": {
+    "pass": 64,
+    "skip": 0
+  },
+  "full_native": {
+    "run": 47228153045,
+    "job": 144688037309,
+    "tests": 517,
+    "pass": 504,
+    "skip": 13,
+    "go_client": "PASS"
+  },
+  "attempts": [
+    {
+      "run": 47226910969,
+      "status": "FAIL",
+      "reason": "Fixture collection path generated incorrectly before behavioral execution; baseline/candidate NOT_RUN. Corrected to test_docx_merge without weakening the four contracts."
+    },
+    {
+      "run": 47228153157,
+      "status": "PASS",
+      "reason": "Baseline3 actual assertion failures and1control; unchanged candidate4 tests x3 allPASS0skip."
+    }
+  ],
+  "log_sha256": {
+    "baseline.json": "be9c00b113ca7ea93539c5a94385768ba6a87e7d68bb29eda2378f662a711778",
+    "baseline.log": "4f7036da9f130ce6c584d987571b9b44a770cd84e7417c24dc18b993c01c386c",
+    "candidate.json": "bef28e35a17e1fecaea0c0ccddcefa347b20c24e8ea804134ed6a0752599637a",
+    "candidate.log": "9ff4b1305eb09e627fbce94cd6cd40640c09d6f1ea03a7850dfa3ab7a41aa576",
+    "related-native.log": "e794b9c36b9b047e0759f8b95f004cd84ae648a2a94d0a1c4441f09ab377b263",
+    "source.txt": "0f7f6e4226a67b2f9e32a0c36894eadb2c9b37e90520a1ff982f7b2cba0fa4a5"
+  },
+  "applicable_ci": "PASS",
+  "accepted_pr_receipt": "pr-449-acceptance.json",
+  "upstream_go_stage_timing": "NOT_PORTED",
+  "deployment": "NOT_RUN",
+  "real_business_fidelity_and_quality": "NOT_RUN",
+  "production": "NOT_RUN",
+  "live_provider_calls": 0
+}

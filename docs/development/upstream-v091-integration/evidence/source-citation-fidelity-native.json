@@ -81,7 +81,7 @@
     },
     "limitation": "Shared prefix buckets still require candidate comparisons; additional allocations; no guaranteed worst-case linearity or real business speedup."
   },
-  "cloud_ci": "NOT_RUN_AT_CREATION",
+  "cloud_ci": "PENDING_FINAL_HEAD_AFTER_LLL_FIX_AND_MAIN_MERGE",
   "uniform_deployment": "NOT_RUN",
   "real_document_source_fidelity": "NOT_RUN",
   "business_quality_AB": "NOT_RUN",
@@ -97,5 +97,24 @@
     "citation-source-candidate.log": "97ed2b592c6031c7347ff888ab3986efd33eecce5a340271bfffc620043a0a6f",
     "citation-source-expanded-candidate.log": "103713fa0936fe1361ba01558af1ebfb238e5028530f9e13710c471602542b41",
     "citation-source-typecheck-corrected.log": "38b8bc1a0bc4f4fa3c94903bf6259af541cef228ec6c3bf9210a497e693c4061"
-  }
+  },
+  "cloud_attempts": [
+    {
+      "head": "97fa26d2caa07547a367641e4d7b1c3da1ee748c",
+      "status": "FAIL",
+      "check": "golangci-lint lll",
+      "run": 47242312429,
+      "reason": "Single overlong benchmark initializer; formatting fixed, no behavior/test threshold changed."
+    },
+    {
+      "heads": "same97fa26d2",
+      "status": "CANCELLED_DUPLICATE_MANUAL_RUNS",
+      "runs": [
+        47241159806,
+        47241161041
+      ],
+      "reason": "Preserve late automatic PR/main-compatibility gates; cancellations are not test failures or PASS."
+    }
+  ],
+  "main_compatibility": "Merged accepted2a392ee9; only tracker insertion conflict combined both feature and accepted-audit checkpoints. Final-head applicable CI PENDING."
 }
