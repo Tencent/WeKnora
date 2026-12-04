@@ -83,17 +83,20 @@ func (m *MetricList) Avg() *types.MetricResult {
 
 // HookMetric tracks evaluation metrics for QA pairs
 type HookMetric struct {
-	qaPairMetricList []*qaPairMetric // Per-QA pair metrics
-	metricResults    *MetricList     // Aggregated results
-	mu               *sync.RWMutex   // Thread safety
+	qaPairMetricList   []*qaPairMetric // Per-QA pair metrics
+	metricResults      *MetricList     // Aggregated results
+	mu                 *sync.RWMutex   // Thread safety
+	negativeCount      int
+	falsePositiveCount int
 }
 
 // qaPairMetric stores metrics for a single QA pair
 type qaPairMetric struct {
-	qaPair       *types.QAPair
-	searchResult []*types.SearchResult
-	rerankResult []*types.SearchResult
-	chatResponse *types.ChatResponse
+	qaPair               *types.QAPair
+	searchResult         []*types.SearchResult
+	rerankResult         []*types.SearchResult
+	chatResponse         *types.ChatResponse
+	retrievalExpectation *types.RetrievalExpectationResult
 }
 
 // NewHookMetric creates a new HookMetric with given capacity
@@ -130,8 +133,21 @@ func (h *HookMetric) recordChatResponse(index int, chatResponse *types.ChatRespo
 	h.qaPairMetricList[index].chatResponse = chatResponse
 }
 
+func (h *HookMetric) recordRetrievalExpectation(index int, result *types.RetrievalExpectationResult) {
+	h.qaPairMetricList[index].retrievalExpectation = result
+}
+
 // recordFinish finalizes metrics for a QA pair
 func (h *HookMetric) recordFinish(index int) {
+	if negative := h.qaPairMetricList[index].retrievalExpectation; negative != nil && negative.Evaluated {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		h.negativeCount++
+		if negative.FalsePositive {
+			h.falsePositiveCount++
+		}
+		return
+	}
 	// Prepare retrieval source: prefer rerank results, fall back to search results
 	retrievalSource := h.qaPairMetricList[index].rerankResult
 	if len(retrievalSource) == 0 {
@@ -203,5 +219,19 @@ func (h *HookMetric) recordFinish(index int) {
 func (h *HookMetric) MetricResult() *types.MetricResult {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
-	return h.metricResults.Avg()
+	result := h.metricResults.Avg()
+	if h.negativeCount > 0 {
+		rate := float64(h.falsePositiveCount) / float64(h.negativeCount)
+		result.RetrievalNegativeMetrics = &types.RetrievalNegativeMetrics{
+			ContractVersion:          evaluationRetrievalExpectationContract,
+			EvaluatedNoAnswerCount:   h.negativeCount,
+			FalsePositiveCount:       h.falsePositiveCount,
+			TrueNegativeCount:        h.negativeCount - h.falsePositiveCount,
+			FalsePositiveRate:        &rate,
+			AnswerableEvaluatedCount: len(h.metricResults.results),
+		}
+		applicable := len(h.metricResults.results) > 0
+		result.PositiveMetricsApplicable = &applicable
+	}
+	return result
 }

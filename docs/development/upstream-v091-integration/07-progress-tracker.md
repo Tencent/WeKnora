@@ -677,3 +677,7 @@ Frozen2a378c66 follow-up: actual three-image archives/config/layers/runtime PASS
 ## Rerank purpose/default selection candidate
 
 The HTTP retrieval auto branch used the first Rerank row returned by ListModels, which retains inactive rows and projects enterprise/workspace defaults without sorting them first. Reuse existing types.PickDefaultModel so active workspace purpose -> deployment default -> first active semantics reach this caller. Preserve explicit request -> RetrievalConfig precedence, caller execution tenant, source/current authority, governor, diagnostics, ranking/fallback mechanics and unknown-result no-replay behavior. No new model engine/policy framework or configuration write. Same actual baseline/candidate contract includes actual ListModels plus enterprise/workspace policy projection, stale workspace fallback, inactive rows and controls; existing request/tenant precedence and shared picker tests are retained. Windows whole-service runtime is not repeated; Linux native/CI are NOT_RUN at creation. Real Rerank business A/B, deployment and production are NOT_RUN and remain required for release. This caller correction does not claim the entire upstream#4822 mixed feature is audited/implemented or increase review count.
+
+## 评测无答案能力开发记录
+
+基线 `507ff302`，详见 [145-retrieval-no-answer-evaluation.md](145-retrieval-no-answer-evaluation.md)。四种检索模式的负例、完整干扰语料、持久化负例回执、独立误召回率及管理页面正在独立分支验证；源码 IN_PROGRESS，云端 CI / 测试部署 / 真实业务验收 / 生产部署均 NOT_RUN。此开发不增加上游语义复核完成数量，不将合成用例计为业务 A/B。

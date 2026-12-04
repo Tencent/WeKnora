@@ -113,30 +113,24 @@ func (e *EvaluationService) StartEvaluationRun(
 	if err != nil {
 		return nil, err
 	}
-	if admission, ok := e.dataset.(interfaces.EvaluationDatasetAdmission); ok {
-		if err := admission.ValidateDatasetForEvaluation(ctx, c.DatasetID); err != nil {
-			return nil, err
-		}
+	questions, err := e.evaluationRunQuestions(ctx, c)
+	if err != nil {
+		return nil, err
 	}
-	pairs, err := e.dataset.GetDatasetByID(ctx, c.DatasetID)
+	c.RetrievalExpectationContract = ""
+	if evaluationHasNegative(questions) {
+		c.RetrievalExpectationContract = evaluationRetrievalExpectationContract
+	}
+	pairs, err := e.evaluationDatasetPairs(ctx, c.DatasetID, c.Mode)
 	if err != nil {
 		return nil, err
 	}
 	if len(pairs) == 0 || len(pairs) > c.MaxQuestions {
 		return nil, errors.New("dataset exceeds configured question budget")
 	}
-	passages, err := getPassageList(pairs)
+	passages, err := evaluationPassageCorpus(ctx, e.dataset, c.DatasetID, pairs, evaluationHasNegative(questions))
 	if err != nil {
 		return nil, err
-	}
-	if provider, ok := e.dataset.(interfaces.EvaluationDatasetCorpusProvider); ok {
-		full, err := provider.DatasetPassages(ctx, c.DatasetID)
-		if err != nil {
-			return nil, err
-		}
-		if full != nil {
-			passages = full
-		}
 	}
 	size := 0
 	for _, p := range passages {
@@ -144,9 +138,6 @@ func (e *EvaluationService) StartEvaluationRun(
 	}
 	if len(passages) == 0 || len(passages) > 1000 || size > 1024*1024 {
 		return nil, errors.New("dataset exceeds isolated corpus budget (1000 passages / 1 MiB)")
-	}
-	if _, err := e.evaluationRunQuestions(ctx, c); err != nil {
-		return nil, err
 	}
 	if err := e.freezeEvaluationModels(ctx, &c); err != nil {
 		return nil, err
@@ -172,6 +163,10 @@ func (e *EvaluationService) launchEvaluationRun(
 	questions, err := e.evaluationRunQuestions(ctx, *c)
 	if err != nil {
 		return nil, err
+	}
+	if evaluationHasNegative(questions) &&
+		c.RetrievalExpectationContract != evaluationRetrievalExpectationContract {
+		return nil, errors.New("retained_retrieval_expectation_contract_unverified")
 	}
 	claimed, err := e.runStore.Claim(ctx, row.TenantID, row.ID)
 	if errors.Is(err, runs.ErrBusy) {
@@ -540,17 +535,18 @@ func (e *EvaluationService) freezeEvaluationModelSelection(
 }
 
 type evaluationObservation struct {
-	Search                    []*types.SearchResult    `json:"search"`
-	Rerank                    []*types.SearchResult    `json:"rerank"`
-	CitationBodies            []*types.SearchResult    `json:"citation_bodies"`
-	Answer                    string                   `json:"answer"`
-	Usage                     types.TokenUsage         `json:"usage"`
-	UsageObserved             bool                     `json:"usage_observed"`
-	GenerationExecuted        bool                     `json:"generation_executed"`
-	RerankDiagnostics         *types.RerankDiagnostics `json:"rerank_diagnostics,omitempty"`
-	FailureReason             string                   `json:"failure_reason,omitempty"`
-	RerankSkippedNoCandidates bool                     `json:"rerank_skipped_no_candidates,omitempty"`
-	SearchErrorsRequired      bool                     `json:"search_errors_required,omitempty"`
+	RetrievalExpectation      *types.RetrievalExpectationResult `json:"retrieval_expectation,omitempty"`
+	Search                    []*types.SearchResult             `json:"search"`
+	Rerank                    []*types.SearchResult             `json:"rerank"`
+	CitationBodies            []*types.SearchResult             `json:"citation_bodies"`
+	Answer                    string                            `json:"answer"`
+	Usage                     types.TokenUsage                  `json:"usage"`
+	UsageObserved             bool                              `json:"usage_observed"`
+	GenerationExecuted        bool                              `json:"generation_executed"`
+	RerankDiagnostics         *types.RerankDiagnostics          `json:"rerank_diagnostics,omitempty"`
+	FailureReason             string                            `json:"failure_reason,omitempty"`
+	RerankSkippedNoCandidates bool                              `json:"rerank_skipped_no_candidates,omitempty"`
+	SearchErrorsRequired      bool                              `json:"search_errors_required,omitempty"`
 }
 
 func (e *EvaluationService) executeEvaluationQuestion(
@@ -562,6 +558,10 @@ func (e *EvaluationService) executeEvaluationQuestion(
 	b := evaluationBinding(ctx)
 	if b == nil {
 		return e.sessionService.KnowledgeQAByEvent(ctx, cm, types.Pipline["rag"])
+	}
+	// Refuse unsupported retained configurations before a pipeline/model call.
+	if _, err := evaluationNegativeResult(b, index, cm); err != nil {
+		return err
 	}
 	var input any = qa
 	if index >= 0 && index < len(b.questions) {
@@ -590,7 +590,7 @@ func (e *EvaluationService) executeEvaluationQuestion(
 		if !observed.SearchErrorsRequired {
 			return errors.New("retained_search_contract_unverified")
 		}
-		return nil
+		return validateRetainedEvaluationNegative(b, index, cm, observed)
 	}
 	cm.DisableVectorMatch = b.config.Mode == "bm25"
 	cm.DisableKeywordsMatch = b.config.Mode == "vector"
@@ -639,6 +639,9 @@ func (e *EvaluationService) executeEvaluationQuestion(
 		observed.UsageObserved = observed.Usage.TotalTokens > 0 ||
 			observed.Usage.PromptTokens > 0 ||
 			observed.Usage.CompletionTokens > 0
+	}
+	if err == nil {
+		observed.RetrievalExpectation, err = evaluationNegativeResult(b, index, cm)
 	}
 	return e.completeEvaluationStep(ctx, step, observed, err)
 }
@@ -723,14 +726,8 @@ func (e *EvaluationService) evaluationRunQuestions(
 		return nil, errors.New("empty dataset version")
 	}
 	for _, q := range bundle.Questions {
-		eligible := false
-		for _, mode := range q.Modes {
-			if mode == c.Mode || (mode == "keyword" && c.Mode == "bm25") {
-				eligible = true
-			}
-		}
-		if !eligible {
-			return nil, errors.New("selected evaluation mode is not declared for every question")
+		if err := validateEvaluationQuestionMode(q, c.Mode); err != nil {
+			return nil, err
 		}
 	}
 	return bundle.Questions, nil

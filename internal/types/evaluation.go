@@ -75,8 +75,31 @@ type MetricInput struct {
 
 // MetricResult contains evaluation metrics
 type MetricResult struct {
-	RetrievalMetrics  RetrievalMetrics  `json:"retrieval_metrics"`  // Retrieval performance metrics
-	GenerationMetrics GenerationMetrics `json:"generation_metrics"` // Text generation quality metrics
+	RetrievalMetrics          RetrievalMetrics          `json:"retrieval_metrics"`
+	GenerationMetrics         GenerationMetrics         `json:"generation_metrics"`
+	RetrievalNegativeMetrics  *RetrievalNegativeMetrics `json:"retrieval_negative_metrics,omitempty"`
+	PositiveMetricsApplicable *bool                     `json:"positive_metrics_applicable,omitempty"`
+}
+
+// RetrievalExpectationResult evaluates final rank slots, never generated refusal text.
+type RetrievalExpectationResult struct {
+	ContractVersion       string `json:"contract_version"`
+	Kind                  string `json:"kind"`
+	Expectation           string `json:"expectation"`
+	Evaluated             bool   `json:"evaluated"`
+	InitialCandidateCount int    `json:"initial_candidate_count"`
+	FinalReturnedSlots    int    `json:"final_returned_slots"`
+	FalsePositive         bool   `json:"false_positive"`
+}
+
+// RetrievalNegativeMetrics keeps negative outcomes separate from positive metrics.
+type RetrievalNegativeMetrics struct {
+	ContractVersion          string   `json:"contract_version"`
+	EvaluatedNoAnswerCount   int      `json:"evaluated_no_answer_count"`
+	FalsePositiveCount       int      `json:"false_positive_count"`
+	TrueNegativeCount        int      `json:"true_negative_count"`
+	FalsePositiveRate        *float64 `json:"false_positive_rate,omitempty"`
+	AnswerableEvaluatedCount int      `json:"answerable_evaluated_count"`
 }
 
 // RetrievalMetrics contains metrics for retrieval evaluation

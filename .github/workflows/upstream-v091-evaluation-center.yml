@@ -5,6 +5,8 @@ on:
     paths:
       - internal/evaluation/runs/**
       - internal/application/service/evaluation*.go
+      - internal/application/service/metric_hook*.go
+      - internal/types/evaluation.go
       - internal/application/service/chat_pipeline/required_search*.go
       - internal/application/service/chat_pipeline/search*.go
       - internal/application/service/knowledge_create.go
@@ -241,7 +243,7 @@ jobs:
           set -euo pipefail
           go test -json -race -p 2 -count=3 -timeout=8m \
             ./internal/application/service ./internal/handler ./internal/router \
-            -run '^(TestEvaluationCenter|TestEvaluationRerank|TestEvaluationRunHTTP|TestEvaluationHistoryHTTP|TestTenantInfrastructureRoutesDeclareSpecificCapabilities)' \
+            -run '^(TestEvaluationCenter|TestEvaluationNegative|TestEvaluationRerank|TestEvaluationRunHTTP|TestEvaluationHistoryHTTP|TestTenantInfrastructureRoutesDeclareSpecificCapabilities)' \
             > evaluation-rerank-evidence/candidate.jsonl 2> evaluation-rerank-evidence/candidate.stderr
           python3 - <<'PY'
           import json
@@ -252,6 +254,12 @@ jobs:
                        'TestEvaluationCenterRetainedEmbeddingPinSurvivesCatalogReorder',
                        'TestEvaluationCenterFreshRunsIgnoreCallerEmbeddingPin',
                        'TestEvaluationCenterRetainedEmbeddingPinKeepsExistingGuards',
+                       'TestEvaluationNegativeAllNegativeDatasetKeepsDistractors',
+                       'TestEvaluationNegativeMetricsDoNotDiluteAnswerableScores',
+                       'TestEvaluationNegativeUsesFinalSlotsIncludingUnknownHits',
+                       'TestEvaluationNegativeExecutionFailureNeverBecomesTrueNegative/postgres',
+                       'TestEvaluationNegativeReceiptPersistenceAndNoReplay/postgres/true-negative',
+                       'TestEvaluationNegativeReceiptPersistenceAndNoReplay/postgres/false-positive',
                        'TestEvaluationCenterModelIdentityTracksRuntimeSelection',
                        'TestEvaluationCenterModelIdentityFencesRetainedResume/sqlite/name',
                        'TestEvaluationCenterModelIdentityFencesRetainedResume/sqlite/source',

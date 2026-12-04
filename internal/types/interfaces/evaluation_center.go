@@ -25,6 +25,8 @@ type EvaluationRunConfig struct {
 	RerankDiagnosticsRequired bool `json:"rerank_diagnostics_required,omitempty"`
 	// SearchErrorsRequired identifies runs that reject hidden retrieval degradation.
 	SearchErrorsRequired bool `json:"search_errors_required,omitempty"`
+	// RetrievalExpectationContract is pinned by the server for retrieval negatives.
+	RetrievalExpectationContract string `json:"retrieval_expectation_contract,omitempty"`
 }
 
 // EvaluationRunRequest adds a client retry identity to the immutable configuration.

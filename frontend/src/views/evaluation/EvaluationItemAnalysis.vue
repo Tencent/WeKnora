@@ -5,6 +5,14 @@
       <p>{{ question || '问题未记录' }}</p>
       <pre>{{ reference || '标准答案未记录' }}</pre>
       <details v-if="standard"><summary>标准证据、版本与权限预期</summary><pre>{{ json(standard) }}</pre></details>
+      <section v-if="standard?.kind==='no-answer'">
+        <h3>无答案检索：预期最终排名为空</h3>
+        <p v-if="negative?.evaluated===true && item.state==='completed' && !failure">
+          最终返回 {{ negative.final_returned_slots }} 个名额；{{ negative.false_positive===true?'误召回（FP）':'正确空结果（TN）' }}。
+        </p>
+        <p v-else>未获得可验证的成功检索回执，不计为正确空结果。</p>
+        <p>该指标只判断检索是否返回内容，不代表模型正确拒答或权限隔离验收。</p>
+      </section>
       <p v-if="failure" role="alert">失败原因：{{ failure }}</p>
       <template v-for="group in groups" :key="group.key">
         <h3>{{ group.label }}</h3>
@@ -60,6 +68,15 @@ const qa=computed(()=>record(input.value.qa) || input.value)
 const question=computed(()=>text(standard.value?.question) || text(qa.value.Question) || text(qa.value.question))
 const reference=computed(()=>text(standard.value?.reference_answer) || text(qa.value.Answer) || text(qa.value.answer))
 const observed=computed(()=>record(props.item.outcome) || {})
+const negative=computed(()=>{
+  const value=record(observed.value.retrieval_expectation)
+  if (!value || value.contract_version!=='retrieval-no-answer-v1' || value.kind!=='no-answer'
+      || value.expectation!=='empty-final-ranking' || value.evaluated!==true
+      || observed.value.generation_executed!==false
+      || typeof value.final_returned_slots!=='number' || !Number.isSafeInteger(value.final_returned_slots)
+      || value.final_returned_slots<0 || value.false_positive!==(value.final_returned_slots>0)) return undefined
+  return value
+})
 const failure=computed(()=>text(observed.value.failure_reason) || props.item.error_code || '')
 const groups=computed(()=>[
   {key:'search',label:'初始召回'},

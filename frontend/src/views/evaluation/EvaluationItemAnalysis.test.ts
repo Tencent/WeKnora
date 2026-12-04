@@ -61,3 +61,22 @@ test('corpus receipts retain raw inputs without inventing question or generation
   assert.ok(html.includes('fixed-corpus') && html.includes('isolated-only'))
   assert.ok(!html.includes('实际答案') && !html.includes('已记录执行'))
 })
+
+test('no-answer analysis shows only verified negative receipts and never labels missing data a true negative',async t=>{
+ const input={standard_evidence:{kind:'no-answer',question:'fixture unknown specification'}}
+ const receipt={contract_version:'retrieval-no-answer-v1',kind:'no-answer',expectation:'empty-final-ranking',
+  evaluated:true,initial_candidate_count:1,final_returned_slots:0,false_positive:false}
+ await t.test('verified',async child=>{
+  const html=await render(child,input,{generation_executed:false,retrieval_expectation:receipt})
+  assert.ok(html.includes('正确空结果（TN）'))
+ })
+ await t.test('absent',async child=>{
+  const html=await render(child,input,{generation_executed:false})
+  assert.ok(html.includes('不计为正确空结果'))
+  assert.ok(!html.includes('正确空结果（TN）'))
+ })
+ await t.test('corrupt',async child=>{
+  const html=await render(child,input,{generation_executed:false,retrieval_expectation:{...receipt,final_returned_slots:1}})
+  assert.ok(!html.includes('正确空结果（TN）'))
+ })
+})
