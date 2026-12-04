@@ -8,6 +8,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
+// ErrUserVersionRequired indicates that the caller omitted the account version.
 var ErrUserVersionRequired = errors.New("expected_updated_at is required; refresh the user list")
 
 func (s *userService) GrantSystemAdmin(ctx context.Context, id string) (*types.User, error) {
@@ -30,6 +31,7 @@ func (s *userService) RevokeSystemAdminVersioned(ctx context.Context, id, actor 
 	return s.RevokeSystemAdmin(ctx, id, actor)
 }
 
+// ErrExternalAccountPassword protects passwords managed by an external identity provider.
 var ErrExternalAccountPassword = errors.New("externally managed accounts cannot reset a local password")
 
 func (s *userService) PlatformEmployeeNo(ctx context.Context, id string) (string, error) {

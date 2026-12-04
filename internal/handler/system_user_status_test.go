@@ -94,6 +94,9 @@ func TestSetUserStatus_NotFound404(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, sqlDB.Close()) })
 	require.NoError(t, db.AutoMigrate(&types.User{}))
+	require.NoError(t, db.Create(&types.User{
+		ID: "admin-1", Username: "admin", Email: "admin@example.test", IsActive: true, IsSystemAdmin: true,
+	}).Error)
 	svc := service.NewUserService(nil, repository.NewUserRepository(db), nil, nil, nil, nil)
 	h := &SystemHandler{userSvc: svc}
 	r := statusRouter(h, "admin-1")

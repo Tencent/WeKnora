@@ -2,6 +2,7 @@ package types
 
 import "time"
 
+// PlatformUserImportRow identifies one employee and the expected account version.
 type PlatformUserImportRow struct {
 	EmployeeNo        string     `json:"employee_no"`
 	Username          string     `json:"username"`
@@ -9,6 +10,7 @@ type PlatformUserImportRow struct {
 	ExpectedUpdatedAt *time.Time `json:"expected_updated_at,omitempty"`
 }
 
+// PlatformUserBulkRequest describes a preview or application of employee changes.
 type PlatformUserBulkRequest struct {
 	Apply     bool                    `json:"apply"`
 	Operation string                  `json:"operation"`
@@ -17,6 +19,7 @@ type PlatformUserBulkRequest struct {
 	Rows      []PlatformUserImportRow `json:"rows"`
 }
 
+// PlatformUserBulkResult reports the outcome of one employee row.
 type PlatformUserBulkResult struct {
 	Row        int        `json:"row"`
 	EmployeeNo string     `json:"employee_no"`
@@ -26,6 +29,7 @@ type PlatformUserBulkResult struct {
 	UpdatedAt  *time.Time `json:"updated_at,omitempty"`
 }
 
+// PlatformUserDetails contains memberships and safe MCP usage metadata.
 type PlatformUserDetails struct {
 	UserID            string       `json:"user_id"`
 	Memberships       []Membership `json:"memberships"`

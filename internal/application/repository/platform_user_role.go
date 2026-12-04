@@ -10,13 +10,15 @@ import (
 )
 
 var (
-	ErrUserVersionConflict      = errors.New("account changed; refresh before retrying")
+	// ErrUserVersionConflict rejects mutations based on a stale account version.
+	ErrUserVersionConflict = errors.New("account changed; refresh before retrying")
+	// ErrPlatformActorUnavailable rejects an actor whose administrator access was removed.
 	ErrPlatformActorUnavailable = errors.New("platform administrator required")
 )
 
 // Recheck the web actor under the same administrator lock as the mutation.
 // Background callers are internal operators; HTTP callers carry their user ID.
-func verifyPlatformActor(tx *gorm.DB, ctx context.Context) error {
+func verifyPlatformActor(ctx context.Context, tx *gorm.DB) error {
 	actor, ok := types.UserIDFromContext(ctx)
 	if !ok || actor == "" {
 		return nil
@@ -39,7 +41,7 @@ func (r *userRepository) GrantSystemAdmin(ctx context.Context, id string) (*type
 		if _, err := lockSystemAdmins(tx); err != nil {
 			return err
 		}
-		if err := verifyPlatformActor(tx, ctx); err != nil {
+		if err := verifyPlatformActor(ctx, tx); err != nil {
 			return err
 		}
 		if err := lockUserRows(tx).Where("id = ?", id).First(&user).Error; err != nil {

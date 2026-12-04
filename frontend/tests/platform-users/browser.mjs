@@ -36,6 +36,8 @@ try {
   await row.getByRole('button', { name: await label('disable'), exact: true }).click()
   await page.locator('.user-management-confirm-popup').getByRole('button', { name: await label('disable'), exact: true }).click()
   await expect(row.locator('.user-management__status')).toHaveText(await label('inactive'))
+  await expect(page.locator('.user-management-confirm-popup:visible')).toHaveCount(0)
+  await expect(row.getByRole('button', { name: await label('enable'), exact: true })).toBeEnabled()
   await row.getByRole('button', { name: await label('enable'), exact: true }).click()
   await page.locator('.user-management-confirm-popup').getByRole('button', { name: await label('enable'), exact: true }).click()
   await expect(row.locator('.user-management__status')).toHaveText(await label('active'))

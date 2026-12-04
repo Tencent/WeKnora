@@ -13,6 +13,7 @@ type platformUserConsole interface {
 	PlatformUserDetails(context.Context, string) (*types.PlatformUserDetails, error)
 }
 
+// BulkPlatformUsers previews or applies employee imports and account status changes.
 func (h *SystemHandler) BulkPlatformUsers(c *gin.Context) {
 	store, ok := h.userSvc.(platformUserConsole)
 	if !ok {
@@ -51,6 +52,7 @@ func (h *SystemHandler) BulkPlatformUsers(c *gin.Context) {
 	c.JSON(200, gin.H{"results": results, "applied": request.Apply})
 }
 
+// PlatformUserDetails returns memberships and MCP metadata without key secrets.
 func (h *SystemHandler) PlatformUserDetails(c *gin.Context) {
 	store, ok := h.userSvc.(platformUserConsole)
 	if !ok {

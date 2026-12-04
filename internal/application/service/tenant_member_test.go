@@ -137,7 +137,7 @@ func (r *fakeTenantMemberRepo) ListPagedByTenant(
 }
 
 func (r *fakeTenantMemberRepo) UpdateRole(
-	ctx context.Context,
+	_ context.Context,
 	userID string,
 	tenantID uint64,
 	role types.TenantRole,

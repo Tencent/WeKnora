@@ -71,7 +71,8 @@ func (r *userRepository) ImportPlatformEmployee(
 				}
 			}
 			var admin types.User
-			if err := tx.Where("id=? AND is_active=true AND is_system_admin=true", actor).First(&admin).Error; err != nil {
+			if err := tx.Where("id=? AND is_active=true AND is_system_admin=true", actor).
+				First(&admin).Error; err != nil {
 				return errors.New("platform administrator required")
 			}
 			existing, err := resolvePlatformEmployee(tx, issuer, row.EmployeeNo)

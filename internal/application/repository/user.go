@@ -278,7 +278,7 @@ func (r *userRepository) SetUserActive(ctx context.Context, userID, actorID stri
 		if err != nil {
 			return err
 		}
-		if err := verifyPlatformActor(tx, ctx); err != nil {
+		if err := verifyPlatformActor(ctx, tx); err != nil {
 			return err
 		}
 		if err := lockUserRows(tx).Where("id = ?", userID).First(&user).Error; err != nil {
@@ -344,7 +344,7 @@ func (r *userRepository) RevokeSystemAdmin(ctx context.Context, userID, actorID 
 		if err != nil {
 			return err
 		}
-		if err := verifyPlatformActor(tx, ctx); err != nil {
+		if err := verifyPlatformActor(ctx, tx); err != nil {
 			return err
 		}
 		var user types.User

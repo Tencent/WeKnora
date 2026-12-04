@@ -1859,11 +1859,11 @@ type ListAllUsersResponse struct {
 // @Produce      json
 // @Param        q      query string false "Filter by username or email" extensions(x-agent)
 // @Param offset query int false "Page offset" default(0) minimum(0) extensions(x-agent,x-agent-maximum=1000000)
-// @Param        limit  query int    false "Page size (max 200)" default(50) minimum(1) maximum(200) extensions(x-agent,x-agent-maximum=50)
+// @Param limit query int false "Page size" default(50) maximum(200) extensions(x-agent-maximum=50)
 // @Success      200  {object}  ListAllUsersResponse  "Users retrieved successfully"
 // @Failure      403  {object}  map[string]interface{}  "Forbidden: not a system admin"
 // @x-agent {"id":"system_admin.list_users","risk":"read","system_admin":true,"root":"users","max_items":50}
-// @x-agent-hint "Lists platform users across workspaces, including account enabled state and system administrator flag. q filters username or email (not role); follow has_more using offset + limit. tenant_id is the home workspace, not a list of memberships."
+// @x-agent-hint "Lists platform accounts; paginate with has_more and offset + limit. tenant_id is the home workspace."
 // @Router       /system/admin/users [get]
 func (h *SystemHandler) ListUsers(c *gin.Context) {
 	ctx := logger.CloneContext(c.Request.Context())
