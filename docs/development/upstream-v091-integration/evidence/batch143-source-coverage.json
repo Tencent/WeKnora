@@ -1,0 +1,3349 @@
+{
+  "schema_version": 1,
+  "batch": 143,
+  "target": "fe24226125f0ed7d6465ca1596f18a5c45b96918",
+  "source_frozen": "e4c5111b358aa685d233810f0ae33c22b5eaf3ec",
+  "upstream_final": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+  "input_sha256": {
+    "semantic-sixteenth-frontend.json": "ceab097a6219e21d24f775ed8f35eb0187329855ffde1d117d5ae12a89411734",
+    "semantic-sixteenth-other.json": "5f4917fb46d4365592e68b2c3837ec2dc05baef075835831d2467e27766974ef",
+    "semantic-sixteenth-assistant.json": "2e2466de952b104bf969706c61d7db0ea81554cb676018ee73dfe6f1234844bd",
+    "batch142-fe242-private-integration-plan-v2.json": "f627ed29a4689aac8f49ba4c0105408609bb6ce04e7af5c598fb18016cb2663d",
+    "batch142-fe242-module-delta-evidence.json": "6ba34123e1e3baffa520bb67f4113f0da2fae3a6c4bb3e978510590bc4f111c8"
+  },
+  "original_public_sha256": {
+    "semantic-reviews.json": "b0d80894731b6d0a69c9923104dd06a851393ce4d57ea827191fafd6bf94d133",
+    "commit-inventory.json": "136e99d555a8bb6de095ed7e0d0834246e621f287d1ccac88d53fbdd3784de86"
+  },
+  "counts": {
+    "original_inventory_baseline": "7c8dc65739155da3654f81fd0860251374dc7a45",
+    "original_presence_counts_preserved": {
+      "ANCESTRY": 387,
+      "UNRESOLVED": 853,
+      "PATCH_ID": 2
+    },
+    "original_unresolved_total": 853,
+    "original_unresolved_pending": 78,
+    "full_semantic_pending": 453,
+    "new_public_original_coverage": 53,
+    "new_independent_semantic_reviews": 31,
+    "recovered_private_reviews": 22,
+    "existing_revalidated_rows": 72,
+    "implementation_reclassification_new_reviews": 0,
+    "incremental_current_presence_recorded_separately": true
+  },
+  "new_public_originals": {
+    "1c528d83de39d79e870fe8b46d21addf20136a60": {
+      "domain": "frontend",
+      "decision": "DEFER",
+      "upstream_prs": [
+        3616,
+        3916
+      ],
+      "covered_changed_paths": [
+        "frontend/src/i18n/locales/zh-TW.ts"
+      ],
+      "source_checkpoint_sha256": "ceab097a6219e21d24f775ed8f35eb0187329855ffde1d117d5ae12a89411734",
+      "source_record_sha256": "32877863c7756b525778615582de76306d8dbe76fd9a15d20a2932ccb5f8d57f",
+      "original_private_lineage": null,
+      "public_first_integration_original_count": 1,
+      "independent_new_semantic_review_count": 1,
+      "registry_contains_full_source_evidence": true
+    },
+    "2770f5826e670a262e15bd51e86b2d5abfc146be": {
+      "domain": "frontend",
+      "decision": "ADAPT",
+      "upstream_prs": [
+        4363
+      ],
+      "covered_changed_paths": [
+        "frontend/src/i18n/locales/en-US.ts",
+        "frontend/src/i18n/locales/ja-JP.ts",
+        "frontend/src/i18n/locales/ko-KR.ts",
+        "frontend/src/i18n/locales/ru-RU.ts",
+        "frontend/src/i18n/locales/zh-CN.ts",
+        "frontend/src/i18n/locales/zh-TW.ts",
+        "frontend/src/views/integrations/McpServerIntegrationSettings.vue",
+        "frontend/src/views/integrations/mcpServerIntegration.test.ts",
+        "frontend/src/views/integrations/mcpServerIntegration.ts",
+        "website-docs/03-features/08-mcp.md",
+        "website-docs/05-clients/07-claw-skill.md"
+      ],
+      "source_checkpoint_sha256": "ceab097a6219e21d24f775ed8f35eb0187329855ffde1d117d5ae12a89411734",
+      "source_record_sha256": "3345c206e5c2904b3e7f2b847789d83ceb53c695db5b78ec0d0dbb154c23c9d9",
+      "original_private_lineage": null,
+      "public_first_integration_original_count": 1,
+      "independent_new_semantic_review_count": 1,
+      "registry_contains_full_source_evidence": true
+    },
+    "e798a8c23353531d0327146e4562a0788f160f94": {
+      "domain": "frontend",
+      "decision": "DEFER",
+      "upstream_prs": [
+        4631
+      ],
+      "covered_changed_paths": [
+        "frontend/src/composables/useEmbedBridge.history.test.ts",
+        "frontend/src/composables/useEmbedBridge.ts",
+        "frontend/src/i18n/embed.ts",
+        "frontend/src/i18n/locales/en-US.ts",
+        "frontend/src/i18n/locales/ja-JP.ts",
+        "frontend/src/i18n/locales/ko-KR.ts",
+        "frontend/src/i18n/locales/ru-RU.ts",
+        "frontend/src/i18n/locales/zh-CN.ts",
+        "frontend/src/i18n/locales/zh-TW.ts",
+        "frontend/src/utils/embedSessionHistory.test.ts",
+        "frontend/src/utils/embedSessionHistory.ts",
+        "frontend/src/views/embed/EmbedChatCore.vue",
+        "frontend/src/views/embed/EmbedPage.vue",
+        "website-docs/03-features/13-embed-channel.md"
+      ],
+      "source_checkpoint_sha256": "ceab097a6219e21d24f775ed8f35eb0187329855ffde1d117d5ae12a89411734",
+      "source_record_sha256": "4aff1d1a2cc98185d52e483bcfc8999a9dc79542a9efc2692ac22c2ad67a460a",
+      "original_private_lineage": null,
+      "public_first_integration_original_count": 1,
+      "independent_new_semantic_review_count": 1,
+      "registry_contains_full_source_evidence": true
+    },
+    "06be26911bbaa89febdc730ace8952e883f8a954": {
+      "domain": "frontend",
+      "decision": "ADAPT",
+      "upstream_prs": [
+        5120
+      ],
+      "covered_changed_paths": [
+        "frontend/src/api/chat/streame.ts",
+        "frontend/src/api/chat/streameOverlap.test.ts"
+      ],
+      "source_checkpoint_sha256": "ceab097a6219e21d24f775ed8f35eb0187329855ffde1d117d5ae12a89411734",
+      "source_record_sha256": "5cfa46c49ba3c5ed6c8530494cec91f1c86dba59807334d32a09a91ccf4098de",
+      "original_private_lineage": null,
+      "public_first_integration_original_count": 1,
+      "independent_new_semantic_review_count": 1,
+      "registry_contains_full_source_evidence": true
+    },
+    "e8cc9c763e639749bab486a0fc291d91c6b09597": {
+      "domain": "frontend",
+      "decision": "ADAPT",
+      "upstream_prs": [
+        3848
+      ],
+      "covered_changed_paths": [
+        "frontend/src/views/integrations/McpServerIntegrationSettings.vue"
+      ],
+      "source_checkpoint_sha256": "ceab097a6219e21d24f775ed8f35eb0187329855ffde1d117d5ae12a89411734",
+      "source_record_sha256": "8d45c445d3df1f290f64a6250c07c4dcfe515573c8bbff1540fe4495304e3a0e",
+      "original_private_lineage": {
+        "original_private_checkpoint": "semantic-eighth-retrieval-models.json",
+        "original_private_checkpoint_sha256": "b385253544923c6df25db78a8bde5838893d3fe241dc4713e56364b9eba6217f",
+        "original_private_record_sha256": "24138cc55b8e37c3e05bfebc9c70e9a9308b6d32462c1a1804ebe80093970292",
+        "original_reviewed_local_sha": "9f39e932915e3a325fe9083ae6bf7a18900c542f",
+        "original_upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "original_local_blobs": {
+          "frontend/src/stores/organization.ts": "dfca6409e6769f7126906a9ed8fc791dbdbcbc08",
+          "frontend/src/views/integrations/McpServerIntegrationSettings.vue": "8bcc16ef63e1312c624c7c219d687be7293828ee",
+          "internal/application/service/mcp_endpoint.go": "c354dad233e56b473682ed940058f60de97aad58",
+          "internal/application/service/mcp_endpoint_test.go": "e7ca9e3f346f0ef61611111a491b42e0e5178022",
+          "internal/mcpserver/scope.go": "1c7b7f7b1b62588adb46fda708fafa7d33cc9039",
+          "internal/mcpserver/scope_test.go": "3259723451bd9f7415f4dbf2dfc15ab06df31d29"
+        },
+        "original_upstream_final_blobs": {
+          "frontend/src/stores/organization.ts": "dfca6409e6769f7126906a9ed8fc791dbdbcbc08",
+          "frontend/src/views/integrations/McpServerIntegrationSettings.vue": "79d57431413cc4cbe602315f5b57e6c36a5f1c5e",
+          "internal/application/service/mcp_endpoint.go": "20719230669685709aa372cd9f13221be2d1ad57",
+          "internal/application/service/mcp_endpoint_test.go": "031a3d11ebba6e2fe66826b8f3c7490a27ce5b5c",
+          "internal/mcpserver/scope.go": "b3ab4d1ee7cdd6838ca51e42f1a68a425c4cef1f",
+          "internal/mcpserver/scope_test.go": "3259723451bd9f7415f4dbf2dfc15ab06df31d29"
+        },
+        "original_git_changed_paths": [
+          "frontend/src/views/integrations/McpServerIntegrationSettings.vue"
+        ],
+        "whole_original_coverage_verified": true,
+        "original_patch_sha256_current": "4eb329ead3b9c0d37e63d093d0340ff53d8321e05f9bd16954bd6801fd6d9fea",
+        "current_local_delta_paths": [],
+        "current_delta_receipt": {},
+        "independent_new_semantic_review_count": 0,
+        "public_original_pending_at_selection": true,
+        "public_first_integration_pending": true
+      },
+      "public_first_integration_original_count": 1,
+      "independent_new_semantic_review_count": 0,
+      "registry_contains_full_source_evidence": true
+    },
+    "4e40a10ee1aa3265d9a99a40aaafad8ead78cc55": {
+      "domain": "frontend",
+      "decision": "ADAPT",
+      "upstream_prs": [
+        5081
+      ],
+      "covered_changed_paths": [
+        "frontend/src/components/GlobalCommandPalette/commands.ts",
+        "frontend/src/components/GlobalCommandPalette/useStartChat.ts",
+        "frontend/src/components/menu.vue",
+        "frontend/src/router/index.ts",
+        "frontend/src/stores/sessionInputState.test.ts",
+        "frontend/src/stores/settings.ts"
+      ],
+      "source_checkpoint_sha256": "ceab097a6219e21d24f775ed8f35eb0187329855ffde1d117d5ae12a89411734",
+      "source_record_sha256": "abde5c8fcc8dbb867045a2efe9a9ae8a3ad81f6492cf2fd1708c61996e23840a",
+      "original_private_lineage": {
+        "original_private_checkpoint": "semantic-eighth-wiki.json",
+        "original_private_checkpoint_sha256": "9885a99383f223a60c6efb590397a2cbe0c043e55a9071cb256ad109ddcab3e9",
+        "original_private_record_sha256": "ac4ef01b0e870116c7445ccb94b9da64c8b00ac21ba0213da7373151a3759a54",
+        "original_reviewed_local_sha": "25846741eb0563a95189c04b1195857151dbae70",
+        "original_upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "original_local_blobs": {
+          "frontend/src/components/GlobalCommandPalette/commands.ts": "4db0f49b2541f2752c4b3bff80e4c0c916835867",
+          "frontend/src/components/GlobalCommandPalette/useStartChat.ts": "172a8f55360e3d9a5bedf16853a75ba8c2f9ec86",
+          "frontend/src/components/menu.vue": "bb9cf10824479eff1245619c08937ecdc4a5c2d0",
+          "frontend/src/router/index.ts": "e1ed7be0f80f6246492f2ab40b098d53d190a4de",
+          "frontend/src/stores/sessionInputState.test.ts": null,
+          "frontend/src/stores/settings.ts": "5ab156b858fbb69c6382af5fbedc4559855010e7"
+        },
+        "original_upstream_final_blobs": {
+          "frontend/src/components/GlobalCommandPalette/commands.ts": "9203f5feee5c45893d6d933e60c0f0af1bffa6a7",
+          "frontend/src/components/GlobalCommandPalette/useStartChat.ts": "02a9a9538008fb799b0040541f13cda92982c886",
+          "frontend/src/components/menu.vue": "145949af0718a32d1fa1823717e6d6bf4fb55fc4",
+          "frontend/src/router/index.ts": "3ffdd9611ad7478a096487105f45c88070a82f7a",
+          "frontend/src/stores/sessionInputState.test.ts": "5f0dc1f1cda291935ac4ec94607d8adab0241643",
+          "frontend/src/stores/settings.ts": "c25ad51e6f2cc046ed8f51d747ee80298759060b"
+        },
+        "original_git_changed_paths": [
+          "frontend/src/components/GlobalCommandPalette/commands.ts",
+          "frontend/src/components/GlobalCommandPalette/useStartChat.ts",
+          "frontend/src/components/menu.vue",
+          "frontend/src/router/index.ts",
+          "frontend/src/stores/sessionInputState.test.ts",
+          "frontend/src/stores/settings.ts"
+        ],
+        "whole_original_coverage_verified": true,
+        "original_patch_sha256_current": "e285e3137230d85d9366a544a3f7fa20da858f6e23e9305d2eaf24a32b8132f2",
+        "current_local_delta_paths": [
+          "frontend/src/components/menu.vue",
+          "frontend/src/router/index.ts"
+        ],
+        "current_delta_receipt": {
+          "frontend/src/components/menu.vue": {
+            "original_local_blob": "bb9cf10824479eff1245619c08937ecdc4a5c2d0",
+            "current_local_blob": "e0edfafe6b4ca538e32e5bb38372e98f50428504",
+            "delta_sha256": "397c9af902d04f390b4310b26683859b850f5d74f48a9c64e137164a77118487"
+          },
+          "frontend/src/router/index.ts": {
+            "original_local_blob": "e1ed7be0f80f6246492f2ab40b098d53d190a4de",
+            "current_local_blob": "81f57449a081280034d71abb6e74d28c5d34aa48",
+            "delta_sha256": "202548b4d33f008a6582c1493c944671534faee57277951d1539ac786f0c19f5"
+          }
+        },
+        "independent_new_semantic_review_count": 0,
+        "public_original_pending_at_selection": true,
+        "public_first_integration_pending": true
+      },
+      "public_first_integration_original_count": 1,
+      "independent_new_semantic_review_count": 0,
+      "registry_contains_full_source_evidence": true
+    },
+    "412ce63f0b00ab45811f81b0ca254259e205acca": {
+      "domain": "frontend",
+      "decision": "MERGE",
+      "upstream_prs": [
+        3802
+      ],
+      "covered_changed_paths": [
+        "frontend/src/stores/sessionInputState.test.ts",
+        "frontend/src/stores/settings.ts"
+      ],
+      "source_checkpoint_sha256": "ceab097a6219e21d24f775ed8f35eb0187329855ffde1d117d5ae12a89411734",
+      "source_record_sha256": "aea3330c99fa04a86979ab707625716b86c890a0cdbbeed940fda4f7eb67b0ee",
+      "original_private_lineage": {
+        "original_private_checkpoint": "semantic-eighth-wiki.json",
+        "original_private_checkpoint_sha256": "9885a99383f223a60c6efb590397a2cbe0c043e55a9071cb256ad109ddcab3e9",
+        "original_private_record_sha256": "bcff58ba91d260f79461cbe4bd7f0763880273c0222df753e139c8ada4e1e5ed",
+        "original_reviewed_local_sha": "25846741eb0563a95189c04b1195857151dbae70",
+        "original_upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "original_local_blobs": {
+          "frontend/src/stores/sessionInputState.test.ts": null,
+          "frontend/src/stores/settings.ts": "5ab156b858fbb69c6382af5fbedc4559855010e7"
+        },
+        "original_upstream_final_blobs": {
+          "frontend/src/stores/sessionInputState.test.ts": "5f0dc1f1cda291935ac4ec94607d8adab0241643",
+          "frontend/src/stores/settings.ts": "c25ad51e6f2cc046ed8f51d747ee80298759060b"
+        },
+        "original_git_changed_paths": [
+          "frontend/src/stores/sessionInputState.test.ts",
+          "frontend/src/stores/settings.ts"
+        ],
+        "whole_original_coverage_verified": true,
+        "original_patch_sha256_current": "eab5e8214cc82a391281f5d7303bd45df0dd1c7b71da1d3c65217647d5f86d95",
+        "current_local_delta_paths": [],
+        "current_delta_receipt": {},
+        "independent_new_semantic_review_count": 0,
+        "public_original_pending_at_selection": true,
+        "public_first_integration_pending": true
+      },
+      "public_first_integration_original_count": 1,
+      "independent_new_semantic_review_count": 0,
+      "registry_contains_full_source_evidence": true
+    },
+    "c9032f00c13a94b16fff90ed3761f0352a8abcee": {
+      "domain": "frontend",
+      "decision": "ADAPT",
+      "upstream_prs": [
+        5153
+      ],
+      "covered_changed_paths": [
+        "frontend/src/views/chat/index.vue",
+        "frontend/src/views/chat/sessionLoad.test.ts"
+      ],
+      "source_checkpoint_sha256": "ceab097a6219e21d24f775ed8f35eb0187329855ffde1d117d5ae12a89411734",
+      "source_record_sha256": "4a5985cbf8b7c8e1f3eb12134fdb33f4970ab3ed0405f9b70f56e17135cf950f",
+      "original_private_lineage": {
+        "original_private_checkpoint": "semantic-eighth-wiki.json",
+        "original_private_checkpoint_sha256": "9885a99383f223a60c6efb590397a2cbe0c043e55a9071cb256ad109ddcab3e9",
+        "original_private_record_sha256": "cd6bf27c315cfe89d887eb2898c83a07dc7c752660abfa0f82781005bceebaed",
+        "original_reviewed_local_sha": "25846741eb0563a95189c04b1195857151dbae70",
+        "original_upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "original_local_blobs": {
+          "frontend/src/views/chat/index.vue": "75092a92dfcb29c2d0bf9fc8cf4159f7f883ef90",
+          "frontend/src/views/chat/sessionLoad.test.ts": null
+        },
+        "original_upstream_final_blobs": {
+          "frontend/src/views/chat/index.vue": "c63ca0e28ca7b4f07c74bd4a1d22fabc9297f049",
+          "frontend/src/views/chat/sessionLoad.test.ts": "997cd3488f8864dbbd338e6f1b24f02111072a2a"
+        },
+        "original_git_changed_paths": [
+          "frontend/src/views/chat/index.vue",
+          "frontend/src/views/chat/sessionLoad.test.ts"
+        ],
+        "whole_original_coverage_verified": true,
+        "original_patch_sha256_current": "2053b99593fea4bc2763fbe873be040eae12987715008493b9859f75d09e461a",
+        "current_local_delta_paths": [],
+        "current_delta_receipt": {},
+        "independent_new_semantic_review_count": 0,
+        "public_original_pending_at_selection": true,
+        "public_first_integration_pending": true
+      },
+      "public_first_integration_original_count": 1,
+      "independent_new_semantic_review_count": 0,
+      "registry_contains_full_source_evidence": true
+    },
+    "86767d77e91b55c6012a7f22d991ea8517e3e96a": {
+      "domain": "frontend",
+      "decision": "BETTER_LOCAL",
+      "upstream_prs": [
+        4348
+      ],
+      "covered_changed_paths": [
+        "frontend/src/stores/uploadQueue.test.ts",
+        "frontend/src/stores/uploadQueue.ts",
+        "frontend/src/stores/uploadTasksCore.ts"
+      ],
+      "source_checkpoint_sha256": "ceab097a6219e21d24f775ed8f35eb0187329855ffde1d117d5ae12a89411734",
+      "source_record_sha256": "125475e884c1db5f3971771dedf559c9aeac21e642058726f35706e231e93e31",
+      "original_private_lineage": {
+        "original_private_checkpoint": "semantic-eighth-wiki.json",
+        "original_private_checkpoint_sha256": "9885a99383f223a60c6efb590397a2cbe0c043e55a9071cb256ad109ddcab3e9",
+        "original_private_record_sha256": "108163344f4f64e08eabf7934513679debaafd24d00bbde690840ad6ef9e0e62",
+        "original_reviewed_local_sha": "25846741eb0563a95189c04b1195857151dbae70",
+        "original_upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "original_local_blobs": {
+          "frontend/src/stores/uploadQueue.test.ts": "6498c2616225159d10bfe91ffa049da4e2e130b0",
+          "frontend/src/stores/uploadQueue.ts": "86fc8e262c031096bb1f746b02c9dac7813c2893",
+          "frontend/src/stores/uploadTasksCore.ts": "da0c21ec186fe3d46215708630c5e142217fe9d2"
+        },
+        "original_upstream_final_blobs": {
+          "frontend/src/stores/uploadQueue.test.ts": "18c7b8475e3f95abbe1d16182f92ac9949270652",
+          "frontend/src/stores/uploadQueue.ts": "d6593dad5f2c72d271fc16697148b5c65064aa81",
+          "frontend/src/stores/uploadTasksCore.ts": "08890e702ebc0c645a7f9e15d4bfd8a71138c204"
+        },
+        "original_git_changed_paths": [
+          "frontend/src/stores/uploadQueue.test.ts",
+          "frontend/src/stores/uploadQueue.ts",
+          "frontend/src/stores/uploadTasksCore.ts"
+        ],
+        "whole_original_coverage_verified": true,
+        "original_patch_sha256_current": "9af19a6485b559115c08e7c3b0d0ec92faa8765ba3e5aa433bbaaeb53f45fa6d",
+        "current_local_delta_paths": [],
+        "current_delta_receipt": {},
+        "independent_new_semantic_review_count": 0,
+        "public_original_pending_at_selection": true,
+        "public_first_integration_pending": true
+      },
+      "public_first_integration_original_count": 1,
+      "independent_new_semantic_review_count": 0,
+      "registry_contains_full_source_evidence": true
+    },
+    "7c8cb4585455bc84440a6cd58ee942f72e5e15df": {
+      "domain": "frontend",
+      "decision": "MERGE",
+      "upstream_prs": [
+        4735
+      ],
+      "covered_changed_paths": [
+        "frontend/src/views/settings/TenantMembers.test.ts",
+        "frontend/src/views/settings/TenantMembers.vue"
+      ],
+      "source_checkpoint_sha256": "ceab097a6219e21d24f775ed8f35eb0187329855ffde1d117d5ae12a89411734",
+      "source_record_sha256": "9e7bb09ae09f5dac723da6d1def4b72303a85c781ca95e816f2d91340961330e",
+      "original_private_lineage": {
+        "original_private_checkpoint": "semantic-eighth-wiki.json",
+        "original_private_checkpoint_sha256": "9885a99383f223a60c6efb590397a2cbe0c043e55a9071cb256ad109ddcab3e9",
+        "original_private_record_sha256": "dcac7fafbd2403accf8847f082757e7cba1e87d2599780eb68b9fee287707942",
+        "original_reviewed_local_sha": "25846741eb0563a95189c04b1195857151dbae70",
+        "original_upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "original_local_blobs": {
+          "frontend/src/views/settings/TenantMembers.test.ts": null,
+          "frontend/src/views/settings/TenantMembers.vue": "a952890ebe1d71721d9e7fe47bc82828b2bccd1e"
+        },
+        "original_upstream_final_blobs": {
+          "frontend/src/views/settings/TenantMembers.test.ts": "cf3d0a5ceae34034ce5d5d9aad2b13f021a80212",
+          "frontend/src/views/settings/TenantMembers.vue": "052190febe5d47d8047a17a54b88d752d55ef94b"
+        },
+        "original_git_changed_paths": [
+          "frontend/src/views/settings/TenantMembers.test.ts",
+          "frontend/src/views/settings/TenantMembers.vue"
+        ],
+        "whole_original_coverage_verified": true,
+        "original_patch_sha256_current": "e3556d572b6bb3d957faf75d20f3e3856d4df69b09fbf55560fbcce37236ee4f",
+        "current_local_delta_paths": [],
+        "current_delta_receipt": {},
+        "independent_new_semantic_review_count": 0,
+        "public_original_pending_at_selection": true,
+        "public_first_integration_pending": true
+      },
+      "public_first_integration_original_count": 1,
+      "independent_new_semantic_review_count": 0,
+      "registry_contains_full_source_evidence": true
+    },
+    "501d04280ebc0af228d407660c3f811c6a67d4f3": {
+      "domain": "frontend",
+      "decision": "MERGE",
+      "upstream_prs": [
+        4172
+      ],
+      "covered_changed_paths": [
+        "frontend/src/i18n/locales/en-US.ts",
+        "frontend/src/i18n/locales/ja-JP.ts",
+        "frontend/src/i18n/locales/ko-KR.ts",
+        "frontend/src/i18n/locales/ru-RU.ts",
+        "frontend/src/i18n/locales/zh-CN.ts",
+        "frontend/src/i18n/locales/zh-TW.ts",
+        "frontend/src/views/knowledge/settings/GraphSettings.test.ts",
+        "frontend/src/views/knowledge/settings/GraphSettings.vue"
+      ],
+      "source_checkpoint_sha256": "ceab097a6219e21d24f775ed8f35eb0187329855ffde1d117d5ae12a89411734",
+      "source_record_sha256": "52f1a692463add1b727adfbc67c6a72bf5ae2de2fd5a8bf56556524bbf263c73",
+      "original_private_lineage": {
+        "original_private_checkpoint": "semantic-eighth-wiki.json",
+        "original_private_checkpoint_sha256": "9885a99383f223a60c6efb590397a2cbe0c043e55a9071cb256ad109ddcab3e9",
+        "original_private_record_sha256": "8560c8d286664ea0768102c3bc9c0dc0987414d1dfc4bd1e29e1118a7f79d62a",
+        "original_reviewed_local_sha": "25846741eb0563a95189c04b1195857151dbae70",
+        "original_upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "original_local_blobs": {
+          "frontend/src/i18n/locales/en-US.ts": "4ae6f76caaf03c12bf90c1886cab7d9402f8c087",
+          "frontend/src/i18n/locales/ja-JP.ts": "77727ebd42c51bd11093233eff7200e6af4575e7",
+          "frontend/src/i18n/locales/ko-KR.ts": "3ff7bf8c7b684d0e704d140943f87e953169858e",
+          "frontend/src/i18n/locales/ru-RU.ts": "31b25ea4847ec7628b98118f7350d06a321a9118",
+          "frontend/src/i18n/locales/zh-CN.ts": "6e92d730b55313795ddc23e76dfdb541f0fce307",
+          "frontend/src/i18n/locales/zh-TW.ts": null,
+          "frontend/src/views/knowledge/settings/GraphSettings.test.ts": null,
+          "frontend/src/views/knowledge/settings/GraphSettings.vue": "ce8db16b41db0bca126bb16ab4d962fccb25352d"
+        },
+        "original_upstream_final_blobs": {
+          "frontend/src/i18n/locales/en-US.ts": "b0a2d26ed926d85294b63c222ee6fecce531076f",
+          "frontend/src/i18n/locales/ja-JP.ts": "7681860cc8f6a8a69cd527cbf15016ed6823015e",
+          "frontend/src/i18n/locales/ko-KR.ts": "50e6b20c948011209b4811292d1bcc7cda8bad09",
+          "frontend/src/i18n/locales/ru-RU.ts": "38d5b031682ae0b20db76337c9f5ee9ce1335876",
+          "frontend/src/i18n/locales/zh-CN.ts": "6f96b53f68d6d4dffdf95faa3ab0d649b6f08ecf",
+          "frontend/src/i18n/locales/zh-TW.ts": "ca3bbc6af0afa3d55f79f94baf5ff94b15932cfe",
+          "frontend/src/views/knowledge/settings/GraphSettings.test.ts": "95ef93e769bc6e3a8726a6b965dc639c59a5f001",
+          "frontend/src/views/knowledge/settings/GraphSettings.vue": "1e039d69f032419bc908074d6ac41589ea17b917",
+          "frontend/src/i18n/locales/en-US/settings.ts": "9be69bb0795e49bfbecf85595a2f0913c31e9d96",
+          "frontend/src/i18n/locales/ja-JP/settings.ts": "e8555e7b218a2b631c2459f9ca458bc0ff350544",
+          "frontend/src/i18n/locales/ko-KR/settings.ts": "b43a804c5d50de84efd4b25d82f0145786dd6e43",
+          "frontend/src/i18n/locales/ru-RU/settings.ts": "4acc97cb03415f912baef598cb4dc2ba222e511e",
+          "frontend/src/i18n/locales/zh-CN/settings.ts": "9cf898c2247c73b7f93b46f81588dd1c4344bf52",
+          "frontend/src/i18n/locales/zh-TW/settings.ts": "edbe5012c103707d2d91e5ddf518b800e19b9486"
+        },
+        "original_git_changed_paths": [
+          "frontend/src/i18n/locales/en-US.ts",
+          "frontend/src/i18n/locales/ja-JP.ts",
+          "frontend/src/i18n/locales/ko-KR.ts",
+          "frontend/src/i18n/locales/ru-RU.ts",
+          "frontend/src/i18n/locales/zh-CN.ts",
+          "frontend/src/i18n/locales/zh-TW.ts",
+          "frontend/src/views/knowledge/settings/GraphSettings.test.ts",
+          "frontend/src/views/knowledge/settings/GraphSettings.vue"
+        ],
+        "whole_original_coverage_verified": true,
+        "original_patch_sha256_current": "6f668f6a06bf18081d6fa0af8944e87e8ba6fb754cff077b51e0568db978759f",
+        "current_local_delta_paths": [
+          "frontend/src/i18n/locales/en-US.ts",
+          "frontend/src/i18n/locales/ja-JP.ts",
+          "frontend/src/i18n/locales/ko-KR.ts",
+          "frontend/src/i18n/locales/ru-RU.ts",
+          "frontend/src/i18n/locales/zh-CN.ts"
+        ],
+        "current_delta_receipt": {
+          "frontend/src/i18n/locales/en-US.ts": {
+            "original_local_blob": "4ae6f76caaf03c12bf90c1886cab7d9402f8c087",
+            "current_local_blob": "18ebc23ef4786b31ea58dc02e800c5682174e264",
+            "delta_sha256": "5689f7fcfa7ec27f8f470511ecf2323c91073192ac9e33b4749ff8a68b8f4283"
+          },
+          "frontend/src/i18n/locales/ja-JP.ts": {
+            "original_local_blob": "77727ebd42c51bd11093233eff7200e6af4575e7",
+            "current_local_blob": "7b48f5981506634eb5f159c612a1b941f3faf2f8",
+            "delta_sha256": "9ddb878024e8fe82649533ef70c88ea60eaaadd9853887822b444952e64a4a96"
+          },
+          "frontend/src/i18n/locales/ko-KR.ts": {
+            "original_local_blob": "3ff7bf8c7b684d0e704d140943f87e953169858e",
+            "current_local_blob": "f7ec430c0175b4a348197e385cfadf5aa9476d3e",
+            "delta_sha256": "0e0276ad993ee160b62829061c4893e317055472f97cefe9d776899f90e12036"
+          },
+          "frontend/src/i18n/locales/ru-RU.ts": {
+            "original_local_blob": "31b25ea4847ec7628b98118f7350d06a321a9118",
+            "current_local_blob": "d7f1944eed6439a041df28f92c263d4cdfd74fd2",
+            "delta_sha256": "ec9e6f2a13fcb0dadc3ab622f8e9d76a693679bcfe459a7f84cddec82398380d"
+          },
+          "frontend/src/i18n/locales/zh-CN.ts": {
+            "original_local_blob": "6e92d730b55313795ddc23e76dfdb541f0fce307",
+            "current_local_blob": "30e3748db080a4d50add4389fe30cfaaf2520aa6",
+            "delta_sha256": "41d151d72691226c1e503b6e05bf0482c5e7f35028c7a7ddac089496c98b4dfc"
+          }
+        },
+        "independent_new_semantic_review_count": 0,
+        "public_original_pending_at_selection": true,
+        "public_first_integration_pending": true
+      },
+      "public_first_integration_original_count": 1,
+      "independent_new_semantic_review_count": 0,
+      "registry_contains_full_source_evidence": true
+    },
+    "191e527a0538f8d815918c7972748f20927d2131": {
+      "domain": "frontend",
+      "decision": "ADAPT",
+      "upstream_prs": [
+        4213
+      ],
+      "covered_changed_paths": [
+        "frontend/src/views/settings/TenantMembers.vue"
+      ],
+      "source_checkpoint_sha256": "ceab097a6219e21d24f775ed8f35eb0187329855ffde1d117d5ae12a89411734",
+      "source_record_sha256": "ccabc7dea913cf40a701c1cfb38b4d5b45be1d1c5873c3a8306e16ca8c635975",
+      "original_private_lineage": {
+        "original_private_checkpoint": "semantic-eighth-wiki.json",
+        "original_private_checkpoint_sha256": "9885a99383f223a60c6efb590397a2cbe0c043e55a9071cb256ad109ddcab3e9",
+        "original_private_record_sha256": "df7c60299416a9b72d1bbf621b99c5f4e2f1a3f56ef651f18a7c347c2b25f70e",
+        "original_reviewed_local_sha": "25846741eb0563a95189c04b1195857151dbae70",
+        "original_upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "original_local_blobs": {
+          "frontend/src/views/settings/TenantMembers.vue": "a952890ebe1d71721d9e7fe47bc82828b2bccd1e"
+        },
+        "original_upstream_final_blobs": {
+          "frontend/src/views/settings/TenantMembers.vue": "052190febe5d47d8047a17a54b88d752d55ef94b"
+        },
+        "original_git_changed_paths": [
+          "frontend/src/views/settings/TenantMembers.vue"
+        ],
+        "whole_original_coverage_verified": true,
+        "original_patch_sha256_current": "386b23ab9a270d4b6c974178f7be06c36eb13185b41ffba48c905d9d9d7f5ca7",
+        "current_local_delta_paths": [],
+        "current_delta_receipt": {},
+        "independent_new_semantic_review_count": 0,
+        "public_original_pending_at_selection": true,
+        "public_first_integration_pending": true
+      },
+      "public_first_integration_original_count": 1,
+      "independent_new_semantic_review_count": 0,
+      "registry_contains_full_source_evidence": true
+    },
+    "8678c468b69768e849c9787cd8134ce8293a0fdb": {
+      "domain": "frontend",
+      "decision": "MERGE",
+      "upstream_prs": [
+        4479
+      ],
+      "covered_changed_paths": [
+        "frontend/src/components/document-preview.encoding.test.ts",
+        "frontend/src/utils/filePreview.test.ts",
+        "frontend/src/utils/filePreview.ts"
+      ],
+      "source_checkpoint_sha256": "ceab097a6219e21d24f775ed8f35eb0187329855ffde1d117d5ae12a89411734",
+      "source_record_sha256": "8eddf171dbc6916ba9af199f57634f18da3840967da974da6dffa72a7c768f2a",
+      "original_private_lineage": {
+        "original_private_checkpoint": "semantic-eighth-wiki.json",
+        "original_private_checkpoint_sha256": "9885a99383f223a60c6efb590397a2cbe0c043e55a9071cb256ad109ddcab3e9",
+        "original_private_record_sha256": "1b0623d1dd9742990c30fd3b6738b8aacd266d0ed2ecf3ade956bc3eb84e633c",
+        "original_reviewed_local_sha": "25846741eb0563a95189c04b1195857151dbae70",
+        "original_upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "original_local_blobs": {
+          "frontend/src/components/document-preview.encoding.test.ts": null,
+          "frontend/src/utils/filePreview.test.ts": "723b192dd89e14c9776154cc7eb41d54413f06c3",
+          "frontend/src/utils/filePreview.ts": "065c833ff17aabeee38a279b2e2f9869ff809b13"
+        },
+        "original_upstream_final_blobs": {
+          "frontend/src/components/document-preview.encoding.test.ts": "de688e50baeab7674feeec1d8bfd8c1c6606470a",
+          "frontend/src/utils/filePreview.test.ts": "0e684d7ec6fd8d4c853882f84edea7221d7559b4",
+          "frontend/src/utils/filePreview.ts": "d759455545112809b5d9dfa36938f493a36fb513"
+        },
+        "original_git_changed_paths": [
+          "frontend/src/components/document-preview.encoding.test.ts",
+          "frontend/src/utils/filePreview.test.ts",
+          "frontend/src/utils/filePreview.ts"
+        ],
+        "whole_original_coverage_verified": true,
+        "original_patch_sha256_current": "73ca4d9b34c1a41f7a2865465a0e08d702887b8394cb807bd73978cab68f5aea",
+        "current_local_delta_paths": [],
+        "current_delta_receipt": {},
+        "independent_new_semantic_review_count": 0,
+        "public_original_pending_at_selection": true,
+        "public_first_integration_pending": true
+      },
+      "public_first_integration_original_count": 1,
+      "independent_new_semantic_review_count": 0,
+      "registry_contains_full_source_evidence": true
+    },
+    "b0528b1bedeb376793dcd657095076c4c10ec495": {
+      "domain": "frontend",
+      "decision": "MERGE",
+      "upstream_prs": [
+        5397
+      ],
+      "covered_changed_paths": [
+        "frontend/src/components/GlobalCommandPalette.keyboard.test.ts",
+        "frontend/src/components/GlobalCommandPalette.vue"
+      ],
+      "source_checkpoint_sha256": "ceab097a6219e21d24f775ed8f35eb0187329855ffde1d117d5ae12a89411734",
+      "source_record_sha256": "0878276f85325d46a965a26733562df32f31b79dd9c27be2fd4a911ebb70f1b8",
+      "original_private_lineage": {
+        "original_private_checkpoint": "semantic-eighth-wiki.json",
+        "original_private_checkpoint_sha256": "9885a99383f223a60c6efb590397a2cbe0c043e55a9071cb256ad109ddcab3e9",
+        "original_private_record_sha256": "91b9c3b043bfb8b334deb46688688742a7417c5556fc1a266bb3a71cb43a0aa7",
+        "original_reviewed_local_sha": "25846741eb0563a95189c04b1195857151dbae70",
+        "original_upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "original_local_blobs": {
+          "frontend/src/components/GlobalCommandPalette.keyboard.test.ts": null,
+          "frontend/src/components/GlobalCommandPalette.vue": "e3b166084fe30cac05df439975d91fce053f2bb5"
+        },
+        "original_upstream_final_blobs": {
+          "frontend/src/components/GlobalCommandPalette.keyboard.test.ts": "75772a07f04b7503182955d4ef44b994d3172e69",
+          "frontend/src/components/GlobalCommandPalette.vue": "322b0e8434869b03b63caacbcfc40ec39c4720e7"
+        },
+        "original_git_changed_paths": [
+          "frontend/src/components/GlobalCommandPalette.keyboard.test.ts",
+          "frontend/src/components/GlobalCommandPalette.vue"
+        ],
+        "whole_original_coverage_verified": true,
+        "original_patch_sha256_current": "57b55003ab718117d473255a2e57cac1cc60badb86a3f2c7c0718945fcdf9f36",
+        "current_local_delta_paths": [
+          "frontend/src/components/GlobalCommandPalette.vue"
+        ],
+        "current_delta_receipt": {
+          "frontend/src/components/GlobalCommandPalette.vue": {
+            "original_local_blob": "e3b166084fe30cac05df439975d91fce053f2bb5",
+            "current_local_blob": "d59a4f54c302dc37653013dc5650dda05556662b",
+            "delta_sha256": "777e3284239805a6dd09e05dd9f62d3930bdbe0206e8fdda40fa1ef8ad4571b8"
+          }
+        },
+        "independent_new_semantic_review_count": 0,
+        "public_original_pending_at_selection": true,
+        "public_first_integration_pending": true
+      },
+      "public_first_integration_original_count": 1,
+      "independent_new_semantic_review_count": 0,
+      "registry_contains_full_source_evidence": true
+    },
+    "865cc97fb07e95e566db37b00ade9a024032954d": {
+      "domain": "frontend",
+      "decision": "MERGE",
+      "upstream_prs": [
+        4620
+      ],
+      "covered_changed_paths": [
+        "frontend/src/utils/filePreview.test.ts",
+        "frontend/src/utils/filePreview.ts"
+      ],
+      "source_checkpoint_sha256": "ceab097a6219e21d24f775ed8f35eb0187329855ffde1d117d5ae12a89411734",
+      "source_record_sha256": "f21976398b6fa6b53f5820cee2b273513b9f166c887923b33ef1c9e9cc57e506",
+      "original_private_lineage": {
+        "original_private_checkpoint": "semantic-eighth-wiki.json",
+        "original_private_checkpoint_sha256": "9885a99383f223a60c6efb590397a2cbe0c043e55a9071cb256ad109ddcab3e9",
+        "original_private_record_sha256": "ea75675ba62ce228beb36436ac2b696764fcaaa3133ff83de2ce587f99c027b6",
+        "original_reviewed_local_sha": "25846741eb0563a95189c04b1195857151dbae70",
+        "original_upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "original_local_blobs": {
+          "frontend/src/utils/filePreview.test.ts": "723b192dd89e14c9776154cc7eb41d54413f06c3",
+          "frontend/src/utils/filePreview.ts": "065c833ff17aabeee38a279b2e2f9869ff809b13"
+        },
+        "original_upstream_final_blobs": {
+          "frontend/src/utils/filePreview.test.ts": "0e684d7ec6fd8d4c853882f84edea7221d7559b4",
+          "frontend/src/utils/filePreview.ts": "d759455545112809b5d9dfa36938f493a36fb513"
+        },
+        "original_git_changed_paths": [
+          "frontend/src/utils/filePreview.test.ts",
+          "frontend/src/utils/filePreview.ts"
+        ],
+        "whole_original_coverage_verified": true,
+        "original_patch_sha256_current": "f987d79349c7c0776c87607c6ad0cbfe3ef9c0dc34d3ec4db972a2bd6b80fe0a",
+        "current_local_delta_paths": [],
+        "current_delta_receipt": {},
+        "independent_new_semantic_review_count": 0,
+        "public_original_pending_at_selection": true,
+        "public_first_integration_pending": true
+      },
+      "public_first_integration_original_count": 1,
+      "independent_new_semantic_review_count": 0,
+      "registry_contains_full_source_evidence": true
+    },
+    "eca7ffd4bbb59944bc25bac790f4be1d748cee9e": {
+      "domain": "frontend",
+      "decision": "ADAPT",
+      "upstream_prs": [
+        4186
+      ],
+      "covered_changed_paths": [
+        "frontend/src/composables/useEmbedChatSession.test.ts",
+        "frontend/src/composables/useEmbedChatSession.ts",
+        "frontend/src/utils/historyPagination.test.ts",
+        "frontend/src/utils/historyPagination.ts",
+        "frontend/src/views/chat/index.vue"
+      ],
+      "source_checkpoint_sha256": "ceab097a6219e21d24f775ed8f35eb0187329855ffde1d117d5ae12a89411734",
+      "source_record_sha256": "992120356521193c0980f49727dfc46f4b238d71a7dbc77a1b434e06939f1f7d",
+      "original_private_lineage": {
+        "original_private_checkpoint": "semantic-eighth-wiki.json",
+        "original_private_checkpoint_sha256": "9885a99383f223a60c6efb590397a2cbe0c043e55a9071cb256ad109ddcab3e9",
+        "original_private_record_sha256": "e7e21a551825623e75b8afa3bb52c6e1a9a80cc2fcd3f22f44d7cda881a8216f",
+        "original_reviewed_local_sha": "25846741eb0563a95189c04b1195857151dbae70",
+        "original_upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "original_local_blobs": {
+          "frontend/src/composables/useEmbedChatSession.test.ts": null,
+          "frontend/src/composables/useEmbedChatSession.ts": "552991de2179c7f275276e7ba98babecd12ade09",
+          "frontend/src/utils/historyPagination.test.ts": null,
+          "frontend/src/utils/historyPagination.ts": null,
+          "frontend/src/views/chat/index.vue": "75092a92dfcb29c2d0bf9fc8cf4159f7f883ef90"
+        },
+        "original_upstream_final_blobs": {
+          "frontend/src/composables/useEmbedChatSession.test.ts": "5ebcea87be8f8ef3ba734dc62185ffa20e71ec64",
+          "frontend/src/composables/useEmbedChatSession.ts": "b2d3063542bd9a4cf127e103ef791adafaf93def",
+          "frontend/src/utils/historyPagination.test.ts": "b7ec3f6a1f776b55fbe88f403d910cf2afa2bc0d",
+          "frontend/src/utils/historyPagination.ts": "39756133e2aedab048d876d19602c4663c566259",
+          "frontend/src/views/chat/index.vue": "c63ca0e28ca7b4f07c74bd4a1d22fabc9297f049"
+        },
+        "original_git_changed_paths": [
+          "frontend/src/composables/useEmbedChatSession.test.ts",
+          "frontend/src/composables/useEmbedChatSession.ts",
+          "frontend/src/utils/historyPagination.test.ts",
+          "frontend/src/utils/historyPagination.ts",
+          "frontend/src/views/chat/index.vue"
+        ],
+        "whole_original_coverage_verified": true,
+        "original_patch_sha256_current": "5a404745a39695e68ab1e5a55e672393dd79bb5e807d05caecf549fa7f0ac7ca",
+        "current_local_delta_paths": [],
+        "current_delta_receipt": {},
+        "independent_new_semantic_review_count": 0,
+        "public_original_pending_at_selection": true,
+        "public_first_integration_pending": true
+      },
+      "public_first_integration_original_count": 1,
+      "independent_new_semantic_review_count": 0,
+      "registry_contains_full_source_evidence": true
+    },
+    "6ddd46108f7716232759daf37d16750b29373991": {
+      "domain": "frontend",
+      "decision": "ADAPT",
+      "upstream_prs": [
+        5398
+      ],
+      "covered_changed_paths": [
+        "frontend/src/components/GlobalCommandPalette/useStartChat.ts",
+        "frontend/src/components/Input-field.prefill.test.ts",
+        "frontend/src/components/Input-field.vue"
+      ],
+      "source_checkpoint_sha256": "ceab097a6219e21d24f775ed8f35eb0187329855ffde1d117d5ae12a89411734",
+      "source_record_sha256": "76d48f1467302853bc67e657b3458f3c062a6d0b4589753739e37a6726dcbbcc",
+      "original_private_lineage": {
+        "original_private_checkpoint": "semantic-eighth-wiki.json",
+        "original_private_checkpoint_sha256": "9885a99383f223a60c6efb590397a2cbe0c043e55a9071cb256ad109ddcab3e9",
+        "original_private_record_sha256": "bf74b522cd7160d3d5ec86cc4fdb75ceef009cebfa252b35d3073bb1b90cfe3c",
+        "original_reviewed_local_sha": "25846741eb0563a95189c04b1195857151dbae70",
+        "original_upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "original_local_blobs": {
+          "frontend/src/components/GlobalCommandPalette/useStartChat.ts": "172a8f55360e3d9a5bedf16853a75ba8c2f9ec86",
+          "frontend/src/components/Input-field.prefill.test.ts": null,
+          "frontend/src/components/Input-field.vue": "770bb46ce85c2a82594ad56a6ec381eda25dd0ad"
+        },
+        "original_upstream_final_blobs": {
+          "frontend/src/components/GlobalCommandPalette/useStartChat.ts": "02a9a9538008fb799b0040541f13cda92982c886",
+          "frontend/src/components/Input-field.prefill.test.ts": "f46db878f79b0bac5d3eaf95489d5709bc8b8887",
+          "frontend/src/components/Input-field.vue": "6ef7ad4d73bf888876c57298b525f10523ce3ca9"
+        },
+        "original_git_changed_paths": [
+          "frontend/src/components/GlobalCommandPalette/useStartChat.ts",
+          "frontend/src/components/Input-field.prefill.test.ts",
+          "frontend/src/components/Input-field.vue"
+        ],
+        "whole_original_coverage_verified": true,
+        "original_patch_sha256_current": "f03e40258ccfe6279a8d35f92ba9d7aa58f84a6c0f4db7d9eb9255c1856f9b07",
+        "current_local_delta_paths": [],
+        "current_delta_receipt": {},
+        "independent_new_semantic_review_count": 0,
+        "public_original_pending_at_selection": true,
+        "public_first_integration_pending": true
+      },
+      "public_first_integration_original_count": 1,
+      "independent_new_semantic_review_count": 0,
+      "registry_contains_full_source_evidence": true
+    },
+    "ca96726889bfc885fb12086c389dd25daaa1fb4d": {
+      "domain": "frontend",
+      "decision": "ADAPT",
+      "upstream_prs": [
+        4711
+      ],
+      "covered_changed_paths": [
+        "docs/assets/postprocess-inclusive-duration.png",
+        "frontend/src/components/knowledge-processing-timeline.vue",
+        "frontend/src/utils/knowledgeTrace.test.ts",
+        "frontend/src/utils/knowledgeTrace.ts"
+      ],
+      "source_checkpoint_sha256": "ceab097a6219e21d24f775ed8f35eb0187329855ffde1d117d5ae12a89411734",
+      "source_record_sha256": "64312c09f4dad7442a633ea99e12c60ee41c08a28c3f41a5c2868233ec1087b0",
+      "original_private_lineage": {
+        "original_private_checkpoint": "semantic-eighth-wiki.json",
+        "original_private_checkpoint_sha256": "9885a99383f223a60c6efb590397a2cbe0c043e55a9071cb256ad109ddcab3e9",
+        "original_private_record_sha256": "e67f8ccb7fe14eede88e9a85b7932228a62395e4be55f3d5f669cb54777ca744",
+        "original_reviewed_local_sha": "25846741eb0563a95189c04b1195857151dbae70",
+        "original_upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "original_local_blobs": {
+          "docs/assets/postprocess-inclusive-duration.png": null,
+          "frontend/src/components/knowledge-processing-timeline.vue": "358d94791a4298a3e7a203edad57f6ac42f6fcc7",
+          "frontend/src/utils/knowledgeTrace.test.ts": "318b00cf32502a483ecfb3c833a5008be3a07a92",
+          "frontend/src/utils/knowledgeTrace.ts": "c394a4c0456c32f0f6e86eb8e28167e68756b022"
+        },
+        "original_upstream_final_blobs": {
+          "docs/assets/postprocess-inclusive-duration.png": "63e7b4656753d49cd28d57e040249a3452e79aae",
+          "frontend/src/components/knowledge-processing-timeline.vue": "f1d1a60460b30b2535f768ef3baaed9f42ce3bd9",
+          "frontend/src/utils/knowledgeTrace.test.ts": "60b48380923359a1278c59c75927598a07ca200a",
+          "frontend/src/utils/knowledgeTrace.ts": "ac495ef00c30b0f9c3a28d13eb69c3710872a24c"
+        },
+        "original_git_changed_paths": [
+          "docs/assets/postprocess-inclusive-duration.png",
+          "frontend/src/components/knowledge-processing-timeline.vue",
+          "frontend/src/utils/knowledgeTrace.test.ts",
+          "frontend/src/utils/knowledgeTrace.ts"
+        ],
+        "whole_original_coverage_verified": true,
+        "original_patch_sha256_current": "155f2f0b86e9e5a563d91df5ab410d3b07725e2e0b76ed5dd5120c93cc60b0a6",
+        "current_local_delta_paths": [],
+        "current_delta_receipt": {},
+        "independent_new_semantic_review_count": 0,
+        "public_original_pending_at_selection": true,
+        "public_first_integration_pending": true
+      },
+      "public_first_integration_original_count": 1,
+      "independent_new_semantic_review_count": 0,
+      "registry_contains_full_source_evidence": true
+    },
+    "6e2e5d8bb07cd9c8db360c03b80ca47ea2e81fd5": {
+      "domain": "frontend",
+      "decision": "ADAPT",
+      "upstream_prs": [
+        4110
+      ],
+      "covered_changed_paths": [
+        "frontend/src/components/empty-knowledge.vue",
+        "frontend/src/components/upload-limit-copy.test.ts",
+        "frontend/src/components/upload-mask.vue",
+        "frontend/src/i18n/locales/en-US.ts",
+        "frontend/src/i18n/locales/ja-JP.ts",
+        "frontend/src/i18n/locales/ko-KR.ts",
+        "frontend/src/i18n/locales/ru-RU.ts",
+        "frontend/src/i18n/locales/zh-CN.ts",
+        "frontend/src/i18n/locales/zh-TW.ts"
+      ],
+      "source_checkpoint_sha256": "ceab097a6219e21d24f775ed8f35eb0187329855ffde1d117d5ae12a89411734",
+      "source_record_sha256": "2e57a4cdf08226944ac9afbf42f7a03b9571e0481c420cd9bafb4b798b3169e7",
+      "original_private_lineage": {
+        "original_private_checkpoint": "semantic-eighth-wiki.json",
+        "original_private_checkpoint_sha256": "9885a99383f223a60c6efb590397a2cbe0c043e55a9071cb256ad109ddcab3e9",
+        "original_private_record_sha256": "944f8c3be50fbd333f72213621ab0e1d89a33c516003b1f1761fd345e204b1b1",
+        "original_reviewed_local_sha": "25846741eb0563a95189c04b1195857151dbae70",
+        "original_upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "original_local_blobs": {
+          "frontend/src/components/empty-knowledge.vue": "f23899b635f406f92c96c0ddc6e233342aa1703a",
+          "frontend/src/components/upload-limit-copy.test.ts": null,
+          "frontend/src/components/upload-mask.vue": "6d118149907de5883aa4d23d427fa0a2704c14b8",
+          "frontend/src/i18n/locales/en-US.ts": "4ae6f76caaf03c12bf90c1886cab7d9402f8c087",
+          "frontend/src/i18n/locales/ja-JP.ts": "77727ebd42c51bd11093233eff7200e6af4575e7",
+          "frontend/src/i18n/locales/ko-KR.ts": "3ff7bf8c7b684d0e704d140943f87e953169858e",
+          "frontend/src/i18n/locales/ru-RU.ts": "31b25ea4847ec7628b98118f7350d06a321a9118",
+          "frontend/src/i18n/locales/zh-CN.ts": "6e92d730b55313795ddc23e76dfdb541f0fce307",
+          "frontend/src/i18n/locales/zh-TW.ts": null
+        },
+        "original_upstream_final_blobs": {
+          "frontend/src/components/empty-knowledge.vue": "ebda86d4710a8c951cb95436f85d93488dc4ed4b",
+          "frontend/src/components/upload-limit-copy.test.ts": "d4e945b569337e81ffacf4354873d763138c6737",
+          "frontend/src/components/upload-mask.vue": "6324e9b303cf3260c8857a855b66ebd603585c9f",
+          "frontend/src/i18n/locales/en-US.ts": "b0a2d26ed926d85294b63c222ee6fecce531076f",
+          "frontend/src/i18n/locales/ja-JP.ts": "7681860cc8f6a8a69cd527cbf15016ed6823015e",
+          "frontend/src/i18n/locales/ko-KR.ts": "50e6b20c948011209b4811292d1bcc7cda8bad09",
+          "frontend/src/i18n/locales/ru-RU.ts": "38d5b031682ae0b20db76337c9f5ee9ce1335876",
+          "frontend/src/i18n/locales/zh-CN.ts": "6f96b53f68d6d4dffdf95faa3ab0d649b6f08ecf",
+          "frontend/src/i18n/locales/zh-TW.ts": "ca3bbc6af0afa3d55f79f94baf5ff94b15932cfe",
+          "frontend/src/i18n/locales/en-US/knowledge.ts": "6efbfd30d63fca004a0975cbffec71409deec5b0",
+          "frontend/src/i18n/locales/ja-JP/knowledge.ts": "47e193c0f50493f25d3e308dc10394f43cd18f1c",
+          "frontend/src/i18n/locales/ko-KR/knowledge.ts": "12955f3845ce1283185d86cbf2b3d7f4135f5d6c",
+          "frontend/src/i18n/locales/ru-RU/knowledge.ts": "ea141e5372c880fd36922989e5956f6f3128d22a",
+          "frontend/src/i18n/locales/zh-CN/knowledge.ts": "1065b8a5bf33c7b506a1b136746a4f7dd715f7e3",
+          "frontend/src/i18n/locales/zh-TW/knowledge.ts": "0af4d7ce4d804bf3329e1c05c9c2864260b2c474"
+        },
+        "original_git_changed_paths": [
+          "frontend/src/components/empty-knowledge.vue",
+          "frontend/src/components/upload-limit-copy.test.ts",
+          "frontend/src/components/upload-mask.vue",
+          "frontend/src/i18n/locales/en-US.ts",
+          "frontend/src/i18n/locales/ja-JP.ts",
+          "frontend/src/i18n/locales/ko-KR.ts",
+          "frontend/src/i18n/locales/ru-RU.ts",
+          "frontend/src/i18n/locales/zh-CN.ts",
+          "frontend/src/i18n/locales/zh-TW.ts"
+        ],
+        "whole_original_coverage_verified": true,
+        "original_patch_sha256_current": "6484968f599b28e3e41cb08064b915142cacdb4f348c076b2e1b09cddbc66441",
+        "current_local_delta_paths": [
+          "frontend/src/i18n/locales/en-US.ts",
+          "frontend/src/i18n/locales/ja-JP.ts",
+          "frontend/src/i18n/locales/ko-KR.ts",
+          "frontend/src/i18n/locales/ru-RU.ts",
+          "frontend/src/i18n/locales/zh-CN.ts"
+        ],
+        "current_delta_receipt": {
+          "frontend/src/i18n/locales/en-US.ts": {
+            "original_local_blob": "4ae6f76caaf03c12bf90c1886cab7d9402f8c087",
+            "current_local_blob": "18ebc23ef4786b31ea58dc02e800c5682174e264",
+            "delta_sha256": "5689f7fcfa7ec27f8f470511ecf2323c91073192ac9e33b4749ff8a68b8f4283"
+          },
+          "frontend/src/i18n/locales/ja-JP.ts": {
+            "original_local_blob": "77727ebd42c51bd11093233eff7200e6af4575e7",
+            "current_local_blob": "7b48f5981506634eb5f159c612a1b941f3faf2f8",
+            "delta_sha256": "9ddb878024e8fe82649533ef70c88ea60eaaadd9853887822b444952e64a4a96"
+          },
+          "frontend/src/i18n/locales/ko-KR.ts": {
+            "original_local_blob": "3ff7bf8c7b684d0e704d140943f87e953169858e",
+            "current_local_blob": "f7ec430c0175b4a348197e385cfadf5aa9476d3e",
+            "delta_sha256": "0e0276ad993ee160b62829061c4893e317055472f97cefe9d776899f90e12036"
+          },
+          "frontend/src/i18n/locales/ru-RU.ts": {
+            "original_local_blob": "31b25ea4847ec7628b98118f7350d06a321a9118",
+            "current_local_blob": "d7f1944eed6439a041df28f92c263d4cdfd74fd2",
+            "delta_sha256": "ec9e6f2a13fcb0dadc3ab622f8e9d76a693679bcfe459a7f84cddec82398380d"
+          },
+          "frontend/src/i18n/locales/zh-CN.ts": {
+            "original_local_blob": "6e92d730b55313795ddc23e76dfdb541f0fce307",
+            "current_local_blob": "30e3748db080a4d50add4389fe30cfaaf2520aa6",
+            "delta_sha256": "41d151d72691226c1e503b6e05bf0482c5e7f35028c7a7ddac089496c98b4dfc"
+          }
+        },
+        "independent_new_semantic_review_count": 0,
+        "public_original_pending_at_selection": true,
+        "public_first_integration_pending": true
+      },
+      "public_first_integration_original_count": 1,
+      "independent_new_semantic_review_count": 0,
+      "registry_contains_full_source_evidence": true
+    },
+    "83ce23a7457aeb5628e58a77755c3410343711f6": {
+      "domain": "frontend",
+      "decision": "ADAPT",
+      "upstream_prs": [
+        5137
+      ],
+      "covered_changed_paths": [
+        "frontend/src/components/menu.batch-delete.test.ts",
+        "frontend/src/components/menu.vue"
+      ],
+      "source_checkpoint_sha256": "ceab097a6219e21d24f775ed8f35eb0187329855ffde1d117d5ae12a89411734",
+      "source_record_sha256": "d4fbbfb2ac60c7739ad50230f766d2d32d4348a990b47761662493b7583467e9",
+      "original_private_lineage": {
+        "original_private_checkpoint": "semantic-eighth-wiki.json",
+        "original_private_checkpoint_sha256": "9885a99383f223a60c6efb590397a2cbe0c043e55a9071cb256ad109ddcab3e9",
+        "original_private_record_sha256": "49972b91143c09e7f50017fd8475dea05bd67f5de3c55785d027ff540d64c97c",
+        "original_reviewed_local_sha": "25846741eb0563a95189c04b1195857151dbae70",
+        "original_upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "original_local_blobs": {
+          "frontend/src/components/menu.batch-delete.test.ts": null,
+          "frontend/src/components/menu.vue": "bb9cf10824479eff1245619c08937ecdc4a5c2d0"
+        },
+        "original_upstream_final_blobs": {
+          "frontend/src/components/menu.batch-delete.test.ts": "0a495ea1d62732dee447a1065b88743075533bb4",
+          "frontend/src/components/menu.vue": "145949af0718a32d1fa1823717e6d6bf4fb55fc4"
+        },
+        "original_git_changed_paths": [
+          "frontend/src/components/menu.batch-delete.test.ts",
+          "frontend/src/components/menu.vue"
+        ],
+        "whole_original_coverage_verified": true,
+        "original_patch_sha256_current": "d23ef22af97f73ec09ea7ef95700cb8a62ddf8be7ec329c0f0c6e8fdb454c03a",
+        "current_local_delta_paths": [
+          "frontend/src/components/menu.vue"
+        ],
+        "current_delta_receipt": {
+          "frontend/src/components/menu.vue": {
+            "original_local_blob": "bb9cf10824479eff1245619c08937ecdc4a5c2d0",
+            "current_local_blob": "e0edfafe6b4ca538e32e5bb38372e98f50428504",
+            "delta_sha256": "397c9af902d04f390b4310b26683859b850f5d74f48a9c64e137164a77118487"
+          }
+        },
+        "independent_new_semantic_review_count": 0,
+        "public_original_pending_at_selection": true,
+        "public_first_integration_pending": true
+      },
+      "public_first_integration_original_count": 1,
+      "independent_new_semantic_review_count": 0,
+      "registry_contains_full_source_evidence": true
+    },
+    "2b964af2cde01577c15a742a67659e8e59a3c18d": {
+      "domain": "frontend",
+      "decision": "ALREADY_PRESENT",
+      "upstream_prs": [
+        5578
+      ],
+      "covered_changed_paths": [
+        "frontend/src/components/GlobalCommandPalette/useHighlight.test.ts",
+        "frontend/src/components/GlobalCommandPalette/useHighlight.ts"
+      ],
+      "source_checkpoint_sha256": "ceab097a6219e21d24f775ed8f35eb0187329855ffde1d117d5ae12a89411734",
+      "source_record_sha256": "2f3b611fed24130989b69db60d417643546236ed27e8c2d4019e0576bfa20dc0",
+      "original_private_lineage": {
+        "original_private_checkpoint": "semantic-eighth-wiki.json",
+        "original_private_checkpoint_sha256": "9885a99383f223a60c6efb590397a2cbe0c043e55a9071cb256ad109ddcab3e9",
+        "original_private_record_sha256": "5456b002904f17fd1cbb41d82e6aea1457444fede5fbb49da2145aac6653d046",
+        "original_reviewed_local_sha": "25846741eb0563a95189c04b1195857151dbae70",
+        "original_upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "original_local_blobs": {
+          "frontend/src/components/GlobalCommandPalette/useHighlight.test.ts": null,
+          "frontend/src/components/GlobalCommandPalette/useHighlight.ts": "8b08672889da6519080d27085b5d07a58b86c801"
+        },
+        "original_upstream_final_blobs": {
+          "frontend/src/components/GlobalCommandPalette/useHighlight.test.ts": "d0a6fd1afcedba4561fc091b2731093c45d4d390",
+          "frontend/src/components/GlobalCommandPalette/useHighlight.ts": "e1ad8a8bd7209f348d8ec56290636b348f9ce460"
+        },
+        "original_git_changed_paths": [
+          "frontend/src/components/GlobalCommandPalette/useHighlight.test.ts",
+          "frontend/src/components/GlobalCommandPalette/useHighlight.ts"
+        ],
+        "whole_original_coverage_verified": true,
+        "original_patch_sha256_current": "94c7d3c5f63247ed2925f4fe1e3467e9c79be565db0219ab38ec6f7c92040fbb",
+        "current_local_delta_paths": [
+          "frontend/src/components/GlobalCommandPalette/useHighlight.test.ts",
+          "frontend/src/components/GlobalCommandPalette/useHighlight.ts"
+        ],
+        "current_delta_receipt": {
+          "frontend/src/components/GlobalCommandPalette/useHighlight.test.ts": {
+            "original_local_blob": null,
+            "current_local_blob": "d0a6fd1afcedba4561fc091b2731093c45d4d390",
+            "delta_sha256": "2cf07f48bd15711d6333ee7ffe1fe407ddf02196b4f430980fb334d2c7ecfd8b"
+          },
+          "frontend/src/components/GlobalCommandPalette/useHighlight.ts": {
+            "original_local_blob": "8b08672889da6519080d27085b5d07a58b86c801",
+            "current_local_blob": "e1ad8a8bd7209f348d8ec56290636b348f9ce460",
+            "delta_sha256": "37e1d69655c40093b5de4906101f133a859e0762d837f3d08b084cc2ca220ad6"
+          }
+        },
+        "independent_new_semantic_review_count": 0,
+        "public_original_pending_at_selection": true,
+        "public_first_integration_pending": true
+      },
+      "public_first_integration_original_count": 1,
+      "independent_new_semantic_review_count": 0,
+      "registry_contains_full_source_evidence": true
+    },
+    "c25d50000c95e7ebc0a4dfcfea0e00022b9ed316": {
+      "domain": "frontend",
+      "decision": "MERGE",
+      "upstream_prs": [
+        5086
+      ],
+      "covered_changed_paths": [
+        "frontend/src/views/knowledge/components/FAQEntryManager.import.test.ts",
+        "frontend/src/views/knowledge/components/FAQEntryManager.vue"
+      ],
+      "source_checkpoint_sha256": "ceab097a6219e21d24f775ed8f35eb0187329855ffde1d117d5ae12a89411734",
+      "source_record_sha256": "1bdf6a7db80047229a939abbdd6962c8a94308e336f29b84e4b395be5903719f",
+      "original_private_lineage": {
+        "original_private_checkpoint": "semantic-eighth-wiki.json",
+        "original_private_checkpoint_sha256": "9885a99383f223a60c6efb590397a2cbe0c043e55a9071cb256ad109ddcab3e9",
+        "original_private_record_sha256": "e6f3639a89bd6f5cabdebe75a5b947b6cdf09e126f436c89d58e1bc54b80eae5",
+        "original_reviewed_local_sha": "25846741eb0563a95189c04b1195857151dbae70",
+        "original_upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "original_local_blobs": {
+          "frontend/src/views/knowledge/components/FAQEntryManager.import.test.ts": null,
+          "frontend/src/views/knowledge/components/FAQEntryManager.vue": "d7248b54a3f9627fca4fdba2e5742377c726363e"
+        },
+        "original_upstream_final_blobs": {
+          "frontend/src/views/knowledge/components/FAQEntryManager.import.test.ts": "1458400c1a6e2c72502da4cd0964ad91fdf8e26f",
+          "frontend/src/views/knowledge/components/FAQEntryManager.vue": "6611b23c4e457f4689f921ca036d1f5222f66949"
+        },
+        "original_git_changed_paths": [
+          "frontend/src/views/knowledge/components/FAQEntryManager.import.test.ts",
+          "frontend/src/views/knowledge/components/FAQEntryManager.vue"
+        ],
+        "whole_original_coverage_verified": true,
+        "original_patch_sha256_current": "2f6be4db0d742cf6b733abf866357374c3df76c34cf389bc1a71f2fbeae790d4",
+        "current_local_delta_paths": [],
+        "current_delta_receipt": {},
+        "independent_new_semantic_review_count": 0,
+        "public_original_pending_at_selection": true,
+        "public_first_integration_pending": true
+      },
+      "public_first_integration_original_count": 1,
+      "independent_new_semantic_review_count": 0,
+      "registry_contains_full_source_evidence": true
+    },
+    "92382208674ae1b9a2dd62ac0fa98d67ce348bfe": {
+      "domain": "frontend",
+      "decision": "ADAPT",
+      "upstream_prs": [
+        4249
+      ],
+      "covered_changed_paths": [
+        "frontend/src/components/Input-field.vue",
+        "frontend/src/components/MentionSelector.test.ts",
+        "frontend/src/components/MentionSelector.vue",
+        "frontend/src/i18n/locales/en-US.ts",
+        "frontend/src/i18n/locales/ja-JP.ts",
+        "frontend/src/i18n/locales/ko-KR.ts",
+        "frontend/src/i18n/locales/ru-RU.ts",
+        "frontend/src/i18n/locales/zh-CN.ts",
+        "frontend/src/i18n/locales/zh-TW.ts"
+      ],
+      "source_checkpoint_sha256": "ceab097a6219e21d24f775ed8f35eb0187329855ffde1d117d5ae12a89411734",
+      "source_record_sha256": "94cde47e02a4b06ec91868675d6cedc66196ca86d6d1c5416d788d245d680e53",
+      "original_private_lineage": {
+        "original_private_checkpoint": "semantic-eighth-wiki.json",
+        "original_private_checkpoint_sha256": "9885a99383f223a60c6efb590397a2cbe0c043e55a9071cb256ad109ddcab3e9",
+        "original_private_record_sha256": "5af049ac4f36b64bbc434146e7cd864b5394485fe5751a0f24f1f0bfbf378025",
+        "original_reviewed_local_sha": "25846741eb0563a95189c04b1195857151dbae70",
+        "original_upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "original_local_blobs": {
+          "frontend/src/components/Input-field.vue": "770bb46ce85c2a82594ad56a6ec381eda25dd0ad",
+          "frontend/src/components/MentionSelector.test.ts": "8a0b49d520f4ddb71ab4663a2dc9d9d12800b1e1",
+          "frontend/src/components/MentionSelector.vue": "3ead6a8baaaf7d0f74293f3612068b8ac2621334",
+          "frontend/src/i18n/locales/en-US.ts": "4ae6f76caaf03c12bf90c1886cab7d9402f8c087",
+          "frontend/src/i18n/locales/ja-JP.ts": "77727ebd42c51bd11093233eff7200e6af4575e7",
+          "frontend/src/i18n/locales/ko-KR.ts": "3ff7bf8c7b684d0e704d140943f87e953169858e",
+          "frontend/src/i18n/locales/ru-RU.ts": "31b25ea4847ec7628b98118f7350d06a321a9118",
+          "frontend/src/i18n/locales/zh-CN.ts": "6e92d730b55313795ddc23e76dfdb541f0fce307",
+          "frontend/src/i18n/locales/zh-TW.ts": null
+        },
+        "original_upstream_final_blobs": {
+          "frontend/src/components/Input-field.vue": "6ef7ad4d73bf888876c57298b525f10523ce3ca9",
+          "frontend/src/components/MentionSelector.test.ts": "a3b1dc9f706efcf81a1cc0040b1bd86be63d246c",
+          "frontend/src/components/MentionSelector.vue": "609f3ed3562002e9ab2cdafd8317b99c6693f7e7",
+          "frontend/src/i18n/locales/en-US.ts": "b0a2d26ed926d85294b63c222ee6fecce531076f",
+          "frontend/src/i18n/locales/ja-JP.ts": "7681860cc8f6a8a69cd527cbf15016ed6823015e",
+          "frontend/src/i18n/locales/ko-KR.ts": "50e6b20c948011209b4811292d1bcc7cda8bad09",
+          "frontend/src/i18n/locales/ru-RU.ts": "38d5b031682ae0b20db76337c9f5ee9ce1335876",
+          "frontend/src/i18n/locales/zh-CN.ts": "6f96b53f68d6d4dffdf95faa3ab0d649b6f08ecf",
+          "frontend/src/i18n/locales/zh-TW.ts": "ca3bbc6af0afa3d55f79f94baf5ff94b15932cfe",
+          "frontend/src/i18n/locales/en-US/chat.ts": "39be8e76c8730cd853538a84fd7a0dd3eefbac1b",
+          "frontend/src/i18n/locales/ja-JP/chat.ts": "32369e6245fd58dc75aaaf37a51a4f78bcbe508a",
+          "frontend/src/i18n/locales/ko-KR/chat.ts": "50fb83ff078e618683d3398cf2798df4dd7dbff1",
+          "frontend/src/i18n/locales/ru-RU/chat.ts": "47ce7cefbad7cbef6f4d091d0fdbb1f69f110b04",
+          "frontend/src/i18n/locales/zh-CN/chat.ts": "2fad48a97cdd3576a8e6781cef9af5ac112b00d0",
+          "frontend/src/i18n/locales/zh-TW/chat.ts": "5057ac50a6458b059511a18029e9bf2b68b6e04a"
+        },
+        "original_git_changed_paths": [
+          "frontend/src/components/Input-field.vue",
+          "frontend/src/components/MentionSelector.test.ts",
+          "frontend/src/components/MentionSelector.vue",
+          "frontend/src/i18n/locales/en-US.ts",
+          "frontend/src/i18n/locales/ja-JP.ts",
+          "frontend/src/i18n/locales/ko-KR.ts",
+          "frontend/src/i18n/locales/ru-RU.ts",
+          "frontend/src/i18n/locales/zh-CN.ts",
+          "frontend/src/i18n/locales/zh-TW.ts"
+        ],
+        "whole_original_coverage_verified": true,
+        "original_patch_sha256_current": "51188aa7d5813b550040e391423355a2a024bd45339959e4cb5fd31d9a8c1890",
+        "current_local_delta_paths": [
+          "frontend/src/i18n/locales/en-US.ts",
+          "frontend/src/i18n/locales/ja-JP.ts",
+          "frontend/src/i18n/locales/ko-KR.ts",
+          "frontend/src/i18n/locales/ru-RU.ts",
+          "frontend/src/i18n/locales/zh-CN.ts"
+        ],
+        "current_delta_receipt": {
+          "frontend/src/i18n/locales/en-US.ts": {
+            "original_local_blob": "4ae6f76caaf03c12bf90c1886cab7d9402f8c087",
+            "current_local_blob": "18ebc23ef4786b31ea58dc02e800c5682174e264",
+            "delta_sha256": "5689f7fcfa7ec27f8f470511ecf2323c91073192ac9e33b4749ff8a68b8f4283"
+          },
+          "frontend/src/i18n/locales/ja-JP.ts": {
+            "original_local_blob": "77727ebd42c51bd11093233eff7200e6af4575e7",
+            "current_local_blob": "7b48f5981506634eb5f159c612a1b941f3faf2f8",
+            "delta_sha256": "9ddb878024e8fe82649533ef70c88ea60eaaadd9853887822b444952e64a4a96"
+          },
+          "frontend/src/i18n/locales/ko-KR.ts": {
+            "original_local_blob": "3ff7bf8c7b684d0e704d140943f87e953169858e",
+            "current_local_blob": "f7ec430c0175b4a348197e385cfadf5aa9476d3e",
+            "delta_sha256": "0e0276ad993ee160b62829061c4893e317055472f97cefe9d776899f90e12036"
+          },
+          "frontend/src/i18n/locales/ru-RU.ts": {
+            "original_local_blob": "31b25ea4847ec7628b98118f7350d06a321a9118",
+            "current_local_blob": "d7f1944eed6439a041df28f92c263d4cdfd74fd2",
+            "delta_sha256": "ec9e6f2a13fcb0dadc3ab622f8e9d76a693679bcfe459a7f84cddec82398380d"
+          },
+          "frontend/src/i18n/locales/zh-CN.ts": {
+            "original_local_blob": "6e92d730b55313795ddc23e76dfdb541f0fce307",
+            "current_local_blob": "30e3748db080a4d50add4389fe30cfaaf2520aa6",
+            "delta_sha256": "41d151d72691226c1e503b6e05bf0482c5e7f35028c7a7ddac089496c98b4dfc"
+          }
+        },
+        "independent_new_semantic_review_count": 0,
+        "public_original_pending_at_selection": true,
+        "public_first_integration_pending": true
+      },
+      "public_first_integration_original_count": 1,
+      "independent_new_semantic_review_count": 0,
+      "registry_contains_full_source_evidence": true
+    },
+    "35fa71361719c127e6fd7bd8a6d5cac9d5b84c29": {
+      "domain": "frontend",
+      "decision": "ADAPT",
+      "upstream_prs": [
+        4324
+      ],
+      "covered_changed_paths": [
+        "frontend/src/utils/epubPreview.test.ts",
+        "frontend/src/utils/epubPreview.ts"
+      ],
+      "source_checkpoint_sha256": "ceab097a6219e21d24f775ed8f35eb0187329855ffde1d117d5ae12a89411734",
+      "source_record_sha256": "b61a87295e5068db4f5ed5d5c54d66049dac48d6c971572797077d6e03d297da",
+      "original_private_lineage": {
+        "original_private_checkpoint": "semantic-eighth-wiki.json",
+        "original_private_checkpoint_sha256": "9885a99383f223a60c6efb590397a2cbe0c043e55a9071cb256ad109ddcab3e9",
+        "original_private_record_sha256": "0b2181fd2687733c95c7c7eff482dac6526663c58f8f8af0c29d968705d7ab91",
+        "original_reviewed_local_sha": "25846741eb0563a95189c04b1195857151dbae70",
+        "original_upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "original_local_blobs": {
+          "frontend/src/utils/epubPreview.test.ts": null,
+          "frontend/src/utils/epubPreview.ts": "c6f7f2b306f8d65ad6656f6312a942b049076e73"
+        },
+        "original_upstream_final_blobs": {
+          "frontend/src/utils/epubPreview.test.ts": "6a0c75834a779b92271e18a6de4a4938c7c49b14",
+          "frontend/src/utils/epubPreview.ts": "ea079a87ca4fd12d904f3d054122c78f0b6291ad"
+        },
+        "original_git_changed_paths": [
+          "frontend/src/utils/epubPreview.test.ts",
+          "frontend/src/utils/epubPreview.ts"
+        ],
+        "whole_original_coverage_verified": true,
+        "original_patch_sha256_current": "f1c09af75cf17db3e60408f867385a2190e0f9cd4c631f088f82101c3f93a902",
+        "current_local_delta_paths": [],
+        "current_delta_receipt": {},
+        "independent_new_semantic_review_count": 0,
+        "public_original_pending_at_selection": true,
+        "public_first_integration_pending": true
+      },
+      "public_first_integration_original_count": 1,
+      "independent_new_semantic_review_count": 0,
+      "registry_contains_full_source_evidence": true
+    },
+    "62a6d86b08b42f7f22599df04c1f7d0a0da74ffc": {
+      "domain": "frontend",
+      "decision": "ADAPT",
+      "upstream_prs": [
+        4566
+      ],
+      "covered_changed_paths": [
+        "frontend/src/views/knowledge/components/FAQEntryManager.vue"
+      ],
+      "source_checkpoint_sha256": "ceab097a6219e21d24f775ed8f35eb0187329855ffde1d117d5ae12a89411734",
+      "source_record_sha256": "125e470c3c18dc0265b4ff06f0cb2514a65cc824ef99e6c69b65ecfd4ad945f1",
+      "original_private_lineage": {
+        "original_private_checkpoint": "semantic-eighth-wiki.json",
+        "original_private_checkpoint_sha256": "9885a99383f223a60c6efb590397a2cbe0c043e55a9071cb256ad109ddcab3e9",
+        "original_private_record_sha256": "b09304f79e5bfb18740f5f82d72bce66bb1bfd2aee4a37b65b7dcab38ac909ed",
+        "original_reviewed_local_sha": "25846741eb0563a95189c04b1195857151dbae70",
+        "original_upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "original_local_blobs": {
+          "frontend/src/views/knowledge/components/FAQEntryManager.vue": "d7248b54a3f9627fca4fdba2e5742377c726363e"
+        },
+        "original_upstream_final_blobs": {
+          "frontend/src/views/knowledge/components/FAQEntryManager.vue": "6611b23c4e457f4689f921ca036d1f5222f66949"
+        },
+        "original_git_changed_paths": [
+          "frontend/src/views/knowledge/components/FAQEntryManager.vue"
+        ],
+        "whole_original_coverage_verified": true,
+        "original_patch_sha256_current": "b86ee9d9a61a5a01f3d1a2916fec79cfd076b69127db767501de639687dab39c",
+        "current_local_delta_paths": [],
+        "current_delta_receipt": {},
+        "independent_new_semantic_review_count": 0,
+        "public_original_pending_at_selection": true,
+        "public_first_integration_pending": true
+      },
+      "public_first_integration_original_count": 1,
+      "independent_new_semantic_review_count": 0,
+      "registry_contains_full_source_evidence": true
+    },
+    "a19c4ce4fd1f7cd49bdda8db1c28f4bd8e85fd03": {
+      "domain": "frontend",
+      "decision": "ADAPT",
+      "upstream_prs": [
+        5154
+      ],
+      "covered_changed_paths": [
+        "frontend/src/components/document-preview.fullscreen.test.mjs",
+        "frontend/src/components/document-preview.mermaid.test.ts",
+        "frontend/src/components/document-preview.vue",
+        "frontend/src/components/mermaid-file/MermaidFilePreview.vue",
+        "frontend/src/components/mermaid-file/frameDocument.ts",
+        "frontend/src/components/mermaid-file/render.js",
+        "frontend/src/utils/mermaidConfig.ts",
+        "frontend/src/utils/mermaidShared.ts",
+        "frontend/src/utils/mermaidViewer.ts"
+      ],
+      "source_checkpoint_sha256": "ceab097a6219e21d24f775ed8f35eb0187329855ffde1d117d5ae12a89411734",
+      "source_record_sha256": "bfdb3fc3bc9ecf2a013fc6821e5351a7464529f11d9f3119e05bc3674dd46701",
+      "original_private_lineage": {
+        "original_private_checkpoint": "semantic-eighth-wiki.json",
+        "original_private_checkpoint_sha256": "9885a99383f223a60c6efb590397a2cbe0c043e55a9071cb256ad109ddcab3e9",
+        "original_private_record_sha256": "a9a5285875fc0003acfb4674a39a6b6abbc856e2442f6036c7f74df14d17b526",
+        "original_reviewed_local_sha": "25846741eb0563a95189c04b1195857151dbae70",
+        "original_upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "original_local_blobs": {
+          "frontend/src/components/document-preview.fullscreen.test.mjs": "f37c4e03530ab165e1e875ced9d9c05b2761e208",
+          "frontend/src/components/document-preview.mermaid.test.ts": null,
+          "frontend/src/components/document-preview.vue": "bc81b0d30cf9540057a70ff407cabbd5bb08b798",
+          "frontend/src/components/mermaid-file/MermaidFilePreview.vue": null,
+          "frontend/src/components/mermaid-file/frameDocument.ts": null,
+          "frontend/src/components/mermaid-file/render.js": null,
+          "frontend/src/utils/mermaidConfig.ts": null,
+          "frontend/src/utils/mermaidShared.ts": "5eaaf2167e5a3141892dc85da1c0f48310b7598c",
+          "frontend/src/utils/mermaidViewer.ts": "088d414b352159469d4ec7517fc58d131ead0208"
+        },
+        "original_upstream_final_blobs": {
+          "frontend/src/components/document-preview.fullscreen.test.mjs": "da839674cd7ddde4fda13bc764f7745205a300f9",
+          "frontend/src/components/document-preview.mermaid.test.ts": "5cd26a5b7a63665976ea48013c233afdbdddb47c",
+          "frontend/src/components/document-preview.vue": "088e6ff07be57bb7036d19de9cdb82f05bfa49de",
+          "frontend/src/components/mermaid-file/MermaidFilePreview.vue": "1ee8a204a2548237cf8b0ce2b4e54f859a7e6bdd",
+          "frontend/src/components/mermaid-file/frameDocument.ts": "706dafcf37357a0bb34d186919c04298972df709",
+          "frontend/src/components/mermaid-file/render.js": "48d3a8cef16447c278ae0c0f47063bed18546846",
+          "frontend/src/utils/mermaidConfig.ts": "c73f47fab213f2c04fe9e38450bd28f33d5cdb62",
+          "frontend/src/utils/mermaidShared.ts": "45514522847d6e6f0e05d3b85cb93b57cd0f6ebd",
+          "frontend/src/utils/mermaidViewer.ts": "610e268e3b48e7ecef280e53f35277d449655070"
+        },
+        "original_git_changed_paths": [
+          "frontend/src/components/document-preview.fullscreen.test.mjs",
+          "frontend/src/components/document-preview.mermaid.test.ts",
+          "frontend/src/components/document-preview.vue",
+          "frontend/src/components/mermaid-file/MermaidFilePreview.vue",
+          "frontend/src/components/mermaid-file/frameDocument.ts",
+          "frontend/src/components/mermaid-file/render.js",
+          "frontend/src/utils/mermaidConfig.ts",
+          "frontend/src/utils/mermaidShared.ts",
+          "frontend/src/utils/mermaidViewer.ts"
+        ],
+        "whole_original_coverage_verified": true,
+        "original_patch_sha256_current": "d6cd2fb823559e51af4cd5da806aacadcee23df1f82e5cf9e6da71692a3a6b0e",
+        "current_local_delta_paths": [],
+        "current_delta_receipt": {},
+        "independent_new_semantic_review_count": 0,
+        "public_original_pending_at_selection": true,
+        "public_first_integration_pending": true
+      },
+      "public_first_integration_original_count": 1,
+      "independent_new_semantic_review_count": 0,
+      "registry_contains_full_source_evidence": true
+    },
+    "4ea94afcb91b7f2388d9440495f30cf555e88a5b": {
+      "domain": "other",
+      "decision": "MERGE",
+      "upstream_prs": [
+        3983
+      ],
+      "covered_changed_paths": [
+        "cli/cmd/api/api.go",
+        "cli/cmd/api/api_test.go"
+      ],
+      "source_checkpoint_sha256": "5f4917fb46d4365592e68b2c3837ec2dc05baef075835831d2467e27766974ef",
+      "source_record_sha256": "90f5d519c816024762fe279f510b93f6eea8038d549c2b14b210c570f05dfd2f",
+      "original_private_lineage": null,
+      "public_first_integration_original_count": 1,
+      "independent_new_semantic_review_count": 1,
+      "registry_contains_full_source_evidence": true
+    },
+    "4a0c7fa91f2f646e6f56181ba723a9eebf368ed9": {
+      "domain": "other",
+      "decision": "MERGE",
+      "upstream_prs": [
+        3984
+      ],
+      "covered_changed_paths": [
+        "cli/cmd/api/api.go",
+        "cli/cmd/api/paginate_text_test.go"
+      ],
+      "source_checkpoint_sha256": "5f4917fb46d4365592e68b2c3837ec2dc05baef075835831d2467e27766974ef",
+      "source_record_sha256": "e6b11692b81d5b7641310f2d52432dee064463999c3bb82615ffa42429dc9e0a",
+      "original_private_lineage": null,
+      "public_first_integration_original_count": 1,
+      "independent_new_semantic_review_count": 1,
+      "registry_contains_full_source_evidence": true
+    },
+    "cefd5920f885b604cc760478e9dd87b5778a272e": {
+      "domain": "other",
+      "decision": "ADAPT",
+      "upstream_prs": [
+        3990
+      ],
+      "covered_changed_paths": [
+        "cli/cmd/doc/list.go",
+        "cli/cmd/doc/list_limit_order_test.go",
+        "cli/cmd/session/list.go",
+        "cli/cmd/session/list_filter_limit_test.go"
+      ],
+      "source_checkpoint_sha256": "5f4917fb46d4365592e68b2c3837ec2dc05baef075835831d2467e27766974ef",
+      "source_record_sha256": "a48dd3a898f53b56abed812aaa11a749c49fd46758b966eac85b84af6955ec76",
+      "original_private_lineage": null,
+      "public_first_integration_original_count": 1,
+      "independent_new_semantic_review_count": 1,
+      "registry_contains_full_source_evidence": true
+    },
+    "ff33184433c438eea0ec40293289b819fa817c97": {
+      "domain": "other",
+      "decision": "MERGE",
+      "upstream_prs": [
+        3991
+      ],
+      "covered_changed_paths": [
+        "cli/cmd/auth/status_jq_precision_test.go",
+        "cli/internal/format/filter.go"
+      ],
+      "source_checkpoint_sha256": "5f4917fb46d4365592e68b2c3837ec2dc05baef075835831d2467e27766974ef",
+      "source_record_sha256": "7b68819b62d81d5171ace957778b923d86afb47345f0e0db460618eb71b91e94",
+      "original_private_lineage": null,
+      "public_first_integration_original_count": 1,
+      "independent_new_semantic_review_count": 1,
+      "registry_contains_full_source_evidence": true
+    },
+    "b413023d2885742048103d4d617922465788c0f2": {
+      "domain": "other",
+      "decision": "MERGE",
+      "upstream_prs": [
+        3992
+      ],
+      "covered_changed_paths": [
+        "cli/internal/cmdutil/authrefresh_http_classification_test.go",
+        "cli/internal/cmdutil/errors.go"
+      ],
+      "source_checkpoint_sha256": "5f4917fb46d4365592e68b2c3837ec2dc05baef075835831d2467e27766974ef",
+      "source_record_sha256": "4d11bb881554e1c97dc1ed040b021089915c51470a33c792a2b5e9324094e99e",
+      "original_private_lineage": null,
+      "public_first_integration_original_count": 1,
+      "independent_new_semantic_review_count": 1,
+      "registry_contains_full_source_evidence": true
+    },
+    "20038cbda6e3c810b4ab3951d56bbcf8f81af19c": {
+      "domain": "other",
+      "decision": "MERGE",
+      "upstream_prs": [
+        3964
+      ],
+      "covered_changed_paths": [
+        "internal/middleware/asynqdl/asynqdl.go",
+        "internal/middleware/asynqdl/asynqdl_test.go"
+      ],
+      "source_checkpoint_sha256": "5f4917fb46d4365592e68b2c3837ec2dc05baef075835831d2467e27766974ef",
+      "source_record_sha256": "e889680f3f9d8e4dab2d00895835d24bc1996e7df0b5e43b3a38e4ccc315fb49",
+      "original_private_lineage": null,
+      "public_first_integration_original_count": 1,
+      "independent_new_semantic_review_count": 1,
+      "registry_contains_full_source_evidence": true
+    },
+    "49e262147ca504a28680930930ed0851a622d0c5": {
+      "domain": "other",
+      "decision": "MERGE",
+      "upstream_prs": [
+        3753
+      ],
+      "covered_changed_paths": [
+        "cli/cmd/doc/upload.go",
+        "cli/cmd/doc/upload_recursive.go",
+        "cli/cmd/doc/upload_recursive_test.go"
+      ],
+      "source_checkpoint_sha256": "5f4917fb46d4365592e68b2c3837ec2dc05baef075835831d2467e27766974ef",
+      "source_record_sha256": "e50d6bf9a82ed1977b0c01c54eb64837c75d66b530fea21aa1592cce621c0b2c",
+      "original_private_lineage": null,
+      "public_first_integration_original_count": 1,
+      "independent_new_semantic_review_count": 1,
+      "registry_contains_full_source_evidence": true
+    },
+    "d9237166cc4cb618818d2e65e62f820f1cc03f24": {
+      "domain": "other",
+      "decision": "DEFER",
+      "upstream_prs": [],
+      "covered_changed_paths": [
+        "internal/im/wecom/endpoint_test.go",
+        "internal/im/wecom/webhook_adapter.go"
+      ],
+      "source_checkpoint_sha256": "5f4917fb46d4365592e68b2c3837ec2dc05baef075835831d2467e27766974ef",
+      "source_record_sha256": "6f50db7c079ae4639b5f78c59cd881e34db1320086741a7a23f06be58ecfb97c",
+      "original_private_lineage": null,
+      "public_first_integration_original_count": 1,
+      "independent_new_semantic_review_count": 1,
+      "registry_contains_full_source_evidence": true
+    },
+    "def582b98a2960ceb53d7051f27b90014c08858f": {
+      "domain": "other",
+      "decision": "DEFER",
+      "upstream_prs": [],
+      "covered_changed_paths": [
+        "internal/im/wecom/endpoint_test.go"
+      ],
+      "source_checkpoint_sha256": "5f4917fb46d4365592e68b2c3837ec2dc05baef075835831d2467e27766974ef",
+      "source_record_sha256": "a5add935b195e60bee26b9b1adb42f46ce34e220c3c1da0cb69f689c17e1a35f",
+      "original_private_lineage": null,
+      "public_first_integration_original_count": 1,
+      "independent_new_semantic_review_count": 1,
+      "registry_contains_full_source_evidence": true
+    },
+    "0d39af1214ff9d02382a4e851d320f5be8957985": {
+      "domain": "other",
+      "decision": "ADAPT",
+      "upstream_prs": [],
+      "covered_changed_paths": [
+        "internal/types/chat_manage.go",
+        "internal/types/chat_manage_test.go"
+      ],
+      "source_checkpoint_sha256": "5f4917fb46d4365592e68b2c3837ec2dc05baef075835831d2467e27766974ef",
+      "source_record_sha256": "cc2d37dba0829394e5fcf8950e3c28632f7ee390d90623824cb2c97dcd43cb2b",
+      "original_private_lineage": null,
+      "public_first_integration_original_count": 1,
+      "independent_new_semantic_review_count": 1,
+      "registry_contains_full_source_evidence": true
+    },
+    "24b5ca3f2325e28acb4122384459ca66acc85ef4": {
+      "domain": "other",
+      "decision": "MERGE",
+      "upstream_prs": [
+        4171
+      ],
+      "covered_changed_paths": [
+        "website-docs/06-development/01-dev-guide.md"
+      ],
+      "source_checkpoint_sha256": "5f4917fb46d4365592e68b2c3837ec2dc05baef075835831d2467e27766974ef",
+      "source_record_sha256": "10c8006e06c9de708f6eac9042819e2cad265a9a37997b1fdfc5789cc5bee389",
+      "original_private_lineage": null,
+      "public_first_integration_original_count": 1,
+      "independent_new_semantic_review_count": 1,
+      "registry_contains_full_source_evidence": true
+    },
+    "6a7094ceacd3d9844ab9f2ad9083075e1f7cd088": {
+      "domain": "other",
+      "decision": "MERGE",
+      "upstream_prs": [
+        4007
+      ],
+      "covered_changed_paths": [
+        "internal/mcp/client.go",
+        "internal/mcp/client_resources_test.go"
+      ],
+      "source_checkpoint_sha256": "5f4917fb46d4365592e68b2c3837ec2dc05baef075835831d2467e27766974ef",
+      "source_record_sha256": "38ff21fca80bd25c20f789807ec8384cf4a1e2fbabc66462d871244677524402",
+      "original_private_lineage": null,
+      "public_first_integration_original_count": 1,
+      "independent_new_semantic_review_count": 1,
+      "registry_contains_full_source_evidence": true
+    },
+    "ef54e835c907718cedf7316bfa93daf69a28b2ba": {
+      "domain": "other",
+      "decision": "MERGE",
+      "upstream_prs": [
+        4191
+      ],
+      "covered_changed_paths": [
+        "website-docs/04-api/01-api-overview.md",
+        "website-docs/04-api/02-api-chat.md"
+      ],
+      "source_checkpoint_sha256": "5f4917fb46d4365592e68b2c3837ec2dc05baef075835831d2467e27766974ef",
+      "source_record_sha256": "2790c1685655f6de1259451a74d452678a733b737a235b362c8637f86271d977",
+      "original_private_lineage": null,
+      "public_first_integration_original_count": 1,
+      "independent_new_semantic_review_count": 1,
+      "registry_contains_full_source_evidence": true
+    },
+    "621bc9b98ad19b32f553da83f6cbb14f7f74a4d6": {
+      "domain": "other",
+      "decision": "DEFER",
+      "upstream_prs": [
+        4208
+      ],
+      "covered_changed_paths": [
+        "website-docs/.vitepress/config.mts"
+      ],
+      "source_checkpoint_sha256": "5f4917fb46d4365592e68b2c3837ec2dc05baef075835831d2467e27766974ef",
+      "source_record_sha256": "47832d1fa6229a9fb48393954b33aa81325ac1a683cd13ffaefc5cab747c1a21",
+      "original_private_lineage": null,
+      "public_first_integration_original_count": 1,
+      "independent_new_semantic_review_count": 1,
+      "registry_contains_full_source_evidence": true
+    },
+    "cf7aabeaca98f5b33d2f26efc1713d45c32cd401": {
+      "domain": "other",
+      "decision": "ADAPT",
+      "upstream_prs": [
+        4140
+      ],
+      "covered_changed_paths": [
+        "internal/mcp/client.go",
+        "internal/mcp/client_sse_lifetime_test.go",
+        "internal/mcp/sse_connection.go",
+        "internal/mcp/sse_connection_test.go"
+      ],
+      "source_checkpoint_sha256": "5f4917fb46d4365592e68b2c3837ec2dc05baef075835831d2467e27766974ef",
+      "source_record_sha256": "c318e077882242824cc9a0187617b3f243d53b3597f3362b96f5468fb4147bd0",
+      "original_private_lineage": null,
+      "public_first_integration_original_count": 1,
+      "independent_new_semantic_review_count": 1,
+      "registry_contains_full_source_evidence": true
+    },
+    "757540a754cb512daf12c19a73f4f8c556b3a523": {
+      "domain": "other",
+      "decision": "ADAPT",
+      "upstream_prs": [
+        4554
+      ],
+      "covered_changed_paths": [
+        "internal/router/task.go",
+        "internal/router/task_dead_letter_utf8_test.go"
+      ],
+      "source_checkpoint_sha256": "5f4917fb46d4365592e68b2c3837ec2dc05baef075835831d2467e27766974ef",
+      "source_record_sha256": "b70b520e3941fbf1a831e53d8b4f43c5d65fd0980f9c4cb71d7610e6c065cff3",
+      "original_private_lineage": null,
+      "public_first_integration_original_count": 1,
+      "independent_new_semantic_review_count": 1,
+      "registry_contains_full_source_evidence": true
+    },
+    "00a07efcec53e9da54ef9a039af5242ed745ad01": {
+      "domain": "other",
+      "decision": "ALREADY_PRESENT",
+      "upstream_prs": [
+        3996
+      ],
+      "covered_changed_paths": [
+        "internal/application/repository/user.go",
+        "internal/application/repository/user_tenantless_test.go"
+      ],
+      "source_checkpoint_sha256": "5f4917fb46d4365592e68b2c3837ec2dc05baef075835831d2467e27766974ef",
+      "source_record_sha256": "873663c4cb9e71986b19ff8f90a4324db6f624eb5117cd1a012d9d207558b294",
+      "original_private_lineage": null,
+      "public_first_integration_original_count": 1,
+      "independent_new_semantic_review_count": 1,
+      "registry_contains_full_source_evidence": true
+    },
+    "0814582f3ad38358f5daa9a1fd8a79882a3aa9e0": {
+      "domain": "other",
+      "decision": "ADAPT",
+      "upstream_prs": [
+        5194
+      ],
+      "covered_changed_paths": [
+        "internal/mcp/manager.go",
+        "internal/mcp/manager_lifetime_test.go"
+      ],
+      "source_checkpoint_sha256": "5f4917fb46d4365592e68b2c3837ec2dc05baef075835831d2467e27766974ef",
+      "source_record_sha256": "2cc854cf487bd47386963591e0747f209f0faf97fd32608b64b82a8375444980",
+      "original_private_lineage": null,
+      "public_first_integration_original_count": 1,
+      "independent_new_semantic_review_count": 1,
+      "registry_contains_full_source_evidence": true
+    },
+    "e3933af3b49059bc5d89acd40cdcfb352465ac36": {
+      "domain": "other",
+      "decision": "DEFER",
+      "upstream_prs": [
+        5821
+      ],
+      "covered_changed_paths": [
+        "internal/im/telegram/adapter.go",
+        "internal/im/telegram/api_error_test.go"
+      ],
+      "source_checkpoint_sha256": "5f4917fb46d4365592e68b2c3837ec2dc05baef075835831d2467e27766974ef",
+      "source_record_sha256": "b270efcf0dd0c5d61ba9b48229c00f5d941335d2bdd4d41afea77d963184668c",
+      "original_private_lineage": null,
+      "public_first_integration_original_count": 1,
+      "independent_new_semantic_review_count": 1,
+      "registry_contains_full_source_evidence": true
+    },
+    "032c67f30d63f744ffa9131887c35f7d15121224": {
+      "domain": "other",
+      "decision": "ADAPT",
+      "upstream_prs": [
+        5751
+      ],
+      "covered_changed_paths": [
+        "client/client.go",
+        "client/response_limit_test.go"
+      ],
+      "source_checkpoint_sha256": "5f4917fb46d4365592e68b2c3837ec2dc05baef075835831d2467e27766974ef",
+      "source_record_sha256": "340555ea4c00621003a4a0399a73629a5a7bcd469cc2a35b2cfc2a4b2303e163",
+      "original_private_lineage": null,
+      "public_first_integration_original_count": 1,
+      "independent_new_semantic_review_count": 1,
+      "registry_contains_full_source_evidence": true
+    },
+    "52893006ad26558164ddceabce89360a1b17b984": {
+      "domain": "assistant",
+      "decision": "ADAPT",
+      "upstream_prs": [
+        3937
+      ],
+      "covered_changed_paths": [
+        "internal/agent/tools/param_validate.go",
+        "internal/agent/tools/param_validate_unicode_test.go"
+      ],
+      "source_checkpoint_sha256": "2e2466de952b104bf969706c61d7db0ea81554cb676018ee73dfe6f1234844bd",
+      "source_record_sha256": "2aee49c118e0eb7327f5efa68c1dbe529abfe48b04eb98a2188c019209f8d85d",
+      "original_private_lineage": null,
+      "public_first_integration_original_count": 1,
+      "independent_new_semantic_review_count": 1,
+      "registry_contains_full_source_evidence": true
+    },
+    "7298da67a00d79032c5d109f8cf6c05531d687c0": {
+      "domain": "assistant",
+      "decision": "ADAPT",
+      "upstream_prs": [
+        4681
+      ],
+      "covered_changed_paths": [
+        "internal/agent/compaction/compactor.go",
+        "internal/agent/compaction/length_finish_reason_test.go",
+        "internal/agent/compaction/overflow.go"
+      ],
+      "source_checkpoint_sha256": "2e2466de952b104bf969706c61d7db0ea81554cb676018ee73dfe6f1234844bd",
+      "source_record_sha256": "3648c543dfd5a3d71632102cedbe90f209ce7d9428c9f4198331bcef240222d4",
+      "original_private_lineage": null,
+      "public_first_integration_original_count": 1,
+      "independent_new_semantic_review_count": 1,
+      "registry_contains_full_source_evidence": true
+    },
+    "9639e656cbe1f9d89f0ff48c039aef7d19cd1a51": {
+      "domain": "assistant",
+      "decision": "DEFER",
+      "upstream_prs": [
+        5332
+      ],
+      "covered_changed_paths": [
+        "internal/agent/tools/shell_async_cache_test.go",
+        "internal/agent/tools/shell_exec_async.go"
+      ],
+      "source_checkpoint_sha256": "2e2466de952b104bf969706c61d7db0ea81554cb676018ee73dfe6f1234844bd",
+      "source_record_sha256": "4772302830c277413f05ccd3fdae923788a1a3d0b7335436e9e4c7d911c1d5c7",
+      "original_private_lineage": null,
+      "public_first_integration_original_count": 1,
+      "independent_new_semantic_review_count": 1,
+      "registry_contains_full_source_evidence": true
+    },
+    "ceb36a4141725844ff126a8547ab9c38870638c8": {
+      "domain": "assistant",
+      "decision": "DEFER",
+      "upstream_prs": [
+        5334
+      ],
+      "covered_changed_paths": [
+        "internal/agent/resume.go",
+        "internal/agent/resume_background_test.go"
+      ],
+      "source_checkpoint_sha256": "2e2466de952b104bf969706c61d7db0ea81554cb676018ee73dfe6f1234844bd",
+      "source_record_sha256": "b5c9fbee879ca057b42cb82f03ddb65c65f4044373eda6af12174e9592b5db4c",
+      "original_private_lineage": null,
+      "public_first_integration_original_count": 1,
+      "independent_new_semantic_review_count": 1,
+      "registry_contains_full_source_evidence": true
+    },
+    "62187c566558fbdc5764f30a0d1e8e12050f1f6e": {
+      "domain": "assistant",
+      "decision": "ADAPT",
+      "upstream_prs": [
+        4884
+      ],
+      "covered_changed_paths": [
+        "internal/agent/tools/query_knowledge_graph.go",
+        "internal/agent/tools/query_knowledge_graph_test.go"
+      ],
+      "source_checkpoint_sha256": "2e2466de952b104bf969706c61d7db0ea81554cb676018ee73dfe6f1234844bd",
+      "source_record_sha256": "b375bf04cb02e730d77bc52adb11a0b84babfc2482397fc8a0cad41294e8083e",
+      "original_private_lineage": null,
+      "public_first_integration_original_count": 1,
+      "independent_new_semantic_review_count": 1,
+      "registry_contains_full_source_evidence": true
+    },
+    "fea856ee77e7222804c654480ef826a1849aa649": {
+      "domain": "assistant",
+      "decision": "ADAPT",
+      "upstream_prs": [
+        5664
+      ],
+      "covered_changed_paths": [
+        "internal/agent/tools/data_analysis.go",
+        "internal/agent/tools/data_analysis_materialize_cancel_test.go"
+      ],
+      "source_checkpoint_sha256": "2e2466de952b104bf969706c61d7db0ea81554cb676018ee73dfe6f1234844bd",
+      "source_record_sha256": "4cbe503e4e1432d12ce6b0e68f55bbcfe00c76d0d7e75876dd29ba80d0135627",
+      "original_private_lineage": null,
+      "public_first_integration_original_count": 1,
+      "independent_new_semantic_review_count": 1,
+      "registry_contains_full_source_evidence": true
+    },
+    "21ef506fc995259e48680477ce8eb06556bbd957": {
+      "domain": "assistant",
+      "decision": "ADAPT",
+      "upstream_prs": [
+        4136
+      ],
+      "covered_changed_paths": [
+        "internal/agent/tools/database_query.go",
+        "internal/agent/tools/database_query_test.go",
+        "internal/utils/inject.go",
+        "internal/utils/inject_shared_tenant_test.go"
+      ],
+      "source_checkpoint_sha256": "2e2466de952b104bf969706c61d7db0ea81554cb676018ee73dfe6f1234844bd",
+      "source_record_sha256": "2d1d066c175639c886252e3b313d30ef6b8410380b815cd388bb1a57bc7cd10e",
+      "original_private_lineage": null,
+      "public_first_integration_original_count": 1,
+      "independent_new_semantic_review_count": 1,
+      "registry_contains_full_source_evidence": true
+    }
+  },
+  "module_delta_revalidation": {
+    "target": "fe24226125f0ed7d6465ca1596f18a5c45b96918",
+    "inventory_baseline": "7c8dc65739155da3654f81fd0860251374dc7a45",
+    "source_baseline": "e4c5111b358aa685d233810f0ae33c22b5eaf3ec",
+    "upstream_final": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+    "new_original_review_count": 0,
+    "public_writes": false,
+    "validation": "SOURCE_ONLY_NEW_TESTS_NOT_RUN_NO_RUNTIME_PASS_CLAIM",
+    "path_receipts": {
+      "internal/application/service/knowledge_process.go": {
+        "functions_or_declarations": [
+          "processChunks"
+        ],
+        "behavior": "Only inserts evaluationIndexEngine immediately after ownership-verified factory success, before chunk/index cleanup, storage estimate and BatchIndex. Ordinary/no binding returns the same engine. Existing source-replaced/attempt/cancel, complete-input budget, exactPersonalConsumer capture/reprove and deferOrdinaryEmbedding branches are unchanged by this delta.",
+        "base_blob": "36bc8fcf9b3209c433365ad0cd9948b43d470e7c",
+        "source_base_blob": "67051c93243173ec6cf132f894e6317cbf18ea91",
+        "target_blob": "67051c93243173ec6cf132f894e6317cbf18ea91",
+        "delta_sha256": "494ddcb17f91074aed1f8f57265e930a4432f5e6b2392e6c2edcab650d989044",
+        "delta_line_count": 21,
+        "validation": "SOURCE_REVIEW_ONLY_NEW_TESTS_NOT_RUN"
+      },
+      "internal/application/service/retriever/composite.go": {
+        "functions_or_declarations": [
+          "WithRetrieverTypes",
+          "Index",
+          "BatchIndex",
+          "EstimateStorageSize"
+        ],
+        "behavior": "New independent engineInfo routing view intersects requested capabilities, rejects unavailable/nil/empty selection. Shared engines and original capabilities untouched. Index/BatchIndex still forward selected retriever types; partial-result/error aggregation and dedup-by-SourceID semantics are unchanged.",
+        "base_blob": "7ca93284fab3844f165db0d2d899b0e7eac81ed1",
+        "source_base_blob": "0c5690643531521dc2769abe903626e22be75332",
+        "target_blob": "0c5690643531521dc2769abe903626e22be75332",
+        "delta_sha256": "a8ad0f6fdf2f6a00f4ac329d7033f05e37c9305b4b6bb4903fe75018a731e798",
+        "delta_line_count": 44,
+        "validation": "SOURCE_REVIEW_ONLY_NEW_TESTS_NOT_RUN"
+      },
+      "internal/application/repository/retriever/postgres/repository.go": {
+        "functions_or_declarations": [
+          "Save",
+          "BatchSave"
+        ],
+        "behavior": "Adds validateEmbeddingParams before SQL writes/logging for single and batch writes; existing exact-document ownership/transaction quota/source fences and dedup/upsert remain unchanged. No new approximate identity authorization.",
+        "base_blob": "015ac5d24be3bd6b29ae0156dfcdee6529f79b5c",
+        "source_base_blob": "58941175d088dbf84862d3dd58d06b00df0d1392",
+        "target_blob": "58941175d088dbf84862d3dd58d06b00df0d1392",
+        "delta_sha256": "f270997caecafe28aa69432ae71031ea7077571552447e1bea8ed16905caaea0",
+        "delta_line_count": 24,
+        "validation": "SOURCE_REVIEW_ONLY_NEW_TESTS_NOT_RUN"
+      },
+      "internal/application/repository/retriever/postgres/structs.go": {
+        "functions_or_declarations": [
+          "pgVector",
+          "pgVectorWithScore",
+          "toDBVectorEmbedding",
+          "validateEmbeddingParams"
+        ],
+        "behavior": "Embedding becomes pointer HalfVector, absent embedding parameter means SQL NULL/dimension0; supplied vector map must be typed and each nonnil row must have nonempty vector. Wrong type/missing/empty rejects before writes. No fabricated zero vectors. Read model pointer corresponds to nullable formal schema. WARNING single keyword Index still explicitly supplies empty map and therefore fails; see finding below.",
+        "base_blob": "8e002ef4434303b1db90faba90e74ee121f7c0cc",
+        "source_base_blob": "b8c2e2cd9b37d72d50a6f0568c8a2d2fab75655e",
+        "target_blob": "b8c2e2cd9b37d72d50a6f0568c8a2d2fab75655e",
+        "delta_sha256": "0d4afd974954159cd15d2f102799ffcc5081073e8db9a805e7a1c3a9f020f2f2",
+        "delta_line_count": 123,
+        "validation": "SOURCE_REVIEW_ONLY_NEW_TESTS_NOT_RUN"
+      },
+      "internal/mcp/client.go": {
+        "functions_or_declarations": [
+          "CallTool",
+          "oauthCall"
+        ],
+        "behavior": "CallTool rejects canceled context before transport; local attempted fence limits underlying SDK CallTool to one invocation even when generic OAuth helper refreshes and re-enters closure. After attempt any call error becomes sanitized OutcomeUnknown, not retry proof. Only locally proven preflight auth-required wraps NotSent; uninitialized ErrNotConnected is local evidence. Generic oauthCall refresh logic and other methods remain unchanged.",
+        "base_blob": "82f8c713f82588ce784d50667c9090cdc3b37890",
+        "source_base_blob": "b96bdfa5271a1dbefa824d70f54d4f691641191b",
+        "target_blob": "b96bdfa5271a1dbefa824d70f54d4f691641191b",
+        "delta_sha256": "376c6e46ae0bd90d854c22588182716337739a11459b159aafc0c733286ce19a",
+        "delta_line_count": 49,
+        "validation": "SOURCE_REVIEW_ONLY_NEW_TESTS_NOT_RUN"
+      },
+      "internal/agent/tools/mcp_tool.go": {
+        "functions_or_declarations": [
+          "MCPTool.Execute"
+        ],
+        "behavior": "Approval and modified argument validation remain before transport. Retry now additionally requires live context and IsToolCallRetrySafe, so attempted 404/session/auth/network/RPC failures are not automatically sent again. Unknown result is Successfalse execution_outcome unknown retryablefalse; deliberate later call requires new approval. Does not implement durable exactly-once or guarantee provider did not execute. Numeric argument/output/structured-content gaps in existing upstream decisions unchanged.",
+        "base_blob": "918a9765b576d1422ccc66d1d7eef8dcba4c7b22",
+        "source_base_blob": "57b3384b6498e66d5a6ddbe4410a8da67ab137ba",
+        "target_blob": "57b3384b6498e66d5a6ddbe4410a8da67ab137ba",
+        "delta_sha256": "104cc0065f254e8a34d61b01a3f52356bff58442be18b73d23f879b0d65b9e32",
+        "delta_line_count": 45,
+        "validation": "SOURCE_REVIEW_ONLY_NEW_TESTS_NOT_RUN"
+      },
+      "internal/agent/tools/mcp_oauth.go": {
+        "functions_or_declarations": [
+          "oauthAwareConnectError"
+        ],
+        "behavior": "OutcomeUnknown check precedes authorization-required advice; instruct verify completion and no automatic retry, without false assertion no work/billing. OAuth principal/tenant isolation and Personal authorization not widened.",
+        "base_blob": "1febb826e68803311a2a51204408e3eeb6849b85",
+        "source_base_blob": "da8d1b1dfbb320a33028c0297ec77e835f0e2795",
+        "target_blob": "da8d1b1dfbb320a33028c0297ec77e835f0e2795",
+        "delta_sha256": "be30705566581620fe05ffb6cc25ba83552d16e66cc54d1b21c31bd63be26994",
+        "delta_line_count": 16,
+        "validation": "SOURCE_REVIEW_ONLY_NEW_TESTS_NOT_RUN"
+      },
+      "internal/handler/mcp_service.go": {
+        "functions_or_declarations": [
+          "CreateMCPService"
+        ],
+        "behavior": "Initialize Enabledtrue before ShouldBindJSON; omitted preserves defaulttrue, explicitfalse overwrites and persistsfalse. Existing tenant assignment, service validation, credentials DTO redaction, stdio refusal and response flow unchanged.",
+        "base_blob": "4165e68f892b45375b4777d13001ddfc95e7a730",
+        "source_base_blob": "4165e68f892b45375b4777d13001ddfc95e7a730",
+        "target_blob": "f7aa0a422dd22a4d7617ec3323b6ee732040d76b",
+        "delta_sha256": "70d97acdf253c31cf9b71e5316cf7f9af26c2786cd851f1f47cf28e111cf751d",
+        "delta_line_count": 13,
+        "validation": "SOURCE_REVIEW_ONLY_NEW_TESTS_NOT_RUN"
+      },
+      "internal/types/mcp.go": {
+        "functions_or_declarations": [
+          "MCPService.Enabled"
+        ],
+        "behavior": "Remove GORM defaulttrue only, retain index. Explicit Go false is inserted even on existing SQL column defaulttrue. No SQL migration/backfill or existing row enablement change.",
+        "base_blob": "674e6cc992bcff9cec70951fef558692f416ae32",
+        "source_base_blob": "674e6cc992bcff9cec70951fef558692f416ae32",
+        "target_blob": "67fdb61f2306f2988eb4420ed480d46014711486",
+        "delta_sha256": "ad9ec235d84016c57f32ede65c76b7c266ce9562aeb6d2f2185af129ad718ac6",
+        "delta_line_count": 13,
+        "validation": "SOURCE_REVIEW_ONLY_NEW_TESTS_NOT_RUN"
+      },
+      "internal/application/repository/mcp_service_create_test.go": {
+        "functions_or_declarations": [
+          "TestCreateMCPServicePreservesEnabledState",
+          "TestCreateDisabledMCPServiceWithExistingPostgresDefault"
+        ],
+        "behavior": "New SQLite true/false roundtrip plus dedicated synthetic Postgres database/defaulttrue/tenant ListEnabled assertions. Test source read only, NOT_RUN. Test changes do not mutate production data in this review.",
+        "base_blob": null,
+        "source_base_blob": null,
+        "target_blob": "804877560bb56b2155e24150e7c1da9308efabf0",
+        "delta_sha256": "a44a5cd05e812eacfbd00dba25f46c6b5d7d43b58638cfa551c3872af0ce056e",
+        "delta_line_count": 86,
+        "validation": "SOURCE_REVIEW_ONLY_NEW_TESTS_NOT_RUN"
+      },
+      "internal/handler/mcp_service_create_test.go": {
+        "functions_or_declarations": [
+          "TestMCPServiceCreateEnabledDefaultAndExplicitValues"
+        ],
+        "behavior": "New handler stub cases omitted/false/true with tenant context. Test source only NOT_RUN; endpoint contract exactly matches original purpose.",
+        "base_blob": null,
+        "source_base_blob": null,
+        "target_blob": "0c36e0e115d22c8e88390045dc16c3647f272cf4",
+        "delta_sha256": "7d9da35f315516c6d4298051d72e5f9a86d0075644ce87fe6e7d7548d0912c67",
+        "delta_line_count": 63,
+        "validation": "SOURCE_REVIEW_ONLY_NEW_TESTS_NOT_RUN"
+      }
+    },
+    "affected_old_rows": {
+      "9110cb2da17000e9f8fcc90dadb59bce3e31392d": {
+        "original_record_sha256": "2149cb46faeb9a2799ab0c6358761a94c6a0b01283a3e2c552e66194905dac9b",
+        "recorded_local_sha": "82a778c619bb5dee4fd3063935934dc2929a0bef",
+        "paths": [
+          "internal/application/repository/retriever/postgres/repository.go"
+        ],
+        "module_path_receipts": [
+          "internal/application/repository/retriever/postgres/repository.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "DEFER",
+        "decision_after_proposal": "DEFER",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "79298a35838719cdc332e039ff2f31c5d722fa09": {
+        "original_record_sha256": "1ac23e11acdd4d9ce106374ba81cc44b94685918f1baa9aea40a4249945fbfc8",
+        "recorded_local_sha": "7c8dc65739155da3654f81fd0860251374dc7a45",
+        "paths": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "module_path_receipts": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "BETTER_LOCAL",
+        "decision_after_proposal": "BETTER_LOCAL",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "e915adb147d721fc265b22db24a56a535b5bcf6c": {
+        "original_record_sha256": "0e37c6cf1004a184211a480f66d03cbed889bd9ce28528e71caaca9b5a54dbc2",
+        "recorded_local_sha": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+        "paths": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "module_path_receipts": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "ALREADY_PRESENT",
+        "decision_after_proposal": "ALREADY_PRESENT",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "26723dca3ba555c2baaed83e6e8276664b8fa395": {
+        "original_record_sha256": "f3f27e5289bff07b72b657ec6277dd33063160bb7e02f45ca8ffe10f57096942",
+        "recorded_local_sha": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+        "paths": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "module_path_receipts": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "BETTER_LOCAL",
+        "decision_after_proposal": "BETTER_LOCAL",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "97d7f0ad7b2b9fbd8bd717d737b9e79be6ace4c9": {
+        "original_record_sha256": "84b71afe1b1e3a08e205f367b388e9bf16b1e2b1078ccaca0ed4aa86ab5013e5",
+        "recorded_local_sha": "a6ae1e145513c90669f47b237f3023e231f9ce6b",
+        "paths": [
+          "internal/application/service/retriever/composite.go"
+        ],
+        "module_path_receipts": [
+          "internal/application/service/retriever/composite.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "ADAPT",
+        "decision_after_proposal": "ADAPT",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "c3b9c71ca568789086bfda0dc5a2d223475cd339": {
+        "original_record_sha256": "7d8abc06708b10712fcce34ac6bc7906e8eb93fbd53fc7140b0c4a4498a599e8",
+        "recorded_local_sha": "7c8dc65739155da3654f81fd0860251374dc7a45",
+        "paths": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "module_path_receipts": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "ALREADY_PRESENT",
+        "decision_after_proposal": "ALREADY_PRESENT",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "417e3959364233f3c2747d620e9b0ae42694cf24": {
+        "original_record_sha256": "970cc8f85c7d2c08e99c0ec680af9b92ad97f2c8b51314c8fff717d2a9e5e5ec",
+        "recorded_local_sha": "7c8dc65739155da3654f81fd0860251374dc7a45",
+        "paths": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "module_path_receipts": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "ALREADY_PRESENT",
+        "decision_after_proposal": "ALREADY_PRESENT",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "f59bc1cc3a246865c205c2ba746b41f7664cbfac": {
+        "original_record_sha256": "1da1394bf31286fe4bf24d6a3398c2c77e6214009aa79957a7622ecf0bcb2a2d",
+        "recorded_local_sha": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+        "paths": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "module_path_receipts": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "ALREADY_PRESENT",
+        "decision_after_proposal": "ALREADY_PRESENT",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "e2a58ea3cbfa28f24b828ebc1a721a12fbcf41a1": {
+        "original_record_sha256": "4d248caa40bfd898391f8281c6558b4994744a4553b8767c5b6e8b5dbcd64955",
+        "recorded_local_sha": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+        "paths": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "module_path_receipts": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "ALREADY_PRESENT",
+        "decision_after_proposal": "ALREADY_PRESENT",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "67a19c685a86ab45459623c20f3ec7b7da2bfe54": {
+        "original_record_sha256": "f06f5e7ae0b355e65efc0b3cbcf4bc2b032bf7b7631d6f4d3ccf0768082ffaad",
+        "recorded_local_sha": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+        "paths": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "module_path_receipts": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "ALREADY_PRESENT",
+        "decision_after_proposal": "ALREADY_PRESENT",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "da3317039bdb3a3063d675b747245c8036d187cc": {
+        "original_record_sha256": "e0cc4ab32fd974b10c34af56a75ab37169d0ac6310f9403fbda2bcc6574938e9",
+        "recorded_local_sha": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+        "paths": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "module_path_receipts": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "ALREADY_PRESENT",
+        "decision_after_proposal": "ALREADY_PRESENT",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "657a3ffc88c774ce8b4da0e7842826f5f04e08da": {
+        "original_record_sha256": "1f5a173a571049fd111019badc62974213161e4b995c942ed7a0ca1d4198f302",
+        "recorded_local_sha": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+        "paths": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "module_path_receipts": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "ALREADY_PRESENT",
+        "decision_after_proposal": "ALREADY_PRESENT",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "b595e874eabacf0685bbcbfa86fb7f3e5e1d9d29": {
+        "original_record_sha256": "71a190487470510b2ee803734af1b3faba27ccac752219163b4146cf2e664c0c",
+        "recorded_local_sha": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+        "paths": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "module_path_receipts": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "ALREADY_PRESENT",
+        "decision_after_proposal": "ALREADY_PRESENT",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "2bc713be516a4d89348fa4a56d7c286fd72b5f06": {
+        "original_record_sha256": "b6305c8e8ba8a170e64997fac30cc827706c092ed887c2384f6574ee67dc7bff",
+        "recorded_local_sha": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+        "paths": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "module_path_receipts": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "ALREADY_PRESENT",
+        "decision_after_proposal": "ALREADY_PRESENT",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "f420ecfa995bf5da88183c9429a4d02c7d9f36de": {
+        "original_record_sha256": "fca63f92777c2603b9ba283f231a5acd18bc37d0802435a155ed4b9d5bc0e6aa",
+        "recorded_local_sha": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+        "paths": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "module_path_receipts": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "BETTER_LOCAL",
+        "decision_after_proposal": "BETTER_LOCAL",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "868198a9d667502ddf110e0361d2dd4ec855391d": {
+        "original_record_sha256": "e73f8d1763fae8ff86ed1b13d34da38fc06baaaaa9159393a637cc7c75ad9deb",
+        "recorded_local_sha": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+        "paths": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "module_path_receipts": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "BETTER_LOCAL",
+        "decision_after_proposal": "BETTER_LOCAL",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "42835ae56c774611e432668b54a60e5aadcb3f70": {
+        "original_record_sha256": "dd7e251614e901101c9b76747d62fde8dadaf468c3cd7bc22ba658d396364ae0",
+        "recorded_local_sha": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+        "paths": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "module_path_receipts": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "ALREADY_PRESENT",
+        "decision_after_proposal": "ALREADY_PRESENT",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "8a52858d877189fec1ccbd6770d3649b835ad206": {
+        "original_record_sha256": "0cb6967ed520138b915cd004514b862396fa5e228ee3a44aa2609040c0d5396d",
+        "recorded_local_sha": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+        "paths": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "module_path_receipts": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "PARTIAL",
+        "decision_after_proposal": "PARTIAL",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "5f5093b9f74e2c8621c11e1c53886758784d68b2": {
+        "original_record_sha256": "8dd3065415608b4ef7db6a4c26543bd4a5ebde447070fb7c605dca64bd2c672d",
+        "recorded_local_sha": "c0c062ab56f92132a5db9380d3e31e5c07b2174b",
+        "paths": [
+          "internal/application/service/retriever/composite.go"
+        ],
+        "module_path_receipts": [
+          "internal/application/service/retriever/composite.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "ADAPT",
+        "decision_after_proposal": "ADAPT",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "f5cfa0ff5fa87c45f59d4176f4ac8bb922bd5dd8": {
+        "original_record_sha256": "c1ca3ec9c477e7520934bd8e2dcb2d18fc8702d12e91fd1de7510ac5220a6b49",
+        "recorded_local_sha": "7c8dc65739155da3654f81fd0860251374dc7a45",
+        "paths": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "module_path_receipts": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "ADAPT",
+        "decision_after_proposal": "ADAPT",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "6e91b671ee7bea694ca5a21059443c1ba9ffe0cb": {
+        "original_record_sha256": "d39f34015f29e35ecd21aeb3a64e20245cc0790e89233771c6d4ede25ead005f",
+        "recorded_local_sha": "7c8dc65739155da3654f81fd0860251374dc7a45",
+        "paths": [
+          "internal/application/repository/retriever/postgres/repository.go"
+        ],
+        "module_path_receipts": [
+          "internal/application/repository/retriever/postgres/repository.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "ADAPT",
+        "decision_after_proposal": "ADAPT",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "e2a57344708f28b5860de7c48b41d423338cd887": {
+        "original_record_sha256": "ba2b66087cb1369b61152a2a8c1eb462b63692c93780f6a21df03db6f97f70da",
+        "recorded_local_sha": "c0c062ab56f92132a5db9380d3e31e5c07b2174b",
+        "paths": [
+          "internal/application/repository/retriever/postgres/repository.go"
+        ],
+        "module_path_receipts": [
+          "internal/application/repository/retriever/postgres/repository.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "ADAPT",
+        "decision_after_proposal": "ADAPT",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "fb2c66ec2d4a26ad1257e57255914623897ebca8": {
+        "original_record_sha256": "cecddb36dc6b29fa5f87462743dae85115db629ed329a1fdaa101e9a2c61c0d4",
+        "recorded_local_sha": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+        "paths": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "module_path_receipts": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "PARTIAL",
+        "decision_after_proposal": "PARTIAL",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "e50ea9fe30c578029998f2b657db45bcc720ddc5": {
+        "original_record_sha256": "c6dd156aac6bb8f5aa1ae67263cc6ff5319b9b5729f0f16ea7dd6db8b2c35bf7",
+        "recorded_local_sha": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+        "paths": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "module_path_receipts": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "BETTER_LOCAL",
+        "decision_after_proposal": "BETTER_LOCAL",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "d27ecade656a1f2335baa2520d2622a297036ea5": {
+        "original_record_sha256": "6f5f3d900b221c055064f626fe0ff2adde6d4b7600831dcbac0469158c52d424",
+        "recorded_local_sha": "7c8dc65739155da3654f81fd0860251374dc7a45",
+        "paths": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "module_path_receipts": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "PARTIAL",
+        "decision_after_proposal": "PARTIAL",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "f060553906b930b18d6a4fe4fc5ee6adfd0aa276": {
+        "original_record_sha256": "0f784869ee757987aadfad1c7fc9cc37a0a51f2ec8cb7a59927a8c3440bee653",
+        "recorded_local_sha": "7c8dc65739155da3654f81fd0860251374dc7a45",
+        "paths": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "module_path_receipts": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "ALREADY_PRESENT",
+        "decision_after_proposal": "ALREADY_PRESENT",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "2050a2585315bd516787b6a197d740862f0569f5": {
+        "original_record_sha256": "2679cd51ab457877deba1d386a1f2578a00f7ae8d2459cfee32dd09dee18b275",
+        "recorded_local_sha": "25846741eb0563a95189c04b1195857151dbae70",
+        "paths": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "module_path_receipts": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "ALREADY_PRESENT",
+        "decision_after_proposal": "ALREADY_PRESENT",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "26a37cb2d0f69dd485ed8a01fd7f857a93e80536": {
+        "original_record_sha256": "e7e051c660a497b9077b2efa65700540c51bb3cdc624e3484906b21ed3b4fe22",
+        "recorded_local_sha": "7c8dc65739155da3654f81fd0860251374dc7a45",
+        "paths": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "module_path_receipts": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "PARTIAL",
+        "decision_after_proposal": "PARTIAL",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "171060f76f079d422a9ede55d9b4f941656d596e": {
+        "original_record_sha256": "013153ff48aa2fe5d4beda62b00e56abef608334aac32eb821101e7945d95f90",
+        "recorded_local_sha": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+        "paths": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "module_path_receipts": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "ADAPT",
+        "decision_after_proposal": "ADAPT",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "60ef4d77c4b09144691005f6e637271072188c3e": {
+        "original_record_sha256": "5a1a358d12ea0b78983e9c35f09b228b66229ca3053e830a7e2966e09d7340d9",
+        "recorded_local_sha": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+        "paths": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "module_path_receipts": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "PARTIAL",
+        "decision_after_proposal": "PARTIAL",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "7029f7102ae3cbd779354890bf14a08436071ea8": {
+        "original_record_sha256": "643722c7ae7836ad0c38eae6b23e100968ee932bb1399e712341588dcb6064fc",
+        "recorded_local_sha": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+        "paths": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "module_path_receipts": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "PARTIAL",
+        "decision_after_proposal": "PARTIAL",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "538437e42932763674ff8b9e620cc0ae86a526b8": {
+        "original_record_sha256": "e0c0f8c40999ca72607ed554626053daea548cf5d7e3dd013ced2d5145e684ec",
+        "recorded_local_sha": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+        "paths": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "module_path_receipts": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "ADAPT",
+        "decision_after_proposal": "ADAPT",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "cbfd66fd922df3632448e0bfd5925a6c10196fc8": {
+        "original_record_sha256": "4ccfc17ba59b2c80fc59c769c618106d430601f0295a4da39e798c875089c812",
+        "recorded_local_sha": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+        "paths": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "module_path_receipts": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "ADAPT",
+        "decision_after_proposal": "ADAPT",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "60eafa74786f8a8eb22e1d88168937e9514ac4c8": {
+        "original_record_sha256": "20f3eb77dcb851612a6a43e2bcffcff9173c40e64794ffd63c05b28c87511b05",
+        "recorded_local_sha": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+        "paths": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "module_path_receipts": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "ADAPT",
+        "decision_after_proposal": "ADAPT",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "84b9e275f7086bb8f6eafd3a550bf6692002825b": {
+        "original_record_sha256": "15ca01c1047a44188f9cd9bf2ccf639eb93caca7d44da0f5e66ab284116d462a",
+        "recorded_local_sha": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+        "paths": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "module_path_receipts": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "MERGE",
+        "decision_after_proposal": "MERGE",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "304b319ae9997c8c3abd1fcf4046eb993df69594": {
+        "original_record_sha256": "70565d5e99d54cbf4996d294ba4e431a206a8860439e37e088594127ff7158c7",
+        "recorded_local_sha": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+        "paths": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "module_path_receipts": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "DEFER",
+        "decision_after_proposal": "DEFER",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "640fcb618af7df80c1948026f102c0f5fc953ceb": {
+        "original_record_sha256": "05e4a54762595ee5047cf56eb2d4da37e22711086ece57f71d9d15d357af21a4",
+        "recorded_local_sha": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+        "paths": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "module_path_receipts": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "DEFER",
+        "decision_after_proposal": "DEFER",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "bc1ade36b933ff7689f1659d670cfd5683c174c5": {
+        "original_record_sha256": "a526466db6bd58a8e2043a3bb30bafcc856fed945c634e51fdc76d337e57ca02",
+        "recorded_local_sha": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+        "paths": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "module_path_receipts": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "PARTIAL",
+        "decision_after_proposal": "PARTIAL",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "db7046b85effa8104fed2f51a38cd65226c97b6d": {
+        "original_record_sha256": "1a54866a9fcf9ba86175122e3a5c8d51ff8db35510f2f91f64942aeb65d620a6",
+        "recorded_local_sha": "7c8dc65739155da3654f81fd0860251374dc7a45",
+        "paths": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "module_path_receipts": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "ADAPT",
+        "decision_after_proposal": "ADAPT",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "968ca9fb1b7dab6f96dcbf3ee7e4c330abca253f": {
+        "original_record_sha256": "0b08b8d914659d09796fec43591b93a638127b2815729bb58a90efbf2f982450",
+        "recorded_local_sha": "7c8dc65739155da3654f81fd0860251374dc7a45",
+        "paths": [
+          "internal/handler/mcp_service.go"
+        ],
+        "module_path_receipts": [
+          "internal/handler/mcp_service.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "DEFER",
+        "decision_after_proposal": "DEFER",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "234aa948db29c10f5ed4b7939285c7b3711c5d4c": {
+        "original_record_sha256": "b81a79cb041c8d96c4cd9fe9f97e5c2ef7bb041b674a1d63cc58775afb7fce77",
+        "recorded_local_sha": "7c8dc65739155da3654f81fd0860251374dc7a45",
+        "paths": [
+          "internal/handler/mcp_service.go",
+          "internal/types/mcp.go"
+        ],
+        "module_path_receipts": [
+          "internal/handler/mcp_service.go",
+          "internal/types/mcp.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "ADAPT",
+        "decision_after_proposal": "ADAPT",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "a1450d382e39a06977cc395aaf822eebab87c69e": {
+        "original_record_sha256": "7eb1f605a9badeaef23fbd7e61f21be7613014555b5e65f6db04c486f08485dc",
+        "recorded_local_sha": "84e282ba321c59a401c12d51bdd4c0d443e06d1b",
+        "paths": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "module_path_receipts": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "ADAPT",
+        "decision_after_proposal": "ADAPT",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "7c6be8bdf21e2e5ce85d828fe5bf765d64d75f25": {
+        "original_record_sha256": "5c9ace90c5f6e71d96619ac58217be803c8f73619580bd2262c35cc63241efd7",
+        "recorded_local_sha": "7c8dc65739155da3654f81fd0860251374dc7a45",
+        "paths": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "module_path_receipts": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "ADAPT",
+        "decision_after_proposal": "ADAPT",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "fb2afd44a986634b1fabc29fd04eee2d2ff604a5": {
+        "original_record_sha256": "b09428ceb9496f4cb02ddfb126f4cd0422262821b3cdbf7519ec053754209f5c",
+        "recorded_local_sha": "c0125113d2750495a7bbb38619970d8f35d47feb",
+        "paths": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "module_path_receipts": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "ADAPT",
+        "decision_after_proposal": "ADAPT",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "ba253bcbacd28d2d465b7a6955a1cfd9f75fe0f8": {
+        "original_record_sha256": "85ed632ed21da647f7137901ad8213d6a74c3b8caee3c5a24a1c8e0fe60bb8b1",
+        "recorded_local_sha": "7c8dc65739155da3654f81fd0860251374dc7a45",
+        "paths": [
+          "internal/agent/tools/mcp_tool.go",
+          "internal/handler/mcp_service.go",
+          "internal/mcp/client.go",
+          "internal/types/mcp.go"
+        ],
+        "module_path_receipts": [
+          "internal/agent/tools/mcp_tool.go",
+          "internal/handler/mcp_service.go",
+          "internal/mcp/client.go",
+          "internal/types/mcp.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "ADAPT",
+        "decision_after_proposal": "ADAPT",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "4cb435e10ec4d81247edd3b8eb27091eb293516a": {
+        "original_record_sha256": "7d4d44ddbfd06042435585193d232dd946c8eeb2259a716168964de80bd392a7",
+        "recorded_local_sha": "5860093ef5bbcd4b2730ec8f492875d1381063a9",
+        "paths": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "module_path_receipts": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "MERGE",
+        "decision_after_proposal": "MERGE",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "95691daab2e292a8c45e0ae200737b1c9e5de222": {
+        "original_record_sha256": "5b73741362d30e57e2e7b9be3287275dd7b2390e09b6cbcf5d722d7cd5228ed2",
+        "recorded_local_sha": "9f39e932915e3a325fe9083ae6bf7a18900c542f",
+        "paths": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "module_path_receipts": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "ADAPT",
+        "decision_after_proposal": "ADAPT",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "c3d1cac42f3c173824fe0f16c7d9c671b3543ad8": {
+        "original_record_sha256": "d0f070f7739ecac1c17e82cf30d3057930224ee54a5f1f9a907563816a570756",
+        "recorded_local_sha": "7c8dc65739155da3654f81fd0860251374dc7a45",
+        "paths": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "module_path_receipts": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "ADAPT",
+        "decision_after_proposal": "ADAPT",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "11aa00f85f22ee54a6c37963010ac3f4d20d694b": {
+        "original_record_sha256": "12bb6dd0073c108f8e7105db97e75d0376e5732a42f22222d78dc20379c63e0c",
+        "recorded_local_sha": "62f5c8b55a6ec590f15b2c3457e56936044a5d70",
+        "paths": [
+          "internal/agent/tools/mcp_tool.go"
+        ],
+        "module_path_receipts": [
+          "internal/agent/tools/mcp_tool.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "ADAPT",
+        "decision_after_proposal": "ADAPT",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "005627b180c6c7509660b0a14401e463f48d53f8": {
+        "original_record_sha256": "21dc4db70b818ef9fc76b0a664068c86615e22a347bcbd49d3056f28e16793d3",
+        "recorded_local_sha": "62f5c8b55a6ec590f15b2c3457e56936044a5d70",
+        "paths": [
+          "internal/agent/tools/mcp_tool.go"
+        ],
+        "module_path_receipts": [
+          "internal/agent/tools/mcp_tool.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "ADAPT",
+        "decision_after_proposal": "ADAPT",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "f1e1e44f07565788d7606eaa8b9dfff7837ac6be": {
+        "original_record_sha256": "2acd3fc633c4de63ba8db914b3e93e05d94277b2ddca05578faadb1653068e1f",
+        "recorded_local_sha": "62f5c8b55a6ec590f15b2c3457e56936044a5d70",
+        "paths": [
+          "internal/agent/tools/mcp_tool.go"
+        ],
+        "module_path_receipts": [
+          "internal/agent/tools/mcp_tool.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "ADAPT",
+        "decision_after_proposal": "ADAPT",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "9c1b27402c04a2a5bc16b1562e6d9d89c3fd8d7f": {
+        "original_record_sha256": "5774f1c4471f36be6280e41dcb4aff95e66d1108acf9bb3e0f0ba0cf3890d123",
+        "recorded_local_sha": "62f5c8b55a6ec590f15b2c3457e56936044a5d70",
+        "paths": [
+          "internal/agent/tools/mcp_tool.go"
+        ],
+        "module_path_receipts": [
+          "internal/agent/tools/mcp_tool.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "ADAPT",
+        "decision_after_proposal": "ADAPT",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "1ac338025540dbfa52028243e1562263935f0b75": {
+        "original_record_sha256": "6980cc9119d510bd754acebc2d4be69fc72b0107008e378a665fe480f7c10647",
+        "recorded_local_sha": "62f5c8b55a6ec590f15b2c3457e56936044a5d70",
+        "paths": [
+          "internal/agent/tools/mcp_tool.go"
+        ],
+        "module_path_receipts": [
+          "internal/agent/tools/mcp_tool.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "ADAPT",
+        "decision_after_proposal": "ADAPT",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "e907f399e4d77271297ebff721d6a4778bd79b8a": {
+        "original_record_sha256": "ad3ed1e00270d89d68159345b0f715028aefc47f9e63089b6b90f41d7bfd487e",
+        "recorded_local_sha": "62f5c8b55a6ec590f15b2c3457e56936044a5d70",
+        "paths": [
+          "internal/agent/tools/mcp_tool.go"
+        ],
+        "module_path_receipts": [
+          "internal/agent/tools/mcp_tool.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "ADAPT",
+        "decision_after_proposal": "ADAPT",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "db3fb7d3488816c995d37c00a8dd52cb0b0c87b7": {
+        "original_record_sha256": "ab068f0a48f0dcf423af35f1624e4c51cacfc76a45bc09b985fb94635e3c938e",
+        "recorded_local_sha": "62f5c8b55a6ec590f15b2c3457e56936044a5d70",
+        "paths": [
+          "internal/agent/tools/mcp_tool.go"
+        ],
+        "module_path_receipts": [
+          "internal/agent/tools/mcp_tool.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "ADAPT",
+        "decision_after_proposal": "ADAPT",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "172d0a85ab17e74abe8f987927ad1b9fd3eeb29a": {
+        "original_record_sha256": "4d36d977824c9cefa7b3558b1153e6c42a9dde6764a1e0dc9e65355e8c647a17",
+        "recorded_local_sha": "62f5c8b55a6ec590f15b2c3457e56936044a5d70",
+        "paths": [
+          "internal/agent/tools/mcp_tool.go",
+          "internal/mcp/client.go"
+        ],
+        "module_path_receipts": [
+          "internal/agent/tools/mcp_tool.go",
+          "internal/mcp/client.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "ADAPT",
+        "decision_after_proposal": "ADAPT",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "1a21af1b827072589eddcc9def0b91433399480c": {
+        "original_record_sha256": "7e7a104f0c92416e1c9e7b9dc19578dcb8a56e42ff6393212712076a4c5c088a",
+        "recorded_local_sha": "62f5c8b55a6ec590f15b2c3457e56936044a5d70",
+        "paths": [
+          "internal/agent/tools/mcp_tool.go",
+          "internal/mcp/client.go"
+        ],
+        "module_path_receipts": [
+          "internal/agent/tools/mcp_tool.go",
+          "internal/mcp/client.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "ADAPT",
+        "decision_after_proposal": "ADAPT",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "5c65b7314d0b5caea86aa6b8505ac00e48d537be": {
+        "original_record_sha256": "12a9be3bfac73af5d9b91f133ca9aa9d7de0093472ccdbb5b2713b075027c2d4",
+        "recorded_local_sha": "62f5c8b55a6ec590f15b2c3457e56936044a5d70",
+        "paths": [
+          "internal/agent/tools/mcp_tool.go"
+        ],
+        "module_path_receipts": [
+          "internal/agent/tools/mcp_tool.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "ADAPT",
+        "decision_after_proposal": "ADAPT",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "99db0a03cea3f0564731216f4341e8830aa28d99": {
+        "original_record_sha256": "a56d9296efc6514346642630c8aae4dfa33778d4cda7858693f8cbf1b683965c",
+        "recorded_local_sha": "62f5c8b55a6ec590f15b2c3457e56936044a5d70",
+        "paths": [
+          "internal/application/repository/retriever/postgres/repository.go"
+        ],
+        "module_path_receipts": [
+          "internal/application/repository/retriever/postgres/repository.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "ADAPT",
+        "decision_after_proposal": "ADAPT",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "be581c41e0f17db25fd50493c345a5c43a8db138": {
+        "original_record_sha256": "a5d937a11003e137872776720b6dec00b27b326a0fa9dfb7fe696989e7756fd7",
+        "recorded_local_sha": "62f5c8b55a6ec590f15b2c3457e56936044a5d70",
+        "paths": [
+          "internal/agent/tools/mcp_oauth.go",
+          "internal/mcp/client.go"
+        ],
+        "module_path_receipts": [
+          "internal/agent/tools/mcp_oauth.go",
+          "internal/mcp/client.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "ADAPT",
+        "decision_after_proposal": "ADAPT",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "a15dfdd941497b32198f8abaec71510b304ee070": {
+        "original_record_sha256": "8f1ba2ef7dd10ffa13e99fc94065a2d85062cfaad4e8ce1c25ec01e5d52bb4d4",
+        "recorded_local_sha": "8a573ed62ae42c61497970bbb569c3a3a2f38492",
+        "paths": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "module_path_receipts": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "ADAPT",
+        "decision_after_proposal": "ADAPT",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "4f6e6af1836017e0641eb9eac2ee5763f3dbdb58": {
+        "original_record_sha256": "ceedeedf8cbb0311c066182c20ac1ebde3e0f291496af13698b1b271069dabde",
+        "recorded_local_sha": "8a573ed62ae42c61497970bbb569c3a3a2f38492",
+        "paths": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "module_path_receipts": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "ADAPT",
+        "decision_after_proposal": "ADAPT",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "ae6e35678302eb25b179d2c1e843da028f789a2f": {
+        "original_record_sha256": "e13c01e9848995362923a0ce46d380b55e6cd2b94680188040ca33add2a38828",
+        "recorded_local_sha": "7c8dc65739155da3654f81fd0860251374dc7a45",
+        "paths": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "module_path_receipts": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "ADAPT",
+        "decision_after_proposal": "ADAPT",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "24e409bea1c870e572500f5950705ad9450898b5": {
+        "original_record_sha256": "2c5ede001da20f84f9cfece95267f7a268b69bbc857437265e8749531df24b58",
+        "recorded_local_sha": "8a573ed62ae42c61497970bbb569c3a3a2f38492",
+        "paths": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "module_path_receipts": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "MERGE",
+        "decision_after_proposal": "MERGE",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "461231be98bc38a17e8a58905040848d5ef8f1e0": {
+        "original_record_sha256": "7a8a1e110fc012ae79d98a580b688bb915dc87cbb6bc40fcb00a17329b2642eb",
+        "recorded_local_sha": "8a573ed62ae42c61497970bbb569c3a3a2f38492",
+        "paths": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "module_path_receipts": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "MERGE",
+        "decision_after_proposal": "MERGE",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "9b1151410a3452d159911080720a8b45a558d7a9": {
+        "original_record_sha256": "78b70790e2b28e222ddfd83c020a5822b42b6b98b38363d5577a45ba5a065ae3",
+        "recorded_local_sha": "8a573ed62ae42c61497970bbb569c3a3a2f38492",
+        "paths": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "module_path_receipts": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "ADAPT",
+        "decision_after_proposal": "ADAPT",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "0831c185f24fac99eb77353fd91c399302d7b030": {
+        "original_record_sha256": "79fe520039658685a27eb8fd59f291f135595f6ce6a13c22af6b828ef6f3c9f4",
+        "recorded_local_sha": "8a573ed62ae42c61497970bbb569c3a3a2f38492",
+        "paths": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "module_path_receipts": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "ADAPT",
+        "decision_after_proposal": "ADAPT",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "6087a8e1f69e93108551de0c96572639ebff03eb": {
+        "original_record_sha256": "7ec32b351116fb29456e49ff2e34170bd016ec7a2bbd2fdfbdcd869bb2ea4504",
+        "recorded_local_sha": "8a573ed62ae42c61497970bbb569c3a3a2f38492",
+        "paths": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "module_path_receipts": [
+          "internal/application/service/knowledge_process.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "MERGE",
+        "decision_after_proposal": "MERGE",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "0c5d28abb7917b49d36f79bafb78fb59796a068b": {
+        "original_record_sha256": "f3d78aa93eacbcf99fc5e994f21397d8e6a76093287b1a3185280aa9f305e597",
+        "recorded_local_sha": "7c8dc65739155da3654f81fd0860251374dc7a45",
+        "paths": [
+          "internal/application/repository/retriever/postgres/repository.go",
+          "internal/application/repository/retriever/postgres/structs.go",
+          "internal/application/service/knowledge_process.go"
+        ],
+        "module_path_receipts": [
+          "internal/application/repository/retriever/postgres/repository.go",
+          "internal/application/repository/retriever/postgres/structs.go",
+          "internal/application/service/knowledge_process.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "DEFER",
+        "decision_after_proposal": "DEFER",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "28734725a3567d5d12a0b190b0e5bccbb91b252c": {
+        "original_record_sha256": "3896f97082ff21009ec8139a4088eebe3c44fa76a5eadbbf453f3711605f8645",
+        "recorded_local_sha": "0ae991651276bb0cc14ee706e7c6cee84646d41d",
+        "paths": [
+          "internal/mcp/client.go"
+        ],
+        "module_path_receipts": [
+          "internal/mcp/client.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "BETTER_LOCAL",
+        "decision_after_proposal": "BETTER_LOCAL",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "4243018ff1f55ccd92baebf4da0a1057317cc644": {
+        "original_record_sha256": "74e47e1074e0202bef0ac2b9384f00e6ac3e430c8d9aceab88759ce6bff34e72",
+        "recorded_local_sha": "0ae991651276bb0cc14ee706e7c6cee84646d41d",
+        "paths": [
+          "internal/mcp/client.go"
+        ],
+        "module_path_receipts": [
+          "internal/mcp/client.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "ADAPT",
+        "decision_after_proposal": "ADAPT",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      },
+      "89e3273daf3c11f1a4498183b75c8257efd8db6c": {
+        "original_record_sha256": "e90ec10d2fdb4432abcde6f17721b9c3a5ae1d6d962c5cdcb05d931699992914",
+        "recorded_local_sha": "0ae991651276bb0cc14ee706e7c6cee84646d41d",
+        "paths": [
+          "internal/application/repository/mcp_service_create_test.go",
+          "internal/handler/mcp_service.go",
+          "internal/handler/mcp_service_create_test.go",
+          "internal/types/mcp.go"
+        ],
+        "module_path_receipts": [
+          "internal/application/repository/mcp_service_create_test.go",
+          "internal/handler/mcp_service.go",
+          "internal/handler/mcp_service_create_test.go",
+          "internal/types/mcp.go"
+        ],
+        "all_old_blobs_equal_inventory_base": true,
+        "decision_before": "MERGE",
+        "decision_after_proposal": "ALREADY_PRESENT",
+        "new_original_review_count": 0,
+        "binding_update_policy": "Root may append exact delta receipt and rebind only reviewed paths. Retain original evidence/decision provenance; do not replace historical statements with unqualified current behavior. Single Index contract regression stays explicit."
+      }
+    },
+    "affected_old_rows_count": 72,
+    "unchanged_old_rows_count": 664,
+    "additional_caller_test_config_migration_blobs": {
+      "internal/mcp/errors.go": {
+        "target": "96171aa2d1d6f31c82ae5ba69805f339927a4e13",
+        "inventory_base": "5ff32944f1a0498777b00bcd676599acab7f438f"
+      },
+      "internal/mcp/client_call_error_test.go": {
+        "target": "b653e0c3040aee09e02adbab588eb18c0b530fff",
+        "inventory_base": null
+      },
+      "internal/mcp/tool_outcome_test.go": {
+        "target": "b68a873229a6ae896ceefeea99f9ea5465124d64",
+        "inventory_base": null
+      },
+      "internal/agent/tools/mcp_call_retry_test.go": {
+        "target": "6b0c6ec55ea1c5de0e355de5460ee007e8af4322",
+        "inventory_base": null
+      },
+      "internal/application/service/evaluation_index_scope.go": {
+        "target": "c1c30cd551027d6a03ab3114393741f8e12e4bf0",
+        "inventory_base": null
+      },
+      "internal/application/service/evaluation_index_scope_test.go": {
+        "target": "c50ad2d1173a98a595802e4878e8ba624af049ce",
+        "inventory_base": null
+      },
+      "internal/application/service/retriever/composite_scope_test.go": {
+        "target": "8967a38d796fc47dfcfc085f732c1e6e40b9d4bb",
+        "inventory_base": null
+      },
+      "internal/application/repository/retriever/postgres/keyword_without_vector_test.go": {
+        "target": "e516fe045c356063e90272fc34c51a35a4665322",
+        "inventory_base": null
+      },
+      "internal/application/service/retriever/keywords_vector_hybrid_indexer.go": {
+        "target": "3b9f954bdca27c884a9fee89dd0ed1d8f4c4d9c4",
+        "inventory_base": "3b9f954bdca27c884a9fee89dd0ed1d8f4c4d9c4"
+      },
+      "internal/application/service/retriever/keywords_vector_hybrid_indexer_test.go": {
+        "target": "3d3749098624e0974dd70d15cb9ab857d3e9b884",
+        "inventory_base": "3d3749098624e0974dd70d15cb9ab857d3e9b884"
+      },
+      "internal/application/service/retriever/factory.go": {
+        "target": "c143ac198720eedb01f97ca3a935af26a1b39c37",
+        "inventory_base": "c143ac198720eedb01f97ca3a935af26a1b39c37"
+      },
+      "internal/types/interfaces/retriever.go": {
+        "target": "f19d4d161656027b29953a882f77e073d0e4e2ff",
+        "inventory_base": "f19d4d161656027b29953a882f77e073d0e4e2ff"
+      },
+      "internal/application/service/mcp_service.go": {
+        "target": "80c94da9f9a6065f82c854b2e017363e08fe6440",
+        "inventory_base": "80c94da9f9a6065f82c854b2e017363e08fe6440"
+      },
+      "internal/application/repository/mcp_service.go": {
+        "target": "05ae2ccea60c40014cfccb257914521791d6714b",
+        "inventory_base": "05ae2ccea60c40014cfccb257914521791d6714b"
+      },
+      "migrations/versioned/000002_embeddings.up.sql": {
+        "target": "d2ee17f74e9f3418294617ae959224c20f49ea43",
+        "inventory_base": "d2ee17f74e9f3418294617ae959224c20f49ea43"
+      },
+      ".github/workflows/upstream-v091-evaluation-index-scope.yml": {
+        "target": "2df90cc41793688ce6acbe78aa819a723deaff40",
+        "inventory_base": null
+      },
+      ".github/workflows/upstream-v091-mcp-call-outcome.yml": {
+        "target": "50dd19e3d0a55c19a142a3b3e9107fe0845ea54e",
+        "inventory_base": null
+      },
+      ".github/workflows/upstream-v091-mcp-create-state.yml": {
+        "target": "ff5e8e990db9e021509504c3d08d1ac4e47ad5b0",
+        "inventory_base": null
+      }
+    },
+    "module_findings": {
+      "483": {
+        "source_commits": [
+          "2fee0be3e",
+          "bc83c9fc9"
+        ],
+        "scope": "evaluation binding only: bm25 keywords, vector vectors, hybrid/rerank/rag existing routing, unsupported modes refuse before deletion. Store ownership verified before scoped view. No global default-index rewrite. Full corpus records retained by SourceID, not text dedup.",
+        "test_source": "TestEvaluationIndexScopePhysicalEmbeddingContract runs actual KV BatchIndex fixture, env/bound BM25 zero embedder calls; vector/hybrid/ordinary one, two identical-text distinct sources retained, missing keyword capability refuses before chunk deletion. TestCompositeScopeKeepsOriginalRoutingAndRejectsMissingCapability checks original capabilities immutable and Vector excludesKeyword. PG test checks NULL/dimension0, real vectors, malformed supplied vectors zero SQL callbacks. These are assertions read, not locally executed.",
+        "migration_config": "No migration/config setting changed in 7c..fe production delta. Formal000002 embedding halfvec is nullable. New CI isolates weknora_evaluation_dataset_test and public vector extension; baseline/candidate expectations are workflow source, not independently revalidated run results.",
+        "preservation": "Existing ordinary physical window/Personal exact ledger/source consumer paths unchanged in diff; no guarantee added about provider exactly once. BM25 may resolve embedding model metadata/client because NeedsEmbeddingModel includes keyword; routing avoids physical Embed/BatchEmbed calls.",
+        "open_risk": "Single keyword-only Index contract bug below; do not claim every indexing entry is covered."
+      },
+      "484": {
+        "source_commit": "624c0ece476fb68f729806bac303af45ffab5b68",
+        "scope": "Only locally proven non-dispatch allows reconnect/retry. Unknown dominates NotConnected/NotSent; remote strings and SDK session404 are not proof. OAuth preflight temporary failure no dispatch is not unknown; after-dispatch refresh failure remains unknown. Existing approval, catalog tenant/principal/source read restrictions preserved.",
+        "test_source": "TestMCPCallRetryDoesNotRepeatAmbiguousExecution: write then502/404/lost socket/RPC/cancel, session404/repeated404/auth rejection each requests1, approvals1; ordinary success/toolerror controls and deliberate new-approval second call. TestToolCallRetrySafetyRequiresLocalNoDispatchProof rejects typed session/error text/unknown joins, accepts local NotConnected/NotSent. TestCallToolCanceledBeforeDispatchDoesNotTouchTransport and TestCallToolOAuthRefreshFailureDoesNotClaimUnknownExecution cover preflight vs attempted. NOT_RUN.",
+        "limitations": "In-process per-invocation fence; no durable crash deduplication or idempotency protocol. SDK/proxy behavior outside inspected wrapper not runtime certified."
+      },
+      "485": {
+        "merge": "fe24226125f0ed7d6465ca1596f18a5c45b96918",
+        "source_commit": "acd32d68027f886ed9c1a54f60007c2c53010c94",
+        "original_commit": "89e3273daf3c11f1a4498183b75c8257efd8db6c",
+        "original_whole_path_blobs": {
+          "internal/application/repository/mcp_service_create_test.go": {
+            "original_blob": "fc23ce88838eeaac725d17f391c3f813b2df6f4e",
+            "original_parent_blob": null,
+            "upstream_final_blob": "fc23ce88838eeaac725d17f391c3f813b2df6f4e",
+            "local_target_blob": "804877560bb56b2155e24150e7c1da9308efabf0"
+          },
+          "internal/handler/mcp_service.go": {
+            "original_blob": "f7aa0a422dd22a4d7617ec3323b6ee732040d76b",
+            "original_parent_blob": "4165e68f892b45375b4777d13001ddfc95e7a730",
+            "upstream_final_blob": "8199d440425350ec4a1ad418d2d46a4650dc2511",
+            "local_target_blob": "f7aa0a422dd22a4d7617ec3323b6ee732040d76b"
+          },
+          "internal/handler/mcp_service_create_test.go": {
+            "original_blob": "0c36e0e115d22c8e88390045dc16c3647f272cf4",
+            "original_parent_blob": null,
+            "upstream_final_blob": "0c36e0e115d22c8e88390045dc16c3647f272cf4",
+            "local_target_blob": "0c36e0e115d22c8e88390045dc16c3647f272cf4"
+          },
+          "internal/types/mcp.go": {
+            "original_blob": "67fdb61f2306f2988eb4420ed480d46014711486",
+            "original_parent_blob": "674e6cc992bcff9cec70951fef558692f416ae32",
+            "upstream_final_blob": "3b380fb68c596c83f30ec0f1a507655f8c948c75",
+            "local_target_blob": "67fdb61f2306f2988eb4420ed480d46014711486"
+          }
+        },
+        "proposed_decision": "ALREADY_PRESENT",
+        "count_delta": 0,
+        "scope": "Original four paths reviewed: two production declarations + handler and repository tests. Current local adapts exact omitted/explicit enabled semantics and adds stronger existing-SQL-default/tenant visibility fixture. Service Create still validates outbound URLs, disables stdio, timestamps then repository.Create; repository ListEnabled remains tenant ORbuiltin plus enabledtrue. Update map continues explicit enabled. No new sources, OAuth scopes or recovery changes."
+      }
+    },
+    "single_keyword_index_finding": {
+      "status": "CONFIRMED_SOURCE_CONTRACT_DEFECT_CURRENT_PRODUCTION_ENTRY_NOT_FOUND",
+      "path": "internal/application/service/retriever/keywords_vector_hybrid_indexer.go",
+      "symbol": "KeywordsVectorHybridRetrieveEngineService.Index",
+      "cause": "params[embedding] is always set to map; no-vector branch leaves empty map. New PG Save validator sees a supplied vector request and rejects missing/empty SourceID vector.",
+      "actual_callers": "Whole frozen Go repository .Index( search: only non-SDK production call is CompositeRetrieveEngine.Index forwarding to engineInfo.retrieveEngine.Index. No caller of Composite.Index found; direct local test invokes vector only. Current knowledge process/evaluation uses BatchIndex, keyword branch omits embedding key and is unaffected. This is bounded static caller evidence, not proof dynamic/reflection callers are impossible.",
+      "minimal_fix": "Move params[embedding] assignment inside Vector selected branch. Keyword-only Index sends no embedding parameter; retain fail-closed supplied-map validation and genuine nonempty-vector requirements. No fake vector, validator tolerance, global strategy rewrite or extra framework.",
+      "test_suggestions": [
+        "Capture repository.Save params and physical Embed counter: keyword-only succeeds with embedding key absent and zero calls.",
+        "Vector-selected Index sends present SourceID vector; empty/missing/wrong-type supplied maps still fail before PG writes.",
+        "Exercise actual PG Save through existing isolated test fixture; retain source content/IsEnabled/SourceID/SQLNULL assertions."
+      ],
+      "source_paths": [
+        "internal/application/service/retriever/keywords_vector_hybrid_indexer.go",
+        "internal/application/service/retriever/keywords_vector_hybrid_indexer_test.go",
+        "internal/application/service/retriever/factory.go",
+        "internal/types/interfaces/retriever.go",
+        "internal/application/service/retriever/composite.go",
+        "internal/application/repository/retriever/postgres/structs.go",
+        "internal/application/repository/retriever/postgres/repository.go",
+        "internal/application/repository/retriever/postgres/keyword_without_vector_test.go"
+      ]
+    },
+    "protected_delta_scope": "7c..target changed hunks contain no Feishu Personal OAuth/source-proof/checkpoint/SID/GoPersonalMCP permission, row-aware/Office IRM or Wiki implementation replacement. New evaluation context routing is additional filtering after existing ownership checks. Content clock metadata is not full-text rebuilding. Preserve stronger current physical ledger and generic uncertain-call no-replay semantics.",
+    "root_integration_policy": "This is module delta evidence for 72 existing bindings and source-frozen new rows, not a new upstream whole-review count. Keep664 original bindings unchanged. Append per-path receipts and original hashes; never silently overwrite blob maps, original frozen refs or past source findings. 89e decision changes0new. If row-specific purpose conflicts or dependency closure unclear, keep pending rather than claim equivalence."
+  },
+  "incremental_local_presence": {
+    "range": "7c8dc65739155da3654f81fd0860251374dc7a45..fe24226125f0ed7d6465ca1596f18a5c45b96918",
+    "newly_reachable_commits": [
+      "01a8d1ae17fdd57113e0954510189bacc937e1e4",
+      "2fee0be3ec4a516274f869ac8c97ce61109c8725",
+      "624c0ece476fb68f729806bac303af45ffab5b68",
+      "8d192805d611dc009fc5192f63299f23fdc52bfa",
+      "acd32d68027f886ed9c1a54f60007c2c53010c94",
+      "bb059be9d8d7c925b9f4d6decf0c5d9f33283f6c",
+      "bc83c9fc92ee16368a683c641e6a31aff6be9bfd",
+      "e4c5111b358aa685d233810f0ae33c22b5eaf3ec",
+      "fe24226125f0ed7d6465ca1596f18a5c45b96918"
+    ],
+    "new_nonmerge_patch_receipts": [
+      {
+        "local_commit": "2fee0be3ec4a516274f869ac8c97ce61109c8725",
+        "stable_patch_id": "777fd568f8d9d7568302f67d3c2c1060b9737237",
+        "patch_sha256": "68d5b582f7160e2c4e296655cd0e71af46a211065f8b045d4e8aa20d79088a67"
+      },
+      {
+        "local_commit": "bc83c9fc92ee16368a683c641e6a31aff6be9bfd",
+        "stable_patch_id": "8b96e32fca5274bc7d5fa0af6b9a9345789127f4",
+        "patch_sha256": "71088301a6162b9cc5991a4fd421438727e6e0723d2f07d98c9c0416e8056edd"
+      },
+      {
+        "local_commit": "624c0ece476fb68f729806bac303af45ffab5b68",
+        "stable_patch_id": "06c267da8c2a949e6b759bc1d4129924379470bd",
+        "patch_sha256": "6bbbe450d10fa4015b11af4a696b9904c119bdf5d72d5f39a53d521846b8006f"
+      },
+      {
+        "local_commit": "acd32d68027f886ed9c1a54f60007c2c53010c94",
+        "stable_patch_id": "59724feebe952bcfc337b2569e9d7a2670b767aa",
+        "patch_sha256": "bd5054161f2e9db07389acfa2989d5947dea72c2a4b3f7a68d15dca8f6588f35"
+      },
+      {
+        "local_commit": "bb059be9d8d7c925b9f4d6decf0c5d9f33283f6c",
+        "stable_patch_id": "3dd5a9d8ed6170d8504612da936db503a695e3a0",
+        "patch_sha256": "d57c9c6e0ecb663aae19dffc44a3c68a8579bca11bd553027e87aba411a4143c"
+      }
+    ],
+    "new_upstream_ancestor_originals": [],
+    "new_stable_patch_equivalences": {},
+    "original_cohort_presence_preserved": true,
+    "semantic_completion_from_patch_id": false
+  },
+  "pending_excluded": {
+    "frontend": [
+      {
+        "commit": "643f64180eb1898a7a2e32d517ff73f978d5448f",
+        "reason": "Prior complete29-path review exists, but25 current bound paths changed materially. Current611-line systemhandler,207-line repositorydiff/status/orderedadmin locks and newtenantless/accountUI/caller/tests not closed wholemodule in this batch. Do not retain stale ADAPT narrative or claim equivalence from platform-user purpose.",
+        "original_commit_paths": [
+          "docs/images/system-settings/registration-access.jpg",
+          "docs/images/system-settings/user-management.jpg",
+          "frontend/src/api/system/index.ts",
+          "frontend/src/components/css/settings-table.less",
+          "frontend/src/i18n/localeKeyAudit.ts",
+          "frontend/src/i18n/locales/en-US.ts",
+          "frontend/src/i18n/locales/ja-JP.ts",
+          "frontend/src/i18n/locales/ko-KR.ts",
+          "frontend/src/i18n/locales/ru-RU.ts",
+          "frontend/src/i18n/locales/zh-CN.ts",
+          "frontend/src/i18n/locales/zh-TW.ts",
+          "frontend/src/views/settings/TenantMembers.vue",
+          "frontend/src/views/system/CreateUserDialog.vue",
+          "frontend/src/views/system/ResetPasswordDialog.test.mjs",
+          "frontend/src/views/system/ResetPasswordDialog.vue",
+          "frontend/src/views/system/SystemSettings.vue",
+          "frontend/src/views/system/UserManagement.vue",
+          "frontend/src/views/system/systemAdminDialog.less",
+          "frontend/src/views/system/userManagement.less",
+          "internal/application/repository/user.go",
+          "internal/application/repository/user_status_test.go",
+          "internal/application/service/tenant_member_test.go",
+          "internal/application/service/user.go",
+          "internal/application/service/user_auth_token_test.go",
+          "internal/handler/system.go",
+          "internal/handler/system_user_list_test.go",
+          "internal/handler/system_user_status_test.go",
+          "internal/router/routes_auth_tenant.go",
+          "internal/types/interfaces/user.go"
+        ]
+      }
+    ],
+    "other": [
+      "5d40f81ee4020d8f3173ac64df4dc4ae140351c1",
+      "6749d78f7abd778953bced431ebe6c2432191f3d",
+      "b1bb33971abfb9d79800c0b0924dcaccb4fb540c",
+      "b5fd79edf283f4ac6a272403f231c3c07db11500",
+      "ecdcd14e1db5452e929ea846b0a1677502f81464"
+    ],
+    "assistant": [
+      "52617f64106e2ea9af770ff783a1818e1ce7b8fb",
+      "a730a411d421a0117318ed560f049530e83d46aa",
+      "d3d496398977d07891e6e049d08bc74e382c5f77",
+      "8776a2d92d11ad3e76865d51cf3192e37e2a9976",
+      "6ccc7d12e26ddef0962af43b1f97e8c849f8c98f",
+      "df0b2d2ad64cdaa799778d2e2dd3113bd0aa4a54",
+      "46f1331a3380644ed6f655116fad94f3e749b6f8",
+      "36de0d2d580ead8d848d232d83a525196d20756a",
+      "8d87d5e70cb136ea27955c16f64d4e396f2082c7",
+      "56425b151d8f601d5b8a2978ca899da8b3694760",
+      "cfad7756f802248c0dc6d4a1325abf7cc2943144",
+      "496ff33dd5ec9d56ef539beca9dbdb96de9dccfa",
+      "a6449dea85eaff5823f35b4044d1b7cf37e17449"
+    ]
+  },
+  "runtime": {
+    "validation": "NEW_TESTS_NOT_RUN_BY_SOURCE_AUDIT",
+    "business_ab": "NOT_RUN",
+    "production": "NOT_RUN",
+    "deployed_source": "b7970c514ed3a7bc6d0ad32e7310a56c9346089c",
+    "e4c_artifacts": "PASS_REPORTED_BY_ROOT_EXISTING_ARTIFACT_VERIFICATION",
+    "e4c_deployment": "NOT_COMPLETED",
+    "unmerged_488_or_single_index_fix_included": false
+  },
+  "single_Index_scope": "Contract defect, no current production caller found by frozen static search; current MVP BatchIndex unaffected. No repair included.",
+  "coverage_note": "Original-path/source/caller/test/config/final-chain evidence retained per registry original. No ancestry/patch-only semantic completion; no copied historical reports."
+}
