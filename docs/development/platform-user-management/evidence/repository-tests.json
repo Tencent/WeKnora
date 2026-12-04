@@ -1,0 +1,79 @@
+{
+  "observed_utc": "2026-12-04T03:05:17.291717+00:00",
+  "source_sha": "f2f1f73025ffe2a7ff835c1e463444f625b2afb5",
+  "command": [
+    "go",
+    "test",
+    "-p",
+    "1",
+    "-json",
+    "./internal/application/repository",
+    "-run",
+    "PlatformUser|SetUserActive",
+    "-count=1"
+  ],
+  "exit_code": 0,
+  "counts": {
+    "pass": 9,
+    "fail": 0,
+    "skip": 5
+  },
+  "tests": [
+    {
+      "test": "TestPlatformUserBulkImportPreservesExistingIdentityAndGrants/sqlite",
+      "result": "pass"
+    },
+    {
+      "test": "TestPlatformUserBulkImportPreservesExistingIdentityAndGrants/postgres",
+      "result": "skip"
+    },
+    {
+      "test": "TestPlatformUserBulkImportPreservesExistingIdentityAndGrants",
+      "result": "pass"
+    },
+    {
+      "test": "TestPlatformUserConcurrentEmployeeImportPostgres",
+      "result": "skip"
+    },
+    {
+      "test": "TestPlatformUserStaleStatusIsRejected/sqlite",
+      "result": "pass"
+    },
+    {
+      "test": "TestPlatformUserStaleStatusIsRejected/postgres",
+      "result": "skip"
+    },
+    {
+      "test": "TestPlatformUserStaleStatusIsRejected",
+      "result": "pass"
+    },
+    {
+      "test": "TestPlatformUserExternalIdentity",
+      "result": "pass"
+    },
+    {
+      "test": "TestSetUserActiveGuardsAndSessions/sqlite",
+      "result": "pass"
+    },
+    {
+      "test": "TestSetUserActiveGuardsAndSessions/postgres",
+      "result": "skip"
+    },
+    {
+      "test": "TestSetUserActiveGuardsAndSessions",
+      "result": "pass"
+    },
+    {
+      "test": "TestSetUserActiveRollsBackWhenRevocationFails/sqlite",
+      "result": "pass"
+    },
+    {
+      "test": "TestSetUserActiveRollsBackWhenRevocationFails/postgres",
+      "result": "skip"
+    },
+    {
+      "test": "TestSetUserActiveRollsBackWhenRevocationFails",
+      "result": "pass"
+    }
+  ]
+}

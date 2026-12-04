@@ -12,7 +12,10 @@
     </select></label>
     <div>
       <t-button :disabled="busy || !rows.length" @click="preview">预览 {{ rows.length }} 行</t-button>
-      <t-popconfirm content="确认执行预览中的用户变更？已有账号密码和空间权限不会覆盖。" @confirm="apply">
+      <t-popconfirm :visible="confirmVisible && !!prepared && !busy"
+        :popup-props="{ overlayClassName: 'bulk-users-confirm-popup' }"
+        content="确认执行预览中的用户变更？已有账号密码和空间权限不会覆盖。"
+        @visible-change="value => { confirmVisible = value && !!prepared && !busy }" @confirm="apply">
         <t-button theme="primary" :disabled="busy || !prepared">确认执行</t-button>
       </t-popconfirm>
     </div>
@@ -34,7 +37,8 @@ const emit = defineEmits<{ changed: [] }>()
 const rows = ref<ImportRow[]>([]), results = ref<RowResult[]>([])
 const operation = ref('import'), tenantId = ref(''), role = ref('viewer'), busy = ref(false), error = ref('')
 const prepared = ref<BulkRequest | null>(null)
-watch([operation, tenantId, role], () => { prepared.value = null; results.value = [] })
+const confirmVisible = ref(false)
+watch([operation, tenantId, role], () => { confirmVisible.value = false; prepared.value = null; results.value = [] })
 const labels: Record<string, string> = {
   create_pending_oa: '已创建，待首次 OA 校验', existing_preserved: '已有账号保留（已有空间权限不覆盖）',
   enable: '已启用', disable: '已停用', failed: '失败', skipped_duplicate: '文件内工号重复，已跳过',
@@ -64,6 +68,7 @@ async function send(payload: BulkRequest) {
 }
 async function preview() {
   if (busy.value) return
+  confirmVisible.value = false
   error.value = ''; busy.value = true; prepared.value = null
   try {
     const space = tenantId.value.trim() ? Number(tenantId.value) : 0
@@ -78,6 +83,7 @@ async function preview() {
 }
 async function apply() {
   if (busy.value || !prepared.value) return
+  confirmVisible.value = false
   busy.value = true; error.value = ''
   try {
     results.value = (await send({ ...prepared.value, apply: true })).results

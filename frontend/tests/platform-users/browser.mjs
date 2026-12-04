@@ -5,6 +5,7 @@ import path from 'node:path'
 import XLSX from 'xlsx'
 const vite = spawn(process.execPath, ['tests/platform-users/server.mjs'], { env: process.env, stdio: 'pipe' })
 let browser
+let page
 const logs = []
 vite.stderr.on('data', chunk => logs.push(chunk.toString()))
 try {
@@ -15,7 +16,7 @@ try {
     await new Promise(resolve => setTimeout(resolve, 200))
   }
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome', headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] })
-  const page = await browser.newPage({ viewport: { width: 1440, height: 1100 } })
+  page = await browser.newPage({ viewport: { width: 1440, height: 1100 } })
   page.on('pageerror', error => console.error('PLATFORM_PAGE_ERROR:', error.message))
   await page.route('**/*', route => new URL(route.request().url()).hostname === '127.0.0.1' ? route.continue() : route.abort())
   await page.goto('http://127.0.0.1:18963/tests/platform-users/index.html')
@@ -56,9 +57,15 @@ try {
   await expect(page.locator('.bulk-users tbody tr')).toHaveCount(3)
   await expect(page.locator('.bulk-users tbody')).toContainText('将创建 OA 预登记账号')
   const applyImport = async () => {
-    await page.getByRole('button', { name: '确认执行', exact: true }).click()
-    await page.locator('.t-popconfirm').filter({ hasText: '确认执行预览中的用户变更' })
+    const popup = page.locator('.bulk-users-confirm-popup:visible')
+    await expect(popup).toHaveCount(0)
+    const trigger = page.getByRole('button', { name: '确认执行', exact: true })
+    await expect(trigger).toBeEnabled()
+    await trigger.click()
+    await expect(popup).toBeVisible()
+    await popup
       .getByRole('button', { name: /确定|确认|Confirm/ }).click()
+    await expect(popup).toHaveCount(0)
   }
   await applyImport()
   await expect(page.locator('.bulk-users tbody')).toContainText('已创建，待首次 OA 校验')
@@ -71,4 +78,9 @@ try {
   await mkdir(evidence, { recursive: true })
   await page.screenshot({ path: path.join(evidence, 'real-admin-users.png'), fullPage: true })
   console.log('PLATFORM_BROWSER_PASS: real isolated admin login, pagination, search, OA disable/enable, Excel preview/import/dedup/failures')
+} catch (error) {
+  const evidence = path.resolve('tests/platform-users/evidence')
+  await mkdir(evidence, { recursive: true })
+  await page?.screenshot({ path: path.join(evidence, 'failed-browser.png'), fullPage: true })
+  throw error
 } finally { await browser?.close(); vite.kill() }
