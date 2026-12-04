@@ -1,0 +1,103 @@
+name: Controlled two-source BM25 component
+on:
+  pull_request:
+    paths:
+      - internal/application/service/controlled_bm25_ab_test.go
+      - .github/workflows/upstream-v091-controlled-bm25-ab.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compile-and-prove-synthetic-contract:
+    runs-on: ubuntu-24.04
+    container: golang:1.26.7-bookworm
+    timeout-minutes: 30
+    env:
+      GOMAXPROCS: '2'
+      SYNC_EXECUTION_POSTGRES_DSN: postgres://postgres:synthetic-component@postgres:5432/weknora_evaluation_dataset_test?sslmode=disable
+      REQUIRE_SYNC_EXECUTION_POSTGRES: '1'
+      SYNC_EXECUTION_POSTGRES_PUBLIC_EXTENSIONS: '1'
+    services:
+      postgres:
+        image: paradedb/paradedb:v0.22.2-pg17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: synthetic-component
+          POSTGRES_DB: weknora_evaluation_dataset_test
+        options: >-
+          --health-cmd "pg_isready -U postgres -d weknora_evaluation_dataset_test"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Prepare compiler and isolated extensions
+        run: |
+          set -eu
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          apt-get update
+          apt-get install -y --no-install-recommends libsqlite3-dev postgresql-client python3
+          psql "$SYNC_EXECUTION_POSTGRES_DSN" -v ON_ERROR_STOP=1 -c 'CREATE EXTENSION vector; CREATE EXTENSION pg_search'
+      - uses: actions/cache@v4
+        with:
+          path: |
+            /go/pkg/mod
+            /root/.cache/go-build
+          key: controlled-bm25-bookworm-1.26.7-${{ hashFiles('go.sum') }}
+          restore-keys: controlled-bm25-bookworm-1.26.7-
+      - name: Compile unchanged fixture against frozen baseline and candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir controlled-component-evidence
+          python3 - <<'PY'
+          import json,os
+          from pathlib import Path
+          directory=Path('/tmp/controlled-synthetic');directory.mkdir(mode=0o700)
+          corpus=[{'id':name,'title':'Synthetic only','text':text,'source':{'document_id':doc}}
+                  for name,text,doc in [('a','controlledalpha specification 12.50%','one'),
+                                        ('b','controlledbeta test 00123','two'),
+                                        ('c','controlledalpha specification 12.50%','three')]]
+          questions=[{'id':'alpha','kind':'answerable','question':'controlledalpha','relevant_passage_ids':['a']},
+                     {'id':'beta','kind':'answerable','question':'controlledbeta','relevant_passage_ids':['b']}]
+          for name,rows in [('corpus',corpus),('questions',questions)]:
+              path=directory/(name+'.jsonl');path.write_text(''.join(json.dumps(r)+'\n' for r in rows));os.chmod(path,0o600)
+          PY
+          for side in baseline candidate; do
+            if [ "$side" = baseline ]; then source=dfcc585b0a3f647f958bc27b9ae4cc29322bb1de;
+            else source=e4c5111b358aa685d233810f0ae33c22b5eaf3ec; fi
+            checkout="$RUNNER_TEMP/controlled-$side"
+            git worktree add --detach "$checkout" "$source"
+            cp internal/application/service/controlled_bm25_ab_test.go "$checkout/internal/application/service/"
+            output="$GITHUB_WORKSPACE/controlled-component-evidence"
+            printf '%s\n' "$source" > "$output/$side-source.txt"
+            (cd "$checkout" && go test -c -o "$output/$side-service.test" ./internal/application/service)
+            sha256sum "$output/$side-service.test" > "$output/$side-service.sha256"
+            WEKNORA_CONTROLLED_BM25_INPUT=/tmp/controlled-synthetic \
+              WEKNORA_CONTROLLED_BM25_OUTPUT="$output/$side-synthetic.json" \
+              "$output/$side-service.test" -test.v -test.count=1 -test.parallel=1 -test.timeout=45s \
+              -test.run '^TestControlledBM25SourceComparison$' > "$output/$side-test.log" 2>&1
+          done
+          cp /tmp/controlled-synthetic/corpus.jsonl /tmp/controlled-synthetic/questions.jsonl controlled-component-evidence/
+          cp controlled-component-evidence/baseline-synthetic.json controlled-component-evidence/baseline-result.json
+          cp controlled-component-evidence/candidate-synthetic.json controlled-component-evidence/candidate-result.json
+          WEKNORA_CONTROLLED_BM25_SCORE_INPUT="$GITHUB_WORKSPACE/controlled-component-evidence" \
+            WEKNORA_CONTROLLED_BM25_SCORE_OUTPUT="$GITHUB_WORKSPACE/controlled-component-evidence/fixed-metrics.json" \
+            controlled-component-evidence/candidate-service.test -test.v -test.count=1 \
+            -test.run '^TestControlledBM25FixedScorer$' > controlled-component-evidence/scorer-test.log 2>&1
+          sha256sum internal/application/service/controlled_bm25_ab_test.go > controlled-component-evidence/fixture.sha256
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          for side in ['baseline','candidate']:
+              result=json.loads(Path('controlled-component-evidence',side+'-synthetic.json').read_text())
+              assert result['corpus_count']==3 and result['http_attempts']==0 and not result['providers_wired']
+              assert len(result['questions'])==2
+              assert {r['id'] for r in result['questions'][0]['rows']}=={'a','c'}
+              assert [r['id'] for r in result['questions'][1]['rows']]==['b']
+          PY
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: controlled-bm25-native-${{ github.sha }}
+          path: controlled-component-evidence/
