@@ -235,6 +235,12 @@ jobs:
           WEKNORA_MIGRATION_TEST_POSTGRES_DSN: postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable
         run: go test -v ./internal/database -run '^Test(Postgres|SQLite)3046LineagesReconcileWithoutLosingUsage$' -count=1
 
+      - name: Preserve synthetic audit principals across upgrade and rollback
+        env:
+          WEKNORA_MIGRATION_TEST_POSTGRES_DSN: postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable
+          WEKNORA_REQUIRE_AUDIT_ACTOR_POSTGRES: "1"
+        run: go test -v ./internal/database -run '^TestPostgresAuditActorWidthPreservesProvenance$' -count=1
+
       - name: Validate fresh migration and idempotency
         shell: bash
         run: |
