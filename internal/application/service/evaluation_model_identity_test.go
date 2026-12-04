@@ -32,9 +32,18 @@ func (s *evaluationIdentityModels) GetModelByID(_ context.Context, id string) (*
 
 func newEvaluationIdentityFixture() (*EvaluationService, *evaluationIdentityModels) {
 	models := &evaluationIdentityModels{models: []*types.Model{
-		{ID: "embedding", Name: "embedding-original", Type: types.ModelTypeEmbedding, Source: types.ModelSourceRemote},
-		{ID: "chat", Name: "chat-original", Type: types.ModelTypeKnowledgeQA, Source: types.ModelSourceRemote},
-		{ID: "rerank", Name: "rerank-original", Type: types.ModelTypeRerank, Source: types.ModelSourceRemote},
+		{
+			ID: "embedding", Name: "embedding-original", Type: types.ModelTypeEmbedding,
+			Source: types.ModelSourceRemote, Status: types.ModelStatusActive,
+		},
+		{
+			ID: "chat", Name: "chat-original", Type: types.ModelTypeKnowledgeQA,
+			Source: types.ModelSourceRemote, Status: types.ModelStatusActive,
+		},
+		{
+			ID: "rerank", Name: "rerank-original", Type: types.ModelTypeRerank,
+			Source: types.ModelSourceRemote, Status: types.ModelStatusActive,
+		},
 	}}
 	return &EvaluationService{modelService: models}, models
 }

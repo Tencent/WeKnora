@@ -53,7 +53,7 @@ func retainedEmbeddingRun(t *testing.T, dialect string, template bool) (
 func newEmbeddingDefault() *types.Model {
 	return &types.Model{
 		ID: "new-default-embedding", Name: "new-embedding-selection",
-		Type: types.ModelTypeEmbedding, Source: types.ModelSourceRemote,
+		Type: types.ModelTypeEmbedding, Source: types.ModelSourceRemote, Status: types.ModelStatusActive,
 	}
 }
 
