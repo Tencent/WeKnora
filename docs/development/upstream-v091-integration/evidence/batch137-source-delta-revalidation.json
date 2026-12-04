@@ -1,0 +1,243 @@
+{
+  "target": "25846741eb0563a95189c04b1195857151dbae70",
+  "affected_reviews": 14,
+  "new_review_count": 0,
+  "reviews": {
+    "59e33a71f1f896e0204da46ad594eb2ba1d2f68e": {
+      "target": "25846741eb0563a95189c04b1195857151dbae70",
+      "previous_reviewed_local_sha": "7e2a919d182b80bab2805cf5d063b714104eba27",
+      "paths": {
+        "frontend/src/views/knowledge/wiki/WikiBrowser.vue": {
+          "before": "a3b79f9748a21c5bf4030686042e58510dc58fc6",
+          "after": "826352b1369d5228796ff4c616bb61c3f6827622",
+          "group": "wiki_reader",
+          "delta_sha256": "b7e8e0c17b83b8e75f454b0673f8ce055fb6be617c4244c7a138c5fef272d5f5"
+        }
+      },
+      "source_delta_notes": {
+        "wiki_reader": "Reviewed accepted466 full actual SFC delta: monotonic synchronous KB/page/edit invalidation, latest request and live-component guards for background refresh/issues. Same12 actual SFC contracts11 baseline assertions fail+1 control ->12 PASS, typecheck and full final-head11 SUCCESS3 SKIP. No model/task/API/permission/history change; explicit navigation/save-overwrite races and manual-editor load fences remain separate."
+      },
+      "new_review_count": 0
+    },
+    "90db95d81161770f60c4726d1e0edba8d6564bee": {
+      "target": "25846741eb0563a95189c04b1195857151dbae70",
+      "previous_reviewed_local_sha": "c0c062ab56f92132a5db9380d3e31e5c07b2174b",
+      "paths": {
+        "docreader/parser/web_parser.py": {
+          "before": "30296271a7da4708e34ea7773f75b7bd14149109",
+          "after": "5c70cde6b0e5b6994c57e7a0984e8c3f3da2759d",
+          "group": "web_http",
+          "delta_sha256": "37f9141a15a051aac945b46834c41ed8534c3078739d0279610aa36b4a8fdf70"
+        }
+      },
+      "source_delta_notes": {
+        "web_http": "Reviewed accepted464 exact original5292 patch, actual final response admission and native51 total passes plus full final-head10 SUCCESS3 SKIP after documented infrastructure retry. HTTP4xx/5xx never reads title/body or creates indexable failure text; status-only unary/stream error retained. Existing SSRF proxy/redirect guards and SPA behavior remain. Scope is builtin DocReader web parsing; no claim for every optional provider or HTTP200 login-page detection."
+      },
+      "new_review_count": 0
+    },
+    "738e675e7889653cad2cb18cedd804a7ed817c47": {
+      "target": "25846741eb0563a95189c04b1195857151dbae70",
+      "previous_reviewed_local_sha": "2616e6a594ba50b1ab86c49b0bb22229916132f5",
+      "paths": {
+        "frontend/src/views/knowledge/wiki/WikiBrowser.vue": {
+          "before": "a3b79f9748a21c5bf4030686042e58510dc58fc6",
+          "after": "826352b1369d5228796ff4c616bb61c3f6827622",
+          "group": "wiki_reader",
+          "delta_sha256": "b7e8e0c17b83b8e75f454b0673f8ce055fb6be617c4244c7a138c5fef272d5f5"
+        }
+      },
+      "source_delta_notes": {
+        "wiki_reader": "Reviewed accepted466 full actual SFC delta: monotonic synchronous KB/page/edit invalidation, latest request and live-component guards for background refresh/issues. Same12 actual SFC contracts11 baseline assertions fail+1 control ->12 PASS, typecheck and full final-head11 SUCCESS3 SKIP. No model/task/API/permission/history change; explicit navigation/save-overwrite races and manual-editor load fences remain separate."
+      },
+      "new_review_count": 0
+    },
+    "a9ea6a9fb1a562490babeed97062002e10686649": {
+      "target": "25846741eb0563a95189c04b1195857151dbae70",
+      "previous_reviewed_local_sha": "2616e6a594ba50b1ab86c49b0bb22229916132f5",
+      "paths": {
+        "frontend/src/views/knowledge/wiki/WikiBrowser.vue": {
+          "before": "a3b79f9748a21c5bf4030686042e58510dc58fc6",
+          "after": "826352b1369d5228796ff4c616bb61c3f6827622",
+          "group": "wiki_reader",
+          "delta_sha256": "b7e8e0c17b83b8e75f454b0673f8ce055fb6be617c4244c7a138c5fef272d5f5"
+        }
+      },
+      "source_delta_notes": {
+        "wiki_reader": "Reviewed accepted466 full actual SFC delta: monotonic synchronous KB/page/edit invalidation, latest request and live-component guards for background refresh/issues. Same12 actual SFC contracts11 baseline assertions fail+1 control ->12 PASS, typecheck and full final-head11 SUCCESS3 SKIP. No model/task/API/permission/history change; explicit navigation/save-overwrite races and manual-editor load fences remain separate."
+      },
+      "new_review_count": 0
+    },
+    "4dd19b535603d4a9dc8b64033192592572db5180": {
+      "target": "25846741eb0563a95189c04b1195857151dbae70",
+      "previous_reviewed_local_sha": "2616e6a594ba50b1ab86c49b0bb22229916132f5",
+      "paths": {
+        "frontend/src/views/knowledge/wiki/WikiBrowser.vue": {
+          "before": "a3b79f9748a21c5bf4030686042e58510dc58fc6",
+          "after": "826352b1369d5228796ff4c616bb61c3f6827622",
+          "group": "wiki_reader",
+          "delta_sha256": "b7e8e0c17b83b8e75f454b0673f8ce055fb6be617c4244c7a138c5fef272d5f5"
+        }
+      },
+      "source_delta_notes": {
+        "wiki_reader": "Reviewed accepted466 full actual SFC delta: monotonic synchronous KB/page/edit invalidation, latest request and live-component guards for background refresh/issues. Same12 actual SFC contracts11 baseline assertions fail+1 control ->12 PASS, typecheck and full final-head11 SUCCESS3 SKIP. No model/task/API/permission/history change; explicit navigation/save-overwrite races and manual-editor load fences remain separate."
+      },
+      "new_review_count": 0
+    },
+    "b0a542c11e49fc1911675140b6485df02645ae51": {
+      "target": "25846741eb0563a95189c04b1195857151dbae70",
+      "previous_reviewed_local_sha": "2616e6a594ba50b1ab86c49b0bb22229916132f5",
+      "paths": {
+        "frontend/src/views/knowledge/wiki/WikiBrowser.vue": {
+          "before": "a3b79f9748a21c5bf4030686042e58510dc58fc6",
+          "after": "826352b1369d5228796ff4c616bb61c3f6827622",
+          "group": "wiki_reader",
+          "delta_sha256": "b7e8e0c17b83b8e75f454b0673f8ce055fb6be617c4244c7a138c5fef272d5f5"
+        }
+      },
+      "source_delta_notes": {
+        "wiki_reader": "Reviewed accepted466 full actual SFC delta: monotonic synchronous KB/page/edit invalidation, latest request and live-component guards for background refresh/issues. Same12 actual SFC contracts11 baseline assertions fail+1 control ->12 PASS, typecheck and full final-head11 SUCCESS3 SKIP. No model/task/API/permission/history change; explicit navigation/save-overwrite races and manual-editor load fences remain separate."
+      },
+      "new_review_count": 0
+    },
+    "419f17fc651de93a34eb3586cb894a9e7f3db4a4": {
+      "target": "25846741eb0563a95189c04b1195857151dbae70",
+      "previous_reviewed_local_sha": "2a392ee9264e342b3f237292e47d8583638f84d1",
+      "paths": {
+        "frontend/src/views/knowledge/wiki/WikiBrowser.vue": {
+          "before": "a3b79f9748a21c5bf4030686042e58510dc58fc6",
+          "after": "826352b1369d5228796ff4c616bb61c3f6827622",
+          "group": "wiki_reader",
+          "delta_sha256": "b7e8e0c17b83b8e75f454b0673f8ce055fb6be617c4244c7a138c5fef272d5f5"
+        }
+      },
+      "source_delta_notes": {
+        "wiki_reader": "Reviewed accepted466 full actual SFC delta: monotonic synchronous KB/page/edit invalidation, latest request and live-component guards for background refresh/issues. Same12 actual SFC contracts11 baseline assertions fail+1 control ->12 PASS, typecheck and full final-head11 SUCCESS3 SKIP. No model/task/API/permission/history change; explicit navigation/save-overwrite races and manual-editor load fences remain separate."
+      },
+      "new_review_count": 0
+    },
+    "231a5c0b15b817bb13ee3a876c3fbaf337cb4d5e": {
+      "target": "25846741eb0563a95189c04b1195857151dbae70",
+      "previous_reviewed_local_sha": "2a392ee9264e342b3f237292e47d8583638f84d1",
+      "paths": {
+        "frontend/src/views/knowledge/wiki/WikiBrowser.vue": {
+          "before": "a3b79f9748a21c5bf4030686042e58510dc58fc6",
+          "after": "826352b1369d5228796ff4c616bb61c3f6827622",
+          "group": "wiki_reader",
+          "delta_sha256": "b7e8e0c17b83b8e75f454b0673f8ce055fb6be617c4244c7a138c5fef272d5f5"
+        }
+      },
+      "source_delta_notes": {
+        "wiki_reader": "Reviewed accepted466 full actual SFC delta: monotonic synchronous KB/page/edit invalidation, latest request and live-component guards for background refresh/issues. Same12 actual SFC contracts11 baseline assertions fail+1 control ->12 PASS, typecheck and full final-head11 SUCCESS3 SKIP. No model/task/API/permission/history change; explicit navigation/save-overwrite races and manual-editor load fences remain separate."
+      },
+      "new_review_count": 0
+    },
+    "53a717da97741bc2045b7edd80e8473dbebec5b0": {
+      "target": "25846741eb0563a95189c04b1195857151dbae70",
+      "previous_reviewed_local_sha": "2a392ee9264e342b3f237292e47d8583638f84d1",
+      "paths": {
+        "frontend/src/views/knowledge/wiki/WikiBrowser.vue": {
+          "before": "a3b79f9748a21c5bf4030686042e58510dc58fc6",
+          "after": "826352b1369d5228796ff4c616bb61c3f6827622",
+          "group": "wiki_reader",
+          "delta_sha256": "b7e8e0c17b83b8e75f454b0673f8ce055fb6be617c4244c7a138c5fef272d5f5"
+        }
+      },
+      "source_delta_notes": {
+        "wiki_reader": "Reviewed accepted466 full actual SFC delta: monotonic synchronous KB/page/edit invalidation, latest request and live-component guards for background refresh/issues. Same12 actual SFC contracts11 baseline assertions fail+1 control ->12 PASS, typecheck and full final-head11 SUCCESS3 SKIP. No model/task/API/permission/history change; explicit navigation/save-overwrite races and manual-editor load fences remain separate."
+      },
+      "new_review_count": 0
+    },
+    "2050a2585315bd516787b6a197d740862f0569f5": {
+      "target": "25846741eb0563a95189c04b1195857151dbae70",
+      "previous_reviewed_local_sha": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "paths": {
+        "docreader/parser/web_parser.py": {
+          "before": "30296271a7da4708e34ea7773f75b7bd14149109",
+          "after": "5c70cde6b0e5b6994c57e7a0984e8c3f3da2759d",
+          "group": "web_http",
+          "delta_sha256": "37f9141a15a051aac945b46834c41ed8534c3078739d0279610aa36b4a8fdf70"
+        },
+        "docreader/tests/test_web_http_status.py": {
+          "before": null,
+          "after": "6b4bb577f42489d9e69d00842f8a3296b9484e05",
+          "group": "web_http",
+          "delta_sha256": "d266756e29b0ae93502cd42ae7803111630a35f51e0d121683e3f70105da2b02"
+        }
+      },
+      "source_delta_notes": {
+        "web_http": "Reviewed accepted464 exact original5292 patch, actual final response admission and native51 total passes plus full final-head10 SUCCESS3 SKIP after documented infrastructure retry. HTTP4xx/5xx never reads title/body or creates indexable failure text; status-only unary/stream error retained. Existing SSRF proxy/redirect guards and SPA behavior remain. Scope is builtin DocReader web parsing; no claim for every optional provider or HTTP200 login-page detection."
+      },
+      "new_review_count": 0
+    },
+    "a131efa5e037040cc690f25a02e2f33dd0f6f1ce": {
+      "target": "25846741eb0563a95189c04b1195857151dbae70",
+      "previous_reviewed_local_sha": "eb4fa9d7a455700faaa992ee4b625658e5886cd1",
+      "paths": {
+        "frontend/src/views/knowledge/wiki/WikiBrowser.vue": {
+          "before": "a3b79f9748a21c5bf4030686042e58510dc58fc6",
+          "after": "826352b1369d5228796ff4c616bb61c3f6827622",
+          "group": "wiki_reader",
+          "delta_sha256": "b7e8e0c17b83b8e75f454b0673f8ce055fb6be617c4244c7a138c5fef272d5f5"
+        }
+      },
+      "source_delta_notes": {
+        "wiki_reader": "Reviewed accepted466 full actual SFC delta: monotonic synchronous KB/page/edit invalidation, latest request and live-component guards for background refresh/issues. Same12 actual SFC contracts11 baseline assertions fail+1 control ->12 PASS, typecheck and full final-head11 SUCCESS3 SKIP. No model/task/API/permission/history change; explicit navigation/save-overwrite races and manual-editor load fences remain separate."
+      },
+      "new_review_count": 0
+    },
+    "d2dbf7209963f0a9f6fafb70358ef9baec999aa3": {
+      "target": "25846741eb0563a95189c04b1195857151dbae70",
+      "previous_reviewed_local_sha": "eb4fa9d7a455700faaa992ee4b625658e5886cd1",
+      "paths": {
+        "frontend/src/views/knowledge/wiki/WikiBrowser.vue": {
+          "before": "a3b79f9748a21c5bf4030686042e58510dc58fc6",
+          "after": "826352b1369d5228796ff4c616bb61c3f6827622",
+          "group": "wiki_reader",
+          "delta_sha256": "b7e8e0c17b83b8e75f454b0673f8ce055fb6be617c4244c7a138c5fef272d5f5"
+        }
+      },
+      "source_delta_notes": {
+        "wiki_reader": "Reviewed accepted466 full actual SFC delta: monotonic synchronous KB/page/edit invalidation, latest request and live-component guards for background refresh/issues. Same12 actual SFC contracts11 baseline assertions fail+1 control ->12 PASS, typecheck and full final-head11 SUCCESS3 SKIP. No model/task/API/permission/history change; explicit navigation/save-overwrite races and manual-editor load fences remain separate."
+      },
+      "new_review_count": 0
+    },
+    "18e22de6b23927bcec3276e08917f901a52aba2a": {
+      "target": "25846741eb0563a95189c04b1195857151dbae70",
+      "previous_reviewed_local_sha": "eb4fa9d7a455700faaa992ee4b625658e5886cd1",
+      "paths": {
+        "frontend/src/views/knowledge/wiki/WikiBrowser.vue": {
+          "before": "a3b79f9748a21c5bf4030686042e58510dc58fc6",
+          "after": "826352b1369d5228796ff4c616bb61c3f6827622",
+          "group": "wiki_reader",
+          "delta_sha256": "b7e8e0c17b83b8e75f454b0673f8ce055fb6be617c4244c7a138c5fef272d5f5"
+        }
+      },
+      "source_delta_notes": {
+        "wiki_reader": "Reviewed accepted466 full actual SFC delta: monotonic synchronous KB/page/edit invalidation, latest request and live-component guards for background refresh/issues. Same12 actual SFC contracts11 baseline assertions fail+1 control ->12 PASS, typecheck and full final-head11 SUCCESS3 SKIP. No model/task/API/permission/history change; explicit navigation/save-overwrite races and manual-editor load fences remain separate."
+      },
+      "new_review_count": 0
+    },
+    "0b505b90d6b3a57cf1f61763234ed0bafd50e5c6": {
+      "target": "25846741eb0563a95189c04b1195857151dbae70",
+      "previous_reviewed_local_sha": "c0125113d2750495a7bbb38619970d8f35d47feb",
+      "paths": {
+        "frontend/src/utils/authRefresh.test.ts": {
+          "before": "baf920a480bd1516c8cb16a87373acd86a881ab5",
+          "after": "fef13aee4528182529479a47e6ff629a064c7154",
+          "group": "auth_storage",
+          "delta_sha256": "04d71812e7d63fc4022d431273a783c799ff1f13783c640c4f3db0f1584548ee"
+        },
+        "frontend/src/utils/authRefresh.ts": {
+          "before": "5ab754d0e9a21d1951cde6fa499ae16a418bccf5",
+          "after": "790d75ca1bdb1816878fe281503047882c743adc",
+          "group": "auth_storage",
+          "delta_sha256": "1ffad0be733d42087cc5acecdbf7a062f2fe62631d67a512a88cea3dfc0b5a53"
+        }
+      },
+      "source_delta_notes": {
+        "auth_storage": "Reviewed accepted468 read-inside-try/finally and per-key cleanup plus actual portal invalidation control. Same14 baseline contracts3 behavior failures/11 controls; candidate25 auth/return/landing passes, typecheck and full final-head9 SUCCESS3 SKIP. SID/OA/return target/portal revisions/embed behavior retained. Final4957 session-generation/access-refresh snapshots and logout races remain independent ADAPT work."
+      },
+      "new_review_count": 0
+    }
+  }
+}
