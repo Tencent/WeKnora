@@ -114,15 +114,30 @@ func (s *FeishuLegacyStore) QueueSourceDocumentReparse(
 			request.KnowledgeBaseID != ds.KnowledgeBaseID {
 			return legacyFence("source_configuration_changed")
 		}
-		target, err := NewFeishuLegacyStore(
-			tx,
-		).SourceReparseTarget(ctx, current, request.KnowledgeID)
+		if request.StagingRecovery != nil && (current.LegacyAccessState != "active" ||
+			(current.Status != types.DataSourceStatusActive && current.Status != types.DataSourceStatusError)) {
+			return legacyFence("staging_source_not_active")
+		}
+		store := NewFeishuLegacyStore(tx)
+		var target *types.FeishuDocumentReparse
+		if request.StagingRecovery != nil {
+			target, err = store.SourceStagingRecoveryTarget(ctx, current, request.StagingRecovery.ResourceID)
+		} else {
+			target, err = store.SourceReparseTarget(ctx, current, request.KnowledgeID)
+		}
 		if err != nil {
 			return err
 		}
 		if target.RootID != request.RootID || target.ExternalID != request.ExternalID ||
 			target.FileType != request.FileType || target.PreviousProcessHash != request.PreviousProcessHash {
 			return legacyFence("document_binding_changed")
+		}
+		if request.StagingRecovery != nil && (target.StagingRecovery == nil ||
+			*target.StagingRecovery != *request.StagingRecovery || target.KnowledgeID != request.KnowledgeID) {
+			return legacyFence("staging_recovery_binding_changed")
+		}
+		if err := store.CheckStagingRecoveryInputs(ctx, current, request); err != nil {
+			return err
 		}
 		if err := tx.Exec("SELECT pg_advisory_xact_lock(hashtextextended(?,0))",
 			"feishu-document-reparse:"+request.KnowledgeID).Error; err != nil {
@@ -147,6 +162,7 @@ func (s *FeishuLegacyStore) QueueSourceDocumentReparse(
 				accepted.ExternalID != request.ExternalID ||
 				accepted.FileType != request.FileType ||
 				accepted.PreviousProcessHash != request.PreviousProcessHash ||
+				SourceStagingRecoveryDigest(&accepted) != SourceStagingRecoveryDigest(request) ||
 				accepted.Initiator.UserID != request.Initiator.UserID ||
 				!bytes.Equal(a, b) {
 				return ErrLegacyVersionBusy
@@ -346,6 +362,9 @@ func sourceReparseProcessMetadata(
 	if claim == nil {
 		return legacyProcessMetadata(previous, candidate, normalize)
 	}
+	if err := NewFeishuLegacyStore(tx).CheckStagingRecoveryInputs(ctx, ds, &claim.request); err != nil {
+		return err
+	}
 	old, err := previous.Metadata.Map()
 	if err != nil {
 		return err
@@ -430,6 +449,13 @@ func SourceDocumentReparseOverrides(ctx context.Context) (*types.KnowledgeProces
 	data, _ := json.Marshal(claim.request.ProcessConfig)
 	_ = json.Unmarshal(data, &config)
 	return &config, true
+}
+
+// SourceStagingRecoveryClaimed can only be true for the exact DB-issued claim;
+// HTTP JSON/headers cannot enable this execution policy.
+func SourceStagingRecoveryClaimed(ctx context.Context) bool {
+	claim, ok := ctx.Value(sourceDocumentReparseKey{}).(*sourceDocumentReparseClaim)
+	return ok && claim != nil && claim.request.StagingRecovery != nil
 }
 
 func completeSourceDocumentReparse(

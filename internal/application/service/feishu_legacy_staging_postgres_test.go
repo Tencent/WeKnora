@@ -69,14 +69,18 @@ func (*legacyNoCloud) GetWeKnoraCloudCredentials(context.Context) *types.WeKnora
 }
 
 func TestFeishuLegacyRealParserEmbeddingPostgres(t *testing.T) {
-	testFeishuLegacyRealParserEmbeddingPostgres(t, false)
+	testFeishuLegacyRealParserEmbeddingPostgres(t, false, false)
 }
 
 func TestSourceDocumentReparseRealParserPostgres(t *testing.T) {
-	testFeishuLegacyRealParserEmbeddingPostgres(t, true)
+	testFeishuLegacyRealParserEmbeddingPostgres(t, true, false)
 }
 
-func testFeishuLegacyRealParserEmbeddingPostgres(t *testing.T, reparseOnly bool) {
+func TestSourceStagingRecoveryRealParserPostgres(t *testing.T) {
+	testFeishuLegacyRealParserEmbeddingPostgres(t, false, true)
+}
+
+func testFeishuLegacyRealParserEmbeddingPostgres(t *testing.T, reparseOnly, stagingOnly bool) {
 	if os.Getenv("FEISHU_LEGACY_TEST_DSN") == "" {
 		t.Skip("requires disposable feishu_atomic_test PostgreSQL/ParadeDB")
 	}
@@ -132,7 +136,7 @@ func testFeishuLegacyRealParserEmbeddingPostgres(t *testing.T, reparseOnly bool)
 		parent bool
 	}{{"feishu", false}, {"feishu_drive", false}, {"feishu", true}, {"feishu_drive", true}} {
 		kind := scenario.kind
-		if reparseOnly && sourceIndex != 0 {
+		if (reparseOnly || stagingOnly) && sourceIndex != 0 {
 			continue
 		}
 		t.Run(fmt.Sprintf("%s/parent=%v", kind, scenario.parent), func(t *testing.T) {
@@ -255,6 +259,10 @@ func testFeishuLegacyRealParserEmbeddingPostgres(t *testing.T, reparseOnly bool)
 			}
 			if scenario.parent {
 				item.Content = []byte(strings.Repeat("oldparsercanary normal content.\n\n", 300))
+			}
+			if stagingOnly {
+				testSourceStagingRecoveryRoundTrip(ctx, t, db, ks, ds, item)
+				return
 			}
 			first, e := ks.StageFeishuLegacyItem(ctx, ds, item, nil)
 			require.NoError(t, e)
@@ -605,8 +613,9 @@ func testFeishuLegacyRealParserEmbeddingPostgres(t *testing.T, reparseOnly bool)
 
 type exactDocumentReparseConnector struct {
 	datasource.Connector
-	kind string
-	item types.FetchedItem
+	kind     string
+	item     types.FetchedItem
+	snapshot func(context.Context) (*types.FetchedItem, error)
 }
 
 func (c *exactDocumentReparseConnector) Type() string { return c.kind }
@@ -622,6 +631,9 @@ func (c *exactDocumentReparseConnector) FetchDocument(
 	item.CurrentSnapshot = func(context.Context) (*types.FetchedItem, error) {
 		snapshot := item
 		return &snapshot, nil
+	}
+	if c.snapshot != nil {
+		item.CurrentSnapshot = c.snapshot
 	}
 	return &item, nil
 }

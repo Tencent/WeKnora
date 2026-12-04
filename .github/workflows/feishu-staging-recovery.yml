@@ -1,0 +1,62 @@
+name: Feishu first staging recovery
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - internal/application/**/feishu*reparse*.go
+      - internal/application/**/feishu_staging_recovery*.go
+      - internal/application/service/feishu_legacy_staging_postgres_test.go
+      - internal/application/service/feishu_legacy_staging.go
+      - internal/application/service/datasource_service.go
+      - internal/handler/datasource_staging_recovery*.go
+      - internal/types/feishu_document_reparse.go
+      - internal/types/datasource.go
+      - internal/types/interfaces/datasource.go
+      - internal/router/routes_infra.go
+      - .github/workflows/feishu-staging-recovery.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  first-import:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: paradedb/paradedb:v0.22.2-pg17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: synthetic-staging-only
+          POSTGRES_DB: feishu_atomic_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d feishu_atomic_test"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      FEISHU_LEGACY_TEST_DSN: postgres://postgres:synthetic-staging-only@localhost:5432/feishu_atomic_test?sslmode=disable
+      SYNC_EXECUTION_POSTGRES_DSN: postgres://postgres:synthetic-staging-only@localhost:5432/feishu_atomic_test?sslmode=disable
+      REQUIRE_SYNC_EXECUTION_POSTGRES: '1'
+      FEISHU_SYNC_SAFETY_ENABLED: 'false'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - run: sudo apt-get update && sudo apt-get install -y build-essential libsqlite3-dev
+      - name: First staging publication, live fences and retained budgets
+        shell: bash
+        run: |
+          set -euo pipefail
+          go test -json -race -p 1 -tags sqlite_fts5 \
+            ./internal/application/service ./internal/application/repository ./internal/handler ./internal/router \
+            -run 'TestSourceStagingRecovery|TestStagingRecovery|TestSourceDocumentReparse|TestSourceReparse' \
+            -count=1 -timeout=12m | tee staging-recovery.jsonl
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: staging-recovery-${{ github.event.pull_request.head.sha || github.sha }}
+          path: staging-recovery.jsonl
+          retention-days: 90

@@ -471,6 +471,8 @@ type SyncCursor struct {
 
 // SyncResult summarizes the outcome of a sync operation
 type SyncResult struct {
+	// A local document intent is not a complete source traversal/result.
+	DocumentOnly      bool                   `json:"document_only,omitempty"`
 	AutoRecovered     int                    `json:"auto_recovered,omitempty"`
 	Discovered        int                    `json:"discovered,omitempty"`
 	Unchanged         int                    `json:"unchanged,omitempty"`

@@ -348,6 +348,10 @@ func RegisterDataSourceRoutes(
 			handler.SourceWriteAccess, handler.ReparseSourceDocument)
 		ds.GET("/:id/documents/:knowledge_id/reparse", g.Viewer(),
 			handler.SourceWriteAccess, handler.SourceDocumentReparseStatus)
+		ds.GET("/:id/staging/:resource_id/retry/plan", g.Viewer(),
+			handler.SourceWriteAccess, handler.StagingRecoveryPlan)
+		ds.POST("/:id/staging/:resource_id/retry", g.Viewer(), handler.SourceWriteAccess, handler.RetryStagingResource)
+		ds.GET("/:id/staging/:resource_id/retry", g.Viewer(), handler.SourceWriteAccess, handler.StagingRecoveryStatus)
 		ds.GET("/:id/safety-recovery/plan", g.Admin(), handler.FeishuRecoveryPlan)
 		ds.POST("/:id/safety-recovery/prepare", g.Admin(), handler.FeishuRecoveryPrepare)
 		ds.GET("/:id/safety-recovery/status", g.Admin(), handler.FeishuRecoveryStatus)
