@@ -22,6 +22,26 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
 
 jobs:
+  audit-scope:
+    name: Audit document change scope
+    if: github.repository == 'suoak/WeKnora'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      run_backend: ${{ steps.scope.outputs.run_backend }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Verify conservative scope classification
+        run: python3 -m unittest discover -s scripts/ci -p test_upstream_audit_scope.py -v
+      - name: Classify exact committed change paths
+        id: scope
+        env:
+          AUDIT_SCOPE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          AUDIT_SCOPE_HEAD: ${{ github.sha }}
+        run: python3 scripts/ci/upstream_audit_scope.py
+
   upstream-source-evidence:
     name: Frozen upstream source evidence
     if: github.repository == 'suoak/WeKnora'
@@ -124,7 +144,8 @@ jobs:
 
   m1-linux-backend:
     name: M1 Linux backend and MCP compatibility
-    if: github.repository == 'suoak/WeKnora'
+    needs: audit-scope
+    if: ${{ !cancelled() && github.repository == 'suoak/WeKnora' && needs.audit-scope.outputs.run_backend != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
