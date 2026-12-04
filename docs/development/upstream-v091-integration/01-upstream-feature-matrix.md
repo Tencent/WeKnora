@@ -1,12 +1,10 @@
 # Upstream full commit coverage
 
-## Batch147 source checkpoint
+## Batch151 source checkpoint
 
-Frozen local source `736519fabaa59e60d5d334fdde93dc1e9214511a`; upstream final `71c32af9273482e0dad013d0e3bea2f4d719516c`. Registry: **801 REVIEWED / 0 STALE**; complete1242 inventory: **441 PENDING**; original853 UNRESOLVED cohort: **66 PENDING**.
+Frozen local `1d141cbf95b57c13fe4da119a7311feccdaaa691`; upstream final `71c32af9273482e0dad013d0e3bea2f4d719516c`. Registry **814 REVIEWED / 0 STALE**; original853 cohort **53 PENDING**; full1242 **428 PENDING**.
 
-This batch first publishes12 original commits:5 first independent whole-original reviews and7 prior-private revalidations/revisions. It also rebinds33 existing registry records to reviewed current source; rebinding and purpose reclassification add0 original reviews. See [the concentrated batch report](147-module-batch-source-review.md) and [source receipts](evidence/batch147-source-coverage.json).
-
-**SOURCE_REVIEW_ONLY.** This writer runs no tests or services. Business A/B remains NOT_RUN. Root-managed release evidence supplies runtime/deployment status; this batch does not create runtime PASS claims. The production dfcc baseline remains unchanged as reported by root.
+13 first public originals =7 first independent reviews +6 recovered private reviews.92 existing records inspected:84 primary-map rebindings and8 primary-unchanged dependency inspections; all add0 original reviews. See [151-module-batch-source-review.md](151-module-batch-source-review.md) and [concentrated source receipts](evidence/batch151-source-coverage.json). SOURCE_REVIEW_ONLY; no runtime PASS or business A/B outcome is asserted by this archival batch. Root supplies separate runtime evidence.
 
 
 | Commit | Interval | Original presence | Semantic review | Decision | Domain | PR | Subject |
@@ -464,7 +462,7 @@ This batch first publishes12 original commits:5 first independent whole-original
 | 11aa00f85f22 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | ADAPT | assistant-runtime | 3936 | fix(agent): preserve untouched numeric tool arguments during casting (#3936) |
 | 9a2cd2006373 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | MERGE | frontend | 3818 | fix(frontend): keep target="_blank" on sanitized markdown links (#3818) |
 | a75e8e9ac0ac | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | PARTIAL | datasource | 3985 | fix(datasource): 语雀/Notion/IMA/飞书连接器 API 响应体补体积上限 (#3985) |
-| b5fd79edf283 | v0.8.2..v0.8.3 | UNRESOLVED | PENDING | ADAPT | other | 3929 | fix(model): treat 400 as reachable in chat connection test again (#3929) |
+| b5fd79edf283 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | ADAPT | other | 3929 | fix(model): treat 400 as reachable in chat connection test again (#3929) |
 | 1826f46b1217 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | ADAPT | parsing | 3891 | fix(docparser): 云解析超时改为跟随既有配置，不再硬编码 (#3891) |
 | 99b4c3a9b0d3 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | ADAPT | retrieval | 3956 | feat(rerank): support Hugging Face TEI protocol (#3956) |
 | d84cdabac490 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | DEFER | datasource | 3824 | fix(rss): refresh titles and source links when article text is unchanged (#3824) |
@@ -487,7 +485,7 @@ This batch first publishes12 original commits:5 first independent whole-original
 | 005627b180c6 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | ADAPT | assistant-runtime |  | fix(agent): compare tool enum values without string coercion |
 | b14bcbcd541f | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | ADAPT | datasource | 3693 | fix(notion): 保留正文抓取失败时的同步游标 (#3693) |
 | 04da26024c24 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | ADAPT | retrieval | 3881 | fix(weaviate): CopyIndices 补游标防护，并修掉 GraphQL 报错时的 panic (#3881) |
-| 5d40f81ee402 | v0.8.2..v0.8.3 | UNRESOLVED | PENDING | ADAPT | other | 3809 | fix(im): retry Yunzhijia attachment downloads (#3809) |
+| 5d40f81ee402 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | ADAPT | other | 3809 | fix(im): retry Yunzhijia attachment downloads (#3809) |
 | 419f17fc651d | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | ADAPT | wiki | 3931 | fix(wiki): resolve titles for unloaded backlinks (#3931) |
 | cbfc0fed4a1c | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | ADAPT | retrieval | 3758 | fix(chat): 在模型上下文中标注 FILTER_TOP_K 的子集截断，避免把前 N 条当作全集作答 (#3758) |
 | abc365f91919 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | PARTIAL | wiki | 3793 | fix(wiki): 唯一写出口 UpdatePage 拦住丢表格行的机器重写（agent 整页写入不再静默改短页面） (#3793) |
@@ -496,7 +494,7 @@ This batch first publishes12 original commits:5 first independent whole-original
 | 3d01bebce3d7 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | ADAPT | parsing | 3924 | fix(docreader): resolve EPUB images relative to their chapters (#3924) |
 | 4243018ff1f5 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | ADAPT | other | 3905 | fix(mcp): report advertised directory failures in connection tests (#3905) |
 | a1450d382e39 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | ADAPT | other | 3752 | fix(knowledge): claim cloned and released document images in the resource catalog (#3752) |
-| 65f88f412143 | v0.8.2..v0.8.3 | UNRESOLVED | PENDING | ADAPT | retrieval | 4013 | feat: judge image hits by their image in rerank and show them to vision models (#4013) |
+| 65f88f412143 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | DEFER | retrieval | 4013 | feat: judge image hits by their image in rerank and show them to vision models (#4013) |
 | 52617f64106e | v0.8.2..v0.8.3 | UNRESOLVED | PENDING | ADAPT | assistant-runtime | 4054 | fix(sandbox): omit env overrides when creating Aliyun E2B sandboxes from snapshots (#4054) |
 | 602d0c388bf1 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | DEFER | parsing | 4073 | feat: support app and docreader build download mirrors (#4073) |
 | d074ec7b0b63 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | ADAPT | retrieval | 4010 | fix(websearch): return results for non-webpage Metaso scopes (#4010) |
@@ -643,7 +641,7 @@ This batch first publishes12 original commits:5 first independent whole-original
 | 4d767d9dc4ea | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | datasource | 4415 | fix(yuque): 两处 offset 分页补跳数上限、重复页检测与 meta.total 提前结束 (#4415) |
 | b2e81a9ac4e2 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | datasource | 4413 | fix(notion): 附件下载失败中止本轮不再推进游标，附件不再永久缺失 (#4413) |
 | 26ff9888238d | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | datasource | 4411 | fix(notion): 递归子块分页补重复游标与跳数上限，兜底不再被空页绕过 (#4411) |
-| 75e7ee4d41a8 | v0.8.3..v0.9.0 | UNRESOLVED | PENDING | ADAPT | other | 4426 | test(mcp): cover read_document query and pagination contract (#4426) |
+| 75e7ee4d41a8 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | other | 4426 | test(mcp): cover read_document query and pagination contract (#4426) |
 | f89a15e61c9f | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | MERGE | frontend | 4382 | fix(frontend): bundle PDF.js wasm decoders (#4382) |
 | 44d90beea22a | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | DEFER | parsing | 4424 | feat(docreader): 上传 HTML 只索引正文，与 URL 导入路径对齐（开关，默认关） (#4424) |
 | 2c0d8384398c | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ALREADY_PRESENT | datasource | 4399 | fix(feishu): stop logging tenant access token fragments (#4399) |
@@ -685,7 +683,7 @@ This batch first publishes12 original commits:5 first independent whole-original
 | d5771334c434 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | MERGE | frontend | 4517 | fix(download): honor language tags in extended filenames (#4517) |
 | 8ed3676f11da | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | MERGE | frontend | 4515 | fix(preview): distinguish image and audio ISO media brands (#4515) |
 | 9110cb2da170 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | DEFER | retrieval | 4502 | fix(postgres): support pgsearch keyword scoring (#4502) |
-| e6fd3fd3e2d4 | v0.8.3..v0.9.0 | UNRESOLVED | PENDING | ADAPT | other | 4578 | fix(im): resolve resource URLs through bound storage backends (#4578) |
+| e6fd3fd3e2d4 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | other | 4578 | fix(im): resolve resource URLs through bound storage backends (#4578) |
 | 8d47e6e979e6 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | DEFER | parsing | 4381 | feat(image): add opt-in, bounded preprocessing before OCR (#4381) |
 | 1ba07b0f726e | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | retrieval | 4583 | fix(web-search): keep error previews valid UTF-8 (#4583) |
 | 9981c9fedd7e | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | other | 4581 | fix(faq): preserve disabled state when importing entries (#4581) |
@@ -1012,12 +1010,12 @@ This batch first publishes12 original commits:5 first independent whole-original
 | 98d3bbc62e7f | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ALREADY_PRESENT | evaluation | 4871 | perf(metric): reuse the fixed word-tokenization regexp (#4871) |
 | 07f36ed55eef | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | BETTER_LOCAL | models | 4870 | fix(embedding): reject non-positive batch sizes before pooling (#4870) |
 | 9fa18dbc9324 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | assistant-runtime | 4866 | fix(frontend): skip organization requests for reserved agent scopes (#4866) |
-| b1cfaabf6441 | v0.9.0..v0.9.1 | UNRESOLVED | PENDING | ADAPT | other | 4858 | docs(mcp): add Baizhi Cloud Browser resource-management example (#4858) |
+| b1cfaabf6441 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | DEFER | other | 4858 | docs(mcp): add Baizhi Cloud Browser resource-management example (#4858) |
 | 9b1151410a34 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | other | 4857 | fix(knowledge): bound generated index inputs during ingestion (#4857) |
 | 9a076d37f106 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | BETTER_LOCAL | wiki | 4825 | fix(wiki): reject degenerate rewrite output (#4825) |
 | e2a57344708f | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | retrieval | 3364 | feat(retriever/postgres): build the HNSW index for any embedding dimension (#3364) |
 | 2d1cd2712acb | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | PARTIAL | wiki | 4732 | feat(system): add document progress and bounded Wiki starts (#4732) |
-| efdca5bae6c1 | v0.9.0..v0.9.1 | UNRESOLVED | PENDING | ADAPT | other | 4902 | feat(website): add community adopter showcase (#4902) |
+| efdca5bae6c1 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | DEFER | other | 4902 | feat(website): add community adopter showcase (#4902) |
 | f851d40f8b54 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | DEFER | other | 5029 | fix(docs): encode gallery screenshot as PNG (#5029) |
 | 43f63dec29ea | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | frontend | 5032 | fix(gallery): align image evidence editing with viewer controls (#5032) |
 | b0a542c11e49 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | DEFER | wiki | 5033 | fix(wiki): clarify graph detail slider and stabilize legend width (#5033) |
@@ -1058,7 +1056,7 @@ This batch first publishes12 original commits:5 first independent whole-original
 | 0d8a820065e0 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | BETTER_LOCAL | retrieval | 5217 | fix(retrieval): exclude chunks from cancelled documents (#5217) |
 | 7c6be8bdf21e | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | parsing | 4649 | feat(gallery): sort PDF images by source page (#4649) |
 | 6d6049404f2d | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | parsing | 5057 | fix(docparser): send Authorization header on legacy MinerU /file_parse and /docs probes (#5057) |
-| 6749d78f7abd | v0.9.0..v0.9.1 | UNRESOLVED | PENDING | ADAPT | other | 5233 | fix(mcp-server): allow creating sessions without a knowledge base (#5233) |
+| 6749d78f7abd | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | other | 5233 | fix(mcp-server): allow creating sessions without a knowledge base (#5233) |
 | 954646fb6564 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | MERGE | other | 5123 | fix(mcp-server): preserve partial answers on explicit chat stops (#5123) |
 | 38741bb1fbae | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | other | 5103 | fix(mcp-server): add timeout to non-chat API requests (#5103) |
 | dd09f4f03ecf | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | BETTER_LOCAL | retrieval | 5259 | fix(qa): resolve the rerank model on the KnowledgeQA pipeline (#5259) |
@@ -1093,7 +1091,7 @@ This batch first publishes12 original commits:5 first independent whole-original
 | 2d4ba31d89bf | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | BETTER_LOCAL | datasource | 5251 | fix(datasource): retry failed sync completion writes (#5251) |
 | 0e9387fdf8d9 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | PARTIAL | datasource | 5232 | fix(datasource): retry failed sync metadata reads (#5232) |
 | 735b927e120c | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | datasource | 5106 | fix(datasource): treat VLM/ASR prerequisite rejections as permanent (#5106) |
-| b1bb33971abf | v0.9.0..v0.9.1 | UNRESOLVED | PENDING | ADAPT | other | 5207 | fix: preserve storage bindings on model-only config updates (#5207) |
+| b1bb33971abf | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ALREADY_PRESENT | other | 5207 | fix: preserve storage bindings on model-only config updates (#5207) |
 | 417e39593642 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ALREADY_PRESENT | models | 5223 | fix(handler): preserve omitted knowledge base configuration (#5223) |
 | e50ea9fe30c5 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | BETTER_LOCAL | parsing | 5215 | fix(docparser): name the engine and surface the upstream error on parse failures (#5215) |
 | 20f6f724f50b | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | models | 5209 | fix(frontend): scope the last-chat-model key per user (#5209) |
@@ -1174,7 +1172,7 @@ This batch first publishes12 original commits:5 first independent whole-original
 | 4208950fd981 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | assistant-runtime | 5484 | fix(agent): budget rendered document pages (#5484) |
 | 4362b0102569 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ALREADY_PRESENT | retrieval | 5527 | fix(rerank): reject malformed NVIDIA NIM rankings (#5527) |
 | 4b40f9c96dbd | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | wiki | 5560 | fix(wiki): reject page creation after knowledge base deletion (#5560) |
-| a1fa13cb22d4 | v0.9.0..v0.9.1 | UNRESOLVED | PENDING | ADAPT | other |  | fix(website): adapt adopter cards and expose website links |
+| a1fa13cb22d4 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | DEFER | other |  | fix(website): adapt adopter cards and expose website links |
 | eaed8597891b | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | DEFER | frontend | 5012 | chore(i18n): align zh-TW terminology with Taiwan usage (#5012) |
 | d93888dcd94c | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | BETTER_LOCAL | datasource |  | fix(feishu): reject incomplete docx and bitable pagination |
 | 20bee1c1c7f0 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | DEFER | frontend | 5041 | fix(automation): isolate asynchronous editor sessions (#5041) |
@@ -1194,11 +1192,11 @@ This batch first publishes12 original commits:5 first independent whole-original
 | 3ff8f28edd9a | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | BETTER_LOCAL | parsing | 5444 | fix(chunker): align preview estimates with the token budget (#5444) |
 | b5e4b31ebe1c | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | MERGE | frontend | 5453 | fix(preview): preserve escaped pipes when repairing imported tables (#5453) |
 | 6a0e2e0bd50b | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | MERGE | frontend | 5456 | fix(frontend): preserve whitespace in conversation Markdown exports (#5456) |
-| 42ace9e1090f | v0.9.0..v0.9.1 | UNRESOLVED | PENDING | ADAPT | assistant-runtime | 5461 | fix(frontend): match agent rerank requirement to enabled tools (#5461) |
+| 42ace9e1090f | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | assistant-runtime | 5461 | fix(frontend): match agent rerank requirement to enabled tools (#5461) |
 | 40db7fbff93a | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | frontend | 5517 | fix(frontend): paginate documents when the viewport is not filled (#5517) |
 | fca90bba74b5 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | datasource | 5566 | fix(notion): retry sync after nested block fetch failures (#5566) |
 | 55f634e1b470 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | MERGE | assistant-runtime | 5489 | fix(chat): count search-step files by document, not knowledge base (#5489) |
-| 187b5f1abd22 | v0.9.0..v0.9.1 | UNRESOLVED | PENDING | ADAPT | other | 5570 | fix(website): unify enterprise case cards and navigation (#5570) |
+| 187b5f1abd22 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | DEFER | other | 5570 | fix(website): unify enterprise case cards and navigation (#5570) |
 | 0df33ad3b60f | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | datasource |  | fix(notion): skip 404 nested blocks and preserve database record retry |
 | 0d370dc9b967 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ALREADY_PRESENT | models |  | fix(rerank): reject malformed DashScope rankings |
 | a5f0fb381063 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | frontend |  | fix(preview): resolve parenthesized and indented Markdown images |
@@ -1222,7 +1220,7 @@ This batch first publishes12 original commits:5 first independent whole-original
 | 0bc7ca29dde3 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | assistant-runtime |  | fix(system): support cross-page server-side search in platform user management |
 | 39f2ae1c7f3f | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | assistant-runtime |  | fix(system): harden search error/lock state transitions and fix Go lint lll violations |
 | 60dbbc80b274 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | assistant-runtime |  | fix(data-analysis): auto-detect Excel header rows, check result consistency, and surface analysis failures |
-| 53ce747b5ca4 | v0.9.0..v0.9.1 | UNRESOLVED | PENDING | ADAPT | other | 5690 | feat(website): add eight community partners to showcase (#5690) |
+| 53ce747b5ca4 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | DEFER | other | 5690 | feat(website): add eight community partners to showcase (#5690) |
 | c45922ce22e3 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | MERGE | datasource |  | fix(feishu): resolve mentions in incoming messages |
 | a6449dea85ea | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | assistant-runtime |  | feat(embed): allow deleting signed visitor sessions |
 | 69417a238b2f | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | PARTIAL | wiki |  | fix(wiki): persist finalize work before settling ingest batches |
