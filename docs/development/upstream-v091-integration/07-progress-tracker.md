@@ -1,5 +1,13 @@
 # 专项进度与交付台账
 
+## Current third-module checkpoint 6ede01ad
+
+[Batch134](134-next-module-source-review.md) adds59 actual whole-commit reviews; registry333 REVIEWED/0 STALE, original853 queue523 remaining. Cumulative179 new reviews across three module batches. Three actual main-delta revalidations add zero. ADAPT/MERGE decisions enter independent development queues and are not counted as shipped capabilities.
+
+PR457 is accepted with optional Personal MCP record metadata and18 total native race passes; immutable source version/original-file fidelity are not implied. PR453 citation fidelity is accepted at main eb4fa9d7a455700faaa992ee4b625658e5886cd1 (13 SUCCESS/3 SKIP). PR458 attempt-slot fencing remains a candidate until final-head gates and merge complete. Frozen2616e6a5 cloud native/image material is independently verified and excludes those later changes. Existing test services are mixed-source, not a uniform deployment. User permits reboot only after19:00 Asia/Shanghai; existing containers remain in use. No MySQL/recovery operations, server image builds or service switch. Test deployment, new-version client validation, real business A/B and production remain NOT_RUN. Harness is waived.
+
+The following sections are historical checkpoints at their stated revisions.
+
 ## Source citation candidate after159d00a7
 
 Upstream #4544 and #5409 are adapted as one source-reference unit: one-pass occurrence indexing retains exact numeric/duplicate/order gates; math-closing delimiters keep their citation newline for kb/web tags. Go package baseline28 PASS, candidate race x3=84 PASS0skip; unchanged expanded math contracts baseline9assertFAIL2controls -> candidate11PASS. Related frontend84PASS; corrected npm type-checkPASS. Windows2000-row microbench medians improve2.79x for distinct prefixes and4.42x for shared prefixes, with additional index allocation and no worst-case linearity/business speed claim. [Actual logs, failed invocation and scope](evidence/source-citation-fidelity-native.json). Cloud CI, uniform test deployment, real PDF/web/MCP source fidelity, business A/B and production are NOT_RUN at creation; no model call, migration, parser mode, permission or tool protocol change. Implementing these two already-reviewed commits adds zero audit count.
@@ -600,3 +608,7 @@ Local vet and changed-file formatting/120-column checks PASS. Same JSON baseline
 ## DocReader resolver and Milvus probe candidate
 
 Original upstream #3654 is reused as one six-file fix: avoid process-global gRPC resolver changes while retaining explicit DNS targets; validate Milvus authentication/database through the already-used SDK, with SSRF-safe dialing and sanitized errors. Keep local configurable132MiB default transport headroom, shared TLS/token helpers, row-aware/parser semantic spans and existing raw-input versus trusted-configuration validation boundaries. No vector engine/model change or schema migration. Native cloud gate requires the same two resolver and one wrong-credential baseline failures with unsafe-address controls, then candidate race x3 plus retained transport-budget tests. Windows client-only preflight is BLOCKED at process startup0xc0000139; zero assertions ran and it is not counted as a behavioral baseline. Cloud/CI and live DocReader/Milvus/business/production acceptance are NOT_RUN at creation.
+
+## Temporary OCR integrity candidate
+
+The temporary-document transcription caller now uses the existing OCR extraction context, validates output before inclusion, and suppresses caption fallback after failed/invalid OCR. Explicit no-text and valid sparse-text caption behavior remains; original parsed body/images are retained when enrichment is unavailable. No automatic retry, new model, queue deletion or migration. RemoteAPIVLM already guards marked non-Feishu length completions; this change connects that guard to the actual caller. Cloud identical-contract baseline/candidate race gate added, including loopback remote finish_reason=length and request-error/no-text controls. Native cloud/CI, deployment, business OCR fidelity and production are NOT_RUN at creation. Persisted per-page OCR error/partial UI and other VLM-provider truncation semantics remain separate gaps; no claim of complete attachment status management.

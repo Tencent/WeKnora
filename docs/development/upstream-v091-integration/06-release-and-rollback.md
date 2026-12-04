@@ -1,5 +1,13 @@
 # 发布与回滚
 
+## Current third-module checkpoint 6ede01ad
+
+[Batch134](134-next-module-source-review.md) adds59 actual whole-commit reviews; registry333 REVIEWED/0 STALE, original853 queue523 remaining. Cumulative179 new reviews across three module batches. Three actual main-delta revalidations add zero. ADAPT/MERGE decisions enter independent development queues and are not counted as shipped capabilities.
+
+PR457 is accepted with optional Personal MCP record metadata and18 total native race passes; immutable source version/original-file fidelity are not implied. PR453 citation fidelity is accepted at main eb4fa9d7a455700faaa992ee4b625658e5886cd1 (13 SUCCESS/3 SKIP). PR458 attempt-slot fencing remains a candidate until final-head gates and merge complete. Frozen2616e6a5 cloud native/image material is independently verified and excludes those later changes. Existing test services are mixed-source, not a uniform deployment. User permits reboot only after19:00 Asia/Shanghai; existing containers remain in use. No MySQL/recovery operations, server image builds or service switch. Test deployment, new-version client validation, real business A/B and production remain NOT_RUN. Harness is waived.
+
+The following sections are historical checkpoints at their stated revisions.
+
 ## Current second module batch at2616e6a5
 
 [Batch133](133-next-module-source-review.md) adds60 source reviews across models/data sources/Wiki: cumulative274 reviewed, original853 queue582 pending, full inventory968 semantic pending and zero stale. Two source-delta revalidations add zero; the prior batch132 adds60, so the two batches contribute120 actual new reviews. Implementations, CI, test deployment, real business acceptance and production remain distinct states.

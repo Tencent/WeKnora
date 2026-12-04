@@ -116,5 +116,13 @@
       "reason": "Preserve late automatic PR/main-compatibility gates; cancellations are not test failures or PASS."
     }
   ],
-  "main_compatibility": "Merged accepted2a392ee9; only tracker insertion conflict combined both feature and accepted-audit checkpoints. Final-head applicable CI PENDING."
+  "main_compatibility": "Merged accepted2a392ee9; only tracker insertion conflict combined both feature and accepted-audit checkpoints. Final-head applicable CI PENDING.",
+  "final_accepted_head": "6fbeca93affaf0daf35e0e0aa33c225776f4211c",
+  "accepted_main": "eb4fa9d7a455700faaa992ee4b625658e5886cd1",
+  "final_applicable_ci": {
+    "success": 13,
+    "skip": 3,
+    "fail": 0,
+    "receipt": "pr-453-acceptance.json"
+  }
 }
