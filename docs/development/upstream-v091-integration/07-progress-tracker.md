@@ -1,5 +1,10 @@
 # 专项进度与交付台账
 
+## Batch 141 source checkpoint
+
+Frozen `7c8dc65739155da3654f81fd0860251374dc7a45`: registry736 REVIEWED/0 STALE, original131 remaining, full506 PENDING. Adds49 original reviews; #4095 remains pending. Source rebinding and #478/#480 purpose adoption add0 rows. See [module evidence](141-next-module-source-review.md) and [exact receipts](evidence/batch141-source-coverage.json). Actual deployed/tested packet remains b797; no new business AB or production completion.
+
+
 ## b797 测试环境统一部署与首次真实客户端验收（2026-12-04）
 
 已在唯一既有测试环境部署 `b7970c514ed3a7bc6d0ad32e7310a56c9346089c` 同源 APP、worker2、Frontend、DocReader；8 个 Compose 服务，无测试机镜像构建。三个应用健康检查通过，四个替换容器均实际限制 swap；PostgreSQL、Redis、入口原实例及业务 MySQL 保持。完整镜像来源、运行状态和限制见 [实际验收证据](evidence/b797-test-rollout.json)。

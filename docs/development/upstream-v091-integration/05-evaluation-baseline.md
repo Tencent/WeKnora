@@ -1,5 +1,10 @@
 # 企业知识质量评测基线
 
+## Batch 141 source checkpoint
+
+Frozen `7c8dc65739155da3654f81fd0860251374dc7a45`: registry736 REVIEWED/0 STALE, original131 remaining, full506 PENDING. Adds49 original reviews; #4095 remains pending. Source rebinding and #478/#480 purpose adoption add0 rows. See [module evidence](141-next-module-source-review.md) and [exact receipts](evidence/batch141-source-coverage.json). Actual deployed/tested packet remains b797; no new business AB or production completion.
+
+
 ## Ninth module source checkpoint
 
 [Batch140](140-next-module-source-review.md):47 original unresolved whole-source reviews; registry687 REVIEWED/0 STALE atb7970c51, original853 queue180 remaining. Full1242 semantic PENDING555 includes ancestry not yet source-reviewed. Accepted476 and queued478 have separate actual evidence. Test-host authorized normal reboot restored MySQL+8existing containers and enabled enforced swap; currentresourceadmission passes. One environment only. b797 cloud packet/transfer verification precedes deployment; new-version business A/B and production NOT_RUN.
