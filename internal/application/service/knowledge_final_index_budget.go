@@ -1,10 +1,12 @@
 package service
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/Tencent/WeKnora/internal/application/service/retriever"
 	"github.com/Tencent/WeKnora/internal/infrastructure/chunker"
 	"github.com/Tencent/WeKnora/internal/types"
 )
@@ -48,10 +50,13 @@ func buildUpdatedChunkIndexInfos(
 // once. The existing token_limit allowance is heuristic, not a model tokenizer.
 func validateFinalIndexInfoBudget(infos []*types.IndexInfo, cfg chunker.SplitterConfig) error {
 	budget := chunker.EmbeddingRuneBudget(cfg)
-	if budget == 0 {
-		return nil
-	}
 	for i, info := range infos {
+		if err := retriever.ValidateEmbeddingInput(context.Background(), info.Content); err != nil {
+			return fmt.Errorf("embedding input %d: %w", i, err)
+		}
+		if budget == 0 {
+			continue
+		}
 		count := utf8.RuneCountInString(info.Content)
 		if count > budget {
 			return fmt.Errorf("embedding character allowance exceeded: "+

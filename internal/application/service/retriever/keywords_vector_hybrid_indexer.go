@@ -20,12 +20,13 @@ import (
 	"golang.org/x/sync/errgroup"
 )
 
-// safetyMaxChars is an absolute upper bound for any single embedding input.
-// Beyond this we truncate (with a warning) instead of blindly forwarding to
-// the embedding API, which would either error out or silently truncate in a
-// model-specific way. Set well above any current chunkSize budget so it only
-// kicks in for genuinely pathological inputs.
+// safetyMaxChars is a character safety ceiling, not a tokenizer estimate.
+// Oversized vector inputs are rejected before provider dispatch; source text
+// and required row/field context must never be silently truncated here.
 const safetyMaxChars = 20000
+
+// ErrEmbeddingInputTooLarge refuses silent loss before embedding dispatch.
+var ErrEmbeddingInputTooLarge = errors.New("embedding input exceeds character safety ceiling")
 
 // embedRetryAttempts and embedRetryBaseDelay control the exponential backoff
 // applied to BatchEmbedWithPool calls.
@@ -81,7 +82,11 @@ func (v *KeywordsVectorHybridRetrieveEngineService) Index(ctx context.Context,
 	params := make(map[string]any)
 	embeddingMap := make(map[string][]float32)
 	if slices.Contains(retrieverTypes, types.VectorRetrieverType) {
-		embedding, err := embedder.Embed(ctx, sanitizeForEmbedding(ctx, indexInfo.Content))
+		content := sanitizeForEmbedding(ctx, indexInfo.Content)
+		if err := validateEmbeddingInputLength(content); err != nil {
+			return err
+		}
+		embedding, err := embedder.Embed(ctx, content)
 		if err != nil {
 			return err
 		}
@@ -101,6 +106,16 @@ func (v *KeywordsVectorHybridRetrieveEngineService) BatchIndex(ctx context.Conte
 	}
 
 	if slices.Contains(retrieverTypes, types.VectorRetrieverType) {
+		// Admit the complete batch before any model call or repository save.
+		// A later invalid window must not leave earlier windows billed/indexed.
+		for i, info := range indexInfoList {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if err := validateEmbeddingInputLength(sanitizeForEmbedding(ctx, info.Content)); err != nil {
+				return fmt.Errorf("embedding input %d: %w", i, err)
+			}
+		}
 		const (
 			batchSize      = 40
 			maxConcurrency = 5
@@ -171,10 +186,8 @@ func batchEmbedWithBackoff(ctx context.Context, embedder embedding.Embedder, con
 	return embeddings, err
 }
 
-// sanitizeForEmbedding caps content length at safetyMaxChars characters so
-// pathologically large inputs cannot blow up the embedding API call. The
-// truncation point is char-based, not token-based, so it sits well above any
-// realistic token limit. We log a warning whenever truncation kicks in.
+// sanitizeForEmbedding removes inline binary payloads while retaining all text.
+// Length admission is separate so source digests bind the complete provider input.
 func sanitizeForEmbedding(ctx context.Context, content string) string {
 	sanitized := content
 	// Scrubbing only matters when an inline base64 payload is present; skip the
@@ -185,17 +198,29 @@ func sanitizeForEmbedding(ctx context.Context, content string) string {
 		}
 	}
 
-	if utf8.RuneCountInString(sanitized) <= safetyMaxChars {
-		return sanitized
+	return sanitized
+}
+
+// ValidateEmbeddingInput applies the same payload scrub and character ceiling as
+// the vector indexer. Callers may use it before their own writes or deletions.
+// It does not estimate model tokens or mutate the source.
+func ValidateEmbeddingInput(ctx context.Context, content string) error {
+	return validateEmbeddingInputLength(sanitizeForEmbedding(ctx, content))
+}
+
+func validateEmbeddingInputLength(content string) error {
+	count := utf8.RuneCountInString(content)
+	if count > safetyMaxChars {
+		return fmt.Errorf("%w: input_runes=%d budget_runes=%d; "+
+			"source retained; model tokenizer not verified",
+			ErrEmbeddingInputTooLarge, count, safetyMaxChars)
 	}
-	runes := []rune(sanitized)
-	logger.Warnf(ctx, "embedding input truncated: %d runes -> %d", len(runes), safetyMaxChars)
-	return string(runes[:safetyMaxChars])
+	return nil
 }
 
 // EmbeddingInputDigest uses the exact provider-input normalization used by
 // Index/BatchIndex. Source proofs bind the bytes the model will actually see,
-// including the existing payload scrub and length limit.
+// including payload scrubbing. Oversized inputs are refused, never shortened.
 func EmbeddingInputDigest(ctx context.Context, content string) [32]byte {
 	return sha256.Sum256([]byte(sanitizeForEmbedding(ctx, content)))
 }

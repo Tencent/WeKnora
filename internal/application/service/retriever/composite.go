@@ -239,6 +239,11 @@ func (c *CompositeRetrieveEngine) concurrentExecWithError(
 func (c *CompositeRetrieveEngine) Index(ctx context.Context,
 	embedder embedding.Embedder, indexInfo *types.IndexInfo,
 ) error {
+	if c.SupportRetriever(types.VectorRetrieverType) {
+		if err := ValidateEmbeddingInput(ctx, indexInfo.Content); err != nil {
+			return err
+		}
+	}
 	err := c.concurrentExecWithError(ctx, func(ctx context.Context, engineInfo *engineInfo) error {
 		if err := engineInfo.retrieveEngine.Index(ctx, embedder, indexInfo, engineInfo.retrieverType); err != nil {
 			logger.Errorf(ctx, "Repository %s failed to save: %v", engineInfo.retrieveEngine.EngineType(), err)
@@ -255,6 +260,16 @@ func (c *CompositeRetrieveEngine) BatchIndex(ctx context.Context,
 ) error {
 	// Deduplicate sourceIDs
 	indexInfoList = common.Deduplicate(func(info *types.IndexInfo) string { return info.SourceID }, indexInfoList...)
+	if c.SupportRetriever(types.VectorRetrieverType) {
+		for i, info := range indexInfoList {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if err := ValidateEmbeddingInput(ctx, info.Content); err != nil {
+				return fmt.Errorf("embedding input %d: %w", i, err)
+			}
+		}
+	}
 	err := c.concurrentExecWithError(ctx, func(ctx context.Context, engineInfo *engineInfo) error {
 		if err := engineInfo.retrieveEngine.BatchIndex(
 			ctx,
