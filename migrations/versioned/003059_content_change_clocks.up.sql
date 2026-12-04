@@ -41,10 +41,10 @@ BEGIN
  IF inserted=0 AND previous.digest=d AND previous.removed=gone
     AND previous.knowledge_base_id=kb THEN RETURN; END IF;
  UPDATE knowledge_content_clocks SET knowledge_base_id=kb,digest=d,removed=gone,
-   changed_at=transaction_timestamp() WHERE entry_id=entry;
+   changed_at=GREATEST(changed_at,clock_timestamp()) WHERE entry_id=entry;
  FOR target IN SELECT DISTINCT x FROM unnest(ARRAY[previous.knowledge_base_id,kb]) x ORDER BY x LOOP
    INSERT INTO knowledge_base_content_clocks(knowledge_base_id,changed_at)
-   VALUES(target,transaction_timestamp()) ON CONFLICT(knowledge_base_id) DO UPDATE
+   VALUES(target,clock_timestamp()) ON CONFLICT(knowledge_base_id) DO UPDATE
    SET changed_at=GREATEST(knowledge_base_content_clocks.changed_at,EXCLUDED.changed_at);
  END LOOP;
 END $$;
@@ -59,9 +59,12 @@ BEGIN
    AND (NEW.deleted_at IS NULL)=(OLD.deleted_at IS NULL) THEN RETURN NEW; END IF;
  -- Personal staging is invisible. Its committed published receipt below is
  -- authoritative for body changes; a later move/rename remains an entry change.
- IF row_value.channel='feishu_personal' AND TG_OP<>'DELETE' AND NOT EXISTS (
-   SELECT 1 FROM task_pending_ops WHERE scope='personal_exact_receipt_v1'
-   AND scope_id=row_value.id AND op='published') THEN RETURN NEW; END IF;
+ IF row_value.channel='feishu_personal' THEN
+   IF NOT EXISTS (SELECT 1 FROM knowledge_content_clocks
+      WHERE entry_id='personal:'||row_value.id) THEN RETURN NULL; END IF;
+   IF TG_OP='UPDATE' AND NEW.folder_path IS NOT DISTINCT FROM OLD.folder_path
+      AND (NEW.deleted_at IS NULL)=(OLD.deleted_at IS NULL) THEN RETURN NEW; END IF;
+ END IF;
  PERFORM knowhub_record_content_change('knowledge:'||row_value.id,row_value.knowledge_base_id,
    knowhub_content_digest(row_value),TG_OP='DELETE' OR row_value.deleted_at IS NOT NULL);
  IF TG_OP='DELETE' THEN RETURN OLD; END IF;
@@ -91,9 +94,8 @@ BEGIN
  IF NEW.scope<>'personal_exact_receipt_v1' OR NEW.op<>'published' THEN RETURN NEW; END IF;
  body_hash:=NEW.payload::jsonb->>'file_sha256';
  IF body_hash IS NULL OR body_hash='' THEN RETURN NEW; END IF;
- IF TG_OP='UPDATE' AND OLD.op='published'
- AND OLD.payload::jsonb->>'file_sha256'=body_hash THEN RETURN NEW; END IF;
- SELECT knowledge_base_id INTO kb FROM knowledges WHERE id=NEW.scope_id AND deleted_at IS NULL;
+ SELECT knowledge_base_id,md5(jsonb_build_array(body_hash,title,file_name,source,folder_path)::text)
+ INTO kb,body_hash FROM knowledges WHERE id=NEW.scope_id AND deleted_at IS NULL;
  IF kb IS NOT NULL THEN
    PERFORM knowhub_record_content_change('personal:'||NEW.scope_id,kb,body_hash,false);
  END IF;
@@ -101,7 +103,8 @@ BEGIN
 END $$;
 -- Seed already published body identities without assigning a historical time.
 INSERT INTO knowledge_content_clocks(entry_id,knowledge_base_id,digest,removed)
- SELECT 'personal:'||o.scope_id,k.knowledge_base_id,o.payload::jsonb->>'file_sha256',false
+ SELECT 'personal:'||o.scope_id,k.knowledge_base_id,
+ md5(jsonb_build_array(o.payload::jsonb->>'file_sha256',k.title,k.file_name,k.source,k.folder_path)::text),false
  FROM task_pending_ops o JOIN knowledges k ON k.id=o.scope_id
  WHERE o.scope='personal_exact_receipt_v1' AND o.op='published'
  AND COALESCE(o.payload::jsonb->>'file_sha256','')<>'' ON CONFLICT DO NOTHING;

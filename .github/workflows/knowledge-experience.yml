@@ -41,7 +41,7 @@ jobs:
         with:
           go-version: '1.26.8'
           cache: true
-      - run: go test -tags sqlite_fts5 -p 2 -count=1 -timeout=10m ./internal/datasource ./internal/application/repository ./internal/handler ./internal/application/service/chat_pipeline ./internal/handler/session -run 'TestDefaultSync|TestScheduler|TestValidateSyncSchedule|Test.*KnowledgeBase|Test.*KnowledgeSearch|Test.*SearchKnowledge|TestSearch|Test.*Private|Test.*ContentClock|TestRequireTenantAPIKey|TestFilterKnowledge|TestTenantAPIKeySearch|TestIntersectKB'
+      - run: go test -tags sqlite_fts5 -p 2 -count=1 -timeout=10m ./internal/datasource ./internal/application/repository ./internal/handler ./internal/application/service/chat_pipeline ./internal/handler/session -run 'TestDefaultSync|TestNewDataSourceDefaults|TestScopedFileSearch|TestScheduler|TestValidateSyncSchedule|Test.*KnowledgeBase|Test.*KnowledgeSearch|Test.*SearchKnowledge|TestSearch|Test.*Private|Test.*ContentClock|TestRequireTenantAPIKey|TestFilterKnowledge|TestTenantAPIKeySearch|TestIntersectKB'
   content-clock-postgres:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -63,3 +63,4 @@ jobs:
       - run: python -m unittest -v scripts.ops.test_content_change_clocks
         env:
           CONTENT_CLOCK_TEST_DSN: postgresql://postgres:clock-test-only@localhost:5432/clock_test
+      - run: python -m unittest -v scripts.ops.test_content_change_clocks_sqlite

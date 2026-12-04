@@ -123,6 +123,16 @@ test('space viewers can configure every connector without administrator privileg
   } finally { f.close() }
 })
 
+test('new sources default to daily Beijing incremental sync while edits keep their existing schedule', async () => {
+  const fresh = await fixture({ create: true })
+  const existing = await fixture()
+  try {
+    assert.equal(fresh.vm.form.sync_schedule, '0 0 2 * * *')
+    assert.equal(fresh.vm.form.sync_mode, 'incremental')
+    assert.equal(existing.vm.form.sync_schedule, '0 0 */6 * * *')
+  } finally { fresh.close(); existing.close() }
+})
+
 test('new Feishu resource discovery keeps its unused draft paused until final save', async () => {
   const f = await fixture({ create: true, type: 'feishu' })
   try {

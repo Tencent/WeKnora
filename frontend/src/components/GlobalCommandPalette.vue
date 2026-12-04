@@ -65,10 +65,10 @@
                   <span class="cmdk-chunk-title">{{ item.file.title }}</span>
                   <span v-if="item.file.kbName" class="cmdk-chunk-kb">{{ item.file.kbName }}</span>
                   <span v-if="item.file.folderPath" class="cmdk-chunk-kb">{{ item.file.folderPath }}</span>
-                  <span v-if="item.file.updatedAt" class="cmdk-chunk-kb">{{ item.file.updatedAt }}</span>
+                  <span class="cmdk-chunk-kb">{{ item.file.updatedAt || '内容更新时间未知' }}</span>
                 </template>
                 <template #subtitle>
-                  <span v-html="highlight(item.chunk.matched_content || item.chunk.content)" />
+                  <span v-html="highlight(item.chunk.content || item.chunk.matched_content)" />
                 </template>
               </ResultItem>
             </template>
@@ -164,10 +164,14 @@
       <RetrievalSettings />
     </t-drawer>
   </t-dialog>
+  <t-drawer v-if="sourceTarget" :visible="true" :header="t('chat.referenceSourceView')" :footer="false"
+    size="min(960px, 100vw)" @close="sourceTarget = null">
+    <ChatReferenceSourceView :target="sourceTarget" :active="true" @unavailable="openSourceDocument" />
+  </t-drawer>
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
@@ -183,6 +187,9 @@ import ResultItem from './GlobalCommandPalette/ResultItem.vue'
 import RetrievalSettings from '@/views/settings/RetrievalSettings.vue'
 import type { MessageSearchGroupItem } from '@/api/chat-history'
 
+import type { ReferenceSourceTarget } from '@/utils/referenceSources'
+const ChatReferenceSourceView = defineAsyncComponent(() => import('./ChatReferenceSourceView.vue'))
+const sourceTarget = ref<ReferenceSourceTarget | null>(null)
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
@@ -409,6 +416,18 @@ const openChunk = (item: FlatChunkItem) => {
   commandPaletteStore.pushRecent(query.value)
   commandPaletteStore.closePalette()
   if (!item.file.kbId) return
+  sourceTarget.value = {
+    chunkId: item.chunk.id, knowledgeId: item.file.knowledgeId,
+    knowledgeBaseId: item.file.kbId, title: item.file.title,
+    content: item.chunk.content, anchorText: query.value,
+  }
+}
+
+const openSourceDocument = () => {
+  const target = sourceTarget.value
+  sourceTarget.value = null
+  if (!target?.knowledgeBaseId) return
+  const item = { file: { kbId: target.knowledgeBaseId, knowledgeId: target.knowledgeId } }
   const currentKbId = typeof route.params.kbId === 'string' ? route.params.kbId : ''
   // If the user is already on this KB page, router.push to the same path+query
   // is a no-op (vue-router dedupes identical navigations), so the document

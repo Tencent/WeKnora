@@ -4,7 +4,7 @@ import test, { type TestContext } from 'node:test'
 import * as vue from 'vue'
 import { fixture, flush } from '../../test-utils/vueFixture'
 
-type Reply = { success: boolean; data?: unknown }
+type Reply = { success: boolean; data?: unknown; meta?: { partial?: boolean } }
 function deferred<T>() {
   let resolve!: (value: T) => void
   let reject!: (error: Error) => void
@@ -17,7 +17,7 @@ const emptyMessages = { success: true, data: { items: [], total: 0 } }
 const knowledgeHit = { success: true, data: [{ id: 'chunk', knowledge_id: 'document', knowledge_base_id: 'kb', knowledge_title: 'Handbook', content: 'Passage' }] }
 const messageHit = { success: true, data: { items: [{ request_id: 'request', session_id: 'session', session_title: 'Conversation', query_content: 'Question', answer_content: 'Answer' }], total: 1 } }
 
-async function setup(t: TestContext, options: { noKbs?: boolean; discoveryFails?: boolean; scoped?: string[] } = {}) {
+async function setup(t: TestContext, options: { noKbs?: boolean; discoveryFails?: boolean; scoped?: string[]; fileReply?: any } = {}) {
   const f = fixture(t)
   const scope = vue.ref(options.scoped ?? [])
   let discoveryFails = options.discoveryFails ?? false
@@ -27,7 +27,7 @@ async function setup(t: TestContext, options: { noKbs?: boolean; discoveryFails?
   t.mock.method(console, 'error', () => {})
   const mod = f.evaluate(source, {
     vue,
-    '@/api/knowledge-base': { searchKnowledge: async () => ({ success: true, data: [] }), knowledgeSemanticSearch(params: { query: string }) {
+    '@/api/knowledge-base': { searchKnowledge: async () => { if (options.fileReply instanceof Error) throw options.fileReply; return options.fileReply ?? { success: true, data: [] } }, knowledgeSemanticSearch(params: { query: string }) {
       const request = { ...deferred<Reply>(), query: params.query }
       knowledge.push(request)
       return request.promise
@@ -218,3 +218,31 @@ for (const change of ['query', 'scope', 'clear', 'unmount'] as const) {
     if (change !== 'unmount') assert.equal(f.vm.hasSearched, false)
   })
 }
+
+test('filename matches merge into a document hit and retain directory metadata', async t => {
+  const f = await setup(t, { fileReply: { success: true, has_more: true, data: [
+    { id: 'document', knowledge_base_id: 'kb', title: 'Handbook', folder_path: 'SSL/Proxy' },
+    { id: 'filename-only', knowledge_base_id: 'kb', file_name: 'SSL Proxy.md' },
+  ] } })
+  await f.start('SSL Proxy')
+  f.knowledge[0].resolve(knowledgeHit)
+  f.messages[0].resolve(emptyMessages)
+  await flush()
+  assert.equal(f.vm.fileGroups.length, 2)
+  assert.equal(f.vm.fileGroups[0].folderPath, 'SSL/Proxy')
+  assert.equal(f.vm.fileGroups[0].chunks[0].content, 'Passage')
+  assert.equal(f.vm.fileGroups[1].title, 'SSL Proxy.md')
+  assert.equal(f.vm.fileGroups[1].chunks[0].match_type, 'filename')
+  assert.equal(f.vm.hasMoreFiles, true)
+})
+
+test('partial body retrieval and failed filename retrieval never become an empty-success message', async t => {
+  const f = await setup(t, { fileReply: new Error('filename timeout') })
+  await f.start()
+  f.knowledge[0].resolve({ ...knowledgeHit, meta: { partial: true } })
+  f.messages[0].resolve(emptyMessages)
+  await flush()
+  assert.deepEqual(f.failures(), ['files'])
+  assert.equal(f.vm.partial, true)
+  assert.equal(f.vm.fileGroups.length, 1)
+})

@@ -348,6 +348,7 @@ export function useCmdkSearch(options: {
           kbId: item.knowledge_base_id || '',
           title: item.knowledge_title || item.knowledge_filename || kid,
           kbName: getKbName(item.knowledge_base_id),
+          folderPath: item.knowledge_folder_path,
           chunks: [],
         })
       }

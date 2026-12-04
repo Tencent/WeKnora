@@ -305,6 +305,9 @@ func TestSearchKeepsWebResultsWhenKnowledgeBaseFails(t *testing.T) {
 	if !nextCalled {
 		t.Fatal("expected pipeline to continue with web results")
 	}
+	if !chatManage.SearchIncomplete {
+		t.Fatal("retained partial results must be marked incomplete")
+	}
 	if len(chatManage.SearchResult) != 1 || chatManage.SearchResult[0].ID != "https://example.com/doc" {
 		t.Fatalf("expected web search result, got %#v", chatManage.SearchResult)
 	}
