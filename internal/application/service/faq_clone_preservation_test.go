@@ -28,13 +28,16 @@ type faqCloneStatusEngine struct {
 func (*faqCloneStatusEngine) EngineType() types.RetrieverEngineType {
 	return types.SQLiteRetrieverEngineType
 }
+
 func (*faqCloneStatusEngine) Support() []types.RetrieverType {
 	return []types.RetrieverType{types.KeywordsRetrieverType}
 }
+
 func (e *faqCloneStatusEngine) BatchUpdateChunkEnabledStatus(_ context.Context, changes map[string]bool) error {
 	e.enabled = changes
 	return nil
 }
+
 func (e *faqCloneStatusEngine) BatchUpdateChunkTagID(_ context.Context, changes map[string]string) error {
 	e.tags = changes
 	return nil
@@ -45,31 +48,46 @@ type faqCloneStatusRegistry struct {
 	engine *faqCloneStatusEngine
 }
 
-func (r faqCloneStatusRegistry) GetRetrieveEngineService(types.RetrieverEngineType) (interfaces.RetrieveEngineService, error) {
+func (r faqCloneStatusRegistry) GetRetrieveEngineService(
+	types.RetrieverEngineType,
+) (interfaces.RetrieveEngineService, error) {
 	return r.engine, nil
 }
 
 func TestFAQCloneStatusPreservesStoredKnowledge(t *testing.T) {
 	for _, dialect := range []string{"sqlite", "postgres"} {
 		t.Run(dialect, func(t *testing.T) {
-			for _, kind := range []string{"clear_flags", "disable_and_clear_tag", "foreign_tenant", "exact_document_scope"} {
+			cases := []string{"clear_flags", "disable_and_clear_tag", "foreign_tenant", "exact_document_scope"}
+			for _, kind := range cases {
 				t.Run(kind, func(t *testing.T) {
 					db := faqClonePreservationDB(t, dialect)
 					var err error
 					require.NoError(t, db.AutoMigrate(&types.Chunk{}))
 					stored := types.Chunk{
 						ID: "destination", TenantID: 7, KnowledgeBaseID: "kb", KnowledgeID: "document",
-						Content: "007 | threshold 3.50% | exact answer", SourceContent: "original evidence", ContentHash: "unchanged-hash",
-						Status: int(types.ChunkStatusIndexed), IndexStatus: "ready", ContentRevision: 3, ChunkType: types.ChunkTypeFAQ,
-						IsEnabled: true, Flags: types.ChunkFlagRecommended, TagID: "old-tag", Metadata: types.JSON(`{"answer_strategy":"all"}`),
+						Content: "007 | threshold 3.50% | exact answer", SourceContent: "original evidence",
+						ContentHash: "unchanged-hash", Status: int(types.ChunkStatusIndexed), IndexStatus: "ready",
+						ContentRevision: 3, ChunkType: types.ChunkTypeFAQ,
+						IsEnabled: true, Flags: types.ChunkFlagRecommended, TagID: "old-tag",
+						Metadata: types.JSON(`{"answer_strategy":"all"}`),
 					}
 					require.NoError(t, db.Create(&stored).Error)
 					engine := &faqCloneStatusEngine{}
-					svc := &knowledgeService{chunkRepo: repository.NewChunkRepository(db), retrieveEngine: faqCloneStatusRegistry{engine: engine}}
+					svc := &knowledgeService{
+						chunkRepo:      repository.NewChunkRepository(db),
+						retrieveEngine: faqCloneStatusRegistry{engine: engine},
+					}
 					ctx := context.WithValue(t.Context(), types.TenantIDContextKey, uint64(7))
-					ctx = context.WithValue(ctx, types.TenantInfoContextKey, &types.Tenant{RetrieverEngines: types.RetrieverEngines{Engines: []types.RetrieverEngineParams{{RetrieverEngineType: types.SQLiteRetrieverEngineType, RetrieverType: types.KeywordsRetrieverType}}}})
+					params := []types.RetrieverEngineParams{{
+						RetrieverEngineType: types.SQLiteRetrieverEngineType,
+						RetrieverType:       types.KeywordsRetrieverType,
+					}}
+					tenant := &types.Tenant{RetrieverEngines: types.RetrieverEngines{Engines: params}}
+					ctx = context.WithValue(ctx, types.TenantInfoContextKey, tenant)
 					src := &types.FAQChunkStatus{ID: "source", IsEnabled: true, Flags: 0, TagID: "old-tag"}
-					dst := &types.FAQChunkStatus{ID: stored.ID, IsEnabled: true, Flags: stored.Flags, TagID: stored.TagID}
+					dst := &types.FAQChunkStatus{
+						ID: stored.ID, IsEnabled: true, Flags: stored.Flags, TagID: stored.TagID,
+					}
 					if kind == "disable_and_clear_tag" {
 						src.IsEnabled = false
 						src.TagID = ""
@@ -78,10 +96,18 @@ func TestFAQCloneStatusPreservesStoredKnowledge(t *testing.T) {
 						ctx = context.WithValue(ctx, types.TenantIDContextKey, uint64(8))
 					}
 					if kind == "exact_document_scope" {
-						ctx, err = types.WithExactDocumentScope(ctx, types.ExactDocumentScope{TenantID: 7, KnowledgeID: "document", KBID: "kb", Read: func(context.Context) error { return nil }, Commit: func(*gorm.DB) error { return nil }})
+						ctx, err = types.WithExactDocumentScope(ctx, types.ExactDocumentScope{
+							TenantID: 7, KnowledgeID: "document", KBID: "kb",
+							Read:   func(context.Context) error { return nil },
+							Commit: func(*gorm.DB) error { return nil },
+						})
 						require.NoError(t, err)
 					}
-					err = svc.syncFAQChunkStatusBatch(ctx, &types.KnowledgeBase{ID: "kb"}, []types.FAQChunkSyncPair{{SrcChunkID: "source", DstChunkID: stored.ID}}, map[string]*types.FAQChunkStatus{"source": src}, map[string]*types.FAQChunkStatus{stored.ID: dst}, func(tag string) string { return tag })
+					err = svc.syncFAQChunkStatusBatch(ctx, &types.KnowledgeBase{ID: "kb"},
+						[]types.FAQChunkSyncPair{{SrcChunkID: "source", DstChunkID: stored.ID}},
+						map[string]*types.FAQChunkStatus{"source": src},
+						map[string]*types.FAQChunkStatus{stored.ID: dst},
+						func(tag string) string { return tag })
 					if kind == "exact_document_scope" {
 						require.ErrorIs(t, err, types.ErrExactDocumentScope)
 					} else {
