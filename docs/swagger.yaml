@@ -1158,6 +1158,12 @@ definitions:
         items:
           type: string
         type: array
+      alternate_compat:
+        additionalProperties:
+          type: object
+        description: AlternateCompat maps each additional wire protocol to its own
+          compat object.
+        type: object
       api:
         $ref: '#/definitions/github_com_Tencent_WeKnora_internal_models_api.API'
       compat:
