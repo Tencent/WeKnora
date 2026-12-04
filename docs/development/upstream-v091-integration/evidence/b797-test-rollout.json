@@ -177,7 +177,7 @@
   },
   "not_in_this_frozen_release": {
     "sdk480": "CI_PENDING",
-    "private_diagnostics481": "CI_PENDING"
+    "private_diagnostics481": "MERGED_0ae991651276bb0cc14ee706e7c6cee84646d41d_24SUCCESS3SKIP_NOT_DEPLOYED"
   },
   "evidence_hashes": {
     "release-b7970c51-artifact-verification.json": "8abbd0b88e8617b8ab0ca307994d63195c9a4bd3516ee16a5e8020645fe3a5b4",
