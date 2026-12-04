@@ -204,6 +204,35 @@ func TestApplyParserRuleOverrides_XLSXFirstRowAsHeader(t *testing.T) {
 	}
 }
 
+func TestApplyParserRuleOverrides_XLSXPercentTriState(t *testing.T) {
+	for _, enabled := range []*bool{nil, boolPtrForPercent(true), boolPtrForPercent(false)} {
+		config := types.ChunkingConfig{ParserEngineRules: []types.ParserEngineRule{{
+			FileTypes: []string{"xlsx"}, Engine: "builtin", XLSXPercentAsText: enabled,
+		}}}
+		overrides := map[string]string{}
+		applyParserRuleOverrides(overrides, config, "xlsx")
+		if enabled == nil {
+			require.NotContains(t, overrides, xlsxPercentAsTextOverride)
+		} else {
+			require.Equal(t, strconv.FormatBool(*enabled), overrides[xlsxPercentAsTextOverride])
+		}
+	}
+}
+
+func boolPtrForPercent(value bool) *bool { return &value }
+
+func TestApplyParserRuleOverrides_PercentDoesNotSwitchOtherEngines(t *testing.T) {
+	config := types.ChunkingConfig{ParserEngineRules: []types.ParserEngineRule{{
+		FileTypes: []string{"xlsx"}, Engine: "anydoc", XLSXPercentAsText: boolPtrForPercent(true),
+	}}}
+	overrides := map[string]string{}
+	applyParserRuleOverrides(overrides, config, "xlsx")
+	require.NotContains(t, overrides, xlsxPercentAsTextOverride)
+	config.ParserEngineRules[0].Engine = "builtin"
+	applyParserRuleOverrides(overrides, config, "docx")
+	require.NotContains(t, overrides, xlsxPercentAsTextOverride)
+}
+
 func TestApplyParserRuleOverrides_DefaultsBuiltinExcelHeaderToTrue(t *testing.T) {
 	t.Parallel()
 
@@ -697,4 +726,18 @@ func TestResolveProcessConfig_SummaryEnabled(t *testing.T) {
 			require.Equal(t, tc.want, ResolveProcessConfig(kb, overrides).SummaryEnabled)
 		})
 	}
+}
+
+func TestBuildSplitterConfigFromChunking_PreservesWikiOnlyZeroOverlap(t *testing.T) {
+	t.Parallel()
+
+	// Mirrors frontend WIKI_ONLY_CHUNKING_PRESET (chunkSize 2048, chunkOverlap 0).
+	kb := &types.KnowledgeBase{
+		ChunkingConfig: types.ChunkingConfig{ChunkSize: 2048, ChunkOverlap: 0},
+	}
+	eff := ResolveProcessConfig(kb, nil)
+	cfg := buildSplitterConfigFromChunking(eff.ChunkingConfig)
+
+	require.Equal(t, 2048, cfg.ChunkSize)
+	require.Equal(t, 0, cfg.ChunkOverlap)
 }

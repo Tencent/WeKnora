@@ -1,0 +1,53 @@
+{
+  "pull_request": 428,
+  "final_head": "806578914d4059f9d55fefff9ec4fa80606ef3c0",
+  "merged_main": "4d3461feea6fcba1c1884de8a0d18bd4a74ddc18",
+  "native_workflow_run": 47163766442,
+  "tested_source": "f0951a15a712f01b192816937cebba212e01ab27",
+  "exact_changed_path_blobs_verified": 7,
+  "baseline": {
+    "source": "04e75eb497dac29cbe358147bccc3555c5b5ee49",
+    "actual_assertion_failures": [
+      "TestJsonToMarkdown_DeepWrappersKeepEveryLeaf",
+      "TestJsonToMarkdown_KeepsAngleBracketsAndAmpersands",
+      "TestJsonToMarkdown_KeepsNumbersAsWritten",
+      "TestJsonToMarkdown_KeepsNumbersAsWrittenAcrossChunks"
+    ],
+    "build_failure": false
+  },
+  "candidate": {
+    "root_groups": 176,
+    "race_repetitions": 3,
+    "root_passes": 528,
+    "failures": 0,
+    "skipped_test_repetitions": {
+      "TestAnydocReaderReadFallsBackForMalformedPDF": 3
+    },
+    "all_applicable_ci": "11_SUCCESS_3_SKIPPED"
+  },
+  "retained_failures": [
+    "Initial Windows link attempt: missing stack-protector dependency, not behavior evidence",
+    "Initial full native parser run: four later-repetition failures in two SSRF tests; JSON contracts pass",
+    "Partial fixture cleanup still fails: four Markdown-image ENV sites also require lazy-cache restoration",
+    "Main compatibility sync retains both independent progress sections; no product merge conflict"
+  ],
+  "fixture_policy": "All production SSRF logic and rejection assertions unchanged; restore ENV then lazy test cache at all six sites",
+  "artifact_files_sha256": {
+    "baseline.jsonl": "e1a136e4403150d50d4d3785225d3c2087a1bc6b10c91bc2d2f1249033b79b14",
+    "baseline.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "candidate.jsonl": "f4b7d17db03750c9d41b328825425f99c6a5a95f251472eef7eb62c8b2e14d1a",
+    "candidate.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source.txt": "316e8f25187a8f7208056c7590e3cf7921a84aec9270f9abb319560003c50aa2"
+  },
+  "retained_local_log_sha256": {
+    "json-fidelity-local-baseline.jsonl": "bc256a1610b21b99f4652eca245722e01b7accbe7a273836251b9e0e750ba7b7",
+    "json-fidelity-local-contract-baseline.jsonl": "6a06367a30aa3ceb942b5c5ad31d8f5afd1c9a6aa5275f4ff8f375908a11a51e",
+    "json-fidelity-local-candidate.jsonl": "f9adf5f7785c24e8f99929471b304bb73cf4ddb402a2021daf206a746be0ec41",
+    "json-fidelity-local-cleanup-candidate.jsonl": "620891613f6ebbb782c9ab196316062d6c0ac42aa48dc7d04a9a2b1bc7effb79",
+    "json-fidelity-local-all-fixtures-candidate.jsonl": "9148bd0e70249bbd4afa62c28660669f64a48c6ff2d63cc4b137da9952f47664"
+  },
+  "test_deployment": "NOT_RUN",
+  "real_document_quality_and_business_ab": "NOT_RUN",
+  "production": "NOT_RUN",
+  "bulk_reparse_or_reindex_dispatched": false
+}

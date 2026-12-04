@@ -1,0 +1,17 @@
+{
+  "validated_candidate_sha": "34effdbfb37eeee04d64e861d948ce14b874b77d",
+  "merged_main_sha": "90a8863b9c1049a40112e7f5f2160a68db6cf5bd",
+  "runtime_paths_checked": [
+    "internal",
+    "docreader",
+    "frontend",
+    "migrations",
+    "config",
+    "go.mod",
+    "go.sum",
+    "third_party"
+  ],
+  "changed_files": [],
+  "status": "PASS",
+  "scope": "source tree equivalence only; not deployed image or production acceptance"
+}

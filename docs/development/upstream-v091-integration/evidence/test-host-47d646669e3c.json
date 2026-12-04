@@ -1,0 +1,42 @@
+{
+  "manifest": {
+    "source_sha": "47d646669e3c59215f9dd436b496de2eee8714be",
+    "archive_sha256": "51c169052e0961e4987b2368b8588323fe2c16a2146268a3060d4eae6b513e6d"
+  },
+  "results.json": {
+    "source_sha": "47d646669e3c59215f9dd436b496de2eee8714be",
+    "scope": "isolated Linux and ParadeDB regression; not production acceptance",
+    "checks": [
+      {
+        "name": "image-material",
+        "started_utc": "2026-12-01T16:43:06.202467+00:00",
+        "exit_code": 0,
+        "status": "PASS"
+      },
+      {
+        "name": "postgres-create",
+        "started_utc": "2026-12-01T16:43:22.699753+00:00",
+        "exit_code": 0,
+        "status": "PASS"
+      },
+      {
+        "name": "linux-metric",
+        "started_utc": "2026-12-01T16:44:14.299395+00:00",
+        "exit_code": 0,
+        "status": "PASS"
+      },
+      {
+        "name": "linux-retrieval",
+        "started_utc": "2026-12-01T16:44:54.654398+00:00",
+        "exit_code": 0,
+        "status": "PASS"
+      }
+    ]
+  },
+  "done.json": {
+    "status": "PASS",
+    "source_sha": "47d646669e3c59215f9dd436b496de2eee8714be",
+    "production_changes": false
+  },
+  "worker_tail": ""
+}

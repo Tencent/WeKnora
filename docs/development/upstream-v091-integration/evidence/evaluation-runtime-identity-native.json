@@ -1,0 +1,61 @@
+{
+  "pull_request": 427,
+  "final_head": "0d12f008ab97bb41e5bf4344f5e85411aed5e639",
+  "merged_main": "5e809bc2b50b38ac8df00945501fbb6b52e62099",
+  "native_workflow_run": 47157852635,
+  "tested_source": "1593ff685a453d749575b9ed0c1f5c997e86cc87",
+  "all_changed_path_blobs_match_tested_head": 5,
+  "product_and_workflow_path_blobs_match_accepted_merge": 3,
+  "baseline": {
+    "source": "04e75eb497dac29cbe358147bccc3555c5b5ee49",
+    "actual_leaf_assertion_failures": [
+      "TestEvaluationCenterModelIdentityTracksRuntimeSelection/embedding/name",
+      "TestEvaluationCenterModelIdentityTracksRuntimeSelection/embedding/source",
+      "TestEvaluationCenterModelIdentityTracksRuntimeSelection/chat/name",
+      "TestEvaluationCenterModelIdentityTracksRuntimeSelection/chat/source",
+      "TestEvaluationCenterModelIdentityTracksRuntimeSelection/rerank/name",
+      "TestEvaluationCenterModelIdentityTracksRuntimeSelection/rerank/source",
+      "TestEvaluationCenterModelIdentityFencesRetainedResume/sqlite/name",
+      "TestEvaluationCenterModelIdentityFencesRetainedResume/sqlite/source",
+      "TestEvaluationCenterModelIdentityFencesRetainedResume/postgres/name",
+      "TestEvaluationCenterModelIdentityFencesRetainedResume/postgres/source"
+    ],
+    "additional_parent_failures": 2,
+    "metadata_positive_control": "PASS",
+    "build_failure": false
+  },
+  "candidate": {
+    "root_groups": 24,
+    "race_repetitions": 3,
+    "root_passes": 72,
+    "failures": 0,
+    "skips": 0,
+    "required_postgresql_and_sqlite_retained_resume": "PASS",
+    "run_store_root_passes": 9,
+    "all_applicable_ci": "14_SUCCESS_3_SKIPPED"
+  },
+  "retained_initial_failure": {
+    "workflow_run": 47155393680,
+    "reason": "evidence checker required nonexistent intermediate sqlite/postgres parent names; actual leaf contracts all passed",
+    "correction": "require four actually emitted leaf names, unchanged tests and assertions"
+  },
+  "files_sha256": {
+    "evaluation-history-evidence-1593ff685a453d749575b9ed0c1f5c997e86cc87\\runs.jsonl": "5fef66d5bea1eeae7d98aa7bca8205e597a01fa37e0befbf283cdf3b39baf6e8",
+    "evaluation-history-evidence-1593ff685a453d749575b9ed0c1f5c997e86cc87\\runs.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "evaluation-history-evidence-1593ff685a453d749575b9ed0c1f5c997e86cc87\\source.txt": "0d90a6f774b929e0c5b9b63d0744915a4f90118e27ec64dc2742597124f7c723",
+    "evaluation-identity-evidence-1593ff685a453d749575b9ed0c1f5c997e86cc87\\baseline.jsonl": "a36523111417ea93404043af84aeb92a6d90efaa9150a1ea788d30658f0b1340",
+    "evaluation-identity-evidence-1593ff685a453d749575b9ed0c1f5c997e86cc87\\baseline.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "evaluation-rerank-evidence-1593ff685a453d749575b9ed0c1f5c997e86cc87\\baseline.jsonl": "17ad0d377bbaf70a21451619ab37ca674e3e2a1235b6bb2998761990c0009135",
+    "evaluation-rerank-evidence-1593ff685a453d749575b9ed0c1f5c997e86cc87\\baseline.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "evaluation-rerank-evidence-1593ff685a453d749575b9ed0c1f5c997e86cc87\\candidate.jsonl": "7c0f6632727ee02344f30e7316dda39a64db5304d68b330eb25c23982eb45aef",
+    "evaluation-rerank-evidence-1593ff685a453d749575b9ed0c1f5c997e86cc87\\candidate.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "evaluation-rerank-evidence-1593ff685a453d749575b9ed0c1f5c997e86cc87\\search-baseline.jsonl": "252e51525de6d176a2b47d6c14650088c001ed243beea2d983630d9437d7f69d",
+    "evaluation-rerank-evidence-1593ff685a453d749575b9ed0c1f5c997e86cc87\\search-baseline.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "evaluation-rerank-evidence-1593ff685a453d749575b9ed0c1f5c997e86cc87\\source.txt": "0d90a6f774b929e0c5b9b63d0744915a4f90118e27ec64dc2742597124f7c723"
+  },
+  "legacy_hash_policy": "retain history and receipts; refuse silent hash upgrade or automatic cross-format resume",
+  "external_runtime_catalog_snapshot": "NOT_IMPLEMENTED_BY_THIS_BOUNDED_FIX",
+  "test_deployment": "NOT_RUN",
+  "business_quality_and_cost_ab": "NOT_RUN",
+  "production": "NOT_RUN"
+}

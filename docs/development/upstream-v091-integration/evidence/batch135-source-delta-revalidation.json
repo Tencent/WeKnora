@@ -1,0 +1,1296 @@
+{
+  "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+  "affected_reviews": 64,
+  "new_review_count": 0,
+  "groups": {
+    "citation": "Reviewed accepted453 full alignment/Markdown delta and native proof. Occurrence indexing retains numeric/full-key/order/duplicate gates; math citation closing retains newline. This does not implement typewriter pacing or prove original-file fidelity.",
+    "finalizer": "Reviewed accepted458 full positive parse-attempt transaction/call-chain/test delta. Existing knowledge writer lock and bounded detached release retries are retained; positive stale attempts cannot drain newly seeded slots, lookup errors roll back. Managed Feishu publication !managed exclusion is preserved. Attempt0 and separate queue-drain ownership/unknown outcomes remain explicit limits. No unrelated parser/model/source/graph/Wiki-history function was replaced.",
+    "ocr": "Reviewed accepted460 complete temporary-document delta: mark OCR extraction, validate text and suppress caption fallback after failed/invalid OCR; explicit no-text/sparse valid controls remain. Parser result admission, Office/source/row-aware paths and existing retries were not replaced. Persisted per-page failure/partial UI remains absent.",
+    "grpc": "Reviewed accepted461 original six-file patch plus native handshake/resolver/headroom contracts. Remove global resolver mutations, retain explicit DNS targets and existing TLS/token/transport budgets, validate Milvus through the already linked SDK and safe dialer. No parser body/semantic spans, engine/model bindings or unrelated converter behavior changed.",
+    "archive_fixture": "Reviewed accepted458 workflow ABI adapter and fake signature delta only: the immutable archive baseline fake is adapted from three arguments to its historical two-argument ABI. Archive failure/retry/source protection assertions are unchanged; actual corrected cloud gate passed."
+  },
+  "reviews": {
+    "2bceacb6378faa39fec055252bd4443c4850f595": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "04e75eb497dac29cbe358147bccc3555c5b5ee49",
+      "paths": {
+        "internal/application/service/wiki_ingest.go": {
+          "before": "55bbe70795477176939e32ef9b6b235434282ab1",
+          "after": "eaf976d83dcf7189c102d1896b419fa60c27b5bb",
+          "group": "finalizer",
+          "delta_sha256": "cae15674448ae76283faf62e1d1186e531a0a321152495d8656f11108e0093ae"
+        },
+        "internal/application/service/wiki_failure_archive_test.go": {
+          "before": "2f0ad258cf17944e94ce537f0a8fb0a494ac1baa",
+          "after": "e67457aaa635a6d5cd14df857ca78ff2b571a051",
+          "group": "finalizer",
+          "delta_sha256": "069954bb8051d5356e5c259daf247a47451287190ff6418ffadeaad3eef3f0c9"
+        },
+        ".github/workflows/upstream-v091-document-progress.yml": {
+          "before": "a80562676efb54643820f6aba7bdd380eed9ade2",
+          "after": "d31cabee32b6e842b0f5ab3ad20aec25bc47be8f",
+          "group": "archive_fixture",
+          "delta_sha256": "ad1de1c48fa4d7d22addd3615fb30235fec7e7906d1f32d39fbf89ab667c1e36"
+        }
+      },
+      "source_delta_notes": {
+        "finalizer": "Reviewed accepted458 full positive parse-attempt transaction/call-chain/test delta. Existing knowledge writer lock and bounded detached release retries are retained; positive stale attempts cannot drain newly seeded slots, lookup errors roll back. Managed Feishu publication !managed exclusion is preserved. Attempt0 and separate queue-drain ownership/unknown outcomes remain explicit limits. No unrelated parser/model/source/graph/Wiki-history function was replaced.",
+        "archive_fixture": "Reviewed accepted458 workflow ABI adapter and fake signature delta only: the immutable archive baseline fake is adapted from three arguments to its historical two-argument ABI. Archive failure/retry/source protection assertions are unchanged; actual corrected cloud gate passed."
+      },
+      "new_review_count": 0
+    },
+    "9a076d37f106f93fc000c54fe60bc3d04f8c70b9": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "04e75eb497dac29cbe358147bccc3555c5b5ee49",
+      "paths": {
+        "internal/application/service/wiki_ingest.go": {
+          "before": "55bbe70795477176939e32ef9b6b235434282ab1",
+          "after": "eaf976d83dcf7189c102d1896b419fa60c27b5bb",
+          "group": "finalizer",
+          "delta_sha256": "cae15674448ae76283faf62e1d1186e531a0a321152495d8656f11108e0093ae"
+        },
+        "internal/application/service/wiki_failure_archive_test.go": {
+          "before": "2f0ad258cf17944e94ce537f0a8fb0a494ac1baa",
+          "after": "e67457aaa635a6d5cd14df857ca78ff2b571a051",
+          "group": "finalizer",
+          "delta_sha256": "069954bb8051d5356e5c259daf247a47451287190ff6418ffadeaad3eef3f0c9"
+        },
+        ".github/workflows/upstream-v091-document-progress.yml": {
+          "before": "a80562676efb54643820f6aba7bdd380eed9ade2",
+          "after": "d31cabee32b6e842b0f5ab3ad20aec25bc47be8f",
+          "group": "archive_fixture",
+          "delta_sha256": "ad1de1c48fa4d7d22addd3615fb30235fec7e7906d1f32d39fbf89ab667c1e36"
+        }
+      },
+      "source_delta_notes": {
+        "finalizer": "Reviewed accepted458 full positive parse-attempt transaction/call-chain/test delta. Existing knowledge writer lock and bounded detached release retries are retained; positive stale attempts cannot drain newly seeded slots, lookup errors roll back. Managed Feishu publication !managed exclusion is preserved. Attempt0 and separate queue-drain ownership/unknown outcomes remain explicit limits. No unrelated parser/model/source/graph/Wiki-history function was replaced.",
+        "archive_fixture": "Reviewed accepted458 workflow ABI adapter and fake signature delta only: the immutable archive baseline fake is adapted from three arguments to its historical two-argument ABI. Archive failure/retry/source protection assertions are unchanged; actual corrected cloud gate passed."
+      },
+      "new_review_count": 0
+    },
+    "42f91f7aa7158e3a9debf6a6f5c292ddb21461ae": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "04e75eb497dac29cbe358147bccc3555c5b5ee49",
+      "paths": {
+        "internal/application/service/wiki_ingest.go": {
+          "before": "55bbe70795477176939e32ef9b6b235434282ab1",
+          "after": "eaf976d83dcf7189c102d1896b419fa60c27b5bb",
+          "group": "finalizer",
+          "delta_sha256": "cae15674448ae76283faf62e1d1186e531a0a321152495d8656f11108e0093ae"
+        },
+        "internal/application/service/wiki_failure_archive_test.go": {
+          "before": "2f0ad258cf17944e94ce537f0a8fb0a494ac1baa",
+          "after": "e67457aaa635a6d5cd14df857ca78ff2b571a051",
+          "group": "finalizer",
+          "delta_sha256": "069954bb8051d5356e5c259daf247a47451287190ff6418ffadeaad3eef3f0c9"
+        },
+        ".github/workflows/upstream-v091-document-progress.yml": {
+          "before": "a80562676efb54643820f6aba7bdd380eed9ade2",
+          "after": "d31cabee32b6e842b0f5ab3ad20aec25bc47be8f",
+          "group": "archive_fixture",
+          "delta_sha256": "ad1de1c48fa4d7d22addd3615fb30235fec7e7906d1f32d39fbf89ab667c1e36"
+        }
+      },
+      "source_delta_notes": {
+        "finalizer": "Reviewed accepted458 full positive parse-attempt transaction/call-chain/test delta. Existing knowledge writer lock and bounded detached release retries are retained; positive stale attempts cannot drain newly seeded slots, lookup errors roll back. Managed Feishu publication !managed exclusion is preserved. Attempt0 and separate queue-drain ownership/unknown outcomes remain explicit limits. No unrelated parser/model/source/graph/Wiki-history function was replaced.",
+        "archive_fixture": "Reviewed accepted458 workflow ABI adapter and fake signature delta only: the immutable archive baseline fake is adapted from three arguments to its historical two-argument ABI. Archive failure/retry/source protection assertions are unchanged; actual corrected cloud gate passed."
+      },
+      "new_review_count": 0
+    },
+    "79298a35838719cdc332e039ff2f31c5d722fa09": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "39468b1033e0bc7daf9315b34b4f1a4c4ecac7d6",
+      "paths": {
+        "internal/application/service/knowledge_process.go": {
+          "before": "31d67dc83229a18587362f705dbecce953e4be10",
+          "after": "36bc8fcf9b3209c433365ad0cd9948b43d470e7c",
+          "group": "finalizer",
+          "delta_sha256": "e41fcdf45e12741f9dd7ee5c04628ad2cfe147911dd19b04f1ad9037a5008d2e"
+        }
+      },
+      "source_delta_notes": {
+        "finalizer": "Reviewed accepted458 full positive parse-attempt transaction/call-chain/test delta. Existing knowledge writer lock and bounded detached release retries are retained; positive stale attempts cannot drain newly seeded slots, lookup errors roll back. Managed Feishu publication !managed exclusion is preserved. Attempt0 and separate queue-drain ownership/unknown outcomes remain explicit limits. No unrelated parser/model/source/graph/Wiki-history function was replaced."
+      },
+      "new_review_count": 0
+    },
+    "e915adb147d721fc265b22db24a56a535b5bcf6c": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "39468b1033e0bc7daf9315b34b4f1a4c4ecac7d6",
+      "paths": {
+        "internal/application/service/knowledge_process.go": {
+          "before": "31d67dc83229a18587362f705dbecce953e4be10",
+          "after": "36bc8fcf9b3209c433365ad0cd9948b43d470e7c",
+          "group": "finalizer",
+          "delta_sha256": "e41fcdf45e12741f9dd7ee5c04628ad2cfe147911dd19b04f1ad9037a5008d2e"
+        }
+      },
+      "source_delta_notes": {
+        "finalizer": "Reviewed accepted458 full positive parse-attempt transaction/call-chain/test delta. Existing knowledge writer lock and bounded detached release retries are retained; positive stale attempts cannot drain newly seeded slots, lookup errors roll back. Managed Feishu publication !managed exclusion is preserved. Attempt0 and separate queue-drain ownership/unknown outcomes remain explicit limits. No unrelated parser/model/source/graph/Wiki-history function was replaced."
+      },
+      "new_review_count": 0
+    },
+    "2d1cd2712acbbd56f38c55d6dd48515cf94888bc": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "6ede01ad914ee19f5192360d4e7be6c2e7dfe418",
+      "paths": {
+        "internal/application/service/wiki_ingest.go": {
+          "before": "55bbe70795477176939e32ef9b6b235434282ab1",
+          "after": "eaf976d83dcf7189c102d1896b419fa60c27b5bb",
+          "group": "finalizer",
+          "delta_sha256": "cae15674448ae76283faf62e1d1186e531a0a321152495d8656f11108e0093ae"
+        },
+        "internal/application/service/wiki_failure_archive_test.go": {
+          "before": "2f0ad258cf17944e94ce537f0a8fb0a494ac1baa",
+          "after": "e67457aaa635a6d5cd14df857ca78ff2b571a051",
+          "group": "finalizer",
+          "delta_sha256": "069954bb8051d5356e5c259daf247a47451287190ff6418ffadeaad3eef3f0c9"
+        },
+        ".github/workflows/upstream-v091-document-progress.yml": {
+          "before": "a80562676efb54643820f6aba7bdd380eed9ade2",
+          "after": "d31cabee32b6e842b0f5ab3ad20aec25bc47be8f",
+          "group": "archive_fixture",
+          "delta_sha256": "ad1de1c48fa4d7d22addd3615fb30235fec7e7906d1f32d39fbf89ab667c1e36"
+        }
+      },
+      "source_delta_notes": {
+        "finalizer": "Reviewed accepted458 full positive parse-attempt transaction/call-chain/test delta. Existing knowledge writer lock and bounded detached release retries are retained; positive stale attempts cannot drain newly seeded slots, lookup errors roll back. Managed Feishu publication !managed exclusion is preserved. Attempt0 and separate queue-drain ownership/unknown outcomes remain explicit limits. No unrelated parser/model/source/graph/Wiki-history function was replaced.",
+        "archive_fixture": "Reviewed accepted458 workflow ABI adapter and fake signature delta only: the immutable archive baseline fake is adapted from three arguments to its historical two-argument ABI. Archive failure/retry/source protection assertions are unchanged; actual corrected cloud gate passed."
+      },
+      "new_review_count": 0
+    },
+    "26723dca3ba555c2baaed83e6e8276664b8fa395": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "39468b1033e0bc7daf9315b34b4f1a4c4ecac7d6",
+      "paths": {
+        "internal/application/service/knowledge_process.go": {
+          "before": "31d67dc83229a18587362f705dbecce953e4be10",
+          "after": "36bc8fcf9b3209c433365ad0cd9948b43d470e7c",
+          "group": "finalizer",
+          "delta_sha256": "e41fcdf45e12741f9dd7ee5c04628ad2cfe147911dd19b04f1ad9037a5008d2e"
+        }
+      },
+      "source_delta_notes": {
+        "finalizer": "Reviewed accepted458 full positive parse-attempt transaction/call-chain/test delta. Existing knowledge writer lock and bounded detached release retries are retained; positive stale attempts cannot drain newly seeded slots, lookup errors roll back. Managed Feishu publication !managed exclusion is preserved. Attempt0 and separate queue-drain ownership/unknown outcomes remain explicit limits. No unrelated parser/model/source/graph/Wiki-history function was replaced."
+      },
+      "new_review_count": 0
+    },
+    "7aa881cac7b7351475261f885e8b712f9a8d6197": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "444e30fd884826a3d1a0ae2b8bc914d382b77b4a",
+      "paths": {
+        "internal/application/service/knowledge_post_process.go": {
+          "before": "0c664af7103abba2ffbdf6b5dc0058b7b5640c8e",
+          "after": "8e6366c7055d3cec74b81815515a1e3c53782c3d",
+          "group": "finalizer",
+          "delta_sha256": "e559bce96ddd2cf8e8b002095461176ef8f24497c93396658205f2a87128139e"
+        }
+      },
+      "source_delta_notes": {
+        "finalizer": "Reviewed accepted458 full positive parse-attempt transaction/call-chain/test delta. Existing knowledge writer lock and bounded detached release retries are retained; positive stale attempts cannot drain newly seeded slots, lookup errors roll back. Managed Feishu publication !managed exclusion is preserved. Attempt0 and separate queue-drain ownership/unknown outcomes remain explicit limits. No unrelated parser/model/source/graph/Wiki-history function was replaced."
+      },
+      "new_review_count": 0
+    },
+    "c3b9c71ca568789086bfda0dc5a2d223475cd339": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "39468b1033e0bc7daf9315b34b4f1a4c4ecac7d6",
+      "paths": {
+        "internal/application/service/knowledge_post_process.go": {
+          "before": "0c664af7103abba2ffbdf6b5dc0058b7b5640c8e",
+          "after": "8e6366c7055d3cec74b81815515a1e3c53782c3d",
+          "group": "finalizer",
+          "delta_sha256": "e559bce96ddd2cf8e8b002095461176ef8f24497c93396658205f2a87128139e"
+        },
+        "internal/application/service/knowledge_process.go": {
+          "before": "31d67dc83229a18587362f705dbecce953e4be10",
+          "after": "36bc8fcf9b3209c433365ad0cd9948b43d470e7c",
+          "group": "finalizer",
+          "delta_sha256": "e41fcdf45e12741f9dd7ee5c04628ad2cfe147911dd19b04f1ad9037a5008d2e"
+        }
+      },
+      "source_delta_notes": {
+        "finalizer": "Reviewed accepted458 full positive parse-attempt transaction/call-chain/test delta. Existing knowledge writer lock and bounded detached release retries are retained; positive stale attempts cannot drain newly seeded slots, lookup errors roll back. Managed Feishu publication !managed exclusion is preserved. Attempt0 and separate queue-drain ownership/unknown outcomes remain explicit limits. No unrelated parser/model/source/graph/Wiki-history function was replaced."
+      },
+      "new_review_count": 0
+    },
+    "417e3959364233f3c2747d620e9b0ae42694cf24": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "39468b1033e0bc7daf9315b34b4f1a4c4ecac7d6",
+      "paths": {
+        "internal/application/service/knowledge_post_process.go": {
+          "before": "0c664af7103abba2ffbdf6b5dc0058b7b5640c8e",
+          "after": "8e6366c7055d3cec74b81815515a1e3c53782c3d",
+          "group": "finalizer",
+          "delta_sha256": "e559bce96ddd2cf8e8b002095461176ef8f24497c93396658205f2a87128139e"
+        },
+        "internal/application/service/knowledge_process.go": {
+          "before": "31d67dc83229a18587362f705dbecce953e4be10",
+          "after": "36bc8fcf9b3209c433365ad0cd9948b43d470e7c",
+          "group": "finalizer",
+          "delta_sha256": "e41fcdf45e12741f9dd7ee5c04628ad2cfe147911dd19b04f1ad9037a5008d2e"
+        }
+      },
+      "source_delta_notes": {
+        "finalizer": "Reviewed accepted458 full positive parse-attempt transaction/call-chain/test delta. Existing knowledge writer lock and bounded detached release retries are retained; positive stale attempts cannot drain newly seeded slots, lookup errors roll back. Managed Feishu publication !managed exclusion is preserved. Attempt0 and separate queue-drain ownership/unknown outcomes remain explicit limits. No unrelated parser/model/source/graph/Wiki-history function was replaced."
+      },
+      "new_review_count": 0
+    },
+    "f59bc1cc3a246865c205c2ba746b41f7664cbfac": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "39468b1033e0bc7daf9315b34b4f1a4c4ecac7d6",
+      "paths": {
+        "internal/application/service/knowledge_process.go": {
+          "before": "31d67dc83229a18587362f705dbecce953e4be10",
+          "after": "36bc8fcf9b3209c433365ad0cd9948b43d470e7c",
+          "group": "finalizer",
+          "delta_sha256": "e41fcdf45e12741f9dd7ee5c04628ad2cfe147911dd19b04f1ad9037a5008d2e"
+        }
+      },
+      "source_delta_notes": {
+        "finalizer": "Reviewed accepted458 full positive parse-attempt transaction/call-chain/test delta. Existing knowledge writer lock and bounded detached release retries are retained; positive stale attempts cannot drain newly seeded slots, lookup errors roll back. Managed Feishu publication !managed exclusion is preserved. Attempt0 and separate queue-drain ownership/unknown outcomes remain explicit limits. No unrelated parser/model/source/graph/Wiki-history function was replaced."
+      },
+      "new_review_count": 0
+    },
+    "e2a58ea3cbfa28f24b828ebc1a721a12fbcf41a1": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "39468b1033e0bc7daf9315b34b4f1a4c4ecac7d6",
+      "paths": {
+        "internal/application/service/knowledge_process.go": {
+          "before": "31d67dc83229a18587362f705dbecce953e4be10",
+          "after": "36bc8fcf9b3209c433365ad0cd9948b43d470e7c",
+          "group": "finalizer",
+          "delta_sha256": "e41fcdf45e12741f9dd7ee5c04628ad2cfe147911dd19b04f1ad9037a5008d2e"
+        },
+        "internal/application/service/temporary_document.go": {
+          "before": "4a932fc9b052b2309017b1cc4ff9c8303aa29b75",
+          "after": "68a52d00500c80910a01ad78b26588c636b36874",
+          "group": "ocr",
+          "delta_sha256": "3b4c0471a0bf073a33b3cd9665df02ae120bc51f414fa669496921ce94ac641a"
+        }
+      },
+      "source_delta_notes": {
+        "finalizer": "Reviewed accepted458 full positive parse-attempt transaction/call-chain/test delta. Existing knowledge writer lock and bounded detached release retries are retained; positive stale attempts cannot drain newly seeded slots, lookup errors roll back. Managed Feishu publication !managed exclusion is preserved. Attempt0 and separate queue-drain ownership/unknown outcomes remain explicit limits. No unrelated parser/model/source/graph/Wiki-history function was replaced.",
+        "ocr": "Reviewed accepted460 complete temporary-document delta: mark OCR extraction, validate text and suppress caption fallback after failed/invalid OCR; explicit no-text/sparse valid controls remain. Parser result admission, Office/source/row-aware paths and existing retries were not replaced. Persisted per-page failure/partial UI remains absent."
+      },
+      "new_review_count": 0
+    },
+    "67a19c685a86ab45459623c20f3ec7b7da2bfe54": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "39468b1033e0bc7daf9315b34b4f1a4c4ecac7d6",
+      "paths": {
+        "internal/application/service/knowledge_process.go": {
+          "before": "31d67dc83229a18587362f705dbecce953e4be10",
+          "after": "36bc8fcf9b3209c433365ad0cd9948b43d470e7c",
+          "group": "finalizer",
+          "delta_sha256": "e41fcdf45e12741f9dd7ee5c04628ad2cfe147911dd19b04f1ad9037a5008d2e"
+        },
+        "internal/application/service/temporary_document.go": {
+          "before": "4a932fc9b052b2309017b1cc4ff9c8303aa29b75",
+          "after": "68a52d00500c80910a01ad78b26588c636b36874",
+          "group": "ocr",
+          "delta_sha256": "3b4c0471a0bf073a33b3cd9665df02ae120bc51f414fa669496921ce94ac641a"
+        }
+      },
+      "source_delta_notes": {
+        "finalizer": "Reviewed accepted458 full positive parse-attempt transaction/call-chain/test delta. Existing knowledge writer lock and bounded detached release retries are retained; positive stale attempts cannot drain newly seeded slots, lookup errors roll back. Managed Feishu publication !managed exclusion is preserved. Attempt0 and separate queue-drain ownership/unknown outcomes remain explicit limits. No unrelated parser/model/source/graph/Wiki-history function was replaced.",
+        "ocr": "Reviewed accepted460 complete temporary-document delta: mark OCR extraction, validate text and suppress caption fallback after failed/invalid OCR; explicit no-text/sparse valid controls remain. Parser result admission, Office/source/row-aware paths and existing retries were not replaced. Persisted per-page failure/partial UI remains absent."
+      },
+      "new_review_count": 0
+    },
+    "da3317039bdb3a3063d675b747245c8036d187cc": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "39468b1033e0bc7daf9315b34b4f1a4c4ecac7d6",
+      "paths": {
+        "internal/application/service/knowledge_process.go": {
+          "before": "31d67dc83229a18587362f705dbecce953e4be10",
+          "after": "36bc8fcf9b3209c433365ad0cd9948b43d470e7c",
+          "group": "finalizer",
+          "delta_sha256": "e41fcdf45e12741f9dd7ee5c04628ad2cfe147911dd19b04f1ad9037a5008d2e"
+        },
+        "internal/application/service/temporary_document.go": {
+          "before": "4a932fc9b052b2309017b1cc4ff9c8303aa29b75",
+          "after": "68a52d00500c80910a01ad78b26588c636b36874",
+          "group": "ocr",
+          "delta_sha256": "3b4c0471a0bf073a33b3cd9665df02ae120bc51f414fa669496921ce94ac641a"
+        }
+      },
+      "source_delta_notes": {
+        "finalizer": "Reviewed accepted458 full positive parse-attempt transaction/call-chain/test delta. Existing knowledge writer lock and bounded detached release retries are retained; positive stale attempts cannot drain newly seeded slots, lookup errors roll back. Managed Feishu publication !managed exclusion is preserved. Attempt0 and separate queue-drain ownership/unknown outcomes remain explicit limits. No unrelated parser/model/source/graph/Wiki-history function was replaced.",
+        "ocr": "Reviewed accepted460 complete temporary-document delta: mark OCR extraction, validate text and suppress caption fallback after failed/invalid OCR; explicit no-text/sparse valid controls remain. Parser result admission, Office/source/row-aware paths and existing retries were not replaced. Persisted per-page failure/partial UI remains absent."
+      },
+      "new_review_count": 0
+    },
+    "657a3ffc88c774ce8b4da0e7842826f5f04e08da": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "39468b1033e0bc7daf9315b34b4f1a4c4ecac7d6",
+      "paths": {
+        "internal/application/service/knowledge_process.go": {
+          "before": "31d67dc83229a18587362f705dbecce953e4be10",
+          "after": "36bc8fcf9b3209c433365ad0cd9948b43d470e7c",
+          "group": "finalizer",
+          "delta_sha256": "e41fcdf45e12741f9dd7ee5c04628ad2cfe147911dd19b04f1ad9037a5008d2e"
+        },
+        "internal/application/service/temporary_document.go": {
+          "before": "4a932fc9b052b2309017b1cc4ff9c8303aa29b75",
+          "after": "68a52d00500c80910a01ad78b26588c636b36874",
+          "group": "ocr",
+          "delta_sha256": "3b4c0471a0bf073a33b3cd9665df02ae120bc51f414fa669496921ce94ac641a"
+        }
+      },
+      "source_delta_notes": {
+        "finalizer": "Reviewed accepted458 full positive parse-attempt transaction/call-chain/test delta. Existing knowledge writer lock and bounded detached release retries are retained; positive stale attempts cannot drain newly seeded slots, lookup errors roll back. Managed Feishu publication !managed exclusion is preserved. Attempt0 and separate queue-drain ownership/unknown outcomes remain explicit limits. No unrelated parser/model/source/graph/Wiki-history function was replaced.",
+        "ocr": "Reviewed accepted460 complete temporary-document delta: mark OCR extraction, validate text and suppress caption fallback after failed/invalid OCR; explicit no-text/sparse valid controls remain. Parser result admission, Office/source/row-aware paths and existing retries were not replaced. Persisted per-page failure/partial UI remains absent."
+      },
+      "new_review_count": 0
+    },
+    "b595e874eabacf0685bbcbfa86fb7f3e5e1d9d29": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "39468b1033e0bc7daf9315b34b4f1a4c4ecac7d6",
+      "paths": {
+        "internal/application/service/knowledge_process.go": {
+          "before": "31d67dc83229a18587362f705dbecce953e4be10",
+          "after": "36bc8fcf9b3209c433365ad0cd9948b43d470e7c",
+          "group": "finalizer",
+          "delta_sha256": "e41fcdf45e12741f9dd7ee5c04628ad2cfe147911dd19b04f1ad9037a5008d2e"
+        },
+        "internal/application/service/temporary_document.go": {
+          "before": "4a932fc9b052b2309017b1cc4ff9c8303aa29b75",
+          "after": "68a52d00500c80910a01ad78b26588c636b36874",
+          "group": "ocr",
+          "delta_sha256": "3b4c0471a0bf073a33b3cd9665df02ae120bc51f414fa669496921ce94ac641a"
+        }
+      },
+      "source_delta_notes": {
+        "finalizer": "Reviewed accepted458 full positive parse-attempt transaction/call-chain/test delta. Existing knowledge writer lock and bounded detached release retries are retained; positive stale attempts cannot drain newly seeded slots, lookup errors roll back. Managed Feishu publication !managed exclusion is preserved. Attempt0 and separate queue-drain ownership/unknown outcomes remain explicit limits. No unrelated parser/model/source/graph/Wiki-history function was replaced.",
+        "ocr": "Reviewed accepted460 complete temporary-document delta: mark OCR extraction, validate text and suppress caption fallback after failed/invalid OCR; explicit no-text/sparse valid controls remain. Parser result admission, Office/source/row-aware paths and existing retries were not replaced. Persisted per-page failure/partial UI remains absent."
+      },
+      "new_review_count": 0
+    },
+    "9688748b73ffc34f507cdb20aeaff4e4377aa37c": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "39468b1033e0bc7daf9315b34b4f1a4c4ecac7d6",
+      "paths": {
+        "internal/infrastructure/docparser/grpc_parser.go": {
+          "before": "1e47df6a06c4f36fee8aa56a9cc8a9c475ae5d26",
+          "after": "4cea4303ae5a261b9c4bf64b6a816049dbbc0c80",
+          "group": "grpc",
+          "delta_sha256": "a19801912d4260727c8db516b56b7f5bbc712b47a2a7055bb1ec5627e930c645"
+        }
+      },
+      "source_delta_notes": {
+        "grpc": "Reviewed accepted461 original six-file patch plus native handshake/resolver/headroom contracts. Remove global resolver mutations, retain explicit DNS targets and existing TLS/token/transport budgets, validate Milvus through the already linked SDK and safe dialer. No parser body/semantic spans, engine/model bindings or unrelated converter behavior changed."
+      },
+      "new_review_count": 0
+    },
+    "2bc713be516a4d89348fa4a56d7c286fd72b5f06": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "2616e6a594ba50b1ab86c49b0bb22229916132f5",
+      "paths": {
+        "internal/application/service/knowledge_process.go": {
+          "before": "31d67dc83229a18587362f705dbecce953e4be10",
+          "after": "36bc8fcf9b3209c433365ad0cd9948b43d470e7c",
+          "group": "finalizer",
+          "delta_sha256": "e41fcdf45e12741f9dd7ee5c04628ad2cfe147911dd19b04f1ad9037a5008d2e"
+        },
+        "internal/infrastructure/docparser/grpc_parser.go": {
+          "before": "1e47df6a06c4f36fee8aa56a9cc8a9c475ae5d26",
+          "after": "4cea4303ae5a261b9c4bf64b6a816049dbbc0c80",
+          "group": "grpc",
+          "delta_sha256": "a19801912d4260727c8db516b56b7f5bbc712b47a2a7055bb1ec5627e930c645"
+        }
+      },
+      "source_delta_notes": {
+        "finalizer": "Reviewed accepted458 full positive parse-attempt transaction/call-chain/test delta. Existing knowledge writer lock and bounded detached release retries are retained; positive stale attempts cannot drain newly seeded slots, lookup errors roll back. Managed Feishu publication !managed exclusion is preserved. Attempt0 and separate queue-drain ownership/unknown outcomes remain explicit limits. No unrelated parser/model/source/graph/Wiki-history function was replaced.",
+        "grpc": "Reviewed accepted461 original six-file patch plus native handshake/resolver/headroom contracts. Remove global resolver mutations, retain explicit DNS targets and existing TLS/token/transport budgets, validate Milvus through the already linked SDK and safe dialer. No parser body/semantic spans, engine/model bindings or unrelated converter behavior changed."
+      },
+      "new_review_count": 0
+    },
+    "f420ecfa995bf5da88183c9429a4d02c7d9f36de": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "159d00a78cf3a37f128ef8106c7b066586e2479b",
+      "paths": {
+        "internal/application/service/knowledge_process.go": {
+          "before": "31d67dc83229a18587362f705dbecce953e4be10",
+          "after": "36bc8fcf9b3209c433365ad0cd9948b43d470e7c",
+          "group": "finalizer",
+          "delta_sha256": "e41fcdf45e12741f9dd7ee5c04628ad2cfe147911dd19b04f1ad9037a5008d2e"
+        }
+      },
+      "source_delta_notes": {
+        "finalizer": "Reviewed accepted458 full positive parse-attempt transaction/call-chain/test delta. Existing knowledge writer lock and bounded detached release retries are retained; positive stale attempts cannot drain newly seeded slots, lookup errors roll back. Managed Feishu publication !managed exclusion is preserved. Attempt0 and separate queue-drain ownership/unknown outcomes remain explicit limits. No unrelated parser/model/source/graph/Wiki-history function was replaced."
+      },
+      "new_review_count": 0
+    },
+    "868198a9d667502ddf110e0361d2dd4ec855391d": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "159d00a78cf3a37f128ef8106c7b066586e2479b",
+      "paths": {
+        "internal/application/service/knowledge_process.go": {
+          "before": "31d67dc83229a18587362f705dbecce953e4be10",
+          "after": "36bc8fcf9b3209c433365ad0cd9948b43d470e7c",
+          "group": "finalizer",
+          "delta_sha256": "e41fcdf45e12741f9dd7ee5c04628ad2cfe147911dd19b04f1ad9037a5008d2e"
+        }
+      },
+      "source_delta_notes": {
+        "finalizer": "Reviewed accepted458 full positive parse-attempt transaction/call-chain/test delta. Existing knowledge writer lock and bounded detached release retries are retained; positive stale attempts cannot drain newly seeded slots, lookup errors roll back. Managed Feishu publication !managed exclusion is preserved. Attempt0 and separate queue-drain ownership/unknown outcomes remain explicit limits. No unrelated parser/model/source/graph/Wiki-history function was replaced."
+      },
+      "new_review_count": 0
+    },
+    "42835ae56c774611e432668b54a60e5aadcb3f70": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "159d00a78cf3a37f128ef8106c7b066586e2479b",
+      "paths": {
+        "internal/application/service/knowledge_process.go": {
+          "before": "31d67dc83229a18587362f705dbecce953e4be10",
+          "after": "36bc8fcf9b3209c433365ad0cd9948b43d470e7c",
+          "group": "finalizer",
+          "delta_sha256": "e41fcdf45e12741f9dd7ee5c04628ad2cfe147911dd19b04f1ad9037a5008d2e"
+        }
+      },
+      "source_delta_notes": {
+        "finalizer": "Reviewed accepted458 full positive parse-attempt transaction/call-chain/test delta. Existing knowledge writer lock and bounded detached release retries are retained; positive stale attempts cannot drain newly seeded slots, lookup errors roll back. Managed Feishu publication !managed exclusion is preserved. Attempt0 and separate queue-drain ownership/unknown outcomes remain explicit limits. No unrelated parser/model/source/graph/Wiki-history function was replaced."
+      },
+      "new_review_count": 0
+    },
+    "8a52858d877189fec1ccbd6770d3649b835ad206": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "159d00a78cf3a37f128ef8106c7b066586e2479b",
+      "paths": {
+        "internal/application/service/knowledge_process.go": {
+          "before": "31d67dc83229a18587362f705dbecce953e4be10",
+          "after": "36bc8fcf9b3209c433365ad0cd9948b43d470e7c",
+          "group": "finalizer",
+          "delta_sha256": "e41fcdf45e12741f9dd7ee5c04628ad2cfe147911dd19b04f1ad9037a5008d2e"
+        }
+      },
+      "source_delta_notes": {
+        "finalizer": "Reviewed accepted458 full positive parse-attempt transaction/call-chain/test delta. Existing knowledge writer lock and bounded detached release retries are retained; positive stale attempts cannot drain newly seeded slots, lookup errors roll back. Managed Feishu publication !managed exclusion is preserved. Attempt0 and separate queue-drain ownership/unknown outcomes remain explicit limits. No unrelated parser/model/source/graph/Wiki-history function was replaced."
+      },
+      "new_review_count": 0
+    },
+    "f5cfa0ff5fa87c45f59d4176f4ac8bb922bd5dd8": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "c0c062ab56f92132a5db9380d3e31e5c07b2174b",
+      "paths": {
+        "internal/application/service/knowledge.go": {
+          "before": "074dba4f10ae9ab5e37daf4af274c3624c84f8c0",
+          "after": "fce3001687b6f577e7c7269bd7bc5d46055ce975",
+          "group": "finalizer",
+          "delta_sha256": "3e581edfed35d8b8c879a8ccfb5b2a45680412d6d34bef982c911b7ca296f12d"
+        },
+        "internal/application/service/knowledge_post_process.go": {
+          "before": "0c664af7103abba2ffbdf6b5dc0058b7b5640c8e",
+          "after": "8e6366c7055d3cec74b81815515a1e3c53782c3d",
+          "group": "finalizer",
+          "delta_sha256": "e559bce96ddd2cf8e8b002095461176ef8f24497c93396658205f2a87128139e"
+        },
+        "internal/application/service/knowledge_process.go": {
+          "before": "31d67dc83229a18587362f705dbecce953e4be10",
+          "after": "36bc8fcf9b3209c433365ad0cd9948b43d470e7c",
+          "group": "finalizer",
+          "delta_sha256": "e41fcdf45e12741f9dd7ee5c04628ad2cfe147911dd19b04f1ad9037a5008d2e"
+        }
+      },
+      "source_delta_notes": {
+        "finalizer": "Reviewed accepted458 full positive parse-attempt transaction/call-chain/test delta. Existing knowledge writer lock and bounded detached release retries are retained; positive stale attempts cannot drain newly seeded slots, lookup errors roll back. Managed Feishu publication !managed exclusion is preserved. Attempt0 and separate queue-drain ownership/unknown outcomes remain explicit limits. No unrelated parser/model/source/graph/Wiki-history function was replaced."
+      },
+      "new_review_count": 0
+    },
+    "0eb298467d071423dd507606216ced4e0d07bd96": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "c0c062ab56f92132a5db9380d3e31e5c07b2174b",
+      "paths": {
+        "internal/sourceloc/align.go": {
+          "before": "f8e09f8c9a69d1ee646640f34a1a2b6347501b2c",
+          "after": "510a138c1ed5219d60b23f31fcbaf6c8b034ea63",
+          "group": "citation",
+          "delta_sha256": "df10c75ed364ae45505deba422c308f96d2a431e79ca74f2caaa2aaaf6af880d"
+        },
+        "internal/sourceloc/alignment_index_test.go": {
+          "before": null,
+          "after": "7c97d38de7aa8db6185aa7e728fa4750d516b005",
+          "group": "citation",
+          "delta_sha256": "70d63e903b8bde7584bb90109340ae5bcf47fb3162878b9f784ed664a3421611"
+        }
+      },
+      "source_delta_notes": {
+        "citation": "Reviewed accepted453 full alignment/Markdown delta and native proof. Occurrence indexing retains numeric/full-key/order/duplicate gates; math citation closing retains newline. This does not implement typewriter pacing or prove original-file fidelity."
+      },
+      "new_review_count": 0
+    },
+    "829c02606efaa8ff1b7dec7d6fbfeb1965bb1f55": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "c0c062ab56f92132a5db9380d3e31e5c07b2174b",
+      "paths": {
+        "frontend/src/utils/citationMarkdown.ts": {
+          "before": "dd33782e73f3c61024a94c378f4db163b1459c40",
+          "after": "58eb381880505c71b03f25f183063962b05e8628",
+          "group": "citation",
+          "delta_sha256": "aa8debb1169f4afeb6bc27c53f46eb8b740c73d421c0ae1a73fae99ef63781c4"
+        },
+        "frontend/src/utils/citationMarkdownMath.test.mjs": {
+          "before": null,
+          "after": "fe2c0cda6afb2ab10f046838f47860c0998b8706",
+          "group": "citation",
+          "delta_sha256": "52f58a382f2e78fc786826c5277f80f4740826a63d14aabf2a7b01d63e3acc6f"
+        }
+      },
+      "source_delta_notes": {
+        "citation": "Reviewed accepted453 full alignment/Markdown delta and native proof. Occurrence indexing retains numeric/full-key/order/duplicate gates; math citation closing retains newline. This does not implement typewriter pacing or prove original-file fidelity."
+      },
+      "new_review_count": 0
+    },
+    "293d659ddd91c23cce263bc2db5975a415f2f9bd": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "c0c062ab56f92132a5db9380d3e31e5c07b2174b",
+      "paths": {
+        "docreader/client/client.go": {
+          "before": "595cd023d1f79e011d6778ae0c5d485572ddd446",
+          "after": "d046f1233ec1af4fb95d8fe86c4301ff7f66ff79",
+          "group": "grpc",
+          "delta_sha256": "82ab8281ad5e6cfaf101ad54a8778efcb50d8aed8d8b202262626693999098b4"
+        }
+      },
+      "source_delta_notes": {
+        "grpc": "Reviewed accepted461 original six-file patch plus native handshake/resolver/headroom contracts. Remove global resolver mutations, retain explicit DNS targets and existing TLS/token/transport budgets, validate Milvus through the already linked SDK and safe dialer. No parser body/semantic spans, engine/model bindings or unrelated converter behavior changed."
+      },
+      "new_review_count": 0
+    },
+    "fb2c66ec2d4a26ad1257e57255914623897ebca8": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "c0c062ab56f92132a5db9380d3e31e5c07b2174b",
+      "paths": {
+        "internal/application/service/knowledge_process.go": {
+          "before": "31d67dc83229a18587362f705dbecce953e4be10",
+          "after": "36bc8fcf9b3209c433365ad0cd9948b43d470e7c",
+          "group": "finalizer",
+          "delta_sha256": "e41fcdf45e12741f9dd7ee5c04628ad2cfe147911dd19b04f1ad9037a5008d2e"
+        }
+      },
+      "source_delta_notes": {
+        "finalizer": "Reviewed accepted458 full positive parse-attempt transaction/call-chain/test delta. Existing knowledge writer lock and bounded detached release retries are retained; positive stale attempts cannot drain newly seeded slots, lookup errors roll back. Managed Feishu publication !managed exclusion is preserved. Attempt0 and separate queue-drain ownership/unknown outcomes remain explicit limits. No unrelated parser/model/source/graph/Wiki-history function was replaced."
+      },
+      "new_review_count": 0
+    },
+    "e50ea9fe30c578029998f2b657db45bcc720ddc5": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "c0c062ab56f92132a5db9380d3e31e5c07b2174b",
+      "paths": {
+        "internal/application/service/knowledge_process.go": {
+          "before": "31d67dc83229a18587362f705dbecce953e4be10",
+          "after": "36bc8fcf9b3209c433365ad0cd9948b43d470e7c",
+          "group": "finalizer",
+          "delta_sha256": "e41fcdf45e12741f9dd7ee5c04628ad2cfe147911dd19b04f1ad9037a5008d2e"
+        }
+      },
+      "source_delta_notes": {
+        "finalizer": "Reviewed accepted458 full positive parse-attempt transaction/call-chain/test delta. Existing knowledge writer lock and bounded detached release retries are retained; positive stale attempts cannot drain newly seeded slots, lookup errors roll back. Managed Feishu publication !managed exclusion is preserved. Attempt0 and separate queue-drain ownership/unknown outcomes remain explicit limits. No unrelated parser/model/source/graph/Wiki-history function was replaced."
+      },
+      "new_review_count": 0
+    },
+    "967a4c3ec450ea25514649e88467505de8cf5db1": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "c0c062ab56f92132a5db9380d3e31e5c07b2174b",
+      "paths": {
+        "docreader/client/client.go": {
+          "before": "595cd023d1f79e011d6778ae0c5d485572ddd446",
+          "after": "d046f1233ec1af4fb95d8fe86c4301ff7f66ff79",
+          "group": "grpc",
+          "delta_sha256": "82ab8281ad5e6cfaf101ad54a8778efcb50d8aed8d8b202262626693999098b4"
+        },
+        "internal/infrastructure/docparser/grpc_parser.go": {
+          "before": "1e47df6a06c4f36fee8aa56a9cc8a9c475ae5d26",
+          "after": "4cea4303ae5a261b9c4bf64b6a816049dbbc0c80",
+          "group": "grpc",
+          "delta_sha256": "a19801912d4260727c8db516b56b7f5bbc712b47a2a7055bb1ec5627e930c645"
+        }
+      },
+      "source_delta_notes": {
+        "grpc": "Reviewed accepted461 original six-file patch plus native handshake/resolver/headroom contracts. Remove global resolver mutations, retain explicit DNS targets and existing TLS/token/transport budgets, validate Milvus through the already linked SDK and safe dialer. No parser body/semantic spans, engine/model bindings or unrelated converter behavior changed."
+      },
+      "new_review_count": 0
+    },
+    "b5c8d90cc20747be3f64356150ca69224d063be0": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "2616e6a594ba50b1ab86c49b0bb22229916132f5",
+      "paths": {
+        "internal/application/service/extract.go": {
+          "before": "8aea87effdfa789414a53096c9ced2547755a1a0",
+          "after": "bf3c3aed81f23852ea04387d2a09bdd408302fe6",
+          "group": "finalizer",
+          "delta_sha256": "c6e463ba67b5e509ce7815624f86ffcc1b0e468e9c729aad48413d0fde9eb934"
+        }
+      },
+      "source_delta_notes": {
+        "finalizer": "Reviewed accepted458 full positive parse-attempt transaction/call-chain/test delta. Existing knowledge writer lock and bounded detached release retries are retained; positive stale attempts cannot drain newly seeded slots, lookup errors roll back. Managed Feishu publication !managed exclusion is preserved. Attempt0 and separate queue-drain ownership/unknown outcomes remain explicit limits. No unrelated parser/model/source/graph/Wiki-history function was replaced."
+      },
+      "new_review_count": 0
+    },
+    "1fca535a0f984a4ec42949bfd3657c931c903247": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "2616e6a594ba50b1ab86c49b0bb22229916132f5",
+      "paths": {
+        "internal/application/service/wiki_ingest.go": {
+          "before": "55bbe70795477176939e32ef9b6b235434282ab1",
+          "after": "eaf976d83dcf7189c102d1896b419fa60c27b5bb",
+          "group": "finalizer",
+          "delta_sha256": "cae15674448ae76283faf62e1d1186e531a0a321152495d8656f11108e0093ae"
+        }
+      },
+      "source_delta_notes": {
+        "finalizer": "Reviewed accepted458 full positive parse-attempt transaction/call-chain/test delta. Existing knowledge writer lock and bounded detached release retries are retained; positive stale attempts cannot drain newly seeded slots, lookup errors roll back. Managed Feishu publication !managed exclusion is preserved. Attempt0 and separate queue-drain ownership/unknown outcomes remain explicit limits. No unrelated parser/model/source/graph/Wiki-history function was replaced."
+      },
+      "new_review_count": 0
+    },
+    "4d7e663128e70f4f4ba496f062fc5a7c23633358": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "2616e6a594ba50b1ab86c49b0bb22229916132f5",
+      "paths": {
+        "internal/application/service/wiki_ingest.go": {
+          "before": "55bbe70795477176939e32ef9b6b235434282ab1",
+          "after": "eaf976d83dcf7189c102d1896b419fa60c27b5bb",
+          "group": "finalizer",
+          "delta_sha256": "cae15674448ae76283faf62e1d1186e531a0a321152495d8656f11108e0093ae"
+        }
+      },
+      "source_delta_notes": {
+        "finalizer": "Reviewed accepted458 full positive parse-attempt transaction/call-chain/test delta. Existing knowledge writer lock and bounded detached release retries are retained; positive stale attempts cannot drain newly seeded slots, lookup errors roll back. Managed Feishu publication !managed exclusion is preserved. Attempt0 and separate queue-drain ownership/unknown outcomes remain explicit limits. No unrelated parser/model/source/graph/Wiki-history function was replaced."
+      },
+      "new_review_count": 0
+    },
+    "69417a238b2f5d2772140d4261816603e596eec7": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "2616e6a594ba50b1ab86c49b0bb22229916132f5",
+      "paths": {
+        "internal/application/service/wiki_ingest.go": {
+          "before": "55bbe70795477176939e32ef9b6b235434282ab1",
+          "after": "eaf976d83dcf7189c102d1896b419fa60c27b5bb",
+          "group": "finalizer",
+          "delta_sha256": "cae15674448ae76283faf62e1d1186e531a0a321152495d8656f11108e0093ae"
+        }
+      },
+      "source_delta_notes": {
+        "finalizer": "Reviewed accepted458 full positive parse-attempt transaction/call-chain/test delta. Existing knowledge writer lock and bounded detached release retries are retained; positive stale attempts cannot drain newly seeded slots, lookup errors roll back. Managed Feishu publication !managed exclusion is preserved. Attempt0 and separate queue-drain ownership/unknown outcomes remain explicit limits. No unrelated parser/model/source/graph/Wiki-history function was replaced."
+      },
+      "new_review_count": 0
+    },
+    "208d76cf5669a56b05c42f59a79158d7d9593459": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "2a392ee9264e342b3f237292e47d8583638f84d1",
+      "paths": {
+        "internal/application/service/knowledge.go": {
+          "before": "074dba4f10ae9ab5e37daf4af274c3624c84f8c0",
+          "after": "fce3001687b6f577e7c7269bd7bc5d46055ce975",
+          "group": "finalizer",
+          "delta_sha256": "3e581edfed35d8b8c879a8ccfb5b2a45680412d6d34bef982c911b7ca296f12d"
+        }
+      },
+      "source_delta_notes": {
+        "finalizer": "Reviewed accepted458 full positive parse-attempt transaction/call-chain/test delta. Existing knowledge writer lock and bounded detached release retries are retained; positive stale attempts cannot drain newly seeded slots, lookup errors roll back. Managed Feishu publication !managed exclusion is preserved. Attempt0 and separate queue-drain ownership/unknown outcomes remain explicit limits. No unrelated parser/model/source/graph/Wiki-history function was replaced."
+      },
+      "new_review_count": 0
+    },
+    "d27ecade656a1f2335baa2520d2622a297036ea5": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "2a392ee9264e342b3f237292e47d8583638f84d1",
+      "paths": {
+        "internal/application/service/temporary_document.go": {
+          "before": "4a932fc9b052b2309017b1cc4ff9c8303aa29b75",
+          "after": "68a52d00500c80910a01ad78b26588c636b36874",
+          "group": "ocr",
+          "delta_sha256": "3b4c0471a0bf073a33b3cd9665df02ae120bc51f414fa669496921ce94ac641a"
+        },
+        "internal/application/service/knowledge_process.go": {
+          "before": "31d67dc83229a18587362f705dbecce953e4be10",
+          "after": "36bc8fcf9b3209c433365ad0cd9948b43d470e7c",
+          "group": "finalizer",
+          "delta_sha256": "e41fcdf45e12741f9dd7ee5c04628ad2cfe147911dd19b04f1ad9037a5008d2e"
+        }
+      },
+      "source_delta_notes": {
+        "ocr": "Reviewed accepted460 complete temporary-document delta: mark OCR extraction, validate text and suppress caption fallback after failed/invalid OCR; explicit no-text/sparse valid controls remain. Parser result admission, Office/source/row-aware paths and existing retries were not replaced. Persisted per-page failure/partial UI remains absent.",
+        "finalizer": "Reviewed accepted458 full positive parse-attempt transaction/call-chain/test delta. Existing knowledge writer lock and bounded detached release retries are retained; positive stale attempts cannot drain newly seeded slots, lookup errors roll back. Managed Feishu publication !managed exclusion is preserved. Attempt0 and separate queue-drain ownership/unknown outcomes remain explicit limits. No unrelated parser/model/source/graph/Wiki-history function was replaced."
+      },
+      "new_review_count": 0
+    },
+    "f060553906b930b18d6a4fe4fc5ee6adfd0aa276": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "2a392ee9264e342b3f237292e47d8583638f84d1",
+      "paths": {
+        "internal/application/repository/knowledge.go": {
+          "before": "91e9de08928b02a300acbac159c4b3c5718b43cf",
+          "after": "6c66ffa005b5a83871aa202b342ed370233ca82d",
+          "group": "finalizer",
+          "delta_sha256": "374c10925134aea369bcef35dbdc82fb017b2ea6869a28841b9e2e4f8ce6743f"
+        },
+        "internal/application/repository/knowledge_finalize_attempt_test.go": {
+          "before": null,
+          "after": "e43508be622348c5ca10821b93cd844489dd0294",
+          "group": "finalizer",
+          "delta_sha256": "06021b8b86e9baad4e4edc58db45731b386f29744bf951285a798b1698c6a9ad"
+        },
+        "internal/application/repository/knowledge_finalize_test.go": {
+          "before": "8ddd98af6ac4237dd8f6e49ea4320de8bde3feac",
+          "after": "f4e195c10c99259d6baadba610466bca1f19564f",
+          "group": "finalizer",
+          "delta_sha256": "cf913856423e290d011914f2c320429239fc25064594b5656a7f970539295ad4"
+        },
+        "internal/application/service/extract.go": {
+          "before": "8aea87effdfa789414a53096c9ced2547755a1a0",
+          "after": "bf3c3aed81f23852ea04387d2a09bdd408302fe6",
+          "group": "finalizer",
+          "delta_sha256": "c6e463ba67b5e509ce7815624f86ffcc1b0e468e9c729aad48413d0fde9eb934"
+        },
+        "internal/application/service/knowledge.go": {
+          "before": "074dba4f10ae9ab5e37daf4af274c3624c84f8c0",
+          "after": "fce3001687b6f577e7c7269bd7bc5d46055ce975",
+          "group": "finalizer",
+          "delta_sha256": "3e581edfed35d8b8c879a8ccfb5b2a45680412d6d34bef982c911b7ca296f12d"
+        },
+        "internal/application/service/knowledge_finalizer_attempt_test.go": {
+          "before": null,
+          "after": "c2138faf5289cc7843e7e32cff5c66a038e0bdbc",
+          "group": "finalizer",
+          "delta_sha256": "e252bb6e9949754babf64436a5ad36423a79cd8cb06f921097e817e2cd2ca367"
+        },
+        "internal/application/service/knowledge_post_process.go": {
+          "before": "0c664af7103abba2ffbdf6b5dc0058b7b5640c8e",
+          "after": "8e6366c7055d3cec74b81815515a1e3c53782c3d",
+          "group": "finalizer",
+          "delta_sha256": "e559bce96ddd2cf8e8b002095461176ef8f24497c93396658205f2a87128139e"
+        },
+        "internal/application/service/knowledge_post_process_wiki_enqueue_test.go": {
+          "before": "88da5e3f87e5aaa6202bf76434d38602033d346a",
+          "after": "b0f0c8a89d279a6338a154ee061c8aa1680f8c0f",
+          "group": "finalizer",
+          "delta_sha256": "65b9df421c605d0147c609c1372cc3b41d7c8d30647b0e5a42d2001f6899f06c"
+        },
+        "internal/application/service/knowledge_process.go": {
+          "before": "31d67dc83229a18587362f705dbecce953e4be10",
+          "after": "36bc8fcf9b3209c433365ad0cd9948b43d470e7c",
+          "group": "finalizer",
+          "delta_sha256": "e41fcdf45e12741f9dd7ee5c04628ad2cfe147911dd19b04f1ad9037a5008d2e"
+        },
+        "internal/application/service/knowledge_subtask_slot_release_test.go": {
+          "before": "692b7b17c0ea824de8ad91303e6ffa11593350c1",
+          "after": "0198f15a069375e4038040fc2549dfda48732cc5",
+          "group": "finalizer",
+          "delta_sha256": "8880f725121762982aa883d2f3faf6ff1ceaa741443b3ed7bf5fe6638b09bbd9"
+        },
+        "internal/application/service/knowledge_summary_state_test.go": {
+          "before": "ce1af6273b87c99c6ee8a4f947de50eafa1f5746",
+          "after": "dd56c67a64ffc81d6a22181217385b407ea6caba",
+          "group": "finalizer",
+          "delta_sha256": "d3c48332c4ecb2f1984ba860c911e8d442fc9e8378ca55c367d9645c8a72aad1"
+        },
+        "internal/application/service/wiki_ingest.go": {
+          "before": "55bbe70795477176939e32ef9b6b235434282ab1",
+          "after": "eaf976d83dcf7189c102d1896b419fa60c27b5bb",
+          "group": "finalizer",
+          "delta_sha256": "cae15674448ae76283faf62e1d1186e531a0a321152495d8656f11108e0093ae"
+        },
+        "internal/types/interfaces/knowledge.go": {
+          "before": "e7cfe3c6504c81b7a37138d5eac972f4f30ddce4",
+          "after": "3956d1d40257a7a53a111038cb25200f52b878ee",
+          "group": "finalizer",
+          "delta_sha256": "7a9d4e17efba22f069f8e32992797427ab07b498e4b8869b65f53f20246797c2"
+        }
+      },
+      "source_delta_notes": {
+        "finalizer": "Reviewed accepted458 full positive parse-attempt transaction/call-chain/test delta. Existing knowledge writer lock and bounded detached release retries are retained; positive stale attempts cannot drain newly seeded slots, lookup errors roll back. Managed Feishu publication !managed exclusion is preserved. Attempt0 and separate queue-drain ownership/unknown outcomes remain explicit limits. No unrelated parser/model/source/graph/Wiki-history function was replaced."
+      },
+      "new_review_count": 0
+    },
+    "af6acd4efce30ed68a1d6e6a43fddd2531de4e44": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "2a392ee9264e342b3f237292e47d8583638f84d1",
+      "paths": {
+        "internal/application/service/knowledge_post_process.go": {
+          "before": "0c664af7103abba2ffbdf6b5dc0058b7b5640c8e",
+          "after": "8e6366c7055d3cec74b81815515a1e3c53782c3d",
+          "group": "finalizer",
+          "delta_sha256": "e559bce96ddd2cf8e8b002095461176ef8f24497c93396658205f2a87128139e"
+        }
+      },
+      "source_delta_notes": {
+        "finalizer": "Reviewed accepted458 full positive parse-attempt transaction/call-chain/test delta. Existing knowledge writer lock and bounded detached release retries are retained; positive stale attempts cannot drain newly seeded slots, lookup errors roll back. Managed Feishu publication !managed exclusion is preserved. Attempt0 and separate queue-drain ownership/unknown outcomes remain explicit limits. No unrelated parser/model/source/graph/Wiki-history function was replaced."
+      },
+      "new_review_count": 0
+    },
+    "a58fc13206c7d1e89c784d61189ab67295727744": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "2a392ee9264e342b3f237292e47d8583638f84d1",
+      "paths": {
+        "frontend/src/utils/citationMarkdown.ts": {
+          "before": "dd33782e73f3c61024a94c378f4db163b1459c40",
+          "after": "58eb381880505c71b03f25f183063962b05e8628",
+          "group": "citation",
+          "delta_sha256": "aa8debb1169f4afeb6bc27c53f46eb8b740c73d421c0ae1a73fae99ef63781c4"
+        }
+      },
+      "source_delta_notes": {
+        "citation": "Reviewed accepted453 full alignment/Markdown delta and native proof. Occurrence indexing retains numeric/full-key/order/duplicate gates; math citation closing retains newline. This does not implement typewriter pacing or prove original-file fidelity."
+      },
+      "new_review_count": 0
+    },
+    "fbb3357f248ea098e18d29e687ef74920c86c0c2": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "eb4fa9d7a455700faaa992ee4b625658e5886cd1",
+      "paths": {
+        "internal/application/repository/knowledge.go": {
+          "before": "91e9de08928b02a300acbac159c4b3c5718b43cf",
+          "after": "6c66ffa005b5a83871aa202b342ed370233ca82d",
+          "group": "finalizer",
+          "delta_sha256": "374c10925134aea369bcef35dbdc82fb017b2ea6869a28841b9e2e4f8ce6743f"
+        },
+        "internal/types/interfaces/knowledge.go": {
+          "before": "e7cfe3c6504c81b7a37138d5eac972f4f30ddce4",
+          "after": "3956d1d40257a7a53a111038cb25200f52b878ee",
+          "group": "finalizer",
+          "delta_sha256": "7a9d4e17efba22f069f8e32992797427ab07b498e4b8869b65f53f20246797c2"
+        }
+      },
+      "source_delta_notes": {
+        "finalizer": "Reviewed accepted458 full positive parse-attempt transaction/call-chain/test delta. Existing knowledge writer lock and bounded detached release retries are retained; positive stale attempts cannot drain newly seeded slots, lookup errors roll back. Managed Feishu publication !managed exclusion is preserved. Attempt0 and separate queue-drain ownership/unknown outcomes remain explicit limits. No unrelated parser/model/source/graph/Wiki-history function was replaced."
+      },
+      "new_review_count": 0
+    },
+    "c9723b1198bfa42d31278b4e44f1199593ee5a08": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "eb4fa9d7a455700faaa992ee4b625658e5886cd1",
+      "paths": {
+        "internal/infrastructure/docparser/grpc_parser.go": {
+          "before": "1e47df6a06c4f36fee8aa56a9cc8a9c475ae5d26",
+          "after": "4cea4303ae5a261b9c4bf64b6a816049dbbc0c80",
+          "group": "grpc",
+          "delta_sha256": "a19801912d4260727c8db516b56b7f5bbc712b47a2a7055bb1ec5627e930c645"
+        }
+      },
+      "source_delta_notes": {
+        "grpc": "Reviewed accepted461 original six-file patch plus native handshake/resolver/headroom contracts. Remove global resolver mutations, retain explicit DNS targets and existing TLS/token/transport budgets, validate Milvus through the already linked SDK and safe dialer. No parser body/semantic spans, engine/model bindings or unrelated converter behavior changed."
+      },
+      "new_review_count": 0
+    },
+    "3d01bebce3d7aa90aaa52914534f22d9cadf683b": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "eb4fa9d7a455700faaa992ee4b625658e5886cd1",
+      "paths": {
+        "internal/infrastructure/docparser/grpc_parser.go": {
+          "before": "1e47df6a06c4f36fee8aa56a9cc8a9c475ae5d26",
+          "after": "4cea4303ae5a261b9c4bf64b6a816049dbbc0c80",
+          "group": "grpc",
+          "delta_sha256": "a19801912d4260727c8db516b56b7f5bbc712b47a2a7055bb1ec5627e930c645"
+        }
+      },
+      "source_delta_notes": {
+        "grpc": "Reviewed accepted461 original six-file patch plus native handshake/resolver/headroom contracts. Remove global resolver mutations, retain explicit DNS targets and existing TLS/token/transport budgets, validate Milvus through the already linked SDK and safe dialer. No parser body/semantic spans, engine/model bindings or unrelated converter behavior changed."
+      },
+      "new_review_count": 0
+    },
+    "5ae0282a33e8cfe3e2ffd6a69f2cf5cb28051d99": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "eb4fa9d7a455700faaa992ee4b625658e5886cd1",
+      "paths": {
+        "internal/infrastructure/docparser/grpc_parser.go": {
+          "before": "1e47df6a06c4f36fee8aa56a9cc8a9c475ae5d26",
+          "after": "4cea4303ae5a261b9c4bf64b6a816049dbbc0c80",
+          "group": "grpc",
+          "delta_sha256": "a19801912d4260727c8db516b56b7f5bbc712b47a2a7055bb1ec5627e930c645"
+        }
+      },
+      "source_delta_notes": {
+        "grpc": "Reviewed accepted461 original six-file patch plus native handshake/resolver/headroom contracts. Remove global resolver mutations, retain explicit DNS targets and existing TLS/token/transport budgets, validate Milvus through the already linked SDK and safe dialer. No parser body/semantic spans, engine/model bindings or unrelated converter behavior changed."
+      },
+      "new_review_count": 0
+    },
+    "e1f9a6166a593a4804a2f99f1d942919c9cc8ea7": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "eb4fa9d7a455700faaa992ee4b625658e5886cd1",
+      "paths": {
+        "internal/infrastructure/docparser/grpc_parser.go": {
+          "before": "1e47df6a06c4f36fee8aa56a9cc8a9c475ae5d26",
+          "after": "4cea4303ae5a261b9c4bf64b6a816049dbbc0c80",
+          "group": "grpc",
+          "delta_sha256": "a19801912d4260727c8db516b56b7f5bbc712b47a2a7055bb1ec5627e930c645"
+        }
+      },
+      "source_delta_notes": {
+        "grpc": "Reviewed accepted461 original six-file patch plus native handshake/resolver/headroom contracts. Remove global resolver mutations, retain explicit DNS targets and existing TLS/token/transport budgets, validate Milvus through the already linked SDK and safe dialer. No parser body/semantic spans, engine/model bindings or unrelated converter behavior changed."
+      },
+      "new_review_count": 0
+    },
+    "cd732826a1d6c439f7b3a2d9965876ce78a6c970": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "eb4fa9d7a455700faaa992ee4b625658e5886cd1",
+      "paths": {
+        "internal/infrastructure/docparser/grpc_parser.go": {
+          "before": "1e47df6a06c4f36fee8aa56a9cc8a9c475ae5d26",
+          "after": "4cea4303ae5a261b9c4bf64b6a816049dbbc0c80",
+          "group": "grpc",
+          "delta_sha256": "a19801912d4260727c8db516b56b7f5bbc712b47a2a7055bb1ec5627e930c645"
+        }
+      },
+      "source_delta_notes": {
+        "grpc": "Reviewed accepted461 original six-file patch plus native handshake/resolver/headroom contracts. Remove global resolver mutations, retain explicit DNS targets and existing TLS/token/transport budgets, validate Milvus through the already linked SDK and safe dialer. No parser body/semantic spans, engine/model bindings or unrelated converter behavior changed."
+      },
+      "new_review_count": 0
+    },
+    "e8bb1c395c061d696a8ef638172295329b906aec": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "eb4fa9d7a455700faaa992ee4b625658e5886cd1",
+      "paths": {
+        "internal/infrastructure/docparser/grpc_parser.go": {
+          "before": "1e47df6a06c4f36fee8aa56a9cc8a9c475ae5d26",
+          "after": "4cea4303ae5a261b9c4bf64b6a816049dbbc0c80",
+          "group": "grpc",
+          "delta_sha256": "a19801912d4260727c8db516b56b7f5bbc712b47a2a7055bb1ec5627e930c645"
+        }
+      },
+      "source_delta_notes": {
+        "grpc": "Reviewed accepted461 original six-file patch plus native handshake/resolver/headroom contracts. Remove global resolver mutations, retain explicit DNS targets and existing TLS/token/transport budgets, validate Milvus through the already linked SDK and safe dialer. No parser body/semantic spans, engine/model bindings or unrelated converter behavior changed."
+      },
+      "new_review_count": 0
+    },
+    "5f18308b0a39bd44f3b44203c167663d0430a40b": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "eb4fa9d7a455700faaa992ee4b625658e5886cd1",
+      "paths": {
+        "internal/application/service/temporary_document.go": {
+          "before": "4a932fc9b052b2309017b1cc4ff9c8303aa29b75",
+          "after": "68a52d00500c80910a01ad78b26588c636b36874",
+          "group": "ocr",
+          "delta_sha256": "3b4c0471a0bf073a33b3cd9665df02ae120bc51f414fa669496921ce94ac641a"
+        }
+      },
+      "source_delta_notes": {
+        "ocr": "Reviewed accepted460 complete temporary-document delta: mark OCR extraction, validate text and suppress caption fallback after failed/invalid OCR; explicit no-text/sparse valid controls remain. Parser result admission, Office/source/row-aware paths and existing retries were not replaced. Persisted per-page failure/partial UI remains absent."
+      },
+      "new_review_count": 0
+    },
+    "81aa65d3b9cfe71ae75d2d52f687ad87d0b6cfb0": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "eb4fa9d7a455700faaa992ee4b625658e5886cd1",
+      "paths": {
+        "internal/infrastructure/docparser/grpc_parser.go": {
+          "before": "1e47df6a06c4f36fee8aa56a9cc8a9c475ae5d26",
+          "after": "4cea4303ae5a261b9c4bf64b6a816049dbbc0c80",
+          "group": "grpc",
+          "delta_sha256": "a19801912d4260727c8db516b56b7f5bbc712b47a2a7055bb1ec5627e930c645"
+        }
+      },
+      "source_delta_notes": {
+        "grpc": "Reviewed accepted461 original six-file patch plus native handshake/resolver/headroom contracts. Remove global resolver mutations, retain explicit DNS targets and existing TLS/token/transport budgets, validate Milvus through the already linked SDK and safe dialer. No parser body/semantic spans, engine/model bindings or unrelated converter behavior changed."
+      },
+      "new_review_count": 0
+    },
+    "2050a2585315bd516787b6a197d740862f0569f5": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "eb4fa9d7a455700faaa992ee4b625658e5886cd1",
+      "paths": {
+        "internal/infrastructure/docparser/grpc_parser.go": {
+          "before": "1e47df6a06c4f36fee8aa56a9cc8a9c475ae5d26",
+          "after": "4cea4303ae5a261b9c4bf64b6a816049dbbc0c80",
+          "group": "grpc",
+          "delta_sha256": "a19801912d4260727c8db516b56b7f5bbc712b47a2a7055bb1ec5627e930c645"
+        },
+        "internal/application/service/knowledge_process.go": {
+          "before": "31d67dc83229a18587362f705dbecce953e4be10",
+          "after": "36bc8fcf9b3209c433365ad0cd9948b43d470e7c",
+          "group": "finalizer",
+          "delta_sha256": "e41fcdf45e12741f9dd7ee5c04628ad2cfe147911dd19b04f1ad9037a5008d2e"
+        }
+      },
+      "source_delta_notes": {
+        "grpc": "Reviewed accepted461 original six-file patch plus native handshake/resolver/headroom contracts. Remove global resolver mutations, retain explicit DNS targets and existing TLS/token/transport budgets, validate Milvus through the already linked SDK and safe dialer. No parser body/semantic spans, engine/model bindings or unrelated converter behavior changed.",
+        "finalizer": "Reviewed accepted458 full positive parse-attempt transaction/call-chain/test delta. Existing knowledge writer lock and bounded detached release retries are retained; positive stale attempts cannot drain newly seeded slots, lookup errors roll back. Managed Feishu publication !managed exclusion is preserved. Attempt0 and separate queue-drain ownership/unknown outcomes remain explicit limits. No unrelated parser/model/source/graph/Wiki-history function was replaced."
+      },
+      "new_review_count": 0
+    },
+    "4d2ff8ee6cf3aef0e62bf8ea362ce27616dc9653": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "eb4fa9d7a455700faaa992ee4b625658e5886cd1",
+      "paths": {
+        "internal/infrastructure/docparser/grpc_parser.go": {
+          "before": "1e47df6a06c4f36fee8aa56a9cc8a9c475ae5d26",
+          "after": "4cea4303ae5a261b9c4bf64b6a816049dbbc0c80",
+          "group": "grpc",
+          "delta_sha256": "a19801912d4260727c8db516b56b7f5bbc712b47a2a7055bb1ec5627e930c645"
+        }
+      },
+      "source_delta_notes": {
+        "grpc": "Reviewed accepted461 original six-file patch plus native handshake/resolver/headroom contracts. Remove global resolver mutations, retain explicit DNS targets and existing TLS/token/transport budgets, validate Milvus through the already linked SDK and safe dialer. No parser body/semantic spans, engine/model bindings or unrelated converter behavior changed."
+      },
+      "new_review_count": 0
+    },
+    "26a37cb2d0f69dd485ed8a01fd7f857a93e80536": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "eb4fa9d7a455700faaa992ee4b625658e5886cd1",
+      "paths": {
+        "internal/application/service/knowledge_process.go": {
+          "before": "31d67dc83229a18587362f705dbecce953e4be10",
+          "after": "36bc8fcf9b3209c433365ad0cd9948b43d470e7c",
+          "group": "finalizer",
+          "delta_sha256": "e41fcdf45e12741f9dd7ee5c04628ad2cfe147911dd19b04f1ad9037a5008d2e"
+        }
+      },
+      "source_delta_notes": {
+        "finalizer": "Reviewed accepted458 full positive parse-attempt transaction/call-chain/test delta. Existing knowledge writer lock and bounded detached release retries are retained; positive stale attempts cannot drain newly seeded slots, lookup errors roll back. Managed Feishu publication !managed exclusion is preserved. Attempt0 and separate queue-drain ownership/unknown outcomes remain explicit limits. No unrelated parser/model/source/graph/Wiki-history function was replaced."
+      },
+      "new_review_count": 0
+    },
+    "314a6fafd718724b5e6a11b42650b51db6b588d8": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "eb4fa9d7a455700faaa992ee4b625658e5886cd1",
+      "paths": {
+        "internal/infrastructure/docparser/grpc_parser.go": {
+          "before": "1e47df6a06c4f36fee8aa56a9cc8a9c475ae5d26",
+          "after": "4cea4303ae5a261b9c4bf64b6a816049dbbc0c80",
+          "group": "grpc",
+          "delta_sha256": "a19801912d4260727c8db516b56b7f5bbc712b47a2a7055bb1ec5627e930c645"
+        }
+      },
+      "source_delta_notes": {
+        "grpc": "Reviewed accepted461 original six-file patch plus native handshake/resolver/headroom contracts. Remove global resolver mutations, retain explicit DNS targets and existing TLS/token/transport budgets, validate Milvus through the already linked SDK and safe dialer. No parser body/semantic spans, engine/model bindings or unrelated converter behavior changed."
+      },
+      "new_review_count": 0
+    },
+    "171060f76f079d422a9ede55d9b4f941656d596e": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "eb4fa9d7a455700faaa992ee4b625658e5886cd1",
+      "paths": {
+        "internal/application/service/knowledge_process.go": {
+          "before": "31d67dc83229a18587362f705dbecce953e4be10",
+          "after": "36bc8fcf9b3209c433365ad0cd9948b43d470e7c",
+          "group": "finalizer",
+          "delta_sha256": "e41fcdf45e12741f9dd7ee5c04628ad2cfe147911dd19b04f1ad9037a5008d2e"
+        }
+      },
+      "source_delta_notes": {
+        "finalizer": "Reviewed accepted458 full positive parse-attempt transaction/call-chain/test delta. Existing knowledge writer lock and bounded detached release retries are retained; positive stale attempts cannot drain newly seeded slots, lookup errors roll back. Managed Feishu publication !managed exclusion is preserved. Attempt0 and separate queue-drain ownership/unknown outcomes remain explicit limits. No unrelated parser/model/source/graph/Wiki-history function was replaced."
+      },
+      "new_review_count": 0
+    },
+    "60ef4d77c4b09144691005f6e637271072188c3e": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "eb4fa9d7a455700faaa992ee4b625658e5886cd1",
+      "paths": {
+        "internal/application/service/knowledge_process.go": {
+          "before": "31d67dc83229a18587362f705dbecce953e4be10",
+          "after": "36bc8fcf9b3209c433365ad0cd9948b43d470e7c",
+          "group": "finalizer",
+          "delta_sha256": "e41fcdf45e12741f9dd7ee5c04628ad2cfe147911dd19b04f1ad9037a5008d2e"
+        }
+      },
+      "source_delta_notes": {
+        "finalizer": "Reviewed accepted458 full positive parse-attempt transaction/call-chain/test delta. Existing knowledge writer lock and bounded detached release retries are retained; positive stale attempts cannot drain newly seeded slots, lookup errors roll back. Managed Feishu publication !managed exclusion is preserved. Attempt0 and separate queue-drain ownership/unknown outcomes remain explicit limits. No unrelated parser/model/source/graph/Wiki-history function was replaced."
+      },
+      "new_review_count": 0
+    },
+    "7029f7102ae3cbd779354890bf14a08436071ea8": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "eb4fa9d7a455700faaa992ee4b625658e5886cd1",
+      "paths": {
+        "internal/application/service/knowledge_process.go": {
+          "before": "31d67dc83229a18587362f705dbecce953e4be10",
+          "after": "36bc8fcf9b3209c433365ad0cd9948b43d470e7c",
+          "group": "finalizer",
+          "delta_sha256": "e41fcdf45e12741f9dd7ee5c04628ad2cfe147911dd19b04f1ad9037a5008d2e"
+        }
+      },
+      "source_delta_notes": {
+        "finalizer": "Reviewed accepted458 full positive parse-attempt transaction/call-chain/test delta. Existing knowledge writer lock and bounded detached release retries are retained; positive stale attempts cannot drain newly seeded slots, lookup errors roll back. Managed Feishu publication !managed exclusion is preserved. Attempt0 and separate queue-drain ownership/unknown outcomes remain explicit limits. No unrelated parser/model/source/graph/Wiki-history function was replaced."
+      },
+      "new_review_count": 0
+    },
+    "538437e42932763674ff8b9e620cc0ae86a526b8": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "eb4fa9d7a455700faaa992ee4b625658e5886cd1",
+      "paths": {
+        "internal/application/service/knowledge_process.go": {
+          "before": "31d67dc83229a18587362f705dbecce953e4be10",
+          "after": "36bc8fcf9b3209c433365ad0cd9948b43d470e7c",
+          "group": "finalizer",
+          "delta_sha256": "e41fcdf45e12741f9dd7ee5c04628ad2cfe147911dd19b04f1ad9037a5008d2e"
+        }
+      },
+      "source_delta_notes": {
+        "finalizer": "Reviewed accepted458 full positive parse-attempt transaction/call-chain/test delta. Existing knowledge writer lock and bounded detached release retries are retained; positive stale attempts cannot drain newly seeded slots, lookup errors roll back. Managed Feishu publication !managed exclusion is preserved. Attempt0 and separate queue-drain ownership/unknown outcomes remain explicit limits. No unrelated parser/model/source/graph/Wiki-history function was replaced."
+      },
+      "new_review_count": 0
+    },
+    "afc6cbd50264a54018faa9552346d45f964834fe": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "eb4fa9d7a455700faaa992ee4b625658e5886cd1",
+      "paths": {
+        "docreader/client/client.go": {
+          "before": "595cd023d1f79e011d6778ae0c5d485572ddd446",
+          "after": "d046f1233ec1af4fb95d8fe86c4301ff7f66ff79",
+          "group": "grpc",
+          "delta_sha256": "82ab8281ad5e6cfaf101ad54a8778efcb50d8aed8d8b202262626693999098b4"
+        },
+        "docreader/client/client_test.go": {
+          "before": "106ed115b07e869d54c468e2ad8565fec38085ff",
+          "after": "afbce5ba2058a058f681bd7ac61a397f39eb2949",
+          "group": "grpc",
+          "delta_sha256": "ffe96ad65af830cb29298a55dfc29bd4c52d844e6f00e88290a57354995db4cb"
+        },
+        "internal/application/service/vectorstore_healthcheck.go": {
+          "before": "44f1caf9ff2d176778e79fcea21e1e4043c6eebf",
+          "after": "ff7c50a93265c12d6277b929620af3f5c71eb16c",
+          "group": "grpc",
+          "delta_sha256": "cb254731173c2321f164b195bbdb467b8ebf681a8c1086dd90b3ae55d20b646f"
+        },
+        "internal/application/service/vectorstore_healthcheck_ssrf_test.go": {
+          "before": "2e23cf0049d8e94354805b178f49bec938282fa1",
+          "after": "401cd3bc667194b08a32eb3542c4650d7ca8f330",
+          "group": "grpc",
+          "delta_sha256": "9774796470abaeda124c3baa8336c4bc75e57e84ff982766165c24699479a4b0"
+        },
+        "internal/infrastructure/docparser/grpc_parser.go": {
+          "before": "1e47df6a06c4f36fee8aa56a9cc8a9c475ae5d26",
+          "after": "4cea4303ae5a261b9c4bf64b6a816049dbbc0c80",
+          "group": "grpc",
+          "delta_sha256": "a19801912d4260727c8db516b56b7f5bbc712b47a2a7055bb1ec5627e930c645"
+        },
+        "internal/infrastructure/docparser/grpc_parser_resolver_test.go": {
+          "before": null,
+          "after": "a2d4817adba0406d653f372d8c5a10a3c5a2b62e",
+          "group": "grpc",
+          "delta_sha256": "0987e53814073ace74c615d0a7af562e9dac322ddd3cd667814ca71b93d8e0ca"
+        }
+      },
+      "source_delta_notes": {
+        "grpc": "Reviewed accepted461 original six-file patch plus native handshake/resolver/headroom contracts. Remove global resolver mutations, retain explicit DNS targets and existing TLS/token/transport budgets, validate Milvus through the already linked SDK and safe dialer. No parser body/semantic spans, engine/model bindings or unrelated converter behavior changed."
+      },
+      "new_review_count": 0
+    },
+    "cbfd66fd922df3632448e0bfd5925a6c10196fc8": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "eb4fa9d7a455700faaa992ee4b625658e5886cd1",
+      "paths": {
+        "internal/application/service/knowledge_process.go": {
+          "before": "31d67dc83229a18587362f705dbecce953e4be10",
+          "after": "36bc8fcf9b3209c433365ad0cd9948b43d470e7c",
+          "group": "finalizer",
+          "delta_sha256": "e41fcdf45e12741f9dd7ee5c04628ad2cfe147911dd19b04f1ad9037a5008d2e"
+        }
+      },
+      "source_delta_notes": {
+        "finalizer": "Reviewed accepted458 full positive parse-attempt transaction/call-chain/test delta. Existing knowledge writer lock and bounded detached release retries are retained; positive stale attempts cannot drain newly seeded slots, lookup errors roll back. Managed Feishu publication !managed exclusion is preserved. Attempt0 and separate queue-drain ownership/unknown outcomes remain explicit limits. No unrelated parser/model/source/graph/Wiki-history function was replaced."
+      },
+      "new_review_count": 0
+    },
+    "60eafa74786f8a8eb22e1d88168937e9514ac4c8": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "eb4fa9d7a455700faaa992ee4b625658e5886cd1",
+      "paths": {
+        "internal/application/service/knowledge_process.go": {
+          "before": "31d67dc83229a18587362f705dbecce953e4be10",
+          "after": "36bc8fcf9b3209c433365ad0cd9948b43d470e7c",
+          "group": "finalizer",
+          "delta_sha256": "e41fcdf45e12741f9dd7ee5c04628ad2cfe147911dd19b04f1ad9037a5008d2e"
+        }
+      },
+      "source_delta_notes": {
+        "finalizer": "Reviewed accepted458 full positive parse-attempt transaction/call-chain/test delta. Existing knowledge writer lock and bounded detached release retries are retained; positive stale attempts cannot drain newly seeded slots, lookup errors roll back. Managed Feishu publication !managed exclusion is preserved. Attempt0 and separate queue-drain ownership/unknown outcomes remain explicit limits. No unrelated parser/model/source/graph/Wiki-history function was replaced."
+      },
+      "new_review_count": 0
+    },
+    "84b9e275f7086bb8f6eafd3a550bf6692002825b": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "eb4fa9d7a455700faaa992ee4b625658e5886cd1",
+      "paths": {
+        "internal/application/service/knowledge_process.go": {
+          "before": "31d67dc83229a18587362f705dbecce953e4be10",
+          "after": "36bc8fcf9b3209c433365ad0cd9948b43d470e7c",
+          "group": "finalizer",
+          "delta_sha256": "e41fcdf45e12741f9dd7ee5c04628ad2cfe147911dd19b04f1ad9037a5008d2e"
+        }
+      },
+      "source_delta_notes": {
+        "finalizer": "Reviewed accepted458 full positive parse-attempt transaction/call-chain/test delta. Existing knowledge writer lock and bounded detached release retries are retained; positive stale attempts cannot drain newly seeded slots, lookup errors roll back. Managed Feishu publication !managed exclusion is preserved. Attempt0 and separate queue-drain ownership/unknown outcomes remain explicit limits. No unrelated parser/model/source/graph/Wiki-history function was replaced."
+      },
+      "new_review_count": 0
+    },
+    "fd4122a63c2e215125fa384fe99055a2f12347ab": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "eb4fa9d7a455700faaa992ee4b625658e5886cd1",
+      "paths": {
+        "internal/application/service/temporary_document.go": {
+          "before": "4a932fc9b052b2309017b1cc4ff9c8303aa29b75",
+          "after": "68a52d00500c80910a01ad78b26588c636b36874",
+          "group": "ocr",
+          "delta_sha256": "3b4c0471a0bf073a33b3cd9665df02ae120bc51f414fa669496921ce94ac641a"
+        }
+      },
+      "source_delta_notes": {
+        "ocr": "Reviewed accepted460 complete temporary-document delta: mark OCR extraction, validate text and suppress caption fallback after failed/invalid OCR; explicit no-text/sparse valid controls remain. Parser result admission, Office/source/row-aware paths and existing retries were not replaced. Persisted per-page failure/partial UI remains absent."
+      },
+      "new_review_count": 0
+    },
+    "304b319ae9997c8c3abd1fcf4046eb993df69594": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "eb4fa9d7a455700faaa992ee4b625658e5886cd1",
+      "paths": {
+        "internal/application/service/knowledge_process.go": {
+          "before": "31d67dc83229a18587362f705dbecce953e4be10",
+          "after": "36bc8fcf9b3209c433365ad0cd9948b43d470e7c",
+          "group": "finalizer",
+          "delta_sha256": "e41fcdf45e12741f9dd7ee5c04628ad2cfe147911dd19b04f1ad9037a5008d2e"
+        }
+      },
+      "source_delta_notes": {
+        "finalizer": "Reviewed accepted458 full positive parse-attempt transaction/call-chain/test delta. Existing knowledge writer lock and bounded detached release retries are retained; positive stale attempts cannot drain newly seeded slots, lookup errors roll back. Managed Feishu publication !managed exclusion is preserved. Attempt0 and separate queue-drain ownership/unknown outcomes remain explicit limits. No unrelated parser/model/source/graph/Wiki-history function was replaced."
+      },
+      "new_review_count": 0
+    },
+    "76ff398e015396b9a702aacfe9238caab465e6ed": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "eb4fa9d7a455700faaa992ee4b625658e5886cd1",
+      "paths": {
+        "internal/application/service/knowledge.go": {
+          "before": "074dba4f10ae9ab5e37daf4af274c3624c84f8c0",
+          "after": "fce3001687b6f577e7c7269bd7bc5d46055ce975",
+          "group": "finalizer",
+          "delta_sha256": "3e581edfed35d8b8c879a8ccfb5b2a45680412d6d34bef982c911b7ca296f12d"
+        }
+      },
+      "source_delta_notes": {
+        "finalizer": "Reviewed accepted458 full positive parse-attempt transaction/call-chain/test delta. Existing knowledge writer lock and bounded detached release retries are retained; positive stale attempts cannot drain newly seeded slots, lookup errors roll back. Managed Feishu publication !managed exclusion is preserved. Attempt0 and separate queue-drain ownership/unknown outcomes remain explicit limits. No unrelated parser/model/source/graph/Wiki-history function was replaced."
+      },
+      "new_review_count": 0
+    },
+    "640fcb618af7df80c1948026f102c0f5fc953ceb": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "eb4fa9d7a455700faaa992ee4b625658e5886cd1",
+      "paths": {
+        "internal/application/service/knowledge_process.go": {
+          "before": "31d67dc83229a18587362f705dbecce953e4be10",
+          "after": "36bc8fcf9b3209c433365ad0cd9948b43d470e7c",
+          "group": "finalizer",
+          "delta_sha256": "e41fcdf45e12741f9dd7ee5c04628ad2cfe147911dd19b04f1ad9037a5008d2e"
+        }
+      },
+      "source_delta_notes": {
+        "finalizer": "Reviewed accepted458 full positive parse-attempt transaction/call-chain/test delta. Existing knowledge writer lock and bounded detached release retries are retained; positive stale attempts cannot drain newly seeded slots, lookup errors roll back. Managed Feishu publication !managed exclusion is preserved. Attempt0 and separate queue-drain ownership/unknown outcomes remain explicit limits. No unrelated parser/model/source/graph/Wiki-history function was replaced."
+      },
+      "new_review_count": 0
+    },
+    "bc1ade36b933ff7689f1659d670cfd5683c174c5": {
+      "target": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "previous_reviewed_local_sha": "eb4fa9d7a455700faaa992ee4b625658e5886cd1",
+      "paths": {
+        "internal/application/service/knowledge_process.go": {
+          "before": "31d67dc83229a18587362f705dbecce953e4be10",
+          "after": "36bc8fcf9b3209c433365ad0cd9948b43d470e7c",
+          "group": "finalizer",
+          "delta_sha256": "e41fcdf45e12741f9dd7ee5c04628ad2cfe147911dd19b04f1ad9037a5008d2e"
+        }
+      },
+      "source_delta_notes": {
+        "finalizer": "Reviewed accepted458 full positive parse-attempt transaction/call-chain/test delta. Existing knowledge writer lock and bounded detached release retries are retained; positive stale attempts cannot drain newly seeded slots, lookup errors roll back. Managed Feishu publication !managed exclusion is preserved. Attempt0 and separate queue-drain ownership/unknown outcomes remain explicit limits. No unrelated parser/model/source/graph/Wiki-history function was replaced."
+      },
+      "new_review_count": 0
+    }
+  }
+}

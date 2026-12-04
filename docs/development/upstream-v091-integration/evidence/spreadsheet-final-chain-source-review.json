@@ -1,0 +1,68 @@
+[
+  {
+    "commit": "f420ecfa995bf5da88183c9429a4d02c7d9f36de",
+    "upstream_pr": 4452,
+    "decision": "BETTER_LOCAL",
+    "full_patch_sha256": "9fbc726d6fe7bcadb1029f2183aa9b767e24a4a3969da1af0d0176fe1bbc8dd5",
+    "changed_paths": [
+      "docreader/parser/excel_parser.py",
+      "docreader/tests/test_excel_parser.py"
+    ],
+    "local_source": "39468b1033e0bc7daf9315b34b4f1a4c4ecac7d6",
+    "upstream_final_blobs": {
+      "docreader/parser/excel_parser.py": "4fe43e47050fcfab32b1971f1dd1dead794342bc",
+      "docreader/tests/test_excel_parser.py": "14dd26e8b3ae0a66b16b95f2c14ae8294bca84cd"
+    },
+    "test_execution": "NOT_RUN_NEW_EDGE_CONTRACTS"
+  },
+  {
+    "commit": "868198a9d667502ddf110e0361d2dd4ec855391d",
+    "upstream_pr": 4160,
+    "decision": "BETTER_LOCAL",
+    "full_patch_sha256": "f376c674a722633782a18fda08dec6b49dac26b5108ff0c0e3f5b4fbc7e1b284",
+    "changed_paths": [
+      "docreader/parser/excel_parser.py",
+      "docreader/tests/test_excel_parser.py"
+    ],
+    "local_source": "39468b1033e0bc7daf9315b34b4f1a4c4ecac7d6",
+    "upstream_final_blobs": {
+      "docreader/parser/excel_parser.py": "4fe43e47050fcfab32b1971f1dd1dead794342bc",
+      "docreader/tests/test_excel_parser.py": "14dd26e8b3ae0a66b16b95f2c14ae8294bca84cd"
+    },
+    "test_execution": "NOT_RUN_NEW_EDGE_CONTRACTS"
+  },
+  {
+    "commit": "42835ae56c774611e432668b54a60e5aadcb3f70",
+    "upstream_pr": 4666,
+    "decision": "ADAPT",
+    "full_patch_sha256": "71973f9bb7714e8ef7ca023ad6779a927f038d7a19079d5f5b2351a7ac182ed5",
+    "changed_paths": [
+      "docreader/parser/xlsx_repair.py",
+      "docreader/tests/test_xlsx_repair.py"
+    ],
+    "local_source": "39468b1033e0bc7daf9315b34b4f1a4c4ecac7d6",
+    "upstream_final_blobs": {
+      "docreader/parser/xlsx_repair.py": "039a5b38d6fe229b5a8c2dd06ca5f2d7cd5651d8",
+      "docreader/tests/test_xlsx_repair.py": "b9f009569c0d51707d73360a1d6de127417f5cb0"
+    },
+    "test_execution": "NOT_RUN_NEW_EDGE_CONTRACTS"
+  },
+  {
+    "commit": "8a52858d877189fec1ccbd6770d3649b835ad206",
+    "upstream_pr": 4683,
+    "decision": "ADAPT",
+    "full_patch_sha256": "f59e7bc2a5428773821bcba2bdff8934966a2af0c4a4c88d97a0b374e9e72234",
+    "changed_paths": [
+      "docreader/parser/markitdown_parser.py",
+      "docreader/tests/test_docx_merge.py",
+      "internal/application/service/knowledge_process.go"
+    ],
+    "local_source": "39468b1033e0bc7daf9315b34b4f1a4c4ecac7d6",
+    "upstream_final_blobs": {
+      "docreader/parser/markitdown_parser.py": "df1694d3f619a34d8c1d1ecee7fcc56552a46aaf",
+      "docreader/tests/test_docx_merge.py": "504285a402f44f97da6fe042da5d48b0a2425a57",
+      "internal/application/service/knowledge_process.go": "c57b082d5266043247a5db9afe6cfa01600d7f0a"
+    },
+    "test_execution": "NOT_RUN_NEW_EDGE_CONTRACTS"
+  }
+]

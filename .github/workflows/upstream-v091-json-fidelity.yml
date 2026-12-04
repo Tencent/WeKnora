@@ -1,0 +1,74 @@
+name: Upstream v091 JSON numeric fidelity
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - internal/infrastructure/docparser/json*.go
+      - internal/infrastructure/docparser/builtin_converter.go
+      - internal/infrastructure/docparser/resolve_remote_html_images_test.go
+      - internal/infrastructure/docparser/resolve_remote_images_test.go
+      - .github/workflows/upstream-v091-json-fidelity.yml
+permissions:
+  contents: read
+concurrency:
+  group: json-fidelity-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  json-fidelity-before-after:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GOMAXPROCS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Reproduce unchanged exact-number and deep-wrapper contracts
+        run: |
+          set -euo pipefail
+          mkdir json-fidelity-evidence
+          baseline="$RUNNER_TEMP/json-fidelity-baseline"
+          git worktree add --detach "$baseline" 04e75eb497dac29cbe358147bccc3555c5b5ee49
+          cp internal/infrastructure/docparser/json_fidelity_test.go "$baseline/internal/infrastructure/docparser/"
+          set +e
+          (cd "$baseline" && go test -json -race -p 2 -count=1 -timeout=5m ./internal/infrastructure/docparser \
+            -run '^TestJsonToMarkdown_(Keeps|DeepWrappersKeep)') \
+            > json-fidelity-evidence/baseline.jsonl 2> json-fidelity-evidence/baseline.stderr
+          result=$?
+          set -e
+          test "$result" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(x) for x in Path('json-fidelity-evidence/baseline.jsonl').read_text().splitlines()]
+          assert not any(e.get('Action') in {'build-fail','skip'} for e in events)
+          failed={e.get('Test') for e in events if e.get('Action')=='fail'}
+          expected={'TestJsonToMarkdown_'+n for n in ['KeepsNumbersAsWritten','KeepsNumbersAsWrittenAcrossChunks',
+              'KeepsAngleBracketsAndAmpersands','DeepWrappersKeepEveryLeaf']}
+          assert expected<=failed, expected-failed
+          PY
+      - name: Complete native converter regressions and unchanged CSV contracts
+        run: |
+          set -euo pipefail
+          go test -json -race -p 2 -count=3 -timeout=6m ./internal/infrastructure/docparser \
+            > json-fidelity-evidence/candidate.jsonl 2> json-fidelity-evidence/candidate.stderr
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(x) for x in Path('json-fidelity-evidence/candidate.jsonl').read_text().splitlines()]
+          assert not any(e.get('Action') in {'fail','build-fail'} for e in events)
+          for name in ['TestJsonToMarkdown_KeepsNumbersAsWritten','TestJsonToMarkdown_KeepsNumbersAsWrittenAcrossChunks',
+                       'TestJsonToMarkdown_KeepsAngleBracketsAndAmpersands','TestJsonToMarkdown_DeepWrappersKeepEveryLeaf',
+                       'TestCSVToMarkdown','TestCSVToMarkdownRejectsExcessivePadding','TestValidateJSONContent']:
+              assert sum(e.get('Action')=='pass' and e.get('Test')==name for e in events)==3,name
+          PY
+          git rev-parse HEAD > json-fidelity-evidence/source.txt
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: json-fidelity-evidence-${{ github.sha }}
+          path: json-fidelity-evidence/

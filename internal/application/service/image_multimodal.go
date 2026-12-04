@@ -299,7 +299,11 @@ func (s *ImageMultimodalService) processImage(
 		if imgSpan == nil {
 			return
 		}
-		if handleErr == nil {
+		if handleErr == nil && out["outcome"] == "failed" {
+			code, _ := out["ocr_error_code"].(string)
+			message, _ := out["ocr_error"].(string)
+			tracker.FailSpan(ctx, imgSpan, code, message, nil)
+		} else if handleErr == nil {
 			tracker.EndSpan(ctx, imgSpan, out)
 		} else if isFinalAsynqAttempt(ctx) {
 			tracker.FailSpan(ctx, imgSpan,
@@ -346,7 +350,21 @@ func (s *ImageMultimodalService) processImage(
 	plan := selectImageActionRounds(payload)
 	for i := 0; i < len(plan); i++ {
 		round := plan[i]
-		_ = s.executeActionRound(ctx, payload, vlmModel, imgBytes, vlmCfg, &imageInfo, out, round)
+		var ocrSpan *Span
+		if round.Contains(types.ActionOCR) && imgSpan != nil {
+			ocrSpan = tracker.BeginSubSpan(ctx, imgSpan, imgSpan.Name+".ocr", types.SpanKindGeneration, nil)
+		}
+		roundErr := s.executeActionRound(ctx, payload, vlmModel, imgBytes, vlmCfg, &imageInfo, out, round)
+		if ocrSpan != nil {
+			if roundErr != nil {
+				code, _ := out["ocr_error_code"].(string)
+				tracker.FailSpan(ctx, ocrSpan, code, roundErr.Error(), roundErr)
+			} else {
+				tracker.EndSpan(ctx, ocrSpan, types.JSONMap{
+					"status": out["ocr_status"], "chars": out["ocr_chars"],
+				})
+			}
+		}
 		// Result processor: only an observation round feeds the OCR decision.
 		if round.Contains(types.ActionObservation) {
 			ocrWanted := payload.EnableOCR && DecideOCR(imageInfo.Attrs, payload.ImageActions)
@@ -402,10 +420,19 @@ func (s *ImageMultimodalService) processImage(
 		})
 	}
 	out["chunks_created"] = len(newChunks)
+	if out["ocr_status"] == "failed" {
+		out["outcome"] = "partial_failure"
+		if len(newChunks) == 0 {
+			out["outcome"] = "failed"
+		}
+	}
 
 	if len(newChunks) == 0 {
 		// Deferred finalize will count this image on success.
 		out["skipped"] = "no_extracted_content"
+		if out["ocr_status"] == "failed" {
+			out["skipped"] = "ocr_failed"
+		}
 		return nil
 	}
 
@@ -509,21 +536,45 @@ func (s *ImageMultimodalService) runImageOCR(
 		out["ocr_prompt"] = "default"
 	}
 
+	// Never expose text or diagnostics left by an earlier attempt.
+	imageInfo.OCRText = ""
+	out["ocr_chars"] = 0
+	for _, key := range []string{"ocr_preview", "ocr_error", "ocr_error_code", "ocr_rejection_reason", "ocr_skipped"} {
+		delete(out, key)
+	}
 	ocrText, ocrErr := vlmModel.Predict(vlm.WithOCRExtraction(ctx), [][]byte{imgBytes}, prompt)
 	if ocrErr != nil {
 		logger.Warnf(ctx, "[ImageMultimodal] OCR failed for %s: %v", payload.ImageURL, ocrErr)
+		out["ocr_status"] = "failed"
+		out["ocr_error_code"] = "OCR_REQUEST_FAILED"
+		if errors.Is(ocrErr, vlm.ErrTruncatedCompletion) {
+			out["ocr_error_code"] = "OCR_TRUNCATED"
+		}
 		out["ocr_error"] = ocrErr.Error()
 		return ocrErr
 	}
-	ocrText = sanitizeOCRText(ocrText)
+	out["ocr_raw_chars"] = len([]rune(ocrText))
+	ocrText, ocrErr = validateOCRText(ocrText)
+	if ocrErr != nil {
+		out["ocr_status"] = "failed"
+		out["ocr_error_code"] = "OCR_INVALID_OUTPUT"
+		out["ocr_error"] = ocrErr.Error()
+		var invalid *ocrValidationError
+		if errors.As(ocrErr, &invalid) {
+			out["ocr_rejection_reason"] = invalid.reason
+		}
+		return ocrErr
+	}
 	if ocrText != "" {
 		imageInfo.OCRText = ocrText
+		out["ocr_status"] = "succeeded"
 		out["ocr_chars"] = len([]rune(ocrText))
 		out["ocr_preview"] = previewText(ocrText, 200)
 	} else {
-		logger.Warnf(ctx, "[ImageMultimodal] OCR returned empty/invalid content for %s, discarded", payload.ImageURL)
+		logger.Infof(ctx, "[ImageMultimodal] OCR reports no text for %s", payload.ImageURL)
 		out["ocr_chars"] = 0
-		out["ocr_skipped"] = "empty_or_invalid"
+		out["ocr_status"] = "no_text"
+		out["ocr_skipped"] = "no_text"
 	}
 	return nil
 }

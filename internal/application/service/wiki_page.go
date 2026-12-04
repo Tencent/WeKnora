@@ -140,6 +140,9 @@ func (s *wikiPageService) UpdatePage(ctx context.Context, page *types.WikiPage) 
 	// Carry the producer's dependency snapshot through to the atomic DB check.
 	existing.ReadETag = existing.DependencyETag()
 	stripWikiPageInlineChunkCitations(page)
+	if err := checkWikiWriteTableRows(ctx, existing.Content, page.Content); err != nil {
+		return nil, err
+	}
 
 	oldOutLinks := existing.OutLinks
 
@@ -204,10 +207,7 @@ func (s *wikiPageService) UpdatePage(ctx context.Context, page *types.WikiPage) 
 		}
 	}
 
-	// Update inbound links: remove old, add new. If content didn't change,
-	// oldOutLinks == existing.OutLinks and these calls are effectively no-ops.
-	s.removeInLinks(ctx, existing.KnowledgeBaseID, existing.Slug, oldOutLinks)
-	s.updateInLinks(ctx, existing.KnowledgeBaseID, existing.Slug, existing.OutLinks)
+	s.syncInLinks(ctx, existing.KnowledgeBaseID, existing.Slug, oldOutLinks, existing.OutLinks)
 
 	return existing, nil
 }
@@ -244,8 +244,7 @@ func (s *wikiPageService) UpdateAutoLinkedContent(ctx context.Context, page *typ
 		return fmt.Errorf("update auto-linked content: %w", err)
 	}
 
-	s.removeInLinks(ctx, existing.KnowledgeBaseID, existing.Slug, oldOutLinks)
-	s.updateInLinks(ctx, existing.KnowledgeBaseID, existing.Slug, existing.OutLinks)
+	s.syncInLinks(ctx, existing.KnowledgeBaseID, existing.Slug, oldOutLinks, existing.OutLinks)
 
 	return nil
 }
@@ -898,6 +897,8 @@ func (s *wikiPageService) GetStats(ctx context.Context, kbID string) (*types.Wik
 		isActive = active > 0
 	}
 	status, blockedReason := "idle", ""
+	var blockCheckedAt *time.Time
+	var blockReviewID string
 	if pendingTasks > 0 {
 		status = "waiting"
 	}
@@ -921,6 +922,8 @@ func (s *wikiPageService) GetStats(ctx context.Context, kbID string) (*types.Wik
 			}
 			if !resolved {
 				status, blockedReason, isActive = "blocked", block.Reason, false
+				blockCheckedAt = &block.CheckedAt
+				blockReviewID = block.ReviewID
 				if block.Reason == "source_verification_required" {
 					status = "source_verification_required"
 				}
@@ -947,6 +950,8 @@ func (s *wikiPageService) GetStats(ctx context.Context, kbID string) (*types.Wik
 		SkippedByReason:  skippedByReason,
 		ProcessingStatus: status,
 		BlockedReason:    blockedReason,
+		BlockCheckedAt:   blockCheckedAt,
+		BlockReviewID:    blockReviewID,
 		TotalPages:       total,
 		PagesByType:      counts,
 		TotalLinks:       totalLinks,
@@ -965,10 +970,15 @@ func (s *wikiPageService) RebuildLinks(ctx context.Context, kbID string) error {
 		return err
 	}
 
-	// Build slug-to-page map
+	// Keep the original graph immutable while computing its replacement.
 	pageMap := make(map[string]*types.WikiPage)
+	previous := make(map[string]*types.WikiPage, len(pages))
 	for _, p := range pages {
 		pageMap[p.Slug] = p
+		snapshot := *p
+		snapshot.InLinks = slices.Clone(p.InLinks)
+		snapshot.OutLinks = slices.Clone(p.OutLinks)
+		previous[p.Slug] = &snapshot
 	}
 
 	// Clear all inbound links first
@@ -981,20 +991,61 @@ func (s *wikiPageService) RebuildLinks(ctx context.Context, kbID string) error {
 		p.OutLinks = s.parseOutLinks(p.Content)
 		for _, target := range p.OutLinks {
 			if tp, exists := pageMap[target]; exists {
+				// parseOutLinks already deduplicates each source's targets.
+				// Avoid rescanning a popular target's growing incoming set.
 				tp.InLinks = append(tp.InLinks, p.Slug)
 			}
 		}
 	}
 
-	// Save all pages (link rebuild is metadata-only, no version bump)
+	// Each changed page uses a narrow, proof-sealed snapshot write. A legacy
+	// adapter must not silently fall back to rewriting unrelated metadata.
+	store, supported := s.repo.(wikiLinkRebuildStore)
+	var failures []error
 	for _, p := range pages {
+		if err := ctx.Err(); err != nil {
+			return errors.Join(append(failures, err)...)
+		}
+		before := previous[p.Slug]
+		if wikiLinkSetsEqual(before.InLinks, p.InLinks) && wikiLinkSetsEqual(before.OutLinks, p.OutLinks) {
+			continue
+		}
+		if !supported {
+			return fmt.Errorf("wiki: repository does not support snapshot-aware link rebuilding")
+		}
+		// Include missing old sources: a concurrent creation may turn an old
+		// ghost backlink into a valid edge without changing the target's ETag.
+		dependencies := make(map[string]*types.WikiPage)
+		for _, slug := range before.InLinks {
+			dependencies[slug] = previous[slug]
+		}
+		for _, slug := range p.InLinks {
+			dependencies[slug] = previous[slug]
+		}
 		p.UpdatedAt = time.Now()
-		if err := s.repo.UpdateMeta(ctx, p); err != nil {
+		if err := store.UpdateRebuiltLinks(ctx, before, p, dependencies); err != nil {
 			logger.Warnf(ctx, "wiki: failed to update links for page %s: %v", p.Slug, err)
+			failures = append(failures, fmt.Errorf("%s: %w", p.Slug, err))
 		}
 	}
 
-	return nil
+	return errors.Join(failures...)
+}
+
+func wikiLinkSetsEqual(a, b types.StringArray) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	seen := make(map[string]bool, len(a))
+	for _, value := range a {
+		seen[value] = true
+	}
+	for _, value := range b {
+		if !seen[value] {
+			return false
+		}
+	}
+	return true
 }
 
 // ListAllPages retrieves all non-archived wiki pages without pagination.
@@ -1378,6 +1429,26 @@ func (s *wikiPageService) RepairContentLinks(
 		return resolved, true
 	})
 	return newContent, changed, nil
+}
+
+// syncInLinks removes only vanished edges. Retained edges still receive an
+// idempotent add so old missing backlinks can heal without rewriting intact ones.
+// The existing atomic store preserves generation proofs and other writers' edges.
+func (s *wikiPageService) syncInLinks(
+	ctx context.Context, kbID, sourceSlug string, oldTargets, newTargets types.StringArray,
+) {
+	retained := make(map[string]bool, len(newTargets))
+	for _, target := range newTargets {
+		retained[target] = true
+	}
+	var removed types.StringArray
+	for _, target := range oldTargets {
+		if !retained[target] {
+			removed = append(removed, target)
+		}
+	}
+	s.removeInLinks(ctx, kbID, sourceSlug, removed)
+	s.updateInLinks(ctx, kbID, sourceSlug, newTargets)
 }
 
 // updateInLinks adds the source slug to the in_links of target pages

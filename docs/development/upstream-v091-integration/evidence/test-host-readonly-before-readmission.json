@@ -1,0 +1,16 @@
+{
+  "observation_utc": "2026-12-03T20:17:47.472148+00:00",
+  "scope": "UNPRIVILEGED_READONLY_NO_DOCKER_NO_SQL_NO_SERVICE_CHANGES",
+  "short_sample_seconds": 0.8,
+  "short_sample_io_wait_percent": 6.33,
+  "io_pressure_5min_some_percent": 48.89,
+  "io_pressure_5min_full_percent": 48.65,
+  "mysql_active_running": true,
+  "port_3306_listening": true,
+  "recovery_referenced_copy_visible": true,
+  "recovery_completion": "NOT_PROVEN",
+  "deployment_admission": "NOT_GRANTED",
+  "process_visibility_does_not_prove_state_or_cause": true,
+  "automatic_deployment_or_server_changes": false,
+  "raw_private_receipt_sha256": "2534b917d8475a4960d51ba6f8e0522eb06a2b4c1ff032408ea5074ce0027879"
+}

@@ -1,0 +1,46 @@
+name: Upstream v091 indexing windows
+
+on:
+  push:
+    branches: [fix/upstream-v091-bounded-indexing]
+  pull_request:
+    paths:
+      - internal/application/service/retriever/keywords_vector_hybrid_indexer*.go
+      - internal/application/service/retriever/index_windows_postgres_test.go
+      - internal/infrastructure/chunker/splitter.go
+      - internal/infrastructure/chunker/protected_spans_order_test.go
+      - .github/workflows/upstream-v091-index-windows.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: index-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  postgres-and-race:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: paradedb/paradedb:v0.22.2-pg17
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: upstream_v091
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d upstream_v091"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      CGO_ENABLED: '1'
+      GOMAXPROCS: '2'
+      WEKNORA_UPSTREAM_TEST_POSTGRES_DSN: postgres://postgres@127.0.0.1:5432/upstream_v091?sslmode=disable
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Validate bounded writes, ordering, cancellation, and protected content
+        run: go test -race -p 2 -count=1 -v ./internal/application/service/retriever ./internal/infrastructure/chunker

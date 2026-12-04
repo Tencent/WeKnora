@@ -1,0 +1,68 @@
+name: Upstream v091 Feishu origin token fidelity
+on:
+  pull_request:
+    paths:
+      - internal/datasource/connector/feishu/core/**
+      - internal/datasource/connector/feishu/wiki/**
+      - .github/workflows/upstream-v091-feishu-origin-token.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: feishu-origin-token-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native-origin-token-before-after:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      GOMAXPROCS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Reproduce canonical provider response failures on accepted source
+        env:
+          BASELINE_SHA: 35035f1c29b37e43480e5f59a144d5213f584c1f
+        run: |
+          set -euo pipefail
+          mkdir -p feishu-origin-evidence
+          baseline="$RUNNER_TEMP/feishu-origin-baseline"
+          git worktree add --detach "$baseline" "$BASELINE_SHA"
+          cp internal/datasource/connector/feishu/core/wiki_resource_page_test.go "$baseline/internal/datasource/connector/feishu/core/"
+          set +e
+          (cd "$baseline" && go test -json -race -p 1 -count=1 -timeout=3m \
+            ./internal/datasource/connector/feishu/core \
+            -run '^TestWikiResourcePageShortcutIsExplicitBoundedAndIdentityBound$') \
+            > feishu-origin-evidence/baseline.jsonl 2> feishu-origin-evidence/baseline.stderr
+          result=$?
+          set -e
+          test "$result" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(l) for l in Path('feishu-origin-evidence/baseline.jsonl').read_text().splitlines()]
+          failed={e.get('Test') for e in events if e.get('Action')=='fail'}
+          root='TestWikiResourcePageShortcutIsExplicitBoundedAndIdentityBound'
+          assert {root,root+'/children',root+'/cycle',root+'/denied'}<=failed
+          output=''.join(e.get('Output','') for e in events)
+          assert 'invalid_wiki_shortcut_chain' in output, 'require actual canonical-response assertion failures'
+          PY
+      - name: Actual connector, discovery, identity and legacy decoder regressions
+        run: |
+          set -euo pipefail
+          go test -json -race -p 2 -count=3 -timeout=12m \
+            ./internal/datasource/connector/feishu/core \
+            ./internal/datasource/connector/feishu/wiki \
+            ./internal/datasource/connector/feishu/drive \
+            > feishu-origin-evidence/candidate.jsonl 2> feishu-origin-evidence/candidate.stderr
+          git rev-parse HEAD > feishu-origin-evidence/source.txt
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: feishu-origin-token-evidence-${{ github.sha }}
+          path: feishu-origin-evidence/

@@ -1,0 +1,142 @@
+{
+  "workflow_run": 47133371749,
+  "compiled_source": "839d26839ae0e451ede1dda6e5ed7933bc307f2a",
+  "artifacts": [
+    {
+      "artifact": "upstream-v091-app-material-839d26839ae0e451ede1dda6e5ed7933bc307f2a",
+      "checksums": "PASS",
+      "source_sha": "839d26839ae0e451ede1dda6e5ed7933bc307f2a",
+      "files": [
+        {
+          "name": "WeKnora",
+          "sha256": "2d0fc53e708f1dfd07f87b9a1099f85accf086ac6792406564ba9bdb3b48a786",
+          "bytes": 291675200
+        },
+        {
+          "name": "go-build-info.txt",
+          "sha256": "31ef25ecb7d805a865762517222f025abfcbfa36a1f6af003fc62641d6e192ac",
+          "bytes": 29692
+        },
+        {
+          "name": "ldd.txt",
+          "sha256": "94f2f748e61d402540dce0cf4b1ee7cb71e26d7ac298e131392aaad58f835493",
+          "bytes": 374
+        },
+        {
+          "name": "libanydoc_go.a",
+          "sha256": "3b9c2398af1f9f280f199ba3a6ed439742b302b5aece492e7d50d4617fda1180",
+          "bytes": 31007256
+        },
+        {
+          "name": "native-inputs.sha256",
+          "sha256": "4d5e299b8013f09aef4a2fa850ac9228525f94a7ebf0f8eeacb9799fe4281944",
+          "bytes": 704
+        },
+        {
+          "name": "rust-version.txt",
+          "sha256": "2073de5abf149185c2f4d7473dc833bc921b99135560d24ae7b2293f33a9c376",
+          "bytes": 36
+        },
+        {
+          "name": "source-sha.txt",
+          "sha256": "9e9679263a6ea315e99d7c931c2bee1cff5621ba4ae7b8df9b5a252303be1e24",
+          "bytes": 41
+        }
+      ]
+    },
+    {
+      "artifact": "upstream-v091-frontend-material-839d26839ae0e451ede1dda6e5ed7933bc307f2a",
+      "checksums": "PASS",
+      "source_sha": "839d26839ae0e451ede1dda6e5ed7933bc307f2a",
+      "files": [
+        {
+          "name": "frontend-dist.tar.gz",
+          "sha256": "97056b02ffd61328e2d89ff1cdf1499d89cc54447373cf34ffad3e98ec925b87",
+          "bytes": 7302427
+        },
+        {
+          "name": "source-sha.txt",
+          "sha256": "9e9679263a6ea315e99d7c931c2bee1cff5621ba4ae7b8df9b5a252303be1e24",
+          "bytes": 41
+        }
+      ]
+    },
+    {
+      "artifact": "upstream-v091-linux-tests-839d26839ae0e451ede1dda6e5ed7933bc307f2a",
+      "checksums": "PASS",
+      "source_sha": "839d26839ae0e451ede1dda6e5ed7933bc307f2a",
+      "files": [
+        {
+          "name": "service.test",
+          "sha256": "7cd0d19880134f8e7df3ac22adc110ce3727dc5ca6a0a546ff7835ff4f860892",
+          "bytes": 249318328
+        },
+        {
+          "name": "metric.test",
+          "sha256": "6fae1251e5a478970afc11782288534438e4424baacc5c4c4bd9f8a60d8dd3d7",
+          "bytes": 26684168
+        },
+        {
+          "name": "source-sha.txt",
+          "sha256": "9e9679263a6ea315e99d7c931c2bee1cff5621ba4ae7b8df9b5a252303be1e24",
+          "bytes": 41
+        }
+      ]
+    }
+  ],
+  "deployment": "NOT_RUN",
+  "live_acceptance": "NOT_RUN",
+  "current_main_material": "PINNED_FUNCTIONAL_SOURCE_INCLUDES_421_422_EXCLUDES_LATER_WIKI_CANDIDATE",
+  "component_scope": "Native APP/Worker common binary, frontend archive and regression executables; not a complete DocReader/MCP container bundle",
+  "binary_metadata": {
+    "go": "1.26.7",
+    "vcs_revision": "839d26839ae0e451ede1dda6e5ed7933bc307f2a",
+    "vcs_modified": false,
+    "anydoc": true,
+    "checked_against_actual_downloaded_binary": true
+  },
+  "native_source_inputs_verified_against_git": [
+    "scripts/build-anydoc-lib.sh",
+    "third_party/anydoc-go/Cargo.lock",
+    "third_party/anydoc-go/Cargo.toml",
+    "third_party/anydoc-go/include/anydoc.h",
+    "third_party/anydoc-go/src/asset_links.rs",
+    "third_party/anydoc-go/src/lib.rs",
+    "third_party/anydoc-go/src/model.rs"
+  ],
+  "frontend_embedded_revision": "839d268",
+  "frontend_revision_matches": [
+    "dist/assets/index-BrbRSik9.js"
+  ],
+  "frontend_feature_markers": [
+    "corpus_input_sha256",
+    "min_confidence",
+    "next_cursor",
+    "require_confidence",
+    "\u8f83\u65b0\u4efb\u52a1"
+  ],
+  "frontend_revision_contract": "Seven-character Vite display; full SHA in artifact source and pinned checkout",
+  "workflow_result": "SUCCESS",
+  "github_artifacts": [
+    {
+      "id": 15739626169,
+      "name": "upstream-v091-linux-tests-839d26839ae0e451ede1dda6e5ed7933bc307f2a",
+      "reported_github_archive_digest": "sha256:6f6792db91d1dc5dfa1aeee47fe17eb0f6cdb4b2c39281eaeb44ca47a54a267d",
+      "archive_bytes": 114876761
+    },
+    {
+      "id": 15739241424,
+      "name": "upstream-v091-frontend-material-839d26839ae0e451ede1dda6e5ed7933bc307f2a",
+      "reported_github_archive_digest": "sha256:fa6c3c7a23fa1104c51b98309f09a0db74c4cd73deda6684d212a0e594534a44",
+      "archive_bytes": 7303171
+    },
+    {
+      "id": 15739151884,
+      "name": "upstream-v091-app-material-839d26839ae0e451ede1dda6e5ed7933bc307f2a",
+      "reported_github_archive_digest": "sha256:b9b5a0b9cf97746b5205fd84d15aaeccb653279c7af19abf4ff24afe35b5fd8e",
+      "archive_bytes": 98536028
+    }
+  ],
+  "digest_scope": "Downloaded file manifests independently checked; GitHub archive digests above are service metadata, not locally recomputed archive hashes",
+  "explicit_exclusion": "Later Wiki archive-retention PR424 is not in this build; complete DocReader/MCP container bundle remains NOT_RUN"
+}

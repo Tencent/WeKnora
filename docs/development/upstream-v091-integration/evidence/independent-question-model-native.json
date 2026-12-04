@@ -1,0 +1,41 @@
+{
+  "pull_request": 426,
+  "final_head": "899444e3a679a2b9aa887fd5fedf2fcb10c039fc",
+  "merged_main": "444e30fd884826a3d1a0ae2b8bc914d382b77b4a",
+  "native_workflow_run": 47155285085,
+  "tested_source": "5fa60aafa3d8399a01d121db683db675c04ee6d1",
+  "exact_changed_path_blobs_verified": 35,
+  "baseline": {
+    "source": "04e75eb497dac29cbe358147bccc3555c5b5ee49",
+    "assertion_failures": [
+      "TestModelOnlySettingsPreserveOmittedOwnerStorage"
+    ],
+    "build_failure": false
+  },
+  "candidate": {
+    "root_groups": 20,
+    "race_repetitions": 3,
+    "root_passes": 60,
+    "failures": 0,
+    "skips": 0,
+    "required_postgresql": "PASS",
+    "sqlite": "PASS",
+    "all_applicable_ci": "24_SUCCESS_3_SKIPPED"
+  },
+  "files_sha256": {
+    "native.jsonl": "9505af14540048126390a9cc0498ad8e3a8ecd84ffbb3af16bee0b3fa8b5da1f",
+    "native.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source.txt": "26d7858bf4fdab0b86587f627d014798c58a6f485a869600a222e4385a88bfaf",
+    "storage-baseline.jsonl": "e4757d57b49acb06facd24c2d3edd86c037a9382acb7188297afff310344dacd",
+    "storage-baseline.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "retained_initial_failure": {
+    "workflow_run": 47154127735,
+    "reason": "lll 131-character test fixture line; wrapped without assertion changes"
+  },
+  "full_openapi_generation": "FAIL_EXISTING_UNDEFINED_handler.DataResponse",
+  "targeted_openapi_generation": "PASS_TWO_PROPERTIES_ONLY_OTHER_SCHEMAS_AND_PATHS_VERIFIED_UNCHANGED",
+  "test_deployment": "NOT_RUN",
+  "business_question_retrieval_cost_ab": "NOT_RUN",
+  "production": "NOT_RUN"
+}

@@ -48,12 +48,12 @@ func (s *rerankModelService) GetRerankModel(context.Context, string) (rerank.Rer
 func newRerankModelService() *rerankModelService {
 	return &rerankModelService{stubModelService: stubModelService{
 		modelsByID: map[string]*types.Model{
-			"rr-1":   {ID: "rr-1", Type: types.ModelTypeRerank},
-			"chat-1": {ID: "chat-1", Type: types.ModelTypeKnowledgeQA},
+			"rr-1":   {ID: "rr-1", Type: types.ModelTypeRerank, Status: types.ModelStatusActive},
+			"chat-1": {ID: "chat-1", Type: types.ModelTypeKnowledgeQA, Status: types.ModelStatusActive},
 		},
 		availableModels: []*types.Model{
-			{ID: "chat-1", Type: types.ModelTypeKnowledgeQA},
-			{ID: "rr-auto", Type: types.ModelTypeRerank},
+			{ID: "chat-1", Type: types.ModelTypeKnowledgeQA, Status: types.ModelStatusActive},
+			{ID: "rr-auto", Type: types.ModelTypeRerank, Status: types.ModelStatusActive},
 		},
 	}}
 }

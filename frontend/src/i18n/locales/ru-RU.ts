@@ -2,6 +2,73 @@ import { branding } from '../../config/branding'
 import enUS from './en-US'
 
 const messages = {
+  documentProgress: {
+    kbDescription: 'Просмотр обработки документов и Wiki этой базы знаний и запуск существующих ожидающих задач. История ошибок и созданные материалы сохраняются.',
+    queueView: 'Задачи очереди',
+    title: 'Прогресс документов и Wiki',
+    description: 'Текущее состояние загрузки и Wiki показано отдельно. Исходная история ошибок сохраняется после восстановления.',
+    refresh: 'Обновить',
+    search: 'Поиск документа или базы знаний',
+    searchButton: 'Поиск',
+    filter: 'Фильтр прогресса',
+    count: 'Число документов (1–100)',
+    batchLimit: 'Лимит пакета',
+    totalCount: 'Документов: {count}',
+    batchStart: 'Запустить пакет Wiki',
+    confirmBatchScoped: 'Запланировать Wiki для максимум {count} ожидающих документов по запросу «{search}», начиная с самых старых?',
+    confirmBatchAll: 'Запланировать Wiki для максимум {count} ожидающих документов во всех пространствах, начиная с самых старых?',
+    batchDisabledStatus: 'Переключитесь на «Не завершено» или «Все документы», чтобы запустить пакет Wiki',
+    batchDisabledEmpty: 'Нет документов, соответствующих текущему фильтру',
+    confirmOne: 'Запланировать Wiki для «{title}», сохранив текущий прогресс?',
+    attempt: 'Попытка {value}',
+    pendingOps: 'Ожидающих операций: {count} · повторов: {retries}',
+    historyCount: 'Записей: {count}',
+    details: 'Подробнее',
+    startNow: 'Запустить Wiki сейчас',
+    currentStatus: 'Текущее состояние',
+    stagesTitle: 'Этапы обработки',
+    noStages: 'Записей об этапах пока нет.',
+    emptyTitle: 'Подходящие документы не найдены',
+    emptyUnfinished: 'Сейчас нет незавершённых документов или ожидающих задач Wiki.',
+    viewAll: 'Показать все документы',
+    clearSearch: 'Сбросить поиск',
+    history: 'История ошибок',
+    historyDescription: 'Это исходные записи ошибок, в том числе уже устранённых. История не означает, что документ по-прежнему обрабатывается с ошибкой.',
+    noHistory: 'Архивных ошибок для документа нет.',
+    failureAttempts: 'Неудачных попыток: {count}',
+    historyLimit: 'Показаны последние 50 записей. Исходная история сохранена.',
+    unfinished: 'Не завершено',
+    all: 'Все документы',
+    document: 'Документ',
+    ingestion: 'Загрузка',
+    wiki: 'Wiki',
+    actions: 'Действия',
+    loadError: 'Не удалось загрузить прогресс. Обновите и повторите попытку.',
+    started: 'Запланировано: {count}; уже в очереди: {queued}. Текущий прогресс сохранён.',
+    startError: 'До сбоя передачи в очередь принято: {count}. Обновите список перед запуском оставшихся документов.',
+    states: {
+      ready: 'Загружено',
+      pending: 'Ожидает',
+      processing: 'Обработка',
+      finalizing: 'Завершение',
+      completed: 'Завершено',
+      failed: 'Ошибка',
+      skipped: 'Пропущено',
+      cancelled: 'Отменено',
+      deleting: 'Удаляется',
+      queued: 'В очереди',
+      retrying: 'Повтор',
+      disabled: 'Отключено',
+      notStarted: 'Не начато'
+    },
+    stages: {
+      docreader: 'Разбор документа',
+      chunking: 'Разбиение',
+      embedding: 'Индексация',
+      multimodal: 'Обработка изображений',
+      postprocess: 'Постобработка'
+    }
+  },
   notifications: enUS.notifications,
   workspaceDefaults: {"title":"Модели пространства по умолчанию","description":"Пустые поля наследуют настройки организации. Явный выбор существующих ресурсов сохраняется.","inherit":"Наследовать настройки организации","loadFailed":"Ошибка загрузки. Повторите попытку."},
   localBrowser: { ...enUS.localBrowser ,
@@ -2420,6 +2487,7 @@ const messages = {
       bindings: {
         embedding_model: 'Модель эмбеддингов',
         summary_model: 'Модель суммаризации',
+        question_model: 'Модель генерации вопросов',
         image_processing_model: 'Модель обработки изображений',
         vlm_model: 'Модель компьютерного зрения',
         asr_model: 'Модель распознавания речи',
@@ -3179,14 +3247,46 @@ const messages = {
         success: 'Обновлена квота хранилища у {count} пространств: {gb} ГБ',
         failed: 'Ошибка применения ко всем пространствам'
       },
+      userList: {
+ details: 'Данные учётной записи',
+        title: 'Пользователи платформы',
+        rowLabel: 'Управление пользователями',
+        rowDesc: 'Все зарегистрированные пользователи во всех пространствах, с постраничным просмотром и фильтром по имени/почте.',
+        searchPlaceholder: 'Поиск всех пользователей по имени, почте или табельному номеру',
+        refresh: 'Обновить',
+        active: 'Активен',
+        inactive: 'Отключён',
+        colUsername: 'Имя',
+        colStatus: 'Статус',
+        colRole: 'Роль',
+        colCreated: 'Создан',
+        colAction: 'Действия',
+        prev: 'Назад',
+        next: 'Вперёд',
+        pageCount: 'Показано {shown} / на странице {total}',
+        enable: 'Включить',
+        disable: 'Отключить',
+        resetPassword: 'Сбросить пароль',
+        confirmDisable: 'Отключить учётную запись {name}? Активные сеансы будут немедленно прекращены.',
+        confirmEnable: 'Включить учётную запись {name}?',
+        enabledMsg: '{name} включён',
+        disabledMsg: '{name} отключён',
+        actionFailed: 'Не удалось выполнить действие',
+        loadFailed: 'Не удалось загрузить список пользователей',
+        roleAdmin: 'Системный администратор',
+        roleUser: 'Обычный пользователь',
+        confirmRevoke: 'Отозвать права системного администратора у {name}?',
+        confirmPromote: 'Назначить {name} системным администратором?',
+        revokeBtn: 'Отозвать',
+        promoteBtn: 'Назначить',
+        revokedMsg: 'Права администратора у {name} отозваны',
+        promotedMsg: '{name} назначен системным администратором',
+        roleFailed: 'Не удалось изменить роль',
+      },
       passwordReset: {
-        label: 'Сброс пароля пользователя',
-        description: 'Задайте новый пароль другому пользователю, который не может войти. После сброса все его текущие сеансы будут завершены, и потребуется войти с новым паролем.',
-        action: 'Сбросить пароль',
         dialogTitle: 'Сброс пароля другого пользователя',
         warning: 'Это операция повышенного риска. Внимательно проверьте email пользователя. Здесь нельзя сбросить собственный пароль.',
         emailLabel: 'Email пользователя',
-        emailPlaceholder: 'Введите email пользователя',
         newPasswordLabel: 'Новый пароль',
         newPasswordPlaceholder: 'Введите новый пароль',
         confirmPasswordLabel: 'Подтвердите новый пароль',
@@ -3196,8 +3296,6 @@ const messages = {
         failed: 'Не удалось сбросить пароль',
       },
       createUser: {
-        label: 'Создать пользователя',
-        description: 'Завести новый локальный аккаунт. Если режим пространства по умолчанию — «создавать личное пространство», пользователь получит личное пространство так же, как при самостоятельной регистрации.',
         action: 'Создать пользователя',
         dialogTitle: 'Создание нового пользователя',
         warning: 'Это операция повышенного риска. Внимательно проверьте имя пользователя и email — это его единственные учётные данные для входа.',
@@ -3220,10 +3318,6 @@ const messages = {
           usernameLength: 'Имя пользователя должно содержать от 2 до 50 символов',
           emailRequired: 'Введите email',
           emailInvalid: 'Введите корректный email',
-          passwordRequired: 'Введите новый пароль',
-          passwordLength: 'Пароль должен содержать от 8 до 32 символов',
-          passwordLetter: 'Пароль должен содержать букву',
-          passwordNumber: 'Пароль должен содержать цифру',
           confirmRequired: 'Введите новый пароль ещё раз',
           passwordMismatch: 'Пароли не совпадают'
         },
@@ -3236,26 +3330,6 @@ const messages = {
           copyBtn: 'Скопировать данные аккаунта',
           copySuccess: 'Данные аккаунта скопированы в буфер обмена',
           acknowledgeBtn: 'Я сохранил пароль'
-        }
-      },
-      admins: {
-        label: 'Системные администраторы',
-        description: 'Пользователи с правами уровня платформы. Введите email и нажмите Enter, чтобы повысить пользователя до администратора; нажмите × на теге, чтобы отозвать права. Вы (текущий пользователь) являетесь администратором и не отображаетесь в списке — отозвать собственные права нельзя.',
-        placeholder: 'Введите email пользователя и нажмите Enter',
-        loadFailed: 'Не удалось загрузить системных администраторов',
-        saveSuccess: 'Системные администраторы обновлены',
-        saveFailed: 'Ошибка обновления системных администраторов',
-        confirm: {
-          revoke: {
-            header: 'Отозвать права администратора',
-            body: 'Отозвать права системного администратора у {email}? После отзыва пользователь потеряет доступ ко всем системным функциям.',
-            confirmBtn: 'Отозвать'
-          },
-          promote: {
-            header: 'Повысить до системного администратора',
-            body: 'Повысить пользователя {email} до системного администратора? Пользователь получит права уровня платформы: доступ ко всем пространствам, изменение системных настроек и управление списком администраторов.',
-            confirmBtn: 'Повысить'
-          }
         }
       },
       reset: {
@@ -3578,36 +3652,27 @@ const messages = {
           generic: 'Не удалось загрузить состояние очередей'
         }
       },
-      runtimeTable: {
-        setting: 'Параметр и назначение',
-        value: 'Текущее значение'
-      },
       sections: {
         other: {
-          tab: 'Другое {count}',
           title: 'Другие настройки',
           description: 'Настройки этого развёртывания вне стандартных групп.'
         },
         security: {
-          tab: 'Сетевая безопасность {count}',
           title: 'Сетевая безопасность',
           description: 'Белый список SSRF и разрешение песочницы Docker (локальный docker.sock равносилен root на хосте).'
         },
         runtime: {
-          tab: 'Среда и параллелизм {count}',
           title: 'Среда и параллелизм',
           description: 'Параллелизм фоновых пулов и сервисов моделей.',
           restartHint: 'Настройки воркеров требуют перезапуска'
         },
         tenant: {
-          tab: 'Значения пространства {count}',
           title: 'Значения пространства по умолчанию',
           description: 'Начальные квоты и режимы совместимости для новых пространств.'
         },
         access: {
-          tab: 'Учётные записи и доступ {count}',
-          title: 'Учётные записи и доступ',
-          description: 'Системные администраторы, открытая регистрация и правила создания пространств.'
+          title: 'Регистрация и доступ',
+          description: 'Настройка регистрации, требований к паролям и правил создания пространств.'
         }
       },
       priorityHint: {
@@ -4016,6 +4081,9 @@ const messages = {
         placeholder: 'Например: таблица заказов продаж, суммы в CNY, status использует внутренние коды…'
       },
       questionGeneration: {
+        modelLabel: 'Модель генерации вопросов',
+        modelDescription: 'Оставьте пустым, чтобы использовать модель сводки базы знаний.',
+        modelPlaceholder: 'Выберите модель генерации вопросов',
         label: 'AI генерация вопросов',
         description: 'Генерация связанных вопросов для каждого фрагмента с помощью LLM при парсинге документа для улучшения полноты поиска. Включение увеличит время парсинга документа.',
         countLabel: 'Количество вопросов',
@@ -4040,6 +4108,10 @@ const messages = {
         modelLabel: 'Модель классификации',
         modelDescription: 'Если не выбрана, используется модель резюмирования базы знаний.',
         modelPlaceholder: 'Выберите модель классификации',
+        minConfidenceLabel: 'Минимальная уверенность',
+        minConfidenceDescription: 'Принимать оценки не ниже этого значения (0–1, по умолчанию 0.75).',
+        requireConfidenceLabel: 'Требовать оценку уверенности',
+        requireConfidenceDescription: 'Отклонять отсутствующие или неверные оценки. При отключении допускаются прежние ответы без оценки.',
         maxTagsLabel: 'Максимум тегов на документ',
         maxTagsDescription: 'Автоматически связывать от 1 до 10 существующих тегов.',
         skipIfTaggedLabel: 'Пропускать документы с тегами',
@@ -4092,6 +4164,11 @@ const messages = {
       debug: {
         toggle: 'Проверить разбиение',
         toggleHint: 'Запустить разбиение для примера текста без повторной загрузки',
+        documentTitle: 'Document title (included in input allowance)',
+        budgetBlocked: 'Required context or an indivisible value exceeds the allowance. Source retained; indexing is blocked. Increase the allowance or adjust the parser configuration.',
+        budgetApproximate: 'Character estimate only. The actual model tokenizer has not been verified.',
+        budgetDetails: 'Allowance: {allowance} characters; title overhead: {prefix}; estimate language: {language}; blocked chunks: {count}.',
+        fullInput: 'Full input: {count} characters',
         sampleLabel: 'Пример текста',
         samplePlaceholder: 'Вставьте фрагмент Markdown / простого текста, чтобы увидеть, как его разобьет текущая конфигурация…',
         presetLabel: 'Загрузить пример:',
@@ -4537,6 +4614,10 @@ const messages = {
       backToOverview: 'Вернуться к обзору',
       sourceVerificationStatus: 'Ожидание проверки доступа к источнику; сохранено задач: {count}',
       blockedStatus: 'Обработка Wiki заблокирована; сохранено задач: {count}. Обратитесь к администратору.',
+	  strictTableReview: 'Generated content changed protected table facts. Existing pages and generated results are retained for review.',
+	  strictTableResume: 'Resume after review',
+	  strictTableConfiguration: 'Strict table processing requires physical-call auditing and retained page recovery. Ask an administrator to enable the existing recovery settings.',
+	  strictTableResumeFailed: 'Unable to resume table review; refresh the status and try again.',
 	  skippedStatus: 'Пропущено документов: {count}; остальные продолжают обрабатываться',
 	  skipReasons: { document_disabled: 'Документ отключён', document_not_parsed: 'Разбор не завершён', personal_publication_pending: 'Проверка личного импорта', source_verification_required: 'Проверка доступа или актуального содержимого' },
       generatingStatus: 'Создание Wiki; осталось задач: {count}',
@@ -4585,6 +4666,10 @@ const messages = {
       synthesisModelPlaceholder: 'Выберите LLM модель для генерации Wiki',
       synthesisModelTip: 'Если не указано, используется модель суммаризации',
       extractionGranularityLabel: 'Детализация извлечения',
+      tableProtectionLabel: 'Wiki table protection',
+      tableProtectionLegacy: 'Row identity (legacy)',
+      tableProtectionStrict: 'Strict cells and references',
+      tableProtectionTip: 'Strict mode preserves every existing cell value, row occurrence, heading and reference target. Conflicting generated content is retained for review; broad rewrite or shrink permissions do not bypass this policy.',
       contentInstructionsLabel: 'Инструкции для Wiki-контента',
       contentInstructionsTip: 'Задайте акценты и стиль сводок, страниц и индекса. Правила цитирования и слияния остаются системными.',
       contentInstructionsPlaceholder: 'Например: выделять ответственных, сроки и риски…',
@@ -5406,6 +5491,15 @@ const messages = {
     howToEnable: 'Как включить граф знаний?'
   },
   retrievalSettings: {
+    recallTab: 'Отбор',
+    rerankTab: 'Переранжирование',
+    rrfTitle: 'Объединение результатов (RRF)',
+    rrfKLabel: 'Константа сглаживания RRF (K)',
+    rrfKDescription: 'Чем больше значение, тем меньше преимущество первых результатов. По умолчанию: 60; 0 использует значение по умолчанию.',
+    rrfVectorWeightLabel: 'Вес векторного поиска RRF',
+    rrfVectorWeightDescription: 'Влияние векторного поиска на объединённые результаты. По умолчанию: 0.7; 0 использует значение по умолчанию. Сумма весов не обязана равняться 1.',
+    rrfKeywordWeightLabel: 'Вес поиска по ключевым словам RRF',
+    rrfKeywordWeightDescription: 'Влияние поиска по ключевым словам на объединённые результаты. По умолчанию: 0.3; 0 использует значение по умолчанию. Сумма весов не обязана равняться 1.',
     title: 'Настройки поиска',
     description: 'Настройте глобальные параметры поиска, общие для поиска по знаниям и сообщениям',
     embeddingTopKLabel: 'Векторный поиск Top K',
@@ -7701,7 +7795,7 @@ const messages = {
       references: 'Источники'
     }
   },
-  navigation: { main: 'Main navigation', openMenu: 'Open navigation', portalHome: 'Home', newChat: 'New chat', recentChats: 'Recent chats', recentAll: 'All', recentCollapse: 'Collapse', knowledgeBases: 'Базы знаний пространства', agents: 'Agents', allAgents: 'All agents', mcpAccess: 'Доступ MCP', members: 'Участники пространства', userHelp: 'Руководство пользователя', feedback: 'Обратная связь', managementCenter: 'Центр управления', integrations: 'Integrations', workspaceSettings: 'Workspace Settings', usageAnalytics: 'Usage Analytics', modelsDefaults: 'Models & Defaults', runtime: 'Runtime', audit: 'Audit', systemSettings: 'System Settings', platformApiKeys: 'Platform API Keys', groups: { global: 'Глобально', workspace: 'Пространство знаний', management: 'Управление', knowledge: 'Knowledge', ai: 'AI', system: 'System Administration' } },
+  navigation: { evaluationCenter: 'Evaluation Center', main: 'Main navigation', openMenu: 'Open navigation', portalHome: 'Home', newChat: 'New chat', recentChats: 'Recent chats', recentAll: 'All', recentCollapse: 'Collapse', knowledgeBases: 'Базы знаний пространства', agents: 'Agents', allAgents: 'All agents', mcpAccess: 'Доступ MCP', members: 'Участники пространства', userHelp: 'Руководство пользователя', feedback: 'Обратная связь', managementCenter: 'Центр управления', integrations: 'Integrations', workspaceSettings: 'Workspace Settings', usageAnalytics: 'Usage Analytics', modelsDefaults: 'Models & Defaults', runtime: 'Runtime', audit: 'Audit', systemSettings: 'System Settings', platformApiKeys: 'Platform API Keys', groups: { global: 'Глобально', workspace: 'Пространство знаний', management: 'Управление', knowledge: 'Knowledge', ai: 'AI', system: 'System Administration' } },
   spaceSwitcher: { currentSpace: 'Current space', search: 'Search spaces', current: 'Current space', unknown: 'Unknown space' },
   portalCard: { ask: 'Q&A', search: 'Поиск знаний', responsible: 'Ответственный: {name}', unconfigured: 'Не настроено', noSpaceDescription: 'Описание пространства отсутствует' },
   portalExperience: { eyebrow: 'Knowledge panorama', heroTitle: 'CSBU full-process knowledge support platform', heroDescription: 'Built around the full IPD lifecycle, bringing research knowledge together for discovery, Q&A, and reuse.', scaleLabel: 'Currently visible R&D knowledge assets', scaleTooltip: 'Counts knowledge spaces and assets published to the CSBU Knowledge Portal. Access to specific content is controlled by space permissions.', spaces: 'Knowledge spaces', knowledgeBases: 'Knowledge bases', files: 'documents', searchPlaceholder: 'Search knowledge and documents, or ask a question', currentScope: 'Current space: {space}', noActiveScope: 'Select a knowledge space first', quickActionsLabel: 'Quick actions', selectSpaceFirst: 'Select a knowledge space before using this action.', quickActions: { search: 'Search knowledge', browse: 'Browse knowledge', agent: 'Agent', tools: 'AI tool access' } },

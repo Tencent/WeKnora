@@ -12,6 +12,7 @@ import (
 
 const (
 	xlsxFirstRowAsHeaderOverride   = "xlsx_first_row_as_header"
+	xlsxPercentAsTextOverride      = "xlsx_percent_as_text"
 	xlsxChunkingModeOverride       = "xlsx_chunking_mode"
 	xlsxContextColumnCountOverride = "xlsx_context_column_count"
 )
@@ -37,6 +38,9 @@ func applyParserRuleOverrides(
 	}
 	if rule == nil {
 		return
+	}
+	if rule.XLSXPercentAsText != nil {
+		overrides[xlsxPercentAsTextOverride] = strconv.FormatBool(*rule.XLSXPercentAsText)
 	}
 	if mode := strings.TrimSpace(rule.XLSXChunkingMode); mode != "" {
 		overrides[xlsxChunkingModeOverride] = mode
@@ -97,6 +101,9 @@ func ResolveProcessConfig(kb *types.KnowledgeBase, overrides *types.KnowledgePro
 	if overrides.QuestionGenerationConfig != nil {
 		base := eff.QuestionGenerationConfig
 		eff.QuestionGenerationConfig = *overrides.QuestionGenerationConfig
+		// Document controls cannot reroute owner-funded model calls. An
+		// optional matching model ID pins the configured binding at admission.
+		eff.QuestionGenerationConfig.ModelID = base.ModelID
 		if eff.QuestionGenerationConfig.CustomInstructions == "" {
 			eff.QuestionGenerationConfig.CustomInstructions = base.CustomInstructions
 		}
@@ -191,6 +198,9 @@ func ValidateProcessOverrides(
 	if overrides == nil {
 		return nil
 	}
+	if err := validateQuestionModelOverride(kb, overrides); err != nil {
+		return err
+	}
 
 	hasImage := false
 	hasAudio := false
@@ -268,10 +278,18 @@ func reparseFileTypes(k *types.Knowledge) []string {
 }
 
 func defaultQuestionGenerationConfig(kb *types.KnowledgeBase) types.QuestionGenerationConfig {
-	if kb == nil || kb.QuestionGenerationConfig == nil {
-		return types.QuestionGenerationConfig{}
+	var cfg types.QuestionGenerationConfig
+	if kb == nil {
+		return cfg
 	}
-	return *kb.QuestionGenerationConfig
+	if kb.QuestionGenerationConfig != nil {
+		cfg = *kb.QuestionGenerationConfig
+	}
+	cfg.ModelID = strings.TrimSpace(cfg.ModelID)
+	if cfg.ModelID == "" {
+		cfg.ModelID = strings.TrimSpace(kb.SummaryModelID)
+	}
+	return cfg
 }
 
 func derefExtractConfig(cfg *types.ExtractConfig) types.ExtractConfig {

@@ -18562,6 +18562,16 @@ const docTemplate = `{
                 "max_tags": {
                     "type": "integer"
                 },
+                "min_confidence": {
+                    "description": "Optional 0..1 threshold; omitted defaults to 0.75. Older clients preserve the stored threshold.",
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                },
+                "require_confidence": {
+                    "description": "Optional strict score validation; omitted defaults to false. Older clients preserve the stored policy.",
+                    "type": "boolean"
+                },
                 "model_id": {
                     "type": "string"
                 },
@@ -21538,6 +21548,10 @@ const docTemplate = `{
                 },
                 "enabled": {
                     "type": "boolean"
+                },
+                "model_id": {
+                    "description": "ModelID optionally selects a question model; empty inherits the summary model.",
+                    "type": "string"
                 },
                 "question_count": {
                     "description": "Number of questions to generate per chunk (default: 3, max: 10)",
@@ -24905,6 +24919,9 @@ const docTemplate = `{
                         },
                         "enabled": {
                             "type": "boolean"
+                        },
+                        "modelId": {
+                            "type": "string"
                         },
                         "questionCount": {
                             "type": "integer"

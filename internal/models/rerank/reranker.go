@@ -110,14 +110,16 @@ func (d *DocumentInfo) UnmarshalJSON(data []byte) error {
 }
 
 type RerankerConfig struct {
-	APIKey      string
-	BaseURL     string
-	ModelName   string
-	Source      types.ModelSource
-	ModelID     string
-	Provider    string                   // Provider identifier: openai, aliyun, zhipu, siliconflow, jina, generic
-	Spec        *types.ModelSpecOverride `json:"spec,omitempty"`
-	ExtraConfig map[string]string
+	// MaxConcurrency overrides the shared background provider cap; zero inherits the global default.
+	MaxConcurrency int
+	APIKey         string
+	BaseURL        string
+	ModelName      string
+	Source         types.ModelSource
+	ModelID        string
+	Provider       string                   // Provider identifier: openai, aliyun, zhipu, siliconflow, jina, generic
+	Spec           *types.ModelSpecOverride `json:"spec,omitempty"`
+	ExtraConfig    map[string]string
 	// CustomHeaders 允许在调用远程 API 时附加自定义 HTTP 请求头（类似 OpenAI Python SDK 的 extra_headers）。
 	CustomHeaders map[string]string
 	AppID         string
@@ -132,17 +134,18 @@ func ConfigFromModel(m *types.Model, appID, appSecret string) *RerankerConfig {
 		return nil
 	}
 	return &RerankerConfig{
-		ModelID:       m.ID,
-		APIKey:        m.Parameters.APIKey,
-		BaseURL:       m.Parameters.BaseURL,
-		ModelName:     m.Name,
-		Source:        m.Source,
-		Provider:      m.Parameters.Provider,
-		Spec:          m.Parameters.Spec,
-		ExtraConfig:   m.Parameters.ExtraConfig,
-		CustomHeaders: m.Parameters.CustomHeaders,
-		AppID:         appID,
-		AppSecret:     appSecret,
+		ModelID:        m.ID,
+		MaxConcurrency: m.Parameters.MaxConcurrency,
+		APIKey:         m.Parameters.APIKey,
+		BaseURL:        m.Parameters.BaseURL,
+		ModelName:      m.Name,
+		Source:         m.Source,
+		Provider:       m.Parameters.Provider,
+		Spec:           m.Parameters.Spec,
+		ExtraConfig:    m.Parameters.ExtraConfig,
+		CustomHeaders:  m.Parameters.CustomHeaders,
+		AppID:          appID,
+		AppSecret:      appSecret,
 	}
 }
 
@@ -213,10 +216,11 @@ func newReranker(config *RerankerConfig) (Reranker, error) {
 	}
 
 	return &protocolReranker{
-		inner:     client,
-		settings:  resolved.Rerank,
-		endpoint:  resolved.BaseURL,
-		modelName: config.ModelName,
-		modelID:   config.ModelID,
+		inner:           client,
+		settings:        resolved.Rerank,
+		endpoint:        resolved.BaseURL,
+		modelName:       config.ModelName,
+		modelID:         config.ModelID,
+		backgroundLimit: config.MaxConcurrency,
 	}, nil
 }

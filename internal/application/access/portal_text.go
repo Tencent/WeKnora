@@ -28,6 +28,20 @@ var (
 // Legacy M2/M3 readers retain their strict predicate; only the personal Portal
 // surface opts into this projection, followed by the same strict predicate.
 func SanitizePortalText(text string) (string, error) {
+	projected, err := sanitizePortalTextProjection(text)
+	if err == nil {
+		return projected, nil
+	}
+	repaired, repairErr := redactInvalidPortalPercentSpans(text)
+	if repairErr != nil {
+		return "", err
+	}
+	// Re-run every original predicate once; repair is never an authorization or
+	// an unchecked output path, and cannot recursively consume another budget.
+	return sanitizePortalTextProjection(repaired)
+}
+
+func sanitizePortalTextProjection(text string) (string, error) {
 	if !utf8.ValidString(text) || len(text) > 2*1024*1024 {
 		return "", ErrForbidden
 	}

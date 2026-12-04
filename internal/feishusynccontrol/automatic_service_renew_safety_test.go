@@ -106,6 +106,48 @@ func TestAutomaticServiceNativeSQLFinalRenewConflictsStillFailClosed(t *testing.
 	}
 }
 
+func TestAutomaticServiceNativeSQLStepRevalidatesDurableReceipt(t *testing.T) {
+	f, s, r := renewableSQLService(t)
+	ctx := context.Background()
+	var removed atomic.Bool
+	const callback = "test:remove-receipt-after-initial-read"
+	require.NoError(t, f.db.Callback().Query().After("gorm:query").Register(callback, func(tx *gorm.DB) {
+		if tx.Statement.Table != "system_settings" {
+			return
+		}
+		currentReceipt := false
+		for _, value := range tx.Statement.Vars {
+			key, ok := value.(string)
+			currentReceipt = currentReceipt || ok && key == systemServiceSetting
+		}
+		if !currentReceipt || !removed.CompareAndSwap(false, true) {
+			return
+		}
+		// This is the disposable native-SQL fixture. The initial read has its
+		// result, but final live validation must detect the removed authority.
+		err := f.db.WithContext(ctx).Exec("DELETE FROM system_settings WHERE key=?", systemServiceSetting).Error
+		require.NoError(t, err)
+	}))
+	t.Cleanup(func() { _ = f.db.Callback().Query().Remove(callback) })
+	require.Error(t, s.c.Step(ctx))
+	require.True(t, removed.Load(), "must invalidate the actual first receipt read")
+	require.True(t, s.c.Guard.DependencySuspended())
+	require.Zero(t, r.Exists(ctx, s.c.Guard.PermitKey()).Val())
+}
+
+func TestAutomaticServiceNativeSQLRetiredServerHistoryDoesNotBlockHealth(t *testing.T) {
+	_, s, r := renewableSQLService(t)
+	ctx := context.Background()
+	for i := 0; i <= consumerEvidenceLimit; i++ {
+		require.NoError(t, r.ZAdd(ctx, "asynq:servers", redis.Z{
+			Score: float64(time.Now().Add(-time.Minute).Unix()), Member: "retired-server-" + uuid.NewString(),
+		}).Err())
+	}
+	require.NoError(t, s.c.Step(ctx))
+	require.Positive(t, r.Exists(ctx, s.c.Guard.PermitKey()).Val())
+	require.Greater(t, r.ZCard(ctx, "asynq:servers").Val(), int64(consumerEvidenceLimit))
+}
+
 type diagnosticSQLState string
 
 func (s diagnosticSQLState) Error() string    { return "sensitive SQL parameter must not escape" }

@@ -66,6 +66,13 @@ class HTMLParserTest(unittest.TestCase):
         self.assertIn("html", builtin_types)
         self.assertIn("htm", builtin_types)
 
+    def test_parse_keeps_space_held_by_whitespace_only_inline_element(self):
+        html = b"<p>further<strong> </strong>reference</p>"
+
+        document = HTMLParser(file_name="space.html", file_type="html").parse(html)
+
+        self.assertEqual("further reference", document.content)
+
 
 if __name__ == "__main__":
     unittest.main()

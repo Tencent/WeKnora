@@ -31,6 +31,9 @@ func remoteImageServer(t *testing.T) (*httptest.Server, *int64) {
 
 func allowLocalhost(t *testing.T) {
 	t.Helper()
+	// Restore the lazy whitelist cache after Setenv's cleanup restores ENV.
+	// Otherwise a later -count repetition inherits this loopback exception.
+	t.Cleanup(secutils.ResetSSRFWhitelistForTest)
 	t.Setenv("SSRF_WHITELIST", "127.0.0.1,localhost")
 	secutils.ResetSSRFWhitelistForTest()
 }
@@ -273,6 +276,7 @@ func TestResolveRemoteImages_WhitelistedHostAgreesWithDocument(t *testing.T) {
 	}))
 	defer ts.Close()
 
+	t.Cleanup(secutils.ResetSSRFWhitelistForTest)
 	t.Setenv("SSRF_WHITELIST", "127.0.0.1,localhost")
 	t.Setenv("IMAGE_HOST_KEEP_URL", strings.TrimPrefix(ts.URL, "http://"))
 	secutils.ResetSSRFWhitelistForTest()

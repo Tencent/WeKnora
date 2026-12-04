@@ -1,0 +1,88 @@
+{
+  "workflow_run": 47135167265,
+  "workflow_result": "SUCCESS",
+  "candidate_head": "9cbe7c50a63fe39354d3d768794e122cd4c04e14",
+  "tested_pr_merge": "b1a6b7d9978da18e20a39ed53423bb9072cf1d7b",
+  "baseline": "839d26839ae0e451ede1dda6e5ed7933bc307f2a",
+  "tested_paths_equal_to_candidate_head": [
+    "internal/application/service/wiki_ingest.go",
+    "internal/application/service/wiki_failure_archive_test.go",
+    "internal/application/service/knowledge.go",
+    "internal/application/service/wiki_generation_document.go",
+    "internal/types/interfaces/task_queue.go",
+    "internal/application/repository/task_queue.go",
+    ".github/workflows/upstream-v091-document-progress.yml"
+  ],
+  "actual_baseline_assertion_failures": [
+    "TestWikiFailureArchiveRetention/ingest",
+    "TestWikiFailureArchiveRetention/retract",
+    "TestWikiFailureMissingArchiveRetainsTerminalWork"
+  ],
+  "baseline_positive_controls": [
+    "TestWikiFailureSourceGuardPrecedesArchive",
+    "TestWikiFailurePersonalFirstAddRetentionRemains",
+    "TestWikiFailureWithinBudgetRetainsExistingRetry"
+  ],
+  "candidate_root_group_race_passes": {
+    "TestWikiFailureSourceGuardPrecedesArchive": 3,
+    "TestWikiFailurePersonalFirstAddRetentionRemains": 3,
+    "TestWikiFailureArchiveRetention": 3,
+    "TestWikiFailureMissingArchiveRetainsTerminalWork": 3,
+    "TestWikiFailureWithinBudgetRetainsExistingRetry": 3,
+    "TestTrimPendingListReturnsDeleteError": 3,
+    "TestRequeueFailedOpsReturnsReleaseError": 3
+  },
+  "candidate_root_pass_total": 21,
+  "race_repetitions": 3,
+  "skips": 0,
+  "native_SQLite_and_required_PostgreSQL_steps": [
+    "SQLite metadata, scheduling, ownership and API contracts",
+    "Real PostgreSQL progress snapshots and bounded idempotent starts",
+    "Preserve selected-document PostgreSQL claiming and queue contracts"
+  ],
+  "isolated_postgres_image": "paradedb/paradedb:v0.22.2-pg17",
+  "artifact": {
+    "id": 15739972538,
+    "name": "wiki-archive-evidence-b1a6b7d9978da18e20a39ed53423bb9072cf1d7b",
+    "reported_github_archive_digest": "sha256:b106fca72ae36552f0de95abcc5bcd9ff7ad40532b6f0be31efa1b075e71ce2e",
+    "downloaded_files": {
+      "baseline.jsonl": "905787507110a013cbd62ebaeb144a84f502cf812fefb8f7ec9e30029591dcf3",
+      "baseline.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "candidate.jsonl": "7274b54e14d6ab9bb24a68d15215c76b879e7be790139b783ae76c3d1d196ccb",
+      "candidate.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "source.txt": "071916fc14c222ad0d37bb23ca464d2385a0106a58747f7481e647eb2d08ff67"
+    }
+  },
+  "local_validation": {
+    "first_test_compile": "FAIL; incorrect test interface name corrected; not behavior evidence",
+    "native_baseline": "BLOCKED; pre-existing Windows -lrstrtmgr linker dependency; build FAIL retained"
+  },
+  "scope": "Retain terminal pending row and slot until archive succeeds. Not an atomic archive/settlement/delete transaction or complete terminal recovery UI.",
+  "real_provider_calls": 0,
+  "test_server_operations": 0,
+  "test_deployment": "NOT_RUN",
+  "business_acceptance": "NOT_RUN",
+  "production": "NOT_RUN",
+  "retained_full_CI_failure": {
+    "workflow_run": 47135167366,
+    "initial_attempt": 1,
+    "result": "FAIL",
+    "test": "TestConsumerProbeDoesNotBorrowAnUnrelatedControllerDeadline",
+    "job_url": "https://github.com/suoak/WeKnora/actions/runs/47135167366/job/144355186365",
+    "failed_log_sha256": "430b5498549a9f0a2d4ac4e56449f7ae1c4de2f4132b35ef907b91a2667f49d9",
+    "affected_module_source_equal_to_baseline": [
+      "internal/feishusynccontrol/consumers.go",
+      "internal/feishusynccontrol/consumers_test.go"
+    ],
+    "unchanged_test_local_race_repetitions": 30,
+    "local_result": "30_PASS_0_FAIL_0_SKIP",
+    "local_log_sha256": "eed962077b153cd4949a31ab9aa7df9a59488fa152abc88e7f4f64d8f4562827",
+    "failed_job_retry_requests": 1,
+    "retry_result": "PASS",
+    "source_assertions_and_timeouts_changed": false,
+    "cause": "UNCONFIRMED; failure not reproduced by the 30 unchanged local race repetitions; no root-cause fix claimed",
+    "retry_attempt": 2,
+    "retry_scope": "Entire failed App job rerun on unchanged source, assertions and timeouts; Docker/startup smoke also passed"
+  },
+  "accepted_merge": "04e75eb497dac29cbe358147bccc3555c5b5ee49"
+}

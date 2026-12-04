@@ -878,6 +878,25 @@ func (s *chunkService) syncChunkIndex(ctx context.Context, chunk *types.Chunk) e
 	if !kb.NeedsEmbeddingModel() {
 		return nil
 	}
+	var knowledge *types.Knowledge
+	if chunk.IsEnabled {
+		knowledge, err = s.knowledgeRepo.GetKnowledgeByID(ctx, chunk.TenantID, chunk.KnowledgeID)
+		if err != nil {
+			return err
+		}
+		overrides, configErr := knowledge.ProcessOverrides()
+		if configErr != nil {
+			return configErr
+		}
+		budget := buildSplitterConfigFromChunking(ResolveProcessConfig(kb, overrides).ChunkingConfig)
+		budget.EmbeddingPrefix = buildKnowledgeIndexContent(knowledge, "")
+		if err := validateParsedEmbeddingBudget([]types.ParsedChunk{{
+			Content:       chunk.Content,
+			ContextHeader: chunk.ContextHeader, Seq: chunk.ChunkIndex,
+		}}, budget); err != nil {
+			return err
+		}
+	}
 	embedder, err := s.modelService.GetEmbeddingModel(ctx, kb.EmbeddingModelID)
 	if err != nil {
 		return err
@@ -897,10 +916,6 @@ func (s *chunkService) syncChunkIndex(ctx context.Context, chunk *types.Chunk) e
 	}
 	if !chunk.IsEnabled {
 		return nil
-	}
-	knowledge, err := s.knowledgeRepo.GetKnowledgeByID(ctx, chunk.TenantID, chunk.KnowledgeID)
-	if err != nil {
-		return err
 	}
 	items := []*types.IndexInfo{{
 		Content: buildKnowledgeIndexContent(knowledge, chunk.EmbeddingContent()), SourceID: chunk.ID,

@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia'
+import type { UploadPreflight } from '@/views/knowledge/utils/uploadSources'
 import type { KnowledgeProcessOverrides } from '@/types/knowledgeProcess'
 
 export type UploadConfirmMode = 'file' | 'url' | 'manual' | 'reparse'
@@ -22,6 +23,7 @@ export interface UploadConfirmResult {
   processConfig: KnowledgeProcessOverrides
   mode: UploadConfirmMode
   tagIds?: string[]
+  preflight?: UploadPreflight
   files?: File[]
   urls?: string[]
   manual?: UploadConfirmManualSource
@@ -39,6 +41,7 @@ export interface OpenUploadConfirmOptions {
   mode: UploadConfirmMode
   kbInfo: any
   tagIds?: string[]
+  preflight?: UploadPreflight
   files?: File[]
   urls?: string[]
   manual?: UploadConfirmManualSource
@@ -59,6 +62,7 @@ export const useUploadConfirmStore = defineStore('uploadConfirm', {
     mode: 'file' as UploadConfirmMode,
     kbInfo: null as any,
     files: [] as File[],
+    preflight: undefined as UploadPreflight | undefined,
     urls: [] as string[],
     tagIds: [] as string[],
     manual: null as UploadConfirmManualSource | null,
@@ -81,6 +85,7 @@ export const useUploadConfirmStore = defineStore('uploadConfirm', {
         this.visible = true
         this.mode = options.mode
         this.kbInfo = options.kbInfo
+        this.preflight = options.preflight
         this.files = options.files ? [...options.files] : []
         this.urls = options.urls ? [...options.urls] : []
         this.tagIds = options.tagIds
@@ -112,6 +117,7 @@ export const useUploadConfirmStore = defineStore('uploadConfirm', {
       this.mode = 'file'
       this.kbInfo = null
       this.files = []
+      this.preflight = undefined
       this.urls = []
       this.tagIds = []
       this.manual = null

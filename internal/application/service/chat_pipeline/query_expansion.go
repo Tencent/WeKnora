@@ -73,14 +73,16 @@ func (p *PluginSearch) runQueryExpansion(ctx context.Context, chatManage *types.
 					expKwTh,
 				)
 				paramsExp := types.SearchParams{
-					QueryText:             q,
-					VectorThreshold:       vectorThreshold,
-					KeywordThreshold:      keywordThreshold,
-					MatchCount:            expTopK,
-					TagIDs:                t.TagIDs,
-					ScopeTagIDs:           t.ScopeTagIDs,
-					DisableVectorMatch:    true,
-					SkipContextEnrichment: true, // Pipeline handles context assembly in merge stage
+					QueryText:                 q,
+					VectorThreshold:           vectorThreshold,
+					KeywordThreshold:          keywordThreshold,
+					MatchCount:                expTopK,
+					TagIDs:                    t.TagIDs,
+					ScopeTagIDs:               t.ScopeTagIDs,
+					DisableVectorMatch:        true,
+					SkipContextEnrichment:     true, // Pipeline handles context assembly in merge stage
+					ParentSlotAggregation:     new(bool),
+					DiversifyParentCandidates: chatManage.ParentSlotAggregation,
 				}
 				// Apply knowledge ID filter if this is a partial KB search
 				if t.Type == types.SearchTargetTypeKnowledge {

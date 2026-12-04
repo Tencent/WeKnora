@@ -1,0 +1,27 @@
+{
+  "source": "2a378c667c80eeac0314788704f4a0920b9be700",
+  "observed_utc": "2026-12-04T05:38:12.758711+00:00",
+  "scope": "FROZEN_SOURCE_IN_EXISTING_DOCREADER_RUNTIME_NO_SERVICE_SWITCH",
+  "archive_sha256": "b4d58a21033ed35ee3a896b106e72f793850ca6b878847e11cb0b0a6d554c53f",
+  "exit_code": 0,
+  "deployment": "NOT_RUN",
+  "real_business_document_fidelity": "NOT_RUN",
+  "production": "NOT_RUN",
+  "tests": {
+    "passed": 17,
+    "failed": 0,
+    "skipped": 0
+  },
+  "runtime": "Existing DocReader bb3e85d1214a3b390b360742d48c3c5f7e75b439 dependencies; frozen candidate source only",
+  "test_user": 65534,
+  "max_cpu_seconds": 30,
+  "virtual_memory_limit_bytes": 4294967296,
+  "wall_timeout_seconds": 45,
+  "model_calls_requested": 0,
+  "initial_setup_failures": [
+    "Host Python3.8 lacked Path.is_relative_to; zero tests ran, retained parent-containment check",
+    "SFTP rename of already-staged archive refused; reused existing archive after mandatory owner/hash validation",
+    "Docker cp into private UID65534 fixture directory failed; no test ran; extracted validated immutable stdin archive as fixture UID"
+  ],
+  "private_full_result_sha256": "121956b935fd5fcb4a03e47453fa200bfd7d47272f899d3fba08ec385528644b"
+}

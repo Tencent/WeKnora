@@ -41,6 +41,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-python@v6
         with:
@@ -54,6 +56,44 @@ jobs:
 
       - name: Install Python dependencies
         run: uv sync --project docreader --locked --no-dev --python ${{ env.PYTHON_VERSION }}
+
+      - name: Native PDF repeated-image threshold before and after
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p pdf-threshold-evidence
+          baseline="$RUNNER_TEMP/pdf-repeat-threshold-baseline"
+          git worktree add --detach "$baseline" 79daa1dbf439205008b51e5af159c70cd30dfd69
+          cp docreader/tests/test_pdf_repeat_threshold.py "$baseline/docreader/tests/"
+          cat > "$RUNNER_TEMP/run-pdf-threshold.py" <<'PY'
+          import json, sys, unittest
+          from pathlib import Path
+          mode, output = sys.argv[1:]
+          results=[]
+          for repetition in range(1 if mode=='baseline' else 3):
+              suite=unittest.defaultTestLoader.loadTestsFromName('docreader.tests.test_pdf_repeat_threshold')
+              result=unittest.TextTestRunner(verbosity=2).run(suite)
+              failures=[test.id() for test, _ in result.failures]
+              assert result.testsRun==5 and not result.errors and not result.skipped
+              if mode=='baseline':
+                  for name in ['test_minimum_two_and_odd_page_boundaries',
+                               'test_real_five_page_pdf_keeps_two_but_drops_three']:
+                      assert any(name in test for test in failures),name
+                  assert not any('test_same_page_duplicates_do_not_count_as_cross_page' in test for test in failures)
+              else:
+                  assert result.wasSuccessful()
+              results.append({'tests':result.testsRun,'failed_assertions':failures,'errors':0,'skips':0})
+          Path(output).write_text(json.dumps({'mode':mode,'results':results},indent=2)+'\n')
+          PY
+          export PYTHONPATH="$baseline"
+          (cd "$baseline" && "$GITHUB_WORKSPACE/docreader/.venv/bin/python" \
+            "$RUNNER_TEMP/run-pdf-threshold.py" baseline "$GITHUB_WORKSPACE/pdf-threshold-evidence/baseline.json") \
+            > pdf-threshold-evidence/baseline.log 2>&1
+          export PYTHONPATH="$GITHUB_WORKSPACE"
+          docreader/.venv/bin/python "$RUNNER_TEMP/run-pdf-threshold.py" candidate \
+            "$GITHUB_WORKSPACE/pdf-threshold-evidence/candidate.json" \
+            > pdf-threshold-evidence/candidate.log 2>&1
+          git rev-parse HEAD > pdf-threshold-evidence/source.txt
 
       - name: Compile Python sources
         run: uv run --project docreader --python ${{ env.PYTHON_VERSION }} python -m compileall -q docreader
@@ -103,6 +143,12 @@ jobs:
           if [ -f /tmp/docreader.pid ]; then
             kill "$(cat /tmp/docreader.pid)" 2>/dev/null || true
           fi
+
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: pdf-repeat-threshold-evidence-${{ github.sha }}
+          path: pdf-threshold-evidence/
 
   docker-images:
     name: Docker image (${{ matrix.name }}, no push)

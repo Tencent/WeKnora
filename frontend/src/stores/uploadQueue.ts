@@ -1,3 +1,4 @@
+import { uploadRejectLabels, type RejectedUploadFile } from '../views/knowledge/utils/uploadSources'
 import type { KnowledgeProcessOverrides } from '@/types/knowledgeProcess'
 import {
   classifyUploadResult,
@@ -27,6 +28,8 @@ export interface UploadBatch {
 }
 
 export interface UploadPayload {
+  /** Correlation metadata persisted by the existing upload API, stable across retries. */
+  uploadId?: string
   file: File
   /** Path-qualified name the backend splits into folder + file name. */
   fileName?: string
@@ -36,6 +39,8 @@ export interface KnowledgeStatusRow {
   id: string
   parse_status?: string
   error_message?: string
+  /** Internal result of exact-content verification, never trusted from polling. */
+  verification?: 'uploaded' | 'duplicate'
 }
 
 export interface TransferEnd {
@@ -60,6 +65,9 @@ export interface UploadQueueDeps {
   pollIntervalMs: number
   /** Most knowledge ids asked about in one status request. */
   pollChunkSize: number
+  pollConcurrency?: number
+  reparse?: (batch: UploadBatch, knowledgeId: string) => Promise<unknown>
+  verifyUpload?: (batch: UploadBatch, payload: UploadPayload) => Promise<KnowledgeStatusRow | null>
   /** Resolves or rejects with the API's response body; the queue classifies either. */
   upload: (
     batch: UploadBatch,
@@ -81,6 +89,7 @@ export interface UploadQueueDeps {
 const MISSING_POLLS_BEFORE_DELETED = 3
 
 let idSeq = 0
+const nextUploadId = () => Array.from(globalThis.crypto.getRandomValues(new Uint32Array(4)), value => value.toString(16).padStart(8, '0')).join('')
 const nextId = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${(idSeq++).toString(36)}`
 
 export function createUploadQueue(items: UploadItem[], batches: UploadBatch[], deps: UploadQueueDeps) {
@@ -90,6 +99,8 @@ export function createUploadQueue(items: UploadItem[], batches: UploadBatch[], d
   // proxying a File buys nothing and the panel never renders them.
   const payloads = new Map<string, UploadPayload>()
   const controllers = new Map<string, AbortController>()
+  const verifying = new Set<string>()
+  const reparsing = new Set<string>()
   const missingPolls = new Map<string, number>()
   // Bumped by clear(), so work started before it cannot touch what comes after.
   let generation = 0
@@ -140,12 +151,8 @@ export function createUploadQueue(items: UploadItem[], batches: UploadBatch[], d
     if (latestAttempt) controllers.delete(item.id)
     const aborted = controller.signal.aborted
 
-    // Outlived clear(): the row is gone from the panel, but a file that still
-    // made it (clear() lets fully sent files finish) is new in the list.
+    // An old owner's completion cannot notify the new session.
     if (startedIn !== generation) {
-      if (!aborted && classifyUploadResult(result).kind === 'uploaded') {
-        deps.onTransferEnd(batch.kbId, { uploaded: true, settled: !isBusy(batch.kbId) })
-      }
       return
     }
     if (!latestAttempt) return
@@ -159,6 +166,9 @@ export function createUploadQueue(items: UploadItem[], batches: UploadBatch[], d
         item.transfer = 'uploaded'
         item.loaded = item.size
         item.knowledgeId = outcome.knowledgeId
+        item.httpStatus = outcome.httpStatus
+        item.requestId = outcome.requestId
+        item.parseError = outcome.parseError
         item.parseStatus = outcome.parseStatus || 'pending'
         payloads.delete(item.id)
         schedulePoll()
@@ -169,18 +179,22 @@ export function createUploadQueue(items: UploadItem[], batches: UploadBatch[], d
       } else {
         item.transfer = 'failed'
         item.error = outcome.message
+        item.httpStatus = outcome.httpStatus
+        item.businessCode = outcome.businessCode
+        item.requestId = outcome.requestId
+        item.uncertain = outcome.uncertain
       }
     }
     deps.onTransferEnd(batch.kbId, { uploaded: item.transfer === 'uploaded', settled: !isBusy(batch.kbId) })
     pump()
   }
 
-  const add = (batchInput: Omit<UploadBatch, 'id'>, uploads: UploadPayload[]) => {
+  const add = (batchInput: Omit<UploadBatch, 'id'>, uploads: UploadPayload[], rejectedFiles: RejectedUploadFile[] = [], cancelledUploads: UploadPayload[] = []) => {
     const batch: UploadBatch = { ...batchInput, id: nextId('batch') }
     batches.push(batch)
     for (const upload of uploads) {
       const id = nextId('upload')
-      payloads.set(id, upload)
+      payloads.set(id, { ...upload, uploadId: upload.uploadId || nextUploadId() })
       items.push({
         id,
         batchId: batch.id,
@@ -190,6 +204,17 @@ export function createUploadQueue(items: UploadItem[], batches: UploadBatch[], d
         loaded: 0,
         transfer: 'queued',
       })
+    }
+    for (const entry of rejectedFiles) {
+      items.push({ id: nextId('skip'), batchId: batch.id, name: entry.file.name,
+        relativePath: entry.file.webkitRelativePath || '', size: entry.file.size, loaded: 0,
+        transfer: 'skipped', skipReason: entry.reason, error: entry.message || uploadRejectLabels[entry.reason] })
+    }
+    for (const upload of cancelledUploads) {
+      const id = nextId('cancelled')
+      payloads.set(id, { ...upload, uploadId: upload.uploadId || nextUploadId() })
+      items.push({ id, batchId: batch.id, name: upload.file.name,
+        relativePath: upload.file.webkitRelativePath || '', size: upload.file.size, loaded: 0, transfer: 'cancelled' })
     }
     pump()
     return batch
@@ -217,9 +242,36 @@ export function createUploadQueue(items: UploadItem[], batches: UploadBatch[], d
     for (const item of items) cancel(item.id)
   }
 
-  const retry = (id: string) => {
+  const retry = async (id: string) => {
     const item = findItem(id)
     if (!item || (item.transfer !== 'failed' && item.transfer !== 'cancelled') || !payloads.has(id)) return
+    if (item.uncertain) {
+      if (verifying.has(id)) return
+      verifying.add(id)
+      const batch = batchOf(item)!
+      const startedIn = generation
+      item.retryError = '正在核实服务端保存结果'
+      try {
+        if (!deps.verifyUpload) throw new Error('无法核实服务端结果，请先检查知识库记录')
+        const row = await deps.verifyUpload(batch, payloads.get(id)!)
+        if (startedIn !== generation || findItem(id) !== item) return
+        if (row) {
+          item.transfer = row.verification === 'duplicate' ? 'duplicate' : 'uploaded'
+          if (item.transfer === 'uploaded') item.loaded = item.size
+          item.knowledgeId = row.id
+          item.parseStatus = row.parse_status; item.parseError = row.error_message
+          item.uncertain = false; item.retryError = undefined; payloads.delete(id)
+          deps.onTransferEnd(batch.kbId, { uploaded: item.transfer === 'uploaded', settled: !isBusy(batch.kbId) })
+          schedulePoll()
+          return
+        }
+      } catch (error) {
+        if (startedIn === generation) item.retryError = error instanceof Error ? error.message : '结果核实失败，请稍后重试'
+        return
+      } finally { verifying.delete(id) }
+    }
+    item.retryError = undefined
+    item.httpStatus = undefined; item.businessCode = undefined; item.requestId = undefined
     item.transfer = 'queued'
     item.loaded = 0
     item.error = undefined
@@ -230,14 +282,16 @@ export function createUploadQueue(items: UploadItem[], batches: UploadBatch[], d
     for (const item of items) retry(item.id)
   }
 
-  /** Drop batches whose every file is searchable; anything with an issue stays. */
-  const pruneFinished = () => {
-    for (const batch of [...batches]) {
+  /** User-requested clear of successful batches; issues remain reviewable. */
+  const pruneFinished = (keep = 0) => {
+    const clean = batches.filter(batch => items.filter(item => item.batchId === batch.id).every(item => itemPhase(item) === 'ready'))
+    for (const batch of clean.slice(0, Math.max(0, clean.length - keep))) {
       const own = items.filter(item => item.batchId === batch.id)
       if (!own.every(item => itemPhase(item) === 'ready')) continue
       for (const item of own) {
         items.splice(items.indexOf(item), 1)
         missingPolls.delete(item.id)
+        payloads.delete(item.id)
       }
       batches.splice(batches.indexOf(batch), 1)
     }
@@ -263,31 +317,63 @@ export function createUploadQueue(items: UploadItem[], batches: UploadBatch[], d
       byKb.get(kbId)!.push(item)
     }
 
-    const requests: Promise<void>[] = []
+    const chunks: Array<{ kbId: string; chunk: UploadItem[] }> = []
     for (const [kbId, group] of byKb) {
       for (let i = 0; i < group.length; i += deps.pollChunkSize) {
-        const chunk = group.slice(i, i + deps.pollChunkSize)
-        requests.push(deps.queryStatus(kbId, chunk.map(item => item.knowledgeId!)).then(rows => {
-          // A failed request just waits for the next tick.
-          if (!rows || startedIn !== generation) return
-          const byId = new Map(rows.map(row => [row.id, row]))
-          for (const item of chunk) {
-            const row = byId.get(item.knowledgeId!)
-            if (!row) {
-              const misses = (missingPolls.get(item.id) ?? 0) + 1
-              missingPolls.set(item.id, misses)
-              if (misses >= MISSING_POLLS_BEFORE_DELETED) item.parseStatus = 'deleted'
-              continue
-            }
-            missingPolls.delete(item.id)
-            item.parseStatus = row.parse_status
-            item.parseError = row.error_message || undefined
-          }
-        }, () => {}))
+        chunks.push({ kbId, chunk: group.slice(i, i + deps.pollChunkSize) })
       }
     }
-    await Promise.all(requests)
+
+    const queryChunk = async ({ kbId, chunk }: { kbId: string; chunk: UploadItem[] }) => {
+      const rows = await deps.queryStatus(kbId, chunk.map(item => item.knowledgeId!)).catch(() => null)
+      // A failed request just waits for the next tick.
+      if (startedIn !== generation) return
+      if (!rows) {
+        for (const item of chunk) item.statusError = '解析状态查询暂时失败，将继续查询'
+        return
+      }
+      for (const item of chunk) item.statusError = undefined
+      const byId = new Map(rows.map(row => [row.id, row]))
+      for (const item of chunk) {
+        const row = byId.get(item.knowledgeId!)
+        if (!row) {
+          const misses = (missingPolls.get(item.id) ?? 0) + 1
+          missingPolls.set(item.id, misses)
+          if (misses >= MISSING_POLLS_BEFORE_DELETED) item.parseStatus = 'deleted'
+          continue
+        }
+        missingPolls.delete(item.id)
+        item.parseStatus = row.parse_status
+        item.parseError = row.error_message || undefined
+      }
+    }
+
+    let next = 0
+    const worker = async () => {
+      while (next < chunks.length && startedIn === generation) await queryChunk(chunks[next++])
+    }
+    await Promise.all(Array.from({ length: Math.min(Math.max(1, (deps.pollConcurrency ?? 4)), chunks.length) }, worker))
     if (startedIn === generation) schedulePoll()
+  }
+
+  const reparse = async (id: string) => {
+    const item = findItem(id)
+    const batch = item && batchOf(item)
+    if (!item || !batch || itemPhase(item) !== 'parse_failed' || !item.knowledgeId || !deps.reparse) return
+    if (reparsing.has(id)) return
+    reparsing.add(id)
+    const startedIn = generation
+    item.retryError = undefined
+    try {
+      const result: any = await deps.reparse(batch, item.knowledgeId)
+      if (startedIn !== generation) return
+      if (result?.success === false) throw new Error(result?.error?.message || result?.message || '重新解析失败')
+      item.parseStatus = 'pending'; item.parseError = undefined
+      schedulePoll()
+      deps.onTransferEnd(batch.kbId, { uploaded: true, settled: !isBusy(batch.kbId) })
+    } catch (error: any) {
+      if (startedIn === generation) item.retryError = error?.message || '重新解析失败'
+    } finally { reparsing.delete(id) }
   }
 
   // ---- lifecycle ----------------------------------------------------------
@@ -317,7 +403,7 @@ export function createUploadQueue(items: UploadItem[], batches: UploadBatch[], d
     for (const kbId of busyKbs) deps.onTransferEnd(kbId, { uploaded: false, settled: true })
   }
 
-  return { add, cancel, cancelAll, retry, retryFailed, pruneFinished, pollNow, clear }
+  return { add, cancel, cancelAll, retry, retryFailed, pruneFinished, pollNow, reparse, clear }
 }
 
 /**
@@ -337,7 +423,7 @@ export function createListRefreshThrottle(
   const pending = new Set<string>()
   const finals = new Map<string, unknown>()
 
-  return (kbId: string, end: TransferEnd) => {
+  const notify = (kbId: string, end: TransferEnd) => {
     if (end.settled) {
       const throttle = throttles.get(kbId)
       if (throttle !== undefined) timers.clearTimer(throttle)
@@ -366,4 +452,10 @@ export function createListRefreshThrottle(
     }
     throttles.set(kbId, timers.setTimer(tick, intervalMs))
   }
+  return Object.assign(notify, {
+    cancel: () => {
+      for (const handle of [...throttles.values(), ...finals.values()]) timers.clearTimer(handle)
+      throttles.clear(); finals.clear(); pending.clear()
+    },
+  })
 }

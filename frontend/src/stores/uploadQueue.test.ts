@@ -223,7 +223,7 @@ test('a row that reappears resets its missing count', async () => {
   assert.equal(byName('a').parseStatus, 'processing')
 })
 
-test('clear() lets fully sent files finish and reports them, but aborts the rest', async () => {
+test('clear() isolates late completions from the new owner and aborts sending requests', async () => {
   const { items, batches, calls, ends, queue, batch } = setup()
   queue.add(batch(), [{ file: file('sent', 1) }, { file: file('sending', 2) }])
   calls[0].progress(1)
@@ -240,8 +240,8 @@ test('clear() lets fully sent files finish and reports them, but aborts the rest
   calls[0].resolve({ success: true, data: { id: 'late' } })
   await flush()
   assert.deepEqual(items.map(item => item.name), ['next'])
-  // The late file is new in the list; the new batch still has work queued.
-  assert.deepEqual(ends.at(-1), ['kb1', { uploaded: true, settled: false }])
+  // A late completion must never notify the new owner's page.
+  assert.deepEqual(ends.at(-1), ['kb1', { uploaded: false, settled: true }])
 })
 
 test('pruneFinished drops clean batches and keeps ones with issues', async () => {

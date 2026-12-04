@@ -43,7 +43,7 @@
     "versioned": {
       "directory": "migrations/versioned",
       "database": "postgresql",
-      "current_latest": 3052,
+      "current_latest": 3058,
       "existing_knowhub_baseline": 3000,
       "immutable_through": 96,
       "immutable_file_count": 194,
@@ -52,7 +52,7 @@
     "sqlite": {
       "directory": "migrations/sqlite",
       "database": "sqlite",
-      "current_latest": 3052,
+      "current_latest": 3058,
       "existing_knowhub_baseline": 3000,
       "immutable_through": 17,
       "immutable_file_count": 36,
@@ -60,6 +60,12 @@
     }
   },
   "logical_parity": [
+    {"logical_id": "user_enterprise_profiles", "versioned": 3058, "sqlite": 3058},
+    {"logical_id": "evaluation_runs", "versioned": 3057, "sqlite": 3057},
+    {"logical_id": "evaluation_dataset_versions", "versioned": 3056, "sqlite": 3056},
+    {"logical_id": "physical_model_replay_guard", "versioned": 3055, "sqlite": null, "sqlite_note": "PostgreSQL-only index supporting durable exact-input replay admission; no changes to historical physical calls."},
+    {"logical_id": "wiki_generation_checkpoints", "versioned": 3054, "sqlite": null, "sqlite_note": "PostgreSQL-only opt-in durable Wiki recovery. Keep the recovery switch disabled on SQLite; its schema and original Wiki path remain unchanged."},
+    {"logical_id": "physical_model_calls", "versioned": 3053, "sqlite": null, "sqlite_note": "PostgreSQL-only opt-in physical model call ledger. Keep the physical-call switch disabled on SQLite; unknown usage must never be fabricated as zero."},
     {"logical_id": "knowledge_folders", "versioned": 3052, "sqlite": 3052},
     {"logical_id": "feishu_derived_write", "versioned": 3051, "sqlite": 3051},
     {"logical_id": "user_notifications", "versioned": 3050, "sqlite": 3050},

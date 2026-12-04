@@ -33,7 +33,7 @@ export function shouldRejectKnowledgeFileType(
       ? validTypes
       : new Set(validTypes)
     : undefined;
-  const allowed = provided && provided.size > 0 ? provided : DEFAULT_VALID_TYPES;
+  const allowed = provided ?? DEFAULT_VALID_TYPES;
   const type = filename.substring(filename.lastIndexOf(".") + 1).toLowerCase();
 
   return !allowed.has(type);

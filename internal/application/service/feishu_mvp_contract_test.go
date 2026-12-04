@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/application/repository"
@@ -166,12 +167,8 @@ func TestMVPFirstAddMustPreserveConcurrentManualEdit(t *testing.T) {
 		"stale first-add LLM output must not replace a concurrent manual edit",
 	)
 	require.Contains(t, actual.SourceRefs, "Kother|Other")
-	require.ErrorIs(
-		t,
-		reduceErr,
-		repository.ErrWikiPageConflict,
-		"a conflict must remain retryable, never count as success",
-	)
+	require.NoError(t, reduceErr, "retry the conflict in this batch using the fresh dependency snapshot")
+	require.Contains(t, actual.Content, model.response[strings.Index(model.response, "\n")+1:])
 	var n int64
 	require.NoError(t, db.Model(&types.Knowledge{}).Where("id = ?", "Knew").Count(&n).Error)
 	require.EqualValues(t, 1, n)

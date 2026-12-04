@@ -1,0 +1,124 @@
+{
+  "workflow_run": 47046753250,
+  "compiled_source": "7e2a919d182b80bab2805cf5d063b714104eba27",
+  "artifacts": [
+    {
+      "artifact": "upstream-v091-app-material-7e2a919d182b80bab2805cf5d063b714104eba27",
+      "checksums": "PASS",
+      "source_sha": "7e2a919d182b80bab2805cf5d063b714104eba27",
+      "files": [
+        {
+          "name": "WeKnora",
+          "sha256": "f37370cb9e44b8dc6a96840e82fe9dafea3152104cf4bb79bd04ec9888914827",
+          "bytes": 291650560
+        },
+        {
+          "name": "go-build-info.txt",
+          "sha256": "89a71dd436e34c60c9c3ebadde7faaa8de8536a3603e232b86185bdc3b85389f",
+          "bytes": 29692
+        },
+        {
+          "name": "ldd.txt",
+          "sha256": "5f62ce6f80eaa8e803b933530dbbb84c80bb21c99ae4a17a69f63c0165d3f997",
+          "bytes": 374
+        },
+        {
+          "name": "libanydoc_go.a",
+          "sha256": "3b9c2398af1f9f280f199ba3a6ed439742b302b5aece492e7d50d4617fda1180",
+          "bytes": 31007256
+        },
+        {
+          "name": "native-inputs.sha256",
+          "sha256": "4d5e299b8013f09aef4a2fa850ac9228525f94a7ebf0f8eeacb9799fe4281944",
+          "bytes": 704
+        },
+        {
+          "name": "rust-version.txt",
+          "sha256": "2073de5abf149185c2f4d7473dc833bc921b99135560d24ae7b2293f33a9c376",
+          "bytes": 36
+        },
+        {
+          "name": "source-sha.txt",
+          "sha256": "99ca37b8ce7c3bea8699a90d61bce62d7366da8fbe23e564c1a57967514fcc89",
+          "bytes": 41
+        }
+      ]
+    },
+    {
+      "artifact": "upstream-v091-frontend-material-7e2a919d182b80bab2805cf5d063b714104eba27",
+      "checksums": "PASS",
+      "source_sha": "7e2a919d182b80bab2805cf5d063b714104eba27",
+      "files": [
+        {
+          "name": "frontend-dist.tar.gz",
+          "sha256": "8a47c1760215455dc515b516a2c5b5c5cd2790bf29ef823a123d8dd8d7f46fb6",
+          "bytes": 7295640
+        },
+        {
+          "name": "source-sha.txt",
+          "sha256": "99ca37b8ce7c3bea8699a90d61bce62d7366da8fbe23e564c1a57967514fcc89",
+          "bytes": 41
+        }
+      ]
+    },
+    {
+      "artifact": "upstream-v091-linux-tests-7e2a919d182b80bab2805cf5d063b714104eba27",
+      "checksums": "PASS",
+      "source_sha": "7e2a919d182b80bab2805cf5d063b714104eba27",
+      "files": [
+        {
+          "name": "service.test",
+          "sha256": "90e8f563787568b90e3a99edd1258196afcab1046deac6ed9e8385836d0bb4d0",
+          "bytes": 249032360
+        },
+        {
+          "name": "metric.test",
+          "sha256": "8c66fdddefebb303620dfbb2be3e023a503af97942d18db450ea1e05d9e37504",
+          "bytes": 26684208
+        },
+        {
+          "name": "source-sha.txt",
+          "sha256": "99ca37b8ce7c3bea8699a90d61bce62d7366da8fbe23e564c1a57967514fcc89",
+          "bytes": 41
+        }
+      ]
+    }
+  ],
+  "deployment": "NOT_RUN",
+  "live_acceptance": "NOT_RUN",
+  "current_main_material": "PINNED_FUNCTIONAL_SOURCE_INCLUDES_397_398_399",
+  "component_scope": "Native APP/Worker common binary, frontend archive and regression executables; no separately built DocReader/MCP container bundle",
+  "binary_metadata": {
+    "go": "1.26.7",
+    "vcs_revision": "7e2a919d182b80bab2805cf5d063b714104eba27",
+    "vcs_modified": false,
+    "anydoc": true,
+    "checked_against_actual_downloaded_binary": true
+  },
+  "native_source_inputs_verified_against_git": [
+    "scripts/build-anydoc-lib.sh",
+    "third_party/anydoc-go/Cargo.lock",
+    "third_party/anydoc-go/Cargo.toml",
+    "third_party/anydoc-go/include/anydoc.h",
+    "third_party/anydoc-go/src/asset_links.rs",
+    "third_party/anydoc-go/src/lib.rs",
+    "third_party/anydoc-go/src/model.rs"
+  ],
+  "frontend_embedded_revision": "7e2a919",
+  "frontend_revision_matches": [
+    "dist/assets/index-Dk_slnD8.js"
+  ],
+  "frontend_revision_contract": "Seven-character Vite display; full SHA in artifact source file and pinned checkout",
+  "workflow_conclusion": "SUCCESS",
+  "workflow_head_sha": "7e2a919d182b80bab2805cf5d063b714104eba27",
+  "workflow_jobs": [
+    {
+      "name": "frontend",
+      "conclusion": "success"
+    },
+    {
+      "name": "native-app",
+      "conclusion": "success"
+    }
+  ]
+}

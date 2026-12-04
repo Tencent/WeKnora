@@ -1,0 +1,125 @@
+name: Upstream v091 mixed PDF image source fidelity
+on:
+  pull_request:
+    paths:
+      - docreader/parser/pdf_parser.py
+      - internal/application/service/knowledge_process.go
+      - internal/application/service/image_source_type_test.go
+      - docreader/tests/test_pdf_image_sources.py
+      - .github/workflows/upstream-v091-pdf-image-source.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pdf-image-source-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native-pdf-image-source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.10.18'
+      - uses: astral-sh/setup-uv@v4
+        with:
+          enable-cache: true
+          cache-dependency-glob: docreader/uv.lock
+      - name: Install unchanged locked native dependencies
+        run: uv sync --project docreader --locked --no-dev --python 3.10.18
+      - name: Identical native lifetime and response contracts before and after
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p pdf-image-source-evidence
+          baseline="$RUNNER_TEMP/pdf-image-source-baseline"
+          git worktree add --detach "$baseline" 9639c936a8de91eb00c96abd5d59dda532d2ba36
+          cp docreader/tests/test_pdf_image_sources.py "$baseline/docreader/tests/"
+          cat > "$RUNNER_TEMP/run-pdf-image-source.py" <<'PY'
+          import json, sys, unittest
+          from pathlib import Path
+          mode, output = sys.argv[1:]
+          results=[]
+          for repetition in range(1 if mode=='baseline' else 3):
+              suite=unittest.defaultTestLoader.loadTestsFromName('docreader.tests.test_pdf_image_sources')
+              result=unittest.TextTestRunner(verbosity=2).run(suite)
+              assert result.testsRun==4 and not result.errors and not result.skipped
+              failures=[test.id() for test, _ in result.failures]
+              if mode=='baseline':
+                  expected={'test_mixed_pdf_preserves_native_figure_identity',
+                            'test_native_only_pdf_marks_its_figure_as_native',
+                            'test_native_vector_clips_receive_native_source_metadata'}
+                  assert {name.rsplit('.',1)[-1] for name in failures}==expected
+                  assert all('AssertionError' in traceback for _, traceback in result.failures)
+              else:
+                  assert result.wasSuccessful()
+              results.append({'tests':result.testsRun,'failed_assertions':failures,'errors':0,'skips':0})
+          Path(output).write_text(json.dumps({'mode':mode,'results':results},indent=2)+'\n')
+          PY
+          export PYTHONPATH="$baseline"
+          (cd "$baseline" && "$GITHUB_WORKSPACE/docreader/.venv/bin/python" \
+            "$RUNNER_TEMP/run-pdf-image-source.py" baseline "$GITHUB_WORKSPACE/pdf-image-source-evidence/baseline.json") \
+            > pdf-image-source-evidence/baseline.log 2>&1
+          export PYTHONPATH="$GITHUB_WORKSPACE"
+          docreader/.venv/bin/python "$RUNNER_TEMP/run-pdf-image-source.py" candidate \
+            "$GITHUB_WORKSPACE/pdf-image-source-evidence/candidate.json" \
+            > pdf-image-source-evidence/candidate.log 2>&1
+          git rev-parse HEAD > pdf-image-source-evidence/source.txt
+      - name: Existing native image routing and source locator regression
+        run: |
+          set -euo pipefail
+          docreader/.venv/bin/python -m unittest -v \
+            docreader.tests.test_pdf_router docreader.tests.test_pdf_embedded_images \
+            docreader.tests.test_source_locator_pdf \
+            > pdf-image-source-evidence/related-native.log 2>&1
+      - name: Actual enqueue and OCR source contract before and after
+        env:
+          GOMAXPROCS: '2'
+        run: |
+          set -euo pipefail
+          baseline="$RUNNER_TEMP/image-source-go-baseline"
+          git worktree add --detach "$baseline" 9639c936a8de91eb00c96abd5d59dda532d2ba36
+          cp internal/application/service/image_source_type_test.go "$baseline/internal/application/service/"
+          set +e
+          (cd "$baseline" && go test -json -race -p 2 -count=1 -timeout=5m ./internal/application/service \
+            -run '^TestPDFImageSourceReachesExistingOCR$') \
+            > pdf-image-source-evidence/go-baseline.jsonl 2> pdf-image-source-evidence/go-baseline.stderr
+          result=$?
+          set -e
+          test "$result" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(x) for x in Path('pdf-image-source-evidence/go-baseline.jsonl').read_text().splitlines()]
+          assert not any(e.get('Action') in {'build-fail','skip'} for e in events)
+          root='TestPDFImageSourceReachesExistingOCR'
+          failed={e.get('Test') for e in events if e.get('Action')=='fail' and e.get('Test')}
+          assert failed=={root,root+'/mixed_pages',root+'/missing_scan_entry'}
+          for name in ['old_docreader','invalid_JSON','invalid_value','empty_entry','exact_reference_required','unknown_kind']:
+              assert any(e.get('Test')==root+'/'+name and e.get('Action')=='pass' for e in events),name
+          assert 'mixed PDF image must retain its own source kind' in ''.join(e.get('Output','') for e in events)
+          PY
+          go test -json -race -p 2 -count=3 -timeout=5m ./internal/application/service \
+            -run '^(TestPDFImageSourceReachesExistingOCR|TestBuildVLMCaptionPrompt|TestVLMOCRPromptExcludesCustomInstructions|TestImageChunkOwnerUsesExactTargets|TestShouldDropOrphanedMultimodal|TestImageMultimodalHandleDropsMissingKnowledge)$' \
+            > pdf-image-source-evidence/go-candidate.jsonl 2> pdf-image-source-evidence/go-candidate.stderr
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(x) for x in Path('pdf-image-source-evidence/go-candidate.jsonl').read_text().splitlines()]
+          assert not any(e.get('Action') in {'fail','build-fail','skip'} for e in events)
+          for name in ['mixed_pages','old_docreader','invalid_JSON','invalid_value','missing_scan_entry','empty_entry','exact_reference_required','unknown_kind']:
+              case='TestPDFImageSourceReachesExistingOCR/'+name
+              assert sum(e.get('Test')==case and e.get('Action')=='pass' for e in events)==3,case
+          PY
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: pdf-image-source-evidence-${{ github.sha }}
+          path: pdf-image-source-evidence/

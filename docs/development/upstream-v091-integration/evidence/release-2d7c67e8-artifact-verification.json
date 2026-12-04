@@ -1,0 +1,127 @@
+{
+  "workflow_run": 47187845872,
+  "compiled_source": "2d7c67e8114b58a427263edec15df71470604b44",
+  "artifacts": [
+    {
+      "artifact": "upstream-v091-app-material-2d7c67e8114b58a427263edec15df71470604b44",
+      "checksums": "PASS",
+      "source_sha": "2d7c67e8114b58a427263edec15df71470604b44",
+      "files": [
+        {
+          "name": "WeKnora",
+          "sha256": "be6be15a2fef95cb5368f0d248a0bc561f7b3d8c5708e55487309d656ea79252",
+          "bytes": 291683392
+        },
+        {
+          "name": "go-build-info.txt",
+          "sha256": "8f33871da93f6848731288beccd6d6f170468a7974c5de81543ab823c45a007f",
+          "bytes": 29692
+        },
+        {
+          "name": "ldd.txt",
+          "sha256": "38efa7be59dd7c4fddce07518bf2c737c841398c8ee3302c6fec8d258b1294c3",
+          "bytes": 374
+        },
+        {
+          "name": "libanydoc_go.a",
+          "sha256": "3b9c2398af1f9f280f199ba3a6ed439742b302b5aece492e7d50d4617fda1180",
+          "bytes": 31007256
+        },
+        {
+          "name": "native-inputs.sha256",
+          "sha256": "4d5e299b8013f09aef4a2fa850ac9228525f94a7ebf0f8eeacb9799fe4281944",
+          "bytes": 704
+        },
+        {
+          "name": "rust-version.txt",
+          "sha256": "2073de5abf149185c2f4d7473dc833bc921b99135560d24ae7b2293f33a9c376",
+          "bytes": 36
+        },
+        {
+          "name": "source-sha.txt",
+          "sha256": "b4e2e4fb4995e8a46d5ca39077340f821a2b0a852bf9025b7fa82d91ed422d21",
+          "bytes": 41
+        }
+      ]
+    },
+    {
+      "artifact": "upstream-v091-frontend-material-2d7c67e8114b58a427263edec15df71470604b44",
+      "checksums": "PASS",
+      "source_sha": "2d7c67e8114b58a427263edec15df71470604b44",
+      "files": [
+        {
+          "name": "frontend-dist.tar.gz",
+          "sha256": "10aa83c986c723e117a253206e8bc0c82b1f525aa547f6bbd0a7f1c87cda2cbf",
+          "bytes": 7299942
+        },
+        {
+          "name": "source-sha.txt",
+          "sha256": "b4e2e4fb4995e8a46d5ca39077340f821a2b0a852bf9025b7fa82d91ed422d21",
+          "bytes": 41
+        }
+      ]
+    },
+    {
+      "artifact": "upstream-v091-linux-tests-2d7c67e8114b58a427263edec15df71470604b44",
+      "checksums": "PASS",
+      "source_sha": "2d7c67e8114b58a427263edec15df71470604b44",
+      "files": [
+        {
+          "name": "service.test",
+          "sha256": "f9c773f308ad4c8b7b350f2b038a1a127491f88ae3c262336987d191a3a19cf6",
+          "bytes": 249689472
+        },
+        {
+          "name": "metric.test",
+          "sha256": "781838454a47b576afbebac74ed7952623a8206d47084e31a9a6896ef25d8026",
+          "bytes": 26684168
+        },
+        {
+          "name": "source-sha.txt",
+          "sha256": "b4e2e4fb4995e8a46d5ca39077340f821a2b0a852bf9025b7fa82d91ed422d21",
+          "bytes": 41
+        }
+      ]
+    }
+  ],
+  "deployment": "NOT_RUN",
+  "live_acceptance": "NOT_RUN",
+  "current_main_material": "PINNED_FUNCTIONAL_SOURCE_INCLUDES_428_429_432_433_434_EXCLUDES_PENDING_435",
+  "component_scope": "Native APP/Worker common binary, frontend archive and regression executables; not a complete DocReader/MCP container bundle",
+  "native_feature_markers": [
+    "terminal Wiki failure requires durable dead letter",
+    "freezeEvaluationModelSelection",
+    "question model must be an active chat model in this workspace",
+    "question model must be configured through knowledge-base model settings"
+  ],
+  "binary_metadata": {
+    "go": "1.26.7",
+    "vcs_revision": "2d7c67e8114b58a427263edec15df71470604b44",
+    "vcs_modified": false,
+    "anydoc": true,
+    "checked_against_actual_downloaded_binary": true
+  },
+  "native_source_inputs_verified_against_git": [
+    "scripts/build-anydoc-lib.sh",
+    "third_party/anydoc-go/Cargo.lock",
+    "third_party/anydoc-go/Cargo.toml",
+    "third_party/anydoc-go/include/anydoc.h",
+    "third_party/anydoc-go/src/asset_links.rs",
+    "third_party/anydoc-go/src/lib.rs",
+    "third_party/anydoc-go/src/model.rs"
+  ],
+  "frontend_embedded_revision": "2d7c67e",
+  "frontend_revision_matches": [
+    "dist/assets/index-DdKCbv88.js"
+  ],
+  "frontend_feature_markers": [
+    "corpus_input_sha256",
+    "min_confidence",
+    "next_cursor",
+    "questionModelEditable",
+    "require_confidence",
+    "\u8f83\u65b0\u4efb\u52a1",
+    "\u95ee\u9898\u751f\u6210\u6a21\u578b"
+  ],
+  "frontend_revision_contract": "Seven-character Vite display; full SHA in artifact source and pinned checkout"
+}

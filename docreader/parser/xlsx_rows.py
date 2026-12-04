@@ -3,7 +3,25 @@
 from inspect import signature
 
 
-def readonly_sheet_data(reader, sheet, file_rows_needed, fallback):
+def supports_readonly_formatting(reader) -> bool:
+    """Private style-table access is restricted to the tested reader versions."""
+    import openpyxl
+    import pandas as pd
+    from pandas.io.excel._openpyxl import OpenpyxlReader
+    from openpyxl.worksheet._reader import WorkSheetParser
+
+    return (
+        (openpyxl.__version__, pd.__version__) == ("3.1.5", "2.3.3")
+        and type(reader) is OpenpyxlReader
+        and getattr(reader.book, "read_only", False)
+        and list(signature(WorkSheetParser).parameters) == [
+            "src", "shared_strings", "data_only", "epoch", "date_formats",
+            "timedelta_formats", "rich_text",
+        ]
+    )
+
+
+def readonly_sheet_data(reader, sheet, file_rows_needed, fallback, *, percent_as_text=False):
     """Keep pandas' scalar and sparse-row rules on the supported reader layout."""
     import numpy as np
     import openpyxl
@@ -27,6 +45,9 @@ def readonly_sheet_data(reader, sheet, file_rows_needed, fallback):
         return fallback(reader, sheet, file_rows_needed)
 
     sheet.reset_dimensions()
+    if percent_as_text:
+        from openpyxl.styles.numbers import BUILTIN_FORMATS, BUILTIN_FORMATS_MAX_SIZE
+        from docreader.parser.xlsx_percent import _format_percentage
 
     def converted_rows():
         counter = 1
@@ -60,6 +81,16 @@ def readonly_sheet_data(reader, sheet, file_rows_needed, fallback):
                     elif cell["data_type"] == "n":
                         integer = int(value)
                         value = integer if integer == value else float(value)
+                        if percent_as_text:
+                            fmt_id = reader.book._cell_styles[cell["style_id"]].numFmtId
+                            number_format = (
+                                BUILTIN_FORMATS.get(fmt_id, "General")
+                                if fmt_id < BUILTIN_FORMATS_MAX_SIZE
+                                else reader.book._number_formats[fmt_id - BUILTIN_FORMATS_MAX_SIZE]
+                            )
+                            formatted = _format_percentage(value, number_format)
+                            if formatted is not None:
+                                value = formatted
                     row[column - 1] = value
                 yield row
 

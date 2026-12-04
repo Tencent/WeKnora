@@ -16,6 +16,16 @@ import (
 )
 
 func TestAutomaticCanaryAdmissionPreservesOriginalTaskAndBusinessRetryBudget(t *testing.T) {
+	for name, admission := range map[string]error{
+		"canary":     errors.Join(feishusynccontrol.ErrNotReady, feishusynccontrol.ErrAutomaticCanaryPending),
+		"controller": &feishusynccontrol.AutomaticSourceWait{Cause: feishusynccontrol.ErrNotReady, Delay: time.Minute},
+	} {
+		t.Run(name, func(t *testing.T) { automaticAdmissionPreservesOriginalTask(t, admission) })
+	}
+}
+
+func automaticAdmissionPreservesOriginalTask(t *testing.T, admission error) {
+	t.Helper()
 	server := miniredis.RunT(t)
 	client := redis.NewClient(&redis.Options{Addr: server.Addr()})
 	t.Cleanup(func() { _ = client.Close() })
@@ -42,7 +52,7 @@ func TestAutomaticCanaryAdmissionPreservesOriginalTaskAndBusinessRetryBudget(t *
 			if retried != 0 {
 				bad <- "Canary admission consumed a source retry"
 			}
-			return errors.Join(feishusynccontrol.ErrNotReady, feishusynccontrol.ErrAutomaticCanaryPending)
+			return admission
 		}
 		count := business.Add(1)
 		if retried != int(count)-1 {

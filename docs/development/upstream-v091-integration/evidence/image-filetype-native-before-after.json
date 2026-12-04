@@ -1,0 +1,58 @@
+{
+  "workflow_run": 47107023716,
+  "workflow_result": "SUCCESS",
+  "candidate_head": "85ff80c1d045c32d5fd45361cd4018369326a6ed",
+  "tested_pr_merge": "1e2a6f0e53cda62f942eb108e2f9957c2fbd7b71",
+  "tested_paths_equal_to_candidate_head": [
+    "internal/application/service/knowledge_util.go",
+    "internal/application/service/knowledge_image_case_test.go",
+    "internal/application/service/knowledge_util_filetype_test.go",
+    ".github/workflows/upstream-v091-image-filetype.yml"
+  ],
+  "upstream_pr": 5371,
+  "upstream_commit": "f59bc1cc3a246865c205c2ba746b41f7664cbfac",
+  "baseline": {
+    "source": "89063f84e996d1b2bdfe62a32913d7175d32645b",
+    "result": "FAIL",
+    "actual_named_behavior_failures": [
+      "TestFileTypePredicatesAreCaseInsensitive/IsImageType",
+      "TestGetFileTypeUppercaseImageDrivesFullChain"
+    ],
+    "positive_controls_passed": 2,
+    "fixture_compile_failure_counted": false
+  },
+  "candidate": {
+    "result": "PASS",
+    "race": true,
+    "repetitions": 3,
+    "root_groups": 6,
+    "root_passes": 18,
+    "skips": 0,
+    "roots": {
+      "TestFileTypePredicatesAreCaseInsensitive": 3,
+      "TestGetFileTypeUppercaseImageDrivesFullChain": 3,
+      "TestIsValidFileTypeHTML": 3,
+      "TestIsSupportedImportExtension": 3,
+      "TestImportExtensionSetIsSharedAcrossPaths": 3,
+      "TestIsDataTableFileType": 3
+    }
+  },
+  "artifact": {
+    "id": 15720842792,
+    "name": "image-filetype-evidence-1e2a6f0e53cda62f942eb108e2f9957c2fbd7b71",
+    "github_digest": "sha256:e0742e01cd72efb1c55f9df8d418e3233dc5a618fd02af772154f08e7600ab7c",
+    "downloaded_file_sha256": {
+      "baseline.jsonl": "72f80848656bbc0ea8d53256678c3f7f5f89a18a9065cb1baf7ea59b025467d4",
+      "baseline.stderr": "eff2d228e1a1daeb7d4bd0a108e320e0b6a7690e5535b2097bf4c2835992dff5",
+      "candidate.jsonl": "51fa3149dbde46097dae588324f5f616fcf8bd88fea18ebe25750cccc064968c",
+      "candidate.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "source.txt": "37bec2107e83fef1f303e79bd8d91e8954ec0b5a71b02e9368d0a00d93d2c589"
+    }
+  },
+  "boundary": "Actual native service predicates and upload/import type gates; not live image extraction or business quality",
+  "real_provider_calls": 0,
+  "server_operations": 0,
+  "business_acceptance": "NOT_RUN",
+  "test_deployment": "NOT_RUN",
+  "production": "NOT_RUN"
+}

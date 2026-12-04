@@ -1,0 +1,72 @@
+{
+  "baseline_source": "68db00df4361ba1bec1bd1273e5b055ba10a0e0c",
+  "toolchain": "go1.26.11 windows/amd64",
+  "race": true,
+  "model_calls": 0,
+  "server_operations": 0,
+  "cloud_CI": "PENDING",
+  "business_acceptance": "NOT_RUN",
+  "test_deployment": "NOT_RUN",
+  "production": "NOT_RUN",
+  "baseline": {
+    "log_sha256": "be2414f70a0e7130d982b59e26830db559289a1ce4a510a5fa447a5d1bbf85a2",
+    "failures": [
+      "TestUpdateKBConfigPartial",
+      "TestUpdateKBConfigPartial/empty_sections",
+      "TestUpdateKBConfigPartial/enable_preserves_count",
+      "TestUpdateKBConfigPartial/explicit_clear",
+      "TestUpdateKBConfigPartial/models_only",
+      "TestUpdateKBConfigPartial/nested_partial"
+    ],
+    "root_passes": {},
+    "subcase_passes": {
+      "TestUpdateKBConfigPartial/first_enable_default": 1,
+      "TestUpdateKBConfigPartial/zero_count_stays_zero": 1,
+      "TestUpdateKBConfigPartial/VLM_explicit_disable": 1
+    },
+    "skips": 0
+  },
+  "candidate": {
+    "log_sha256": "547bc4c2874defb9b711b5fac0b1d191ff9a97c738a8744cd54721a9c32cfb8b",
+    "failures": [],
+    "root_passes": {
+      "TestProcessInitializationModelsKeepsEditorOwnedParameters": 3,
+      "TestProcessInitializationModelsStillAppliesSubmittedFields": 3,
+      "TestProcessInitializationModelsAppliesEmbeddingDimension": 3,
+      "TestInitializeByKB_ResponseDoesNotEchoStoredAPIKey": 3,
+      "TestProcessInitializationModelsStampsKBTenantOnCreatedModels": 3,
+      "TestProcessInitializationModelsKeepsExistingModelTenant": 3,
+      "TestInitializationRejectsKBOfAnotherWorkspace": 3,
+      "TestInitializationAllowsOwnKB": 3,
+      "TestInitializationExistingModelUpdateRequiresModelAuthority": 3,
+      "TestUpdateKBConfigFromAnotherWorkspace": 3,
+      "TestUpdateKBConfigPartial": 3,
+      "TestUpdateKBConfigVisionRejectsInvalidExplicitModel": 3,
+      "TestUpdateKBConfigVisionPreservesOmittedAndClearsExplicitCredentials": 3
+    },
+    "subcase_passes": {
+      "TestInitializationExistingModelUpdateRequiresModelAuthority/contributor": 3,
+      "TestInitializationExistingModelUpdateRequiresModelAuthority/admin": 3,
+      "TestInitializationExistingModelUpdateRequiresModelAuthority/scoped_key_without_manage_models": 3,
+      "TestInitializationExistingModelUpdateRequiresModelAuthority/scoped_key_with_manage_models": 3,
+      "TestUpdateKBConfigFromAnotherWorkspace/share_editor": 3,
+      "TestUpdateKBConfigFromAnotherWorkspace/share_admin_rebinding_storage": 3,
+      "TestUpdateKBConfigFromAnotherWorkspace/share_admin_keeping_storage": 3,
+      "TestUpdateKBConfigPartial/models_only": 3,
+      "TestUpdateKBConfigPartial/nested_partial": 3,
+      "TestUpdateKBConfigPartial/explicit_clear": 3,
+      "TestUpdateKBConfigPartial/enable_preserves_count": 3,
+      "TestUpdateKBConfigPartial/first_enable_default": 3,
+      "TestUpdateKBConfigPartial/empty_sections": 3,
+      "TestUpdateKBConfigPartial/zero_count_stays_zero": 3,
+      "TestUpdateKBConfigPartial/VLM_explicit_disable": 3,
+      "TestUpdateKBConfigVisionRejectsInvalidExplicitModel/\"vlm_config\":{\"enabled\":true,\"model_id\":\"missing\"}": 3,
+      "TestUpdateKBConfigVisionRejectsInvalidExplicitModel/\"vlm_config\":{\"model_id\":\"missing\"}": 3,
+      "TestUpdateKBConfigVisionRejectsInvalidExplicitModel/\"vlm_config\":{\"enabled\":true,\"model_id\":\"\"}": 3,
+      "TestUpdateKBConfigVisionPreservesOmittedAndClearsExplicitCredentials/\"vlm_config\":{\"description_language\":\"fr\"}": 3,
+      "TestUpdateKBConfigVisionPreservesOmittedAndClearsExplicitCredentials/\"vlm_config\":null": 3,
+      "TestUpdateKBConfigVisionPreservesOmittedAndClearsExplicitCredentials/\"vlm_config\":{\"api_key\":\"\"}": 3
+    },
+    "skips": 0
+  }
+}

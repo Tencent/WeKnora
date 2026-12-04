@@ -126,6 +126,7 @@ func (s *wikiIngestService) releaseFollowUpTask(ctx context.Context, kbID string
 // cleanup failed. It is outside the reservation budget and contributes at
 // most two probes per KB, independent of the backlog size.
 func (s *wikiIngestService) scheduleFollowUpRecheck(ctx context.Context, payload WikiIngestPayload) bool {
+	payload.KnowledgeID = ""
 	langfuse.InjectTracing(ctx, &payload)
 	b, _ := json.Marshal(payload)
 	id := "wiki-followup-recheck-" + payload.KnowledgeBaseID

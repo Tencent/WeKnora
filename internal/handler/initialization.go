@@ -96,20 +96,33 @@ func NewInitializationHandler(
 
 // KBModelConfigRequest 知识库模型配置请求（简化版，只传模型ID）
 type KBModelConfigRequest struct {
-	LLMModelID       string           `json:"llmModelId"       binding:"required"`
-	EmbeddingModelID string           `json:"embeddingModelId"` // optional when RAG indexing is disabled
-	VLMConfig        *types.VLMConfig `json:"vlm_config"`
-	ASRConfig        *types.ASRConfig `json:"asr_config"`
+	LLMModelID       string `json:"llmModelId"       binding:"required"`
+	EmbeddingModelID string `json:"embeddingModelId"` // optional when RAG indexing is disabled
+	VLMConfig        *struct {
+		Enabled             *bool   `json:"enabled"`
+		ModelID             *string `json:"model_id"`
+		DescriptionLanguage *string `json:"description_language"`
+		CustomInstructions  *string `json:"custom_instructions"`
+		ModelName           *string `json:"model_name"`
+		BaseURL             *string `json:"base_url"`
+		APIKey              *string `json:"api_key"`
+		InterfaceType       *string `json:"interface_type"`
+	} `json:"vlm_config"`
+	ASRConfig *struct {
+		Enabled  *bool   `json:"enabled"`
+		ModelID  *string `json:"model_id"`
+		Language *string `json:"language"`
+	} `json:"asr_config"`
 
 	// 文档分块配置
 	DocumentSplitting struct {
-		ChunkSize         int                      `json:"chunkSize"`
-		ChunkOverlap      int                      `json:"chunkOverlap"`
-		Separators        []string                 `json:"separators"`
-		ParserEngineRules []types.ParserEngineRule `json:"parserEngineRules,omitempty"`
-		EnableParentChild bool                     `json:"enableParentChild"`
-		ParentChunkSize   int                      `json:"parentChunkSize,omitempty"`
-		ChildChunkSize    int                      `json:"childChunkSize,omitempty"`
+		ChunkSize         *int                      `json:"chunkSize"`
+		ChunkOverlap      *int                      `json:"chunkOverlap"`
+		Separators        *[]string                 `json:"separators"`
+		ParserEngineRules *[]types.ParserEngineRule `json:"parserEngineRules,omitempty"`
+		EnableParentChild *bool                     `json:"enableParentChild"`
+		ParentChunkSize   *int                      `json:"parentChunkSize,omitempty"`
+		ChildChunkSize    *int                      `json:"childChunkSize,omitempty"`
 		// Strategy / TokenLimit / Languages use pointer types so the
 		// handler can distinguish "field absent in payload" (no change)
 		// from "field present with empty/zero value" (clear / disable).
@@ -123,7 +136,7 @@ type KBModelConfigRequest struct {
 
 	// 多模态配置（仅模型相关；存储引擎在 storageProvider 中配置）
 	Multimodal struct {
-		Enabled bool `json:"enabled"`
+		Enabled *bool `json:"enabled"`
 	} `json:"multimodal"`
 
 	// 存储引擎选择（"local" | "minio" | "cos"），影响文档上传与文档内图片存储，参数从全局设置读取
@@ -132,19 +145,20 @@ type KBModelConfigRequest struct {
 
 	// 知识图谱配置
 	NodeExtract struct {
-		Enabled            bool                  `json:"enabled"`
-		Text               string                `json:"text"`
-		Tags               []string              `json:"tags"`
-		Nodes              []types.GraphNode     `json:"nodes"`
-		Relations          []types.GraphRelation `json:"relations"`
-		CustomInstructions string                `json:"customInstructions"`
+		Enabled            *bool                  `json:"enabled"`
+		Text               *string                `json:"text"`
+		Tags               *[]string              `json:"tags"`
+		Nodes              *[]types.GraphNode     `json:"nodes"`
+		Relations          *[]types.GraphRelation `json:"relations"`
+		CustomInstructions *string                `json:"customInstructions"`
 	} `json:"nodeExtract"`
 
 	// 问题生成配置
 	QuestionGeneration struct {
-		Enabled            bool   `json:"enabled"`
-		QuestionCount      int    `json:"questionCount"`
-		CustomInstructions string `json:"customInstructions"`
+		ModelID            *string `json:"modelId,omitempty"`
+		Enabled            *bool   `json:"enabled"`
+		QuestionCount      *int    `json:"questionCount"`
+		CustomInstructions *string `json:"customInstructions"`
 	} `json:"questionGeneration"`
 }
 
@@ -259,6 +273,11 @@ func (h *InitializationHandler) UpdateKBConfig(c *gin.Context) {
 		_ = c.Error(err)
 		return
 	}
+	questionModelID, err := h.resolveQuestionGenerationModel(ctx, req.QuestionGeneration.ModelID, kb, ownWorkspace)
+	if err != nil {
+		_ = c.Error(err)
+		return
+	}
 
 	// 检查Embedding模型是否可以修改
 	if kb.EmbeddingModelID != "" && req.EmbeddingModelID != "" && kb.EmbeddingModelID != req.EmbeddingModelID {
@@ -299,62 +318,55 @@ func (h *InitializationHandler) UpdateKBConfig(c *gin.Context) {
 		kb.EmbeddingModelID = req.EmbeddingModelID
 	}
 
-	// An omitted VLM field preserves the current settings. Reject invalid
-	// explicit choices instead of reporting success after silently disabling it.
-	if req.VLMConfig != nil {
-		if req.VLMConfig.Enabled {
-			if req.VLMConfig.ModelID == "" {
-				_ = c.Error(
-					errors.NewBadRequestError("A vision model is required when image processing is enabled"),
-				)
-				return
-			}
-			vllmModel, modelErr := h.modelService.GetModelByID(ctx, req.VLMConfig.ModelID)
-			if modelErr != nil || vllmModel == nil {
-				_ = c.Error(errors.NewBadRequestError("The selected vision model is unavailable"))
-				return
-			}
-		}
-		kb.VLMConfig = *req.VLMConfig
-		if !kb.VLMConfig.Enabled {
-			kb.VLMConfig.ModelID = ""
-		}
+	// Merge only supplied fields: model-only requests must preserve KB settings.
+	if err := h.mergeKBVisionConfig(ctx, kb, &req); err != nil {
+		_ = c.Error(err)
+		return
 	}
+	if req.ASRConfig != nil {
+		if req.ASRConfig.Enabled != nil {
+			kb.ASRConfig.Enabled = *req.ASRConfig.Enabled
+		}
+		if req.ASRConfig.ModelID != nil {
+			kb.ASRConfig.ModelID = *req.ASRConfig.ModelID
+		}
+		if req.ASRConfig.Language != nil {
+			kb.ASRConfig.Language = *req.ASRConfig.Language
+		}
 
-	// 处理ASR语音识别配置
-	kb.ASRConfig = types.ASRConfig{}
-	if req.ASRConfig != nil && req.ASRConfig.Enabled && req.ASRConfig.ModelID != "" {
-		asrModel, err := h.modelService.GetModelByID(ctx, req.ASRConfig.ModelID)
-		if err != nil || asrModel == nil {
-			logger.Warn(ctx, "ASR model not found")
-		} else {
-			kb.ASRConfig.Enabled = true
-			kb.ASRConfig.ModelID = req.ASRConfig.ModelID
-			kb.ASRConfig.Language = req.ASRConfig.Language
+		if req.ASRConfig.ModelID != nil && kb.ASRConfig.Enabled && kb.ASRConfig.ModelID != "" {
+			model, err := h.modelService.GetModelByID(ctx, kb.ASRConfig.ModelID)
+			if err != nil || model == nil {
+				logger.Warn(ctx, "ASR model not found")
+				kb.ASRConfig.Enabled = false
+				kb.ASRConfig.ModelID = ""
+			}
+		}
+		if req.ASRConfig.Enabled != nil && !*req.ASRConfig.Enabled {
+			kb.ASRConfig.ModelID = ""
 		}
 	}
-
-	// 更新文档分块配置
-	if req.DocumentSplitting.ChunkSize > 0 {
-		kb.ChunkingConfig.ChunkSize = req.DocumentSplitting.ChunkSize
+	if req.DocumentSplitting.ChunkSize != nil {
+		kb.ChunkingConfig.ChunkSize = *req.DocumentSplitting.ChunkSize
 	}
-	if req.DocumentSplitting.ChunkOverlap >= 0 {
-		kb.ChunkingConfig.ChunkOverlap = req.DocumentSplitting.ChunkOverlap
+	if req.DocumentSplitting.ChunkOverlap != nil {
+		kb.ChunkingConfig.ChunkOverlap = *req.DocumentSplitting.ChunkOverlap
 	}
-	if len(req.DocumentSplitting.Separators) > 0 {
-		kb.ChunkingConfig.Separators = req.DocumentSplitting.Separators
+	if req.DocumentSplitting.Separators != nil {
+		kb.ChunkingConfig.Separators = *req.DocumentSplitting.Separators
 	}
-	kb.ChunkingConfig.ParserEngineRules = req.DocumentSplitting.ParserEngineRules
-	kb.ChunkingConfig.EnableParentChild = req.DocumentSplitting.EnableParentChild
-	if req.DocumentSplitting.ParentChunkSize > 0 {
-		kb.ChunkingConfig.ParentChunkSize = req.DocumentSplitting.ParentChunkSize
+	if req.DocumentSplitting.ParserEngineRules != nil {
+		kb.ChunkingConfig.ParserEngineRules = *req.DocumentSplitting.ParserEngineRules
 	}
-	if req.DocumentSplitting.ChildChunkSize > 0 {
-		kb.ChunkingConfig.ChildChunkSize = req.DocumentSplitting.ChildChunkSize
+	if req.DocumentSplitting.EnableParentChild != nil {
+		kb.ChunkingConfig.EnableParentChild = *req.DocumentSplitting.EnableParentChild
 	}
-	// Pointer-based fields support clearing (empty string / 0 / empty slice
-	// is a valid "user picked default again" signal; absent in payload means
-	// "no change").
+	if req.DocumentSplitting.ParentChunkSize != nil {
+		kb.ChunkingConfig.ParentChunkSize = *req.DocumentSplitting.ParentChunkSize
+	}
+	if req.DocumentSplitting.ChildChunkSize != nil {
+		kb.ChunkingConfig.ChildChunkSize = *req.DocumentSplitting.ChildChunkSize
+	}
 	if req.DocumentSplitting.Strategy != nil {
 		kb.ChunkingConfig.Strategy = *req.DocumentSplitting.Strategy
 	}
@@ -370,73 +382,89 @@ func (h *InitializationHandler) UpdateKBConfig(c *gin.Context) {
 		)
 	}
 
-	if req.VLMConfig != nil {
-		kb.VLMConfig.DescriptionLanguage = strings.TrimSpace(req.VLMConfig.DescriptionLanguage)
-		kb.VLMConfig.CustomInstructions = strings.TrimSpace(req.VLMConfig.CustomInstructions)
-	}
-
 	// Storage backends resolve per workspace and belong to the owner's
 	// infrastructure: another workspace can neither see the owner's backends
 	// nor bind the KB to one of its own, so it may only leave them unchanged.
 	if ownWorkspace {
-		if err := h.applyKBStorageBinding(ctx, kb, kbIDStr, &req); err != nil {
-			_ = c.Error(err)
-			return
+		// Model-only saves must not turn an omitted provider into "local".
+		if strings.TrimSpace(req.StorageProvider) != "" || strings.TrimSpace(req.StorageBackendID) != "" {
+			if err := h.applyKBStorageBinding(ctx, kb, kbIDStr, &req); err != nil {
+				_ = c.Error(err)
+				return
+			}
 		}
 	} else if kbStorageBindingChanged(kb, req.StorageBackendID, req.StorageProvider) {
 		_ = c.Error(errors.NewForbiddenError("只有知识库所属空间可以修改存储配置"))
 		return
 	}
 
-	// 更新知识图谱配置
-	if req.NodeExtract.Enabled {
-		// 转换 Nodes 和 Relations 为指针类型
-		nodes := make([]*types.GraphNode, len(req.NodeExtract.Nodes))
-		for i := range req.NodeExtract.Nodes {
-			nodes[i] = &req.NodeExtract.Nodes[i]
+	if req.NodeExtract.Enabled != nil ||
+		req.NodeExtract.Text != nil ||
+		req.NodeExtract.Tags != nil ||
+		req.NodeExtract.Nodes != nil ||
+		req.NodeExtract.Relations != nil ||
+		req.NodeExtract.CustomInstructions != nil {
+		if kb.ExtractConfig == nil {
+			kb.ExtractConfig = &types.ExtractConfig{}
 		}
-		relations := make([]*types.GraphRelation, len(req.NodeExtract.Relations))
-		for i := range req.NodeExtract.Relations {
-			relations[i] = &req.NodeExtract.Relations[i]
+		if req.NodeExtract.Enabled != nil {
+			kb.ExtractConfig.Enabled = *req.NodeExtract.Enabled
 		}
-
-		kb.ExtractConfig = &types.ExtractConfig{
-			Enabled:            req.NodeExtract.Enabled,
-			Text:               req.NodeExtract.Text,
-			Tags:               req.NodeExtract.Tags,
-			Nodes:              nodes,
-			Relations:          relations,
-			CustomInstructions: strings.TrimSpace(req.NodeExtract.CustomInstructions),
+		if req.NodeExtract.Text != nil {
+			kb.ExtractConfig.Text = *req.NodeExtract.Text
 		}
-	} else if kb.ExtractConfig != nil {
-		kb.ExtractConfig.Enabled = false
-	} else {
-		kb.ExtractConfig = &types.ExtractConfig{Enabled: false}
+		if req.NodeExtract.Tags != nil {
+			kb.ExtractConfig.Tags = *req.NodeExtract.Tags
+		}
+		if req.NodeExtract.Nodes != nil {
+			kb.ExtractConfig.Nodes = make([]*types.GraphNode, len(*req.NodeExtract.Nodes))
+			for i := range *req.NodeExtract.Nodes {
+				kb.ExtractConfig.Nodes[i] = &(*req.NodeExtract.Nodes)[i]
+			}
+		}
+		if req.NodeExtract.Relations != nil {
+			kb.ExtractConfig.Relations = make([]*types.GraphRelation, len(*req.NodeExtract.Relations))
+			for i := range *req.NodeExtract.Relations {
+				kb.ExtractConfig.Relations[i] = &(*req.NodeExtract.Relations)[i]
+			}
+		}
+		if req.NodeExtract.CustomInstructions != nil {
+			kb.ExtractConfig.CustomInstructions = strings.TrimSpace(*req.NodeExtract.CustomInstructions)
+		}
+		if err := validateExtractConfig(kb.ExtractConfig); err != nil {
+			logger.Error(ctx, "Invalid extract configuration", err)
+			_ = c.Error(err)
+			return
+		}
 	}
-	if err := validateExtractConfig(kb.ExtractConfig); err != nil {
-		logger.Error(ctx, "Invalid extract configuration", err)
-		_ = c.Error(err)
-		return
-	}
-
-	// 更新问题生成配置
-	if req.QuestionGeneration.Enabled {
-		questionCount := req.QuestionGeneration.QuestionCount
-		if questionCount <= 0 {
-			questionCount = 3
+	if req.QuestionGeneration.ModelID != nil || req.QuestionGeneration.Enabled != nil ||
+		req.QuestionGeneration.QuestionCount != nil ||
+		req.QuestionGeneration.CustomInstructions != nil {
+		firstEnable := kb.QuestionGenerationConfig == nil || !kb.QuestionGenerationConfig.Enabled
+		if kb.QuestionGenerationConfig == nil {
+			kb.QuestionGenerationConfig = &types.QuestionGenerationConfig{}
 		}
-		if questionCount > 10 {
-			questionCount = 10
+		if req.QuestionGeneration.ModelID != nil {
+			kb.QuestionGenerationConfig.ModelID = questionModelID
 		}
-		kb.QuestionGenerationConfig = &types.QuestionGenerationConfig{
-			Enabled:            true,
-			QuestionCount:      questionCount,
-			CustomInstructions: strings.TrimSpace(req.QuestionGeneration.CustomInstructions),
+		if req.QuestionGeneration.Enabled != nil {
+			kb.QuestionGenerationConfig.Enabled = *req.QuestionGeneration.Enabled
 		}
-	} else {
-		kb.QuestionGenerationConfig = &types.QuestionGenerationConfig{
-			Enabled:            false,
-			CustomInstructions: strings.TrimSpace(req.QuestionGeneration.CustomInstructions),
+		if req.QuestionGeneration.QuestionCount != nil {
+			kb.QuestionGenerationConfig.QuestionCount = *req.QuestionGeneration.QuestionCount
+		}
+		if req.QuestionGeneration.CustomInstructions != nil {
+			kb.QuestionGenerationConfig.CustomInstructions = strings.TrimSpace(
+				*req.QuestionGeneration.CustomInstructions,
+			)
+		}
+		// Default only a first enable without an explicit count.
+		if firstEnable && req.QuestionGeneration.Enabled != nil && *req.QuestionGeneration.Enabled &&
+			req.QuestionGeneration.QuestionCount == nil && kb.QuestionGenerationConfig.QuestionCount <= 0 {
+			kb.QuestionGenerationConfig.QuestionCount = 3
+		}
+		if req.QuestionGeneration.QuestionCount != nil && kb.QuestionGenerationConfig.QuestionCount > 10 {
+			kb.QuestionGenerationConfig.QuestionCount = 10
 		}
 	}
 	types.NormalizeKnowledgeBasePromptInstructions(kb)
@@ -1762,6 +1790,7 @@ func (h *InitializationHandler) buildConfigResponse(ctx context.Context, models 
 
 	if kb.QuestionGenerationConfig != nil {
 		config["questionGeneration"] = map[string]interface{}{
+			"modelId":            kb.QuestionGenerationConfig.ModelID,
 			"enabled":            kb.QuestionGenerationConfig.Enabled,
 			"questionCount":      kb.QuestionGenerationConfig.QuestionCount,
 			"customInstructions": kb.QuestionGenerationConfig.CustomInstructions,

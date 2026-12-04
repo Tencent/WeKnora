@@ -75,7 +75,12 @@ export function redirectToLogin() {
 export function clearAuthStorage() {
   resetPortalSession()
   for (const key of AUTH_STORAGE_KEYS) {
-    localStorage.removeItem(key)
+    try {
+      localStorage.removeItem(key)
+    } catch {
+      // Attempt every key even when browser storage is unavailable, so the
+      // refresh queue can still settle and the login redirect can proceed.
+    }
   }
 }
 
@@ -103,8 +108,8 @@ async function defaultRefresh(refreshToken: string): Promise<TokenRefreshResult>
 /**
  * Refresh the access token, de-duplicated across all callers.
  *
- * Resolves with the new access token. On failure it has already cleared
- * credentials and redirected to /login.
+ * Resolves with the new access token. On failure it attempts credential
+ * cleanup and redirects to /login, including when browser storage is blocked.
  */
 export async function refreshAccessTokenShared(
   options: RefreshAccessTokenOptions = {},
@@ -119,18 +124,11 @@ export async function refreshAccessTokenShared(
   }
 
   isRefreshing = true
-  const storedRefreshToken = localStorage.getItem('weknora_refresh_token')
-
-  if (!storedRefreshToken) {
-    clearAuthStorage()
-    const noRefreshTokenError = new Error(messages.pleaseRelogin)
-    processQueue(noRefreshTokenError, null)
-    isRefreshing = false
-    redirectToLogin()
-    throw noRefreshTokenError
-  }
-
   try {
+    const storedRefreshToken = localStorage.getItem('weknora_refresh_token')
+    if (!storedRefreshToken) {
+      throw new Error(messages.pleaseRelogin)
+    }
     const response = await refresh(storedRefreshToken)
 
     if (!response.success || !response.data?.token) {

@@ -1,0 +1,97 @@
+{
+  "pull_request": 440,
+  "head": "c855b121a0d5eb9caa6e8d709d4c5cf1c7545bb5",
+  "tested_source": "3f9d3669d9958b0c7312edefd2bcaddb4a3eca50",
+  "workflow_run": 47202925558,
+  "matching_changed_file_blobs": 6,
+  "baseline": {
+    "source": "1c478caee431b34319bba7444718a045dc8eda4d",
+    "actual_failed_ordering_cases": [
+      "TestEvaluationRunsCancelWinsBeforeSettlement/sqlite/before_response",
+      "TestEvaluationRunsCancelWinsBeforeSettlement/sqlite/after_response",
+      "TestEvaluationRunsCancelWinsBeforeSettlement/postgres/before_response",
+      "TestEvaluationRunsCancelWinsBeforeSettlement/postgres/after_response"
+    ],
+    "build_errors": 0,
+    "skips": 0
+  },
+  "candidate_whole_store_race": {
+    "root_pass": 12,
+    "root_groups": 4,
+    "all_test_pass": 48,
+    "skips": 0,
+    "failures": 0,
+    "root_results": {
+      "TestEvaluationRunsCancelWinsBeforeSettlement": 3,
+      "TestEvaluationHistoryKeysetPagination": 3,
+      "TestEvaluationRunsReceiptsAndRestart": 3,
+      "TestEvaluationRunsGlobalAdmissionAndControls": 3
+    }
+  },
+  "candidate_native_evaluator_api_race": {
+    "root_pass": 81,
+    "root_groups": 27,
+    "all_test_pass": 354,
+    "skips": 0,
+    "failures": 0,
+    "root_results": {
+      "TestEvaluationHistoryHTTP": 3,
+      "TestEvaluationHistoryHTTPLegacyCompatibility": 3,
+      "TestEvaluationRunHTTPValidationAndTrustedRevision": 3,
+      "TestEvaluationCenterRetainsActualResultsWithoutReplayingPipeline": 3,
+      "TestEvaluationCenterUnknownInvocationCannotChargeAgain": 3,
+      "TestEvaluationCenterRetainedEmbeddingPinSurvivesCatalogReorder": 3,
+      "TestEvaluationCenterFreshRunsIgnoreCallerEmbeddingPin": 3,
+      "TestEvaluationCenterRetainedEmbeddingPinKeepsExistingGuards": 3,
+      "TestEvaluationCenterModelIdentityTracksRuntimeSelection": 3,
+      "TestEvaluationCenterModelIdentityFencesRetainedResume": 3,
+      "TestEvaluationCenterRerankContractIsServerOwned": 3,
+      "TestEvaluationCenterRerankFallbackCannotBeRecordedAsSuccess": 3,
+      "TestEvaluationCenterRerankDiagnosticsSurviveRuntimeRecreation": 3,
+      "TestTenantInfrastructureRoutesDeclareSpecificCapabilities": 3,
+      "TestEvaluationCenterRerankLegacyReceiptIsRetainedWithoutReplay": 3,
+      "TestEvaluationCenterNativeRerankFallbackRemainsInteractiveOnly": 3,
+      "TestEvaluationCenterRerankEmptyFinalRankingDoesNotScoreInitialRecall": 3,
+      "TestEvaluationCenterRerankRetrievalOnlyDoesNotInheritModelFallback": 3,
+      "TestEvaluationCenterRerankEmptyRecallRemainsObservableAndReusable": 3,
+      "TestEvaluationRerankOutcomeRequiresActualConfiguredModel": 3,
+      "TestEvaluationRerankOutcomeRetainsScoredThresholdPolicies": 3,
+      "TestEvaluationRerankDiagnosticKeepsEvidenceWithoutRawProviderError": 3,
+      "TestEvaluationRerankMetricUsesAnEmptyFinalRanking": 3,
+      "TestEvaluationRerankEmptyRecallIsExplicitWithoutInventingModelExecution": 3,
+      "TestEvaluationCenterRequiredSearchRejectsNativeKeywordDegradation": 3,
+      "TestEvaluationCenterRequiredSearchKeepsBM25AndReusesReceipt": 3,
+      "TestEvaluationCenterRequiredSearchRetainsUnverifiedHistoryWithoutReplay": 3
+    }
+  },
+  "artifact_sha256": {
+    "evaluation-cancel-settlement-evidence-3f9d3669d9958b0c7312edefd2bcaddb4a3eca50\\baseline.jsonl": "f95122d85987ba1ca67cbe11e4e6b6d1b6f27e429934a966054391057405f704",
+    "evaluation-cancel-settlement-evidence-3f9d3669d9958b0c7312edefd2bcaddb4a3eca50\\baseline.stderr": "d78798cb1f92b575ecc2c12a631667a9d3d9e2e6f9f4c4b008f06cf4288e4542",
+    "evaluation-cancel-settlement-evidence-3f9d3669d9958b0c7312edefd2bcaddb4a3eca50\\source.txt": "ceb3af91041aa705db1bb98c8bc5f97a85b5679409d75aa38aef6b8b6201f8c5",
+    "evaluation-embedding-pin-evidence-3f9d3669d9958b0c7312edefd2bcaddb4a3eca50\\baseline.jsonl": "5567fd5cc61b83352b6d1041cfed51512fa5745e4e9828b9b3a470413bb47a6e",
+    "evaluation-embedding-pin-evidence-3f9d3669d9958b0c7312edefd2bcaddb4a3eca50\\baseline.stderr": "a80fa714438108f3578a3bf83ee9931a36cb4fcc90027f01f589967afa284b84",
+    "evaluation-history-evidence-3f9d3669d9958b0c7312edefd2bcaddb4a3eca50\\runs.jsonl": "a7c6d1ddca744b9c27c31ebd82063c18edd3cf9b28fe966fff78100d13e82a5a",
+    "evaluation-history-evidence-3f9d3669d9958b0c7312edefd2bcaddb4a3eca50\\runs.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "evaluation-history-evidence-3f9d3669d9958b0c7312edefd2bcaddb4a3eca50\\source.txt": "ceb3af91041aa705db1bb98c8bc5f97a85b5679409d75aa38aef6b8b6201f8c5",
+    "evaluation-identity-evidence-3f9d3669d9958b0c7312edefd2bcaddb4a3eca50\\baseline.jsonl": "b4eaee025bcaca9bd3d46c9b1a8128fe3bbe94dd03fa3a0a8dd4248351a0f8ad",
+    "evaluation-identity-evidence-3f9d3669d9958b0c7312edefd2bcaddb4a3eca50\\baseline.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "evaluation-rerank-evidence-3f9d3669d9958b0c7312edefd2bcaddb4a3eca50\\baseline.jsonl": "6f080bc0e6ccf73893d9f5b4a0db1ecadbeffffd78e164b148df8b957b6f9b4c",
+    "evaluation-rerank-evidence-3f9d3669d9958b0c7312edefd2bcaddb4a3eca50\\baseline.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "evaluation-rerank-evidence-3f9d3669d9958b0c7312edefd2bcaddb4a3eca50\\candidate.jsonl": "2bca6e3e627cb6f94cf908c6b603b5a5154b80cdef0e09a5ca8808862efd7a79",
+    "evaluation-rerank-evidence-3f9d3669d9958b0c7312edefd2bcaddb4a3eca50\\candidate.stderr": "968e94c1e48a51533bf8c5a0811143f7a7376436b2857fbf336e18451688ac93",
+    "evaluation-rerank-evidence-3f9d3669d9958b0c7312edefd2bcaddb4a3eca50\\search-baseline.jsonl": "da76dcbaf5dd64c57431fca7aa427b624681ccafdda8124905342d0bdd3c7943",
+    "evaluation-rerank-evidence-3f9d3669d9958b0c7312edefd2bcaddb4a3eca50\\search-baseline.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "evaluation-rerank-evidence-3f9d3669d9958b0c7312edefd2bcaddb4a3eca50\\source.txt": "ceb3af91041aa705db1bb98c8bc5f97a85b5679409d75aa38aef6b8b6201f8c5"
+  },
+  "full_ci": "PASS",
+  "merged_main": "7a4eecaac024cf578c611e5a82cd37ae2e33dd39",
+  "test_deployment": "NOT_RUN",
+  "business_acceptance": "NOT_RUN",
+  "production": "NOT_RUN",
+  "applicable_checks": {
+    "success": 10,
+    "skip": 3
+  },
+  "all_changed_blobs_match_accepted_merge": true,
+  "external_live_provider_calls": 0
+}

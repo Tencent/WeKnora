@@ -1,0 +1,83 @@
+name: DocReader resolver and vector connection integrity
+on:
+  pull_request:
+    paths:
+      - docreader/client/**
+      - internal/infrastructure/docparser/grpc_parser*.go
+      - internal/application/service/vectorstore*.go
+      - .github/workflows/upstream-v091-grpc-connectivity.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: grpc-connectivity-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native-resolver-auth-and-boundaries:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GOMAXPROCS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Same original contracts on accepted baseline
+        run: |
+          set -euo pipefail
+          mkdir grpc-connectivity-evidence
+          baseline="$RUNNER_TEMP/grpc-connectivity-baseline"
+          git worktree add --detach "$baseline" eb4fa9d7a455700faaa992ee4b625658e5886cd1
+          cp docreader/client/client_test.go "$baseline/docreader/client/"
+          cp internal/infrastructure/docparser/grpc_parser_resolver_test.go "$baseline/internal/infrastructure/docparser/"
+          cp internal/application/service/vectorstore_healthcheck_ssrf_test.go "$baseline/internal/application/service/"
+          set +e
+          (cd "$baseline" && go test -json -race -p 2 -count=1 -timeout=5m \
+            ./docreader/client ./internal/infrastructure/docparser ./internal/application/service \
+            -run '^(TestNewClientDoesNotChangeGlobalGRPCResolver|TestGRPCDocumentReaderDoesNotChangeGlobalResolver|TestTestConnection_(MilvusRejectsAuthenticationFailure|MilvusBlocksUnsafeAddrAtDialSink|DorisBlocksUnsafeAddrAtDialSink))$') \
+            > grpc-connectivity-evidence/baseline.jsonl 2> grpc-connectivity-evidence/baseline.stderr
+          status=$?
+          set -e
+          test "$status" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          rows=[json.loads(l) for l in Path('grpc-connectivity-evidence/baseline.jsonl').read_text().splitlines()]
+          assert not any(r.get('Action') in ['build-fail','skip'] for r in rows)
+          failed={r.get('Test') for r in rows if r.get('Action')=='fail' and r.get('Test')}
+          assert failed=={'TestNewClientDoesNotChangeGlobalGRPCResolver',
+                          'TestGRPCDocumentReaderDoesNotChangeGlobalResolver',
+                          'TestTestConnection_MilvusRejectsAuthenticationFailure'},failed
+          passed={r.get('Test') for r in rows if r.get('Action')=='pass'}
+          assert {'TestTestConnection_MilvusBlocksUnsafeAddrAtDialSink',
+                  'TestTestConnection_DorisBlocksUnsafeAddrAtDialSink'} <= passed
+          PY
+      - name: Actual resolver and SDK handshake race tests with retained transport budgets
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD > grpc-connectivity-evidence/source.txt
+          go test -json -race -p 2 -count=3 -timeout=5m \
+            ./docreader/client ./internal/infrastructure/docparser ./internal/application/service \
+            -run '^(TestNewClientDoesNotChangeGlobalGRPCResolver|TestGRPCDocumentReaderDoesNotChangeGlobalResolver|TestDefaultMaxMessageSizeMBAddsTransportHeadroom|TestGetMaxMessageSizeUsesDerivedTransportHeadroom|TestGetMaxMessageSizeHonorsExplicitTransportLimit|TestTestConnection_(MilvusRejectsAuthenticationFailure|MilvusBlocksUnsafeAddrAtDialSink|DorisBlocksUnsafeAddrAtDialSink))$' \
+            > grpc-connectivity-evidence/candidate.jsonl 2> grpc-connectivity-evidence/candidate.stderr
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          rows=[json.loads(l) for l in Path('grpc-connectivity-evidence/candidate.jsonl').read_text().splitlines()]
+          assert not any(r.get('Action') in ['fail','build-fail','skip'] for r in rows)
+          for test in ['TestNewClientDoesNotChangeGlobalGRPCResolver',
+                       'TestGRPCDocumentReaderDoesNotChangeGlobalResolver',
+                       'TestTestConnection_MilvusRejectsAuthenticationFailure',
+                       'TestTestConnection_MilvusBlocksUnsafeAddrAtDialSink',
+                       'TestTestConnection_DorisBlocksUnsafeAddrAtDialSink']:
+              assert sum(r.get('Action')=='pass' and r.get('Test')==test for r in rows)==3
+          PY
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: grpc-connectivity-${{ github.sha }}
+          path: grpc-connectivity-evidence/

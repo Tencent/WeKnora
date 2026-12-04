@@ -1,0 +1,44 @@
+{
+  "baseline": "5860093ef5bbcd4b2730ec8f492875d1381063a9",
+  "runtime": "Node22.22.1 Windows",
+  "actual_sfc_script": true,
+  "template_or_real_browser": false,
+  "initial_list_stats_mount_calls_suppressed": true,
+  "baseline_same_12_tests": {
+    "assertion_failures": 11,
+    "control_passes": 1,
+    "errors": 0,
+    "skips": 0
+  },
+  "candidate_same_12_tests": {
+    "passed": 12,
+    "failed": 0,
+    "skips": 0
+  },
+  "typecheck": "PASS",
+  "scope": [
+    "background refresh during and before edit",
+    "page navigation and away-back same tick",
+    "KB change",
+    "out-of-order refresh and issue success/failure",
+    "component teardown",
+    "current response control"
+  ],
+  "retained_historical_invalid_runs": [
+    "earlier test grouped two fixtures under one MockTimers context; corrected by independent tests",
+    "first 12-case baseline had a test TypeError on empty issue list; optional access corrected to behavioral assertion, same production baseline rerun"
+  ],
+  "private_log_sha256": {
+    "wiki-refresh-baseline-final.log": "b1d11e9bbd571f15e045265391f2d1bb274b043ba5ec1dc070014eba6f81fd27",
+    "wiki-refresh-candidate-final.log": "b32b364dcac10c6ef8d2aa6a7543cc4457c43e0e6c720e4ceda39d1a7e55291e",
+    "wiki-refresh-typecheck.log": "38b8bc1a0bc4f4fa3c94903bf6259af541cef228ec6c3bf9210a497e693c4061"
+  },
+  "ci": "NOT_RUN_AT_CREATION",
+  "deployment": "NOT_RUN",
+  "business_acceptance": "NOT_RUN",
+  "production": "NOT_RUN",
+  "remaining_scope": [
+    "explicit selectPage/navigateToSlug response races and pending save/overwrite are separate",
+    "no Wiki manager delegation/task cancellation implementation claim"
+  ]
+}

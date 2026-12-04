@@ -85,8 +85,8 @@ func validateQueryEmbeddingDimension(model embedding.Embedder, actual int) error
 }
 
 // ResolveEmbeddingModelKeys resolves embedding model IDs to their actual model
-// identity key (name + endpoint). KBs using the same underlying model across
-// different tenants will share the same key, enabling optimal grouping.
+// opaque configuration identity key. Compatible KBs can share a query embedding
+// without mixing vector spaces behind different credentials or gateway routes.
 func (s *knowledgeBaseService) ResolveEmbeddingModelKeys(ctx context.Context, kbs []*types.KnowledgeBase) map[string]string {
 	type modelRef struct {
 		ModelID  string
@@ -105,14 +105,25 @@ func (s *knowledgeBaseService) ResolveEmbeddingModelKeys(ctx context.Context, kb
 	// Resolve each unique (modelID, tenantID) to a model identity key
 	resolvedKeys := make(map[modelRef]string, len(uniqueRefs))
 	for ref := range uniqueRefs {
+		if ref.ModelID == "" {
+			// Wiki-only / graph-only KBs must retain the no-embedding path.
+			resolvedKeys[ref] = ""
+			continue
+		}
+		// Failed resolution must never join another tenant's model group.
+		resolvedKeys[ref] = fmt.Sprintf("unresolved:%d:%s", ref.TenantID, ref.ModelID)
 		tenantCtx := types.WithExecutionTenant(ctx, ref.TenantID)
 		model, err := s.modelService.GetModelByID(tenantCtx, ref.ModelID)
 		if err != nil || model == nil {
 			logger.Warnf(ctx, "ResolveEmbeddingModelKeys: cannot resolve model %s for tenant %d: %v", ref.ModelID, ref.TenantID, err)
-			resolvedKeys[ref] = ref.ModelID
 			continue
 		}
-		resolvedKeys[ref] = model.Name + "|" + model.Parameters.BaseURL
+		key, err := embeddingIdentityKey(model, ref.TenantID)
+		if err != nil {
+			logger.Warn(ctx, "ResolveEmbeddingModelKeys: cannot encode model identity; retaining isolated group")
+			continue
+		}
+		resolvedKeys[ref] = key
 	}
 
 	result := make(map[string]string, len(kbs))
@@ -158,14 +169,8 @@ func (s *knowledgeBaseService) HybridSearch(ctx context.Context,
 		return nil, err
 	}
 
-	// Truncate to the primary-match cap. MatchCount is guaranteed positive by
-	// the normalization at the top of this function; the slice bound below
-	// depends on that.
-	if len(chunks) > params.MatchCount {
-		chunks = chunks[:params.MatchCount]
-	}
-
-	results, err := s.processSearchResults(ctx, chunks, params.SkipContextEnrichment)
+	results, err := s.processSearchResultsSelected(ctx, chunks, params.MatchCount,
+		params.SkipContextEnrichment, nil, searchSelection(params))
 	if err != nil {
 		return nil, err
 	}
@@ -263,6 +268,12 @@ func (s *knowledgeBaseService) hybridSearchCandidates(ctx context.Context,
 	// the whole search.
 	matchCount := max(params.MatchCount*5, types.DefaultRetrievalTopK) * len(searchKBIDs)
 	if matchCount > maxRetrievalPoolSize {
+		matchCount = maxRetrievalPoolSize
+	}
+	// A bounded deep recall is necessary before hydrating parent identities.
+	// Widen once, retaining the existing single embedding call and store fan-out.
+	// No family outside this hard pool is claimed to have been searched.
+	if searchSelection(params) != individualChunkSlots {
 		matchCount = maxRetrievalPoolSize
 	}
 

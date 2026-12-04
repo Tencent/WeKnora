@@ -1,0 +1,56 @@
+{
+  "workflow_run": "47065238797",
+  "result": "PASS",
+  "candidate_head": "c06e1c18310caf6cffcbeb851b9bbf7647e766c4",
+  "tested_pr_merge": "5677f8359b610f4574ef0c99c0543ecfeb7a8799",
+  "tested_package_trees_equal_to_candidate": [
+    "internal/datasource/connector/feishu/core",
+    "internal/datasource/connector/feishu/wiki",
+    "internal/datasource/connector/feishu/drive",
+    ".github/workflows/upstream-v091-feishu-origin-token.yml"
+  ],
+  "baseline": {
+    "source": "35035f1c29b37e43480e5f59a144d5213f584c1f",
+    "result": "FAIL",
+    "actual_failed_cases": [
+      "TestWikiResourcePageShortcutIsExplicitBoundedAndIdentityBound",
+      "TestWikiResourcePageShortcutIsExplicitBoundedAndIdentityBound/children",
+      "TestWikiResourcePageShortcutIsExplicitBoundedAndIdentityBound/cycle",
+      "TestWikiResourcePageShortcutIsExplicitBoundedAndIdentityBound/denied"
+    ],
+    "fixture_compile_failure_counted": false
+  },
+  "candidate": {
+    "race": true,
+    "repetitions": 3,
+    "top_level_groups_passed": 241,
+    "top_level_passes": 723,
+    "packages": [
+      "core",
+      "wiki",
+      "drive"
+    ],
+    "skipped_live_root_tests": [
+      "TestP4LiveApplicationSheetArtifact",
+      "TestP4LiveApplicationTableRead"
+    ],
+    "skipped_live_tests_are_not_passes": true
+  },
+  "artifact": {
+    "id": 15699298252,
+    "name": "feishu-origin-token-evidence-5677f8359b610f4574ef0c99c0543ecfeb7a8799",
+    "github_digest": "sha256:1bddeefa4fb9d11d040f15fbcf1dd1fccf7fdd6fd555ae95ed9fe4dcc0a33849",
+    "downloaded_file_sha256": {
+      "baseline.jsonl": "5a83cd85d1114087673aeaae64e5326a7b92b8ee5126b1c3597d4adfc40614bd",
+      "baseline.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "candidate.jsonl": "0419d2953927dca9b22e9d06ee0de7eae226ff5498b4e14c0ea6a618ada6424f",
+      "candidate.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "source.txt": "0eef1c9782b343aefeb38913d739153d88deb4472f5b47eb4c3b50084db5bca8"
+    }
+  },
+  "live_feishu_oauth": "NOT_RUN",
+  "business_sync": "NOT_RUN",
+  "test_deployment": "NOT_RUN",
+  "production": "NOT_RUN",
+  "scope": "Actual native connectors and bounded discovery with loopback provider fixtures; no real provider credentials or business requests"
+}

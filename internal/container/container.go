@@ -166,6 +166,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(repository.NewPortalRepository))
 	must(container.Provide(repository.NewAuditLogRepository))
 	must(container.Provide(repository.NewUsageAnalyticsRepository))
+	must(container.Provide(repository.NewPhysicalModelRecorder))
 	must(container.Provide(repository.NewKnowledgeBaseRepository))
 	must(container.Provide(repository.NewKnowledgeRepository))
 	must(container.Provide(repository.NewKnowledgeSpanRepository))
@@ -576,6 +577,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 		),
 	)
 	must(container.Invoke(service.AttachModelUsageAnalytics))
+	must(container.Invoke(service.AttachPhysicalModelRecorder))
 	must(container.Invoke(service.AttachModelDefaults))
 	must(container.Provide(handler.NewUsageAnalyticsHandler))
 	must(container.Provide(handler.NewKnowledgeBaseHandler))
@@ -597,6 +599,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(handler.NewEvaluationHandler))
 	must(container.Provide(handler.NewInitializationHandler))
 	must(container.Provide(handler.NewAuthHandler))
+	must(container.Provide(service.NewDocumentProgressService))
 	must(container.Provide(handler.NewSystemHandler))
 	must(container.Provide(handler.NewFeishuPersonalHandler))
 	// Dig resolves exact types; adapt the registered service to the handler's

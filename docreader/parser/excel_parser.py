@@ -89,11 +89,16 @@ class ExcelParser(BaseParser):
         xlsx_first_row_as_header: Any = True,
         xlsx_chunking_mode: str = XLSX_CHUNKING_MODE_AUTO,
         xlsx_context_column_count: Any = None,
+        xlsx_percent_as_text: Any = None,
         parser_semantic_chunk_max_chars: Any = DEFAULT_PARSER_SEMANTIC_CHUNK_MAX_CHARS,
         **kwargs: Any,
     ):
         super().__init__(file_name=file_name, file_type=file_type, **kwargs)
         self.xlsx_first_row_as_header = _parse_bool(xlsx_first_row_as_header)
+        self.xlsx_percent_as_text = (
+            None if xlsx_percent_as_text is None or str(xlsx_percent_as_text).strip() == ""
+            else _parse_bool(xlsx_percent_as_text)
+        )
         self.xlsx_chunking_mode = str(xlsx_chunking_mode or "auto").strip().lower()
         if self.xlsx_chunking_mode not in _XLSX_CHUNKING_MODES:
             raise ValueError(
@@ -131,7 +136,9 @@ class ExcelParser(BaseParser):
         start, end = 0, 0
         saw_nonempty_sheet = False
 
-        excel_file = _open_excel_file(content, file_type=self.file_type)
+        excel_file = _open_excel_file(
+            content, file_type=self.file_type, percent_as_text=self.xlsx_percent_as_text
+        )
         spreadsheet_schemas: List[dict[str, Any]] = []
         segments: List[ParsedSegment] = []
         all_sheets_preserved = True
@@ -324,7 +331,14 @@ def _read_sheet_dataframe(
 
     # Use row 1 as semantic column context by default for both XLSX and legacy
     # XLS. Callers can explicitly disable the mode when row 1 is data.
-    df = excel_file.parse(sheet_name=sheet_name, header=None)
+    # Keep literal NA/NULL values and engine-provided cell types. Column
+    # inference loses leading zeros and coerces mixed numeric rows to floats.
+    df = excel_file.parse(
+        sheet_name=sheet_name, header=None, keep_default_na=False, dtype=object
+    )
+    # Conservative record detection treats physical blank cells as absent;
+    # pandas now leaves them as empty strings instead of NaN.
+    df = df.mask(df.eq(""), None)
     if xlsx_first_row_as_header and len(df.index) >= 2:
         header_values = df.iloc[0].tolist()
         row_table_safe = _is_conservative_row_table(header_values, df.iloc[1:])
@@ -545,7 +559,7 @@ def _parse_positive_int(value: Any, name: str, default: int) -> int:
     return parsed
 
 
-def _prepare_xlsx_bytes(data: bytes, *, fill_merges: bool = True) -> bytes:
+def _prepare_xlsx_bytes(data: bytes, *, fill_merges: bool = True, percent_as_text=False) -> bytes:
     normalized = normalize_blank_underline_xlsx(data)
     if normalized is not None:
         data = normalized
@@ -558,7 +572,7 @@ def _prepare_xlsx_bytes(data: bytes, *, fill_merges: bool = True) -> bytes:
     if not fill_merges:
         return data
     try:
-        return fill_merged_cells_xlsx(data)
+        return fill_merged_cells_xlsx(data, percent_as_text=percent_as_text)
     except TypeError:
         # A non-conforming styles.xml (empty/malformed fills) makes openpyxl's
         # load_workbook raise before pandas ever sees the file (#3637).
@@ -567,13 +581,17 @@ def _prepare_xlsx_bytes(data: bytes, *, fill_merges: bool = True) -> bytes:
         sanitized = sanitize_xlsx_styles(data)
         if sanitized is None:
             raise
-        return fill_merged_cells_xlsx(sanitized)
+        return fill_merged_cells_xlsx(sanitized, percent_as_text=percent_as_text)
 
 
-def _open_excel_file(content: bytes, file_type: str | None = None) -> pd.ExcelFile:
+def _open_excel_file(content: bytes, file_type: str | None = None, *, percent_as_text=None) -> pd.ExcelFile:
     """Open an Excel workbook with explicit engine selection and fallbacks."""
     data = content
     converted_via_soffice = False
+    if percent_as_text is None:
+        from docreader.parser.xlsx_percent import percent_as_text_default
+
+        percent_as_text = percent_as_text_default()
 
     while True:
         ext = detect_excel_format(data)
@@ -604,6 +622,7 @@ def _open_excel_file(content: bytes, file_type: str | None = None) -> pd.ExcelFi
         if ext == "xlsx":
             with zipfile.ZipFile(BytesIO(data)) as archive:
                 readonly_merges = (
+                    percent_as_text or
                     sum(info.file_size for info in archive.infolist())
                     >= READONLY_MERGE_FILL_MIN_BYTES
                 )
@@ -623,13 +642,15 @@ def _open_excel_file(content: bytes, file_type: str | None = None) -> pd.ExcelFi
                 raise
             if readonly_merges:
                 try:
-                    installed = install_readonly_merge_fill(data, excel_file)
+                    installed = install_readonly_merge_fill(
+                        data, excel_file, percent_as_text=percent_as_text
+                    )
                 except Exception:
                     excel_file.close()
                     raise
                 if not installed:
                     excel_file.close()
-                    data = _prepare_xlsx_bytes(data)
+                    data = _prepare_xlsx_bytes(data, percent_as_text=percent_as_text)
                     return pd.ExcelFile(BytesIO(data), engine=engine)
             return excel_file
         except TypeError:

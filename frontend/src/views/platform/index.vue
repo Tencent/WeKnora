@@ -13,8 +13,6 @@
         <GlobalCommandPalette />
         <!-- 统一消息入口：站内通知、我的申请和空间邀请。 -->
         <GlobalInvitationBell />
-        <!-- 知识库文件上传进度浮层：上传队列放在 store 里，切换页面不中断 -->
-        <UploadTasksPanel />
         <!-- 带遮罩层的新手引导：首次进入自动开启，可从用户菜单顶部昵称旁帮助按钮重新打开 -->
         <NewUserGuide />
     </div>
@@ -27,7 +25,6 @@ import UploadMask from '@/components/upload-mask.vue'
 import Settings from '@/views/settings/Settings.vue'
 import GlobalCommandPalette from '@/components/GlobalCommandPalette.vue'
 import GlobalInvitationBell from '@/components/GlobalInvitationBell.vue'
-import UploadTasksPanel from '@/components/upload-tasks/UploadTasksPanel.vue'
 import NewUserGuide from '@/components/NewUserGuide.vue'
 import { useCommandPaletteStore } from '@/stores/commandPalette'
 import { useMenuStore } from '@/stores/menu'

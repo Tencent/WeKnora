@@ -1,0 +1,74 @@
+{
+  "workflow_run": 47055557783,
+  "workflow_job": "evaluation-center-postgres-race",
+  "workflow_result": "SUCCESS",
+  "candidate_head": "3f400f81b0e081b14979f40c151e59c42ad02c55",
+  "tested_pr_merge": "725abb6b94b8f97d127fc489c0122026975f906c",
+  "tested_paths_equal_to_candidate_head": [
+    "internal/application/service/evaluation.go",
+    "internal/application/service/evaluation_runs.go",
+    "internal/application/service/evaluation_rerank.go",
+    "internal/application/service/evaluation_rerank_test.go",
+    "internal/application/service/evaluation_rerank_outcome_test.go",
+    "internal/application/service/evaluation_rerank_contract_test.go",
+    "internal/application/service/evaluation_center_test.go",
+    "internal/types/interfaces/evaluation_center.go",
+    ".github/workflows/upstream-v091-evaluation-center.yml"
+  ],
+  "baseline": {
+    "source": "413ec44e77ee925ac45839dc336902e37ec60f8c",
+    "result": "FAIL",
+    "actual_named_contract_failures": [
+      "TestEvaluationCenterNativeRerankFallbackRemainsInteractiveOnly",
+      "TestEvaluationCenterRerankDiagnosticsSurviveRuntimeRecreation",
+      "TestEvaluationCenterRerankEmptyFinalRankingDoesNotScoreInitialRecall",
+      "TestEvaluationCenterRerankEmptyRecallRemainsObservableAndReusable",
+      "TestEvaluationCenterRerankFallbackCannotBeRecordedAsSuccess",
+      "TestEvaluationCenterRerankLegacyReceiptIsRetainedWithoutReplay",
+      "TestEvaluationCenterRerankRetrievalOnlyDoesNotInheritModelFallback"
+    ],
+    "fixture_compile_failure_counted": false
+  },
+  "candidate": {
+    "result": "PASS",
+    "race": true,
+    "repetitions": 3,
+    "top_level_groups": 17,
+    "top_level_passes": 51,
+    "new_contract_tests": {
+      "TestEvaluationCenterNativeRerankFallbackRemainsInteractiveOnly": 3,
+      "TestEvaluationCenterRerankDiagnosticsSurviveRuntimeRecreation": 3,
+      "TestEvaluationCenterRerankEmptyFinalRankingDoesNotScoreInitialRecall": 3,
+      "TestEvaluationCenterRerankEmptyRecallRemainsObservableAndReusable": 3,
+      "TestEvaluationCenterRerankFallbackCannotBeRecordedAsSuccess": 3,
+      "TestEvaluationCenterRerankLegacyReceiptIsRetainedWithoutReplay": 3,
+      "TestEvaluationCenterRerankRetrievalOnlyDoesNotInheritModelFallback": 3
+    },
+    "real_postgresql_parent_groups": {
+      "TestEvaluationCenterNativeRerankFallbackRemainsInteractiveOnly": 3,
+      "TestEvaluationCenterRerankDiagnosticsSurviveRuntimeRecreation": 3,
+      "TestEvaluationCenterRerankEmptyFinalRankingDoesNotScoreInitialRecall": 3,
+      "TestEvaluationCenterRerankEmptyRecallRemainsObservableAndReusable": 3,
+      "TestEvaluationCenterRerankFallbackCannotBeRecordedAsSuccess": 3,
+      "TestEvaluationCenterRerankLegacyReceiptIsRetainedWithoutReplay": 3
+    },
+    "required_postgresql_not_skipped": true
+  },
+  "artifact": {
+    "id": 15694453549,
+    "name": "evaluation-rerank-evidence-725abb6b94b8f97d127fc489c0122026975f906c",
+    "github_digest": "sha256:b0c8a3d484631250f62425d7f6ce46fe2222deda994be7a0ec5707bc65802fc7",
+    "downloaded_file_sha256": {
+      "baseline.jsonl": "966a9f6d9936d30af620dc5f57df845aa34ea368fba6421e2b8e7a6eb6d59026",
+      "baseline.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "candidate.jsonl": "f89a6f7ac08e6273d0e3a651c28d1d8ec55cab77dd371b772f0d3fb07755badf",
+      "candidate.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "source.txt": "0072c20b8b96d2b834d80873d8a9d32bb22b74dffe125ba4408646dbd7f5fe58"
+    }
+  },
+  "model_boundary": "Controlled provider/factory fixtures; native evaluator, plugin, metric engine and actual SQLite/PostgreSQL receipts",
+  "paid_business_model_calls": "NONE",
+  "business_ab": "NOT_RUN",
+  "test_deployment": "NOT_RUN",
+  "production": "NOT_RUN"
+}

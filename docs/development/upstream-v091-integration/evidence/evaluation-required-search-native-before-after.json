@@ -1,0 +1,69 @@
+{
+  "workflow_run": 47061616136,
+  "workflow_result": "SUCCESS",
+  "candidate_head": "97b40ad4d702b54c8cbd9be03d402c804d607160",
+  "tested_pr_merge": "e53b512efa9e2cc8a0f3de2af63d160c0aa45537",
+  "complete_tested_tree_matches_head": true,
+  "search_baseline": {
+    "source": "3f400f81b0e081b14979f40c151e59c42ad02c55",
+    "actual_named_behavior_failures": [
+      "TestEvaluationCenterRequiredSearchRejectsNativeKeywordDegradation",
+      "TestEvaluationCenterRequiredSearchRetainsUnverifiedHistoryWithoutReplay"
+    ],
+    "positive_bm25_control": "PASS",
+    "fixture_compile_failure_counted": false
+  },
+  "rerank_original_baseline": {
+    "source": "413ec44e77ee925ac45839dc336902e37ec60f8c",
+    "root_failures": [
+      "TestEvaluationCenterNativeRerankFallbackRemainsInteractiveOnly",
+      "TestEvaluationCenterRerankDiagnosticsSurviveRuntimeRecreation",
+      "TestEvaluationCenterRerankEmptyFinalRankingDoesNotScoreInitialRecall",
+      "TestEvaluationCenterRerankEmptyRecallRemainsObservableAndReusable",
+      "TestEvaluationCenterRerankFallbackCannotBeRecordedAsSuccess",
+      "TestEvaluationCenterRerankLegacyReceiptIsRetainedWithoutReplay",
+      "TestEvaluationCenterRerankRetrievalOnlyDoesNotInheritModelFallback"
+    ]
+  },
+  "candidate": {
+    "result": "PASS",
+    "race": true,
+    "repetitions": 3,
+    "top_level_groups": 20,
+    "top_level_passes": 60,
+    "new_native_sqlite_postgresql_groups": {
+      "TestEvaluationCenterRequiredSearchKeepsBM25AndReusesReceipt": {
+        "sqlite_passes": 3,
+        "postgres_passes": 3
+      },
+      "TestEvaluationCenterRequiredSearchRejectsNativeKeywordDegradation": {
+        "sqlite_passes": 3,
+        "postgres_passes": 3
+      },
+      "TestEvaluationCenterRequiredSearchRetainsUnverifiedHistoryWithoutReplay": {
+        "sqlite_passes": 3,
+        "postgres_passes": 3
+      }
+    },
+    "required_postgresql_not_skipped": true
+  },
+  "artifact": {
+    "id": 15696984760,
+    "name": "evaluation-rerank-evidence-e53b512efa9e2cc8a0f3de2af63d160c0aa45537",
+    "github_digest": "sha256:193f79da7562298f07b7321300fa1a2ea8ebac465baa3e0113e9dc1fb387dbc4",
+    "downloaded_file_sha256": {
+      "baseline.jsonl": "ef3b19783c98c32c1f81aa33785f7c58488d0fc38d547f611868482d6a1c6d19",
+      "baseline.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "candidate.jsonl": "f0d607eed8ec401470ca41bcc900276465f3408ecf94abfbd483cf6852bfc448",
+      "candidate.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "search-baseline.jsonl": "46b33b9c9580d7ee89300d4040d88def52e04da69bc2c4fcf600f17181e932b7",
+      "search-baseline.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "source.txt": "f2ac40634ec273866e6c4678f907fb8ad77c138b85f0b126b27c81b2af47c938"
+    }
+  },
+  "model_boundary": "Controlled provider fixtures; actual native search/evaluator/plugins/metric engine and isolated PostgreSQL/SQLite invocation receipts",
+  "paid_provider_requests": "NONE",
+  "business_ab": "NOT_RUN",
+  "test_deployment": "NOT_RUN",
+  "production": "NOT_RUN"
+}

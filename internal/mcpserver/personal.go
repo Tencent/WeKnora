@@ -344,6 +344,7 @@ func (s *PersonalServer) enforceGuard(next server.ToolHandlerFunc) server.ToolHa
 				}
 			}
 			if err != nil {
+				perftrace.RecordFailure(ctx, perftrace.FailureScopeResolution, err)
 				return mcp.NewToolResultError("authorization denied"), nil
 			}
 			callCtx := ctx
@@ -364,6 +365,7 @@ func (s *PersonalServer) enforceGuard(next server.ToolHandlerFunc) server.ToolHa
 						retry = true
 						continue
 					}
+					perftrace.RecordFailure(ctx, perftrace.FailureFinalAuthorization, e)
 					return mcp.NewToolResultError("authorization changed"), nil
 				}
 			}
@@ -393,6 +395,8 @@ func personalJSON(ctx context.Context, value any) (*mcp.CallToolResult, error) {
 		b, err = redactPersonalOutputWithRoutes(b, technical)
 	}
 	if err != nil {
+		perftrace.RecordFailure(ctx, perftrace.FailureOutputProjection,
+			perftrace.WithFailure(perftrace.FailureOutputProjection, perftrace.CauseOutputRejected, err))
 		return mcp.NewToolResultError("resource denied or unavailable"), nil
 	}
 	result := mcp.NewToolResultText(string(b))
@@ -435,7 +439,7 @@ func (s *PersonalServer) call(ctx context.Context, r mcp.CallToolRequest) (*mcp.
 		}
 		metadata, err := s.knowledge.KnowledgeBaseMetadata(ctx, ts)
 		if err != nil {
-			return fail()
+			return personalFailure(ctx, perftrace.FailureMetadataHydration, err)
 		}
 		rows := []personalKnowledgeBaseSummary{}
 		for _, t := range ts {
@@ -458,7 +462,7 @@ func (s *PersonalServer) call(ctx context.Context, r mcp.CallToolRequest) (*mcp.
 		}
 		rows, e := s.knowledge.SearchDocuments(ctx, ids, r.GetString("query", ""), r.GetInt("limit", 20))
 		if e != nil {
-			return fail()
+			return personalFailure(ctx, perftrace.FailureMetadataQuery, e)
 		}
 		return personalJSON(ctx, rows)
 	case "list_documents":
@@ -477,7 +481,7 @@ func (s *PersonalServer) call(ctx context.Context, r mcp.CallToolRequest) (*mcp.
 			ctx, targets, r.GetString("keyword", ""), r.GetInt("page", 1), r.GetInt("page_size", 20),
 		)
 		if err != nil {
-			return fail()
+			return personalFailure(ctx, perftrace.FailureMetadataQuery, err)
 		}
 		return personalJSON(ctx, rows)
 	case "read_document":
@@ -485,48 +489,16 @@ func (s *PersonalServer) call(ctx context.Context, r mcp.CallToolRequest) (*mcp.
 			rows, total, e := s.knowledge.ReadDocumentPage(ctx, r.GetString("knowledge_id", ""),
 				r.GetInt("offset", 0), r.GetInt("limit", 20))
 			if e != nil {
-				return fail()
+				return personalFailure(ctx, perftrace.FailureDocumentRead, e)
 			}
 			return personalJSON(ctx, map[string]any{"total": total, "chunks": rows})
 		}
-		rows, e := s.knowledge.ReadDocument(ctx, r.GetString("knowledge_id", ""))
+		rows, total, e := s.knowledge.ReadDocumentMatches(ctx, r.GetString("knowledge_id", ""),
+			r.GetString("query", ""), r.GetInt("offset", 0), r.GetInt("limit", 20))
 		if e != nil {
-			return fail()
+			return personalFailure(ctx, perftrace.FailureDocumentRead, e)
 		}
-		if query := strings.ToLower(r.GetString("query", "")); query != "" {
-			keep := map[int]bool{}
-			for i, row := range rows {
-				if strings.Contains(strings.ToLower(row.Text), query) {
-					keep[i] = true
-					if i > 0 {
-						keep[i-1] = true
-					}
-					if i+1 < len(rows) {
-						keep[i+1] = true
-					}
-				}
-			}
-			filtered := []service.PortalMCPHit{}
-			for i, row := range rows {
-				if keep[i] {
-					filtered = append(filtered, row)
-				}
-			}
-			rows = filtered
-		}
-		offset := r.GetInt("offset", 0)
-		limit := r.GetInt("limit", 20)
-		if offset < 0 || limit < 1 || limit > 100 {
-			return fail()
-		}
-		if offset > len(rows) {
-			offset = len(rows)
-		}
-		end := offset + limit
-		if end > len(rows) {
-			end = len(rows)
-		}
-		return personalJSON(ctx, map[string]any{"total": len(rows), "chunks": rows[offset:end]})
+		return personalJSON(ctx, map[string]any{"total": total, "chunks": rows})
 	case "wiki_search", "wiki_read_page", "wiki_index":
 		if _, present := r.GetArguments()["regex"]; present && r.GetBool("regex", false) {
 			return usageFailure(ctx, "invalid_arguments",
@@ -545,7 +517,7 @@ func (s *PersonalServer) call(ctx context.Context, r mcp.CallToolRequest) (*mcp.
 			r.GetInt("offset", 0),
 			ids...)
 		if e != nil {
-			return fail()
+			return personalFailure(ctx, perftrace.FailureWikiRetrieval, e)
 		}
 		return personalJSON(ctx, rows)
 	case "search_knowledge", "grep_chunks":
@@ -564,13 +536,13 @@ func (s *PersonalServer) call(ctx context.Context, r mcp.CallToolRequest) (*mcp.
 			}
 			rows, e := s.knowledge.SearchPattern(ctx, ids, terms, pattern, r.GetInt("limit", 10))
 			if e != nil {
-				return fail()
+				return personalFailure(ctx, perftrace.FailureCandidateRetrieval, e)
 			}
 			return personalJSON(ctx, rows)
 		}
 		rows, e := s.knowledge.Search(ctx, ids, r.GetString("query", ""), mode, r.GetInt("limit", 10))
 		if e != nil {
-			return fail()
+			return personalFailure(ctx, perftrace.FailureCandidateRetrieval, e)
 		}
 		return personalJSON(ctx, rows)
 	}

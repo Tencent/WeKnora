@@ -4,8 +4,6 @@ import (
 	"context"
 	"sort"
 	"sync"
-
-	"github.com/Tencent/WeKnora/internal/types"
 )
 
 // The concurrency governor is process-wide, shared by every model-client layer
@@ -58,24 +56,9 @@ func GateN(ctx context.Context, modelID string, modelLimit int) func() {
 }
 
 func GateNamedN(ctx context.Context, modelID, modelName string, modelLimit int) func() {
-	governorMu.RLock()
-	l, defaultLimit := governor, governorN
-	governorMu.RUnlock()
-
-	limit := modelLimit
-	if limit <= 0 {
-		limit = defaultLimit
-	}
-	if l == nil || limit <= 0 || !types.IsBackgroundTask(ctx) {
-		return noop
-	}
-	if named, ok := l.(interface{ SetModelName(string, string) }); ok {
-		named.SetModelName(modelID, modelName)
-	}
-	release, err := l.Acquire(ctx, modelID, limit)
-	if err != nil || release == nil {
-		return noop
-	}
+	// Legacy callers cannot propagate admission errors. Provider wrappers use
+	// AcquireNamedN directly so required admission cannot be silently ignored.
+	release, _ := AcquireNamedN(ctx, modelID, modelName, modelLimit)
 	return release
 }
 
@@ -104,18 +87,40 @@ func RuntimeStats(ctx context.Context) ([]RuntimeStat, bool, error) {
 // worker pool against one provider, so we still cap concurrency locally.
 type localLimiter struct {
 	mu      sync.Mutex
-	sems    map[string]chan struct{}
+	sems    map[string]*localSemaphore
 	tracked map[string]*trackedSemaphore
+}
+
+// Protected by localLimiter.mu. Preserve the same holders and FIFO waiters
+// when settings change; replacing a channel strands the previous queue.
+type localSemaphore struct {
+	active, limit int
+	waiters       []*localWaiter
+}
+type localWaiter struct {
+	ready   chan struct{}
+	granted bool
+}
+
+func grantLocalWaiters(sem *localSemaphore) {
+	for sem.active < sem.limit && len(sem.waiters) > 0 {
+		next := sem.waiters[0]
+		sem.waiters[0] = nil
+		sem.waiters = sem.waiters[1:]
+		sem.active++
+		next.granted = true
+		close(next.ready)
+	}
 }
 
 // NewLocalLimiter builds an in-process per-key concurrency limiter.
 func NewLocalLimiter() ModelConcurrencyLimiter {
-	return &localLimiter{sems: make(map[string]chan struct{}), tracked: make(map[string]*trackedSemaphore)}
+	return &localLimiter{sems: make(map[string]*localSemaphore), tracked: make(map[string]*trackedSemaphore)}
 }
 
 func (l *localLimiter) Acquire(ctx context.Context, key string, limit int) (func(), error) {
 	if l == nil || limit <= 0 || key == "" {
-		return noop, nil
+		return admissionFailure(ctx)
 	}
 
 	l.mu.Lock()
@@ -127,22 +132,46 @@ func (l *localLimiter) Acquire(ctx context.Context, key string, limit int) (func
 	}
 	tracked.limit.Store(int64(limit))
 	if !ok {
-		// Capacity is fixed at first use for a key; the limit is a
-		// process-wide constant, so it never changes across acquires.
-		sem = make(chan struct{}, limit)
+		sem = &localSemaphore{}
 		l.sems[key] = sem
 	}
+	sem.limit = limit
+	waiter := &localWaiter{ready: make(chan struct{})}
+	sem.waiters = append(sem.waiters, waiter)
+	grantLocalWaiters(sem)
 	l.mu.Unlock()
 	tracked.waiting.Add(1)
 	defer tracked.waiting.Add(-1)
 
 	select {
-	case sem <- struct{}{}:
+	case <-waiter.ready:
 		var once sync.Once
-		return func() { once.Do(func() { <-sem }) }, nil
+		return func() {
+			once.Do(func() {
+				l.mu.Lock()
+				defer l.mu.Unlock()
+				sem.active--
+				grantLocalWaiters(sem)
+			})
+		}, nil
 	case <-ctx.Done():
+		l.mu.Lock()
+		if waiter.granted {
+			sem.active--
+		} else {
+			for i, queued := range sem.waiters {
+				if queued == waiter {
+					copy(sem.waiters[i:], sem.waiters[i+1:])
+					sem.waiters[len(sem.waiters)-1] = nil
+					sem.waiters = sem.waiters[:len(sem.waiters)-1]
+					break
+				}
+			}
+		}
+		grantLocalWaiters(sem)
+		l.mu.Unlock()
 		// Fail open on cancellation, mirroring the Redis limiter.
-		return noop, nil
+		return admissionFailure(ctx)
 	}
 }
 
@@ -153,7 +182,10 @@ func (l *localLimiter) RuntimeStats(_ context.Context) ([]RuntimeStat, error) {
 	for modelID, sem := range l.sems {
 		tracked := l.tracked[modelID]
 		name, _ := tracked.name.Load().(string)
-		stats = append(stats, RuntimeStat{ModelID: modelID, Name: name, Active: int64(len(sem)), Waiting: tracked.waiting.Load(), Limit: int(tracked.limit.Load())})
+		stats = append(stats, RuntimeStat{
+			ModelID: modelID, Name: name, Active: int64(sem.active),
+			Waiting: tracked.waiting.Load(), Limit: int(tracked.limit.Load()),
+		})
 	}
 	sort.Slice(stats, func(i, j int) bool { return stats[i].ModelID < stats[j].ModelID })
 	return stats, nil

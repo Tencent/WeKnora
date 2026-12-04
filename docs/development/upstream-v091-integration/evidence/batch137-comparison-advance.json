@@ -1,0 +1,21 @@
+{
+  "old_baseline": "25846741eb0563a95189c04b1195857151dbae70",
+  "new_baseline": "142731c7d6d4872fd5813eedabec5db24628be48",
+  "added_local_commits": [
+    "142731c7d6d4872fd5813eedabec5db24628be48",
+    "1d2ce8b6e83053da046fbda41988fd4a1e18b60a",
+    "d6377c9bc37206266fe1c4e7af20968584014ed9"
+  ],
+  "new_local_patch_ids": {
+    "d6377c9bc37206266fe1c4e7af20968584014ed9": "04b4d11d629cb2a225a4e4fff3f20bd347b2e7da",
+    "1d2ce8b6e83053da046fbda41988fd4a1e18b60a": "27faf9fdd1b1bd14b60f79248bfb878a6e480f37"
+  },
+  "new_upstream_ancestry_matches": 0,
+  "new_equivalent_upstream_patches": 0,
+  "reviewed": 485,
+  "stale": 0,
+  "original_unresolved_remaining": 382,
+  "upstream_release_tags_and_interval_source_diffs": "UNCHANGED_VERIFIED",
+  "method": "Incremental exact ancestry and stable patch-id comparison; unchanged historical IDs retained from prior full inventory",
+  "full_history_recomputation": "STOPPED_OWN_PROCESS_FOR_REDUNDANT_COST; no partial output published"
+}

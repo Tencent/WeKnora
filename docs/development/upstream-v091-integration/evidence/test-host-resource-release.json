@@ -1,0 +1,1 @@
+{"status": "PASS", "exit_code": 0, "stopped_own_disposable_postgres": "knowhub-upstream-v091-47d646669e3c-postgres", "source_sha": "47d646669e3c59215f9dd436b496de2eee8714be", "container_removed": false, "business_database_or_volumes_changed": false, "note": "temporary test database used tmpfs; all acceptance receipts and source artifacts retained"}

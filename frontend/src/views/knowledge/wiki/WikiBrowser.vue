@@ -176,12 +176,25 @@
       <!-- Left Panel: Page List -->
       <aside class="wiki-sidebar">
         <div class="wiki-sidebar-header">
+          <t-button v-if="props.canEdit" size="small" variant="outline" @click="taskConsoleVisible = true">
+            {{ $t('documentProgress.title') }}
+          </t-button>
           <div v-if="stats && (stats.pending_tasks > 0 || stats.is_active)" class="wiki-queue-status">
             <t-loading v-if="stats.is_active" size="small" />
             <t-icon v-else-if="stats.processing_status === 'blocked' || stats.processing_status === 'source_verification_required'" name="error-circle" />
             <span class="queue-text">{{ $t('knowledgeEditor.wikiBrowser.' + (stats.processing_status === 'source_verification_required' ? 'sourceVerificationStatus' : stats.processing_status === 'blocked' ? 'blockedStatus' : stats.is_active ? 'generatingStatus' : 'queueStatus'), {
               count: stats.pending_tasks || 0
             }) }}</span>
+          </div>
+          <div v-if="stats?.blocked_reason === 'strict_table_review_required'" class="wiki-queue-status" role="alert">
+            <span>{{ $t('knowledgeEditor.wikiBrowser.strictTableReview') }}</span>
+            <t-button v-if="props.canEdit && stats.block_checked_at && stats.block_review_id"
+              size="small" variant="text" :loading="strictReviewResuming" @click="resumeStrictTableReview">
+              {{ $t('knowledgeEditor.wikiBrowser.strictTableResume') }}
+            </t-button>
+          </div>
+          <div v-if="stats?.blocked_reason === 'strict_table_configuration_required'" class="wiki-queue-status" role="alert">
+            {{ $t('knowledgeEditor.wikiBrowser.strictTableConfiguration') }}
           </div>
           <!-- Global Issues -->
 		  <details v-if="stats && (stats.skipped_documents || 0) > 0" class="wiki-queue-status wiki-skipped-status">
@@ -812,6 +825,11 @@
         </div>
       </div>
     </teleport>
+    <t-drawer v-model:visible="taskConsoleVisible" :header="$t('documentProgress.title')"
+      size="90%" :footer="false" destroy-on-close>
+      <DocumentProgress v-if="taskConsoleVisible && props.canEdit" :key="props.knowledgeBaseId"
+        :knowledge-base-id="props.knowledgeBaseId" auto-refresh />
+    </t-drawer>
   </div>
 </template>
 
@@ -830,6 +848,7 @@ import { classifyLoadError, type LoadErrorKind } from '@/utils/loadErrorPresenta
 import picturePreview from '@/components/picture-preview.vue'
 import WikiFolderActions from './WikiFolderActions.vue'
 import WikiRevisionDrawer from './WikiRevisionDrawer.vue'
+import DocumentProgress from '@/views/system/DocumentProgress.vue'
 import {
   expandedWikiDirectoryPaths,
   expandWikiDirectoryPath,
@@ -851,6 +870,7 @@ import {
   getWikiIndex,
   getWikiGraph,
   getWikiStats,
+  resumeStrictWikiTableReview,
   searchWikiPages,
   listWikiIssues,
   updateWikiIssueStatus,
@@ -869,6 +889,7 @@ const menuStore = useMenuStore()
 const settingsStore = useSettingsStore()
 
 const { t } = useI18n()
+const taskConsoleVisible = ref(false)
 
 const props = defineProps<{
   knowledgeBaseId: string
@@ -1210,9 +1231,8 @@ function preferredDefaultTab(tabs: Array<{ type: string }>): string {
 
 // groupedPages projects the bucketed state into the shape the sidebar
 // template expects: one {type, label, items, total, loading, hasMore}
-// per displayed group. Groups with zero total are hidden (nothing to
-// show) but groups with total > 0 but items.length === 0 still render
-// so the collapse header can trigger a lazy fetch.
+// per displayed group. Built-in tab totals cover the whole knowledge base;
+// groups with no pages stay visible when they contain empty directories.
 const groupedPages = computed(() => {
   type Group = {
     type: string
@@ -1235,8 +1255,10 @@ const groupedPages = computed(() => {
   const push = (tab: string) => {
     const bucket = pagesByType.value[tab]
     if (!bucket) return
-    const total = bucket.total || statTotal(tab) || bucket.categoryPaths.length
-    if (total === 0) return
+    const total = CONTENT_TABS.includes(tab)
+      ? statTotal(tab)
+      : bucket.total || statTotal(tab) || bucket.categoryPaths.length
+    if (total === 0 && bucket.items.length === 0 && bucket.categoryPaths.length === 0) return
     out.push({
       type: tab,
       label: getTypeLabel(tab),
@@ -2893,6 +2915,22 @@ async function loadPages() {
 
 let statsTimer: ReturnType<typeof setInterval> | null = null
 
+const strictReviewResuming = ref(false)
+
+async function resumeStrictTableReview() {
+  const snapshot = stats.value
+  if (strictReviewResuming.value || !snapshot?.block_checked_at || !snapshot.block_review_id) return
+  strictReviewResuming.value = true
+  try {
+    await resumeStrictWikiTableReview(props.knowledgeBaseId, snapshot.block_checked_at, snapshot.block_review_id)
+    await loadStats()
+  } catch (error: unknown) {
+    MessagePlugin.error(error instanceof Error ? error.message : t('knowledgeEditor.wikiBrowser.strictTableResumeFailed'))
+  } finally {
+    strictReviewResuming.value = false
+  }
+}
+
 async function loadStats() {
   try {
     const res = await getWikiStats(props.knowledgeBaseId)
@@ -2939,6 +2977,16 @@ const editForm = ref({ title: '', summary: '', content: '' })
 // with the save. 409 → someone (or the pipeline) edited in between.
 const editBaseVersion = ref(0)
 const editConflictVersion = ref<number | null>(null)
+
+let pageReaderAlive = true
+let pageReadGeneration = 0
+let pageRefreshRequest = 0
+let pageIssueRequest = 0
+// Invalidate immediately, including navigation away and back before the next
+// render, and an edit begun then cancelled while a background read is pending.
+watch([() => props.knowledgeBaseId, selectedPage, editingPage], () => {
+  pageReadGeneration++
+}, { flush: 'sync' })
 
 const showRevisionDrawer = ref(false)
 
@@ -3160,10 +3208,17 @@ function editSourceTheme(source?: string): 'primary' | 'success' | 'warning' | '
 
 // Refresh the currently selected page's content without touching navigation history
 async function refreshSelectedPage() {
-  if (!selectedPage.value) return
+  if (!pageReaderAlive || !selectedPage.value || editingPage.value) return
+  const kbId = props.knowledgeBaseId
   const slug = selectedPage.value.slug
+  const generation = pageReadGeneration
+  const request = ++pageRefreshRequest
+  const current = () => pageReaderAlive && request === pageRefreshRequest
+    && generation === pageReadGeneration && props.knowledgeBaseId === kbId
+    && selectedPage.value?.slug === slug && !editingPage.value
   try {
-    const res = await getWikiPage(props.knowledgeBaseId, slug)
+    const res = await getWikiPage(kbId, slug)
+    if (!current()) return
     selectedPage.value = (res as any).data || res as any
     await loadPageIssues(slug)
   } catch (e) {
@@ -3565,11 +3620,20 @@ async function growFrontier() {
 }
 
 async function loadPageIssues(slug: string) {
+  if (!pageReaderAlive || selectedPage.value?.slug !== slug) return
+  const kbId = props.knowledgeBaseId
+  const generation = pageReadGeneration
+  const request = ++pageIssueRequest
+  const current = () => pageReaderAlive && request === pageIssueRequest
+    && generation === pageReadGeneration && props.knowledgeBaseId === kbId
+    && selectedPage.value?.slug === slug
   try {
-    const res = await listWikiIssues(props.knowledgeBaseId, slug, 'pending')
+    const res = await listWikiIssues(kbId, slug, 'pending')
+    if (!current()) return
     pageIssues.value = (res as any).data || res as any || []
     showIssuesBox.value = false
   } catch (e) {
+    if (!current()) return
     console.error('Failed to load wiki issues:', e)
     pageIssues.value = []
     showIssuesBox.value = false
@@ -4895,6 +4959,8 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  pageReaderAlive = false
+  pageReadGeneration++
   if (statsTimer) {
     clearInterval(statsTimer)
   }

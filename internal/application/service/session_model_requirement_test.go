@@ -170,6 +170,7 @@ func TestResolveChatModelIDWikiFixerFallsBackToKnowledgeBaseModel(t *testing.T) 
 		knowledgeBaseService: &fakeAgentKnowledgeBaseService{
 			kb: &types.KnowledgeBase{
 				ID:             "wiki-kb",
+				TenantID:       1,
 				SummaryModelID: "wiki-chat",
 			},
 		},
@@ -181,7 +182,8 @@ func TestResolveChatModelIDWikiFixerFallsBackToKnowledgeBaseModel(t *testing.T) 
 		},
 	}
 
-	modelID, err := svc.resolveChatModelID(context.Background(), req, []string{"wiki-kb"}, nil)
+	ctx := context.WithValue(context.Background(), types.TenantIDContextKey, uint64(1))
+	modelID, err := svc.resolveChatModelID(ctx, req, []string{"wiki-kb"}, nil)
 
 	require.NoError(t, err)
 	assert.Equal(t, "wiki-chat", modelID)

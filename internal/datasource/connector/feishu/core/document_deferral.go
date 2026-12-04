@@ -125,7 +125,8 @@ func (p *documentPlan) retry(_ string, externalID string) bool {
 func (p *documentPlan) exhausted(externalID, version string) bool {
 	for _, entry := range p.failed {
 		if entry.ExternalID == externalID && entry.SourceVersion == version &&
-			entry.Attempts >= maxDocumentFailureAttempts {
+			(entry.Attempts >= maxDocumentFailureAttempts ||
+				entry.Code == "feishu_document_permission_denied" || entry.Code == "feishu_document_not_found") {
 			return true
 		}
 	}

@@ -1,0 +1,23 @@
+{
+  "observed_utc": "2026-12-04T06:13:06Z",
+  "scope": "EXISTING_TEST_LOGIN_VISUAL_READINESS_ONLY",
+  "tool": "Orca embedded browser",
+  "url": "http://172.30.232.42/login",
+  "rendered_brand": "KnowHub CSBU",
+  "checks": {
+    "page_rendered": "PASS",
+    "email_password_controls": "PASS",
+    "screenshot_visually_inspected": "PASS",
+    "console_entries_observed": 0,
+    "full_network_capture": "NOT_RUN",
+    "authenticated_workflow": "NOT_RUN",
+    "new_candidate_version_acceptance": "NOT_RUN",
+    "sid_oa_acceptance": "NOT_RUN"
+  },
+  "screenshot_sha256": "04d7d5d3a17a5aff27fbd38346eff667cec06132a789d79080105cc7abd34c02",
+  "deployed_services_changed": false,
+  "new_container_or_database": false,
+  "model_calls_requested": 0,
+  "production": "NOT_RUN",
+  "notes": "Created a dedicated background page; original SourceID synthetic browser tab unchanged. Did not fill credentials, register users or issue business queries."
+}

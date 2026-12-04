@@ -1,0 +1,58 @@
+name: Platform user management
+on:
+  pull_request:
+    paths: ['internal/**', 'frontend/**', '.github/workflows/platform-user-management.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: platform-users-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  security:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: fixture
+          POSTGRES_DB: platform_users
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 10
+    env:
+      WEKNORA_REPOSITORY_TEST_POSTGRES_DSN: postgres://postgres:fixture@localhost:5432/platform_users?sslmode=disable
+      SOURCEID_TEST_POSTGRES_DSN: postgres://postgres:fixture@localhost:5432/platform_users?sslmode=disable
+      CGO_ENABLED: '1'
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+      - run: go test -race ./internal/accountprep ./internal/application/repository ./internal/application/service ./internal/handler ./internal/middleware ./internal/mcpserver -run 'PlatformUser|SetUser|UserStatus|ListUsers|ListAllUsers|SourceID|PersonalMCP|UserMCP|AdminReset|SystemUser' -count=1
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+        working-directory: frontend
+      - name: Install CJK fonts for readable browser evidence
+        run: sudo apt-get update -qq && sudo apt-get install -y fonts-noto-cjk
+      - run: go test -v ./internal/handler -run '^TestPlatformUserConsoleHTTPAndBrowser$' -count=1 -timeout=5m
+        env:
+          CGO_ENABLED: '1'
+          PLATFORM_USER_BROWSER: '1'
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: platform-user-browser-${{ github.sha }}
+          path: frontend/tests/platform-users/evidence/

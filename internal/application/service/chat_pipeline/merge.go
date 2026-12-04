@@ -4,6 +4,7 @@ import (
 	"context"
 	"sort"
 
+	"github.com/Tencent/WeKnora/internal/reranking"
 	"github.com/Tencent/WeKnora/internal/searchutil"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -122,9 +123,25 @@ func (p *PluginMerge) OnEvent(ctx context.Context,
 // dropped most of them.
 func (p *PluginMerge) selectInputResults(ctx context.Context, chatManage *types.ChatManage) []*types.SearchResult {
 	if len(chatManage.RerankResult) > 0 {
+		if chatManage.ParentSlotAggregation {
+			result := searchutil.CollapseParentSlots(chatManage.RerankResult)
+			sortSearchResultsDeterministically(result)
+			if k := chatManage.RerankTopK; k > 0 && len(result) > k {
+				picks := reranking.SelectMMR(ctx, result, k, reranking.DefaultMMRLambda)
+				selected := make([]*types.SearchResult, 0, len(picks))
+				for _, i := range picks {
+					selected = append(selected, result[i])
+				}
+				result = selected
+			}
+			return result
+		}
 		return chatManage.RerankResult
 	}
 	result := chatManage.SearchResult
+	if chatManage.ParentSlotAggregation {
+		result = searchutil.CollapseParentSlots(result)
+	}
 	sort.SliceStable(result, func(i, j int) bool {
 		return result[i].Score > result[j].Score
 	})

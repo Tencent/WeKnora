@@ -1,0 +1,37 @@
+{
+  "observed_at_utc": "2026-12-03T10:53:56.805147+00:00",
+  "observed_at_shanghai": "2026-12-03T18:53:56.805147+08:00",
+  "raw_observation_sha256": "0961497f4c8d04d679bc33637b9d3e42ede0673833b7679bc4610bd9e0e78e44",
+  "scope": "UNPRIVILEGED_READONLY_NO_DOCKER_NO_SQL_NO_SERVICE_CHANGES",
+  "sample_seconds": 0.8,
+  "cpu_count": 16,
+  "load": [
+    "1.36",
+    "1.33",
+    "1.45"
+  ],
+  "io_wait_percent": 0.08,
+  "memory": {
+    "MemAvailable": "21685360 kB",
+    "SwapTotal": "8388604 kB",
+    "SwapFree": "7731212 kB"
+  },
+  "primary_mysql_service": "active/running",
+  "port_3306_listening": true,
+  "mysql_sql_health": "NOT_RUN_NO_DATABASE_CONNECTION",
+  "mysql_processes_observed": 1,
+  "recovery_or_backup_copy_reference_observed": true,
+  "copy_process_state_and_purpose": "NOT_VERIFIED; presence does not prove active recovery or identify its operator",
+  "disk_available_bytes": {
+    "system": 272365654016,
+    "data": 517959991296
+  },
+  "pressure": {
+    "io": "some avg10=0.18 avg60=0.03 avg300=0.62 total=40278096309\nfull avg10=0.18 avg60=0.03 avg300=0.62 total=39801712707",
+    "memory": "some avg10=0.00 avg60=0.00 avg300=0.00 total=175539196\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=157359729"
+  },
+  "recovery_completion": "NOT_PROVEN_BY_RESOURCE_SAMPLE",
+  "deployment_admission": "NOT_GRANTED_NO_AUTOMATIC_ACTION",
+  "deployment": "NOT_RUN",
+  "limitations": "One short observation does not establish recovery completion or sustained stability. No Docker, SQL, service, data, backup, volume or cleanup operations."
+}

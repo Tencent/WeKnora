@@ -1,0 +1,35 @@
+{
+  "upstream_pr": 5292,
+  "candidate_pr": 464,
+  "head": "8f1f18826ba1ba2c91a302765a46b2f2b624b291",
+  "native_workflow": 47273254367,
+  "actual_tested_source": "d90f395c080fd81252170589c18acba684603eb2",
+  "all_three_feature_blobs_match": {
+    "docreader/parser/web_parser.py": "5c70cde6b0e5b6994c57e7a0984e8c3f3da2759d",
+    "docreader/tests/test_web_http_status.py": "6b4bb577f42489d9e69d00842f8a3296b9484e05",
+    ".github/workflows/upstream-v091-web-http-status.yml": "217f8ec4d9498678e24e40a5043fbc1ed215bc9f"
+  },
+  "baseline": {
+    "roots": 8,
+    "behavioral_assertion_failures": 10,
+    "errors": 0,
+    "skips": 0
+  },
+  "candidate": {
+    "runs": 3,
+    "roots_per_run": 8,
+    "total_passes": 24,
+    "errors": 0,
+    "skips": 0
+  },
+  "related_spa_ssrf": {
+    "passed": 27,
+    "skipped": 0,
+    "actual_webkit_redirect_proxy_test": "PASS"
+  },
+  "initial_cloud_failure": "Same candidate behavior contracts passed; related actual WebKit integration failed because browser executable was missing. Locked WebKit installed; all27 related regressions now PASS. Raw initial run47272948612 retained.",
+  "deployment": "NOT_RUN",
+  "business_acceptance": "NOT_RUN",
+  "production": "NOT_RUN",
+  "full_applicable_ci": "IN_PROGRESS; initial full DocReader job timed out downloading official Ubuntu Azure mirror packages; exact-head job rerun, no test bypass"
+}

@@ -1,0 +1,72 @@
+{
+  "workflow_run": 47089014459,
+  "workflow_result": "SUCCESS",
+  "candidate_head": "62cb4882ec522f25da27aa6de09beda63b99e483",
+  "tested_pr_merge": "242894291cad8791537d4e0ae71605c848b03c97",
+  "tested_paths_equal_to_candidate_head": [
+    "internal/handler/initialization.go",
+    "internal/handler/initialization_partial_test.go",
+    "internal/handler/initialization_vision_patch.go",
+    "internal/handler/initialization_vision_patch_test.go",
+    ".github/workflows/upstream-v091-kb-partial-config.yml"
+  ],
+  "baseline": {
+    "source": "68db00df4361ba1bec1bd1273e5b055ba10a0e0c",
+    "result": "FAIL",
+    "actual_named_behavior_failures": [
+      "TestUpdateKBConfigPartial/empty_sections",
+      "TestUpdateKBConfigPartial/enable_preserves_count",
+      "TestUpdateKBConfigPartial/explicit_clear",
+      "TestUpdateKBConfigPartial/models_only",
+      "TestUpdateKBConfigPartial/nested_partial"
+    ],
+    "positive_controls_passed": 3,
+    "fixture_compile_failure_counted": false
+  },
+  "candidate": {
+    "result": "PASS",
+    "race": true,
+    "repetitions": 3,
+    "root_groups": 13,
+    "root_passes": 39,
+    "skips": 0,
+    "roots": {
+      "TestProcessInitializationModelsKeepsEditorOwnedParameters": 3,
+      "TestProcessInitializationModelsStillAppliesSubmittedFields": 3,
+      "TestProcessInitializationModelsAppliesEmbeddingDimension": 3,
+      "TestInitializeByKB_ResponseDoesNotEchoStoredAPIKey": 3,
+      "TestProcessInitializationModelsStampsKBTenantOnCreatedModels": 3,
+      "TestProcessInitializationModelsKeepsExistingModelTenant": 3,
+      "TestInitializationRejectsKBOfAnotherWorkspace": 3,
+      "TestInitializationAllowsOwnKB": 3,
+      "TestInitializationExistingModelUpdateRequiresModelAuthority": 3,
+      "TestUpdateKBConfigFromAnotherWorkspace": 3,
+      "TestUpdateKBConfigPartial": 3,
+      "TestUpdateKBConfigVisionRejectsInvalidExplicitModel": 3,
+      "TestUpdateKBConfigVisionPreservesOmittedAndClearsExplicitCredentials": 3
+    }
+  },
+  "artifact": {
+    "id": 15709633250,
+    "name": "kb-partial-config-evidence-242894291cad8791537d4e0ae71605c848b03c97",
+    "github_digest": "sha256:b2c7aa05f78ccaffa5420fa3bc124bdafba54dc24abfd0b3f9619824e4a1a64f",
+    "downloaded_file_sha256": {
+      "baseline.jsonl": "a7abba9974bc360bcb85a7e7239f139ae475732afc42a4c3f23517c1200cedba",
+      "baseline.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "candidate.jsonl": "897c6cb148cf4b983924ca20eb00ba58ffb8a043d2fb1e2aed547986e7fcdac3",
+      "candidate.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "source.txt": "38687d8b139f9077b8b75ed2acce8f51481637f26f06612b60ba11bf469e7edf"
+    }
+  },
+  "original_lint_failure": {
+    "run": 47088140682,
+    "result": "FAIL",
+    "reason": "one 121-character line; wrapping-only fix"
+  },
+  "boundary": "Actual HTTP handler and existing model/repository fixtures; not a live business PostgreSQL configuration write",
+  "model_calls": 0,
+  "server_operations_in_test": 0,
+  "business_acceptance": "NOT_RUN",
+  "test_deployment": "NOT_RUN",
+  "production": "NOT_RUN"
+}

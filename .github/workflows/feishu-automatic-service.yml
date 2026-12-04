@@ -96,7 +96,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           set -o pipefail
-          go test -json -race -p 1 ./internal/application/repository ./internal/datasource -run '^TestAutomaticService|^TestSchedulerAutomaticService' -count=1 -timeout=5m | tee evidence/automatic-claim.jsonl
+          go test -json -race -p 1 ./internal/application/repository ./internal/datasource -run '^TestAutomaticService|^TestAutomaticAdmissionWait|^TestSchedulerAutomaticService' -count=1 -timeout=5m | tee evidence/automatic-claim.jsonl
       - name: Vet state and authority packages
         if: ${{ !cancelled() }}
         run: |
@@ -111,7 +111,12 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           set -o pipefail
-          go test -json -p 1 ./internal/container ./internal/application/service ./internal/handler -run '^(TestOfficeHTTP|TestSteadyManualSyncErrors|TestProtectedSourceRecoveryInstructions|TestSourceDocumentReparseAutomaticDeliveryPostgres)' -count=1 -timeout=10m | tee evidence/app-wiring.jsonl
+          go test -json -p 1 ./internal/container ./internal/application/service ./internal/handler -run '^(TestAutomaticAdmissionWait|TestFeishuDocumentFetchFailureClassification|TestOfficeHTTP|TestSteadyManualSyncErrors|TestProtectedSourceRecoveryInstructions|TestSourceDocumentReparseAutomaticDeliveryPostgres)' -count=1 -timeout=10m | tee evidence/app-wiring.jsonl
+      - name: Live Wiki binding and source freshness regression
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          go test -json -race -p 1 ./internal/datasource/connector/feishu/core ./internal/datasource/connector/feishu/wiki ./internal/application/repository ./internal/application/service -run 'SnapshotNode|StreamingSnapshot|WikiCurrentNode|^TestDocumentFailureContinues|^TestFeishuDocumentFailureClassification$|^TestFeishuLatestSnapshotPostgres$' -count=1 -timeout=5m | tee evidence/live-wiki-binding.jsonl
       - uses: actions/upload-artifact@v4
         if: always()
         with:

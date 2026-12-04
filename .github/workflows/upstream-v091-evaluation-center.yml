@@ -1,0 +1,287 @@
+name: Upstream v091 evaluation center
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - internal/evaluation/runs/**
+      - internal/application/service/evaluation*.go
+      - internal/application/service/chat_pipeline/required_search*.go
+      - internal/application/service/chat_pipeline/search*.go
+      - internal/application/service/knowledge_create.go
+      - internal/handler/evaluation*.go
+      - internal/router/routes_infra.go
+      - migrations/**/003057_evaluation_runs.*.sql
+      - frontend/src/api/evaluation.ts
+      - frontend/src/views/evaluation/**
+      - frontend/src/utils/evaluationComparison*
+      - frontend/src/utils/evaluationReport*
+      - internal/types/interfaces/evaluation_center.go
+      - .github/workflows/upstream-v091-evaluation-center.yml
+  push:
+    branches: ['feat/upstream-v091-evaluation-center']
+permissions:
+  contents: read
+concurrency:
+  group: evaluation-center-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  evaluation-center-postgres-race:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: paradedb/paradedb:v0.22.2-pg17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: synthetic-center-only
+          POSTGRES_DB: weknora_evaluation_runs_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d weknora_evaluation_runs_test"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      GOMAXPROCS: '4'
+      EVALUATION_RUNS_POSTGRES_DSN: postgres://postgres:synthetic-center-only@127.0.0.1:5432/weknora_evaluation_runs_test?sslmode=disable
+      REQUIRE_EVALUATION_RUNS_POSTGRES: '1'
+      SYNC_EXECUTION_POSTGRES_DSN: postgres://postgres:synthetic-center-only@127.0.0.1:5432/weknora_evaluation_runs_test?sslmode=disable
+      REQUIRE_SYNC_EXECUTION_POSTGRES: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Install native test prerequisites
+        run: sudo apt-get update && sudo apt-get install -y build-essential libsqlite3-dev
+      - name: Reproduce committed cancellation overwritten by last successful response
+        run: |
+          set -euo pipefail
+          mkdir -p evaluation-cancel-settlement-evidence
+          baseline="$RUNNER_TEMP/evaluation-cancel-settlement-baseline"
+          git worktree add --detach "$baseline" 1c478caee431b34319bba7444718a045dc8eda4d
+          cp internal/evaluation/runs/cancel_settlement_test.go "$baseline/internal/evaluation/runs/"
+          set +e
+          (cd "$baseline" && go test -json -race -p 2 -count=1 -timeout=3m ./internal/evaluation/runs \
+            -run '^TestEvaluationRunsCancelWinsBeforeSettlement$') \
+            > evaluation-cancel-settlement-evidence/baseline.jsonl 2> evaluation-cancel-settlement-evidence/baseline.stderr
+          result=$?
+          set -e
+          test "$result" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(x) for x in Path('evaluation-cancel-settlement-evidence/baseline.jsonl').read_text().splitlines()]
+          assert not any(e.get('Action') in {'build-fail','skip'} for e in events)
+          failed={e.get('Test') for e in events if e.get('Action')=='fail'}
+          root='TestEvaluationRunsCancelWinsBeforeSettlement'
+          for dialect in ['sqlite','postgres']:
+              for timing in ['before_response','after_response']:
+                  assert root+'/'+dialect+'/'+timing in failed
+          output=''.join(e.get('Output','') for e in events)
+          assert output.count('successful last response must not overwrite committed cancellation')==4
+          PY
+          git rev-parse HEAD > evaluation-cancel-settlement-evidence/source.txt
+      - name: Reproduce retained embedding selection failure without changing baseline source
+        run: |
+          set -euo pipefail
+          mkdir -p evaluation-embedding-pin-evidence
+          baseline="$RUNNER_TEMP/evaluation-embedding-pin-baseline"
+          git worktree add --detach "$baseline" 79daa1dbf439205008b51e5af159c70cd30dfd69
+          cp internal/application/service/evaluation_embedding_pin_test.go "$baseline/internal/application/service/"
+          set +e
+          (cd "$baseline" && go test -json -race -p 2 -count=1 -timeout=5m ./internal/application/service \
+            -run '^TestEvaluationCenter(RetainedEmbeddingPin|FreshRunsIgnoreCallerEmbeddingPin)') \
+            > evaluation-embedding-pin-evidence/baseline.jsonl 2> evaluation-embedding-pin-evidence/baseline.stderr
+          result=$?
+          set -e
+          test "$result" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(x) for x in Path('evaluation-embedding-pin-evidence/baseline.jsonl').read_text().splitlines()]
+          assert not any(e.get('Action') in {'build-fail','skip'} for e in events)
+          failed={e.get('Test') for e in events if e.get('Action')=='fail'}
+          root='TestEvaluationCenterRetainedEmbeddingPinSurvivesCatalogReorder'
+          assert {root,root+'/sqlite',root+'/postgres'}<=failed
+          for name in ['TestEvaluationCenterFreshRunsIgnoreCallerEmbeddingPin',
+                       'TestEvaluationCenterRetainedEmbeddingPinKeepsExistingGuards']:
+              assert any(e.get('Action')=='pass' and e.get('Test')==name for e in events),name
+          output=''.join(e.get('Output','') for e in events)
+          assert 'catalog reorder must not replace the retained embedding selection' in output
+          PY
+      - name: Reproduce changed model identity and retained-resume failures
+        run: |
+          set -euo pipefail
+          mkdir -p evaluation-identity-evidence
+          baseline="$RUNNER_TEMP/evaluation-model-identity-baseline"
+          git worktree add --detach "$baseline" 04e75eb497dac29cbe358147bccc3555c5b5ee49
+          cp internal/application/service/evaluation_model_identity_test.go "$baseline/internal/application/service/"
+          set +e
+          (cd "$baseline" && go test -json -race -p 2 -count=1 -timeout=5m ./internal/application/service \
+            -run '^TestEvaluationCenterModelIdentity') \
+            > evaluation-identity-evidence/baseline.jsonl 2> evaluation-identity-evidence/baseline.stderr
+          result=$?
+          set -e
+          test "$result" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(x) for x in Path('evaluation-identity-evidence/baseline.jsonl').read_text().splitlines()]
+          assert not any(e.get('Action') in {'build-fail','skip'} for e in events)
+          failed={e.get('Test') for e in events if e.get('Action')=='fail'}
+          for role in ['embedding','chat','rerank']:
+              for field in ['name','source']:
+                  assert 'TestEvaluationCenterModelIdentityTracksRuntimeSelection/'+role+'/'+field in failed
+          for dialect in ['sqlite','postgres']:
+              for field in ['name','source']:
+                  assert 'TestEvaluationCenterModelIdentityFencesRetainedResume/'+dialect+'/'+field in failed
+          assert any(e.get('Action')=='pass' and e.get('Test')=='TestEvaluationCenterModelIdentityTracksRuntimeSelection/display_metadata_remains_comparable' for e in events)
+          output=''.join(e.get('Output','') for e in events)
+          assert 'runtime model name and source must invalidate evaluation identity' in output
+          assert 'changed runtime selection must not resume retained evaluation' in output
+          PY
+      - name: Actual migrations, independent connections, restart fences and retained late receipts
+        run: |
+          set -euo pipefail
+          mkdir -p evaluation-history-evidence
+          go test -json -race -p 2 -count=3 -timeout=5m ./internal/evaluation/runs \
+            > evaluation-history-evidence/runs.jsonl 2> evaluation-history-evidence/runs.stderr
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(x) for x in Path('evaluation-history-evidence/runs.jsonl').read_text().splitlines()]
+          assert not any(e.get('Action') in {'fail','build-fail'} for e in events)
+          for name in ['TestEvaluationHistoryKeysetPagination/sqlite','TestEvaluationHistoryKeysetPagination/postgres']:
+              assert sum(e.get('Action')=='pass' and e.get('Test')==name for e in events)==3,name
+          assert not any(e.get('Action')=='skip' for e in events)
+          for dialect in ['sqlite','postgres']:
+              for timing in ['before_response','after_response']:
+                  name='TestEvaluationRunsCancelWinsBeforeSettlement/'+dialect+'/'+timing
+                  assert sum(e.get('Action')=='pass' and e.get('Test')==name for e in events)==3,name
+          PY
+          git rev-parse HEAD > evaluation-history-evidence/source.txt
+      - name: Required search and unchanged interactive keyword fallback
+        run: go test -race -p 2 -count=3 -timeout=5m ./internal/application/service/chat_pipeline -run 'TestRequiredSearch|TestSearchEmbeddingFailure'
+      - name: Reproduce hidden Hybrid degradation on the previous rerank candidate
+        env:
+          SEARCH_BASELINE_SHA: 3f400f81b0e081b14979f40c151e59c42ad02c55
+        run: |
+          set -euo pipefail
+          mkdir -p evaluation-rerank-evidence
+          baseline="$RUNNER_TEMP/evaluation-search-baseline"
+          git worktree add --detach "$baseline" "$SEARCH_BASELINE_SHA"
+          cp internal/application/service/evaluation_search_outcome_test.go "$baseline/internal/application/service/"
+          set +e
+          (cd "$baseline" && go test -json -p 2 -count=1 -timeout=5m ./internal/application/service \
+            -run '^TestEvaluationCenterRequiredSearch') \
+            > evaluation-rerank-evidence/search-baseline.jsonl 2> evaluation-rerank-evidence/search-baseline.stderr
+          result=$?
+          set -e
+          test "$result" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(l) for l in Path('evaluation-rerank-evidence/search-baseline.jsonl').read_text().splitlines()]
+          failed={e.get('Test') for e in events if e.get('Action')=='fail'}
+          root='TestEvaluationCenterRequiredSearchRejectsNativeKeywordDegradation'
+          assert {root,root+'/sqlite',root+'/postgres'}<=failed, 'require actual native/DB behavior failures'
+          history='TestEvaluationCenterRequiredSearchRetainsUnverifiedHistoryWithoutReplay'
+          assert {history,history+'/sqlite',history+'/postgres'}<=failed
+          output=''.join(e.get('Output','') for e in events)
+          assert 'hybrid evaluation must reject native keyword degradation' in output
+          assert 'unverified search history must not be silently scored or replayed' in output
+          PY
+      - name: Reproduce actual rerank fallback and lost-evidence failures on the accepted baseline
+        env:
+          BASELINE_SHA: 413ec44e77ee925ac45839dc336902e37ec60f8c
+        run: |
+          set -euo pipefail
+          mkdir -p evaluation-rerank-evidence
+          baseline="$RUNNER_TEMP/evaluation-rerank-baseline"
+          git worktree add --detach "$baseline" "$BASELINE_SHA"
+          cp internal/application/service/evaluation_rerank_outcome_test.go "$baseline/internal/application/service/"
+          set +e
+          (cd "$baseline" && go test -json -p 2 -count=1 -timeout=5m ./internal/application/service \
+            -run '^TestEvaluationCenter(Rerank|NativeRerank)') \
+            > evaluation-rerank-evidence/baseline.jsonl 2> evaluation-rerank-evidence/baseline.stderr
+          result=$?
+          set -e
+          test "$result" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(l) for l in Path('evaluation-rerank-evidence/baseline.jsonl').read_text().splitlines()]
+          failed={e.get('Test') for e in events if e.get('Action')=='fail'}
+          expected={
+            'TestEvaluationCenterRerankFallbackCannotBeRecordedAsSuccess',
+            'TestEvaluationCenterRerankDiagnosticsSurviveRuntimeRecreation',
+            'TestEvaluationCenterRerankLegacyReceiptIsRetainedWithoutReplay',
+            'TestEvaluationCenterNativeRerankFallbackRemainsInteractiveOnly',
+            'TestEvaluationCenterRerankEmptyFinalRankingDoesNotScoreInitialRecall',
+            'TestEvaluationCenterRerankRetrievalOnlyDoesNotInheritModelFallback',
+            'TestEvaluationCenterRerankEmptyRecallRemainsObservableAndReusable',
+          }
+          assert expected<=failed, f'expected actual behavior failures, not compilation/fixture failure: {expected-failed}'
+          output=''.join(e.get('Output','') for e in events)
+          reasons=[
+            'explicit rerank evaluation must reject retrieval-order fallback',
+            'retained receipts must preserve the actual ranking outcome',
+            'a retained result without diagnostics cannot prove the configured rerank ran',
+            'native fallback cannot be scored as rerank execution',
+            'final ranking metrics must not reuse initial recall',
+            'retrieval-only run must not inherit model fallback',
+            'empty recall must be explicitly observed, not inferred as a model run',
+          ]
+          assert all(reason in output for reason in reasons), 'require actual contract assertions, not fixture failures'
+          PY
+      - name: Native evaluator modes, replay protection and API capability boundaries
+        run: |
+          set -euo pipefail
+          go test -json -race -p 2 -count=3 -timeout=8m \
+            ./internal/application/service ./internal/handler ./internal/router \
+            -run '^(TestEvaluationCenter|TestEvaluationRerank|TestEvaluationRunHTTP|TestEvaluationHistoryHTTP|TestTenantInfrastructureRoutesDeclareSpecificCapabilities)' \
+            > evaluation-rerank-evidence/candidate.jsonl 2> evaluation-rerank-evidence/candidate.stderr
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(x) for x in Path('evaluation-rerank-evidence/candidate.jsonl').read_text().splitlines()]
+          assert not any(e.get('Action') in {'fail','build-fail'} for e in events)
+          for name in ['TestEvaluationHistoryHTTP','TestEvaluationHistoryHTTPLegacyCompatibility',
+                       'TestEvaluationCenterRetainedEmbeddingPinSurvivesCatalogReorder',
+                       'TestEvaluationCenterFreshRunsIgnoreCallerEmbeddingPin',
+                       'TestEvaluationCenterRetainedEmbeddingPinKeepsExistingGuards',
+                       'TestEvaluationCenterModelIdentityTracksRuntimeSelection',
+                       'TestEvaluationCenterModelIdentityFencesRetainedResume/sqlite/name',
+                       'TestEvaluationCenterModelIdentityFencesRetainedResume/sqlite/source',
+                       'TestEvaluationCenterModelIdentityFencesRetainedResume/postgres/name',
+                       'TestEvaluationCenterModelIdentityFencesRetainedResume/postgres/source']:
+              assert sum(e.get('Action')=='pass' and e.get('Test')==name for e in events)==3,name
+          PY
+          git rev-parse HEAD > evaluation-rerank-evidence/source.txt
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: evaluation-embedding-pin-evidence-${{ github.sha }}
+          path: evaluation-embedding-pin-evidence/
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: evaluation-identity-evidence-${{ github.sha }}
+          path: evaluation-identity-evidence/
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: evaluation-rerank-evidence-${{ github.sha }}
+          path: evaluation-rerank-evidence/
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: evaluation-history-evidence-${{ github.sha }}
+          path: evaluation-history-evidence/
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: evaluation-cancel-settlement-evidence-${{ github.sha }}
+          path: evaluation-cancel-settlement-evidence/

@@ -8,7 +8,7 @@ import { autoSetup, getCurrentUser, userInfoFromApi } from '@/api/auth'
 import type { DeploymentCapabilityKey } from '@/config/deploymentCapabilities'
 import { MessagePlugin } from 'tdesign-vue-next'
 import i18n from '@/i18n'
-import { normalizeSettingsSection, standaloneSettingsRoute } from '@/config/settingsRoute'
+import { normalizeSettingsSection, standaloneSettingsRoute, tenantlessSystemSettingsTarget, TENANTLESS_SYSTEM_SETTINGS_ROUTE } from '@/config/settingsRoute'
 import { isToolboxSection, toolboxLocation } from '@/config/toolbox'
 import {
   LITE_LAST_PATH_KEY,
@@ -94,6 +94,12 @@ const router = createRouter({
       name: "portalAdmin",
       component: () => import("../views/portal/SystemPortalSettings.vue"),
       meta: { requiresAuth: true, requiresInit: true, requiresTenant: false, requiresSystemAdmin: true }
+    },
+    {
+      path: TENANTLESS_SYSTEM_SETTINGS_ROUTE,
+      name: 'tenantlessSystemSettings',
+      component: () => import('../views/system/SystemSettingsPage.vue'),
+      meta: { requiresAuth: true, requiresInit: true, requiresTenant: false, requiresSystemAdmin: true },
     },
     {
       path: "/join",
@@ -213,6 +219,12 @@ const router = createRouter({
           name: "chat",
           component: () => import("../views/chat/index.vue"),
           meta: { requiresInit: true, requiresAuth: true }
+        },
+        {
+          path: "evaluations",
+          name: "evaluationCenter",
+          component: () => import("../views/evaluation/EvaluationCenter.vue"),
+          meta: { requiresInit: true, requiresAuth: true, requiresWorkspaceAdmin: true },
         },
         {
           path: "organizations",
@@ -387,9 +399,10 @@ router.beforeEach(async (to, from, next) => {
       const restored = await hydrateSessionFromToken(authStore)
       if (restored) {
         next(
-          !authStore.hasValidTenant && to.meta.requiresTenant !== false
-            ? '/onboarding/workspace'
-            : to.fullPath,
+          tenantlessSystemSettingsTarget(to.path, to.query.section, authStore.isSystemAdmin, authStore.hasValidTenant)
+            || (!authStore.hasValidTenant && to.meta.requiresTenant !== false
+              ? '/onboarding/workspace'
+              : to.fullPath),
         )
         return
       }
@@ -413,6 +426,14 @@ router.beforeEach(async (to, from, next) => {
       next('/login')
       return
     }
+  }
+
+  const tenantlessAdminTarget = tenantlessSystemSettingsTarget(
+    to.path, to.query.section, authStore.isSystemAdmin, authStore.hasValidTenant,
+  )
+  if (tenantlessAdminTarget) {
+    next(tenantlessAdminTarget)
+    return
   }
 
   if (to.meta.requiresTenant !== false && !authStore.hasValidTenant) {
@@ -442,6 +463,11 @@ router.beforeEach(async (to, from, next) => {
     }
   }
 
+  if (to.meta.requiresWorkspaceAdmin === true && !authStore.isSystemAdmin
+      && !['admin', 'owner'].includes(authStore.currentTenantRole)) {
+    next('/platform/knowledge-bases')
+    return
+  }
   next()
 })
 

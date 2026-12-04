@@ -4,7 +4,10 @@
 package chunker
 
 import (
+	"cmp"
+	"math"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -57,8 +60,9 @@ type ImageRef struct {
 }
 
 // SplitterConfig configures the text splitter. Strategy and TokenLimit are
-// honored by the strategy entry point in strategy.go; the legacy SplitText
-// path uses only ChunkSize/Overlap/Separators.
+// honored by the strategy entry point in strategy.go. An explicit TokenLimit
+// is also applied by SplitText; impossible fidelity constraints are retained
+// and must be checked with CheckEmbeddingBudget before indexing.
 type SplitterConfig struct {
 	ChunkSize    int
 	ChunkOverlap int
@@ -69,6 +73,9 @@ type SplitterConfig struct {
 	Strategy string
 	// TokenLimit caps chunk size in approximate tokens. 0 = use ChunkSize chars.
 	TokenLimit int
+	// EmbeddingPrefix is the exact external text prepended at indexing time.
+	// It consumes the budget but is not stored in Content or source offsets.
+	EmbeddingPrefix string
 	// Languages hints multilingual heuristic patterns. Empty = auto-detect.
 	Languages []string
 }
@@ -93,12 +100,12 @@ type SplitterConfig struct {
 // (Go DefaultConfig: 64, knowledge.go buildSplitterConfig: 50, Python
 // docreader: 100). All consolidated to 80 here.
 //
-// Existing knowledge bases that stored ChunkOverlap=0 in the DB pick
-// this 80 up on next re-index; their previously-indexed embeddings will
-// not match new ones bit-for-bit. Recall stays similar but search
-// ranking can shift slightly. To freeze the old behavior on a per-KB
-// basis, explicitly set ChunkingConfig.ChunkOverlap to 64 before
-// re-indexing.
+// An empty SplitterConfig / ChunkingConfig (both size and overlap unset)
+// still receives DefaultChunkOverlap on normalize. An explicit
+// ChunkOverlap of 0 with a configured ChunkSize is preserved — wiki-only
+// KBs and atomic FAQ-style content rely on true zero overlap. KBs that
+// previously depended on stored 0 being rewritten to 80 should set
+// ChunkOverlap to 80 (or another positive value) before re-indexing.
 const (
 	DefaultChunkSize    = 512
 	DefaultChunkOverlap = 80
@@ -183,17 +190,14 @@ func protectedSpans(text string) []span {
 		return nil
 	}
 
-	// Sort by start, then by length descending
-	for i := 1; i < len(all); i++ {
-		for j := i; j > 0; j-- {
-			if all[j].start < all[j-1].start ||
-				(all[j].start == all[j-1].start && (all[j].end-all[j].start) > (all[j-1].end-all[j-1].start)) {
-				all[j], all[j-1] = all[j-1], all[j]
-			} else {
-				break
-			}
+	// Pattern matches arrive in groups. Sort by position and descending span
+	// length without quadratic work on documents mixing many protected blocks.
+	slices.SortFunc(all, func(a, b match) int {
+		if a.start != b.start {
+			return cmp.Compare(a.start, b.start)
 		}
-	}
+		return cmp.Compare(b.end, a.end)
+	})
 
 	// Remove overlaps
 	var result []span
@@ -298,10 +302,10 @@ func SplitText(text string, cfg SplitterConfig) []Chunk {
 	// Step 2: Split non-protected regions by separators, keep protected as atomic units.
 	// chunkSize is forwarded so splitBySeparators can recursively apply lower-priority
 	// separators to oversize pieces (Python-parity recursive split).
-	units := buildUnitsWithProtection(text, protected, separators, chunkSize)
+	units := buildUnitsWithProtection(text, protected, separators, chunkSize, cfg.TokenLimit > 0)
 
 	// Step 3: Merge units into chunks with overlap
-	return mergeUnits(units, chunkSize, chunkOverlap)
+	return enforceEmbeddingBudget(text, mergeUnits(units, chunkSize, chunkOverlap, cfg.TokenLimit > 0), cfg)
 }
 
 // buildUnitsWithProtection splits text into units, preserving protected spans as atomic.
@@ -311,9 +315,18 @@ func SplitText(text string, cfg SplitterConfig) []Chunk {
 // creating chunks that are too large for downstream processing (e.g., embedding APIs).
 // chunkSize is forwarded to splitBySeparators so recursive splitting can keep pieces
 // under the budget when one separator alone leaves a piece oversize.
-func buildUnitsWithProtection(text string, protected []span, separators []string, chunkSize int) []splitUnit {
-	const maxProtectedSize = 7500 // Maximum size for a protected unit (留余量给标题等)
+func buildUnitsWithProtection(
+	text string,
+	protected []span,
+	separators []string,
+	chunkSize int,
+	preserve ...bool,
+) []splitUnit {
+	maxProtectedSize := 7500 // Maximum size for a protected unit (留余量给标题等)
 
+	if len(preserve) > 0 && preserve[0] {
+		maxProtectedSize = math.MaxInt
+	}
 	var units []splitUnit
 	bytePos := 0
 	runePos := 0
@@ -400,12 +413,15 @@ func buildUnitsWithProtection(text string, protected []span, separators []string
 // Enforces an absolute maximum chunk size to prevent exceeding downstream limits (e.g., embedding APIs).
 // Active contextual headers (e.g., Markdown table headers) are prepended to new
 // chunks so that every chunk carries its own header context.
-func mergeUnits(units []splitUnit, chunkSize, chunkOverlap int) []Chunk {
+func mergeUnits(units []splitUnit, chunkSize, chunkOverlap int, preserve ...bool) []Chunk {
 	if len(units) == 0 {
 		return nil
 	}
 
-	const absoluteMaxSize = 7500
+	absoluteMaxSize := 7500
+	if len(preserve) > 0 && preserve[0] {
+		absoluteMaxSize = math.MaxInt
+	}
 
 	ht := newHeaderTracker()
 
@@ -874,7 +890,7 @@ func SplitTextParentChild(text string, parentCfg, childCfg SplitterConfig) Paren
 	var children []ChildChunk
 	childSeq := 0
 	for _, parent := range parents {
-		subs := SplitText(parent.Content, childCfg)
+		subs := mapChildrenToSource(parent, SplitText(parent.Content, childCfg))
 
 		parentIndex := -1
 		if len(subs) > 1 || (len(subs) == 1 && subs[0].Content != parent.Content) {
@@ -883,13 +899,7 @@ func SplitTextParentChild(text string, parentCfg, childCfg SplitterConfig) Paren
 		}
 
 		for _, sub := range subs {
-			// Adjust offsets: sub positions are relative to parent content,
-			// shift to document-level offsets.
-			// Use additive shift (not Content-length based) so that chunks with
-			// prepended context headers keep correct positional tracking.
 			sub.Seq = childSeq
-			sub.Start += parent.Start
-			sub.End += parent.Start
 			children = append(children, ChildChunk{
 				Chunk:       sub,
 				ParentIndex: parentIndex,
@@ -898,6 +908,23 @@ func SplitTextParentChild(text string, parentCfg, childCfg SplitterConfig) Paren
 		}
 	}
 	return ParentChildResult{Parents: newParents, Children: children}
+}
+
+// mapChildrenToSource translates parent-content offsets into source rune spans.
+// Synthetic table headers remain retrieval context but occupy no source span;
+// children containing only that virtual prefix cannot become cited evidence.
+func mapChildrenToSource(parent Chunk, children []Chunk) []Chunk {
+	offset := parent.End - runeLen(parent.Content)
+	out := children[:0]
+	for _, child := range children {
+		child.Start = max(parent.Start, offset+child.Start)
+		child.End += offset
+		if child.End <= child.Start {
+			continue
+		}
+		out = append(out, child)
+	}
+	return out
 }
 
 // ExtractImageRefs extracts markdown image references from text.

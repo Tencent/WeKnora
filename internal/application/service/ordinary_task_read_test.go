@@ -3,8 +3,10 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 
+	"github.com/Tencent/WeKnora/internal/application/access"
 	"github.com/Tencent/WeKnora/internal/application/repository"
 	fixture "github.com/Tencent/WeKnora/internal/testutil/documentaccess"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -13,6 +15,45 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 )
+
+func TestOrdinaryUploadParserFailureRetriesKeepTheBoundEpoch(t *testing.T) {
+	db, middleware, task := ordinaryTaskReadFixture(t)
+	tracker := NewSpanTracker(repository.NewKnowledgeSpanRepository(db), nil)
+	_, attempt, err := tracker.OpenAttempt(context.Background(), "upload", "")
+	require.NoError(t, err)
+	require.Equal(t, 1, attempt)
+	repo := repository.NewKnowledgeRepository(db)
+	svc := &knowledgeService{repo: repo, spanTracker: tracker}
+	for retry := 0; retry <= 3; retry++ {
+		base := types.WithTaskRetryMetadata(types.WithLegacyReadScope(context.Background()), retry, 3)
+		err := middleware.WrapPrivateTaskHandler(func(ctx context.Context, delivery *asynq.Task) error {
+			var payload types.DocumentProcessPayload
+			require.NoError(t, json.Unmarshal(delivery.Payload(), &payload))
+			require.Equal(t, attempt, payload.Attempt)
+			ctx, err = access.WithKBTaskWrite(ctx, &types.KnowledgeBase{ID: "public-kb", TenantID: 99}, 99)
+			require.NoError(t, err)
+			ctx = withAttempt(ctx, payload.Attempt)
+			row, err := repo.GetKnowledgeByID(ctx, 99, "upload")
+			require.NoError(t, err)
+			svc.beginStage(ctx, row.ID, types.StageDocReader, nil)
+			cause := errors.New("PDF parser: malformed document")
+			svc.failStage(ctx, row.ID, types.StageDocReader, "DOCREADER_PARSE_FAILED", cause.Error(), cause)
+			_, failure := svc.recordKnowledgeParseFailure(ctx, row, cause, retry == 3)
+			return failure
+		})(base, task)
+		require.ErrorContains(t, err, "malformed document")
+		require.Equal(t, attempt, tracker.LatestAttempt(context.Background(), "upload"))
+		var stored struct{ ParseStatus, ErrorMessage string }
+		err = db.Raw("SELECT parse_status,error_message FROM knowledges WHERE id='upload'").Scan(&stored).Error
+		require.NoError(t, err)
+		require.NotEmpty(t, stored.ErrorMessage)
+		if retry < 3 {
+			require.Equal(t, types.ParseStatusProcessing, stored.ParseStatus)
+		} else {
+			require.Equal(t, types.ParseStatusFailed, stored.ParseStatus)
+		}
+	}
+}
 
 func TestOrdinaryTaskFinalizingHandoffDoesNotReadProtectedParentBody(t *testing.T) {
 	db, service, original := ordinaryTaskReadFixture(t)

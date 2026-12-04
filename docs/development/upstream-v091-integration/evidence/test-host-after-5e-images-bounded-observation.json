@@ -1,0 +1,15 @@
+{
+  "observation_scope": "UNPRIVILEGED_READONLY_NO_DOCKER_NO_SQL_NO_SERVICE_CHANGES",
+  "observed_utc": "2026-12-03T18:34:31.574153+00:00",
+  "raw_private_observation_sha256": "d73911a45661e88eb668518f1ab0c985bb9f337a6f8b4a4c5d68c964460878c7",
+  "mysql_primary_service": "active/running",
+  "mysql_3306_listener_observed": true,
+  "recovery_related_copy_process_visible": true,
+  "short_sample_seconds": 0.8,
+  "short_sample_iowait_percent": 0.0,
+  "five_minute_io_pressure_some_percent": 20.03,
+  "recovery_completion": "NOT_PROVEN_BY_SHORT_RESOURCE_SAMPLE",
+  "deployment_admission": "NOT_GRANTED",
+  "test_deployment": "NOT_RUN",
+  "docker_sql_build_service_backup_volume_or_recovery_changes": false
+}

@@ -209,7 +209,8 @@ export const useEditorResourcesStore = defineStore('editorResources', () => {
   const parserEnginesResource = createCachedResource(
     async () => {
       const resp = await getParserEngines()
-      return resp?.data && Array.isArray(resp.data) ? resp.data : []
+      if (!Array.isArray(resp?.data)) throw new Error('Invalid parser engine response')
+      return resp.data
     },
     (rows) => {
       parserEngines.value = rows

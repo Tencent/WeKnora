@@ -108,6 +108,7 @@ func (t *wikiReplaceTextTool) Execute(ctx context.Context, args json.RawMessage)
 		return &types.ToolResult{Success: false, Error: "old_text not found in the current page content. Ensure you copy it exactly as it appears."}, nil
 	}
 
+	previousBody := existingPage.Content
 	existingPage.Content = strings.ReplaceAll(existingPage.Content, params.OldText, params.NewText)
 
 	if params.SourceRefs != nil {
@@ -120,7 +121,11 @@ func (t *wikiReplaceTextTool) Execute(ctx context.Context, args json.RawMessage)
 		existingPage.SourceRefs = wikiSourceRefs(sourceDocs)
 	}
 
-	_, err = t.wikiPageService.UpdatePage(ctx, existingPage)
+	writeCtx := types.WithWikiExactTableEdit(
+		types.WithWikiShrinkAllowed(ctx), existingPage.KnowledgeBaseID, existingPage.Slug,
+		existingPage.Version, previousBody, existingPage.Content,
+	)
+	_, err = t.wikiPageService.UpdatePage(writeCtx, existingPage)
 	if err != nil {
 		return &types.ToolResult{Success: false, Error: "Failed to update page: " + err.Error()}, nil
 	}

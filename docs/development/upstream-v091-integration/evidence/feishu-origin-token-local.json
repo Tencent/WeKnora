@@ -1,0 +1,70 @@
+{
+  "baseline": {
+    "source": "35035f1c29b37e43480e5f59a144d5213f584c1f",
+    "result": "FAIL",
+    "actual_failed_cases": [
+      "TestWikiResourcePageShortcutIsExplicitBoundedAndIdentityBound",
+      "TestWikiResourcePageShortcutIsExplicitBoundedAndIdentityBound/children",
+      "TestWikiResourcePageShortcutIsExplicitBoundedAndIdentityBound/cycle",
+      "TestWikiResourcePageShortcutIsExplicitBoundedAndIdentityBound/denied"
+    ],
+    "changed_fixture": "Two response fields use canonical origin_node_token; all assertions/identity checks unchanged",
+    "fixture_compile_failure_counted": false
+  },
+  "candidate": {
+    "result": "PASS",
+    "race": true,
+    "repetitions": 3,
+    "top_level_groups": 6,
+    "top_level_passes": 18
+  },
+  "logs": {
+    "feishu-origin-token-baseline.jsonl": {
+      "sha256": "803d90d4ac60b6eca36d35c905169cda91111d18734e605364ce51ae9e3c2278",
+      "bytes": 26450
+    },
+    "feishu-origin-token-candidate.jsonl": {
+      "sha256": "baf716398d9267462d21fbc317e5680ac4d7c65b54dc2c89439c3dadebbb5c54",
+      "bytes": 129454
+    },
+    "feishu-origin-token-full-candidate.jsonl": {
+      "sha256": "81b17403e88285371af0361d45219e8565aa4346117bd263444e2df2254fe509",
+      "bytes": 6133642
+    },
+    "feishu-origin-token-null-compatible.jsonl": {
+      "sha256": "7489d71cc27ad08b38b70776b424ab58cc6686b80b1efafd9ee26985f9ada53e",
+      "bytes": 129444
+    }
+  },
+  "full_connector_regression": {
+    "result": "PASS",
+    "race": true,
+    "repetitions": 3,
+    "source": "0bcf2868be1725b1dcc87b54ea449d182fca7e84",
+    "packages": {
+      "github.com/Tencent/WeKnora/internal/datasource/connector/feishu/core": {
+        "elapsed_seconds": 26.943
+      },
+      "github.com/Tencent/WeKnora/internal/datasource/connector/feishu/wiki": {
+        "elapsed_seconds": 286.93
+      },
+      "github.com/Tencent/WeKnora/internal/datasource/connector/feishu/drive": {
+        "elapsed_seconds": 183.999
+      }
+    },
+    "scope": "Pre-null-compatibility source; final-head full connector CI is still required"
+  },
+  "cloud_ci": "NOT_RUN",
+  "live_feishu_oauth": "NOT_RUN",
+  "test_deployment": "NOT_RUN",
+  "production": "NOT_RUN",
+  "model_or_provider_business_requests": "NONE_LOOPBACK_FIXTURES_ONLY",
+  "null_compatibility_followup": {
+    "result": "PASS",
+    "race": true,
+    "repetitions": 3,
+    "top_level_groups": 6,
+    "top_level_passes": 18,
+    "source": "Candidate adds standard JSON null behavior; final commit recorded by PR acceptance"
+  }
+}
