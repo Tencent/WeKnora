@@ -25,7 +25,12 @@ func BenchmarkAlignRowIndex(b *testing.B) {
 					text = strings.Repeat("shared", 8) + text
 				}
 				fmt.Fprintln(&document, text)
-				units[i] = Unit{Text: text, Locator: types.SourceLocator{Type: "sheet", Sheet: "CSV", RowStart: i + 2, RowEnd: i + 2}}
+				units[i] = Unit{
+					Text: text,
+					Locator: types.SourceLocator{
+						Type: "sheet", Sheet: "CSV", RowStart: i + 2, RowEnd: i + 2,
+					},
+				}
 			}
 			markdown := document.String()
 			b.ReportAllocs()
