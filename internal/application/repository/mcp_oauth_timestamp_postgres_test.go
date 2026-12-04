@@ -99,8 +99,8 @@ func TestMCPOAuthTimestampPostgresMigration(t *testing.T) {
 			before := fingerprints()
 			assertLegacy := func() {
 				var expiry, lease time.Time
-				require.NoError(t, db.Raw("SELECT expires_at,refresh_lease_until FROM mcp_oauth_tokens WHERE id='legacy'").
-					Row().Scan(&expiry, &lease))
+				query := "SELECT expires_at,refresh_lease_until FROM mcp_oauth_tokens WHERE id='legacy'"
+				require.NoError(t, db.Raw(query).Row().Scan(&expiry, &lease))
 				require.True(t, expiry.Equal(expiresAt))
 				require.True(t, lease.Equal(expiresAt), "refresh lease instant must remain untouched")
 				for _, field := range columns {
@@ -111,7 +111,8 @@ func TestMCPOAuthTimestampPostgresMigration(t *testing.T) {
 					}
 					require.NoError(t, db.Raw(fmt.Sprintf("SELECT %s FROM %s WHERE id=?", field[1], field[0]), id).
 						Row().Scan(&instant))
-					require.True(t, instant.Equal(expiresAt), "preserve every legacy timestamp at microsecond precision")
+					require.True(t, instant.Equal(expiresAt),
+						"preserve every legacy timestamp at microsecond precision")
 				}
 				require.Equal(t, before, fingerprints(), "principal, token material and lease must remain exact")
 			}
