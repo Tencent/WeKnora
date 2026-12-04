@@ -55,7 +55,7 @@ func (e *AgentEngine) streamFinalAnswerToEventBus(
 		if content == "" {
 			return
 		}
-		e.eventBus.Emit(ctx, event.Event{
+		_ = e.eventBus.Emit(ctx, event.Event{
 			ID: answerID, Type: event.EventAgentFinalAnswer, SessionID: sessionID,
 			Data: event.AgentFinalAnswerData{Content: content},
 		})
@@ -117,7 +117,7 @@ func (e *AgentEngine) streamFinalAnswerToEventBus(
 		state.PendingSteerMessages = nil
 	}
 	// Only a validated, nonempty result may emit the single successful terminal.
-	e.eventBus.Emit(ctx, event.Event{
+	_ = e.eventBus.Emit(ctx, event.Event{
 		ID: answerID, Type: event.EventAgentFinalAnswer, SessionID: sessionID,
 		Data: event.AgentFinalAnswerData{Content: pendingTerminalContent + tail, Done: true, Truncated: truncated},
 	})

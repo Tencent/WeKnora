@@ -23,7 +23,7 @@
   "full_agent_package_skips": 0,
   "settlement_lifecycle_retained": "PASS_REPORTED_USAGE_AND_PRIOR_HISTORY_WITH_FAILED_SYNTHESIS",
   "source_sha256": {
-    "internal/agent/finalize.go": "0b2c7e84129573919bc6c829d6f2563517f0294c676aa338f6f39114538215dc",
+    "internal/agent/finalize.go": "268724ec61f7cc783bd053283385c8c0f735b25770d6179dddcf12596cf5a5c7",
     "internal/agent/engine.go": "56ca82c43d19b5b96ebc3d3563e64ff05e2fda3fab507c0a69844c6f11b0309e",
     "internal/agent/finalize_contract_test.go": "3181c46d3b5c381e3883e3ded98a93c22fdf05c80e27fc5d43eb1d49c6972c46"
   },
