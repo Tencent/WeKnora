@@ -1,0 +1,101 @@
+{
+  "baseline": "159d00a78cf3a37f128ef8106c7b066586e2479b",
+  "upstream_final": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+  "upstream_prs": [
+    4544,
+    5409
+  ],
+  "go_same_contract_baseline": {
+    "root_pass": 28,
+    "all_pass": 28,
+    "fail": 0,
+    "skip": 0
+  },
+  "go_candidate_race_count3": {
+    "root_pass": 84,
+    "all_pass": 84,
+    "fail": 0,
+    "skip": 0
+  },
+  "go_vet": "PASS",
+  "display_math_same_expanded_contracts": {
+    "baseline": {
+      "total": 11,
+      "pass": 2,
+      "assert_fail": 9,
+      "skip": 0
+    },
+    "candidate": {
+      "total": 11,
+      "pass": 11,
+      "fail": 0,
+      "skip": 0
+    },
+    "initial_upstream_3case_baseline": {
+      "pass": 2,
+      "fail": 1
+    }
+  },
+  "related_frontend": {
+    "initial_pass": 76,
+    "expanded_pass": 84,
+    "fail": 0,
+    "skip": 0
+  },
+  "frontend_typecheck": "PASS_CORRECTED_SCRIPT_TYPE_CHECK",
+  "typecheck_attempts": [
+    "npm run typecheck:FAIL_NONEXISTENT_SCRIPT;NO_PRODUCT_TYPE_RESULT",
+    "npm run type-check:PASS"
+  ],
+  "microbenchmark": {
+    "platform": "Windows amd64, i5-10400, GOMAXPROCS2, Go1.26.11, no race",
+    "repetitions": 3,
+    "rows": 2000,
+    "baseline_ns_op": {
+      "unique_prefix": [
+        66041450,
+        61999950,
+        62732550
+      ],
+      "shared_prefix": [
+        496519600,
+        459687000,
+        407121900
+      ]
+    },
+    "candidate_ns_op": {
+      "unique_prefix": [
+        22320020,
+        22524720,
+        25157875
+      ],
+      "shared_prefix": [
+        100122600,
+        132111300,
+        104029500
+      ]
+    },
+    "median_speedup": {
+      "unique_prefix": 2.79,
+      "shared_prefix": 4.42
+    },
+    "limitation": "Shared prefix buckets still require candidate comparisons; additional allocations; no guaranteed worst-case linearity or real business speedup."
+  },
+  "cloud_ci": "NOT_RUN_AT_CREATION",
+  "uniform_deployment": "NOT_RUN",
+  "real_document_source_fidelity": "NOT_RUN",
+  "business_quality_AB": "NOT_RUN",
+  "production": "NOT_RUN",
+  "live_provider_calls": 0,
+  "log_sha256": {
+    "source-align-baseline.jsonl": "73be471262488a8c96d8827b2927057736bcdc86545ee8cd45c28a8cb92ce4b3",
+    "source-align-candidate.jsonl": "04d5a9af8bcc15cb08ce7e0622c5cd974bfdf3f424988d6845db6c6ab40446cc",
+    "source-align-baseline-benchmark.log": "8c8250613edf9d587716aa19d9c6ed30746d39fcd10fd9e5ff0198df519c71c5",
+    "source-align-candidate-benchmark.log": "603676909448a678f7a65f3bbcd9273667b5872c25d75522c3888ff8796b2f66",
+    "citation-math-expanded-baseline.log": "44b70464cf85186b66c1753b149ddfea8be25c2dd4e41bf2d116817ab4bf36ed",
+    "citation-math-expanded-candidate.log": "10485783c8586724538044bfd6ff4d03e11dfebd4868fddfccf500593289577f",
+    "citation-source-candidate.log": "97ed2b592c6031c7347ff888ab3986efd33eecce5a340271bfffc620043a0a6f",
+    "citation-source-expanded-candidate.log": "103713fa0936fe1361ba01558af1ebfb238e5028530f9e13710c471602542b41",
+    "citation-source-typecheck-corrected.log": "38b8bc1a0bc4f4fa3c94903bf6259af541cef228ec6c3bf9210a497e693c4061"
+  }
+}

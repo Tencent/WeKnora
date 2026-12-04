@@ -1,5 +1,9 @@
 # 专项进度与交付台账
 
+## Source citation candidate after159d00a7
+
+Upstream #4544 and #5409 are adapted as one source-reference unit: one-pass occurrence indexing retains exact numeric/duplicate/order gates; math-closing delimiters keep their citation newline for kb/web tags. Go package baseline28 PASS, candidate race x3=84 PASS0skip; unchanged expanded math contracts baseline9assertFAIL2controls -> candidate11PASS. Related frontend84PASS; corrected npm type-checkPASS. Windows2000-row microbench medians improve2.79x for distinct prefixes and4.42x for shared prefixes, with additional index allocation and no worst-case linearity/business speed claim. [Actual logs, failed invocation and scope](evidence/source-citation-fidelity-native.json). Cloud CI, uniform test deployment, real PDF/web/MCP source fidelity, business A/B and production are NOT_RUN at creation; no model call, migration, parser mode, permission or tool protocol change. Implementing these two already-reviewed commits adds zero audit count.
+
 ## Current accepted checkpoint39468b10
 
 #438-#444 are MERGED with applicable exact-head CI successful. Evaluation cancel settlement and readable item analysis, bounded PDF streaming and mixed-image source identity are accepted code. Audit154REVIEWED/0STALE; original queue702 pending; revalidations add zero counts. Stable9639 native and allthree runtime image materials are independently verified and exclude443/444. Actual existing IO-pressure guard blocks deployment; test/live business/production remain NOT_RUN, not CI PASS. [Full five-layer status, exact commits, test failures/skips, source evidence and remaining work](126-accepted-parser-evaluation-and-release-checkpoint.md).
