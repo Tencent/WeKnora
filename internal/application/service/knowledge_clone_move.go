@@ -128,7 +128,7 @@ func isImageExt(ext string) bool {
 // rollback on failure). urlCache dedups identical source objects across chunks
 // so the same source image is copied at most once per clone AND accumulates the
 // full old->new URL mapping so callers can rewrite in-content Markdown image
-// references (see rewriteContentImageURLs).
+// references (see newContentImageReplacer).
 //
 // An empty srcImageInfo yields ("", nil, nil). A JSON parse failure returns an
 // error (the clone fails) rather than silently inheriting the shared-reference
@@ -184,34 +184,26 @@ func cloneChunkImageInfo(
 	return string(out), copiedURLs, nil
 }
 
-// rewriteContentImageURLs replaces every occurrence of an old image URL with its
-// new (copied) URL in content, using the old->new mapping accumulated in
-// urlCache. It is the second half of the image deep-copy: chunk Content embeds
-// image URLs as Markdown ![](url) references, but for document knowledge the
-// image objects live in independent image_ocr/image_caption child chunks — the
-// parent text chunk carries the ![](url) reference with an empty image_info. So
-// the old->new mapping is only known after every chunk's image_info has been
-// processed; this rewrite must therefore run as a final pass once urlCache is
-// complete, over ALL cloned chunks, not per-chunk.
-//
-// Replacements are applied longest-old-URL first so a URL that is a prefix of
-// another is not partially rewritten. Entries whose old==new are skipped.
-func rewriteContentImageURLs(content string, urlCache map[string]string) string {
-	if content == "" || len(urlCache) == 0 {
-		return content
-	}
+// newContentImageReplacer compiles one clone's URL mapping for all text chunks.
+// Longest matches win, and replacement text is never processed as an old URL.
+func newContentImageReplacer(urlCache map[string]string) *strings.Replacer {
 	oldURLs := make([]string, 0, len(urlCache))
 	for oldURL, newURL := range urlCache {
-		if oldURL == "" || oldURL == newURL {
-			continue
+		if oldURL != "" && oldURL != newURL {
+			oldURLs = append(oldURLs, oldURL)
 		}
-		oldURLs = append(oldURLs, oldURL)
 	}
-	slices.SortFunc(oldURLs, func(a, b string) int { return len(b) - len(a) })
+	slices.SortFunc(oldURLs, func(a, b string) int {
+		if n := len(b) - len(a); n != 0 {
+			return n
+		}
+		return strings.Compare(a, b)
+	})
+	pairs := make([]string, 0, 2*len(oldURLs))
 	for _, oldURL := range oldURLs {
-		content = strings.ReplaceAll(content, oldURL, urlCache[oldURL])
+		pairs = append(pairs, oldURL, urlCache[oldURL])
 	}
-	return content
+	return strings.NewReplacer(pairs...)
 }
 
 // cleanupCopiedObjects releases a failed clone's claims before deleting any
@@ -398,12 +390,13 @@ func (s *knowledgeService) CloneChunk(ctx context.Context, src, dst *types.Knowl
 		srcTodst[sourceChunk.ID] = targetChunk.ID
 	}
 
+	imageReplacer := newContentImageReplacer(urlCache)
 	for _, targetChunk := range targetChunks {
 		// Rewrite in-content Markdown image URLs now that urlCache holds the
 		// complete old->new mapping across all chunks. This fixes parent text
 		// chunks whose ![](url) reference points at a source object copied while
 		// processing an independent image_ocr/image_caption child chunk.
-		targetChunk.Content = rewriteContentImageURLs(targetChunk.Content, urlCache)
+		targetChunk.Content = imageReplacer.Replace(targetChunk.Content)
 		if val, ok := srcTodst[targetChunk.PreChunkID]; ok {
 			targetChunk.PreChunkID = val
 		} else {
@@ -898,7 +891,7 @@ func (s *knowledgeService) cloneFAQKnowledgeBase(
 				KnowledgeID:     dstKnowledge.ID,
 				KnowledgeBaseID: dstKB.ID,
 				TagID:           targetTagID,
-				Content:         rewriteContentImageURLs(srcChunk.Content, imageURLCache),
+				Content:         srcChunk.Content,
 				ChunkIndex:      srcChunk.ChunkIndex,
 				IsEnabled:       srcChunk.IsEnabled,
 				Flags:           srcChunk.Flags,
@@ -911,6 +904,11 @@ func (s *knowledgeService) cloneFAQKnowledgeBase(
 				UpdatedAt:       time.Now(),
 			}
 			newChunks = append(newChunks, newChunk)
+		}
+
+		imageReplacer := newContentImageReplacer(imageURLCache)
+		for _, chunk := range newChunks {
+			chunk.Content = imageReplacer.Replace(chunk.Content)
 		}
 
 		// Save to database
