@@ -413,6 +413,14 @@ gRPC 响应中不再返回 chunks（`ReadResponse` 没有 chunk 字段）；`Exc
 
 处理大文件时从内到外逐级留出余量，例如 PaddleOCR-VL 或 MinerU `90m`、docreader `100m`、文档处理 `2h`。
 
+#### MinerU 大幅面 PDF 的渲染超时
+
+若 MinerU 日志显示 `PDF image rendering timeout after 300s`，先检查 MinerU 服务自己的渲染配置。以报告中的 **MinerU 3.2.1** 为例，`MINERU_PDF_RENDER_TIMEOUT` 是正整数字符串，单位为秒，默认 `300`。在运行 MinerU 的进程或容器中设置 `MINERU_PDF_RENDER_TIMEOUT=1800`，重建该容器后再用一份大幅面样本验证。[MinerU 3.2.1 环境变量读取代码](https://github.com/opendatalab/MinerU/blob/mineru-3.2.1-released/mineru/utils/os_env_config.py)
+
+同时给外层调用留出余量。在 App 的环境中设置 `WEKNORA_MINERU_TIMEOUT`，并核对单次解析调用与文档任务上限，例如依次使用 `45m`、`WEKNORA_DOCREADER_CALL_TIMEOUT=50m` 和 `WEKNORA_DOCUMENT_PROCESS_TIMEOUT=1h`。修改后重建 App 容器。处理轨迹里的解析超时与 MinerU 内部渲染报错来自不同阶段，需结合对应服务日志定位。
+
+在同一 MinerU 3.2.1 版本中，渲染 DPI 默认 `200`，渲染进程上限为 `3`；`MINERU_PDF_RENDER_THREADS` 仍受该上限约束。调整 DPI 或该常量需要在 MinerU 侧维护相应实现，并用图中最小字号和细线检查质量。使用其他版本时，应核对该版本的设置与实现。[MinerU 3.2.1 渲染实现](https://github.com/opendatalab/MinerU/blob/mineru-3.2.1-released/mineru/utils/pdf_image_tools.py)
+
 #### 安全与其他 {#_6-3-安全与其他}
 
 | 环境变量 | 说明 |
