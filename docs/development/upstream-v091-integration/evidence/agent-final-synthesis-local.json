@@ -1,0 +1,43 @@
+{
+  "upstream_prs": [
+    5393,
+    5006
+  ],
+  "baseline": "8a573ed62ae42c61497970bbb569c3a3a2f38492",
+  "baseline_behavior_failures": [
+    "TestFinalSynthesisCompletionContract/empty",
+    "TestFinalSynthesisCompletionContract/whitespace",
+    "TestFinalSynthesisCompletionContract/inline_think_only",
+    "TestFinalSynthesisCompletionContract/unclosed_think",
+    "TestFinalSynthesisCompletionContract/split_think",
+    "TestFinalSynthesisCompletionContract/length",
+    "TestFinalSynthesisCompletionContract/max_tokens",
+    "TestFinalSynthesisCompletionContract/max_output_tokens",
+    "TestFinalSynthesisCompletionContract/terminal_then_stream_error",
+    "TestFinalSynthesisCompletionContract/incomplete"
+  ],
+  "baseline_normal_control": "PASS",
+  "candidate_same_contract_scenarios": 11,
+  "candidate_same_contract_status": "PASS",
+  "full_agent_package_test_pass_instances": 252,
+  "full_agent_package_skips": 0,
+  "settlement_lifecycle_retained": "PASS_REPORTED_USAGE_AND_PRIOR_HISTORY_WITH_FAILED_SYNTHESIS",
+  "source_sha256": {
+    "internal/agent/finalize.go": "0b2c7e84129573919bc6c829d6f2563517f0294c676aa338f6f39114538215dc",
+    "internal/agent/engine.go": "56ca82c43d19b5b96ebc3d3563e64ff05e2fda3fab507c0a69844c6f11b0309e",
+    "internal/agent/finalize_contract_test.go": "3181c46d3b5c381e3883e3ded98a93c22fdf05c80e27fc5d43eb1d49c6972c46"
+  },
+  "retained_iteration_failures": [
+    "Additional lifecycle fixture initially accessed an interface usage field without a type assertion; corrected before final full-package PASS.",
+    "Initial candidate added a third decoder-tail event; existing protocol shape fixture caught it. Deferred provider-terminal content until validation, preserving two-event shape without weakening the old test."
+  ],
+  "model_call_scope": "Mock physical-call count exactly1 per synthesis scenario; no new retry introduced. Not production billing evidence.",
+  "cloud_ci": "NOT_RUN_AT_CREATION",
+  "deployment": "NOT_RUN",
+  "business_ab": "NOT_RUN",
+  "production": "NOT_RUN",
+  "limits": [
+    "Existing compaction incomplete-summary acceptance is a separate ADAPT queue.",
+    "Retained EventAgentComplete lifecycle persists history/usage on errors and cancellation; successful answer Done is withheld on failure."
+  ]
+}
