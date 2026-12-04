@@ -583,3 +583,10 @@ the full inventory is regenerated at this newer frozen source:137 REVIEWED,
 Test deployment, real business quality/cost A/B and production remain NOT_RUN.
 No server/provider operations; Harness stays waived.
 See [106](106-question-model-and-parser-source-checkpoint.md).
+
+
+## P1 candidate: Personal MCP document record metadata
+
+The current production read_document envelope exposes indexed chunks and total, so private pilot reads cannot pin a document record timestamp or stored source-file hash. Add optional document_updated_at (UTC nanoseconds, omitted when unknown) and document_file_hash (existing stored value, omitted when unavailable) to the shared PortalMCPHit constructor used by final hydrated retrieval and bounded document reads. Keep tool names, inputs, result envelopes, source/directory/tenant authorization snapshots, parent/locator metadata, fair queues and partial flags. No extra DB query, source API, model call, migration or reindex. A row timestamp is not an immutable remote revision, and a stored file hash does not prove parser fidelity; sampled indexed evidence is still distinguished from original-file verification.
+
+Local vet and changed-file formatting/120-column checks PASS. Same JSON baseline/candidate contracts are required in cloud Linux: actual missing timestamp/hash failures, unknown omission control, then source/parent regression with race. Windows whole-service linking remains the known platform limitation and is not repeated. Cloud behavior/CI, uniform test deployment, actual new-version MCP output, business A/B and production are NOT_RUN at creation. This local enterprise adaptation adds zero upstream review count.
