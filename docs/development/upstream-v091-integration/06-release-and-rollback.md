@@ -1,5 +1,13 @@
 # 发布与回滚
 
+## Current module-batch checkpoint159d00a7
+
+[Batch132](132-batch-retrieval-and-model-source-review.md) adds60 actual final-chain source reviews; original853 queue now642 remaining. The full inventory is214 REVIEWED/0 STALE/1028 PENDING; five source-delta revalidations add zero counts. Accepted446/448/449/450 include OCR validation, manifest repair, alternate spreadsheet bounds and canonical citation spans, with exact-head CI and retained failed-baseline evidence. Ordinary OCR truncation is separate PR451 and remains a candidate until its applicable checks finish.
+
+Test host resource pressure is now low across sustained PSI windows, MySQL primary is healthy and the recovery-related copy is paused. Existing bounded environment reuse has resumed: immutable9639 Linux metrics53 totalPASS and actual PostgreSQL dataset persistence/version/tenant isolation/concurrent import4 totalPASS. The first service-binary attempt failed before tests due missing Jieba dictionaries; the corrected attempt uses the exact pinned module assets and the same binary/tests. One disposable test DB was reused, its random test schemas cleaned themselves, no business/model calls or service switch occurred. New-container swap-limit admission remains BLOCKED; uniform deployment, real business A/B/web/Codex/GoMCP and production are NOT_RUN. CI and synthetic/unit/fixture checks are not business acceptance.
+
+The following sections are historical snapshots at their stated revisions.
+
 ## Current accepted checkpoint39468b10
 
 #438-#444 are MERGED with applicable exact-head CI successful. Evaluation cancel settlement and readable item analysis, bounded PDF streaming and mixed-image source identity are accepted code. Audit154REVIEWED/0STALE; original queue702 pending; revalidations add zero counts. Stable9639 native and allthree runtime image materials are independently verified and exclude443/444. Actual existing IO-pressure guard blocks deployment; test/live business/production remain NOT_RUN, not CI PASS. [Full five-layer status, exact commits, test failures/skips, source evidence and remaining work](126-accepted-parser-evaluation-and-release-checkpoint.md).
