@@ -28,6 +28,7 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
@@ -88,14 +89,17 @@ func feedURLsFromSettings(settings map[string]interface{}) string {
 	return strings.TrimSpace(s)
 }
 
-// feedURLList splits FeedURLs on newlines and commas, trims, dedupes (order
-// preserved), and drops blanks.
+var feedURLSeparator = regexp.MustCompile(`(?i),[ \t]*(https?://)`)
+
+// feedURLList accepts one URL per line or commas followed by another HTTP(S)
+// URL. Other commas belong to the address, including query parameter values.
+// It trims, dedupes (order preserved), and drops blanks.
 func (c *Config) feedURLList() []string {
 	if c == nil {
 		return nil
 	}
-	raw := strings.FieldsFunc(c.FeedURLs, func(r rune) bool {
-		return r == '\n' || r == '\r' || r == ','
+	raw := strings.FieldsFunc(feedURLSeparator.ReplaceAllString(c.FeedURLs, "\n$1"), func(r rune) bool {
+		return r == '\n' || r == '\r'
 	})
 	seen := make(map[string]struct{}, len(raw))
 	out := make([]string, 0, len(raw))
