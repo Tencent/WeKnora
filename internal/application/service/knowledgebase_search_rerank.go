@@ -17,7 +17,8 @@ import (
 
 // resolveRerankModelID picks the rerank model for a retrieval API request:
 // the requested ID, else the tenant RetrievalConfig, else the tenant's active
-// purpose/deployment default (falling back to its first active rerank model). It returns the ID and its source (types.RerankModelSource*),
+// purpose/deployment default (falling back to its first active rerank model).
+// It returns the ID and its source (types.RerankModelSource*),
 // or an empty ID when the tenant has no rerank model.
 //
 // A requested ID must name an active rerank model of the tenant; anything
