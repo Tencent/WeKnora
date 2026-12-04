@@ -6,13 +6,13 @@ import (
 	"encoding/hex"
 	"errors"
 	"net/mail"
-	"strings"
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
+	gormlogger "gorm.io/gorm/logger"
 )
 
 // ResolvePlatformEmployee uses only reviewed stable employee mappings.
@@ -63,7 +63,7 @@ func (r *userRepository) ImportPlatformEmployee(
 ) (*types.User, bool, error) {
 	var user *types.User
 	created := false
-	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err := r.db.WithContext(ctx).Session(&gorm.Session{Logger: gormlogger.Discard}).Transaction(func(tx *gorm.DB) error {
 		if apply {
 			if _, err := lockSystemAdmins(tx); err != nil {
 				return err
@@ -196,8 +196,9 @@ func (r *userRepository) PlatformUserDetails(ctx context.Context, id string) (*t
 	}
 	var last struct{ LastUsedAt *time.Time }
 	if err := db.Model(&types.TenantAPIKey{}).
-		Select("MAX(last_used_at) AS last_used_at").
-		Where("owner_user_id=? AND scope_type='user_mcp'", id).
+		Select("last_used_at").
+		Where("owner_user_id=? AND scope_type='user_mcp' AND last_used_at IS NOT NULL", id).
+		Order("last_used_at DESC").Limit(1).
 		Scan(&last).
 		Error; err != nil {
 		return nil, err
@@ -205,17 +206,13 @@ func (r *userRepository) PlatformUserDetails(ctx context.Context, id string) (*t
 	details.LastMCPUsedAt = last.LastUsedAt
 	var oa struct{ LastLoginAt *time.Time }
 	if err := db.Model(&types.ExternalIdentity{}).
-		Select("MAX(last_login_at) AS last_login_at").
+		Select("last_login_at").
 		Where("user_id=? AND provider='sourceid'", id).
+		Order("last_login_at DESC").Limit(1).
 		Scan(&oa).
 		Error; err != nil {
 		return nil, err
 	}
 	details.LastOALoginAt = oa.LastLoginAt
 	return details, nil
-}
-
-func normalizeEmployeeRow(row types.PlatformUserImportRow) types.PlatformUserImportRow {
-	row.EmployeeNo = strings.TrimSpace(row.EmployeeNo)
-	return row
 }

@@ -33,7 +33,7 @@ func setupListUsersRouter(t *testing.T) (*gin.Engine, *gorm.DB) {
 	sqlDB.SetMaxOpenConns(1)
 	t.Cleanup(func() { _ = sqlDB.Close() })
 
-	if err := db.AutoMigrate(&types.Tenant{}, &types.User{}); err != nil {
+	if err := db.AutoMigrate(&types.Tenant{}, &types.User{}, &types.ExternalIdentity{}); err != nil {
 		t.Fatalf("migrate users: %v", err)
 	}
 
