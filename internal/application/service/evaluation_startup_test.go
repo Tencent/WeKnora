@@ -55,8 +55,8 @@ func TestEvaluationStartupFailureCleansOnlyTemporaryKB(t *testing.T) {
 					calls++
 					if name == "default KB" && calls == 1 {
 						return []*types.Model{
-							{ID: "embedding", Type: types.ModelTypeEmbedding},
-							{ID: "chat", Type: types.ModelTypeKnowledgeQA},
+							{ID: "embedding", Type: types.ModelTypeEmbedding, Status: types.ModelStatusActive},
+							{ID: "chat", Type: types.ModelTypeKnowledgeQA, Status: types.ModelStatusActive},
 						}, nil
 					}
 					return nil, nil
