@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	werrors "github.com/Tencent/WeKnora/internal/errors"
+	"github.com/Tencent/WeKnora/internal/infrastructure/docparser"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -46,9 +47,30 @@ var docreaderContainerEngines = map[string]bool{
 // call made from this process sends the operator to a component with zero
 // evidence of the request. Naming the engine and surfacing the upstream
 // error directs the investigation at the right service.
-func parseFailureMessageForEngine(engine string, err error) string {
+func parseFailureMessageForEngine(engine, fileType string, err error) string {
 	if engine == "" || docreaderContainerEngines[engine] {
 		return ""
 	}
+	if hint := weKnoraCloudPPTXFailureMessage(engine, fileType, err.Error()); hint != "" {
+		return hint
+	}
 	return fmt.Sprintf("Document parsing failed in the %s engine: %v", engine, err)
+}
+
+// These deterministic PPTX converter replies have a useful alternative
+// engine. Keep the raw cloud response in error details, away from the public hint.
+func weKnoraCloudPPTXFailureMessage(engine, fileType, cause string) string {
+	if engine != docparser.WeKnoraCloudEngineName || !strings.EqualFold(fileType, "pptx") {
+		return ""
+	}
+	detail := strings.ToLower(cause)
+	if !strings.Contains(detail, "pptxconverter") {
+		return ""
+	}
+	if strings.Contains(detail, "shape instance of unrecognized shape type") ||
+		strings.Contains(detail, "no embedded image") {
+		return "WeKnora Cloud could not parse a shape or embedded image in this PPTX. " +
+			"Reparse it using the MarkItDown engine if available."
+	}
+	return ""
 }
