@@ -1,0 +1,67 @@
+{
+  "upstream_prs": [
+    4264,
+    3989
+  ],
+  "baseline": "b7970c514ed3a7bc6d0ad32e7310a56c9346089c",
+  "baseline_behavior_failures": [
+    "TestAgentUpdate_NamePreservesReasoningEffort/off",
+    "TestAgentUpdate_NamePreservesReasoningEffort/auto",
+    "TestAgentUpdate_NamePreservesReasoningEffort/minimal",
+    "TestAgentUpdate_NamePreservesReasoningEffort/low",
+    "TestAgentUpdate_NamePreservesReasoningEffort/medium",
+    "TestAgentUpdate_NamePreservesReasoningEffort/high",
+    "TestAgentUpdate_NamePreservesReasoningEffort/xhigh",
+    "TestAgentUpdate_NamePreservesReasoningEffort/max",
+    "TestSDKMultipartUploadsRefreshAndReplay/document",
+    "TestSDKMultipartUploadsRefreshAndReplay/skill"
+  ],
+  "legacy_thinking_controls_passed": 3,
+  "candidate_same_contract_leaf_passes": 39,
+  "candidate_repetitions": 3,
+  "related_test_pass_instances": {
+    "client": 32,
+    "cli": 313
+  },
+  "existing_authretry_transport_changed": false,
+  "scope": "SDK_GET_MERGE_PUT_CONFIGURATION_AND_EXISTING_SINGLE401_MULTIPART_REPLAY",
+  "local_windows_race_command": "FAIL",
+  "local_windows_race_reason": "Native test process exits0xc0000139 before tests; retained logs. Linux/macOS/Windows cloud CLI race gates remain required.",
+  "local_windows_race_tests": "NOT_RUN",
+  "ordinary_windows_related_tests": "PASS",
+  "cloud_final_head_ci": "NOT_RUN_AT_CREATION",
+  "source_sha256": {
+    "client/agent_manage.go": "ea932140508981e452d3bae36b9afbd76a4f24822ff847849396f6463b3836fc",
+    "client/knowledge.go": "ef8eaa45ca1d4f424912493557c7c68eb82e4750db1cf737e86b929fdbab7399",
+    "client/skill.go": "0c30ec9992840d4115c5c8ab2bb69e140f9f388bad458d4bb5d93b80c01671c9"
+  },
+  "test_deployment": "NOT_RUN",
+  "real_client_acceptance": "NOT_RUN",
+  "production": "NOT_RUN",
+  "business_ab": "NOT_RUN",
+  "limits": [
+    "Only existing single401 refresh; no retry on ambiguous failures or5xx, no credential/transport policy change.",
+    "Existing optional skill-upload API only; no new sandbox/remote-shell capability or invocation.",
+    "FixtureHTTP traffic is not real business/client rollout or a model cost measurement."
+  ],
+  "macos_original_attempts": {
+    "job_ids": [
+      145093429567,
+      145107194091
+    ],
+    "status": "NOT_RUN_HOSTED_RUNNER_CAPACITY",
+    "steps": 0,
+    "github_annotation": "The job was not acquired by Runner of type hosted even after multiple attempts",
+    "arm64_execution": "NOT_RUN"
+  },
+  "macos_runner_adaptation": {
+    "runner": "macos-26-intel",
+    "commands_unchanged": [
+      "go build ./...",
+      "go test -race -coverprofile=coverage.out ./...",
+      "go vet ./..."
+    ],
+    "source": "https://docs.github.com/en/actions/reference/runners/github-hosted-runners",
+    "candidate_ci": "NOT_RUN_AT_COMMIT"
+  }
+}
