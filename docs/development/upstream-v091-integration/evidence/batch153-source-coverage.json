@@ -1,0 +1,1920 @@
+{
+  "schema_version": 1,
+  "batch": 153,
+  "baseline": "b16513074f7569d29a4c69610c99b1e716589e41",
+  "upstream_final": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+  "private_normalizer_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+  "immutable_input_sha256": {
+    "batch152-b165-private-normalizer-and-495-primary-revalidation.json": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+    "semantic-nineteenth-sandbox-peripheral.json": "7d7d29dda579bd7c9c3810a1d6bf301267afe9be51221c5eecc3d7618fb9eac0",
+    "semantic-eighteenth-mcp-admin.json": "4823506066e19afaf068948f87f8aa4d6b4997953494ed3b29e7c5a5425ce47f",
+    "batch151-1d-final-module-revalidation-v2.json": "da4af56c8ee742a16a7e286a7755a5532043f157d4e495d38903be3d798faed7",
+    "semantic-eighth-wiki.json": "9885a99383f223a60c6efb590397a2cbe0c043e55a9071cb256ad109ddcab3e9"
+  },
+  "public_base_registry_sha256": "68e68839759d73a7074871f4e3d91f344452ac0838389c0761c810a6706f1082",
+  "public_base_inventory_sha256": "6ce84af53477bc783a317c81423e808eddaf7d596a96551aac7e9b9d0e519945",
+  "counts": {
+    "reviewed": 826,
+    "stale": 0,
+    "original853_pending": 41,
+    "full1242_pending": 416,
+    "new_public_original_coverage": 12,
+    "first_independent_reviews": 11,
+    "recovered_prior_completed_private_reviews": 1,
+    "existing_primary_rebindings": 50,
+    "existing_primary_binding_instances": 50,
+    "existing_primary_changed_files": 1,
+    "new_reviews_from_rebind": 0,
+    "original_presence_counts_preserved": {
+      "ANCESTRY": 387,
+      "UNRESOLVED": 853,
+      "PATCH_ID": 2
+    }
+  },
+  "new_public_originals": {
+    "52617f64106e2ea9af770ff783a1818e1ce7b8fb": {
+      "decision": "DEFER",
+      "upstream_prs": [
+        4054
+      ],
+      "original_changed_paths": [
+        "internal/sandbox/e2b_remote_client.go",
+        "internal/sandbox/e2b_remote_client_test.go",
+        "internal/sandbox/remote_client.go",
+        "internal/sandbox/sandbox.go",
+        "internal/sandbox/session_bootstrapper_test.go",
+        "internal/sandbox/session_lifecycle.go",
+        "internal/sandbox/session_manager.go",
+        "internal/sandbox/session_manager_test.go",
+        "internal/sandbox/tenant_config.go",
+        "internal/sandbox/tenant_config_test.go"
+      ],
+      "private_normalizer_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "first_public_original_coverage_count": 1,
+      "first_independent_original_review_count": 1,
+      "recovered_private_review_count": 0,
+      "new_reviews_from_source_revalidation": 0,
+      "source_checkpoint": "semantic-nineteenth-sandbox-peripheral.json",
+      "source_checkpoint_sha256": "7d7d29dda579bd7c9c3810a1d6bf301267afe9be51221c5eecc3d7618fb9eac0",
+      "source_record_canonical_sha256": "ad0ccbae5f1107fb1729f3deb2990d1c29933813c006a28f86803b81e9abccab",
+      "prior_completed_private_reviews": [],
+      "current_primary_revalidation": {},
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "cfad7756f802248c0dc6d4a1325abf7cc2943144": {
+      "decision": "DEFER",
+      "upstream_prs": [
+        5046
+      ],
+      "original_changed_paths": [
+        "internal/sandbox/cube_remote_client.go",
+        "internal/sandbox/cube_remote_client_test.go",
+        "internal/sandbox/cube_template_catalog_test.go"
+      ],
+      "private_normalizer_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "first_public_original_coverage_count": 1,
+      "first_independent_original_review_count": 1,
+      "recovered_private_review_count": 0,
+      "new_reviews_from_source_revalidation": 0,
+      "source_checkpoint": "semantic-nineteenth-sandbox-peripheral.json",
+      "source_checkpoint_sha256": "7d7d29dda579bd7c9c3810a1d6bf301267afe9be51221c5eecc3d7618fb9eac0",
+      "source_record_canonical_sha256": "139db29e297634489da5a78de88f3e032e07605a1d497635eb19c11354f620b6",
+      "prior_completed_private_reviews": [],
+      "current_primary_revalidation": {},
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "1ed36565dcd8119f63916fe8b6303db8e335338b": {
+      "decision": "DEFER",
+      "upstream_prs": [
+        5276
+      ],
+      "original_changed_paths": [
+        "internal/application/service/shell_job_index.go",
+        "internal/application/service/shell_job_release_test.go"
+      ],
+      "private_normalizer_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "first_public_original_coverage_count": 1,
+      "first_independent_original_review_count": 1,
+      "recovered_private_review_count": 0,
+      "new_reviews_from_source_revalidation": 0,
+      "source_checkpoint": "semantic-nineteenth-sandbox-peripheral.json",
+      "source_checkpoint_sha256": "7d7d29dda579bd7c9c3810a1d6bf301267afe9be51221c5eecc3d7618fb9eac0",
+      "source_record_canonical_sha256": "9f9e1d39a662376c3f50c45c23dece19a7f79c4dae3a8993a151489f62e2bd10",
+      "prior_completed_private_reviews": [],
+      "current_primary_revalidation": {},
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "36de0d2d580ead8d848d232d83a525196d20756a": {
+      "decision": "ADAPT",
+      "upstream_prs": [
+        3088
+      ],
+      "original_changed_paths": [
+        ".github/workflows/app.yml",
+        "Makefile",
+        "scripts/docker-entrypoint.sh",
+        "scripts/docker-entrypoint_test.sh",
+        "website-docs/01-getting-started/02-installation.md",
+        "website-docs/06-development/04-sandbox-deployment.md"
+      ],
+      "private_normalizer_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "first_public_original_coverage_count": 1,
+      "first_independent_original_review_count": 1,
+      "recovered_private_review_count": 0,
+      "new_reviews_from_source_revalidation": 0,
+      "source_checkpoint": "semantic-nineteenth-sandbox-peripheral.json",
+      "source_checkpoint_sha256": "7d7d29dda579bd7c9c3810a1d6bf301267afe9be51221c5eecc3d7618fb9eac0",
+      "source_record_canonical_sha256": "9fc665a97272ea2e3d6f286298c669e200d444c7cab3f9857ed2c29f2862a9a5",
+      "prior_completed_private_reviews": [],
+      "current_primary_revalidation": {},
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "6ccc7d12e26ddef0962af43b1f97e8c849f8c98f": {
+      "decision": "REJECT",
+      "upstream_prs": [
+        4533
+      ],
+      "original_changed_paths": [
+        "internal/agent/prompts.go",
+        "internal/agent/prompts_shell_test.go",
+        "internal/agent/tools/shell_exec.go",
+        "internal/agent/tools/workspace_layout.go",
+        "internal/agent/tools/workspace_layout_test.go",
+        "internal/sandbox/allocation/allocation_test.go",
+        "internal/sandbox/session_manager.go",
+        "internal/sandbox/session_manager_test.go",
+        "internal/sandbox/workspace/layout.go",
+        "internal/sandbox/workspace/layout_test.go",
+        "internal/sandbox/workspace/paths.go",
+        "internal/sandbox/workspace/paths_test.go",
+        "website-docs/03-features/22-skills-sandbox.md"
+      ],
+      "private_normalizer_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "first_public_original_coverage_count": 1,
+      "first_independent_original_review_count": 1,
+      "recovered_private_review_count": 0,
+      "new_reviews_from_source_revalidation": 0,
+      "source_checkpoint": "semantic-nineteenth-sandbox-peripheral.json",
+      "source_checkpoint_sha256": "7d7d29dda579bd7c9c3810a1d6bf301267afe9be51221c5eecc3d7618fb9eac0",
+      "source_record_canonical_sha256": "91cf5b7a3707ef4d0d9cc234c8b0c0582edb7d61e7651eb631f12195f2af6e31",
+      "prior_completed_private_reviews": [],
+      "current_primary_revalidation": {},
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "56425b151d8f601d5b8a2978ca899da8b3694760": {
+      "decision": "ADAPT",
+      "upstream_prs": [
+        3921
+      ],
+      "original_changed_paths": [
+        "internal/application/service/session_attachment_staging.go",
+        "internal/application/service/session_attachment_staging_test.go",
+        "internal/sandbox/docker_remote_client.go",
+        "internal/sandbox/docker_remote_client_test.go",
+        "internal/sandbox/issue3910_repro_integration_test.go",
+        "internal/sandbox/remote_errors.go"
+      ],
+      "private_normalizer_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "first_public_original_coverage_count": 1,
+      "first_independent_original_review_count": 1,
+      "recovered_private_review_count": 0,
+      "new_reviews_from_source_revalidation": 0,
+      "source_checkpoint": "semantic-nineteenth-sandbox-peripheral.json",
+      "source_checkpoint_sha256": "7d7d29dda579bd7c9c3810a1d6bf301267afe9be51221c5eecc3d7618fb9eac0",
+      "source_record_canonical_sha256": "9dc95d26a2d98830da2b2ed212ea668e31265c809b4b9773f1740233d93e5b61",
+      "prior_completed_private_reviews": [],
+      "current_primary_revalidation": {},
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "d9c1cf65f0d8ad56e11a1c6340b635e4fede107c": {
+      "decision": "DEFER",
+      "upstream_prs": [
+        5035
+      ],
+      "original_changed_paths": [
+        "docker/scripts/agent-browser-wrapper.sh",
+        "docker/scripts/tests/smoke-flows.sh",
+        "docker/scripts/tests/smoke-image.sh",
+        "docker/scripts/tests/stubs/agent-browser-stub.sh",
+        "docker/scripts/tests/stubs/wk-display-stub.sh",
+        "docker/scripts/tests/test_wk_chrome.sh",
+        "docker/scripts/tests/test_wk_display.sh",
+        "docker/scripts/tests/test_wrapper.sh",
+        "docker/scripts/wk-chrome.sh",
+        "docker/scripts/wk-display.sh",
+        "internal/agent/prompts.go",
+        "internal/application/service/builtin_skills/agent-browser/SKILL.md",
+        "internal/application/service/builtin_skills_test.go",
+        "internal/sandbox/session_manager.go"
+      ],
+      "private_normalizer_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "first_public_original_coverage_count": 1,
+      "first_independent_original_review_count": 1,
+      "recovered_private_review_count": 0,
+      "new_reviews_from_source_revalidation": 0,
+      "source_checkpoint": "semantic-nineteenth-sandbox-peripheral.json",
+      "source_checkpoint_sha256": "7d7d29dda579bd7c9c3810a1d6bf301267afe9be51221c5eecc3d7618fb9eac0",
+      "source_record_canonical_sha256": "204fb0872db52571a0a1f24e92ba5ae46aaeb4cf8176f305f9ae19b9c3ff5b9a",
+      "prior_completed_private_reviews": [],
+      "current_primary_revalidation": {},
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "46f1331a3380644ed6f655116fad94f3e749b6f8": {
+      "decision": "DEFER",
+      "upstream_prs": [
+        4729
+      ],
+      "original_changed_paths": [
+        "frontend/src/components/SandboxConfigEditorDrawer.allocation.test.ts",
+        "frontend/src/components/SandboxConfigEditorDrawer.vue",
+        "frontend/src/components/SandboxSkillsPanel.vue",
+        "frontend/src/i18n/locales/en-US.ts",
+        "frontend/src/i18n/locales/ja-JP.ts",
+        "frontend/src/i18n/locales/ko-KR.ts",
+        "frontend/src/i18n/locales/ru-RU.ts",
+        "frontend/src/i18n/locales/zh-CN.ts",
+        "frontend/src/i18n/locales/zh-TW.ts",
+        "internal/application/service/tenant_skill_install.go",
+        "internal/application/service/tenant_skill_stale_sandbox_test.go",
+        "internal/sandbox/activity_registry_redis_test.go",
+        "internal/sandbox/session_lifecycle.go",
+        "internal/sandbox/session_lifecycle_test.go",
+        "internal/sandbox/session_manager_test.go",
+        "internal/types/tenant.go",
+        "website-docs/03-features/22-skills-sandbox.md",
+        "website-docs/04-api/02-api-sandbox-skills.md",
+        "website-docs/public/screenshots/sandbox-session-skill-rollout.png",
+        "website-docs/public/screenshots/sandbox-user-skill-rollout.png"
+      ],
+      "private_normalizer_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "first_public_original_coverage_count": 1,
+      "first_independent_original_review_count": 1,
+      "recovered_private_review_count": 0,
+      "new_reviews_from_source_revalidation": 0,
+      "source_checkpoint": "semantic-nineteenth-sandbox-peripheral.json",
+      "source_checkpoint_sha256": "7d7d29dda579bd7c9c3810a1d6bf301267afe9be51221c5eecc3d7618fb9eac0",
+      "source_record_canonical_sha256": "c4a5e4e387cde51c3b3d3510db52c235d99fa9b48505b6c78a6ed73f9079fab0",
+      "prior_completed_private_reviews": [],
+      "current_primary_revalidation": {
+        "frontend/src/i18n/locales/en-US.ts": {
+          "before": "18ebc23ef4786b31ea58dc02e800c5682174e264",
+          "after": "5d845a32e93ed332c48324e5bc72b6e78d16a858",
+          "module_receipt_sha256": "da4af56c8ee742a16a7e286a7755a5532043f157d4e495d38903be3d798faed7",
+          "behavior": "Adds only wikiTableReview fourteen localized message keys; every pre-existing locale key/value and branding/fallback imports remain unchanged. Labels explicitly separate metadata viewing, candidate adoption and potential future model cost; no previously reviewed locale feature is newly adopted."
+        },
+        "frontend/src/i18n/locales/ja-JP.ts": {
+          "before": "7b48f5981506634eb5f159c612a1b941f3faf2f8",
+          "after": "e1ab36981a5d7ad38096bbcab46c55df0473f188",
+          "module_receipt_sha256": "da4af56c8ee742a16a7e286a7755a5532043f157d4e495d38903be3d798faed7",
+          "behavior": "Adds only wikiTableReview fourteen localized message keys; every pre-existing locale key/value and branding/fallback imports remain unchanged. Labels explicitly separate metadata viewing, candidate adoption and potential future model cost; no previously reviewed locale feature is newly adopted."
+        },
+        "frontend/src/i18n/locales/ko-KR.ts": {
+          "before": "f7ec430c0175b4a348197e385cfadf5aa9476d3e",
+          "after": "abac3b4d50d0ed4a3bfc0be02ae5f9b577daea0f",
+          "module_receipt_sha256": "da4af56c8ee742a16a7e286a7755a5532043f157d4e495d38903be3d798faed7",
+          "behavior": "Adds only wikiTableReview fourteen localized message keys; every pre-existing locale key/value and branding/fallback imports remain unchanged. Labels explicitly separate metadata viewing, candidate adoption and potential future model cost; no previously reviewed locale feature is newly adopted."
+        },
+        "frontend/src/i18n/locales/ru-RU.ts": {
+          "before": "d7f1944eed6439a041df28f92c263d4cdfd74fd2",
+          "after": "ac9c3662d4611518115e2292a6e6a6f726a4a874",
+          "module_receipt_sha256": "da4af56c8ee742a16a7e286a7755a5532043f157d4e495d38903be3d798faed7",
+          "behavior": "Adds only wikiTableReview fourteen localized message keys; every pre-existing locale key/value and branding/fallback imports remain unchanged. Labels explicitly separate metadata viewing, candidate adoption and potential future model cost; no previously reviewed locale feature is newly adopted."
+        },
+        "frontend/src/i18n/locales/zh-CN.ts": {
+          "before": "30e3748db080a4d50add4389fe30cfaaf2520aa6",
+          "after": "6bbe236fe6d03aef1e87dd32c2d30a18f2464e32",
+          "module_receipt_sha256": "da4af56c8ee742a16a7e286a7755a5532043f157d4e495d38903be3d798faed7",
+          "behavior": "Adds only wikiTableReview fourteen localized message keys; every pre-existing locale key/value and branding/fallback imports remain unchanged. Labels explicitly separate metadata viewing, candidate adoption and potential future model cost; no previously reviewed locale feature is newly adopted."
+        }
+      },
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "e3fb2335bf3f8cadd32142380c60b2677a27bf99": {
+      "decision": "ADAPT",
+      "upstream_prs": [
+        5031
+      ],
+      "original_changed_paths": [
+        ".env.example",
+        "docker/Dockerfile.app",
+        "frontend/src/utils/browserToolDisplay.test.ts",
+        "frontend/src/utils/browserToolDisplay.ts",
+        "frontend/src/views/settings/BrowserConnectionSettings.vue",
+        "internal/agent/tools/browserskill_prompt.go",
+        "internal/agent/tools/browserskill_result.go",
+        "internal/agent/tools/browserskill_result_test.go",
+        "internal/agent/tools/browserskill_schema.go",
+        "internal/agent/tools/browserskill_schema_test.go",
+        "internal/browserskill/cluster_test.go",
+        "internal/browserskill/extension_test.go",
+        "internal/browserskill/human_test.go",
+        "internal/browserskill/manager.go",
+        "internal/browserskill/shared_test.go",
+        "scripts/browserskill-release.json",
+        "scripts/browserskill.md",
+        "scripts/build_browserskill.sh",
+        "scripts/test_browserskill_extension.mjs",
+        "website-docs/05-clients/09-local-browser.md"
+      ],
+      "private_normalizer_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "first_public_original_coverage_count": 1,
+      "first_independent_original_review_count": 1,
+      "recovered_private_review_count": 0,
+      "new_reviews_from_source_revalidation": 0,
+      "source_checkpoint": "semantic-nineteenth-sandbox-peripheral.json",
+      "source_checkpoint_sha256": "7d7d29dda579bd7c9c3810a1d6bf301267afe9be51221c5eecc3d7618fb9eac0",
+      "source_record_canonical_sha256": "fa183143a666ee120138c4ce65fb02efdc1a4558ab26e5594215fa5b3f6c4db2",
+      "prior_completed_private_reviews": [],
+      "current_primary_revalidation": {},
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "150d8cc605ed9305a5fc4ad1b8789dae238decce": {
+      "decision": "DEFER",
+      "upstream_prs": [
+        4023
+      ],
+      "original_changed_paths": [
+        "frontend/src/composables/useSandboxTerminal.ts",
+        "frontend/src/i18n/locales/en-US.ts",
+        "frontend/src/i18n/locales/ja-JP.ts",
+        "frontend/src/i18n/locales/ko-KR.ts",
+        "frontend/src/i18n/locales/ru-RU.ts",
+        "frontend/src/i18n/locales/zh-CN.ts",
+        "frontend/src/i18n/locales/zh-TW.ts",
+        "frontend/src/views/chat/components/SandboxTerminal.test.mjs",
+        "frontend/src/views/chat/components/SandboxTerminal.vue",
+        "internal/handler/session/sandbox_terminal_bridge.go",
+        "internal/handler/session/sandbox_terminal_bridge_test.go",
+        "internal/handler/session/sandbox_terminal_idle_test.go",
+        "internal/handler/session/sandbox_terminal_ws.go",
+        "internal/sandbox/docker_engine.go",
+        "internal/sandbox/docker_integration_test.go",
+        "internal/sandbox/docker_remote_client.go",
+        "internal/sandbox/docker_remote_client_test.go",
+        "internal/sandbox/docker_rpc_timeout.go",
+        "internal/sandbox/docker_terminal.go",
+        "internal/sandbox/docker_terminal_test.go",
+        "internal/sandbox/langfuse_test.go",
+        "internal/sandbox/sandbox.go",
+        "internal/sandbox/session_manager.go",
+        "internal/sandbox/session_manager_terminal_test.go",
+        "internal/sandbox/terminal.go",
+        "website-docs/03-features/22-skills-sandbox.md",
+        "website-docs/04-api/02-api-sandbox-skills.md",
+        "website-docs/06-development/04-sandbox-deployment.md"
+      ],
+      "private_normalizer_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "first_public_original_coverage_count": 1,
+      "first_independent_original_review_count": 1,
+      "recovered_private_review_count": 0,
+      "new_reviews_from_source_revalidation": 0,
+      "source_checkpoint": "semantic-nineteenth-sandbox-peripheral.json",
+      "source_checkpoint_sha256": "7d7d29dda579bd7c9c3810a1d6bf301267afe9be51221c5eecc3d7618fb9eac0",
+      "source_record_canonical_sha256": "440a25067f77cdfa4edc31c76ef84b87e81db03728aea98a3fbd5fb2844fc7e8",
+      "prior_completed_private_reviews": [],
+      "current_primary_revalidation": {
+        "frontend/src/i18n/locales/en-US.ts": {
+          "before": "18ebc23ef4786b31ea58dc02e800c5682174e264",
+          "after": "5d845a32e93ed332c48324e5bc72b6e78d16a858",
+          "module_receipt_sha256": "da4af56c8ee742a16a7e286a7755a5532043f157d4e495d38903be3d798faed7",
+          "behavior": "Adds only wikiTableReview fourteen localized message keys; every pre-existing locale key/value and branding/fallback imports remain unchanged. Labels explicitly separate metadata viewing, candidate adoption and potential future model cost; no previously reviewed locale feature is newly adopted."
+        },
+        "frontend/src/i18n/locales/ja-JP.ts": {
+          "before": "7b48f5981506634eb5f159c612a1b941f3faf2f8",
+          "after": "e1ab36981a5d7ad38096bbcab46c55df0473f188",
+          "module_receipt_sha256": "da4af56c8ee742a16a7e286a7755a5532043f157d4e495d38903be3d798faed7",
+          "behavior": "Adds only wikiTableReview fourteen localized message keys; every pre-existing locale key/value and branding/fallback imports remain unchanged. Labels explicitly separate metadata viewing, candidate adoption and potential future model cost; no previously reviewed locale feature is newly adopted."
+        },
+        "frontend/src/i18n/locales/ko-KR.ts": {
+          "before": "f7ec430c0175b4a348197e385cfadf5aa9476d3e",
+          "after": "abac3b4d50d0ed4a3bfc0be02ae5f9b577daea0f",
+          "module_receipt_sha256": "da4af56c8ee742a16a7e286a7755a5532043f157d4e495d38903be3d798faed7",
+          "behavior": "Adds only wikiTableReview fourteen localized message keys; every pre-existing locale key/value and branding/fallback imports remain unchanged. Labels explicitly separate metadata viewing, candidate adoption and potential future model cost; no previously reviewed locale feature is newly adopted."
+        },
+        "frontend/src/i18n/locales/ru-RU.ts": {
+          "before": "d7f1944eed6439a041df28f92c263d4cdfd74fd2",
+          "after": "ac9c3662d4611518115e2292a6e6a6f726a4a874",
+          "module_receipt_sha256": "da4af56c8ee742a16a7e286a7755a5532043f157d4e495d38903be3d798faed7",
+          "behavior": "Adds only wikiTableReview fourteen localized message keys; every pre-existing locale key/value and branding/fallback imports remain unchanged. Labels explicitly separate metadata viewing, candidate adoption and potential future model cost; no previously reviewed locale feature is newly adopted."
+        },
+        "frontend/src/i18n/locales/zh-CN.ts": {
+          "before": "30e3748db080a4d50add4389fe30cfaaf2520aa6",
+          "after": "6bbe236fe6d03aef1e87dd32c2d30a18f2464e32",
+          "module_receipt_sha256": "da4af56c8ee742a16a7e286a7755a5532043f157d4e495d38903be3d798faed7",
+          "behavior": "Adds only wikiTableReview fourteen localized message keys; every pre-existing locale key/value and branding/fallback imports remain unchanged. Labels explicitly separate metadata viewing, candidate adoption and potential future model cost; no previously reviewed locale feature is newly adopted."
+        }
+      },
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "496ff33dd5ec9d56ef539beca9dbdb96de9dccfa": {
+      "decision": "ADAPT",
+      "upstream_prs": [],
+      "original_changed_paths": [
+        ".env.example",
+        "docker-compose.yml",
+        "internal/agent/tools/mcp_catalog.go",
+        "internal/agent/tools/mcp_directory_test.go",
+        "internal/agent/tools/mcp_exposure.go",
+        "internal/agent/tools/mcp_revalidate.go",
+        "internal/agent/tools/mcp_revalidate_test.go",
+        "internal/agent/tools/mcp_tool.go",
+        "internal/application/service/agent_service.go",
+        "internal/application/service/mcp_metadata.go",
+        "internal/application/service/mcp_metadata_test.go",
+        "internal/config/agent_mcp_directory_test.go",
+        "internal/config/config.go",
+        "internal/mcp/client.go",
+        "internal/mcp/errors.go",
+        "internal/mcp/manager.go",
+        "internal/mcp/manager_close_principal_test.go",
+        "internal/types/interfaces/mcp_metadata.go",
+        "internal/types/mcp_metadata.go",
+        "website-docs/01-getting-started/04-configuration.md",
+        "website-docs/03-features/08-mcp.md"
+      ],
+      "private_normalizer_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "first_public_original_coverage_count": 1,
+      "first_independent_original_review_count": 1,
+      "recovered_private_review_count": 0,
+      "new_reviews_from_source_revalidation": 0,
+      "source_checkpoint": "semantic-eighteenth-mcp-admin.json",
+      "source_checkpoint_sha256": "4823506066e19afaf068948f87f8aa4d6b4997953494ed3b29e7c5a5425ce47f",
+      "source_record_canonical_sha256": "71927239ebd937a5f4632a3e050b2eee23672e046d6e2deb1dc30a24b4e36199",
+      "prior_completed_private_reviews": [],
+      "current_primary_revalidation": {},
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "4374bf340f9f74f724e6dc5f1380460df798ac04": {
+      "decision": "ADAPT",
+      "upstream_prs": [
+        5001
+      ],
+      "original_changed_paths": [
+        "cmd/server/bootstrap.go",
+        "internal/application/service/user.go",
+        "internal/application/service/user_provisioning_test.go",
+        "website-docs/01-getting-started/03-quickstart.md",
+        "website-docs/01-getting-started/04-configuration.md",
+        "website-docs/03-features/20-platform-admin.md"
+      ],
+      "private_normalizer_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "first_public_original_coverage_count": 1,
+      "first_independent_original_review_count": 0,
+      "recovered_private_review_count": 1,
+      "new_reviews_from_source_revalidation": 0,
+      "source_checkpoint": "semantic-eighteenth-mcp-admin.json",
+      "source_checkpoint_sha256": "4823506066e19afaf068948f87f8aa4d6b4997953494ed3b29e7c5a5425ce47f",
+      "source_record_canonical_sha256": "c889dcd781b9bf2a584f69fc48ab75365a63b5c4747b0cc61903c8f05b6fb82f",
+      "prior_completed_private_reviews": [
+        {
+          "checkpoint": "semantic-eighth-wiki.json",
+          "checkpoint_sha256": "9885a99383f223a60c6efb590397a2cbe0c043e55a9071cb256ad109ddcab3e9",
+          "record_sha256": "0237e11df57edaa214418ffdaf2c50617c74f72e4261121334e4dd6dc75361ac",
+          "decision": "ADAPT"
+        }
+      ],
+      "current_primary_revalidation": {},
+      "evidence": "evidence/batch153-source-coverage.json"
+    }
+  },
+  "existing_primary_rebindings": {
+    "79298a35838719cdc332e039ff2f31c5d722fa09": {
+      "previous_record_canonical_sha256": "df21f73b44f4e13b5aac26fe3909ee0a97941c908f3c5849123a68ca6887e35a",
+      "prior_local_behavior": null,
+      "per_changed_primary_binding": {
+        "internal/application/service/knowledge_process.go": {
+          "previous_blob": "67051c93243173ec6cf132f894e6317cbf18ea91",
+          "current_blob": "7ab1387a0ace00441689b84903de6b56e7e8d661",
+          "functions": [
+            "UpdateImageInfo",
+            "updateChunkVector",
+            "buildUpdatedChunkIndexInfos",
+            "validateUpdatedChunkIndexBudget",
+            "validateFinalIndexInfoBudget",
+            "cloneUpdatedChunkCandidate"
+          ],
+          "behavior": "UpdateImageInfo retains loadKnowledgeWrite, chunk/document ownership and child checks; clones candidates including metadata/relations/locators/BBox, builds complete changed/new caption/OCR/parent batch and admits exact final title+EmbeddingContent/raw-question inputs before CreateChunks/UpdateChunk/DeleteByChunkIDList/BatchIndex. updateChunkVector reuses pure buildUpdatedChunkIndexInfos, retaining prior skip/filter/IDs/model selection/exactPersonalConsumer register-and-wrap/ordinary-delete/BatchIndex paths. Budget uses KB+document override approximate rune allowance;0 disables, NeedsEmbeddingModel gates, no tokenizer/model estimation, no source truncation. Existing unrelated process/reparse/parser/scheduler/source/policy functions unchanged. Admission is not concurrent CAS or DB/vector atomic commit; summary/question first-write budgets and downstream truncation remain outside this fix."
+        }
+      },
+      "new_original_review_count": 0,
+      "private_input_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "e915adb147d721fc265b22db24a56a535b5bcf6c": {
+      "previous_record_canonical_sha256": "bf78624221f5304e8e3678f7a6630c6457ff9dab28d094ea395246dc2af30ef4",
+      "prior_local_behavior": null,
+      "per_changed_primary_binding": {
+        "internal/application/service/knowledge_process.go": {
+          "previous_blob": "67051c93243173ec6cf132f894e6317cbf18ea91",
+          "current_blob": "7ab1387a0ace00441689b84903de6b56e7e8d661",
+          "functions": [
+            "UpdateImageInfo",
+            "updateChunkVector",
+            "buildUpdatedChunkIndexInfos",
+            "validateUpdatedChunkIndexBudget",
+            "validateFinalIndexInfoBudget",
+            "cloneUpdatedChunkCandidate"
+          ],
+          "behavior": "UpdateImageInfo retains loadKnowledgeWrite, chunk/document ownership and child checks; clones candidates including metadata/relations/locators/BBox, builds complete changed/new caption/OCR/parent batch and admits exact final title+EmbeddingContent/raw-question inputs before CreateChunks/UpdateChunk/DeleteByChunkIDList/BatchIndex. updateChunkVector reuses pure buildUpdatedChunkIndexInfos, retaining prior skip/filter/IDs/model selection/exactPersonalConsumer register-and-wrap/ordinary-delete/BatchIndex paths. Budget uses KB+document override approximate rune allowance;0 disables, NeedsEmbeddingModel gates, no tokenizer/model estimation, no source truncation. Existing unrelated process/reparse/parser/scheduler/source/policy functions unchanged. Admission is not concurrent CAS or DB/vector atomic commit; summary/question first-write budgets and downstream truncation remain outside this fix."
+        }
+      },
+      "new_original_review_count": 0,
+      "private_input_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "26723dca3ba555c2baaed83e6e8276664b8fa395": {
+      "previous_record_canonical_sha256": "b41d263e886b30fb04a9f944f0a4d739a27e2cf524410dfbd1459954fc02efa1",
+      "prior_local_behavior": null,
+      "per_changed_primary_binding": {
+        "internal/application/service/knowledge_process.go": {
+          "previous_blob": "67051c93243173ec6cf132f894e6317cbf18ea91",
+          "current_blob": "7ab1387a0ace00441689b84903de6b56e7e8d661",
+          "functions": [
+            "UpdateImageInfo",
+            "updateChunkVector",
+            "buildUpdatedChunkIndexInfos",
+            "validateUpdatedChunkIndexBudget",
+            "validateFinalIndexInfoBudget",
+            "cloneUpdatedChunkCandidate"
+          ],
+          "behavior": "UpdateImageInfo retains loadKnowledgeWrite, chunk/document ownership and child checks; clones candidates including metadata/relations/locators/BBox, builds complete changed/new caption/OCR/parent batch and admits exact final title+EmbeddingContent/raw-question inputs before CreateChunks/UpdateChunk/DeleteByChunkIDList/BatchIndex. updateChunkVector reuses pure buildUpdatedChunkIndexInfos, retaining prior skip/filter/IDs/model selection/exactPersonalConsumer register-and-wrap/ordinary-delete/BatchIndex paths. Budget uses KB+document override approximate rune allowance;0 disables, NeedsEmbeddingModel gates, no tokenizer/model estimation, no source truncation. Existing unrelated process/reparse/parser/scheduler/source/policy functions unchanged. Admission is not concurrent CAS or DB/vector atomic commit; summary/question first-write budgets and downstream truncation remain outside this fix."
+        }
+      },
+      "new_original_review_count": 0,
+      "private_input_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "c3b9c71ca568789086bfda0dc5a2d223475cd339": {
+      "previous_record_canonical_sha256": "a608a4bb352c996b6fa08687a52be071a4581e07e5bb95446da0062b029beaa6",
+      "prior_local_behavior": "\nCurrent batch151 precise module deltas: frontend/src/i18n/locales/en-US.ts: Adds only wikiTableReview fourteen localized message keys; every pre-existing locale key/value and branding/fallback imports remain unchanged. Labels explicitly separate metadata viewing, candidate adoption and potential future model cost; no previously reviewed locale feature is newly adopted.; frontend/src/i18n/locales/ja-JP.ts: Adds only wikiTableReview fourteen localized message keys; every pre-existing locale key/value and branding/fallback imports remain unchanged. Labels explicitly separate metadata viewing, candidate adoption and potential future model cost; no previously reviewed locale feature is newly adopted.; frontend/src/i18n/locales/ko-KR.ts: Adds only wikiTableReview fourteen localized message keys; every pre-existing locale key/value and branding/fallback imports remain unchanged. Labels explicitly separate metadata viewing, candidate adoption and potential future model cost; no previously reviewed locale feature is newly adopted.; frontend/src/i18n/locales/ru-RU.ts: Adds only wikiTableReview fourteen localized message keys; every pre-existing locale key/value and branding/fallback imports remain unchanged. Labels explicitly separate metadata viewing, candidate adoption and potential future model cost; no previously reviewed locale feature is newly adopted.; frontend/src/i18n/locales/zh-CN.ts: Adds only wikiTableReview fourteen localized message keys; every pre-existing locale key/value and branding/fallback imports remain unchanged. Labels explicitly separate metadata viewing, candidate adoption and potential future model cost; no previously reviewed locale feature is newly adopted.",
+      "per_changed_primary_binding": {
+        "internal/application/service/knowledge_process.go": {
+          "previous_blob": "67051c93243173ec6cf132f894e6317cbf18ea91",
+          "current_blob": "7ab1387a0ace00441689b84903de6b56e7e8d661",
+          "functions": [
+            "UpdateImageInfo",
+            "updateChunkVector",
+            "buildUpdatedChunkIndexInfos",
+            "validateUpdatedChunkIndexBudget",
+            "validateFinalIndexInfoBudget",
+            "cloneUpdatedChunkCandidate"
+          ],
+          "behavior": "UpdateImageInfo retains loadKnowledgeWrite, chunk/document ownership and child checks; clones candidates including metadata/relations/locators/BBox, builds complete changed/new caption/OCR/parent batch and admits exact final title+EmbeddingContent/raw-question inputs before CreateChunks/UpdateChunk/DeleteByChunkIDList/BatchIndex. updateChunkVector reuses pure buildUpdatedChunkIndexInfos, retaining prior skip/filter/IDs/model selection/exactPersonalConsumer register-and-wrap/ordinary-delete/BatchIndex paths. Budget uses KB+document override approximate rune allowance;0 disables, NeedsEmbeddingModel gates, no tokenizer/model estimation, no source truncation. Existing unrelated process/reparse/parser/scheduler/source/policy functions unchanged. Admission is not concurrent CAS or DB/vector atomic commit; summary/question first-write budgets and downstream truncation remain outside this fix."
+        }
+      },
+      "new_original_review_count": 0,
+      "private_input_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "417e3959364233f3c2747d620e9b0ae42694cf24": {
+      "previous_record_canonical_sha256": "ce7005bc18ba2d27e7e3935df3576714af07bc20b2b5979ce59b5dc2afdf4c4b",
+      "prior_local_behavior": null,
+      "per_changed_primary_binding": {
+        "internal/application/service/knowledge_process.go": {
+          "previous_blob": "67051c93243173ec6cf132f894e6317cbf18ea91",
+          "current_blob": "7ab1387a0ace00441689b84903de6b56e7e8d661",
+          "functions": [
+            "UpdateImageInfo",
+            "updateChunkVector",
+            "buildUpdatedChunkIndexInfos",
+            "validateUpdatedChunkIndexBudget",
+            "validateFinalIndexInfoBudget",
+            "cloneUpdatedChunkCandidate"
+          ],
+          "behavior": "UpdateImageInfo retains loadKnowledgeWrite, chunk/document ownership and child checks; clones candidates including metadata/relations/locators/BBox, builds complete changed/new caption/OCR/parent batch and admits exact final title+EmbeddingContent/raw-question inputs before CreateChunks/UpdateChunk/DeleteByChunkIDList/BatchIndex. updateChunkVector reuses pure buildUpdatedChunkIndexInfos, retaining prior skip/filter/IDs/model selection/exactPersonalConsumer register-and-wrap/ordinary-delete/BatchIndex paths. Budget uses KB+document override approximate rune allowance;0 disables, NeedsEmbeddingModel gates, no tokenizer/model estimation, no source truncation. Existing unrelated process/reparse/parser/scheduler/source/policy functions unchanged. Admission is not concurrent CAS or DB/vector atomic commit; summary/question first-write budgets and downstream truncation remain outside this fix."
+        }
+      },
+      "new_original_review_count": 0,
+      "private_input_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "f59bc1cc3a246865c205c2ba746b41f7664cbfac": {
+      "previous_record_canonical_sha256": "88be2c5b4281bae12612c8fd776880bc783d30957c5389e5b7d57f79cbe1c1d0",
+      "prior_local_behavior": null,
+      "per_changed_primary_binding": {
+        "internal/application/service/knowledge_process.go": {
+          "previous_blob": "67051c93243173ec6cf132f894e6317cbf18ea91",
+          "current_blob": "7ab1387a0ace00441689b84903de6b56e7e8d661",
+          "functions": [
+            "UpdateImageInfo",
+            "updateChunkVector",
+            "buildUpdatedChunkIndexInfos",
+            "validateUpdatedChunkIndexBudget",
+            "validateFinalIndexInfoBudget",
+            "cloneUpdatedChunkCandidate"
+          ],
+          "behavior": "UpdateImageInfo retains loadKnowledgeWrite, chunk/document ownership and child checks; clones candidates including metadata/relations/locators/BBox, builds complete changed/new caption/OCR/parent batch and admits exact final title+EmbeddingContent/raw-question inputs before CreateChunks/UpdateChunk/DeleteByChunkIDList/BatchIndex. updateChunkVector reuses pure buildUpdatedChunkIndexInfos, retaining prior skip/filter/IDs/model selection/exactPersonalConsumer register-and-wrap/ordinary-delete/BatchIndex paths. Budget uses KB+document override approximate rune allowance;0 disables, NeedsEmbeddingModel gates, no tokenizer/model estimation, no source truncation. Existing unrelated process/reparse/parser/scheduler/source/policy functions unchanged. Admission is not concurrent CAS or DB/vector atomic commit; summary/question first-write budgets and downstream truncation remain outside this fix."
+        }
+      },
+      "new_original_review_count": 0,
+      "private_input_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "e2a58ea3cbfa28f24b828ebc1a721a12fbcf41a1": {
+      "previous_record_canonical_sha256": "64bfc2e8d91e8f4a1d76455a0a34f1a3fa4348c3dd025e8b780b307502f0d441",
+      "prior_local_behavior": null,
+      "per_changed_primary_binding": {
+        "internal/application/service/knowledge_process.go": {
+          "previous_blob": "67051c93243173ec6cf132f894e6317cbf18ea91",
+          "current_blob": "7ab1387a0ace00441689b84903de6b56e7e8d661",
+          "functions": [
+            "UpdateImageInfo",
+            "updateChunkVector",
+            "buildUpdatedChunkIndexInfos",
+            "validateUpdatedChunkIndexBudget",
+            "validateFinalIndexInfoBudget",
+            "cloneUpdatedChunkCandidate"
+          ],
+          "behavior": "UpdateImageInfo retains loadKnowledgeWrite, chunk/document ownership and child checks; clones candidates including metadata/relations/locators/BBox, builds complete changed/new caption/OCR/parent batch and admits exact final title+EmbeddingContent/raw-question inputs before CreateChunks/UpdateChunk/DeleteByChunkIDList/BatchIndex. updateChunkVector reuses pure buildUpdatedChunkIndexInfos, retaining prior skip/filter/IDs/model selection/exactPersonalConsumer register-and-wrap/ordinary-delete/BatchIndex paths. Budget uses KB+document override approximate rune allowance;0 disables, NeedsEmbeddingModel gates, no tokenizer/model estimation, no source truncation. Existing unrelated process/reparse/parser/scheduler/source/policy functions unchanged. Admission is not concurrent CAS or DB/vector atomic commit; summary/question first-write budgets and downstream truncation remain outside this fix."
+        }
+      },
+      "new_original_review_count": 0,
+      "private_input_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "67a19c685a86ab45459623c20f3ec7b7da2bfe54": {
+      "previous_record_canonical_sha256": "0df7f763cd70b9022030b0bb5c888554d89e64a767acd1a6b238565623afe058",
+      "prior_local_behavior": null,
+      "per_changed_primary_binding": {
+        "internal/application/service/knowledge_process.go": {
+          "previous_blob": "67051c93243173ec6cf132f894e6317cbf18ea91",
+          "current_blob": "7ab1387a0ace00441689b84903de6b56e7e8d661",
+          "functions": [
+            "UpdateImageInfo",
+            "updateChunkVector",
+            "buildUpdatedChunkIndexInfos",
+            "validateUpdatedChunkIndexBudget",
+            "validateFinalIndexInfoBudget",
+            "cloneUpdatedChunkCandidate"
+          ],
+          "behavior": "UpdateImageInfo retains loadKnowledgeWrite, chunk/document ownership and child checks; clones candidates including metadata/relations/locators/BBox, builds complete changed/new caption/OCR/parent batch and admits exact final title+EmbeddingContent/raw-question inputs before CreateChunks/UpdateChunk/DeleteByChunkIDList/BatchIndex. updateChunkVector reuses pure buildUpdatedChunkIndexInfos, retaining prior skip/filter/IDs/model selection/exactPersonalConsumer register-and-wrap/ordinary-delete/BatchIndex paths. Budget uses KB+document override approximate rune allowance;0 disables, NeedsEmbeddingModel gates, no tokenizer/model estimation, no source truncation. Existing unrelated process/reparse/parser/scheduler/source/policy functions unchanged. Admission is not concurrent CAS or DB/vector atomic commit; summary/question first-write budgets and downstream truncation remain outside this fix."
+        }
+      },
+      "new_original_review_count": 0,
+      "private_input_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "da3317039bdb3a3063d675b747245c8036d187cc": {
+      "previous_record_canonical_sha256": "905c43dad8a65994cf7b38d449faa4424c98ecb33c89d3a4a0131deb643984d8",
+      "prior_local_behavior": null,
+      "per_changed_primary_binding": {
+        "internal/application/service/knowledge_process.go": {
+          "previous_blob": "67051c93243173ec6cf132f894e6317cbf18ea91",
+          "current_blob": "7ab1387a0ace00441689b84903de6b56e7e8d661",
+          "functions": [
+            "UpdateImageInfo",
+            "updateChunkVector",
+            "buildUpdatedChunkIndexInfos",
+            "validateUpdatedChunkIndexBudget",
+            "validateFinalIndexInfoBudget",
+            "cloneUpdatedChunkCandidate"
+          ],
+          "behavior": "UpdateImageInfo retains loadKnowledgeWrite, chunk/document ownership and child checks; clones candidates including metadata/relations/locators/BBox, builds complete changed/new caption/OCR/parent batch and admits exact final title+EmbeddingContent/raw-question inputs before CreateChunks/UpdateChunk/DeleteByChunkIDList/BatchIndex. updateChunkVector reuses pure buildUpdatedChunkIndexInfos, retaining prior skip/filter/IDs/model selection/exactPersonalConsumer register-and-wrap/ordinary-delete/BatchIndex paths. Budget uses KB+document override approximate rune allowance;0 disables, NeedsEmbeddingModel gates, no tokenizer/model estimation, no source truncation. Existing unrelated process/reparse/parser/scheduler/source/policy functions unchanged. Admission is not concurrent CAS or DB/vector atomic commit; summary/question first-write budgets and downstream truncation remain outside this fix."
+        }
+      },
+      "new_original_review_count": 0,
+      "private_input_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "657a3ffc88c774ce8b4da0e7842826f5f04e08da": {
+      "previous_record_canonical_sha256": "88d95b7dbe1b3c105f2b31e83a2249d864b8c952a22ff473cb44c1144753bc6d",
+      "prior_local_behavior": null,
+      "per_changed_primary_binding": {
+        "internal/application/service/knowledge_process.go": {
+          "previous_blob": "67051c93243173ec6cf132f894e6317cbf18ea91",
+          "current_blob": "7ab1387a0ace00441689b84903de6b56e7e8d661",
+          "functions": [
+            "UpdateImageInfo",
+            "updateChunkVector",
+            "buildUpdatedChunkIndexInfos",
+            "validateUpdatedChunkIndexBudget",
+            "validateFinalIndexInfoBudget",
+            "cloneUpdatedChunkCandidate"
+          ],
+          "behavior": "UpdateImageInfo retains loadKnowledgeWrite, chunk/document ownership and child checks; clones candidates including metadata/relations/locators/BBox, builds complete changed/new caption/OCR/parent batch and admits exact final title+EmbeddingContent/raw-question inputs before CreateChunks/UpdateChunk/DeleteByChunkIDList/BatchIndex. updateChunkVector reuses pure buildUpdatedChunkIndexInfos, retaining prior skip/filter/IDs/model selection/exactPersonalConsumer register-and-wrap/ordinary-delete/BatchIndex paths. Budget uses KB+document override approximate rune allowance;0 disables, NeedsEmbeddingModel gates, no tokenizer/model estimation, no source truncation. Existing unrelated process/reparse/parser/scheduler/source/policy functions unchanged. Admission is not concurrent CAS or DB/vector atomic commit; summary/question first-write budgets and downstream truncation remain outside this fix."
+        }
+      },
+      "new_original_review_count": 0,
+      "private_input_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "b595e874eabacf0685bbcbfa86fb7f3e5e1d9d29": {
+      "previous_record_canonical_sha256": "475f34023fddd0da9783204cbbf7fc37bee5a486462f5a1162969c217d361683",
+      "prior_local_behavior": null,
+      "per_changed_primary_binding": {
+        "internal/application/service/knowledge_process.go": {
+          "previous_blob": "67051c93243173ec6cf132f894e6317cbf18ea91",
+          "current_blob": "7ab1387a0ace00441689b84903de6b56e7e8d661",
+          "functions": [
+            "UpdateImageInfo",
+            "updateChunkVector",
+            "buildUpdatedChunkIndexInfos",
+            "validateUpdatedChunkIndexBudget",
+            "validateFinalIndexInfoBudget",
+            "cloneUpdatedChunkCandidate"
+          ],
+          "behavior": "UpdateImageInfo retains loadKnowledgeWrite, chunk/document ownership and child checks; clones candidates including metadata/relations/locators/BBox, builds complete changed/new caption/OCR/parent batch and admits exact final title+EmbeddingContent/raw-question inputs before CreateChunks/UpdateChunk/DeleteByChunkIDList/BatchIndex. updateChunkVector reuses pure buildUpdatedChunkIndexInfos, retaining prior skip/filter/IDs/model selection/exactPersonalConsumer register-and-wrap/ordinary-delete/BatchIndex paths. Budget uses KB+document override approximate rune allowance;0 disables, NeedsEmbeddingModel gates, no tokenizer/model estimation, no source truncation. Existing unrelated process/reparse/parser/scheduler/source/policy functions unchanged. Admission is not concurrent CAS or DB/vector atomic commit; summary/question first-write budgets and downstream truncation remain outside this fix."
+        }
+      },
+      "new_original_review_count": 0,
+      "private_input_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "2bc713be516a4d89348fa4a56d7c286fd72b5f06": {
+      "previous_record_canonical_sha256": "f9b79e42d6b1aff6832d58195b9bcfa19061336c668834a03a5720bcd32078c5",
+      "prior_local_behavior": null,
+      "per_changed_primary_binding": {
+        "internal/application/service/knowledge_process.go": {
+          "previous_blob": "67051c93243173ec6cf132f894e6317cbf18ea91",
+          "current_blob": "7ab1387a0ace00441689b84903de6b56e7e8d661",
+          "functions": [
+            "UpdateImageInfo",
+            "updateChunkVector",
+            "buildUpdatedChunkIndexInfos",
+            "validateUpdatedChunkIndexBudget",
+            "validateFinalIndexInfoBudget",
+            "cloneUpdatedChunkCandidate"
+          ],
+          "behavior": "UpdateImageInfo retains loadKnowledgeWrite, chunk/document ownership and child checks; clones candidates including metadata/relations/locators/BBox, builds complete changed/new caption/OCR/parent batch and admits exact final title+EmbeddingContent/raw-question inputs before CreateChunks/UpdateChunk/DeleteByChunkIDList/BatchIndex. updateChunkVector reuses pure buildUpdatedChunkIndexInfos, retaining prior skip/filter/IDs/model selection/exactPersonalConsumer register-and-wrap/ordinary-delete/BatchIndex paths. Budget uses KB+document override approximate rune allowance;0 disables, NeedsEmbeddingModel gates, no tokenizer/model estimation, no source truncation. Existing unrelated process/reparse/parser/scheduler/source/policy functions unchanged. Admission is not concurrent CAS or DB/vector atomic commit; summary/question first-write budgets and downstream truncation remain outside this fix."
+        }
+      },
+      "new_original_review_count": 0,
+      "private_input_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "f420ecfa995bf5da88183c9429a4d02c7d9f36de": {
+      "previous_record_canonical_sha256": "67df32e389c64841c542c05eb83ca6b619ac2b850cac9913c52bb917eb60fcaa",
+      "prior_local_behavior": null,
+      "per_changed_primary_binding": {
+        "internal/application/service/knowledge_process.go": {
+          "previous_blob": "67051c93243173ec6cf132f894e6317cbf18ea91",
+          "current_blob": "7ab1387a0ace00441689b84903de6b56e7e8d661",
+          "functions": [
+            "UpdateImageInfo",
+            "updateChunkVector",
+            "buildUpdatedChunkIndexInfos",
+            "validateUpdatedChunkIndexBudget",
+            "validateFinalIndexInfoBudget",
+            "cloneUpdatedChunkCandidate"
+          ],
+          "behavior": "UpdateImageInfo retains loadKnowledgeWrite, chunk/document ownership and child checks; clones candidates including metadata/relations/locators/BBox, builds complete changed/new caption/OCR/parent batch and admits exact final title+EmbeddingContent/raw-question inputs before CreateChunks/UpdateChunk/DeleteByChunkIDList/BatchIndex. updateChunkVector reuses pure buildUpdatedChunkIndexInfos, retaining prior skip/filter/IDs/model selection/exactPersonalConsumer register-and-wrap/ordinary-delete/BatchIndex paths. Budget uses KB+document override approximate rune allowance;0 disables, NeedsEmbeddingModel gates, no tokenizer/model estimation, no source truncation. Existing unrelated process/reparse/parser/scheduler/source/policy functions unchanged. Admission is not concurrent CAS or DB/vector atomic commit; summary/question first-write budgets and downstream truncation remain outside this fix."
+        }
+      },
+      "new_original_review_count": 0,
+      "private_input_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "868198a9d667502ddf110e0361d2dd4ec855391d": {
+      "previous_record_canonical_sha256": "621f5c0bcf9ba86afca79e7d014e9c66b89a9e06881495927fc6edb683580aac",
+      "prior_local_behavior": null,
+      "per_changed_primary_binding": {
+        "internal/application/service/knowledge_process.go": {
+          "previous_blob": "67051c93243173ec6cf132f894e6317cbf18ea91",
+          "current_blob": "7ab1387a0ace00441689b84903de6b56e7e8d661",
+          "functions": [
+            "UpdateImageInfo",
+            "updateChunkVector",
+            "buildUpdatedChunkIndexInfos",
+            "validateUpdatedChunkIndexBudget",
+            "validateFinalIndexInfoBudget",
+            "cloneUpdatedChunkCandidate"
+          ],
+          "behavior": "UpdateImageInfo retains loadKnowledgeWrite, chunk/document ownership and child checks; clones candidates including metadata/relations/locators/BBox, builds complete changed/new caption/OCR/parent batch and admits exact final title+EmbeddingContent/raw-question inputs before CreateChunks/UpdateChunk/DeleteByChunkIDList/BatchIndex. updateChunkVector reuses pure buildUpdatedChunkIndexInfos, retaining prior skip/filter/IDs/model selection/exactPersonalConsumer register-and-wrap/ordinary-delete/BatchIndex paths. Budget uses KB+document override approximate rune allowance;0 disables, NeedsEmbeddingModel gates, no tokenizer/model estimation, no source truncation. Existing unrelated process/reparse/parser/scheduler/source/policy functions unchanged. Admission is not concurrent CAS or DB/vector atomic commit; summary/question first-write budgets and downstream truncation remain outside this fix."
+        }
+      },
+      "new_original_review_count": 0,
+      "private_input_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "42835ae56c774611e432668b54a60e5aadcb3f70": {
+      "previous_record_canonical_sha256": "4acda2ad9160c90cb201dc6b531f6f74f08f3f3c9a0f12964f160af2bce0ae1b",
+      "prior_local_behavior": null,
+      "per_changed_primary_binding": {
+        "internal/application/service/knowledge_process.go": {
+          "previous_blob": "67051c93243173ec6cf132f894e6317cbf18ea91",
+          "current_blob": "7ab1387a0ace00441689b84903de6b56e7e8d661",
+          "functions": [
+            "UpdateImageInfo",
+            "updateChunkVector",
+            "buildUpdatedChunkIndexInfos",
+            "validateUpdatedChunkIndexBudget",
+            "validateFinalIndexInfoBudget",
+            "cloneUpdatedChunkCandidate"
+          ],
+          "behavior": "UpdateImageInfo retains loadKnowledgeWrite, chunk/document ownership and child checks; clones candidates including metadata/relations/locators/BBox, builds complete changed/new caption/OCR/parent batch and admits exact final title+EmbeddingContent/raw-question inputs before CreateChunks/UpdateChunk/DeleteByChunkIDList/BatchIndex. updateChunkVector reuses pure buildUpdatedChunkIndexInfos, retaining prior skip/filter/IDs/model selection/exactPersonalConsumer register-and-wrap/ordinary-delete/BatchIndex paths. Budget uses KB+document override approximate rune allowance;0 disables, NeedsEmbeddingModel gates, no tokenizer/model estimation, no source truncation. Existing unrelated process/reparse/parser/scheduler/source/policy functions unchanged. Admission is not concurrent CAS or DB/vector atomic commit; summary/question first-write budgets and downstream truncation remain outside this fix."
+        }
+      },
+      "new_original_review_count": 0,
+      "private_input_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "8a52858d877189fec1ccbd6770d3649b835ad206": {
+      "previous_record_canonical_sha256": "f0f499d9cbe4c5caeacfff8c772469429093be3308475d4d3276e68f58b0c1f5",
+      "prior_local_behavior": null,
+      "per_changed_primary_binding": {
+        "internal/application/service/knowledge_process.go": {
+          "previous_blob": "67051c93243173ec6cf132f894e6317cbf18ea91",
+          "current_blob": "7ab1387a0ace00441689b84903de6b56e7e8d661",
+          "functions": [
+            "UpdateImageInfo",
+            "updateChunkVector",
+            "buildUpdatedChunkIndexInfos",
+            "validateUpdatedChunkIndexBudget",
+            "validateFinalIndexInfoBudget",
+            "cloneUpdatedChunkCandidate"
+          ],
+          "behavior": "UpdateImageInfo retains loadKnowledgeWrite, chunk/document ownership and child checks; clones candidates including metadata/relations/locators/BBox, builds complete changed/new caption/OCR/parent batch and admits exact final title+EmbeddingContent/raw-question inputs before CreateChunks/UpdateChunk/DeleteByChunkIDList/BatchIndex. updateChunkVector reuses pure buildUpdatedChunkIndexInfos, retaining prior skip/filter/IDs/model selection/exactPersonalConsumer register-and-wrap/ordinary-delete/BatchIndex paths. Budget uses KB+document override approximate rune allowance;0 disables, NeedsEmbeddingModel gates, no tokenizer/model estimation, no source truncation. Existing unrelated process/reparse/parser/scheduler/source/policy functions unchanged. Admission is not concurrent CAS or DB/vector atomic commit; summary/question first-write budgets and downstream truncation remain outside this fix."
+        }
+      },
+      "new_original_review_count": 0,
+      "private_input_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "f5cfa0ff5fa87c45f59d4176f4ac8bb922bd5dd8": {
+      "previous_record_canonical_sha256": "6f127518feddc0cea4ad3dc4356e890e7cc7bc7dceadf1c79645193dd1914d2c",
+      "prior_local_behavior": null,
+      "per_changed_primary_binding": {
+        "internal/application/service/knowledge_process.go": {
+          "previous_blob": "67051c93243173ec6cf132f894e6317cbf18ea91",
+          "current_blob": "7ab1387a0ace00441689b84903de6b56e7e8d661",
+          "functions": [
+            "UpdateImageInfo",
+            "updateChunkVector",
+            "buildUpdatedChunkIndexInfos",
+            "validateUpdatedChunkIndexBudget",
+            "validateFinalIndexInfoBudget",
+            "cloneUpdatedChunkCandidate"
+          ],
+          "behavior": "UpdateImageInfo retains loadKnowledgeWrite, chunk/document ownership and child checks; clones candidates including metadata/relations/locators/BBox, builds complete changed/new caption/OCR/parent batch and admits exact final title+EmbeddingContent/raw-question inputs before CreateChunks/UpdateChunk/DeleteByChunkIDList/BatchIndex. updateChunkVector reuses pure buildUpdatedChunkIndexInfos, retaining prior skip/filter/IDs/model selection/exactPersonalConsumer register-and-wrap/ordinary-delete/BatchIndex paths. Budget uses KB+document override approximate rune allowance;0 disables, NeedsEmbeddingModel gates, no tokenizer/model estimation, no source truncation. Existing unrelated process/reparse/parser/scheduler/source/policy functions unchanged. Admission is not concurrent CAS or DB/vector atomic commit; summary/question first-write budgets and downstream truncation remain outside this fix."
+        }
+      },
+      "new_original_review_count": 0,
+      "private_input_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "fb2c66ec2d4a26ad1257e57255914623897ebca8": {
+      "previous_record_canonical_sha256": "d01a68974d7888e83f8c686170ae3693b4f34dd17f7e7710cf40258960ddf7d3",
+      "prior_local_behavior": null,
+      "per_changed_primary_binding": {
+        "internal/application/service/knowledge_process.go": {
+          "previous_blob": "67051c93243173ec6cf132f894e6317cbf18ea91",
+          "current_blob": "7ab1387a0ace00441689b84903de6b56e7e8d661",
+          "functions": [
+            "UpdateImageInfo",
+            "updateChunkVector",
+            "buildUpdatedChunkIndexInfos",
+            "validateUpdatedChunkIndexBudget",
+            "validateFinalIndexInfoBudget",
+            "cloneUpdatedChunkCandidate"
+          ],
+          "behavior": "UpdateImageInfo retains loadKnowledgeWrite, chunk/document ownership and child checks; clones candidates including metadata/relations/locators/BBox, builds complete changed/new caption/OCR/parent batch and admits exact final title+EmbeddingContent/raw-question inputs before CreateChunks/UpdateChunk/DeleteByChunkIDList/BatchIndex. updateChunkVector reuses pure buildUpdatedChunkIndexInfos, retaining prior skip/filter/IDs/model selection/exactPersonalConsumer register-and-wrap/ordinary-delete/BatchIndex paths. Budget uses KB+document override approximate rune allowance;0 disables, NeedsEmbeddingModel gates, no tokenizer/model estimation, no source truncation. Existing unrelated process/reparse/parser/scheduler/source/policy functions unchanged. Admission is not concurrent CAS or DB/vector atomic commit; summary/question first-write budgets and downstream truncation remain outside this fix."
+        }
+      },
+      "new_original_review_count": 0,
+      "private_input_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "e50ea9fe30c578029998f2b657db45bcc720ddc5": {
+      "previous_record_canonical_sha256": "713d65da705365553e74fd3d61ce5eea05957fdbee9821b6dd3c709c2a7cea2c",
+      "prior_local_behavior": null,
+      "per_changed_primary_binding": {
+        "internal/application/service/knowledge_process.go": {
+          "previous_blob": "67051c93243173ec6cf132f894e6317cbf18ea91",
+          "current_blob": "7ab1387a0ace00441689b84903de6b56e7e8d661",
+          "functions": [
+            "UpdateImageInfo",
+            "updateChunkVector",
+            "buildUpdatedChunkIndexInfos",
+            "validateUpdatedChunkIndexBudget",
+            "validateFinalIndexInfoBudget",
+            "cloneUpdatedChunkCandidate"
+          ],
+          "behavior": "UpdateImageInfo retains loadKnowledgeWrite, chunk/document ownership and child checks; clones candidates including metadata/relations/locators/BBox, builds complete changed/new caption/OCR/parent batch and admits exact final title+EmbeddingContent/raw-question inputs before CreateChunks/UpdateChunk/DeleteByChunkIDList/BatchIndex. updateChunkVector reuses pure buildUpdatedChunkIndexInfos, retaining prior skip/filter/IDs/model selection/exactPersonalConsumer register-and-wrap/ordinary-delete/BatchIndex paths. Budget uses KB+document override approximate rune allowance;0 disables, NeedsEmbeddingModel gates, no tokenizer/model estimation, no source truncation. Existing unrelated process/reparse/parser/scheduler/source/policy functions unchanged. Admission is not concurrent CAS or DB/vector atomic commit; summary/question first-write budgets and downstream truncation remain outside this fix."
+        }
+      },
+      "new_original_review_count": 0,
+      "private_input_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "d27ecade656a1f2335baa2520d2622a297036ea5": {
+      "previous_record_canonical_sha256": "c09b04fdeaa147f787e70b3922ab3778d4c1be29a8b8ae748991400f405d62d3",
+      "prior_local_behavior": null,
+      "per_changed_primary_binding": {
+        "internal/application/service/knowledge_process.go": {
+          "previous_blob": "67051c93243173ec6cf132f894e6317cbf18ea91",
+          "current_blob": "7ab1387a0ace00441689b84903de6b56e7e8d661",
+          "functions": [
+            "UpdateImageInfo",
+            "updateChunkVector",
+            "buildUpdatedChunkIndexInfos",
+            "validateUpdatedChunkIndexBudget",
+            "validateFinalIndexInfoBudget",
+            "cloneUpdatedChunkCandidate"
+          ],
+          "behavior": "UpdateImageInfo retains loadKnowledgeWrite, chunk/document ownership and child checks; clones candidates including metadata/relations/locators/BBox, builds complete changed/new caption/OCR/parent batch and admits exact final title+EmbeddingContent/raw-question inputs before CreateChunks/UpdateChunk/DeleteByChunkIDList/BatchIndex. updateChunkVector reuses pure buildUpdatedChunkIndexInfos, retaining prior skip/filter/IDs/model selection/exactPersonalConsumer register-and-wrap/ordinary-delete/BatchIndex paths. Budget uses KB+document override approximate rune allowance;0 disables, NeedsEmbeddingModel gates, no tokenizer/model estimation, no source truncation. Existing unrelated process/reparse/parser/scheduler/source/policy functions unchanged. Admission is not concurrent CAS or DB/vector atomic commit; summary/question first-write budgets and downstream truncation remain outside this fix."
+        }
+      },
+      "new_original_review_count": 0,
+      "private_input_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "f060553906b930b18d6a4fe4fc5ee6adfd0aa276": {
+      "previous_record_canonical_sha256": "49f2888c7e600a3b459b64ebd05911ce4fe4f5c6dc830be0acaed77ad02a139d",
+      "prior_local_behavior": null,
+      "per_changed_primary_binding": {
+        "internal/application/service/knowledge_process.go": {
+          "previous_blob": "67051c93243173ec6cf132f894e6317cbf18ea91",
+          "current_blob": "7ab1387a0ace00441689b84903de6b56e7e8d661",
+          "functions": [
+            "UpdateImageInfo",
+            "updateChunkVector",
+            "buildUpdatedChunkIndexInfos",
+            "validateUpdatedChunkIndexBudget",
+            "validateFinalIndexInfoBudget",
+            "cloneUpdatedChunkCandidate"
+          ],
+          "behavior": "UpdateImageInfo retains loadKnowledgeWrite, chunk/document ownership and child checks; clones candidates including metadata/relations/locators/BBox, builds complete changed/new caption/OCR/parent batch and admits exact final title+EmbeddingContent/raw-question inputs before CreateChunks/UpdateChunk/DeleteByChunkIDList/BatchIndex. updateChunkVector reuses pure buildUpdatedChunkIndexInfos, retaining prior skip/filter/IDs/model selection/exactPersonalConsumer register-and-wrap/ordinary-delete/BatchIndex paths. Budget uses KB+document override approximate rune allowance;0 disables, NeedsEmbeddingModel gates, no tokenizer/model estimation, no source truncation. Existing unrelated process/reparse/parser/scheduler/source/policy functions unchanged. Admission is not concurrent CAS or DB/vector atomic commit; summary/question first-write budgets and downstream truncation remain outside this fix."
+        }
+      },
+      "new_original_review_count": 0,
+      "private_input_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "2050a2585315bd516787b6a197d740862f0569f5": {
+      "previous_record_canonical_sha256": "83c47f29089132e4133b29c6657a62f573b8906ca760e19ae5c6434074f0fe7a",
+      "prior_local_behavior": null,
+      "per_changed_primary_binding": {
+        "internal/application/service/knowledge_process.go": {
+          "previous_blob": "67051c93243173ec6cf132f894e6317cbf18ea91",
+          "current_blob": "7ab1387a0ace00441689b84903de6b56e7e8d661",
+          "functions": [
+            "UpdateImageInfo",
+            "updateChunkVector",
+            "buildUpdatedChunkIndexInfos",
+            "validateUpdatedChunkIndexBudget",
+            "validateFinalIndexInfoBudget",
+            "cloneUpdatedChunkCandidate"
+          ],
+          "behavior": "UpdateImageInfo retains loadKnowledgeWrite, chunk/document ownership and child checks; clones candidates including metadata/relations/locators/BBox, builds complete changed/new caption/OCR/parent batch and admits exact final title+EmbeddingContent/raw-question inputs before CreateChunks/UpdateChunk/DeleteByChunkIDList/BatchIndex. updateChunkVector reuses pure buildUpdatedChunkIndexInfos, retaining prior skip/filter/IDs/model selection/exactPersonalConsumer register-and-wrap/ordinary-delete/BatchIndex paths. Budget uses KB+document override approximate rune allowance;0 disables, NeedsEmbeddingModel gates, no tokenizer/model estimation, no source truncation. Existing unrelated process/reparse/parser/scheduler/source/policy functions unchanged. Admission is not concurrent CAS or DB/vector atomic commit; summary/question first-write budgets and downstream truncation remain outside this fix."
+        }
+      },
+      "new_original_review_count": 0,
+      "private_input_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "26a37cb2d0f69dd485ed8a01fd7f857a93e80536": {
+      "previous_record_canonical_sha256": "e270f85f6da3efcacd5d64d22b9f299f127f5f8ddaee61fffafd315c35b8026b",
+      "prior_local_behavior": null,
+      "per_changed_primary_binding": {
+        "internal/application/service/knowledge_process.go": {
+          "previous_blob": "67051c93243173ec6cf132f894e6317cbf18ea91",
+          "current_blob": "7ab1387a0ace00441689b84903de6b56e7e8d661",
+          "functions": [
+            "UpdateImageInfo",
+            "updateChunkVector",
+            "buildUpdatedChunkIndexInfos",
+            "validateUpdatedChunkIndexBudget",
+            "validateFinalIndexInfoBudget",
+            "cloneUpdatedChunkCandidate"
+          ],
+          "behavior": "UpdateImageInfo retains loadKnowledgeWrite, chunk/document ownership and child checks; clones candidates including metadata/relations/locators/BBox, builds complete changed/new caption/OCR/parent batch and admits exact final title+EmbeddingContent/raw-question inputs before CreateChunks/UpdateChunk/DeleteByChunkIDList/BatchIndex. updateChunkVector reuses pure buildUpdatedChunkIndexInfos, retaining prior skip/filter/IDs/model selection/exactPersonalConsumer register-and-wrap/ordinary-delete/BatchIndex paths. Budget uses KB+document override approximate rune allowance;0 disables, NeedsEmbeddingModel gates, no tokenizer/model estimation, no source truncation. Existing unrelated process/reparse/parser/scheduler/source/policy functions unchanged. Admission is not concurrent CAS or DB/vector atomic commit; summary/question first-write budgets and downstream truncation remain outside this fix."
+        }
+      },
+      "new_original_review_count": 0,
+      "private_input_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "171060f76f079d422a9ede55d9b4f941656d596e": {
+      "previous_record_canonical_sha256": "5536d31a93f785e275a0ce401211387eaa7700387709ab8ddc86062b594c285f",
+      "prior_local_behavior": null,
+      "per_changed_primary_binding": {
+        "internal/application/service/knowledge_process.go": {
+          "previous_blob": "67051c93243173ec6cf132f894e6317cbf18ea91",
+          "current_blob": "7ab1387a0ace00441689b84903de6b56e7e8d661",
+          "functions": [
+            "UpdateImageInfo",
+            "updateChunkVector",
+            "buildUpdatedChunkIndexInfos",
+            "validateUpdatedChunkIndexBudget",
+            "validateFinalIndexInfoBudget",
+            "cloneUpdatedChunkCandidate"
+          ],
+          "behavior": "UpdateImageInfo retains loadKnowledgeWrite, chunk/document ownership and child checks; clones candidates including metadata/relations/locators/BBox, builds complete changed/new caption/OCR/parent batch and admits exact final title+EmbeddingContent/raw-question inputs before CreateChunks/UpdateChunk/DeleteByChunkIDList/BatchIndex. updateChunkVector reuses pure buildUpdatedChunkIndexInfos, retaining prior skip/filter/IDs/model selection/exactPersonalConsumer register-and-wrap/ordinary-delete/BatchIndex paths. Budget uses KB+document override approximate rune allowance;0 disables, NeedsEmbeddingModel gates, no tokenizer/model estimation, no source truncation. Existing unrelated process/reparse/parser/scheduler/source/policy functions unchanged. Admission is not concurrent CAS or DB/vector atomic commit; summary/question first-write budgets and downstream truncation remain outside this fix."
+        }
+      },
+      "new_original_review_count": 0,
+      "private_input_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "60ef4d77c4b09144691005f6e637271072188c3e": {
+      "previous_record_canonical_sha256": "e150f0362aa3f732c9f499177809d086d930831e3b2d97d21219d61ba3b86f24",
+      "prior_local_behavior": null,
+      "per_changed_primary_binding": {
+        "internal/application/service/knowledge_process.go": {
+          "previous_blob": "67051c93243173ec6cf132f894e6317cbf18ea91",
+          "current_blob": "7ab1387a0ace00441689b84903de6b56e7e8d661",
+          "functions": [
+            "UpdateImageInfo",
+            "updateChunkVector",
+            "buildUpdatedChunkIndexInfos",
+            "validateUpdatedChunkIndexBudget",
+            "validateFinalIndexInfoBudget",
+            "cloneUpdatedChunkCandidate"
+          ],
+          "behavior": "UpdateImageInfo retains loadKnowledgeWrite, chunk/document ownership and child checks; clones candidates including metadata/relations/locators/BBox, builds complete changed/new caption/OCR/parent batch and admits exact final title+EmbeddingContent/raw-question inputs before CreateChunks/UpdateChunk/DeleteByChunkIDList/BatchIndex. updateChunkVector reuses pure buildUpdatedChunkIndexInfos, retaining prior skip/filter/IDs/model selection/exactPersonalConsumer register-and-wrap/ordinary-delete/BatchIndex paths. Budget uses KB+document override approximate rune allowance;0 disables, NeedsEmbeddingModel gates, no tokenizer/model estimation, no source truncation. Existing unrelated process/reparse/parser/scheduler/source/policy functions unchanged. Admission is not concurrent CAS or DB/vector atomic commit; summary/question first-write budgets and downstream truncation remain outside this fix."
+        }
+      },
+      "new_original_review_count": 0,
+      "private_input_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "7029f7102ae3cbd779354890bf14a08436071ea8": {
+      "previous_record_canonical_sha256": "2b31f2991b45866426c408fa43318d1e13bdc649ea22a5451bdf5e8b02b2592b",
+      "prior_local_behavior": null,
+      "per_changed_primary_binding": {
+        "internal/application/service/knowledge_process.go": {
+          "previous_blob": "67051c93243173ec6cf132f894e6317cbf18ea91",
+          "current_blob": "7ab1387a0ace00441689b84903de6b56e7e8d661",
+          "functions": [
+            "UpdateImageInfo",
+            "updateChunkVector",
+            "buildUpdatedChunkIndexInfos",
+            "validateUpdatedChunkIndexBudget",
+            "validateFinalIndexInfoBudget",
+            "cloneUpdatedChunkCandidate"
+          ],
+          "behavior": "UpdateImageInfo retains loadKnowledgeWrite, chunk/document ownership and child checks; clones candidates including metadata/relations/locators/BBox, builds complete changed/new caption/OCR/parent batch and admits exact final title+EmbeddingContent/raw-question inputs before CreateChunks/UpdateChunk/DeleteByChunkIDList/BatchIndex. updateChunkVector reuses pure buildUpdatedChunkIndexInfos, retaining prior skip/filter/IDs/model selection/exactPersonalConsumer register-and-wrap/ordinary-delete/BatchIndex paths. Budget uses KB+document override approximate rune allowance;0 disables, NeedsEmbeddingModel gates, no tokenizer/model estimation, no source truncation. Existing unrelated process/reparse/parser/scheduler/source/policy functions unchanged. Admission is not concurrent CAS or DB/vector atomic commit; summary/question first-write budgets and downstream truncation remain outside this fix."
+        }
+      },
+      "new_original_review_count": 0,
+      "private_input_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "538437e42932763674ff8b9e620cc0ae86a526b8": {
+      "previous_record_canonical_sha256": "452de7f84e154d628371ac14fed0dc1778608b3575397a50171511510f9cfb45",
+      "prior_local_behavior": null,
+      "per_changed_primary_binding": {
+        "internal/application/service/knowledge_process.go": {
+          "previous_blob": "67051c93243173ec6cf132f894e6317cbf18ea91",
+          "current_blob": "7ab1387a0ace00441689b84903de6b56e7e8d661",
+          "functions": [
+            "UpdateImageInfo",
+            "updateChunkVector",
+            "buildUpdatedChunkIndexInfos",
+            "validateUpdatedChunkIndexBudget",
+            "validateFinalIndexInfoBudget",
+            "cloneUpdatedChunkCandidate"
+          ],
+          "behavior": "UpdateImageInfo retains loadKnowledgeWrite, chunk/document ownership and child checks; clones candidates including metadata/relations/locators/BBox, builds complete changed/new caption/OCR/parent batch and admits exact final title+EmbeddingContent/raw-question inputs before CreateChunks/UpdateChunk/DeleteByChunkIDList/BatchIndex. updateChunkVector reuses pure buildUpdatedChunkIndexInfos, retaining prior skip/filter/IDs/model selection/exactPersonalConsumer register-and-wrap/ordinary-delete/BatchIndex paths. Budget uses KB+document override approximate rune allowance;0 disables, NeedsEmbeddingModel gates, no tokenizer/model estimation, no source truncation. Existing unrelated process/reparse/parser/scheduler/source/policy functions unchanged. Admission is not concurrent CAS or DB/vector atomic commit; summary/question first-write budgets and downstream truncation remain outside this fix."
+        }
+      },
+      "new_original_review_count": 0,
+      "private_input_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "cbfd66fd922df3632448e0bfd5925a6c10196fc8": {
+      "previous_record_canonical_sha256": "d3fd6bcc8fd5086352a57eede9852fe167340d977b166501518c041fb0e2da2c",
+      "prior_local_behavior": null,
+      "per_changed_primary_binding": {
+        "internal/application/service/knowledge_process.go": {
+          "previous_blob": "67051c93243173ec6cf132f894e6317cbf18ea91",
+          "current_blob": "7ab1387a0ace00441689b84903de6b56e7e8d661",
+          "functions": [
+            "UpdateImageInfo",
+            "updateChunkVector",
+            "buildUpdatedChunkIndexInfos",
+            "validateUpdatedChunkIndexBudget",
+            "validateFinalIndexInfoBudget",
+            "cloneUpdatedChunkCandidate"
+          ],
+          "behavior": "UpdateImageInfo retains loadKnowledgeWrite, chunk/document ownership and child checks; clones candidates including metadata/relations/locators/BBox, builds complete changed/new caption/OCR/parent batch and admits exact final title+EmbeddingContent/raw-question inputs before CreateChunks/UpdateChunk/DeleteByChunkIDList/BatchIndex. updateChunkVector reuses pure buildUpdatedChunkIndexInfos, retaining prior skip/filter/IDs/model selection/exactPersonalConsumer register-and-wrap/ordinary-delete/BatchIndex paths. Budget uses KB+document override approximate rune allowance;0 disables, NeedsEmbeddingModel gates, no tokenizer/model estimation, no source truncation. Existing unrelated process/reparse/parser/scheduler/source/policy functions unchanged. Admission is not concurrent CAS or DB/vector atomic commit; summary/question first-write budgets and downstream truncation remain outside this fix."
+        }
+      },
+      "new_original_review_count": 0,
+      "private_input_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "60eafa74786f8a8eb22e1d88168937e9514ac4c8": {
+      "previous_record_canonical_sha256": "75d9c855d4cff459694f1454e4bc71841d098094254dc317c1eb55e1349b589c",
+      "prior_local_behavior": null,
+      "per_changed_primary_binding": {
+        "internal/application/service/knowledge_process.go": {
+          "previous_blob": "67051c93243173ec6cf132f894e6317cbf18ea91",
+          "current_blob": "7ab1387a0ace00441689b84903de6b56e7e8d661",
+          "functions": [
+            "UpdateImageInfo",
+            "updateChunkVector",
+            "buildUpdatedChunkIndexInfos",
+            "validateUpdatedChunkIndexBudget",
+            "validateFinalIndexInfoBudget",
+            "cloneUpdatedChunkCandidate"
+          ],
+          "behavior": "UpdateImageInfo retains loadKnowledgeWrite, chunk/document ownership and child checks; clones candidates including metadata/relations/locators/BBox, builds complete changed/new caption/OCR/parent batch and admits exact final title+EmbeddingContent/raw-question inputs before CreateChunks/UpdateChunk/DeleteByChunkIDList/BatchIndex. updateChunkVector reuses pure buildUpdatedChunkIndexInfos, retaining prior skip/filter/IDs/model selection/exactPersonalConsumer register-and-wrap/ordinary-delete/BatchIndex paths. Budget uses KB+document override approximate rune allowance;0 disables, NeedsEmbeddingModel gates, no tokenizer/model estimation, no source truncation. Existing unrelated process/reparse/parser/scheduler/source/policy functions unchanged. Admission is not concurrent CAS or DB/vector atomic commit; summary/question first-write budgets and downstream truncation remain outside this fix."
+        }
+      },
+      "new_original_review_count": 0,
+      "private_input_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "84b9e275f7086bb8f6eafd3a550bf6692002825b": {
+      "previous_record_canonical_sha256": "45a307b24bc26535145f7ffeb7c198be3bfb0419bfa6e423175847bf79fc727c",
+      "prior_local_behavior": null,
+      "per_changed_primary_binding": {
+        "internal/application/service/knowledge_process.go": {
+          "previous_blob": "67051c93243173ec6cf132f894e6317cbf18ea91",
+          "current_blob": "7ab1387a0ace00441689b84903de6b56e7e8d661",
+          "functions": [
+            "UpdateImageInfo",
+            "updateChunkVector",
+            "buildUpdatedChunkIndexInfos",
+            "validateUpdatedChunkIndexBudget",
+            "validateFinalIndexInfoBudget",
+            "cloneUpdatedChunkCandidate"
+          ],
+          "behavior": "UpdateImageInfo retains loadKnowledgeWrite, chunk/document ownership and child checks; clones candidates including metadata/relations/locators/BBox, builds complete changed/new caption/OCR/parent batch and admits exact final title+EmbeddingContent/raw-question inputs before CreateChunks/UpdateChunk/DeleteByChunkIDList/BatchIndex. updateChunkVector reuses pure buildUpdatedChunkIndexInfos, retaining prior skip/filter/IDs/model selection/exactPersonalConsumer register-and-wrap/ordinary-delete/BatchIndex paths. Budget uses KB+document override approximate rune allowance;0 disables, NeedsEmbeddingModel gates, no tokenizer/model estimation, no source truncation. Existing unrelated process/reparse/parser/scheduler/source/policy functions unchanged. Admission is not concurrent CAS or DB/vector atomic commit; summary/question first-write budgets and downstream truncation remain outside this fix."
+        }
+      },
+      "new_original_review_count": 0,
+      "private_input_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "304b319ae9997c8c3abd1fcf4046eb993df69594": {
+      "previous_record_canonical_sha256": "a8ba31fe45694bea77d5d01fd2e984e30cba05763bb3e23a40829b727d594bfb",
+      "prior_local_behavior": null,
+      "per_changed_primary_binding": {
+        "internal/application/service/knowledge_process.go": {
+          "previous_blob": "67051c93243173ec6cf132f894e6317cbf18ea91",
+          "current_blob": "7ab1387a0ace00441689b84903de6b56e7e8d661",
+          "functions": [
+            "UpdateImageInfo",
+            "updateChunkVector",
+            "buildUpdatedChunkIndexInfos",
+            "validateUpdatedChunkIndexBudget",
+            "validateFinalIndexInfoBudget",
+            "cloneUpdatedChunkCandidate"
+          ],
+          "behavior": "UpdateImageInfo retains loadKnowledgeWrite, chunk/document ownership and child checks; clones candidates including metadata/relations/locators/BBox, builds complete changed/new caption/OCR/parent batch and admits exact final title+EmbeddingContent/raw-question inputs before CreateChunks/UpdateChunk/DeleteByChunkIDList/BatchIndex. updateChunkVector reuses pure buildUpdatedChunkIndexInfos, retaining prior skip/filter/IDs/model selection/exactPersonalConsumer register-and-wrap/ordinary-delete/BatchIndex paths. Budget uses KB+document override approximate rune allowance;0 disables, NeedsEmbeddingModel gates, no tokenizer/model estimation, no source truncation. Existing unrelated process/reparse/parser/scheduler/source/policy functions unchanged. Admission is not concurrent CAS or DB/vector atomic commit; summary/question first-write budgets and downstream truncation remain outside this fix."
+        }
+      },
+      "new_original_review_count": 0,
+      "private_input_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "640fcb618af7df80c1948026f102c0f5fc953ceb": {
+      "previous_record_canonical_sha256": "72743b9a3f945ff29e044afb593e0a002ffd562bb11b392cdd1669122862bb88",
+      "prior_local_behavior": null,
+      "per_changed_primary_binding": {
+        "internal/application/service/knowledge_process.go": {
+          "previous_blob": "67051c93243173ec6cf132f894e6317cbf18ea91",
+          "current_blob": "7ab1387a0ace00441689b84903de6b56e7e8d661",
+          "functions": [
+            "UpdateImageInfo",
+            "updateChunkVector",
+            "buildUpdatedChunkIndexInfos",
+            "validateUpdatedChunkIndexBudget",
+            "validateFinalIndexInfoBudget",
+            "cloneUpdatedChunkCandidate"
+          ],
+          "behavior": "UpdateImageInfo retains loadKnowledgeWrite, chunk/document ownership and child checks; clones candidates including metadata/relations/locators/BBox, builds complete changed/new caption/OCR/parent batch and admits exact final title+EmbeddingContent/raw-question inputs before CreateChunks/UpdateChunk/DeleteByChunkIDList/BatchIndex. updateChunkVector reuses pure buildUpdatedChunkIndexInfos, retaining prior skip/filter/IDs/model selection/exactPersonalConsumer register-and-wrap/ordinary-delete/BatchIndex paths. Budget uses KB+document override approximate rune allowance;0 disables, NeedsEmbeddingModel gates, no tokenizer/model estimation, no source truncation. Existing unrelated process/reparse/parser/scheduler/source/policy functions unchanged. Admission is not concurrent CAS or DB/vector atomic commit; summary/question first-write budgets and downstream truncation remain outside this fix."
+        }
+      },
+      "new_original_review_count": 0,
+      "private_input_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "bc1ade36b933ff7689f1659d670cfd5683c174c5": {
+      "previous_record_canonical_sha256": "94283c0bbb6005b0cf1502e7c118b3557b94a9444ac78219e8d78bf54a7c96aa",
+      "prior_local_behavior": null,
+      "per_changed_primary_binding": {
+        "internal/application/service/knowledge_process.go": {
+          "previous_blob": "67051c93243173ec6cf132f894e6317cbf18ea91",
+          "current_blob": "7ab1387a0ace00441689b84903de6b56e7e8d661",
+          "functions": [
+            "UpdateImageInfo",
+            "updateChunkVector",
+            "buildUpdatedChunkIndexInfos",
+            "validateUpdatedChunkIndexBudget",
+            "validateFinalIndexInfoBudget",
+            "cloneUpdatedChunkCandidate"
+          ],
+          "behavior": "UpdateImageInfo retains loadKnowledgeWrite, chunk/document ownership and child checks; clones candidates including metadata/relations/locators/BBox, builds complete changed/new caption/OCR/parent batch and admits exact final title+EmbeddingContent/raw-question inputs before CreateChunks/UpdateChunk/DeleteByChunkIDList/BatchIndex. updateChunkVector reuses pure buildUpdatedChunkIndexInfos, retaining prior skip/filter/IDs/model selection/exactPersonalConsumer register-and-wrap/ordinary-delete/BatchIndex paths. Budget uses KB+document override approximate rune allowance;0 disables, NeedsEmbeddingModel gates, no tokenizer/model estimation, no source truncation. Existing unrelated process/reparse/parser/scheduler/source/policy functions unchanged. Admission is not concurrent CAS or DB/vector atomic commit; summary/question first-write budgets and downstream truncation remain outside this fix."
+        }
+      },
+      "new_original_review_count": 0,
+      "private_input_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "db7046b85effa8104fed2f51a38cd65226c97b6d": {
+      "previous_record_canonical_sha256": "5ed7042ddd4e765242e593ce38720cbcb491694bf05219a792b7c1eff367f89c",
+      "prior_local_behavior": "\nCurrent batch151 precise module deltas: frontend/src/i18n/locales/en-US.ts: Adds only wikiTableReview fourteen localized message keys; every pre-existing locale key/value and branding/fallback imports remain unchanged. Labels explicitly separate metadata viewing, candidate adoption and potential future model cost; no previously reviewed locale feature is newly adopted.; frontend/src/i18n/locales/ja-JP.ts: Adds only wikiTableReview fourteen localized message keys; every pre-existing locale key/value and branding/fallback imports remain unchanged. Labels explicitly separate metadata viewing, candidate adoption and potential future model cost; no previously reviewed locale feature is newly adopted.; frontend/src/i18n/locales/ko-KR.ts: Adds only wikiTableReview fourteen localized message keys; every pre-existing locale key/value and branding/fallback imports remain unchanged. Labels explicitly separate metadata viewing, candidate adoption and potential future model cost; no previously reviewed locale feature is newly adopted.; frontend/src/i18n/locales/ru-RU.ts: Adds only wikiTableReview fourteen localized message keys; every pre-existing locale key/value and branding/fallback imports remain unchanged. Labels explicitly separate metadata viewing, candidate adoption and potential future model cost; no previously reviewed locale feature is newly adopted.; frontend/src/i18n/locales/zh-CN.ts: Adds only wikiTableReview fourteen localized message keys; every pre-existing locale key/value and branding/fallback imports remain unchanged. Labels explicitly separate metadata viewing, candidate adoption and potential future model cost; no previously reviewed locale feature is newly adopted.; internal/router/routes_knowledge.go: Only new GET /table-review under existing ingest/full management group, OwnedWikiKBOrAdmin and KBAccessWrite. Existing retrieve/page/mutation/tag/KB routes unmodified; retrieve alone denied.",
+      "per_changed_primary_binding": {
+        "internal/application/service/knowledge_process.go": {
+          "previous_blob": "67051c93243173ec6cf132f894e6317cbf18ea91",
+          "current_blob": "7ab1387a0ace00441689b84903de6b56e7e8d661",
+          "functions": [
+            "UpdateImageInfo",
+            "updateChunkVector",
+            "buildUpdatedChunkIndexInfos",
+            "validateUpdatedChunkIndexBudget",
+            "validateFinalIndexInfoBudget",
+            "cloneUpdatedChunkCandidate"
+          ],
+          "behavior": "UpdateImageInfo retains loadKnowledgeWrite, chunk/document ownership and child checks; clones candidates including metadata/relations/locators/BBox, builds complete changed/new caption/OCR/parent batch and admits exact final title+EmbeddingContent/raw-question inputs before CreateChunks/UpdateChunk/DeleteByChunkIDList/BatchIndex. updateChunkVector reuses pure buildUpdatedChunkIndexInfos, retaining prior skip/filter/IDs/model selection/exactPersonalConsumer register-and-wrap/ordinary-delete/BatchIndex paths. Budget uses KB+document override approximate rune allowance;0 disables, NeedsEmbeddingModel gates, no tokenizer/model estimation, no source truncation. Existing unrelated process/reparse/parser/scheduler/source/policy functions unchanged. Admission is not concurrent CAS or DB/vector atomic commit; summary/question first-write budgets and downstream truncation remain outside this fix."
+        }
+      },
+      "new_original_review_count": 0,
+      "private_input_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "a1450d382e39a06977cc395aaf822eebab87c69e": {
+      "previous_record_canonical_sha256": "1668660588debf50c7ed9e6d3ade4336bc77abc1d381a76f0540a6b516068c3f",
+      "prior_local_behavior": null,
+      "per_changed_primary_binding": {
+        "internal/application/service/knowledge_process.go": {
+          "previous_blob": "67051c93243173ec6cf132f894e6317cbf18ea91",
+          "current_blob": "7ab1387a0ace00441689b84903de6b56e7e8d661",
+          "functions": [
+            "UpdateImageInfo",
+            "updateChunkVector",
+            "buildUpdatedChunkIndexInfos",
+            "validateUpdatedChunkIndexBudget",
+            "validateFinalIndexInfoBudget",
+            "cloneUpdatedChunkCandidate"
+          ],
+          "behavior": "UpdateImageInfo retains loadKnowledgeWrite, chunk/document ownership and child checks; clones candidates including metadata/relations/locators/BBox, builds complete changed/new caption/OCR/parent batch and admits exact final title+EmbeddingContent/raw-question inputs before CreateChunks/UpdateChunk/DeleteByChunkIDList/BatchIndex. updateChunkVector reuses pure buildUpdatedChunkIndexInfos, retaining prior skip/filter/IDs/model selection/exactPersonalConsumer register-and-wrap/ordinary-delete/BatchIndex paths. Budget uses KB+document override approximate rune allowance;0 disables, NeedsEmbeddingModel gates, no tokenizer/model estimation, no source truncation. Existing unrelated process/reparse/parser/scheduler/source/policy functions unchanged. Admission is not concurrent CAS or DB/vector atomic commit; summary/question first-write budgets and downstream truncation remain outside this fix."
+        }
+      },
+      "new_original_review_count": 0,
+      "private_input_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "7c6be8bdf21e2e5ce85d828fe5bf765d64d75f25": {
+      "previous_record_canonical_sha256": "aeaa4081499504515ad832c836a19e628b37bb3906df86a0df08dcdc2397e023",
+      "prior_local_behavior": "\nCurrent batch151 precise module deltas: frontend/src/i18n/locales/en-US.ts: Adds only wikiTableReview fourteen localized message keys; every pre-existing locale key/value and branding/fallback imports remain unchanged. Labels explicitly separate metadata viewing, candidate adoption and potential future model cost; no previously reviewed locale feature is newly adopted.; frontend/src/i18n/locales/ja-JP.ts: Adds only wikiTableReview fourteen localized message keys; every pre-existing locale key/value and branding/fallback imports remain unchanged. Labels explicitly separate metadata viewing, candidate adoption and potential future model cost; no previously reviewed locale feature is newly adopted.; frontend/src/i18n/locales/ko-KR.ts: Adds only wikiTableReview fourteen localized message keys; every pre-existing locale key/value and branding/fallback imports remain unchanged. Labels explicitly separate metadata viewing, candidate adoption and potential future model cost; no previously reviewed locale feature is newly adopted.; frontend/src/i18n/locales/ru-RU.ts: Adds only wikiTableReview fourteen localized message keys; every pre-existing locale key/value and branding/fallback imports remain unchanged. Labels explicitly separate metadata viewing, candidate adoption and potential future model cost; no previously reviewed locale feature is newly adopted.; frontend/src/i18n/locales/zh-CN.ts: Adds only wikiTableReview fourteen localized message keys; every pre-existing locale key/value and branding/fallback imports remain unchanged. Labels explicitly separate metadata viewing, candidate adoption and potential future model cost; no previously reviewed locale feature is newly adopted.",
+      "per_changed_primary_binding": {
+        "internal/application/service/knowledge_process.go": {
+          "previous_blob": "67051c93243173ec6cf132f894e6317cbf18ea91",
+          "current_blob": "7ab1387a0ace00441689b84903de6b56e7e8d661",
+          "functions": [
+            "UpdateImageInfo",
+            "updateChunkVector",
+            "buildUpdatedChunkIndexInfos",
+            "validateUpdatedChunkIndexBudget",
+            "validateFinalIndexInfoBudget",
+            "cloneUpdatedChunkCandidate"
+          ],
+          "behavior": "UpdateImageInfo retains loadKnowledgeWrite, chunk/document ownership and child checks; clones candidates including metadata/relations/locators/BBox, builds complete changed/new caption/OCR/parent batch and admits exact final title+EmbeddingContent/raw-question inputs before CreateChunks/UpdateChunk/DeleteByChunkIDList/BatchIndex. updateChunkVector reuses pure buildUpdatedChunkIndexInfos, retaining prior skip/filter/IDs/model selection/exactPersonalConsumer register-and-wrap/ordinary-delete/BatchIndex paths. Budget uses KB+document override approximate rune allowance;0 disables, NeedsEmbeddingModel gates, no tokenizer/model estimation, no source truncation. Existing unrelated process/reparse/parser/scheduler/source/policy functions unchanged. Admission is not concurrent CAS or DB/vector atomic commit; summary/question first-write budgets and downstream truncation remain outside this fix."
+        }
+      },
+      "new_original_review_count": 0,
+      "private_input_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "fb2afd44a986634b1fabc29fd04eee2d2ff604a5": {
+      "previous_record_canonical_sha256": "bdcec930205520eaf826b9134109703ee69f96301d69f3990004c68f35790021",
+      "prior_local_behavior": null,
+      "per_changed_primary_binding": {
+        "internal/application/service/knowledge_process.go": {
+          "previous_blob": "67051c93243173ec6cf132f894e6317cbf18ea91",
+          "current_blob": "7ab1387a0ace00441689b84903de6b56e7e8d661",
+          "functions": [
+            "UpdateImageInfo",
+            "updateChunkVector",
+            "buildUpdatedChunkIndexInfos",
+            "validateUpdatedChunkIndexBudget",
+            "validateFinalIndexInfoBudget",
+            "cloneUpdatedChunkCandidate"
+          ],
+          "behavior": "UpdateImageInfo retains loadKnowledgeWrite, chunk/document ownership and child checks; clones candidates including metadata/relations/locators/BBox, builds complete changed/new caption/OCR/parent batch and admits exact final title+EmbeddingContent/raw-question inputs before CreateChunks/UpdateChunk/DeleteByChunkIDList/BatchIndex. updateChunkVector reuses pure buildUpdatedChunkIndexInfos, retaining prior skip/filter/IDs/model selection/exactPersonalConsumer register-and-wrap/ordinary-delete/BatchIndex paths. Budget uses KB+document override approximate rune allowance;0 disables, NeedsEmbeddingModel gates, no tokenizer/model estimation, no source truncation. Existing unrelated process/reparse/parser/scheduler/source/policy functions unchanged. Admission is not concurrent CAS or DB/vector atomic commit; summary/question first-write budgets and downstream truncation remain outside this fix."
+        }
+      },
+      "new_original_review_count": 0,
+      "private_input_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "4cb435e10ec4d81247edd3b8eb27091eb293516a": {
+      "previous_record_canonical_sha256": "b56abbd54045e84c0a6c2188f52e2da8edf74ed063f12e5cf966ff0936b9df55",
+      "prior_local_behavior": null,
+      "per_changed_primary_binding": {
+        "internal/application/service/knowledge_process.go": {
+          "previous_blob": "67051c93243173ec6cf132f894e6317cbf18ea91",
+          "current_blob": "7ab1387a0ace00441689b84903de6b56e7e8d661",
+          "functions": [
+            "UpdateImageInfo",
+            "updateChunkVector",
+            "buildUpdatedChunkIndexInfos",
+            "validateUpdatedChunkIndexBudget",
+            "validateFinalIndexInfoBudget",
+            "cloneUpdatedChunkCandidate"
+          ],
+          "behavior": "UpdateImageInfo retains loadKnowledgeWrite, chunk/document ownership and child checks; clones candidates including metadata/relations/locators/BBox, builds complete changed/new caption/OCR/parent batch and admits exact final title+EmbeddingContent/raw-question inputs before CreateChunks/UpdateChunk/DeleteByChunkIDList/BatchIndex. updateChunkVector reuses pure buildUpdatedChunkIndexInfos, retaining prior skip/filter/IDs/model selection/exactPersonalConsumer register-and-wrap/ordinary-delete/BatchIndex paths. Budget uses KB+document override approximate rune allowance;0 disables, NeedsEmbeddingModel gates, no tokenizer/model estimation, no source truncation. Existing unrelated process/reparse/parser/scheduler/source/policy functions unchanged. Admission is not concurrent CAS or DB/vector atomic commit; summary/question first-write budgets and downstream truncation remain outside this fix."
+        }
+      },
+      "new_original_review_count": 0,
+      "private_input_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "95691daab2e292a8c45e0ae200737b1c9e5de222": {
+      "previous_record_canonical_sha256": "f5a084c033421126f7631006b6f46adaa27a6e4447966655a9b5aeb845836d8f",
+      "prior_local_behavior": null,
+      "per_changed_primary_binding": {
+        "internal/application/service/knowledge_process.go": {
+          "previous_blob": "67051c93243173ec6cf132f894e6317cbf18ea91",
+          "current_blob": "7ab1387a0ace00441689b84903de6b56e7e8d661",
+          "functions": [
+            "UpdateImageInfo",
+            "updateChunkVector",
+            "buildUpdatedChunkIndexInfos",
+            "validateUpdatedChunkIndexBudget",
+            "validateFinalIndexInfoBudget",
+            "cloneUpdatedChunkCandidate"
+          ],
+          "behavior": "UpdateImageInfo retains loadKnowledgeWrite, chunk/document ownership and child checks; clones candidates including metadata/relations/locators/BBox, builds complete changed/new caption/OCR/parent batch and admits exact final title+EmbeddingContent/raw-question inputs before CreateChunks/UpdateChunk/DeleteByChunkIDList/BatchIndex. updateChunkVector reuses pure buildUpdatedChunkIndexInfos, retaining prior skip/filter/IDs/model selection/exactPersonalConsumer register-and-wrap/ordinary-delete/BatchIndex paths. Budget uses KB+document override approximate rune allowance;0 disables, NeedsEmbeddingModel gates, no tokenizer/model estimation, no source truncation. Existing unrelated process/reparse/parser/scheduler/source/policy functions unchanged. Admission is not concurrent CAS or DB/vector atomic commit; summary/question first-write budgets and downstream truncation remain outside this fix."
+        }
+      },
+      "new_original_review_count": 0,
+      "private_input_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "c3d1cac42f3c173824fe0f16c7d9c671b3543ad8": {
+      "previous_record_canonical_sha256": "207639e0a6096793e3496351b034971beba7267288ca1b92b09b309074af2bc7",
+      "prior_local_behavior": null,
+      "per_changed_primary_binding": {
+        "internal/application/service/knowledge_process.go": {
+          "previous_blob": "67051c93243173ec6cf132f894e6317cbf18ea91",
+          "current_blob": "7ab1387a0ace00441689b84903de6b56e7e8d661",
+          "functions": [
+            "UpdateImageInfo",
+            "updateChunkVector",
+            "buildUpdatedChunkIndexInfos",
+            "validateUpdatedChunkIndexBudget",
+            "validateFinalIndexInfoBudget",
+            "cloneUpdatedChunkCandidate"
+          ],
+          "behavior": "UpdateImageInfo retains loadKnowledgeWrite, chunk/document ownership and child checks; clones candidates including metadata/relations/locators/BBox, builds complete changed/new caption/OCR/parent batch and admits exact final title+EmbeddingContent/raw-question inputs before CreateChunks/UpdateChunk/DeleteByChunkIDList/BatchIndex. updateChunkVector reuses pure buildUpdatedChunkIndexInfos, retaining prior skip/filter/IDs/model selection/exactPersonalConsumer register-and-wrap/ordinary-delete/BatchIndex paths. Budget uses KB+document override approximate rune allowance;0 disables, NeedsEmbeddingModel gates, no tokenizer/model estimation, no source truncation. Existing unrelated process/reparse/parser/scheduler/source/policy functions unchanged. Admission is not concurrent CAS or DB/vector atomic commit; summary/question first-write budgets and downstream truncation remain outside this fix."
+        }
+      },
+      "new_original_review_count": 0,
+      "private_input_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "a15dfdd941497b32198f8abaec71510b304ee070": {
+      "previous_record_canonical_sha256": "eaed6c5af801862b277b778cf7a1cf36631a3aa2e9305daa5ca3bb0b2204414b",
+      "prior_local_behavior": null,
+      "per_changed_primary_binding": {
+        "internal/application/service/knowledge_process.go": {
+          "previous_blob": "67051c93243173ec6cf132f894e6317cbf18ea91",
+          "current_blob": "7ab1387a0ace00441689b84903de6b56e7e8d661",
+          "functions": [
+            "UpdateImageInfo",
+            "updateChunkVector",
+            "buildUpdatedChunkIndexInfos",
+            "validateUpdatedChunkIndexBudget",
+            "validateFinalIndexInfoBudget",
+            "cloneUpdatedChunkCandidate"
+          ],
+          "behavior": "UpdateImageInfo retains loadKnowledgeWrite, chunk/document ownership and child checks; clones candidates including metadata/relations/locators/BBox, builds complete changed/new caption/OCR/parent batch and admits exact final title+EmbeddingContent/raw-question inputs before CreateChunks/UpdateChunk/DeleteByChunkIDList/BatchIndex. updateChunkVector reuses pure buildUpdatedChunkIndexInfos, retaining prior skip/filter/IDs/model selection/exactPersonalConsumer register-and-wrap/ordinary-delete/BatchIndex paths. Budget uses KB+document override approximate rune allowance;0 disables, NeedsEmbeddingModel gates, no tokenizer/model estimation, no source truncation. Existing unrelated process/reparse/parser/scheduler/source/policy functions unchanged. Admission is not concurrent CAS or DB/vector atomic commit; summary/question first-write budgets and downstream truncation remain outside this fix."
+        }
+      },
+      "new_original_review_count": 0,
+      "private_input_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "4f6e6af1836017e0641eb9eac2ee5763f3dbdb58": {
+      "previous_record_canonical_sha256": "ec2145bd7c7bc7e978c9c0cb6ee14a6835aa43970a4e4190dab5e07c505c28d4",
+      "prior_local_behavior": null,
+      "per_changed_primary_binding": {
+        "internal/application/service/knowledge_process.go": {
+          "previous_blob": "67051c93243173ec6cf132f894e6317cbf18ea91",
+          "current_blob": "7ab1387a0ace00441689b84903de6b56e7e8d661",
+          "functions": [
+            "UpdateImageInfo",
+            "updateChunkVector",
+            "buildUpdatedChunkIndexInfos",
+            "validateUpdatedChunkIndexBudget",
+            "validateFinalIndexInfoBudget",
+            "cloneUpdatedChunkCandidate"
+          ],
+          "behavior": "UpdateImageInfo retains loadKnowledgeWrite, chunk/document ownership and child checks; clones candidates including metadata/relations/locators/BBox, builds complete changed/new caption/OCR/parent batch and admits exact final title+EmbeddingContent/raw-question inputs before CreateChunks/UpdateChunk/DeleteByChunkIDList/BatchIndex. updateChunkVector reuses pure buildUpdatedChunkIndexInfos, retaining prior skip/filter/IDs/model selection/exactPersonalConsumer register-and-wrap/ordinary-delete/BatchIndex paths. Budget uses KB+document override approximate rune allowance;0 disables, NeedsEmbeddingModel gates, no tokenizer/model estimation, no source truncation. Existing unrelated process/reparse/parser/scheduler/source/policy functions unchanged. Admission is not concurrent CAS or DB/vector atomic commit; summary/question first-write budgets and downstream truncation remain outside this fix."
+        }
+      },
+      "new_original_review_count": 0,
+      "private_input_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "ae6e35678302eb25b179d2c1e843da028f789a2f": {
+      "previous_record_canonical_sha256": "0b63f7e76a7b478c175fbb8db511ff1fc43861c41989a48c1299071c99137e89",
+      "prior_local_behavior": "\nCurrent batch151 precise module deltas: internal/router/routes_knowledge.go: Only new GET /table-review under existing ingest/full management group, OwnedWikiKBOrAdmin and KBAccessWrite. Existing retrieve/page/mutation/tag/KB routes unmodified; retrieve alone denied.",
+      "per_changed_primary_binding": {
+        "internal/application/service/knowledge_process.go": {
+          "previous_blob": "67051c93243173ec6cf132f894e6317cbf18ea91",
+          "current_blob": "7ab1387a0ace00441689b84903de6b56e7e8d661",
+          "functions": [
+            "UpdateImageInfo",
+            "updateChunkVector",
+            "buildUpdatedChunkIndexInfos",
+            "validateUpdatedChunkIndexBudget",
+            "validateFinalIndexInfoBudget",
+            "cloneUpdatedChunkCandidate"
+          ],
+          "behavior": "UpdateImageInfo retains loadKnowledgeWrite, chunk/document ownership and child checks; clones candidates including metadata/relations/locators/BBox, builds complete changed/new caption/OCR/parent batch and admits exact final title+EmbeddingContent/raw-question inputs before CreateChunks/UpdateChunk/DeleteByChunkIDList/BatchIndex. updateChunkVector reuses pure buildUpdatedChunkIndexInfos, retaining prior skip/filter/IDs/model selection/exactPersonalConsumer register-and-wrap/ordinary-delete/BatchIndex paths. Budget uses KB+document override approximate rune allowance;0 disables, NeedsEmbeddingModel gates, no tokenizer/model estimation, no source truncation. Existing unrelated process/reparse/parser/scheduler/source/policy functions unchanged. Admission is not concurrent CAS or DB/vector atomic commit; summary/question first-write budgets and downstream truncation remain outside this fix."
+        }
+      },
+      "new_original_review_count": 0,
+      "private_input_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "24e409bea1c870e572500f5950705ad9450898b5": {
+      "previous_record_canonical_sha256": "4c28fde392a9a8bde57bdc691486e85e4a2183bd293b7aa793dd0fc5d5149505",
+      "prior_local_behavior": null,
+      "per_changed_primary_binding": {
+        "internal/application/service/knowledge_process.go": {
+          "previous_blob": "67051c93243173ec6cf132f894e6317cbf18ea91",
+          "current_blob": "7ab1387a0ace00441689b84903de6b56e7e8d661",
+          "functions": [
+            "UpdateImageInfo",
+            "updateChunkVector",
+            "buildUpdatedChunkIndexInfos",
+            "validateUpdatedChunkIndexBudget",
+            "validateFinalIndexInfoBudget",
+            "cloneUpdatedChunkCandidate"
+          ],
+          "behavior": "UpdateImageInfo retains loadKnowledgeWrite, chunk/document ownership and child checks; clones candidates including metadata/relations/locators/BBox, builds complete changed/new caption/OCR/parent batch and admits exact final title+EmbeddingContent/raw-question inputs before CreateChunks/UpdateChunk/DeleteByChunkIDList/BatchIndex. updateChunkVector reuses pure buildUpdatedChunkIndexInfos, retaining prior skip/filter/IDs/model selection/exactPersonalConsumer register-and-wrap/ordinary-delete/BatchIndex paths. Budget uses KB+document override approximate rune allowance;0 disables, NeedsEmbeddingModel gates, no tokenizer/model estimation, no source truncation. Existing unrelated process/reparse/parser/scheduler/source/policy functions unchanged. Admission is not concurrent CAS or DB/vector atomic commit; summary/question first-write budgets and downstream truncation remain outside this fix."
+        }
+      },
+      "new_original_review_count": 0,
+      "private_input_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "461231be98bc38a17e8a58905040848d5ef8f1e0": {
+      "previous_record_canonical_sha256": "90ecbbe31d48245b00220283455aa03861d3234e94223b3a9bcd9270885871dc",
+      "prior_local_behavior": null,
+      "per_changed_primary_binding": {
+        "internal/application/service/knowledge_process.go": {
+          "previous_blob": "67051c93243173ec6cf132f894e6317cbf18ea91",
+          "current_blob": "7ab1387a0ace00441689b84903de6b56e7e8d661",
+          "functions": [
+            "UpdateImageInfo",
+            "updateChunkVector",
+            "buildUpdatedChunkIndexInfos",
+            "validateUpdatedChunkIndexBudget",
+            "validateFinalIndexInfoBudget",
+            "cloneUpdatedChunkCandidate"
+          ],
+          "behavior": "UpdateImageInfo retains loadKnowledgeWrite, chunk/document ownership and child checks; clones candidates including metadata/relations/locators/BBox, builds complete changed/new caption/OCR/parent batch and admits exact final title+EmbeddingContent/raw-question inputs before CreateChunks/UpdateChunk/DeleteByChunkIDList/BatchIndex. updateChunkVector reuses pure buildUpdatedChunkIndexInfos, retaining prior skip/filter/IDs/model selection/exactPersonalConsumer register-and-wrap/ordinary-delete/BatchIndex paths. Budget uses KB+document override approximate rune allowance;0 disables, NeedsEmbeddingModel gates, no tokenizer/model estimation, no source truncation. Existing unrelated process/reparse/parser/scheduler/source/policy functions unchanged. Admission is not concurrent CAS or DB/vector atomic commit; summary/question first-write budgets and downstream truncation remain outside this fix."
+        }
+      },
+      "new_original_review_count": 0,
+      "private_input_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "9b1151410a3452d159911080720a8b45a558d7a9": {
+      "previous_record_canonical_sha256": "d24bec968ebe2c146fd67687eeb56cdc10af992ef4f442320198da01f2100363",
+      "prior_local_behavior": null,
+      "per_changed_primary_binding": {
+        "internal/application/service/knowledge_process.go": {
+          "previous_blob": "67051c93243173ec6cf132f894e6317cbf18ea91",
+          "current_blob": "7ab1387a0ace00441689b84903de6b56e7e8d661",
+          "functions": [
+            "UpdateImageInfo",
+            "updateChunkVector",
+            "buildUpdatedChunkIndexInfos",
+            "validateUpdatedChunkIndexBudget",
+            "validateFinalIndexInfoBudget",
+            "cloneUpdatedChunkCandidate"
+          ],
+          "behavior": "UpdateImageInfo retains loadKnowledgeWrite, chunk/document ownership and child checks; clones candidates including metadata/relations/locators/BBox, builds complete changed/new caption/OCR/parent batch and admits exact final title+EmbeddingContent/raw-question inputs before CreateChunks/UpdateChunk/DeleteByChunkIDList/BatchIndex. updateChunkVector reuses pure buildUpdatedChunkIndexInfos, retaining prior skip/filter/IDs/model selection/exactPersonalConsumer register-and-wrap/ordinary-delete/BatchIndex paths. Budget uses KB+document override approximate rune allowance;0 disables, NeedsEmbeddingModel gates, no tokenizer/model estimation, no source truncation. Existing unrelated process/reparse/parser/scheduler/source/policy functions unchanged. Admission is not concurrent CAS or DB/vector atomic commit; summary/question first-write budgets and downstream truncation remain outside this fix."
+        }
+      },
+      "new_original_review_count": 0,
+      "private_input_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "0831c185f24fac99eb77353fd91c399302d7b030": {
+      "previous_record_canonical_sha256": "eb260ff45118ddab1358b4bac2af66b62cec91f6d65ca5d2c23a64c2b44c4da5",
+      "prior_local_behavior": null,
+      "per_changed_primary_binding": {
+        "internal/application/service/knowledge_process.go": {
+          "previous_blob": "67051c93243173ec6cf132f894e6317cbf18ea91",
+          "current_blob": "7ab1387a0ace00441689b84903de6b56e7e8d661",
+          "functions": [
+            "UpdateImageInfo",
+            "updateChunkVector",
+            "buildUpdatedChunkIndexInfos",
+            "validateUpdatedChunkIndexBudget",
+            "validateFinalIndexInfoBudget",
+            "cloneUpdatedChunkCandidate"
+          ],
+          "behavior": "UpdateImageInfo retains loadKnowledgeWrite, chunk/document ownership and child checks; clones candidates including metadata/relations/locators/BBox, builds complete changed/new caption/OCR/parent batch and admits exact final title+EmbeddingContent/raw-question inputs before CreateChunks/UpdateChunk/DeleteByChunkIDList/BatchIndex. updateChunkVector reuses pure buildUpdatedChunkIndexInfos, retaining prior skip/filter/IDs/model selection/exactPersonalConsumer register-and-wrap/ordinary-delete/BatchIndex paths. Budget uses KB+document override approximate rune allowance;0 disables, NeedsEmbeddingModel gates, no tokenizer/model estimation, no source truncation. Existing unrelated process/reparse/parser/scheduler/source/policy functions unchanged. Admission is not concurrent CAS or DB/vector atomic commit; summary/question first-write budgets and downstream truncation remain outside this fix."
+        }
+      },
+      "new_original_review_count": 0,
+      "private_input_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "6087a8e1f69e93108551de0c96572639ebff03eb": {
+      "previous_record_canonical_sha256": "dd8dace270bb4886cef3f875cc654a456c8406e7a128a511bf14d1c7029e098e",
+      "prior_local_behavior": null,
+      "per_changed_primary_binding": {
+        "internal/application/service/knowledge_process.go": {
+          "previous_blob": "67051c93243173ec6cf132f894e6317cbf18ea91",
+          "current_blob": "7ab1387a0ace00441689b84903de6b56e7e8d661",
+          "functions": [
+            "UpdateImageInfo",
+            "updateChunkVector",
+            "buildUpdatedChunkIndexInfos",
+            "validateUpdatedChunkIndexBudget",
+            "validateFinalIndexInfoBudget",
+            "cloneUpdatedChunkCandidate"
+          ],
+          "behavior": "UpdateImageInfo retains loadKnowledgeWrite, chunk/document ownership and child checks; clones candidates including metadata/relations/locators/BBox, builds complete changed/new caption/OCR/parent batch and admits exact final title+EmbeddingContent/raw-question inputs before CreateChunks/UpdateChunk/DeleteByChunkIDList/BatchIndex. updateChunkVector reuses pure buildUpdatedChunkIndexInfos, retaining prior skip/filter/IDs/model selection/exactPersonalConsumer register-and-wrap/ordinary-delete/BatchIndex paths. Budget uses KB+document override approximate rune allowance;0 disables, NeedsEmbeddingModel gates, no tokenizer/model estimation, no source truncation. Existing unrelated process/reparse/parser/scheduler/source/policy functions unchanged. Admission is not concurrent CAS or DB/vector atomic commit; summary/question first-write budgets and downstream truncation remain outside this fix."
+        }
+      },
+      "new_original_review_count": 0,
+      "private_input_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "0c5d28abb7917b49d36f79bafb78fb59796a068b": {
+      "previous_record_canonical_sha256": "55f014e67851c8381cb7d777e8ef7559ed38aa969a6a66032d6b816fb2f1f2aa",
+      "prior_local_behavior": "\nCurrent batch151 precise module deltas: frontend/src/i18n/locales/en-US.ts: Adds only wikiTableReview fourteen localized message keys; every pre-existing locale key/value and branding/fallback imports remain unchanged. Labels explicitly separate metadata viewing, candidate adoption and potential future model cost; no previously reviewed locale feature is newly adopted.; frontend/src/i18n/locales/ja-JP.ts: Adds only wikiTableReview fourteen localized message keys; every pre-existing locale key/value and branding/fallback imports remain unchanged. Labels explicitly separate metadata viewing, candidate adoption and potential future model cost; no previously reviewed locale feature is newly adopted.; frontend/src/i18n/locales/ko-KR.ts: Adds only wikiTableReview fourteen localized message keys; every pre-existing locale key/value and branding/fallback imports remain unchanged. Labels explicitly separate metadata viewing, candidate adoption and potential future model cost; no previously reviewed locale feature is newly adopted.; frontend/src/i18n/locales/ru-RU.ts: Adds only wikiTableReview fourteen localized message keys; every pre-existing locale key/value and branding/fallback imports remain unchanged. Labels explicitly separate metadata viewing, candidate adoption and potential future model cost; no previously reviewed locale feature is newly adopted.; frontend/src/i18n/locales/zh-CN.ts: Adds only wikiTableReview fourteen localized message keys; every pre-existing locale key/value and branding/fallback imports remain unchanged. Labels explicitly separate metadata viewing, candidate adoption and potential future model cost; no previously reviewed locale feature is newly adopted.",
+      "per_changed_primary_binding": {
+        "internal/application/service/knowledge_process.go": {
+          "previous_blob": "67051c93243173ec6cf132f894e6317cbf18ea91",
+          "current_blob": "7ab1387a0ace00441689b84903de6b56e7e8d661",
+          "functions": [
+            "UpdateImageInfo",
+            "updateChunkVector",
+            "buildUpdatedChunkIndexInfos",
+            "validateUpdatedChunkIndexBudget",
+            "validateFinalIndexInfoBudget",
+            "cloneUpdatedChunkCandidate"
+          ],
+          "behavior": "UpdateImageInfo retains loadKnowledgeWrite, chunk/document ownership and child checks; clones candidates including metadata/relations/locators/BBox, builds complete changed/new caption/OCR/parent batch and admits exact final title+EmbeddingContent/raw-question inputs before CreateChunks/UpdateChunk/DeleteByChunkIDList/BatchIndex. updateChunkVector reuses pure buildUpdatedChunkIndexInfos, retaining prior skip/filter/IDs/model selection/exactPersonalConsumer register-and-wrap/ordinary-delete/BatchIndex paths. Budget uses KB+document override approximate rune allowance;0 disables, NeedsEmbeddingModel gates, no tokenizer/model estimation, no source truncation. Existing unrelated process/reparse/parser/scheduler/source/policy functions unchanged. Admission is not concurrent CAS or DB/vector atomic commit; summary/question first-write budgets and downstream truncation remain outside this fix."
+        }
+      },
+      "new_original_review_count": 0,
+      "private_input_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "evidence": "evidence/batch153-source-coverage.json"
+    },
+    "c3f077ed18f6e00aaf705d405023ed88c7c15b27": {
+      "previous_record_canonical_sha256": "4743b5e47ff8bdb585e8b7666b42d934bea0fe58e95515a98e1dee1f666a48d8",
+      "prior_local_behavior": "\nCurrent batch151 precise module deltas: frontend/src/i18n/locales/en-US.ts: Adds only wikiTableReview fourteen localized message keys; every pre-existing locale key/value and branding/fallback imports remain unchanged. Labels explicitly separate metadata viewing, candidate adoption and potential future model cost; no previously reviewed locale feature is newly adopted.; frontend/src/i18n/locales/ja-JP.ts: Adds only wikiTableReview fourteen localized message keys; every pre-existing locale key/value and branding/fallback imports remain unchanged. Labels explicitly separate metadata viewing, candidate adoption and potential future model cost; no previously reviewed locale feature is newly adopted.; frontend/src/i18n/locales/ko-KR.ts: Adds only wikiTableReview fourteen localized message keys; every pre-existing locale key/value and branding/fallback imports remain unchanged. Labels explicitly separate metadata viewing, candidate adoption and potential future model cost; no previously reviewed locale feature is newly adopted.; frontend/src/i18n/locales/ru-RU.ts: Adds only wikiTableReview fourteen localized message keys; every pre-existing locale key/value and branding/fallback imports remain unchanged. Labels explicitly separate metadata viewing, candidate adoption and potential future model cost; no previously reviewed locale feature is newly adopted.; frontend/src/i18n/locales/zh-CN.ts: Adds only wikiTableReview fourteen localized message keys; every pre-existing locale key/value and branding/fallback imports remain unchanged. Labels explicitly separate metadata viewing, candidate adoption and potential future model cost; no previously reviewed locale feature is newly adopted.",
+      "per_changed_primary_binding": {
+        "internal/application/service/knowledge_process.go": {
+          "previous_blob": "67051c93243173ec6cf132f894e6317cbf18ea91",
+          "current_blob": "7ab1387a0ace00441689b84903de6b56e7e8d661",
+          "functions": [
+            "UpdateImageInfo",
+            "updateChunkVector",
+            "buildUpdatedChunkIndexInfos",
+            "validateUpdatedChunkIndexBudget",
+            "validateFinalIndexInfoBudget",
+            "cloneUpdatedChunkCandidate"
+          ],
+          "behavior": "UpdateImageInfo retains loadKnowledgeWrite, chunk/document ownership and child checks; clones candidates including metadata/relations/locators/BBox, builds complete changed/new caption/OCR/parent batch and admits exact final title+EmbeddingContent/raw-question inputs before CreateChunks/UpdateChunk/DeleteByChunkIDList/BatchIndex. updateChunkVector reuses pure buildUpdatedChunkIndexInfos, retaining prior skip/filter/IDs/model selection/exactPersonalConsumer register-and-wrap/ordinary-delete/BatchIndex paths. Budget uses KB+document override approximate rune allowance;0 disables, NeedsEmbeddingModel gates, no tokenizer/model estimation, no source truncation. Existing unrelated process/reparse/parser/scheduler/source/policy functions unchanged. Admission is not concurrent CAS or DB/vector atomic commit; summary/question first-write budgets and downstream truncation remain outside this fix."
+        }
+      },
+      "new_original_review_count": 0,
+      "private_input_sha256": "3b8b596ceff25874c33b685d360fb1b48c77444fa8d9def04e90d244d38c0960",
+      "evidence": "evidence/batch153-source-coverage.json"
+    }
+  },
+  "existing_dependency_inspection_separate_from_primary": {
+    "973d9d051f2d2a1704bf3a92dd6b1c0b3d1988d4": {
+      "internal/application/service/knowledge_process.go": {
+        "historical_dependency_evidence": {
+          "path": "internal/application/service/knowledge_process.go",
+          "local_blob": "36bc8fcf9b3209c433365ad0cd9948b43d470e7c",
+          "upstream_final_blob": "c57b082d5266043247a5db9afe6cfa01600d7f0a",
+          "functions": [
+            "imagesForMultimodal"
+          ],
+          "non_function_evidence": "Explicit caller/dependency source closure; anonymous fixtures or declarations when no named runtime function listed. Not counted as original changed paths.",
+          "dependency_binding_repairs": [
+            {
+              "kind": "STALE_DEPENDENCY_METADATA_NORMALIZATION",
+              "manifest": "batch141-dependency-binding-repair-manifest.json",
+              "manifest_sha256": "447f74ae0320f57e0567e9d8b91dcf62b483857a0748fc54434f620fd7b13918",
+              "old_dependency_blob": "31d67dc83229a18587362f705dbecce953e4be10",
+              "actual_reviewed_blob": "36bc8fcf9b3209c433365ad0cd9948b43d470e7c",
+              "reviewed_local_sha": "8a573ed62ae42c61497970bbb569c3a3a2f38492",
+              "target": "7c8dc65739155da3654f81fd0860251374dc7a45",
+              "upstream_final": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+              "origin_checkpoint": "semantic-batch136-frozen.json",
+              "origin_checkpoint_sha256": "bec35f25b6d30a6c2c786c7fa2883b9969310c486c68c26bad3e5fe5acb34c3b",
+              "origin_reviewed_local_sha": "eb4fa9d7a455700faaa992ee4b625658e5886cd1",
+              "path": "internal/application/service/knowledge_process.go",
+              "source_evidence": {
+                "old_blob": "31d67dc83229a18587362f705dbecce953e4be10",
+                "reviewed_blob": "36bc8fcf9b3209c433365ad0cd9948b43d470e7c",
+                "target_blob": "36bc8fcf9b3209c433365ad0cd9948b43d470e7c",
+                "upstream_final_blob": "c57b082d5266043247a5db9afe6cfa01600d7f0a",
+                "exact_old_to_reviewed_diff_sha256": "e41fcdf45e12741f9dd7ee5c04628ad2cfe147911dd19b04f1ad9037a5008d2e",
+                "exact_old_to_reviewed_diff": "diff --git a/31d67dc83229a18587362f705dbecce953e4be10 b/36bc8fcf9b3209c433365ad0cd9948b43d470e7c\nindex 31d67dc83..36bc8fcf9 100644\n--- a/31d67dc83229a18587362f705dbecce953e4be10\n+++ b/36bc8fcf9b3209c433365ad0cd9948b43d470e7c\n@@ -1485,7 +1485,7 @@ func (s *knowledgeService) ProcessSummaryGeneration(ctx context.Context, t *asyn\n \t\t// we only drain on the final attempt.\n \t\tif !managed {\n \t\t\tfinalizeSubtaskDetached(ctx, s.repo, payload.KnowledgeID, \"summary\",\n-\t\t\t\tretErr, false, isFinalAsynqAttempt(ctx))\n+\t\t\t\tretErr, false, isFinalAsynqAttempt(ctx), payload.Attempt)\n \t\t}\n \t\t// Every terminal exit changes what the knowledge-base aggregation\n \t\t// sees (a new profile, a cleared one, or a document that will never\n@@ -1895,7 +1895,7 @@ func (s *knowledgeService) processQuestionGenerationForKnowledge(\n \t// unwind LIFO, so this one declared first executes last.\n \tdefer func() {\n \t\tfinalizeSubtaskDetached(ctx, s.repo, payload.KnowledgeID, \"question_legacy\",\n-\t\t\tretErr, superseded, isFinalAsynqAttempt(ctx))\n+\t\t\tretErr, superseded, isFinalAsynqAttempt(ctx), payload.Attempt)\n \t}()\n \tdefer func() {\n \t\tlogger.Infof(\n@@ -2307,7 +2307,7 @@ func (s *knowledgeService) processQuestionGenerationForChunks(\n \tdefer func() {\n \t\tfinalizeSubtaskDetached(ctx, s.repo, payload.KnowledgeID,\n \t\t\tfmt.Sprintf(\"question_batch[%d]\", payload.BatchIndex),\n-\t\t\tretErr, superseded, isFinalAsynqAttempt(ctx))\n+\t\t\tretErr, superseded, isFinalAsynqAttempt(ctx), payload.Attempt)\n \t}()\n \tdefer func() {\n \t\tlogger.Infof(\n",
+                "behavior": "Exact blob diff is three call-argument additions only: ProcessSummaryGeneration, processQuestionGenerationForKnowledge and processQuestionGenerationForChunks pass payload.Attempt into finalizeSubtaskDetached. The imagesForMultimodal implementation and ReparseKnowledge/reparseKnowledge contracts are unchanged. Current finalizeSubtaskDetached accepts parseAttempt and releaseSubtaskSlot forwards it to repository.FinalizeSubtask in bounded detached DB cleanup; this is accepted458 positive-attempt ownership fencing, not provider retry. Attempt0/queue-drain limitations remain. Source-only NOT_RUN.",
+                "prior_evidence": "docs/development/upstream-v091-integration/evidence/batch136-source-delta-revalidation.json",
+                "prior_evidence_sha256": "1c335c26abfc270ffa09bfbb818b16040197d25a45a926d5f7a44630b2dac290",
+                "prior_public_evidence_blob": "90e0a85103845fa55f05a477a8b97884fccf21ca",
+                "validation": "SOURCE_ONLY_NOT_RUN"
+              },
+              "validation": "SOURCE_ONLY_NOT_RUN",
+              "new_review_count": 0,
+              "capability_adoption_count": 0
+            }
+          ]
+        },
+        "current_blob": "7ab1387a0ace00441689b84903de6b56e7e8d661",
+        "behavior": "UpdateImageInfo retains loadKnowledgeWrite, chunk/document ownership and child checks; clones candidates including metadata/relations/locators/BBox, builds complete changed/new caption/OCR/parent batch and admits exact final title+EmbeddingContent/raw-question inputs before CreateChunks/UpdateChunk/DeleteByChunkIDList/BatchIndex. updateChunkVector reuses pure buildUpdatedChunkIndexInfos, retaining prior skip/filter/IDs/model selection/exactPersonalConsumer register-and-wrap/ordinary-delete/BatchIndex paths. Budget uses KB+document override approximate rune allowance;0 disables, NeedsEmbeddingModel gates, no tokenizer/model estimation, no source truncation. Existing unrelated process/reparse/parser/scheduler/source/policy functions unchanged. Admission is not concurrent CAS or DB/vector atomic commit; summary/question first-write budgets and downstream truncation remain outside this fix.",
+        "primary_map_has_key": false
+      }
+    },
+    "687b17870699e373c9be24e9d2adc1f220fb1f43": {
+      "internal/application/service/knowledge_process.go": {
+        "historical_dependency_evidence": {
+          "path": "internal/application/service/knowledge_process.go",
+          "local_blob": "36bc8fcf9b3209c433365ad0cd9948b43d470e7c",
+          "upstream_final_blob": "c57b082d5266043247a5db9afe6cfa01600d7f0a",
+          "functions": [],
+          "non_function_evidence": "Read complete local ReparseKnowledge wrapper and reparseKnowledge implementation: validate/load-write, cleanup/admission, attempt allocation, queue scrub, accepted task creation and enqueue failure states. Do not infer no replay from a generic operation response.",
+          "dependency_binding_repairs": [
+            {
+              "kind": "STALE_DEPENDENCY_METADATA_NORMALIZATION",
+              "manifest": "batch141-dependency-binding-repair-manifest.json",
+              "manifest_sha256": "447f74ae0320f57e0567e9d8b91dcf62b483857a0748fc54434f620fd7b13918",
+              "old_dependency_blob": "31d67dc83229a18587362f705dbecce953e4be10",
+              "actual_reviewed_blob": "36bc8fcf9b3209c433365ad0cd9948b43d470e7c",
+              "reviewed_local_sha": "8a573ed62ae42c61497970bbb569c3a3a2f38492",
+              "target": "7c8dc65739155da3654f81fd0860251374dc7a45",
+              "upstream_final": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+              "origin_checkpoint": "semantic-batch136-frozen.json",
+              "origin_checkpoint_sha256": "bec35f25b6d30a6c2c786c7fa2883b9969310c486c68c26bad3e5fe5acb34c3b",
+              "origin_reviewed_local_sha": "eb4fa9d7a455700faaa992ee4b625658e5886cd1",
+              "path": "internal/application/service/knowledge_process.go",
+              "source_evidence": {
+                "old_blob": "31d67dc83229a18587362f705dbecce953e4be10",
+                "reviewed_blob": "36bc8fcf9b3209c433365ad0cd9948b43d470e7c",
+                "target_blob": "36bc8fcf9b3209c433365ad0cd9948b43d470e7c",
+                "upstream_final_blob": "c57b082d5266043247a5db9afe6cfa01600d7f0a",
+                "exact_old_to_reviewed_diff_sha256": "e41fcdf45e12741f9dd7ee5c04628ad2cfe147911dd19b04f1ad9037a5008d2e",
+                "exact_old_to_reviewed_diff": "diff --git a/31d67dc83229a18587362f705dbecce953e4be10 b/36bc8fcf9b3209c433365ad0cd9948b43d470e7c\nindex 31d67dc83..36bc8fcf9 100644\n--- a/31d67dc83229a18587362f705dbecce953e4be10\n+++ b/36bc8fcf9b3209c433365ad0cd9948b43d470e7c\n@@ -1485,7 +1485,7 @@ func (s *knowledgeService) ProcessSummaryGeneration(ctx context.Context, t *asyn\n \t\t// we only drain on the final attempt.\n \t\tif !managed {\n \t\t\tfinalizeSubtaskDetached(ctx, s.repo, payload.KnowledgeID, \"summary\",\n-\t\t\t\tretErr, false, isFinalAsynqAttempt(ctx))\n+\t\t\t\tretErr, false, isFinalAsynqAttempt(ctx), payload.Attempt)\n \t\t}\n \t\t// Every terminal exit changes what the knowledge-base aggregation\n \t\t// sees (a new profile, a cleared one, or a document that will never\n@@ -1895,7 +1895,7 @@ func (s *knowledgeService) processQuestionGenerationForKnowledge(\n \t// unwind LIFO, so this one declared first executes last.\n \tdefer func() {\n \t\tfinalizeSubtaskDetached(ctx, s.repo, payload.KnowledgeID, \"question_legacy\",\n-\t\t\tretErr, superseded, isFinalAsynqAttempt(ctx))\n+\t\t\tretErr, superseded, isFinalAsynqAttempt(ctx), payload.Attempt)\n \t}()\n \tdefer func() {\n \t\tlogger.Infof(\n@@ -2307,7 +2307,7 @@ func (s *knowledgeService) processQuestionGenerationForChunks(\n \tdefer func() {\n \t\tfinalizeSubtaskDetached(ctx, s.repo, payload.KnowledgeID,\n \t\t\tfmt.Sprintf(\"question_batch[%d]\", payload.BatchIndex),\n-\t\t\tretErr, superseded, isFinalAsynqAttempt(ctx))\n+\t\t\tretErr, superseded, isFinalAsynqAttempt(ctx), payload.Attempt)\n \t}()\n \tdefer func() {\n \t\tlogger.Infof(\n",
+                "behavior": "Exact blob diff is three call-argument additions only: ProcessSummaryGeneration, processQuestionGenerationForKnowledge and processQuestionGenerationForChunks pass payload.Attempt into finalizeSubtaskDetached. The imagesForMultimodal implementation and ReparseKnowledge/reparseKnowledge contracts are unchanged. Current finalizeSubtaskDetached accepts parseAttempt and releaseSubtaskSlot forwards it to repository.FinalizeSubtask in bounded detached DB cleanup; this is accepted458 positive-attempt ownership fencing, not provider retry. Attempt0/queue-drain limitations remain. Source-only NOT_RUN.",
+                "prior_evidence": "docs/development/upstream-v091-integration/evidence/batch136-source-delta-revalidation.json",
+                "prior_evidence_sha256": "1c335c26abfc270ffa09bfbb818b16040197d25a45a926d5f7a44630b2dac290",
+                "prior_public_evidence_blob": "90e0a85103845fa55f05a477a8b97884fccf21ca",
+                "validation": "SOURCE_ONLY_NOT_RUN"
+              },
+              "validation": "SOURCE_ONLY_NOT_RUN",
+              "new_review_count": 0,
+              "capability_adoption_count": 0
+            }
+          ]
+        },
+        "current_blob": "7ab1387a0ace00441689b84903de6b56e7e8d661",
+        "behavior": "UpdateImageInfo retains loadKnowledgeWrite, chunk/document ownership and child checks; clones candidates including metadata/relations/locators/BBox, builds complete changed/new caption/OCR/parent batch and admits exact final title+EmbeddingContent/raw-question inputs before CreateChunks/UpdateChunk/DeleteByChunkIDList/BatchIndex. updateChunkVector reuses pure buildUpdatedChunkIndexInfos, retaining prior skip/filter/IDs/model selection/exactPersonalConsumer register-and-wrap/ordinary-delete/BatchIndex paths. Budget uses KB+document override approximate rune allowance;0 disables, NeedsEmbeddingModel gates, no tokenizer/model estimation, no source truncation. Existing unrelated process/reparse/parser/scheduler/source/policy functions unchanged. Admission is not concurrent CAS or DB/vector atomic commit; summary/question first-write budgets and downstream truncation remain outside this fix.",
+        "primary_map_has_key": false
+      }
+    }
+  },
+  "module495_source_evidence": {
+    ".github/workflows/upstream-v091-token-budget.yml": {
+      "before_blob": "a1b33eca1963824e80de90e27c9d4ead44523529",
+      "after_blob": "4b639754e4e52264441084870d87d7c9b9e6ddda",
+      "functions": [],
+      "non_function_evidence": "Workflow configuration adds same-test-source frozen736 baseline mutation failure assertions and candidate race tests/ownership contracts. Static configuration only; no CI pass inferred.",
+      "behavior": "Workflow configuration adds same-test-source frozen736 baseline mutation failure assertions and candidate race tests/ownership contracts. Static configuration only; no CI pass inferred.",
+      "delta_sha256": "a92f3420fed9f1bef30c5dfad0b45ac233f62e909cd1e09d4c4b27b8c771e56d",
+      "runtime_validation": "NOT_RUN"
+    },
+    "docs/development/upstream-v091-integration/149-image-update-budget-preflight.md": {
+      "before_blob": null,
+      "after_blob": "3bfc1d0a9da4a4db6631bd34a47e697ecfb48043",
+      "functions": [],
+      "non_function_evidence": "Historical development/runtime report, including explicit admission-not-CAS limitations, unhandled override compile fix/linker failure and unfinished tokenizer/summary/question/downstream truncation paths; root runtime assertions are not audit execution.",
+      "behavior": "Historical development/runtime report, including explicit admission-not-CAS limitations, unhandled override compile fix/linker failure and unfinished tokenizer/summary/question/downstream truncation paths; root runtime assertions are not audit execution.",
+      "delta_sha256": "f16fa5013319d34c40a10cec9be0cc12c92a481e2866b602ea159d25f2b4e1c0",
+      "runtime_validation": "NOT_RUN"
+    },
+    "internal/application/service/knowledge_final_index_budget.go": {
+      "before_blob": null,
+      "after_blob": "622e019bf55204a8c3710f6943c3dca463e33161",
+      "functions": [
+        "buildUpdatedChunkIndexInfos",
+        "validateFinalIndexInfoBudget",
+        "validateUpdatedChunkIndexBudget",
+        "cloneUpdatedChunkCandidate"
+      ],
+      "non_function_evidence": null,
+      "behavior": "Pure helper buildUpdatedChunkIndexInfos mirrors old final title/body/question content; validateFinalIndexInfoBudget measures exact rune input once, validateUpdatedChunkIndexBudget honors overrides and embedding need, cloneUpdatedChunkCandidate deep-copies mutable proof/metadata fields.",
+      "delta_sha256": "b58dc1f7c310b54729b1dadb26b0817e5dff943d7a0adccb2a55589c73ec550a",
+      "runtime_validation": "NOT_RUN"
+    },
+    "internal/application/service/knowledge_final_index_budget_test.go": {
+      "before_blob": null,
+      "after_blob": "59bce63e19b40331e99e1cac019d3922fd9c3f0a",
+      "functions": [
+        "TestUpdatedIndexInputKeepsExactBodyAndRawQuestion",
+        "TestFinalIndexRuneBudgetIncludesRawWhitespaceExactlyOnce",
+        "TestUpdatedChunkCopyDetachesMetadataAndSourceProof"
+      ],
+      "non_function_evidence": null,
+      "behavior": "Source tests (NOT_RUN): exact raw question/title input and whitespace-boundary budget, mutable locator/BBox clone isolation; actual UpdateImageInfo caption/new-OCR/parent-context rejections assert writes0, vector-delete0, batch0, embeds0 and old rows/count unchanged.",
+      "delta_sha256": "c960d7544ae350bcfd6a5b35db5b2f57fabe64e41de78980268c87e91ff47b3c",
+      "runtime_validation": "NOT_RUN"
+    },
+    "internal/application/service/knowledge_image_budget_regression_test.go": {
+      "before_blob": null,
+      "after_blob": "ec23f1da619b6bc32384d988da83081e1fd5f968",
+      "functions": [
+        "DeleteByChunkIDList",
+        "BatchIndex",
+        "TestUpdateImageInfoRejectsWholeBatchBeforeWrites"
+      ],
+      "non_function_evidence": null,
+      "behavior": "Source tests (NOT_RUN): exact raw question/title input and whitespace-boundary budget, mutable locator/BBox clone isolation; actual UpdateImageInfo caption/new-OCR/parent-context rejections assert writes0, vector-delete0, batch0, embeds0 and old rows/count unchanged.",
+      "delta_sha256": "9caa2d4c802af8a7f16d82d0393a348df10fa340c19ef853f7d8331f297d141e",
+      "runtime_validation": "NOT_RUN"
+    },
+    "internal/application/service/knowledge_process.go": {
+      "before_blob": "67051c93243173ec6cf132f894e6317cbf18ea91",
+      "after_blob": "7ab1387a0ace00441689b84903de6b56e7e8d661",
+      "functions": [
+        "cloneKnowledge",
+        "processDocumentFromPassage",
+        "finalizeIndexedKnowledgeState",
+        "markKnowledgeProcessing",
+        "failKnowledgeOnEmbeddingModel",
+        "failKnowledgeAtEmbedding",
+        "buildSplitterConfigFromChunking",
+        "buildParentChildConfigs",
+        "processChunks",
+        "parseDocumentSummaryOutput",
+        "buildSummaryChunkContent",
+        "validateSummaryOutput",
+        "firstTextChunkSummaryFallback",
+        "applyRetryableSummaryFailureState",
+        "saveSummaryState",
+        "summaryTaskWillRetry",
+        "checkSufficientSummaryContent",
+        "sortChunksForSummary",
+        "getSummary",
+        "sampleLongContent",
+        "ProcessSummaryGeneration",
+        "ProcessQuestionGeneration",
+        "processQuestionGenerationForKnowledge",
+        "processQuestionGenerationForChunks",
+        "generateQuestionsWithContext",
+        "RegenerateChunkQuestions",
+        "RegenerateKnowledgeSummary",
+        "ReparseKnowledge",
+        "reparseKnowledge",
+        "resetKnowledgeForReparse",
+        "CancelKnowledgeParse",
+        "dequeueKnowledgeTasks",
+        "updateChunkVector",
+        "UpdateImageInfo",
+        "ProcessManualUpdate",
+        "normalizeParserDocumentContent",
+        "parserHasLiteralSpreadsheetCells",
+        "ProcessDocument",
+        "processDocument",
+        "sanitizeReadResult",
+        "convert",
+        "callDocReaderWithTimeout",
+        "isLikelyRateLimitError",
+        "resolveDocReader",
+        "failKnowledge",
+        "enqueueImageMultimodalTasks",
+        "releaseUnownedMultimodalSlots",
+        "delMultimodalCounter",
+        "decrMultimodalSlots",
+        "enqueueKnowledgePostProcessTask",
+        "ProcessKnowledgeListReparse",
+        "runKnowledgeListReparseSubmissions"
+      ],
+      "non_function_evidence": null,
+      "behavior": "UpdateImageInfo retains loadKnowledgeWrite, chunk/document ownership and child checks; clones candidates including metadata/relations/locators/BBox, builds complete changed/new caption/OCR/parent batch and admits exact final title+EmbeddingContent/raw-question inputs before CreateChunks/UpdateChunk/DeleteByChunkIDList/BatchIndex. updateChunkVector reuses pure buildUpdatedChunkIndexInfos, retaining prior skip/filter/IDs/model selection/exactPersonalConsumer register-and-wrap/ordinary-delete/BatchIndex paths. Budget uses KB+document override approximate rune allowance;0 disables, NeedsEmbeddingModel gates, no tokenizer/model estimation, no source truncation. Existing unrelated process/reparse/parser/scheduler/source/policy functions unchanged. Admission is not concurrent CAS or DB/vector atomic commit; summary/question first-write budgets and downstream truncation remain outside this fix.",
+      "delta_sha256": "47da2b55c58cb1402829407af9809f55d4984d8407d413980519dd26d50735c8",
+      "runtime_validation": "NOT_RUN"
+    }
+  },
+  "candidate_locale_revalidation": {
+    "46f1331a3380644ed6f655116fad94f3e749b6f8": {
+      "frontend/src/i18n/locales/en-US.ts": {
+        "before": "18ebc23ef4786b31ea58dc02e800c5682174e264",
+        "after": "5d845a32e93ed332c48324e5bc72b6e78d16a858",
+        "module_receipt_sha256": "da4af56c8ee742a16a7e286a7755a5532043f157d4e495d38903be3d798faed7",
+        "behavior": "Adds only wikiTableReview fourteen localized message keys; every pre-existing locale key/value and branding/fallback imports remain unchanged. Labels explicitly separate metadata viewing, candidate adoption and potential future model cost; no previously reviewed locale feature is newly adopted."
+      },
+      "frontend/src/i18n/locales/ja-JP.ts": {
+        "before": "7b48f5981506634eb5f159c612a1b941f3faf2f8",
+        "after": "e1ab36981a5d7ad38096bbcab46c55df0473f188",
+        "module_receipt_sha256": "da4af56c8ee742a16a7e286a7755a5532043f157d4e495d38903be3d798faed7",
+        "behavior": "Adds only wikiTableReview fourteen localized message keys; every pre-existing locale key/value and branding/fallback imports remain unchanged. Labels explicitly separate metadata viewing, candidate adoption and potential future model cost; no previously reviewed locale feature is newly adopted."
+      },
+      "frontend/src/i18n/locales/ko-KR.ts": {
+        "before": "f7ec430c0175b4a348197e385cfadf5aa9476d3e",
+        "after": "abac3b4d50d0ed4a3bfc0be02ae5f9b577daea0f",
+        "module_receipt_sha256": "da4af56c8ee742a16a7e286a7755a5532043f157d4e495d38903be3d798faed7",
+        "behavior": "Adds only wikiTableReview fourteen localized message keys; every pre-existing locale key/value and branding/fallback imports remain unchanged. Labels explicitly separate metadata viewing, candidate adoption and potential future model cost; no previously reviewed locale feature is newly adopted."
+      },
+      "frontend/src/i18n/locales/ru-RU.ts": {
+        "before": "d7f1944eed6439a041df28f92c263d4cdfd74fd2",
+        "after": "ac9c3662d4611518115e2292a6e6a6f726a4a874",
+        "module_receipt_sha256": "da4af56c8ee742a16a7e286a7755a5532043f157d4e495d38903be3d798faed7",
+        "behavior": "Adds only wikiTableReview fourteen localized message keys; every pre-existing locale key/value and branding/fallback imports remain unchanged. Labels explicitly separate metadata viewing, candidate adoption and potential future model cost; no previously reviewed locale feature is newly adopted."
+      },
+      "frontend/src/i18n/locales/zh-CN.ts": {
+        "before": "30e3748db080a4d50add4389fe30cfaaf2520aa6",
+        "after": "6bbe236fe6d03aef1e87dd32c2d30a18f2464e32",
+        "module_receipt_sha256": "da4af56c8ee742a16a7e286a7755a5532043f157d4e495d38903be3d798faed7",
+        "behavior": "Adds only wikiTableReview fourteen localized message keys; every pre-existing locale key/value and branding/fallback imports remain unchanged. Labels explicitly separate metadata viewing, candidate adoption and potential future model cost; no previously reviewed locale feature is newly adopted."
+      }
+    },
+    "150d8cc605ed9305a5fc4ad1b8789dae238decce": {
+      "frontend/src/i18n/locales/en-US.ts": {
+        "before": "18ebc23ef4786b31ea58dc02e800c5682174e264",
+        "after": "5d845a32e93ed332c48324e5bc72b6e78d16a858",
+        "module_receipt_sha256": "da4af56c8ee742a16a7e286a7755a5532043f157d4e495d38903be3d798faed7",
+        "behavior": "Adds only wikiTableReview fourteen localized message keys; every pre-existing locale key/value and branding/fallback imports remain unchanged. Labels explicitly separate metadata viewing, candidate adoption and potential future model cost; no previously reviewed locale feature is newly adopted."
+      },
+      "frontend/src/i18n/locales/ja-JP.ts": {
+        "before": "7b48f5981506634eb5f159c612a1b941f3faf2f8",
+        "after": "e1ab36981a5d7ad38096bbcab46c55df0473f188",
+        "module_receipt_sha256": "da4af56c8ee742a16a7e286a7755a5532043f157d4e495d38903be3d798faed7",
+        "behavior": "Adds only wikiTableReview fourteen localized message keys; every pre-existing locale key/value and branding/fallback imports remain unchanged. Labels explicitly separate metadata viewing, candidate adoption and potential future model cost; no previously reviewed locale feature is newly adopted."
+      },
+      "frontend/src/i18n/locales/ko-KR.ts": {
+        "before": "f7ec430c0175b4a348197e385cfadf5aa9476d3e",
+        "after": "abac3b4d50d0ed4a3bfc0be02ae5f9b577daea0f",
+        "module_receipt_sha256": "da4af56c8ee742a16a7e286a7755a5532043f157d4e495d38903be3d798faed7",
+        "behavior": "Adds only wikiTableReview fourteen localized message keys; every pre-existing locale key/value and branding/fallback imports remain unchanged. Labels explicitly separate metadata viewing, candidate adoption and potential future model cost; no previously reviewed locale feature is newly adopted."
+      },
+      "frontend/src/i18n/locales/ru-RU.ts": {
+        "before": "d7f1944eed6439a041df28f92c263d4cdfd74fd2",
+        "after": "ac9c3662d4611518115e2292a6e6a6f726a4a874",
+        "module_receipt_sha256": "da4af56c8ee742a16a7e286a7755a5532043f157d4e495d38903be3d798faed7",
+        "behavior": "Adds only wikiTableReview fourteen localized message keys; every pre-existing locale key/value and branding/fallback imports remain unchanged. Labels explicitly separate metadata viewing, candidate adoption and potential future model cost; no previously reviewed locale feature is newly adopted."
+      },
+      "frontend/src/i18n/locales/zh-CN.ts": {
+        "before": "30e3748db080a4d50add4389fe30cfaaf2520aa6",
+        "after": "6bbe236fe6d03aef1e87dd32c2d30a18f2464e32",
+        "module_receipt_sha256": "da4af56c8ee742a16a7e286a7755a5532043f157d4e495d38903be3d798faed7",
+        "behavior": "Adds only wikiTableReview fourteen localized message keys; every pre-existing locale key/value and branding/fallback imports remain unchanged. Labels explicitly separate metadata viewing, candidate adoption and potential future model cost; no previously reviewed locale feature is newly adopted."
+      }
+    }
+  },
+  "excluded_pending_originals": {
+    "03e2c47aecbf60120820216baaa8abb2e98844f7": {
+      "prs": [
+        "4095"
+      ],
+      "semantic_review": "PENDING",
+      "disposition": "NOT_INCLUDED_NOT_REVIEWED"
+    },
+    "e0712df3e020c3b9744a333cfa102b5a6e6371f7": {
+      "prs": [
+        "4229"
+      ],
+      "semantic_review": "PENDING",
+      "disposition": "NOT_INCLUDED_NOT_REVIEWED"
+    }
+  },
+  "incremental_current_presence": {
+    "range": "1d141cbf95b57c13fe4da119a7311feccdaaa691..b16513074f7569d29a4c69610c99b1e716589e41",
+    "newly_reachable_commits": [
+      "1b811524eeef3e64ad88b3c236e62fed53b3113a",
+      "7a7f60573c69395219782bfc2eecd6f361b86231",
+      "a082c31f9d2141c11018855b09308715f03c800d",
+      "b16513074f7569d29a4c69610c99b1e716589e41",
+      "f94df3feca0d4fe95950af9dc160842a0898b67e"
+    ],
+    "new_nonmerge_patch_receipts": [
+      {
+        "local_commit": "f94df3feca0d4fe95950af9dc160842a0898b67e",
+        "stable_patch_id": "7d7274ecb2e801b36530177633659370703a24ad",
+        "patch_sha256": "12487d7f47e19779216ab2e16242376b0951e115931a3d5f2c8236f685cbafb7"
+      },
+      {
+        "local_commit": "7a7f60573c69395219782bfc2eecd6f361b86231",
+        "stable_patch_id": "8d4f7274efc12b3ca9b8e810e9aab1fbefdec870",
+        "patch_sha256": "0c4c8da35cf39ea62840df7b089491a6a6c7ad09b117c41cf40496331419dad4"
+      }
+    ],
+    "new_upstream_ancestor_originals": [],
+    "new_stable_patch_equivalences": {},
+    "semantic_completion_from_patch_id": false,
+    "original_presence_counts_preserved": true
+  },
+  "runtime": {
+    "source_audit": "SOURCE_REVIEW_ONLY",
+    "tests_by_writer": "NOT_RUN",
+    "business_ab_by_writer": "NOT_RUN",
+    "runtime_reports": "ROOT_SEPARATE_EVIDENCE_NOT_ASSERTED"
+  },
+  "limits": [
+    "No test execution, SSH, server, DB, provider, product or public writes performed.",
+    "495 is prewrite admission for UpdateImageInfo only, not global model-token or monetary budget/CAS/atomicity; first summary/question persistence and downstream truncation remain open.",
+    "Existing row-aware/OfficeIRM/parser, Feishu OAuth/source proof/SID/checkpoints/MCP/physical no-replay behavior is not weakened by495 delta; raw original/retained corpus is untouched.",
+    "No new runtime PASS or business A/B outcome inferred from source, historical reports or parent CI."
+  ]
+}

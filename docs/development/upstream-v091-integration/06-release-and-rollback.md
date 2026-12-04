@@ -1,5 +1,13 @@
 # 发布与回滚
 
+## Batch153 source checkpoint
+
+Frozen local `b16513074f7569d29a4c69610c99b1e716589e41`; upstream final `71c32af9273482e0dad013d0e3bea2f4d719516c`. Registry **826 REVIEWED / 0 STALE**; original853 **41 PENDING**; full1242 **416 PENDING**.
+
+12 first-public originals =11 first independent reviews +1 recovered completed private review.50 actual primary-map rebindings add0 original reviews. See [153-module-batch-source-review.md](153-module-batch-source-review.md) and [concentrated receipts](evidence/batch153-source-coverage.json).
+
+SOURCE_REVIEW_ONLY. Runtime/business A/B/deployment outcomes are supplied by separate root evidence; this writer asserts no runtime PASS.
+
 ## Batch151 source checkpoint
 
 Frozen local `1d141cbf95b57c13fe4da119a7311feccdaaa691`; upstream final `71c32af9273482e0dad013d0e3bea2f4d719516c`. Registry **814 REVIEWED / 0 STALE**; original853 cohort **53 PENDING**; full1242 **428 PENDING**.
