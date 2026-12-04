@@ -219,6 +219,22 @@ function mountCards(overrides: Record<string, unknown> = {}) {
   })
 }
 
+test('the list distinguishes URL imports from uploads and keeps connector labels', () => {
+  const view = mountList({
+    items: [
+      { ...documents[0], type: 'file_url', channel: 'web' },
+      { ...documents[1], type: 'file', channel: 'web' },
+      { ...documents[0], id: 'doc-3', type: 'file_url', channel: 'feishu' },
+    ],
+  })
+  try {
+    const sources = allElements(view.root).filter((element) => classesOf(element).includes('row-source'))
+    assert.deepEqual(sources.map(textOf), ['URL Import', 'Upload', 'Feishu'])
+  } finally {
+    view.unmount()
+  }
+})
+
 test('the list renders folder tiles above the document table', () => {
   const opened: string[] = []
   const view = mountList({ onOpenFolder: (path: string) => opened.push(path) })

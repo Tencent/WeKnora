@@ -121,6 +121,7 @@ const getSourceInfo = (item: KnowledgeItem): { icon: string; label: string } => 
   if (ch === 'slack') return { icon: 'cloud-download', label: t('knowledgeBase.channelSlack') };
   if (ch === 'im') return { icon: 'cloud-download', label: t('knowledgeBase.channelIm') };
   if (item.type === 'url') return { icon: 'link', label: t('knowledgeBase.channelUrl') };
+  if (item.type === 'file_url') return { icon: 'link', label: t('knowledgeBase.sourceUrl') };
   if (item.type === 'manual') return { icon: 'edit', label: t('knowledgeBase.channelManual') };
   return { icon: 'upload', label: t('knowledgeBase.channelUpload') };
 };
