@@ -1,0 +1,18 @@
+{
+  "observed_utc": "2026-12-04T11:42:47.700175+00:00",
+  "source": "8a573ed62ae42c61497970bbb569c3a3a2f38492",
+  "binary_sha256": "62f8d26622b140caf066da48034319a0544b12afd17ad0162a5bb823d03d345b",
+  "scope": "EXISTING_POSTGRES_CONTAINER_OWNED_DATABASE_FOUR_SERIAL_ROOTS",
+  "second_phase": {
+    "exit_code": 0,
+    "scope": "faq_retained_content_tenant_scope_sqlite_and_pg_plus_active_enterprise_defaults"
+  },
+  "exit_code": 0,
+  "root_passes": 4,
+  "all_passes": 37,
+  "skips": 0,
+  "remaining_fixture_user_tables": 0,
+  "no_business_or_model_calls": true,
+  "deployment": "NOT_RUN",
+  "qualification": "ACTUAL_IMMUTABLE8A_FIXTURES_IN_PREEXISTING_CONTAINERS_NOT_NEW_VERSION_DEPLOYMENT_OR_BUSINESS_AB"
+}
