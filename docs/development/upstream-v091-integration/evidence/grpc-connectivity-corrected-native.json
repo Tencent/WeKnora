@@ -1,0 +1,45 @@
+{
+  "run": 47264721031,
+  "head": "dfe91f4d56797de40f496b3c65b496905af258f6",
+  "tested_source": "9328dbefec9b1f9dd1d2926f51ed8606e788410a",
+  "matched_changed_blobs": [
+    ".github/workflows/upstream-v091-grpc-connectivity.yml",
+    "docreader/client/client.go",
+    "docreader/client/client_test.go",
+    "docs/development/upstream-v091-integration/07-progress-tracker.md",
+    "docs/development/upstream-v091-integration/evidence/grpc-connectivity-native.json",
+    "internal/application/service/vectorstore_healthcheck.go",
+    "internal/application/service/vectorstore_healthcheck_ssrf_test.go",
+    "internal/infrastructure/docparser/grpc_parser.go",
+    "internal/infrastructure/docparser/grpc_parser_resolver_test.go"
+  ],
+  "tests": {
+    "baseline": {
+      "root_pass": 2,
+      "all_pass": 2,
+      "failed_cases": [
+        "TestNewClientDoesNotChangeGlobalGRPCResolver",
+        "TestGRPCDocumentReaderDoesNotChangeGlobalResolver",
+        "TestTestConnection_MilvusRejectsAuthenticationFailure"
+      ],
+      "skip": 0
+    },
+    "candidate": {
+      "root_pass": 24,
+      "all_pass": 24,
+      "failed_cases": [],
+      "skip": 0
+    }
+  },
+  "log_sha256": {
+    "grpc-connectivity-9328dbefec9b1f9dd1d2926f51ed8606e788410a\\baseline.jsonl": "27e3f5f462fe5d26e7d1de371b9e5442c8d0c3d5d0b5f838d4bf4e93e6938eb3",
+    "grpc-connectivity-9328dbefec9b1f9dd1d2926f51ed8606e788410a\\baseline.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "grpc-connectivity-9328dbefec9b1f9dd1d2926f51ed8606e788410a\\candidate.jsonl": "8641e61bffbad270f4319c8a28e3e9a52f94eb6bee33771270ca6443386e77d1",
+    "grpc-connectivity-9328dbefec9b1f9dd1d2926f51ed8606e788410a\\candidate.stderr": "52f5b16ddde21d754a7234e24021f74d3c2ff8b2541e4b7e29981458c710b991",
+    "grpc-connectivity-9328dbefec9b1f9dd1d2926f51ed8606e788410a\\source.txt": "984dd421a9193449d44135cc8663d511dbeb10688693c54e3349e3109b64a9af"
+  },
+  "deployment": "NOT_RUN",
+  "business_AB_or_live_acceptance": "NOT_RUN",
+  "production": "NOT_RUN",
+  "live_model_calls": 0
+}

@@ -1,0 +1,36 @@
+{
+  "observed_utc": "2026-12-04T05:04:57.243575+00:00",
+  "source": "2a378c667c80eeac0314788704f4a0920b9be700",
+  "binary_sha256": "524fa5c62b1dd1fc8f7c5899810f474d8e849ec81b819aa0e4e019c2ac245579",
+  "scope": "UNPRIVILEGED_METRIC_TEST_IN_EXISTING_APP_CONTAINER_NO_NEW_CONTAINER",
+  "existing_runtime_revision": "8edb2ab4a218c37f47d12772ce97696597423eef",
+  "container_memory_limit": 3221225472,
+  "exit_code": 0,
+  "root_passes": 8,
+  "all_passes": 53,
+  "failures": 0,
+  "skips": 0,
+  "no_business_database_or_model_calls": true,
+  "deployment": "NOT_RUN",
+  "artifact_admission": {
+    "status": "ADMITTED",
+    "action": "artifacts",
+    "snapshot": {
+      "observed_utc": "2026-12-04T05:04:48.341092+00:00",
+      "available_memory": 22146097152,
+      "swap_total": 8589930496,
+      "swap_free": 7898165248,
+      "available_disk": 497964556288,
+      "cpu_count": 16,
+      "load1": 1.6,
+      "io_full_avg10": 1.1,
+      "memory_full_avg10": 0.0,
+      "docker_available": true,
+      "memory_limit": true,
+      "swap_limit": false,
+      "active_task_containers": 0
+    },
+    "planned_disk_bytes": 134217728,
+    "peak_memory_bytes": 2147483648
+  }
+}

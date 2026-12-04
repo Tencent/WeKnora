@@ -1,0 +1,26 @@
+{
+  "observed_utc": "2026-12-04T05:21:57.021680+00:00",
+  "source": "2a378c667c80eeac0314788704f4a0920b9be700",
+  "binary_sha256": "2e07799bd62c8f72ab63442b738670b75b1173338f0e45a35b61c221778b9b2d",
+  "scope": "EXISTING_POSTGRES_CONTAINER_DEDICATED_PARADDEDB_SYNTHETIC_FIXTURE",
+  "exit_code": 0,
+  "root_passes": 1,
+  "all_passes": 2,
+  "skips": 0,
+  "extensions": [
+    {
+      "name": "vector",
+      "version": "0.8.1"
+    },
+    {
+      "name": "pg_search",
+      "version": "0.22.2"
+    }
+  ],
+  "cleaned_own_schemas": 1,
+  "remaining_fixture_user_tables": 0,
+  "live_model_calls": 0,
+  "business_quality_AB": "NOT_RUN",
+  "deployment": "NOT_RUN",
+  "production": "NOT_RUN"
+}

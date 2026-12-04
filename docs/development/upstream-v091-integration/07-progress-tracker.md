@@ -1,5 +1,27 @@
 # 专项进度与交付台账
 
+## Fifth module source checkpoint
+
+[Batch136](136-next-module-source-review.md):50 new whole-source reviews,39 original unresolved+11 ancestry. Registry435 REVIEWED/0 STALE; original853 queue432 remaining. History reviews and12 source-delta revalidations do not reduce that queue. Earlier checkpoints below retain their original revisions/counters.
+
+Accepted463 and candidates464/466 are distinct from deployment acceptance. Frozen2a378c66 material verified; existing-runtime metric53/dataset4/ParadeDB2/DocReader17 targeted tests PASS. No new container/database, service switch, reboot or MySQL change. New-version business A/B/clients/production NOT_RUN; reboot floor19:00 Asia/Shanghai and waived Harness retained.
+
+## Current fourth-module checkpoint 2d7db803
+
+[Batch135](135-next-module-source-review.md) adds52 whole-commit source reviews. Registry385 REVIEWED/0 STALE; original853 queue471 remaining. Sixty-four actual shared-source delta revalidations add0. Accepted453/458/460/461 have native before/after and exact-head CI receipts; Rerank defaults462 is subsequently accepted at mainc0125113 (20 SUCCESS3SKIP/native69PASS); task-view lifecycle463 remains a candidate. The reused model/task/evaluation framework is retained.
+
+Actual production keyword pilot:13 serial authorized-KB queries allCOMPLETE;12 answerable source-derived cases give known-doc hit11/12, known-chunk hit8/12, RPC median7.386s. It is not A/B, original-file fidelity, global no-answer/denial coverage, owner-reviewed gold or a complete300-business-question evaluation. Business content stays private. Frozen2a378c66 cloud builds and native-source verification PASS; image payload verification is NOT_RUN and the source excludes461/462/463; server keeps existing mixed-source containers. No boot/service change or reboot; user maintenance window begins19:00 Asia/Shanghai. Uniform deployment, new-version real clients, business A/B and production remain NOT_RUN; Harness is waived.
+
+The following sections are historical checkpoints at their stated revisions.
+
+## Current third-module checkpoint 6ede01ad
+
+[Batch134](134-next-module-source-review.md) adds59 actual whole-commit reviews; registry333 REVIEWED/0 STALE, original853 queue523 remaining. Cumulative179 new reviews across three module batches. Three actual main-delta revalidations add zero. ADAPT/MERGE decisions enter independent development queues and are not counted as shipped capabilities.
+
+PR457 is accepted with optional Personal MCP record metadata and18 total native race passes; immutable source version/original-file fidelity are not implied. PR453 citation fidelity is accepted at main eb4fa9d7a455700faaa992ee4b625658e5886cd1 (13 SUCCESS/3 SKIP). PR458 attempt-slot fencing remains a candidate until final-head gates and merge complete. Frozen2616e6a5 cloud native/image material is independently verified and excludes those later changes. Existing test services are mixed-source, not a uniform deployment. User permits reboot only after19:00 Asia/Shanghai; existing containers remain in use. No MySQL/recovery operations, server image builds or service switch. Test deployment, new-version client validation, real business A/B and production remain NOT_RUN. Harness is waived.
+
+The following sections are historical checkpoints at their stated revisions.
+
 ## Source citation candidate after159d00a7
 
 Upstream #4544 and #5409 are adapted as one source-reference unit: one-pass occurrence indexing retains exact numeric/duplicate/order gates; math-closing delimiters keep their citation newline for kb/web tags. Go package baseline28 PASS, candidate race x3=84 PASS0skip; unchanged expanded math contracts baseline9assertFAIL2controls -> candidate11PASS. Related frontend84PASS; corrected npm type-checkPASS. Windows2000-row microbench medians improve2.79x for distinct prefixes and4.42x for shared prefixes, with additional index allocation and no worst-case linearity/business speed claim. [Actual logs, failed invocation and scope](evidence/source-citation-fidelity-native.json). Cloud CI, uniform test deployment, real PDF/web/MCP source fidelity, business A/B and production are NOT_RUN at creation; no model call, migration, parser mode, permission or tool protocol change. Implementing these two already-reviewed commits adds zero audit count.
@@ -596,3 +618,17 @@ See [106](106-question-model-and-parser-source-checkpoint.md).
 The current production read_document envelope exposes indexed chunks and total, so private pilot reads cannot pin a document record timestamp or stored source-file hash. Add optional document_updated_at (UTC nanoseconds, omitted when unknown) and document_file_hash (existing stored value, omitted when unavailable) to the shared PortalMCPHit constructor used by final hydrated retrieval and bounded document reads. Keep tool names, inputs, result envelopes, source/directory/tenant authorization snapshots, parent/locator metadata, fair queues and partial flags. No extra DB query, source API, model call, migration or reindex. A row timestamp is not an immutable remote revision, and a stored file hash does not prove parser fidelity; sampled indexed evidence is still distinguished from original-file verification.
 
 Local vet and changed-file formatting/120-column checks PASS. Same JSON baseline/candidate contracts are required in cloud Linux: actual missing timestamp/hash failures, unknown omission control, then source/parent regression with race. Windows whole-service linking remains the known platform limitation and is not repeated. Cloud behavior/CI, uniform test deployment, actual new-version MCP output, business A/B and production are NOT_RUN at creation. This local enterprise adaptation adds zero upstream review count.
+
+## DocReader resolver and Milvus probe candidate
+
+Original upstream #3654 is reused as one six-file fix: avoid process-global gRPC resolver changes while retaining explicit DNS targets; validate Milvus authentication/database through the already-used SDK, with SSRF-safe dialing and sanitized errors. Keep local configurable132MiB default transport headroom, shared TLS/token helpers, row-aware/parser semantic spans and existing raw-input versus trusted-configuration validation boundaries. No vector engine/model change or schema migration. Native cloud gate requires the same two resolver and one wrong-credential baseline failures with unsafe-address controls, then candidate race x3 plus retained transport-budget tests. Windows client-only preflight is BLOCKED at process startup0xc0000139; zero assertions ran and it is not counted as a behavioral baseline. Cloud/CI and live DocReader/Milvus/business/production acceptance are NOT_RUN at creation.
+
+## Temporary OCR integrity candidate
+
+The temporary-document transcription caller now uses the existing OCR extraction context, validates output before inclusion, and suppresses caption fallback after failed/invalid OCR. Explicit no-text and valid sparse-text caption behavior remains; original parsed body/images are retained when enrichment is unavailable. No automatic retry, new model, queue deletion or migration. RemoteAPIVLM already guards marked non-Feishu length completions; this change connects that guard to the actual caller. Cloud identical-contract baseline/candidate race gate added, including loopback remote finish_reason=length and request-error/no-text controls. Native cloud/CI, deployment, business OCR fidelity and production are NOT_RUN at creation. Persisted per-page OCR error/partial UI and other VLM-provider truncation semantics remain separate gaps; no claim of complete attachment status management.
+
+Frozen2a378c66 follow-up: actual three-image archives/config/layers/runtime PASS; structured parser65 PASS2 SKIP. Existing-container candidate metric53 PASS and dedicated existing PostgreSQL dataset4 total PASS,0 skips/0 residual user tables. No deployment/service switch; business A/B and production NOT_RUN. See batch135 evidence.
+
+## Rerank purpose/default selection candidate
+
+The HTTP retrieval auto branch used the first Rerank row returned by ListModels, which retains inactive rows and projects enterprise/workspace defaults without sorting them first. Reuse existing types.PickDefaultModel so active workspace purpose -> deployment default -> first active semantics reach this caller. Preserve explicit request -> RetrievalConfig precedence, caller execution tenant, source/current authority, governor, diagnostics, ranking/fallback mechanics and unknown-result no-replay behavior. No new model engine/policy framework or configuration write. Same actual baseline/candidate contract includes actual ListModels plus enterprise/workspace policy projection, stale workspace fallback, inactive rows and controls; existing request/tenant precedence and shared picker tests are retained. Windows whole-service runtime is not repeated; Linux native/CI are NOT_RUN at creation. Real Rerank business A/B, deployment and production are NOT_RUN and remain required for release. This caller correction does not claim the entire upstream#4822 mixed feature is audited/implemented or increase review count.

@@ -18,14 +18,14 @@
         <button
           type="button"
           class="rq-refresh"
-          :disabled="loading"
+          :disabled="activeLoading"
           :title="t('system.globalSettings.runtime.refresh')"
           :aria-label="t('system.globalSettings.runtime.refresh')"
           @click="reload"
         >
           <t-icon
-            :name="loading ? 'loading' : 'refresh'"
-            :class="{ 'rq-refresh-spin': loading }"
+            :name="activeLoading ? 'loading' : 'refresh'"
+            :class="{ 'rq-refresh-spin': activeLoading }"
           />
         </button>
       </div>
@@ -35,7 +35,9 @@
       <t-tab-panel value="queues" :label="t('documentProgress.queueView')" />
       <t-tab-panel value="documents" :label="t('documentProgress.title')" />
     </t-tabs>
-    <DocumentProgress v-if="activeView === 'documents'" :refresh-token="updatedAt" />
+    <DocumentProgress v-if="documentViewVisited" v-show="activeView === 'documents'"
+      :active="activeView === 'documents'" :auto-refresh="autoRefresh && activeView === 'documents'"
+      :refresh-seq="documentRefreshSeq" @loading-change="documentLoading = $event" />
 
     <template v-if="activeView === 'queues'">
     <div v-if="loading && !loadedOnce" class="rq-loading" aria-live="polite">
@@ -536,6 +538,9 @@ import {
 
 const { t, te, locale } = useI18n()
 const activeView = ref<'queues' | 'documents'>('queues')
+const documentViewVisited = ref(false)
+const documentRefreshSeq = ref(0)
+const documentLoading = ref(false)
 
 const POLL_INTERVAL_MS = 5000
 
@@ -549,6 +554,10 @@ const loadedOnce = ref(false)
 const error = ref('')
 const autoRefresh = ref(true)
 const updatedAt = ref('')
+const activeLoading = computed(() => activeView.value === 'documents' ? documentLoading.value : loading.value)
+let queueReads = 0
+let queueVersion = 0
+let alive = true
 const taskDrawerVisible = ref(false)
 const taskQueue = ref<QueueStat | null>(null)
 const taskState = ref<RuntimeTaskState>('archived')
@@ -908,9 +917,12 @@ async function purgeArchivedTasks() {
 }
 
 async function load(showSpinner: boolean) {
+  const version = ++queueVersion
+  queueReads++
   if (showSpinner) loading.value = true
   try {
     const resp = await getRuntimeQueues()
+    if (!alive || version !== queueVersion) return
     available.value = resp.available
     pools.value = resp.pools || []
     queues.value = resp.queues || []
@@ -924,14 +936,16 @@ async function load(showSpinner: boolean) {
     error.value = ''
     loadedOnce.value = true
   } catch (err: any) {
-    error.value = err?.message || t('system.globalSettings.runtime.errors.generic')
+    if (alive && version === queueVersion) error.value = err?.message || t('system.globalSettings.runtime.errors.generic')
   } finally {
-    if (showSpinner) loading.value = false
+    queueReads--
+    if (alive && version === queueVersion) loading.value = false
   }
 }
 
 function reload() {
-  load(true)
+  if (activeView.value === 'documents') documentRefreshSeq.value++
+  else void load(true)
 }
 
 function startPolling() {
@@ -939,7 +953,7 @@ function startPolling() {
   if (!autoRefresh.value) return
   pollTimer = setInterval(() => {
     // Silent background refresh — no spinner so the table doesn't flash.
-    if (!loading.value) load(false)
+    if (activeView.value === 'queues' && queueReads === 0) void load(false)
   }, POLL_INTERVAL_MS)
 }
 
@@ -949,6 +963,15 @@ function stopPolling() {
     pollTimer = null
   }
 }
+
+watch(activeView, view => {
+  if (view === 'documents') {
+    if (documentViewVisited.value) documentRefreshSeq.value++
+    documentViewVisited.value = true
+  } else if (queueReads === 0) {
+    void load(false)
+  }
+})
 
 watch(autoRefresh, (on) => {
   if (on) startPolling()
@@ -976,6 +999,8 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  alive = false
+  queueVersion++
   stopPolling()
   detachTasksScrollObserver()
 })

@@ -1,5 +1,27 @@
 # 企业知识质量评测基线
 
+## Fifth module source checkpoint
+
+[Batch136](136-next-module-source-review.md):50 new whole-source reviews,39 original unresolved+11 ancestry. Registry435 REVIEWED/0 STALE; original853 queue432 remaining. History reviews and12 source-delta revalidations do not reduce that queue. Earlier checkpoints below retain their original revisions/counters.
+
+Accepted463 and candidates464/466 are distinct from deployment acceptance. Frozen2a378c66 material verified; existing-runtime metric53/dataset4/ParadeDB2/DocReader17 targeted tests PASS. No new container/database, service switch, reboot or MySQL change. New-version business A/B/clients/production NOT_RUN; reboot floor19:00 Asia/Shanghai and waived Harness retained.
+
+## Current fourth-module checkpoint 2d7db803
+
+[Batch135](135-next-module-source-review.md) adds52 whole-commit source reviews. Registry385 REVIEWED/0 STALE; original853 queue471 remaining. Sixty-four actual shared-source delta revalidations add0. Accepted453/458/460/461 have native before/after and exact-head CI receipts; Rerank defaults462 is subsequently accepted at mainc0125113 (20 SUCCESS3SKIP/native69PASS); task-view lifecycle463 remains a candidate. The reused model/task/evaluation framework is retained.
+
+Actual production keyword pilot:13 serial authorized-KB queries allCOMPLETE;12 answerable source-derived cases give known-doc hit11/12, known-chunk hit8/12, RPC median7.386s. It is not A/B, original-file fidelity, global no-answer/denial coverage, owner-reviewed gold or a complete300-business-question evaluation. Business content stays private. Frozen2a378c66 cloud builds and native-source verification PASS; image payload verification is NOT_RUN and the source excludes461/462/463; server keeps existing mixed-source containers. No boot/service change or reboot; user maintenance window begins19:00 Asia/Shanghai. Uniform deployment, new-version real clients, business A/B and production remain NOT_RUN; Harness is waived.
+
+The following sections are historical checkpoints at their stated revisions.
+
+## Current third-module checkpoint 6ede01ad
+
+[Batch134](134-next-module-source-review.md) adds59 actual whole-commit reviews; registry333 REVIEWED/0 STALE, original853 queue523 remaining. Cumulative179 new reviews across three module batches. Three actual main-delta revalidations add zero. ADAPT/MERGE decisions enter independent development queues and are not counted as shipped capabilities.
+
+PR457 is accepted with optional Personal MCP record metadata and18 total native race passes; immutable source version/original-file fidelity are not implied. PR453 citation fidelity is accepted at main eb4fa9d7a455700faaa992ee4b625658e5886cd1 (13 SUCCESS/3 SKIP). PR458 attempt-slot fencing remains a candidate until final-head gates and merge complete. Frozen2616e6a5 cloud native/image material is independently verified and excludes those later changes. Existing test services are mixed-source, not a uniform deployment. User permits reboot only after19:00 Asia/Shanghai; existing containers remain in use. No MySQL/recovery operations, server image builds or service switch. Test deployment, new-version client validation, real business A/B and production remain NOT_RUN. Harness is waived.
+
+The following sections are historical checkpoints at their stated revisions.
+
 ## Current second module batch at2616e6a5
 
 [Batch133](133-next-module-source-review.md) adds60 source reviews across models/data sources/Wiki: cumulative274 reviewed, original853 queue582 pending, full inventory968 semantic pending and zero stale. Two source-delta revalidations add zero; the prior batch132 adds60, so the two batches contribute120 actual new reviews. Implementations, CI, test deployment, real business acceptance and production remain distinct states.

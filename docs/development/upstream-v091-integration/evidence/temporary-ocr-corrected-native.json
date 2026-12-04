@@ -1,0 +1,41 @@
+{
+  "run": 47260553625,
+  "head": "b0a52334caa8a83ae8e7daa0f5737286988dbb37",
+  "tested_source": "195e3f678c581eeb27161cc7baa7537beb469fac",
+  "matched_complete_feature_delta": [
+    ".github/workflows/upstream-v091-temporary-ocr.yml",
+    "docs/development/upstream-v091-integration/07-progress-tracker.md",
+    "internal/application/service/temporary_document.go",
+    "internal/application/service/temporary_document_ocr_integrity_test.go"
+  ],
+  "tests": {
+    "baseline": {
+      "root_pass": 0,
+      "all_pass": 2,
+      "failed_cases": [
+        "TestTemporaryOCRFailureDoesNotBecomeCaption/unknown_request",
+        "TestTemporaryOCRFailureDoesNotBecomeCaption/invalid_empty",
+        "TestTemporaryOCRFailureDoesNotBecomeCaption/invalid_table",
+        "TestTemporaryOCRFailureDoesNotBecomeCaption",
+        "TestTemporaryOCRRejectsTruncatedRemoteText"
+      ],
+      "skips": 0
+    },
+    "candidate": {
+      "root_pass": 36,
+      "all_pass": 51,
+      "failed_cases": [],
+      "skips": 0
+    }
+  },
+  "log_sha256": {
+    "temporary-ocr-195e3f678c581eeb27161cc7baa7537beb469fac\\baseline.jsonl": "daf7bae16dd3d18e88c0b8aa1742249fbaa3f52fecbb1ec40600886590527d8f",
+    "temporary-ocr-195e3f678c581eeb27161cc7baa7537beb469fac\\baseline.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "temporary-ocr-195e3f678c581eeb27161cc7baa7537beb469fac\\candidate.jsonl": "490b7fa7abcde4fbbed2e455915d1240b4bf4838d877bff3f76e663167b8fbcc",
+    "temporary-ocr-195e3f678c581eeb27161cc7baa7537beb469fac\\candidate.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "temporary-ocr-195e3f678c581eeb27161cc7baa7537beb469fac\\source.txt": "ccd7bb7c73bda2ec2c0d53b8dd29691ee3bc1cc8e190924832543546ff536244"
+  },
+  "deployment": "NOT_RUN",
+  "real_business_fidelity_or_AB": "NOT_RUN",
+  "production": "NOT_RUN"
+}

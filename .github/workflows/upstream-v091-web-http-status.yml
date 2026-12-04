@@ -1,0 +1,79 @@
+name: Upstream v091 URL HTTP failure isolation
+on:
+  pull_request:
+    paths:
+      - docreader/parser/web_parser.py
+      - docreader/tests/test_web_http_status.py
+      - .github/workflows/upstream-v091-web-http-status.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: web-http-status-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native-before-after:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.10.18'
+      - uses: astral-sh/setup-uv@v4
+        with:
+          enable-cache: true
+          cache-dependency-glob: docreader/uv.lock
+      - name: Install unchanged locked parser environment
+        run: uv sync --project docreader --locked --no-dev --python 3.10.18
+      - name: Install browser used by existing SSRF integration coverage
+        run: docreader/.venv/bin/python -m playwright install --with-deps webkit
+      - name: Identical real parser and RPC contracts, mocked browser only
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p web-http-status-evidence
+          baseline="$RUNNER_TEMP/web-http-status-baseline"
+          git worktree add --detach "$baseline" c0125113d2750495a7bbb38619970d8f35d47feb
+          cp docreader/tests/test_web_http_status.py "$baseline/docreader/tests/"
+          cat > "$RUNNER_TEMP/run-web-http-status.py" <<'PY'
+          import json, sys, unittest
+          from pathlib import Path
+          mode, output = sys.argv[1:]
+          rows = []
+          for _ in range(1 if mode == 'baseline' else 3):
+              suite = unittest.defaultTestLoader.loadTestsFromName('docreader.tests.test_web_http_status')
+              result = unittest.TextTestRunner(verbosity=2).run(suite)
+              assert result.testsRun == 8 and not result.errors and not result.skipped
+              failures = [test.id() for test, _ in result.failures]
+              if mode == 'baseline':
+                  assert len(failures) == 10
+                  assert sum('test_http_error_page_fails_without_reading_body' in item for item in failures) == 9
+                  assert sum('test_http_failure_is_sent_as_unary_and_stream_error' in item for item in failures) == 1
+                  assert all('AssertionError' in trace for _, trace in result.failures)
+              else:
+                  assert result.wasSuccessful()
+              rows.append({'tests': result.testsRun, 'assertion_failures': failures, 'errors': 0, 'skips': 0})
+          Path(output).write_text(json.dumps({'mode': mode, 'results': rows}, indent=2) + '\n')
+          PY
+          export PYTHONPATH="$baseline"
+          (cd "$baseline" && "$GITHUB_WORKSPACE/docreader/.venv/bin/python" \
+            "$RUNNER_TEMP/run-web-http-status.py" baseline "$GITHUB_WORKSPACE/web-http-status-evidence/baseline.json") \
+            > web-http-status-evidence/baseline.log 2>&1
+          export PYTHONPATH="$GITHUB_WORKSPACE"
+          docreader/.venv/bin/python "$RUNNER_TEMP/run-web-http-status.py" candidate \
+            web-http-status-evidence/candidate.json > web-http-status-evidence/candidate.log 2>&1
+          git rev-parse HEAD > web-http-status-evidence/source.txt
+      - name: Existing SPA and SSRF regressions
+        run: |
+          set -euo pipefail
+          docreader/.venv/bin/python -m unittest -v \
+            docreader.tests.test_web_parser docreader.tests.test_ssrf docreader.tests.test_ssrf_proxy \
+            > web-http-status-evidence/related.log 2>&1
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: web-http-status-evidence-${{ github.sha }}
+          path: web-http-status-evidence/

@@ -1,0 +1,53 @@
+{
+  "baseline": "b6b055beaad3dc800c066dcac61cc58830e097d8",
+  "same_parent_tests_sha256": "e61818322d22963f9ee0c4f6692c174faf6b9c8d4530a8e18e9f3c36fc0e033a",
+  "same_child_tests_sha256": "4dc263c5214466d0ff80bf6f033c8835984cadec837a140281a44fa0d495729b",
+  "baseline_parent": {
+    "tests": 4,
+    "assert_fail": 4,
+    "skip": 0
+  },
+  "baseline_child": {
+    "tests": 11,
+    "pass": 10,
+    "assert_fail": 1,
+    "skip": 0
+  },
+  "initial_harness_attempt": "INVALID_NOT_COUNTED: wrong CommonJS default-module shape and renderer sibling/cleanup handling; corrected harness before baseline, original logs retained",
+  "candidate": {
+    "tests": 15,
+    "pass": 15,
+    "fail": 0,
+    "skip": 0,
+    "scope": "COMPILED_VUE_COMPONENT_SCRIPT_AND_TEMPLATE_CUSTOM_RENDERER_WITH_MOCK_API",
+    "node_version": "22.22.1"
+  },
+  "deployment": "NOT_RUN",
+  "business_acceptance": "NOT_RUN",
+  "production": "NOT_RUN",
+  "local_typecheck": "PASS",
+  "retained_attempts": [
+    {
+      "status": "INVALID_NOT_COUNTED",
+      "scope": "initial test harness",
+      "reason": "CommonJS default module shape and renderer sibling/cleanup fixed before valid baseline."
+    },
+    {
+      "status": "BLOCKED_BEFORE_ASSERTIONS",
+      "scope": "initial candidate invocation",
+      "reason": "Root cwd cannot resolve frontend-only tsx dependency; reran unchanged tests from frontend cwd."
+    }
+  ],
+  "full_ci": "NOT_RUN_AT_CREATION",
+  "real_browser": "NOT_RUN",
+  "live_model_calls": 0,
+  "log_encoding": "PowerShell UTF16 raw-byte hashes",
+  "log_sha256": {
+    "wiki-console-parent-baseline.log": "1582d5681709d223293f1cfee517b47e368d900f5ece69a97526acb7b9f1fb9e",
+    "wiki-console-child-baseline.log": "e1189dba24b0100155c5e6e9fcc0df5944a4404f5be2e735f3cd1fde3e44b92c",
+    "wiki-console-state-candidate.log": "ffd24192f7a45cecf5690fc6ba89e841b45970469c2766c55685ee5832dc1f27",
+    "wiki-console-state-typecheck.log": "38b8bc1a0bc4f4fa3c94903bf6259af541cef228ec6c3bf9210a497e693c4061",
+    "wiki-console-parent-initial-harness-fail.log": "c5155455c1cd35c44c01ac6b91da4bc7b8aae8e615f02a4ba41b5ba2692bcd02",
+    "wiki-console-state-initial-cwd-fail.log": "b8670c7d989d8ec334171dc99b20ff697f61715b62fafdcf817d8d7864733d3e"
+  }
+}
