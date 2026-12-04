@@ -1,0 +1,16 @@
+{
+  "observed_utc": "2026-12-04T11:38:18.784561+00:00",
+  "source": "8a573ed62ae42c61497970bbb569c3a3a2f38492",
+  "binary_sha256": "8780f1d35cad24fba66e226fcf57f515a81eead04f4044ed80248770568d9c42",
+  "scope": "UNPRIVILEGED_METRIC_TEST_IN_EXISTING_APP_CONTAINER_NO_NEW_CONTAINER",
+  "existing_runtime_revision": "8edb2ab4a218c37f47d12772ce97696597423eef",
+  "container_memory_limit": 3221225472,
+  "exit_code": 0,
+  "root_passes": 8,
+  "all_passes": 53,
+  "failures": 0,
+  "skips": 0,
+  "no_business_database_or_model_calls": true,
+  "deployment": "NOT_RUN",
+  "qualification": "ACTUAL_IMMUTABLE8A_FIXTURES_IN_PREEXISTING_CONTAINERS_NOT_NEW_VERSION_DEPLOYMENT_OR_BUSINESS_AB"
+}

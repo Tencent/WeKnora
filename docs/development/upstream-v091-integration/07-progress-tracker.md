@@ -1,5 +1,9 @@
 # 专项进度与交付台账
 
+## Ninth module source checkpoint
+
+[Batch140](140-next-module-source-review.md):47 original unresolved whole-source reviews; registry687 REVIEWED/0 STALE atb7970c51, original853 queue180 remaining. Full1242 semantic PENDING555 includes ancestry not yet source-reviewed. Accepted476 and queued478 have separate actual evidence. Test-host authorized normal reboot restored MySQL+8existing containers and enabled enforced swap; currentresourceadmission passes. One environment only. b797 cloud packet/transfer verification precedes deployment; new-version business A/B and production NOT_RUN.
+
 ## Eighth module source checkpoint
 
 [Batch139](139-next-module-source-review.md):86 original unresolved reviews; registry640 REVIEWED/0 STALE at frozen8a573ed6 after explicit source-delta revalidation, original853 queue227 remaining. Concurrent source deltas and final-tree metadata add0 reviews. Accepted470/471/475 have actual CI/database evidence;476 remains final-head gated. Latest8a573ed6 uniform cloud artifacts are requested; test deployment, real business A/B and production NOT_RUN. Existing test containers only; no automatic reboot or MySQL/recovery operation.

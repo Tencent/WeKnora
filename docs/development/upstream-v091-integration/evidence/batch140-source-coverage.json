@@ -1,0 +1,146 @@
+{
+  "baseline": "b7970c514ed3a7bc6d0ad32e7310a56c9346089c",
+  "new_original_unresolved_reviews": 47,
+  "original_changed_path_instances": 122,
+  "registry": 687,
+  "original853_completed": 673,
+  "original853_remaining": 180,
+  "full1242_semantic_pending": 555,
+  "stale": 0,
+  "source_receipts": [
+    {
+      "artifact": "semantic-thirteenth-core.json",
+      "sha256": "a282b7c9b74a9a4c9d37ac775fa88b6996069a53561310ad3098e8f194cec1e6",
+      "reviews": 8
+    },
+    {
+      "artifact": "semantic-thirteenth-knowledge.json",
+      "sha256": "e25d3f5655a93e4c9a0d824e3332c15fb342f71610f03b0e11207f25b2173291",
+      "reviews": 18
+    },
+    {
+      "artifact": "semantic-thirteenth-management.json",
+      "sha256": "69a27d9a3689847045e3ad441f5e64fa1adbacd5a200b6d84ccf74a6f1736cfb",
+      "reviews": 21
+    }
+  ],
+  "source_delta_revalidations": {
+    "db1b0e1e519c3f422549bc826aa2a9e1ae72313d": {
+      "from": "35035f1c29b37e43480e5f59a144d5213f584c1f",
+      "to": "b7970c514ed3a7bc6d0ad32e7310a56c9346089c",
+      "changed_paths": {
+        "internal/application/service/metric_hook.go": {
+          "old_blob": "827809ef010a27f73c2073b4431e4e1ff58510f2",
+          "new_blob": "c24707546cd401cd1b956d6ae9243418654c2679",
+          "source_conclusion": "Accepted476 delegates the exact existing Contains-both-directions/nonempty content predicate to shared dataset.LegacyContentMatches; ranking and metric semantics unchanged. Real source/document/citation identity remains separate."
+        }
+      },
+      "local_pr": 476,
+      "additional_reviews": 0,
+      "validation": "SOURCE_REVALIDATED_ACCEPTED476_FINAL21SUCCESS3SKIP"
+    },
+    "25cdf45209ab1ad9c9b0bacf0a517edac608a849": {
+      "from": "35035f1c29b37e43480e5f59a144d5213f584c1f",
+      "to": "b7970c514ed3a7bc6d0ad32e7310a56c9346089c",
+      "changed_paths": {
+        "internal/application/service/metric_hook.go": {
+          "old_blob": "827809ef010a27f73c2073b4431e4e1ff58510f2",
+          "new_blob": "c24707546cd401cd1b956d6ae9243418654c2679",
+          "source_conclusion": "Accepted476 delegates the exact existing Contains-both-directions/nonempty content predicate to shared dataset.LegacyContentMatches; ranking and metric semantics unchanged. Real source/document/citation identity remains separate."
+        }
+      },
+      "local_pr": 476,
+      "additional_reviews": 0,
+      "validation": "SOURCE_REVALIDATED_ACCEPTED476_FINAL21SUCCESS3SKIP"
+    },
+    "500d2ff43f106495a0b2aee3b544f6ba001af60d": {
+      "from": "35035f1c29b37e43480e5f59a144d5213f584c1f",
+      "to": "b7970c514ed3a7bc6d0ad32e7310a56c9346089c",
+      "changed_paths": {
+        "internal/application/service/metric_hook.go": {
+          "old_blob": "827809ef010a27f73c2073b4431e4e1ff58510f2",
+          "new_blob": "c24707546cd401cd1b956d6ae9243418654c2679",
+          "source_conclusion": "Accepted476 delegates the exact existing Contains-both-directions/nonempty content predicate to shared dataset.LegacyContentMatches; ranking and metric semantics unchanged. Real source/document/citation identity remains separate."
+        }
+      },
+      "local_pr": 476,
+      "additional_reviews": 0,
+      "validation": "SOURCE_REVALIDATED_ACCEPTED476_FINAL21SUCCESS3SKIP"
+    },
+    "c7e3ed396e7fc933386e2011e92417d2f2db4e61": {
+      "from": "35035f1c29b37e43480e5f59a144d5213f584c1f",
+      "to": "b7970c514ed3a7bc6d0ad32e7310a56c9346089c",
+      "changed_paths": {
+        "internal/application/service/metric_hook.go": {
+          "old_blob": "827809ef010a27f73c2073b4431e4e1ff58510f2",
+          "new_blob": "c24707546cd401cd1b956d6ae9243418654c2679",
+          "source_conclusion": "Accepted476 delegates the exact existing Contains-both-directions/nonempty content predicate to shared dataset.LegacyContentMatches; ranking and metric semantics unchanged. Real source/document/citation identity remains separate."
+        }
+      },
+      "local_pr": 476,
+      "additional_reviews": 0,
+      "validation": "SOURCE_REVALIDATED_ACCEPTED476_FINAL21SUCCESS3SKIP"
+    },
+    "fb928da8b85ec8fd50c7f2400b7d8761bfab4a01": {
+      "from": "35035f1c29b37e43480e5f59a144d5213f584c1f",
+      "to": "b7970c514ed3a7bc6d0ad32e7310a56c9346089c",
+      "changed_paths": {
+        "internal/application/service/metric_hook.go": {
+          "old_blob": "827809ef010a27f73c2073b4431e4e1ff58510f2",
+          "new_blob": "c24707546cd401cd1b956d6ae9243418654c2679",
+          "source_conclusion": "Accepted476 delegates the exact existing Contains-both-directions/nonempty content predicate to shared dataset.LegacyContentMatches; ranking and metric semantics unchanged. Real source/document/citation identity remains separate."
+        }
+      },
+      "local_pr": 476,
+      "additional_reviews": 0,
+      "validation": "SOURCE_REVALIDATED_ACCEPTED476_FINAL21SUCCESS3SKIP"
+    },
+    "98d3bbc62e7fc38c2703e001dc2b7d9a94b74564": {
+      "from": "35035f1c29b37e43480e5f59a144d5213f584c1f",
+      "to": "b7970c514ed3a7bc6d0ad32e7310a56c9346089c",
+      "changed_paths": {
+        "internal/application/service/metric_hook.go": {
+          "old_blob": "827809ef010a27f73c2073b4431e4e1ff58510f2",
+          "new_blob": "c24707546cd401cd1b956d6ae9243418654c2679",
+          "source_conclusion": "Accepted476 delegates the exact existing Contains-both-directions/nonempty content predicate to shared dataset.LegacyContentMatches; ranking and metric semantics unchanged. Real source/document/citation identity remains separate."
+        }
+      },
+      "local_pr": 476,
+      "additional_reviews": 0,
+      "validation": "SOURCE_REVALIDATED_ACCEPTED476_FINAL21SUCCESS3SKIP"
+    }
+  },
+  "implementation_adoption_adds_reviews": 0,
+  "comparison_advance": {
+    "from": "8a573ed62ae42c61497970bbb569c3a3a2f38492",
+    "to": "b7970c514ed3a7bc6d0ad32e7310a56c9346089c",
+    "new_local_commits": [
+      "b7970c514ed3a7bc6d0ad32e7310a56c9346089c",
+      "e729dd20328b8a507a22af8c614131d82ab7e717",
+      "362a264df1f40b98f88b38784ceb34d2e1cada99",
+      "e2195c2afdf7eed475bad25c910fcf2540142665",
+      "d99c8ea00763464273d49c6765366368d1e29e2d",
+      "18dd5ae5899aaa606a32ff68037c5b6bfa4b7f29",
+      "6cc727b21700743fad44b990cb82c5701c7de747",
+      "61a426fc881f50967235e9a8977ebf6ef1d9f2d4",
+      "a9b0d41afa81c25970defd115528f071e3892c39",
+      "01745933ec6860a3b86b334ab9dc8ce866607e9c",
+      "306c035d1f5fda56c0677d97ec0c17b6590b40f3"
+    ],
+    "stable_patch_ids": {
+      "362a264df1f40b98f88b38784ceb34d2e1cada99": "1d24ca7d81467185fe785b170a0b7509e9425d57",
+      "e2195c2afdf7eed475bad25c910fcf2540142665": "6b216bad0f2d21bed2795847ea11394a4fe75f17",
+      "d99c8ea00763464273d49c6765366368d1e29e2d": "957a6274c649625754f011b4c8b0973d3d669091",
+      "6cc727b21700743fad44b990cb82c5701c7de747": "3117112c76d82622556712e0e61f804fdeeaac8b",
+      "61a426fc881f50967235e9a8977ebf6ef1d9f2d4": "ef2a0da473349611ff6b624a7740d4e70e422d9b",
+      "01745933ec6860a3b86b334ab9dc8ce866607e9c": "79a8a0160d81770ba6cc4851b796b3471448d1ea",
+      "306c035d1f5fda56c0677d97ec0c17b6590b40f3": "6cab0b03a00bc3501b32731e919c18fb238ddbcb"
+    },
+    "new_upstream_ancestry_matches": 0,
+    "new_upstream_equivalent_patches": 0,
+    "old_history_patch_ids_regenerated": 0
+  },
+  "uniform_new_version_deployment": "NOT_RUN",
+  "real_business_ab": "NOT_RUN",
+  "production": "NOT_RUN"
+}
