@@ -28,7 +28,7 @@ v0.8.2 没有 UserManagement.vue；v0.8.3、v0.9.0、v0.9.1 和上游 main 有�
 |OA 身份|SID 验证、RJEMAIL 首次关联、RJGH 稳定绑定|保留原流程；OA 或待首次 OA 账号拒绝本地密码重置；停用不恢复、不模糊匹配|
 |平台鉴权|已有 SystemAdmin 与 API Key 路由默认拒绝|所有新增接口放在原平台管理组；修复无空间的管理员受 TENANT_REQUIRED 阻断的问题，仍由 SystemAdmin 授权|
 |Go Personal MCP|实时 owner 状态、协议及工具阶段授权、输出重校验已有|复用原能力；增加真实 Key 预热后停用、读取/检索/add_content 拒绝和其他员工保持访问的 PG HTTP 回归|
-|旧 Python MCP|网络透传可接受任意有效 API Key|生产只读核实确在运行且为 weknora_api_key；收紧为有效员工个人 Key，拒绝网络 shared 启动；保留请求和 SSE 后续调用重验|
+|旧 Python MCP|非本轮主入口|用户明确无需处理；撤回相关改动，仅推进 Go Personal MCP|
 |批量人员与空间|无 Excel 管理|Excel 白名单列、200 行、预览/确认、稳定工号去重；既有账号/密码/管理员/空间授权不覆盖；失败逐行回滚|
 |空间与 MCP 状态|分散在现有接口|新增账号详情，返回有效空间、Key 数量/可用数量、最后 MCP/OA 时间；不选取 Key 明文列|
 |物理删除|有旧内部能力|新模块不提供用户删除，不删资产或成员；停用只改用户状态并撤销 Web Token|
@@ -47,15 +47,15 @@ v0.8.2 没有 UserManagement.vue；v0.8.3、v0.9.0、v0.9.1 和上游 main 有�
 
 新增/扩展均位于 `/api/v1/system/admin`：`GET /users?q=&status=&offset=&limit=`、`POST /users/status`、`POST /users/bulk`、`GET /users/:user_id/details`；复用 `/users/create`、`/users/reset-password`、`/promote`、`/revoke`。启停提交 expected_updated_at；角色 UI 同样带版本。
 
-`GET /auth/me` 增加只读 credential_scope_type，不包含凭据，供实际仍在运行的旧网络 MCP 区分个人 Key 与空间/平台服务 Key。旧网络 MCP 只接受 user_mcp + 有效用户；stdio 服务集成不扩展为平台用户管理权限。生产发现：`WeKnora-mcp` 映射 8082，auth_mode=weknora_api_key；见只读 [inventory](evidence/production-legacy-mcp-inventory.json)。该证据不冒充停用或客户端操作验收。
+用户已明确旧 Python MCP 不在本轮范围；不修改其源码、默认模式、API 契约或部署镜像。此前只读调查结果仅作为历史环境记录，不计为本轮验收。
 
-主要源码：frontend 的 UserManagement、BulkUserManagement、UserAccountDetails、API、系统设置与语言包；internal 的 user repository/service、platform_user_*、system/auth handler、鉴权身份级路由、UserInfo 投影；旧 Python 仅网络认证边界及其测试。精确文件清单以 [PR #456](https://github.com/suoak/WeKnora/pull/456/files) 为准。
+主要源码：frontend 的 UserManagement、BulkUserManagement、UserAccountDetails、API、系统设置与语言包；internal 的 user repository/service、platform_user_*、system handler、鉴权身份级路由、UserInfo 投影。精确文件清单以 [PR #456](https://github.com/suoak/WeKnora/pull/456/files) 为准。
 
 ## 数据库与回滚
 
 本模块没有新增数据库迁移：复用 users.is_active/is_system_admin/updated_at/preferences、auth_tokens、external_identities、source_id_enrollments、tenant_members、tenant_api_keys 与 audit_logs。未复制任何上游迁移号，也未修改现有迁移 SQL。此前企业档案 PR #454 尚未合入，不把其表当作 main 已有字段。
 
-上线前按既有发布流程备份数据库并记录 users、身份/登记、成员、Key、知识资产与审计摘要；APP、前端及实际仍使用的 Python MCP 安全补丁使用同一冻结源码构建。新 Python 验证依赖新 APP 的 credential_scope_type，必须协调切换。不得在新 Python 切换后回滚 APP 而保留不匹配的认证投影。
+上线前按既有发布流程备份数据库并记录 users、身份/登记、成员、Key、知识资产与审计摘要；APP、Worker 与前端使用冻结源码构建，旧 Python 不纳入本轮变更。
 
 回滚应用及前端不删除数据，也不自动恢复被停用账号、已撤销 Token 或管理员权限；已导入账号/登记和新增成员保留并由管理员审阅。旧版管理功能不具备本次并发保护，回滚后停止新增批量变更。不得物理删除员工或重写历史文档提交人来“恢复”。
 
