@@ -19,6 +19,7 @@ import (
 
 func TestWikiPageCheckpointPostgresStrictReviewMetadata(t *testing.T) {
 	f := wikiCheckpointFixture(t)
+	f.DB = types.EnableLegacyReadGuards(f.DB)
 	require.NoError(t, f.DB.Model(&types.KnowledgeBase{}).Where("id=?", "public-two").
 		Update("wiki_config", &types.WikiConfig{TableProtection: "strict_cells"}).Error)
 	const original = "| ID | Value |\n| --- | --- |\n| A01 | 001.20% |\n| B02 | 42 |\n"
@@ -78,9 +79,16 @@ func TestWikiPageCheckpointPostgresStrictReviewMetadata(t *testing.T) {
 	require.Equal(t, beforeLedger, snapshot("physical_model_calls", "physical_call_id"))
 	require.Equal(t, beforeWork, snapshot("task_pending_ops", "id"))
 	require.EqualValues(t, 1, calls.Load(), "management reads never regenerate or increment paid work")
-	// Revoke the actual current source, retaining its old checkpoint and page.
-	require.NoError(t, f.DB.Exec("UPDATE feishu_legacy_resources SET state='revoked' WHERE knowledge_base_id=?",
-		"public-two").Error)
+	// This fixture starts with an unmanaged local source, not an existing legacy
+	// resource. Bind that exact document as revoked; an UPDATE of absent rows
+	// would not exercise revocation. Require the production guard to deny it.
+	revoked := f.DB.Exec(`INSERT INTO feishu_legacy_resources
+ (id,tenant_id,knowledge_base_id,data_source_id,external_id,knowledge_id,state)
+ VALUES('strict-review-source',1,'public-two','strict-source','strict-document','public-two-doc','revoked')`)
+	require.NoError(t, revoked.Error)
+	require.EqualValues(t, 1, revoked.RowsAffected)
+	require.ErrorIs(t, types.CheckLegacySourceRead(f.DB.WithContext(fixture.Web("A", 1)),
+		"public-two-doc", "public-two"), types.ErrLegacySourceRestricted)
 	view, err := pages.ReadStrictTableReview(fixture.Web("A", 1), "public-two",
 		block.CheckedAt, block.ReviewID, "")
 	require.NoError(t, err)
