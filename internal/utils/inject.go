@@ -796,6 +796,7 @@ func ValidateSQL(sql string, opts ...SQLValidationOption) (*SQLParseResult, *SQL
 	// Inspect all AST fields, not just selected expression lists. This covers
 	// CTEs, set-operation branches, scalar subqueries and window/limit clauses.
 	if err := walkSQLMessages(parseResult.ProtoReflect(), func(message protoreflect.Message) error {
+		var fromItems []*pg_query.Node
 		switch node := message.Interface().(type) {
 		case *pg_query.SelectStmt:
 			if node.WithClause != nil {
@@ -807,6 +808,9 @@ func ValidateSQL(sql string, opts ...SQLValidationOption) (*SQLParseResult, *SQL
 			if node.IntoClause != nil || len(node.LockingClause) > 0 {
 				return fmt.Errorf("SELECT must be read-only")
 			}
+			fromItems = node.FromClause
+		case *pg_query.JoinExpr:
+			fromItems = []*pg_query.Node{node.Larg, node.Rarg}
 		case *pg_query.RangeVar:
 			allTables[node.Relname] = true
 			if validator.checkTableNames &&
@@ -824,6 +828,15 @@ func ValidateSQL(sql string, opts ...SQLValidationOption) (*SQLParseResult, *SQL
 		case *pg_query.RangeSubselect:
 			if validator.checkSubqueries {
 				return fmt.Errorf("subqueries are not allowed")
+			}
+		}
+		// Only accept sources the scope rewriter understands. A wrapper such
+		// as TABLESAMPLE contains a valid table name but needs its own handling.
+		for _, item := range fromItems {
+			switch item.Node.(type) {
+			case *pg_query.Node_RangeVar, *pg_query.Node_JoinExpr, *pg_query.Node_RangeSubselect:
+			default:
+				return fmt.Errorf("unsupported FROM item %T", item.Node)
 			}
 		}
 		return nil

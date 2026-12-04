@@ -574,6 +574,32 @@ func TestValidateSQL_DefaultDenyAllowsLegitimate(t *testing.T) {
 	}
 }
 
+func TestValidateAndSecureSQLRejectsTableSample(t *testing.T) {
+	for _, tc := range []struct{ name, query string }{
+		{"from", "SELECT 1 FROM inventory TABLESAMPLE SYSTEM (5)"},
+		{"join left", "SELECT 1 FROM inventory TABLESAMPLE SYSTEM (5) CROSS JOIN (VALUES (1)) AS v(id)"},
+		{"join right", "SELECT 1 FROM (VALUES (1)) AS v(id) CROSS JOIN inventory TABLESAMPLE BERNOULLI (5)"},
+		{"nested select", "SELECT 1 FROM (SELECT 1 FROM inventory TABLESAMPLE SYSTEM (5)) AS sampled"},
+		{"query plan", "EXPLAIN SELECT 1 FROM inventory TABLESAMPLE SYSTEM (5)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			secured, validation, err := ValidateAndSecureSQL(tc.query,
+				WithAllowedTables("inventory"), WithTenantIsolation(7, "inventory"))
+			if err == nil || validation.Valid || secured != "" {
+				t.Fatalf("sampled table produced SQL %q, validation %+v, error %v", secured, validation, err)
+			}
+			// Require rejection of the source itself, even when another rule
+			// would also prevent this statement from running.
+			for _, issue := range validation.Errors {
+				if strings.Contains(issue.Details, "RangeTableSample") {
+					return
+				}
+			}
+			t.Fatalf("expected rejection of TABLESAMPLE, got %+v", validation.Errors)
+		})
+	}
+}
+
 // TestValidateSQL_DuckDBSubqueryFileRead verifies that the data_analysis tool's
 // validation options (no WithNoSubqueries) still reject file-reading functions
 // hidden inside a FROM subquery, as well as at the top level.
