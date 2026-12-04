@@ -63,7 +63,7 @@ func TestWikiPageCheckpointPostgresStrictReviewMetadata(t *testing.T) {
 		return hash
 	}
 	beforeCheckpoint := snapshot("wiki_generation_checkpoints", "checkpoint_key")
-	beforeLedger := snapshot("physical_model_calls", "id")
+	beforeLedger := snapshot("physical_model_calls", "physical_call_id")
 	beforeWork := snapshot("task_pending_ops", "id")
 	for range 2 {
 		view, err := pages.ReadStrictTableReview(fixture.Web("A", 1), "public-two",
@@ -75,7 +75,7 @@ func TestWikiPageCheckpointPostgresStrictReviewMetadata(t *testing.T) {
 		require.Equal(t, page.ID, view.Entries[0].Reference.ProtectedPageID)
 	}
 	require.Equal(t, beforeCheckpoint, snapshot("wiki_generation_checkpoints", "checkpoint_key"))
-	require.Equal(t, beforeLedger, snapshot("physical_model_calls", "id"))
+	require.Equal(t, beforeLedger, snapshot("physical_model_calls", "physical_call_id"))
 	require.Equal(t, beforeWork, snapshot("task_pending_ops", "id"))
 	require.EqualValues(t, 1, calls.Load(), "management reads never regenerate or increment paid work")
 	// Revoke the actual current source, retaining its old checkpoint and page.
