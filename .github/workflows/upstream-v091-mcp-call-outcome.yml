@@ -68,7 +68,7 @@ jobs:
             -run '^TestMCPCallRetryDoesNotRepeatAmbiguousExecution$' \
             > mcp-outcome-evidence/candidate.jsonl 2> mcp-outcome-evidence/candidate.stderr
           go test -json -race -p 2 -count=1 -timeout=5m ./internal/mcp ./internal/agent/tools \
-            -run '^Test(MCP|OAuth|CallTool|ToolCall)' \
+            -run '^Test(MCP|OAuth|CallTool|ToolCall|ResourceList)' \
             > mcp-outcome-evidence/related.jsonl 2> mcp-outcome-evidence/related.stderr
           python3 - <<'PY'
           import json
