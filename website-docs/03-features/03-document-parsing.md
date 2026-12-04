@@ -6,7 +6,7 @@
 
 | 类别 | 格式 |
 | --- | --- |
-| 文档 | PDF、Word（doc/docx）、PPT（ppt/pptx）、Excel（xls/xlsx）、EPUB、XMind |
+| 文档 | PDF、Word（doc/docx/wps）、PPT（ppt/pptx/dps）、Excel（xls/xlsx/et）、EPUB、XMind |
 | 文本 | txt、Markdown、CSV、JSON |
 | 网页 | 在线 URL 抓取、本地 HTML / MHTML 归档 |
 | 图片 | jpg、png、gif、bmp、tiff、webp（需配置视觉模型才能理解内容） |
@@ -16,7 +16,7 @@
 
 - **PDF 版式还原差、表格错位**：在知识库的解析设置里为 `pdf` 指定其他解析引擎（MarkItDown / OpenDataLoader / MinerU）；
 - **扫描件没识别出文字**：确认已配置视觉模型，必要时强制走扫描件模式；
-- **Excel 首行是列名却被当成数据**：为 `xlsx`/`xls` 打开「首行作为表头」；
+- **Excel 首行是列名却被当成数据**：为 `xlsx`/`xls`/`et` 打开「首行作为表头」；
 - **分块内容需要修正**：在分块列表中编辑正文，见[知识库与知识管理](02-knowledge-base.md#编辑分块与补充元数据)。
 
 ## 解析机制与配置参考
@@ -408,7 +408,7 @@ gRPC 响应中不再返回 chunks（`ReadResponse` 没有 chunk 字段）；`Exc
 | `WEKNORA_PADDLEOCR_VL_TIMEOUT` | Go duration | `1000s` | 自建 PaddleOCR-VL 引擎的 HTTP 请求超时；空值、无效值或非正数使用默认值 |
 | `WEKNORA_MINERU_TIMEOUT` | Go duration | `1000s` | 自建 MinerU 引擎的单次解析超时（V1 API 覆盖上传到下载的整个任务，旧版覆盖 `/file_parse` 请求）；空值、无效值或非正数使用默认值 |
 | `WEKNORA_MINERU_CLOUD_TIMEOUT` | Go duration | `30m` | MinerU 云端（mineru.net）每个批次/分片轮询解析结果的最长时间；空值、无效值或非正数使用默认值 |
-| `WEKNORA_PADDLEOCR_VL_CLOUD_TIMEOUT` | Go duration | `600s` | PaddleOCR-VL 云端（AI Studio）轮询解析结果的最长时间；空值、无效值或非正数使用默认值 |
+| `WEKNORA_PADDLEOCR_VL_CLOUD_TIMEOUT` | Go duration | `600s` | PaddleOCR-VL 云端（AI Studio）提交（整包 multipart 上传）与轮询解析结果的最长时间；空值、无效值或非正数使用默认值 |
 | `WEKNORA_WEKNORACLOUD_TIMEOUT` | Go duration | `20m` | WeKnoraCloud 托管 docreader 轮询任务结果的最长时间，应小于 `WEKNORA_DOCREADER_CALL_TIMEOUT`；空值、无效值或非正数使用默认值 |
 
 处理大文件时从内到外逐级留出余量，例如 PaddleOCR-VL 或 MinerU `90m`、docreader `100m`、文档处理 `2h`。
