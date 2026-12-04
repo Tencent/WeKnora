@@ -71,6 +71,7 @@ func TestPlatformUserConsoleHTTPAndBrowser(t *testing.T) {
 			&types.SourceIDEnrollment{},
 			&types.TenantAPIKey{},
 			&types.AuditLog{},
+			&types.UserEnterpriseProfile{},
 		),
 	)
 	require.NoError(t, db.Create(&types.Tenant{ID: 42, Name: "Fixture workspace", Status: "active"}).Error)
@@ -148,6 +149,11 @@ func TestPlatformUserConsoleHTTPAndBrowser(t *testing.T) {
 		).
 			Error,
 	)
+	require.NoError(t, db.Create(&types.UserEnterpriseProfile{
+		UserID: "employee-26", RealName: "张三", XMName: "张三", RJName: "张三1",
+		OrgUnitID: "raw-unit-A", OrgUnitCode: "001-A", PositionCode: "P-01",
+		LastSyncedAt: time.Now().UTC(),
+	}).Error)
 	enabled := true
 	cfg := &config.Config{
 		Auth: &config.AuthConfig{
@@ -186,6 +192,7 @@ func TestPlatformUserConsoleHTTPAndBrowser(t *testing.T) {
 		middleware.RequireSystemAdmin(cfg),
 	)
 	routes.GET("/users", handler.ListUsers)
+	routes.GET("/enterprise-users", handler.ListEnterpriseUsers)
 	routes.POST("/users/status", handler.SetUserStatus)
 	routes.POST("/users/create", handler.CreateSystemUser)
 	routes.POST("/users/reset-password", handler.ResetUserPassword)

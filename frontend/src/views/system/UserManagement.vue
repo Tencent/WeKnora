@@ -13,12 +13,10 @@
     </Teleport>
     <Teleport to="#system-users-toolbar">
       <div v-show="active" class="user-management__tools">
-        <select v-model="statusFilter" :disabled="locked || loading"
-          :aria-label="t('system.globalSettings.userList.colStatus')" @change="fetchPage(0, search.trim())">
-          <option value="">{{ t('system.globalSettings.userList.colStatus') }}</option>
-          <option value="active">{{ t('system.globalSettings.userList.active') }}</option>
-          <option value="inactive">{{ t('system.globalSettings.userList.inactive') }}</option>
-        </select>
+        <t-select v-model="statusFilter" :disabled="locked || loading" class="user-management__status-filter"
+          :aria-label="t('system.globalSettings.userList.colStatus')"
+          :options="[{ label: t('system.globalSettings.userList.colStatus'), value: '' }, { label: t('system.globalSettings.userList.active'), value: 'active' }, { label: t('system.globalSettings.userList.inactive'), value: 'inactive' }]"
+          :popup-props="{ overlayClassName: 'wk-popover', zIndex: 3050 }" @change="fetchPage(0, search.trim())" />
         <t-input v-model="search" :disabled="locked" class="user-management__search" clearable
           :placeholder="t('system.globalSettings.userList.searchPlaceholder')"
           :aria-label="t('system.globalSettings.userList.searchPlaceholder')"
@@ -100,7 +98,7 @@
         </t-table>
       </div>
       <div class="user-management__pager">
-        <span class="user-management__count">{{ t('system.globalSettings.userList.pageCount', { total: users.length }) }}</span>
+        <span class="user-management__count">{{ t('system.globalSettings.userList.pageCount', { shown: users.length, total: users.length }) }}</span>
         <t-button variant="text" shape="square" size="small" :disabled="offset === 0 || loading || locked || hasPendingSearch"
           :aria-label="t('system.globalSettings.userList.prev')" :title="t('system.globalSettings.userList.prev')" @click="fetchPage(offset - limit, appliedQuery)">
           <template #icon><t-icon name="chevron-left" /></template>
@@ -113,7 +111,7 @@
       </div>
     </div>
     <UserAccountDetails v-model:visible="detailsVisible" :user-id="detailsUserId" />
-    <BulkUserManagement @changed="refreshUsers" />
+    <BulkUserManagement :active="active" @changed="refreshUsers" />
   </section>
 </template>
 

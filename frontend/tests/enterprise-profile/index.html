@@ -1,1 +1,8 @@
-<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>Enterprise profile synthetic acceptance</title><div id="app"></div><script type="module">import {createApp} from 'vue';import EnterpriseUsers from '/src/views/system/EnterpriseUsers.vue';createApp(EnterpriseUsers).mount('#app')</script></html>
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>Enterprise profile synthetic acceptance</title><div id="system-users-actions"></div><div id="app"></div><script type="module">
+import {createApp} from 'vue'
+import TDesign from 'tdesign-vue-next'
+import 'tdesign-vue-next/dist/tdesign.css'
+import '/src/assets/theme/theme.css'
+import EnterpriseUsers from '/src/views/system/EnterpriseUsers.vue'
+createApp(EnterpriseUsers).use(TDesign).mount('#app')
+</script></html>

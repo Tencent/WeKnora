@@ -29,7 +29,7 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version: '1.26.8'
-      - run: go test -race ./internal/application/repository ./internal/application/service ./internal/handler ./internal/middleware ./internal/mcpserver -run 'PlatformUser|SetUser|UserStatus|ListUsers|ListAllUsers|SourceID|PersonalMCP|UserMCP|AdminReset|SystemUser' -count=1
+      - run: go test -race ./internal/accountprep ./internal/application/repository ./internal/application/service ./internal/handler ./internal/middleware ./internal/mcpserver -run 'PlatformUser|SetUser|UserStatus|ListUsers|ListAllUsers|SourceID|PersonalMCP|UserMCP|AdminReset|SystemUser' -count=1
   browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 25

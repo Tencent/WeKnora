@@ -1,30 +1,41 @@
 <template>
-  <section aria-label="企业用户档案" class="enterprise-users">
-    <h3>企业用户档案</h3>
-    <p>真实姓名取 XM，公司姓名取 RJXM。组织、岗位编码含义待 SID 确认。空白档案将在下次 OA 登录时补齐。</p>
-    <form @submit.prevent="offset = 0; load()">
-      <label>查询姓名、工号、部门或登录账号 <input v-model="search" maxlength="256" /></label>
-      <button :disabled="loading" type="submit">查询</button>
-    </form>
-    <p v-if="error" role="alert">{{ error }}</p>
-    <div class="enterprise-users__scroll" :aria-busy="loading">
-      <table>
-        <thead><tr><th>真实姓名</th><th>公司姓名</th><th>登录账号</th><th>员工工号</th><th>企业邮箱</th><th>所属部门 / SID 原值</th><th>岗位原始编码</th><th>最后同步时间</th></tr></thead>
-        <tbody><tr v-for="user in users" :key="user.user_id">
-          <td>{{ user.real_name || '—' }}</td><td>{{ user.rj_name || '—' }}</td>
-          <td>{{ user.username }}</td><td>{{ user.employee_no || '—' }}</td><td>{{ user.email }}</td>
-          <td>{{ user.org_unit_name || [user.org_unit_id, user.org_unit_code].filter(Boolean).join(' / ') || '—' }}</td>
-          <td>{{ user.position_code || '—' }}</td><td>{{ syncedTime(user.last_synced_at) }}</td>
-        </tr><tr v-if="!loading && !users.length"><td colspan="8">暂无匹配用户</td></tr></tbody>
-      </table>
-    </div>
-    <p>共 {{ total }} 人 <button :disabled="loading || offset === 0" @click="offset -= 25; load()">上一页</button>
-      <button :disabled="loading || offset + 25 >= total" @click="offset += 25; load()">下一页</button></p>
-  </section>
+  <Teleport to="#system-users-actions">
+    <t-button variant="text" size="small" class="platform-user-trigger" @click="open">
+      <template #icon><t-icon name="user-circle" size="16px" /></template>企业档案
+    </t-button>
+  </Teleport>
+  <t-dialog v-model:visible="visible" header="企业用户档案" width="min(1100px, calc(100vw - 48px))" :z-index="3100" :footer="false">
+    <section aria-label="企业用户档案" class="enterprise-users platform-user-panel">
+      <p class="platform-user-hint">姓名、组织和岗位随 OA 登录同步。尚无档案的历史账号将在下次登录时补齐。</p>
+      <form class="enterprise-users__search" @submit.prevent="offset = 0; load()">
+        <t-input v-model="search" maxlength="256" clearable placeholder="搜索姓名、工号、部门或账号" aria-label="查询企业用户档案">
+          <template #prefix-icon><t-icon name="search" /></template>
+        </t-input>
+        <t-button variant="outline" :loading="loading" type="submit">查询</t-button>
+      </form>
+      <t-alert v-if="error" theme="error" :message="error" />
+      <div class="platform-user-table enterprise-users__table">
+        <t-table row-key="user_id" :data="users" :columns="columns" :loading="loading" size="medium" hover empty="暂无匹配用户">
+          <template #name="{ row }"><div class="enterprise-users__identity"><span>{{ row.real_name || '—' }}</span><span class="platform-user-muted">公司姓名：{{ row.rj_name || '—' }}</span></div></template>
+          <template #account="{ row }"><div class="enterprise-users__identity"><span>{{ row.username }}</span><span class="platform-user-muted">{{ row.email }}</span></div></template>
+          <template #organization="{ row }"><span>{{ row.org_unit_name || [row.org_unit_id, row.org_unit_code].filter(Boolean).join(' / ') || '—' }}</span></template>
+          <template #position_code="{ row }">{{ row.position_code || '—' }}</template>
+          <template #last_synced_at="{ row }"><span class="platform-user-muted">{{ syncedTime(row.last_synced_at) }}</span></template>
+        </t-table>
+      </div>
+      <div class="platform-user-footer">
+        <span class="platform-user-muted">共 {{ total }} 人 · 组织、岗位原始编码含义待确认</span>
+        <t-button variant="text" shape="square" :disabled="loading || offset === 0" aria-label="上一页" @click="offset -= 25; load()"><t-icon name="chevron-left" /></t-button>
+        <span>{{ Math.floor(offset / 25) + 1 }}</span>
+        <t-button variant="text" shape="square" :disabled="loading || offset + 25 >= total" aria-label="下一页" @click="offset += 25; load()"><t-icon name="chevron-right" /></t-button>
+        <t-button variant="outline" @click="visible = false">关闭</t-button>
+      </div>
+    </section>
+  </t-dialog>
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onBeforeUnmount, ref } from 'vue'
 import { get } from '@/utils/request'
 interface EnterpriseUser {
   user_id: string; username: string; email: string; employee_no: string
@@ -34,25 +45,33 @@ interface EnterpriseUser {
 }
 const search = ref(''), offset = ref(0), total = ref(0), loading = ref(false), error = ref('')
 const users = ref<EnterpriseUser[]>([])
+const visible = ref(false)
+const columns = [
+  { colKey: 'name', title: '姓名', width: 160 }, { colKey: 'account', title: '登录账号 / 企业邮箱', width: 230 },
+  { colKey: 'employee_no', title: '员工工号', width: 120 }, { colKey: 'organization', title: '所属组织', width: 170 },
+  { colKey: 'position_code', title: '岗位', width: 130 }, { colKey: 'last_synced_at', title: '最后同步', width: 180 },
+]
+let sequence = 0
+function open() { visible.value = true; void load() }
 function syncedTime(value?: string) {
   return value && !value.startsWith('0001-') ? new Date(value).toLocaleString() : '尚未同步'
 }
 async function load() {
+  const current = ++sequence
   loading.value = true; error.value = ''
   try {
     const query = new URLSearchParams({ search: search.value, offset: String(offset.value), limit: '25' })
     const result = await get(`/api/v1/system/admin/enterprise-users?${query}`) as unknown as { users: EnterpriseUser[]; total: number }
-    users.value = result.users; total.value = result.total
-  } catch { users.value = []; error.value = '企业用户档案加载失败，请重试。' }
-  finally { loading.value = false }
+    if (current === sequence) { users.value = result.users; total.value = result.total }
+  } catch { if (current === sequence) { users.value = []; error.value = '企业用户档案加载失败，请重试。' } }
+  finally { if (current === sequence) loading.value = false }
 }
-onMounted(load)
+onBeforeUnmount(() => { sequence++ })
 </script>
 
-<style scoped>
-.enterprise-users { margin-block: 24px; }
-.enterprise-users__scroll { overflow-x: auto; }
-table { border-collapse: collapse; width: 100%; }
-th, td { padding: 10px; text-align: left; border-bottom: 1px solid var(--td-component-border); white-space: nowrap; }
-input, button { margin: 6px; padding: 6px; }
+<style scoped lang="less">
+@import './platformUserPanels.less';
+.enterprise-users__search { display: flex; gap: 8px; max-width: 480px; margin-bottom: 20px; }
+.enterprise-users__table { max-height: 60vh; overflow: auto; }
+.enterprise-users__identity { display: flex; flex-direction: column; gap: 4px; }
 </style>

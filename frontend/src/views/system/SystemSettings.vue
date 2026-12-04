@@ -932,6 +932,8 @@ onUnmounted(() => {
   padding-right: 28px;
 }
 
+#system-users-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+
 .section-description {
   display: flex;
   align-items: center;
