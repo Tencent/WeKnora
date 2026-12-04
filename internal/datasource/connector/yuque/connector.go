@@ -3,6 +3,7 @@ package yuque
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strconv"
@@ -99,6 +100,9 @@ func (c *Connector) ListResources(
 
 		groups, err := cli.ListUserGroups(ctx, me.ID)
 		if err != nil {
+			if !errors.Is(err, errNotFound) {
+				return nil, fmt.Errorf("list user groups: %w", err)
+			}
 			// Yuque returns 404 when the user has not joined any groups (teams),
 			// instead of an empty list. Treat this as "no groups" and continue
 			// — personal repos were already fetched above.
