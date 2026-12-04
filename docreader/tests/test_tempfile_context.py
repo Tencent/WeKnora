@@ -86,21 +86,23 @@ class TempFileContextTest(unittest.TestCase):
 
 
 class TempDirContextTest(unittest.TestCase):
+    def cleanup_after_test(self, context):
+        # Retry after the reader closes or the mocked cleanup is restored.
+        context.temp_dir.cleanup()
+
     def test_a_reader_holding_a_file_does_not_replace_the_body_error(self):
         # On Windows an open handle inside the directory makes rmtree raise
         # PermissionError([WinError 32]); that must not hide the body's error.
-        handle = None
-        try:
-            with self.assertRaises(ValueError):
-                with TempDirContext() as temp_dir:
-                    path = os.path.join(temp_dir, "page.bin")
-                    with open(path, "wb") as f:
-                        f.write(b"payload")
-                    handle = open(path, "rb")
-                    raise ValueError("body")
-        finally:
-            if handle:
-                handle.close()
+        context = TempDirContext()
+        with self.assertRaises(ValueError):
+            with context as temp_dir:
+                self.addCleanup(self.cleanup_after_test, context)
+                path = os.path.join(temp_dir, "page.bin")
+                with open(path, "wb") as f:
+                    f.write(b"payload")
+                handle = open(path, "rb")
+                self.addCleanup(handle.close)
+                raise ValueError("body")
 
     def test_cleanup_failure_does_not_replace_the_body_error(self):
         with patch.object(
@@ -109,10 +111,31 @@ class TempDirContextTest(unittest.TestCase):
             side_effect=PermissionError(13, "still in use"),
         ) as cleanup:
             with self.assertRaises(ValueError) as ctx:
-                with TempDirContext():
+                context = TempDirContext()
+                with context:
+                    self.addCleanup(self.cleanup_after_test, context)
                     raise ValueError("body")
         self.assertEqual(str(ctx.exception), "body")
         cleanup.assert_called_once()
+
+    def test_cleanup_failure_warns_and_preserves_a_successful_return(self):
+        context = TempDirContext()
+
+        def convert():
+            with context:
+                self.addCleanup(self.cleanup_after_test, context)
+                return b"converted"
+
+        with patch.object(
+            tempfile.TemporaryDirectory,
+            "cleanup",
+            side_effect=PermissionError(13, "still in use"),
+        ):
+            with self.assertLogs("docreader.utils.tempfile", level="WARNING") as logs:
+                self.assertEqual(convert(), b"converted")
+
+        self.assertIn(context.temp_dir.name, logs.output[0])
+        self.assertIn("still in use", logs.output[0])
 
     def test_normal_cleanup_removes_the_directory(self):
         with TempDirContext() as temp_dir:
