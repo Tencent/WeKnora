@@ -8,6 +8,7 @@ import email
 import html
 import logging
 import os
+import re
 from email.header import decode_header
 from email.message import Message
 from urllib.parse import unquote, urljoin, urlparse
@@ -20,6 +21,11 @@ from docreader.models.document import Document
 from docreader.parser.base_parser import BaseParser
 
 logger = logging.getLogger(__name__)
+
+
+def _escape_table_pipes(value: str) -> str:
+    # Existing backslashes must come in pairs before adding the pipe escape.
+    return re.sub(r"(\\*)\|", lambda match: match[1] * 2 + r"\|", value)
 
 _AD_DOMAINS = (
     "googleads",
@@ -436,7 +442,7 @@ class MHTMLParser(BaseParser):
             for text in cell.find_all(string=True):
                 # Comments and other special strings keep their own type
                 if type(text) is NavigableString and "|" in text:
-                    text.replace_with(text.replace("|", "\\|"))
+                    text.replace_with(_escape_table_pipes(text))
         # An image in a cell is written with its alt text and title
         for img in soup.find_all("img"):
             if img.find_parent(["td", "th"]) is None:
@@ -444,7 +450,7 @@ class MHTMLParser(BaseParser):
             for attr in ("alt", "title"):
                 value = img.get(attr)
                 if isinstance(value, str) and "|" in value:
-                    img[attr] = value.replace("|", "\\|")
+                    img[attr] = _escape_table_pipes(value)
 
     @staticmethod
     def _normalize_markdown(markdown_text: str) -> str:
