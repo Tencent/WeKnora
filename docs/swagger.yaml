@@ -5846,6 +5846,15 @@ definitions:
       readOnlyHint:
         type: boolean
     type: object
+  github_com_Tencent_WeKnora_internal_types.MCPToolSessionRule:
+    properties:
+      chat_id:
+        type: string
+      chat_type:
+        type: string
+      platform:
+        type: string
+    type: object
   github_com_Tencent_WeKnora_internal_types.MCPTransportType:
     enum:
     - sse
@@ -12518,6 +12527,13 @@ definitions:
       scopes:
         items:
           type: string
+        type: array
+    type: object
+  internal_handler.MCPToolSessionPolicyRequest:
+    properties:
+      allowed_sessions:
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.MCPToolSessionRule'
         type: array
     type: object
   internal_handler.MemoryAdminErrorResponse:
@@ -23895,6 +23911,102 @@ paths:
       - Bearer: []
       - ApiKeyAuth: []
       summary: 设置 MCP 工具策略
+      tags:
+      - MCP服务
+  /mcp-services/{id}/tool-session-policies:
+    get:
+      parameters:
+      - description: MCP service ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.SuccessResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: List MCP tool IM conversation policies
+      tags:
+      - MCP服务
+  /mcp-services/{id}/tool-session-policies/{tool_name}:
+    delete:
+      parameters:
+      - description: MCP service ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Tool name
+        in: path
+        name: tool_name
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.SuccessResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: Remove an MCP tool's IM conversation allowlist
+      tags:
+      - MCP服务
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: MCP service ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Tool name
+        in: path
+        name: tool_name
+        required: true
+        type: string
+      - description: Conversation allowlist; [] denies all IM conversations
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handler.MCPToolSessionPolicyRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.SuccessResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: Replace an MCP tool's IM conversation allowlist
       tags:
       - MCP服务
   /mcp-services/{id}/tools:
