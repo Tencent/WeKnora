@@ -258,10 +258,21 @@ type SearchParams struct {
 	// in processSearchResults. Used by the chat pipeline where context assembly
 	// is handled separately in the merge stage.
 	SkipContextEnrichment bool `json:"skip_context_enrichment,omitempty"`
+	// ParentSlotAggregation defaults to true for retrieval APIs. Explicit false
+	// retains individual chunks (e.g. literal grep or a later rerank stage).
+	ParentSlotAggregation *bool `json:"parent_slot_aggregation,omitempty"`
+	// DiversifyParentCandidates reserves recall slots for other parents while
+	// retaining sibling passages for a later rerank. Internal only.
+	DiversifyParentCandidates bool `json:"-"`
 	// Rerank, when present and enabled, reranks the fused candidates before
 	// truncating to MatchCount. Only the hybrid-search API reads it; internal
 	// callers rerank on their own.
 	Rerank *RerankOptions `json:"rerank,omitempty"`
+}
+
+// UsesParentSlots resolves the API default while preserving an explicit opt-out.
+func (p SearchParams) UsesParentSlots() bool {
+	return p.ParentSlotAggregation == nil || *p.ParentSlotAggregation
 }
 
 // Value implements the driver.Valuer interface, used to convert SearchResult to database value

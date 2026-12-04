@@ -1,0 +1,187 @@
+{
+  "source_sha": "9639c936a8de91eb00c96abd5d59dda532d2ba36",
+  "image_workflows": [
+    47210607716,
+    47210614304
+  ],
+  "images": [
+    {
+      "component": "app",
+      "source_sha": "9639c936a8de91eb00c96abd5d59dda532d2ba36",
+      "archive_sha256": "6419b89674fd7ce7728c68dc4ffe3e0b026b3ddd6de651c0b420115e4bb3b0e5",
+      "archive_bytes": 665448522,
+      "recipe_sha256": "ef9d1f5fe275edecd2bef3f9172b77a8a05b72f9f98e89afaa251ea02793637a",
+      "image_id": "sha256:dc531fb5a845c36681bcf252fe5f1cecad7287adbfe98ab3afb8e6983c8dd960",
+      "qualification": "INDEPENDENT_ARCHIVE_CONFIG_LAYER_AND_PAYLOAD_VERIFICATION",
+      "test_deployment": "NOT_RUN",
+      "live_acceptance": "NOT_RUN",
+      "production": "NOT_RUN",
+      "rootfs_layer_diff_ids_verified": 15,
+      "binary_sha256": "007a14d8db67b51b2ac8a158fe2f53abfc7e01477fd76af1163d703dc01dfdea",
+      "go_version": "1.26.8",
+      "anydoc": true,
+      "actual_binary_full_commit": "9639c936a8de91eb00c96abd5d59dda532d2ba36",
+      "compiled_scope_guards_verified": true,
+      "vcs_revision_present": false,
+      "worker_and_go_personal_mcp": "COMMON_APP_BINARY_NOT_LIVE_SERVICE_ACCEPTANCE",
+      "runtime_migration_files_checked_against_git": 443,
+      "runtime_migration_set_sha256": "4b7513bcff1087020a2432532478df09202f0d8cc76723133b25e2a76ca90268",
+      "evaluation_migration_hashes": {
+        "app/migrations/sqlite/003056_evaluation_dataset_versions.down.sql": "6cb4973f3033e93d22b0eaf074291737895aea1a4f842f715952f6c47aa2f71a",
+        "app/migrations/sqlite/003056_evaluation_dataset_versions.up.sql": "9e36eef8857c784bcd346d5b2d6e7d608719942f49254fc267e2701be06b8a7a",
+        "app/migrations/sqlite/003057_evaluation_runs.down.sql": "8fb8776db771b30c6c3d0fb988cca9eaf239fa8b49c2dfc00f7e3eaf026783ab",
+        "app/migrations/sqlite/003057_evaluation_runs.up.sql": "38f804f80156640e728e31c216aadaba823d8a7bf377095adaecc6f6b4114828",
+        "app/migrations/versioned/003056_evaluation_dataset_versions.down.sql": "cc68c771572b2bea80159457a2f139a35b1e7e388d5beed462e1cf6e7971b813",
+        "app/migrations/versioned/003056_evaluation_dataset_versions.up.sql": "1bdf448394dfffccd9981990d0df2c61cdf51cd49b22199b666992832f66412b",
+        "app/migrations/versioned/003057_evaluation_runs.down.sql": "8fb8776db771b30c6c3d0fb988cca9eaf239fa8b49c2dfc00f7e3eaf026783ab",
+        "app/migrations/versioned/003057_evaluation_runs.up.sql": "61e8477b636c3720aef2a05f57423707a5349c3bdb47b89c5b64f8366086e109"
+      }
+    },
+    {
+      "component": "frontend",
+      "source_sha": "9639c936a8de91eb00c96abd5d59dda532d2ba36",
+      "archive_sha256": "4eadcfdfaad9a5fc159010e730358438a5df9d442bd433637db50f73ed22f162",
+      "archive_bytes": 35869790,
+      "recipe_sha256": "bd3cad2608c8c870fe9b80584ce82615e1fd726cc968d96225c76ae8f4c3b22e",
+      "image_id": "sha256:97a3bc708598e1aaab3c21cc8ed11461d5696e790574a01b7f85990ae62dba98",
+      "qualification": "INDEPENDENT_ARCHIVE_CONFIG_LAYER_AND_PAYLOAD_VERIFICATION",
+      "test_deployment": "NOT_RUN",
+      "live_acceptance": "NOT_RUN",
+      "production": "NOT_RUN",
+      "rootfs_layer_diff_ids_verified": 14,
+      "actual_embedded_revision": "9639c93",
+      "question_model_control_present": true,
+      "evaluation_item_analysis_present": true
+    },
+    {
+      "component": "docreader",
+      "source_sha": "9639c936a8de91eb00c96abd5d59dda532d2ba36",
+      "archive_sha256": "0de84e47ce4b60f2a7f7add2a25b0dc06f34cd87ee65eab942fd039cf3116870",
+      "archive_bytes": 1693975760,
+      "recipe_sha256": "5aa2d34d9701f005a4f5b6c8ebd842ffbf254649e3554c90939847b6fd2add49",
+      "image_id": "sha256:bc1d5b807c740dc64c2f64c47ab7b0d2373e85ba008182fa83409244de575043",
+      "qualification": "INDEPENDENT_ARCHIVE_CONFIG_LAYER_AND_PAYLOAD_VERIFICATION",
+      "test_deployment": "NOT_RUN",
+      "live_acceptance": "NOT_RUN",
+      "production": "NOT_RUN",
+      "rootfs_layer_diff_ids_verified": 18,
+      "runtime_source_files_checked_against_git": 58,
+      "runtime_source_hashes": {
+        "app/docreader/auth.py": "ce3d37c4fae71c11b6111775d14893d539a778959a8b7a10f7b1855bc3b459df",
+        "app/docreader/config.py": "fc335dcecb0256100515b80d519d3db177bf1fa5859cc3d99b1d4b5298fcc382",
+        "app/docreader/container_entrypoint.py": "dfa088944601dce65cd2d62bfe90f221f7a776ad59c64810955d852fc0a8ed2a",
+        "app/docreader/main.py": "ec894bf8fe22a57422d0d6529e54e3ab1a9e9708a35b23919efc08cece2da8d4",
+        "app/docreader/models/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "app/docreader/models/document.py": "03ee0e887b7cea97e397298b6cff5ab89dfa940b834eab8e71cb23b1533200bf",
+        "app/docreader/models/read_config.py": "7165b34147f7db94853cb6850d624c612798b72b9a1df501e8ac74b39cd201fc",
+        "app/docreader/parser/__init__.py": "b15dedb668bc5fbf26be7c9bf13a7a0b451106becf18eaa24cbca5e08951ef7c",
+        "app/docreader/parser/base_parser.py": "3b83ab59549ce08eba9dde84907b84214d4faffb38d82c4240f890f6c0d103ea",
+        "app/docreader/parser/chain_parser.py": "02d419dd34129023d720b520a065c21d48fdd00210d4894f76c3d42dc2117431",
+        "app/docreader/parser/concurrency.py": "149acd24b10b8924ca551846d89a648ff5e3798ea9b3eb747788302f83408617",
+        "app/docreader/parser/doc_parser.py": "359a7b414a2f64a7d256f1ccc9a9440e50ceb6ba7e907b7e97c6bf0e2a11b834",
+        "app/docreader/parser/docx2_parser.py": "76215c9fb64fd7630b0f58e0cb591157daed141827ae51cc8e0e1f571a020237",
+        "app/docreader/parser/docx_merge.py": "d1d94ef7632c976c6d588bfb21dc5d2e37c0906b77933858f9a7a6465eb5f7b2",
+        "app/docreader/parser/docx_parser.py": "f563987f4fe459f8c5ec2c7f5bea33f3dc775e67f10b6ab13a4f9c961274e7ac",
+        "app/docreader/parser/emf_raster.py": "2a6c7e808438c0726020bb27b9e07dc6016bdf8a6b2b40a5ee2b1d7b60c884f6",
+        "app/docreader/parser/epub_parser.py": "74a80e86b47c54718d7162228a437faceeb344ade18c3fd465feea5add7762b9",
+        "app/docreader/parser/excel_convert.py": "bfeb96b9c3a75c7d000606d51fe2d85d01da75066ae7932ff79aede1f85b304a",
+        "app/docreader/parser/excel_parser.py": "dc97df5965fb3d3ed09363d881407f96f10bbd8267cc16a1266af16d6273afb4",
+        "app/docreader/parser/excel_retrieval_grouping_benchmark.py": "d50fcb53daaf0ae1a766fa00a26a0187d5ba02417dd396c4fbf439a4167d66da",
+        "app/docreader/parser/excel_wide_table_dry_run.py": "7dd5bbe15e9046815562319d066f5ae90960fb32292ac31fe0e23ce29bed5d10",
+        "app/docreader/parser/html_parser.py": "462d23a94adf28cf02df7e34a038ee42f2b39436ad1a6d00e1bc8e5d3f9ca45b",
+        "app/docreader/parser/image_parser.py": "22a9e915986283fe860a37ae0884fe54615b28b8ce617a0ad8d071809eb5e0f1",
+        "app/docreader/parser/markdown_parser.py": "d0297a0916f09618410e886e95d4429d5cd07893e26a3f109782001f6f2c028b",
+        "app/docreader/parser/markitdown_parser.py": "0ebd7752ca05afd3ae81a383ff28c96312b4d2acca0b479a27661d0e1f2a1012",
+        "app/docreader/parser/mhtml_parser.py": "170341ba2adf8941180760de9c64291ec838f15337a8261a661c20e7dc1750b3",
+        "app/docreader/parser/opendataloader_parser.py": "406967abff1c68d14ab114a493cb53cf843d07bc18e22e009a02cfdf323631b4",
+        "app/docreader/parser/parser.py": "1db235c0f50dd975576d22faf62aa7752f9cc252a368dc29d940885034361ca3",
+        "app/docreader/parser/pdf_parser.py": "b38322ec02a9165b58913cbd9612b32f9b5ad3b61059615094dd0ecf5f642651",
+        "app/docreader/parser/ppt_convert.py": "1e0160fa9fe6d43b033998ecdf6f6ae2065df9f93975a81e06c91a6e428308fc",
+        "app/docreader/parser/pptx_media.py": "69ad9457d726c7c62d806f69c37f07d95be773baf39c1dc8ed2c01ce6df1b789",
+        "app/docreader/parser/registry.py": "60f1565d839d34370295fd2f008a38583a751333d6c2c4079e2a8ccaf724014a",
+        "app/docreader/parser/source_locator.py": "8cd581858e7f17397159f767f37d27ba99d6426e44ff68659348f19f20e13691",
+        "app/docreader/parser/spreadsheet_schema.py": "e5b7ab4d9c15d7b841b7a0fca5820ebccf5f8952046719aa76acc8c8242299d9",
+        "app/docreader/parser/web_parser.py": "766550795d78a8feabb2a65301d18225469f3ff4790d9125d946908c357afc80",
+        "app/docreader/parser/wordml_parser.py": "2c7d4f0913a9dfe09706da2909c0b0c7043529d037a24b8f2906eb2e3429adb8",
+        "app/docreader/parser/xlsx_merge.py": "5c6ac9ffca94fce60a2b8d2567e6afb11c45d45a3d438f2cb2d4ebc5c9dfc68a",
+        "app/docreader/parser/xlsx_percent.py": "6ae81b9368cd352cc1961205c6005946a7eeef41d6feb374045ed1355213715a",
+        "app/docreader/parser/xlsx_repair.py": "d17a3743262eafb49809962a4f3394d79f63c10931e4cabd46ded75a5336be52",
+        "app/docreader/parser/xlsx_rows.py": "5aef59ac3d201179c3c04d3faa91986f6aab5d28b400f6ae56a145c95acdff85",
+        "app/docreader/parser/xlsx_strings.py": "088857783caa8407fd223b5c3929f318a444ef2b10291fb4ab31b5e97bca8cc9",
+        "app/docreader/parser/xmind_parser.py": "508aee94d0055f6d21292e904f59089e5d2b1cd307a651370feaa38531be7c7d",
+        "app/docreader/proto/docreader_pb2.py": "f7857b2a117539fb461f4e84cc53fbbe7228ee5d8849828a5038ce21b9804d35",
+        "app/docreader/proto/docreader_pb2_grpc.py": "03f25df21a883752b3b34642560fafcfd2098707c282c9da2312b4611247da38",
+        "app/docreader/scripts/parse_local.py": "7fbc4a52ccb06bf8136ed73694ae8eeedcb72351b60e88e3b6b55e02e35d3963",
+        "app/docreader/shutdown.py": "0e4733140f2c91e33be14cf6d538632087137fb2c789d28d4b31623fe5b6223e",
+        "app/docreader/source_wire.py": "da18ef46f16eeaaff5d32b54f9f0d4952ebeecaefe59d32c1c82ff03b86350dd",
+        "app/docreader/splitter/header_hook.py": "f146dd6ef7a8159250a364513d9f22192d8129e02ab29284a3cd54389df52089",
+        "app/docreader/splitter/splitter.py": "79ab8d8fce9da87a2cb81c829ae86909ec238618248fdd7f492f5a53cc82dfc7",
+        "app/docreader/utils/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "app/docreader/utils/endecode.py": "d1d18c7feb9ee79cd8fb43fd261a411070fffef40b64513f0308b7ee29f789ea",
+        "app/docreader/utils/request.py": "ab85824b8b8d037e306dd2aa60c22faebeda171b806d7d8dfbc8f18dcf4e0e60",
+        "app/docreader/utils/split.py": "560eab33ecd31120f896feaf9a2b043769e7bd258fa6dc806dd10ca500ab7cb8",
+        "app/docreader/utils/ssrf.py": "06e23e8b8016d2feec0819c4368a8466b2f8bd8a0d1d88f9eeceb5cf5343b4ed",
+        "app/docreader/utils/ssrf_proxy.py": "171579f9d957f40f8e06e2928bd2884594281d37858b64cb63a393a902b249e2",
+        "app/docreader/utils/tempfile.py": "8e50f7a745e73ca51fb20209cb917c481b0856d339eed2e1e38ead68015ad5ac",
+        "app/pyproject.toml": "757a432a66e826fbbc45f590bc41dd349cbafa2ecd1517596255a93b76d0259f",
+        "app/uv.lock": "57861b67cfcbbaeee7e8ae49b8f22985b6eae4d83ffd3c0b59f761181af1bf85"
+      },
+      "structured_parser_tests": {
+        "total_cases": 67,
+        "passed": 65,
+        "skipped": 2,
+        "summary": "OK",
+        "log_sha256": "7ee703a12aaad2c87429e4a55538d444ee8034ac528644bae88a10cca3db21a3",
+        "skipped_cases": [
+          {
+            "case": "docreader.tests.test_excel_parser.ExcelParserTest.test_parse_en_calcchain_shared_strings_case",
+            "reason": "en_calcchain.xlsx fixture not available"
+          },
+          {
+            "case": "docreader.tests.test_excel_parser.XlsxMergeFillTest.test_parse_en_mergecell_workbook",
+            "reason": "en_mergecell.xlsx fixture not available"
+          }
+        ]
+      }
+    }
+  ],
+  "separate_native_material_workflow": 47210599236,
+  "separate_native_material_go": "1.26.7",
+  "source_scope": "ACCEPTED_STABLE_SOURCE_THROUGH_442_EXCLUDES_443_444",
+  "test_deployment": "NOT_RUN",
+  "live_web_codex_mcp_and_business_ab": "NOT_RUN",
+  "production": "NOT_RUN",
+  "local_container_load_or_start": false,
+  "test_server_operations": false,
+  "verification_log_sha256": "28e65ba291171d1fcc49a8029dd1d1601b6d17d988c0333f59b36c6f5af94407",
+  "observed_build_runs": [
+    {
+      "run": 47210599236,
+      "source": "9639c936a8de91eb00c96abd5d59dda532d2ba36",
+      "status": "SUCCESS"
+    },
+    {
+      "run": 47210607716,
+      "source": "9639c936a8de91eb00c96abd5d59dda532d2ba36",
+      "status": "SUCCESS"
+    },
+    {
+      "run": 47210614304,
+      "source": "9639c936a8de91eb00c96abd5d59dda532d2ba36",
+      "status": "SUCCESS"
+    }
+  ],
+  "preparation_attempts": [
+    {
+      "phase": "dispatch_download_and_independent_verification",
+      "status": "PASS",
+      "all_runtime_artifacts_selected_explicitly_or_without_auxiliary_build_records": true
+    }
+  ],
+  "later_main_changes_excluded": [
+    443,
+    444
+  ],
+  "resource_admission": "BLOCKED_EXISTING_IO_PRESSURE_GATE",
+  "resource_observation_evidence": "test-host-readonly-after-9639-images.json"
+}

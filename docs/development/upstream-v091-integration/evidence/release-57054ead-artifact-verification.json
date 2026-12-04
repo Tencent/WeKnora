@@ -1,0 +1,139 @@
+{
+  "workflow_run": 47110619437,
+  "compiled_source": "57054ead0c5119940e4ff517cfc7c23c00376f8e",
+  "artifacts": [
+    {
+      "artifact": "upstream-v091-app-material-57054ead0c5119940e4ff517cfc7c23c00376f8e",
+      "checksums": "PASS",
+      "source_sha": "57054ead0c5119940e4ff517cfc7c23c00376f8e",
+      "files": [
+        {
+          "name": "WeKnora",
+          "sha256": "51760d7ce8667aca1c8960cebaa260e4f4801bf170f3c1e87c6fe44500b650dc",
+          "bytes": 291666976
+        },
+        {
+          "name": "go-build-info.txt",
+          "sha256": "0aaa909c1910867c86870345da0017a99040134e6e569eabe6fa738cd48664fd",
+          "bytes": 29692
+        },
+        {
+          "name": "ldd.txt",
+          "sha256": "5a624a1e352cb3c6c5eb117c349d600a48c45bb66170790a8e987ccdeef72ada",
+          "bytes": 374
+        },
+        {
+          "name": "libanydoc_go.a",
+          "sha256": "3b9c2398af1f9f280f199ba3a6ed439742b302b5aece492e7d50d4617fda1180",
+          "bytes": 31007256
+        },
+        {
+          "name": "native-inputs.sha256",
+          "sha256": "4d5e299b8013f09aef4a2fa850ac9228525f94a7ebf0f8eeacb9799fe4281944",
+          "bytes": 704
+        },
+        {
+          "name": "rust-version.txt",
+          "sha256": "2073de5abf149185c2f4d7473dc833bc921b99135560d24ae7b2293f33a9c376",
+          "bytes": 36
+        },
+        {
+          "name": "source-sha.txt",
+          "sha256": "60015f7fec502851771ca1c11c82c814981afd937e13a6478ce1bbf5b1c0ff4f",
+          "bytes": 41
+        }
+      ]
+    },
+    {
+      "artifact": "upstream-v091-frontend-material-57054ead0c5119940e4ff517cfc7c23c00376f8e",
+      "checksums": "PASS",
+      "source_sha": "57054ead0c5119940e4ff517cfc7c23c00376f8e",
+      "files": [
+        {
+          "name": "frontend-dist.tar.gz",
+          "sha256": "7006c400c8213ab0a129b8ce12f0506c2423a6e68cabd8ddfee689f3dd0f7619",
+          "bytes": 7305571
+        },
+        {
+          "name": "source-sha.txt",
+          "sha256": "60015f7fec502851771ca1c11c82c814981afd937e13a6478ce1bbf5b1c0ff4f",
+          "bytes": 41
+        }
+      ]
+    },
+    {
+      "artifact": "upstream-v091-linux-tests-57054ead0c5119940e4ff517cfc7c23c00376f8e",
+      "checksums": "PASS",
+      "source_sha": "57054ead0c5119940e4ff517cfc7c23c00376f8e",
+      "files": [
+        {
+          "name": "service.test",
+          "sha256": "5c5dbec4265e422e38fb13b5263d43b45f3011111237570aac7d8599fe825503",
+          "bytes": 249318304
+        },
+        {
+          "name": "metric.test",
+          "sha256": "6fae1251e5a478970afc11782288534438e4424baacc5c4c4bd9f8a60d8dd3d7",
+          "bytes": 26684168
+        },
+        {
+          "name": "source-sha.txt",
+          "sha256": "60015f7fec502851771ca1c11c82c814981afd937e13a6478ce1bbf5b1c0ff4f",
+          "bytes": 41
+        }
+      ]
+    }
+  ],
+  "deployment": "NOT_RUN",
+  "live_acceptance": "NOT_RUN",
+  "current_main_material": "PINNED_FUNCTIONAL_SOURCE_INCLUDES_415_417_419",
+  "component_scope": "Native APP/Worker common binary, frontend archive and regression executables; not a complete DocReader/MCP container bundle",
+  "binary_metadata": {
+    "go": "1.26.7",
+    "vcs_revision": "57054ead0c5119940e4ff517cfc7c23c00376f8e",
+    "vcs_modified": false,
+    "anydoc": true,
+    "checked_against_actual_downloaded_binary": true
+  },
+  "native_source_inputs_verified_against_git": [
+    "scripts/build-anydoc-lib.sh",
+    "third_party/anydoc-go/Cargo.lock",
+    "third_party/anydoc-go/Cargo.toml",
+    "third_party/anydoc-go/include/anydoc.h",
+    "third_party/anydoc-go/src/asset_links.rs",
+    "third_party/anydoc-go/src/lib.rs",
+    "third_party/anydoc-go/src/model.rs"
+  ],
+  "frontend_embedded_revision": "57054ea",
+  "frontend_revision_matches": [
+    "dist/assets/index-bbQNiwgP.js"
+  ],
+  "frontend_feature_markers": [
+    "corpus_input_sha256",
+    "min_confidence",
+    "require_confidence"
+  ],
+  "frontend_revision_contract": "Seven-character Vite display; full SHA in artifact source and pinned checkout",
+  "workflow_result": "SUCCESS",
+  "github_artifacts": [
+    {
+      "id": 15722862022,
+      "name": "upstream-v091-linux-tests-57054ead0c5119940e4ff517cfc7c23c00376f8e",
+      "reported_github_archive_digest": "sha256:bf11243db38cacab08511008c5710a4e56412567a875082248cd7297ed56f181",
+      "archive_bytes": 114876135
+    },
+    {
+      "id": 15721882460,
+      "name": "upstream-v091-frontend-material-57054ead0c5119940e4ff517cfc7c23c00376f8e",
+      "reported_github_archive_digest": "sha256:764513ca2d10bec10d8a6839fc22e717d667164f9757a183591eeaa1f3b85378",
+      "archive_bytes": 7306026
+    },
+    {
+      "id": 15721859569,
+      "name": "upstream-v091-app-material-57054ead0c5119940e4ff517cfc7c23c00376f8e",
+      "reported_github_archive_digest": "sha256:f20c264483b589b9d2dff47496b225a5ab6c78438fab687f527d2ac4d316d6b6",
+      "archive_bytes": 98533543
+    }
+  ],
+  "digest_scope": "Actual downloaded file manifests verified independently; archive digest values above are GitHub metadata"
+}

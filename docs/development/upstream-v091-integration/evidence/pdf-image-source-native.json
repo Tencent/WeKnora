@@ -1,0 +1,89 @@
+{
+  "pull_request": 444,
+  "head": "1a01195ea3fa3743dbd90cd800567d66f96ddefb",
+  "accepted_main": "39468b1033e0bc7daf9315b34b4f1a4c4ecac7d6",
+  "tested_source": "34c0d440bc94cb095faa8751e2c84ebbbf535c91",
+  "native_workflow_run": 47214789339,
+  "changed_file_blobs_match": [
+    ".github/workflows/upstream-v091-pdf-image-source.yml",
+    "docreader/parser/pdf_parser.py",
+    "docreader/tests/test_pdf_image_sources.py",
+    "docs/development/upstream-v091-integration/125-mixed-pdf-image-source-adaptation.md",
+    "internal/application/service/image_source_type_test.go",
+    "internal/application/service/knowledge_process.go"
+  ],
+  "python_baseline": {
+    "mode": "baseline",
+    "results": [
+      {
+        "tests": 4,
+        "failed_assertions": [
+          "docreader.tests.test_pdf_image_sources.PDFImageSourceTest.test_mixed_pdf_preserves_native_figure_identity",
+          "docreader.tests.test_pdf_image_sources.PDFImageSourceTest.test_native_only_pdf_marks_its_figure_as_native",
+          "docreader.tests.test_pdf_image_sources.PDFImageSourceTest.test_native_vector_clips_receive_native_source_metadata"
+        ],
+        "errors": 0,
+        "skips": 0
+      }
+    ]
+  },
+  "python_candidate": {
+    "mode": "candidate",
+    "results": [
+      {
+        "tests": 4,
+        "failed_assertions": [],
+        "errors": 0,
+        "skips": 0
+      },
+      {
+        "tests": 4,
+        "failed_assertions": [],
+        "errors": 0,
+        "skips": 0
+      },
+      {
+        "tests": 4,
+        "failed_assertions": [],
+        "errors": 0,
+        "skips": 0
+      }
+    ]
+  },
+  "go_baseline": {
+    "actual_failed_leaves": [
+      "TestPDFImageSourceReachesExistingOCR/mixed_pages",
+      "TestPDFImageSourceReachesExistingOCR/missing_scan_entry"
+    ],
+    "positive_control_passes": 6,
+    "errors_or_skips": 0
+  },
+  "go_candidate": {
+    "all_passes": 48,
+    "root_passes": 18,
+    "race": true,
+    "repetitions": 3,
+    "skips": 0,
+    "failures": 0
+  },
+  "related_native": {
+    "tests": 85,
+    "passes": 82,
+    "skips": 3,
+    "log_sha256": "df3108266707437e17073f5ed43c13a15787550d665277da6117488172462530"
+  },
+  "full_native": {
+    "run": 47214789590,
+    "job": 144641332532,
+    "tests": 513,
+    "passes": 500,
+    "skips": 13,
+    "go_client_step": "SUCCESS",
+    "log_sha256": "0732ca34ff2e6be24c75b82d0955737e72df9cabec215d3d0130bbc3e1647dfa"
+  },
+  "physical_provider_calls": 0,
+  "deployment": "NOT_RUN",
+  "business_quality_and_cost_AB": "NOT_RUN",
+  "production": "NOT_RUN",
+  "image_vector_indexing": "NOT_IMPLEMENTED_BY_THIS_CHANGE"
+}

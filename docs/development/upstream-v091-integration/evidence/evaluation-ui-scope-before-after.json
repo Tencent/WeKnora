@@ -1,0 +1,29 @@
+{
+  "baseline_source": "27c0ab378cc931e932f9ab27703d57dc625c6604",
+  "baseline": {
+    "status": "FAIL",
+    "named_behavior_failures": 11,
+    "positive_controls_pass": 2
+  },
+  "candidate": {
+    "status": "PASS",
+    "component_behavior_tests": 13,
+    "vue_types": "PASS",
+    "production_build": "PASS"
+  },
+  "scope": "Actual compiled Vue setup with controlled HTTP promises and counted browser download boundary",
+  "cloud_ci": "NOT_RUN_PENDING_PR",
+  "test_deployment": "NOT_RUN",
+  "business_acceptance": "NOT_RUN",
+  "production": "NOT_RUN",
+  "logs": {
+    "evaluation-ui-scope-baseline-13.log": "79fdca968b6e3b5d2c48f265dc30ea68c392d0c8d2b619c34803bb9a25024896",
+    "evaluation-ui-scope-candidate-13.log": "ba04b17faa9abfa3ad0a392f3699063d38a842e71117f1a0b1010f04e2a8bdbd",
+    "evaluation-ui-scope-build.log": "9590a9651155ca480d4d13c249cf809163d6eea2f9986297721899907c8cf3c2",
+    "evaluation-ui-scope-types.log": "38b8bc1a0bc4f4fa3c94903bf6259af541cef228ec6c3bf9210a497e693c4061"
+  },
+  "source_sha256": {
+    "frontend/src/views/evaluation/EvaluationCenter.vue": "f83a87c3f7297dad855a9c95d16244af09b7db2c71d436aeb004273afa0e8e48",
+    "frontend/src/views/evaluation/EvaluationCenter.test.ts": "8906f9a3cfad7f05a155759b160962bdbf333b6a54fbfe6f69e4e88918ac7dbb"
+  }
+}

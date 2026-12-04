@@ -9,8 +9,8 @@
 // lease expiry. Acquire atomically prunes expired leases, counts live holders,
 // and admits a new one only while under the limit. A background heartbeat
 // refreshes the lease so long calls keep their slot; a crashed holder's lease
-// simply expires and is reclaimed. Every backend error fails OPEN (the call is
-// allowed) so a limiter/Redis outage can never halt model traffic.
+// simply expires and is reclaimed. Backend errors normally fail open; bounded
+// evaluations opt into required admission and stop before a provider call.
 package limiter
 
 import (
@@ -31,9 +31,8 @@ import (
 type ModelConcurrencyLimiter interface {
 	// Acquire blocks until a slot for key is available or ctx is done. It
 	// returns a release func that MUST be invoked to free the slot. On any
-	// backend error (or ctx cancellation) it fails open: release is a no-op and
-	// err is nil, so callers proceed without a slot rather than dropping the
-	// call.
+	// backend error (or ctx cancellation) it normally fails open. Contexts from
+	// WithRequiredAdmission instead return an error; callers must check it.
 	Acquire(ctx context.Context, key string, limit int) (release func(), err error)
 }
 
@@ -133,7 +132,7 @@ func NewRedisLimiter(rdb *redis.Client) ModelConcurrencyLimiter {
 
 func (l *redisLimiter) Acquire(ctx context.Context, key string, limit int) (func(), error) {
 	if l == nil || l.rdb == nil || limit <= 0 || key == "" {
-		return noop, nil
+		return admissionFailure(ctx)
 	}
 
 	zkey := keyPrefix + key
@@ -175,9 +174,12 @@ func (l *redisLimiter) Acquire(ctx context.Context, key string, limit int) (func
 		res, err := acquireScript.Run(ctx, l.rdb, keys,
 			now, limit, token, ttlMs).Int()
 		if err != nil {
+			if requiresAdmission(ctx) {
+				return admissionFailure(ctx)
+			}
 			// Fail open: a limiter outage must never block model traffic.
 			logger.Warnf(ctx, "[ModelLimiter] acquire failed for key=%s, failing open: %v", key, err)
-			return noop, nil
+			return admissionFailure(ctx)
 		}
 		if res == 1 {
 			queued = false
@@ -191,7 +193,7 @@ func (l *redisLimiter) Acquire(ctx context.Context, key string, limit int) (func
 			// Fail open on cancellation too: let the inner call observe the
 			// cancelled context and return its own error, rather than us
 			// synthesising one here.
-			return noop, nil
+			return admissionFailure(ctx)
 		case <-timer.C:
 		}
 	}
@@ -254,7 +256,7 @@ func (l *redisLimiter) hold(zkey, token string) func() {
 				// dropping every live lease and admitting over the limit. The
 				// heartbeat pushes the key TTL out in lockstep with the lease.
 				bg := context.Background()
-				_ = l.rdb.ZAdd(bg, zkey, redis.Z{
+				_ = l.rdb.ZAddXX(bg, zkey, redis.Z{
 					Score:  float64(now + l.ttl.Milliseconds()),
 					Member: token,
 				}).Err()

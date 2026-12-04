@@ -1,0 +1,106 @@
+name: Upstream v091 independent question model
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - internal/types/knowledgebase.go
+      - internal/types/model.go
+      - internal/types/question_generation_model_json_test.go
+      - internal/application/service/question_model*.go
+      - internal/application/service/knowledge_process*.go
+      - internal/application/service/knowledgebase.go
+      - internal/application/repository/model_usage*.go
+      - internal/application/repository/question_model_usage_test.go
+      - internal/application/repository/knowledgebase.go
+      - internal/handler/initialization.go
+      - internal/handler/question_generation_model*.go
+      - internal/handler/question_model_storage_test.go
+      - frontend/src/api/model/modelUsage*
+      - frontend/src/views/knowledge/settings/KBAdvancedSettings*
+      - frontend/src/views/knowledge/knowledgeSettingsLoad.test.mjs
+      - frontend/src/views/knowledge/KnowledgeBaseEditorModal.vue
+      - .github/workflows/upstream-v091-question-model.yml
+permissions:
+  contents: read
+concurrency:
+  group: question-model-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  question-model-postgres-and-race:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: paradedb/paradedb:v0.22.2-pg17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: synthetic-question-model-only
+          POSTGRES_DB: weknora_task_progress_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d weknora_task_progress_test"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      GOMAXPROCS: '2'
+      WEKNORA_TEST_POSTGRES_DSN: host=127.0.0.1 port=5432 user=postgres password=synthetic-question-model-only dbname=weknora_task_progress_test sslmode=disable
+      REQUIRE_TASK_PROGRESS_POSTGRES: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Reproduce owner storage reset with the unchanged pre-feature contract
+        run: |
+          set -euo pipefail
+          mkdir question-model-evidence
+          baseline="$RUNNER_TEMP/question-model-storage-baseline"
+          git worktree add --detach "$baseline" 04e75eb497dac29cbe358147bccc3555c5b5ee49
+          cp internal/handler/question_model_storage_test.go "$baseline/internal/handler/"
+          set +e
+          (cd "$baseline" && go test -json -race -p 2 -count=1 -timeout=5m ./internal/handler \
+            -run '^TestModelOnlySettingsPreserveOmittedOwnerStorage$') \
+            > question-model-evidence/storage-baseline.jsonl 2> question-model-evidence/storage-baseline.stderr
+          result=$?
+          set -e
+          test "$result" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(x) for x in Path('question-model-evidence/storage-baseline.jsonl').read_text().splitlines()]
+          assert not any(e.get('Action')=='build-fail' for e in events)
+          assert any(e.get('Action')=='fail' and e.get('Test')=='TestModelOnlySettingsPreserveOmittedOwnerStorage' for e in events)
+          assert any('omission must not become a local-storage rebind' in e.get('Output','') for e in events)
+          PY
+      - name: Real model configuration, source scope and JSON usage contracts
+        run: |
+          set -euo pipefail
+          go test -json -race -p 2 -count=3 -timeout=8m \
+            ./internal/types ./internal/application/repository ./internal/application/service ./internal/handler \
+            -run '^(TestQuestion|TestModelOnlySettingsPreserveOmittedOwnerStorage|TestResolveProcessConfigQuestionModel|TestResolveQuestionGenerationModel|TestRegenerateChunkQuestionsUsesIndependentModel|TestInvalidQuestionModelMarksAsyncTraceFailed|TestUpdateKBConfigPartial|TestUpdateKBConfigFromAnotherWorkspace|TestUsageRecordingChat|TestListModelUsages_KnowledgeBase|TestCountByModelID_KnowledgeBase)' \
+            > question-model-evidence/native.jsonl 2> question-model-evidence/native.stderr
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(x) for x in Path('question-model-evidence/native.jsonl').read_text().splitlines()]
+          assert not any(e.get('Action') in {'fail','build-fail','skip'} for e in events)
+          for name in ['TestQuestionGenerationModelLegacyJSONIsStable',
+                       'TestQuestionModelUsageRetainsDisabledBindingAndTenantScope/sqlite',
+                       'TestQuestionModelUsageRetainsDisabledBindingAndTenantScope/postgres',
+                       'TestQuestionModelSettingsHTTPPreservesScopeAndOmissions',
+                       'TestQuestionModelPinAdmissionAndCancellation','TestResolveProcessConfigQuestionModel',
+                       'TestRegenerateChunkQuestionsUsesIndependentModel',
+                       'TestResolveQuestionGenerationModelValidatesExplicitBindings',
+                       'TestResolveQuestionGenerationModelOverrideAndLegacy',
+                       'TestInvalidQuestionModelMarksAsyncTraceFailed',
+                       'TestModelOnlySettingsPreserveOmittedOwnerStorage']:
+              assert sum(e.get('Action')=='pass' and e.get('Test')==name for e in events)==3,name
+          PY
+          git rev-parse HEAD > question-model-evidence/source.txt
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: question-model-evidence-${{ github.sha }}
+          path: question-model-evidence/

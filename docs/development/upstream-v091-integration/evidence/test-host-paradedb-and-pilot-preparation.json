@@ -1,0 +1,284 @@
+{
+  "paradedb": {
+    "observed_utc": "2026-12-04T01:18:31.374978+00:00",
+    "source": "9639c936a8de91eb00c96abd5d59dda532d2ba36",
+    "binary_sha256": "9a63b58c7ca4abbbc309985056de94709affb8883d2dbc78772ecd20cfe03ca9",
+    "scope": "EXISTING_POSTGRES_CONTAINER_DEDICATED_PARADDEDB_SYNTHETIC_FIXTURE",
+    "admission": {
+      "status": "ADMITTED",
+      "action": "artifacts",
+      "snapshot": {
+        "observed_utc": "2026-12-04T01:18:26.995299+00:00",
+        "available_memory": 22166872064,
+        "swap_total": 8589930496,
+        "swap_free": 7898165248,
+        "available_disk": 501706387456,
+        "cpu_count": 16,
+        "load1": 1.28,
+        "io_full_avg10": 0.07,
+        "memory_full_avg10": 0.0,
+        "docker_available": true,
+        "memory_limit": true,
+        "swap_limit": false,
+        "active_task_containers": 0
+      },
+      "planned_disk_bytes": 67108864,
+      "peak_memory_bytes": 2147483648
+    },
+    "exit_code": 0,
+    "stdout": "=== RUN   TestUpstreamV091PostgresRetrievalEligibility\n\n2026/12/04 01:18:29 \u001b[32m/__w/WeKnora/WeKnora/internal/application/service/knowledgebase_search_postgres_test.go:33 \u001b[33mSLOW SQL >= 200ms\n\u001b[0m\u001b[31;1m[200.995ms] \u001b[33m[rows:0]\u001b[35m CREATE EXTENSION IF NOT EXISTS pg_search\u001b[0m\nINFO [2026-12-04 01:18:29.857] []                      | [Postgres] Initializing PostgreSQL retriever engine repository\nDEBUG[2026-12-04 01:18:29.860] []                      | [Postgres] Saving index for source ID: cancelled-chunk\nINFO [2026-12-04 01:18:29.861] []                      | [Postgres] Successfully saved index for source ID: cancelled-chunk\nDEBUG[2026-12-04 01:18:29.861] []                      | [Postgres] Saving index for source ID: disabled-chunk\nINFO [2026-12-04 01:18:29.862] []                      | [Postgres] Successfully saved index for source ID: disabled-chunk\nDEBUG[2026-12-04 01:18:29.863] []                      | [Postgres] Saving index for source ID: ready-chunk\nINFO [2026-12-04 01:18:29.863] []                      | [Postgres] Successfully saved index for source ID: ready-chunk\nDEBUG[2026-12-04 01:18:29.864] []                      | [Postgres] Saving index for source ID: foreign-chunk\nINFO [2026-12-04 01:18:29.865] []                      | [Postgres] Successfully saved index for source ID: foreign-chunk\n\n2026/12/04 01:18:30 \u001b[32m/__w/WeKnora/WeKnora/internal/application/service/knowledgebase_search_postgres_test.go:71 \u001b[33mSLOW SQL >= 200ms\n\u001b[0m\u001b[31;1m[468.846ms] \u001b[33m[rows:0]\u001b[35m CREATE INDEX eligibility_bm25 ON embeddings\n USING bm25(id,content,knowledge_base_id,knowledge_id,chunk_id) WITH(key_field='id')\u001b[0m\nDEBUG[2026-12-04 01:18:30.334] []                      | [Postgres] Processing retrieval request of type: keywords\nINFO [2026-12-04 01:18:30.334] []                      | [Postgres] Keywords retrieval: query=ERRUPSTREAM, topK=20\nDEBUG[2026-12-04 01:18:30.334] []                      | [Postgres] Filtering by knowledge base IDs: [kb foreign-kb]\nINFO [2026-12-04 01:18:30.433] []                      | [Postgres] Keywords retrieval found 4 results\nDEBUG[2026-12-04 01:18:30.433] []                      | [Postgres] Keywords result 0: chunk=cancelled-chunk, score=0.105361\nDEBUG[2026-12-04 01:18:30.433] []                      | [Postgres] Keywords result 1: chunk=disabled-chunk, score=0.105361\nDEBUG[2026-12-04 01:18:30.433] []                      | [Postgres] Keywords result 2: chunk=ready-chunk, score=0.105361\nDEBUG[2026-12-04 01:18:30.433] []                      | [Postgres] Keywords result 3: chunk=foreign-chunk, score=0.105361\nINFO [2026-12-04 01:18:30.433] [] knowledgebase_search_results.go:106[processSearchResultsSelected] | Fetching knowledge data for 4 IDs\nINFO [2026-12-04 01:18:30.455] [] knowledgebase_search_results.go:127[processSearchResultsSelected] | Fetching chunk data for 4 IDs\nINFO [2026-12-04 01:18:30.455] [] knowledgebase_search_results.go:136[processSearchResultsSelected] | Chunk data fetched successfully, count: 1\nINFO [2026-12-04 01:18:30.455] [chunk_type_counts=map[text:1] total=1]                      | search results by chunk type\nINFO [2026-12-04 01:18:30.455] [] knowledgebase_search_results.go:249[processSearchResultsSelected] | Search results processed, total: 1\nDEBUG[2026-12-04 01:18:30.455] []                      | [Postgres] Processing retrieval request of type: vector\nINFO [2026-12-04 01:18:30.455] []                      | [Postgres] Vector retrieval: dim=3, topK=20, threshold=0.0000\nDEBUG[2026-12-04 01:18:30.455] []                      | [Postgres] Filtering vector search by knowledge base IDs: [kb foreign-kb]\nINFO [2026-12-04 01:18:30.457] []                      | [Postgres] Vector retrieval found 4 results\nDEBUG[2026-12-04 01:18:30.457] []                      | [Postgres] Vector search result 0: chunk_id cancelled-chunk, score 1.0000\nDEBUG[2026-12-04 01:18:30.457] []                      | [Postgres] Vector search result 1: chunk_id disabled-chunk, score 1.0000\nDEBUG[2026-12-04 01:18:30.457] []                      | [Postgres] Vector search result 2: chunk_id ready-chunk, score 1.0000\nDEBUG[2026-12-04 01:18:30.457] []                      | [Postgres] Vector search result 3: chunk_id foreign-chunk, score 1.0000\nINFO [2026-12-04 01:18:30.457] [] knowledgebase_search_results.go:106[processSearchResultsSelected] | Fetching knowledge data for 4 IDs\nINFO [2026-12-04 01:18:30.457] [] knowledgebase_search_results.go:127[processSearchResultsSelected] | Fetching chunk data for 4 IDs\nINFO [2026-12-04 01:18:30.457] [] knowledgebase_search_results.go:136[processSearchResultsSelected] | Chunk data fetched successfully, count: 1\nINFO [2026-12-04 01:18:30.457] [chunk_type_counts=map[text:1] total=1]                      | search results by chunk type\nINFO [2026-12-04 01:18:30.458] [] knowledgebase_search_results.go:249[processSearchResultsSelected] | Search results processed, total: 1\nINFO [2026-12-04 01:18:30.458] [] knowledgebase_search_fusion.go:22[classifyRetrievalResults] | Retrieval results, engine: postgres, retriever: keywords, count: 4\nINFO [2026-12-04 01:18:30.458] [] knowledgebase_search_fusion.go:22[classifyRetrievalResults] | Retrieval results, engine: postgres, retriever: vector, count: 4\nDEBUG[2026-12-04 01:18:30.458] [] knowledgebase_search_fusion.go:216[fuseWithRRF] | RRF rank 0: chunk_id=cancelled-chunk, rrf_score=1.000000, vector_rank=1(true), keyword_rank=1(true)\nDEBUG[2026-12-04 01:18:30.458] [] knowledgebase_search_fusion.go:216[fuseWithRRF] | RRF rank 1: chunk_id=disabled-chunk, rrf_score=0.983871, vector_rank=2(true), keyword_rank=2(true)\nDEBUG[2026-12-04 01:18:30.458] [] knowledgebase_search_fusion.go:216[fuseWithRRF] | RRF rank 2: chunk_id=foreign-chunk, rrf_score=0.968254, vector_rank=3(true), keyword_rank=3(true)\nDEBUG[2026-12-04 01:18:30.458] [] knowledgebase_search_fusion.go:216[fuseWithRRF] | RRF rank 3: chunk_id=ready-chunk, rrf_score=0.953125, vector_rank=4(true), keyword_rank=4(true)\nINFO [2026-12-04 01:18:30.458] [] knowledgebase_search_fusion.go:83[fuseOrDeduplicate] | Result count after RRF fusion: 4\nINFO [2026-12-04 01:18:30.458] [] knowledgebase_search_results.go:106[processSearchResultsSelected] | Fetching knowledge data for 4 IDs\nINFO [2026-12-04 01:18:30.458] [] knowledgebase_search_results.go:127[processSearchResultsSelected] | Fetching chunk data for 4 IDs\nINFO [2026-12-04 01:18:30.459] [] knowledgebase_search_results.go:136[processSearchResultsSelected] | Chunk data fetched successfully, count: 1\nINFO [2026-12-04 01:18:30.459] [chunk_type_counts=map[text:1] total=1]                      | search results by chunk type\nINFO [2026-12-04 01:18:30.459] [] knowledgebase_search_results.go:249[processSearchResultsSelected] | Search results processed, total: 1\n=== RUN   TestUpstreamV091PostgresRetrievalEligibility/parent_slots_after_real_retrieval\nDEBUG[2026-12-04 01:18:30.460] []                      | [Postgres] Saving index for source ID: slot-a\nINFO [2026-12-04 01:18:30.461] []                      | [Postgres] Successfully saved index for source ID: slot-a\nDEBUG[2026-12-04 01:18:30.481] []                      | [Postgres] Saving index for source ID: slot-b\nINFO [2026-12-04 01:18:30.482] []                      | [Postgres] Successfully saved index for source ID: slot-b\nDEBUG[2026-12-04 01:18:30.482] []                      | [Postgres] Saving index for source ID: slot-c\nINFO [2026-12-04 01:18:30.483] []                      | [Postgres] Successfully saved index for source ID: slot-c\nDEBUG[2026-12-04 01:18:30.483] []                      | [Postgres] Processing retrieval request of type: keywords\nINFO [2026-12-04 01:18:30.483] []                      | [Postgres] Keywords retrieval: query=PARENTSLOTS, topK=20\nDEBUG[2026-12-04 01:18:30.483] []                      | [Postgres] Filtering by knowledge base IDs: [kb]\nINFO [2026-12-04 01:18:30.503] []                      | [Postgres] Keywords retrieval found 3 results\nDEBUG[2026-12-04 01:18:30.503] []                      | [Postgres] Keywords result 0: chunk=slot-a, score=0.826679\nDEBUG[2026-12-04 01:18:30.503] []                      | [Postgres] Keywords result 1: chunk=slot-b, score=0.826679\nDEBUG[2026-12-04 01:18:30.503] []                      | [Postgres] Keywords result 2: chunk=slot-c, score=0.826679\nINFO [2026-12-04 01:18:30.503] [] knowledgebase_search_results.go:106[processSearchResultsSelected] | Fetching knowledge data for 1 IDs\nINFO [2026-12-04 01:18:30.504] [] knowledgebase_search_results.go:127[processSearchResultsSelected] | Fetching chunk data for 3 IDs\nINFO [2026-12-04 01:18:30.504] [] knowledgebase_search_results.go:136[processSearchResultsSelected] | Chunk data fetched successfully, count: 3\nINFO [2026-12-04 01:18:30.504] [chunk_type_counts=map[text:3] total=3]                      | search results by chunk type\nINFO [2026-12-04 01:18:30.505] [] knowledgebase_search_results.go:249[processSearchResultsSelected] | Search results processed, total: 3\nINFO [2026-12-04 01:18:30.505] [] knowledgebase_search_results.go:106[processSearchResultsSelected] | Fetching knowledge data for 1 IDs\nINFO [2026-12-04 01:18:30.505] [] knowledgebase_search_results.go:127[processSearchResultsSelected] | Fetching chunk data for 3 IDs\nINFO [2026-12-04 01:18:30.505] [] knowledgebase_search_results.go:136[processSearchResultsSelected] | Chunk data fetched successfully, count: 3\nINFO [2026-12-04 01:18:30.505] [chunk_type_counts=map[text:2] total=2]                      | search results by chunk type\nINFO [2026-12-04 01:18:30.506] [] knowledgebase_search_results.go:249[processSearchResultsSelected] | Search results processed, total: 2\nDEBUG[2026-12-04 01:18:30.506] []                      | [Postgres] Processing retrieval request of type: vector\nINFO [2026-12-04 01:18:30.506] []                      | [Postgres] Vector retrieval: dim=3, topK=20, threshold=0.0000\nDEBUG[2026-12-04 01:18:30.506] []                      | [Postgres] Filtering vector search by knowledge base IDs: [kb]\nINFO [2026-12-04 01:18:30.507] []                      | [Postgres] Vector retrieval found 6 results\nDEBUG[2026-12-04 01:18:30.507] []                      | [Postgres] Vector search result 0: chunk_id cancelled-chunk, score 1.0000\nDEBUG[2026-12-04 01:18:30.507] []                      | [Postgres] Vector search result 1: chunk_id disabled-chunk, score 1.0000\nDEBUG[2026-12-04 01:18:30.507] []                      | [Postgres] Vector search result 2: chunk_id ready-chunk, score 1.0000\nDEBUG[2026-12-04 01:18:30.507] []                      | [Postgres] Vector search result 3: chunk_id slot-a, score 1.0000\nDEBUG[2026-12-04 01:18:30.507] []                      | [Postgres] Vector search result 4: chunk_id slot-b, score 1.0000\nDEBUG[2026-12-04 01:18:30.507] []                      | [Postgres] Vector search result 5: chunk_id slot-c, score 1.0000\nINFO [2026-12-04 01:18:30.507] [] knowledgebase_search_results.go:106[processSearchResultsSelected] | Fetching knowledge data for 1 IDs\nINFO [2026-12-04 01:18:30.507] [] knowledgebase_search_results.go:127[processSearchResultsSelected] | Fetching chunk data for 3 IDs\nINFO [2026-12-04 01:18:30.507] [] knowledgebase_search_results.go:136[processSearchResultsSelected] | Chunk data fetched successfully, count: 3\nINFO [2026-12-04 01:18:30.507] [chunk_type_counts=map[text:3] total=3]                      | search results by chunk type\nINFO [2026-12-04 01:18:30.507] [] knowledgebase_search_results.go:249[processSearchResultsSelected] | Search results processed, total: 3\nINFO [2026-12-04 01:18:30.507] [] knowledgebase_search_results.go:106[processSearchResultsSelected] | Fetching knowledge data for 1 IDs\nINFO [2026-12-04 01:18:30.508] [] knowledgebase_search_results.go:127[processSearchResultsSelected] | Fetching chunk data for 3 IDs\nINFO [2026-12-04 01:18:30.508] [] knowledgebase_search_results.go:136[processSearchResultsSelected] | Chunk data fetched successfully, count: 3\nINFO [2026-12-04 01:18:30.508] [chunk_type_counts=map[text:2] total=2]                      | search results by chunk type\nINFO [2026-12-04 01:18:30.508] [] knowledgebase_search_results.go:249[processSearchResultsSelected] | Search results processed, total: 2\n    knowledgebase_search_postgres_test.go:149: controlled fixture: unique parents at top-2 increased from 1 to 2; keyword and vector source locators retained\n--- PASS: TestUpstreamV091PostgresRetrievalEligibility (1.10s)\n    --- PASS: TestUpstreamV091PostgresRetrievalEligibility/parent_slots_after_real_retrieval (0.05s)\nPASS\n",
+    "stderr": "",
+    "root_passes": 1,
+    "all_passes": 2,
+    "skips": 0,
+    "extensions": [
+      {
+        "name": "vector",
+        "version": "0.8.1"
+      },
+      {
+        "name": "pg_search",
+        "version": "0.22.2"
+      }
+    ],
+    "cleaned_own_schemas": 1,
+    "live_model_calls": 0,
+    "business_quality_AB": "NOT_RUN",
+    "deployment": "NOT_RUN",
+    "production": "NOT_RUN",
+    "remaining_tables_inspection": [
+      {
+        "schema": "paradedb",
+        "table": "_typmod_cache",
+        "extension_owned": true
+      }
+    ],
+    "initial_remaining_information_schema_objects": 3,
+    "remaining_non_extension_user_tables": 0,
+    "cleanup_note": "The initial broad information_schema counter included extension objects/views. Follow-up pg_class/pg_depend inspection found only extension-owned paradedb._typmod_cache, retained; the exact newly-created fixture schema was removed."
+  },
+  "post_run_resources": {
+    "observed_utc": "2026-12-04T01:21:17.028097+00:00",
+    "snapshot": {
+      "available_memory": 22161039360,
+      "swap_total": 8589930496,
+      "swap_free": 7898165248,
+      "available_disk": 501702508544,
+      "cpu_count": 16,
+      "load1": 1.29,
+      "io_full_avg10": 0.0,
+      "memory_full_avg10": 0.0,
+      "docker_available": true,
+      "memory_limit": true,
+      "swap_limit": false,
+      "active_task_containers": 0
+    },
+    "intervals": [
+      {
+        "seconds": 5.0,
+        "io_wait_percent": 0.1,
+        "busy_cpu_percent": 0.48,
+        "devices": {
+          "sda": {
+            "read_iops": 0.0,
+            "write_iops": 3.0,
+            "read_mib_s": 0.0,
+            "write_mib_s": 0.037,
+            "read_await_ms": null,
+            "write_await_ms": 0.4,
+            "io_busy_percent": 0.48,
+            "in_flight": 0
+          },
+          "sdb": {
+            "read_iops": 0.0,
+            "write_iops": 51.59,
+            "read_mib_s": 0.0,
+            "write_mib_s": 0.449,
+            "read_await_ms": null,
+            "write_await_ms": 0.42,
+            "io_busy_percent": 4.48,
+            "in_flight": 0
+          },
+          "dm-0": {
+            "read_iops": 0.0,
+            "write_iops": 9.2,
+            "read_mib_s": 0.0,
+            "write_mib_s": 0.037,
+            "read_await_ms": null,
+            "write_await_ms": 0.43,
+            "io_busy_percent": 0.48,
+            "in_flight": 0
+          },
+          "dm-1": {
+            "read_iops": 0.0,
+            "write_iops": 74.58,
+            "read_mib_s": 0.0,
+            "write_mib_s": 0.449,
+            "read_await_ms": null,
+            "write_await_ms": 0.41,
+            "io_busy_percent": 4.48,
+            "in_flight": 0
+          }
+        }
+      },
+      {
+        "seconds": 5.01,
+        "io_wait_percent": 0.18,
+        "busy_cpu_percent": 0.96,
+        "devices": {
+          "sda": {
+            "read_iops": 0.0,
+            "write_iops": 3.0,
+            "read_mib_s": 0.0,
+            "write_mib_s": 0.044,
+            "read_await_ms": null,
+            "write_await_ms": 0.53,
+            "io_busy_percent": 0.56,
+            "in_flight": 0
+          },
+          "sdb": {
+            "read_iops": 0.0,
+            "write_iops": 49.94,
+            "read_mib_s": 0.0,
+            "write_mib_s": 0.433,
+            "read_await_ms": null,
+            "write_await_ms": 0.54,
+            "io_busy_percent": 4.31,
+            "in_flight": 0
+          },
+          "dm-0": {
+            "read_iops": 0.0,
+            "write_iops": 10.79,
+            "read_mib_s": 0.0,
+            "write_mib_s": 0.044,
+            "read_await_ms": null,
+            "write_await_ms": 0.52,
+            "io_busy_percent": 0.56,
+            "in_flight": 0
+          },
+          "dm-1": {
+            "read_iops": 0.0,
+            "write_iops": 73.71,
+            "read_mib_s": 0.0,
+            "write_mib_s": 0.433,
+            "read_await_ms": null,
+            "write_await_ms": 0.64,
+            "io_busy_percent": 4.31,
+            "in_flight": 0
+          }
+        }
+      }
+    ],
+    "io_pressure": {
+      "some": {
+        "avg10": 0.0,
+        "avg60": 0.04,
+        "avg300": 0.16,
+        "total": 46604229584.0
+      },
+      "full": {
+        "avg10": 0.0,
+        "avg60": 0.04,
+        "avg300": 0.16,
+        "total": 46100293588.0
+      }
+    },
+    "existing_admission": {
+      "stage": [],
+      "start": [
+        "kernel cannot enforce container swap limits"
+      ]
+    },
+    "app_health": [
+      {
+        "port": 28480,
+        "path": "/health",
+        "http_status": 200,
+        "app_health_json_ok": true
+      },
+      {
+        "port": 28481,
+        "path": "/health",
+        "http_status": 200,
+        "app_health_json_ok": false
+      },
+      {
+        "port": 28580,
+        "path": "/health",
+        "http_status": 200,
+        "app_health_json_ok": false
+      },
+      {
+        "port": 28581,
+        "path": "/health",
+        "http_status": 200,
+        "app_health_json_ok": true
+      }
+    ]
+  },
+  "private_pilot_sanitized_manifest": {
+    "parent_pilot_sha256": "083f8d92831f426a046a67de05d4ea1652c2a936e3f0bb3e293346119e92c68f",
+    "authorization_capture_sha256": "dd58b6b9a5055d5044b68dae63755299c8e87aec1d5d2291e8ffda3864087e4a",
+    "case_count": 13,
+    "corpus_passages": 65,
+    "source_documents": 10,
+    "answerable": 12,
+    "context_limited_no_answer": 1,
+    "permission_denial_cases": 0,
+    "questions_and_expected_answers_changed": false,
+    "all_unrelated_passages_in_captured_windows_retained": true,
+    "complete_original_corpus": false,
+    "full_300_business_evaluation_complete": false,
+    "production_version": "dfcc585b0a3f647f958bc27b9ae4cc29322bb1de",
+    "source_authorization_revalidation": "TEN_DOCUMENT_READS_PASS",
+    "source_window_revalidation": "TEN_WINDOWS_AND_ALL_QUOTES_MATCH",
+    "document_version": "PARTIAL_WINDOW_SHA256_ONLY;LEGACY_READ_OMITS_IMMUTABLE_DOCUMENT_VERSION",
+    "application_jsonl_parse": "PASS_EXISTING_DATASET_PARSE_AND_VERSION",
+    "application_bundle_version": "47c08573299534d676c643727d2e12b8b9464a6cd7e8a6dbe6d8f9128f6df43b",
+    "application_api_import": "NOT_RUN",
+    "business_AB": "NOT_RUN",
+    "model_calls": 0,
+    "jsonl_sha256": {
+      "questions.jsonl": "42b6bbe4ef8f2f35c078d8879d4f377be5fbe169e841306136cc29d707b38533",
+      "corpus.jsonl": "6f2c4f26ce2bc913a9cc3f361afee8cc7250fef8891b1751b73a0d9def5ce400"
+    }
+  },
+  "release_material_requests": {
+    "source": "2616e6a594ba50b1ab86c49b0bb22229916132f5",
+    "ref": "release/upstream-v091-2616e6a5",
+    "requests": [
+      {
+        "workflow": "upstream-v091-release-material.yml",
+        "run": 47244559720,
+        "status": "REQUESTED;BUILD_PENDING;ARTIFACT_VERIFICATION_NOT_RUN"
+      },
+      {
+        "workflow": "knowledge-folder-images.yml",
+        "run": 47244565175,
+        "status": "REQUESTED;BUILD_PENDING;ARTIFACT_VERIFICATION_NOT_RUN"
+      },
+      {
+        "workflow": "feishu-docreader-isolated.yml",
+        "run": 47244570798,
+        "status": "REQUESTED;BUILD_PENDING;ARTIFACT_VERIFICATION_NOT_RUN"
+      }
+    ],
+    "test_server_builds": 0,
+    "test_deployment": "NOT_RUN",
+    "production": "NOT_RUN",
+    "excluded_unmerged_feature_prs": [
+      453
+    ]
+  },
+  "not_business_evaluation_complete": true,
+  "audit_validation_attempts": [
+    {
+      "status": "FAIL",
+      "reason": "Initial checker incorrectly required a named runtime function for every docs/config/declaration/template/anonymous test entry; no missing path/blob coverage found."
+    },
+    {
+      "status": "PASS",
+      "reason": "Same complete changed-path/blob/decision checks; empty named-functions list requires explicit reviewed non_function_evidence rather than fabricated symbols. 37 explicit coverage records add zero reviews."
+    }
+  ]
+}

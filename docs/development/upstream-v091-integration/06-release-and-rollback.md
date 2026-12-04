@@ -1,0 +1,300 @@
+# 发布与回滚
+
+## Seventh module source checkpoint
+
+[Batch138](138-next-module-source-review.md):69 genuine original unresolved whole-source reviews; registry554 REVIEWED/0 STALE, original853 queue313 remaining. Six pending originals excluded; no ancestry-only additions or repeated adoption counts. Earlier sections retain their own snapshots.
+
+Accepted472 source coverage and documentation-only CI fast path have real gate evidence. Candidates470 audit provenance and471 FAQ content preservation remain final-head CI gated; actual PostgreSQL/SQLite evidence does not imply deployment. Existing environment unchanged, no reboot before19:00 Asia/Shanghai, MySQL/recovery/data preserved. New-version business A/B and production NOT_RUN; Harness waived.
+
+## Sixth module source checkpoint
+
+[Batch137](137-next-module-source-review.md) adds50 original unresolved whole-source reviews; registry485 REVIEWED/0 STALE, original853 queue382 remaining. No ancestry-only additions;14 source-delta revalidations/implementation adoptions add0. Earlier counters below retain their own snapshots.
+
+Accepted463/464/466/468 have applicable CI and behavior evidence; no test or production deployment implied. Frozen2a378c66 material and existing-runtime targeted validation retained. Existing login rendering verified with Orca; authenticated/new-version clients and business A/B/production NOT_RUN. One existing environment, unchanged MySQL/recovery, no reboot before19:00 Asia/Shanghai; Harness waived.
+
+## Fifth module source checkpoint
+
+[Batch136](136-next-module-source-review.md):50 new whole-source reviews,39 original unresolved+11 ancestry. Registry435 REVIEWED/0 STALE; original853 queue432 remaining. History reviews and12 source-delta revalidations do not reduce that queue. Earlier checkpoints below retain their original revisions/counters.
+
+Accepted463 and candidates464/466 are distinct from deployment acceptance. Frozen2a378c66 material verified; existing-runtime metric53/dataset4/ParadeDB2/DocReader17 targeted tests PASS. No new container/database, service switch, reboot or MySQL change. New-version business A/B/clients/production NOT_RUN; reboot floor19:00 Asia/Shanghai and waived Harness retained.
+
+## Current fourth-module checkpoint 2d7db803
+
+[Batch135](135-next-module-source-review.md) adds52 whole-commit source reviews. Registry385 REVIEWED/0 STALE; original853 queue471 remaining. Sixty-four actual shared-source delta revalidations add0. Accepted453/458/460/461 have native before/after and exact-head CI receipts; Rerank defaults462 is subsequently accepted at mainc0125113 (20 SUCCESS3SKIP/native69PASS); task-view lifecycle463 remains a candidate. The reused model/task/evaluation framework is retained.
+
+Actual production keyword pilot:13 serial authorized-KB queries allCOMPLETE;12 answerable source-derived cases give known-doc hit11/12, known-chunk hit8/12, RPC median7.386s. It is not A/B, original-file fidelity, global no-answer/denial coverage, owner-reviewed gold or a complete300-business-question evaluation. Business content stays private. Frozen2a378c66 cloud builds and native-source verification PASS; image payload verification is NOT_RUN and the source excludes461/462/463; server keeps existing mixed-source containers. No boot/service change or reboot; user maintenance window begins19:00 Asia/Shanghai. Uniform deployment, new-version real clients, business A/B and production remain NOT_RUN; Harness is waived.
+
+The following sections are historical checkpoints at their stated revisions.
+
+## Current third-module checkpoint 6ede01ad
+
+[Batch134](134-next-module-source-review.md) adds59 actual whole-commit reviews; registry333 REVIEWED/0 STALE, original853 queue523 remaining. Cumulative179 new reviews across three module batches. Three actual main-delta revalidations add zero. ADAPT/MERGE decisions enter independent development queues and are not counted as shipped capabilities.
+
+PR457 is accepted with optional Personal MCP record metadata and18 total native race passes; immutable source version/original-file fidelity are not implied. PR453 citation fidelity is accepted at main eb4fa9d7a455700faaa992ee4b625658e5886cd1 (13 SUCCESS/3 SKIP). PR458 attempt-slot fencing remains a candidate until final-head gates and merge complete. Frozen2616e6a5 cloud native/image material is independently verified and excludes those later changes. Existing test services are mixed-source, not a uniform deployment. User permits reboot only after19:00 Asia/Shanghai; existing containers remain in use. No MySQL/recovery operations, server image builds or service switch. Test deployment, new-version client validation, real business A/B and production remain NOT_RUN. Harness is waived.
+
+The following sections are historical checkpoints at their stated revisions.
+
+## Current second module batch at2616e6a5
+
+[Batch133](133-next-module-source-review.md) adds60 source reviews across models/data sources/Wiki: cumulative274 reviewed, original853 queue582 pending, full inventory968 semantic pending and zero stale. Two source-delta revalidations add zero; the prior batch132 adds60, so the two batches contribute120 actual new reviews. Implementations, CI, test deployment, real business acceptance and production remain distinct states.
+
+Accepted451 ordinary OCR truncation has13 successful/3 skipped exact-head checks. Candidate453 source indexing/math citation remains subject to applicable CI, with duplicate manual runs explicitly cancelled in favor of late automatic PR/main-compatibility runs. Real existing-container PostgreSQL/ParadeDB eligibility and parent-slot/source contracts pass using fixed9639 binaries; live business A/B is NOT_RUN. Ten authorized business source windows and all pilot quotes revalidate;13 questions/65 passages pass the existing application JSONL parser/versioner offline, while API import, full corpus/permission cases/full300 and A/B remain NOT_RUN. Stable2616 cloud release materials are requested; they are not deployed. New-container swap-limit admission remains BLOCKED; bounded existing-environment validation has resumed and post-run resources remain low.
+
+The following sections are historical checkpoints at their stated source revisions.
+
+## Current module-batch checkpoint159d00a7
+
+[Batch132](132-batch-retrieval-and-model-source-review.md) adds60 actual final-chain source reviews; original853 queue now642 remaining. The full inventory is214 REVIEWED/0 STALE/1028 PENDING; five source-delta revalidations add zero counts. Accepted446/448/449/450 include OCR validation, manifest repair, alternate spreadsheet bounds and canonical citation spans, with exact-head CI and retained failed-baseline evidence. Ordinary OCR truncation is now accepted as #451 at2616e6a5 (13 SUCCESS/3 SKIP); its native same-contract model120 and worker198 race PASS retain zero skips. The214-review inventory remains explicitly frozen at159d00a7; implementing/revalidating451 adds zero audit count.
+
+Test host resource pressure is now low across sustained PSI windows, MySQL primary is healthy and the recovery-related copy is paused. Existing bounded environment reuse has resumed: immutable9639 Linux metrics53 totalPASS and actual PostgreSQL dataset persistence/version/tenant isolation/concurrent import4 totalPASS. The first service-binary attempt failed before tests due missing Jieba dictionaries; the corrected attempt uses the exact pinned module assets and the same binary/tests. One disposable test DB was reused, its random test schemas cleaned themselves, no business/model calls or service switch occurred. New-container swap-limit admission remains BLOCKED; uniform deployment, real business A/B/web/Codex/GoMCP and production are NOT_RUN. CI and synthetic/unit/fixture checks are not business acceptance.
+
+The following sections are historical snapshots at their stated revisions.
+
+## Current accepted checkpoint39468b10
+
+#438-#444 are MERGED with applicable exact-head CI successful. Evaluation cancel settlement and readable item analysis, bounded PDF streaming and mixed-image source identity are accepted code. Audit154REVIEWED/0STALE; original queue702 pending; revalidations add zero counts. Stable9639 native and allthree runtime image materials are independently verified and exclude443/444. Actual existing IO-pressure guard blocks deployment; test/live business/production remain NOT_RUN, not CI PASS. [Full five-layer status, exact commits, test failures/skips, source evidence and remaining work](126-accepted-parser-evaluation-and-release-checkpoint.md).
+
+Four additional spreadsheet final-chain reviews retain two better local implementations and identify two bounded adaptation gaps; no new edge-test PASS is claimed. [Exact source, tests, decisions and dependencies](128-spreadsheet-final-chain-review.md).
+
+The sections below are historical snapshots at their stated source revisions.
+
+## No deployment; preserve source identity
+
+Accepted main53b950ea is newer than verified2d7c67e8 runtime archives. Existing earlier materials remain valid at their recorded source and exclude435/438/439/441 and current440/442. No relabeling, mixed-source deployment or test-host load. Last bounded historical observation20:17UTC did not prove recovery completion or grant admission. Freeze/build one candidate only after applicable CI; genuine deployment/business/production remain NOT_RUN. Full commits, five delivery layers, evidence, remaining work and server boundary: [123](123-memory-and-evaluation-development-checkpoint.md).
+
+## Fixed2d7 source material and newer0179 code
+
+Functional0179 includes accepted432–435; the matching fixed-source build batch
+is earlier2d7 and excludes435. Native material47187845872 and image workflows
+47187854153/47187861764 SUCCESS. Downloaded native material independently passes
+actual payload/source/VCS/native/UI checks; allthree actual image archives also pass their
+independent layer/runtime proof (structured65PASS2explicit SKIP). Keep older verified5e artifacts; never relabel2d7
+as0179 or deploy mixed sources. Named release ref is pinned2d7; initial rejected
+SHA-only dispatch and auxiliary dockerbuild-download error are retained.
+No server/container/service/data/MySQL/recovery/backup cleanup operations. Resource
+admission, real source/security/business A/B, deployment and production NOT_RUN.
+Independent Harness remains waived; [116](116-confluence-and-feishu-accepted-checkpoint.md).
+
+## New source and artifact admission boundary
+
+Accepted functional source3afc contains #432/#434; #433/#435 remain candidates.
+Verified5e809bc2 native material and allthree APP/Worker-common, Frontend and
+DocReader images remain traceable preparation/rollback artifacts but exclude
+these and #428/#429. CI image builds are not a deployed unified revision.
+Build/freeze the later accepted source uniformly before any admitted deployment.
+Prior resource observation did not prove MySQL recovery completion; no test-server
+build, new DB/container, service switch, bulk evaluation, data/backup/volume or
+recovery operation is performed. No blanket reparse/index rebuild; targeted lost
+image/cursor inspection remains separately scoped. Real web/Codex/Go MCP,
+source/security, targeted business retrieval/prompt-cost A/B, test deployment and
+production NOT_RUN. Independent Harness remains waived. See [113](113-evaluation-and-parser-checkpoint.md).
+
+## Independently verified5e809bc2 images; newer parser source79daa1db
+
+Native material47165876285 and image runs47167136076/47167144524 completed.
+All3 native/frontend/regression artifacts and all3 APP/Worker-common, Frontend,
+DocReader image payloads are downloaded and independently verified against
+source/checksums/config/layer/payload metadata. Preserve their distinct Go1.26.7
+native and Go1.26.8 container provenance. The images include #426/#427 and exclude
+newer #428/#429; do not describe them as containing79daa1db parser fixes.
+
+One unprivileged read-only sample still sees a recovery-related copy process;
+recovery completion and sustained resource admission are not proven. No SQL,
+Docker/service switch, build, data/backup/volume or recovery mutation occurred.
+Test/live/production deployment remain NOT_RUN; no rollback material was removed.
+See [108](108-json-csv-accepted-and-service-material.md) for exact evidence/skips.
+
+## Accepted question model 444e30fd; deployment NOT_RUN
+
+#426 source/CI acceptance does not deploy a model binding. Verified04e75eb4
+APP/Worker-native/frontend material predates #426/#427 and excludes candidate #428.
+Freeze a new accepted source for matching APP/Worker/frontend and the remaining
+DocReader/MCP packaging; native material alone is not the full container bundle.
+Question/retrieval/cost A/B and JSON fidelity acceptance remain applicable.
+No test-server build, DB/container/service switch, recovery/data/backup/volume or
+rollback-image operation was performed. Test and production remain NOT_RUN;
+Harness remains waived. See [106](106-question-model-and-parser-source-checkpoint.md).
+
+Cloud-only material run47165876285 has been dispatched for immutable source
+5e809bc2 (includes #426/#427; excludes #428/#429). Build, download and independent
+payload/version verification remain PENDING. It does not deploy services and does
+not establish complete DocReader/MCP container packaging or server admission.
+
+## 2026-12-03: accepted Feishu/model batch 358fd1cc
+
+358fd1cc run47072787932 SUCCESS; all three downloaded manifest payloads, actual binary VCS/CommitID/native inputs and frontend source match. It includes #402/#403/#405/#406 but excludes #408. Scope remains common APP/Worker native binary/frontend/regression material, not a complete DocReader/MCP image bundle. Test/prod deployment and current production revision NOT_RUN; rollback resources untouched.
+
+Full matrix at358fd1cc: 125 REVIEWED, 0 STALE, 1117 PENDING; original queue122 reviewed / **731 remain**. Four existing review revalidations add no completion. See [85](85-accepted-feishu-model-batch.md).
+
+## 2026-12-03: accepted required-search source e7f7933e
+
+35035f1c cloud material run47061832078 SUCCESS; all three downloaded manifests/payloads, actual binary revision/native inputs and frontend embedded revision PASS. It includes #402 but excludes #403/#405/#406 and is not a complete DocReader/MCP container bundle. Test and production deployment remain NOT_RUN; recovery/rollback resources untouched.
+
+Current main f8a21ef5 is checked as documentation-only after functional pin e7f7933e. Matrix: 125 REVIEWED, 0 STALE, 1117 PENDING; original queue 122 reviewed / **731 remain**. Three new source reviews and three existing revalidations are distinct. See [82](82-accepted-search-and-source-checkpoint.md).
+
+## 2026-12-03: accepted Rerank source 35035f1c
+
+Main 35035f1c includes #402 (16 SUCCESS / 3 SKIPPED at final head). Cloud material build 47061832078 is pinned to this exact source and is still pending. Previously verified 7e2a artifacts exclude #402. Neither represents a complete matching DocReader/MCP deployment bundle; test and production deployment remain NOT_RUN. No test-host changes.
+
+Matrix pin 35035f1c: 122 REVIEWED, 0 STALE, 1120 PENDING; original queue 119 reviewed / 734 remain. Seven shared-path revalidations add no new completions. Exact source, CI attempts and limitations: [80](80-accepted-rerank-native-checkpoint.md).
+
+## 2026-12-03: accepted Wiki/evaluation source 7e2a919d
+
+Functional source freeze `7e2a919d182b80bab2805cf5d063b714104eba27` includes merged #397/#398/#399/#400. Complete 1,242-row inventory regenerated; 12 existing source reviews actually revalidated, plus one new source-only #4689 ADAPT review. Pinned totals: 122 REVIEWED, 0 STALE, 1120 PENDING; original 853 queue: 119 reviewed / 734 remain.
+
+Pinned run 47046753250 completed APP and frontend jobs at this exact source.
+All three downloaded artifact manifests, actual APP binary/VCS, native input
+hashes and embedded frontend revision are verified PASS. Scope is the common
+native APP/Worker binary, frontend and regression executables; no complete
+matching DocReader/MCP container bundle is claimed. No test/production service
+switch or migration execution occurred. Latest resource observation still shows
+recovery/copy activity and high I/O wait; recovery completion/stability are not
+proven. Preserve data, backups and rollback images; no build/deploy load is added
+to the server. Independent Harness remains waived. See [77](77-accepted-wiki-evaluation-checkpoint.md).
+
+## 2026-12-03: accepted 27c0ab37 and independently tracked candidates
+
+Accepted source `27c0ab378cc931e932f9ab27703d57dc625c6604`; #394/#395 merged with final-head CI PASS. Full inventory regenerated and three changed reviews actually revalidated: 121 REVIEWED, 0 STALE, 1121 PENDING at this freeze. Original queue: 118 reviewed, 735 remain. Later candidate source is excluded from this audit pin.
+
+Pinned source a6ae1e14 run 47033257057 completed both APP and frontend jobs;
+all three downloaded payload manifests, actual binary/VCS, native input hashes
+and embedded frontend revision are verified PASS. This excludes #394 and later
+changes, and is not a matching DocReader/MCP container bundle. No test/production
+deployment or migration execution is claimed. Recovery processes and high I/O
+pressure remain observed; admission is NOT_GRANTED. Preserve original data and
+rollback artifacts. Independent Harness remains waived. See [74](74-cloud-material-and-resource-admission.md).
+
+Frozen accepted build source is now a6ae1e14; cloud material run 47033257057 has
+frontend SUCCESS and native-app RUNNING at this checkpoint. Earlier b4b7b52a
+material is fully hash/source/binary/frontend verified, but does not contain all
+newer fixes and is not claimed current. New-source final artifact verification,
+matching DocReader/MCP bundle, resource admission, live 003056/003057 upgrade,
+targeted business A/B and deployment remain NOT_RUN. #394 is excluded from this
+build and needs real retrieval/prompt-cost A/B before deployment. No server or
+MySQL operation occurred. Evidence and limitations: [70](70-accepted-model-and-release-checkpoint.md).
+
+Source checkpoint d26a52a2 includes merged #383/003057 through #390. Exact CI
+and build/startup smoke success do not authorize claiming production deployment.
+No test-server build, new database, service switching or MySQL/data/backup/volume
+operation was performed. Unified APP/Worker/Frontend/DocReader/MCP deployment,
+live 003056/003057 migration checks and real business acceptance remain NOT_RUN.
+Keep existing rollback images and retention/no-op migration-down semantics.
+The old b4b7b52a cloud material does not include all newer fixes; freeze and verify
+matching artifacts for the eventual candidate before resource-approved deployment.
+
+## 2026-12-03 增量发布边界
+
+#375 已引入语义审查后的 003056 数据集版本表，不能继续用下方“第一批无迁移”概括全部新 main。PostgreSQL/SQLite 对应迁移、重复应用、保留数据及 native 升级治理均已检查；生产尚未执行。down 为保留数据的 no-op，不删除作者数据集；重新升级仍须使用原生迁移流程。
+
+回滚必须在隔离环境验证配套镜像、迁移工具和 runtime/source/image 版本约束。旧镜像不包含 003056 的迁移文件，不能假设直接换旧 APP 就能接受更高数据库版本；若确需回退迁移元数据，必须使用包含该迁移的受控构件和原生迁移命令验证，不能手工改 schema_migrations 或恢复旧备份覆盖新增业务数据。该完整部署回滚演练仍 NOT_RUN。
+
+切回旧 Worker 前还须确认它能识别未决任务归属和物理模型调用结果。无法识别时，不得把未决任务交给旧版重放、清队列或伪造完成；保留未决状态并选用兼容修复版本。APP、Worker、前端及 DocReader 等服务须记录同一源版本和各自实际身份。
+
+固定 `d9b39b9e` 的云端发布材料构建 [46943180788](https://github.com/suoak/WeKnora/actions/runs/46943180788) 已 SUCCESS（native-app、frontend），尚未独立下载验收构件或部署，该批不含随后合入的 #378/#379。测试机只读采样见 [55](55-test-host-readonly-resource-followup.md)：当时主 MySQL active/3306 开放，但备份恢复和明显 I/O 等待存在，Docker 信息超时；部署前仍须重新核验资源，不追加构建、数据库或擅自切换服务。正式部署及生产验收继续 NOT_RUN。
+
+2026-12-02 测试机失联后，重负载验证必须先执行 `upstream_v091_test_host.py` 的资源准入；详见 [故障调查与防护](37-test-host-incident-and-prevention.md)。当前 172.30.232.42 的 Docker 不支持 Swap 限额，新的重负载启动为 BLOCKED，不在该机恢复构建或绕过门禁直接运行旧脚本。只读排查、CI 与源码合入继续进行；不得擅自重启主机、改内核或操作其他项目。
+
+遵循已有 `docs/operations/production-release-provenance.md` 与 `scripts/ops/verify_release_provenance.py`。
+第一批无数据库迁移、无全库重解析、无生产权限变更。
+
+1. 每专项 PR 记录源基线、上游最终修复链、实际 diff、回归证据和已知 NOT_RUN/FAIL/BLOCKED。
+2. 在隔离测试数据运行单元/集成与 PostgreSQL/ParadeDB 验证，CI 通过后合入 main。
+3. 每次切换前重新 fetch origin/main，固定完整 source SHA 与不可变镜像 digest。
+4. APP、Worker、前端及相关服务以同一已验证源版本发布；现有 provenance 脚本覆盖 APP/前端，Worker 仍须另留实际身份凭据，不能伪称脚本已覆盖 Worker。
+5. 先测试环境，再按现有流程分批生产。记录切换前后容器身份、镜像/二进制/前端静态资源版本、migration 版本及业务验收。
+6. 真实网页、Codex、Harness 验证检索/权限/MCP 写入/Wiki/数据源；未执行项明确 NOT_RUN。
+
+回滚以保留的上一个配套镜像版本恢复 APP/Worker/前端，读取旧解析数据仍兼容。
+解析修复不会自动改历史文档；不以旧数据库快照覆盖新增业务数据，不反向执行未经语义审查的迁移。
+未来定向重解析需独立保存原文档/版本与任务凭据，回滚单个受影响文档，不对全库重建。
+
+环境发现：旧 SSH `10.51.195.100:9052` 超时；2026-12-02 用户提供测试服务器 `172.30.232.42`，连接与服务探测进行中。
+当前部署版本、生产验收：NOT_RUN。获得服务器地址不等于连接或部署成功。
+
+已用既有 CurrentUser DPAPI 凭据连接 `aqyfzx@172.30.232.42`，确认 `aqyfzx10`、UID 1000。
+服务器约 3GB available memory、swap 已满、数据盘初始约 16GB 可用；编译转到 CI，测试机只运行预编译测试及小型独立 DB。
+用户 2026-12-02 授权清理历史镜像/备份后，已成功清理超过 7 天的悬空镜像，释放 290,902,016 字节。
+未删容器、数据卷或备份；历史镜像导出包扫描遇到不可读目录，清单标 FAIL，不能将其称为全盘扫描成功。
+测试源码归档已在本专项目录暂存，暂存不等于部署；首次因服务器 Python 3.8 不支持 Path.is_relative_to 而失败，已修复兼容并重新校验归档哈希。
+
+后续已按用户授权删除 16 份超过 30 天的历史镜像导出包，释放 2,243,023,011 字节；加悬空镜像累计约 2.36GiB。
+删除前逐一验证绝对路径位于既有 build 根目录、无符号链接、文件属主、文件名、大小、mtime 和年龄；没有触及数据库备份、业务卷或其他容器。
+已核查 Docker 211 个镜像、162 个容器引用，并保留各仓库最新三个镜像；该筛选下没有可进一步删除的历史镜像，未执行无差别 image/volume prune。
+
+生产只读预检证据：`evidence/production-readonly-release-preflight.json`。实际 APP/前端 revision 为 `dfcc585b0a3f647f958bc27b9ae4cc29322bb1de`，schema 3055 且 dirty=false，pg_search 0.22.2/vector 0.8.1。
+本批代码无新增迁移，与生产 schema 版本一致。新 APP/Worker/前端/DocReader 的配套制品、部署与真实客户端验收尚未执行，不能将容器 CI 烟测写为生产上线。
+
+## Accepted shared-model owner checkpoint
+
+Functional pin 09d812f3 / #408: source MERGED, applicable cloud CI PASS
+(16 SUCCESS / 3 SKIPPED), native PostgreSQL/SQLite race 84 root passes.
+Test deployment, real business acceptance and production remain NOT_RUN.
+Inventory: 126 REVIEWED / 0 STALE; original queue **730 remaining**.
+See [evidence and remaining limits](86-shared-owner-accepted-checkpoint.md).
+
+## Citation and model-configuration source checkpoint
+
+Functional pin 68db00df / #411: source MERGED, final-head CI PASS
+(16 SUCCESS / 3 SKIPPED), native citation regression 39 root passes.
+Inventory 128 REVIEWED / 0 STALE; original queue **728 remaining**.
+Independent question model remains ADAPT; #412/#413 are separate candidates.
+Deployment and real business acceptance remain NOT_RUN.
+See [complete evidence and dependencies](90-model-config-source-review.md).
+
+## Accepted evaluation/settings checkpoint
+
+Frozen functional source 6395d5d8: #412 and #413 MERGED, final-head CI PASS.
+All three native/Worker/frontend materials downloaded and verified; this is not
+a complete DocReader/MCP container release. Test deployment, real business A/B,
+cost comparison and production remain NOT_RUN. Inventory 128 REVIEWED /0 STALE,
+original queue 728 remaining. See [accepted evidence and remaining work](91-evaluation-settings-accepted-checkpoint.md).
+
+
+## 2026-12-03 corpus report accepted checkpoint
+
+Accepted main `89063f84e996d1b2bdfe62a32913d7175d32645b`: [#415](https://github.com/suoak/WeKnora/pull/415) adds retained-corpus input verification to the read-only A/B export (base 29 PASS/2 actual FAIL; candidate 31 PASS; final-head CI 8 SUCCESS/3 SKIP). [#416](https://github.com/suoak/WeKnora/pull/416) preserves the preceding source/material/server evidence. Full pinned inventory and actual evaluation-chain revalidation: **128 REVIEWED, zero STALE, original queue 728 pending**, no added audit count. The corpus report does not run tasks or models.
+
+Independent P1 [#417](https://github.com/suoak/WeKnora/pull/417) implements per-library auto-tag confidence and settings compatibility; it remains a separate candidate pending applicable CI/merge. Test deployment, real business A/B, actual model-cost comparison and production remain **NOT_RUN**. The previously verified `6395d5d8` material excludes #415/#417; do not present it as a new-source complete service bundle. See [94](94-corpus-and-tag-accepted-checkpoint.md).
+
+
+## 2026-12-03 automatic tag and image-gate accepted batch
+
+Frozen functional main `57054ead0c5119940e4ff517cfc7c23c00376f8e` includes accepted [#417](https://github.com/suoak/WeKnora/pull/417) per-library confidence (24 SUCCESS/3 SKIP; five actual baseline failures/two positive controls, candidate 31 groups × 3 race = 93 PASS), [#418](https://github.com/suoak/WeKnora/pull/418) source/report records (5/3), and [#419](https://github.com/suoak/WeKnora/pull/419) image-extension gate (14/3; two actual baseline failure groups/two controls, candidate 6 groups × 3 race = 18 PASS).
+
+The complete 1,242-commit inventory was regenerated. Four changed existing review chains were actually revalidated, and #5371 is one newly reviewed final source chain: **129 REVIEWED, zero STALE at this pin; original 853 queue has 727 pending**. Patch IDs remain evidence of equality only, not a missing-feature rule. Model confidence does not implement the still-open OCR authorization, independent question model, or complete historical tagging work.
+
+Cloud material run `47110619437` is pinned to this source; build/verification evidence is separate from complete service packaging and deployment. No provider or server operation was used for these native tests. Test deployment, real business A/B, actual model-cost comparison and production remain **NOT_RUN**. See [96](96-auto-tag-and-image-accepted-checkpoint.md) and its exact-head/native receipts. Do not infer a production quality improvement from these tests.
+
+
+Pinned material acceptance: workflow [47110619437](https://github.com/suoak/WeKnora/actions/runs/47110619437) **SUCCESS**, functional source `57054ead0c5119940e4ff517cfc7c23c00376f8e`. Three downloaded artifacts pass independent checksums, actual binary full SHA/AnyDoc/toolchain/unmodified VCS, native inputs and frontend source/feature checks. See `evidence/release-57054ead-artifact-verification.json`. Scope is common APP/Worker binary, frontend and regression executables; complete DocReader/MCP container packaging, test deployment, real business quality/cost and production remain **NOT_RUN**. This result does not lift test-server restrictions.
+
+
+## 2026-12-03 evaluation history and gallery accepted batch
+
+Frozen functional main `839d26839ae0e451ede1dda6e5ed7933bc307f2a` includes accepted #421 (evaluation history,
+23 SUCCESS/3 SKIP; SQLite/PostgreSQL/current+legacy HTTP each3 race PASS) and #422
+(gallery request lifecycle; same9 tests7 assertion FAIL/2controls before,
+9 PASS after, plus7 existing proxy controls; exact-head CI PASS).
+Full inventory132 REVIEWED/0 STALE at this pin; original853 queue724 pending.
+Existing evaluation source chain is revalidated, not counted as a new review.
+See [accepted scope and source/artifact proofs](99-history-gallery-accepted-checkpoint.md).
+No server/provider operations. Deployment, live business A/B, actual cost and
+production remain NOT_RUN; older57054ead materials exclude these new features.
+
+
+## 2026-12-04 accepted Wiki retention and unified-source material
+
+Frozen functional main `04e75eb497dac29cbe358147bccc3555c5b5ee49` includes merged #423 source/evidence records and
+#424 Wiki archive-first retention (14 SUCCESS/3 SKIP). Same native baseline3
+assertion FAIL/3controls PASS; candidate7groups x3race=21PASS0skip; required
+isolated PostgreSQL progress/claim/queue PASS. Initial App probe FAIL, unchanged
+local30racePASS and full retryPASS are retained; probe root cause unconfirmed.
+Full inventory132 REVIEWED/0 STALE at this pin; original853 queue724 remaining;
+four actual revalidations add zero new counts.
+
+Cloud material47142967573 SUCCESS: all3 downloaded and independently verified,
+actual binary full SHA/AnyDoc/clean VCS/native inputs/archive guard and frontend
+04e75eb. Common APP/Worker/frontend/regression material is not a complete
+DocReader/MCP container bundle. Test deployment, real business quality/cost A/B
+and production remain NOT_RUN. Server restrictions remain; Harness stays waived.
+See [accepted scope, failures and proofs](102-wiki-archive-accepted-checkpoint.md).

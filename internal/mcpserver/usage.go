@@ -136,6 +136,9 @@ func safeUsageString(s string, limit int) bool {
 }
 
 func usageError(ctx context.Context, result *mcp.CallToolResult, err error) string {
+	if failure, ok := perftrace.FailureFromContext(ctx); ok {
+		return failure.Cause
+	}
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) || errors.Is(err, context.DeadlineExceeded) {
 		return "timeout"
 	}
@@ -162,6 +165,9 @@ func usageError(ctx context.Context, result *mcp.CallToolResult, err error) stri
 	for _, content := range result.Content {
 		if text, ok := content.(mcp.TextContent); ok {
 			s := strings.ToLower(text.Text)
+			if strings.HasPrefix(s, "resource denied or unavailable") {
+				return "unknown_execution_error"
+			}
 			if strings.Contains(s, "rate limit") {
 				return "rate_limited"
 			}
@@ -183,6 +189,21 @@ func usageError(ctx context.Context, result *mcp.CallToolResult, err error) stri
 type usageHTTPWriter struct {
 	http.ResponseWriter
 	status int
+	ctx    context.Context
+}
+
+func (w *usageHTTPWriter) Write(data []byte) (int, error) {
+	n, err := w.ResponseWriter.Write(data)
+	if w.ctx != nil && (err != nil || n != len(data)) {
+		cause := err
+		if cause == nil {
+			cause = io.ErrShortWrite
+		}
+		perftrace.RecordFailure(w.ctx, perftrace.FailureTransport,
+			perftrace.WithFailure(perftrace.FailureTransport, perftrace.CauseStreamInterrupted, cause))
+	}
+	// Observation must not retry a frame, change its bytes, or hide a write error.
+	return n, err
 }
 
 type usageReplayBody struct {
@@ -276,7 +297,7 @@ func observeHTTP(sink usageRecorder, entry string, next http.Handler) http.Handl
 			v.report.EndpointID = ep.ID
 		}
 		beginUsage(ctx, sink, v.report)
-		writer := &usageHTTPWriter{ResponseWriter: w, status: 200}
+		writer := &usageHTTPWriter{ResponseWriter: w, status: 200, ctx: r.Context()}
 		started := time.Now()
 		defer func() {
 			captureUsageContextError(ctx)
@@ -305,6 +326,10 @@ func observeHTTP(sink usageRecorder, entry string, next http.Handler) http.Handl
 				default:
 					v.report.ErrorCode = "protocol_error"
 				}
+			}
+			if failure, ok := perftrace.FailureFromContext(ctx); ok {
+				v.report.Success = false
+				v.report.ErrorCode = failure.Cause
 			}
 			v.report.LatencyMs = time.Since(started).Milliseconds()
 			emitUsage(ctx, sink, v.report)

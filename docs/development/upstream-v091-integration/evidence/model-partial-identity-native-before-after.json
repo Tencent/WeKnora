@@ -1,0 +1,73 @@
+{
+  "workflow_run": "47068089372",
+  "result": "PASS",
+  "candidate_head": "bc7f0e679c676c23da45f7e144c55fa2cfb7c166",
+  "tested_pr_merge": "428f32203e3bfc2acc26e9550cf25350c7e67a17",
+  "tested_paths_equal_to_head": [
+    "internal/handler/model.go",
+    "internal/handler/model_update_test.go",
+    "internal/handler/model_secret_extra_test.go",
+    "internal/handler/dto/model.go",
+    "internal/application/service/model.go",
+    "internal/application/service/embedding_model_compatibility.go",
+    "internal/application/repository/model.go",
+    "internal/types/model.go",
+    ".github/workflows/model-defaults.yml"
+  ],
+  "baseline": {
+    "source": "e7f7933e9d8754675a1272fa054785a263b6bd43",
+    "result": "FAIL",
+    "actual_named_case_failures": [
+      "TestUpdateModelPreservesOmittedIdentity/SDK_request_omits_both_fields",
+      "TestUpdateModelPreservesOmittedIdentity/empty_fields_preserve_identity",
+      "TestUpdateModelPreservesOmittedIdentity/null_fields_preserve_identity",
+      "TestUpdateModelPreservesOmittedIdentity/source_update_preserves_type",
+      "TestUpdateModelPreservesOmittedIdentity/type_update_preserves_source"
+    ],
+    "explicit_update_positive_control": "PASS",
+    "initial_fixture_compile_failure_counted": false
+  },
+  "candidate": {
+    "result": "PASS",
+    "race": true,
+    "repetitions": 3,
+    "root_groups": 8,
+    "root_passes": 24,
+    "six_identity_cases": {
+      "SDK_request_omits_both_fields": 3,
+      "source_update_preserves_type": 3,
+      "type_update_preserves_source": 3,
+      "empty_fields_preserve_identity": 3,
+      "null_fields_preserve_identity": 3,
+      "explicit_updates_still_apply": 3
+    },
+    "existing_credential_redaction_preservation_roots": [
+      "TestUpdateModel_KeepsSecretExtraWhenRequestNamesNoProvider",
+      "TestUpdateModel_KeepsStoredSecretExtraWhenRequestOmitsIt",
+      "TestUpdateModel_KeepsStoredSecretExtraWhenRequestSendsBlank",
+      "TestUpdateModel_ProviderChangeDoesNotEchoOldSecretExtra",
+      "TestUpdateModel_ReplacesSecretExtraWhenRequestSendsNewValue",
+      "TestUpdateModel_ResponseDoesNotEchoSecretExtra",
+      "TestUpdateModel_ResponseRedactsSecretExtraOfAnotherVendor"
+    ]
+  },
+  "original_isolated_postgresql_model_policy_migration_workflow_step": "SUCCESS (per-test JSON not emitted by that existing step; no individual PASS counts inferred)",
+  "artifact": {
+    "id": 15700836766,
+    "name": "model-identity-evidence-428f32203e3bfc2acc26e9550cf25350c7e67a17",
+    "github_digest": "sha256:6eb9c61d8368ad49473224218522c4a0f5834710759e8092d89d07486b2d5e7f",
+    "downloaded_file_sha256": {
+      "baseline.jsonl": "38db4d193ce0faeb684622a12889dc387e29fc9e7bdfff8a4444739e413ddefa",
+      "baseline.stderr": "23826c441c3019ad305ce4ed1e5d208f7a8b70500fa652b1a53662b296ca8a19",
+      "candidate.jsonl": "b0facabf34a41c9ed53c221584c206b2521e75fbc4036c759245d2c770604c9a",
+      "candidate.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "source.txt": "28c32251ea33efd468d8754f4e8a0dedea6aad4927b29965bb248e5cd50e5b59"
+    }
+  },
+  "initial_compilation_failures": "RETAINED_SEPARATELY_IN_model-partial-identity-local.json",
+  "live_administrator_ui": "NOT_RUN",
+  "business_model_cost_effect": "NOT_RUN",
+  "test_deployment": "NOT_RUN",
+  "production": "NOT_RUN",
+  "paid_business_model_calls": "NONE_CONTROLLED_HANDLER_FIXTURES"
+}

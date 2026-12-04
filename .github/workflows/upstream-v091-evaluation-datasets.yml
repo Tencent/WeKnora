@@ -1,0 +1,61 @@
+name: Upstream v091 evaluation datasets
+on:
+  workflow_dispatch:
+  push:
+    branches: ['feat/upstream-v091-*']
+    paths:
+      - internal/evaluation/dataset/**
+      - internal/application/service/evaluation*.go
+      - internal/application/service/dataset.go
+      - internal/handler/evaluation*.go
+      - internal/types/evaluation_dataset.go
+      - internal/types/interfaces/evaluation_dataset.go
+      - migrations/**/003056_evaluation_dataset_versions.*.sql
+      - .github/workflows/upstream-v091-evaluation-datasets.yml
+  pull_request:
+    paths:
+      - internal/evaluation/dataset/**
+      - internal/application/service/evaluation*.go
+      - internal/application/service/dataset.go
+      - internal/handler/evaluation*.go
+      - internal/types/evaluation_dataset.go
+      - internal/types/interfaces/evaluation_dataset.go
+      - migrations/**/003056_evaluation_dataset_versions.*.sql
+      - .github/workflows/upstream-v091-evaluation-datasets.yml
+permissions:
+  contents: read
+concurrency:
+  group: evaluation-datasets-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  evaluation-datasets-postgres-and-race:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: paradedb/paradedb:v0.22.2-pg17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: synthetic-evaluation-only
+          POSTGRES_DB: weknora_evaluation_dataset_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d weknora_evaluation_dataset_test"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Strict JSONL, immutable versions, corpus evidence and original 300-question draft
+        run: go test -race -count=1 ./internal/evaluation/dataset
+      - name: Actual migrations, tenant isolation, concurrent import, admission and existing engine contracts
+        env:
+          GOMAXPROCS: '4'
+          SYNC_EXECUTION_POSTGRES_DSN: postgres://postgres:synthetic-evaluation-only@127.0.0.1:5432/weknora_evaluation_dataset_test?sslmode=disable
+          REQUIRE_SYNC_EXECUTION_POSTGRES: '1'
+        run: >-
+          go test -race -p 2 -count=3 -timeout=8m
+          ./internal/application/service ./internal/handler ./internal/router
+          -run '^(TestEvaluationDataset|TestEvaluationCorpus|TestEvaluationCleansUp|TestEvaluationStartup|TestTenantInfrastructureRoutesDeclareSpecificCapabilities)'

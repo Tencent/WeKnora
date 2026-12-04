@@ -1,0 +1,79 @@
+name: Upstream v091 Responses completion integrity
+on:
+  pull_request:
+    paths:
+      - internal/models/api/openairesponses/**
+      - .github/workflows/upstream-v091-responses-integrity.yml
+  push:
+    branches: ['fix/upstream-v091-responses-integrity']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: responses-integrity-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  responses-completion-before-after:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GOMAXPROCS: '4'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Native test prerequisites
+        run: sudo apt-get update && sudo apt-get install -y build-essential libsqlite3-dev
+      - name: Identical six public transport regressions fail on baseline
+        run: |
+          set -euo pipefail
+          baseline="$RUNNER_TEMP/responses-integrity-baseline"
+          git worktree add --detach "$baseline" d26a52a2d89a17259e2ada25c5cacf8bcaf71f67
+          for file in refusal_test.go terminal_tool_calls_test.go incomplete_tool_calls_test.go; do
+            cp "internal/models/api/openairesponses/$file" "$baseline/internal/models/api/openairesponses/$file"
+          done
+          mkdir responses-integrity-evidence
+          set +e
+          (cd "$baseline" && go test -json -count=1 ./internal/models/api/openairesponses \
+            -run '^(TestChatPreservesRefusal|TestChatStreamPreservesRefusal|TestChatIncompleteWithToolCallIsLength|TestChatStreamIncompleteWithToolCallIsLength|TestChatStreamTerminalToolCalls|TestChatStreamRejectsMalformedTerminalToolCall)$') \
+            > responses-integrity-evidence/baseline.jsonl 2> responses-integrity-evidence/baseline.stderr
+          result=$?
+          set -e
+          test "$result" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(l) for l in Path('responses-integrity-evidence/baseline.jsonl').read_text().splitlines()]
+          failed={e.get('Test') for e in events if e.get('Action')=='fail'}
+          names=['TestChatPreservesRefusal','TestChatStreamPreservesRefusal',
+                 'TestChatIncompleteWithToolCallIsLength','TestChatStreamIncompleteWithToolCallIsLength',
+                 'TestChatStreamTerminalToolCalls','TestChatStreamRejectsMalformedTerminalToolCall']
+          assert set(names)<=failed, 'require all six actual behavioral failures, not a build failure'
+          PY
+      - name: Complete candidate Responses race regression
+        run: |
+          go test -json -race -count=3 ./internal/models/api/openairesponses \
+            > responses-integrity-evidence/candidate.jsonl 2> responses-integrity-evidence/candidate.stderr
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(l) for l in Path('responses-integrity-evidence/candidate.jsonl').read_text().splitlines()]
+          for name in ['TestChatPreservesRefusal','TestChatStreamPreservesRefusal',
+                       'TestChatIncompleteWithToolCallIsLength','TestChatStreamIncompleteWithToolCallIsLength',
+                       'TestChatStreamTerminalToolCalls','TestChatStreamRejectsMalformedTerminalToolCall']:
+              assert sum(e.get('Action')=='pass' and e.get('Test')==name for e in events)==3, name
+          PY
+          git rev-parse HEAD > responses-integrity-evidence/source.txt
+      - name: Preserve shared SSE assembly and other provider protocols
+        run: go test -race -p 2 -count=1 ./internal/models/api ./internal/models/api/openaicompletions ./internal/models/api/anthropicmessages ./internal/models/api/googlegenai
+      - name: Agent must still refuse truncated tool execution
+        run: go test -race -p 2 -count=1 -timeout=5m ./internal/agent -run '^(Test.*Length|Test.*Truncated|Test.*Incomplete)'
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: responses-integrity-evidence-${{ github.sha }}
+          path: responses-integrity-evidence/

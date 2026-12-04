@@ -532,7 +532,7 @@ func testWikiFeishuIndependentRegeneration(t *testing.T, f *fixture.Fixture) {
 	require.NoError(t, err)
 	_, err = repository.PrepareWikiRegeneration(ctx, db, 1, "public-two", plan.Snapshot, true)
 	require.NoError(t, err)
-	count, promoted, err := repository.NewKnowledgeRepository(db).FinalizeSubtask(ctx, "public-two-doc")
+	count, promoted, err := repository.NewKnowledgeRepository(db).FinalizeSubtask(ctx, "public-two-doc", 0)
 	require.NoError(t, err)
 	require.Zero(t, count)
 	require.False(t, promoted)

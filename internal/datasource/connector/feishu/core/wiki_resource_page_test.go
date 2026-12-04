@@ -48,7 +48,7 @@ func TestWikiResourcePageShortcutIsExplicitBoundedAndIdentityBound(t *testing.T)
       "node_token": "alias",
       "space_id": "100",
       "node_type": "shortcut",
-      "origin_node_id": "origin",
+      "origin_node_token": "origin",
       "origin_space_id": "200"
     }
   }
@@ -63,7 +63,7 @@ func TestWikiResourcePageShortcutIsExplicitBoundedAndIdentityBound(t *testing.T)
       "node_token": "origin",
       "space_id": "200",
       "node_type": "shortcut",
-      "origin_node_id": "alias",
+      "origin_node_token": "alias",
       "origin_space_id": "100"
     }
   }

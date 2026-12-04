@@ -1,0 +1,26 @@
+{
+  "status": "OFFLINE_SOURCE_EVIDENCE_AUDIT",
+  "dataset_sha256": "d3e73a0993337f99362e762275f5de0ee3df5dbd7ff3794ad5a7e3df63708726",
+  "manifest_hash_matches": true,
+  "case_count": 13,
+  "source_windows": 18,
+  "answerable": 12,
+  "explicit_unknown": 1,
+  "permission_expectations": {
+    "authorized": 13
+  },
+  "cases_with_evidence_errors": 0,
+  "cases_with_quotes_across_chunks": 0,
+  "cases_missing_explicit_chunk_ids": 1,
+  "cases_missing_window_hash": 1,
+  "source_windows_truncated": 8,
+  "full_300_business_evaluation_complete": false,
+  "business_question_logs_used": false,
+  "business_owner_review": "NOT_RUN",
+  "current_authorization_revalidation": "NOT_RUN",
+  "business_AB": "NOT_RUN",
+  "model_calls": 0,
+  "remote_calls": 0,
+  "table_field_semantics": "NOT_RUN: exact quotes do not prove row and field correspondence",
+  "complete_original_corpus": false
+}

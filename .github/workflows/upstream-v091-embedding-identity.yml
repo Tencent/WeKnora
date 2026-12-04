@@ -1,0 +1,78 @@
+name: Upstream v091 embedding routing identity
+on:
+  pull_request:
+    paths:
+      - internal/application/service/knowledgebase*.go
+      - internal/models/embedding/**
+      - .github/workflows/upstream-v091-embedding-identity.yml
+  push:
+    branches: ['fix/upstream-v091-embedding-routing-identity']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: embedding-identity-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  embedding-identity-before-after:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      GOMAXPROCS: '4'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Native test prerequisites
+        run: sudo apt-get update && sudo apt-get install -y build-essential libsqlite3-dev
+      - name: Baseline must fail actual routing and tenant isolation assertions
+        run: |
+          set -euo pipefail
+          baseline="$RUNNER_TEMP/embedding-identity-baseline"
+          git worktree add --detach "$baseline" b6c7c82c55d795247141bcadb93fd1ff5429477d
+          cp internal/application/service/knowledgebase_embedding_identity_test.go "$baseline/internal/application/service/"
+          mkdir embedding-identity-evidence
+          set +e
+          (cd "$baseline" && go test -json -p 2 -count=1 -timeout=5m ./internal/application/service \
+            -run '^TestResolveEmbeddingModelKeys_') \
+            > embedding-identity-evidence/baseline.jsonl 2> embedding-identity-evidence/baseline.stderr
+          result=$?
+          set -e
+          test "$result" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(l) for l in Path('embedding-identity-evidence/baseline.jsonl').read_text().splitlines()]
+          failed={e.get('Test') for e in events if e.get('Action')=='fail'}
+          for suffix in ['RoutingIsolation', 'UnresolvedTenantIsolation',
+                         'CloudCredentialTenantIsolation', 'UnencodableConfigurationIsolates']:
+              assert 'TestResolveEmbeddingModelKeys_'+suffix in failed, suffix+' did not fail a real assertion'
+          assert any(e.get('Action')=='pass' and e.get('Test')==
+                     'TestResolveEmbeddingModelKeys_CompatibleConfigurationReuse' for e in events)
+          PY
+      - name: Candidate routing, dimensions, cross-tenant ownership, fanout and compatibility
+        run: |
+          go test -json -race -p 2 -count=3 -timeout=8m ./internal/application/service \
+            -run '^(TestEmbeddingIdentityKey_|TestResolveEmbeddingModelKeys_|TestValidateSameEmbeddingModel_|TestHybridSearch_|TestBuildRetrievalParams)' \
+            > embedding-identity-evidence/candidate.jsonl 2> embedding-identity-evidence/candidate.stderr
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(l) for l in Path('embedding-identity-evidence/candidate.jsonl').read_text().splitlines()]
+          for suffix in ['RoutingIsolation', 'UnresolvedTenantIsolation', 'CloudCredentialTenantIsolation',
+                         'CompatibleConfigurationReuse', 'UnencodableConfigurationIsolates']:
+              name='TestResolveEmbeddingModelKeys_'+suffix
+              assert sum(e.get('Action')=='pass' and e.get('Test')==name for e in events)==3, name
+          PY
+          git rev-parse HEAD > embedding-identity-evidence/source.txt
+      - name: Preserve chat search fanout and physical embedding admission
+        run: go test -race -p 2 -count=1 -timeout=6m ./internal/application/service/chat_pipeline ./internal/models/embedding
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: embedding-identity-evidence-${{ github.sha }}
+          path: embedding-identity-evidence/

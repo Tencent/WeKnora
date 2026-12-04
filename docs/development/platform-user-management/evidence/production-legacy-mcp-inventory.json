@@ -1,0 +1,25 @@
+{
+  "observed_utc": "2026-12-04T02:31:23.879819+00:00",
+  "read_only": true,
+  "mcp_containers": [
+    {
+      "name": "WeKnora-mcp",
+      "image_id": "sha256:14de96093a80c84863f73cb273a7982cc99a40989560f7d8432450a831a338b9",
+      "running": true,
+      "ports": {
+        "8000/tcp": [
+          {
+            "HostIp": "0.0.0.0",
+            "HostPort": "8082"
+          },
+          {
+            "HostIp": "::",
+            "HostPort": "8082"
+          }
+        ]
+      },
+      "auth_mode": "weknora_api_key",
+      "scope": "docker MCP-named/image container inventory only"
+    }
+  ]
+}

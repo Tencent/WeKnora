@@ -333,10 +333,7 @@ func TestMVPWikiFirstAddFreshRegenerationAndIdempotentContributionPostgres(t *te
 		require.NoError(t, e)
 	}
 	_, _, _, err = s.reduceSlugUpdates(ctx, model, "kb", p.Slug, updates, 1, batch, nil)
-	require.ErrorIs(t, err, repository.ErrWikiPageConflict)
-	// The same durable operation is retried, but reducer reads fresh dependencies.
-	_, _, _, err = s.reduceSlugUpdates(ctx, model, "kb", p.Slug, updates, 1, batch, nil)
-	require.NoError(t, err)
+	require.NoError(t, err, "the current batch must retry with the fresh human edit")
 	actual, err := repo.GetBySlug(ctx, "kb", p.Slug)
 	require.NoError(t, err)
 	for _, text := range []string{"OLD SOURCE MUST SURVIVE", "HUMAN EDIT", "NEW CONTRIBUTION"} {

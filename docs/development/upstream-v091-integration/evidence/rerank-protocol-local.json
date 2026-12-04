@@ -1,0 +1,28 @@
+{
+  "scope": "HTTP fixtures and actual model adapters; no live model calls or business A/B",
+  "logs": {
+    "rerank-protocol-validation-baseline.log": {
+      "sha256": "a70c4bc4e938583854f4bfbda1b7906d8bbca22173384783c122864e840febd0",
+      "encoding": "utf-16",
+      "status": "FAIL_EXPECTED_BASELINE"
+    },
+    "cohere-row-validation-baseline.log": {
+      "sha256": "95e707c89b047b39bb7f63a8d691fdc904c3e89d24a825fd35960817d1ae4d48",
+      "encoding": "utf-16",
+      "status": "FAIL_EXPECTED_BASELINE"
+    },
+    "rerank-protocol-final.log": {
+      "sha256": "1c18706ec1a18289d9257d6e15a372c6fa9cb5eaa340afddb1d45a6804a3a0bc",
+      "encoding": "utf-16",
+      "status": "PASS"
+    }
+  },
+  "final_packages": {
+    "cohererank": "PASS 3.354s",
+    "nimrerank": "PASS 3.375s",
+    "dashscoperank": "PASS 3.313s",
+    "models/rerank": "PASS 3.290s",
+    "models/parity": "PASS 5.171s",
+    "reranking": "PASS 4.298s"
+  }
+}

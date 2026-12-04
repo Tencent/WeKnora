@@ -33,8 +33,9 @@ type sourceIDVerifiedEmailStore interface {
 	) error
 }
 
-// Called only after durable state/code, ID Token and UserInfo validation and
-// ordinary SSO admission. Binding + policy audit + Session commit atomically.
+// Called only after durable state/code, the selected provider's authenticated
+// identity/UserInfo contract and ordinary SSO admission. Binding, policy audit
+// and Session commit atomically; the OAuth2 mode does not use an ID Token.
 func (s *userService) loginSourceIDVerifiedEmail(
 	ctx context.Context,
 	cfg *config.OIDCAuthConfig,

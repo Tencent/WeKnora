@@ -1,0 +1,7 @@
+/host-*.json
+/test-host-inventory.json
+/deployment-source-summary.json
+/*.log
+/private/
+/delivery.json
+/live-*.json

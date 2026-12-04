@@ -27,7 +27,7 @@ const (
 	// One bounded full retry for dense background extraction; partial text is
 	// discarded. Ordinary interactive VLM requests keep their existing budget.
 	extractionMaxToks = 20000
-	defaultTemp       = float32(0.1)
+	defaultTemp       = 0.1
 )
 
 // vlmHTTPTimeout returns the HTTP client timeout for VLM requests, read from
@@ -167,14 +167,16 @@ func (v *RemoteAPIVLM) Predict(ctx context.Context, imgBytesList [][]byte, promp
 		opts = &retry
 	}
 	content := resp.Content
-	if resp.FinishReason == "length" && (extraction || strings.TrimSpace(content) == "") {
+	if resp.FinishReason == "length" && (extraction || isOCRExtraction(ctx) || strings.TrimSpace(content) == "") {
 		// Reasoning may exhaust the budget before visible output. Partial OCR
 		// must also fail scoped extraction instead of becoming a published
-		// image child. Keep the historical non-Feishu behavior otherwise.
+		// image child. Explicit OCR outside Feishu also rejects incomplete text,
+		// without entering the scoped retry above. Other caption behavior stays.
 		return "", fmt.Errorf(
-			"VLM completion truncated at %d tokens "+
+			"%w at %d tokens "+
 				"(finish_reason=length, visible_bytes=%d, reasoning_bytes=%d, completion_tokens=%d)",
-			opts.MaxTokens, len(content), len(resp.ReasoningContent), resp.Usage.CompletionTokens,
+			ErrTruncatedCompletion, opts.MaxTokens, len(content),
+			len(resp.ReasoningContent), resp.Usage.CompletionTokens,
 		)
 	}
 	logger.Infof(ctx, "[VLM] response received, len=%d", len(content))

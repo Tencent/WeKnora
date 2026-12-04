@@ -1,0 +1,64 @@
+name: Upstream v091 Markdown fence fidelity
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - internal/infrastructure/chunker/**
+      - .github/workflows/upstream-v091-markdown-fences.yml
+  push:
+    branches: ['fix/upstream-v091-markdown-fences']
+    paths:
+      - internal/infrastructure/chunker/**
+      - .github/workflows/upstream-v091-markdown-fences.yml
+permissions:
+  contents: read
+concurrency:
+  group: markdown-fence-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  markdown-fences-before-after-and-race:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Reproduce original heading and source context defects
+        env:
+          BASELINE_SHA: ae7e81a67cab579b319d2c6e983e14d2d0defcf1
+          GOMAXPROCS: '4'
+        run: |
+          set -euo pipefail
+          baseline="$RUNNER_TEMP/markdown-fence-baseline"
+          git worktree add --detach "$baseline" "$BASELINE_SHA"
+          cp internal/infrastructure/chunker/fenced_code_test.go "$baseline/internal/infrastructure/chunker/"
+          mkdir -p markdown-fence-evidence
+          set +e
+          (cd "$baseline" && go test -json -p 2 -count=1 -timeout=3m ./internal/infrastructure/chunker \
+            -run '^(TestHeadingScans|TestSplitByHeadings_FencedSubHeadingContext)') \
+            > markdown-fence-evidence/baseline.jsonl 2> markdown-fence-evidence/baseline.stderr
+          result=$?
+          set -e
+          test "$result" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(l) for l in Path('markdown-fence-evidence/baseline.jsonl').read_text().splitlines()]
+          failed={e.get('Test') for e in events if e.get('Action')=='fail'}
+          required={'TestHeadingScansRespectFences','TestHeadingScansRejectInvalidFenceOpeners',
+                    'TestSplitByHeadings_FencedSubHeadingContext'}
+          assert required <= failed, 'require actual behavioral failures, not build or setup errors'
+          PY
+      - name: Complete chunking and source locator regression under race detector
+        env:
+          GOMAXPROCS: '4'
+        run: go test -race -p 2 -count=3 -timeout=5m ./internal/infrastructure/chunker ./internal/sourceloc
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: markdown-fence-evidence-${{ github.sha }}
+          path: markdown-fence-evidence/

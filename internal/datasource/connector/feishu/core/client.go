@@ -258,8 +258,19 @@ func (c *Client) doRequestBytesWithOptions(
 	defer cancel()
 	data, err := c.doRequestBytesLoop(bounded, operation, method, path, bodyBytes,
 		authenticated, binary, maxBytes, options)
-	if ctx.Err() == nil && bounded.Err() != nil {
-		return nil, &APIError{Category: ErrorCategoryTransient, Operation: operation, Cause: bounded.Err()}
+	if ctx.Err() == nil {
+		cause := bounded.Err()
+		callerDeadline, callerBounded := ctx.Deadline()
+		localDeadline, _ := bounded.Deadline()
+		if cause == nil && errors.Is(err, errRateWaitBudget) &&
+			(!callerBounded || localDeadline.Before(callerDeadline)) {
+			// The limiter can reject a future slot immediately. Normalize only
+			// that local budget, never arbitrary deadline-wrapped safety errors.
+			cause = err
+		}
+		if cause != nil {
+			return nil, &APIError{Category: ErrorCategoryTransient, Operation: operation, Cause: cause}
+		}
 	}
 	return data, err
 }
@@ -787,6 +798,30 @@ func (c *Client) ListWikiNodes(
 
 // GetWikiNode returns metadata for a single wiki node.
 func (c *Client) GetWikiNode(ctx context.Context, spaceID string, nodeToken string) (WikiNode, error) {
+	node, err := c.getWikiNode(ctx, nodeToken)
+	if err != nil {
+		return WikiNode{}, err
+	}
+	if node.SpaceID == "" {
+		node.SpaceID = spaceID
+	}
+	return node, nil
+}
+
+// GetWikiNodeInSpace requires the provider's actual space and node identity.
+// Unlike picker compatibility reads, it never infers a missing space ID.
+func (c *Client) GetWikiNodeInSpace(ctx context.Context, spaceID, nodeToken string) (WikiNode, error) {
+	node, err := c.getWikiNode(ctx, nodeToken)
+	if err != nil {
+		return WikiNode{}, err
+	}
+	if spaceID == "" || nodeToken == "" || node.SpaceID != spaceID || node.NodeToken != nodeToken {
+		return WikiNode{}, errors.New("current wiki source binding identity unconfirmed")
+	}
+	return node, nil
+}
+
+func (c *Client) getWikiNode(ctx context.Context, nodeToken string) (WikiNode, error) {
 	path := fmt.Sprintf("/open-apis/wiki/v2/spaces/get_node?token=%s", url.QueryEscape(nodeToken))
 
 	var resp WikiNodeInfoResponse
@@ -794,11 +829,7 @@ func (c *Client) GetWikiNode(ctx context.Context, spaceID string, nodeToken stri
 		return WikiNode{}, fmt.Errorf("get wiki node: %w", err)
 	}
 
-	node := resp.Data.Node
-	if node.SpaceID == "" {
-		node.SpaceID = spaceID
-	}
-	return node, nil
+	return resp.Data.Node, nil
 }
 
 // listAllWikiNodesRecursive recursively lists all nodes under a wiki space.

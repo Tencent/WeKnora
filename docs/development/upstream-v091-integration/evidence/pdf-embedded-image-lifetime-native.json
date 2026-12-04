@@ -1,0 +1,129 @@
+{
+  "pull_request": 441,
+  "tested_head": "59271f2c6a8102899f09588cacc467d707910de3",
+  "tested_source": "38a5349dc0718fb5f4a5349b8b2e5d08b1334cfd",
+  "native_workflow_run": 47200861926,
+  "full_docreader_workflow_run": 47200861831,
+  "all_changed_file_blobs_match_tested_head": 4,
+  "baseline": {
+    "source": "1c478caee431b34319bba7444718a045dc8eda4d",
+    "mode": "baseline",
+    "results": [
+      {
+        "tests": 6,
+        "failed_assertions": [
+          "docreader.tests.test_pdf_embedded_images.ExtractEmbeddedImagesTest.test_candidates_release_pixels_before_decoding_the_next_figure",
+          "docreader.tests.test_pdf_embedded_images.ExtractEmbeddedImagesTest.test_filtered_candidates_release_pixels",
+          "docreader.tests.test_pdf_embedded_images.ExtractEmbeddedImagesTest.test_hash_failure_releases_pixels_and_page",
+          "docreader.tests.test_pdf_embedded_images.ExtractEmbeddedImagesTest.test_jpeg_failure_releases_selected_pixels_and_page"
+        ],
+        "errors": 0,
+        "skips": 0
+      }
+    ]
+  },
+  "candidate": {
+    "native_extraction_tests": 6,
+    "repetitions": 3,
+    "passes": 18,
+    "errors": 0,
+    "skips": 0
+  },
+  "related_native": {
+    "tests": 79,
+    "passes": 76,
+    "skipped_cases": [
+      {
+        "case": "docreader.tests.test_pdf_router.Gpt3PaperLayoutTest.test_gpt3_page0_title_and_authors",
+        "reason": "gpt3.pdf not in testdata"
+      },
+      {
+        "case": "docreader.tests.test_pdf_router.ResNetPaperFigureTest.test_resnet_figures_and_captions",
+        "reason": "resnet.pdf not available"
+      },
+      {
+        "case": "docreader.tests.test_pdf_router.ScanEnglishDictLayoutTest.test_scan_en_dict_page0_has_word_spaces",
+        "reason": "scan_en_dict.pdf not in testdata"
+      }
+    ]
+  },
+  "full_native_docreader": {
+    "tests": 489,
+    "passes": 476,
+    "skipped_cases": [
+      {
+        "case": "test_excel_parser.ExcelFormatDetectionTest.test_open_legacy_xls_bytes_with_xlsx_extension",
+        "reason": "LibreOffice not available"
+      },
+      {
+        "case": "test_excel_parser.ExcelParserTest.test_parse_en_calcchain_shared_strings_case",
+        "reason": "en_calcchain.xlsx fixture not available"
+      },
+      {
+        "case": "test_excel_parser.XlsxMergeFillTest.test_parse_en_mergecell_workbook",
+        "reason": "en_mergecell.xlsx fixture not available"
+      },
+      {
+        "case": "test_markdown_table_util.TestMarkdownTableUtil.test_normalize_markitdown_en_tables",
+        "reason": "en_tables.docx fixture not available"
+      },
+      {
+        "case": "test_pdf_router.Gpt3PaperLayoutTest.test_gpt3_page0_title_and_authors",
+        "reason": "gpt3.pdf not in testdata"
+      },
+      {
+        "case": "test_pdf_router.ResNetPaperFigureTest.test_resnet_figures_and_captions",
+        "reason": "resnet.pdf not available"
+      },
+      {
+        "case": "test_pdf_router.ScanEnglishDictLayoutTest.test_scan_en_dict_page0_has_word_spaces",
+        "reason": "scan_en_dict.pdf not in testdata"
+      },
+      {
+        "case": "test_ppt_convert.TestPptConvert.test_image_heavy_legacy_ppt_extracts_images",
+        "reason": "LibreOffice not available"
+      },
+      {
+        "case": "test_ppt_convert.TestPptConvert.test_legacy_ppt_magic",
+        "reason": "legacy PPT fixture not available"
+      },
+      {
+        "case": "test_ppt_convert.TestPptConvert.test_legacy_ppt_requires_soffice",
+        "reason": "legacy PPT fixture not available"
+      },
+      {
+        "case": "test_ppt_convert.TestPptConvert.test_normalize_pptx_passthrough",
+        "reason": "PPTX fixture not available"
+      },
+      {
+        "case": "test_ppt_convert.TestPptConvert.test_pptx_does_not_need_conversion",
+        "reason": "PPTX fixture not available"
+      },
+      {
+        "case": "test_ppt_convert.TestPptConvert.test_wmf_legacy_ppt_extracts_rasterized_image",
+        "reason": "LibreOffice not available"
+      }
+    ],
+    "go_client_job": "SUCCESS",
+    "log_sha256": "3229815f6ec268a8d17a96a7d1d830f58e2669b09ce5ee8142b2cad0043ae96b"
+  },
+  "artifact_sha256": {
+    "pdf-embedded-lifetime-evidence-38a5349dc0718fb5f4a5349b8b2e5d08b1334cfd\\baseline.json": "c6c4dcf87aa3e5274f4653ef1406d826b93e54209ef2e97a7e0447ced9defe0b",
+    "pdf-embedded-lifetime-evidence-38a5349dc0718fb5f4a5349b8b2e5d08b1334cfd\\baseline.log": "8e44313f3357025b582520b45a9ec9713a75d51c497e29b90f84e9f8cdd6cbe4",
+    "pdf-embedded-lifetime-evidence-38a5349dc0718fb5f4a5349b8b2e5d08b1334cfd\\candidate.json": "a9c9fe4d36d1bafb96372f6555175002f4c401604f23ea5a44a749a47072cdfc",
+    "pdf-embedded-lifetime-evidence-38a5349dc0718fb5f4a5349b8b2e5d08b1334cfd\\candidate.log": "00f4cf68779d27f1ffa6637f9d85615672d7ff495d481ae7b2b38fcf41bd9192",
+    "pdf-embedded-lifetime-evidence-38a5349dc0718fb5f4a5349b8b2e5d08b1334cfd\\related-native.log": "d83210c8b24446aff97fe4790899705dcd9cbc51561e869e128fdf1ae3368d4f",
+    "pdf-embedded-lifetime-evidence-38a5349dc0718fb5f4a5349b8b2e5d08b1334cfd\\source.txt": "495a6797c093d893f64794614a8ebd7d4e90107d026be50b419ad5cc5593e875"
+  },
+  "full_ci": "PASS",
+  "merged_main": "53b950ea5f0d48a58e925c65af04e115fb1a065f",
+  "test_deployment": "NOT_RUN",
+  "real_large_document_rss_and_latency": "NOT_RUN",
+  "real_business_acceptance": "NOT_RUN",
+  "production": "NOT_RUN",
+  "applicable_checks": {
+    "success": 10,
+    "skip": 3
+  },
+  "accepted_merge_verification": "Three unchanged file blobs and exact extractor function match. Full parser blob differs because accepted439 adds independent unary release; combined main native suite tracked separately."
+}

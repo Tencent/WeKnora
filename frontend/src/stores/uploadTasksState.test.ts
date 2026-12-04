@@ -25,7 +25,7 @@ const item = (patch: Partial<UploadItem> = {}): UploadItem => ({
 })
 
 test('itemPhase folds transfer and parse state into one row status', () => {
-  assert.equal(itemPhase(item()), 'waiting')
+  assert.equal(itemPhase(item()), 'queued')
   assert.equal(itemPhase(item({ transfer: 'uploading', loaded: 40 })), 'uploading')
   assert.equal(itemPhase(item({ transfer: 'uploading', loaded: 100 })), 'saving')
   assert.equal(itemPhase(item({ transfer: 'uploaded', parseStatus: 'pending' })), 'parsing')
@@ -33,9 +33,9 @@ test('itemPhase folds transfer and parse state into one row status', () => {
   // finalizing is already searchable, so it counts as ready.
   assert.equal(itemPhase(item({ transfer: 'uploaded', parseStatus: 'finalizing' })), 'ready')
   assert.equal(itemPhase(item({ transfer: 'uploaded', parseStatus: 'completed' })), 'ready')
-  assert.equal(itemPhase(item({ transfer: 'uploaded', parseStatus: 'failed' })), 'failed')
+  assert.equal(itemPhase(item({ transfer: 'uploaded', parseStatus: 'failed' })), 'parse_failed')
   assert.equal(itemPhase(item({ transfer: 'uploaded', parseStatus: 'deleted' })), 'cancelled')
-  assert.equal(itemPhase(item({ transfer: 'failed' })), 'failed')
+  assert.equal(itemPhase(item({ transfer: 'failed' })), 'upload_failed')
   assert.equal(itemPhase(item({ transfer: 'duplicate' })), 'duplicate')
   assert.equal(itemPhase(item({ transfer: 'cancelled' })), 'cancelled')
 })
@@ -58,7 +58,7 @@ test('summarizeItems reports the uploading stage while anything is queued or in 
   assert.equal(summary.stage, 'uploading')
   assert.equal(summary.transferSettled, 2)
   assert.equal(summary.transferTotal, 4)
-  assert.equal(summary.loadedBytes, 250)
+  assert.equal(summary.loadedBytes, 150)
   // The failed file is settled for the remaining-bytes estimate but never counts as sent.
   assert.equal(summary.sentBytes, 150)
   assert.equal(summary.totalBytes, 400)
@@ -134,7 +134,7 @@ test('classifyUploadResult reads success, duplicate rejections and failures', ()
   )
   assert.deepEqual(
     classifyUploadResult({ status: 400, success: false, error: { code: 'bad', message: 'too large' } }),
-    { kind: 'failed', message: 'too large' },
+    { kind: 'failed', message: 'too large', httpStatus: 400, businessCode: 'bad' },
   )
   assert.deepEqual(classifyUploadResult({ message: 'Network error' }), { kind: 'failed', message: 'Network error' })
   assert.deepEqual(classifyUploadResult(undefined), { kind: 'failed', message: undefined })

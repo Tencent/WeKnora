@@ -2,6 +2,73 @@ import { notificationsEn } from '../notificationMessages'
 import { branding } from '../../config/branding'
 
 export default {
+  documentProgress: {
+    kbDescription: 'View document and Wiki progress in this knowledge base and start existing pending work. Failure history and generated content are retained.',
+    queueView: 'Queue tasks',
+    title: 'Document and Wiki progress',
+    description: 'Inspect current ingestion and Wiki work separately. Failure history remains available after recovery.',
+    refresh: 'Refresh',
+    search: 'Search document or knowledge base',
+    searchButton: 'Search',
+    filter: 'Progress filter',
+    count: 'Number of documents (1–100)',
+    batchLimit: 'Batch limit',
+    totalCount: '{count} documents',
+    batchStart: 'Start Wiki batch',
+    confirmBatchScoped: 'Schedule up to {count} eligible waiting documents matching “{search}”, oldest first?',
+    confirmBatchAll: 'Schedule up to {count} eligible waiting documents across all workspaces, oldest first?',
+    batchDisabledStatus: 'Switch to Unfinished or All documents to start a Wiki batch',
+    batchDisabledEmpty: 'No documents match the current filter',
+    confirmOne: 'Schedule Wiki work for “{title}” using its existing progress?',
+    attempt: 'Attempt {value}',
+    pendingOps: '{count} pending operations · retry count {retries}',
+    historyCount: '{count} records',
+    details: 'Details',
+    startNow: 'Start Wiki now',
+    currentStatus: 'Current status',
+    stagesTitle: 'Processing stages',
+    noStages: 'No stage records yet.',
+    emptyTitle: 'No matching documents',
+    emptyUnfinished: 'There are no unfinished documents or pending Wiki tasks right now.',
+    viewAll: 'View all documents',
+    clearSearch: 'Clear search',
+    history: 'Failure history',
+    historyDescription: 'These are original failure records, including failures followed by later recovery. They do not mean the document is still failing.',
+    noHistory: 'No archived failures for this document.',
+    failureAttempts: '{count} failed attempts',
+    historyLimit: 'Showing the latest 50 records; original history is retained.',
+    unfinished: 'Unfinished',
+    all: 'All documents',
+    document: 'Document',
+    ingestion: 'Ingestion',
+    wiki: 'Wiki',
+    actions: 'Actions',
+    loadError: 'Unable to load document progress. Refresh to try again.',
+    started: '{count} documents scheduled; {queued} already queued. Existing progress is retained.',
+    startError: '{count} documents accepted before the queue handoff stopped. Refresh before scheduling the remaining documents.',
+    states: {
+      ready: 'Ingested',
+      pending: 'Pending',
+      processing: 'Processing',
+      finalizing: 'Finalizing',
+      completed: 'Completed',
+      failed: 'Failed',
+      skipped: 'Skipped',
+      cancelled: 'Cancelled',
+      deleting: 'Deleting',
+      queued: 'Queued',
+      retrying: 'Retrying',
+      disabled: 'Disabled',
+      notStarted: 'Not started'
+    },
+    stages: {
+      docreader: 'Document parsing',
+      chunking: 'Chunking',
+      embedding: 'Indexing',
+      multimodal: 'Image processing',
+      postprocess: 'Post-processing'
+    }
+  },
   notifications: notificationsEn,
   workspaceDefaults: {"title":"Workspace default models","description":"Unset slots inherit enterprise defaults. Explicit choices on existing knowledge bases and agents are preserved.","inherit":"Inherit enterprise default","loadFailed":"Loading failed. Retry before editing."},
 
@@ -170,7 +237,7 @@ export default {
       loadFailed: 'Failed to load Portal settings', saveSuccess: 'Portal settings saved', saveFailed: 'Failed to save settings', statusSuccess: 'Publication status updated', statusFailed: 'Failed to update status'
     }
   },
-  navigation: { main: 'Main navigation', openMenu: 'Open navigation', portalHome: 'Home', newChat: 'New chat', recentChats: 'Recent chats', recentAll: 'All', recentCollapse: 'Collapse', knowledgeBases: 'Space Knowledge Bases', agents: 'Agents', allAgents: 'All agents', mcpAccess: 'MCP Access', members: 'Space Members', userHelp: 'User guide', feedback: 'Feedback', managementCenter: 'Management Center', integrations: 'Integrations', workspaceSettings: 'Workspace Settings', usageAnalytics: 'Usage Analytics', modelsDefaults: 'Models & Defaults', runtime: 'Runtime', audit: 'Audit', systemSettings: 'System Settings', platformApiKeys: 'Platform API Keys', groups: { global: 'Global', workspace: 'Knowledge Space', management: 'Management', knowledge: 'Knowledge', ai: 'AI', system: 'System Administration' } },
+  navigation: { evaluationCenter: 'Evaluation Center', main: 'Main navigation', openMenu: 'Open navigation', portalHome: 'Home', newChat: 'New chat', recentChats: 'Recent chats', recentAll: 'All', recentCollapse: 'Collapse', knowledgeBases: 'Space Knowledge Bases', agents: 'Agents', allAgents: 'All agents', mcpAccess: 'MCP Access', members: 'Space Members', userHelp: 'User guide', feedback: 'Feedback', managementCenter: 'Management Center', integrations: 'Integrations', workspaceSettings: 'Workspace Settings', usageAnalytics: 'Usage Analytics', modelsDefaults: 'Models & Defaults', runtime: 'Runtime', audit: 'Audit', systemSettings: 'System Settings', platformApiKeys: 'Platform API Keys', groups: { global: 'Global', workspace: 'Knowledge Space', management: 'Management', knowledge: 'Knowledge', ai: 'AI', system: 'System Administration' } },
   spaceSwitcher: { currentSpace: 'Current space', search: 'Search spaces', current: 'Current space', unknown: 'Unknown space' },
   portalCard: { ask: 'Q&A', search: 'Knowledge search', responsible: 'Responsible: {name}', unconfigured: 'Not configured', noSpaceDescription: 'No space description' },
   portalExperience: { eyebrow: 'CSBU R&D Knowledge Base', heroTitle: 'CSBU full-process R&D knowledge support platform', heroDescription: 'Connect market insight, R&D, and lifecycle management so knowledge can be captured, connected, searched, questioned, and reused.', scaleLabel: 'Currently visible R&D knowledge assets', scaleTooltip: 'Counts knowledge spaces and assets published to the CSBU Knowledge Portal. Access to specific content is controlled by space permissions.', spaces: 'Knowledge spaces', knowledgeBases: 'Knowledge bases', files: 'documents', searchPlaceholder: 'Search knowledge and documents, or enter an R&D question', currentScope: 'Current space: {space}', noActiveScope: 'Select a knowledge space first', quickActionsLabel: 'Quick actions', selectSpaceFirst: 'Select a knowledge space before using this action.', quickActions: { search: 'Search knowledge', browse: 'Browse knowledge', agent: 'Agent', tools: 'AI tool access' } },
@@ -2495,6 +2562,15 @@ export default {
     }
   },
   retrievalSettings: {
+    recallTab: 'Recall',
+    rerankTab: 'Reranking',
+    rrfTitle: 'Result fusion (RRF)',
+    rrfKLabel: 'RRF smoothing constant (K)',
+    rrfKDescription: 'Larger values reduce the advantage of top-ranked results. Default: 60; 0 uses the default.',
+    rrfVectorWeightLabel: 'RRF vector weight',
+    rrfVectorWeightDescription: 'Controls the contribution of vector search to merged results. Default: 0.7; 0 uses the default. Weights do not need to sum to 1.',
+    rrfKeywordWeightLabel: 'RRF keyword weight',
+    rrfKeywordWeightDescription: 'Controls the contribution of keyword search to merged results. Default: 0.3; 0 uses the default. Weights do not need to sum to 1.',
     title: 'Search Settings',
     description: 'Configure global retrieval parameters for knowledge search and message search',
     embeddingTopKLabel: 'Vector Search Top K',
@@ -3340,6 +3416,10 @@ export default {
       synthesisModelPlaceholder: 'Select the LLM model for Wiki generation',
       synthesisModelTip: 'Falls back to the summary model if not set',
       extractionGranularityLabel: 'Extraction Granularity',
+      tableProtectionLabel: 'Wiki table protection',
+      tableProtectionLegacy: 'Row identity (legacy)',
+      tableProtectionStrict: 'Strict cells and references',
+      tableProtectionTip: 'Strict mode preserves every existing cell value, row occurrence, heading and reference target. Conflicting generated content is retained for review; broad rewrite or shrink permissions do not bypass this policy.',
       contentInstructionsLabel: 'Wiki Content Instructions',
       contentInstructionsTip: 'Control emphasis and tone for summaries, pages, and the index. Citation, merge, and factuality rules remain system-owned. Reprocess existing content to apply changes.',
       contentInstructionsPlaceholder: 'For example: use a legal-review tone and emphasize owners, timelines, and risks…',
@@ -3601,6 +3681,10 @@ export default {
       backToOverview: 'Back to overview',
       sourceVerificationStatus: 'Waiting for source access verification; {count} tasks retained',
       blockedStatus: 'Wiki processing blocked; {count} tasks retained. Contact an administrator.',
+	  strictTableReview: 'Generated content changed protected table facts. Existing pages and generated results are retained for review.',
+	  strictTableResume: 'Resume after review',
+	  strictTableConfiguration: 'Strict table processing requires physical-call auditing and retained page recovery. Ask an administrator to enable the existing recovery settings.',
+	  strictTableResumeFailed: 'Unable to resume table review; refresh the status and try again.',
 	  skippedStatus: '{count} documents skipped; other documents continue processing',
 	  skipReasons: { document_disabled: 'Document disabled', document_not_parsed: 'Parsing incomplete', personal_publication_pending: 'Personal import awaiting verification', source_verification_required: 'Source access or current content awaiting verification' },
       generatingStatus: 'Generating Wiki; {count} tasks remaining',
@@ -3841,6 +3925,11 @@ export default {
       debug: {
         toggle: 'Preview chunking',
         toggleHint: 'Run the chunker against sample text without re-uploading',
+        documentTitle: 'Document title (included in input allowance)',
+        budgetBlocked: 'Required context or an indivisible value exceeds the allowance. Source retained; indexing is blocked. Increase the allowance or adjust the parser configuration.',
+        budgetApproximate: 'Character estimate only. The actual model tokenizer has not been verified.',
+        budgetDetails: 'Allowance: {allowance} characters; title overhead: {prefix}; estimate language: {language}; blocked chunks: {count}.',
+        fullInput: 'Full input: {count} characters',
         sampleLabel: 'Sample text',
         samplePlaceholder: 'Paste a Markdown / plain-text snippet to see how the current configuration would chunk it…',
         presetLabel: 'Load sample:',
@@ -3891,6 +3980,9 @@ export default {
       title: 'Advanced Settings',
       description: 'Configure question generation and other advanced features',
       questionGeneration: {
+        modelLabel: 'Question Generation Model',
+        modelDescription: 'Leave empty to use the knowledge-base summary model.',
+        modelPlaceholder: 'Select a question generation model',
         label: 'AI Question Generation',
         description: 'Generate related questions for each chunk using LLM during document parsing to improve retrieval recall. Enabling this will increase document parsing time.',
         countLabel: 'Question Count',
@@ -3915,6 +4007,10 @@ export default {
         modelLabel: 'Classification Model',
         modelDescription: 'Leave empty to reuse the knowledge-base summary model.',
         modelPlaceholder: 'Select a classification model',
+        minConfidenceLabel: 'Minimum confidence',
+        minConfidenceDescription: 'Accept scores at or above this value (0–1). Default: 0.75.',
+        requireConfidenceLabel: 'Require a reported confidence',
+        requireConfidenceDescription: 'Reject missing or invalid scores. When off, legacy replies without scores remain accepted.',
         maxTagsLabel: 'Maximum tags per document',
         maxTagsDescription: 'Automatically associate 1-10 existing tags per document.',
         skipIfTaggedLabel: 'Skip documents that already have tags',
@@ -4364,35 +4460,26 @@ export default {
       },
       sections: {
         access: {
-          tab: 'Accounts & access {count}',
-          title: 'Accounts & access',
-          description: 'Manage system administrators, public registration, and workspace-creation rules.'
+          title: 'Registration & access',
+          description: 'Manage registration, password requirements, and workspace-creation rules.'
         },
         tenant: {
-          tab: 'Workspace defaults {count}',
           title: 'Workspace defaults',
           description: 'Set initial quotas and compatibility behavior for new workspaces without rewriting existing workspaces.'
         },
         runtime: {
-          tab: 'Runtime & concurrency {count}',
           title: 'Runtime & concurrency',
           description: 'Configure concurrency capacity for background worker pools and model services.',
           restartHint: 'Worker settings require restart'
         },
         security: {
-          tab: 'Network security {count}',
           title: 'Network security',
           description: 'Manage the SSRF allowlist and whether the Docker sandbox is allowed (a local docker.sock is equivalent to root on the host).'
         },
         other: {
-          tab: 'Other {count}',
           title: 'Other settings',
           description: 'Settings in this deployment that are not part of a standard product group.'
         }
-      },
-      runtimeTable: {
-        setting: 'Setting and purpose',
-        value: 'Current value'
       },
       runtime: {
         title: 'Task Queue Runtime',
@@ -4714,34 +4801,46 @@ export default {
         success: 'Reset to default',
         failed: 'Reset failed'
       },
-      admins: {
-        label: 'System administrators',
-        description: 'Users with platform-level privileges. Type an email and press Enter to promote a user; click × on a tag to revoke. You (yourself) are an administrator and are not shown in the list — you cannot revoke your own access.',
-        placeholder: 'Type a user email and press Enter',
-        loadFailed: 'Failed to load system administrators',
-        saveSuccess: 'System administrators updated',
-        saveFailed: 'Failed to update system administrators',
-        confirm: {
-          promote: {
-            header: 'Promote to system administrator',
-            body: 'Promote {email} to system administrator? This user will gain platform-level privileges: access to every workspace, system settings, and the admin roster itself.',
-            confirmBtn: 'Promote'
-          },
-          revoke: {
-            header: 'Revoke system administrator',
-            body: 'Revoke system-administrator privileges from {email}? They will lose access to all system-level features.',
-            confirmBtn: 'Revoke'
-          }
-        }
+      userList: {
+ details: 'Account details',
+        title: 'Platform users',
+        rowLabel: 'User management',
+        rowDesc: 'View every registered user across workspaces, with pagination and username/email filtering.',
+        searchPlaceholder: 'Search all users by username, email or employee number',
+        refresh: 'Refresh',
+        active: 'Active',
+        inactive: 'Disabled',
+        colUsername: 'Username',
+        colStatus: 'Status',
+        colRole: 'Role',
+        colCreated: 'Created',
+        colAction: 'Actions',
+        prev: 'Previous',
+        next: 'Next',
+        pageCount: '{shown} shown / {total} on page',
+        enable: 'Enable',
+        disable: 'Disable',
+        resetPassword: 'Reset password',
+        confirmDisable: 'Disable account {name}? Their active sessions will be revoked immediately.',
+        confirmEnable: 'Enable account {name}?',
+        enabledMsg: 'Enabled {name}',
+        disabledMsg: 'Disabled {name}',
+        actionFailed: 'Action failed',
+        loadFailed: 'Failed to load users',
+        roleAdmin: 'System admin',
+        roleUser: 'Regular user',
+        confirmRevoke: 'Revoke system-admin privileges from {name}?',
+        confirmPromote: 'Promote {name} to system administrator?',
+        revokeBtn: 'Revoke',
+        promoteBtn: 'Promote',
+        revokedMsg: 'Revoked admin privileges from {name}',
+        promotedMsg: 'Promoted {name} to system administrator',
+        roleFailed: 'Failed to change role',
       },
       passwordReset: {
-        label: 'Reset user password',
-        description: 'Set a new password for another user who cannot sign in. A successful reset invalidates all of that user\'s current sessions, so they must sign in again with the new password.',
-        action: 'Reset password',
         dialogTitle: 'Reset another user\'s password',
         warning: 'This is a high-risk action. Verify the user email carefully. You cannot reset your own password here.',
         emailLabel: 'User email',
-        emailPlaceholder: 'Enter the email of the user to reset',
         newPasswordLabel: 'New password',
         newPasswordPlaceholder: 'Enter new password',
         confirmPasswordLabel: 'Confirm new password',
@@ -4751,8 +4850,6 @@ export default {
         failed: 'Failed to reset password',
       },
       createUser: {
-        label: 'Create user',
-        description: 'Provision a new local user account. If the platform\'s default workspace mode is set to "create personal", the user gets a personal workspace just like a self-registered user would.',
         action: 'Create user',
         dialogTitle: 'Create a new user',
         warning: 'This is a high-risk action. Verify the username and email carefully — they are how the new user will sign in.',
@@ -4775,10 +4872,6 @@ export default {
           usernameLength: 'Username must be 2-50 characters',
           emailRequired: 'Enter an email address',
           emailInvalid: 'Enter a valid email address',
-          passwordRequired: 'Enter a new password',
-          passwordLength: 'Password must be 8-32 characters',
-          passwordLetter: 'Password must contain a letter',
-          passwordNumber: 'Password must contain a number',
           confirmRequired: 'Enter the new password again',
           passwordMismatch: 'The passwords do not match'
         },
@@ -5466,6 +5559,7 @@ export default {
       bindings: {
         embedding_model: 'Embedding model',
         summary_model: 'Summary model',
+        question_model: 'Question generation model',
         image_processing_model: 'Image processing model',
         vlm_model: 'Vision model',
         asr_model: 'Speech recognition model',

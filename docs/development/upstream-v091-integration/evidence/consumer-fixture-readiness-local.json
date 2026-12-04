@@ -1,0 +1,31 @@
+{
+  "base": "e3efd6ae88f3a6df3d7f679010d87cc4c7387fd5",
+  "scope": "Test fixture only; actual pinned Asynq publisher, local test-owned miniredis, no external source/model/test-host operation",
+  "root_groups": 4,
+  "race_repetitions": 30,
+  "root_passes": 120,
+  "failures": 0,
+  "skips": 0,
+  "exit_code": 0,
+  "root_results": {
+    "TestConsumerProbeDoesNotBorrowAnUnrelatedControllerDeadline": 30,
+    "TestConsumerProbePreservesSkippedMetadataReadFailures": 30,
+    "TestConsumerProbeDoesNotReadTaskPayloadsOrCleanRegistries": 30,
+    "TestConsumerProbeRejectsOversizedActiveRegistry": 30
+  },
+  "original_test_functions_and_assertions": "BYTE_IDENTICAL_AFTER_NEWLINE_NORMALIZATION",
+  "production_source_changed": false,
+  "production_inspection_budget_ms": 500,
+  "original_source_timeout_seconds": 1,
+  "fixture_setup_bound_seconds": 3,
+  "diff_added_lines": 11,
+  "diff_removed_lines": 0,
+  "test_file_sha256_normalized_lf": "657028cf1fd549e6f99dec0fb76e7870e3fcaba767cb200f2fe3b1f23bebdce7",
+  "log_sha256": "eff47ad4354a105643f86bc33629869c9d9be97c7b18bc3f208239e7d94f886c",
+  "sdk_version": "asynq v0.26.0",
+  "sdk_rdb_source_sha256": "aeefffed5bc84dc50d3032d7d98b02425909002a5ad03dfa7c28bb9e8b516da6",
+  "source_confirmed_gap": "server ZSET registration precedes Lua SETEX metadata; registry cardinality is insufficient readiness",
+  "historic_generic_probe_failure_cause": "UNCONFIRMED",
+  "cloud_ci": "PENDING",
+  "production_and_business_acceptance": "NOT_RUN"
+}

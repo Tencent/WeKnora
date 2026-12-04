@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 const backend = new URL(process.env.SOURCEID_E2E_BACKEND)
 const mock = new URL(process.env.SOURCEID_E2E_MOCK)
 const jit = process.env.SOURCEID_E2E_JIT === '1'
+const oauth2 = process.env.SOURCEID_E2E_OAUTH2 === '1'
 const expectedRole = jit ? undefined : (process.env.SOURCEID_E2E_EXPECTED_ROLE || 'contributor')
 const expectedUser = process.env.SOURCEID_E2E_EXPECTED_USER
 assert.ok(jit || ['viewer','contributor','owner','admin'].includes(expectedRole))
@@ -54,6 +55,12 @@ try {
   // no URL/header rewriting or global hosts/DNS changes are involved.
   await context.route('**/*', async route => {
     const url = new URL(route.request().url())
+    if (oauth2 && url.origin === 'https://sid.ruijie.com.cn' && url.pathname === '/oidc/authorize') {
+      // Browser authorization is synthetic and local. The real Go Token/Profile
+      // handlers separately use normal TLS verification against the test CA.
+      const response = await route.fetch({ url: `${mock.origin}/authorize${url.search}`, maxRedirects: 0 })
+      return route.fulfill({ response })
+    }
     if ([browserOrigin, frontend, mock.origin].includes(url.origin)) return route.continue()
     const host = url.hostname === 'knowhub.ruijie.com.cn' ? 'fixture_domain' : 'outside_fixture'
     console.log(`SOURCEID_SYNTHETIC_BLOCK: scheme=${url.protocol === 'https:' ? 'https' : 'other'} host=${host}`)

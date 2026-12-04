@@ -1,0 +1,58 @@
+{
+  "pr": 450,
+  "head": "8da594e3f2c8f5c309eacd5bec1a17682b885f6d",
+  "tested_source": "2126f1508352194074432475756a9cd912a0f0c0",
+  "final_upstream_five_blobs_equal": true,
+  "local_same_contract": {
+    "baseline": {
+      "total": 29,
+      "pass": 22,
+      "assertion_fail": 7
+    },
+    "candidate": {
+      "total": 29,
+      "pass": 29,
+      "skip": 0
+    },
+    "typecheck": "PASS"
+  },
+  "full_cloud_frontend": {
+    "run": 47227973077,
+    "job": 144687204274,
+    "total": 1897,
+    "pass": 1896,
+    "skip": 1,
+    "typecheck": "PASS",
+    "build": "PASS"
+  },
+  "local_full_attempts": [
+    {
+      "log": "canonical-citation-full-frontend.log",
+      "pass": 1885,
+      "fail": 4,
+      "cancelled": 1,
+      "skip": 1,
+      "reason": "Missing sparse fixture directories plus MCP dev timeout/preview500; timeout cause UNCONFIRMED."
+    },
+    {
+      "log": "canonical-citation-full-frontend-with-fixtures.log",
+      "pass": 1895,
+      "fail": 1,
+      "skip": 1,
+      "reason": "Missing miniprogram and later cmd/desktop branding fixtures. Targeted4branding and2loopbackMCP PASS after complete sparse fixture selection; no final whole-local PASS claimed."
+    }
+  ],
+  "applicable_ci": "PASS",
+  "accepted_pr_receipt": "pr-450-acceptance.json",
+  "deployment": "NOT_RUN",
+  "real_business_webpage_source_fidelity": "NOT_RUN",
+  "production": "NOT_RUN",
+  "log_sha256": {
+    "canonical-citation-baseline-with-contracts.log": "e25df05cfd89a8b48c2ad9d7763813e0638e848f5f212e00e2acca56cfe38c03",
+    "canonical-citation-candidate.log": "0692dd146bc60d258c61a4b305de7273d6b7187b07d8c0ee038fc277c4632be0",
+    "canonical-citation-cloud-frontend.log": "5c5082aaf4bc6f92bcf30c0343e4b5d01b49083b7b6edc46591f2d76364ca7bd",
+    "canonical-citation-full-frontend.log": "a7e5fc5dfeb2eca00b0c6680783db69b6503fdf533fa353cff115268286cc725",
+    "canonical-citation-full-frontend-with-fixtures.log": "faff3c161e727702354494926a2737d3efa22cd31308d808b72f5ea343ed5b69",
+    "canonical-citation-branding-complete-fixtures.log": "91798fe25062157622f16178abb6b7b4decf86f741de449763433e0e797292de"
+  }
+}

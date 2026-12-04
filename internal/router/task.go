@@ -124,6 +124,10 @@ const wikiIngestRetryDelay = 15 * time.Second
 // progress for 7–10 minutes while the orphan lock expires AND the retry
 // schedule catches up.
 func asynqRetryDelayFunc(n int, e error, t *asynq.Task) time.Duration {
+	var admission *feishusynccontrol.AutomaticSourceWait
+	if errors.As(e, &admission) {
+		return admission.Delay
+	}
 	if errors.Is(e, feishusynccontrol.ErrAutomaticCanaryPending) {
 		return 30 * time.Second
 	}
@@ -139,6 +143,10 @@ func asynqRetryDelayFunc(n int, e error, t *asynq.Task) time.Duration {
 // another automatic-service Canary also retain their original retry count;
 // they have not entered a connector. All other errors retain default policy.
 func asynqIsFailure(err error) bool {
+	var admission *feishusynccontrol.AutomaticSourceWait
+	if errors.As(err, &admission) {
+		return false
+	}
 	return err != nil && !errors.Is(err, service.ErrWikiIngestConcurrent) &&
 		!errors.Is(err, feishusynccontrol.ErrAutomaticCanaryPending)
 }

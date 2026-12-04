@@ -450,6 +450,11 @@ func RegisterWikiPageRoutes(r *gin.RouterGroup, wikiHandler *handler.WikiPageHan
 		wiki.PUT("/pages/*slug", g.OwnedWikiKBOrAdmin(), g.KBAccessWrite("kb_id"), wikiHandler.UpdatePage)
 		wiki.DELETE("/pages/*slug", g.OwnedWikiKBOrAdmin(), g.KBAccessWrite("kb_id"), wikiHandler.DeletePage)
 
+		wiki.POST(
+			"/table-review/resume", g.OwnedWikiKBOrAdmin(), g.KBAccessWrite("kb_id"),
+			wikiHandler.ResumeStrictTableReview,
+		)
+
 		// Revision history (slug is a catch-all like /pages; revert carries
 		// the slug in the body for the same reason move-page does)
 		wikiRead.GET("/revisions/*slug", g.Viewer(), g.KBAccessRead("kb_id"), wikiHandler.ListRevisions)
@@ -503,4 +508,15 @@ func RegisterWikiPageRoutes(r *gin.RouterGroup, wikiHandler *handler.WikiPageHan
 	{
 		wikiSearch.POST("", wikiHandler.SearchPagesAcross)
 	}
+}
+
+// RegisterWikiDocumentProgressRoutes delegates only KB-fenced metadata and
+// existing pending-operation handoff. It never grants platform runtime access.
+func RegisterWikiDocumentProgressRoutes(r *gin.RouterGroup, h *handler.SystemHandler, g *rbacGuards) {
+	group := g.apiKeyGroup(r.Group("/knowledgebase/:kb_id/wiki/document-progress"), apiKeyIngest(apiKeyFullAccess()))
+	group.GET("", g.WikiTaskManager(), g.KBAccessWrite("kb_id"), h.ListKnowledgeBaseDocumentProgress)
+	group.GET(
+		"/:knowledge_id", g.WikiTaskManager(), g.KBAccessWrite("kb_id"), h.GetKnowledgeBaseDocumentProgress,
+	)
+	group.POST("/start", g.WikiTaskManager(), g.KBAccessWrite("kb_id"), h.StartKnowledgeBaseDocumentWiki)
 }

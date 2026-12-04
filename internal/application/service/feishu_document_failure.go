@@ -61,6 +61,14 @@ func feishuDocumentFailureCode(ds *types.DataSource, item *types.FetchedItem, er
 		switch fence.Reason {
 		case "source_revision_content_conflict":
 			return fence.Reason
+		case "latest_source_baseline_expired":
+			if errors.Is(err, feishusafety.ErrClosed) || errors.Is(err, types.ErrStaleSyncExecution) {
+				return ""
+			}
+			// A slow source observation is not an accepted version and must not
+			// publish. Retain bounded document recovery and continue siblings;
+			// retrying the complete source repeats its already accepted prefix.
+			return "source_verification_unavailable"
 		}
 	}
 	var refusal *feishuStagingRefusal
@@ -127,9 +135,16 @@ func feishuDocumentFetchFailureCode(ds *types.DataSource, item *types.FetchedIte
 		return "feishu_document_fetch_transient"
 	case "rate_limit":
 		return "feishu_document_fetch_rate_limited"
-	case "permission", "not_found":
-		return "feishu_document_access_unavailable"
+	case "permission":
+		return "feishu_document_permission_denied"
+	case "not_found":
+		return "feishu_document_not_found"
 	default:
 		return ""
 	}
+}
+
+func feishuDocumentAccessFailure(code string) bool {
+	return code == "feishu_document_access_unavailable" || code == "feishu_document_permission_denied" ||
+		code == "feishu_document_not_found"
 }

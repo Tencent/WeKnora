@@ -1,0 +1,70 @@
+name: Upstream v091 table chunk source fidelity
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - internal/infrastructure/chunker/**
+      - internal/sourceloc/**
+      - .github/workflows/upstream-v091-table-chunk-source.yml
+  push:
+    branches: ['fix/upstream-v091-*']
+    paths:
+      - internal/infrastructure/chunker/**
+      - internal/sourceloc/**
+      - .github/workflows/upstream-v091-table-chunk-source.yml
+permissions:
+  contents: read
+concurrency:
+  group: table-chunk-source-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  table-source-before-after-and-race:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Reproduce actual baseline failures with identical final regression cases
+        shell: bash
+        env:
+          BASELINE_SHA: 660219f3052ef049117d30429162e6e9a8cfc917
+          GOMAXPROCS: '4'
+        run: |
+          set -euo pipefail
+          baseline="$RUNNER_TEMP/table-source-baseline"
+          git worktree add --detach "$baseline" "$BASELINE_SHA"
+          cp internal/infrastructure/chunker/parent_child_offsets_test.go "$baseline/internal/infrastructure/chunker/"
+          cp internal/infrastructure/chunker/table_escaped_pipe_test.go "$baseline/internal/infrastructure/chunker/"
+          mkdir -p table-source-evidence
+          set +e
+          (cd "$baseline" && go test -json -p 2 -count=1 -timeout=3m ./internal/infrastructure/chunker \
+            -run '^(TestParentChildTable|TestTableRowColumnCount_Escaped|TestHeaderTracker_Escaped|TestSplitText_Escaped)') \
+            > table-source-evidence/baseline.jsonl 2> table-source-evidence/baseline.stderr
+          result=$?
+          set -e
+          test "$result" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(l) for l in Path('table-source-evidence/baseline.jsonl').read_text().splitlines()]
+          failed={e.get('Test') for e in events if e.get('Action')=='fail'}
+          required={'TestParentChildTableSourceOffsets','TestTableRowColumnCount_EscapedPipeIsCellText',
+                    'TestHeaderTracker_EscapedPipeRowKeepsTableHeader'}
+          assert required <= failed, 'baseline must fail actual behavioral assertions, not setup or compile'
+          PY
+      - name: Verify complete chunking and locator contracts with race detection
+        env:
+          GOMAXPROCS: '4'
+        run: >-
+          go test -race -p 2 -count=3 -timeout=5m
+          ./internal/infrastructure/chunker ./internal/sourceloc
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: table-source-evidence-${{ github.sha }}
+          path: table-source-evidence/

@@ -128,6 +128,12 @@ instance.interceptors.response.use(
   (response) => {
     // 根据业务状态码处理逻辑
     const { status, data } = response;
+    if (data && typeof data === 'object') {
+      Object.defineProperty(data, '$requestId', {
+        value: response.headers?.['x-request-id'] || response.config.headers?.['X-Request-ID'],
+        enumerable: false, configurable: true,
+      });
+    }
     if (status >= 200 && status < 300) {
       if (data?.success !== false && isAssetMutation(response.config.method, response.config.url)) invalidatePortalAssets();
       return withHttpStatus(data, status);
@@ -145,7 +151,7 @@ instance.interceptors.response.use(
         : kind === 'canceled'
           ? 'error.requestCanceled'
           : 'error.networkError'
-      return Promise.reject({ message: t(messageKey), code: error.code, kind });
+      return Promise.reject({ message: t(messageKey), code: error.code, kind, request_id: originalRequest?.headers?.['X-Request-ID'] });
     }
 
     // 文件下载失败时服务端仍返回 JSON；先还原错误信息，避免被 Blob 隐藏。
@@ -202,6 +208,8 @@ instance.interceptors.response.use(
     if (error.response.status === ERR_ENTITY_TOO_LARGE) {
       const skillUpload = isSkillBundleUploadUrl(error.config?.url)
       return Promise.reject(withHttpStatus({
+        ...(typeof error.response.data === 'object' ? error.response.data : {}),
+        request_id: error.response.headers?.['x-request-id'] || originalRequest?.headers?.['X-Request-ID'],
         status: ERR_ENTITY_TOO_LARGE,
         message: skillUpload
           ? i18n.global.t('settings.sandbox.skillBundleTooLarge', { size: MAX_SKILL_BUNDLE_SIZE_MB })
@@ -229,6 +237,7 @@ instance.interceptors.response.use(
     return Promise.reject(withHttpStatus({
       status,
       message: errorMessage,
+      request_id: error.response.headers?.['x-request-id'] || originalRequest?.headers?.['X-Request-ID'],
       ...(typeof data === 'object' ? data : {}) 
     }, status));
   }

@@ -84,6 +84,11 @@ func isNoAuthAPI(path string, method string) bool {
 // route remains tenant-scoped and returns TENANT_REQUIRED when the JWT and
 // request headers do not resolve a tenant.
 func isTenantOptionalAPI(path, method string) bool {
+	// Platform administration is identity-scoped. The downstream SystemAdmin
+	// guard still authorizes every route; membership is not an administrator role.
+	if path == "/api/v1/system/admin" || strings.HasPrefix(path, "/api/v1/system/admin/") {
+		return true
+	}
 	switch {
 	case path == "/api/v1/auth/me" && (method == http.MethodGet || method == http.MethodPut):
 		return true

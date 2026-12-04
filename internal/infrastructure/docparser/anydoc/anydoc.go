@@ -180,6 +180,18 @@ func PDFNeedsOCR(err error) bool {
 		strings.Contains(msg, "no extractable text")
 }
 
+// PDFInvalidStructure identifies malformed PDFs that another engine may read.
+// Typed encryption, resource-limit and I/O errors never use message matching.
+func PDFInvalidStructure(err error) bool {
+	if err == nil || errors.Is(err, ErrUnavailable) || errors.Is(err, ErrResourceLimit) {
+		return false
+	}
+	if malformed, typed := backendPDFInvalidStructure(err); typed {
+		return malformed
+	}
+	return strings.Contains(strings.ToLower(err.Error()), "invalid pdf structure")
+}
+
 func normalizeExt(s string) string {
 	return strings.ToLower(strings.TrimPrefix(strings.TrimSpace(s), "."))
 }

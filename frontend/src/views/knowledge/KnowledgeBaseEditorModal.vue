@@ -103,6 +103,14 @@
             </div>
 
             <div v-if="!isFAQ && formData.indexingStrategy.wikiEnabled && (editorMode === 'edit' || advancedCreateOpen)" class="form-item">
+              <label class="form-label">{{ $t('knowledgeEditor.wiki.tableProtectionLabel') }}</label>
+              <t-select v-model="formData.wikiConfig.tableProtection">
+                <t-option value="row_identity" :label="$t('knowledgeEditor.wiki.tableProtectionLegacy')" />
+                <t-option value="strict_cells" :label="$t('knowledgeEditor.wiki.tableProtectionStrict')" />
+              </t-select>
+              <p class="form-tip">{{ $t('knowledgeEditor.wiki.tableProtectionTip') }}</p>
+            </div>
+            <div v-if="!isFAQ && formData.indexingStrategy.wikiEnabled && (editorMode === 'edit' || advancedCreateOpen)" class="form-item">
               <label class="form-label">{{ $t('knowledgeEditor.wiki.contentInstructionsLabel') }}</label>
               <p class="form-tip">{{ $t('knowledgeEditor.wiki.contentInstructionsTip') }}</p>
               <t-textarea
@@ -508,6 +516,7 @@
           ref="advancedSettingsRef"
           v-if="formData"
           :question-generation="formData.questionGenerationConfig"
+          :question-model-editable="editorMode !== 'edit' || kbTenantId === Number(authStore.currentTenantId || 0)"
           :auto-tag="formData.autoTagConfig"
                     :profile-config="formData.profileConfig"
           :rag-enabled="formData.indexingStrategy?.vectorEnabled || formData.indexingStrategy?.keywordEnabled"
@@ -624,6 +633,7 @@ import KBStorageSettings from './settings/KBStorageSettings.vue'
 import KBChunkingSettings from './settings/KBChunkingSettings.vue'
 import KBVectorStoreSettings from './settings/KBVectorStoreSettings.vue'
 import KBAdvancedSettings from './settings/KBAdvancedSettings.vue'
+import { autoTagFromAPI, autoTagToAPI } from '@/utils/autoTagConfig'
 import ModelSelector from '@/components/ModelSelector.vue'
 import GraphSettings from './settings/GraphSettings.vue'
 import KBShareSettings from './settings/KBShareSettings.vue'
@@ -1005,16 +1015,12 @@ const initFormData = (type: 'document' | 'faq' = 'document') => {
       customInstructions: ''
     },
     questionGenerationConfig: {
+      modelId: '',
       enabled: true,
       questionCount: 3,
       customInstructions: ''
     },
-    autoTagConfig: {
-      enabled: false,
-      modelId: '',
-      maxTags: 3,
-      skipIfTagged: true
-    },
+    autoTagConfig: autoTagFromAPI(),
     profileConfig: {
       enabled: false,
       modelId: '',
@@ -1024,6 +1030,7 @@ const initFormData = (type: 'document' | 'faq' = 'document') => {
       synthesisModelId: '',
       maxPagesPerIngest: 0,
       extractionGranularity: 'standard' as 'focused' | 'standard' | 'exhaustive',
+      tableProtection: 'row_identity' as 'row_identity' | 'strict_cells',
       contentInstructions: '',
       extractionInstructions: '',
     },
@@ -1169,18 +1176,12 @@ const loadKBData = async (
         customInstructions: kb.extract_config?.custom_instructions || ''
       },
       questionGenerationConfig: {
+        modelId: kb.question_generation_config?.model_id || '',
         enabled: kb.question_generation_config?.enabled || false,
         questionCount: kb.question_generation_config?.question_count || 3,
         customInstructions: kb.question_generation_config?.custom_instructions || ''
       },
-      autoTagConfig: {
-        enabled: kb.auto_tag_config?.enabled || false,
-        modelId: kb.auto_tag_config?.model_id || '',
-        maxTags: kb.auto_tag_config?.max_tags || 3,
-        // Absent on knowledge bases saved before the toggle existed; the
-        // backend treats that as "skip", so mirror it here.
-        skipIfTagged: kb.auto_tag_config?.skip_if_tagged ?? true
-      },
+      autoTagConfig: autoTagFromAPI(kb.auto_tag_config),
       profileConfig: {
         enabled: kb.profile_config?.enabled || false,
         modelId: kb.profile_config?.model_id || '',
@@ -1188,6 +1189,7 @@ const loadKBData = async (
       },
       wikiConfig: {
         synthesisModelId: kb.wiki_config?.synthesis_model_id || '',
+        tableProtection: (kb.wiki_config?.table_protection || 'row_identity') as 'row_identity' | 'strict_cells',
         maxPagesPerIngest: kb.wiki_config?.max_pages_per_ingest || 0,
         extractionGranularity: (
           kb.wiki_config?.extraction_granularity === 'focused' ||
@@ -1600,24 +1602,21 @@ const buildSubmitData = () => {
   // 添加问题生成配置
   if (formData.value.questionGenerationConfig?.enabled) {
     data.question_generation_config = {
+      model_id: formData.value.questionGenerationConfig?.modelId || '',
       enabled: true,
       question_count: formData.value.questionGenerationConfig.questionCount || 3,
       custom_instructions: formData.value.questionGenerationConfig.customInstructions || ''
     }
   } else {
     data.question_generation_config = {
+      model_id: formData.value.questionGenerationConfig?.modelId || '',
       enabled: false,
       question_count: 3,
       custom_instructions: formData.value.questionGenerationConfig?.customInstructions || ''
     }
   }
 
-  data.auto_tag_config = {
-    enabled: formData.value.autoTagConfig?.enabled || false,
-    model_id: formData.value.autoTagConfig?.modelId || '',
-    max_tags: formData.value.autoTagConfig?.maxTags || 3,
-    skip_if_tagged: formData.value.autoTagConfig?.skipIfTagged ?? true
-  }
+  data.auto_tag_config = autoTagToAPI(formData.value.autoTagConfig)
 
   data.profile_config = {
     enabled: formData.value.profileConfig?.enabled || false,
@@ -1639,6 +1638,7 @@ const buildSubmitData = () => {
       synthesis_model_id: formData.value.modelConfig?.wikiSynthesisModelId || '',
       max_pages_per_ingest: formData.value.wikiConfig?.maxPagesPerIngest || 0,
       extraction_granularity: formData.value.wikiConfig?.extractionGranularity || 'standard',
+      table_protection: formData.value.wikiConfig?.tableProtection || 'row_identity',
       content_instructions: formData.value.wikiConfig?.contentInstructions || '',
       extraction_instructions: formData.value.wikiConfig?.extractionInstructions || '',
     }
@@ -1742,6 +1742,7 @@ const doSubmit = async () => {
           synthesis_model_id: formData.value.modelConfig?.wikiSynthesisModelId || '',
           max_pages_per_ingest: formData.value.wikiConfig.maxPagesPerIngest || 0,
           extraction_granularity: formData.value.wikiConfig.extractionGranularity || 'standard',
+          table_protection: formData.value.wikiConfig.tableProtection || 'row_identity',
           content_instructions: formData.value.wikiConfig.contentInstructions || '',
           extraction_instructions: formData.value.wikiConfig.extractionInstructions || '',
         }
@@ -1804,6 +1805,7 @@ const doSubmit = async () => {
           customInstructions: data.extract_config?.custom_instructions || ''
         },
         questionGeneration: {
+          modelId: data.question_generation_config?.model_id || '',
           enabled: data.question_generation_config?.enabled || false,
           questionCount: data.question_generation_config?.question_count || 3,
           customInstructions: data.question_generation_config?.custom_instructions || ''

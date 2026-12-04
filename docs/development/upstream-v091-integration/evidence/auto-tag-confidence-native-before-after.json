@@ -1,0 +1,105 @@
+{
+  "workflow_run": 47104873169,
+  "workflow_result": "SUCCESS",
+  "candidate_head": "8feba02b9adffed041c399102ea736027728d0fb",
+  "tested_pr_merge": "2db46b53129da11ce62ea8a4c9be64f0a99ffe8f",
+  "tested_paths_equal_to_candidate_head": [
+    "internal/types/knowledgebase.go",
+    "internal/types/auto_tag_confidence_json_test.go",
+    "internal/application/service/knowledgebase.go",
+    "internal/application/service/knowledge_auto_tag.go",
+    "internal/application/service/knowledge_auto_tag_confidence_outcome_test.go",
+    "internal/application/service/knowledgebase_auto_tag_confidence_test.go",
+    ".github/workflows/upstream-v091-auto-tag-confidence.yml"
+  ],
+  "baseline": {
+    "source": "6395d5d88dfcabfc73d13ccf15cfd6865a10570c",
+    "result": "FAIL",
+    "actual_named_behavior_failures": [
+      "TestAutoTagConfidenceJSONPreservesExplicitZeroAndFalse",
+      "TestAutoTagHandleConfiguredConfidencePolicy/explicit_zero_floor",
+      "TestAutoTagHandleConfiguredConfidencePolicy/higher_floor",
+      "TestAutoTagHandleConfiguredConfidencePolicy/reject_invalid_reported_confidence",
+      "TestAutoTagHandleConfiguredConfidencePolicy/require_reported_confidence"
+    ],
+    "positive_controls_passed": 2,
+    "fixture_compile_failure_counted": false
+  },
+  "candidate": {
+    "result": "PASS",
+    "race": true,
+    "repetitions": 3,
+    "root_groups": 31,
+    "root_passes": 93,
+    "skips": 0,
+    "roots": {
+      "TestAutoTagConfidenceJSONPreservesExplicitZeroAndFalse": 3,
+      "TestAutoTagConfidenceLegacyJSONDoesNotAddPolicyFields": 3,
+      "TestAutoTagConfigNormalize": 3,
+      "TestAutoTagConfigSkipIfTaggedDefaultsToTrue": 3,
+      "TestAutoTagConfigSkipIfTaggedHonoursExplicitFalse": 3,
+      "TestAutoTagHandleConfiguredConfidencePolicy": 3,
+      "TestAutoTagHandleConfidenceDefaultStillKeepsLegacyReplies": 3,
+      "TestAutoTagHandleAttachesMatchedTags": 3,
+      "TestAutoTagHandleKeepsMatchesWithoutConfidence": 3,
+      "TestAutoTagHandleParsesJSONWrappedInProse": 3,
+      "TestAutoTagHandleDropsOutOfRangeIndex": 3,
+      "TestAutoTagHandleSkipsDocumentThatAlreadyHasTags": 3,
+      "TestAutoTagHandleAppendsWhenSkipIfTaggedDisabled": 3,
+      "TestAutoTagHandleSkipsTagsAlreadyAttached": 3,
+      "TestAutoTagHandleSkipsKnowledgeOutsidePayloadScope": 3,
+      "TestAutoTagHandleSkipsCancelledKnowledge": 3,
+      "TestAutoTagHandleClassifiesPrefixWhenCandidatesExceedCap": 3,
+      "TestAutoTagPromptListsCandidatesByOrdinal": 3,
+      "TestAutoTagHandleReturnsErrorWhenPersistFails": 3,
+      "TestAutoTagPromptFencesDocumentContent": 3,
+      "TestValidateAutoTagMatches": 3,
+      "TestValidateAutoTagMatchesRejectsNonPositiveIndex": 3,
+      "TestValidateAutoTagMatchesNormalizesConfidenceScale": 3,
+      "TestValidateAutoTagMatchesClampsMaxTagsToConfigBounds": 3,
+      "TestBuildAutoTagDocumentContentSamplesAndFilters": 3,
+      "TestEnqueueAutoTagTaskCarriesScopeWithoutOwningFinalizingSlot": 3,
+      "TestUpdateKnowledgeBaseAutoTagConfidenceCompatibility": 3,
+      "TestAutoTagInvalidConfidenceDoesNotCallModelOrWrite": 3,
+      "TestKnowledgeBaseRejectsInvalidAutoTagBeforeDependencies": 3,
+      "TestUpdateKnowledgeBase_KeepsImageConfigWhenRequestOmitsIt": 3,
+      "TestUpdateKnowledgeBase_ReplacesImageConfigWhenRequestCarriesIt": 3
+    }
+  },
+  "artifact": {
+    "id": 15716634146,
+    "name": "auto-tag-confidence-evidence-2db46b53129da11ce62ea8a4c9be64f0a99ffe8f",
+    "github_digest": "sha256:a4516456d8984945e8129d30be58a0bb89225a46481632984a4b323d3f0f1e6a",
+    "downloaded_file_sha256": {
+      "baseline.jsonl": "c438c73c0f338a5aebdde6c84867341b2a935bc8efb8a12dc01f6d09c75fbd68",
+      "baseline.stderr": "6f60274bc598cc3083bd9bc6446b761c3a76deb4a150c6357aa5164824d9722f",
+      "candidate.jsonl": "dccfc5ec5ee4e40cc196b05c71fb8a9443745110dd298be453fa4c1ab1160298",
+      "candidate.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "source.txt": "f11fd6b6a118dcb2b658ef422fb41866b11bd5432530825e8db42518a3ee8006"
+    }
+  },
+  "retained_initial_failures": [
+    {
+      "scope": "local service vet",
+      "result": "FAIL",
+      "cause": "validation inserted into helper rather than handler; corrected before PR"
+    },
+    {
+      "scope": "first actual-controller fixture",
+      "result": "FAIL",
+      "cause": "root props not rerendered; corrected reactive parent"
+    },
+    {
+      "scope": "cloud frontend",
+      "run": 47104240772,
+      "result": "FAIL",
+      "cause": "three existing loader fixtures lacked production adapter; injected real adapter"
+    }
+  ],
+  "boundary": "Actual native Go task handler and KB service with existing repositories/model fixtures; no live corporate model or business write",
+  "server_operations": 0,
+  "business_acceptance": "NOT_RUN",
+  "test_deployment": "NOT_RUN",
+  "production": "NOT_RUN",
+  "real_provider_calls": 0
+}

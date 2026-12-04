@@ -1,0 +1,22 @@
+{
+  "status": "DRAFT_REVIEW_REQUIRED",
+  "source_sha": "dfcc585b0a3f647f958bc27b9ae4cc29322bb1de",
+  "cases": 300,
+  "answerable": 240,
+  "no_answer": 30,
+  "permission_denied": 30,
+  "source_documents": 54,
+  "source_passages": 240,
+  "historical_user_questions": 0,
+  "live_evaluations_executed": 0,
+  "limitations": [
+    "Heading-derived draft wording requires domain review.",
+    "Reference answers are exact source sections, not independently adjudicated gold answers.",
+    "Permission cases require private fixture copies; public-source provenance alone cannot validate ACL.",
+    "No production corpus, tenant, model or queue is used or modified."
+  ],
+  "files": {
+    "enterprise-dev-300.jsonl": "634ae574c280ed8d5183dbc40d2f604fd130fd8ad4b1325ba435ee68d8ba5811",
+    "corpus.jsonl": "7c39d4762f6c7cd243d68e30edfc147282895f1b7026543f3238401c55926d92"
+  }
+}

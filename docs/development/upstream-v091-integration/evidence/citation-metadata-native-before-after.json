@@ -1,0 +1,64 @@
+{
+  "workflow_run": 47082148065,
+  "workflow_result": "SUCCESS",
+  "candidate_head": "abd8aac64a52dc986d3974136cec73331a09dd49",
+  "tested_pr_merge": "5a89a88723e03376c4c9bcbf27940faed1f3fb3a",
+  "tested_paths_equal_to_candidate_head": [
+    "internal/application/service/chat_pipeline/data_analysis.go",
+    "internal/application/service/chat_pipeline/search_entity.go",
+    "internal/application/service/chat_pipeline/search_entity_metadata_test.go",
+    "internal/handler/session/helpers.go",
+    "internal/handler/session/citation_metadata_roundtrip_test.go",
+    ".github/workflows/upstream-v091-citation-metadata.yml"
+  ],
+  "baseline": {
+    "source": "09d812f37e59840672b7d499500e551c2cab0e6c",
+    "result": "FAIL",
+    "actual_named_behavior_failures": [
+      "TestCachedCitationKeepsDocumentMetadata",
+      "TestGraphCitationKeepsDocumentMetadata"
+    ],
+    "positive_control": "TestCachedLegacyCitationNeedsNoNewFields: PASS",
+    "fixture_compile_failure_counted": false
+  },
+  "candidate": {
+    "result": "PASS",
+    "race": true,
+    "repetitions": 3,
+    "root_groups": 13,
+    "root_passes": 39,
+    "skips": 0,
+    "roots": {
+      "TestSharedChatModelPipelineScope": 3,
+      "TestGraphCitationKeepsDocumentMetadata": 3,
+      "TestSearchResultFromMap_RoundTrip": 3,
+      "TestQuickAnswerCompletionPersistsAfterGenerationCancellation": 3,
+      "TestQuickAnswerTimelineRecorderPersistsSearchWithoutResults": 3,
+      "TestQuickAnswerTimelineRecorderKeepsStageOrderAndIgnoresOtherTools": 3,
+      "TestQuickAnswerTimelineRecorderSkipsStagesWithoutResult": 3,
+      "TestQuickAnswerReasoningAndTimelineShareOneStep": 3,
+      "TestQuickAnswerTruncationPersistsOnSharedStep": 3,
+      "TestQuickAnswerFallbackTruncationSurvivesCompletion": 3,
+      "TestQuickAnswerCompletionPersistsSandboxCheckpoint": 3,
+      "TestCachedLegacyCitationNeedsNoNewFields": 3,
+      "TestCachedCitationKeepsDocumentMetadata": 3
+    }
+  },
+  "artifact": {
+    "id": 15707795524,
+    "name": "citation-metadata-evidence-5a89a88723e03376c4c9bcbf27940faed1f3fb3a",
+    "github_digest": "sha256:7e27f3d0984b39601f2f71e53363eabf056aaaee04aed48449dc29b7fc8a4470",
+    "downloaded_file_sha256": {
+      "baseline.jsonl": "f14373826cec5328dffec57e7a154751f7e03cf49abbd02e8b16f7548d04842b",
+      "baseline.stderr": "5f9d91e435a744b7d190778280bac4cf2dd8fe39c3c466e0ac4c73ed594c55c6",
+      "candidate.jsonl": "c80681f6180198c225e2947f57b7ea92c5b16a01a378165384f7ab95ebe43dd2",
+      "candidate.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "source.txt": "01caa0e60559e1ac08288fb814d2de2e271b4af01eb502c5dc472cb573c22158"
+    }
+  },
+  "model_calls": 0,
+  "server_operations": 0,
+  "business_acceptance": "NOT_RUN",
+  "test_deployment": "NOT_RUN",
+  "production": "NOT_RUN"
+}

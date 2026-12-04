@@ -198,6 +198,7 @@ func TestWikiWriteRoutesDenyOutOfScopeAPIKeyKB(t *testing.T) {
 		{http.MethodPost, "/api/v1/knowledgebase/kb-other/wiki/auto-fix"},
 		{http.MethodPut, "/api/v1/knowledgebase/kb-other/wiki/issues/1/status"},
 		{http.MethodPost, "/api/v1/knowledgebase/kb-other/wiki/revert"},
+		{http.MethodPost, "/api/v1/knowledgebase/kb-other/wiki/table-review/resume"},
 	}
 
 	for _, tc := range cases {

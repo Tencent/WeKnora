@@ -1,0 +1,325 @@
+{
+  "host_readonly_summary": {
+    "observed_utc": "2026-12-04T00:48:45.549587+00:00",
+    "cpu_count": 16,
+    "load": [
+      1.39,
+      1.24,
+      1.2
+    ],
+    "mem_available_gib": 20.67,
+    "sata_available_gib": 468.36,
+    "io_wait_percent": [
+      0.11,
+      0.13
+    ],
+    "io_pressure": {
+      "some": {
+        "avg10": 0.0,
+        "avg60": 0.0,
+        "avg300": 0.0,
+        "total": 46583349422.0
+      },
+      "full": {
+        "avg10": 0.0,
+        "avg60": 0.0,
+        "avg300": 0.0,
+        "total": 46079531720.0
+      }
+    },
+    "mysql_3306": true,
+    "mysql_processes": [
+      {
+        "name": "cp",
+        "state": "T",
+        "recovery_reference": true,
+        "force_recovery_argument": false
+      },
+      {
+        "name": "mysqld",
+        "state": "S",
+        "recovery_reference": false,
+        "force_recovery_argument": false
+      }
+    ],
+    "disk_intervals": [
+      {
+        "seconds": 5.01,
+        "io_wait_percent": 0.11,
+        "busy_cpu_percent": 0.59,
+        "devices": {
+          "sda": {
+            "read_iops": 0.0,
+            "write_iops": 6.19,
+            "read_mib_s": 0.0,
+            "write_mib_s": 0.06,
+            "read_await_ms": null,
+            "write_await_ms": 1.52,
+            "io_busy_percent": 0.88,
+            "in_flight": 0
+          },
+          "sdb": {
+            "read_iops": 0.0,
+            "write_iops": 47.74,
+            "read_mib_s": 0.0,
+            "write_mib_s": 0.439,
+            "read_await_ms": null,
+            "write_await_ms": 0.42,
+            "io_busy_percent": 3.76,
+            "in_flight": 0
+          },
+          "dm-0": {
+            "read_iops": 0.0,
+            "write_iops": 14.98,
+            "read_mib_s": 0.0,
+            "write_mib_s": 0.06,
+            "read_await_ms": null,
+            "write_await_ms": 0.64,
+            "io_busy_percent": 0.88,
+            "in_flight": 0
+          },
+          "dm-1": {
+            "read_iops": 0.0,
+            "write_iops": 73.91,
+            "read_mib_s": 0.0,
+            "write_mib_s": 0.439,
+            "read_await_ms": null,
+            "write_await_ms": 0.55,
+            "io_busy_percent": 3.76,
+            "in_flight": 0
+          }
+        }
+      },
+      {
+        "seconds": 5.01,
+        "io_wait_percent": 0.13,
+        "busy_cpu_percent": 1.03,
+        "devices": {
+          "sda": {
+            "read_iops": 0.0,
+            "write_iops": 3.0,
+            "read_mib_s": 0.0,
+            "write_mib_s": 0.044,
+            "read_await_ms": null,
+            "write_await_ms": 0.47,
+            "io_busy_percent": 0.4,
+            "in_flight": 0
+          },
+          "sdb": {
+            "read_iops": 0.0,
+            "write_iops": 47.54,
+            "read_mib_s": 0.0,
+            "write_mib_s": 0.418,
+            "read_await_ms": null,
+            "write_await_ms": 0.5,
+            "io_busy_percent": 4.31,
+            "in_flight": 0
+          },
+          "dm-0": {
+            "read_iops": 0.0,
+            "write_iops": 10.99,
+            "read_mib_s": 0.0,
+            "write_mib_s": 0.044,
+            "read_await_ms": null,
+            "write_await_ms": 0.0,
+            "io_busy_percent": 0.4,
+            "in_flight": 0
+          },
+          "dm-1": {
+            "read_iops": 0.0,
+            "write_iops": 70.52,
+            "read_mib_s": 0.0,
+            "write_mib_s": 0.418,
+            "read_await_ms": null,
+            "write_await_ms": 0.45,
+            "io_busy_percent": 4.31,
+            "in_flight": 0
+          }
+        }
+      }
+    ],
+    "existing_admission": {
+      "stage": [],
+      "start": [
+        "kernel cannot enforce container swap limits"
+      ]
+    }
+  },
+  "latest_resource_snapshot": {
+    "available_memory": 22194827264,
+    "swap_total": 8589930496,
+    "swap_free": 7891611648,
+    "available_disk": 502895501312,
+    "cpu_count": 16,
+    "load1": 1.39,
+    "io_full_avg10": 0.0,
+    "memory_full_avg10": 0.0,
+    "docker_available": true,
+    "memory_limit": true,
+    "swap_limit": false,
+    "active_task_containers": 0
+  },
+  "mixed_runtime_versions": [
+    {
+      "service": "worker2",
+      "revision": "8edb2ab4a218c37f47d12772ce97696597423eef",
+      "health": "healthy"
+    },
+    {
+      "service": "frontend",
+      "revision": "8edb2ab4a218c37f47d12772ce97696597423eef",
+      "health": null
+    },
+    {
+      "service": "app",
+      "revision": "8edb2ab4a218c37f47d12772ce97696597423eef",
+      "health": "healthy"
+    },
+    {
+      "service": "redis",
+      "revision": "",
+      "health": null
+    },
+    {
+      "service": "docreader",
+      "revision": "bb3e85d1214a3b390b360742d48c3c5f7e75b439",
+      "health": "healthy"
+    },
+    {
+      "service": "entry",
+      "revision": "1444b404b2cc71605cac59e29579160056e1fd32",
+      "health": null
+    },
+    {
+      "service": "entry-preview",
+      "revision": "1444b404b2cc71605cac59e29579160056e1fd32",
+      "health": null
+    },
+    {
+      "service": "postgres",
+      "revision": "",
+      "health": "healthy"
+    }
+  ],
+  "metric_existing_app": {
+    "observed_utc": "2026-12-04T00:08:49.753410+00:00",
+    "source": "9639c936a8de91eb00c96abd5d59dda532d2ba36",
+    "binary_sha256": "781838454a47b576afbebac74ed7952623a8206d47084e31a9a6896ef25d8026",
+    "scope": "UNPRIVILEGED_METRIC_TEST_IN_EXISTING_APP_CONTAINER_NO_NEW_CONTAINER",
+    "existing_runtime_revision": "8edb2ab4a218c37f47d12772ce97696597423eef",
+    "container_memory_limit": 3221225472,
+    "exit_code": 0,
+    "stdout": "=== RUN   TestMAPMetric_Compute\n=== RUN   TestMAPMetric_Compute/total_match\n=== RUN   TestMAPMetric_Compute/no_match\n=== RUN   TestMAPMetric_Compute/partial_match\n=== RUN   TestMAPMetric_Compute/empty_ground_truth\n=== RUN   TestMAPMetric_Compute/only_one_of_four_relevant_documents_retrieved\n=== RUN   TestMAPMetric_Compute/incomplete_recall_with_a_nonrelevant_result_first\n=== RUN   TestMAPMetric_Compute/duplicate_retrieved_documents_count_once\n=== RUN   TestMAPMetric_Compute/duplicate_hits_cannot_inflate_the_normalized_score\n=== RUN   TestMAPMetric_Compute/duplicate_ground_truth_documents_count_once\n=== RUN   TestMAPMetric_Compute/empty_ground_truth_group\n=== RUN   TestMAPMetric_Compute/empty_retrieved_results\n=== RUN   TestMAPMetric_Compute/multiple_queries_with_incomplete_recall\n=== RUN   TestMAPMetric_Compute/multiple_queries\n--- PASS: TestMAPMetric_Compute (0.00s)\n    --- PASS: TestMAPMetric_Compute/total_match (0.00s)\n    --- PASS: TestMAPMetric_Compute/no_match (0.00s)\n    --- PASS: TestMAPMetric_Compute/partial_match (0.00s)\n    --- PASS: TestMAPMetric_Compute/empty_ground_truth (0.00s)\n    --- PASS: TestMAPMetric_Compute/only_one_of_four_relevant_documents_retrieved (0.00s)\n    --- PASS: TestMAPMetric_Compute/incomplete_recall_with_a_nonrelevant_result_first (0.00s)\n    --- PASS: TestMAPMetric_Compute/duplicate_retrieved_documents_count_once (0.00s)\n    --- PASS: TestMAPMetric_Compute/duplicate_hits_cannot_inflate_the_normalized_score (0.00s)\n    --- PASS: TestMAPMetric_Compute/duplicate_ground_truth_documents_count_once (0.00s)\n    --- PASS: TestMAPMetric_Compute/empty_ground_truth_group (0.00s)\n    --- PASS: TestMAPMetric_Compute/empty_retrieved_results (0.00s)\n    --- PASS: TestMAPMetric_Compute/multiple_queries_with_incomplete_recall (0.00s)\n    --- PASS: TestMAPMetric_Compute/multiple_queries (0.00s)\n=== RUN   TestMRRMetric_Compute\n=== RUN   TestMRRMetric_Compute/perfect_match_-_first_position\n=== RUN   TestMRRMetric_Compute/match_at_second_position\n=== RUN   TestMRRMetric_Compute/no_match\n=== RUN   TestMRRMetric_Compute/multiple_queries\n=== RUN   TestMRRMetric_Compute/empty_ground_truth\n--- PASS: TestMRRMetric_Compute (0.00s)\n    --- PASS: TestMRRMetric_Compute/perfect_match_-_first_position (0.00s)\n    --- PASS: TestMRRMetric_Compute/match_at_second_position (0.00s)\n    --- PASS: TestMRRMetric_Compute/no_match (0.00s)\n    --- PASS: TestMRRMetric_Compute/multiple_queries (0.00s)\n    --- PASS: TestMRRMetric_Compute/empty_ground_truth (0.00s)\n=== RUN   TestNDCGMetric_Compute\n=== RUN   TestNDCGMetric_Compute/one_of_three_relevant_documents\n=== RUN   TestNDCGMetric_Compute/two_of_three_relevant_documents\n=== RUN   TestNDCGMetric_Compute/ideal_ranking_respects_cutoff\n=== RUN   TestNDCGMetric_Compute/complete_retrieval_below_cutoff\n=== RUN   TestNDCGMetric_Compute/relevant_result_beyond_cutoff\n=== RUN   TestNDCGMetric_Compute/rank_discount\n=== RUN   TestNDCGMetric_Compute/distinct_relevant_documents\n=== RUN   TestNDCGMetric_Compute/no_ground_truth\n=== RUN   TestNDCGMetric_Compute/empty_ground_truth_set\n=== RUN   TestNDCGMetric_Compute/empty_retrieval\n=== RUN   TestNDCGMetric_Compute/zero_cutoff\n--- PASS: TestNDCGMetric_Compute (0.00s)\n    --- PASS: TestNDCGMetric_Compute/one_of_three_relevant_documents (0.00s)\n    --- PASS: TestNDCGMetric_Compute/two_of_three_relevant_documents (0.00s)\n    --- PASS: TestNDCGMetric_Compute/ideal_ranking_respects_cutoff (0.00s)\n    --- PASS: TestNDCGMetric_Compute/complete_retrieval_below_cutoff (0.00s)\n    --- PASS: TestNDCGMetric_Compute/relevant_result_beyond_cutoff (0.00s)\n    --- PASS: TestNDCGMetric_Compute/rank_discount (0.00s)\n    --- PASS: TestNDCGMetric_Compute/distinct_relevant_documents (0.00s)\n    --- PASS: TestNDCGMetric_Compute/no_ground_truth (0.00s)\n    --- PASS: TestNDCGMetric_Compute/empty_ground_truth_set (0.00s)\n    --- PASS: TestNDCGMetric_Compute/empty_retrieval (0.00s)\n    --- PASS: TestNDCGMetric_Compute/zero_cutoff (0.00s)\n=== RUN   TestPrecisionMetric_Compute\n=== RUN   TestPrecisionMetric_Compute/perfect_match\n=== RUN   TestPrecisionMetric_Compute/half_match\n=== RUN   TestPrecisionMetric_Compute/no_match\n=== RUN   TestPrecisionMetric_Compute/empty_retrieval\n=== RUN   TestPrecisionMetric_Compute/multiple_ground_truths\n--- PASS: TestPrecisionMetric_Compute (0.00s)\n    --- PASS: TestPrecisionMetric_Compute/perfect_match (0.00s)\n    --- PASS: TestPrecisionMetric_Compute/half_match (0.00s)\n    --- PASS: TestPrecisionMetric_Compute/no_match (0.00s)\n    --- PASS: TestPrecisionMetric_Compute/empty_retrieval (0.00s)\n    --- PASS: TestPrecisionMetric_Compute/multiple_ground_truths (0.00s)\n=== RUN   TestRecallMetric_Compute\n=== RUN   TestRecallMetric_Compute/perfect_recall_-_all_ground_truth_retrieved\n=== RUN   TestRecallMetric_Compute/partial_recall_-_some_ground_truth_retrieved\n=== RUN   TestRecallMetric_Compute/no_recall_-_no_ground_truth_retrieved\n=== RUN   TestRecallMetric_Compute/empty_retrieval_list\n=== RUN   TestRecallMetric_Compute/multiple_ground_truth_sets\n--- PASS: TestRecallMetric_Compute (0.00s)\n    --- PASS: TestRecallMetric_Compute/perfect_recall_-_all_ground_truth_retrieved (0.00s)\n    --- PASS: TestRecallMetric_Compute/partial_recall_-_some_ground_truth_retrieved (0.00s)\n    --- PASS: TestRecallMetric_Compute/no_recall_-_no_ground_truth_retrieved (0.00s)\n    --- PASS: TestRecallMetric_Compute/empty_retrieval_list (0.00s)\n    --- PASS: TestRecallMetric_Compute/multiple_ground_truth_sets (0.00s)\n=== RUN   TestRetrievalMetrics_DuplicateDocuments\n=== RUN   TestRetrievalMetrics_DuplicateDocuments/duplicate_cannot_exceed_full_credit\n=== RUN   TestRetrievalMetrics_DuplicateDocuments/duplicate_does_not_cover_missing_evidence\n=== RUN   TestRetrievalMetrics_DuplicateDocuments/duplicate_preserves_later_document_rank\n=== RUN   TestRetrievalMetrics_DuplicateDocuments/nonrelevant_duplicates_preserve_rank\n=== RUN   TestRetrievalMetrics_DuplicateDocuments/duplicates_do_not_move_evidence_into_cutoff\n=== RUN   TestRetrievalMetrics_DuplicateDocuments/ground_truth_groups_stay_independent\n--- PASS: TestRetrievalMetrics_DuplicateDocuments (0.00s)\n    --- PASS: TestRetrievalMetrics_DuplicateDocuments/duplicate_cannot_exceed_full_credit (0.00s)\n    --- PASS: TestRetrievalMetrics_DuplicateDocuments/duplicate_does_not_cover_missing_evidence (0.00s)\n    --- PASS: TestRetrievalMetrics_DuplicateDocuments/duplicate_preserves_later_document_rank (0.00s)\n    --- PASS: TestRetrievalMetrics_DuplicateDocuments/nonrelevant_duplicates_preserve_rank (0.00s)\n    --- PASS: TestRetrievalMetrics_DuplicateDocuments/duplicates_do_not_move_evidence_into_cutoff (0.00s)\n    --- PASS: TestRetrievalMetrics_DuplicateDocuments/ground_truth_groups_stay_independent (0.00s)\n=== RUN   TestRetrievalMetrics_DuplicateInputsUnchanged\n--- PASS: TestRetrievalMetrics_DuplicateInputsUnchanged (0.00s)\n=== RUN   TestUpstreamV091MetricBaseline\n    upstream_baseline_test.go:17: recall_duplicate=1.000000000 ndcg_duplicate=1.000000000 map_partial=0.333333333 ndcg_partial=0.469278726\n--- PASS: TestUpstreamV091MetricBaseline (0.00s)\nPASS\n",
+    "stderr": "",
+    "root_passes": 8,
+    "all_passes": 53,
+    "failures": 0,
+    "skips": 0,
+    "no_business_database_or_model_calls": true,
+    "deployment": "NOT_RUN",
+    "artifact_admission": {
+      "status": "ADMITTED",
+      "action": "artifacts",
+      "snapshot": {
+        "observed_utc": "2026-12-04T00:08:46.305637+00:00",
+        "available_memory": 22192410624,
+        "swap_total": 8589930496,
+        "swap_free": 7891611648,
+        "available_disk": 502927785984,
+        "cpu_count": 16,
+        "load1": 1.13,
+        "io_full_avg10": 0.18,
+        "memory_full_avg10": 0.0,
+        "docker_available": true,
+        "memory_limit": true,
+        "swap_limit": false,
+        "active_task_containers": 0
+      },
+      "planned_disk_bytes": 134217728,
+      "peak_memory_bytes": 2147483648
+    }
+  },
+  "dataset_initial_attempt": {
+    "observed_utc": "2026-12-04T00:54:04.051907+00:00",
+    "source": "9639c936a8de91eb00c96abd5d59dda532d2ba36",
+    "binary_sha256": "9a63b58c7ca4abbbc309985056de94709affb8883d2dbc78772ecd20cfe03ca9",
+    "scope": "EXISTING_POSTGRES_CONTAINER_ONE_DISPOSABLE_DATABASE_TWO_SERIAL_ROOTS",
+    "admission": {
+      "status": "ADMITTED",
+      "action": "artifacts",
+      "snapshot": {
+        "observed_utc": "2026-12-04T00:53:59.720808+00:00",
+        "available_memory": 22201073664,
+        "swap_total": 8589930496,
+        "swap_free": 7892135936,
+        "available_disk": 502894596096,
+        "cpu_count": 16,
+        "load1": 1.1,
+        "io_full_avg10": 0.29,
+        "memory_full_avg10": 0.0,
+        "docker_available": true,
+        "memory_limit": true,
+        "swap_limit": false,
+        "active_task_containers": 0
+      },
+      "planned_disk_bytes": 536870912,
+      "peak_memory_bytes": 2147483648
+    },
+    "exit_code": 2,
+    "stdout": "",
+    "stderr": "panic: Dictionary file does not exist: /go/pkg/mod/github.com/yanyiwu/gojieba@v1.4.7/deps/cppjieba/dict/jieba.dict.utf8\n\ngoroutine 1 [running]:\ngithub.com/yanyiwu/gojieba.NewJieba({0x0?, 0xe?, 0x2874742bfc08?})\n\t/go/pkg/mod/github.com/yanyiwu/gojieba@v1.4.7/jieba.go:42 +0x4ea\ngithub.com/Tencent/WeKnora/internal/types.newJieba()\n\t/__w/WeKnora/WeKnora/internal/types/evaluation.go:18 +0x3f\ngithub.com/Tencent/WeKnora/internal/types.init()\n\t/__w/WeKnora/WeKnora/internal/types/evaluation.go:13 +0x21a\n",
+    "root_passes": 0,
+    "all_passes": 0,
+    "skips": 0,
+    "remaining_fixture_user_tables": 0,
+    "no_business_or_model_calls": true,
+    "deployment": "NOT_RUN"
+  },
+  "dataset_existing_postgres_with_pinned_assets": {
+    "observed_utc": "2026-12-04T00:55:35.400458+00:00",
+    "source": "9639c936a8de91eb00c96abd5d59dda532d2ba36",
+    "binary_sha256": "9a63b58c7ca4abbbc309985056de94709affb8883d2dbc78772ecd20cfe03ca9",
+    "scope": "EXISTING_POSTGRES_CONTAINER_ONE_DISPOSABLE_DATABASE_TWO_SERIAL_ROOTS",
+    "admission": {
+      "status": "ADMITTED",
+      "action": "artifacts",
+      "snapshot": {
+        "observed_utc": "2026-12-04T00:55:31.367158+00:00",
+        "available_memory": 22195609600,
+        "swap_total": 8589930496,
+        "swap_free": 7896592384,
+        "available_disk": 502642401280,
+        "cpu_count": 16,
+        "load1": 1.14,
+        "io_full_avg10": 0.0,
+        "memory_full_avg10": 0.0,
+        "docker_available": true,
+        "memory_limit": true,
+        "swap_limit": false,
+        "active_task_containers": 0
+      },
+      "planned_disk_bytes": 33554432,
+      "peak_memory_bytes": 2147483648
+    },
+    "dictionary_module": "github.com/yanyiwu/gojieba@v1.4.7",
+    "dictionary_sha256": {
+      "jieba.dict.utf8": "3043b77068e09c9904f27cad82f12b6ebe9dbdb5aeff3b25e45ab7f9c1122b55",
+      "hmm_model.utf8": "f17790586ac86dd048c8adffed052c4bd2b28ed0682972c1275e59040c0589a7",
+      "user.dict.utf8": "495bbf49270408a1234690e1e6a97328f30a482a7a72aa769e8a12e8714b0c62",
+      "idf.utf8": "dbd1e03d72b2263cc8d84a4304ed77677eed9e7deaf43a1a5133bbba9733b535",
+      "stop_words.utf8": "b788b8a939d2e2fe079abd579ea98f12f9fb84370bfd0dddd81bb9381f7ab42c"
+    },
+    "exit_code": 0,
+    "stdout": "=== RUN   TestEvaluationDatasetLibraryPersistenceIsolationAndVersioning\n=== RUN   TestEvaluationDatasetLibraryPersistenceIsolationAndVersioning/postgres\nINFO [2026-12-04 00:55:34.981] [] dataset.go:48[GetDatasetByID] | Start getting dataset by ID\nINFO [2026-12-04 00:55:34.981] [] dataset.go:49[GetDatasetByID] | Getting dataset with ID: jsonl:spec:95b36005816e7dcdb51bd5da6a2015434d7be129f4b8f63f8f49020de7484cfd\n--- PASS: TestEvaluationDatasetLibraryPersistenceIsolationAndVersioning (0.31s)\n    --- PASS: TestEvaluationDatasetLibraryPersistenceIsolationAndVersioning/postgres (0.31s)\n=== RUN   TestEvaluationDatasetLibraryConcurrentImport\n=== RUN   TestEvaluationDatasetLibraryConcurrentImport/postgres\n--- PASS: TestEvaluationDatasetLibraryConcurrentImport (0.04s)\n    --- PASS: TestEvaluationDatasetLibraryConcurrentImport/postgres (0.04s)\nPASS\n",
+    "stderr": "",
+    "root_passes": 2,
+    "all_passes": 4,
+    "skips": 0,
+    "remaining_fixture_user_tables": 0,
+    "no_business_or_model_calls": true,
+    "deployment": "NOT_RUN"
+  },
+  "deployment": "NOT_RUN",
+  "business_quality_AB": "NOT_RUN",
+  "production": "NOT_RUN"
+}

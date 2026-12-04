@@ -63,6 +63,15 @@ func TestPlatformControlPlaneRoutesDeclarePlatformCapabilities(t *testing.T) {
 		{http.MethodGet, "/api/v1/system/admin/model-policy", types.APIKeyCapabilitySystemSettingsRead},
 		{http.MethodPut, "/api/v1/system/admin/model-policy", types.APIKeyCapabilitySystemSettingsManage},
 		{http.MethodGet, "/api/v1/system/admin/runtime/queues", types.APIKeyCapabilitySystemRuntimeRead},
+		{http.MethodGet, "/api/v1/system/admin/runtime/documents", types.APIKeyCapabilitySystemRuntimeRead},
+		{
+			http.MethodGet, "/api/v1/system/admin/runtime/documents/:knowledge_id",
+			types.APIKeyCapabilitySystemRuntimeRead,
+		},
+		{
+			http.MethodPost, "/api/v1/system/admin/runtime/documents/wiki-start",
+			types.APIKeyCapabilitySystemRuntimeManage,
+		},
 		{http.MethodPost, "/api/v1/system/admin/runtime/queues/:queue/tasks/:task_id/actions/:action", types.APIKeyCapabilitySystemRuntimeManage},
 		{http.MethodDelete, "/api/v1/system/admin/runtime/queues/:queue/archived", types.APIKeyCapabilitySystemRuntimeManage},
 	}
@@ -368,6 +377,16 @@ func TestTenantInfrastructureRoutesDeclareSpecificCapabilities(t *testing.T) {
 		{http.MethodDelete, "/api/v1/models/:id", types.APIKeyCapabilityManageModels},
 		{http.MethodPost, "/api/v1/models/:id/copy", types.APIKeyCapabilityManageModels},
 		{http.MethodPost, "/api/v1/evaluation", types.APIKeyCapabilityRunEvaluations},
+		{http.MethodPost, "/api/v1/evaluation/runs", types.APIKeyCapabilityRunEvaluations},
+		{http.MethodGet, "/api/v1/evaluation/runs", types.APIKeyCapabilityRunEvaluations},
+		{http.MethodGet, "/api/v1/evaluation/runs/:run_id", types.APIKeyCapabilityRunEvaluations},
+		{http.MethodPost, "/api/v1/evaluation/runs/:run_id/control", types.APIKeyCapabilityRunEvaluations},
+		{http.MethodPost, "/api/v1/evaluation/datasets", types.APIKeyCapabilityRunEvaluations},
+		{http.MethodGet, "/api/v1/evaluation/datasets", types.APIKeyCapabilityRunEvaluations},
+		{
+			http.MethodGet, "/api/v1/evaluation/datasets/:dataset_id/versions/:version",
+			types.APIKeyCapabilityRunEvaluations,
+		},
 		{http.MethodGet, "/api/v1/system/info", types.APIKeyCapabilityManageVectorStores},
 		{http.MethodGet, "/api/v1/mcp-services", types.APIKeyCapabilityManageMCPServices},
 		{

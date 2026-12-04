@@ -1,0 +1,103 @@
+{
+  "utc": "2026-12-02T10:11:44.883501+00:00",
+  "hostname": "aqyfzx10",
+  "retained_project": "knowhub-feishu-v2-d6e99d894d3a",
+  "retained_services": [
+    {
+      "name": "/knowhub-feishu-v2-d6e99d894d3a-worker2-1",
+      "service": "worker2",
+      "state": "running",
+      "health": "healthy",
+      "source_revision": "8edb2ab4a218c37f47d12772ce97696597423eef"
+    },
+    {
+      "name": "/knowhub-feishu-v2-d6e99d894d3a-frontend-1",
+      "service": "frontend",
+      "state": "running",
+      "health": null,
+      "source_revision": "8edb2ab4a218c37f47d12772ce97696597423eef"
+    },
+    {
+      "name": "/knowhub-feishu-v2-d6e99d894d3a-app-1",
+      "service": "app",
+      "state": "running",
+      "health": "healthy",
+      "source_revision": "8edb2ab4a218c37f47d12772ce97696597423eef"
+    },
+    {
+      "name": "/knowhub-feishu-v2-d6e99d894d3a-redis-1",
+      "service": "redis",
+      "state": "running",
+      "health": null,
+      "source_revision": null
+    },
+    {
+      "name": "/knowhub-feishu-v2-d6e99d894d3a-docreader-1",
+      "service": "docreader",
+      "state": "running",
+      "health": "healthy",
+      "source_revision": "bb3e85d1214a3b390b360742d48c3c5f7e75b439"
+    },
+    {
+      "name": "/knowhub-feishu-v2-d6e99d894d3a-entry-1",
+      "service": "entry",
+      "state": "running",
+      "health": null,
+      "source_revision": "1444b404b2cc71605cac59e29579160056e1fd32"
+    },
+    {
+      "name": "/knowhub-feishu-v2-d6e99d894d3a-entry-preview-1",
+      "service": "entry-preview",
+      "state": "running",
+      "health": null,
+      "source_revision": "1444b404b2cc71605cac59e29579160056e1fd32"
+    },
+    {
+      "name": "/knowhub-feishu-v2-d6e99d894d3a-postgres-1",
+      "service": "postgres",
+      "state": "running",
+      "health": "healthy",
+      "source_revision": null
+    }
+  ],
+  "removed_containers": 835,
+  "previously_active_removed": 33,
+  "remaining_total_containers": 15,
+  "previously_mounted_volumes_preserved": 405,
+  "missing_volumes": [],
+  "http_checks": [
+    {
+      "url": "http://172.30.232.42/",
+      "status": 200,
+      "sample_bytes": 1000
+    },
+    {
+      "url": "http://127.0.0.1:28480/health",
+      "status": 200,
+      "sample_bytes": 15
+    },
+    {
+      "url": "http://127.0.0.1:28481/",
+      "status": 200,
+      "sample_bytes": 1000
+    }
+  ],
+  "deleted_images": false,
+  "deleted_volumes": false,
+  "mysql_modified": false,
+  "business_acceptance": "NOT_RUN",
+  "new_main_deployed": false,
+  "server_evidence": "/mnt/sata0/disk-maintenance-20261117/weknora-container-retirement-20261202",
+  "unused_network_retirement": {
+    "utc": "2026-12-02T10:11:15.151510+00:00",
+    "removed_count": 94,
+    "skipped": [],
+    "remaining_networks": [
+      "host",
+      "none",
+      "knowhub-feishu-v2-d6e99d894d3a-network",
+      "bridge"
+    ],
+    "retained_network_endpoints": 8
+  }
+}

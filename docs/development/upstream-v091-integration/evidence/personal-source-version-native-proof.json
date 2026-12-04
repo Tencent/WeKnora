@@ -1,0 +1,43 @@
+{
+  "pr": 457,
+  "head": "c24a7a1f14c922d29dda0c7570eebf1672bbcbd1",
+  "tested_source": "eb5d343f7985b9ebe68e55e2b487097557724f4c",
+  "native_run": 47249022177,
+  "matched_changed_blobs": [
+    ".github/workflows/upstream-v091-personal-source-version.yml",
+    "docs/development/upstream-v091-integration/07-progress-tracker.md",
+    "internal/application/service/portal_mcp.go",
+    "internal/application/service/portal_source_version_test.go"
+  ],
+  "baseline": {
+    "root_pass": 0,
+    "all_pass": 1,
+    "all_fail": 3,
+    "skips": 0,
+    "failed_cases": [
+      "TestPortalDocumentSourceVersion/utc_nanoseconds",
+      "TestPortalDocumentSourceVersion/stored_file_hash",
+      "TestPortalDocumentSourceVersion"
+    ]
+  },
+  "candidate": {
+    "root_pass": 9,
+    "all_pass": 18,
+    "all_fail": 0,
+    "skips": 0,
+    "failed_cases": []
+  },
+  "log_sha256": {
+    "baseline.jsonl": "b2239e995a3c03ccb97a4c94ae4aa3942a4aaeda4fc755bf549390ad813f4edd",
+    "baseline.stderr": "543e621c4cb7a9ad2d112ccb7a2ddcdb50092d505a2a86f7ad4411ea536da3c0",
+    "candidate.jsonl": "d2ba5d57af7387bfde2bb6b8788457c2c0abd901f543e00cb5883ad5a0c072ee",
+    "candidate.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source.txt": "f595b55631d55b844d7e27195b02073f297173545f241037f640e00ae499ccb9"
+  },
+  "applicable_ci": "PASS_15_SUCCESS_3_SKIP",
+  "deployment": "NOT_RUN",
+  "actual_new_version_mcp_business_output": "NOT_RUN",
+  "business_AB": "NOT_RUN",
+  "production": "NOT_RUN",
+  "live_provider_calls": 0
+}

@@ -16,9 +16,11 @@ import (
 	apprepo "github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/models/chat"
+	"github.com/Tencent/WeKnora/internal/models/physicalcall"
 	"github.com/Tencent/WeKnora/internal/tracing/langfuse"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
+	"github.com/Tencent/WeKnora/internal/wiki/tableguard"
 	"github.com/google/uuid"
 	"github.com/hibiken/asynq"
 	"golang.org/x/sync/errgroup"
@@ -53,6 +55,8 @@ func (s *wikiIngestService) scheduleFollowUp(
 	batchSize, maxInflight int,
 	rateLimited bool,
 ) bool {
+	// A document-bound operator request returns to the ordinary bounded backlog.
+	payload.KnowledgeID = ""
 	if s.pendingRepo == nil {
 		return false
 	}
@@ -252,6 +256,7 @@ func (s *wikiIngestService) newWikiBatchContext(
 		extractionInstructions = wikiConfig.ExtractionInstructions
 	}
 	return &WikiBatchContext{
+		StrictTables: wikiConfig != nil && wikiConfig.TableProtection == "strict_cells",
 		SlugTitle: func(ctx context.Context, slug string) string {
 			m := resolveSlugs(ctx, []string{slug})
 			return m[slug]
@@ -351,6 +356,10 @@ func (s *wikiIngestService) processWikiIngest(ctx context.Context, t *asynq.Task
 		exitStatus = "invalid_payload"
 		return fmt.Errorf("wiki ingest: unmarshal payload: %w", err)
 	}
+	if !validWikiStartKnowledgeID(payload.KnowledgeID) {
+		exitStatus = "invalid_payload"
+		return errors.New("wiki ingest: invalid selected knowledge ID")
+	}
 
 	defer func() {
 		if p := recover(); p != nil {
@@ -431,6 +440,13 @@ func (s *wikiIngestService) processWikiIngest(ctx context.Context, t *asynq.Task
 		return s.releaseIngestForUnavailableWiki(ctx, kb.ID, "wiki disabled")
 	}
 
+	if !kb.WikiConfig.ValidTableProtection() {
+		return errWikiStrictTableConfiguration
+	}
+	if kb.WikiConfig != nil && kb.WikiConfig.TableProtection == "strict_cells" && !wikiPageRecoveryEnabled() {
+		exitStatus = "strict_table_configuration_required"
+		return errWikiStrictTableConfiguration
+	}
 	var synthesisModelID string
 	if kb.WikiConfig != nil {
 		synthesisModelID = kb.WikiConfig.SynthesisModelID
@@ -503,7 +519,11 @@ func (s *wikiIngestService) processWikiIngest(ctx context.Context, t *asynq.Task
 	var peekedIDs []int64
 	var claimOwnership map[int64]time.Time
 	var loadErr error
-	if s.redisClient != nil {
+	if payload.KnowledgeID != "" {
+		pendingOps, peekedIDs, claimOwnership, loadErr = s.claimSelectedWikiWithOwnership(
+			ctx, payload.KnowledgeBaseID, payload.KnowledgeID,
+		)
+	} else if s.redisClient != nil {
 		pendingOps, peekedIDs, claimOwnership, loadErr = s.claimPendingListWithOwnership(
 			ctx, payload.KnowledgeBaseID, batchSize,
 		)
@@ -524,7 +544,7 @@ func (s *wikiIngestService) processWikiIngest(ctx context.Context, t *asynq.Task
 		return fmt.Errorf("wiki ingest: load pending list: %w", loadErr)
 	}
 	pendingOpsCount = len(pendingOps)
-	if s.redisClient != nil && len(claimOwnership) > 0 {
+	if len(claimOwnership) > 0 {
 		ctx = types.WithWikiClaimOwner(ctx, payload.TenantID, payload.KnowledgeBaseID, claimOwnership)
 	}
 	if len(pendingOps) == 0 {
@@ -567,7 +587,7 @@ func (s *wikiIngestService) processWikiIngest(ctx context.Context, t *asynq.Task
 	// the timeout path. Lite mode peeks without claiming, so there is nothing
 	// to release.
 	claimsSettled := false
-	if s.redisClient != nil && len(peekedIDs) > 0 {
+	if (s.redisClient != nil || payload.KnowledgeID != "") && len(peekedIDs) > 0 {
 		defer func() {
 			if claimsSettled {
 				return
@@ -621,6 +641,9 @@ func (s *wikiIngestService) processWikiIngest(ctx context.Context, t *asynq.Task
 		return proofErr
 	}
 	ctx = proofCtx
+	if wikiPageRecoveryEnabled() {
+		ctx = apprepo.WithWikiRecoveryBatch(ctx)
+	}
 	pendingOps, peekedIDs, err = s.selectWikiPending(
 		ctx,
 		payload.KnowledgeBaseID,
@@ -842,6 +865,7 @@ func (s *wikiIngestService) processWikiIngest(ctx context.Context, t *asynq.Task
 	egReduce.SetLimit(reduceParallel) // Reduce phase limit (LLM + DB concurrent connections, configurable)
 
 	var reduceMu sync.Mutex
+	var strictTableErr error
 	var allPagesAffected []string
 	var ingestPagesAffected []string
 	var retractPagesAffected []string
@@ -915,7 +939,9 @@ func (s *wikiIngestService) processWikiIngest(ctx context.Context, t *asynq.Task
 					batchCtx,
 					kidToWikiSpan,
 				)
-				return reduceErr
+				// Classify reduction errors below; a failed page merge is not
+				// a lock-acquisition failure and still retains its pending work.
+				return nil
 			})
 			if lockErr != nil {
 				collectUnapplied(updates)
@@ -938,6 +964,11 @@ func (s *wikiIngestService) processWikiIngest(ctx context.Context, t *asynq.Task
 				return nil
 			}
 			if reduceErr != nil {
+				if errors.Is(reduceErr, tableguard.ErrChanged) || errors.Is(reduceErr, tableguard.ErrUnsupported) {
+					reduceMu.Lock()
+					strictTableErr = errors.Join(strictTableErr, reduceErr)
+					reduceMu.Unlock()
+				}
 				// The page's read-modify-write failed, so this slug's update
 				// never landed. Re-queue the contributing documents (same
 				// fail_count budget as a map failure) so a later batch retries
@@ -969,10 +1000,26 @@ func (s *wikiIngestService) processWikiIngest(ctx context.Context, t *asynq.Task
 		})
 	}
 	_ = egReduce.Wait()
+	if strictTableErr != nil {
+		exitStatus = "strict_table_review_required"
+		failureCtx, stopFailure := wikiIngestCleanupContext(ctx)
+		for _, result := range docResults {
+			if result.WikiSpan != nil {
+				s.tracker().FailSpan(failureCtx, result.WikiSpan, "STRICT_TABLE_REVIEW_REQUIRED",
+					"Generated table changes were not applied; original work retained", strictTableErr)
+			}
+		}
+		stopFailure()
+		return strictTableErr // Retain operations and original claims; abnormal-exit cleanup only releases ownership.
+	}
+
 	advanceStage("postprocess")
 
 	tailCtx, tailCancel := wikiIngestPostProcessContext(ctx, len(allPagesAffected))
 	defer tailCancel()
+	if wikiPageRecoveryEnabled() {
+		tailCtx = apprepo.WithWikiRecoveryPostprocess(tailCtx)
+	}
 	tailCtx, firstAddPostErrors := withWikiPostErrors(tailCtx)
 
 	// Sanitize the doc summary pages produced by this batch BEFORE we
@@ -1639,7 +1686,9 @@ func (s *wikiIngestService) mapOneDocument(
 		return nil, nil, nil
 	}
 
-	chunks, err := s.chunkRepo.ListChunksByKnowledgeID(ctx, payload.TenantID, knowledgeID)
+	chunks, err := s.chunkRepo.ListChunksByKnowledgeIDAndTypes(ctx, payload.TenantID, knowledgeID, []types.ChunkType{
+		types.ChunkTypeText, types.ChunkTypeImageOCR,
+	})
 	if err != nil {
 		s.tracker().FailSpan(ctx, wikiSpan, "LIST_CHUNKS_FAILED", err.Error(), err)
 		return nil, nil, fmt.Errorf("get chunks: %w", err)
@@ -1650,7 +1699,9 @@ func (s *wikiIngestService) mapOneDocument(
 		return nil, nil, nil
 	}
 
-	content := reconstructEnrichedContent(ctx, s.chunkRepo, payload.TenantID, chunks)
+	content := appendScannedPageText(
+		reconstructEnrichedContent(ctx, s.chunkRepo, payload.TenantID, chunks), chunks,
+	)
 	rawRuneCount := len([]rune(content))
 	if len([]rune(content)) > maxContentForWiki {
 		content = string([]rune(content)[:maxContentForWiki])
@@ -1861,7 +1912,7 @@ func (s *wikiIngestService) mapOneDocument(
 			knowledgeID,
 			operationID,
 			candidatesXML,
-			chunks,
+			wikiCitationChunks(chunks),
 			lang,
 			batchCtx,
 		)
@@ -2319,12 +2370,14 @@ func (s *wikiIngestService) reduceSlugUpdates(
 		if pageSpan == nil {
 			return
 		}
+		spanCtx, spanCancel := wikiIngestCleanupContext(ctx)
+		defer spanCancel()
 		if err != nil {
-			s.tracker().FailSpan(ctx, pageSpan, "REDUCE_FAILED", err.Error(), err)
+			s.tracker().FailSpan(spanCtx, pageSpan, "REDUCE_FAILED", err.Error(), err)
 			return
 		}
 		if !changed {
-			s.tracker().SkipSpan(ctx, pageSpan, "no_change")
+			s.tracker().SkipSpan(spanCtx, pageSpan, "no_change")
 			return
 		}
 		out := types.JSONMap{
@@ -2341,10 +2394,50 @@ func (s *wikiIngestService) reduceSlugUpdates(
 			out["chunk_refs"] = len(page.ChunkRefs)
 			out["aliases"] = []string(page.Aliases)
 		}
-		s.tracker().EndSpan(ctx, pageSpan, out)
+		s.tracker().EndSpan(spanCtx, pageSpan, out)
 	}()
 
-	page, err = s.wikiService.GetPageBySlug(ctx, kbID, slug)
+	for attempt := 1; ; attempt++ {
+		if ctx.Err() != nil {
+			return false, "", false, ctx.Err()
+		}
+		if attempt > 1 {
+			updates, err = s.filterLiveUpdates(ctx, kbID, updates)
+			if err != nil || len(updates) == 0 {
+				return false, "", false, err
+			}
+			batchCtx = s.wikiPageRetryContext(kbID, batchCtx)
+		}
+		changed, affectedType, additionFailed, err = s.reduceSlugUpdatesOnce(
+			ctx, chatModel, kbID, slug, updates, tenantID, batchCtx, &page)
+		if !errors.Is(err, apprepo.ErrWikiPageConflict) || attempt >= wikiPageConflictMaxAttempts {
+			if err != nil {
+				changed = false
+			}
+			return changed, affectedType, additionFailed, err
+		}
+		if waitErr := waitWikiPageConflictRetry(ctx, attempt); waitErr != nil {
+			return false, affectedType, additionFailed, waitErr
+		}
+	}
+}
+
+// reduceSlugUpdatesOnce rereads one page without replaying document extraction.
+func (s *wikiIngestService) reduceSlugUpdatesOnce(
+	ctx context.Context, chatModel chat.Chat, kbID, slug string, updates []SlugUpdate,
+	tenantID uint64, batchCtx *WikiBatchContext, pageResult **types.WikiPage,
+) (changed bool, affectedType string, additionFailed bool, err error) {
+	// Retry filtering can remove contributors. Billing/source identity must
+	// use this attempt's live updates rather than the outer span's original list.
+	contributors := make([]string, 0, len(updates))
+	seen := make(map[string]bool, len(updates))
+	for _, update := range updates {
+		if update.KnowledgeID != "" && !seen[update.KnowledgeID] {
+			seen[update.KnowledgeID] = true
+			contributors = append(contributors, update.KnowledgeID)
+		}
+	}
+	page, err := s.wikiService.GetPageBySlug(ctx, kbID, slug)
 	if err != nil && !errors.Is(err, apprepo.ErrWikiPageNotFound) {
 		return false, "", false, err
 	}
@@ -2378,6 +2471,7 @@ func (s *wikiIngestService) reduceSlugUpdates(
 		// anyway, but be explicit.
 		err = nil
 	}
+	*pageResult = page
 	updates, firstAddSources, dependencyErr := s.firstAddDependencies(ctx, page, updates)
 	if dependencyErr != nil {
 		return false, "", false, dependencyErr
@@ -2386,6 +2480,7 @@ func (s *wikiIngestService) reduceSlugUpdates(
 		return false, "", false, nil
 	}
 	firstAddPreviousBody := page.Content
+	ctx = withWikiCheckpointPage(ctx, page, exists, updates)
 
 	affectedType = "ingest"
 
@@ -2411,6 +2506,11 @@ func (s *wikiIngestService) reduceSlugUpdates(
 		}
 	}
 
+	if exists && len(retracts) > 0 && batchCtx != nil && batchCtx.StrictTables {
+		if err := tableguard.Check(page.Content, ""); err != nil {
+			return false, affectedType, false, tableguard.ErrUnsupported
+		}
+	}
 	if summaryUpdate != nil {
 		page.Title = summaryUpdate.DocTitle + " - Summary"
 		page.Content = summaryUpdate.SummaryBody
@@ -2427,8 +2527,15 @@ func (s *wikiIngestService) reduceSlugUpdates(
 		page.ChunkRefs = types.StringArray{}
 		changed = true
 
+		if err = s.checkWikiPageRetrySources(ctx, kbID, updates); err != nil {
+			return false, affectedType, false, err
+		}
 		if exists {
-			_, err = s.wikiService.UpdatePage(ctx, page)
+			writeCtx := ctx
+			if len(retracts) > 0 {
+				writeCtx = types.WithWikiShrinkAllowed(ctx)
+			}
+			_, err = s.wikiService.UpdatePage(writeCtx, page)
 		} else {
 			_, err = s.wikiService.CreatePage(ctx, page)
 		}
@@ -2666,6 +2773,27 @@ func (s *wikiIngestService) reduceSlugUpdates(
 				"InstructionScope":        "wiki_content",
 			},
 		)
+		if wikiCheckpointAlreadyPersisted(err) {
+			return false, affectedType, false, nil
+		}
+		if errors.Is(err, physicalcall.ErrOutcomeUnknown) || errors.Is(err, physicalcall.ErrLedgerUnavailable) {
+			// This also applies during the physical-only rollout stage. The
+			// legacy best-effort branch must not acknowledge unresolved work.
+			return false, affectedType, true, err
+		}
+		if err != nil && wikiPageRecoveryEnabled() {
+			checkpointPage, hasCheckpoint := ctx.Value(wikiCheckpointPageKey{}).(wikiCheckpointPage)
+			if hasCheckpoint && checkpointPage.eligible {
+				// A durable recovery refusal or unavailable result is unfinished
+				// work. Preserve it for the caller rather than acknowledging a
+				// failed generation through the legacy best-effort branch.
+				return false, affectedType, true, err
+			}
+		}
+
+		if ctx.Err() != nil {
+			return false, affectedType, true, ctx.Err()
+		}
 
 		if err == nil && updatedContent != "" {
 			// Translate request-local handles (ref-N) the model copied from the
@@ -2695,10 +2823,9 @@ func (s *wikiIngestService) reduceSlugUpdates(
 			if len(additions) > 0 {
 				additionFailed = true
 			}
-			// Don't propagate the LLM error to the named return: it has
-			// already been logged, and the eg.Go caller would otherwise
-			// log it a second time as "reduce failed for slug".
-			err = nil
+			// Refused output is unfinished work. Preserve the original page and
+			// return the error so owning documents retain their retry state.
+			return false, affectedType, additionFailed, err
 		}
 	}
 
@@ -2725,8 +2852,15 @@ func (s *wikiIngestService) reduceSlugUpdates(
 		// the existing refs; addition rounds append the newly-cited chunks
 		// on top of what was already there, deduplicated.
 		page.ChunkRefs = mergeChunkRefs(page.ChunkRefs, additions)
+		if err = s.checkWikiPageRetrySources(ctx, kbID, updates); err != nil {
+			return false, affectedType, false, err
+		}
 		if exists {
-			_, err = s.wikiService.UpdatePage(ctx, page)
+			writeCtx := ctx
+			if len(retracts) > 0 {
+				writeCtx = types.WithWikiShrinkAllowed(ctx)
+			}
+			_, err = s.wikiService.UpdatePage(writeCtx, page)
 		} else {
 			_, err = s.wikiService.CreatePage(ctx, page)
 		}

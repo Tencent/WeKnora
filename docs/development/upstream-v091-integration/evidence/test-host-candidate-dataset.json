@@ -1,0 +1,13 @@
+{
+  "observed_utc": "2026-12-04T05:16:36.557091+00:00",
+  "source": "2a378c667c80eeac0314788704f4a0920b9be700",
+  "binary_sha256": "2e07799bd62c8f72ab63442b738670b75b1173338f0e45a35b61c221778b9b2d",
+  "scope": "EXISTING_POSTGRES_CONTAINER_REUSED_OWNED_DATABASE_TWO_SERIAL_ROOTS",
+  "exit_code": 0,
+  "root_passes": 2,
+  "all_passes": 4,
+  "skips": 0,
+  "remaining_fixture_user_tables": 0,
+  "no_business_or_model_calls": true,
+  "deployment": "NOT_RUN"
+}

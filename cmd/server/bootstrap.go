@@ -99,24 +99,23 @@ func bootstrapSystemAdmin(ctx context.Context, userSvc interfaces.UserService, e
 			bootstrapEnvVar, email, user.ID)
 		return
 	}
-	_, total, err := userSvc.ListSystemAdmins(ctx, 0, 1)
+	bootstrapper, ok := userSvc.(interface {
+		BootstrapSystemAdmin(context.Context, string, string) (bool, error)
+	})
+	if !ok {
+		logger.Warnf(ctx, "[bootstrap] atomic first-administrator store unavailable; skipping promotion")
+		return
+	}
+	granted, err := bootstrapper.BootstrapSystemAdmin(ctx, user.ID, email)
 	if err != nil {
 		logger.Warnf(ctx,
 			"[bootstrap] %s=%s: cannot verify existing system admins, skipping promotion: %v",
 			bootstrapEnvVar, email, err)
 		return
 	}
-	if total > 0 {
+	if !granted {
 		logger.Infof(ctx,
-			"[bootstrap] %s=%s: %d system admin(s) already exist; not promoting user %s",
-			bootstrapEnvVar, email, total, user.ID)
-		return
-	}
-	user.IsSystemAdmin = true
-	if err := userSvc.UpdateUser(ctx, user); err != nil {
-		logger.Warnf(ctx,
-			"[bootstrap] %s=%s: failed to promote user %s: %v",
-			bootstrapEnvVar, email, user.ID, err)
+			"[bootstrap] system administrator already exists; not promoting user %s", user.ID)
 		return
 	}
 	logger.Infof(ctx,

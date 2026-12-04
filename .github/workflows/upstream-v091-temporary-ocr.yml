@@ -1,0 +1,74 @@
+name: Temporary document OCR integrity
+on:
+  pull_request:
+    paths:
+      - internal/application/service/temporary_document*.go
+      - internal/application/service/ocr_sanitizer*.go
+      - internal/models/vlm/**
+      - .github/workflows/upstream-v091-temporary-ocr.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: temporary-ocr-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native-transcription-and-fallback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GOMAXPROCS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Same actual temporary-document contract on accepted baseline
+        run: |
+          set -euo pipefail
+          mkdir -p temporary-ocr-evidence
+          baseline="$RUNNER_TEMP/temporary-ocr-baseline"
+          git worktree add --detach "$baseline" eb4fa9d7a455700faaa992ee4b625658e5886cd1
+          cp internal/application/service/temporary_document_ocr_integrity_test.go "$baseline/internal/application/service/"
+          set +e
+          (cd "$baseline" && go test -json -race -p 2 -count=1 -timeout=5m ./internal/application/service \
+            -run '^TestTemporaryOCR(FailureDoesNotBecomeCaption|RejectsTruncatedRemoteText)$') \
+            > temporary-ocr-evidence/baseline.jsonl 2> temporary-ocr-evidence/baseline.stderr
+          status=$?
+          set -e
+          test "$status" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          rows=[json.loads(s) for s in Path('temporary-ocr-evidence/baseline.jsonl').read_text().splitlines()]
+          assert not any(r.get('Action') in ['build-fail','skip'] for r in rows)
+          failures={r.get('Test') for r in rows if r.get('Action')=='fail'}
+          root='TestTemporaryOCRFailureDoesNotBecomeCaption'
+          assert {root+'/'+n for n in ['unknown_request','invalid_empty','invalid_table']} <= failures
+          assert 'TestTemporaryOCRRejectsTruncatedRemoteText' in failures
+          passed={r.get('Test') for r in rows if r.get('Action')=='pass'}
+          assert {root+'/explicit_no_text',root+'/valid_sparse'} <= passed
+          PY
+      - name: Actual service and loopback provider race regression
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD > temporary-ocr-evidence/source.txt
+          go test -json -race -p 2 -count=3 -timeout=5m ./internal/application/service \
+            -run '^(TestTemporaryOCR|TestApplyImageUnderstanding|TestApproxTextContentRunes|TestCollectImageBytes)' \
+            > temporary-ocr-evidence/candidate.jsonl 2> temporary-ocr-evidence/candidate.stderr
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          rows=[json.loads(s) for s in Path('temporary-ocr-evidence/candidate.jsonl').read_text().splitlines()]
+          assert not any(r.get('Action') in ['fail','build-fail','skip'] for r in rows)
+          for name in ['TestTemporaryOCRFailureDoesNotBecomeCaption','TestTemporaryOCRRejectsTruncatedRemoteText']:
+              assert sum(r.get('Action')=='pass' and r.get('Test')==name for r in rows)==3
+          PY
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: temporary-ocr-${{ github.sha }}
+          path: temporary-ocr-evidence/

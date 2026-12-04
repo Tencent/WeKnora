@@ -1,0 +1,85 @@
+{
+  "workflow_run": 47119184650,
+  "workflow_result": "SUCCESS",
+  "candidate_head": "99c4ffb3dbd73f963bc5d82bf0bdbf87d25dab02",
+  "tested_pr_merge": "0fe7df89b4264c9b541e059fa69a3282c36ee51b",
+  "tested_paths_equal_to_candidate_head": [
+    "internal/evaluation/runs/store.go",
+    "internal/evaluation/runs/history_test.go",
+    "internal/types/interfaces/evaluation_center.go",
+    "internal/application/service/evaluation_runs.go",
+    "internal/handler/evaluation_runs.go",
+    "internal/handler/evaluation_history_test.go",
+    "frontend/src/api/evaluation.ts",
+    "frontend/src/views/evaluation/EvaluationCenter.vue",
+    "frontend/src/views/evaluation/EvaluationCenter.test.ts",
+    ".github/workflows/upstream-v091-evaluation-center.yml"
+  ],
+  "native_history_contract_passes": {
+    "TestEvaluationHistoryKeysetPagination/sqlite": 3,
+    "TestEvaluationHistoryKeysetPagination/postgres": 3,
+    "TestEvaluationHistoryHTTP": 3,
+    "TestEvaluationHistoryHTTPLegacyCompatibility": 3
+  },
+  "race": true,
+  "repetitions": 3,
+  "real_PostgreSQL_and_SQLite": true,
+  "skipped_history_contracts": [],
+  "other_run_store_root_passes": {
+    "TestEvaluationHistoryKeysetPagination": 3,
+    "TestEvaluationRunsReceiptsAndRestart": 3,
+    "TestEvaluationRunsGlobalAdmissionAndControls": 3
+  },
+  "artifacts": [
+    {
+      "id": 15731325064,
+      "name": "evaluation-history-evidence-0fe7df89b4264c9b541e059fa69a3282c36ee51b",
+      "reported_github_archive_digest": "sha256:d008618d0dbfae7ab77f043f99da9c1a8c93ebdf011c8af734b922cf8174e62d",
+      "downloaded_files": {
+        "runs.jsonl": "534361ace10955127802b22f8a97aa8e743d0ed9d591319eefb9bed9e4828104",
+        "runs.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "source.txt": "863aed44c7cb869d6e8ee6da50b52d081dd88f043337012959acc9b35880b806"
+      }
+    },
+    {
+      "id": 15727777380,
+      "name": "evaluation-rerank-evidence-0fe7df89b4264c9b541e059fa69a3282c36ee51b",
+      "reported_github_archive_digest": "sha256:ed0042a715b4f569488b867d5c8768711e199b5f6c2bf5afd2552eb42bebce04",
+      "downloaded_files": {
+        "baseline.jsonl": "1d56b0059f59edf34624527f2ee46c96155073eec5514fb537d3d2a6d1738ad4",
+        "baseline.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "candidate.jsonl": "59209086c33f17fa41128ff37be2149e29f1fbdd7d5c163d53371c6a7f2d4433",
+        "candidate.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "search-baseline.jsonl": "34a807116247455a2d2b8103d450d71609a2fc4d497ad08a011104a69844de22",
+        "search-baseline.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "source.txt": "863aed44c7cb869d6e8ee6da50b52d081dd88f043337012959acc9b35880b806"
+      }
+    }
+  ],
+  "baseline_behavior": "NOT_RUN; new MVP capability, no baseline product failure claimed",
+  "local": {
+    "SQLite_race": "PASS",
+    "current_and_legacy_HTTP_race": "PASS",
+    "Vue_controller_report_comparison_tests": 36,
+    "type_check": "PASS",
+    "serial_frontend_build": "PASS",
+    "optional_service_vet": "NOT_RUN_TO_COMPLETION"
+  },
+  "retained_failures": [
+    {
+      "scope": "local first controller fixture",
+      "result": "FAIL",
+      "cause": "fixture returned null comparison; actual helper injected, unchanged assertion passes"
+    },
+    {
+      "scope": "local first frontend build",
+      "result": "FAIL",
+      "cause": "Less timeout in unchanged BrowserConnectionSettings; identical serial build passes, cause unproven"
+    }
+  ],
+  "real_provider_calls": 0,
+  "server_operations": 0,
+  "business_acceptance": "NOT_RUN",
+  "test_deployment": "NOT_RUN",
+  "production": "NOT_RUN"
+}

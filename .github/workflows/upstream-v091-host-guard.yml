@@ -1,0 +1,25 @@
+name: Upstream v091 host resource guard
+
+on:
+  pull_request:
+    paths:
+      - scripts/ops/upstream_v091_resource_guard.py
+      - scripts/ops/upstream_v091_test_host.py
+      - scripts/ops/upstream_v091_engine_regression.py
+      - scripts/ops/test_upstream_v091_resource_guard.py
+      - .github/workflows/upstream-v091-host-guard.yml
+
+permissions:
+  contents: read
+
+jobs:
+  host-admission-and-lease:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover -s scripts/ops -p test_upstream_v091_resource_guard.py -v
+      - run: python -m py_compile scripts/ops/upstream_v091_resource_guard.py scripts/ops/upstream_v091_test_host.py scripts/ops/upstream_v091_engine_regression.py

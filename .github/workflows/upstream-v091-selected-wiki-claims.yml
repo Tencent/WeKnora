@@ -1,0 +1,45 @@
+name: Upstream v091 selected Wiki claims
+
+on:
+  pull_request:
+    paths:
+      - internal/application/repository/task_queue*.go
+      - internal/types/interfaces/task_queue.go
+      - .github/workflows/upstream-v091-selected-wiki-claims.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: selected-wiki-claims-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  selected-claims-postgres-and-race:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: paradedb/paradedb:v0.22.2-pg17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: synthetic-task-progress-only
+          POSTGRES_DB: weknora_task_progress_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d weknora_task_progress_test"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Verify selected and automatic whole-document claims with race detection
+        env:
+          GOMAXPROCS: '4'
+          WEKNORA_TEST_POSTGRES_DSN: host=127.0.0.1 port=5432 user=postgres password=synthetic-task-progress-only dbname=weknora_task_progress_test sslmode=disable
+          REQUIRE_TASK_PROGRESS_POSTGRES: '1'
+        run: >-
+          go test -race -p 2 -count=3 -timeout=8m ./internal/application/repository
+          -run '^(TestClaimKnowledge|TestTaskPendingOps_|TestTaskDeadLetter_)'

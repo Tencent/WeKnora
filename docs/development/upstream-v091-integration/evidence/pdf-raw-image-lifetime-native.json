@@ -1,0 +1,127 @@
+{
+  "pull_request": 439,
+  "tested_head": "0bb9722ffa1fc1320331f52242aed3da3c5cee4a",
+  "tested_source": "90702664cfbda9b565fc527bbb9cf3b5e046e400",
+  "native_workflow_run": 47199468800,
+  "full_docreader_workflow_run": 47199468709,
+  "all_changed_file_blobs_match_tested_head": 6,
+  "baseline": {
+    "source": "1c478caee431b34319bba7444718a045dc8eda4d",
+    "mode": "baseline",
+    "results": [
+      {
+        "tests": 2,
+        "failed_assertions": [
+          "docreader.tests.test_pdf_raw_image_lifetime.PDFRawImageLifetimeTest.test_automatic_scanned_route_releases_previous_page",
+          "docreader.tests.test_pdf_raw_image_lifetime.PDFRawImageLifetimeTest.test_forced_scanned_route_releases_previous_page"
+        ],
+        "errors": 0,
+        "skips": 0
+      }
+    ]
+  },
+  "candidate": {
+    "native_contract_tests": 2,
+    "repetitions": 3,
+    "passes": 6,
+    "errors": 0,
+    "skips": 0
+  },
+  "related_native": {
+    "tests": 75,
+    "passes": 72,
+    "skipped_cases": [
+      {
+        "case": "docreader.tests.test_pdf_router.Gpt3PaperLayoutTest.test_gpt3_page0_title_and_authors",
+        "reason": "gpt3.pdf not in testdata"
+      },
+      {
+        "case": "docreader.tests.test_pdf_router.ResNetPaperFigureTest.test_resnet_figures_and_captions",
+        "reason": "resnet.pdf not available"
+      },
+      {
+        "case": "docreader.tests.test_pdf_router.ScanEnglishDictLayoutTest.test_scan_en_dict_page0_has_word_spaces",
+        "reason": "scan_en_dict.pdf not in testdata"
+      }
+    ]
+  },
+  "full_native_docreader": {
+    "tests": 487,
+    "passes": 474,
+    "skipped_cases": [
+      {
+        "case": "test_excel_parser.ExcelFormatDetectionTest.test_open_legacy_xls_bytes_with_xlsx_extension",
+        "reason": "LibreOffice not available"
+      },
+      {
+        "case": "test_excel_parser.ExcelParserTest.test_parse_en_calcchain_shared_strings_case",
+        "reason": "en_calcchain.xlsx fixture not available"
+      },
+      {
+        "case": "test_excel_parser.XlsxMergeFillTest.test_parse_en_mergecell_workbook",
+        "reason": "en_mergecell.xlsx fixture not available"
+      },
+      {
+        "case": "test_markdown_table_util.TestMarkdownTableUtil.test_normalize_markitdown_en_tables",
+        "reason": "en_tables.docx fixture not available"
+      },
+      {
+        "case": "test_pdf_router.Gpt3PaperLayoutTest.test_gpt3_page0_title_and_authors",
+        "reason": "gpt3.pdf not in testdata"
+      },
+      {
+        "case": "test_pdf_router.ResNetPaperFigureTest.test_resnet_figures_and_captions",
+        "reason": "resnet.pdf not available"
+      },
+      {
+        "case": "test_pdf_router.ScanEnglishDictLayoutTest.test_scan_en_dict_page0_has_word_spaces",
+        "reason": "scan_en_dict.pdf not in testdata"
+      },
+      {
+        "case": "test_ppt_convert.TestPptConvert.test_image_heavy_legacy_ppt_extracts_images",
+        "reason": "LibreOffice not available"
+      },
+      {
+        "case": "test_ppt_convert.TestPptConvert.test_legacy_ppt_magic",
+        "reason": "legacy PPT fixture not available"
+      },
+      {
+        "case": "test_ppt_convert.TestPptConvert.test_legacy_ppt_requires_soffice",
+        "reason": "legacy PPT fixture not available"
+      },
+      {
+        "case": "test_ppt_convert.TestPptConvert.test_normalize_pptx_passthrough",
+        "reason": "PPTX fixture not available"
+      },
+      {
+        "case": "test_ppt_convert.TestPptConvert.test_pptx_does_not_need_conversion",
+        "reason": "PPTX fixture not available"
+      },
+      {
+        "case": "test_ppt_convert.TestPptConvert.test_wmf_legacy_ppt_extracts_rasterized_image",
+        "reason": "LibreOffice not available"
+      }
+    ],
+    "go_client_job": "SUCCESS",
+    "log_sha256": "c74d3774fc4c9e9999c19bdd4e8b3375d3ced50e1bd2a3bb81e367c9ea18f20f"
+  },
+  "artifact_sha256": {
+    "pdf-image-lifetime-evidence-90702664cfbda9b565fc527bbb9cf3b5e046e400\\baseline.json": "e29c75afed55bc3e09ce58980313eeab8c1adad58c7fcc1f502cdb5acfc176e5",
+    "pdf-image-lifetime-evidence-90702664cfbda9b565fc527bbb9cf3b5e046e400\\baseline.log": "90ab85d7c666f3a4552330c57b0a8c2c9f79d1b3eb16293bbda3ee3696e3f3c9",
+    "pdf-image-lifetime-evidence-90702664cfbda9b565fc527bbb9cf3b5e046e400\\candidate.json": "431fc22ffdab1ab5a04ff3a5ffd5518b7ba8fd9543c04a726be646ddcab95b60",
+    "pdf-image-lifetime-evidence-90702664cfbda9b565fc527bbb9cf3b5e046e400\\candidate.log": "90086b7bfb828857e351705614ebc6c642def2b24d5c6e1a60b44205b4867c71",
+    "pdf-image-lifetime-evidence-90702664cfbda9b565fc527bbb9cf3b5e046e400\\related-native.log": "22bc343a4babac8e5f83b9c9b16c72cb247211dc8e496aa24baab926b784e448",
+    "pdf-image-lifetime-evidence-90702664cfbda9b565fc527bbb9cf3b5e046e400\\source.txt": "b1e82a21ccca47dd20769181ba98d1f1c6197f768279c31e6d6e51db767886c4"
+  },
+  "full_ci": "PASS",
+  "merged_main": "c68da90a4545d565362bcd213fb888e8bb3cb9d9",
+  "test_deployment": "NOT_RUN",
+  "real_large_document_rss_and_latency": "NOT_RUN",
+  "real_business_acceptance": "NOT_RUN",
+  "production": "NOT_RUN",
+  "applicable_checks": {
+    "success": 10,
+    "skip": 3
+  },
+  "all_changed_blobs_match_accepted_merge": true
+}

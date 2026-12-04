@@ -33,9 +33,9 @@ watch(visible, shown => {
   if (!shown) hovering.value = false
 })
 
-const issueCount = computed(() => summary.value.failed + summary.value.duplicate + summary.value.cancelled)
+const issueCount = computed(() => summary.value.failed + summary.value.duplicate + summary.value.cancelled + summary.value.skipped)
 const isUploading = computed(() => summary.value.stage === 'uploading')
-const pendingTransfers = computed(() => summary.value.waiting + summary.value.uploading)
+const pendingTransfers = computed(() => summary.value.waiting + summary.value.uploading + summary.value.saving)
 const parseSettled = computed(() => summary.value.uploaded - summary.value.parsing)
 
 watch(issueCount, count => {
@@ -102,6 +102,7 @@ const headline = computed(() => {
   if (s.stage === 'parsing') {
     return t('uploadTasks.titleParsing', { done: parseSettled.value, total: s.uploaded })
   }
+  if (s.skipped === s.total && s.total > 0) return `预检完成：已跳过 ${s.skipped} 个文件`
   if (s.ready === 0 && s.failed + s.duplicate === 0) return t('uploadTasks.titleCancelled')
   if (issueCount.value === 0) return t('uploadTasks.titleDone')
   return t('uploadTasks.titleDoneWithIssues', { ok: s.ready, bad: issueCount.value })
@@ -109,7 +110,7 @@ const headline = computed(() => {
 
 const subline = computed(() => {
   const s = summary.value
-  if (s.stage !== 'uploading') return destination.value
+  if (s.stage !== 'uploading') return `${destination.value} · ${formatFileSize(s.loadedBytes) || '0 B'} / ${formatFileSize(s.totalBytes) || '0 B'}`
   const transferred = `${formatFileSize(s.loadedBytes) || '0 B'} / ${formatFileSize(s.totalBytes) || '0 B'}`
   return remainingText.value ? `${transferred} · ${remainingText.value}` : transferred
 })
@@ -124,6 +125,7 @@ const badge = computed<{ tone: BadgeTone; icon: string; ring: number | null }>((
   if (s.stage === 'parsing') {
     return { tone: 'brand', icon: 'file-search', ring: s.uploaded > 0 ? parseSettled.value / s.uploaded : 0 }
   }
+  if (s.skipped === s.total && s.total > 0) return { tone: 'warning', icon: 'info-circle', ring: null }
   if (s.ready === 0 && s.failed + s.duplicate === 0) return { tone: 'neutral', icon: 'close', ring: null }
   if (issueCount.value > 0) return { tone: 'warning', icon: 'error', ring: null }
   return { tone: 'success', icon: 'check', ring: null }
@@ -142,9 +144,11 @@ const legend = computed(() => {
   const s = summary.value
   return [
     { key: 'ready', label: t('uploadTasks.legend.ready'), count: s.ready },
-    { key: 'active', label: t('uploadTasks.legend.active'), count: s.uploading + s.parsing },
+    { key: 'active', label: t('uploadTasks.legend.active'), count: s.uploading + s.saving + s.parsing },
     { key: 'waiting', label: t('uploadTasks.legend.waiting'), count: s.waiting },
-    { key: 'failed', label: t('uploadTasks.legend.failed'), count: s.failed },
+    { key: 'failed', label: '上传失败', count: s.upload_failed },
+    { key: 'parse-failed', label: '解析失败', count: s.parse_failed },
+    { key: 'skipped', label: '预检跳过', count: s.skipped },
     { key: 'duplicate', label: t('uploadTasks.legend.duplicate'), count: s.duplicate },
   ].filter(entry => entry.count > 0)
 })
@@ -159,7 +163,7 @@ const hint = computed(() => {
 
 const isIssue = (item: UploadItem) => {
   const phase = itemPhase(item)
-  return phase === 'failed' || phase === 'duplicate' || phase === 'cancelled'
+  return phase === 'skipped' || phase === 'upload_failed' || phase === 'parse_failed' || phase === 'duplicate' || phase === 'cancelled'
 }
 
 const groups = computed(() => {
@@ -200,7 +204,7 @@ const finishedCleanly = computed(() => {
 watch([finishedCleanly, hovering], ([clean, hover]) => {
   if (dismissTimer) clearTimeout(dismissTimer)
   dismissTimer = null
-  if (clean && !hover) dismissTimer = setTimeout(() => store.dismiss(), AUTO_DISMISS_MS)
+  if (clean && !hover) dismissTimer = setTimeout(() => { store.collapsed = true }, AUTO_DISMISS_MS)
 })
 
 // ---- leaving the page ---------------------------------------------------
@@ -224,6 +228,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
+  <Teleport to="body">
   <Transition name="upload-tasks-panel">
     <section
       v-if="visible && items.length > 0"
@@ -253,22 +258,7 @@ onBeforeUnmount(() => {
           >
             <template #icon><t-icon :name="collapsed ? 'chevron-up' : 'chevron-down'" /></template>
           </t-button>
-          <t-popconfirm
-            v-if="isUploading"
-            theme="warning"
-            attach="body"
-            placement="top-right"
-            :content="t('uploadTasks.closeConfirm', { count: pendingTransfers })"
-            :confirm-btn="{ content: t('uploadTasks.closeConfirmOk'), theme: 'danger' }"
-            :cancel-btn="{ content: t('uploadTasks.closeConfirmKeep') }"
-            @confirm="store.dismiss()"
-          >
-            <t-button variant="text" shape="square" size="small" :aria-label="t('uploadTasks.close')">
-              <template #icon><t-icon name="close" /></template>
-            </t-button>
-          </t-popconfirm>
           <t-button
-            v-else
             variant="text"
             shape="square"
             size="small"
@@ -301,6 +291,13 @@ onBeforeUnmount(() => {
       </div>
 
       <div v-if="!collapsed" class="panel-body">
+        <p class="panel-hint" data-testid="upload-statistics">
+          原始选择 {{ summary.total }} · 可上传 {{ summary.eligible }} · 跳过 {{ summary.skipped }}<br>
+          当前并发 {{ summary.uploading + summary.saving }} / 3 · 上传中 {{ summary.uploading }} · 排队 {{ summary.queued }} · 保存中 {{ summary.saving }}<br>
+          已上传 {{ summary.uploaded }} · 解析中 {{ summary.parsing }} · 成功 {{ summary.ready }}<br>
+          上传失败 {{ summary.upload_failed }} · 解析失败 {{ summary.parse_failed }} · 重复 {{ summary.duplicate }} · 取消 {{ summary.cancelled }}
+        </p>
+        <t-button variant="text" size="small" @click="store.clearFinished()">清空已成功任务</t-button>
         <p v-if="hint" class="panel-hint" :class="`is-${summary.stage}`">
           <t-icon :name="hint.icon" />
           <span>{{ hint.text }}</span>
@@ -340,6 +337,7 @@ onBeforeUnmount(() => {
               @cancel="store.cancelItem"
               @retry="store.retryItem"
               @open="openItem"
+              @reparse="store.reparseItem"
             />
           </template>
         </div>
@@ -363,6 +361,7 @@ onBeforeUnmount(() => {
       </div>
     </section>
   </Transition>
+  </Teleport>
 </template>
 
 <style scoped lang="less">
@@ -371,7 +370,7 @@ onBeforeUnmount(() => {
   right: var(--app-space-6);
   bottom: var(--app-space-6);
   // Above page content, below modal shells and drawers.
-  z-index: var(--z-dropdown);
+  z-index: var(--z-dropdown, 1000);
   display: flex;
   flex-direction: column;
   width: 380px;

@@ -9,7 +9,7 @@ from io import BytesIO
 logger = logging.getLogger(__name__)
 
 
-def install_readonly_merge_fill(content: bytes, excel_file) -> bool:
+def install_readonly_merge_fill(content: bytes, excel_file, *, percent_as_text=False) -> bool:
     """Fill merge values before pandas type inference, using its read-only reader.
 
     Only the sheet currently being parsed is materialized. Pivot caches, charts
@@ -25,6 +25,11 @@ def install_readonly_merge_fill(content: bytes, excel_file) -> bool:
     workbook = getattr(excel_file, "book", None)
     if not callable(original) or not getattr(workbook, "read_only", False):
         return False
+    if percent_as_text:
+        from docreader.parser.xlsx_rows import supports_readonly_formatting
+
+        if not supports_readonly_formatting(reader):
+            return False
     if list(signature(original).parameters) != ["sheet", "file_rows_needed"]:
         return False
     implementation = getattr(original, "__func__", None)
@@ -58,7 +63,9 @@ def install_readonly_merge_fill(content: bytes, excel_file) -> bool:
         owner = reader_ref()
         if owner is None:
             raise RuntimeError("Excel reader is no longer available")
-        rows = readonly_sheet_data(owner, sheet, file_rows_needed, implementation)
+        rows = readonly_sheet_data(
+            owner, sheet, file_rows_needed, implementation, percent_as_text=percent_as_text
+        )
         sheet_ranges = ranges.get(sheet.title, ())
         if not sheet_ranges:
             return rows
@@ -210,7 +217,7 @@ def _has_merged_cells(content: bytes) -> bool:
         workbook.close()
 
 
-def fill_merged_cells_xlsx(content: bytes) -> bytes:
+def fill_merged_cells_xlsx(content: bytes, *, percent_as_text=False) -> bytes:
     """Unmerge ranges and copy the master cell value into every covered cell.
 
     openpyxl only stores values on the top-left cell of a merge; pandas then
@@ -218,7 +225,7 @@ def fill_merged_cells_xlsx(content: bytes) -> bytes:
     """
     if not zipfile.is_zipfile(BytesIO(content)):
         return content
-    if not _has_merged_cells(content):
+    if not percent_as_text and not _has_merged_cells(content):
         return content
 
     from openpyxl import load_workbook
@@ -226,6 +233,17 @@ def fill_merged_cells_xlsx(content: bytes) -> bytes:
     wb = load_workbook(BytesIO(content), data_only=True)
     changed = False
     for ws in wb.worksheets:
+        if percent_as_text:
+            from docreader.parser.xlsx_percent import _format_percentage
+
+            # Convert before merge expansion: only the master has the style.
+            for row in ws.iter_rows():
+                for cell in row:
+                    formatted = _format_percentage(cell.value, cell.number_format)
+                    if formatted is not None:
+                        cell.value = formatted
+                        cell.number_format = "General"
+                        changed = True
         if not ws.merged_cells.ranges:
             continue
         for merge_range in list(ws.merged_cells.ranges):

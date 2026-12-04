@@ -1,0 +1,103 @@
+name: Knowledge finalizer attempt ownership
+on:
+  pull_request:
+    paths:
+      - internal/application/repository/knowledge*.go
+      - internal/application/service/knowledge*.go
+      - internal/application/service/extract.go
+      - internal/application/service/wiki_ingest.go
+      - internal/types/interfaces/knowledge.go
+      - .github/workflows/upstream-v091-finalize-attempt.yml
+  push:
+    branches: ['fix/upstream-v091-finalize-attempt-fence']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: finalize-attempt-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  attempt-owner-postgres-and-race:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: paradedb/paradedb:v0.22.2-pg17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: weknora_finalize_attempt_test
+        ports: ['5432:5432']
+        options: >-
+          --memory=768m --cpus=1
+          --health-cmd="pg_isready -U postgres -d weknora_finalize_attempt_test"
+          --health-interval=5s --health-timeout=3s --health-retries=20
+    env:
+      GOMAXPROCS: '2'
+      WEKNORA_REPOSITORY_TEST_POSTGRES_DSN: postgres://postgres:postgres@127.0.0.1:5432/weknora_finalize_attempt_test?sslmode=disable
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Native SQLite headers
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends libsqlite3-dev
+      - name: Same actual repository contract on accepted baseline
+        run: |
+          set -euo pipefail
+          mkdir -p finalize-attempt-evidence
+          baseline="$RUNNER_TEMP/finalize-attempt-baseline"
+          git worktree add --detach "$baseline" 2a392ee9264e342b3f237292e47d8583638f84d1
+          cp internal/application/repository/knowledge_finalize_contract_test.go "$baseline/internal/application/repository/"
+          set +e
+          (cd "$baseline" && go test -json -tags sqlite_fts5 ./internal/application/repository \
+            -run '^TestFinalizeSubtaskAttemptContract$' -count=1 -timeout=3m) \
+            > finalize-attempt-evidence/baseline.jsonl 2> finalize-attempt-evidence/baseline.stderr
+          status=$?
+          set -e
+          test "$status" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          rows=[json.loads(s) for s in Path('finalize-attempt-evidence/baseline.jsonl').read_text().splitlines() if s.startswith('{')]
+          failed={r.get('Test') for r in rows if r.get('Action')=='fail' and '/' in r.get('Test','')}
+          assert failed=={'TestFinalizeSubtaskAttemptContract/stale','TestFinalizeSubtaskAttemptContract/lookup_failure'}
+          controls={r.get('Test') for r in rows if r.get('Action')=='pass'}
+          assert {'TestFinalizeSubtaskAttemptContract/'+n for n in ['current','legacy','tracking_unavailable']} <= controls
+          assert not any(r.get('Action')=='skip' for r in rows)
+          PY
+      - name: Actual SQLite/PostgreSQL attempt ownership and seed serialization
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD > finalize-attempt-evidence/source.txt
+          go test -json -race -tags sqlite_fts5 ./internal/application/repository \
+            -run '^TestFinalizeSubtask' -count=3 -timeout=5m \
+            > finalize-attempt-evidence/repository.jsonl 2> finalize-attempt-evidence/repository.stderr
+      - name: Actual graph completion and shortfall ownership with bounded detached retries
+        run: |
+          set -euo pipefail
+          go test -json -race -tags sqlite_fts5 ./internal/application/service -count=3 -timeout=5m \
+            -run '^(TestChunkExtractCompletionDoesNotDrainNewParseAttempt|TestPostProcessShortfallUsesResolvedParseAttempt|TestFinalizeSubtaskDetachedRetriesTransientFailure|TestReleaseSubtaskSlotGivesUpAfterBoundedRetries|TestReleaseSubtaskSlotIgnoresCallerCancellation|TestKnowledgePostProcessShortfallReleaseContinuesPastFailure)$' \
+            > finalize-attempt-evidence/service.jsonl 2> finalize-attempt-evidence/service.stderr
+      - name: Require actual PostgreSQL race coverage, not skips or empty runs
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          for name in ['repository','service']:
+              rows=[json.loads(s) for s in Path(f'finalize-attempt-evidence/{name}.jsonl').read_text().splitlines() if s.startswith('{')]
+              assert not any(r.get('Action') in ['fail','skip'] for r in rows)
+              assert any(r.get('Action')=='pass' and r.get('Test') for r in rows)
+              if name=='repository':
+                  for test in ['TestFinalizeSubtaskAttemptCheckSerializesWithNewSeedPostgres',
+                               'TestFinalizeSubtaskFencesParseAttempt/postgres']:
+                      assert sum(r.get('Action')=='pass' and r.get('Test')==test for r in rows)==3
+          PY
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: finalize-attempt-${{ github.sha }}
+          path: finalize-attempt-evidence/

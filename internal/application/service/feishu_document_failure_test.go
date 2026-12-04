@@ -24,6 +24,26 @@ func TestFeishuDocumentFailureClassification(t *testing.T) {
 	}{
 		{&repository.LegacyFenceError{Reason: "source_revision_content_conflict"}, "source_revision_content_conflict"},
 		{&repository.LegacyFenceError{Reason: "latest_source_snapshot_changed"}, ""},
+		{
+			&repository.LegacyFenceError{Reason: "latest_source_baseline_expired"},
+			"source_verification_unavailable",
+		},
+		{&repository.LegacyFenceError{Reason: "latest_source_baseline_changed"}, ""},
+		{errors.New("latest_source_baseline_expired"), ""},
+		{
+			errors.Join(
+				&repository.LegacyFenceError{Reason: "latest_source_baseline_expired"},
+				feishusafety.ErrClosed,
+			),
+			"",
+		},
+		{
+			errors.Join(
+				&repository.LegacyFenceError{Reason: "latest_source_baseline_expired"},
+				types.ErrStaleSyncExecution,
+			),
+			"",
+		},
 		{errors.New("latest_source_snapshot_changed"), ""},
 		{
 			&feishuStagingRefusal{reason: "versioned_image_staging_required"},
@@ -141,9 +161,11 @@ func TestFeishuDocumentFetchFailureClassification(t *testing.T) {
 	require.Equal(t, "feishu_document_fetch_transient", feishuDocumentFetchFailureCode(ds, item))
 	item.Metadata["feishu_error_category"] = "rate_limit"
 	require.Equal(t, "feishu_document_fetch_rate_limited", feishuDocumentFetchFailureCode(ds, item))
-	for _, category := range []string{"permission", "not_found"} {
+	for category, code := range map[string]string{
+		"permission": "feishu_document_permission_denied", "not_found": "feishu_document_not_found",
+	} {
 		item.Metadata["feishu_error_category"] = category
-		require.Equal(t, "feishu_document_access_unavailable", feishuDocumentFetchFailureCode(ds, item))
+		require.Equal(t, code, feishuDocumentFetchFailureCode(ds, item))
 	}
 	for _, category := range []string{"auth", "unclassified", "permanent"} {
 		item.Metadata["feishu_error_category"] = category

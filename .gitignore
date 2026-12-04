@@ -67,3 +67,4 @@ miniprogram/project.private.config.json
 # Local Playwright artifacts
 frontend/test-results/
 frontend/playwright-report/
+frontend/tests/platform-users/evidence/

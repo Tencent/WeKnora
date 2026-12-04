@@ -1,0 +1,236 @@
+{
+  "target": "84e282ba321c59a401c12d51bdd4c0d443e06d1b",
+  "affected_reviews": 12,
+  "new_review_count": 0,
+  "reviews": {
+    "0d8a820065e0f24c5deac5d7a58f4ce0d3226b0f": {
+      "target": "84e282ba321c59a401c12d51bdd4c0d443e06d1b",
+      "previous_reviewed_local_sha": "a6ae1e145513c90669f47b237f3023e231f9ce6b",
+      "paths": {
+        "internal/application/service/knowledgebase_search_rerank.go": {
+          "before": "72791ea4af6ed47a05a3e58b38da8fdb224476e5",
+          "after": "7d4ccd900c144b48970f93be2a85fddd845e6ce4",
+          "group": "rerank",
+          "delta_sha256": "5a1f6c5cd422578134188d3d663c3c11fcd69c10a222e7696d38d656902d58a6"
+        }
+      },
+      "source_delta_notes": {
+        "rerank": "Reviewed accepted462 actual picker/projection/caller and69 total native race passes. Active purpose/default selection preserves request/tenant precedence and model owner. Legacy evaluation/default PATCH/vision gaps and real Rerank A/B remain."
+      },
+      "new_review_count": 0
+    },
+    "2d1cd2712acbbd56f38c55d6dd48515cf94888bc": {
+      "target": "84e282ba321c59a401c12d51bdd4c0d443e06d1b",
+      "previous_reviewed_local_sha": "2d7db8037b3c3c10c600bf56e1c3f5fb6eb7e2d9",
+      "paths": {
+        "frontend/src/views/system/DocumentProgress.vue": {
+          "before": "61d311440fa1299744bbd60d2995169241bd24bc",
+          "after": "366e24e94a2464b982fc1aa953db701db7915ab7",
+          "group": "wiki_console",
+          "delta_sha256": "1163380e53366168806cc8a12424b5d13228933f6f5bcb6ea04ff83bed601f80"
+        },
+        "frontend/src/views/system/DocumentProgress.test.ts": {
+          "before": "3a9b5a54ae9ae1b021e064d58487617dcc24f1da",
+          "after": "558567c56a3d520fc84527273f835c6475846b2b",
+          "group": "wiki_console",
+          "delta_sha256": "73cb8ff18f56d253813999d8907919bc7711e4cdeaa4f225762f62e19c165708"
+        }
+      },
+      "source_delta_notes": {
+        "wiki_console": "Reviewed accepted463 full SFC lifecycle delta,15 actual component contracts, typecheck and exact-head CI. Active-only refresh, retained filters and stale/unmount fences preserve task/API/governor/permission logic. No manager delegation or pause/cancel completion claim."
+      },
+      "new_review_count": 0
+    },
+    "eceeb94324126b2b54d6a013e1abd256ac29d365": {
+      "target": "84e282ba321c59a401c12d51bdd4c0d443e06d1b",
+      "previous_reviewed_local_sha": "a6ae1e145513c90669f47b237f3023e231f9ce6b",
+      "paths": {
+        "internal/application/service/knowledgebase_search_rerank.go": {
+          "before": "72791ea4af6ed47a05a3e58b38da8fdb224476e5",
+          "after": "7d4ccd900c144b48970f93be2a85fddd845e6ce4",
+          "group": "rerank",
+          "delta_sha256": "5a1f6c5cd422578134188d3d663c3c11fcd69c10a222e7696d38d656902d58a6"
+        }
+      },
+      "source_delta_notes": {
+        "rerank": "Reviewed accepted462 actual picker/projection/caller and69 total native race passes. Active purpose/default selection preserves request/tenant precedence and model owner. Legacy evaluation/default PATCH/vision gaps and real Rerank A/B remain."
+      },
+      "new_review_count": 0
+    },
+    "6e91b671ee7bea694ca5a21059443c1ba9ffe0cb": {
+      "target": "84e282ba321c59a401c12d51bdd4c0d443e06d1b",
+      "previous_reviewed_local_sha": "c0c062ab56f92132a5db9380d3e31e5c07b2174b",
+      "paths": {
+        "internal/application/service/knowledgebase_search_rerank.go": {
+          "before": "72791ea4af6ed47a05a3e58b38da8fdb224476e5",
+          "after": "7d4ccd900c144b48970f93be2a85fddd845e6ce4",
+          "group": "rerank",
+          "delta_sha256": "5a1f6c5cd422578134188d3d663c3c11fcd69c10a222e7696d38d656902d58a6"
+        }
+      },
+      "source_delta_notes": {
+        "rerank": "Reviewed accepted462 actual picker/projection/caller and69 total native race passes. Active purpose/default selection preserves request/tenant precedence and model owner. Legacy evaluation/default PATCH/vision gaps and real Rerank A/B remain."
+      },
+      "new_review_count": 0
+    },
+    "8cf6ba572bc49dc97dcdc7c290e409a03a2577b5": {
+      "target": "84e282ba321c59a401c12d51bdd4c0d443e06d1b",
+      "previous_reviewed_local_sha": "c0c062ab56f92132a5db9380d3e31e5c07b2174b",
+      "paths": {
+        "internal/application/service/knowledgebase_search_rerank_test.go": {
+          "before": "b81b275bd9bd3fa3231448bff3e38625bb306f16",
+          "after": "fa4057641c346733288a767e02e8b0172c81af86",
+          "group": "rerank",
+          "delta_sha256": "5389d80f8befbd7d8e514cae28ec0bc1b159b86b84526e5527062098a22ae19c"
+        }
+      },
+      "source_delta_notes": {
+        "rerank": "Reviewed accepted462 actual picker/projection/caller and69 total native race passes. Active purpose/default selection preserves request/tenant precedence and model owner. Legacy evaluation/default PATCH/vision gaps and real Rerank A/B remain."
+      },
+      "new_review_count": 0
+    },
+    "89cb4ba6e41dc0ff3f614c03f6c84d5e55e7e0cb": {
+      "target": "84e282ba321c59a401c12d51bdd4c0d443e06d1b",
+      "previous_reviewed_local_sha": "2a392ee9264e342b3f237292e47d8583638f84d1",
+      "paths": {
+        "frontend/src/views/system/DocumentProgress.test.ts": {
+          "before": "3a9b5a54ae9ae1b021e064d58487617dcc24f1da",
+          "after": "558567c56a3d520fc84527273f835c6475846b2b",
+          "group": "wiki_console",
+          "delta_sha256": "73cb8ff18f56d253813999d8907919bc7711e4cdeaa4f225762f62e19c165708"
+        },
+        "frontend/src/views/system/DocumentProgress.vue": {
+          "before": "61d311440fa1299744bbd60d2995169241bd24bc",
+          "after": "366e24e94a2464b982fc1aa953db701db7915ab7",
+          "group": "wiki_console",
+          "delta_sha256": "1163380e53366168806cc8a12424b5d13228933f6f5bcb6ea04ff83bed601f80"
+        },
+        "frontend/src/views/system/RuntimeQueues.vue": {
+          "before": "2adf8bf98a1041078651a182948ae125bd65de71",
+          "after": "ebd605dc60c1f6b5839d841fdf55198aac71bb23",
+          "group": "wiki_console",
+          "delta_sha256": "78675647fa74422889d30050e6025e14d392502bbf1335647b2e6e6e1510bb98"
+        }
+      },
+      "source_delta_notes": {
+        "wiki_console": "Reviewed accepted463 full SFC lifecycle delta,15 actual component contracts, typecheck and exact-head CI. Active-only refresh, retained filters and stale/unmount fences preserve task/API/governor/permission logic. No manager delegation or pause/cancel completion claim."
+      },
+      "new_review_count": 0
+    },
+    "dacb9c2643bdfe7b3f95e0d96e1584513b27f3a2": {
+      "target": "84e282ba321c59a401c12d51bdd4c0d443e06d1b",
+      "previous_reviewed_local_sha": "eb4fa9d7a455700faaa992ee4b625658e5886cd1",
+      "paths": {
+        "internal/application/service/knowledgebase_search_rerank.go": {
+          "before": "72791ea4af6ed47a05a3e58b38da8fdb224476e5",
+          "after": "7d4ccd900c144b48970f93be2a85fddd845e6ce4",
+          "group": "rerank",
+          "delta_sha256": "5a1f6c5cd422578134188d3d663c3c11fcd69c10a222e7696d38d656902d58a6"
+        },
+        "internal/application/service/knowledgebase_search_rerank_test.go": {
+          "before": "b81b275bd9bd3fa3231448bff3e38625bb306f16",
+          "after": "fa4057641c346733288a767e02e8b0172c81af86",
+          "group": "rerank",
+          "delta_sha256": "5389d80f8befbd7d8e514cae28ec0bc1b159b86b84526e5527062098a22ae19c"
+        }
+      },
+      "source_delta_notes": {
+        "rerank": "Reviewed accepted462 actual picker/projection/caller and69 total native race passes. Active purpose/default selection preserves request/tenant precedence and model owner. Legacy evaluation/default PATCH/vision gaps and real Rerank A/B remain."
+      },
+      "new_review_count": 0
+    },
+    "db7046b85effa8104fed2f51a38cd65226c97b6d": {
+      "target": "84e282ba321c59a401c12d51bdd4c0d443e06d1b",
+      "previous_reviewed_local_sha": "eb4fa9d7a455700faaa992ee4b625658e5886cd1",
+      "paths": {
+        "internal/infrastructure/docparser/grpc_parser.go": {
+          "before": "1e47df6a06c4f36fee8aa56a9cc8a9c475ae5d26",
+          "after": "4cea4303ae5a261b9c4bf64b6a816049dbbc0c80",
+          "group": "grpc",
+          "delta_sha256": "a19801912d4260727c8db516b56b7f5bbc712b47a2a7055bb1ec5627e930c645"
+        },
+        "internal/application/service/knowledge_process.go": {
+          "before": "31d67dc83229a18587362f705dbecce953e4be10",
+          "after": "36bc8fcf9b3209c433365ad0cd9948b43d470e7c",
+          "group": "attempt",
+          "delta_sha256": "e41fcdf45e12741f9dd7ee5c04628ad2cfe147911dd19b04f1ad9037a5008d2e"
+        }
+      },
+      "source_delta_notes": {
+        "grpc": "Reviewed accepted461 safe wrapper delta and24 native race passes. Preserve process-wide resolver default and explicit DNS/TLS/token/configurable transport/parser semantic spans. No engine/model or unrelated parser change.",
+        "attempt": "Reviewed accepted458 positive-attempt writer lock/MAX-span fence and resolved-attempt propagation, native93 repository+18 service race passes. Managed Feishu exclusion/source/history/no-replay preserved. Attempt0 and queue-drain unknown ownership remain separate."
+      },
+      "new_review_count": 0
+    },
+    "a1450d382e39a06977cc395aaf822eebab87c69e": {
+      "target": "84e282ba321c59a401c12d51bdd4c0d443e06d1b",
+      "previous_reviewed_local_sha": "eb4fa9d7a455700faaa992ee4b625658e5886cd1",
+      "paths": {
+        "internal/application/service/knowledge_process.go": {
+          "before": "31d67dc83229a18587362f705dbecce953e4be10",
+          "after": "36bc8fcf9b3209c433365ad0cd9948b43d470e7c",
+          "group": "attempt",
+          "delta_sha256": "e41fcdf45e12741f9dd7ee5c04628ad2cfe147911dd19b04f1ad9037a5008d2e"
+        }
+      },
+      "source_delta_notes": {
+        "attempt": "Reviewed accepted458 positive-attempt writer lock/MAX-span fence and resolved-attempt propagation, native93 repository+18 service race passes. Managed Feishu exclusion/source/history/no-replay preserved. Attempt0 and queue-drain unknown ownership remain separate."
+      },
+      "new_review_count": 0
+    },
+    "a7d915a70a96081dd697617ffb1f94af8e29fe29": {
+      "target": "84e282ba321c59a401c12d51bdd4c0d443e06d1b",
+      "previous_reviewed_local_sha": "eb4fa9d7a455700faaa992ee4b625658e5886cd1",
+      "paths": {
+        "internal/application/service/temporary_document.go": {
+          "before": "4a932fc9b052b2309017b1cc4ff9c8303aa29b75",
+          "after": "68a52d00500c80910a01ad78b26588c636b36874",
+          "group": "temporary_ocr",
+          "delta_sha256": "3b4c0471a0bf073a33b3cd9665df02ae120bc51f414fa669496921ce94ac641a"
+        }
+      },
+      "source_delta_notes": {
+        "temporary_ocr": "Reviewed accepted460 extraction marker/validation and invalid-output no-caption fallback, native51 race passes. Retains parsed body/images and valid sparse/no-text controls. Parser-error admission and per-page partial UI remain separate."
+      },
+      "new_review_count": 0
+    },
+    "98fb3f91c2233612855375cf804bb97005f00a87": {
+      "target": "84e282ba321c59a401c12d51bdd4c0d443e06d1b",
+      "previous_reviewed_local_sha": "eb4fa9d7a455700faaa992ee4b625658e5886cd1",
+      "paths": {
+        "internal/application/repository/knowledge.go": {
+          "before": "91e9de08928b02a300acbac159c4b3c5718b43cf",
+          "after": "6c66ffa005b5a83871aa202b342ed370233ca82d",
+          "group": "attempt",
+          "delta_sha256": "374c10925134aea369bcef35dbdc82fb017b2ea6869a28841b9e2e4f8ce6743f"
+        },
+        "internal/types/interfaces/knowledge.go": {
+          "before": "e7cfe3c6504c81b7a37138d5eac972f4f30ddce4",
+          "after": "3956d1d40257a7a53a111038cb25200f52b878ee",
+          "group": "attempt",
+          "delta_sha256": "7a9d4e17efba22f069f8e32992797427ab07b498e4b8869b65f53f20246797c2"
+        }
+      },
+      "source_delta_notes": {
+        "attempt": "Reviewed accepted458 positive-attempt writer lock/MAX-span fence and resolved-attempt propagation, native93 repository+18 service race passes. Managed Feishu exclusion/source/history/no-replay preserved. Attempt0 and queue-drain unknown ownership remain separate."
+      },
+      "new_review_count": 0
+    },
+    "7c6be8bdf21e2e5ce85d828fe5bf765d64d75f25": {
+      "target": "84e282ba321c59a401c12d51bdd4c0d443e06d1b",
+      "previous_reviewed_local_sha": "eb4fa9d7a455700faaa992ee4b625658e5886cd1",
+      "paths": {
+        "internal/application/service/knowledge_process.go": {
+          "before": "31d67dc83229a18587362f705dbecce953e4be10",
+          "after": "36bc8fcf9b3209c433365ad0cd9948b43d470e7c",
+          "group": "attempt",
+          "delta_sha256": "e41fcdf45e12741f9dd7ee5c04628ad2cfe147911dd19b04f1ad9037a5008d2e"
+        }
+      },
+      "source_delta_notes": {
+        "attempt": "Reviewed accepted458 positive-attempt writer lock/MAX-span fence and resolved-attempt propagation, native93 repository+18 service race passes. Managed Feishu exclusion/source/history/no-replay preserved. Attempt0 and queue-drain unknown ownership remain separate."
+      },
+      "new_review_count": 0
+    }
+  }
+}

@@ -108,33 +108,33 @@ func (p *UserPreferences) Scan(value interface{}) error {
 // User represents a user in the system
 type User struct {
 	// Unique identifier of the user
-	ID string `json:"id"         gorm:"type:varchar(36);primaryKey"`
+	ID string `json:"id"                     gorm:"type:varchar(36);primaryKey"`
 	// Username of the user
-	Username string `json:"username"   gorm:"type:varchar(100);uniqueIndex;not null"`
+	Username string `json:"username"               gorm:"type:varchar(100);uniqueIndex;not null"`
 	// Email address of the user
-	Email string `json:"email"      gorm:"type:varchar(255);uniqueIndex;not null"`
+	Email string `json:"email"                  gorm:"type:varchar(255);uniqueIndex;not null"`
 	// Hashed password of the user
-	PasswordHash string `json:"-"          gorm:"type:varchar(255);not null"`
+	PasswordHash string `json:"-"                      gorm:"type:varchar(255);not null"`
 	// Avatar URL of the user
-	Avatar string `json:"avatar"     gorm:"type:varchar(500)"`
+	Avatar string `json:"avatar"                 gorm:"type:varchar(500)"`
 	// Workspace ID that the user belongs to
-	TenantID uint64 `json:"tenant_id"  gorm:"index"`
+	TenantID uint64 `json:"tenant_id"              gorm:"index"`
 	// Whether the user is active
-	IsActive bool `json:"is_active"  gorm:"default:true"`
+	IsActive bool `json:"is_active"              gorm:"default:true"`
 	// Whether the user can access all workspaces (cross-workspace access)
 	CanAccessAllTenants bool `json:"can_access_all_tenants" gorm:"default:false"`
 	// Whether the user is a system administrator (independent of workspace roles)
-	IsSystemAdmin bool `json:"is_system_admin" gorm:"default:false;index"`
+	IsSystemAdmin bool `json:"is_system_admin"        gorm:"default:false;index"`
 	// Per-user UI/feature preferences.
 	// Stored as JSON (jsonb on Postgres, TEXT on SQLite) via the
 	// driver.Valuer / sql.Scanner methods on UserPreferences.
-	Preferences UserPreferences `json:"preferences" gorm:"type:jsonb;not null;default:'{}'"`
+	Preferences UserPreferences `json:"preferences"            gorm:"type:jsonb;not null;default:'{}'"`
 	// Creation time of the user
 	CreatedAt time.Time `json:"created_at"`
 	// Last updated time of the user
 	UpdatedAt time.Time `json:"updated_at"`
 	// Deletion time of the user
-	DeletedAt gorm.DeletedAt `json:"deleted_at" gorm:"index"`
+	DeletedAt gorm.DeletedAt `json:"deleted_at"             gorm:"index"`
 
 	// Association relationship, not stored in the database
 	Tenant *Tenant `json:"tenant,omitempty" gorm:"foreignKey:TenantID"`
@@ -142,7 +142,7 @@ type User struct {
 
 // AuthToken represents an authentication token
 type AuthToken struct {
-	SessionID string `json:"-" gorm:"size:36;index"`
+	SessionID string `json:"-"          gorm:"size:36;index"`
 	// Unique identifier of the token
 	ID string `json:"id"         gorm:"type:varchar(36);primaryKey"`
 	// User ID that owns this token
@@ -285,6 +285,8 @@ type RegisterResponse struct {
 
 // UserInfo represents user information for API responses
 type UserInfo struct {
+	EmployeeNo          string          `json:"employee_no,omitempty"`
+	AuthSource          string          `json:"auth_source,omitempty"`
 	ID                  string          `json:"id"`
 	Username            string          `json:"username"`
 	Email               string          `json:"email"`

@@ -1,14 +1,17 @@
 package chatpipeline
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"sync"
 
 	"github.com/Tencent/WeKnora/internal/config"
-	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/searchutil"
+	"github.com/Tencent/WeKnora/internal/sourceloc"
 	"github.com/Tencent/WeKnora/internal/tracing/langfuse"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -120,7 +123,7 @@ func (p *PluginSearch) OnEvent(ctx context.Context,
 	}()
 
 	wg.Wait()
-	if kbSearchErr != nil && len(allResults) == 0 {
+	if kbSearchErr != nil && (len(allResults) == 0 || requiredSearch(ctx)) {
 		pipelineError(ctx, "Search", "kb_search_failed", map[string]interface{}{
 			"error": kbSearchErr.Error(),
 		})
@@ -180,142 +183,102 @@ func getSearchResultFromHistory(chatManage *types.ChatManage) []*types.SearchRes
 	return nil
 }
 
+// removeDuplicateResults deduplicates repeated retrieval identities only.
+// Lowercasing/collapsing content can merge mA with MA, significant code
+// indentation, or equal values with different heading/source meanings.
 func removeDuplicateResults(results []*types.SearchResult) []*types.SearchResult {
-	seen := make(map[string]bool)
-	contentSig := make(map[string]string) // sig -> first chunk ID
-	var uniqueResults []*types.SearchResult
+	seen := make(map[string]bool, len(results))
+	unique := make([]*types.SearchResult, 0, len(results))
 	for _, r := range results {
-		// Only deduplicate by exact chunk ID — do NOT treat shared ParentChunkID
-		// as duplicates, because different child chunks of the same parent carry
-		// different content segments that may all be relevant.
-		if seen[r.ID] {
-			logger.Debugf(context.Background(), "Dedup: chunk %s removed due to duplicate ID", r.ID)
+		if r == nil {
 			continue
 		}
-		sig := buildContentSignature(r.Content)
-		if sig != "" {
-			if firstChunk, exists := contentSig[sig]; exists {
-				logger.Debugf(context.Background(), "Dedup: chunk %s removed due to content signature (dup of %s, sig prefix: %.50s...)", r.ID, firstChunk, sig)
-				continue
-			}
-			contentSig[sig] = r.ID
+		if r.ID != "" && seen[r.ID] {
+			continue
 		}
-		seen[r.ID] = true
-		uniqueResults = append(uniqueResults, r)
+		if r.ID != "" {
+			seen[r.ID] = true
+		}
+		unique = append(unique, r)
 	}
-	return uniqueResults
+	return unique
 }
 
-func buildContentSignature(content string) string {
-	return searchutil.BuildContentSignature(content)
-}
-
-// removePartialOverlaps drops chunks whose content is largely contained within
-// a higher-scored chunk, even across different knowledge sources. This catches
-// cross-KB duplicates and near-duplicates that exact-signature dedup misses.
-//
-// Two thresholds are used:
-//   - Substring containment: if the normalized short text is a literal substring
-//     of the normalized long text, the shorter chunk is removed.
-//   - Token overlap coefficient >= 0.85: if 85%+ of the smaller chunk's tokens
-//     appear in the larger chunk, the smaller one is redundant. Only applied
-//     when the two token sets are within maxOverlapSizeRatio of each other:
-//     near-duplicates are of similar size, while a long web page or parent
-//     chunk shares most words with any short chunk on its topic.
-//
-// Each text is tokenized once; tokenizing both sides of every pair ran jieba
-// O(n²) times over parent- and page-sized texts before the first token of
-// the answer.
-//
-// The input slice MUST already be deduplicated by ID/signature. Within each
-// pair the chunk with the lower score is the candidate for removal; ties are
-// broken by content length (longer wins).
+// removePartialOverlaps removes only lower-ranked evidence that is proven to
+// occupy the same source substring of another current result. Token similarity
+// (including a 2% unique-token tolerance) is not proof of equivalent facts.
+// Keep independent sources and ambiguous/rewritten bodies; existing bounded
+// parent-slot selection and MMR remain responsible for result diversity.
 func removePartialOverlaps(ctx context.Context, results []*types.SearchResult) []*types.SearchResult {
-	const (
-		overlapThreshold    = 0.85
-		maxOverlapSizeRatio = 3
-	)
-
-	if len(results) <= 1 {
-		return results
-	}
-
-	type normEntry struct {
-		norm   string
-		result *types.SearchResult
-		tokens map[string]struct{} // built on first use
-	}
-	tokensOf := func(e *normEntry) map[string]struct{} {
-		if e.tokens == nil {
-			e.tokens = searchutil.TokenizeSimple(e.result.Content)
+	removed := make([]bool, len(results))
+	trusted := make([]bool, len(results))
+	bodies := make([][]rune, len(results))
+	for i, r := range results {
+		if r != nil && chunkTrusted(r) {
+			trusted[i] = true
+			bodies[i] = []rune(r.Content)
 		}
-		return e.tokens
 	}
-
-	entries := make([]normEntry, 0, len(results))
-	for _, r := range results {
-		entries = append(entries, normEntry{
-			norm:   searchutil.NormalizeContent(r.Content),
-			result: r,
-		})
-	}
-
-	removed := make(map[int]bool)
-
-	for i := 0; i < len(entries); i++ {
-		if removed[i] {
+	for i, candidate := range results {
+		if candidate == nil || removed[i] || !trusted[i] {
 			continue
 		}
-		for j := i + 1; j < len(entries); j++ {
-			if removed[j] {
+		for j, kept := range results {
+			if i == j || kept == nil || removed[j] || !trusted[j] || !(kept.Score >= candidate.Score) {
 				continue
 			}
-
-			a, b := entries[i], entries[j]
-
-			shortIdx, longIdx := i, j
-			if len(a.norm) > len(b.norm) {
-				shortIdx, longIdx = j, i
+			// Equal bodies/ranks keep the first arrival, rather than allowing
+			// two entries to remove one another.
+			if kept.Score == candidate.Score && kept.StartAt == candidate.StartAt &&
+				kept.EndAt == candidate.EndAt && j > i {
+				continue
 			}
-
-			contained := searchutil.IsContentContained(
-				entries[shortIdx].norm, entries[longIdx].norm,
-			)
-
-			if !contained {
-				shortTokens, longTokens := tokensOf(&entries[shortIdx]), tokensOf(&entries[longIdx])
-				small, large := min(len(shortTokens), len(longTokens)), max(len(shortTokens), len(longTokens))
-				if small*maxOverlapSizeRatio < large ||
-					searchutil.TokenOverlapRatio(shortTokens, longTokens) < overlapThreshold {
-					continue
+			if !verifiedFactContainment(candidate, kept, bodies[j]) {
+				continue
+			}
+			recordMergedChild(ctx, kept.KnowledgeID, kept, candidate, "verified_overlap_image")
+			for _, id := range candidate.SubChunkID {
+				if !containsID(kept.SubChunkID, id) {
+					kept.SubChunkID = append(kept.SubChunkID, id)
 				}
 			}
-
-			victim := shortIdx
-			if entries[shortIdx].result.Score > entries[longIdx].result.Score {
-				victim = longIdx
-			}
-			removed[victim] = true
-
-			keptIdx := i
-			if victim == i {
-				keptIdx = j
-			}
+			kept.SourceLocators = sourceloc.MergeLocators(kept.SourceLocators, candidate.SourceLocators)
+			removed[i] = true
 			pipelineInfo(ctx, "Merge", "partial_overlap_drop", map[string]interface{}{
-				"kept_id":    entries[keptIdx].result.ID,
-				"dropped_id": entries[victim].result.ID,
-				"contained":  contained,
+				"kept_id": kept.ID, "dropped_id": candidate.ID, "contained": true,
+				"evidence": "same_source_exact_range",
 			})
+			break
 		}
 	}
-
-	out := make([]*types.SearchResult, 0, len(results)-len(removed))
-	for i, e := range entries {
-		if !removed[i] {
-			out = append(out, e.result)
+	out := make([]*types.SearchResult, 0, len(results))
+	for i, r := range results {
+		if r != nil && !removed[i] {
+			out = append(out, r)
 		}
 	}
 	return out
+}
+
+// Both ranges have already passed chunkTrusted; keptBody is cached once per
+// result to avoid quadratic retokenization/rune conversion of large passages.
+func verifiedFactContainment(candidate, kept *types.SearchResult, keptBody []rune) bool {
+	if candidate.ID == "" || kept.ID == "" || candidate.KnowledgeID == "" || candidate.KnowledgeBaseID == "" ||
+		candidate.KnowledgeID != kept.KnowledgeID || candidate.KnowledgeBaseID != kept.KnowledgeBaseID ||
+		candidate.ContextHeader != kept.ContextHeader || candidate.ChunkType != kept.ChunkType ||
+		candidate.ImageInfo != kept.ImageInfo ||
+		candidate.KnowledgeDescription != kept.KnowledgeDescription ||
+		candidate.KnowledgeCustomMetadata != kept.KnowledgeCustomMetadata ||
+		!bytes.Equal(candidate.ChunkMetadata, kept.ChunkMetadata) ||
+		!reflect.DeepEqual(candidate.SourceLocators, kept.SourceLocators) ||
+		len(candidate.CitationSources) > 0 || len(kept.CitationSources) > 0 ||
+		candidate.StartAt < 0 || kept.StartAt < 0 ||
+		candidate.StartAt < kept.StartAt || candidate.EndAt > kept.EndAt {
+		return false
+	}
+	// chunkTrusted establishes valid rune lengths. Compare at the actual
+	// position; matching the same word somewhere else is insufficient.
+	return string(keptBody[candidate.StartAt-kept.StartAt:candidate.EndAt-kept.StartAt]) == candidate.Content
 }
 
 func logSearchScoreSample(ctx context.Context, action string, results []*types.SearchResult) {
@@ -388,18 +351,27 @@ func (p *PluginSearch) searchByTargets(
 			}
 		}
 	} else {
+		if requiredSearch(ctx) {
+			return nil, errors.New("required_search_metadata_unavailable")
+		}
 		pipelineWarn(ctx, "Search", "batch_kb_fetch_error", map[string]interface{}{
 			"error": err.Error(),
 		})
 	}
 
-	// Resolve actual model identities (name + endpoint) so that cross-tenant
-	// KBs backed by the same physical model share one embedding computation.
+	// Resolve configuration identities so compatible KBs share one embedding
+	// computation without mixing gateway routes, credentials or vector spaces.
 	modelKeyMap := p.knowledgeBaseService.ResolveEmbeddingModelKeys(ctx, kbList)
 
 	groups := make(map[string][]*types.SearchTarget)
 	for _, t := range chatManage.SearchTargets {
 		key := modelKeyMap[t.KnowledgeBaseID] // empty string if unresolved
+		if requiredSearch(ctx) && !chatManage.DisableVectorMatch {
+			kb := kbMap[t.KnowledgeBaseID]
+			if key == "" || kb == nil || !kb.IsVectorEnabled() {
+				return nil, errors.New("required_search_vector_configuration_unavailable")
+			}
+		}
 		groups[key] = append(groups[key], t)
 	}
 
@@ -432,6 +404,10 @@ func (p *PluginSearch) searchByTargets(
 			searchableTargets := targets
 			if modelKey != "" && !disableVector {
 				emb, err := p.knowledgeBaseService.GetQueryEmbedding(ctx, targets[0].KnowledgeBaseID, queryText)
+				if requiredSearch(ctx) && (err != nil || len(emb) == 0) {
+					recordError(errors.New("required_search_embedding_unavailable"))
+					return
+				}
 				if err != nil {
 					searchableTargets = make([]*types.SearchTarget, 0, len(targets))
 					for _, target := range targets {
@@ -483,15 +459,17 @@ func (p *PluginSearch) searchByTargets(
 					defer innerWg.Done()
 
 					params := types.SearchParams{
-						QueryText:             queryText,
-						QueryEmbedding:        queryEmbedding,
-						KnowledgeBaseIDs:      fullKBIDs,
-						VectorThreshold:       chatManage.VectorThreshold,
-						KeywordThreshold:      chatManage.KeywordThreshold,
-						MatchCount:            chatManage.EmbeddingTopK,
-						SkipContextEnrichment: true,
-						DisableVectorMatch:    disableVector,
-						DisableKeywordsMatch:  chatManage.DisableKeywordsMatch,
+						QueryText:                 queryText,
+						QueryEmbedding:            queryEmbedding,
+						KnowledgeBaseIDs:          fullKBIDs,
+						VectorThreshold:           chatManage.VectorThreshold,
+						KeywordThreshold:          chatManage.KeywordThreshold,
+						MatchCount:                chatManage.EmbeddingTopK,
+						SkipContextEnrichment:     true,
+						ParentSlotAggregation:     new(bool),
+						DiversifyParentCandidates: chatManage.ParentSlotAggregation,
+						DisableVectorMatch:        disableVector,
+						DisableKeywordsMatch:      chatManage.DisableKeywordsMatch,
 					}
 					res, err := p.knowledgeBaseService.HybridSearch(ctx, fullKBIDs[0], params)
 					if err != nil {
@@ -562,16 +540,18 @@ func (p *PluginSearch) searchSingleTarget(
 		})
 	}
 	params := types.SearchParams{
-		QueryText:             queryText,
-		QueryEmbedding:        queryEmbedding,
-		VectorThreshold:       vectorThreshold,
-		KeywordThreshold:      keywordThreshold,
-		MatchCount:            chatManage.EmbeddingTopK,
-		TagIDs:                t.TagIDs,
-		ScopeTagIDs:           t.ScopeTagIDs,
-		SkipContextEnrichment: true,
-		DisableVectorMatch:    disableVector,
-		DisableKeywordsMatch:  chatManage.DisableKeywordsMatch,
+		QueryText:                 queryText,
+		QueryEmbedding:            queryEmbedding,
+		VectorThreshold:           vectorThreshold,
+		KeywordThreshold:          keywordThreshold,
+		MatchCount:                chatManage.EmbeddingTopK,
+		TagIDs:                    t.TagIDs,
+		ScopeTagIDs:               t.ScopeTagIDs,
+		SkipContextEnrichment:     true,
+		ParentSlotAggregation:     new(bool),
+		DiversifyParentCandidates: chatManage.ParentSlotAggregation,
+		DisableVectorMatch:        disableVector,
+		DisableKeywordsMatch:      chatManage.DisableKeywordsMatch,
 	}
 	if t.Type == types.SearchTargetTypeKnowledge {
 		params.KnowledgeIDs = t.KnowledgeIDs

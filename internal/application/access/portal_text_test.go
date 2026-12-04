@@ -53,6 +53,9 @@ func TestPortalV1ClosedImageLabelsRemainInert(t *testing.T) {
 		"![image]\nhttps://files.invalid/?token=SECRET safe caption",
 		"![image] /api/download?token=SECRET safe caption",
 		"![image](https://files.invalid/?token=SECRET) safe caption",
+		// Encoded NUL is quarantined before the same image/final predicates;
+		// a literal raw NUL remains rejected below.
+		"![label]%00",
 	} {
 		text, err := SanitizePortalText(input)
 		require.NoError(t, err)
@@ -68,7 +71,7 @@ func TestPortalV1ClosedImageLabelsRemainInert(t *testing.T) {
 	}
 	require.False(t, SafeDocumentText("![2]"), "the legacy guard remains strict")
 	for _, input := range []string{
-		"![unfinished", "![split\nlabel]", "![label]\x00", "![label]%00", "![label]%252525253A",
+		"![unfinished", "![split\nlabel]", "![label]\x00", "![label]%252525253A",
 	} {
 		_, err := SanitizePortalText(input)
 		require.Error(t, err)

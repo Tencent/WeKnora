@@ -19,6 +19,10 @@ import (
 
 func controlledSQLCategory(sql string) string {
 	lower := strings.ToLower(sql)
+	if strings.Contains(lower, "update") && strings.Contains(lower, "tenant_api_keys") &&
+		strings.Contains(lower, "last_used_at") {
+		return "key_last_used_maintenance"
+	}
 	if strings.Contains(lower, "paradedb.score(") && strings.Contains(lower, "|||") {
 		return "bm25"
 	}
@@ -44,6 +48,8 @@ type controlledDriverSnapshot struct {
 	Outstanding                      []controlledDriverOutstanding        `json:"outstanding"`
 	Statements                       map[string]controlledDriverStatement `json:"statements"`
 	TransactionReturnReconciliations int                                  `json:"transaction_return_reconciliations"`
+	StackCaptures                    int                                  `json:"stack_captures"`
+	StackMode                        string                               `json:"stack_mode"`
 }
 
 type controlledDriverStatement struct {
@@ -66,6 +72,8 @@ type controlledDriverSQLCounts struct {
 	active                           map[*controlledDriverSpan]bool
 	statements                       map[string]controlledDriverStatement
 	transactionReturnReconciliations int
+	stackCaptures                    int
+	stackMode                        string
 }
 
 type (
@@ -91,17 +99,6 @@ func (c *controlledDriverSQLCounts) TraceQueryStart(
 	if data.SQL == "rollback" || data.SQL == "commit" {
 		span.transactionCommand = data.SQL
 	}
-	var pcs [48]uintptr
-	frames := runtime.CallersFrames(pcs[:runtime.Callers(2, pcs[:])])
-	for {
-		frame, more := frames.Next()
-		if strings.HasPrefix(frame.Function, "github.com/Tencent/WeKnora/") {
-			span.callers = append(span.callers, frame.Function)
-		}
-		if !more {
-			break
-		}
-	}
 	c.mu.Lock()
 	if c.categories == nil {
 		c.categories = make(map[string]controlledDriverCategory)
@@ -114,6 +111,25 @@ func (c *controlledDriverSQLCounts) TraceQueryStart(
 		c.statements = make(map[string]controlledDriverStatement)
 	}
 	statement := c.statements[span.statementSHA256]
+	// The historical probe sampled48 stack frames on every SQL invocation,
+	// although only the first stack per fingerprint was retained. Keep that
+	// behavior explicit for overhead experiments, never as the new default.
+	if c.stackMode == "legacy_each" || (c.stackMode != "none" && statement.Counts.Calls == 0) {
+		var pcs [48]uintptr
+		frames := runtime.CallersFrames(pcs[:runtime.Callers(2, pcs[:])])
+		for {
+			frame, more := frames.Next()
+			if strings.HasPrefix(frame.Function, "github.com/Tencent/WeKnora/") {
+				span.callers = append(span.callers, frame.Function)
+			}
+			if !more {
+				break
+			}
+		}
+		c.stackCaptures++
+	} else {
+		span.callers = statement.Callers
+	}
 	statement.Category = category
 	if statement.Callers == nil {
 		statement.Callers = append([]string(nil), span.callers...)
@@ -175,6 +191,7 @@ func (c *controlledDriverSQLCounts) reset() bool {
 	c.statements = make(map[string]controlledDriverStatement)
 	c.invalidEnd = 0
 	c.transactionReturnReconciliations = 0
+	c.stackCaptures = 0
 	return true
 }
 
@@ -185,6 +202,11 @@ func (c *controlledDriverSQLCounts) snapshot() controlledDriverSnapshot {
 		Categories: make(map[string]controlledDriverCategory), InFlight: c.inFlight, InvalidEnd: c.invalidEnd,
 		Statements:                       make(map[string]controlledDriverStatement),
 		TransactionReturnReconciliations: c.transactionReturnReconciliations,
+		StackCaptures:                    c.stackCaptures,
+		StackMode:                        c.stackMode,
+	}
+	if result.StackMode == "" {
+		result.StackMode = "first"
 	}
 	for category, value := range c.categories {
 		result.Categories[category] = value

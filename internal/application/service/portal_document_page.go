@@ -46,10 +46,31 @@ type readableTextPager interface {
 	ListReadableTextPage(context.Context, uint64, string, string, int, int) ([]*types.Chunk, int64, error)
 }
 
+type readableTextMatcher interface {
+	ListReadableTextMatches(context.Context, uint64, string, string, string, int, int) ([]*types.Chunk, int64, error)
+}
+
 // ReadDocumentPage never materializes the entire document. The existing live
 // KB, publication, source and output checks still bracket each bounded page.
 func (s *PortalMCPKnowledge) ReadDocumentPage(
 	ctx context.Context, id string, offset, limit int,
+) ([]PortalMCPHit, int64, error) {
+	return s.readDocumentPage(ctx, id, "", offset, limit)
+}
+
+// ReadDocumentMatches pages literal matches and adjacent readable text through
+// the same live document and source fences as an ordinary document page.
+func (s *PortalMCPKnowledge) ReadDocumentMatches(
+	ctx context.Context, id, query string, offset, limit int,
+) ([]PortalMCPHit, int64, error) {
+	if query == "" || len(query) > 4096 {
+		return nil, 0, access.ErrForbidden
+	}
+	return s.readDocumentPage(ctx, id, query, offset, limit)
+}
+
+func (s *PortalMCPKnowledge) readDocumentPage(
+	ctx context.Context, id, query string, offset, limit int,
 ) ([]PortalMCPHit, int64, error) {
 	if offset < 0 || limit < 1 || limit > 100 {
 		return nil, 0, access.ErrForbidden
@@ -59,12 +80,16 @@ func (s *PortalMCPKnowledge) ReadDocumentPage(
 		return nil, 0, err
 	}
 	pager, ok := s.Chunks.(readableTextPager)
-	if !ok {
+	matcher, canMatch := s.Chunks.(readableTextMatcher)
+	if !ok || query != "" && !canMatch {
 		// Existing adapters keep their original 1,000-chunk safety bound.
 		// SQL repositories implement the bounded page capability above.
 		rows, err := s.ReadDocument(ctx, id)
 		if err != nil {
 			return nil, 0, err
+		}
+		if query != "" {
+			rows = portalMatchingContext(rows, query)
 		}
 		total := len(rows)
 		if offset > total {
@@ -83,7 +108,13 @@ func (s *PortalMCPKnowledge) ReadDocumentPage(
 		return nil, 0, err
 	}
 	d := target.Descriptor()
-	chunks, total, err := pager.ListReadableTextPage(read, d.TenantID, id, d.ID, offset, limit)
+	var chunks []*types.Chunk
+	var total int64
+	if query == "" {
+		chunks, total, err = pager.ListReadableTextPage(read, d.TenantID, id, d.ID, offset, limit)
+	} else {
+		chunks, total, err = matcher.ListReadableTextMatches(read, d.TenantID, id, d.ID, query, offset, limit)
+	}
 	if err != nil {
 		return nil, 0, err
 	}
@@ -112,4 +143,21 @@ func (s *PortalMCPKnowledge) ReadDocumentPage(
 		return nil, 0, err
 	}
 	return out, total, nil
+}
+
+func portalMatchingContext(rows []PortalMCPHit, query string) []PortalMCPHit {
+	query = strings.ToLower(query)
+	keep := make(map[int]bool)
+	for i, row := range rows {
+		if strings.Contains(strings.ToLower(row.Text), query) {
+			keep[i-1], keep[i], keep[i+1] = true, true, true
+		}
+	}
+	out := make([]PortalMCPHit, 0)
+	for i, row := range rows {
+		if keep[i] {
+			out = append(out, row)
+		}
+	}
+	return out
 }

@@ -1,0 +1,8 @@
+{
+  "scope": "read-only production executable comparison; no business queries or deployments",
+  "source_sha": "dfcc585b0a3f647f958bc27b9ae4cc29322bb1de",
+  "production_engine_image_id": "sha256:4df065003e1de16df56c0cd599eac531b4d8dee877378715682f4d982741afa6",
+  "binary_sha256": "cdb485f98840eac7bff518d4ffb1b03391e157d7014b910992eae46a7ebc38c0",
+  "matches_test_baseline_binary": true,
+  "production_changes": false
+}

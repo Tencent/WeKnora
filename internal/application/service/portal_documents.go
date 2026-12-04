@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/application/access"
+	"github.com/Tencent/WeKnora/internal/perftrace"
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
@@ -69,7 +70,7 @@ func (s *PortalMCPKnowledge) SearchDocuments(
 	ctx = access.WithPortalSnapshotReads(ctx)
 	targets, err := s.Resolve(ctx, ids)
 	if err != nil {
-		return nil, err
+		return nil, portalOperationFailure(ctx, perftrace.FailureScopeResolution, perftrace.CauseUnknown, err)
 	}
 	repo, ok := s.Knowledge.(portalDocumentMetadataSearch)
 	if !ok {
@@ -84,7 +85,9 @@ func (s *PortalMCPKnowledge) SearchDocuments(
 	if batch, ok := s.Knowledge.(portalDocumentMetadataBatchSearch); ok {
 		rows, supported, e := batch.SearchPortalDocumentMetadataBatch(ctx, targets, query, limit+1)
 		if e != nil {
-			return nil, e
+			return nil, portalOperationFailure(
+				ctx, perftrace.FailureMetadataQuery, perftrace.CauseUnknown, e,
+			)
 		}
 		batched = supported
 		for _, row := range rows {
@@ -94,7 +97,9 @@ func (s *PortalMCPKnowledge) SearchDocuments(
 	for _, target := range targets {
 		execution, e := target.SearchContext(ctx)
 		if e != nil {
-			return nil, e
+			return nil, portalOperationFailure(
+				ctx, perftrace.FailureScopeResolution, perftrace.CauseUnknown, e,
+			)
 		}
 		d := target.Descriptor()
 		rows := byKB[d.ID]
@@ -103,7 +108,9 @@ func (s *PortalMCPKnowledge) SearchDocuments(
 				execution, d.TenantID, d.ID, target.DocumentIDs(), query, limit+1,
 			)
 			if e != nil {
-				return nil, e
+				return nil, portalOperationFailure(
+					ctx, perftrace.FailureMetadataQuery, perftrace.CauseUnknown, e,
+				)
 			}
 		}
 		for _, row := range rows {
@@ -117,11 +124,14 @@ func (s *PortalMCPKnowledge) SearchDocuments(
 			}
 			file, e := access.SanitizePortalText(canonical.FileName)
 			if e != nil {
-				return nil, e
+				return nil, portalOperationFailure(
+					ctx, perftrace.FailureMetadataHydration, perftrace.CauseOutputRejected, e,
+				)
 			}
 			if !strings.Contains(strings.ToLower(canonical.Title), strings.ToLower(query)) &&
 				!strings.Contains(strings.ToLower(file), strings.ToLower(query)) {
-				return nil, access.ErrForbidden
+				return nil, portalOperationFailure(ctx, perftrace.FailureMetadataHydration,
+					perftrace.CauseCandidateRejected, access.ErrForbidden)
 			}
 			out.Documents = append(
 				out.Documents,
@@ -155,10 +165,12 @@ func (s *PortalMCPKnowledge) SearchDocuments(
 	}
 	ctx = access.WithoutPortalSnapshotReads(ctx)
 	if err = validatePortalTargets(ctx, targets); err != nil {
-		return nil, err
+		return nil, portalOperationFailure(
+			ctx, perftrace.FailureFinalAuthorization, perftrace.CauseUnknown, err,
+		)
 	}
 	if err = s.validatePublishedPortalHits(ctx, hits); err != nil {
-		return nil, err
+		return nil, portalOperationFailure(ctx, perftrace.FailureFinalPublication, perftrace.CauseUnknown, err)
 	}
 	if diagnostics.Partial() {
 		out.Status = "partial"

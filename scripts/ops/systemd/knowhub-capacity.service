@@ -1,0 +1,22 @@
+[Unit]
+Description=KnowHub bounded capacity observations and local warnings
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/knowhub-capacity/capacity_monitor.py collect
+StateDirectory=knowhub-capacity
+StateDirectoryMode=0750
+UMask=0027
+TimeoutStartSec=25
+Nice=15
+IOSchedulingClass=idle
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/knowhub-capacity
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=knowhub-capacity
+

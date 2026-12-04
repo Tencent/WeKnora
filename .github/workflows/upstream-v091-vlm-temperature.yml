@@ -1,0 +1,66 @@
+name: Upstream v091 VLM temperature fidelity
+on:
+  pull_request:
+    paths:
+      - internal/models/vlm/**
+      - .github/workflows/upstream-v091-vlm-temperature.yml
+  push:
+    branches: ['fix/upstream-v091-vlm-temperature-precision']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: vlm-temperature-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  vlm-wire-and-enterprise-regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Verify actual baseline wire precision failure
+        run: |
+          set -euo pipefail
+          baseline="$RUNNER_TEMP/vlm-temperature-baseline"
+          git worktree add --detach "$baseline" a6ae1e145513c90669f47b237f3023e231f9ce6b
+          cp internal/models/vlm/remote_api_temperature_test.go "$baseline/internal/models/vlm/"
+          mkdir vlm-temperature-evidence
+          set +e
+          (cd "$baseline" && go test -json -count=1 ./internal/models/vlm -run '^TestRemoteAPIVLMDefaultTemperatureIsExactLiteral$') \
+            > vlm-temperature-evidence/baseline.jsonl 2> vlm-temperature-evidence/baseline.stderr
+          result=$?
+          set -e
+          test "$result" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(l) for l in Path('vlm-temperature-evidence/baseline.jsonl').read_text().splitlines()]
+          assert any(e.get('Action')=='fail' and e.get('Test')==
+                     'TestRemoteAPIVLMDefaultTemperatureIsExactLiteral' for e in events)
+          assert '0.10000000149011612' in ''.join(e.get('Output','') for e in events)
+          PY
+      - name: Full VLM race, enterprise OCR, finite retry and task budget regression
+        run: |
+          go test -json -race -count=3 ./internal/models/vlm \
+            > vlm-temperature-evidence/candidate.jsonl 2> vlm-temperature-evidence/candidate.stderr
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(l) for l in Path('vlm-temperature-evidence/candidate.jsonl').read_text().splitlines()]
+          for name in ['TestRemoteAPIVLMDefaultTemperatureIsExactLiteral',
+                       'TestFeishuStructuredOCRWire', 'TestFeishuExtractionRetryRemainsBounded',
+                       'TestVLMBudgetPreservesEarlierTaskDeadlineAndCancellation']:
+              assert sum(e.get('Action')=='pass' and e.get('Test')==name for e in events)==3, name
+          PY
+          git rev-parse HEAD > vlm-temperature-evidence/source.txt
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: vlm-temperature-evidence-${{ github.sha }}
+          path: vlm-temperature-evidence/

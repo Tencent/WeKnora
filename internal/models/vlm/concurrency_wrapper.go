@@ -22,7 +22,10 @@ func (w *concurrencyVLM) GetModelName() string { return w.inner.GetModelName() }
 func (w *concurrencyVLM) GetModelID() string   { return w.inner.GetModelID() }
 
 func (w *concurrencyVLM) Predict(ctx context.Context, imgBytes [][]byte, prompt string) (string, error) {
-	release := limiter.GateNamedN(ctx, w.inner.GetModelID(), w.inner.GetModelName(), w.limit)
+	release, err := limiter.AcquireNamedN(ctx, w.inner.GetModelID(), w.inner.GetModelName(), w.limit)
+	if err != nil {
+		return "", err
+	}
 	defer release()
 	// Start the model budget after waiting for background capacity. The parent
 	// task deadline still bounds the wait and all image actions together.

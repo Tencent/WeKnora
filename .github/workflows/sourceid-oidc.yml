@@ -110,7 +110,7 @@ jobs:
           set -euo pipefail
           mkdir -p sourceid-results
           npm ci --prefix frontend
-          SOURCEID_BROWSER_E2E=1 go test -timeout 15m -v -count=1 ./internal/handler -run '^TestSourceID(Local|SSO|Enterprise|JIT|VerifiedEmail)BrowserBusinessLogin$' | tee sourceid-results/local-browser.txt
+          SOURCEID_BROWSER_E2E=1 go test -timeout 15m -v -count=1 ./internal/handler -run '^TestSourceID(Local|SSO|Enterprise|JIT|VerifiedEmail|OAuth2UserInfo)BrowserBusinessLogin$' | tee sourceid-results/local-browser.txt
       - uses: actions/upload-artifact@v6
         if: always()
         with:

@@ -1,0 +1,49 @@
+{
+  "baseline": "62f5c8b55a6ec590f15b2c3457e56936044a5d70",
+  "new_reviews": 69,
+  "new_original_unresolved_reviews": 69,
+  "ancestry_only_additions": 0,
+  "registry": 554,
+  "original_remaining": 313,
+  "stale": 0,
+  "private_checkpoint_receipts": [
+    {
+      "artifact": "semantic-ninth-parser-source.json",
+      "sha256": "51b2d48480575f73eddcac2dd3c6baee7b6896d0ef29d240501883dfa1c85a41",
+      "reviewed": 24,
+      "pending_excluded": 1
+    },
+    {
+      "artifact": "semantic-ninth-retrieval-models.json",
+      "sha256": "562aa047d693c6ba68f49c898bbff120963c9ffc730e4f024c8fd303428de02d",
+      "reviewed": 22,
+      "pending_excluded": 3
+    },
+    {
+      "artifact": "semantic-ninth-wiki.json",
+      "sha256": "f243abba626f0375d5b13ba210d2de0b4c2eed250ebb70ba7a989c18e01f3d48",
+      "reviewed": 23,
+      "pending_excluded": 2
+    }
+  ],
+  "excluded_pending_originals": 6,
+  "source_drift_revalidations": 0,
+  "accepted_implementations_add_reviews": 0,
+  "comparison_advance": {
+    "from": "142731c7d6d4872fd5813eedabec5db24628be48",
+    "to": "62f5c8b55a6ec590f15b2c3457e56936044a5d70",
+    "new_local_commits": [
+      "055d80acd8e325a7ef279ab2a9ab73f66f946289",
+      "62f5c8b55a6ec590f15b2c3457e56936044a5d70"
+    ],
+    "stable_patch_ids": {
+      "055d80acd8e325a7ef279ab2a9ab73f66f946289": "5ebd8e73e98cc18d373931ae6add49b37c19bbb1"
+    },
+    "new_upstream_ancestry_matches": 0,
+    "new_upstream_equivalent_patches": 0,
+    "fixed_release_tags": "VERIFIED_UNCHANGED"
+  },
+  "new_feature_deployment": "NOT_RUN",
+  "business_ab": "NOT_RUN",
+  "production": "NOT_RUN"
+}

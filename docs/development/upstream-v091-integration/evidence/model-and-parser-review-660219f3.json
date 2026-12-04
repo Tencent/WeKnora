@@ -1,0 +1,34 @@
+{
+  "baseline": "660219f3052ef049117d30429162e6e9a8cfc917",
+  "new_ancestry_reviews": 3,
+  "new_original_unresolved_reviews": 2,
+  "upstream_prs": {
+    "4fb0b0871957f4f19937929b437982832d304576": 3063,
+    "c9d5987a5d7bb50b776eeff47da80199dbbd05fd": 3336,
+    "fc2c12e8ec08efc9b948438fb720db1ff88ca9ca": 3242
+  },
+  "native_repository_tests": {
+    "status": "PASS",
+    "seconds": 1.786
+  },
+  "native_dto_tests": {
+    "status": "PASS",
+    "seconds": 1.953
+  },
+  "frontend_model_usage_tests": {
+    "pass": 8,
+    "fail": 0,
+    "skip": 0
+  },
+  "stale_rechecked": 7,
+  "original_853_remaining": 798,
+  "business": "NOT_RUN",
+  "production": "NOT_RUN",
+  "parser_candidate_pr": 376,
+  "baseline_top_level_failures": 5,
+  "baseline_seconds": 1.706,
+  "candidate_selected_seconds": 1.693,
+  "candidate_chunker_seconds": 1.689,
+  "candidate_sourceloc_seconds": 1.744,
+  "candidate_cloud_ci": "PENDING"
+}
