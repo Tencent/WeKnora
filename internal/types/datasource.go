@@ -310,6 +310,11 @@ type Resource struct {
 // MetaKeyGitLabDocumentType carries the selected document type into ingestion.
 const MetaKeyGitLabDocumentType = "gitlab_document_type"
 
+// MetaKeyConfigContractRevision records which export-contract revision
+// produced a managed workbook's config rows. A contract change re-ingests
+// unchanged workbooks the same way an embedding-model change does.
+const MetaKeyConfigContractRevision = "config_contract_revision"
+
 // FetchedItem represents a single document/content item fetched from external source
 type FetchedItem struct {
 	// RetryOnFailure requires streaming ingestion to reject recorded failures

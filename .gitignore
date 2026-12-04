@@ -68,8 +68,6 @@ miniprogram/project.private.config.json
 
 
 # docs
-docs/technical-docs
 docs/visualizations
 docs/superpowers
 docs/reference
-docs/design

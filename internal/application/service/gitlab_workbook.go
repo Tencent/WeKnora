@@ -124,8 +124,9 @@ func (s *knowledgeService) ingestGitLabWorkbook(ctx context.Context, ds *types.D
 	var sheets []workbookSheet
 	var configs requirementimpact.ConfigWorkbook
 	var err error
+	contractRevision := ""
 	if kind == "config" {
-		configs, err = requirementimpact.ReadConfigWorkbook(bytes.NewReader(item.Content))
+		configs, contractRevision, err = readDeclaredConfigWorkbook(item.FileName, item.Content)
 		for _, cfg := range configs.Sheets {
 			sheets = append(sheets, workbookSheet{name: cfg.Snapshot.Table, text: cfg.Description, digest: recordDigest(cfg.Description)})
 		}
@@ -179,8 +180,7 @@ func (s *knowledgeService) ingestGitLabWorkbook(ctx context.Context, ds *types.D
 	}
 	enrich := kind == "requirement" && (kb.IsWikiAutoGenerateEnabled() || kb.IsGraphEnabled())
 	if previous != nil {
-		same := isManagedGitLabWorkbook(previous) && previous.FileHash == hash &&
-			previous.GetMetadata()[types.MetaKeyGitLabDocumentType] == kind && previous.EmbeddingModelID == kb.EmbeddingModelID
+		same := unchangedGitLabWorkbook(previous, hash, kind, kb.EmbeddingModelID, contractRevision)
 		if same && (previous.ParseStatus == types.ParseStatusCompleted || previous.ParseStatus == types.ParseStatusFinalizing) {
 			return false, types.NewDuplicateFileError(previous)
 		}
@@ -209,6 +209,9 @@ func (s *knowledgeService) ingestGitLabWorkbook(ctx context.Context, ds *types.D
 		k.CreatedAt = previous.CreatedAt
 	}
 	metadata["gitlab_workbook_indexed"] = "1"
+	if contractRevision != "" {
+		metadata[types.MetaKeyConfigContractRevision] = contractRevision
+	}
 	if previous != nil {
 		k.Metadata = previous.Metadata
 	}
@@ -444,6 +447,34 @@ func (s *knowledgeService) ingestGitLabWorkbook(ctx context.Context, ds *types.D
 		return previous != nil, s.enqueueGitLabWorkbookPostProcess(ctx, k)
 	}
 	return previous != nil, nil
+}
+
+// unchangedGitLabWorkbook decides whether a re-delivered workbook can keep its
+// indexed chunks and config rows: same bytes, same document type, same
+// embedding model and the same export-contract revision.
+func unchangedGitLabWorkbook(previous *types.Knowledge, hash, kind, embeddingModelID, contractRevision string) bool {
+	return isManagedGitLabWorkbook(previous) && previous.FileHash == hash &&
+		previous.GetMetadata()[types.MetaKeyGitLabDocumentType] == kind && previous.EmbeddingModelID == embeddingModelID &&
+		previous.GetMetadata()[types.MetaKeyConfigContractRevision] == contractRevision
+}
+
+// readDeclaredConfigWorkbook applies the project's export-tool contract when it
+// covers the workbook, so WeKnora publishes exactly the sheets and columns the
+// client build receives. Workbooks the contract does not declare keep the
+// header heuristic; the contract is project data and is not a tenant setting.
+func readDeclaredConfigWorkbook(fileName string, content []byte) (requirementimpact.ConfigWorkbook, string, error) {
+	contract, err := requirementimpact.DefaultExportContract()
+	if err != nil {
+		return requirementimpact.ConfigWorkbook{}, "", fmt.Errorf("%w: %v", errGitLabWorkbook, err)
+	}
+	if decl := contract.Workbook(fileName); len(decl) > 0 {
+		wb, err := requirementimpact.ReadConfigWorkbookWithContract(bytes.NewReader(content), decl)
+		return wb, contract.Revision, err
+	}
+	// Not covered by the contract: heuristic reader, revision "" so the
+	// short-circuit compares like with like and never re-ingests on contract bumps.
+	wb, err := requirementimpact.ReadConfigWorkbook(bytes.NewReader(content))
+	return wb, "", err
 }
 
 func configIssuesAsSyncErrors(issues []requirementimpact.ConfigIssue) []types.SyncItemError {
