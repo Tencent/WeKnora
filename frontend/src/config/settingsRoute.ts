@@ -3,6 +3,18 @@ import { INTEGRATION_TABS, type IntegrationTab } from './integrations'
 export const INTEGRATION_SECTION_PREFIX = 'integration-'
 export const MCP_ACCESS_SETTINGS_SECTION = 'mcp-access-keys'
 export const MCP_ACCESS_ROUTE = '/platform/mcp-access'
+export const TENANTLESS_SYSTEM_SETTINGS_ROUTE = '/system/settings'
+
+export function tenantlessSystemSettingsTarget(
+  path: string,
+  section: unknown,
+  isSystemAdmin: boolean,
+  hasValidTenant: boolean,
+): string | null {
+  return !hasValidTenant && isSystemAdmin && path === '/platform/settings' && section === 'system-global'
+    ? TENANTLESS_SYSTEM_SETTINGS_ROUTE
+    : null
+}
 
 type QueryValue = string | number | null | undefined | Array<string | number | null>
 export type SettingsRouteQuery = Record<string, QueryValue>

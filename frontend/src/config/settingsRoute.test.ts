@@ -8,7 +8,17 @@ import {
   normalizeSettingsSection,
   settingsQueryUnchanged,
   standaloneSettingsRoute,
+  tenantlessSystemSettingsTarget,
 } from './settingsRoute'
+
+test('system management does not require a workspace and grants no workspace bypass to ordinary users', () => {
+  assert.equal(tenantlessSystemSettingsTarget('/platform/settings', 'system-global', true, false), '/system/settings')
+  assert.equal(tenantlessSystemSettingsTarget('/platform/settings', 'system-global', false, false), null)
+  assert.equal(tenantlessSystemSettingsTarget('/platform/settings', 'system-global', true, true), null)
+  assert.equal(tenantlessSystemSettingsTarget('/platform/settings', 'members', true, false), null)
+  assert.equal(tenantlessSystemSettingsTarget('/platform/knowledge-bases', 'system-global', true, false), null)
+  assert.equal(tenantlessSystemSettingsTarget('/platform/settings', ['system-global'], true, false), null)
+})
 
 test('every settings nav item writes only section', () => {
   assert.deepEqual(
