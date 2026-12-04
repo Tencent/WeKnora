@@ -3248,6 +3248,7 @@ const messages = {
         failed: '모든 워크스페이스에 적용 실패'
       },
       userList: {
+ details: '계정 상세',
         title: '플랫폼 사용자 목록',
         rowLabel: '사용자 관리',
         rowDesc: '워크스페이스 전체의 등록 사용자를 페이지네이션 및 사용자 이름/이메일 필터와 함께 표시합니다.',

@@ -72,7 +72,7 @@
           <template #created="{ row }"><span class="user-management__date">{{ formatDate(row.created_at) }}</span></template>
           <template #actions="{ row }">
             <div class="user-management__actions">
- <t-button variant="text" size="small" @click="detailsUserId = row.id; detailsVisible = true">{{ t('common.view') }}</t-button>
+ <t-button variant="text" size="small" @click="detailsUserId = row.id; detailsVisible = true">{{ t('system.globalSettings.userList.details') }}</t-button>
               <ResetPasswordDialog v-if="row.auth_source !== 'oa'" :visible="resetVisibleId === row.id" :active="active" :email="row.email"
                 @update:visible="value => { resetVisibleId = value ? row.id : null }"
                 @busy-change="resetBusy = $event" @announced="announce">

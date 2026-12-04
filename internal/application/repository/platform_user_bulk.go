@@ -19,7 +19,9 @@ import (
 // Neither email nor name can select an existing account.
 func resolvePlatformEmployee(tx *gorm.DB, issuer, employee string) (*types.User, error) {
 	var identities []types.ExternalIdentity
-	if err := tx.Where("provider='sourceid' AND issuer=? AND employee_no=?", issuer, employee).Find(&identities).Error; err != nil {
+	if err := tx.Where("provider='sourceid' AND issuer=? AND employee_no=?", issuer, employee).
+		Find(&identities).
+		Error; err != nil {
 		return nil, err
 	}
 	id := ""
@@ -85,7 +87,10 @@ func (r *userRepository) ImportPlatformEmployee(
 				return errors.New("new employee requires a valid email")
 			}
 			var conflicts int64
-			if err := tx.Model(&types.User{}).Where("username=? OR email=?", row.Username, row.Email).Count(&conflicts).Error; err != nil {
+			if err := tx.Model(&types.User{}).
+				Where("username=? OR email=?", row.Username, row.Email).
+				Count(&conflicts).
+				Error; err != nil {
 				return err
 			}
 			if conflicts > 0 {
@@ -143,7 +148,11 @@ func (r *userRepository) ImportPlatformEmployee(
 			// Include removed/inactive memberships in the check: imports never restore
 			// or overwrite an existing grant, including an explicitly revoked grant.
 			var count int64
-			if err := tx.Unscoped().Model(&types.TenantMember{}).Where("user_id=? AND tenant_id=?", user.ID, tenant).Count(&count).Error; err != nil {
+			if err := tx.Unscoped().
+				Model(&types.TenantMember{}).
+				Where("user_id=? AND tenant_id=?", user.ID, tenant).
+				Count(&count).
+				Error; err != nil {
 				return err
 			}
 			if count == 0 {
@@ -180,16 +189,26 @@ func (r *userRepository) PlatformUserDetails(ctx context.Context, id string) (*t
 	if err := keys.Count(&details.MCPKeyCount).Error; err != nil {
 		return nil, err
 	}
-	if err := keys.Where("revoked_at IS NULL AND (expires_at IS NULL OR expires_at>?)", time.Now()).Count(&details.ActiveMCPKeyCount).Error; err != nil {
+	if err := keys.Where("revoked_at IS NULL AND (expires_at IS NULL OR expires_at>?)", time.Now()).
+		Count(&details.ActiveMCPKeyCount).
+		Error; err != nil {
 		return nil, err
 	}
 	var last struct{ LastUsedAt *time.Time }
-	if err := db.Model(&types.TenantAPIKey{}).Select("MAX(last_used_at) AS last_used_at").Where("owner_user_id=? AND scope_type='user_mcp'", id).Scan(&last).Error; err != nil {
+	if err := db.Model(&types.TenantAPIKey{}).
+		Select("MAX(last_used_at) AS last_used_at").
+		Where("owner_user_id=? AND scope_type='user_mcp'", id).
+		Scan(&last).
+		Error; err != nil {
 		return nil, err
 	}
 	details.LastMCPUsedAt = last.LastUsedAt
 	var oa struct{ LastLoginAt *time.Time }
-	if err := db.Model(&types.ExternalIdentity{}).Select("MAX(last_login_at) AS last_login_at").Where("user_id=? AND provider='sourceid'", id).Scan(&oa).Error; err != nil {
+	if err := db.Model(&types.ExternalIdentity{}).
+		Select("MAX(last_login_at) AS last_login_at").
+		Where("user_id=? AND provider='sourceid'", id).
+		Scan(&oa).
+		Error; err != nil {
 		return nil, err
 	}
 	details.LastOALoginAt = oa.LastLoginAt

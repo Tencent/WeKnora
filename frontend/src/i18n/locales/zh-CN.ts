@@ -3321,6 +3321,7 @@ export default {
         failed: '应用到所有空间失败'
       },
       userList: {
+ details: '账号详情',
         title: '平台用户列表',
         rowLabel: '用户管理',
         rowDesc: '查看平台上的全部注册用户（跨空间），支持分页与按用户名/邮箱筛选。',

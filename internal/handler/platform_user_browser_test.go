@@ -37,6 +37,7 @@ func (s platformBrowserTenants) GetTenantByID(ctx context.Context, id uint64) (*
 	err := s.db.WithContext(ctx).First(&tenant, id).Error
 	return &tenant, err
 }
+
 func (s platformBrowserTenants) GetTenantsByIDs(ctx context.Context, ids []uint64) (map[uint64]*types.Tenant, error) {
 	out := map[uint64]*types.Tenant{}
 	for _, id := range ids {
@@ -59,7 +60,19 @@ func TestPlatformUserConsoleHTTPAndBrowser(t *testing.T) {
 	require.NoError(t, err)
 	sqlDB.SetMaxOpenConns(1)
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	require.NoError(t, db.AutoMigrate(&types.Tenant{}, &types.User{}, &types.AuthToken{}, &types.TenantMember{}, &types.ExternalIdentity{}, &types.SourceIDEnrollment{}, &types.TenantAPIKey{}, &types.AuditLog{}))
+	require.NoError(
+		t,
+		db.AutoMigrate(
+			&types.Tenant{},
+			&types.User{},
+			&types.AuthToken{},
+			&types.TenantMember{},
+			&types.ExternalIdentity{},
+			&types.SourceIDEnrollment{},
+			&types.TenantAPIKey{},
+			&types.AuditLog{},
+		),
+	)
 	require.NoError(t, db.Create(&types.Tenant{ID: 42, Name: "Fixture workspace", Status: "active"}).Error)
 	users := repository.NewUserRepository(db)
 	password := "Platform-fixture-only-2026!"
@@ -67,24 +80,101 @@ func TestPlatformUserConsoleHTTPAndBrowser(t *testing.T) {
 	require.NoError(t, err)
 	for i := 0; i < 28; i++ {
 		id := fmt.Sprintf("employee-%02d", i)
-		require.NoError(t, users.CreateUser(context.Background(), &types.User{ID: id, Username: id, Email: id + "@example.test", PasswordHash: string(hash), IsActive: true}))
+		require.NoError(
+			t,
+			users.CreateUser(
+				context.Background(),
+				&types.User{
+					ID:           id,
+					Username:     id,
+					Email:        id + "@example.test",
+					PasswordHash: string(hash),
+					IsActive:     true,
+				},
+			),
+		)
 	}
-	require.NoError(t, users.CreateUser(context.Background(), &types.User{ID: "platform-admin", Username: "platform-admin", Email: "admin@example.test", PasswordHash: string(hash), IsActive: true, IsSystemAdmin: true}))
-	require.NoError(t, users.CreateUser(context.Background(), &types.User{ID: "space-admin", Username: "space-admin", Email: "space-admin@example.test", PasswordHash: string(hash), IsActive: true, TenantID: 42}))
-	require.NoError(t, db.Create(&types.TenantMember{UserID: "space-admin", TenantID: 42, Role: types.TenantRoleAdmin, Status: types.TenantMemberStatusActive}).Error)
-	require.NoError(t, db.Create(&types.ExternalIdentity{ID: "employee-binding", Provider: "sourceid", Issuer: "https://sid-fixture.invalid", Subject: "sub-26", EmployeeNo: "EMP-26", UserID: "employee-26"}).Error)
+	require.NoError(
+		t,
+		users.CreateUser(
+			context.Background(),
+			&types.User{
+				ID:            "platform-admin",
+				Username:      "platform-admin",
+				Email:         "admin@example.test",
+				PasswordHash:  string(hash),
+				IsActive:      true,
+				IsSystemAdmin: true,
+			},
+		),
+	)
+	require.NoError(
+		t,
+		users.CreateUser(
+			context.Background(),
+			&types.User{
+				ID:           "space-admin",
+				Username:     "space-admin",
+				Email:        "space-admin@example.test",
+				PasswordHash: string(hash),
+				IsActive:     true,
+				TenantID:     42,
+			},
+		),
+	)
+	require.NoError(
+		t,
+		db.Create(
+			&types.TenantMember{
+				UserID:   "space-admin",
+				TenantID: 42,
+				Role:     types.TenantRoleAdmin,
+				Status:   types.TenantMemberStatusActive,
+			},
+		).
+			Error,
+	)
+	require.NoError(
+		t,
+		db.Create(
+			&types.ExternalIdentity{
+				ID:         "employee-binding",
+				Provider:   "sourceid",
+				Issuer:     "https://sid-fixture.invalid",
+				Subject:    "sub-26",
+				EmployeeNo: "EMP-26",
+				UserID:     "employee-26",
+			},
+		).
+			Error,
+	)
 	enabled := true
-	cfg := &config.Config{Auth: &config.AuthConfig{RegistrationMode: config.AuthRegistrationModeInviteOnly, DefaultTenantMode: config.AuthDefaultTenantModeTenantless}, Tenant: &config.TenantConfig{EnableRBAC: &enabled}, OIDCAuth: &config.OIDCAuthConfig{IssuerURL: "https://sid-fixture.invalid"}}
+	cfg := &config.Config{
+		Auth: &config.AuthConfig{
+			RegistrationMode:  config.AuthRegistrationModeInviteOnly,
+			DefaultTenantMode: config.AuthDefaultTenantModeTenantless,
+		},
+		Tenant:   &config.TenantConfig{EnableRBAC: &enabled},
+		OIDCAuth: &config.OIDCAuthConfig{IssuerURL: "https://sid-fixture.invalid"},
+	}
 	tenants := platformBrowserTenants{db: db}
 	members := localBrowserMembers{db: db}
 	svc := service.NewUserService(cfg, users, repository.NewAuthTokenRepository(db), tenants, members, nil)
 	auth := NewAuthHandler(cfg, svc, tenants, nil, nil)
-	handler := &SystemHandler{cfg: cfg, userSvc: svc, auditSvc: service.NewAuditLogService(repository.NewAuditLogRepository(db))}
+	handler := &SystemHandler{
+		cfg:      cfg,
+		userSvc:  svc,
+		auditSvc: service.NewAuditLogService(repository.NewAuditLogRepository(db)),
+	}
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 	router.Use(middleware.ErrorHandler())
 	router.POST("/api/v1/auth/login", auth.Login)
-	routes := router.Group("/api/v1/system/admin", middleware.Auth(tenants, svc, members, nil, cfg), middleware.RequireSystemAdmin(cfg))
+	routes := router.Group(
+		"/api/v1/system/admin",
+		middleware.Auth(tenants, svc, members, nil, cfg),
+		middleware.RequireSystemAdmin(cfg),
+	)
 	routes.GET("/users", handler.ListUsers)
 	routes.POST("/users/status", handler.SetUserStatus)
 	routes.POST("/users/create", handler.CreateSystemUser)
@@ -149,13 +239,28 @@ func TestPlatformUserConsoleHTTPAndBrowser(t *testing.T) {
 	oldToken := login("employee-02@example.test")
 	employee, err := users.GetUserByID(context.Background(), "employee-02")
 	require.NoError(t, err)
-	code, body = call("POST", "/api/v1/system/admin/users/status", adminToken, map[string]interface{}{"user_id": employee.ID, "is_active": false, "expected_updated_at": employee.UpdatedAt})
+	code, body = call(
+		"POST",
+		"/api/v1/system/admin/users/status",
+		adminToken,
+		map[string]interface{}{"user_id": employee.ID, "is_active": false, "expected_updated_at": employee.UpdatedAt},
+	)
 	require.Equal(t, 200, code, string(body))
 	_, _, err = svc.ValidateToken(context.Background(), oldToken)
 	require.Error(t, err)
-	code, _ = call("POST", "/api/v1/system/admin/users/status", adminToken, map[string]interface{}{"user_id": employee.ID, "is_active": true, "expected_updated_at": employee.UpdatedAt})
+	code, _ = call(
+		"POST",
+		"/api/v1/system/admin/users/status",
+		adminToken,
+		map[string]interface{}{"user_id": employee.ID, "is_active": true, "expected_updated_at": employee.UpdatedAt},
+	)
 	require.Equal(t, 409, code)
-	code, _ = call("POST", "/api/v1/system/admin/users/reset-password", adminToken, map[string]string{"email": "employee-26@example.test", "new_password": "Replacement-2026!"})
+	code, _ = call(
+		"POST",
+		"/api/v1/system/admin/users/reset-password",
+		adminToken,
+		map[string]string{"email": "employee-26@example.test", "new_password": "Replacement-2026!"},
+	)
 	require.Equal(t, 400, code)
 	if os.Getenv("PLATFORM_USER_BROWSER") != "1" {
 		return
