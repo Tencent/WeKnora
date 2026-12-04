@@ -235,10 +235,11 @@ type Adapter interface {
 }
 ```
 
-两个**可选**扩展接口决定了平台能力差异：
+**可选**扩展接口决定各平台支持的能力。
 
 - `StreamSender` —— 流式回复（`StartStream` → `UpdateStreamContent`（整段替换语义）→ `FinalizeStream`（最终只保留答案，剥离思考/工具过程）→ `EndStream`）。实现者：Feishu/Lark（流式卡片）、DingTalk（AI 卡片，需 `card_template_id`）、Slack、Telegram（消息编辑）、Mattermost、WeCom WebSocket 模式。
 - `FileDownloader` —— 从平台下载用户发送的文件/图片（`DownloadFile`）。实现者：除 QQ 机器人外的全部平台（WeCom 两种模式均支持）。
+- `AnswerOutcomeReceiver` —— 在流式或完整输出的 `FinalizeStream` 之前接收最终结果。普通回复通过 `SendReply` 的 `ReplyMessage` 接收同样的信息。`IsFallback` 来自问答流水线的显式兜底信号，`References` 是该轮收集的只读知识引用。接收器报错时，原有回复流程仍会继续。
 
 统一消息模型 `IncomingMessage` 携带 `Platform`、`MessageType`（`text`/`file`/`image`）、`UserID`、`ChatID`、`ChatType`（`direct`/`group`）、`Content`、`MessageID`（用于去重）、`FileKey`/`FileName`/`FileSize`、`ThreadID`（话题/线程 ID）、`Quote`（引用消息）等字段。
 
