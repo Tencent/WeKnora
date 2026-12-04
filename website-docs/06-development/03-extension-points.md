@@ -90,21 +90,40 @@ class ParserEngineRegistry:
 
 ### 新增步骤
 
-1. 在 `docreader/parser/` 新建 `my_parser.py`，继承 `BaseParser`，实现 `parse_into_text(content: bytes) -> Document`；
-2. **注册点：`docreader/parser/registry.py`** — 在 `_build_default_registry()` 中追加：
+1. 在 `docreader/parser/` 新建 `my_parser.py`，继承 `BaseParser`，实现 `parse_into_text(content: bytes) -> Document`。下面以已有上传类型 `txt` 为例，把自己的转换函数接到文件解析流程：
+
+```python
+from docreader.models.document import Document
+from docreader.parser.base_parser import BaseParser
+
+
+class MyParser(BaseParser):
+    def parse_into_text(self, content: bytes) -> Document:
+        text = content.decode("utf-8")
+        return Document(content="# 自定义解析结果\n\n" + text)
+```
+
+2. 在 `docreader/parser/registry.py` 导入 `MyParser`，并在 `_build_default_registry()` 的 `return reg` 前注册：
 
 ```python
 reg.register(
     "my_engine",
-    {"myext": MyParser},
+    {"txt": MyParser},
     description="我的解析引擎",
     check_available=lambda overrides: (True, ""),   # 可选：依赖可用性探测
     unavailable_hint="缺依赖时给用户的提示",          # 可选
 )
 ```
 
-3. 若是给已有扩展名换实现，也可只往 `builtin` 的映射里加一行 `"ext": MyParser`；
-4. 在 `docreader/tests/` 增加 unittest（参考 `test_parser_routing.py`），`uv run python -m unittest` 验证。
+3. 在 `docreader/tests/` 增加 unittest（参考 `test_parser_routing.py`），通过 `Parser().parse_file("example.txt", "txt", b"Hello", parser_engine="my_engine")` 检查结果，运行 `uv run python -m unittest`；
+4. 重建并部署修改后的 DocReader，让 App 连接这个服务。`GET /api/v1/system/parser-engines` 合并远端引擎列表，自定义引擎应显示 `txt`；
+5. 在知识库的分块/解析设置中为 `txt` 显式选择 `my_engine` 后保存，或在单次上传的 `process_config` 中使用下面的规则，再上传测试文件。没有显式规则的简单文本默认由 Go 解析。已有文档需要重新解析才能应用新规则。[上传处理配置](../04-api/02-api-knowledge.md)
+
+```json
+{"parser_engine_rules":[{"file_types":["txt"],"engine":"my_engine"}]}
+```
+
+新增文件扩展名时，还需把该类型加入 App 的上传类型集合 `internal/utils/import_filetypes.go`，同步文件选择器并验证完整上传路径。仅在 DocReader 注册新扩展名不会使 App 接受上传。引擎的依赖和可用性探测应随 DocReader 镜像交付。
 
 ---
 
