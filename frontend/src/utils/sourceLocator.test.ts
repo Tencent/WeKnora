@@ -76,6 +76,17 @@ test('textFragmentUrl builds a scroll-to-text link', () => {
 
 
 
+test('textFragmentUrl preserves supplementary characters at both excerpt boundaries', () => {
+  const marker = '\u{1F9EA}'
+  const start = 'a'.repeat(39) + marker
+  const end = marker + 'b'.repeat(39)
+  const quote = start + ' middle words ' + end
+  assert.equal(
+    textFragmentUrl('https://example.com/a', quote),
+    'https://example.com/a#:~:text=' + encodeURIComponent(start) + ',' + encodeURIComponent(end),
+  )
+})
+
 test('lastSentence keeps the cited sentence and extends short ones', () => {
   assert.equal(lastSentence('第一句很长很长的内容。第二句也是完整的句子。'), '第二句也是完整的句子。')
   assert.equal(lastSentence('前一句足够长的内容。短句。'), '前一句足够长的内容。短句。')
