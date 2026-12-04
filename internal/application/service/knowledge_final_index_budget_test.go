@@ -79,6 +79,7 @@ func TestFinalIndexHardCeilingCannotBeDisabledByTokenConfiguration(t *testing.T)
 		err := validateFinalIndexInfoBudget([]*types.IndexInfo{{Content: input}}, cfg)
 		require.ErrorContains(t, err, "character safety ceiling")
 		require.ErrorContains(t, err, "source retained")
-		require.NoError(t, validateFinalIndexInfoBudget([]*types.IndexInfo{{Content: strings.Repeat("x", 20000)}}, cfg))
+		boundary := []*types.IndexInfo{{Content: strings.Repeat("x", 20000)}}
+		require.NoError(t, validateFinalIndexInfoBudget(boundary, cfg))
 	}
 }

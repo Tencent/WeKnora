@@ -212,7 +212,8 @@ func validateEmbeddingInputLength(content string) error {
 	count := utf8.RuneCountInString(content)
 	if count > safetyMaxChars {
 		return fmt.Errorf("%w: input_runes=%d budget_runes=%d; "+
-			"source retained; model tokenizer not verified", ErrEmbeddingInputTooLarge, count, safetyMaxChars)
+			"source retained; model tokenizer not verified",
+			ErrEmbeddingInputTooLarge, count, safetyMaxChars)
 	}
 	return nil
 }
