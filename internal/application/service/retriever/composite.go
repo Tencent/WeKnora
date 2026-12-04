@@ -27,6 +27,39 @@ type CompositeRetrieveEngine struct {
 	engineInfos []*engineInfo
 }
 
+// WithRetrieverTypes creates an independent routing view after store ownership
+// has been checked. Underlying engines retain their full shared capabilities.
+func (c *CompositeRetrieveEngine) WithRetrieverTypes(
+	requested ...types.RetrieverType,
+) (*CompositeRetrieveEngine, error) {
+	if c == nil || len(requested) == 0 {
+		return nil, fmt.Errorf("indexing requires an available retriever type")
+	}
+	for _, kind := range requested {
+		if !c.SupportRetriever(kind) {
+			return nil, fmt.Errorf("indexing retriever type %s unavailable", kind)
+		}
+	}
+	view := &CompositeRetrieveEngine{}
+	for _, info := range c.engineInfos {
+		if info == nil {
+			continue
+		}
+		var selected []types.RetrieverType
+		for _, kind := range info.retrieverType {
+			if slices.Contains(requested, kind) {
+				selected = append(selected, kind)
+			}
+		}
+		if len(selected) > 0 {
+			view.engineInfos = append(view.engineInfos, &engineInfo{
+				retrieveEngine: info.retrieveEngine, retrieverType: selected,
+			})
+		}
+	}
+	return view, nil
+}
+
 // SupportsOrdinaryEmbedding requires a single PG repository so a durable
 // window and its vector writes can share the same database ownership fence.
 func (c *CompositeRetrieveEngine) SupportsOrdinaryEmbedding() bool {

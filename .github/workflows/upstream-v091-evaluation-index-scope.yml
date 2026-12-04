@@ -1,0 +1,78 @@
+name: Evaluation indexing scope
+on:
+  pull_request:
+    paths:
+      - internal/application/service/evaluation_index_scope*.go
+      - internal/application/service/knowledge_process.go
+      - internal/application/service/retriever/composite*.go
+      - .github/workflows/upstream-v091-evaluation-index-scope.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: evaluation-index-scope-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  physical-embedding-scope-race:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GOMAXPROCS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Reproduce physical embedding and missing-capability baseline gaps
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir index-scope-evidence
+          baseline="$RUNNER_TEMP/index-scope-baseline"
+          git worktree add --detach "$baseline" 0ae991651276bb0cc14ee706e7c6cee84646d41d
+          cp internal/application/service/evaluation_index_scope_test.go "$baseline/internal/application/service/"
+          set +e
+          (cd "$baseline" && go test -race -json -p 2 -count=1 -timeout=4m ./internal/application/service \
+            -run '^TestEvaluationIndexScopePhysicalEmbeddingContract$') \
+            > index-scope-evidence/baseline.jsonl 2> index-scope-evidence/baseline.stderr
+          result=$?
+          set -e
+          test "$result" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          rows=[json.loads(line) for line in Path('index-scope-evidence/baseline.jsonl').read_text().splitlines()]
+          assert not any(r.get('Action') in ('build-fail','skip') for r in rows)
+          prefix='TestEvaluationIndexScopePhysicalEmbeddingContract/'
+          failed={r['Test'] for r in rows if r.get('Action')=='fail' and '/' in r.get('Test','')}
+          assert failed=={prefix+name for name in ('bm25_env','bm25_bound_store','bm25_missing_bound_capability')},failed
+          passed={r.get('Test') for r in rows if r.get('Action')=='pass'}
+          assert {prefix+name for name in ('vector','hybrid','ordinary_unchanged')}<=passed
+          PY
+      - name: Scoped actual KV indexing and original ownership/parent-child contracts
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD > index-scope-evidence/source.txt
+          go test -race -json -p 2 -count=3 -timeout=4m ./internal/application/service \
+            -run '^Test(EvaluationIndexScopePhysicalEmbeddingContract|ProcessChunksIndexesEveryTextChild)$' \
+            > index-scope-evidence/candidate.jsonl 2> index-scope-evidence/candidate.stderr
+          go test -race -json -p 2 -count=1 -timeout=4m ./internal/application/service/retriever \
+            > index-scope-evidence/retriever.jsonl 2> index-scope-evidence/retriever.stderr
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          rows=[json.loads(line) for line in Path('index-scope-evidence/candidate.jsonl').read_text().splitlines()]
+          assert not any(r.get('Action') in ('fail','build-fail','skip') for r in rows)
+          assert sum(r.get('Action')=='pass' and '/' in r.get('Test','') for r in rows)==18
+          assert sum(r.get('Action')=='pass' and r.get('Test')=='TestProcessChunksIndexesEveryTextChild'
+                     for r in rows)==3
+          PY
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: evaluation-index-scope-${{ github.sha }}
+          path: index-scope-evidence/

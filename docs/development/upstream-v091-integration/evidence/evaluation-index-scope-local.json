@@ -1,0 +1,26 @@
+{
+  "baseline_source": "0ae991651276bb0cc14ee706e7c6cee84646d41d",
+  "local_retriever_scope_contract": "PASS",
+  "local_repetitions": 3,
+  "local_service_command": "FAIL_WINDOWS_LINK_MISSING_RSTRtMGR_LIBRARY",
+  "local_service_behavior_tests": "NOT_RUN",
+  "cloud_same_baseline_and_candidate_race": "NOT_RUN_AT_CREATION",
+  "scope": "EVALUATION_CENTER_INGESTION_ONLY_AFTER_EXISTING_STORE_OWNERSHIP_CHECK",
+  "expected_contracts": [
+    "BM25 env store uses no embedding provider boundary",
+    "BM25 bound store uses no embedding provider boundary",
+    "missing bound keyword capability rejects before retained chunk cleanup",
+    "vector and hybrid retain embedding behavior",
+    "ordinary document ingestion remains unchanged",
+    "duplicate distractor source rows and exact text remain retained"
+  ],
+  "limits": [
+    "Model metadata remains required by the existing evaluator; this change does not provision models.",
+    "Vector-only routing does not claim the unified repository has no physical text index.",
+    "Provider boundary counters use a controlled embedder and actual KV indexer, not production billing.",
+    "No global token/currency budget or automatic replay behavior is changed."
+  ],
+  "test_deployment": "NOT_RUN",
+  "real_business_ab": "NOT_RUN",
+  "production": "NOT_RUN"
+}

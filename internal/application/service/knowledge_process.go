@@ -466,6 +466,16 @@ func (s *knowledgeService) processChunks(ctx context.Context,
 			"failed to resolve vector store", err)
 	}
 
+	if err == nil {
+		// Scope the resolved engine, including bound stores, before cleanup,
+		// storage estimation or indexing. A BM25 evaluation must not embed its
+		// corpus merely because the shared engine also supports vectors.
+		retrieveEngine, err = evaluationIndexEngine(ctx, retrieveEngine)
+		if err != nil {
+			return fmt.Errorf("evaluation indexing scope: %w", err)
+		}
+	}
+
 	// 幂等性处理：清理旧的chunks和索引数据，避免重复数据
 	logger.Infof(ctx, "Cleaning up existing chunks and index data for knowledge: %s", knowledge.ID)
 
