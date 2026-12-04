@@ -1,0 +1,79 @@
+name: Rerank enterprise default selection
+on:
+  pull_request:
+    paths:
+      - internal/application/service/knowledgebase_search_rerank*.go
+      - internal/application/service/rerank_defaults_contract_test.go
+      - internal/application/service/workspace_model_defaults*.go
+      - internal/types/default_settings*.go
+      - .github/workflows/upstream-v091-rerank-defaults.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: rerank-defaults-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native-policy-and-race:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GOMAXPROCS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Same actual selection and policy projection on accepted baseline
+        run: |
+          set -euo pipefail
+          mkdir rerank-defaults-evidence
+          baseline="$RUNNER_TEMP/rerank-defaults-baseline"
+          git worktree add --detach "$baseline" b6b055beaad3dc800c066dcac61cc58830e097d8
+          cp internal/application/service/rerank_defaults_contract_test.go "$baseline/internal/application/service/"
+          set +e
+          (cd "$baseline" && go test -json -race -p 2 -count=1 -timeout=5m \
+            ./internal/application/service -run '^TestRerank(AutoDefaults|ActualPolicyProjection)Contract$') \
+            > rerank-defaults-evidence/baseline.jsonl 2> rerank-defaults-evidence/baseline.stderr
+          status=$?
+          set -e
+          test "$status" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          rows=[json.loads(l) for l in Path('rerank-defaults-evidence/baseline.jsonl').read_text().splitlines()]
+          assert not any(r.get('Action') in ['build-fail','skip'] for r in rows)
+          failures={r.get('Test') for r in rows if r.get('Action')=='fail' and '/' in r.get('Test','')}
+          auto='TestRerankAutoDefaultsContract/'
+          policy='TestRerankActualPolicyProjectionContract/'
+          assert failures=={auto+n for n in ['workspace_purpose','deployment_default','inactive_default',
+                                            'inactive_purpose','no_active']} | {
+              policy+n for n in ['enterprise','workspace','stale_workspace']},failures
+          passed={r.get('Test') for r in rows if r.get('Action')=='pass'}
+          assert {auto+n for n in ['first_active','wrong_type','other_purpose']} <= passed
+          PY
+      - name: Existing shared picker and actual caller policy race regression
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD > rerank-defaults-evidence/source.txt
+          go test -json -race -p 2 -count=3 -timeout=5m \
+            ./internal/types ./internal/application/service \
+            -run '^Test(RerankAutoDefaultsContract|RerankActualPolicyProjectionContract|ResolveRerankModelID|WorkspaceDefaults.*|RerankCandidates_.*|PickDefaultModel.*)$' \
+            > rerank-defaults-evidence/candidate.jsonl 2> rerank-defaults-evidence/candidate.stderr
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          rows=[json.loads(l) for l in Path('rerank-defaults-evidence/candidate.jsonl').read_text().splitlines()]
+          assert not any(r.get('Action') in ['fail','build-fail','skip'] for r in rows)
+          for test in ['TestRerankAutoDefaultsContract','TestRerankActualPolicyProjectionContract',
+                       'TestResolveRerankModelID','TestPickDefaultModelSkipsInactive']:
+              assert sum(r.get('Action')=='pass' and r.get('Test')==test for r in rows)==3
+          PY
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: rerank-defaults-${{ github.sha }}
+          path: rerank-defaults-evidence/
