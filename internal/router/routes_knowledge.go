@@ -454,6 +454,9 @@ func RegisterWikiPageRoutes(r *gin.RouterGroup, wikiHandler *handler.WikiPageHan
 			"/table-review/resume", g.OwnedWikiKBOrAdmin(), g.KBAccessWrite("kb_id"),
 			wikiHandler.ResumeStrictTableReview,
 		)
+		// Inherit the management ingest/full API-key policy, never retrieve.
+		wiki.GET("/table-review", g.OwnedWikiKBOrAdmin(), g.KBAccessWrite("kb_id"),
+			wikiHandler.ReadStrictTableReview)
 
 		// Revision history (slug is a catch-all like /pages; revert carries
 		// the slug in the body for the same reason move-page does)

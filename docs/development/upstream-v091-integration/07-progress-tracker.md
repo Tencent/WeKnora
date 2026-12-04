@@ -1,5 +1,9 @@
 # 专项进度与交付台账
 
+## Wiki 严格拒写结果管理候选
+
+本批复用现有 checkpoint/物理账本和保留式恢复，新增精确拒写引用、不可变元数据审计、管理专用 GET 与页面；见 [146-wiki-retained-review-management.md](146-wiki-retained-review-management.md)。SQLite/Handler/Router 与前端定向回归 PASS；Service 本机链接 FAIL、行为 NOT_RUN；云端真实 PG/race、测试部署、真实业务和生产均 NOT_RUN。此开发不增加上游语义复核计数，不代表原表格首次生成保真已经完成。
+
 ## Batch143 source checkpoint
 
 冻结 main `fe24226125f0ed7d6465ca1596f18a5c45b96918`；上游最终 `71c32af9273482e0dad013d0e3bea2f4d719516c`。789 REVIEWED/0 STALE；原853队列剩78，完整1242清单剩453 PENDING。首次公开新增53＝31全新独立审查＋22旧私有恢复；72旧行精确源码重验证、#485将89e3273d改ALREADY_PRESENT均新增0。来源审查冻结e4c，所有新增绑定在fe242仍相同。见 [集中模块报告](143-module-batch-source-review.md) 和 [逐提交收据](evidence/batch143-source-coverage.json)。

@@ -87,6 +87,7 @@ func (r *wikiPageRepository) guardedWikiWrite(
 	defer func() {
 		if writeErr != nil {
 			noteWikiRecoveryPersistenceFailure(ctx, r.db, writeErr)
+			writeErr = attachStrictWikiReviewReference(ctx, writeErr)
 		}
 	}()
 	return withWikiMCPProofWrite(ctx, func() error {

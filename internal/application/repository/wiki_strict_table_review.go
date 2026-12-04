@@ -52,6 +52,7 @@ func ResumeStrictWikiTableReview(
 		audit, _ := json.Marshal(map[string]any{
 			"reason": block.Reason, "blocked_at": block.CheckedAt, "review_id": block.ReviewID,
 			"resolved_at": time.Now().UTC(), "actor_id": actor,
+			"review_metadata_v1": block.StrictReview,
 		})
 		if err := tx.Create(&types.TaskPendingOp{
 			TenantID: tenant, TaskType: "wiki:table_review", Scope: "wiki_table_review_audit", ScopeID: kb,

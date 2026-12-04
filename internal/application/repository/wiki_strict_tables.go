@@ -30,7 +30,7 @@ func checkStrictWikiTables(ctx context.Context, tx *gorm.DB, previous, next *typ
 		return nil
 	}
 	if kb.WikiConfig.TableProtection != "strict_cells" {
-		return tableguard.ErrUnsupported
+		return strictWikiTableRejection(previous, next, tableguard.ErrUnsupported)
 	}
 	source := types.WikiEditSourceFromContext(ctx)
 	if source == types.WikiEditSourceUser || source == types.WikiEditSourceRevert {
@@ -46,5 +46,5 @@ func checkStrictWikiTables(ctx context.Context, tx *gorm.DB, previous, next *typ
 	) {
 		return nil
 	}
-	return tableguard.Check(previous.Content, next.Content)
+	return strictWikiTableRejection(previous, next, tableguard.Check(previous.Content, next.Content))
 }

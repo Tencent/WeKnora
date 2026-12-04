@@ -165,11 +165,15 @@ func TestWikiStrictTablesNativeWriteAndReview(t *testing.T) {
 			require.NoError(
 				t,
 				db.Model(&types.TaskPendingOp{}).
-					Where("scope='wiki_table_review_audit'").
+					Where("scope='wiki_table_review_audit' AND op='resolved'").
 					Count(&audits).
 					Error,
 			)
 			require.EqualValues(t, 1, audits)
+			var snapshots int64
+			require.NoError(t, db.Model(&types.TaskPendingOp{}).
+				Where("scope='wiki_table_review_audit' AND op='snapshot'").Count(&snapshots).Error)
+			require.EqualValues(t, 1, snapshots, "the exact unresolved payload survives review resolution")
 		})
 	}
 }

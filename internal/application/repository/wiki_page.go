@@ -97,6 +97,7 @@ func (r *wikiPageRepository) Create(ctx context.Context, page *types.WikiPage) (
 	defer func() {
 		if writeErr != nil {
 			noteWikiRecoveryPersistenceFailure(ctx, r.db, writeErr)
+			writeErr = attachStrictWikiReviewReference(ctx, writeErr)
 		}
 	}()
 	return withWikiMCPProofWrite(ctx, func() error {

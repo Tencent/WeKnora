@@ -10,6 +10,11 @@ on:
       - internal/types/wiki*.go
       - internal/agent/tools/wiki_replace_text.go
       - internal/handler/wiki_strict_tables.go
+      - internal/handler/wiki_strict_review_test.go
+      - internal/router/routes_knowledge.go
+      - internal/types/interfaces/wiki_strict_tables.go
+      - frontend/src/views/knowledge/wiki/WikiTableReview*
+      - frontend/src/api/wiki/index.ts
       - frontend/src/views/knowledge/KnowledgeBaseEditorModal.vue
       - frontend/src/views/knowledge/wiki/WikiBrowser.vue
       - .github/workflows/upstream-v091-strict-wiki-tables.yml
@@ -55,5 +60,11 @@ jobs:
       - name: Native atomic write, retained source proof, history, scoped edit and review
         run: >-
           go test -race -p 2 -count=3 -timeout=8m
-          ./internal/application/repository ./internal/application/service ./internal/router
+          ./internal/application/repository ./internal/application/service ./internal/router ./internal/handler
           -run '^(TestWikiStrict|TestWikiWriteRoutesDenyOutOfScopeAPIKeyKB)'
+      - name: Same metadata contracts and concurrent merge on real PostgreSQL
+        env:
+          WIKI_STRICT_REVIEW_DIALECT: postgres
+        run: >-
+          go test -json -race -p 2 -count=3 -timeout=5m
+          ./internal/application/repository -run '^TestWikiStrictReview'

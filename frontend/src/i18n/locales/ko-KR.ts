@@ -2,6 +2,22 @@ import { branding } from '../../config/branding'
 import enUS from './en-US'
 
 const messages = {
+  wikiTableReview: {
+    open: "보관된 검토 메타데이터 보기",
+    boundary: "메타데이터를 볼 때 모델을 호출하지 않습니다. 처리 재개는 후보 적용을 뜻하지 않습니다. 입력이 바뀌면 새 모델 비용이 발생할 수 있습니다.",
+    failed: "검토 정보를 사용할 수 없거나 검토 대상이 바뀌었습니다. 상태를 새로 고친 후 다시 시도하세요.",
+    sourceUnverified: "현재 원본 접근 권한 또는 버전을 확인할 수 없습니다. 후보 식별자는 숨겨집니다.",
+    unavailable: "검증된 연결 후보 메타데이터가 없습니다.",
+    total: "연결된 기록: {count}개. 페이지당 최대 32개를 표시합니다.",
+    unassociated: "일부 쓰기 거부에는 검증된 연결 결과가 없습니다. 이 보기는 불완전할 수 있습니다.",
+    protectedVersion: "보호된 저장 페이지 버전: {version}",
+    absentInput: "생성 입력: 당시 페이지가 없었습니다(버전 0).",
+    inputVersion: "생성 입력 페이지 버전: {version}",
+    next: "다음 페이지(최대 32개)",
+    pageUnverified: "현재 보호된 페이지를 확인할 수 없습니다. 보관된 메타데이터는 승인을 뜻하지 않습니다.",
+    pageUnchanged: "보호된 페이지가 기록된 버전과 일치합니다. 후보는 아직 적용되지 않았습니다.",
+    pageChanged: "보호된 페이지가 변경되었습니다. 보관된 후보는 적용되지 않았습니다.",
+  },
   documentProgress: {
     kbDescription: '이 지식베이스의 문서 및 Wiki 처리 상태를 확인하고 기존 대기 작업을 시작합니다. 실패 기록과 생성된 내용은 유지됩니다.',
     queueView: '큐 작업',

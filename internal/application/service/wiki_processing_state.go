@@ -78,10 +78,18 @@ func (s *wikiIngestService) recordWikiBlock(ctx context.Context, payload WikiIng
 	}
 	cleanup, cancel := wikiIngestCleanupContext(ctx)
 	defer cancel()
-	if err := repository.WriteWikiProcessingBlock(
-		cleanup, pages.repo, payload.TenantID, payload.KnowledgeBaseID, reason,
-	); err != nil {
-		*result = errors.Join(*result, fmt.Errorf("persist wiki block: %w", err))
+	var writeErr error
+	if reason == "strict_table_review_required" {
+		writeErr = repository.RecordStrictWikiTableReview(
+			cleanup, pages.repo, payload.TenantID, payload.KnowledgeBaseID, *result,
+		)
+	} else {
+		writeErr = repository.WriteWikiProcessingBlock(
+			cleanup, pages.repo, payload.TenantID, payload.KnowledgeBaseID, reason,
+		)
+	}
+	if writeErr != nil {
+		*result = errors.Join(*result, fmt.Errorf("persist wiki block: %w", writeErr))
 		return
 	}
 	// Asynq archives this trigger with its original identity and error. The SQL

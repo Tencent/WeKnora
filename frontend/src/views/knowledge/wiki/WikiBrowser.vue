@@ -193,6 +193,12 @@
               {{ $t('knowledgeEditor.wikiBrowser.strictTableResume') }}
             </t-button>
           </div>
+          <WikiTableReview
+            v-if="props.canEdit && stats?.blocked_reason === 'strict_table_review_required' && stats.block_review_id && stats.block_checked_at"
+            :knowledge-base-id="props.knowledgeBaseId" :can-edit="!!props.canEdit"
+            :blocked-reason="stats.blocked_reason" :review-id="stats.block_review_id"
+            :checked-at="stats.block_checked_at"
+          />
           <div v-if="stats?.blocked_reason === 'strict_table_configuration_required'" class="wiki-queue-status" role="alert">
             {{ $t('knowledgeEditor.wikiBrowser.strictTableConfiguration') }}
           </div>
@@ -848,6 +854,7 @@ import { classifyLoadError, type LoadErrorKind } from '@/utils/loadErrorPresenta
 import picturePreview from '@/components/picture-preview.vue'
 import WikiFolderActions from './WikiFolderActions.vue'
 import WikiRevisionDrawer from './WikiRevisionDrawer.vue'
+import WikiTableReview from './WikiTableReview.vue'
 import DocumentProgress from '@/views/system/DocumentProgress.vue'
 import {
   expandedWikiDirectoryPaths,
