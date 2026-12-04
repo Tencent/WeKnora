@@ -1,5 +1,13 @@
 # 企业兼容性验收约束
 
+## Batch143 source checkpoint
+
+冻结 main `fe24226125f0ed7d6465ca1596f18a5c45b96918`；上游最终 `71c32af9273482e0dad013d0e3bea2f4d719516c`。789 REVIEWED/0 STALE；原853队列剩78，完整1242清单剩453 PENDING。首次公开新增53＝31全新独立审查＋22旧私有恢复；72旧行精确源码重验证、#485将89e3273d改ALREADY_PRESENT均新增0。来源审查冻结e4c，所有新增绑定在fe242仍相同。见 [集中模块报告](143-module-batch-source-review.md) 和 [逐提交收据](evidence/batch143-source-coverage.json)。
+
+保留CallTool尝试后未知结果不自动重放、PG显式错误向量拒绝、Personal/sourceproof/checkpoint/SID/MCP只读权限、row-aware/OfficeIRM/Wiki和physical-ledger。单条keyword-only Index有空embedding参数契约缺口，当前未发现生产调用入口；当前MVP使用的BatchIndex不受该缺口影响，修复未包含。未合入#488不属于本批。
+
+源码闭环不等于运行或部署：真实业务A/B、生产NOT_RUN；部署仍为b797；e4c构建产物PASS由root既有产物验核确认，但该候选部署尚未完成。本批未执行产品测试、模型、数据库或服务器动作。下文历史检查点保留原冻结时间和数量。
+
 ## Batch 141 source checkpoint
 
 Frozen `7c8dc65739155da3654f81fd0860251374dc7a45`: registry736 REVIEWED/0 STALE, original131 remaining, full506 PENDING. Adds49 original reviews; #4095 remains pending. Source rebinding and #478/#480 purpose adoption add0 rows. See [module evidence](141-next-module-source-review.md) and [exact receipts](evidence/batch141-source-coverage.json). Actual deployed/tested packet remains b797; no new business AB or production completion.
