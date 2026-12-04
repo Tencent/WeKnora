@@ -32,6 +32,7 @@
     cancelling rolls the in-progress edit back to the canonical value.
   -->
   <div class="system-settings">
+    <EnterpriseUsers />
     <div class="section-header">
       <div class="section-header__titlewrap">
         <h2>{{ t('system.globalSettings.title') }}</h2>
@@ -326,6 +327,7 @@
 </template>
 
 <script setup lang="ts">
+import EnterpriseUsers from './EnterpriseUsers.vue'
 import FeishuAppSettings from './FeishuAppSettings.vue'
 import { ref, reactive, onMounted, onUnmounted, computed, watch, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'

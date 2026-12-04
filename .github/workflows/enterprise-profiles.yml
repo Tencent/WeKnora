@@ -1,0 +1,28 @@
+name: Enterprise profiles
+on:
+  pull_request:
+    paths: ['internal/**', 'migrations/**', 'frontend/**', '.github/workflows/enterprise-profiles.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  profiles:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: fixture
+          POSTGRES_DB: enterprise_profiles_test
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    env:
+      SOURCEID_TEST_POSTGRES_DSN: postgres://postgres:fixture@localhost:5432/enterprise_profiles_test?sslmode=disable
+      CGO_ENABLED: '1'
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+      - run: go test -race ./internal/types ./internal/database ./internal/application/repository ./internal/application/service ./internal/handler ./internal/router -run 'EnterpriseProfile|MigrationNumbers|MigrationManifest|SourceIDMockLoginAndSessionLifecycle|UserMCP' -count=1

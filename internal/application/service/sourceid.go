@@ -367,6 +367,7 @@ func (s *userService) loginSourceID(
 	if err := r.CheckSourceIDSession(ctx, session.ID, user.ID); err != nil {
 		return nil, ctx, err
 	}
+	s.syncEnterpriseProfile(ctx, cfg.IssuerURL, info.Subject, user.ID, info.Claims)
 	return user, context.WithValue(ctx, sourceIDSessionKey, session.ID), nil
 }
 
