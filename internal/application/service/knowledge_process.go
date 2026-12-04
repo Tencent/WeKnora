@@ -3585,35 +3585,11 @@ func (s *knowledgeService) updateChunkVector(
 			}
 			knowledgeCache[chunk.KnowledgeID] = knowledge
 		}
-		indexInfo = append(indexInfo, &types.IndexInfo{
-			Content:         buildKnowledgeIndexContent(knowledge, chunk.EmbeddingContent()),
-			SourceID:        chunk.ID,
-			SourceType:      types.ChunkSourceType,
-			ChunkID:         chunk.ID,
-			KnowledgeID:     chunk.KnowledgeID,
-			KnowledgeBaseID: chunk.KnowledgeBaseID,
-			KnowledgeType:   sourceKB.Type,
-			IsEnabled:       chunk.IsEnabled,
-		})
-		meta, metaErr := chunk.DocumentMetadata()
-		if metaErr != nil {
-			return metaErr
+		infos, buildErr := buildUpdatedChunkIndexInfos(knowledge, chunk, sourceKB.Type)
+		if buildErr != nil {
+			return buildErr
 		}
-		if meta != nil {
-			for _, q := range meta.GeneratedQuestions {
-				if strings.TrimSpace(q.Question) != "" {
-					indexInfo = append(indexInfo, &types.IndexInfo{
-						Content: buildKnowledgeIndexContent(
-							knowledge,
-							q.Question,
-						), SourceID: types.GeneratedQuestionSourceID(chunk.ID, q.ID),
-						SourceType: types.ChunkSourceType, ChunkID: chunk.ID,
-						KnowledgeID: chunk.KnowledgeID, KnowledgeBaseID: chunk.KnowledgeBaseID,
-						KnowledgeType: sourceKB.Type, IsEnabled: true,
-					})
-				}
-			}
-		}
+		indexInfo = append(indexInfo, infos...)
 	}
 
 	retrieveEngine, err := retriever.CreateRetrieveEngineForKB(
@@ -3654,7 +3630,7 @@ func (s *knowledgeService) UpdateImageInfo(
 	chunkID string,
 	imageInfo string,
 ) error {
-	knowledge, _, err := loadKnowledgeWrite(ctx, s.repo, s.kbService, knowledgeID)
+	knowledge, kb, err := loadKnowledgeWrite(ctx, s.repo, s.kbService, knowledgeID)
 	if err != nil {
 		return err
 	}
@@ -3681,6 +3657,8 @@ func (s *knowledgeService) UpdateImageInfo(
 		chunk.KnowledgeBaseID != knowledge.KnowledgeBaseID {
 		return werrors.NewForbiddenError("chunk does not belong to its knowledge document")
 	}
+	// Prepare detached candidates; a rejected budget must not mutate loaded objects.
+	chunk = cloneUpdatedChunkCandidate(chunk)
 	chunk.ImageInfo = imageInfo
 	tenantID := ctx.Value(types.TenantIDContextKey).(uint64)
 	chunkChildren, err := s.chunkService.ListChunkByParentID(ctx, tenantID, chunkID)
@@ -3691,11 +3669,14 @@ func (s *knowledgeService) UpdateImageInfo(
 		})
 		return err
 	}
-	for _, child := range chunkChildren {
+	detachedChildren := make([]*types.Chunk, len(chunkChildren))
+	for i, child := range chunkChildren {
 		if !sameChunkDocument(chunk, child) {
 			return werrors.NewForbiddenError("image child does not belong to its document")
 		}
+		detachedChildren[i] = cloneUpdatedChunkCandidate(child)
 	}
+	chunkChildren = detachedChildren
 	logger.Infof(ctx, "Found %d chunks with parent chunk ID: %s", len(chunkChildren), chunkID)
 
 	// Iterate through each chunk and update its content based on the image information
@@ -3786,6 +3767,13 @@ func (s *knowledgeService) UpdateImageInfo(
 		logger.Infof(ctx, "Created new OCR chunk ID: %s for image URL: %s", ocrChunk.ID, image.OriginalURL)
 	}
 	logger.Infof(ctx, "Updated %d chunks out of %d total chunks", len(updateChunk), len(chunkChildren)+1)
+
+	// Validate the entire proposed batch before the first database write, vector
+	// deletion or embedding call. This is admission, not a concurrent commit CAS.
+	candidates := append(append([]*types.Chunk(nil), updateChunk...), addChunk...)
+	if err := validateUpdatedChunkIndexBudget(knowledge, kb, candidates); err != nil {
+		return err
+	}
 
 	if len(addChunk) > 0 {
 		err := s.chunkRepo.CreateChunks(ctx, addChunk)
