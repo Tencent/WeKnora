@@ -46,6 +46,26 @@ function dependencies(overrides: Record<string, unknown> = {}, messages: Array<{
   }
 }
 
+test('a current silent response releases an older visible refresh spinner', async t => {
+  const f = fixture(t)
+  const first = deferred<ReturnType<typeof page>>()
+  const latest = deferred<ReturnType<typeof page>>()
+  let calls = 0
+  const { vm } = f.component(new URL('./DocumentProgress.vue', import.meta.url), dependencies({
+    listDocumentProgress: () => (++calls === 1 ? first.promise : latest.promise),
+  }))
+  assert.equal(vm.loading, true)
+  const refresh = vm.reload(false)
+  latest.resolve(page('latest'))
+  await refresh
+  const busyAfterCurrentResponse = vm.loading
+  first.resolve(page('obsolete'))
+  await flush()
+  assert.equal(busyAfterCurrentResponse, false)
+  assert.equal(vm.loading, false)
+  assert.equal(vm.documents[0].id, 'latest')
+})
+
 test('stale list responses cannot overwrite newer document progress', async t => {
   const f = fixture(t)
   const first = deferred<ReturnType<typeof page>>()
