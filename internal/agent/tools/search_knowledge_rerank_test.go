@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -228,5 +229,53 @@ func TestEmptySearchStatementDoesNotSendKeywordModeBackToKeyword(t *testing.T) {
 	msg := emptySearchStatement("ERR_4012", map[string]interface{}{"mode": SearchModeKeyword}, 1)
 	if strings.Contains(msg, "retry with mode=keyword") {
 		t.Fatalf("keyword-mode statement suggests keyword mode: %q", msg)
+	}
+}
+
+func TestSearchKnowledgeReportsSharedRerankDiagnostics(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		candidates int
+		model      *stubReranker
+		outcome    types.RerankOutcome
+		applied    bool
+		wantCount  int
+	}{
+		{"empty", 0, &stubReranker{}, types.RerankOutcomeNoCandidates, false, 0},
+		{"below threshold", 2, &stubReranker{}, types.RerankOutcomeAllBelowThreshold, true, 0},
+		{"ranked", 2, &stubReranker{scores: []float64{0.1, 0.9}}, types.RerankOutcomeOK, true, 1},
+		{
+			"provider error", reranking.DefaultMaxCandidates + 1, &stubReranker{err: errors.New("timeout")},
+			types.RerankOutcomeModelError, false, 1,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc := &stubKnowledgeBaseService{}
+			for i := 0; i < tc.candidates; i++ {
+				id := fmt.Sprintf("chunk-%03d", i)
+				svc.results = append(svc.results, &types.SearchResult{
+					ID: id, Content: id, Score: 1 / float64(i+1), KnowledgeBaseID: "kb-1",
+				})
+			}
+			var calls []types.RerankDiagnostics
+			tool := NewSearchKnowledgeTool(svc, nil, nil, types.SearchTargets{{
+				Type: types.SearchTargetTypeKnowledgeBase, KnowledgeBaseID: "kb-1", TenantID: 1,
+			}}, tc.model, nil).WithRerankDiagnostics(func(d types.RerankDiagnostics) { calls = append(calls, d) })
+			res, err := tool.Execute(t.Context(), json.RawMessage(`{"query":"query","limit":1}`))
+			if err != nil || !res.Success || res.Data["count"] != tc.wantCount {
+				t.Fatalf("Execute = %+v, %v", res, err)
+			}
+			if len(calls) != 1 {
+				t.Fatalf("got %d diagnostics, want 1", len(calls))
+			}
+			d := calls[0]
+			wantCount := min(tc.candidates, reranking.DefaultMaxCandidates)
+			if d.Outcome != tc.outcome || d.Applied != tc.applied || d.CandidateCount != wantCount {
+				t.Fatalf("unexpected diagnostics: %+v", d)
+			}
+			if tc.model.err != nil && (!strings.Contains(res.Output, "chunk-000") || d.Error != tc.model.err.Error()) {
+				t.Fatalf("expected raw top hit and provider failure: %+v, %+v", res, d)
+			}
+		})
 	}
 }

@@ -753,6 +753,10 @@ export default {
         delete_document: 'ドキュメント削除',
         delete_documentDesc: 'ドキュメントとインデックスを完全に削除します'
       },
+      sectionSearch: '検索設定',
+      searchRerankLabel: 'リランクモデル',
+      searchRerankPlaceholder: 'リランクを使用しない',
+      searchRerankHint: 'このエンドポイントで search_knowledge を呼び出す全クライアントの検索結果を、選択したモデルで並べ替えます。',
       sectionAsk: '質問応答の設定',
       defaultAgentLabel: '既定のエージェント',
       defaultAgentPlaceholder: '未選択時は内蔵のクイック回答',

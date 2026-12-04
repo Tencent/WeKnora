@@ -26,6 +26,13 @@ async function fixture() {
   const resources = vue.reactive({
     rawKnowledgeBases: [] as { id: string; name: string }[],
     agents: [] as { id: string; name: string }[],
+    allModels: [
+      { id: 'rank', type: 'Rerank', name: 'rank-v1', display_name: 'Search ranker' },
+      { id: 'chat', type: 'KnowledgeQA', name: 'Chat model' },
+      { id: 'pending', type: 'Rerank', name: 'Pending download', status: 'downloading' },
+      { id: 'failed', type: 'Rerank', name: 'Failed download', status: 'download_failed' },
+    ],
+    async ensureModels() {},
     async ensureKnowledgeBases() {
       calls.knowledgeBases++
       resources.rawKnowledgeBases = [{ id: 'own-kb', name: 'Own knowledge base' }]
@@ -64,7 +71,10 @@ async function fixture() {
     '@/api/mcp-endpoint': {
       listMcpEndpoints: async () => ({ data: [endpoint] }),
       getMcpEndpointToolCatalog: async () => ({ data: {
-        groups: ['chat'], tools: [{ name: 'ask', group: 'chat', destructive: false }], default_tools: ['ask'],
+        groups: ['chat', 'retrieve'], tools: [
+          { name: 'ask', group: 'chat', destructive: false },
+          { name: 'search_knowledge', group: 'retrieve', destructive: false },
+        ], default_tools: ['ask', 'search_knowledge'],
       } }),
     },
     './mcpServerIntegration': integration,
@@ -100,7 +110,7 @@ test('connection settings -> configuration loads named own/shared KBs and agents
   // Both the Back button and the configuration step use this handler.
   f.state.goToWizardStep(0)
   assert.equal(f.state.wizardStep, 0)
-  assert.equal(f.state.kbLoading, true)
+  assert.equal(f.state.optionsLoading, true)
   await flush()
 
   assert.deepEqual(f.calls, { knowledgeBases: 1, sharedKnowledgeBases: 1, agents: 1 })
@@ -110,7 +120,7 @@ test('connection settings -> configuration loads named own/shared KBs and agents
   ])
   assert.equal(f.state.agentOptions[0].label, 'Default agent')
   assert.deepEqual([...f.state.form.knowledge_base_ids], ['shared-kb'])
-  assert.equal(f.state.kbLoading, false)
+  assert.equal(f.state.optionsLoading, false)
 
   f.state.goToWizardStep(0)
   await flush()
@@ -151,4 +161,37 @@ test('returning from connection settings preserves unsaved configuration', async
   assert.deepEqual([...f.endpoint.knowledge_base_ids], ['shared-kb'])
   assert.deepEqual(f.calls, { knowledgeBases: 2, sharedKnowledgeBases: 2, agents: 2 },
     'returning to configuration must reload options even after an earlier load')
+})
+
+test('search reranking is opt-in and saves or clears the selected model', async t => {
+  const f = await fixture()
+  t.after(f.close)
+  f.state.openCreate()
+  await flush()
+  assert.equal(f.state.buildPayload().search_rerank_model_id, '')
+  assert.deepEqual(Array.from(f.state.rerankOptions, (o: any) => [o.value, o.label]), [['rank', 'Search ranker']])
+  f.state.form.search_rerank_model_id = 'rank'
+  assert.equal(f.state.buildPayload().search_rerank_model_id, 'rank')
+
+  f.state.openEdit({ ...f.endpoint, tools: ['search_knowledge'], search_rerank_model_id: 'rank' })
+  await flush()
+  assert.equal(f.state.form.search_rerank_model_id, 'rank')
+  assert.equal('search_rerank_model_id' in f.state.buildPayload(), false, 'unchanged model is omitted on edit')
+  f.state.form.search_rerank_model_id = undefined
+  assert.equal(f.state.buildPayload().search_rerank_model_id, '', 'clearing the selector disables reranking')
+
+  f.state.form.search_rerank_model_id = 'rank'
+  f.state.setToolSelected('search_knowledge', false)
+  assert.equal(f.state.buildPayload().search_rerank_model_id, '')
+})
+
+test('renaming an endpoint with an unavailable reranker leaves its model untouched', async t => {
+  const f = await fixture()
+  t.after(f.close)
+  f.state.openEdit({ ...f.endpoint, tools: ['search_knowledge'], search_rerank_model_id: 'removed' })
+  await flush()
+  f.state.form.name = 'Renamed docs'
+  assert.equal('search_rerank_model_id' in f.state.buildPayload(), false)
+  f.state.form.search_rerank_model_id = 'rank'
+  assert.equal(f.state.buildPayload().search_rerank_model_id, 'rank')
 })

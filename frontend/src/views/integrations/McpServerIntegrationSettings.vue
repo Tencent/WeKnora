@@ -141,7 +141,7 @@
               multiple
               filterable
               clearable
-              :loading="kbLoading"
+              :loading="optionsLoading"
               :options="kbOptions"
               :placeholder="$t('integrations.mcpserver.kbScopePlaceholder')"
             />
@@ -176,6 +176,22 @@
           <p v-if="selectedToolCount === 0" class="form-desc form-desc--error">{{ $t('integrations.mcpserver.toolsRequired') }}</p>
         </section>
 
+        <section v-if="toolSelections.search_knowledge" class="setting-drawer__section">
+          <h4 class="setting-drawer__section-title">{{ $t('integrations.mcpserver.sectionSearch') }}</h4>
+          <div class="form-item">
+            <label class="form-label">{{ $t('integrations.mcpserver.searchRerankLabel') }}</label>
+            <t-select
+              v-model="form.search_rerank_model_id"
+              filterable
+              clearable
+              :loading="optionsLoading"
+              :options="rerankOptions"
+              :placeholder="$t('integrations.mcpserver.searchRerankPlaceholder')"
+            />
+            <p class="form-desc">{{ $t('integrations.mcpserver.searchRerankHint') }}</p>
+          </div>
+        </section>
+
         <section v-if="askSelected" class="setting-drawer__section">
           <h4 class="setting-drawer__section-title">{{ $t('integrations.mcpserver.sectionAsk') }}</h4>
           <div class="form-item">
@@ -184,7 +200,7 @@
               v-model="form.default_agent_id"
               filterable
               clearable
-              :loading="agentsLoading"
+              :loading="optionsLoading"
               :options="agentOptions"
               :placeholder="$t('integrations.mcpserver.defaultAgentPlaceholder')"
             />
@@ -296,14 +312,15 @@ const loading = ref(false)
 const endpoints = ref<McpEndpoint[]>([])
 const catalog = ref<McpEndpointToolCatalog>({ groups: [], tools: [], default_tools: [] })
 
-const kbLoading = ref(false)
+const optionsLoading = ref(false)
 const knowledgeBases = ref<{ id: string; name: string }[]>([])
 const kbOptions = computed(() => knowledgeBases.value.map((kb) => ({ label: kb.name || kb.id, value: kb.id })))
 const kbNameById = computed(() => Object.fromEntries(knowledgeBases.value.map((kb) => [kb.id, kb.name || kb.id])))
 
-const agentsLoading = ref(false)
 const agents = ref<CustomAgent[]>([])
 const agentOptions = computed(() => agents.value.map((a) => ({ label: a.name, value: a.id })))
+
+const rerankOptions = ref<{ label: string; value: string }[]>([])
 
 const showDrawer = ref(false)
 const saving = ref(false)
@@ -333,6 +350,7 @@ const form = reactive({
   enabled: true,
   knowledge_base_ids: [] as string[],
   default_agent_id: '',
+  search_rerank_model_id: '',
   rate_limit_per_minute: 60,
 })
 const toolSelections = reactive<Record<string, boolean>>({})
@@ -381,6 +399,7 @@ function resetForm(ep: McpEndpoint | null) {
   form.enabled = ep?.enabled ?? true
   form.knowledge_base_ids = [...(ep?.knowledge_base_ids ?? [])]
   form.default_agent_id = ep?.default_agent_id ?? ''
+  form.search_rerank_model_id = ep?.search_rerank_model_id ?? ''
   form.rate_limit_per_minute = ep?.rate_limit_per_minute || 60
   const selected = new Set(ep ? ep.tools : catalog.value.default_tools)
   for (const key of Object.keys(toolSelections)) delete toolSelections[key]
@@ -401,14 +420,14 @@ async function load() {
 }
 
 async function loadOptions() {
-  kbLoading.value = true
-  agentsLoading.value = true
+  optionsLoading.value = true
   try {
     // 刷新失败时给空列表，而不是把上一次的共享快照当成本次结果展示。
-    const [kbResult, sharedKbResult, agentResult] = await Promise.allSettled([
+    const [kbResult, sharedKbResult, agentResult, modelResult] = await Promise.allSettled([
       chatResources.ensureKnowledgeBases(),
       orgStore.fetchSharedKnowledgeBases(),
       chatResources.ensureAgents(),
+      chatResources.ensureModels(),
     ])
     const kbRows = kbResult.status === 'fulfilled'
       ? (chatResources.rawKnowledgeBases as Array<{ id: string | number; name?: string }>)
@@ -423,9 +442,14 @@ async function loadOptions() {
     const myKbIds = new Set(myKbs.map((kb) => kb.id))
     knowledgeBases.value = [...myKbs, ...sharedKbs.filter((kb) => !myKbIds.has(kb.id))]
     agents.value = agentResult.status === 'fulfilled' ? (chatResources.agents as CustomAgent[]) : []
+    rerankOptions.value = modelResult.status === 'fulfilled'
+      ? chatResources.allModels.flatMap((model) => {
+        if (model.type !== 'Rerank' || !model.id || (model.status && model.status !== 'active')) return []
+        return [{ label: model.display_name?.trim() || model.name, value: model.id }]
+      })
+      : []
   } finally {
-    kbLoading.value = false
-    agentsLoading.value = false
+    optionsLoading.value = false
   }
 }
 
@@ -469,7 +493,8 @@ function handleDrawerConfirm() {
 }
 
 function buildPayload(): McpEndpointPayload {
-  return {
+  const rerankModelId = toolSelections.search_knowledge ? form.search_rerank_model_id || '' : ''
+  const payload: McpEndpointPayload = {
     name: form.name.trim(),
     description: form.description.trim(),
     enabled: form.enabled,
@@ -478,6 +503,10 @@ function buildPayload(): McpEndpointPayload {
     default_agent_id: askSelected.value ? form.default_agent_id : '',
     rate_limit_per_minute: form.rate_limit_per_minute,
   }
+  if (!editing.value || rerankModelId !== (editing.value.search_rerank_model_id ?? '')) {
+    payload.search_rerank_model_id = rerankModelId
+  }
+  return payload
 }
 
 async function saveForm() {

@@ -12,6 +12,7 @@ export interface McpEndpoint {
   knowledge_base_ids: string[]
   tools: string[]
   default_agent_id: string
+  search_rerank_model_id: string
   rate_limit_per_minute: number
   /** Public path the MCP client connects to, relative to the server origin. */
   path: string
@@ -41,6 +42,7 @@ export interface McpEndpointPayload {
   knowledge_base_ids?: string[]
   tools?: string[]
   default_agent_id?: string
+  search_rerank_model_id?: string
   rate_limit_per_minute?: number
 }
 

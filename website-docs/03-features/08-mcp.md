@@ -9,7 +9,7 @@ MCP 用于智能体与外部工具之间的连接。WeKnora 支持接入外部 M
 
 **重排模型取决于调用的工具。** 接入外部 MCP 服务本身不需要配置 Rerank。智能推理 Agent 启用知识库范围和内置 `search_knowledge` 时，需在该 Agent 的模型设置里配置 Rerank。默认内置工具包含 `search_knowledge`。如果只使用外部 MCP，可将知识库范围设为「不使用知识库」，或在内置工具中取消勾选 `search_knowledge`。
 
-外部客户端直连 WeKnora 内置 MCP Server 时，端点的 `search_knowledge` 和 `grep_chunks` 无需配置 Rerank。`ask` 调用端点配置的 Agent 或快速问答，沿用相应模式的模型设置。
+外部客户端直连 WeKnora 内置 MCP Server 时，端点的 `search_knowledge` 默认不重排，可在端点上单独选择重排模型。`grep_chunks` 始终按原有方式匹配，不使用这个模型。`ask` 调用端点配置的 Agent 或快速问答，沿用相应模式的模型设置。
 
 空间 Admin 在侧边栏「工具箱 → MCP服务」新建服务（旧的「设置 → MCP 服务」链接会自动跳转到这里），填好连接后同步工具并写使用说明，再在智能体中选择所需服务。需要控制写入或外发操作时，可为相应工具开启人工审批，调用前会显示确认卡片。
 
@@ -100,6 +100,10 @@ MCP 管理页支持按服务名称和卡片显示的用途说明搜索。搜索�
   caption="发布集成 → MCP Server：端点创建完成后的地址、令牌与客户端配置"
   hint="新建端点后的结果页：一次性令牌与 /mcp/<endpoint_id> 地址、客户端配置与 Claude Code 命令；背景可见端点的知识库范围与四组工具勾选。" />
 
+勾选 `search_knowledge` 后，可在「检索设置 → 重排模型」选择一个当前空间可用的 Rerank 模型。留空或清除选择并保存即可关闭重排。此设置只影响该端点的 `search_knowledge`，所有客户端共用，单次工具调用无法更换模型。
+
+<Screenshot src="/screenshots/mcp-endpoint-search-rerank.png" caption="MCP 端点的重排模型设置" hint="选中语义搜索后可指定重排模型。清除选择并保存即可关闭端点重排。" />
+
 一个空间可以创建多个端点。例如给客服团队一个只开检索和问答、只看两个知识库的端点，给内容团队另一个开了写入工具的端点。令牌可随时轮换，端点可随时停用，删除端点后使用它的客户端立即断开。
 
 端点暴露的工具按四组勾选，默认只开只读工具：
@@ -128,6 +132,14 @@ MCP 管理页支持按服务名称和卡片显示的用途说明搜索。搜索�
   }
 }
 ```
+
+客户端可读取 `structuredContent.rerank` 判断本次搜索是否使用了重排。
+
+| 字段 | 说明 |
+|---|---|
+| `enabled` | 端点是否配置了重排模型。 |
+| `applied` | 模型是否实际对本次候选分块完成了评分。 |
+| `outcome` | 重排结果。例如，未配置模型时为 `disabled`，正常重排为 `ok`。无法加载已配置模型时为 `model_unavailable`，模型调用失败时为 `model_error`。这两种故障下，`enabled` 为 `true`、`applied` 为 `false`，仍返回按原检索顺序排列的结果。 |
 
 `search_knowledge` 的结构化结果 `results[].chunk_type` 和文本结果的 `chunk_type` 属性保留命中片段的原始类型，例如 `text`、`summary`、`image_ocr`、`image_caption` 或 `image_vector`。空字符串表示类型未知，不能据此认定为原文；客户端可据类型决定是否补读文档正文。
 

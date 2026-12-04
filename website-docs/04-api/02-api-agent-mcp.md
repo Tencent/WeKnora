@@ -402,9 +402,10 @@ curl -X DELETE $BASE/api/v1/mcp-services/mcp-1/oauth/token -H "Authorization: Be
 | `knowledge_base_ids` | string[] | 可访问的知识库，空数组表示空间内全部 |
 | `tools` | string[] | 暴露的工具，至少一个；创建时省略则使用 `default_tools`（全部只读工具） |
 | `default_agent_id` | string | `ask` 使用的 Agent，空为内置快速问答；内部内置 Agent 不可选 |
+| `search_rerank_model_id` | string | `search_knowledge` 使用的重排模型 ID，须为当前空间可用的 Rerank 模型。创建时留空或省略即关闭重排，更新时传 `""` 可关闭，省略则保留原配置。 |
 | `rate_limit_per_minute` | int | 每分钟工具调用上限，0 或省略为 60，最大 6000 |
 
-响应 `data` 为 `{id,tenant_id,name,description,enabled,token_hint,knowledge_base_ids,tools,default_agent_id,rate_limit_per_minute,path,last_used_at,created_at,updated_at}`，创建和轮换时额外带 `token`。使用受限 API Key 调用时，端点的知识库和工具所需能力不能超出该 Key 的范围，否则 403。
+响应 `data` 为 `{id,tenant_id,name,description,enabled,token_hint,knowledge_base_ids,tools,default_agent_id,search_rerank_model_id,rate_limit_per_minute,path,last_used_at,created_at,updated_at}`，创建和轮换时额外带 `token`。使用受限 API Key 调用时，端点的知识库和工具所需能力不能超出该 Key 的范围，否则 403。
 
 ```bash
 curl -X POST $BASE/api/v1/mcp-endpoints -H "Authorization: Bearer $TOKEN" \

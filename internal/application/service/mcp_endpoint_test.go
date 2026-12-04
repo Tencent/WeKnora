@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
 	apperrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -378,4 +380,36 @@ func TestMCPEndpointScopedKeyCannotExceedItsOwnScope(t *testing.T) {
 	}
 	_, _, err = svc.RotateToken(keyCtx(nil, types.APIKeyCapabilityRetrieve), 7, adminEP.ID)
 	requireForbidden(t, err)
+}
+
+func TestMCPEndpointSearchRerankModel(t *testing.T) {
+	ctx := context.Background()
+	svc := newMCPEndpointServiceForTest(newStubMCPEndpointRepo(), nil)
+	svc.modelService = newRerankModelService()
+	ep, _, err := svc.Create(ctx, 7, &types.MCPEndpoint{
+		Name: "Search", Tools: types.StringArray{types.MCPEndpointToolSearchKnowledge},
+		SearchRerankModelID: " rr-1 ",
+	})
+	require.NoError(t, err)
+	require.Equal(t, "rr-1", ep.SearchRerankModelID)
+
+	// Partial updates keep the pin. Invalid selections never replace it.
+	description := "Updated"
+	_, err = svc.Update(ctx, 7, ep.ID, interfaces.MCPEndpointUpdate{Description: &description})
+	require.NoError(t, err)
+	for _, invalid := range []string{"chat-1", "missing"} {
+		_, err = svc.Update(ctx, 7, ep.ID, interfaces.MCPEndpointUpdate{SearchRerankModelID: &invalid})
+		require.Error(t, err)
+	}
+	stored, err := svc.Get(ctx, 7, ep.ID)
+	require.NoError(t, err)
+	require.Equal(t, "rr-1", stored.SearchRerankModelID)
+
+	for _, want := range []string{"", "rr-1"} {
+		_, err = svc.Update(ctx, 7, ep.ID, interfaces.MCPEndpointUpdate{SearchRerankModelID: &want})
+		require.NoError(t, err)
+		stored, err = svc.Get(ctx, 7, ep.ID)
+		require.NoError(t, err)
+		require.Equal(t, want, stored.SearchRerankModelID)
+	}
 }

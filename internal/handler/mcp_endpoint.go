@@ -25,13 +25,14 @@ func NewMCPEndpointHandler(svc interfaces.MCPEndpointService) *MCPEndpointHandle
 }
 
 type mcpEndpointRequest struct {
-	Name               *string   `json:"name"`
-	Description        *string   `json:"description"`
-	Enabled            *bool     `json:"enabled"`
-	KnowledgeBaseIDs   *[]string `json:"knowledge_base_ids"`
-	Tools              *[]string `json:"tools"`
-	DefaultAgentID     *string   `json:"default_agent_id"`
-	RateLimitPerMinute *int      `json:"rate_limit_per_minute"`
+	Name                *string   `json:"name"`
+	Description         *string   `json:"description"`
+	Enabled             *bool     `json:"enabled"`
+	KnowledgeBaseIDs    *[]string `json:"knowledge_base_ids"`
+	Tools               *[]string `json:"tools"`
+	DefaultAgentID      *string   `json:"default_agent_id"`
+	SearchRerankModelID *string   `json:"search_rerank_model_id"`
+	RateLimitPerMinute  *int      `json:"rate_limit_per_minute"`
 }
 
 func stringValue(p *string) string {
@@ -100,13 +101,14 @@ func (h *MCPEndpointHandler) CreateMCPEndpoint(c *gin.Context) {
 		rate = *req.RateLimitPerMinute
 	}
 	ep, token, err := h.svc.Create(c.Request.Context(), tenantID, &types.MCPEndpoint{
-		Name:               stringValue(req.Name),
-		Description:        stringValue(req.Description),
-		Enabled:            enabled,
-		KnowledgeBaseIDs:   types.StringArray(kbIDs),
-		Tools:              types.StringArray(tools),
-		DefaultAgentID:     stringValue(req.DefaultAgentID),
-		RateLimitPerMinute: rate,
+		Name:                stringValue(req.Name),
+		Description:         stringValue(req.Description),
+		Enabled:             enabled,
+		KnowledgeBaseIDs:    types.StringArray(kbIDs),
+		Tools:               types.StringArray(tools),
+		DefaultAgentID:      stringValue(req.DefaultAgentID),
+		SearchRerankModelID: stringValue(req.SearchRerankModelID),
+		RateLimitPerMinute:  rate,
 	})
 	if err != nil {
 		writeMCPEndpointMgmtError(c, err)
@@ -183,13 +185,14 @@ func (h *MCPEndpointHandler) UpdateMCPEndpoint(c *gin.Context) {
 		return
 	}
 	ep, err := h.svc.Update(c.Request.Context(), tenantID, id, interfaces.MCPEndpointUpdate{
-		Name:               req.Name,
-		Description:        req.Description,
-		Enabled:            req.Enabled,
-		KnowledgeBaseIDs:   req.KnowledgeBaseIDs,
-		Tools:              req.Tools,
-		DefaultAgentID:     req.DefaultAgentID,
-		RateLimitPerMinute: req.RateLimitPerMinute,
+		Name:                req.Name,
+		Description:         req.Description,
+		Enabled:             req.Enabled,
+		KnowledgeBaseIDs:    req.KnowledgeBaseIDs,
+		Tools:               req.Tools,
+		DefaultAgentID:      req.DefaultAgentID,
+		SearchRerankModelID: req.SearchRerankModelID,
+		RateLimitPerMinute:  req.RateLimitPerMinute,
 	})
 	if err != nil {
 		writeMCPEndpointMgmtError(c, err)
@@ -247,20 +250,21 @@ const MCPEndpointPath = "/mcp/"
 
 func mcpEndpointResponse(ep *types.MCPEndpoint, token string) gin.H {
 	row := gin.H{
-		"id":                    ep.ID,
-		"tenant_id":             ep.TenantID,
-		"name":                  ep.Name,
-		"description":           ep.Description,
-		"enabled":               ep.Enabled,
-		"token_hint":            ep.TokenHint,
-		"knowledge_base_ids":    []string(ep.KnowledgeBaseIDs),
-		"tools":                 []string(ep.Tools),
-		"default_agent_id":      ep.DefaultAgentID,
-		"rate_limit_per_minute": ep.RateLimitPerMinute,
-		"path":                  MCPEndpointPath + ep.ID,
-		"last_used_at":          ep.LastUsedAt,
-		"created_at":            ep.CreatedAt,
-		"updated_at":            ep.UpdatedAt,
+		"id":                     ep.ID,
+		"tenant_id":              ep.TenantID,
+		"name":                   ep.Name,
+		"description":            ep.Description,
+		"enabled":                ep.Enabled,
+		"token_hint":             ep.TokenHint,
+		"knowledge_base_ids":     []string(ep.KnowledgeBaseIDs),
+		"tools":                  []string(ep.Tools),
+		"default_agent_id":       ep.DefaultAgentID,
+		"search_rerank_model_id": ep.SearchRerankModelID,
+		"rate_limit_per_minute":  ep.RateLimitPerMinute,
+		"path":                   MCPEndpointPath + ep.ID,
+		"last_used_at":           ep.LastUsedAt,
+		"created_at":             ep.CreatedAt,
+		"updated_at":             ep.UpdatedAt,
 	}
 	if strings.TrimSpace(token) != "" {
 		row["token"] = token

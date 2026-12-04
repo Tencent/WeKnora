@@ -134,3 +134,50 @@ func TestDifferentImagesWithIdenticalCaptionsRemainSeparateCandidates(t *testing
 	require.Len(t, final, 1)
 	require.Len(t, final[0].MatchedImages, 2, "merging text after rerank must retain both images")
 }
+
+func TestSearchKnowledgeStrictResultLimitIncludesKeptImages(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		strict       bool
+		sameCaption  bool
+		wantIDs      []string
+		wantImageFor string
+	}{
+		{"agent keeps both", false, false, []string{"chart", "caption"}, "chart"},
+		{"strict keeps accepted hit", true, false, []string{"caption"}, ""},
+		{"strict merges image evidence into accepted caption", true, true, []string{"caption"}, "caption"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			caption := imageRow("caption", types.ChunkTypeImageCaption, "resource://chart")
+			image := imageRow("chart", types.ChunkTypeImageVector, "resource://chart")
+			if tc.sameCaption {
+				image.Content = caption.Content
+			}
+			// The image has the stronger composite score even though only
+			// the caption passed the rerank threshold.
+			caption.Score, image.Score, image.VectorScore = 0.1, 0.9, 0.9
+			svc := &imageReadingKBService{}
+			svc.results = []*types.SearchResult{caption.SearchResult, image.SearchResult}
+			tool := NewSearchKnowledgeTool(svc, nil, nil, types.SearchTargets{{
+				Type: types.SearchTargetTypeKnowledgeBase, KnowledgeBaseID: "kb-1", TenantID: 1,
+			}}, &stubReranker{scores: []float64{0.1, 0.21}}, nil).WithContextImages(true)
+			if tc.strict {
+				tool.WithStrictResultLimit()
+			}
+			res, err := tool.Execute(t.Context(), json.RawMessage(`{"query":"which quarter","limit":1}`))
+			require.NoError(t, err)
+			require.True(t, res.Success)
+			require.Equal(t, len(tc.wantIDs), res.Data["count"])
+			rows := res.Data["results"].([]map[string]interface{})
+			for i, id := range tc.wantIDs {
+				assert.Equal(t, id, rows[i]["chunk_id"])
+			}
+			if tc.wantImageFor == "" {
+				assert.Empty(t, res.Images)
+			} else {
+				assert.Equal(t, []string{tc.wantImageFor}, res.Data["context_images"])
+				assert.Equal(t, []string{"chart"}, svc.reads)
+			}
+		})
+	}
+}

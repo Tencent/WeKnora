@@ -9,16 +9,17 @@ import (
 // MCPEndpoint is one workspace-published MCP server endpoint that external
 // MCP clients connect to over Streamable HTTP at Path.
 type MCPEndpoint struct {
-	ID                 string   `json:"id"`
-	TenantID           uint64   `json:"tenant_id"`
-	Name               string   `json:"name"`
-	Description        string   `json:"description"`
-	Enabled            bool     `json:"enabled"`
-	TokenHint          string   `json:"token_hint"`
-	KnowledgeBaseIDs   []string `json:"knowledge_base_ids"`
-	Tools              []string `json:"tools"`
-	DefaultAgentID     string   `json:"default_agent_id"`
-	RateLimitPerMinute int      `json:"rate_limit_per_minute"`
+	ID                  string   `json:"id"`
+	TenantID            uint64   `json:"tenant_id"`
+	Name                string   `json:"name"`
+	Description         string   `json:"description"`
+	Enabled             bool     `json:"enabled"`
+	TokenHint           string   `json:"token_hint"`
+	KnowledgeBaseIDs    []string `json:"knowledge_base_ids"`
+	Tools               []string `json:"tools"`
+	DefaultAgentID      string   `json:"default_agent_id"`
+	SearchRerankModelID string   `json:"search_rerank_model_id"`
+	RateLimitPerMinute  int      `json:"rate_limit_per_minute"`
 	// Path is the public MCP path relative to the server origin (/mcp/<id>).
 	Path       string  `json:"path"`
 	LastUsedAt *string `json:"last_used_at,omitempty"`
@@ -46,13 +47,14 @@ type MCPEndpointToolCatalog struct {
 // MCPEndpointRequest is the create/update payload. Nil pointers are omitted
 // so an update only touches the fields you set.
 type MCPEndpointRequest struct {
-	Name               *string   `json:"name,omitempty"`
-	Description        *string   `json:"description,omitempty"`
-	Enabled            *bool     `json:"enabled,omitempty"`
-	KnowledgeBaseIDs   *[]string `json:"knowledge_base_ids,omitempty"`
-	Tools              *[]string `json:"tools,omitempty"`
-	DefaultAgentID     *string   `json:"default_agent_id,omitempty"`
-	RateLimitPerMinute *int      `json:"rate_limit_per_minute,omitempty"`
+	Name                *string   `json:"name,omitempty"`
+	Description         *string   `json:"description,omitempty"`
+	Enabled             *bool     `json:"enabled,omitempty"`
+	KnowledgeBaseIDs    *[]string `json:"knowledge_base_ids,omitempty"`
+	Tools               *[]string `json:"tools,omitempty"`
+	DefaultAgentID      *string   `json:"default_agent_id,omitempty"`
+	SearchRerankModelID *string   `json:"search_rerank_model_id,omitempty"`
+	RateLimitPerMinute  *int      `json:"rate_limit_per_minute,omitempty"`
 }
 
 // ListMCPEndpoints lists the workspace's MCP endpoints (tokens are never included).

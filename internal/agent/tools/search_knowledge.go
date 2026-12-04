@@ -122,6 +122,21 @@ type SearchKnowledgeTool struct {
 	// contextImages attaches the images of results found by an image's own
 	// vector, for a model that can see them; see WithContextImages.
 	contextImages bool
+	onRerank      func(types.RerankDiagnostics)
+	strictLimit   bool
+}
+
+// WithRerankDiagnostics observes the shared rerank stage synchronously when a
+// model is configured, including when retrieval found no candidates.
+func (t *SearchKnowledgeTool) WithRerankDiagnostics(observe func(types.RerankDiagnostics)) *SearchKnowledgeTool {
+	t.onRerank = observe
+	return t
+}
+
+// WithStrictResultLimit counts protected image hits toward the requested limit.
+func (t *SearchKnowledgeTool) WithStrictResultLimit() *SearchKnowledgeTool {
+	t.strictLimit = true
+	return t
 }
 
 // WithContextImages attaches to the result the images of the results that
@@ -272,7 +287,7 @@ func (t *SearchKnowledgeTool) Execute(ctx context.Context, args json.RawMessage)
 
 	ranked := deduplicated
 	rerankRejected := 0
-	if t.rerankModel != nil && len(deduplicated) > 0 {
+	if t.rerankModel != nil && (len(deduplicated) > 0 || t.onRerank != nil) {
 		reranked, err := t.rerankResults(ctx, query, deduplicated, mode == SearchModeKeyword)
 		if err != nil {
 			logger.Warnf(ctx, "[Tool][SearchKnowledge] Rerank failed, using retrieval order: %v", err)
@@ -311,7 +326,15 @@ func (t *SearchKnowledgeTool) Execute(ctx context.Context, args json.RawMessage)
 	if len(keptOutside) > 0 {
 		// A kept image whose caption hit made the list is a copy of it; the
 		// caption hit stays and takes the image along.
-		final = t.deduplicateResults(append(final, keptOutside...))
+		merged := append(final, keptOutside...)
+		if t.strictLimit {
+			// Ranked hits have first claim on slots and on duplicate captions,
+			// even when a rescued image has a stronger retrieval score.
+			final = deduplicateSearchResultsInOrder(merged, false)
+			final = final[:min(limit, len(final))]
+		} else {
+			final = t.deduplicateResults(merged)
+		}
 	}
 
 	// Enrich image info for search results (lazy-loaded from child image chunks)
@@ -846,7 +869,7 @@ func (t *SearchKnowledgeTool) rerankResults(
 	results []*searchResultWithMeta,
 	orderOnly bool,
 ) ([]*searchResultWithMeta, error) {
-	if len(results) == 0 || t.rerankModel == nil {
+	if t.rerankModel == nil {
 		return results, nil
 	}
 
@@ -877,6 +900,9 @@ func (t *SearchKnowledgeTool) rerankResults(
 		}
 	}
 	res := reranking.Rerank(ctx, t.rerankModel, query, rows, opts)
+	if t.onRerank != nil {
+		t.onRerank(res.Diagnostics)
+	}
 	if res.Diagnostics.Outcome == types.RerankOutcomeModelError {
 		logger.Warnf(ctx, "[Tool][SearchKnowledge] Rerank model failed, using raw retrieval results: %s",
 			res.Diagnostics.Error)
@@ -937,10 +963,6 @@ func (t *SearchKnowledgeTool) deduplicateResultsForRerank(results []*searchResul
 func (t *SearchKnowledgeTool) deduplicateResultsWithImageCandidates(
 	results []*searchResultWithMeta, beforeRerank bool,
 ) []*searchResultWithMeta {
-	seen := make(map[string]bool)
-	contentSig := make(map[string]*searchResultWithMeta)
-	uniqueResults := make([]*searchResultWithMeta, 0, len(results))
-
 	ordered := make([]*searchResultWithMeta, 0, len(results))
 	for _, r := range results {
 		if r != nil && r.SearchResult != nil {
@@ -948,7 +970,14 @@ func (t *SearchKnowledgeTool) deduplicateResultsWithImageCandidates(
 		}
 	}
 	sort.SliceStable(ordered, func(i, j int) bool { return ordered[i].Score > ordered[j].Score })
+	return deduplicateSearchResultsInOrder(ordered, beforeRerank)
+}
 
+// deduplicateSearchResultsInOrder keeps the first copy in priority order.
+func deduplicateSearchResultsInOrder(ordered []*searchResultWithMeta, beforeRerank bool) []*searchResultWithMeta {
+	seen := make(map[string]bool)
+	contentSig := make(map[string]*searchResultWithMeta)
+	uniqueResults := make([]*searchResultWithMeta, 0, len(ordered))
 	for _, r := range ordered {
 		keys := []string{r.ID}
 		isText := r.ChunkType == "" || r.ChunkType == string(types.ChunkTypeText)
