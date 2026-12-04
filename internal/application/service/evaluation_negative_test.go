@@ -53,18 +53,23 @@ func TestEvaluationNegativeProjectionKeepsFullCorpusAndLegacyAdmission(t *testin
 }
 
 func TestEvaluationNegativeReceiptPersistenceAndNoReplay(t *testing.T) {
+	contract := evaluationRetrievalExpectationContract
 	for _, dialect := range []string{"sqlite", "postgres"} {
 		t.Run(dialect, func(t *testing.T) {
 			for _, empty := range []bool{false, true} {
-				t.Run(map[bool]string{false: "false-positive", true: "true-negative"}[empty], func(t *testing.T) {
+				name := map[bool]string{false: "false-positive", true: "true-negative"}[empty]
+				t.Run(name, func(t *testing.T) {
 					session := &evaluationRerankProbeSession{emptyRecall: empty}
 					ctx, svc, row := evaluationRerankFixture(t, dialect, session)
 					binding := evaluationBinding(ctx)
 					binding.config.Mode = "hybrid"
-					binding.config.RetrievalExpectationContract = evaluationRetrievalExpectationContract
-					binding.questions = []evaldata.Question{{Kind: "no-answer", ExpectedAccess: "allow"}}
+					binding.config.RetrievalExpectationContract = contract
+					binding.questions = []evaldata.Question{{
+						Kind: "no-answer", ExpectedAccess: "allow",
+					}}
 					qa := &types.QAPair{Question: "unanswerable synthetic contract question"}
-					require.NoError(t, svc.executeEvaluationQuestion(ctx, 0, qa, evaluationRerankChat()))
+					err := svc.executeEvaluationQuestion(ctx, 0, qa, evaluationRerankChat())
+					require.NoError(t, err)
 					items, err := svc.runStore.Items(ctx, 1, row.ID)
 					require.NoError(t, err)
 					require.Len(t, items, 1)
@@ -75,9 +80,10 @@ func TestEvaluationNegativeReceiptPersistenceAndNoReplay(t *testing.T) {
 					require.False(t, observation.GenerationExecuted)
 					fresh := evaluationRerankChat()
 					require.NoError(t, svc.executeEvaluationQuestion(ctx, 0, qa, fresh))
-					require.EqualValues(t, 1, session.calls.Load(), "retained outcomes must not incur a second call")
+					require.EqualValues(t, 1, session.calls.Load(), "no replay")
 					observation.RetrievalExpectation = nil
-					require.Error(t, validateRetainedEvaluationNegative(binding, 0, fresh, observation))
+					err = validateRetainedEvaluationNegative(binding, 0, fresh, observation)
+					require.Error(t, err)
 					require.EqualValues(t, 1, session.calls.Load())
 				})
 			}
@@ -107,6 +113,12 @@ func TestEvaluationNegativeMetricsDoNotDiluteAnswerableScores(t *testing.T) {
 	require.Equal(t, .5, *negative.FalsePositiveRate)
 	negative.FalsePositiveCount = 99
 	require.Equal(t, 1, hook.MetricResult().RetrievalNegativeMetrics.FalsePositiveCount)
+	allNegative := NewHookMetric(1)
+	allNegative.recordInit(0)
+	allNegative.recordRetrievalExpectation(0, &types.RetrievalExpectationResult{Evaluated: true})
+	allNegative.recordFinish(0)
+	require.False(t, *allNegative.MetricResult().PositiveMetricsApplicable)
+	require.Equal(t, 0.0, *allNegative.MetricResult().RetrievalNegativeMetrics.FalsePositiveRate)
 }
 
 func TestEvaluationNegativeUsesFinalSlotsIncludingUnknownHits(t *testing.T) {
@@ -175,10 +187,15 @@ func TestEvaluationNegativeUnsupportedRetainedModeMakesNoCalls(t *testing.T) {
 func TestEvaluationNegativeSnapshotsRetainIndependentMetrics(t *testing.T) {
 	storage := newEvaluationMemoryStorage()
 	rate, applicable := .5, false
-	storage.register(&types.EvaluationDetail{Task: &types.EvaluationTask{ID: "snapshot"}, Metric: &types.MetricResult{
-		PositiveMetricsApplicable: &applicable,
-		RetrievalNegativeMetrics:  &types.RetrievalNegativeMetrics{FalsePositiveRate: &rate, FalsePositiveCount: 1},
-	}})
+	storage.register(&types.EvaluationDetail{
+		Task: &types.EvaluationTask{ID: "snapshot"},
+		Metric: &types.MetricResult{
+			PositiveMetricsApplicable: &applicable,
+			RetrievalNegativeMetrics: &types.RetrievalNegativeMetrics{
+				FalsePositiveRate: &rate, FalsePositiveCount: 1,
+			},
+		},
+	})
 	one, err := storage.get("snapshot")
 	require.NoError(t, err)
 	*one.Metric.PositiveMetricsApplicable = true

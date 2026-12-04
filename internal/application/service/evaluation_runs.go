@@ -164,7 +164,8 @@ func (e *EvaluationService) launchEvaluationRun(
 	if err != nil {
 		return nil, err
 	}
-	if evaluationHasNegative(questions) && c.RetrievalExpectationContract != evaluationRetrievalExpectationContract {
+	if evaluationHasNegative(questions) &&
+		c.RetrievalExpectationContract != evaluationRetrievalExpectationContract {
 		return nil, errors.New("retained_retrieval_expectation_contract_unverified")
 	}
 	claimed, err := e.runStore.Claim(ctx, row.TenantID, row.ID)

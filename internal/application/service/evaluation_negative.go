@@ -55,7 +55,8 @@ func evaluationNegativeResult(
 	return &types.RetrievalExpectationResult{
 		ContractVersion: evaluationRetrievalExpectationContract,
 		Kind:            "no-answer", Expectation: "empty-final-ranking", Evaluated: true,
-		InitialCandidateCount: len(cm.SearchResult), FinalReturnedSlots: len(final), FalsePositive: len(final) > 0,
+		InitialCandidateCount: len(cm.SearchResult),
+		FinalReturnedSlots:    len(final), FalsePositive: len(final) > 0,
 	}, nil
 }
 

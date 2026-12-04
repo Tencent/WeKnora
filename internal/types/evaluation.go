@@ -75,8 +75,8 @@ type MetricInput struct {
 
 // MetricResult contains evaluation metrics
 type MetricResult struct {
-	RetrievalMetrics          RetrievalMetrics          `json:"retrieval_metrics"`  // Retrieval performance metrics
-	GenerationMetrics         GenerationMetrics         `json:"generation_metrics"` // Text generation quality metrics
+	RetrievalMetrics          RetrievalMetrics          `json:"retrieval_metrics"`
+	GenerationMetrics         GenerationMetrics         `json:"generation_metrics"`
 	RetrievalNegativeMetrics  *RetrievalNegativeMetrics `json:"retrieval_negative_metrics,omitempty"`
 	PositiveMetricsApplicable *bool                     `json:"positive_metrics_applicable,omitempty"`
 }
