@@ -2,26 +2,28 @@
   <div class="kb-list-container">
     <div class="kb-list-content">
       <div class="header" style="--wails-draggable: drag">
-        <div class="header-title" style="--wails-draggable: drag">
-          <div class="title-row" style="--wails-draggable: drag">
-            <h2 style="--wails-draggable: drag">{{ knowledgeBasePageTitle }}</h2>
-          </div>
-
-        </div>
-        <div class="kb-header-actions">
-        <KnowledgeDocumentSearchButton />
+        <h2 class="kb-list-breadcrumb" :aria-label="knowledgeBasePageTitle">
+          <template v-if="authStore.currentTenantName?.trim()">
+            <span class="kb-list-space"><t-icon name="home" /><span>{{ authStore.currentTenantName.trim() }}</span></span>
+            <t-icon name="chevron-right" class="kb-list-separator" />
+          </template>
+          <span>{{ $t('navigation.knowledgeBases') }}</span>
+        </h2>
+        <div class="kb-header-actions"><KnowledgeDocumentSearchButton /></div>
+      </div>
+      <div class="kb-list-panel">
+      <ResourceListToolbar hide-search :hide-scopes="authStore.isLiteMode" v-model="spaceSelection" v-model:query="keyword" :count-all="allKnowledgeBases"
+      :count-mine="kbs.length" :count-by-org="effectiveSharedCountByOrg" :count-favorites="kbFavoritesCount"
+      :count-recents="kbRecentsCount">
+        <KnowledgeFilterBar v-model:query="keyword" v-model:access="kbAccessFilter" v-model:status="kbStatusFilter"
+          v-model:sort="kbSort" :access-options="kbAccessOptions" :status-options="kbStatusOptions" />
+        <div class="kb-list-create-actions">
         <t-button v-if="authStore.hasRole('contributor')" variant="outline" style="--wails-draggable: no-drag" @click="feishuImportVisible = true">导入飞书文档</t-button>
         <t-button v-if="authStore.hasRole('contributor')" theme="primary" class="kb-create-btn header-create-btn"
           data-guide="kb-list-create" style="--wails-draggable: no-drag" @click="handleCreateKnowledgeBase">
           <template #icon><t-icon name="folder-add" /></template>{{ $t('knowledgeList.create') }}
         </t-button>
         </div>
-      </div>
-      <ResourceListToolbar hide-search :hide-scopes="authStore.isLiteMode" v-model="spaceSelection" v-model:query="keyword" :count-all="allKnowledgeBases"
-      :count-mine="kbs.length" :count-by-org="effectiveSharedCountByOrg" :count-favorites="kbFavoritesCount"
-      :count-recents="kbRecentsCount">
-        <KnowledgeFilterBar v-model:query="keyword" v-model:access="kbAccessFilter" v-model:status="kbStatusFilter"
-          v-model:sort="kbSort" :access-options="kbAccessOptions" :status-options="kbStatusOptions" />
       </ResourceListToolbar>
       <FeishuImportDialog v-model:visible="feishuImportVisible" kb-id="" :initial-url="feishuDraft" @imported="fetchList(true)" />
       <div class="kb-list-main">
@@ -621,6 +623,7 @@
           <span class="empty-txt">{{ $t('knowledgeList.empty.sharedTitle') }}</span>
           <span class="empty-desc">{{ $t('knowledgeList.empty.sharedDescription') }}</span>
         </div>
+      </div>
       </div>
     </div>
 
@@ -2454,18 +2457,27 @@ watch(keyword, () => { collapsedKbSections.value = new Set() })
 .resource-list-header();
 
 
-.kb-list-content { padding: 24px 0 0 24px; background: var(--td-bg-color-page); }
-.header { .knowledge-page-header(); }
-.header-title { flex: 1; width: auto; min-width: 0; }
-.header h2 { font-size: var(--app-text-2xl); line-height: 30px; }
-.header-subtitle { margin-top: 4px; }
-.kb-list-main { padding-right: 24px; }
-.kb-discovery-bar { margin-bottom: 16px; flex-wrap: wrap; }
-.kb-header-actions { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: var(--app-space-2); margin-left: auto; flex-shrink: 0; }
-:deep(.resource-toolbar) { .knowledge-page-toolbar(); margin-right: var(--app-space-6); }
+.kb-list-content { .knowledge-page-shell(); min-height: 0; box-sizing: border-box; }
+.header { .knowledge-navigation-panel(); }
+.header h2.kb-list-breadcrumb { display: flex; align-items: center; flex-wrap: wrap; gap: var(--app-space-2); min-width: 0; margin: 0; font-size: var(--app-text-lg); line-height: 24px; font-weight: 600; }
+.kb-list-space { display: inline-flex; align-items: center; gap: var(--app-space-2); color: var(--td-text-color-secondary); min-width: 0; }
+.kb-list-space > span { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kb-list-space > .t-icon { color: var(--td-brand-color); }
+.kb-list-separator { color: var(--td-text-color-placeholder); font-size: var(--app-text-base); }
+.kb-header-actions { display: flex; align-items: center; margin-left: auto; margin-right: var(--app-space-10); flex-shrink: 0; }
+.kb-list-panel { .knowledge-content-panel(); display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
+.kb-list-main { padding-right: 0; }
+.kb-list-create-actions { display: flex; align-items: center; flex-shrink: 0; flex-wrap: wrap; gap: var(--app-space-2); }
+.kb-list-create-actions .header-create-btn { height: var(--td-comp-size-m); min-height: var(--td-comp-size-m); margin: 0; box-shadow: none; }
+:deep(.resource-toolbar) { .knowledge-controls-panel(); }
 .kb-card, .shared-kb-card { border-radius: var(--app-radius-md); box-shadow: none; }
 .kb-card::after, .shared-kb-card::after { display: none; }
-@media (max-width: 1000px) { .header { flex-wrap: wrap; } .kb-header-actions { margin-left: 0; } }
+@media (max-width: 760px) {
+  .kb-list-content { padding: var(--app-space-4); }
+  .kb-list-panel { padding: var(--app-space-3); }
+  .kb-header-actions { margin-right: 0; }
+  .kb-list-create-actions { margin-left: auto; }
+}
 
 </style>
 

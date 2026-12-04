@@ -15,5 +15,5 @@ const update = (value: unknown) => {
 </script>
 
 <style scoped>
-.knowledge-name-filter { width: 260px; min-width: 100px; }
+.knowledge-name-filter { width: 220px; min-width: 100px; }
 </style>

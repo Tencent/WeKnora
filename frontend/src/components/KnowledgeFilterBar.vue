@@ -53,7 +53,7 @@ const clear = () => { emit('update:access', 'all'); emit('update:status', 'all')
 
 <style scoped>
 .knowledge-filter-bar { display: flex; align-items: center; gap: var(--app-space-2); margin-left: auto; }
-.knowledge-filter-bar__query { width: 260px; }
+.knowledge-filter-bar__query { width: 220px; }
 .knowledge-filter-panel { display: flex; flex-direction: column; gap: var(--app-space-4); width: 240px; }
 .knowledge-filter-panel__field { display: flex; flex-direction: column; gap: var(--app-space-2); color: var(--td-text-color-primary); }
 @media (max-width: 760px) {

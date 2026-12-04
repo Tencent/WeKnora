@@ -2490,6 +2490,16 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
               </template>
               <span v-else class="breadcrumb-current">{{ $t('knowledgeEditor.document.title') }}</span>
             </h2>
+            <!-- 标题行右侧的动作锚点：聚拢"信息"和"设置"两个圆形按钮。 -->
+            <div class="kb-title-actions">
+              <KBInfoPopover v-if="kbInfo && !authStore.isLiteMode" :kb-info="kbInfo"
+                :supported-file-types="[...supportedFileTypes]" />
+              <t-tooltip v-if="canConfigureKB" :content="$t('knowledgeBase.settings')" placement="top">
+                <button type="button" class="kb-settings-button" :aria-label="$t('knowledgeBase.settings')" :disabled="!kbId" @click="handleOpenKBSettings">
+                  <t-icon name="setting" size="16px" />
+                </button>
+              </t-tooltip>
+            </div>
           </div>
           <p v-if="unsupportedFileTypes.length" class="parser-hint" @click="goToParserSettings">
             <t-icon name="info-circle" class="parser-hint-icon" />
@@ -2505,17 +2515,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
             <span class="warning-link">{{ $t('knowledgeBase.goToStorageSettings') }} →</span>
           </p>
         </div>
-        <!-- 标题行右侧的动作锚点：聚拢"信息"和"设置"两个圆形按钮。 -->
-        <div class="kb-title-actions">
-          <KnowledgeDocumentSearchButton scope="current" />
-          <KBInfoPopover v-if="kbInfo && !authStore.isLiteMode" :kb-info="kbInfo"
-            :supported-file-types="[...supportedFileTypes]" />
-          <t-tooltip v-if="canConfigureKB" :content="$t('knowledgeBase.settings')" placement="top">
-            <button type="button" class="kb-settings-button" :aria-label="$t('knowledgeBase.settings')" :disabled="!kbId" @click="handleOpenKBSettings">
-              <t-icon name="setting" size="16px" />
-            </button>
-          </t-tooltip>
-        </div>
+        <div class="kb-document-search-action"><KnowledgeDocumentSearchButton scope="current" /></div>
       </div>
 
       <!-- Wiki Browser / Graph (shown when wiki or graph tab is active) -->
@@ -2846,12 +2846,6 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   box-shadow: 0 8px 32px rgb(0 0 0 / 10%);
 }
 
-
-.document-header { padding: 24px 24px 16px; background: var(--td-bg-color-container); }
-.document-header-title { width: 100%; }
-.document-title-row { gap: 12px; }
-.kb-title-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
-
 </style>
 <style scoped lang="less">
 @import (reference) '@/components/css/knowledge-page.less';
@@ -3013,7 +3007,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   padding: 0 0 16px;
   border-bottom: 1px solid var(--td-component-stroke);
   &__trailing { display: flex; align-items: center; gap: 8px; min-width: 0; }
-  .doc-search-input { width: 260px; min-width: 100px; }
+  .doc-search-input { width: 220px; min-width: 100px; }
   :deep(.doc-search-input .t-input) {
     background: transparent;
     border-color: var(--td-component-stroke);
@@ -3948,17 +3942,21 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
 // the existing tabs, filters, pagination and document actions remain intact.
 .knowledge-layout {
   margin: 0;
-  padding: 24px 24px 20px;
-  gap: 0;
-  background: var(--td-bg-color-page);
+  padding: 24px 30px 20px;
+  gap: 16px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--td-bg-color-container) 96%, var(--td-bg-color-page)) 0,
+    var(--td-bg-color-container) 300px
+  );
 }
 
 .document-header {
-  padding: 0 var(--app-space-10) 0 0;
-  border: none;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
+  padding: 14px 18px;
+  border: 1px solid var(--td-component-border);
+  border-radius: 15px;
+  background: var(--td-bg-color-container);
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
 
   .document-breadcrumb {
     gap: 8px;
@@ -4033,9 +4031,9 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   gap: 16px;
   padding: 16px;
   border: 1px solid var(--td-component-border);
-  border-radius: var(--app-radius-md);
+  border-radius: 15px;
   background: var(--td-bg-color-container);
-  box-shadow: none;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.045);
 }
 
 .doc-filter-bar {
@@ -4150,21 +4148,17 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   .doc-filter-bar .doc-filter-field--wide { width: 280px; }
 }
 
-.document-header { .knowledge-page-header(var(--app-space-10)); }
-.document-header .document-header-title { flex: 1; width: auto; min-width: 0; }
-.document-header .document-title-row { gap: var(--app-space-3); }
-.document-header .document-breadcrumb { font-size: var(--app-text-2xl); line-height: 30px; }
-.document-header .kb-title-actions { display: flex; align-items: center; gap: var(--app-space-2); flex-shrink: 0; margin-left: auto; }
-.doc-filter-bar { .knowledge-page-toolbar(); }
-.doc-filter-bar :deep(.t-input) { min-height: var(--td-comp-size-m); border-radius: var(--app-radius-md); }
-.doc-filter-bar :deep(.t-input__inner) { height: var(--td-comp-size-m); }
-.doc-filter-toggle, .doc-sort-trigger { border-color: transparent; background: transparent; }
-.doc-sort-trigger { width: var(--td-comp-size-m); padding: 0; justify-content: center; }
-.doc-sort-trigger__label, .doc-sort-trigger__caret { display: none; }
-.knowledge-main { padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.knowledge-layout { .knowledge-page-shell(); }
+.document-header { .knowledge-navigation-panel(); }
+.document-header .document-header-title { min-width: 0; }
+.kb-document-search-action { margin-left: auto; margin-right: var(--app-space-10); flex-shrink: 0; }
+.knowledge-main { .knowledge-content-panel(); }
+.doc-filter-bar { .knowledge-controls-panel(); }
+.doc-filter-bar :deep(.doc-search-input .t-input) { background: var(--td-bg-color-container); }
 @media (max-width: 750px) {
-  .document-header .document-header-title { flex-basis: 100%; }
-  .document-header .kb-title-actions { margin-left: 0; flex-wrap: wrap; }
+  .knowledge-layout { padding: var(--app-space-4); }
+  .knowledge-main { padding: var(--app-space-3); }
+  .kb-document-search-action { margin-right: 0; }
 }
 
 </style>
