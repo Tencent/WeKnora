@@ -598,39 +598,103 @@ func (r *wikiPageRepository) ListByTypeLight(
 	return entries, total, nil
 }
 
-// ListBySourceRef retrieves all wiki pages that reference a given source knowledge ID.
-// Handles both old format ("knowledgeID") and new format ("knowledgeID|title") in source_refs JSON array.
-func (r *wikiPageRepository) ListBySourceRef(ctx context.Context, kbID string, sourceKnowledgeID string) ([]*types.WikiPage, error) {
-	// Build the JSON needle safely so arbitrary IDs cannot break out of the
-	// quoted string (e.g. ids containing quotes or backslashes).
-	needle, err := json.Marshal([]string{sourceKnowledgeID})
-	if err != nil {
-		return nil, fmt.Errorf("marshal source ref needle: %w", err)
+const (
+	// sqliteSourceRefsArrayExpr normalizes source_refs to a valid JSON array
+	// string for json_each(). StringArray.Value stores []byte as a SQLite BLOB
+	// (and nil slices as "null"), while SQL defaults store TEXT, so casting to
+	// TEXT keeps JSON1 parsing consistent across both storage classes.
+	sqliteSourceRefsArrayExpr = "CASE " +
+		"WHEN source_refs IS NULL OR NOT json_valid(CAST(source_refs AS TEXT)) THEN '[]' " +
+		"WHEN json_type(CAST(source_refs AS TEXT)) = 'array' THEN CAST(source_refs AS TEXT) " +
+		"ELSE '[]' END"
+
+	// sqliteSourceRefKIDExpr extracts the trimmed knowledge ID from a
+	// source_refs entry ("kid" or "kid|title"), matching
+	// types.WikiSourceKnowledgeID.
+	sqliteSourceRefKIDExpr = "trim(CASE " +
+		"WHEN instr(ref.value, '|') > 0 THEN substr(ref.value, 1, instr(ref.value, '|') - 1) " +
+		"ELSE ref.value END, ' ' || char(9) || char(10) || char(13))"
+)
+
+// wikiSourceRefsMatchPredicate builds a dialect-aware WHERE predicate matching
+// rows whose source_refs JSON array references any ID in kids, in either bare
+// ("kid") or titled ("kid|title") form. Empty IDs are skipped; when no valid
+// ID remains it returns an empty predicate so callers can short-circuit.
+func (r *wikiPageRepository) wikiSourceRefsMatchPredicate(kids []string) (string, []interface{}, error) {
+	unique := make([]string, 0, len(kids))
+	seen := make(map[string]struct{}, len(kids))
+	for _, kid := range kids {
+		kid = strings.TrimSpace(kid)
+		if kid == "" {
+			continue
+		}
+		if _, ok := seen[kid]; ok {
+			continue
+		}
+		seen[kid] = struct{}{}
+		unique = append(unique, kid)
+	}
+	if len(unique) == 0 {
+		return "", nil, nil
 	}
 
-	// For the "knowledgeID|title" prefix form, match against the JSON-encoded
-	// value: json.Marshal escapes special chars so the LIKE pattern is safe.
-	prefix, err := json.Marshal(sourceKnowledgeID + "|")
+	if r.wikiDialect() == "sqlite" {
+		if len(unique) == 1 {
+			predicate := "EXISTS (SELECT 1 FROM json_each(" + sqliteSourceRefsArrayExpr + ") AS ref " +
+				"WHERE ref.type = 'text' AND (" + sqliteSourceRefKIDExpr + ") = ?)"
+			return predicate, []interface{}{unique[0]}, nil
+		}
+		predicate := "EXISTS (SELECT 1 FROM json_each(" + sqliteSourceRefsArrayExpr + ") AS ref " +
+			"WHERE ref.type = 'text' AND (" + sqliteSourceRefKIDExpr + ") IN ?)"
+		return predicate, []interface{}{unique}, nil
+	}
+
+	clauses := make([]string, 0, len(unique)*2)
+	args := make([]interface{}, 0, len(unique)*3)
+	for _, kid := range unique {
+		// Build the JSON needle safely so arbitrary IDs cannot break out of
+		// the quoted string (e.g. IDs containing quotes or backslashes).
+		needle, err := json.Marshal([]string{kid})
+		if err != nil {
+			return "", nil, fmt.Errorf("marshal source ref needle: %w", err)
+		}
+		clauses = append(clauses, "source_refs @> ?::jsonb")
+		args = append(args, string(needle))
+
+		// For the "knowledgeID|title" prefix form, match against the
+		// JSON-encoded value: json.Marshal escapes special chars, and stripping
+		// the trailing quote lets LIKE continue into the title portion.
+		prefix, err := json.Marshal(kid + "|")
+		if err != nil {
+			return "", nil, fmt.Errorf("marshal source ref prefix: %w", err)
+		}
+		prefixStr := string(prefix)
+		if len(prefixStr) >= 2 && prefixStr[len(prefixStr)-1] == '"' {
+			prefixStr = prefixStr[:len(prefixStr)-1]
+		}
+		clauses = append(clauses, "source_refs::text LIKE ? ESCAPE ?")
+		args = append(args, "%"+escapeLikePattern(prefixStr)+"%", likeEscapeChar)
+	}
+	return "(" + strings.Join(clauses, " OR ") + ")", args, nil
+}
+
+// ListBySourceRef retrieves all wiki pages that reference a given source knowledge ID.
+// Handles both old format ("knowledgeID") and new format ("knowledgeID|title") in source_refs JSON array.
+func (r *wikiPageRepository) ListBySourceRef(
+	ctx context.Context, kbID string, sourceKnowledgeID string,
+) ([]*types.WikiPage, error) {
+	predicate, args, err := r.wikiSourceRefsMatchPredicate([]string{sourceKnowledgeID})
 	if err != nil {
-		return nil, fmt.Errorf("marshal source ref prefix: %w", err)
+		return nil, err
 	}
-	// prefix is a JSON string including the surrounding quotes; e.g. "abc|".
-	// We strip the trailing quote so LIKE can continue into the title portion.
-	prefixStr := string(prefix)
-	if len(prefixStr) >= 2 && prefixStr[len(prefixStr)-1] == '"' {
-		prefixStr = prefixStr[:len(prefixStr)-1]
+	if predicate == "" {
+		return nil, nil
 	}
-	// Escape LIKE metacharacters in the already-JSON-escaped prefix, then wrap
-	// with %…% to match anywhere in the serialized JSON array.
-	likePattern := "%" + escapeLikePattern(prefixStr) + "%"
 
 	var pages []*types.WikiPage
 	if err := r.db.WithContext(ctx).
-		Where("knowledge_base_id = ? AND (source_refs @> ?::jsonb OR source_refs::text LIKE ?)",
-			kbID,
-			string(needle),
-			likePattern,
-		).
+		Where("knowledge_base_id = ?", kbID).
+		Where(predicate, args...).
 		Find(&pages).Error; err != nil {
 		return nil, err
 	}
@@ -643,32 +707,26 @@ func (r *wikiPageRepository) ListBySourceRef(ctx context.Context, kbID string, s
 // column so the wiki ingest pipeline doesn't have to load full rows when
 // it only needs a "before" set of slugs.
 //
-// Backed by idx_wiki_pages_source_refs (GIN jsonb_path_ops) for the
-// containment branch and idx_wiki_pages_source_refs_text for the legacy
-// text-LIKE branch — both added in migration 000041.
-func (r *wikiPageRepository) ListSlugsBySourceRef(ctx context.Context, kbID string, sourceKnowledgeID string) ([]string, error) {
-	needle, err := json.Marshal([]string{sourceKnowledgeID})
+// On PostgreSQL, backed by idx_wiki_pages_source_refs (GIN jsonb_path_ops) for
+// the containment branch and idx_wiki_pages_source_refs_text for the legacy
+// text-LIKE branch — both added in migration 000041. On SQLite, matches array
+// elements via json_each().
+func (r *wikiPageRepository) ListSlugsBySourceRef(
+	ctx context.Context, kbID string, sourceKnowledgeID string,
+) ([]string, error) {
+	predicate, args, err := r.wikiSourceRefsMatchPredicate([]string{sourceKnowledgeID})
 	if err != nil {
-		return nil, fmt.Errorf("marshal source ref needle: %w", err)
+		return nil, err
 	}
-	prefix, err := json.Marshal(sourceKnowledgeID + "|")
-	if err != nil {
-		return nil, fmt.Errorf("marshal source ref prefix: %w", err)
+	if predicate == "" {
+		return nil, nil
 	}
-	prefixStr := string(prefix)
-	if len(prefixStr) >= 2 && prefixStr[len(prefixStr)-1] == '"' {
-		prefixStr = prefixStr[:len(prefixStr)-1]
-	}
-	likePattern := "%" + escapeLikePattern(prefixStr) + "%"
 
 	var slugs []string
 	if err := r.db.WithContext(ctx).
 		Model(&types.WikiPage{}).
-		Where("knowledge_base_id = ? AND (source_refs @> ?::jsonb OR source_refs::text LIKE ?)",
-			kbID,
-			string(needle),
-			likePattern,
-		).
+		Where("knowledge_base_id = ?", kbID).
+		Where(predicate, args...).
 		Pluck("slug", &slugs).Error; err != nil {
 		return nil, err
 	}
@@ -933,59 +991,27 @@ func (r *wikiPageRepository) ListSummariesByKnowledgeIDs(
 	kbID string,
 	kids []string,
 ) (map[string]string, error) {
-	if len(kids) == 0 {
+	predicate, args, err := r.wikiSourceRefsMatchPredicate(kids)
+	if err != nil {
+		return nil, err
+	}
+	if predicate == "" {
 		return nil, nil
 	}
 
-	// Build a JSONB containment-OR with one needle per knowledge id,
-	// plus a single text-LIKE OR over the legacy prefix forms. The
-	// containment branches each get their own GIN index probe; the
-	// LIKE branch falls back to the text fulltext GIN.
 	type row struct {
 		Content    string            `gorm:"column:content"`
 		SourceRefs types.StringArray `gorm:"column:source_refs"`
 	}
 
-	q := r.db.WithContext(ctx).
+	var rows []row
+	if err := r.db.WithContext(ctx).
 		Model(&types.WikiPage{}).
 		Select("content", "source_refs").
 		Where("knowledge_base_id = ? AND page_type = ? AND status <> ?",
-			kbID, types.WikiPageTypeSummary, types.WikiPageStatusArchived)
-
-	// Build OR clauses without using overly-clever GORM tricks: assemble
-	// raw SQL fragments + args. Keeping this defensive because source_refs
-	// patterns include user-controlled knowledge ids.
-	clauses := make([]string, 0, len(kids)*2)
-	args := make([]interface{}, 0, len(kids)*2)
-	for _, kid := range kids {
-		if kid == "" {
-			continue
-		}
-		needle, err := json.Marshal([]string{kid})
-		if err != nil {
-			return nil, fmt.Errorf("marshal kid needle: %w", err)
-		}
-		clauses = append(clauses, "source_refs @> ?::jsonb")
-		args = append(args, string(needle))
-
-		prefix, err := json.Marshal(kid + "|")
-		if err != nil {
-			return nil, fmt.Errorf("marshal kid prefix: %w", err)
-		}
-		prefixStr := string(prefix)
-		if len(prefixStr) >= 2 && prefixStr[len(prefixStr)-1] == '"' {
-			prefixStr = prefixStr[:len(prefixStr)-1]
-		}
-		clauses = append(clauses, "source_refs::text LIKE ?")
-		args = append(args, "%"+escapeLikePattern(prefixStr)+"%")
-	}
-	if len(clauses) == 0 {
-		return nil, nil
-	}
-	q = q.Where("("+strings.Join(clauses, " OR ")+")", args...)
-
-	var rows []row
-	if err := q.Scan(&rows).Error; err != nil {
+			kbID, types.WikiPageTypeSummary, types.WikiPageStatusArchived).
+		Where(predicate, args...).
+		Scan(&rows).Error; err != nil {
 		return nil, err
 	}
 
@@ -995,7 +1021,7 @@ func (r *wikiPageRepository) ListSummariesByKnowledgeIDs(
 	// same content string.
 	kidSet := make(map[string]struct{}, len(kids))
 	for _, kid := range kids {
-		if kid != "" {
+		if kid = strings.TrimSpace(kid); kid != "" {
 			kidSet[kid] = struct{}{}
 		}
 	}

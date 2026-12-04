@@ -1066,6 +1066,7 @@ const wikiDrawerVisible = ref(false);
 const wikiDrawerPage = ref<WikiPage | null>(null);
 const wikiDrawerBodyRef = ref<HTMLElement | null>(null);
 const currentWikiKbId = ref<string>('');
+let wikiDrawerRequestId = 0;
 
 function getTypeTheme(type: string): string {
   const map: Record<string, string> = {
@@ -1109,21 +1110,36 @@ const wikiDrawerContent = computed(() => {
   return sanitizeMarkdownHTML(wrapChatMarkdownTables(html));
 });
 
-watch(wikiDrawerContent, async () => {
-  await nextTick();
-  if (wikiDrawerBodyRef.value) {
-    await hydrateProtectedFileImages(wikiDrawerBodyRef.value, protectedFileAccess.value);
-  }
-});
+const resolveWikiDrawerFileAccess = (): ProtectedFileAccessContext | undefined => {
+  const kbId = currentWikiKbId.value.trim();
+  if (kbId) return { mode: 'knowledgeBase', kbId };
+  return protectedFileAccess.value;
+};
+
+watch(
+  [wikiDrawerVisible, wikiDrawerContent, wikiDrawerBodyRef, currentWikiKbId],
+  async ([visible]) => {
+    if (!visible) return;
+    await nextTick();
+    if (wikiDrawerBodyRef.value) {
+      await hydrateProtectedFileImages(wikiDrawerBodyRef.value, resolveWikiDrawerFileAccess());
+    }
+  },
+  { flush: 'post' },
+);
 
 const openWikiDrawer = async (kbId: string, slug: string) => {
   if (!kbId || !slug) return;
+  const requestId = ++wikiDrawerRequestId;
   try {
-    currentWikiKbId.value = kbId;
     const res = await getWikiPage(kbId, slug);
-    wikiDrawerPage.value = (res as any).data || res as any;
+    if (requestId !== wikiDrawerRequestId) return;
+    const page = (res as any).data || (res as any);
+    currentWikiKbId.value = String(page?.knowledge_base_id || kbId).trim();
+    wikiDrawerPage.value = page;
     wikiDrawerVisible.value = true;
   } catch (e) {
+    if (requestId !== wikiDrawerRequestId) return;
     console.error(`Failed to load page ${slug}:`, e);
     MessagePlugin.warning(t('agentStream.citation.loadFailed'));
   }

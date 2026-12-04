@@ -4,6 +4,7 @@ import test, { type TestContext } from 'node:test'
 import * as vue from 'vue'
 import * as pinia from 'pinia'
 import { fixture, flush } from '../test-utils/vueFixture.ts'
+import { documentSourceUrl } from '../utils/documentSourceUrl.ts'
 import * as knowledgeReadOptions from '../api/knowledge-base/knowledgeReadOptions.ts'
 
 type Request = {
@@ -148,3 +149,20 @@ for (const tags of [[], null]) {
     assert.deepEqual([...hook.details.tags], [])
   })
 }
+
+
+test('shows the original page only for the active synchronized document', async t => {
+  const { hook, metadata } = setup(t)
+  hook.getCardDetails({ id: 'sync' })
+  const response = detail('sync')
+  const sourceUrl = 'https://confluence.example.test/wiki/viewpage.action?pageId=127'
+  metadata[0].resolve({ ...response, data: { ...response.data, type: 'file', metadata: { source_url: sourceUrl } } })
+  await flush()
+  assert.equal(documentSourceUrl(hook.details), sourceUrl)
+
+  hook.getCardDetails({ id: 'other' })
+  assert.equal(documentSourceUrl(hook.details), '')
+  metadata[1].resolve(detail('other'))
+  await flush()
+  assert.equal(documentSourceUrl(hook.details), '')
+})

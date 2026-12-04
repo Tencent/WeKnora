@@ -53,7 +53,7 @@ class PowerPointFormatMismatchTests(unittest.TestCase):
 
     def test_modern_pptx_does_not_invoke_conversion_even_when_named_ppt(self):
         modern = _pptx_bytes()
-        for extension in ("ppt", "pptx"):
+        for extension in ("ppt", "pptx", "dps"):
             with self.subTest(extension=extension):
                 with patch(
                     "docreader.parser.ppt_convert.convert_ppt_to_pptx_bytes",
@@ -61,6 +61,17 @@ class PowerPointFormatMismatchTests(unittest.TestCase):
                 ):
                     doc = Parser().parse_file("modern." + extension, extension, modern)
                 self.assertIn("Converted presentation", doc.content)
+
+    def test_dps_legacy_presentation_converts_with_dps_suffix(self):
+        legacy = LEGACY_PPT.read_bytes()
+        converted = _pptx_bytes()
+        with patch(
+            "docreader.parser.ppt_convert.convert_ppt_to_pptx_bytes",
+            return_value=converted,
+        ) as converter:
+            doc = Parser().parse_file("路演汇报.dps", "dps", legacy)
+        converter.assert_called_once_with(legacy, suffix=".dps")
+        self.assertIn("Converted presentation", doc.content)
 
     def test_unknown_pptx_payload_retains_the_existing_passthrough(self):
         content = b"not an OLE or ZIP presentation"
