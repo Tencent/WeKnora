@@ -226,6 +226,11 @@ func emitMCPOAuthRequiredNotice(
 // oauthAwareConnectError turns a low-level MCP connect/call error into a
 // message the agent (and ultimately the user) can act on.
 func oauthAwareConnectError(service *types.MCPService, err error) string {
+	if errors.Is(err, mcp.ErrToolCallOutcomeUnknown) {
+		return "MCP tool execution outcome is unknown. " +
+			"Verify whether the operation completed before any deliberate retry. " +
+			"Do not automatically repeat it; a missing response does not prove that no work or billing occurred."
+	}
 	if service.AuthConfig.IsOAuth() && isAuthorizationRequired(err) {
 		return fmt.Sprintf(
 			"MCP service %q requires OAuth authorization. Please open the service settings "+

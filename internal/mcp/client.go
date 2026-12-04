@@ -598,6 +598,9 @@ func (c *mcpGoClient) ListResources(ctx context.Context) ([]*types.MCPResource, 
 
 // CallTool calls a tool on the MCP service
 func (c *mcpGoClient) CallTool(ctx context.Context, name string, args map[string]interface{}) (*CallToolResult, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if !c.initialized.Load() {
 		return nil, ErrNotConnected
 	}
@@ -609,10 +612,33 @@ func (c *mcpGoClient) CallTool(ctx context.Context, name string, args map[string
 		},
 	}
 
+	attempted := false
+	var callErr error
 	result, err := oauthCall(ctx, c, func() (*mcp.CallToolResult, error) {
-		return c.client.CallTool(ctx, req)
+		// Preserve OAuth refresh/rotation for subsequent calls, but its generic
+		// authorization retry must not issue this tool invocation a second time.
+		if attempted {
+			return nil, ErrToolCallOutcomeUnknown
+		}
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		attempted = true
+		var result *mcp.CallToolResult
+		result, callErr = c.client.CallTool(ctx, req)
+		return result, callErr
 	})
 	if err != nil {
+		if attempted {
+			// Classify before sanitization, but never retain provider bodies or
+			// SQL/credential text in the returned/logged error chain.
+			err = fmt.Errorf("%w: %w", ErrToolCallOutcomeUnknown, safeOAuthError("mcp_tool_request_failed", callErr))
+		} else {
+			var required *OAuthReauthorizationRequiredError
+			if errors.As(err, &required) {
+				err = fmt.Errorf("%w: %w", ErrToolCallNotSent, err)
+			}
+		}
 		c.checkErrorAndDisconnectIfNeeded(err)
 		return nil, fmt.Errorf("failed to call tool: %w", err)
 	}

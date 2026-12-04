@@ -1,0 +1,84 @@
+name: MCP attempted-call outcome safety
+on:
+  pull_request:
+    paths:
+      - internal/mcp/client.go
+      - internal/mcp/errors.go
+      - internal/mcp/client_call_error_test.go
+      - internal/mcp/tool_outcome_test.go
+      - internal/agent/tools/mcp_tool.go
+      - internal/agent/tools/mcp_oauth.go
+      - internal/agent/tools/mcp_call_retry_test.go
+      - .github/workflows/upstream-v091-mcp-call-outcome.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mcp-call-outcome-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  single-attempt-http-and-oauth-race:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GOMAXPROCS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Same actual HTTP tool and approval contracts on baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir mcp-outcome-evidence
+          baseline="$RUNNER_TEMP/mcp-outcome-baseline"
+          git worktree add --detach "$baseline" 0ae991651276bb0cc14ee706e7c6cee84646d41d
+          cp internal/agent/tools/mcp_call_retry_test.go "$baseline/internal/agent/tools/"
+          set +e
+          (cd "$baseline" && go test -json -race -p 2 -count=1 -timeout=4m ./internal/agent/tools \
+            -run '^TestMCPCallRetryDoesNotRepeatAmbiguousExecution$') \
+            > mcp-outcome-evidence/baseline.jsonl 2> mcp-outcome-evidence/baseline.stderr
+          result=$?
+          set -e
+          test "$result" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          rows=[json.loads(line) for line in Path('mcp-outcome-evidence/baseline.jsonl').read_text().splitlines()]
+          assert not any(r.get('Action') in ('build-fail','skip') for r in rows)
+          prefix='TestMCPCallRetryDoesNotRepeatAmbiguousExecution/'
+          failed={r['Test'] for r in rows if r.get('Action')=='fail' and '/' in r.get('Test','')}
+          cases=('http_error_after_execution','http_not_found_after_execution','connection_lost_after_execution',
+                 'rpc_error_after_execution','cancel_after_execution','expired_session',
+                 'repeated_expired_session','authorization_rejection')
+          assert failed=={prefix+name for name in cases},failed
+          passed={r.get('Test') for r in rows if r.get('Action')=='pass'}
+          assert {prefix+'tool_error',prefix+'success'}<=passed
+          PY
+      - name: Candidate HTTP side effects, approvals, OAuth lifecycle and tenant-bound catalog
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD > mcp-outcome-evidence/source.txt
+          go test -json -race -p 2 -count=3 -timeout=4m ./internal/agent/tools \
+            -run '^TestMCPCallRetryDoesNotRepeatAmbiguousExecution$' \
+            > mcp-outcome-evidence/candidate.jsonl 2> mcp-outcome-evidence/candidate.stderr
+          go test -json -race -p 2 -count=1 -timeout=5m ./internal/mcp ./internal/agent/tools \
+            -run '^Test(MCP|OAuth|CallTool|ToolCall)' \
+            > mcp-outcome-evidence/related.jsonl 2> mcp-outcome-evidence/related.stderr
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          rows=[json.loads(line) for line in Path('mcp-outcome-evidence/candidate.jsonl').read_text().splitlines()]
+          assert not any(r.get('Action') in ('fail','build-fail','skip') for r in rows)
+          assert sum(r.get('Action')=='pass' and '/' in r.get('Test','') for r in rows)==30
+          PY
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: mcp-call-outcome-${{ github.sha }}
+          path: mcp-outcome-evidence/
