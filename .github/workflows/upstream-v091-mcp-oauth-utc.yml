@@ -10,6 +10,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: mcp-oauth-utc-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   timezone-postgres-and-lifecycle-race:
     runs-on: ubuntu-24.04

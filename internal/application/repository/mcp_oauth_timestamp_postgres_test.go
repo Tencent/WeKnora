@@ -78,11 +78,20 @@ func TestMCPOAuthTimestampPostgresMigration(t *testing.T) {
  VALUES ('legacy',7,'legacy','web_user','legacy','service','synthetic-legacy',
  TIMESTAMP '2026-10-12 12:03:32.123456',TIMESTAMP '2026-10-12 12:03:32.123456',TIMESTAMP '2026-10-12 12:03:32.123456',
  'lease',TIMESTAMPTZ '2026-10-12 21:03:32.123456+09')`).Error)
+			require.NoError(t, db.Exec(`INSERT INTO mcp_oauth_clients
+ (id,tenant_id,service_id,client_id,client_secret,created_at,updated_at)
+ VALUES ('legacy-client',7,'service','synthetic-client','opaque-fixture',
+ TIMESTAMP '2026-10-12 12:03:32.123456',TIMESTAMP '2026-10-12 12:03:32.123456')`).Error)
 			fingerprints := func() []string {
 				var values []string
 				require.NoError(t, db.Raw(`SELECT md5(row_to_json(t)::text) FROM (
  SELECT id,tenant_id,user_id,principal_type,principal_id,service_id,access_token,refresh_token,
  token_type,refresh_lease_id,refresh_lease_until FROM mcp_oauth_tokens ORDER BY id) t`).Scan(&values).Error)
+				var clients []string
+				require.NoError(t, db.Raw(`SELECT md5(row_to_json(t)::text) FROM (
+ SELECT id,tenant_id,service_id,client_id,client_secret,redirect_uri FROM mcp_oauth_clients ORDER BY id) t`).
+					Scan(&clients).Error)
+				values = append(values, clients...)
 				return values
 			}
 			before := fingerprints()
@@ -92,6 +101,16 @@ func TestMCPOAuthTimestampPostgresMigration(t *testing.T) {
 					Row().Scan(&expiry, &lease))
 				require.True(t, expiry.Equal(expiresAt))
 				require.True(t, lease.Equal(expiresAt), "refresh lease instant must remain untouched")
+				for _, field := range columns {
+					var instant time.Time
+					id := "legacy"
+					if field[0] == "mcp_oauth_clients" {
+						id = "legacy-client"
+					}
+					require.NoError(t, db.Raw(fmt.Sprintf("SELECT %s FROM %s WHERE id=?", field[1], field[0]), id).
+						Row().Scan(&instant))
+					require.True(t, instant.Equal(expiresAt), "preserve every legacy timestamp at microsecond precision")
+				}
 				require.Equal(t, before, fingerprints(), "principal, token material and lease must remain exact")
 			}
 			assertTypes := func(expected string) {
