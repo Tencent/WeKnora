@@ -260,6 +260,22 @@ WeMM 的模板已经包含所需特殊 token，保留 vLLM 的 `add_special_toke
 | `max_image_bytes` | int | 0（不限） | 单张图片的字节上限，超出的图片直接拒绝、不发请求 |
 | `image_mime_types` | array | 空（不限） | 厂商接受的图片格式，如 `["image/png", "image/jpeg"]` |
 
+#### 为新知识库配置 Jina 非对称检索 {#jina-asymmetric-embedding}
+
+对于接受 `task` 的 Jina Embeddings API 模型，可以为文档入库与查询分别指定任务。在「设置 → 模型」添加新向量模型，在「高级 → 协议兼容覆盖（JSON）」填写以下内容。
+
+```json
+{
+  "input_type_field": "task",
+  "input_type_values": {
+    "document": "retrieval.passage",
+    "query": "retrieval.query"
+  }
+}
+```
+
+创建使用该配置的知识库，并用新模型重新导入文档。WeKnora 在写入文档向量时发送 `retrieval.passage`，计算检索查询向量时发送 `retrieval.query`。已有知识库可先[批量下载原始文件](02-knowledge-base.md#批量下载原始文件)，再导入新库。仓库的 Jina 默认配置不设置 `task`，避免把两种编码配置生成的向量写入同一索引。端点支持的任务见 [Jina Embeddings API](https://jina.ai/embeddings/)。
+
 **重排模型**
 
 | 字段 | 类型 | 协议默认 | 说明 |

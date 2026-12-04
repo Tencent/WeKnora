@@ -200,3 +200,36 @@ func TestEmbedCarriesTheQueryMark(t *testing.T) {
 	assert.Equal(t, "query", up.requests[0].body["input_type"])
 	assert.Equal(t, "passage", up.requests[1].body["input_type"])
 }
+
+func TestJinaStoredOptInUsesSeparateQueryAndPassageTasks(t *testing.T) {
+	up := newUpstream(t)
+	model := &types.Model{
+		ID: "jina-retrieval-fixture", Name: "jina-embeddings-v5-text-small", Source: types.ModelSourceRemote,
+		Parameters: types.ModelParameters{Provider: "jina", APIKey: "fixture-key", BaseURL: up.url + "/v1"},
+	}
+	defaultModel, err := newEmbedder(ConfigFromModel(model, "", ""), nil, nil)
+	require.NoError(t, err)
+	_, err = defaultModel.Embed(types.WithEmbedQuery(t.Context()), "unchanged catalog default")
+	require.NoError(t, err)
+
+	model.Parameters.Spec = &types.ModelSpecOverride{Compat: map[string]any{
+		"input_type_field": "task",
+		"input_type_values": map[string]string{
+			"document": "retrieval.passage",
+			"query":    "retrieval.query",
+		},
+	}}
+	configuredModel, err := newEmbedder(ConfigFromModel(model, "", ""), nil, nil)
+	require.NoError(t, err)
+	_, err = configuredModel.BatchEmbed(t.Context(), []string{"first passage", "second passage"})
+	require.NoError(t, err)
+	_, err = configuredModel.Embed(types.WithEmbedQuery(t.Context()), "query")
+	require.NoError(t, err)
+
+	up.mu.Lock()
+	defer up.mu.Unlock()
+	require.Len(t, up.requests, 3)
+	assert.NotContains(t, up.requests[0].body, "task")
+	assert.Equal(t, "retrieval.passage", up.requests[1].body["task"])
+	assert.Equal(t, "retrieval.query", up.requests[2].body["task"])
+}
