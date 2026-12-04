@@ -730,6 +730,7 @@ import { useCommandPaletteStore } from '@/stores/commandPalette'
 import KnowledgeBaseContentTime from '@/components/KnowledgeBaseContentTime.vue'
 import ResourceSortControl from '@/components/ResourceSortControl.vue'
 import { sortResourcesWithinGroups, RESOURCE_SORT_OPTIONS, type ResourceSortValue } from '@/utils/resourceSorting'
+import type { Ref } from 'vue'
 import ResourceListToolbar from '@/components/ResourceListToolbar.vue'
 import { matchesResourceQuery } from '@/utils/resourceListSearch'
 import ResourceOriginBadge from '@/components/ResourceOriginBadge.vue'
@@ -768,8 +769,18 @@ const knowledgeBasePageTitle = computed(() => {
   return spaceName ? t('knowledgeList.workspaceTitle', { spaceName }) : t('knowledgeBase.title')
 })
 const commandPalette = useCommandPaletteStore()
-const kbAccessFilter = ref<KnowledgeBaseAccessFilter>('all')
-const kbStatusFilter = ref<KnowledgeBaseStatusFilter>('all')
+const defaultScope: 'all' | 'mine' = 'all'
+const { scope: spaceSelection, creator: creatorFilter, query: keyword, extra: listFilters } = useListUrlState({
+  defaultScope, defaultCreator: 'all',
+  extra: {
+    access: { default: 'all', allowed: ['all', 'shared', 'editable', 'readonly'] },
+    status: { default: 'all', allowed: ['all', 'ready', 'processing', 'setup'] },
+    sort: { default: 'updated_desc', allowed: RESOURCE_SORT_OPTIONS.map(option => option.value) },
+  },
+})
+const kbAccessFilter = listFilters.access as Ref<KnowledgeBaseAccessFilter>
+const kbStatusFilter = listFilters.status as Ref<KnowledgeBaseStatusFilter>
+const kbSort = listFilters.sort as Ref<ResourceSortValue>
 const kbAccessOptions = computed(() => [
   { label: t('knowledgeList.filters.allPermissions'), value: 'all' },
   { label: t('knowledgeList.filters.shared'), value: 'shared' },
@@ -829,11 +840,6 @@ const formatKbUpdatedAt = (value: string) => {
 // stored value (not "workspace") for back-compat with any external link
 // that might point at the old query — its display label is rebranded
 // via ListSpaceSidebar's workspaceLabel computed.
-const kbSort = computed<ResourceSortValue>({
-  get: () => RESOURCE_SORT_OPTIONS.some(option => option.value === route.query.sort)
-    ? route.query.sort as ResourceSortValue : 'updated_desc',
-  set: value => { router.replace({ query: { ...route.query, sort: value } }) },
-})
 function sortKnowledgeBaseItems<T>(items: T[], groupOf: (item: any) => string): T[] {
   return sortResourcesWithinGroups(items, kbSort.value, groupOf,
     [...new Set(items.map(groupOf))], {
@@ -842,11 +848,7 @@ function sortKnowledgeBaseItems<T>(items: T[], groupOf: (item: any) => string): 
       getCreatedAt: (item: any) => (item.knowledge_base || item).created_at,
     })
 }
-const defaultScope: 'all' | 'mine' = 'all'
-const { scope: spaceSelection, creator: creatorFilter, query: keyword } = useListUrlState({
-  defaultScope,
-  defaultCreator: 'all',
-})
+
 
 // Per-user favorites + recents (localStorage-backed). isFavorite & touchRecent
 // are wired into card render and click handlers below.
@@ -2460,7 +2462,7 @@ watch(keyword, () => { collapsedKbSections.value = new Set() })
 
 .kb-list-content { padding: 24px 0 0 24px; background: var(--td-bg-color-container); }
 .header { margin-bottom: 16px; padding-right: 24px; }
-.header h2 { font-size: 22px; line-height: 30px; }
+.header h2 { font-size: var(--app-text-2xl); line-height: 30px; }
 .header-subtitle { margin-top: 4px; }
 .kb-list-main { padding-right: 24px; }
 .kb-discovery-bar { margin-bottom: 16px; flex-wrap: wrap; }
@@ -2777,7 +2779,7 @@ watch(keyword, () => { collapsedKbSections.value = new Set() })
 
 .kb-list-content { padding: 24px 0 0 24px; background: var(--td-bg-color-container); }
 .header { margin-bottom: 16px; padding-right: 24px; }
-.header h2 { font-size: 22px; line-height: 30px; }
+.header h2 { font-size: var(--app-text-2xl); line-height: 30px; }
 .header-subtitle { margin-top: 4px; }
 .kb-list-main { padding-right: 24px; }
 .kb-discovery-bar { margin-bottom: 16px; flex-wrap: wrap; }

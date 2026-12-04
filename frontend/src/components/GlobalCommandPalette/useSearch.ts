@@ -367,6 +367,7 @@ export function useCmdkSearch(options: {
     }
     if (filesResult.status === 'fulfilled') {
       for (const file of filesResult.value.data || []) {
+        if (scoped && !locked.includes(file.knowledge_base_id)) continue
         const existing = fmap.get(file.id)
         if (existing) {
           existing.folderPath = file.folder_path

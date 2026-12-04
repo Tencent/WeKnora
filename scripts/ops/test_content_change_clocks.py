@@ -22,7 +22,7 @@ class ContentClockTest(unittest.TestCase):
           custom_metadata jsonb DEFAULT '{}', deleted_at timestamptz,
           updated_at timestamptz DEFAULT now(), parse_status text, description text);
           CREATE TABLE chunks (id text PRIMARY KEY,knowledge_base_id varchar(36),
-          content text,chunk_type text,deleted_at timestamptz);
+          content text,chunk_type text,deleted_at timestamptz,metadata jsonb);
           CREATE TABLE task_pending_ops (id text PRIMARY KEY,scope text,scope_id text,
           op text,payload jsonb);''')
         self.db.execute("INSERT INTO knowledges(id,knowledge_base_id,title) VALUES('historical','a','Before instrumentation')")
@@ -72,9 +72,9 @@ class ContentClockTest(unittest.TestCase):
         self.db.execute('''UPDATE knowledges SET metadata='{"content":"two","version":3}' WHERE id='manual' ''')
         self.assertGreater(self.time(),first)
         first=self.time()
-        self.db.execute("INSERT INTO chunks VALUES('derived','a','Generated summary','summary',NULL)")
+        self.db.execute("INSERT INTO chunks(id,knowledge_base_id,content,chunk_type,deleted_at) VALUES('derived','a','Generated summary','summary',NULL)")
         self.assertEqual(first,self.time())
-        self.db.execute("INSERT INTO chunks VALUES('faq','a','Q: A','faq',NULL)")
+        self.db.execute("INSERT INTO chunks(id,knowledge_base_id,content,chunk_type,deleted_at) VALUES('faq','a','Q: A','faq',NULL)")
         self.assertGreater(self.time(),first)
 
     def test_personal_publication_same_body_and_staging(self):
@@ -94,6 +94,15 @@ class ContentClockTest(unittest.TestCase):
     def test_down_is_additive_and_preserves_business_rows(self):
         self.db.execute((ROOT/'migrations/versioned/003059_content_change_clocks.down.sql').read_text(encoding='utf8'))
         self.assertEqual(self.before,self.db.execute('SELECT to_jsonb(k)::text FROM knowledges k').fetchone()[0])
+
+    def test_faq_answers_count_but_reindex_configuration_does_not(self):
+        self.db.execute('''INSERT INTO chunks(id,knowledge_base_id,content,chunk_type,metadata)
+          VALUES('f','a','Q:Question','faq','{"standard_question":"Question","answers":["one"]}')''')
+        first=self.time()
+        self.db.execute("UPDATE chunks SET content='Q:Question Answers:one' WHERE id='f'")
+        self.assertEqual(first,self.time())
+        self.db.execute('''UPDATE chunks SET metadata='{"standard_question":"Question","answers":["two"]}' WHERE id='f' ''')
+        self.assertGreater(self.time(),first)
 
 
 if __name__ == '__main__':

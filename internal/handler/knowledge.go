@@ -2879,19 +2879,19 @@ func (h *KnowledgeHandler) SearchKnowledge(c *gin.Context) {
 	if kbID := c.Query("kb_id"); kbID != "" {
 		grant, err := resolveHandlerKBAccess(c, kbID, h.kbService, h.kbShareService, h.agentShareService)
 		if err != nil {
-			c.Error(err)
+			_ = c.Error(err)
 			return
 		}
 		kb := grant.KnowledgeBase
 		ctx = grant.Context(ctx)
 		if err := types.AuthorizeTenantAPIKeyKnowledgeBases(ctx, kb.ID); err != nil {
-			c.Error(err)
+			_ = c.Error(err)
 			return
 		}
 		rows, more, total, err := h.kgService.SearchKnowledgeForScopes(ctx,
 			[]types.KnowledgeSearchScope{{TenantID: kb.TenantID, KBID: kb.ID}}, keyword, offset, limit, fileTypes)
 		if err != nil {
-			c.Error(errors.NewInternalServerError("Failed to search knowledge"))
+			_ = c.Error(errors.NewInternalServerError("Failed to search knowledge"))
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{"success": true, "data": rows, "has_more": more, "total": total})

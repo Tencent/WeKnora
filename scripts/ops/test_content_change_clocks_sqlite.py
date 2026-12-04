@@ -14,7 +14,7 @@ class SQLiteContentClockTest(unittest.TestCase):
           type TEXT DEFAULT 'file',channel TEXT DEFAULT 'web',metadata TEXT DEFAULT '{}',
           custom_metadata TEXT DEFAULT '{}',deleted_at TEXT,parse_status TEXT,description TEXT);
           CREATE TABLE chunks(id TEXT PRIMARY KEY,knowledge_base_id TEXT,content TEXT,
-          chunk_type TEXT,deleted_at TEXT);
+          chunk_type TEXT,deleted_at TEXT,metadata TEXT);
           CREATE TABLE task_pending_ops(id TEXT PRIMARY KEY,scope TEXT,scope_id TEXT,op TEXT,payload TEXT);
           INSERT INTO knowledges(id,knowledge_base_id,title) VALUES('old','a','Historical');''')
         self.original = self.db.execute('SELECT * FROM knowledges').fetchone()
@@ -53,9 +53,9 @@ class SQLiteContentClockTest(unittest.TestCase):
         first=self.time()
         self.db.execute('''UPDATE knowledges SET metadata='{"content":"text","version":2}' WHERE id='m' ''')
         self.assertEqual(first,self.time())
-        self.db.execute("INSERT INTO chunks VALUES('summary','b','Generated','summary',NULL)")
+        self.db.execute("INSERT INTO chunks(id,knowledge_base_id,content,chunk_type,deleted_at) VALUES('summary','b','Generated','summary',NULL)")
         self.assertIsNone(self.time('b'))
-        self.db.execute("INSERT INTO chunks VALUES('faq','b','Question and answer','faq',NULL)")
+        self.db.execute("INSERT INTO chunks(id,knowledge_base_id,content,chunk_type,deleted_at) VALUES('faq','b','Question and answer','faq',NULL)")
         self.assertIsNotNone(self.time('b'))
 
     def test_personal_staging_and_published_body_identity(self):
@@ -77,6 +77,16 @@ class SQLiteContentClockTest(unittest.TestCase):
     def test_down_preserves_business_data(self):
         self.db.executescript((ROOT/'migrations/sqlite/003059_content_change_clocks.down.sql').read_text(encoding='utf8'))
         self.assertEqual(self.original,self.db.execute('SELECT * FROM knowledges').fetchone())
+
+    def test_faq_answers_count_but_reindex_configuration_does_not(self):
+        self.db.execute('''INSERT INTO chunks(id,knowledge_base_id,content,chunk_type,metadata)
+          VALUES('f','a','Q:Question','faq','{"standard_question":"Question","answers":["one"]}')''')
+        first=self.time()
+        self.db.execute("UPDATE chunks SET content='Q:Question Answers:one' WHERE id='f'")
+        self.assertEqual(first,self.time())
+        self.db.execute("UPDATE knowledge_base_content_clocks SET changed_at='2000-01-01'")
+        self.db.execute('''UPDATE chunks SET metadata='{"standard_question":"Question","answers":["two"]}' WHERE id='f' ''')
+        self.assertNotEqual('2000-01-01',self.time())
 
 
 if __name__ == '__main__':

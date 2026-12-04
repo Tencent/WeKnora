@@ -16,17 +16,25 @@ CREATE TABLE knowledge_base_content_clocks (
 
 CREATE FUNCTION knowhub_content_digest(k knowledges) RETURNS text
 LANGUAGE sql IMMUTABLE AS $$
- SELECT md5(jsonb_build_array(k.title,k.file_name,k.file_hash,k.source,k.folder_path,
+ SELECT md5(jsonb_build_array(k.title,k.file_name,CASE WHEN k.type<>'manual' THEN k.file_hash END,k.source,k.folder_path,
    CASE WHEN k.type='manual' THEN k.metadata::jsonb->>'content' END,
    k.custom_metadata::jsonb)::text)
+$$;
+
+CREATE FUNCTION knowhub_faq_digest(c chunks) RETURNS text
+LANGUAGE sql IMMUTABLE AS $$
+ SELECT md5(CASE WHEN c.metadata::jsonb ? 'standard_question' THEN
+ jsonb_build_array(c.metadata::jsonb->'standard_question',c.metadata::jsonb->'answers',
+ c.metadata::jsonb->'similar_questions',c.metadata::jsonb->'negative_questions')::text
+ ELSE c.content END)
 $$;
 
 INSERT INTO knowledge_content_clocks(entry_id,knowledge_base_id,digest,removed)
  SELECT 'knowledge:'||id,knowledge_base_id,knowhub_content_digest(k),deleted_at IS NOT NULL
  FROM knowledges k;
 INSERT INTO knowledge_content_clocks(entry_id,knowledge_base_id,digest,removed)
- SELECT 'faq:'||id,knowledge_base_id,md5(content),deleted_at IS NOT NULL
- FROM chunks WHERE chunk_type='faq';
+ SELECT 'faq:'||id,knowledge_base_id,knowhub_faq_digest(c),deleted_at IS NOT NULL
+ FROM chunks c WHERE chunk_type='faq';
 
 CREATE FUNCTION knowhub_record_content_change(entry text,kb varchar,d text,gone boolean)
 RETURNS void LANGUAGE plpgsql AS $$
@@ -78,11 +86,11 @@ DECLARE row_value chunks;
 BEGIN
  IF TG_OP='DELETE' THEN row_value:=OLD; ELSE row_value:=NEW; END IF;
  IF row_value.chunk_type<>'faq' THEN RETURN NULL; END IF;
- IF TG_OP='UPDATE' AND NEW.content IS NOT DISTINCT FROM OLD.content
+ IF TG_OP='UPDATE' AND knowhub_faq_digest(NEW) IS NOT DISTINCT FROM knowhub_faq_digest(OLD)
  AND NEW.knowledge_base_id=OLD.knowledge_base_id
  AND (NEW.deleted_at IS NULL)=(OLD.deleted_at IS NULL) THEN RETURN NEW; END IF;
  PERFORM knowhub_record_content_change('faq:'||row_value.id,row_value.knowledge_base_id,
-   md5(row_value.content),TG_OP='DELETE' OR row_value.deleted_at IS NOT NULL);
+   knowhub_faq_digest(row_value),TG_OP='DELETE' OR row_value.deleted_at IS NOT NULL);
  RETURN NULL;
 END $$;
 CREATE TRIGGER knowhub_faq_content_clock AFTER INSERT OR UPDATE OR DELETE ON chunks

@@ -29,7 +29,7 @@
         </button>
       </div>
 
-      <p class="cmdk__scope-note">{{ activeKbScope ? '当前知识库；点击范围旁的 × 可搜索全部可访问知识' : '搜索服务端授权范围内的文档' }}。索引未完成的正文可能暂时无法召回。</p>
+      <p class="cmdk__scope-note">{{ activeKbScope ? '当前知识库；点击范围旁的 × 可搜索本空间与共享知识' : '搜索本空间与共享知识；Portal 公共及其他授权空间的统一范围尚未接入' }}。索引未完成的正文可能暂时无法召回。</p>
       <!-- Results -->
       <div ref="scrollRef" class="cmdk__results">
         <!-- Empty idle state: recent + quick actions -->
@@ -68,7 +68,7 @@
                   <span class="cmdk-chunk-kb">{{ item.file.updatedAt || '内容更新时间未知' }}</span>
                 </template>
                 <template #subtitle>
-                  <span v-html="highlight(item.chunk.content || item.chunk.matched_content)" />
+                  <span v-html="highlight(item.chunk.content || item.chunk.matched_content || '')" />
                 </template>
               </ResultItem>
             </template>
