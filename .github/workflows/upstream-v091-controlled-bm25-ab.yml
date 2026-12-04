@@ -37,7 +37,8 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           apt-get update
           apt-get install -y --no-install-recommends libsqlite3-dev postgresql-client python3
-          psql "$SYNC_EXECUTION_POSTGRES_DSN" -v ON_ERROR_STOP=1 -c 'CREATE EXTENSION vector; CREATE EXTENSION pg_search'
+          psql "$SYNC_EXECUTION_POSTGRES_DSN" -v ON_ERROR_STOP=1 \
+            -c 'CREATE EXTENSION IF NOT EXISTS vector; CREATE EXTENSION IF NOT EXISTS pg_search'
       - uses: actions/cache@v4
         with:
           path: |
