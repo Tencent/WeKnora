@@ -1,0 +1,159 @@
+{
+  "utc": "2026-11-29T14:37:42.103698+00:00",
+  "dns_addresses": [
+    "39.107.195.76"
+  ],
+  "tls_verify": true,
+  "samples": [
+    {
+      "i": 0,
+      "connection_group": "reuse",
+      "utc": "2026-11-29T14:37:47.030608+00:00",
+      "status": 200,
+      "peer_ip": "39.107.195.76",
+      "certificate_sha256": "3beb777c75b4fff78cedeae85a95692ec588afc3351abc47b69a917aaf0718b3",
+      "tls_socket_retained": true,
+      "headers": {
+        "Date": "Sun, 29 Nov 2026 14:37:47 GMT",
+        "Cache-Control": "no-cache, no-store, max-age=0, must-revalidate",
+        "Age": null,
+        "ETag": null,
+        "Last-Modified": null,
+        "Expires": "0",
+        "Connection": "keep-alive",
+        "Via": null
+      },
+      "keys": [
+        {
+          "kid_present": false,
+          "fingerprint": "b49f70c8cacfd7f95b48fe2d2712833f2c0e1bed3dfde976e13aa1178c78dc55"
+        }
+      ]
+    },
+    {
+      "i": 1,
+      "connection_group": "reuse",
+      "utc": "2026-11-29T14:37:47.088613+00:00",
+      "status": 200,
+      "peer_ip": "39.107.195.76",
+      "certificate_sha256": "3beb777c75b4fff78cedeae85a95692ec588afc3351abc47b69a917aaf0718b3",
+      "tls_socket_retained": true,
+      "headers": {
+        "Date": "Sun, 29 Nov 2026 14:37:47 GMT",
+        "Cache-Control": "no-cache, no-store, max-age=0, must-revalidate",
+        "Age": null,
+        "ETag": null,
+        "Last-Modified": null,
+        "Expires": "0",
+        "Connection": "keep-alive",
+        "Via": null
+      },
+      "keys": [
+        {
+          "kid_present": false,
+          "fingerprint": "c8cbd50cd1bbb645dc7f7131b4f3e306a4fe94da6d9f120c86fbba11a9c79595"
+        }
+      ]
+    },
+    {
+      "i": 2,
+      "connection_group": "reuse",
+      "utc": "2026-11-29T14:37:47.143852+00:00",
+      "status": 200,
+      "peer_ip": "39.107.195.76",
+      "certificate_sha256": "3beb777c75b4fff78cedeae85a95692ec588afc3351abc47b69a917aaf0718b3",
+      "tls_socket_retained": true,
+      "headers": {
+        "Date": "Sun, 29 Nov 2026 14:37:47 GMT",
+        "Cache-Control": "no-cache, no-store, max-age=0, must-revalidate",
+        "Age": null,
+        "ETag": null,
+        "Last-Modified": null,
+        "Expires": "0",
+        "Connection": "keep-alive",
+        "Via": null
+      },
+      "keys": [
+        {
+          "kid_present": false,
+          "fingerprint": "c8cbd50cd1bbb645dc7f7131b4f3e306a4fe94da6d9f120c86fbba11a9c79595"
+        }
+      ]
+    },
+    {
+      "i": 3,
+      "connection_group": "new",
+      "utc": "2026-11-29T14:37:47.363475+00:00",
+      "status": 200,
+      "peer_ip": "39.107.195.76",
+      "certificate_sha256": "3beb777c75b4fff78cedeae85a95692ec588afc3351abc47b69a917aaf0718b3",
+      "tls_socket_retained": true,
+      "headers": {
+        "Date": "Sun, 29 Nov 2026 14:37:47 GMT",
+        "Cache-Control": "no-cache, no-store, max-age=0, must-revalidate",
+        "Age": null,
+        "ETag": null,
+        "Last-Modified": null,
+        "Expires": "0",
+        "Connection": "keep-alive",
+        "Via": null
+      },
+      "keys": [
+        {
+          "kid_present": false,
+          "fingerprint": "c8cbd50cd1bbb645dc7f7131b4f3e306a4fe94da6d9f120c86fbba11a9c79595"
+        }
+      ]
+    },
+    {
+      "i": 4,
+      "connection_group": "new",
+      "utc": "2026-11-29T14:37:47.569203+00:00",
+      "status": 200,
+      "peer_ip": "39.107.195.76",
+      "certificate_sha256": "3beb777c75b4fff78cedeae85a95692ec588afc3351abc47b69a917aaf0718b3",
+      "tls_socket_retained": true,
+      "headers": {
+        "Date": "Sun, 29 Nov 2026 14:37:47 GMT",
+        "Cache-Control": "no-cache, no-store, max-age=0, must-revalidate",
+        "Age": null,
+        "ETag": null,
+        "Last-Modified": null,
+        "Expires": "0",
+        "Connection": "keep-alive",
+        "Via": null
+      },
+      "keys": [
+        {
+          "kid_present": false,
+          "fingerprint": "c8cbd50cd1bbb645dc7f7131b4f3e306a4fe94da6d9f120c86fbba11a9c79595"
+        }
+      ]
+    },
+    {
+      "i": 5,
+      "connection_group": "new",
+      "utc": "2026-11-29T14:37:47.785367+00:00",
+      "status": 200,
+      "peer_ip": "39.107.195.76",
+      "certificate_sha256": "3beb777c75b4fff78cedeae85a95692ec588afc3351abc47b69a917aaf0718b3",
+      "tls_socket_retained": true,
+      "headers": {
+        "Date": "Sun, 29 Nov 2026 14:37:47 GMT",
+        "Cache-Control": "no-cache, no-store, max-age=0, must-revalidate",
+        "Age": null,
+        "ETag": null,
+        "Last-Modified": null,
+        "Expires": "0",
+        "Connection": "keep-alive",
+        "Via": null
+      },
+      "keys": [
+        {
+          "kid_present": false,
+          "fingerprint": "c8cbd50cd1bbb645dc7f7131b4f3e306a4fe94da6d9f120c86fbba11a9c79595"
+        }
+      ]
+    }
+  ]
+}

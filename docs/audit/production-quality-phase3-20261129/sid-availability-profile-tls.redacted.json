@@ -1,0 +1,30 @@
+{
+  "utc": "2026-11-29T14:38:33.748052+00:00",
+  "requests": [
+    {
+      "url": "http://127.0.0.1:8080/api/v1/auth/oidc/config",
+      "status": 200,
+      "cookie_present": false,
+      "redirect_present": false,
+      "tls_verified": false,
+      "availability": {
+        "enabled": false,
+        "unavailable": true
+      }
+    },
+    {
+      "url": "http://127.0.0.1:8080/api/v1/auth/oidc/url",
+      "status": 503,
+      "cookie_present": false,
+      "redirect_present": false,
+      "tls_verified": false
+    },
+    {
+      "url": "https://sid.ruijie.com.cn/oidc/profile",
+      "status": 401,
+      "cookie_present": true,
+      "redirect_present": false,
+      "tls_verified": true
+    }
+  ]
+}
