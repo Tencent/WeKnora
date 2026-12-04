@@ -86,8 +86,8 @@ func (v *KeywordsVectorHybridRetrieveEngineService) Index(ctx context.Context,
 			return err
 		}
 		embeddingMap[indexInfo.SourceID] = embedding
+		params["embedding"] = embeddingMap
 	}
-	params["embedding"] = embeddingMap
 	return v.indexRepository.Save(ctx, indexInfo, params)
 }
 

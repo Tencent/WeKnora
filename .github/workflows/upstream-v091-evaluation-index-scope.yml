@@ -5,6 +5,8 @@ on:
       - internal/application/service/evaluation_index_scope*.go
       - internal/application/service/knowledge_process.go
       - internal/application/service/retriever/composite*.go
+      - internal/application/service/retriever/keywords_vector_hybrid_indexer.go
+      - internal/application/service/retriever/single_index_scope_test.go
       - internal/application/repository/retriever/postgres/structs.go
       - internal/application/repository/retriever/postgres/repository.go
       - internal/application/repository/retriever/postgres/keyword_without_vector_test.go
