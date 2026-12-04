@@ -5,6 +5,9 @@ on:
       - internal/infrastructure/chunker/**
       - internal/handler/chunker*
       - internal/application/service/knowledge_embedding_budget*
+      - internal/application/service/knowledge_final_index_budget*
+      - internal/application/service/knowledge_image_budget_regression_test.go
+      - internal/application/service/knowledge_process.go
       - .github/workflows/upstream-v091-token-budget.yml
   push:
     branches: ['fix/upstream-v091-token-budget-fidelity']
@@ -73,4 +76,54 @@ jobs:
         with:
           name: token-budget-evidence-${{ github.sha }}
           path: token-budget-evidence/
+
+  image-update-budget-before-after:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      GOMAXPROCS: '4'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Native test prerequisites
+        run: sudo apt-get update && sudo apt-get install -y build-essential libsqlite3-dev
+      - name: Same caller contracts expose writes in the frozen baseline
+        run: |
+          set -euo pipefail
+          mkdir image-budget-evidence
+          baseline="$RUNNER_TEMP/image-budget-baseline"
+          git worktree add --detach "$baseline" 736519fabaa59e60d5d334fdde93dc1e9214511a
+          cp internal/application/service/knowledge_image_budget_regression_test.go "$baseline/internal/application/service/"
+          sha256sum internal/application/service/knowledge_image_budget_regression_test.go > image-budget-evidence/test-source.sha256
+          cmp internal/application/service/knowledge_image_budget_regression_test.go "$baseline/internal/application/service/knowledge_image_budget_regression_test.go"
+          set +e
+          (cd "$baseline" && go test -json -race -count=1 -timeout=8m ./internal/application/service -run '^TestUpdateImageInfoRejectsWholeBatchBeforeWrites$') > image-budget-evidence/baseline.jsonl 2> image-budget-evidence/baseline.stderr
+          result=$?
+          set -e
+          test "$result" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(line) for line in Path('image-budget-evidence/baseline.jsonl').read_text().splitlines()]
+          required={'TestUpdateImageInfoRejectsWholeBatchBeforeWrites/'+case for case in ('caption','new_ocr','parent_context')}
+          failed={e.get('Test') for e in events if e.get('Action')=='fail'}
+          assert required<=failed, f'missing actual caller failures: {required-failed}'
+          for case in required:
+              output=''.join(e.get('Output','') for e in events if e.get('Test')==case)
+              assert 'Should be zero' in output, 'must fail on actual mutation, not compilation or an incidental error'
+          PY
+      - name: Candidate preserves rejected updates and existing ownership contracts
+        run: |
+          go test -json -race -count=3 -timeout=8m ./internal/application/service -run '^(TestUpdateImageInfo|TestUpdatedIndex|TestFinalIndex|TestUpdatedChunk|TestDocumentWrite|TestParsedEmbeddingBudget|TestProcessChunksBudget|TestKnowledgeIndexContent)' > image-budget-evidence/candidate.jsonl 2> image-budget-evidence/candidate.stderr
+          git rev-parse HEAD > image-budget-evidence/source.txt
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: image-budget-evidence-${{ github.sha }}
+          path: image-budget-evidence/
 
