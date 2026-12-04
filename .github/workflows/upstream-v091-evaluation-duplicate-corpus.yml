@@ -1,0 +1,102 @@
+name: Evaluation complete duplicate distractor corpus
+on:
+  pull_request:
+    paths:
+      - internal/evaluation/dataset/legacy_text_match.go
+      - internal/application/service/evaluation_dataset_duplicates*.go
+      - internal/application/service/evaluation_dataset_library.go
+      - internal/application/service/evaluation_corpus.go
+      - internal/application/service/metric_hook.go
+      - .github/workflows/upstream-v091-evaluation-duplicate-corpus.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: evaluation-duplicate-corpus-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  corpus-admission-and-rank-race:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: paradedb/paradedb:v0.22.2-pg17
+        env:
+          POSTGRES_PASSWORD: synthetic-evaluation-only
+          POSTGRES_DB: weknora_evaluation_dataset_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d weknora_evaluation_dataset_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      GOMAXPROCS: '2'
+      SYNC_EXECUTION_POSTGRES_DSN: postgres://postgres:synthetic-evaluation-only@localhost:5432/weknora_evaluation_dataset_test?sslmode=disable
+      REQUIRE_SYNC_EXECUTION_POSTGRES: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Same complete-corpus contracts on accepted baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir duplicate-corpus-evidence
+          baseline="$RUNNER_TEMP/duplicate-corpus-baseline"
+          git worktree add --detach "$baseline" 3eb76431e2e993831b69fd3d323f642577e0bc84
+          cp internal/application/service/evaluation_dataset_duplicates_contract_test.go "$baseline/internal/application/service/"
+          set +e
+          (cd "$baseline" && go test -json -race -p 2 -count=1 -timeout=5m ./internal/application/service \
+            -run '^TestEvaluationDatasetDuplicateDistractor(AdmissionContract|RuntimeCorpus|RankSlots)$') \
+            > duplicate-corpus-evidence/baseline.jsonl 2> duplicate-corpus-evidence/baseline.stderr
+          status=$?
+          set -e
+          test "$status" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          rows=[json.loads(line) for line in Path('duplicate-corpus-evidence/baseline.jsonl').read_text().splitlines()]
+          assert not any(r.get('Action') in ('build-fail','skip') for r in rows)
+          failures={r['Test'] for r in rows if r.get('Action')=='fail'}
+          prefix='TestEvaluationDatasetDuplicateDistractor'
+          expected={prefix+'AdmissionContract/unrelated_duplicate',prefix+'AdmissionContract/unrelated_across_questions',
+                    prefix+'RuntimeCorpus/sqlite',prefix+'RuntimeCorpus/postgres'}
+          assert {test for test in failures if '/' in test}==expected,failures
+          assert prefix+'RankSlots' in failures
+          passed={r.get('Test') for r in rows if r.get('Action')=='pass'}
+          assert {prefix+'AdmissionContract/'+case for case in ('duplicate_gold','duplicate_contains_gold',
+                  'duplicate_gold_fragment','no_answer','permission_denied','unique_corpus')}<=passed
+          PY
+      - name: Candidate complete corpus and unchanged ranking contracts
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD > duplicate-corpus-evidence/source.txt
+          go test -json -race -p 2 -count=3 -timeout=5m ./internal/application/service \
+            -run '^TestEvaluationDatasetDuplicateDistractor(AdmissionContract|RuntimeCorpus|RankSlots)$' \
+            > duplicate-corpus-evidence/candidate.jsonl 2> duplicate-corpus-evidence/candidate.stderr
+          go test -json -race -p 2 -count=1 -timeout=5m ./internal/application/service \
+            -run '^Test(EvaluationDuplicateDistractorComparisonBudget|EvaluationHookPreservesNonRelevantRankSlots|EvaluationDatasetLibrary.*|EvaluationDatasetActualEngineReceivesDistractorCorpus)$' \
+            > duplicate-corpus-evidence/related.jsonl 2> duplicate-corpus-evidence/related.stderr
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          data={name:[json.loads(line) for line in Path('duplicate-corpus-evidence/'+name+'.jsonl').read_text().splitlines()]
+                for name in ('candidate','related')}
+          assert not any(r.get('Action') in ('fail','build-fail','skip') for rows in data.values() for r in rows)
+          candidate=data['candidate']
+          assert sum(r.get('Action')=='pass' and '/' in r.get('Test','') for r in candidate)==30
+          assert sum(r.get('Action')=='pass' and r.get('Test')=='TestEvaluationDatasetDuplicateDistractorRankSlots'
+                     for r in candidate)==3
+          PY
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: evaluation-duplicate-corpus-${{ github.sha }}
+          path: duplicate-corpus-evidence/

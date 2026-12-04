@@ -124,12 +124,9 @@ func (d *DatasetService) versionedDataset(ctx context.Context, reference string)
 // of dropping them or counting a generic answer as a permission evaluation.
 func legacyDatasetPairs(bundle *evaldata.Bundle) ([]*types.QAPair, error) {
 	byID := make(map[string]int, len(bundle.Corpus))
-	texts := map[string]bool{}
+	texts := map[string]int{}
 	for i, p := range bundle.Corpus {
-		if texts[p.Text] {
-			return nil, errors.New("legacy evaluation cannot disambiguate identical passage texts")
-		}
-		texts[p.Text] = true
+		texts[p.Text]++
 		byID[p.ID] = i
 	}
 	pairs := make([]*types.QAPair, 0, len(bundle.Questions))
@@ -147,6 +144,9 @@ func legacyDatasetPairs(bundle *evaldata.Bundle) ([]*types.QAPair, error) {
 			pair.Passages = append(pair.Passages, bundle.Corpus[index].Text)
 		}
 		pairs = append(pairs, pair)
+	}
+	if err := validateDuplicateEvaluationPassages(texts, pairs); err != nil {
+		return nil, err
 	}
 	return pairs, nil
 }
