@@ -157,7 +157,7 @@ func RequestID() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		// Get request ID from header or generate a new one
 		requestID := c.GetHeader("X-Request-ID")
-		if secutils.IsPersonalMCPPath(c.Request.URL.Path) {
+		if secutils.IsPersonalMCPPath(c.Request.URL.Path) || isEvaluationPayloadPath(c.Request.URL.Path) {
 			requestID = ""
 			c.Request = c.Request.WithContext(logger.WithPrivatePayload(c.Request.Context()))
 		}
@@ -188,11 +188,27 @@ func RequestID() gin.HandlerFunc {
 	}
 }
 
+// Classify before authentication and route matching, including refused and
+// unknown evaluation routes. Their bodies, errors and URL suffixes can contain
+// private questions and source evidence.
+func isEvaluationPayloadPath(path string) bool {
+	return path == "/api/v1/evaluation" || strings.HasPrefix(path, "/api/v1/evaluation/")
+}
+
 // Logger middleware logs request details with request ID, input and output
 func Logger() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		start := time.Now()
 		path := c.Request.URL.Path
+		if isEvaluationPayloadPath(path) {
+			c.Request = c.Request.WithContext(logger.WithPrivatePayload(c.Request.Context()))
+			c.Next()
+			logger.GetLogger(context.Background()).WithFields(map[string]interface{}{
+				"entry_point": "evaluation", "status": c.Writer.Status(),
+				"duration_ms": time.Since(start).Milliseconds(),
+			}).Info("evaluation request")
+			return
+		}
 		if secutils.IsPersonalMCPPath(path) {
 			// Never inspect bodies, queries, headers, error strings or arbitrary
 			// path suffixes, including failed authentication and unknown routes.

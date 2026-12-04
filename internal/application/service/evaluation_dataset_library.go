@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	evaldata "github.com/Tencent/WeKnora/internal/evaluation/dataset"
+	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
 	"gorm.io/gorm/clause"
 )
@@ -27,6 +28,7 @@ func evaluationDatasetTenant(ctx context.Context) (uint64, error) {
 func (d *DatasetService) ImportDatasetVersion(
 	ctx context.Context, id string, bundle *evaldata.Bundle,
 ) (*types.EvaluationDatasetVersion, error) {
+	ctx = logger.WithPrivatePayload(ctx)
 	if !validEvaluationDatasetName(id) {
 		return nil, errors.New("invalid evaluation dataset name")
 	}
@@ -86,6 +88,7 @@ func (d *DatasetService) ListDatasetVersions(ctx context.Context, id string) ([]
 
 // GetDatasetVersion loads only the caller's immutable, integrity-checked material.
 func (d *DatasetService) GetDatasetVersion(ctx context.Context, id, version string) (*evaldata.Bundle, error) {
+	ctx = logger.WithPrivatePayload(ctx)
 	tenant, err := evaluationDatasetTenant(ctx)
 	if err != nil {
 		return nil, err
