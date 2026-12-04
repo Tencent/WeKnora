@@ -29,4 +29,18 @@ var (
 
 	// ErrConnectionClosed is returned when connection is closed unexpectedly
 	ErrConnectionClosed = errors.New("connection closed")
+
+	// ErrToolCallOutcomeUnknown means dispatch was attempted without a complete
+	// result. It must dominate connection/authentication recovery classifications.
+	ErrToolCallOutcomeUnknown = errors.New("MCP tool execution outcome is unknown")
+
+	// ErrToolCallNotSent is set only by local preflight, never from remote text.
+	ErrToolCallNotSent = errors.New("MCP tool call was not dispatched")
 )
+
+// IsToolCallRetrySafe requires local evidence of no dispatch. The SDK maps any
+// HTTP404 to session termination, so that sentinel alone is not replay proof.
+func IsToolCallRetrySafe(err error) bool {
+	return err != nil && !errors.Is(err, ErrToolCallOutcomeUnknown) &&
+		(errors.Is(err, ErrNotConnected) || errors.Is(err, ErrToolCallNotSent))
+}

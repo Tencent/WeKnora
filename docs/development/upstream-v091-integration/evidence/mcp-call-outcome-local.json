@@ -1,0 +1,28 @@
+{
+  "upstream_pr": 4124,
+  "upstream_original": "d3d496398977d07891e6e049d08bc74e382c5f77",
+  "baseline": "0ae991651276bb0cc14ee706e7c6cee84646d41d",
+  "local_client_oauth_and_no_dispatch_tests": "PASS",
+  "local_test_pass_instances": 24,
+  "local_repetitions": 3,
+  "local_agent_tool_baseline_command": "FAIL_WINDOWS_LINK_MISSING_RSTRtMGR_LIBRARY",
+  "local_agent_tool_baseline_behavior_tests": "NOT_RUN",
+  "cloud_same_http_execution_and_approval_contracts": "NOT_RUN_AT_CREATION",
+  "decision": "ADAPT_STRICTER_THAN_UPSTREAM_TYPED404_OR401_REPLAY",
+  "behavior": [
+    "Attempted CallTool errors default to unknown; no automatic second SDK tool invocation, including generic OAuth authorization retry.",
+    "Only proven local uninitialized/preflight-not-sent outcomes may reconnect and attempt once under a live context.",
+    "Preserve OAuth refresh rotation and principal-scoped connection management for subsequent deliberate calls.",
+    "Preserve existing safe OAuth errors; raw provider bodies, credentials, SQL and tool arguments are not retained in unknown error chains.",
+    "Unknown ToolResult remains unsuccessful with execution_outcome=unknown and retryable=false; verify before a deliberate retry."
+  ],
+  "limits": [
+    "No incident or duplicate charge was observed in production; the original unconditional retry was confirmed in source.",
+    "Controlled HTTP execution fixtures are not real remote business tools or an enterprise billing measurement.",
+    "Transport/proxy retries and arbitrary service-supplied idempotency headers require separate verification; this does not claim end-to-end exactly-once.",
+    "No changes to Go Personal MCP server protocol, grant snapshots, queue fairness or key capabilities."
+  ],
+  "test_deployment": "NOT_RUN",
+  "real_business_ab": "NOT_RUN",
+  "production": "NOT_RUN"
+}
