@@ -10,6 +10,7 @@ import sys
 import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 from unittest.mock import patch
 
 import grpc
@@ -38,6 +39,13 @@ def _serve(control):
 
     logging.disable(logging.CRITICAL)
     real_server = grpc.server
+    real_read_stream = main.DocReaderServicer.ReadStream
+    warmup_ready = Barrier(2)
+
+    def read_stream(servicer, request, context):
+        if request.file_name == "warmup.pdf":
+            warmup_ready.wait(timeout=10)
+        yield from real_read_stream(servicer, request, context)
 
     def create_server(pool, **kwargs):
         kwargs["options"] = [("grpc.max_receive_message_length", 80 * 1024 * 1024)]
@@ -67,9 +75,12 @@ def _serve(control):
         server.wait_for_termination = wait
         return server
 
-    with patch.object(main.grpc, "server", create_server):
-        with patch.object(main.config, "print_config"):
-            main.main()
+    with (
+        patch.object(main.grpc, "server", create_server),
+        patch.object(main.config, "print_config"),
+        patch.object(main.DocReaderServicer, "ReadStream", read_stream),
+    ):
+        main.main()
 
 
 def _scanned_pdf(padding_bytes=0):
@@ -135,14 +146,34 @@ class DocReaderMemoryTest(unittest.TestCase):
             small = pb.ReadRequest(
                 file_content=_scanned_pdf(), file_name="scan.pdf", file_type="pdf"
             )
-            self.assertEqual(len(list(stub.ReadStream(small, timeout=10))), 2)
+            warmup = pb.ReadRequest(
+                file_content=small.file_content, file_name="warmup.pdf", file_type="pdf"
+            )
+
+            def read_two_streams(request):
+                with ThreadPoolExecutor(max_workers=2) as clients:
+                    calls = [
+                        clients.submit(lambda: list(stub.ReadStream(request, timeout=20)))
+                        for _ in range(2)
+                    ]
+                    for call in calls:
+                        self.assertEqual(len(call.result()), 2)
 
             def memory():
                 control.send("memory")
                 self.assertTrue(control.poll(5), "memory probe did not respond")
                 return control.recv()
 
+            self.assertEqual(len(list(stub.ReadStream(small, timeout=10))), 2)
+            single_worker_idle = memory()
+            # Warm both RPC workers with a small PDF before setting the baseline.
+            # The 64 MiB requests still have to reclaim their buffers within 32 MiB.
+            read_two_streams(warmup)
             baseline = memory()
+            print(
+                f"Concurrent warmup: idle delta={(baseline-single_worker_idle)/1048576:.1f} MiB",
+                flush=True,
+            )
 
             def assert_reclaimed(label):
                 # EOF can arrive before the worker finishes its cleanup.
@@ -183,13 +214,7 @@ class DocReaderMemoryTest(unittest.TestCase):
                             self.assertEqual(frames[0].meta.image_count, 1)
                             self.assertTrue(frames[1].image.image_data.startswith(b"\xff\xd8"))
                     assert_reclaimed(method)
-            with ThreadPoolExecutor(max_workers=2) as clients:
-                calls = [
-                    clients.submit(lambda: list(stub.ReadStream(large, timeout=20)))
-                    for _ in range(2)
-                ]
-                for call in calls:
-                    self.assertEqual(len(call.result()), 2)
+            read_two_streams(large)
             assert_reclaimed("concurrent ReadStream")
             self.assertEqual(len(list(stub.ReadStream(small, timeout=10))), 2)
         finally:
