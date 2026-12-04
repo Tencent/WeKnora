@@ -2,6 +2,7 @@ import { chromium, expect } from '@playwright/test'
 import { spawn } from 'node:child_process'
 import { mkdir } from 'node:fs/promises'
 import path from 'node:path'
+import XLSX from 'xlsx'
 const vite = spawn(process.execPath, ['tests/platform-users/server.mjs'], { env: process.env, stdio: 'pipe' })
 let browser
 const logs = []
@@ -38,8 +39,34 @@ try {
   await row.getByRole('button', { name: await label('enable'), exact: true }).click()
   await page.locator('.user-management-confirm-popup').getByRole('button', { name: await label('enable'), exact: true }).click()
   await expect(row.locator('.user-management__status')).toHaveText(await label('active'))
+  const workbook = XLSX.utils.book_new()
+  XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet([
+    { employee_no: 'EMP-26', username: 'must-not-overwrite', email: 'unchanged@example.test' },
+    { employee_no: 'IMPORT-NEW', username: 'imported-employee', email: 'imported@example.test' },
+    { employee_no: 'IMPORT-CONFLICT', username: 'platform-admin', email: 'admin@example.test' },
+  ]), 'Employees')
+  await page.getByLabel('导入人员 Excel').setInputFiles({
+    name: 'employees.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' }),
+  })
+  await page.locator('.bulk-users input[inputmode="numeric"]').fill('42')
+  await page.getByRole('button', { name: '预览 3 行', exact: true }).click()
+  await expect(page.locator('.bulk-users tbody tr')).toHaveCount(3)
+  await expect(page.locator('.bulk-users tbody')).toContainText('将创建 OA 预登记账号')
+  const applyImport = async () => {
+    await page.getByRole('button', { name: '确认执行', exact: true }).click()
+    await page.locator('.t-popconfirm').filter({ hasText: '确认执行预览中的用户变更' })
+      .getByRole('button', { name: /确定|确认|Confirm/ }).click()
+  }
+  await applyImport()
+  await expect(page.locator('.bulk-users tbody')).toContainText('已创建，待首次 OA 校验')
+  await expect(page.locator('.bulk-users tbody')).toContainText('失败')
+  await page.getByRole('button', { name: '预览 3 行', exact: true }).click()
+  await expect(page.locator('.bulk-users tbody')).toContainText('复用已有账号')
+  await applyImport()
+  await expect(page.locator('.bulk-users tbody')).not.toContainText('已创建，待首次 OA 校验')
   const evidence = path.resolve('tests/platform-users/evidence')
   await mkdir(evidence, { recursive: true })
   await page.screenshot({ path: path.join(evidence, 'real-admin-users.png'), fullPage: true })
-  console.log('PLATFORM_BROWSER_PASS: real isolated admin login, backend pagination, cross-page search, OA disable/enable')
+  console.log('PLATFORM_BROWSER_PASS: real isolated admin login, pagination, search, OA disable/enable, Excel preview/import/dedup/failures')
 } finally { await browser?.close(); vite.kill() }

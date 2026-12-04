@@ -1645,6 +1645,14 @@ func (h *SystemHandler) PromoteUserToSystemAdmin(c *gin.Context) {
 		promoteErr = h.userSvc.UpdateUser(ctx, user)
 	}
 	if err := promoteErr; err != nil {
+		if errors.Is(err, service.ErrUserVersionRequired) {
+			c.JSON(http.StatusPreconditionRequired, gin.H{"error": err.Error()})
+			return
+		}
+		if errors.Is(err, repository.ErrUserVersionConflict) {
+			c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+			return
+		}
 		logger.Errorf(ctx, "Error promoting user %s to system admin: %v", req.UserID, err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to promote user"})
 		return
@@ -1704,6 +1712,13 @@ func (h *SystemHandler) RevokeSystemAdmin(c *gin.Context) {
 		user, err = h.userSvc.RevokeSystemAdmin(ctx, req.UserID, callerID)
 	}
 	switch {
+	case errors.Is(err, service.ErrUserVersionRequired):
+		c.JSON(http.StatusPreconditionRequired, gin.H{"error": err.Error()})
+		return
+	case errors.Is(err, repository.ErrUserVersionConflict):
+		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+		return
+
 	case err == nil:
 		// Real revoke — privileges were actually removed.
 		logger.Infof(ctx, "System admin privileges revoked from user %s (ID: %s)", user.Username, user.ID)

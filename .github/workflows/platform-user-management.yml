@@ -5,6 +5,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: platform-users-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   security:
     runs-on: ubuntu-24.04

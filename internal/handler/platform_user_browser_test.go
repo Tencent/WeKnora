@@ -170,6 +170,16 @@ func TestPlatformUserConsoleHTTPAndBrowser(t *testing.T) {
 	router := gin.New()
 	router.Use(middleware.ErrorHandler())
 	router.POST("/api/v1/auth/login", auth.Login)
+	finished := make(chan struct{}, 1)
+	if os.Getenv("PLATFORM_USER_HOLD_RECEIPT") != "" {
+		router.POST("/__test/done", func(c *gin.Context) {
+			select {
+			case finished <- struct{}{}:
+			default:
+			}
+			c.Status(http.StatusNoContent)
+		})
+	}
 	routes := router.Group(
 		"/api/v1/system/admin",
 		middleware.Auth(tenants, svc, members, nil, cfg),
@@ -262,6 +272,17 @@ func TestPlatformUserConsoleHTTPAndBrowser(t *testing.T) {
 		map[string]string{"email": "employee-26@example.test", "new_password": "Replacement-2026!"},
 	)
 	require.Equal(t, 400, code)
+	if receipt := os.Getenv("PLATFORM_USER_HOLD_RECEIPT"); receipt != "" {
+		metadata, err := json.Marshal(map[string]string{"url": server.URL})
+		require.NoError(t, err)
+		require.NoError(t, os.WriteFile(receipt, metadata, 0o600))
+		select {
+		case <-finished:
+		case <-time.After(4 * time.Minute):
+			t.Fatal("interactive test deadline exceeded")
+		}
+		return
+	}
 	if os.Getenv("PLATFORM_USER_BROWSER") != "1" {
 		return
 	}
