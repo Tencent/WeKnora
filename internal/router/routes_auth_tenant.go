@@ -398,6 +398,7 @@ func RegisterSystemAdminRoutes(
 		adminRoutes.POST("/users/bulk", handler.BulkPlatformUsers)
 		adminRoutes.GET("/users/:user_id/details", handler.PlatformUserDetails)
 		adminRoutes.POST("/users/status", handler.SetUserStatus)
+		adminRoutes.GET("/enterprise-users", handler.ListEnterpriseUsers)
 		adminRoutes.POST("/users/reset-password", handler.ResetUserPassword)
 		adminRoutes.POST("/users/create", handler.CreateSystemUser)
 		adminRoutes.GET("/api-keys", handler.ListPlatformAPIKeys)

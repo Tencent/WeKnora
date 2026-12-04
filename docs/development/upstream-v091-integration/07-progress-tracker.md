@@ -1,5 +1,13 @@
 # 专项进度与交付台账
 
+## Current second module batch at2616e6a5
+
+[Batch133](133-next-module-source-review.md) adds60 source reviews across models/data sources/Wiki: cumulative274 reviewed, original853 queue582 pending, full inventory968 semantic pending and zero stale. Two source-delta revalidations add zero; the prior batch132 adds60, so the two batches contribute120 actual new reviews. Implementations, CI, test deployment, real business acceptance and production remain distinct states.
+
+Accepted451 ordinary OCR truncation has13 successful/3 skipped exact-head checks. Candidate453 source indexing/math citation remains subject to applicable CI, with duplicate manual runs explicitly cancelled in favor of late automatic PR/main-compatibility runs. Real existing-container PostgreSQL/ParadeDB eligibility and parent-slot/source contracts pass using fixed9639 binaries; live business A/B is NOT_RUN. Ten authorized business source windows and all pilot quotes revalidate;13 questions/65 passages pass the existing application JSONL parser/versioner offline, while API import, full corpus/permission cases/full300 and A/B remain NOT_RUN. Stable2616 cloud release materials are requested; they are not deployed. New-container swap-limit admission remains BLOCKED; bounded existing-environment validation has resumed and post-run resources remain low.
+
+The following sections are historical checkpoints at their stated source revisions.
+
 ## Current module-batch checkpoint159d00a7
 
 [Batch132](132-batch-retrieval-and-model-source-review.md) adds60 actual final-chain source reviews; original853 queue now642 remaining. The full inventory is214 REVIEWED/0 STALE/1028 PENDING; five source-delta revalidations add zero counts. Accepted446/448/449/450 include OCR validation, manifest repair, alternate spreadsheet bounds and canonical citation spans, with exact-head CI and retained failed-baseline evidence. Ordinary OCR truncation is now accepted as #451 at2616e6a5 (13 SUCCESS/3 SKIP); its native same-contract model120 and worker198 race PASS retain zero skips. The214-review inventory remains explicitly frozen at159d00a7; implementing/revalidating451 adds zero audit count.
@@ -575,3 +583,10 @@ the full inventory is regenerated at this newer frozen source:137 REVIEWED,
 Test deployment, real business quality/cost A/B and production remain NOT_RUN.
 No server/provider operations; Harness stays waived.
 See [106](106-question-model-and-parser-source-checkpoint.md).
+
+
+## P1 candidate: Personal MCP document record metadata
+
+The current production read_document envelope exposes indexed chunks and total, so private pilot reads cannot pin a document record timestamp or stored source-file hash. Add optional document_updated_at (UTC nanoseconds, omitted when unknown) and document_file_hash (existing stored value, omitted when unavailable) to the shared PortalMCPHit constructor used by final hydrated retrieval and bounded document reads. Keep tool names, inputs, result envelopes, source/directory/tenant authorization snapshots, parent/locator metadata, fair queues and partial flags. No extra DB query, source API, model call, migration or reindex. A row timestamp is not an immutable remote revision, and a stored file hash does not prove parser fidelity; sampled indexed evidence is still distinguished from original-file verification.
+
+Local vet and changed-file formatting/120-column checks PASS. Same JSON baseline/candidate contracts are required in cloud Linux: actual missing timestamp/hash failures, unknown omission control, then source/parent regression with race. Windows whole-service linking remains the known platform limitation and is not repeated. Cloud behavior/CI, uniform test deployment, actual new-version MCP output, business A/B and production are NOT_RUN at creation. This local enterprise adaptation adds zero upstream review count.

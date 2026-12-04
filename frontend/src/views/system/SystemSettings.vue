@@ -85,6 +85,7 @@
       <UserManagement id="system-settings-users" role="tabpanel" aria-labelledby="system-settings-tab-users"
         v-show="activeSettingsSection === 'users'" :active="activeSettingsSection === 'users'"
         @announced="saveAnnouncement = $event" />
+      <EnterpriseUsers v-if="activeSettingsSection === 'users'" />
 
       <section id="system-settings-values" v-show="activeSettingsSection !== 'users'" role="tabpanel"
         class="settings-section-panel" :aria-labelledby="`system-settings-tab-${activeSettingsSection}`">
@@ -242,6 +243,7 @@
 </template>
 
 <script setup lang="ts">
+import EnterpriseUsers from './EnterpriseUsers.vue'
 import FeishuAppSettings from './FeishuAppSettings.vue'
 import { ref, reactive, onMounted, onUnmounted, computed, watch, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
