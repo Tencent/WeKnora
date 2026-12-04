@@ -128,6 +128,9 @@ func saveExactDocumentVectors(ctx context.Context, tx *gorm.DB, rows []*pgVector
 
 // Save stores a single index entry
 func (g *pgRepository) Save(ctx context.Context, indexInfo *types.IndexInfo, additionalParams map[string]any) error {
+	if err := validateEmbeddingParams([]*types.IndexInfo{indexInfo}, additionalParams); err != nil {
+		return err
+	}
 	logger.GetLogger(ctx).Debugf("[Postgres] Saving index for source ID: %s", indexInfo.SourceID)
 	embeddingDB := toDBVectorEmbedding(indexInfo, additionalParams)
 	tenant, _, _, _ := types.ExactDocumentIdentity(ctx)
@@ -147,6 +150,9 @@ func (g *pgRepository) BatchSave(
 ) error {
 	if len(indexInfoList) == 0 {
 		return nil
+	}
+	if err := validateEmbeddingParams(indexInfoList, additionalParams); err != nil {
+		return err
 	}
 	logger.GetLogger(ctx).Infof("[Postgres] Batch saving %d indices", len(indexInfoList))
 	// ON CONFLICT DO UPDATE rejects a statement that touches the same row
