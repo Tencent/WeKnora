@@ -418,10 +418,8 @@ func (c *DriveConnector) syncDrive(
 			fetchErr = errors.New("DingTalk returned an empty team file")
 		}
 		if fetchErr != nil {
-			item.Metadata["error"], item.Metadata["error_reason_code"] = fetchErr.Error(), "dingtalk_document_failed"
-			if errors.Is(fetchErr, errDocumentTooLarge) {
-				item.Metadata["error_reason_code"] = "dingtalk_document_too_large"
-			}
+			item.Metadata["error"] = fetchErr.Error()
+			item.Metadata["error_reason_code"], item.Metadata["error_reason"] = documentFailureReason(fetchErr)
 		} else {
 			item.Content, item.ContentType = body, http.DetectContentType(body)
 		}

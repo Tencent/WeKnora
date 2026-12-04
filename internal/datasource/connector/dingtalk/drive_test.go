@@ -5,14 +5,17 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Tencent/WeKnora/internal/datasource"
 	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/Tencent/WeKnora/internal/utils"
 )
 
 func TestDriveClientUsesCurrentAPIsAndVersionedSignedDownload(t *testing.T) {
@@ -416,5 +419,90 @@ func TestDriveUnavailableFolderOrCycleNeverDeletes(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestDriveDownloadWhitelistRefusalDoesNotResignOrLeakURL(t *testing.T) {
+	const host = "zjk-dualstack.trans.dingtalk.com"
+	t.Setenv("SSRF_DNS_WHITELIST_ONLY", "true")
+	t.Setenv("SSRF_WHITELIST", "api.dingtalk.com")
+	t.Setenv("SSRF_WHITELIST_EXTRA", "")
+	utils.ResetSSRFWhitelistForTest()
+	t.Cleanup(utils.ResetSSRFWhitelistForTest)
+
+	signatures, transfers, waits := 0, 0, 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1.0/oauth2/accessToken" {
+			_, _ = fmt.Fprint(w, `{"accessToken":"token","expireIn":7200}`)
+			return
+		}
+		signatures++
+		_, _ = fmt.Fprintf(w, `{"protocol":"HEADER_SIGNATURE","headerSignatureInfo":{
+			"resourceUrls":["https://%s/private-file?signature=secret-signature"],"headers":{}}}`, host)
+	}))
+	defer server.Close()
+	c := testClient(server)
+	c.sleep = func(context.Context, time.Duration) error { waits++; return nil }
+	c.fileHTTP = utils.NewSSRFSafeHTTPClientWithTransport(
+		utils.DefaultSSRFSafeHTTPClientConfig(), roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			transfers++
+			return &http.Response{
+				StatusCode: http.StatusOK, Header: make(http.Header), Request: r,
+				Body: io.NopCloser(strings.NewReader("%PDF-data")),
+			}, nil
+		}),
+	)
+	_, err := c.downloadDriveFile(context.Background(), "1", "a", 1)
+	if !errors.Is(err, utils.ErrSSRFHostNotWhitelisted) || signatures != 1 || transfers != 0 || waits != 0 {
+		t.Fatalf("err=%v signatures=%d transfers=%d waits=%d", err, signatures, transfers, waits)
+	}
+	for _, secret := range []string{"private-file", "secret-signature"} {
+		if strings.Contains(err.Error(), secret) {
+			t.Fatalf("signed URL leaked: %v", err)
+		}
+	}
+	code, _ := documentFailureReason(err)
+	if code != "dingtalk_ssrf_blocked" {
+		t.Fatalf("reason code=%q", code)
+	}
+
+	// Updating the operator's allow-list permits the same URL without
+	// weakening whitelist-only mode or changing connector credentials.
+	utils.SetSSRFWhitelistFromRaw("api.dingtalk.com," + host)
+	body, err := c.downloadDriveFile(context.Background(), "1", "a", 1)
+	if err != nil || string(body) != "%PDF-data" || transfers != 1 {
+		t.Fatalf("body=%q transfers=%d err=%v", body, transfers, err)
+	}
+	if err := utils.CheckSSRFWhitelistOnly("unrelated.invalid"); err == nil {
+		t.Fatal("updating the download host disabled whitelist-only enforcement")
+	}
+}
+
+func TestDriveSyncClassifiesWhitelistFailureAndKeepsFileRetryable(t *testing.T) {
+	m := &driveMock{
+		pages:       map[string][]driveFile{"1:0:": {driveTestFile("a")}},
+		downloadErr: map[string]error{"1:a": fmt.Errorf("download: %w", utils.ErrSSRFHostNotWhitelisted)},
+	}
+	c, ds := driveTestConnector(m), driveTestConfig()
+	h := &driveTestHandler{}
+	cursor, err := c.FetchStream(context.Background(), ds, nil, h)
+	if err == nil || cursor == nil || len(h.items) != 1 {
+		t.Fatalf("items=%v cursor=%v err=%v", h.items, cursor, err)
+	}
+	if code := h.items[0].Metadata["error_reason_code"]; code != "dingtalk_ssrf_blocked" {
+		t.Fatalf("sync reason=%q", code)
+	}
+	if reason := h.items[0].Metadata["error_reason"]; !strings.Contains(reason, "SSRF_WHITELIST_EXTRA") {
+		t.Fatalf("missing recovery hint: %s", reason)
+	}
+	wikiFailure := failedDocument("resource", "workspace", node{ID: "doc"}, m.downloadErr["1:a"])
+	if wikiFailure.Metadata["error_reason_code"] != "dingtalk_ssrf_blocked" {
+		t.Fatal("wiki attachment downloads must use the same classification")
+	}
+	m.downloadErr, m.downloads = nil, nil
+	h = &driveTestHandler{}
+	_, err = c.FetchStream(context.Background(), ds, cursor, h)
+	if err != nil || !reflect.DeepEqual(m.downloads, []string{"1:a"}) || len(h.items[0].Content) == 0 {
+		t.Fatalf("downloads=%v items=%v err=%v", m.downloads, h.items, err)
 	}
 }

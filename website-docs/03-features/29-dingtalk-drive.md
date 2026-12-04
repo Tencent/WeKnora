@@ -37,11 +37,33 @@
 
 ## 常见问题
 
+### 连接和目录浏览正常，但文件下载全部失败
+
+启用 `SSRF_DNS_WHITELIST_ONLY=true` 时，仅放行 `api.dingtalk.com` 只能访问钉钉 API。
+文件正文通过另一下载域名传输，例如 `zjk-dualstack.trans.dingtalk.com`，需要单独放行。
+下载域名取决于文件的存储地域，请以服务端日志为准。
+
+同步日志中的 `dingtalk_ssrf_blocked` 表示下载被出站策略拦截；服务端日志会保留被拦截的域名，
+不会保存签名 URL。将可信下载域名追加到 `.env` 中现有的 `SSRF_WHITELIST_EXTRA` 列表，
+保留原有条目及 `SSRF_DNS_WHITELIST_ONLY=true`。例如原列表只有 `api.dingtalk.com` 时：
+
+```dotenv
+SSRF_WHITELIST_EXTRA=api.dingtalk.com,zjk-dualstack.trans.dingtalk.com
+```
+
+执行 `docker compose up -d --no-deps --no-build --pull never app` 重新创建后端容器，
+保留当前本地镜像并使环境变量生效，然后重试同步。
+无需关闭 SSRF 防护，也不需要申请新的钉钉权限。策略拦截不会在本轮重复申请下载签名；
+文件仍保留为待重试状态，调整配置后的下一次同步会重新下载。
+
+### 其他问题
+
 | 现象 | 排查方向 |
 | --- | --- |
 | 团队空间列表为空 | 检查应用是否发布、操作人 Union ID 是否正确，以及操作人是否有团队空间访问权限 |
 | 测试连接成功，展开目录失败 | 检查 `Storage.File.Read` 和操作人对该目录的权限 |
 | 目录可见但下载失败 | 检查 `Storage.DownloadInfo.Read`、文件下载限制及企业认证状态；`orgAuthLevelNotEnough` 表示企业认证等级不足 |
+| `dingtalk_ssrf_blocked` | 将后端日志中的可信下载域名追加到 `SSRF_WHITELIST_EXTRA`，重建 app 容器后重试 |
 | 部分文件没有导入 | 检查格式、64 MiB 限制、下载权限和同步日志；原生在线文档不走此下载路径 |
 | 删除的单独选择导致同步报错 | 检查权限或重新选择资源；不可访问的已选资源不会直接作为删除证据 |
 
