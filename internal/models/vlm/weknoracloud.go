@@ -103,9 +103,11 @@ func (v *WeKnoraCloudVLM) Predict(ctx context.Context, imgBytesList [][]byte, pr
 	return v.PredictWithOptions(ctx, imgBytesList, prompt, nil)
 }
 
-// PredictWithOptions sends images to the hosted endpoint with optional truncation validation.
+// PredictWithOptions satisfies the interface. The hosted endpoint exposes no
+// thinking switch, so the options are accepted and used for nothing — the same
+// call goes out as Predict sends.
 func (v *WeKnoraCloudVLM) PredictWithOptions(
-	ctx context.Context, imgBytesList [][]byte, prompt string, opts *PredictOptions,
+	ctx context.Context, imgBytesList [][]byte, prompt string, _ *PredictOptions,
 ) (string, error) {
 	var parts []weKnoraCloudVLMContentPart
 
@@ -184,11 +186,12 @@ func (v *WeKnoraCloudVLM) PredictWithOptions(
 		return "", fmt.Errorf("weknoracloud VLM: no choices in response")
 	}
 
-	choice := vlmResp.Choices[0]
-	if opts != nil && opts.RejectTruncated && choice.FinishReason == "length" {
-		return "", fmt.Errorf("%w (finish_reason=length)", ErrTruncatedCompletion)
+	if vlmResp.Choices[0].FinishReason == "length" {
+		// Partial output is incomplete and must not be indexed as successful OCR.
+		return "", fmt.Errorf("%w at %d tokens (finish_reason=length)", ErrTruncatedCompletion, defaultMaxToks)
 	}
-	content := choice.Message.Content
+
+	content := vlmResp.Choices[0].Message.Content
 	logger.Infof(ctx, "[VLM] WeKnoraCloud response received, len=%d", len(content))
 	return content, nil
 }
