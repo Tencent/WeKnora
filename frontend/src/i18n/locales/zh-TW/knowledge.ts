@@ -1368,6 +1368,17 @@ export default {
     }
   },
   knowledgeBase: {
+    entityGraph: {
+      title: "實體圖譜",
+      query: "輸入區分大小寫的實體名稱",
+      hint: "查詢已抽取實體及其直接鄰居。選擇節點可查看屬性和可用的來源片段。",
+      failed: "圖譜查詢失敗，請檢查圖譜服務後重試。",
+      empty: "沒有符合的實體。",
+      truncated: "部分結果已省略，請縮小實體名稱範圍。",
+      sources: "來源片段",
+      noSources: "本次結果未包含該實體的來源片段。",
+      sourceTruncated: "片段已截斷。",
+    },
     tagAddAction: '新增標籤',
     documentCount: '{count} 個文件',
     filters: '篩選',

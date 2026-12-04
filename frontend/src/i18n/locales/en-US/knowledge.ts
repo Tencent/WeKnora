@@ -55,6 +55,17 @@ export default {
     closeConfirmKeep: 'Keep uploading'
   },
   knowledgeBase: {
+    entityGraph: {
+      title: "Entity graph",
+      query: "Enter a case-sensitive entity name",
+      hint: "Search an extracted entity and its direct neighbors. Select a node to inspect attributes and available source excerpts.",
+      failed: "The graph query failed. Check the graph service and retry.",
+      empty: "No matching entities.",
+      truncated: "Some results were omitted. Narrow the entity name.",
+      sources: "Source excerpts",
+      noSources: "No source excerpt is included for this entity.",
+      sourceTruncated: "Excerpt truncated.",
+    },
     tagAddAction: 'Add tags',
     documentCount: '{count} document | {count} documents',
     filters: 'Filters',

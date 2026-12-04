@@ -48,6 +48,7 @@ import FAQEntryManager from './components/FAQEntryManager.vue';
 import DocumentListView from './components/DocumentListView.vue';
 import DocumentCardView from './components/DocumentCardView.vue';
 import DocumentBatchBar from './components/DocumentBatchBar.vue';
+import EntityGraphSearch from './components/EntityGraphSearch.vue';
 import AssistantActionsButton from '@/components/assistant/AssistantActionsButton.vue';
 import KbUploadSourceDropdown from './components/KbUploadSourceDropdown.vue';
 import KbFolderTree from './components/KbFolderTree.vue';
@@ -2729,6 +2730,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
                         :class="{ open: documentSortPanelVisible }" />
                       </button>
                     </t-popup>
+                  <EntityGraphSearch v-if="kbInfo?.indexing_strategy?.graph_enabled && kbId" :key="kbId" :kb-id="kbId" />
                   <div class="doc-view-toggle" role="group" :aria-label="$t('knowledgeBase.viewModeToggle')">
                     <t-tooltip :content="$t('knowledgeBase.viewModeGrid')" placement="top">
                       <button type="button" class="doc-view-toggle-btn" :class="{ active: viewMode === 'grid' }"

@@ -55,6 +55,17 @@ export default {
     closeConfirmKeep: 'アップロードを続ける'
   },
   knowledgeBase: {
+    entityGraph: {
+      title: "エンティティグラフ",
+      query: "大文字と小文字を区別するエンティティ名",
+      hint: "抽出されたエンティティと直接の隣接ノードを検索します。ノードを選ぶと属性と利用可能な出典を確認できます。",
+      failed: "グラフを検索できません。サービスを確認して再試行してください。",
+      empty: "一致するエンティティはありません。",
+      truncated: "一部の結果を省略しました。名前を絞り込んでください。",
+      sources: "出典の抜粋",
+      noSources: "このエンティティの出典は今回の結果に含まれていません。",
+      sourceTruncated: "抜粋は省略されています。",
+    },
     tagAddAction: 'タグを追加',
     documentCount: '{count} 件のドキュメント',
     filters: '絞り込み',
