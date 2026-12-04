@@ -1,5 +1,13 @@
 # 专项进度与交付台账
 
+## Current third-module checkpoint 6ede01ad
+
+[Batch134](134-next-module-source-review.md) adds59 actual whole-commit reviews; registry333 REVIEWED/0 STALE, original853 queue523 remaining. Cumulative179 new reviews across three module batches. Three actual main-delta revalidations add zero. ADAPT/MERGE decisions enter independent development queues and are not counted as shipped capabilities.
+
+PR457 is accepted with optional Personal MCP record metadata and18 total native race passes; immutable source version/original-file fidelity are not implied. PR453 citation fidelity is accepted at main eb4fa9d7a455700faaa992ee4b625658e5886cd1 (13 SUCCESS/3 SKIP). PR458 attempt-slot fencing remains a candidate until final-head gates and merge complete. Frozen2616e6a5 cloud native/image material is independently verified and excludes those later changes. Existing test services are mixed-source, not a uniform deployment. User permits reboot only after19:00 Asia/Shanghai; existing containers remain in use. No MySQL/recovery operations, server image builds or service switch. Test deployment, new-version client validation, real business A/B and production remain NOT_RUN. Harness is waived.
+
+The following sections are historical checkpoints at their stated revisions.
+
 ## Source citation candidate after159d00a7
 
 Upstream #4544 and #5409 are adapted as one source-reference unit: one-pass occurrence indexing retains exact numeric/duplicate/order gates; math-closing delimiters keep their citation newline for kb/web tags. Go package baseline28 PASS, candidate race x3=84 PASS0skip; unchanged expanded math contracts baseline9assertFAIL2controls -> candidate11PASS. Related frontend84PASS; corrected npm type-checkPASS. Windows2000-row microbench medians improve2.79x for distinct prefixes and4.42x for shared prefixes, with additional index allocation and no worst-case linearity/business speed claim. [Actual logs, failed invocation and scope](evidence/source-citation-fidelity-native.json). Cloud CI, uniform test deployment, real PDF/web/MCP source fidelity, business A/B and production are NOT_RUN at creation; no model call, migration, parser mode, permission or tool protocol change. Implementing these two already-reviewed commits adds zero audit count.
