@@ -13,8 +13,7 @@ import (
 	"github.com/neo4j/neo4j-go-driver/v6/neo4j"
 )
 
-// Asynq keeps task results while retrying the same queue record. Keep only the
-// graph needed for the failed write, apart from the source text.
+// Asynq keeps the graph and its source version while retrying the same task.
 type graphWriteCheckpoint struct {
 	Revision    int              `json:"revision"`
 	UpdatedAt   time.Time        `json:"updated_at"`
@@ -24,7 +23,9 @@ type graphWriteCheckpoint struct {
 }
 
 func (c graphWriteCheckpoint) matches(chunk *types.Chunk) bool {
-	return c.Revision == chunk.ContentRevision && c.UpdatedAt.Equal(chunk.UpdatedAt) &&
+	// Text edits advance ContentRevision. Image OCR can be refreshed in place.
+	return c.Revision == chunk.ContentRevision &&
+		(chunk.ChunkType == types.ChunkTypeText || c.UpdatedAt.Equal(chunk.UpdatedAt)) &&
 		c.KnowledgeID == chunk.KnowledgeID && c.KBID == chunk.KnowledgeBaseID
 }
 
@@ -56,13 +57,27 @@ func (s *ChunkExtractService) loadGraphWriteCheckpoint(
 	return saved.Graph
 }
 
+func isNeo4jWriteDeadlock(err error) bool {
+	attempts := []error{err}
+	var retryLimit *neo4j.TransactionExecutionLimit
+	if errors.As(err, &retryLimit) {
+		// The driver stores attempt failures outside the unwrap chain.
+		attempts = retryLimit.Errors
+	}
+	for _, attempt := range attempts {
+		var dbErr *neo4j.Neo4jError
+		if errors.As(attempt, &dbErr) && dbErr.Code == "Neo.TransientError.Transaction.DeadlockDetected" {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *ChunkExtractService) saveGraphWriteCheckpoint(
 	ctx context.Context, task *asynq.Task, source graphWriteCheckpoint, graph *types.GraphData, writeErr error,
 ) {
 	writer := task.ResultWriter()
-	var dbErr *neo4j.Neo4jError
-	if writer == nil || s.taskInspector == nil || isFinalAsynqAttempt(ctx) ||
-		!errors.As(writeErr, &dbErr) || dbErr.Code != "Neo.TransientError.Transaction.DeadlockDetected" {
+	if writer == nil || s.taskInspector == nil || isFinalAsynqAttempt(ctx) || !isNeo4jWriteDeadlock(writeErr) {
 		return
 	}
 	source.Graph = &types.GraphData{Node: graph.Node, Relation: graph.Relation}

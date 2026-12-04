@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -17,34 +18,103 @@ import (
 
 type graphWriteRetryRepo struct {
 	interfaces.RetrieveGraphRepository
-	writes chan *types.GraphData
-	calls  int
+	writes        chan *types.GraphData
+	firstWriteErr error
+	calls         int
 }
 
 func (r *graphWriteRetryRepo) AddGraph(_ context.Context, _ types.NameSpace, graphs []*types.GraphData) error {
 	r.calls++
 	r.writes <- graphs[0]
 	if r.calls == 1 {
-		return &neo4j.Neo4jError{Code: "Neo.TransientError.Transaction.DeadlockDetected"}
+		return r.firstWriteErr
 	}
 	return nil
 }
 
 type graphRetryChunkRepo struct {
 	interfaces.ChunkRepository
-	chunk atomic.Pointer[types.Chunk]
+	chunk            atomic.Pointer[types.Chunk]
+	beforeRetryWrite func(*types.Chunk)
+	retryReads       int
 }
 
-func (r *graphRetryChunkRepo) GetChunkByID(context.Context, uint64, string) (*types.Chunk, error) {
-	return r.chunk.Load(), nil
+func (r *graphRetryChunkRepo) GetChunkByID(ctx context.Context, _ uint64, _ string) (*types.Chunk, error) {
+	chunk := r.chunk.Load()
+	if retried, _ := asynq.GetRetryCount(ctx); retried > 0 && r.beforeRetryWrite != nil {
+		r.retryReads++
+		if r.retryReads == 2 {
+			updated := *chunk
+			r.beforeRetryWrite(&updated)
+			r.chunk.Store(&updated)
+			return &updated, nil
+		}
+	}
+	return chunk, nil
+}
+
+type graphWriteRetryScenario struct {
+	name             string
+	writeErr         error
+	chunkType        types.ChunkType
+	betweenAttempts  func(*types.Chunk)
+	beforeRetryWrite func(*types.Chunk)
+	wantExtractions  int
 }
 
 func TestChunkExtractRetryReusesGraphAfterDeadlock(t *testing.T) {
-	t.Run("same revision", func(t *testing.T) { testGraphWriteRetry(t, false) })
-	t.Run("document chunk edited", func(t *testing.T) { testGraphWriteRetry(t, true) })
+	deadlock := &neo4j.Neo4jError{Code: "Neo.TransientError.Transaction.DeadlockDetected"}
+	unavailable := &neo4j.Neo4jError{Code: "Neo.TransientError.General.DatabaseUnavailable"}
+	refreshQuestions := func(chunk *types.Chunk) {
+		chunk.Metadata = types.JSON(`{"generated_questions":[{"id":"q1","question":"Who knows Bob?"}]}`)
+		chunk.UpdatedAt = chunk.UpdatedAt.Add(time.Second)
+	}
+	for _, scenario := range []graphWriteRetryScenario{
+		{name: "same revision", writeErr: deadlock, wantExtractions: 1},
+		{
+			name: "driver retries exhausted after deadlock",
+			writeErr: fmt.Errorf("write graph: %w", &neo4j.TransactionExecutionLimit{
+				Cause:  "transaction retry timeout",
+				Errors: []error{unavailable, fmt.Errorf("write nodes: %w", deadlock)},
+			}),
+			wantExtractions: 1,
+		},
+		{
+			name: "driver retries exhausted without deadlock",
+			writeErr: &neo4j.TransactionExecutionLimit{
+				Cause: "transaction retry timeout", Errors: []error{unavailable},
+			},
+			wantExtractions: 2,
+		},
+		{
+			name: "generated questions updated between attempts", writeErr: deadlock,
+			betweenAttempts: refreshQuestions, wantExtractions: 1,
+		},
+		{
+			name: "generated questions updated before retry write", writeErr: deadlock,
+			beforeRetryWrite: refreshQuestions, wantExtractions: 1,
+		},
+		{
+			name: "document chunk edited", writeErr: deadlock, wantExtractions: 2,
+			betweenAttempts: func(chunk *types.Chunk) {
+				chunk.Content = "Alice and Bob know each other."
+				chunk.ContentRevision++
+			},
+		},
+		{
+			name: "OCR text refreshed in place", writeErr: deadlock,
+			chunkType: types.ChunkTypeImageOCR, wantExtractions: 2,
+			betweenAttempts: func(chunk *types.Chunk) {
+				chunk.Content = "Alice knows Carol."
+				chunk.UpdatedAt = chunk.UpdatedAt.Add(time.Second)
+			},
+		},
+	} {
+		t.Run(scenario.name, func(t *testing.T) { testGraphWriteRetry(t, scenario) })
+	}
 }
 
-func testGraphWriteRetry(t *testing.T, editChunk bool) {
+func testGraphWriteRetry(t *testing.T, scenario graphWriteRetryScenario) {
 	t.Helper()
 	redis := miniredis.RunT(t)
 	opts := asynq.RedisClientOpt{Addr: redis.Addr()}
@@ -65,11 +135,16 @@ func testGraphWriteRetry(t *testing.T, editChunk bool) {
 		}},
 		duringCall: func() { extractions.Add(1) },
 	}
-	graphRepo := &graphWriteRetryRepo{writes: make(chan *types.GraphData, 2)}
+	graphRepo := &graphWriteRetryRepo{writes: make(chan *types.GraphData, 2), firstWriteErr: scenario.writeErr}
+	chunkType := scenario.chunkType
+	if chunkType == "" {
+		chunkType = types.ChunkTypeText
+	}
 	chunk := types.Chunk{
 		ID: "chunk", TenantID: 1, KnowledgeID: "doc", KnowledgeBaseID: "kb", Content: "Alice knows Bob.",
+		ChunkType: chunkType, UpdatedAt: time.Unix(42, 0),
 	}
-	chunks := &graphRetryChunkRepo{}
+	chunks := &graphRetryChunkRepo{beforeRetryWrite: scenario.beforeRetryWrite}
 	chunks.chunk.Store(&chunk)
 	service := &ChunkExtractService{
 		template:     &types.PromptTemplateStructured{Description: "extract"},
@@ -100,24 +175,27 @@ func testGraphWriteRetry(t *testing.T, editChunk bool) {
 	require.NoError(t, err)
 	waitForState := func(want asynq.TaskState) {
 		t.Helper()
+		var state asynq.TaskState
 		require.Eventually(t, func() bool {
 			task, err := inspector.GetTaskInfo(types.QueueGraph, info.ID)
-			return err == nil && task.State == want
+			if err != nil {
+				return false
+			}
+			state = task.State
+			return state == want || state == asynq.TaskStateArchived
 		}, 5*time.Second, 10*time.Millisecond)
+		require.Equal(t, want, state)
 	}
 
 	waitForState(asynq.TaskStateRetry)
-	wantExtractions := 1
-	if editChunk {
+	if scenario.betweenAttempts != nil {
 		edited := chunk
-		edited.Content = "Alice and Bob know each other."
-		edited.ContentRevision++
+		scenario.betweenAttempts(&edited)
 		chunks.chunk.Store(&edited)
-		wantExtractions = 2
 	}
 	require.NoError(t, inspector.RunTask(types.QueueGraph, info.ID))
 	waitForState(asynq.TaskStateCompleted)
-	require.EqualValues(t, wantExtractions, extractions.Load())
+	require.EqualValues(t, scenario.wantExtractions, extractions.Load())
 	require.Len(t, graphRepo.writes, 2)
 	first, second := <-graphRepo.writes, <-graphRepo.writes
 	require.Equal(t, first, second)
