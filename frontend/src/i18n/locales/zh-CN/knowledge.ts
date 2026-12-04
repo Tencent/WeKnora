@@ -1490,6 +1490,7 @@ export default {
     channelFeishuDrive: '飞书云盘',
     channelLarkDrive: 'Lark 云盘',
     channelDingtalk: '钉钉',
+    channelDingtalkDrive: '钉钉云盘',
     channelSlack: 'Slack',
     channelIm: 'IM 渠道',
     channelNotion: 'Notion',

@@ -734,41 +734,44 @@ test('Confluence Cloud folder-limited spaces do not misclassify unexpanded live 
   } finally { f.close() }
 })
 
-test('selecting a DingTalk workspace or folder subsumes vanished child selections', async () => {
-  const wsId = 'ws-eng'
-  const folderId = 'dingtalk:v1?node=folder-1&workspace=ws-eng'
-  const vanishedDocId = 'dingtalk:v1?ancestor=folder-1&node=doc-deleted&workspace=ws-eng'
-  const f = await fixture({
-    type: 'dingtalk',
-    resources: [
-      { external_id: wsId, name: '研发空间', type: 'workspace', has_children: true },
-      { external_id: folderId, name: '架构目录', type: 'folder', parent_id: wsId, has_children: true },
-    ],
-    dataSource: {
-      id: 'ds-dingtalk-cover',
-      name: 'DingTalk',
-      type: 'dingtalk',
-      credentials: { credentials: { configured: true } },
-      config: { resource_ids: [vanishedDocId], settings: {} },
-      sync_schedule: '0 0 */6 * * *',
-      sync_mode: 'incremental',
-      conflict_strategy: 'overwrite',
-      sync_deletions: true,
-    },
+for (const type of ['dingtalk', 'dingtalk_drive']) {
+  test(`selecting a ${type} space or folder subsumes vanished child selections`, async () => {
+    const wsId = 'ws-eng'
+    const prefix = type === 'dingtalk_drive' ? 'dingtalk-drive:v1?' : 'dingtalk:v1?'
+    const folderId = `${prefix}node=folder-1&workspace=ws-eng`
+    const vanishedDocId = `${prefix}ancestor=folder-1&node=doc-deleted&workspace=ws-eng`
+    const f = await fixture({
+      type,
+      resources: [
+        { external_id: wsId, name: '研发空间', type: 'workspace', has_children: true },
+        { external_id: folderId, name: '架构目录', type: 'folder', parent_id: wsId, has_children: true },
+      ],
+      dataSource: {
+        id: 'ds-dingtalk-cover',
+        name: 'DingTalk',
+        type,
+        credentials: { credentials: { configured: true } },
+        config: { resource_ids: [vanishedDocId], settings: {} },
+        sync_schedule: '0 0 */6 * * *',
+        sync_mode: 'incremental',
+        conflict_strategy: 'overwrite',
+        sync_deletions: true,
+      },
+    })
+    try {
+      await f.vm.nextStep()
+      await flush()
+      await f.vm.ensureChildrenLoaded(wsId)
+      f.vm.toggleResource(folderId)
+      assert.deepEqual([...f.vm.selectedResourceIds], [folderId])
+      assert.equal(f.vm.resourceRowState(wsId), 'indeterminate')
+      f.vm.toggleResource(wsId)
+      assert.deepEqual([...f.vm.selectedResourceIds], [])
+      f.vm.toggleResource(wsId)
+      assert.deepEqual([...f.vm.selectedResourceIds], [wsId])
+    } finally { f.close() }
   })
-  try {
-    await f.vm.nextStep()
-    await flush()
-    await f.vm.ensureChildrenLoaded(wsId)
-    f.vm.toggleResource(folderId)
-    assert.deepEqual([...f.vm.selectedResourceIds], [folderId])
-    assert.equal(f.vm.resourceRowState(wsId), 'indeterminate')
-    f.vm.toggleResource(wsId)
-    assert.deepEqual([...f.vm.selectedResourceIds], [])
-    f.vm.toggleResource(wsId)
-    assert.deepEqual([...f.vm.selectedResourceIds], [wsId])
-  } finally { f.close() }
-})
+}
 
 test('editing a Feishu Drive source does not overwrite saved sub-selections before save', async () => {
   const f = await fixture({
@@ -837,5 +840,26 @@ test('unavailable Feishu selection refreshes deleted item title when list snapsh
       { external_id: deletedId, label: '文档 A.md' },
     ])
     assert.ok(f.calls.some(c => c.method === 'getDataSource' && c.args[0] === 'ds-feishu-stale'))
+  } finally { f.close() }
+})
+
+test('DingTalk Drive uses current Storage permissions and discovers roots without a folder token', async () => {
+  const f = await fixture({ type: 'dingtalk_drive', resources: [
+    { external_id: 'team-space', name: 'Team files', type: 'space', has_children: true },
+  ] })
+  try {
+    assert.deepEqual([...f.vm.currentDef.requiredPermissions], [
+      'Drive.Space.Read', 'Storage.File.Read', 'Storage.DownloadInfo.Read',
+    ])
+    assert.equal(f.vm.currentDef.available, true)
+    assert.equal(f.vm.isDriveConnector('dingtalk_drive'), false)
+    await f.vm.nextStep()
+    await flush()
+    assert.equal(f.vm.step, 2)
+    assert.equal(f.vm.resources[0].external_id, 'team-space')
+    f.vm.toggleResource('team-space')
+    await f.vm.nextStep()
+    assert.equal(f.vm.step, 3)
+    assert.deepEqual([...f.vm.selectedResourceIds], ['team-space'])
   } finally { f.close() }
 })

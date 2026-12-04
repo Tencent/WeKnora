@@ -342,6 +342,9 @@ test('Nextcloud configuration, picker and sync errors are localized and survive 
 test('DingTalk configuration and sync failures remain localized after pruning', () => {
   const keys = [
     'connector.dingtalk', 'connectorDesc.dingtalk',
+    'connector.dingtalk_drive', 'connectorDesc.dingtalk_drive', 'field.driveOperatorIdHint',
+    'prereqBarText_dingtalk_drive', 'prereqOpenConsole_dingtalk_drive',
+    ...[1, 2, 3].flatMap(step => [`prereqStep${step}Brief_dingtalk_drive`, `prereqStep${step}Desc_dingtalk_drive`]),
     'field.clientId', 'field.clientSecret', 'field.operatorId', 'field.operatorIdHint',
     'prereqBarText_dingtalk', 'prereqOpenConsole_dingtalk',
     ...[1, 2, 3].flatMap(step => [`prereqStep${step}Brief_dingtalk`, `prereqStep${step}Desc_dingtalk`]),

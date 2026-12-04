@@ -1490,6 +1490,7 @@ export default {
     channelFeishuDrive: 'Feishu Drive',
     channelLarkDrive: 'Lark Drive',
     channelDingtalk: 'DingTalk',
+    channelDingtalkDrive: 'DingTalk Drive',
     channelSlack: 'Slack',
     channelIm: 'IM канал',
     channelNotion: 'Notion',
