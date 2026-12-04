@@ -1,5 +1,17 @@
 # 发布与回滚
 
+## b797 测试环境统一部署与首次真实客户端验收（2026-12-04）
+
+已在唯一既有测试环境部署 `b7970c514ed3a7bc6d0ad32e7310a56c9346089c` 同源 APP、worker2、Frontend、DocReader；8 个 Compose 服务，无测试机镜像构建。三个应用健康检查通过，四个替换容器均实际限制 swap；PostgreSQL、Redis、入口原实例及业务 MySQL 保持。完整镜像来源、运行状态和限制见 [实际验收证据](evidence/b797-test-rollout.json)。
+
+真实 Orca 页面打开企业评测中心，现有管理员会话、数据集元数据和任务历史 API 返回 200。实际 Codex CLI 成功调用一次 Personal MCP `list_knowledge_bases`；Go MCP 初始化和 14 工具列表通过。数据库实际迁移为 3059、dirty=false，审计 actor 宽度为64。既有隔离 PostgreSQL 数据库中的完整干扰语料契约3个根测试、13个测试实例通过，无跳过、无残留测试表、无模型调用。这些结果不等于真实业务召回或完整评测通过。
+
+切换出现过入口502：Nginx 静态解析缓存旧服务地址；验证原配置并平滑 reload 后真实网页恢复。入口容器及配置未更换。原生契约首次因缺少 SQLite 迁移输入失败，保留失败证据；补齐同源输入后执行相同测试通过。不得将这两次失败抹去或称为初次全通过。
+
+生产部署、真实业务 A/B、原始业务 Office 文档保真、完整300题业务评测：**NOT_RUN**。新 SID/OA 登录链路：**NOT_RUN**，本次复用了既有验收会话。私有真实题集导入仍被已确认日志/追踪缺口及 BM25 入库 Embedding 范围问题阻塞；#481 修复等待最终 CI 与后续发布。#480 SDK 修复也未进入本冻结版本。独立 Harness 已按用户授权跳过。
+
+本发布证据新增语义复核计数0；公共注册表687、原853队列余180、完整1242语义余555仍按冻结源码统计。下一批26项源码证据已准备，尚未合入公共矩阵，不能预减队列。main 后续改动另行重验证。
+
 ## Ninth module source checkpoint
 
 [Batch140](140-next-module-source-review.md):47 original unresolved whole-source reviews; registry687 REVIEWED/0 STALE atb7970c51, original853 queue180 remaining. Full1242 semantic PENDING555 includes ancestry not yet source-reviewed. Accepted476 and queued478 have separate actual evidence. Test-host authorized normal reboot restored MySQL+8existing containers and enabled enforced swap; currentresourceadmission passes. One environment only. b797 cloud packet/transfer verification precedes deployment; new-version business A/B and production NOT_RUN.
