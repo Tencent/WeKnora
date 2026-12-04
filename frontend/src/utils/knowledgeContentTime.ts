@@ -1,6 +1,7 @@
 export interface KnowledgeContentTime {
   type?: string
   content_updated_at?: string | null
+  content_updated_at_source?: string
   created_at?: string
   knowledge_count?: number
   chunk_count?: number
@@ -23,4 +24,11 @@ export function knowledgeContentTimeLabel(kb: KnowledgeContentTime): string {
   if (count === 0) return '暂无文档'
   const time = formatKnowledgeTime(kb.content_updated_at)
   return time ? `更新于 ${time}` : '内容更新时间未知'
+}
+
+export function knowledgeContentTimeHint(kb: KnowledgeContentTime): string {
+  const created = formatKnowledgeTime(kb.created_at)
+  return [created ? `创建于 ${created}（北京时间）` : '创建时间未知',
+    kb.content_updated_at_source === 'document_added' ? '按最近文档添加时间计算' : '',
+  ].filter(Boolean).join('；')
 }

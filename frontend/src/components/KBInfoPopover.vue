@@ -33,7 +33,7 @@
             </div>
             <div class="kb-info-card-row">
               <span class="kb-info-card-label">内容更新时间</span>
-              <span class="kb-info-card-value">{{ lastUpdatedLabel }}</span>
+              <t-tooltip :content="knowledgeContentTimeHint(kbInfo)"><span class="kb-info-card-value">{{ lastUpdatedLabel }}</span></t-tooltip>
             </div>
             <div v-if="supportedFileTypesSorted.length" class="kb-info-card-row">
               <span class="kb-info-card-label">{{ t('knowledgeBase.infoCard.supportedFileTypes') }}</span>
@@ -170,7 +170,7 @@ import { useI18n } from 'vue-i18n'
 import VectorStoreBadge from '@/components/VectorStoreBadge.vue'
 import { useOrganizationStore } from '@/stores/organization'
 import { useAuthStore } from '@/stores/auth'
-import { knowledgeContentTimeLabel } from '@/utils/knowledgeContentTime'
+import { knowledgeContentTimeHint, knowledgeContentTimeLabel } from '@/utils/knowledgeContentTime'
 import { formatStringDate } from '@/utils'
 
 const props = defineProps<{

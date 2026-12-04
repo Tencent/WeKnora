@@ -2,18 +2,29 @@ package repository
 
 import (
 	"context"
-
 	"gorm.io/gorm"
 )
 
-// The projection is part of the already-authorized KB read. No per-KB query or
-// scan of document metadata is added. The clock lives outside publication rows.
+// Project timestamps in the existing authorized KB query. A known content event
+// wins; historical rows fall back to the latest live document addition with an
+// explicit provenance marker. Personal staging conveys no publication grant.
 func (r *knowledgeBaseRepository) contentClockQuery(ctx context.Context) *gorm.DB {
 	query := r.db.WithContext(ctx)
+	clock := "NULL"
 	if r.contentClocks {
-		return query.Select(`knowledge_bases.*,
-(SELECT changed_at FROM knowledge_base_content_clocks clock
- WHERE clock.knowledge_base_id=knowledge_bases.id) AS content_updated_at`)
+		clock = `(SELECT changed_at FROM knowledge_base_content_clocks clock
+   WHERE clock.knowledge_base_id=knowledge_bases.id)`
+	}
+	added := "NULL"
+	if r.contentDocuments {
+		added = `(SELECT k.created_at FROM knowledges k
+   WHERE k.knowledge_base_id=knowledge_bases.id AND k.tenant_id=knowledge_bases.tenant_id
+   AND k.deleted_at IS NULL AND COALESCE(k.channel,'')<>'feishu_personal'
+   ORDER BY k.created_at DESC LIMIT 1)`
+	}
+	if r.contentClocks || r.contentDocuments {
+		return query.Select(`knowledge_bases.*, ` + clock + ` AS content_updated_at,
+   ` + added + ` AS latest_document_added_at`)
 	}
 	return query
 }

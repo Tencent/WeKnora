@@ -14,13 +14,14 @@ var ErrKnowledgeBaseNotFound = errors.New("knowledge base not found")
 
 // knowledgeBaseRepository implements the KnowledgeBaseRepository interface
 type knowledgeBaseRepository struct {
-	db            *gorm.DB
-	contentClocks bool
+	db               *gorm.DB
+	contentClocks    bool
+	contentDocuments bool
 }
 
 // NewKnowledgeBaseRepository creates a new knowledge base repository
 func NewKnowledgeBaseRepository(db *gorm.DB) interfaces.KnowledgeBaseRepository {
-	return &knowledgeBaseRepository{db: db, contentClocks: db.Migrator().HasTable("knowledge_base_content_clocks")}
+	return &knowledgeBaseRepository{db: db, contentClocks: db.Migrator().HasTable("knowledge_base_content_clocks"), contentDocuments: db.Migrator().HasTable("knowledges")}
 }
 
 // CreateKnowledgeBase creates a new knowledge base

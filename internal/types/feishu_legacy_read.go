@@ -289,9 +289,20 @@ func (k *KnowledgeBase) AfterFind(tx *gorm.DB) error {
 	}
 	if kb, ok := tx.Statement.Context.Value(legacyKBAdminMetadataKey{}).(string); ok && kb == k.ID {
 		k.ContentUpdatedAt = nil // Metadata administration conveys no content authority.
+		k.ContentUpdatedAtSource = ""
+		k.LatestDocumentAddedAt = nil
 		return nil
 	}
-	return CheckLegacySourceRead(tx, "", k.ID)
+	if err := CheckLegacySourceRead(tx, "", k.ID); err != nil {
+		return err
+	}
+	if k.ContentUpdatedAt != nil {
+		k.ContentUpdatedAtSource = "content_change"
+	} else if k.LatestDocumentAddedAt != nil {
+		k.ContentUpdatedAt = k.LatestDocumentAddedAt
+		k.ContentUpdatedAtSource = "document_added"
+	}
+	return nil
 }
 
 func (p *WikiPageRevision) AfterFind(tx *gorm.DB) error {

@@ -140,9 +140,11 @@ type KnowledgeBase struct {
 	CreatedAt time.Time `yaml:"created_at"              json:"created_at"`
 	// Last updated time of the knowledge base
 	UpdatedAt time.Time `yaml:"updated_at"              json:"updated_at"`
-	// Observed semantic content changes only. nil means historical time unknown.
+	// Observed content event, or latest live document addition for historical rows.
 	// Read-only projection; never persisted in the signed KB/knowledge row.
-	ContentUpdatedAt *time.Time `json:"content_updated_at" gorm:"column:content_updated_at;->;-:migration"`
+	ContentUpdatedAt       *time.Time `json:"content_updated_at" gorm:"column:content_updated_at;->;-:migration"`
+	ContentUpdatedAtSource string     `json:"content_updated_at_source,omitempty" gorm:"-"`
+	LatestDocumentAddedAt  *time.Time `json:"-" gorm:"column:latest_document_added_at;->;-:migration"`
 	// Deletion time of the knowledge base
 	DeletedAt gorm.DeletedAt `yaml:"deleted_at"              json:"deleted_at"              gorm:"index"`
 	// Knowledge count (not stored in database, calculated on query)
