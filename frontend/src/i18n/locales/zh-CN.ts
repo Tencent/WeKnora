@@ -3325,7 +3325,7 @@ export default {
         title: '平台用户列表',
         rowLabel: '用户管理',
         rowDesc: '查看平台上的全部注册用户（跨空间），支持分页与按用户名/邮箱筛选。',
-        searchPlaceholder: '按用户名或邮箱筛选（当前页）',
+        searchPlaceholder: '按用户名、邮箱或工号搜索全部用户',
         refresh: '刷新',
         active: '正常',
         inactive: '已停用',

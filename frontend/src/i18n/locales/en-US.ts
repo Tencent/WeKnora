@@ -4806,7 +4806,7 @@ export default {
         title: 'Platform users',
         rowLabel: 'User management',
         rowDesc: 'View every registered user across workspaces, with pagination and username/email filtering.',
-        searchPlaceholder: 'Filter by username or email (current page)',
+        searchPlaceholder: 'Search all users by username, email or employee number',
         refresh: 'Refresh',
         active: 'Active',
         inactive: 'Disabled',

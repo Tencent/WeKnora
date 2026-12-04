@@ -4705,7 +4705,7 @@ const messages = {
         title: 'プラットフォームユーザー一覧',
         rowLabel: 'ユーザー管理',
         rowDesc: 'ワークスペース横断の登録ユーザーを、ページ送りとユーザー名/メール絞り込み付きで表示します。',
-        searchPlaceholder: 'ユーザー名またはメールで絞り込み（現在ページ）',
+        searchPlaceholder: 'ユーザー名・メール・社員番号で全ユーザーを検索',
         refresh: '更新',
         active: '有効',
         inactive: '無効',

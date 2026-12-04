@@ -3252,7 +3252,7 @@ const messages = {
         title: '플랫폼 사용자 목록',
         rowLabel: '사용자 관리',
         rowDesc: '워크스페이스 전체의 등록 사용자를 페이지네이션 및 사용자 이름/이메일 필터와 함께 표시합니다.',
-        searchPlaceholder: '사용자 이름 또는 이메일로 필터링(현재 페이지)',
+        searchPlaceholder: '사용자 이름, 이메일 또는 사번으로 전체 사용자 검색',
         refresh: '새로고침',
         active: '활성',
         inactive: '비활성',
