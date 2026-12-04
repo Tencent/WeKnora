@@ -29,6 +29,10 @@ func oauthTimestampMigration(t *testing.T, direction string) string {
 }
 
 func TestMCPOAuthTimestampPostgresMigration(t *testing.T) {
+	// This fixture intentionally changes SELECT result types on one connection.
+	// Reuse syncdb's describe_exec mode; never retry a production operation to
+	// recover an invalid cached plan after DDL.
+	t.Setenv("SYNC_EXECUTION_POSTGRES_PUBLIC_EXTENSIONS", "1")
 	for _, zone := range []string{"UTC", "Asia/Shanghai", "America/New_York"} {
 		t.Run(zone, func(t *testing.T) {
 			db := syncdb.Open(t, "postgres")
