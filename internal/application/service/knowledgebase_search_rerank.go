@@ -16,8 +16,8 @@ import (
 )
 
 // resolveRerankModelID picks the rerank model for a retrieval API request:
-// the requested ID, else the tenant RetrievalConfig, else the tenant's first
-// rerank model. It returns the ID and its source (types.RerankModelSource*),
+// the requested ID, else the tenant RetrievalConfig, else the tenant's active
+// purpose/deployment default (falling back to its first active rerank model). It returns the ID and its source (types.RerankModelSource*),
 // or an empty ID when the tenant has no rerank model.
 //
 // A requested ID must name an active rerank model of the tenant; anything
@@ -51,10 +51,8 @@ func resolveRerankModelID(
 		logger.Warnf(ctx, "Rerank model auto-detection failed: %v", err)
 		return "", "", nil
 	}
-	for _, model := range models {
-		if model != nil && model.Type == types.ModelTypeRerank {
-			return model.ID, types.RerankModelSourceAuto, nil
-		}
+	if model := types.PickDefaultModel(models, types.ModelTypeRerank); model != nil {
+		return model.ID, types.RerankModelSourceAuto, nil
 	}
 	return "", "", nil
 }
