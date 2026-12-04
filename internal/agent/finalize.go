@@ -2,6 +2,9 @@ package agent
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"strings"
 	"time"
 
 	agenttools "github.com/Tencent/WeKnora/internal/agent/tools"
@@ -46,7 +49,17 @@ func (e *AgentEngine) streamFinalAnswerToEventBus(
 	// Generate a single ID for this entire final answer stream
 	answerID := generateEventID("answer")
 	logger.Debugf(ctx, "[Agent][FinalAnswer] AnswerID: %s", answerID)
-	answerDoneEmitted := false
+	splitter := agenttools.NewThinkStreamSplitter()
+	pendingTerminalContent := ""
+	emitVisible := func(content string) {
+		if content == "" {
+			return
+		}
+		_ = e.eventBus.Emit(ctx, event.Event{
+			ID: answerID, Type: event.EventAgentFinalAnswer, SessionID: sessionID,
+			Data: event.AgentFinalAnswerData{Content: content},
+		})
+	}
 
 	budget := e.clampCompletionBudgetToContext(e.tokenEstimator.EstimateMessages(messages))
 	llmResult, err := e.streamLLMToEventBus(
@@ -58,28 +71,28 @@ func (e *AgentEngine) streamFinalAnswerToEventBus(
 			PromptCacheKey:      sessionID,
 			ToolChoice:          "none",
 		}, // Thinking disabled for final answer synthesis
-		func(chunk *types.StreamResponse, fullContent string) {
+		func(chunk *types.StreamResponse, _ string) {
 			// Defensive filter: only emit answer content, skip thinking chunks
 			if chunk.ResponseType == types.ResponseTypeThinking {
 				return
 			}
-			if chunk.Content != "" {
-				logger.Debugf(ctx, "[Agent][FinalAnswer] Emitting answer chunk: %d chars", len(chunk.Content))
-				e.eventBus.Emit(ctx, event.Event{
-					ID:        answerID,
-					Type:      event.EventAgentFinalAnswer,
-					SessionID: sessionID,
-					Data: event.AgentFinalAnswerData{
-						Content: chunk.Content,
-						Done:    chunk.Done,
-					},
-				})
-				if chunk.Done {
-					answerDoneEmitted = true
-				}
+			// A provider Done chunk is provisional until the whole stream validates.
+			// If more text follows it, preserve text order without declaring success.
+			emitVisible(pendingTerminalContent)
+			pendingTerminalContent = ""
+			_, visible := splitter.Feed(chunk.Content)
+			if chunk.Done {
+				pendingTerminalContent = visible
+			} else {
+				emitVisible(visible)
 			}
 		},
 	)
+	// Reported usage belongs to this physical call even if its stream later fails.
+	// Validation never retries a possibly billed synthesis request.
+	if llmResult != nil && llmResult.Usage != nil {
+		state.TurnUsage.Accumulate(*llmResult.Usage)
+	}
 	if err != nil {
 		logger.Errorf(ctx, "[Agent][FinalAnswer] Final answer generation failed: %v", err)
 		common.PipelineError(ctx, "Agent", "final_answer_stream_failed", map[string]interface{}{
@@ -89,26 +102,25 @@ func (e *AgentEngine) streamFinalAnswerToEventBus(
 		return err
 	}
 
-	if !answerDoneEmitted {
-		e.eventBus.Emit(ctx, event.Event{
-			ID:        answerID,
-			Type:      event.EventAgentFinalAnswer,
-			SessionID: sessionID,
-			Data: event.AgentFinalAnswerData{
-				Content: "",
-				Done:    true,
-			},
-		})
-	}
-
-	// The synthesis call is often the largest of the turn — fold its usage
-	// into the turn aggregate like every ReAct round.
-	if llmResult.Usage != nil {
-		state.TurnUsage.Accumulate(*llmResult.Usage)
-	}
-
 	// Safety net: strip any residual <think> blocks that may have leaked through
 	fullAnswer := agenttools.StripThinkBlocks(llmResult.Content)
+	if strings.TrimSpace(fullAnswer) == "" {
+		return errors.New("final synthesis returned no visible answer")
+	}
+	_, tail := splitter.Flush()
+	truncated := isLengthFinishReason(llmResult.FinishReason)
+	if truncated {
+		state.RoundSteps = append(state.RoundSteps, types.AgentStep{
+			Iteration: state.CurrentRound, Thought: fullAnswer, Timestamp: time.Now(), Truncated: true,
+			UserMessagesBefore: append([]string(nil), state.PendingSteerMessages...),
+		})
+		state.PendingSteerMessages = nil
+	}
+	// Only a validated, nonempty result may emit the single successful terminal.
+	_ = e.eventBus.Emit(ctx, event.Event{
+		ID: answerID, Type: event.EventAgentFinalAnswer, SessionID: sessionID,
+		Data: event.AgentFinalAnswerData{Content: pendingTerminalContent + tail, Done: true, Truncated: truncated},
+	})
 	logger.Infof(ctx, "[Agent][FinalAnswer] Final answer generated: %d characters", len(fullAnswer))
 	common.PipelineInfo(ctx, "Agent", "final_answer_done", map[string]interface{}{
 		"session_id": sessionID,
@@ -119,10 +131,10 @@ func (e *AgentEngine) streamFinalAnswerToEventBus(
 }
 
 // handleMaxIterations generates a final answer when the agent loop exhausted all iterations
-// without the LLM producing a natural stop. It marks state.IsComplete = true.
+// without the LLM producing a natural stop. Only validated synthesis marks the state complete.
 func (e *AgentEngine) handleMaxIterations(
 	ctx context.Context, query string, state *types.AgentState, sessionID string, messages []chat.Message,
-) {
+) error {
 	logger.Info(ctx, "Reached max iterations, generating final answer")
 	common.PipelineWarn(ctx, "Agent", "max_iterations_reached", map[string]interface{}{
 		"iterations": state.CurrentRound,
@@ -135,9 +147,10 @@ func (e *AgentEngine) handleMaxIterations(
 		common.PipelineError(ctx, "Agent", "final_answer_failed", map[string]interface{}{
 			"error": err.Error(),
 		})
-		state.FinalAnswer = "Sorry, I was unable to generate a complete answer."
+		return fmt.Errorf("final answer synthesis failed: %w", err)
 	}
 	state.IsComplete = true
+	return nil
 }
 
 // emitCompletionEvent emits the EventAgentComplete event with execution summary.

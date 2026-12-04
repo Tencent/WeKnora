@@ -1,0 +1,82 @@
+name: Agent final synthesis validity
+on:
+  pull_request:
+    paths:
+      - internal/agent/finalize.go
+      - internal/agent/finalize_contract_test.go
+      - internal/agent/engine.go
+      - .github/workflows/upstream-v091-agent-synthesis-validity.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: agent-synthesis-validity-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  synthesis-terminal-history-and-race:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GOMAXPROCS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Same completion contracts on accepted baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir synthesis-evidence
+          baseline="$RUNNER_TEMP/synthesis-baseline"
+          git worktree add --detach "$baseline" 8a573ed62ae42c61497970bbb569c3a3a2f38492
+          cp internal/agent/finalize_contract_test.go "$baseline/internal/agent/"
+          set +e
+          (cd "$baseline" && go test -json -race -p 2 -count=1 -timeout=3m ./internal/agent \
+            -run '^TestFinalSynthesisCompletionContract$') \
+            > synthesis-evidence/baseline.jsonl 2> synthesis-evidence/baseline.stderr
+          result=$?
+          set -e
+          test "$result" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          rows=[json.loads(line) for line in Path('synthesis-evidence/baseline.jsonl').read_text().splitlines()]
+          assert not any(r.get('Action') in ('build-fail','skip') for r in rows)
+          failures={r['Test'] for r in rows if r.get('Action')=='fail' and r.get('Test') and '/' in r['Test']}
+          cases=('empty','whitespace','inline_think_only','unclosed_think','split_think','length',
+                 'max_tokens','max_output_tokens','terminal_then_stream_error','incomplete')
+          assert failures=={'TestFinalSynthesisCompletionContract/'+case for case in cases},failures
+          assert any(r.get('Action')=='pass' and r.get('Test')=='TestFinalSynthesisCompletionContract/normal' for r in rows)
+          PY
+      - name: Candidate terminal, retained lifecycle and related stream contracts
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD > synthesis-evidence/source.txt
+          go test -json -race -p 2 -count=3 -timeout=3m ./internal/agent \
+            -run '^TestFinalSynthesis(CompletionContract|FailurePreservesSettlementLifecycle)$' \
+            > synthesis-evidence/candidate.jsonl 2> synthesis-evidence/candidate.stderr
+          go test -json -race -p 2 -count=1 -timeout=3m ./internal/agent ./internal/agent/tools \
+            -run '^Test(StreamLLM|StreamFinalAnswer|ExecuteLoop|FinalSynthesisKeeps|DrainSteer|TurnUsage|ThinkStream|StripThink)' \
+            > synthesis-evidence/related.jsonl 2> synthesis-evidence/related.stderr
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          data={name:[json.loads(line) for line in Path('synthesis-evidence/'+name+'.jsonl').read_text().splitlines()]
+                for name in ('candidate','related')}
+          assert not any(r.get('Action') in ('fail','build-fail') for rows in data.values() for r in rows)
+          candidate=data['candidate']
+          assert not any(r.get('Action')=='skip' for r in candidate)
+          assert sum(r.get('Action')=='pass' and '/' in r.get('Test','') for r in candidate)==33
+          assert sum(r.get('Action')=='pass' and r.get('Test')=='TestFinalSynthesisFailurePreservesSettlementLifecycle'
+                     for r in candidate)==3
+          PY
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: agent-synthesis-validity-${{ github.sha }}
+          path: synthesis-evidence/
