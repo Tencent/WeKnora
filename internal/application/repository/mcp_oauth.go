@@ -74,7 +74,7 @@ func (r *mcpOAuthRepository) GetClient(
 }
 
 func (r *mcpOAuthRepository) SaveClient(ctx context.Context, client *types.MCPOAuthClient) error {
-	client.UpdatedAt = time.Now()
+	client.UpdatedAt = time.Now().UTC()
 	return r.db.WithContext(ctx).
 		Clauses(clause.OnConflict{
 			Columns:   []clause.Column{{Name: "tenant_id"}, {Name: "service_id"}},
@@ -136,7 +136,10 @@ func (r *mcpOAuthRepository) SaveTokenForPrincipal(ctx context.Context, token *t
 	if token.UserID == "" {
 		token.UserID = (types.Principal{Type: token.PrincipalType, ID: token.PrincipalID}).StorageID()
 	}
-	token.UpdatedAt = time.Now()
+	// Preserve the instant even while an existing deployment still uses naive
+	// TIMESTAMP columns. Do not guess the writer's zone for historical rows.
+	token.ExpiresAt = token.ExpiresAt.UTC()
+	token.UpdatedAt = time.Now().UTC()
 	return r.db.WithContext(ctx).
 		Clauses(clause.OnConflict{
 			Columns: []clause.Column{
