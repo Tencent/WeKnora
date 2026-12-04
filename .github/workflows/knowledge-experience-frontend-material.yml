@@ -1,0 +1,45 @@
+name: Knowledge experience frontend candidate
+on:
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Exact source SHA for the test frontend candidate
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.source_sha }}
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: node --import tsx --test src/composables/useListUrlState.test.ts src/components/GlobalCommandPalette/*.test.ts src/utils/knowledgeContentTime.test.ts src/utils/resourceSorting.test.ts src/views/knowledge/kbExperience.test.ts src/views/knowledge/settings/DataSourceEditorDialog.test.ts src/assets/theme/styleGuard.test.mjs
+      - run: npm run type-check
+      - name: Build and package candidate
+        env:
+          VITE_IS_DOCKER: 'true'
+          VITE_FRONTEND_COMMIT: ${{ inputs.source_sha }}
+        run: |
+          npm run build
+          test -z "$(git status --porcelain)"
+          mkdir -p /tmp/knowledge-ui-material
+          printf '%s\n' "$VITE_FRONTEND_COMMIT" > /tmp/knowledge-ui-material/source-sha.txt
+          tar -czf /tmp/knowledge-ui-material/frontend-dist.tar.gz dist
+          (cd /tmp/knowledge-ui-material && sha256sum frontend-dist.tar.gz source-sha.txt > SHA256SUMS)
+      - uses: actions/upload-artifact@v6
+        with:
+          name: knowledge-ui-material-${{ inputs.source_sha }}
+          path: /tmp/knowledge-ui-material/
+          retention-days: 14

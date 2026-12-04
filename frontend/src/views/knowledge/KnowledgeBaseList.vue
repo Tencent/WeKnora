@@ -6,10 +6,10 @@
           <div class="title-row" style="--wails-draggable: drag">
             <h2 style="--wails-draggable: drag">{{ knowledgeBasePageTitle }}</h2>
           </div>
-          <p class="header-subtitle" style="--wails-draggable: drag">{{ $t('knowledgeList.subtitle') }}</p>
+
         </div>
         <div class="kb-header-actions">
-        <t-button variant="outline" @click="commandPalette.openPalette()"><template #icon><t-icon name="search" /></template>搜索文档名称、正文内容 <kbd>Ctrl+K</kbd></t-button>
+        <t-tooltip content="搜索文档名称和正文内容（Ctrl+K）"><t-button theme="default" variant="base" @click="commandPalette.openPalette()"><template #icon><t-icon name="search" /></template>搜索文档</t-button></t-tooltip>
         <t-button v-if="authStore.hasRole('contributor')" variant="outline" style="--wails-draggable: no-drag" @click="feishuImportVisible = true">导入飞书文档</t-button>
         <t-button v-if="authStore.hasRole('contributor')" theme="primary" class="kb-create-btn header-create-btn"
           data-guide="kb-list-create" style="--wails-draggable: no-drag" @click="handleCreateKnowledgeBase">
@@ -19,7 +19,10 @@
       </div>
       <ResourceListToolbar hide-search :hide-scopes="authStore.isLiteMode" v-model="spaceSelection" v-model:query="keyword" :count-all="allKnowledgeBases"
       :count-mine="kbs.length" :count-by-org="effectiveSharedCountByOrg" :count-favorites="kbFavoritesCount"
-      :count-recents="kbRecentsCount" />
+      :count-recents="kbRecentsCount">
+        <KnowledgeFilterBar v-model:query="keyword" v-model:access="kbAccessFilter" v-model:status="kbStatusFilter"
+          v-model:sort="kbSort" :access-options="kbAccessOptions" :status-options="kbStatusOptions" />
+      </ResourceListToolbar>
       <FeishuImportDialog v-model:visible="feishuImportVisible" kb-id="" :initial-url="feishuDraft" @imported="fetchList(true)" />
       <div class="kb-list-main">
         <!-- creator filter intentionally removed from chrome: every card
@@ -28,15 +31,6 @@
              The backend `?creator=mine|others` param and the URL-state
              field are kept so a future "filter by member" entry point
              (e.g. clicking an avatar) can deep-link without re-plumbing. -->
-        <div class="kb-discovery-bar">
-          <t-input v-model="keyword" clearable class="kb-search-input"
-            :placeholder="$t('knowledgeList.filters.searchPlaceholder')">
-            <template #prefixIcon><t-icon name="search" /></template>
-          </t-input>
-          <t-select v-model="kbAccessFilter" class="kb-filter-select" :options="kbAccessOptions" />
-          <t-select v-model="kbStatusFilter" class="kb-filter-select" :options="kbStatusOptions" />
-          <ResourceSortControl v-model="kbSort" />
-        </div>
         <div v-if="showNoFilterResults" class="empty-state filter-empty-state">
           <t-icon name="search" size="42px" class="empty-icon" />
           <span class="empty-txt">{{ $t('knowledgeList.filters.noResults') }}</span>
@@ -728,7 +722,7 @@ import KnowledgeBaseEditorModal from './KnowledgeBaseEditorModal.vue'
 import KbWikiBadge from './components/KbWikiBadge.vue'
 import { useCommandPaletteStore } from '@/stores/commandPalette'
 import KnowledgeBaseContentTime from '@/components/KnowledgeBaseContentTime.vue'
-import ResourceSortControl from '@/components/ResourceSortControl.vue'
+import KnowledgeFilterBar from '@/components/KnowledgeFilterBar.vue'
 import { sortResourcesWithinGroups, RESOURCE_SORT_OPTIONS, type ResourceSortValue } from '@/utils/resourceSorting'
 import type { Ref } from 'vue'
 import ResourceListToolbar from '@/components/ResourceListToolbar.vue'
@@ -2461,12 +2455,15 @@ watch(keyword, () => { collapsedKbSections.value = new Set() })
 
 
 .kb-list-content { padding: 24px 0 0 24px; background: var(--td-bg-color-container); }
-.header { margin-bottom: 16px; padding-right: 24px; }
+.header { display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: var(--app-space-4); margin-bottom: var(--app-space-5); padding-right: var(--app-space-6); }
+.header-title { flex: 1; width: auto; min-width: 0; }
 .header h2 { font-size: var(--app-text-2xl); line-height: 30px; }
 .header-subtitle { margin-top: 4px; }
 .kb-list-main { padding-right: 24px; }
 .kb-discovery-bar { margin-bottom: 16px; flex-wrap: wrap; }
-.kb-header-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.kb-header-actions { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: var(--app-space-2); margin-left: auto; flex-shrink: 0; }
+:deep(.resource-toolbar) { margin-right: var(--app-space-6); margin-bottom: var(--app-space-4); }
+@media (max-width: 1000px) { .header { flex-wrap: wrap; } .kb-header-actions { margin-left: 0; } }
 
 </style>
 
@@ -2778,11 +2775,14 @@ watch(keyword, () => { collapsedKbSections.value = new Set() })
 }
 
 .kb-list-content { padding: 24px 0 0 24px; background: var(--td-bg-color-container); }
-.header { margin-bottom: 16px; padding-right: 24px; }
+.header { display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: var(--app-space-4); margin-bottom: var(--app-space-5); padding-right: var(--app-space-6); }
+.header-title { flex: 1; width: auto; min-width: 0; }
 .header h2 { font-size: var(--app-text-2xl); line-height: 30px; }
 .header-subtitle { margin-top: 4px; }
 .kb-list-main { padding-right: 24px; }
 .kb-discovery-bar { margin-bottom: 16px; flex-wrap: wrap; }
-.kb-header-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.kb-header-actions { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: var(--app-space-2); margin-left: auto; flex-shrink: 0; }
+:deep(.resource-toolbar) { margin-right: var(--app-space-6); margin-bottom: var(--app-space-4); }
+@media (max-width: 1000px) { .header { flex-wrap: wrap; } .kb-header-actions { margin-left: 0; } }
 
 </style>

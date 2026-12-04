@@ -21,6 +21,7 @@
       :aria-label="$t('menu.search')" clearable @update:model-value="(value: unknown) => $emit('update:query', String(value ?? ''))">
       <template #prefix-icon><t-icon name="search" size="16px" /></template>
     </t-input>
+    <slot />
   </div>
 </template>
 

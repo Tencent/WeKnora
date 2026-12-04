@@ -54,7 +54,7 @@
         <button v-if="!sidebarCollapsed" type="button" class="global-search-trigger"
             @click="commandPaletteStore.openPalette('')">
             <img class="header-icon-img" :src="getImgSrc('search.svg')" alt="">
-            <span>{{ t('menu.search') }}</span>
+            <span>全局搜索</span>
             <kbd>{{ cmdModKeyLabel }}K</kbd>
         </button>
 
@@ -68,7 +68,7 @@
                 <t-tooltip placement="right">
                     <template #content>
                         <span class="cmdk-tip">
-                            <span class="cmdk-tip-label">{{ t('menu.search') }}</span>
+                            <span class="cmdk-tip-label">全局搜索</span>
                             <span class="cmdk-tip-keys">{{ cmdModKeyLabel }}K</span>
                         </span>
                     </template>

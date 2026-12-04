@@ -78,9 +78,9 @@ test('knowledge base cards expose clamped descriptions and the header follows cu
 test('knowledge base polish keeps real permissions, filters, metadata, and restrained card sizing', () => {
   const source = readFileSync(new URL('./KnowledgeBaseList.vue', import.meta.url), 'utf8')
   assert.match(source, /v-if="authStore\.hasRole\('contributor'\)" theme="primary" class="kb-create-btn header-create-btn"/)
-  assert.match(source, /v-model="keyword"/)
-  assert.match(source, /v-model="kbAccessFilter"/)
-  assert.match(source, /v-model="kbStatusFilter"/)
+  assert.match(source, /<KnowledgeFilterBar v-model:query="keyword"/)
+  assert.match(source, /v-model:access="kbAccessFilter"/)
+  assert.match(source, /v-model:status="kbStatusFilter"/)
   assert.match(source, /grid-template-columns: repeat\(auto-fill, minmax\(320px, 360px\)\)/)
   assert.match(source, /height: 182px;[\s\S]*?min-height: 182px/)
   assert.match(source, /min-height: 36px/)
