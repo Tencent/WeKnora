@@ -1,0 +1,26 @@
+{
+  "observed_utc": "2026-12-04T04:59:02.540247+00:00",
+  "purpose": "LOW_OVERHEAD_READONLY_NO_RESTART_NO_BUILD_NO_SERVICE_SWITCH",
+  "summary": {
+    "mysql_3306": true,
+    "recovery_copy": "PAUSED_T",
+    "cpu_count": 16,
+    "mem_available_gib": 20.65,
+    "sata_available_gib": 464.63,
+    "io_wait_percent": [
+      0.1,
+      0.1
+    ],
+    "io_full_psi": {
+      "avg10": 0.48,
+      "avg60": 0.17,
+      "avg300": 0.03
+    },
+    "app_health_json": "PASS_EXISTING_APP_ENDPOINTS",
+    "new_container_swap_admission": "BLOCKED_KERNEL_ACCOUNTING_DISABLED"
+  },
+  "maintenance_earliest": "2026-12-04T19:00:00+08:00",
+  "boot_configuration_changes": false,
+  "reboot": false,
+  "mysql_or_recovery_data_changes": false
+}

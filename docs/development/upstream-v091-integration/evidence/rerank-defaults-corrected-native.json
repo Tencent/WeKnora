@@ -1,0 +1,48 @@
+{
+  "run": 47265203042,
+  "head": "58154e4200bc7c08b1139850a23f7a94405738e9",
+  "tested_source": "069d4215371fa1e44105387c06b151c3b4503773",
+  "matched_changed_blobs": [
+    ".github/workflows/upstream-v091-rerank-defaults.yml",
+    "docs/development/upstream-v091-integration/07-progress-tracker.md",
+    "internal/application/service/knowledgebase_search_rerank.go",
+    "internal/application/service/knowledgebase_search_rerank_test.go",
+    "internal/application/service/rerank_defaults_contract_test.go"
+  ],
+  "tests": {
+    "baseline": {
+      "root_pass": 0,
+      "all_pass": 3,
+      "failed_cases": [
+        "TestRerankAutoDefaultsContract/workspace_purpose",
+        "TestRerankAutoDefaultsContract/deployment_default",
+        "TestRerankAutoDefaultsContract/inactive_default",
+        "TestRerankAutoDefaultsContract/inactive_purpose",
+        "TestRerankAutoDefaultsContract/no_active",
+        "TestRerankAutoDefaultsContract",
+        "TestRerankActualPolicyProjectionContract/enterprise",
+        "TestRerankActualPolicyProjectionContract/workspace",
+        "TestRerankActualPolicyProjectionContract/stale_workspace",
+        "TestRerankActualPolicyProjectionContract"
+      ],
+      "skip": 0
+    },
+    "candidate": {
+      "root_pass": 27,
+      "all_pass": 69,
+      "failed_cases": [],
+      "skip": 0
+    }
+  },
+  "log_sha256": {
+    "rerank-defaults-069d4215371fa1e44105387c06b151c3b4503773\\baseline.jsonl": "8d0a51193b1b516fe53d8c8bddcdda39fca8c2bc4a58e12036c33e2af277eb0b",
+    "rerank-defaults-069d4215371fa1e44105387c06b151c3b4503773\\baseline.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "rerank-defaults-069d4215371fa1e44105387c06b151c3b4503773\\candidate.jsonl": "3ac59f784cc247e77458f87f4bcf0ae5b123b5d4239f3a978323488ce681b8b7",
+    "rerank-defaults-069d4215371fa1e44105387c06b151c3b4503773\\candidate.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "rerank-defaults-069d4215371fa1e44105387c06b151c3b4503773\\source.txt": "fdb7e669d4a6212f89c4db4ec939a627692a4fb85186f5f3169949f9912d47dc"
+  },
+  "deployment": "NOT_RUN",
+  "business_AB_or_live_acceptance": "NOT_RUN",
+  "production": "NOT_RUN",
+  "live_model_calls": 0
+}

@@ -1,5 +1,13 @@
 # 企业知识质量评测基线
 
+## Current fourth-module checkpoint 2d7db803
+
+[Batch135](135-next-module-source-review.md) adds52 whole-commit source reviews. Registry385 REVIEWED/0 STALE; original853 queue471 remaining. Sixty-four actual shared-source delta revalidations add0. Accepted453/458/460/461 have native before/after and exact-head CI receipts; Rerank defaults462 is subsequently accepted at mainc0125113 (20 SUCCESS3SKIP/native69PASS); task-view lifecycle463 remains a candidate. The reused model/task/evaluation framework is retained.
+
+Actual production keyword pilot:13 serial authorized-KB queries allCOMPLETE;12 answerable source-derived cases give known-doc hit11/12, known-chunk hit8/12, RPC median7.386s. It is not A/B, original-file fidelity, global no-answer/denial coverage, owner-reviewed gold or a complete300-business-question evaluation. Business content stays private. Frozen2a378c66 cloud builds and native-source verification PASS; image payload verification is NOT_RUN and the source excludes461/462/463; server keeps existing mixed-source containers. No boot/service change or reboot; user maintenance window begins19:00 Asia/Shanghai. Uniform deployment, new-version real clients, business A/B and production remain NOT_RUN; Harness is waived.
+
+The following sections are historical checkpoints at their stated revisions.
+
 ## Current third-module checkpoint 6ede01ad
 
 [Batch134](134-next-module-source-review.md) adds59 actual whole-commit reviews; registry333 REVIEWED/0 STALE, original853 queue523 remaining. Cumulative179 new reviews across three module batches. Three actual main-delta revalidations add zero. ADAPT/MERGE decisions enter independent development queues and are not counted as shipped capabilities.

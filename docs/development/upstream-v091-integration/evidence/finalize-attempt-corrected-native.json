@@ -1,0 +1,62 @@
+{
+  "run": 47260219322,
+  "head": "1763a5edb8dbdd3b0b1c92fc768c8f0eb31945b1",
+  "tested_source": "85694e243193488dbbd0d9ba4726ea16e9416a17",
+  "matched_complete_feature_delta": [
+    ".github/workflows/upstream-v091-document-progress.yml",
+    ".github/workflows/upstream-v091-finalize-attempt.yml",
+    "docs/development/upstream-v091-integration/evidence/finalize-attempt-native.json",
+    "internal/application/repository/knowledge.go",
+    "internal/application/repository/knowledge_finalize_attempt_test.go",
+    "internal/application/repository/knowledge_finalize_contract_test.go",
+    "internal/application/repository/knowledge_finalize_test.go",
+    "internal/application/service/extract.go",
+    "internal/application/service/knowledge.go",
+    "internal/application/service/knowledge_finalizer_attempt_test.go",
+    "internal/application/service/knowledge_post_process.go",
+    "internal/application/service/knowledge_post_process_wiki_enqueue_test.go",
+    "internal/application/service/knowledge_process.go",
+    "internal/application/service/knowledge_subtask_slot_release_test.go",
+    "internal/application/service/knowledge_summary_state_test.go",
+    "internal/application/service/wiki_failure_archive_test.go",
+    "internal/application/service/wiki_history_snapshot_test.go",
+    "internal/application/service/wiki_ingest.go",
+    "internal/types/interfaces/knowledge.go"
+  ],
+  "tests": {
+    "baseline": {
+      "root_pass": 0,
+      "all_pass": 3,
+      "failed_cases": [
+        "TestFinalizeSubtaskAttemptContract/stale",
+        "TestFinalizeSubtaskAttemptContract/lookup_failure",
+        "TestFinalizeSubtaskAttemptContract"
+      ],
+      "skips": 0
+    },
+    "repository": {
+      "root_pass": 27,
+      "all_pass": 93,
+      "failed_cases": [],
+      "skips": 0
+    },
+    "service": {
+      "root_pass": 18,
+      "all_pass": 18,
+      "failed_cases": [],
+      "skips": 0
+    }
+  },
+  "log_sha256": {
+    "finalize-attempt-85694e243193488dbbd0d9ba4726ea16e9416a17\\baseline.jsonl": "bb0f0696b477bf2fc0411924ece8af3fc56bdae05046154e0d254fe1e3a8db14",
+    "finalize-attempt-85694e243193488dbbd0d9ba4726ea16e9416a17\\baseline.stderr": "8297ad8e17fd216fb0142c1304a9cb6b4f6c2a2ac5cfe896ba64959507e8de2d",
+    "finalize-attempt-85694e243193488dbbd0d9ba4726ea16e9416a17\\repository.jsonl": "40de2f9e866a8175d7f856634f91842eced5b59e283da9db68da6e98a40ab1a9",
+    "finalize-attempt-85694e243193488dbbd0d9ba4726ea16e9416a17\\repository.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "finalize-attempt-85694e243193488dbbd0d9ba4726ea16e9416a17\\service.jsonl": "08ada435afec60d32fc087188a7e99306ac78ace14b449d12fb2a0b70f182071",
+    "finalize-attempt-85694e243193488dbbd0d9ba4726ea16e9416a17\\service.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "finalize-attempt-85694e243193488dbbd0d9ba4726ea16e9416a17\\source.txt": "d68ee32d457d682b4b02fbd23ab1ca390bf5665883dbf8b655c4fc13230f5b96"
+  },
+  "deployment": "NOT_RUN",
+  "real_business_fidelity_or_AB": "NOT_RUN",
+  "production": "NOT_RUN"
+}

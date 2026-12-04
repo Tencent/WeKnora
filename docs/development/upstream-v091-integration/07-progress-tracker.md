@@ -1,5 +1,13 @@
 # 专项进度与交付台账
 
+## Current fourth-module checkpoint 2d7db803
+
+[Batch135](135-next-module-source-review.md) adds52 whole-commit source reviews. Registry385 REVIEWED/0 STALE; original853 queue471 remaining. Sixty-four actual shared-source delta revalidations add0. Accepted453/458/460/461 have native before/after and exact-head CI receipts; Rerank defaults462 is subsequently accepted at mainc0125113 (20 SUCCESS3SKIP/native69PASS); task-view lifecycle463 remains a candidate. The reused model/task/evaluation framework is retained.
+
+Actual production keyword pilot:13 serial authorized-KB queries allCOMPLETE;12 answerable source-derived cases give known-doc hit11/12, known-chunk hit8/12, RPC median7.386s. It is not A/B, original-file fidelity, global no-answer/denial coverage, owner-reviewed gold or a complete300-business-question evaluation. Business content stays private. Frozen2a378c66 cloud builds and native-source verification PASS; image payload verification is NOT_RUN and the source excludes461/462/463; server keeps existing mixed-source containers. No boot/service change or reboot; user maintenance window begins19:00 Asia/Shanghai. Uniform deployment, new-version real clients, business A/B and production remain NOT_RUN; Harness is waived.
+
+The following sections are historical checkpoints at their stated revisions.
+
 ## Current third-module checkpoint 6ede01ad
 
 [Batch134](134-next-module-source-review.md) adds59 actual whole-commit reviews; registry333 REVIEWED/0 STALE, original853 queue523 remaining. Cumulative179 new reviews across three module batches. Three actual main-delta revalidations add zero. ADAPT/MERGE decisions enter independent development queues and are not counted as shipped capabilities.
@@ -612,6 +620,8 @@ Original upstream #3654 is reused as one six-file fix: avoid process-global gRPC
 ## Temporary OCR integrity candidate
 
 The temporary-document transcription caller now uses the existing OCR extraction context, validates output before inclusion, and suppresses caption fallback after failed/invalid OCR. Explicit no-text and valid sparse-text caption behavior remains; original parsed body/images are retained when enrichment is unavailable. No automatic retry, new model, queue deletion or migration. RemoteAPIVLM already guards marked non-Feishu length completions; this change connects that guard to the actual caller. Cloud identical-contract baseline/candidate race gate added, including loopback remote finish_reason=length and request-error/no-text controls. Native cloud/CI, deployment, business OCR fidelity and production are NOT_RUN at creation. Persisted per-page OCR error/partial UI and other VLM-provider truncation semantics remain separate gaps; no claim of complete attachment status management.
+
+Frozen2a378c66 follow-up: actual three-image archives/config/layers/runtime PASS; structured parser65 PASS2 SKIP. Existing-container candidate metric53 PASS and dedicated existing PostgreSQL dataset4 total PASS,0 skips/0 residual user tables. No deployment/service switch; business A/B and production NOT_RUN. See batch135 evidence.
 
 ## Rerank purpose/default selection candidate
 
