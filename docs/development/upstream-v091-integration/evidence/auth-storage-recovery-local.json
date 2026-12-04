@@ -1,0 +1,39 @@
+{
+  "upstream_pr": 4265,
+  "baseline": "b16ee67089497acbe1cd908dd3f5dc698eeb21e2",
+  "actual_latest_main_at_pr_creation": "9f39e932915e3a325fe9083ae6bf7a18900c542f",
+  "unchanged_auth_baseline_blob_on_latest_main": true,
+  "local_runtime": "Windows Node22.22.1",
+  "baseline_same_14_tests": {
+    "passed_controls": 11,
+    "behavior_failures": 3,
+    "details": [
+      "read failure skips redirect and leaves lock set",
+      "cleanup removal failure strands queued callers until bounded timeout",
+      "write plus cleanup failure strands queued callers until bounded timeout"
+    ],
+    "skips": 0
+  },
+  "candidate_auth_redirect_landing": {
+    "passed": 25,
+    "failed": 0,
+    "skips": 0
+  },
+  "typecheck": "PASS",
+  "enterprise_control": "actual clearAuthStorage increments portal session/asset revisions and clears membership snapshot; portal return-target and embedded visitor policy retained",
+  "source_sha256": {
+    "frontend/src/utils/authRefresh.ts": "793531ff5d059c2700f5b42941d5b4b4fcf68ebf3b2fa8735cd82928aabd1015",
+    "frontend/src/utils/authRefresh.test.ts": "18c312f231b95c3c6292fe1ecf994ac48c33a2e38ea845a66907495c2182a481"
+  },
+  "private_log_sha256": {
+    "auth-storage-baseline-final.log": "e9f18e7335b37593ecc12a903ca57ade36fa868048e88ab1a941f7dcc7478515",
+    "auth-storage-candidate.log": "aa85dedba9f17a297e3e71336d17dbd007f35d170347e269c0b8b7cfeef5cee2",
+    "auth-storage-typecheck.log": "38b8bc1a0bc4f4fa3c94903bf6259af541cef228ec6c3bf9210a497e693c4061"
+  },
+  "remaining_follow_up": "Final upstream4957 session-generation/access-refresh snapshot and logout invalidation are separate; this narrow fix does not claim complete authentication race safety.",
+  "ci": "NOT_RUN_AT_CREATION",
+  "test_deployment": "NOT_RUN",
+  "actual_sid_oa_business_acceptance": "NOT_RUN",
+  "production": "NOT_RUN",
+  "model_calls_requested": 0
+}
