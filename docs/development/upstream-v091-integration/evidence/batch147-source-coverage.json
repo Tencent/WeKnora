@@ -1,0 +1,2463 @@
+{
+  "schema_version": 1,
+  "batch": 147,
+  "baseline": "736519fabaa59e60d5d334fdde93dc1e9214511a",
+  "source_baseline": "507ff302b2cc1bffaf702cd908887ae385cd66c1",
+  "upstream_final": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+  "private_input_sha256": "b4bdcb5d18f7bdd0484dc9d88dc90efcd2163617d427951eb7b5967f2cc924d4",
+  "source_checkpoint_sha256": {
+    "semantic-seventeenth-assistant-continuation.json": "a62e8253025cd6d3ef16d6939fa568a2256836e219bf97f3389f92d1c96afe3b",
+    "semantic-seventeenth-datasource-schema.json": "f99a6e648b101599e8a53d75b0fa343b4b06f05d7dec86464c89074dfafb0b0b",
+    "semantic-eighteenth-parser-multimodal.json": "2b61221635ca9da1dc49caad80aec5bf30bac76b7a3df8c31ce85d4184635a1b"
+  },
+  "original_public_registry_sha256": "bb7fe7ccf01f1f7b907d7e01fac41d8941160dcfb9c5d964dd5c3e04715245a1",
+  "original_public_inventory_sha256": "0dfddc18b568a4ec39b4cd002fb0b754842c3c2c91786063d8cabeb77ba1df9c",
+  "counts": {
+    "original_inventory_baseline": "7c8dc65739155da3654f81fd0860251374dc7a45",
+    "original_presence_counts_preserved": {
+      "ANCESTRY": 387,
+      "UNRESOLVED": 853,
+      "PATCH_ID": 2
+    },
+    "original_unresolved_total": 853,
+    "original_unresolved_pending": 66,
+    "full_semantic_pending": 441,
+    "semantic_reviewed": 801,
+    "semantic_stale": 0,
+    "new_public_original_coverage": 12,
+    "new_independent_semantic_reviews": 5,
+    "recovered_private_reviews": 7,
+    "existing_revalidated_rows": 33,
+    "implementation_reclassification_new_reviews": 0,
+    "lineage_note": "Recovered includes prior-private reviewed revalidation or decision revision; these are first public coverage, not seven new independent original reviews.",
+    "incremental_current_presence_recorded_separately": true
+  },
+  "new_public_originals": {
+    "d3d496398977d07891e6e049d08bc74e382c5f77": {
+      "decision": "BETTER_LOCAL",
+      "upstream_prs": [
+        4124
+      ],
+      "original_changed_paths": [
+        "internal/agent/tools/mcp_call_retry_test.go",
+        "internal/agent/tools/mcp_oauth.go",
+        "internal/agent/tools/mcp_tool.go",
+        "internal/mcp/client.go",
+        "internal/mcp/client_call_error_test.go",
+        "internal/mcp/errors.go",
+        "internal/mcp/errors_test.go",
+        "website-docs/03-features/08-mcp.md"
+      ],
+      "source_checkpoint": "semantic-seventeenth-assistant-continuation.json",
+      "source_checkpoint_sha256": "a62e8253025cd6d3ef16d6939fa568a2256836e219bf97f3389f92d1c96afe3b",
+      "source_record_sha256": "3da09ed26bd0efe7dd873d1528d0eb72c400ab5bdd41f2e6f211bf7a3ec928f3",
+      "first_public_original_coverage_count": 1,
+      "independent_new_original_review_count": 1,
+      "prior_private_reviews": [],
+      "full_original_and_dependency_source_evidence_in_registry": true
+    },
+    "df0b2d2ad64cdaa799778d2e2dd3113bd0aa4a54": {
+      "decision": "ADAPT",
+      "upstream_prs": [
+        4523
+      ],
+      "original_changed_paths": [
+        "internal/router/router_api_key_capabilities_test.go",
+        "internal/router/routes_agent.go",
+        "website-docs/03-features/01-tenant-auth.md",
+        "website-docs/04-api/02-api-org.md"
+      ],
+      "source_checkpoint": "semantic-seventeenth-assistant-continuation.json",
+      "source_checkpoint_sha256": "a62e8253025cd6d3ef16d6939fa568a2256836e219bf97f3389f92d1c96afe3b",
+      "source_record_sha256": "d4c2e31cca2c94769b5fc8817b6b73571fdd9bcd50d1740887ec19d38f459fc7",
+      "first_public_original_coverage_count": 1,
+      "independent_new_original_review_count": 0,
+      "prior_private_reviews": [
+        {
+          "checkpoint": "semantic-eighth-retrieval-models.json",
+          "checkpoint_sha256": "b385253544923c6df25db78a8bde5838893d3fe241dc4713e56364b9eba6217f",
+          "record_canonical_sha256": "bcf5ac695ebc2f999344261d0af9602b35e454695dcb0d427241990f87b116ff",
+          "old_decision": "PARTIAL",
+          "current_decision": "ADAPT",
+          "prior_local_sha": "9f39e932915e3a325fe9083ae6bf7a18900c542f",
+          "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+          "original_paths_in_prior_bound_set": true
+        }
+      ],
+      "full_original_and_dependency_source_evidence_in_registry": true
+    },
+    "a6449dea85eaff5823f35b4044d1b7cf37e17449": {
+      "decision": "ADAPT",
+      "upstream_prs": [],
+      "original_changed_paths": [
+        "internal/handler/embed_channel.go",
+        "internal/router/embed_delete_session_test.go",
+        "internal/router/routes_agent.go",
+        "website-docs/04-api/02-api-channels.md"
+      ],
+      "source_checkpoint": "semantic-seventeenth-assistant-continuation.json",
+      "source_checkpoint_sha256": "a62e8253025cd6d3ef16d6939fa568a2256836e219bf97f3389f92d1c96afe3b",
+      "source_record_sha256": "f9c9dde4ce17cf89fa2c8ac43791706367d3a8f96f94f7b630200f8bd8c4f10d",
+      "first_public_original_coverage_count": 1,
+      "independent_new_original_review_count": 1,
+      "prior_private_reviews": [],
+      "full_original_and_dependency_source_evidence_in_registry": true
+    },
+    "d84cdabac49046dc546ba04716afcc3785240a88": {
+      "decision": "DEFER",
+      "upstream_prs": [
+        3824
+      ],
+      "original_changed_paths": [
+        "internal/datasource/connector/rss/connector.go",
+        "internal/datasource/connector/rss/item_identity_test.go",
+        "internal/datasource/connector/rss/types.go"
+      ],
+      "source_checkpoint": "semantic-seventeenth-datasource-schema.json",
+      "source_checkpoint_sha256": "f99a6e648b101599e8a53d75b0fa343b4b06f05d7dec86464c89074dfafb0b0b",
+      "source_record_sha256": "fd06417ac252a02eddf769f9792fe5e0869c864213efb9ed2e4f02749592b675",
+      "first_public_original_coverage_count": 1,
+      "independent_new_original_review_count": 0,
+      "prior_private_reviews": [
+        {
+          "checkpoint": "semantic-eighth-parser-source.json",
+          "checkpoint_sha256": "d305b8f1ff416326c544ba5992d362adb58dcd6a602c0cac62d0eac1ddf33955",
+          "record_canonical_sha256": "9e8753a4b6ec1f83647cc184aabdc67fa77bdc57fa1404f6fd5ea10831ce7ad6",
+          "old_decision": "DEFER",
+          "current_decision": "DEFER",
+          "prior_local_sha": "9f39e932915e3a325fe9083ae6bf7a18900c542f",
+          "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+          "original_paths_in_prior_bound_set": true
+        }
+      ],
+      "full_original_and_dependency_source_evidence_in_registry": true
+    },
+    "bcbd65a459e912f70ad4a9b0f39f8848db4a2d9f": {
+      "decision": "DEFER",
+      "upstream_prs": [
+        3782
+      ],
+      "original_changed_paths": [
+        "internal/datasource/connector/dingtalk/client.go",
+        "internal/datasource/connector/dingtalk/connector.go",
+        "internal/datasource/connector/dingtalk/connector_test.go",
+        "internal/datasource/connector/dingtalk/validate_test.go"
+      ],
+      "source_checkpoint": "semantic-seventeenth-datasource-schema.json",
+      "source_checkpoint_sha256": "f99a6e648b101599e8a53d75b0fa343b4b06f05d7dec86464c89074dfafb0b0b",
+      "source_record_sha256": "9cd46d765039ddc089421f71cda62b904379ceb6ab34f1a785ea989a3bb6c3d5",
+      "first_public_original_coverage_count": 1,
+      "independent_new_original_review_count": 0,
+      "prior_private_reviews": [
+        {
+          "checkpoint": "semantic-eighth-parser-source.json",
+          "checkpoint_sha256": "d305b8f1ff416326c544ba5992d362adb58dcd6a602c0cac62d0eac1ddf33955",
+          "record_canonical_sha256": "8a994373c4d8181beac24ae195ac3896eb235cc367b9e402d175bfbadf396471",
+          "old_decision": "DEFER",
+          "current_decision": "DEFER",
+          "prior_local_sha": "9f39e932915e3a325fe9083ae6bf7a18900c542f",
+          "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+          "original_paths_in_prior_bound_set": true
+        }
+      ],
+      "full_original_and_dependency_source_evidence_in_registry": true
+    },
+    "8af7938aeddfaaf55fb0578817482a3468f2a045": {
+      "decision": "ALREADY_PRESENT",
+      "upstream_prs": [
+        4207
+      ],
+      "original_changed_paths": [
+        "internal/application/repository/mcp_oauth.go",
+        "internal/application/repository/mcp_oauth_test.go",
+        "internal/database/migration_postgres_mcp_oauth_test.go",
+        "internal/mcp/oauth_lifecycle.go",
+        "internal/mcp/oauth_lifecycle_test.go",
+        "migrations/versioned/000118_mcp_oauth_timestamp_tz.down.sql",
+        "migrations/versioned/000118_mcp_oauth_timestamp_tz.up.sql"
+      ],
+      "source_checkpoint": "semantic-seventeenth-datasource-schema.json",
+      "source_checkpoint_sha256": "f99a6e648b101599e8a53d75b0fa343b4b06f05d7dec86464c89074dfafb0b0b",
+      "source_record_sha256": "2c6fafaa85dad608255b731901cc19213f8622236c9f628545867be99f5d549b",
+      "first_public_original_coverage_count": 1,
+      "independent_new_original_review_count": 1,
+      "prior_private_reviews": [],
+      "full_original_and_dependency_source_evidence_in_registry": true
+    },
+    "c54b5d14530e16af062ca82177608126b0b28645": {
+      "decision": "BETTER_LOCAL",
+      "upstream_prs": [
+        4929
+      ],
+      "original_changed_paths": [
+        "internal/database/migration_postgres_audit_actor_test.go",
+        "internal/types/audit_log.go",
+        "migrations/versioned/000135_audit_log_actor_width.down.sql",
+        "migrations/versioned/000135_audit_log_actor_width.up.sql"
+      ],
+      "source_checkpoint": "semantic-seventeenth-datasource-schema.json",
+      "source_checkpoint_sha256": "f99a6e648b101599e8a53d75b0fa343b4b06f05d7dec86464c89074dfafb0b0b",
+      "source_record_sha256": "8d15213d6d0358b3499239c6bc4e2be78a25e60979c26ea7e01ad067fb9ffe20",
+      "first_public_original_coverage_count": 1,
+      "independent_new_original_review_count": 0,
+      "prior_private_reviews": [
+        {
+          "checkpoint": "semantic-eighth-wiki.json",
+          "checkpoint_sha256": "9885a99383f223a60c6efb590397a2cbe0c043e55a9071cb256ad109ddcab3e9",
+          "record_canonical_sha256": "c24b5d548bbf504bb043584dc7fd456bf2b264e1975a1ea454114a00442752a7",
+          "old_decision": "ADAPT",
+          "current_decision": "BETTER_LOCAL",
+          "prior_local_sha": "25846741eb0563a95189c04b1195857151dbae70",
+          "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+          "original_paths_in_prior_bound_set": true
+        }
+      ],
+      "full_original_and_dependency_source_evidence_in_registry": true
+    },
+    "a124732dbf0cc4d9f074fbfe2c99f615ed83a2af": {
+      "decision": "ADAPT",
+      "upstream_prs": [
+        5067
+      ],
+      "original_changed_paths": [
+        "internal/database/migration_im_session_mode_test.go",
+        "internal/database/migration_postgres_im_session_mode_test.go",
+        "internal/database/migration_sqlite_versioned_schema_test.go",
+        "internal/im/service.go",
+        "internal/im/session_resolution_test.go",
+        "migrations/sqlite/000053_im_session_mode_indexes.down.sql",
+        "migrations/sqlite/000053_im_session_mode_indexes.up.sql",
+        "migrations/versioned/000137_im_session_mode_indexes.down.sql",
+        "migrations/versioned/000137_im_session_mode_indexes.up.sql"
+      ],
+      "source_checkpoint": "semantic-seventeenth-datasource-schema.json",
+      "source_checkpoint_sha256": "f99a6e648b101599e8a53d75b0fa343b4b06f05d7dec86464c89074dfafb0b0b",
+      "source_record_sha256": "b7ab0615bc795456e2fa1227fd96a9a1131500d32163b1d52bf6f02fe6aa58e6",
+      "first_public_original_coverage_count": 1,
+      "independent_new_original_review_count": 1,
+      "prior_private_reviews": [],
+      "full_original_and_dependency_source_evidence_in_registry": true
+    },
+    "8319d59dd014fccb7daf04eed9d50d8a3ffdecf4": {
+      "decision": "DEFER",
+      "upstream_prs": [
+        3786
+      ],
+      "original_changed_paths": [
+        "frontend/src/i18n/locales/en-US.ts",
+        "frontend/src/i18n/locales/ja-JP.ts",
+        "frontend/src/i18n/locales/ko-KR.ts",
+        "frontend/src/i18n/locales/ru-RU.ts",
+        "frontend/src/i18n/locales/zh-CN.ts",
+        "frontend/src/i18n/locales/zh-TW.ts",
+        "frontend/src/views/knowledge/settings/DataSourceEditorDialog.test.ts",
+        "frontend/src/views/knowledge/settings/DataSourceEditorDialog.vue",
+        "internal/datasource/connector/dingtalk/client.go",
+        "internal/datasource/connector/dingtalk/client_test.go",
+        "internal/datasource/connector/dingtalk/connector.go",
+        "internal/datasource/connector/dingtalk/connector_test.go",
+        "internal/datasource/connector/dingtalk/settings.go",
+        "website-docs/03-features/10-datasource.md"
+      ],
+      "source_checkpoint": "semantic-eighteenth-parser-multimodal.json",
+      "source_checkpoint_sha256": "2b61221635ca9da1dc49caad80aec5bf30bac76b7a3df8c31ce85d4184635a1b",
+      "source_record_sha256": "6d5ff91c8de0d21d7a37feec1d8e333073bf71b6e1c18e3a11b852d2fb32c6a5",
+      "first_public_original_coverage_count": 1,
+      "independent_new_original_review_count": 0,
+      "prior_private_reviews": [
+        {
+          "checkpoint": "semantic-eighth-parser-source.json",
+          "checkpoint_sha256": "d305b8f1ff416326c544ba5992d362adb58dcd6a602c0cac62d0eac1ddf33955",
+          "record_canonical_sha256": "1dbe26e0e424a7fdbae00917465e214dc191c12d1d56394830e574e60d77f080",
+          "old_decision": "DEFER",
+          "current_decision": "DEFER",
+          "prior_local_sha": "9f39e932915e3a325fe9083ae6bf7a18900c542f",
+          "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+          "original_paths_in_prior_bound_set": true
+        }
+      ],
+      "full_original_and_dependency_source_evidence_in_registry": true
+    },
+    "e849eaad5cc01d4b01e8eb449041b8673aa263a9": {
+      "decision": "DEFER",
+      "upstream_prs": [
+        4422
+      ],
+      "original_changed_paths": [
+        "internal/datasource/connector/dingtalk/connector.go",
+        "internal/datasource/connector/dingtalk/folder_path_settings_test.go",
+        "internal/datasource/connector/dingtalk/folder_path_test.go",
+        "internal/datasource/connector/dingtalk/settings.go",
+        "website-docs/03-features/10-datasource.md"
+      ],
+      "source_checkpoint": "semantic-eighteenth-parser-multimodal.json",
+      "source_checkpoint_sha256": "2b61221635ca9da1dc49caad80aec5bf30bac76b7a3df8c31ce85d4184635a1b",
+      "source_record_sha256": "402aa186f865abf7dbe48403245a27978b299b9ce3bc1f0bd31e81b5449bb24e",
+      "first_public_original_coverage_count": 1,
+      "independent_new_original_review_count": 0,
+      "prior_private_reviews": [
+        {
+          "checkpoint": "semantic-eighth-parser-source.json",
+          "checkpoint_sha256": "d305b8f1ff416326c544ba5992d362adb58dcd6a602c0cac62d0eac1ddf33955",
+          "record_canonical_sha256": "49e6e2b1ebb0701b9e7779f9956119e06847c46cdd01f4c38fcef1832c304a79",
+          "old_decision": "DEFER",
+          "current_decision": "DEFER",
+          "prior_local_sha": "9f39e932915e3a325fe9083ae6bf7a18900c542f",
+          "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+          "original_paths_in_prior_bound_set": true
+        }
+      ],
+      "full_original_and_dependency_source_evidence_in_registry": true
+    },
+    "b5550eff9a1d513a08960df47ae44b6b3d0e51ca": {
+      "decision": "DEFER",
+      "upstream_prs": [
+        4505
+      ],
+      "original_changed_paths": [
+        "frontend/src/i18n/localeKeyAudit.test.ts",
+        "frontend/src/i18n/locales/en-US.ts",
+        "frontend/src/i18n/locales/ja-JP.ts",
+        "frontend/src/i18n/locales/ko-KR.ts",
+        "frontend/src/i18n/locales/ru-RU.ts",
+        "frontend/src/i18n/locales/zh-CN.ts",
+        "frontend/src/i18n/locales/zh-TW.ts",
+        "internal/application/service/datasource_oversized_file_test.go",
+        "internal/application/service/datasource_service.go",
+        "internal/application/service/datasource_service_test.go",
+        "internal/datasource/connector/dingtalk/connector.go",
+        "internal/datasource/connector/dingtalk/sync_safety_test.go",
+        "website-docs/03-features/10-datasource.md"
+      ],
+      "source_checkpoint": "semantic-eighteenth-parser-multimodal.json",
+      "source_checkpoint_sha256": "2b61221635ca9da1dc49caad80aec5bf30bac76b7a3df8c31ce85d4184635a1b",
+      "source_record_sha256": "77de1afc9584b5f4ac7eb68b6f406befc456dbe4d9c8da732a08a6e5749c52a4",
+      "first_public_original_coverage_count": 1,
+      "independent_new_original_review_count": 0,
+      "prior_private_reviews": [
+        {
+          "checkpoint": "semantic-eighth-parser-source.json",
+          "checkpoint_sha256": "d305b8f1ff416326c544ba5992d362adb58dcd6a602c0cac62d0eac1ddf33955",
+          "record_canonical_sha256": "dcc23df648d9cc382761683a207d0c1ef426c2a54a0d2fecdb60d4dd3bc47fc7",
+          "old_decision": "DEFER",
+          "current_decision": "DEFER",
+          "prior_local_sha": "9f39e932915e3a325fe9083ae6bf7a18900c542f",
+          "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+          "original_paths_in_prior_bound_set": true
+        }
+      ],
+      "full_original_and_dependency_source_evidence_in_registry": true
+    },
+    "c3f077ed18f6e00aaf705d405023ed88c7c15b27": {
+      "decision": "ADAPT",
+      "upstream_prs": [
+        4080
+      ],
+      "original_changed_paths": [
+        "frontend/src/api/model/index.ts",
+        "frontend/src/components/ModelDebugDrawer.vue",
+        "frontend/src/components/ModelEditorDialog.vue",
+        "frontend/src/components/modelDebugImages.test.ts",
+        "frontend/src/components/modelEditorFlow.test.ts",
+        "frontend/src/i18n/locales/en-US.ts",
+        "frontend/src/i18n/locales/ja-JP.ts",
+        "frontend/src/i18n/locales/ko-KR.ts",
+        "frontend/src/i18n/locales/ru-RU.ts",
+        "frontend/src/i18n/locales/zh-CN.ts",
+        "frontend/src/i18n/locales/zh-TW.ts",
+        "frontend/src/types/knowledgeProcess.ts",
+        "frontend/src/views/knowledge/components/UploadConfirmDialog.vue",
+        "frontend/src/views/knowledge/components/uploadImageVectorOverride.test.ts",
+        "internal/application/repository/retriever/opensearch/repository_test.go",
+        "internal/application/service/image_multimodal.go",
+        "internal/application/service/image_multimodal_vector_test.go",
+        "internal/application/service/knowledge_process.go",
+        "internal/application/service/knowledge_process_config.go",
+        "internal/application/service/knowledgebase_search.go",
+        "internal/application/service/knowledgebase_search_fanout.go",
+        "internal/application/service/knowledgebase_search_image.go",
+        "internal/application/service/knowledgebase_search_image_obs.go",
+        "internal/application/service/knowledgebase_search_image_obs_test.go",
+        "internal/application/service/knowledgebase_search_image_test.go",
+        "internal/handler/dto/model.go",
+        "internal/handler/model.go",
+        "internal/handler/model_catalog.go",
+        "internal/handler/model_catalog_visibility_test.go",
+        "internal/handler/model_debug_images_test.go",
+        "internal/handler/model_debug_similarity.go",
+        "internal/models/api/anthropicmessages/anthropicmessages_test.go",
+        "internal/models/api/embeddings_settings.go",
+        "internal/models/api/openaiembeddings/client.go",
+        "internal/models/api/openaiembeddings/golden_test.go",
+        "internal/models/catalog/data/models.generated.json",
+        "internal/models/catalog/data/overrides.json",
+        "internal/models/catalog/data/seed.json",
+        "internal/models/embedding/image_wire_test.go",
+        "internal/models/embedding/wire_test.go",
+        "internal/models/parity/testdata/catalog-baseline.json",
+        "internal/models/providers/generic.go",
+        "internal/models/providers/minimax.go",
+        "internal/models/providers/providers_test.go",
+        "internal/models/runtime/resolve.go",
+        "internal/reranking/image.go",
+        "internal/reranking/observability.go",
+        "internal/reranking/observability_test.go",
+        "internal/reranking/rerank.go",
+        "internal/tracing/langfuse/retrieval_obs.go",
+        "internal/tracing/langfuse/retrieval_obs_test.go",
+        "internal/types/knowledge_process.go",
+        "internal/types/task.go",
+        "website-docs/03-features/06-models.md"
+      ],
+      "source_checkpoint": "semantic-eighteenth-parser-multimodal.json",
+      "source_checkpoint_sha256": "2b61221635ca9da1dc49caad80aec5bf30bac76b7a3df8c31ce85d4184635a1b",
+      "source_record_sha256": "26e197dd6d1f7bd76cd800b62b92691e575c70a44b453bfb448d1407806951d3",
+      "first_public_original_coverage_count": 1,
+      "independent_new_original_review_count": 1,
+      "prior_private_reviews": [],
+      "full_original_and_dependency_source_evidence_in_registry": true
+    }
+  },
+  "existing_source_rebindings": {
+    "db1b0e1e519c3f422549bc826aa2a9e1ae72313d": {
+      "prior_record_sha256": "d0c8e04996ad152e7720e2ca9ae6ab5d1526b952ecce365e8365e310685126a6",
+      "prior_decision": "ALREADY_PRESENT",
+      "decision": "ALREADY_PRESENT",
+      "changed_bindings": {
+        "internal/application/service/metric_hook.go": {
+          "previous_blob": "c24707546cd401cd1b956d6ae9243418654c2679",
+          "507ff_blob": "c24707546cd401cd1b956d6ae9243418654c2679",
+          "final736_blob": "0cd267c2ebaa9fa43d8e6e8c5be3d4ae9a899eb4",
+          "module": "evaluation_negative",
+          "source_diff_507ff_736_sha256": "c464d176f2c987160411569d9d5c7c968a97c39627bfbeaef25585cd29cf6301"
+        },
+        "internal/application/service/evaluation.go": {
+          "previous_blob": "3a892430ea76f5e9b6b0fdfd6586755ced533f8a",
+          "507ff_blob": "3a892430ea76f5e9b6b0fdfd6586755ced533f8a",
+          "final736_blob": "78220e9510e9475b80be249bf4898c1bf4af1f49",
+          "module": "evaluation_negative",
+          "source_diff_507ff_736_sha256": "31c1f0fb1b56bc1543d71abe9ca4f709e4e83c37a528d2090044a75993d6cfac"
+        }
+      },
+      "registry_record_sha256": "996b073e9c9d192b9dfec71f4d80f6bcfb24715cc2cdc2a2214a42104f8806e2",
+      "new_original_review_count": 0
+    },
+    "25cdf45209ab1ad9c9b0bacf0a517edac608a849": {
+      "prior_record_sha256": "63d69d6737d8f753fdd9e90b1564618116aefdf1cf5a7ccfaf6a3b4b12eef037",
+      "prior_decision": "ALREADY_PRESENT",
+      "decision": "ALREADY_PRESENT",
+      "changed_bindings": {
+        "internal/application/service/metric_hook.go": {
+          "previous_blob": "c24707546cd401cd1b956d6ae9243418654c2679",
+          "507ff_blob": "c24707546cd401cd1b956d6ae9243418654c2679",
+          "final736_blob": "0cd267c2ebaa9fa43d8e6e8c5be3d4ae9a899eb4",
+          "module": "evaluation_negative",
+          "source_diff_507ff_736_sha256": "c464d176f2c987160411569d9d5c7c968a97c39627bfbeaef25585cd29cf6301"
+        },
+        "internal/application/service/evaluation.go": {
+          "previous_blob": "3a892430ea76f5e9b6b0fdfd6586755ced533f8a",
+          "507ff_blob": "3a892430ea76f5e9b6b0fdfd6586755ced533f8a",
+          "final736_blob": "78220e9510e9475b80be249bf4898c1bf4af1f49",
+          "module": "evaluation_negative",
+          "source_diff_507ff_736_sha256": "31c1f0fb1b56bc1543d71abe9ca4f709e4e83c37a528d2090044a75993d6cfac"
+        }
+      },
+      "registry_record_sha256": "d34e304585938fdd42e7c0389e61bbf93dd578684540191ea03803203cc8a8b0",
+      "new_original_review_count": 0
+    },
+    "500d2ff43f106495a0b2aee3b544f6ba001af60d": {
+      "prior_record_sha256": "6ecb29fc685c910bede6a6711dcaa8f50979f392b6736cf4a388effff7f39890",
+      "prior_decision": "ALREADY_PRESENT",
+      "decision": "ALREADY_PRESENT",
+      "changed_bindings": {
+        "internal/application/service/metric_hook.go": {
+          "previous_blob": "c24707546cd401cd1b956d6ae9243418654c2679",
+          "507ff_blob": "c24707546cd401cd1b956d6ae9243418654c2679",
+          "final736_blob": "0cd267c2ebaa9fa43d8e6e8c5be3d4ae9a899eb4",
+          "module": "evaluation_negative",
+          "source_diff_507ff_736_sha256": "c464d176f2c987160411569d9d5c7c968a97c39627bfbeaef25585cd29cf6301"
+        },
+        "internal/application/service/evaluation.go": {
+          "previous_blob": "3a892430ea76f5e9b6b0fdfd6586755ced533f8a",
+          "507ff_blob": "3a892430ea76f5e9b6b0fdfd6586755ced533f8a",
+          "final736_blob": "78220e9510e9475b80be249bf4898c1bf4af1f49",
+          "module": "evaluation_negative",
+          "source_diff_507ff_736_sha256": "31c1f0fb1b56bc1543d71abe9ca4f709e4e83c37a528d2090044a75993d6cfac"
+        }
+      },
+      "registry_record_sha256": "3aded6df11531c2136c67bb3a32150248301799dcce3a5beb7f8fa9c4ec10454",
+      "new_original_review_count": 0
+    },
+    "c7e3ed396e7fc933386e2011e92417d2f2db4e61": {
+      "prior_record_sha256": "41908ba97a21cdb1e8df29b15651ad3a09213b09cd18c6b62f9d5d75d47a8249",
+      "prior_decision": "ALREADY_PRESENT",
+      "decision": "ALREADY_PRESENT",
+      "changed_bindings": {
+        "internal/application/service/metric_hook.go": {
+          "previous_blob": "c24707546cd401cd1b956d6ae9243418654c2679",
+          "507ff_blob": "c24707546cd401cd1b956d6ae9243418654c2679",
+          "final736_blob": "0cd267c2ebaa9fa43d8e6e8c5be3d4ae9a899eb4",
+          "module": "evaluation_negative",
+          "source_diff_507ff_736_sha256": "c464d176f2c987160411569d9d5c7c968a97c39627bfbeaef25585cd29cf6301"
+        },
+        "internal/application/service/evaluation.go": {
+          "previous_blob": "3a892430ea76f5e9b6b0fdfd6586755ced533f8a",
+          "507ff_blob": "3a892430ea76f5e9b6b0fdfd6586755ced533f8a",
+          "final736_blob": "78220e9510e9475b80be249bf4898c1bf4af1f49",
+          "module": "evaluation_negative",
+          "source_diff_507ff_736_sha256": "31c1f0fb1b56bc1543d71abe9ca4f709e4e83c37a528d2090044a75993d6cfac"
+        }
+      },
+      "registry_record_sha256": "63a7e8623a4c69de1fc75d24875f5806cb2ae77d4b471a12a6cfb63d3832a451",
+      "new_original_review_count": 0
+    },
+    "fb928da8b85ec8fd50c7f2400b7d8761bfab4a01": {
+      "prior_record_sha256": "4c8b4a2b797d37e1f7a2d047595227c482b68c8330c6ef234ca35236bacef3cc",
+      "prior_decision": "ALREADY_PRESENT",
+      "decision": "ALREADY_PRESENT",
+      "changed_bindings": {
+        "internal/application/service/metric_hook.go": {
+          "previous_blob": "c24707546cd401cd1b956d6ae9243418654c2679",
+          "507ff_blob": "c24707546cd401cd1b956d6ae9243418654c2679",
+          "final736_blob": "0cd267c2ebaa9fa43d8e6e8c5be3d4ae9a899eb4",
+          "module": "evaluation_negative",
+          "source_diff_507ff_736_sha256": "c464d176f2c987160411569d9d5c7c968a97c39627bfbeaef25585cd29cf6301"
+        },
+        "internal/application/service/evaluation.go": {
+          "previous_blob": "3a892430ea76f5e9b6b0fdfd6586755ced533f8a",
+          "507ff_blob": "3a892430ea76f5e9b6b0fdfd6586755ced533f8a",
+          "final736_blob": "78220e9510e9475b80be249bf4898c1bf4af1f49",
+          "module": "evaluation_negative",
+          "source_diff_507ff_736_sha256": "31c1f0fb1b56bc1543d71abe9ca4f709e4e83c37a528d2090044a75993d6cfac"
+        }
+      },
+      "registry_record_sha256": "8774e8ce807549f8d162f9440b470720aa9d0933b554b81551cf5d1c6cab1a72",
+      "new_original_review_count": 0
+    },
+    "98d3bbc62e7fc38c2703e001dc2b7d9a94b74564": {
+      "prior_record_sha256": "d0c8e04996ad152e7720e2ca9ae6ab5d1526b952ecce365e8365e310685126a6",
+      "prior_decision": "ALREADY_PRESENT",
+      "decision": "ALREADY_PRESENT",
+      "changed_bindings": {
+        "internal/application/service/metric_hook.go": {
+          "previous_blob": "c24707546cd401cd1b956d6ae9243418654c2679",
+          "507ff_blob": "c24707546cd401cd1b956d6ae9243418654c2679",
+          "final736_blob": "0cd267c2ebaa9fa43d8e6e8c5be3d4ae9a899eb4",
+          "module": "evaluation_negative",
+          "source_diff_507ff_736_sha256": "c464d176f2c987160411569d9d5c7c968a97c39627bfbeaef25585cd29cf6301"
+        },
+        "internal/application/service/evaluation.go": {
+          "previous_blob": "3a892430ea76f5e9b6b0fdfd6586755ced533f8a",
+          "507ff_blob": "3a892430ea76f5e9b6b0fdfd6586755ced533f8a",
+          "final736_blob": "78220e9510e9475b80be249bf4898c1bf4af1f49",
+          "module": "evaluation_negative",
+          "source_diff_507ff_736_sha256": "31c1f0fb1b56bc1543d71abe9ca4f709e4e83c37a528d2090044a75993d6cfac"
+        }
+      },
+      "registry_record_sha256": "996b073e9c9d192b9dfec71f4d80f6bcfb24715cc2cdc2a2214a42104f8806e2",
+      "new_original_review_count": 0
+    },
+    "0419d0f92068d11b6be59308f2396f0202c8fe0f": {
+      "prior_record_sha256": "e545cc08d28ca9712c015d447bf19ee6c0fa817e5e2405e76f40ec8eeb053f7a",
+      "prior_decision": "PARTIAL",
+      "decision": "PARTIAL",
+      "changed_bindings": {
+        "internal/application/service/retriever/keywords_vector_hybrid_indexer.go": {
+          "previous_blob": "3b9f954bdca27c884a9fee89dd0ed1d8f4c4d9c4",
+          "507ff_blob": "c7466791a594f5185286f9f15d60dbf551f7a164",
+          "final736_blob": "c7466791a594f5185286f9f15d60dbf551f7a164",
+          "module": "single_index_scope",
+          "source_diff_507ff_736_sha256": null
+        }
+      },
+      "registry_record_sha256": "1a61abbc27698b1f6130afa1c9f30f21b1b78f0792054ad64f78a2af86ad8641",
+      "new_original_review_count": 0
+    },
+    "79298a35838719cdc332e039ff2f31c5d722fa09": {
+      "prior_record_sha256": "c591f9f14b77e0003f61fc1e6eec5d223dbe6cba333964854d08d8f0fbd043b0",
+      "prior_decision": "BETTER_LOCAL",
+      "decision": "BETTER_LOCAL",
+      "changed_bindings": {
+        "internal/application/service/evaluation.go": {
+          "previous_blob": "3a892430ea76f5e9b6b0fdfd6586755ced533f8a",
+          "507ff_blob": "3a892430ea76f5e9b6b0fdfd6586755ced533f8a",
+          "final736_blob": "78220e9510e9475b80be249bf4898c1bf4af1f49",
+          "module": "evaluation_negative",
+          "source_diff_507ff_736_sha256": "31c1f0fb1b56bc1543d71abe9ca4f709e4e83c37a528d2090044a75993d6cfac"
+        },
+        "internal/application/service/evaluation_runs.go": {
+          "previous_blob": "5ad3927a7aa9e7b716f921e46e47d3c2a713ff0e",
+          "507ff_blob": "5ad3927a7aa9e7b716f921e46e47d3c2a713ff0e",
+          "final736_blob": "3d265aa63aa6054242631ed48270e715fce27bfe",
+          "module": "evaluation_negative",
+          "source_diff_507ff_736_sha256": "df6fc2f80434b89751aa5aef8e6654926664ba54dc19a8fe6cd158b98bf419ae"
+        },
+        "internal/types/interfaces/evaluation_center.go": {
+          "previous_blob": "bb52f19582446265acaf4a115a1a467aa0565fab",
+          "507ff_blob": "bb52f19582446265acaf4a115a1a467aa0565fab",
+          "final736_blob": "a8fc056a2bca797f8ff9c49da705f6b730c672fc",
+          "module": "evaluation_negative",
+          "source_diff_507ff_736_sha256": "95980abd18fcc6064e0cc54041f12d3954b17a61566df538f134023ac537fe3e"
+        },
+        "frontend/src/utils/evaluationComparison.ts": {
+          "previous_blob": "3ee9782218946c016196130055a9dee483ea3238",
+          "507ff_blob": "3ee9782218946c016196130055a9dee483ea3238",
+          "final736_blob": "09766712fab5a2e8a89375ae83f3fd147176cdd5",
+          "module": "evaluation_negative",
+          "source_diff_507ff_736_sha256": "ae53fced15b603dc837c7c62a944ecf1764c6ac4b2577b0c4bca7b42900f97f2"
+        },
+        "frontend/src/utils/evaluationComparison.test.ts": {
+          "previous_blob": "33f47e87b852c50b21c65ffec52361df439714ae",
+          "507ff_blob": "33f47e87b852c50b21c65ffec52361df439714ae",
+          "final736_blob": "4987ad842b8f3f7cc0fbc9b488fe9bcdc5de3739",
+          "module": "evaluation_negative",
+          "source_diff_507ff_736_sha256": "9abd758e149807bb1130c9cdadf33621c7961134cf4fcb1289d02b7099dc22c0"
+        },
+        "frontend/src/api/evaluation.ts": {
+          "previous_blob": "74b0d8ca9453d62ff8d7b634915cf1bfc014164f",
+          "507ff_blob": "74b0d8ca9453d62ff8d7b634915cf1bfc014164f",
+          "final736_blob": "9402600651d51823f6bb915a92469b644a67460b",
+          "module": "evaluation_negative",
+          "source_diff_507ff_736_sha256": "7d015c91cabfd47971fefd8c2e6037d202c7fa6f1d13b5b393726402aa1d6d81"
+        },
+        "frontend/src/views/evaluation/EvaluationCenter.vue": {
+          "previous_blob": "7509d7d382162f39486256bcfb2dcb9c605e4e68",
+          "507ff_blob": "7509d7d382162f39486256bcfb2dcb9c605e4e68",
+          "final736_blob": "40f764cd0ef617413af04e3d645374cb6269f96c",
+          "module": "evaluation_negative",
+          "source_diff_507ff_736_sha256": "0c4dd18cfe2d63d53c5aa9dd01dbcd24a866723a6782ffad7b445b92eb9c396b"
+        },
+        ".github/workflows/upstream-v091-evaluation-center.yml": {
+          "previous_blob": "bb41006f5560bc3f9480fb327876917b6e3789e6",
+          "507ff_blob": "bb41006f5560bc3f9480fb327876917b6e3789e6",
+          "final736_blob": "4f7c3e69c1eb03edc8a6df26323dbe3b72d72748",
+          "module": "historical_submission_docs_ci",
+          "source_diff_507ff_736_sha256": "d8068f80da0c77b912234e528c36ba25617dc2b2f0e0ff5b9430a88c77c93c5b"
+        },
+        "frontend/src/views/evaluation/EvaluationItemAnalysis.vue": {
+          "previous_blob": "7d158f261772f5c2cab7760264fa01882e55eb82",
+          "507ff_blob": "7d158f261772f5c2cab7760264fa01882e55eb82",
+          "final736_blob": "0ea027a6bbe8314d3e54f9f86970630925626415",
+          "module": "evaluation_negative",
+          "source_diff_507ff_736_sha256": "278bd91b1bc499b689b86e5ea3c266e5fa4c9a6cc3b8a808ff7b4a73d186b0f4"
+        },
+        "frontend/src/views/evaluation/EvaluationItemAnalysis.test.ts": {
+          "previous_blob": "97322eca1a2ff3036739cd9fb58924be58bc1708",
+          "507ff_blob": "97322eca1a2ff3036739cd9fb58924be58bc1708",
+          "final736_blob": "46fedb6c66c7c440d7bc4409239507d2a0428dc7",
+          "module": "evaluation_negative",
+          "source_diff_507ff_736_sha256": "fa8a411a89c3ac5a2b8b66a8b0ab07865732711a2107abb93d14dff7e35f5d68"
+        }
+      },
+      "registry_record_sha256": "df21f73b44f4e13b5aac26fe3909ee0a97941c908f3c5849123a68ca6887e35a",
+      "new_original_review_count": 0
+    },
+    "c920471d236ce8320246e24a6e6ea53dd8e940be": {
+      "prior_record_sha256": "718df97bd2115423f121be688a2e6c55ab343c21504cbe4924a802d2d590ac21",
+      "prior_decision": "ADAPT",
+      "decision": "ADAPT",
+      "changed_bindings": {
+        "internal/application/service/evaluation.go": {
+          "previous_blob": "3a892430ea76f5e9b6b0fdfd6586755ced533f8a",
+          "507ff_blob": "3a892430ea76f5e9b6b0fdfd6586755ced533f8a",
+          "final736_blob": "78220e9510e9475b80be249bf4898c1bf4af1f49",
+          "module": "evaluation_negative",
+          "source_diff_507ff_736_sha256": "31c1f0fb1b56bc1543d71abe9ca4f709e4e83c37a528d2090044a75993d6cfac"
+        },
+        "internal/application/service/evaluation_runs.go": {
+          "previous_blob": "5ad3927a7aa9e7b716f921e46e47d3c2a713ff0e",
+          "507ff_blob": "5ad3927a7aa9e7b716f921e46e47d3c2a713ff0e",
+          "final736_blob": "3d265aa63aa6054242631ed48270e715fce27bfe",
+          "module": "evaluation_negative",
+          "source_diff_507ff_736_sha256": "df6fc2f80434b89751aa5aef8e6654926664ba54dc19a8fe6cd158b98bf419ae"
+        },
+        "frontend/src/api/evaluation.ts": {
+          "previous_blob": "74b0d8ca9453d62ff8d7b634915cf1bfc014164f",
+          "507ff_blob": "74b0d8ca9453d62ff8d7b634915cf1bfc014164f",
+          "final736_blob": "9402600651d51823f6bb915a92469b644a67460b",
+          "module": "evaluation_negative",
+          "source_diff_507ff_736_sha256": "7d015c91cabfd47971fefd8c2e6037d202c7fa6f1d13b5b393726402aa1d6d81"
+        },
+        "frontend/src/views/evaluation/EvaluationCenter.vue": {
+          "previous_blob": "7509d7d382162f39486256bcfb2dcb9c605e4e68",
+          "507ff_blob": "7509d7d382162f39486256bcfb2dcb9c605e4e68",
+          "final736_blob": "40f764cd0ef617413af04e3d645374cb6269f96c",
+          "module": "evaluation_negative",
+          "source_diff_507ff_736_sha256": "0c4dd18cfe2d63d53c5aa9dd01dbcd24a866723a6782ffad7b445b92eb9c396b"
+        }
+      },
+      "registry_record_sha256": "e58b09da08f3f1c32ea6887f5e68e215d35112608c5efaaf9a5aa176e4206f7d",
+      "new_original_review_count": 0
+    },
+    "9efe94cc6f6d623590098f1fb355dd1f2e63b8f5": {
+      "prior_record_sha256": "ebc0ae7363de63cb2218f3ad2febf27da669b075f26d5f28570c9c47a23d9d68",
+      "prior_decision": "ADAPT",
+      "decision": "ADAPT",
+      "changed_bindings": {
+        "internal/application/service/evaluation.go": {
+          "previous_blob": "3a892430ea76f5e9b6b0fdfd6586755ced533f8a",
+          "507ff_blob": "3a892430ea76f5e9b6b0fdfd6586755ced533f8a",
+          "final736_blob": "78220e9510e9475b80be249bf4898c1bf4af1f49",
+          "module": "evaluation_negative",
+          "source_diff_507ff_736_sha256": "31c1f0fb1b56bc1543d71abe9ca4f709e4e83c37a528d2090044a75993d6cfac"
+        },
+        "internal/application/service/evaluation_runs.go": {
+          "previous_blob": "5ad3927a7aa9e7b716f921e46e47d3c2a713ff0e",
+          "507ff_blob": "5ad3927a7aa9e7b716f921e46e47d3c2a713ff0e",
+          "final736_blob": "3d265aa63aa6054242631ed48270e715fce27bfe",
+          "module": "evaluation_negative",
+          "source_diff_507ff_736_sha256": "df6fc2f80434b89751aa5aef8e6654926664ba54dc19a8fe6cd158b98bf419ae"
+        },
+        "frontend/src/api/evaluation.ts": {
+          "previous_blob": "74b0d8ca9453d62ff8d7b634915cf1bfc014164f",
+          "507ff_blob": "74b0d8ca9453d62ff8d7b634915cf1bfc014164f",
+          "final736_blob": "9402600651d51823f6bb915a92469b644a67460b",
+          "module": "evaluation_negative",
+          "source_diff_507ff_736_sha256": "7d015c91cabfd47971fefd8c2e6037d202c7fa6f1d13b5b393726402aa1d6d81"
+        },
+        "frontend/src/views/evaluation/EvaluationCenter.vue": {
+          "previous_blob": "7509d7d382162f39486256bcfb2dcb9c605e4e68",
+          "507ff_blob": "7509d7d382162f39486256bcfb2dcb9c605e4e68",
+          "final736_blob": "40f764cd0ef617413af04e3d645374cb6269f96c",
+          "module": "evaluation_negative",
+          "source_diff_507ff_736_sha256": "0c4dd18cfe2d63d53c5aa9dd01dbcd24a866723a6782ffad7b445b92eb9c396b"
+        }
+      },
+      "registry_record_sha256": "1b4cd260d72a423f5ec293c43c9d6644dc5489b11467f0fa73c2ae3ef12be99c",
+      "new_original_review_count": 0
+    },
+    "09b9c98d545cbdef978068c3ec298313243a07a7": {
+      "prior_record_sha256": "5428acf023b6bf7d7fbc0884c2f5cb6a24915d0062f59d839dd1cb27fd7999d3",
+      "prior_decision": "ADAPT",
+      "decision": "ADAPT",
+      "changed_bindings": {
+        "internal/application/service/evaluation.go": {
+          "previous_blob": "3a892430ea76f5e9b6b0fdfd6586755ced533f8a",
+          "507ff_blob": "3a892430ea76f5e9b6b0fdfd6586755ced533f8a",
+          "final736_blob": "78220e9510e9475b80be249bf4898c1bf4af1f49",
+          "module": "evaluation_negative",
+          "source_diff_507ff_736_sha256": "31c1f0fb1b56bc1543d71abe9ca4f709e4e83c37a528d2090044a75993d6cfac"
+        },
+        "internal/application/service/evaluation_runs.go": {
+          "previous_blob": "5ad3927a7aa9e7b716f921e46e47d3c2a713ff0e",
+          "507ff_blob": "5ad3927a7aa9e7b716f921e46e47d3c2a713ff0e",
+          "final736_blob": "3d265aa63aa6054242631ed48270e715fce27bfe",
+          "module": "evaluation_negative",
+          "source_diff_507ff_736_sha256": "df6fc2f80434b89751aa5aef8e6654926664ba54dc19a8fe6cd158b98bf419ae"
+        },
+        "frontend/src/api/evaluation.ts": {
+          "previous_blob": "74b0d8ca9453d62ff8d7b634915cf1bfc014164f",
+          "507ff_blob": "74b0d8ca9453d62ff8d7b634915cf1bfc014164f",
+          "final736_blob": "9402600651d51823f6bb915a92469b644a67460b",
+          "module": "evaluation_negative",
+          "source_diff_507ff_736_sha256": "7d015c91cabfd47971fefd8c2e6037d202c7fa6f1d13b5b393726402aa1d6d81"
+        },
+        "frontend/src/views/evaluation/EvaluationCenter.vue": {
+          "previous_blob": "7509d7d382162f39486256bcfb2dcb9c605e4e68",
+          "507ff_blob": "7509d7d382162f39486256bcfb2dcb9c605e4e68",
+          "final736_blob": "40f764cd0ef617413af04e3d645374cb6269f96c",
+          "module": "evaluation_negative",
+          "source_diff_507ff_736_sha256": "0c4dd18cfe2d63d53c5aa9dd01dbcd24a866723a6782ffad7b445b92eb9c396b"
+        }
+      },
+      "registry_record_sha256": "f74c60b9266c4fbb5b49a3897c2e856f3883c82f06a547edfffa8f84d7d285e7",
+      "new_original_review_count": 0
+    },
+    "691e2f427d491fee4db0a296cdbbd4dacc189574": {
+      "prior_record_sha256": "6a56a7a0e472742eb69b75b63ce47fde51523b95434c8ee38572281f3f310992",
+      "prior_decision": "DEFER",
+      "decision": "DEFER",
+      "changed_bindings": {
+        "internal/application/service/evaluation.go": {
+          "previous_blob": "3a892430ea76f5e9b6b0fdfd6586755ced533f8a",
+          "507ff_blob": "3a892430ea76f5e9b6b0fdfd6586755ced533f8a",
+          "final736_blob": "78220e9510e9475b80be249bf4898c1bf4af1f49",
+          "module": "evaluation_negative",
+          "source_diff_507ff_736_sha256": "31c1f0fb1b56bc1543d71abe9ca4f709e4e83c37a528d2090044a75993d6cfac"
+        },
+        "internal/application/service/evaluation_runs.go": {
+          "previous_blob": "5ad3927a7aa9e7b716f921e46e47d3c2a713ff0e",
+          "507ff_blob": "5ad3927a7aa9e7b716f921e46e47d3c2a713ff0e",
+          "final736_blob": "3d265aa63aa6054242631ed48270e715fce27bfe",
+          "module": "evaluation_negative",
+          "source_diff_507ff_736_sha256": "df6fc2f80434b89751aa5aef8e6654926664ba54dc19a8fe6cd158b98bf419ae"
+        },
+        "frontend/src/api/evaluation.ts": {
+          "previous_blob": "74b0d8ca9453d62ff8d7b634915cf1bfc014164f",
+          "507ff_blob": "74b0d8ca9453d62ff8d7b634915cf1bfc014164f",
+          "final736_blob": "9402600651d51823f6bb915a92469b644a67460b",
+          "module": "evaluation_negative",
+          "source_diff_507ff_736_sha256": "7d015c91cabfd47971fefd8c2e6037d202c7fa6f1d13b5b393726402aa1d6d81"
+        },
+        "frontend/src/views/evaluation/EvaluationCenter.vue": {
+          "previous_blob": "7509d7d382162f39486256bcfb2dcb9c605e4e68",
+          "507ff_blob": "7509d7d382162f39486256bcfb2dcb9c605e4e68",
+          "final736_blob": "40f764cd0ef617413af04e3d645374cb6269f96c",
+          "module": "evaluation_negative",
+          "source_diff_507ff_736_sha256": "0c4dd18cfe2d63d53c5aa9dd01dbcd24a866723a6782ffad7b445b92eb9c396b"
+        }
+      },
+      "registry_record_sha256": "8be10a6971427276bcc9fbd8851741f6771d691cb2c11c1e5355fb4df42383ff",
+      "new_original_review_count": 0
+    },
+    "00474f734d6c7c0911d7485465d7c7286d0047cb": {
+      "prior_record_sha256": "9f08142954613f81fcb5d13e8b7d50a06b9be18936cdc574980a49251aa8023f",
+      "prior_decision": "ADAPT",
+      "decision": "ADAPT",
+      "changed_bindings": {
+        "internal/database/migration_sqlite_versioned_schema_test.go": {
+          "previous_blob": "1235dd0d2503c6c0614e7750935f35fb674e7b89",
+          "507ff_blob": "1235dd0d2503c6c0614e7750935f35fb674e7b89",
+          "final736_blob": "1d9a7a525af8c820d3cef1997c95dd290c1d753b",
+          "module": "migration_expectations",
+          "source_diff_507ff_736_sha256": "fd530874e9a1f9d143a9b0ea3460ff4eca70b5a4c8332b154e4501a66ae49d00"
+        },
+        "migrations/migration-map.json": {
+          "previous_blob": "a8ecba69ea9425ea62ca3e8f69e3cb110d47179c",
+          "507ff_blob": "a8ecba69ea9425ea62ca3e8f69e3cb110d47179c",
+          "final736_blob": "8b805461717804df479cab602a6e4261c8b86d9c",
+          "module": "migration_expectations",
+          "source_diff_507ff_736_sha256": "f578ddb2905005042602a7047efe2186ccb7a1aabdb584bf3702155e01a60fd4"
+        }
+      },
+      "registry_record_sha256": "c0c4585a446538102bdd709ed9e8f44f51ef8b2c1bbfec7f500d5762142d3076",
+      "new_original_review_count": 0
+    },
+    "832b5fede868f1efbafd720bad3e38d36e1b4a60": {
+      "prior_record_sha256": "d2b758120cc58dbce366b3aceaf885e888b7ece500984fef00d500ec24481c54",
+      "prior_decision": "ADAPT",
+      "decision": "ADAPT",
+      "changed_bindings": {
+        "frontend/src/views/evaluation/EvaluationCenter.vue": {
+          "previous_blob": "7509d7d382162f39486256bcfb2dcb9c605e4e68",
+          "507ff_blob": "7509d7d382162f39486256bcfb2dcb9c605e4e68",
+          "final736_blob": "40f764cd0ef617413af04e3d645374cb6269f96c",
+          "module": "evaluation_negative",
+          "source_diff_507ff_736_sha256": "0c4dd18cfe2d63d53c5aa9dd01dbcd24a866723a6782ffad7b445b92eb9c396b"
+        },
+        "internal/application/service/evaluation.go": {
+          "previous_blob": "3a892430ea76f5e9b6b0fdfd6586755ced533f8a",
+          "507ff_blob": "3a892430ea76f5e9b6b0fdfd6586755ced533f8a",
+          "final736_blob": "78220e9510e9475b80be249bf4898c1bf4af1f49",
+          "module": "evaluation_negative",
+          "source_diff_507ff_736_sha256": "31c1f0fb1b56bc1543d71abe9ca4f709e4e83c37a528d2090044a75993d6cfac"
+        },
+        "internal/application/service/evaluation_runs.go": {
+          "previous_blob": "5ad3927a7aa9e7b716f921e46e47d3c2a713ff0e",
+          "507ff_blob": "5ad3927a7aa9e7b716f921e46e47d3c2a713ff0e",
+          "final736_blob": "3d265aa63aa6054242631ed48270e715fce27bfe",
+          "module": "evaluation_negative",
+          "source_diff_507ff_736_sha256": "df6fc2f80434b89751aa5aef8e6654926664ba54dc19a8fe6cd158b98bf419ae"
+        },
+        "internal/types/evaluation.go": {
+          "previous_blob": "1ffb04b26af856e81d912d1ae456e30b63baec89",
+          "507ff_blob": "1ffb04b26af856e81d912d1ae456e30b63baec89",
+          "final736_blob": "d6c9a3fd496a415c5a96cdd0d21801b0c49c1117",
+          "module": "evaluation_negative",
+          "source_diff_507ff_736_sha256": "8cea7b9b98ff190204f862b76a02c4cfb4e83626e6022357d1123f6514267f7d"
+        }
+      },
+      "registry_record_sha256": "2d4f37408357ffb82f06ae6361ed1833eec3f7c34c592e07f4c5de40a70daaae",
+      "new_original_review_count": 0
+    },
+    "dacb9c2643bdfe7b3f95e0d96e1584513b27f3a2": {
+      "prior_record_sha256": "d7c05279b6aab4c1f267b33e069ec7387897379d0f2b2b0eb8a63d6815c6c2d1",
+      "prior_decision": "PARTIAL",
+      "decision": "PARTIAL",
+      "changed_bindings": {
+        "internal/application/service/evaluation.go": {
+          "previous_blob": "3a892430ea76f5e9b6b0fdfd6586755ced533f8a",
+          "507ff_blob": "3a892430ea76f5e9b6b0fdfd6586755ced533f8a",
+          "final736_blob": "78220e9510e9475b80be249bf4898c1bf4af1f49",
+          "module": "evaluation_negative",
+          "source_diff_507ff_736_sha256": "31c1f0fb1b56bc1543d71abe9ca4f709e4e83c37a528d2090044a75993d6cfac"
+        },
+        "internal/database/migration_sqlite_versioned_schema_test.go": {
+          "previous_blob": "1235dd0d2503c6c0614e7750935f35fb674e7b89",
+          "507ff_blob": "1235dd0d2503c6c0614e7750935f35fb674e7b89",
+          "final736_blob": "1d9a7a525af8c820d3cef1997c95dd290c1d753b",
+          "module": "migration_expectations",
+          "source_diff_507ff_736_sha256": "fd530874e9a1f9d143a9b0ea3460ff4eca70b5a4c8332b154e4501a66ae49d00"
+        }
+      },
+      "registry_record_sha256": "cdfa602712347c610f617a4c443bd15ac28bcc832a90cd6b1cdb877deaade1f1",
+      "new_original_review_count": 0
+    },
+    "c1979838044d644b8f44c9835467c43082b1bfa7": {
+      "prior_record_sha256": "bfce6f1c613ec6ee3fc49faed6ed1d644f93a8d2e057a9a4b20b439ebc25703b",
+      "prior_decision": "DEFER",
+      "decision": "DEFER",
+      "changed_bindings": {
+        "internal/database/migration_sqlite_versioned_schema_test.go": {
+          "previous_blob": "1235dd0d2503c6c0614e7750935f35fb674e7b89",
+          "507ff_blob": "1235dd0d2503c6c0614e7750935f35fb674e7b89",
+          "final736_blob": "1d9a7a525af8c820d3cef1997c95dd290c1d753b",
+          "module": "migration_expectations",
+          "source_diff_507ff_736_sha256": "fd530874e9a1f9d143a9b0ea3460ff4eca70b5a4c8332b154e4501a66ae49d00"
+        }
+      },
+      "registry_record_sha256": "1ffbb4edca186a8d81e76cf23d47209d5ebd7208491f644b3f7e9982204c3191",
+      "new_original_review_count": 0
+    },
+    "538437e42932763674ff8b9e620cc0ae86a526b8": {
+      "prior_record_sha256": "111f99d5393651054b2e945094105c6e2bf1c4dde6dd7a9a40c0f4500aee3243",
+      "prior_decision": "ADAPT",
+      "decision": "ADAPT",
+      "changed_bindings": {
+        "internal/application/service/retriever/keywords_vector_hybrid_indexer.go": {
+          "previous_blob": "3b9f954bdca27c884a9fee89dd0ed1d8f4c4d9c4",
+          "507ff_blob": "c7466791a594f5185286f9f15d60dbf551f7a164",
+          "final736_blob": "c7466791a594f5185286f9f15d60dbf551f7a164",
+          "module": "single_index_scope",
+          "source_diff_507ff_736_sha256": null
+        }
+      },
+      "registry_record_sha256": "452de7f84e154d628371ac14fed0dc1778608b3575397a50171511510f9cfb45",
+      "new_original_review_count": 0
+    },
+    "968ca9fb1b7dab6f96dcbf3ee7e4c330abca253f": {
+      "prior_record_sha256": "21d324f178dfe71fc02fc31d0772ca51db8c3ca1841f622531d8f5c9eec24aeb",
+      "prior_decision": "DEFER",
+      "decision": "DEFER",
+      "changed_bindings": {
+        "internal/database/migration_sqlite_versioned_schema_test.go": {
+          "previous_blob": "1235dd0d2503c6c0614e7750935f35fb674e7b89",
+          "507ff_blob": "1235dd0d2503c6c0614e7750935f35fb674e7b89",
+          "final736_blob": "1d9a7a525af8c820d3cef1997c95dd290c1d753b",
+          "module": "migration_expectations",
+          "source_diff_507ff_736_sha256": "fd530874e9a1f9d143a9b0ea3460ff4eca70b5a4c8332b154e4501a66ae49d00"
+        }
+      },
+      "registry_record_sha256": "f6b0ce727d3d2f25bff645fa5c177355896ebe301c130cf3fbc876163c6dd659",
+      "new_original_review_count": 0
+    },
+    "234aa948db29c10f5ed4b7939285c7b3711c5d4c": {
+      "prior_record_sha256": "3c2f8bdacb96be89ac565dd826d93b9620ce77e037f4ee6f579733181e817b3d",
+      "prior_decision": "ADAPT",
+      "decision": "ADAPT",
+      "changed_bindings": {
+        "internal/mcp/oauth_lifecycle.go": {
+          "previous_blob": "c55b55b1bd52e1ec45c1e7aa81eb512492cc9d1a",
+          "507ff_blob": "c55b55b1bd52e1ec45c1e7aa81eb512492cc9d1a",
+          "final736_blob": "11545abc53e56a2ed94cbf304e9e1c0b05b4612f",
+          "module": "oauth_utc",
+          "source_diff_507ff_736_sha256": "1ce0bbcbc976cd9b8958143b7bf3269bfab6990857977b9eddb444ed10648c6f"
+        },
+        "internal/types/evaluation.go": {
+          "previous_blob": "1ffb04b26af856e81d912d1ae456e30b63baec89",
+          "507ff_blob": "1ffb04b26af856e81d912d1ae456e30b63baec89",
+          "final736_blob": "d6c9a3fd496a415c5a96cdd0d21801b0c49c1117",
+          "module": "evaluation_negative",
+          "source_diff_507ff_736_sha256": "8cea7b9b98ff190204f862b76a02c4cfb4e83626e6022357d1123f6514267f7d"
+        }
+      },
+      "registry_record_sha256": "cc637533ccbd73f5748cde7b4e8279f511afce179ec73465d5b5160994445510",
+      "new_original_review_count": 0
+    },
+    "973d9d051f2d2a1704bf3a92dd6b1c0b3d1988d4": {
+      "prior_record_sha256": "571aaa1ac73d8ff0998b9e1c4e58409539dd2c535e1d25f957527e3ee14a607e",
+      "prior_decision": "ADAPT",
+      "decision": "ADAPT",
+      "changed_bindings": {
+        "internal/database/migration_sqlite_versioned_schema_test.go": {
+          "previous_blob": "1235dd0d2503c6c0614e7750935f35fb674e7b89",
+          "507ff_blob": "1235dd0d2503c6c0614e7750935f35fb674e7b89",
+          "final736_blob": "1d9a7a525af8c820d3cef1997c95dd290c1d753b",
+          "module": "migration_expectations",
+          "source_diff_507ff_736_sha256": "fd530874e9a1f9d143a9b0ea3460ff4eca70b5a4c8332b154e4501a66ae49d00"
+        }
+      },
+      "registry_record_sha256": "f755d7ffff990a5d2cd2e09d467efdacd6602dd6a2564a8bbb133bbf6940d763",
+      "new_original_review_count": 0
+    },
+    "f07f7ff0282ae6b0a4be0e49e80ac08bdde03b7c": {
+      "prior_record_sha256": "88cab493d1550e0a68d393fa27a29d4478ddb00fe27fa3e3ff817072dfba1a68",
+      "prior_decision": "ADAPT",
+      "decision": "ADAPT",
+      "changed_bindings": {
+        "internal/database/migration_sqlite_versioned_schema_test.go": {
+          "previous_blob": "1235dd0d2503c6c0614e7750935f35fb674e7b89",
+          "507ff_blob": "1235dd0d2503c6c0614e7750935f35fb674e7b89",
+          "final736_blob": "1d9a7a525af8c820d3cef1997c95dd290c1d753b",
+          "module": "migration_expectations",
+          "source_diff_507ff_736_sha256": "fd530874e9a1f9d143a9b0ea3460ff4eca70b5a4c8332b154e4501a66ae49d00"
+        }
+      },
+      "registry_record_sha256": "4f019b8dcf382643c05ba92c67a5bbf28ab9b7f21d0fcfacf3972f268f620410",
+      "new_original_review_count": 0
+    },
+    "ba253bcbacd28d2d465b7a6955a1cfd9f75fe0f8": {
+      "prior_record_sha256": "0d911049c1818bda0e5472a4754b3ba6c2557216b22e9feec8743a13de10c092",
+      "prior_decision": "ADAPT",
+      "decision": "ADAPT",
+      "changed_bindings": {
+        "internal/database/migration_sqlite_versioned_schema_test.go": {
+          "previous_blob": "1235dd0d2503c6c0614e7750935f35fb674e7b89",
+          "507ff_blob": "1235dd0d2503c6c0614e7750935f35fb674e7b89",
+          "final736_blob": "1d9a7a525af8c820d3cef1997c95dd290c1d753b",
+          "module": "migration_expectations",
+          "source_diff_507ff_736_sha256": "fd530874e9a1f9d143a9b0ea3460ff4eca70b5a4c8332b154e4501a66ae49d00"
+        },
+        "internal/mcp/client.go": {
+          "previous_blob": "b96bdfa5271a1dbefa824d70f54d4f691641191b",
+          "507ff_blob": "19c677f6626dd64e2cf2e052bde4391e04ff0253",
+          "final736_blob": "19c677f6626dd64e2cf2e052bde4391e04ff0253",
+          "module": "mcp_resource_pagination",
+          "source_diff_507ff_736_sha256": null
+        }
+      },
+      "registry_record_sha256": "fa65d1e6131b93a45a449220eb67f2c0d223558e63d212b7a2291b8303e4a462",
+      "new_original_review_count": 0
+    },
+    "c8896e4aaa36264e54cc9de51bf0436c791e5a4d": {
+      "prior_record_sha256": "e3720dbc61ca33f64420478383d8576cf76a768c8dee54596a54f9055569ea5a",
+      "prior_decision": "MERGE",
+      "decision": "MERGE",
+      "changed_bindings": {
+        "internal/types/evaluation.go": {
+          "previous_blob": "1ffb04b26af856e81d912d1ae456e30b63baec89",
+          "507ff_blob": "1ffb04b26af856e81d912d1ae456e30b63baec89",
+          "final736_blob": "d6c9a3fd496a415c5a96cdd0d21801b0c49c1117",
+          "module": "evaluation_negative",
+          "source_diff_507ff_736_sha256": "8cea7b9b98ff190204f862b76a02c4cfb4e83626e6022357d1123f6514267f7d"
+        }
+      },
+      "registry_record_sha256": "eb304a5bd6450ff375933e8e622262a8ff1010399553afd5ff38c6e016b100a4",
+      "new_original_review_count": 0
+    },
+    "172d0a85ab17e74abe8f987927ad1b9fd3eeb29a": {
+      "prior_record_sha256": "0abcd8cef50d6973c767bf554466d0e9bafee49e7e2cddec994f5eb6a88c2ae0",
+      "prior_decision": "ADAPT",
+      "decision": "ADAPT",
+      "changed_bindings": {
+        "internal/mcp/client.go": {
+          "previous_blob": "b96bdfa5271a1dbefa824d70f54d4f691641191b",
+          "507ff_blob": "19c677f6626dd64e2cf2e052bde4391e04ff0253",
+          "final736_blob": "19c677f6626dd64e2cf2e052bde4391e04ff0253",
+          "module": "mcp_resource_pagination",
+          "source_diff_507ff_736_sha256": null
+        }
+      },
+      "registry_record_sha256": "a91646cba057b5a8975a66b7f1f1f66b7841f790045e36d20f79a485aa3df99f",
+      "new_original_review_count": 0
+    },
+    "1a21af1b827072589eddcc9def0b91433399480c": {
+      "prior_record_sha256": "96f3a60e80cf4c66abf339fcc01ad4750cdd548d0df7df7c60894bf84686ac3b",
+      "prior_decision": "ADAPT",
+      "decision": "ADAPT",
+      "changed_bindings": {
+        "internal/mcp/client.go": {
+          "previous_blob": "b96bdfa5271a1dbefa824d70f54d4f691641191b",
+          "507ff_blob": "19c677f6626dd64e2cf2e052bde4391e04ff0253",
+          "final736_blob": "19c677f6626dd64e2cf2e052bde4391e04ff0253",
+          "module": "mcp_resource_pagination",
+          "source_diff_507ff_736_sha256": null
+        }
+      },
+      "registry_record_sha256": "988a2bf46af7fc1e5ab8bf34acec47ff92ae7a8805bf9fde9bdc4ad6c7c10ace",
+      "new_original_review_count": 0
+    },
+    "be581c41e0f17db25fd50493c345a5c43a8db138": {
+      "prior_record_sha256": "a9e4cd683971918e7e313862ae8a65076c30cdbbb31fedea1e0311267b2069cf",
+      "prior_decision": "ADAPT",
+      "decision": "ADAPT",
+      "changed_bindings": {
+        "internal/mcp/client.go": {
+          "previous_blob": "b96bdfa5271a1dbefa824d70f54d4f691641191b",
+          "507ff_blob": "19c677f6626dd64e2cf2e052bde4391e04ff0253",
+          "final736_blob": "19c677f6626dd64e2cf2e052bde4391e04ff0253",
+          "module": "mcp_resource_pagination",
+          "source_diff_507ff_736_sha256": null
+        },
+        "internal/mcp/oauth_lifecycle.go": {
+          "previous_blob": "c55b55b1bd52e1ec45c1e7aa81eb512492cc9d1a",
+          "507ff_blob": "c55b55b1bd52e1ec45c1e7aa81eb512492cc9d1a",
+          "final736_blob": "11545abc53e56a2ed94cbf304e9e1c0b05b4612f",
+          "module": "oauth_utc",
+          "source_diff_507ff_736_sha256": "1ce0bbcbc976cd9b8958143b7bf3269bfab6990857977b9eddb444ed10648c6f"
+        }
+      },
+      "registry_record_sha256": "4e5649492e1b719bd8bbd7807bf1f2a8599247bba5983ed7395cedea11ec5ea3",
+      "new_original_review_count": 0
+    },
+    "0c5d28abb7917b49d36f79bafb78fb59796a068b": {
+      "prior_record_sha256": "1fba8e59f6a2db753cc2e053ecfbacc55e3916e3deee811bc1d817629f399208",
+      "prior_decision": "DEFER",
+      "decision": "DEFER",
+      "changed_bindings": {
+        "internal/application/service/retriever/keywords_vector_hybrid_indexer.go": {
+          "previous_blob": "3b9f954bdca27c884a9fee89dd0ed1d8f4c4d9c4",
+          "507ff_blob": "c7466791a594f5185286f9f15d60dbf551f7a164",
+          "final736_blob": "c7466791a594f5185286f9f15d60dbf551f7a164",
+          "module": "single_index_scope",
+          "source_diff_507ff_736_sha256": null
+        }
+      },
+      "registry_record_sha256": "d444f180f0f4fdf1a4654d4d18a5b70c5752d523171b0f036f2d9f9c7acdeb85",
+      "new_original_review_count": 0
+    },
+    "28734725a3567d5d12a0b190b0e5bccbb91b252c": {
+      "prior_record_sha256": "e960da446825888d769e041afc600fd88475bccd05e0284c5b897c4f23025b33",
+      "prior_decision": "BETTER_LOCAL",
+      "decision": "BETTER_LOCAL",
+      "changed_bindings": {
+        "internal/mcp/client.go": {
+          "previous_blob": "b96bdfa5271a1dbefa824d70f54d4f691641191b",
+          "507ff_blob": "19c677f6626dd64e2cf2e052bde4391e04ff0253",
+          "final736_blob": "19c677f6626dd64e2cf2e052bde4391e04ff0253",
+          "module": "mcp_resource_pagination",
+          "source_diff_507ff_736_sha256": null
+        }
+      },
+      "registry_record_sha256": "d368f5bcac2a4859897168940de5a9bde3915285eac3a753e0f22dea4a5d0b4e",
+      "new_original_review_count": 0
+    },
+    "4243018ff1f55ccd92baebf4da0a1057317cc644": {
+      "prior_record_sha256": "17b33dc51bc4fafb6c40989138d70004006e62c41177bdf10bb568d8d1dd3af7",
+      "prior_decision": "ADAPT",
+      "decision": "ADAPT",
+      "changed_bindings": {
+        "internal/mcp/client.go": {
+          "previous_blob": "b96bdfa5271a1dbefa824d70f54d4f691641191b",
+          "507ff_blob": "19c677f6626dd64e2cf2e052bde4391e04ff0253",
+          "final736_blob": "19c677f6626dd64e2cf2e052bde4391e04ff0253",
+          "module": "mcp_resource_pagination",
+          "source_diff_507ff_736_sha256": null
+        }
+      },
+      "registry_record_sha256": "a6e3cb69baeef1cff45dc37bba0a0c6ed628b67595ba20675817469939a152c7",
+      "new_original_review_count": 0
+    },
+    "3f9af2afa912e16ebaec1ae172963a99dfc2e419": {
+      "prior_record_sha256": "1b2d513033ab9ec55a7d6c772402f5b79c6fe5832d249bf97c32ed80c2b50504",
+      "prior_decision": "ADAPT",
+      "decision": "ADAPT",
+      "changed_bindings": {
+        "internal/database/migration_sqlite_versioned_schema_test.go": {
+          "previous_blob": "1235dd0d2503c6c0614e7750935f35fb674e7b89",
+          "507ff_blob": "1235dd0d2503c6c0614e7750935f35fb674e7b89",
+          "final736_blob": "1d9a7a525af8c820d3cef1997c95dd290c1d753b",
+          "module": "migration_expectations",
+          "source_diff_507ff_736_sha256": "fd530874e9a1f9d143a9b0ea3460ff4eca70b5a4c8332b154e4501a66ae49d00"
+        }
+      },
+      "registry_record_sha256": "4ed45141657584066082bfb9bc1f5af59e73d733def85955db4b3b27f7ce98ad",
+      "new_original_review_count": 0
+    },
+    "089711f92c50ecad782ab95dbce8b04278a9cb35": {
+      "prior_record_sha256": "fb25594838c7fc4e02b0ffa1686e5c343259d8894fc7d973acfbae77a0010ab9",
+      "prior_decision": "ADAPT",
+      "decision": "ALREADY_PRESENT",
+      "changed_bindings": {
+        "internal/mcp/client_resources_test.go": {
+          "previous_blob": null,
+          "507ff_blob": "d306e256cfea4f8ac25b8b661ed9f0dafe047395",
+          "final736_blob": "d306e256cfea4f8ac25b8b661ed9f0dafe047395",
+          "module": "mcp_resource_pagination",
+          "source_diff_507ff_736_sha256": null
+        }
+      },
+      "registry_record_sha256": "3cc3787615d2746735f77a6b4c38abb31c0307911b704e90951341094dfeaf9f",
+      "new_original_review_count": 0
+    },
+    "6a7094ceacd3d9844ab9f2ad9083075e1f7cd088": {
+      "prior_record_sha256": "83ff3452e645f11e18240ddfeeec3dbdeebb04f16f9aa78dcdb11b01cb5436f1",
+      "prior_decision": "MERGE",
+      "decision": "ALREADY_PRESENT",
+      "changed_bindings": {
+        "internal/mcp/client.go": {
+          "previous_blob": "b96bdfa5271a1dbefa824d70f54d4f691641191b",
+          "507ff_blob": "19c677f6626dd64e2cf2e052bde4391e04ff0253",
+          "final736_blob": "19c677f6626dd64e2cf2e052bde4391e04ff0253",
+          "module": "mcp_resource_pagination",
+          "source_diff_507ff_736_sha256": null
+        },
+        "internal/mcp/client_resources_test.go": {
+          "previous_blob": null,
+          "507ff_blob": "d306e256cfea4f8ac25b8b661ed9f0dafe047395",
+          "final736_blob": "d306e256cfea4f8ac25b8b661ed9f0dafe047395",
+          "module": "mcp_resource_pagination",
+          "source_diff_507ff_736_sha256": null
+        }
+      },
+      "registry_record_sha256": "05d73934cf57b580459c86181a23f8bedf4257abd5f81be2a9b7b75468c31787",
+      "new_original_review_count": 0
+    },
+    "cf7aabeaca98f5b33d2f26efc1713d45c32cd401": {
+      "prior_record_sha256": "09ccb2295c7d78650286e824d66ec70b70d0b0e100d2a43944b39f829ebe75ca",
+      "prior_decision": "ADAPT",
+      "decision": "ADAPT",
+      "changed_bindings": {
+        "internal/mcp/client.go": {
+          "previous_blob": "b96bdfa5271a1dbefa824d70f54d4f691641191b",
+          "507ff_blob": "19c677f6626dd64e2cf2e052bde4391e04ff0253",
+          "final736_blob": "19c677f6626dd64e2cf2e052bde4391e04ff0253",
+          "module": "mcp_resource_pagination",
+          "source_diff_507ff_736_sha256": null
+        }
+      },
+      "registry_record_sha256": "75345cbad08eff3d74200fcef558a176624681fe8af2091f9067ffefe3f2db44",
+      "new_original_review_count": 0
+    }
+  },
+  "module_semantic_receipts": {
+    "oauth_utc": {
+      "behavior": "#491 adapts original#4207 three purposes: UTC SaveClient/update/expiry writes; tokenStatus expiry serialized UTC; five PostgreSQL naive timestamp columns promoted with UTC interpretation. Local003061 guards actual type, skips already-promoted columns, rejects unexpected type atomically; down converts UTC literals without deleting rows. SQLite up/down SELECT1 records parity without table rebuild. Historical unknown writer offsets cannot be reconstructed; normal refresh/re-authorization replaces old shifted values. No principal, token material, refresh lease or OAuth tool-call replay policy changed.",
+      "functions": [
+        "SaveClient",
+        "SaveTokenForPrincipal",
+        "tokenStatus"
+      ],
+      "scope_unchanged_function_receipts": {
+        "GetClient": {
+          "before_sha256": "a7f9d058821d4619be35e5f40f2718b8efe4a8ddc771b42cd9d657524dd15330",
+          "after_sha256": "a7f9d058821d4619be35e5f40f2718b8efe4a8ddc771b42cd9d657524dd15330",
+          "exact_equal": true
+        },
+        "DeleteClient": {
+          "before_sha256": "e28b590fc8dcd11e00cfe816a05808f08054a42705a53b96be562e8c14339f96",
+          "after_sha256": "e28b590fc8dcd11e00cfe816a05808f08054a42705a53b96be562e8c14339f96",
+          "exact_equal": true
+        },
+        "GetToken": {
+          "before_sha256": "94015fef1533ba733bac8ad9e8b5b8d97efd5cd8076eb21ff45d2814de11bb8f",
+          "after_sha256": "94015fef1533ba733bac8ad9e8b5b8d97efd5cd8076eb21ff45d2814de11bb8f",
+          "exact_equal": true
+        },
+        "GetTokenForPrincipal": {
+          "before_sha256": "38006d089fd7161127c7d976b4a8397723d655b6907a07742efe7036cb3967fa",
+          "after_sha256": "38006d089fd7161127c7d976b4a8397723d655b6907a07742efe7036cb3967fa",
+          "exact_equal": true
+        },
+        "SaveToken": {
+          "before_sha256": "ca22405eef524449ab9134aae0c4fe2ccfda3e0c8bf6f8c4f95c7912e1daa22c",
+          "after_sha256": "ca22405eef524449ab9134aae0c4fe2ccfda3e0c8bf6f8c4f95c7912e1daa22c",
+          "exact_equal": true
+        },
+        "DeleteToken": {
+          "before_sha256": "29c3babf8777b582e299437e01cb805107025c175ab18d107844cf9c7248668c",
+          "after_sha256": "29c3babf8777b582e299437e01cb805107025c175ab18d107844cf9c7248668c",
+          "exact_equal": true
+        },
+        "DeleteTokenForPrincipal": {
+          "before_sha256": "97831244de0dae241834f567ee6ce8d75e27aab42db221309262ebdfa838e3e1",
+          "after_sha256": "97831244de0dae241834f567ee6ce8d75e27aab42db221309262ebdfa838e3e1",
+          "exact_equal": true
+        },
+        "TryAcquireTokenRefreshLease": {
+          "before_sha256": "7e8368a95bbe8b590daf08c5ace89d65582931cd9e1b01c2dae555da84be13ef",
+          "after_sha256": "7e8368a95bbe8b590daf08c5ace89d65582931cd9e1b01c2dae555da84be13ef",
+          "exact_equal": true
+        },
+        "ReleaseTokenRefreshLease": {
+          "before_sha256": "f82be5827d2e1c45fe3867db4bd4f8fe8972a4131813fec930009e16d09d2c81",
+          "after_sha256": "f82be5827d2e1c45fe3867db4bd4f8fe8972a4131813fec930009e16d09d2c81",
+          "exact_equal": true
+        }
+      },
+      "refresh_unchanged_function_receipts": {
+        "ensureFresh": {
+          "before_sha256": "934d966f65407f83024317d8f612c5092142acf7bbfa8ee549647b31d8ce8fa0",
+          "after_sha256": "934d966f65407f83024317d8f612c5092142acf7bbfa8ee549647b31d8ce8fa0",
+          "exact_equal": true
+        },
+        "refreshWithLease": {
+          "before_sha256": "32017aa12806739c126778fa15c708baf6c5594a6b990e9735e4e227847d70ce",
+          "after_sha256": "32017aa12806739c126778fa15c708baf6c5594a6b990e9735e4e227847d70ce",
+          "exact_equal": true
+        },
+        "refreshAsLeaseOwner": {
+          "before_sha256": "ef226c15a5ad65d02757ee8eb704154845ed050498704c2e6a3c03aaea48e300",
+          "after_sha256": "ef226c15a5ad65d02757ee8eb704154845ed050498704c2e6a3c03aaea48e300",
+          "exact_equal": true
+        },
+        "oauthTokenMaterialChanged": {
+          "before_sha256": "c54c98f550f9061f3a93822cf07221ea10e707a6e67b7564448f7543bcadebc8",
+          "after_sha256": "c54c98f550f9061f3a93822cf07221ea10e707a6e67b7564448f7543bcadebc8",
+          "exact_equal": true
+        },
+        "invalidateToken": {
+          "before_sha256": "c5f8be391126a15eba45b6b0bde744764b49a948e48e7866ef6d0b74f5b2d008",
+          "after_sha256": "c5f8be391126a15eba45b6b0bde744764b49a948e48e7866ef6d0b74f5b2d008",
+          "exact_equal": true
+        },
+        "permanentRefreshFailure": {
+          "before_sha256": "5fb6e3477c4472d5b5c32328da840148cc96567496ab8bd3d9f0a7c2299e7404",
+          "after_sha256": "5fb6e3477c4472d5b5c32328da840148cc96567496ab8bd3d9f0a7c2299e7404",
+          "exact_equal": true
+        },
+        "isOAuthAuthorizationFailure": {
+          "before_sha256": "fc7ee37cc8f19307714689edf958a1db0c7f2e4677c777e369d5e36fad16f5bb",
+          "after_sha256": "fc7ee37cc8f19307714689edf958a1db0c7f2e4677c777e369d5e36fad16f5bb",
+          "exact_equal": true
+        }
+      },
+      "test_evidence": [
+        "mcp_oauth_utc_test.go: non-UTC principal token expiry equal instant and UTC locations",
+        "oauth_status_utc_test.go: authorized expiry same instant UTC",
+        "mcp_oauth_timestamp_postgres_test.go: UTC/Shanghai/NewYork sessions; pre-promotion repository write, five types and microseconds, historic UTC interpretation, direct offset writes, repeated up/down, principal/token/lease fingerprints, unsupported-type atomic rejection"
+      ],
+      "migration_evidence": {
+        "old_sql_blob_count_preserved": 452,
+        "all_old_sql_blobs_unchanged": true,
+        "map_only_latest3061_and_added_parity_record": true,
+        "new_paths": [
+          "migrations/sqlite/003061_mcp_oauth_timestamp_tz.down.sql",
+          "migrations/sqlite/003061_mcp_oauth_timestamp_tz.up.sql",
+          "migrations/versioned/003061_mcp_oauth_timestamp_tz.down.sql",
+          "migrations/versioned/003061_mcp_oauth_timestamp_tz.up.sql"
+        ]
+      },
+      "tests": "SOURCE_READ_NOT_RUN"
+    },
+    "evaluation_negative": {
+      "behavior": "#492 extends existing immutable JSONL→EvaluationService→durable step/observation JSON→metrics→admin UI/A-B path only. no-answer admitted only bm25/vector/hybrid/rerank with ExpectedAccess=allow and every question declaring chosen mode. Legacy/RAG negatives and permission-denied/deny remain rejected; Wiki/Wiki+RAG/MCP remain unsupported. Corpus provider resolved before gold-only fallback, negative requires full versioned corpus (including distractors), existing1000 passages/1MiB/question caps checked before model execution. Final rank slots including nil/unknown count FP; rerank uses RerankResult, not initial recall. Successful observations pin retrieval-no-answer-v1; generation/error/missing/mismatched retained receipts reject. Failed/unknown work is not TN or replayed. Negative counter bypasses positive calculator branch; FPR=FP/N separate, all-negative positive metrics inapplicable. UI/A-B validate negative contract/count/rate and preserve previous fixed corpus/model/parameter/diagnostic compatibility.",
+      "functions": [
+        "evaluationDatasetPairsForMode",
+        "validateEvaluationQuestionMode",
+        "evaluationPassageCorpus",
+        "StartEvaluationRun",
+        "launchEvaluationRun",
+        "executeEvaluationQuestion",
+        "evaluationNegativeResult",
+        "validateRetainedEvaluationNegative",
+        "recordRetrievalExpectation",
+        "recordFinish",
+        "MetricResult",
+        "comparisonRows"
+      ],
+      "unchanged_governance_function_receipts": {
+        "normalizeEvaluationRunConfig": {
+          "before_sha256": "3f05e68c4324f4cecb8998368fd5e94d013064b7e9c217468f5559ba7c9d6568",
+          "after_sha256": "3f05e68c4324f4cecb8998368fd5e94d013064b7e9c217468f5559ba7c9d6568",
+          "exact_equal": true
+        },
+        "beginEvaluationStep": {
+          "before_sha256": "5360b25b04f9363a832d9f400b82e73b284456e5f6cdaea08eb14403ca19da51",
+          "after_sha256": "5360b25b04f9363a832d9f400b82e73b284456e5f6cdaea08eb14403ca19da51",
+          "exact_equal": true
+        },
+        "completeEvaluationStep": {
+          "before_sha256": "203e464e11446e2ad7054539ce5fef44137ae93322ff9a92b95973b38cea2903",
+          "after_sha256": "203e464e11446e2ad7054539ce5fef44137ae93322ff9a92b95973b38cea2903",
+          "exact_equal": true
+        },
+        "freezeEvaluationModels": {
+          "before_sha256": "0fadd675d638b8ac252472dbbb82d9df1afd8715c5b280b286eb2901c508e7ab",
+          "after_sha256": "0fadd675d638b8ac252472dbbb82d9df1afd8715c5b280b286eb2901c508e7ab",
+          "exact_equal": true
+        },
+        "freezeEvaluationModelSelection": {
+          "before_sha256": "00302814a7c1dceaf7c844560e461b49c71c4c8aa64557182a1ffc8b20724645",
+          "after_sha256": "00302814a7c1dceaf7c844560e461b49c71c4c8aa64557182a1ffc8b20724645",
+          "exact_equal": true
+        },
+        "evaluationIndexingStrategy": {
+          "before_sha256": "4079f787305f47b68fe0a7e4dfa24cf7001cc2c9c1983e4bcfbf74dfd4db6d04",
+          "after_sha256": "4079f787305f47b68fe0a7e4dfa24cf7001cc2c9c1983e4bcfbf74dfd4db6d04",
+          "exact_equal": true
+        },
+        "evaluationAutoTagConfig": {
+          "before_sha256": "6c6fb7199310eccac42b28a56ee389e20ec06c91bdfe964be318844ef1664a6a",
+          "after_sha256": "6c6fb7199310eccac42b28a56ee389e20ec06c91bdfe964be318844ef1664a6a",
+          "exact_equal": true
+        }
+      },
+      "positive_metric_function_receipts": {
+        "Append": {
+          "before_sha256": "91c60a02a12a5f0bfe14a22ef51817b88d076db050d48a2bb880f8f3809fc0bd",
+          "after_sha256": "91c60a02a12a5f0bfe14a22ef51817b88d076db050d48a2bb880f8f3809fc0bd",
+          "exact_equal": true
+        },
+        "Avg": {
+          "before_sha256": "bcaee6ba4c02eb5eb8d799329ace2b31638e312772a396bea3e81a6e42bd1e8a",
+          "after_sha256": "bcaee6ba4c02eb5eb8d799329ace2b31638e312772a396bea3e81a6e42bd1e8a",
+          "exact_equal": true
+        },
+        "positive_recordFinish_tail": {
+          "before_sha256": "77ee21c5cf6d3a4c73a3382bf4a3e2ae4726b704f86eeb31e49bb6674e659b9c",
+          "after_sha256": "77ee21c5cf6d3a4c73a3382bf4a3e2ae4726b704f86eeb31e49bb6674e659b9c",
+          "exact_equal": true
+        }
+      },
+      "positive_metric_algorithms_note": "MetricList.Append/Avg, positive recordFinish tail and metric implementations preserve existing Precision/Recall/MAP/NDCG/MRR/BLEU/ROUGE behavior. Mixed negatives never enter their denominator; no alteration to content→passage matching or duplicate/miss rank-slot semantics.",
+      "limits": "No RAG correct-refusal, permission/citation grading, Wiki/MCP modes, monetary budget completion, real private business corpus acceptance, deployment or provider quality claim. Existing model selection still may require embedding/chat metadata for retrieval modes; negative feature does not resolve that separate dependency-minimization gap. Pipeline step and shared capacity controls are not an exact monetary budget.",
+      "test_evidence": [
+        "evaluation_negative_test.go: all-negative full distractor corpus, strict legacy/mode/access rejection, persisted FP/TN/cache no replay for sqlite/postgres, corrupted receipt rejection, failed search unknown not TN/replay, unsupported retained rag zero calls, mixed denominator and independent snapshot copies",
+        "evaluationComparison.test.ts: all-negative lower-is-better FPR only, mixed positive preservation, missing/corrupt/incomplete contract rejects",
+        "EvaluationItemAnalysis.test.ts: only verified successful completed no-generation receipt labels TN; missing/corrupt unverified"
+      ],
+      "tests": "SOURCE_READ_NOT_RUN"
+    },
+    "migration_expectations": {
+      "behavior": "Only full-chain latest version constants3060→3061 in six fixtures; migrations map latest/parity update; existing source/permission/cursor/row/Office/Wiki and historical SQL remain unchanged. Metadata latest version is not proof a deployment migrated or that content was rebuilt.",
+      "functions": [
+        "TestSQLiteMigrationsCreateVersionedSchema",
+        "TestFeishuLegacyFormalMigrationChain",
+        "Seed"
+      ],
+      "tests": "SOURCE_READ_NOT_RUN"
+    },
+    "jieba_unchanged": {
+      "behavior": "MetricResult adds optional negative result types; newJieba exact function bytes unchanged, configured dictionary and lexical memory scoring unaffected. Original Chinese word-boundary gap/decision remains.",
+      "functions": [
+        "newJieba"
+      ],
+      "source_receipts": {
+        "newJieba": {
+          "before_sha256": "f4108a7d809df909a7ec3a66d701fee4e9fb99db42c52af2e99428f79fb277ab",
+          "after_sha256": "f4108a7d809df909a7ec3a66d701fee4e9fb99db42c52af2e99428f79fb277ab",
+          "exact_equal": true
+        }
+      }
+    },
+    "historical_submission_docs_ci": {
+      "behavior": "Submission docs144/145 and progress entry describe development/CI states at creation; parent reports491/492 merged. Workflow adds synthetic UTC PostgreSQL/race and negative receipt tests. Reading workflow or parent-reported pass totals is not this audit running tests, deploying, or validating private business questions.",
+      "functions": [],
+      "non_function_evidence": "CI workflow declarations, historical release/progress prose and test-filter changes; source pinned to736, not dirty worktree."
+    }
+  },
+  "all37_current_delta_path_evidence": {
+    ".github/workflows/upstream-v091-evaluation-center.yml": {
+      "module": "historical_submission_docs_ci",
+      "functions": [],
+      "non_function_evidence": "CI workflow declarations, historical release/progress prose and test-filter changes; source pinned to736, not dirty worktree.",
+      "source_before_blob": "bb41006f5560bc3f9480fb327876917b6e3789e6",
+      "source_after_blob": "4f7c3e69c1eb03edc8a6df26323dbe3b72d72748",
+      "upstream_final_blob": null,
+      "before_sha256": "6dafdcd7de0c7fc55e3b54ef0ccd41159710acde7d2a09605273c54a40b25f84",
+      "after_sha256": "4adbff0e28c3a2e025e708de4a552d4a19c434fbeca16b33ae6e9aba53401588",
+      "changed_diff_sha256": "d8068f80da0c77b912234e528c36ba25617dc2b2f0e0ff5b9430a88c77c93c5b",
+      "behavior": "Submission docs144/145 and progress entry describe development/CI states at creation; parent reports491/492 merged. Workflow adds synthetic UTC PostgreSQL/race and negative receipt tests. Reading workflow or parent-reported pass totals is not this audit running tests, deploying, or validating private business questions.",
+      "source_scope": "Actual whole newly added files and full changed hunks/caller context read; unchanged source evidence reused only with exact frozen object identity."
+    },
+    ".github/workflows/upstream-v091-mcp-oauth-utc.yml": {
+      "module": "historical_submission_docs_ci",
+      "functions": [],
+      "non_function_evidence": "CI workflow declarations, historical release/progress prose and test-filter changes; source pinned to736, not dirty worktree.",
+      "source_before_blob": null,
+      "source_after_blob": "dbff0a015ade1d73cab26aa7326918e7384d2940",
+      "upstream_final_blob": null,
+      "before_sha256": null,
+      "after_sha256": "8dd3331cef70064b2c897b3f2c57655294fd83411d75f94e01c8349d1a1150ff",
+      "changed_diff_sha256": "93b0c0797442f3b91a8fa08920c012b2a1bf117196aaa725441d4d97edc55a70",
+      "behavior": "Submission docs144/145 and progress entry describe development/CI states at creation; parent reports491/492 merged. Workflow adds synthetic UTC PostgreSQL/race and negative receipt tests. Reading workflow or parent-reported pass totals is not this audit running tests, deploying, or validating private business questions.",
+      "source_scope": "Actual whole newly added files and full changed hunks/caller context read; unchanged source evidence reused only with exact frozen object identity."
+    },
+    "docs/development/upstream-v091-integration/07-progress-tracker.md": {
+      "module": "historical_submission_docs_ci",
+      "functions": [],
+      "non_function_evidence": "CI workflow declarations, historical release/progress prose and test-filter changes; source pinned to736, not dirty worktree.",
+      "source_before_blob": "34a52378ba32599d5ecb83f3e09c8d0eb332791d",
+      "source_after_blob": "3612077c983897ec1873e8243bc040ae31e1743b",
+      "upstream_final_blob": null,
+      "before_sha256": "fc838f5d4507603598497d89eccac090aa3c2e2f32d3fc5f79bec23494db7d4e",
+      "after_sha256": "a23c77375a72adc13b4a55d7939f40c95d330828dd5762f8e00eba2c3db793b8",
+      "changed_diff_sha256": "fafbae5471eb014b9b94e6c45063a7d049caaa5f51e2cb3fe306a436200c244a",
+      "behavior": "Submission docs144/145 and progress entry describe development/CI states at creation; parent reports491/492 merged. Workflow adds synthetic UTC PostgreSQL/race and negative receipt tests. Reading workflow or parent-reported pass totals is not this audit running tests, deploying, or validating private business questions.",
+      "source_scope": "Actual whole newly added files and full changed hunks/caller context read; unchanged source evidence reused only with exact frozen object identity."
+    },
+    "docs/development/upstream-v091-integration/144-mcp-oauth-utc.md": {
+      "module": "historical_submission_docs_ci",
+      "functions": [],
+      "non_function_evidence": "CI workflow declarations, historical release/progress prose and test-filter changes; source pinned to736, not dirty worktree.",
+      "source_before_blob": null,
+      "source_after_blob": "ca8066c30a9ea522a59099208772fd2dd0e09a07",
+      "upstream_final_blob": null,
+      "before_sha256": null,
+      "after_sha256": "6b7d19d60c4f0ac44f8747d889705eee31a9bd33b3f95e9f529aa3f6dc1707c0",
+      "changed_diff_sha256": "3fbd2381866caced57ff4b7a77219c84c75c9277451507e62915e3b96d2e47bf",
+      "behavior": "Submission docs144/145 and progress entry describe development/CI states at creation; parent reports491/492 merged. Workflow adds synthetic UTC PostgreSQL/race and negative receipt tests. Reading workflow or parent-reported pass totals is not this audit running tests, deploying, or validating private business questions.",
+      "source_scope": "Actual whole newly added files and full changed hunks/caller context read; unchanged source evidence reused only with exact frozen object identity."
+    },
+    "docs/development/upstream-v091-integration/145-retrieval-no-answer-evaluation.md": {
+      "module": "historical_submission_docs_ci",
+      "functions": [],
+      "non_function_evidence": "CI workflow declarations, historical release/progress prose and test-filter changes; source pinned to736, not dirty worktree.",
+      "source_before_blob": null,
+      "source_after_blob": "da0e696ba7f942c2ca2841a48c30dc2f1aa11401",
+      "upstream_final_blob": null,
+      "before_sha256": null,
+      "after_sha256": "74a001ede047715929c7fa6e60003f4ec14b7ae622da8af6cbb19099ab741e49",
+      "changed_diff_sha256": "b5953288df3c223ed957d2a40456226dc51585102aa9e0a732ab9b38b5d9ae8b",
+      "behavior": "Submission docs144/145 and progress entry describe development/CI states at creation; parent reports491/492 merged. Workflow adds synthetic UTC PostgreSQL/race and negative receipt tests. Reading workflow or parent-reported pass totals is not this audit running tests, deploying, or validating private business questions.",
+      "source_scope": "Actual whole newly added files and full changed hunks/caller context read; unchanged source evidence reused only with exact frozen object identity."
+    },
+    "frontend/src/api/evaluation.ts": {
+      "module": "evaluation_negative",
+      "functions": [],
+      "non_function_evidence": "Typed DTO/interface additions, Vue display/computed control or static SQL/map declarations described in module evidence; no runtime execution.",
+      "source_before_blob": "74b0d8ca9453d62ff8d7b634915cf1bfc014164f",
+      "source_after_blob": "9402600651d51823f6bb915a92469b644a67460b",
+      "upstream_final_blob": null,
+      "before_sha256": "a9faa373d6029d96d95a97f1d94835934e0d70e8dea792a88e7da9e0bff4a2de",
+      "after_sha256": "50a4466e7daceacc262e4a603ddc7bedff500d0063a414638b147ff9e2a4a355",
+      "changed_diff_sha256": "7d015c91cabfd47971fefd8c2e6037d202c7fa6f1d13b5b393726402aa1d6d81",
+      "behavior": "#492 extends existing immutable JSONL→EvaluationService→durable step/observation JSON→metrics→admin UI/A-B path only. no-answer admitted only bm25/vector/hybrid/rerank with ExpectedAccess=allow and every question declaring chosen mode. Legacy/RAG negatives and permission-denied/deny remain rejected; Wiki/Wiki+RAG/MCP remain unsupported. Corpus provider resolved before gold-only fallback, negative requires full versioned corpus (including distractors), existing1000 passages/1MiB/question caps checked before model execution. Final rank slots including nil/unknown count FP; rerank uses RerankResult, not initial recall. Successful observations pin retrieval-no-answer-v1; generation/error/missing/mismatched retained receipts reject. Failed/unknown work is not TN or replayed. Negative counter bypasses positive calculator branch; FPR=FP/N separate, all-negative positive metrics inapplicable. UI/A-B validate negative contract/count/rate and preserve previous fixed corpus/model/parameter/diagnostic compatibility.",
+      "source_scope": "Actual whole newly added files and full changed hunks/caller context read; unchanged source evidence reused only with exact frozen object identity."
+    },
+    "frontend/src/utils/evaluationComparison.test.ts": {
+      "module": "evaluation_negative",
+      "functions": [],
+      "non_function_evidence": "Typed DTO/interface additions, Vue display/computed control or static SQL/map declarations described in module evidence; no runtime execution.",
+      "source_before_blob": "33f47e87b852c50b21c65ffec52361df439714ae",
+      "source_after_blob": "4987ad842b8f3f7cc0fbc9b488fe9bcdc5de3739",
+      "upstream_final_blob": null,
+      "before_sha256": "486b45def4f3e16adb8977599da62b93bfcaad9e4798bf0ae1e404cb373b3bbf",
+      "after_sha256": "b898a2dc0c919e6344e0ac9ca80d3956758eb324ae1eb365de6ca9d91628c5bf",
+      "changed_diff_sha256": "9abd758e149807bb1130c9cdadf33621c7961134cf4fcb1289d02b7099dc22c0",
+      "behavior": "#492 extends existing immutable JSONL→EvaluationService→durable step/observation JSON→metrics→admin UI/A-B path only. no-answer admitted only bm25/vector/hybrid/rerank with ExpectedAccess=allow and every question declaring chosen mode. Legacy/RAG negatives and permission-denied/deny remain rejected; Wiki/Wiki+RAG/MCP remain unsupported. Corpus provider resolved before gold-only fallback, negative requires full versioned corpus (including distractors), existing1000 passages/1MiB/question caps checked before model execution. Final rank slots including nil/unknown count FP; rerank uses RerankResult, not initial recall. Successful observations pin retrieval-no-answer-v1; generation/error/missing/mismatched retained receipts reject. Failed/unknown work is not TN or replayed. Negative counter bypasses positive calculator branch; FPR=FP/N separate, all-negative positive metrics inapplicable. UI/A-B validate negative contract/count/rate and preserve previous fixed corpus/model/parameter/diagnostic compatibility.",
+      "source_scope": "Actual whole newly added files and full changed hunks/caller context read; unchanged source evidence reused only with exact frozen object identity."
+    },
+    "frontend/src/utils/evaluationComparison.ts": {
+      "module": "evaluation_negative",
+      "functions": [],
+      "non_function_evidence": "Typed DTO/interface additions, Vue display/computed control or static SQL/map declarations described in module evidence; no runtime execution.",
+      "source_before_blob": "3ee9782218946c016196130055a9dee483ea3238",
+      "source_after_blob": "09766712fab5a2e8a89375ae83f3fd147176cdd5",
+      "upstream_final_blob": null,
+      "before_sha256": "1a57616b271c14587f6411103396ea31a8de8ee9bfb7f89134dc42838e7fc087",
+      "after_sha256": "6255da96ac3930172d6a1208364c181345f088a52f30c5af35a0e89943fc0db3",
+      "changed_diff_sha256": "ae53fced15b603dc837c7c62a944ecf1764c6ac4b2577b0c4bca7b42900f97f2",
+      "behavior": "#492 extends existing immutable JSONL→EvaluationService→durable step/observation JSON→metrics→admin UI/A-B path only. no-answer admitted only bm25/vector/hybrid/rerank with ExpectedAccess=allow and every question declaring chosen mode. Legacy/RAG negatives and permission-denied/deny remain rejected; Wiki/Wiki+RAG/MCP remain unsupported. Corpus provider resolved before gold-only fallback, negative requires full versioned corpus (including distractors), existing1000 passages/1MiB/question caps checked before model execution. Final rank slots including nil/unknown count FP; rerank uses RerankResult, not initial recall. Successful observations pin retrieval-no-answer-v1; generation/error/missing/mismatched retained receipts reject. Failed/unknown work is not TN or replayed. Negative counter bypasses positive calculator branch; FPR=FP/N separate, all-negative positive metrics inapplicable. UI/A-B validate negative contract/count/rate and preserve previous fixed corpus/model/parameter/diagnostic compatibility.",
+      "source_scope": "Actual whole newly added files and full changed hunks/caller context read; unchanged source evidence reused only with exact frozen object identity."
+    },
+    "frontend/src/views/evaluation/EvaluationCenter.vue": {
+      "module": "evaluation_negative",
+      "functions": [],
+      "non_function_evidence": "Typed DTO/interface additions, Vue display/computed control or static SQL/map declarations described in module evidence; no runtime execution.",
+      "source_before_blob": "7509d7d382162f39486256bcfb2dcb9c605e4e68",
+      "source_after_blob": "40f764cd0ef617413af04e3d645374cb6269f96c",
+      "upstream_final_blob": null,
+      "before_sha256": "9a90daea088ae60c744f477e659ef53bb1cfacdffdc42fd35894788e28e7c768",
+      "after_sha256": "fd20d6adb012d79e6ac1c6c0340c6b7645d8848ae3404c7058c0ab47fec93bd2",
+      "changed_diff_sha256": "0c4dd18cfe2d63d53c5aa9dd01dbcd24a866723a6782ffad7b445b92eb9c396b",
+      "behavior": "#492 extends existing immutable JSONL→EvaluationService→durable step/observation JSON→metrics→admin UI/A-B path only. no-answer admitted only bm25/vector/hybrid/rerank with ExpectedAccess=allow and every question declaring chosen mode. Legacy/RAG negatives and permission-denied/deny remain rejected; Wiki/Wiki+RAG/MCP remain unsupported. Corpus provider resolved before gold-only fallback, negative requires full versioned corpus (including distractors), existing1000 passages/1MiB/question caps checked before model execution. Final rank slots including nil/unknown count FP; rerank uses RerankResult, not initial recall. Successful observations pin retrieval-no-answer-v1; generation/error/missing/mismatched retained receipts reject. Failed/unknown work is not TN or replayed. Negative counter bypasses positive calculator branch; FPR=FP/N separate, all-negative positive metrics inapplicable. UI/A-B validate negative contract/count/rate and preserve previous fixed corpus/model/parameter/diagnostic compatibility.",
+      "source_scope": "Actual whole newly added files and full changed hunks/caller context read; unchanged source evidence reused only with exact frozen object identity."
+    },
+    "frontend/src/views/evaluation/EvaluationItemAnalysis.test.ts": {
+      "module": "evaluation_negative",
+      "functions": [],
+      "non_function_evidence": "Typed DTO/interface additions, Vue display/computed control or static SQL/map declarations described in module evidence; no runtime execution.",
+      "source_before_blob": "97322eca1a2ff3036739cd9fb58924be58bc1708",
+      "source_after_blob": "46fedb6c66c7c440d7bc4409239507d2a0428dc7",
+      "upstream_final_blob": null,
+      "before_sha256": "599ec32a5ed02badcde6bbe05b1658c955353d4b201756b9a86c6cd3f972bc96",
+      "after_sha256": "3dfa0573dc844baf530a6cab644ede056273a967f165551bcfcbcdad1334bf69",
+      "changed_diff_sha256": "fa8a411a89c3ac5a2b8b66a8b0ab07865732711a2107abb93d14dff7e35f5d68",
+      "behavior": "#492 extends existing immutable JSONL→EvaluationService→durable step/observation JSON→metrics→admin UI/A-B path only. no-answer admitted only bm25/vector/hybrid/rerank with ExpectedAccess=allow and every question declaring chosen mode. Legacy/RAG negatives and permission-denied/deny remain rejected; Wiki/Wiki+RAG/MCP remain unsupported. Corpus provider resolved before gold-only fallback, negative requires full versioned corpus (including distractors), existing1000 passages/1MiB/question caps checked before model execution. Final rank slots including nil/unknown count FP; rerank uses RerankResult, not initial recall. Successful observations pin retrieval-no-answer-v1; generation/error/missing/mismatched retained receipts reject. Failed/unknown work is not TN or replayed. Negative counter bypasses positive calculator branch; FPR=FP/N separate, all-negative positive metrics inapplicable. UI/A-B validate negative contract/count/rate and preserve previous fixed corpus/model/parameter/diagnostic compatibility.",
+      "source_scope": "Actual whole newly added files and full changed hunks/caller context read; unchanged source evidence reused only with exact frozen object identity."
+    },
+    "frontend/src/views/evaluation/EvaluationItemAnalysis.vue": {
+      "module": "evaluation_negative",
+      "functions": [],
+      "non_function_evidence": "Typed DTO/interface additions, Vue display/computed control or static SQL/map declarations described in module evidence; no runtime execution.",
+      "source_before_blob": "7d158f261772f5c2cab7760264fa01882e55eb82",
+      "source_after_blob": "0ea027a6bbe8314d3e54f9f86970630925626415",
+      "upstream_final_blob": null,
+      "before_sha256": "ec717f3ab00d2e2fca4d13ed5218af2f4e556698dc2d5b80879c39d1682f627f",
+      "after_sha256": "ae4263b5ac23de88ec1c0e7a7570e2c0079d358601ef3ff30739e2ea09ed8678",
+      "changed_diff_sha256": "278bd91b1bc499b689b86e5ea3c266e5fa4c9a6cc3b8a808ff7b4a73d186b0f4",
+      "behavior": "#492 extends existing immutable JSONL→EvaluationService→durable step/observation JSON→metrics→admin UI/A-B path only. no-answer admitted only bm25/vector/hybrid/rerank with ExpectedAccess=allow and every question declaring chosen mode. Legacy/RAG negatives and permission-denied/deny remain rejected; Wiki/Wiki+RAG/MCP remain unsupported. Corpus provider resolved before gold-only fallback, negative requires full versioned corpus (including distractors), existing1000 passages/1MiB/question caps checked before model execution. Final rank slots including nil/unknown count FP; rerank uses RerankResult, not initial recall. Successful observations pin retrieval-no-answer-v1; generation/error/missing/mismatched retained receipts reject. Failed/unknown work is not TN or replayed. Negative counter bypasses positive calculator branch; FPR=FP/N separate, all-negative positive metrics inapplicable. UI/A-B validate negative contract/count/rate and preserve previous fixed corpus/model/parameter/diagnostic compatibility.",
+      "source_scope": "Actual whole newly added files and full changed hunks/caller context read; unchanged source evidence reused only with exact frozen object identity."
+    },
+    "internal/application/repository/document_postgres_migration_test.go": {
+      "module": "migration_expectations",
+      "functions": [
+        "TestDocumentM3PostgresRealMigrationRunner",
+        "TestDocumentM3PostgresFreshMigrationRunner",
+        "TestDocumentM3PostgresEmptyStartupMigrationRunner",
+        "TestDocumentM3PostgresFailureRecoveryMigrationRunner",
+        "runDocumentPostgresMigration"
+      ],
+      "non_function_evidence": null,
+      "source_before_blob": "c38d32b7ea58e3cbce1ffda1c82e6f680bf34145",
+      "source_after_blob": "067526c683761c03af5787f6c4f4c4274b5e58e0",
+      "upstream_final_blob": null,
+      "before_sha256": "8a2e6a09235eb1222076b836e7bca9081451d6f9736faf0231c6dd589dc7e46b",
+      "after_sha256": "2dafd019dda5f9ee48bd1485d48b4d7bf5f534ada6cec6528f9034e0774290a2",
+      "changed_diff_sha256": "bca9f9822561fb60aa58f016c49a55364632e0ecb73fb556870c9538c9d9b137",
+      "behavior": "Only full-chain latest version constants3060→3061 in six fixtures; migrations map latest/parity update; existing source/permission/cursor/row/Office/Wiki and historical SQL remain unchanged. Metadata latest version is not proof a deployment migrated or that content was rebuilt.",
+      "source_scope": "Actual whole newly added files and full changed hunks/caller context read; unchanged source evidence reused only with exact frozen object identity."
+    },
+    "internal/application/repository/feishu_legacy_migration_test.go": {
+      "module": "migration_expectations",
+      "functions": [
+        "TestFeishuLegacyFormalMigrationChain"
+      ],
+      "non_function_evidence": null,
+      "source_before_blob": "3c52b4f99f4ca8ee7e47f3f70f0728185a7fb406",
+      "source_after_blob": "65af1e2973eaea0a1c98ab17652ceba3fe715baf",
+      "upstream_final_blob": null,
+      "before_sha256": "c3dd02e9a390b2ee92449b9186633b910bdd70cf011e40faba5c02c6bb280531",
+      "after_sha256": "41682515d89d45b1fe1697d3738b6ca014d10ae23d4aac9a26ff89513c3a871e",
+      "changed_diff_sha256": "5d293dab20751633fa5c75475055f96768ea23c8797b9d841b0fe828127278d6",
+      "behavior": "Only full-chain latest version constants3060→3061 in six fixtures; migrations map latest/parity update; existing source/permission/cursor/row/Office/Wiki and historical SQL remain unchanged. Metadata latest version is not proof a deployment migrated or that content was rebuilt.",
+      "source_scope": "Actual whole newly added files and full changed hunks/caller context read; unchanged source evidence reused only with exact frozen object identity."
+    },
+    "internal/application/repository/knowledge_derived_write_test.go": {
+      "module": "migration_expectations",
+      "functions": [
+        "TestKnowledgeDerivedWritePostgres"
+      ],
+      "non_function_evidence": null,
+      "source_before_blob": "32dc4a6f6ccb03e16ce95279dc9dfb104ef3c180",
+      "source_after_blob": "ea4a0d692db609fc1daa52eaaca206d30fdfe763",
+      "upstream_final_blob": null,
+      "before_sha256": "d9c8bd3871ad2aae5bc3201bfce5aab08f7adf7a9aeb4e830b6198ae56189516",
+      "after_sha256": "14b157273e3547ce7ddf58371e7401074f3427d1044203fba6a92eb67241ca93",
+      "changed_diff_sha256": "3e847ce2ff7ced97c3f5095ef444c32508ec84fe6d7ea689890f125c1b48a818",
+      "behavior": "Only full-chain latest version constants3060→3061 in six fixtures; migrations map latest/parity update; existing source/permission/cursor/row/Office/Wiki and historical SQL remain unchanged. Metadata latest version is not proof a deployment migrated or that content was rebuilt.",
+      "source_scope": "Actual whole newly added files and full changed hunks/caller context read; unchanged source evidence reused only with exact frozen object identity."
+    },
+    "internal/application/repository/mcp_oauth.go": {
+      "module": "oauth_utc",
+      "functions": [
+        "NewMCPOAuthRepository",
+        "LogMode",
+        "Info",
+        "Warn",
+        "Error",
+        "Trace",
+        "GetClient",
+        "SaveClient",
+        "DeleteClient",
+        "GetToken",
+        "GetTokenForPrincipal",
+        "SaveToken",
+        "SaveTokenForPrincipal",
+        "DeleteToken",
+        "DeleteTokenForPrincipal",
+        "TryAcquireTokenRefreshLease",
+        "ReleaseTokenRefreshLease"
+      ],
+      "non_function_evidence": null,
+      "source_before_blob": "41697dcf8fc1ecdd6889a0b5270485024b4b2207",
+      "source_after_blob": "a08f83e185260630bf0f3bd1895f1f56f779795e",
+      "upstream_final_blob": "44f66d0c15025b2206ee07593ba656b53b6f757d",
+      "before_sha256": "25824d3951ef7133cca6b27fde983a8ee94b05057edf2c325e3a820a9d01c590",
+      "after_sha256": "d9f32d11c7360031bdaaea97ec1cfee6a29a76ffa6e70c34eaf151412936b8d4",
+      "changed_diff_sha256": "b7930e3189519b7501c5b313e2ffffb4c04bd39c7692e29bb1eb4ecc16f9a75c",
+      "behavior": "#491 adapts original#4207 three purposes: UTC SaveClient/update/expiry writes; tokenStatus expiry serialized UTC; five PostgreSQL naive timestamp columns promoted with UTC interpretation. Local003061 guards actual type, skips already-promoted columns, rejects unexpected type atomically; down converts UTC literals without deleting rows. SQLite up/down SELECT1 records parity without table rebuild. Historical unknown writer offsets cannot be reconstructed; normal refresh/re-authorization replaces old shifted values. No principal, token material, refresh lease or OAuth tool-call replay policy changed.",
+      "source_scope": "Actual whole newly added files and full changed hunks/caller context read; unchanged source evidence reused only with exact frozen object identity."
+    },
+    "internal/application/repository/mcp_oauth_timestamp_postgres_test.go": {
+      "module": "oauth_utc",
+      "functions": [
+        "oauthTimestampMigration",
+        "TestMCPOAuthTimestampPostgresMigration"
+      ],
+      "non_function_evidence": null,
+      "source_before_blob": null,
+      "source_after_blob": "11a3725085cb820ac9f70f676911b842e802e707",
+      "upstream_final_blob": null,
+      "before_sha256": null,
+      "after_sha256": "57a717dab8eb20b48d50b8f1ad4fb91515814a11da059c2fc642b819e771ef2c",
+      "changed_diff_sha256": "00957e056cd050248a29ed89976c7d4b5f0f9d3fc168f33409f94ce319df371c",
+      "behavior": "#491 adapts original#4207 three purposes: UTC SaveClient/update/expiry writes; tokenStatus expiry serialized UTC; five PostgreSQL naive timestamp columns promoted with UTC interpretation. Local003061 guards actual type, skips already-promoted columns, rejects unexpected type atomically; down converts UTC literals without deleting rows. SQLite up/down SELECT1 records parity without table rebuild. Historical unknown writer offsets cannot be reconstructed; normal refresh/re-authorization replaces old shifted values. No principal, token material, refresh lease or OAuth tool-call replay policy changed.",
+      "source_scope": "Actual whole newly added files and full changed hunks/caller context read; unchanged source evidence reused only with exact frozen object identity."
+    },
+    "internal/application/repository/mcp_oauth_utc_test.go": {
+      "module": "oauth_utc",
+      "functions": [
+        "TestMCPOAuthRepositoryStoresTokenTimesInUTC"
+      ],
+      "non_function_evidence": null,
+      "source_before_blob": null,
+      "source_after_blob": "73a98d269317b26ad78812a19ce0dde0b34a413f",
+      "upstream_final_blob": null,
+      "before_sha256": null,
+      "after_sha256": "4544e0620a5f33f9769c79a73b27780627cdae71feed0d46b2797e4e08371aed",
+      "changed_diff_sha256": "6be12538d5e50ea3828c0690c6d69b175799bca18883bb309006979de9065f38",
+      "behavior": "#491 adapts original#4207 three purposes: UTC SaveClient/update/expiry writes; tokenStatus expiry serialized UTC; five PostgreSQL naive timestamp columns promoted with UTC interpretation. Local003061 guards actual type, skips already-promoted columns, rejects unexpected type atomically; down converts UTC literals without deleting rows. SQLite up/down SELECT1 records parity without table rebuild. Historical unknown writer offsets cannot be reconstructed; normal refresh/re-authorization replaces old shifted values. No principal, token material, refresh lease or OAuth tool-call replay policy changed.",
+      "source_scope": "Actual whole newly added files and full changed hunks/caller context read; unchanged source evidence reused only with exact frozen object identity."
+    },
+    "internal/application/service/evaluation.go": {
+      "module": "evaluation_negative",
+      "functions": [
+        "NewEvaluationService",
+        "newEvaluationMemoryStorage",
+        "register",
+        "get",
+        "update",
+        "EvaluationResult",
+        "Evaluation",
+        "launchEvaluation",
+        "EvalDataset"
+      ],
+      "non_function_evidence": null,
+      "source_before_blob": "3a892430ea76f5e9b6b0fdfd6586755ced533f8a",
+      "source_after_blob": "78220e9510e9475b80be249bf4898c1bf4af1f49",
+      "upstream_final_blob": "7d2efee7933215e082fb6f9acf2684a155ab95d4",
+      "before_sha256": "0f6eebfa74659f9facf1a27f1fcffea623d32747e2e7858e7216cbeea831b001",
+      "after_sha256": "61eda94ee8a05af7d9c1a6719d593d6cbedc3a07da285a825d3c827f5516d777",
+      "changed_diff_sha256": "31c1f0fb1b56bc1543d71abe9ca4f709e4e83c37a528d2090044a75993d6cfac",
+      "behavior": "#492 extends existing immutable JSONL→EvaluationService→durable step/observation JSON→metrics→admin UI/A-B path only. no-answer admitted only bm25/vector/hybrid/rerank with ExpectedAccess=allow and every question declaring chosen mode. Legacy/RAG negatives and permission-denied/deny remain rejected; Wiki/Wiki+RAG/MCP remain unsupported. Corpus provider resolved before gold-only fallback, negative requires full versioned corpus (including distractors), existing1000 passages/1MiB/question caps checked before model execution. Final rank slots including nil/unknown count FP; rerank uses RerankResult, not initial recall. Successful observations pin retrieval-no-answer-v1; generation/error/missing/mismatched retained receipts reject. Failed/unknown work is not TN or replayed. Negative counter bypasses positive calculator branch; FPR=FP/N separate, all-negative positive metrics inapplicable. UI/A-B validate negative contract/count/rate and preserve previous fixed corpus/model/parameter/diagnostic compatibility.",
+      "source_scope": "Actual whole newly added files and full changed hunks/caller context read; unchanged source evidence reused only with exact frozen object identity."
+    },
+    "internal/application/service/evaluation_corpus.go": {
+      "module": "evaluation_negative",
+      "functions": [
+        "evaluationPassageCorpus",
+        "getPassageList",
+        "evaluationPassageMatchesContent",
+        "validateDuplicateEvaluationPassages"
+      ],
+      "non_function_evidence": null,
+      "source_before_blob": "dc3048582c9024f69976e68c67655e616b1f75d0",
+      "source_after_blob": "9be56ef4f4c76e725eca608ea7a2f41dcc7066f5",
+      "upstream_final_blob": null,
+      "before_sha256": "b23bf6b663d020c36d5678e5ed0a6150f4cd56c88d72aa96d8bcb8a859c88143",
+      "after_sha256": "442fe9d5f3d2221ef483a30ba51784eb73447dc20a66dd723e456d898df0d6bf",
+      "changed_diff_sha256": "7efbe5be112f85e4a57cdb3a205959f86f2fb624a7dda7514d3fa5d6809d48bd",
+      "behavior": "#492 extends existing immutable JSONL→EvaluationService→durable step/observation JSON→metrics→admin UI/A-B path only. no-answer admitted only bm25/vector/hybrid/rerank with ExpectedAccess=allow and every question declaring chosen mode. Legacy/RAG negatives and permission-denied/deny remain rejected; Wiki/Wiki+RAG/MCP remain unsupported. Corpus provider resolved before gold-only fallback, negative requires full versioned corpus (including distractors), existing1000 passages/1MiB/question caps checked before model execution. Final rank slots including nil/unknown count FP; rerank uses RerankResult, not initial recall. Successful observations pin retrieval-no-answer-v1; generation/error/missing/mismatched retained receipts reject. Failed/unknown work is not TN or replayed. Negative counter bypasses positive calculator branch; FPR=FP/N separate, all-negative positive metrics inapplicable. UI/A-B validate negative contract/count/rate and preserve previous fixed corpus/model/parameter/diagnostic compatibility.",
+      "source_scope": "Actual whole newly added files and full changed hunks/caller context read; unchanged source evidence reused only with exact frozen object identity."
+    },
+    "internal/application/service/evaluation_dataset_library.go": {
+      "module": "evaluation_negative",
+      "functions": [
+        "validEvaluationDatasetName",
+        "evaluationDatasetTenant",
+        "ImportDatasetVersion",
+        "ListDatasetVersions",
+        "GetDatasetVersion",
+        "versionedDataset",
+        "legacyDatasetPairs",
+        "evaluationDatasetPairsForMode",
+        "validateEvaluationQuestionMode",
+        "GetDatasetForEvaluation",
+        "DatasetPassages",
+        "ValidateDatasetForEvaluation"
+      ],
+      "non_function_evidence": null,
+      "source_before_blob": "c391de6cc6baad555258bc053f65435642e7c162",
+      "source_after_blob": "fce94fe0d9509889d33f1d0b2c22302a4fd02147",
+      "upstream_final_blob": null,
+      "before_sha256": "6adbb126f778bb6f36b1bccca66317ee0de247645772bb76da60b760901395bb",
+      "after_sha256": "fbc07daaf60e87242142f0bdca05ee4d8a7b75dbda39c6ae0cb201e2108aea31",
+      "changed_diff_sha256": "99b93ad4e9802f81d39db96a907522526f14aeaf648395d2271a6ae84b66e5ac",
+      "behavior": "#492 extends existing immutable JSONL→EvaluationService→durable step/observation JSON→metrics→admin UI/A-B path only. no-answer admitted only bm25/vector/hybrid/rerank with ExpectedAccess=allow and every question declaring chosen mode. Legacy/RAG negatives and permission-denied/deny remain rejected; Wiki/Wiki+RAG/MCP remain unsupported. Corpus provider resolved before gold-only fallback, negative requires full versioned corpus (including distractors), existing1000 passages/1MiB/question caps checked before model execution. Final rank slots including nil/unknown count FP; rerank uses RerankResult, not initial recall. Successful observations pin retrieval-no-answer-v1; generation/error/missing/mismatched retained receipts reject. Failed/unknown work is not TN or replayed. Negative counter bypasses positive calculator branch; FPR=FP/N separate, all-negative positive metrics inapplicable. UI/A-B validate negative contract/count/rate and preserve previous fixed corpus/model/parameter/diagnostic compatibility.",
+      "source_scope": "Actual whole newly added files and full changed hunks/caller context read; unchanged source evidence reused only with exact frozen object identity."
+    },
+    "internal/application/service/evaluation_negative.go": {
+      "module": "evaluation_negative",
+      "functions": [
+        "evaluationHasNegative",
+        "evaluationDatasetPairs",
+        "evaluationNegativeExpected",
+        "evaluationNegativeResult",
+        "validateRetainedEvaluationNegative"
+      ],
+      "non_function_evidence": null,
+      "source_before_blob": null,
+      "source_after_blob": "f474f8b505ddf41e9c2707b4d85a994897188d3c",
+      "upstream_final_blob": null,
+      "before_sha256": null,
+      "after_sha256": "76a465474cd30d36a73cbaf23572afe3e8a1acd8edbe949eb414e652f4e8bdb4",
+      "changed_diff_sha256": "cc7e6f2e1c94c696ffd33d133304001275ec944cb5d2d6048a013cc538cf2f63",
+      "behavior": "#492 extends existing immutable JSONL→EvaluationService→durable step/observation JSON→metrics→admin UI/A-B path only. no-answer admitted only bm25/vector/hybrid/rerank with ExpectedAccess=allow and every question declaring chosen mode. Legacy/RAG negatives and permission-denied/deny remain rejected; Wiki/Wiki+RAG/MCP remain unsupported. Corpus provider resolved before gold-only fallback, negative requires full versioned corpus (including distractors), existing1000 passages/1MiB/question caps checked before model execution. Final rank slots including nil/unknown count FP; rerank uses RerankResult, not initial recall. Successful observations pin retrieval-no-answer-v1; generation/error/missing/mismatched retained receipts reject. Failed/unknown work is not TN or replayed. Negative counter bypasses positive calculator branch; FPR=FP/N separate, all-negative positive metrics inapplicable. UI/A-B validate negative contract/count/rate and preserve previous fixed corpus/model/parameter/diagnostic compatibility.",
+      "source_scope": "Actual whole newly added files and full changed hunks/caller context read; unchanged source evidence reused only with exact frozen object identity."
+    },
+    "internal/application/service/evaluation_negative_test.go": {
+      "module": "evaluation_negative",
+      "functions": [
+        "TestEvaluationNegativeAllNegativeDatasetKeepsDistractors",
+        "TestEvaluationNegativeProjectionKeepsFullCorpusAndLegacyAdmission",
+        "TestEvaluationNegativeReceiptPersistenceAndNoReplay",
+        "TestEvaluationNegativeMetricsDoNotDiluteAnswerableScores",
+        "TestEvaluationNegativeUsesFinalSlotsIncludingUnknownHits",
+        "TestEvaluationNegativeExecutionFailureNeverBecomesTrueNegative",
+        "TestEvaluationNegativeUnsupportedRetainedModeMakesNoCalls",
+        "TestEvaluationNegativeSnapshotsRetainIndependentMetrics"
+      ],
+      "non_function_evidence": null,
+      "source_before_blob": null,
+      "source_after_blob": "dcd9b15fd26eb785eb95fd548501738aab07e85a",
+      "upstream_final_blob": null,
+      "before_sha256": null,
+      "after_sha256": "d33e107c0d89259fb3e316cd0a1ff795d0e50d18f69c6a1c4559a42c5083c92f",
+      "changed_diff_sha256": "044595c97814f2e3b6d1cdf8ca037673590c0123f4f13616c6976717f90f206e",
+      "behavior": "#492 extends existing immutable JSONL→EvaluationService→durable step/observation JSON→metrics→admin UI/A-B path only. no-answer admitted only bm25/vector/hybrid/rerank with ExpectedAccess=allow and every question declaring chosen mode. Legacy/RAG negatives and permission-denied/deny remain rejected; Wiki/Wiki+RAG/MCP remain unsupported. Corpus provider resolved before gold-only fallback, negative requires full versioned corpus (including distractors), existing1000 passages/1MiB/question caps checked before model execution. Final rank slots including nil/unknown count FP; rerank uses RerankResult, not initial recall. Successful observations pin retrieval-no-answer-v1; generation/error/missing/mismatched retained receipts reject. Failed/unknown work is not TN or replayed. Negative counter bypasses positive calculator branch; FPR=FP/N separate, all-negative positive metrics inapplicable. UI/A-B validate negative contract/count/rate and preserve previous fixed corpus/model/parameter/diagnostic compatibility.",
+      "source_scope": "Actual whole newly added files and full changed hunks/caller context read; unchanged source evidence reused only with exact frozen object identity."
+    },
+    "internal/application/service/evaluation_runs.go": {
+      "module": "evaluation_negative",
+      "functions": [
+        "evaluationBinding",
+        "decodeEvaluationSnapshot",
+        "evaluationRunView",
+        "normalizeEvaluationRunConfig",
+        "StartEvaluationRun",
+        "launchEvaluationRun",
+        "heartbeatEvaluationRun",
+        "beginEvaluationStep",
+        "completeEvaluationStep",
+        "ListEvaluationRuns",
+        "ListEvaluationRunsPage",
+        "GetEvaluationRun",
+        "ControlEvaluationRun",
+        "updateEvaluation",
+        "evaluationCorpusIdentity",
+        "freezeEvaluationModels",
+        "freezeEvaluationModelSelection",
+        "executeEvaluationQuestion",
+        "evaluationIndexingStrategy",
+        "evaluationAutoTagConfig",
+        "evaluationQuestionConfig",
+        "finishEvaluationRun",
+        "evaluationRunQuestions"
+      ],
+      "non_function_evidence": null,
+      "source_before_blob": "5ad3927a7aa9e7b716f921e46e47d3c2a713ff0e",
+      "source_after_blob": "3d265aa63aa6054242631ed48270e715fce27bfe",
+      "upstream_final_blob": null,
+      "before_sha256": "3dda512815be0c77a784ae9be1ea4e30492f6cf8600b7424ee190d7b2993aa2b",
+      "after_sha256": "43e428aa9d1f91a054bc4d9c3ffe72323e0a84c76a917ed2c829ccdff22e74e5",
+      "changed_diff_sha256": "df6fc2f80434b89751aa5aef8e6654926664ba54dc19a8fe6cd158b98bf419ae",
+      "behavior": "#492 extends existing immutable JSONL→EvaluationService→durable step/observation JSON→metrics→admin UI/A-B path only. no-answer admitted only bm25/vector/hybrid/rerank with ExpectedAccess=allow and every question declaring chosen mode. Legacy/RAG negatives and permission-denied/deny remain rejected; Wiki/Wiki+RAG/MCP remain unsupported. Corpus provider resolved before gold-only fallback, negative requires full versioned corpus (including distractors), existing1000 passages/1MiB/question caps checked before model execution. Final rank slots including nil/unknown count FP; rerank uses RerankResult, not initial recall. Successful observations pin retrieval-no-answer-v1; generation/error/missing/mismatched retained receipts reject. Failed/unknown work is not TN or replayed. Negative counter bypasses positive calculator branch; FPR=FP/N separate, all-negative positive metrics inapplicable. UI/A-B validate negative contract/count/rate and preserve previous fixed corpus/model/parameter/diagnostic compatibility.",
+      "source_scope": "Actual whole newly added files and full changed hunks/caller context read; unchanged source evidence reused only with exact frozen object identity."
+    },
+    "internal/application/service/metric_hook.go": {
+      "module": "evaluation_negative",
+      "functions": [
+        "Append",
+        "Avg",
+        "NewHookMetric",
+        "recordInit",
+        "recordQaPair",
+        "recordSearchResult",
+        "recordRerankResult",
+        "recordChatResponse",
+        "recordRetrievalExpectation",
+        "recordFinish",
+        "MetricResult"
+      ],
+      "non_function_evidence": null,
+      "source_before_blob": "c24707546cd401cd1b956d6ae9243418654c2679",
+      "source_after_blob": "0cd267c2ebaa9fa43d8e6e8c5be3d4ae9a899eb4",
+      "upstream_final_blob": "f63d04f811f47e8b965ad0cd6961591f48f7bed5",
+      "before_sha256": "1763d177cf934e5eb1bd88f81d0a2062ccd8d7c132aeaa2b09b386fc8a19c277",
+      "after_sha256": "079ff1cd629c710273e585f1287c82d752dba32fc2650c48db31ad5e9bc8f112",
+      "changed_diff_sha256": "c464d176f2c987160411569d9d5c7c968a97c39627bfbeaef25585cd29cf6301",
+      "behavior": "#492 extends existing immutable JSONL→EvaluationService→durable step/observation JSON→metrics→admin UI/A-B path only. no-answer admitted only bm25/vector/hybrid/rerank with ExpectedAccess=allow and every question declaring chosen mode. Legacy/RAG negatives and permission-denied/deny remain rejected; Wiki/Wiki+RAG/MCP remain unsupported. Corpus provider resolved before gold-only fallback, negative requires full versioned corpus (including distractors), existing1000 passages/1MiB/question caps checked before model execution. Final rank slots including nil/unknown count FP; rerank uses RerankResult, not initial recall. Successful observations pin retrieval-no-answer-v1; generation/error/missing/mismatched retained receipts reject. Failed/unknown work is not TN or replayed. Negative counter bypasses positive calculator branch; FPR=FP/N separate, all-negative positive metrics inapplicable. UI/A-B validate negative contract/count/rate and preserve previous fixed corpus/model/parameter/diagnostic compatibility.",
+      "source_scope": "Actual whole newly added files and full changed hunks/caller context read; unchanged source evidence reused only with exact frozen object identity."
+    },
+    "internal/database/migration_3046_reconciliation_test.go": {
+      "module": "migration_expectations",
+      "functions": [
+        "reconciliationMigrationSource",
+        "TestSQLite3046LineagesReconcileWithoutLosingUsage",
+        "TestPostgres3046LineagesReconcileWithoutLosingUsage"
+      ],
+      "non_function_evidence": null,
+      "source_before_blob": "377fb36c251eedffeb0b053e90acc308d31903ab",
+      "source_after_blob": "6af800921ebd605bace70dbbeeb23a6cd547b44a",
+      "upstream_final_blob": null,
+      "before_sha256": "b291b76f9671c6a37b448b2d37c8b39fcfa00a2317d7dbc9909b965916bc92ec",
+      "after_sha256": "c7e1ba6902d29afecd5b4865ab315cdff468e769152e0e9690b8b971caa3c71f",
+      "changed_diff_sha256": "cf7ecde84e11e193625619d3ceb9223d9ce7ede3efb7fbdb244121e8352403a9",
+      "behavior": "Only full-chain latest version constants3060→3061 in six fixtures; migrations map latest/parity update; existing source/permission/cursor/row/Office/Wiki and historical SQL remain unchanged. Metadata latest version is not proof a deployment migrated or that content was rebuilt.",
+      "source_scope": "Actual whole newly added files and full changed hunks/caller context read; unchanged source evidence reused only with exact frozen object identity."
+    },
+    "internal/database/migration_sqlite_versioned_schema_test.go": {
+      "module": "migration_expectations",
+      "functions": [
+        "TestSQLiteMigrationsCreateVersionedSchema",
+        "TestSQLiteMigrationsUpgradeV4PreservesData",
+        "TestSQLiteMigrationsUpgradeV13ToLatest",
+        "TestSQLiteUserMCPCredentialLifecycleUpgradePreservesLegacySecret",
+        "TestUserMCPCredentialLifecycleClientTypeHasNoDatabaseEnumCheck",
+        "TestSQLiteKnowledgePortalMigrationUpgradeConstraintsAndDown",
+        "TestSQLiteUsageAnalyticsMigrationUpgradeV15AndDown",
+        "sqliteRepoRoot",
+        "chdirAndRestore",
+        "openSQLiteDB",
+        "openSQLiteDBWithForeignKeys",
+        "sqliteMigrationState",
+        "sqliteTableExists",
+        "assertSQLiteAgentHistoryQueriesUseTheIndex",
+        "sqliteIndexExists",
+        "sqliteColumnExists",
+        "assertSQLiteShareLinkInvitationsWork",
+        "assertSQLiteMCPOAuthPrincipalUpsertWorks",
+        "copySQLiteMigrationsV4",
+        "copySQLiteMigrationsThroughVersion",
+        "copySQLiteMigrationsThroughV13",
+        "copySQLiteMigrationsThrough"
+      ],
+      "non_function_evidence": null,
+      "source_before_blob": "1235dd0d2503c6c0614e7750935f35fb674e7b89",
+      "source_after_blob": "1d9a7a525af8c820d3cef1997c95dd290c1d753b",
+      "upstream_final_blob": "921a4b3149e955420cebbd8f3b59443baa0b7d41",
+      "before_sha256": "b09f7049c49cbecc9a69cb70bee3a4cd927e97fc8dcb03f94f3ec2ef58dd1b91",
+      "after_sha256": "a8fe47e17cf6b9ff452612722df2cb0d32ce3f562658206958bf0bd8b21da0ff",
+      "changed_diff_sha256": "fd530874e9a1f9d143a9b0ea3460ff4eca70b5a4c8332b154e4501a66ae49d00",
+      "behavior": "Only full-chain latest version constants3060→3061 in six fixtures; migrations map latest/parity update; existing source/permission/cursor/row/Office/Wiki and historical SQL remain unchanged. Metadata latest version is not proof a deployment migrated or that content was rebuilt.",
+      "source_scope": "Actual whole newly added files and full changed hunks/caller context read; unchanged source evidence reused only with exact frozen object identity."
+    },
+    "internal/mcp/oauth_lifecycle.go": {
+      "module": "oauth_utc",
+      "functions": [
+        "Error",
+        "Error",
+        "Unwrap",
+        "newOAuthRuntime",
+        "tokenStatus",
+        "ensureFresh",
+        "refreshWithLease",
+        "refreshAsLeaseOwner",
+        "oauthTokenMaterialChanged",
+        "invalidateToken",
+        "permanentRefreshFailure",
+        "isOAuthAuthorizationFailure"
+      ],
+      "non_function_evidence": null,
+      "source_before_blob": "c55b55b1bd52e1ec45c1e7aa81eb512492cc9d1a",
+      "source_after_blob": "11545abc53e56a2ed94cbf304e9e1c0b05b4612f",
+      "upstream_final_blob": "0d50efb91e22e64ecefe5f01bb11c0c714a85446",
+      "before_sha256": "2674b2deccc033f3b254fc6564ea28f6a529715291c8c5b8948ba3e3b27cf787",
+      "after_sha256": "169701ad2073bd32d341af5027295babb03fd0c605165202d64c2eef86b02b5c",
+      "changed_diff_sha256": "1ce0bbcbc976cd9b8958143b7bf3269bfab6990857977b9eddb444ed10648c6f",
+      "behavior": "#491 adapts original#4207 three purposes: UTC SaveClient/update/expiry writes; tokenStatus expiry serialized UTC; five PostgreSQL naive timestamp columns promoted with UTC interpretation. Local003061 guards actual type, skips already-promoted columns, rejects unexpected type atomically; down converts UTC literals without deleting rows. SQLite up/down SELECT1 records parity without table rebuild. Historical unknown writer offsets cannot be reconstructed; normal refresh/re-authorization replaces old shifted values. No principal, token material, refresh lease or OAuth tool-call replay policy changed.",
+      "source_scope": "Actual whole newly added files and full changed hunks/caller context read; unchanged source evidence reused only with exact frozen object identity."
+    },
+    "internal/mcp/oauth_status_utc_test.go": {
+      "module": "oauth_utc",
+      "functions": [
+        "TestTokenStatusReportsExpiryInUTC"
+      ],
+      "non_function_evidence": null,
+      "source_before_blob": null,
+      "source_after_blob": "9f9db7c88b87d636564e30cdc8c1fc97dd0bce30",
+      "upstream_final_blob": null,
+      "before_sha256": null,
+      "after_sha256": "786e789fa003dbb5770808423a18066daee2cf12455ceb082c8e2943f5d043f3",
+      "changed_diff_sha256": "31b4a39173fc6adefd7ef6ad81311217e4707a6c12fb4f5153e210cbf82b51a3",
+      "behavior": "#491 adapts original#4207 three purposes: UTC SaveClient/update/expiry writes; tokenStatus expiry serialized UTC; five PostgreSQL naive timestamp columns promoted with UTC interpretation. Local003061 guards actual type, skips already-promoted columns, rejects unexpected type atomically; down converts UTC literals without deleting rows. SQLite up/down SELECT1 records parity without table rebuild. Historical unknown writer offsets cannot be reconstructed; normal refresh/re-authorization replaces old shifted values. No principal, token material, refresh lease or OAuth tool-call replay policy changed.",
+      "source_scope": "Actual whole newly added files and full changed hunks/caller context read; unchanged source evidence reused only with exact frozen object identity."
+    },
+    "internal/testutil/documentaccess/fixture.go": {
+      "module": "migration_expectations",
+      "functions": [
+        "IsEnterpriseEmployee",
+        "AuthorizeEnterprisePolicyChange",
+        "AuthorizeDocumentGrantChange",
+        "Web",
+        "Key",
+        "New",
+        "Seed",
+        "Approve",
+        "Subject",
+        "GetMembership"
+      ],
+      "non_function_evidence": null,
+      "source_before_blob": "1d1bd7867cd88e54926933eaf5fd7da7771352c7",
+      "source_after_blob": "cb6fb6046bed2397a63f9a283414db74e818ab1e",
+      "upstream_final_blob": null,
+      "before_sha256": "f138d39ca8ec21d10cce3a44c7eb5bd4e4e1b0ac3b217a825e5fc4a4c06952f0",
+      "after_sha256": "df9e960327a7dcb95543454038cd2f5b2348784a995f3db7b26d1650012124d1",
+      "changed_diff_sha256": "6d9e40d36a6006d6a24e8c9d9c9d88ebe52b5ef63ac6b294cc54c0d1d88efa15",
+      "behavior": "Only full-chain latest version constants3060→3061 in six fixtures; migrations map latest/parity update; existing source/permission/cursor/row/Office/Wiki and historical SQL remain unchanged. Metadata latest version is not proof a deployment migrated or that content was rebuilt.",
+      "source_scope": "Actual whole newly added files and full changed hunks/caller context read; unchanged source evidence reused only with exact frozen object identity."
+    },
+    "internal/types/evaluation.go": {
+      "module": "evaluation_negative",
+      "functions": [
+        "newJieba",
+        "String"
+      ],
+      "non_function_evidence": null,
+      "source_before_blob": "1ffb04b26af856e81d912d1ae456e30b63baec89",
+      "source_after_blob": "d6c9a3fd496a415c5a96cdd0d21801b0c49c1117",
+      "upstream_final_blob": "33464a1e71566197a9a81654a12a3bf13dac9d45",
+      "before_sha256": "9f2cfcbc5f4dc75385e960954dcbbd9c11d79f47c2c767f61ce1803136909862",
+      "after_sha256": "47a024680b0d6351533c05ef5b29196b1f907e2d039b807c7d678600523118c4",
+      "changed_diff_sha256": "8cea7b9b98ff190204f862b76a02c4cfb4e83626e6022357d1123f6514267f7d",
+      "behavior": "#492 extends existing immutable JSONL→EvaluationService→durable step/observation JSON→metrics→admin UI/A-B path only. no-answer admitted only bm25/vector/hybrid/rerank with ExpectedAccess=allow and every question declaring chosen mode. Legacy/RAG negatives and permission-denied/deny remain rejected; Wiki/Wiki+RAG/MCP remain unsupported. Corpus provider resolved before gold-only fallback, negative requires full versioned corpus (including distractors), existing1000 passages/1MiB/question caps checked before model execution. Final rank slots including nil/unknown count FP; rerank uses RerankResult, not initial recall. Successful observations pin retrieval-no-answer-v1; generation/error/missing/mismatched retained receipts reject. Failed/unknown work is not TN or replayed. Negative counter bypasses positive calculator branch; FPR=FP/N separate, all-negative positive metrics inapplicable. UI/A-B validate negative contract/count/rate and preserve previous fixed corpus/model/parameter/diagnostic compatibility.",
+      "source_scope": "Actual whole newly added files and full changed hunks/caller context read; unchanged source evidence reused only with exact frozen object identity."
+    },
+    "internal/types/interfaces/evaluation_center.go": {
+      "module": "evaluation_negative",
+      "functions": [],
+      "non_function_evidence": "Typed DTO/interface additions, Vue display/computed control or static SQL/map declarations described in module evidence; no runtime execution.",
+      "source_before_blob": "bb52f19582446265acaf4a115a1a467aa0565fab",
+      "source_after_blob": "a8fc056a2bca797f8ff9c49da705f6b730c672fc",
+      "upstream_final_blob": null,
+      "before_sha256": "edd814622be1cfa59ebdf9e43cbc4ed9e2039ac9a435f84dad019cc27d899637",
+      "after_sha256": "03f3b25c8a37608f4bc8516a0f16503ee563cacbc99e6b41dfa53f32e0a108d3",
+      "changed_diff_sha256": "95980abd18fcc6064e0cc54041f12d3954b17a61566df538f134023ac537fe3e",
+      "behavior": "#492 extends existing immutable JSONL→EvaluationService→durable step/observation JSON→metrics→admin UI/A-B path only. no-answer admitted only bm25/vector/hybrid/rerank with ExpectedAccess=allow and every question declaring chosen mode. Legacy/RAG negatives and permission-denied/deny remain rejected; Wiki/Wiki+RAG/MCP remain unsupported. Corpus provider resolved before gold-only fallback, negative requires full versioned corpus (including distractors), existing1000 passages/1MiB/question caps checked before model execution. Final rank slots including nil/unknown count FP; rerank uses RerankResult, not initial recall. Successful observations pin retrieval-no-answer-v1; generation/error/missing/mismatched retained receipts reject. Failed/unknown work is not TN or replayed. Negative counter bypasses positive calculator branch; FPR=FP/N separate, all-negative positive metrics inapplicable. UI/A-B validate negative contract/count/rate and preserve previous fixed corpus/model/parameter/diagnostic compatibility.",
+      "source_scope": "Actual whole newly added files and full changed hunks/caller context read; unchanged source evidence reused only with exact frozen object identity."
+    },
+    "internal/types/interfaces/evaluation_dataset.go": {
+      "module": "evaluation_negative",
+      "functions": [],
+      "non_function_evidence": "Typed DTO/interface additions, Vue display/computed control or static SQL/map declarations described in module evidence; no runtime execution.",
+      "source_before_blob": "0a2d1d33f17cedc508f97cfc9cfac55b45225907",
+      "source_after_blob": "231773ec9f61ec9c316e9a6765a37d498a2a5135",
+      "upstream_final_blob": null,
+      "before_sha256": "c8486f5cadc649a7a2d649c76e7f72fff010847fe061c0c037824ca75e06a211",
+      "after_sha256": "e25f637fc7df4bc20e2ec065cba10866900d21e88d4fef6c0f8b19d789cf3deb",
+      "changed_diff_sha256": "45d1a28f7b063d7216156548b57b528d19ce8b758822317f61ee411109631478",
+      "behavior": "#492 extends existing immutable JSONL→EvaluationService→durable step/observation JSON→metrics→admin UI/A-B path only. no-answer admitted only bm25/vector/hybrid/rerank with ExpectedAccess=allow and every question declaring chosen mode. Legacy/RAG negatives and permission-denied/deny remain rejected; Wiki/Wiki+RAG/MCP remain unsupported. Corpus provider resolved before gold-only fallback, negative requires full versioned corpus (including distractors), existing1000 passages/1MiB/question caps checked before model execution. Final rank slots including nil/unknown count FP; rerank uses RerankResult, not initial recall. Successful observations pin retrieval-no-answer-v1; generation/error/missing/mismatched retained receipts reject. Failed/unknown work is not TN or replayed. Negative counter bypasses positive calculator branch; FPR=FP/N separate, all-negative positive metrics inapplicable. UI/A-B validate negative contract/count/rate and preserve previous fixed corpus/model/parameter/diagnostic compatibility.",
+      "source_scope": "Actual whole newly added files and full changed hunks/caller context read; unchanged source evidence reused only with exact frozen object identity."
+    },
+    "migrations/migration-map.json": {
+      "module": "migration_expectations",
+      "functions": [],
+      "non_function_evidence": "Typed DTO/interface additions, Vue display/computed control or static SQL/map declarations described in module evidence; no runtime execution.",
+      "source_before_blob": "a8ecba69ea9425ea62ca3e8f69e3cb110d47179c",
+      "source_after_blob": "8b805461717804df479cab602a6e4261c8b86d9c",
+      "upstream_final_blob": null,
+      "before_sha256": "3d9f9ebf4dfb28c9f11268bd7f5907859672a493c6b5a8021e351e68277f919b",
+      "after_sha256": "4f48c6a381147928d6e03c532c4c25bd4a8ace059437443a582656761bda7a33",
+      "changed_diff_sha256": "f578ddb2905005042602a7047efe2186ccb7a1aabdb584bf3702155e01a60fd4",
+      "behavior": "Only full-chain latest version constants3060→3061 in six fixtures; migrations map latest/parity update; existing source/permission/cursor/row/Office/Wiki and historical SQL remain unchanged. Metadata latest version is not proof a deployment migrated or that content was rebuilt.",
+      "source_scope": "Actual whole newly added files and full changed hunks/caller context read; unchanged source evidence reused only with exact frozen object identity."
+    },
+    "migrations/sqlite/003061_mcp_oauth_timestamp_tz.down.sql": {
+      "module": "oauth_utc",
+      "functions": [],
+      "non_function_evidence": "Typed DTO/interface additions, Vue display/computed control or static SQL/map declarations described in module evidence; no runtime execution.",
+      "source_before_blob": null,
+      "source_after_blob": "cc388d048ab9fd223d1e6a501d8e68aeeebda5fe",
+      "upstream_final_blob": null,
+      "before_sha256": null,
+      "after_sha256": "45fb02bf2300cb689058217074422147da7127cb507bfc39e39dd8f18b635021",
+      "changed_diff_sha256": "08d7ef97f4c1b494849e36da55ed78399d6824a4425b62674f17f781b5ba6613",
+      "behavior": "#491 adapts original#4207 three purposes: UTC SaveClient/update/expiry writes; tokenStatus expiry serialized UTC; five PostgreSQL naive timestamp columns promoted with UTC interpretation. Local003061 guards actual type, skips already-promoted columns, rejects unexpected type atomically; down converts UTC literals without deleting rows. SQLite up/down SELECT1 records parity without table rebuild. Historical unknown writer offsets cannot be reconstructed; normal refresh/re-authorization replaces old shifted values. No principal, token material, refresh lease or OAuth tool-call replay policy changed.",
+      "source_scope": "Actual whole newly added files and full changed hunks/caller context read; unchanged source evidence reused only with exact frozen object identity."
+    },
+    "migrations/sqlite/003061_mcp_oauth_timestamp_tz.up.sql": {
+      "module": "oauth_utc",
+      "functions": [],
+      "non_function_evidence": "Typed DTO/interface additions, Vue display/computed control or static SQL/map declarations described in module evidence; no runtime execution.",
+      "source_before_blob": null,
+      "source_after_blob": "eac5842e8cb841255f1b90a65e8066545099e160",
+      "upstream_final_blob": null,
+      "before_sha256": null,
+      "after_sha256": "7808b419df8de9a22ea46c37721915ad545ec45cab14864c452b12ea1c5a83d3",
+      "changed_diff_sha256": "9fea606ea36745d7576920a7aefc994a9d43c6bd937148ad472baf7d22d30ae4",
+      "behavior": "#491 adapts original#4207 three purposes: UTC SaveClient/update/expiry writes; tokenStatus expiry serialized UTC; five PostgreSQL naive timestamp columns promoted with UTC interpretation. Local003061 guards actual type, skips already-promoted columns, rejects unexpected type atomically; down converts UTC literals without deleting rows. SQLite up/down SELECT1 records parity without table rebuild. Historical unknown writer offsets cannot be reconstructed; normal refresh/re-authorization replaces old shifted values. No principal, token material, refresh lease or OAuth tool-call replay policy changed.",
+      "source_scope": "Actual whole newly added files and full changed hunks/caller context read; unchanged source evidence reused only with exact frozen object identity."
+    },
+    "migrations/versioned/003061_mcp_oauth_timestamp_tz.down.sql": {
+      "module": "oauth_utc",
+      "functions": [],
+      "non_function_evidence": "Typed DTO/interface additions, Vue display/computed control or static SQL/map declarations described in module evidence; no runtime execution.",
+      "source_before_blob": null,
+      "source_after_blob": "98eaf79f8ed7a67bfed9d783fb1d17fc060c2258",
+      "upstream_final_blob": null,
+      "before_sha256": null,
+      "after_sha256": "49b66fccd9a38ccb96dca5a2844647cd03645f9e6fc7045e9b873ec06a518334",
+      "changed_diff_sha256": "fca6649fe13bb59a6439fbfda706723f5506754bee4da23e030dbaf87af7d132",
+      "behavior": "#491 adapts original#4207 three purposes: UTC SaveClient/update/expiry writes; tokenStatus expiry serialized UTC; five PostgreSQL naive timestamp columns promoted with UTC interpretation. Local003061 guards actual type, skips already-promoted columns, rejects unexpected type atomically; down converts UTC literals without deleting rows. SQLite up/down SELECT1 records parity without table rebuild. Historical unknown writer offsets cannot be reconstructed; normal refresh/re-authorization replaces old shifted values. No principal, token material, refresh lease or OAuth tool-call replay policy changed.",
+      "source_scope": "Actual whole newly added files and full changed hunks/caller context read; unchanged source evidence reused only with exact frozen object identity."
+    },
+    "migrations/versioned/003061_mcp_oauth_timestamp_tz.up.sql": {
+      "module": "oauth_utc",
+      "functions": [],
+      "non_function_evidence": "Typed DTO/interface additions, Vue display/computed control or static SQL/map declarations described in module evidence; no runtime execution.",
+      "source_before_blob": null,
+      "source_after_blob": "c2c6c99024e659fd86d12f1673aa5161345a725d",
+      "upstream_final_blob": null,
+      "before_sha256": null,
+      "after_sha256": "2a93fd27a2db99d41ca95cbdb42974fb6105667519870cf8d235571b1bbef3b4",
+      "changed_diff_sha256": "77515b25f4351bda75f68cc83bf8377c3b35017440866790476c7d59758807f4",
+      "behavior": "#491 adapts original#4207 three purposes: UTC SaveClient/update/expiry writes; tokenStatus expiry serialized UTC; five PostgreSQL naive timestamp columns promoted with UTC interpretation. Local003061 guards actual type, skips already-promoted columns, rejects unexpected type atomically; down converts UTC literals without deleting rows. SQLite up/down SELECT1 records parity without table rebuild. Historical unknown writer offsets cannot be reconstructed; normal refresh/re-authorization replaces old shifted values. No principal, token material, refresh lease or OAuth tool-call replay policy changed.",
+      "source_scope": "Actual whole newly added files and full changed hunks/caller context read; unchanged source evidence reused only with exact frozen object identity."
+    }
+  },
+  "prior507_module_receipts": {
+    "source_freeze": "507ff302b2cc1bffaf702cd908887ae385cd66c1",
+    "from": "fe24226125f0ed7d6465ca1596f18a5c45b96918",
+    "new_original_review_count": 0,
+    "mcp_resource_pagination": {
+      "path": "internal/mcp/client.go",
+      "old_blob": "b96bdfa5271a1dbefa824d70f54d4f691641191b",
+      "new_blob": "19c677f6626dd64e2cf2e052bde4391e04ff0253",
+      "diff_sha256": "ba8ba6075c71b7e46ea6b1324493888ba1eb4365a28af1430675e0b6caaa4cc9",
+      "changed_functions": [
+        "ListResources",
+        "listResourcePages"
+      ],
+      "behavior": "ListResources wraps bounded whole-list pagination in existing oauthCall. New helper checks cancellation before each page, max100, rejects repeated cursor, forwards opaque cursor, follows empty pages, publishes no partial list on error and accepts terminal100th page. Directory reads may restart on safe OAuth refresh; tools/call remains single-dispatch and unknown after attempted failure.",
+      "unchanged_function_receipts": {
+        "CallTool": {
+          "before_sha256": "142f38da48326bf6526d2b6acd5b52617826755dc738cca5e03c89443b6e18e2",
+          "after_sha256": "142f38da48326bf6526d2b6acd5b52617826755dc738cca5e03c89443b6e18e2",
+          "exact_same_source": true
+        },
+        "oauthCall": {
+          "before_sha256": "46a08832d0957c066daaba2b4429af539380ff9edfd094644d91fa268bdfe59f",
+          "after_sha256": "46a08832d0957c066daaba2b4429af539380ff9edfd094644d91fa268bdfe59f",
+          "exact_same_source": true
+        },
+        "checkErrorAndDisconnectIfNeeded": {
+          "before_sha256": "21416d1b5ac623d2b07354bca2f07d9dc8d10d1c6cbfb040d2a02f7409fb763f",
+          "after_sha256": "21416d1b5ac623d2b07354bca2f07d9dc8d10d1c6cbfb040d2a02f7409fb763f",
+          "exact_same_source": true
+        },
+        "NewMCPClient": {
+          "before_sha256": "7582dfbcbcd81ca87372a195cd95091b53a34aca1f5dd85942c48452ada0f24c",
+          "after_sha256": "7582dfbcbcd81ca87372a195cd95091b53a34aca1f5dd85942c48452ada0f24c",
+          "exact_same_source": true
+        },
+        "Initialize": {
+          "before_sha256": "63fb43a4639eeb4ed38a2b718956294a58a796f5a78321461694ae2861be15a3",
+          "after_sha256": "63fb43a4639eeb4ed38a2b718956294a58a796f5a78321461694ae2861be15a3",
+          "exact_same_source": true
+        },
+        "listRawTools": {
+          "before_sha256": "ea7a6c2882c399d8a5600118640589008fb58c1077fbcd0e6c38d15a7799674c",
+          "after_sha256": "ea7a6c2882c399d8a5600118640589008fb58c1077fbcd0e6c38d15a7799674c",
+          "exact_same_source": true
+        },
+        "ReadResource": {
+          "before_sha256": "ed8ebe3f026a9633953130e86419f6c2f30d924b5c7f5daf66e30b8063499a8d",
+          "after_sha256": "ed8ebe3f026a9633953130e86419f6c2f30d924b5c7f5daf66e30b8063499a8d",
+          "exact_same_source": true
+        }
+      },
+      "final_listResourcePages_exact_source": true,
+      "listResourcePages_sha256": "a3d09dbc568a33b41ece0b6949db4ea44bc21bcf73b66d19c71f7dab1175d5a1",
+      "test_path": "internal/mcp/client_resources_test.go",
+      "test_local_final_same_blob": "d306e256cfea4f8ac25b8b661ed9f0dafe047395",
+      "test_source_assertions": [
+        "repeated and cycling cursors",
+        "100 distinct page cap",
+        "opaque cursor forwarding and no partial list on second-page error",
+        "terminal100th accepted",
+        "cancellation between pages",
+        "server/discover fake separated from resource page count"
+      ],
+      "validation": "SOURCE_ONLY_NOT_RUN"
+    },
+    "single_index_scope": {
+      "path": "internal/application/service/retriever/keywords_vector_hybrid_indexer.go",
+      "old_blob": "3b9f954bdca27c884a9fee89dd0ed1d8f4c4d9c4",
+      "new_blob": "c7466791a594f5185286f9f15d60dbf551f7a164",
+      "diff_sha256": "b08b595a1babec75784ce49e9a71a397e28ac6dfc9c3e0d9f60ab4cfd8fdf9d9",
+      "changed_function": "KeywordsVectorHybridRetrieveEngineService.Index",
+      "behavior": "Only params[embedding] assignment moved inside vector-enabled branch. Keyword-only Index passes no embedding key and makes zero embedding calls; vector/hybrid still compute embedding and propagate failure. No empty-vector validator relaxation. SourceID/content remain unchanged. BatchIndex exact function bytes unchanged, so current evaluation MVP batch route is unaffected.",
+      "BatchIndex_sha256": "367c9bdbafc232f5f9ff77cfc10173d0bd983ed798079a22e1069aa289e7db3d",
+      "test_path": "internal/application/service/retriever/single_index_scope_test.go",
+      "test_source_assertions": [
+        "keyword zero calls and absent embedding key",
+        "vector/hybrid one call and source-keyed vector",
+        "same IndexInfo pointer/content"
+      ],
+      "validation": "SOURCE_ONLY_NOT_RUN"
+    }
+  },
+  "timestamp4207_purpose_mapping": {
+    "internal/application/repository/mcp_oauth.go": [
+      "internal/application/repository/mcp_oauth.go"
+    ],
+    "internal/application/repository/mcp_oauth_test.go": [
+      "internal/application/repository/mcp_oauth_utc_test.go",
+      "internal/application/repository/mcp_oauth_timestamp_postgres_test.go"
+    ],
+    "internal/database/migration_postgres_mcp_oauth_test.go": [
+      "internal/application/repository/mcp_oauth_timestamp_postgres_test.go"
+    ],
+    "internal/mcp/oauth_lifecycle.go": [
+      "internal/mcp/oauth_lifecycle.go"
+    ],
+    "internal/mcp/oauth_lifecycle_test.go": [
+      "internal/mcp/oauth_status_utc_test.go"
+    ],
+    "migrations/versioned/000118_mcp_oauth_timestamp_tz.up.sql": [
+      "migrations/versioned/003061_mcp_oauth_timestamp_tz.up.sql",
+      "migrations/sqlite/003061_mcp_oauth_timestamp_tz.up.sql"
+    ],
+    "migrations/versioned/000118_mcp_oauth_timestamp_tz.down.sql": [
+      "migrations/versioned/003061_mcp_oauth_timestamp_tz.down.sql",
+      "migrations/sqlite/003061_mcp_oauth_timestamp_tz.down.sql"
+    ]
+  },
+  "incremental_current_presence": {
+    "range": "fe24226125f0ed7d6465ca1596f18a5c45b96918..736519fabaa59e60d5d334fdde93dc1e9214511a",
+    "newly_reachable_commits": [
+      "0416010cb0cd63ed81a0197a2d705b64dcfb4724",
+      "1e9c320c223cc127140e1aa81dcdf821025d2ef6",
+      "213265ca1baff84d1c7e9d473d03fafda69ddad6",
+      "34d3e334fe7472ff465a89a6b338501ae7d34d02",
+      "3b45bed527e906343b888ceb5b0ffb250062bfe6",
+      "3dd2b2f209776e9bd4f1372c85cc06e4ca0d3c41",
+      "4b2ed1adfa0b325371dd9913e42669ff6bd66114",
+      "4eff9c0a4bc5c64d99f907ff03ac8beb01101a24",
+      "507ff302b2cc1bffaf702cd908887ae385cd66c1",
+      "64464ac41be5a444a94244a16dd999580804b08d",
+      "6d8b72c1afc99173e635de1c3524d273c0ad04fb",
+      "736519fabaa59e60d5d334fdde93dc1e9214511a",
+      "76158855924c2542fd714e4dc7fa39d4416d6cb1",
+      "7fafc6c00898c3a6f73aa673f2b86b4513550a60",
+      "8687486ee57b060804f370669a18e662c0a75d6f",
+      "8ad7014646acb6e017d201bb6b2705338da024a8",
+      "9e6f7c4d83995aae7a95705a0ec855b21bfbb76a",
+      "b92464fa5565ba0e1d520707a06ab1ca32284e5e",
+      "d66e472d84bef98944e35b326e5a1ee019ce4c42",
+      "dc43ebf0aa9eb19c82d24a63f19a99e783beffbc",
+      "de19215a14350a06bd66bf3d6b1db7e19c485f69",
+      "e06b142d5832117e2b8b1c602a666a61ad4e435b",
+      "fba06cb52d8d72f1a446e37106c59aa8b09da182"
+    ],
+    "new_nonmerge_patch_receipts": [
+      {
+        "local_commit": "3b45bed527e906343b888ceb5b0ffb250062bfe6",
+        "stable_patch_id": "e76b6502a1826bf2c34c9c3955a85f8ab6135713",
+        "patch_sha256": "39f7e548d26bca943ad592ad3ceac6c036c8e5fb3fb2541a0ce14c4a0eda9904"
+      },
+      {
+        "local_commit": "dc43ebf0aa9eb19c82d24a63f19a99e783beffbc",
+        "stable_patch_id": "7c861c17cb35ab0941a6366b87a144a9d1cee8d3",
+        "patch_sha256": "e66a581355cae11f6e8995abd182472d66c4ef180dae8797117eefbca40b6b2e"
+      },
+      {
+        "local_commit": "9e6f7c4d83995aae7a95705a0ec855b21bfbb76a",
+        "stable_patch_id": "654326d1df63837459e4e339e7d23b62e1c441f7",
+        "patch_sha256": "f2022721f68d857265ce543c13c88063d6b88881835361638ee2e65afddbc8a6"
+      },
+      {
+        "local_commit": "76158855924c2542fd714e4dc7fa39d4416d6cb1",
+        "stable_patch_id": "8ed2143da28aede10fdaac84dfe43f6a6566b1cd",
+        "patch_sha256": "82cb5690da1f19d80182e54bc9105727adc83c30ab9e1af014f94ea65c765b90"
+      },
+      {
+        "local_commit": "de19215a14350a06bd66bf3d6b1db7e19c485f69",
+        "stable_patch_id": "6c07f96e3544bb4098e6c91cf8e41c505f028419",
+        "patch_sha256": "5dd534c7b60e5e5766bb6159231bd113a8ba25f0bfe779047628a56a6e59be06"
+      },
+      {
+        "local_commit": "1e9c320c223cc127140e1aa81dcdf821025d2ef6",
+        "stable_patch_id": "4a5c977003f69ef86629f07f22e2ae119b4c50cc",
+        "patch_sha256": "5f8eafc8aa8908d5851f00441f0d99d5d2ea88fc4cdac9ad9542299b55577593"
+      },
+      {
+        "local_commit": "b92464fa5565ba0e1d520707a06ab1ca32284e5e",
+        "stable_patch_id": "6f6030fbbd26302ea678b5629fa776cdda1ffdc3",
+        "patch_sha256": "7746a9a90ad4b44d013a4482fc7a9635c64b7b1232d3ff79eaf410324c54e06f"
+      },
+      {
+        "local_commit": "6d8b72c1afc99173e635de1c3524d273c0ad04fb",
+        "stable_patch_id": "9a62c776996a6d94cf2cd3c81713c6177406ffa9",
+        "patch_sha256": "830cc933d42e96315acca989d3dc3f7b0738b54f5ea086487db34294e3ba3ec8"
+      },
+      {
+        "local_commit": "7fafc6c00898c3a6f73aa673f2b86b4513550a60",
+        "stable_patch_id": "bbe20baa97e8af0831e774247e3745ba7fd7d579",
+        "patch_sha256": "a977f4562a600c1a14a76bcfcf8879df6c05c4679a9f50db1ac76925772ed385"
+      },
+      {
+        "local_commit": "8ad7014646acb6e017d201bb6b2705338da024a8",
+        "stable_patch_id": "1733b67dbab32f399ce3c87c16a40562825a086b",
+        "patch_sha256": "75a4ba0ad797ceca5bd866a35c4a4df73010d0a368fab9b422959755c6eb216f"
+      },
+      {
+        "local_commit": "34d3e334fe7472ff465a89a6b338501ae7d34d02",
+        "stable_patch_id": "d315965374d0b40c1d29c598650a9fa0188ceec2",
+        "patch_sha256": "36b1a756af19e77571a4434ad254e3369b3e524de032678aec6deab165643aee"
+      },
+      {
+        "local_commit": "8687486ee57b060804f370669a18e662c0a75d6f",
+        "stable_patch_id": "2ab61a2a2eb04e44fe4c40cc9e33099303ed6f96",
+        "patch_sha256": "1507a9f1208ed43c00329a96a7090201b734b21e125812a27bb1b63782773605"
+      },
+      {
+        "local_commit": "3dd2b2f209776e9bd4f1372c85cc06e4ca0d3c41",
+        "stable_patch_id": "8066795715edc4e14f8231d6c8acacaa61de6199",
+        "patch_sha256": "1086212b0f870f84f375c21786cc1a2f44ce01b1ba2fb1d87edc5322132039e5"
+      },
+      {
+        "local_commit": "e06b142d5832117e2b8b1c602a666a61ad4e435b",
+        "stable_patch_id": "c9ce4576f32d80014822aa4dacd73cb3e9799d46",
+        "patch_sha256": "8d8b64b3ba4287bad9f95b5da5b59720be83936830bccbce8296e53445afc83c"
+      },
+      {
+        "local_commit": "4b2ed1adfa0b325371dd9913e42669ff6bd66114",
+        "stable_patch_id": "ab8d858b3d10c322fc43feebe91faba08c0c414c",
+        "patch_sha256": "6cb3b0338d419f27ab8536db404a1e5e057812b77b6704bb396a6f6ba3c04f22"
+      },
+      {
+        "local_commit": "4eff9c0a4bc5c64d99f907ff03ac8beb01101a24",
+        "stable_patch_id": "3603dcaf26b1a84220da6a1a5ac40c31b6563bc1",
+        "patch_sha256": "0da31094a0bfa1d320e47b02ca36e4ebb4aeea0e6f221cb0238a16eb921ab152"
+      },
+      {
+        "local_commit": "0416010cb0cd63ed81a0197a2d705b64dcfb4724",
+        "stable_patch_id": "b262d238e97f3228fd8f98db0722668af9c0cadb",
+        "patch_sha256": "340094b47d28ebc7d4dacd3feadba34ed50060d207ce94fe0f44ab2b8c226cca"
+      }
+    ],
+    "new_upstream_ancestor_originals": [],
+    "new_stable_patch_equivalences": {},
+    "original853_cohort_presence_preserved": true,
+    "semantic_completion_from_patch_id": false
+  },
+  "runtime": {
+    "source_audit": "SOURCE_REVIEW_ONLY",
+    "runtime_tests_by_writer": "NOT_RUN",
+    "business_ab": "NOT_RUN",
+    "test_deployment_evidence": "ROOT_MANAGED_SEPARATE_EVIDENCE",
+    "production": "dfcc_UNCHANGED_AS_REPORTED_BY_ROOT",
+    "no_runtime_pass_inferred_from_source_or_parent_CI_totals": true
+  },
+  "not_completed": [
+    "RAG correct refusal",
+    "permission evaluation",
+    "Wiki/Wiki+RAG/MCP modes",
+    "citation grading",
+    "exact monetary budgets/unknown price acceptance",
+    "real private business corpus AB",
+    "deployment/production acceptance"
+  ],
+  "coverage_note": "First public coverage is not first independent review count. All original paths/blobs/nulls, final successors, caller/test/config/migration and dependency evidence remain in per-commit registry rows. Original853 cohort counts stay fixed; patch IDs do not grant semantic completion.",
+  "root_schema_normalization": {
+    "records": [
+      {
+        "commit": "d84cdabac49046dc546ba04716afcc3785240a88",
+        "source_evidence_index": 1,
+        "field": "functions",
+        "value": [],
+        "reason": "Explicit non-function evidence already retained; satisfy existing CI schema without inventing symbols."
+      },
+      {
+        "commit": "bcbd65a459e912f70ad4a9b0f39f8848db4a2d9f",
+        "source_evidence_index": 2,
+        "field": "functions",
+        "value": [],
+        "reason": "Explicit non-function evidence already retained; satisfy existing CI schema without inventing symbols."
+      },
+      {
+        "commit": "bcbd65a459e912f70ad4a9b0f39f8848db4a2d9f",
+        "source_evidence_index": 3,
+        "field": "functions",
+        "value": [],
+        "reason": "Explicit non-function evidence already retained; satisfy existing CI schema without inventing symbols."
+      },
+      {
+        "commit": "8af7938aeddfaaf55fb0578817482a3468f2a045",
+        "source_evidence_index": 1,
+        "field": "functions",
+        "value": [],
+        "reason": "Explicit non-function evidence already retained; satisfy existing CI schema without inventing symbols."
+      },
+      {
+        "commit": "8af7938aeddfaaf55fb0578817482a3468f2a045",
+        "source_evidence_index": 2,
+        "field": "functions",
+        "value": [],
+        "reason": "Explicit non-function evidence already retained; satisfy existing CI schema without inventing symbols."
+      },
+      {
+        "commit": "8af7938aeddfaaf55fb0578817482a3468f2a045",
+        "source_evidence_index": 4,
+        "field": "functions",
+        "value": [],
+        "reason": "Explicit non-function evidence already retained; satisfy existing CI schema without inventing symbols."
+      },
+      {
+        "commit": "8af7938aeddfaaf55fb0578817482a3468f2a045",
+        "source_evidence_index": 5,
+        "field": "functions",
+        "value": [],
+        "reason": "Explicit non-function evidence already retained; satisfy existing CI schema without inventing symbols."
+      },
+      {
+        "commit": "8af7938aeddfaaf55fb0578817482a3468f2a045",
+        "source_evidence_index": 6,
+        "field": "functions",
+        "value": [],
+        "reason": "Explicit non-function evidence already retained; satisfy existing CI schema without inventing symbols."
+      },
+      {
+        "commit": "c54b5d14530e16af062ca82177608126b0b28645",
+        "source_evidence_index": 0,
+        "field": "functions",
+        "value": [],
+        "reason": "Explicit non-function evidence already retained; satisfy existing CI schema without inventing symbols."
+      },
+      {
+        "commit": "c54b5d14530e16af062ca82177608126b0b28645",
+        "source_evidence_index": 1,
+        "field": "functions",
+        "value": [],
+        "reason": "Explicit non-function evidence already retained; satisfy existing CI schema without inventing symbols."
+      },
+      {
+        "commit": "c54b5d14530e16af062ca82177608126b0b28645",
+        "source_evidence_index": 2,
+        "field": "functions",
+        "value": [],
+        "reason": "Explicit non-function evidence already retained; satisfy existing CI schema without inventing symbols."
+      },
+      {
+        "commit": "c54b5d14530e16af062ca82177608126b0b28645",
+        "source_evidence_index": 3,
+        "field": "functions",
+        "value": [],
+        "reason": "Explicit non-function evidence already retained; satisfy existing CI schema without inventing symbols."
+      },
+      {
+        "commit": "a124732dbf0cc4d9f074fbfe2c99f615ed83a2af",
+        "source_evidence_index": 0,
+        "field": "functions",
+        "value": [],
+        "reason": "Explicit non-function evidence already retained; satisfy existing CI schema without inventing symbols."
+      },
+      {
+        "commit": "a124732dbf0cc4d9f074fbfe2c99f615ed83a2af",
+        "source_evidence_index": 1,
+        "field": "functions",
+        "value": [],
+        "reason": "Explicit non-function evidence already retained; satisfy existing CI schema without inventing symbols."
+      },
+      {
+        "commit": "a124732dbf0cc4d9f074fbfe2c99f615ed83a2af",
+        "source_evidence_index": 2,
+        "field": "functions",
+        "value": [],
+        "reason": "Explicit non-function evidence already retained; satisfy existing CI schema without inventing symbols."
+      },
+      {
+        "commit": "a124732dbf0cc4d9f074fbfe2c99f615ed83a2af",
+        "source_evidence_index": 4,
+        "field": "functions",
+        "value": [],
+        "reason": "Explicit non-function evidence already retained; satisfy existing CI schema without inventing symbols."
+      },
+      {
+        "commit": "a124732dbf0cc4d9f074fbfe2c99f615ed83a2af",
+        "source_evidence_index": 5,
+        "field": "functions",
+        "value": [],
+        "reason": "Explicit non-function evidence already retained; satisfy existing CI schema without inventing symbols."
+      },
+      {
+        "commit": "a124732dbf0cc4d9f074fbfe2c99f615ed83a2af",
+        "source_evidence_index": 6,
+        "field": "functions",
+        "value": [],
+        "reason": "Explicit non-function evidence already retained; satisfy existing CI schema without inventing symbols."
+      },
+      {
+        "commit": "a124732dbf0cc4d9f074fbfe2c99f615ed83a2af",
+        "source_evidence_index": 7,
+        "field": "functions",
+        "value": [],
+        "reason": "Explicit non-function evidence already retained; satisfy existing CI schema without inventing symbols."
+      },
+      {
+        "commit": "a124732dbf0cc4d9f074fbfe2c99f615ed83a2af",
+        "source_evidence_index": 8,
+        "field": "functions",
+        "value": [],
+        "reason": "Explicit non-function evidence already retained; satisfy existing CI schema without inventing symbols."
+      }
+    ],
+    "behavioral_review_count": 0,
+    "initial_validation": "FAIL: missing functions array on 20 non-function source-evidence entries",
+    "validator_unchanged": true
+  }
+}
