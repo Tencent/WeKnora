@@ -240,7 +240,10 @@ async function changeStatus(row: SystemAdminUser) {
     MessagePlugin.success(message)
     announce(message)
   } catch (error) { MessagePlugin.error(errorMessage(error, 'system.globalSettings.userList.actionFailed')) }
-  finally { busyId.value = null; statusVisibleId.value = null }
+  finally {
+    busyId.value = null; statusVisibleId.value = null
+    if (statusFilter.value && props.active) await fetchPage(offset.value, search.value.trim())
+  }
 }
 async function changeRole(row: SystemAdminUser) {
   if (busyId.value || row.id === authStore.currentUserId) return
