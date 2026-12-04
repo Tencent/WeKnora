@@ -38,7 +38,9 @@ func TestMCPOAuthTimestampPostgresMigration(t *testing.T) {
 			db := syncdb.Open(t, "postgres")
 			var database string
 			require.NoError(t, db.Raw("SELECT current_database()").Scan(&database).Error)
-			require.Equal(t, "weknora_evaluation_dataset_test", database)
+			// The deletion and full-backend gates include migration tests in
+			// their existing disposable database; keep the UUID schema fence.
+			require.Contains(t, []string{"weknora_evaluation_dataset_test", "feishu_atomic_test"}, database)
 			pool, err := db.DB()
 			require.NoError(t, err)
 			pool.SetMaxOpenConns(1)
