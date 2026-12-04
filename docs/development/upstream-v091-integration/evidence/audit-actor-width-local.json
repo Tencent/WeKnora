@@ -1,0 +1,36 @@
+{
+  "feature": "Preserve opaque synthetic audit actor identities",
+  "upstream_commit": "c54b5d14530e16af062ca82177608126b0b28645",
+  "upstream_pr": 4929,
+  "comparison_main": "142731c7d6d4872fd5813eedabec5db24628be48",
+  "decision": "ADAPT",
+  "source_evidence": [
+    "internal/middleware/mcp_endpoint_auth.go constructs mcp-UUID principals (40 characters)",
+    "internal/types/audit_log.go and applied migration 000044 previously constrain actors to 36 characters",
+    "MCP ingest -> knowledge_create -> recordKBActivity -> auditActor -> audit repository reaches the constrained field",
+    "Embedded principals contain embed-UUID (42 characters); not every embedded action is claimed to emit audit rows"
+  ],
+  "change": {
+    "migration": "003059_audit_log_actor_width",
+    "postgres": "Widen smaller VARCHAR to 64; retain already wider or unbounded VARCHAR and TEXT",
+    "sqlite": "Paired no-op marker: SQLite already accepts these values; preserve original table and rows",
+    "rollback": "Retain expanded schema and complete actor values; never truncate historical provenance",
+    "model": "VARCHAR(64) metadata for model-first schemas"
+  },
+  "local_validation": {
+    "status": "PASS",
+    "platform": "Windows, Go 1.26.11, CGO SQLite",
+    "root_tests_passed": 5,
+    "additional_lineage_subtests_passed": 2,
+    "coverage": ["SQLite actor retention without table rebuild", "fresh SQLite migration through 3059", "both 3046 lineages", "migration manifest governance", "unique paired migrations"]
+  },
+  "cloud_postgres": "NOT_RUN: mandatory isolated-schema test added to PostgreSQL CI",
+  "uniform_test_deployment": "NOT_RUN",
+  "business_acceptance": "NOT_RUN",
+  "production_deployment": "NOT_RUN",
+  "limitations": [
+    "Previously missing audit rows cannot be reconstructed without independent evidence",
+    "No production or test-host database was modified",
+    "Migration requires a PostgreSQL table lock and must use the normal release procedure"
+  ]
+}
