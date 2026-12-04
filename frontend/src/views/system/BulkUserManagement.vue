@@ -15,7 +15,7 @@
       <t-popconfirm :visible="confirmVisible && !!prepared && !busy"
         :popup-props="{ overlayClassName: 'bulk-users-confirm-popup' }"
         content="确认执行预览中的用户变更？已有账号密码和空间权限不会覆盖。"
-        @visible-change="value => { confirmVisible = value && !!prepared && !busy }" @confirm="apply">
+        @visible-change="(value: boolean) => { confirmVisible = value && !!prepared && !busy }" @confirm="apply">
         <t-button theme="primary" :disabled="busy || !prepared">确认执行</t-button>
       </t-popconfirm>
     </div>
