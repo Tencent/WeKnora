@@ -77,28 +77,31 @@
 
     var currentToken = staticToken || '';
     var tokenInFlight = null;
+    var tokenEpoch = 0;
     var refreshTimer = null;
+    var pendingReadyWaiters = [];
+
+    function settleReadyWaiters(value) {
+      if (!pendingReadyWaiters.length) return;
+      var waiters = pendingReadyWaiters.splice(0, pendingReadyWaiters.length);
+      waiters.forEach(function (resolve) { resolve(value); });
+    }
 
     function scheduleRefresh(expiresInSec) {
-      if (!tokenEndpoint) return;
+      if (!tokenEndpoint || destroyed) return;
       if (refreshTimer) clearTimeout(refreshTimer);
       var ttl = Number(expiresInSec) > 0 ? Number(expiresInSec) : 1800;
       // Refresh at ~80% of the lifetime, never sooner than 30s.
       var delayMs = Math.max(Math.floor(ttl * 0.8), 30) * 1000;
       refreshTimer = setTimeout(function () {
         loadToken(true).then(function (tok) {
-          if (tok) provideToken();
+          if (tok && !destroyed) sendTokenToIframe(tok);
         }).catch(function () { /* keep last token; next interaction retries */ });
       }, delayMs);
     }
 
-    // Returns a Promise resolving to a usable token. In static mode this is the
-    // embedded publish token. In secure mode it fetches from tokenEndpoint.
-    function loadToken(force) {
-      if (staticToken) return Promise.resolve(staticToken);
-      if (currentToken && !force) return Promise.resolve(currentToken);
-      if (tokenInFlight) return tokenInFlight;
-      tokenInFlight = fetch(tokenEndpoint, {
+    function fetchToken(epoch) {
+      var req = fetch(tokenEndpoint, {
         method: 'GET',
         credentials: 'include',
         headers: { Accept: 'application/json' },
@@ -113,16 +116,31 @@
           var tok = inner.token || inner.session_token || '';
           var expiresIn = inner.expiresIn || inner.expires_in || 0;
           if (!tok) throw new Error('token endpoint returned no token');
+          if (destroyed || epoch !== tokenEpoch) return '';
           currentToken = tok;
           scheduleRefresh(expiresIn);
           return tok;
         })
         .catch(function (e) {
-          console.error('[WeKnora] failed to load token', e);
+          if (epoch === tokenEpoch) console.error('[WeKnora] failed to load token', e);
           throw e;
         })
-        .then(function (tok) { tokenInFlight = null; return tok; }, function (e) { tokenInFlight = null; throw e; });
-      return tokenInFlight;
+        .then(
+          function (tok) { if (tokenInFlight === req) tokenInFlight = null; return tok; },
+          function (e) { if (tokenInFlight === req) tokenInFlight = null; throw e; }
+        );
+      tokenInFlight = req;
+      return req;
+    }
+
+    // Returns a Promise resolving to a usable token. In static mode this is the
+    // embedded publish token. In secure mode it fetches from tokenEndpoint.
+    function loadToken(force) {
+      if (staticToken) return Promise.resolve(staticToken);
+      if (currentToken && !force) return Promise.resolve(currentToken);
+      if (!force && tokenInFlight) return tokenInFlight;
+      var epoch = force ? ++tokenEpoch : tokenEpoch;
+      return fetchToken(epoch);
     }
 
     var position = normalizePosition(opts.position);
@@ -153,6 +171,7 @@
     var panelOpen = false;
     var iframeReady = false;
     var iframeOrigin = '';
+    var iframeStarted = false;
 
     var launcher = document.createElement('button');
     launcher.type = 'button';
@@ -192,7 +211,6 @@
     ].join(';');
 
     var iframe = document.createElement('iframe');
-    iframe.src = embedUrl;
     iframe.style.cssText = 'width:100%;height:100%;border:none';
     iframe.setAttribute('allow', 'clipboard-write');
     var hostOrigin = '';
@@ -228,16 +246,52 @@
       iframe.contentWindow.postMessage(message, embedOrigin || '/');
     }
 
+    function sendTokenToIframe(tok) {
+      if (!tok) return;
+      postToIframe({
+        source: HOST_SOURCE,
+        type: 'provide_token',
+        token: tok,
+        channel_id: channelId,
+      });
+    }
+
     function provideToken() {
       loadToken(false).then(function (tok) {
-        if (!tok) return;
+        if (!tok || destroyed) return;
+        sendTokenToIframe(tok);
+      }).catch(function () { /* already logged; iframe stays awaiting */ });
+    }
+
+    function refreshToken() {
+      if (!tokenEndpoint) return Promise.resolve(currentToken);
+      // Invalidate previous identity synchronously before fetching the next
+      // token so logout or SPA account switching never leaves stale chat
+      // visible or allows an older in-flight fetch to overwrite the new user.
+      var switchEpoch = ++tokenEpoch;
+      currentToken = '';
+      tokenInFlight = null;
+      if (refreshTimer) {
+        clearTimeout(refreshTimer);
+        refreshTimer = null;
+      }
+      settleReadyWaiters('');
+      if (iframeStarted) {
+        iframeReady = false;
         postToIframe({
           source: HOST_SOURCE,
-          type: 'provide_token',
-          token: tok,
+          type: 'reset_identity',
           channel_id: channelId,
         });
-      }).catch(function () { /* already logged; iframe stays awaiting */ });
+      }
+      return fetchToken(switchEpoch).then(function (tok) {
+        if (destroyed || switchEpoch !== tokenEpoch || !tok) return '';
+        if (!iframeStarted || !iframe.contentWindow) return tok;
+        return new Promise(function (resolve) {
+          pendingReadyWaiters.push(resolve);
+          sendTokenToIframe(tok);
+        });
+      });
     }
 
     function postHostPayload(type, payload) {
@@ -307,8 +361,10 @@
           provideToken();
           break;
         case 'ready':
+          if (!currentToken) break;
           iframeReady = true;
           launcher.style.opacity = '1';
+          settleReadyWaiters(currentToken);
           emit('ready', { channelId: channelId });
           break;
         case 'message_sent':
@@ -332,6 +388,10 @@
 
     function setOpen(next) {
       panelOpen = !!next;
+      if (panelOpen && !iframeStarted) {
+        iframeStarted = true;
+        iframe.src = embedUrl;
+      }
       panel.style.display = panelOpen ? 'block' : 'none';
       launcher.textContent = panelOpen ? '✕' : '💬';
       if (panelOpen) {
@@ -348,7 +408,14 @@
     function destroy() {
       if (destroyed) return;
       destroyed = true;
-      if (refreshTimer) clearTimeout(refreshTimer);
+      tokenEpoch++;
+      currentToken = '';
+      tokenInFlight = null;
+      settleReadyWaiters('');
+      if (refreshTimer) {
+        clearTimeout(refreshTimer);
+        refreshTimer = null;
+      }
       global.removeEventListener('message', onMessage);
       if (launcher.parentNode) launcher.parentNode.removeChild(launcher);
       if (panel.parentNode) panel.parentNode.removeChild(panel);
@@ -358,6 +425,9 @@
 
     launcher.addEventListener('click', toggle);
     iframe.addEventListener('load', function () {
+      // Appending an iframe without src may still dispatch an about:blank load
+      // event. Do not fetch or provide credentials until the user opens it.
+      if (!iframeStarted) return;
       // The embed page lives at embedOrigin; we cannot (and need not) read the
       // cross-origin contentWindow.location. Just (re)provide the token.
       iframeOrigin = embedOrigin;
@@ -378,6 +448,7 @@
       setContext: setContext,
       openWithQuery: openWithQuery,
       setLocale: setLocale,
+      refreshToken: refreshToken,
     };
   }
 
@@ -407,6 +478,7 @@
     setContext: function (ctx) { if (instance) instance.setContext(ctx); },
     openWithQuery: function (query) { if (instance) instance.openWithQuery(query); },
     setLocale: function (locale) { if (instance) instance.setLocale(locale); },
+    refreshToken: function () { return instance ? instance.refreshToken() : Promise.resolve(''); },
   };
 
   global.WeKnora = api;

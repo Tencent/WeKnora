@@ -1342,6 +1342,131 @@ func TestMessageScopedFilesServesOrgSharedKBResourceFromAgentSteps(t *testing.T)
 	}
 }
 
+func TestMessageScopedFilesServesOrgSharedKBResourceFromMatchedImages(t *testing.T) {
+	// ParentSlotAggregation / dedup can carry an image hit on MatchedImages
+	// under its own KnowledgeBaseID without copying the URL into Content.
+	engine, requestedPath := newOrgSharedKBTestEngine(t, true,
+		types.References{{
+			KnowledgeID:     "knowledge-1",
+			KnowledgeBaseID: "kb-text-other",
+			Content:         "Parent summary without markdown image.",
+			MatchedImages: []types.MatchedImage{{
+				ChunkID:         "img-chunk-1",
+				KnowledgeBaseID: "kb-1",
+				URL:             "resource://ShArEdKbHaNdLe00000000",
+			}},
+		}},
+		[]*types.KnowledgeBase{{ID: "kb-1", TenantID: 10005}},
+	)
+
+	req := orgSharedKBFileRequest()
+	recorder := httptest.NewRecorder()
+	engine.ServeHTTP(recorder, req)
+
+	if recorder.Code != http.StatusOK || recorder.Body.String() != "shared-kb-image" {
+		t.Fatalf("status=%d body=%q", recorder.Code, recorder.Body.String())
+	}
+	if *requestedPath != "local://10005/images/quadrant.jpg" {
+		t.Fatalf("requested path = %q", *requestedPath)
+	}
+}
+
+func TestMessageScopedFilesServesOrgSharedWikiResourceFromAgentSteps(t *testing.T) {
+	engine, requestedPath := newOrgSharedKBTestEngineFromMessage(t, true,
+		&types.Message{
+			AgentID:       "own-agent-1",
+			AgentTenantID: 10006,
+			Content:       "![wiki diagram](resource://ShArEdKbHaNdLe00000000)",
+			AgentSteps: types.AgentSteps{{
+				ToolCalls: []types.ToolCall{{
+					Name: "wiki_read_page",
+					Result: &types.ToolResult{
+						Success: true,
+						Output:  "<wiki_page><content>![](resource://ShArEdKbHaNdLe00000000)</content></wiki_page>",
+						Data: map[string]interface{}{
+							"found_kbs": map[string][]string{"arch/overview": {"kb-1"}},
+							"resource_references": []map[string]interface{}{{
+								"knowledge_base_id": "kb-1",
+								"url":               "resource://ShArEdKbHaNdLe00000000",
+							}},
+						},
+					},
+				}},
+			}},
+		},
+		[]*types.KnowledgeBase{{ID: "kb-1", TenantID: 10005}},
+	)
+
+	req := orgSharedKBFileRequest()
+	recorder := httptest.NewRecorder()
+	engine.ServeHTTP(recorder, req)
+
+	if recorder.Code != http.StatusOK || recorder.Body.String() != "shared-kb-image" {
+		t.Fatalf("status=%d body=%q", recorder.Code, recorder.Body.String())
+	}
+	if *requestedPath != "local://10005/images/quadrant.jpg" {
+		t.Fatalf("requested path = %q", *requestedPath)
+	}
+}
+
+func TestMessageScopedFilesServesInMemorySearchKnowledgeTypedSlices(t *testing.T) {
+	// Before JSON roundtrip, search_knowledge populates row["images"] as
+	// []map[string]string and row["faq_answers"] as []string.
+	for _, tc := range []struct {
+		name string
+		row  map[string]interface{}
+	}{
+		{
+			name: "images slice",
+			row: map[string]interface{}{
+				"content":           "ocr only",
+				"knowledge_base_id": "kb-1",
+				"images":            []map[string]string{{"url": "resource://ShArEdKbHaNdLe00000000"}},
+			},
+		},
+		{
+			name: "faq answers slice",
+			row: map[string]interface{}{
+				"content":           "question only",
+				"knowledge_base_id": "kb-1",
+				"faq_answers":       []string{"answer ![img](resource://ShArEdKbHaNdLe00000000)"},
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			engine, requestedPath := newOrgSharedKBTestEngineFromMessage(t, true,
+				&types.Message{
+					AgentID:       "own-agent-1",
+					AgentTenantID: 10006,
+					Content:       "![quadrant](resource://ShArEdKbHaNdLe00000000)",
+					AgentSteps: types.AgentSteps{{
+						ToolCalls: []types.ToolCall{{
+							Name: "search_knowledge",
+							Result: &types.ToolResult{
+								Success: true,
+								Data: map[string]interface{}{
+									"display_type": "search_results",
+									"results":      []map[string]interface{}{tc.row},
+								},
+							},
+						}},
+					}},
+				},
+				[]*types.KnowledgeBase{{ID: "kb-1", TenantID: 10005}},
+			)
+
+			recorder := httptest.NewRecorder()
+			engine.ServeHTTP(recorder, orgSharedKBFileRequest())
+			if recorder.Code != http.StatusOK || recorder.Body.String() != "shared-kb-image" {
+				t.Fatalf("status=%d body=%q", recorder.Code, recorder.Body.String())
+			}
+			if *requestedPath != "local://10005/images/quadrant.jpg" {
+				t.Fatalf("requested path = %q", *requestedPath)
+			}
+		})
+	}
+}
+
 func TestMessageScopedFilesOrgSharedKBFailsClosedOnShareError(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	t.Setenv("STORAGE_TYPE", "local")
@@ -1397,6 +1522,104 @@ func TestMessageScopedFilesOrgSharedKBFailsClosedOnShareError(t *testing.T) {
 
 	if recorder.Code != http.StatusForbidden {
 		t.Fatalf("status=%d, want %d", recorder.Code, http.StatusForbidden)
+	}
+}
+
+func TestMessageScopedFilesOrgSharedKBDeniedOutsideAPIKeyKBScope(t *testing.T) {
+	const (
+		sharedKBID = "11111111-1111-4111-8111-111111111111"
+		otherKBID  = "22222222-2222-4222-8222-222222222222"
+		handle     = "ShArEdKbApIkEyScOpE001"
+		ref        = "resource://" + handle
+	)
+	buildEngine := func(apiKeyKBs []string) *gin.Engine {
+		gin.SetMode(gin.TestMode)
+		t.Setenv("STORAGE_TYPE", "local")
+		engine := gin.New()
+		engine.Use(func(c *gin.Context) {
+			ctx := types.WithCaller(c.Request.Context(), types.Caller{
+				TenantID: 10006, UserID: "viewer-user", Role: types.TenantRoleViewer,
+			})
+			ctx = types.WithTenantAPIKeyScope(ctx, types.TenantAPIKeyScope{
+				Capabilities:     types.StringArray{string(types.APIKeyCapabilityChat)},
+				KnowledgeBaseIDs: types.StringArray(apiKeyKBs),
+			})
+			c.Request = c.Request.WithContext(ctx)
+			c.Next()
+		})
+		engine.GET("/sessions/:id/messages/:message_id/files", newMessageScopedFileServeHandler(
+			&stubMessageFileLookup{get: func(context.Context, string, string) (*types.Message, error) {
+				return &types.Message{
+					ID:            "msg-apikey-shared-kb",
+					Role:          "assistant",
+					AgentID:       "own-agent-1",
+					AgentTenantID: 10006,
+					Content:       "![](" + ref + ")",
+					KnowledgeReferences: types.References{{
+						KnowledgeBaseID: otherKBID,
+						MatchedImages: []types.MatchedImage{{
+							URL:             ref,
+							KnowledgeBaseID: sharedKBID,
+						}},
+					}},
+					AgentSteps: types.AgentSteps{{
+						ToolCalls: []types.ToolCall{{
+							Name: "wiki_read_page",
+							Result: &types.ToolResult{
+								Success: true,
+								Data: map[string]interface{}{
+									"resource_references": []map[string]interface{}{{
+										"knowledge_base_id": sharedKBID,
+										"url":               ref,
+									}},
+								},
+							},
+						}},
+					}},
+				}, nil
+			}},
+			&stubSharedAgentFileLookup{},
+			&stubTenantService{get: func(_ context.Context, id uint64) (*types.Tenant, error) {
+				return &types.Tenant{ID: id}, nil
+			}},
+			&stubFileService{getFile: func(_ context.Context, path string) (io.ReadCloser, error) {
+				return io.NopCloser(strings.NewReader("image-bytes:" + path)), nil
+			}},
+			nil,
+			&stubResourceCatalog{
+				bound: func(_ context.Context, tenantID uint64, kbID, gotRef string) (bool, error) {
+					return tenantID == 10005 && kbID == sharedKBID && gotRef == ref, nil
+				},
+				resource: &types.StoredResource{
+					Handle:       handle,
+					TenantID:     10005,
+					PhysicalPath: "local://10005/images/shared.png",
+					MimeType:     "image/png",
+				},
+			},
+			messageKBShareAuthorizer{
+				ShareGuard: &stubKBShareGuard{hasPermission: func(
+					_ context.Context, kbID string, tenantID uint64, _ types.TenantRole, _ types.OrgMemberRole,
+				) (bool, error) {
+					return kbID == sharedKBID && tenantID == 10006, nil
+				}},
+				KBs: &stubKBTenantLookup{kbs: []*types.KnowledgeBase{{ID: sharedKBID, TenantID: 10005}}},
+			},
+		))
+		return engine
+	}
+
+	reqPath := "/sessions/sess-1/messages/msg-apikey-shared-kb/files?file_path=" + url.QueryEscape(ref)
+	denied := httptest.NewRecorder()
+	buildEngine([]string{otherKBID}).ServeHTTP(denied, httptest.NewRequest(http.MethodGet, reqPath, nil))
+	if denied.Code != http.StatusForbidden {
+		t.Fatalf("narrowed API key status=%d, want %d", denied.Code, http.StatusForbidden)
+	}
+
+	allowed := httptest.NewRecorder()
+	buildEngine([]string{sharedKBID}).ServeHTTP(allowed, httptest.NewRequest(http.MethodGet, reqPath, nil))
+	if allowed.Code != http.StatusOK {
+		t.Fatalf("in-scope API key status=%d body=%q, want %d", allowed.Code, allowed.Body.String(), http.StatusOK)
 	}
 }
 
