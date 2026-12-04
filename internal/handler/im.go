@@ -265,7 +265,10 @@ func (h *IMHandler) UpdateIMChannel(c *gin.Context) {
 		}
 	}
 	if req.Credentials != nil {
-		channel.Credentials = req.Credentials
+		// A client edits a masked channel: fields it did not re-enter come back
+		// as the mask (or are absent), which must keep the stored secret rather
+		// than overwrite it.
+		channel.Credentials = im.MergeCredentialUpdate(channel.Credentials, req.Credentials)
 	}
 	if req.Enabled != nil {
 		channel.Enabled = *req.Enabled

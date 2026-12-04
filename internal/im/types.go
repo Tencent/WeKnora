@@ -1,6 +1,7 @@
 package im
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
@@ -8,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -57,6 +59,32 @@ type IMChannelSummary struct {
 	CredentialsConfigured bool      `json:"credentials_configured"`
 	CreatedAt             time.Time `json:"created_at"`
 	UpdatedAt             time.Time `json:"updated_at"`
+}
+
+// MarshalJSON returns the stored channel in its client-facing form: secrets are
+// masked, everything else is unchanged. Every response that echoes a channel
+// goes through this, so no handler can accidentally serialize the plaintext
+// credentials — including the bot tokens and webhook signing keys — back to a
+// caller. Raw credentials are only used server-side (adapters, signature
+// verification) and never leave the process.
+func (ch IMChannel) MarshalJSON() ([]byte, error) {
+	type response IMChannel
+	view := response(ch)
+	if len(ch.Credentials) > 0 {
+		view.Credentials = MaskCredentials(ch.Credentials)
+	}
+	return json.Marshal(view)
+}
+
+// Redacted returns the masked copy of a channel for responses that build their
+// payload by hand. It never returns plaintext credentials.
+func (ch *IMChannel) Redacted() *IMChannel {
+	if ch == nil {
+		return nil
+	}
+	out := *ch
+	out.Credentials = MaskCredentials(ch.Credentials)
+	return &out
 }
 
 // SummarizeIMChannel converts a stored channel into its list response shape.
@@ -133,7 +161,44 @@ func (ch *IMChannel) BeforeSave(tx *gorm.DB) error {
 	if err := ch.normalizeAndValidateLocale(); err != nil {
 		return err
 	}
+	// Identity first, from plaintext: the unique index must describe the bot,
+	// not its ciphertext, and an already-sealed field is unsealed before use.
 	ch.BotIdentity = ch.computeBotIdentity()
+	sealed, err := SealCredentialStrings(ch.Credentials)
+	if err != nil {
+		return fmt.Errorf("seal channel credentials: %w", err)
+	}
+	ch.Credentials = sealed
+	return nil
+}
+
+// AfterSave restores the plaintext credentials BeforeSave sealed in the same
+// in-memory struct. CreateChannel starts the adapter straight from that struct,
+// and drivers that mirror column values back into it (RETURNING on PostgreSQL,
+// the row snapshot SQLite returns) would otherwise hand the first boot after a
+// create a ciphertext credential. Unsealing is a no-op for a plaintext value.
+func (ch *IMChannel) AfterSave(*gorm.DB) error {
+	plain, err := UnsealCredentialStrings(ch.Credentials)
+	if err != nil {
+		logger.Warnf(context.Background(),
+			"[IM] channel %s credentials could not be restored after save: %v", ch.ID, err)
+	}
+	ch.Credentials = plain
+	return nil
+}
+
+// AfterFind restores the plaintext credentials BeforeSave sealed. Every
+// First/Find load goes through here, so adapters, webhook signature checks
+// and the bot-identity index keep seeing plaintext while the database holds
+// only ciphertext.
+func (ch *IMChannel) AfterFind(*gorm.DB) error {
+	plain, err := UnsealCredentialStrings(ch.Credentials)
+	if err != nil {
+		// Fields that could not be decrypted are already blanked, so the row
+		// still loads instead of hiding the channel from every list endpoint.
+		logger.Warnf(context.Background(), "[IM] channel %s credentials could not be fully decrypted: %v", ch.ID, err)
+	}
+	ch.Credentials = plain
 	return nil
 }
 
