@@ -137,11 +137,11 @@ func RequireRoleOrSystemAdmin(min types.TenantRole, cfg *config.Config) gin.Hand
 	}
 }
 
-func satisfiesWorkspaceRole(ctx context.Context, min types.TenantRole, cfg *config.Config) bool {
+func satisfiesWorkspaceRole(ctx context.Context, minRole types.TenantRole, cfg *config.Config) bool {
 	if _, ok := types.TenantAPIKeyScopeFromContext(ctx); ok {
 		return true
 	}
-	if types.CallerFromContext(ctx).Role.HasPermission(min) {
+	if types.CallerFromContext(ctx).Role.HasPermission(minRole) {
 		return true
 	}
 	if IsCrossTenantSuperuser(ctx, cfg) {
