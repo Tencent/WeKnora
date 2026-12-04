@@ -92,6 +92,7 @@ type RetrievalExpectationResult struct {
 	FalsePositive         bool   `json:"false_positive"`
 }
 
+// RetrievalNegativeMetrics keeps negative outcomes separate from positive metrics.
 type RetrievalNegativeMetrics struct {
 	ContractVersion          string   `json:"contract_version"`
 	EvaluatedNoAnswerCount   int      `json:"evaluated_no_answer_count"`

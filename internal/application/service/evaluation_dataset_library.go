@@ -160,7 +160,8 @@ func evaluationDatasetPairsForMode(bundle *evaldata.Bundle, mode string) ([]*typ
 
 func validateEvaluationQuestionMode(q evaldata.Question, mode string) error {
 	negativeAllowed := mode == "bm25" || mode == "vector" || mode == "hybrid" || mode == "rerank"
-	if q.ExpectedAccess != "allow" || (q.Kind != "answerable" && !(negativeAllowed && q.Kind == "no-answer")) {
+	supported := q.Kind == "answerable" || (negativeAllowed && q.Kind == "no-answer")
+	if q.ExpectedAccess != "allow" || !supported {
 		return errors.New("evaluation mode does not support this no-answer or permission-aware question")
 	}
 	if mode != "" {
@@ -174,6 +175,7 @@ func validateEvaluationQuestionMode(q evaldata.Question, mode string) error {
 	return nil
 }
 
+// GetDatasetForEvaluation projects an immutable dataset under explicit mode admission.
 func (d *DatasetService) GetDatasetForEvaluation(
 	ctx context.Context, reference, mode string,
 ) ([]*types.QAPair, error) {
