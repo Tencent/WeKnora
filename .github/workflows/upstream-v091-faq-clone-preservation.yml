@@ -1,0 +1,92 @@
+name: FAQ clone knowledge preservation
+on:
+  pull_request:
+    paths:
+      - internal/application/service/faq_clone*.go
+      - internal/application/repository/chunk.go
+      - .github/workflows/upstream-v091-faq-clone-preservation.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: faq-clone-preservation-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  actual-service-and-database-race:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      GOMAXPROCS: '2'
+      WEKNORA_FAQ_CLONE_TEST_POSTGRES_DSN: postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Reproduce actual legacy answer and index-state corruption
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir faq-clone-evidence
+          baseline="$RUNNER_TEMP/faq-clone-baseline"
+          git worktree add --detach "$baseline" 142731c7d6d4872fd5813eedabec5db24628be48
+          cp internal/application/service/faq_clone_preservation_test.go "$baseline/internal/application/service/"
+          set +e
+          (cd "$baseline" && go test -json -race -p 2 -count=1 -timeout=5m ./internal/application/service \
+            -run '^TestFAQCloneStatusPreservesStoredKnowledge$') \
+            > faq-clone-evidence/baseline.jsonl 2> faq-clone-evidence/baseline.stderr
+          status=$?
+          set -e
+          test "$status" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          rows=[json.loads(line) for line in Path('faq-clone-evidence/baseline.jsonl').read_text().splitlines()]
+          assert not any(r.get('Action') in ('build-fail','skip') for r in rows)
+          root='TestFAQCloneStatusPreservesStoredKnowledge/'
+          failed={r['Test'] for r in rows if r.get('Action')=='fail' and r.get('Test','').count('/')==2}
+          assert failed=={root+d+'/'+case for d in ('sqlite','postgres') for case in ('clear_flags','disable_and_clear_tag','foreign_tenant')},failed
+          passed={r.get('Test') for r in rows if r.get('Action')=='pass'}
+          assert {root+d+'/exact_document_scope' for d in ('sqlite','postgres')}<=passed
+          PY
+      - name: Same actual service and repository contracts after the fix
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD > faq-clone-evidence/source.txt
+          go test -json -race -p 2 -count=3 -timeout=5m ./internal/application/service \
+            -run '^TestFAQCloneStatusPreservesStoredKnowledge$' \
+            > faq-clone-evidence/candidate.jsonl 2> faq-clone-evidence/candidate.stderr
+          go test -json -race -p 2 -count=1 -timeout=5m ./internal/application/repository \
+            -run '^Test(UpdateChunks_.*|UpdateChunkFieldsByIDs_.*)$' \
+            > faq-clone-evidence/repository.jsonl 2> faq-clone-evidence/repository.stderr
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          rows=[json.loads(line) for line in Path('faq-clone-evidence/candidate.jsonl').read_text().splitlines()]
+          assert not any(r.get('Action') in ('fail','build-fail','skip') for r in rows)
+          for dialect in ('sqlite','postgres'):
+              for case in ('clear_flags','disable_and_clear_tag','foreign_tenant','exact_document_scope'):
+                  test='TestFAQCloneStatusPreservesStoredKnowledge/'+dialect+'/'+case
+                  assert sum(r.get('Action')=='pass' and r.get('Test')==test for r in rows)==3,test
+          PY
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: faq-clone-preservation-${{ github.sha }}
+          path: faq-clone-evidence/

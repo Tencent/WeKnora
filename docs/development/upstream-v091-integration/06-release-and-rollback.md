@@ -1,5 +1,17 @@
 # 发布与回滚
 
+## Seventh module source checkpoint
+
+[Batch138](138-next-module-source-review.md):69 genuine original unresolved whole-source reviews; registry554 REVIEWED/0 STALE, original853 queue313 remaining. Six pending originals excluded; no ancestry-only additions or repeated adoption counts. Earlier sections retain their own snapshots.
+
+Accepted472 source coverage and documentation-only CI fast path have real gate evidence. Candidates470 audit provenance and471 FAQ content preservation remain final-head CI gated; actual PostgreSQL/SQLite evidence does not imply deployment. Existing environment unchanged, no reboot before19:00 Asia/Shanghai, MySQL/recovery/data preserved. New-version business A/B and production NOT_RUN; Harness waived.
+
+## Sixth module source checkpoint
+
+[Batch137](137-next-module-source-review.md) adds50 original unresolved whole-source reviews; registry485 REVIEWED/0 STALE, original853 queue382 remaining. No ancestry-only additions;14 source-delta revalidations/implementation adoptions add0. Earlier counters below retain their own snapshots.
+
+Accepted463/464/466/468 have applicable CI and behavior evidence; no test or production deployment implied. Frozen2a378c66 material and existing-runtime targeted validation retained. Existing login rendering verified with Orca; authenticated/new-version clients and business A/B/production NOT_RUN. One existing environment, unchanged MySQL/recovery, no reboot before19:00 Asia/Shanghai; Harness waived.
+
 ## Fifth module source checkpoint
 
 [Batch136](136-next-module-source-review.md):50 new whole-source reviews,39 original unresolved+11 ancestry. Registry435 REVIEWED/0 STALE; original853 queue432 remaining. History reviews and12 source-delta revalidations do not reduce that queue. Earlier checkpoints below retain their original revisions/counters.
