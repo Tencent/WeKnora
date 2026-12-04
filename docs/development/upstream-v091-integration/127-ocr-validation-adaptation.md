@@ -1,5 +1,7 @@
 # OCR validation candidate: final4132/4135 chain
 
+Initial sanitizer/trace change accepted as local #446 at main1c16479b,11CI SUCCESS/3SKIP. The ordinary-OCR truncation follow-up below is a separate candidate, with local model tests/vet PASS and cloud CI NOT_RUN at creation. Earlier creation statements are retained historical evidence.
+
 Baseline39468b10 still normalizes empty/unreadable/long periodic model output
 without distinguishing failure from explicit no-text. Adapt final upstream
 #4132 d27ecade656a1f2335baa2520d2622a297036ea5 and #4135
@@ -51,3 +53,12 @@ four-failure expectation stops the job before candidate execution; update
 expectation to the actual fifth public behavior failure without changing the
 contract. Six positive controls remain required. Initial gofumpt failure on
 new tracker method spacing is corrected; no lint rule or threshold changed.
+
+Follow-up: ordinary OCR also rejects non-empty finish_reason=length using the
+existing OCR context marker and typed truncation cause. It does not enter the
+Feishu-only retry branch; an actual HTTP request counter requires exactly one
+request for ordinary OCR and preserves legacy unscoped caption behavior. The
+same four contracts reproduce two actual partial-output failures and two
+positive controls; local full VLM package race x3:72root/120allPASS,0skip.
+Dedicated CI extends the existing OCR workflow; no new report/workflow engine.
+Temporary-document context/failure UI remains separate and unchanged.
