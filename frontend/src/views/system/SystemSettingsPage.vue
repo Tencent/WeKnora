@@ -42,7 +42,21 @@ const { t } = useI18n()
     flex-shrink: 0;
   }
 
-  &__account { width: min(320px, 65vw); }
+  &__account {
+    width: min(320px, 65vw);
+
+    :deep(.user-dropdown) {
+      top: 100%;
+      bottom: auto;
+      left: auto;
+      right: 0;
+      width: min(320px, calc(100vw - 40px));
+      max-height: calc(100vh - 100px);
+      overflow-y: auto;
+      margin-top: 6px;
+      margin-bottom: 0;
+    }
+  }
 
   main {
     max-width: 1480px;
