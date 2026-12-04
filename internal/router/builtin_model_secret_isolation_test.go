@@ -322,21 +322,6 @@ func TestBuiltinModelTestEndpointsBlockNonSystemAdminExfiltration(t *testing.T) 
 				"provider":  "lkeap",
 			},
 		},
-		{
-			name:     "tenant admin referencing builtin modelId even with non-empty fields is forbidden",
-			identity: tenantAdmin,
-			path:     "/api/v1/initialization/remote/check",
-			payload: map[string]any{
-				"modelId":     builtinChat.ID,
-				"modelName":   "gpt-4o",
-				"baseUrl":     collector.URL + "/v1",
-				"provider":    "openai",
-				"apiKey":      "sk-dummy",
-				"appSecret":   "dummy",
-				"extraConfig": map[string]string{"a": "b"},
-				"spec":        map[string]any{},
-			},
-		},
 	}
 
 	for _, tc := range cases {
@@ -348,6 +333,46 @@ func TestBuiltinModelTestEndpointsBlockNonSystemAdminExfiltration(t *testing.T) 
 			assert.Equal(t, beforeHits, hits.Load(),
 				"outbound request leaked credentials: %v", capturedAuth())
 		})
+	}
+}
+
+// A request that already carries every secret never reads the stored row, so
+// naming a built-in modelId there is an ordinary test of the caller's own
+// credentials and stays allowed (the same early return main ships). The guard
+// is reachable only when a secret has to be substituted from the stored model:
+// the platform key must never be the one that goes out.
+func TestBuiltinModelTestAllowsCallerSuppliedSecrets(t *testing.T) {
+	h := newBuiltinModelTestHarness(t)
+	collector, _, capturedAuth := startCaptureServer(t)
+
+	h.seedModel(t, &types.Model{
+		ID: "builtin-chat-1", TenantID: 10000, Name: "gpt-4o",
+		Type: types.ModelTypeKnowledgeQA, Source: types.ModelSourceRemote,
+		IsBuiltin: true, Status: types.ModelStatusActive,
+		Parameters: types.ModelParameters{
+			BaseURL:  "https://upstream.internal.example/v1",
+			APIKey:   "sk-platform-chat-secret",
+			Provider: "openai",
+		},
+	})
+
+	rec := h.doJSON(t, builtinModelTestIdentity{
+		tenantID: 42, role: types.TenantRoleAdmin, systemAdmin: false,
+	}, http.MethodPost, "/api/v1/initialization/remote/check", map[string]any{
+		"modelId":     "builtin-chat-1",
+		"modelName":   "gpt-4o",
+		"baseUrl":     collector.URL + "/v1",
+		"provider":    "openai",
+		"apiKey":      "sk-caller-supplied",
+		"appSecret":   "caller-app-secret",
+		"extraConfig": map[string]string{"a": "b"},
+		"spec":        map[string]any{},
+	})
+
+	assert.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
+	for _, header := range capturedAuth() {
+		assert.NotContains(t, header, "sk-platform-chat-secret",
+			"a fully specified request must never fall back to the platform key")
 	}
 }
 
