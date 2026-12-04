@@ -140,6 +140,7 @@ type PipelineState struct {
 	History               []*History            `json:"history,omitempty"`
 	HistoryLoaded         bool                  `json:"-"`
 
+	SearchIncomplete     bool              `json:"-"`
 	SearchResult         []*SearchResult   `json:"-"`
 	RerankResult         []*SearchResult   `json:"-"`
 	MergeResult          []*SearchResult   `json:"-"`

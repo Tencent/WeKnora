@@ -29,7 +29,7 @@ func (s *FeishuPersonalService) EnableImportSource(
 		return nil, ErrFeishuStagingRequired
 	}
 	if schedule == "" {
-		schedule = "0 */15 * * * *"
+		schedule = datasource.DefaultSyncSchedule
 	}
 	if err := datasource.ValidateSyncSchedule(schedule); err != nil {
 		return nil, err

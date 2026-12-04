@@ -102,7 +102,8 @@ type RerankDiagnostics struct {
 // RetrievalMeta is the diagnostic envelope returned beside retrieval API
 // results.
 type RetrievalMeta struct {
-	Rerank *RerankDiagnostics `json:"rerank,omitempty"`
+	Partial bool               `json:"partial"`
+	Rerank  *RerankDiagnostics `json:"rerank,omitempty"`
 }
 
 // RetrievalResult is a retrieval API result with its diagnostics.

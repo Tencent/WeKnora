@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { DEFAULT_DATA_SOURCE_SCHEDULE, DEFAULT_DATA_SOURCE_SYNC_MODE } from '@/utils/dataSourceDefaults'
 import { ref, computed, watch, nextTick } from 'vue'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { useI18n } from 'vue-i18n'
@@ -221,8 +222,8 @@ const form = ref({
     resource_ids: [] as string[],
     settings: {} as Record<string, any>,
   },
-  sync_schedule: '0 0 */6 * * *',
-  sync_mode: 'incremental' as 'incremental' | 'full',
+  sync_schedule: DEFAULT_DATA_SOURCE_SCHEDULE,
+  sync_mode: DEFAULT_DATA_SOURCE_SYNC_MODE as 'incremental' | 'full',
   conflict_strategy: 'overwrite' as 'overwrite' | 'skip',
   sync_deletions: true,
 })
@@ -1011,8 +1012,8 @@ watch(visible, async (v) => {
       name: '',
       type: '',
       config: { credentials: {}, resource_ids: [], settings: {} },
-      sync_schedule: '0 0 */6 * * *',
-      sync_mode: 'incremental',
+      sync_schedule: DEFAULT_DATA_SOURCE_SCHEDULE,
+      sync_mode: DEFAULT_DATA_SOURCE_SYNC_MODE,
       conflict_strategy: 'overwrite',
       sync_deletions: true,
     }

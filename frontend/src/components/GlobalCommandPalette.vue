@@ -29,6 +29,7 @@
         </button>
       </div>
 
+      <p class="cmdk__scope-note">{{ activeKbScope ? '当前知识库；点击范围旁的 × 可搜索全部可访问知识' : '搜索服务端授权范围内的文档' }}。索引未完成的正文可能暂时无法召回。</p>
       <!-- Results -->
       <div ref="scrollRef" class="cmdk__results">
         <!-- Empty idle state: recent + quick actions -->
@@ -53,16 +54,18 @@
         <template v-else>
           <!-- Chunks (per file) -->
           <ResultGroup v-if="isGroupVisible('chunks') && fileGroups.length" :label="t('commandPalette.group.chunks')"
-            :count="totalChunks">
+            :count="fileGroups.length">
             <template v-for="(item, i) in flatChunkItems" :key="'c-' + item.file.knowledgeId + '-' + item.chunk.id">
               <ResultItem :index="flatIndexFor('chunks', i)" :selected="selectedIndex === flatIndexFor('chunks', i)"
                 :shortcut="shortcutFor(flatIndexFor('chunks', i))" icon-name="file"
-                :badge="item.chunk.match_type === 'vector' ? t('commandPalette.match.vector') : t('commandPalette.match.keyword')"
+                :badge="item.chunk.match_type === 'filename' ? '文件名' : item.chunk.match_type === 'vector' ? t('commandPalette.match.vector') : t('commandPalette.match.keyword')"
                 :badge-variant="item.chunk.match_type === 'vector' ? 'vector' : 'keyword'" :score="item.chunk.score"
                 @primary="openChunk(item)" @hover="selectItemAt($event)">
                 <template #title>
                   <span class="cmdk-chunk-title">{{ item.file.title }}</span>
                   <span v-if="item.file.kbName" class="cmdk-chunk-kb">{{ item.file.kbName }}</span>
+                  <span v-if="item.file.folderPath" class="cmdk-chunk-kb">{{ item.file.folderPath }}</span>
+                  <span v-if="item.file.updatedAt" class="cmdk-chunk-kb">{{ item.file.updatedAt }}</span>
                 </template>
                 <template #subtitle>
                   <span v-html="highlight(item.chunk.matched_content || item.chunk.content)" />
@@ -122,8 +125,13 @@
               @hover="selectItemAt($event)" />
           </ResultGroup>
 
+          <div v-if="!loading && (searchFailures.length || partial)" class="cmdk__empty" role="alert">
+            <p>部分搜索失败，当前结果不完整，请重试。</p>
+            <t-button variant="outline" size="small" @click="retrySearch">{{ t('common.retry') }}</t-button>
+          </div>
           <!-- No results -->
-          <div v-if="!loading && !hasAnyResults && hasSearched" class="cmdk__empty">
+          <p v-if="!loading && (hasMoreFiles || fileGroups.length > CHUNK_LIMIT)" class="cmdk__scope-note">仅显示部分匹配文档，请缩小关键词或知识库范围。</p>
+          <div v-if="!loading && !searchFailures.length && !partial && !hasAnyResults && hasSearched" class="cmdk__empty">
             <p>{{ t('commandPalette.empty.noResults') }}</p>
             <div class="cmdk__empty-actions">
               <t-button theme="primary" variant="outline" size="small" @click="askAi">
@@ -194,13 +202,14 @@ const activeKbScope = ref<{ id: string; name: string } | null>(null)
 const scopeDismissed = ref(false) // user clicked ✕, remember for this session
 
 const {
-  query, loading, hasSearched,
+  query, loading, hasSearched, searchFailures, retrySearch, partial, hasMoreFiles,
   fileGroups, messageGroups, kbMatches,
   knowledgeBases,
   agentMatches, sessionMatches,
   totalChunks, totalMessages,
   clearResults,
 } = useCmdkSearch({
+  enabled: () => open.value,
   lockedKbIds: () => (activeKbScope.value ? [activeKbScope.value.id] : []),
   agentsEnabled: () => deploymentCapabilities.isSupported('agents'),
 })
@@ -231,7 +240,7 @@ interface FlatMsgItem { kind: 'msg'; group: CmdkMsgGroup; msg: MessageSearchGrou
 const flatChunkItems = computed<FlatChunkItem[]>(() => {
   const out: FlatChunkItem[] = []
   for (const f of fileGroups.value) {
-    for (const c of f.chunks) {
+    for (const c of f.chunks.slice(0, 1)) {
       out.push({ kind: 'chunk', file: f, chunk: c })
       if (out.length >= CHUNK_LIMIT) return out
     }

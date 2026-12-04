@@ -288,6 +288,7 @@ func (k *KnowledgeBase) AfterFind(tx *gorm.DB) error {
 		return err
 	}
 	if kb, ok := tx.Statement.Context.Value(legacyKBAdminMetadataKey{}).(string); ok && kb == k.ID {
+		k.ContentUpdatedAt = nil // Metadata administration conveys no content authority.
 		return nil
 	}
 	return CheckLegacySourceRead(tx, "", k.ID)

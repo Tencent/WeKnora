@@ -113,10 +113,22 @@ func (h *DataSourceHandler) CreateDataSource(c *gin.Context) {
 		return
 	}
 
-	var req types.DataSource
-	if err := c.ShouldBindJSON(&req); err != nil {
+	var input struct {
+		types.DataSource
+		Schedule *string `json:"sync_schedule"`
+	}
+	if err := c.ShouldBindJSON(&input); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request"})
 		return
+	}
+	req := input.DataSource
+	if input.Schedule == nil {
+		req.SyncSchedule = datasource.DefaultSyncSchedule
+	} else {
+		req.SyncSchedule = *input.Schedule // Explicit empty retains manual-only sync.
+	}
+	if req.SyncMode == "" {
+		req.SyncMode = types.SyncModeIncremental
 	}
 
 	if _, status, msg := h.getOwnedKnowledgeBase(ctx, tenantID, req.KnowledgeBaseID); status != http.StatusOK {

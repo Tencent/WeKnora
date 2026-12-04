@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useCommandPaletteStore } from '@/stores/commandPalette'
 import FeishuImportDialog from './components/FeishuImportDialog.vue';
 import { takeFeishuDraft } from '@/utils/feishuOAuthFlow';
 import { isFeishuDocumentURL } from '@/api/feishuPersonal';
@@ -2490,6 +2491,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
             </h2>
             <!-- 标题行右侧的动作锚点：聚拢"信息"和"设置"两个圆形按钮。 -->
             <div class="kb-title-actions">
+              <t-button variant="outline" @click="useCommandPaletteStore().openPalette()"><template #icon><t-icon name="search" /></template>搜索文档名称、正文内容</t-button>
               <KBInfoPopover v-if="kbInfo && !authStore.isLiteMode" :kb-info="kbInfo"
                 :supported-file-types="[...supportedFileTypes]" />
               <t-tooltip v-if="canConfigureKB" :content="$t('knowledgeBase.settings')" placement="top">
@@ -2847,6 +2849,12 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   border-radius: var(--app-radius-xl);
   box-shadow: 0 8px 32px rgb(0 0 0 / 10%);
 }
+
+
+.document-header { padding: 24px 24px 16px; background: var(--td-bg-color-container); }
+.document-header-title { width: 100%; }
+.document-title-row { gap: 12px; }
+.kb-title-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 
 </style>
 <style scoped lang="less">
@@ -4148,4 +4156,10 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   .knowledge-main { padding: 12px; }
   .doc-filter-bar .doc-filter-field--wide { width: 280px; }
 }
+
+.document-header { padding: 24px 24px 16px; background: var(--td-bg-color-container); }
+.document-header-title { width: 100%; }
+.document-title-row { gap: 12px; }
+.kb-title-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+
 </style>

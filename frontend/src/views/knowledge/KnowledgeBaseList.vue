@@ -9,6 +9,7 @@
           <p class="header-subtitle" style="--wails-draggable: drag">{{ $t('knowledgeList.subtitle') }}</p>
         </div>
         <div class="kb-header-actions">
+        <t-button variant="outline" @click="commandPalette.openPalette()"><template #icon><t-icon name="search" /></template>搜索文档名称、正文内容 <kbd>Ctrl+K</kbd></t-button>
         <t-button v-if="authStore.hasRole('contributor')" variant="outline" style="--wails-draggable: no-drag" @click="feishuImportVisible = true">导入飞书文档</t-button>
         <t-button v-if="authStore.hasRole('contributor')" theme="primary" class="kb-create-btn header-create-btn"
           data-guide="kb-list-create" style="--wails-draggable: no-drag" @click="handleCreateKnowledgeBase">
@@ -16,15 +17,11 @@
         </t-button>
         </div>
       </div>
-      <ResourceListToolbar :hide-scopes="authStore.isLiteMode" v-model="spaceSelection" v-model:query="keyword" :count-all="allKnowledgeBases"
+      <ResourceListToolbar hide-search :hide-scopes="authStore.isLiteMode" v-model="spaceSelection" v-model:query="keyword" :count-all="allKnowledgeBases"
       :count-mine="kbs.length" :count-by-org="effectiveSharedCountByOrg" :count-favorites="kbFavoritesCount"
       :count-recents="kbRecentsCount" />
       <FeishuImportDialog v-model:visible="feishuImportVisible" kb-id="" :initial-url="feishuDraft" @imported="fetchList(true)" />
       <div class="kb-list-main">
-        <EmptyState v-if="keyword.trim() && !(loading || spaceKbsLoading) && visibleResultCount === 0" icon="search"
-          :title="$t('common.noResult')">
-          <t-button variant="outline" @click="keyword = ''">{{ $t('common.clear') }}</t-button>
-        </EmptyState>
         <!-- creator filter intentionally removed from chrome: every card
              already shows its creator via ResourceOriginBadge / avatar, so
              a dedicated horizontal switch added more noise than signal.
@@ -32,12 +29,13 @@
              field are kept so a future "filter by member" entry point
              (e.g. clicking an avatar) can deep-link without re-plumbing. -->
         <div class="kb-discovery-bar">
-          <t-input v-model="kbSearchQuery" clearable class="kb-search-input"
+          <t-input v-model="keyword" clearable class="kb-search-input"
             :placeholder="$t('knowledgeList.filters.searchPlaceholder')">
             <template #prefixIcon><t-icon name="search" /></template>
           </t-input>
           <t-select v-model="kbAccessFilter" class="kb-filter-select" :options="kbAccessOptions" />
           <t-select v-model="kbStatusFilter" class="kb-filter-select" :options="kbStatusOptions" />
+          <ResourceSortControl v-model="kbSort" />
         </div>
         <div v-if="showNoFilterResults" class="empty-state filter-empty-state">
           <t-icon name="search" size="42px" class="empty-icon" />
@@ -223,7 +221,7 @@
                 <div class="card-meta-line">
                   <span><t-icon name="home" />{{ kbOwnerSpaceName(kb) }}</span>
                   <span><t-icon name="secured" />{{ kbAccessLabel(kb) }}</span>
-                  <span v-if="kb.updated_at" class="meta-updated"><t-icon name="time" />{{ kb.updated_at }}</span>
+                  <KnowledgeBaseContentTime :knowledge-base="kb" />
                 </div>
               </div>
 
@@ -293,7 +291,7 @@
                 <div class="card-meta-line">
                   <span><t-icon name="home" />{{ kbOwnerSpaceName(kb) }}</span>
                   <span><t-icon name="secured" />{{ kbAccessLabel(kb) }}</span>
-                  <span v-if="kb.updated_at" class="meta-updated"><t-icon name="time" />{{ formatKbUpdatedAt(kb.updated_at) }}</span>
+                  <KnowledgeBaseContentTime :knowledge-base="kb" />
                 </div>
               </div>
 
@@ -434,7 +432,7 @@
                 <div class="card-meta-line">
                   <span><t-icon name="home" />{{ kbOwnerSpaceName(kb) }}</span>
                   <span><t-icon name="secured" />{{ kbAccessLabel(kb) }}</span>
-                  <span v-if="kb.updated_at" class="meta-updated"><t-icon name="time" />{{ kb.updated_at }}</span>
+                  <KnowledgeBaseContentTime :knowledge-base="kb" />
                 </div>
               </div>
 
@@ -556,7 +554,7 @@
                 <div class="card-meta-line">
                   <span><t-icon name="home" />{{ shared.org_name || kbOwnerSpaceName(shared.knowledge_base) }}</span>
                   <span><t-icon name="secured" />{{ shared.is_mine ? $t('knowledgeList.access.shared') : $t(`organization.role.${shared.permission}`) }}</span>
-                  <span v-if="shared.knowledge_base.updated_at" class="meta-updated"><t-icon name="time" />{{ formatKbUpdatedAt(shared.knowledge_base.updated_at) }}</span>
+                  <KnowledgeBaseContentTime :knowledge-base="shared.knowledge_base" />
                 </div>
               </div>
 
@@ -728,6 +726,10 @@ import { listOrganizationSharedKnowledgeBases, type SharedKnowledgeBase, type Or
 import { mergeAllScopeKnowledgeBases, type OwnedKnowledgeBase, type SharedKnowledgeBaseLike } from './kbListMerge'
 import KnowledgeBaseEditorModal from './KnowledgeBaseEditorModal.vue'
 import KbWikiBadge from './components/KbWikiBadge.vue'
+import { useCommandPaletteStore } from '@/stores/commandPalette'
+import KnowledgeBaseContentTime from '@/components/KnowledgeBaseContentTime.vue'
+import ResourceSortControl from '@/components/ResourceSortControl.vue'
+import { sortResourcesWithinGroups, RESOURCE_SORT_OPTIONS, type ResourceSortValue } from '@/utils/resourceSorting'
 import ResourceListToolbar from '@/components/ResourceListToolbar.vue'
 import { matchesResourceQuery } from '@/utils/resourceListSearch'
 import ResourceOriginBadge from '@/components/ResourceOriginBadge.vue'
@@ -765,7 +767,7 @@ const knowledgeBasePageTitle = computed(() => {
   const spaceName = authStore.currentTenantName?.trim()
   return spaceName ? t('knowledgeList.workspaceTitle', { spaceName }) : t('knowledgeBase.title')
 })
-const kbSearchQuery = ref('')
+const commandPalette = useCommandPaletteStore()
 const kbAccessFilter = ref<KnowledgeBaseAccessFilter>('all')
 const kbStatusFilter = ref<KnowledgeBaseStatusFilter>('all')
 const kbAccessOptions = computed(() => [
@@ -775,10 +777,10 @@ const kbAccessOptions = computed(() => [
   { label: t('knowledgeList.filters.readonly'), value: 'readonly' },
 ])
 const hasDiscoveryFilter = computed(() => Boolean(
-  kbSearchQuery.value.trim() || kbAccessFilter.value !== 'all' || kbStatusFilter.value !== 'all'
+  keyword.value.trim() || kbAccessFilter.value !== 'all' || kbStatusFilter.value !== 'all'
 ))
 const clearDiscoveryFilters = () => {
-  kbSearchQuery.value = ''
+  keyword.value = ''
   kbAccessFilter.value = 'all'
   kbStatusFilter.value = 'all'
 }
@@ -801,7 +803,7 @@ const matchesCurrentFilters = (kb: any) => matchesKnowledgeBaseFilters(
         editable: kb.isMine === false ? isSharedKbEditable(kb.permission) : canManageKBCard(kb),
         sharedWithMe: kb.isMine === false,
       },
-  kbSearchQuery.value,
+  '',
   kbAccessFilter.value,
   kbStatusFilter.value,
 )
@@ -827,6 +829,19 @@ const formatKbUpdatedAt = (value: string) => {
 // stored value (not "workspace") for back-compat with any external link
 // that might point at the old query — its display label is rebranded
 // via ListSpaceSidebar's workspaceLabel computed.
+const kbSort = computed<ResourceSortValue>({
+  get: () => RESOURCE_SORT_OPTIONS.some(option => option.value === route.query.sort)
+    ? route.query.sort as ResourceSortValue : 'updated_desc',
+  set: value => { router.replace({ query: { ...route.query, sort: value } }) },
+})
+function sortKnowledgeBaseItems<T>(items: T[], groupOf: (item: any) => string): T[] {
+  return sortResourcesWithinGroups(items, kbSort.value, groupOf,
+    [...new Set(items.map(groupOf))], {
+      getName: (item: any) => (item.knowledge_base || item).name,
+      getUpdatedAt: (item: any) => (item.knowledge_base || item).content_updated_at,
+      getCreatedAt: (item: any) => (item.knowledge_base || item).created_at,
+    })
+}
 const defaultScope: 'all' | 'mine' = 'all'
 const { scope: spaceSelection, creator: creatorFilter, query: keyword } = useListUrlState({
   defaultScope,
@@ -847,6 +862,7 @@ interface KB {
   id: string;
   name: string;
   description?: string;
+  content_updated_at?: string | null;
   updated_at?: string;
   created_at?: string;
   pinned_at?: string;
@@ -935,7 +951,7 @@ const unsearchedSortedMineKbs = computed<KB[]>(() => {
     return bc - ac
   })
 })
-const sortedMineKbs = computed(() => unsearchedSortedMineKbs.value.filter(item => matchesResourceQuery(item, keyword.value)))
+const sortedMineKbs = computed(() => sortKnowledgeBaseItems(unsearchedSortedMineKbs.value.filter(item => matchesResourceQuery(item, keyword.value)), kbSectionOf))
 
 // 空间视角下的稳定排序：我创建的（is_mine）放在前面，剩下的共享部分再按
 // 可编辑 / 仅查看 排序——这样空间列表跟「全部」视图的视觉顺序一致。
@@ -949,7 +965,7 @@ const unsearchedSortedSpaceKbsList = computed(() => {
     return aE - bE
   })
 })
-const sortedSpaceKbsList = computed(() => unsearchedSortedSpaceKbsList.value.filter(item => matchesResourceQuery(item.knowledge_base, keyword.value)))
+const sortedSpaceKbsList = computed(() => sortKnowledgeBaseItems(unsearchedSortedSpaceKbsList.value.filter(item => matchesResourceQuery(item.knowledge_base, keyword.value)), spaceKbSectionOf))
 const spaceCountByOrg = ref<Record<string, number>>({})
 
 // 各空间下的共享知识库数量（用于侧栏展示）：优先用接口返回的该空间总数，否则用「共享给我」数量
@@ -1176,10 +1192,10 @@ const showNoFilterResults = computed(() => {
   if (spaceSelection.value === 'mine') return sortedMineKbs.value.length === 0
   return filteredKnowledgeBases.value.length === 0
 })
-const filteredKnowledgeBases = computed(() => unsearchedFilteredKnowledgeBases.value.filter(item => matchesResourceQuery(item, keyword.value)))
+const filteredKnowledgeBases = computed(() => sortKnowledgeBaseItems(unsearchedFilteredKnowledgeBases.value.filter(item => matchesResourceQuery(item, keyword.value)), kbSectionOf))
 
 const showKbListEmpty = computed(() => {
-  if (loading.value || keyword.value.trim()) return false
+  if (loading.value || spaceKbsLoading.value || hasDiscoveryFilter.value) return false
   if (!authStore.hasRole('contributor')) return false
   if (spaceSelection.value === 'all' && filteredKnowledgeBases.value.length === 0) return true
   if (spaceSelection.value === 'mine' && kbs.value.length === 0) return true
@@ -2441,6 +2457,15 @@ watch(keyword, () => { collapsedKbSections.value = new Set() })
 
 .resource-list-header();
 
+
+.kb-list-content { padding: 24px 0 0 24px; background: var(--td-bg-color-container); }
+.header { margin-bottom: 16px; padding-right: 24px; }
+.header h2 { font-size: 22px; line-height: 30px; }
+.header-subtitle { margin-top: 4px; }
+.kb-list-main { padding-right: 24px; }
+.kb-discovery-bar { margin-bottom: 16px; flex-wrap: wrap; }
+.kb-header-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+
 </style>
 
 <style lang="less">
@@ -2749,4 +2774,13 @@ watch(keyword, () => { collapsedKbSections.value = new Set() })
   .header h2 { font-size: 24px; line-height: 32px; }
   .kb-discovery-bar { padding: 10px; }
 }
+
+.kb-list-content { padding: 24px 0 0 24px; background: var(--td-bg-color-container); }
+.header { margin-bottom: 16px; padding-right: 24px; }
+.header h2 { font-size: 22px; line-height: 30px; }
+.header-subtitle { margin-top: 4px; }
+.kb-list-main { padding-right: 24px; }
+.kb-discovery-bar { margin-bottom: 16px; flex-wrap: wrap; }
+.kb-header-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+
 </style>

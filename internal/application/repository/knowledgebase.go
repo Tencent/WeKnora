@@ -14,12 +14,13 @@ var ErrKnowledgeBaseNotFound = errors.New("knowledge base not found")
 
 // knowledgeBaseRepository implements the KnowledgeBaseRepository interface
 type knowledgeBaseRepository struct {
-	db *gorm.DB
+	db            *gorm.DB
+	contentClocks bool
 }
 
 // NewKnowledgeBaseRepository creates a new knowledge base repository
 func NewKnowledgeBaseRepository(db *gorm.DB) interfaces.KnowledgeBaseRepository {
-	return &knowledgeBaseRepository{db: db}
+	return &knowledgeBaseRepository{db: db, contentClocks: db.Migrator().HasTable("knowledge_base_content_clocks")}
 }
 
 // CreateKnowledgeBase creates a new knowledge base
@@ -45,7 +46,7 @@ func (r *knowledgeBaseRepository) GetKnowledgeBaseByID(
 	id string,
 ) (*types.KnowledgeBase, error) {
 	var kb types.KnowledgeBase
-	query := r.db.WithContext(ctx)
+	query := r.contentClockQuery(ctx)
 	if scoped, err := types.CheckOrdinaryTaskKBConfiguration(query, id); scoped {
 		if err != nil {
 			return nil, err
@@ -79,7 +80,7 @@ func (r *knowledgeBaseRepository) GetKnowledgeBaseByIDAndTenant(
 	tenantID uint64,
 ) (*types.KnowledgeBase, error) {
 	var kb types.KnowledgeBase
-	if err := r.db.WithContext(ctx).Where("id = ? AND tenant_id = ?", id, tenantID).First(&kb).Error; err != nil {
+	if err := r.contentClockQuery(ctx).Where("id = ? AND tenant_id = ?", id, tenantID).First(&kb).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrKnowledgeBaseNotFound
 		}
@@ -97,7 +98,7 @@ func (r *knowledgeBaseRepository) GetKnowledgeBaseByIDs(
 		return []*types.KnowledgeBase{}, nil
 	}
 	var kbs []*types.KnowledgeBase
-	if err := r.db.WithContext(ctx).Where("id IN ?", ids).Find(&kbs).Error; err != nil {
+	if err := r.contentClockQuery(ctx).Where("id IN ?", ids).Find(&kbs).Error; err != nil {
 		return nil, err
 	}
 	return kbs, nil

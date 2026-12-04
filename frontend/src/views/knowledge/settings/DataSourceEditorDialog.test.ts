@@ -83,6 +83,9 @@ async function fixture({
       if (name === 'vue-i18n') return { useI18n: () => ({ t: (key: string) => key }) }
       if (name === 'tdesign-vue-next') return { MessagePlugin: { warning() {}, success() {}, error() {} } }
       if (name === '@/api/datasource') return api
+      if (name === '@/utils/dataSourceDefaults') return {
+        DEFAULT_DATA_SOURCE_SCHEDULE: '0 0 2 * * *', DEFAULT_DATA_SOURCE_SYNC_MODE: 'incremental',
+      }
       if (name === '@/stores/auth') return {
         useAuthStore: () => ({ hasRole: (minimum: string) => role === 'admin' ||
           (role === 'contributor' && minimum === 'contributor') }),

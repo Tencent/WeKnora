@@ -892,7 +892,9 @@ func (s *sessionService) SearchKnowledge(ctx context.Context,
 
 	logger.Infof(ctx, "Knowledge base search completed, found %d results, rerank outcome: %s",
 		len(results), diag.Outcome)
-	return &types.RetrievalResult{Results: results, Meta: types.RetrievalMeta{Rerank: diag}}, nil
+	return &types.RetrievalResult{Results: results, Meta: types.RetrievalMeta{
+		Rerank: diag, Partial: chatManage.SearchIncomplete || types.LegacyReadPartial(ctx),
+	}}, nil
 }
 
 // applyKnowledgeSearchOverrides applies caller-specific retrieval settings on

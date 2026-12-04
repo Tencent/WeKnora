@@ -1,0 +1,65 @@
+name: Knowledge experience and unified search
+on:
+  pull_request:
+    paths:
+      - frontend/src/**
+      - internal/**
+      - migrations/**/003059_*
+      - scripts/ops/test_content_change_clocks.py
+      - .github/workflows/knowledge-experience.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: knowledge-experience-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: node --import tsx --test src/components/GlobalCommandPalette/useSearch*.test.ts src/utils/knowledgeContentTime.test.ts src/utils/resourceSorting.test.ts src/views/knowledge/kbExperience.test.ts src/views/knowledge/settings/DataSourceEditorDialog.test.ts
+      - run: npm run build
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      GOMAXPROCS: '2'
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - run: go test -tags sqlite_fts5 -p 2 -count=1 -timeout=10m ./internal/datasource ./internal/application/repository ./internal/handler ./internal/application/service/chat_pipeline ./internal/handler/session -run 'TestDefaultSync|TestScheduler|TestValidateSyncSchedule|Test.*KnowledgeBase|Test.*KnowledgeSearch|Test.*SearchKnowledge|TestSearch|Test.*Private|Test.*ContentClock|TestRequireTenantAPIKey|TestFilterKnowledge|TestTenantAPIKeySearch|TestIntersectKB'
+  content-clock-postgres:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: clock-test-only
+          POSTGRES_DB: clock_test
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: pip install 'psycopg[binary]==3.2.13'
+      - run: python -m unittest -v scripts.ops.test_content_change_clocks
+        env:
+          CONTENT_CLOCK_TEST_DSN: postgresql://postgres:clock-test-only@localhost:5432/clock_test
