@@ -1,0 +1,188 @@
+{
+  "release_sha": "b7970c514ed3a7bc6d0ad32e7310a56c9346089c",
+  "scope": "ONE_EXISTING_TEST_ENVIRONMENT_NOT_PRODUCTION",
+  "runtime": {
+    "app": {
+      "image_id": "sha256:4b5b80fe6c33011de3ac6b2417f622861e942281a031a65118c05e30eff413f7",
+      "revision": "b7970c514ed3a7bc6d0ad32e7310a56c9346089c",
+      "running": true,
+      "health": "healthy",
+      "memory": 3221225472,
+      "memory_swap": 3221225472
+    },
+    "worker2": {
+      "image_id": "sha256:4b5b80fe6c33011de3ac6b2417f622861e942281a031a65118c05e30eff413f7",
+      "revision": "b7970c514ed3a7bc6d0ad32e7310a56c9346089c",
+      "running": true,
+      "health": "healthy",
+      "memory": 3221225472,
+      "memory_swap": 3221225472
+    },
+    "frontend": {
+      "image_id": "sha256:2c88498c992fc06fc8407962662d72289234d601ccda3e426ab7341ff7b82e4c",
+      "revision": "b7970c514ed3a7bc6d0ad32e7310a56c9346089c",
+      "running": true,
+      "health": "UNREPORTED",
+      "memory": 268435456,
+      "memory_swap": 268435456
+    },
+    "docreader": {
+      "image_id": "sha256:814e3693f5a2f8b55a6656fe079777036fe2f4873fd0844ae4aa9d3457261879",
+      "revision": "b7970c514ed3a7bc6d0ad32e7310a56c9346089c",
+      "running": true,
+      "health": "healthy",
+      "memory": 2147483648,
+      "memory_swap": 2147483648
+    }
+  },
+  "environment_count": 1,
+  "compose_service_count": 8,
+  "test_host_builds": 0,
+  "postgres_redis_entry_container_id_changes": false,
+  "mysql_operations": false,
+  "graceful_stop_exit_codes": {
+    "app": 0,
+    "worker2": 0,
+    "frontend": 0,
+    "docreader": 0
+  },
+  "force_kills": 0,
+  "queue_deletions": 0,
+  "volume_deletions": 0,
+  "whole_library_rebuilds": 0,
+  "schema": {
+    "migration_version": 3059,
+    "dirty": false,
+    "audit_actor_width": 64,
+    "evaluation_persistence_tables_exist": true
+  },
+  "web": {
+    "actual_orca_render": "PASS",
+    "existing_authenticated_fixture_session": "PASS",
+    "metadata_endpoints": [
+      {
+        "data_is_array": false,
+        "http_status": 200,
+        "path": "/api/v1/auth/me",
+        "response_shape": [
+          "data",
+          "success"
+        ],
+        "success": true
+      },
+      {
+        "data_is_array": true,
+        "http_status": 200,
+        "path": "/api/v1/evaluation/datasets",
+        "response_shape": [
+          "data",
+          "limit",
+          "success"
+        ],
+        "success": true
+      },
+      {
+        "data_is_array": true,
+        "http_status": 200,
+        "path": "/api/v1/evaluation/runs",
+        "response_shape": [
+          "data",
+          "limit",
+          "next_cursor",
+          "success"
+        ],
+        "success": true
+      }
+    ],
+    "new_sid_oa_login": "NOT_RUN",
+    "evaluation_execution": "NOT_RUN"
+  },
+  "entry_dns": {
+    "initial_web_result": "FAIL_502",
+    "cause": "unchanged nginx config resolves service DNS only at load; container replacement changed upstream addresses",
+    "correction": "validate and gracefully reload unchanged entry configurations; same container IDs",
+    "correction_utc": "2026-12-04T14:22:22.224426+00:00",
+    "result": "PASS_ACTUAL_ORCA_RENDER_AND_METADATA_API"
+  },
+  "mcp": {
+    "initialize": "PASS",
+    "initialized_notification": {
+      "http_status": 202
+    },
+    "tools_list": "PASS",
+    "tool_count": 14,
+    "tool_names": [
+      "add_document",
+      "get_document_processing_status",
+      "get_knowledge_base",
+      "grep_chunks",
+      "list_documents",
+      "list_knowledge_bases",
+      "list_writable_knowledge_bases",
+      "read_document",
+      "search_documents",
+      "search_knowledge",
+      "upload_document",
+      "wiki_index",
+      "wiki_read_page",
+      "wiki_search"
+    ],
+    "model_calls_requested": 0,
+    "client": "CONTROLLED_HTTP_PROTOCOL_PROBE_NOT_CODEX_CLIENT"
+  },
+  "codex": {
+    "client": "ACTUAL_CODEX_CLI",
+    "status": "PASS",
+    "tool": "list_knowledge_bases",
+    "completed_tool_calls": 1,
+    "backend_model_calls_requested": 0,
+    "full_trace_storage": "DPAPI",
+    "business_retrieval_quality": "NOT_RUN"
+  },
+  "native_duplicate_corpus": {
+    "observed_utc": "2026-12-04T14:33:32.427523+00:00",
+    "source": "b7970c514ed3a7bc6d0ad32e7310a56c9346089c",
+    "binary_sha256": "295d48b87a51435dede1a622e66467ad2ee0b4d26077814dce2217ca532c62bc",
+    "exit_code": 0,
+    "root_passes": 3,
+    "all_passes": 13,
+    "skips": 0,
+    "remaining_fixture_user_tables": 0,
+    "no_business_or_model_calls": true
+  },
+  "retained_failures": [
+    "native remote template SyntaxError before execution: tests NOT_RUN",
+    "first native fixture command FAIL: SQLite migration input missing; PostgreSQL and other roots passed; exact unchanged tests passed after staging immutable SQLite input"
+  ],
+  "resource": {
+    "observed_utc": "2026-12-04T14:30:00.717739+00:00",
+    "cpu_count": 16,
+    "admission": "PASS",
+    "business_mysql_3306_observed": true
+  },
+  "private_business_dataset_import": "BLOCKED_PENDING_PRIVACY481_AND_ZERO_EMBEDDING_INGESTION_CONTRACT",
+  "real_business_ab": "NOT_RUN",
+  "full_300_business_evaluation": "NOT_RUN",
+  "raw_business_office_fidelity": "NOT_RUN",
+  "independent_harness_client": "WAIVED_BY_USER",
+  "production": "NOT_RUN",
+  "source_audit": {
+    "public_registry": 687,
+    "original_853_remaining": 180,
+    "full_1242_semantic_pending": 555,
+    "new_public_reviews_this_release_receipt": 0,
+    "next_batch_source_reviews_prepared": 26,
+    "source_frozen_at": "b7970c514ed3a7bc6d0ad32e7310a56c9346089c",
+    "latest_main_deltas_have_separate_revalidation_queue": true
+  },
+  "not_in_this_frozen_release": {
+    "sdk480": "CI_PENDING",
+    "private_diagnostics481": "MERGED_0ae991651276bb0cc14ee706e7c6cee84646d41d_24SUCCESS3SKIP_NOT_DEPLOYED"
+  },
+  "evidence_hashes": {
+    "release-b7970c51-artifact-verification.json": "8abbd0b88e8617b8ab0ca307994d63195c9a4bd3516ee16a5e8020645fe3a5b4",
+    "release-b7970c51-image-verification.json": "f26ba331a237c8a19efd9245d9360b858be6fff56d89ead8bf3cbf5468aa1e3b",
+    "test-host-b797-migration-proof.json": "e5160885810171b42b6b07eaa447d3875f988e0794f0c95fcc89c9870b9f84ac",
+    "test-host-native-duplicate-corpus-b7970c51.json": "e5fefc01cb23e7578e54da84dff77f3635074438417548f67899add425be6fed"
+  }
+}
