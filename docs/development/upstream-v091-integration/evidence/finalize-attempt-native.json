@@ -43,6 +43,15 @@
       "status": "INVALIDATED_NOT_COUNTED",
       "scope": "first local baseline",
       "reason": "Worktree merge overlapped run. Logs retained; repeated only after fixed worktree commit."
+    },
+    {
+      "run": 47257808349,
+      "status": "FAIL",
+      "repository_total_race_pass": 93,
+      "repository_skip": 0,
+      "service_pass": 15,
+      "service_assertion_fail": 3,
+      "reason": "Upstream no-entities prose is not accepted by local graph JSON parser. Adapt only fake response to valid empty graph JSON and provide a narrow fake graph sink with successful-write assertion; keep local graph implementation and ownership contract unchanged."
     }
   ],
   "native_cloud_pg_and_service": "NOT_RUN_AT_CREATION",

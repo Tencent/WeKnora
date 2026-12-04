@@ -51,6 +51,16 @@ func (r finalizerGraphKBRepo) GetKnowledgeBaseByID(context.Context, string) (*ty
 	return r.kb, nil
 }
 
+type finalizerGraphSink struct {
+	interfaces.RetrieveGraphRepository
+	calls int
+}
+
+func (r *finalizerGraphSink) AddGraph(context.Context, types.NameSpace, []*types.GraphData) error {
+	r.calls++
+	return nil
+}
+
 type supersedingGraphChat struct {
 	finalizerGraphReplyChat
 	duringCall func()
@@ -77,7 +87,7 @@ func TestChunkExtractCompletionDoesNotDrainNewParseAttempt(t *testing.T) {
 	require.Equal(t, 1, first)
 	model := supersedingGraphChat{
 		finalizerGraphReplyChat: finalizerGraphReplyChat{resp: &types.ChatResponse{
-			Content: "No entities to extract.", FinishReason: "stop",
+			Content: `[]`, FinishReason: "stop",
 		}},
 		duringCall: func() {
 			_, next, err := tracker.OpenAttempt(ctx, "doc", "")
@@ -91,10 +101,11 @@ func TestChunkExtractCompletionDoesNotDrainNewParseAttempt(t *testing.T) {
 			require.True(t, seeded)
 		},
 	}
+	graphSink := &finalizerGraphSink{}
 	extractor := &ChunkExtractService{
 		template:      &types.PromptTemplateStructured{Description: "extract"},
 		modelService:  &stubModelService{chatModel: model},
-		knowledgeRepo: svc.repo, spanTracker: tracker,
+		knowledgeRepo: svc.repo, spanTracker: tracker, graphEngine: graphSink,
 		knowledgeBaseRepo: finalizerGraphKBRepo{kb: &types.KnowledgeBase{
 			ID: "kb", ExtractConfig: &types.ExtractConfig{Enabled: true},
 		}},
@@ -107,6 +118,7 @@ func TestChunkExtractCompletionDoesNotDrainNewParseAttempt(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.NoError(t, extractor.Handle(ctx, asynq.NewTask(types.TypeChunkExtract, payload)))
+	require.Equal(t, 1, graphSink.calls, "successful local graph persistence precedes completion")
 	current, err := svc.repo.GetKnowledgeByID(ctx, 1, "doc")
 	require.NoError(t, err)
 	require.Equal(t, 2, current.PendingSubtasksCount,
