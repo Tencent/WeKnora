@@ -1377,7 +1377,8 @@ export default {
           create_tag: '지식 베이스 태그 생성',
           update_tag: '지식 베이스 태그 수정',
           delete_tag: '지식 베이스 태그 삭제',
-          list_shared: '공유 지식 베이스 목록 조회'
+          list_shared: '공유 지식 베이스 목록 조회',
+          usage_stats: '문서 사용 통계 조회'
         },
         faq: {
           batch_update: 'FAQ 상태 및 태그 일괄 수정',

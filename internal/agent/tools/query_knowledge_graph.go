@@ -299,6 +299,9 @@ func (t *QueryKnowledgeGraphTool) Execute(ctx context.Context, args json.RawMess
 		QueryText:             query,
 		MatchCount:            10,
 		SkipContextEnrichment: true,
+		// A graph query is a user-asked retrieval; count the text hits it
+		// contributes alongside the graph evidence.
+		CountUsage: true,
 	}
 
 	for _, kbID := range input.KnowledgeBaseIDs {

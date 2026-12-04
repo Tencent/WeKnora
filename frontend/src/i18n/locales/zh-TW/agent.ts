@@ -1377,7 +1377,8 @@ export default {
           create_tag: '建立知識庫標籤',
           update_tag: '更新知識庫標籤',
           delete_tag: '刪除知識庫標籤',
-          list_shared: '取得共用知識庫清單'
+          list_shared: '取得共用知識庫清單',
+          usage_stats: '取得文件使用統計'
         },
         faq: {
           batch_update: '批次修改 FAQ 狀態與標籤',

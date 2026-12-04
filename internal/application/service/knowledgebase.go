@@ -67,6 +67,9 @@ type knowledgeBaseService struct {
 	audit           interfaces.AuditLogService
 	resourceCatalog interfaces.ResourceCatalog
 	wikiRepo        interfaces.WikiPageRepository
+	// usageService records which documents a retrieval returned. Nil disables
+	// the recording; no retrieval path depends on it.
+	usageService interfaces.KnowledgeUsageRecorder
 }
 
 // NewKnowledgeBaseService creates a new knowledge base service
@@ -115,6 +118,15 @@ func NewKnowledgeBaseService(repo interfaces.KnowledgeBaseRepository,
 		resourceCatalog: resourceCatalog,
 		wikiRepo:        wikiRepo,
 	}
+}
+
+// SetKnowledgeUsageRecorder wires in the usage recorder after construction.
+//
+// The two need each other: the recorder resolves a knowledge base's owner, and
+// the retrieval path reports what it returned. A constructor parameter would be
+// a cycle, so the dependency is completed here, once, at container build time.
+func (s *knowledgeBaseService) SetKnowledgeUsageRecorder(r interfaces.KnowledgeUsageRecorder) {
+	s.usageService = r
 }
 
 // GetRepository gets the knowledge base repository
