@@ -96,3 +96,15 @@ export function normalizeSpuriousTablePrefixes(content: string): string {
   return out.join('\n');
 }
 
+// The parser can emit complete HTML tables inside Markdown. Their cell
+// contents are already escaped for HTML and must not be decoded again.
+export function transformOutsideHtmlTables(text: string, transform: (text: string) => string): string {
+  if (!/<table(?=[\s>])/i.test(text)) return transform(text);
+  let depth = 0;
+  return text.split(/(<\/?table(?=[\s>])(?:[^"'>]|"[^"]*"|'[^']*')*>)/i).map((part, index) => {
+    if (index % 2 === 0) return depth === 0 ? transform(part) : part;
+    depth = part.startsWith('</') ? Math.max(0, depth - 1) : depth + 1;
+    return part;
+  }).join('');
+}
+

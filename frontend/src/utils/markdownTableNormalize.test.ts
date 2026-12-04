@@ -1,7 +1,21 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Marked } from 'marked';
-import { normalizeSpuriousTablePrefixes } from './markdownTableNormalize.ts';
+import { normalizeSpuriousTablePrefixes, transformOutsideHtmlTables } from './markdownTableNormalize.ts';
+
+test('only transforms text outside HTML tables, including nested tables and quoted attributes', () => {
+  const nested = '<TABLE title="a>b"><tr><td>&lt;a&gt;<table><tr><td>&lt;br&gt;</td></tr></table>&lt;b&gt;</td></tr></TABLE>';
+  const transform = (text: string) => text.replaceAll('&lt;', '<').replaceAll('&gt;', '>');
+  assert.equal(transformOutsideHtmlTables(`&lt;p&gt;before ${nested} &lt;p&gt;after`, transform),
+    `<p>before ${nested} <p>after`);
+});
+
+test('leaves incomplete HTML-table content escaped and preserves the legacy non-table transform', () => {
+  const transform = (text: string) => text.replaceAll('&lt;', '<').replaceAll('&gt;', '>');
+  assert.equal(transformOutsideHtmlTables('&lt;p&gt;\n<table><tr><td>&lt;literal&gt;', transform),
+    '<p>\n<table><tr><td>&lt;literal&gt;');
+  assert.equal(transformOutsideHtmlTables('&lt;table&gt;', transform), '<table>');
+});
 
 const marked = new Marked({ gfm: true });
 
