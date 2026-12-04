@@ -62,3 +62,31 @@ func (r *userRepository) GrantSystemAdmin(ctx context.Context, id string) (*type
 	})
 	return &user, err
 }
+
+// BootstrapSystemAdmin grants the first administrator only, under the same locks
+// as role/status mutations. It is used by the trusted startup hook, not an API.
+func (r *userRepository) BootstrapSystemAdmin(ctx context.Context, id, email string) (bool, error) {
+	granted := false
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		admins, err := lockSystemAdmins(tx)
+		if err != nil {
+			return err
+		}
+		if len(admins) > 0 {
+			return nil
+		}
+		var user types.User
+		if err := lockUserRows(tx).Where("id = ? AND email = ? AND is_active = ?", id, email, true).
+			First(&user).Error; err != nil {
+			return err
+		}
+		if err := tx.Model(&user).Updates(map[string]any{
+			"is_system_admin": true, "updated_at": time.Now().UTC().Truncate(time.Microsecond),
+		}).Error; err != nil {
+			return err
+		}
+		granted = true
+		return nil
+	})
+	return granted, err
+}

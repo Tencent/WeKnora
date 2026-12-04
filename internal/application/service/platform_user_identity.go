@@ -11,6 +11,17 @@ import (
 // ErrUserVersionRequired indicates that the caller omitted the account version.
 var ErrUserVersionRequired = errors.New("expected_updated_at is required; refresh the user list")
 
+// BootstrapSystemAdmin is reserved for the startup first-administrator hook.
+func (s *userService) BootstrapSystemAdmin(ctx context.Context, id, email string) (bool, error) {
+	store, ok := s.userRepo.(interface {
+		BootstrapSystemAdmin(context.Context, string, string) (bool, error)
+	})
+	if !ok {
+		return false, errors.New("bootstrap role store unavailable")
+	}
+	return store.BootstrapSystemAdmin(ctx, id, email)
+}
+
 func (s *userService) GrantSystemAdmin(ctx context.Context, id string) (*types.User, error) {
 	if _, ok := ctx.Value(types.PlatformUserExpectedVersionKey{}).(time.Time); !ok {
 		return nil, ErrUserVersionRequired
