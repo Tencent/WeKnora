@@ -18,9 +18,14 @@ func (r *knowledgeBaseRepository) contentClockQuery(ctx context.Context) *gorm.D
 	}
 	added := "NULL"
 	if r.contentDocuments {
+		visible := "COALESCE(k.channel,'')<>'feishu_personal'"
+		if r.contentEntries {
+			visible = "(" + visible + ` OR EXISTS(SELECT 1 FROM knowledge_content_clocks publication
+   WHERE publication.entry_id='personal:'||k.id AND publication.removed=false))`
+		}
 		added = `(SELECT k.created_at FROM knowledges k
    WHERE k.knowledge_base_id=knowledge_bases.id AND k.tenant_id=knowledge_bases.tenant_id
-   AND k.deleted_at IS NULL AND COALESCE(k.channel,'')<>'feishu_personal'
+   AND k.deleted_at IS NULL AND ` + visible + `
    ORDER BY k.created_at DESC LIMIT 1)`
 	}
 	if r.contentClocks || r.contentDocuments {
