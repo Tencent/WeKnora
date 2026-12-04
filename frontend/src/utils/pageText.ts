@@ -3,6 +3,7 @@
  * field's text by content, reading it by line, and spotting credential fields.
  * Nothing here touches the DOM.
  */
+import { nextMarkdownFence } from './markdownTableNormalize'
 
 export type PageTextEditOp = 'replace' | 'insert_before' | 'insert_after' | 'replace_selection' | 'append'
 
@@ -135,16 +136,13 @@ export interface OutlineEntry {
 export function markdownOutline(value: string, limit = 60): OutlineEntry[] {
   const out: OutlineEntry[] = []
   let fence = ''
-  value.split('\n').forEach((line, i) => {
-    const marker = /^\s*(`{3,}|~{3,})/.exec(line)?.[1]
-    if (marker) {
-      if (!fence) fence = marker[0]
-      else if (marker[0] === fence) fence = ''
-      return
-    }
+  normalize(value).split('\n').forEach((line, i) => {
+    fence = nextMarkdownFence(line, fence)
     if (fence || out.length >= limit) return
-    const heading = /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(line)
-    if (heading) out.push({ line: i + 1, level: heading[1].length, text: preview(heading[2], 80) })
+    const heading = /^ {0,3}(#{1,6})([ \t].*)$/.exec(line)
+    if (!heading) return
+    const title = heading[2].trimEnd().replace(/[ \t]#+$/, '').trim()
+    if (title) out.push({ line: i + 1, level: heading[1].length, text: preview(title, 80) })
   })
   return out
 }

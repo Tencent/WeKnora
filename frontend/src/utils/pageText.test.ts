@@ -86,6 +86,22 @@ test('markdownOutline lists headings outside fenced code', () => {
   ])
 })
 
+test('markdownOutline keeps a nested example out of the outline and resumes after its outer fence', () => {
+  const md = ['````markdown', '```', '# example', '````text', '# still code', '`````', '## Real section']
+  assert.deepEqual(markdownOutline(md.join('\n')), [
+    { line: 7, level: 2, text: 'Real section' },
+  ])
+})
+
+test('markdownOutline preserves literal hashes and recognizes indented headings at their source lines', () => {
+  const md = ['## C#', '   ### F# ###', '    # indented code', '~~~text', '~~~', '# End']
+  assert.deepEqual(markdownOutline(md.join('\r\n')), [
+    { line: 1, level: 2, text: 'C#' },
+    { line: 2, level: 3, text: 'F#' },
+    { line: 6, level: 1, text: 'End' },
+  ])
+})
+
 test('credential labels are spotted, token counts are not', () => {
   for (const label of ['API Key', 'api_key', 'Client Secret', 'Password', 'Access token', 'Bot Token', 'Cookie', 'API 密钥', '访问令牌', '登录密码']) {
     assert.equal(isSecretLabel(label), true, label)

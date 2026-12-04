@@ -64,6 +64,15 @@ function normalizeTableBlock(block: string[]): string[] {
   return rows;
 }
 
+/** Track top-level fenced code while scanning Markdown one source line at a time. */
+export function nextMarkdownFence(line: string, openFence: string): string {
+  const delimiter = /^ {0,3}(`{3,}|~{3,})(.*)\r?$/.exec(line);
+  if (!delimiter) return openFence;
+  const [, marker, rest] = delimiter;
+  if (openFence) return marker.startsWith(openFence) && !rest.trim() ? '' : openFence;
+  return marker[0] === '`' && rest.includes('`') ? '' : marker;
+}
+
 /** Fix MarkItDown-style tables: empty row + separator before real rows. */
 export function normalizeSpuriousTablePrefixes(content: string): string {
   const lines = content.split('\n');
@@ -71,17 +80,8 @@ export function normalizeSpuriousTablePrefixes(content: string): string {
   let i = 0;
   let fence = '';
   while (i < lines.length) {
-    const delimiter = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(lines[i]);
-    if (fence || delimiter) {
-      if (delimiter) {
-        const [, marker, rest] = delimiter;
-        if (!fence && !(marker[0] === '`' && rest.includes('`'))) fence = marker;
-        else if (fence && marker.startsWith(fence) && !rest.trim()) fence = '';
-      }
-      out.push(lines[i++]);
-      continue;
-    }
-    if (!isTableRow(lines[i])) {
+    fence = nextMarkdownFence(lines[i], fence);
+    if (fence || !isTableRow(lines[i])) {
       out.push(lines[i]);
       i += 1;
       continue;
