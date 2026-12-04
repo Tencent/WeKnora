@@ -366,8 +366,8 @@ var registry = map[string]settingSpec{
 		EnvName:  "WEKNORA_BACKUP_MAX_KEEP",
 		Default:  int64(7),
 		Category: "backup",
-		Description: "最多保留的备份文件份数（1-365）。每次备份成功后自动删除超出份数的最旧文件；" +
-			"由发布流程生成的 pre-<sha7> 备份同样计入份数。",
+		Description: "定时/手动备份最多保留的份数（1-365）。每次备份成功后自动删除超出份数的最旧文件；" +
+			"发布前备份使用 backup.pre_release.max_keep 单独计数。",
 	},
 	"backup.target": {
 		Type:     "string",
@@ -385,6 +385,34 @@ var registry = map[string]settingSpec{
 		Category: "backup",
 		Description: "指定用于备份的 MinIO 存储实例 ID。留空时自动选择唯一处于 active 的 MinIO 实例；" +
 			"存在多个实例时必须显式指定。",
+	},
+	// ---- 发布前自动备份 ----
+	// 由宿主 release-agent 在每次发布到生产前读取：禁用时跳过 pg_dump，
+	// 启用时 dump 完成后回调 app 的 adopt 接口按下面的落点归档。
+	"backup.pre_release.enabled": {
+		Type:     "bool",
+		EnvName:  "WEKNORA_BACKUP_PRE_RELEASE_ENABLED",
+		Default:  true,
+		Category: "backup",
+		Description: "是否在每次发布到生产前自动执行 pg_dump。关闭后发布流程不再生成备份，" +
+			"回滚只能依赖已有的定时备份。默认开启。",
+	},
+	"backup.pre_release.target": {
+		Type:     "string",
+		EnvName:  "WEKNORA_BACKUP_PRE_RELEASE_TARGET",
+		Default:  "",
+		Enum:     []string{"", "local", "minio"},
+		Category: "backup",
+		Description: "发布前备份的落点。留空表示跟随 backup.target；local = 宿主 release-agent 的 backup_dir；" +
+			"minio = 归档到 MinIO 后删除宿主副本。",
+	},
+	"backup.pre_release.max_keep": {
+		Type:     "int",
+		EnvName:  "WEKNORA_BACKUP_PRE_RELEASE_MAX_KEEP",
+		Default:  int64(0),
+		Category: "backup",
+		Description: "发布前备份单独保留的份数（1-365）。0 表示跟随 backup.max_keep。" +
+			"发布前备份与定时备份分开计数，避免频繁发布挤掉定时备份。",
 	},
 }
 

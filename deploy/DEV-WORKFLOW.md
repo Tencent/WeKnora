@@ -250,7 +250,7 @@ bash deploy/devstack/start-remote-dev.sh         # 探测通过后启动 Go app�
 make dev-frontend                                # Vite :5173
 ```
 
-`.env.local` 必须含 `WEKNORA_DEPLOY_ENV=devstack`（模板已带）。它驱动前端左下角用户栏的环境标签（开发=绿 / 生产=红 / 未知=黄）与发布面板的「发布/更新」语义；未设置时启动日志会告警、界面显示「未知环境」。生产侧由 `docker-compose.override.yml` 固定注入 `WEKNORA_DEPLOY_ENV=production`，`.env.example` 同步带默认值。
+`.env.local` 必须含 `WEKNORA_DEPLOY_ENV=devstack`（模板已带）。它驱动前端左下角用户栏的环境标签（开发=绿 / 生产=红 / 未知=黄）；未设置时启动日志会告警、界面显示「未知环境」。生产侧由 `docker-compose.override.yml` 固定注入 `WEKNORA_DEPLOY_ENV=production`，`.env.example` 同步带默认值。
 
 `scripts/dev.sh` 在设置了 `DEV_REMOTE_HOST` 时**只加载 `.env.local`，不再先读 `.env`**——避免"地址改了、端口/凭据还连生产"。`DEV_REMOTE_HOST` 的兜底默认值里 Redis 端口已改为开发端口 6380。共用开发库前先读 B-3（默认只开一个消费队列的 App）。
 
@@ -336,11 +336,9 @@ tar xzf tc-files.tgz -C "$REPO/.local-data/files"
 
 发布的是代码镜像，不会把测试设置或数据一并上线。确需更新生产设置时，单独记录、修改并验证该项；不拿测试配置或数据整套覆盖生产。
 
-> **首选走 UI 面板**：左下角账号菜单 →「发布」（仅 system admin 可见）→ 选构建 → 发布。
-> 面板自动完成 pull / 备份 / 改 digest / 重建 / 健康检查，失败自动回滚。
-> 面板依赖宿主 `release-agent`（Windows 下由 nssm 托管为 `WeKnoraReleaseAgent` 服务）。
-> 面板不可用时按 `deploy/RELEASE-RUNBOOK.md` 手工执行 —— 那份是权威，本节只列主干。
-> 从 Mac 上操作的全流程（前置验证 / 装钩子 / 推送 / 只读验证 / 代理陷阱）见 `deploy/MAC-RELEASE-GUIDE.md`。
+> **生产发布一律按 `deploy/RELEASE-RUNBOOK.md` 手工执行** —— 那份是权威，本节只列主干。
+> 平台侧发布面板已废弃，相关入口、前端组件与 `/release/*` 转发接口均已删除；宿主 `release-agent` 仅保留数据库备份 / 回滚回调。
+> 从 Mac 上操作时注意 shell 代理：所有打 `172.20.19.101` 的 `curl` 必须加 `--noproxy '*'`。
 
 ```bash
 # 1. 推代码，触发 CI（约 10-30 分钟）
@@ -354,8 +352,7 @@ curl -s "https://api.github.com/repos/LeonYe612/WeKnora/actions/runs?per_page=3"
 
 拿到 `<sha7>` 后：
 
-- **有面板**：面板里选该构建，点发布。不用记命令。
-- **没面板**：按 `deploy/RELEASE-RUNBOOK.md` 走 8 步（pull → 取 digest → 改 override 两行 → 备份 DB → `compose up -d` → 健康检查 → 提交 digest）。
+按 `deploy/RELEASE-RUNBOOK.md` 走 8 步（pull → 取 digest → 改 override 两行 → 备份 DB → `compose up -d` → 健康检查 → 提交 digest）。
 
 **镜像固定用 digest，不要用 tag**：`dev` 是浮动 tag，会被下次构建覆盖。
 
@@ -373,8 +370,8 @@ curl -s "https://api.github.com/repos/LeonYe612/WeKnora/actions/runs?per_page=3"
 | schema 版本 | `docker exec WeKnora-postgres psql -U postgres -d WeKnora -tAc "select version,dirty from schema_migrations"` | 与迁移文件数一致，`dirty=f` |
 | 前端 | `curl -o /dev/null -w "%{http_code}" http://127.0.0.1/` | `200` |
 | 任务台路由 | `curl -o /dev/null -w "%{http_code}" http://127.0.0.1:8080/api/v1/system/admin/runtime/tasks` | `401`（未认证=路由存在） |
-| 发布面板路由 | `curl -o /dev/null -w "%{http_code}" http://127.0.0.1:8080/api/v1/system/admin/release/status` | `401`（同上） |
-| 局域网 / Mac 侧只读探测 | `curl --noproxy '*' -s -o /dev/null -w "%{http_code}" http://$HOST/api/v1/system/admin/release/status` | `401`（经前端 `:80` 转发；**`:8080` 从局域网不可达**，别用它判断） |
+| 数据库管理路由 | `curl -o /dev/null -w "%{http_code}" http://127.0.0.1:8080/api/v1/system/admin/database/backups` | `401`（同上） |
+| 局域网 / Mac 侧只读探测 | `curl --noproxy '*' -s -o /dev/null -w "%{http_code}" http://$HOST/api/v1/system/admin/database/backups` | `401`（经前端 `:80` 转发；**`:8080` 从局域网不可达**，别用它判断） |
 | 局域网 / Mac 侧前端存活 | `curl --noproxy '*' -s -o /dev/null -w "%{http_code}" http://$HOST/` | `200` |
 
 > **别用 `http://$HOST/health` 判断后端存活。** 前端 nginx 的 `location /` 是 `try_files $uri $uri/ /index.html`（`frontend/nginx.conf:88-91`），任何不存在的路径都回 `200` + HTML，`/health` 也不例外（2026-11-27 实测）。后端是否在，看 `/api/...` 路由返回的 `401`；后端**版本**是否换对，看 `docker exec WeKnora-app printenv COMMIT_ID`。
@@ -417,9 +414,8 @@ docker compose up -d app
 | `frontend/Dockerfile` | 暴露 `ARG VITE_DEFAULT_GRAPH_ENABLED` |
 | `frontend/src/views/system/RuntimeQueues.vue` | 新增任务台 tab |
 | `frontend/src/views/system/RuntimeTaskConsole.vue` | 新增文件（任务台组件） |
-| `internal/handler/release.go` | 发布面板后端（4 个接口，转发 release-agent） |
-| `frontend/src/components/settings/ReleasePanel.vue` | 发布面板 UI；发布前 DialogPlugin 二次确认 |
-| `frontend/src/components/UserMenu.vue` | GitHub 项 → 环境感知的发布入口；用户栏环境标签（no-auth `/auth/config` 的 `deploy_env`） |
+| `internal/handler/deploy_env.go` | 部署环境标识（`WEKNORA_DEPLOY_ENV`）读取，供用户栏环境标签使用 |
+| `frontend/src/components/UserMenu.vue` | 用户栏环境标签（no-auth `/auth/config` 的 `deploy_env`） |
 | `internal/handler/auth.go` | `GetAuthConfig` 增 `deploy_env` 字段（与 `/system/info` 同源 `WEKNORA_DEPLOY_ENV`） |
 | `docker-compose.override.yml` | docker.sock、builtin_models 挂载、GOPROXY_ARG、镜像 digest 钉死、`WEKNORA_DEPLOY_ENV=production` |
 | `deploy/devstack/**` | 独立测试栈（上游无此目录） |

@@ -318,13 +318,6 @@ func RegisterSystemAdminRoutes(
 		adminRoutes.POST("/model-catalog/preview", handler.PreviewModelCatalog)
 		adminRoutes.PUT("/model-catalog", handler.PublishModelCatalog)
 
-		// 发布管理：转发到宿主 release-agent（生产换镜像 digest / 回滚）。
-		// agent 未配置时返回 503，不影响其余功能。
-		adminRoutes.GET("/release/status", handler.GetReleaseStatus)
-		adminRoutes.GET("/release/candidates", handler.GetReleaseCandidates)
-		adminRoutes.POST("/release/deploy", handler.TriggerRelease)
-		adminRoutes.POST("/release/rollback", handler.RollbackRelease)
-
 		// 数据库管理：备份记录 / 立即备份 / 删除 / 回滚。同样转发到宿主
 		// release-agent（pg_dump 需要与服务端同版本，回滚需要停 app 容器）。
 		// 破坏性操作，保持 JWT-only（API key 默认拒绝）。

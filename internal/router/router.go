@@ -213,6 +213,9 @@ func NewRouter(params RouterParams) *gin.Engine {
 	// 用户，改用共享的 RELEASE_AGENT_TOKEN 自鉴权，因此必须注册在全局 Auth
 	// 中间件之前。
 	r.POST("/api/v1/system/admin/database/backups/adopt", params.SystemHandler.AdoptDatabaseBackup)
+	// 发布流程在 pg_dump 之前读取「发布前自动备份」开关，同样用 agent token 鉴权。
+	r.GET("/api/v1/system/admin/database/backups/pre-release-settings",
+		params.SystemHandler.AgentPreReleaseSettings)
 
 	// 认证中间件
 	r.Use(middleware.Auth(params.TenantService, params.UserService, params.TenantMemberService, params.TenantAPIKeyService, params.Config))

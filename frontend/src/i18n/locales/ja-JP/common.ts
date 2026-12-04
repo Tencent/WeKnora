@@ -397,7 +397,6 @@ export default {
     website: '公式サイト',
     clawhubSkill: 'Claw Skill',
     github: 'GitHub',
-    githubStarTip: 'GitHubでリポジトリを開きます。役に立ったらStarをお願いします',
     on: 'オン',
     off: 'オフ',
     confirmDelete: '削除の確認',
@@ -482,7 +481,6 @@ export default {
     title: '一般設定',
     allSettings: 'すべての設定',
     personalSettings: '個人設定',
-    helpAndDocs: 'ヘルプとドキュメント',
     description: '言語や外観などの基本オプションを設定します',
     settings: '設定',
     close: '設定を閉じる'

@@ -65,8 +65,6 @@ function fixture(authConfig: any, opts: { systemAdmin?: boolean } = {}) {
     '@/utils/zoom': { getRootZoom: () => 1, rectToCssPx: (v: number) => v, cssViewportSize: () => ({ width: 100, height: 100 }) },
     '@/config/contextualGuides': { openNewUserGuide: () => {} },
     '@/config/settingsAccess': { SETTINGS_MANAGEMENT_SHORTCUT_MIN_ROLE: { members: 'admin', models: 'admin' } },
-    '@/utils/docsUrl': { docsUrl: () => 'https://example.com' },
-    '@/components/settings/ReleasePanel.vue': emptyComponent,
   }, {
     document: { addEventListener() {}, removeEventListener() {}, querySelector: () => null },
     window: { open() {}, addEventListener() {}, removeEventListener() {} },

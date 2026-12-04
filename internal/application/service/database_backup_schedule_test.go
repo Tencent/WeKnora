@@ -81,6 +81,70 @@ func (backupScheduleSettings) GetString(_ context.Context, key, _ string, def st
 	return def
 }
 
+// preReleaseSettings only answers the pre-release keys and the scheduled
+// max_keep fallback; everything else returns the registry default.
+type preReleaseSettings struct {
+	interfaces.SystemSettingService
+	enabled bool
+	target  string
+	keep    int64
+	baseMax int64
+}
+
+func (p preReleaseSettings) GetBool(_ context.Context, key, _ string, def bool) bool {
+	if key == backupKeyPreReleaseEnabled {
+		return p.enabled
+	}
+	return def
+}
+
+func (p preReleaseSettings) GetInt(_ context.Context, key, _ string, def int64) int64 {
+	switch key {
+	case backupKeyPreReleaseMaxKeep:
+		return p.keep
+	case backupKeyMaxKeep:
+		return p.baseMax
+	}
+	return def
+}
+
+func (p preReleaseSettings) GetString(_ context.Context, key, _ string, def string) string {
+	if key == backupKeyPreReleaseTarget {
+		return p.target
+	}
+	return def
+}
+
+func TestLoadPreReleaseConfigFallsBackToScheduled(t *testing.T) {
+	svc := NewDatabaseBackupService(nil, preReleaseSettings{enabled: true, baseMax: 9}, nil)
+	cfg := svc.LoadPreReleaseConfig(context.Background())
+	require.True(t, cfg.Enabled)
+	require.Equal(t, types.BackupTargetLocal, cfg.Target)
+	require.EqualValues(t, 9, cfg.MaxKeep)
+}
+
+func TestLoadPreReleaseConfigHonoursExplicitValues(t *testing.T) {
+	svc := NewDatabaseBackupService(nil,
+		preReleaseSettings{enabled: false, target: types.BackupTargetMinIO, keep: 3, baseMax: 9}, nil)
+	cfg := svc.LoadPreReleaseConfig(context.Background())
+	require.False(t, cfg.Enabled)
+	require.Equal(t, types.BackupTargetMinIO, cfg.Target)
+	require.EqualValues(t, 3, cfg.MaxKeep)
+}
+
+func TestIsPreReleaseName(t *testing.T) {
+	cases := map[string]bool{
+		"weknora-pre-abc1234-20261204-101500.dump": true,
+		"weknora-pre-20261204-101500.dump":         true,
+		"weknora-scheduled-20261204-101500.dump":   false,
+		"weknora-manual-20261204-101500.dump":      false,
+		"weknora-restore-20261204-101500.dump":     false,
+	}
+	for name, want := range cases {
+		require.Equal(t, want, isPreReleaseName(name), name)
+	}
+}
+
 func TestScheduledTickDoesNotRepeatFailedAttemptWithinInterval(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)

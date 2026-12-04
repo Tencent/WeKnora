@@ -1,6 +1,5 @@
 <template>
   <div class="user-menu" :class="{ 'user-menu--collapsed': uiStore.sidebarCollapsed }" ref="menuRef">
-    <ReleasePanel v-model:visible="releaseVisible" :deploy-env="deployEnv" />
     <div class="user-bar">
     <!-- 用户按钮 -->
     <div class="user-button" data-guide="user-menu" @click="toggleMenu">
@@ -134,37 +133,6 @@
           <t-icon name="server" class="menu-icon" />
           <span>{{ $t('settings.navGroups.systemAdministration') }}</span>
         </div>
-        <div class="menu-divider"></div>
-        <div class="menu-item" @click="openDocs">
-          <t-icon name="help-circle" class="menu-icon" />
-          <span class="menu-text-with-icon">
-            <span>{{ $t('general.helpAndDocs') }}</span>
-            <svg class="menu-external-icon" viewBox="0 0 16 16" aria-hidden="true">
-              <path fill="currentColor"
-                d="M12.667 8a.667.667 0 0 1 .666.667v4a2.667 2.667 0 0 1-2.666 2.666H4.667a2.667 2.667 0 0 1-2.667-2.666V5.333a2.667 2.667 0 0 1 2.667-2.666h4a.667.667 0 1 1 0 1.333h-4a1.333 1.333 0 0 0-1.333 1.333v7.334A1.333 1.333 0 0 0 4.667 13.333h6a1.333 1.333 0 0 0 1.333-1.333v-4A.667.667 0 0 1 12.667 8Zm2.666-6.667v4a.667.667 0 0 1-1.333 0V3.276l-5.195 5.195a.667.667 0 0 1-.943-.943l5.195-5.195h-2.057a.667.667 0 0 1 0-1.333h4a.667.667 0 0 1 .666.666Z" />
-            </svg>
-          </span>
-        </div>
-        <div v-if="canRelease" class="menu-item" :title="releaseMenuTip" @click="openRelease">
-          <t-icon name="cloud-upload" class="menu-icon" />
-          <span class="menu-text-with-icon">
-            <span>{{ releaseMenuLabel }}</span>
-            <t-tag size="small" variant="light" :theme="deployEnvTheme">
-              {{ deployEnvLabel }}
-            </t-tag>
-          </span>
-        </div>
-        <div v-else class="menu-item" :title="$t('common.githubStarTip')" @click="openGithub">
-          <t-icon name="logo-github" class="menu-icon" />
-          <span class="menu-text-with-icon">
-            <span>{{ $t('common.github') }}</span>
-            <t-icon name="star-filled" class="menu-github-star-icon" size="16px" aria-hidden="true" />
-            <svg class="menu-external-icon" viewBox="0 0 16 16" aria-hidden="true">
-              <path fill="currentColor"
-                d="M12.667 8a.667.667 0 0 1 .666.667v4a2.667 2.667 0 0 1-2.666 2.666H4.667a2.667 2.667 0 0 1-2.667-2.666V5.333a2.667 2.667 0 0 1 2.667-2.666h4a.667.667 0 1 1 0 1.333h-4a1.333 1.333 0 0 0-1.333 1.333v7.334A1.333 1.333 0 0 0 4.667 13.333h6a1.333 1.333 0 0 0 1.333-1.333v-4A.667.667 0 0 1 12.667 8Zm2.666-6.667v4a.667.667 0 0 1-1.333 0V3.276l-5.195 5.195a.667.667 0 0 1-.943-.943l5.195-5.195h-2.057a.667.667 0 0 1 0-1.333h4a.667.667 0 0 1 .666.666Z" />
-            </svg>
-          </span>
-        </div>
         <template v-if="!authStore.isLiteMode">
           <div class="menu-divider"></div>
           <div class="menu-item danger" @click="handleLogout">
@@ -252,8 +220,6 @@ import { useRoleLabel, useHomeTenant } from '@/composables/useRoleLabel'
 import { getRootZoom, rectToCssPx, cssViewportSize } from '@/utils/zoom'
 import { openNewUserGuide } from '@/config/contextualGuides'
 import { SETTINGS_MANAGEMENT_SHORTCUT_MIN_ROLE } from '@/config/settingsAccess'
-import { docsUrl } from '@/utils/docsUrl'
-import ReleasePanel from '@/components/settings/ReleasePanel.vue'
 const { t, locale } = useI18n()
 
 const router = useRouter()
@@ -531,21 +497,14 @@ const reopenGuide = () => {
   openNewUserGuide()
 }
 
-const openDocs = () => {
-  menuVisible.value = false
-  window.open(docsUrl('home'), '_blank')
-}
-
-// ---- 发布 / 更新面板（仅系统管理员可见）----
+// ---- 环境标识（用户卡片）----
 const isZh = computed(() => String(locale.value).toLowerCase().startsWith('zh'))
-const releaseVisible = ref(false)
 const deployEnv = ref('')
 const isProdEnv = computed(() => deployEnv.value === 'production')
-const canRelease = computed(() => authStore.isSystemAdmin)
 const deployEnvLabel = computed(() => {
   if (deployEnv.value === 'production') return isZh.value ? '生产环境' : 'Production'
   if (deployEnv.value === 'devstack') return isZh.value ? '开发环境' : 'Dev'
-  // unknown / 请求失败：显式警示，不再静默隐藏——分不清环境正是本功能要消除的
+  // unknown / 请求失败：显式警示，避免把环境状态静默隐藏
   return isZh.value ? '未知环境' : 'Unknown env'
 })
 const deployEnvTheme = computed(() => {
@@ -553,19 +512,6 @@ const deployEnvTheme = computed(() => {
   if (deployEnv.value === 'devstack') return 'success'
   return 'warning'
 })
-const releaseMenuLabel = computed(() => {
-  if (isProdEnv.value) return isZh.value ? '发布' : 'Release'
-  return isZh.value ? '更新' : 'Update'
-})
-const releaseMenuTip = computed(() => (isProdEnv.value
-  ? (isZh.value ? '发布构建产物到生产环境' : 'Deploy a build to production')
-  : (isZh.value ? '测试环境更新说明' : 'Devstack update')))
-
-const openRelease = () => {
-  menuVisible.value = false
-  releaseVisible.value = true
-}
-
 const loadDeployEnv = async () => {
   // no-auth 端点：所有用户可见，且反映真正应答请求的后端环境
   // （构建期 VITE 配置可能与实际连的后端不一致，不能用前端配置冒充）。
@@ -574,12 +520,6 @@ const loadDeployEnv = async () => {
 }
 
 onMounted(loadDeployEnv)
-
-// 打开 GitHub
-const openGithub = () => {
-  menuVisible.value = false
-  window.open('https://github.com/Tencent/WeKnora', '_blank')
-}
 
 // 注销
 const handleLogout = async () => {
@@ -1132,24 +1072,6 @@ onUnmounted(() => {
     }
   }
 
-  .menu-text-with-icon {
-    flex: 1;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    color: inherit;
-    min-width: 0;
-
-    >span:first-of-type {
-      display: inline-flex;
-      align-items: center;
-      min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-  }
-
   .menu-new-badge {
     flex-shrink: 0;
     font-size: var(--app-text-2xs);
@@ -1162,23 +1084,6 @@ onUnmounted(() => {
     letter-spacing: 0.02em;
   }
 
-  .menu-github-star-icon {
-    flex-shrink: 0;
-    color: var(--td-warning-color);
-  }
-
-  .menu-external-icon {
-    width: 16px;
-    height: 16px;
-    color: var(--td-text-color-disabled);
-    flex-shrink: 0;
-    transition: color var(--app-motion-base) ease;
-    pointer-events: none;
-  }
-
-  &:hover .menu-external-icon {
-    color: var(--td-brand-color);
-  }
 }
 
 .menu-divider {

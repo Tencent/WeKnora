@@ -121,6 +121,23 @@ func (h *SystemHandler) RestoreDatabaseBackup(c *gin.Context) {
 	c.JSON(http.StatusAccepted, gin.H{"started": true, "run": run})
 }
 
+// checkReleaseAgentToken authenticates a callback from the host release-agent
+// using the shared RELEASE_AGENT_TOKEN instead of a user JWT.
+func (h *SystemHandler) checkReleaseAgentToken(c *gin.Context) bool {
+	token := strings.TrimSpace(os.Getenv("RELEASE_AGENT_TOKEN"))
+	if token == "" {
+		c.JSON(http.StatusServiceUnavailable,
+			gin.H{"error": "未配置 RELEASE_AGENT_TOKEN，无法接受 release-agent 回调"})
+		return false
+	}
+	got := strings.TrimSpace(c.GetHeader("X-Release-Token"))
+	if subtle.ConstantTimeCompare([]byte(got), []byte(token)) != 1 {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return false
+	}
+	return true
+}
+
 // AdoptDatabaseBackup archives a dump that the release-agent created outside
 // the platform (the pre-release dump taken before swapping images).
 // This route is registered before the global Auth middleware and is
@@ -128,18 +145,30 @@ func (h *SystemHandler) RestoreDatabaseBackup(c *gin.Context) {
 // agent, not a user.
 // POST /api/v1/system/admin/database/backups/adopt?name=weknora-pre-xxx.dump
 func (h *SystemHandler) AdoptDatabaseBackup(c *gin.Context) {
-	token := strings.TrimSpace(os.Getenv("RELEASE_AGENT_TOKEN"))
-	if token == "" {
-		c.JSON(http.StatusServiceUnavailable,
-			gin.H{"error": "未配置 RELEASE_AGENT_TOKEN，无法接受 release-agent 回调"})
-		return
-	}
-	got := strings.TrimSpace(c.GetHeader("X-Release-Token"))
-	if subtle.ConstantTimeCompare([]byte(got), []byte(token)) != 1 {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+	if !h.checkReleaseAgentToken(c) {
 		return
 	}
 	h.archiveDatabaseBackup(c)
+}
+
+// AgentPreReleaseSettings lets the host release-agent read whether the
+// pre-deploy dump is enabled before it starts pg_dump. Authenticated with the
+// same shared token; registered before the global Auth middleware.
+// GET /api/v1/system/admin/database/backups/pre-release-settings
+func (h *SystemHandler) AgentPreReleaseSettings(c *gin.Context) {
+	if !h.checkReleaseAgentToken(c) {
+		return
+	}
+	if h.databaseBackupUnavailable(c) {
+		return
+	}
+	ctx := logger.CloneContext(c.Request.Context())
+	cfg := h.databaseBackupSvc.LoadPreReleaseConfig(ctx)
+	c.JSON(http.StatusOK, gin.H{
+		"enabled":  cfg.Enabled,
+		"target":   cfg.Target,
+		"max_keep": cfg.MaxKeep,
+	})
 }
 
 // ArchiveDatabaseBackup archives a host-side dump on behalf of a system admin,

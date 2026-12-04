@@ -422,6 +422,10 @@ const SETTINGS_SECTION_KEYS: Record<Exclude<SettingsSection, 'other' | 'users'>,
     'backup.interval_hours',
     'backup.daily_time',
     'backup.max_keep',
+    'backup.target',
+    'backup.pre_release.enabled',
+    'backup.pre_release.target',
+    'backup.pre_release.max_keep',
   ],
 }
 

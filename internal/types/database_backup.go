@@ -104,6 +104,16 @@ type BackupStorageInfo struct {
 	Error       string `json:"error,omitempty"`
 }
 
+// PreReleaseBackupConfig is the resolved configuration for the dump the host
+// release-agent takes before a production deploy. Target and MaxKeep fall back
+// to the scheduled backup config when the pre-release keys are empty / zero, so
+// upgrading an existing deployment keeps its previous behaviour.
+type PreReleaseBackupConfig struct {
+	Enabled bool   `json:"enabled"`
+	Target  string `json:"target"`   // local | minio
+	MaxKeep int64  `json:"max_keep"` // 1-365
+}
+
 // DatabaseBackupsResponse is the payload for GET /system/admin/database/backups.
 type DatabaseBackupsResponse struct {
 	AgentAvailable bool                 `json:"agent_available"`
@@ -115,6 +125,9 @@ type DatabaseBackupsResponse struct {
 	LastBackup     *AgentBackupResult   `json:"last_backup,omitempty"`
 	LastRestore    *AgentRestoreResult  `json:"last_restore,omitempty"`
 	Storage        BackupStorageInfo    `json:"storage"`
+	// PreReleaseStorage describes where pre-release dumps are archived. It can
+	// differ from Storage, so the UI shows both instead of reusing one banner.
+	PreReleaseStorage BackupStorageInfo `json:"pre_release_storage"`
 }
 
 // BackupAdoptResult reports whether a host-side dump had to be archived.

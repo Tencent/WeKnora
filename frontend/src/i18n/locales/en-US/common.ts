@@ -397,7 +397,6 @@ export default {
     website: 'Official Website',
     clawhubSkill: 'Claw Skill',
     github: 'GitHub',
-    githubStarTip: 'Open the repo on GitHub — star it if you find it useful',
     on: 'On',
     off: 'Off',
     confirmDelete: 'Confirm Delete',
@@ -482,7 +481,6 @@ export default {
     title: 'General Settings',
     allSettings: 'All Settings',
     personalSettings: 'Personal Settings',
-    helpAndDocs: 'Help & Documentation',
     description: 'Configure language, appearance and other basic options',
     settings: 'Settings',
     close: 'Close Settings'

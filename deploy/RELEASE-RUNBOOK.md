@@ -3,7 +3,7 @@
 > 适用：`F:\WorkBuddyProjects\docker\WeKnora` 这套部署。
 > 最后更新：2026-11-27（对应 dev `5b43902bd`）
 >
-> **本文是手工兜底流程**。自动化面板上线后仍保留，用于面板故障时的手工恢复。
+> **本文是生产发布的唯一标准流程**。平台侧发布面板已废弃，相关入口、前端组件与 `/release/*` 转发接口均已删除。
 > 分支模型见 `deploy/DEV-WORKFLOW.md` 第 0 节。
 
 ---
@@ -95,7 +95,7 @@ docker exec WeKnora-postgres pg_dump -U postgres -d WeKnora -Fc \
 
 判定：文件大小 > 0 且接近历史 dump 体积。
 
-> 发布面板的自动流程会用 `weknora-pre-<sha7>-<yyyyMMdd-HHmmss>.dump` 命名；当「数据库管理 → 存储位置」为 MinIO 时，dump 生成后会立即归档到 MinIO 并删除宿主副本，回滚走数据库管理页即可（手工执行本步骤时不受影响）。
+> 手工备份只落在宿主 `backup_dir`，不会自动归档到 MinIO。需要对象存储副本时，改用「数据库管理 → 发布前自动备份 → 立即备份」，或手工上传；该类自动备份默认命名为 `weknora-pre-<sha7>-<yyyyMMdd-HHmmss>.dump`。
 
 ```bash
 ls -lh F:/WorkBuddyProjects/docker/pg-dumps/ | tail -3
@@ -130,7 +130,7 @@ docker exec WeKnora-app printenv COMMIT_ID                       # 应等于 <sh
 
 ```bash
 curl --noproxy '*' -s -o /dev/null -w "%{http_code}\n" http://172.20.19.101/                                # 200 = 前端在
-curl --noproxy '*' -s -o /dev/null -w "%{http_code}\n" http://172.20.19.101/api/v1/system/admin/release/status  # 401 = 后端在
+curl --noproxy '*' -s -o /dev/null -w "%{http_code}\n" http://172.20.19.101/api/v1/system/admin/database/backups  # 401 = 后端在
 ```
 
 - shell 里有 `http_proxy` / `all_proxy`（Clash 等）时**必须加 `--noproxy '*'`**，否则拿到的是代理的 502 / 000。
@@ -146,7 +146,7 @@ git commit -m "release: 生产升级到 $SHA"
 git push origin dev
 ```
 
-`docker-compose.override.yml` 已在 CI 的 `paths-ignore` 里，这次 push **不会**触发镜像重建（`.github/workflows/build-fork-image.yml` 的 `paths-ignore` 还含 `**.md` 与 `deploy/**`：纯文档 / 部署脚本提交不会出镜像，发布面板里找不到对应构建是正常的）。
+`docker-compose.override.yml` 已在 CI 的 `paths-ignore` 里，这次 push **不会**触发镜像重建（`.github/workflows/build-fork-image.yml` 的 `paths-ignore` 还含 `**.md` 与 `deploy/**`：纯文档 / 部署脚本提交不会出镜像，Actions 里看不到对应构建是正常的）。
 
 提交前 `git remote -v` 确认只有 `origin` = fork。仓库自带的 `scripts/git-hooks/pre-push` 只跑 gofmt / vet / test / build，**不校验远端**，推错仓库没有任何钩子会拦。
 

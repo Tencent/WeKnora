@@ -226,7 +226,6 @@ export default {
     title: '常規設定',
     allSettings: '全部設定',
     personalSettings: '個人設定',
-    helpAndDocs: '幫助與文件',
     description: '設定語言、外觀等基礎選項',
     settings: '設定',
     close: '關閉設定'
@@ -332,7 +331,6 @@ export default {
     website: '官方網站',
     clawhubSkill: 'Claw Skill',
     github: 'GitHub',
-    githubStarTip: '在 GitHub 打開倉庫，若覺得有用歡迎點個 Star',
     on: '開啟',
     off: '關閉',
     confirmDelete: '確認刪除',

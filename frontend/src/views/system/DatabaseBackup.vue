@@ -36,6 +36,13 @@ const KEYS = {
   target: 'backup.target',
 } as const
 
+// 发布前备份独立配置；target 为空 / max_keep 为 0 时跟随上方定时备份。
+const KEYS_PRE = {
+  enabled: 'backup.pre_release.enabled',
+  target: 'backup.pre_release.target',
+  maxKeep: 'backup.pre_release.max_keep',
+} as const
+
 const cfg = reactive({
   enabled: false,
   mode: 'daily' as 'daily' | 'interval',
@@ -45,10 +52,22 @@ const cfg = reactive({
   target: 'local' as 'local' | 'minio',
 })
 
+const preCfg = reactive({
+  enabled: true,
+  target: '' as '' | 'local' | 'minio',
+  max_keep: 0,
+})
+
 const cfgLoading = ref(false)
 const cfgSaving = ref(false)
 const cfgDirty = ref(false)
 const cfgError = ref('')
+
+const preCfgLoading = ref(false)
+const preCfgSaving = ref(false)
+const preCfgDirty = ref(false)
+const preCfgError = ref('')
+const preBackupStarting = ref(false)
 
 const overview = ref<DatabaseBackupsResponse | null>(null)
 const overviewLoading = ref(false)
@@ -64,7 +83,7 @@ const restoreTarget = ref<DatabaseBackupFile | null>(null)
 const restoreAck = ref(false)
 const restoreSubmitting = ref(false)
 
-const busy = computed(() => Boolean(overview.value?.busy) || startingBackup.value)
+const busy = computed(() => Boolean(overview.value?.busy) || startingBackup.value || preBackupStarting.value)
 const agentAvailable = computed(() => overview.value?.agent_available !== false)
 const agentError = computed(() => overview.value?.agent_error || '')
 const files = computed(() => overview.value?.files ?? [])
@@ -178,26 +197,38 @@ function fileTrigger(f: DatabaseBackupFile): string {
 }
 
 /**
- * 发布前备份由宿主 release-agent 在发布流程里生成，平台只负责归档和展示。
- * 这里从文件列表里筛出这一类，供下方面板汇总；列表本身仍统一展示。
+ * 发布前备份由宿主 release-agent 在发布流程里生成：平台决定是否启用、
+ * 归档落点与独立保留份数，这里从文件列表筛出这一类供面板汇总。
  */
 const preReleaseFiles = computed(() => files.value.filter((f) => f.name.includes('-pre-')))
 const latestPreRelease = computed<DatabaseBackupFile | null>(() => preReleaseFiles.value[0] ?? null)
+const preReleaseStorageInfo = computed(() => overview.value?.pre_release_storage ?? null)
+
+const effectivePreTarget = computed<'local' | 'minio'>(
+  () => (preCfg.target === 'local' || preCfg.target === 'minio' ? preCfg.target : cfg.target),
+)
+const effectivePreMaxKeep = computed(() => (preCfg.max_keep >= 1 ? preCfg.max_keep : cfg.max_keep))
+
 const preReleaseHostOnly = computed(
-  () => cfg.target === 'minio' && latestPreRelease.value?.storage !== 'minio',
+  () => effectivePreTarget.value === 'minio' && latestPreRelease.value?.storage !== 'minio',
 )
 
-const preReleaseStorageLabel = computed(() => {
-  if (cfg.target !== 'minio') return t('system.databaseBackup.config.targetLocal')
-  const bucket = storageInfo.value?.bucket
-  return bucket ? `MinIO · ${bucket}` : 'MinIO'
-})
+const preTargetOptions = computed(() => [
+  { label: t('system.databaseBackup.preRelease.targetInherit'), value: '' },
+  { label: t('system.databaseBackup.config.targetLocal'), value: 'local' },
+  { label: t('system.databaseBackup.config.targetMinio'), value: 'minio' },
+])
 
-const preReleaseStorageHint = computed(() => (
-  cfg.target === 'minio'
-    ? t('system.databaseBackup.preRelease.storageHintMinio')
-    : t('system.databaseBackup.preRelease.storageHintLocal')
-))
+const preReleaseStorageHint = computed(() => {
+  if (preCfg.target === '') {
+    return t('system.databaseBackup.preRelease.targetInheritHint', {
+      target: cfg.target === 'minio' ? 'MinIO' : t('system.databaseBackup.config.targetLocal'),
+    })
+  }
+  return preCfg.target === 'minio'
+    ? t('system.databaseBackup.preRelease.targetHintMinio')
+    : t('system.databaseBackup.preRelease.targetHintLocal')
+})
 
 const latestScheduledAttempt = computed<DatabaseBackupRun | null>(() => {
   const list = runs.value
@@ -240,6 +271,12 @@ async function loadConfig() {
     if (byKey.has(KEYS.maxKeep)) cfg.max_keep = Number(byKey.get(KEYS.maxKeep)) || 7
     cfg.target = String(byKey.get(KEYS.target) ?? 'local') === 'minio' ? 'minio' : 'local'
     cfgDirty.value = false
+
+    if (byKey.has(KEYS_PRE.enabled)) preCfg.enabled = Boolean(byKey.get(KEYS_PRE.enabled))
+    const preTarget = String(byKey.get(KEYS_PRE.target) ?? '')
+    preCfg.target = preTarget === 'local' || preTarget === 'minio' ? preTarget : ''
+    if (byKey.has(KEYS_PRE.maxKeep)) preCfg.max_keep = Number(byKey.get(KEYS_PRE.maxKeep)) || 0
+    preCfgDirty.value = false
   } catch (err) {
     cfgError.value = errMessage(err, t('system.databaseBackup.message.loadFailed'))
   } finally {
@@ -284,6 +321,41 @@ async function saveConfig() {
     cfgError.value = errMessage(err, t('system.databaseBackup.message.saveFailed'))
   } finally {
     cfgSaving.value = false
+  }
+}
+
+async function savePreCfg() {
+  preCfgError.value = ''
+  const keep = Number(preCfg.max_keep)
+  if (!Number.isFinite(keep) || keep < 0 || keep > 365) {
+    preCfgError.value = t('system.databaseBackup.preRelease.maxKeepInvalid')
+    return
+  }
+  preCfgSaving.value = true
+  try {
+    await Promise.all([
+      updateSystemSetting(KEYS_PRE.enabled, preCfg.enabled),
+      updateSystemSetting(KEYS_PRE.target, preCfg.target),
+      updateSystemSetting(KEYS_PRE.maxKeep, Math.round(keep)),
+    ])
+    preCfgDirty.value = false
+    MessagePlugin.success(t('system.databaseBackup.message.saved'))
+    await loadConfig()
+    void loadOverview(true)
+  } catch (err) {
+    preCfgError.value = errMessage(err, t('system.databaseBackup.message.saveFailed'))
+  } finally {
+    preCfgSaving.value = false
+  }
+}
+
+async function refreshPreCfg() {
+  preCfgLoading.value = true
+  try {
+    await loadConfig()
+    await loadOverview()
+  } finally {
+    preCfgLoading.value = false
   }
 }
 
@@ -336,6 +408,21 @@ async function backupNow() {
     MessagePlugin.error(errMessage(err, t('system.databaseBackup.message.backupFailed')))
   } finally {
     startingBackup.value = false
+  }
+}
+
+async function backupPreReleaseNow() {
+  if (busy.value || !preCfg.enabled) return
+  preBackupStarting.value = true
+  try {
+    await createDatabaseBackup('pre_release')
+    MessagePlugin.success(t('system.databaseBackup.preRelease.backupStarted'))
+    await new Promise((resolve) => setTimeout(resolve, 1200))
+    await loadOverview(true)
+  } catch (err) {
+    MessagePlugin.error(errMessage(err, t('system.databaseBackup.message.backupFailed')))
+  } finally {
+    preBackupStarting.value = false
   }
 }
 
@@ -426,6 +513,25 @@ function onIntervalChange(v: unknown) {
 function onMaxKeepChange(v: unknown) {
   cfg.max_keep = Number(v) || 1
   markDirty()
+}
+
+function markPreDirty() {
+  preCfgDirty.value = true
+}
+
+function onPreEnabledChange(v: unknown) {
+  preCfg.enabled = Boolean(v)
+  markPreDirty()
+}
+
+function onPreTargetChange(v: unknown) {
+  preCfg.target = v === 'local' || v === 'minio' ? v : ''
+  markPreDirty()
+}
+
+function onPreMaxKeepChange(v: unknown) {
+  preCfg.max_keep = Math.max(0, Number(v) || 0)
+  markPreDirty()
 }
 
 onMounted(() => {
@@ -612,23 +718,64 @@ watch(() => props.active, (active) => {
         <t-tag size="small" variant="light" theme="warning">
           {{ t('system.databaseBackup.preRelease.badge') }}
         </t-tag>
+        <span v-if="preCfgDirty" class="database-backup__dirty">
+          {{ t('system.databaseBackup.config.dirty') }}
+        </span>
       </div>
 
       <div class="database-backup__form">
         <div class="database-backup__row">
           <div class="database-backup__label">
-            <span>{{ t('system.databaseBackup.preRelease.trigger') }}</span>
-            <p class="database-backup__hint">{{ t('system.databaseBackup.preRelease.triggerHint') }}</p>
+            <span>{{ t('system.databaseBackup.preRelease.enabled') }}</span>
+            <p class="database-backup__hint">{{ t('system.databaseBackup.preRelease.enabledHint') }}</p>
           </div>
-          <span class="database-backup__next">{{ t('system.databaseBackup.preRelease.triggerValue') }}</span>
+          <t-switch :model-value="preCfg.enabled" :loading="preCfgLoading" @change="onPreEnabledChange" />
         </div>
 
         <div class="database-backup__row">
           <div class="database-backup__label">
             <span>{{ t('system.databaseBackup.preRelease.storage') }}</span>
             <p class="database-backup__hint">{{ preReleaseStorageHint }}</p>
+            <p
+              v-if="effectivePreTarget === 'minio' && preReleaseStorageInfo && !preReleaseStorageInfo.available"
+              class="database-backup__error"
+            >
+              {{ preReleaseStorageInfo.error }}
+            </p>
+            <p
+              v-else-if="effectivePreTarget === 'minio' && preReleaseStorageInfo && preReleaseStorageInfo.bucket"
+              class="database-backup__hint"
+            >
+              {{ t('system.databaseBackup.config.targetMinioReady', {
+                backend: preReleaseStorageInfo.backend_name || '-',
+                bucket: preReleaseStorageInfo.bucket,
+              }) }}
+            </p>
           </div>
-          <span class="database-backup__next">{{ preReleaseStorageLabel }}</span>
+          <t-select
+            :model-value="preCfg.target"
+            :options="preTargetOptions"
+            style="width: 200px"
+            @change="onPreTargetChange"
+          />
+        </div>
+
+        <div class="database-backup__row">
+          <div class="database-backup__label">
+            <span>{{ t('system.databaseBackup.preRelease.retention') }}</span>
+            <p class="database-backup__hint">{{ t('system.databaseBackup.preRelease.retentionHint') }}</p>
+            <p class="database-backup__hint">
+              {{ t('system.databaseBackup.preRelease.retentionInheritHint', { keep: effectivePreMaxKeep }) }}
+            </p>
+          </div>
+          <t-input-number
+            :model-value="preCfg.max_keep"
+            :min="0"
+            :max="365"
+            theme="normal"
+            style="width: 140px"
+            @change="onPreMaxKeepChange"
+          />
         </div>
 
         <div class="database-backup__row">
@@ -641,10 +788,10 @@ watch(() => props.active, (active) => {
 
         <div class="database-backup__row">
           <div class="database-backup__label">
-            <span>{{ t('system.databaseBackup.preRelease.retention') }}</span>
-            <p class="database-backup__hint">{{ t('system.databaseBackup.preRelease.retentionHint') }}</p>
+            <span>{{ t('system.databaseBackup.preRelease.trigger') }}</span>
+            <p class="database-backup__hint">{{ t('system.databaseBackup.preRelease.triggerHint') }}</p>
           </div>
-          <span class="database-backup__next">{{ cfg.max_keep }}</span>
+          <span class="database-backup__next">{{ t('system.databaseBackup.preRelease.triggerValue') }}</span>
         </div>
 
         <div class="database-backup__row database-backup__row--meta">
@@ -671,6 +818,25 @@ watch(() => props.active, (active) => {
             {{ t('system.databaseBackup.preRelease.latestEmpty') }}
           </span>
         </div>
+      </div>
+
+      <p v-if="preCfgError" class="database-backup__error">{{ preCfgError }}</p>
+
+      <div class="database-backup__actions">
+        <t-button theme="primary" :loading="preCfgSaving" :disabled="!preCfgDirty" @click="savePreCfg">
+          {{ t('system.databaseBackup.config.save') }}
+        </t-button>
+        <t-button variant="outline" :loading="preCfgLoading" @click="refreshPreCfg">
+          {{ t('system.databaseBackup.actions.refresh') }}
+        </t-button>
+        <t-button
+          theme="default"
+          :loading="preBackupStarting || Boolean(overview?.busy)"
+          :disabled="!agentAvailable || !preCfg.enabled || preCfgDirty"
+          @click="backupPreReleaseNow"
+        >
+          {{ t('system.databaseBackup.preRelease.backupNow') }}
+        </t-button>
       </div>
     </div>
 

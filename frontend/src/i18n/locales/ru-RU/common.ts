@@ -226,7 +226,6 @@ export default {
     title: 'Общие настройки',
     allSettings: 'Все настройки',
     personalSettings: 'Личные настройки',
-    helpAndDocs: 'Справка и документация',
     description: 'Настройка языка, внешнего вида и других базовых параметров',
     settings: 'Настройки',
     close: 'Закрыть настройки'
@@ -332,7 +331,6 @@ export default {
     website: 'Официальный сайт',
     clawhubSkill: 'Claw Skill',
     github: 'GitHub',
-    githubStarTip: 'Открыть репозиторий на GitHub — поставьте Star, если проект полезен',
     on: 'Вкл',
     off: 'Выкл',
     confirmDelete: 'Подтвердить удаление',
