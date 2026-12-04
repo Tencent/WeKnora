@@ -2978,6 +2978,16 @@ const editForm = ref({ title: '', summary: '', content: '' })
 const editBaseVersion = ref(0)
 const editConflictVersion = ref<number | null>(null)
 
+let pageReaderAlive = true
+let pageReadGeneration = 0
+let pageRefreshRequest = 0
+let pageIssueRequest = 0
+// Invalidate immediately, including navigation away and back before the next
+// render, and an edit begun then cancelled while a background read is pending.
+watch([() => props.knowledgeBaseId, selectedPage, editingPage], () => {
+  pageReadGeneration++
+}, { flush: 'sync' })
+
 const showRevisionDrawer = ref(false)
 
 const showCreatePageDialog = ref(false)
@@ -3198,10 +3208,17 @@ function editSourceTheme(source?: string): 'primary' | 'success' | 'warning' | '
 
 // Refresh the currently selected page's content without touching navigation history
 async function refreshSelectedPage() {
-  if (!selectedPage.value) return
+  if (!pageReaderAlive || !selectedPage.value || editingPage.value) return
+  const kbId = props.knowledgeBaseId
   const slug = selectedPage.value.slug
+  const generation = pageReadGeneration
+  const request = ++pageRefreshRequest
+  const current = () => pageReaderAlive && request === pageRefreshRequest
+    && generation === pageReadGeneration && props.knowledgeBaseId === kbId
+    && selectedPage.value?.slug === slug && !editingPage.value
   try {
-    const res = await getWikiPage(props.knowledgeBaseId, slug)
+    const res = await getWikiPage(kbId, slug)
+    if (!current()) return
     selectedPage.value = (res as any).data || res as any
     await loadPageIssues(slug)
   } catch (e) {
@@ -3603,11 +3620,20 @@ async function growFrontier() {
 }
 
 async function loadPageIssues(slug: string) {
+  if (!pageReaderAlive || selectedPage.value?.slug !== slug) return
+  const kbId = props.knowledgeBaseId
+  const generation = pageReadGeneration
+  const request = ++pageIssueRequest
+  const current = () => pageReaderAlive && request === pageIssueRequest
+    && generation === pageReadGeneration && props.knowledgeBaseId === kbId
+    && selectedPage.value?.slug === slug
   try {
-    const res = await listWikiIssues(props.knowledgeBaseId, slug, 'pending')
+    const res = await listWikiIssues(kbId, slug, 'pending')
+    if (!current()) return
     pageIssues.value = (res as any).data || res as any || []
     showIssuesBox.value = false
   } catch (e) {
+    if (!current()) return
     console.error('Failed to load wiki issues:', e)
     pageIssues.value = []
     showIssuesBox.value = false
@@ -4933,6 +4959,8 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  pageReaderAlive = false
+  pageReadGeneration++
   if (statsTimer) {
     clearInterval(statsTimer)
   }
