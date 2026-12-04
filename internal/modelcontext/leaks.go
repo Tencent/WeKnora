@@ -86,7 +86,7 @@ func (r *Registry) appendLeak(
 			continue
 		}
 		seen[key] = struct{}{}
-		if r.knowsDurable(match) {
+		if r.knowsDurable(match) || r.knowsDurable(key) {
 			leak.Registered = append(leak.Registered, match)
 		} else {
 			leak.Unregistered = append(leak.Unregistered, match)
