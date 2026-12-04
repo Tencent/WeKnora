@@ -449,13 +449,15 @@ func TestFormater_ParseGraph_SchemaAliases(t *testing.T) {
 			wantNode1: "Alice", wantNode2: "Bob", wantType: "knows",
 		},
 		{
-			name:      "nested head/tail objects with text and type",
-			input:     `[{"head": {"text": "Alice", "type": "person", "attrs": ["doctor"]}, "relation": "knows", "tail": {"text": "Bob", "type": "person"}}]`,
+			name: "nested head/tail objects with text and type",
+			input: `[{"head": {"text": "Alice", "type": "person", "attrs": ["doctor"]}, ` +
+				`"relation": "knows", "tail": {"text": "Bob", "type": "person"}}]`,
 			wantNode1: "Alice", wantNode2: "Bob", wantType: "knows",
 		},
 		{
-			name:      "canonical keys still win over aliases",
-			input:     `[{"entity1": "Alice", "entity2": "Bob", "relation": "knows", "subject": "Carol", "object": "Dave"}]`,
+			name: "canonical keys still win over aliases",
+			input: `[{"entity1": "Alice", "entity2": "Bob", "relation": "knows", ` +
+				`"subject": "Carol", "object": "Dave"}]`,
 			wantNode1: "Alice", wantNode2: "Bob", wantType: "knows",
 		},
 	}
