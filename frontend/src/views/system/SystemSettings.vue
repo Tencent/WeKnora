@@ -57,7 +57,7 @@
       </div>
     </div>
 
-    <FeishuAppSettings />
+    <FeishuAppSettings v-show="activeSettingsSection !== 'users'" />
     <div v-if="loading && settings.length === 0" class="loading-state">
       <t-loading :text="t('system.globalSettings.loading')" />
     </div>

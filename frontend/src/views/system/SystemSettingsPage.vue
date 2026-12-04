@@ -2,7 +2,7 @@
   <div class="system-settings-page">
     <header>
       <RouterLink to="/portal"><t-icon name="chevron-left" />{{ t('portal.admin.back') }}</RouterLink>
-      <UserMenu />
+      <div class="system-settings-page__account"><UserMenu /></div>
     </header>
     <main><SystemSettings /></main>
   </div>
@@ -38,7 +38,11 @@ const { t } = useI18n()
     gap: 4px;
     color: var(--td-text-color-secondary);
     text-decoration: none;
+    white-space: nowrap;
+    flex-shrink: 0;
   }
+
+  &__account { width: min(320px, 65vw); }
 
   main {
     max-width: 1480px;
