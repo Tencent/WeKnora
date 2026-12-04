@@ -1,0 +1,26 @@
+{
+  "pr": 471,
+  "head": "16f0d52f4c8c5512d375ee0f60b836706155d5ca",
+  "tested_commit": "8cf0cb4ac8209c8acfd744b39832e79e0e97a941",
+  "source_tree_comparison": "PASS_NO_CHANGED_FILES",
+  "workflow_run": 47293252715,
+  "job": 144906492189,
+  "artifact_id": 15821381006,
+  "archive_sha256": "5fbff49455240147e6ed7bc4b0125532e1951d345a95a17dd7612e96e44ac1c2",
+  "baseline_leaf_failures": [
+    "TestFAQCloneStatusPreservesStoredKnowledge/sqlite/clear_flags",
+    "TestFAQCloneStatusPreservesStoredKnowledge/sqlite/disable_and_clear_tag",
+    "TestFAQCloneStatusPreservesStoredKnowledge/sqlite/foreign_tenant",
+    "TestFAQCloneStatusPreservesStoredKnowledge/postgres/clear_flags",
+    "TestFAQCloneStatusPreservesStoredKnowledge/postgres/disable_and_clear_tag",
+    "TestFAQCloneStatusPreservesStoredKnowledge/postgres/foreign_tenant"
+  ],
+  "baseline_authorization_controls_passed": 2,
+  "candidate_leaf_passes": 24,
+  "candidate_repetitions": 3,
+  "repository_root_passes": 3,
+  "status": "NATIVE_PASS_FULL_CI_PENDING",
+  "deployment": "NOT_RUN",
+  "business_ab": "NOT_RUN",
+  "production": "NOT_RUN"
+}
