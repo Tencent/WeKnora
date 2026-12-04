@@ -13,10 +13,10 @@ import (
 
 func duplicateDistractorBundle() *evaldata.Bundle {
 	bundle := datasetLibraryBundle()
-	copy := bundle.Corpus[1]
-	copy.ID = "second-distractor"
-	copy.Source = evaldata.Citation{DocumentID: "other-source", DocumentVersion: "fixture-v1"}
-	bundle.Corpus = append(bundle.Corpus, copy)
+	duplicate := bundle.Corpus[1]
+	duplicate.ID = "second-distractor"
+	duplicate.Source = evaldata.Citation{DocumentID: "other-source", DocumentVersion: "fixture-v1"}
+	bundle.Corpus = append(bundle.Corpus, duplicate)
 	return bundle
 }
 
