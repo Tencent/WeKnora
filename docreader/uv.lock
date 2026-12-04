@@ -498,7 +498,7 @@ dependencies = [
 requires-dist = [
     { name = "beautifulsoup4", specifier = ">=4.14.2" },
     { name = "charset-normalizer", specifier = ">=3.4.0" },
-    { name = "ebooklib", specifier = ">=0.18,<0.21" },
+    { name = "ebooklib", specifier = ">=0.18" },
     { name = "grpcio", specifier = ">=1.78.0" },
     { name = "grpcio-health-checking", specifier = ">=1.78.0" },
     { name = "grpcio-tools", specifier = ">=1.78.0" },
