@@ -51,7 +51,7 @@ func toolSessionPolicyError(c *gin.Context, err error) {
 // @Produce json
 // @Param id path string true "MCP service ID"
 // @Success 200 {object} handler.SuccessResponse
-// @Failure 404 {object} errors.AppError
+// @Failure 404 {object} apperrors.AppError
 // @Security Bearer
 // @Security ApiKeyAuth
 // @Router /mcp-services/{id}/tool-session-policies [get]
@@ -78,8 +78,8 @@ func (h *MCPServiceHandler) ListMCPToolSessionPolicies(c *gin.Context) {
 // @Param tool_name path string true "Tool name"
 // @Param request body MCPToolSessionPolicyRequest true "Conversation allowlist; [] denies all IM conversations"
 // @Success 200 {object} handler.SuccessResponse
-// @Failure 400 {object} errors.AppError
-// @Failure 404 {object} errors.AppError
+// @Failure 400 {object} apperrors.AppError
+// @Failure 404 {object} apperrors.AppError
 // @Security Bearer
 // @Security ApiKeyAuth
 // @Router /mcp-services/{id}/tool-session-policies/{tool_name} [put]
@@ -115,7 +115,7 @@ type MCPToolSessionPolicyRequest struct {
 // @Param id path string true "MCP service ID"
 // @Param tool_name path string true "Tool name"
 // @Success 200 {object} handler.SuccessResponse
-// @Failure 404 {object} errors.AppError
+// @Failure 404 {object} apperrors.AppError
 // @Security Bearer
 // @Security ApiKeyAuth
 // @Router /mcp-services/{id}/tool-session-policies/{tool_name} [delete]
