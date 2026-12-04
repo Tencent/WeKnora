@@ -9,6 +9,11 @@ import (
 	"strings"
 )
 
+// maxDriveDownloadBytes matches Feishu Drive's download safety budget. This
+// protects the sync worker while buffering a file; it is not a DingTalk API
+// quota or the upload limit configured through MAX_FILE_SIZE_MB.
+const maxDriveDownloadBytes = int64(512 * 1024 * 1024)
+
 // The team-file APIs use Drive for team-space discovery and Storage for
 // file enumeration/downloads. Neither accepts wiki node UUIDs as file IDs.
 type driveSpace struct {

@@ -351,6 +351,7 @@ test('DingTalk configuration and sync failures remain localized after pruning', 
     'syncError.dingtalk_document_failed', 'syncError.dingtalk_document_too_large',
     'syncError.dingtalk_resource_failed',
     'syncError.dingtalk_ssrf_blocked',
+    'syncError.dingtalk_drive_file_too_large',
   ].map(key => `datasource.${key}`)
   for (const key of keys) {
     assert.ok(referencedKeys.has(key), `pruning would remove ${key}`)

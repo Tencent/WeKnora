@@ -920,6 +920,7 @@ export default {
       dingtalk_document_failed: '无法读取钉钉文档，请检查访问权限后重试同步。',
       dingtalk_ssrf_blocked: '钉钉文件下载地址被 SSRF 策略拦截，请检查 SSRF_WHITELIST。',
       dingtalk_document_too_large: '钉钉文件超过 64 MiB 下载上限，本次已跳过，请压缩或拆分后再同步。',
+      dingtalk_drive_file_too_large: '钉钉云盘文件超过 512 MiB 下载上限，请缩小或拆分该文件。',
       dingtalk_resource_failed: '钉钉资源不可用，请检查访问权限和已选资源后重试。',
       deletion_lookup_failed: '删除前查找文档失败，请查看服务器日志',
       deletion_failed: '删除失败，请查看服务器日志',

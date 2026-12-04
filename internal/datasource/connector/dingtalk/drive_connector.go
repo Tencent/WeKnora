@@ -29,7 +29,11 @@ type DriveConnector struct{ newAPI func(*config) driveAPI }
 
 // NewDriveConnector creates a team-file connector.
 func NewDriveConnector() *DriveConnector {
-	return &DriveConnector{newAPI: func(cfg *config) driveAPI { return newClient(cfg) }}
+	return &DriveConnector{newAPI: func(cfg *config) driveAPI {
+		client := newClient(cfg)
+		client.downloadLimit = maxDriveDownloadBytes
+		return client
+	}}
 }
 
 // Type returns the separately selectable cloud-drive data source type.
@@ -403,7 +407,7 @@ func (c *DriveConnector) syncDrive(
 		item := driveFetchedItem(spaceID, resourceID, file)
 		var body []byte
 		var fetchErr error
-		if file.Size > maxDocumentBytes {
+		if file.Size > maxDriveDownloadBytes {
 			fetchErr = errDocumentTooLarge
 		} else {
 			body, fetchErr = api.downloadDriveFile(ctx, spaceID, file.ID, file.Version)
@@ -420,6 +424,10 @@ func (c *DriveConnector) syncDrive(
 		if fetchErr != nil {
 			item.Metadata["error"] = fetchErr.Error()
 			item.Metadata["error_reason_code"], item.Metadata["error_reason"] = documentFailureReason(fetchErr)
+			if errors.Is(fetchErr, errDocumentTooLarge) {
+				item.Metadata["error_reason_code"] = "dingtalk_drive_file_too_large"
+				item.Metadata["error_reason"] = "DingTalk Drive file exceeds the 512 MiB download limit"
+			}
 		} else {
 			item.Content, item.ContentType = body, http.DetectContentType(body)
 		}

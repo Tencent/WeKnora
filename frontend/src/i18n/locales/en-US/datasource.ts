@@ -656,6 +656,7 @@ export default {
       dingtalk_document_failed: 'DingTalk document could not be read; check access and retry the sync.',
       dingtalk_ssrf_blocked: 'The DingTalk download URL was blocked by the SSRF policy; check SSRF_WHITELIST.',
       dingtalk_document_too_large: 'DingTalk file exceeds the 64 MiB download limit; skipped for this sync. Compress or split the file.',
+      dingtalk_drive_file_too_large: 'DingTalk Drive file exceeds the 512 MiB download limit; reduce or split the file.',
       dingtalk_resource_failed: 'DingTalk resource is unavailable; check access and the saved selection, then retry.',
       deletion_lookup_failed: 'Failed to look up the item before deletion; see server logs',
       deletion_failed: 'Deletion failed; see server logs',

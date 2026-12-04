@@ -360,7 +360,7 @@ func TestDrivePaginationCyclesCancellationAndAccountIsolation(t *testing.T) {
 
 func TestDriveFileLimitAndSpaceQualifiedIdentity(t *testing.T) {
 	a, b := driveTestFile("same"), driveTestFile("same")
-	a.Size = maxDocumentBytes + 1
+	a.Size = maxDriveDownloadBytes + 1
 	b.SpaceID = "2"
 	m := &driveMock{pages: map[string][]driveFile{"1:0:": {a}, "2:0:": {b}}}
 	c, ds := driveTestConnector(m), driveTestConfig()
@@ -368,9 +368,65 @@ func TestDriveFileLimitAndSpaceQualifiedIdentity(t *testing.T) {
 	h := &driveTestHandler{}
 	_, err := c.FetchStream(context.Background(), ds, nil, h)
 	if err == nil || len(h.items) != 2 || h.items[0].ExternalID == h.items[1].ExternalID ||
-		h.items[0].Metadata["error_reason_code"] != "dingtalk_document_too_large" ||
+		h.items[0].Metadata["error_reason_code"] != "dingtalk_drive_file_too_large" ||
 		!reflect.DeepEqual(m.downloads, []string{"2:same"}) {
 		t.Fatalf("items=%+v downloads=%v err=%v", h.items, m.downloads, err)
+	}
+}
+
+func TestDriveClientMatchesFeishuDownloadBudget(t *testing.T) {
+	for _, setting := range []string{"", "1", "1024"} {
+		t.Run(setting, func(t *testing.T) {
+			t.Setenv("MAX_FILE_SIZE_MB", setting)
+			c := NewDriveConnector().newAPI(&config{}).(*client)
+			if got := c.maxDownloadBytes(); got != 512<<20 {
+				t.Fatalf("cloud download limit=%d, want 512 MiB", got)
+			}
+			if got := newClient(&config{}).maxDownloadBytes(); got != 64<<20 {
+				t.Fatalf("wiki download limit changed to %d", got)
+			}
+		})
+	}
+}
+
+func TestDriveAcceptsFilesAboveLegacyLimitAndAtDownloadCap(t *testing.T) {
+	t.Setenv("MAX_FILE_SIZE_MB", "1")
+	for _, size := range []int64{70 << 20, maxDriveDownloadBytes} {
+		t.Run(fmt.Sprint(size), func(t *testing.T) {
+			file := driveTestFile("large")
+			file.Size = size
+			m := &driveMock{pages: map[string][]driveFile{"1:0:": {file}}}
+			h := &driveTestHandler{}
+			_, err := driveTestConnector(m).FetchStream(context.Background(), driveTestConfig(), nil, h)
+			if err != nil || !reflect.DeepEqual(m.downloads, []string{"1:large"}) || len(h.items[0].Content) == 0 {
+				t.Fatalf("downloads=%v items=%v err=%v", m.downloads, h.items, err)
+			}
+		})
+	}
+}
+
+func TestDriveTransferEnforcesDownloadCap(t *testing.T) {
+	for _, declared := range []bool{true, false} {
+		t.Run(fmt.Sprint(declared), func(t *testing.T) {
+			c := NewDriveConnector().newAPI(&config{}).(*client)
+			length := maxDriveDownloadBytes + 1
+			body := ""
+			if !declared {
+				// Exercise the same bounded transfer path without allocating 512 MiB.
+				c.downloadLimit = 1024
+				length, body = -1, strings.Repeat("a", 1025)
+			}
+			c.fileHTTP = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				return &http.Response{
+					StatusCode: http.StatusOK, ContentLength: length, Header: make(http.Header), Request: r,
+					Body: io.NopCloser(strings.NewReader(body)),
+				}, nil
+			})}
+			_, retry, err := c.fetchSigned(context.Background(), downloadTarget{URL: "https://files.example/file.pdf"})
+			if !errors.Is(err, errDocumentTooLarge) || retry {
+				t.Fatalf("retry=%v err=%v", retry, err)
+			}
+		})
 	}
 }
 
