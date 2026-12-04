@@ -1,0 +1,22 @@
+name: Upstream v091 source evidence
+on:
+  pull_request:
+    paths:
+      - docs/development/upstream-v091-integration/**
+      - scripts/ci/upstream_v091_audit.py
+      - .github/workflows/upstream-v091-audit-evidence.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  frozen-source-evidence:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Fetch the fixed upstream source history
+        run: git fetch --no-tags https://github.com/Tencent/WeKnora.git tag v0.8.0 tag v0.8.2 tag v0.8.3 tag v0.9.0 tag v0.9.1
+      - name: Validate commit coverage, source bindings and review states
+        run: python3 scripts/ci/upstream_v091_audit.py
