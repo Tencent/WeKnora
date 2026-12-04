@@ -398,6 +398,55 @@ func TestImageChildCitationSourceEvidenceSurvivesPersistenceAndAuthorizes(t *tes
 		"handle appearing only inside ImageInfo.Caption must not authorize")
 }
 
+func TestRelativeImageCitationSourceEvidenceSurvivesPersistenceAndAuthorizes(t *testing.T) {
+	const (
+		kbID      = "33333333-3333-4333-8333-333333333333"
+		imageRef  = "resource://AbCdEfGhIjKlMnOpQrStUv"
+		orphanRef = "resource://ZbCdEfGhIjKlMnOpQrStUv"
+	)
+	info, err := json.Marshal([]types.ImageInfo{
+		{OriginalURL: "images/board.png", URL: imageRef},
+		{OriginalURL: "images/orphan.png", URL: orphanRef},
+		{OriginalURL: "images/ambiguous.png", URL: "resource://1bCdEfGhIjKlMnOpQrStUv"},
+		{OriginalURL: "images/ambiguous.png", URL: "resource://2bCdEfGhIjKlMnOpQrStUv"},
+	})
+	require.NoError(t, err)
+	merged := &types.SearchResult{
+		KnowledgeID: "doc-1", KnowledgeBaseID: kbID, Content: "Merged text without image addresses.",
+		CitationSources: []*types.SearchResult{{
+			ChunkType: string(types.ChunkTypeText),
+			Content:   `![Board](images/board.png) <img src="images/ambiguous.png">`,
+			ImageInfo: string(info),
+		}},
+	}
+	recordCitationSourceEvidence(merged)
+	require.Equal(t, []string{imageRef}, merged.EvidenceHandles)
+	raw, err := json.Marshal(types.References{merged})
+	require.NoError(t, err)
+	var persisted types.References
+	require.NoError(t, json.Unmarshal(raw, &persisted))
+
+	callerCtx := types.WithCaller(context.Background(), types.Caller{
+		TenantID: 1, UserID: "viewer", Role: types.TenantRoleViewer,
+	})
+	stub := sharedCitationAuthStub{
+		sharedKBs:  map[string]bool{kbID: true},
+		kbTenants:  map[string]uint64{kbID: 2},
+		refTenants: map[string]uint64{imageRef: 2, orphanRef: 2},
+		boundByKB:  map[string]map[string]bool{kbID: {imageRef: true, orphanRef: true}},
+	}
+	auth := access.MessageKBShareAuthorizer{ShareGuard: stub, KBs: stub, Bindings: stub}
+	msg := &types.Message{
+		ID: "msg-rag-relative-img", Role: "assistant", AgentID: "builtin-quick-answer", AgentTenantID: 1,
+		Content:             "![Board](" + imageRef + ") ![Other](" + orphanRef + ")",
+		KnowledgeReferences: persisted,
+	}
+	_, err = access.AuthorizeMessageFile(callerCtx, msg, imageRef, nil, stub, auth)
+	require.NoError(t, err)
+	_, err = access.AuthorizeMessageFile(callerCtx, msg, orphanRef, nil, stub, auth)
+	require.ErrorIs(t, err, access.ErrForbidden)
+}
+
 // When ParentSlotAggregation collapses an image_vector hit into a text parent
 // hit, the image URL survives only in MatchedImages (with its own KB ID).
 // Persisted references must still authorize that shared-KB image.

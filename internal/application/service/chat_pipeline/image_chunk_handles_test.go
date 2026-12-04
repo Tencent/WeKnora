@@ -3,6 +3,8 @@ package chatpipeline
 import (
 	"context"
 	"encoding/json"
+	"html"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -115,4 +117,45 @@ func TestImageChunkHandlesRespectExistingLinks(t *testing.T) {
 			assert.Equal(t, tc.want, getEnrichedPassageForChat(context.Background(), result))
 		})
 	}
+}
+
+func TestModelContextCopiesStoredImageInsteadOfRelativeTarget(t *testing.T) {
+	const original = "Sprint86/images/1151231037001017878_6.png"
+	const stored = "local://10000/exports/sprint-86/images/1151231037001017878_6.png"
+	ctx := context.Background()
+	cm := contextImagesManage(false)
+	cm.MergeResult = []*types.SearchResult{
+		{
+			ID: "known-screenshot", ChunkType: string(types.ChunkTypeText),
+			Content:   `<img src="` + original + `" alt="小程序管理后台">`,
+			ImageInfo: `[{"url":"` + stored + `","original_url":"` + original + `"}]`,
+		},
+		{
+			ID: "unmatched-screenshot", ChunkType: string(types.ChunkTypeText),
+			Content: `<img src="` + original + `" alt="Other document">`,
+		},
+	}
+	before, err := json.Marshal(cm.MergeResult)
+	require.NoError(t, err)
+	kb := &imageKBService{}
+	plugin := &PluginIntoChatMessage{kbService: kb}
+	require.Nil(t, plugin.OnEvent(ctx, types.INTO_CHAT_MESSAGE, cm, func() *PluginError { return nil }))
+	messages, registry := prepareMessagesWithModelContext(ctx, cm)
+	require.NotEmpty(t, messages)
+	modelContext := html.UnescapeString(messages[len(messages)-1].Content)
+	assert.NotContains(t, modelContext, stored, "the model should receive a request-local handle")
+	assert.Contains(t, modelContext, `<img src="`+original+`" alt="Other document">`, "aliases belong to one passage")
+	assert.NotContains(t, modelContext, `<img src="`+original+`" alt="小程序管理后台">`)
+
+	tag := regexp.MustCompile(`<img src="res://\d+" alt="小程序管理后台">`).FindString(modelContext)
+	require.NotEmpty(t, tag, "model input should contain a copyable image handle")
+	want := `<img src="` + stored + `" alt="小程序管理后台">`
+	assert.Equal(t, want, registry.DecodeOutputText(tag))
+	decoder := registry.StreamDecoder()
+	cut := strings.Index(tag, "res://") + len("res://")
+	assert.Equal(t, want, decoder.Feed(tag[:cut])+decoder.Feed(tag[cut:])+decoder.Flush())
+	assert.Empty(t, kb.reads, "text retrieval must not download the image")
+	after, err := json.Marshal(cm.MergeResult)
+	require.NoError(t, err)
+	assert.JSONEq(t, string(before), string(after), "model context must not change retrieved evidence")
 }
