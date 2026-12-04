@@ -395,43 +395,7 @@ func (s *knowledgeBaseService) ListKnowledgeBases(ctx context.Context) ([]*types
 		return nil, err
 	}
 
-	// Query knowledge count and chunk count for each knowledge base
-	for _, kb := range kbs {
-		kb.EnsureDefaults()
-
-		// Get knowledge count
-		switch kb.Type {
-		case types.KnowledgeBaseTypeDocument:
-			knowledgeCount, err := s.kgRepo.CountKnowledgeByKnowledgeBaseID(ctx, tenantID, kb.ID)
-			if err != nil {
-				logger.Warnf(ctx, "Failed to get knowledge count for knowledge base %s: %v", kb.ID, err)
-			} else {
-				kb.KnowledgeCount = knowledgeCount
-			}
-		case types.KnowledgeBaseTypeFAQ:
-			// Get chunk count
-			chunkCount, err := s.chunkRepo.CountChunksByKnowledgeBaseID(ctx, tenantID, kb.ID)
-			if err != nil {
-				logger.Warnf(ctx, "Failed to get chunk count for knowledge base %s: %v", kb.ID, err)
-			} else {
-				kb.ChunkCount = chunkCount
-			}
-		}
-
-		// Check if there is a processing import task
-		processingCount, err := s.kgRepo.CountKnowledgeByStatus(
-			ctx,
-			tenantID,
-			kb.ID,
-			[]string{"pending", "processing"},
-		)
-		if err != nil {
-			logger.Warnf(ctx, "Failed to check processing status for knowledge base %s: %v", kb.ID, err)
-		} else {
-			kb.IsProcessing = processingCount > 0
-			kb.ProcessingCount = processingCount
-		}
-	}
+	s.fillKnowledgeBaseListCounts(ctx, tenantID, kbs)
 
 	// Per-user pin stamping + ordering. The "main" list view is the
 	// only path that needs to honour the caller's personal pin set;
@@ -452,23 +416,7 @@ func (s *knowledgeBaseService) ListKnowledgeBasesByTenantID(ctx context.Context,
 		})
 		return nil, err
 	}
-	for _, kb := range kbs {
-		kb.EnsureDefaults()
-		switch kb.Type {
-		case types.KnowledgeBaseTypeDocument:
-			if cnt, err := s.kgRepo.CountKnowledgeByKnowledgeBaseID(ctx, tenantID, kb.ID); err == nil {
-				kb.KnowledgeCount = cnt
-			}
-		case types.KnowledgeBaseTypeFAQ:
-			if cnt, err := s.chunkRepo.CountChunksByKnowledgeBaseID(ctx, tenantID, kb.ID); err == nil {
-				kb.ChunkCount = cnt
-			}
-		}
-		if processingCount, err := s.kgRepo.CountKnowledgeByStatus(ctx, tenantID, kb.ID, []string{"pending", "processing"}); err == nil {
-			kb.IsProcessing = processingCount > 0
-			kb.ProcessingCount = processingCount
-		}
-	}
+	s.fillKnowledgeBaseListCounts(ctx, tenantID, kbs)
 
 	// Stamp pin state from the caller's perspective. The tenantID
 	// argument may not match the caller's own tenant (this method is
@@ -479,6 +427,41 @@ func (s *knowledgeBaseService) ListKnowledgeBasesByTenantID(ctx context.Context,
 		s.applyUserKBPins(ctx, tenantID, userID, kbs)
 	}
 	return kbs, nil
+}
+
+// fillKnowledgeBaseListCounts enriches both list paths with bounded grouped queries.
+// Like individual count lookups, statistics are best-effort and never hide the list.
+func (s *knowledgeBaseService) fillKnowledgeBaseListCounts(
+	ctx context.Context, tenantID uint64, kbs []*types.KnowledgeBase,
+) {
+	if len(kbs) == 0 {
+		return
+	}
+	ids := make([]string, 0, len(kbs))
+	faqIDs := make([]string, 0)
+	for _, kb := range kbs {
+		kb.EnsureDefaults()
+		ids = append(ids, kb.ID)
+		if kb.Type == types.KnowledgeBaseTypeFAQ {
+			faqIDs = append(faqIDs, kb.ID)
+		}
+	}
+	counts, err := s.repo.GetKnowledgeBaseCounts(ctx, tenantID, ids, faqIDs)
+	if err != nil {
+		logger.Warnf(ctx, "Failed to get knowledge base statistics for tenant %d: %v", tenantID, err)
+		return
+	}
+	for _, kb := range kbs {
+		count := counts[kb.ID]
+		switch kb.Type {
+		case types.KnowledgeBaseTypeDocument:
+			kb.KnowledgeCount = count.KnowledgeCount
+		case types.KnowledgeBaseTypeFAQ:
+			kb.ChunkCount = count.ChunkCount
+		}
+		kb.ProcessingCount = count.ProcessingCount
+		kb.IsProcessing = count.ProcessingCount > 0
+	}
 }
 
 // FillKnowledgeBaseCounts fills KnowledgeCount, ChunkCount, IsProcessing, ProcessingCount for the given KB using kb.TenantID.

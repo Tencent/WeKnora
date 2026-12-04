@@ -604,3 +604,9 @@ func copyTaskTestContext(t *testing.T, repo *fakeKBRepo, dst string) context.Con
 	require.NoError(t, err)
 	return ctx
 }
+
+func (r *fakeKBRepo) GetKnowledgeBaseCounts(
+	context.Context, uint64, []string, []string,
+) (map[string]types.KnowledgeBaseCounts, error) {
+	return map[string]types.KnowledgeBaseCounts{}, nil
+}
