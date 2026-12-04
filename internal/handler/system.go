@@ -1527,6 +1527,149 @@ func (h *SystemHandler) ListSystemAdmins(c *gin.Context) {
 	})
 }
 
+// ListAllUsersResponse is the paginated payload for the platform user list.
+// Unlike the system-admin list there is no total COUNT; HasMore tells the UI
+// whether a next page exists (derived by fetching limit+1 rows).
+type ListAllUsersResponse struct {
+	Users   []*types.UserInfo `json:"users"`
+	Offset  int               `json:"offset"`
+	Limit   int               `json:"limit"`
+	HasMore bool              `json:"has_more"`
+}
+
+// ListUsers godoc
+// @Summary      List all platform users
+// @Description  Retrieve a paginated list of every user across tenants (SystemAdmin only).
+// @Description  Supports `offset` (default 0), `limit` (default 50, max 200), and optional `q`.
+// @Description  `q` performs case-insensitive substring matching against username or email.
+// @Description  Password/hashes are never serialised — only the redacted UserInfo shape.
+// @Tags         System Admin
+// @Produce      json
+// @Param        q      query string false "Filter by username or email" extensions(x-agent)
+// @Param        offset query int    false "Page offset" default(0) minimum(0) extensions(x-agent,x-agent-maximum=1000000)
+// @Param        limit  query int    false "Page size (max 200)" default(50) minimum(1) maximum(200) extensions(x-agent,x-agent-maximum=50)
+// @Success      200  {object}  ListAllUsersResponse  "Users retrieved successfully"
+// @Failure      403  {object}  map[string]interface{}  "Forbidden: not a system admin"
+// @x-agent {"id":"system_admin.list_users","risk":"read","system_admin":true,"root":"users","max_items":50}
+// @x-agent-hint "Lists platform users across workspaces, including account enabled state and system administrator flag. q filters username or email (not role); follow has_more using offset + limit. tenant_id is the home workspace, not a list of memberships."
+// @Router       /system/admin/users [get]
+func (h *SystemHandler) ListUsers(c *gin.Context) {
+	ctx := logger.CloneContext(c.Request.Context())
+
+	if status := c.Query("status"); status != "" {
+		if status != "active" && status != "inactive" {
+			c.JSON(400, gin.H{"error": "Invalid account status filter"})
+			return
+		}
+		ctx = context.WithValue(ctx, types.PlatformUserStatusFilterKey{}, status == "active")
+	}
+	q := strings.TrimSpace(c.Query("q"))
+	offset := 0
+	limit := 50
+	if v := c.Query("offset"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
+			offset = n
+		}
+	}
+	if v := c.Query("limit"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			limit = n
+		}
+	}
+	if limit > 200 {
+		limit = 200
+	}
+
+	users, hasMore, err := h.userSvc.ListAllUsers(ctx, q, offset, limit)
+	if err != nil {
+		logger.Errorf(ctx, "Error listing users: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to list users"})
+		return
+	}
+
+	infos := make([]*types.UserInfo, 0, len(users))
+	for _, u := range users {
+		info := u.ToUserInfo()
+		info.AuthSource = "local"
+		if identity, ok := h.userSvc.(interface {
+			IsExternalAccount(context.Context, string) (bool, error)
+		}); ok {
+			external, err := identity.IsExternalAccount(ctx, u.ID)
+			if err != nil {
+				c.JSON(503, gin.H{"error": "Account identity unavailable"})
+				return
+			}
+			if external {
+				info.AuthSource = "oa"
+			}
+		}
+		infos = append(infos, info)
+	}
+
+	c.JSON(http.StatusOK, ListAllUsersResponse{
+		Users:   infos,
+		Offset:  offset,
+		Limit:   limit,
+		HasMore: hasMore,
+	})
+}
+
+// SetUserStatusRequest toggles a user account enabled/disabled (SystemAdmin only).
+type SetUserStatusRequest struct {
+	ExpectedUpdatedAt *time.Time `json:"expected_updated_at" binding:"required"`
+	UserID            string     `json:"user_id" binding:"required"`
+	IsActive          *bool      `json:"is_active" binding:"required"`
+}
+
+// SetUserStatus godoc
+// @Summary      Enable or disable a user account
+// @Description  Disable revokes the target's active sessions immediately.
+// @Description  Self-disable and disabling the last active system administrator are rejected.
+// @Tags         System Admin
+// @Accept       json
+// @Produce      json
+// @Param        request body SetUserStatusRequest true "Account status request"
+// @Success      200  {object}  map[string]interface{}  "Status updated"
+// @Failure      400  {object}  map[string]interface{}  "Self-disable / last-admin guard"
+// @Failure      404  {object}  map[string]interface{}  "User not found"
+// @Router       /system/admin/users/status [post]
+func (h *SystemHandler) SetUserStatus(c *gin.Context) {
+	ctx := logger.CloneContext(c.Request.Context())
+
+	var req SetUserStatusRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request"})
+		return
+	}
+
+	callerID, _ := types.UserIDFromContext(ctx)
+	ctx = context.WithValue(ctx, types.PlatformUserExpectedVersionKey{}, *req.ExpectedUpdatedAt)
+	user, err := h.userSvc.SetUserActive(ctx, strings.TrimSpace(req.UserID), callerID, *req.IsActive)
+	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrUserNotFound):
+			c.JSON(http.StatusNotFound, gin.H{"error": "User not found"})
+		case errors.Is(err, repository.ErrUserVersionConflict):
+			c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+			return
+		case errors.Is(err, service.ErrCannotDisableSelf),
+			errors.Is(err, service.ErrCannotDisableLastAdmin):
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		default:
+			logger.Errorf(ctx, "Error setting user status: %v", err)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update user status"})
+		}
+		return
+	}
+
+	h.emitAdminAudit(ctx, types.AuditAction("system.user_status_changed"), user, map[string]any{"is_active": user.IsActive})
+	c.JSON(http.StatusOK, gin.H{
+		"message":   "User status updated",
+		"user":      user.ToUserInfo(),
+		"is_active": user.IsActive, "updated_at": user.UpdatedAt,
+	})
+}
+
 // ResetUserPasswordRequest defines the system-administrator password-reset
 // payload. Email is intentionally the only user-facing identifier: the UI is
 // an operator tool and emails are easier to verify than UUIDs. The password is

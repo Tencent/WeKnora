@@ -1,0 +1,29 @@
+name: Platform user management
+on:
+  pull_request:
+    paths: ['internal/**', 'frontend/**', '.github/workflows/platform-user-management.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  security:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: fixture
+          POSTGRES_DB: platform_users
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 10
+    env:
+      WEKNORA_REPOSITORY_TEST_POSTGRES_DSN: postgres://postgres:fixture@localhost:5432/platform_users?sslmode=disable
+      SOURCEID_TEST_POSTGRES_DSN: postgres://postgres:fixture@localhost:5432/platform_users?sslmode=disable
+      CGO_ENABLED: '1'
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+      - run: go test -race ./internal/application/repository ./internal/application/service ./internal/handler ./internal/middleware ./internal/mcpserver -run 'PlatformUser|SetUser|UserStatus|ListUsers|ListAllUsers|SourceID|PersonalMCP|UserMCP|AdminReset|SystemUser' -count=1

@@ -285,6 +285,7 @@ type RegisterResponse struct {
 
 // UserInfo represents user information for API responses
 type UserInfo struct {
+	AuthSource          string          `json:"auth_source,omitempty"`
 	ID                  string          `json:"id"`
 	Username            string          `json:"username"`
 	Email               string          `json:"email"`
