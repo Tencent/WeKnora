@@ -52,7 +52,9 @@ func actorWidthPostgresFixture(t *testing.T, legacy bool) (*sql.DB, *gorm.DB) {
 			require.NoError(t, err)
 		}
 	}
-	dbORM, err := gorm.Open(pgorm.New(pgorm.Config{Conn: db}), &gorm.Config{})
+	// The supplied connection uses lib/pq. Declaring the driver prevents GORM's
+	// schema inspector from injecting pgx-only simple-protocol arguments.
+	dbORM, err := gorm.Open(pgorm.New(pgorm.Config{Conn: db, DriverName: "postgres"}), &gorm.Config{})
 	require.NoError(t, err)
 	return db, dbORM
 }
