@@ -3953,19 +3953,15 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   margin: 0;
   padding: 24px 30px 20px;
   gap: 16px;
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--td-bg-color-container) 96%, var(--td-bg-color-page)) 0,
-    var(--td-bg-color-container) 300px
-  );
+  background: var(--td-bg-color-page);
 }
 
 .document-header {
-  padding: 14px 18px;
-  border: 1px solid var(--td-component-border);
-  border-radius: 15px;
-  background: var(--td-bg-color-container);
-  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
+  padding: 0 var(--app-space-10) 0 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 
   .document-breadcrumb {
     gap: 8px;
@@ -4040,9 +4036,9 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   gap: 16px;
   padding: 16px;
   border: 1px solid var(--td-component-border);
-  border-radius: 15px;
+  border-radius: var(--app-radius-md);
   background: var(--td-bg-color-container);
-  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.045);
+  box-shadow: none;
 }
 
 .doc-filter-bar {
@@ -4157,9 +4153,9 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   .doc-filter-bar .doc-filter-field--wide { width: 280px; }
 }
 
-.document-header { padding: 24px 24px 16px; background: var(--td-bg-color-container); }
+.document-header { padding: 0 var(--app-space-10) 0 0; background: transparent; }
 .document-header-title { width: 100%; }
 .document-title-row { gap: 12px; }
-.kb-title-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.kb-title-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; margin-left: auto; }
 
 </style>

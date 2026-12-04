@@ -2454,7 +2454,7 @@ watch(keyword, () => { collapsedKbSections.value = new Set() })
 .resource-list-header();
 
 
-.kb-list-content { padding: 24px 0 0 24px; background: var(--td-bg-color-container); }
+.kb-list-content { padding: 24px 0 0 24px; background: var(--td-bg-color-page); }
 .header { display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: var(--app-space-4); margin-bottom: var(--app-space-5); padding-right: calc(var(--app-space-6) + var(--app-space-10)); }
 .header-title { flex: 1; width: auto; min-width: 0; }
 .header h2 { font-size: var(--app-text-2xl); line-height: 30px; }
@@ -2463,6 +2463,8 @@ watch(keyword, () => { collapsedKbSections.value = new Set() })
 .kb-discovery-bar { margin-bottom: 16px; flex-wrap: wrap; }
 .kb-header-actions { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: var(--app-space-2); margin-left: auto; flex-shrink: 0; }
 :deep(.resource-toolbar) { margin-right: var(--app-space-6); margin-bottom: var(--app-space-4); }
+.kb-card, .shared-kb-card { border-radius: var(--app-radius-md); box-shadow: none; }
+.kb-card::after, .shared-kb-card::after { display: none; }
 @media (max-width: 1000px) { .header { flex-wrap: wrap; } .kb-header-actions { margin-left: 0; } }
 
 </style>
@@ -2654,11 +2656,7 @@ watch(keyword, () => { collapsedKbSections.value = new Set() })
 // crisp, content-first hierarchy across the header, discovery bar and cards.
 .kb-list-content {
   padding: 26px 0 0 32px;
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--td-bg-color-container) 97%, var(--td-bg-color-page)) 0,
-    var(--td-bg-color-container) 260px
-  );
+  background: var(--td-bg-color-page);
 }
 
 .header {
