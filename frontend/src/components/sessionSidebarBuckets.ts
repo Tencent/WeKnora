@@ -20,6 +20,7 @@ export interface SidebarSessionBucket {
   loading: boolean
   /** 已通过轻量 count 探测（page_size=1），用于隐藏无会话的渠道文件夹 */
   countKnown: boolean
+  loadFailed?: boolean
 }
 
 export interface BucketDefinition {
@@ -39,6 +40,7 @@ export function createEmptyBucket(def: BucketDefinition): SidebarSessionBucket {
     loaded: false,
     loading: false,
     countKnown: false,
+    loadFailed: false,
   }
 }
 
@@ -48,6 +50,7 @@ export function bucketHasMore(bucket: SidebarSessionBucket): boolean {
 
 export function bucketVisible(bucket: SidebarSessionBucket): boolean {
   if (!isChannelBucket(bucket)) return true
+  if (bucket.loadFailed) return true
   if (!bucket.countKnown) return false
   return bucket.total > 0
 }
@@ -56,7 +59,11 @@ export function applyBucketCountProbe(
   bucket: SidebarSessionBucket,
   total: number,
 ): SidebarSessionBucket {
-  return { ...bucket, total, countKnown: true }
+  return { ...bucket, total, countKnown: true, loadFailed: false }
+}
+
+export function markBucketLoadFailed(bucket: SidebarSessionBucket): SidebarSessionBucket {
+  return { ...bucket, loading: false, loadFailed: true }
 }
 
 export function isChannelBucket(bucket: SidebarSessionBucket): boolean {
@@ -144,6 +151,8 @@ export function mergeBucketPage(
     items: merged,
     loaded: true,
     loading: false,
+    countKnown: true,
+    loadFailed: false,
   }
 }
 

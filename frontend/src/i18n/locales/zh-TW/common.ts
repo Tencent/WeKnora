@@ -635,6 +635,7 @@ export default {
     }
   },
   menu: {
+    sessionLoadFailed: "會話載入失敗。",
     sessionInProgress: '會話進行中',
     sessionUnread: '有新回覆',
     knowledgeBase: '知識庫',
