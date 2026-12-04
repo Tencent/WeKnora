@@ -155,7 +155,12 @@ func TestMCPOAuthTimestampPostgresMigration(t *testing.T) {
  WHERE table_schema=current_schema() AND table_name='mcp_oauth_tokens' AND column_name='expires_at'`).
 				Scan(&unchanged).Error)
 			require.Equal(t, "timestamp without time zone", unchanged)
-			assertLegacy()
+			var invalid string
+			require.NoError(t, db.Raw(`SELECT data_type FROM information_schema.columns
+ WHERE table_schema=current_schema() AND table_name='mcp_oauth_clients' AND column_name='updated_at'`).
+				Scan(&invalid).Error)
+			require.Equal(t, "text", invalid, "failed promotion must not reinterpret the unsupported column")
+			require.Equal(t, before, fingerprints())
 		})
 	}
 }
