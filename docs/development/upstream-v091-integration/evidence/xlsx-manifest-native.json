@@ -1,0 +1,76 @@
+{
+  "pull_request": 448,
+  "head": "428991314f6f67b55777706e12d944b0ab944612",
+  "tested_source": "76b052c60fb3103c3033a611a95fe1744979b454",
+  "native_workflow_run": 47226060134,
+  "changed_blobs_match": [
+    ".github/workflows/upstream-v091-xlsx-manifest.yml",
+    "docreader/parser/xlsx_repair.py",
+    "docreader/tests/test_xlsx_repair.py",
+    "docs/development/upstream-v091-integration/129-declared-xlsx-strings-adaptation.md"
+  ],
+  "baseline": {
+    "mode": "baseline",
+    "results": [
+      {
+        "tests": 9,
+        "failed_assertions": [
+          "test_declared_mixed_case_part_is_unchanged",
+          "test_declared_nested_part_is_unchanged",
+          "test_prefixed_content_types_are_respected"
+        ],
+        "errors": 0,
+        "skips": 0
+      }
+    ]
+  },
+  "candidate": {
+    "mode": "candidate",
+    "results": [
+      {
+        "tests": 9,
+        "failed_assertions": [],
+        "errors": 0,
+        "skips": 0
+      },
+      {
+        "tests": 9,
+        "failed_assertions": [],
+        "errors": 0,
+        "skips": 0
+      },
+      {
+        "tests": 9,
+        "failed_assertions": [],
+        "errors": 0,
+        "skips": 0
+      }
+    ]
+  },
+  "related": {
+    "total": 101,
+    "pass": 98,
+    "skips": 3,
+    "explicit_skipped_lines": [
+      "test_open_legacy_xls_bytes_with_xlsx_extension (docreader.tests.test_excel_parser.ExcelFormatDetectionTest) ... skipped 'LibreOffice not available'",
+      "test_parse_en_calcchain_shared_strings_case (docreader.tests.test_excel_parser.ExcelParserTest) ... skipped 'en_calcchain.xlsx fixture not available'",
+      "test_parse_en_mergecell_workbook (docreader.tests.test_excel_parser.XlsxMergeFillTest) ... skipped 'en_mergecell.xlsx fixture not available'"
+    ]
+  },
+  "full_native": {
+    "run": 47226059844,
+    "job": 144680551833,
+    "tests": 522,
+    "pass": 509,
+    "skip": 13,
+    "go_client": "PASS",
+    "log_sha256": "83537685d7776670b925385b2a493bb1154acf0a44b5500bf6aefdd6100f6509"
+  },
+  "local_import": "BLOCKED_MISSING_TEXTRACT;ISOLATED_ACTUAL_MODULE_REAL_OPENPYXL_BASELINE_3FAIL_CANDIDATE_9PASS",
+  "live_provider_calls": 0,
+  "applicable_ci": "PASS",
+  "deployment": "NOT_RUN",
+  "real_business_fidelity_and_quality": "NOT_RUN",
+  "production": "NOT_RUN",
+  "accepted_pr_receipt": "pr-448-acceptance.json"
+}

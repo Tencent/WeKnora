@@ -1,0 +1,75 @@
+{
+  "pr": 451,
+  "head": "355778483096324ef89db4ee9a4cd205ff423719",
+  "main": "2616e6a594ba50b1ab86c49b0bb22229916132f5",
+  "tested_source": "ab4467a5b53bfcea72c8b66143b0036a1111fee9",
+  "native_run": 47237795898,
+  "model_baseline_source": "c0c062ab56f92132a5db9380d3e31e5c07b2174b",
+  "model_baseline": {
+    "root_pass": 0,
+    "all_pass": 2,
+    "all_fail": 3,
+    "skip": 0,
+    "failed_cases": [
+      "TestOCRExtractionTruncationContract/partial_text",
+      "TestOCRExtractionTruncationContract/partial_table",
+      "TestOCRExtractionTruncationContract"
+    ]
+  },
+  "model_candidate_race_count3": {
+    "root_pass": 72,
+    "all_pass": 120,
+    "all_fail": 0,
+    "skip": 0,
+    "failed_cases": []
+  },
+  "older_sanitizer_baseline": {
+    "root_pass": 0,
+    "all_pass": 6,
+    "all_fail": 6,
+    "skip": 0,
+    "failed_cases": [
+      "TestOCRValidationContract/empty_response",
+      "TestOCRValidationContract/empty_table_skeleton",
+      "TestOCRValidationContract/split_repetition",
+      "TestOCRValidationContract/request_error_clears_stale",
+      "TestOCRValidationContract/wrapped_no_text",
+      "TestOCRValidationContract"
+    ]
+  },
+  "worker_candidate_race_count3": {
+    "root_pass": 30,
+    "all_pass": 198,
+    "all_fail": 0,
+    "skip": 0,
+    "failed_cases": []
+  },
+  "changed_file_blobs_match_head": true,
+  "applicable_ci": {
+    "success": 13,
+    "skip": 3,
+    "fail": 0
+  },
+  "receipt": "pr-451-acceptance.json",
+  "log_sha256": {
+    "baseline.jsonl": "68d543610356268197f3f7925440600482c4773f161a7f380e35dcf1a14a9661",
+    "baseline.stderr": "e8e827db993d0a703420c23f0be5b763f19927d792d65953f0ce3a52ee463b59",
+    "candidate.jsonl": "ac496f37d59f6052495f576be6afb6f12b9f100d3c7007532dc0888bcdce9c79",
+    "candidate.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "model-baseline.jsonl": "b3ddb1a6997add2a2cfcde43becb2da0039255f33c13f2f8797dec2bb72d5776",
+    "model-baseline.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "model-candidate.jsonl": "86fb2ce2d9df5df1ac71318f629093bee5e098733658b03af2262d8758f26046",
+    "model-candidate.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source.txt": "f11f2738cd3e750275bee8fae7245b71a4813d6de79eb4e783c83c5c34c52587"
+  },
+  "provider_calls": "LOOPBACK_ONLY;ONE_HTTP_REQUEST_PER_ORDINARY_OCR_CONTRACT",
+  "live_provider_calls": 0,
+  "deployment": "NOT_RUN",
+  "real_business_fidelity_AB_cost": "NOT_RUN",
+  "production": "NOT_RUN",
+  "scope_limits": [
+    "Only ordinary OCR and existing Feishu-scoped terminal truncation rejection; unrelated caption behavior unchanged.",
+    "No change to Feishu-only controlled retry, sampling, model limits or physical-call settlement.",
+    "Temporary-document persisted failure status/UI and global OCR prompt remain separate gaps."
+  ]
+}

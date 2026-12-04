@@ -1,0 +1,67 @@
+{
+  "pr": 446,
+  "head": "6aad37ea548ba777c192921861f1fc3e538fbc2a",
+  "tested_source": "3ef3f3a37f708880177b80e4ad6302132d7631ab",
+  "native_run": 47225100211,
+  "baseline_source": "39468b1033e0bc7daf9315b34b4f1a4c4ecac7d6",
+  "matched_changed_file_blobs": [
+    ".github/workflows/upstream-v091-ocr-validation.yml",
+    "docs/development/upstream-v091-integration/127-ocr-validation-adaptation.md",
+    "internal/application/service/image_multimodal.go",
+    "internal/application/service/image_ocr_contract_test.go",
+    "internal/application/service/ocr_sanitizer.go",
+    "internal/application/service/ocr_sanitizer_test.go"
+  ],
+  "baseline": {
+    "failed_leaves": [
+      "TestOCRValidationContract/empty_response",
+      "TestOCRValidationContract/empty_table_skeleton",
+      "TestOCRValidationContract/split_repetition",
+      "TestOCRValidationContract/request_error_clears_stale",
+      "TestOCRValidationContract/wrapped_no_text"
+    ],
+    "positive_controls": 6,
+    "errors": 0,
+    "skips": 0
+  },
+  "candidate": {
+    "race": true,
+    "repetitions": 3,
+    "root_passes": 27,
+    "all_passes": 195,
+    "skips": 0,
+    "fails": 0
+  },
+  "attempts": [
+    {
+      "run": 47224340132,
+      "source": "4fd7e134524a98e9c2ada8c87aef7e8904bfa21f",
+      "status": "FAIL",
+      "reason": "Expected4 failures but actual5th emphasized-HTML no-text failure; candidate NOT_RUN; actual fixture not weakened. New tracker spacing gofumpt FAIL fixed."
+    },
+    {
+      "run": 47225100211,
+      "source": "6aad37ea548ba777c192921861f1fc3e538fbc2a",
+      "status": "PASS",
+      "reason": "Same contract requires5 actual baseline failures and6 positive controls; native candidate/race195PASS0skip."
+    }
+  ],
+  "physical_live_provider_calls": 0,
+  "full_applicable_ci": "PASS",
+  "test_deployment": "NOT_RUN",
+  "real_business_fidelity_cost": "NOT_RUN",
+  "production": "NOT_RUN",
+  "scope_limits": [
+    "heuristic periodic-output rejection can require original inspection",
+    "temporary-document string sanitizer has no new persisted failure UI",
+    "known responses settled without queue replay; original counters retained"
+  ],
+  "log_sha256": {
+    "baseline.jsonl": "d7ac807df1d2611fb4cddcd8b6020044aa5f9c537abbe903022f8eab52439526",
+    "baseline.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "candidate.jsonl": "e2d5894ccac918f75918657668acc0a88f1cfd8d151015bc88ea958e49e63ef6",
+    "candidate.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source.txt": "144e71583c0e562ea8da65dabc31e13b9db4c6f5eec6771f83b6c92618b9749b"
+  },
+  "accepted_pr_receipt": "pr-446-acceptance.json"
+}
