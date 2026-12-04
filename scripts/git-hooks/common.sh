@@ -9,16 +9,20 @@ hook_skip() {
   [[ "${SKIP_HOOKS:-}" == "1" ]]
 }
 
+# Git invokes hooks with stdin reserved for hook input. On Windows, stdout may
+# be a closed pipe; a failed printf under `set -e` aborts the hook even though
+# the check itself passed. Logs are diagnostics only, so send them to stderr
+# and never let a closed log stream fail the hook.
 log_step() {
-  printf '→ %s\n' "$*"
+  printf '→ %s\n' "$*" >&2 || true
 }
 
 log_ok() {
-  printf '✓ %s\n' "$*"
+  printf '✓ %s\n' "$*" >&2 || true
 }
 
 log_fail() {
-  printf '✗ %s\n' "$*" >&2
+  printf '✗ %s\n' "$*" >&2 || true
 }
 
 # File types we expect hand-edited in PRs (skip sample-data / generated blobs).
