@@ -31,8 +31,9 @@ try {
       const clipped = localRows.flatMap(row => [...row.querySelectorAll('button')].filter(button => {
         const text = button.querySelector('.t-button__text')
         const cell = button.closest('td').getBoundingClientRect()
+        const viewport = button.closest('.t-table__content').getBoundingClientRect()
         const bounds = button.getBoundingClientRect()
-        return (text && text.scrollWidth > text.clientWidth + 1) || bounds.right > cell.right + 1 || bounds.left < cell.left - 1
+        return (text && text.scrollWidth > text.clientWidth + 1) || bounds.right > cell.right + 1 || bounds.left < cell.left - 1 || bounds.right > viewport.right + 1 || bounds.left < viewport.left - 1
       }).map(button => button.textContent.trim()))
       return { checkedRows: localRows.length, clipped }
     })

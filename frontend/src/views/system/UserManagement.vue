@@ -164,7 +164,7 @@ const columns = computed(() => [
   { colKey: 'role', title: t('system.globalSettings.userList.colRole'), width: 160 },
   { colKey: 'status', title: t('system.globalSettings.userList.colStatus'), width: 100 },
   { colKey: 'created', title: t('system.globalSettings.userList.colCreated'), width: 130 },
-  { colKey: 'actions', title: t('system.globalSettings.userList.colAction'), width: 240 },
+  { colKey: 'actions', title: t('system.globalSettings.userList.colAction'), width: 240, fixed: 'right' as const },
 ])
 function clearSearchTimer() {
   if (searchTimer !== undefined) {
