@@ -43,8 +43,13 @@ def main():
             paths = set(git("diff-tree", "--no-commit-id", "--name-only", "-r", sha).splitlines())
             covered = {p for item in evidence for p in item["covered_changed_paths"]}
             assert paths <= covered, (sha, sorted(paths - covered))
-            assert all(item["functions"] and item["upstream_final_behavior"] and item["local_behavior"]
-                       for item in evidence)
+            for item in evidence:
+                assert isinstance(item["functions"], list)
+                assert all(isinstance(name, str) and name for name in item["functions"])
+                # Documentation, declarations, templates, configuration and
+                # anonymous tests need explicit evidence, not invented symbols.
+                assert item["functions"] or item.get("non_function_evidence")
+                assert item["upstream_final_behavior"] and item["local_behavior"]
             assert "???" not in json.dumps(review, ensure_ascii=False), sha
     assert len(reviews) == actual_counts["REVIEWED"] + actual_counts["STALE"]
     remaining = sum(r["presence_evidence"] == "UNRESOLVED" and r["semantic_review"] == "PENDING"

@@ -52,6 +52,10 @@ type PortalMCPHit struct {
 	SourceLocators  types.SourceLocators `json:"source_locators,omitempty"`
 	StartAt         int                  `json:"start_at,omitempty"`
 	EndAt           int                  `json:"end_at,omitempty"`
+	// These describe the supplied document record, not an inferred remote
+	// revision or a guarantee that the indexed text matches the original file.
+	DocumentUpdatedAt string `json:"document_updated_at,omitempty"`
+	DocumentFileHash  string `json:"document_file_hash,omitempty"`
 }
 type PortalMCPSearchResult struct {
 	Results         []PortalMCPHit        `json:"results"`
@@ -194,6 +198,10 @@ func portalHit(t *access.PortalKBTarget, row *types.Knowledge, c *types.Chunk) P
 		Title:      row.Title,
 		Reference:  fmt.Sprintf("knowhub:tenant:%d:kb:%s:document:%s", d.TenantID, d.ID, row.ID),
 	}
+	if !row.UpdatedAt.IsZero() {
+		h.DocumentUpdatedAt = row.UpdatedAt.UTC().Format(time.RFC3339Nano)
+	}
+	h.DocumentFileHash = row.FileHash
 	if c != nil {
 		h.ChunkID = c.ID
 		h.Text = c.Content
