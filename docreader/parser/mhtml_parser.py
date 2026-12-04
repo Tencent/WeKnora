@@ -262,14 +262,16 @@ class MHTMLParser(BaseParser):
             raw = _header_str(raw).strip()
             if not raw:
                 continue
-            values = {raw, html.unescape(raw), unquote(html.unescape(raw))}
+            # Decoding a reserved character such as %26 can turn a query value
+            # into a different part's exact URL. Keep decoded forms as fallbacks.
+            image_aliases[_normalize_cid_scheme(raw)] = image_path
+            unescaped = html.unescape(raw)
+            for alias in (unescaped, unquote(unescaped)):
+                image_aliases.setdefault(_normalize_cid_scheme(alias), image_path)
             cid = raw.strip("<>")
             if cid:
-                values.add(f"cid:{cid}")
-                values.add(f"cid:{unquote(cid)}")
-            for value in values:
-                if value:
-                    image_aliases[_normalize_cid_scheme(value)] = image_path
+                image_aliases[f"cid:{cid}"] = image_path
+                image_aliases.setdefault(f"cid:{unquote(cid)}", image_path)
 
     @staticmethod
     def _image_extension(content_type: str) -> str:
