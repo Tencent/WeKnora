@@ -97,6 +97,7 @@ return &lumberjack.Logger{
 | `LANGFUSE_HOST` | `https://cloud.langfuse.com` | Langfuse/LiteFuse 基址（可自建） |
 | `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY` | — | Basic Auth 项目凭证 |
 | `LANGFUSE_RELEASE` / `LANGFUSE_ENVIRONMENT` | — | 附加到每条 trace 用于 UI 过滤 |
+| `LANGFUSE_METADATA` | 空 | 新建 trace 的部署标签。JSON 对象，最多 4 KiB、32 项标量，例如 `{"deployment":"docker-compose","region":"region-a"}`。请求和任务元数据优先 |
 | `LANGFUSE_FLUSH_AT` | 15 | 批量导出批大小（BatchSpanProcessor `MaxExportBatchSize`） |
 | `LANGFUSE_FLUSH_INTERVAL` | 3s | 批量导出最大间隔（`BatchTimeout`） |
 | `LANGFUSE_QUEUE_SIZE` | 2048 | 内存缓冲上限（端点不可达时防止无界增长） |

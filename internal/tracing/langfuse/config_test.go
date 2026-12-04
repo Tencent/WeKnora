@@ -82,3 +82,15 @@ func TestConfigValidate(t *testing.T) {
 		})
 	}
 }
+
+func TestLoadStaticMetadataFromEnvironment(t *testing.T) {
+	t.Setenv("LANGFUSE_METADATA", `{"region":"region-a","shadow":true,"nested":{"k":"v"}}`)
+	got := LoadConfigFromEnv().StaticMetadata
+	if len(got) != 2 || got["region"] != "region-a" || got["shadow"] != true {
+		t.Fatalf("expected only the scalar deployment labels, got %#v", got)
+	}
+	t.Setenv("LANGFUSE_METADATA", "{")
+	if got := LoadConfigFromEnv().StaticMetadata; len(got) != 0 {
+		t.Fatalf("invalid JSON should be ignored, got %#v", got)
+	}
+}

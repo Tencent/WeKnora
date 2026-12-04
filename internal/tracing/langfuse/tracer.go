@@ -117,7 +117,7 @@ func (m *Manager) StartTrace(ctx context.Context, opts TraceOptions) (context.Co
 		attrs = append(attrs, attribute.String(attrRelease, rel))
 	}
 	attrs = append(attrs, jsonAttr(attrTraceInput, opts.Input))
-	attrs = append(attrs, jsonAttr(attrTraceMetadata, opts.Metadata))
+	attrs = append(attrs, jsonAttr(attrTraceMetadata, m.withStaticMetadata(opts.Metadata)))
 	if len(opts.Tags) > 0 {
 		attrs = append(attrs, jsonAttr(attrTraceTags, opts.Tags))
 	}
@@ -136,11 +136,18 @@ func (t *Trace) Finish(output interface{}, metadata map[string]interface{}) {
 		return
 	}
 	attrs := []attribute.KeyValue{jsonAttr(attrTraceOutput, output)}
-	if merged := mergeMetadata(t.metadata, metadata); merged != nil {
+	if merged := t.manager.withStaticMetadata(mergeMetadata(t.metadata, metadata)); merged != nil {
 		attrs = append(attrs, jsonAttr(attrTraceMetadata, merged))
 	}
 	t.span.SetAttributes(attrs...)
 	t.span.End()
+}
+
+func (m *Manager) withStaticMetadata(metadata map[string]interface{}) map[string]interface{} {
+	if len(m.cfg.StaticMetadata) == 0 {
+		return metadata
+	}
+	return mergeMetadata(m.cfg.StaticMetadata, metadata)
 }
 
 // ResumeTrace reconstructs a *Trace handle from an externally-provided W3C
