@@ -157,7 +157,7 @@ func setupEmbedVisitorE2E(t *testing.T) (
 	sessionH := sessionhandler.NewHandler(sessionSvc,
 		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
 		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
-		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
+		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
 	)
 	messageH := handler.NewMessageHandler(messageSvc, nil, nil, nil)
 	oauthH := handler.NewMCPOAuthHandler(oauthMgr, nil, mcpSvc, nil, nil)

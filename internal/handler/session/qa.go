@@ -2402,4 +2402,22 @@ func (h *Handler) recordAnswerSources(ctx context.Context, assistantMessage *typ
 		})
 	}
 	h.memoryService.RecordAnswerSources(ctx, refs)
+
+	// Usage counters are a separate concern from memory affinity: affinity is
+	// per-person and feeds reranking, usage is per-document and feeds the
+	// knowledge-owner's report. Same input, different table.
+	//
+	// The caller's tenant is only a fallback: the service resolves each
+	// reference's owning workspace, because a guest answering from a shared
+	// knowledge base is consuming the owner's documents, and the owner is the
+	// one whose usage report has to show that.
+	if h.usageService != nil {
+		var callerTenantID uint64
+		if tenant, ok := types.TenantInfoFromContext(ctx); ok && tenant != nil {
+			callerTenantID = tenant.ID
+		}
+		h.usageService.RecordCitations(
+			ctx, callerTenantID, assistantMessage.KnowledgeReferences,
+		)
+	}
 }

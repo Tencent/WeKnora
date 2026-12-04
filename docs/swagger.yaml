@@ -5618,6 +5618,125 @@ definitions:
         description: Last updated time
         type: string
     type: object
+  github_com_Tencent_WeKnora_internal_types.KnowledgeUsageStat:
+    properties:
+      avg_score:
+        description: AvgScore is ScoreSum/ScoreCount, 0 when nothing was scored.
+        type: number
+        x-agent: true
+        x-agent-response: true
+      cited_answers:
+        type: integer
+        x-agent: true
+        x-agent-response: true
+      cited_chunks:
+        type: integer
+        x-agent: true
+        x-agent-response: true
+      first_used_at:
+        type: string
+        x-agent: true
+        x-agent-response: true
+      knowledge_base_id:
+        type: string
+        x-agent: true
+        x-agent-response: true
+      knowledge_id:
+        type: string
+        x-agent: true
+        x-agent-response: true
+      knowledge_title:
+        type: string
+        x-agent: true
+        x-agent-response: true
+      last_used_at:
+        type: string
+        x-agent: true
+        x-agent-response: true
+      retrieve_chunk_hits:
+        type: integer
+        x-agent: true
+        x-agent-response: true
+      retrieve_requests:
+        type: integer
+        x-agent: true
+        x-agent-response: true
+    type: object
+  github_com_Tencent_WeKnora_internal_types.KnowledgeUsageStatsResponse:
+    properties:
+      active_document_total:
+        type: integer
+        x-agent: true
+        x-agent-response: true
+      document_total:
+        type: integer
+        x-agent: true
+        x-agent-response: true
+      from:
+        type: string
+        x-agent: true
+        x-agent-response: true
+      knowledge_base_id:
+        type: string
+        x-agent: true
+        x-agent-response: true
+      to:
+        type: string
+        x-agent: true
+        x-agent-response: true
+      top:
+        description: |-
+          Top lists the most-used documents in the window, ordered by
+          RetrieveRequests then CitedAnswers.
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.KnowledgeUsageStat'
+        type: array
+        x-agent: true
+        x-agent-response: true
+      trend:
+        description: Trend is the KB-wide daily series across the window.
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.KnowledgeUsageTrendPoint'
+        type: array
+        x-agent: true
+        x-agent-response: true
+      zero_usage:
+        description: |-
+          ZeroUsage lists live documents in the KB with no counters in the window,
+          capped so a large KB cannot blow up the response.
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.KnowledgeUsageStat'
+        type: array
+        x-agent: true
+        x-agent-response: true
+      zero_usage_total:
+        type: integer
+        x-agent: true
+        x-agent-response: true
+    type: object
+  github_com_Tencent_WeKnora_internal_types.KnowledgeUsageTrendPoint:
+    properties:
+      cited_answers:
+        type: integer
+        x-agent: true
+        x-agent-response: true
+      cited_chunks:
+        type: integer
+        x-agent: true
+        x-agent-response: true
+      date:
+        type: string
+        x-agent: true
+        x-agent-response: true
+      retrieve_chunk_hits:
+        type: integer
+        x-agent: true
+        x-agent-response: true
+      retrieve_requests:
+        type: integer
+        x-agent: true
+        x-agent-response: true
+    type: object
   github_com_Tencent_WeKnora_internal_types.ListJoinRequestsResponse:
     properties:
       requests:
@@ -21217,6 +21336,70 @@ paths:
         target: knowledge_base.get
       x-agent-hint: Renames a tag. tag_id comes from knowledge_base.list_tags. A field
         left out is kept.
+  /knowledge-bases/{id}/usage-stats:
+    get:
+      description: 按天聚合的「文档是否真的被用上」报表：检索命中次数（含从未变成回答的检索）、被回答引用次数、平均相似度，以及窗口内零使用的文档清单。天数按
+        UTC 归档。
+      parameters:
+      - description: 知识库ID
+        in: path
+        name: id
+        required: true
+        type: string
+        x-agent: knowledge_base_id
+      - description: 起始日期 YYYY-MM-DD（默认30天前）
+        in: query
+        name: from
+        type: string
+      - description: 结束日期 YYYY-MM-DD（默认今天）
+        in: query
+        name: to
+        type: string
+      - description: Top列表条数（默认50，上限500）
+        in: query
+        name: top_limit
+        type: integer
+      - description: top_limit 的别名
+        in: query
+        name: top
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 使用统计
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.KnowledgeUsageStatsResponse'
+              type: object
+        "400":
+          description: 日期格式错误
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "403":
+          description: 无权访问知识库
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "404":
+          description: 知识库不存在
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 获取知识库文档使用统计
+      tags:
+      - 知识库
+      x-agent:
+        id: knowledge_base.usage_stats
+        risk: read
+      x-agent-hint: 'Which documents in this knowledge base are actually used, and
+        which are dead weight: retrieval hits, answer citations, and zero-usage documents
+        over a date window. Use it to decide what to archive or what to re-index rather
+        than deleting by age.'
   /knowledge-bases/copy:
     post:
       consumes:

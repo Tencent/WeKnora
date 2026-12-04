@@ -1379,7 +1379,8 @@ export default {
           create_tag: 'ナレッジベースのタグを作成',
           update_tag: 'ナレッジベースのタグを更新',
           delete_tag: 'ナレッジベースのタグを削除',
-          list_shared: '共有ナレッジベース一覧を取得'
+          list_shared: '共有ナレッジベース一覧を取得',
+          usage_stats: 'ドキュメント使用統計を取得'
         },
         faq: {
           batch_update: 'FAQ の状態とタグを一括更新',

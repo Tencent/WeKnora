@@ -774,6 +774,8 @@ func (t *SearchKnowledgeTool) concurrentSearchByTargets(
 						// rerank input; read_document(chunk://N, context=k) serves
 						// surrounding text on demand.
 						SkipContextEnrichment: true,
+						// A tool call is a user-asked retrieval: count its hits.
+						CountUsage: true,
 					})
 					if err != nil {
 						logger.Warnf(ctx, "[Tool][SearchKnowledge] Combined search failed for KBs %v: %v",
@@ -812,6 +814,8 @@ func (t *SearchKnowledgeTool) concurrentSearchByTargets(
 						// rerank input; read_document(chunk://N, context=k) serves
 						// surrounding text on demand.
 						SkipContextEnrichment: true,
+						// A tool call is a user-asked retrieval: count its hits.
+						CountUsage: true,
 					})
 					if err != nil {
 						logger.Warnf(ctx, "[Tool][SearchKnowledge] Failed to search KB %s: %v", st.KnowledgeBaseID, err)

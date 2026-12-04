@@ -293,6 +293,19 @@ type SearchParams struct {
 	// truncating to MatchCount. Only the hybrid-search API reads it; internal
 	// callers rerank on their own.
 	Rerank *RerankOptions `json:"rerank,omitempty"`
+
+	// CountUsage marks a retrieval as one the user actually asked for, so its
+	// hits are counted in the per-document usage report.
+	//
+	// It is deliberately false by default. Several stages call HybridSearch as
+	// machinery rather than as a question: query expansion issues one call per
+	// paraphrased query, the FAQ path grows its TopK across iterations, and the
+	// chat-history search reads its own internal KB. Counting those would
+	// inflate a document's retrieve_requests by however many expansions the
+	// retriever happened to run, which is a property of the query, not of the
+	// document's value. Entry points set this; internal stages must not.
+	// Never serialized: it is a runtime routing flag, not caller input.
+	CountUsage bool `json:"-"`
 }
 
 // Value implements the driver.Valuer interface, used to convert SearchResult to database value

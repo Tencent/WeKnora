@@ -142,12 +142,16 @@ func (s *knowledgeBaseService) HybridSearchWithRerank(ctx context.Context,
 
 	if params.SkipContextEnrichment || len(final) == 0 {
 		out.Results = final
+		// The rerank path does not go through HybridSearch, so it reports its
+		// own hits; without this the reranked API would count half its usage.
+		s.recordRetrievalUsage(ctx, out.Results, params.CountUsage)
 		return out, nil
 	}
 	out.Results, err = s.enrichRerankedResults(ctx, pool, final)
 	if err != nil {
 		return nil, err
 	}
+	s.recordRetrievalUsage(ctx, out.Results, params.CountUsage)
 	return out, nil
 }
 

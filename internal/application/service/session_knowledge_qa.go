@@ -161,6 +161,12 @@ func (s *sessionService) KnowledgeQA(
 			ChatModelSupportsVision: chatModelSupportsVision,
 			Attachments:             req.Attachments,
 			Language:                types.LanguageNameFromContext(ctx),
+			// An answer question is a user-asked retrieval too. Counting it
+			// here keeps fast Q&A and agent mode on the same basis: the docs an
+			// answer drew on get retrieve_requests and, when cited, a separate
+			// cited_answers. Internal recall stages stay excluded by the flag's
+			// opt-in nature.
+			CountUsage: true,
 		},
 		PipelineState: types.PipelineState{
 			RewriteQuery:     req.Query,
@@ -906,6 +912,10 @@ func (s *sessionService) SearchKnowledge(ctx context.Context,
 			RewriteQuery: query,
 		},
 	}
+	// This endpoint is a user-asked retrieval: count the documents it returns
+	// in the usage report. The pipeline's internal recall stages see the flag
+	// and opt in on the same basis, so expansion and FAQ growth stay excluded.
+	chatManage.CountUsage = true
 	applyKnowledgeSearchOverrides(chatManage, opts)
 
 	results, err := s.runKnowledgeSearchPipeline(ctx, chatManage, len(searchTargets))

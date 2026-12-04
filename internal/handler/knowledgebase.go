@@ -32,9 +32,12 @@ import (
 
 // KnowledgeBaseHandler defines the HTTP handler for knowledge base operations
 type KnowledgeBaseHandler struct {
-	cfg                *config.Config
-	service            interfaces.KnowledgeBaseService
-	profileService     interfaces.KnowledgeBaseProfileService
+	cfg            *config.Config
+	service        interfaces.KnowledgeBaseService
+	profileService interfaces.KnowledgeBaseProfileService
+	// usageService reports per-document usage. Nil disables the statistics
+	// endpoint and leaves every search path untouched.
+	usageService       interfaces.KnowledgeUsageService
 	knowledgeService   interfaces.KnowledgeService
 	kbShareService     interfaces.KBShareService
 	agentShareService  interfaces.AgentShareService
@@ -63,10 +66,12 @@ func NewKnowledgeBaseHandler(
 	fileService interfaces.FileService,
 	storageResolver interfaces.StorageBackendResolver,
 	profileService interfaces.KnowledgeBaseProfileService,
+	usageService interfaces.KnowledgeUsageService,
 ) *KnowledgeBaseHandler {
 	return &KnowledgeBaseHandler{
 		cfg:                cfg,
 		profileService:     profileService,
+		usageService:       usageService,
 		service:            service,
 		knowledgeService:   knowledgeService,
 		kbShareService:     kbShareService,
@@ -419,6 +424,11 @@ func (h *KnowledgeBaseHandler) HybridSearch(c *gin.Context) {
 		_ = c.Error(err)
 		return
 	}
+
+	// Mark this as a user-asked retrieval so the service counts its hits in the
+	// per-document usage report. This endpoint is the direct HTTP entry point;
+	// agent tools and the MCP server set the same flag at their own call sites.
+	req.CountUsage = true
 
 	// Execute hybrid search. Without a rerank object this is the raw recall
 	// primitive it has always been; with one, the response carries meta.
@@ -1968,4 +1978,131 @@ func (h *KnowledgeBaseHandler) ValidateImagePipelines(c *gin.Context) {
 		"success": true,
 		"data":    gin.H{"valid": false, "violations": violations},
 	})
+}
+
+// GetKnowledgeUsageStats godoc
+// @Summary      获取知识库文档使用统计
+// @Description  按天聚合的「文档是否真的被用上」报表：检索命中次数（含从未变成回答的检索）、被回答引用次数、平均相似度，以及窗口内零使用的文档清单。天数按 UTC 归档。
+// @Tags         知识库
+// @Produce      json
+// @Param        id   path      string  true  "知识库ID" extensions(x-agent=knowledge_base_id)
+// @Param        from query     string  false "起始日期 YYYY-MM-DD（默认30天前）"
+// @Param        to   query     string  false "结束日期 YYYY-MM-DD（默认今天）"
+// @Param        top_limit query int false "Top列表条数（默认50，上限500）"
+// @Param        top   query     int    false "top_limit 的别名"
+// @Success      200  {object}   handler.DataResponse{data=types.KnowledgeUsageStatsResponse} "使用统计"
+// @Failure      400  {object} errors.AppError "日期格式错误"
+// @Failure      403  {object} errors.AppError "无权访问知识库"
+// @Failure      404  {object} errors.AppError "知识库不存在"
+// @Security     Bearer
+// @Security     ApiKeyAuth
+// @x-agent      {"id":"knowledge_base.usage_stats","risk":"read"}
+// @x-agent-hint "Which documents in this knowledge base are actually used, and which are dead weight: retrieval hits, answer citations, and zero-usage documents over a date window. Use it to decide what to archive or what to re-index rather than deleting by age."
+// @Router       /knowledge-bases/{id}/usage-stats [get]
+func (h *KnowledgeBaseHandler) GetKnowledgeUsageStats(c *gin.Context) {
+	ctx := c.Request.Context()
+
+	kb, id, _, _, err := h.validateAndGetKnowledgeBase(c)
+	if err != nil {
+		_ = c.Error(err)
+		return
+	}
+	if h.usageService == nil {
+		_ = c.Error(apperrors.NewInternalServerError("usage statistics are not available"))
+		return
+	}
+
+	q, err := parseUsageStatsQuery(c, kb.TenantID, id)
+	if err != nil {
+		_ = c.Error(err)
+		return
+	}
+
+	stats, err := h.usageService.Stats(ctx, q)
+	if err != nil {
+		logger.ErrorWithFields(ctx, err, map[string]interface{}{
+			"knowledge_base_id": secutils.SanitizeForLog(id),
+		})
+		_ = c.Error(apperrors.NewInternalServerError(err.Error()))
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": stats})
+}
+
+// usageStatsDefaultDays is the window used when the caller gives no dates. It
+// matches the retention an operator needs to answer "what is dead weight"
+// without paging through a year of rows.
+const (
+	usageStatsDefaultDays = 30
+	// maxUsageStatsWindow caps the from/to span. The daily trend is already
+	// capped at maxUsageTrendDays, but the query itself must be bounded too:
+	// an unbounded window still makes the database scan the whole range.
+	maxUsageStatsWindow = 366 * 24 * time.Hour
+)
+
+// parseUsageStatsQuery turns the request's from/to/top_limit into a query.
+//
+// Both ends of the window are inclusive; `to` defaults to today, and a same-day
+// `from`/`to` is a valid one-day window rather than an empty one. Every
+// rejection is a BadRequest with the offending parameter named, so a bad
+// dashboard filter is a 400 and never a 500.
+func parseUsageStatsQuery(
+	c *gin.Context, tenantID uint64, kbID string,
+) (types.KnowledgeUsageQuery, error) {
+	today := types.UsageStatDayUTC(time.Now().UTC())
+
+	q := types.KnowledgeUsageQuery{
+		TenantID:        tenantID,
+		KnowledgeBaseID: kbID,
+		To:              today,
+	}
+
+	if raw := strings.TrimSpace(c.Query("to")); raw != "" {
+		parsed, err := time.Parse(types.UsageStatDateLayout, raw)
+		if err != nil {
+			return q, apperrors.NewBadRequestError("to must be YYYY-MM-DD")
+		}
+		q.To = parsed
+	}
+	// from defaults relative to to, not to a fixed "today - 29": asking for
+	// `to=2025-01-01` alone is a request for the thirty days before that day,
+	// not an inverted range that would be rejected.
+	if raw := strings.TrimSpace(c.Query("from")); raw != "" {
+		parsed, err := time.Parse(types.UsageStatDateLayout, raw)
+		if err != nil {
+			return q, apperrors.NewBadRequestError("from must be YYYY-MM-DD")
+		}
+		q.From = parsed
+	} else {
+		q.From = q.To.AddDate(0, 0, -(usageStatsDefaultDays - 1))
+	}
+	if q.From.After(q.To) {
+		return q, apperrors.NewBadRequestError("from must not be after to")
+	}
+	// Bound the window so one request cannot ask for a decade of rows. The
+	// daily series is capped at maxUsageTrendDays by the service; the query
+	// itself has to be capped too, or the filter still scans everything.
+	if q.To.Sub(q.From) > maxUsageStatsWindow {
+		return q, apperrors.NewBadRequestError("date range must not exceed one year")
+	}
+	// `top` is accepted as an alias of `top_limit` because the issue's API
+	// sketch uses `top`; both map to the same cap.
+	if raw := firstNonEmpty(c.Query("top_limit"), c.Query("top")); raw != "" {
+		limit, err := strconv.Atoi(raw)
+		if err != nil || limit < 0 {
+			return q, apperrors.NewBadRequestError("top_limit must be a non-negative integer")
+		}
+		q.TopLimit = limit
+	}
+	return q, nil
+}
+
+// firstNonEmpty returns the first non-blank value.
+func firstNonEmpty(values ...string) string {
+	for _, v := range values {
+		if trimmed := strings.TrimSpace(v); trimmed != "" {
+			return trimmed
+		}
+	}
+	return ""
 }

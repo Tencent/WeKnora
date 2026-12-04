@@ -9810,6 +9810,103 @@
                 "x-agent-hint": "Deletes a tag that no document uses. If documents still use it, this fails; take the tag off them with knowledge.set_tags first. Documents are not deleted."
             }
         },
+        "/knowledge-bases/{id}/usage-stats": {
+            "get": {
+                "description": "按天聚合的「文档是否真的被用上」报表：检索命中次数（含从未变成回答的检索）、被回答引用次数、平均相似度，以及窗口内零使用的文档清单。天数按 UTC 归档。",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "知识库"
+                ],
+                "summary": "获取知识库文档使用统计",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "x-agent": "knowledge_base_id",
+                        "description": "知识库ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "起始日期 YYYY-MM-DD（默认30天前）",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "结束日期 YYYY-MM-DD（默认今天）",
+                        "name": "to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Top列表条数（默认50，上限500）",
+                        "name": "top_limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "top_limit 的别名",
+                        "name": "top",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "使用统计",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/internal_handler.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.KnowledgeUsageStatsResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "日期格式错误",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError"
+                        }
+                    },
+                    "403": {
+                        "description": "无权访问知识库",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError"
+                        }
+                    },
+                    "404": {
+                        "description": "知识库不存在",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "x-agent": {
+                    "id": "knowledge_base.usage_stats",
+                    "risk": "read"
+                },
+                "x-agent-hint": "Which documents in this knowledge base are actually used, and which are dead weight: retrieval hits, answer citations, and zero-usage documents over a date window. Use it to decide what to archive or what to re-index rather than deleting by age."
+            }
+        },
         "/knowledge-chat/{session_id}": {
             "post": {
                 "description": "基于知识库的问答（使用LLM总结），支持SSE流式响应",
@@ -32679,6 +32776,154 @@
                 "updated_at": {
                     "description": "Last updated time",
                     "type": "string"
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_types.KnowledgeUsageStat": {
+            "type": "object",
+            "properties": {
+                "avg_score": {
+                    "description": "AvgScore is ScoreSum/ScoreCount, 0 when nothing was scored.",
+                    "type": "number",
+                    "x-agent": true,
+                    "x-agent-response": true
+                },
+                "cited_answers": {
+                    "type": "integer",
+                    "x-agent": true,
+                    "x-agent-response": true
+                },
+                "cited_chunks": {
+                    "type": "integer",
+                    "x-agent": true,
+                    "x-agent-response": true
+                },
+                "first_used_at": {
+                    "type": "string",
+                    "x-agent": true,
+                    "x-agent-response": true
+                },
+                "knowledge_base_id": {
+                    "type": "string",
+                    "x-agent": true,
+                    "x-agent-response": true
+                },
+                "knowledge_id": {
+                    "type": "string",
+                    "x-agent": true,
+                    "x-agent-response": true
+                },
+                "knowledge_title": {
+                    "type": "string",
+                    "x-agent": true,
+                    "x-agent-response": true
+                },
+                "last_used_at": {
+                    "type": "string",
+                    "x-agent": true,
+                    "x-agent-response": true
+                },
+                "retrieve_chunk_hits": {
+                    "type": "integer",
+                    "x-agent": true,
+                    "x-agent-response": true
+                },
+                "retrieve_requests": {
+                    "type": "integer",
+                    "x-agent": true,
+                    "x-agent-response": true
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_types.KnowledgeUsageStatsResponse": {
+            "type": "object",
+            "properties": {
+                "active_document_total": {
+                    "type": "integer",
+                    "x-agent": true,
+                    "x-agent-response": true
+                },
+                "document_total": {
+                    "type": "integer",
+                    "x-agent": true,
+                    "x-agent-response": true
+                },
+                "from": {
+                    "type": "string",
+                    "x-agent": true,
+                    "x-agent-response": true
+                },
+                "knowledge_base_id": {
+                    "type": "string",
+                    "x-agent": true,
+                    "x-agent-response": true
+                },
+                "to": {
+                    "type": "string",
+                    "x-agent": true,
+                    "x-agent-response": true
+                },
+                "top": {
+                    "description": "Top lists the most-used documents in the window, ordered by\nRetrieveRequests then CitedAnswers.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.KnowledgeUsageStat"
+                    },
+                    "x-agent": true,
+                    "x-agent-response": true
+                },
+                "trend": {
+                    "description": "Trend is the KB-wide daily series across the window.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.KnowledgeUsageTrendPoint"
+                    },
+                    "x-agent": true,
+                    "x-agent-response": true
+                },
+                "zero_usage": {
+                    "description": "ZeroUsage lists live documents in the KB with no counters in the window,\ncapped so a large KB cannot blow up the response.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.KnowledgeUsageStat"
+                    },
+                    "x-agent": true,
+                    "x-agent-response": true
+                },
+                "zero_usage_total": {
+                    "type": "integer",
+                    "x-agent": true,
+                    "x-agent-response": true
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_types.KnowledgeUsageTrendPoint": {
+            "type": "object",
+            "properties": {
+                "cited_answers": {
+                    "type": "integer",
+                    "x-agent": true,
+                    "x-agent-response": true
+                },
+                "cited_chunks": {
+                    "type": "integer",
+                    "x-agent": true,
+                    "x-agent-response": true
+                },
+                "date": {
+                    "type": "string",
+                    "x-agent": true,
+                    "x-agent-response": true
+                },
+                "retrieve_chunk_hits": {
+                    "type": "integer",
+                    "x-agent": true,
+                    "x-agent-response": true
+                },
+                "retrieve_requests": {
+                    "type": "integer",
+                    "x-agent": true,
+                    "x-agent-response": true
                 }
             }
         },
