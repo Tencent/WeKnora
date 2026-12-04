@@ -273,6 +273,7 @@ export default {
       notConfigured: 'Web search engine not configured'
     },
     knowledgeBase: 'Knowledge Base',
+    mentionKnowledgeBase: 'Mention knowledge base',
     knowledgeBaseWithCount: 'Knowledge Base ({count})',
     notConfigured: 'Not configured',
     sharedAgentModelLabel: 'Model from shared agent',

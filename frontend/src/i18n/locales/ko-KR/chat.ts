@@ -388,6 +388,7 @@ export default {
     agentNotReadyDetail: 'Agent "{agentName}"가 준비되지 않았습니다. 다음 항목을 설정해야 합니다: {reasons}',
     sharedAgentNotReadyDetail: '공유 Agent "{agentName}"가 준비되지 않았습니다(누락: {reasons}). 공유한 조직 관리자에게 구성을 요청하세요.',
     knowledgeBase: '지식베이스',
+    mentionKnowledgeBase: '지식베이스 멘션',
     knowledgeBaseWithCount: '지식베이스({count})',
     notConfigured: '구성되지 않음',
     sharedAgentModelLabel: '공유 에이전트에 구성된 모델',

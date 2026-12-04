@@ -388,6 +388,7 @@ export default {
     agentNotReadyDetail: '智能体「{agentName}」未就绪，需要配置以下内容：{reasons}',
     sharedAgentNotReadyDetail: '共享智能体「{agentName}」尚未就绪（缺少：{reasons}），请联系分享方管理员完成配置。',
     knowledgeBase: '知识库',
+    mentionKnowledgeBase: '提及知识库',
     knowledgeBaseWithCount: '知识库({count})',
     notConfigured: '未配置',
     sharedAgentModelLabel: '共享智能体配置的模型',

@@ -7,6 +7,7 @@
     :token="token"
     :agent-id="agentId"
     :kb-ids="kbIds"
+    :knowledge-bases="knowledgeBases"
     :welcome-message="welcomeMessage"
     :show-suggested-questions="showSuggestedQuestions"
     :allow-web-search="allowWebSearch"
@@ -33,6 +34,7 @@ defineProps<{
   token: string
   agentId: string
   kbIds: string[]
+  knowledgeBases?: Array<{ id: string; name: string }>
   welcomeMessage?: string
   showSuggestedQuestions?: boolean
   allowWebSearch?: boolean

@@ -268,6 +268,7 @@ export function useEmbedChatSession(options: {
       imageFiles?: File[]
       attachmentFiles?: File[]
       onPrepared?: () => void
+      mentionedItems?: Array<{ id: string; name: string; type: string }>
     } = {},
   ) => {
     stopStream()
@@ -305,7 +306,7 @@ export function useEmbedChatSession(options: {
     messagesList.push({
       content: value,
       role: 'user',
-      mentioned_items: [],
+      mentioned_items: opts.mentionedItems ?? [],
       images: displayImages,
       attachments: displayAttachments,
       channel: 'embed',
@@ -339,7 +340,7 @@ export function useEmbedChatSession(options: {
       web_search_enabled: (options.allowWebSearch ?? false) && visitorWebSearchEnabled,
       summary_model_id: '',
       mcp_service_ids: [],
-      mentioned_items: [],
+      mentioned_items: opts.mentionedItems ?? [],
       images: imageAttachments.length > 0 ? imageAttachments : undefined,
       attachment_uploads: attachmentUploads.length > 0 ? attachmentUploads : undefined,
       query: outboundQuery,

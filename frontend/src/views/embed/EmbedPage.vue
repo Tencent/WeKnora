@@ -84,6 +84,7 @@
         :token="token"
         :agent-id="config.agent_id"
         :kb-ids="kbIds"
+        :knowledge-bases="knowledgeBases"
         :welcome-message="config.welcome_message"
         :show-suggested-questions="config.show_suggested_questions !== false"
         :allow-web-search="config.allow_web_search === true"
@@ -177,6 +178,8 @@ watch(sessionId, (id) => {
 }, { flush: 'sync' })
 
 const kbIds = computed(() => config.value?.knowledge_base_ids ?? [])
+
+const knowledgeBases = computed(() => config.value?.knowledge_bases ?? [])
 
 const pageStyle = computed(() => {
   const color = config.value?.primary_color

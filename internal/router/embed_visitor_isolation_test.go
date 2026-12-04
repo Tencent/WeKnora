@@ -143,7 +143,7 @@ func setupEmbedVisitorE2E(t *testing.T) (
 	}}
 	tenantSvc := e2eEmbedTenantService{tenant: &types.Tenant{ID: tenantID}}
 
-	embedSvc := service.NewEmbedChannelService(embedRepo, agentSvc, nil, rdb)
+	embedSvc := service.NewEmbedChannelService(embedRepo, agentSvc, nil, nil, rdb)
 	webSearchStateSvc := service.NewWebSearchStateService(rdb, nil, nil)
 	sessionSvc := service.NewSessionService(
 		nil, sessionRepo, messageRepo, nil, nil, nil, nil, tenantSvc,

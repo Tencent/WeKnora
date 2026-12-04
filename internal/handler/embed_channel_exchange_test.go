@@ -21,25 +21,33 @@ type exchangeEmbedSvc struct {
 func (f *exchangeEmbedSvc) Create(context.Context, uint64, string, *types.EmbedChannel) (*types.EmbedChannel, string, error) {
 	return nil, "", nil
 }
+
 func (f *exchangeEmbedSvc) ListByAgent(context.Context, uint64, string) ([]*types.EmbedChannel, error) {
 	return nil, nil
 }
+
 func (f *exchangeEmbedSvc) ListByTenant(context.Context, uint64) ([]*types.EmbedChannel, error) {
 	return nil, nil
 }
+
 func (f *exchangeEmbedSvc) Update(context.Context, uint64, string, *types.EmbedChannel, *bool, *bool, *bool, *bool, *string, *string, *string) (*types.EmbedChannel, error) {
 	return nil, nil
 }
+
 func (f *exchangeEmbedSvc) GetOwnedChannel(context.Context, uint64, string) (*types.EmbedChannel, error) {
 	return nil, service.ErrEmbedChannelNotFound
 }
+
 func (f *exchangeEmbedSvc) Delete(context.Context, uint64, string) error { return nil }
+
 func (f *exchangeEmbedSvc) RotateToken(context.Context, uint64, string) (*types.EmbedChannel, string, error) {
 	return nil, "", nil
 }
+
 func (f *exchangeEmbedSvc) LookupForEmbed(context.Context, string, string) (*types.EmbedChannel, error) {
 	return nil, nil
 }
+
 func (f *exchangeEmbedSvc) LookupEnabledChannel(context.Context, string) (*types.EmbedChannel, error) {
 	return nil, nil
 }
@@ -49,21 +57,30 @@ func (f *exchangeEmbedSvc) IssueSessionToken(_ context.Context, _ string, _ stri
 	}
 	return f.sessionToken, f.expiresIn, nil
 }
+
 func (f *exchangeEmbedSvc) IssuePreviewSession(context.Context, uint64, string) (string, int, error) {
 	return f.IssueSessionToken(context.Background(), "", "")
 }
 func (f *exchangeEmbedSvc) ResolveSessionToken(context.Context, string) (*types.EmbedSessionGrant, error) {
 	return nil, nil
 }
+
 func (f *exchangeEmbedSvc) PublicConfig(context.Context, *types.EmbedChannel) types.EmbedChannelPublicConfig {
 	return types.EmbedChannelPublicConfig{}
 }
+
+func (f *exchangeEmbedSvc) MentionableKnowledgeBaseIDs(context.Context, *types.EmbedChannel) []string {
+	return nil
+}
+
 func (f *exchangeEmbedSvc) SuggestedQuestions(context.Context, *types.EmbedChannel, int) ([]types.SuggestedQuestion, error) {
 	return nil, nil
 }
+
 func (f *exchangeEmbedSvc) EmbedChunk(context.Context, *types.EmbedChannel, string) (*types.Chunk, error) {
 	return nil, nil
 }
+
 func (f *exchangeEmbedSvc) EmbedDisplayTitle(context.Context, *types.EmbedChannel) string {
 	return "AI Assistant"
 }

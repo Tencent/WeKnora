@@ -21,6 +21,17 @@ func (s *stubAgentForEmbed) GetAgentByID(_ context.Context, _ string) (*types.Cu
 	return s.agent, nil
 }
 
+type stubKBForEmbed struct {
+	interfaces.KnowledgeBaseService
+	rows []*types.KnowledgeBase
+}
+
+func (s *stubKBForEmbed) GetKnowledgeBasesByIDsOnly(
+	_ context.Context, _ []string,
+) ([]*types.KnowledgeBase, error) {
+	return s.rows, nil
+}
+
 func TestResolveKnowledgeBaseIDsFromAgent(t *testing.T) {
 	svc := &embedChannelService{
 		agentService: &stubAgentForEmbed{
@@ -64,6 +75,39 @@ func TestPublicConfigUsesAgentKBs(t *testing.T) {
 	}
 	if cfg.DisplayTitle != "Support" {
 		t.Fatalf("display_title = %q, want channel name", cfg.DisplayTitle)
+	}
+}
+
+func TestPublicConfigIncludesKnowledgeBaseNames(t *testing.T) {
+	svc := &embedChannelService{
+		agentService: &stubAgentForEmbed{
+			agent: &types.CustomAgent{
+				Config: types.CustomAgentConfig{
+					KBSelectionMode: "selected",
+					KnowledgeBases:  []string{"kb-a", "kb-missing", "kb-b"},
+				},
+			},
+		},
+		kbService: &stubKBForEmbed{
+			rows: []*types.KnowledgeBase{
+				{ID: "kb-b", Name: "Second KB"},
+				{ID: "kb-a", Name: "First KB"},
+			},
+		},
+	}
+	cfg := svc.PublicConfig(context.Background(), &types.EmbedChannel{
+		ID:      "ch-1",
+		AgentID: "agent-1",
+		Name:    "Support",
+	})
+	if len(cfg.KnowledgeBases) != 2 {
+		t.Fatalf("knowledge_bases = %#v, want the two known KBs in agent order", cfg.KnowledgeBases)
+	}
+	if cfg.KnowledgeBases[0].ID != "kb-a" || cfg.KnowledgeBases[0].Name != "First KB" {
+		t.Fatalf("knowledge_bases[0] = %#v, want kb-a / First KB", cfg.KnowledgeBases[0])
+	}
+	if cfg.KnowledgeBases[1].ID != "kb-b" || cfg.KnowledgeBases[1].Name != "Second KB" {
+		t.Fatalf("knowledge_bases[1] = %#v, want kb-b / Second KB", cfg.KnowledgeBases[1])
 	}
 }
 

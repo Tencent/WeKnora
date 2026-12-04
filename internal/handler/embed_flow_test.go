@@ -85,6 +85,10 @@ func (f *flowEmbedSvc) PublicConfig(context.Context, *types.EmbedChannel) types.
 	return types.EmbedChannelPublicConfig{}
 }
 
+func (f *flowEmbedSvc) MentionableKnowledgeBaseIDs(context.Context, *types.EmbedChannel) []string {
+	return nil
+}
+
 func (f *flowEmbedSvc) SuggestedQuestions(context.Context, *types.EmbedChannel, int) ([]types.SuggestedQuestion, error) {
 	return nil, nil
 }
@@ -213,7 +217,7 @@ func TestPatchEmbedChatPayloadInjectsAgentID(t *testing.T) {
 		`"skill_names":["s"],"summary_model_id":"model-x","question_origin":{"knowledge_base_id":"kb-x"},` +
 		`"page_context":{"knowledge_base_id":"kb-x"}}`
 
-	patched, err := patchEmbedChatPayload(strings.NewReader(body), ch, false)
+	patched, err := patchEmbedChatPayload(strings.NewReader(body), ch, false, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -255,11 +259,43 @@ func TestPatchEmbedChatPayloadInjectsAgentID(t *testing.T) {
 	}
 }
 
+func TestPatchEmbedChatPayloadKeepsMountedKbMentionsOnly(t *testing.T) {
+	ch := &types.EmbedChannel{AgentID: "agent-embed-42"}
+	body := `{"query":"hello","mentioned_items":[` +
+		`{"id":"kb-mounted","name":"Mounted","type":"kb"},` +
+		`{"id":"kb-other","name":"Other","type":"kb"},` +
+		`{"id":"doc-1","name":"Doc","type":"file","kb_id":"kb-mounted"},` +
+		`{"id":"tag-1","name":"Tag","type":"tag","kb_id":"kb-mounted"},` +
+		`{"id":"mcp-1","name":"MCP","type":"mcp"},` +
+		`{"id":"","name":"NoID","type":"kb"},` +
+		`"not-an-object"]}`
+
+	patched, err := patchEmbedChatPayload(strings.NewReader(body), ch, false, []string{"kb-mounted"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var payload map[string]any
+	if err := json.Unmarshal(patched, &payload); err != nil {
+		t.Fatal(err)
+	}
+	items, ok := payload["mentioned_items"].([]any)
+	if !ok {
+		t.Fatalf("mentioned_items = %#v, want a JSON array", payload["mentioned_items"])
+	}
+	if len(items) != 1 {
+		t.Fatalf("mentioned_items = %v, want only the mounted-kb mention", payload["mentioned_items"])
+	}
+	kept, ok := items[0].(map[string]any)
+	if !ok || kept["id"] != "kb-mounted" || kept["type"] != "kb" {
+		t.Fatalf("mentioned_items[0] = %v, want the mounted-kb mention", items[0])
+	}
+}
+
 func TestPatchEmbedChatPayloadWebSearchRequiresClientOptIn(t *testing.T) {
 	ch := &types.EmbedChannel{AgentID: "agent-1", AllowWebSearch: true}
 	body := `{"query":"hello","web_search_enabled":false}`
 
-	patched, err := patchEmbedChatPayload(strings.NewReader(body), ch, false)
+	patched, err := patchEmbedChatPayload(strings.NewReader(body), ch, false, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -272,7 +308,7 @@ func TestPatchEmbedChatPayloadWebSearchRequiresClientOptIn(t *testing.T) {
 	}
 
 	bodyOn := `{"query":"hello","web_search_enabled":true}`
-	patchedOn, err := patchEmbedChatPayload(strings.NewReader(bodyOn), ch, false)
+	patchedOn, err := patchEmbedChatPayload(strings.NewReader(bodyOn), ch, false, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -289,7 +325,7 @@ func TestPatchEmbedChatPayloadWebSearchBlockedWhenChannelDisabled(t *testing.T) 
 	ch := &types.EmbedChannel{AgentID: "agent-1", AllowWebSearch: false}
 	body := `{"query":"hello","web_search_enabled":true}`
 
-	patched, err := patchEmbedChatPayload(strings.NewReader(body), ch, false)
+	patched, err := patchEmbedChatPayload(strings.NewReader(body), ch, false, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -306,7 +342,7 @@ func TestPatchEmbedChatPayloadStripsAttachmentsWhenUploadDisabled(t *testing.T) 
 	ch := &types.EmbedChannel{AgentID: "agent-1", AllowFileUpload: false}
 	body := `{"query":"hello","images":[{"data":"x"}],"attachment_uploads":[{"file_name":"a.pdf"}],"attachment_ids":["doc-1"]}`
 
-	patched, err := patchEmbedChatPayload(strings.NewReader(body), ch, false)
+	patched, err := patchEmbedChatPayload(strings.NewReader(body), ch, false, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -325,7 +361,7 @@ func TestPatchEmbedChatPayloadKeepsAttachmentIDsWhenUploadAllowed(t *testing.T) 
 	ch := &types.EmbedChannel{AgentID: "agent-1", AllowFileUpload: true}
 	body := `{"query":"hello","attachment_ids":["doc-1","doc-2"]}`
 
-	patched, err := patchEmbedChatPayload(strings.NewReader(body), ch, false)
+	patched, err := patchEmbedChatPayload(strings.NewReader(body), ch, false, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -341,7 +377,7 @@ func TestPatchEmbedChatPayloadKeepsAttachmentIDsWhenUploadAllowed(t *testing.T) 
 
 func TestPatchEmbedChatPayloadAgentMode(t *testing.T) {
 	ch := &types.EmbedChannel{AgentID: "agent-embed-99"}
-	patched, err := patchEmbedChatPayload(bytes.NewReader(nil), ch, true)
+	patched, err := patchEmbedChatPayload(bytes.NewReader(nil), ch, true, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -359,7 +395,7 @@ func TestPatchEmbedChatPayloadAgentMode(t *testing.T) {
 
 func TestPatchEmbedChatPayloadInvalidJSON(t *testing.T) {
 	ch := &types.EmbedChannel{AgentID: "agent-1"}
-	_, err := patchEmbedChatPayload(strings.NewReader("{not-json"), ch, false)
+	_, err := patchEmbedChatPayload(strings.NewReader("{not-json"), ch, false, nil)
 	if err == nil || !strings.Contains(err.Error(), "invalid embed chat json") {
 		t.Fatalf("expected invalid json error, got %v", err)
 	}
@@ -367,7 +403,7 @@ func TestPatchEmbedChatPayloadInvalidJSON(t *testing.T) {
 
 func TestPatchEmbedChatPayloadInvalidBody(t *testing.T) {
 	ch := &types.EmbedChannel{AgentID: "agent-1"}
-	_, err := patchEmbedChatPayload(badReader{}, ch, false)
+	_, err := patchEmbedChatPayload(badReader{}, ch, false, nil)
 	if err == nil || !strings.Contains(err.Error(), "invalid embed chat request body") {
 		t.Fatalf("expected invalid body error, got %v", err)
 	}

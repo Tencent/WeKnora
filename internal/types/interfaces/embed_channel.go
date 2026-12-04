@@ -31,6 +31,9 @@ type EmbedChannelService interface {
 	IssuePreviewSession(ctx context.Context, tenantID uint64, channelID string) (sessionToken string, expiresIn int, err error)
 	ResolveSessionToken(ctx context.Context, token string) (*types.EmbedSessionGrant, error)
 	PublicConfig(ctx context.Context, ch *types.EmbedChannel) types.EmbedChannelPublicConfig
+	// MentionableKnowledgeBaseIDs returns the knowledge bases an embed
+	// visitor may @-mention: exactly the agent's mounted set (#4046).
+	MentionableKnowledgeBaseIDs(ctx context.Context, ch *types.EmbedChannel) []string
 	SuggestedQuestions(ctx context.Context, ch *types.EmbedChannel, limit int) ([]types.SuggestedQuestion, error)
 	EmbedChunk(ctx context.Context, ch *types.EmbedChannel, chunkID string) (*types.Chunk, error)
 	EmbedDisplayTitle(ctx context.Context, ch *types.EmbedChannel) string

@@ -101,24 +101,34 @@ func (ch *EmbedChannel) AllowedOriginsList() []string {
 	return origins
 }
 
+// EmbedChannelKnowledgeBase is one knowledge base mounted on the channel's
+// agent, exposed to anonymous embed clients so the widget can offer it in
+// the @-mention menu (#4046). The IDs are already public via
+// KnowledgeBaseIDs; this only adds the display name.
+type EmbedChannelKnowledgeBase struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
 // EmbedChannelPublicConfig is returned to anonymous embed clients (no secrets).
 type EmbedChannelPublicConfig struct {
-	ChannelID              string   `json:"channel_id"`
-	Name                   string   `json:"name"`
-	DisplayTitle           string   `json:"display_title"`
-	KnowledgeBaseIDs       []string `json:"knowledge_base_ids,omitempty"`
-	AgentID                string   `json:"agent_id"`
-	AgentName              string   `json:"agent_name,omitempty"`
-	AgentAvatar            string   `json:"agent_avatar,omitempty"`
-	WelcomeMessage         string   `json:"welcome_message"`
-	PrimaryColor           string   `json:"primary_color,omitempty"`
-	PageTitle              string   `json:"page_title,omitempty"`
-	HeaderTitleMode        string   `json:"header_title_mode,omitempty"`
-	ShowSuggestedQuestions bool     `json:"show_suggested_questions"`
-	AllowedOrigins         []string `json:"allowed_origins,omitempty"`
-	WidgetPosition         string   `json:"widget_position,omitempty"`
-	AllowWebSearch         bool     `json:"allow_web_search"`
-	AllowFileUpload        bool     `json:"allow_file_upload"`
+	ChannelID              string                      `json:"channel_id"`
+	Name                   string                      `json:"name"`
+	DisplayTitle           string                      `json:"display_title"`
+	KnowledgeBaseIDs       []string                    `json:"knowledge_base_ids,omitempty"`
+	KnowledgeBases         []EmbedChannelKnowledgeBase `json:"knowledge_bases,omitempty"`
+	AgentID                string                      `json:"agent_id"`
+	AgentName              string                      `json:"agent_name,omitempty"`
+	AgentAvatar            string                      `json:"agent_avatar,omitempty"`
+	WelcomeMessage         string                      `json:"welcome_message"`
+	PrimaryColor           string                      `json:"primary_color,omitempty"`
+	PageTitle              string                      `json:"page_title,omitempty"`
+	HeaderTitleMode        string                      `json:"header_title_mode,omitempty"`
+	ShowSuggestedQuestions bool                        `json:"show_suggested_questions"`
+	AllowedOrigins         []string                    `json:"allowed_origins,omitempty"`
+	WidgetPosition         string                      `json:"widget_position,omitempty"`
+	AllowWebSearch         bool                        `json:"allow_web_search"`
+	AllowFileUpload        bool                        `json:"allow_file_upload"`
 	// AgentWebSearchEnabled reflects whether the bound agent has web search configured.
 	AgentWebSearchEnabled bool `json:"agent_web_search_enabled"`
 	// AgentImageUploadEnabled reflects whether the bound agent supports image upload.

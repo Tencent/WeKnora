@@ -388,6 +388,7 @@ export default {
     agentNotReadyDetail: 'Agent не готов. Пожалуйста, настройте следующее: {reasons}',
     sharedAgentNotReadyDetail: 'Общий agent «{agentName}» не готов (отсутствует: {reasons}). Обратитесь к администратору организации, которая поделилась agent.',
     knowledgeBase: 'База знаний',
+    mentionKnowledgeBase: 'Упомянуть базу знаний',
     knowledgeBaseWithCount: 'База знаний ({count})',
     notConfigured: 'Не настроено',
     sharedAgentModelLabel: 'Модель из общего агента',

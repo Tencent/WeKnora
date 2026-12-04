@@ -273,6 +273,7 @@ export default {
       notConfigured: 'Web検索エンジンが未設定です'
     },
     knowledgeBase: 'ナレッジベース',
+    mentionKnowledgeBase: 'ナレッジベースをメンション',
     knowledgeBaseWithCount: 'ナレッジベース（{count}）',
     notConfigured: '未設定',
     sharedAgentModelLabel: '共有エージェントのモデル',

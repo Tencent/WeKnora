@@ -388,6 +388,7 @@ export default {
     agentNotReadyDetail: '智慧代理「{agentName}」未就緒，需要設定以下內容：{reasons}',
     sharedAgentNotReadyDetail: '共享智慧代理「{agentName}」尚未就緒（缺少：{reasons}），請聯絡分享方管理員完成設定。',
     knowledgeBase: '知識庫',
+    mentionKnowledgeBase: '提及知識庫',
     knowledgeBaseWithCount: '知識庫({count})',
     notConfigured: '未設定',
     sharedAgentModelLabel: '共享智慧代理設定的模型',

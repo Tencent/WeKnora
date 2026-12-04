@@ -182,7 +182,7 @@ func TestEmbedChatCapCoversAttachmentBudget(t *testing.T) {
 func TestPatchEmbedChatPayloadKeepsReadErrorReachable(t *testing.T) {
 	ch := embedChatTestChannel()
 	capped := http.MaxBytesReader(httptest.NewRecorder(), io.NopCloser(strings.NewReader(`{"query":"hello"}`)), 4)
-	_, err := patchEmbedChatPayload(capped, ch, false)
+	_, err := patchEmbedChatPayload(capped, ch, false, nil)
 	if err == nil {
 		t.Fatal("expected an error from a capped body")
 	}
