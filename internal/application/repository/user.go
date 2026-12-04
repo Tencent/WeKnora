@@ -169,7 +169,14 @@ func (r *userRepository) ListUsers(ctx context.Context, query string, offset, li
 	var users []*types.User
 	dbQuery := r.db.WithContext(ctx)
 	if q := strings.TrimSpace(query); q != "" {
-		dbQuery = applyUserKeywordFilter(dbQuery, q)
+		pattern := "%" + escapeLikeKeyword(q) + "%"
+		dbQuery = dbQuery.Where(`(LOWER(username) LIKE LOWER(?) ESCAPE ? OR LOWER(email) LIKE LOWER(?) ESCAPE ?
+ OR EXISTS (SELECT 1 FROM external_identities e WHERE e.user_id=users.id AND e.provider='sourceid'
+ AND LOWER(e.employee_no) LIKE LOWER(?) ESCAPE ?)
+ OR EXISTS (SELECT 1 FROM source_id_enrollments e WHERE e.user_id=users.id
+ AND LOWER(e.employee_no) LIKE LOWER(?) ESCAPE ?))`,
+			pattern, likeEscapeChar, pattern, likeEscapeChar, pattern, likeEscapeChar, pattern, likeEscapeChar)
+
 	}
 	if active, ok := ctx.Value(types.PlatformUserStatusFilterKey{}).(bool); ok {
 		dbQuery = dbQuery.Where("is_active = ?", active)
@@ -353,7 +360,8 @@ func (r *userRepository) RevokeSystemAdmin(ctx context.Context, userID, actorID 
 
 		user.IsSystemAdmin = false
 		user.UpdatedAt = time.Now().UTC().Truncate(time.Microsecond)
-		if err := tx.Model(&user).Updates(map[string]interface{}{"is_system_admin": false, "updated_at": user.UpdatedAt}).Error; err != nil {
+		if err := tx.Model(&user).
+			Updates(map[string]interface{}{"is_system_admin": false, "updated_at": user.UpdatedAt}).Error; err != nil {
 			return err
 		}
 		revoked = &user

@@ -196,7 +196,7 @@ func TestPlatformUserConsoleHTTPAndBrowser(t *testing.T) {
 		}
 		response, err := http.DefaultClient.Do(request)
 		require.NoError(t, err)
-		defer response.Body.Close()
+		defer func() { _ = response.Body.Close() }()
 		var output bytes.Buffer
 		_, err = output.ReadFrom(response.Body)
 		require.NoError(t, err)

@@ -1836,7 +1836,7 @@ type ListAllUsersResponse struct {
 // @Tags         System Admin
 // @Produce      json
 // @Param        q      query string false "Filter by username or email" extensions(x-agent)
-// @Param        offset query int    false "Page offset" default(0) minimum(0) extensions(x-agent,x-agent-maximum=1000000)
+// @Param offset query int false "Page offset" default(0) minimum(0) extensions(x-agent,x-agent-maximum=1000000)
 // @Param        limit  query int    false "Page size (max 200)" default(50) minimum(1) maximum(200) extensions(x-agent,x-agent-maximum=50)
 // @Success      200  {object}  ListAllUsersResponse  "Users retrieved successfully"
 // @Failure      403  {object}  map[string]interface{}  "Forbidden: not a system admin"
@@ -1892,6 +1892,16 @@ func (h *SystemHandler) ListUsers(c *gin.Context) {
 			if external {
 				info.AuthSource = "oa"
 			}
+		}
+		if employees, ok := h.userSvc.(interface {
+			PlatformEmployeeNo(context.Context, string) (string, error)
+		}); ok {
+			employee, err := employees.PlatformEmployeeNo(ctx, u.ID)
+			if err != nil {
+				c.JSON(503, gin.H{"error": "Employee identity unavailable"})
+				return
+			}
+			info.EmployeeNo = employee
 		}
 		infos = append(infos, info)
 	}

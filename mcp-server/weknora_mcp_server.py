@@ -98,6 +98,13 @@ def require_network_transport_auth(transport: str) -> str:
     if mode == "weknora_api_key":
         return ""
 
+    if transport in ("sse", "http"):
+        logger.error(
+            "MCP_AUTH_MODE=weknora_api_key is required for network transports; "
+            "shared credentials cannot enforce employee account suspension."
+        )
+        sys.exit(1)
+
     token = network_transport_auth_token()
     if transport in ("sse", "http") and not token:
         logger.error(
@@ -128,7 +135,15 @@ async def validate_weknora_api_key(api_key: str, tenant_id: str = "") -> bool:
             )
             if response.status_code == 409:
                 raise WorkspaceRequiredError()
-            return response.ok
+            if not response.ok:
+                return False
+            data = response.json().get("data", {})
+            return (
+                data.get("credential_scope_type") == "user_mcp"
+                and data.get("user", {}).get("is_active") is True
+            )
+        except (ValueError, TypeError, AttributeError):
+            return False
         except RequestException as exc:
             logger.warning("Unable to validate MCP caller API key: %s", exc)
             return False

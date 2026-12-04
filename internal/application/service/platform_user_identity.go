@@ -32,6 +32,15 @@ func (s *userService) RevokeSystemAdminVersioned(ctx context.Context, id, actor 
 
 var ErrExternalAccountPassword = errors.New("externally managed accounts cannot reset a local password")
 
+func (s *userService) PlatformEmployeeNo(ctx context.Context, id string) (string, error) {
+	if store, ok := s.userRepo.(interface {
+		PlatformEmployeeNo(context.Context, string) (string, error)
+	}); ok {
+		return store.PlatformEmployeeNo(ctx, id)
+	}
+	return "", nil
+}
+
 func (s *userService) IsExternalAccount(ctx context.Context, id string) (bool, error) {
 	user, err := s.userRepo.GetUserByID(ctx, id)
 	if err != nil {

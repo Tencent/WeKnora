@@ -86,6 +86,7 @@ class TransportRegressionTest(unittest.TestCase):
         import weknora_mcp_server as srv
 
         response = mock.Mock(ok=True)
+        response.json.return_value = {"data": {"credential_scope_type": "user_mcp", "user": {"is_active": True}}}
         with mock.patch.object(srv.requests, "get", return_value=response) as get:
             self.assertTrue(asyncio.run(srv.validate_weknora_api_key("person-a-key")))
 
@@ -97,6 +98,7 @@ class TransportRegressionTest(unittest.TestCase):
         import weknora_mcp_server as srv
 
         response = mock.Mock(ok=True, status_code=200)
+        response.json.return_value = {"data": {"credential_scope_type": "user_mcp", "user": {"is_active": True}}}
         with mock.patch.object(srv.requests, "get", return_value=response) as get:
             self.assertTrue(asyncio.run(srv.validate_weknora_api_key("person-a-key", "42")))
 
@@ -112,6 +114,22 @@ class TransportRegressionTest(unittest.TestCase):
         with mock.patch.object(srv.requests, "get", return_value=response):
             with self.assertRaises(srv.WorkspaceRequiredError):
                 asyncio.run(srv.validate_weknora_api_key("person-a-key"))
+
+    def test_network_transport_rejects_shared_credentials(self):
+        import weknora_mcp_server as srv
+        with mock.patch.dict(os.environ, {"MCP_AUTH_MODE": "shared", "MCP_SERVER_AUTH_TOKEN": "fixture"}):
+            for transport in ("http", "sse"):
+                with self.assertRaises(SystemExit):
+                    srv.require_network_transport_auth(transport)
+
+    def test_passthrough_rejects_service_keys_inactive_and_missing_identity(self):
+        import weknora_mcp_server as srv
+        for payload in ({}, {"data": {"credential_scope_type": "tenant", "user": {"is_active": True}}},
+                        {"data": {"credential_scope_type": "user_mcp", "user": {"is_active": False}}}):
+            response = mock.Mock(ok=True, status_code=200)
+            response.json.return_value = payload
+            with mock.patch.object(srv.requests, "get", return_value=response):
+                self.assertFalse(asyncio.run(srv.validate_weknora_api_key("fixture")))
 
 
 class MCPAuthMiddlewareTest(unittest.TestCase):
@@ -221,9 +239,23 @@ class HttpStatelessSmokeTest(unittest.TestCase):
         with socket.socket() as listener:
             listener.bind(("127.0.0.1", 0))
             port = listener.getsockname()[1]
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        class Backend(BaseHTTPRequestHandler):
+            def do_GET(self):
+                if self.path != "/auth/me" or self.headers.get("X-API-Key") != "test-token":
+                    self.send_response(401); self.end_headers(); return
+                self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers()
+                self.wfile.write(json.dumps({"data": {"credential_scope_type": "user_mcp", "user": {"is_active": True}}}).encode())
+            def log_message(self, *args):
+                pass
+        backend = ThreadingHTTPServer(("127.0.0.1", 0), Backend)
+        threading.Thread(target=backend.serve_forever, daemon=True).start()
+        self.addCleanup(backend.server_close)
+        self.addCleanup(backend.shutdown)
         env = {
             **os.environ,
-            "MCP_AUTH_MODE": "shared",
+            "WEKNORA_BASE_URL": f"http://127.0.0.1:{backend.server_port}",
+            "MCP_AUTH_MODE": "weknora_api_key",
             "MCP_SERVER_AUTH_TOKEN": "test-token",
             "WEKNORA_API_KEY": "test-key",
         }

@@ -15,6 +15,7 @@ try {
   }
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome', headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] })
   const page = await browser.newPage({ viewport: { width: 1440, height: 1100 } })
+  page.on('pageerror', error => console.error('PLATFORM_PAGE_ERROR:', error.message))
   await page.route('**/*', route => new URL(route.request().url()).hostname === '127.0.0.1' ? route.continue() : route.abort())
   await page.goto('http://127.0.0.1:18963/tests/platform-users/index.html')
   await page.getByLabel('Password', { exact: true }).fill(process.env.PLATFORM_USER_PASSWORD)

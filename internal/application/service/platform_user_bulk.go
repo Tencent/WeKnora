@@ -99,7 +99,9 @@ func (s *userService) BulkPlatformUsers(
 					if row.ExpectedUpdatedAt == nil {
 						err = ErrUserVersionRequired
 					} else {
-						mutation := context.WithValue(ctx, types.PlatformUserExpectedVersionKey{}, *row.ExpectedUpdatedAt)
+						mutation := context.WithValue(
+							ctx, types.PlatformUserExpectedVersionKey{}, *row.ExpectedUpdatedAt,
+						)
 						user, err = s.SetUserActive(mutation, user.ID, actor, request.Operation == "enable")
 					}
 				}

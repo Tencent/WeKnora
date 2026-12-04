@@ -282,6 +282,7 @@ export function checkStorageEngine(req: StorageCheckRequest): Promise<{ data: St
 // ---- System Admin Management ----
 
 export interface SystemAdminUser {
+ employee_no?: string
  auth_source?: 'local' | 'oa'
   id: string
   username: string
