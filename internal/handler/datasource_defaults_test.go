@@ -23,6 +23,7 @@ func (s *defaultSourceService) CreateDataSource(_ context.Context, ds *types.Dat
 	ds.ID = "created"
 	return ds, nil
 }
+
 func TestNewDataSourceDefaultsPreserveExplicitSchedules(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	for _, tc := range []struct{ name, extra, schedule, mode string }{
@@ -33,7 +34,8 @@ func TestNewDataSourceDefaultsPreserveExplicitSchedules(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			w := httptest.NewRecorder()
 			c, _ := gin.CreateTestContext(w)
-			c.Request = httptest.NewRequest(http.MethodPost, "/datasource", strings.NewReader(`{"knowledge_base_id":"kb-1","name":"Source","type":"gitlab"`+tc.extra+`}`))
+			body := `{"knowledge_base_id":"kb-1","name":"Source","type":"gitlab"` + tc.extra + `}`
+			c.Request = httptest.NewRequest(http.MethodPost, "/datasource", strings.NewReader(body))
 			c.Request.Header.Set("Content-Type", "application/json")
 			c.Set(types.TenantIDContextKey.String(), uint64(1))
 			svc := &defaultSourceService{}

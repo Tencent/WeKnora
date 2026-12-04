@@ -19,7 +19,8 @@ func TestContentClockProjectionDoesNotChangeSignedRows(t *testing.T) {
 	t.Cleanup(func() { _ = pool.Close() })
 	require.NoError(t, db.AutoMigrate(&types.KnowledgeBase{}))
 	require.False(t, db.Migrator().HasColumn("knowledge_bases", "content_updated_at"))
-	require.NoError(t, db.Exec("CREATE TABLE knowledge_base_content_clocks(knowledge_base_id TEXT PRIMARY KEY,changed_at DATETIME NOT NULL)").Error)
+	require.NoError(t, db.Exec(`CREATE TABLE knowledge_base_content_clocks(
+		knowledge_base_id TEXT PRIMARY KEY,changed_at DATETIME NOT NULL)`).Error)
 	for _, id := range []string{"a", "b"} {
 		require.NoError(t, db.Create(&types.KnowledgeBase{ID: id, TenantID: 1, Name: id}).Error)
 	}
@@ -57,8 +58,10 @@ func TestContentClockHistoricalAdditionFallback(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = pool.Close() })
 	require.NoError(t, db.AutoMigrate(&types.KnowledgeBase{}))
-	require.NoError(t, db.Exec(`CREATE TABLE knowledges(id TEXT PRIMARY KEY, knowledge_base_id TEXT, tenant_id INTEGER, channel TEXT, created_at DATETIME, deleted_at DATETIME)`).Error)
-	require.NoError(t, db.Exec(`CREATE TABLE knowledge_base_content_clocks(knowledge_base_id TEXT PRIMARY KEY,changed_at DATETIME NOT NULL)`).Error)
+	require.NoError(t, db.Exec(`CREATE TABLE knowledges(id TEXT PRIMARY KEY,
+		knowledge_base_id TEXT, tenant_id INTEGER, channel TEXT, created_at DATETIME, deleted_at DATETIME)`).Error)
+	require.NoError(t, db.Exec(`CREATE TABLE knowledge_base_content_clocks(
+		knowledge_base_id TEXT PRIMARY KEY,changed_at DATETIME NOT NULL)`).Error)
 	for _, id := range []string{"historical", "empty", "other"} {
 		require.NoError(t, db.Create(&types.KnowledgeBase{ID: id, TenantID: 1, Name: id}).Error)
 	}
@@ -78,7 +81,8 @@ func TestContentClockHistoricalAdditionFallback(t *testing.T) {
 		{"staged", "historical", "feishu_personal", 1, future, nil},
 		{"other", "other", "web", 1, future, nil},
 	} {
-		require.NoError(t, db.Exec(`INSERT INTO knowledges VALUES(?,?,?,?,?,?)`, row.id, row.kb, row.tenant, row.channel, row.at, row.deleted).Error)
+		require.NoError(t, db.Exec(`INSERT INTO knowledges VALUES(?,?,?,?,?,?)`,
+			row.id, row.kb, row.tenant, row.channel, row.at, row.deleted).Error)
 	}
 	repo := NewKnowledgeBaseRepository(db)
 	kb, err := repo.GetKnowledgeBaseByID(context.Background(), "historical")
@@ -88,7 +92,8 @@ func TestContentClockHistoricalAdditionFallback(t *testing.T) {
 	require.Equal(t, "document_added", kb.ContentUpdatedAtSource)
 	// Historical personal entries count only after a committed publication
 	// baseline exists; the earlier staging timestamp alone is insufficient.
-	require.NoError(t, db.Exec(`CREATE TABLE knowledge_content_clocks(entry_id TEXT PRIMARY KEY, removed BOOLEAN)`).Error)
+	require.NoError(t, db.Exec(`CREATE TABLE knowledge_content_clocks(
+		entry_id TEXT PRIMARY KEY, removed BOOLEAN)`).Error)
 	require.NoError(t, db.Exec(`INSERT INTO knowledge_content_clocks VALUES('personal:staged', false)`).Error)
 	publishedRepo := NewKnowledgeBaseRepository(db)
 	published, err := publishedRepo.GetKnowledgeBaseByID(context.Background(), "historical")
@@ -107,7 +112,8 @@ func TestContentClockHistoricalAdditionFallback(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, future.Equal(*kb.ContentUpdatedAt))
 	require.Equal(t, "content_change", kb.ContentUpdatedAtSource)
-	metadata, err := repo.GetKnowledgeBaseByID(types.WithLegacyKBAdminMetadata(context.Background(), "historical"), "historical")
+	metadataCtx := types.WithLegacyKBAdminMetadata(context.Background(), "historical")
+	metadata, err := repo.GetKnowledgeBaseByID(metadataCtx, "historical")
 	require.NoError(t, err)
 	require.Nil(t, metadata.ContentUpdatedAt)
 	require.Nil(t, metadata.LatestDocumentAddedAt)

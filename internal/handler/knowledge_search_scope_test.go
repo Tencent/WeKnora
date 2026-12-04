@@ -30,11 +30,14 @@ type scopedFileSearch struct {
 	scopes []types.KnowledgeSearchScope
 }
 
-func (s *scopedFileSearch) SearchKnowledgeForScopes(_ context.Context, scopes []types.KnowledgeSearchScope, _ string, _, _ int, _ []string) ([]*types.Knowledge, bool, int64, error) {
+func (s *scopedFileSearch) SearchKnowledgeForScopes(
+	_ context.Context, scopes []types.KnowledgeSearchScope, _ string, _, _ int, _ []string,
+) ([]*types.Knowledge, bool, int64, error) {
 	s.called = true
 	s.scopes = scopes
 	return []*types.Knowledge{{ID: "doc", KnowledgeBaseID: scopes[0].KBID}}, false, 1, nil
 }
+
 func TestScopedFileSearchAuthorizesStorageTenant(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	for _, id := range []string{"own", "foreign"} {
