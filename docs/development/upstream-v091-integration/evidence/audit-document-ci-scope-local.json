@@ -1,0 +1,43 @@
+{
+  "local_tests": {
+    "passed": 6,
+    "failed": 0,
+    "scope": "strict paths and actual temporary Git history, rename/code/data/history failure cases"
+  },
+  "actual_repository_history_probes": [
+    {
+      "case": "audit52 includes checker code",
+      "base": "5860093ef5bbcd4b2730ec8f492875d1381063a9",
+      "head": "84e282ba321c59a401c12d51bdd4c0d443e06d1b",
+      "skip_complete_backend": false,
+      "reason": "runtime_or_unknown_changes"
+    },
+    {
+      "case": "audit50 only documents",
+      "base": "9f39e932915e3a325fe9083ae6bf7a18900c542f",
+      "head": "18a14203651a2c83fb571104f0408c0228a7f70c",
+      "skip_complete_backend": true,
+      "reason": "audit_documents_only"
+    },
+    {
+      "case": "actual URL parser fix",
+      "base": "b16ee67089497acbe1cd908dd3f5dc698eeb21e2",
+      "head": "9f39e932915e3a325fe9083ae6bf7a18900c542f",
+      "skip_complete_backend": false,
+      "reason": "runtime_or_unknown_changes"
+    }
+  ],
+  "guards": [
+    "only numbered audit reports, three inventory/review JSONs and direct evidence JSON eligible",
+    "dataset/corpus/test/runtime/migration/config/CI/unrecognized changes retain full backend",
+    "missing/invalid history and missing classifier output retain full backend",
+    "all other source evidence, portal/RBAC/race, database and MCP jobs unchanged"
+  ],
+  "initial_local_failure": "All behavior assertions passed; Windows read-only Git objects prevented fixture cleanup. Added path-bounded readonly-file cleanup;6 roots now PASS and only3 exact owned failed fixtures removed.",
+  "log_sha256": "2e3e424223357137bf6433e4790bf55b8d6072868a3a8506e4180c5985cd6504",
+  "ci": "NOT_RUN_AT_CREATION",
+  "real_docs_only_workflow_fast_path": "NOT_RUN",
+  "measured_ci_time_saving": "NOT_RUN",
+  "test_server_operations": false,
+  "application_runtime_changes": false
+}
