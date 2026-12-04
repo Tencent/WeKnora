@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/utils"
 	"github.com/gin-gonic/gin"
@@ -21,7 +22,7 @@ import (
 func GinMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		mgr := GetManager()
-		if !mgr.Enabled() || !shouldTrace(c) {
+		if !mgr.Enabled() || logger.PrivatePayload(c.Request.Context()) || !shouldTrace(c) {
 			c.Next()
 			return
 		}

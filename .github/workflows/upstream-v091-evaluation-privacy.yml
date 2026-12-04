@@ -1,0 +1,79 @@
+name: Evaluation private diagnostics
+on:
+  pull_request:
+    paths:
+      - internal/middleware/logger.go
+      - internal/middleware/recovery.go
+      - internal/middleware/evaluation_log_privacy_test.go
+      - internal/tracing/langfuse/**
+      - internal/application/service/evaluation_dataset_library.go
+      - internal/application/service/evaluation_dataset_privacy_test.go
+      - internal/application/service/evaluation_runs.go
+      - .github/workflows/upstream-v091-evaluation-privacy.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: evaluation-privacy-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  private-diagnostics-race:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Same canaries reproduce the accepted baseline gaps
+        env:
+          GOMAXPROCS: '2'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir privacy-evidence
+          baseline="$RUNNER_TEMP/privacy-baseline"
+          git worktree add --detach "$baseline" 36eba7982cf15d99af20669cc1d901870c220cec
+          for file in internal/middleware/evaluation_log_privacy_test.go \
+            internal/tracing/langfuse/private_payload_test.go \
+            internal/application/service/evaluation_dataset_privacy_test.go; do
+            cp "$file" "$baseline/$file"
+          done
+          set +e
+          (cd "$baseline" && go test -race -json -p 2 -count=1 -timeout=4m \
+            ./internal/middleware ./internal/tracing/langfuse ./internal/application/service \
+            -run '^Test(EvaluationHTTPDiagnosticsExcludePrivateMaterial|PrivatePayloadNeverExportsModelOrPipelineObservations|EvaluationDatasetImportPrivateSQL)$') \
+            > privacy-evidence/baseline.jsonl 2> privacy-evidence/baseline.stderr
+          result=$?
+          set -e
+          test "$result" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          rows=[json.loads(line) for line in Path('privacy-evidence/baseline.jsonl').read_text().splitlines()]
+          assert not any(r.get('Action')=='build-fail' for r in rows)
+          failed={r.get('Test') for r in rows if r.get('Action')=='fail'}
+          assert {'TestEvaluationHTTPDiagnosticsExcludePrivateMaterial',
+                  'TestPrivatePayloadNeverExportsModelOrPipelineObservations',
+                  'TestEvaluationDatasetImportPrivateSQL'} <= failed,failed
+          PY
+      - name: HTTP, exporter, model wrappers and private SQL controls
+        env:
+          GOMAXPROCS: '2'
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD > privacy-evidence/source.txt
+          go test -race -json -p 2 -count=3 -timeout=4m ./internal/middleware ./internal/tracing/langfuse \
+            ./internal/logger ./internal/models/chat ./internal/models/rerank ./internal/models/embedding \
+            > privacy-evidence/diagnostics.jsonl 2> privacy-evidence/diagnostics.stderr
+          go test -race -json -p 2 -count=3 -timeout=4m ./internal/application/service \
+            -run '^TestEvaluationDatasetImportPrivateSQL$' \
+            > privacy-evidence/sql.jsonl 2> privacy-evidence/sql.stderr
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: evaluation-private-diagnostics-${{ github.sha }}
+          path: privacy-evidence/

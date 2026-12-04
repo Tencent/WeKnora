@@ -104,6 +104,7 @@ func (e *EvaluationService) StartEvaluationRun(
 ) (
 	*interfaces.EvaluationRunView, error,
 ) {
+	ctx = logger.WithPrivatePayload(ctx)
 	c := request.EvaluationRunConfig
 	if err := normalizeEvaluationRunConfig(&c); err != nil {
 		return nil, err
@@ -167,6 +168,7 @@ func (e *EvaluationService) launchEvaluationRun(
 ) (
 	*interfaces.EvaluationRunView, error,
 ) {
+	ctx = logger.WithPrivatePayload(ctx)
 	questions, err := e.evaluationRunQuestions(ctx, *c)
 	if err != nil {
 		return nil, err
@@ -333,6 +335,7 @@ func (e *EvaluationService) ListEvaluationRunsPage(
 func (e *EvaluationService) GetEvaluationRun(ctx context.Context, id string, offset int) (
 	*interfaces.EvaluationRunView, []interfaces.EvaluationItemView, error,
 ) {
+	ctx = logger.WithPrivatePayload(ctx)
 	tenant, err := evaluationDatasetTenant(ctx)
 	if err != nil {
 		return nil, nil, err
@@ -358,6 +361,7 @@ func (e *EvaluationService) GetEvaluationRun(ctx context.Context, id string, off
 func (e *EvaluationService) ControlEvaluationRun(ctx context.Context, id, action, revision string) (
 	*interfaces.EvaluationRunView, error,
 ) {
+	ctx = logger.WithPrivatePayload(ctx)
 	tenant, err := evaluationDatasetTenant(ctx)
 	if err != nil {
 		return nil, err

@@ -1,0 +1,26 @@
+{
+  "baseline": "36eba7982cf15d99af20669cc1d901870c220cec",
+  "baseline_failed_tests": [
+    "TestPrivatePayloadNeverExportsModelOrPipelineObservations",
+    "TestEvaluationHTTPDiagnosticsExcludePrivateMaterial//api/v1/evaluation/datasets",
+    "TestEvaluationHTTPDiagnosticsExcludePrivateMaterial//api/v1/evaluation/runs/run-id",
+    "TestEvaluationHTTPDiagnosticsExcludePrivateMaterial//api/v1/evaluation/unknown/private-document-name",
+    "TestEvaluationHTTPDiagnosticsExcludePrivateMaterial"
+  ],
+  "candidate_pass_instances": 21,
+  "candidate_repetitions": 3,
+  "http_and_enabled_exporter_canaries": "PASS",
+  "ordinary_tracing_and_personal_mcp_controls": "PASS",
+  "local_service_sql_command": "FAIL_WINDOWS_LINK_MISSING_RSTRtMGR_LIBRARY",
+  "local_service_sql_tests": "NOT_RUN",
+  "cloud_postgres_sql_race": "NOT_RUN_AT_CREATION",
+  "test_deployment": "NOT_RUN",
+  "private_dataset_import": "NOT_RUN",
+  "production": "NOT_RUN",
+  "observed_private_data_incident": false,
+  "model_invocations_in_contracts": 0,
+  "limits": [
+    "Canary tests are not real business A/B or a model billing measurement.",
+    "Physical model call ledger, usage, retry and settlement code are unchanged."
+  ]
+}
