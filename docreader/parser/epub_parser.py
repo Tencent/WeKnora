@@ -8,12 +8,14 @@ import logging
 import os
 import posixpath
 import tempfile
+from contextlib import suppress
 from xml.etree import ElementTree
 from urllib.parse import unquote, urlsplit
 import uuid
 from typing import Dict
 
 from bs4 import BeautifulSoup
+from bs4.dammit import EncodingDetector
 import ebooklib
 from ebooklib import epub
 
@@ -262,9 +264,16 @@ class EPUBParser(BaseParser):
         image_aliases: Dict[str, str] | None = None,
     ) -> str:
         try:
-            # EpubHtml's serializer parses its input as UTF-8. Read the original
-            # item bytes so BeautifulSoup can honor a Unicode byte order mark.
             html_content = epub.EpubItem.get_content(html_item)
+            # XHTML defaults to UTF-8. Guessing on short chapters can turn £ into Â£.
+            # Leave declared encodings and non-UTF-8 bytes (including UTF-16 BOMs)
+            # to BeautifulSoup.
+            if (
+                isinstance(html_content, bytes)
+                and not EncodingDetector.find_declared_encoding(html_content, is_html=True)
+            ):
+                with suppress(UnicodeDecodeError):
+                    html_content = html_content.decode("utf-8-sig")
             soup = BeautifulSoup(html_content, "lxml")
             title_tag = soup.find(["h1", "h2"])
             if title_tag and any(

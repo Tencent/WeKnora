@@ -221,6 +221,10 @@ def _epub_with_encoded_chapter(encoding: str, *, missing_navigation: bool) -> by
     elif encoding == "utf-16-be":
         chapter = codecs.BOM_UTF16_BE + chapter
 
+    return _epub_with_chapter_bytes(chapter, missing_navigation=missing_navigation)
+
+
+def _epub_with_chapter_bytes(chapter: bytes, *, missing_navigation: bool) -> bytes:
     output = BytesIO()
     with zipfile.ZipFile(BytesIO(_minimal_epub_bytes())) as original:
         with zipfile.ZipFile(output, "w") as archive:
@@ -306,6 +310,18 @@ class EPUBParserTest(unittest.TestCase):
                     )
                 fallback.assert_not_called()
                 self.assertIn("Café 中文 日本語", document.content)
+
+    def test_short_utf8_chapter_without_encoding_declaration(self):
+        chapter = (
+            '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>One</title></head>'
+            "<body><h1>One</h1><p>£50</p></body></html>"
+        ).encode("utf-8")
+        document = Parser().parse_file(
+            "prices.epub",
+            "epub",
+            _epub_with_chapter_bytes(chapter, missing_navigation=False),
+        )
+        self.assertIn("£50", document.content.splitlines())
 
     def assert_literal_path_image_bytes(self, *, use_fallback: bool):
         cases = (
