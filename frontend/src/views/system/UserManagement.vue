@@ -14,7 +14,7 @@
     <Teleport to="#system-users-toolbar">
       <div v-show="active" class="user-management__tools">
         <select v-model="statusFilter" :disabled="locked || loading"
-          :aria-label="t('system.globalSettings.userList.colStatus')" @change="refreshUsers">
+          :aria-label="t('system.globalSettings.userList.colStatus')" @change="fetchPage(0, search.trim())">
           <option value="">{{ t('system.globalSettings.userList.colStatus') }}</option>
           <option value="active">{{ t('system.globalSettings.userList.active') }}</option>
           <option value="inactive">{{ t('system.globalSettings.userList.inactive') }}</option>
@@ -41,7 +41,7 @@
               <span class="user-management__name">{{ row.username }}
                 <span v-if="row.id === authStore.currentUserId" class="user-management__self">{{ t('common.me') }}</span>
               </span>
-              <span class="user-management__email">{{ row.email }}</span>
+              <span class="user-management__email">{{ row.email }} ? {{ row.auth_source === 'oa' ? 'OA' : 'Local' }}</span>
             </div>
           </template>
           <template #status="{ row }">
@@ -72,6 +72,7 @@
           <template #created="{ row }"><span class="user-management__date">{{ formatDate(row.created_at) }}</span></template>
           <template #actions="{ row }">
             <div class="user-management__actions">
+ <t-button variant="text" size="small" @click="detailsUserId = row.id; detailsVisible = true">{{ t('common.view') }}</t-button>
               <ResetPasswordDialog v-if="row.auth_source !== 'oa'" :visible="resetVisibleId === row.id" :active="active" :email="row.email"
                 @update:visible="value => { resetVisibleId = value ? row.id : null }"
                 @busy-change="resetBusy = $event" @announced="announce">
@@ -111,6 +112,8 @@
         </t-button>
       </div>
     </div>
+    <UserAccountDetails v-model:visible="detailsVisible" :user-id="detailsUserId" />
+    <BulkUserManagement @changed="refreshUsers" />
   </section>
 </template>
 
@@ -122,6 +125,8 @@ import { listAllUsers, setUserStatus, promoteUserToSystemAdmin, revokeSystemAdmi
 import { useAuthStore } from '@/stores/auth'
 import CreateUserDialog from './CreateUserDialog.vue'
 import ResetPasswordDialog from './ResetPasswordDialog.vue'
+import BulkUserManagement from './BulkUserManagement.vue'
+import UserAccountDetails from './UserAccountDetails.vue'
 
 const SEARCH_DEBOUNCE_MS = 250
 const props = defineProps<{ active: boolean }>()
@@ -134,6 +139,7 @@ const loadError = ref('')
 const offset = ref(0)
 const limit = 20
 const hasMore = ref(false)
+const detailsUserId = ref(''), detailsVisible = ref(false)
 const search = ref('')
 const statusFilter = ref('')
 const appliedQuery = ref('')

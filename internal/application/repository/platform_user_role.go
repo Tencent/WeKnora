@@ -2,11 +2,14 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/types"
 	"gorm.io/gorm"
 )
+
+var ErrUserVersionConflict = errors.New("account changed; refresh before retrying")
 
 // GrantSystemAdmin uses the same lock order as disable and revoke.
 func (r *userRepository) GrantSystemAdmin(ctx context.Context, id string) (*types.User, error) {

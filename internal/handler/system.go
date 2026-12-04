@@ -1743,7 +1743,7 @@ func (h *SystemHandler) ResetUserPassword(c *gin.Context) {
 	}
 
 	if err := h.userSvc.AdminResetPassword(ctx, user.ID, req.NewPassword); err != nil {
-		if service.IsPasswordPolicyError(err) {
+		if service.IsPasswordPolicyError(err) || errors.Is(err, service.ErrExternalAccountPassword) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 			return
 		}
