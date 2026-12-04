@@ -1,0 +1,100 @@
+name: Evaluation enterprise model defaults
+on:
+  pull_request:
+    paths:
+      - internal/application/service/evaluation*.go
+      - internal/types/default_settings*.go
+      - .github/workflows/upstream-v091-evaluation-model-defaults.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: evaluation-model-defaults-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  defaults-and-retained-results:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      GOMAXPROCS: '2'
+      SYNC_EXECUTION_POSTGRES_DSN: postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable
+      REQUIRE_SYNC_EXECUTION_POSTGRES: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Same actual model admission on accepted baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir evaluation-defaults-evidence
+          baseline="$RUNNER_TEMP/evaluation-defaults-baseline"
+          git worktree add --detach "$baseline" 62f5c8b55a6ec590f15b2c3457e56936044a5d70
+          cp internal/application/service/evaluation_model_defaults_contract_test.go "$baseline/internal/application/service/"
+          set +e
+          (cd "$baseline" && go test -json -race -p 2 -count=1 -timeout=5m ./internal/application/service \
+            -run '^TestEvaluationModelDefaultsContract$') \
+            > evaluation-defaults-evidence/baseline.jsonl 2> evaluation-defaults-evidence/baseline.stderr
+          status=$?
+          set -e
+          test "$status" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          rows=[json.loads(line) for line in Path('evaluation-defaults-evidence/baseline.jsonl').read_text().splitlines()]
+          assert not any(r.get('Action') in ('build-fail','skip') for r in rows)
+          root='TestEvaluationModelDefaultsContract/'
+          roles=('Embedding','KnowledgeQA','Rerank')
+          cases=('workspace_purpose','deployment_default','skip_inactive','unavailable','explicit_wrong_type','explicit_inactive')
+          failures={r['Test'] for r in rows if r.get('Action')=='fail' and r.get('Test','').count('/')==2}
+          assert failures=={root+role+'/'+case for role in roles for case in cases},failures
+          passed={r.get('Test') for r in rows if r.get('Action')=='pass'}
+          assert {root+role+'/explicit_pin' for role in roles}<=passed
+          PY
+      - name: Candidate selection and actual retained-run regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD > evaluation-defaults-evidence/source.txt
+          go test -json -race -p 2 -count=3 -timeout=5m ./internal/application/service \
+            -run '^TestEvaluationModelDefaultsContract$' \
+            > evaluation-defaults-evidence/candidate.jsonl 2> evaluation-defaults-evidence/candidate.stderr
+          go test -json -race -p 2 -count=1 -timeout=5m ./internal/types ./internal/application/service \
+            -run '^Test(EvaluationCenter(ModelIdentity.*|RetainedEmbedding.*|FreshRunsIgnore.*)|EvaluationStartup.*|WorkspaceDefaults.*|PickDefaultModel.*)$' \
+            > evaluation-defaults-evidence/related.jsonl 2> evaluation-defaults-evidence/related.stderr
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          def rows(name):
+              return [json.loads(line) for line in Path('evaluation-defaults-evidence/'+name+'.jsonl').read_text().splitlines()]
+          candidate=rows('candidate')
+          related=rows('related')
+          assert not any(r.get('Action') in ('fail','build-fail','skip') for r in candidate+related)
+          assert sum(r.get('Action')=='pass' and r.get('Test','').count('/')==2 for r in candidate)==63
+          tests={r.get('Test') for r in related if r.get('Action')=='pass'}
+          for name in ('TestEvaluationCenterModelIdentityFencesRetainedResume',
+                       'TestEvaluationCenterRetainedEmbeddingPinKeepsExistingGuards',
+                       'TestEvaluationStartupFailureCleansOnlyTemporaryKB'):
+              assert name in tests,name
+          PY
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: evaluation-model-defaults-${{ github.sha }}
+          path: evaluation-defaults-evidence/

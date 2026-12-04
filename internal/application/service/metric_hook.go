@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"strings"
 	"sync"
 
 	"github.com/Tencent/WeKnora/internal/application/service/metric"
@@ -158,7 +157,7 @@ func (h *HookMetric) recordFinish(index int) {
 				if passage == "" || i >= len(qaPair.PIDs) {
 					continue
 				}
-				if strings.Contains(passage, r.Content) || strings.Contains(r.Content, passage) {
+				if evaluationPassageMatchesContent(passage, r.Content) {
 					pid, matched = qaPair.PIDs[i], true
 					break
 				}

@@ -1,0 +1,39 @@
+{
+  "pr": 475,
+  "head": "82749bbda554b41c6fd956931ea0617cd769b24d",
+  "main": "53327760242eb4e82c354b2103e800b9ab8476d4",
+  "run": 47308699880,
+  "tested_merge": "b73d6757e5d347315c5df4f849df4c18918556d9",
+  "artifact_id": 15827767328,
+  "artifact_sha256": "fd3b0e9938d986241e721efca04e0d5d101b91f9227da6366bdba26f2a02e368",
+  "source_binding": {
+    "whole_tree_equal": false,
+    "concurrent_other_session_changed_paths": 75,
+    "target_feature_paths": [
+      ".github/workflows/upstream-v091-evaluation-model-defaults.yml",
+      "internal/application/service/evaluation_embedding_pin_test.go",
+      "internal/application/service/evaluation_model_defaults_contract_test.go",
+      "internal/application/service/evaluation_model_identity_test.go",
+      "internal/application/service/evaluation_runs.go",
+      "internal/application/service/evaluation_startup_test.go"
+    ],
+    "target_feature_changes_between_head_and_tested_merge": [],
+    "qualification": "Target6 files unchanged; tested merge additionally contains accepted platform-user implementation, not whole-tree equality."
+  },
+  "baseline_behavior_leaf_failures": 18,
+  "baseline_retained_controls": 3,
+  "candidate_contract_leaf_passes": 63,
+  "related_test_pass_instances": 43,
+  "cloud_native": "PASS",
+  "final_ci": {
+    "success": 21,
+    "skipped": 3
+  },
+  "test_deployment": "NOT_RUN",
+  "business_ab": "NOT_RUN",
+  "production": "NOT_RUN",
+  "limits": [
+    "Evaluation-center defaults only; legacy fallback and mode-specific dependency minimization remain separate.",
+    "No cost or business quality result inferred from synthetic contracts."
+  ]
+}

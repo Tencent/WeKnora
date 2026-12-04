@@ -258,7 +258,8 @@
       "logical_id": "datasource_execution_fencing",
       "versioned": 3023,
       "sqlite": 3021
-    }
+    },
+    {"logical_id": "audit_log_actor_width", "versioned": 3059, "sqlite": 3059, "sqlite_note": "VARCHAR length is not enforced; preserve existing text values and indexes without rebuilding. PostgreSQL adapts upstream000135/c54b5d14530e16af062ca82177608126b0b28645 with retained-schema rollback."}
   ],
   "lineage_mapping": [
     {

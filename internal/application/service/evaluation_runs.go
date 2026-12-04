@@ -482,18 +482,19 @@ func (e *EvaluationService) freezeEvaluationModelSelection(
 			map[string]any{"chunking": kb.ChunkingConfig, "vector_store_id": kb.VectorStoreID},
 		)
 	}
-	for _, m := range models {
-		if m == nil {
-			continue
-		}
-		if c.EmbeddingModelID == "" && m.Type == types.ModelTypeEmbedding {
-			c.EmbeddingModelID = m.ID
-		}
-		if c.ChatModelID == "" && m.Type == types.ModelTypeKnowledgeQA {
-			c.ChatModelID = m.ID
-		}
-		if c.RerankModelID == "" && m.Type == types.ModelTypeRerank {
-			c.RerankModelID = m.ID
+	slots := []struct {
+		id        *string
+		modelType types.ModelType
+	}{
+		{&c.EmbeddingModelID, types.ModelTypeEmbedding},
+		{&c.ChatModelID, types.ModelTypeKnowledgeQA},
+		{&c.RerankModelID, types.ModelTypeRerank},
+	}
+	for _, slot := range slots {
+		if *slot.id == "" {
+			if model := types.PickDefaultModel(models, slot.modelType); model != nil {
+				*slot.id = model.ID
+			}
 		}
 	}
 	if c.EmbeddingModelID == "" || c.ChatModelID == "" {
@@ -502,7 +503,8 @@ func (e *EvaluationService) freezeEvaluationModelSelection(
 	if c.Mode == "rerank" && c.RerankModelID == "" {
 		return errors.New("rerank evaluation requires a rerank model")
 	}
-	for _, id := range []string{c.EmbeddingModelID, c.ChatModelID, c.RerankModelID} {
+	for _, slot := range slots {
+		id := *slot.id
 		if id == "" {
 			continue
 		}
@@ -510,8 +512,8 @@ func (e *EvaluationService) freezeEvaluationModelSelection(
 		if err != nil {
 			return err
 		}
-		if m == nil {
-			return errors.New("evaluation model not found")
+		if m == nil || m.Status != types.ModelStatusActive || !m.SupportsType(slot.modelType) {
+			return errors.New("evaluation model is missing, inactive or incompatible with its role")
 		}
 		material = append(
 			material,

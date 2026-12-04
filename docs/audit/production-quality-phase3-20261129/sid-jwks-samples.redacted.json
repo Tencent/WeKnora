@@ -1,0 +1,236 @@
+[
+  {
+    "timestamp_utc": "2026-11-29T14:37:15.084954+00:00",
+    "discovery_url": "https://sid.ruijie.com.cn/oidc/.well-known/openid-configuration",
+    "discovery_sha256": "3336d692f8b78da22ead3bddda77a2943beb238fda701be8bf9cf7d1d6fea2d9",
+    "official_metadata": {
+      "issuer": "https://sid.ruijie.com.cn",
+      "authorization_endpoint": "https://sid.ruijie.com.cn/oidc/authorize",
+      "token_endpoint": "https://sid.ruijie.com.cn/oidc/accessToken",
+      "jwks_uri": "https://sid.ruijie.com.cn/oidc/jwks",
+      "userinfo_endpoint": "https://sid.ruijie.com.cn/oidc/profile",
+      "scopes_supported": [
+        "openid",
+        "profile",
+        "email",
+        "address",
+        "phone",
+        "offline_access"
+      ],
+      "response_types_supported": [
+        "code",
+        "token",
+        "id_token token"
+      ],
+      "id_token_signing_alg_values_supported": [
+        "none",
+        "RS256"
+      ],
+      "claims_supported": [
+        "sub",
+        "name",
+        "preferred_username",
+        "family_name",
+        "given_name",
+        "middle_name",
+        "given_name",
+        "profile",
+        "picture",
+        "nickname",
+        "website",
+        "zoneinfo",
+        "locale",
+        "updated_at",
+        "birthdate",
+        "email",
+        "email_verified",
+        "phone_number",
+        "phone_number_verified",
+        "address",
+        "gender"
+      ],
+      "grant_types_supported": [
+        "authorization_code",
+        "password",
+        "client_credentials",
+        "refresh_token"
+      ]
+    },
+    "token_auth_method_field_present": false,
+    "pkce_method_field_present": false,
+    "jwks_status": 200,
+    "jwks_sha256": "58475095dd91e7662368806d2cfbae184dfd044ad65bedab19df59de0f7f1bd8",
+    "key_count": 1,
+    "public_key_summaries": [
+      {
+        "kty": "RSA",
+        "use": null,
+        "alg": null,
+        "kid_present": false,
+        "rsa_modulus_bits": 2048,
+        "public_material_present": true,
+        "private_material_present": false,
+        "public_key_fingerprint_sha256": "c8cbd50cd1bbb645dc7f7131b4f3e306a4fe94da6d9f120c86fbba11a9c79595"
+      }
+    ],
+    "usable_rsa_signing_keys": 1,
+    "actual_id_token_verified": false,
+    "signature_verification_bypassed": false
+  },
+  {
+    "timestamp_utc": "2026-11-29T14:37:15.863912+00:00",
+    "discovery_url": "https://sid.ruijie.com.cn/oidc/.well-known/openid-configuration",
+    "discovery_sha256": "3336d692f8b78da22ead3bddda77a2943beb238fda701be8bf9cf7d1d6fea2d9",
+    "official_metadata": {
+      "issuer": "https://sid.ruijie.com.cn",
+      "authorization_endpoint": "https://sid.ruijie.com.cn/oidc/authorize",
+      "token_endpoint": "https://sid.ruijie.com.cn/oidc/accessToken",
+      "jwks_uri": "https://sid.ruijie.com.cn/oidc/jwks",
+      "userinfo_endpoint": "https://sid.ruijie.com.cn/oidc/profile",
+      "scopes_supported": [
+        "openid",
+        "profile",
+        "email",
+        "address",
+        "phone",
+        "offline_access"
+      ],
+      "response_types_supported": [
+        "code",
+        "token",
+        "id_token token"
+      ],
+      "id_token_signing_alg_values_supported": [
+        "none",
+        "RS256"
+      ],
+      "claims_supported": [
+        "sub",
+        "name",
+        "preferred_username",
+        "family_name",
+        "given_name",
+        "middle_name",
+        "given_name",
+        "profile",
+        "picture",
+        "nickname",
+        "website",
+        "zoneinfo",
+        "locale",
+        "updated_at",
+        "birthdate",
+        "email",
+        "email_verified",
+        "phone_number",
+        "phone_number_verified",
+        "address",
+        "gender"
+      ],
+      "grant_types_supported": [
+        "authorization_code",
+        "password",
+        "client_credentials",
+        "refresh_token"
+      ]
+    },
+    "token_auth_method_field_present": false,
+    "pkce_method_field_present": false,
+    "jwks_status": 200,
+    "jwks_sha256": "648d650c0b5b3f1e85773c9b029d9158c2f71e2ddece66647415f9702642bb8e",
+    "key_count": 1,
+    "public_key_summaries": [
+      {
+        "kty": "RSA",
+        "use": null,
+        "alg": null,
+        "kid_present": false,
+        "rsa_modulus_bits": 2048,
+        "public_material_present": true,
+        "private_material_present": false,
+        "public_key_fingerprint_sha256": "b49f70c8cacfd7f95b48fe2d2712833f2c0e1bed3dfde976e13aa1178c78dc55"
+      }
+    ],
+    "usable_rsa_signing_keys": 1,
+    "actual_id_token_verified": false,
+    "signature_verification_bypassed": false
+  },
+  {
+    "timestamp_utc": "2026-11-29T14:37:16.646848+00:00",
+    "discovery_url": "https://sid.ruijie.com.cn/oidc/.well-known/openid-configuration",
+    "discovery_sha256": "299c0d581094e738fb3a2167e4abf8efb608717acd5541dc8109542cdfe2688b",
+    "official_metadata": {
+      "issuer": "https://sid.ruijie.com.cn",
+      "authorization_endpoint": "https://sid.ruijie.com.cn/oidc/authorize",
+      "token_endpoint": "https://sid.ruijie.com.cn/oidc/accessToken",
+      "jwks_uri": "https://sid.ruijie.com.cn/oidc/jwks",
+      "userinfo_endpoint": "https://sid.ruijie.com.cn/oidc/profile",
+      "scopes_supported": [
+        "openid",
+        "profile",
+        "email",
+        "address",
+        "phone",
+        "offline_access"
+      ],
+      "response_types_supported": [
+        "code",
+        "token",
+        "id_token token"
+      ],
+      "id_token_signing_alg_values_supported": [
+        "none",
+        "RS256"
+      ],
+      "claims_supported": [
+        "sub",
+        "name",
+        "preferred_username",
+        "family_name",
+        "given_name",
+        "middle_name",
+        "given_name",
+        "profile",
+        "picture",
+        "nickname",
+        "website",
+        "zoneinfo",
+        "locale",
+        "updated_at",
+        "birthdate",
+        "email",
+        "email_verified",
+        "phone_number",
+        "phone_number_verified",
+        "address",
+        "gender"
+      ],
+      "grant_types_supported": [
+        "authorization_code",
+        "password",
+        "client_credentials",
+        "refresh_token"
+      ]
+    },
+    "token_auth_method_field_present": false,
+    "pkce_method_field_present": false,
+    "jwks_status": 200,
+    "jwks_sha256": "648d650c0b5b3f1e85773c9b029d9158c2f71e2ddece66647415f9702642bb8e",
+    "key_count": 1,
+    "public_key_summaries": [
+      {
+        "kty": "RSA",
+        "use": null,
+        "alg": null,
+        "kid_present": false,
+        "rsa_modulus_bits": 2048,
+        "public_material_present": true,
+        "private_material_present": false,
+        "public_key_fingerprint_sha256": "b49f70c8cacfd7f95b48fe2d2712833f2c0e1bed3dfde976e13aa1178c78dc55"
+      }
+    ],
+    "usable_rsa_signing_keys": 1,
+    "actual_id_token_verified": false,
+    "signature_verification_bypassed": false
+  }
+]

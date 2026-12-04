@@ -1,0 +1,40 @@
+name: Isolated nginx SSE drain prototype
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - scripts/ops/runtime_drain_probe.py
+      - scripts/ops/test_runtime_drain_probe.py
+      - docs/operations/runtime-role-boundaries.md
+      - .github/workflows/runtime-drain-prototype.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  real-nginx:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Exercise real client callback before the nginx integration
+        run: python -m unittest discover -s scripts/ops -p test_runtime_drain_probe.py -v
+      - run: sudo apt-get update && sudo apt-get install -y nginx
+      - name: Real proxy reload, retained old stream and explicit incomplete outcomes
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          python scripts/ops/runtime_drain_probe.py --nginx /usr/sbin/nginx --output runtime-drain-evidence
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: runtime-drain-${{ github.event.pull_request.head.sha || github.sha }}
+          path: runtime-drain-evidence/
+          retention-days: 90
