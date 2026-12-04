@@ -312,6 +312,7 @@ export interface SystemAdminUser {
  * inline interface assignability) but is fragile.
  */
 export interface PromoteUserToSystemAdminRequest {
+ expected_updated_at?: string
   /** UUID of the user to promote. Optional; supply this OR `email`. */
   user_id?: string
   /** Email address of the user to promote. Optional; supply this OR `user_id`. */
@@ -329,8 +330,8 @@ export async function promoteUserToSystemAdmin(
  * Revoke system administrator privileges from a user.
  * Same wrapping convention as promoteUserToSystemAdmin.
  */
-export async function revokeSystemAdmin(userId: string): Promise<SystemAdminUser> {
-  const response = await post('/api/v1/system/admin/revoke', { user_id: userId })
+export async function revokeSystemAdmin(userId: string, expectedUpdatedAt?: string): Promise<SystemAdminUser> {
+  const response = await post('/api/v1/system/admin/revoke', { user_id: userId, expected_updated_at: expectedUpdatedAt })
   return response as unknown as SystemAdminUser
 }
 

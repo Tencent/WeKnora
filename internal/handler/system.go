@@ -1294,8 +1294,9 @@ func (h *SystemHandler) ResolveDocumentReader(ctx context.Context, addr string) 
 // validator can't express the OR constraint; the handler does the check
 // manually and returns 400 with a specific message for each branch.
 type PromoteUserToSystemAdminRequest struct {
-	UserID string `json:"user_id"`
-	Email  string `json:"email"`
+	ExpectedUpdatedAt *time.Time `json:"expected_updated_at"`
+	UserID            string     `json:"user_id"`
+	Email             string     `json:"email"`
 }
 
 // PromoteUserToSystemAdmin godoc
@@ -1319,6 +1320,9 @@ func (h *SystemHandler) PromoteUserToSystemAdmin(c *gin.Context) {
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request: " + err.Error()})
 		return
+	}
+	if req.ExpectedUpdatedAt != nil {
+		ctx = context.WithValue(ctx, types.PlatformUserExpectedVersionKey{}, *req.ExpectedUpdatedAt)
 	}
 
 	userID := strings.TrimSpace(req.UserID)
@@ -1365,8 +1369,16 @@ func (h *SystemHandler) PromoteUserToSystemAdmin(c *gin.Context) {
 		c.JSON(http.StatusOK, user.ToUserInfo())
 		return
 	}
-	user.IsSystemAdmin = true
-	if err := h.userSvc.UpdateUser(ctx, user); err != nil {
+	var promoteErr error
+	if grants, ok := h.userSvc.(interface {
+		GrantSystemAdmin(context.Context, string) (*types.User, error)
+	}); ok {
+		user, promoteErr = grants.GrantSystemAdmin(ctx, user.ID)
+	} else {
+		user.IsSystemAdmin = true
+		promoteErr = h.userSvc.UpdateUser(ctx, user)
+	}
+	if err := promoteErr; err != nil {
 		logger.Errorf(ctx, "Error promoting user %s to system admin: %v", req.UserID, err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to promote user"})
 		return
@@ -1383,7 +1395,8 @@ func (h *SystemHandler) PromoteUserToSystemAdmin(c *gin.Context) {
 
 // RevokeSystemAdminRequest defines the request for revoking system admin privileges
 type RevokeSystemAdminRequest struct {
-	UserID string `json:"user_id" binding:"required"`
+	ExpectedUpdatedAt *time.Time `json:"expected_updated_at"`
+	UserID            string     `json:"user_id" binding:"required"`
 }
 
 // RevokeSystemAdmin godoc
@@ -1410,9 +1423,20 @@ func (h *SystemHandler) RevokeSystemAdmin(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request: " + err.Error()})
 		return
 	}
+	if req.ExpectedUpdatedAt != nil {
+		ctx = context.WithValue(ctx, types.PlatformUserExpectedVersionKey{}, *req.ExpectedUpdatedAt)
+	}
 
 	callerID, _ := types.UserIDFromContext(ctx)
-	user, err := h.userSvc.RevokeSystemAdmin(ctx, req.UserID, callerID)
+	var user *types.User
+	var err error
+	if store, ok := h.userSvc.(interface {
+		RevokeSystemAdminVersioned(context.Context, string, string) (*types.User, error)
+	}); ok {
+		user, err = store.RevokeSystemAdminVersioned(ctx, req.UserID, callerID)
+	} else {
+		user, err = h.userSvc.RevokeSystemAdmin(ctx, req.UserID, callerID)
+	}
 	switch {
 	case err == nil:
 		// Real revoke — privileges were actually removed.

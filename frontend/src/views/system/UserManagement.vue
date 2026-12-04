@@ -240,8 +240,9 @@ async function changeRole(row: SystemAdminUser) {
   if (busyId.value || row.id === authStore.currentUserId) return
   busyId.value = row.id
   try {
-    const updated = row.is_system_admin ? await revokeSystemAdmin(row.id) : await promoteUserToSystemAdmin({ user_id: row.id })
+    const updated = row.is_system_admin ? await revokeSystemAdmin(row.id, row.updated_at) : await promoteUserToSystemAdmin({ user_id: row.id, expected_updated_at: row.updated_at })
     row.is_system_admin = updated.is_system_admin
+ row.updated_at = updated.updated_at
     const message = t(row.is_system_admin ? 'system.globalSettings.userList.promotedMsg' : 'system.globalSettings.userList.revokedMsg', { name: row.username })
     MessagePlugin.success(message)
     announce(message)

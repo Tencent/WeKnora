@@ -132,7 +132,7 @@ func (r *userRepository) UpdateUser(ctx context.Context, user *types.User) error
 			// Keep status and the nullable tenant column out of the struct
 			// write, then explicitly store NULL for the tenant.
 			// Writing uint64(0) would violate the PostgreSQL tenant FK.
-			if err := tx.Omit("tenant_id", "is_active").Save(user).Error; err != nil {
+			if err := tx.Omit("tenant_id", "is_active", "is_system_admin").Save(user).Error; err != nil {
 				return err
 			}
 			return tx.Model(&types.User{}).
@@ -140,7 +140,7 @@ func (r *userRepository) UpdateUser(ctx context.Context, user *types.User) error
 				UpdateColumn("tenant_id", nil).Error
 		})
 	}
-	return r.db.WithContext(ctx).Omit("is_active").Save(user).Error
+	return r.db.WithContext(ctx).Omit("is_active", "is_system_admin").Save(user).Error
 }
 
 // DeleteUser deletes a user
@@ -287,7 +287,7 @@ func (r *userRepository) SetUserActive(ctx context.Context, userID, actorID stri
 			}
 		}
 		user.IsActive = active
-		user.UpdatedAt = time.Now()
+		user.UpdatedAt = time.Now().UTC().Truncate(time.Microsecond)
 		if err := tx.Model(&user).Updates(map[string]any{
 			"is_active": active, "updated_at": user.UpdatedAt,
 		}).Error; err != nil {
@@ -337,6 +337,9 @@ func (r *userRepository) RevokeSystemAdmin(ctx context.Context, userID, actorID 
 			}
 			return err
 		}
+		if expected, ok := ctx.Value(types.PlatformUserExpectedVersionKey{}).(time.Time); ok && !user.UpdatedAt.Equal(expected) {
+			return ErrUserVersionConflict
+		}
 		if !user.IsSystemAdmin {
 			revoked = &user
 			return ErrUserNotSystemAdmin
@@ -347,7 +350,8 @@ func (r *userRepository) RevokeSystemAdmin(ctx context.Context, userID, actorID 
 		}
 
 		user.IsSystemAdmin = false
-		if err := tx.Model(&user).Update("is_system_admin", false).Error; err != nil {
+		user.UpdatedAt = time.Now().UTC().Truncate(time.Microsecond)
+		if err := tx.Model(&user).Updates(map[string]interface{}{"is_system_admin": false, "updated_at": user.UpdatedAt}).Error; err != nil {
 			return err
 		}
 		revoked = &user

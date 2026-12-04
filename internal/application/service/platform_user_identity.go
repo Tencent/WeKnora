@@ -3,7 +3,32 @@ package service
 import (
 	"context"
 	"errors"
+	"time"
+
+	"github.com/Tencent/WeKnora/internal/types"
 )
+
+var ErrUserVersionRequired = errors.New("expected_updated_at is required; refresh the user list")
+
+func (s *userService) GrantSystemAdmin(ctx context.Context, id string) (*types.User, error) {
+	if _, ok := ctx.Value(types.PlatformUserExpectedVersionKey{}).(time.Time); !ok {
+		return nil, ErrUserVersionRequired
+	}
+	store, ok := s.userRepo.(interface {
+		GrantSystemAdmin(context.Context, string) (*types.User, error)
+	})
+	if !ok {
+		return nil, errors.New("role store unavailable")
+	}
+	return store.GrantSystemAdmin(ctx, id)
+}
+
+func (s *userService) RevokeSystemAdminVersioned(ctx context.Context, id, actor string) (*types.User, error) {
+	if _, ok := ctx.Value(types.PlatformUserExpectedVersionKey{}).(time.Time); !ok {
+		return nil, ErrUserVersionRequired
+	}
+	return s.RevokeSystemAdmin(ctx, id, actor)
+}
 
 var ErrExternalAccountPassword = errors.New("externally managed accounts cannot reset a local password")
 
