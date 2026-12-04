@@ -1,0 +1,91 @@
+name: MCP OAuth timestamp fidelity
+on:
+  pull_request:
+    paths:
+      - internal/application/repository/mcp_oauth*.go
+      - internal/mcp/oauth_lifecycle.go
+      - internal/mcp/oauth_status_utc_test.go
+      - migrations/**/003061_mcp_oauth_timestamp_tz.*.sql
+      - .github/workflows/upstream-v091-mcp-oauth-utc.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mcp-oauth-utc-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  timezone-postgres-and-lifecycle-race:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GOMAXPROCS: '2'
+      SYNC_EXECUTION_POSTGRES_DSN: postgres://postgres:synthetic-oauth-utc@127.0.0.1:5432/weknora_evaluation_dataset_test?sslmode=disable
+      REQUIRE_SYNC_EXECUTION_POSTGRES: '1'
+    services:
+      postgres:
+        image: paradedb/paradedb:v0.22.2-pg17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: synthetic-oauth-utc
+          POSTGRES_DB: weknora_evaluation_dataset_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d weknora_evaluation_dataset_test"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Same UTC contracts against unchanged baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir oauth-utc-evidence
+          baseline="$RUNNER_TEMP/oauth-utc-baseline"
+          git worktree add --detach "$baseline" d66e472d84bef98944e35b326e5a1ee019ce4c42
+          cp internal/application/repository/mcp_oauth_utc_test.go "$baseline/internal/application/repository/"
+          cp internal/mcp/oauth_status_utc_test.go "$baseline/internal/mcp/"
+          set +e
+          (cd "$baseline" && go test -race -json -p 2 -count=1 -timeout=3m \
+            ./internal/application/repository ./internal/mcp \
+            -run '^Test(MCPOAuthRepositoryStoresTokenTimesInUTC|TokenStatusReportsExpiryInUTC)$') \
+            > oauth-utc-evidence/baseline.jsonl 2> oauth-utc-evidence/baseline.stderr
+          result=$?
+          set -e
+          test "$result" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          rows=[json.loads(x) for x in Path('oauth-utc-evidence/baseline.jsonl').read_text().splitlines()]
+          assert not any(r.get('Action') in ('skip','build-fail') for r in rows)
+          assert {r['Test'] for r in rows if r.get('Action')=='fail' and 'Test' in r}=={
+              'TestMCPOAuthRepositoryStoresTokenTimesInUTC','TestTokenStatusReportsExpiryInUTC'}
+          PY
+      - name: Actual PostgreSQL promotion, retry-safe type guards and original OAuth lifecycle
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD > oauth-utc-evidence/source.txt
+          go test -race -json -p 2 -count=3 -timeout=4m \
+            ./internal/application/repository ./internal/mcp \
+            -run '^Test(MCPOAuth|OAuth|TokenStatus|ToolCall)' \
+            > oauth-utc-evidence/candidate.jsonl 2> oauth-utc-evidence/candidate.stderr
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          rows=[json.loads(x) for x in Path('oauth-utc-evidence/candidate.jsonl').read_text().splitlines()]
+          assert not any(r.get('Action') in ('fail','skip','build-fail') for r in rows)
+          assert sum(r.get('Action')=='pass' and r.get('Test','').startswith(
+              'TestMCPOAuthTimestampPostgresMigration/') for r in rows)==9
+          assert sum(r.get('Action')=='pass' and r.get('Test') in {
+              'TestMCPOAuthRepositoryStoresTokenTimesInUTC','TestTokenStatusReportsExpiryInUTC'} for r in rows)==6
+          PY
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: mcp-oauth-utc-${{ github.sha }}
+          path: oauth-utc-evidence/

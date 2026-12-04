@@ -99,7 +99,7 @@ func tokenStatus(token *types.MCPOAuthToken, now time.Time) OAuthAuthorizationSt
 	}
 	status.RefreshAvailable = token.RefreshToken != ""
 	if !token.ExpiresAt.IsZero() {
-		expiresAt := token.ExpiresAt
+		expiresAt := token.ExpiresAt.UTC()
 		status.ExpiresAt = &expiresAt
 	}
 	if token.ExpiresAt.IsZero() || token.ExpiresAt.After(now) {

@@ -82,7 +82,7 @@ var versionedSQLiteColumns = map[string][]string{
 
 // The full migration runner applies the already accepted personal recovery and
 // application-principal migrations too. Keep their schema assertions above.
-const expectedSQLiteMigrationVersion = 3060
+const expectedSQLiteMigrationVersion = 3061
 
 func TestSQLiteMigrationsCreateVersionedSchema(t *testing.T) {
 	repoRoot := sqliteRepoRoot(t)
