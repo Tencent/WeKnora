@@ -1,10 +1,12 @@
 # Upstream full commit coverage
 
-## Batch151 source checkpoint
+## Batch153 source checkpoint
 
-Frozen local `1d141cbf95b57c13fe4da119a7311feccdaaa691`; upstream final `71c32af9273482e0dad013d0e3bea2f4d719516c`. Registry **814 REVIEWED / 0 STALE**; original853 cohort **53 PENDING**; full1242 **428 PENDING**.
+Frozen local `b16513074f7569d29a4c69610c99b1e716589e41`; upstream final `71c32af9273482e0dad013d0e3bea2f4d719516c`. Registry **826 REVIEWED / 0 STALE**; original853 **41 PENDING**; full1242 **416 PENDING**.
 
-13 first public originals =7 first independent reviews +6 recovered private reviews.92 existing records inspected:84 primary-map rebindings and8 primary-unchanged dependency inspections; all add0 original reviews. See [151-module-batch-source-review.md](151-module-batch-source-review.md) and [concentrated source receipts](evidence/batch151-source-coverage.json). SOURCE_REVIEW_ONLY; no runtime PASS or business A/B outcome is asserted by this archival batch. Root supplies separate runtime evidence.
+12 first-public originals =11 first independent reviews +1 recovered completed private review.50 actual primary-map rebindings add0 original reviews. See [153-module-batch-source-review.md](153-module-batch-source-review.md) and [concentrated receipts](evidence/batch153-source-coverage.json).
+
+SOURCE_REVIEW_ONLY. Runtime/business A/B/deployment outcomes are supplied by separate root evidence; this writer asserts no runtime PASS.
 
 
 | Commit | Interval | Original presence | Semantic review | Decision | Domain | PR | Subject |
@@ -495,7 +497,7 @@ Frozen local `1d141cbf95b57c13fe4da119a7311feccdaaa691`; upstream final `71c32af
 | 4243018ff1f5 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | ADAPT | other | 3905 | fix(mcp): report advertised directory failures in connection tests (#3905) |
 | a1450d382e39 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | ADAPT | other | 3752 | fix(knowledge): claim cloned and released document images in the resource catalog (#3752) |
 | 65f88f412143 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | DEFER | retrieval | 4013 | feat: judge image hits by their image in rerank and show them to vision models (#4013) |
-| 52617f64106e | v0.8.2..v0.8.3 | UNRESOLVED | PENDING | ADAPT | assistant-runtime | 4054 | fix(sandbox): omit env overrides when creating Aliyun E2B sandboxes from snapshots (#4054) |
+| 52617f64106e | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | DEFER | assistant-runtime | 4054 | fix(sandbox): omit env overrides when creating Aliyun E2B sandboxes from snapshots (#4054) |
 | 602d0c388bf1 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | DEFER | parsing | 4073 | feat: support app and docreader build download mirrors (#4073) |
 | d074ec7b0b63 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | ADAPT | retrieval | 4010 | fix(websearch): return results for non-webpage Metaso scopes (#4010) |
 | 40eb34bc849c | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | ADAPT | retrieval | 4011 | fix(agent): align web_search count limit with the configured maximum (#4011) |
@@ -533,7 +535,7 @@ Frozen local `1d141cbf95b57c13fe4da119a7311feccdaaa691`; upstream final `71c32af
 | a6327f8e39fe | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | DEFER | frontend |  | fix(i18n): correct Korean username rule message to match the pattern |
 | b1d92048cf61 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | MERGE | assistant-runtime |  | fix(agent): account for file paths in read pagination budgets |
 | 54cb6e9f9be8 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | DEFER | parsing |  | test(docreader): add unit tests for utils.split text-splitting helpers |
-| 150d8cc605ed | v0.8.2..v0.8.3 | UNRESOLVED | PENDING | ADAPT | assistant-runtime | 4023 | feat(sandbox): Docker 后端支持交互式终端 (#4023) |
+| 150d8cc605ed | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | DEFER | assistant-runtime | 4023 | feat(sandbox): Docker 后端支持交互式终端 (#4023) |
 | 231a5c0b15b8 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | ADAPT | wiki | 4147 | feat(wiki): improve graph layout, theme captions and group focus (#4147) |
 | d2dbf7209963 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | DEFER | wiki | 4154 | style: polish sidebar, list pages, toolbox and citation UI (#4154) |
 | 17dc7da514e1 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | DEFER | frontend | 4156 | feat(gallery): replace pagination with infinite masonry scrolling (#4156) |
@@ -663,7 +665,7 @@ Frozen local `1d141cbf95b57c13fe4da119a7311feccdaaa691`; upstream final `71c32af
 | eaa8eda5f0ff | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | wiki | 4534 | fix: preserve source references and refine chat automation UI (#4534) |
 | 9fba40d6914f | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | DEFER | assistant-runtime | 4535 | feat(chat): animate active timeline icons (#4535) |
 | dee512e7bb05 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | frontend | 4524 | fix(settings): keep direct settings closes inside the app (#4524) |
-| 6ccc7d12e26d | v0.8.3..v0.9.0 | UNRESOLVED | PENDING | ADAPT | assistant-runtime | 4533 | feat(sandbox): 共享沙箱短会话目录 + 移除工具层目录限制 (#4533) |
+| 6ccc7d12e26d | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | REJECT | assistant-runtime | 4533 | feat(sandbox): 共享沙箱短会话目录 + 移除工具层目录限制 (#4533) |
 | e0c28bef3562 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | frontend | 4531 | fix(mcp): invalidate stale OAuth dialog requests (#4531) |
 | 0eb298467d07 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ALREADY_PRESENT | parsing | 4544 | perf(sourceloc): index align matches in one document scan (#4544) |
 | df0b2d2ad64c | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | assistant-runtime | 4523 | fix(auth): let retrieve-scoped API keys discover shared knowledge bases (#4523) |
@@ -743,7 +745,7 @@ Frozen local `1d141cbf95b57c13fe4da119a7311feccdaaa691`; upstream final `71c32af
 | 0bd6cde12103 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | BETTER_LOCAL | retrieval | 4719 | fix(chat): keep distinct facts in partial-overlap dedup (#4719) |
 | 52e4cf8f8e07 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ALREADY_PRESENT | parsing | 4716 | fix(docparser): recover malformed PDFs with the builtin reader (#4716) |
 | 14ca4824dd77 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ALREADY_PRESENT | parsing | 4715 | fix(docreader): bound embedded PDF image selection memory (#4715) |
-| 46f1331a3380 | v0.8.3..v0.9.0 | UNRESOLVED | PENDING | ADAPT | assistant-runtime | 4729 | fix: preserve shared sandboxes across skill updates (#4729) |
+| 46f1331a3380 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | DEFER | assistant-runtime | 4729 | fix: preserve shared sandboxes across skill updates (#4729) |
 | d8e380046735 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | BETTER_LOCAL | retrieval | 4722 | fix(settings): preserve retrieval changes during autosave (#4722) |
 | ca96726889bf | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | frontend | 4711 | fix: show async postprocess duration in trace (#4711) |
 | cfb2dda03913 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | MERGE | retrieval | 4701 | fix(rerank): describe score scales by endpoint output (#4701) |
@@ -845,7 +847,7 @@ Frozen local `1d141cbf95b57c13fe4da119a7311feccdaaa691`; upstream final `71c32af
 | d2d8e34aa793 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | assistant-runtime | 4034 | fix(chat): lazy-load noVNC only when opening sandbox desktop (#4034) |
 | 6520c19ffd3b | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | other | 4123 | fix(build): inject version metadata into compose-built app images (#4123) |
 | 44f16dd2f216 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | MERGE | frontend | 4118 | fix(embed): preserve draft when attachment read fails (#4118) |
-| 36de0d2d580e | v0.8.3..v0.9.0 | UNRESOLVED | PENDING | ADAPT | assistant-runtime | 3088 | fix(sandbox): support Docker Desktop socket permissions (#3088) |
+| 36de0d2d580e | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | assistant-runtime | 3088 | fix(sandbox): support Docker Desktop socket permissions (#3088) |
 | a731395b1036 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | DEFER | other | 3618 | fix(lite): load dotenv files before server startup (#3618) |
 | 07e6a06d76a2 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | assistant-runtime | 3853 | fix(chat): preselect the answer's knowledge base when saving to a KB (#3853) |
 | 208d76cf5669 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | models | 3955 | fix(agent): validate graph relation evidence in every query scope (#3955) |
@@ -863,7 +865,7 @@ Frozen local `1d141cbf95b57c13fe4da119a7311feccdaaa691`; upstream final `71c32af
 | 38621dba8758 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ALREADY_PRESENT | models | 4255 | fix(models): assemble multiline provider SSE packets (#4255) |
 | 8317220bc8fb | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | retrieval | 4530 | fix(chat-pipeline): honor normalized graph search targets (#4530) |
 | 9ae4f3efcd39 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | wiki | 4292 | fix(kb-delete): give wiki cleanup its own longer timeout budget (#4292) |
-| 56425b151d8f | v0.8.3..v0.9.0 | UNRESOLVED | PENDING | ADAPT | assistant-runtime | 3921 | fix(sandbox): recover timed-out filesystem operations and staged attachments (#3921) |
+| 56425b151d8f | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | assistant-runtime | 3921 | fix(sandbox): recover timed-out filesystem operations and staged attachments (#3921) |
 | ae6e35678302 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | other | 4621 | fix(knowledge): add missing POST /knowledge-bases/:id/rebuild-index route (#4621) |
 | 12ffe1afe4c7 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | parsing | 4446 | fix(docparser): decode GBK and UTF-16 text files in the simple reader (#4446) |
 | 90db95d81161 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | parsing | 4498 | fix(docreader): recognize Unicode BOMs before legacy decoding (#4498) |
@@ -1019,11 +1021,11 @@ Frozen local `1d141cbf95b57c13fe4da119a7311feccdaaa691`; upstream final `71c32af
 | f851d40f8b54 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | DEFER | other | 5029 | fix(docs): encode gallery screenshot as PNG (#5029) |
 | 43f63dec29ea | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | frontend | 5032 | fix(gallery): align image evidence editing with viewer controls (#5032) |
 | b0a542c11e49 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | DEFER | wiki | 5033 | fix(wiki): clarify graph detail slider and stabilize legend width (#5033) |
-| d9c1cf65f0d8 | v0.9.0..v0.9.1 | UNRESOLVED | PENDING | ADAPT | assistant-runtime | 5035 | fix(sandbox): share one session browser between the desktop and the agent (#5035) |
-| cfad7756f802 | v0.9.0..v0.9.1 | UNRESOLVED | PENDING | ADAPT | assistant-runtime | 5046 | fix(sandbox): raise the Cube template writable layer to 64G (#5046) |
+| d9c1cf65f0d8 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | DEFER | assistant-runtime | 5035 | fix(sandbox): share one session browser between the desktop and the agent (#5035) |
+| cfad7756f802 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | DEFER | assistant-runtime | 5046 | fix(sandbox): raise the Cube template writable layer to 64G (#5046) |
 | 02e30e9f5f99 | v0.9.0..v0.9.1 | UNRESOLVED | PENDING | ADAPT | models | 5050 | feat(lite): add per-session host auto-review and scoped file approvals (#5050) |
 | 64fb9c0cc1d0 | v0.9.0..v0.9.1 | UNRESOLVED | PENDING | ADAPT | assistant-runtime | 5047 | feat(credential): encrypted vault and secure form for sandbox logins (#5047) |
-| e3fb2335bf3f | v0.9.0..v0.9.1 | UNRESOLVED | PENDING | ADAPT | assistant-runtime | 5031 | fix(browser): upgrade BrowserSkill to v0.4.1 (#5031) |
+| e3fb2335bf3f | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | assistant-runtime | 5031 | fix(browser): upgrade BrowserSkill to v0.4.1 (#5031) |
 | a16f838012a5 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | MERGE | other | 5178 | docs: fix KnowledgeQAStream example in English client README (#5178) |
 | 2050a2585315 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ALREADY_PRESENT | parsing | 5292 | fix(docreader): reject HTTP error pages during URL import (#5292) |
 | a4fb7140fd4e | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | MERGE | other | 5286 | fix(mcp): normalize trailing slashes in API base URLs (#5286) |
@@ -1062,7 +1064,7 @@ Frozen local `1d141cbf95b57c13fe4da119a7311feccdaaa691`; upstream final `71c32af
 | dd09f4f03ecf | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | BETTER_LOCAL | retrieval | 5259 | fix(qa): resolve the rerank model on the KnowledgeQA pipeline (#5259) |
 | 5c0e9dd272eb | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | frontend | 5282 | fix(knowledge): count recents and favorites from the resolved lists (#5282) |
 | 0faa5b14865d | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | other | 5280 | fix(housekeeping): recover soft-deleted deleting rows and reap their spans (#5280) |
-| 1ed36565dcd8 | v0.9.0..v0.9.1 | UNRESOLVED | PENDING | ADAPT | other | 5276 | fix(runtime): release shell sweep claims atomically (#5276) |
+| 1ed36565dcd8 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | DEFER | other | 5276 | fix(runtime): release shell sweep claims atomically (#5276) |
 | 1d16a1a01de7 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | assistant-runtime | 5260 | fix(agent): budget rendered document query rows (#5260) |
 | 738e675e7889 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | wiki | 5256 | fix(wiki): render relative Markdown document links as text (#5256) |
 | 49199c0ac087 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | DEFER | frontend | 5201 | fix(chat): restore parked approval state after reload (#5201) |
@@ -1200,7 +1202,7 @@ Frozen local `1d141cbf95b57c13fe4da119a7311feccdaaa691`; upstream final `71c32af
 | 0df33ad3b60f | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | datasource |  | fix(notion): skip 404 nested blocks and preserve database record retry |
 | 0d370dc9b967 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ALREADY_PRESENT | models |  | fix(rerank): reject malformed DashScope rankings |
 | a5f0fb381063 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | frontend |  | fix(preview): resolve parenthesized and indented Markdown images |
-| 496ff33dd5ec | v0.9.0..v0.9.1 | UNRESOLVED | PENDING | ADAPT | assistant-runtime |  | feat(mcp): revalidate saved tool directories when the server changes |
+| 496ff33dd5ec | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | assistant-runtime |  | feat(mcp): revalidate saved tool directories when the server changes |
 | d08d3e5a143e | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | DEFER | other |  | docs(helm): fix dead CONTRIBUTING.md link |
 | fb18d8021fed | v0.9.0..v0.9.1 | UNRESOLVED | PENDING | ADAPT | datasource |  | perf(i18n,docs): split and lazy-load frontend locales and deduplicate Swagger codegen |
 | 832b5fede868 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | evaluation |  | ci: close 6 production test gate blind spots and add Lite E2E smoke test |
@@ -1226,7 +1228,7 @@ Frozen local `1d141cbf95b57c13fe4da119a7311feccdaaa691`; upstream final `71c32af
 | 69417a238b2f | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | PARTIAL | wiki |  | fix(wiki): persist finalize work before settling ingest batches |
 | 8941b3a86ce6 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | PARTIAL | wiki |  | fix(datasource): isolate per-item ingest failures in streaming sync and classify validation rejections |
 | da8227d9694f | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | PARTIAL | wiki |  | fix(datasource): preserve scheduled syncs across quiet failure rounds and recovery |
-| 4374bf340f9f | v0.9.0..v0.9.1 | UNRESOLVED | PENDING | ADAPT | other | 5001 | feat(auth): promote bootstrap system admin at sign-up (fixes #5001) |
+| 4374bf340f9f | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | other | 5001 | feat(auth): promote bootstrap system admin at sign-up (fixes #5001) |
 | 5d8bc9ff5bc1 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | datasource | 5717 | fix(gitlab): import newly selected paths across unchanged and moved commits (#5717) |
 | c920471d236c | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | models |  | fix(frontend): correct API key labels in the model editor |
 | 333734ee5215 | v0.9.0..v0.9.1 | UNRESOLVED | PENDING | ADAPT | other |  | docs: correct built-in vendor count from 29 to 30 |
