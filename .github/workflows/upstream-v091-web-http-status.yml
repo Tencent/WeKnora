@@ -28,6 +28,8 @@ jobs:
           cache-dependency-glob: docreader/uv.lock
       - name: Install unchanged locked parser environment
         run: uv sync --project docreader --locked --no-dev --python 3.10.18
+      - name: Install browser used by existing SSRF integration coverage
+        run: docreader/.venv/bin/python -m playwright install --with-deps webkit
       - name: Identical real parser and RPC contracts, mocked browser only
         shell: bash
         run: |
