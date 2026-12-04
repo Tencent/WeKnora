@@ -1,0 +1,21 @@
+{
+  "artifact_staging_reasons": [],
+  "new_container_reasons": [
+    "kernel cannot enforce container swap limits"
+  ],
+  "snapshot": {
+    "active_task_containers": 0,
+    "available_disk": 499820773376,
+    "available_memory": 22153891840,
+    "cpu_count": 16,
+    "docker_available": true,
+    "io_full_avg10": 0.0,
+    "load1": 1.19,
+    "memory_full_avg10": 0.0,
+    "memory_limit": true,
+    "observed_utc": "2026-12-04T03:15:23.652363+00:00",
+    "swap_free": 7898165248,
+    "swap_limit": false,
+    "swap_total": 8589930496
+  }
+}

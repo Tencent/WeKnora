@@ -8,7 +8,17 @@ import {
   normalizeSettingsSection,
   settingsQueryUnchanged,
   standaloneSettingsRoute,
+  tenantlessSystemSettingsTarget,
 } from './settingsRoute'
+
+test('system management does not require a workspace and grants no workspace bypass to ordinary users', () => {
+  assert.equal(tenantlessSystemSettingsTarget('/platform/settings', 'system-global', true, false), '/system/settings')
+  assert.equal(tenantlessSystemSettingsTarget('/platform/settings', 'system-global', false, false), null)
+  assert.equal(tenantlessSystemSettingsTarget('/platform/settings', 'system-global', true, true), null)
+  assert.equal(tenantlessSystemSettingsTarget('/platform/settings', 'members', true, false), null)
+  assert.equal(tenantlessSystemSettingsTarget('/platform/knowledge-bases', 'system-global', true, false), null)
+  assert.equal(tenantlessSystemSettingsTarget('/platform/settings', ['system-global'], true, false), null)
+})
 
 test('every settings nav item writes only section', () => {
   assert.deepEqual(
@@ -83,4 +93,8 @@ test('legacy MCP settings section resolves to the standalone access center', () 
   assert.equal(standaloneSettingsRoute('mcp-access-keys'), '/platform/mcp-access')
   assert.equal(standaloneSettingsRoute('general'), null)
   assert.equal(standaloneSettingsRoute(), null)
+})
+
+test('evaluation is a secondary management destination with the existing workspace route', () => {
+  assert.equal(standaloneSettingsRoute('evaluation-center'), '/platform/evaluations')
 })

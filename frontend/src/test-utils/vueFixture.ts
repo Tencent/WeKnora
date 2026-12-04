@@ -2,6 +2,9 @@ import type { TestContext } from 'node:test'
 import { runInNewContext } from 'node:vm'
 import * as vue from 'vue'
 import ts from 'typescript'
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { compileScript, parse } from '@vue/compiler-sfc'
 
 export async function flush() {
   await new Promise<void>(resolve => setImmediate(resolve))
@@ -48,5 +51,19 @@ export function fixture(
     t.after(close)
     return { vm, close }
   }
-  return { window, evaluate, mount }
+  // Reuse upstream's SFC harness for real setup/watch pagination tests.
+  function component(file: URL, dependencies: Record<string, unknown>, props = {}) {
+    const { descriptor } = parse(readFileSync(file, 'utf8'), { filename: file.pathname })
+    const script = compileScript(descriptor, { id: 'platform-user-test' }).content
+      .replace('__expose();', '')
+      .replace('return __returned__', '__expose(__returned__); return __returned__')
+    const require = createRequire(file)
+    const compiled = evaluate(script, { vue, ...dependencies }, name => {
+      if (name.endsWith('.vue')) return { default: {} }
+      if (name.startsWith('.')) return require(name)
+      throw new Error(`Unexpected component dependency: ${name}`)
+    })
+    return mount(compiled.default, props)
+  }
+  return { window, evaluate, mount, component }
 }

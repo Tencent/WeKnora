@@ -386,6 +386,7 @@ const navItems = computed(() => {
     { key: 'envvars', icon: 'key', label: envNavLabel() },
     { key: 'tenant', icon: 'user-circle', label: t('settings.tenantInfo') },
     { key: 'members', icon: 'usergroup', label: t('tenantMember.title') },
+    { key: 'evaluation-center', icon: 'chart-bar', label: t('navigation.evaluationCenter') },
     ...integrationItems,
   ]
   // currentTenantRole 为空表示「membership 还没加载」—— 比起渲染整套
@@ -437,6 +438,7 @@ const navGroups = computed<NavGroup[]>(() => {
         'storage',
         'sandbox',
         'websearch',
+        'evaluation-center',
       ]),
     },
     {

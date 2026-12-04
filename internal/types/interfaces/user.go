@@ -17,7 +17,11 @@ type UserService interface {
 	// LoginWithOIDC exchanges the callback code, auto-provisions users if needed, and completes login.
 	// provisioning is the default tenant mode for a newly auto-created user
 	// (resolved by the caller from auth.default_tenant_mode).
-	LoginWithOIDC(ctx context.Context, code, redirectURI string, provisioning types.TenantProvisioningMode) (*types.OIDCCallbackResponse, error)
+	LoginWithOIDC(
+		ctx context.Context,
+		code, redirectURI string,
+		provisioning types.TenantProvisioningMode,
+	) (*types.OIDCCallbackResponse, error)
 	// GetUserByID gets a user by ID
 	GetUserByID(ctx context.Context, id string) (*types.User, error)
 	// GetUsersByIDs batch-fetches users by id, returning a map keyed by
@@ -31,7 +35,7 @@ type UserService interface {
 	GetUserByUsername(ctx context.Context, username string) (*types.User, error)
 	// GetUserByTenantID gets the first user (owner) of a tenant
 	GetUserByTenantID(ctx context.Context, tenantID uint64) (*types.User, error)
-	// UpdateUser updates user information
+	// UpdateUser updates user data without changing account status; use SetUserActive for that.
 	UpdateUser(ctx context.Context, user *types.User) error
 	// DeleteUser deletes a user
 	DeleteUser(ctx context.Context, id string) error
@@ -58,7 +62,12 @@ type UserService interface {
 	// On success the target is recorded as the user's last-active-tenant
 	// preference (next login and refresh land there). A preference-write
 	// failure fails the switch so no token pair is issued.
-	SwitchTenant(ctx context.Context, user *types.User, targetTenantID uint64, currentRefreshToken string) (*types.LoginResponse, error)
+	SwitchTenant(
+		ctx context.Context,
+		user *types.User,
+		targetTenantID uint64,
+		currentRefreshToken string,
+	) (*types.LoginResponse, error)
 	// ValidateToken validates an access token. It returns the user
 	// referenced by the token plus the active tenant ID encoded in the
 	// JWT's `tenant_id` claim — the latter lets the auth middleware
@@ -84,6 +93,16 @@ type UserService interface {
 	GetCurrentUser(ctx context.Context) (*types.User, error)
 	// SearchUsers searches users by username or email
 	SearchUsers(ctx context.Context, query string, limit int) ([]*types.User, error)
+	// SetUserActive enables or disables a user account (SystemAdmin action).
+	// Disabling also revokes all of that user's outstanding tokens. The
+	// repository enforces self-disable and last-system-admin guards.
+	SetUserActive(ctx context.Context, userID, actorID string, active bool) (*types.User, error)
+	// ListAllUsers lists every platform user (across tenants) newest-first,
+	// optionally filtered by a case-insensitive username/email substring query.
+	// Returns the page plus a has_more flag so the system-admin user-list UI
+	// can paginate without a second count query. The handler enforces the
+	// SystemAdmin gate, so the service does not duplicate it here.
+	ListAllUsers(ctx context.Context, query string, offset, limit int) ([]*types.User, bool, error)
 	// ListSystemAdmins lists users with IsSystemAdmin=true.
 	// Returns the page of admins plus the total count (for pagination UI);
 	// callers pass offset/limit to page through results. Used by the
@@ -102,7 +121,11 @@ type UserService interface {
 	// UpdateUserPreferences partially updates the calling user's
 	// preferences blob (PATCH semantics: only keys present in `patch`
 	// overwrite existing values). Returns the updated, persisted prefs.
-	UpdateUserPreferences(ctx context.Context, userID string, patch types.UserPreferences) (types.UserPreferences, error)
+	UpdateUserPreferences(
+		ctx context.Context,
+		userID string,
+		patch types.UserPreferences,
+	) (types.UserPreferences, error)
 }
 
 // UserRepository defines the user repository interface
@@ -120,12 +143,15 @@ type UserRepository interface {
 	GetUserByUsername(ctx context.Context, username string) (*types.User, error)
 	// GetUserByTenantID gets the first user (owner) of a tenant
 	GetUserByTenantID(ctx context.Context, tenantID uint64) (*types.User, error)
-	// UpdateUser updates a user
+	// UpdateUser updates user data without changing account status; use SetUserActive for that.
 	UpdateUser(ctx context.Context, user *types.User) error
+	// SetUserActive atomically changes status and revokes sessions on disable,
+	// preserving at least one active system administrator.
+	SetUserActive(ctx context.Context, userID, actorID string, active bool) (*types.User, error)
 	// DeleteUser deletes a user
 	DeleteUser(ctx context.Context, id string) error
-	// ListUsers lists users with pagination
-	ListUsers(ctx context.Context, offset, limit int) ([]*types.User, error)
+	// ListUsers lists users with pagination and optional username/email filter
+	ListUsers(ctx context.Context, query string, offset, limit int) ([]*types.User, error)
 	// ListSystemAdmins lists users where is_system_admin = true.
 	// Walks the partial-friendly idx_users_is_system_admin index. Returns
 	// the slice plus the total count for pagination metadata. Used by

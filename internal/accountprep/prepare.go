@@ -100,6 +100,11 @@ func Run(ctx context.Context, db *gorm.DB, in Input) (out Result, err error) {
 			if tx.Exec("SELECT pg_advisory_xact_lock(84302701)").Error != nil {
 				return errors.New("lock_unavailable")
 			}
+			// Match SID and platform account mutations: take the users table
+			// lock before locking a user row or restoring a fixture's state.
+			if tx.Exec("LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE").Error != nil {
+				return errors.New("lock_unavailable")
+			}
 		}
 		var tenant types.Tenant
 		if tx.Clauses(clause.Locking{Strength: "UPDATE"}).
@@ -230,11 +235,19 @@ func Run(ctx context.Context, db *gorm.DB, in Input) (out Result, err error) {
 				return errors.New("lookup_failed")
 			}
 			u.TenantID = b.Home
-			if b.Created {
-				u.IsActive = false
-			}
 			if ur.UpdateUser(ctx, u) != nil {
 				return errors.New("restore_failed")
+			}
+			if b.Created {
+				// Ordinary profile updates intentionally cannot change activation.
+				// This approved cleanup owns the locked, newly created ordinary
+				// fixture, and revoked its sessions before removing membership.
+				result := tx.Model(&types.User{}).
+					Where("id = ? AND is_system_admin = ?", u.ID, false).
+					Update("is_active", false)
+				if result.Error != nil || result.RowsAffected != 1 {
+					return errors.New("restore_failed")
+				}
 			}
 			return record(ctx, tx, in, u.ID, b, cleanedAction)
 		}
