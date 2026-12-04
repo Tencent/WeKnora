@@ -654,7 +654,7 @@ export default {
     daysAgo: '{n}日前',
     syncError: {
       dingtalk_document_failed: 'DingTalkドキュメントを読み取れません。アクセス権限を確認して同期を再試行してください。',
-      dingtalk_ssrf_blocked: 'DingTalk のダウンロードが SSRF ポリシーにより拒否されました。既存の設定を保持し、サーバーログの信頼できるダウンロードホストを SSRF_WHITELIST_EXTRA に追加して、バックエンドコンテナを再作成し再試行してください。',
+      dingtalk_ssrf_blocked: 'DingTalk のダウンロード URL が SSRF ポリシーにより拒否されました。SSRF_WHITELIST を確認してください。',
       dingtalk_document_too_large: 'DingTalkファイルが64 MiBのダウンロード上限を超えたため、今回の同期ではスキップしました。圧縮または分割してください。',
       dingtalk_resource_failed: 'DingTalkリソースを利用できません。アクセス権限と選択したリソースを確認して再試行してください。',
       deletion_lookup_failed: '削除前の項目の照会に失敗しました。サーバログを確認してください',

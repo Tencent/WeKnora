@@ -918,7 +918,7 @@ export default {
     },
     syncError: {
       dingtalk_document_failed: '無法讀取釘釘文件，請檢查存取權限後重試同步。',
-      dingtalk_ssrf_blocked: '釘釘下載位址被 SSRF 策略攔截，請將伺服器日誌中的可信下載網域追加至 SSRF_WHITELIST_EXTRA，保留現有項目，並重建後端容器後重試。',
+      dingtalk_ssrf_blocked: '釘釘檔案下載位址被 SSRF 策略攔截，請檢查 SSRF_WHITELIST。',
       dingtalk_document_too_large: '釘釘檔案超過 64 MiB 下載上限，本次已略過，請壓縮或分割後再同步。',
       dingtalk_resource_failed: '釘釘資源不可用，請檢查存取權限和已選資源後重試。',
       deletion_lookup_failed: '刪除前尋找文件失敗，請查看伺服器日誌',

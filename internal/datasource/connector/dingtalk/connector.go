@@ -1582,9 +1582,7 @@ func trimSuffixFold(value, suffix string) (string, bool) {
 func documentFailureReason(err error) (string, string) {
 	switch {
 	case isSSRFBlocked(err):
-		return "dingtalk_ssrf_blocked",
-			"DingTalk download was blocked by the SSRF policy; add the download host from server logs " +
-				"to SSRF_WHITELIST_EXTRA, preserving existing entries"
+		return "dingtalk_ssrf_blocked", "The DingTalk download URL was blocked by the SSRF policy"
 	case errors.Is(err, errDocumentTooLarge):
 		return "dingtalk_document_too_large",
 			"DingTalk file exceeds the 64 MiB download limit; skipped for this sync. Compress or split the file."

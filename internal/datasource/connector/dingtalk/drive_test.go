@@ -492,8 +492,9 @@ func TestDriveSyncClassifiesWhitelistFailureAndKeepsFileRetryable(t *testing.T) 
 	if code := h.items[0].Metadata["error_reason_code"]; code != "dingtalk_ssrf_blocked" {
 		t.Fatalf("sync reason=%q", code)
 	}
-	if reason := h.items[0].Metadata["error_reason"]; !strings.Contains(reason, "SSRF_WHITELIST_EXTRA") {
-		t.Fatalf("missing recovery hint: %s", reason)
+	const fallback = "The DingTalk download URL was blocked by the SSRF policy"
+	if reason := h.items[0].Metadata["error_reason"]; reason != fallback {
+		t.Fatalf("unexpected sync-log fallback: %s", reason)
 	}
 	wikiFailure := failedDocument("resource", "workspace", node{ID: "doc"}, m.downloadErr["1:a"])
 	if wikiFailure.Metadata["error_reason_code"] != "dingtalk_ssrf_blocked" {
