@@ -1,5 +1,10 @@
 name: Knowledge experience frontend candidate
 on:
+  push:
+    branches: [suoak/knowhub-knowledge-experience]
+    paths:
+      - frontend/**
+      - .github/workflows/knowledge-experience-frontend-material.yml
   workflow_dispatch:
     inputs:
       source_sha:
@@ -18,7 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ inputs.source_sha }}
+          ref: ${{ inputs.source_sha || github.sha }}
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
@@ -30,7 +35,7 @@ jobs:
       - name: Build and package candidate
         env:
           VITE_IS_DOCKER: 'true'
-          VITE_FRONTEND_COMMIT: ${{ inputs.source_sha }}
+          VITE_FRONTEND_COMMIT: ${{ inputs.source_sha || github.sha }}
         run: |
           npm run build
           test -z "$(git status --porcelain)"
@@ -40,6 +45,6 @@ jobs:
           (cd /tmp/knowledge-ui-material && sha256sum frontend-dist.tar.gz source-sha.txt > SHA256SUMS)
       - uses: actions/upload-artifact@v6
         with:
-          name: knowledge-ui-material-${{ inputs.source_sha }}
+          name: knowledge-ui-material-${{ inputs.source_sha || github.sha }}
           path: /tmp/knowledge-ui-material/
           retention-days: 14
