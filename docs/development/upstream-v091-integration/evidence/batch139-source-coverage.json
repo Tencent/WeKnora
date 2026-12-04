@@ -6973,5 +6973,17 @@
     "new_upstream_ancestors": 0,
     "new_upstream_patch_equivalents": 0,
     "adds_semantic_reviews": 0
+  },
+  "source_fact_corrections": {
+    "345855b59cdb3181f6a7e584595bb395957d7e55": [
+      {
+        "field": "difference",
+        "prior_text": "upstream original/final resolves9.0.4",
+        "corrected_text": "original resolves9.0.4; final successor62185f03c1594036602b84890e7f35533d2378c9 (#5833) resolves9.0.5, matching local version/checksum; preserve stronger local exactpin/cache-hit patch",
+        "reason": "Rechecked fixed final Cargo.lock: original downgrade differs from final5833 pin; existing blob maps were correct.",
+        "immutable_checkpoint_preserved": "semantic-twelfth-optional-providers-deploy.json",
+        "additional_semantic_reviews": 0
+      }
+    ]
   }
 }

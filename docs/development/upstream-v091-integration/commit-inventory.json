@@ -145553,7 +145553,7 @@
       "configuration": [
         "third_party/anydoc-go/Cargo.toml"
       ],
-      "dependency_review": "Original prepare_patched_anydoc caches version-zip9-v1 marker and awk changes vendor8.6.0 to range9 with fail-on-unexpected-version; lock adds zip9.0.4/nix0.31.3/cfg_aliases0.2.2. Frozen local Python patch explicitly pins =9.0.5, accepts recognized predecessor versions and runs even on cache hit, preserving disabled default features+deflate. Public C ABI/version0.2.4 is unchanged. README security/advisory text is an upstream source claim, not independently validated vulnerability evidence. Lockfile is dependency resolution evidence, not a callable.",
+      "dependency_review": "Original prepare_patched_anydoc caches version-zip9-v1 marker and awk changes vendor8.6.0 to range9 with fail-on-unexpected-version; lock adds zip9.0.4/nix0.31.3/cfg_aliases0.2.2. Frozen local Python patch explicitly pins =9.0.5, accepts recognized predecessor versions and runs even on cache hit, preserving disabled default features+deflate. Public C ABI/version0.2.4 is unchanged. README security/advisory text is an upstream source claim, not independently validated vulnerability evidence. Lockfile is dependency resolution evidence, not a callable. Final5833 successor62185f03 resolveszip9.0.5 with matching local checksum; original4437 downgrade remains rejected.",
       "risk": "Source-only recommendation; preserve local branding,8443/private-public endpoint contracts and deployment/release architecture. No whole-upstream rollout is implied.",
       "validation": "SOURCE_REVIEW_COMPLETE;NEW_TESTS_NOT_RUN;BUSINESS_PRODUCTION_NOT_RUN",
       "same_path_chain": [
@@ -145637,9 +145637,9 @@
           "third_party/anydoc-go/README.md": "953d3c64cc4c9056acab1e66aee4c106f3f843b6"
         },
         "evidence_document": "139-next-module-source-review.md",
-        "difference": "Local already pins stronger exact zip9.0.5 and reapplies patch outside cache fast path; upstream original/final resolves9.0.4. Do not downgrade or replace local build hardening.",
-        "dependency_review": "Original prepare_patched_anydoc caches version-zip9-v1 marker and awk changes vendor8.6.0 to range9 with fail-on-unexpected-version; lock adds zip9.0.4/nix0.31.3/cfg_aliases0.2.2. Frozen local Python patch explicitly pins =9.0.5, accepts recognized predecessor versions and runs even on cache hit, preserving disabled default features+deflate. Public C ABI/version0.2.4 is unchanged. README security/advisory text is an upstream source claim, not independently validated vulnerability evidence. Lockfile is dependency resolution evidence, not a callable.",
-        "final_successor_review": "Compared all changed paths and dependency/caller/test/config paths at frozen upstream final. Final behavior and local stronger differences are included in dependency_review.",
+        "difference": "Local already pins stronger exact zip9.0.5 and reapplies patch outside cache fast path; original resolves9.0.4; final successor62185f03c1594036602b84890e7f35533d2378c9 (#5833) resolves9.0.5, matching local version/checksum; preserve stronger local exactpin/cache-hit patch. Do not downgrade or replace local build hardening.",
+        "dependency_review": "Original prepare_patched_anydoc caches version-zip9-v1 marker and awk changes vendor8.6.0 to range9 with fail-on-unexpected-version; lock adds zip9.0.4/nix0.31.3/cfg_aliases0.2.2. Frozen local Python patch explicitly pins =9.0.5, accepts recognized predecessor versions and runs even on cache hit, preserving disabled default features+deflate. Public C ABI/version0.2.4 is unchanged. README security/advisory text is an upstream source claim, not independently validated vulnerability evidence. Lockfile is dependency resolution evidence, not a callable. Final5833 successor62185f03 resolveszip9.0.5 with matching local checksum; original4437 downgrade remains rejected.",
+        "final_successor_review": "Compared all changed paths and dependency/caller/test/config paths at frozen upstream final. Final behavior and local stronger differences are included in dependency_review. original resolves9.0.4; final successor62185f03c1594036602b84890e7f35533d2378c9 (#5833) resolves9.0.5, matching local version/checksum; preserve stronger local exactpin/cache-hit patch",
         "risk": "Source-only recommendation; preserve local branding,8443/private-public endpoint contracts and deployment/release architecture. No whole-upstream rollout is implied.",
         "validation": "SOURCE_REVIEW_COMPLETE;NEW_TESTS_NOT_RUN;BUSINESS_PRODUCTION_NOT_RUN",
         "source_evidence": [
@@ -145974,7 +145974,17 @@
             "upstream_final": []
           }
         },
-        "development_queue": "NO_IMPLEMENTATION_REQUESTED"
+        "development_queue": "NO_IMPLEMENTATION_REQUESTED",
+        "source_fact_corrections": [
+          {
+            "field": "difference",
+            "prior_text": "upstream original/final resolves9.0.4",
+            "corrected_text": "original resolves9.0.4; final successor62185f03c1594036602b84890e7f35533d2378c9 (#5833) resolves9.0.5, matching local version/checksum; preserve stronger local exactpin/cache-hit patch",
+            "reason": "Rechecked fixed final Cargo.lock: original downgrade differs from final5833 pin; existing blob maps were correct.",
+            "immutable_checkpoint_preserved": "semantic-twelfth-optional-providers-deploy.json",
+            "additional_semantic_reviews": 0
+          }
+        ]
       },
       "changed_review_paths": []
     },
