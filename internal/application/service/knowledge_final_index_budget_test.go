@@ -71,3 +71,14 @@ func TestUpdatedChunkCopyDetachesMetadataAndSourceProof(t *testing.T) {
 	require.Equal(t, 1, original.SourceLocators[0].Page)
 	require.Zero(t, original.SourceLocators[0].BBox[0])
 }
+
+func TestFinalIndexHardCeilingCannotBeDisabledByTokenConfiguration(t *testing.T) {
+	for _, limit := range []int{0, 100000} {
+		cfg := chunker.SplitterConfig{TokenLimit: limit, Languages: []string{"en"}}
+		input := strings.Repeat("x", 20000) + "|0007|12.50%"
+		err := validateFinalIndexInfoBudget([]*types.IndexInfo{{Content: input}}, cfg)
+		require.ErrorContains(t, err, "character safety ceiling")
+		require.ErrorContains(t, err, "source retained")
+		require.NoError(t, validateFinalIndexInfoBudget([]*types.IndexInfo{{Content: strings.Repeat("x", 20000)}}, cfg))
+	}
+}

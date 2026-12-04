@@ -8,6 +8,7 @@ on:
       - internal/application/service/knowledge_final_index_budget*
       - internal/application/service/knowledge_image_budget_regression_test.go
       - internal/application/service/knowledge_process.go
+      - internal/application/service/retriever/**
       - .github/workflows/upstream-v091-token-budget.yml
   push:
     branches: ['fix/upstream-v091-token-budget-fidelity']
@@ -127,3 +128,59 @@ jobs:
           name: image-budget-evidence-${{ github.sha }}
           path: image-budget-evidence/
 
+
+  embedding-character-ceiling-before-after:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      GOMAXPROCS: '4'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Native test prerequisites
+        run: sudo apt-get update && sudo apt-get install -y build-essential libsqlite3-dev
+      - name: Same contracts expose silent truncation in frozen main
+        run: |
+          set -euo pipefail
+          mkdir embedding-ceiling-evidence
+          baseline="$RUNNER_TEMP/embedding-ceiling-baseline"
+          git worktree add --detach "$baseline" b16513074f7569d29a4c69610c99b1e716589e41
+          probe=internal/application/service/retriever/keywords_vector_hybrid_overflow_test.go
+          cp "$probe" "$baseline/$probe"
+          cmp "$probe" "$baseline/$probe"
+          sha256sum "$probe" > embedding-ceiling-evidence/test-source.sha256
+          set +e
+          (cd "$baseline" && go test -json -race -count=1 -timeout=8m ./internal/application/service/retriever -run '^(TestEmbeddingOverflow|TestEmbeddingInputDigestDoesNotAlias)') > embedding-ceiling-evidence/baseline.jsonl 2> embedding-ceiling-evidence/baseline.stderr
+          result=$?
+          set -e
+          test "$result" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(line) for line in Path('embedding-ceiling-evidence/baseline.jsonl').read_text().splitlines()]
+          required={
+              'TestEmbeddingOverflowRefusesWholeBatchBeforeProvider': 'oversized final input accepted',
+              'TestEmbeddingOverflowRefusesSingleBeforeProvider': 'single overflow must fail before provider dispatch',
+              'TestEmbeddingInputDigestDoesNotAliasDifferentSuffixes': 'complete source identity must not alias',
+          }
+          failed={event.get('Test') for event in events if event.get('Action')=='fail'}
+          assert set(required)<=failed, f'missing actual failures: {set(required)-failed}'
+          for name, message in required.items():
+              output=''.join(event.get('Output','') for event in events if event.get('Test')==name)
+              assert message in output, f'wrong baseline failure for {name}'
+          PY
+      - name: Complete retriever race and image preflight regression
+        run: |
+          go test -json -race -count=3 -timeout=8m ./internal/application/service/retriever > embedding-ceiling-evidence/candidate.jsonl 2> embedding-ceiling-evidence/candidate.stderr
+          go test -race -count=1 -timeout=8m ./internal/application/service -run '^(TestFinalIndex|TestUpdateImageInfo|TestUpdatedIndex|TestUpdatedChunk|TestDocumentWrite)' > embedding-ceiling-evidence/callers.log 2>&1
+          git rev-parse HEAD > embedding-ceiling-evidence/source.txt
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: embedding-ceiling-evidence-${{ github.sha }}
+          path: embedding-ceiling-evidence/

@@ -87,26 +87,6 @@ func TestBatchIndexRemovesInlineImagePayloadBeforeEmbedding(t *testing.T) {
 	assertImagePayloadRemoved(t, embedder.batchTexts[0], payload)
 }
 
-func TestBatchIndexTruncatesOversizedEmbeddingInput(t *testing.T) {
-	ctx := context.Background()
-	embedder := &capturingEmbedder{}
-	service := &KeywordsVectorHybridRetrieveEngineService{indexRepository: &saveOnlyRepository{}}
-
-	err := service.BatchIndex(ctx, embedder, []*types.IndexInfo{{
-		Content:  strings.Repeat("x", safetyMaxChars+10),
-		SourceID: "source-1",
-	}}, []types.RetrieverType{types.VectorRetrieverType})
-	if err != nil {
-		t.Fatalf("BatchIndex returned error: %v", err)
-	}
-	if len(embedder.batchTexts) != 1 {
-		t.Fatalf("expected one embedding input, got %d", len(embedder.batchTexts))
-	}
-	if got := len([]rune(embedder.batchTexts[0])); got > safetyMaxChars {
-		t.Fatalf("embedding input length = %d, want <= %d", got, safetyMaxChars)
-	}
-}
-
 func assertImagePayloadRemoved(t *testing.T, content string, payload string) {
 	t.Helper()
 	if strings.Contains(content, "data:image/png;base64") || strings.Contains(content, payload) {
