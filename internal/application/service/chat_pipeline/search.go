@@ -130,6 +130,7 @@ func (p *PluginSearch) OnEvent(ctx context.Context,
 		return ErrSearch.WithError(kbSearchErr)
 	}
 	if kbSearchErr != nil {
+		chatManage.SearchIncomplete = true
 		pipelineWarn(ctx, "Search", "kb_search_partial_failure", map[string]interface{}{
 			"error":        kbSearchErr.Error(),
 			"result_count": len(allResults),

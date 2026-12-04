@@ -43,7 +43,7 @@
     "versioned": {
       "directory": "migrations/versioned",
       "database": "postgresql",
-      "current_latest": 3059,
+      "current_latest": 3060,
       "existing_knowhub_baseline": 3000,
       "immutable_through": 96,
       "immutable_file_count": 194,
@@ -52,7 +52,7 @@
     "sqlite": {
       "directory": "migrations/sqlite",
       "database": "sqlite",
-      "current_latest": 3059,
+      "current_latest": 3060,
       "existing_knowhub_baseline": 3000,
       "immutable_through": 17,
       "immutable_file_count": 36,
@@ -60,6 +60,7 @@
     }
   },
   "logical_parity": [
+    {"logical_id": "content_change_clocks", "versioned": 3060, "sqlite": 3060},
     {"logical_id": "user_enterprise_profiles", "versioned": 3058, "sqlite": 3058},
     {"logical_id": "evaluation_runs", "versioned": 3057, "sqlite": 3057},
     {"logical_id": "evaluation_dataset_versions", "versioned": 3056, "sqlite": 3056},

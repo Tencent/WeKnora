@@ -1298,6 +1298,9 @@ func (s *knowledgeService) SearchKnowledge(ctx context.Context, keyword string, 
 
 	// Own tenant: document-type knowledge bases
 	ownKBs, err := s.kbService.ListKnowledgeBases(ctx)
+	if err != nil {
+		return nil, false, 0, fmt.Errorf("discover file search scope: %w", err)
+	}
 	if err == nil {
 		for _, kb := range ownKBs {
 			if kb != nil && kb.Type == types.KnowledgeBaseTypeDocument {
@@ -1313,6 +1316,9 @@ func (s *knowledgeService) SearchKnowledge(ctx context.Context, keyword string, 
 		if caller.UserID != "" {
 			callerTenantRole := caller.Role
 			sharedList, err := s.kbShareService.ListSharedKnowledgeBases(ctx, tenantID, callerTenantRole)
+			if err != nil {
+				return nil, false, 0, fmt.Errorf("discover shared file search scope: %w", err)
+			}
 			if err == nil {
 				for _, info := range sharedList {
 					if info != nil && info.KnowledgeBase != nil && info.KnowledgeBase.Type == types.KnowledgeBaseTypeDocument {

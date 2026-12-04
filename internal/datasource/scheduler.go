@@ -64,7 +64,7 @@ func NewScheduler(
 	taskEnqueuer interfaces.TaskEnqueuer,
 ) *Scheduler {
 	return &Scheduler{
-		cron: cron.New(cron.WithParser(syncScheduleParser), cron.WithChain(
+		cron: cron.New(cron.WithParser(syncScheduleParser), cron.WithLocation(SyncLocation), cron.WithChain(
 			cron.Recover(cron.DefaultLogger),
 		)),
 		dsRepo:       dsRepo,

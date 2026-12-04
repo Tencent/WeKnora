@@ -30,13 +30,15 @@
     <div class="cmdk-item__actions">
       <slot name="actions" />
       <span v-if="shortcut" class="cmdk-item__shortcut">
-        <kbd>⌘</kbd><kbd>{{ shortcut }}</kbd>
+        <kbd>{{ commandModifierLabel }}</kbd><kbd>{{ shortcut }}</kbd>
       </span>
     </div>
   </button>
 </template>
 
 <script setup lang="ts">
+import { commandModifierLabel } from '@/utils/keyboardModifier'
+
 /**
  * A single result row inside the command palette.
  * Host component owns selection state; this one just mirrors it via the

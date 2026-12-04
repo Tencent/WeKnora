@@ -1,0 +1,11 @@
+DROP TRIGGER IF EXISTS knowhub_personal_content_clock ON task_pending_ops;
+DROP TRIGGER IF EXISTS knowhub_faq_content_clock ON chunks;
+DROP TRIGGER IF EXISTS knowhub_knowledge_content_clock ON knowledges;
+DROP FUNCTION IF EXISTS knowhub_personal_content_change();
+DROP FUNCTION IF EXISTS knowhub_faq_content_change();
+DROP FUNCTION IF EXISTS knowhub_faq_digest(chunks);
+DROP FUNCTION IF EXISTS knowhub_knowledge_content_change();
+DROP FUNCTION IF EXISTS knowhub_record_content_change(text,varchar,text,boolean);
+DROP FUNCTION IF EXISTS knowhub_content_digest(knowledges);
+DROP TABLE IF EXISTS knowledge_base_content_clocks;
+DROP TABLE IF EXISTS knowledge_content_clocks;

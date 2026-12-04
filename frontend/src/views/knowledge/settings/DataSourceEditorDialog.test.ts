@@ -83,6 +83,9 @@ async function fixture({
       if (name === 'vue-i18n') return { useI18n: () => ({ t: (key: string) => key }) }
       if (name === 'tdesign-vue-next') return { MessagePlugin: { warning() {}, success() {}, error() {} } }
       if (name === '@/api/datasource') return api
+      if (name === '@/utils/dataSourceDefaults') return {
+        DEFAULT_DATA_SOURCE_SCHEDULE: '0 0 2 * * *', DEFAULT_DATA_SOURCE_SYNC_MODE: 'incremental',
+      }
       if (name === '@/stores/auth') return {
         useAuthStore: () => ({ hasRole: (minimum: string) => role === 'admin' ||
           (role === 'contributor' && minimum === 'contributor') }),
@@ -118,6 +121,16 @@ test('space viewers can configure every connector without administrator privileg
     const types = Array.from(f.vm.connectorDefs, (def: any) => def.type)
     for (const kind of ['feishu', 'feishu_drive', 'lark', 'lark_drive', 'gitlab']) assert.ok(types.includes(kind))
   } finally { f.close() }
+})
+
+test('new sources default to daily Beijing incremental sync while edits keep their existing schedule', async () => {
+  const fresh = await fixture({ create: true })
+  const existing = await fixture()
+  try {
+    assert.equal(fresh.vm.form.sync_schedule, '0 0 2 * * *')
+    assert.equal(fresh.vm.form.sync_mode, 'incremental')
+    assert.equal(existing.vm.form.sync_schedule, '0 0 */6 * * *')
+  } finally { fresh.close(); existing.close() }
 })
 
 test('new Feishu resource discovery keeps its unused draft paused until final save', async () => {

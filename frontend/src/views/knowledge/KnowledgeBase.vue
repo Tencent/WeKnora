@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import KnowledgeDocumentSearchButton from '@/components/KnowledgeDocumentSearchButton.vue'
+import KnowledgeNameFilter from '@/components/KnowledgeNameFilter.vue'
 import FeishuImportDialog from './components/FeishuImportDialog.vue';
 import { takeFeishuDraft } from '@/utils/feishuOAuthFlow';
 import { isFeishuDocumentURL } from '@/api/feishuPersonal';
@@ -740,10 +742,11 @@ const sourceOptions = computed(() => [
 const updatedTimeRange = ref<string[]>([]);
 const filtersExpanded = ref(false);
 const activeFilterCount = computed(() =>
-  [selectedFileType.value, selectedParseStatus.value, selectedSource.value,
+  [docSearchKeyword.value.trim(), selectedFileType.value, selectedParseStatus.value, selectedSource.value,
     updatedTimeRange.value?.some(Boolean)].filter(Boolean).length + selectedTagIds.value.length,
 );
 const clearDocumentFilters = () => {
+  docSearchKeyword.value = '';
   selectedFileType.value = '';
   selectedParseStatus.value = '';
   selectedSource.value = '';
@@ -2559,13 +2562,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
                   </t-tooltip>
                 </nav>
                 <div class="doc-filter-bar__trailing">
-                  <t-input v-model.trim="docSearchKeyword" :placeholder="$t('knowledgeBase.docSearchPlaceholder')"
-                    :aria-label="$t('knowledgeBase.docSearchPlaceholder')" clearable class="doc-search-input" @clear="loadKnowledgeFiles(kbId)"
-                    @enter="loadKnowledgeFiles(kbId)">
-                    <template #prefix-icon>
-                      <t-icon name="search" size="16px" />
-                    </template>
-                  </t-input>
+                  <KnowledgeDocumentSearchButton scope="current" />
                   <t-popup v-model:visible="filtersExpanded" trigger="click" placement="bottom-right"
                     overlay-class-name="document-filter-popup" :overlay-inner-style="{ padding: 0 }">
                     <button type="button" class="doc-filter-toggle" :class="{ active: filtersExpanded || activeFilterCount > 0 }"
@@ -2581,6 +2578,11 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
                           <button type="button" :disabled="!activeFilterCount" @click="clearDocumentFilters">{{ $t('knowledgeBase.clearFilters') }}</button>
                         </header>
                         <div class="doc-filter-panel__fields">
+                          <div class="doc-filter-field">
+                            <span>{{ $t('knowledgeBase.docSearchPlaceholder') }}</span>
+                            <KnowledgeNameFilter v-model.trim="docSearchKeyword" :placeholder="$t('knowledgeBase.docSearchPlaceholder')"
+                              class="doc-name-filter" @clear="loadKnowledgeFiles(kbId)" @enter="loadKnowledgeFiles(kbId)" />
+                          </div>
                           <div class="doc-filter-field">
                             <span>{{ $t('knowledgeBase.fileTypeFilter') }}</span>
                             <t-select v-model="selectedFileType" :options="fileTypeOptions" :placeholder="$t('knowledgeBase.fileTypeFilter')" clearable />
@@ -2850,6 +2852,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
 
 </style>
 <style scoped lang="less">
+@import (reference) '@/components/css/knowledge-page.less';
 .knowledge-layout {
   display: flex;
   flex-direction: column;
@@ -4148,4 +4151,19 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   .knowledge-main { padding: 12px; }
   .doc-filter-bar .doc-filter-field--wide { width: 280px; }
 }
+
+.knowledge-layout { .knowledge-page-shell(); }
+.document-header { .knowledge-navigation-panel(); }
+.document-header .document-header-title { min-width: 0; }
+.kb-document-search-action { margin-left: auto; margin-right: var(--app-space-10); flex-shrink: 0; }
+.knowledge-main { .knowledge-content-panel(); }
+.doc-filter-bar { .knowledge-controls-panel(); }
+.doc-filter-bar :deep(.doc-search-input .t-input) { background: var(--td-bg-color-container); }
+@media (max-width: 750px) {
+  .knowledge-layout { padding: var(--app-space-4); }
+  .knowledge-main { padding: var(--app-space-3); }
+  .kb-document-search-action { margin-right: 0; }
+}
+
+.doc-name-filter { width: 100%; }
 </style>

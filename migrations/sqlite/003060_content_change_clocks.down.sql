@@ -1,0 +1,12 @@
+DROP TRIGGER IF EXISTS knowhub_clock_insert;
+DROP TRIGGER IF EXISTS knowhub_clock_update;
+DROP TRIGGER IF EXISTS knowhub_knowledge_clock_insert;
+DROP TRIGGER IF EXISTS knowhub_knowledge_clock_update;
+DROP TRIGGER IF EXISTS knowhub_knowledge_clock_delete;
+DROP TRIGGER IF EXISTS knowhub_faq_clock_insert;
+DROP TRIGGER IF EXISTS knowhub_faq_clock_update;
+DROP TRIGGER IF EXISTS knowhub_faq_clock_delete;
+DROP TRIGGER IF EXISTS knowhub_personal_clock_insert;
+DROP TRIGGER IF EXISTS knowhub_personal_clock_update;
+DROP TABLE knowledge_base_content_clocks;
+DROP TABLE knowledge_content_clocks;

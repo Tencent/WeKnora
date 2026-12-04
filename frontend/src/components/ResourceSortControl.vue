@@ -20,7 +20,11 @@
         </section>
       </div>
     </template>
-    <button type="button" class="resource-sort-trigger" :class="{ active: panelVisible }"
+    <t-button v-if="compact" variant="text" theme="default" shape="square"
+      :title="`${t('resourceSort.title')}: ${activeLabel}`" :aria-label="`${t('resourceSort.title')}: ${activeLabel}`">
+      <template #icon><t-icon name="filter-sort" /></template>
+    </t-button>
+    <button v-else type="button" class="resource-sort-trigger" :class="{ active: panelVisible }"
       :title="`${t('resourceSort.title')}: ${activeLabel}`"
       :aria-label="`${t('resourceSort.title')}: ${activeLabel}`">
       <t-icon name="filter-sort" size="16px" />
@@ -42,7 +46,7 @@ import {
   type ResourceSortValue,
 } from '@/utils/resourceSorting'
 
-const props = defineProps<{ modelValue: ResourceSortValue }>()
+const props = defineProps<{ modelValue: ResourceSortValue; compact?: boolean }>()
 const emit = defineEmits<{ 'update:modelValue': [value: ResourceSortValue] }>()
 const { t } = useI18n()
 const panelVisible = ref(false)

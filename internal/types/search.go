@@ -185,7 +185,8 @@ type SearchResult struct {
 
 	// Knowledge file name
 	// Used for file type knowledge, contains the original file name
-	KnowledgeFilename string `json:"knowledge_filename"`
+	KnowledgeFilename   string `json:"knowledge_filename"`
+	KnowledgeFolderPath string `json:"knowledge_folder_path,omitempty"`
 
 	// Knowledge source
 	// Used to indicate the source of the knowledge, such as "url"

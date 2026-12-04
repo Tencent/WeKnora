@@ -31,9 +31,9 @@
               <span class="kb-info-card-label">{{ t('knowledgeBase.infoCard.createdAt') }}</span>
               <span class="kb-info-card-value">{{ formatStringDate(new Date(kbInfo.created_at)) }}</span>
             </div>
-            <div v-if="hasDistinctUpdate" class="kb-info-card-row">
-              <span class="kb-info-card-label">{{ t('knowledgeBase.accessInfo.lastUpdated') }}</span>
-              <span class="kb-info-card-value">{{ lastUpdatedLabel }}</span>
+            <div class="kb-info-card-row">
+              <span class="kb-info-card-label">内容更新时间</span>
+              <t-tooltip :content="knowledgeContentTimeHint(kbInfo)"><span class="kb-info-card-value">{{ lastUpdatedLabel }}</span></t-tooltip>
             </div>
             <div v-if="supportedFileTypesSorted.length" class="kb-info-card-row">
               <span class="kb-info-card-label">{{ t('knowledgeBase.infoCard.supportedFileTypes') }}</span>
@@ -170,6 +170,7 @@ import { useI18n } from 'vue-i18n'
 import VectorStoreBadge from '@/components/VectorStoreBadge.vue'
 import { useOrganizationStore } from '@/stores/organization'
 import { useAuthStore } from '@/stores/auth'
+import { knowledgeContentTimeHint, knowledgeContentTimeLabel } from '@/utils/knowledgeContentTime'
 import { formatStringDate } from '@/utils'
 
 const props = defineProps<{
@@ -253,10 +254,7 @@ const hasDistinctUpdate = computed<boolean>(() => {
   return new Date(updated).getTime() !== new Date(created).getTime()
 })
 
-const lastUpdatedLabel = computed<string>(() => {
-  const raw = props.kbInfo?.updated_at
-  return raw ? formatStringDate(new Date(raw)) : ''
-})
+const lastUpdatedLabel = computed(() => knowledgeContentTimeLabel(props.kbInfo || {}))
 
 const supportedFileTypesSorted = computed<string[]>(() => {
   if (!props.supportedFileTypes?.length) return []

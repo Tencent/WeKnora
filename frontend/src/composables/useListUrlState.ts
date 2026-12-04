@@ -27,6 +27,7 @@ export interface ListUrlState {
   scope: Ref<string>
   creator: Ref<CreatorFilter>
   query: Ref<string>
+  extra: Record<string, Ref<string>>
 }
 
 export interface ListUrlStateOptions {
@@ -34,6 +35,7 @@ export interface ListUrlStateOptions {
   defaultScope: string
   /** Default creator filter when no `?creator=` is present. */
   defaultCreator?: CreatorFilter
+  extra?: Record<string, { default: string; allowed: readonly string[] }>
 }
 
 export function useListUrlState(opts: ListUrlStateOptions): ListUrlState {
@@ -54,6 +56,12 @@ export function useListUrlState(opts: ListUrlStateOptions): ListUrlState {
   const scope = ref<string>(initScope)
   const creator = ref<CreatorFilter>(initCreator)
   const query = ref<string>(initQuery)
+  const extra: Record<string, Ref<string>> = {}
+  const parseExtra = (key: string, value: unknown) => {
+    const rule = opts.extra![key]
+    return typeof value === 'string' && rule.allowed.includes(value) ? value : rule.default
+  }
+  for (const key of Object.keys(opts.extra || {})) extra[key] = ref(parseExtra(key, route.query[key]))
 
   // Push URL when any filter changes. We diff against current route.query
   // to avoid a redundant router.replace when nothing actually changed (the
@@ -76,7 +84,11 @@ export function useListUrlState(opts: ListUrlStateOptions): ListUrlState {
     } else {
       delete next.q
     }
-    const changed =
+    for (const key of Object.keys(extra)) {
+      if (extra[key].value === opts.extra![key].default) delete next[key]
+      else next[key] = extra[key].value
+    }
+    const changed = Object.keys(extra).some(key => next[key] !== route.query[key]) ||
       next.scope !== route.query.scope ||
       next.creator !== route.query.creator ||
       next.q !== route.query.q
@@ -87,7 +99,7 @@ export function useListUrlState(opts: ListUrlStateOptions): ListUrlState {
     })
   }
 
-  watch([scope, creator, query], sync)
+  watch([scope, creator, query, ...Object.values(extra)], sync)
 
   // When the route changes from elsewhere (e.g. user pastes a link or hits
   // back), pull the new values back into our refs. Guards against re-emit
@@ -104,8 +116,9 @@ export function useListUrlState(opts: ListUrlStateOptions): ListUrlState {
       if (scope.value !== ns) scope.value = ns
       if (creator.value !== nc) creator.value = nc
       if (query.value !== nq) query.value = nq
+      for (const key of Object.keys(extra)) extra[key].value = parseExtra(key, q[key])
     }
   )
 
-  return { scope, creator, query }
+  return { scope, creator, query, extra }
 }

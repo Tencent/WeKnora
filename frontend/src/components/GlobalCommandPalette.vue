@@ -1,6 +1,6 @@
 <template>
   <t-dialog v-model:visible="dialogVisible" :footer="false" :header="false" :close-btn="false" width="640px" top="10vh"
-    destroy-on-close class="cmdk-dialog" @close="handleClose" @opened="onDialogOpened">
+    attach="body" :close-on-esc="!settingsVisible" destroy-on-close class="cmdk-dialog" @close="handleClose" @opened="onDialogOpened">
     <div class="cmdk" @keydown="onKeyDown">
       <!-- Input row -->
       <div class="cmdk__input-row">
@@ -13,21 +13,39 @@
             <t-icon name="close" size="12px" />
           </button>
         </span>
+        <t-tooltip v-if="!activeKbScope" content="检索本空间及共享知识库的文件名、已索引正文；暂不包含 Portal 公共及其他空间。">
+          <span class="cmdk__scope-chip"><t-icon name="layers" size="12px" />本空间及共享</span>
+        </t-tooltip>
         <input ref="inputRef" v-model="query" type="text" class="cmdk__input"
           :placeholder="activeKbScope ? t('commandPalette.scope.placeholder') : t('commandPalette.placeholder')"
           autofocus spellcheck="false" @keydown="onInputKeyDown" />
         <span v-if="loading" class="cmdk__input-spinner">
           <t-loading size="small" />
         </span>
-        <t-tooltip :content="t('commandPalette.retrieval')" placement="bottom">
-          <button type="button" class="cmdk__icon-btn" :class="{ active: drawerVisible }" @click="drawerVisible = true">
+        <t-popup v-model:visible="settingsVisible" trigger="click" placement="bottom-right"
+          overlay-class-name="cmdk-settings-popup" :overlay-inner-style="{ padding: '0' }" :z-index="3100">
+          <button type="button" class="cmdk__icon-btn" :class="{ active: settingsVisible }"
+            :title="t('commandPalette.retrieval')" :aria-label="t('retrievalSettings.title')"
+            aria-haspopup="dialog" :aria-expanded="settingsVisible">
             <t-icon name="setting" size="16px" />
           </button>
-        </t-tooltip>
+          <template #content>
+            <div class="cmdk-settings-popover" role="dialog" :aria-label="t('retrievalSettings.title')"
+              @keydown.stop @keydown.esc.prevent="settingsVisible = false">
+              <button type="button" class="cmdk__icon-btn cmdk-settings-popover__close"
+                :aria-label="t('commandPalette.hotkey.esc')" @click="settingsVisible = false">
+                <t-icon name="close" size="16px" />
+              </button>
+              <RetrievalSettings />
+            </div>
+          </template>
+        </t-popup>
+
         <button type="button" class="cmdk__icon-btn" :aria-label="t('commandPalette.hotkey.esc')" @click="handleClose">
           <t-icon name="close" size="16px" />
         </button>
       </div>
+
 
       <!-- Results -->
       <div ref="scrollRef" class="cmdk__results">
@@ -53,19 +71,21 @@
         <template v-else>
           <!-- Chunks (per file) -->
           <ResultGroup v-if="isGroupVisible('chunks') && fileGroups.length" :label="t('commandPalette.group.chunks')"
-            :count="totalChunks">
+            :count="fileGroups.length">
             <template v-for="(item, i) in flatChunkItems" :key="'c-' + item.file.knowledgeId + '-' + item.chunk.id">
               <ResultItem :index="flatIndexFor('chunks', i)" :selected="selectedIndex === flatIndexFor('chunks', i)"
                 :shortcut="shortcutFor(flatIndexFor('chunks', i))" icon-name="file"
-                :badge="item.chunk.match_type === 'vector' ? t('commandPalette.match.vector') : t('commandPalette.match.keyword')"
-                :badge-variant="item.chunk.match_type === 'vector' ? 'vector' : 'keyword'" :score="item.chunk.score"
                 @primary="openChunk(item)" @hover="selectItemAt($event)">
                 <template #title>
                   <span class="cmdk-chunk-title">{{ item.file.title }}</span>
                   <span v-if="item.file.kbName" class="cmdk-chunk-kb">{{ item.file.kbName }}</span>
+                  <span v-if="item.file.folderPath" class="cmdk-chunk-kb">{{ item.file.folderPath }}</span>
+                  <t-tooltip :content="item.file.updatedAt || '内容更新时间未知'">
+                    <t-icon name="time" class="cmdk-time-info" />
+                  </t-tooltip>
                 </template>
                 <template #subtitle>
-                  <span v-html="highlight(item.chunk.matched_content || item.chunk.content)" />
+                  <span v-html="highlight(searchSnippet(item.chunk.content || item.chunk.matched_content || ''))" />
                 </template>
               </ResultItem>
             </template>
@@ -122,15 +142,20 @@
               @hover="selectItemAt($event)" />
           </ResultGroup>
 
+          <div v-if="!loading && (searchFailures.length || partial)" class="cmdk__empty" role="alert">
+            <p>部分搜索失败，当前结果不完整，请重试。</p>
+            <t-button variant="outline" size="small" @click="retrySearch">{{ t('common.retry') }}</t-button>
+          </div>
           <!-- No results -->
-          <div v-if="!loading && !hasAnyResults && hasSearched" class="cmdk__empty">
+          <p v-if="!loading && (hasMoreFiles || fileGroups.length > CHUNK_LIMIT)" class="cmdk__result-note">仅显示部分匹配文档，请缩小关键词或知识库范围。</p>
+          <div v-if="!loading && !searchFailures.length && !partial && !hasAnyResults && hasSearched" class="cmdk__empty">
             <p>{{ t('commandPalette.empty.noResults') }}</p>
             <div class="cmdk__empty-actions">
               <t-button theme="primary" variant="outline" size="small" @click="askAi">
                 <template #icon><t-icon name="chat" size="14px" /></template>
                 {{ t('commandPalette.empty.askAi') }}
               </t-button>
-              <t-button variant="outline" size="small" @click="drawerVisible = true">
+              <t-button variant="outline" size="small" @click="settingsVisible = true">
                 <template #icon><t-icon name="setting" size="14px" /></template>
                 {{ t('commandPalette.empty.adjustRetrieval') }}
               </t-button>
@@ -143,23 +168,23 @@
       <div class="cmdk__footer">
         <span class="cmdk__hotkey"><kbd>↑</kbd><kbd>↓</kbd> {{ t('commandPalette.hotkey.select') }}</span>
         <span class="cmdk__hotkey"><kbd>↵</kbd> {{ t('commandPalette.hotkey.enter') }}</span>
-        <span class="cmdk__hotkey"><kbd>⌘</kbd><kbd>1</kbd>-<kbd>9</kbd> {{ t('commandPalette.hotkey.cmdNumber')
+        <span class="cmdk__hotkey"><kbd>{{ commandModifierLabel }}</kbd><kbd>1</kbd>-<kbd>9</kbd> {{ t('commandPalette.hotkey.cmdNumber')
           }}</span>
-        <span class="cmdk__hotkey"><kbd>⌘</kbd><kbd>↵</kbd> {{ t('commandPalette.hotkey.cmdEnter') }}</span>
+        <span class="cmdk__hotkey"><kbd>{{ commandModifierLabel }}</kbd><kbd>↵</kbd> {{ t('commandPalette.hotkey.cmdEnter') }}</span>
         <span class="cmdk__hotkey"><kbd>Esc</kbd> {{ t('commandPalette.hotkey.esc') }}</span>
       </div>
     </div>
 
-    <!-- Retrieval settings drawer (layered on top of the palette) -->
-    <t-drawer v-model:visible="drawerVisible" :header="t('retrievalSettings.title')" size="420px" :footer="false"
-      :close-on-overlay-click="true" class="cmdk-retrieval-drawer">
-      <RetrievalSettings />
-    </t-drawer>
+
   </t-dialog>
+  <t-drawer v-if="sourceTarget" :visible="true" :header="t('chat.referenceSourceView')" :footer="false"
+    size="min(960px, 100vw)" @close="sourceTarget = null">
+    <ChatReferenceSourceView :target="sourceTarget" :active="true" @unavailable="openSourceDocument" />
+  </t-drawer>
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
@@ -167,6 +192,8 @@ import { useCommandPaletteStore } from '@/stores/commandPalette'
 import { useAuthStore } from '@/stores/auth'
 import { useDeploymentCapabilitiesStore } from '@/stores/deploymentCapabilities'
 import { useCmdkSearch, type CmdkFileGroup, type CmdkChunk, type CmdkMsgGroup } from './GlobalCommandPalette/useSearch'
+import { searchSnippet } from './GlobalCommandPalette/searchSnippet'
+import { commandModifierLabel } from '@/utils/keyboardModifier'
 import { highlightText } from './GlobalCommandPalette/useHighlight'
 import { useStartChat } from './GlobalCommandPalette/useStartChat'
 import { buildCommands, filterCommands } from './GlobalCommandPalette/commands'
@@ -175,6 +202,9 @@ import ResultItem from './GlobalCommandPalette/ResultItem.vue'
 import RetrievalSettings from '@/views/settings/RetrievalSettings.vue'
 import type { MessageSearchGroupItem } from '@/api/chat-history'
 
+import type { ReferenceSourceTarget } from '@/utils/referenceSources'
+const ChatReferenceSourceView = defineAsyncComponent(() => import('./ChatReferenceSourceView.vue'))
+const sourceTarget = ref<ReferenceSourceTarget | null>(null)
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
@@ -194,18 +224,19 @@ const activeKbScope = ref<{ id: string; name: string } | null>(null)
 const scopeDismissed = ref(false) // user clicked ✕, remember for this session
 
 const {
-  query, loading, hasSearched,
+  query, loading, hasSearched, searchFailures, retrySearch, partial, hasMoreFiles,
   fileGroups, messageGroups, kbMatches,
   knowledgeBases,
   agentMatches, sessionMatches,
   totalChunks, totalMessages,
   clearResults,
 } = useCmdkSearch({
+  enabled: () => open.value,
   lockedKbIds: () => (activeKbScope.value ? [activeKbScope.value.id] : []),
   agentsEnabled: () => deploymentCapabilities.isSupported('agents'),
 })
 
-const drawerVisible = ref(false)
+const settingsVisible = ref(false)
 const inputRef = ref<HTMLInputElement | null>(null)
 const scrollRef = ref<HTMLElement | null>(null)
 
@@ -231,7 +262,7 @@ interface FlatMsgItem { kind: 'msg'; group: CmdkMsgGroup; msg: MessageSearchGrou
 const flatChunkItems = computed<FlatChunkItem[]>(() => {
   const out: FlatChunkItem[] = []
   for (const f of fileGroups.value) {
-    for (const c of f.chunks) {
+    for (const c of f.chunks.slice(0, 1)) {
       out.push({ kind: 'chunk', file: f, chunk: c })
       if (out.length >= CHUNK_LIMIT) return out
     }
@@ -400,6 +431,18 @@ const openChunk = (item: FlatChunkItem) => {
   commandPaletteStore.pushRecent(query.value)
   commandPaletteStore.closePalette()
   if (!item.file.kbId) return
+  sourceTarget.value = {
+    chunkId: item.chunk.id, knowledgeId: item.file.knowledgeId,
+    knowledgeBaseId: item.file.kbId, title: item.file.title,
+    content: item.chunk.content, anchorText: query.value,
+  }
+}
+
+const openSourceDocument = () => {
+  const target = sourceTarget.value
+  sourceTarget.value = null
+  if (!target?.knowledgeBaseId) return
+  const item = { file: { kbId: target.knowledgeBaseId, knowledgeId: target.knowledgeId } }
   const currentKbId = typeof route.params.kbId === 'string' ? route.params.kbId : ''
   // If the user is already on this KB page, router.push to the same path+query
   // is a no-op (vue-router dedupes identical navigations), so the document
@@ -542,7 +585,7 @@ const onInputKeyDown = (e: KeyboardEvent) => {
 }
 
 const handleClose = () => {
-  drawerVisible.value = false
+  settingsVisible.value = false
   commandPaletteStore.closePalette()
 }
 
@@ -582,11 +625,11 @@ watch(open, (val) => {
   if (val) {
     query.value = initialQuery.value || ''
     selectedKey.value = null
-    // Infer KB scope from current route. Reset scopeDismissed on each open so
-    // the default behavior is "scope to current KB unless user clicks ✕".
+    // Only an explicit current-KB action narrows global search to this route.
+    // Sidebar/Ctrl+K/list actions must not inherit a previous document scope.
     scopeDismissed.value = false
     const kbIdFromRoute = typeof route.params.kbId === 'string' ? route.params.kbId : ''
-    if (kbIdFromRoute) {
+    if (commandPaletteStore.initialScope === 'current' && kbIdFromRoute) {
       // Best-effort name resolution; falls back to short id.
       const match = knowledgeBases.value.find((k) => k.id === kbIdFromRoute)
       activeKbScope.value = {
@@ -599,7 +642,7 @@ watch(open, (val) => {
   } else {
     clearResults()
     query.value = ''
-    drawerVisible.value = false
+    settingsVisible.value = false
     activeKbScope.value = null
   }
 })
@@ -772,6 +815,12 @@ onUnmounted(() => {
   padding: 6px 4px;
 }
 
+.cmdk__search-error {
+  padding: 12px;
+  color: var(--td-text-color-secondary);
+  p { margin: 0 0 8px; }
+}
+
 .cmdk__empty {
   display: flex;
   flex-direction: column;
@@ -845,6 +894,8 @@ onUnmounted(() => {
   color: var(--td-text-color-secondary);
   border-radius: 3px;
 }
+.cmdk-time-info { color: var(--td-text-color-placeholder); font-size: var(--app-text-xs); }
+.cmdk__result-note { padding: var(--app-space-3) var(--app-space-4); color: var(--td-text-color-secondary); font-size: var(--app-text-xs); }
 </style>
 
 <style lang="less">
@@ -860,9 +911,24 @@ onUnmounted(() => {
   }
 }
 
-.cmdk-retrieval-drawer {
-  .section-header {
-    font-weight: 600;
-  }
+.cmdk-settings-popover {
+  position: relative;
+  width: min(420px, calc(100vw - 32px));
+  max-height: min(680px, calc(100dvh - 140px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  box-sizing: border-box;
+  padding: 12px 14px 14px;
+  &__close { position: absolute; top: 12px; right: 12px; }
+}
+</style>
+
+<style lang="less">
+.cmdk-settings-popup .t-popup__content {
+  border-radius: var(--app-radius-xl);
+  background: var(--td-bg-color-container);
+  border: 0.5px solid var(--td-component-stroke);
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.03), 0 2px 4px rgba(0, 0, 0, 0.04), 0 8px 24px rgba(0, 0, 0, 0.1);
+  overflow: hidden;
 }
 </style>
