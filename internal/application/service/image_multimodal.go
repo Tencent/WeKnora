@@ -547,6 +547,9 @@ func (s *ImageMultimodalService) runImageOCR(
 		logger.Warnf(ctx, "[ImageMultimodal] OCR failed for %s: %v", payload.ImageURL, ocrErr)
 		out["ocr_status"] = "failed"
 		out["ocr_error_code"] = "OCR_REQUEST_FAILED"
+		if errors.Is(ocrErr, vlm.ErrTruncatedCompletion) {
+			out["ocr_error_code"] = "OCR_TRUNCATED"
+		}
 		out["ocr_error"] = ocrErr.Error()
 		return ocrErr
 	}
