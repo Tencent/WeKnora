@@ -2,6 +2,73 @@ import { branding } from '../../config/branding'
 import enUS from './en-US'
 
 const messages = {
+  documentProgress: {
+    kbDescription: '이 지식베이스의 문서 및 Wiki 처리 상태를 확인하고 기존 대기 작업을 시작합니다. 실패 기록과 생성된 내용은 유지됩니다.',
+    queueView: '큐 작업',
+    title: '자료 및 Wiki 진행 상황',
+    description: '수집과 Wiki의 현재 처리 상태를 각각 확인합니다. 복구 후에도 원래 실패 기록은 유지됩니다.',
+    refresh: '새로고침',
+    search: '자료 또는 지식 베이스 검색',
+    searchButton: '검색',
+    filter: '진행 상태 필터',
+    count: '자료 수 (1–100)',
+    batchLimit: '최대 수량',
+    totalCount: '총 {count}개 자료',
+    batchStart: 'Wiki 일괄 시작',
+    confirmBatchScoped: '검색어 “{search}” 범위에서 가장 오래 기다린 자료부터 최대 {count}개의 Wiki 처리를 예약할까요?',
+    confirmBatchAll: '전체 워크스페이스에서 가장 오래 기다린 자료부터 최대 {count}개의 Wiki 처리를 예약할까요?',
+    batchDisabledStatus: '“미완료” 또는 “모든 자료”로 전환하면 Wiki 일괄 시작을 사용할 수 있습니다',
+    batchDisabledEmpty: '현재 필터 조건에 해당하는 자료가 없습니다',
+    confirmOne: '“{title}”의 기존 진행 상황을 유지하면서 Wiki 처리를 예약할까요?',
+    attempt: '처리 시도 {value}',
+    pendingOps: '대기 작업 {count}개 · 재시도 횟수 {retries}',
+    historyCount: '기록 {count}개',
+    details: '상세 정보',
+    startNow: '지금 Wiki 시작',
+    currentStatus: '현재 상태',
+    stagesTitle: '처리 단계',
+    noStages: '아직 단계 기록이 없습니다.',
+    emptyTitle: '일치하는 자료가 없습니다',
+    emptyUnfinished: '현재 미완료 자료나 대기 중인 Wiki 작업이 없습니다.',
+    viewAll: '모든 자료 보기',
+    clearSearch: '검색 초기화',
+    history: '실패 기록',
+    historyDescription: '복구된 실패를 포함한 원래 기록입니다. 기록이 있다는 것이 현재도 실패 중이라는 뜻은 아닙니다.',
+    noHistory: '이 자료의 보관된 실패 기록이 없습니다.',
+    failureAttempts: '실패 횟수 {count}',
+    historyLimit: '최근 50개를 표시합니다. 원래 기록은 유지됩니다.',
+    unfinished: '미완료',
+    all: '모든 자료',
+    document: '자료',
+    ingestion: '수집',
+    wiki: 'Wiki',
+    actions: '작업',
+    loadError: '진행 상황을 읽을 수 없습니다. 새로고침 후 다시 시도하세요.',
+    started: '{count}개를 예약했습니다. {queued}개는 이미 대기 중입니다. 기존 진행 상황은 유지됩니다.',
+    startError: '큐 전달이 중단되기 전에 {count}개가 접수되었습니다. 새로고침 후 나머지를 예약하세요.',
+    states: {
+      ready: '수집 완료',
+      pending: '대기',
+      processing: '처리 중',
+      finalizing: '마무리 중',
+      completed: '완료',
+      failed: '실패',
+      skipped: '건너뜀',
+      cancelled: '취소됨',
+      deleting: '삭제 중',
+      queued: '큐 대기',
+      retrying: '재시도 중',
+      disabled: '비활성',
+      notStarted: '시작 전'
+    },
+    stages: {
+      docreader: '문서 분석',
+      chunking: '분할',
+      embedding: '색인 생성',
+      multimodal: '이미지 처리',
+      postprocess: '후처리'
+    }
+  },
   notifications: enUS.notifications,
   workspaceDefaults: {"title":"워크스페이스 기본 모델","description":"설정하지 않으면 기업 기본값을 상속합니다. 기존 명시적 선택은 유지됩니다.","inherit":"기업 기본값 상속","loadFailed":"불러오기에 실패했습니다. 다시 시도하세요."},
   localBrowser: { ...enUS.localBrowser ,
@@ -2420,6 +2487,7 @@ const messages = {
       bindings: {
         embedding_model: 'Embedding 모델',
         summary_model: '요약 모델',
+        question_model: '질문 생성 모델',
         image_processing_model: '이미지 처리 모델',
         vlm_model: '비전 모델',
         asr_model: '음성 인식 모델',
@@ -3179,14 +3247,46 @@ const messages = {
         success: '{count}개 워크스페이스의 저장 용량을 {gb} GB로 갱신했습니다',
         failed: '모든 워크스페이스에 적용 실패'
       },
+      userList: {
+ details: '계정 상세',
+        title: '플랫폼 사용자 목록',
+        rowLabel: '사용자 관리',
+        rowDesc: '워크스페이스 전체의 등록 사용자를 페이지네이션 및 사용자 이름/이메일 필터와 함께 표시합니다.',
+        searchPlaceholder: '사용자 이름, 이메일 또는 사번으로 전체 사용자 검색',
+        refresh: '새로고침',
+        active: '활성',
+        inactive: '비활성',
+        colUsername: '사용자 이름',
+        colStatus: '상태',
+        colRole: '역할',
+        colCreated: '생성일',
+        colAction: '작업',
+        prev: '이전',
+        next: '다음',
+        pageCount: '{shown}개 표시 / 페이지 내 {total}',
+        enable: '활성화',
+        disable: '비활성화',
+        resetPassword: '비밀번호 재설정',
+        confirmDisable: '{name} 계정을 비활성화할까요? 활성 세션이 즉시 취소됩니다.',
+        confirmEnable: '{name} 계정을 활성화할까요?',
+        enabledMsg: '{name} 활성화됨',
+        disabledMsg: '{name} 비활성화됨',
+        actionFailed: '작업 실패',
+        loadFailed: '사용자 목록을 불러오지 못했습니다',
+        roleAdmin: '시스템 관리자',
+        roleUser: '일반 사용자',
+        confirmRevoke: '{name}의 시스템 관리자 권한을 취소할까요?',
+        confirmPromote: '{name}을(를) 시스템 관리자로 승격할까요?',
+        revokeBtn: '취소',
+        promoteBtn: '승격',
+        revokedMsg: '{name}의 관리자 권한을 취소했습니다',
+        promotedMsg: '{name}을(를) 시스템 관리자로 승격했습니다',
+        roleFailed: '역할 변경 실패',
+      },
       passwordReset: {
-        label: '사용자 비밀번호 재설정',
-        description: '로그인할 수 없는 다른 사용자의 새 비밀번호를 설정합니다. 재설정하면 해당 사용자의 현재 로그인 세션이 모두 만료되며 새 비밀번호로 다시 로그인해야 합니다.',
-        action: '비밀번호 재설정',
         dialogTitle: '다른 사용자의 비밀번호 재설정',
         warning: '보안에 민감한 작업입니다. 사용자 이메일을 반드시 확인하세요. 여기서는 자신의 비밀번호를 재설정할 수 없습니다.',
         emailLabel: '사용자 이메일',
-        emailPlaceholder: '비밀번호를 재설정할 사용자의 이메일 입력',
         newPasswordLabel: '새 비밀번호',
         newPasswordPlaceholder: '새 비밀번호 입력',
         confirmPasswordLabel: '새 비밀번호 확인',
@@ -3196,8 +3296,6 @@ const messages = {
         failed: '비밀번호 재설정 실패',
       },
       createUser: {
-        label: '사용자 생성',
-        description: '새 로컬 사용자 계정을 개설합니다. 플랫폼의 기본 공간 모드가 "개인 공간 자동 생성"으로 설정된 경우, 스스로 가입한 사용자와 마찬가지로 개인 공간도 함께 만들어집니다.',
         action: '사용자 생성',
         dialogTitle: '새 사용자 생성',
         warning: '보안에 민감한 작업입니다. 새 사용자가 로그인할 때 사용할 사용자 이름과 이메일을 신중히 확인하세요.',
@@ -3220,10 +3318,6 @@ const messages = {
           usernameLength: '사용자 이름은 2~50자여야 합니다',
           emailRequired: '이메일을 입력하세요',
           emailInvalid: '올바른 이메일 주소를 입력하세요',
-          passwordRequired: '새 비밀번호를 입력하세요',
-          passwordLength: '비밀번호는 8~32자여야 합니다',
-          passwordLetter: '비밀번호에 문자가 포함되어야 합니다',
-          passwordNumber: '비밀번호에 숫자가 포함되어야 합니다',
           confirmRequired: '새 비밀번호를 다시 입력하세요',
           passwordMismatch: '비밀번호가 일치하지 않습니다'
         },
@@ -3236,26 +3330,6 @@ const messages = {
           copyBtn: '계정 정보 복사',
           copySuccess: '계정 정보가 클립보드에 복사되었습니다',
           acknowledgeBtn: '비밀번호를 저장했습니다'
-        }
-      },
-      admins: {
-        label: '시스템 관리자',
-        description: '플랫폼 수준 권한을 가진 사용자입니다. 오른쪽에 이메일을 입력하고 엔터를 누르면 해당 사용자를 관리자로 승격하고, 태그의 ×를 누르면 권한을 회수합니다. 본인은 관리자이지만 목록에 표시되지 않으며 자신의 권한을 회수할 수 없습니다.',
-        placeholder: '사용자 이메일을 입력하고 엔터를 누르세요',
-        loadFailed: '시스템 관리자 정보를 불러오지 못했습니다',
-        saveSuccess: '시스템 관리자가 업데이트되었습니다',
-        saveFailed: '시스템 관리자 업데이트 실패',
-        confirm: {
-          revoke: {
-            header: '시스템 관리자 권한 회수',
-            body: '{email} 사용자의 시스템 관리자 권한을 회수하시겠습니까? 회수 후에는 시스템 수준 기능에 더 이상 접근할 수 없습니다.',
-            confirmBtn: '회수 확인'
-          },
-          promote: {
-            header: '시스템 관리자로 승격',
-            body: '{email} 사용자를 시스템 관리자로 승격하시겠습니까? 이 사용자는 모든 워크스페이스 접근, 시스템 설정 변경, 관리자 명단 관리 등 플랫폼 수준의 권한을 갖게 됩니다.',
-            confirmBtn: '승격 확인'
-          }
         }
       },
       reset: {
@@ -3578,36 +3652,27 @@ const messages = {
           generic: '큐 상태를 불러오지 못했습니다'
         }
       },
-      runtimeTable: {
-        setting: '설정 및 용도',
-        value: '현재 값'
-      },
       sections: {
         other: {
-          tab: '기타 {count}',
           title: '기타 설정',
           description: '표준 제품 그룹에 포함되지 않은 현재 배포의 설정입니다.'
         },
         security: {
-          tab: '네트워크 보안 {count}',
           title: '네트워크 보안',
           description: 'SSRF 허용 목록과 Docker 샌드박스 허용 여부(로컬 docker.sock은 호스트 root와 같음)를 관리합니다.'
         },
         runtime: {
-          tab: '런타임 및 동시성 {count}',
           title: '런타임 및 동시성',
           description: '백그라운드 워커 풀과 모델 서비스의 동시 처리 용량을 설정합니다.',
           restartHint: '워커 설정은 재시작 후 적용'
         },
         tenant: {
-          tab: '워크스페이스 기본값 {count}',
           title: '워크스페이스 기본값',
           description: '기존 워크스페이스를 변경하지 않고 신규 워크스페이스의 초기 할당량과 호환 동작을 설정합니다.'
         },
         access: {
-          tab: '계정 및 액세스 {count}',
-          title: '계정 및 액세스',
-          description: '시스템 관리자, 공개 가입, 공간 생성 규칙을 관리합니다.'
+          title: '가입 및 액세스',
+          description: '가입 방식, 비밀번호 요구 사항, 공간 생성 규칙을 관리합니다.'
         }
       },
       priorityHint: {
@@ -4016,6 +4081,9 @@ const messages = {
         placeholder: '예: 판매 주문 테이블이며 금액 단위와 내부 상태 코드를 설명…'
       },
       questionGeneration: {
+        modelLabel: '질문 생성 모델',
+        modelDescription: '비워 두면 지식 베이스 요약 모델을 사용합니다.',
+        modelPlaceholder: '질문 생성 모델 선택',
         label: 'AI 질문 생성',
         description: '문서 파싱 시 대규모 모델을 호출하여 각 청크에 대한 관련 질문을 생성하여 검색 재현율을 향상시킵니다. 활성화하면 문서 파싱 시간이 증가합니다.',
         countLabel: '생성 질문 수',
@@ -4040,6 +4108,10 @@ const messages = {
         modelLabel: '분류 모델',
         modelDescription: '비워 두면 지식베이스 요약 모델을 사용합니다.',
         modelPlaceholder: '분류 모델 선택',
+        minConfidenceLabel: '최소 신뢰도',
+        minConfidenceDescription: '이 값 이상의 점수만 허용합니다(0–1, 기본값 0.75).',
+        requireConfidenceLabel: '신뢰도 보고 필수',
+        requireConfidenceDescription: '누락되거나 잘못된 점수를 거부합니다. 끄면 기존의 점수 없는 응답을 허용합니다.',
         maxTagsLabel: '문서당 최대 태그 수',
         maxTagsDescription: '문서마다 기존 태그 1-10개를 자동 연결합니다.',
         skipIfTaggedLabel: '태그가 있는 문서 건너뛰기',
@@ -4092,6 +4164,11 @@ const messages = {
       debug: {
         toggle: '청킹 결과 미리보기',
         toggleHint: '재업로드 없이 샘플 텍스트에 대해 청커 실행',
+        documentTitle: 'Document title (included in input allowance)',
+        budgetBlocked: 'Required context or an indivisible value exceeds the allowance. Source retained; indexing is blocked. Increase the allowance or adjust the parser configuration.',
+        budgetApproximate: 'Character estimate only. The actual model tokenizer has not been verified.',
+        budgetDetails: 'Allowance: {allowance} characters; title overhead: {prefix}; estimate language: {language}; blocked chunks: {count}.',
+        fullInput: 'Full input: {count} characters',
         sampleLabel: '샘플 텍스트',
         samplePlaceholder: '현재 구성으로 어떻게 청크되는지 보려면 Markdown / 일반 텍스트 스니펫을 붙여넣으세요…',
         presetLabel: '샘플 불러오기:',
@@ -4537,6 +4614,10 @@ const messages = {
       backToOverview: '개요로 돌아가기',
       sourceVerificationStatus: '소스 접근 권한 확인 대기 중이며 {count}개 작업이 보존되었습니다',
       blockedStatus: 'Wiki 처리가 중단되었습니다. {count}개 작업이 보존되었습니다. 관리자에게 문의하세요',
+	  strictTableReview: 'Generated content changed protected table facts. Existing pages and generated results are retained for review.',
+	  strictTableResume: 'Resume after review',
+	  strictTableConfiguration: 'Strict table processing requires physical-call auditing and retained page recovery. Ask an administrator to enable the existing recovery settings.',
+	  strictTableResumeFailed: 'Unable to resume table review; refresh the status and try again.',
 	  skippedStatus: '문서 {count}개를 건너뛰고 다른 문서는 계속 처리합니다',
 	  skipReasons: { document_disabled: '비활성 문서', document_not_parsed: '파싱 미완료', personal_publication_pending: '개인 가져오기 검증 대기', source_verification_required: '접근 권한 또는 최신 내용 검증 대기' },
       generatingStatus: 'Wiki 생성 중, 남은 작업 {count}개',
@@ -4585,6 +4666,10 @@ const messages = {
       synthesisModelPlaceholder: 'Wiki 생성에 사용할 LLM 모델을 선택하세요',
       synthesisModelTip: '설정하지 않으면 요약 모델로 대체됩니다',
       extractionGranularityLabel: '추출 세분화 수준',
+      tableProtectionLabel: 'Wiki table protection',
+      tableProtectionLegacy: 'Row identity (legacy)',
+      tableProtectionStrict: 'Strict cells and references',
+      tableProtectionTip: 'Strict mode preserves every existing cell value, row occurrence, heading and reference target. Conflicting generated content is retained for review; broad rewrite or shrink permissions do not bypass this policy.',
       contentInstructionsLabel: 'Wiki 콘텐츠 생성 지침',
       contentInstructionsTip: '요약, 페이지 및 인덱스의 강조점과 문체를 지정합니다. 인용 및 병합 규칙은 시스템에서 유지합니다.',
       contentInstructionsPlaceholder: '예: 책임자, 일정 및 위험을 우선적으로 표시…',
@@ -5406,6 +5491,15 @@ const messages = {
     howToEnable: '지식 그래프를 활성화하는 방법?'
   },
   retrievalSettings: {
+    recallTab: '검색 후보',
+    rerankTab: '재순위 지정',
+    rrfTitle: '결과 통합 (RRF)',
+    rrfKLabel: 'RRF 평활 상수 (K)',
+    rrfKDescription: '값이 클수록 상위 검색 결과의 우위가 줄어듭니다. 기본값은 60이며, 0은 기본값을 사용합니다.',
+    rrfVectorWeightLabel: 'RRF 벡터 가중치',
+    rrfVectorWeightDescription: '통합 결과에 대한 벡터 검색의 영향을 조정합니다. 기본값은 0.7이며, 0은 기본값을 사용합니다. 가중치의 합이 1일 필요는 없습니다.',
+    rrfKeywordWeightLabel: 'RRF 키워드 가중치',
+    rrfKeywordWeightDescription: '통합 결과에 대한 키워드 검색의 영향을 조정합니다. 기본값은 0.3이며, 0은 기본값을 사용합니다. 가중치의 합이 1일 필요는 없습니다.',
     title: '검색 설정',
     description: '전역 검색 파라미터를 설정합니다. 지식베이스 검색과 메시지 검색이 이 설정을 공유합니다',
     embeddingTopKLabel: '벡터 검색 Top K',
@@ -7701,7 +7795,7 @@ const messages = {
       references: '참조'
     }
   },
-  navigation: { main: 'Main navigation', openMenu: 'Open navigation', portalHome: 'Home', newChat: 'New chat', recentChats: 'Recent chats', recentAll: 'All', recentCollapse: 'Collapse', knowledgeBases: '공간 지식베이스', agents: 'Agents', allAgents: 'All agents', mcpAccess: 'MCP 연결', members: '공간 멤버', userHelp: '사용 도움말', feedback: '피드백', managementCenter: '관리 센터', integrations: 'Integrations', workspaceSettings: 'Workspace Settings', usageAnalytics: 'Usage Analytics', modelsDefaults: 'Models & Defaults', runtime: 'Runtime', audit: 'Audit', systemSettings: 'System Settings', platformApiKeys: 'Platform API Keys', groups: { global: '글로벌', workspace: '지식 공간', management: '관리', knowledge: 'Knowledge', ai: 'AI', system: 'System Administration' } },
+  navigation: { evaluationCenter: 'Evaluation Center', main: 'Main navigation', openMenu: 'Open navigation', portalHome: 'Home', newChat: 'New chat', recentChats: 'Recent chats', recentAll: 'All', recentCollapse: 'Collapse', knowledgeBases: '공간 지식베이스', agents: 'Agents', allAgents: 'All agents', mcpAccess: 'MCP 연결', members: '공간 멤버', userHelp: '사용 도움말', feedback: '피드백', managementCenter: '관리 센터', integrations: 'Integrations', workspaceSettings: 'Workspace Settings', usageAnalytics: 'Usage Analytics', modelsDefaults: 'Models & Defaults', runtime: 'Runtime', audit: 'Audit', systemSettings: 'System Settings', platformApiKeys: 'Platform API Keys', groups: { global: '글로벌', workspace: '지식 공간', management: '관리', knowledge: 'Knowledge', ai: 'AI', system: 'System Administration' } },
   spaceSwitcher: { currentSpace: 'Current space', search: 'Search spaces', current: 'Current space', unknown: 'Unknown space' },
   portalCard: { ask: 'Q&A', search: '지식 검색', responsible: '담당: {name}', unconfigured: '설정되지 않음', noSpaceDescription: '공간 설명이 없습니다' },
   portalExperience: { eyebrow: 'Knowledge panorama', heroTitle: 'CSBU full-process knowledge support platform', heroDescription: 'Built around the full IPD lifecycle, bringing research knowledge together for discovery, Q&A, and reuse.', scaleLabel: 'Currently visible R&D knowledge assets', scaleTooltip: 'Counts knowledge spaces and assets published to the CSBU Knowledge Portal. Access to specific content is controlled by space permissions.', spaces: 'Knowledge spaces', knowledgeBases: 'Knowledge bases', files: 'documents', searchPlaceholder: 'Search knowledge and documents, or ask a question', currentScope: 'Current space: {space}', noActiveScope: 'Select a knowledge space first', quickActionsLabel: 'Quick actions', selectSpaceFirst: 'Select a knowledge space before using this action.', quickActions: { search: 'Search knowledge', browse: 'Browse knowledge', agent: 'Agent', tools: 'AI tool access' } },

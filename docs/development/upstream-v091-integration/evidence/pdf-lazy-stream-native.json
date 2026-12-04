@@ -1,0 +1,150 @@
+{
+  "pull_request": 443,
+  "head": "c3ab21ee9c52d200a21602d80f79b6f39eb370d9",
+  "tested_source": "6bb49425160668f5f6ce3391b37f1143348ca49b",
+  "native_workflow_run": 47208636939,
+  "all_changed_file_blobs_match_tested_source": 13,
+  "baseline": {
+    "source": "53b950ea5f0d48a58e925c65af04e115fb1a065f",
+    "mode": "baseline",
+    "results": [
+      {
+        "tests": 3,
+        "failed_assertions": [
+          "docreader.tests.test_pdf_lazy_stream_contract.PDFLazyStreamContractTest.test_automatic_stream_metadata_precedes_rendering",
+          "docreader.tests.test_pdf_lazy_stream_contract.PDFLazyStreamContractTest.test_forced_stream_metadata_precedes_rendering"
+        ],
+        "errors": 0,
+        "skips": 0
+      }
+    ]
+  },
+  "candidate": {
+    "tests": 3,
+    "repetitions": 3,
+    "passes": 9,
+    "errors": 0,
+    "skips": 0
+  },
+  "related_native": {
+    "tests": 109,
+    "passes": 106,
+    "required_passed_contracts": [
+      "test_client_cancel_during_first_render_closes_source_before_next_page",
+      "test_lazy_header_preserves_row_chunks_source_and_semantic_budget",
+      "test_invalid_preserved_chunks_close_stream_without_publishing_images",
+      "test_empty_lazy_document_keeps_failure_category_and_closes",
+      "test_legacy_facade_without_streaming_keeps_materialized_behavior",
+      "test_parallel_stream_bounds_in_flight_render_results",
+      "test_scanned_pages_are_rendered_lazily_in_bounded_batches",
+      "test_unconsumed_stream_removes_temporary_pdf"
+    ],
+    "skipped_cases": [
+      {
+        "case": "docreader.tests.test_pdf_router.Gpt3PaperLayoutTest.test_gpt3_page0_title_and_authors",
+        "reason": "gpt3.pdf not in testdata"
+      },
+      {
+        "case": "docreader.tests.test_pdf_router.ResNetPaperFigureTest.test_resnet_figures_and_captions",
+        "reason": "resnet.pdf not available"
+      },
+      {
+        "case": "docreader.tests.test_pdf_router.ScanEnglishDictLayoutTest.test_scan_en_dict_page0_has_word_spaces",
+        "reason": "scan_en_dict.pdf not in testdata"
+      }
+    ]
+  },
+  "artifact_sha256": {
+    "pdf-lazy-stream-evidence-6bb49425160668f5f6ce3391b37f1143348ca49b\\baseline.json": "635262b9489adeae60ce82b480e91e114e2f3b6a204618bc1197a3ee70ce3330",
+    "pdf-lazy-stream-evidence-6bb49425160668f5f6ce3391b37f1143348ca49b\\baseline.log": "c3a10bdfd13f6200bc1f72850f35231625bc4204c443ca88afb1383db142abbe",
+    "pdf-lazy-stream-evidence-6bb49425160668f5f6ce3391b37f1143348ca49b\\candidate.json": "34740bf43a56813b41cde6383a9f35aa020ca7d5348f568e24f162b2da88d97d",
+    "pdf-lazy-stream-evidence-6bb49425160668f5f6ce3391b37f1143348ca49b\\candidate.log": "a3995519238ff2a46b6279b65064eb494ea12a1e0db2950c0102248720968374",
+    "pdf-lazy-stream-evidence-6bb49425160668f5f6ce3391b37f1143348ca49b\\related-native.log": "cab5fec59bbbe21692213762294fe65df6295052e8bdbeed25191c83f39760a0",
+    "pdf-lazy-stream-evidence-6bb49425160668f5f6ce3391b37f1143348ca49b\\source.txt": "53c69adc9c10cc76f5d0f0a88b101b3e43947362394b730a52b8fb5613f8c229"
+  },
+  "full_native_docreader": {
+    "workflow": 47208636901,
+    "successful_retry_job": 144625462148,
+    "same_head_and_checkout_source": true,
+    "tests": 509,
+    "passes": 496,
+    "skipped_cases": [
+      {
+        "case": "test_excel_parser.ExcelFormatDetectionTest.test_open_legacy_xls_bytes_with_xlsx_extension",
+        "reason": "LibreOffice not available"
+      },
+      {
+        "case": "test_excel_parser.ExcelParserTest.test_parse_en_calcchain_shared_strings_case",
+        "reason": "en_calcchain.xlsx fixture not available"
+      },
+      {
+        "case": "test_excel_parser.XlsxMergeFillTest.test_parse_en_mergecell_workbook",
+        "reason": "en_mergecell.xlsx fixture not available"
+      },
+      {
+        "case": "test_markdown_table_util.TestMarkdownTableUtil.test_normalize_markitdown_en_tables",
+        "reason": "en_tables.docx fixture not available"
+      },
+      {
+        "case": "test_pdf_router.Gpt3PaperLayoutTest.test_gpt3_page0_title_and_authors",
+        "reason": "gpt3.pdf not in testdata"
+      },
+      {
+        "case": "test_pdf_router.ResNetPaperFigureTest.test_resnet_figures_and_captions",
+        "reason": "resnet.pdf not available"
+      },
+      {
+        "case": "test_pdf_router.ScanEnglishDictLayoutTest.test_scan_en_dict_page0_has_word_spaces",
+        "reason": "scan_en_dict.pdf not in testdata"
+      },
+      {
+        "case": "test_ppt_convert.TestPptConvert.test_image_heavy_legacy_ppt_extracts_images",
+        "reason": "LibreOffice not available"
+      },
+      {
+        "case": "test_ppt_convert.TestPptConvert.test_legacy_ppt_magic",
+        "reason": "legacy PPT fixture not available"
+      },
+      {
+        "case": "test_ppt_convert.TestPptConvert.test_legacy_ppt_requires_soffice",
+        "reason": "legacy PPT fixture not available"
+      },
+      {
+        "case": "test_ppt_convert.TestPptConvert.test_normalize_pptx_passthrough",
+        "reason": "PPTX fixture not available"
+      },
+      {
+        "case": "test_ppt_convert.TestPptConvert.test_pptx_does_not_need_conversion",
+        "reason": "PPTX fixture not available"
+      },
+      {
+        "case": "test_ppt_convert.TestPptConvert.test_wmf_legacy_ppt_extracts_rasterized_image",
+        "reason": "LibreOffice not available"
+      }
+    ],
+    "go_client": "SUCCESS",
+    "log_sha256": "91cc624f7eec27156b773c9aae300e674e85bc1075900bf177ef7a858889ab07"
+  },
+  "full_ci": "PASS",
+  "merged_main": "3feb8932d7c5c84b4737b7c7f6aadded1af546f2",
+  "test_deployment": "NOT_RUN",
+  "enterprise_rss_latency_fidelity": "NOT_RUN",
+  "production": "NOT_RUN",
+  "external_live_provider_calls": 0,
+  "initial_full_workflow_failure": {
+    "status": "FAIL",
+    "step": "Download Go modules",
+    "classification": "external Go proxy HTTP2 INTERNAL_ERROR",
+    "python_tests": 509,
+    "python_passes": 496,
+    "python_skips": 13,
+    "go_client": "NOT_RUN_INITIAL_ATTEMPT",
+    "unchanged_head_failed_job_retry_count": 1,
+    "log_sha256": "521ead1aea26e0a1054e507a26d098e1b9a80051244dc1360b3a92341d092eb2"
+  },
+  "applicable_checks": {
+    "success": 12,
+    "skip": 3
+  },
+  "all_changed_blobs_match_accepted_main": true
+}

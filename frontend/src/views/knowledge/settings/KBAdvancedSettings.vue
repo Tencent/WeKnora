@@ -24,6 +24,23 @@
 
       <!-- Question Generation configuration -->
       <div v-if="localQuestionGeneration.enabled" class="subsection">
+        <div class="setting-row setting-row-vertical">
+          <div class="setting-info">
+            <label>{{ $t('knowledgeEditor.advanced.questionGeneration.modelLabel') }}</label>
+            <p class="desc">{{ $t('knowledgeEditor.advanced.questionGeneration.modelDescription') }}</p>
+          </div>
+          <div class="setting-control">
+            <ModelSelector
+              model-type="KnowledgeQA"
+              :selected-model-id="localQuestionGeneration.modelId || ''"
+              :all-models="allModels"
+              :disabled="questionModelEditable === false"
+              clearable
+              :placeholder="$t('knowledgeEditor.advanced.questionGeneration.modelPlaceholder')"
+              @update:selected-model-id="(value: string) => { localQuestionGeneration.modelId = value; handleQuestionGenerationChange() }"
+            />
+          </div>
+        </div>
         <div class="setting-row">
           <div class="setting-info">
             <label>{{ $t('knowledgeEditor.advanced.questionGeneration.countLabel') }}</label>
@@ -105,6 +122,25 @@
         </div>
         <div class="setting-row">
           <div class="setting-info">
+            <label>{{ $t('knowledgeEditor.advanced.autoTag.minConfidenceLabel') }}</label>
+            <p class="desc">{{ $t('knowledgeEditor.advanced.autoTag.minConfidenceDescription') }}</p>
+          </div>
+          <div class="setting-control">
+            <t-input-number v-model="localAutoTag.minConfidence" :min="0" :max="1" :step="0.05"
+              theme="normal" style="width: 120px;" @change="emitAutoTag" />
+          </div>
+        </div>
+        <div class="setting-row">
+          <div class="setting-info">
+            <label>{{ $t('knowledgeEditor.advanced.autoTag.requireConfidenceLabel') }}</label>
+            <p class="desc">{{ $t('knowledgeEditor.advanced.autoTag.requireConfidenceDescription') }}</p>
+          </div>
+          <div class="setting-control">
+            <t-switch v-model="localAutoTag.requireConfidence" size="medium" @change="emitAutoTag" />
+          </div>
+        </div>
+        <div class="setting-row">
+          <div class="setting-info">
             <label>{{ $t('knowledgeEditor.advanced.autoTag.skipIfTaggedLabel') }}</label>
             <p class="desc">{{ $t('knowledgeEditor.advanced.autoTag.skipIfTaggedDescription') }}</p>
           </div>
@@ -181,19 +217,16 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import ModelSelector from '@/components/ModelSelector.vue'
+import { autoTagFromAPI, type AutoTagFormConfig } from '@/utils/autoTagConfig'
 
 interface QuestionGenerationConfig {
+  modelId?: string
   enabled: boolean
   questionCount: number
   customInstructions?: string
 }
 
-interface AutoTagConfig {
-  enabled: boolean
-  modelId: string
-  maxTags: number
-  skipIfTagged: boolean
-}
+type AutoTagConfig = AutoTagFormConfig
 
 interface ProfileConfig {
   enabled: boolean
@@ -202,6 +235,7 @@ interface ProfileConfig {
 }
 
 interface Props {
+  questionModelEditable?: boolean
   questionGeneration?: QuestionGenerationConfig
   autoTag?: AutoTagConfig
   profileConfig?: ProfileConfig
@@ -243,17 +277,16 @@ const localQuestionGeneration = ref<QuestionGenerationConfig>(
 )
 
 const localAutoTag = ref<AutoTagConfig>(
-  props.autoTag ? { ...props.autoTag } : { enabled: false, modelId: '', maxTags: 3, skipIfTagged: true }
+  props.autoTag ? { ...props.autoTag } : autoTagFromAPI()
 )
 
 watch(() => props.questionGeneration, (newVal) => {
-  if (newVal) {
-    localQuestionGeneration.value = { customInstructions: '', ...newVal }
-  }
+  localQuestionGeneration.value = newVal ? { customInstructions: '', ...newVal }
+    : { enabled: false, questionCount: 3, customInstructions: '' }
 }, { deep: true })
 
 watch(() => props.autoTag, (newVal) => {
-  if (newVal) localAutoTag.value = { ...newVal }
+  localAutoTag.value = newVal ? { ...newVal } : autoTagFromAPI()
 }, { deep: true })
 
 const emitAutoTag = () => {

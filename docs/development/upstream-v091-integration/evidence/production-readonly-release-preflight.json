@@ -1,0 +1,71 @@
+{
+  "read_only": true,
+  "production_changes": false,
+  "observed_utc": "2026-12-01T17:01:28.807336+00:00",
+  "hostname": "aqyfzx",
+  "services": [
+    {
+      "Names": "WeKnora-frontend",
+      "Image": "bd5aa2039e2e",
+      "Status": "Up 2 hours"
+    },
+    {
+      "Names": "WeKnora-app",
+      "Image": "4df065003e1d",
+      "Status": "Up 2 hours (healthy)"
+    },
+    {
+      "Names": "WeKnora-docreader",
+      "Image": "bc3fbb6736ec",
+      "Status": "Up 41 hours (healthy)"
+    },
+    {
+      "Names": "WeKnora-postgres",
+      "Image": "6396bfd53a97",
+      "Status": "Up 3 weeks (healthy)"
+    },
+    {
+      "Names": "WeKnora-mcp",
+      "Image": "weknora-custom/mcp:v0.8.0-knowhub.24-rc1-854f3b95",
+      "Status": "Up 5 weeks"
+    },
+    {
+      "Names": "WeKnora-redis",
+      "Image": "redis:7.0-alpine",
+      "Status": "Up 5 weeks"
+    },
+    {
+      "Names": "WeKnora-neo4j",
+      "Image": "neo4j:2025.10.1",
+      "Status": "Up 5 weeks"
+    }
+  ],
+  "runtime_identity": [
+    {
+      "name": "WeKnora-frontend",
+      "image_id": "sha256:bd5aa2039e2e42d82a91ee86d7b70e2772d35d4df618b3abfa1172da7fdbb663",
+      "started_at": "2026-12-01T14:49:48.636761224Z",
+      "source_labels": {
+        "org.opencontainers.image.revision": "dfcc585b0a3f647f958bc27b9ae4cc29322bb1de"
+      }
+    },
+    {
+      "name": "WeKnora-app",
+      "image_id": "sha256:4df065003e1de16df56c0cd599eac531b4d8dee877378715682f4d982741afa6",
+      "started_at": "2026-12-01T14:49:37.370233452Z",
+      "source_labels": {
+        "org.opencontainers.image.revision": "dfcc585b0a3f647f958bc27b9ae4cc29322bb1de",
+        "org.opencontainers.image.version": "0.8.0-knowhub-folders-f71b228cc"
+      }
+    }
+  ],
+  "database_metadata": {
+    "exit_code": 0,
+    "rows": [
+      "{\"version\" : 3055, \"dirty\" : false}",
+      "{\"extension\" : \"pg_search\", \"version\" : \"0.22.2\"}",
+      "{\"extension\" : \"vector\", \"version\" : \"0.8.1\"}"
+    ],
+    "error_class": null
+  }
+}

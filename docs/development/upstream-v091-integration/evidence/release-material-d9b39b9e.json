@@ -1,0 +1,19 @@
+{
+  "source_sha": "d9b39b9e5b863d9089d5d81b176ad69600fbe47e",
+  "run_id": 46943180788,
+  "url": "https://github.com/suoak/WeKnora/actions/runs/46943180788",
+  "result": "SUCCESS",
+  "jobs": {
+    "native-app": "SUCCESS",
+    "frontend": "SUCCESS"
+  },
+  "excludes_later_prs": [
+    378,
+    379,
+    381
+  ],
+  "independent_artifact_download_verification": "NOT_RUN",
+  "deployment": "NOT_RUN",
+  "business_acceptance": "NOT_RUN",
+  "production": "NOT_RUN"
+}

@@ -47,6 +47,7 @@ const previewTimeout = 5 * time.Second
 // gin's default "Field validation for 'Text' failed on the 'required' tag".
 type PreviewChunkingRequest struct {
 	Text           string                 `json:"text"`
+	DocumentTitle  string                 `json:"document_title,omitempty"`
 	ChunkingConfig PreviewChunkingPayload `json:"chunking_config"`
 }
 
@@ -68,13 +69,15 @@ type PreviewChunkingPayload struct {
 
 // PreviewChunkResult describes one chunk emitted during preview.
 type PreviewChunkResult struct {
-	Seq              int    `json:"seq"`
-	Start            int    `json:"start"`
-	End              int    `json:"end"`
-	SizeChars        int    `json:"size_chars"`
-	SizeTokensApprox int    `json:"size_tokens_approx"`
-	ContextHeader    string `json:"context_header,omitempty"`
-	Content          string `json:"content"`
+	Seq                 int    `json:"seq"`
+	Start               int    `json:"start"`
+	End                 int    `json:"end"`
+	SizeChars           int    `json:"size_chars"`
+	SizeTokensApprox    int    `json:"size_tokens_approx"`
+	EmbeddingInputRunes int    `json:"embedding_input_runes"`
+	BudgetTokensApprox  int    `json:"budget_tokens_approx"`
+	ContextHeader       string `json:"context_header,omitempty"`
+	Content             string `json:"content"`
 }
 
 // PreviewChunkingStats summarizes chunk-size distribution. Computed over
@@ -94,12 +97,26 @@ type PreviewChunkingStats struct {
 
 // PreviewChunkingResponse is the body returned by /chunker/preview.
 type PreviewChunkingResponse struct {
-	SelectedTier chunker.StrategyTier    `json:"selected_tier"`
-	TierChain    []chunker.StrategyTier  `json:"tier_chain"`
-	Rejected     []chunker.TierRejection `json:"rejected"`
-	Profile      *chunker.DocProfile     `json:"profile"`
-	Chunks       []PreviewChunkResult    `json:"chunks"`
-	Stats        PreviewChunkingStats    `json:"stats"`
+	SelectedTier chunker.StrategyTier     `json:"selected_tier"`
+	TierChain    []chunker.StrategyTier   `json:"tier_chain"`
+	Rejected     []chunker.TierRejection  `json:"rejected"`
+	Profile      *chunker.DocProfile      `json:"profile"`
+	Chunks       []PreviewChunkResult     `json:"chunks"`
+	Stats        PreviewChunkingStats     `json:"stats"`
+	Budget       PreviewBudgetDiagnostics `json:"budget"`
+}
+
+// PreviewBudgetDiagnostics preserves the original detected-language estimate
+// while separately reporting the configured full-input allowance.
+type PreviewBudgetDiagnostics struct {
+	TokenLimit          int                       `json:"token_limit"`
+	Language            string                    `json:"language"`
+	DetectedLanguage    string                    `json:"detected_language"`
+	RuneAllowance       int                       `json:"rune_allowance"`
+	ExternalPrefixRunes int                       `json:"external_prefix_runes"`
+	Violations          []chunker.BudgetViolation `json:"violations"`
+	State               string                    `json:"state"`
+	TokenizerValidation string                    `json:"tokenizer_validation"`
 }
 
 // PreviewChunking handles POST /chunker/preview. It runs the supplied text
@@ -149,6 +166,10 @@ func PreviewChunking(c *gin.Context) {
 	}
 	text := chunker.NormalizeLineEndings(req.Text)
 	text = docparser.NormalizeHTMLTables(text)
+	if utf8.RuneCountInString(req.DocumentTitle) > 4096 {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": "document title exceeds preview limit"})
+		return
+	}
 
 	cfg := chunker.NormalizeSplitterConfig(chunker.SplitterConfig{
 		ChunkSize:    req.ChunkingConfig.ChunkSize,
@@ -158,6 +179,9 @@ func PreviewChunking(c *gin.Context) {
 		TokenLimit:   req.ChunkingConfig.TokenLimit,
 		Languages:    req.ChunkingConfig.Languages,
 	})
+	if title := strings.TrimSpace(req.DocumentTitle); title != "" {
+		cfg.EmbeddingPrefix = title + "\n"
+	}
 
 	// Run the splitter on a goroutine so we can honor the request timeout.
 	// The splitter is CPU-bound and doesn't accept a context — wrapping
@@ -215,6 +239,22 @@ func PreviewChunking(c *gin.Context) {
 	if len(profile.DetectedLangs) > 0 {
 		lang = profile.DetectedLangs[0]
 	}
+	budget := PreviewBudgetDiagnostics{
+		TokenLimit:          cfg.TokenLimit,
+		Language:            chunker.TokenBudgetLanguage(cfg),
+		DetectedLanguage:    lang,
+		RuneAllowance:       chunker.EmbeddingRuneBudget(cfg),
+		ExternalPrefixRunes: utf8.RuneCountInString(cfg.EmbeddingPrefix),
+		Violations:          chunker.CheckEmbeddingBudget(chunks, cfg),
+		State:               "disabled",
+		TokenizerValidation: "not_verified",
+	}
+	if cfg.TokenLimit > 0 {
+		budget.State = "fits_approximate_allowance"
+		if len(budget.Violations) > 0 {
+			budget.State = "blocked_required_context_retained"
+		}
+	}
 
 	// Compute rune lengths once per chunk; reused for stats and result
 	// payload below. Avoids the previous triple-pass over each chunk's
@@ -237,13 +277,15 @@ func PreviewChunking(c *gin.Context) {
 	results := make([]PreviewChunkResult, 0, len(chunks))
 	for i, ch := range chunks {
 		results = append(results, PreviewChunkResult{
-			Seq:              ch.Seq,
-			Start:            ch.Start,
-			End:              ch.End,
-			SizeChars:        runeLens[i],
-			SizeTokensApprox: chunker.ApproxTokenCountFromRuneLen(runeLens[i], lang),
-			ContextHeader:    ch.ContextHeader,
-			Content:          ch.Content,
+			Seq:                 ch.Seq,
+			Start:               ch.Start,
+			End:                 ch.End,
+			SizeChars:           runeLens[i],
+			SizeTokensApprox:    chunker.ApproxTokenCountFromRuneLen(runeLens[i], lang),
+			EmbeddingInputRunes: utf8.RuneCountInString(cfg.EmbeddingPrefix + ch.EmbeddingContent()),
+			BudgetTokensApprox:  chunker.ApproxTokenCount(cfg.EmbeddingPrefix+ch.EmbeddingContent(), budget.Language),
+			ContextHeader:       ch.ContextHeader,
+			Content:             ch.Content,
 		})
 	}
 
@@ -254,6 +296,7 @@ func PreviewChunking(c *gin.Context) {
 		Profile:      profile,
 		Chunks:       results,
 		Stats:        stats,
+		Budget:       budget,
 	}
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": resp})
 }

@@ -161,6 +161,11 @@ func (e *protocolEmbedder) BatchEmbed(ctx context.Context, texts []string) ([][]
 				if reserveErr != nil {
 					return nil, reserveErr
 				}
+				if feishusafety.Scoped(ctx) {
+					// This layer owns each one-use reservation and the bounded 429
+					// retry. A transport failure must not resend a consumed ticket.
+					requestCtx = api.WithoutTransportRetries(requestCtx)
+				}
 				vectors, err = e.inner.Embed(requestCtx, part, kind)
 				err = feishusafety.EmbeddingRequestError(requestCtx, err)
 				release()

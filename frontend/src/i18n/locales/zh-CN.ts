@@ -2,6 +2,73 @@ import { notificationsZh } from '../notificationMessages'
 import { branding } from '../../config/branding'
 
 export default {
+  documentProgress: {
+    kbDescription: '查看本知识库的文档与 Wiki 处理进度，按需启动已有待处理任务；历史失败和已生成内容均保留。',
+    queueView: '队列任务',
+    title: '资料与 Wiki 进度',
+    description: '分别查看当前入库和 Wiki 处理情况，恢复后的原始失败记录继续保留。',
+    refresh: '刷新',
+    search: '搜索资料或知识库',
+    searchButton: '搜索',
+    filter: '进度筛选',
+    count: '启动数量（1–100）',
+    batchLimit: '最多启动',
+    totalCount: '共 {count} 份资料',
+    batchStart: '批量整理 Wiki',
+    confirmBatchScoped: '按当前搜索“{search}”，从等待最久的资料开始，安排最多 {count} 份 Wiki 待办？',
+    confirmBatchAll: '从全平台等待最久的资料开始，安排最多 {count} 份 Wiki 待办？',
+    batchDisabledStatus: '切换到“未完成”或“全部资料”后可批量安排 Wiki',
+    batchDisabledEmpty: '当前筛选范围内没有可安排的资料',
+    confirmOne: '使用“{title}”的已有进度，安排 Wiki 整理？',
+    attempt: '第 {value} 次处理',
+    pendingOps: '{count} 项待办 · 重试计数 {retries}',
+    historyCount: '{count} 条记录',
+    details: '详情',
+    startNow: '立即整理',
+    currentStatus: '当前状态',
+    stagesTitle: '处理阶段',
+    noStages: '暂无阶段记录。',
+    emptyTitle: '暂无匹配的资料',
+    emptyUnfinished: '当前没有未完成的资料或 Wiki 待办。',
+    viewAll: '查看全部资料',
+    clearSearch: '清空搜索',
+    history: '失败历史',
+    historyDescription: '这里保留原始失败记录，也包含后来已恢复的失败；历史记录不代表资料当前仍在失败。',
+    noHistory: '该资料没有归档失败记录。',
+    failureAttempts: '累计失败 {count} 次',
+    historyLimit: '显示最近 50 条，原始历史继续保留。',
+    unfinished: '未完成',
+    all: '全部资料',
+    document: '资料',
+    ingestion: '入库',
+    wiki: 'Wiki',
+    actions: '操作',
+    loadError: '暂时无法读取资料进度，请刷新重试。',
+    started: '已安排 {count} 份，另有 {queued} 份已在队列中；已有进度保留。',
+    startError: '队列交接中断前已接收 {count} 份；请刷新后再安排剩余资料。',
+    states: {
+      ready: '已入库',
+      pending: '待处理',
+      processing: '处理中',
+      finalizing: '收尾中',
+      completed: '已完成',
+      failed: '失败',
+      skipped: '已跳过',
+      cancelled: '已取消',
+      deleting: '删除中',
+      queued: '排队中',
+      retrying: '重试中',
+      disabled: '未启用',
+      notStarted: '尚未开始'
+    },
+    stages: {
+      docreader: '文档解析',
+      chunking: '分块',
+      embedding: '索引构建',
+      multimodal: '图片处理',
+      postprocess: '后处理'
+    }
+  },
   notifications: notificationsZh,
   workspaceDefaults: {"title":"空间默认模型","description":"未单独选择模型时继承企业配置。已有知识库和智能体的显式配置保持不变。","inherit":"继承企业默认模型","loadFailed":"加载失败，请重试后编辑。"},
 
@@ -2493,6 +2560,7 @@ export default {
       bindings: {
         embedding_model: 'Embedding 模型',
         summary_model: '摘要模型',
+        question_model: '问题生成模型',
         image_processing_model: '图片处理模型',
         vlm_model: '视觉理解模型',
         asr_model: '语音识别模型',
@@ -3252,14 +3320,46 @@ export default {
         success: '已将 {count} 个空间的存储配额更新为 {gb} GB',
         failed: '应用到所有空间失败'
       },
+      userList: {
+ details: '账号详情',
+        title: '平台用户列表',
+        rowLabel: '用户管理',
+        rowDesc: '查看平台上的全部注册用户（跨空间），支持分页与按用户名/邮箱筛选。',
+        searchPlaceholder: '按用户名、邮箱或工号搜索全部用户',
+        refresh: '刷新',
+        active: '正常',
+        inactive: '已停用',
+        colUsername: '用户名',
+        colStatus: '状态',
+        colRole: '角色',
+        colCreated: '创建日期',
+        colAction: '操作',
+        prev: '上一页',
+        next: '下一页',
+        pageCount: '{shown} 条 / 本页 {total}',
+        enable: '启用',
+        disable: '停用',
+        resetPassword: '重置密码',
+        confirmDisable: '确定停用账号 {name} 吗？将立即吊销其登录状态。',
+        confirmEnable: '确定启用账号 {name} 吗？',
+        enabledMsg: '已启用 {name}',
+        disabledMsg: '已停用 {name}',
+        actionFailed: '操作失败',
+        loadFailed: '加载用户列表失败',
+        roleAdmin: '系统管理员',
+        roleUser: '普通用户',
+        confirmRevoke: '确定撤销 {name} 的系统管理员权限吗？',
+        confirmPromote: '确定将 {name} 提升为系统管理员吗？',
+        revokeBtn: '撤销',
+        promoteBtn: '提升',
+        revokedMsg: '已撤销 {name} 的管理员权限',
+        promotedMsg: '已将 {name} 提升为系统管理员',
+        roleFailed: '修改角色失败',
+      },
       passwordReset: {
-        label: '重置用户密码',
-        description: '为忘记密码的其他用户设置新密码。重置成功后，该用户当前所有登录会话都会失效，需要使用新密码重新登录。',
-        action: '重置密码',
         dialogTitle: '重置其他用户的密码',
         warning: '这是高风险操作。请核对用户邮箱；出于安全考虑，不能在这里重置自己的密码。',
         emailLabel: '用户邮箱',
-        emailPlaceholder: '输入需要重置密码的用户邮箱',
         newPasswordLabel: '新密码',
         newPasswordPlaceholder: '请输入新密码',
         confirmPasswordLabel: '确认新密码',
@@ -3269,8 +3369,6 @@ export default {
         failed: '重置密码失败',
       },
       createUser: {
-        label: '创建用户',
-        description: '开通一个新的本地用户账号。如果平台的默认空间模式设置为「自动创建个人空间」，该用户会像自助注册的用户一样，同时获得一个个人空间。',
         action: '创建用户',
         dialogTitle: '创建新用户',
         warning: '这是高风险操作。请仔细核对用户名和邮箱——它们将作为该用户登录的唯一凭据。',
@@ -3293,10 +3391,6 @@ export default {
           usernameLength: '用户名长度必须为 2-50 个字符',
           emailRequired: '请输入邮箱',
           emailInvalid: '请输入有效的邮箱地址',
-          passwordRequired: '请输入新密码',
-          passwordLength: '密码长度必须为 8-32 个字符',
-          passwordLetter: '密码必须包含字母',
-          passwordNumber: '密码必须包含数字',
           confirmRequired: '请再次输入新密码',
           passwordMismatch: '两次输入的密码不一致'
         },
@@ -3309,26 +3403,6 @@ export default {
           copyBtn: '复制账号信息',
           copySuccess: '账号信息已复制到剪贴板',
           acknowledgeBtn: '我已保存密码'
-        }
-      },
-      admins: {
-        label: '系统管理员',
-        description: '拥有平台级权限的用户。在右侧输入邮箱并回车即可提升用户为管理员；点击 × 即为撤销其权限。当前你（自己）已是管理员，不在列表中显示，也无法被自己撤销。',
-        placeholder: '输入用户邮箱并回车',
-        loadFailed: '加载系统管理员失败',
-        saveSuccess: '已更新系统管理员',
-        saveFailed: '更新系统管理员失败',
-        confirm: {
-          revoke: {
-            header: '撤销系统管理员',
-            body: '确认撤销 {email} 的系统管理员权限？撤销后该用户将无法再访问任何系统级功能。',
-            confirmBtn: '撤销'
-          },
-          promote: {
-            header: '提升为系统管理员',
-            body: '确认将 {email} 提升为系统管理员？该用户将获得平台级权限，可访问所有空间、修改系统设置、管理其他管理员。',
-            confirmBtn: '提升'
-          }
         }
       },
       reset: {
@@ -3651,36 +3725,27 @@ export default {
           generic: '获取队列状态失败'
         }
       },
-      runtimeTable: {
-        setting: '配置项与用途',
-        value: '当前值'
-      },
       sections: {
         other: {
-          tab: '其他 {count}',
           title: '其他配置',
           description: '当前部署中未归入标准分组的配置项。'
         },
         security: {
-          tab: '网络安全 {count}',
           title: '网络安全',
           description: '管理 SSRF 白名单，以及是否允许 Docker 沙箱（本机 docker.sock 等同宿主机 root）。'
         },
         runtime: {
-          tab: '运行与并发 {count}',
           title: '运行与并发',
           description: '配置后台任务池与模型服务的并发容量。',
           restartHint: 'Worker 配置需重启生效'
         },
         tenant: {
-          tab: '空间默认值 {count}',
           title: '空间默认值',
           description: '设置新空间的初始配额与兼容性行为，不会自动改写已有空间。'
         },
         access: {
-          tab: '账户与访问 {count}',
-          title: '账户与访问',
-          description: '管理系统管理员、公开注册与用户创建空间的规则。'
+          title: '注册与访问',
+          description: '管理注册方式、密码要求和用户创建空间的规则。'
         }
       },
       priorityHint: {
@@ -4090,6 +4155,9 @@ export default {
         placeholder: '例如：这是销售订单表，金额单位为元，status 字段使用公司内部状态码…'
       },
       questionGeneration: {
+        modelLabel: '问题生成模型',
+        modelDescription: '留空时使用知识库摘要模型。',
+        modelPlaceholder: '请选择问题生成模型',
         label: 'AI 问题生成',
         description: '解析文档时调用大模型为每个分块生成相关问题，提高检索召回率。启用后会增加文档解析耗时。',
         countLabel: '生成问题数量',
@@ -4114,6 +4182,10 @@ export default {
         modelLabel: '分类模型',
         modelDescription: '留空时使用知识库摘要模型。',
         modelPlaceholder: '请选择分类模型',
+        minConfidenceLabel: '最低置信度',
+        minConfidenceDescription: '仅接受不低于此阈值的评分（0–1），默认 0.75。',
+        requireConfidenceLabel: '必须返回置信度',
+        requireConfidenceDescription: '拒绝缺失或无效评分；关闭时兼容未返回评分的旧模型回复。',
         maxTagsLabel: '单篇文档最多标签数',
         maxTagsDescription: '每篇文档最多自动关联 1-10 个已有标签。',
         skipIfTaggedLabel: '跳过已有标签的文档',
@@ -4166,6 +4238,11 @@ export default {
       debug: {
         toggle: '测试分块效果',
         toggleHint: '无需重新上传即可对示例文本运行分块器',
+        documentTitle: '文档标题（计入完整输入预算）',
+        budgetBlocked: '必要上下文或不可拆分值超出预算，已保留原文并阻止索引。请增大预算或调整解析配置。',
+        budgetApproximate: '当前为字符近似预算，尚未验证模型的实际 tokenizer。',
+        budgetDetails: '字符预算：{allowance}；标题开销：{prefix}；估算语言：{language}；阻塞块数：{count}。',
+        fullInput: '完整输入：{count} 字符',
         sampleLabel: '示例文本',
         samplePlaceholder: '粘贴 Markdown / 纯文本片段以查看当前配置的分块结果…',
         presetLabel: '载入示例：',
@@ -4611,6 +4688,10 @@ export default {
       backToOverview: '返回概览',
       sourceVerificationStatus: '等待来源权限核验，{count} 个任务已保留',
       blockedStatus: 'Wiki 处理受阻，{count} 个任务已保留，请联系管理员',
+	  strictTableReview: '生成内容改变了受保护的表格事实，已有页面和生成结果已保留，请先复核。',
+	  strictTableResume: '复核后恢复调度',
+	  strictTableConfiguration: '严格表格处理依赖物理模型调用审计和保留式页面恢复，请管理员启用现有恢复配置。',
+	  strictTableResumeFailed: '恢复表格复核任务失败，请刷新状态后重试。',
 	  skippedStatus: '已跳过 {count} 份文档，其余文档继续处理',
 	  skipReasons: { document_disabled: '文档已禁用', document_not_parsed: '文档尚未完成解析', personal_publication_pending: '个人导入内容待核验', source_verification_required: '来源权限或最新内容待核验' },
       generatingStatus: '正在生成 Wiki，剩余 {count} 个任务',
@@ -4659,6 +4740,10 @@ export default {
       synthesisModelPlaceholder: '选择用于 Wiki 生成的 LLM 模型',
       synthesisModelTip: '不设置时将回退使用摘要模型',
       extractionGranularityLabel: '提取粒度',
+      tableProtectionLabel: 'Wiki 表格保护',
+      tableProtectionLegacy: '行身份保护（兼容模式）',
+      tableProtectionStrict: '严格保护单元格与引用',
+      tableProtectionTip: '严格模式保留每个已有单元格值、重复行、章节和引用目标。冲突的生成结果保留待复核，普通重写或缩减权限不能绕过此策略。',
       contentInstructionsLabel: 'Wiki 内容生成要求',
       contentInstructionsTip: '控制摘要、页面和首页的表达重点；引用、合并与防幻觉规则由系统固定维护。修改后需重新解析才能影响已有内容。',
       contentInstructionsPlaceholder: '例如：使用法务审阅口吻，优先展示责任主体、时间线和风险提示…',
@@ -5487,6 +5572,15 @@ export default {
     howToEnable: '如何启用知识图谱？'
   },
   retrievalSettings: {
+    recallTab: '召回',
+    rerankTab: '重排序',
+    rrfTitle: '结果融合（RRF）',
+    rrfKLabel: 'RRF 平滑常数 (K)',
+    rrfKDescription: '值越大，排名靠前结果的优势越小。默认 60；设为 0 使用默认值。',
+    rrfVectorWeightLabel: 'RRF 向量权重',
+    rrfVectorWeightDescription: '控制向量检索对融合结果的影响。默认 0.7；设为 0 使用默认值。两项权重之和无需等于 1。',
+    rrfKeywordWeightLabel: 'RRF 关键词权重',
+    rrfKeywordWeightDescription: '控制关键词检索对融合结果的影响。默认 0.3；设为 0 使用默认值。两项权重之和无需等于 1。',
     title: '搜索设置',
     description: '配置知识库搜索和消息搜索的全局检索参数',
     embeddingTopKLabel: '向量检索数量 (Top K)',
@@ -7788,7 +7882,7 @@ export default {
       references: '引用'
     }
   },
-  navigation: { main: '主导航', openMenu: '打开导航', portalHome: '首页', newChat: '新对话', recentChats: '最近对话', recentAll: '全部', recentCollapse: '收起', knowledgeBases: '空间知识库', agents: '智能体', allAgents: '全部智能体', mcpAccess: 'MCP 接入', members: '空间成员', userHelp: '使用帮助文档', feedback: '问题反馈', managementCenter: '管理中心', integrations: '集成', workspaceSettings: '空间设置', usageAnalytics: '用量分析', modelsDefaults: '模型与默认值', runtime: '运行状态', audit: '审计', systemSettings: '系统设置', platformApiKeys: '平台 API Keys', groups: { global: '全局', workspace: '知识空间', management: '管理', knowledge: '知识', ai: 'AI', system: '系统管理' } },
+  navigation: { evaluationCenter: '企业评测中心', main: '主导航', openMenu: '打开导航', portalHome: '首页', newChat: '新对话', recentChats: '最近对话', recentAll: '全部', recentCollapse: '收起', knowledgeBases: '空间知识库', agents: '智能体', allAgents: '全部智能体', mcpAccess: 'MCP 接入', members: '空间成员', userHelp: '使用帮助文档', feedback: '问题反馈', managementCenter: '管理中心', integrations: '集成', workspaceSettings: '空间设置', usageAnalytics: '用量分析', modelsDefaults: '模型与默认值', runtime: '运行状态', audit: '审计', systemSettings: '系统设置', platformApiKeys: '平台 API Keys', groups: { global: '全局', workspace: '知识空间', management: '管理', knowledge: '知识', ai: 'AI', system: '系统管理' } },
   spaceSwitcher: { currentSpace: '当前空间', search: '搜索空间', current: '当前空间', unknown: '未知空间' },
   portalCard: { ask: '问答', search: '知识搜索', responsible: '负责人：{name}', unconfigured: '未配置', noSpaceDescription: '暂无空间说明' },
   portalExperience: { eyebrow: 'CSBU研发知识库', heroTitle: 'CSBU 全流程研发知识支撑平台', heroDescription: '贯通市场洞察、研发与生命周期管理，让知识持续沉淀、连接、检索、问答与复用。', scaleLabel: '当前可见研发知识资产总览', scaleTooltip: '统计已发布到 CSBU 研发知识门户的知识空间及知识资产规模，具体内容访问受空间权限控制。', spaces: '知识空间', knowledgeBases: '知识库', files: '文档', searchPlaceholder: '搜索知识、文档，或直接输入研发问题', currentScope: '当前空间：{space}', noActiveScope: '请先选择知识空间', quickActionsLabel: '快捷入口', selectSpaceFirst: '请先选择一个可访问的知识空间。', quickActions: { search: '知识搜索', browse: '浏览知识', agent: '智能体', tools: 'AI 工具接入' } },

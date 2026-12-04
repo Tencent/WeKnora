@@ -1,0 +1,76 @@
+name: Upstream v091 knowledge-base partial configuration
+on:
+  pull_request:
+    paths:
+      - internal/handler/initialization.go
+      - internal/handler/initialization_partial_test.go
+      - internal/handler/initialization_vision_patch*.go
+      - .github/workflows/upstream-v091-kb-partial-config.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: kb-partial-config-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native-partial-config-before-after:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GOMAXPROCS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Reproduce five actual configuration-loss failures
+        run: |
+          set -euo pipefail
+          mkdir kb-partial-config-evidence
+          baseline="$RUNNER_TEMP/kb-partial-config-baseline"
+          git worktree add --detach "$baseline" 68db00df4361ba1bec1bd1273e5b055ba10a0e0c
+          cp internal/handler/initialization_partial_test.go "$baseline/internal/handler/"
+          set +e
+          (cd "$baseline" && go test -json -race -p 2 -count=1 -timeout=5m ./internal/handler \
+            -run '^TestUpdateKBConfigPartial$') \
+            > kb-partial-config-evidence/baseline.jsonl 2> kb-partial-config-evidence/baseline.stderr
+          result=$?
+          set -e
+          test "$result" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(line) for line in Path('kb-partial-config-evidence/baseline.jsonl').read_text().splitlines()]
+          failed={e.get('Test') for e in events if e.get('Action')=='fail'}
+          root='TestUpdateKBConfigPartial'
+          assert {root+'/'+name for name in ['models_only','nested_partial','explicit_clear',
+                  'enable_preserves_count','empty_sections']}<=failed, 'require actual behavior failures, not compilation'
+          passed={e.get('Test') for e in events if e.get('Action')=='pass'}
+          assert {root+'/'+name for name in ['first_enable_default','zero_count_stays_zero','VLM_explicit_disable']}<=passed
+          PY
+      - name: Preserve owner permissions, credentials, model validation and partial configuration
+        run: |
+          set -euo pipefail
+          go test -json -race -p 2 -count=3 -timeout=5m ./internal/handler \
+            -run '^(TestUpdateKBConfig.*|TestInitialization.*|TestProcessInitializationModels.*|TestInitializeByKB_ResponseDoesNotEchoStoredAPIKey)$' \
+            > kb-partial-config-evidence/candidate.jsonl 2> kb-partial-config-evidence/candidate.stderr
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(line) for line in Path('kb-partial-config-evidence/candidate.jsonl').read_text().splitlines()]
+          assert not any(e.get('Action') in {'fail','skip'} for e in events)
+          for root in ['TestUpdateKBConfigPartial','TestUpdateKBConfigFromAnotherWorkspace',
+                       'TestUpdateKBConfigVisionRejectsInvalidExplicitModel',
+                       'TestUpdateKBConfigVisionPreservesOmittedAndClearsExplicitCredentials',
+                       'TestInitializeByKB_ResponseDoesNotEchoStoredAPIKey']:
+              assert sum(e.get('Action')=='pass' and e.get('Test')==root for e in events)==3, root
+          PY
+          git rev-parse HEAD > kb-partial-config-evidence/source.txt
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: kb-partial-config-evidence-${{ github.sha }}
+          path: kb-partial-config-evidence/

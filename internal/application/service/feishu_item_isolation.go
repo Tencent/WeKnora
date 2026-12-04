@@ -16,7 +16,7 @@ func (s *DataSourceService) restrictFailedFeishuItem(
 	}
 	// Only an explicit per-document permission/not-found refusal can be local.
 	// Authentication, incomplete listings and unknown identities remain closed.
-	if feishuDocumentFetchFailureCode(ds, item) == "feishu_document_access_unavailable" {
+	if feishuDocumentAccessFailure(feishuDocumentFetchFailureCode(ds, item)) {
 		store, err := repository.FeishuLegacyStoreFor(s.knowledgeService.GetRepository())
 		if err != nil {
 			return err

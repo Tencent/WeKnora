@@ -1,0 +1,21 @@
+{
+  "upstream_pr": 3654,
+  "upstream_commit": "afc6cbd50264a54018faa9552346d45f964834fe",
+  "scope": "original six-file resolver and connection validation patch; local transport/headroom/TLS/parser metadata retained",
+  "local": {
+    "status": "BLOCKED",
+    "scope": "Windows native DocReader client-only preflight",
+    "executed_tests": 0,
+    "reason": "Process exited at startup with Windows0xc0000139; no assertion ran. Do not count as baseline behavior failure or candidate validation. Linux actual-contract gate required.",
+    "logs": {
+      "grpc-validation-local-baseline.jsonl": "9612ceb26c23fb16fc4f824193411794beb10dc5caa23eaa5bc3676ca51d980b",
+      "grpc-validation-local-baseline.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  },
+  "cloud_native": "NOT_RUN_AT_CREATION",
+  "applicable_ci": "NOT_RUN_AT_CREATION",
+  "deployment": "NOT_RUN",
+  "real_docreader_milvus_acceptance": "NOT_RUN",
+  "production": "NOT_RUN",
+  "model_calls": 0
+}

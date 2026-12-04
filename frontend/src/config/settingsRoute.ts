@@ -3,6 +3,18 @@ import { INTEGRATION_TABS, type IntegrationTab } from './integrations'
 export const INTEGRATION_SECTION_PREFIX = 'integration-'
 export const MCP_ACCESS_SETTINGS_SECTION = 'mcp-access-keys'
 export const MCP_ACCESS_ROUTE = '/platform/mcp-access'
+export const TENANTLESS_SYSTEM_SETTINGS_ROUTE = '/system/settings'
+
+export function tenantlessSystemSettingsTarget(
+  path: string,
+  section: unknown,
+  isSystemAdmin: boolean,
+  hasValidTenant: boolean,
+): string | null {
+  return !hasValidTenant && isSystemAdmin && path === '/platform/settings' && section === 'system-global'
+    ? TENANTLESS_SYSTEM_SETTINGS_ROUTE
+    : null
+}
 
 type QueryValue = string | number | null | undefined | Array<string | number | null>
 export type SettingsRouteQuery = Record<string, QueryValue>
@@ -48,7 +60,9 @@ export function normalizeSettingsSection(section: string, tab?: string | null): 
 
 /** Settings entries that are now standalone product pages. */
 export function standaloneSettingsRoute(section?: string | null): string | null {
-  return section === MCP_ACCESS_SETTINGS_SECTION ? MCP_ACCESS_ROUTE : null
+  if (section === MCP_ACCESS_SETTINGS_SECTION) return MCP_ACCESS_ROUTE
+  if (section === 'evaluation-center') return '/platform/evaluations'
+  return null
 }
 
 /**

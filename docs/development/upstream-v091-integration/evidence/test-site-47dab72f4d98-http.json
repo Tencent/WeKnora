@@ -1,0 +1,28 @@
+{
+  "source_sha": "47dab72f4d98fcb1e0259a6738d69a11ff888d44",
+  "status": "PASS",
+  "checks": [
+    {
+      "name": "backend",
+      "status": "PASS",
+      "http_status": 200,
+      "response_sha256": "a29ee2b15c494311c52521766e44af56a3ad2248e7a8ab465e5206463c13d288"
+    },
+    {
+      "name": "frontend",
+      "status": "PASS",
+      "http_status": 200,
+      "response_sha256": "d2e70852778a5024843d7842c82521821299c265cda37dc972c9fffb7580fb4c"
+    }
+  ],
+  "images": {
+    "app": "sha256:8649466e1c2834a3431ff9a034376a4c566579b745ed72cd9e99b8deec13416d",
+    "frontend": "sha256:7f4fe1671c957cddcc29287f765c12f17030c28805ead3651c23f7a967cd9223",
+    "docreader": "sha256:0ace72d3e6bdf8062d1716f9fb9dec86a336ec23b348beadcd75ce1ae71fdaa1",
+    "postgres": "sha256:d6fb8f50e25ea880d20e3acad6862931f97cb23abf4efa9c6256d2e112ed8de4",
+    "redis": "sha256:426f6fb54a1b82a2254bce70e5f4a72d15c14ecd3cc70d799465b956e7a32548"
+  },
+  "production_changes": false,
+  "initial_frontend_probe": "FAIL; immediate probe after start hit connection reset; original worker log retained",
+  "retry_scope": "only idempotent HTTP GET and owned container identity checks; no model or ingestion replay"
+}

@@ -120,6 +120,13 @@ func reservationEmbedder(
 	timeout time.Duration,
 ) (*protocolEmbedder, *miniredis.Miniredis, *redis.Client, *feishusafety.Guard, *atomic.Int32) {
 	t.Helper()
+	return reservationEmbedderWithRetry(t, failure, timeout, api.RetryPolicy{})
+}
+
+func reservationEmbedderWithRetry(
+	t *testing.T, failure int, timeout time.Duration, retry api.RetryPolicy,
+) (*protocolEmbedder, *miniredis.Miniredis, *redis.Client, *feishusafety.Guard, *atomic.Int32) {
+	t.Helper()
 	allowLoopback(t)
 	server := miniredis.RunT(t)
 	client := redis.NewClient(&redis.Options{Addr: server.Addr()})
@@ -149,6 +156,11 @@ func reservationEmbedder(
 		}
 		if failure == -3 && n == 1 {
 			<-r.Context().Done()
+			return
+		}
+		if failure == -4 && n == 1 {
+			w.Header().Set("Content-Length", "100")
+			_, _ = w.Write([]byte(`{"data":`))
 			return
 		}
 		if failure == n {
@@ -191,6 +203,7 @@ func reservationEmbedder(
 	t.Cleanup(func() { feishusafety.InstallDefault(nil) })
 	inner := openaiembeddings.New(
 		openaiembeddings.Config{
+			Retry: retry,
 			Endpoint: api.Endpoint{
 				BaseURL: srv.URL,
 				Model:   "m",
@@ -206,6 +219,33 @@ func reservationEmbedder(
 		settings:  api.EmbeddingsSettings{MaxBatchSize: 20},
 		modelName: "m",
 	}, server, client, g, &calls
+}
+
+func TestReservedEmbeddingProductionRetryNeverReusesTicket(t *testing.T) {
+	for _, failure := range []int{-3, -4} {
+		t.Run(fmt.Sprint(failure), func(t *testing.T) {
+			model, _, client, guard, calls := reservationEmbedderWithRetry(
+				t, failure, 150*time.Millisecond, api.DefaultRetryPolicy(),
+			)
+			guard.SetProviderFailureIsolation(true)
+			ctx := feishusafety.WithScope(context.Background(), "affected")
+			vectors, err := model.BatchEmbed(ctx, []string{"one"})
+			if err == nil || vectors != nil || calls.Load() != 1 {
+				t.Fatalf("unknown wire result replayed: calls=%d err=%v", calls.Load(), err)
+			}
+			if client.Exists(ctx, "feishu:safety:{embedding-reservation}:trip").Val() != 0 {
+				t.Fatal("request-local failure tripped independent sources")
+			}
+			other := feishusafety.WithScope(context.Background(), "independent")
+			if guard.Check(other) != nil {
+				t.Fatal("independent source lost authority")
+			}
+			vectors, err = model.BatchEmbed(other, []string{"two"})
+			if err != nil || len(vectors) != 1 || calls.Load() != 2 {
+				t.Fatalf("independent source failed: calls=%d err=%v", calls.Load(), err)
+			}
+		})
+	}
 }
 
 func TestReservedChineseBatchesP0(t *testing.T) {

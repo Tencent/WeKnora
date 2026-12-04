@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 
 	"github.com/Tencent/WeKnora/internal/application/access"
+	"github.com/Tencent/WeKnora/internal/perftrace"
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
 )
@@ -15,12 +17,20 @@ func personalToolBoundary(next server.ToolHandlerFunc) server.ToolHandlerFunc {
 	return func(ctx context.Context, req mcp.CallToolRequest) (result *mcp.CallToolResult, err error) {
 		defer func() {
 			if recover() != nil {
-				result, err = mcp.NewToolResultError("resource denied or unavailable"), nil
+				panicFailure := perftrace.WithFailure(
+					perftrace.FailureToolExecution, perftrace.CausePanic, errors.New("tool panic"),
+				)
+				perftrace.RecordFailure(ctx, perftrace.FailureToolExecution,
+					panicFailure)
+				result, err = mcp.NewToolResultError(safePersonalFailureText(ctx)), nil
 			}
 		}()
 		result, err = next(ctx, req)
 		if err != nil || result == nil || result.IsError {
-			return mcp.NewToolResultError("resource denied or unavailable"), nil
+			if err != nil {
+				perftrace.RecordFailure(ctx, perftrace.FailureToolExecution, err)
+			}
+			return mcp.NewToolResultError(safePersonalFailureText(ctx)), nil
 		}
 		return result, nil
 	}

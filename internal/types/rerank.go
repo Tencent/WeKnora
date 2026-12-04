@@ -121,6 +121,8 @@ type KnowledgeSearchOptions struct {
 	MatchCount           int
 	DisableKeywordsMatch bool
 	DisableVectorMatch   bool
+	// ParentSlotAggregation gives same-parent hits one result slot.
+	ParentSlotAggregation bool
 	// Rerank overrides the rerank stage. Nil reranks with the tenant config.
 	Rerank *RerankOptions
 }

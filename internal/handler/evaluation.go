@@ -14,11 +14,14 @@ import (
 // EvaluationHandler handles evaluation related HTTP requests
 type EvaluationHandler struct {
 	evaluationService interfaces.EvaluationService // Service for evaluation operations
+	datasetService    interfaces.DatasetService
 }
 
 // NewEvaluationHandler creates a new EvaluationHandler instance
-func NewEvaluationHandler(evaluationService interfaces.EvaluationService) *EvaluationHandler {
-	return &EvaluationHandler{evaluationService: evaluationService}
+func NewEvaluationHandler(
+	evaluationService interfaces.EvaluationService, datasetService interfaces.DatasetService,
+) *EvaluationHandler {
+	return &EvaluationHandler{evaluationService: evaluationService, datasetService: datasetService}
 }
 
 // EvaluationRequest contains parameters for evaluation request

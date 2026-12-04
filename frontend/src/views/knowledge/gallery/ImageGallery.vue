@@ -100,6 +100,14 @@ const blobByRawUrl = new Map<string, string>()
 // Fetches in flight, so the grid and the viewer asking for the same image at
 // once share one request.
 const inflight = new Map<string, Promise<string>>()
+let imageController = new AbortController()
+let disposed = false
+
+function cancelImageRequests(): void {
+  imageController.abort()
+  inflight.clear()
+  imageController = new AbortController()
+}
 
 /** Revoke every cached object URL whose raw URL is not in keep. */
 function releaseBlobs(keep: Set<string> = new Set()): void {
@@ -110,13 +118,15 @@ function releaseBlobs(keep: Set<string> = new Set()): void {
   }
 }
 
-async function fetchBlobUrl(rawUrl: string): Promise<string> {
+async function fetchBlobUrl(rawUrl: string, signal: AbortSignal): Promise<string> {
   const req = galleryImageRequest(rawUrl, props.knowledgeBaseId)
   if (!req) return rawUrl
   try {
-    const resp = await fetch(req.url, { headers: req.headers })
-    if (!resp.ok) return rawUrl
-    const objectUrl = URL.createObjectURL(await resp.blob())
+    const resp = await fetch(req.url, { headers: req.headers, signal })
+    if (!resp.ok || signal.aborted) return rawUrl
+    const blob = await resp.blob()
+    if (signal.aborted) return rawUrl
+    const objectUrl = URL.createObjectURL(blob)
     blobByRawUrl.set(rawUrl, objectUrl)
     return objectUrl
   } catch {
@@ -125,11 +135,15 @@ async function fetchBlobUrl(rawUrl: string): Promise<string> {
 }
 
 function resolveImageSrc(rawUrl: string): Promise<string> {
+  if (disposed) return Promise.resolve(rawUrl)
   const cached = blobByRawUrl.get(rawUrl)
   if (cached) return Promise.resolve(cached)
   let pending = inflight.get(rawUrl)
   if (!pending) {
-    pending = fetchBlobUrl(rawUrl).finally(() => inflight.delete(rawUrl))
+    pending = fetchBlobUrl(rawUrl, imageController.signal).finally(() => {
+      // An aborted request can settle after a new query started the same URL.
+      if (inflight.get(rawUrl) === pending) inflight.delete(rawUrl)
+    })
     inflight.set(rawUrl, pending)
   }
   return pending
@@ -410,8 +424,9 @@ let listToken = 0
  * so the viewer never renders a stale index against them.
  */
 async function reload(focus?: 'first' | 'last') {
-  if (!props.knowledgeBaseId) return
+  if (disposed || !props.knowledgeBaseId) return
   const token = ++listToken
+  cancelImageRequests()
   loading.value = true
   error.value = ''
   try {
@@ -517,9 +532,12 @@ function sourceLabel(img: ImageAsset): string {
 // Lifecycle
 // ---------------------------------------------------------------------------
 onBeforeUnmount(() => {
+  disposed = true
   if (searchTimer) clearTimeout(searchTimer)
   // Orphan any in-flight listing so it cannot map new blobs after unmount.
   listToken++
+  initToken++
+  cancelImageRequests()
   releaseBlobs()
 })
 
@@ -533,7 +551,12 @@ let initToken = 0
 // also runs on a knowledge base switch: the component instance is reused, so
 // everything scoped to the previous knowledge base is dropped first.
 async function initGallery() {
+  if (disposed) return
   const token = ++initToken
+  // Invalidate the old listing before awaiting the new library's contract.
+  listToken++
+  cancelImageRequests()
+  if (searchTimer) clearTimeout(searchTimer)
   viewerOpen.value = false
   items.value = []
   total.value = 0
@@ -548,6 +571,10 @@ async function initGallery() {
   configLoaded.value = false
   config.value = { attribute_sources: [], attributes: [], mode: 'all', status: {} }
   loading.value = true
+  if (!props.knowledgeBaseId) {
+    loading.value = false
+    return
+  }
   try {
     const cfg = await fetchGalleryConfig(props.knowledgeBaseId)
     if (token !== initToken) return
@@ -571,7 +598,7 @@ onMounted(initGallery)
 watch(
   () => props.knowledgeBaseId,
   (next, prev) => {
-    if (next && next !== prev) void initGallery()
+    if (next !== prev) void initGallery()
   },
 )
 </script>

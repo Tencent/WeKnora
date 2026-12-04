@@ -6,6 +6,7 @@ export interface ParserEngineRule {
   file_types: string[]
   engine: string
   xlsx_first_row_as_header?: boolean
+  xlsx_percent_as_text?: boolean
   xlsx_chunking_mode?: 'auto' | 'row-aware' | 'legacy'
   xlsx_context_column_count?: number
 }
@@ -39,6 +40,8 @@ export interface ASRConfigOverride {
 }
 
 export interface QuestionGenerationConfigOverride {
+  /** Optional pin to the KB's configured model; a different binding is rejected. */
+  model_id?: string
   enabled?: boolean
   question_count?: number
   custom_instructions?: string

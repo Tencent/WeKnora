@@ -1,0 +1,78 @@
+{
+  "source": "53b950ea5f0d48a58e925c65af04e115fb1a065f",
+  "workflow_run": 47204542212,
+  "event": "push",
+  "native_python_and_go_job": "SUCCESS",
+  "tests": 492,
+  "passes": 479,
+  "skipped_cases": [
+    {
+      "case": "test_excel_parser.ExcelFormatDetectionTest.test_open_legacy_xls_bytes_with_xlsx_extension",
+      "reason": "LibreOffice not available"
+    },
+    {
+      "case": "test_excel_parser.ExcelParserTest.test_parse_en_calcchain_shared_strings_case",
+      "reason": "en_calcchain.xlsx fixture not available"
+    },
+    {
+      "case": "test_excel_parser.XlsxMergeFillTest.test_parse_en_mergecell_workbook",
+      "reason": "en_mergecell.xlsx fixture not available"
+    },
+    {
+      "case": "test_markdown_table_util.TestMarkdownTableUtil.test_normalize_markitdown_en_tables",
+      "reason": "en_tables.docx fixture not available"
+    },
+    {
+      "case": "test_pdf_router.Gpt3PaperLayoutTest.test_gpt3_page0_title_and_authors",
+      "reason": "gpt3.pdf not in testdata"
+    },
+    {
+      "case": "test_pdf_router.ResNetPaperFigureTest.test_resnet_figures_and_captions",
+      "reason": "resnet.pdf not available"
+    },
+    {
+      "case": "test_pdf_router.ScanEnglishDictLayoutTest.test_scan_en_dict_page0_has_word_spaces",
+      "reason": "scan_en_dict.pdf not in testdata"
+    },
+    {
+      "case": "test_ppt_convert.TestPptConvert.test_image_heavy_legacy_ppt_extracts_images",
+      "reason": "LibreOffice not available"
+    },
+    {
+      "case": "test_ppt_convert.TestPptConvert.test_legacy_ppt_magic",
+      "reason": "legacy PPT fixture not available"
+    },
+    {
+      "case": "test_ppt_convert.TestPptConvert.test_legacy_ppt_requires_soffice",
+      "reason": "legacy PPT fixture not available"
+    },
+    {
+      "case": "test_ppt_convert.TestPptConvert.test_normalize_pptx_passthrough",
+      "reason": "PPTX fixture not available"
+    },
+    {
+      "case": "test_ppt_convert.TestPptConvert.test_pptx_does_not_need_conversion",
+      "reason": "PPTX fixture not available"
+    },
+    {
+      "case": "test_ppt_convert.TestPptConvert.test_wmf_legacy_ppt_extracts_rasterized_image",
+      "reason": "LibreOffice not available"
+    }
+  ],
+  "both_accepted_memory_fix_contracts_pass": [
+    "test_automatic_scanned_route_releases_previous_page",
+    "test_forced_scanned_route_releases_previous_page",
+    "test_same_page_figures_keep_pixels_references_and_vertical_order",
+    "test_candidates_release_pixels_before_decoding_the_next_figure",
+    "test_filtered_candidates_release_pixels",
+    "test_hash_failure_releases_pixels_and_page",
+    "test_jpeg_failure_releases_selected_pixels_and_page",
+    "test_smask_figure_is_not_all_black"
+  ],
+  "log_sha256": "fad1178096070f9ce8b8361fc80f25b4bc30bad8ac8daded5924babfcde1c450",
+  "other_image_jobs": "PENDING_AT_RECORDING",
+  "test_deployment": "NOT_RUN",
+  "enterprise_rss_and_latency": "NOT_RUN",
+  "business_acceptance": "NOT_RUN",
+  "production": "NOT_RUN"
+}

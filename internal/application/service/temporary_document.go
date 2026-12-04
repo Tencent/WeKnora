@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -20,6 +21,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/infrastructure/chunker"
 	"github.com/Tencent/WeKnora/internal/infrastructure/docparser"
 	"github.com/Tencent/WeKnora/internal/logger"
+	"github.com/Tencent/WeKnora/internal/models/vlm"
 	"github.com/Tencent/WeKnora/internal/officeguard"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -370,22 +372,28 @@ func (s *temporaryDocumentService) Process(ctx context.Context, task *asynq.Task
 	if parseErr != nil {
 		retryCount, hasRetryCount := asynq.GetRetryCount(ctx)
 		maxRetry, hasMaxRetry := asynq.GetMaxRetry(ctx)
-		if hasRetryCount && hasMaxRetry && retryCount < maxRetry {
+		if retried, limit, ok := types.TaskRetryMetadataFromContext(ctx); ok {
+			retryCount, maxRetry, hasRetryCount, hasMaxRetry = retried, limit, true, true
+		}
+		permanent := errors.Is(parseErr, docparser.ErrCSVMarkdownTooLarge)
+		if !permanent && hasRetryCount && hasMaxRetry && retryCount < maxRetry {
 			logger.Warnf(ctx, "temporary document parse will retry: document_id=%s attempt=%d/%d err=%v",
 				payload.DocumentID, retryCount+1, maxRetry+1, parseErr)
 			return parseErr
 		}
 		message := parseErr.Error()
 		if len(message) > 2000 {
-			message = message[:2000]
+			message = strings.ToValidUTF8(message[:2000], "")
 		}
-		_ = s.repo.MarkFailed(ctx, payload.TenantID, payload.DocumentID, message)
+		if err := s.repo.MarkFailed(ctx, payload.TenantID, payload.DocumentID, message); err != nil {
+			return fmt.Errorf("mark temporary document failed: %w", err)
+		}
 		logger.Errorf(ctx, "temporary document parse failed: document_id=%s err=%v", payload.DocumentID, parseErr)
-		if hasRetryCount && hasMaxRetry {
+		if !permanent && hasRetryCount && hasMaxRetry {
 			return parseErr
 		}
-		// Lite mode doesn't expose Asynq retry metadata in the context. Surface
-		// a terminal state immediately instead of leaving the UI spinning.
+		// A permanent rejection is complete only after its failed state saves.
+		// Lite execution without retry metadata also needs a terminal state.
 		return nil
 	}
 	content = common.CleanInvalidUTF8(content)
@@ -593,6 +601,7 @@ func (s *temporaryDocumentService) understandImagesWithVLM(
 	// full sequential latency of one VLM round-trip per page. Results are
 	// collected per index and re-assembled in page order afterwards.
 	ocrResults := make([]string, len(images))
+	ocrFailed := make([]bool, len(images))
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, temporaryDocumentOCRConcurrency())
 	acquire := func() { sem <- struct{}{} }
@@ -607,19 +616,28 @@ func (s *temporaryDocumentService) understandImagesWithVLM(
 		go func(idx int, img []byte) {
 			defer wg.Done()
 			defer release()
-			ocrText, ocrErr := model.Predict(ctx, [][]byte{img}, ocrPrompt)
+			ocrText, ocrErr := model.Predict(vlm.WithOCRExtraction(ctx), [][]byte{img}, ocrPrompt)
 			if ocrErr != nil {
 				logger.Warnf(ctx, "temporary document VLM OCR failed on image %d: %v", idx, ocrErr)
+				ocrFailed[idx] = true
 				return
 			}
-			ocrResults[idx] = sanitizeOCRText(ocrText)
+			text, validationErr := validateOCRText(ocrText)
+			if validationErr != nil {
+				logger.Warnf(ctx, "temporary document VLM OCR invalid on image %d: %v", idx, validationErr)
+				ocrFailed[idx] = true
+				return
+			}
+			ocrResults[idx] = text
 		}(idx, img)
 	}
 	wg.Wait()
 
 	parts := make([]string, 0, len(images)+1)
 	ocrRunes := 0
-	for _, t := range ocrResults {
+	allOCRValid := true
+	for idx, t := range ocrResults {
+		allOCRValid = allOCRValid && !ocrFailed[idx]
 		if t != "" {
 			parts = append(parts, t)
 			ocrRunes += len([]rune(t))
@@ -629,7 +647,9 @@ func (s *temporaryDocumentService) understandImagesWithVLM(
 	// Caption fallback: only when OCR came back sparse. A single caption over
 	// the first image is prepended so the semantic description leads the (thin)
 	// OCR text. Text-rich images skip this entirely, saving a VLM round-trip.
-	if captionFallback && len(images) > 0 && len(images[0]) > 0 &&
+	// Failed or unknown OCR is not evidence of a text-free image. Do not
+	// initiate a second paid request to replace failed transcription.
+	if allOCRValid && captionFallback && len(images) > 0 && len(images[0]) > 0 &&
 		ocrRunes < temporaryDocumentOCRSufficientRunes {
 		c, capErr := model.Predict(ctx, [][]byte{images[0]}, buildVLMCaptionPrompt(ctx, types.VLMConfig{}))
 		if capErr != nil {

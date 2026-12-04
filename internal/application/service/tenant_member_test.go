@@ -136,7 +136,12 @@ func (r *fakeTenantMemberRepo) ListPagedByTenant(
 	return append([]*types.TenantMember(nil), all[offset:end]...), nil
 }
 
-func (r *fakeTenantMemberRepo) UpdateRole(ctx context.Context, userID string, tenantID uint64, role types.TenantRole) error {
+func (r *fakeTenantMemberRepo) UpdateRole(
+	_ context.Context,
+	userID string,
+	tenantID uint64,
+	role types.TenantRole,
+) error {
 	if r.failUpdateRole != nil {
 		return r.failUpdateRole
 	}
@@ -275,33 +280,41 @@ func (r *cleanupUserRepo) GetUserByID(_ context.Context, id string) (*types.User
 	cp := *u
 	return &cp, nil
 }
+
 func (r *cleanupUserRepo) GetUsersByIDs(context.Context, []string) (map[string]*types.User, error) {
 	return nil, nil
 }
+
 func (r *cleanupUserRepo) GetUserByEmail(context.Context, string) (*types.User, error) {
 	return nil, nil
 }
+
 func (r *cleanupUserRepo) GetUserByUsername(context.Context, string) (*types.User, error) {
 	return nil, nil
 }
+
 func (r *cleanupUserRepo) GetUserByTenantID(context.Context, uint64) (*types.User, error) {
 	return nil, nil
 }
+
 func (r *cleanupUserRepo) UpdateUser(_ context.Context, user *types.User) error {
 	cp := *user
 	r.users[user.ID] = &cp
 	return nil
 }
 func (r *cleanupUserRepo) DeleteUser(context.Context, string) error { return nil }
-func (r *cleanupUserRepo) ListUsers(context.Context, int, int) ([]*types.User, error) {
+func (r *cleanupUserRepo) ListUsers(context.Context, string, int, int) ([]*types.User, error) {
 	return nil, nil
 }
+
 func (r *cleanupUserRepo) ListSystemAdmins(context.Context, int, int) ([]*types.User, int64, error) {
 	return nil, 0, nil
 }
+
 func (r *cleanupUserRepo) RevokeSystemAdmin(context.Context, string, string) (*types.User, error) {
 	return nil, nil
 }
+
 func (r *cleanupUserRepo) SearchUsers(context.Context, string, int) ([]*types.User, error) {
 	return nil, nil
 }
@@ -314,9 +327,11 @@ func (r *cleanupTokenRepo) CreateToken(context.Context, *types.AuthToken) error 
 func (r *cleanupTokenRepo) GetTokenByValue(context.Context, string) (*types.AuthToken, error) {
 	return nil, errors.New("not found")
 }
+
 func (r *cleanupTokenRepo) GetTokenByID(context.Context, string) (*types.AuthToken, error) {
 	return nil, errors.New("not found")
 }
+
 func (r *cleanupTokenRepo) GetTokensByUserID(context.Context, string) ([]*types.AuthToken, error) {
 	return nil, nil
 }
@@ -545,7 +560,10 @@ func TestTenantMemberService_UpdateRole_RejectsInvalidRole(t *testing.T) {
 
 func TestTenantMemberService_UpdateRole_ReturnsNotFound(t *testing.T) {
 	svc, _ := newServiceWithRepo()
-	if err := svc.UpdateRole(context.Background(), "ghost", 1, types.TenantRoleAdmin); !errors.Is(err, ErrMembershipNotFound) {
+	if err := svc.UpdateRole(context.Background(), "ghost", 1, types.TenantRoleAdmin); !errors.Is(
+		err,
+		ErrMembershipNotFound,
+	) {
 		t.Fatalf("want ErrMembershipNotFound, got %v", err)
 	}
 }
@@ -645,4 +663,8 @@ func TestTenantRole_HasPermission(t *testing.T) {
 			t.Errorf("HasPermission(%s, %s) = %v, want %v", c.caller, c.required, got, c.want)
 		}
 	}
+}
+
+func (r *cleanupUserRepo) SetUserActive(context.Context, string, string, bool) (*types.User, error) {
+	return nil, nil
 }

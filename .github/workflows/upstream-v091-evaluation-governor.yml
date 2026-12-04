@@ -1,0 +1,87 @@
+name: Upstream v091 evaluation model governor
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - internal/application/service/evaluation*.go
+      - internal/models/limiter/**
+      - internal/models/chat/**
+      - internal/models/embedding/**
+      - internal/models/vlm/**
+      - internal/models/rerank/**
+      - internal/types/context_clone.go
+      - .github/workflows/upstream-v091-evaluation-governor.yml
+  push:
+    branches: ['fix/upstream-v091-evaluation-model-governor']
+    paths:
+      - internal/application/service/evaluation*.go
+      - .github/workflows/upstream-v091-evaluation-governor.yml
+permissions:
+  contents: read
+concurrency:
+  group: evaluation-model-governor-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  evaluation-model-governor-redis-and-race:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      GOMAXPROCS: '4'
+      EVALUATION_GOVERNOR_REDIS_ADDR: 127.0.0.1:6379
+      REQUIRE_EVALUATION_GOVERNOR_REDIS: '1'
+      MODEL_GOVERNOR_REDIS_ADDR: 127.0.0.1:6379
+      REQUIRE_MODEL_GOVERNOR_REDIS: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Install native test prerequisites
+        run: sudo apt-get update && sudo apt-get install -y build-essential libsqlite3-dev
+      - name: Reproduce real baseline concurrency assertion with identical regression
+        env:
+          BASELINE_SHA: 49baf20771045938892d917f3586c7b61658cc6c
+        run: |
+          set -euo pipefail
+          baseline="$RUNNER_TEMP/evaluation-governor-baseline"
+          git worktree add --detach "$baseline" "$BASELINE_SHA"
+          cp internal/application/service/evaluation_model_governor_test.go "$baseline/internal/application/service/"
+          mkdir -p evaluation-governor-evidence
+          set +e
+          (cd "$baseline" && go test -json -p 2 -count=1 -timeout=4m ./internal/application/service \
+            -run '^TestEvaluationBackgroundModelGovernorAcrossTasks$') \
+            > evaluation-governor-evidence/baseline.jsonl 2> evaluation-governor-evidence/baseline.stderr
+          result=$?
+          set -e
+          test "$result" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(l) for l in Path('evaluation-governor-evidence/baseline.jsonl').read_text().splitlines()]
+          assert any(e.get('Action')=='fail' and e.get('Test')=='TestEvaluationBackgroundModelGovernorAcrossTasks'
+                     for e in events), 'require an actual named test failure'
+          output=''.join(e.get('Output','') for e in events)
+          assert 'two tasks share the existing model cap' in output, 'not a compile, fixture or network failure'
+          PY
+      - name: Actual Redis-backed cross-task governor and evaluation lifecycle race
+        run: go test -race -p 2 -count=3 -timeout=8m ./internal/application/service -run '^TestEvaluation'
+      - name: Preserve existing limiter fairness, cancellation and lease behavior
+        run: >-
+          go test -race -p 2 -count=3 -timeout=8m
+          ./internal/models/limiter ./internal/models/chat ./internal/models/embedding
+          ./internal/models/vlm ./internal/models/rerank
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: evaluation-governor-evidence-${{ github.sha }}
+          path: evaluation-governor-evidence/

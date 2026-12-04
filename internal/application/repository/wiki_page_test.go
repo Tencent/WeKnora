@@ -116,6 +116,8 @@ func setupWikiPagesTestDB(t *testing.T) *gorm.DB {
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.Exec(wikiPagesTestDDL).Error)
+	require.NoError(t, db.Exec(`CREATE TABLE IF NOT EXISTS knowledge_bases (id TEXT PRIMARY KEY,
+ tenant_id BIGINT, wiki_config TEXT, deleted_at DATETIME)`).Error)
 	require.NoError(t, db.Exec(wikiFoldersTestDDL).Error)
 	require.NoError(t, db.Exec(wikiPageIssuesTestDDL).Error)
 	for _, stmt := range strings.Split(strings.TrimSpace(wikiPageRevisionsTestDDL), ";") {

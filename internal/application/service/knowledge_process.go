@@ -157,15 +157,15 @@ func (s *knowledgeService) cloneKnowledge(
 	return s.repo.UpdateKnowledgeForTransfer(ctx, &before, dst)
 }
 
-// processDocumentFromPassage handles asynchronous processing of text passages
+// processDocumentFromPassage processes text passages and reports processing failures.
 func (s *knowledgeService) processDocumentFromPassage(ctx context.Context,
 	kb *types.KnowledgeBase, knowledge *types.Knowledge, passage []string,
-) {
+) error {
 	// Update status to processing
 	knowledge.ParseStatus = "processing"
 	knowledge.UpdatedAt = time.Now()
 	if err := s.repo.UpdateKnowledge(ctx, knowledge); err != nil {
-		return
+		return fmt.Errorf("update passage processing status: %w", err)
 	}
 
 	// Convert passages to chunks
@@ -194,8 +194,17 @@ func (s *knowledgeService) processDocumentFromPassage(ctx context.Context,
 		}
 	}
 	if err := s.processChunks(ctx, kb, knowledge, chunks, opts); err != nil {
-		logger.Warnf(ctx, "process passages for knowledge %s: %v", knowledge.ID, err)
+		return fmt.Errorf("process passages for knowledge %s: %w", knowledge.ID, err)
 	}
+	// Terminal pipeline failures are acknowledged for asynchronous tasks after
+	// their failed state is saved. A synchronous caller still needs that error.
+	if knowledge.ParseStatus == types.ParseStatusFailed {
+		if knowledge.ErrorMessage != "" {
+			return errors.New(knowledge.ErrorMessage)
+		}
+		return errors.New("passage processing failed")
+	}
+	return nil
 }
 
 // ProcessChunksOptions contains options for processing chunks
@@ -394,6 +403,28 @@ func (s *knowledgeService) processChunks(ctx context.Context,
 	if s.currentAttemptSuperseded(ctx, knowledge.ID) {
 		logger.Infof(ctx, "Parse attempt superseded, skipping chunk processing: %s", knowledge.ID)
 		return nil
+	}
+
+	// Validate before resolving models, deleting old chunks or writing vectors.
+	// Parser-controlled rows remain intact on refusal.
+	budgetOverrides, budgetErr := knowledge.ProcessOverrides()
+	if budgetErr != nil {
+		return fmt.Errorf("invalid processing budget configuration: %w", budgetErr)
+	}
+	budgetConfig := buildSplitterConfigFromChunking(ResolveProcessConfig(kb, budgetOverrides).ChunkingConfig)
+	budgetConfig.EmbeddingPrefix = buildKnowledgeIndexContent(knowledge, "")
+	if budgetErr := validateParsedEmbeddingBudget(chunks, budgetConfig); budgetErr != nil {
+		if s.currentAttemptSuperseded(ctx, knowledge.ID) {
+			return nil
+		}
+		// Reuse the pre-embedding settlement guard: cancellation, source
+		// replacement and a failed state write must not be acknowledged as
+		// a successfully recorded terminal refusal.
+		if err := s.failKnowledgeAtEmbedding(ctx, kb, knowledge, werrors.ErrCodeChunkingFailed,
+			"embedding budget requires review; source and required context retained", budgetErr); err != nil {
+			return err
+		}
+		return fmt.Errorf("%v: %w", budgetErr, asynq.SkipRetry)
 	}
 
 	// Get embedding model for vectorization — only needed when vector/keyword indexing is enabled
@@ -1454,7 +1485,7 @@ func (s *knowledgeService) ProcessSummaryGeneration(ctx context.Context, t *asyn
 		// we only drain on the final attempt.
 		if !managed {
 			finalizeSubtaskDetached(ctx, s.repo, payload.KnowledgeID, "summary",
-				retErr, false, isFinalAsynqAttempt(ctx))
+				retErr, false, isFinalAsynqAttempt(ctx), payload.Attempt)
 		}
 		// Every terminal exit changes what the knowledge-base aggregation
 		// sees (a new profile, a cleared one, or a document that will never
@@ -1864,7 +1895,7 @@ func (s *knowledgeService) processQuestionGenerationForKnowledge(
 	// unwind LIFO, so this one declared first executes last.
 	defer func() {
 		finalizeSubtaskDetached(ctx, s.repo, payload.KnowledgeID, "question_legacy",
-			retErr, superseded, isFinalAsynqAttempt(ctx))
+			retErr, superseded, isFinalAsynqAttempt(ctx), payload.Attempt)
 	}()
 	defer func() {
 		logger.Infof(
@@ -2032,13 +2063,19 @@ func (s *knowledgeService) processQuestionGenerationForKnowledge(
 	})
 
 	// Initialize chat model
-	chatModel, err := s.modelService.GetChatModel(ctx, kb.SummaryModelID)
+	processOverrides, _ := knowledge.ProcessOverrides()
+	questionModelID, err := resolveQuestionGenerationModel(ctx, s.modelService, kb, processOverrides)
+	if err != nil {
+		exitStatus = "get_chat_model_failed"
+		return fmt.Errorf("failed to resolve question model: %w", err)
+	}
+	chatModel, err := s.modelService.GetChatModel(ctx, questionModelID)
 	if err != nil {
 		exitStatus = "get_chat_model_failed"
 		logger.Errorf(ctx, "Failed to get chat model: %v", err)
 		return fmt.Errorf("failed to get chat model: %w", err)
 	}
-	resolvedModelID = kb.SummaryModelID
+	resolvedModelID = questionModelID
 
 	// Initialize embedding model and retrieval engine
 	embeddingModel, err := s.modelService.GetEmbeddingModel(ctx, kb.EmbeddingModelID)
@@ -2072,7 +2109,6 @@ func (s *knowledgeService) processQuestionGenerationForKnowledge(
 		questionCount = 10
 	}
 
-	processOverrides, _ := knowledge.ProcessOverrides()
 	questionGenCfg := ResolveProcessConfig(kb, processOverrides).QuestionGenerationConfig
 	customInstructions := questionGenCfg.CustomInstructions
 
@@ -2271,7 +2307,7 @@ func (s *knowledgeService) processQuestionGenerationForChunks(
 	defer func() {
 		finalizeSubtaskDetached(ctx, s.repo, payload.KnowledgeID,
 			fmt.Sprintf("question_batch[%d]", payload.BatchIndex),
-			retErr, superseded, isFinalAsynqAttempt(ctx))
+			retErr, superseded, isFinalAsynqAttempt(ctx), payload.Attempt)
 	}()
 	defer func() {
 		logger.Infof(
@@ -2389,13 +2425,19 @@ func (s *knowledgeService) processQuestionGenerationForChunks(
 		}
 	}
 
-	chatModel, err := s.modelService.GetChatModel(ctx, kb.SummaryModelID)
+	processOverrides, _ := knowledge.ProcessOverrides()
+	questionModelID, err := resolveQuestionGenerationModel(ctx, s.modelService, kb, processOverrides)
+	if err != nil {
+		exitStatus = "get_chat_model_failed"
+		return fmt.Errorf("failed to resolve question model: %w", err)
+	}
+	chatModel, err := s.modelService.GetChatModel(ctx, questionModelID)
 	if err != nil {
 		exitStatus = "get_chat_model_failed"
 		logger.Errorf(ctx, "Failed to get chat model: %v", err)
 		return fmt.Errorf("failed to get chat model: %w", err)
 	}
-	resolvedModelID = kb.SummaryModelID
+	resolvedModelID = questionModelID
 
 	embeddingModel, err := s.modelService.GetEmbeddingModel(ctx, kb.EmbeddingModelID)
 	if err != nil {
@@ -2428,7 +2470,6 @@ func (s *knowledgeService) processQuestionGenerationForChunks(
 		questionCount = 10
 	}
 
-	processOverrides, _ := knowledge.ProcessOverrides()
 	questionGenCfg := ResolveProcessConfig(kb, processOverrides).QuestionGenerationConfig
 	customInstructions := questionGenCfg.CustomInstructions
 
@@ -2694,10 +2735,15 @@ func (s *knowledgeService) RegenerateChunkQuestions(
 	if knowledge.KnowledgeBaseID != chunk.KnowledgeBaseID || chunk.TenantID != knowledge.TenantID {
 		return nil, werrors.NewForbiddenError("chunk does not belong to its knowledge document")
 	}
-	if kb.SummaryModelID == "" {
-		return nil, fmt.Errorf("summary model is required for question generation")
+	overrides, _ := knowledge.ProcessOverrides()
+	questionModelID, err := resolveQuestionGenerationModel(ctx, s.modelService, kb, overrides)
+	if err != nil {
+		return nil, err
 	}
-	chatModel, err := s.modelService.GetChatModel(ctx, kb.SummaryModelID)
+	if questionModelID == "" {
+		return nil, fmt.Errorf("question model is required for question generation")
+	}
+	chatModel, err := s.modelService.GetChatModel(ctx, questionModelID)
 	if err != nil {
 		return nil, err
 	}
@@ -2711,7 +2757,6 @@ func (s *knowledgeService) RegenerateChunkQuestions(
 		}
 		return neighbor.Content
 	}
-	overrides, _ := knowledge.ProcessOverrides()
 	config := ResolveProcessConfig(kb, overrides).QuestionGenerationConfig
 	count := config.QuestionCount
 	if count <= 0 {
@@ -4570,6 +4615,7 @@ func (s *knowledgeService) processDocument(ctx context.Context, t *asynq.Task) e
 		convertResult.MarkdownContent = chunker.NormalizeLineEndings(convertResult.MarkdownContent)
 	}
 	chunkCfg := buildSplitterConfigFromChunking(eff.ChunkingConfig)
+	chunkCfg.EmbeddingPrefix = buildKnowledgeIndexContent(knowledge, "")
 
 	processOpts := ProcessChunksOptions{
 		EnableQuestionGeneration: payload.EnableQuestionGeneration,
@@ -5012,6 +5058,16 @@ func (s *knowledgeService) enqueueImageMultimodalTasks(
 	overrides, _ := knowledge.ProcessOverrides()
 	eff := ResolveProcessConfig(kb, overrides)
 
+	// Mixed PDFs need the source of this exact image, not the whole document.
+	// Malformed or unknown values retain the older document-level fallback.
+	var imageSourceTypes map[string]string
+	if raw := metadata["image_source_types"]; raw != "" {
+		if err := json.Unmarshal([]byte(raw), &imageSourceTypes); err != nil {
+			logger.Warnf(ctx, "Invalid image source metadata for knowledge %s: %v", knowledge.ID, err)
+			imageSourceTypes = nil
+		}
+	}
+
 	enqueued := 0
 	for idx, img := range images {
 		// Match image to the ParsedChunk whose content contains the image URL.
@@ -5026,6 +5082,10 @@ func (s *knowledgeService) enqueueImageMultimodalTasks(
 			)
 		}
 
+		imageSourceType := metadata["image_source_type"]
+		if source := imageSourceTypes[img.OriginalRef]; source == "scanned_pdf" || source == "pdf_text_layer" {
+			imageSourceType = source
+		}
 		payload := types.ImageMultimodalPayload{
 			TenantID:          knowledge.TenantID,
 			KnowledgeID:       knowledge.ID,
@@ -5037,7 +5097,7 @@ func (s *knowledgeService) enqueueImageMultimodalTasks(
 			ImageAttrsEnabled: eff.ImageAttrsEnabled,
 			ImageActions:      eff.ImageActions,
 			Language:          lang,
-			ImageSourceType:   metadata["image_source_type"],
+			ImageSourceType:   imageSourceType,
 			Attempt:           attempt,
 			ImageIndex:        idx,
 			SourceLocators:    img.SourceLocators,

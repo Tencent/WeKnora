@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -73,6 +74,12 @@ func TestSourceIDMockLoginAndSessionLifecycle(t *testing.T) {
 		claims := baseClaims("https://mock.example", "knowhub")
 		claims["nonce"] = nonce
 		claims["employee"] = "0001"
+		claims["attributes"] = map[string]interface{}{
+			"XM":       "mock-XM",
+			"RJXM":     "mock-RJXM",
+			"SZDW":     "raw-unit",
+			"SZDWCODE": "raw-code",
+		}
 		claims["session"] = "mock-tgt"
 		claims["status"] = "enabled"
 		switch mode {
@@ -149,10 +156,25 @@ func TestSourceIDMockLoginAndSessionLifecycle(t *testing.T) {
 	} {
 		t.Run(failure, func(t *testing.T) { mode = failure; _, err := login(); require.Error(t, err) })
 	}
+	profileMigration, err := os.ReadFile("../../../migrations/sqlite/003058_user_enterprise_profiles.up.sql")
+	require.NoError(t, err)
+	require.NoError(t, db.Exec(string(profileMigration)).Error)
 	mode = "valid"
 	response, err := login()
 	require.NoError(t, err)
 	require.Equal(t, user.ID, response.User.ID)
+	var profile types.UserEnterpriseProfile
+	require.NoError(t, db.First(&profile, "user_id = ?", user.ID).Error)
+	require.Equal(t, "mock-XM", profile.XMName)
+	require.Equal(t, "mock-RJXM", profile.RJName)
+	require.NoError(t, db.Exec("DROP TABLE user_enterprise_profiles").Error)
+	// A profile storage outage must not bypass identity checks or block valid login.
+	_, profileFailureLoginErr := login()
+	require.NoError(t, profileFailureLoginErr)
+	var syncFailures int64
+	require.NoError(t, db.Table("user_enterprise_profile_sync_failures").Count(&syncFailures).Error)
+	require.EqualValues(t, 1, syncFailures)
+
 	_, _, err = s.ValidateToken(ctx, response.Token)
 	require.NoError(t, err)
 	access, refresh, err := s.RefreshToken(ctx, response.RefreshToken)

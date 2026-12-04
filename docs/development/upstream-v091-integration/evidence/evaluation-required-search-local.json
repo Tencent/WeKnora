@@ -1,0 +1,38 @@
+{
+  "base_main": "35035f1c29b37e43480e5f59a144d5213f584c1f",
+  "local_native_search": {
+    "result": "PASS",
+    "race": true,
+    "repetitions": 3,
+    "filter": "TestRequiredSearch|TestSearchEmbeddingFailure"
+  },
+  "frontend_comparison_tests": {
+    "result": "PASS",
+    "tests": 4
+  },
+  "vue_types": "PASS",
+  "service_build": "PASS",
+  "whole_service_local_tests": "BLOCKED_EXISTING_WINDOWS_DUCKDB_LINK_DEPENDENCY",
+  "native_postgresql_sqlite_contract": "NOT_RUN_REQUIRED_CLOUD_CI",
+  "real_business_ab": "NOT_RUN",
+  "test_deployment": "NOT_RUN",
+  "production": "NOT_RUN",
+  "logs": {
+    "evaluation-required-search-local.log": {
+      "sha256": "fb782c0d803e327d5eef9fc0261d2fa54ac5dc8d0805f3a0c8719c31064668f9",
+      "bytes": 168
+    },
+    "evaluation-required-search-frontend.log": {
+      "sha256": "b1d12f2ec10c55f7507c3df59155065dcd528b1959bc284fe85b66e079649f5c",
+      "bytes": 2114
+    },
+    "evaluation-required-search-types.log": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "evaluation-required-search-final-build.log": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    }
+  }
+}

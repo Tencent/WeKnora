@@ -8,7 +8,12 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/Tencent/WeKnora/internal/wiki/tableguard"
 	"github.com/hibiken/asynq"
+)
+
+var errWikiStrictTableConfiguration = errors.New(
+	"strict Wiki tables require durable physical-call and page recovery protection",
 )
 
 func (s *wikiIngestService) wikiBlocked(ctx context.Context, kb string) error {
@@ -19,6 +24,29 @@ func (s *wikiIngestService) wikiBlocked(ctx context.Context, kb string) error {
 	block, err := repository.ReadWikiProcessingBlock(ctx, pages.repo, kb)
 	if err != nil {
 		return err
+	}
+	if block != nil && block.Reason == "strict_table_review_required" {
+		return fmt.Errorf("strict Wiki table review required; operations retained: %w", asynq.SkipRetry)
+	}
+	if block != nil && block.Reason == "strict_table_configuration_required" {
+		if !wikiPageRecoveryEnabled() {
+			return fmt.Errorf("%w: %w", errWikiStrictTableConfiguration, asynq.SkipRetry)
+		}
+		return nil
+	}
+	if block != nil && block.Reason != "" && block.DependencyFingerprint != "" &&
+		repository.WikiBlockDependencyRecoveryEnabled() {
+		unchanged, probeErr := repository.WikiProcessingBlockUnchanged(ctx, pages.repo, kb, block)
+		if probeErr != nil {
+			return probeErr
+		}
+		if unchanged {
+			return fmt.Errorf(
+				"wiki %s; dependencies unchanged; durable operations retained: %w",
+				block.Reason,
+				asynq.SkipRetry,
+			)
+		}
 	}
 	if block != nil && block.Reason != "" && time.Now().Before(block.RetryAfter) {
 		return fmt.Errorf("wiki %s; durable operations retained: %w", block.Reason, asynq.SkipRetry)
@@ -32,6 +60,10 @@ func (s *wikiIngestService) recordWikiBlock(ctx context.Context, payload WikiIng
 	}
 	reason := ""
 	switch {
+	case errors.Is(*result, tableguard.ErrChanged), errors.Is(*result, tableguard.ErrUnsupported):
+		reason = "strict_table_review_required"
+	case errors.Is(*result, errWikiStrictTableConfiguration):
+		reason = "strict_table_configuration_required"
 	case errors.Is(*result, types.ErrLegacySourceRestricted),
 		errors.Is(*result, types.ErrPrivateKnowledgeBase), errors.Is(*result, types.ErrExactDocumentScope):
 		reason = "source_verification_required"
@@ -65,6 +97,9 @@ func (s *wikiIngestService) clearWikiBlock(ctx context.Context, payload WikiInge
 	block, err := repository.ReadWikiProcessingBlock(ctx, pages.repo, payload.KnowledgeBaseID)
 	if err != nil || block == nil || block.Reason == "" {
 		return err
+	}
+	if block.Reason == "strict_table_review_required" {
+		return nil
 	}
 	return repository.WriteWikiProcessingBlock(ctx, pages.repo, payload.TenantID, payload.KnowledgeBaseID, "")
 }

@@ -1,0 +1,101 @@
+name: Upstream v091 model governor lifecycle
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - internal/models/limiter/**
+      - internal/models/chat/concurrency_wrapper*
+      - internal/models/rerank/**
+      - internal/models/utils/slices*
+      - .github/workflows/upstream-v091-model-governor-lifecycle.yml
+  push:
+    branches: ['fix/upstream-v091-model-governor-lifecycle']
+permissions:
+  contents: read
+concurrency:
+  group: model-governor-lifecycle-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  model-governor-before-after-and-redis:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      GOMAXPROCS: '4'
+      MODEL_GOVERNOR_REDIS_ADDR: 127.0.0.1:6379
+      REQUIRE_MODEL_GOVERNOR_REDIS: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Install native test prerequisites
+        run: sudo apt-get update && sudo apt-get install -y build-essential libsqlite3-dev
+      - name: Reproduce named behavior failures on the exact merged baseline
+        env:
+          BASELINE_SHA: b4b7b52a451f0cb105f2999d0f41c5135b205551
+        run: |
+          set -euo pipefail
+          baseline="$RUNNER_TEMP/model-governor-baseline"
+          git worktree add --detach "$baseline" "$BASELINE_SHA"
+          for path in \
+            internal/models/limiter/heartbeat_test.go \
+            internal/models/limiter/local_limit_update_test.go \
+            internal/models/limiter/local_fifo_update_test.go \
+            internal/models/chat/concurrency_wrapper_test.go \
+            internal/models/rerank/concurrency_test.go \
+            internal/models/utils/slices_test.go; do
+            cp "$path" "$baseline/$path"
+          done
+          mkdir model-governor-evidence
+          set +e
+          (cd "$baseline" && go test -json -race -p 2 -count=1 -timeout=4m \
+            ./internal/models/limiter ./internal/models/chat ./internal/models/rerank ./internal/models/utils \
+            -run '^(TestRedisLimiterHeartbeatDoesNotRestoreReleasedLease|TestLocalLimiterRaisesLimitWithActiveHolder|TestLocalLimiterLowersLimitWithoutLosingHolders|TestLocalLimitChangePreservesFIFO|TestConcurrencyChatStreamReleasesWhileUpstreamIdle|TestRerankBackgroundBatchesShareModelGovernor|TestRerankCanceledBeforeAdmissionDoesNotCallProvider|TestChunkSlice)$') \
+            > model-governor-evidence/baseline.jsonl 2> model-governor-evidence/baseline.stderr
+          result=$?
+          set -e
+          test "$result" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(line) for line in Path('model-governor-evidence/baseline.jsonl').read_text().splitlines()]
+          failed={e.get('Test') for e in events if e.get('Action')=='fail'}
+          required={
+            'TestRedisLimiterHeartbeatDoesNotRestoreReleasedLease',
+            'TestLocalLimiterRaisesLimitWithActiveHolder',
+            'TestLocalLimiterLowersLimitWithoutLosingHolders',
+            'TestLocalLimitChangePreservesFIFO',
+            'TestConcurrencyChatStreamReleasesWhileUpstreamIdle',
+            'TestRerankBackgroundBatchesShareModelGovernor',
+            'TestRerankCanceledBeforeAdmissionDoesNotCallProvider',
+            'TestChunkSlice',
+          }
+          assert required<=failed, f'missing actual behavior failures: {required-failed}'
+          PY
+      - name: Same contracts and complete model suites on the candidate
+        run: |
+          set -euo pipefail
+          go test -json -race -p 2 -count=3 -timeout=8m \
+            ./internal/models/limiter ./internal/models/chat ./internal/models/rerank ./internal/models/utils \
+            > model-governor-evidence/candidate.jsonl 2> model-governor-evidence/candidate.stderr
+          git rev-parse HEAD > model-governor-evidence/source.txt
+      - name: Existing evaluation cross-task Redis governor remains intact
+        env:
+          EVALUATION_GOVERNOR_REDIS_ADDR: 127.0.0.1:6379
+          REQUIRE_EVALUATION_GOVERNOR_REDIS: '1'
+        run: go test -race -p 2 -count=1 -timeout=4m ./internal/application/service -run '^TestEvaluationBackgroundModelGovernorAcrossTasks$'
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: model-governor-evidence-${{ github.sha }}
+          path: model-governor-evidence/

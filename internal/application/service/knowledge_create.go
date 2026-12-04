@@ -377,10 +377,32 @@ func (s *knowledgeService) CreateKnowledgeFromFile(
 	}
 
 	langfuse.InjectTracing(ctx, &taskPayload)
+	// Bind the parse epoch before queuing an ordinary upload. A retry keeps
+	// this payload; allocating another epoch inside the worker invalidates
+	// the task's document-scoped read grant and strands parser failures.
+	var uploadRoot *Span
+	if knowledge.Channel == types.ChannelWeb {
+		root, attempt, err := s.tracker().OpenAttempt(ctx, knowledge.ID, taskPayload.LangfuseTraceID)
+		if err != nil {
+			logger.Errorf(ctx, "Failed to initialize upload processing attempt: %v", err)
+			s.markKnowledgeEnqueueFailed(ctx, knowledge)
+			return knowledge, nil
+		}
+		if root != nil {
+			uploadRoot = root
+			taskPayload.Attempt = attempt
+		}
+	}
+	failEnqueue := func(cause error) {
+		s.markKnowledgeEnqueueFailed(ctx, knowledge)
+		if uploadRoot != nil {
+			s.tracker().FailSpan(ctx, uploadRoot, "TASK_ENQUEUE_FAILED", knowledge.ErrorMessage, cause)
+		}
+	}
 	payloadBytes, err := json.Marshal(taskPayload)
 	if err != nil {
 		logger.Errorf(ctx, "Failed to marshal document process task payload: %v", err)
-		s.markKnowledgeEnqueueFailed(ctx, knowledge)
+		failEnqueue(err)
 		recordKBActivity(ctx, s.audit, knowledge.TenantID, kbID, types.AuditActionKnowledgeCreated,
 			"knowledge", knowledge.ID, types.AuditOutcomeFailed, map[string]any{
 				"title": knowledge.Title, "source_type": "file", "file_type": knowledge.FileType,
@@ -398,7 +420,7 @@ func (s *knowledgeService) CreateKnowledgeFromFile(
 	info, err := s.task.Enqueue(task)
 	if err != nil {
 		logger.Errorf(ctx, "Failed to enqueue document process task: %v", err)
-		s.markKnowledgeEnqueueFailed(ctx, knowledge)
+		failEnqueue(err)
 		recordKBActivity(ctx, s.audit, knowledge.TenantID, kbID, types.AuditActionKnowledgeCreated,
 			"knowledge", knowledge.ID, types.AuditOutcomeFailed, map[string]any{
 				"title": knowledge.Title, "source_type": "file", "file_type": knowledge.FileType,
@@ -1129,6 +1151,16 @@ func (s *knowledgeService) createKnowledgeFromPassageInternal(ctx context.Contex
 		EmbeddingModelID: kb.EmbeddingModelID,
 	}
 
+	if evaluationBinding(ctx) != nil {
+		off := false
+		if err := knowledge.SetProcessOverrides(&types.KnowledgeProcessOverrides{
+			SummaryEnabled: &off, GraphEnabled: &off, EnableMultimodel: &off, ImageAttrsEnabled: &off,
+			QuestionGenerationConfig: &types.QuestionGenerationConfig{Enabled: false},
+		}); err != nil {
+			return nil, err
+		}
+	}
+
 	// Save knowledge record
 	logger.Infof(ctx, "Saving knowledge record to database, ID: %s", knowledge.ID)
 	if err := s.repo.CreateKnowledge(ctx, knowledge); err != nil {
@@ -1138,7 +1170,14 @@ func (s *knowledgeService) createKnowledgeFromPassageInternal(ctx context.Contex
 	// Process passages
 	if syncMode {
 		logger.Info(ctx, "Processing passage synchronously")
-		s.processDocumentFromPassage(ctx, kb, knowledge, safePassages)
+		if err := s.processDocumentFromPassage(ctx, kb, knowledge, safePassages); err != nil {
+			recordKBActivity(ctx, s.audit, knowledge.TenantID, kbID, types.AuditActionKnowledgeCreated,
+				"knowledge", knowledge.ID, types.AuditOutcomeFailed, map[string]any{
+					"title": knowledge.Title, "source_type": "passage",
+					"processing_status": knowledge.ParseStatus, "failure_stage": "processing",
+				})
+			return knowledge, err
+		}
 		recordKBActivity(ctx, s.audit, knowledge.TenantID, kbID, types.AuditActionKnowledgeCreated,
 			"knowledge", knowledge.ID, types.AuditOutcomeSuccess, map[string]any{
 				"title": knowledge.Title, "source_type": "passage", "processing_status": knowledge.ParseStatus,
@@ -1613,6 +1652,7 @@ func (s *knowledgeService) triggerManualProcessing(ctx context.Context,
 
 	// Manual content is markdown - chunk directly with Go chunker
 	chunkCfg := buildSplitterConfigFromChunking(eff.ChunkingConfig)
+	chunkCfg.EmbeddingPrefix = buildKnowledgeIndexContent(knowledge, "")
 
 	var parsed []types.ParsedChunk
 	opts := ProcessChunksOptions{

@@ -57,13 +57,15 @@ test('a new batch keeps an earlier batch that still has failures to retry', asyn
   assert.equal(calls.at(-1)!.payload.file.name, 'broken')
 })
 
-test('a new batch drops earlier batches that finished cleanly', async () => {
+test('a new batch retains successful history until explicitly cleared', async () => {
   const { calls, tasks, enqueue } = setup()
   enqueue('done', 1)
   calls[0].resolve({ success: true, data: { id: 'k1', parse_status: 'completed' } })
   await flush()
 
   enqueue('next', 2)
+  assert.deepEqual(tasks.items.map(item => item.name), ['done', 'next'])
+  assert.equal(tasks.batches.length, 2)
+  tasks.clearFinished()
   assert.deepEqual(tasks.items.map(item => item.name), ['next'])
-  assert.equal(tasks.batches.length, 1)
 })

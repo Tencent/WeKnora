@@ -1,0 +1,15 @@
+{
+  "source": "2616e6a594ba50b1ab86c49b0bb22229916132f5",
+  "file": "docreader/proto/docreader_pb2_grpc.py",
+  "method": "DocReaderServicer.ReadStream",
+  "difference": "ONLY_GENERATED_DOCSTRING_FROM_FROZEN_PROTO_COMMENTS",
+  "checked_in_sha256": "03f25df21a883752b3b34642560fafcfd2098707c282c9da2312b4611247da38",
+  "derived_runtime_sha256": "b59d464482ab6ff2545fe21336f773196c5119f60f2802cbd0f3f238ff72b2ea",
+  "proto_sha256": "d7da4c8cf8deb999fd457a6c2ac49192950e52c34a43ce7d1f9997c673730226",
+  "generator_script_sha256": "b9663a6a7b02916982efc80dd0cb3ef0ee1a036172fd327caf59802f06bea4be",
+  "locked_grpc_tools_version": "1.80.0",
+  "all_other_ast_nodes_identical": true,
+  "byte_exact_derived_stub_matches_actual_image": true,
+  "initial_raw_git_file_check": "FAIL_RETAINED",
+  "wire_behavior_change": false
+}

@@ -1,0 +1,30 @@
+{
+  "baseline_functional_sha": "79daa1dbf439205008b51e5af159c70cd30dfd69",
+  "parent_sha": "f7db08bcce8f9bb5161b66f7d3f6263e11a8eaf4",
+  "upstream_commit": "ff016ebf322bd46f52d7af113b07f0cd894c8747",
+  "scope": "Actual local native HTTP-transport fixture connector; no external provider, business corpus or server",
+  "candidate_command": "go test -json -race -p 2 -count=3 -timeout=10m ./internal/datasource/connector/confluence",
+  "toolchain": "Go 1.26.11 Windows amd64, CGO_LDFLAGS=-lssp",
+  "results": {
+    "baseline": {
+      "root_pass_events": 0,
+      "all_pass_events": 0,
+      "failed_tests": [
+        "TestConfluenceFullSyncKeepsFailedPageForDeletionReconciliation"
+      ],
+      "skipped": 0,
+      "log_sha256": "396ea9c9716ec192d41792564fbf85ddfa43416e0ce7593fcdd6a21752feedf4"
+    },
+    "candidate": {
+      "root_pass_events": 342,
+      "all_pass_events": 390,
+      "failed_tests": [],
+      "skipped": 0,
+      "log_sha256": "95473292782281312f30c7c303e2c65c6daa3ce44216da6afa107fb0419fa822"
+    }
+  },
+  "cloud_ci": "PENDING",
+  "test_deployment": "NOT_RUN",
+  "business_acceptance": "NOT_RUN",
+  "production": "NOT_RUN"
+}

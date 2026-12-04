@@ -15,6 +15,7 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/models/rerank"
+	"github.com/Tencent/WeKnora/internal/searchutil"
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
@@ -65,6 +66,9 @@ type Options struct {
 	// the highest retrieval score. Retrieval scores share one [0, 1] scale
 	// across searches, so the cut keeps the strongest candidates of each.
 	MaxCandidates int
+	// DiversifyParents reserves candidate budget for distinct parent families
+	// before a large parent's siblings can exhaust the model input limit.
+	DiversifyParents bool
 	// FAQScoreBoost, when above 1, multiplies the composite score of FAQ
 	// entries, capped at 1 so scores stay on the [0, 1] scale. FAQs tied at
 	// the cap are ordered by their pre-boost score. Compare absolute
@@ -112,6 +116,9 @@ func Rerank(
 	}
 
 	keep := topByScore(results, opts.MaxCandidates)
+	if opts.DiversifyParents && keep != nil {
+		keep = topParentDiverseByScore(results, opts.MaxCandidates)
+	}
 	candidateIdx := make([]int, 0, len(results))
 	for i, r := range results {
 		if r == nil || (keep != nil && !keep[i]) {
@@ -206,6 +213,30 @@ func Rerank(
 	logger.Infof(ctx, "[Rerank] %d candidates -> %d results, outcome=%s threshold=%.3f effective=%.3f top=%.4f",
 		len(res.Candidates), len(res.Results), outcome, opts.Threshold, effective, res.Diagnostics.TopScore)
 	return res
+}
+
+// topParentDiverseByScore reserves model input slots for distinct parents.
+func topParentDiverseByScore(results []*types.SearchResult, limit int) map[int]bool {
+	keep := make(map[int]bool)
+	positions := make(map[*types.SearchResult]int, len(results))
+	var rows []*types.SearchResult
+	for index, row := range results {
+		if row == nil {
+			continue
+		}
+		if row.MatchType == types.MatchTypeGraph {
+			keep[index] = true // Preserve the separately bounded graph allowance.
+			continue
+		}
+		positions[row] = index
+		rows = append(rows, row)
+	}
+	sort.SliceStable(rows, func(i, j int) bool { return rows[i].Score > rows[j].Score })
+	rows = searchutil.DiversifyParentCandidates(rows)
+	for _, row := range rows[:min(len(rows), limit)] {
+		keep[positions[row]] = true
+	}
+	return keep
 }
 
 // topByScore returns the positions of the limit highest-scoring rows, or nil

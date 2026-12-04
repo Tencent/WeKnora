@@ -1,0 +1,14 @@
+{
+  "observed_utc": "2026-12-01T16:27:57.756856+00:00",
+  "authorization": "user authorized historical image and backup cleanup on 2026-12-02",
+  "scope": "dangling images older than seven days; Docker retains all container references",
+  "exit_code": 0,
+  "free_before_bytes": 16357523456,
+  "free_after_bytes": 16648425472,
+  "free_delta_bytes": 290902016,
+  "docker_output": "Deleted Images:\ndeleted: sha256:2e6c954c9dc7b484887ee379ff969f9bb4198356da107f4585646ada02157f36\ndeleted: sha256:e97b8e5393f583a9bd3108315d3143eb0bb247c5612d145983f5bd944a5d0f7b\ndeleted: sha256:0c2dc709c2726bac06c18e76235ea4291e6a89652adfad7df63f8b9327fe07ee\ndeleted: sha256:5a91bc53e9d80d240484fd5a1e5020dd9ba77b3c4d6fa1f80a9de6bf49633231\ndeleted: sha256:b020b590f4dddee8f7f3a758820dbf77fe491e987f4f8549cd9fbd8cc9b2b6cb\ndeleted: sha256:4c7c5bb661bff1099a6405615cbdd4776cf6f4e4206bccf7efc494f1b0d7124d\ndeleted: sha256:70ae8f61387bc729c677a2ed28b033a4e422429d3e64379985317ffe19dbc7ae\n\nTotal reclaimed space: 290.4MB\n",
+  "error": "",
+  "volumes_removed": false,
+  "containers_removed": false,
+  "backups_removed": false
+}

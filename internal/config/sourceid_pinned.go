@@ -31,6 +31,8 @@ func (c *OIDCAuthConfig) ValidateSourceIDValidationStrategy() error {
 		return nil
 	case SourceIDTLSUserInfoValidation:
 		return c.ValidateSIDTLSUserInfoPolicy()
+	case SourceIDOAuth2UserInfoValidation:
+		return c.ValidateSIDOAuth2UserInfoPolicy()
 	case SourceIDPinnedValidation:
 	default:
 		return errors.New("unsupported OIDC validation strategy")

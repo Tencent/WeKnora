@@ -1,0 +1,37 @@
+{
+  "run": 47055557770,
+  "head": "3f400f81b0e081b14979f40c151e59c42ad02c55",
+  "original_attempt": {
+    "status": "FAIL",
+    "failed_jobs": [
+      {
+        "name": "Format, vet, test, and build",
+        "conclusion": "failure"
+      }
+    ],
+    "test": "TestConsumerProbeDoesNotBorrowAnUnrelatedControllerDeadline"
+  },
+  "local_same_test": {
+    "result": "PASS",
+    "race": true,
+    "repetitions": 10
+  },
+  "rerun": {
+    "attempt": 2,
+    "result": "PASS",
+    "jobs": [
+      {
+        "name": "Format, vet, test, and build",
+        "conclusion": "success"
+      },
+      {
+        "name": "Docker image and production startup smoke",
+        "conclusion": "success"
+      }
+    ]
+  },
+  "feishusynccontrol_source_unchanged": true,
+  "failure_log_sha256": "492cf9232d4eda4158cc133efd4157bac9809df4529c7c7cb75afc09de2d356e",
+  "local_log_sha256": "5523bf12a408dc99cf4d5dc1129478fdb5061a49cb5901a3823028118a99419e",
+  "limitations": "One failed-job rerun; scheduling/deadline sensitivity is suspected, not proven eliminated. No production timeout or assertion change; original FAIL retained. Docker startup smoke ran on GitHub isolation, not the test server or production."
+}

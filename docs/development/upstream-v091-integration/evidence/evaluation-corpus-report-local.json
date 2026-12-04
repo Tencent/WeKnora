@@ -1,0 +1,41 @@
+{
+  "baseline_source": "6395d5d88dfcabfc73d13ccf15cfd6865a10570c",
+  "node_version": "22.22.1",
+  "boundary": "Actual frontend report/component logic with controlled retained API receipts",
+  "model_calls": 0,
+  "server_operations": 0,
+  "cloud_CI": "PASS",
+  "business_AB": "NOT_RUN",
+  "test_deployment": "NOT_RUN",
+  "production": "NOT_RUN",
+  "baseline": {
+    "raw_log_sha256": "3c93a4e4674a6d94eb188cd1e4f0cb119eb787028197c5f83ec3398a28354a50",
+    "tests": 31,
+    "passed": 29,
+    "failed": 2,
+    "skipped": 0,
+    "failed_contracts": [
+      "A/B report refuses a different retained corpus input despite identical dataset configuration",
+      "A/B report refuses missing or malformed retained corpus input hashes without replay"
+    ]
+  },
+  "candidate": {
+    "raw_log_sha256": "39a0375ceb2b5c82c3192297428471d51da4d8656f0ba7fc32201b8a02be050c",
+    "tests": 31,
+    "passed": 31,
+    "failed": 0,
+    "skipped": 0,
+    "failed_contracts": []
+  },
+  "typecheck": "PASS",
+  "build": "PASS",
+  "validation_log_sha256": {
+    "evaluation-corpus-report-typecheck.log": "38b8bc1a0bc4f4fa3c94903bf6259af541cef228ec6c3bf9210a497e693c4061",
+    "evaluation-corpus-report-build.log": "b0ef01cc34a9a39ea241b0eb4e5b38ee4b7c44d116777569c492749c660fb7ab"
+  },
+  "fixture_note": "Corpus receipts use the actual backend shape {corpus_sha256: SHA256(JSON(passages))}; no synthetic outcome is business acceptance",
+  "local_PR": 415,
+  "accepted_head": "928796d3dc02901526e39ad0fb628518ab3d7ac6",
+  "merge_sha": "b341ae400107051f4fbbbe029059f2a9cc033e68",
+  "cloud_acceptance_evidence": "pr-415-acceptance.json"
+}

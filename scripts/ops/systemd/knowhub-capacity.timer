@@ -1,0 +1,11 @@
+[Unit]
+Description=Observe KnowHub capacity every five minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+AccuracySec=15s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

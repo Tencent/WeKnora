@@ -8,16 +8,15 @@ import (
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
-// Near-duplicates of similar size collapse to the better-scored one, but a
-// short chunk is not dropped just because a much longer text on the same
-// topic happens to contain most of its words.
+// Similar text is retained without source-range proof. In particular the
+// higher-scored short passage must not erase the longer one's unique fact.
 func TestRemovePartialOverlapsSizeGuard(t *testing.T) {
 	near := []*types.SearchResult{
 		{ID: "a", Content: "alpha beta gamma delta epsilon zeta eta theta", Score: 0.9},
 		{ID: "b", Content: "alpha beta gamma delta epsilon zeta eta theta iota", Score: 0.5},
 	}
-	if got := removePartialOverlaps(context.Background(), near); len(got) != 1 || got[0].ID != "a" {
-		t.Fatalf("near-duplicates not collapsed: %+v", got)
+	if got := removePartialOverlaps(context.Background(), near); len(got) != 2 {
+		t.Fatalf("unique longer fact was removed by score: %+v", got)
 	}
 
 	var page strings.Builder

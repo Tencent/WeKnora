@@ -126,6 +126,12 @@ func (s *knowledgeBaseService) GetRepository() interfaces.KnowledgeBaseRepositor
 func (s *knowledgeBaseService) CreateKnowledgeBase(ctx context.Context,
 	kb *types.KnowledgeBase,
 ) (*types.KnowledgeBase, error) {
+	if !kb.WikiConfig.ValidTableProtection() {
+		return nil, errors.New("unsupported Wiki table protection policy")
+	}
+	if err := kb.AutoTagConfig.ValidateConfidence(); err != nil {
+		return nil, apperrors.NewBadRequestError(err.Error())
+	}
 	// Generate UUID and set creation timestamps
 	if kb.ID == "" {
 		kb.ID = uuid.New().String()
@@ -173,6 +179,13 @@ func (s *knowledgeBaseService) CreateKnowledgeBase(ctx context.Context,
 		}
 	}
 
+	if kb.QuestionGenerationConfig != nil {
+		id, err := ValidateQuestionGenerationModel(ctx, s.modelService, kb.QuestionGenerationConfig.ModelID)
+		if err != nil {
+			return nil, err
+		}
+		kb.QuestionGenerationConfig.ModelID = id
+	}
 	logger.Infof(ctx, "Creating knowledge base, ID: %s, tenant ID: %d, name: %s", kb.ID, kb.TenantID, kb.Name)
 
 	if err := s.repo.CreateKnowledgeBase(ctx, kb); err != nil {
@@ -510,6 +523,15 @@ func (s *knowledgeBaseService) UpdateKnowledgeBase(ctx context.Context,
 	description string,
 	config *types.KnowledgeBaseConfig,
 ) (*types.KnowledgeBase, error) {
+	if config != nil && !config.WikiConfig.ValidTableProtection() {
+		return nil, errors.New("unsupported Wiki table protection policy")
+	}
+	if config != nil {
+		if err := config.AutoTagConfig.ValidateConfidence(); err != nil {
+			return nil, apperrors.NewBadRequestError(err.Error())
+		}
+	}
+
 	if id == "" {
 		logger.Error(ctx, "Knowledge base ID is empty")
 		return nil, errors.New("knowledge base ID cannot be empty")
@@ -555,6 +577,7 @@ func (s *knowledgeBaseService) UpdateKnowledgeBase(ctx context.Context,
 			kb.WikiConfig = config.WikiConfig
 		}
 		if config.AutoTagConfig != nil {
+			config.AutoTagConfig.PreserveConfidencePolicy(kb.AutoTagConfig)
 			config.AutoTagConfig.Normalize()
 			kb.AutoTagConfig = config.AutoTagConfig
 		}

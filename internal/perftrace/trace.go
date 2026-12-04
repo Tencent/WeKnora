@@ -60,6 +60,7 @@ type Trace struct {
 	duration  [stageCount]time.Duration
 	count     [stageCount]uint64
 	admission map[string]any
+	failure   *FailureDetail
 }
 
 // ID is an immutable, server-generated correlation ID, never a principal ID.
@@ -155,9 +156,13 @@ func (t *Trace) Summary() map[string]any {
 	for stage, name := range names {
 		stages[name] = map[string]any{"ms": float64(t.duration[stage].Microseconds()) / 1000, "calls": t.count[stage]}
 	}
-	return map[string]any{
+	out := map[string]any{
 		"request": t.id, "total_ms": float64(time.Since(t.start).Microseconds()) / 1000,
 		"authenticated": t.authDone, "inclusive_stages": stages,
 		"admission": t.admission,
 	}
+	if t.failure != nil {
+		out["failure"] = *t.failure
+	}
+	return out
 }

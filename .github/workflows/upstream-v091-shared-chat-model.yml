@@ -1,0 +1,102 @@
+name: Upstream v091 shared KB chat model ownership
+on:
+  pull_request:
+    paths:
+      - internal/application/service/session*model*.go
+      - internal/application/service/session_qa_helpers.go
+      - internal/application/service/session_knowledge_qa.go
+      - internal/application/service/session_agent_qa.go
+      - internal/application/service/tenant.go
+      - internal/application/service/tenant_model_credentials_test.go
+      - internal/application/service/chat_pipeline/common.go
+      - internal/application/service/chat_pipeline/data_analysis.go
+      - internal/application/service/chat_pipeline/extract_entity.go
+      - internal/application/service/chat_pipeline/query_understand.go
+      - internal/application/service/chat_pipeline/shared_chat_model_test.go
+      - internal/types/chat_manage.go
+      - internal/types/chat_model_scope_test.go
+      - .github/workflows/upstream-v091-shared-chat-model.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: shared-chat-model-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native-owner-model-postgres-race:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: paradedb/paradedb:v0.22.2-pg17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: synthetic-owner-model-only
+          POSTGRES_DB: shared_chat_model_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d shared_chat_model_test"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      GOMAXPROCS: '2'
+      SYNC_EXECUTION_POSTGRES_DSN: postgres://postgres:synthetic-owner-model-only@127.0.0.1:5432/shared_chat_model_test?sslmode=disable
+      REQUIRE_SYNC_EXECUTION_POSTGRES: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Reproduce native shared-KB model and credential scope failures
+        env:
+          BASELINE_SHA: 358fd1ccd5a46092708b9b8e55bc0b29f1744626
+        run: |
+          set -euo pipefail
+          mkdir -p shared-chat-model-evidence
+          baseline="$RUNNER_TEMP/shared-chat-model-baseline"
+          git worktree add --detach "$baseline" "$BASELINE_SHA"
+          cp internal/application/service/session_shared_chat_model_outcome_test.go "$baseline/internal/application/service/"
+          cp internal/application/service/tenant_model_credentials_test.go "$baseline/internal/application/service/"
+          set +e
+          (cd "$baseline" && go test -json -race -p 2 -count=1 -timeout=4m ./internal/application/service \
+            -run '^TestKnowledgeQASharedKBStreamsWithOwnerModel$|^TestSharedChatModelCredentialsUseModelTenant$') \
+            > shared-chat-model-evidence/baseline.jsonl 2> shared-chat-model-evidence/baseline.stderr
+          result=$?
+          set -e
+          test "$result" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(l) for l in Path('shared-chat-model-evidence/baseline.jsonl').read_text().splitlines()]
+          failed={e.get('Test') for e in events if e.get('Action')=='fail'}
+          root='TestKnowledgeQASharedKBStreamsWithOwnerModel'
+          assert {root,root+'/override=','TestSharedChatModelCredentialsUseModelTenant'}<=failed
+          assert any(e.get('Action')=='pass' and e.get('Test')==root+'/override=caller-model' for e in events)
+          output=''.join(e.get('Output','') for e in events)
+          assert 'owner-app' in output and 'caller-app' in output
+          PY
+      - name: Native QA, caller overrides, private model SQL, source gates and clone boundaries
+        run: |
+          set -euo pipefail
+          go test -json -race -p 2 -count=3 -timeout=8m \
+            ./internal/types ./internal/application/service/chat_pipeline \
+            ./internal/application/service ./internal/handler/session \
+            -run '^TestShared(Chat|KB)|^TestKnowledgeQAShared|^TestChatModel|^TestResolveChatModelID|^TestIncrementalLegacyModel|^TestQuickAnswer' \
+            > shared-chat-model-evidence/candidate.jsonl 2> shared-chat-model-evidence/candidate.stderr
+          git rev-parse HEAD > shared-chat-model-evidence/source.txt
+          python3 - <<'PY'
+          import collections,json
+          from pathlib import Path
+          events=[json.loads(l) for l in Path('shared-chat-model-evidence/candidate.jsonl').read_text().splitlines()]
+          assert not any(e.get('Action') in ('fail','build-fail') for e in events)
+          passed=collections.Counter(e.get('Test') for e in events if e.get('Action')=='pass')
+          root='TestSharedChatModelOwnerUsesActualScopedRepository'
+          assert passed[root+'/postgres']==3 and passed[root+'/sqlite']==3, 'real scoped SQL cannot be skipped'
+          PY
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: shared-chat-model-evidence-${{ github.sha }}
+          path: shared-chat-model-evidence/

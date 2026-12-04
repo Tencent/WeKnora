@@ -30,13 +30,19 @@ type concurrencyEmbedder struct {
 }
 
 func (w *concurrencyEmbedder) Embed(ctx context.Context, text string) ([]float32, error) {
-	release := limiter.GateNamedN(ctx, w.inner.GetModelID(), w.inner.GetModelName(), w.limit)
+	release, err := limiter.AcquireNamedN(ctx, w.inner.GetModelID(), w.inner.GetModelName(), w.limit)
+	if err != nil {
+		return nil, err
+	}
 	defer release()
 	return w.inner.Embed(ctx, text)
 }
 
 func (w *concurrencyEmbedder) BatchEmbed(ctx context.Context, texts []string) ([][]float32, error) {
-	release := limiter.GateNamedN(ctx, w.inner.GetModelID(), w.inner.GetModelName(), w.limit)
+	release, err := limiter.AcquireNamedN(ctx, w.inner.GetModelID(), w.inner.GetModelName(), w.limit)
+	if err != nil {
+		return nil, err
+	}
 	defer release()
 	return w.inner.BatchEmbed(ctx, texts)
 }

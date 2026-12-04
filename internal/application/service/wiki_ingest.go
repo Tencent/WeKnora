@@ -18,6 +18,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/common/wikilock"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/models/chat"
+	"github.com/Tencent/WeKnora/internal/models/physicalcall"
 	"github.com/Tencent/WeKnora/internal/searchutil"
 	"github.com/Tencent/WeKnora/internal/tracing/langfuse"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -309,7 +310,10 @@ type WikiIngestPayload struct {
 	types.TracingContext
 	TenantID        uint64 `json:"tenant_id"`
 	KnowledgeBaseID string `json:"knowledge_base_id"`
-	Language        string `json:"language,omitempty"`
+	// KnowledgeID restricts an operator trigger to one existing durable key.
+	// Automatic triggers leave it empty and retain ordinary batch selection.
+	KnowledgeID string `json:"knowledge_id,omitempty"`
+	Language    string `json:"language,omitempty"`
 }
 
 // WikiRetractPayload is the asynq task payload for wiki content retraction
@@ -933,10 +937,10 @@ func uniqueWikiFolderIDs(values []string) []string {
 // scheduleFinalize enqueues a debounced, coalesced KB-global finalize trigger.
 // asynq.TaskID ("wiki-finalize-<kbID>") makes concurrent schedules within the
 // debounce window collapse into one pending task; the conflict error is the
-// expected coalescing signal, not a failure. In Lite mode the sync executor
-// ignores TaskID, so finalize simply runs once per batch (acceptable at the
-// small scale Lite mode targets).
+// expected coalescing signal, not a failure. Lite mode reserves stable IDs
+// in-process until each delayed or running task has exited.
 func (s *wikiIngestService) scheduleFinalize(ctx context.Context, payload WikiIngestPayload) {
+	payload.KnowledgeID = ""
 	if err := s.rearmFinalize(ctx, payload); err != nil {
 		logger.Warnf(ctx, "wiki finalize: rearm failed: %v", err)
 	}
@@ -999,6 +1003,7 @@ func (s *wikiIngestService) rearmFinalize(ctx context.Context, payload WikiInges
 // coalesce the only retry away. Duplicate retries are harmless because the
 // durable prune row is deleted exactly once and an empty lane is a no-op.
 func (s *wikiIngestService) scheduleFinalizeRetry(ctx context.Context, payload WikiIngestPayload) {
+	payload.KnowledgeID = ""
 	langfuse.InjectTracing(ctx, &payload)
 	b, _ := json.Marshal(payload)
 	t := asynq.NewTask(types.TypeWikiFinalize, b,
@@ -1080,6 +1085,28 @@ func (s *wikiIngestService) claimPendingListWithOwnership(
 		// as a false "no pending ops" success and stranding the queue.
 		return nil, nil, nil, err
 	}
+	return s.decodeClaimedWikiRows(ctx, kbID, rows)
+}
+
+func (s *wikiIngestService) claimSelectedWikiWithOwnership(
+	ctx context.Context, kbID, knowledgeID string,
+) (ops []WikiPendingOp, ids []int64, claims map[int64]time.Time, err error) {
+	claimer, ok := s.pendingRepo.(interfaces.TaskPendingOpsKnowledgeClaimer)
+	if !ok {
+		return nil, nil, nil, errors.New("wiki ingest: selected document claims are unavailable")
+	}
+	rows, err := claimer.ClaimKnowledge(ctx, wikiTaskType, wikiTaskScope, kbID,
+		knowledgeID, time.Now().Add(-wikiClaimStaleAfter))
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return s.decodeClaimedWikiRows(ctx, kbID, rows)
+}
+
+// decodeClaimedWikiRows preserves native ownership and shutdown cleanup in both modes.
+func (s *wikiIngestService) decodeClaimedWikiRows(
+	ctx context.Context, kbID string, rows []*types.TaskPendingOp,
+) (ops []WikiPendingOp, peekedIDs []int64, claims map[int64]time.Time, err error) {
 	claims = make(map[int64]time.Time, len(rows))
 	for _, row := range rows {
 		if row != nil && row.ClaimedAt != nil {
@@ -1260,6 +1287,7 @@ func (s *wikiIngestService) activeInflightSlots(ctx context.Context, kbID string
 // follow-ups on completion, so the turned-away rows are guaranteed to drain
 // once a slot frees.
 func (s *wikiIngestService) scheduleCappedRetry(ctx context.Context, payload WikiIngestPayload) {
+	payload.KnowledgeID = ""
 	langfuse.InjectTracing(ctx, &payload)
 	b, _ := json.Marshal(payload)
 	t := asynq.NewTask(types.TypeWikiIngest, b,
@@ -1292,6 +1320,7 @@ func (s *wikiIngestService) scheduleCappedRetry(ctx context.Context, payload Wik
 // drained and no net is needed. Returns true if a net is (or already was)
 // scheduled.
 func (s *wikiIngestService) scheduleStaleClaimRecheck(ctx context.Context, payload WikiIngestPayload) bool {
+	payload.KnowledgeID = ""
 	if s.pendingRepo == nil {
 		return false
 	}
@@ -1427,7 +1456,7 @@ func (s *wikiIngestService) finalizeWikiSubtask(ctx context.Context, knowledgeID
 	// attempt's counter, and draining now would release a slot of the new
 	// run, promoting it to completed before its own enrichment finished.
 	superseded := attemptSuperseded(ctx, s.tracker(), knowledgeID, attempt)
-	finalizeSubtaskDetached(ctx, s.knowledgeRepo, knowledgeID, "wiki", nil, superseded, true)
+	finalizeSubtaskDetached(ctx, s.knowledgeRepo, knowledgeID, "wiki", nil, superseded, true, attempt)
 }
 
 // requeueFailedOps records in-batch failures.
@@ -1502,28 +1531,20 @@ func (s *wikiIngestService) requeueFailedOps(
 		// knowledge's finalizing counter (ingest ops only; retracts are
 		// for deleted knowledge that has no counter to drain). The
 		// matching +1 was seeded by KnowledgePostProcess.SetFinalizing.
-		firstAddFailure := false
 		if op.Op == WikiOpIngest && s.knowledgeSvc != nil {
-			knowledge, lookupErr := s.generationKnowledge(ctx, op.KnowledgeID)
+			_, lookupErr := s.generationKnowledge(ctx, op.KnowledgeID)
 			if lookupErr != nil {
 				settleErrs = append(settleErrs, lookupErr)
 				continue
 			}
-			var metadata map[string]any
-			firstAddFailure = knowledge != nil && knowledge.Channel == "feishu_personal" &&
-				json.Unmarshal(knowledge.Metadata, &metadata) == nil &&
-				metadata["feishu_mvp_attempt"] != ""
 		}
-		if firstAddFailure && s.deadLetterRepo == nil {
-			settleErrs = append(settleErrs, errors.New("first-add failure requires durable dead letter"))
+		if s.deadLetterRepo == nil {
+			settleErrs = append(settleErrs, errors.New("terminal Wiki failure requires durable dead letter"))
 			continue
-		}
-		if op.Op == WikiOpIngest && !firstAddFailure {
-			s.finalizeWikiSubtask(ctx, op.KnowledgeID, op.Attempt)
 		}
 		logger.Warnf(
 			ctx,
-			"wiki ingest: dropping op %s (%s) after %d failures (limit %d)",
+			"wiki ingest: archiving op %s (%s) after %d failures (limit %d)",
 			op.KnowledgeID,
 			op.DocTitle,
 			count,
@@ -1548,12 +1569,13 @@ func (s *wikiIngestService) requeueFailedOps(
 					dlErr,
 				)
 				settleErrs = append(settleErrs, fmt.Errorf("archive dead letter id=%d: %w", op.dbID, dlErr))
-				if firstAddFailure {
-					continue
-				}
+				continue
 			}
 		}
-		if firstAddFailure {
+		// Keep the pending row and its finalizing slot until the original
+		// failure is durable. This also applies to ordinary and retract ops,
+		// not only first-add personal documents.
+		if op.Op == WikiOpIngest {
 			s.finalizeWikiSubtask(ctx, op.KnowledgeID, op.Attempt)
 		}
 		if err := s.pendingRepo.DeleteByIDs(ctx, []int64{op.dbID}); err != nil {
@@ -1608,6 +1630,8 @@ type docIngestResult struct {
 // free; the cache is per-batch and goroutine-local-via-mutex (sync.Map
 // would also work but mutex keeps the surface small).
 type WikiBatchContext struct {
+	StrictTables bool
+
 	// SlugTitle resolves a slug to its current title (or "" if missing).
 	// Backed by ListBySlugs; cache is populated as callers ask, so we
 	// only pay for the slugs we actually look at.
@@ -2979,7 +3003,8 @@ func withWikiModelUsage(
 	if kbID != "" {
 		kbIDs = []string{kbID}
 	}
-	return types.WithBackgroundModelUsage(ctx, operation, ids, kbIDs, linkedKnowledgeIDs)
+	ctx = types.WithBackgroundModelUsage(ctx, operation, ids, kbIDs, linkedKnowledgeIDs)
+	return withWikiPhysicalOperation(ctx, purpose, kbID, stableIDs, linkedKnowledgeIDs)
 }
 
 // generateWithTemplate executes a prompt template and calls the LLM with
@@ -3114,8 +3139,10 @@ func (s *wikiIngestService) generateWithTemplateResult(
 		tenantID, chatModel.GetModelID(), "wiki_exact_request",
 		chat.FingerprintPromptPrefix(string(requestJSON)),
 	)
+	ctx = withWikiPhysicalPrompt(ctx, promptTpl, data)
 
-	execute := func() (interface{}, error) {
+	generateModel := func(callCtx context.Context) (interface{}, error) {
+		ctx := callCtx
 		checkpoint := s.wikiModelCheckpoint(ctx, chatModel.GetModelID(), purpose, requestKey)
 		if result, ok := s.loadWikiModelCheckpoint(ctx, checkpoint); ok {
 			return result, nil
@@ -3134,10 +3161,19 @@ func (s *wikiIngestService) generateWithTemplateResult(
 		// call runs one LLM request under the bounded transient-error retry
 		// policy and hands back the full response (the caller needs
 		// FinishReason, which the old signature threw away).
+		continuationNo := 0
 		call := func(msgs []chat.Message) (*types.ChatResponse, error) {
 			var lastErr error
 			for attempt := 1; attempt <= wikiLLMMaxAttempts; attempt++ {
-				response, callErr := chatModel.Chat(ctx, msgs, opts)
+				response, callErr := chatModel.Chat(
+					physicalcall.WithAttempt(
+						ctx,
+						attempt,
+						continuationNo,
+					),
+					msgs,
+					opts,
+				)
 				if callErr == nil && response != nil {
 					return response, nil
 				}
@@ -3180,6 +3216,7 @@ func (s *wikiIngestService) generateWithTemplateResult(
 			conversation = messages
 		)
 		for round := 0; ; round++ {
+			continuationNo = round
 			response, callErr := call(conversation)
 			if callErr != nil {
 				return wikiTemplateResult{}, callErr
@@ -3194,7 +3231,16 @@ func (s *wikiIngestService) generateWithTemplateResult(
 				break
 			}
 
-			rewrite.WriteString(response.Content)
+			fragment := response.Content
+			if canContinue && round > 0 {
+				fragment = trimWikiContinuationOverlap(rewrite.String(), fragment)
+			}
+			rewrite.WriteString(fragment)
+			if canContinue {
+				if err := validateWikiRewrite(rewrite.String(), maskedData); err != nil {
+					return wikiTemplateResult{}, err
+				}
+			}
 
 			if !canContinue || !isLengthStopFinishReason(finishReason) ||
 				round >= wikiPageModifyMaxContinuations {
@@ -3238,10 +3284,56 @@ func (s *wikiIngestService) generateWithTemplateResult(
 		return result, nil
 	}
 
+	execute := func() (interface{}, error) {
+		handle, recovered, checkpointErr := s.beginWikiPageCheckpoint(
+			ctx,
+			chatModel,
+			promptTpl,
+			data,
+			messages,
+			opts,
+		)
+		if checkpointErr != nil {
+			return nil, checkpointErr
+		}
+		if recovered != nil {
+			return wikiTemplateResult{Content: recovered.Content, FinishReason: recovered.FinishReason}, nil
+		}
+		callCtx := ctx
+		if handle != nil {
+			if metadata, ok := physicalcall.MetadataFromContext(ctx); ok {
+				metadata.GenerationID = repository.WikiCheckpointKey(handle)
+				metadata.GenerationOwner = repository.WikiCheckpointOwner(handle)
+				callCtx = physicalcall.WithScope(ctx, nil, metadata)
+			}
+		}
+		value, generateErr := generateModel(callCtx)
+		if handle == nil {
+			return value, generateErr
+		}
+		if generateErr != nil {
+			return nil, errors.Join(generateErr, s.failWikiPageCheckpoint(ctx, handle, generateErr))
+		}
+		result, ok := value.(wikiTemplateResult)
+		if !ok {
+			return nil, repository.ErrWikiCheckpointConflict
+		}
+		if saveErr := s.saveWikiPageCheckpoint(ctx, handle, result); saveErr != nil {
+			return nil, errors.Join(saveErr, s.failWikiPageCheckpoint(ctx, handle, saveErr))
+		}
+		return result, nil
+	}
+
 	// Missing tenant context is unexpected for production Wiki work. Fail safe
 	// by skipping cross-call coalescing instead of putting unrelated requests
 	// into a synthetic tenant-0 bucket.
-	if !tenantScoped {
+	pageCheckpoint, checkpointPage := ctx.Value(wikiCheckpointPageKey{}).(wikiCheckpointPage)
+	// The durable checkpoint owns cross-worker coalescing for eligible pages.
+	// Sharing the legacy singleflight value would omit the second caller's
+	// publication receipt and could mix otherwise-identical prompts from
+	// different source revisions. Keep that optimization for the original path.
+	if !tenantScoped || (wikiPageRecoveryEnabled() && checkpointPage && pageCheckpoint.eligible &&
+		promptTpl == agent.WikiPageModifyUserPrompt) {
 		value, executeErr := execute()
 		if executeErr != nil {
 			return wikiTemplateResult{}, executeErr
@@ -3352,6 +3444,9 @@ var rateLimitErrorIndicators = []string{
 }
 
 func isTransientLLMError(ctx context.Context, err error) bool {
+	if errors.Is(err, physicalcall.ErrOutcomeUnknown) || errors.Is(err, physicalcall.ErrLedgerUnavailable) {
+		return false
+	}
 	if err == nil {
 		return false
 	}
@@ -3523,6 +3618,134 @@ func reconstructEnrichedContent(
 	return searchutil.EnrichContentWithImageInfo(content, mergedImageInfo)
 }
 
+// appendScannedPageText adds OCR from pages whose parent text is only an
+// image link. reconstructEnrichedContent inlines image_info when that JSON
+// exists; scanned pages often keep the recognized text only on the image_ocr
+// chunk. A document that already has some prose still receives those pages.
+// Disabled chunks, OCR beside real prose, and text already present are left out.
+func appendScannedPageText(content string, chunks []*types.Chunk) string {
+	var b strings.Builder
+	b.WriteString(content)
+	written := content
+	for _, c := range scannedOCRForWiki(chunks) {
+		text := strings.TrimSpace(c.Content)
+		if text == "" || strings.Contains(written, text) {
+			continue
+		}
+		if b.Len() > 0 {
+			b.WriteByte('\n')
+		}
+		b.WriteString(text)
+		written = b.String()
+	}
+	return b.String()
+}
+
+// wikiCitationChunks gives the citation pass the scanned-page OCR on the
+// parent text chunk. splitChunksIntoCitationBatches only reads text chunks,
+// so an image-link parent would otherwise be cited without the page text.
+// The returned chunks are copies; stored rows are not changed.
+func wikiCitationChunks(chunks []*types.Chunk) []*types.Chunk {
+	ocrByParent := map[string][]*types.Chunk{}
+	var orphans []*types.Chunk
+	for _, c := range scannedOCRForWiki(chunks) {
+		if c.ParentChunkID == "" {
+			orphans = append(orphans, c)
+			continue
+		}
+		ocrByParent[c.ParentChunkID] = append(ocrByParent[c.ParentChunkID], c)
+	}
+	out := make([]*types.Chunk, 0, len(chunks)+len(orphans))
+	for _, c := range chunks {
+		if c == nil || !c.IsEnabled {
+			continue
+		}
+		if c.ChunkType != types.ChunkTypeText && c.ChunkType != "" {
+			continue
+		}
+		ocrs := ocrByParent[c.ID]
+		if len(ocrs) == 0 || chunkHasExtractableText(c.Content) {
+			out = append(out, c)
+			continue
+		}
+		clone := *c
+		var b strings.Builder
+		b.WriteString(c.Content)
+		for _, o := range ocrs {
+			text := strings.TrimSpace(o.Content)
+			if text == "" || strings.Contains(b.String(), text) {
+				continue
+			}
+			b.WriteByte('\n')
+			b.WriteString(text)
+		}
+		clone.Content = b.String()
+		out = append(out, &clone)
+	}
+	for _, o := range orphans {
+		clone := *o
+		clone.ChunkType = types.ChunkTypeText
+		out = append(out, &clone)
+	}
+	return out
+}
+
+// scannedOCRForWiki returns enabled OCR chunks whose parent is only an image
+// link, ordered by the parent text chunk and then the PDF page.
+func scannedOCRForWiki(chunks []*types.Chunk) []*types.Chunk {
+	parentIndex := make(map[string]int, len(chunks))
+	disabledParent := make(map[string]bool)
+	for _, c := range chunks {
+		if c == nil || (c.ChunkType != types.ChunkTypeText && c.ChunkType != "") {
+			continue
+		}
+		parentIndex[c.ID] = c.ChunkIndex
+		if !c.IsEnabled {
+			disabledParent[c.ID] = true
+		}
+	}
+	enabled := make([]*types.Chunk, 0, len(chunks))
+	for _, c := range chunks {
+		if c == nil || !c.IsEnabled || disabledParent[c.ParentChunkID] {
+			continue
+		}
+		enabled = append(enabled, c)
+	}
+	var ocr []*types.Chunk
+	for _, c := range selectGraphChunks(enabled) {
+		if c != nil && c.ChunkType == types.ChunkTypeImageOCR {
+			ocr = append(ocr, c)
+		}
+	}
+	sort.SliceStable(ocr, func(i, j int) bool {
+		pi, pj := parentIndex[ocr[i].ParentChunkID], parentIndex[ocr[j].ParentChunkID]
+		if pi != pj {
+			return pi < pj
+		}
+		pageI, pageJ := pdfPageOf(ocr[i]), pdfPageOf(ocr[j])
+		if pageI != pageJ {
+			return pageI < pageJ
+		}
+		if ocr[i].ChunkIndex != ocr[j].ChunkIndex {
+			return ocr[i].ChunkIndex < ocr[j].ChunkIndex
+		}
+		return ocr[i].StartAt < ocr[j].StartAt
+	})
+	return ocr
+}
+
+func pdfPageOf(c *types.Chunk) int {
+	if c == nil {
+		return 0
+	}
+	for _, loc := range c.SourceLocators {
+		if loc.Type == types.SourceLocatorPDF && loc.Page > 0 {
+			return loc.Page
+		}
+	}
+	return 0
+}
+
 // slugify creates a URL-friendly slug from a string
 func slugify(s string) string {
 	s = strings.ToLower(strings.TrimSpace(s))
@@ -3615,7 +3838,10 @@ var (
 	// e.g. <image url="...">. Capture both double- and single-quoted forms.
 	imageURLAttrRE = regexp.MustCompile("(?i)<image\\b[^>]*\\surl\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')")
 
-	imagePlaceholderTokenRE = regexp.MustCompile(`wkimg:[A-Za-z0-9_-]+`)
+	imagePlaceholderTokenRE = regexp.MustCompile(`(?i)wkimg\s*[:\x{FF1A}/_\-]?\s*[0-9]{1,6}`)
+
+	// Accept separator changes while preserving the exact numeric image identity.
+	looseImagePlaceholderTokenRE = regexp.MustCompile(`(?i)^wkimg\s*[:\x{FF1A}/_\-]?\s*([0-9]{1,6})$`)
 )
 
 func maskTemplateDataImageURLs(data map[string]string) (map[string]string, map[string]string) {
@@ -3721,13 +3947,36 @@ func unmaskImageURLs(out string, urlMap map[string]string) string {
 			}
 			return match[:idx+1] + realURL + ")"
 		}
-		if strings.HasPrefix(url, "wkimg:") {
+		if canonical, ok := canonicalImagePlaceholder(url); ok {
+			realURL, known := urlMap[canonical]
+			if !known {
+				return ""
+			}
+			idx := strings.LastIndex(match, "(")
+			if idx < 0 {
+				return match
+			}
+			return match[:idx+1] + realURL + ")"
+		}
+		if strings.HasPrefix(strings.ToLower(url), "wkimg") {
 			return ""
 		}
 		return match
 	})
 
 	return replaceImagePlaceholderTokensOutsideMarkdown(out, urlMap)
+}
+
+// canonicalImagePlaceholder normalises the separator variants a model may
+// introduce and reports whether token is a whole image placeholder. Only the
+// separator is normalised: the digits are preserved verbatim so an invented
+// index such as wkimg:9999 does not accidentally resolve to a real image.
+func canonicalImagePlaceholder(token string) (string, bool) {
+	m := looseImagePlaceholderTokenRE.FindStringSubmatch(strings.TrimSpace(token))
+	if m == nil {
+		return "", false
+	}
+	return "wkimg:" + m[1], true
 }
 
 func replaceImagePlaceholderTokensOutsideMarkdown(s string, urlMap map[string]string) string {
@@ -3753,7 +4002,11 @@ func replaceImagePlaceholderTokensOutsideMarkdown(s string, urlMap map[string]st
 
 func replaceImagePlaceholderTokens(s string, urlMap map[string]string) string {
 	return imagePlaceholderTokenRE.ReplaceAllStringFunc(s, func(token string) string {
-		if realURL, ok := urlMap[token]; ok {
+		canonical, ok := canonicalImagePlaceholder(token)
+		if !ok {
+			return ""
+		}
+		if realURL, ok := urlMap[canonical]; ok {
 			return realURL
 		}
 		return ""

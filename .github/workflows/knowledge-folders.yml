@@ -62,6 +62,9 @@ jobs:
           npx tsx --test src/views/knowledge/folderCreateState.test.ts src/views/knowledge/folderDeleteState.test.ts src/views/knowledge/folderTree.test.ts src/views/knowledge/components/KbFolderTree.test.ts
           npx tsx --test src/views/knowledge/components/KnowledgeTagPicker.test.ts src/views/knowledge/components/KnowledgeTagPopover.test.ts src/views/knowledge/components/KnowledgeTagFilter.test.ts src/views/knowledge/components/BatchTagDialog.test.ts src/views/knowledge/components/UploadConfirmDialog.test.ts
           npm run type-check
+      - name: Install browser before starting the bounded API fixture
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
       - name: Browser against real Go handler, service and disk database
         env:
           FOLDER_BROWSER_TEST: '1'
@@ -70,12 +73,23 @@ jobs:
           go test -tags sqlite_fts5 ./internal/handler -run '^TestKnowledgeFolderBrowserServer$' -timeout=8m -v > evidence/browser-api.log 2>&1 &
           fixture_pid=$!
           trap 'kill "$fixture_pid" 2>/dev/null || true' EXIT
+          ready=0
           for attempt in $(seq 1 120); do
-            if curl -fsS http://127.0.0.1:18088/api/v1/knowledge-bases/kb-1/knowledge/folders > evidence/empty-tree.json; then break; fi
+            if ! kill -0 "$fixture_pid" 2>/dev/null; then
+              cat evidence/browser-api.log
+              exit 1
+            fi
+            if curl --max-time 2 -fsS http://127.0.0.1:18088/api/v1/knowledge-bases/kb-1/knowledge/folders > evidence/empty-tree.json; then
+              ready=1
+              break
+            fi
             sleep 1
           done
+          if [ "$ready" != 1 ]; then
+            cat evidence/browser-api.log
+            exit 1
+          fi
           cd frontend
-          npx playwright install --with-deps chromium
           npx playwright test --config tests/knowledge-folders/playwright.config.ts
       - uses: actions/upload-artifact@v7
         if: always()

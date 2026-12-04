@@ -1,0 +1,122 @@
+{
+  "conclusion": "success",
+  "databaseId": 46692670448,
+  "headSha": "47d646669e3c59215f9dd436b496de2eee8714be",
+  "jobs": [
+    {
+      "completedAt": "2026-12-01T16:39:47Z",
+      "conclusion": "success",
+      "databaseId": 142804118696,
+      "name": "postgres-and-linux",
+      "startedAt": "2026-12-01T16:34:01Z",
+      "status": "completed",
+      "steps": [
+        {
+          "completedAt": "2026-12-01T16:34:03Z",
+          "conclusion": "success",
+          "name": "Set up job",
+          "number": 1,
+          "startedAt": "2026-12-01T16:34:01Z",
+          "status": "completed"
+        },
+        {
+          "completedAt": "2026-12-01T16:34:53Z",
+          "conclusion": "success",
+          "name": "Initialize containers",
+          "number": 2,
+          "startedAt": "2026-12-01T16:34:03Z",
+          "status": "completed"
+        },
+        {
+          "completedAt": "2026-12-01T16:34:59Z",
+          "conclusion": "success",
+          "name": "Run actions/checkout@v6",
+          "number": 3,
+          "startedAt": "2026-12-01T16:34:53Z",
+          "status": "completed"
+        },
+        {
+          "completedAt": "2026-12-01T16:35:05Z",
+          "conclusion": "success",
+          "name": "Run actions/setup-go@v6",
+          "number": 4,
+          "startedAt": "2026-12-01T16:34:59Z",
+          "status": "completed"
+        },
+        {
+          "completedAt": "2026-12-01T16:37:47Z",
+          "conclusion": "success",
+          "name": "Check diff and run related package regressions",
+          "number": 5,
+          "startedAt": "2026-12-01T16:35:05Z",
+          "status": "completed"
+        },
+        {
+          "completedAt": "2026-12-01T16:38:16Z",
+          "conclusion": "success",
+          "name": "Real ParadeDB and search regressions",
+          "number": 6,
+          "startedAt": "2026-12-01T16:37:47Z",
+          "status": "completed"
+        },
+        {
+          "completedAt": "2026-12-01T16:38:26Z",
+          "conclusion": "success",
+          "name": "Package test binaries for the existing test server",
+          "number": 7,
+          "startedAt": "2026-12-01T16:38:16Z",
+          "status": "completed"
+        },
+        {
+          "completedAt": "2026-12-01T16:38:33Z",
+          "conclusion": "success",
+          "name": "Run actions/upload-artifact@v6",
+          "number": 8,
+          "startedAt": "2026-12-01T16:38:26Z",
+          "status": "completed"
+        },
+        {
+          "completedAt": "2026-12-01T16:39:38Z",
+          "conclusion": "success",
+          "name": "Post Run actions/setup-go@v6",
+          "number": 14,
+          "startedAt": "2026-12-01T16:38:33Z",
+          "status": "completed"
+        },
+        {
+          "completedAt": "2026-12-01T16:39:39Z",
+          "conclusion": "success",
+          "name": "Post Run actions/checkout@v6",
+          "number": 15,
+          "startedAt": "2026-12-01T16:39:38Z",
+          "status": "completed"
+        },
+        {
+          "completedAt": "2026-12-01T16:39:45Z",
+          "conclusion": "success",
+          "name": "Stop containers",
+          "number": 16,
+          "startedAt": "2026-12-01T16:39:39Z",
+          "status": "completed"
+        },
+        {
+          "completedAt": "2026-12-01T16:39:45Z",
+          "conclusion": "success",
+          "name": "Complete job",
+          "number": 17,
+          "startedAt": "2026-12-01T16:39:45Z",
+          "status": "completed"
+        }
+      ],
+      "url": "https://github.com/suoak/WeKnora/actions/runs/46692670448/job/142804118696"
+    }
+  ],
+  "status": "completed",
+  "url": "https://github.com/suoak/WeKnora/actions/runs/46692670448",
+  "targeted_test_evidence": [
+    "postgres-and-linux\tReal ParadeDB and search regressions\t2026-12-01T16:38:16.5866506Z --- PASS: TestSearchHydratesEligibleHitsBeforePrimaryLimit (0.00s)",
+    "postgres-and-linux\tReal ParadeDB and search regressions\t2026-12-01T16:38:16.6264058Z --- PASS: TestUpstreamV091PostgresRetrievalEligibility (0.03s)",
+    "postgres-and-linux\tReal ParadeDB and search regressions\t2026-12-01T16:38:16.6520055Z --- PASS: TestResolveEmbeddingModelKeys_Dimensions (0.00s)"
+  ],
+  "scope": "CI isolated PostgreSQL/ParadeDB and Linux package regressions; not deployment or 300-question live A/B"
+}

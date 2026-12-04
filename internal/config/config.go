@@ -342,6 +342,8 @@ type OIDCAuthConfig struct {
 	SourceIDTLSUserInfoLifecycle          string `yaml:"sourceid_tls_userinfo_lifecycle" json:"-"`
 	SourceIDTLSUserInfoTestInstance       string `yaml:"sourceid_tls_userinfo_test_instance" json:"-"`
 	SourceIDValidationStrategy            string `yaml:"sourceid_validation_strategy" json:"-"`
+	SourceIDOAuth2UserInfoConfirmed       bool   `yaml:"sourceid_oauth2_userinfo_confirmed" json:"-"`
+	SourceIDOAuth2UserInfoPolicyRef       string `yaml:"sourceid_oauth2_userinfo_policy_ref" json:"-"`
 	SourceIDPinnedKeysFile                string `yaml:"sourceid_pinned_keys_file" json:"-"`
 	SourceIDPinnedKeysConfirmed           bool   `yaml:"sourceid_pinned_keys_confirmed" json:"-"`
 	SourceIDPinnedKeysApprovalRef         string `yaml:"sourceid_pinned_keys_approval_ref" json:"-"`
@@ -880,6 +882,7 @@ func applyOIDCEnvOverrides(cfg *Config) {
 		"OIDC_AUTH_CLIENT_AUTH_METHOD":        &cfg.OIDCAuth.ClientAuthMethod,
 		"OIDC_AUTH_USER_INFO_TRANSPORT":       &cfg.OIDCAuth.UserInfoTransport,
 		"SOURCEID_VALIDATION_STRATEGY":        &cfg.OIDCAuth.SourceIDValidationStrategy,
+		"SOURCEID_OAUTH2_USERINFO_POLICY_REF": &cfg.OIDCAuth.SourceIDOAuth2UserInfoPolicyRef,
 		"SOURCEID_TLS_USERINFO_APPROVAL_REF":  &cfg.OIDCAuth.SourceIDTLSUserInfoApprovalRef,
 		"SOURCEID_TLS_USERINFO_EXPIRES_AT":    &cfg.OIDCAuth.SourceIDTLSUserInfoExpiresAt,
 		"SOURCEID_TLS_USERINFO_LIFECYCLE":     &cfg.OIDCAuth.SourceIDTLSUserInfoLifecycle,
@@ -895,6 +898,7 @@ func applyOIDCEnvOverrides(cfg *Config) {
 	}
 	for key, target := range map[string]*bool{
 		"SOURCEID_TLS_USERINFO_CONFIRMED":          &cfg.OIDCAuth.SourceIDTLSUserInfoConfirmed,
+		"SOURCEID_OAUTH2_USERINFO_CONFIRMED":       &cfg.OIDCAuth.SourceIDOAuth2UserInfoConfirmed,
 		"SOURCEID_PINNED_KEYS_CONFIRMED":           &cfg.OIDCAuth.SourceIDPinnedKeysConfirmed,
 		"SOURCEID_FORCE_REAUTH_PROMPT_LOGIN":       &cfg.OIDCAuth.SourceIDForceReauthPromptLogin,
 		"SOURCEID_SSO_POLICY_CONFIRMED":            &cfg.OIDCAuth.SourceIDSSOPolicyConfirmed,

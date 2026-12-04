@@ -55,6 +55,23 @@ func ids(results []*types.SearchResult) string {
 	return strings.Join(parts, ",")
 }
 
+func TestRerankParentDiversityPrecedesModelCandidateLimit(t *testing.T) {
+	input := []*types.SearchResult{
+		{ID: "a1", ParentChunkID: "a", Content: "alpha", Score: .99},
+		{ID: "a2", ParentChunkID: "a", Content: "beta", Score: .98},
+		{ID: "b", ParentChunkID: "b-parent", Content: "gamma", Score: .7},
+	}
+	model := &stubReranker{scores: []float64{.9, .8}}
+	res := Rerank(context.Background(), model, "query", input,
+		Options{MaxCandidates: 2, DiversifyParents: true})
+	if got := ids(res.Candidates); got != "a1,b" {
+		t.Fatalf("model candidates = %s; sibling crowding was not prevented", got)
+	}
+	if len(res.Indices) != 2 || res.Indices[0] != 0 || res.Indices[1] != 2 {
+		t.Fatalf("original input indices lost: %v", res.Indices)
+	}
+}
+
 func TestRerank_thresholdKeepsPassingBestFirst(t *testing.T) {
 	t.Parallel()
 	in := rows("alpha", "beta", "gamma")

@@ -1,0 +1,97 @@
+{
+  "pull_request": 442,
+  "initial_local_evidence": {
+    "pull_request": 442,
+    "source_head": "c382ec4645a86fab25fc5dc7d071cd284e1c0e29",
+    "focused_tests": {
+      "pass": 40,
+      "fail": 0,
+      "skip": 0,
+      "command": "npm test -- src/views/evaluation/EvaluationItemAnalysis.test.ts src/views/evaluation/EvaluationCenter.test.ts src/utils/evaluationComparison.test.ts src/utils/evaluationReport.test.ts"
+    },
+    "typecheck": {
+      "status": "PASS",
+      "command": "npm run type-check",
+      "exit": 0
+    },
+    "production_bundle": {
+      "status": "PASS",
+      "command": "npm run build-only",
+      "exit": 0,
+      "large_chunk_warning_retained": true,
+      "immutable_release_artifact": false
+    },
+    "scope": "Local Node22.22.1; four actual compiled Vue render-to-HTML tests plus unchanged parent scope/idempotency and retained A/B regressions. No authenticated browser/business acceptance. Build/typecheck ran on uncommitted candidate content on c68da90a; all four UI contents equal recorded commit. No release provenance claim.",
+    "source_sha256": {
+      "frontend/src/views/evaluation/EvaluationCenter.vue": "9a90daea088ae60c744f477e659ef53bb1cfacdffdc42fd35894788e28e7c768",
+      "frontend/src/views/evaluation/EvaluationCenter.test.ts": "6d76fdb463db2abdfccd29422ca6d742b43ff4aa2fea42da637833e46cd6690a",
+      "frontend/src/views/evaluation/EvaluationItemAnalysis.vue": "ce5796c96183f8f816843d45f53625adf23e3a21cae53616e1c269683d33ea20",
+      "frontend/src/views/evaluation/EvaluationItemAnalysis.test.ts": "599ec32a5ed02badcde6bbe05b1658c955353d4b201756b9a86c6cd3f972bc96"
+    },
+    "log_sha256": {
+      "focused_tests": "2e2994317aecf94719960480c55db0cbfc5774debb13d1e86fab56ebfcb6d2b3",
+      "typecheck": "38b8bc1a0bc4f4fa3c94903bf6259af541cef228ec6c3bf9210a497e693c4061",
+      "production_bundle": "503d119d94564a458b081865d0bf9e003840304b2c58733136169ce3287ddd45"
+    },
+    "cloud_ci": "PENDING",
+    "test_deployment": "NOT_RUN",
+    "real_authorized_browser_and_business": "NOT_RUN",
+    "production": "NOT_RUN",
+    "provider_calls": 0
+  },
+  "initial_cloud_failures": [
+    {
+      "job": 144604400929,
+      "status": "FAIL",
+      "reason": "introduced literal font sizes exceed unchanged style guard",
+      "source": "c382ec4645a86fab25fc5dc7d071cd284e1c0e29",
+      "tests": 1888,
+      "pass": 1886,
+      "fail": 1,
+      "skip": 1,
+      "log_sha256": "528bdb13b811bc597c72f86a599b21f3c96900797b97d7c7b4144b3cbab056f3"
+    },
+    {
+      "job": 144604143696,
+      "status": "FAIL",
+      "reason": "introduced literal font sizes exceed unchanged style guard",
+      "source": "c382ec4645a86fab25fc5dc7d071cd284e1c0e29",
+      "tests": 1888,
+      "pass": 1886,
+      "fail": 1,
+      "skip": 1,
+      "log_sha256": "c9fef8d6c8a180a08776297b70e9067a9cee60140fa457f5724750ed7e92bd03"
+    }
+  ],
+  "initial_full_local_missing_posix": {
+    "tests": 1888,
+    "pass": 1885,
+    "fail": 2,
+    "skip": 1,
+    "reason": "Bash ENOENT and unavailable default /bin/sh; no product-test changes",
+    "log_sha256": "a6cc6834c1faa9fcf3ba0aacf66d3cfa3e9db9a7e7e66b5e6042cd76d5423b09"
+  },
+  "corrected_full_local": {
+    "command": "npm test",
+    "runtime": "Node22.22.1 Windows; existing Git Bash via WEKNORA_TEST_BASH and WEKNORA_TEST_POSIX_SHELL",
+    "tests": 1888,
+    "pass": 1887,
+    "fail": 0,
+    "skip": 1,
+    "skipped_cases": [
+      "human handoff expands, stays reachable on narrow screens, focuses the browser, and collapses after completion"
+    ],
+    "log_sha256": "39ea8729a64044ca1d43c2c41617e4b1be54ea1d5ec2c2b33424b9fce20fb262"
+  },
+  "corrected_source_sha256": {
+    "frontend/src/views/evaluation/EvaluationCenter.vue": "9a90daea088ae60c744f477e659ef53bb1cfacdffdc42fd35894788e28e7c768",
+    "frontend/src/views/evaluation/EvaluationCenter.test.ts": "6d76fdb463db2abdfccd29422ca6d742b43ff4aa2fea42da637833e46cd6690a",
+    "frontend/src/views/evaluation/EvaluationItemAnalysis.vue": "ec717f3ab00d2e2fca4d13ed5218af2f4e556698dc2d5b80879c39d1682f627f",
+    "frontend/src/views/evaluation/EvaluationItemAnalysis.test.ts": "599ec32a5ed02badcde6bbe05b1658c955353d4b201756b9a86c6cd3f972bc96"
+  },
+  "cloud_ci": "PENDING_CORRECTED_HEAD",
+  "test_deployment": "NOT_RUN",
+  "real_authorized_browser_and_business": "NOT_RUN",
+  "production": "NOT_RUN",
+  "provider_calls": 0
+}

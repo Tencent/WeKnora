@@ -1,0 +1,315 @@
+{
+  "baseline": "d26a52a2d89a17259e2ada25c5cacf8bcaf71f67",
+  "upstream_final": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+  "groups": {
+    "qdrant": {
+      "reviewed": true,
+      "registered": true,
+      "commits": [
+        "4eb23a85607c0cabfa050f5e87eb71fb0ce2554c",
+        "45a022aac23448e270f23046c9018cf8b2e37761",
+        "9b031a657656cddaddafe3cb2e124ccfc2f0693e",
+        "448eac4426739521b3ea4523eaf5ef9e83092f35",
+        "dcec06cbe248661c09baf38f8cbe10826ddc4c44",
+        "c100c07fde346ff0e7118ccba947c80a9e669abf"
+      ],
+      "read": [
+        "complete repository.go diff to final",
+        "complete final copy_test.go 231 lines",
+        "complete repository_test.go added 615 lines including exact names/wait/missing embeddings/pagination/concurrent creation",
+        "CompositeRetrieveEngine.CopyIndices argument mapping",
+        "local source identity remapping, enabled/tag/vector handling",
+        "matching main/upstream go.mod SDK v1.18.1 and actual SDK ScrollAndOffset API",
+        "full 3882 commit body explaining removed 10000-page cap"
+      ],
+      "differences": {
+        "4eb23a85607c": "MERGE server-supplied inclusive cursor; repeated-cursor fail before writing repeated page, terminate nil cursor; final deliberately removes page cap",
+        "448eac442673": "MERGE supplementary cardinalities 0/1/63/64/65/128/130/200 numeric cursor tests as same final chain",
+        "45a022aac234": "MERGE Wait=true for save/batch/copy/delete/enable/tag/move; report application error/deadline rather than acknowledged-only success",
+        "9b031a657656": "MERGE handle gRPC AlreadyExists race while still ensuring payload indexes; other errors neither cached nor swallowed",
+        "dcec06cbe248": "MERGE validate all source-keyed embeddings before any write so missing later vector cannot silently disappear",
+        "c100c07fde34": "MERGE exact base_ + canonical positive decimal dimension, reject backup/leadingzero/overflow/other namespaces"
+      },
+      "dependencies": "No SQL migration/new SDK/config needed. Select functions/tests, not entire repository; partial-failure keyword additions depend on composite/fanout chain and need enterprise response markers, not warning-only downgrade. Preserve filters and all enterprise guards.",
+      "risk": "Live Qdrant NOT_RUN, current production backend not changed. Copy still uses random target point IDs and is not guaranteed idempotent across task restarts. Unique advancing endless cursor relies on caller finite context; do not reintroduce fixed page cap that breaks large sources. Existing collection vector-schema mismatch not newly solved. Source review is not implementation or business PASS."
+    },
+    "sqlite": {
+      "reviewed": true,
+      "registered": true,
+      "commits": [
+        "72b8a106c77a3337bd5d785c595c8575686b6025",
+        "a8a2c17b892c378686e4d0f3916b064d2b38da80",
+        "31b50f39a5783277521976a1a06c5251098d560a",
+        "e8e0d2ed4bd660c46313884d2f2b3b243d7c318d"
+      ],
+      "read": [
+        "complete final repository.go changed hunks in two slices including previously truncated copy/update/error paths",
+        "complete final batch_update_test.go 222 lines",
+        "complete final index_write_errors_test.go 271 lines",
+        "complete final delete_atomicity_test.go 140 lines",
+        "complete final fts_query_test.go delta 44 lines",
+        "local keywordsRetrieve, sanitizeFTS5Query and CJK tokenizer",
+        "local enterprise documentFilterWhere and materialized vec allow-set planner capability HOLD checks",
+        "Post-baseline #390 three-line repository guard, two unchanged final FTS tests and exact-head CI/merge receipt; #387 does not change storage semantics"
+      ],
+      "differences": {
+        "72b8a106c77a": "ADAPT return joined errors for EVERY failed enable/tag statement, continue healthy rows; zero affected rows warn, NOT batch-transaction semantics",
+        "a8a2c17b892c": "ADAPT ensureVecTable returns/checks errors and only verified vec0 cache, failed write unmarks dimension, FTS/vec insertion errors roll back BatchSave; CopyIndices retains successful siblings but aggregates index/row failures, not atomic entire clone",
+        "31b50f39a578": "ADAPT fixed-column deletion transaction spans metadata/FTS/multiple vec dimensions; current deletes can commit partial state; preserve tenant/read fencing and do not port upstream retrieval SQL",
+        "e8e0d2ed4bd6": "ALREADY_PRESENT local #390 returns no keyword hits before empty MATCH, retaining vector leg and all enterprise canonical authorization/KNN guards. Baseline actual two FTS behaviors FAIL; candidate complete native SQLite/FTS5/vec0 suite PASS and final exact-head CI PASS."
+      },
+      "dependencies": "No versioned schema migrations. Final initFTS5 may rebuild old content-linked schema in one transaction; must not automatically copy that bootstrap to production. Preserve local source identity, exact document tenant/content revision checks, excludes and materialized KNN IN capability HOLD. FTS5 build-unavailable skip is distinct from runtime missing table; enterprise keyword capability must be explicit.",
+      "risk": "Final copy/batch metadata updates intentionally allow partial successful rows and need repair diagnostics; no false all-or-nothing claim. FTS5/vec0 enabled, disabled-build and error-injection tests need real isolated native builds; no live rebuild or Lite enablement done. Source review only, not implementation/business PASS."
+    },
+    "elasticsearch": {
+      "reviewed": true,
+      "registered": true,
+      "commits": [
+        "f9eeb8dc8535d678e206b00c6e24540db542b868"
+      ],
+      "read": [
+        "complete final v7/v8 repository.go diffs",
+        "complete v7/v8 final bulk_test.go files",
+        "BatchSave transport response and source-keyed embedding request call path"
+      ],
+      "differences": {
+        "f9eeb8dc8535": "MERGE selected bulk-error inspection and both native SDK httptest suites: HTTP200 still fails on rejected individual documents; v7 malformed JSON now fails instead of warn+nil. Report every failure count, summarize first five IDs/types, exclude error.reason from returned errors; v8 must inspect typed bulk response instead of discarding it."
+      },
+      "dependencies": "Existing SDKs and typed bulk package, no SQL migration or schema/config change. Keep local metadata/permission/identity handling and retry audit; transplant only changed error inspection helpers and call sites.",
+      "risk": "Not an atomic bulk operation: successful documents stay written. Existing per-source retry/index checkpoints must govern partial repair without repeating embedding calls. Final v8 nil response is accepted by helper and typed error strings are count-bounded, not byte-bounded; malformed/unknown outcomes and safe presentation still need enterprise review before broad rollout. Live ES7/8 tests NOT_RUN; source review is not implementation PASS."
+    },
+    "doris": {
+      "reviewed": true,
+      "registered": true,
+      "commits": [
+        "8c51520c15b9c88bb230201e3b49532c616b2426"
+      ],
+      "read": [
+        "complete final streamload.go diff",
+        "complete streamload_limit_test.go 122 lines",
+        "local streamLoadOnce status/publish-timeout/streamLoad batching call chain",
+        "final common.TruncateUTF8Bytes and full truncate_utf8_test.go",
+        "helper dependency commit e11e919ea #4609 five-file stat, not counted as full semantic review"
+      ],
+      "differences": {
+        "8c51520c15b9": "ADAPT 1MiB+1 response cap and 4KiB UTF-8 boundary previews for HTTP/decode errors; current io.ReadAll unbounded. Reuse helper only after accounting for local missing common.TruncateUTF8Bytes dependency."
+      },
+      "dependencies": "No SQL migration/config change; existing request batching, Basic auth, redirects, Success/Publish Timeout handling remain. Final helper introduced by #4609 is absent locally; do not blindly copy all five unrelated error paths.",
+      "risk": "Final valid Status=Fail still returns unbounded Message/ErrorURL up to 1MiB and previews can expose returned private source. UTF8 helper preserves rune boundaries only for valid input. Unknown/oversized response after accepted write does not prove transaction failed; preserve source-index checkpoint/idempotence before retry. Live Doris NOT_RUN; source review only."
+    },
+    "milvus": {
+      "reviewed": true,
+      "registered": true,
+      "commits": [
+        "5648d24a93d353dca6d719178752e26d72a2478a"
+      ],
+      "read": [
+        "complete final milvus repository.go diff including independent keyword-partial chain",
+        "complete final copy_test.go 425 lines (actual SDK/gRPC endpoint)",
+        "local CopyIndices and searchByFilter filtering/query conversion",
+        "actual same-version client v2.6.4 NewQueryOption/Request/WithLimit/WithOffset implementation",
+        "CompositeRetrieveEngine CopyIndices mapping and unchanged dimensions/source semantics"
+      ],
+      "differences": {
+        "5648d24a93d3": "ADAPT sorted mapped chunk IDs in groups64 with KB AND chunkID IN typed predicates; remove drifting offset windows while copying into same collection. Final fake gRPC test asserts all200 mapped chunks once and excludes unselected source rows."
+      },
+      "dependencies": "Same SDK/go.mod; no SQL schema/config change. Copy filter adapter already supports AND/IN templates. Preserve owner/model/dimension routing and source identity/enable/tag fields. Keyword partial-result changes in same final file are a separate chain, not automatically included.",
+      "risk": "A mapping group can contain multiple source rows per chunk; SDK sets no explicit limit when nil and real backend response cardinality must be verified, not inferred from 64 keys. Final tests cover one vector per mapped chunk, not missing-source completeness or restart idempotence; random target IDs still allow cross-attempt duplicates. Live Milvus NOT_RUN, source review not implementation."
+    },
+    "weaviate": {
+      "reviewed": true,
+      "registered": true,
+      "commits": [
+        "04da26024c2412b34b3b30e7b283c98197ef95f1",
+        "04bfe31236129344e78bf9fd67c58d496b6601a0"
+      ],
+      "read": [
+        "complete final repository.go and structs.go diffs",
+        "complete final copy_test.go 503 lines",
+        "complete final source_identity_test.go 377 lines",
+        "final target object/sourceID construction, batch response errors and enabled flag handling",
+        "same installed/upstream SDK v5.7.3 and server default config references",
+        "two-commit same-path final chain"
+      ],
+      "differences": {
+        "04da26024c24": "ADAPT replace invalid where+after+limit GraphQL cursor with mapped chunk groups64; typed response checks reject HTTP200 GraphQL errors/missing data, adaptive server cap lowering and recursive split detect truncated multi-source pages; one full-limit chunk fails rather than silent loss. No new migration but select helpers rather than complete repository.",
+        "04bfe3123612": "ADAPT keep legacy body object ID=chunkID, derive stable SHA1 UUID from chunkID+sourceID only for independent sources; prevent questions overwriting body. Metadata queries all object IDs and uses PATCH merge so tags/disable affect every source without destroying vectors/properties; per-object failures return errors."
+      },
+      "dependencies": "No SQL migration/SDK change. Existing object shape retained; preserve exact namespace/owner filters and deterministic source identities. Preexisting body-ID objects overwritten by questions need targeted reconciliation using canonical chunks and only affected sources, not global rebuild.",
+      "risk": "Final CopyIndices still uses random target UUIDs, forces copied is_enabled=true, skips untyped vector rows, type-asserts scalar floats and only logs per-object batch errors before counting all as copied. Those are unresolved source-data fidelity risks and must not be described as complete clone correctness. Metadata collection matching still prefix-based and full limit is conservative refusal. New fake endpoint tests do not prove live Weaviate behavior. Live backend/deployment/business NOT_RUN."
+    },
+    "retrieval_pipeline": {
+      "reviewed": true,
+      "registered": true,
+      "commits": [
+        "de616ed4b7d2a6e55c9d380bd6068f792fe9f3a1",
+        "98e9dc078625265ba1ea85ee3538a547f85a5be0",
+        "0bd6cde1210306488cbb49e29a4fb3fc204b5557",
+        "1bcc004a5e5e4e96b7aedba455f3b7a29651e091",
+        "8125ed250f5ea404445e7952359a6ac686d90afc",
+        "8cb53fdbc58e4c15aafdba973d65742551e4c9cd",
+        "97d7f0ad7b2b9fbd8bd717d737b9e79be6ace4c9",
+        "96d99e52097297630df2db9ef721ab4a6d6e5cc5",
+        "eceeb94324126b2b54d6a013e1abd256ac29d365",
+        "4cfb929df6f209f88f0fecb6606833ede5fa9b70",
+        "8c188986a51049b6b6b3d801907ae36405705b0d",
+        "ee49d73560f9ed8cf54720536b8c3bee0e739a63"
+      ],
+      "read": [
+        "final RRF test delta/initial commit and local per-list rank normalization/tie tests/implementation",
+        "complete MMR postings source diff and added parity/tie/multilingual benchmark tests plus Jaccard/tokenization helpers",
+        "full final fenced-code passage tests and source helper/call chain, excludes unrelated SkipGeneratedQuestions changes",
+        "partial-overlap commit diff plus complete final128-line test file and actual local algorithm",
+        "metadata transfer commit diffs, final entity custom-metadata test and relevant cached citation roundtrip fixture/assertions; local three constructors",
+        "full final composite partial-result tests145 lines and local/final composite/fanout source diffs",
+        "actual local selected-slot hydration and refreshRerankedResults, final slot/revision tests entire files, local eligibility tests",
+        "final embedding dimension test155 lines identical locally, actual model identity key source and source-owner tenant resolution/model parameter routing fields",
+        "local DB pool hook/helper/fulltest plus actual docker-compose env_file propagation (not filename presence)",
+        "final HybridSearch body limit commit + full77-line router tests and current upload-limit helper/handler"
+      ],
+      "differences": {
+        "de616ed4b7d2": "ALREADY_PRESENT RRF sorts/deduplicates each leg, ranks independently and normalizes weights; local per-list FAQ, tie-order and repeated fusion tests cover equivalent behavior. Exact two added upstream arrival-reversal tests optional test-gap, not missing engine.",
+        "98e9dc078625": "MERGE sparse token posting lists replace all-pair Jaccard comparisons and top1 avoids tokenization. Local incremental MMR is correct but less efficient. Preserve stable first-input ties; tests compare naive selection over multilingual enriched inputs, k/lambda/empty passages. Benchmarks synthetic, not business A/B.",
+        "0bd6cde12103": "ADAPT local overlap0.85 can remove distinct facts; final shorter-only<=0.02 reduces risk but STILL drops one unique number/requirement in a long55-token stem. Final test expressly drops one leftover token and distinct-number fixture is shorter. Enterprise exact specs require fact/number/identifier/negation/context-preserving guard, not blanket2% tolerance.",
+        "1bcc004a5e5e": "MERGE selected fenced code/prose separation and helper plus final code tests: XML URLs operators literal Markdown stay in rerank/MMR passage, stored/cited content unchanged. Top-level CommonMark fences only; indented/container code not fully protected. Do not also import unrelated generated-question policy.",
+        "8125ed250f5e": "MERGE existing custom metadata/description/channel/matched content fields lost by graph/data-analysis/cached map constructors. Final roundtrip keeps locators and original zero graph score; preserve current authorization and canonical-source checks, add only existing DTO fields; no vector rebuild.",
+        "8cb53fdbc58e": "ADAPT diagnostic naming and observation_kind distinguish snapshots from real retrieval/model spans. Final helper counts full pools and samples<=10 image vectors, labels unknown missing-image reasons. Local lacks image-pool helpers and multimodal result fields; do not add misleading dummy spans or double-count physical calls.",
+        "97d7f0ad7b2b": "ADAPT composite must return healthy leg results alongside joined error and surface embedded RetrieveResult.Error. Final fanout retains via WARN then nil, which is insufficient for enterprise explicit partial markers. Wire existing GoMCP partial/error/cancellation protocol across webpage/Agent/eval rather than swallowing failure or discarding healthy evidence.",
+        "96d99e520972": "BETTER_LOCAL eligible canonical rows/revisions hydrated BEFORE primary limit, only selected rows seed enrichment; plus bounded per-document/parent-slot selection, identity checks and current permission/source proofs. Final narrower slot fix already covered.",
+        "eceeb9432412": "BETTER_LOCAL refreshRerankedResults rechecks revision/parse state/permissions even skip-enrichment and uses published read bundles, preserves scored rows only at same revision. Final enrichment-only guard would weaken enterprise behavior.",
+        "4cfb929df6f2": "ALREADY_PRESENT DB_MAX_OPEN_CONNS helper/test/hook already present. Compose env_file loads ALL .env values, so absence of explicit environment line is not missing propagation. Example docs discoverability remains optional. Unset0 remains unlimited; no operator cap changed.",
+        "8c188986a510": "ADAPT dimension and source-tenant resolution already present/equivalent. New enterprise gap: key only name|endpoint|dimension, while ModelParameters.CustomHeaders routing, credentials, provider/protocol/Spec can select different embedding spaces at same endpoint/name/dimension. Need opaque full effective-identity fingerprint preserving genuinely compatible reuse; do not redevelop dimension grouping.",
+        "ee49d73560f9": "MERGE missing 1MiB raw HybridSearch body cap and separate oversized400 message using existing helper, retain legal8192-wide embeddings and malformed400 semantics. No MCP tool protocol changes."
+      },
+      "dependencies": "No SQL migration. Retain exact published-source authorization, parent-slot quotas, fair queues, model call audit and GoPersonalMCP response compatibility. Diagnostic full image paths depend on multimodal recall work and must not force production embedding migration. Existing env_file is part of configuration evidence.",
+      "risk": "Source review only; new code not yet implemented except already-local equivalents. Real retrieval quality/latency/model-cost A/B, raw API permission regression for new adaptations, live webpage/Codex/GoMCP and deployment NOT_RUN. Do not count synthetic parity/benchmark/fixture results as business improvement."
+    },
+    "provider_request_compatibility": {
+      "reviewed": true,
+      "registered": true,
+      "commits": [
+        "188d9026d8d344464676c7919c09730a5181adb6",
+        "ea7cf8d5d77cf0deb46215836262405ad91d4b44",
+        "5343ac47b730d451ad267004530084e08a5f599b",
+        "b476e008e6794864e481d13b52d07591786e221b"
+      ],
+      "read": [
+        "Complete initial four commits and final runtime legacy/resolve diffs, full affected parity cases; compared local DNS harness and unchanged thinking precedence",
+        "Complete final request.go and test diffs for Anthropic/completions, including unrelated runtime/isolated deltas explicitly excluded",
+        "Complete six-model generated/override/parity changes for #4155; read final Anthropic override list and request-body provider tests including disabled thinking and older-model control",
+        "Local request convertMessages/applySampling and runtime Resolve call sites; no migration or provider invocation needed to construct request fixtures"
+      ],
+      "differences": {
+        "188d9026d8d3": "MERGE ignore only OpenRouter legacy none default when native OpenRouter thinking format is selected; preserve explicit non-default overrides and reapply non-reasoning catalog suppression. Keep local deterministic DNS parity harness rather than copying upstream TestMain removal.",
+        "ea7cf8d5d77c": "MERGE explicit pointer-to-empty-string assistant content beside tool_calls, required by strict Qwen serving templates. Preserve tool metadata/reasoning history and every nonempty/multimodal message; omit unrelated runtime-notice/Isolated changes.",
+        "5343ac47b730": "MERGE six model-specific supports_temperature=false AND supports_top_p=false overrides, regenerate matching catalog/parity hashes with existing generator, retain Sonnet4.6 sampling. Do not replace the whole catalog or infer all Anthropic models reject sampling.",
+        "b476e008e679": "MERGE display=summarized only in adaptive thinking plans; preserve disabled/budget/effort logic and final ThinkingOffType successor compatibility. Recalculate affected parity fixtures; unrelated isolated-agent/runtime notice behavior excluded."
+      },
+      "dependencies": "Existing catalog/runtime/protocol adapters. Six catalog entries and generated parity hashes are one semantic change, not separate capabilities. Final ThinkingOffType comes from later model metadata and must remain compatible without blanket catalog overwrite. No database migration.",
+      "risk": "Provider compatibility source review; candidate implementation/tests not run here. Preserve enterprise model catalog, endpoint validation, encrypted credentials and model-call auditing. No new catalog defaults applied to enterprise tenants; paid provider/live acceptance NOT_RUN."
+    },
+    "gemini_usage_finish_and_schema": {
+      "reviewed": true,
+      "registered": true,
+      "commits": [
+        "9a3f80c6daf3b56bd21a01e36f9cc8fe67bc5cf5",
+        "e807e6523eea42ec22a5f7e212ae92bb2d788216",
+        "8a553a0e6a3c41fb3751451244c84d3f6de13de7"
+      ],
+      "read": [
+        "Complete final client/request diffs and added usage/finish tests",
+        "Complete final nullable_schema_test.go, including buffered and streaming httptest wire requests and raw schema immutability",
+        "Local sanitizeParameters JSON decode, property-name handling and recursive sanitizer, usage total fallback and both parse/stream response callers"
+      ],
+      "differences": {
+        "9a3f80c6daf3": "MERGE map LANGUAGE/SPII/IMAGE_SAFETY/IMAGE_PROHIBITED_CONTENT/IMAGE_RECITATION to content_filter, retaining STOP tool_calls, MAX_TOKENS length and unknown lowercase reason. Prompt-feedback errors remain separate.",
+        "e807e6523eea": "MERGE add toolUsePromptTokenCount to input and uncached-input accounting; include it in total fallback while retaining provider total when supplied. Candidate tests assert 16 input/8 completion/24 total and cache4/12; no price calculation or exact physical cost budget is supplied by this fix.",
+        "8a553a0e6a3c": "MERGE recursively normalize exactly two-member [concrete,null] type unions to scalar concrete+nullable=true, including nested properties/array items/anyOf. Preserve property names, raw JSON input and multi-concrete unions; explicit nullable=false yields to union semantics. This is not a complete JSON Schema validator."
+      },
+      "dependencies": "Retain shared TokenUsage cache status semantics and SSE reader. Schema is decoded before recursive mutation, so caller RawMessage remains intact. Do not import unrelated Isolated/runtime notice or response-cap dependencies merely because they share files. No migration.",
+      "risk": "Tools remain subject to existing agent allowlist and permissions. Multi-concrete unions remain potentially unsupported by provider; this fix does not promise universal schema conversion. Real Gemini billing and business evaluation NOT_RUN."
+    },
+    "responses_terminal_recovery": {
+      "reviewed": true,
+      "registered": true,
+      "commits": [
+        "f5b0553193772dc928831bc037ec3ef02835a9d0",
+        "b9c8e86ebc9a2a4e926bc3ace254d3299d8367fc",
+        "8b7c9d84dc945c1c6f58da3b7436d5632aacac55"
+      ],
+      "read": [
+        "Complete final Responses client diff and raw finishReason/streamState/completeStream call path",
+        "Complete refusal_test.go and terminal_tool_calls_test.go with twelve event-shape cases and malformed terminal arguments",
+        "Complete #4834 buffered/stream incomplete tests; local Agent think.go incomplete handling and act.go executeToolCalls length refusal"
+      ],
+      "differences": {
+        "f5b055319377": "MERGE preserve refusal text in ordered buffered content parts and response.refusal.delta stream, with done events not duplicating deltas. Unknown content part types ignored; no claim that terminal-only refusal fallback is implemented.",
+        "b9c8e86ebc9a": "MERGE check incomplete max_output_tokens/content_filter before tool_calls, and map response.incomplete without details to length even when calls exist. Existing local Agent.executeToolCalls refuses length calls; preserve that dependency so truncated arguments never execute.",
+        "8b7c9d84dc94": "MERGE final call-id/item-id/output-index reconciliation, recover terminal-only and missing parallel function calls, avoid appending already streamed arguments twice, retain item IDs/reasoning/usage. Invalid terminal item errors must remain explicit; combine with incomplete finish-reason fix."
+      },
+      "dependencies": "Reuse existing StreamAssembler, protocol tool metadata and source-neutral Agent rejection of truncated tool calls. No schema/SQL migration. Preserve physical call receipts and unknown-outcome policy; stream assembly does not justify replaying a request.",
+      "risk": "Terminal schema validation is limited to supported item shape, not full argument/tool-schema validation. Already-received partial deltas are not replaced with terminal arguments. Live vendor and enterprise agent acceptance NOT_RUN; no new tools enabled."
+    },
+    "ollama_and_vlm_integrity": {
+      "reviewed": true,
+      "registered": true,
+      "commits": [
+        "1451b5df41637b3bfa058dbc58cf29a24a02c025",
+        "9d872b33dc93ad4ddd3bbb0745ccd58bf953500e",
+        "791881b54b3beb925a9ca5bc55b9dd2d9916dbe2",
+        "a40d398be0771e213d166ff9989257b4ea159ef8",
+        "7ee3db86356225bf30bd2e2e0890921957790bfa",
+        "2e369ec4d4b8e988a5a8ed37052a27a46b16592f",
+        "5be3f08639827c8cee589f568c237b1b5496c7a3",
+        "11da4aa71fc8ac1e8b0a0a5d2a8632e10d4c4894"
+      ],
+      "read": [
+        "Complete final chat/ollama.go, utils/ollama.go and VLM ollama/remote source diffs, excluding unrelated PredictWithOptions/runtime-notice/global token-budget additions",
+        "Complete final chat/ollama_test.go diff, ollama_tool_frames_test.go and ollama_native_id_test.go",
+        "Complete final utils chat_completion_test.go and availability_race_test.go; final VLM ollama_test.go and exact temperature wire test",
+        "Local StartService/IsAvailable mutex scope, SDK v0.23.2 ToolCall.ID and Message.ToolCallID, Agent snapshot and length rejection, local remote scoped OCR retry/structured decode"
+      ],
+      "differences": {
+        "1451b5df4163": "MERGE carry done_reason on final stream chunk, together with final buffered done_reason behavior in v0.9.1. Graph/Wiki extraction must distinguish length from normal stop. Does not itself retry model calls.",
+        "9d872b33dc93": "MERGE test formatting only, covered by final Ollama done_reason fixture chain; no independent runtime feature or extra business uplift.",
+        "791881b54b3b": "ADAPT reject Ollama length VLM replies with errors.Is-compatible truncated sentinel and no returned partial OCR; current Ollama VLM accepts partial caption. Keep local remote Feishu structured OCR, one known-truncated retry and finite deadline; do not overwrite remote_api.go from upstream.",
+        "a40d398be077": "MERGE require at least one done callback before SDK Chat success for buffered and streaming paths; preserve callback/provider/cancellation errors and wrap unexpected EOF. Partial answer/tool frames must not settle successfully or trigger unknown-result paid replay.",
+        "7ee3db863562": "MERGE replace the two unsynchronized isAvailable reads with existing mutex-protected IsAvailable; StartService already locks writes. Immutable isOptional remains unchanged. Race fixture alternates eight concurrent model-check/pull actors.",
+        "2e369ec4d4b8": "MERGE selected defaultTemp untyped literal 0.1; current float64(float32(0.1)) emits 0.10000000149011612. Preserve local scoped extraction, structured schema, retry budget/deadline and caller overrides. No whole-file upstream replacement.",
+        "5be3f0863982": "ADAPT accumulate complete Ollama tool batches in arrival order and emit full final snapshot for Agent last-nonempty behavior; keep physical admission/cancellation ownership. Final upstream appends frames without deduplication, so repeated snapshots and absent native IDs still need explicit contract tests.",
+        "11da4aa71fc8": "ADAPT preserve native ID on assistant calls and tool replies, prefer wire ID over index, retain legacy numeric-index compatibility. Matching SDK v0.23.2 already has fields. Upstream treats any numeric ID as legacy; purely numeric native IDs remain ambiguous and require deliberate compatibility policy, not silent identity loss."
+      },
+      "dependencies": "Same Ollama SDK v0.23.2 local/upstream, no dependency upgrade or SQL migration. Add a local typed VLM truncation error without removing enterprise remote OCR guards. Final buffered done_reason successor is treated as part of the final chain, not an extra reviewed commit outside this batch.",
+      "risk": "No local Ollama server or paid VLM calls started. Existing adapter direct channel sends are not a cancellation-safe redesign. Repeated batch frames/numeric native IDs require adaptation. Preserve unknown-call review and no speculative automatic retry; live OCR/model/agent acceptance NOT_RUN."
+    },
+    "completions_stream_and_dsml": {
+      "reviewed": true,
+      "registered": true,
+      "commits": [
+        "93ec8dad0ec2ce92126a3445d10cff5b595dc63b",
+        "fb14a9be5731c1f6736204f257ca6810c6fd621b",
+        "c8c8406079154e3f88c775b94a2113a4c7825163",
+        "bb73a15241bcc2a5f3cba75b8a223a6d20ece573",
+        "5504b9bf1b8db6a7a63857926d7ff50939d5332c"
+      ],
+      "read": [
+        "Complete final completions/client.go diff and complete stream_tool_index_test.go four transport cases",
+        "Complete final dsml.go including stream marker buffer, Flush, anchored regex parse, argument RawMessage and tool filtering",
+        "Complete final dsml_test.go, dsml_recovery_test.go buffered/stream matrix, and content_parts_test.go",
+        "Existing Agent act.go permission/tool execution and length rejection; source does not enable root/shell/browser/credential tools"
+      ],
+      "differences": {
+        "93ec8dad0ec2": "ADAPT stable missing-index call allocation across chunks: new ID begins a new call; omitted/repeated last ID continues; explicit indices advance allocator. Current per-chunk positional fallback merges parallel calls. Final helper remembers only lastID, so interleaved A,B,A without explicit index is not resolved by this patch; add per-ID reconciliation before claiming arbitrary parallel compatibility.",
+        "fb14a9be5731": "MERGE decode string/null/list message content, concatenate text parts and separate nested thinking parts, preserve explicit reasoning-field precedence; ignore nontext references/images. Buffered and streamed cases covered. Malformed nested thinking is quietly empty in final helper; not universal multimodal output support.",
+        "c8c840607915": "ADAPT DSML text-to-tool recovery only as the complete validated final chain with bb73a15241bc and 5504b9bf1b8d. Initial permissive parsing must not be ported independently. Existing declared tools/permissions remain authoritative; recovered text is never authorization.",
+        "bb73a15241bc": "ADAPT final all-or-nothing trailing envelope parse, own-line/fence/indent guards, declared tool and ToolChoice/ParallelToolCalls checks, duplicate/malformed argument refusal, exact JSON numbers via RawMessage, native-call precedence and finish-reason gate. Needs enterprise opt-in/provider applicability, bounded capture and normal tool-schema validation; a prose example without markup guards remains ambiguous.",
+        "5504b9bf1b8d": "ADAPT final single/double ASCII/full-width bars and calls/function_calls envelope variants as same DSML recovery chain. Parameters remain nested as emitted; do not unwrap arguments or lose large integers. Retain raw content on incomplete/filtered/malformed output."
+      },
+      "dependencies": "Reuse existing shared SSE/StreamAssembler and tool dispatch validation. DSML three commits are one final behavior chain; no added tool protocols or database migrations. Do not import unrelated response-body caps or runtime-notice plumbing without separate review.",
+      "risk": "Final DSML keeps additional prefix/held buffers without an overall stream capture cap; packet cap is insufficient. Random recovered call IDs are not restart idempotency. Do not convert arbitrary business examples into actions or retry unknown physical calls. Source-only review, new provider fixtures/live business NOT_RUN."
+    }
+  },
+  "initial_source_comparison_baseline": "b8067ee6649c78c49021d9e464cfbb0f513656b5",
+  "new_commit_count": 50,
+  "meaning": "Semantic source decisions, not 50 implemented or deployed capabilities. Every original commit is covered once."
+}

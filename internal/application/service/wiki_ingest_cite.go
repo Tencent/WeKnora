@@ -406,7 +406,7 @@ func (s *wikiIngestService) resolveCitedChunks(
 	}
 
 	out := make(map[string]string)
-	for _, idSet := range byKnowledge {
+	for knowledgeID, idSet := range byKnowledge {
 		ids := make([]string, 0, len(idSet))
 		for id := range idSet {
 			ids = append(ids, id)
@@ -420,6 +420,23 @@ func (s *wikiIngestService) resolveCitedChunks(
 			continue
 		}
 
+		// Repository lookup is tenant-scoped. A citation must additionally
+		// belong to the document that contributes it, before any enrichment.
+		scoped := make([]*types.Chunk, 0, len(chunks))
+		ids = ids[:0]
+		for _, chunk := range chunks {
+			if chunk == nil || !chunk.IsEnabled || chunk.TenantID != tenantID ||
+				chunk.KnowledgeID != knowledgeID || !idSet[chunk.ID] {
+				continue
+			}
+			scoped = append(scoped, chunk)
+			ids = append(ids, chunk.ID)
+		}
+		chunks = scoped
+		if len(chunks) == 0 {
+			continue
+		}
+
 		// Pull image captions / OCR from the image child chunks of the cited
 		// text chunks and inline them into the content, the same way the wiki
 		// summary path does via reconstructEnrichedContent. Without this the
@@ -428,13 +445,38 @@ func (s *wikiIngestService) resolveCitedChunks(
 		// "drop entirely" behavior on concept/entity pages.
 		imageInfoByID := searchutil.CollectImageInfoByChunkIDs(ctx, s.chunkRepo, tenantID, ids)
 
+		// Citation enrichment is an in-memory copy. Reload OCR Content for the
+		// same image-only parents here so Reduce does not lose that evidence
+		// when image_info is missing. Keep ordinary prose on its existing path.
+		var scannedIDs []string
 		for _, c := range chunks {
-			if c == nil || c.Content == "" {
+			if c != nil && c.IsEnabled && !chunkHasExtractableText(c.Content) {
+				scannedIDs = append(scannedIDs, c.ID)
+			}
+		}
+		ocrByParent := make(map[string][]*types.Chunk)
+		if len(scannedIDs) > 0 {
+			children, childErr := s.chunkRepo.ListChunksByParentIDs(ctx, tenantID, scannedIDs)
+			if childErr != nil {
+				logger.Warnf(ctx, "wiki ingest: failed to resolve cited OCR: %v", childErr)
+			} else {
+				inputs := append(append([]*types.Chunk(nil), chunks...), children...)
+				for _, child := range scannedOCRForWiki(inputs) {
+					ocrByParent[child.ParentChunkID] = append(ocrByParent[child.ParentChunkID], child)
+				}
+			}
+		}
+
+		for _, c := range chunks {
+			if c == nil || !c.IsEnabled || c.Content == "" {
 				continue
 			}
 			content := c.Content
 			if info := imageInfoByID[c.ID]; info != "" {
 				content = searchutil.EnrichContentWithImageInfo(content, info)
+			}
+			if ocr := ocrByParent[c.ID]; len(ocr) > 0 {
+				content = appendScannedPageText(content, append([]*types.Chunk{c}, ocr...))
 			}
 			out[c.ID] = content
 		}

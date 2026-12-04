@@ -173,6 +173,12 @@ func FeishuErrorItemMeta(err error, extra map[string]string) map[string]string {
 	maps.Copy(m, extra)
 	if classified, ok := asAPIError(err); ok {
 		m["feishu_error_category"] = string(classified.Category)
+		m["feishu_http_status"] = strconv.Itoa(classified.HTTPStatus)
+		m["feishu_api_code"] = strconv.Itoa(classified.Code)
+		m["feishu_operation"] = classified.Operation
+		if classified.RequestID != "" {
+			m["feishu_request_id_hash"] = tokenFingerprint(classified.RequestID)
+		}
 	} else {
 		m["feishu_error_category"] = "unclassified"
 	}

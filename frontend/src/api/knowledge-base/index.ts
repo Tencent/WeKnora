@@ -242,7 +242,7 @@ export function createKnowledgeBase(data: {
   image_processing_config?: ImageProcessingConfig;
   embedding_model_id?: string;
   summary_model_id?: string;
-  auto_tag_config?: { enabled: boolean; model_id?: string; max_tags?: number; skip_if_tagged?: boolean };
+  auto_tag_config?: { enabled: boolean; model_id?: string; max_tags?: number; skip_if_tagged?: boolean; min_confidence?: number; require_confidence?: boolean };
   // Opt-in binding to a specific tenant-owned VectorStore. Omit (or
   // send undefined / empty string) to fall back to the env-configured
   // store. Immutable after creation — UpdateKnowledgeBase intentionally
@@ -270,6 +270,7 @@ export function createKnowledgeBase(data: {
     synthesis_model_id?: string;
     max_pages_per_ingest?: number;
     extraction_granularity?: 'focused' | 'standard' | 'exhaustive';
+    table_protection?: 'row_identity' | 'strict_cells';
     content_instructions?: string;
     extraction_instructions?: string;
   };
@@ -302,10 +303,11 @@ export function updateKnowledgeBase(id: string, data: {
       synthesis_model_id?: string;
       max_pages_per_ingest?: number;
       extraction_granularity?: 'focused' | 'standard' | 'exhaustive';
+    table_protection?: 'row_identity' | 'strict_cells';
       content_instructions?: string;
       extraction_instructions?: string;
     };
-    auto_tag_config?: { enabled: boolean; model_id?: string; max_tags?: number; skip_if_tagged?: boolean };
+    auto_tag_config?: { enabled: boolean; model_id?: string; max_tags?: number; skip_if_tagged?: boolean; min_confidence?: number; require_confidence?: boolean };
     profile_config?: KnowledgeBaseProfileConfig;
     indexing_strategy?: {
       vector_enabled: boolean;
@@ -834,7 +836,7 @@ export function knowledgeSemanticSearch(data: {
   knowledge_base_ids?: string[];
   knowledge_ids?: string[];
 }) {
-  return post('/api/v1/knowledge-search', data);
+  return post('/api/v1/knowledge-search', { ...data, parent_slot_aggregation: true });
 }
 
 export function batchReparseKnowledge(kbId: string, ids: string[], processConfig?: KnowledgeProcessOverrides) {

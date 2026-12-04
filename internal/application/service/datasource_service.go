@@ -1271,6 +1271,16 @@ func fetchFailureSyncError(item *types.FetchedItem, rawMsg string) types.SyncIte
 	} else {
 		e.Message = rawMsg
 	}
+	for _, key := range []string{
+		"feishu_http_status", "feishu_api_code", "feishu_operation", "feishu_request_id_hash",
+	} {
+		if value := item.Metadata[key]; value != "" {
+			if e.Params == nil {
+				e.Params = map[string]string{}
+			}
+			e.Params[key] = value
+		}
+	}
 	return e
 }
 
@@ -1489,6 +1499,12 @@ func (s *DataSourceService) applyFetchedItem(
 			}
 			if local == "source_snapshot_changed" {
 				message = "Document changed during verification; progress retained for the next sync"
+			}
+			var sourceFence *apprepo.LegacyFenceError
+			if local == "source_verification_unavailable" && errors.As(err, &sourceFence) &&
+				sourceFence.Reason == "latest_source_baseline_expired" {
+				message = "Source verification exceeded its freshness window; " +
+					"document remains unpublished for bounded retry"
 			}
 			recordSyncError(result, types.SyncItemError{
 				Title: item.Title, Code: code, Message: message,

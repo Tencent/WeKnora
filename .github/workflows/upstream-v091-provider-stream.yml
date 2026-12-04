@@ -1,0 +1,73 @@
+name: Upstream v091 provider stream fidelity
+on:
+  pull_request:
+    paths:
+      - internal/models/api/sse*
+      - internal/models/api/json_field_extractor*
+      - .github/workflows/upstream-v091-provider-stream.yml
+  push:
+    branches: ['fix/upstream-v091-provider-stream-fidelity']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: provider-stream-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  provider-stream-before-after:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Reproduce exact baseline behavior failures
+        shell: bash
+        run: |
+          set -euo pipefail
+          baseline="$RUNNER_TEMP/provider-stream-baseline"
+          git worktree add --detach "$baseline" b4b7b52a451f0cb105f2999d0f41c5135b205551
+          for file in sse_framing_test.go json_field_extractor_semantics_test.go; do
+            cp "internal/models/api/$file" "$baseline/internal/models/api/$file"
+          done
+          mkdir stream-evidence
+          files="internal/models/api/sse.go internal/models/api/sse_test.go internal/models/api/sse_framing_test.go internal/models/api/json_field_extractor.go internal/models/api/json_field_extractor_test.go internal/models/api/json_field_extractor_semantics_test.go internal/models/api/sandbox_file_progress.go internal/models/api/sandbox_file_progress_test.go"
+          set +e
+          (cd "$baseline" && go test -json -race -count=1 $files) > stream-evidence/baseline.jsonl 2> stream-evidence/baseline.stderr
+          result=$?
+          set -e
+          test "$result" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(l) for l in Path('stream-evidence/baseline.jsonl').read_text().splitlines()]
+          failed={e.get('Test') for e in events if e.get('Action')=='fail'}
+          required={
+              'TestSSEReaderJSONProviderFraming',
+              'TestSSEReaderKeepsAdjacentJSONProviderCompatibility',
+              'TestSSEReaderSplitCRLFAndBOM',
+              'TestSSEReaderCompletePacketDoesNotWaitForAnotherFrame',
+              'TestSSEReaderLimitsAssembledProviderPacket',
+              'TestSSEReaderBoundsHighlyFragmentedPacketWork',
+              'TestSSEReaderAllowsBoundedFragmentedPacket',
+              'TestJSONFieldExtractorSupplementaryUnicodeMatchesJSON',
+              'TestJSONFieldExtractorFindsKeyAfterSameNamedValue',
+              'TestJSONFieldExtractorHoldsPotentialSurrogatePair',
+              'TestSandboxWriteProgressRetainsJSONFieldValues',
+          }
+          assert required<=failed, f'missing behavior failures: {required-failed}'
+          PY
+          go test -json -race -count=3 $files > stream-evidence/candidate.jsonl 2> stream-evidence/candidate.stderr
+          git rev-parse HEAD > stream-evidence/source.txt
+      - name: Complete API and provider integration regression
+        run: |
+          go test -race -p 2 -count=1 -timeout=8m ./internal/models/api ./internal/models/api/openaicompletions ./internal/models/api/openairesponses ./internal/models/api/anthropicmessages ./internal/models/api/googlegenai
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: provider-stream-evidence-${{ github.sha }}
+          path: stream-evidence/

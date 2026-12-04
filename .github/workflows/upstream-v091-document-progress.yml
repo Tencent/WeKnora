@@ -1,0 +1,143 @@
+name: Upstream v091 document progress
+on:
+  workflow_dispatch:
+  push:
+    branches: ['feat/upstream-v091-*']
+    paths:
+      - internal/application/service/document_progress*.go
+      - internal/application/service/wiki_ingest*.go
+      - internal/application/service/wiki_failure_archive_test.go
+      - internal/application/service/wiki_selected*.go
+      - internal/handler/system*.go
+      - internal/router/document_progress_test.go
+      - internal/router/routes_auth_tenant.go
+      - internal/router/wiki_document_progress_test.go
+      - internal/router/routes_knowledge.go
+      - internal/router/rbac.go
+      - internal/handler/wiki_document_progress_test.go
+      - frontend/src/api/system/documentProgress*
+      - frontend/src/views/system/DocumentProgress*
+      - .github/workflows/upstream-v091-document-progress.yml
+  pull_request:
+    paths:
+      - internal/application/service/document_progress*.go
+      - internal/application/service/wiki_ingest*.go
+      - internal/application/service/wiki_failure_archive_test.go
+      - internal/application/service/wiki_selected*.go
+      - internal/handler/system*.go
+      - internal/router/document_progress_test.go
+      - internal/router/routes_auth_tenant.go
+      - internal/router/wiki_document_progress_test.go
+      - internal/router/routes_knowledge.go
+      - internal/router/rbac.go
+      - internal/handler/wiki_document_progress_test.go
+      - frontend/src/api/system/documentProgress*
+      - frontend/src/views/system/DocumentProgress*
+      - .github/workflows/upstream-v091-document-progress.yml
+permissions:
+  contents: read
+concurrency:
+  group: document-progress-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  document-progress-postgres-and-race:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: paradedb/paradedb:v0.22.2-pg17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: synthetic-progress-only
+          POSTGRES_DB: weknora_task_progress_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d weknora_task_progress_test"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Preserve actual archive-failure baseline and retry control
+        run: |
+          set -euo pipefail
+          mkdir wiki-archive-evidence
+          baseline="$RUNNER_TEMP/wiki-archive-baseline"
+          git worktree add --detach "$baseline" 839d26839ae0e451ede1dda6e5ed7933bc307f2a
+          cp internal/application/service/wiki_failure_archive_test.go "$baseline/internal/application/service/"
+          # Adapt only the fake method ABI to the immutable pre-attempt baseline.
+          # All historical behavior assertions below remain unchanged.
+          BASELINE_DIR="$baseline" python3 - <<'PY'
+          import os
+          from pathlib import Path
+          p=Path(os.environ['BASELINE_DIR'])/'internal/application/service/wiki_failure_archive_test.go'
+          text=p.read_text()
+          current='func (k *wikiArchiveKnowledge) FinalizeSubtask(context.Context, string, int)'
+          legacy='func (k *wikiArchiveKnowledge) FinalizeSubtask(context.Context, string)'
+          assert text.count(current)==1
+          p.write_text(text.replace(current,legacy))
+          PY
+          set +e
+          (cd "$baseline" && go test -json -race -p 2 -count=1 -timeout=5m ./internal/application/service \
+            -run '^TestWikiFailure') > wiki-archive-evidence/baseline.jsonl 2> wiki-archive-evidence/baseline.stderr
+          result=$?
+          set -e
+          test "$result" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(x) for x in Path('wiki-archive-evidence/baseline.jsonl').read_text().splitlines()]
+          assert not any(e.get('Action')=='build-fail' for e in events)
+          failed={e.get('Test') for e in events if e.get('Action')=='fail'}
+          assert {'TestWikiFailureArchiveRetention/ingest','TestWikiFailureArchiveRetention/retract',
+                  'TestWikiFailureMissingArchiveRetainsTerminalWork'}<=failed,failed
+          assert any(e.get('Action')=='pass' and e.get('Test')=='TestWikiFailureWithinBudgetRetainsExistingRetry' for e in events)
+          for name in ['TestWikiFailureSourceGuardPrecedesArchive','TestWikiFailurePersonalFirstAddRetentionRemains']:
+              assert any(e.get('Action')=='pass' and e.get('Test')==name for e in events),name
+          PY
+      - name: Verify retained failures before terminal settlement
+        run: |
+          set -euo pipefail
+          go test -json -race -p 2 -count=3 -timeout=5m ./internal/application/service \
+            -run '^(TestWikiFailure|TestRequeueFailedOpsReturnsReleaseError|TestTrimPendingListReturnsDeleteError)' \
+            > wiki-archive-evidence/candidate.jsonl 2> wiki-archive-evidence/candidate.stderr
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(x) for x in Path('wiki-archive-evidence/candidate.jsonl').read_text().splitlines()]
+          assert not any(e.get('Action') in {'fail','build-fail','skip'} for e in events)
+          for name in ['TestWikiFailureArchiveRetention','TestWikiFailureMissingArchiveRetainsTerminalWork',
+                       'TestWikiFailureWithinBudgetRetainsExistingRetry','TestRequeueFailedOpsReturnsReleaseError',
+                       'TestTrimPendingListReturnsDeleteError','TestWikiFailureSourceGuardPrecedesArchive',
+                       'TestWikiFailurePersonalFirstAddRetentionRemains']:
+              assert sum(e.get('Action')=='pass' and e.get('Test')==name for e in events)==3,name
+          PY
+          git rev-parse HEAD > wiki-archive-evidence/source.txt
+      - name: SQLite metadata, scheduling, ownership and API contracts
+        run: >-
+          go test -race -p 2 -count=1 -timeout=8m
+          ./internal/application/service ./internal/handler ./internal/router
+          -run '^(TestDocumentProgress|TestDocumentWikiStart|TestWikiSelected|TestSystemAdminAPIKeys|TestPersonalAPIKeys|TestKnowledgeBaseDocumentProgress|TestWikiDocumentProgress)'
+      - name: Real PostgreSQL progress snapshots and bounded idempotent starts
+        env:
+          WEKNORA_TEST_POSTGRES_DSN: host=127.0.0.1 port=5432 user=postgres password=synthetic-progress-only dbname=weknora_task_progress_test sslmode=disable
+          REQUIRE_TASK_PROGRESS_POSTGRES: '1'
+        run: >-
+          go test -race -p 2 -count=3 -timeout=8m ./internal/application/service
+          -run '^(TestDocumentProgress|TestDocumentWikiStart)'
+      - name: Preserve selected-document PostgreSQL claiming and queue contracts
+        env:
+          WEKNORA_TEST_POSTGRES_DSN: host=127.0.0.1 port=5432 user=postgres password=synthetic-progress-only dbname=weknora_task_progress_test sslmode=disable
+          REQUIRE_TASK_PROGRESS_POSTGRES: '1'
+        run: >-
+          go test -race -p 2 -count=3 -timeout=8m ./internal/application/repository
+          -run '^(TestClaimKnowledge|TestTaskPendingOps_|TestTaskDeadLetter_)'
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: wiki-archive-evidence-${{ github.sha }}
+          path: wiki-archive-evidence/

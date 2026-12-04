@@ -37,6 +37,8 @@ export interface PreviewChunk {
   end: number
   size_chars: number
   size_tokens_approx: number
+  embedding_input_runes?: number
+  budget_tokens_approx?: number
   context_header?: string
   content: string
 }
@@ -56,11 +58,22 @@ export interface PreviewChunkingResponse {
   rejected: TierRejection[]
   profile: DocProfile
   chunks: PreviewChunk[]
+  budget?: {
+    token_limit: number
+    language: string
+    detected_language: string
+    rune_allowance: number
+    external_prefix_runes: number
+    violations: { seq: number; input_runes: number; budget_runes: number }[] | null
+    state: 'disabled' | 'fits_approximate_allowance' | 'blocked_required_context_retained'
+    tokenizer_validation: 'not_verified'
+  }
   stats: PreviewChunkingStats
 }
 
 export interface PreviewChunkingRequest {
   text: string
+  document_title?: string
   chunking_config: {
     chunk_size: number
     chunk_overlap: number

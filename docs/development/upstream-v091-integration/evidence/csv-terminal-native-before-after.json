@@ -1,0 +1,49 @@
+{
+  "pull_request": 429,
+  "final_head": "51fba24210bcaa6303c602fcd8d40e9b13807152",
+  "merged_main": "79daa1dbf439205008b51e5af159c70cd30dfd69",
+  "native_workflow_run": 47165593517,
+  "tested_source": "7fd91a1982826b10a3f48fdea18521997e0c2b5b",
+  "exact_changed_path_blobs_verified": 5,
+  "baseline": {
+    "source": "5e809bc2b50b38ac8df00945501fbb6b52e62099",
+    "required_actual_behavior_failures": [
+      "TestCSVResourceFailureUsesExistingTerminalPolicy",
+      "TestCSVTerminalFailureNativeStores/postgres",
+      "TestCSVTerminalFailureNativeStores/sqlite",
+      "TestTemporaryDocumentCSVTerminalStateRequiresDurableSave/true",
+      "TestTemporaryDocumentCSVTransientRetryAndFailureSave/false",
+      "TestTemporaryDocumentCSVTransientRetryAndFailureSave/true"
+    ],
+    "total_failed_test_events_excluding_package": 9,
+    "existing_success_positive_control": "PASS",
+    "build_failure": false
+  },
+  "candidate": {
+    "root_groups": 21,
+    "race_repetitions": 3,
+    "root_passes": 63,
+    "failures": 0,
+    "skips": 0,
+    "required_postgresql_and_sqlite_failure_state_and_scope": "PASS",
+    "explicit_office_and_attachment_fork_source_guards": "PASS",
+    "all_applicable_ci": "15_SUCCESS_3_SKIPPED"
+  },
+  "retained_initial_failure": {
+    "workflow_run": 47164296331,
+    "reason": "unused fake context parameter (revive)",
+    "correction": "rename parameter underscore; retain original tests, add explicit actual Office/fork names",
+    "initial_native_contracts": "7groupsx3race21PASS0skip"
+  },
+  "artifact_files_sha256": {
+    "baseline.jsonl": "84103a173bfe4865c10d5ce9715cb89627fbbf730308687146044caf2e47f1c9",
+    "baseline.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "candidate.jsonl": "a9b981559311dbef92e564bb9635a213cdc86d751d0e8d680ab35cd736031b3d",
+    "candidate.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "source.txt": "2075cd874f7a2e140fa58689f2b9685de27af89b8d196c64b4e8681d7fdc88da"
+  },
+  "test_deployment": "NOT_RUN",
+  "real_business_parsing": "NOT_RUN",
+  "production": "NOT_RUN",
+  "new_model_invocations_or_bulk_reparse_dispatched": false
+}

@@ -1,0 +1,61 @@
+{
+  "baseline_sha": "a6ae1e145513c90669f47b237f3023e231f9ce6b",
+  "upstream_pr": 5105,
+  "upstream_commit": "2e369ec4d4b8",
+  "decision": "MERGE_SELECTED_LITERAL_AND_TEST",
+  "baseline": {
+    "result": "FAIL",
+    "actual_behavior": "TestRemoteAPIVLMDefaultTemperatureIsExactLiteral",
+    "wire_temperature": "0.10000000149011612",
+    "log_sha256": "9914d68645a9db18ed7a2ea0f250c595388a39d3b39bd67ace4c862f2808aaa2"
+  },
+  "candidate": {
+    "result": "PASS",
+    "wire_temperature": "0.1",
+    "race": true,
+    "repetitions": 3,
+    "full_vlm_top_level_tests": 22,
+    "names": [
+      "TestConfigFromModelCarriesSpecOverride",
+      "TestConfigFromModel_LocalDefaultsToOllama",
+      "TestConfigFromModel_RemoteDefaultsToOpenAI",
+      "TestConfigFromModel_RespectsExplicitInterface",
+      "TestFeishuExtractionRetriesCompleteOutputOnce",
+      "TestFeishuExtractionRetryRemainsBounded",
+      "TestFeishuStructuredOCRClosedObject",
+      "TestFeishuStructuredOCRRejectsIncompleteOutput",
+      "TestFeishuStructuredOCRScopeAndEvidence",
+      "TestFeishuStructuredOCRWire",
+      "TestFeishuVLMExtractionDisablesReasoningWithoutChangingOnline",
+      "TestFeishuVLMExtractionUsesExistingGatewayThinkingDialect",
+      "TestFeishuVLMRejectsNonemptyTruncatedExtraction",
+      "TestRemoteAPIVLMAppliesSpecOverride",
+      "TestRemoteAPIVLMDefaultTemperatureIsExactLiteral",
+      "TestRemoteAPIVLMKeepsMaxTokensForNonReasoningModel",
+      "TestRemoteAPIVLMRejectsInternalBaseURL",
+      "TestRemoteAPIVLMReportsTruncatedCompletion",
+      "TestRemoteAPIVLMSendsMaxCompletionTokensForReasoningModel",
+      "TestVLMBudgetPreservesEarlierTaskDeadlineAndCancellation",
+      "TestVLMBudgetStartsAfterQueueAdmission",
+      "TestVLMConfiguredBudgetAppliesToEveryBackend"
+    ],
+    "log_sha256": "ef9eba6b1c0c6757bde7f0bb508ee4d88db80357655f138a623caa819d3de388"
+  },
+  "source_files_sha256": {
+    "internal/models/vlm/remote_api_temperature_test.go": "b04636fb2dad3993087c829df455e2454add46e14713fa2baa8b76420756b921",
+    "internal/models/vlm/remote_api.go": "07a2b641be20c09c2c7c90216d528b66a9eb32375adf042e23fc4456d91b5a96"
+  },
+  "enterprise_regressions": [
+    "Feishu structured OCR",
+    "known-truncated bounded retry",
+    "task deadline/cancellation",
+    "model spec override",
+    "SSRF endpoint rejection",
+    "admission-before-request-timeout"
+  ],
+  "provider_calls": "LOOPBACK_HTTP_FIXTURES_ONLY_NO_PAID_MODELS",
+  "cloud_ci": "NOT_RUN_PENDING_WORKFLOW",
+  "live_provider_business": "NOT_RUN",
+  "test_deployment": "NOT_RUN",
+  "production": "NOT_RUN"
+}

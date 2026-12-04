@@ -403,6 +403,9 @@ func (r *sqliteRepository) keywordsRetrieve(ctx context.Context, params types.Re
 	}
 
 	ftsQuery := sanitizeFTS5Query(params.Query)
+	if ftsQuery == "" {
+		return nil, nil
+	}
 
 	sql := `
 		SELECT e.id, e.source_id, e.source_type, e.chunk_id,
@@ -474,6 +477,7 @@ func (r *sqliteRepository) keywordsRetrieve(ctx context.Context, params types.Re
 		RetrieverType:       types.KeywordsRetrieverType,
 	}}, nil
 }
+
 func (r *sqliteRepository) vectorRetrieve(ctx context.Context, params types.RetrieveParams) ([]*types.RetrieveResult, error) {
 	if len(params.Embedding) == 0 {
 		return nil, nil

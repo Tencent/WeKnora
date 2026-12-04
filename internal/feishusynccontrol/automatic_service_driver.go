@@ -55,9 +55,6 @@ func (s *automaticService) step(ctx context.Context) error {
 		s.stable = stableServiceHealth{}
 		return s.withdraw(ctx, "stop_state_unavailable")
 	}
-	if trip != "" && !automaticServiceRecoverableTrip(trip) {
-		return s.withdraw(ctx, "hard_stop_preserved")
-	}
 	raw, err := systemRead(ctx, c.Client, c.prefix+"system_service")
 	if err != nil {
 		return s.withdraw(ctx, "system_state_unavailable")
@@ -74,6 +71,9 @@ func (s *automaticService) step(ctx context.Context) error {
 			// identity drift, not a recovered heartbeat of the original server.
 			return c.freeze(ctx, "system_consumer_identity_conflict", true)
 		}
+	}
+	if trip != "" && !automaticServiceRecoverableTrip(trip) && !s.retiredReservationRepair(ctx, proof, raw, trip) {
+		return s.withdraw(ctx, "hard_stop_preserved")
 	}
 	// A Redis commit followed by a failed SQL acknowledgment has a valid root
 	// but no executable authority. Reconcile its immutable receipt explicitly;
@@ -95,11 +95,23 @@ func (s *automaticService) step(ctx context.Context) error {
 			return errors.Join(ErrNotReady, err)
 		}
 		s.needsCanary = false
+		state, raw, err = s.current(ctx)
+		if err != nil {
+			return s.withdraw(ctx, "durable_epoch_unavailable")
+		}
+	} else if state.Phase == "canary" {
+		// Source registration can bind a Canary between the initial read and
+		// SQL validation. Keep its transition reads; only steady-state work is
+		// redundant. The final refresh below must still observe that binding.
+		state, raw, err = s.current(ctx)
+		if err != nil {
+			return s.withdraw(ctx, "durable_epoch_unavailable")
+		}
 	}
-	state, raw, err = s.current(ctx)
-	if err != nil {
-		return s.withdraw(ctx, "durable_epoch_unavailable")
-	}
+	// Do not reread the durable receipt, immutable epoch and witness twice on
+	// every steady normal/ramp cycle. The unconditional live SQL/state
+	// validation immediately before the final health/renewal CAS below remains
+	// authoritative; no receipt or permission is cached across controller Steps.
 	if time.Since(c.lastAlertAck) >= time.Second {
 		if err := c.audit(ctx, Event{
 			Kind:     "feishu_safety_heartbeat",

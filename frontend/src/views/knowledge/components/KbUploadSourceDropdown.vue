@@ -70,14 +70,15 @@ import { ref, computed, h } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { MessagePlugin, Icon as TIcon } from 'tdesign-vue-next'
 import { AddIcon, FileAddIcon, UploadIcon, FolderAddIcon, LinkIcon, EditIcon } from 'tdesign-icons-vue-next'
-import { MAX_FILE_SIZE_MB } from '@/utils/uploadLimits'
+import { nextTick } from 'vue'
+import { useAuthStore } from '@/stores/auth'
+import { useEditorResourcesStore } from '@/stores/editorResources'
 import { preflightOfficeFiles } from '@/utils/officeEncryption'
 import { isFeishuDocumentURL } from '@/api/feishuPersonal'
 import { feishuMessages } from '@/i18n/feishuPersonal'
 import {
   filterUploadFiles,
-  getUploadRejectionNotice,
-  summarizeUploadRejections,
+  type UploadPreflight,
 } from '../utils/uploadSources'
 
 const props = withDefaults(defineProps<{
@@ -103,7 +104,7 @@ const props = withDefaults(defineProps<{
 })
 
 const emit = defineEmits<{
-  files: [files: File[]]
+  files: [files: File[], preflight: UploadPreflight]
   url: [url: string]
   manual: []
   feishu: [url: string]
@@ -179,40 +180,28 @@ const handleActionSelect = (data: { value: string }) => {
   }
 }
 
-const notifyFilterResult = (result: ReturnType<typeof filterUploadFiles>) => {
-  const { validFiles, rejectedFiles } = result
-  const summary = summarizeUploadRejections(rejectedFiles)
-  const { videoFilteredCount } = summary
-
-  if (validFiles.length > 0 && videoFilteredCount > 0) {
-    MessagePlugin.warning(t('knowledgeBase.videosFilteredNoVLM', { count: videoFilteredCount }))
-  }
-  const rejectionNotice = getUploadRejectionNotice(summary, MAX_FILE_SIZE_MB)
-  if (rejectionNotice) {
-    MessagePlugin.warning(t(rejectionNotice.key, rejectionNotice.params))
-  }
-  return validFiles.length > 0
-}
-
 const handleFilesChange = async (event: Event, fromFolder: boolean) => {
+  const auth = useAuthStore()
+  const owner = `${auth.user?.id}:${auth.effectiveTenantId}`
+  const stillOwner = () => owner === `${auth.user?.id}:${auth.effectiveTenantId}`
   const input = event.target as HTMLInputElement
-  const files = input.files
-  if (!files || files.length === 0) return
-
-  const result = filterUploadFiles(files, {
-    supportedFileTypes: props.supportedFileTypes,
-    fromFolder,
-  })
-
-  if (!notifyFilterResult(result)) {
-    input.value = ''
+  const originalFiles = Array.from(input.files || [])
+  input.value = ''
+  if (!originalFiles.length) return
+  // Await the actual engine request before reading the parent's computed types.
+  try {
+    await useEditorResourcesStore().ensureParserEngines()
+    await nextTick()
+  } catch {
+    if (!stillOwner()) return
+    emit('files', [], { originalFiles, rejectedFiles: originalFiles.map(file => ({ file, reason: 'engine_unavailable' })) })
     return
   }
-
-  input.value = ''
+  if (!stillOwner()) return
+  const result = filterUploadFiles(originalFiles, { supportedFileTypes: props.supportedFileTypes, fromFolder })
   const checked = await preflightOfficeFiles(result.validFiles)
-  if (checked.rejected.length) MessagePlugin.error(`已跳过 ${checked.rejected.length} 个受限文件（${checked.rejected.slice(0, 3).map(f => f.name).join('、')}）。${checked.rejectionMessage}`)
-  if (checked.accepted.length) emit('files', checked.accepted)
+  if (!stillOwner()) return
+  emit('files', checked.accepted, { originalFiles, rejectedFiles: [...result.rejectedFiles, ...checked.rejectedDetails] })
 }
 
 const handleUrlDialogConfirm = () => {

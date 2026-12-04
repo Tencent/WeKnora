@@ -9,14 +9,16 @@ import (
 	apperrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/reranking"
+	"github.com/Tencent/WeKnora/internal/searchutil"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	secutils "github.com/Tencent/WeKnora/internal/utils"
 )
 
 // resolveRerankModelID picks the rerank model for a retrieval API request:
-// the requested ID, else the tenant RetrievalConfig, else the tenant's first
-// rerank model. It returns the ID and its source (types.RerankModelSource*),
+// the requested ID, else the tenant RetrievalConfig, else the tenant's active
+// purpose/deployment default (falling back to its first active rerank model).
+// It returns the ID and its source (types.RerankModelSource*),
 // or an empty ID when the tenant has no rerank model.
 //
 // A requested ID must name an active rerank model of the tenant; anything
@@ -50,10 +52,8 @@ func resolveRerankModelID(
 		logger.Warnf(ctx, "Rerank model auto-detection failed: %v", err)
 		return "", "", nil
 	}
-	for _, model := range models {
-		if model != nil && model.Type == types.ModelTypeRerank {
-			return model.ID, types.RerankModelSourceAuto, nil
-		}
+	if model := types.PickDefaultModel(models, types.ModelTypeRerank); model != nil {
+		return model.ID, types.RerankModelSourceAuto, nil
 	}
 	return "", "", nil
 }
@@ -148,7 +148,10 @@ func (s *knowledgeBaseService) hybridSearchWithRerank(ctx context.Context,
 	// rerank.top_k=200 the pool used to stop at the 50-hit floor.
 	params.MatchCount = max(params.MatchCount, topK)
 	probe := params
+	probe.MatchCount = max(probe.MatchCount, types.DefaultRetrievalTopK)
 	probe.SkipContextEnrichment = true
+	probe.ParentSlotAggregation = new(bool)
+	probe.DiversifyParentCandidates = params.UsesParentSlots()
 	handled, candidates, err := s.exactRecoveryHybridSearch(ctx, id, probe)
 	var pool []*types.IndexWithScore
 	if err != nil {
@@ -164,8 +167,13 @@ func (s *knowledgeBaseService) hybridSearchWithRerank(ctx context.Context,
 		if err != nil {
 			return nil, err
 		}
-		pool = chunks[:min(len(chunks), max(topK, types.DefaultRetrievalTopK))]
-		candidates, err = s.processSearchResults(ctx, pool, true)
+		selection := individualChunkSlots
+		if params.UsesParentSlots() {
+			selection = diverseParentCandidates
+		}
+		pool = boundedSearchCandidatePool(chunks, selection)
+		candidates, err = s.processSearchResultsSelected(ctx, pool,
+			max(topK, types.DefaultRetrievalTopK), true, nil, selection)
 		if err != nil {
 			return nil, err
 		}
@@ -184,18 +192,30 @@ func (s *knowledgeBaseService) hybridSearchWithRerank(ctx context.Context,
 	}
 	diag.CandidateCount = len(candidates)
 
-	final := s.rerankCandidates(modelCtx, modelID, params.QueryText, candidates, threshold, topK, diag)
+	final := s.rerankCandidatesWithParentSlots(modelCtx, modelID, params.QueryText,
+		candidates, threshold, topK, diag, params.UsesParentSlots())
 	diag.ResultCount = len(final)
 	logger.Infof(ctx, "Hybrid search rerank: kb=%s model=%s(%s) outcome=%s candidates=%d results=%d",
 		secutils.SanitizeForLog(id), modelID, modelSource, diag.Outcome, len(candidates), len(final))
 
-	if params.SkipContextEnrichment || len(final) == 0 {
+	if len(final) == 0 {
 		out.Results = final
 		return out, nil
 	}
-	out.Results, err = s.enrichRerankedResults(ctx, pool, final)
+	out.Results, err = s.refreshRerankedResults(ctx, pool, final, params.SkipContextEnrichment)
 	if err != nil {
 		return nil, err
+	}
+	// Diagnostics count scored primary rows, excluding added context chunks.
+	returned := make(map[string]bool, len(out.Results))
+	for _, row := range out.Results {
+		returned[row.ID] = true
+	}
+	diag.ResultCount = 0
+	for _, row := range final {
+		if returned[row.ID] {
+			diag.ResultCount++
+		}
 	}
 	return out, nil
 }
@@ -211,7 +231,18 @@ func (s *knowledgeBaseService) rerankCandidates(
 	topK int,
 	diag *types.RerankDiagnostics,
 ) []*types.SearchResult {
+	return s.rerankCandidatesWithParentSlots(ctx, modelID, query, candidates, threshold, topK, diag, false)
+}
+
+func (s *knowledgeBaseService) rerankCandidatesWithParentSlots(
+	ctx context.Context, modelID, query string, candidates []*types.SearchResult,
+	threshold float64, topK int, diag *types.RerankDiagnostics, parentSlots bool,
+) []*types.SearchResult {
 	retrievalOrder := candidates[:min(len(candidates), topK)]
+	if parentSlots {
+		retrievalOrder = searchutil.CollapseParentSlots(candidates)
+		retrievalOrder = retrievalOrder[:min(len(retrievalOrder), topK)]
+	}
 	if len(candidates) == 0 {
 		diag.Outcome = types.RerankOutcomeNoCandidates
 		return nil
@@ -235,28 +266,42 @@ func (s *knowledgeBaseService) rerankCandidates(
 		return nil
 	}
 
-	res := reranking.Rerank(ctx, model, query, candidates, reranking.Options{
+	options := reranking.Options{
 		Threshold:        threshold,
 		TopK:             topK,
 		FallbackMinScore: reranking.DefaultFallbackMinScore,
-	})
+	}
+	if parentSlots {
+		options.TopK = 0
+		options.DiversifyParents = true
+	}
+	res := reranking.Rerank(ctx, model, query, candidates, options)
 	modelSource := diag.ModelSource
 	*diag = res.Diagnostics
 	diag.ModelID, diag.ModelSource = modelID, modelSource
 	if diag.Outcome == types.RerankOutcomeModelError {
 		return retrievalOrder
 	}
+	if parentSlots {
+		grouped := searchutil.CollapseParentSlots(res.Results)
+		picks := reranking.SelectMMR(ctx, grouped, min(topK, len(grouped)), reranking.DefaultMMRLambda)
+		final := make([]*types.SearchResult, 0, len(picks))
+		for _, index := range picks {
+			final = append(final, grouped[index])
+		}
+		return final
+	}
 	return res.Results
 }
 
-// enrichRerankedResults adds the parent / nearby / relation context chunks
-// of the reranked rows. processSearchResults rebuilds the primary rows from
-// storage, so they are swapped back for the reranked rows, which carry the
-// rerank scores and metadata.
-func (s *knowledgeBaseService) enrichRerankedResults(
+// refreshRerankedResults revalidates scored rows and optionally adds context.
+// A model call can outlive document cancellation, disablement or an edit, so
+// callers skipping enrichment must still pass the same revision and read fences.
+func (s *knowledgeBaseService) refreshRerankedResults(
 	ctx context.Context,
 	pool []*types.IndexWithScore,
 	reranked []*types.SearchResult,
+	skipEnrichment bool,
 ) ([]*types.SearchResult, error) {
 	if _, _, _, _, exact := types.ExactPublishedDocumentIdentity(ctx); !exact && s.personalRecovery != nil &&
 		len(reranked) > 0 {
@@ -285,7 +330,7 @@ func (s *knowledgeBaseService) enrichRerankedResults(
 						localResults = append(localResults, candidate)
 					}
 				}
-				rows, err := s.enrichRerankedResults(doc.ctx, localPool, localResults)
+				rows, err := s.refreshRerankedResults(doc.ctx, localPool, localResults, skipEnrichment)
 				if err != nil {
 					return nil, err
 				}
@@ -302,6 +347,7 @@ func (s *knowledgeBaseService) enrichRerankedResults(
 		byChunkID[c.ChunkID] = c
 	}
 	rerankedByID := make(map[string]*types.SearchResult, len(reranked))
+	revisions := make(map[string]int, len(reranked))
 	primary := make([]*types.IndexWithScore, 0, len(reranked))
 	for _, r := range reranked {
 		c, ok := byChunkID[r.ID]
@@ -312,14 +358,15 @@ func (s *knowledgeBaseService) enrichRerankedResults(
 		scored.Score = r.Score
 		primary = append(primary, &scored)
 		rerankedByID[r.ID] = r
+		revisions[r.ID] = r.ContentRevision
 	}
 
-	enriched, err := s.processSearchResults(ctx, primary, false)
+	enriched, err := s.processSearchResultsAtRevisions(ctx, primary, len(primary), skipEnrichment, revisions)
 	if err != nil {
 		return nil, err
 	}
 	for i, r := range enriched {
-		if rr, ok := rerankedByID[r.ID]; ok {
+		if rr, ok := rerankedByID[r.ID]; ok && rr.ContentRevision == r.ContentRevision {
 			enriched[i] = rr
 		}
 	}

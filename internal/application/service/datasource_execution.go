@@ -62,6 +62,9 @@ func (s *DataSourceService) ProcessSync(ctx context.Context, task *asynq.Task) (
 			return nil // Duplicate/terminal delivery is never a new execution.
 		}
 		if prepareErr != nil {
+			if errors.Is(prepareErr, feishusynccontrol.ErrNotReady) {
+				return s.waitAutomaticSourceAdmission(ctx, payload, prepareErr)
+			}
 			if !syncTaskCanRetry(ctx, prepareErr) {
 				if finalizer, ok := repo.(interface {
 					FinalizeReleasedExecution(context.Context, *types.SyncLog) (bool, error)
@@ -84,6 +87,9 @@ func (s *DataSourceService) ProcessSync(ctx context.Context, task *asynq.Task) (
 	}
 	e, claimed, err := repo.ClaimExecution(ctx, payload.DataSourceID, payload.SyncLogID, payload.TenantID)
 	if err != nil {
+		if automatic && errors.Is(err, feishusynccontrol.ErrNotReady) {
+			return s.waitAutomaticSourceAdmission(ctx, payload, err)
+		}
 		return err
 	}
 	if !claimed {

@@ -1,0 +1,36 @@
+{
+  "initial_head": "12c4fe098542b9ef6fb3c46a7ed97e2c0703b568",
+  "initial_cloud": "FAIL_TEST_FIXTURE_COMPILATION",
+  "cause": "Copied upstream fixture omitted local constructor ModelPolicyService argument",
+  "correction": "Use NewModelHandler(stub, nil), as existing local handler unit tests do; production policy unchanged",
+  "local_handler_build": "PASS",
+  "local_handler_vet_including_test_typecheck": "PASS",
+  "local_http_runtime": "NOT_RUN",
+  "baseline_behavior_reproduction": "NOT_RUN_REQUIRED_CLOUD",
+  "candidate_native_behavior": "NOT_RUN_REQUIRED_CLOUD",
+  "live_model_business_use": "NOT_RUN",
+  "cost_effect": "NOT_RUN",
+  "deployment": "NOT_RUN",
+  "logs": {
+    "model-partial-identity-build.log": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "model-partial-identity-vet.log": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "ci-failed-47066719889.log": {
+      "sha256": "b36e9499d34675f2a9542403c43f7b5fbf8b3867ecfff32e0e59586aa70cb69f",
+      "bytes": 7116
+    },
+    "ci-failed-47066719972.log": {
+      "sha256": "8901994f29d731dc42f9c489743268e21017c6a688ea9e3be0d407687f569537",
+      "bytes": 2315
+    },
+    "ci-failed-47066719969.log": {
+      "sha256": "d010ae9933ae8c0a31f4e39442e0e4b221a89287e8c7fb3285f6a5483c3d20fd",
+      "bytes": 3625
+    }
+  }
+}

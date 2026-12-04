@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Tencent/WeKnora/internal/models/physicalcall"
 	"github.com/Tencent/WeKnora/internal/utils"
 )
 
@@ -42,6 +43,13 @@ func trip(g *Guard, reason string) {
 // sources. Deadlines and errors not caused by that caller remain fail-closed.
 // Reasons are fixed categories; never include URLs, response bodies or errors.
 func tripRequestFailure(caller context.Context, g *Guard, err error, embedding bool, phase string) {
+	// This exact internal sentinel is a local audit-store admission failure,
+	// never evidence that source authority, Redis or the provider has failed.
+	// Real network failures retain their original errors, including when an
+	// audit terminal write also failed. Do not stop independent sources here.
+	if err == physicalcall.ErrLedgerUnavailable {
+		return
+	}
 	if g.localClosed.Load() ||
 		(errors.Is(err, context.Canceled) && errors.Is(caller.Err(), context.Canceled)) {
 		return
