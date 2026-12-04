@@ -63,7 +63,7 @@ jobs:
           from pathlib import Path
           rows=[json.loads(line) for line in Path('duplicate-corpus-evidence/baseline.jsonl').read_text().splitlines()]
           assert not any(r.get('Action') in ('build-fail','skip') for r in rows)
-          failures={r['Test'] for r in rows if r.get('Action')=='fail'}
+          failures={r['Test'] for r in rows if r.get('Action')=='fail' and r.get('Test')}
           prefix='TestEvaluationDatasetDuplicateDistractor'
           expected={prefix+'AdmissionContract/unrelated_duplicate',prefix+'AdmissionContract/unrelated_across_questions',
                     prefix+'RuntimeCorpus/sqlite',prefix+'RuntimeCorpus/postgres'}
