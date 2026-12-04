@@ -8,6 +8,10 @@ PR457 is accepted with optional Personal MCP record metadata and18 total native 
 
 The following sections are historical checkpoints at their stated revisions.
 
+## Source citation candidate after159d00a7
+
+Upstream #4544 and #5409 are adapted as one source-reference unit: one-pass occurrence indexing retains exact numeric/duplicate/order gates; math-closing delimiters keep their citation newline for kb/web tags. Go package baseline28 PASS, candidate race x3=84 PASS0skip; unchanged expanded math contracts baseline9assertFAIL2controls -> candidate11PASS. Related frontend84PASS; corrected npm type-checkPASS. Windows2000-row microbench medians improve2.79x for distinct prefixes and4.42x for shared prefixes, with additional index allocation and no worst-case linearity/business speed claim. [Actual logs, failed invocation and scope](evidence/source-citation-fidelity-native.json). Cloud CI, uniform test deployment, real PDF/web/MCP source fidelity, business A/B and production are NOT_RUN at creation; no model call, migration, parser mode, permission or tool protocol change. Implementing these two already-reviewed commits adds zero audit count.
+
 ## Current second module batch at2616e6a5
 
 [Batch133](133-next-module-source-review.md) adds60 source reviews across models/data sources/Wiki: cumulative274 reviewed, original853 queue582 pending, full inventory968 semantic pending and zero stale. Two source-delta revalidations add zero; the prior batch132 adds60, so the two batches contribute120 actual new reviews. Implementations, CI, test deployment, real business acceptance and production remain distinct states.
@@ -16,6 +20,7 @@ Accepted451 ordinary OCR truncation has13 successful/3 skipped exact-head checks
 
 The following sections are historical checkpoints at their stated source revisions.
 
+
 ## Current module-batch checkpoint159d00a7
 
 [Batch132](132-batch-retrieval-and-model-source-review.md) adds60 actual final-chain source reviews; original853 queue now642 remaining. The full inventory is214 REVIEWED/0 STALE/1028 PENDING; five source-delta revalidations add zero counts. Accepted446/448/449/450 include OCR validation, manifest repair, alternate spreadsheet bounds and canonical citation spans, with exact-head CI and retained failed-baseline evidence. Ordinary OCR truncation is now accepted as #451 at2616e6a5 (13 SUCCESS/3 SKIP); its native same-contract model120 and worker198 race PASS retain zero skips. The214-review inventory remains explicitly frozen at159d00a7; implementing/revalidating451 adds zero audit count.
@@ -23,6 +28,7 @@ The following sections are historical checkpoints at their stated source revisio
 Test host resource pressure is now low across sustained PSI windows, MySQL primary is healthy and the recovery-related copy is paused. Existing bounded environment reuse has resumed: immutable9639 Linux metrics53 totalPASS and actual PostgreSQL dataset persistence/version/tenant isolation/concurrent import4 totalPASS. The first service-binary attempt failed before tests due missing Jieba dictionaries; the corrected attempt uses the exact pinned module assets and the same binary/tests. One disposable test DB was reused, its random test schemas cleaned themselves, no business/model calls or service switch occurred. New-container swap-limit admission remains BLOCKED; uniform deployment, real business A/B/web/Codex/GoMCP and production are NOT_RUN. CI and synthetic/unit/fixture checks are not business acceptance.
 
 The following sections are historical snapshots at their stated revisions.
+
 
 ## Current accepted checkpoint39468b10
 
