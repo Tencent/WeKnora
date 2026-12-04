@@ -27,7 +27,7 @@ class ContentClockTest(unittest.TestCase):
           op text,payload jsonb);''')
         self.db.execute("INSERT INTO knowledges(id,knowledge_base_id,title) VALUES('historical','a','Before instrumentation')")
         self.before = self.db.execute('SELECT to_jsonb(k)::text FROM knowledges k').fetchone()[0]
-        self.db.execute((ROOT/'migrations/versioned/003059_content_change_clocks.up.sql').read_text(encoding='utf8'))
+        self.db.execute((ROOT/'migrations/versioned/003060_content_change_clocks.up.sql').read_text(encoding='utf8'))
 
     def tearDown(self):
         self.db.execute(f'DROP SCHEMA {self.schema} CASCADE')
@@ -92,7 +92,7 @@ class ContentClockTest(unittest.TestCase):
         self.assertGreater(self.time(),published)
 
     def test_down_is_additive_and_preserves_business_rows(self):
-        self.db.execute((ROOT/'migrations/versioned/003059_content_change_clocks.down.sql').read_text(encoding='utf8'))
+        self.db.execute((ROOT/'migrations/versioned/003060_content_change_clocks.down.sql').read_text(encoding='utf8'))
         self.assertEqual(self.before,self.db.execute('SELECT to_jsonb(k)::text FROM knowledges k').fetchone()[0])
 
     def test_faq_answers_count_but_reindex_configuration_does_not(self):

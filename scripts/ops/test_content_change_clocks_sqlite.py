@@ -18,7 +18,7 @@ class SQLiteContentClockTest(unittest.TestCase):
           CREATE TABLE task_pending_ops(id TEXT PRIMARY KEY,scope TEXT,scope_id TEXT,op TEXT,payload TEXT);
           INSERT INTO knowledges(id,knowledge_base_id,title) VALUES('old','a','Historical');''')
         self.original = self.db.execute('SELECT * FROM knowledges').fetchone()
-        self.db.executescript((ROOT/'migrations/sqlite/003059_content_change_clocks.up.sql').read_text(encoding='utf8'))
+        self.db.executescript((ROOT/'migrations/sqlite/003060_content_change_clocks.up.sql').read_text(encoding='utf8'))
 
     def tearDown(self):
         self.db.close()
@@ -75,7 +75,7 @@ class SQLiteContentClockTest(unittest.TestCase):
         self.assertIsNone(self.time('b'))
 
     def test_down_preserves_business_data(self):
-        self.db.executescript((ROOT/'migrations/sqlite/003059_content_change_clocks.down.sql').read_text(encoding='utf8'))
+        self.db.executescript((ROOT/'migrations/sqlite/003060_content_change_clocks.down.sql').read_text(encoding='utf8'))
         self.assertEqual(self.original,self.db.execute('SELECT * FROM knowledges').fetchone())
 
     def test_faq_answers_count_but_reindex_configuration_does_not(self):
