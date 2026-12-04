@@ -1,0 +1,59 @@
+{
+  "source": "2a378c667c80eeac0314788704f4a0920b9be700",
+  "branch": "release/upstream-v091-2a378c66",
+  "requests": [
+    {
+      "workflow": "upstream-v091-release-material.yml",
+      "status": "DISPATCH_ACCEPTED",
+      "exit_code": 0
+    },
+    {
+      "workflow": "knowledge-folder-images.yml",
+      "status": "DISPATCH_ACCEPTED",
+      "exit_code": 0
+    },
+    {
+      "workflow": "feishu-docreader-isolated.yml",
+      "status": "DISPATCH_ACCEPTED",
+      "exit_code": 0
+    }
+  ],
+  "deployment": "NOT_RUN",
+  "server_operations": false,
+  "qualification": "CANDIDATE_BUILD_NOT_RELEASE_ACCEPTANCE",
+  "later_candidate_excluded": [
+    461,
+    462,
+    463
+  ],
+  "created_utc": "2026-12-04T04:09:13.514906+00:00",
+  "observed_runs": [
+    {
+      "conclusion": "success",
+      "databaseId": 47264447265,
+      "event": "workflow_dispatch",
+      "headSha": "2a378c667c80eeac0314788704f4a0920b9be700",
+      "name": "Feishu isolated structured DocReader image",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "databaseId": 47264441774,
+      "event": "workflow_dispatch",
+      "headSha": "2a378c667c80eeac0314788704f4a0920b9be700",
+      "name": "Knowledge folder release candidate images",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "databaseId": 47264436105,
+      "event": "workflow_dispatch",
+      "headSha": "2a378c667c80eeac0314788704f4a0920b9be700",
+      "name": "Upstream v091 pinned release material",
+      "status": "completed"
+    }
+  ],
+  "artifact_source_verification": "NOT_RUN",
+  "native_artifact_source_verification": "PASS",
+  "image_archive_config_layer_payload_verification": "NOT_RUN"
+}
