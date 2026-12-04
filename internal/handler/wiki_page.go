@@ -47,6 +47,10 @@ func NewWikiPageHandler(
 
 // validateWikiKB validates that the KB exists and is a wiki type
 func (h *WikiPageHandler) validateWikiKB(c *gin.Context) (string, uint64, error) {
+	return h.validateWikiKBReadMode(c, true)
+}
+
+func (h *WikiPageHandler) validateWikiKBReadMode(c *gin.Context, publishedRead bool) (string, uint64, error) {
 	ctx := c.Request.Context()
 	kbID := secutils.SanitizeForLog(c.Param("kb_id"))
 	tenantID := c.GetUint64(types.TenantIDContextKey.String())
@@ -55,7 +59,7 @@ func (h *WikiPageHandler) validateWikiKB(c *gin.Context) (string, uint64, error)
 		return "", 0, errors.NewBadRequestError("Knowledge base ID is required")
 	}
 
-	readSelected := !types.LocalSourceContentRead(ctx) && c.Request.Method == http.MethodGet &&
+	readSelected := publishedRead && !types.LocalSourceContentRead(ctx) && c.Request.Method == http.MethodGet &&
 		repository.WikiDocumentSelectionForKB(kbID) && types.WorkspaceWebReadTenant(ctx) != 0
 	lookup := ctx
 	if readSelected {

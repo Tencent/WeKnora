@@ -2,6 +2,22 @@ import { notificationsZh } from '../notificationMessages'
 import { branding } from '../../config/branding'
 
 export default {
+  wikiTableReview: {
+    open: "查看保留的复核元数据",
+    boundary: "查看元数据不会调用模型。恢复调度不等于采用候选内容；输入变化后可能产生新的模型费用。",
+    failed: "复核详情不可用或复核身份已变化，请刷新状态后重试。",
+    sourceUnverified: "无法确认当前来源访问权限或版本，候选标识已隐藏。",
+    unavailable: "没有可验证关联的候选元数据。",
+    total: "已关联 {count} 条记录，每页最多显示 32 条。",
+    unassociated: "部分拒写没有可验证的关联结果，本视图可能不完整。",
+    protectedVersion: "受保护的已存页面版本：{version}",
+    absentInput: "生成输入：当时页面不存在（版本 0）。",
+    inputVersion: "生成输入页面版本：{version}",
+    next: "下一页（最多 32 条）",
+    pageUnverified: "无法验证当前受保护页面，保留元数据不代表内容已获批准。",
+    pageUnchanged: "受保护页面仍与记录版本一致，候选内容尚未采用。",
+    pageChanged: "受保护页面已经变化，保留的候选内容尚未采用。",
+  },
   documentProgress: {
     kbDescription: '查看本知识库的文档与 Wiki 处理进度，按需启动已有待处理任务；历史失败和已生成内容均保留。',
     queueView: '队列任务',

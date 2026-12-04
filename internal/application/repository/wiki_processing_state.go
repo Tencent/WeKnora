@@ -61,6 +61,8 @@ func ResolveWikiProcessingBlockIfIdle(
 // WikiProcessingBlock is metadata only. Original work, payloads, claims and
 // attempt identities remain in their original lanes, untouched.
 type WikiProcessingBlock struct {
+	StrictReview *types.WikiStrictReviewMetadata `json:"review_metadata_v1,omitempty"`
+
 	ReviewID                 string            `json:"review_id,omitempty"`
 	Reason                   string            `json:"reason"`
 	CheckedAt                time.Time         `json:"checked_at"`
@@ -162,9 +164,25 @@ func WriteWikiProcessingBlock(
 		var previous WikiProcessingBlock
 		if json.Unmarshal(row.Payload, &previous) == nil {
 			if previous.Reason == "strict_table_review_required" {
+				if reason == previous.Reason {
+					// A generic status refresh has no new evidence and must not
+					// rotate the review identity or overwrite retained metadata.
+					return nil
+				}
 				grant, _ := ctx.Value(strictTableReviewResolutionKey{}).(strictTableReviewResolution)
 				if reason == "" && (grant.KB != kb || grant.ReviewID == "" || grant.ReviewID != previous.ReviewID) {
 					return nil
+				}
+				if reason == "" {
+					if err := tx.Create(&types.TaskPendingOp{
+						TenantID: tenant, TaskType: "wiki:table_review",
+						Scope: wikiReviewAuditScope, ScopeID: kb,
+						Op: "snapshot", DedupKey: previous.ReviewID,
+						EnqueuedAt: time.Now().UTC(),
+						Payload:    append(json.RawMessage(nil), row.Payload...),
+					}).Error; err != nil {
+						return err
+					}
 				}
 				if reason != "" && reason != "strict_table_review_required" {
 					return nil

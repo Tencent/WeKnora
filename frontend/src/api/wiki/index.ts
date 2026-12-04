@@ -361,3 +361,46 @@ export function rebuildWikiLinks(kbId: string) {
 export function resumeStrictWikiTableReview(kbId: string, checked_at: string, review_id: string) {
   return post(`/api/v1/knowledgebase/${kbId}/wiki/table-review/resume`, { checked_at, review_id });
 }
+
+export interface WikiStrictReviewReference {
+  protected_slug: string;
+  protected_page_id: string;
+  protected_version: number;
+  generation_input_version: number;
+  generation_input_page_id?: string;
+  generation_input_etag?: string;
+  protected_body_etag?: string;
+  proposed_content_digest?: string;
+  refusal_class?: string;
+  checkpoint_key?: string;
+  result_sha256?: string;
+  source_set_fingerprint?: string;
+  retention_status?: string;
+}
+
+export interface WikiStrictTableReviewEntry {
+  status: 'unavailable' | 'source_changed_or_unverified' | 'retained_protected_page_unverified'
+    | 'retained_protected_page_unchanged' | 'retained_protected_page_changed';
+  reference?: WikiStrictReviewReference;
+}
+
+export interface WikiStrictTableReviewView {
+  review_id: string;
+  checked_at: string;
+  group_id?: string;
+  status: 'metadata_only' | 'unavailable' | 'source_unverified';
+  total: number;
+  unassociated: boolean;
+  entries: WikiStrictTableReviewEntry[];
+  next_cursor?: string;
+}
+
+// Management-only, read-only endpoint. The server fixes each page at32 entries.
+// Exact block identity and opaque cursor are never inferred from a latest row.
+export function getStrictWikiTableReview(kbId: string, checkedAt: string, reviewId: string, cursor = '') {
+  const query = new URLSearchParams({ checked_at: checkedAt, review_id: reviewId });
+  if (cursor) query.set('cursor', cursor);
+  return get<{ success: true; data: WikiStrictTableReviewView }>(
+    `/api/v1/knowledgebase/${encodeURIComponent(kbId)}/wiki/table-review?${query.toString()}`,
+  );
+}

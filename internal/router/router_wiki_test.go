@@ -199,6 +199,7 @@ func TestWikiWriteRoutesDenyOutOfScopeAPIKeyKB(t *testing.T) {
 		{http.MethodPut, "/api/v1/knowledgebase/kb-other/wiki/issues/1/status"},
 		{http.MethodPost, "/api/v1/knowledgebase/kb-other/wiki/revert"},
 		{http.MethodPost, "/api/v1/knowledgebase/kb-other/wiki/table-review/resume"},
+		{http.MethodGet, "/api/v1/knowledgebase/kb-other/wiki/table-review"},
 	}
 
 	for _, tc := range cases {
@@ -209,5 +210,27 @@ func TestWikiWriteRoutesDenyOutOfScopeAPIKeyKB(t *testing.T) {
 			engine.ServeHTTP(rec, req)
 			require.Equal(t, http.StatusForbidden, rec.Code, "body=%s", rec.Body.String())
 		})
+	}
+}
+
+func TestWikiStrictReviewRouteRequiresManagementCapability(t *testing.T) {
+	for _, full := range []bool{false, true} {
+		scope := &types.TenantAPIKeyScope{
+			KnowledgeBaseIDs: types.StringArray{"kb-allowed"}, FullAccess: full,
+			Capabilities: types.StringArray{string(types.APIKeyCapabilityRetrieve)},
+		}
+		engine := newKBRouteTestEngine(t, 1, tenantKBLookupFixture(), scope,
+			func(r *gin.RouterGroup, guards *rbacGuards) {
+				r.Use(guards.ensureAPIKeyAuthorizer().Middleware())
+				RegisterWikiPageRoutes(r, &handler.WikiPageHandler{}, guards)
+			})
+		recorder := httptest.NewRecorder()
+		engine.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet,
+			"/api/v1/knowledgebase/kb-allowed/wiki/table-review", nil))
+		if full {
+			require.Equal(t, http.StatusBadRequest, recorder.Code, "manager reaches validation")
+		} else {
+			require.Equal(t, http.StatusForbidden, recorder.Code, "retrieve cannot read review metadata")
+		}
 	}
 }

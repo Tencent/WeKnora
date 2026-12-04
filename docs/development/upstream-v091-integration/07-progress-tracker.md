@@ -1,5 +1,9 @@
 # 专项进度与交付台账
 
+## Wiki 严格拒写结果管理候选
+
+本批复用现有 checkpoint/物理账本和保留式恢复，新增精确拒写引用、不可变元数据审计、管理专用 GET 与页面；见 [146-wiki-retained-review-management.md](146-wiki-retained-review-management.md)。SQLite/Handler/Router 与前端定向回归 PASS；Service 本机链接 FAIL、行为 NOT_RUN；云端真实 PG/race、测试部署、真实业务和生产均 NOT_RUN。此开发不增加上游语义复核计数，不代表原表格首次生成保真已经完成。
+
 ## Batch147 source checkpoint
 
 运行交付另见 [e4c5111b 测试部署与验收](148-e4c-test-deployment-and-acceptance.md)：统一测试环境已部署，网页、Go Personal MCP、真实 Codex 与三模式合成 XLSX RPC 验证通过；业务 A/B、真实 Office 原件保真和生产发布仍 NOT_RUN。新 main 的 CI 结果不继承为 e4c 之外代码的运行验收。

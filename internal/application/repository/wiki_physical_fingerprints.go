@@ -15,6 +15,10 @@ func WikiPhysicalSourceFingerprints(ctx context.Context, ids []string) (revision
 	if !present || p == nil {
 		return "", "", false
 	}
+	return wikiPhysicalProofFingerprints(p, ids)
+}
+
+func wikiPhysicalProofFingerprints(p *wikiGenerationProof, ids []string) (revision, inputs string, ok bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	ids = append([]string(nil), ids...)

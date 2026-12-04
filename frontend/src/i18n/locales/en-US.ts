@@ -2,6 +2,22 @@ import { notificationsEn } from '../notificationMessages'
 import { branding } from '../../config/branding'
 
 export default {
+  wikiTableReview: {
+    open: "View retained review metadata",
+    boundary: "Viewing metadata makes no model call. Resuming scheduling does not adopt a candidate. Changed inputs may incur another model charge.",
+    failed: "Review details are unavailable or the review identity changed. Refresh the status before trying again.",
+    sourceUnverified: "Source access or its current version could not be verified. Candidate identifiers are hidden.",
+    unavailable: "No verified associated candidate metadata is available.",
+    total: "Associated references: {count}. Each page shows at most 32.",
+    unassociated: "Some refusals have no verified associated result. This view may be incomplete.",
+    protectedVersion: "Protected stored page version: {version}",
+    absentInput: "Generation input: the page did not exist (version 0).",
+    inputVersion: "Generation input page version: {version}",
+    next: "Next page (up to 32)",
+    pageUnverified: "The current protected page could not be verified. Retained metadata is not approval.",
+    pageUnchanged: "The protected page still matches its recorded version. The candidate has not been applied.",
+    pageChanged: "The protected page has changed. The retained candidate has not been applied.",
+  },
   documentProgress: {
     kbDescription: 'View document and Wiki progress in this knowledge base and start existing pending work. Failure history and generated content are retained.',
     queueView: 'Queue tasks',
