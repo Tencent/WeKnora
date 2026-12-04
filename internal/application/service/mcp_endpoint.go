@@ -42,6 +42,7 @@ type mcpEndpointService struct {
 	kbService      interfaces.KnowledgeBaseService
 	kbShareService interfaces.KBShareService
 	agentService   interfaces.CustomAgentService
+	modelService   interfaces.ModelService
 }
 
 // NewMCPEndpointService creates the workspace MCP endpoint service.
@@ -50,12 +51,14 @@ func NewMCPEndpointService(
 	kbService interfaces.KnowledgeBaseService,
 	kbShareService interfaces.KBShareService,
 	agentService interfaces.CustomAgentService,
+	modelService interfaces.ModelService,
 ) interfaces.MCPEndpointService {
 	return &mcpEndpointService{
 		repo:           repo,
 		kbService:      kbService,
 		kbShareService: kbShareService,
 		agentService:   agentService,
+		modelService:   modelService,
 	}
 }
 
@@ -113,6 +116,10 @@ func (s *mcpEndpointService) Create(
 	if err != nil {
 		return nil, "", err
 	}
+	rerankModelID, err := s.validateSearchRerankModel(ctx, tenantID, ep.SearchRerankModelID)
+	if err != nil {
+		return nil, "", err
+	}
 	rate, err := normalizeMCPEndpointRate(ep.RateLimitPerMinute)
 	if err != nil {
 		return nil, "", err
@@ -122,16 +129,17 @@ func (s *mcpEndpointService) Create(
 		return nil, "", err
 	}
 	row := &types.MCPEndpoint{
-		TenantID:           tenantID,
-		Name:               name,
-		Description:        strings.TrimSpace(ep.Description),
-		Enabled:            ep.Enabled,
-		TokenHash:          HashMCPEndpointToken(token),
-		TokenHint:          mcpEndpointTokenHint(token),
-		KnowledgeBaseIDs:   types.StringArray(kbIDs),
-		Tools:              types.StringArray(tools),
-		DefaultAgentID:     agentID,
-		RateLimitPerMinute: rate,
+		TenantID:            tenantID,
+		Name:                name,
+		Description:         strings.TrimSpace(ep.Description),
+		Enabled:             ep.Enabled,
+		TokenHash:           HashMCPEndpointToken(token),
+		TokenHint:           mcpEndpointTokenHint(token),
+		KnowledgeBaseIDs:    types.StringArray(kbIDs),
+		Tools:               types.StringArray(tools),
+		DefaultAgentID:      agentID,
+		SearchRerankModelID: rerankModelID,
+		RateLimitPerMinute:  rate,
 	}
 	if err := requireKeyCoversEndpoint(ctx, row); err != nil {
 		return nil, "", err
@@ -193,6 +201,13 @@ func (s *mcpEndpointService) Update(
 			return nil, err
 		}
 		ep.DefaultAgentID = agentID
+	}
+	if upd.SearchRerankModelID != nil {
+		modelID, err := s.validateSearchRerankModel(ctx, tenantID, *upd.SearchRerankModelID)
+		if err != nil {
+			return nil, err
+		}
+		ep.SearchRerankModelID = modelID
 	}
 	if upd.RateLimitPerMinute != nil {
 		rate, err := normalizeMCPEndpointRate(*upd.RateLimitPerMinute)
@@ -358,6 +373,17 @@ func (s *mcpEndpointService) validateAgent(ctx context.Context, tenantID uint64,
 		return "", apperrors.NewNotFoundError("agent not found")
 	}
 	return agentID, nil
+}
+
+func (s *mcpEndpointService) validateSearchRerankModel(
+	ctx context.Context, tenantID uint64, id string,
+) (string, error) {
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return "", nil
+	}
+	modelID, _, err := resolveRerankModelID(types.WithExecutionTenant(ctx, tenantID), s.modelService, id, nil)
+	return modelID, err
 }
 
 func normalizeMCPEndpointRate(rate int) (int, error) {

@@ -42,6 +42,7 @@ var errNoEndpoint = errors.New("mcp endpoint missing from request context")
 // Server wires the tool catalog onto an mcp-go server and exposes it as an
 // http.Handler.
 type Server struct {
+	modelService     interfaces.ModelService
 	kbService        interfaces.KnowledgeBaseService
 	knowledgeService interfaces.KnowledgeService
 	chunkService     interfaces.ChunkService
@@ -83,8 +84,10 @@ func NewServer(
 	resourceCatalog interfaces.ResourceCatalog,
 	fileService interfaces.FileService,
 	storageResolver interfaces.StorageBackendResolver,
+	modelService interfaces.ModelService,
 ) *Server {
 	s := &Server{
+		modelService:     modelService,
 		kbService:        kbService,
 		knowledgeService: knowledgeService,
 		chunkService:     chunkService,

@@ -753,6 +753,10 @@ export default {
         delete_document: 'Delete document',
         delete_documentDesc: 'Permanently delete a document and its index data'
       },
+      sectionSearch: 'Search settings',
+      searchRerankLabel: 'Rerank model',
+      searchRerankPlaceholder: 'Reranking disabled',
+      searchRerankHint: 'The selected model reranks search_knowledge results for every client using this endpoint.',
       sectionAsk: 'Ask settings',
       defaultAgentLabel: 'Default agent',
       defaultAgentPlaceholder: 'Built-in quick answer when empty',

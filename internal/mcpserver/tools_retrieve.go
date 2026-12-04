@@ -3,11 +3,13 @@ package mcpserver
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"regexp"
 	"strings"
 	"unicode"
 
 	"github.com/Tencent/WeKnora/internal/agent/tools"
+	"github.com/Tencent/WeKnora/internal/models/rerank"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/mark3labs/mcp-go/mcp"
 )
@@ -187,17 +189,33 @@ func (s *Server) handleSearchKnowledge(ctx context.Context, req mcp.CallToolRequ
 		}
 	}
 	return s.runSearchKnowledgeWithFilter(ctx, targets, strings.TrimSpace(query),
-		req.GetString("mode", tools.SearchModeHybrid), req.GetInt("limit", 0), nil)
+		req.GetString("mode", tools.SearchModeHybrid), req.GetInt("limit", 0), nil, ep)
 }
 
 // runSearchKnowledgeWithFilter executes the shared search_knowledge agent tool for
 // both the search_knowledge and grep_chunks endpoint tools.
 func (s *Server) runSearchKnowledgeWithFilter(
-	ctx context.Context, targets types.SearchTargets, query, mode string, limit int, pattern *regexp.Regexp,
+	ctx context.Context, targets types.SearchTargets, query, mode string, limit int,
+	pattern *regexp.Regexp, searchEndpoint *types.MCPEndpoint,
 ) (*mcp.CallToolResult, error) {
+	var model rerank.Reranker
+	status := searchRerankStatus{Outcome: types.RerankOutcomeDisabled}
+	if searchEndpoint != nil && searchEndpoint.SearchRerankModelID != "" {
+		status.Enabled = true
+		// Resolve on the endpoint workspace before retrieval switches to shared KB owners.
+		model = s.endpointReranker(ctx, searchEndpoint)
+		if model == nil {
+			status.Outcome = types.RerankOutcomeModelUnavailable
+		}
+	}
 	tool := tools.NewSearchKnowledgeTool(
-		s.kbService, s.knowledgeService, s.chunkService, targets, nil, s.cfg,
+		s.kbService, s.knowledgeService, s.chunkService, targets, model, s.cfg,
 	)
+	if model != nil {
+		tool.WithStrictResultLimit().WithRerankDiagnostics(func(diag types.RerankDiagnostics) {
+			status.Applied, status.Outcome = diag.Applied, diag.Outcome
+		})
+	}
 	if pattern != nil {
 		tool.WithPatternFilter(pattern)
 	}
@@ -211,7 +229,32 @@ func (s *Server) runSearchKnowledgeWithFilter(
 	}
 	args, _ := json.Marshal(callArgs)
 	res, execErr := tool.Execute(ctx, args)
+	if searchEndpoint != nil && execErr == nil && res != nil && res.Success {
+		res.Data["rerank"] = status
+		res.Output += fmt.Sprintf("\nRerank: %s (applied=%t).", status.Outcome, status.Applied)
+	}
 	return toolResultFromAgentTool(res, execErr), nil
+}
+
+// Only expose the execution state. Provider errors may contain private endpoint details.
+type searchRerankStatus struct {
+	Enabled bool                `json:"enabled"`
+	Applied bool                `json:"applied"`
+	Outcome types.RerankOutcome `json:"outcome"`
+}
+
+func (s *Server) endpointReranker(ctx context.Context, ep *types.MCPEndpoint) rerank.Reranker {
+	ctx = types.WithExecutionTenant(ctx, ep.TenantID)
+	// GetModelByID admits active tenant-owned and built-in models only.
+	model, err := s.modelService.GetModelByID(ctx, ep.SearchRerankModelID)
+	if err != nil || model == nil || model.Type != types.ModelTypeRerank {
+		return nil
+	}
+	r, err := s.modelService.GetRerankModel(ctx, model.ID)
+	if err != nil {
+		return nil
+	}
+	return r
 }
 
 func (s *Server) handleGrepChunks(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -242,7 +285,7 @@ func (s *Server) handleGrepChunks(ctx context.Context, req mcp.CallToolRequest) 
 			"word, identifier or phrase (for example \"timeout|deadline\" instead of \"^\\d+$\")"), nil
 	}
 	return s.runSearchKnowledgeWithFilter(
-		ctx, searchTargetsFor(kbs), terms, tools.SearchModeKeyword, req.GetInt("limit", 0), pattern,
+		ctx, searchTargetsFor(kbs), terms, tools.SearchModeKeyword, req.GetInt("limit", 0), pattern, nil,
 	)
 }
 

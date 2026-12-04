@@ -531,6 +531,10 @@ export default {
         delete_document: 'Удалить документ',
         delete_documentDesc: 'Безвозвратно удаляет документ и его индекс'
       },
+      sectionSearch: 'Настройки поиска',
+      searchRerankLabel: 'Модель переранжирования',
+      searchRerankPlaceholder: 'Переранжирование отключено',
+      searchRerankHint: 'Выбранная модель ранжирует результаты search_knowledge для всех клиентов этой конечной точки.',
       sectionAsk: 'Настройки вопросов',
       defaultAgentLabel: 'Агент по умолчанию',
       defaultAgentPlaceholder: 'Пусто — встроенный быстрый ответ',

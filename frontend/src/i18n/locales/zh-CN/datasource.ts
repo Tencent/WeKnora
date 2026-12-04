@@ -531,6 +531,10 @@ export default {
         delete_document: '删除文档',
         delete_documentDesc: '永久删除文档及其索引数据'
       },
+      sectionSearch: '检索设置',
+      searchRerankLabel: '重排模型',
+      searchRerankPlaceholder: '不启用重排',
+      searchRerankHint: '所选模型对通过此端点调用 search_knowledge 的所有客户端生效。',
       sectionAsk: '问答设置',
       defaultAgentLabel: '默认 Agent',
       defaultAgentPlaceholder: '未选择时使用内置快速问答',

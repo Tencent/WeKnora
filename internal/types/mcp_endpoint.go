@@ -40,12 +40,14 @@ type MCPEndpoint struct {
 	Tools StringArray `json:"tools" gorm:"type:jsonb;not null;default:'[]'"`
 	// DefaultAgentID is the agent used by the ask tool when the caller does
 	// not name one. Empty falls back to the workspace's builtin agent.
-	DefaultAgentID     string         `json:"default_agent_id"      gorm:"type:varchar(36);not null;default:''"`
-	RateLimitPerMinute int            `json:"rate_limit_per_minute" gorm:"not null;default:60"`
-	LastUsedAt         *time.Time     `json:"last_used_at,omitempty"`
-	CreatedAt          time.Time      `json:"created_at"`
-	UpdatedAt          time.Time      `json:"updated_at"`
-	DeletedAt          gorm.DeletedAt `json:"deleted_at" gorm:"index"`
+	DefaultAgentID string `json:"default_agent_id"      gorm:"type:varchar(36);not null;default:''"`
+	// SearchRerankModelID enables search reranking only when a model is selected.
+	SearchRerankModelID string         `json:"search_rerank_model_id" gorm:"type:varchar(64);not null;default:''"`
+	RateLimitPerMinute  int            `json:"rate_limit_per_minute" gorm:"not null;default:60"`
+	LastUsedAt          *time.Time     `json:"last_used_at,omitempty"`
+	CreatedAt           time.Time      `json:"created_at"`
+	UpdatedAt           time.Time      `json:"updated_at"`
+	DeletedAt           gorm.DeletedAt `json:"deleted_at" gorm:"index"`
 }
 
 // TableName returns the storage table.

@@ -531,6 +531,10 @@ export default {
         delete_document: '문서 삭제',
         delete_documentDesc: '문서와 인덱스 데이터를 영구 삭제합니다'
       },
+      sectionSearch: '검색 설정',
+      searchRerankLabel: '재순위 모델',
+      searchRerankPlaceholder: '재순위 지정 안 함',
+      searchRerankHint: '이 엔드포인트에서 search_knowledge를 호출하는 모든 클라이언트의 검색 결과에 선택한 모델이 적용됩니다.',
       sectionAsk: '질문 설정',
       defaultAgentLabel: '기본 에이전트',
       defaultAgentPlaceholder: '비어 있으면 내장 빠른 답변 사용',
