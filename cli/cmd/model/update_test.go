@@ -2,6 +2,7 @@ package modelcmd
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -78,4 +79,43 @@ func TestModelUpdate_RequiresAtLeastOneFlag(t *testing.T) {
 	assert.True(t, modelUpdateHasFlag(&UpdateOptions{flags: modelUpdateFlags{displayName: true}}))
 	assert.True(t, modelUpdateHasFlag(&UpdateOptions{APIKeyStdin: true}))
 	assert.True(t, modelUpdateHasFlag(&UpdateOptions{Params: []string{"k=v"}}))
+}
+
+func TestModelUpdate_DryRunReportsOnlyRequestedFieldChanges(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		flags []string
+		want  map[string]any
+	}{
+		{"description", []string{"--description", "new description"}, map[string]any{"description": "new description"}},
+		{
+			name:  "explicit false and empty",
+			flags: []string{"--default=false", "--display-name="},
+			want:  map[string]any{"default": false, "display_name": ""},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			out, _ := iostreams.SetForTest(t)
+			args := append([]string{"mdl_x", "--dry-run", "--format", "json"}, tc.flags...)
+			root := withRootHarnessModel(NewCmdUpdate(modelDryRunFactory(t)), args...)
+			require.NoError(t, root.Execute())
+
+			var envelope struct {
+				Meta struct {
+					Plan struct {
+						Args map[string]any
+					}
+				}
+			}
+			require.NoError(t, json.Unmarshal(out.Bytes(), &envelope))
+			for _, field := range []string{"description", "default", "display_name", "base_url"} {
+				value, present := envelope.Meta.Plan.Args[field]
+				want, wanted := tc.want[field]
+				assert.Equal(t, wanted, present, field)
+				if wanted {
+					assert.Equal(t, want, value, field)
+				}
+			}
+		})
+	}
 }
