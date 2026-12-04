@@ -64,6 +64,11 @@ func TestWikiStrictReviewRetainsExactReferencesAndIdempotentIdentity(t *testing.
 	raw, err := json.Marshal(payload)
 	require.NoError(t, err)
 	require.NoError(t, db.Model(&row).Update("payload", raw).Error)
+	// PostgreSQL JSONB normalizes whitespace/key order on storage. Compare
+	// duplicate writes and retained snapshots against the actual stored bytes.
+	var stored types.TaskPendingOp
+	require.NoError(t, db.First(&stored, row.ID).Error)
+	raw = stored.Payload
 	require.NoError(t, WriteWikiProcessingBlock(ctx, repo, 1, "review-kb", "strict_table_review_required"))
 	require.NoError(t, RecordStrictWikiTableReview(ctx, repo, 1, "review-kb", one))
 	var same types.TaskPendingOp
