@@ -23,3 +23,18 @@ test('global entry never inherits the previous knowledge-base search scope', t =
   assert.equal(store.initialScope, 'all')
   assert.equal(store.initialQuery, 'SSL代理')
 })
+
+test('collapsed library name filter stays visible in the count and resets with the other filters', t => {
+  const f = fixture(t)
+  const { vm } = f.component(new URL('../KnowledgeFilterBar.vue', import.meta.url), {}, {
+    query: 'SSL Proxy', access: 'all', status: 'all', sort: 'updated_desc',
+    accessOptions: [], statusOptions: [],
+  })
+  assert.equal(vm.activeCount, 1)
+  const events: Array<[string, unknown]> = []
+  vm.$.emit = (name: string, value: unknown) => { events.push([name, value]) }
+  vm.clear()
+  assert.deepEqual(events, [
+    ['update:query', ''], ['update:access', 'all'], ['update:status', 'all'],
+  ])
+})

@@ -1,7 +1,6 @@
 <template>
   <div class="knowledge-filter-bar">
-    <KnowledgeNameFilter :model-value="query" class="knowledge-filter-bar__query"
-      placeholder="筛选知识库名称或描述" @update:model-value="value => emit('update:query', value)" />
+    <KnowledgeDocumentSearchButton />
     <t-popup trigger="click" placement="bottom-right" :overlay-inner-style="{ padding: '16px' }">
       <t-button variant="text" :theme="activeCount ? 'primary' : 'default'" :aria-pressed="!!activeCount">
         <template #icon><t-icon name="filter" /></template>
@@ -9,6 +8,11 @@
       </t-button>
       <template #content>
         <div class="knowledge-filter-panel">
+          <div class="knowledge-filter-panel__field">
+            <span>知识库名称或描述</span>
+            <KnowledgeNameFilter :model-value="query"
+              placeholder="筛选知识库名称或描述" @update:model-value="value => emit('update:query', value)" />
+          </div>
           <div class="knowledge-filter-panel__field">
             <span>访问权限</span>
             <t-select :value="access" :options="accessOptions" aria-label="访问权限"
@@ -31,6 +35,7 @@
 import { computed } from 'vue'
 import ResourceSortControl from './ResourceSortControl.vue'
 import KnowledgeNameFilter from './KnowledgeNameFilter.vue'
+import KnowledgeDocumentSearchButton from './KnowledgeDocumentSearchButton.vue'
 import type { ResourceSortValue } from '@/utils/resourceSorting'
 import type { KnowledgeBaseAccessFilter, KnowledgeBaseStatusFilter } from '@/views/knowledge/kbExperience'
 const props = defineProps<{
@@ -47,17 +52,20 @@ const emit = defineEmits<{
   'update:status': [value: KnowledgeBaseStatusFilter]
   'update:sort': [value: ResourceSortValue]
 }>()
-const activeCount = computed(() => Number(props.access !== 'all') + Number(props.status !== 'all'))
-const clear = () => { emit('update:access', 'all'); emit('update:status', 'all') }
+const activeCount = computed(() => Number(Boolean(props.query.trim())) + Number(props.access !== 'all') + Number(props.status !== 'all'))
+const clear = () => {
+  emit('update:query', '')
+  emit('update:access', 'all')
+  emit('update:status', 'all')
+}
 </script>
 
 <style scoped>
 .knowledge-filter-bar { display: flex; align-items: center; gap: var(--app-space-2); margin-left: auto; }
-.knowledge-filter-bar__query { width: 220px; }
+.knowledge-filter-panel :deep(.knowledge-name-filter) { width: 100%; }
 .knowledge-filter-panel { display: flex; flex-direction: column; gap: var(--app-space-4); width: 240px; }
 .knowledge-filter-panel__field { display: flex; flex-direction: column; gap: var(--app-space-2); color: var(--td-text-color-primary); }
 @media (max-width: 760px) {
-  .knowledge-filter-bar { width: 100%; }
-  .knowledge-filter-bar__query { flex: 1; width: auto; min-width: 0; }
+  .knowledge-filter-bar { width: 100%; flex-wrap: wrap; }
 }
 </style>

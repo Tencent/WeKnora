@@ -9,7 +9,6 @@
           </template>
           <span>{{ $t('navigation.knowledgeBases') }}</span>
         </h2>
-        <div class="kb-header-actions"><KnowledgeDocumentSearchButton /></div>
       </div>
       <div class="kb-list-panel">
       <ResourceListToolbar hide-search :hide-scopes="authStore.isLiteMode" v-model="spaceSelection" v-model:query="keyword" :count-all="allKnowledgeBases"
@@ -723,7 +722,6 @@ import { listOrganizationSharedKnowledgeBases, type SharedKnowledgeBase, type Or
 import { mergeAllScopeKnowledgeBases, type OwnedKnowledgeBase, type SharedKnowledgeBaseLike } from './kbListMerge'
 import KnowledgeBaseEditorModal from './KnowledgeBaseEditorModal.vue'
 import KbWikiBadge from './components/KbWikiBadge.vue'
-import KnowledgeDocumentSearchButton from '@/components/KnowledgeDocumentSearchButton.vue'
 import KnowledgeBaseContentTime from '@/components/KnowledgeBaseContentTime.vue'
 import KnowledgeFilterBar from '@/components/KnowledgeFilterBar.vue'
 import { sortResourcesWithinGroups, RESOURCE_SORT_OPTIONS, type ResourceSortValue } from '@/utils/resourceSorting'

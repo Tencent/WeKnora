@@ -742,10 +742,11 @@ const sourceOptions = computed(() => [
 const updatedTimeRange = ref<string[]>([]);
 const filtersExpanded = ref(false);
 const activeFilterCount = computed(() =>
-  [selectedFileType.value, selectedParseStatus.value, selectedSource.value,
+  [docSearchKeyword.value.trim(), selectedFileType.value, selectedParseStatus.value, selectedSource.value,
     updatedTimeRange.value?.some(Boolean)].filter(Boolean).length + selectedTagIds.value.length,
 );
 const clearDocumentFilters = () => {
+  docSearchKeyword.value = '';
   selectedFileType.value = '';
   selectedParseStatus.value = '';
   selectedSource.value = '';
@@ -2515,7 +2516,6 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
             <span class="warning-link">{{ $t('knowledgeBase.goToStorageSettings') }} →</span>
           </p>
         </div>
-        <div class="kb-document-search-action"><KnowledgeDocumentSearchButton scope="current" /></div>
       </div>
 
       <!-- Wiki Browser / Graph (shown when wiki or graph tab is active) -->
@@ -2562,8 +2562,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
                   </t-tooltip>
                 </nav>
                 <div class="doc-filter-bar__trailing">
-                  <KnowledgeNameFilter v-model.trim="docSearchKeyword" :placeholder="$t('knowledgeBase.docSearchPlaceholder')"
-                    class="doc-search-input" @clear="loadKnowledgeFiles(kbId)" @enter="loadKnowledgeFiles(kbId)" />
+                  <KnowledgeDocumentSearchButton scope="current" />
                   <t-popup v-model:visible="filtersExpanded" trigger="click" placement="bottom-right"
                     overlay-class-name="document-filter-popup" :overlay-inner-style="{ padding: 0 }">
                     <button type="button" class="doc-filter-toggle" :class="{ active: filtersExpanded || activeFilterCount > 0 }"
@@ -2579,6 +2578,11 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
                           <button type="button" :disabled="!activeFilterCount" @click="clearDocumentFilters">{{ $t('knowledgeBase.clearFilters') }}</button>
                         </header>
                         <div class="doc-filter-panel__fields">
+                          <div class="doc-filter-field">
+                            <span>{{ $t('knowledgeBase.docSearchPlaceholder') }}</span>
+                            <KnowledgeNameFilter v-model.trim="docSearchKeyword" :placeholder="$t('knowledgeBase.docSearchPlaceholder')"
+                              class="doc-name-filter" @clear="loadKnowledgeFiles(kbId)" @enter="loadKnowledgeFiles(kbId)" />
+                          </div>
                           <div class="doc-filter-field">
                             <span>{{ $t('knowledgeBase.fileTypeFilter') }}</span>
                             <t-select v-model="selectedFileType" :options="fileTypeOptions" :placeholder="$t('knowledgeBase.fileTypeFilter')" clearable />
@@ -4161,4 +4165,5 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   .kb-document-search-action { margin-right: 0; }
 }
 
+.doc-name-filter { width: 100%; }
 </style>
