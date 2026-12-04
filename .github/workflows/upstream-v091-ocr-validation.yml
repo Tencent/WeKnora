@@ -5,6 +5,8 @@ on:
       - internal/application/service/ocr_sanitizer*.go
       - internal/application/service/image_ocr_contract_test.go
       - internal/application/service/image_multimodal.go
+      - internal/models/vlm/**
+      - internal/application/service/image_ocr_truncation_test.go
       - .github/workflows/upstream-v091-ocr-validation.yml
   workflow_dispatch:
 permissions:
@@ -50,20 +52,55 @@ jobs:
           assert actual=={root}|{root+'/'+c for c in cases},actual
           assert sum(x['Action']=='pass' and bool(x.get('Test')) for x in e)==6
           PY
+      - name: OCR truncation before and after without another physical request
+        env:
+          GOMAXPROCS: '2'
+        run: |
+          set -euo pipefail
+          baseline="$RUNNER_TEMP/ocr-truncation-baseline"
+          git worktree add --detach "$baseline" c0c062ab56f92132a5db9380d3e31e5c07b2174b
+          cp internal/models/vlm/remote_api_ocr_truncation_contract_test.go "$baseline/internal/models/vlm/"
+          set +e
+          (cd "$baseline" && go test -json -race -p 2 -count=1 -timeout=3m ./internal/models/vlm \
+            -run '^TestOCRExtractionTruncationContract$') \
+            > ocr-validation-evidence/model-baseline.jsonl 2> ocr-validation-evidence/model-baseline.stderr
+          result=$?
+          set -e
+          test "$result" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          e=[json.loads(l) for l in Path('ocr-validation-evidence/model-baseline.jsonl').read_text().splitlines()]
+          root='TestOCRExtractionTruncationContract'
+          assert not any(x['Action'] in ['skip','build-fail'] for x in e)
+          assert {x['Test'] for x in e if x['Action']=='fail' and x.get('Test')}=={
+              root,root+'/partial_text',root+'/partial_table'}
+          for control in ['empty_response','legacy_caption']:
+              assert any(x['Action']=='pass' and x.get('Test')==root+'/'+control for x in e)
+          PY
+          go test -json -race -p 2 -count=3 -timeout=3m ./internal/models/vlm \
+            > ocr-validation-evidence/model-candidate.jsonl 2> ocr-validation-evidence/model-candidate.stderr
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          e=[json.loads(l) for l in Path('ocr-validation-evidence/model-candidate.jsonl').read_text().splitlines()]
+          assert not any(x['Action'] in ['fail','skip','build-fail'] for x in e)
+          assert sum(x['Action']=='pass' and x.get('Test')=='TestOCRExtractionTruncationContract' for x in e)==3
+          PY
       - name: Final sanitizer, retained caption, trace and source regression with race detection
         env:
           GOMAXPROCS: '2'
         run: |
           set -euo pipefail
           go test -json -race -p 2 -count=3 -timeout=5m ./internal/application/service \
-            -run '^(TestOCRValidationContract|TestOCRFailurePreservesCaptionWithoutReplay|TestValidateOCRTextRejectsDegenerateOutput|TestValidateOCRTextPreservesRealContent|TestSanitizeOCRText|TestIsKnownEmptyReply|TestPDFImageSourceReachesExistingOCR|TestVLMOCRPromptExcludesCustomInstructions|TestBuildVLMCaptionPrompt)$' \
+            -run '^(TestOCRValidationContract|TestOCRFailurePreservesCaptionWithoutReplay|TestValidateOCRTextRejectsDegenerateOutput|TestValidateOCRTextPreservesRealContent|TestSanitizeOCRText|TestIsKnownEmptyReply|TestPDFImageSourceReachesExistingOCR|TestVLMOCRPromptExcludesCustomInstructions|TestBuildVLMCaptionPrompt|TestOCRTruncationRetainsTypedFailureWithoutReplay)$' \
             > ocr-validation-evidence/candidate.jsonl 2> ocr-validation-evidence/candidate.stderr
           python3 - <<'PY'
           import json
           from pathlib import Path
           e=[json.loads(l) for l in Path('ocr-validation-evidence/candidate.jsonl').read_text().splitlines()]
           assert not any(x['Action'] in ['fail','build-fail','skip'] for x in e)
-          for root in ['TestOCRValidationContract','TestOCRFailurePreservesCaptionWithoutReplay','TestValidateOCRTextRejectsDegenerateOutput','TestValidateOCRTextPreservesRealContent']:
+          for root in ['TestOCRValidationContract','TestOCRFailurePreservesCaptionWithoutReplay','TestValidateOCRTextRejectsDegenerateOutput','TestValidateOCRTextPreservesRealContent','TestOCRTruncationRetainsTypedFailureWithoutReplay']:
               assert sum(x['Action']=='pass' and x.get('Test')==root for x in e)==3,root
           PY
           git rev-parse HEAD > ocr-validation-evidence/source.txt
