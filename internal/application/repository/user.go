@@ -273,6 +273,9 @@ func (r *userRepository) SetUserActive(ctx context.Context, userID, actorID stri
 		if err != nil {
 			return err
 		}
+		if err := verifyPlatformActor(tx, ctx); err != nil {
+			return err
+		}
 		if err := lockUserRows(tx).Where("id = ?", userID).First(&user).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				return ErrUserNotFound
@@ -334,6 +337,9 @@ func (r *userRepository) RevokeSystemAdmin(ctx context.Context, userID, actorID 
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		admins, err := lockSystemAdmins(tx)
 		if err != nil {
+			return err
+		}
+		if err := verifyPlatformActor(tx, ctx); err != nil {
 			return err
 		}
 		var user types.User

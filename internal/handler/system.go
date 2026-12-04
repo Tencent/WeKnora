@@ -1645,6 +1645,10 @@ func (h *SystemHandler) PromoteUserToSystemAdmin(c *gin.Context) {
 		promoteErr = h.userSvc.UpdateUser(ctx, user)
 	}
 	if err := promoteErr; err != nil {
+		if errors.Is(err, repository.ErrPlatformActorUnavailable) {
+			c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+			return
+		}
 		if errors.Is(err, service.ErrUserVersionRequired) {
 			c.JSON(http.StatusPreconditionRequired, gin.H{"error": err.Error()})
 			return
@@ -1714,6 +1718,9 @@ func (h *SystemHandler) RevokeSystemAdmin(c *gin.Context) {
 	switch {
 	case errors.Is(err, service.ErrUserVersionRequired):
 		c.JSON(http.StatusPreconditionRequired, gin.H{"error": err.Error()})
+		return
+	case errors.Is(err, repository.ErrPlatformActorUnavailable):
+		c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
 		return
 	case errors.Is(err, repository.ErrUserVersionConflict):
 		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
@@ -1964,6 +1971,9 @@ func (h *SystemHandler) SetUserStatus(c *gin.Context) {
 		switch {
 		case errors.Is(err, service.ErrUserNotFound):
 			c.JSON(http.StatusNotFound, gin.H{"error": "User not found"})
+		case errors.Is(err, repository.ErrPlatformActorUnavailable):
+			c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+			return
 		case errors.Is(err, repository.ErrUserVersionConflict):
 			c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
 			return
