@@ -69,6 +69,18 @@ jobs:
           baseline="$RUNNER_TEMP/wiki-archive-baseline"
           git worktree add --detach "$baseline" 839d26839ae0e451ede1dda6e5ed7933bc307f2a
           cp internal/application/service/wiki_failure_archive_test.go "$baseline/internal/application/service/"
+          # Adapt only the fake method ABI to the immutable pre-attempt baseline.
+          # All historical behavior assertions below remain unchanged.
+          BASELINE_DIR="$baseline" python3 - <<'PY'
+          import os
+          from pathlib import Path
+          p=Path(os.environ['BASELINE_DIR'])/'internal/application/service/wiki_failure_archive_test.go'
+          text=p.read_text()
+          current='func (k *wikiArchiveKnowledge) FinalizeSubtask(context.Context, string, int)'
+          legacy='func (k *wikiArchiveKnowledge) FinalizeSubtask(context.Context, string)'
+          assert text.count(current)==1
+          p.write_text(text.replace(current,legacy))
+          PY
           set +e
           (cd "$baseline" && go test -json -race -p 2 -count=1 -timeout=5m ./internal/application/service \
             -run '^TestWikiFailure') > wiki-archive-evidence/baseline.jsonl 2> wiki-archive-evidence/baseline.stderr

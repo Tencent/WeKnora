@@ -52,6 +52,12 @@
       "service_pass": 15,
       "service_assertion_fail": 3,
       "reason": "Upstream no-entities prose is not accepted by local graph JSON parser. Adapt only fake response to valid empty graph JSON and provide a narrow fake graph sink with successful-write assertion; keep local graph implementation and ownership contract unchanged."
+    },
+    {
+      "run": 47258472581,
+      "status": "FAIL",
+      "scope": "historical Wiki archive baseline build",
+      "reason": "Copied fake method has new three-argument ABI while immutable historical baseline expects two. Workflow adapts only fake signature to historical ABI; all archive retention, retry and source-guard assertions retained."
     }
   ],
   "native_cloud_pg_and_service": "NOT_RUN_AT_CREATION",
@@ -77,5 +83,6 @@
     "finalize-attempt-local-with-headers.jsonl": "a5e7537ff5790dc427cf9badf91dd780d8caf348f2208418bf818c68b8a50c49",
     "finalize-attempt-local-with-headers.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "finalize-attempt-final-vet.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-  }
+  },
+  "local_vet_after_valid_json_graph_fixture": "PASS"
 }
