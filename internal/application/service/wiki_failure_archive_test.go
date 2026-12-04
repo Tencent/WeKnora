@@ -36,7 +36,7 @@ type wikiArchiveKnowledge struct {
 	events *[]string
 }
 
-func (k *wikiArchiveKnowledge) FinalizeSubtask(context.Context, string) (int, bool, error) {
+func (k *wikiArchiveKnowledge) FinalizeSubtask(context.Context, string, int) (int, bool, error) {
 	*k.events = append(*k.events, "finalize")
 	return 0, false, nil
 }
