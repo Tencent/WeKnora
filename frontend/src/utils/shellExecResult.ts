@@ -55,10 +55,10 @@ function extractFencedSection(output: string, heading: string): string {
   const headingMatch = output.match(new RegExp(`##\\s+${heading}\\b[\\s\\S]*?\`\`\``, 'i'))
   if (!headingMatch) return ''
   const afterOpenFence = output.slice(output.indexOf(headingMatch[0]) + headingMatch[0].length)
-  const start = afterOpenFence.startsWith('\n') ? 1 : 0
-  const end = afterOpenFence.indexOf('```', start)
-  const body = end >= 0 ? afterOpenFence.slice(start, end) : afterOpenFence.slice(start)
-  return body.replace(/^\n/, '').replace(/\n$/, '')
+  const content = afterOpenFence.replace(/^\r?\n/, '')
+  const end = content.search(/^```[ \t]*\r?$/m)
+  const body = end >= 0 ? content.slice(0, end) : content
+  return body.replace(/^\r?\n/, '').replace(/\r?\n$/, '')
 }
 
 function stripLegacyShellHeader(output: string): string {
