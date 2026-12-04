@@ -210,6 +210,25 @@ func (s *resourceCatalog) IsReferencedByKnowledgeBase(
 	tenantID uint64,
 	kbID, reference string,
 ) (bool, error) {
+	return s.isReferencedByKnowledge(ctx, tenantID, kbID, reference)
+}
+
+// IsReferencedByTenantKnowledgeBase is the KB-agnostic form of
+// IsReferencedByKnowledgeBase: the reference must be a registered resource of
+// the tenant and a live document of some KB in it.
+func (s *resourceCatalog) IsReferencedByTenantKnowledgeBase(
+	ctx context.Context,
+	tenantID uint64,
+	reference string,
+) (bool, error) {
+	return s.isReferencedByKnowledge(ctx, tenantID, "", reference)
+}
+
+func (s *resourceCatalog) isReferencedByKnowledge(
+	ctx context.Context,
+	tenantID uint64,
+	kbID, reference string,
+) (bool, error) {
 	physical, resource, err := s.ResolvePath(ctx, reference)
 	if err != nil {
 		return false, err
@@ -222,6 +241,9 @@ func (s *resourceCatalog) IsReferencedByKnowledgeBase(
 	}
 	if resource == nil || resource.TenantID != tenantID {
 		return false, nil
+	}
+	if kbID == "" {
+		return s.repo.IsReferencedByTenantKnowledgeBase(ctx, tenantID, resource.ID)
 	}
 	return s.repo.IsReferencedByKnowledgeBase(ctx, tenantID, kbID, resource.ID)
 }

@@ -64,6 +64,10 @@ func (f *exchangeEmbedSvc) SuggestedQuestions(context.Context, *types.EmbedChann
 func (f *exchangeEmbedSvc) EmbedChunk(context.Context, *types.EmbedChannel, string) (*types.Chunk, error) {
 	return nil, nil
 }
+func (f *exchangeEmbedSvc) EmbedFileScope(context.Context, *types.EmbedChannel) types.EmbedFileScope {
+	return types.EmbedFileScope{}
+}
+
 func (f *exchangeEmbedSvc) EmbedDisplayTitle(context.Context, *types.EmbedChannel) string {
 	return "AI Assistant"
 }
