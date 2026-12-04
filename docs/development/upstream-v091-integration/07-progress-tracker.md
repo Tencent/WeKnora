@@ -1,5 +1,11 @@
 # 专项进度与交付台账
 
+## Batch151 source checkpoint
+
+Frozen local `1d141cbf95b57c13fe4da119a7311feccdaaa691`; upstream final `71c32af9273482e0dad013d0e3bea2f4d719516c`. Registry **814 REVIEWED / 0 STALE**; original853 cohort **53 PENDING**; full1242 **428 PENDING**.
+
+13 first public originals =7 first independent reviews +6 recovered private reviews.92 existing records inspected:84 primary-map rebindings and8 primary-unchanged dependency inspections; all add0 original reviews. See [151-module-batch-source-review.md](151-module-batch-source-review.md) and [concentrated source receipts](evidence/batch151-source-coverage.json). SOURCE_REVIEW_ONLY; no runtime PASS or business A/B outcome is asserted by this archival batch. Root supplies separate runtime evidence.
+
 ## Wiki 严格拒写结果管理候选
 
 本批复用现有 checkpoint/物理账本和保留式恢复，新增精确拒写引用、不可变元数据审计、管理专用 GET 与页面；见 [146-wiki-retained-review-management.md](146-wiki-retained-review-management.md)。SQLite/Handler/Router 与前端定向回归 PASS；Service 本机链接 FAIL、行为 NOT_RUN；云端真实 PG/race、测试部署、真实业务和生产均 NOT_RUN。此开发不增加上游语义复核计数，不代表原表格首次生成保真已经完成。
