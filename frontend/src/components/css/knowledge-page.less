@@ -1,0 +1,29 @@
+// Both knowledge pages share header geometry and a single flat toolbar.
+.knowledge-page-header(@trailing-space: calc(var(--app-space-6) + var(--app-space-10))) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--app-space-4);
+  min-height: var(--td-comp-size-m);
+  margin-bottom: var(--app-space-4);
+  padding: 0 @trailing-space 0 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.knowledge-page-toolbar() {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-4);
+  min-height: var(--td-comp-size-m);
+  margin-bottom: var(--app-space-4);
+  padding: 0 0 var(--app-space-3);
+  border: 0;
+  border-bottom: 1px solid var(--td-component-stroke);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}

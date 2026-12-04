@@ -9,7 +9,7 @@
 
         </div>
         <div class="kb-header-actions">
-        <t-tooltip content="搜索文档名称和正文内容（Ctrl+K）"><t-button theme="default" variant="base" @click="commandPalette.openPalette()"><template #icon><t-icon name="search" /></template>搜索文档</t-button></t-tooltip>
+        <KnowledgeDocumentSearchButton />
         <t-button v-if="authStore.hasRole('contributor')" variant="outline" style="--wails-draggable: no-drag" @click="feishuImportVisible = true">导入飞书文档</t-button>
         <t-button v-if="authStore.hasRole('contributor')" theme="primary" class="kb-create-btn header-create-btn"
           data-guide="kb-list-create" style="--wails-draggable: no-drag" @click="handleCreateKnowledgeBase">
@@ -720,7 +720,7 @@ import { listOrganizationSharedKnowledgeBases, type SharedKnowledgeBase, type Or
 import { mergeAllScopeKnowledgeBases, type OwnedKnowledgeBase, type SharedKnowledgeBaseLike } from './kbListMerge'
 import KnowledgeBaseEditorModal from './KnowledgeBaseEditorModal.vue'
 import KbWikiBadge from './components/KbWikiBadge.vue'
-import { useCommandPaletteStore } from '@/stores/commandPalette'
+import KnowledgeDocumentSearchButton from '@/components/KnowledgeDocumentSearchButton.vue'
 import KnowledgeBaseContentTime from '@/components/KnowledgeBaseContentTime.vue'
 import KnowledgeFilterBar from '@/components/KnowledgeFilterBar.vue'
 import { sortResourcesWithinGroups, RESOURCE_SORT_OPTIONS, type ResourceSortValue } from '@/utils/resourceSorting'
@@ -762,7 +762,6 @@ const knowledgeBasePageTitle = computed(() => {
   const spaceName = authStore.currentTenantName?.trim()
   return spaceName ? t('knowledgeList.workspaceTitle', { spaceName }) : t('knowledgeBase.title')
 })
-const commandPalette = useCommandPaletteStore()
 const defaultScope: 'all' | 'mine' = 'all'
 const { scope: spaceSelection, creator: creatorFilter, query: keyword, extra: listFilters } = useListUrlState({
   defaultScope, defaultCreator: 'all',
@@ -1634,6 +1633,7 @@ watch(keyword, () => { collapsedKbSections.value = new Set() })
 </script>
 
 <style scoped lang="less">
+@import (reference) '@/components/css/knowledge-page.less';
 .kb-header-actions { display:flex; flex-wrap:wrap; gap:8px; }
 .header { flex-wrap:wrap; gap:12px; }
 @import (reference) '@/components/css/resource-card.less';
@@ -2455,14 +2455,14 @@ watch(keyword, () => { collapsedKbSections.value = new Set() })
 
 
 .kb-list-content { padding: 24px 0 0 24px; background: var(--td-bg-color-page); }
-.header { display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: var(--app-space-4); margin-bottom: var(--app-space-5); padding-right: calc(var(--app-space-6) + var(--app-space-10)); }
+.header { .knowledge-page-header(); }
 .header-title { flex: 1; width: auto; min-width: 0; }
 .header h2 { font-size: var(--app-text-2xl); line-height: 30px; }
 .header-subtitle { margin-top: 4px; }
 .kb-list-main { padding-right: 24px; }
 .kb-discovery-bar { margin-bottom: 16px; flex-wrap: wrap; }
 .kb-header-actions { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: var(--app-space-2); margin-left: auto; flex-shrink: 0; }
-:deep(.resource-toolbar) { margin-right: var(--app-space-6); margin-bottom: var(--app-space-4); }
+:deep(.resource-toolbar) { .knowledge-page-toolbar(); margin-right: var(--app-space-6); }
 .kb-card, .shared-kb-card { border-radius: var(--app-radius-md); box-shadow: none; }
 .kb-card::after, .shared-kb-card::after { display: none; }
 @media (max-width: 1000px) { .header { flex-wrap: wrap; } .kb-header-actions { margin-left: 0; } }

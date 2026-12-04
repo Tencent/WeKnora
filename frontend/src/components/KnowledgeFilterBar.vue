@@ -1,10 +1,7 @@
 <template>
   <div class="knowledge-filter-bar">
-    <t-input :value="query" clearable class="knowledge-filter-bar__query"
-      placeholder="筛选知识库名称或描述" aria-label="筛选知识库名称或描述"
-      @change="(value: unknown) => emit('update:query', String(value ?? ''))">
-      <template #prefix-icon><t-icon name="search" /></template>
-    </t-input>
+    <KnowledgeNameFilter :model-value="query" class="knowledge-filter-bar__query"
+      placeholder="筛选知识库名称或描述" @update:model-value="value => emit('update:query', value)" />
     <t-popup trigger="click" placement="bottom-right" :overlay-inner-style="{ padding: '16px' }">
       <t-button variant="text" :theme="activeCount ? 'primary' : 'default'" :aria-pressed="!!activeCount">
         <template #icon><t-icon name="filter" /></template>
@@ -33,6 +30,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import ResourceSortControl from './ResourceSortControl.vue'
+import KnowledgeNameFilter from './KnowledgeNameFilter.vue'
 import type { ResourceSortValue } from '@/utils/resourceSorting'
 import type { KnowledgeBaseAccessFilter, KnowledgeBaseStatusFilter } from '@/views/knowledge/kbExperience'
 const props = defineProps<{

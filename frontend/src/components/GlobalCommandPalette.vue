@@ -625,11 +625,11 @@ watch(open, (val) => {
   if (val) {
     query.value = initialQuery.value || ''
     selectedKey.value = null
-    // Infer KB scope from current route. Reset scopeDismissed on each open so
-    // the default behavior is "scope to current KB unless user clicks ✕".
+    // Only an explicit current-KB action narrows global search to this route.
+    // Sidebar/Ctrl+K/list actions must not inherit a previous document scope.
     scopeDismissed.value = false
     const kbIdFromRoute = typeof route.params.kbId === 'string' ? route.params.kbId : ''
-    if (kbIdFromRoute) {
+    if (commandPaletteStore.initialScope === 'current' && kbIdFromRoute) {
       // Best-effort name resolution; falls back to short id.
       const match = knowledgeBases.value.find((k) => k.id === kbIdFromRoute)
       activeKbScope.value = {

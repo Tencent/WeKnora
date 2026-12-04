@@ -24,6 +24,7 @@ function recentKey(userId: string | null | undefined, tenantId: number | string 
 export const useCommandPaletteStore = defineStore('commandPalette', () => {
   const open = ref(false)
   const initialQuery = ref('')
+  const initialScope = ref<'all' | 'current'>('all')
   const recentQueries = ref<string[]>([])
 
   // Lazily resolve the auth store inside actions / watchers — at store
@@ -42,14 +43,16 @@ export const useCommandPaletteStore = defineStore('commandPalette', () => {
     }
   }
 
-  const openPalette = (query = '') => {
+  const openPalette = (query = '', options: { scope?: 'all' | 'current' } = {}) => {
     initialQuery.value = query
+    initialScope.value = options.scope || 'all'
     open.value = true
   }
 
   const closePalette = () => {
     open.value = false
     initialQuery.value = ''
+    initialScope.value = 'all'
   }
 
   const pushRecent = (q: string) => {
@@ -90,6 +93,7 @@ export const useCommandPaletteStore = defineStore('commandPalette', () => {
   return {
     open,
     initialQuery,
+    initialScope,
     recentQueries,
     openPalette,
     closePalette,

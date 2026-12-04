@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { useCommandPaletteStore } from '@/stores/commandPalette'
+import KnowledgeDocumentSearchButton from '@/components/KnowledgeDocumentSearchButton.vue'
+import KnowledgeNameFilter from '@/components/KnowledgeNameFilter.vue'
 import FeishuImportDialog from './components/FeishuImportDialog.vue';
 import { takeFeishuDraft } from '@/utils/feishuOAuthFlow';
 import { isFeishuDocumentURL } from '@/api/feishuPersonal';
@@ -2489,17 +2490,6 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
               </template>
               <span v-else class="breadcrumb-current">{{ $t('knowledgeEditor.document.title') }}</span>
             </h2>
-            <!-- 标题行右侧的动作锚点：聚拢"信息"和"设置"两个圆形按钮。 -->
-            <div class="kb-title-actions">
-              <t-button variant="outline" @click="useCommandPaletteStore().openPalette()"><template #icon><t-icon name="search" /></template>搜索文档名称、正文内容</t-button>
-              <KBInfoPopover v-if="kbInfo && !authStore.isLiteMode" :kb-info="kbInfo"
-                :supported-file-types="[...supportedFileTypes]" />
-              <t-tooltip v-if="canConfigureKB" :content="$t('knowledgeBase.settings')" placement="top">
-                <button type="button" class="kb-settings-button" :aria-label="$t('knowledgeBase.settings')" :disabled="!kbId" @click="handleOpenKBSettings">
-                  <t-icon name="setting" size="16px" />
-                </button>
-              </t-tooltip>
-            </div>
           </div>
           <p v-if="unsupportedFileTypes.length" class="parser-hint" @click="goToParserSettings">
             <t-icon name="info-circle" class="parser-hint-icon" />
@@ -2514,6 +2504,17 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
             <span>{{ $t('knowledgeBase.missingStorageEngine') }}</span>
             <span class="warning-link">{{ $t('knowledgeBase.goToStorageSettings') }} →</span>
           </p>
+        </div>
+        <!-- 标题行右侧的动作锚点：聚拢"信息"和"设置"两个圆形按钮。 -->
+        <div class="kb-title-actions">
+          <KnowledgeDocumentSearchButton scope="current" />
+          <KBInfoPopover v-if="kbInfo && !authStore.isLiteMode" :kb-info="kbInfo"
+            :supported-file-types="[...supportedFileTypes]" />
+          <t-tooltip v-if="canConfigureKB" :content="$t('knowledgeBase.settings')" placement="top">
+            <button type="button" class="kb-settings-button" :aria-label="$t('knowledgeBase.settings')" :disabled="!kbId" @click="handleOpenKBSettings">
+              <t-icon name="setting" size="16px" />
+            </button>
+          </t-tooltip>
         </div>
       </div>
 
@@ -2561,13 +2562,8 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
                   </t-tooltip>
                 </nav>
                 <div class="doc-filter-bar__trailing">
-                  <t-input v-model.trim="docSearchKeyword" :placeholder="$t('knowledgeBase.docSearchPlaceholder')"
-                    :aria-label="$t('knowledgeBase.docSearchPlaceholder')" clearable class="doc-search-input" @clear="loadKnowledgeFiles(kbId)"
-                    @enter="loadKnowledgeFiles(kbId)">
-                    <template #prefix-icon>
-                      <t-icon name="search" size="16px" />
-                    </template>
-                  </t-input>
+                  <KnowledgeNameFilter v-model.trim="docSearchKeyword" :placeholder="$t('knowledgeBase.docSearchPlaceholder')"
+                    class="doc-search-input" @clear="loadKnowledgeFiles(kbId)" @enter="loadKnowledgeFiles(kbId)" />
                   <t-popup v-model:visible="filtersExpanded" trigger="click" placement="bottom-right"
                     overlay-class-name="document-filter-popup" :overlay-inner-style="{ padding: 0 }">
                     <button type="button" class="doc-filter-toggle" :class="{ active: filtersExpanded || activeFilterCount > 0 }"
@@ -2858,6 +2854,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
 
 </style>
 <style scoped lang="less">
+@import (reference) '@/components/css/knowledge-page.less';
 .knowledge-layout {
   display: flex;
   flex-direction: column;
@@ -3016,7 +3013,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   padding: 0 0 16px;
   border-bottom: 1px solid var(--td-component-stroke);
   &__trailing { display: flex; align-items: center; gap: 8px; min-width: 0; }
-  .doc-search-input { width: 220px; min-width: 100px; }
+  .doc-search-input { width: 260px; min-width: 100px; }
   :deep(.doc-search-input .t-input) {
     background: transparent;
     border-color: var(--td-component-stroke);
@@ -3951,8 +3948,8 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
 // the existing tabs, filters, pagination and document actions remain intact.
 .knowledge-layout {
   margin: 0;
-  padding: 24px 30px 20px;
-  gap: 16px;
+  padding: 24px 24px 20px;
+  gap: 0;
   background: var(--td-bg-color-page);
 }
 
@@ -4153,9 +4150,21 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   .doc-filter-bar .doc-filter-field--wide { width: 280px; }
 }
 
-.document-header { padding: 0 var(--app-space-10) 0 0; background: transparent; }
-.document-header-title { width: 100%; }
-.document-title-row { gap: 12px; }
-.kb-title-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; margin-left: auto; }
+.document-header { .knowledge-page-header(var(--app-space-10)); }
+.document-header .document-header-title { flex: 1; width: auto; min-width: 0; }
+.document-header .document-title-row { gap: var(--app-space-3); }
+.document-header .document-breadcrumb { font-size: var(--app-text-2xl); line-height: 30px; }
+.document-header .kb-title-actions { display: flex; align-items: center; gap: var(--app-space-2); flex-shrink: 0; margin-left: auto; }
+.doc-filter-bar { .knowledge-page-toolbar(); }
+.doc-filter-bar :deep(.t-input) { min-height: var(--td-comp-size-m); border-radius: var(--app-radius-md); }
+.doc-filter-bar :deep(.t-input__inner) { height: var(--td-comp-size-m); }
+.doc-filter-toggle, .doc-sort-trigger { border-color: transparent; background: transparent; }
+.doc-sort-trigger { width: var(--td-comp-size-m); padding: 0; justify-content: center; }
+.doc-sort-trigger__label, .doc-sort-trigger__caret { display: none; }
+.knowledge-main { padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+@media (max-width: 750px) {
+  .document-header .document-header-title { flex-basis: 100%; }
+  .document-header .kb-title-actions { margin-left: 0; flex-wrap: wrap; }
+}
 
 </style>
