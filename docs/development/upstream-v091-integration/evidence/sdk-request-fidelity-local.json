@@ -43,5 +43,25 @@
     "Only existing single401 refresh; no retry on ambiguous failures or5xx, no credential/transport policy change.",
     "Existing optional skill-upload API only; no new sandbox/remote-shell capability or invocation.",
     "FixtureHTTP traffic is not real business/client rollout or a model cost measurement."
-  ]
+  ],
+  "macos_original_attempts": {
+    "job_ids": [
+      145093429567,
+      145107194091
+    ],
+    "status": "NOT_RUN_HOSTED_RUNNER_CAPACITY",
+    "steps": 0,
+    "github_annotation": "The job was not acquired by Runner of type hosted even after multiple attempts",
+    "arm64_execution": "NOT_RUN"
+  },
+  "macos_runner_adaptation": {
+    "runner": "macos-26-intel",
+    "commands_unchanged": [
+      "go build ./...",
+      "go test -race -coverprofile=coverage.out ./...",
+      "go vet ./..."
+    ],
+    "source": "https://docs.github.com/en/actions/reference/runners/github-hosted-runners",
+    "candidate_ci": "NOT_RUN_AT_COMMIT"
+  }
 }
