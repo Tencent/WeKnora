@@ -145,7 +145,7 @@ jobs:
   m1-linux-backend:
     name: M1 Linux backend and MCP compatibility
     needs: audit-scope
-    if: always() && github.repository == 'suoak/WeKnora' && needs.audit-scope.outputs.run_backend != 'false'
+    if: ${{ !cancelled() && github.repository == 'suoak/WeKnora' && needs.audit-scope.outputs.run_backend != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:

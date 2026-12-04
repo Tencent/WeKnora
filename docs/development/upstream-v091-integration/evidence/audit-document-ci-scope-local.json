@@ -39,5 +39,7 @@
   "real_docs_only_workflow_fast_path": "NOT_RUN",
   "measured_ci_time_saving": "NOT_RUN",
   "test_server_operations": false,
-  "application_runtime_changes": false
+  "application_runtime_changes": false,
+  "workflow_cancellation": "!cancelled() preserves classifier-failure full coverage while honoring workflow cancellation; avoids launching obsolete backend jobs",
+  "status_expression_reference": "https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#always"
 }
