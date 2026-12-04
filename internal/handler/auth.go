@@ -741,15 +741,10 @@ func (h *AuthHandler) GetCurrentUser(c *gin.Context) {
 			"WEKNORA_TENANT_AUTO_ACCEPT_INVITATION",
 			false,
 		)
-	credentialScopeType := ""
-	if scope, ok := types.TenantAPIKeyScopeFromContext(ctx); ok {
-		credentialScopeType = string(scope.ScopeType)
-	}
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"data": gin.H{
-			"credential_scope_type": credentialScopeType,
-			"user":                  userInfo,
+			"user": userInfo,
 			"preference_defaults": gin.H{
 				"browser_search_instructions": types.DefaultBrowserSearchInstructions,
 			},
