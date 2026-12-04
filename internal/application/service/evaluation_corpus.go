@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 
+	evaldata "github.com/Tencent/WeKnora/internal/evaluation/dataset"
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
@@ -45,4 +46,21 @@ func getPassageList(dataset []*types.QAPair) ([]string, error) {
 		passages = append(passages, byID[id])
 	}
 	return passages, nil
+}
+
+// evaluationPassageMatchesContent preserves the legacy metric's text matching
+// contract. Admission must use the same rule when checking duplicate distractors.
+func evaluationPassageMatchesContent(passage, content string) bool {
+	return evaldata.LegacyContentMatches(passage, content)
+}
+
+func validateDuplicateEvaluationPassages(counts map[string]int, pairs []*types.QAPair) error {
+	var passages []string
+	for _, pair := range pairs {
+		if pair == nil {
+			return errors.New("evaluation contains a nil question")
+		}
+		passages = append(passages, pair.Passages...)
+	}
+	return evaldata.ValidateLegacyDuplicates(counts, passages)
 }
