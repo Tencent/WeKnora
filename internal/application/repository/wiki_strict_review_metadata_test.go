@@ -8,7 +8,9 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/Tencent/WeKnora/internal/testutil/syncdb"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -182,4 +184,90 @@ func TestWikiStrictReviewPostgresConcurrentMerge(t *testing.T) {
 	require.NoError(t, db.Model(&types.TaskPendingOp{}).
 		Where("scope=? AND op='evidence'", wikiReviewAuditScope).Count(&count).Error)
 	require.EqualValues(t, 8, count)
+}
+
+func TestWikiStrictReviewLegacyUnavailableReadIsReadOnly(t *testing.T) {
+	ctx, db, repo := strictReviewFixture(t)
+	require.NoError(t, WriteWikiProcessingBlock(ctx, repo, 1, "review-kb", "strict_table_review_required"))
+	block, err := ReadWikiProcessingBlock(ctx, repo, "review-kb")
+	require.NoError(t, err)
+	var before []types.TaskPendingOp
+	require.NoError(t, db.Order("id").Find(&before).Error)
+	view, err := ReadStrictWikiTableReview(ctx, repo, "review-kb", block.CheckedAt, block.ReviewID, "")
+	require.NoError(t, err)
+	require.Equal(t, "unavailable", view.Status)
+	require.True(t, view.Unassociated)
+	require.Empty(t, view.Entries)
+	var after []types.TaskPendingOp
+	require.NoError(t, db.Order("id").Find(&after).Error)
+	require.Equal(t, before, after)
+}
+
+func TestWikiStrictReviewPostgresRejectsConcurrentResolutionOnUnavailableExit(t *testing.T) {
+	if os.Getenv("WIKI_STRICT_REVIEW_DIALECT") != "postgres" {
+		t.Skip("dedicated PostgreSQL concurrency fixture not selected")
+	}
+	ctx, db, repo := strictReviewFixture(t)
+	require.NoError(t, WriteWikiProcessingBlock(ctx, repo, 1, "review-kb", "strict_table_review_required"))
+	block, err := ReadWikiProcessingBlock(ctx, repo, "review-kb")
+	require.NoError(t, err)
+	// Hold only the detail reader after its initial state query. A separate
+	// connection commits resolution before this reader takes its early return.
+	type detailReadKey struct{}
+	readCtx := context.WithValue(ctx, detailReadKey{}, true)
+	observed, release := make(chan struct{}), make(chan struct{}, 1)
+	var stopped atomic.Bool
+	require.NoError(t, db.Callback().Query().After("gorm:query").Register("test:strict-review-read-fence",
+		func(tx *gorm.DB) {
+			if tx.Statement.Context.Value(detailReadKey{}) != true ||
+				!strings.Contains(tx.Statement.SQL.String(), "task_pending_ops") ||
+				!stopped.CompareAndSwap(false, true) {
+				return
+			}
+			close(observed)
+			select {
+			case <-release:
+			case <-time.After(10 * time.Second):
+				_ = tx.AddError(errors.New("detail-read test barrier timed out"))
+			}
+		}))
+	defer func() { require.NoError(t, db.Callback().Query().Remove("test:strict-review-read-fence")) }()
+	defer close(release)
+	type outcome struct {
+		view *types.WikiStrictReviewView
+		err  error
+	}
+	finished := make(chan outcome, 1)
+	go func() {
+		view, readErr := ReadStrictWikiTableReview(readCtx, repo, "review-kb", block.CheckedAt, block.ReviewID, "")
+		finished <- outcome{view, readErr}
+	}()
+	select {
+	case <-observed:
+	case <-time.After(10 * time.Second):
+		t.Fatal("detail reader did not reach the initial state barrier")
+	}
+	require.NoError(t, ResumeStrictWikiTableReview(ctx, repo, "review-kb", block.CheckedAt, block.ReviewID))
+	release <- struct{}{}
+	select {
+	case result := <-finished:
+		require.ErrorIs(t, result.err, ErrWikiPageConflict)
+		require.Nil(t, result.view, "a resolved review cannot return its old unavailable identity")
+	case <-time.After(10 * time.Second):
+		t.Fatal("detail reader did not finish after concurrent resolution")
+	}
+}
+
+func TestWikiStrictReviewIdentityIncludesMetadataGroupAndVersion(t *testing.T) {
+	block := &WikiProcessingBlock{Reason: "strict_table_review_required", ReviewID: "review", CheckedAt: time.Now()}
+	require.True(t, sameStrictReviewIdentity(block, block))
+	require.False(t, sameStrictReviewIdentity(block, nil))
+	changed := *block
+	changed.StrictReview = &types.WikiStrictReviewMetadata{Version: 1, GroupID: "one"}
+	require.False(t, sameStrictReviewIdentity(block, &changed))
+	other := changed
+	other.StrictReview = &types.WikiStrictReviewMetadata{Version: 2, GroupID: "one"}
+	require.False(t, sameStrictReviewIdentity(&changed, &other))
+	other.StrictReview = &types.WikiStrictReviewMetadata{Version: 1, GroupID: "two"}
+	require.False(t, sameStrictReviewIdentity(&changed, &other))
 }

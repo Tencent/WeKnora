@@ -61,7 +61,7 @@ func ReadStrictWikiTableReview(
 		return nil, ErrWikiCheckpointUnavailable
 	}
 	view := &types.WikiStrictReviewView{Status: "unavailable", Entries: []types.WikiStrictReviewEntry{}}
-	err := privateWikiCheckpointDB(r.db.WithContext(ctx)).Transaction(func(tx *gorm.DB) error {
+	err := privateWikiCheckpointDB(r.db.WithContext(ctx)).Transaction(func(tx *gorm.DB) (readErr error) {
 		var anchor struct{ ID string }
 		err := tx.Table("knowledge_bases").Select("id").
 			Where("id=? AND tenant_id=? AND deleted_at IS NULL", kb, tenant).Take(&anchor).Error
@@ -78,6 +78,22 @@ func ReadStrictWikiTableReview(
 		}
 		view.ReviewID, view.CheckedAt = block.ReviewID, block.CheckedAt
 		meta := block.StrictReview
+		// READ COMMITTED queries can observe a resumed or replaced review midway
+		// through this read. Fence every successful exit, including unavailable
+		// and source-unverified responses, without taking a generation/write lock.
+		defer func() {
+			if readErr != nil {
+				return
+			}
+			current, err := ReadWikiProcessingBlock(ctx, NewWikiPageRepository(tx), kb)
+			if err != nil {
+				readErr = err
+				return
+			}
+			if !sameStrictReviewIdentity(block, current) {
+				readErr = ErrWikiPageConflict
+			}
+		}()
 		if meta == nil || meta.Version != 1 || meta.GroupID == "" {
 			view.Unassociated = true
 			return nil
@@ -171,4 +187,16 @@ func ReadStrictWikiTableReview(
 		return nil, err
 	}
 	return view, nil
+}
+
+func sameStrictReviewIdentity(observed, current *WikiProcessingBlock) bool {
+	if observed == nil || current == nil || observed.Reason != current.Reason ||
+		observed.ReviewID != current.ReviewID || !observed.CheckedAt.Equal(current.CheckedAt) {
+		return false
+	}
+	if observed.StrictReview == nil || current.StrictReview == nil {
+		return observed.StrictReview == nil && current.StrictReview == nil
+	}
+	return observed.StrictReview.Version == current.StrictReview.Version &&
+		observed.StrictReview.GroupID == current.StrictReview.GroupID
 }
