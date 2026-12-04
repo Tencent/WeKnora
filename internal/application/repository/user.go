@@ -234,6 +234,11 @@ func (r *userRepository) ListSystemAdmins(ctx context.Context, offset, limit int
 // revocation: all admin rows by ID, then the target user. SQLite has no row
 // locks, so acquire its writer lock before reading the administrator set.
 func lockSystemAdmins(tx *gorm.DB) ([]types.User, error) {
+	// SID linkage already serializes on users before binding/session rows.
+	// Follow that order before taking administrator row locks too.
+	if err := lockSourceIDEmailAccounts(tx); err != nil {
+		return nil, err
+	}
 	if tx.Name() == "sqlite" {
 		if err := tx.Model(&types.User{}).Where("is_system_admin = ?", true).
 			UpdateColumn("is_system_admin", true).Error; err != nil {
