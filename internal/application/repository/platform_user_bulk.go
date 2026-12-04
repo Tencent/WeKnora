@@ -89,7 +89,7 @@ func (r *userRepository) ImportPlatformEmployee(
 				}
 				var conflicts int64
 				if err := tx.Model(&types.User{}).
-					Where("username=? OR email=?", row.Username, row.Email).
+					Where("username=? OR LOWER(TRIM(email))=LOWER(?)", row.Username, row.Email).
 					Count(&conflicts).
 					Error; err != nil {
 					return err

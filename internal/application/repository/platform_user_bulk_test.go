@@ -2,14 +2,25 @@ package repository
 
 import (
 	"context"
+	"sync"
 	"testing"
+
+	"gorm.io/gorm"
 
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/stretchr/testify/require"
 )
 
 func TestPlatformUserBulkImportPreservesExistingIdentityAndGrants(t *testing.T) {
-	r, db := sourceIDTestDB(t)
+	t.Run("sqlite", func(t *testing.T) { r, db := sourceIDTestDB(t); verifyPlatformBulkImport(t, r, db) })
+	t.Run("postgres", func(t *testing.T) {
+		db := sourceIDPostgresDB(t)
+		verifyPlatformBulkImport(t, &userRepository{db: db}, db)
+	})
+}
+
+func verifyPlatformBulkImport(t *testing.T, r *userRepository, db *gorm.DB) {
+	t.Helper()
 	ctx := context.Background()
 	require.NoError(t, db.AutoMigrate(&types.TenantMember{}))
 	require.NoError(
@@ -84,4 +95,71 @@ func TestPlatformUserBulkImportPreservesExistingIdentityAndGrants(t *testing.T) 
 		true,
 	)
 	require.Error(t, err)
+}
+
+func TestPlatformUserConcurrentEmployeeImportPostgres(t *testing.T) {
+	db := sourceIDPostgresDB(t)
+	r := &userRepository{db: db}
+	ctx := context.Background()
+	require.NoError(
+		t,
+		r.CreateUser(
+			ctx,
+			&types.User{
+				ID:            "import-admin",
+				Username:      "import-admin",
+				Email:         "import-admin@example.test",
+				IsActive:      true,
+				IsSystemAdmin: true,
+			},
+		),
+	)
+	type outcome struct {
+		user *types.User
+		err  error
+	}
+	results := make(chan outcome, 8)
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			user, _, err := r.ImportPlatformEmployee(
+				ctx,
+				"issuer",
+				"import-admin",
+				types.PlatformUserImportRow{
+					EmployeeNo: "CONCURRENT",
+					Username:   "concurrent",
+					Email:      "concurrent@example.test",
+				},
+				0,
+				"",
+				true,
+			)
+			results <- outcome{user, err}
+		}()
+	}
+	wg.Wait()
+	close(results)
+	id := ""
+	for result := range results {
+		require.NoError(t, result.err)
+		require.NotNil(t, result.user)
+		if id == "" {
+			id = result.user.ID
+		}
+		require.Equal(t, id, result.user.ID)
+	}
+	var count int64
+	require.NoError(
+		t,
+		db.Model(&types.SourceIDEnrollment{}).
+			Where("issuer=? AND employee_no=?", "issuer", "CONCURRENT").
+			Count(&count).
+			Error,
+	)
+	require.EqualValues(t, 1, count)
+	require.NoError(t, db.Model(&types.User{}).Where("username=?", "concurrent").Count(&count).Error)
+	require.EqualValues(t, 1, count)
 }
