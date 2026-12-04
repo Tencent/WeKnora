@@ -296,11 +296,13 @@ import {
 
 const props = withDefaults(defineProps<{
   knowledgeBaseId?: string
+  active?: boolean
   autoRefresh?: boolean
   refreshToken?: string
   refreshSeq?: number
   silentRefreshSeq?: number
 }>(), {
+  active: true,
   autoRefresh: false,
   refreshToken: '',
   refreshSeq: 0,
@@ -456,7 +458,7 @@ async function reload(showSpinner = true) {
     if (alive && version === listVersion) error.value = t('documentProgress.loadError')
   } finally {
     pendingReads--
-    if (alive && version === listVersion && showSpinner) {
+    if (alive && version === listVersion) {
       loading.value = false
       emit('loading-change', false)
     }
@@ -539,6 +541,7 @@ watch(() => props.knowledgeBaseId, () => {
   if (page.value === 1) void reload(true)
   else page.value = 1
 })
+watch(() => props.active, active => { if (!active) detailVisible.value = false })
 watch(() => props.autoRefresh, configureAutoRefresh)
 watch(page, () => { void reload(true) })
 watch(status, () => { if (page.value === 1) void reload(true); else page.value = 1 })
