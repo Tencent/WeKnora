@@ -27166,6 +27166,13 @@
                         "type": "string"
                     }
                 },
+                "alternate_compat": {
+                    "description": "AlternateCompat maps each additional wire protocol to its own compat object.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "object"
+                    }
+                },
                 "api": {
                     "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_models_api.API"
                 },
