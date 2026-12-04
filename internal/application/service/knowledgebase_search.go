@@ -199,7 +199,16 @@ func (s *knowledgeBaseService) HybridSearch(ctx context.Context,
 	recordImageRecallDecision(ctx, "fusion.candidate_selection", "",
 		summarizeImageCandidateCut(chunks, params.MatchCount))
 
-	return s.processSearchResults(ctx, chunks, params.MatchCount, params.SkipContextEnrichment)
+	results, err := s.processSearchResults(ctx, chunks, params.MatchCount, params.SkipContextEnrichment)
+	if err != nil {
+		return nil, err
+	}
+	// Counted here rather than in the HTTP handler because agent tools, the
+	// MCP server and the answer pipeline all reach retrieval through this
+	// method and never touch the handler. Only calls that opted in as a real
+	// user question are counted; see SearchParams.CountUsage.
+	s.recordRetrievalUsage(ctx, results, params.CountUsage)
+	return results, nil
 }
 
 // hybridSearchCandidates runs retrieval, fusion and FAQ post-processing for
