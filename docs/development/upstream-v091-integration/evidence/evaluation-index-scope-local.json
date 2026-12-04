@@ -4,7 +4,7 @@
   "local_repetitions": 3,
   "local_service_command": "FAIL_WINDOWS_LINK_MISSING_RSTRtMGR_LIBRARY",
   "local_service_behavior_tests": "NOT_RUN",
-  "cloud_same_baseline_and_candidate_race": "NOT_RUN_AT_CREATION",
+  "cloud_same_baseline_and_candidate_race": "PENDING_NEW_HEAD_INCLUDING_REAL_PARADEDB_STORAGE",
   "scope": "EVALUATION_CENTER_INGESTION_ONLY_AFTER_EXISTING_STORE_OWNERSHIP_CHECK",
   "expected_contracts": [
     "BM25 env store uses no embedding provider boundary",
@@ -22,5 +22,15 @@
   ],
   "test_deployment": "NOT_RUN",
   "real_business_ab": "NOT_RUN",
-  "production": "NOT_RUN"
+  "production": "NOT_RUN",
+  "pg_encoding": {
+    "baseline_real_driver_value": "FAIL_EMPTY_HALF_VECTOR_SERIALIZES_AS_BRACKETS",
+    "same_candidate_contract": "PASS_3_REPETITIONS_SQL_NULL_DIMENSION_ZERO",
+    "real_paradedb_batchsave": "NOT_RUN_AT_COMMIT",
+    "formal_schema": "000002 embedding halfvec is nullable; production startup uses versioned SQL, not GORM AutoMigrate(pgVector)",
+    "ddl_changes": 0,
+    "invalid_supplied_vector_policy": "reject missing/empty/wrong-type embedding maps before writes; never downgrade or manufacture vectors",
+    "preserved_vector_safety": "dimension0 remains excluded by ordinary vector dimension filter; portal incompatible-dimension preflight retained",
+    "custom_not_null_schema": "fails without automatic DDL or dummy vectors; inspect operator schema separately"
+  }
 }

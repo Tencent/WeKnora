@@ -5,6 +5,9 @@ on:
       - internal/application/service/evaluation_index_scope*.go
       - internal/application/service/knowledge_process.go
       - internal/application/service/retriever/composite*.go
+      - internal/application/repository/retriever/postgres/structs.go
+      - internal/application/repository/retriever/postgres/repository.go
+      - internal/application/repository/retriever/postgres/keyword_without_vector_test.go
       - .github/workflows/upstream-v091-evaluation-index-scope.yml
   workflow_dispatch:
 permissions:
@@ -18,6 +21,20 @@ jobs:
     timeout-minutes: 20
     env:
       GOMAXPROCS: '2'
+      SYNC_EXECUTION_POSTGRES_DSN: postgres://postgres:synthetic-index-scope@127.0.0.1:5432/weknora_evaluation_dataset_test?sslmode=disable
+      REQUIRE_SYNC_EXECUTION_POSTGRES: '1'
+      SYNC_EXECUTION_POSTGRES_PUBLIC_EXTENSIONS: '1'
+    services:
+      postgres:
+        image: paradedb/paradedb:v0.22.2-pg17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: synthetic-index-scope
+          POSTGRES_DB: weknora_evaluation_dataset_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d weknora_evaluation_dataset_test"
+          --health-interval 5s --health-timeout 5s --health-retries 12
     steps:
       - uses: actions/checkout@v6
         with:
@@ -26,6 +43,8 @@ jobs:
         with:
           go-version: '1.26.8'
           cache: true
+      - name: Existing public vector extension for isolated test schemas
+        run: psql "$SYNC_EXECUTION_POSTGRES_DSN" -v ON_ERROR_STOP=1 -c 'CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA public'
       - name: Reproduce physical embedding and missing-capability baseline gaps
         shell: bash
         run: |
@@ -34,9 +53,12 @@ jobs:
           baseline="$RUNNER_TEMP/index-scope-baseline"
           git worktree add --detach "$baseline" 0ae991651276bb0cc14ee706e7c6cee84646d41d
           cp internal/application/service/evaluation_index_scope_test.go "$baseline/internal/application/service/"
+          cp internal/application/repository/retriever/postgres/keyword_without_vector_test.go \
+            "$baseline/internal/application/repository/retriever/postgres/"
           set +e
           (cd "$baseline" && go test -race -json -p 2 -count=1 -timeout=4m ./internal/application/service \
-            -run '^TestEvaluationIndexScopePhysicalEmbeddingContract$') \
+            ./internal/application/repository/retriever/postgres \
+            -run '^Test(EvaluationIndexScopePhysicalEmbeddingContract|KeywordEmbeddingParameterIsSQLNull|KeywordWithoutVectorPostgres)$') \
             > index-scope-evidence/baseline.jsonl 2> index-scope-evidence/baseline.stderr
           result=$?
           set -e
@@ -48,7 +70,11 @@ jobs:
           assert not any(r.get('Action') in ('build-fail','skip') for r in rows)
           prefix='TestEvaluationIndexScopePhysicalEmbeddingContract/'
           failed={r['Test'] for r in rows if r.get('Action')=='fail' and '/' in r.get('Test','')}
-          assert failed=={prefix+name for name in ('bm25_env','bm25_bound_store','bm25_missing_bound_capability')},failed
+          expected={prefix+name for name in ('bm25_env','bm25_bound_store','bm25_missing_bound_capability')}
+          expected|={'TestKeywordWithoutVectorPostgres/'+name for name in
+                     ('save_keyword','batch_keyword','missing_vector','empty_vector','wrong_type')}
+          assert failed==expected,failed
+          assert any(r.get('Action')=='fail' and r.get('Test')=='TestKeywordEmbeddingParameterIsSQLNull' for r in rows)
           passed={r.get('Test') for r in rows if r.get('Action')=='pass'}
           assert {prefix+name for name in ('vector','hybrid','ordinary_unchanged')}<=passed
           PY
@@ -58,7 +84,8 @@ jobs:
           set -euo pipefail
           git rev-parse HEAD > index-scope-evidence/source.txt
           go test -race -json -p 2 -count=3 -timeout=4m ./internal/application/service \
-            -run '^Test(EvaluationIndexScopePhysicalEmbeddingContract|ProcessChunksIndexesEveryTextChild)$' \
+            ./internal/application/repository/retriever/postgres \
+            -run '^Test(EvaluationIndexScopePhysicalEmbeddingContract|ProcessChunksIndexesEveryTextChild|KeywordEmbeddingParameterIsSQLNull|KeywordWithoutVectorPostgres)$' \
             > index-scope-evidence/candidate.jsonl 2> index-scope-evidence/candidate.stderr
           go test -race -json -p 2 -count=1 -timeout=4m ./internal/application/service/retriever \
             > index-scope-evidence/retriever.jsonl 2> index-scope-evidence/retriever.stderr
@@ -67,10 +94,16 @@ jobs:
           from pathlib import Path
           rows=[json.loads(line) for line in Path('index-scope-evidence/candidate.jsonl').read_text().splitlines()]
           assert not any(r.get('Action') in ('fail','build-fail','skip') for r in rows)
-          assert sum(r.get('Action')=='pass' and '/' in r.get('Test','') for r in rows)==18
+          assert sum(r.get('Action')=='pass' and '/' in r.get('Test','') for r in rows)==36
           assert sum(r.get('Action')=='pass' and r.get('Test')=='TestProcessChunksIndexesEveryTextChild'
                      for r in rows)==3
           PY
+      - name: Native storage regression executable with exact source receipt
+        shell: bash
+        run: |
+          set -euo pipefail
+          go test -c -o index-scope-evidence/postgres-storage.test ./internal/application/repository/retriever/postgres
+          sha256sum index-scope-evidence/postgres-storage.test > index-scope-evidence/postgres-storage.sha256
       - uses: actions/upload-artifact@v6
         if: always()
         with:
