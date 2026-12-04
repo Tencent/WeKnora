@@ -181,7 +181,7 @@ func readControlledJSONL[T any](t *testing.T, filename string, output *[]T) {
 	t.Helper()
 	file, err := os.Open(filename)
 	require.NoError(t, err)
-	defer file.Close()
+	defer func() { require.NoError(t, file.Close()) }()
 	scanner := bufio.NewScanner(io.LimitReader(file, 2*1024*1024))
 	scanner.Buffer(make([]byte, 4096), 1024*1024)
 	for scanner.Scan() {
