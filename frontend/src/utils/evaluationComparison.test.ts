@@ -44,3 +44,37 @@ test('A/B refuses incomplete results or different fixed material rather than inv
   const a=run('hybrid'),b=run('rerank');change(b);assert.equal(comparisonRows(a,b),null)
  }
 })
+
+function negativeRun(fp:number,positive=0):EvaluationRun {
+ const r=run('hybrid');r.total=2+positive;r.finished=r.total
+ r.config.retrieval_expectation_contract='retrieval-no-answer-v1'
+ r.detail!.metric!.positive_metrics_applicable=positive>0
+ r.detail!.metric!.retrieval_negative_metrics={contract_version:'retrieval-no-answer-v1',
+  evaluated_no_answer_count:2,false_positive_count:fp,true_negative_count:2-fp,
+  false_positive_rate:fp/2,answerable_evaluated_count:positive}
+ return r
+}
+
+test('all-negative A/B exposes lower-is-better false-positive rate without fake positive scores',()=>{
+ const rows=comparisonRows(negativeRun(2),negativeRun(1))
+ assert.deepEqual(rows,[{key:'no_answer_false_positive_rate_lower_is_better',baseline:1,candidate:.5,delta:-.5}])
+})
+
+test('negative A/B refuses missing, unverified, incomplete and inconsistent observations',()=>{
+ for(const change of [
+  (r:EvaluationRun)=>{r.config.retrieval_expectation_contract=undefined},
+  (r:EvaluationRun)=>{r.detail!.metric!.retrieval_negative_metrics=undefined},
+  (r:EvaluationRun)=>{r.detail!.metric!.retrieval_negative_metrics!.evaluated_no_answer_count=0},
+  (r:EvaluationRun)=>{r.detail!.metric!.retrieval_negative_metrics!.false_positive_rate=undefined},
+  (r:EvaluationRun)=>{r.detail!.metric!.retrieval_negative_metrics!.false_positive_rate=0},
+  (r:EvaluationRun)=>{r.detail!.metric!.positive_metrics_applicable=true},
+ ]){
+  const a=negativeRun(2),b=negativeRun(1);change(b);assert.equal(comparisonRows(a,b),null)
+ }
+})
+
+test('mixed A/B preserves positive metrics and reports negative metrics separately',()=>{
+ const rows=comparisonRows(negativeRun(2,1),negativeRun(1,1))!
+ assert.equal(rows.find(r=>r.key==='recall')?.baseline,.5)
+ assert.equal(rows.find(r=>r.key==='no_answer_false_positive_rate_lower_is_better')?.delta,-.5)
+})

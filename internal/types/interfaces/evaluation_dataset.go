@@ -26,3 +26,9 @@ type EvaluationDatasetCorpusProvider interface {
 type EvaluationDatasetAdmission interface {
 	ValidateDatasetForEvaluation(context.Context, string) error
 }
+
+// EvaluationDatasetModeProvider adds explicit center-mode projection without
+// changing the strict legacy DatasetService or its implementers.
+type EvaluationDatasetModeProvider interface {
+	GetDatasetForEvaluation(context.Context, string, string) ([]*types.QAPair, error)
+}

@@ -9,12 +9,20 @@ export interface EvaluationConfig {
   engine_revision?: string; model_config_hash?: string
   rerank_diagnostics_required?: boolean
   search_errors_required?: boolean
+  retrieval_expectation_contract?: string
+}
+export interface RetrievalNegativeMetrics {
+  contract_version: string; evaluated_no_answer_count: number; false_positive_count: number
+  true_negative_count: number; false_positive_rate?: number; answerable_evaluated_count: number
 }
 export interface EvaluationRun {
   id: string; state: string; control: string; total: number; finished: number; error_code?: string
   revision?: number
   config: EvaluationConfig; created_at: string; pipeline_steps_started: number; pipeline_step_budget: number
-  detail?: { metric?: { retrieval_metrics: Record<string,number>; generation_metrics: Record<string,number> } }
+  detail?: { metric?: {
+    retrieval_metrics: Record<string,number>; generation_metrics: Record<string,number>
+    retrieval_negative_metrics?: RetrievalNegativeMetrics; positive_metrics_applicable?: boolean
+  } }
 }
 export interface EvaluationItem {
   index: number; state: string; error_code?: string; latency_ms: number

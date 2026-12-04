@@ -105,6 +105,18 @@ func (e *evaluationMemoryStorage) get(taskID string) (*types.EvaluationDetail, e
 	}
 	if res.Metric != nil {
 		metric := *res.Metric
+		if metric.RetrievalNegativeMetrics != nil {
+			negative := *metric.RetrievalNegativeMetrics
+			if negative.FalsePositiveRate != nil {
+				rate := *negative.FalsePositiveRate
+				negative.FalsePositiveRate = &rate
+			}
+			metric.RetrievalNegativeMetrics = &negative
+		}
+		if metric.PositiveMetricsApplicable != nil {
+			applicable := *metric.PositiveMetricsApplicable
+			metric.PositiveMetricsApplicable = &applicable
+		}
 		snapshot.Metric = &metric
 	}
 	return &snapshot, nil
@@ -196,9 +208,11 @@ func (e *EvaluationService) Evaluation(ctx context.Context,
 	// Get tenant ID from context for multi-tenancy support
 	tenantID := types.MustTenantIDFromContext(ctx)
 	logger.Infof(ctx, "Tenant ID: %d", tenantID)
-	if admission, ok := e.dataset.(interfaces.EvaluationDatasetAdmission); ok {
-		if err := admission.ValidateDatasetForEvaluation(ctx, datasetID); err != nil {
-			return nil, err
+	if evaluationBinding(ctx) == nil {
+		if admission, ok := e.dataset.(interfaces.EvaluationDatasetAdmission); ok {
+			if err := admission.ValidateDatasetForEvaluation(ctx, datasetID); err != nil {
+				return nil, err
+			}
 		}
 	}
 	// Setup can fail before EvalDataset takes ownership of its temporary KB.
@@ -556,7 +570,13 @@ func (e *EvaluationService) EvalDataset(
 	}()
 
 	// Retrieve dataset from storage
-	dataset, err := e.dataset.GetDatasetByID(ctx, detail.Task.DatasetID)
+	mode := ""
+	requireComplete := false
+	if b := evaluationBinding(ctx); b != nil {
+		mode = b.config.Mode
+		requireComplete = evaluationHasNegative(b.questions)
+	}
+	dataset, err := e.evaluationDatasetPairs(ctx, detail.Task.DatasetID, mode)
 	if err != nil {
 		logger.Errorf(ctx, "Failed to get dataset: %v", err)
 		return err
@@ -575,21 +595,9 @@ func (e *EvaluationService) EvalDataset(
 	}
 
 	// Extract and organize passages from dataset
-	passages, err := getPassageList(dataset)
+	passages, err := evaluationPassageCorpus(ctx, e.dataset, detail.Task.DatasetID, dataset, requireComplete)
 	if err != nil {
 		return err
-	}
-	if provider, ok := e.dataset.(interfaces.EvaluationDatasetCorpusProvider); ok {
-		complete, err := provider.DatasetPassages(ctx, detail.Task.DatasetID)
-		if err != nil {
-			return err
-		}
-		if complete != nil {
-			if len(complete) == 0 {
-				return errors.New("evaluation dataset corpus is empty")
-			}
-			passages = complete
-		}
 	}
 	logger.Infof(ctx, "Creating knowledge from %d passages", len(passages))
 
@@ -697,6 +705,11 @@ func (e *EvaluationService) EvalDataset(
 			metricHook.recordSearchResult(i, metricSearch)
 			metricHook.recordRerankResult(i, chatManage.RerankResult)
 			metricHook.recordChatResponse(i, metricResponse)
+			negative, err := evaluationNegativeResult(evaluationBinding(evaluationCtx), i, chatManage)
+			if err != nil {
+				return err
+			}
+			metricHook.recordRetrievalExpectation(i, negative)
 			metricHook.recordFinish(i)
 
 			// Update progress metrics

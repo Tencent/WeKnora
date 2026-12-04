@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"sort"
@@ -8,7 +9,32 @@ import (
 
 	evaldata "github.com/Tencent/WeKnora/internal/evaluation/dataset"
 	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/Tencent/WeKnora/internal/types/interfaces"
 )
+
+// Resolve the complete corpus before the legacy gold-only fallback. All-negative
+// questions legitimately have no gold passages; that must not discard distractors.
+func evaluationPassageCorpus(
+	ctx context.Context, provider interfaces.DatasetService, reference string,
+	pairs []*types.QAPair, requireComplete bool,
+) ([]string, error) {
+	if full, ok := provider.(interfaces.EvaluationDatasetCorpusProvider); ok {
+		passages, err := full.DatasetPassages(ctx, reference)
+		if err != nil {
+			return nil, err
+		}
+		if passages != nil {
+			if len(passages) == 0 {
+				return nil, errors.New("evaluation dataset corpus is empty")
+			}
+			return passages, nil
+		}
+	}
+	if requireComplete {
+		return nil, errors.New("no-answer evaluation requires a complete versioned corpus")
+	}
+	return getPassageList(pairs)
+}
 
 // getPassageList orders existing passages by their dataset IDs without allocating
 // placeholders up to the largest ID. Metrics retain the original QA passage IDs

@@ -126,6 +126,10 @@ func (d *DatasetService) versionedDataset(ctx context.Context, reference string)
 // legacyDatasetPairs makes unsupported negative modes an explicit error instead
 // of dropping them or counting a generic answer as a permission evaluation.
 func legacyDatasetPairs(bundle *evaldata.Bundle) ([]*types.QAPair, error) {
+	return evaluationDatasetPairsForMode(bundle, "")
+}
+
+func evaluationDatasetPairsForMode(bundle *evaldata.Bundle, mode string) ([]*types.QAPair, error) {
 	byID := make(map[string]int, len(bundle.Corpus))
 	texts := map[string]int{}
 	for i, p := range bundle.Corpus {
@@ -134,8 +138,8 @@ func legacyDatasetPairs(bundle *evaldata.Bundle) ([]*types.QAPair, error) {
 	}
 	pairs := make([]*types.QAPair, 0, len(bundle.Questions))
 	for i, q := range bundle.Questions {
-		if q.Kind != "answerable" || q.ExpectedAccess != "allow" {
-			return nil, errors.New("legacy evaluation does not support no-answer or permission-aware runs")
+		if err := validateEvaluationQuestionMode(q, mode); err != nil {
+			return nil, err
 		}
 		pair := &types.QAPair{QID: i, AID: i, Question: q.Question, Answer: q.ReferenceAnswer}
 		for _, id := range q.RelevantPassageIDs {
@@ -152,6 +156,32 @@ func legacyDatasetPairs(bundle *evaldata.Bundle) ([]*types.QAPair, error) {
 		return nil, err
 	}
 	return pairs, nil
+}
+
+func validateEvaluationQuestionMode(q evaldata.Question, mode string) error {
+	negativeAllowed := mode == "bm25" || mode == "vector" || mode == "hybrid" || mode == "rerank"
+	if q.ExpectedAccess != "allow" || (q.Kind != "answerable" && !(negativeAllowed && q.Kind == "no-answer")) {
+		return errors.New("evaluation mode does not support this no-answer or permission-aware question")
+	}
+	if mode != "" {
+		for _, declared := range q.Modes {
+			if declared == mode || (declared == "keyword" && mode == "bm25") {
+				return nil
+			}
+		}
+		return errors.New("selected evaluation mode is not declared for every question")
+	}
+	return nil
+}
+
+func (d *DatasetService) GetDatasetForEvaluation(
+	ctx context.Context, reference, mode string,
+) ([]*types.QAPair, error) {
+	bundle, err := d.versionedDataset(ctx, reference)
+	if err != nil {
+		return nil, err
+	}
+	return evaluationDatasetPairsForMode(bundle, mode)
 }
 
 // DatasetPassages supplies the complete JSONL corpus without inflating ground truth.

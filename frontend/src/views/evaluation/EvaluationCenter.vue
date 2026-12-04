@@ -3,7 +3,7 @@
     <header><div><h1>企业评测中心</h1><p>固定语料版本与检索配置，保留实际召回、答案和任务历史。</p></div>
       <t-button :loading="busy" variant="outline" @click="refresh">刷新</t-button></header>
     <t-alert v-if="error" theme="error" :message="error" />
-    <t-alert theme="info" message="当前开放 BM25、Vector、Hybrid、Rerank 和 RAG。Wiki、MCP、无答案与权限用例尚未开放，不计入已验收能力。任务暂停在当前调用结束后生效；未知结果不会自动重放。" />
+    <t-alert theme="info" message="BM25、Vector、Hybrid、Rerank 支持有答案与无答案检索题，RAG 仅支持有答案题。Wiki、MCP 和权限评测尚未开放。暂停在当前调用结束后生效，未知结果不会自动重放。" />
     <section class="setup">
       <h2>数据集与运行配置</h2>
       <div class="fields">
@@ -47,6 +47,14 @@
       <p v-if="!runs.length">尚无任务。构建、单元测试和生成题目不会计为真实业务评测完成。</p>
     </section>
     <section v-if="selected"><h2>逐题诊断 · {{ selected.id.slice(0,8) }}</h2>
+      <div v-if="selected.detail?.metric?.retrieval_negative_metrics" class="negative-summary">
+        <h3>无答案检索结果</h3>
+        <p>已评估 {{ selected.detail.metric.retrieval_negative_metrics.evaluated_no_answer_count }} 题；
+          误召回 {{ selected.detail.metric.retrieval_negative_metrics.false_positive_count }}，
+          正确空结果 {{ selected.detail.metric.retrieval_negative_metrics.true_negative_count }}；
+          误召回率 {{ negativeRate(selected.detail.metric.retrieval_negative_metrics.false_positive_rate) }}（越低越好）。</p>
+        <p v-if="selected.detail.metric.positive_metrics_applicable===false">本任务全部为无答案题，正例 Precision、Recall、MRR 等指标不适用。</p>
+      </div>
       <p>{{ selected.state }} · 已启动 {{ selected.pipeline_steps_started }}/{{ selected.pipeline_step_budget }} 个流水线步骤（含一次语料索引）。</p>
       <details v-for="item in items" :key="item.index"><summary>{{ item.index===-1?'语料索引':'问题 '+(item.index+1) }} · {{ item.state }} · {{ item.latency_ms }} ms · {{ item.error_code }}</summary>
         <EvaluationItemAnalysis :item="item" />
@@ -94,6 +102,7 @@ watch([baseline,candidate,runs],()=>{
 },{flush:'sync'})
 const comparison=computed(()=>baseline.value===candidate.value?null:comparisonRows(comparisonRun(baseline.value),comparisonRun(candidate.value)))
 const key=(d:DatasetVersion)=>'jsonl:'+d.dataset_id+':'+d.version
+const negativeRate=(rate:unknown)=>typeof rate==='number' && Number.isFinite(rate)?(100*rate).toFixed(2)+'%':'未评估'
 const canResume=(r:EvaluationRun)=>r.control==='pause' || ['queued','failed','needs_review'].includes(r.state)
 function fail(e:unknown){error.value=(e as {message?:string})?.message || '操作失败，请查看任务状态后重试。'}
 let scopeEpoch=0, listVersion=0, detailVersion=0, modelVersion=0, writeVersion=0, pendingReads=0
