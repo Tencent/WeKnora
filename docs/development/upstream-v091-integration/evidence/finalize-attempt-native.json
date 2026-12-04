@@ -1,0 +1,72 @@
+{
+  "upstream_pr": 5361,
+  "upstream_commit": "f060553906b930b18d6a4fe4fc5ee6adfd0aa276",
+  "decision": "ADAPT",
+  "local_baseline": {
+    "executed_worktree_head": "6fbeca93affaf0daf35e0e0aa33c225776f4211c",
+    "repository_and_types_trees_equal": "2a392ee9264e342b3f237292e47d8583638f84d1",
+    "same_contract_sha256": "34569d7ab0eb03161f32a3b07118ab2e0bc26286c645ead8b39b26109192d8e7",
+    "failed_leaf_cases": [
+      "TestFinalizeSubtaskAttemptContract/stale",
+      "TestFinalizeSubtaskAttemptContract/lookup_failure"
+    ],
+    "positive_controls": 3,
+    "skips": 0
+  },
+  "local_candidate": {
+    "scope": "TARGETED_REPOSITORY_SQLITE",
+    "race": true,
+    "repetitions": 3,
+    "root_pass": 9,
+    "all_pass": 45,
+    "skip": 3,
+    "fail": 0,
+    "skip_reason": "Optional PostgreSQL DSN absent locally; cloud PostgreSQL gate required."
+  },
+  "local_vet": "PASS_REPOSITORY_AND_SERVICE_AFTER_TEST_FIXTURE_ADAPTATION",
+  "retained_attempts": [
+    {
+      "status": "BLOCKED",
+      "scope": "initial Windows native build",
+      "reason": "sqlite3.h absent; no behavior test ran."
+    },
+    {
+      "status": "REPAIRED_LOCAL_ENV_ONLY",
+      "reason": "Used existing locked go-sqlite3 v1.14.24 headers in private include directory; no system/module-cache change."
+    },
+    {
+      "status": "FAIL",
+      "scope": "initial service vet",
+      "reason": "Upstream test-only graph doubles absent locally; added narrow fake provider/repos, no unrelated graph implementation imported."
+    },
+    {
+      "status": "INVALIDATED_NOT_COUNTED",
+      "scope": "first local baseline",
+      "reason": "Worktree merge overlapped run. Logs retained; repeated only after fixed worktree commit."
+    }
+  ],
+  "native_cloud_pg_and_service": "NOT_RUN_AT_CREATION",
+  "full_ci": "NOT_RUN_AT_CREATION",
+  "test_deployment": "NOT_RUN",
+  "real_business": "NOT_RUN",
+  "production": "NOT_RUN",
+  "live_provider_calls": 0,
+  "preserved_local_controls": [
+    "managed Feishu publication summary !managed finalizer exclusion; publication attempt IDs are not parse-attempt integers",
+    "existing physical-call settled/unknown no-replay evidence and counters",
+    "existing detached10s/3 bounded SQL-release retries",
+    "ClaimKnowledge, source/current authority, retained Wiki history/recovery; no new claim framework"
+  ],
+  "remaining_risks": [
+    "Attempt0 retains upstream legacy semantics; only positive attempts receive the new fence.",
+    "Local DrainUnclaimedAndRelease invokes inner finalizer separately and lacks persisted owner/unknown-outcome reconciliation. This PR does not clear queues, delete journals or claim that bypass is fixed.",
+    "No model call, migration, reparse, index rebuild or production permission change."
+  ],
+  "log_sha256": {
+    "finalize-attempt-local-baseline.jsonl": "7f5178a3cf663aedddf11e1e388e19f4d612cac8410a5cd0b4bf0597a798e617",
+    "finalize-attempt-local-baseline.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "finalize-attempt-local-with-headers.jsonl": "a5e7537ff5790dc427cf9badf91dd780d8caf348f2208418bf818c68b8a50c49",
+    "finalize-attempt-local-with-headers.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "finalize-attempt-final-vet.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  }
+}
