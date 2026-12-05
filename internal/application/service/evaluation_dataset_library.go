@@ -188,6 +188,20 @@ func (d *DatasetService) GetDatasetForEvaluation(
 
 // DatasetPassages supplies the complete JSONL corpus without inflating ground truth.
 func (d *DatasetService) DatasetPassages(ctx context.Context, reference string) ([]string, error) {
+	corpus, err := d.DatasetCorpus(ctx, reference)
+	if err != nil || corpus == nil {
+		return nil, err
+	}
+	passages := make([]string, 0, len(corpus))
+	for _, p := range corpus {
+		passages = append(passages, p.Text)
+	}
+	return passages, nil
+}
+
+// DatasetCorpus returns the same hash-checked immutable corpus with declared
+// source metadata intact. Reading it never fetches a repository or document.
+func (d *DatasetService) DatasetCorpus(ctx context.Context, reference string) ([]evaldata.Passage, error) {
 	if !strings.HasPrefix(reference, "jsonl:") {
 		return nil, nil
 	}
@@ -195,11 +209,7 @@ func (d *DatasetService) DatasetPassages(ctx context.Context, reference string) 
 	if err != nil {
 		return nil, err
 	}
-	passages := make([]string, 0, len(bundle.Corpus))
-	for _, p := range bundle.Corpus {
-		passages = append(passages, p.Text)
-	}
-	return passages, nil
+	return append([]evaldata.Passage(nil), bundle.Corpus...), nil
 }
 
 // ValidateDatasetForEvaluation rejects unsupported runs before any model or KB work.

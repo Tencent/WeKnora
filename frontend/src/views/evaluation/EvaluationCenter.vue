@@ -57,7 +57,8 @@
       </div>
       <p>{{ selected.state }} · 已启动 {{ selected.pipeline_steps_started }}/{{ selected.pipeline_step_budget }} 个流水线步骤（含一次语料索引）。</p>
       <details v-for="item in items" :key="item.index"><summary>{{ item.index===-1?'语料索引':'问题 '+(item.index+1) }} · {{ item.state }} · {{ item.latency_ms }} ms · {{ item.error_code }}</summary>
-        <EvaluationItemAnalysis :item="item" />
+        <EvaluationItemAnalysis :item="item" :origin-manifest="originManifest" :run-id="selected.id"
+          :tenant-id="auth.effectiveTenantId ?? undefined" :dataset-id="selected.config.dataset_id" />
       </details>
       <div class="pager"><t-button variant="outline" :disabled="offset===0" @click="select(selected.id,Math.max(0,offset-20))">上一页</t-button>
         <span>{{ offset+1 }}–{{ offset+items.length }}</span><t-button variant="outline" :disabled="items.length<20" @click="select(selected.id,offset+20)">下一页</t-button></div>
@@ -86,6 +87,7 @@ const auth=useAuthStore()
 const allowed=computed(()=>auth.isSystemAdmin || ['owner','admin'].includes(auth.currentTenantRole))
 const datasets=ref<DatasetVersion[]>([]), runs=ref<EvaluationRun[]>([]), knowledgeBases=ref<{id:string;name:string}[]>([])
 const selected=ref<EvaluationRun>(), items=ref<EvaluationItem[]>([]), offset=ref(0)
+const originManifest=ref<unknown>()
 const busy=ref(false), error=ref(''), pendingKey=ref(''), pendingFingerprint=ref('')
 const baselineRun=ref<EvaluationRun>(), candidateRun=ref<EvaluationRun>()
 const historyBefore=ref(''), historyNext=ref(''), historyStack=ref<string[]>([]), historyLoading=ref(false)
@@ -154,6 +156,14 @@ async function select(id:string,page=0){
   try{
     const r=await evaluationAPI.detail(id,page)
     if(!current(scope) || version!==detailVersion)return
+    if(r.data.id!==id)throw new Error('评测任务标识不匹配')
+    if(selected.value?.id!==id)originManifest.value=undefined
+    const index=r.items.find(item=>item.index===-1 && item.run_id===id)
+    if(index){
+      const outcome=index.outcome
+      originManifest.value=index.state==='completed' && outcome!==null && typeof outcome==='object'
+        ?(outcome as Record<string,unknown>).origin_manifest:undefined
+    }
     selected.value=r.data;items.value=r.items;offset.value=page
   }catch(e){if(current(scope) && version===detailVersion)fail(e)}
 }
@@ -227,6 +237,7 @@ watch(()=>[auth.effectiveTenantId,allowed.value],()=>{
   // can write an old workspace's material or clear a newer mutation's lock.
   scopeEpoch++
   datasets.value=[];runs.value=[];selected.value=undefined;items.value=[];knowledgeBases.value=[]
+  originManifest.value=undefined
   baseline.value='';candidate.value='';baselineRun.value=undefined;candidateRun.value=undefined
   historyBefore.value='';historyNext.value='';historyStack.value=[];historyLoading.value=false
   config.dataset_id='';config.knowledge_base_id=''

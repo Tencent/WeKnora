@@ -227,25 +227,42 @@ func validCitation(c Citation) bool {
 	return true
 }
 
+// ValidatePassageCorpus checks typed source records without fetching sources.
+func ValidatePassageCorpus(corpus []Passage) error {
+	_, err := validatePassageCorpus(corpus)
+	return err
+}
+
+func validatePassageCorpus(corpus []Passage) (map[string]Passage, error) {
+	if len(corpus) == 0 || len(corpus) > MaxPassages {
+		return nil, errors.New("invalid corpus record count")
+	}
+	passages := make(map[string]Passage, len(corpus))
+	for i, p := range corpus {
+		if !validID(p.ID) || strings.TrimSpace(p.Text) == "" || !validCitation(p.Source) {
+			return nil, fmt.Errorf("invalid corpus identity, text or versioned source at record %d", i+1)
+		}
+		if _, exists := passages[p.ID]; exists {
+			return nil, fmt.Errorf("duplicate corpus ID at record %d", i+1)
+		}
+		digest := sha256.Sum256([]byte(p.Text))
+		if p.ContentSHA256 != hex.EncodeToString(digest[:]) {
+			return nil, fmt.Errorf("corpus content digest mismatch at record %d", i+1)
+		}
+		passages[p.ID] = p
+	}
+	return passages, nil
+}
+
 // Validate checks evidence references and preserves distinct negative cases.
 func (b *Bundle) Validate() error {
 	if b == nil || b.SchemaVersion != 1 || len(b.Questions) == 0 || len(b.Questions) > MaxQuestions ||
 		len(b.Corpus) == 0 || len(b.Corpus) > MaxPassages {
 		return errors.New("invalid schema version or dataset record counts")
 	}
-	passages := make(map[string]Passage, len(b.Corpus))
-	for i, p := range b.Corpus {
-		if !validID(p.ID) || strings.TrimSpace(p.Text) == "" || !validCitation(p.Source) {
-			return fmt.Errorf("invalid corpus identity, text or versioned source at record %d", i+1)
-		}
-		if _, exists := passages[p.ID]; exists {
-			return fmt.Errorf("duplicate corpus ID at record %d", i+1)
-		}
-		digest := sha256.Sum256([]byte(p.Text))
-		if p.ContentSHA256 != hex.EncodeToString(digest[:]) {
-			return fmt.Errorf("corpus content digest mismatch at record %d", i+1)
-		}
-		passages[p.ID] = p
+	passages, err := validatePassageCorpus(b.Corpus)
+	if err != nil {
+		return err
 	}
 	ids := map[string]bool{}
 	for i, q := range b.Questions {

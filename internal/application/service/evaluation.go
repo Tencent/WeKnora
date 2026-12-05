@@ -612,10 +612,11 @@ func (e *EvaluationService) EvalDataset(
 	}
 
 	// Extract and organize passages from dataset
-	passages, err := evaluationPassageCorpus(ctx, e.dataset, detail.Task.DatasetID, dataset, requireComplete)
+	material, err := evaluationCorpusMaterial(ctx, e.dataset, detail.Task.DatasetID, dataset, requireComplete)
 	if err != nil {
 		return err
 	}
+	passages := material.text
 	logger.Infof(ctx, "Creating knowledge from %d passages", len(passages))
 
 	// Create knowledge base from passages (sync: wait for indexing to complete before querying)
@@ -629,11 +630,21 @@ func (e *EvaluationService) EvalDataset(
 	}
 	if cached {
 		var receipt struct {
-			KnowledgeID string `json:"knowledge_id"`
+			KnowledgeID string                          `json:"knowledge_id"`
+			Manifest    *types.EvaluationCorpusManifest `json:"origin_manifest,omitempty"`
 		}
 		if json.Unmarshal([]byte(indexStep.OutcomeJSON), &receipt) != nil ||
 			receipt.KnowledgeID == "" {
 			return runs.ErrUnknown
+		}
+		if receipt.Manifest != nil {
+			if err := validateEvaluationManifest(ctx, receipt.Manifest, knowledgeBaseID,
+				receipt.KnowledgeID, detail.Task.DatasetID, material.origins); err != nil {
+				return err
+			}
+			if b := evaluationBinding(ctx); b != nil {
+				b.originManifest = receipt.Manifest
+			}
 		}
 		knowledge, err = e.knowledgeService.GetKnowledgeByID(ctx, receipt.KnowledgeID)
 		if err == nil &&
@@ -642,7 +653,14 @@ func (e *EvaluationService) EvalDataset(
 			err = errors.New("retained evaluation corpus is unavailable; automatic reindex refused")
 		}
 	} else {
-		knowledge, err = e.knowledgeService.CreateKnowledgeFromPassageSync(ctx, knowledgeBaseID, passages, "")
+		var manifest *types.EvaluationCorpusManifest
+		if typed, ok := e.knowledgeService.(interfaces.EvaluationKnowledgeCorpusCreator); ok &&
+			len(material.origins) > 0 && evaluationBinding(ctx) != nil {
+			knowledge, manifest, err = typed.CreateEvaluationCorpus(
+				ctx, knowledgeBaseID, detail.Task.DatasetID, material.origins)
+		} else {
+			knowledge, err = e.knowledgeService.CreateKnowledgeFromPassageSync(ctx, knowledgeBaseID, passages, "")
+		}
 		if err == nil && knowledge == nil {
 			err = errors.New("synchronous passage creation returned no knowledge")
 		}
@@ -650,7 +668,20 @@ func (e *EvaluationService) EvalDataset(
 		if knowledge != nil {
 			id = knowledge.ID
 		}
-		err = e.completeEvaluationStep(ctx, indexStep, map[string]any{"knowledge_id": id}, err)
+		if err == nil && manifest != nil {
+			err = validateEvaluationManifest(ctx, manifest, knowledgeBaseID, id,
+				detail.Task.DatasetID, material.origins)
+		}
+		outcome := map[string]any{"knowledge_id": id}
+		if manifest != nil {
+			outcome["origin_manifest"] = manifest
+		}
+		err = e.completeEvaluationStep(ctx, indexStep, outcome, err)
+		if err == nil {
+			if b := evaluationBinding(ctx); b != nil {
+				b.originManifest = manifest
+			}
+		}
 	}
 	if err != nil {
 		logger.Errorf(ctx, "Failed to create knowledge from passages: %v", err)

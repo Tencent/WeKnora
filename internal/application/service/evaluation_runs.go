@@ -20,11 +20,12 @@ import (
 type (
 	evaluationRunKey     struct{}
 	evaluationRunBinding struct {
-		row       *runs.Run
-		config    interfaces.EvaluationRunConfig
-		stop      context.CancelFunc
-		resume    *types.EvaluationDetail
-		questions []evaldata.Question
+		row            *runs.Run
+		config         interfaces.EvaluationRunConfig
+		stop           context.CancelFunc
+		resume         *types.EvaluationDetail
+		questions      []evaldata.Question
+		originManifest *types.EvaluationCorpusManifest
 	}
 )
 
@@ -538,18 +539,22 @@ func (e *EvaluationService) freezeEvaluationModelSelection(
 }
 
 type evaluationObservation struct {
-	RetrievalExpectation      *types.RetrievalExpectationResult `json:"retrieval_expectation,omitempty"`
-	Search                    []*types.SearchResult             `json:"search"`
-	Rerank                    []*types.SearchResult             `json:"rerank"`
-	CitationBodies            []*types.SearchResult             `json:"citation_bodies"`
-	Answer                    string                            `json:"answer"`
-	Usage                     types.TokenUsage                  `json:"usage"`
-	UsageObserved             bool                              `json:"usage_observed"`
-	GenerationExecuted        bool                              `json:"generation_executed"`
-	RerankDiagnostics         *types.RerankDiagnostics          `json:"rerank_diagnostics,omitempty"`
-	FailureReason             string                            `json:"failure_reason,omitempty"`
-	RerankSkippedNoCandidates bool                              `json:"rerank_skipped_no_candidates,omitempty"`
-	SearchErrorsRequired      bool                              `json:"search_errors_required,omitempty"`
+	OriginContract            string                             `json:"origin_contract,omitempty"`
+	SearchOrigins             []types.EvaluationOriginResolution `json:"search_origins,omitempty"`
+	RerankOrigins             []types.EvaluationOriginResolution `json:"rerank_origins,omitempty"`
+	CitationOrigins           []types.EvaluationOriginResolution `json:"citation_origins,omitempty"`
+	RetrievalExpectation      *types.RetrievalExpectationResult  `json:"retrieval_expectation,omitempty"`
+	Search                    []*types.SearchResult              `json:"search"`
+	Rerank                    []*types.SearchResult              `json:"rerank"`
+	CitationBodies            []*types.SearchResult              `json:"citation_bodies"`
+	Answer                    string                             `json:"answer"`
+	Usage                     types.TokenUsage                   `json:"usage"`
+	UsageObserved             bool                               `json:"usage_observed"`
+	GenerationExecuted        bool                               `json:"generation_executed"`
+	RerankDiagnostics         *types.RerankDiagnostics           `json:"rerank_diagnostics,omitempty"`
+	FailureReason             string                             `json:"failure_reason,omitempty"`
+	RerankSkippedNoCandidates bool                               `json:"rerank_skipped_no_candidates,omitempty"`
+	SearchErrorsRequired      bool                               `json:"search_errors_required,omitempty"`
 }
 
 func (e *EvaluationService) executeEvaluationQuestion(
@@ -635,6 +640,15 @@ func (e *EvaluationService) executeEvaluationQuestion(
 		if result != nil {
 			observed.CitationBodies = append(observed.CitationBodies, result.CitationSources...)
 		}
+	}
+	if b.originManifest != nil {
+		observed.OriginContract = evaluationOriginContract
+		observed.SearchOrigins = evaluationResultOrigins(b.originManifest, observed.Search)
+		observed.RerankOrigins = evaluationResultOrigins(b.originManifest, observed.Rerank)
+		observed.CitationOrigins = evaluationResultOrigins(b.originManifest, observed.CitationBodies)
+		observed.Search = evaluationOriginReceiptResults(observed.Search)
+		observed.Rerank = evaluationOriginReceiptResults(observed.Rerank)
+		observed.CitationBodies = evaluationOriginReceiptResults(observed.CitationBodies)
 	}
 	if cm.ChatResponse != nil {
 		observed.Answer = cm.ChatResponse.Content
