@@ -128,7 +128,7 @@ export async function evaluationABReport(
       business_acceptance: 'NOT_VERIFIED_BY_EXPORT',
       answer_and_citation_accuracy: 'REQUIRES_SEPARATE_VALIDATION',
       financial_cost: 'NOT_CALCULATED; reported usage is not a complete billing ledger',
-      temporary_corpus: 'Successful tasks clean up temporary indexed resources; retained results are historical observations, not a fresh query of a live corpus',
+      temporary_corpus: 'Successful tasks attempt to clean up temporary indexed resources; retained results are historical observations, not a fresh query of a live corpus',
       privacy: 'Contains private evaluation questions and observations; retain within authorized scope',
     },
   }

@@ -1,0 +1,26 @@
+{
+  "status": "PASS_ACTUAL_RENDER_AND_SERVED_CLOUD_BYTES",
+  "source": "a06c65e6252eef6d275f526ad15d887acdbf3e3b",
+  "utc": "2026-12-05T09:09:24.850060+00:00",
+  "served_material": [
+    {
+      "path": "/index.html",
+      "sha256": "e256222da94ba81bfb1aa241e2cf40eb15d286ec30d35f9b4d9c4f77b802d4fa",
+      "matches_cloud_material": true
+    },
+    {
+      "path": "/assets/index-CwIFTtp1.js",
+      "sha256": "1d0a2e5ff320640b211049ac83e6c0c52d07462fe8cf0ba0f3505340a0313072",
+      "matches_cloud_material": true
+    }
+  ],
+  "browser": {
+    "evaluation_heading": true,
+    "path": "/platform/evaluations",
+    "private_text_output": false
+  },
+  "initial_probe": "FAIL_HELPER_ENTRY_SCRIPT_ONLY_ASSUMPTION; revision marker is in shared index-CwIFTtp1.js, not the main entry module",
+  "runtime_index_equals_container_index": true,
+  "server_or_frontend_changes_for_probe": false,
+  "private_text_or_credentials_output": false
+}

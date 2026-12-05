@@ -1,5 +1,12 @@
 # 企业知识质量评测基线
 
+## Candidate a06c65e6 test deployment and bounded pilot
+
+The sole eight-container test environment now runs APP/Worker/Frontend/DocReader from `a06c65e6252eef6d275f526ad15d887acdbf3e3b`; schema3061 remains clean. Actual served HTML/version asset bytes match cloud material. Real Codex MCP read acceptance, existing Viewer403/404 boundaries, retained completed/unknown results and three DocReader XLSX modes passed. [Acceptance and limitations](165-uniform-test-release-and-ab-limits.md).
+
+Two actual BM25 pilot observations used the same9 source-derived questions, all155 authorized indexed document projections and equal model/config pins. Literal Top5 hit stayed9/9, while first-match MRR changed0.9444→0.8889 (one question rank1→2); no algorithm-quality or latency improvement is claimed. Shared retrieval-index statistics were not recorded, and successful runs clean temporary indexes, so this is not controlled quality attribution. Production release, complete300 real-business evaluation, answer/citation correctness and physical costs remain NOT_RUN. Formal source review counts stay939/full1242 pending303; three newly completed root source notes extend the private preparation to13 but add no public count.
+
+
 ## Live bounded business projection pilot at f3b569df
 
 The fixed9-question/155-record dataset version619126e18057e728dc7defbd4413b5b00f3be83aafd8e240a09038a1eed10f1e has executed once through the actual isolated BM25 center at uniform test sourcef3b569df, with9/9 questions completed. All155 authorized frozen indexed passage projections, including duplicate distractors, remain present. Per-case actual ranks and latency are retained privately and summarized in [164](164-private-pilot-and-release-acceptance.md). Its text-match Top5 hit9/9 and reciprocal-first-match0.9444 are single-version observations from source-derived questions pending review. They are not reviewed real-query300, source/citation identity grades, answer quality or baseline/candidate improvement. Standard evidence, captured document versions, corpus bytes, model selection and TopK must remain identical for the later A/B; do not replace raw business records to improve a score.

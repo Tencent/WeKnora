@@ -1,5 +1,12 @@
 # 专项进度与交付台账
 
+## Candidate a06c65e6 test deployment and bounded pilot
+
+The sole eight-container test environment now runs APP/Worker/Frontend/DocReader from `a06c65e6252eef6d275f526ad15d887acdbf3e3b`; schema3061 remains clean. Actual served HTML/version asset bytes match cloud material. Real Codex MCP read acceptance, existing Viewer403/404 boundaries, retained completed/unknown results and three DocReader XLSX modes passed. [Acceptance and limitations](165-uniform-test-release-and-ab-limits.md).
+
+Two actual BM25 pilot observations used the same9 source-derived questions, all155 authorized indexed document projections and equal model/config pins. Literal Top5 hit stayed9/9, while first-match MRR changed0.9444→0.8889 (one question rank1→2); no algorithm-quality or latency improvement is claimed. Shared retrieval-index statistics were not recorded, and successful runs clean temporary indexes, so this is not controlled quality attribution. Production release, complete300 real-business evaluation, answer/citation correctness and physical costs remain NOT_RUN. Formal source review counts stay939/full1242 pending303; three newly completed root source notes extend the private preparation to13 but add no public count.
+
+
 ## Actual nine-question business projection pilot
 
 Uniform test sourcef3b569df completed the separate9-question/155-record private BM25 run: import200/start202, succeeded9/9, all10 exact receipts persisted; complete frozen corpus and duplicate distractors preserved. The actual webpage shows succeeded9/9. Standard-text Top5 hit9/9, mean reciprocal first text-match0.9444, median pipeline192ms/max712ms. These are single-version, source-derived/needs-review questions; no prior-version improvement, answer/citation correctness, physical-cost reduction or full300 completion is inferred. [Full scope and per-case evidence](164-private-pilot-and-release-acceptance.md). Private content remains encrypted outside Git.

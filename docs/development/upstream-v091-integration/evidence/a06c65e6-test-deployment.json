@@ -1,0 +1,187 @@
+{
+  "source": "a06c65e6252eef6d275f526ad15d887acdbf3e3b",
+  "status": "PASS_UNIFORM_TEST_DEPLOYMENT_ONLY",
+  "utc": "2026-12-05T09:09:24.850060+00:00",
+  "services": {
+    "frontend": {
+      "id": "ee68231419fbfb036d38a3586ba43a77eaedb00bb1073e750c49dd371e331c9d",
+      "image_id": "sha256:8e822bbccc618d2797b1cb48648a34c9b07b550108d03c6179834461dd239a56",
+      "running": true,
+      "health": "UNREPORTED",
+      "exit_code": 0,
+      "oom_killed": false,
+      "revision": "a06c65e6252eef6d275f526ad15d887acdbf3e3b",
+      "memory": 268435456,
+      "memory_swap": 268435456
+    },
+    "worker2": {
+      "id": "9df1ba53bc907ce9450a22ca843a05a7de91de7b78b6297256258e0d79956ee5",
+      "image_id": "sha256:82341100f7ff232e8b9f2b0b1efa211c03a80241431460ae2bd4c8b7704b21e3",
+      "running": true,
+      "health": "healthy",
+      "exit_code": 0,
+      "oom_killed": false,
+      "revision": "a06c65e6252eef6d275f526ad15d887acdbf3e3b",
+      "memory": 3221225472,
+      "memory_swap": 3221225472
+    },
+    "app": {
+      "id": "1bb5c2f1a567535a60dd3ef33454a06990b8890fe9217e311fbcabe01bbda187",
+      "image_id": "sha256:82341100f7ff232e8b9f2b0b1efa211c03a80241431460ae2bd4c8b7704b21e3",
+      "running": true,
+      "health": "healthy",
+      "exit_code": 0,
+      "oom_killed": false,
+      "revision": "a06c65e6252eef6d275f526ad15d887acdbf3e3b",
+      "memory": 3221225472,
+      "memory_swap": 3221225472
+    },
+    "docreader": {
+      "id": "b425928acb7b3d817b49cac4389d490e70d482b337164db2dc20fd25c7b8a48b",
+      "image_id": "sha256:4af4dfb8cb78a7b355c4d28bfaeb34764c4b7314be7a4ea523fae089f5fd44c1",
+      "running": true,
+      "health": "healthy",
+      "exit_code": 0,
+      "oom_killed": false,
+      "revision": "a06c65e6252eef6d275f526ad15d887acdbf3e3b",
+      "memory": 2147483648,
+      "memory_swap": 2147483648
+    },
+    "redis": {
+      "id": "583d837845e6ef4fde8d44618c85d5e41edb6f95a9005946749fe15c174fa7ea",
+      "image_id": "sha256:426f6fb54a1b82a2254bce70e5f4a72d15c14ecd3cc70d799465b956e7a32548",
+      "running": true,
+      "health": "UNREPORTED",
+      "exit_code": 0,
+      "oom_killed": false,
+      "revision": null,
+      "memory": 536870912,
+      "memory_swap": -1
+    },
+    "entry": {
+      "id": "c78dc14c4750659cd4b096222676cb03f6ffad07eda9cfc972eea3ad478a66be",
+      "image_id": "sha256:8e69814e4e4675b190e312b03a513f5ca1de396b519af8f96e4472751ed00b51",
+      "running": true,
+      "health": "UNREPORTED",
+      "exit_code": 0,
+      "oom_killed": false,
+      "revision": "1444b404b2cc71605cac59e29579160056e1fd32",
+      "memory": 134217728,
+      "memory_swap": -1
+    },
+    "entry-preview": {
+      "id": "911afa0b5e7028ead1bef5a82378358401f738ce516b11c5629a56c1590b28b1",
+      "image_id": "sha256:8e69814e4e4675b190e312b03a513f5ca1de396b519af8f96e4472751ed00b51",
+      "running": true,
+      "health": "UNREPORTED",
+      "exit_code": 0,
+      "oom_killed": false,
+      "revision": "1444b404b2cc71605cac59e29579160056e1fd32",
+      "memory": 134217728,
+      "memory_swap": -1
+    },
+    "postgres": {
+      "id": "a28745cef55ed901626c3711b2fdf0a1cdfe56ff6dd0c6dfb1aca9c3d9670028",
+      "image_id": "sha256:d6fb8f50e25ea880d20e3acad6862931f97cb23abf4efa9c6256d2e112ed8de4",
+      "running": true,
+      "health": "healthy",
+      "exit_code": 0,
+      "oom_killed": false,
+      "revision": null,
+      "memory": 2147483648,
+      "memory_swap": -1
+    }
+  },
+  "schema": {
+    "version": 3061,
+    "dirty": false,
+    "knowledge_content_clocks": true,
+    "knowledge_base_content_clocks": true,
+    "clock_trigger_count": 3,
+    "oauth_tz_column_count": 5,
+    "status": "PASS",
+    "source": "a06c65e6252eef6d275f526ad15d887acdbf3e3b",
+    "utc": "2026-12-05T08:44:09.210389+00:00",
+    "mysql_operations": false
+  },
+  "images": [
+    {
+      "component": "app",
+      "image_id": "sha256:82341100f7ff232e8b9f2b0b1efa211c03a80241431460ae2bd4c8b7704b21e3",
+      "archive_sha256": "c1ee651242365a13f9a3ad7e087fb3ec1da6b495610363fbb6cc401a4275057c",
+      "source_sha": "a06c65e6252eef6d275f526ad15d887acdbf3e3b"
+    },
+    {
+      "component": "frontend",
+      "image_id": "sha256:8e822bbccc618d2797b1cb48648a34c9b07b550108d03c6179834461dd239a56",
+      "archive_sha256": "c90d30caa7cb8cf79f12453ebfc91c2a7a5bedb15c5eb71df9eced693e850097",
+      "source_sha": "a06c65e6252eef6d275f526ad15d887acdbf3e3b"
+    },
+    {
+      "component": "docreader",
+      "image_id": "sha256:4af4dfb8cb78a7b355c4d28bfaeb34764c4b7314be7a4ea523fae089f5fd44c1",
+      "archive_sha256": "e9a2cf99cc4c35504e628f3596d217136cc06cbe24281d12ff7f7f2a47ce27b8",
+      "source_sha": "a06c65e6252eef6d275f526ad15d887acdbf3e3b"
+    }
+  ],
+  "build_runs": [
+    {
+      "run": 47497100302,
+      "sha": "a06c65e6252eef6d275f526ad15d887acdbf3e3b",
+      "conclusion": "success",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47497100302"
+    },
+    {
+      "run": 47497107890,
+      "sha": "a06c65e6252eef6d275f526ad15d887acdbf3e3b",
+      "conclusion": "success",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47497107890"
+    },
+    {
+      "run": 47497115897,
+      "sha": "a06c65e6252eef6d275f526ad15d887acdbf3e3b",
+      "conclusion": "success",
+      "url": "https://github.com/suoak/WeKnora/actions/runs/47497115897"
+    }
+  ],
+  "native_material_verification": "PASS_LOCAL_ARTIFACT_VERIFICATION_ONLY",
+  "structured_parser_tests": {
+    "total_cases": 67,
+    "passed": 65,
+    "skipped": 2,
+    "summary": "OK",
+    "log_sha256": "731b67988849442dcfe154d22ea35382a639bae4d7d8ae887537adf11ea2c696"
+  },
+  "latest_resource": {
+    "utc": "2026-12-05T09:03:19.224799+00:00",
+    "io_psi": {
+      "some": {
+        "avg10": 0.48,
+        "avg60": 2.11,
+        "avg300": 2.42,
+        "total": 7386595471.0
+      },
+      "full": {
+        "avg10": 0.48,
+        "avg60": 2.1,
+        "avg300": 2.41,
+        "total": 7356878801.0
+      }
+    },
+    "admission": {
+      "stage": [],
+      "start": []
+    },
+    "container_count": 8,
+    "mysql_port_3306": true
+  },
+  "host_reboot": false,
+  "mysql_changes": false,
+  "server_builds": false,
+  "production": "NOT_RUN",
+  "business_quality_nonregression": "NOT_PASSED",
+  "additional_database_instances": 0,
+  "additional_containers": 0,
+  "application_service_containers_replaced": 4,
+  "environment_count": 1
+}

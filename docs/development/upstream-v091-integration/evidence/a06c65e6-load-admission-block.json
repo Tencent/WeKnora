@@ -1,0 +1,13 @@
+{
+  "source": "a06c65e6252eef6d275f526ad15d887acdbf3e3b",
+  "components": [
+    "frontend",
+    "docreader"
+  ],
+  "attempt_status": "BLOCKED_BEFORE_DISPATCH",
+  "reason": "Existing resource guard rejected host IO or memory pressure before load journal and docker load dispatch",
+  "readonly_confirmation": "test-host-a06c65e6-post-app-load-readonly-confirmation.json",
+  "docker_load_not_dispatched": true,
+  "services_changed": false,
+  "next_action": "Fresh sustained resource readmission required before a new attempt; no unknown load outcome replay"
+}
