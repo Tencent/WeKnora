@@ -358,11 +358,11 @@ stateDiagram-v2
 | POST | `/knowledge-bases/:id/knowledge/manual` | 手动 Markdown 知识 | 同上 |
 | GET | `/knowledge-bases/:id/knowledge` | 列表（分页 + 过滤 + 排序） | Viewer+ + KBAccessRead |
 | POST | `/knowledge-bases/:id/knowledge/batch-download` | 批量下载原始文件（ZIP） | Contributor+ + KBAccessWrite |
-| GET / PUT | `/knowledge-bases/:id/knowledge/folders` | 文件夹树 / 重命名或移动文件夹 | Viewer+ + KBAccessRead / OwnedKBOrAdmin + KBAccessWrite |
+| GET / PUT | `/knowledge-bases/:id/knowledge/folders` | 文件夹树 / 重命名或移动文件夹 | Viewer+ + KBAccessRead / OwnedKBOrContributor + KBAccessWrite |
 | DELETE | `/knowledge-bases/:id/knowledge` | 清空 KB 内容 | Admin + KBAccessWrite |
 | GET | `/knowledge/:id`、`/knowledge/batch` | 详情 / 批量获取 | Viewer+ |
 | GET | `/knowledge/:id/stages`、`/knowledge/:id/spans` | 处理阶段 / 跨度 | Viewer+ |
-| PUT / DELETE | `/knowledge/:id`、`/knowledge/manual/:id` | 更新（含 `custom_metadata`）/ 删除 | OwnedKnowledgeKBOrAdmin + KBAccessWrite |
+| PUT / DELETE | `/knowledge/:id`、`/knowledge/manual/:id` | 更新（含 `custom_metadata`）/ 删除 | OwnedKnowledgeKBOrContributor + KBAccessWrite |
 | POST | `/knowledge/:id/reparse`、`/knowledge/:id/cancel-parse` | 重解析 / 取消解析 | 同上 |
 | POST | `/knowledge/:id/regenerate-summary` | 重新生成文档摘要 | 同上 |
 | GET | `/knowledge/:id/download` | 下载原始文件 | Contributor+ + KBAccessWrite |

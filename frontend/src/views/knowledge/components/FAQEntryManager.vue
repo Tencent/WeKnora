@@ -1002,12 +1002,18 @@ const isViaShare = computed(() => !!currentSharedKb.value)
 // the KB. The backend's RBAC middleware authorizes based on the active
 // tenant, not on creator_id, so a creator viewing their own KB from a
 // different tenant context will be 403'd on write. Otherwise: KB creator
-// (Contributor+) or tenant Admin+ in the home tenant.
+// (Contributor+) or tenant Admin+, or any Contributor+ in the same tenant
+// — the space edit role applies to every KB in the space (#4338).
+// A tenant Viewer still cannot edit.
 const canEdit = computed(() => {
   if (isViaShare.value) return orgStore.canEditKB(props.kbId, false)
   if (isOwner.value) return true
   if (authStore.hasRole('admin')) return true
-  return orgStore.canEditKB(props.kbId, false)
+  // Same-tenant Contributor+ (#4338). The canEditKB fallback is already
+  // covered by the isViaShare branch above in production (a share grant
+  // implies isViaShare); it stays so a share-list entry still grants
+  // edit if the two signals ever diverge.
+  return authStore.hasRole('contributor') || orgStore.canEditKB(props.kbId, false)
 })
 
 // Can manage (delete, settings, share): same isViaShare-first rule. For
