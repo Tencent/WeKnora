@@ -203,8 +203,11 @@ func (c *Client) CreateKnowledgeFromFile(ctx context.Context,
 	req.Header.Set("Content-Type", writer.FormDataContentType())
 	c.applyAuthHeaders(ctx, req)
 
-	// Send the request
-	resp, err := c.httpClient.Do(req)
+	// File transfer duration follows the streaming policy; explicit timeout
+	// options and context deadlines still apply.
+	uploadClient := *c.httpClient
+	uploadClient.Timeout = c.streamTimeout
+	resp, err := uploadClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("failed to send request: %w", err)
 	}
