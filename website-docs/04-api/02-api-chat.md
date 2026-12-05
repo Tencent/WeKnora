@@ -415,6 +415,29 @@ Handler: `internal/handler/session/qa.go`。API key：聊天需 `chat`/full；`k
 
 所选 `reasoning_effort` 会写入会话的 `last_request_state.reasoning_effort`，重新打开会话时前端据此恢复。
 
+#### 如何开启或关闭本轮思考
+
+这里调用的是 **WeKnora 问答 API**，思考开关使用顶层 `reasoning_effort`，而不是直接转发模型厂商的请求体。部分厂商文档中的 `{"thinking":{"type":"enabled"}}` / `{"thinking":{"type":"disabled"}}` 属于**上游模型协议**，不是 `knowledge-chat` 或 `agent-chat` 的请求参数；不要用它替代 `reasoning_effort`。WeKnora 会根据模型目录把本轮思考偏好转换成对应厂商的参数，协议差异见[模型管理中的协议兼容覆盖](../03-features/06-models.md#协议兼容覆盖-compat-json)。
+
+| 目的 | 问答请求中的写法 | 行为 |
+| --- | --- | --- |
+| 请求关闭思考 | `"reasoning_effort": "off"` | 对支持关闭的模型关闭思考 |
+| 开启思考并采用默认强度 | `"reasoning_effort": "auto"` | 强度由模型/目录默认值决定 |
+| 指定强度 | 如 `"reasoning_effort": "high"` | 按模型支持的档位解析，未支持的档位会调整 |
+| 沿用智能体配置 | 省略此字段或传空字符串 | 不覆盖智能体的思考设置；不存在“所有模型一律默认开启”的保证 |
+
+这些设置只作用于本轮，不修改已保存的智能体或模型。模型本身不支持思考、或强制启用思考时，请求无法创造该模型没有的能力；应核对模型目录中的能力说明。
+
+例如，关闭本轮 Agent 问答的思考：
+
+```bash
+curl -N -X POST $BASE/api/v1/agent-chat/s-1 -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"query":"简要回答这个问题","agent_id":"agent-1","reasoning_effort":"off"}'
+```
+
+需要开启时，将同一请求中的 `off` 改为 `auto`（或模型支持的具体强度）。`knowledge-chat` 使用相同字段。
+
 响应：200 SSE 流，`event: message` + `data: StreamResponse`（见总览），以 `complete` 事件结束。回答因模型单次输出上限被截断时，`answer` 事件带 `data.truncated: true`，截断前已生成的内容照常保留。
 
 ```bash
