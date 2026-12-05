@@ -3312,8 +3312,10 @@ func (s *knowledgeService) reparseKnowledge(
 	// Step 3: Trigger async re-parsing based on knowledge type
 	logger.Infof(ctx, "Knowledge status updated, scheduling async reparse, ID: %s, Type: %s", existing.ID, existing.Type)
 
+	// A stored copy of a file URL is for preview; reparsing still refreshes it.
+	refreshFileURL := existing.Type == "file_url" && existing.Source != ""
 	// For file-based knowledge, enqueue document processing task
-	if existing.FilePath != "" {
+	if existing.FilePath != "" && !refreshFileURL {
 		tenantID := ctx.Value(types.TenantIDContextKey).(uint64)
 
 		enableMultimodel := reparseEff.EnableMultimodel
@@ -3367,7 +3369,7 @@ func (s *knowledgeService) reparseKnowledge(
 	}
 
 	// For file-URL-based knowledge, enqueue document processing task with FileURL field
-	if existing.Type == "file_url" && existing.Source != "" {
+	if refreshFileURL {
 		tenantID := ctx.Value(types.TenantIDContextKey).(uint64)
 
 		enableMultimodel := reparseEff.EnableMultimodel
@@ -4266,11 +4268,10 @@ func (s *knowledgeService) ProcessDocument(ctx context.Context, t *asynq.Task) e
 		}
 		if resolvedFileType != "" && knowledge.FileType == "" {
 			knowledge.FileType = resolvedFileType
-			s.repo.UpdateKnowledge(ctx, knowledge)
 		}
 
 		fileSvc := s.resolveFileService(ctx, kb)
-		filePath, err := fileSvc.SaveBytes(ctx, contentBytes, payload.TenantID, resolvedFileName, true)
+		filePath, err := saveFileURLSource(ctx, fileSvc, knowledge, resolvedFileName, contentBytes)
 		if err != nil {
 			if isLastRetry {
 				knowledge.ParseStatus = "failed"
@@ -4280,6 +4281,33 @@ func (s *knowledgeService) ProcessDocument(ctx context.Context, t *asynq.Task) e
 			}
 			return fmt.Errorf("failed to save downloaded file: %w", err)
 		}
+
+		cleanupCtx := context.WithoutCancel(ctx)
+		releaser := knowledgeResourceOwners(s.resourceCatalog, knowledge.ID)
+		if s.currentAttemptSuperseded(ctx, knowledge.ID) {
+			cleanupCopiedObjects(cleanupCtx, fileSvc, releaser, []string{filePath})
+			return nil
+		}
+		fileSize := int64(len(contentBytes))
+		updated, err := s.repo.SetProcessingFileURLSource(ctx, knowledge, filePath, fileSize)
+		if err != nil {
+			// A failed write may have committed; confirm before discarding the source.
+			current, readErr := s.repo.GetKnowledgeByID(cleanupCtx, knowledge.TenantID, knowledge.ID)
+			if errors.Is(readErr, repository.ErrKnowledgeNotFound) || (readErr == nil && (current == nil || current.FilePath != filePath)) {
+				cleanupCopiedObjects(cleanupCtx, fileSvc, releaser, []string{filePath})
+			}
+			return fmt.Errorf("persist downloaded file for knowledge %s: %w", knowledge.ID, err)
+		}
+		if !updated {
+			cleanupCopiedObjects(cleanupCtx, fileSvc, releaser, []string{filePath})
+			return nil
+		}
+		if previousPath := knowledge.FilePath; previousPath != "" && previousPath != filePath {
+			previousFileSvc := s.resolveFileServiceForPath(cleanupCtx, kb, previousPath)
+			cleanupCopiedObjects(cleanupCtx, previousFileSvc, releaser, []string{previousPath})
+		}
+		knowledge.FilePath = filePath
+		knowledge.FileSize = fileSize
 
 		payload.FilePath = filePath
 		payload.FileName = resolvedFileName
@@ -4574,6 +4602,21 @@ func (s *knowledgeService) ProcessDocument(ctx context.Context, t *asynq.Task) e
 	return s.processChunks(ctx, kb, knowledge, chunks, processOpts)
 }
 
+// saveFileURLSource stores URL imports as durable, knowledge-owned files, like direct uploads.
+func saveFileURLSource(ctx context.Context, fileSvc interfaces.FileService, knowledge *types.Knowledge,
+	name string, content []byte,
+) (string, error) {
+	name, err := secutils.SafeFileName(name)
+	if err != nil {
+		return "", err
+	}
+	file, err := bytesToFileHeader(content, name)
+	if err != nil {
+		return "", err
+	}
+	return fileSvc.SaveFile(ctx, file, knowledge.TenantID, knowledge.ID)
+}
+
 // sanitizeReadResult protects every text field that can cross from a parser
 // into the embedding, storage, or tracing layers. A parser may return a Go
 // string containing arbitrary bytes even though the string type itself does
@@ -4844,10 +4887,10 @@ func (s *knowledgeService) preflightReparseEngine(
 	var fileType string
 	isURL := false
 	switch {
-	case knowledge.FilePath != "":
-		fileType = getFileType(knowledge.FileName)
 	case knowledge.Type == "file_url" && knowledge.Source != "":
 		fileType = knowledge.FileType
+	case knowledge.FilePath != "":
+		fileType = getFileType(knowledge.FileName)
 	case knowledge.Type == "url" && knowledge.Source != "":
 		isURL = true
 	default:
