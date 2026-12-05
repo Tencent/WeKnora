@@ -14,10 +14,12 @@ func TestOrdinaryDocumentKeywordIndexScope(t *testing.T) {
 		name    string
 		bound   bool
 		missing bool
+		vector  bool
 	}{
 		{name: "environment"},
 		{name: "bound-store", bound: true},
 		{name: "missing-keyword-capability", bound: true, missing: true},
+		{name: "vector-only-control", vector: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			model := &evaluationScopeEmbedder{}
@@ -42,7 +44,7 @@ func TestOrdinaryDocumentKeywordIndexScope(t *testing.T) {
 			}
 			kb := &types.KnowledgeBase{
 				ID: "kb", TenantID: 1, EmbeddingModelID: "model",
-				IndexingStrategy: types.IndexingStrategy{KeywordEnabled: true},
+				IndexingStrategy: types.IndexingStrategy{KeywordEnabled: !tc.vector, VectorEnabled: tc.vector},
 			}
 			if tc.bound {
 				store := "owned-fixture-store"
@@ -62,9 +64,13 @@ func TestOrdinaryDocumentKeywordIndexScope(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			require.Zero(t, model.calls.Load(), "keyword-only ordinary documents must not call the embedder")
-			require.False(t, storage.estimatedVectors)
-			require.False(t, storage.savedVectors)
+			var expectedCalls int64
+			if tc.vector {
+				expectedCalls = 1
+			}
+			require.Equal(t, expectedCalls, model.calls.Load(), "ordinary provider calls must follow the selected mode")
+			require.Equal(t, tc.vector, storage.estimatedVectors)
+			require.Equal(t, tc.vector, storage.savedVectors)
 			require.Len(t, storage.rows, 2)
 			require.NotEqual(t, storage.rows[0].SourceID, storage.rows[1].SourceID)
 			for _, row := range storage.rows {
