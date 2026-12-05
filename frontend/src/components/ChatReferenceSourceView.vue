@@ -364,7 +364,8 @@ function onLocated(result: { found: boolean; precise: boolean; page?: number; gr
 }
 
 function openWebSource() {
-  const url = textFragmentUrl(meta.knowledgeSource, webQuote.value.slice(0, 120))
+  const quote = Array.from(webQuote.value).slice(0, 120).join('')
+  const url = textFragmentUrl(meta.knowledgeSource, quote)
   window.open(url, '_blank', 'noopener,noreferrer')
 }
 

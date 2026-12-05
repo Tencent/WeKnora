@@ -246,13 +246,14 @@ export function textFragmentUrl(url: string, quote: string): string {
   const clean = String(quote || '').replace(/\s+/g, ' ').trim()
   if (!url || !clean) return url
   const words = clean.split(' ')
+  const characters = Array.from(clean)
   let fragment: string
-  if (clean.length <= 80) {
+  if (characters.length <= 80) {
     fragment = encodeTextFragment(clean)
   } else {
     // start,end form keeps the URL short for long passages.
-    const head = clean.slice(0, 40).trim()
-    const tail = clean.slice(-40).trim()
+    const head = characters.slice(0, 40).join('').trim()
+    const tail = characters.slice(-40).join('').trim()
     fragment = words.length > 1 || /[　-鿿]/u.test(clean)
       ? `${encodeTextFragment(head)},${encodeTextFragment(tail)}`
       : encodeTextFragment(head)
