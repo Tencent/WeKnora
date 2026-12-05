@@ -1024,7 +1024,7 @@ definitions:
       updated_at:
         type: string
     type: object
-  github_com_Tencent_WeKnora_internal_im.IMChannel:
+  github_com_Tencent_WeKnora_internal_im.IMChannelSummary:
     properties:
       agent_id:
         type: string
@@ -1032,10 +1032,8 @@ definitions:
         type: string
       created_at:
         type: string
-      credentials:
-        type: object
-      deleted_at:
-        $ref: '#/definitions/gorm.DeletedAt'
+      credentials_configured:
+        type: boolean
       enabled:
         type: boolean
       id:
@@ -13821,7 +13819,7 @@ definitions:
   internal_handler.UpdateIMChannelResponse:
     properties:
       data:
-        $ref: '#/definitions/github_com_Tencent_WeKnora_internal_im.IMChannel'
+        $ref: '#/definitions/github_com_Tencent_WeKnora_internal_im.IMChannelSummary'
     type: object
   internal_handler.UpdateKnowledgeBaseRequest:
     properties:

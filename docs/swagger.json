@@ -26970,7 +26970,7 @@
                 }
             }
         },
-        "github_com_Tencent_WeKnora_internal_im.IMChannel": {
+        "github_com_Tencent_WeKnora_internal_im.IMChannelSummary": {
             "type": "object",
             "properties": {
                 "agent_id": {
@@ -26982,11 +26982,8 @@
                 "created_at": {
                     "type": "string"
                 },
-                "credentials": {
-                    "type": "object"
-                },
-                "deleted_at": {
-                    "$ref": "#/definitions/gorm.DeletedAt"
+                "credentials_configured": {
+                    "type": "boolean"
                 },
                 "enabled": {
                     "type": "boolean"
@@ -43340,7 +43337,7 @@
             "type": "object",
             "properties": {
                 "data": {
-                    "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_im.IMChannel"
+                    "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_im.IMChannelSummary"
                 }
             }
         },
