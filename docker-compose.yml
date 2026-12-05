@@ -35,7 +35,7 @@ services:
     restart: unless-stopped
 
   app:
-    image: wechatopenai/weknora-app:${WEKNORA_VERSION:-latest}
+    image: ${WEKNORA_APP_IMAGE:-wechatopenai/weknora-app:${WEKNORA_VERSION:-latest}}
     build:
       context: .
       dockerfile: docker/Dockerfile.app
