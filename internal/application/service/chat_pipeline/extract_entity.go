@@ -490,8 +490,11 @@ func (f *Formater) ParseGraph(ctx context.Context, text string) (*types.GraphDat
 				Type:  fmt.Sprintf("%v", group[f.relationPrefix]),
 			})
 		default:
-			logger.Warnf(ctx, "Unsupported graph group: %v", group)
-			continue
+			if relation := parseAliasedGraphRelation(group); relation != nil {
+				relations = append(relations, relation)
+			} else {
+				logger.Warnf(ctx, "Unsupported graph group: %v", group)
+			}
 		}
 	}
 	graph := &types.GraphData{
@@ -500,6 +503,49 @@ func (f *Formater) ParseGraph(ctx context.Context, text string) (*types.GraphDat
 	}
 	f.rebuildGraph(ctx, graph)
 	return graph, nil
+}
+
+// Accept complete alternative triples after the canonical schema has been
+// tried. Pair the endpoint keys so unrelated fields cannot form a relation.
+func parseAliasedGraphRelation(group map[string]interface{}) *types.GraphRelation {
+	for _, fields := range [...]struct{ source, target, preferredLabel string }{
+		{"subject", "object", "predicate"},
+		{"head_entity", "tail_entity", "relation"},
+		{"head", "tail", "relation"},
+		{"source", "target", "type"},
+	} {
+		source, target := graphEndpointName(group[fields.source]), graphEndpointName(group[fields.target])
+		if source == "" || target == "" {
+			continue
+		}
+		label := firstGraphString(group,
+			fields.preferredLabel, "relation", "relation_type", "relationship_type", "predicate", "type",
+		)
+		if label != "" {
+			return &types.GraphRelation{Node1: source, Node2: target, Type: label}
+		}
+	}
+	return nil
+}
+
+func graphEndpointName(value interface{}) string {
+	switch endpoint := value.(type) {
+	case string:
+		return strings.TrimSpace(endpoint)
+	case map[string]interface{}:
+		return firstGraphString(endpoint, "text", "name", "id")
+	default:
+		return ""
+	}
+}
+
+func firstGraphString(group map[string]interface{}, keys ...string) string {
+	for _, key := range keys {
+		if value, ok := group[key].(string); ok && strings.TrimSpace(value) != "" {
+			return strings.TrimSpace(value)
+		}
+	}
+	return ""
 }
 
 func (f *Formater) rebuildGraph(ctx context.Context, graph *types.GraphData) {
