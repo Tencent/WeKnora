@@ -215,6 +215,14 @@ sequenceDiagram
 
 XLSX 读取前统一走 `repair → fill_merged_cells` 预处理，并用 `header=None` + A/B/C 列字母作为稳定列名（xls 则先尝试首行做表头，遇 `Unnamed:` 列回退列字母）。百分比物化（若开启）发生在 `fill_merged_cells` 内部、填合并单元格之前。
 
+**含图片的工作簿**。如果内置解析只保留了单元格文本，可以尝试让 `xlsx` 走自建 MinerU。服务需要支持原生 XLSX 输入，例如 MinerU 3.1.0 或更新版本。[MinerU 3.1.0 发布说明](https://github.com/opendatalab/MinerU/releases/tag/mineru-3.1.0-released)
+
+1. 配置并测试 [MinerU 自建引擎](#mineru-self-hosted)。
+2. 在知识库的「解析引擎」中把 `.xlsx` 分配给 **MinerU**，对应规则为 `{"file_types":["xlsx"],"engine":"mineru"}`。已经导入的文件可在「重新解析确认」中显式选择该引擎后重跑。
+3. 先上传一份有代表性的小工作簿，在文档详情查看正文和提取的图片。图片能否保留取决于 MinerU 的实际返回。单元格里的外链图片公式与文件中嵌入的图片有不同的解析路径。
+
+此选项用于自建 `mineru` 的 `.xlsx`。旧版 `.xls` 工作簿可先另存为 `.xlsx` 再试。
+
 #### ppt_convert.py / pptx_media.py（.ppt / .pptx，服务于 markitdown 引擎） {#_3-5-ppt-convert-py-pptx-media-py-ppt-pptx-服务于-markitdown-引擎}
 
 PPT 系列**没有独立解析器**，由 `MarkitdownParser` 处理，这两个模块是它的前后置助手：
