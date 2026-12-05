@@ -1,0 +1,100 @@
+name: Upstream v091 scoped session deletion
+on:
+  pull_request:
+    paths:
+      - internal/application/service/session.go
+      - internal/application/service/session_delete_snapshot_contract_test.go
+      - internal/application/repository/session.go
+      - internal/types/interfaces/session.go
+      - .github/workflows/upstream-v091-session-delete.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: session-delete-snapshot-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  session-delete-before-after-postgres-race:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: paradedb/paradedb:v0.22.2-pg17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: contract
+          POSTGRES_DB: weknora_session_delete_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d weknora_session_delete_test"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      GOMAXPROCS: '4'
+      KNOWHUB_SESSION_DELETE_POSTGRES_DSN: host=127.0.0.1 port=5432 user=postgres password=contract dbname=weknora_session_delete_test sslmode=disable
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Native test prerequisites
+        run: sudo apt-get update && sudo apt-get install -y build-essential libsqlite3-dev
+      - name: Reproduce actual row loss with the identical contract on frozen main
+        run: |
+          set -euo pipefail
+          mkdir session-delete-evidence
+          baseline="$RUNNER_TEMP/session-delete-baseline"
+          git worktree add --detach "$baseline" 221065525c6b3f67de36816db59d1f97eaf30b7a
+          probe=internal/application/service/session_delete_snapshot_contract_test.go
+          cp "$probe" "$baseline/$probe"
+          cmp "$probe" "$baseline/$probe"
+          sha256sum "$probe" > session-delete-evidence/test-source.sha256
+          set +e
+          (cd "$baseline" && go test -json -race -count=1 -timeout=8m ./internal/application/service -run '^(TestDeleteAllSessionsUsesListedSnapshot|TestSessionSnapshotBatchDeleteBoundsAndRollsBack)$') > session-delete-evidence/baseline.jsonl 2> session-delete-evidence/baseline.stderr
+          result=$?
+          set -e
+          test "$result" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(line) for line in Path('session-delete-evidence/baseline.jsonl').read_text().splitlines()]
+          required={'TestDeleteAllSessionsUsesListedSnapshot/'+backend+'/'+case
+              for backend in ('sqlite','postgres')
+              for case in ('list_failure','new_session_after_list','new_session_after_empty_list')}
+          failed={event.get('Test') for event in events if event.get('Action')=='fail'}
+          assert required<=failed, f'missing actual snapshot failures: {required-failed}'
+          for name in required:
+              output=''.join(event.get('Output','') for event in events if event.get('Test')==name)
+              assert 'session rows outside the authorized deletion snapshot changed' in output
+          for backend in ('sqlite','postgres'):
+              for case,marker in (
+                  ('large_snapshot','large authorized snapshots must not exceed driver bind limits'),
+                  ('second_window_failure','second deletion window must be reached')):
+                  name='TestSessionSnapshotBatchDeleteBoundsAndRollsBack/'+backend+'/'+case
+                  assert name in failed, f'missing actual bounded-delete failure: {name}'
+                  output=''.join(event.get('Output','') for event in events if event.get('Test')==name)
+                  assert marker in output
+          PY
+      - name: Candidate snapshot and existing ownership, host and retained-fork regressions
+        run: |
+          go test -json -race -count=3 -timeout=8m ./internal/application/service -run '^(TestDeleteAllSessionsUsesListedSnapshot|TestSessionSnapshotBatchDeleteBoundsAndRollsBack|TestDeleteSession|TestBatchDeleteSessions)' > session-delete-evidence/candidate.jsonl 2> session-delete-evidence/candidate.stderr
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(line) for line in Path('session-delete-evidence/candidate.jsonl').read_text().splitlines()]
+          for backend in ('sqlite','postgres'):
+              for case in ('list_failure','new_session_after_list','new_session_after_empty_list'):
+                  name='TestDeleteAllSessionsUsesListedSnapshot/'+backend+'/'+case
+                  assert sum(event.get('Action')=='pass' and event.get('Test')==name for event in events)==3
+              for case in ('large_snapshot','second_window_failure'):
+                  name='TestSessionSnapshotBatchDeleteBoundsAndRollsBack/'+backend+'/'+case
+                  assert sum(event.get('Action')=='pass' and event.get('Test')==name for event in events)==3
+          PY
+          git rev-parse HEAD > session-delete-evidence/source.txt
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: session-delete-evidence-${{ github.sha }}
+          path: session-delete-evidence/

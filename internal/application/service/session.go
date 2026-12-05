@@ -631,7 +631,7 @@ func (s *sessionService) BatchDeleteSessions(ctx context.Context, ids []string) 
 	return nil
 }
 
-// DeleteAllSessions deletes all sessions for the current tenant
+// DeleteAllSessions deletes the current owner's enumerated tenant sessions.
 func (s *sessionService) DeleteAllSessions(ctx context.Context) error {
 	tenantID := types.MustTenantIDFromContext(ctx)
 	userID := sessionUserIDFromContext(ctx)
@@ -640,45 +640,57 @@ func (s *sessionService) DeleteAllSessions(ctx context.Context) error {
 	sessions, err := s.sessionRepo.GetByTenantID(ctx, tenantID, userID)
 	if err != nil {
 		logger.Warnf(ctx, "Failed to list sessions for cleanup: %v", err)
-	} else {
-		bgCtx := context.WithoutCancel(ctx)
-		for _, session := range sessions {
-			// Cleanup chat history knowledge entries (async, best-effort)
-			go func(sessionID string) {
-				knowledgeIDs, err := s.messageRepo.GetKnowledgeIDsBySessionID(bgCtx, sessionID)
-				if err != nil {
-					logger.Warnf(bgCtx, "Failed to get knowledge IDs for session %s: %v", sessionID, err)
-					return
-				}
-				if len(knowledgeIDs) > 0 {
-					if err := deleteReferencedKnowledge(bgCtx, s.knowledgeService, "", knowledgeIDs); err != nil {
-						logger.Warnf(bgCtx, "Failed to delete chat history knowledge for session %s: %v", sessionID, err)
-					}
-				}
-			}(session.ID)
+		return err
+	}
+	if len(sessions) == 0 {
+		return nil
+	}
 
-			if err := s.webSearchStateRepo.DeleteWebSearchTempKBState(ctx, session.ID); err != nil {
-				logger.Warnf(ctx, "Failed to cleanup temporary KB for session %s: %v", session.ID, err)
+	// Retain the authorized enumeration boundary: a session created after this
+	// list must not be deleted without its corresponding resource cleanup.
+	ids := make([]string, 0, len(sessions))
+	for _, session := range sessions {
+		ids = append(ids, session.ID)
+	}
+
+	bgCtx := context.WithoutCancel(ctx)
+	for _, session := range sessions {
+		// Cleanup chat history knowledge entries (async, best-effort)
+		go func(sessionID string) {
+			knowledgeIDs, err := s.messageRepo.GetKnowledgeIDsBySessionID(bgCtx, sessionID)
+			if err != nil {
+				logger.Warnf(bgCtx, "Failed to get knowledge IDs for session %s: %v", sessionID, err)
+				return
 			}
-			// Artifact blobs are kept alongside soft-deleted messages — see
-			// DeleteSession for the rationale.
+			if len(knowledgeIDs) > 0 {
+				if err := deleteReferencedKnowledge(
+					bgCtx, s.knowledgeService, "", knowledgeIDs,
+				); err != nil {
+					logger.Warnf(bgCtx, "Failed to delete chat history "+
+						"knowledge for session %s: %v", sessionID, err)
+				}
+			}
+		}(session.ID)
+
+		if err := s.webSearchStateRepo.DeleteWebSearchTempKBState(ctx, session.ID); err != nil {
+			logger.Warnf(ctx, "Failed to cleanup temporary KB for session %s: %v", session.ID, err)
 		}
+		// Artifact blobs are kept alongside soft-deleted messages — see
+		// DeleteSession for the rationale.
 	}
 
 	// Tear down sandboxes while session rows (and pins) are still readable.
-	if sessions != nil {
-		for _, session := range sessions {
-			s.destroyBoundSandbox(ctx, session.ID)
-		}
+	for _, session := range sessions {
+		s.destroyBoundSandbox(ctx, session.ID)
 	}
 
-	if _, err := s.sessionRepo.DeleteAllByTenantID(ctx, tenantID, userID); err != nil {
+	if _, err := s.sessionRepo.BatchDelete(ctx, tenantID, userID, ids); err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
 			"tenant_id": tenantID,
 		})
 		return err
 	}
-	if s.suggestionRepo != nil && sessions != nil {
+	if s.suggestionRepo != nil {
 		for _, session := range sessions {
 			if err := s.suggestionRepo.DeleteBySessionID(ctx, tenantID, session.ID); err != nil {
 				logger.Warnf(ctx, "Failed to delete suggestions for session %s: %v", session.ID, err)
@@ -687,7 +699,7 @@ func (s *sessionService) DeleteAllSessions(ctx context.Context) error {
 	}
 
 	s.releaseForkSnapshots(ctx, sessions)
-	logger.Infof(ctx, "All sessions deleted for tenant %d", tenantID)
+	logger.Infof(ctx, "Listed sessions deleted for tenant %d", tenantID)
 	return nil
 }
 
