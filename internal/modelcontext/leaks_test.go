@@ -14,6 +14,25 @@ const (
 	leakRawID   = "3f1c2a8e-0000-4000-8000-0000000000ff"
 )
 
+func TestLeakedIdentifiersClassifiesAnUppercaseSpellingOfAKnownID(t *testing.T) {
+	registry := NewRegistry(true)
+	registry.RegisterDocument(leakDocID)
+	messages := []chat.Message{
+		{Role: "tool", Name: "shell_exec", Content: "wrote summary/" + strings.ToUpper(leakDocID)},
+	}
+
+	leaks := registry.LeakedIdentifiers(messages)
+	if len(leaks) != 1 {
+		t.Fatalf("expected one leaking field, got %d: %s", len(leaks), SummarizeLeaks(leaks))
+	}
+	if len(leaks[0].Unregistered) != 0 {
+		t.Fatalf("an uppercase spelling of a registered ID is a missed rewrite, not a raw producer: %+v", leaks[0])
+	}
+	if len(leaks[0].Registered) != 1 || leaks[0].Registered[0] != strings.ToUpper(leakDocID) {
+		t.Fatalf("expected the uppercase spelling reported as registered: %+v", leaks[0])
+	}
+}
+
 func TestLeakedIdentifiersIgnoresEncodedHandlesAndUserText(t *testing.T) {
 	registry := NewRegistry(true)
 	registry.RegisterChunk(ChunkReference{ChunkID: leakChunkID, KnowledgeID: leakDocID, KnowledgeBaseID: "kb-1"})
