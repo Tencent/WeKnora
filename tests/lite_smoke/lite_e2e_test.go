@@ -55,8 +55,13 @@ func TestLiteEditionEndToEndSmoke(t *testing.T) {
 	llmSrv := startLoopbackOpenAIServer(t)
 
 	workDir := t.TempDir()
-	require.NoError(t, os.Symlink(filepath.Join(repoRoot, "config"), filepath.Join(workDir, "config")))
-	require.NoError(t, os.Symlink(filepath.Join(repoRoot, "migrations"), filepath.Join(workDir, "migrations")))
+	// The run links the checkout's config and migrations next to the binary; a host that cannot create symlinks
+	// (Windows without the privilege) cannot run it at all.
+	for _, name := range []string{"config", "migrations"} {
+		if err := os.Symlink(filepath.Join(repoRoot, name), filepath.Join(workDir, name)); err != nil {
+			t.Skipf("symlinks are not available here, so %s cannot be linked into the work directory: %v", name, err)
+		}
+	}
 
 	binPath := filepath.Join(workDir, "WeKnora-lite")
 	if runtime.GOOS == "windows" {
