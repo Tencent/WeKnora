@@ -654,7 +654,7 @@ export function buildEmbedSnippet(channelId: string, token?: string) {
 export function buildWidgetSnippet(
   channelId: string,
   token: string,
-  opts?: { primaryColor?: string; title?: string; position?: WidgetPosition; baseUrl?: string },
+  opts?: { primaryColor?: string; title?: string; icon?: string; position?: WidgetPosition; baseUrl?: string },
 ) {
   const base = safeBaseUrl(opts?.baseUrl)
   const position = opts?.position || 'bottom-right'
@@ -666,6 +666,7 @@ export function buildWidgetSnippet(
   ]
   if (opts?.primaryColor) attrs.push(`data-primary-color="${escapeHtmlAttr(opts.primaryColor)}"`)
   if (opts?.title) attrs.push(`data-title="${escapeHtmlAttr(opts.title)}"`)
+  if (opts?.icon) attrs.push(`data-icon="${escapeHtmlAttr(opts.icon)}"`)
   // Cross-origin embed: add data-sandbox="true" when using a dedicated embed subdomain.
   return `<script ${attrs.join('\n        ')}></script>`
 }
@@ -680,7 +681,7 @@ export const SECURE_TOKEN_ENDPOINT_PLACEHOLDER = 'https://your-backend.example.c
  */
 export function buildSecureWidgetSnippet(
   channelId: string,
-  opts?: { primaryColor?: string; title?: string; position?: WidgetPosition; baseUrl?: string; tokenEndpoint?: string },
+  opts?: { primaryColor?: string; title?: string; icon?: string; position?: WidgetPosition; baseUrl?: string; tokenEndpoint?: string },
 ) {
   const base = safeBaseUrl(opts?.baseUrl)
   const position = opts?.position || 'bottom-right'
@@ -693,6 +694,7 @@ export function buildSecureWidgetSnippet(
   ]
   if (opts?.primaryColor) attrs.push(`data-primary-color="${escapeHtmlAttr(opts.primaryColor)}"`)
   if (opts?.title) attrs.push(`data-title="${escapeHtmlAttr(opts.title)}"`)
+  if (opts?.icon) attrs.push(`data-icon="${escapeHtmlAttr(opts.icon)}"`)
   return `<script ${attrs.join('\n        ')}></script>`
 }
 

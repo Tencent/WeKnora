@@ -2,9 +2,13 @@
  * WeKnora embed widget SDK — floating chat launcher.
  *
  * Programmatic:
- *   WeKnora.init({ channel, token, position, primaryColor, title, baseUrl })
+ *   WeKnora.init({ channel, token, position, primaryColor, title, icon, baseUrl })
  *   WeKnora.open() | close() | toggle() | destroy()
- *   WeKnora.on('ready', fn) | off('ready', fn)
+ *   WeKnora.on('ready' | 'error', fn) | off(event, fn)
+ *
+ * `icon` accepts inline SVG markup or an image URL for the closed launcher;
+ * the open-state close glyph is fixed by the SDK. Token endpoint failures are
+ * emitted through the `error` event in addition to console logging.
  *
  * Host context & actions (postMessage to iframe):
  *   WeKnora.setContext({ userId, page, ... })
@@ -122,7 +126,15 @@
           return tok;
         })
         .catch(function (e) {
-          if (epoch === tokenEpoch) console.error('[WeKnora] failed to load token', e);
+          if (epoch === tokenEpoch) {
+            console.error('[WeKnora] failed to load token', e);
+            emit('error', {
+              type: 'token',
+              channelId: channelId,
+              message: e && e.message ? e.message : String(e),
+              error: e,
+            });
+          }
           throw e;
         })
         .then(
@@ -146,6 +158,14 @@
     var position = normalizePosition(opts.position);
     var primaryColor = opts.primaryColor || opts.primary_color || DEFAULT_COLOR;
     var title = opts.title || DEFAULT_TITLE;
+    // Optional closed-state launcher icon: inline SVG markup or an image URL.
+    // The open-state close glyph stays owned by the SDK.
+    var customIcon = typeof opts.icon === 'string' ? opts.icon.trim() : '';
+    if (!customIcon && opts.scriptEl) {
+      customIcon = String(opts.scriptEl.getAttribute('data-icon') || '').trim();
+    }
+    var customIconIsSvg = /^<svg[\s>]/i.test(customIcon);
+    var customIconSize = Number(opts.iconSize) > 0 ? Number(opts.iconSize) : 26;
     var baseUrl = (opts.baseUrl || opts.base || '').replace(/\/$/, '');
     if (!baseUrl) {
       var script = document.currentScript;
@@ -176,7 +196,6 @@
     var launcher = document.createElement('button');
     launcher.type = 'button';
     launcher.setAttribute('aria-label', title);
-    launcher.textContent = '💬';
     launcher.style.cssText = [
       'position:fixed',
       'z-index:2147483000',
@@ -193,6 +212,40 @@
       'transition:opacity .2s',
       positionStyles(position, 'launcher'),
     ].join(';');
+
+    function renderLauncherIcon(isOpen) {
+      if (isOpen) {
+        launcher.textContent = '✕';
+        return;
+      }
+      if (!customIcon) {
+        launcher.textContent = '💬';
+        return;
+      }
+      launcher.textContent = '';
+      var iconWrap = document.createElement('span');
+      iconWrap.setAttribute('aria-hidden', 'true');
+      iconWrap.style.cssText = 'display:flex;align-items:center;justify-content:center;width:100%;height:100%;pointer-events:none';
+      if (customIconIsSvg) {
+        iconWrap.innerHTML = customIcon;
+        var svg = iconWrap.firstElementChild;
+        if (svg && svg.style) {
+          svg.style.width = customIconSize + 'px';
+          svg.style.height = customIconSize + 'px';
+          svg.style.display = 'block';
+        }
+      } else {
+        var img = document.createElement('img');
+        img.src = customIcon;
+        img.alt = '';
+        img.setAttribute('aria-hidden', 'true');
+        img.style.cssText = 'width:' + customIconSize + 'px;height:' + customIconSize + 'px;display:block;object-fit:contain';
+        iconWrap.appendChild(img);
+      }
+      launcher.appendChild(iconWrap);
+    }
+
+    renderLauncherIcon(false);
 
     var panel = document.createElement('div');
     panel.style.cssText = [
@@ -393,7 +446,7 @@
         iframe.src = embedUrl;
       }
       panel.style.display = panelOpen ? 'block' : 'none';
-      launcher.textContent = panelOpen ? '✕' : '💬';
+      renderLauncherIcon(panelOpen);
       if (panelOpen) {
         emit('open', { channelId: channelId });
       } else {
@@ -497,6 +550,7 @@
         position: legacyScript.getAttribute('data-position'),
         primaryColor: legacyScript.getAttribute('data-primary-color'),
         title: legacyScript.getAttribute('data-title'),
+        icon: legacyScript.getAttribute('data-icon'),
         baseUrl: legacyScript.getAttribute('data-base-url'),
         width: legacyScript.getAttribute('data-width'),
         height: legacyScript.getAttribute('data-height'),
