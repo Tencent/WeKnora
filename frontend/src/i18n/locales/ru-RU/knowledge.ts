@@ -114,6 +114,10 @@ export default {
           name: 'PaddleOCR-VL Cloud',
           desc: 'PaddleOCR-VL Cloud API'
         },
+        marker: {
+          name: 'Marker',
+          desc: "Самостоятельно размещённый парсер документов Marker"
+        },
         paddleocr_vl: {
           name: 'PaddleOCR-VL',
           desc: 'Самостоятельно развёрнутый сервис PaddleOCR-VL'

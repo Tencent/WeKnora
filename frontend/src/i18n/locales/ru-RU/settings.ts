@@ -1230,6 +1230,8 @@ export default {
       deleteFailed: 'Не удалось удалить'
     },
     parser: {
+      markerEndpointPlaceholder: "Например, http://marker:8000",
+      markerEndpointHint: "Базовый URL marker_server. Загрузка через /marker/upload; внутренний хост должен быть в списке разрешений SSRF.",
       title: 'Парсер',
       description: 'Состояние и конфигурация парсеров документов. Настройки здесь приоритетнее переменных окружения сервера. Оставьте пустым для значений по умолчанию.',
       supportedFileTypes: 'Поддерживаемые форматы',

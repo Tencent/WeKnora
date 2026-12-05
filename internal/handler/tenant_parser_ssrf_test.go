@@ -8,6 +8,14 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestValidateParserEngineOutboundURLs_RejectsPrivateMarkerEndpoint(t *testing.T) {
+	err := validateParserEngineOutboundURLs(&types.ParserEngineConfig{
+		MarkerEndpoint: "http://192.168.254.254:8000",
+	})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "marker_endpoint")
+}
+
 func TestValidateParserEngineOutboundURLs_RejectsPrivateMinerUEndpoint(t *testing.T) {
 	err := validateParserEngineOutboundURLs(&types.ParserEngineConfig{
 		MinerUEndpoint: "http://127.0.0.1:8080",

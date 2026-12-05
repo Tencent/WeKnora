@@ -406,6 +406,7 @@ gRPC 响应中不再返回 chunks（`ReadResponse` 没有 chunk 字段）；`Exc
 | `WEKNORA_DOCUMENT_PROCESS_TIMEOUT` | Go duration | `2h` | 单个文档处理任务的总超时 |
 | `WEKNORA_DOCREADER_CALL_TIMEOUT` | Go duration | `30m` | 单次 docreader 调用超时，须小于文档处理超时 |
 | `WEKNORA_PADDLEOCR_VL_TIMEOUT` | Go duration | `1000s` | 自建 PaddleOCR-VL 引擎的 HTTP 请求超时；空值、无效值或非正数使用默认值 |
+| `WEKNORA_MARKER_TIMEOUT` | Go duration | `1000s` | 自建 Marker 同步上传解析的 HTTP 超时；调用方更短的 deadline 仍优先生效 |
 | `WEKNORA_MINERU_TIMEOUT` | Go duration | `1000s` | 自建 MinerU 引擎的单次解析超时（V1 API 覆盖上传到下载的整个任务，旧版覆盖 `/file_parse` 请求）；空值、无效值或非正数使用默认值 |
 | `WEKNORA_MINERU_CLOUD_TIMEOUT` | Go duration | `30m` | MinerU 云端（mineru.net）每个批次/分片轮询解析结果的最长时间；空值、无效值或非正数使用默认值 |
 | `WEKNORA_PADDLEOCR_VL_CLOUD_TIMEOUT` | Go duration | `600s` | PaddleOCR-VL 云端（AI Studio）提交（整包 multipart 上传）与轮询解析结果的最长时间；空值、无效值或非正数使用默认值 |
@@ -494,6 +495,25 @@ docker build -f docker/Dockerfile.app --build-arg WITH_ANYDOC=0 -t weknora-app .
 | `internal/infrastructure/docparser/anydoc_reader.go` | `DocReader` 实现：转换结果与图片引用组装 |
 | `internal/infrastructure/docparser/engines.go` | 引擎注册（元数据 + Reader 工厂） |
 | `third_party/anydoc-go/` | vendored 的上游 Go 绑定与 C ABI shim（来源与本地改动见该目录 README） |
+
+### Marker 自建引擎（Go 进程直连）
+
+`marker` 引擎调用上游开源项目 [datalab-to/marker](https://github.com/datalab-to/marker) 的自托管 HTTP 服务，不经过 DocReader，也不在 WeKnora 中安装或加载 Marker 的 Python / OCR 模型依赖。
+
+按上游说明安装服务端及其 HTTP 依赖，例如：
+
+```bash
+pip install "marker-pdf==2.2.1" fastapi uvicorn python-multipart
+marker_server --host 0.0.0.0 --port 8000
+```
+
+在「设置 → 解析引擎 → Marker」填写服务**基础地址**（例如 `http://marker:8000`），测试并保存。内网地址须由运维加入 Go App 的 `SSRF_WHITELIST_EXTRA`。随后在知识库的解析规则中为 PDF 或其他受支持的文件类型选择 `marker`；此设置不会替换现有默认解析器。
+
+接口协议核对自 [Marker server.py](https://github.com/datalab-to/marker/blob/4c67bd3cdd1108e1018d64a834b97f6b5c4b17e8/marker/scripts/server.py)：`POST {marker_endpoint}/marker/upload`，以 multipart 的 `file` 字段上传文件字节，并设置 `output_format=markdown`、`use_llm=false`。不使用服务端本地文件路径，也不调用 Datalab 的收费云 API。服务端的模型下载、硬件要求与解析模式由 Marker 部署负责；WeKnora 没有对真实模型推理速度或准确率作额外保证。
+
+成功响应中的 `output` 转为 Markdown，`images` 的 Base64 字节通过现有图片存储管线处理。HTTP 200 下的 `success=false`、空输出或非 Markdown 响应也会判为失败。客户端限制结果 JSON 为 1 GiB、单张解码图片为 64 MiB、每份文档图片合计为 512 MiB，并拒绝上传重定向。自建服务的上传限制由 `MARKER_MAX_UPLOAD_BYTES` 配置（上游默认 100 MiB）。
+
+引擎支持现有上传入口允许的 PDF、PNG/JPEG/GIF/WebP/TIFF/BMP、PPTX、DOCX、XLSX、HTML/HTM 与 EPUB；旧式 DOC/PPT/XLS 不在此引擎的列表中。连接测试只读取 `GET /openapi.json` 并确认存在 `POST /marker/upload`，不触发模型推理。当前使用 Markdown 输出，不生成页码或坐标定位信息；不能据此宣称支持 PDF 坐标高亮。
 
 ### MinerU 自建引擎（Go 进程直连，不经 docreader） {#mineru-self-hosted}
 
