@@ -1684,6 +1684,10 @@ export default {
           name: 'MinerU Cloud',
           desc: 'MinerU Cloud API'
         },
+        unlimited_ocr: {
+          name: "Unlimited-OCR 2",
+          desc: "セルフホスト SGLang による単一 PNG/JPEG の OCR（PDF 非対応）"
+        },
         paddleocr_vl: {
           name: 'PaddleOCR-VL',
           desc: 'PaddleOCR-VLセルフホストサービス'

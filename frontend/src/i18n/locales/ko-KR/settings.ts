@@ -1230,6 +1230,7 @@ export default {
       deleteFailed: '삭제하지 못했습니다'
     },
     parser: {
+      unlimitedOcrEndpointHint: "SGLang 기본 URL입니다. /v1/chat/completions를 사용하며 PNG/JPEG 한 장만 지원합니다. 내부 호스트는 SSRF 허용 목록에 추가해야 합니다.",
       title: '파서 엔진',
       description: '문서 파서 엔진 상태 및 구성. 이 설정은 서버 환경변수보다 우선 적용됩니다. 비워두면 환경변수 기본값을 사용합니다.',
       supportedFileTypes: '지원 형식',

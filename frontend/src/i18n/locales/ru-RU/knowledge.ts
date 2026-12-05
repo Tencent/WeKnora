@@ -114,6 +114,10 @@ export default {
           name: 'PaddleOCR-VL Cloud',
           desc: 'PaddleOCR-VL Cloud API'
         },
+        unlimited_ocr: {
+          name: "Unlimited-OCR 2",
+          desc: "OCR одного PNG/JPEG через собственный SGLang (без PDF)"
+        },
         paddleocr_vl: {
           name: 'PaddleOCR-VL',
           desc: 'Самостоятельно развёрнутый сервис PaddleOCR-VL'

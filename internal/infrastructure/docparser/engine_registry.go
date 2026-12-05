@@ -60,6 +60,17 @@ func lookupEngine(name string) (EngineRegistration, bool) {
 	return nil, false
 }
 
+// SupportsStandaloneImageParsing is opt-in: only engines that explicitly
+// produce image text without the separate VLM enrichment path advertise it.
+func SupportsStandaloneImageParsing(engine, fileType string) bool {
+	registration, ok := lookupEngine(engine)
+	if !ok {
+		return false
+	}
+	capability, ok := registration.(interface{ SupportsStandaloneImageParsing(string) bool })
+	return ok && capability.SupportsStandaloneImageParsing(fileType)
+}
+
 // NewReader builds the reader for an engine.
 //
 // An empty engine name means "no explicit choice": simple formats are handled

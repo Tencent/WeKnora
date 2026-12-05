@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	werrors "github.com/Tencent/WeKnora/internal/errors"
+	"github.com/Tencent/WeKnora/internal/infrastructure/docparser"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
 )
@@ -156,7 +157,7 @@ func validateDefaultFileImportRequirements(
 	fileType string,
 ) error {
 	fileType = normalizeFileExtension(fileType)
-	if IsImageType(fileType) && !eff.VLMConfig.IsEnabled() {
+	if imageRequiresVLM(eff.ChunkingConfig, fileType) && !eff.VLMConfig.IsEnabled() {
 		logger.Error(ctx, "VLM model is not configured")
 		return werrors.NewImportPrerequisiteError("上传图片文件需要设置VLM模型")
 	}
@@ -165,6 +166,15 @@ func validateDefaultFileImportRequirements(
 		return werrors.NewImportPrerequisiteError("上传音频文件需要设置ASR语音识别模型")
 	}
 	return nil
+}
+
+func imageRequiresVLM(config types.ChunkingConfig, fileType string) bool {
+	fileType = normalizeParserFileType(fileType)
+	if !IsImageType(fileType) {
+		return false
+	}
+	rule := config.ResolveParserEngineRule(fileType)
+	return rule == nil || !docparser.SupportsStandaloneImageParsing(rule.Engine, fileType)
 }
 
 // resolveFileImportProcessConfig is the single gate every file import passes
@@ -218,7 +228,7 @@ func validateEffectiveProcessOverrides(eff types.EffectiveProcessConfig, fileTyp
 	hasImage := false
 	hasAudio := false
 	for _, ft := range fileTypes {
-		if IsImageType(ft) {
+		if imageRequiresVLM(eff.ChunkingConfig, ft) {
 			hasImage = true
 		}
 		if IsAudioType(ft) {

@@ -657,6 +657,7 @@ export default {
     },
     system: 'システム設定',
     parser: {
+      unlimitedOcrEndpointHint: "上流 SGLang のベース URL。/v1/chat/completions を使用し、単一の PNG/JPEG のみ対応します。内部ホストには SSRF 許可リストが必要です。",
       title: '解析エンジン',
       description: 'ドキュメント解析エンジンのステータスと設定です。ここでの設定はサーバの環境変数より優先されます。空欄の場合は環境変数の値が使用されます。',
       supportedFileTypes: '対応形式',

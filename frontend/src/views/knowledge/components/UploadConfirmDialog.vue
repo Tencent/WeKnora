@@ -696,6 +696,7 @@ import type {
   UploadConfirmReparseSource,
   UploadConfirmResult,
 } from '@/stores/uploadConfirm'
+import { selectedImagesUseStandaloneOCR } from '@/utils/uploadImageParser'
 
 const IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp']
 const AUDIO_EXTENSIONS = ['mp3', 'wav', 'm4a', 'flac', 'ogg']
@@ -1019,6 +1020,14 @@ const hasImages = computed(() => {
   return batchFileExts.value.some(ext => IMAGE_EXTENSIONS.includes(ext))
 })
 
+const requiresImageVLM = computed(() => {
+  if (!hasImages.value) return false
+  // Markdown-embedded images still follow the existing multimodal pipeline.
+  if (props.mode === 'manual') return true
+  const imageTypes = batchFileExts.value.filter(ext => IMAGE_EXTENSIONS.includes(ext))
+  return !selectedImagesUseStandaloneOCR(imageTypes, uiState.value.chunkingConfig.parserEngineRules)
+})
+
 const hasAudio = computed(() => {
   return batchFileExts.value.some(ext => AUDIO_EXTENSIONS.includes(ext))
 })
@@ -1042,7 +1051,7 @@ const showAsrModelError = computed(() => {
 
 const issueSectionKeys = computed(() => {
   const keys = new Set<IssueSectionKey>()
-  if (hasImages.value) {
+  if (requiresImageVLM.value) {
     if (!uiState.value.multimodalConfig.enabled || !uiState.value.multimodalConfig.vllmModelId) {
       keys.add('multimodal')
     }
@@ -1194,7 +1203,7 @@ function getSectionNavStatus(
 const canConfirm = computed(() => {
   if (props.mode === 'file' && batchItemCount.value === 0) return false
   if (props.mode === 'manual' && !props.manualPreview?.content?.trim()) return false
-  if (hasImages.value) {
+  if (requiresImageVLM.value) {
     if (!uiState.value.multimodalConfig.enabled || !uiState.value.multimodalConfig.vllmModelId) {
       return false
     }
@@ -1607,7 +1616,7 @@ const handleNodeExtractUpdate = (config: UploadUIState['nodeExtractConfig']) => 
 }
 
 const validateBeforeConfirm = (): boolean => {
-  if (hasImages.value) {
+  if (requiresImageVLM.value) {
     if (!uiState.value.multimodalConfig.enabled || !uiState.value.multimodalConfig.vllmModelId) {
       MessagePlugin.warning(t('uploadConfirm.vlmModelRequired'))
       uiState.value.multimodalConfig.enabled = true

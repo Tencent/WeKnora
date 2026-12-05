@@ -114,6 +114,10 @@ export default {
           name: 'PaddleOCR-VL Cloud',
           desc: 'PaddleOCR-VL Cloud API'
         },
+        unlimited_ocr: {
+          name: "Unlimited-OCR 2",
+          desc: "자체 호스팅 SGLang 단일 PNG/JPEG OCR (PDF 미지원)"
+        },
         paddleocr_vl: {
           name: 'PaddleOCR-VL',
           desc: 'PaddleOCR-VL 자체 호스팅 서비스'

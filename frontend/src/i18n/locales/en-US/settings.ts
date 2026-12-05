@@ -657,6 +657,7 @@ export default {
     },
     system: 'System Settings',
     parser: {
+      unlimitedOcrEndpointHint: "Upstream SGLang base URL. Uses /v1/chat/completions; supports one PNG/JPEG image only. Private hosts require SSRF allowlisting.",
       title: 'Parser Engine',
       description: 'Document parser engine status and configuration. Settings here take priority over server environment variables. Leave empty to use environment variable defaults.',
       supportedFileTypes: 'Supported Formats',
