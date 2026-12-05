@@ -24,6 +24,28 @@
 | 视觉模型 | 识别文档或对话中的图片 |
 | 语音模型 | 将音频转写为文本 |
 
+## 模型目录中的分段价格
+
+模型目录 API 的 `cost` 以每百万 tokens 为单位，未指定 `currency` 时为美元。
+部分模型的价格随整次请求的输入长度变化，可通过可选的 `cost.over` 表示：
+
+```json
+{
+  "input": 0.1, "output": 0.5, "cache_read": 0.01, "cache_write": 0.125,
+  "over": {
+    "prompt_tokens": 100000,
+    "input": 0.5, "output": 2.5, "cache_read": 0.05, "cache_write": 0.625
+  }
+}
+```
+
+以上为 [Claude Haiku 5.5 的标准 API 价格](https://platform.claude.com/docs/en/about-claude/pricing#long-context-pricing)。
+输入总量**超过** 100,000 tokens 才采用 `over` 中的全部费率；恰好 100,000 仍用基础费率。
+输入总量包含未缓存输入、缓存读取与缓存写入，不包含输出 tokens。高费率适用于整次请求，
+不是只对超出阈值的部分计价。`over` 继承外层的货币；没有 `over` 的目录条目保持原有固定费率。
+Go 消费者可用 `ModelCost.ForPromptTokens(totalPromptTokens)` 选择费率；外部目录消费者应使用相同规则。
+这些字段是价格元数据，不代表已实现账单统计；批处理折扣、缓存时长或区域附加费需按厂商规则另行处理。
+
 ## 添加与验证连接
 
 添加模型时先选类型和来源：「API」接入远程服务，「Ollama」使用本地模型（重排模型不支持 Ollama）。远程模型按以下步骤配置：

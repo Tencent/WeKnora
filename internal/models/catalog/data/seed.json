@@ -789,9 +789,16 @@
           "input": 0.1,
           "output": 0.5,
           "cache_read": 0.01,
-          "cache_write": 0.125
+          "cache_write": 0.125,
+          "over": {
+            "prompt_tokens": 100000,
+            "input": 0.5,
+            "output": 2.5,
+            "cache_read": 0.05,
+            "cache_write": 0.625
+          }
         },
-        "source": "https://platform.claude.com/docs/en/models/overview"
+        "source": "https://platform.claude.com/docs/en/about-claude/pricing"
       },
       {
         "id": "claude-opus-5",

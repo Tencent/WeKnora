@@ -15,6 +15,33 @@ type ModelCost struct {
 	CacheRead  float64 `json:"cache_read,omitempty"`
 	CacheWrite float64 `json:"cache_write,omitempty"`
 	Currency   string  `json:"currency,omitempty"`
+	// Over replaces all rates when total prompt tokens exceed its threshold.
+	Over *ModelCostTier `json:"over,omitempty"`
+}
+
+// ModelCostTier prices a request above an exclusive prompt-length threshold.
+// Its currency is inherited from the enclosing ModelCost.
+type ModelCostTier struct {
+	PromptTokens int     `json:"prompt_tokens"`
+	Input        float64 `json:"input"`
+	Output       float64 `json:"output"`
+	CacheRead    float64 `json:"cache_read,omitempty"`
+	CacheWrite   float64 `json:"cache_write,omitempty"`
+}
+
+// ForPromptTokens returns the rates for the whole request, not marginal rates
+// for tokens above the threshold. totalPromptTokens includes cached input
+// (cache reads and writes); it excludes output tokens. The catalog is unchanged.
+func (c ModelCost) ForPromptTokens(totalPromptTokens int) ModelCost {
+	rates := c
+	rates.Over = nil
+	if tier := c.Over; tier != nil && totalPromptTokens > tier.PromptTokens {
+		rates.Input = tier.Input
+		rates.Output = tier.Output
+		rates.CacheRead = tier.CacheRead
+		rates.CacheWrite = tier.CacheWrite
+	}
+	return rates
 }
 
 // ModelSpec is one entry of the generated model catalog.
