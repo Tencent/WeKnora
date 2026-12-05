@@ -115,7 +115,10 @@ func TestMergeMetadataHeader(t *testing.T) {
 }
 
 func TestGinMiddlewareMergesMetadataHeader(t *testing.T) {
-	_, exp := newTestManager(t)
+	m, exp := newTestManager(t)
+	m.cfg.StaticMetadata = map[string]interface{}{
+		"region": "region-a", "http.method": "static", "ticket_id": "static",
+	}
 
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
@@ -158,6 +161,9 @@ func TestGinMiddlewareMergesMetadataHeader(t *testing.T) {
 	}
 	if got["ticket_id"] != "T-99" {
 		t.Fatalf("ticket_id not exported in trace metadata: %v", got)
+	}
+	if got["region"] != "region-a" || got["http.method"] != "POST" {
+		t.Fatalf("deployment label or correlation precedence missing: %v", got)
 	}
 }
 

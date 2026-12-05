@@ -90,7 +90,8 @@ func TestAsynqMiddleware_TraceparentPropagation(t *testing.T) {
 // NO upstream traceparent (e.g. a scheduled job), the middleware opens a
 // standalone trace named after the task type.
 func TestAsynqMiddleware_StandaloneTrace(t *testing.T) {
-	_, exp := newTestManager(t)
+	m, exp := newTestManager(t)
+	m.cfg.StaticMetadata = map[string]interface{}{"region": "region-a", "outcome": "static"}
 
 	payload := &dummyPayload{KnowledgeID: "kX"}
 	raw, _ := json.Marshal(payload)
@@ -110,6 +111,14 @@ func TestAsynqMiddleware_StandaloneTrace(t *testing.T) {
 		switch spanType(s) {
 		case obsTypeTrace:
 			sawRoot = true
+			metadata := spanAttr(s.Attributes, attrTraceMetadata)
+			var got map[string]interface{}
+			if err := json.Unmarshal([]byte(metadata), &got); err != nil {
+				t.Fatalf("invalid trace metadata: %v", err)
+			}
+			if got["region"] != "region-a" || got["outcome"] != "success" {
+				t.Fatalf("deployment label or outcome precedence missing: %v", got)
+			}
 		case obsTypeSpan:
 			sawSpan = true
 		}

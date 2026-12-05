@@ -47,6 +47,8 @@ type Config struct {
 	// Langfuse UI (e.g. release="v0.4.2", environment="production").
 	Release     string
 	Environment string
+	// StaticMetadata contains deployment labels applied to newly created traces.
+	StaticMetadata map[string]interface{}
 	// SampleRate (0..1) controls trace sampling. 0 means "use 1.0".
 	SampleRate float64
 	// Debug enables verbose logging of batch send errors.
@@ -74,6 +76,14 @@ func LoadConfigFromEnv() Config {
 		QueueSize:      2048,
 		RequestTimeout: 10 * time.Second,
 		SampleRate:     1.0,
+	}
+	// Deployment labels follow the same scalar and size limits as request labels.
+	if raw := os.Getenv("LANGFUSE_METADATA"); strings.TrimSpace(raw) != "" {
+		labels := make(map[string]interface{})
+		mergeMetadataHeader(labels, raw)
+		if len(labels) > 0 {
+			cfg.StaticMetadata = labels
+		}
 	}
 
 	if v := strings.TrimSpace(os.Getenv("LANGFUSE_ENABLED")); v != "" {
