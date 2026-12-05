@@ -49,6 +49,12 @@ var _ ServiceClient = (*sdk.Client)(nil)
 // is cancelled. Returns the underlying transport error (if any); the cobra
 // RunE caller maps it through the usual cmdutil exit-code path.
 func RunStdio(ctx context.Context, svc ServiceClient) error {
+	// Connecting the stdio transport takes ownership of stdin. Do not open it
+	// if the host has already cancelled the command.
+	if ctx.Err() != nil {
+		return nil
+	}
+
 	v, _, _ := build.Info()
 	server := mcpsdk.NewServer(
 		&mcpsdk.Implementation{
