@@ -1,5 +1,12 @@
 # 发布与回滚
 
+## Frozen fc59286a cloud cohort - not deployed
+
+The next uniform source is fc59286a71b99ac6b9abd9b43bf0c7463c8229ed on release/upstream-v091-fc59286a. Native/Frontend material run47514627515, APP/Frontend image run47514633972 and DocReader run47514640461 were accepted and observed QUEUED. Build completion, artifact digests, runtime/source equality and deployment are NOT_RUN. Do not relabel a06 images as the new source or dispatch duplicate unknown builds.
+
+Current test remains a06c65e6; keep its effective images, manifests and all earlier valid rollback material. The observed resource guard has readmitted bounded work, but must pass again before upload/load/start and during operation. Continue serial heavyweight steps, exactly one8-container environment, no host builds/new databases and no MySQL/backup/volume operations. The frozen cohort is independent of pending #515, full290 source reviews and the complete300-question benchmark. Applicable feature acceptance is still required before production; the previous business pilot is not a causal quality A/B. [Current exact run receipts](evidence/release-fc59286a-cloud-queued.json).
+
+
 ## Batch167 source checkpoint
 
 952 REVIEWED / full1242 pending290; original853 pending0. This batch adds13 first independent original-purpose reviews,23 original changed-path instances; all13 decisions are ALREADY_PRESENT for those original purposes. Existing939 records remain unchanged. Frozen source is f3b569df, final v0.9.1 is71c32af; primary files also match publication main7b265643, but this does not claim fresh review of all dependencies or existing records. Follow-up compaction/history/graph/table gaps remain explicitly queued. [Batch and limits](167-retrieval-model-source-review.md), [per-commit source evidence](evidence/batch167-source-coverage.json). Source-only; runtime/business/deployment PASS is not implied.

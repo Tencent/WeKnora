@@ -23,3 +23,7 @@ Run 47511364138 retained three actual frozen-baseline failures: each expected co
 ## Existing pre-call contract adaptation
 
 The next Linux run 47512016449 passed the frozen-baseline verifier and all three new cancellation phases, but the complete compaction suite failed three repetitions of an older assertion expecting two model openings for an already-canceled context. Actual openings were zero. The old fixture now explicitly requires zero provider openings while retaining its context.Canceled/error checks; the independent in-flight cancellation cases continue to require exactly one or two openings. The failure events are retained under evidence/. No retry or checkpoint behavior is relaxed. Candidate and caller race verdicts remain pending the corrected head.
+
+## Final cloud and merge receipt
+
+Corrected head ab1f1525 passed Linux run47512451172: all three frozen-baseline defects reproduced, full compaction/token race x3 (177 test-pass events) and actual engine checkpoint boundary x3 (27 test-pass events), zero candidate/caller failure or skip events. These are event counts including subtests/repetitions, not unique test or business-case counts. Artifact15929696063 digest was verified. All applicable head CI finished18 SUCCESS/3 SKIP; #514 merged as fc59286a. Test deployment, actual-client cancellation, billing and production remain NOT_RUN. See evidence/compaction-cancel-linux-race-success.json and evidence/pr-514-acceptance.json. Earlier failures above remain historical evidence.

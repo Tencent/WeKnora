@@ -1,0 +1,45 @@
+{
+  "observed_utc": "2026-12-05T11:24:29.806773+00:00",
+  "scope": "Two bounded five-second read-only resource intervals; no SQL, process signals, service switch, build or new container",
+  "load": [
+    0.2,
+    0.18,
+    0.25
+  ],
+  "memory_available_gib": 20.36,
+  "disk_available_gib": 426.86,
+  "io_wait_percent": [
+    0.09,
+    0.09
+  ],
+  "io_psi": {
+    "some": {
+      "avg10": 0.94,
+      "avg60": 0.39,
+      "avg300": 0.14,
+      "total": 7434206136.0
+    },
+    "full": {
+      "avg10": 0.94,
+      "avg60": 0.39,
+      "avg300": 0.14,
+      "total": 7404135531.0
+    }
+  },
+  "mysql_3306_listening": true,
+  "mysql_process_count": 1,
+  "recovery_arguments_detected": false,
+  "container_count": 8,
+  "memory_swap_capabilities": {
+    "status": 0,
+    "caps": {
+      "memory": true,
+      "swap": true
+    }
+  },
+  "existing_admission": {
+    "stage": [],
+    "start": []
+  },
+  "limits": "Admission at this timestamp only; absence of recovery command-line flags does not prove every MySQL background recovery job has completed. Resample before each added load."
+}
