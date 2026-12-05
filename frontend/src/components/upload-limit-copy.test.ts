@@ -49,3 +49,26 @@ test('empty state and drag overlay pass the runtime limit to both upload hints',
     )
   }
 })
+
+test('upload hints name broad format categories, not only the two legacy extensions', () => {
+  // The upload accept list covers 30+ types (office docs, spreadsheets,
+  // images, audio, epub, ...). The copy must keep listing categories so
+  // it does not understate what can be uploaded; interpolate per locale.
+  // All six shipped locales are checked so a translator cannot silently
+  // reintroduce the old two-extension wording in only one language.
+  const officeWord = /office|офис/i
+  const audioWord = /audio|音[频訊]|音声|오디오|аудио/i
+  const legacyCopy = /pdf, doc format files|pdf、doc 格式|pdf、doc 形式/
+
+  for (const locale of Object.keys(messages) as Array<keyof typeof messages>) {
+    const i18n = createI18n({ legacy: false, locale, messages })
+    const combined =
+      i18n.global.t('knowledgeBase.pdfDocFormat', { size: 1 }) +
+      ' ' +
+      i18n.global.t('knowledgeBase.textMarkdownFormat', { size: 1 })
+
+    assert.match(combined, officeWord, `${locale}: mentions office documents`)
+    assert.match(combined, audioWord, `${locale}: mentions audio`)
+    assert.doesNotMatch(combined, legacyCopy, `${locale}: legacy two-extension copy is gone`)
+  }
+})
