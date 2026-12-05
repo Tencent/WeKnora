@@ -58,7 +58,7 @@
       <p>{{ selected.state }} · 已启动 {{ selected.pipeline_steps_started }}/{{ selected.pipeline_step_budget }} 个流水线步骤（含一次语料索引）。</p>
       <details v-for="item in items" :key="item.index"><summary>{{ item.index===-1?'语料索引':'问题 '+(item.index+1) }} · {{ item.state }} · {{ item.latency_ms }} ms · {{ item.error_code }}</summary>
         <EvaluationItemAnalysis :item="item" :origin-manifest="originManifest" :run-id="selected.id"
-          :tenant-id="auth.effectiveTenantId" :dataset-id="selected.config.dataset_id" />
+          :tenant-id="auth.effectiveTenantId ?? undefined" :dataset-id="selected.config.dataset_id" />
       </details>
       <div class="pager"><t-button variant="outline" :disabled="offset===0" @click="select(selected.id,Math.max(0,offset-20))">上一页</t-button>
         <span>{{ offset+1 }}–{{ offset+items.length }}</span><t-button variant="outline" :disabled="items.length<20" @click="select(selected.id,offset+20)">下一页</t-button></div>
