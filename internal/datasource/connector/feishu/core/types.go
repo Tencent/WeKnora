@@ -42,6 +42,9 @@ type Config struct {
 	// ParseFeishuConfig and threaded via DocxFetchInput.ParseMode; see
 	// FetchDocxWithBlocks.
 	ParseMode string `json:"parse_mode,omitempty"`
+	// RecordDocxRevision pins block reads to a source revision and records it.
+	// Opt-in: requires one extra document-metadata request per fetched docx.
+	RecordDocxRevision bool `json:"record_docx_revision,omitempty"`
 }
 
 // Docx parse modes (Config.ParseMode, from Settings["parse_mode"]).

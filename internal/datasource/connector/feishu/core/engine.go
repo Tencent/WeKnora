@@ -205,6 +205,9 @@ func runSync[N any](
 			tok := ops.Token(node)
 			currentNodes[tok] = true
 			editTimeStr := ops.EditTime(node)
+			if client != nil && client.recordDocxRevision && ops.ObjType(node) == "docx" {
+				editTimeStr += ":record_revision=1"
+			}
 
 			var prevEdit string
 			var hadPrev bool

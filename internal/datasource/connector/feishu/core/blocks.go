@@ -310,12 +310,38 @@ type DocxBlocksResponse struct {
 // listDocumentBlocks returns every block of a docx document as a flat,
 // pre-order array. Paginates at 500 blocks/page. documentID is the obj_token.
 func (c *Client) listDocumentBlocks(ctx context.Context, documentID string) ([]DocxBlock, error) {
+	return c.listDocumentBlocksAtRevision(ctx, documentID, -1)
+}
+
+// documentRevision reads authoritative metadata, not a fetch timestamp.
+func (c *Client) documentRevision(ctx context.Context, documentID string) (int, error) {
+	var response struct {
+		ApiResponse
+		Data struct {
+			Document struct {
+				RevisionID *int `json:"revision_id"`
+			} `json:"document"`
+		} `json:"data"`
+	}
+	path := "/open-apis/docx/v1/documents/" + url.PathEscape(documentID)
+	if err := c.DoRequest(ctx, http.MethodGet, path, nil, &response); err != nil {
+		return 0, err
+	}
+	if response.Code != 0 || response.Data.Document.RevisionID == nil || *response.Data.Document.RevisionID <= 0 {
+		return 0, fmt.Errorf("document metadata has no valid source revision (code=%d)", response.Code)
+	}
+	return *response.Data.Document.RevisionID, nil
+}
+
+func (c *Client) listDocumentBlocksAtRevision(
+	ctx context.Context, documentID string, revision int,
+) ([]DocxBlock, error) {
 	var all []DocxBlock
 	pageToken := ""
 	seenPageTokens := make(map[string]struct{})
 	for {
-		path := fmt.Sprintf("/open-apis/docx/v1/documents/%s/blocks?page_size=500&document_revision_id=-1",
-			url.PathEscape(documentID))
+		path := fmt.Sprintf("/open-apis/docx/v1/documents/%s/blocks?page_size=500&document_revision_id=%d",
+			url.PathEscape(documentID), revision)
 		if pageToken != "" {
 			path += "&page_token=" + url.QueryEscape(pageToken)
 		}

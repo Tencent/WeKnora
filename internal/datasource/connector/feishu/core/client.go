@@ -25,7 +25,8 @@ type Client struct {
 	appSecret string
 
 	// location renders bitable date cells in the table's timezone (default GMT+8).
-	location *time.Location
+	location           *time.Location
+	recordDocxRevision bool
 
 	httpClient *http.Client
 	// jsonLimit caps each API response body; a field so tests can lower it
@@ -131,12 +132,13 @@ func (c *Client) tz() *time.Location {
 // NewClient creates a new Feishu API client.
 func NewClient(config *Config) *Client {
 	return &Client{
-		baseURL:    config.GetBaseURL(),
-		appID:      config.AppID,
-		appSecret:  config.AppSecret,
-		location:   resolveLocation(config.Timezone),
-		httpClient: datasource.NewConnectorHTTPClient(30 * time.Second),
-		jsonLimit:  maxJSONResponseBytes,
+		baseURL:            config.GetBaseURL(),
+		appID:              config.AppID,
+		appSecret:          config.AppSecret,
+		location:           resolveLocation(config.Timezone),
+		recordDocxRevision: config.RecordDocxRevision && config.ParseMode != ParseModeExport,
+		httpClient:         datasource.NewConnectorHTTPClient(30 * time.Second),
+		jsonLimit:          maxJSONResponseBytes,
 	}
 }
 
