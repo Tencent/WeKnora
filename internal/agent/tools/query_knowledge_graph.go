@@ -352,7 +352,7 @@ func (t *QueryKnowledgeGraphTool) Execute(ctx context.Context, args json.RawMess
 			// Text search complements the graph: relations say how entities
 			// connect, text hits carry statements the extraction missed. A KB
 			// with no text index returns nothing here rather than an error.
-			textResults, err := t.knowledgeService.HybridSearch(ctx, id, searchParams)
+			textResults, err := t.searchText(ctx, id, searchParams)
 			if err != nil {
 				errs = append(errs, fmt.Sprintf("text search failed: %v", err))
 			}
@@ -635,6 +635,55 @@ type graphLookup struct {
 // up to ten valid evidence chunks and relations backed by validated evidence.
 // With no graph store wired, or none configured (the store answers nil), it
 // returns nothing.
+// searchText runs the text search for kbID inside the Agent's scope. A scope
+// narrowed to documents or tags goes to the index, one search per target:
+// filtering a whole-KB top-N afterwards returns nothing whenever documents
+// outside the scope outrank the ones inside it.
+func (t *QueryKnowledgeGraphTool) searchText(
+	ctx context.Context, kbID string, params types.SearchParams,
+) ([]*types.SearchResult, error) {
+	searches := []types.SearchParams{params}
+	if t.scopeEnforced {
+		searches = nil
+		for _, target := range t.searchTargets {
+			if target == nil || target.KnowledgeBaseID != kbID {
+				continue
+			}
+			if searchTargetIsWholeKB(target) {
+				searches = []types.SearchParams{params}
+				break
+			}
+			scoped := params
+			scoped.KnowledgeIDs = target.KnowledgeIDs
+			scoped.TagIDs = target.TagIDs
+			scoped.ScopeTagIDs = target.ScopeTagIDs
+			searches = append(searches, scoped)
+		}
+	}
+
+	var results []*types.SearchResult
+	seen := make(map[string]bool)
+	for _, search := range searches {
+		hits, err := t.knowledgeService.HybridSearch(ctx, kbID, search)
+		if err != nil {
+			return results, err
+		}
+		for _, hit := range hits {
+			if hit != nil && !seen[hit.ID] {
+				seen[hit.ID] = true
+				results = append(results, hit)
+			}
+		}
+	}
+	if len(searches) > 1 {
+		sort.SliceStable(results, func(i, j int) bool { return results[i].Score > results[j].Score })
+		if len(results) > params.MatchCount {
+			results = results[:params.MatchCount]
+		}
+	}
+	return results, nil
+}
+
 func (t *QueryKnowledgeGraphTool) queryGraph(
 	ctx context.Context, kbID string, terms []string,
 ) (graphLookup, error) {
