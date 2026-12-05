@@ -100,6 +100,27 @@ func (r *knowledgeRepository) ListKnowledgeByKnowledgeBaseID(
 	return knowledges, nil
 }
 
+// ListKnowledgeByFileNames lists knowledge entries by exact file names in a knowledge base.
+func (r *knowledgeRepository) ListKnowledgeByFileNames(
+	ctx context.Context,
+	tenantID uint64,
+	kbID string,
+	fileNames []string,
+) ([]*types.Knowledge, error) {
+	if len(fileNames) == 0 {
+		return nil, nil
+	}
+
+	var knowledges []*types.Knowledge
+	if err := r.db.WithContext(ctx).
+		Where("tenant_id = ? AND knowledge_base_id = ? AND file_name IN ?", tenantID, kbID, fileNames).
+		Order("created_at DESC").
+		Find(&knowledges).Error; err != nil {
+		return nil, err
+	}
+	return knowledges, nil
+}
+
 // ListKnowledgeProfileRows selects only the columns the knowledge-base
 // description aggregation needs. Documents still in "finalizing" are
 // included on purpose: their title and file type already count, and the

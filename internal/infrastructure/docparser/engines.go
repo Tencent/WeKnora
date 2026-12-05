@@ -113,7 +113,7 @@ func (e *simpleEngine) Description() string {
 func (e *simpleEngine) FileTypes(_ bool) []string {
 	return []string{
 		"md", "markdown", "txt", "csv", "json",
-		"jpg", "jpeg", "png", "gif", "bmp", "tiff", "webp",
+		"jpg", "jpeg", "png", "gif", "bmp", "tiff", "webp", "svg",
 		"mp3", "wav", "m4a", "flac", "ogg",
 	}
 }

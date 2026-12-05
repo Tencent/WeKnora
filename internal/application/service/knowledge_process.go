@@ -4447,6 +4447,7 @@ func (s *knowledgeService) ProcessDocument(ctx context.Context, t *asynq.Task) e
 	if s.imageResolver != nil && convertResult != nil {
 		imageFileSvc = s.resolveFileService(ctx, kb)
 		tenantID, _ := ctx.Value(types.TenantIDContextKey).(uint64)
+		s.attachMarkdownLocalImages(ctx, kb, payload, convertResult)
 		updatedMarkdown, images, resolveErr := s.imageResolver.ResolveAndStore(
 			ctx, convertResult, imageFileSvc, tenantID)
 		if errors.Is(resolveErr, docparser.ErrAmbiguousInlineImage) {

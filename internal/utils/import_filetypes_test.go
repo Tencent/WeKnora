@@ -41,6 +41,7 @@ func TestIsSupportedImportExtension(t *testing.T) {
 		{"bmp", true},
 		{"tiff", true},
 		{"webp", true},
+		{"svg", true},
 		{"exe", false},
 		{"mp4", false},
 		{"unknown", false},

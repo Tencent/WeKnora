@@ -317,3 +317,13 @@ test('list refresh throttle: mid-batch at most once per interval, one final refr
   clock.runAll()
   assert.equal(emitted.length, 3)
 })
+
+test('uploads images before markdown so local image refs resolve (issue #952)', async () => {
+  const { calls, queue, batch } = setup()
+  queue.add(batch(), [{ file: file('doc.md', 100) }, { file: file('photo.png', 200) }, { file: file('data.csv', 300) }])
+  assert.deepEqual(calls.map(call => call.payload.file.name), ['photo.png', 'data.csv'])
+
+  calls[0].resolve({ success: true, data: { id: 'k-photo', parse_status: 'pending' } })
+  await flush()
+  assert.deepEqual(calls.map(call => call.payload.file.name), ['photo.png', 'data.csv', 'doc.md'])
+})

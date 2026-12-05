@@ -18,7 +18,7 @@ var supportedImportFileExtensions = map[string]struct{}{
 	"html": {}, "htm": {}, "mhtml": {}, "md": {}, "markdown": {},
 	"xmind": {},
 	"png":   {}, "jpg": {}, "jpeg": {}, "gif": {},
-	"bmp": {}, "tiff": {}, "webp": {},
+	"bmp": {}, "tiff": {}, "webp": {}, "svg": {},
 	"csv": {}, "xlsx": {}, "xls": {}, "et": {}, "pptx": {}, "ppt": {}, "dps": {}, "json": {},
 	"xlsm": {}, "ods": {}, "pptm": {}, "odp": {},
 	"mp3": {}, "wav": {}, "m4a": {}, "flac": {}, "ogg": {},
