@@ -1,0 +1,68 @@
+name: Upstream v091 document indexing strategy
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - internal/application/service/knowledge_index_scope*.go
+      - internal/application/service/knowledge_process.go
+      - internal/application/service/evaluation_index_scope*.go
+      - internal/application/service/retriever/**
+      - .github/workflows/upstream-v091-document-index-strategy.yml
+permissions:
+  contents: read
+concurrency:
+  group: document-index-strategy-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  ordinary-index-provider-boundary-before-after-race:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GOMAXPROCS: '4'
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Native prerequisites
+        run: sudo apt-get update && sudo apt-get install -y build-essential libsqlite3-dev
+      - name: Reproduce ordinary keyword provider calls and missing-capability cleanup on frozen main
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p document-index-evidence
+          baseline="$RUNNER_TEMP/document-index-baseline"
+          git worktree add --detach "$baseline" bde8701926707bf6c4618ff2d226d5ada0c7afc9
+          cp internal/application/service/knowledge_index_scope_test.go "$baseline/internal/application/service/"
+          set +e
+          (cd "$baseline" && go test -json -p 2 -count=1 -timeout=4m ./internal/application/service -run '^TestOrdinaryDocumentKeywordIndexScope$') > document-index-evidence/baseline.jsonl 2> document-index-evidence/baseline.stderr
+          code=$?
+          set -e
+          test "$code" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(line) for line in Path('document-index-evidence/baseline.jsonl').read_text().splitlines()]
+          failed={e.get('Test') for e in events if e.get('Action')=='fail'}
+          required={'TestOrdinaryDocumentKeywordIndexScope/environment',
+                    'TestOrdinaryDocumentKeywordIndexScope/bound-store',
+                    'TestOrdinaryDocumentKeywordIndexScope/missing-keyword-capability'}
+          assert required <= failed, failed
+          assert not any(e.get('Action') in ('skip','build-fail') for e in events)
+          PY
+      - name: Verify actual ordinary/evaluation provider boundaries and retained cleanup views
+        shell: bash
+        run: |
+          set -euo pipefail
+          go test -json -race -p 2 -count=3 -timeout=6m ./internal/application/service -run '^Test(OrdinaryDocumentKeywordIndexScope|OrdinaryIndexCleanupRetainsFullOwnedScope|EvaluationIndexScopePhysicalEmbeddingContract|ParentChild)' > document-index-evidence/service.jsonl 2> document-index-evidence/service.stderr
+          go test -json -race -p 2 -count=3 -timeout=5m ./internal/application/service/retriever -run '^Test(Composite|SingleIndex|BatchIndex)' > document-index-evidence/retriever.jsonl 2> document-index-evidence/retriever.stderr
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: document-index-strategy-${{ github.sha }}
+          path: document-index-evidence/
+          if-no-files-found: error
