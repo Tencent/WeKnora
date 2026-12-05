@@ -1,0 +1,51 @@
+{
+  "source": "fc59286a71b99ac6b9abd9b43bf0c7463c8229ed",
+  "utc": "2026-12-05T16:09:51.470450+00:00",
+  "scope": "ACTUAL_BROWSER_SAVED_9_QUESTION_DETAIL_ONLY_NO_RERUN",
+  "observation": {
+    "analysis_count": 10,
+    "observations": [
+      {
+        "precision": 0.4,
+        "recall": 1
+      },
+      {
+        "precision": 0.4,
+        "recall": 0.4
+      },
+      {
+        "precision": 1,
+        "recall": 1
+      },
+      {
+        "precision": 0.2,
+        "recall": 1
+      },
+      {
+        "precision": 0.2,
+        "recall": 1
+      },
+      {
+        "precision": 0.2,
+        "recall": 1
+      },
+      {
+        "precision": 0.2,
+        "recall": 1
+      },
+      {
+        "precision": 0.2,
+        "recall": 1
+      },
+      {
+        "precision": 0.4,
+        "recall": 0.3333333333333333
+      }
+    ],
+    "private_text_output": false
+  },
+  "status": "NOT_VERIFIED",
+  "business_quality_improvement": "NOT_VERIFIED",
+  "original_source_fidelity": "NOT_RUN",
+  "server_model_calls_requested": 0
+}

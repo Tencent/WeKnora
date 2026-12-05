@@ -1,0 +1,39 @@
+{
+  "source_sha": "fc59286a71b99ac6b9abd9b43bf0c7463c8229ed",
+  "image_workflows": [
+    47514633972,
+    47514640461
+  ],
+  "images": [
+    {
+      "component": "app",
+      "source_sha": "fc59286a71b99ac6b9abd9b43bf0c7463c8229ed",
+      "archive_sha256": "d39ad94cd79ada35d343c15ebc637d5140cfd8eabd34f11ffd56f80663667e16",
+      "archive_bytes": 665606045,
+      "image_id": "sha256:9c8766e4af63892db48642283ded113aa187244bf51d9e32cad8f4235a53f905",
+      "rootfs_layer_diff_ids_verified": 15,
+      "qualification": "INDEPENDENT_ARCHIVE_CONFIG_LAYER_AND_PAYLOAD_VERIFICATION"
+    },
+    {
+      "component": "frontend",
+      "source_sha": "fc59286a71b99ac6b9abd9b43bf0c7463c8229ed",
+      "archive_sha256": "1351bc8815c09c87e971980fb566cbd6aee4675c5f81481571c3ef838d729212",
+      "archive_bytes": 35895113,
+      "image_id": "sha256:69db61d9c2b41f866c8a6e8d13b96a1ab152e99b6b520747bcdd6cbe3c96f57a",
+      "rootfs_layer_diff_ids_verified": 14,
+      "qualification": "INDEPENDENT_ARCHIVE_CONFIG_LAYER_AND_PAYLOAD_VERIFICATION"
+    },
+    {
+      "component": "docreader",
+      "source_sha": "fc59286a71b99ac6b9abd9b43bf0c7463c8229ed",
+      "archive_sha256": "b3708fee0a5a89afa6aa4cfe6f5d817e6d5d4197d322bdac11658df400e22968",
+      "archive_bytes": 1693944355,
+      "image_id": "sha256:61357eaaae1935c8fd4ec2f8e2ec84abb4aaf2d7154d44e0be77db7c374ba727",
+      "rootfs_layer_diff_ids_verified": 18,
+      "qualification": "INDEPENDENT_ARCHIVE_CONFIG_LAYER_AND_PAYLOAD_VERIFICATION"
+    }
+  ],
+  "verification": "PASS_ACTUAL_CONFIG_ALL_LAYERS_RUNTIME_PAYLOAD_AND_SOURCE",
+  "deployment": "SEE_SEPARATE_RUNTIME_RECEIPT",
+  "production": "NOT_RUN"
+}

@@ -1,0 +1,147 @@
+{
+  "source": "fc59286a71b99ac6b9abd9b43bf0c7463c8229ed",
+  "status": "PASS_UNIFORM_TEST_DEPLOYMENT",
+  "utc": "2026-12-05T15:58:06.682269+00:00",
+  "container_count": 8,
+  "services": {
+    "frontend": {
+      "id": "1cbc7ca776ea92c0e623562b6ef90389a5dad6147a04f0f58aaa6b9d7d8e5e23",
+      "image_id": "sha256:69db61d9c2b41f866c8a6e8d13b96a1ab152e99b6b520747bcdd6cbe3c96f57a",
+      "running": true,
+      "health": "UNREPORTED",
+      "exit_code": 0,
+      "oom_killed": false,
+      "revision": "fc59286a71b99ac6b9abd9b43bf0c7463c8229ed",
+      "memory": 268435456,
+      "memory_swap": 268435456
+    },
+    "worker2": {
+      "id": "1540150826ee5732081da6567c33d0b809d10a6bfc9a6c8da6b5c46cac4930da",
+      "image_id": "sha256:9c8766e4af63892db48642283ded113aa187244bf51d9e32cad8f4235a53f905",
+      "running": true,
+      "health": "healthy",
+      "exit_code": 0,
+      "oom_killed": false,
+      "revision": "fc59286a71b99ac6b9abd9b43bf0c7463c8229ed",
+      "memory": 3221225472,
+      "memory_swap": 3221225472
+    },
+    "app": {
+      "id": "44f30e98816079322efade4585342aad88a2ae9147d70715fc5ced2bff25163b",
+      "image_id": "sha256:9c8766e4af63892db48642283ded113aa187244bf51d9e32cad8f4235a53f905",
+      "running": true,
+      "health": "healthy",
+      "exit_code": 0,
+      "oom_killed": false,
+      "revision": "fc59286a71b99ac6b9abd9b43bf0c7463c8229ed",
+      "memory": 3221225472,
+      "memory_swap": 3221225472
+    },
+    "docreader": {
+      "id": "30edc594a937cacda939353f2d6c425e05d67164eecc12cace73969e70a3d43a",
+      "image_id": "sha256:61357eaaae1935c8fd4ec2f8e2ec84abb4aaf2d7154d44e0be77db7c374ba727",
+      "running": true,
+      "health": "healthy",
+      "exit_code": 0,
+      "oom_killed": false,
+      "revision": "fc59286a71b99ac6b9abd9b43bf0c7463c8229ed",
+      "memory": 2147483648,
+      "memory_swap": 2147483648
+    },
+    "redis": {
+      "id": "583d837845e6ef4fde8d44618c85d5e41edb6f95a9005946749fe15c174fa7ea",
+      "image_id": "sha256:426f6fb54a1b82a2254bce70e5f4a72d15c14ecd3cc70d799465b956e7a32548",
+      "running": true,
+      "health": "UNREPORTED",
+      "exit_code": 0,
+      "oom_killed": false,
+      "revision": null,
+      "memory": 536870912,
+      "memory_swap": -1
+    },
+    "entry": {
+      "id": "c78dc14c4750659cd4b096222676cb03f6ffad07eda9cfc972eea3ad478a66be",
+      "image_id": "sha256:8e69814e4e4675b190e312b03a513f5ca1de396b519af8f96e4472751ed00b51",
+      "running": true,
+      "health": "UNREPORTED",
+      "exit_code": 0,
+      "oom_killed": false,
+      "revision": "1444b404b2cc71605cac59e29579160056e1fd32",
+      "memory": 134217728,
+      "memory_swap": -1
+    },
+    "entry-preview": {
+      "id": "911afa0b5e7028ead1bef5a82378358401f738ce516b11c5629a56c1590b28b1",
+      "image_id": "sha256:8e69814e4e4675b190e312b03a513f5ca1de396b519af8f96e4472751ed00b51",
+      "running": true,
+      "health": "UNREPORTED",
+      "exit_code": 0,
+      "oom_killed": false,
+      "revision": "1444b404b2cc71605cac59e29579160056e1fd32",
+      "memory": 134217728,
+      "memory_swap": -1
+    },
+    "postgres": {
+      "id": "a28745cef55ed901626c3711b2fdf0a1cdfe56ff6dd0c6dfb1aca9c3d9670028",
+      "image_id": "sha256:d6fb8f50e25ea880d20e3acad6862931f97cb23abf4efa9c6256d2e112ed8de4",
+      "running": true,
+      "health": "healthy",
+      "exit_code": 0,
+      "oom_killed": false,
+      "revision": null,
+      "memory": 2147483648,
+      "memory_swap": -1
+    }
+  },
+  "health": {
+    "app": {
+      "status": "PASS",
+      "service": "app",
+      "container_id": "44f30e98816079322efade4585342aad88a2ae9147d70715fc5ced2bff25163b",
+      "image_id": "sha256:9c8766e4af63892db48642283ded113aa187244bf51d9e32cad8f4235a53f905",
+      "source": "fc59286a71b99ac6b9abd9b43bf0c7463c8229ed",
+      "health": "healthy",
+      "samples": 5,
+      "observed_utc": "2026-12-05T15:57:33.176934+00:00",
+      "service_actions": false,
+      "mysql_operations": false
+    },
+    "worker2": {
+      "status": "PASS",
+      "service": "worker2",
+      "container_id": "1540150826ee5732081da6567c33d0b809d10a6bfc9a6c8da6b5c46cac4930da",
+      "image_id": "sha256:9c8766e4af63892db48642283ded113aa187244bf51d9e32cad8f4235a53f905",
+      "source": "fc59286a71b99ac6b9abd9b43bf0c7463c8229ed",
+      "health": "healthy",
+      "samples": 4,
+      "observed_utc": "2026-12-05T15:57:59.150843+00:00",
+      "service_actions": false,
+      "mysql_operations": false
+    },
+    "docreader": {
+      "status": "PASS",
+      "service": "docreader",
+      "container_id": "30edc594a937cacda939353f2d6c425e05d67164eecc12cace73969e70a3d43a",
+      "image_id": "sha256:61357eaaae1935c8fd4ec2f8e2ec84abb4aaf2d7154d44e0be77db7c374ba727",
+      "source": "fc59286a71b99ac6b9abd9b43bf0c7463c8229ed",
+      "health": "healthy",
+      "samples": 3,
+      "observed_utc": "2026-12-05T15:57:09.490323+00:00",
+      "service_actions": false,
+      "mysql_operations": false
+    }
+  },
+  "preserved_services": [
+    "postgres",
+    "redis",
+    "entry",
+    "entry-preview"
+  ],
+  "schema_version": 3061,
+  "dirty": false,
+  "mysql_operations": false,
+  "host_builds": false,
+  "new_environment": false,
+  "rollback_images_preserved": true,
+  "production": "NOT_RUN"
+}

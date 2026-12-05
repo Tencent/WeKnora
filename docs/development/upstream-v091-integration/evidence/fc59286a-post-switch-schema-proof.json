@@ -1,0 +1,12 @@
+{
+  "version": 3061,
+  "dirty": false,
+  "knowledge_content_clocks": true,
+  "knowledge_base_content_clocks": true,
+  "clock_trigger_count": 3,
+  "oauth_tz_column_count": 5,
+  "status": "PASS",
+  "source": "fc59286a71b99ac6b9abd9b43bf0c7463c8229ed",
+  "utc": "2026-12-05T15:59:55.039460+00:00",
+  "mysql_operations": false
+}

@@ -1,0 +1,39 @@
+{
+  "source": "fc59286a71b99ac6b9abd9b43bf0c7463c8229ed",
+  "status": "PASS_ACTUAL_RELOADED_UI_AND_SERVED_CLOUD_BYTES",
+  "utc": "2026-12-05T16:01:57.125196+00:00",
+  "served_material": [
+    {
+      "path": "/assets/index-DyxwmvLK.js",
+      "sha256": "174ab6b2002f317bce26736560890d32aa42c081f6bddf74da0bd455194aeb74",
+      "actual_served_equals_cloud": true
+    },
+    {
+      "path": "/index.html",
+      "sha256": "2f7aa33065f26ce92228a6cb8b4c850193c3c6aeaa39bc4887e429f784ffee14",
+      "actual_served_equals_cloud": true
+    }
+  ],
+  "browser": {
+    "checks": [
+      {
+        "path": "/api/v1/auth/me",
+        "status": 200
+      },
+      {
+        "path": "/api/v1/evaluation/datasets",
+        "status": 200
+      },
+      {
+        "path": "/api/v1/evaluation/runs",
+        "status": 200
+      }
+    ],
+    "evaluation_heading": true,
+    "path": "/platform/evaluations",
+    "private_text_output": false
+  },
+  "private_text_or_credentials_output": false,
+  "business_effect": "NOT_EVALUATED",
+  "production": "NOT_RUN"
+}

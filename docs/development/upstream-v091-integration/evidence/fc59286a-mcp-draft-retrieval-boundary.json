@@ -1,0 +1,19 @@
+{
+  "source": "fc59286a71b99ac6b9abd9b43bf0c7463c8229ed",
+  "status": "PASS_DRAFT_EXCLUDED_FROM_RETRIEVAL",
+  "checks": [
+    {
+      "tool": "search_knowledge",
+      "status": "PASS",
+      "returned_count": 0
+    },
+    {
+      "tool": "grep_chunks",
+      "status": "PASS",
+      "returned_count": 0
+    }
+  ],
+  "scope": "ONE_NEW_TEST_FIXTURE_DRAFT_ONLY",
+  "model_calls_requested": 0,
+  "business_retrieval_quality": "NOT_EVALUATED"
+}
