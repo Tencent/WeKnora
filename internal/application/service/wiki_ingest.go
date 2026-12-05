@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"regexp"
 	"sort"
@@ -818,14 +819,20 @@ func (s *wikiIngestService) tenantIsDeleted(ctx context.Context, tenantID uint64
 // Retract ops stay queued for when the wiki is usable again. Documents a live
 // batch holds are left to it.
 func (s *wikiIngestService) releaseIngestForUnavailableWiki(ctx context.Context, kbID, reason string) error {
-	drainer, ok := s.pendingRepo.(interfaces.TaskPendingOpsDrainer)
-	if !ok {
-		return fmt.Errorf("wiki ingest: KB %s unavailable (%s)", kbID, reason)
-	}
 	cleanupCtx, cancel := wikiIngestCleanupContext(ctx)
 	defer cancel()
-	knowledgeIDs, err := drainer.DrainUnclaimedAndRelease(cleanupCtx, wikiTaskType, wikiTaskScope, kbID,
-		WikiOpIngest, time.Now().Add(-wikiClaimStaleAfter))
+	staleBefore := time.Now().Add(-wikiClaimStaleAfter)
+	var knowledgeIDs []string
+	var err error
+	if s.progressRepo != nil {
+		knowledgeIDs, err = s.progressRepo.DrainWikiIngest(cleanupCtx, kbID, staleBefore)
+	} else if drainer, ok := s.pendingRepo.(interfaces.TaskPendingOpsDrainer); ok {
+		knowledgeIDs, err = drainer.DrainUnclaimedAndRelease(
+			cleanupCtx, wikiTaskType, wikiTaskScope, kbID, WikiOpIngest, staleBefore,
+		)
+	} else {
+		return fmt.Errorf("wiki ingest: KB %s unavailable (%s)", kbID, reason)
+	}
 	if err != nil {
 		return fmt.Errorf("wiki ingest: KB %s unavailable (%s), drain pending ingest: %w", kbID, reason, err)
 	}
@@ -2911,6 +2918,7 @@ func (s *wikiIngestService) generateWithTemplateResult(
 		chat.FingerprintPromptPrefix(string(requestJSON)),
 	)
 
+	meter, _ := ctx.Value(wikiMeterKey{}).(wikiMeter)
 	execute := func() (interface{}, error) {
 		releaseWarmup := func() {}
 		if tenantScoped && promptTpl == agent.WikiPageModifyUserPrompt && strings.TrimSpace(maskedData["SharedSourceContexts"]) != "" {
@@ -2943,11 +2951,14 @@ func (s *wikiIngestService) generateWithTemplateResult(
 				if err := ctx.Err(); err != nil {
 					return nil, err
 				}
-				meter, _ := ctx.Value(wikiMeterKey{}).(wikiMeter)
+				if err := meter.checkAuthorization(); err != nil {
+					return nil, err
+				}
 				if err := meter.record(ctx, 1, 0); err != nil {
 					return nil, err
 				}
 				response, callErr := chatModel.Chat(ctx, msgs, opts)
+				denied := meter.observeAuthorization(callErr)
 				if response != nil {
 					usage := response.Usage
 					if tokens := max(usage.TotalTokens, usage.PromptTokens+usage.CompletionTokens); tokens > 0 {
@@ -2955,6 +2966,9 @@ func (s *wikiIngestService) generateWithTemplateResult(
 							logger.Warnf(ctx, "wiki ingest: record token usage: %v", err)
 						}
 					}
+				}
+				if denied {
+					return nil, fmt.Errorf("%w: %w", errWikiAuthorization, callErr)
 				}
 				if callErr == nil && response != nil {
 					return response, nil
@@ -3078,6 +3092,10 @@ func (s *wikiIngestService) generateWithTemplateResult(
 		return wikiTemplateResult{}, ctx.Err()
 	case result := <-resultCh:
 		if result.Err != nil {
+			// Coalesced requests may have been sent by a different batch.
+			if errors.Is(result.Err, errWikiAuthorization) {
+				meter.observeAuthorization(result.Err)
+			}
 			return wikiTemplateResult{}, result.Err
 		}
 		rewritten, _ := result.Val.(wikiTemplateResult)
@@ -3205,12 +3223,8 @@ func isTransientLLMError(ctx context.Context, err error) bool {
 	// failure and must NOT be retried, so this stays gated on rate-limit
 	// indicators in the response body, which provider errors embed:
 	// "API request failed with status 403: {"code":0x04030020,...}".
-	if strings.Contains(msg, "status 403") {
-		for _, s := range rateLimitErrorIndicators {
-			if strings.Contains(lower, s) {
-				return true
-			}
-		}
+	if status := wikiProviderStatus(err); status == http.StatusForbidden {
+		return wikiGatewayThrottled(err)
 	}
 
 	for _, s := range []string{

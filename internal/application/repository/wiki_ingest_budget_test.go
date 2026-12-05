@@ -25,6 +25,11 @@ func TestWikiBudgetSurvivesWorkerLossAndLockDeferral(t *testing.T) {
 			require.Len(t, rows, 1)
 			c.Epoch = rows[0].ClaimEpoch
 			require.Greater(t, c.Epoch, old.Epoch)
+			_, err = repo.LoadWikiPageReceipt(ctx, old, "entity/a")
+			require.ErrorIs(t, err, types.ErrWikiProgressClaimLost)
+			receipt, err := repo.LoadWikiPageReceipt(ctx, c, "entity/a")
+			require.NoError(t, err)
+			require.Equal(t, "entity/a", receipt.Slug)
 			require.ErrorIs(
 				t,
 				repo.ReserveWikiPage(ctx, wikiProgressCommit(old, "entity/a"), 3, false),

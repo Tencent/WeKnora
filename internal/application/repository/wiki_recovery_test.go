@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/google/uuid"
@@ -103,6 +104,28 @@ func TestWikiRecoveryRetainsArtifactsAndDeduplicates(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, after.Documents, 1)
 	assert.Zero(t, after.FailedTotal)
+}
+
+func TestWikiRecoveryDisableBeforeLegacyRetry(t *testing.T) {
+	r, db := setupWikiRecovery(t)
+	seedWikiFailure(t, db, "doc")
+	ctx := context.Background()
+	queue := wikiProgressRepo(t, db)
+	for range 2 {
+		n, err := r.RetryDocuments(ctx, 1, "kb", []string{"doc"})
+		require.NoError(t, err)
+		require.Equal(t, 1, n)
+		keys, err := queue.DrainWikiIngest(ctx, "kb", time.Now().Add(-time.Hour))
+		require.NoError(t, err)
+		require.Equal(t, []string{"doc"}, keys)
+		var slots int
+		require.NoError(t, db.Table("knowledges").Select("pending_subtasks_count").
+			Where("id = ?", "doc").Scan(&slots).Error)
+		require.Zero(t, slots)
+		failed, err := r.ListDocuments(ctx, 1, "kb", "failed", 1, 20)
+		require.NoError(t, err)
+		require.Len(t, failed.Documents, 1)
+	}
 }
 
 func TestWikiRecoveryRejectsInvalidSourcesAtomically(t *testing.T) {

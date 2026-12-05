@@ -3,6 +3,9 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net/http"
+	"regexp"
 	"strings"
 
 	"github.com/Tencent/WeKnora/internal/application/repository"
@@ -19,6 +22,7 @@ const wikiLockDeferrals = 18
 
 var (
 	errWikiModelStopped   = errors.New("wiki model request failed")
+	errWikiAuthorization  = fmt.Errorf("%w: authorization denied", errWikiModelStopped)
 	errWikiInputLimit     = errors.New("wiki rewrite exceeds configured input limit")
 	errWikiRewriteQuality = errors.New("wiki rewrite failed quality checks")
 )
@@ -46,6 +50,66 @@ func (m wikiMeter) record(ctx context.Context, calls, tokens int) error {
 	return m.batch.repo.RecordWikiUsage(ctx, m.claims, calls, tokens)
 }
 
+// Provider SDKs use different HTTP error formats. Do not trip the whole
+// batch on unrelated numbers (request IDs, token counts) or gateway throttling.
+var wikiAuthStatus = regexp.MustCompile(
+	`(?i)(?:^|\b(?:http(?:/\d(?:\.\d)?)?|status(?:[ _-]?code)?|code)[\s:=]+)(401|403)\b` +
+		`|\b(?:401 unauthorized|403 forbidden)\b`,
+)
+
+func wikiProviderStatus(err error) int {
+	if err == nil {
+		return 0
+	}
+	var status interface{ StatusCode() int }
+	if errors.As(err, &status) {
+		return status.StatusCode()
+	}
+	match := wikiAuthStatus.FindString(err.Error())
+	if match == "" {
+		return 0
+	}
+	if strings.Contains(match, "401") {
+		return http.StatusUnauthorized
+	}
+	return http.StatusForbidden
+}
+
+func wikiGatewayThrottled(err error) bool {
+	msg := strings.ToLower(err.Error())
+	for _, hint := range rateLimitErrorIndicators {
+		if strings.Contains(msg, hint) {
+			return true
+		}
+	}
+	return false
+}
+
+func wikiAuthorizationDenied(err error) bool {
+	if errors.Is(err, errWikiAuthorization) {
+		return true
+	}
+	status := wikiProviderStatus(err)
+	return status == http.StatusUnauthorized || (status == http.StatusForbidden && !wikiGatewayThrottled(err))
+}
+
+func (m wikiMeter) checkAuthorization() error {
+	if m.batch != nil && m.batch.authFailed.Load() {
+		return errWikiAuthorization
+	}
+	return nil
+}
+
+func (m wikiMeter) observeAuthorization(err error) bool {
+	if !wikiAuthorizationDenied(err) {
+		return false
+	}
+	if m.batch != nil {
+		m.batch.authFailed.Store(true)
+	}
+	return true
+}
+
 // Do not send provider response bodies, source text, credentials or SQL to the UI.
 func wikiStopReason(err error) string {
 	switch {
@@ -62,11 +126,12 @@ func wikiStopReason(err error) string {
 	case errors.Is(err, errWikiInputLimit):
 		return "Rewrite exceeds WEKNORA_WIKI_REWRITE_MAX_INPUT_BYTES"
 	case errors.Is(err, errWikiModelStopped):
-		if isLikelyRateLimitError(err) {
-			return "Model rate limit persisted after retries"
-		}
-		if strings.Contains(err.Error(), "401") || strings.Contains(err.Error(), "403") {
+		if wikiAuthorizationDenied(err) {
 			return "Model authorization failed. Check credentials and permissions"
+		}
+		if isLikelyRateLimitError(err) ||
+			(wikiProviderStatus(err) == http.StatusForbidden && wikiGatewayThrottled(err)) {
+			return "Model rate limit persisted after retries"
 		}
 		return "Model request failed. Check provider availability and configuration"
 	}

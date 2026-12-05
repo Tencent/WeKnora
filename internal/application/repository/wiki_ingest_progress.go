@@ -689,6 +689,24 @@ func (r *wikiPageRepository) ReconcileWikiPageProgressInLink(
 	})
 }
 
+// Reuse the same owner, source-attempt and epoch checks as page writes. The
+// query reads plan identity columns and one receipt, even for very large plans.
+func (r *taskPendingOpsRepository) LoadWikiPageReceipt(
+	ctx context.Context, claim types.WikiProgressClaim, slug string,
+) (receipt types.WikiIngestPageProgress, err error) {
+	err = r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		_, pages, err := lockWikiPageProgress(tx, types.WikiPageProgressCommit{
+			Claims: []types.WikiProgressClaim{claim}, Slug: slug,
+		})
+		if err != nil {
+			return err
+		}
+		receipt = pages[0]
+		return nil
+	})
+	return receipt, err
+}
+
 func (r *taskPendingOpsRepository) CompleteWikiPageNoop(
 	ctx context.Context,
 	commit types.WikiPageProgressCommit,

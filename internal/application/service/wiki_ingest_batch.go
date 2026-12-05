@@ -520,6 +520,9 @@ func (s *wikiIngestService) ProcessWikiIngest(ctx context.Context, t *asynq.Task
 		logger.Warnf(ctx, "wiki ingest: failed to load pending list for KB %s: %v", payload.KnowledgeBaseID, loadErr)
 		return fmt.Errorf("wiki ingest: load pending list: %w", loadErr)
 	}
+	if progress != nil && progress.claimErr != nil {
+		defer func() { retErr = errors.Join(retErr, progress.claimErr) }()
+	}
 	pendingOpsCount = len(pendingOps)
 	if len(pendingOps) == 0 {
 		exitStatus = "no_pending_ops"
@@ -606,9 +609,7 @@ func (s *wikiIngestService) ProcessWikiIngest(ctx context.Context, t *asynq.Task
 
 	batchCtx := s.newWikiBatchContext(payload.KnowledgeBaseID, wikiConfig)
 	if progress != nil {
-		if err := progress.seedIdentities(batchCtx); err != nil {
-			return err
-		}
+		progress.seedIdentities(batchCtx)
 	}
 
 	// 1. MAP PHASE (Parallel extraction and generation of updates)
@@ -813,16 +814,21 @@ func (s *wikiIngestService) ProcessWikiIngest(ctx context.Context, t *asynq.Task
 			ctx, s, pendingOps, failedOps, docResults, slugUpdates, retractFoldersByKID, batchCtx,
 		)
 		if progressErr != nil {
-			return fmt.Errorf("wiki ingest: prepare progress: %w", progressErr)
+			failedOps = append(failedOps, progress.prepareFailed...)
+			defer func() { retErr = errors.Join(retErr, progressErr) }()
 		}
+		// Only prepared retracts may contribute folder cleanup or change records.
+		retractFolderIDs = nil
+		retractHandled = 0
 		for _, state := range progress.states {
-			if state == nil || state.Plan == nil {
+			if state == nil || state.Plan == nil || state.Plan.Op != WikiOpRetract {
 				continue
 			}
 			plan, decodeErr := decodeWikiDurablePlan(state)
 			if decodeErr != nil {
 				return decodeErr
 			}
+			retractHandled++
 			retractFolderIDs = append(retractFolderIDs, plan.Folders...)
 		}
 	}
@@ -1124,6 +1130,9 @@ func (s *wikiIngestService) ProcessWikiIngest(ctx context.Context, t *asynq.Task
 			})
 		}
 		for _, op := range pendingOps {
+			if progress != nil && !progress.restored(op) {
+				continue
+			}
 			if op.Op == WikiOpRetract {
 				changes = append(changes, wikiFinalizeChange{
 					Action: wikiFinalizeRemoved, DocTitle: op.DocTitle, DocSummary: op.DocSummary,

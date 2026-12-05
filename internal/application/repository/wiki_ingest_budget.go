@@ -205,15 +205,79 @@ func saveWikiOutcome(
 	return wikiResult(tx, c).Updates(fields).Error
 }
 
-func resumeWikiCheckpoint(tx *gorm.DB, row *types.TaskPendingOp, dlID int64) error {
+func (r *taskPendingOpsRepository) DrainWikiIngest(
+	ctx context.Context, kbID string, staleBefore time.Time,
+) ([]string, error) {
+	return r.drainUnclaimed(ctx, types.TypeWikiIngest, types.TaskScopeKnowledgeBase,
+		kbID, wikiProgressIngestOp, staleBefore, archiveDisabledWiki)
+}
+
+// Untouched automatic work has no result or checkpoint. Only load payloads
+// for tracked documents, including manual retries awaiting their first run.
+func archiveDisabledWiki(tx *gorm.DB, ids []int64) error {
+	var rows []types.TaskPendingOp
+	if err := tx.Joins(`JOIN wiki_ingest_results w ON w.pending_op_id = task_pending_ops.id
+		AND w.tenant_id = task_pending_ops.tenant_id AND w.knowledge_base_id = task_pending_ops.scope_id
+		AND w.knowledge_id = task_pending_ops.dedup_key`).
+		Where("task_pending_ops.id IN ?", ids).Find(&rows).Error; err != nil {
+		return err
+	}
+	for i := range rows {
+		if err := archiveDisabledDocument(tx, &rows[i]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Deleting the queue row cascades to the plan and receipts. Archive them in
+// the same transaction, including any fallback saved while archival was down.
+func archiveDisabledDocument(tx *gorm.DB, row *types.TaskPendingOp) error {
+	c := types.WikiProgressClaim{
+		PendingOpID: row.ID, TenantID: row.TenantID, KnowledgeBaseID: row.ScopeID,
+		KnowledgeID: row.DedupKey, Op: row.Op,
+	}
+	var result types.WikiIngestResult
+	if err := wikiResult(tx, c).Take(&result).Error; err != nil {
+		return err
+	}
+	var op struct {
+		Attempt int `json:"attempt"`
+	}
+	if err := json.Unmarshal(row.Payload, &op); err != nil {
+		return err
+	}
+	c.Attempt = op.Attempt
+	state, err := readWikiPlanTx(tx, c)
+	if err != nil {
+		return err
+	}
+	if state.Plan == nil && len(result.Checkpoint) > 0 {
+		if err := json.Unmarshal(result.Checkpoint, state); err != nil {
+			return err
+		}
+	}
+	reason := "Automatic Wiki generation was disabled. Enable it and retry to resume"
+	if result.Status == "stopping" && result.LastError != "" {
+		reason = result.LastError
+	}
+	return saveWikiOutcome(tx, c, row, state, reason)
+}
+
+func resumeWikiCheckpoint(tx *gorm.DB, row *types.TaskPendingOp, dlID int64, attempt int) error {
 	var result types.WikiIngestResult
 	err := tx.Where("tenant_id=? AND knowledge_base_id=? AND knowledge_id=? AND dead_letter_id=?",
 		row.TenantID, row.ScopeID, row.DedupKey, dlID).
 		Take(&result).
 		Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil
-	} // legacy archive
+		// Legacy archives have no plan. Track the restored operation so disabling
+		// generation before its first delivery can still put it back.
+		return tx.Save(&types.WikiIngestResult{
+			KnowledgeID: row.DedupKey, TenantID: row.TenantID,
+			KnowledgeBaseID: row.ScopeID, PendingOpID: row.ID, SourceAttempt: attempt, Status: "pending",
+		}).Error
+	}
 	if err != nil {
 		return err
 	}

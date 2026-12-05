@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	apprepo "github.com/Tencent/WeKnora/internal/application/repository"
@@ -37,19 +38,23 @@ type wikiDurableDocument struct {
 
 // wikiProgressBatch 仅属于本轮领取，不放进跨批共享的 service 状态。
 type wikiProgressBatch struct {
-	unsaved      map[int64]*types.WikiIngestPlanState
-	attempts     map[int64]int
-	stopped      sync.Map
-	busy         sync.Map
-	lockDeferred bool
-	otherFailure sync.Map
-	stage        string
-	repo         interfaces.WikiIngestProgressRepository
-	claims       map[int64]types.WikiProgressClaim
-	canonical    map[string]WikiPendingOp
-	states       map[int64]*types.WikiIngestPlanState
-	settlement   *wikiDocumentSettlement
-	publications wikiProgressPublisher
+	unsaved  map[int64]*types.WikiIngestPlanState
+	attempts map[int64]int
+	stopped  sync.Map
+	// A batch resolves one synthesis model. A new delivery can use corrected credentials.
+	authFailed    atomic.Bool
+	claimErr      error
+	prepareFailed []WikiPendingOp
+	busy          sync.Map
+	lockDeferred  bool
+	otherFailure  sync.Map
+	stage         string
+	repo          interfaces.WikiIngestProgressRepository
+	claims        map[int64]types.WikiProgressClaim
+	canonical     map[string]WikiPendingOp
+	states        map[int64]*types.WikiIngestPlanState
+	settlement    *wikiDocumentSettlement
+	publications  wikiProgressPublisher
 }
 
 // handoffContext 将批尾的聚合副作用绑定到全部剩余计划，不能借一个活领取代表失效文档。
@@ -148,10 +153,8 @@ func (s *wikiIngestService) claimWikiProgressBatch(
 			continue
 		}
 		if loadErr != nil {
-			releaseCtx, cancel := wikiIngestCleanupContext(ctx)
-			releaseErr := b.release(releaseCtx)
-			cancel()
-			return nil, nil, nil, errors.Join(loadErr, releaseErr)
+			b.rejectDocument(ctx, op, loadErr)
+			continue
 		}
 		claim := b.claims[op.dbID]
 		claim.SourceAttempt = state.SourceAttempt
@@ -173,9 +176,8 @@ func (s *wikiIngestService) claimWikiProgressBatch(
 			}
 		}
 		if err != nil {
-			cleanup, cancel := wikiIngestCleanupContext(ctx)
-			defer cancel()
-			return nil, nil, nil, errors.Join(err, b.release(cleanup))
+			b.rejectDocument(ctx, op, err)
+			continue
 		}
 		b.attempts[op.dbID] = count
 		b.states[op.dbID] = state
@@ -184,7 +186,7 @@ func (s *wikiIngestService) claimWikiProgressBatch(
 	if len(validOps) == 0 {
 		// 外层空批次会在安装异常退出 defer 前返回，必须在这里释放仍归本轮的其余行。
 		releaseCtx, cancel := wikiIngestCleanupContext(ctx)
-		err := b.release(releaseCtx)
+		err := errors.Join(b.claimErr, b.release(releaseCtx))
 		cancel()
 		if err != nil {
 			return nil, nil, nil, err
@@ -197,6 +199,22 @@ func (s *wikiIngestService) claimWikiProgressBatch(
 		}
 	}
 	return validOps, remainingIDs, b, nil
+}
+
+// Keep a broken archive or claim out of this delivery. Report the error after
+// healthy siblings settle so the task queue can retry the failed work with backoff.
+func (b *wikiProgressBatch) rejectDocument(ctx context.Context, op WikiPendingOp, cause error) {
+	var rejected []types.WikiProgressClaim
+	for id, c := range b.claims {
+		if c.KnowledgeID == op.KnowledgeID {
+			rejected = append(rejected, c)
+			delete(b.claims, id)
+		}
+	}
+	delete(b.canonical, op.KnowledgeID)
+	cleanup, cancel := wikiIngestCleanupContext(ctx)
+	defer cancel()
+	b.claimErr = errors.Join(b.claimErr, cause, b.repo.ReleaseWikiIngestClaims(cleanup, rejected))
 }
 
 func (b *wikiProgressBatch) release(ctx context.Context) error {
@@ -259,138 +277,39 @@ func (b *wikiProgressBatch) prepare(
 	}
 	pending := make(map[string][]SlugUpdate)
 	var recoveredDocs []*docIngestResult
-	var saveErrors []error
+	var prepareErrors []error
 	affectedSet := make(map[string]bool)
 	for _, op := range ops {
 		if failedIDs[op.dbID] {
+			delete(b.canonical, op.KnowledgeID)
 			continue
 		}
-		claim := b.claims[op.dbID]
-		state := b.states[op.dbID]
-		if state == nil || state.Plan == nil {
-			plan := wikiDurablePlan{
-				Version:        wikiIngestPlanVersion,
-				Folders:        append([]string(nil), foldersByKID[op.KnowledgeID]...),
-				PlannedFolders: make(map[string]string),
-			}
-			if doc := docByID[op.KnowledgeID]; doc != nil {
-				plan.Document = &wikiDurableDocument{
-					KnowledgeID: doc.KnowledgeID,
-					DocTitle:    doc.DocTitle,
-					Summary:     doc.Summary,
-					Pages:       doc.Pages,
-					MapStats:    doc.MapStats,
-				}
-			}
-			slugs := make([]string, 0)
-			for slug, group := range updates {
-				included := false
-				for _, u := range group {
-					if u.KnowledgeID == op.KnowledgeID {
-						plan.Updates = append(plan.Updates, u)
-						included = true
-					}
-				}
-				if included {
-					slugs = append(slugs, slug)
-					plan.PlannedFolders[slug] = batchCtx.PlannedFolderID[slug]
-				}
-			}
-			sort.Strings(slugs)
-			if plan.Document != nil {
-				// 文档索引也冻结规范化之后的 slug，避免恢复时仍指向 Map 的临时拼写。
-				refs := make(map[string]string)
-				for _, ref := range plan.Document.Pages {
-					refs[ref.Slug] = ref.Title
-				}
-				for _, u := range plan.Updates {
-					if _, exists := refs[u.Slug]; exists {
-						continue
-					}
-					switch u.Type {
-					case types.WikiPageTypeEntity, types.WikiPageTypeConcept:
-						refs[u.Slug] = u.Item.Name
-					case "summary":
-						refs[u.Slug] = u.DocTitle
-					}
-				}
-				plan.Document.Pages = nil
-				for _, slug := range slugs {
-					if title, ok := refs[slug]; ok {
-						plan.Document.Pages = append(plan.Document.Pages, wikiIngestPageRef{Slug: slug, Title: title})
-					}
-				}
-			}
-			raw, err := json.Marshal(plan)
-			if err != nil {
-				return nil, nil, nil, err
-			}
-			// Retry the database write with the same output. Repeating Map
-			// cannot fix a checkpoint failure and bills the whole document.
-			for attempt := 1; attempt <= 3; attempt++ {
-				state, err = b.repo.SaveWikiIngestPlan(ctx, claim, raw, slugs)
-				if err == nil || ctx.Err() != nil || lostWikiProgress(err) {
-					break
-				}
-				if attempt < 3 {
-					select {
-					case <-ctx.Done():
-						return nil, nil, nil, ctx.Err()
-					case <-time.After(time.Duration(attempt) * 200 * time.Millisecond):
-					}
-				}
-			}
-			if err != nil {
-				if ctx.Err() == nil && !lostWikiProgress(err) {
-					b.keepUnsavedPlan(claim, raw, slugs)
-					b.stop(op.dbID, "Could not save Wiki plan after three writes")
-				}
-				saveErrors = append(saveErrors, err)
-				continue
-			}
-			b.states[op.dbID] = state
-		}
-		plan, err := decodeWikiDurablePlan(state)
+		doc := docByID[op.KnowledgeID]
+		group, recovered, changed, err := b.prepareDocument(
+			ctx, s, op, doc, updates, foldersByKID[op.KnowledgeID], batchCtx,
+		)
 		if err != nil {
-			return nil, nil, nil, err
+			// Only fully prepared documents may publish or hand off pages. Retain
+			// the claim for the normal per-document retry/archival path.
+			delete(b.canonical, op.KnowledgeID)
+			delete(b.states, op.dbID)
+			if doc != nil && doc.WikiSpan != nil {
+				cleanup, cancel := wikiIngestCleanupContext(ctx)
+				s.tracker().FailSpan(cleanup, doc.WikiSpan, "WIKI_PLAN_FAILED", "Could not prepare Wiki plan", err)
+				cancel()
+			}
+			b.prepareFailed = append(b.prepareFailed, op)
+			prepareErrors = append(prepareErrors, fmt.Errorf("prepare Wiki document %s: %w", op.KnowledgeID, err))
+			continue
 		}
-		if plan.Document != nil {
-			d := plan.Document
-			recovered := &docIngestResult{
-				KnowledgeID: d.KnowledgeID,
-				DocTitle:    d.DocTitle,
-				Summary:     d.Summary,
-				Pages:       d.Pages,
-				MapStats:    d.MapStats,
-			}
-			if fresh := docByID[d.KnowledgeID]; fresh != nil {
-				recovered.WikiSpan = fresh.WikiSpan
-			}
+		for _, u := range group {
+			pending[u.Slug] = append(pending[u.Slug], u)
+		}
+		if recovered != nil {
 			recoveredDocs = append(recoveredDocs, recovered)
 		}
-		progress := make(map[string]types.WikiIngestPageProgress, len(state.Pages))
-		for _, p := range state.Pages {
-			progress[p.Slug] = p
-			if p.Applied {
-				if err := b.finish(ctx, s, claim, p); err != nil {
-					return nil, nil, nil, err
-				}
-				if p.Changed {
-					affectedSet[p.Slug] = true
-				}
-			}
-		}
-		for _, u := range plan.Updates {
-			p, ok := progress[u.Slug]
-			if !ok {
-				return nil, nil, nil, fmt.Errorf("wiki plan missing page progress: %s", u.Slug)
-			}
-			if !p.Applied {
-				pending[u.Slug] = append(pending[u.Slug], u)
-			}
-		}
-		for slug, folder := range plan.PlannedFolders {
-			batchCtx.PlannedFolderID[slug] = folder
+		for _, slug := range changed {
+			affectedSet[slug] = true
 		}
 	}
 	affected := make([]string, 0, len(affectedSet))
@@ -398,7 +317,142 @@ func (b *wikiProgressBatch) prepare(
 		affected = append(affected, slug)
 	}
 	sort.Strings(affected)
-	return pending, recoveredDocs, affected, errors.Join(saveErrors...)
+	return pending, recoveredDocs, affected, errors.Join(prepareErrors...)
+}
+
+func (b *wikiProgressBatch) prepareDocument(
+	ctx context.Context, s *wikiIngestService, op WikiPendingOp, doc *docIngestResult,
+	updates map[string][]SlugUpdate, folders []string, batchCtx *WikiBatchContext,
+) ([]SlugUpdate, *docIngestResult, []string, error) {
+	var pending []SlugUpdate
+	var recovered *docIngestResult
+	var affected []string
+	claim := b.claims[op.dbID]
+	state := b.states[op.dbID]
+	if state == nil || state.Plan == nil {
+		plan := wikiDurablePlan{
+			Version:        wikiIngestPlanVersion,
+			Folders:        append([]string(nil), folders...),
+			PlannedFolders: make(map[string]string),
+		}
+		if doc != nil {
+			plan.Document = &wikiDurableDocument{
+				KnowledgeID: doc.KnowledgeID,
+				DocTitle:    doc.DocTitle,
+				Summary:     doc.Summary,
+				Pages:       doc.Pages,
+				MapStats:    doc.MapStats,
+			}
+		}
+		slugs := make([]string, 0)
+		for slug, group := range updates {
+			included := false
+			for _, u := range group {
+				if u.KnowledgeID == op.KnowledgeID {
+					plan.Updates = append(plan.Updates, u)
+					included = true
+				}
+			}
+			if included {
+				slugs = append(slugs, slug)
+				plan.PlannedFolders[slug] = batchCtx.PlannedFolderID[slug]
+			}
+		}
+		sort.Strings(slugs)
+		if plan.Document != nil {
+			// 文档索引也冻结规范化之后的 slug，避免恢复时仍指向 Map 的临时拼写。
+			refs := make(map[string]string)
+			for _, ref := range plan.Document.Pages {
+				refs[ref.Slug] = ref.Title
+			}
+			for _, u := range plan.Updates {
+				if _, exists := refs[u.Slug]; exists {
+					continue
+				}
+				switch u.Type {
+				case types.WikiPageTypeEntity, types.WikiPageTypeConcept:
+					refs[u.Slug] = u.Item.Name
+				case "summary":
+					refs[u.Slug] = u.DocTitle
+				}
+			}
+			plan.Document.Pages = nil
+			for _, slug := range slugs {
+				if title, ok := refs[slug]; ok {
+					plan.Document.Pages = append(plan.Document.Pages, wikiIngestPageRef{Slug: slug, Title: title})
+				}
+			}
+		}
+		raw, err := json.Marshal(plan)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		// Retry the database write with the same output. Repeating Map
+		// cannot fix a checkpoint failure and bills the whole document.
+		for attempt := 1; attempt <= 3; attempt++ {
+			state, err = b.repo.SaveWikiIngestPlan(ctx, claim, raw, slugs)
+			if err == nil || ctx.Err() != nil || lostWikiProgress(err) {
+				break
+			}
+			if attempt < 3 {
+				select {
+				case <-ctx.Done():
+					return nil, nil, nil, ctx.Err()
+				case <-time.After(time.Duration(attempt) * 200 * time.Millisecond):
+				}
+			}
+		}
+		if err != nil {
+			if ctx.Err() == nil && !lostWikiProgress(err) {
+				b.keepUnsavedPlan(claim, raw, slugs)
+				b.stop(op.dbID, "Could not save Wiki plan after three writes")
+			}
+			return nil, nil, nil, err
+		}
+		b.states[op.dbID] = state
+	}
+	plan, err := decodeWikiDurablePlan(state)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	if plan.Document != nil {
+		d := plan.Document
+		recovered = &docIngestResult{
+			KnowledgeID: d.KnowledgeID,
+			DocTitle:    d.DocTitle,
+			Summary:     d.Summary,
+			Pages:       d.Pages,
+			MapStats:    d.MapStats,
+		}
+		if doc != nil {
+			recovered.WikiSpan = doc.WikiSpan
+		}
+	}
+	progress := make(map[string]types.WikiIngestPageProgress, len(state.Pages))
+	for _, p := range state.Pages {
+		progress[p.Slug] = p
+		if p.Applied {
+			if err := b.finish(ctx, s, claim, p); err != nil {
+				return nil, nil, nil, err
+			}
+			if p.Changed {
+				affected = append(affected, p.Slug)
+			}
+		}
+	}
+	for _, u := range plan.Updates {
+		p, ok := progress[u.Slug]
+		if !ok {
+			return nil, nil, nil, fmt.Errorf("wiki plan missing page progress: %s", u.Slug)
+		}
+		if !p.Applied {
+			pending = append(pending, u)
+		}
+	}
+	for slug, folder := range plan.PlannedFolders {
+		batchCtx.PlannedFolderID[slug] = folder
+	}
+	return pending, recovered, affected, nil
 }
 
 // finish 只补已提交页面的收尾，不再次调用模型或写正文；失败保留 Applied 回执。
@@ -463,30 +517,19 @@ func (b *wikiProgressBatch) reduce(
 		return changed, kind, additionFailed, deferred, err
 	}
 	if !changed {
-		if err = b.repo.CompleteWikiPageNoop(ctx, commit); err != nil {
-			return false, kind, false, false, err
-		}
+		// The no-op transaction also marks effects done for every contributor.
+		return false, kind, false, false, b.repo.CompleteWikiPageNoop(ctx, commit)
 	}
 	for _, claim := range commit.Claims {
-		state, loadErr := b.repo.LoadWikiIngestPlan(ctx, claim)
-		if loadErr != nil {
-			return changed, kind, false, false, loadErr
+		page, err := b.repo.LoadWikiPageReceipt(ctx, claim, slug)
+		if err != nil {
+			return changed, kind, false, false, err
 		}
-		found := false
-		for _, p := range state.Pages {
-			if p.Slug == slug {
-				if !p.Applied {
-					return changed, kind, false, false, types.ErrWikiProgressIncomplete
-				}
-				if err = b.finish(ctx, s, claim, p); err != nil {
-					return changed, kind, false, false, err
-				}
-				found = true
-				break
-			}
+		if !page.Applied {
+			return changed, kind, false, false, types.ErrWikiProgressIncomplete
 		}
-		if !found {
-			return changed, kind, false, false, types.ErrWikiProgressPlanMissing
+		if err := b.finish(ctx, s, claim, page); err != nil {
+			return changed, kind, false, false, err
 		}
 	}
 	return changed, kind, false, false, nil
@@ -588,7 +631,7 @@ func (b *wikiProgressBatch) scopeID() string {
 
 // seedIdentities 让本批新文档沿用冻结计划的规范 slug，不把重启后的同名实体拆成两页。
 // 已冻结的不同计划保持原值，不能为去重重写已经应用的贡献。
-func (b *wikiProgressBatch) seedIdentities(batchCtx *WikiBatchContext) error {
+func (b *wikiProgressBatch) seedIdentities(batchCtx *WikiBatchContext) {
 	batchCtx.frozenIdentityClaims = make(map[string]string)
 	ids := make([]int64, 0, len(b.states))
 	for id := range b.states {
@@ -602,7 +645,9 @@ func (b *wikiProgressBatch) seedIdentities(batchCtx *WikiBatchContext) error {
 		}
 		plan, err := decodeWikiDurablePlan(state)
 		if err != nil {
-			return err
+			// prepareDocument reports this error against its owner. Do not
+			// abort unrelated documents before their Map phase.
+			continue
 		}
 		for _, u := range plan.Updates {
 			if u.Type != types.WikiPageTypeEntity && u.Type != types.WikiPageTypeConcept {
@@ -618,5 +663,4 @@ func (b *wikiProgressBatch) seedIdentities(batchCtx *WikiBatchContext) error {
 			}
 		}
 	}
-	return nil
 }

@@ -39,7 +39,7 @@ func TestWikiIngestProgressSeedsFrozenIdentityBeforeNewDocument(t *testing.T) {
 				service.redisClient = client
 			}
 			batchContext := &WikiBatchContext{}
-			require.NoError(t, batch.seedIdentities(batchContext))
+			batch.seedIdentities(batchContext)
 			chosen := service.claimWikiIdentitySlug(context.Background(), wikiIngestProgressTestKB,
 				types.WikiPageTypeEntity, "北京", "entity/bei-jing", false, batchContext)
 			require.Equal(t, frozen.Slug, chosen)
