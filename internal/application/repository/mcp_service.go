@@ -137,7 +137,7 @@ func (r *mcpServiceRepository) Update(ctx context.Context, service *types.MCPSer
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var current types.MCPService
 		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Select("id", "url", "transport_type", "auth_config").
+			Select("id", "url", "transport_type", "auth_config", "headers").
 			Where("id = ? AND tenant_id = ?", service.ID, service.TenantID).First(&current).Error
 		if err != nil {
 			return err
@@ -165,7 +165,8 @@ func checkMCPEndpointMove(tx *gorm.DB, current, next *types.MCPService) error {
 	}
 	// Nil maps and configs are omitted by Updates and could retain old values.
 	auth := next.AuthConfig
-	if next.Headers == nil || len(next.Headers) > 0 || (current.AuthConfig != nil && auth == nil) ||
+	if (next.Headers == nil && len(current.Headers) != 0) || len(next.Headers) > 0 ||
+		(current.AuthConfig != nil && auth == nil) ||
 		(auth != nil && (auth.APIKey != "" || auth.Token != "" || auth.ClientSecret != "" ||
 			len(auth.CustomHeaders) != 0)) {
 		return errors.New("reload the MCP service before updating credentials")
