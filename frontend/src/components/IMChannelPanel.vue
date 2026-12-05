@@ -202,8 +202,16 @@
                 :disabled="!platformSupportsThread(formData.platform)" @click="formData.session_mode = 'thread'">
                 {{ $t('agentEditor.im.sessionModeThread') }}
               </button>
+              <button type="button" class="option-chip"
+                :class="{ 'option-chip--active': formData.session_mode === 'chat' }"
+                :disabled="formData.platform !== 'wecom'" @click="formData.session_mode = 'chat'">
+                {{ $t('agentEditor.im.sessionModeChat') }}
+              </button>
             </div>
             <p class="form-desc">{{ $t('agentEditor.im.sessionModeHint') }}</p>
+            <p v-if="formData.session_mode === 'chat'" class="form-desc">
+              {{ $t('agentEditor.im.sessionModeChatHint') }}
+            </p>
           </div>
 
           <div class="form-item">
@@ -749,7 +757,7 @@ const formData = ref({
   mode: 'websocket' as 'webhook' | 'websocket' | 'longpoll',
   output_mode: 'stream' as 'stream' | 'full',
   locale: '' as IMLocale,
-  session_mode: 'user' as 'user' | 'thread',
+  session_mode: 'user' as 'user' | 'thread' | 'chat',
   knowledge_base_id: '',
   credentials: defaultCredentials(),
 });
@@ -814,7 +822,8 @@ watch(
         formData.value.credentials.post_to_main = false;
       }
     }
-    if (!platformSupportsThread(p)) {
+    if ((formData.value.session_mode === 'thread' && !platformSupportsThread(p)) ||
+        (formData.value.session_mode === 'chat' && p !== 'wecom')) {
       formData.value.session_mode = 'user';
     }
   },

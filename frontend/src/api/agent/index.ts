@@ -356,7 +356,7 @@ export interface IMChannel {
   mode: 'webhook' | 'websocket' | 'longpoll';
   output_mode: 'stream' | 'full';
   locale?: '' | 'zh-CN' | 'zh-TW' | 'en-US' | 'ko-KR' | 'ja-JP' | 'ru-RU';
-  session_mode?: 'user' | 'thread';
+  session_mode?: 'user' | 'thread' | 'chat';
   knowledge_base_id?: string;
   credentials: Record<string, any>;
   created_at?: string;

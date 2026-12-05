@@ -2256,6 +2256,8 @@ func (s *Service) resolveSession(ctx context.Context, msg *IncomingMessage, tena
 	switch SessionMode(sessionMode) {
 	case SessionModeThread:
 		return s.resolveThreadSession(ctx, msg, tenantID, agentID, imChannelID)
+	case SessionModeChat:
+		return s.resolveChatSession(ctx, msg, tenantID, agentID, imChannelID)
 	default: // SessionModeUser
 		return s.resolveUserSession(ctx, msg, tenantID, agentID, imChannelID)
 	}
@@ -2401,6 +2403,27 @@ func (s *Service) resolveThreadSession(ctx context.Context, msg *IncomingMessage
 		logger.Warnf(ctx, "[IM] Thread mode but ThreadID is empty (platform=%s chat=%s), falling back to user session", msg.Platform, msg.ChatID)
 		return s.resolveUserSession(ctx, msg, tenantID, agentID, imChannelID)
 	}
+	return s.resolveSharedSession(ctx, msg, tenantID, agentID, imChannelID,
+		threadID, "Thread-based session", buildThreadSessionTitle)
+}
+
+// resolveChatSession reuses the existing shared-session index with a reserved,
+// channel-scoped key. Provider thread IDs and user-mode mappings stay separate.
+func (s *Service) resolveChatSession(
+	ctx context.Context, msg *IncomingMessage, tenantID uint64, agentID, imChannelID string,
+) (*ChannelSession, error) {
+	if msg.ChatType != ChatTypeGroup || msg.ChatID == "" {
+		return s.resolveUserSession(ctx, msg, tenantID, agentID, imChannelID)
+	}
+	return s.resolveSharedSession(ctx, msg, tenantID, agentID, imChannelID,
+		"weknora:chat:"+imChannelID, "Group-chat session",
+		func(m *IncomingMessage) string { return "chat " + shortID(m.ChatID) })
+}
+
+func (s *Service) resolveSharedSession(
+	ctx context.Context, msg *IncomingMessage, tenantID uint64, agentID, imChannelID, threadID, description string,
+	identityTitle func(*IncomingMessage) string,
+) (*ChannelSession, error) {
 
 	var cs ChannelSession
 	result := s.db.Where(
@@ -2418,12 +2441,12 @@ func (s *Service) resolveThreadSession(ctx context.Context, msg *IncomingMessage
 
 	// Start untitled when there's text to summarise so it gets a content-based
 	// title after the first message; fall back to the chat/thread identity title.
-	title := imInitialSessionTitle(msg, buildThreadSessionTitle)
+	title := imInitialSessionTitle(msg, identityTitle)
 
 	newSession := &types.Session{
 		TenantID:    tenantID,
 		Title:       title,
-		Description: fmt.Sprintf("Thread-based session from %s IM", msg.Platform),
+		Description: fmt.Sprintf("%s from %s IM", description, msg.Platform),
 	}
 
 	createdSession, err := s.sessionService.CreateSession(ctx, newSession)

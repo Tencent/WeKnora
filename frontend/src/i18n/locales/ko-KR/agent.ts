@@ -850,6 +850,8 @@ export default {
       sessionMode: '세션 모드',
       sessionModeUser: '사용자별 (기본)',
       sessionModeThread: '스레드별',
+      sessionModeChat: '그룹 채팅별 (WeCom)',
+      sessionModeChatHint: '같은 그룹의 모든 구성원이 기록을 공유합니다. /clear는 그룹 전체의 새 대화를 시작하며, /stop은 자신의 응답만 중지합니다. 개인 메시지는 사용자별로 유지됩니다.',
       sessionModeHint: '사용자 모드: 각 사용자별 독립 대화. /clear로 새 대화 시작. 스레드 모드: 메시지 스레드별 독립 대화. 같은 스레드에서 여러 명이 함께 대화 가능.',
       replyLanguage: '응답 언어',
       replyLanguageDefault: '시스템 기본값 사용',

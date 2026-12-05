@@ -1917,6 +1917,8 @@ export default {
       sessionMode: 'Session Mode',
       sessionModeUser: 'Per User (default)',
       sessionModeThread: 'Per Thread',
+      sessionModeChat: 'Per Group Chat (WeCom)',
+      sessionModeChatHint: 'All members of the same group share history. /clear starts a new conversation for the group; /stop only stops your own reply. Direct messages remain per-user.',
       sessionModeHint: 'User mode: each person has their own conversation. Use /clear to start fresh. Thread mode: each message thread is a separate conversation. Multiple people can collaborate in the same thread.',
       replyLanguage: 'Reply Language',
       replyLanguageDefault: 'Use system default',
