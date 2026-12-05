@@ -274,6 +274,8 @@ func NewRouter(params RouterParams) *gin.Engine {
 			params.KBShareService,
 			params.AgentShareService,
 		)
+		rbacGuards.evaluationUsers = params.UserService
+		rbacGuards.evaluationMembers = params.TenantMemberService
 
 		// API-key gate: single authority for X-API-Key principals. Runs
 		// first on every /api/v1 route (JWT sessions pass straight

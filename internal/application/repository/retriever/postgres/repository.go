@@ -290,6 +290,10 @@ func (g *pgRepository) keywordsRetrieve(
 	}
 	logger.GetLogger(ctx).Infof("[Postgres] Keywords retrieval: query=%s, topK=%d", params.Query, params.TopK)
 	conds := make([]clause.Expression, 0)
+	if predicate := types.EvaluationCorpusSQL(g.db, "embeddings.knowledge_base_id", "?", "?"); predicate != "" {
+		tenant, kb := types.EvaluationCorpusAccess(ctx)
+		conds = append(conds, clause.Expr{SQL: predicate, Vars: []any{kb, tenant}})
+	}
 	if types.PrivateKBGuardsEnabled(g.db) {
 		conds = append(conds, clause.Expr{
 			SQL: privateSourceCandidatePredicate("?"), Vars: []any{types.PrivateKBReadUser(ctx)},
@@ -333,6 +337,7 @@ func (g *pgRepository) keywordsRetrieve(
 	// Its OR pushdown can drop correlated predicates in 0.22.2. A MATERIALIZED
 	// lexical relation below keeps native PostgreSQL authorization BEFORE LIMIT.
 	guarded := types.LegacyReadGuardsEnabled(g.db) || types.PrivateKBGuardsEnabled(g.db)
+	guarded = guarded || types.EvaluationCorpusGuardsEnabled(g.db)
 	_, portalProtected := access.PortalRetrievalTenant(ctx)
 	guarded = guarded || portalProtected
 	if !guarded {
@@ -594,6 +599,14 @@ func (g *pgRepository) vectorRetrieve(
 			whereParts = append(whereParts, privateSourceCandidatePredicate(placeholder))
 		}
 		allVars = append(allVars, types.PrivateKBReadUser(ctx))
+	}
+
+	if types.EvaluationCorpusGuardsEnabled(g.db) {
+		tenant, kb := types.EvaluationCorpusAccess(ctx)
+		predicate := types.EvaluationCorpusSQL(g.db, "embeddings.knowledge_base_id",
+			fmt.Sprintf("$%d", len(allVars)+1), fmt.Sprintf("$%d", len(allVars)+2))
+		whereParts = append(whereParts, predicate)
+		allVars = append(allVars, kb, tenant)
 	}
 
 	// is_enabled filter

@@ -184,6 +184,7 @@ func (e *EvaluationService) Evaluation(ctx context.Context,
 	datasetID string, knowledgeBaseID string, chatModelID string, rerankModelID string,
 ) (*types.EvaluationDetail, error) {
 	if b := evaluationBinding(ctx); b != nil && b.resume != nil {
+		ctx = types.WithEvaluationCorpusAccess(ctx, b.row.TenantID, b.row.KBID)
 		// Resume only an existing isolated corpus and immutable parameters.
 		kb, err := e.knowledgeBaseService.GetKnowledgeBaseByID(ctx, b.row.KBID)
 		if err != nil {
@@ -191,6 +192,13 @@ func (e *EvaluationService) Evaluation(ctx context.Context,
 		}
 		if kb == nil || kb.TenantID != b.row.TenantID {
 			return nil, errors.New("retained evaluation corpus is unavailable")
+		}
+		if kb.Type != types.KnowledgeBaseTypeEvaluation || !kb.IsTemporary {
+			// The exact retained-run association authorizes this adoption;
+			// it must survive later run maintenance without publishing data.
+			if err := e.runStore.SealCorpus(ctx, b.row.TenantID, b.row.ID, b.row.Owner, b.row.KBID); err != nil {
+				return nil, err
+			}
 		}
 		e.evaluationMemoryStorage.register(b.resume)
 		return e.launchEvaluation(ctx, b.resume, b.row.KBID)
@@ -217,6 +225,7 @@ func (e *EvaluationService) Evaluation(ctx context.Context,
 			}
 		}
 	}
+	ctx = types.WithEvaluationCorpusCreation(ctx, tenantID)
 	// Setup can fail before EvalDataset takes ownership of its temporary KB.
 	// Never use the caller's source KB ID as the cleanup target.
 	var temporaryKBID string
@@ -265,6 +274,8 @@ func (e *EvaluationService) Evaluation(ctx context.Context,
 		}
 
 		kb, err := e.knowledgeBaseService.CreateKnowledgeBase(ctx, &types.KnowledgeBase{
+			Type:                     types.KnowledgeBaseTypeEvaluation,
+			IsTemporary:              true,
 			Name:                     "evaluation",
 			Description:              "evaluation",
 			EmbeddingModelID:         embeddingModelID,
@@ -281,6 +292,7 @@ func (e *EvaluationService) Evaluation(ctx context.Context,
 			return nil, errors.New("evaluation knowledge base creation returned no ID")
 		}
 		temporaryKBID = kb.ID
+		ctx = types.WithEvaluationCorpusAccess(ctx, tenantID, kb.ID)
 		if b := evaluationBinding(ctx); b != nil {
 			if err := e.runStore.Update(ctx, b.row.TenantID, b.row.ID, b.row.Owner, map[string]any{
 				"kb_id": kb.ID, "stage": "setup",
@@ -307,6 +319,8 @@ func (e *EvaluationService) Evaluation(ctx context.Context,
 		}
 
 		template := &types.KnowledgeBase{
+			Type:                     types.KnowledgeBaseTypeEvaluation,
+			IsTemporary:              true,
 			Name:                     "evaluation",
 			Description:              "evaluation",
 			EmbeddingModelID:         kb.EmbeddingModelID,
@@ -328,6 +342,7 @@ func (e *EvaluationService) Evaluation(ctx context.Context,
 			return nil, errors.New("evaluation knowledge base creation returned no ID")
 		}
 		temporaryKBID = kb.ID
+		ctx = types.WithEvaluationCorpusAccess(ctx, tenantID, kb.ID)
 		if b := evaluationBinding(ctx); b != nil {
 			if err := e.runStore.Update(ctx, b.row.TenantID, b.row.ID, b.row.Owner, map[string]any{
 				"kb_id": kb.ID, "stage": "setup",
