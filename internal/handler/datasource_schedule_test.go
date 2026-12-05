@@ -23,6 +23,12 @@ func TestDataSourceScheduleAPIRejectsInvalidCron(t *testing.T) {
 		t.Run(operation, func(t *testing.T) {
 			db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "schedule.db")), &gorm.Config{})
 			require.NoError(t, err)
+			// The temporary directory cannot be removed while this handle is open on Windows.
+			t.Cleanup(func() {
+				sqlDB, err := db.DB()
+				require.NoError(t, err)
+				require.NoError(t, sqlDB.Close())
+			})
 			require.NoError(t, db.AutoMigrate(&types.DataSource{}))
 			repo := repository.NewDataSourceRepository(db)
 			scheduler := datasource.NewScheduler(repo, nil, nil)

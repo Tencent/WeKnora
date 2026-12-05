@@ -90,7 +90,9 @@ func readFrontendDeploymentCapabilityKeys() ([]string, error) {
 
 	var keys []string
 	for _, line := range strings.Split(string(match[1]), "\n") {
-		line = strings.TrimSpace(strings.TrimRight(line, ","))
+		// A CRLF checkout leaves the carriage return at the end of every line, so it has to go
+		// before the trailing comma is trimmed.
+		line = strings.TrimSpace(strings.TrimRight(strings.TrimSpace(line), ","))
 		if line == "" {
 			continue
 		}
