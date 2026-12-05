@@ -1,5 +1,10 @@
 # 企业知识质量评测基线
 
+## Actual13d6 nine-question cutoff diagnostic
+
+One new authorized BM25 Top10 task succeeded9/9 with all155 fixed passages. All155 corpus bindings and90 actual ranked-body bindings were independently verified. Scoring the same saved list at its first5/all10 entries gives macro Passage ID Recall85.93%/91.48%, Precision35.56%/21.11%, first-relevant MRR0.9444/0.9444; complete-evidence questions stay7/9. One case improves2/6 to5/6, another remains2/5. This is one-list cutoff analysis, not two engine executions or controlled software-version A/B; no platform TopK change is made. Backend model requests0 by design; answer/citation accuracy and physical-cost comparison NOT_RUN. Business-owner question review remains PENDING. [Actual per-question evidence, resource admission and limits](174-authorized-top10-evidence-diagnostic.md).
+
+
 ## Deployed passage metrics and retained baseline limits
 
 The actual fc592 test browser displays the saved nine-question Passage ID Precision/Recall correctly. API indices[-1,0..8] distinguish the corpus step from nine questions; the initial helper count error and corrected receipt are both retained. Evaluation results/unknown invocation identities survived actual uniform cohort replacement. These are UI/persistence acceptance, not a new business-quality run.

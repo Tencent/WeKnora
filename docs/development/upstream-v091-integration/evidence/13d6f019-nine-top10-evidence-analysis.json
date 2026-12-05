@@ -1,0 +1,254 @@
+{
+  "rows": [
+    {
+      "case_id": "business-target-002",
+      "prefix5": {
+        "contract_version": "declared-passage-id-relevance-v1",
+        "status": "evaluated",
+        "returned_slots": 5,
+        "relevant_passage_count": 2,
+        "unique_relevant_hits": 2,
+        "precision": 0.4,
+        "recall": 1,
+        "reciprocal_first_match": 1
+      },
+      "top10": {
+        "contract_version": "declared-passage-id-relevance-v1",
+        "status": "evaluated",
+        "returned_slots": 10,
+        "relevant_passage_count": 2,
+        "unique_relevant_hits": 2,
+        "precision": 0.2,
+        "recall": 1,
+        "reciprocal_first_match": 1
+      },
+      "latency_ms": 672
+    },
+    {
+      "case_id": "business-target-003",
+      "prefix5": {
+        "contract_version": "declared-passage-id-relevance-v1",
+        "status": "evaluated",
+        "returned_slots": 5,
+        "relevant_passage_count": 5,
+        "unique_relevant_hits": 2,
+        "precision": 0.4,
+        "recall": 0.4,
+        "reciprocal_first_match": 1
+      },
+      "top10": {
+        "contract_version": "declared-passage-id-relevance-v1",
+        "status": "evaluated",
+        "returned_slots": 10,
+        "relevant_passage_count": 5,
+        "unique_relevant_hits": 2,
+        "precision": 0.2,
+        "recall": 0.4,
+        "reciprocal_first_match": 1
+      },
+      "latency_ms": 658
+    },
+    {
+      "case_id": "business-target-004",
+      "prefix5": {
+        "contract_version": "declared-passage-id-relevance-v1",
+        "status": "evaluated",
+        "returned_slots": 5,
+        "relevant_passage_count": 5,
+        "unique_relevant_hits": 5,
+        "precision": 1,
+        "recall": 1,
+        "reciprocal_first_match": 1
+      },
+      "top10": {
+        "contract_version": "declared-passage-id-relevance-v1",
+        "status": "evaluated",
+        "returned_slots": 10,
+        "relevant_passage_count": 5,
+        "unique_relevant_hits": 5,
+        "precision": 0.5,
+        "recall": 1,
+        "reciprocal_first_match": 1
+      },
+      "latency_ms": 194
+    },
+    {
+      "case_id": "business-target-005",
+      "prefix5": {
+        "contract_version": "declared-passage-id-relevance-v1",
+        "status": "evaluated",
+        "returned_slots": 5,
+        "relevant_passage_count": 1,
+        "unique_relevant_hits": 1,
+        "precision": 0.2,
+        "recall": 1,
+        "reciprocal_first_match": 0.5
+      },
+      "top10": {
+        "contract_version": "declared-passage-id-relevance-v1",
+        "status": "evaluated",
+        "returned_slots": 10,
+        "relevant_passage_count": 1,
+        "unique_relevant_hits": 1,
+        "precision": 0.1,
+        "recall": 1,
+        "reciprocal_first_match": 0.5
+      },
+      "latency_ms": 192
+    },
+    {
+      "case_id": "business-target-006",
+      "prefix5": {
+        "contract_version": "declared-passage-id-relevance-v1",
+        "status": "evaluated",
+        "returned_slots": 5,
+        "relevant_passage_count": 1,
+        "unique_relevant_hits": 1,
+        "precision": 0.2,
+        "recall": 1,
+        "reciprocal_first_match": 1
+      },
+      "top10": {
+        "contract_version": "declared-passage-id-relevance-v1",
+        "status": "evaluated",
+        "returned_slots": 10,
+        "relevant_passage_count": 1,
+        "unique_relevant_hits": 1,
+        "precision": 0.1,
+        "recall": 1,
+        "reciprocal_first_match": 1
+      },
+      "latency_ms": 203
+    },
+    {
+      "case_id": "business-target-007",
+      "prefix5": {
+        "contract_version": "declared-passage-id-relevance-v1",
+        "status": "evaluated",
+        "returned_slots": 5,
+        "relevant_passage_count": 1,
+        "unique_relevant_hits": 1,
+        "precision": 0.2,
+        "recall": 1,
+        "reciprocal_first_match": 1
+      },
+      "top10": {
+        "contract_version": "declared-passage-id-relevance-v1",
+        "status": "evaluated",
+        "returned_slots": 10,
+        "relevant_passage_count": 1,
+        "unique_relevant_hits": 1,
+        "precision": 0.1,
+        "recall": 1,
+        "reciprocal_first_match": 1
+      },
+      "latency_ms": 203
+    },
+    {
+      "case_id": "business-target-008",
+      "prefix5": {
+        "contract_version": "declared-passage-id-relevance-v1",
+        "status": "evaluated",
+        "returned_slots": 5,
+        "relevant_passage_count": 1,
+        "unique_relevant_hits": 1,
+        "precision": 0.2,
+        "recall": 1,
+        "reciprocal_first_match": 1
+      },
+      "top10": {
+        "contract_version": "declared-passage-id-relevance-v1",
+        "status": "evaluated",
+        "returned_slots": 10,
+        "relevant_passage_count": 1,
+        "unique_relevant_hits": 1,
+        "precision": 0.1,
+        "recall": 1,
+        "reciprocal_first_match": 1
+      },
+      "latency_ms": 197
+    },
+    {
+      "case_id": "business-target-009",
+      "prefix5": {
+        "contract_version": "declared-passage-id-relevance-v1",
+        "status": "evaluated",
+        "returned_slots": 5,
+        "relevant_passage_count": 1,
+        "unique_relevant_hits": 1,
+        "precision": 0.2,
+        "recall": 1,
+        "reciprocal_first_match": 1
+      },
+      "top10": {
+        "contract_version": "declared-passage-id-relevance-v1",
+        "status": "evaluated",
+        "returned_slots": 10,
+        "relevant_passage_count": 1,
+        "unique_relevant_hits": 1,
+        "precision": 0.1,
+        "recall": 1,
+        "reciprocal_first_match": 1
+      },
+      "latency_ms": 192
+    },
+    {
+      "case_id": "business-target-012",
+      "prefix5": {
+        "contract_version": "declared-passage-id-relevance-v1",
+        "status": "evaluated",
+        "returned_slots": 5,
+        "relevant_passage_count": 6,
+        "unique_relevant_hits": 2,
+        "precision": 0.4,
+        "recall": 0.3333333333333333,
+        "reciprocal_first_match": 1
+      },
+      "top10": {
+        "contract_version": "declared-passage-id-relevance-v1",
+        "status": "evaluated",
+        "returned_slots": 10,
+        "relevant_passage_count": 6,
+        "unique_relevant_hits": 5,
+        "precision": 0.5,
+        "recall": 0.8333333333333334,
+        "reciprocal_first_match": 1
+      },
+      "latency_ms": 189
+    }
+  ],
+  "source": "13d6f01915d398b007589166619a4be2a2ae28a5",
+  "utc": "2026-12-05T17:26:36.818398+00:00",
+  "scope": "SAME_OBSERVED_TOP10_LIST_CUTOFF_DIAGNOSTIC_NOT_TWO_ALGORITHM_EXECUTIONS_OR_VERSION_AB",
+  "questions": 9,
+  "corpus": 155,
+  "verified_corpus_bindings": 155,
+  "verified_ranked_chunk_body_bindings": 90,
+  "summary": {
+    "prefix5": {
+      "precision": 0.35555555555555557,
+      "recall": 0.8592592592592593,
+      "reciprocal_first_match": 0.9444444444444444,
+      "complete_evidence_questions": 7
+    },
+    "top10": {
+      "precision": 0.2111111111111111,
+      "recall": 0.9148148148148149,
+      "reciprocal_first_match": 0.9444444444444444,
+      "complete_evidence_questions": 7
+    }
+  },
+  "latency_ms": {
+    "median": 197,
+    "max": 672
+  },
+  "model_calls_requested": 0,
+  "answer_generation_executed": false,
+  "business_owner_review": "PENDING",
+  "controlled_version_ab": "NOT_RUN",
+  "answer_and_citation_accuracy": "NOT_RUN",
+  "physical_billing": "NOT_RUN",
+  "full300": "NOT_RUN",
+  "production": "NOT_RUN",
+  "private_text_and_source_ids_output": false
+}

@@ -1,0 +1,84 @@
+{
+  "head": "213cf9bfb1e8bd6b753c77c65ed38f5d31094bf2",
+  "run": 47546082315,
+  "artifact": 15943712229,
+  "artifact_name": "text-newline-locators-059c545219a1913a2c1061017abe792567db2fb1",
+  "artifact_sha256": "9fdee12cbb8be96d69216c9d420b979328985ac72ea82a0433d8fbd065aaa25b",
+  "qualification": "ACTUAL_IDENTICAL_BASELINE_FAILURES_AND_CANDIDATE_LINUX_RACE_X3",
+  "files": {
+    "baseline.jsonl": {
+      "sha256": "d54d382654b5cd5a4f4ce27326444574680b699bd9598e0531bdd63301b0af15",
+      "pass_events": 0,
+      "root_passes": {},
+      "failed": [
+        "TestAttachStructureBlocksAfterLineEndingNormalization/CRLF",
+        "TestAttachStructureBlocksAfterLineEndingNormalization/CR",
+        "TestAttachStructureBlocksAfterLineEndingNormalization",
+        null
+      ],
+      "skipped": []
+    },
+    "locators.jsonl": {
+      "sha256": "8d7f28db4fab846f1ba31befe70312be29748adcfff0087871a23ddfe4da49e0",
+      "pass_events": 93,
+      "root_passes": {
+        "TestAlignIndexesUniqueRowsInOnePass": 3,
+        "TestAlignPrefixIndexKeepsDuplicateSafety": 3,
+        "TestAlignNeverAttributesMissingBlockToPreviousPage": 3,
+        "TestAlignRequiresFullUnitNotCommonPrefix": 3,
+        "TestAlignPreservesNumericMeaning": 3,
+        "TestAlignRejectsUnaccountedDuplicate": 3,
+        "TestRemapNeverInterpolatesChangedText": 3,
+        "TestMergeKeepsDistinctExcerptsOfSameRegion": 3,
+        "TestLocatorsPreserveLongEvidenceAndAllRegions": 3,
+        "TestFoldingCannotMixRevisionsOrMappingQuality": 3,
+        "TestAlignRejectsPartialNumericValues": 3,
+        "TestChunkWithUnmappedEvidenceIsMarkedPartial": 3,
+        "TestAlignmentDecodesTableEntitiesWithoutLosingOffsets": 3,
+        "TestImagePlaceholderDoesNotInvalidateVerifiedTextLocators": 3,
+        "TestRemapperFollowsRewrites": 3,
+        "TestRemapBlocksDropsCollapsedBlocks": 3,
+        "TestRemapBlocksKeepsRewrittenLinesOnTheirPages": 3,
+        "TestAlignPlacesUnitsInOrder": 3,
+        "TestIndexLocatorsFoldsAndQuotes": 3,
+        "TestAppendLocatorMergesSheetRows": 3,
+        "TestMergeLocatorsDedupes": 3,
+        "TestCleanQuote": 3,
+        "TestTextBlocks": 3,
+        "TestDocxUnits": 3,
+        "TestPptxUnits": 3,
+        "TestXlsxUnits": 3,
+        "TestEpubUnits": 3,
+        "TestCSVUnits": 3,
+        "TestTextBlocksForParsedOriginalOffsets": 3,
+        "TestTextBlocksForParsedRefusesContentEdits": 3,
+        "TestTextBlocksForParsedMixedNewlines": 3
+      },
+      "failed": [],
+      "skipped": []
+    },
+    "service.jsonl": {
+      "sha256": "2749d11c736358c06ef82e2915f0d7fc2d080d25d06437f4facf4f6689bc1152",
+      "pass_events": 21,
+      "root_passes": {
+        "TestAttachStructureBlocksForPassThroughText": 3,
+        "TestTranscriptWithSegments": 3,
+        "TestBuildSourceIndexFollowsRewritesAndPlacesImages": 3,
+        "TestAttachStructureBlocksAfterLineEndingNormalization": 3,
+        "TestAttachStructureBlocksRejectsChangedTextAfterNewlineNormalization": 3
+      },
+      "failed": [],
+      "skipped": []
+    }
+  },
+  "model_calls": 0,
+  "business_file_fidelity": "NOT_RUN",
+  "test_deployment": "NOT_RUN",
+  "production": "NOT_RUN",
+  "artifact_checkout_sha": "059c545219a1913a2c1061017abe792567db2fb1",
+  "artifact_checkout_tree_identical_to_head": true,
+  "artifact_checkout_parents": [
+    "a731c6d83a30850479f6823370f3671758a07b40",
+    "213cf9bfb1e8bd6b753c77c65ed38f5d31094bf2"
+  ]
+}

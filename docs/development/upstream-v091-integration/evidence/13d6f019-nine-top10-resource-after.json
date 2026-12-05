@@ -1,0 +1,23 @@
+{
+  "utc": "2026-12-05T17:28:07.362007+00:00",
+  "scope": "AFTER_ONE_NINE_QUESTION_KEYWORD_DIAGNOSTIC",
+  "existing_admission": {
+    "stage": [],
+    "start": []
+  },
+  "io_wait_percent": [
+    0.25,
+    0.1
+  ],
+  "io_full_psi": {
+    "avg10": 0.65,
+    "avg60": 1.25,
+    "avg300": 7.57,
+    "total": 8293770953.0
+  },
+  "mysql_3306_listening": true,
+  "knowhub_container_count": 8,
+  "mysql_operations": false,
+  "service_actions": false,
+  "heavy_task_added": false
+}
