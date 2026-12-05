@@ -529,6 +529,13 @@ func (r *wikiPageRepository) List(ctx context.Context, req *types.WikiPageListRe
 	query := r.db.WithContext(ctx).Model(&types.WikiPage{}).
 		Where("knowledge_base_id = ?", req.KnowledgeBaseID)
 
+	if req.SourceRef != "" {
+		predicate, args, err := r.wikiSourceRefsMatchPredicate([]string{req.SourceRef})
+		if err != nil {
+			return nil, 0, err
+		}
+		query = query.Where(predicate, args...)
+	}
 	if pageTypes := types.SplitWikiPageTypes(req.PageType); len(pageTypes) == 1 {
 		query = query.Where("page_type = ?", pageTypes[0])
 	} else if len(pageTypes) > 1 {
