@@ -18,6 +18,7 @@ import pypdfium2.raw as pdfium_raw
 from PIL import Image
 
 from docreader.parser.pdf_parser import (
+    PDFParser,
     _decode_embedded_image_pil,
     _extract_embedded_images,
 )
@@ -131,6 +132,46 @@ def _build_same_page_figures() -> bytes:
             + pixels + b"\nendstream"
         )
     return _pdf_from_objects(objects)
+
+
+def _nested_image_pdf(placement: bytes) -> bytes:
+    # Each containing form uses its own coordinate system.
+    def stream(attrs: bytes, data: bytes) -> bytes:
+        return (
+            b"<< " + attrs + b" /Length %d >>\nstream\n" % len(data)
+            + data + b"\nendstream"
+        )
+
+    return _pdf_from_objects([
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] "
+        b"/Resources << /XObject << /Outer 5 0 R >> >> /Contents 4 0 R >>",
+        stream(b"", b"q " + placement + b" cm /Outer Do Q"),
+        stream(b"/Type /XObject /Subtype /Form /BBox [0 0 2 2] "
+               b"/Resources << /XObject << /Inner 6 0 R >> >>",
+               b"q 4 0 0 4 0 0 cm /Inner Do Q"),
+        stream(b"/Type /XObject /Subtype /Form /BBox [0 0 1 1] "
+               b"/Resources << /XObject << /Im 7 0 R >> >>",
+               b"q 0.5 0 0 0.5 0 0 cm /Im Do Q"),
+        stream(b"/Type /XObject /Subtype /Image /Width 100 /Height 100 "
+               b"/ColorSpace /DeviceGray /BitsPerComponent 8", b"\x50" * 10000),
+    ])
+
+
+class NestedImageTest(unittest.TestCase):
+    def test_full_page_image_is_routed_to_ocr(self):
+        document = PDFParser(file_name="scan.pdf").parse_into_text(
+            _nested_image_pdf(b"100 0 0 100 0 0")
+        )
+        self.assertEqual(document.metadata["scanned_page_count"], 1)
+        self.assertIn("images/scan_page_1.jpg", document.images)
+
+    def test_figure_is_kept_at_its_displayed_height(self):
+        with pdfium.PdfDocument(_nested_image_pdf(b"20 0 0 20 10 75")) as pdf:
+            images = _extract_embedded_images(pdf, ["text"], pdfium_raw, "figure", 85)
+        self.assertIn(0, images)
+        self.assertEqual(images[0][0][2], 115)
 
 
 class _TrackedPDF:
