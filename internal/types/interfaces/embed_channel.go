@@ -31,6 +31,10 @@ type EmbedChannelService interface {
 	IssuePreviewSession(ctx context.Context, tenantID uint64, channelID string) (sessionToken string, expiresIn int, err error)
 	ResolveSessionToken(ctx context.Context, token string) (*types.EmbedSessionGrant, error)
 	PublicConfig(ctx context.Context, ch *types.EmbedChannel) types.EmbedChannelPublicConfig
+	// EmbedFileScope resolves which stored files this channel may serve to an
+	// anonymous visitor. The answer repeats the agent's KB selection used by
+	// EmbedChunk, so the file proxy and the chunk proxy cannot drift apart.
+	EmbedFileScope(ctx context.Context, ch *types.EmbedChannel) types.EmbedFileScope
 	SuggestedQuestions(ctx context.Context, ch *types.EmbedChannel, limit int) ([]types.SuggestedQuestion, error)
 	EmbedChunk(ctx context.Context, ch *types.EmbedChannel, chunkID string) (*types.Chunk, error)
 	EmbedDisplayTitle(ctx context.Context, ch *types.EmbedChannel) string
