@@ -29539,7 +29539,7 @@
                     "type": "integer"
                 },
                 "image_storage_provider": {
-                    "description": "Storage provider for image uploads: \"local\", \"minio\", \"cos\", \"tos\", \"s3\", \"oss\", \"ks3\".\nEmpty means use the global/workspace default provider.",
+                    "description": "Storage provider for image uploads: \"local\", \"minio\", \"cos\", \"tos\", \"s3\", \"oss\", \"ks3\", \"obs\", \"us3\".\nEmpty means use the global/workspace default provider.",
                     "type": "string"
                 },
                 "image_upload_enabled": {
@@ -36595,7 +36595,7 @@
                     "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.COSEngineConfig"
                 },
                 "default_provider": {
-                    "description": "\"local\", \"minio\", \"cos\", \"tos\", \"s3\", \"oss\", \"ks3\", \"obs\"",
+                    "description": "\"local\", \"minio\", \"cos\", \"tos\", \"s3\", \"oss\", \"ks3\", \"obs\", \"us3\"",
                     "type": "string"
                 },
                 "ks3": {
@@ -36618,6 +36618,9 @@
                 },
                 "tos": {
                     "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.TOSEngineConfig"
+                },
+                "us3": {
+                    "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.US3EngineConfig"
                 }
             }
         },
@@ -36625,7 +36628,7 @@
             "type": "object",
             "properties": {
                 "provider": {
-                    "description": "\"local\", \"minio\", \"cos\", \"tos\", \"s3\", \"oss\", \"ks3\", \"obs\"",
+                    "description": "\"local\", \"minio\", \"cos\", \"tos\", \"s3\", \"oss\", \"ks3\", \"obs\", \"us3\"",
                     "type": "string"
                 }
             }
@@ -37557,6 +37560,32 @@
                 },
                 "success": {
                     "description": "Whether the tool executed successfully",
+                    "type": "boolean"
+                }
+            }
+        },
+        "github_com_Tencent_WeKnora_internal_types.US3EngineConfig": {
+            "type": "object",
+            "properties": {
+                "access_key": {
+                    "type": "string"
+                },
+                "bucket_name": {
+                    "type": "string"
+                },
+                "endpoint": {
+                    "type": "string"
+                },
+                "path_prefix": {
+                    "type": "string"
+                },
+                "region": {
+                    "type": "string"
+                },
+                "secret_key": {
+                    "type": "string"
+                },
+                "virtual_hosted_style": {
                     "type": "boolean"
                 }
             }
@@ -42994,6 +43023,9 @@
                 },
                 "tos": {
                     "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.TOSEngineConfig"
+                },
+                "us3": {
+                    "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.US3EngineConfig"
                 }
             }
         },

@@ -143,6 +143,22 @@ func TestBuildStorageConfig_TenantMergeAllProviders(t *testing.T) {
 				bucket: "kb-ks3", pathPrefix: "wk/",
 			},
 		},
+		{
+			name:     "us3 — S3-compatible provider with an optional endpoint",
+			kbConfig: &types.StorageProviderConfig{Provider: "us3"},
+			tenant: &types.Tenant{StorageEngineConfig: &types.StorageEngineConfig{
+				US3: &types.US3EngineConfig{
+					Region:    "cn-bj",
+					AccessKey: "us3-ak", SecretKey: "us3-sk",
+					BucketName: "kb-us3", PathPrefix: "wk/",
+				},
+			}},
+			want: want{
+				provider: "US3", region: "cn-bj",
+				accessKeyID: "us3-ak", secretAccessKey: "us3-sk",
+				bucket: "kb-us3", pathPrefix: "wk/",
+			},
+		},
 	}
 
 	for _, tt := range tests {

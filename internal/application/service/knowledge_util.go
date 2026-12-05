@@ -223,7 +223,7 @@ func (s *knowledgeService) buildStorageConfig(ctx context.Context, kb *types.Kno
 		hasKBFull = sc.SecretID != "" && sc.BucketName != ""
 	case "minio":
 		hasKBFull = sc.BucketName != ""
-	case "local", "tos", "s3", "oss", "ks3", "obs":
+	case "local", "tos", "s3", "oss", "ks3", "obs", "us3":
 		hasKBFull = false
 	}
 
@@ -327,6 +327,15 @@ func (s *knowledgeService) buildStorageConfig(ctx context.Context, kb *types.Kno
 				out.SecretAccessKey = sec.OBS.SecretKey
 				out.BucketName = sec.OBS.BucketName
 				out.PathPrefix = sec.OBS.PathPrefix
+			}
+		case "us3":
+			if sec.US3 != nil {
+				out.Endpoint = sec.US3.Endpoint
+				out.Region = sec.US3.Region
+				out.AccessKeyID = sec.US3.AccessKey
+				out.SecretAccessKey = sec.US3.SecretKey
+				out.BucketName = sec.US3.BucketName
+				out.PathPrefix = sec.US3.PathPrefix
 			}
 		}
 	}

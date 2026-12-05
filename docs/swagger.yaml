@@ -3128,7 +3128,7 @@ definitions:
         type: integer
       image_storage_provider:
         description: |-
-          Storage provider for image uploads: "local", "minio", "cos", "tos", "s3", "oss", "ks3".
+          Storage provider for image uploads: "local", "minio", "cos", "tos", "s3", "oss", "ks3", "obs", "us3".
           Empty means use the global/workspace default provider.
         type: string
       image_upload_enabled:
@@ -8740,7 +8740,7 @@ definitions:
       cos:
         $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.COSEngineConfig'
       default_provider:
-        description: '"local", "minio", "cos", "tos", "s3", "oss", "ks3", "obs"'
+        description: '"local", "minio", "cos", "tos", "s3", "oss", "ks3", "obs", "us3"'
         type: string
       ks3:
         $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.KS3EngineConfig'
@@ -8756,11 +8756,13 @@ definitions:
         $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.S3EngineConfig'
       tos:
         $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.TOSEngineConfig'
+      us3:
+        $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.US3EngineConfig'
     type: object
   github_com_Tencent_WeKnora_internal_types.StorageProviderConfig:
     properties:
       provider:
-        description: '"local", "minio", "cos", "tos", "s3", "oss", "ks3", "obs"'
+        description: '"local", "minio", "cos", "tos", "s3", "oss", "ks3", "obs", "us3"'
         type: string
     type: object
   github_com_Tencent_WeKnora_internal_types.SubmitJoinRequestRequest:
@@ -9485,6 +9487,23 @@ definitions:
         type: string
       success:
         description: Whether the tool executed successfully
+        type: boolean
+    type: object
+  github_com_Tencent_WeKnora_internal_types.US3EngineConfig:
+    properties:
+      access_key:
+        type: string
+      bucket_name:
+        type: string
+      endpoint:
+        type: string
+      path_prefix:
+        type: string
+      region:
+        type: string
+      secret_key:
+        type: string
+      virtual_hosted_style:
         type: boolean
     type: object
   github_com_Tencent_WeKnora_internal_types.UpdateMemberRoleRequest:
@@ -13582,6 +13601,8 @@ definitions:
         $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.S3EngineConfig'
       tos:
         $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.TOSEngineConfig'
+      us3:
+        $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.US3EngineConfig'
     type: object
   internal_handler.StorageCheckResponse:
     properties:

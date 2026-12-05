@@ -80,6 +80,7 @@ func TestResolveImageURLForStoredImages(t *testing.T) {
 		{name: "tos", url: "tos://bucket/1/img.png"},
 		{name: "oss", url: "oss://bucket/1/img.png"},
 		{name: "ks3", url: "ks3://bucket/1/img.png"},
+		{name: "us3", url: "us3://bucket/1/img.png"},
 		{name: "resource reference", url: "resource://a1b2c3/1/img.png"},
 		{name: "backend-wrapped provider", url: "storage://backend-a/cos://bucket/region/1/img.png"},
 	}

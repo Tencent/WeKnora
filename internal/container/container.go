@@ -1499,6 +1499,26 @@ func initRawFileService(_ *config.Config) (interfaces.FileService, error) {
 			os.Getenv("OSS_TEMP_BUCKET_NAME"),
 			os.Getenv("OSS_TEMP_REGION"),
 		)
+	case "us3":
+		if os.Getenv("US3_REGION") == "" ||
+			os.Getenv("US3_ACCESS_KEY") == "" ||
+			os.Getenv("US3_SECRET_KEY") == "" ||
+			os.Getenv("US3_BUCKET_NAME") == "" {
+			return nil, fmt.Errorf("missing US3 configuration")
+		}
+		us3PathPrefix := os.Getenv("US3_PATH_PREFIX")
+		if us3PathPrefix == "" {
+			us3PathPrefix = "weknora/"
+		}
+		return file.NewUS3FileService(
+			os.Getenv("US3_ENDPOINT"), // optional, derived from US3_REGION when empty
+			os.Getenv("US3_REGION"),
+			os.Getenv("US3_ACCESS_KEY"),
+			os.Getenv("US3_SECRET_KEY"),
+			os.Getenv("US3_BUCKET_NAME"),
+			us3PathPrefix,
+			!strings.EqualFold(os.Getenv("US3_VIRTUAL_HOSTED_STYLE"), "true"),
+		)
 	case "local":
 		baseDir := os.Getenv("LOCAL_STORAGE_BASE_DIR")
 		if baseDir == "" {

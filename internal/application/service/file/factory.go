@@ -172,6 +172,20 @@ func NewFileServiceFromStorageConfig(
 		svc, err := NewKS3FileService(sec.KS3.Endpoint, sec.KS3.Region, sec.KS3.AccessKey, sec.KS3.SecretKey, sec.KS3.BucketName, pathPrefix)
 		return svc, p, err
 
+	case "us3":
+		if sec == nil || sec.US3 == nil || sec.US3.Region == "" || sec.US3.AccessKey == "" || sec.US3.SecretKey == "" || sec.US3.BucketName == "" {
+			return nil, p, fmt.Errorf("incomplete us3 config")
+		}
+		pathPrefix := strings.TrimSpace(sec.US3.PathPrefix)
+		if pathPrefix == "" {
+			pathPrefix = "weknora/"
+		}
+		svc, err := NewUS3FileService(
+			sec.US3.Endpoint, sec.US3.Region, sec.US3.AccessKey, sec.US3.SecretKey,
+			sec.US3.BucketName, pathPrefix, !sec.US3.VirtualHostedStyle,
+		)
+		return svc, p, err
+
 	default:
 		return nil, p, fmt.Errorf("unsupported provider %q", p)
 	}

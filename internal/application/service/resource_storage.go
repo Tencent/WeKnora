@@ -24,7 +24,7 @@ func NewResourceCatalogWithStorage(
 		case "local", "minio":
 			// The process-wide drivers do not use the workspace path-prefix settings.
 			global.Config.PathPrefix = ""
-		case "s3", "oss", "obs":
+		case "s3", "oss", "obs", "us3":
 			if global.Config.PathPrefix == "" {
 				global.Config.PathPrefix = "weknora/"
 			}
