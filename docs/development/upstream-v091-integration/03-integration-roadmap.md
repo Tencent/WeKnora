@@ -1,5 +1,10 @@
 # 分专项执行路线
 
+## Batch176 checkpoint
+
+964 REVIEWED /1242, remaining278; original853 remaining0. Four original-purpose reviews add explicit final-chain and enterprise limits, with prior960 records unchanged. [Batch176](176-source-and-release-readiness.md).
+
+
 ## Batch172 source checkpoint
 
 960 REVIEWED/full1242 remaining282; original853 remaining0. Eight completed model/Wiki/truncation original-purpose source reviews are now published, with all prior952 records unchanged. Five decisions ALREADY_PRESENT, three PARTIAL at frozen source7b265643. Final-chain gaps remain explicit; #515 subsequently implements the linked usage-trailer correction and is deployed at13d6, without a live provider/billing claim. [Batch evidence](172-model-wiki-followup-source-review.md).

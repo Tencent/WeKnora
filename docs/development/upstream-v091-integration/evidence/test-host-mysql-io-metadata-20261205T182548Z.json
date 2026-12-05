@@ -1,0 +1,32 @@
+{
+  "utc": "2026-12-05T18:25:48.150326+00:00",
+  "scope": "PRIVILEGED_PROC_METADATA_ONLY_NO_CMDLINE_ENV_FD_SQL_DATA_PAYLOADS",
+  "seconds": 5.05,
+  "readable_processes": 301,
+  "total_observed_read_bytes": 294834176,
+  "total_observed_write_bytes": 1703936,
+  "io_psi": "some avg10=49.57 avg60=41.35 avg300=43.86 total=9266030264\nfull avg10=49.42 avg60=41.25 avg300=43.73 total=9227040587",
+  "mysql_operations": false,
+  "service_actions": false,
+  "dominant_process": {
+    "pid": 1515,
+    "name": "mysqld",
+    "state": "S",
+    "wchan": "poll_schedule_timeout.constprop.0",
+    "read_bytes": 294612992,
+    "write_bytes": 1499136,
+    "rchar": 102940672,
+    "wchar": 727842
+  },
+  "dominant_read_fraction": 0.9992498020310915,
+  "blocked_mysql_threads": [
+    {
+      "pid": 1515,
+      "tid": 228328,
+      "name": "connection",
+      "wchan": "generic_file_buffered_read"
+    }
+  ],
+  "cause_of_mysql_reads": "NOT_DETERMINED_NO_SQL_OR_DATA_PAYLOAD_INSPECTION",
+  "qualification": "ONE_METADATA_WINDOW_NOT_PROOF_OF_RECOVERY_OR_BUSINESS_QUERY_CAUSE"
+}

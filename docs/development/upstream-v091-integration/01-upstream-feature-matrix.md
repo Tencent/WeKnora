@@ -1,6 +1,6 @@
 # Upstream full commit coverage
 
-960 REVIEWED/full1242 remaining282; original853 remaining0. Eight completed model/Wiki/truncation original-purpose source reviews are now published, with all prior952 records unchanged. Five decisions ALREADY_PRESENT, three PARTIAL at frozen source7b265643. Final-chain gaps remain explicit; #515 subsequently implements the linked usage-trailer correction and is deployed at13d6, without a live provider/billing claim. [Batch evidence](172-model-wiki-followup-source-review.md).
+964 REVIEWED /1242, remaining278; original853 remaining0. Four original-purpose reviews add explicit final-chain and enterprise limits, with prior960 records unchanged. [Batch176](176-source-and-release-readiness.md).
 
 | Commit | Interval | Original presence | Semantic review | Decision | Domain | PR | Subject |
 |---|---|---|---|---|---|---|---|
@@ -75,7 +75,7 @@
 | 1c16db3d26b6 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend |  | fix(preview): improve keyboard scrolling and fullscreen controls |
 | 7b36b4315efa | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime |  | fix(preview): align header controls and artifact cards |
 | 80c7b2f2bd36 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend |  | fix(preview): support storage in sandboxed HTML artifacts |
-| 5db13a131e10 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime | 3157 | feat(faq): filter entries by enabled status (#3157) |
+| 5db13a131e10 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | assistant-runtime | 3157 | feat(faq): filter entries by enabled status (#3157) |
 | 01205b3d56c1 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime | 3181 | feat(sandbox): add safe live file management to session sandboxes (#3181) |
 | 72581cb46261 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime | 3 | Revert "feat(sandbox): add safe live file management to session sandboxes (#3…" |
 | 8c2c97612784 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime |  | fix(agent): honor MCP service advanced_config.timeout for CallTool window |
@@ -269,7 +269,7 @@
 | acd1a2a5a491 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | PARTIAL | models | 3531 | docs(ollama): document embedding model config and RAM guidance (#3531) |
 | 06ae6bcf04e5 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | parsing | 2990 | fix(docreader): kill timed-out converter process groups (#2990) |
 | 23832fabad7b | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime | 3554 | feat(lite): let new chats bind a host project directory (#3554) |
-| c57766cc7606 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | wiki | 3602 | fix(tenant): stop wiki tasks of soft-deleted tenants from issuing model requests (#3602) |
+| c57766cc7606 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | wiki | 3602 | fix(tenant): stop wiki tasks of soft-deleted tenants from issuing model requests (#3602) |
 | 653307b5c72d | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | wiki | 3582 | fix(wiki): 整页重写被补全预算截断时续写，续写用尽则拒绝写回（长名单 146→119） (#3582) |
 | e179f4444592 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | retrieval | 3589 | refactor(models): separate provider definitions, model catalogs, and runtime configuration (#3589) |
 | 02734d74991a | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | models |  | feat(chat): add session reasoning controls and polish model configuration |
@@ -375,9 +375,9 @@
 | a282d1091ebf | v0.8.2..v0.8.3 | ANCESTRY | REVIEWED | ALREADY_PRESENT | datasource | 3645,3770 | fix(feishu): 云盘分页补上 #3645 给 wiki 加的重复 page token 防护 (#3770) |
 | b9be7d0d0d52 | v0.8.2..v0.8.3 | ANCESTRY | REVIEWED | ALREADY_PRESENT | datasource |  | fix(notion): 修复页面清空后旧正文残留 |
 | 15d484552140 | v0.8.2..v0.8.3 | ANCESTRY | REVIEWED | ALREADY_PRESENT | datasource |  | fix(rss): 修复全文回退后增量同步不重试 |
-| cf079b8dcd33 | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | models |  | fix(models): keep Retry-After on HTTPError and honour it in agent LLM retries |
+| cf079b8dcd33 | v0.8.2..v0.8.3 | ANCESTRY | REVIEWED | ALREADY_PRESENT | models |  | fix(models): keep Retry-After on HTTPError and honour it in agent LLM retries |
 | 436d02fdf386 | v0.8.2..v0.8.3 | ANCESTRY | REVIEWED | ALREADY_PRESENT | assistant-runtime |  | fix(compaction): 流因取消而关闭时不得当成空摘要成功返回 |
-| e39043f34b22 | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | wiki |  | fix(repository): 关键词 LIKE/ILIKE 检索补显式 ESCAPE，修复 Lite 上静默漏结果 |
+| e39043f34b22 | v0.8.2..v0.8.3 | ANCESTRY | REVIEWED | ALREADY_PRESENT | wiki |  | fix(repository): 关键词 LIKE/ILIKE 检索补显式 ESCAPE，修复 Lite 上静默漏结果 |
 | 1912ba26c544 | v0.8.2..v0.8.3 | ANCESTRY | REVIEWED | ALREADY_PRESENT | retrieval |  | test(weaviate): 让并发建表的用例真的每个 worker 都去创建，消掉随机失败 |
 | f46c9905677b | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend |  | fix(embed): 开启 Host context 后点击追问建议不再返回 400 |
 | 75d2c1b58343 | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend |  | fix(frontend): normalize style guard paths |

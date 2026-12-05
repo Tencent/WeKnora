@@ -20,8 +20,8 @@
     "PATCH_ID": 2
   },
   "semantic_counts": {
-    "PENDING": 282,
-    "REVIEWED": 960
+    "PENDING": 278,
+    "REVIEWED": 964
   },
   "notice": "Exhaustive commit inventory is not completed semantic feature review.",
   "path_fix_chains": {
@@ -25315,7 +25315,7 @@
       "equivalent_local_commits": [],
       "presence_evidence": "ANCESTRY",
       "decision": "ALREADY_PRESENT",
-      "semantic_review": "PENDING",
+      "semantic_review": "REVIEWED",
       "paths": [
         "docs/api/faq.md",
         "docs/docs.go",
@@ -25372,7 +25372,436 @@
         "internal/application/service/knowledge_faq.go",
         "internal/handler/faq.go",
         "internal/types/interfaces/knowledge.go"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "ALREADY_PRESENT",
+        "upstream_prs": [
+          3157
+        ],
+        "reviewed_local_sha": "221065525c6b3f67de36816db59d1f97eaf30b7a",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "original_parent_sha": "80c7b2f2bd36db31dc81edfdcabc86d7b5cd9987",
+        "original_commit_paths": [
+          "docs/api/faq.md",
+          "docs/docs.go",
+          "docs/plans/2026-09-10-faq-enabled-filter-design.md",
+          "docs/swagger.json",
+          "docs/swagger.yaml",
+          "docs/swagger_contract_test.go",
+          "frontend/src/api/knowledge-base/index.ts",
+          "internal/application/repository/chunk_sqlite_test.go",
+          "internal/application/service/agent_service.go",
+          "internal/application/service/knowledge_faq.go",
+          "internal/handler/faq.go",
+          "internal/handler/faq_enabled_filter_test.go",
+          "internal/types/interfaces/knowledge.go"
+        ],
+        "original_parent_blobs": {
+          "docs/api/faq.md": "94b4db86768eeb5e3edfcd6e20b7277421fd892b",
+          "docs/docs.go": "6acaef4968a06c4de2418f1f5ce02f7adf0a8d69",
+          "docs/plans/2026-09-10-faq-enabled-filter-design.md": null,
+          "docs/swagger.json": "a363b5bf46add9a24e7c2f460648bcb0f78512f3",
+          "docs/swagger.yaml": "fa0537a4ddaa319370238b406766b56964ea1a82",
+          "docs/swagger_contract_test.go": "75349c501f8ab8ab1b695100da9bd19968261223",
+          "frontend/src/api/knowledge-base/index.ts": "d4f70c5fb2da8ef84019fed2ef1ffad0d85489a6",
+          "internal/application/repository/chunk_sqlite_test.go": "104652729310ed5fd9855127b4957874b8fb1892",
+          "internal/application/service/agent_service.go": "181feee6a57ab71302f5999ad5aa707f829bff42",
+          "internal/application/service/knowledge_faq.go": "b935342a9cac66dab68e767048e7380a480d1ff1",
+          "internal/handler/faq.go": "c31d3aff2f677b70d2b9cd0b70fe8429c14e4718",
+          "internal/handler/faq_enabled_filter_test.go": null,
+          "internal/types/interfaces/knowledge.go": "7dcf240d62c508e68da50bbd9a894a88c2e96c61"
+        },
+        "original_blobs": {
+          "docs/api/faq.md": "ab8bf4f263b4b85c74ef414f680a1104ca5fb08d",
+          "docs/docs.go": "25fb2605223fedc3a74bf13b4ec1fadf48144c06",
+          "docs/plans/2026-09-10-faq-enabled-filter-design.md": "537bd37eec3a427a21776323f1bd59aed8dade42",
+          "docs/swagger.json": "1f1c54b252b5ce3fb31e0ccb26a736f886959dab",
+          "docs/swagger.yaml": "e47d067759b62e4d73d0e012e218f7aa2c371821",
+          "docs/swagger_contract_test.go": "09161fa245841afa869f7045cbc5e48960e382f0",
+          "frontend/src/api/knowledge-base/index.ts": "791e0da9cd100fa452e90c9c06dfadd5cc33b89b",
+          "internal/application/repository/chunk_sqlite_test.go": "89587055aa1f230fbe9db8bb441e06a6e6bc67cd",
+          "internal/application/service/agent_service.go": "a4dd94d9ebcf5179240a39a707168766b43dec91",
+          "internal/application/service/knowledge_faq.go": "1331f6effe48042fc175712c8ecb315f97d05d7b",
+          "internal/handler/faq.go": "24f6bc25743053cdfee8555aa01d3b5ea880365c",
+          "internal/handler/faq_enabled_filter_test.go": "9074af7b7df9f3214bc8a08ef119ede0ed26db32",
+          "internal/types/interfaces/knowledge.go": "88ceba3f54742ce03c7afc8c6bb94179d5825691"
+        },
+        "local_blobs": {
+          "docs/api/faq.md": null,
+          "docs/docs.go": "274cae15b0911ef6a5edf1e1e30f9f01496ab2ae",
+          "docs/plans/2026-09-10-faq-enabled-filter-design.md": null,
+          "docs/swagger.json": "0bdd913ba4e575770f1483a277c6fbcaf5c96d9b",
+          "docs/swagger.yaml": "d85263f9e24aba405b1c730b81d012c16171aeb8",
+          "docs/swagger_contract_test.go": "09161fa245841afa869f7045cbc5e48960e382f0",
+          "frontend/src/api/knowledge-base/index.ts": "4fb5ca991a37de6dfcbc3e90485537b82aa4ee53",
+          "internal/application/repository/chunk_sqlite_test.go": "93c2f0a639be7a52788d865bdce9dacb09a1de5d",
+          "internal/application/service/agent_service.go": "cceed06786e5b927a351394c00a1153d15df2136",
+          "internal/application/service/knowledge_faq.go": "dc6f05439bd929ea7f9021b4d3a48cf5ca40239b",
+          "internal/handler/faq.go": "24f6bc25743053cdfee8555aa01d3b5ea880365c",
+          "internal/handler/faq_enabled_filter_test.go": "9074af7b7df9f3214bc8a08ef119ede0ed26db32",
+          "internal/types/interfaces/knowledge.go": "3956d1d40257a7a53a111038cb25200f52b878ee"
+        },
+        "upstream_final_blobs": {
+          "docs/api/faq.md": null,
+          "docs/docs.go": "893b2bad14f1c7d79a44cf6096eea9f429a687e5",
+          "docs/plans/2026-09-10-faq-enabled-filter-design.md": null,
+          "docs/swagger.json": "ec26587b786a3d364972f77c1de3b9935e722716",
+          "docs/swagger.yaml": "fd29e2aa77ecd52abdad133290dc00fe868d2b69",
+          "docs/swagger_contract_test.go": "b06666bcaf9d7b94263b2dc58a11d0b6f13aaed4",
+          "frontend/src/api/knowledge-base/index.ts": "7bb109ab9271c285d7902cf0ae4067880d44a791",
+          "internal/application/repository/chunk_sqlite_test.go": "0eaaa492ce38295353190148ab6b36c36647b1b0",
+          "internal/application/service/agent_service.go": "1680c917a5bed872140b0c12ef2381a5e250292a",
+          "internal/application/service/knowledge_faq.go": "49aa52ec44f5d4d4e4f9e05d42b8caccd01964e5",
+          "internal/handler/faq.go": "bdaec1e00ed15812f9247506766a2c7ed02b6ca1",
+          "internal/handler/faq_enabled_filter_test.go": "9074af7b7df9f3214bc8a08ef119ede0ed26db32",
+          "internal/types/interfaces/knowledge.go": "7c4755a8d68cecf0ae897e0310c2efdc747e7173"
+        },
+        "source_evidence": [
+          {
+            "path": "docs/api/faq.md",
+            "covered_changed_paths": [
+              "docs/api/faq.md"
+            ],
+            "functions": [],
+            "non_function_evidence": "All thirteen original changed-path patches read, including complete137-line handler fixture,48-line generated Swagger contract addition,24-line original design, seven-line API documentation delta and all API/interface/caller/test seams. Current/final parseOptionalFAQEnabled, service forwarding and repository shared count/data predicate inspected; current complete SQLite enabled/disabled/all fixture and registered/JSON/YAML Swagger test bodies read. Original management docs are absent in local/final and explicitly null-bound, not treated as missing runtime code.",
+            "original_parent_blob": "94b4db86768eeb5e3edfcd6e20b7277421fd892b",
+            "original_blob": "ab8bf4f263b4b85c74ef414f680a1104ca5fb08d",
+            "local_blob": null,
+            "upstream_final_blob": null,
+            "local_behavior": "Optional *bool retains omitted versus explicit false. Handler validates true/false case-insensitively, returns400 for invalid input before service; frontend buildQuery skips undefined/null/empty string but preserves false as a string. Service resolves effective KB tenant and passes filter to the existing repository. Shared baseFilter applies identical enabled predicate before count and paginated rows. Agent metadata caller explicitly passes nil, retaining original all-entry management semantics.",
+            "upstream_final_behavior": "Original filtering purpose and native tests are already present at frozen baseline and unchanged across all13 paths in current main b405f55f. Upstream final retains the same management filter but lacks enterprise ACL HOLD and exact-document repository wrappers. Removed original API/design documents are recorded as null blobs in local/final, not copied back. Enabled-only retrieval across every Agent/MCP/retriever caller is a separate final-chain/security question and is not established by this management endpoint review.",
+            "source_note_sha256": "0c194af4a03af08cfedb697d7634aa319fea6854be8b57620c2fa89d301cbe22"
+          },
+          {
+            "path": "docs/docs.go",
+            "covered_changed_paths": [
+              "docs/docs.go"
+            ],
+            "functions": [],
+            "non_function_evidence": "All thirteen original changed-path patches read, including complete137-line handler fixture,48-line generated Swagger contract addition,24-line original design, seven-line API documentation delta and all API/interface/caller/test seams. Current/final parseOptionalFAQEnabled, service forwarding and repository shared count/data predicate inspected; current complete SQLite enabled/disabled/all fixture and registered/JSON/YAML Swagger test bodies read. Original management docs are absent in local/final and explicitly null-bound, not treated as missing runtime code.",
+            "original_parent_blob": "6acaef4968a06c4de2418f1f5ce02f7adf0a8d69",
+            "original_blob": "25fb2605223fedc3a74bf13b4ec1fadf48144c06",
+            "local_blob": "274cae15b0911ef6a5edf1e1e30f9f01496ab2ae",
+            "upstream_final_blob": "893b2bad14f1c7d79a44cf6096eea9f429a687e5",
+            "local_behavior": "Optional *bool retains omitted versus explicit false. Handler validates true/false case-insensitively, returns400 for invalid input before service; frontend buildQuery skips undefined/null/empty string but preserves false as a string. Service resolves effective KB tenant and passes filter to the existing repository. Shared baseFilter applies identical enabled predicate before count and paginated rows. Agent metadata caller explicitly passes nil, retaining original all-entry management semantics.",
+            "upstream_final_behavior": "Original filtering purpose and native tests are already present at frozen baseline and unchanged across all13 paths in current main b405f55f. Upstream final retains the same management filter but lacks enterprise ACL HOLD and exact-document repository wrappers. Removed original API/design documents are recorded as null blobs in local/final, not copied back. Enabled-only retrieval across every Agent/MCP/retriever caller is a separate final-chain/security question and is not established by this management endpoint review.",
+            "source_note_sha256": "0c194af4a03af08cfedb697d7634aa319fea6854be8b57620c2fa89d301cbe22"
+          },
+          {
+            "path": "docs/plans/2026-09-10-faq-enabled-filter-design.md",
+            "covered_changed_paths": [
+              "docs/plans/2026-09-10-faq-enabled-filter-design.md"
+            ],
+            "functions": [],
+            "non_function_evidence": "All thirteen original changed-path patches read, including complete137-line handler fixture,48-line generated Swagger contract addition,24-line original design, seven-line API documentation delta and all API/interface/caller/test seams. Current/final parseOptionalFAQEnabled, service forwarding and repository shared count/data predicate inspected; current complete SQLite enabled/disabled/all fixture and registered/JSON/YAML Swagger test bodies read. Original management docs are absent in local/final and explicitly null-bound, not treated as missing runtime code.",
+            "original_parent_blob": null,
+            "original_blob": "537bd37eec3a427a21776323f1bd59aed8dade42",
+            "local_blob": null,
+            "upstream_final_blob": null,
+            "local_behavior": "Optional *bool retains omitted versus explicit false. Handler validates true/false case-insensitively, returns400 for invalid input before service; frontend buildQuery skips undefined/null/empty string but preserves false as a string. Service resolves effective KB tenant and passes filter to the existing repository. Shared baseFilter applies identical enabled predicate before count and paginated rows. Agent metadata caller explicitly passes nil, retaining original all-entry management semantics.",
+            "upstream_final_behavior": "Original filtering purpose and native tests are already present at frozen baseline and unchanged across all13 paths in current main b405f55f. Upstream final retains the same management filter but lacks enterprise ACL HOLD and exact-document repository wrappers. Removed original API/design documents are recorded as null blobs in local/final, not copied back. Enabled-only retrieval across every Agent/MCP/retriever caller is a separate final-chain/security question and is not established by this management endpoint review.",
+            "source_note_sha256": "0c194af4a03af08cfedb697d7634aa319fea6854be8b57620c2fa89d301cbe22"
+          },
+          {
+            "path": "docs/swagger.json",
+            "covered_changed_paths": [
+              "docs/swagger.json"
+            ],
+            "functions": [],
+            "non_function_evidence": "All thirteen original changed-path patches read, including complete137-line handler fixture,48-line generated Swagger contract addition,24-line original design, seven-line API documentation delta and all API/interface/caller/test seams. Current/final parseOptionalFAQEnabled, service forwarding and repository shared count/data predicate inspected; current complete SQLite enabled/disabled/all fixture and registered/JSON/YAML Swagger test bodies read. Original management docs are absent in local/final and explicitly null-bound, not treated as missing runtime code.",
+            "original_parent_blob": "a363b5bf46add9a24e7c2f460648bcb0f78512f3",
+            "original_blob": "1f1c54b252b5ce3fb31e0ccb26a736f886959dab",
+            "local_blob": "0bdd913ba4e575770f1483a277c6fbcaf5c96d9b",
+            "upstream_final_blob": "ec26587b786a3d364972f77c1de3b9935e722716",
+            "local_behavior": "Optional *bool retains omitted versus explicit false. Handler validates true/false case-insensitively, returns400 for invalid input before service; frontend buildQuery skips undefined/null/empty string but preserves false as a string. Service resolves effective KB tenant and passes filter to the existing repository. Shared baseFilter applies identical enabled predicate before count and paginated rows. Agent metadata caller explicitly passes nil, retaining original all-entry management semantics.",
+            "upstream_final_behavior": "Original filtering purpose and native tests are already present at frozen baseline and unchanged across all13 paths in current main b405f55f. Upstream final retains the same management filter but lacks enterprise ACL HOLD and exact-document repository wrappers. Removed original API/design documents are recorded as null blobs in local/final, not copied back. Enabled-only retrieval across every Agent/MCP/retriever caller is a separate final-chain/security question and is not established by this management endpoint review.",
+            "source_note_sha256": "0c194af4a03af08cfedb697d7634aa319fea6854be8b57620c2fa89d301cbe22"
+          },
+          {
+            "path": "docs/swagger.yaml",
+            "covered_changed_paths": [
+              "docs/swagger.yaml"
+            ],
+            "functions": [],
+            "non_function_evidence": "All thirteen original changed-path patches read, including complete137-line handler fixture,48-line generated Swagger contract addition,24-line original design, seven-line API documentation delta and all API/interface/caller/test seams. Current/final parseOptionalFAQEnabled, service forwarding and repository shared count/data predicate inspected; current complete SQLite enabled/disabled/all fixture and registered/JSON/YAML Swagger test bodies read. Original management docs are absent in local/final and explicitly null-bound, not treated as missing runtime code.",
+            "original_parent_blob": "fa0537a4ddaa319370238b406766b56964ea1a82",
+            "original_blob": "e47d067759b62e4d73d0e012e218f7aa2c371821",
+            "local_blob": "d85263f9e24aba405b1c730b81d012c16171aeb8",
+            "upstream_final_blob": "fd29e2aa77ecd52abdad133290dc00fe868d2b69",
+            "local_behavior": "Optional *bool retains omitted versus explicit false. Handler validates true/false case-insensitively, returns400 for invalid input before service; frontend buildQuery skips undefined/null/empty string but preserves false as a string. Service resolves effective KB tenant and passes filter to the existing repository. Shared baseFilter applies identical enabled predicate before count and paginated rows. Agent metadata caller explicitly passes nil, retaining original all-entry management semantics.",
+            "upstream_final_behavior": "Original filtering purpose and native tests are already present at frozen baseline and unchanged across all13 paths in current main b405f55f. Upstream final retains the same management filter but lacks enterprise ACL HOLD and exact-document repository wrappers. Removed original API/design documents are recorded as null blobs in local/final, not copied back. Enabled-only retrieval across every Agent/MCP/retriever caller is a separate final-chain/security question and is not established by this management endpoint review.",
+            "source_note_sha256": "0c194af4a03af08cfedb697d7634aa319fea6854be8b57620c2fa89d301cbe22"
+          },
+          {
+            "path": "docs/swagger_contract_test.go",
+            "covered_changed_paths": [
+              "docs/swagger_contract_test.go"
+            ],
+            "functions": [
+              "TestFAQEnabledFilterContract",
+              "TestModelDeleteUsageContract",
+              "assertFAQEnabledFilterContract",
+              "assertModelDeleteUsageContract"
+            ],
+            "non_function_evidence": "All thirteen original changed-path patches read, including complete137-line handler fixture,48-line generated Swagger contract addition,24-line original design, seven-line API documentation delta and all API/interface/caller/test seams. Current/final parseOptionalFAQEnabled, service forwarding and repository shared count/data predicate inspected; current complete SQLite enabled/disabled/all fixture and registered/JSON/YAML Swagger test bodies read. Original management docs are absent in local/final and explicitly null-bound, not treated as missing runtime code.",
+            "original_parent_blob": "75349c501f8ab8ab1b695100da9bd19968261223",
+            "original_blob": "09161fa245841afa869f7045cbc5e48960e382f0",
+            "local_blob": "09161fa245841afa869f7045cbc5e48960e382f0",
+            "upstream_final_blob": "b06666bcaf9d7b94263b2dc58a11d0b6f13aaed4",
+            "local_behavior": "Optional *bool retains omitted versus explicit false. Handler validates true/false case-insensitively, returns400 for invalid input before service; frontend buildQuery skips undefined/null/empty string but preserves false as a string. Service resolves effective KB tenant and passes filter to the existing repository. Shared baseFilter applies identical enabled predicate before count and paginated rows. Agent metadata caller explicitly passes nil, retaining original all-entry management semantics.",
+            "upstream_final_behavior": "Original filtering purpose and native tests are already present at frozen baseline and unchanged across all13 paths in current main b405f55f. Upstream final retains the same management filter but lacks enterprise ACL HOLD and exact-document repository wrappers. Removed original API/design documents are recorded as null blobs in local/final, not copied back. Enabled-only retrieval across every Agent/MCP/retriever caller is a separate final-chain/security question and is not established by this management endpoint review.",
+            "source_note_sha256": "0c194af4a03af08cfedb697d7634aa319fea6854be8b57620c2fa89d301cbe22"
+          },
+          {
+            "path": "frontend/src/api/knowledge-base/index.ts",
+            "covered_changed_paths": [
+              "frontend/src/api/knowledge-base/index.ts"
+            ],
+            "functions": [],
+            "non_function_evidence": "All thirteen original changed-path patches read, including complete137-line handler fixture,48-line generated Swagger contract addition,24-line original design, seven-line API documentation delta and all API/interface/caller/test seams. Current/final parseOptionalFAQEnabled, service forwarding and repository shared count/data predicate inspected; current complete SQLite enabled/disabled/all fixture and registered/JSON/YAML Swagger test bodies read. Original management docs are absent in local/final and explicitly null-bound, not treated as missing runtime code.",
+            "original_parent_blob": "d4f70c5fb2da8ef84019fed2ef1ffad0d85489a6",
+            "original_blob": "791e0da9cd100fa452e90c9c06dfadd5cc33b89b",
+            "local_blob": "4fb5ca991a37de6dfcbc3e90485537b82aa4ee53",
+            "upstream_final_blob": "7bb109ab9271c285d7902cf0ae4067880d44a791",
+            "local_behavior": "Optional *bool retains omitted versus explicit false. Handler validates true/false case-insensitively, returns400 for invalid input before service; frontend buildQuery skips undefined/null/empty string but preserves false as a string. Service resolves effective KB tenant and passes filter to the existing repository. Shared baseFilter applies identical enabled predicate before count and paginated rows. Agent metadata caller explicitly passes nil, retaining original all-entry management semantics.",
+            "upstream_final_behavior": "Original filtering purpose and native tests are already present at frozen baseline and unchanged across all13 paths in current main b405f55f. Upstream final retains the same management filter but lacks enterprise ACL HOLD and exact-document repository wrappers. Removed original API/design documents are recorded as null blobs in local/final, not copied back. Enabled-only retrieval across every Agent/MCP/retriever caller is a separate final-chain/security question and is not established by this management endpoint review.",
+            "source_note_sha256": "0c194af4a03af08cfedb697d7634aa319fea6854be8b57620c2fa89d301cbe22"
+          },
+          {
+            "path": "internal/application/repository/chunk_sqlite_test.go",
+            "covered_changed_paths": [
+              "internal/application/repository/chunk_sqlite_test.go"
+            ],
+            "functions": [
+              "TestListPagedChunksByKnowledgeID_FiltersEnabledState"
+            ],
+            "non_function_evidence": "All thirteen original changed-path patches read, including complete137-line handler fixture,48-line generated Swagger contract addition,24-line original design, seven-line API documentation delta and all API/interface/caller/test seams. Current/final parseOptionalFAQEnabled, service forwarding and repository shared count/data predicate inspected; current complete SQLite enabled/disabled/all fixture and registered/JSON/YAML Swagger test bodies read. Original management docs are absent in local/final and explicitly null-bound, not treated as missing runtime code.",
+            "original_parent_blob": "104652729310ed5fd9855127b4957874b8fb1892",
+            "original_blob": "89587055aa1f230fbe9db8bb441e06a6e6bc67cd",
+            "local_blob": "93c2f0a639be7a52788d865bdce9dacb09a1de5d",
+            "upstream_final_blob": "0eaaa492ce38295353190148ab6b36c36647b1b0",
+            "local_behavior": "Optional *bool retains omitted versus explicit false. Handler validates true/false case-insensitively, returns400 for invalid input before service; frontend buildQuery skips undefined/null/empty string but preserves false as a string. Service resolves effective KB tenant and passes filter to the existing repository. Shared baseFilter applies identical enabled predicate before count and paginated rows. Agent metadata caller explicitly passes nil, retaining original all-entry management semantics.",
+            "upstream_final_behavior": "Original filtering purpose and native tests are already present at frozen baseline and unchanged across all13 paths in current main b405f55f. Upstream final retains the same management filter but lacks enterprise ACL HOLD and exact-document repository wrappers. Removed original API/design documents are recorded as null blobs in local/final, not copied back. Enabled-only retrieval across every Agent/MCP/retriever caller is a separate final-chain/security question and is not established by this management endpoint review.",
+            "source_note_sha256": "0c194af4a03af08cfedb697d7634aa319fea6854be8b57620c2fa89d301cbe22"
+          },
+          {
+            "path": "internal/application/service/agent_service.go",
+            "covered_changed_paths": [
+              "internal/application/service/agent_service.go"
+            ],
+            "functions": [
+              "getKnowledgeBaseInfos"
+            ],
+            "non_function_evidence": "All thirteen original changed-path patches read, including complete137-line handler fixture,48-line generated Swagger contract addition,24-line original design, seven-line API documentation delta and all API/interface/caller/test seams. Current/final parseOptionalFAQEnabled, service forwarding and repository shared count/data predicate inspected; current complete SQLite enabled/disabled/all fixture and registered/JSON/YAML Swagger test bodies read. Original management docs are absent in local/final and explicitly null-bound, not treated as missing runtime code.",
+            "original_parent_blob": "181feee6a57ab71302f5999ad5aa707f829bff42",
+            "original_blob": "a4dd94d9ebcf5179240a39a707168766b43dec91",
+            "local_blob": "cceed06786e5b927a351394c00a1153d15df2136",
+            "upstream_final_blob": "1680c917a5bed872140b0c12ef2381a5e250292a",
+            "local_behavior": "Optional *bool retains omitted versus explicit false. Handler validates true/false case-insensitively, returns400 for invalid input before service; frontend buildQuery skips undefined/null/empty string but preserves false as a string. Service resolves effective KB tenant and passes filter to the existing repository. Shared baseFilter applies identical enabled predicate before count and paginated rows. Agent metadata caller explicitly passes nil, retaining original all-entry management semantics.",
+            "upstream_final_behavior": "Original filtering purpose and native tests are already present at frozen baseline and unchanged across all13 paths in current main b405f55f. Upstream final retains the same management filter but lacks enterprise ACL HOLD and exact-document repository wrappers. Removed original API/design documents are recorded as null blobs in local/final, not copied back. Enabled-only retrieval across every Agent/MCP/retriever caller is a separate final-chain/security question and is not established by this management endpoint review.",
+            "source_note_sha256": "0c194af4a03af08cfedb697d7634aa319fea6854be8b57620c2fa89d301cbe22"
+          },
+          {
+            "path": "internal/application/service/knowledge_faq.go",
+            "covered_changed_paths": [
+              "internal/application/service/knowledge_faq.go"
+            ],
+            "functions": [
+              "ListFAQEntries"
+            ],
+            "non_function_evidence": "All thirteen original changed-path patches read, including complete137-line handler fixture,48-line generated Swagger contract addition,24-line original design, seven-line API documentation delta and all API/interface/caller/test seams. Current/final parseOptionalFAQEnabled, service forwarding and repository shared count/data predicate inspected; current complete SQLite enabled/disabled/all fixture and registered/JSON/YAML Swagger test bodies read. Original management docs are absent in local/final and explicitly null-bound, not treated as missing runtime code.",
+            "original_parent_blob": "b935342a9cac66dab68e767048e7380a480d1ff1",
+            "original_blob": "1331f6effe48042fc175712c8ecb315f97d05d7b",
+            "local_blob": "dc6f05439bd929ea7f9021b4d3a48cf5ca40239b",
+            "upstream_final_blob": "49aa52ec44f5d4d4e4f9e05d42b8caccd01964e5",
+            "local_behavior": "Optional *bool retains omitted versus explicit false. Handler validates true/false case-insensitively, returns400 for invalid input before service; frontend buildQuery skips undefined/null/empty string but preserves false as a string. Service resolves effective KB tenant and passes filter to the existing repository. Shared baseFilter applies identical enabled predicate before count and paginated rows. Agent metadata caller explicitly passes nil, retaining original all-entry management semantics.",
+            "upstream_final_behavior": "Original filtering purpose and native tests are already present at frozen baseline and unchanged across all13 paths in current main b405f55f. Upstream final retains the same management filter but lacks enterprise ACL HOLD and exact-document repository wrappers. Removed original API/design documents are recorded as null blobs in local/final, not copied back. Enabled-only retrieval across every Agent/MCP/retriever caller is a separate final-chain/security question and is not established by this management endpoint review.",
+            "source_note_sha256": "0c194af4a03af08cfedb697d7634aa319fea6854be8b57620c2fa89d301cbe22"
+          },
+          {
+            "path": "internal/handler/faq.go",
+            "covered_changed_paths": [
+              "internal/handler/faq.go"
+            ],
+            "functions": [
+              "ListEntries",
+              "parseOptionalFAQEnabled"
+            ],
+            "non_function_evidence": "All thirteen original changed-path patches read, including complete137-line handler fixture,48-line generated Swagger contract addition,24-line original design, seven-line API documentation delta and all API/interface/caller/test seams. Current/final parseOptionalFAQEnabled, service forwarding and repository shared count/data predicate inspected; current complete SQLite enabled/disabled/all fixture and registered/JSON/YAML Swagger test bodies read. Original management docs are absent in local/final and explicitly null-bound, not treated as missing runtime code.",
+            "original_parent_blob": "c31d3aff2f677b70d2b9cd0b70fe8429c14e4718",
+            "original_blob": "24f6bc25743053cdfee8555aa01d3b5ea880365c",
+            "local_blob": "24f6bc25743053cdfee8555aa01d3b5ea880365c",
+            "upstream_final_blob": "bdaec1e00ed15812f9247506766a2c7ed02b6ca1",
+            "local_behavior": "Optional *bool retains omitted versus explicit false. Handler validates true/false case-insensitively, returns400 for invalid input before service; frontend buildQuery skips undefined/null/empty string but preserves false as a string. Service resolves effective KB tenant and passes filter to the existing repository. Shared baseFilter applies identical enabled predicate before count and paginated rows. Agent metadata caller explicitly passes nil, retaining original all-entry management semantics.",
+            "upstream_final_behavior": "Original filtering purpose and native tests are already present at frozen baseline and unchanged across all13 paths in current main b405f55f. Upstream final retains the same management filter but lacks enterprise ACL HOLD and exact-document repository wrappers. Removed original API/design documents are recorded as null blobs in local/final, not copied back. Enabled-only retrieval across every Agent/MCP/retriever caller is a separate final-chain/security question and is not established by this management endpoint review.",
+            "source_note_sha256": "0c194af4a03af08cfedb697d7634aa319fea6854be8b57620c2fa89d301cbe22"
+          },
+          {
+            "path": "internal/handler/faq_enabled_filter_test.go",
+            "covered_changed_paths": [
+              "internal/handler/faq_enabled_filter_test.go"
+            ],
+            "functions": [
+              "ListFAQEntries",
+              "TestFAQListEntriesPassesEnabledFilter",
+              "TestFAQListEntriesRejectsInvalidEnabledFilter",
+              "TestParseOptionalFAQEnabled"
+            ],
+            "non_function_evidence": "All thirteen original changed-path patches read, including complete137-line handler fixture,48-line generated Swagger contract addition,24-line original design, seven-line API documentation delta and all API/interface/caller/test seams. Current/final parseOptionalFAQEnabled, service forwarding and repository shared count/data predicate inspected; current complete SQLite enabled/disabled/all fixture and registered/JSON/YAML Swagger test bodies read. Original management docs are absent in local/final and explicitly null-bound, not treated as missing runtime code.",
+            "original_parent_blob": null,
+            "original_blob": "9074af7b7df9f3214bc8a08ef119ede0ed26db32",
+            "local_blob": "9074af7b7df9f3214bc8a08ef119ede0ed26db32",
+            "upstream_final_blob": "9074af7b7df9f3214bc8a08ef119ede0ed26db32",
+            "local_behavior": "Optional *bool retains omitted versus explicit false. Handler validates true/false case-insensitively, returns400 for invalid input before service; frontend buildQuery skips undefined/null/empty string but preserves false as a string. Service resolves effective KB tenant and passes filter to the existing repository. Shared baseFilter applies identical enabled predicate before count and paginated rows. Agent metadata caller explicitly passes nil, retaining original all-entry management semantics.",
+            "upstream_final_behavior": "Original filtering purpose and native tests are already present at frozen baseline and unchanged across all13 paths in current main b405f55f. Upstream final retains the same management filter but lacks enterprise ACL HOLD and exact-document repository wrappers. Removed original API/design documents are recorded as null blobs in local/final, not copied back. Enabled-only retrieval across every Agent/MCP/retriever caller is a separate final-chain/security question and is not established by this management endpoint review.",
+            "source_note_sha256": "0c194af4a03af08cfedb697d7634aa319fea6854be8b57620c2fa89d301cbe22"
+          },
+          {
+            "path": "internal/types/interfaces/knowledge.go",
+            "covered_changed_paths": [
+              "internal/types/interfaces/knowledge.go"
+            ],
+            "functions": [],
+            "non_function_evidence": "All thirteen original changed-path patches read, including complete137-line handler fixture,48-line generated Swagger contract addition,24-line original design, seven-line API documentation delta and all API/interface/caller/test seams. Current/final parseOptionalFAQEnabled, service forwarding and repository shared count/data predicate inspected; current complete SQLite enabled/disabled/all fixture and registered/JSON/YAML Swagger test bodies read. Original management docs are absent in local/final and explicitly null-bound, not treated as missing runtime code.",
+            "original_parent_blob": "7dcf240d62c508e68da50bbd9a894a88c2e96c61",
+            "original_blob": "88ceba3f54742ce03c7afc8c6bb94179d5825691",
+            "local_blob": "3956d1d40257a7a53a111038cb25200f52b878ee",
+            "upstream_final_blob": "7c4755a8d68cecf0ae897e0310c2efdc747e7173",
+            "local_behavior": "Optional *bool retains omitted versus explicit false. Handler validates true/false case-insensitively, returns400 for invalid input before service; frontend buildQuery skips undefined/null/empty string but preserves false as a string. Service resolves effective KB tenant and passes filter to the existing repository. Shared baseFilter applies identical enabled predicate before count and paginated rows. Agent metadata caller explicitly passes nil, retaining original all-entry management semantics.",
+            "upstream_final_behavior": "Original filtering purpose and native tests are already present at frozen baseline and unchanged across all13 paths in current main b405f55f. Upstream final retains the same management filter but lacks enterprise ACL HOLD and exact-document repository wrappers. Removed original API/design documents are recorded as null blobs in local/final, not copied back. Enabled-only retrieval across every Agent/MCP/retriever caller is a separate final-chain/security question and is not established by this management endpoint review.",
+            "source_note_sha256": "0c194af4a03af08cfedb697d7634aa319fea6854be8b57620c2fa89d301cbe22"
+          }
+        ],
+        "difference": "Optional *bool retains omitted versus explicit false. Handler validates true/false case-insensitively, returns400 for invalid input before service; frontend buildQuery skips undefined/null/empty string but preserves false as a string. Service resolves effective KB tenant and passes filter to the existing repository. Shared baseFilter applies identical enabled predicate before count and paginated rows. Agent metadata caller explicitly passes nil, retaining original all-entry management semantics. Original filtering purpose and native tests are already present at frozen baseline and unchanged across all13 paths in current main b405f55f. Upstream final retains the same management filter but lacks enterprise ACL HOLD and exact-document repository wrappers. Removed original API/design documents are recorded as null blobs in local/final, not copied back. Enabled-only retrieval across every Agent/MCP/retriever caller is a separate final-chain/security question and is not established by this management endpoint review.",
+        "dependency_review": "Repository ListPagedChunksByKnowledgeID already supported *bool before this commit; the change wires management API to it. Local pre-body CheckLegacySourceRead and ExactPublishedDocumentIdentity scope are retained. Local service DocumentACLReadEnabled returns forbidden as an intentional uncertified-path HOLD; do not remove it to mimic upstream. Actual Gin v1.12 GetQueryArray returns URL-query key presence, so an empty present value reaches handler validation. Optional-boolean schema is represented in all three generated specifications and tested by the shared native contract fixture.",
+        "risk": "Management filtering does not certify that disabled FAQ rows cannot enter all prompts or every retrieval route. Existing ACL HOLD may intentionally deny this management path when document ACL is enabled; preserve it until candidate filtering/provenance is certified. Source fixtures and schema inspection do not prove live cross-space permission acceptance or PostgreSQL behavior. No model requests, data writes or production changes.",
+        "validation": "SOURCE_ONLY_RUNTIME_NOT_RUN; CI_AND_DEPLOYMENT_ARE_SEPARATELY_RECORDED",
+        "whole_file_comparison": "All thirteen original changed-path patches read, including complete137-line handler fixture,48-line generated Swagger contract addition,24-line original design, seven-line API documentation delta and all API/interface/caller/test seams. Current/final parseOptionalFAQEnabled, service forwarding and repository shared count/data predicate inspected; current complete SQLite enabled/disabled/all fixture and registered/JSON/YAML Swagger test bodies read. Original management docs are absent in local/final and explicitly null-bound, not treated as missing runtime code.",
+        "configuration_migration_review": "Original changed paths contain no migration or runtime configuration; no schema update required. The original design explicitly states that repository filtering already existed. No migration numbering or enterprise login/model configuration changes.",
+        "dependency_bindings": {
+          "internal/application/repository/chunk.go": {
+            "80c7b2f2bd36db31dc81edfdcabc86d7b5cd9987": "d06c83cf7b40be36b0c818ef2c4837f30156675e",
+            "5db13a131e10e8ee2105211f665412ebc13bd98e": "d06c83cf7b40be36b0c818ef2c4837f30156675e",
+            "221065525c6b3f67de36816db59d1f97eaf30b7a": "19e793ad35d2e3b30b88f87a2767158ed42c284c",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "782a8da72329095f4a8ba8fc01159a2bd6213992"
+          }
+        },
+        "complete_source_note": {
+          "commit": "5db13a131e10e8ee2105211f665412ebc13bd98e",
+          "subject": "FAQ management enabled-state filtering (#3157)",
+          "decision": "ALREADY_PRESENT",
+          "local": "221065525c6b3f67de36816db59d1f97eaf30b7a",
+          "final": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+          "parent": "80c7b2f2bd36db31dc81edfdcabc86d7b5cd9987",
+          "original_paths": [
+            "docs/api/faq.md",
+            "docs/docs.go",
+            "docs/plans/2026-09-10-faq-enabled-filter-design.md",
+            "docs/swagger.json",
+            "docs/swagger.yaml",
+            "docs/swagger_contract_test.go",
+            "frontend/src/api/knowledge-base/index.ts",
+            "internal/application/repository/chunk_sqlite_test.go",
+            "internal/application/service/agent_service.go",
+            "internal/application/service/knowledge_faq.go",
+            "internal/handler/faq.go",
+            "internal/handler/faq_enabled_filter_test.go",
+            "internal/types/interfaces/knowledge.go"
+          ],
+          "source_scope": "All thirteen original changed-path patches read, including complete137-line handler fixture,48-line generated Swagger contract addition,24-line original design, seven-line API documentation delta and all API/interface/caller/test seams. Current/final parseOptionalFAQEnabled, service forwarding and repository shared count/data predicate inspected; current complete SQLite enabled/disabled/all fixture and registered/JSON/YAML Swagger test bodies read. Original management docs are absent in local/final and explicitly null-bound, not treated as missing runtime code.",
+          "behavior": "Optional *bool retains omitted versus explicit false. Handler validates true/false case-insensitively, returns400 for invalid input before service; frontend buildQuery skips undefined/null/empty string but preserves false as a string. Service resolves effective KB tenant and passes filter to the existing repository. Shared baseFilter applies identical enabled predicate before count and paginated rows. Agent metadata caller explicitly passes nil, retaining original all-entry management semantics.",
+          "dependencies": "Repository ListPagedChunksByKnowledgeID already supported *bool before this commit; the change wires management API to it. Local pre-body CheckLegacySourceRead and ExactPublishedDocumentIdentity scope are retained. Local service DocumentACLReadEnabled returns forbidden as an intentional uncertified-path HOLD; do not remove it to mimic upstream. Actual Gin v1.12 GetQueryArray returns URL-query key presence, so an empty present value reaches handler validation. Optional-boolean schema is represented in all three generated specifications and tested by the shared native contract fixture.",
+          "tests_source": "Read complete native handler parser cases omitted/true/false/uppercase/invalid/numeric/empty, service forwarding true/false/nil, HTTP400/no-service-call and repository SQLite row/count tests for all three states. Original/local/final handler fixture blob is identical. Source review only; these tests were not newly executed for this audit.",
+          "differences": "Original filtering purpose and native tests are already present at frozen baseline and unchanged across all13 paths in current main b405f55f. Upstream final retains the same management filter but lacks enterprise ACL HOLD and exact-document repository wrappers. Removed original API/design documents are recorded as null blobs in local/final, not copied back. Enabled-only retrieval across every Agent/MCP/retriever caller is a separate final-chain/security question and is not established by this management endpoint review.",
+          "risk": "Management filtering does not certify that disabled FAQ rows cannot enter all prompts or every retrieval route. Existing ACL HOLD may intentionally deny this management path when document ACL is enabled; preserve it until candidate filtering/provenance is certified. Source fixtures and schema inspection do not prove live cross-space permission acceptance or PostgreSQL behavior. No model requests, data writes or production changes.",
+          "configuration_migrations": "Original changed paths contain no migration or runtime configuration; no schema update required. The original design explicitly states that repository filtering already existed. No migration numbering or enterprise login/model configuration changes.",
+          "runtime": "NOT_RUN",
+          "public_count_addition": 0,
+          "original_patch_sha256": "5355e5b598f027d8a8d9d0d311563c35ffcaabcb59c56658be0c43352326683b",
+          "maps": {
+            "parent": {
+              "docs/api/faq.md": "94b4db86768eeb5e3edfcd6e20b7277421fd892b",
+              "docs/docs.go": "6acaef4968a06c4de2418f1f5ce02f7adf0a8d69",
+              "docs/plans/2026-09-10-faq-enabled-filter-design.md": null,
+              "docs/swagger.json": "a363b5bf46add9a24e7c2f460648bcb0f78512f3",
+              "docs/swagger.yaml": "fa0537a4ddaa319370238b406766b56964ea1a82",
+              "docs/swagger_contract_test.go": "75349c501f8ab8ab1b695100da9bd19968261223",
+              "frontend/src/api/knowledge-base/index.ts": "d4f70c5fb2da8ef84019fed2ef1ffad0d85489a6",
+              "internal/application/repository/chunk_sqlite_test.go": "104652729310ed5fd9855127b4957874b8fb1892",
+              "internal/application/service/agent_service.go": "181feee6a57ab71302f5999ad5aa707f829bff42",
+              "internal/application/service/knowledge_faq.go": "b935342a9cac66dab68e767048e7380a480d1ff1",
+              "internal/handler/faq.go": "c31d3aff2f677b70d2b9cd0b70fe8429c14e4718",
+              "internal/handler/faq_enabled_filter_test.go": null,
+              "internal/types/interfaces/knowledge.go": "7dcf240d62c508e68da50bbd9a894a88c2e96c61"
+            },
+            "original": {
+              "docs/api/faq.md": "ab8bf4f263b4b85c74ef414f680a1104ca5fb08d",
+              "docs/docs.go": "25fb2605223fedc3a74bf13b4ec1fadf48144c06",
+              "docs/plans/2026-09-10-faq-enabled-filter-design.md": "537bd37eec3a427a21776323f1bd59aed8dade42",
+              "docs/swagger.json": "1f1c54b252b5ce3fb31e0ccb26a736f886959dab",
+              "docs/swagger.yaml": "e47d067759b62e4d73d0e012e218f7aa2c371821",
+              "docs/swagger_contract_test.go": "09161fa245841afa869f7045cbc5e48960e382f0",
+              "frontend/src/api/knowledge-base/index.ts": "791e0da9cd100fa452e90c9c06dfadd5cc33b89b",
+              "internal/application/repository/chunk_sqlite_test.go": "89587055aa1f230fbe9db8bb441e06a6e6bc67cd",
+              "internal/application/service/agent_service.go": "a4dd94d9ebcf5179240a39a707168766b43dec91",
+              "internal/application/service/knowledge_faq.go": "1331f6effe48042fc175712c8ecb315f97d05d7b",
+              "internal/handler/faq.go": "24f6bc25743053cdfee8555aa01d3b5ea880365c",
+              "internal/handler/faq_enabled_filter_test.go": "9074af7b7df9f3214bc8a08ef119ede0ed26db32",
+              "internal/types/interfaces/knowledge.go": "88ceba3f54742ce03c7afc8c6bb94179d5825691"
+            },
+            "local": {
+              "docs/api/faq.md": null,
+              "docs/docs.go": "274cae15b0911ef6a5edf1e1e30f9f01496ab2ae",
+              "docs/plans/2026-09-10-faq-enabled-filter-design.md": null,
+              "docs/swagger.json": "0bdd913ba4e575770f1483a277c6fbcaf5c96d9b",
+              "docs/swagger.yaml": "d85263f9e24aba405b1c730b81d012c16171aeb8",
+              "docs/swagger_contract_test.go": "09161fa245841afa869f7045cbc5e48960e382f0",
+              "frontend/src/api/knowledge-base/index.ts": "4fb5ca991a37de6dfcbc3e90485537b82aa4ee53",
+              "internal/application/repository/chunk_sqlite_test.go": "93c2f0a639be7a52788d865bdce9dacb09a1de5d",
+              "internal/application/service/agent_service.go": "cceed06786e5b927a351394c00a1153d15df2136",
+              "internal/application/service/knowledge_faq.go": "dc6f05439bd929ea7f9021b4d3a48cf5ca40239b",
+              "internal/handler/faq.go": "24f6bc25743053cdfee8555aa01d3b5ea880365c",
+              "internal/handler/faq_enabled_filter_test.go": "9074af7b7df9f3214bc8a08ef119ede0ed26db32",
+              "internal/types/interfaces/knowledge.go": "3956d1d40257a7a53a111038cb25200f52b878ee"
+            },
+            "final": {
+              "docs/api/faq.md": null,
+              "docs/docs.go": "893b2bad14f1c7d79a44cf6096eea9f429a687e5",
+              "docs/plans/2026-09-10-faq-enabled-filter-design.md": null,
+              "docs/swagger.json": "ec26587b786a3d364972f77c1de3b9935e722716",
+              "docs/swagger.yaml": "fd29e2aa77ecd52abdad133290dc00fe868d2b69",
+              "docs/swagger_contract_test.go": "b06666bcaf9d7b94263b2dc58a11d0b6f13aaed4",
+              "frontend/src/api/knowledge-base/index.ts": "7bb109ab9271c285d7902cf0ae4067880d44a791",
+              "internal/application/repository/chunk_sqlite_test.go": "0eaaa492ce38295353190148ab6b36c36647b1b0",
+              "internal/application/service/agent_service.go": "1680c917a5bed872140b0c12ef2381a5e250292a",
+              "internal/application/service/knowledge_faq.go": "49aa52ec44f5d4d4e4f9e05d42b8caccd01964e5",
+              "internal/handler/faq.go": "bdaec1e00ed15812f9247506766a2c7ed02b6ca1",
+              "internal/handler/faq_enabled_filter_test.go": "9074af7b7df9f3214bc8a08ef119ede0ed26db32",
+              "internal/types/interfaces/knowledge.go": "7c4755a8d68cecf0ae897e0310c2efdc747e7173"
+            }
+          },
+          "dependency_maps": {
+            "internal/application/repository/chunk.go": {
+              "80c7b2f2bd36db31dc81edfdcabc86d7b5cd9987": "d06c83cf7b40be36b0c818ef2c4837f30156675e",
+              "5db13a131e10e8ee2105211f665412ebc13bd98e": "d06c83cf7b40be36b0c818ef2c4837f30156675e",
+              "221065525c6b3f67de36816db59d1f97eaf30b7a": "19e793ad35d2e3b30b88f87a2767158ed42c284c",
+              "71c32af9273482e0dad013d0e3bea2f4d719516c": "782a8da72329095f4a8ba8fc01159a2bd6213992"
+            }
+          },
+          "current_main_source_reconfirmation": {
+            "sha": "b405f55f1c7b8f5ce09c4fc845fc724c1af7b523",
+            "all_original_paths_equal_baseline": true
+          }
+        },
+        "baseline_reconfirmation": "All original changed-path blobs equal frozen inventory baseline despite differing contextual commit SHAs.",
+        "evidence_document": "176-source-and-release-readiness.md",
+        "canonical_original_patch_sha256": "5355e5b598f027d8a8d9d0d311563c35ffcaabcb59c56658be0c43352326683b",
+        "status": "REVIEWED_SOURCE_ONLY",
+        "independent_new_semantic_review_count": 1,
+        "first_public_original_coverage_count": 1,
+        "recovered_private_review_count": 0
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "01205b3d56c1f007457c76be223f7aad568d9593",
@@ -57236,7 +57665,7 @@
       "equivalent_local_commits": [],
       "presence_evidence": "ANCESTRY",
       "decision": "ALREADY_PRESENT",
-      "semantic_review": "PENDING",
+      "semantic_review": "REVIEWED",
       "paths": [
         "internal/application/repository/task_queue.go",
         "internal/application/repository/task_queue_test.go",
@@ -57278,7 +57707,340 @@
         "internal/container/recover_pending_wiki_tasks.go",
         "internal/container/reset_pending_tasks_test.go",
         "internal/types/interfaces/task_queue.go"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "ALREADY_PRESENT",
+        "upstream_prs": [
+          3602
+        ],
+        "reviewed_local_sha": "221065525c6b3f67de36816db59d1f97eaf30b7a",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "original_parent_sha": "23832fabad7b0a0fac98360a6d12825032f2fc76",
+        "original_commit_paths": [
+          "internal/application/repository/task_queue.go",
+          "internal/application/repository/task_queue_test.go",
+          "internal/application/service/wiki_deleted_tenant_guard_test.go",
+          "internal/application/service/wiki_ingest.go",
+          "internal/application/service/wiki_ingest_batch.go",
+          "internal/container/recover_pending_wiki_tasks.go",
+          "internal/container/reset_pending_tasks_test.go",
+          "internal/types/interfaces/task_queue.go"
+        ],
+        "original_parent_blobs": {
+          "internal/application/repository/task_queue.go": "1823732cdf2a43fad0997a5fa6a29c023f54d048",
+          "internal/application/repository/task_queue_test.go": "87d9bf18f00d0b7b431d4e8867cf24115725a146",
+          "internal/application/service/wiki_deleted_tenant_guard_test.go": null,
+          "internal/application/service/wiki_ingest.go": "da081a5ae5afef636d083aae534a1f97cf2a68a2",
+          "internal/application/service/wiki_ingest_batch.go": "d2d79414b3cef202947b8cd1b3056dbc1b980653",
+          "internal/container/recover_pending_wiki_tasks.go": "1867e055e068c129141910dc7578cbf1052c6350",
+          "internal/container/reset_pending_tasks_test.go": "47d4c02483f6fea187e6634a544f15c80003ee7d",
+          "internal/types/interfaces/task_queue.go": "c2fae3f0c552a6abfaf6c923fdb85b1f40f5dad8"
+        },
+        "original_blobs": {
+          "internal/application/repository/task_queue.go": "f35b72128a31d44d7f9d741068758c9ce27f7b64",
+          "internal/application/repository/task_queue_test.go": "dc8fe547a5f547eaea036f7c32bde88d2d792961",
+          "internal/application/service/wiki_deleted_tenant_guard_test.go": "d84c69443936aef234aa676075f9eb422d710f15",
+          "internal/application/service/wiki_ingest.go": "097d85f8ab496b772da3bb79070046c6eb84b007",
+          "internal/application/service/wiki_ingest_batch.go": "f1d92ad5ff2b0cf66d18c7606c90ba53e2f1208a",
+          "internal/container/recover_pending_wiki_tasks.go": "adf242020aa359cfa2d08879afcf4be01bfe8582",
+          "internal/container/reset_pending_tasks_test.go": "4df02aa0bd9bac3aee460a414507463d0391a153",
+          "internal/types/interfaces/task_queue.go": "e6d8dfd752864cce17e4962845a2bfcda29cd5ab"
+        },
+        "local_blobs": {
+          "internal/application/repository/task_queue.go": "d962f98e68407fe73d480c580eb907aa6c9484f5",
+          "internal/application/repository/task_queue_test.go": "08aaafd9ff440d925d3df217ceccddc3b15635e8",
+          "internal/application/service/wiki_deleted_tenant_guard_test.go": "d84c69443936aef234aa676075f9eb422d710f15",
+          "internal/application/service/wiki_ingest.go": "eaf976d83dcf7189c102d1896b419fa60c27b5bb",
+          "internal/application/service/wiki_ingest_batch.go": "62474374f936c1c234e4cce40a947a7df127fa6b",
+          "internal/container/recover_pending_wiki_tasks.go": "3c5fa6d53ec3bc98bbbba7a529a4dd780d84de17",
+          "internal/container/reset_pending_tasks_test.go": "25d2847feeb654bf72530820213c0f6a2248bbaa",
+          "internal/types/interfaces/task_queue.go": "36ef19acd6f301e7797c9a8bbc2c3982f9b10167"
+        },
+        "upstream_final_blobs": {
+          "internal/application/repository/task_queue.go": "31e9f1506754e507e4927f1741886bffeb74808a",
+          "internal/application/repository/task_queue_test.go": "aff11f59a4fce1e5c439b21298741018cc4eb736",
+          "internal/application/service/wiki_deleted_tenant_guard_test.go": "d84c69443936aef234aa676075f9eb422d710f15",
+          "internal/application/service/wiki_ingest.go": "40475d6d350a3413f71099cb229e69347a662d93",
+          "internal/application/service/wiki_ingest_batch.go": "f5cf612c5a1c0ea21aec52d62299b050feb81dae",
+          "internal/container/recover_pending_wiki_tasks.go": "adf242020aa359cfa2d08879afcf4be01bfe8582",
+          "internal/container/reset_pending_tasks_test.go": "4df02aa0bd9bac3aee460a414507463d0391a153",
+          "internal/types/interfaces/task_queue.go": "f58f2d93f083b7802b81d86eaf3a689814cb6f9b"
+        },
+        "source_evidence": [
+          {
+            "path": "internal/application/repository/task_queue.go",
+            "covered_changed_paths": [
+              "internal/application/repository/task_queue.go"
+            ],
+            "functions": [
+              "EnqueueIfKnowledgeBaseActive",
+              "HasActiveTenant",
+              "preparePendingOp",
+              "tenantActiveWithinTx"
+            ],
+            "non_function_evidence": "All eight original changed-path patches reviewed, including complete native93-line service guard fixture, original enqueue/recovery assertions, current complete enqueue/liveness and cleanup helper bodies, complete current recoverPendingWikiTasks, current/final ingest/finalize entry guard context, final complete EnqueueBatchIfKnowledgeBaseActive and Tenant soft-delete field. Unrelated full-file changes not re-reviewed.",
+            "original_parent_blob": "1823732cdf2a43fad0997a5fa6a29c023f54d048",
+            "original_blob": "f35b72128a31d44d7f9d741068758c9ce27f7b64",
+            "local_blob": "d962f98e68407fe73d480c580eb907aa6c9484f5",
+            "upstream_final_blob": "31e9f1506754e507e4927f1741886bffeb74808a",
+            "local_behavior": "Enqueue transaction requires live scoped KB and tenant before insert; startup negated parenthesized KB-and-tenant EXISTS suppresses deleted/missing scopes; ingest/finalize test tenant liveness before model-backed work. Original service fixture is byte-identical original/local/final. Existing original behavior needs no cherry-pick.",
+            "upstream_final_behavior": "Local full files contain later claim, task ownership, finalization, block recording and bounded recovery hooks. Do not replace them with upstream files. Final batch-enqueue atomicity remains a separate follow-up; original liveness fix adds no migration/configuration changes.",
+            "source_note_sha256": "7f9e7a40db59487779b4423e974d64cf7ac4d8ce7327d892549d2ba48e113016"
+          },
+          {
+            "path": "internal/application/repository/task_queue_test.go",
+            "covered_changed_paths": [
+              "internal/application/repository/task_queue_test.go"
+            ],
+            "functions": [
+              "TestTaskPendingOps_EnqueueIfKnowledgeBaseActive"
+            ],
+            "non_function_evidence": "All eight original changed-path patches reviewed, including complete native93-line service guard fixture, original enqueue/recovery assertions, current complete enqueue/liveness and cleanup helper bodies, complete current recoverPendingWikiTasks, current/final ingest/finalize entry guard context, final complete EnqueueBatchIfKnowledgeBaseActive and Tenant soft-delete field. Unrelated full-file changes not re-reviewed.",
+            "original_parent_blob": "87d9bf18f00d0b7b431d4e8867cf24115725a146",
+            "original_blob": "dc8fe547a5f547eaea036f7c32bde88d2d792961",
+            "local_blob": "08aaafd9ff440d925d3df217ceccddc3b15635e8",
+            "upstream_final_blob": "aff11f59a4fce1e5c439b21298741018cc4eb736",
+            "local_behavior": "Enqueue transaction requires live scoped KB and tenant before insert; startup negated parenthesized KB-and-tenant EXISTS suppresses deleted/missing scopes; ingest/finalize test tenant liveness before model-backed work. Original service fixture is byte-identical original/local/final. Existing original behavior needs no cherry-pick.",
+            "upstream_final_behavior": "Local full files contain later claim, task ownership, finalization, block recording and bounded recovery hooks. Do not replace them with upstream files. Final batch-enqueue atomicity remains a separate follow-up; original liveness fix adds no migration/configuration changes.",
+            "source_note_sha256": "7f9e7a40db59487779b4423e974d64cf7ac4d8ce7327d892549d2ba48e113016"
+          },
+          {
+            "path": "internal/application/service/wiki_deleted_tenant_guard_test.go",
+            "covered_changed_paths": [
+              "internal/application/service/wiki_deleted_tenant_guard_test.go"
+            ],
+            "functions": [
+              "DeleteByScope",
+              "HasActiveTenant",
+              "TestWikiTaskSkipsDeletedTenant",
+              "TestWikiTenantGuardFailsOpenOnLookupError",
+              "TestWikiTenantGuardIgnoresZeroTenant",
+              "TestWikiTenantGuardWithoutLivenessCapability"
+            ],
+            "non_function_evidence": "All eight original changed-path patches reviewed, including complete native93-line service guard fixture, original enqueue/recovery assertions, current complete enqueue/liveness and cleanup helper bodies, complete current recoverPendingWikiTasks, current/final ingest/finalize entry guard context, final complete EnqueueBatchIfKnowledgeBaseActive and Tenant soft-delete field. Unrelated full-file changes not re-reviewed.",
+            "original_parent_blob": null,
+            "original_blob": "d84c69443936aef234aa676075f9eb422d710f15",
+            "local_blob": "d84c69443936aef234aa676075f9eb422d710f15",
+            "upstream_final_blob": "d84c69443936aef234aa676075f9eb422d710f15",
+            "local_behavior": "Enqueue transaction requires live scoped KB and tenant before insert; startup negated parenthesized KB-and-tenant EXISTS suppresses deleted/missing scopes; ingest/finalize test tenant liveness before model-backed work. Original service fixture is byte-identical original/local/final. Existing original behavior needs no cherry-pick.",
+            "upstream_final_behavior": "Local full files contain later claim, task ownership, finalization, block recording and bounded recovery hooks. Do not replace them with upstream files. Final batch-enqueue atomicity remains a separate follow-up; original liveness fix adds no migration/configuration changes.",
+            "source_note_sha256": "7f9e7a40db59487779b4423e974d64cf7ac4d8ce7327d892549d2ba48e113016"
+          },
+          {
+            "path": "internal/application/service/wiki_ingest.go",
+            "covered_changed_paths": [
+              "internal/application/service/wiki_ingest.go"
+            ],
+            "functions": [
+              "clearDeletedKnowledgeBasePendingOps",
+              "tenantIsDeleted"
+            ],
+            "non_function_evidence": "All eight original changed-path patches reviewed, including complete native93-line service guard fixture, original enqueue/recovery assertions, current complete enqueue/liveness and cleanup helper bodies, complete current recoverPendingWikiTasks, current/final ingest/finalize entry guard context, final complete EnqueueBatchIfKnowledgeBaseActive and Tenant soft-delete field. Unrelated full-file changes not re-reviewed.",
+            "original_parent_blob": "da081a5ae5afef636d083aae534a1f97cf2a68a2",
+            "original_blob": "097d85f8ab496b772da3bb79070046c6eb84b007",
+            "local_blob": "eaf976d83dcf7189c102d1896b419fa60c27b5bb",
+            "upstream_final_blob": "40475d6d350a3413f71099cb229e69347a662d93",
+            "local_behavior": "Enqueue transaction requires live scoped KB and tenant before insert; startup negated parenthesized KB-and-tenant EXISTS suppresses deleted/missing scopes; ingest/finalize test tenant liveness before model-backed work. Original service fixture is byte-identical original/local/final. Existing original behavior needs no cherry-pick.",
+            "upstream_final_behavior": "Local full files contain later claim, task ownership, finalization, block recording and bounded recovery hooks. Do not replace them with upstream files. Final batch-enqueue atomicity remains a separate follow-up; original liveness fix adds no migration/configuration changes.",
+            "source_note_sha256": "7f9e7a40db59487779b4423e974d64cf7ac4d8ce7327d892549d2ba48e113016"
+          },
+          {
+            "path": "internal/application/service/wiki_ingest_batch.go",
+            "covered_changed_paths": [
+              "internal/application/service/wiki_ingest_batch.go"
+            ],
+            "functions": [
+              "ProcessWikiFinalize",
+              "ProcessWikiIngest"
+            ],
+            "non_function_evidence": "All eight original changed-path patches reviewed, including complete native93-line service guard fixture, original enqueue/recovery assertions, current complete enqueue/liveness and cleanup helper bodies, complete current recoverPendingWikiTasks, current/final ingest/finalize entry guard context, final complete EnqueueBatchIfKnowledgeBaseActive and Tenant soft-delete field. Unrelated full-file changes not re-reviewed.",
+            "original_parent_blob": "d2d79414b3cef202947b8cd1b3056dbc1b980653",
+            "original_blob": "f1d92ad5ff2b0cf66d18c7606c90ba53e2f1208a",
+            "local_blob": "62474374f936c1c234e4cce40a947a7df127fa6b",
+            "upstream_final_blob": "f5cf612c5a1c0ea21aec52d62299b050feb81dae",
+            "local_behavior": "Enqueue transaction requires live scoped KB and tenant before insert; startup negated parenthesized KB-and-tenant EXISTS suppresses deleted/missing scopes; ingest/finalize test tenant liveness before model-backed work. Original service fixture is byte-identical original/local/final. Existing original behavior needs no cherry-pick.",
+            "upstream_final_behavior": "Local full files contain later claim, task ownership, finalization, block recording and bounded recovery hooks. Do not replace them with upstream files. Final batch-enqueue atomicity remains a separate follow-up; original liveness fix adds no migration/configuration changes.",
+            "source_note_sha256": "7f9e7a40db59487779b4423e974d64cf7ac4d8ce7327d892549d2ba48e113016"
+          },
+          {
+            "path": "internal/container/recover_pending_wiki_tasks.go",
+            "covered_changed_paths": [
+              "internal/container/recover_pending_wiki_tasks.go"
+            ],
+            "functions": [
+              "recoverPendingWikiTasks"
+            ],
+            "non_function_evidence": "All eight original changed-path patches reviewed, including complete native93-line service guard fixture, original enqueue/recovery assertions, current complete enqueue/liveness and cleanup helper bodies, complete current recoverPendingWikiTasks, current/final ingest/finalize entry guard context, final complete EnqueueBatchIfKnowledgeBaseActive and Tenant soft-delete field. Unrelated full-file changes not re-reviewed.",
+            "original_parent_blob": "1867e055e068c129141910dc7578cbf1052c6350",
+            "original_blob": "adf242020aa359cfa2d08879afcf4be01bfe8582",
+            "local_blob": "3c5fa6d53ec3bc98bbbba7a529a4dd780d84de17",
+            "upstream_final_blob": "adf242020aa359cfa2d08879afcf4be01bfe8582",
+            "local_behavior": "Enqueue transaction requires live scoped KB and tenant before insert; startup negated parenthesized KB-and-tenant EXISTS suppresses deleted/missing scopes; ingest/finalize test tenant liveness before model-backed work. Original service fixture is byte-identical original/local/final. Existing original behavior needs no cherry-pick.",
+            "upstream_final_behavior": "Local full files contain later claim, task ownership, finalization, block recording and bounded recovery hooks. Do not replace them with upstream files. Final batch-enqueue atomicity remains a separate follow-up; original liveness fix adds no migration/configuration changes.",
+            "source_note_sha256": "7f9e7a40db59487779b4423e974d64cf7ac4d8ce7327d892549d2ba48e113016"
+          },
+          {
+            "path": "internal/container/reset_pending_tasks_test.go",
+            "covered_changed_paths": [
+              "internal/container/reset_pending_tasks_test.go"
+            ],
+            "functions": [
+              "TestRecoverPendingWikiTasks_RecreatesOneTriggerPerLaneAndKB",
+              "setupResetPendingDB"
+            ],
+            "non_function_evidence": "All eight original changed-path patches reviewed, including complete native93-line service guard fixture, original enqueue/recovery assertions, current complete enqueue/liveness and cleanup helper bodies, complete current recoverPendingWikiTasks, current/final ingest/finalize entry guard context, final complete EnqueueBatchIfKnowledgeBaseActive and Tenant soft-delete field. Unrelated full-file changes not re-reviewed.",
+            "original_parent_blob": "47d4c02483f6fea187e6634a544f15c80003ee7d",
+            "original_blob": "4df02aa0bd9bac3aee460a414507463d0391a153",
+            "local_blob": "25d2847feeb654bf72530820213c0f6a2248bbaa",
+            "upstream_final_blob": "4df02aa0bd9bac3aee460a414507463d0391a153",
+            "local_behavior": "Enqueue transaction requires live scoped KB and tenant before insert; startup negated parenthesized KB-and-tenant EXISTS suppresses deleted/missing scopes; ingest/finalize test tenant liveness before model-backed work. Original service fixture is byte-identical original/local/final. Existing original behavior needs no cherry-pick.",
+            "upstream_final_behavior": "Local full files contain later claim, task ownership, finalization, block recording and bounded recovery hooks. Do not replace them with upstream files. Final batch-enqueue atomicity remains a separate follow-up; original liveness fix adds no migration/configuration changes.",
+            "source_note_sha256": "7f9e7a40db59487779b4423e974d64cf7ac4d8ce7327d892549d2ba48e113016"
+          },
+          {
+            "path": "internal/types/interfaces/task_queue.go",
+            "covered_changed_paths": [
+              "internal/types/interfaces/task_queue.go"
+            ],
+            "functions": [],
+            "non_function_evidence": "All eight original changed-path patches reviewed, including complete native93-line service guard fixture, original enqueue/recovery assertions, current complete enqueue/liveness and cleanup helper bodies, complete current recoverPendingWikiTasks, current/final ingest/finalize entry guard context, final complete EnqueueBatchIfKnowledgeBaseActive and Tenant soft-delete field. Unrelated full-file changes not re-reviewed.",
+            "original_parent_blob": "c2fae3f0c552a6abfaf6c923fdb85b1f40f5dad8",
+            "original_blob": "e6d8dfd752864cce17e4962845a2bfcda29cd5ab",
+            "local_blob": "36ef19acd6f301e7797c9a8bbc2c3982f9b10167",
+            "upstream_final_blob": "f58f2d93f083b7802b81d86eaf3a689814cb6f9b",
+            "local_behavior": "Enqueue transaction requires live scoped KB and tenant before insert; startup negated parenthesized KB-and-tenant EXISTS suppresses deleted/missing scopes; ingest/finalize test tenant liveness before model-backed work. Original service fixture is byte-identical original/local/final. Existing original behavior needs no cherry-pick.",
+            "upstream_final_behavior": "Local full files contain later claim, task ownership, finalization, block recording and bounded recovery hooks. Do not replace them with upstream files. Final batch-enqueue atomicity remains a separate follow-up; original liveness fix adds no migration/configuration changes.",
+            "source_note_sha256": "7f9e7a40db59487779b4423e974d64cf7ac4d8ce7327d892549d2ba48e113016"
+          }
+        ],
+        "difference": "Enqueue transaction requires live scoped KB and tenant before insert; startup negated parenthesized KB-and-tenant EXISTS suppresses deleted/missing scopes; ingest/finalize test tenant liveness before model-backed work. Original service fixture is byte-identical original/local/final. Existing original behavior needs no cherry-pick. Local full files contain later claim, task ownership, finalization, block recording and bounded recovery hooks. Do not replace them with upstream files. Final batch-enqueue atomicity remains a separate follow-up; original liveness fix adds no migration/configuration changes.",
+        "dependency_review": "Tenant uses gorm.DeletedAt; HasActiveTenant delegates to tenantActiveWithinTx. Scoped cleaner uses bounded cleanup context and DeleteByScope. Current recovery adds existing finalize callback/language handling; preserve those local hooks. Final batch enqueue validates one tenant/KB/lane then creates bounded batches under the same liveness transaction; this later atomic-batch feature is a separate chain, not implied by original coverage.",
+        "risk": "Consumer helper deliberately fails open on lookup errors/absent capability/zero tenant; source review does not prove race-free protection against deletion after the lookup or transient lookup failures before every remote call. No new live cleanup or tenant deletion was performed. Scope deletion for already-deleted tenants is not authorization to clear active backlog, histories or unknown model-call receipts. Keep existing physical-call audit/recovery and source-proof mechanisms.",
+        "validation": "SOURCE_ONLY_RUNTIME_NOT_RUN; CI_AND_DEPLOYMENT_ARE_SEPARATELY_RECORDED",
+        "whole_file_comparison": "All eight original changed-path patches reviewed, including complete native93-line service guard fixture, original enqueue/recovery assertions, current complete enqueue/liveness and cleanup helper bodies, complete current recoverPendingWikiTasks, current/final ingest/finalize entry guard context, final complete EnqueueBatchIfKnowledgeBaseActive and Tenant soft-delete field. Unrelated full-file changes not re-reviewed.",
+        "configuration_migration_review": "All original changed files are Go implementation, interface or native tests; no SQL/config changes. No new dependencies required for already-present original capability.",
+        "dependency_bindings": {
+          "internal/types/tenant.go": {
+            "0d66f8a7440bc7ef9abb5cb45f1a721095d93fec": "d758aa85f99b015c18e372bcf2dc80941c510b33",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "a6e306d765070c3fbe1ab9d4ec27884f261d5b66"
+          }
+        },
+        "complete_source_note": {
+          "commit": "c57766cc76061acb4fdd2668ca0eb5e76aa4d015",
+          "subject": "Deleted-tenant Wiki enqueue/recovery and consumer liveness guards (#3602)",
+          "decision": "ALREADY_PRESENT",
+          "local": "0d66f8a7440bc7ef9abb5cb45f1a721095d93fec",
+          "final": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+          "parent": "23832fabad7b0a0fac98360a6d12825032f2fc76",
+          "original_paths": [
+            "internal/application/repository/task_queue.go",
+            "internal/application/repository/task_queue_test.go",
+            "internal/application/service/wiki_deleted_tenant_guard_test.go",
+            "internal/application/service/wiki_ingest.go",
+            "internal/application/service/wiki_ingest_batch.go",
+            "internal/container/recover_pending_wiki_tasks.go",
+            "internal/container/reset_pending_tasks_test.go",
+            "internal/types/interfaces/task_queue.go"
+          ],
+          "source_scope": "All eight original changed-path patches reviewed, including complete native93-line service guard fixture, original enqueue/recovery assertions, current complete enqueue/liveness and cleanup helper bodies, complete current recoverPendingWikiTasks, current/final ingest/finalize entry guard context, final complete EnqueueBatchIfKnowledgeBaseActive and Tenant soft-delete field. Unrelated full-file changes not re-reviewed.",
+          "behavior": "Enqueue transaction requires live scoped KB and tenant before insert; startup negated parenthesized KB-and-tenant EXISTS suppresses deleted/missing scopes; ingest/finalize test tenant liveness before model-backed work. Original service fixture is byte-identical original/local/final. Existing original behavior needs no cherry-pick.",
+          "dependencies": "Tenant uses gorm.DeletedAt; HasActiveTenant delegates to tenantActiveWithinTx. Scoped cleaner uses bounded cleanup context and DeleteByScope. Current recovery adds existing finalize callback/language handling; preserve those local hooks. Final batch enqueue validates one tenant/KB/lane then creates bounded batches under the same liveness transaction; this later atomic-batch feature is a separate chain, not implied by original coverage.",
+          "tests_source": "Read original full TestWikiTaskSkipsDeletedTenant, fails-open lookup, missing capability and zero-tenant fixtures; current full enqueue guard fixture including live KB/deleted tenant and exact retained-row count; current full recovery fixture including deleted tenant/live KB and expected3 triggers/4 rows. Native tests inspected, not run in this source review.",
+          "risk": "Consumer helper deliberately fails open on lookup errors/absent capability/zero tenant; source review does not prove race-free protection against deletion after the lookup or transient lookup failures before every remote call. No new live cleanup or tenant deletion was performed. Scope deletion for already-deleted tenants is not authorization to clear active backlog, histories or unknown model-call receipts. Keep existing physical-call audit/recovery and source-proof mechanisms.",
+          "differences": "Local full files contain later claim, task ownership, finalization, block recording and bounded recovery hooks. Do not replace them with upstream files. Final batch-enqueue atomicity remains a separate follow-up; original liveness fix adds no migration/configuration changes.",
+          "configuration_migrations": "All original changed files are Go implementation, interface or native tests; no SQL/config changes. No new dependencies required for already-present original capability.",
+          "runtime": "NOT_RUN",
+          "public_count_addition": 0,
+          "maps": {
+            "parent": {
+              "internal/application/repository/task_queue.go": "1823732cdf2a43fad0997a5fa6a29c023f54d048",
+              "internal/application/repository/task_queue_test.go": "87d9bf18f00d0b7b431d4e8867cf24115725a146",
+              "internal/application/service/wiki_deleted_tenant_guard_test.go": null,
+              "internal/application/service/wiki_ingest.go": "da081a5ae5afef636d083aae534a1f97cf2a68a2",
+              "internal/application/service/wiki_ingest_batch.go": "d2d79414b3cef202947b8cd1b3056dbc1b980653",
+              "internal/container/recover_pending_wiki_tasks.go": "1867e055e068c129141910dc7578cbf1052c6350",
+              "internal/container/reset_pending_tasks_test.go": "47d4c02483f6fea187e6634a544f15c80003ee7d",
+              "internal/types/interfaces/task_queue.go": "c2fae3f0c552a6abfaf6c923fdb85b1f40f5dad8"
+            },
+            "original": {
+              "internal/application/repository/task_queue.go": "f35b72128a31d44d7f9d741068758c9ce27f7b64",
+              "internal/application/repository/task_queue_test.go": "dc8fe547a5f547eaea036f7c32bde88d2d792961",
+              "internal/application/service/wiki_deleted_tenant_guard_test.go": "d84c69443936aef234aa676075f9eb422d710f15",
+              "internal/application/service/wiki_ingest.go": "097d85f8ab496b772da3bb79070046c6eb84b007",
+              "internal/application/service/wiki_ingest_batch.go": "f1d92ad5ff2b0cf66d18c7606c90ba53e2f1208a",
+              "internal/container/recover_pending_wiki_tasks.go": "adf242020aa359cfa2d08879afcf4be01bfe8582",
+              "internal/container/reset_pending_tasks_test.go": "4df02aa0bd9bac3aee460a414507463d0391a153",
+              "internal/types/interfaces/task_queue.go": "e6d8dfd752864cce17e4962845a2bfcda29cd5ab"
+            },
+            "local": {
+              "internal/application/repository/task_queue.go": "d962f98e68407fe73d480c580eb907aa6c9484f5",
+              "internal/application/repository/task_queue_test.go": "08aaafd9ff440d925d3df217ceccddc3b15635e8",
+              "internal/application/service/wiki_deleted_tenant_guard_test.go": "d84c69443936aef234aa676075f9eb422d710f15",
+              "internal/application/service/wiki_ingest.go": "eaf976d83dcf7189c102d1896b419fa60c27b5bb",
+              "internal/application/service/wiki_ingest_batch.go": "62474374f936c1c234e4cce40a947a7df127fa6b",
+              "internal/container/recover_pending_wiki_tasks.go": "3c5fa6d53ec3bc98bbbba7a529a4dd780d84de17",
+              "internal/container/reset_pending_tasks_test.go": "25d2847feeb654bf72530820213c0f6a2248bbaa",
+              "internal/types/interfaces/task_queue.go": "36ef19acd6f301e7797c9a8bbc2c3982f9b10167"
+            },
+            "final": {
+              "internal/application/repository/task_queue.go": "31e9f1506754e507e4927f1741886bffeb74808a",
+              "internal/application/repository/task_queue_test.go": "aff11f59a4fce1e5c439b21298741018cc4eb736",
+              "internal/application/service/wiki_deleted_tenant_guard_test.go": "d84c69443936aef234aa676075f9eb422d710f15",
+              "internal/application/service/wiki_ingest.go": "40475d6d350a3413f71099cb229e69347a662d93",
+              "internal/application/service/wiki_ingest_batch.go": "f5cf612c5a1c0ea21aec52d62299b050feb81dae",
+              "internal/container/recover_pending_wiki_tasks.go": "adf242020aa359cfa2d08879afcf4be01bfe8582",
+              "internal/container/reset_pending_tasks_test.go": "4df02aa0bd9bac3aee460a414507463d0391a153",
+              "internal/types/interfaces/task_queue.go": "f58f2d93f083b7802b81d86eaf3a689814cb6f9b"
+            }
+          },
+          "dependency_maps": {
+            "internal/types/tenant.go": {
+              "0d66f8a7440bc7ef9abb5cb45f1a721095d93fec": "d758aa85f99b015c18e372bcf2dc80941c510b33",
+              "71c32af9273482e0dad013d0e3bea2f4d719516c": "a6e306d765070c3fbe1ab9d4ec27884f261d5b66"
+            }
+          },
+          "original_patch_sha256": "5fe8b7a112e62e46cc267c5f6d843f7c0354b87506e69465dff7637fd0a7bc03",
+          "functions_by_path": {
+            "internal/application/repository/task_queue.go": [
+              "EnqueueIfKnowledgeBaseActive",
+              "tenantActiveWithinTx",
+              "HasActiveTenant"
+            ],
+            "internal/application/repository/task_queue_test.go": [
+              "TestTaskPendingOps_EnqueueIfKnowledgeBaseActive"
+            ],
+            "internal/application/service/wiki_deleted_tenant_guard_test.go": [
+              "TestWikiTaskSkipsDeletedTenant",
+              "TestWikiTenantGuardFailsOpenOnLookupError",
+              "TestWikiTenantGuardWithoutLivenessCapability",
+              "TestWikiTenantGuardIgnoresZeroTenant"
+            ],
+            "internal/application/service/wiki_ingest.go": [
+              "tenantIsDeleted"
+            ],
+            "internal/application/service/wiki_ingest_batch.go": [
+              "ProcessWikiIngest",
+              "ProcessWikiFinalize"
+            ],
+            "internal/container/recover_pending_wiki_tasks.go": [
+              "recoverPendingWikiTasks"
+            ],
+            "internal/container/reset_pending_tasks_test.go": [
+              "setupResetPendingDB",
+              "TestRecoverPendingWikiTasks_RecreatesOneTriggerPerLaneAndKB"
+            ],
+            "internal/types/interfaces/task_queue.go": []
+          }
+        },
+        "baseline_reconfirmation": "All original changed-path blobs equal frozen inventory baseline despite differing contextual commit SHAs.",
+        "evidence_document": "176-source-and-release-readiness.md",
+        "canonical_original_patch_sha256": "5fe8b7a112e62e46cc267c5f6d843f7c0354b87506e69465dff7637fd0a7bc03",
+        "status": "REVIEWED_SOURCE_ONLY",
+        "independent_new_semantic_review_count": 1,
+        "first_public_original_coverage_count": 1,
+        "recovered_private_review_count": 0
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "653307b5c72d90aa6e43ac2f43bdcf859d14d0ad",
@@ -76816,7 +77578,7 @@
       "equivalent_local_commits": [],
       "presence_evidence": "ANCESTRY",
       "decision": "ALREADY_PRESENT",
-      "semantic_review": "PENDING",
+      "semantic_review": "REVIEWED",
       "paths": [
         "internal/agent/const.go",
         "internal/agent/retry_delay_test.go",
@@ -76848,7 +77610,233 @@
         "internal/agent/think.go",
         "internal/models/api/endpoint.go",
         "internal/models/api/endpoint_test.go"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "ALREADY_PRESENT",
+        "upstream_prs": [],
+        "reviewed_local_sha": "221065525c6b3f67de36816db59d1f97eaf30b7a",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "original_parent_sha": "15d484552140eafe491e01d7f7bbfb558515801b",
+        "original_commit_paths": [
+          "internal/agent/const.go",
+          "internal/agent/retry_delay_test.go",
+          "internal/agent/think.go",
+          "internal/models/api/endpoint.go",
+          "internal/models/api/endpoint_test.go"
+        ],
+        "original_parent_blobs": {
+          "internal/agent/const.go": "cffb61c03ad8456eaaa9c447b3219dbfc3afd333",
+          "internal/agent/retry_delay_test.go": null,
+          "internal/agent/think.go": "c8b88952d9cb68ddb4e4177a4f73e44c16036492",
+          "internal/models/api/endpoint.go": "5075753a6e5a9173d29098e0497597954d812b87",
+          "internal/models/api/endpoint_test.go": null
+        },
+        "original_blobs": {
+          "internal/agent/const.go": "fb6104df1c635f90910271cf0970d2b3615d347f",
+          "internal/agent/retry_delay_test.go": "f5322ccfd128a69e360be5c30a652c40a1e8ecb7",
+          "internal/agent/think.go": "e7a5ad109911cb2f3f4fe3ae7977c73ec80dc18c",
+          "internal/models/api/endpoint.go": "3df928d09ef33db0d5b0b30ecfcd5ee57e3db017",
+          "internal/models/api/endpoint_test.go": "284380b6b2168e9698e5ed4dbc89e5164ed2115f"
+        },
+        "local_blobs": {
+          "internal/agent/const.go": "fb6104df1c635f90910271cf0970d2b3615d347f",
+          "internal/agent/retry_delay_test.go": "f5322ccfd128a69e360be5c30a652c40a1e8ecb7",
+          "internal/agent/think.go": "e7a5ad109911cb2f3f4fe3ae7977c73ec80dc18c",
+          "internal/models/api/endpoint.go": "3df928d09ef33db0d5b0b30ecfcd5ee57e3db017",
+          "internal/models/api/endpoint_test.go": "b59a63ca887d537dc96fac1ca1632520dc4fb048"
+        },
+        "upstream_final_blobs": {
+          "internal/agent/const.go": "9a64ae0a4710c1b1da97368a87feefd3b97eace0",
+          "internal/agent/retry_delay_test.go": "f5322ccfd128a69e360be5c30a652c40a1e8ecb7",
+          "internal/agent/think.go": "7528fc1f17bacf81204e0e29781d311b645779d8",
+          "internal/models/api/endpoint.go": "d69f497eb2c8a9dc96cf47ed1a64f0df5bf7d755",
+          "internal/models/api/endpoint_test.go": "ea73710bbb49fca210adb7700a68eed8a3b7b96b"
+        },
+        "source_evidence": [
+          {
+            "path": "internal/agent/const.go",
+            "covered_changed_paths": [
+              "internal/agent/const.go"
+            ],
+            "functions": [
+              "isTransientError",
+              "llmRetryDelay"
+            ],
+            "non_function_evidence": "All five original changed-file patches including complete38-line agent regression and58-line endpoint regression inspected. Current Do/RetryAfter/parseRetryAfter/isTransientError/llmRetryDelay and entire current callLLMWithRetry read; final corresponding HTTP/delay helpers and retry loop read. Native named endpoint test bodies read; agent retry fixture byte-identical original/local/final. Later full Endpoint/Agent framework changes are not all claimed reviewed.",
+            "original_parent_blob": "cffb61c03ad8456eaaa9c447b3219dbfc3afd333",
+            "original_blob": "fb6104df1c635f90910271cf0970d2b3615d347f",
+            "local_blob": "fb6104df1c635f90910271cf0970d2b3615d347f",
+            "upstream_final_blob": "9a64ae0a4710c1b1da97368a87feefd3b97eace0",
+            "local_behavior": "HTTPError retains response headers. RetryAfter handles positive seconds or future HTTP dates, absent/malformed/past as zero. Agent errors.As preserves wrapped HTTP errors and waits max(linear attempt seconds,min(provider wait,30seconds)); two retries are bounded and context cancellation interrupts the wait before another call. Typed400 is not transient merely because body contains timeout text.",
+            "upstream_final_behavior": "Original purpose is present despite unrelated whole-file changes. Final provider-delay helpers have same logic; final Agent adds recovery/context features absent locally, not implied implemented by delay equivalence. No DB migration/configuration changes in original commit.",
+            "source_note_sha256": "3cfc9e8049f6d0799ed6ba561440a2b2e89a50467d4bf9dd37b96fdced785050"
+          },
+          {
+            "path": "internal/agent/retry_delay_test.go",
+            "covered_changed_paths": [
+              "internal/agent/retry_delay_test.go"
+            ],
+            "functions": [
+              "TestLLMRetryDelayHonoursRetryAfter"
+            ],
+            "non_function_evidence": "All five original changed-file patches including complete38-line agent regression and58-line endpoint regression inspected. Current Do/RetryAfter/parseRetryAfter/isTransientError/llmRetryDelay and entire current callLLMWithRetry read; final corresponding HTTP/delay helpers and retry loop read. Native named endpoint test bodies read; agent retry fixture byte-identical original/local/final. Later full Endpoint/Agent framework changes are not all claimed reviewed.",
+            "original_parent_blob": null,
+            "original_blob": "f5322ccfd128a69e360be5c30a652c40a1e8ecb7",
+            "local_blob": "f5322ccfd128a69e360be5c30a652c40a1e8ecb7",
+            "upstream_final_blob": "f5322ccfd128a69e360be5c30a652c40a1e8ecb7",
+            "local_behavior": "HTTPError retains response headers. RetryAfter handles positive seconds or future HTTP dates, absent/malformed/past as zero. Agent errors.As preserves wrapped HTTP errors and waits max(linear attempt seconds,min(provider wait,30seconds)); two retries are bounded and context cancellation interrupts the wait before another call. Typed400 is not transient merely because body contains timeout text.",
+            "upstream_final_behavior": "Original purpose is present despite unrelated whole-file changes. Final provider-delay helpers have same logic; final Agent adds recovery/context features absent locally, not implied implemented by delay equivalence. No DB migration/configuration changes in original commit.",
+            "source_note_sha256": "3cfc9e8049f6d0799ed6ba561440a2b2e89a50467d4bf9dd37b96fdced785050"
+          },
+          {
+            "path": "internal/agent/think.go",
+            "covered_changed_paths": [
+              "internal/agent/think.go"
+            ],
+            "functions": [
+              "callLLMWithRetry"
+            ],
+            "non_function_evidence": "All five original changed-file patches including complete38-line agent regression and58-line endpoint regression inspected. Current Do/RetryAfter/parseRetryAfter/isTransientError/llmRetryDelay and entire current callLLMWithRetry read; final corresponding HTTP/delay helpers and retry loop read. Native named endpoint test bodies read; agent retry fixture byte-identical original/local/final. Later full Endpoint/Agent framework changes are not all claimed reviewed.",
+            "original_parent_blob": "c8b88952d9cb68ddb4e4177a4f73e44c16036492",
+            "original_blob": "e7a5ad109911cb2f3f4fe3ae7977c73ec80dc18c",
+            "local_blob": "e7a5ad109911cb2f3f4fe3ae7977c73ec80dc18c",
+            "upstream_final_blob": "7528fc1f17bacf81204e0e29781d311b645779d8",
+            "local_behavior": "HTTPError retains response headers. RetryAfter handles positive seconds or future HTTP dates, absent/malformed/past as zero. Agent errors.As preserves wrapped HTTP errors and waits max(linear attempt seconds,min(provider wait,30seconds)); two retries are bounded and context cancellation interrupts the wait before another call. Typed400 is not transient merely because body contains timeout text.",
+            "upstream_final_behavior": "Original purpose is present despite unrelated whole-file changes. Final provider-delay helpers have same logic; final Agent adds recovery/context features absent locally, not implied implemented by delay equivalence. No DB migration/configuration changes in original commit.",
+            "source_note_sha256": "3cfc9e8049f6d0799ed6ba561440a2b2e89a50467d4bf9dd37b96fdced785050"
+          },
+          {
+            "path": "internal/models/api/endpoint.go",
+            "covered_changed_paths": [
+              "internal/models/api/endpoint.go"
+            ],
+            "functions": [
+              "Do",
+              "Error",
+              "RetryAfter",
+              "parseRetryAfter"
+            ],
+            "non_function_evidence": "All five original changed-file patches including complete38-line agent regression and58-line endpoint regression inspected. Current Do/RetryAfter/parseRetryAfter/isTransientError/llmRetryDelay and entire current callLLMWithRetry read; final corresponding HTTP/delay helpers and retry loop read. Native named endpoint test bodies read; agent retry fixture byte-identical original/local/final. Later full Endpoint/Agent framework changes are not all claimed reviewed.",
+            "original_parent_blob": "5075753a6e5a9173d29098e0497597954d812b87",
+            "original_blob": "3df928d09ef33db0d5b0b30ecfcd5ee57e3db017",
+            "local_blob": "3df928d09ef33db0d5b0b30ecfcd5ee57e3db017",
+            "upstream_final_blob": "d69f497eb2c8a9dc96cf47ed1a64f0df5bf7d755",
+            "local_behavior": "HTTPError retains response headers. RetryAfter handles positive seconds or future HTTP dates, absent/malformed/past as zero. Agent errors.As preserves wrapped HTTP errors and waits max(linear attempt seconds,min(provider wait,30seconds)); two retries are bounded and context cancellation interrupts the wait before another call. Typed400 is not transient merely because body contains timeout text.",
+            "upstream_final_behavior": "Original purpose is present despite unrelated whole-file changes. Final provider-delay helpers have same logic; final Agent adds recovery/context features absent locally, not implied implemented by delay equivalence. No DB migration/configuration changes in original commit.",
+            "source_note_sha256": "3cfc9e8049f6d0799ed6ba561440a2b2e89a50467d4bf9dd37b96fdced785050"
+          },
+          {
+            "path": "internal/models/api/endpoint_test.go",
+            "covered_changed_paths": [
+              "internal/models/api/endpoint_test.go"
+            ],
+            "functions": [
+              "TestDoKeepsHeadersOnHTTPError",
+              "TestParseRetryAfter",
+              "TestRetryAfterOnNilError"
+            ],
+            "non_function_evidence": "All five original changed-file patches including complete38-line agent regression and58-line endpoint regression inspected. Current Do/RetryAfter/parseRetryAfter/isTransientError/llmRetryDelay and entire current callLLMWithRetry read; final corresponding HTTP/delay helpers and retry loop read. Native named endpoint test bodies read; agent retry fixture byte-identical original/local/final. Later full Endpoint/Agent framework changes are not all claimed reviewed.",
+            "original_parent_blob": null,
+            "original_blob": "284380b6b2168e9698e5ed4dbc89e5164ed2115f",
+            "local_blob": "b59a63ca887d537dc96fac1ca1632520dc4fb048",
+            "upstream_final_blob": "ea73710bbb49fca210adb7700a68eed8a3b7b96b",
+            "local_behavior": "HTTPError retains response headers. RetryAfter handles positive seconds or future HTTP dates, absent/malformed/past as zero. Agent errors.As preserves wrapped HTTP errors and waits max(linear attempt seconds,min(provider wait,30seconds)); two retries are bounded and context cancellation interrupts the wait before another call. Typed400 is not transient merely because body contains timeout text.",
+            "upstream_final_behavior": "Original purpose is present despite unrelated whole-file changes. Final provider-delay helpers have same logic; final Agent adds recovery/context features absent locally, not implied implemented by delay equivalence. No DB migration/configuration changes in original commit.",
+            "source_note_sha256": "3cfc9e8049f6d0799ed6ba561440a2b2e89a50467d4bf9dd37b96fdced785050"
+          }
+        ],
+        "difference": "HTTPError retains response headers. RetryAfter handles positive seconds or future HTTP dates, absent/malformed/past as zero. Agent errors.As preserves wrapped HTTP errors and waits max(linear attempt seconds,min(provider wait,30seconds)); two retries are bounded and context cancellation interrupts the wait before another call. Typed400 is not transient merely because body contains timeout text. Original purpose is present despite unrelated whole-file changes. Final provider-delay helpers have same logic; final Agent adds recovery/context features absent locally, not implied implemented by delay equivalence. No DB migration/configuration changes in original commit.",
+        "dependency_review": "Endpoint.Do preserves transport errors and closes non2xx bodies after bounded1MiB read. Native httptest fixture proves the retained12second header shape; deterministic date fixture covers future/past dates, spaces, malformed, negative and nil. Existing Agent streaming/call wrapper and model-call governance are reused, not replaced. Later final runtime notices, invalid protocol recovery, compaction-input and debug-preview deltas remain separate chains.",
+        "risk": "30second cap intentionally permits retry before a longer provider deadline; this is bounded UX policy, not provider quota compliance. Seconds multiply into time.Duration without saturating huge values in both local/final, so pathological numeric headers remain a separate robustness concern. Source inspection does not prove every provider preserves headers, every physical model call is safe to replay, total costs, or actual vendor throttling behavior. Preserve unknown-result no-replay/physical-call controls.",
+        "validation": "SOURCE_ONLY_RUNTIME_NOT_RUN; CI_AND_DEPLOYMENT_ARE_SEPARATELY_RECORDED",
+        "whole_file_comparison": "All five original changed-file patches including complete38-line agent regression and58-line endpoint regression inspected. Current Do/RetryAfter/parseRetryAfter/isTransientError/llmRetryDelay and entire current callLLMWithRetry read; final corresponding HTTP/delay helpers and retry loop read. Native named endpoint test bodies read; agent retry fixture byte-identical original/local/final. Later full Endpoint/Agent framework changes are not all claimed reviewed.",
+        "configuration_migration_review": "No original SQL/config changes; existing two retry count and30second delay cap remain. No deployment/model reconfiguration.",
+        "dependency_bindings": {},
+        "complete_source_note": {
+          "commit": "cf079b8dcd3315b46f1a2c848837f851ec61e04c",
+          "subject": "Retain Retry-After and respect bounded provider delay in Agent retries",
+          "decision": "ALREADY_PRESENT",
+          "local": "bde8701926707bf6c4618ff2d226d5ada0c7afc9",
+          "final": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+          "parent": "15d484552140eafe491e01d7f7bbfb558515801b",
+          "original_paths": [
+            "internal/agent/const.go",
+            "internal/agent/retry_delay_test.go",
+            "internal/agent/think.go",
+            "internal/models/api/endpoint.go",
+            "internal/models/api/endpoint_test.go"
+          ],
+          "source_scope": "All five original changed-file patches including complete38-line agent regression and58-line endpoint regression inspected. Current Do/RetryAfter/parseRetryAfter/isTransientError/llmRetryDelay and entire current callLLMWithRetry read; final corresponding HTTP/delay helpers and retry loop read. Native named endpoint test bodies read; agent retry fixture byte-identical original/local/final. Later full Endpoint/Agent framework changes are not all claimed reviewed.",
+          "behavior": "HTTPError retains response headers. RetryAfter handles positive seconds or future HTTP dates, absent/malformed/past as zero. Agent errors.As preserves wrapped HTTP errors and waits max(linear attempt seconds,min(provider wait,30seconds)); two retries are bounded and context cancellation interrupts the wait before another call. Typed400 is not transient merely because body contains timeout text.",
+          "dependencies": "Endpoint.Do preserves transport errors and closes non2xx bodies after bounded1MiB read. Native httptest fixture proves the retained12second header shape; deterministic date fixture covers future/past dates, spaces, malformed, negative and nil. Existing Agent streaming/call wrapper and model-call governance are reused, not replaced. Later final runtime notices, invalid protocol recovery, compaction-input and debug-preview deltas remain separate chains.",
+          "tests_source": "Read all six TestLLMRetryDelayHonoursRetryAfter cases and current named HTTP tests. Source review only; no remote request or new behavior-test execution performed. Native fixtures use controlled httptest, not vendor service acceptance.",
+          "differences": "Original purpose is present despite unrelated whole-file changes. Final provider-delay helpers have same logic; final Agent adds recovery/context features absent locally, not implied implemented by delay equivalence. No DB migration/configuration changes in original commit.",
+          "risk": "30second cap intentionally permits retry before a longer provider deadline; this is bounded UX policy, not provider quota compliance. Seconds multiply into time.Duration without saturating huge values in both local/final, so pathological numeric headers remain a separate robustness concern. Source inspection does not prove every provider preserves headers, every physical model call is safe to replay, total costs, or actual vendor throttling behavior. Preserve unknown-result no-replay/physical-call controls.",
+          "configuration_migrations": "No original SQL/config changes; existing two retry count and30second delay cap remain. No deployment/model reconfiguration.",
+          "runtime": "NOT_RUN",
+          "public_count_addition": 0,
+          "maps": {
+            "parent": {
+              "internal/agent/const.go": "cffb61c03ad8456eaaa9c447b3219dbfc3afd333",
+              "internal/agent/retry_delay_test.go": null,
+              "internal/agent/think.go": "c8b88952d9cb68ddb4e4177a4f73e44c16036492",
+              "internal/models/api/endpoint.go": "5075753a6e5a9173d29098e0497597954d812b87",
+              "internal/models/api/endpoint_test.go": null
+            },
+            "original": {
+              "internal/agent/const.go": "fb6104df1c635f90910271cf0970d2b3615d347f",
+              "internal/agent/retry_delay_test.go": "f5322ccfd128a69e360be5c30a652c40a1e8ecb7",
+              "internal/agent/think.go": "e7a5ad109911cb2f3f4fe3ae7977c73ec80dc18c",
+              "internal/models/api/endpoint.go": "3df928d09ef33db0d5b0b30ecfcd5ee57e3db017",
+              "internal/models/api/endpoint_test.go": "284380b6b2168e9698e5ed4dbc89e5164ed2115f"
+            },
+            "local": {
+              "internal/agent/const.go": "fb6104df1c635f90910271cf0970d2b3615d347f",
+              "internal/agent/retry_delay_test.go": "f5322ccfd128a69e360be5c30a652c40a1e8ecb7",
+              "internal/agent/think.go": "e7a5ad109911cb2f3f4fe3ae7977c73ec80dc18c",
+              "internal/models/api/endpoint.go": "3df928d09ef33db0d5b0b30ecfcd5ee57e3db017",
+              "internal/models/api/endpoint_test.go": "b59a63ca887d537dc96fac1ca1632520dc4fb048"
+            },
+            "final": {
+              "internal/agent/const.go": "9a64ae0a4710c1b1da97368a87feefd3b97eace0",
+              "internal/agent/retry_delay_test.go": "f5322ccfd128a69e360be5c30a652c40a1e8ecb7",
+              "internal/agent/think.go": "7528fc1f17bacf81204e0e29781d311b645779d8",
+              "internal/models/api/endpoint.go": "d69f497eb2c8a9dc96cf47ed1a64f0df5bf7d755",
+              "internal/models/api/endpoint_test.go": "ea73710bbb49fca210adb7700a68eed8a3b7b96b"
+            }
+          },
+          "original_patch_sha256": "74ba69df7552ae29485f3a4db4957fbce83cd44bc479e14a6a01b9eccf407454",
+          "functions_by_path": {
+            "internal/agent/const.go": [
+              "llmRetryDelay"
+            ],
+            "internal/agent/retry_delay_test.go": [
+              "TestLLMRetryDelayHonoursRetryAfter"
+            ],
+            "internal/agent/think.go": [
+              "callLLMWithRetry"
+            ],
+            "internal/models/api/endpoint.go": [
+              "Do",
+              "RetryAfter",
+              "parseRetryAfter"
+            ],
+            "internal/models/api/endpoint_test.go": [
+              "TestDoKeepsHeadersOnHTTPError",
+              "TestParseRetryAfter",
+              "TestRetryAfterOnNilError"
+            ]
+          }
+        },
+        "baseline_reconfirmation": "All original changed-path blobs equal frozen inventory baseline despite differing contextual commit SHAs.",
+        "evidence_document": "176-source-and-release-readiness.md",
+        "canonical_original_patch_sha256": "74ba69df7552ae29485f3a4db4957fbce83cd44bc479e14a6a01b9eccf407454",
+        "status": "REVIEWED_SOURCE_ONLY",
+        "independent_new_semantic_review_count": 1,
+        "first_public_original_coverage_count": 1,
+        "recovered_private_review_count": 0
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "436d02fdf3865279df3ff3bc14a91057b56d0464",
@@ -77007,7 +77995,7 @@
       "equivalent_local_commits": [],
       "presence_evidence": "ANCESTRY",
       "decision": "ALREADY_PRESENT",
-      "semantic_review": "PENDING",
+      "semantic_review": "REVIEWED",
       "paths": [
         "internal/application/repository/chunk.go",
         "internal/application/repository/knowledge.go",
@@ -77047,7 +78035,301 @@
         "internal/application/repository/session.go",
         "internal/application/repository/tenant.go",
         "internal/application/repository/wiki_page.go"
-      ]
+      ],
+      "semantic_evidence": {
+        "decision": "ALREADY_PRESENT",
+        "upstream_prs": [],
+        "reviewed_local_sha": "221065525c6b3f67de36816db59d1f97eaf30b7a",
+        "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "original_parent_sha": "436d02fdf3865279df3ff3bc14a91057b56d0464",
+        "original_commit_paths": [
+          "internal/application/repository/chunk.go",
+          "internal/application/repository/knowledge.go",
+          "internal/application/repository/like_escape_sqlite_test.go",
+          "internal/application/repository/session.go",
+          "internal/application/repository/tag.go",
+          "internal/application/repository/tenant.go",
+          "internal/application/repository/tenant_member.go",
+          "internal/application/repository/wiki_page.go"
+        ],
+        "original_parent_blobs": {
+          "internal/application/repository/chunk.go": "6b6d340c97d77721ab6a21bd8a96580e9d061015",
+          "internal/application/repository/knowledge.go": "eb33a620e755f47cccaf2449afac2fa1d336457f",
+          "internal/application/repository/like_escape_sqlite_test.go": null,
+          "internal/application/repository/session.go": "b693487bdd5eb6e83c473904c611983ba892e5b7",
+          "internal/application/repository/tag.go": "ca22560507c7ef006b4cfbac649293d320c24a36",
+          "internal/application/repository/tenant.go": "9d026574dd998f01e7c275fa2052ebf2557e1b29",
+          "internal/application/repository/tenant_member.go": "17c34a31512ff1b55bccded16adbc62293d1e03f",
+          "internal/application/repository/wiki_page.go": "28430a72fdbf952a42e5d9021ed7861c14093cc9"
+        },
+        "original_blobs": {
+          "internal/application/repository/chunk.go": "ee27e84144496fe59643c972a7bebb5624072f2f",
+          "internal/application/repository/knowledge.go": "9cfd90fd1f5be468c7d40e28083bb0115c1d6bb5",
+          "internal/application/repository/like_escape_sqlite_test.go": "f4cdbae365c0b55aad75bb8057382070e85b7231",
+          "internal/application/repository/session.go": "fcba558b49c515436a9d00f96caa832469cd0f2d",
+          "internal/application/repository/tag.go": "7e39f400849185968f82f36b615bd946a178a0a4",
+          "internal/application/repository/tenant.go": "7b0fe99eda78015f373327694512fcac6e61a283",
+          "internal/application/repository/tenant_member.go": "4201f8290fa7904adad8ac89ece6d5d43bc9c85f",
+          "internal/application/repository/wiki_page.go": "22ce428b369dd86317378d1f25e2551baf3de2c1"
+        },
+        "local_blobs": {
+          "internal/application/repository/chunk.go": "19e793ad35d2e3b30b88f87a2767158ed42c284c",
+          "internal/application/repository/knowledge.go": "6c66ffa005b5a83871aa202b342ed370233ca82d",
+          "internal/application/repository/like_escape_sqlite_test.go": "f4cdbae365c0b55aad75bb8057382070e85b7231",
+          "internal/application/repository/session.go": "fcba558b49c515436a9d00f96caa832469cd0f2d",
+          "internal/application/repository/tag.go": "7e39f400849185968f82f36b615bd946a178a0a4",
+          "internal/application/repository/tenant.go": "b2b2738166ba8b5c64b76c57bf1db1fcad7dda1d",
+          "internal/application/repository/tenant_member.go": "4201f8290fa7904adad8ac89ece6d5d43bc9c85f",
+          "internal/application/repository/wiki_page.go": "75fdbab03c803441abddce4dad83f25c0eab27b2"
+        },
+        "upstream_final_blobs": {
+          "internal/application/repository/chunk.go": "782a8da72329095f4a8ba8fc01159a2bd6213992",
+          "internal/application/repository/knowledge.go": "0c137d74d43703fe5563ffee767faf0d730df1a6",
+          "internal/application/repository/like_escape_sqlite_test.go": "f4cdbae365c0b55aad75bb8057382070e85b7231",
+          "internal/application/repository/session.go": "67e81ce91900c0db078a4284c7aaaf5bc762b954",
+          "internal/application/repository/tag.go": "7e39f400849185968f82f36b615bd946a178a0a4",
+          "internal/application/repository/tenant.go": "e7348161b14324a055b74074926da8cb6ff7e30a",
+          "internal/application/repository/tenant_member.go": "4201f8290fa7904adad8ac89ece6d5d43bc9c85f",
+          "internal/application/repository/wiki_page.go": "f037efa55489710bbfad9f7d8acafca24c7f739f"
+        },
+        "source_evidence": [
+          {
+            "path": "internal/application/repository/chunk.go",
+            "covered_changed_paths": [
+              "internal/application/repository/chunk.go"
+            ],
+            "functions": [
+              "ListPagedChunksByKnowledgeID"
+            ],
+            "non_function_evidence": "All8 original-path patches, complete306-line SQLite regression, actual local escape helper/order, all changed keyword SQL sites and parameter pairing inspected. Current/final changed predicate lines compared; final test byte identity confirmed. Read local scoped-document tenant/KB join and chunk pre-body source gate, not all full-file later changes.",
+            "original_parent_blob": "6b6d340c97d77721ab6a21bd8a96580e9d061015",
+            "original_blob": "ee27e84144496fe59643c972a7bebb5624072f2f",
+            "local_blob": "19e793ad35d2e3b30b88f87a2767158ed42c284c",
+            "upstream_final_blob": "782a8da72329095f4a8ba8fc01159a2bd6213992",
+            "local_behavior": "Knowledge list and two search variants, tag count/list, tenant two keyword branches, member count/list, session dialect branches and chunk/FAQ field branches pair escaped keywords with parameterized ESCAPE. Previously-unescaped chunk keyword now literal. Wiki alias helper delegates to common backslash-first percent/underscore escaping.",
+            "upstream_final_behavior": "Current repository has later enterprise authorization, source lifecycle and deterministic query protections. Whole-file differences do not establish missing original escape fix. PostgreSQL-only organization/user wildcard sites were explicitly out of original scope and remain separate review work; no claim all LIKE sites or JSON-dialect combinations are runtime verified.",
+            "source_note_sha256": "4d6a6de68ba3597a8ad2a2f31fd902b18459cbc32999ea7ed36d119deded1f66"
+          },
+          {
+            "path": "internal/application/repository/knowledge.go",
+            "covered_changed_paths": [
+              "internal/application/repository/knowledge.go"
+            ],
+            "functions": [
+              "SearchKnowledge",
+              "SearchKnowledgeInScopes",
+              "applyKnowledgeListFilter"
+            ],
+            "non_function_evidence": "All8 original-path patches, complete306-line SQLite regression, actual local escape helper/order, all changed keyword SQL sites and parameter pairing inspected. Current/final changed predicate lines compared; final test byte identity confirmed. Read local scoped-document tenant/KB join and chunk pre-body source gate, not all full-file later changes.",
+            "original_parent_blob": "eb33a620e755f47cccaf2449afac2fa1d336457f",
+            "original_blob": "9cfd90fd1f5be468c7d40e28083bb0115c1d6bb5",
+            "local_blob": "6c66ffa005b5a83871aa202b342ed370233ca82d",
+            "upstream_final_blob": "0c137d74d43703fe5563ffee767faf0d730df1a6",
+            "local_behavior": "Knowledge list and two search variants, tag count/list, tenant two keyword branches, member count/list, session dialect branches and chunk/FAQ field branches pair escaped keywords with parameterized ESCAPE. Previously-unescaped chunk keyword now literal. Wiki alias helper delegates to common backslash-first percent/underscore escaping.",
+            "upstream_final_behavior": "Current repository has later enterprise authorization, source lifecycle and deterministic query protections. Whole-file differences do not establish missing original escape fix. PostgreSQL-only organization/user wildcard sites were explicitly out of original scope and remain separate review work; no claim all LIKE sites or JSON-dialect combinations are runtime verified.",
+            "source_note_sha256": "4d6a6de68ba3597a8ad2a2f31fd902b18459cbc32999ea7ed36d119deded1f66"
+          },
+          {
+            "path": "internal/application/repository/like_escape_sqlite_test.go",
+            "covered_changed_paths": [
+              "internal/application/repository/like_escape_sqlite_test.go"
+            ],
+            "functions": [
+              "TestListPagedChunksKeywordTreatsLikeWildcardsLiterally",
+              "TestListPagedKnowledgeKeywordTreatsLikeWildcardsLiterally",
+              "TestListTagsByKBKeywordTreatsLikeWildcardsLiterally",
+              "TestSearchKnowledgeInScopesKeywordTreatsLikeWildcardsLiterally",
+              "TestSearchKnowledgeKeywordTreatsLikeWildcardsLiterally",
+              "TestSearchTenantsKeywordTreatsLikeWildcardsLiterally",
+              "TestSessionQueryPagedKeywordTreatsLikeWildcardsLiterally",
+              "TestTenantMemberSearchTreatsLikeWildcardsLiterally",
+              "seedLikeEscapeKnowledge",
+              "seedLikeEscapeKnowledgeBase",
+              "seedLikeEscapeKnowledgeSet",
+              "setupLikeEscapeTestDB"
+            ],
+            "non_function_evidence": "All8 original-path patches, complete306-line SQLite regression, actual local escape helper/order, all changed keyword SQL sites and parameter pairing inspected. Current/final changed predicate lines compared; final test byte identity confirmed. Read local scoped-document tenant/KB join and chunk pre-body source gate, not all full-file later changes.",
+            "original_parent_blob": null,
+            "original_blob": "f4cdbae365c0b55aad75bb8057382070e85b7231",
+            "local_blob": "f4cdbae365c0b55aad75bb8057382070e85b7231",
+            "upstream_final_blob": "f4cdbae365c0b55aad75bb8057382070e85b7231",
+            "local_behavior": "Knowledge list and two search variants, tag count/list, tenant two keyword branches, member count/list, session dialect branches and chunk/FAQ field branches pair escaped keywords with parameterized ESCAPE. Previously-unescaped chunk keyword now literal. Wiki alias helper delegates to common backslash-first percent/underscore escaping.",
+            "upstream_final_behavior": "Current repository has later enterprise authorization, source lifecycle and deterministic query protections. Whole-file differences do not establish missing original escape fix. PostgreSQL-only organization/user wildcard sites were explicitly out of original scope and remain separate review work; no claim all LIKE sites or JSON-dialect combinations are runtime verified.",
+            "source_note_sha256": "4d6a6de68ba3597a8ad2a2f31fd902b18459cbc32999ea7ed36d119deded1f66"
+          },
+          {
+            "path": "internal/application/repository/session.go",
+            "covered_changed_paths": [
+              "internal/application/repository/session.go"
+            ],
+            "functions": [
+              "QueryPaged"
+            ],
+            "non_function_evidence": "All8 original-path patches, complete306-line SQLite regression, actual local escape helper/order, all changed keyword SQL sites and parameter pairing inspected. Current/final changed predicate lines compared; final test byte identity confirmed. Read local scoped-document tenant/KB join and chunk pre-body source gate, not all full-file later changes.",
+            "original_parent_blob": "b693487bdd5eb6e83c473904c611983ba892e5b7",
+            "original_blob": "fcba558b49c515436a9d00f96caa832469cd0f2d",
+            "local_blob": "fcba558b49c515436a9d00f96caa832469cd0f2d",
+            "upstream_final_blob": "67e81ce91900c0db078a4284c7aaaf5bc762b954",
+            "local_behavior": "Knowledge list and two search variants, tag count/list, tenant two keyword branches, member count/list, session dialect branches and chunk/FAQ field branches pair escaped keywords with parameterized ESCAPE. Previously-unescaped chunk keyword now literal. Wiki alias helper delegates to common backslash-first percent/underscore escaping.",
+            "upstream_final_behavior": "Current repository has later enterprise authorization, source lifecycle and deterministic query protections. Whole-file differences do not establish missing original escape fix. PostgreSQL-only organization/user wildcard sites were explicitly out of original scope and remain separate review work; no claim all LIKE sites or JSON-dialect combinations are runtime verified.",
+            "source_note_sha256": "4d6a6de68ba3597a8ad2a2f31fd902b18459cbc32999ea7ed36d119deded1f66"
+          },
+          {
+            "path": "internal/application/repository/tag.go",
+            "covered_changed_paths": [
+              "internal/application/repository/tag.go"
+            ],
+            "functions": [
+              "ListByKB"
+            ],
+            "non_function_evidence": "All8 original-path patches, complete306-line SQLite regression, actual local escape helper/order, all changed keyword SQL sites and parameter pairing inspected. Current/final changed predicate lines compared; final test byte identity confirmed. Read local scoped-document tenant/KB join and chunk pre-body source gate, not all full-file later changes.",
+            "original_parent_blob": "ca22560507c7ef006b4cfbac649293d320c24a36",
+            "original_blob": "7e39f400849185968f82f36b615bd946a178a0a4",
+            "local_blob": "7e39f400849185968f82f36b615bd946a178a0a4",
+            "upstream_final_blob": "7e39f400849185968f82f36b615bd946a178a0a4",
+            "local_behavior": "Knowledge list and two search variants, tag count/list, tenant two keyword branches, member count/list, session dialect branches and chunk/FAQ field branches pair escaped keywords with parameterized ESCAPE. Previously-unescaped chunk keyword now literal. Wiki alias helper delegates to common backslash-first percent/underscore escaping.",
+            "upstream_final_behavior": "Current repository has later enterprise authorization, source lifecycle and deterministic query protections. Whole-file differences do not establish missing original escape fix. PostgreSQL-only organization/user wildcard sites were explicitly out of original scope and remain separate review work; no claim all LIKE sites or JSON-dialect combinations are runtime verified.",
+            "source_note_sha256": "4d6a6de68ba3597a8ad2a2f31fd902b18459cbc32999ea7ed36d119deded1f66"
+          },
+          {
+            "path": "internal/application/repository/tenant.go",
+            "covered_changed_paths": [
+              "internal/application/repository/tenant.go"
+            ],
+            "functions": [
+              "SearchTenants"
+            ],
+            "non_function_evidence": "All8 original-path patches, complete306-line SQLite regression, actual local escape helper/order, all changed keyword SQL sites and parameter pairing inspected. Current/final changed predicate lines compared; final test byte identity confirmed. Read local scoped-document tenant/KB join and chunk pre-body source gate, not all full-file later changes.",
+            "original_parent_blob": "9d026574dd998f01e7c275fa2052ebf2557e1b29",
+            "original_blob": "7b0fe99eda78015f373327694512fcac6e61a283",
+            "local_blob": "b2b2738166ba8b5c64b76c57bf1db1fcad7dda1d",
+            "upstream_final_blob": "e7348161b14324a055b74074926da8cb6ff7e30a",
+            "local_behavior": "Knowledge list and two search variants, tag count/list, tenant two keyword branches, member count/list, session dialect branches and chunk/FAQ field branches pair escaped keywords with parameterized ESCAPE. Previously-unescaped chunk keyword now literal. Wiki alias helper delegates to common backslash-first percent/underscore escaping.",
+            "upstream_final_behavior": "Current repository has later enterprise authorization, source lifecycle and deterministic query protections. Whole-file differences do not establish missing original escape fix. PostgreSQL-only organization/user wildcard sites were explicitly out of original scope and remain separate review work; no claim all LIKE sites or JSON-dialect combinations are runtime verified.",
+            "source_note_sha256": "4d6a6de68ba3597a8ad2a2f31fd902b18459cbc32999ea7ed36d119deded1f66"
+          },
+          {
+            "path": "internal/application/repository/tenant_member.go",
+            "covered_changed_paths": [
+              "internal/application/repository/tenant_member.go"
+            ],
+            "functions": [
+              "CountFilteredByTenant",
+              "ListPagedByTenant"
+            ],
+            "non_function_evidence": "All8 original-path patches, complete306-line SQLite regression, actual local escape helper/order, all changed keyword SQL sites and parameter pairing inspected. Current/final changed predicate lines compared; final test byte identity confirmed. Read local scoped-document tenant/KB join and chunk pre-body source gate, not all full-file later changes.",
+            "original_parent_blob": "17c34a31512ff1b55bccded16adbc62293d1e03f",
+            "original_blob": "4201f8290fa7904adad8ac89ece6d5d43bc9c85f",
+            "local_blob": "4201f8290fa7904adad8ac89ece6d5d43bc9c85f",
+            "upstream_final_blob": "4201f8290fa7904adad8ac89ece6d5d43bc9c85f",
+            "local_behavior": "Knowledge list and two search variants, tag count/list, tenant two keyword branches, member count/list, session dialect branches and chunk/FAQ field branches pair escaped keywords with parameterized ESCAPE. Previously-unescaped chunk keyword now literal. Wiki alias helper delegates to common backslash-first percent/underscore escaping.",
+            "upstream_final_behavior": "Current repository has later enterprise authorization, source lifecycle and deterministic query protections. Whole-file differences do not establish missing original escape fix. PostgreSQL-only organization/user wildcard sites were explicitly out of original scope and remain separate review work; no claim all LIKE sites or JSON-dialect combinations are runtime verified.",
+            "source_note_sha256": "4d6a6de68ba3597a8ad2a2f31fd902b18459cbc32999ea7ed36d119deded1f66"
+          },
+          {
+            "path": "internal/application/repository/wiki_page.go",
+            "covered_changed_paths": [
+              "internal/application/repository/wiki_page.go"
+            ],
+            "functions": [
+              "DeleteIssuesByKnowledgeBaseID",
+              "escapeLikePattern"
+            ],
+            "non_function_evidence": "All8 original-path patches, complete306-line SQLite regression, actual local escape helper/order, all changed keyword SQL sites and parameter pairing inspected. Current/final changed predicate lines compared; final test byte identity confirmed. Read local scoped-document tenant/KB join and chunk pre-body source gate, not all full-file later changes.",
+            "original_parent_blob": "28430a72fdbf952a42e5d9021ed7861c14093cc9",
+            "original_blob": "22ce428b369dd86317378d1f25e2551baf3de2c1",
+            "local_blob": "75fdbab03c803441abddce4dad83f25c0eab27b2",
+            "upstream_final_blob": "f037efa55489710bbfad9f7d8acafca24c7f739f",
+            "local_behavior": "Knowledge list and two search variants, tag count/list, tenant two keyword branches, member count/list, session dialect branches and chunk/FAQ field branches pair escaped keywords with parameterized ESCAPE. Previously-unescaped chunk keyword now literal. Wiki alias helper delegates to common backslash-first percent/underscore escaping.",
+            "upstream_final_behavior": "Current repository has later enterprise authorization, source lifecycle and deterministic query protections. Whole-file differences do not establish missing original escape fix. PostgreSQL-only organization/user wildcard sites were explicitly out of original scope and remain separate review work; no claim all LIKE sites or JSON-dialect combinations are runtime verified.",
+            "source_note_sha256": "4d6a6de68ba3597a8ad2a2f31fd902b18459cbc32999ea7ed36d119deded1f66"
+          }
+        ],
+        "difference": "Knowledge list and two search variants, tag count/list, tenant two keyword branches, member count/list, session dialect branches and chunk/FAQ field branches pair escaped keywords with parameterized ESCAPE. Previously-unescaped chunk keyword now literal. Wiki alias helper delegates to common backslash-first percent/underscore escaping. Current repository has later enterprise authorization, source lifecycle and deterministic query protections. Whole-file differences do not establish missing original escape fix. PostgreSQL-only organization/user wildcard sites were explicitly out of original scope and remain separate review work; no claim all LIKE sites or JSON-dialect combinations are runtime verified.",
+        "dependency_review": "Shared common helper emits escaped backslash before percent and underscore; dialect-specific ILIKE/JSON paths retain their syntax. Local source-read check precedes chunk body selection and scoped search uses supplied tenant/KB tuples with tenant-bound KB join. These checks are retained, not replaced by upstream repository files.",
+        "risk": "No schema/config migration or model calls. Literal escaping is search semantics, not a substitute for authorization. SQLite source fixtures do not prove PostgreSQL/ParadeDB or business-client acceptance; keep NOT_RUN.",
+        "validation": "SOURCE_ONLY_RUNTIME_NOT_RUN; CI_AND_DEPLOYMENT_ARE_SEPARATELY_RECORDED",
+        "whole_file_comparison": "All8 original-path patches, complete306-line SQLite regression, actual local escape helper/order, all changed keyword SQL sites and parameter pairing inspected. Current/final changed predicate lines compared; final test byte identity confirmed. Read local scoped-document tenant/KB join and chunk pre-body source gate, not all full-file later changes.",
+        "configuration_migration_review": "No original SQL/config change; literal keyword escaping reuses existing helper and parameterized SQL.",
+        "dependency_bindings": {},
+        "complete_source_note": {
+          "commit": "e39043f34b22bec26ed6ddb4d08ff66e9555f3ea",
+          "subject": "Explicit SQL LIKE/ILIKE escape for literal keyword search",
+          "decision": "ALREADY_PRESENT",
+          "local": "7b26564355bb385e7baaa6a25b0cf476f45dbdc9",
+          "final": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+          "parent": "436d02fdf3865279df3ff3bc14a91057b56d0464",
+          "original_paths": [
+            "internal/application/repository/chunk.go",
+            "internal/application/repository/knowledge.go",
+            "internal/application/repository/like_escape_sqlite_test.go",
+            "internal/application/repository/session.go",
+            "internal/application/repository/tag.go",
+            "internal/application/repository/tenant.go",
+            "internal/application/repository/tenant_member.go",
+            "internal/application/repository/wiki_page.go"
+          ],
+          "source_scope": "All8 original-path patches, complete306-line SQLite regression, actual local escape helper/order, all changed keyword SQL sites and parameter pairing inspected. Current/final changed predicate lines compared; final test byte identity confirmed. Read local scoped-document tenant/KB join and chunk pre-body source gate, not all full-file later changes.",
+          "behavior": "Knowledge list and two search variants, tag count/list, tenant two keyword branches, member count/list, session dialect branches and chunk/FAQ field branches pair escaped keywords with parameterized ESCAPE. Previously-unescaped chunk keyword now literal. Wiki alias helper delegates to common backslash-first percent/underscore escaping.",
+          "dependencies": "Shared common helper emits escaped backslash before percent and underscore; dialect-specific ILIKE/JSON paths retain their syntax. Local source-read check precedes chunk body selection and scoped search uses supplied tenant/KB tuples with tenant-bound KB join. These checks are retained, not replaced by upstream repository files.",
+          "tests_source": "Actual native fixture uses isolated in-memory SQLite, literal and wildcard-decoy rows, asserts both data/count across7 test entry points including dual tenant/member query paths and document chunk. It checks SQL behavior rather than only strings. Original/local/final fixture blobs identical. Not executed by this source-only audit.",
+          "differences": "Current repository has later enterprise authorization, source lifecycle and deterministic query protections. Whole-file differences do not establish missing original escape fix. PostgreSQL-only organization/user wildcard sites were explicitly out of original scope and remain separate review work; no claim all LIKE sites or JSON-dialect combinations are runtime verified.",
+          "risk": "No schema/config migration or model calls. Literal escaping is search semantics, not a substitute for authorization. SQLite source fixtures do not prove PostgreSQL/ParadeDB or business-client acceptance; keep NOT_RUN.",
+          "runtime": "NOT_RUN",
+          "public_count_addition": 0,
+          "maps": {
+            "parent": {
+              "internal/application/repository/chunk.go": "6b6d340c97d77721ab6a21bd8a96580e9d061015",
+              "internal/application/repository/knowledge.go": "eb33a620e755f47cccaf2449afac2fa1d336457f",
+              "internal/application/repository/like_escape_sqlite_test.go": null,
+              "internal/application/repository/session.go": "b693487bdd5eb6e83c473904c611983ba892e5b7",
+              "internal/application/repository/tag.go": "ca22560507c7ef006b4cfbac649293d320c24a36",
+              "internal/application/repository/tenant.go": "9d026574dd998f01e7c275fa2052ebf2557e1b29",
+              "internal/application/repository/tenant_member.go": "17c34a31512ff1b55bccded16adbc62293d1e03f",
+              "internal/application/repository/wiki_page.go": "28430a72fdbf952a42e5d9021ed7861c14093cc9"
+            },
+            "original": {
+              "internal/application/repository/chunk.go": "ee27e84144496fe59643c972a7bebb5624072f2f",
+              "internal/application/repository/knowledge.go": "9cfd90fd1f5be468c7d40e28083bb0115c1d6bb5",
+              "internal/application/repository/like_escape_sqlite_test.go": "f4cdbae365c0b55aad75bb8057382070e85b7231",
+              "internal/application/repository/session.go": "fcba558b49c515436a9d00f96caa832469cd0f2d",
+              "internal/application/repository/tag.go": "7e39f400849185968f82f36b615bd946a178a0a4",
+              "internal/application/repository/tenant.go": "7b0fe99eda78015f373327694512fcac6e61a283",
+              "internal/application/repository/tenant_member.go": "4201f8290fa7904adad8ac89ece6d5d43bc9c85f",
+              "internal/application/repository/wiki_page.go": "22ce428b369dd86317378d1f25e2551baf3de2c1"
+            },
+            "local": {
+              "internal/application/repository/chunk.go": "19e793ad35d2e3b30b88f87a2767158ed42c284c",
+              "internal/application/repository/knowledge.go": "6c66ffa005b5a83871aa202b342ed370233ca82d",
+              "internal/application/repository/like_escape_sqlite_test.go": "f4cdbae365c0b55aad75bb8057382070e85b7231",
+              "internal/application/repository/session.go": "0b45f43fc4c41957e2ebdaa1a669fddcb0cd56d5",
+              "internal/application/repository/tag.go": "7e39f400849185968f82f36b615bd946a178a0a4",
+              "internal/application/repository/tenant.go": "b2b2738166ba8b5c64b76c57bf1db1fcad7dda1d",
+              "internal/application/repository/tenant_member.go": "4201f8290fa7904adad8ac89ece6d5d43bc9c85f",
+              "internal/application/repository/wiki_page.go": "75fdbab03c803441abddce4dad83f25c0eab27b2"
+            },
+            "final": {
+              "internal/application/repository/chunk.go": "782a8da72329095f4a8ba8fc01159a2bd6213992",
+              "internal/application/repository/knowledge.go": "0c137d74d43703fe5563ffee767faf0d730df1a6",
+              "internal/application/repository/like_escape_sqlite_test.go": "f4cdbae365c0b55aad75bb8057382070e85b7231",
+              "internal/application/repository/session.go": "67e81ce91900c0db078a4284c7aaaf5bc762b954",
+              "internal/application/repository/tag.go": "7e39f400849185968f82f36b615bd946a178a0a4",
+              "internal/application/repository/tenant.go": "e7348161b14324a055b74074926da8cb6ff7e30a",
+              "internal/application/repository/tenant_member.go": "4201f8290fa7904adad8ac89ece6d5d43bc9c85f",
+              "internal/application/repository/wiki_page.go": "f037efa55489710bbfad9f7d8acafca24c7f739f"
+            }
+          },
+          "original_patch_sha256": "8e76931d80299228dba6e06cc67161de7dfe93512acb8587b9e895da4894f5fa"
+        },
+        "baseline_reconfirmation": "Frozen baseline differs from private later source only in session.BatchDelete window transaction, independently read and outside original keyword predicates; retain current transaction implementation. All other original path blobs identical.",
+        "evidence_document": "176-source-and-release-readiness.md",
+        "canonical_original_patch_sha256": "8e76931d80299228dba6e06cc67161de7dfe93512acb8587b9e895da4894f5fa",
+        "status": "REVIEWED_SOURCE_ONLY",
+        "independent_new_semantic_review_count": 1,
+        "first_public_original_coverage_count": 1,
+        "recovered_private_review_count": 0
+      },
+      "changed_review_paths": []
     },
     {
       "commit": "1912ba26c544025adb869459a74c2cbac2a95cd9",
