@@ -199,7 +199,8 @@ func storageTenant(path string) (uint64, bool) {
 			if i+1 == len(parts) {
 				return 0, false
 			}
-			exports := parts[i+1] == kbScopedExportsSegment || (provider == "oss" && i > 0 && parts[i-1] == kbScopedExportsSegment)
+			exports := parts[i+1] == kbScopedExportsSegment ||
+				(provider == "oss" && i > 0 && parts[i-1] == kbScopedExportsSegment)
 			return id, exports
 		}
 		if provider == "local" {
