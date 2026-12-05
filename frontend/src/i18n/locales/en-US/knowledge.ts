@@ -1012,6 +1012,7 @@ export default {
       rebuildSkip: 'You can manually trigger a rebuild later from Data Sources'
     },
     wikiBrowser: {
+      downloadOkf: 'Download as OKF',
       editBtn: 'Edit',
       historyBtn: 'History',
       historyTitle: 'Revision history · {title}',

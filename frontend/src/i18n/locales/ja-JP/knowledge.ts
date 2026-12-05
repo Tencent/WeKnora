@@ -1012,6 +1012,7 @@ export default {
       rebuildSkip: '再構築は後からデータソース画面で手動で実行できます'
     },
     wikiBrowser: {
+      downloadOkf: 'OKF としてダウンロード',
       editBtn: '編集',
       historyBtn: '履歴',
       historyTitle: '改訂履歴 · {title}',

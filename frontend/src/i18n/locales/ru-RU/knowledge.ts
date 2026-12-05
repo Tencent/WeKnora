@@ -504,6 +504,7 @@ export default {
       followUpDesc: 'Настройте источники данных слева или опубликуйте базу в пространствах через «Управление общим доступом»'
     },
     wikiBrowser: {
+      downloadOkf: 'Скачать как OKF',
       editBtn: 'Редактировать',
       historyBtn: 'История',
       historyTitle: 'История версий · {title}',

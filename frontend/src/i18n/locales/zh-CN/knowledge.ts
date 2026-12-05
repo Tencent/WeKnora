@@ -504,6 +504,7 @@ export default {
       followUpDesc: '可在左侧配置数据源，或在「共享管理」中发布到空间'
     },
     wikiBrowser: {
+      downloadOkf: '下载为 OKF',
       editBtn: '编辑',
       historyBtn: '历史',
       historyTitle: '版本历史 · {title}',
