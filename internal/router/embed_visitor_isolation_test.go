@@ -519,11 +519,10 @@ func TestEmbedHostBoundVisitorIsolationAndRecovery(t *testing.T) {
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &listA))
 	require.Empty(t, listA.Data.Sessions)
 
-	// 9. Rolling-upgrade compatibility: legacy plain channelID value in Redis still authenticates as unbound.
+	// 9. Unsigned legacy cache entries cannot authorize a request.
 	require.NoError(t, mr.Set("embed:session:ems_legacy_plain_token", ch.ID))
 	w = doReq(http.MethodGet, "/config", "ems_legacy_plain_token", "", "", "")
-	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
-	require.NotContains(t, w.Body.String(), `"visitor_id"`)
+	require.Equal(t, http.StatusUnauthorized, w.Code, w.Body.String())
 
 	// 10. Non-ASCII (Unicode) visitor_id works end-to-end without X-Embed-Visitor header.
 	w = doReq(http.MethodPost, "/exchange", ch.PublishToken, "", "", `{"visitor_id":"客户-a"}`)
