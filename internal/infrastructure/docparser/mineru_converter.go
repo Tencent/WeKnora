@@ -141,6 +141,9 @@ func (c *MinerUReader) Read(ctx context.Context, req *types.ReadRequest) (*types
 	imageRefs, mdContent := c.processImages(mdContent, imagesB64)
 
 	mdContent, imageRefs = ensureOriginalImageRef(req, mdContent, imageRefs)
+	if strings.TrimSpace(mdContent) == "" && len(imageRefs) == 0 {
+		return nil, fmt.Errorf("legacy /file_parse did not return a completed document with Markdown or images")
+	}
 	attachMinerUImageLocators(imageRefs, contentList, req.FileType)
 
 	logger.Infof(context.Background(), "[MinerU] Parsed successfully, markdown=%d chars, images=%d", len(mdContent), len(imageRefs))

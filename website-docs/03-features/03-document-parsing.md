@@ -515,6 +515,8 @@ docker build -f docker/Dockerfile.app --build-arg WITH_ANYDOC=0 -t weknora-app .
 | `mineru_parse_method` | `ocr_mode`（`auto` / `txt` / `ocr`） | `parse_method` |
 | `mineru_model`、`mineru_vlm_server_url`、`mineru_enable_formula`、`mineru_enable_table`、`mineru_language` | 忽略（4.0 已删除这些参数；VLM 地址改在 MinerU 的 `config.yaml` 里配置） | 原样发送 |
 
+**在 MinerU 3.x 启用 Hybrid**。在解析引擎配置的「旧版参数（MinerU 3.x 及更早）」里，将 Backend 设为 `hybrid-auto-engine`（配置字段 `mineru_model`）。「PDF 解析方式」对应 `mineru_parse_method`，按需要选择 `auto`、`txt` 或 `ocr`。自建服务须支持所选后端，并通过 `POST /file_parse` 返回完整结果；只返回任务编号或空结果时，PDF 解析会报错。新版 V1 服务由 WeKnora 按其协议处理任务，旧版 Backend 参数对该路径无效。
+
 V1 流程的几个细节：
 
 - 上传时附带 `sha256sum`，服务端已有相同文件时直接复用，不再传字节。
