@@ -9,7 +9,7 @@
     <section class="recovery-panel">
       <div class="recovery-intro">
         <t-icon name="info-circle" size="16px" />
-        <p>{{ t('wikiRecovery.description') }}</p>
+        <p>{{ t('wikiRecovery.description') }} {{ t('wikiRecovery.accounting') }}</p>
       </div>
       <div class="recovery-controls">
         <div class="recovery-filters">
@@ -33,7 +33,7 @@
         <article v-for="doc in documents" :key="doc.knowledge_id" class="recovery-document">
           <div class="recovery-document-heading">
             <div class="recovery-document-title">
-              <t-checkbox v-if="canEdit && doc.wiki_status === 'failed'"
+              <t-checkbox v-if="canEdit && canRetry(doc)"
                 :checked="selected.includes(doc.knowledge_id)" :aria-label="doc.title"
                 @change="(checked: boolean) => select(doc.knowledge_id, checked)" />
               <t-button variant="text" class="recovery-title" :title="doc.title"
@@ -46,15 +46,24 @@
           <div class="recovery-source-status">
             {{ t('wikiRecovery.sourceStatus') }}：{{ sourceStatusLabel(doc.parse_status) }}
           </div>
-          <details v-if="doc.wiki_status === 'failed'" class="recovery-error">
-            <summary>{{ t('wikiRecovery.failureDetails', { count: doc.fail_count }) }}</summary>
+          <div v-if="doc.wiki_updated_at" class="recovery-source-status">
+            <template v-if="doc.pages_total">
+              {{ t('wikiRecovery.pages', { done: doc.pages_done, total: doc.pages_total }) }} ·
+            </template>
+            {{ t('wikiRecovery.progress', { retries: Math.max(0, doc.fail_count - 1), pageRetries: doc.page_retries }) }}
+            · {{ new Date(doc.wiki_updated_at).toLocaleString(locale) }}
+            <br />
+            {{ t('wikiRecovery.usage', { calls: doc.model_calls, reported: doc.reported_calls, tokens: doc.reported_calls ? doc.tokens.toLocaleString() : '—' }) }}
+          </div>
+          <details v-if="canRetry(doc)" class="recovery-error">
+            <summary>{{ t('wikiRecovery.failureDetails') }}</summary>
             <pre>{{ doc.last_error }}</pre>
           </details>
           <div class="recovery-document-actions">
             <t-button size="small" variant="text" @click="showPages(doc.knowledge_id)">
               {{ t('wikiRecovery.relatedPages') }}
             </t-button>
-            <t-button v-if="canEdit && doc.wiki_status === 'failed'" size="small" variant="outline"
+            <t-button v-if="canEdit && canRetry(doc)" size="small" variant="outline"
               :loading="retrying" @click="retry([doc.knowledge_id])">{{ t('wikiRecovery.retry') }}</t-button>
           </div>
         </article>
@@ -95,19 +104,21 @@ const emit = defineEmits<{
   (event: 'open-page', slug: string): void
   (event: 'retried'): void
 }>()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const visible = ref(false)
-const status = ref('failed')
+const status = ref('')
 const page = ref(1)
 const total = ref(0)
 const failedTotal = ref(0)
 const documents = ref<WikiDocument[]>([])
 const selected = ref<string[]>([])
-const failedIds = computed(() => documents.value.filter(doc => doc.wiki_status === 'failed').map(doc => doc.knowledge_id))
+const canRetry = (doc: WikiDocument) => ['failed', 'partial'].includes(doc.wiki_status)
+const failedIds = computed(() => documents.value.filter(doc => canRetry(doc)).map(doc => doc.knowledge_id))
 const loading = ref(false)
 const retrying = ref(false)
 const error = ref('')
-function wikiStatusTheme(value: WikiDocument['wiki_status']): 'danger' | 'success' | 'primary' | 'default' {
+function wikiStatusTheme(value: WikiDocument['wiki_status']): 'danger' | 'warning' | 'success' | 'primary' | 'default' {
+  if (value === 'partial') return 'warning'
   if (value === 'failed') return 'danger'
   if (value === 'completed') return 'success'
   if (value === 'pending' || value === 'running') return 'primary'
@@ -126,6 +137,7 @@ function sourceStatusLabel(value: string): string {
   return labels[value] ?? value
 }
 const filters = computed(() => [
+  { value: 'partial', label: t('wikiRecovery.partial') },
   { value: 'failed', label: t('wikiRecovery.failed') },
   { value: '', label: t('wikiRecovery.all') },
   { value: 'pending', label: t('wikiRecovery.pending') },
@@ -144,7 +156,7 @@ async function load() {
     documents.value = result.documents
     total.value = result.total
     failedTotal.value = result.failed_total
-    selected.value = selected.value.filter(id => result.documents.some(doc => doc.knowledge_id === id && doc.wiki_status === 'failed'))
+    selected.value = selected.value.filter(id => result.documents.some(doc => doc.knowledge_id === id && canRetry(doc)))
   } catch (e: any) {
     if (request === generation && kbId === props.knowledgeBaseId) error.value = e?.message || t('wikiRecovery.loadFailed')
   } finally {
@@ -203,7 +215,7 @@ watch(() => props.knowledgeBaseId, () => {
   pagesVisible.value = false; page.value = 1; void load()
 })
 onMounted(load)
-defineExpose({ refresh: load })
+defineExpose({ refresh: (finished = false) => { if (visible.value || finished) void load() } })
 </script>
 
 <style scoped>

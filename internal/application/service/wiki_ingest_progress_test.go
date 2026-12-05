@@ -69,6 +69,7 @@ func wikiIngestProgressDB(t *testing.T, dialect string) *gorm.DB {
 	t.Cleanup(func() { require.NoError(t, sqlDB.Close()) })
 	require.NoError(t, db.AutoMigrate(
 		&types.TaskPendingOp{}, &types.WikiIngestPlan{}, &types.WikiIngestPageProgress{},
+		&types.WikiIngestResult{}, &types.TaskDeadLetter{},
 		&types.WikiPage{}, &types.WikiPageRevision{}, &types.WikiFolder{},
 	))
 	// 保留真实仓储查询的归属、软删除及结算列，夹具没有公司数据和模型供应商配置。
@@ -664,7 +665,7 @@ func TestProcessWikiIngestRestartsFromPersistedPageProgress(t *testing.T) {
 		var row types.TaskPendingOp
 		require.NoError(t, db.First(&row, ids[0]).Error)
 		require.Nil(t, row.ClaimedAt)
-		require.Equal(t, 1, row.FailCount)
+		require.Equal(t, 2, row.FailCount)
 		var persisted types.WikiIngestPlan
 		require.NoError(t, db.First(&persisted, "pending_op_id = ?", ids[0]).Error)
 		require.Equal(t, frozen, []byte(persisted.Payload))

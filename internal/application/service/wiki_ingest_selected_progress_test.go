@@ -213,7 +213,7 @@ func TestProcessWikiSelectedProgressFailedWriteResumesFrozenPlan(t *testing.T) {
 				var row types.TaskPendingOp
 				require.NoError(t, db.First(&row, fixture.pendingID).Error)
 				require.Nil(t, row.ClaimedAt)
-				require.Equal(t, 1, row.FailCount)
+				require.Equal(t, 2, row.FailCount)
 				require.Positive(t, row.ClaimEpoch)
 				var plan types.WikiIngestPlan
 				require.NoError(t, db.First(&plan, "pending_op_id = ?", fixture.pendingID).Error)

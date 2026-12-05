@@ -6,7 +6,6 @@ import (
 	"errors"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	apprepo "github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/models/chat"
@@ -226,8 +225,8 @@ func TestWikiIngestProgressModelFailureDoesNotCompleteOrPersistPartialState(t *t
 	}
 }
 
-// 这里验证编排的限流分类，不测试供应商 SDK 重试；短错误避免引入 2/4/8 秒模型等待。
-func TestProcessWikiIngestProgressRateLimitKeepsPendingAndSchedulesBackoff(t *testing.T) {
+// HTTP 429 在同一次模型调用内退避，耗尽后不能再由批次放大。
+func TestProcessWikiIngestProgressRateLimitStopsAfterThreeCalls(t *testing.T) {
 	forWikiIngestProgressDBs(t, func(t *testing.T, db *gorm.DB) {
 		seed := newWikiIngestProgressService(t, db)
 		enqueueWikiIngestProgressDoc(t, seed, db, "doc")
@@ -243,28 +242,18 @@ func TestProcessWikiIngestProgressRateLimitKeepsPendingAndSchedulesBackoff(t *te
 		runner.task = queued.task
 		raw, err := json.Marshal(WikiIngestPayload{TenantID: 7, KnowledgeBaseID: wikiIngestProgressTestKB})
 		require.NoError(t, err)
-		started := time.Now()
 		require.NoError(t, runner.ProcessWikiIngest(context.Background(), asynq.NewTask(types.TypeWikiIngest, raw)))
-		finished := time.Now()
-		require.Equal(t, int32(1), model.calls.Load())
-
-		var row types.TaskPendingOp
-		require.NoError(t, db.First(&row, ids[0]).Error)
-		require.Equal(t, 1, row.FailCount)
-		require.Nil(t, row.ClaimedAt)
-		var receipt types.WikiIngestPageProgress
-		require.NoError(t, db.Where("pending_op_id = ? AND slug = ?", ids[0], update.Slug).First(&receipt).Error)
-		require.False(t, receipt.Applied)
-		require.False(t, receipt.EffectsDone)
-		var knowledge types.Knowledge
-		require.NoError(t, db.First(&knowledge, "id = ?", "doc").Error)
-		require.Equal(t, 2, knowledge.PendingSubtasksCount)
-
+		require.Equal(t, int32(3), model.calls.Load())
+		var result types.WikiIngestResult
+		require.NoError(t, db.First(&result).Error)
+		require.Equal(t, "failed", result.Status)
+		require.Contains(t, result.LastError, "rate limit")
+		require.EqualValues(t, 3, result.ModelCalls)
+		require.NotEmpty(t, result.Checkpoint)
+		require.ErrorIs(t, db.First(&types.TaskPendingOp{}, ids[0]).Error, gorm.ErrRecordNotFound)
+		require.Equal(t, 1, wikiSettlementSlots(t, db, "doc"))
 		scheduled, err := inspector.ListScheduledTasks(types.QueueWiki)
-		require.NoError(t, err)
-		require.Len(t, scheduled, 1, "失败页只安排一次后续任务")
-		require.Equal(t, types.TypeWikiIngest, scheduled[0].Type)
-		require.False(t, scheduled[0].NextProcessAt.Before(started.Add(wikiRateLimitBackoff-time.Second)))
-		require.False(t, scheduled[0].NextProcessAt.After(finished.Add(wikiRateLimitBackoff+time.Second)))
+		require.True(t, err == nil || errors.Is(err, asynq.ErrQueueNotFound))
+		require.Empty(t, scheduled)
 	})
 }

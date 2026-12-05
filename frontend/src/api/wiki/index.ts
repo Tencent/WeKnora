@@ -367,7 +367,14 @@ export interface WikiDocument {
   knowledge_id: string;
   title: string;
   parse_status: string;
-  wiki_status: 'failed' | 'pending' | 'running' | 'completed' | 'skipped' | 'not_started';
+  wiki_updated_at?: string;
+  model_calls: number;
+  reported_calls: number;
+  tokens: number;
+  page_retries: number;
+  pages_done: number;
+  pages_total: number;
+  wiki_status: 'partial' | 'failed' | 'pending' | 'running' | 'completed' | 'skipped' | 'not_started';
   last_error: string;
   fail_count: number;
 }

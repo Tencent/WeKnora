@@ -22,7 +22,7 @@ var versionedSQLiteTables = []string{
 	"memory_extraction_sessions",
 	"task_pending_ops",
 	"wiki_ingest_plans",
-	"wiki_ingest_page_progress",
+	"wiki_ingest_page_progress", "wiki_ingest_results",
 	"task_dead_letters",
 	"system_settings",
 	"model_catalog_configs",
@@ -56,10 +56,12 @@ var versionedSQLiteTables = []string{
 // versioned migrations add and the SQLite baseline was missing.
 var versionedSQLiteColumns = map[string][]string{
 	// 000054: durable Wiki plans, page receipts and the worker fencing token.
-	"wiki_ingest_plans": {"source_attempt", "payload"},
-	"task_pending_ops":  {"claim_epoch"},
+	"wiki_ingest_results": {"checkpoint", "model_calls", "reported_calls", "tokens"},
+	"wiki_ingest_plans":   {"source_attempt", "payload", "lock_waits"},
+	"task_pending_ops":    {"claim_epoch"},
 	"wiki_ingest_page_progress": {
-		"applied", "effects_done", "page_id", "page_version", "changed", "old_out_links", "new_out_links",
+		"attempts", "correction", "handed_off", "applied", "effects_done", "page_id",
+		"page_version", "changed", "old_out_links", "new_out_links",
 	},
 
 	"automations":           {"model_id"},                                                  // 000049
@@ -98,7 +100,7 @@ var versionedSQLiteColumns = map[string][]string{
 	}, // 000028
 }
 
-const expectedSQLiteMigrationVersion = 54
+const expectedSQLiteMigrationVersion = 55
 
 func TestSQLiteMigrationsCreateVersionedSchema(t *testing.T) {
 	repoRoot := sqliteRepoRoot(t)

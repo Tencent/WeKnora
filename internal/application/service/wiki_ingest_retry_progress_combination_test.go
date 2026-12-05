@@ -217,7 +217,7 @@ func TestWikiRetryProgressCombinationConflictReloadsAndCommitsReceipt(t *testing
 	}
 }
 
-func TestWikiRetryProgressCombinationExhaustionResumesOnlyPendingPage(t *testing.T) {
+func TestWikiRetryProgressCombinationExhaustionArchivesPendingPage(t *testing.T) {
 	forWikiIngestProgressDBs(t, func(t *testing.T, db *gorm.DB) {
 		const stable, contended = "entity/stable", "entity/exhausted"
 		f := newRetryProgressFixture(t, db, map[string][]string{"doc": {stable, contended}})
@@ -235,18 +235,15 @@ func TestWikiRetryProgressCombinationExhaustionResumesOnlyPendingPage(t *testing
 		require.True(t, f.receipt(t, "doc", stable).Applied)
 		require.ErrorIs(t, f.c.completeSlug(context.Background(), contended), types.ErrWikiProgressIncomplete)
 		assertEarlySettlementDocument(t, db, "doc", false)
-		require.NoError(t, f.batch.retry(context.Background(), f.svc, wikiSettlementPayload(), f.ops))
-		var row types.TaskPendingOp
-		require.NoError(t, db.First(&row, f.id("doc")).Error)
-		require.Equal(t, 1, row.FailCount)
-		resumed := f.resume(t, 1)
-		require.Len(t, resumed.pending, 1)
-		require.Contains(t, resumed.pending, contended)
-		require.NoError(t, resumed.reduce(context.Background(), contended))
-		require.Equal(t, 1, resumed.model.count(contended))
-		require.Zero(t, resumed.model.count(stable), "重启恢复不能重新执行成功兄弟页")
-		require.NoError(t, resumed.c.completeSlug(context.Background(), contended))
-		assertEarlySettlementDocument(t, db, "doc", true)
+		require.NoError(t, f.batch.retry(context.Background(), f.ops))
+		require.ErrorIs(t, db.First(&types.TaskPendingOp{}, f.id("doc")).Error, gorm.ErrRecordNotFound)
+		var result types.WikiIngestResult
+		require.NoError(t, db.First(&result).Error)
+		require.Equal(t, "partial", result.Status)
+		require.Equal(t, 1, result.PagesDone)
+		require.Equal(t, 2, result.PagesTotal)
+		require.NotEmpty(t, result.Checkpoint)
+		require.Equal(t, 0, wikiSettlementSlots(t, db, "doc"))
 	})
 }
 

@@ -63,6 +63,7 @@ func wikiProgressTestDB(t *testing.T, dialect string) *gorm.DB {
 	t.Cleanup(func() { require.NoError(t, sqlDB.Close()) })
 	require.NoError(t, db.AutoMigrate(
 		&types.TaskPendingOp{}, &types.WikiIngestPlan{}, &types.WikiIngestPageProgress{},
+		&types.WikiIngestResult{}, &types.TaskDeadLetter{},
 		&types.WikiPage{}, &types.WikiPageRevision{},
 	))
 	require.NoError(t, db.Exec(
@@ -838,7 +839,18 @@ func TestWikiProgressMigrationUpgradeDowngradeAndCascade(t *testing.T) {
 		require.NoError(t, err)
 		down, err := os.ReadFile(filepath.Join("..", "..", "..", "migrations", dialect, name+".down.sql"))
 		require.NoError(t, err)
+		budget := "000055_wiki_ingest_budget"
+		if dialect == "versioned" {
+			budget = "000142_wiki_ingest_budget"
+		}
+		migrate := func(direction string) {
+			sql, err := os.ReadFile(filepath.Join("..", "..", "..", "migrations", dialect, budget+"."+direction+".sql"))
+			require.NoError(t, err)
+			require.NoError(t, db.Exec(string(sql)).Error)
+		}
+		require.NoError(t, db.Migrator().DropTable(&types.WikiIngestResult{}))
 		require.NoError(t, db.Exec(string(up)).Error)
+		migrate("up")
 		require.True(t, db.Migrator().HasColumn(&types.TaskPendingOp{}, "claim_epoch"))
 		claim := seedWikiProgressClaim(t, db, "doc")
 		saveWikiProgressPlan(t, db, claim, "entity/a")
@@ -849,10 +861,12 @@ func TestWikiProgressMigrationUpgradeDowngradeAndCascade(t *testing.T) {
 			require.NoError(t, db.Model(model).Count(&count).Error)
 			require.Zero(t, count)
 		}
+		migrate("down")
 		require.NoError(t, db.Exec(string(down)).Error)
 		require.False(t, db.Migrator().HasTable(&types.WikiIngestPlan{}))
 		require.False(t, db.Migrator().HasColumn(&types.TaskPendingOp{}, "claim_epoch"))
 		require.NoError(t, db.Exec(string(up)).Error)
+		migrate("up")
 	})
 }
 

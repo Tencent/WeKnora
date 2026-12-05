@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"sync"
 	"time"
 
 	apprepo "github.com/Tencent/WeKnora/internal/application/repository"
@@ -36,6 +37,13 @@ type wikiDurableDocument struct {
 
 // wikiProgressBatch 仅属于本轮领取，不放进跨批共享的 service 状态。
 type wikiProgressBatch struct {
+	unsaved      map[int64]*types.WikiIngestPlanState
+	attempts     map[int64]int
+	stopped      sync.Map
+	busy         sync.Map
+	lockDeferred bool
+	otherFailure sync.Map
+	stage        string
 	repo         interfaces.WikiIngestProgressRepository
 	claims       map[int64]types.WikiProgressClaim
 	canonical    map[string]WikiPendingOp
@@ -90,7 +98,7 @@ func (s *wikiIngestService) claimWikiProgressBatch(
 		return nil, nil, nil, err
 	}
 	b := &wikiProgressBatch{
-		repo:      s.progressRepo,
+		repo: s.progressRepo, attempts: make(map[int64]int), stage: "planning",
 		claims:    make(map[int64]types.WikiProgressClaim),
 		canonical: make(map[string]WikiPendingOp),
 		states:    make(map[int64]*types.WikiIngestPlanState),
@@ -151,6 +159,25 @@ func (s *wikiIngestService) claimWikiProgressBatch(
 			claim.SourceAttempt = state.Plan.SourceAttempt
 		}
 		b.claims[op.dbID] = claim
+		count, allowed, err := b.repo.ReserveWikiAttempt(ctx, claim, wikiDocumentAttempts)
+		if err == nil && !allowed {
+			err = b.fail(ctx, claim, "Wiki retry limit reached after interrupted work")
+			if err == nil {
+				delete(b.canonical, op.KnowledgeID)
+				for id, c := range b.claims {
+					if c.KnowledgeID == op.KnowledgeID {
+						delete(b.claims, id)
+					}
+				}
+				continue
+			}
+		}
+		if err != nil {
+			cleanup, cancel := wikiIngestCleanupContext(ctx)
+			defer cancel()
+			return nil, nil, nil, errors.Join(err, b.release(cleanup))
+		}
+		b.attempts[op.dbID] = count
 		b.states[op.dbID] = state
 		validOps = append(validOps, op)
 	}
@@ -202,6 +229,10 @@ func decodeWikiDurablePlan(state *types.WikiIngestPlanState) (*wikiDurablePlan, 
 	return &plan, nil
 }
 
+func lostWikiProgress(err error) bool {
+	return errors.Is(err, types.ErrWikiProgressClaimLost) || errors.Is(err, types.ErrWikiProgressOwnerGone)
+}
+
 // prepare 冻结 Map/目录结果，然后只把未应用的贡献交给 Reduce；已完成页仍参与批次收尾。
 func (b *wikiProgressBatch) prepare(
 	ctx context.Context,
@@ -228,6 +259,7 @@ func (b *wikiProgressBatch) prepare(
 	}
 	pending := make(map[string][]SlugUpdate)
 	var recoveredDocs []*docIngestResult
+	var saveErrors []error
 	affectedSet := make(map[string]bool)
 	for _, op := range ops {
 		if failedIDs[op.dbID] {
@@ -293,9 +325,28 @@ func (b *wikiProgressBatch) prepare(
 			if err != nil {
 				return nil, nil, nil, err
 			}
-			state, err = b.repo.SaveWikiIngestPlan(ctx, claim, raw, slugs)
+			// Retry the database write with the same output. Repeating Map
+			// cannot fix a checkpoint failure and bills the whole document.
+			for attempt := 1; attempt <= 3; attempt++ {
+				state, err = b.repo.SaveWikiIngestPlan(ctx, claim, raw, slugs)
+				if err == nil || ctx.Err() != nil || lostWikiProgress(err) {
+					break
+				}
+				if attempt < 3 {
+					select {
+					case <-ctx.Done():
+						return nil, nil, nil, ctx.Err()
+					case <-time.After(time.Duration(attempt) * 200 * time.Millisecond):
+					}
+				}
+			}
 			if err != nil {
-				return nil, nil, nil, err
+				if ctx.Err() == nil && !lostWikiProgress(err) {
+					b.keepUnsavedPlan(claim, raw, slugs)
+					b.stop(op.dbID, "Could not save Wiki plan after three writes")
+				}
+				saveErrors = append(saveErrors, err)
+				continue
 			}
 			b.states[op.dbID] = state
 		}
@@ -347,7 +398,7 @@ func (b *wikiProgressBatch) prepare(
 		affected = append(affected, slug)
 	}
 	sort.Strings(affected)
-	return pending, recoveredDocs, affected, nil
+	return pending, recoveredDocs, affected, errors.Join(saveErrors...)
 }
 
 // finish 只补已提交页面的收尾，不再次调用模型或写正文；失败保留 Applied 回执。
@@ -399,7 +450,15 @@ func (b *wikiProgressBatch) reduce(
 	if len(commit.Claims) == 0 {
 		return false, "", false, false, types.ErrWikiProgressPlanMissing
 	}
+	ctx = b.meter(ctx, commit.Claims...)
 	changed, kind, additionFailed, deferred, err := call(types.WithWikiPageProgressCommit(ctx, &commit), updates)
+	reason := wikiStopReason(err)
+	if deferred {
+		reason = wikiStopReason(ErrWikiWriteDroppedTableRows)
+	}
+	for _, claim := range commit.Claims {
+		b.stop(claim.PendingOpID, reason)
+	}
 	if err != nil || deferred || additionFailed {
 		return changed, kind, additionFailed, deferred, err
 	}
@@ -449,58 +508,6 @@ func (b *wikiProgressBatch) settle(ctx context.Context, s *wikiIngestService, id
 		if err != nil {
 			errs = append(errs, err)
 		}
-	}
-	return errors.Join(errs...)
-}
-
-// retry 保留已落库计划，失败预算仍按原文档任务计算；失主的 worker 不再动新领取。
-func (b *wikiProgressBatch) retry(
-	ctx context.Context,
-	s *wikiIngestService,
-	payload WikiIngestPayload,
-	ops []WikiPendingOp,
-) error {
-	var errs []error
-	for _, op := range ops {
-		if b.settlement != nil && b.settlement.isSettled(op.dbID) {
-			continue
-		}
-		claim := b.claims[op.dbID]
-		count, err := b.repo.IncrWikiIngestFailCount(ctx, claim)
-		if errors.Is(err, types.ErrWikiProgressClaimLost) {
-			continue
-		}
-		if err != nil {
-			errs = append(errs, err)
-			continue
-		}
-		if count <= wikiMaxFailRetries {
-			errs = append(errs, b.repo.ReleaseWikiIngestClaims(ctx, []types.WikiProgressClaim{claim}))
-			continue
-		}
-		if s.deadLetterRepo != nil {
-			raw, marshalErr := json.Marshal(op)
-			if marshalErr != nil {
-				errs = append(errs, marshalErr)
-				continue
-			}
-			if err = s.deadLetterRepo.Insert(ctx, &types.TaskDeadLetter{
-				TenantID:  payload.TenantID,
-				TaskType:  wikiTaskType,
-				Scope:     wikiTaskScope,
-				ScopeID:   payload.KnowledgeBaseID,
-				RelatedID: op.KnowledgeID,
-				Payload:   raw,
-				LastError: fmt.Sprintf("exceeded wikiMaxFailRetries=%d (in-batch retries)", wikiMaxFailRetries),
-				FailCount: count,
-			}); err != nil {
-				errs = append(errs, err)
-				continue
-			}
-		}
-		finalize := op.Op == WikiOpIngest && !attemptSuperseded(ctx, s.tracker(), op.KnowledgeID, op.Attempt)
-		_, err = b.repo.SettleWikiIngestClaim(ctx, claim, finalize, true)
-		errs = append(errs, err)
 	}
 	return errors.Join(errs...)
 }

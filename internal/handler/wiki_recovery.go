@@ -19,7 +19,7 @@ import (
 // @Tags Wiki
 // @Produce json
 // @Param kb_id path string true "Knowledge base ID"
-// @Param status query string false "Wiki status" Enums(failed,pending,running,completed,skipped,not_started)
+// @Param status query string false "Wiki status" Enums(failed,partial,pending,running,completed,skipped,not_started)
 // @Param page query int false "Page number"
 // @Param page_size query int false "Page size (1-100)"
 // @Success 200 {object} types.WikiDocumentList
@@ -34,7 +34,7 @@ func (h *WikiPageHandler) ListDocuments(c *gin.Context) {
 	}
 	status := c.Query("status")
 	switch status {
-	case "", "failed", "pending", "running", "completed", "skipped", "not_started":
+	case "", "failed", "partial", "pending", "running", "completed", "skipped", "not_started":
 	default:
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid Wiki status"})
 		return
@@ -118,6 +118,9 @@ func (h *WikiPageHandler) validateWikiRecoveryKB(c *gin.Context) (string, uint64
 	kb, err := h.kbService.GetKnowledgeBaseByID(c.Request.Context(), c.Param("kb_id"))
 	if err != nil {
 		return "", 0, err
+	}
+	if c.Request.Method == http.MethodPost && !kb.IsWikiAutoGenerateEnabled() {
+		return "", 0, fmt.Errorf("enable automatic Wiki generation before retrying")
 	}
 	if !kb.IsWikiEnabled() {
 		return "", 0, fmt.Errorf("wiki feature is not enabled for this knowledge base")

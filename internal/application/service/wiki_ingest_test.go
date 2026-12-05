@@ -685,6 +685,16 @@ func TestWikiPageModifyPromptBudgetKeepsSourceAndExistingContent(t *testing.T) {
 		require.Empty(t, model.messages)
 	})
 
+	t.Run("continuation includes the previous answer in its input budget", func(t *testing.T) {
+		t.Setenv("WEKNORA_WIKI_REWRITE_MAX_INPUT_BYTES", "50000")
+		model := &scriptedTemplateChatModel{responses: []*types.ChatResponse{
+			{Content: certLedgerBlock(1, 600), FinishReason: "length"},
+		}}
+		_, err := svc.generateWithTemplate(t.Context(), model, agent.WikiPageModifyUserPrompt, data)
+		require.ErrorIs(t, err, errWikiInputLimit)
+		require.Len(t, model.calls, 1)
+	})
+
 	t.Run("accepted prompt contains the complete page and evidence", func(t *testing.T) {
 		t.Setenv("WEKNORA_WIKI_REWRITE_MAX_INPUT_BYTES", "1048576")
 		model := &templateCaptureChatModel{response: "SUMMARY: page\n# Alpha"}

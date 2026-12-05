@@ -10,7 +10,12 @@ import system from './en-US/system.ts'
 
 export default {
   wikiRecovery: {
-    "failureDetails": "Failure details · {count} attempts",
+    partial: "Partially completed",
+    pages: "Pages completed {done}/{total}",
+    progress: "Document retries {retries} · Page retries {pageRetries}",
+    usage: "Model calls {calls} · Tokens {tokens} reported by {reported} calls",
+    accounting: "Shared requests appear on each participating document. Counts exclude index refreshes and cannot be summed for billing.",
+    "failureDetails": "Failure details",
     "selectPage": "Select failed documents on this page",
     "documents": "Document Wiki results",
     "description": "Source ingestion and Wiki construction have separate results. Retry Wiki reuses existing chunks, indexes and pages.",

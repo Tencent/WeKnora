@@ -26,6 +26,12 @@ type WikiIngestProgressRepository interface {
 	ReleaseWikiIngestClaims(ctx context.Context, claims []types.WikiProgressClaim) error
 	// IncrWikiIngestFailCount 只增加当前领取的失败次数；失主返回 ErrWikiProgressClaimLost。
 	IncrWikiIngestFailCount(ctx context.Context, claim types.WikiProgressClaim) (int, error)
+	// ReserveWikiAttempt charges before work so a crash or fresh trigger cannot reset the limit.
+	ReserveWikiAttempt(context.Context, types.WikiProgressClaim, int) (int, bool, error)
+	DeferWikiLock(context.Context, types.WikiProgressClaim, int) (bool, error)
+	ReserveWikiPage(context.Context, types.WikiPageProgressCommit, int, bool) error
+	RecordWikiUsage(context.Context, []types.WikiProgressClaim, int, int) error
+	FailWikiIngestClaim(context.Context, types.WikiProgressClaim, string, *types.WikiIngestPlanState) (bool, error)
 	// SettleWikiIngestClaim 原子消费任务并按需释放一个文档子任务计数。discard 仅供明确终止清理。
 	// 返回 false 表示任务已删除或失主；正常消费要求所有页面及收尾已完成。
 	SettleWikiIngestClaim(ctx context.Context, claim types.WikiProgressClaim, finalize, discard bool) (bool, error)

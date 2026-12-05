@@ -111,19 +111,10 @@ return proposed
 	// wikiSlugLockRenewMax caps total renewal. A genuinely wedged holder must
 	// eventually lose the lock instead of squatting on a hot page forever.
 	wikiSlugLockRenewMax = 30 * time.Minute
-	// wikiSlugLockWait / Poll bound how long a reduce goroutine blocks
-	// waiting for a contended slug before falling back to a best-effort
-	// skip (matching the pre-existing reduce-failure semantics).
-	//
-	// This MUST exceed the worst-case single reduce. It previously sat at 2m,
-	// two-and-a-half times SHORTER than the mean page write, so a contended
-	// slug was abandoned while the holder was still working — and the failure
-	// path re-queues every contributing DOCUMENT, re-running extract +
-	// classify + summary + all of its pages. Measured: one blocked page
-	// amplified into a full re-ingest of ~111 minutes, and 36% of all page
-	// writes in one 20h run were such re-does.
-	wikiSlugLockWait = 20 * time.Minute
-	wikiSlugLockPoll = 50 * time.Millisecond
+	// Wait briefly, then yield to the holder. A bounded number of lock-only
+	// deferrals can reuse the frozen plan without consuming page attempts.
+	wikiSlugLockWait = 10 * time.Second
+	wikiSlugLockPoll = 100 * time.Millisecond
 
 	// wikiSlugLockRenewScript pushes the lock's TTL back out, but only while
 	// the caller still owns it (value match). KEYS[1]=lock key;
@@ -1079,32 +1070,13 @@ func (s *wikiIngestService) claimPendingList(ctx context.Context, kbID string, l
 	return ops, peekedIDs, nil
 }
 
-// withSlugLock serializes read-modify-write on one shared wiki page across
-// concurrent batches. Phase 3 removed the exclusive per-KB batch lock, so
-// two batches for the same KB can both produce updates for a shared
-// entity/concept slug; without this lock their GetPageBySlug→UpdatePage
-// cycles would race and lose one contribution.
-//
-// Redis mode only: in Lite mode a single process runs one batch per KB at a
-// time (liteLocks), so same-slug contention cannot occur and fn runs
-// directly. Returns (false, nil) if the lock could not be acquired within
-// wikiSlugLockWait — the caller then treats the slug like a best-effort
-// reduce miss (matching pre-existing reduce-failure handling). On a Redis
-// error we fail OPEN (run fn unlocked): a rare lost-update on a shared page
-// is tolerated by the finalize/dead-link passes, whereas silently dropping
-// the update is strictly worse.
-//
-// The lock is held with a HEARTBEAT and released compare-and-delete:
-//
-//   - A single reduce regularly outruns wikiSlugLockTTL, so a plain
-//     SetNX+DEL pair let the lock expire mid-write and admitted a second
-//     writer. Renewal keeps a live holder's lock valid; the renewal cap stops
-//     a wedged holder from squatting forever.
-//   - Release must not use a bare DEL: after an overrun the key belongs to
-//     somebody else, and deleting it would hand the page to a third writer.
-func (s *wikiIngestService) withSlugLock(ctx context.Context, kbID, slug string, fn func() error) (bool, error) {
+// withSlugLock serializes shared page writes. Losing ownership cancels
+// pending generation. The database version and claim checks still fence writes.
+func (s *wikiIngestService) withSlugLock(
+	ctx context.Context, kbID, slug string, fn func(context.Context) error,
+) (bool, error) {
 	if s.redisClient == nil {
-		return true, fn()
+		return true, fn(ctx)
 	}
 	key := wikiSlugLockPrefix + kbID + ":" + slug
 	// A unique owner token lets renewal and release act only on OUR lock.
@@ -1113,8 +1085,7 @@ func (s *wikiIngestService) withSlugLock(ctx context.Context, kbID, slug string,
 	for {
 		ok, rerr := s.redisClient.SetNX(ctx, key, token, wikiSlugLockTTL).Result()
 		if rerr != nil {
-			logger.Warnf(ctx, "wiki reduce: slug lock SetNX failed for %s: %v (running unlocked)", slug, rerr)
-			return true, fn()
+			return false, fmt.Errorf("acquire wiki slug lock: %w", rerr)
 		}
 		if ok {
 			break
@@ -1129,44 +1100,37 @@ func (s *wikiIngestService) withSlugLock(ctx context.Context, kbID, slug string,
 		}
 	}
 
-	renewStop := make(chan struct{})
-	renewDone := make(chan struct{})
+	owned, cancel := context.WithTimeout(ctx, wikiSlugLockRenewMax)
+	done := make(chan struct{})
+	defer func() {
+		cancel()
+		<-done
+		cleanup, stop := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+		defer stop()
+		if err := s.redisClient.Eval(cleanup, wikiSlugLockReleaseScript, []string{key}, token).Err(); err != nil {
+			logger.Warnf(ctx, "wiki reduce: slug lock release failed for %s: %v", slug, err)
+		}
+	}()
 	go func() {
-		defer close(renewDone)
+		defer close(done)
 		ticker := time.NewTicker(wikiSlugLockRenew)
 		defer ticker.Stop()
-		var held time.Duration
 		for {
 			select {
-			case <-renewStop:
-				return
-			case <-ctx.Done():
+			case <-owned.Done():
 				return
 			case <-ticker.C:
-				held += wikiSlugLockRenew
-				if held > wikiSlugLockRenewMax {
-					logger.Warnf(ctx, "wiki reduce: slug lock %s held > %s, stopping renewal",
-						slug, wikiSlugLockRenewMax)
+				renewed, err := s.redisClient.Eval(owned, wikiSlugLockRenewScript,
+					[]string{key}, token, int(wikiSlugLockTTL.Seconds())).Int()
+				if err != nil || renewed != 1 {
+					logger.Warnf(ctx, "wiki reduce: lost slug lock for %s: %v", slug, err)
+					cancel()
 					return
-				}
-				// Detached context: a renewal must not be dropped merely
-				// because the batch ctx is winding down.
-				if rerr := s.redisClient.Eval(context.Background(), wikiSlugLockRenewScript,
-					[]string{key}, token, int(wikiSlugLockTTL.Seconds())).Err(); rerr != nil {
-					logger.Warnf(ctx, "wiki reduce: slug lock renew failed for %s: %v", slug, rerr)
 				}
 			}
 		}
 	}()
-
-	runErr := fn()
-
-	close(renewStop)
-	<-renewDone
-	if rerr := s.redisClient.Eval(context.Background(), wikiSlugLockReleaseScript,
-		[]string{key}, token).Err(); rerr != nil {
-		logger.Warnf(ctx, "wiki reduce: slug lock release failed for %s: %v", slug, rerr)
-	}
+	runErr := fn(owned)
 	return true, runErr
 }
 
@@ -2896,8 +2860,15 @@ func (s *wikiIngestService) generateWithTemplateResult(
 	}
 
 	prompt := buf.String()
+	correcting, _ := ctx.Value(wikiCorrectionKey{}).(bool)
+	if correcting && promptTpl == agent.WikiPageModifyUserPrompt {
+		prompt += "\nThe previous rewrite failed validation. Return the complete page, " +
+			"preserving every existing table row and its identity. " +
+			"Avoid repeated passages and do not abbreviate tables."
+	}
 	purpose := wikiPromptPurpose(promptTpl)
 	messages := []chat.Message{{Role: "user", Content: prompt}}
+	var rewriteLimit int
 	if promptTpl == agent.WikiPageModifyUserPrompt {
 		systemPrompt := types.AppendCustomPromptInstructions(
 			agent.WikiPageModifySystemPrompt,
@@ -2908,13 +2879,7 @@ func (s *wikiIngestService) generateWithTemplateResult(
 			{Role: "system", Content: systemPrompt},
 			{Role: "user", Content: prompt},
 		}
-		limit, _ := strconv.Atoi(strings.TrimSpace(os.Getenv("WEKNORA_WIKI_REWRITE_MAX_INPUT_BYTES")))
-		if size := len(systemPrompt) + len(prompt); limit > 0 && size > limit {
-			return wikiTemplateResult{}, fmt.Errorf(
-				"wiki rewrite input is %d bytes, exceeding WEKNORA_WIKI_REWRITE_MAX_INPUT_BYTES (%d); "+
-					"review the page size or use a model and limit that can fit the complete input", size, limit,
-			)
-		}
+		rewriteLimit, _ = strconv.Atoi(strings.TrimSpace(os.Getenv("WEKNORA_WIKI_REWRITE_MAX_INPUT_BYTES")))
 	} else {
 		messages[0].Content = types.AppendCustomPromptInstructions(
 			prompt, maskedData["CustomInstructions"], maskedData["InstructionScope"],
@@ -2961,9 +2926,36 @@ func (s *wikiIngestService) generateWithTemplateResult(
 		// policy and hands back the full response (the caller needs
 		// FinishReason, which the old signature threw away).
 		call := func(msgs []chat.Message) (*types.ChatResponse, error) {
+			// Continuations carry the partial answer as additional input.
+			if rewriteLimit > 0 {
+				size := 0
+				for _, msg := range msgs {
+					size += len(msg.Content)
+				}
+				if size > rewriteLimit {
+					return nil, fmt.Errorf(
+						"%w: wiki rewrite input is %d bytes, exceeding WEKNORA_WIKI_REWRITE_MAX_INPUT_BYTES (%d)",
+						errWikiInputLimit, size, rewriteLimit)
+				}
+			}
 			var lastErr error
 			for attempt := 1; attempt <= wikiLLMMaxAttempts; attempt++ {
+				if err := ctx.Err(); err != nil {
+					return nil, err
+				}
+				meter, _ := ctx.Value(wikiMeterKey{}).(wikiMeter)
+				if err := meter.record(ctx, 1, 0); err != nil {
+					return nil, err
+				}
 				response, callErr := chatModel.Chat(ctx, msgs, opts)
+				if response != nil {
+					usage := response.Usage
+					if tokens := max(usage.TotalTokens, usage.PromptTokens+usage.CompletionTokens); tokens > 0 {
+						if err := meter.record(ctx, 0, tokens); err != nil {
+							logger.Warnf(ctx, "wiki ingest: record token usage: %v", err)
+						}
+					}
+				}
 				if callErr == nil && response != nil {
 					return response, nil
 				}
@@ -2973,7 +2965,10 @@ func (s *wikiIngestService) generateWithTemplateResult(
 				lastErr = callErr
 
 				if !isTransientLLMError(ctx, callErr) {
-					return nil, fmt.Errorf("LLM call failed: %w", callErr)
+					if ctx.Err() != nil {
+						return nil, ctx.Err()
+					}
+					return nil, fmt.Errorf("%w: LLM call failed: %w", errWikiModelStopped, callErr)
 				}
 				if attempt == wikiLLMMaxAttempts {
 					break
@@ -2990,7 +2985,8 @@ func (s *wikiIngestService) generateWithTemplateResult(
 				case <-timer.C:
 				}
 			}
-			return nil, fmt.Errorf("LLM call failed after %d attempts: %w", wikiLLMMaxAttempts, lastErr)
+			return nil, fmt.Errorf("%w: LLM call failed after %d attempts: %w",
+				errWikiModelStopped, wikiLLMMaxAttempts, lastErr)
 		}
 
 		// A page rewrite is the one answer whose value is the whole text: a
@@ -3026,7 +3022,7 @@ func (s *wikiIngestService) generateWithTemplateResult(
 			rewrite.WriteString(fragment)
 			if canContinue {
 				if err := validateWikiRewrite(rewrite.String(), maskedData); err != nil {
-					return wikiTemplateResult{}, err
+					return wikiTemplateResult{}, fmt.Errorf("%w: %w", errWikiRewriteQuality, err)
 				}
 			}
 
@@ -3187,6 +3183,9 @@ func isTransientLLMError(ctx context.Context, err error) bool {
 	}
 
 	msg := err.Error()
+	if strings.Contains(strings.ToLower(msg), "http 429") {
+		return true
+	}
 	// Providers that bubble HTTP status up formatted as
 	// "API request failed with status NNN: ..." — match that first.
 	for _, s := range []string{

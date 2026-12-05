@@ -79,7 +79,7 @@ func TestWithSlugLockSerializesSameSlug(t *testing.T) {
 		wg.Add(1)
 		go func(tag string) {
 			defer wg.Done()
-			acquired, err := svc.withSlugLock(ctx, "kb-1", "entity/berkshire-hathaway", func() error {
+			acquired, err := svc.withSlugLock(ctx, "kb-1", "entity/berkshire-hathaway", func(context.Context) error {
 				mu.Lock()
 				entries = append(entries, "enter-"+tag)
 				mu.Unlock()
@@ -114,7 +114,7 @@ func TestWithSlugLockReleasesOwnLock(t *testing.T) {
 	const slug = "concept/intrinsic-value"
 	key := wikiSlugLockPrefix + "kb-1:" + slug
 
-	acquired, err := svc.withSlugLock(ctx, "kb-1", slug, func() error {
+	acquired, err := svc.withSlugLock(ctx, "kb-1", slug, func(context.Context) error {
 		_, getErr := svc.redisClient.Get(ctx, key).Result()
 		assert.NoError(t, getErr, "the lock must be held while fn runs")
 		return nil

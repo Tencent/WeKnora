@@ -319,6 +319,14 @@ func (r *taskPendingOpsRepository) enqueueWikiProgressHandoffBatch(
 		if err != nil {
 			return err
 		}
+		fresh := make(map[string]bool)
+		wanted := make(map[string]bool)
+		for _, op := range ops {
+			if op.Op == "slug" {
+				wanted[op.DedupKey] = true
+			}
+		}
+		retract := false
 		for _, claim := range ordered {
 			if ops[0].TenantID != claim.TenantID || ops[0].ScopeID != claim.KnowledgeBaseID {
 				return types.ErrWikiProgressClaimLost
@@ -330,11 +338,41 @@ func (r *taskPendingOpsRepository) enqueueWikiProgressHandoffBatch(
 			if state.Plan == nil {
 				return types.ErrWikiProgressPlanMissing
 			}
+			retract = retract || claim.Op != "ingest"
+			var slugs []string
+			for _, page := range state.Pages {
+				if wanted[page.Slug] && page.Applied && page.Changed && !page.HandedOff {
+					fresh[page.Slug] = true
+					slugs = append(slugs, page.Slug)
+				}
+			}
+			if len(slugs) > 0 {
+				if err := tx.Model(&types.WikiIngestPageProgress{}).
+					Where("pending_op_id=? AND slug IN ?", claim.PendingOpID, slugs).
+					Update("handed_off", true).Error; err != nil {
+					return err
+				}
+			}
 		}
-		if len(ops) == 1 {
-			return tx.Create(ops[0]).Error
+		// Record handoff and queue rows atomically. Replaying settlement after
+		// a restart may publish newly completed pages but never the same set.
+		var pending []*types.TaskPendingOp
+		for _, op := range ops {
+			if op.Op == "slug" && !fresh[op.DedupKey] {
+				continue
+			}
+			if op.Op == "change" && len(wanted) > 0 && len(fresh) == 0 && !retract {
+				continue
+			}
+			pending = append(pending, op)
 		}
-		return tx.CreateInBatches(ops, 100).Error
+		if len(pending) == 0 {
+			return nil
+		}
+		if len(pending) == 1 {
+			return tx.Create(pending[0]).Error
+		}
+		return tx.CreateInBatches(pending, 100).Error
 	})
 	return err == nil, err
 }
@@ -748,6 +786,55 @@ func (r *taskPendingOpsRepository) SettleWikiIngestClaim(
 	finalize,
 	discard bool,
 ) (bool, error) {
+	return r.settleWikiClaim(ctx, claim, finalize, discard, "", nil)
+}
+
+func (r *taskPendingOpsRepository) FailWikiIngestClaim(
+	ctx context.Context, claim types.WikiProgressClaim, reason string, fallback *types.WikiIngestPlanState,
+) (bool, error) {
+	if claim.Op == wikiProgressIngestOp {
+		// Commit the stop decision independently. If archival or the source
+		// counter fails, another delivery can only finish this transaction.
+		err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+			if _, err := lockWikiClaim(tx, claim); err != nil {
+				return err
+			}
+			var previous types.WikiIngestResult
+			if err := wikiResult(tx, claim).Select("status", "last_error", "checkpoint").
+				Take(&previous).Error; err != nil {
+				return err
+			}
+			if previous.Status == "stopping" {
+				reason = previous.LastError
+				if len(previous.Checkpoint) > 0 {
+					return json.Unmarshal(previous.Checkpoint, &fallback)
+				}
+				return nil
+			}
+			fields := map[string]any{"status": "stopping", "last_error": reason}
+			if fallback != nil {
+				raw, err := json.Marshal(fallback)
+				if err != nil {
+					return err
+				}
+				fields["checkpoint"] = json.RawMessage(raw)
+			}
+			return wikiResult(tx, claim).Updates(fields).Error
+		})
+		if errors.Is(err, types.ErrWikiProgressClaimLost) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+	}
+	return r.settleWikiClaim(ctx, claim, claim.Op == wikiProgressIngestOp, true, reason, fallback)
+}
+
+func (r *taskPendingOpsRepository) settleWikiClaim(
+	ctx context.Context, claim types.WikiProgressClaim, finalize, discard bool, reason string,
+	fallback *types.WikiIngestPlanState,
+) (bool, error) {
 	settled := false
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if _, err := orderedWikiClaims([]types.WikiProgressClaim{claim}); err != nil {
@@ -769,7 +856,8 @@ func (r *taskPendingOpsRepository) SettleWikiIngestClaim(
 				return err
 			}
 		}
-		if _, err := lockWikiClaim(tx, claim); err != nil {
+		row, err := lockWikiClaim(tx, claim)
+		if err != nil {
 			if errors.Is(err, types.ErrWikiProgressClaimLost) {
 				return nil
 			}
@@ -785,16 +873,24 @@ func (r *taskPendingOpsRepository) SettleWikiIngestClaim(
 				shouldFinalize = false
 			}
 		}
-		if !discard {
+		if !discard || (reason != "" && (!finalize || shouldFinalize)) {
 			state, err := readWikiPlanTx(tx, claim)
 			if err != nil {
 				return err
 			}
-			if state.Plan == nil {
+			if !discard && state.Plan == nil {
 				return types.ErrWikiProgressPlanMissing
 			}
+			if reason != "" && state.Plan == nil && fallback != nil {
+				state = fallback
+			}
+			if shouldFinalize || reason != "" {
+				if err := saveWikiOutcome(tx, claim, row, state, reason); err != nil {
+					return err
+				}
+			}
 			for _, page := range state.Pages {
-				if !page.Applied || !page.EffectsDone {
+				if !discard && (!page.Applied || !page.EffectsDone) {
 					return types.ErrWikiProgressIncomplete
 				}
 			}

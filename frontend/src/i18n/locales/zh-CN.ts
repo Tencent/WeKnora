@@ -10,7 +10,12 @@ import system from './zh-CN/system.ts'
 
 export default {
   wikiRecovery: {
-    "failureDetails": "失败详情 · {count} 次",
+    partial: "部分完成",
+    pages: "已完成 {done}/{total} 页",
+    progress: "文档重试 {retries} 次 · 页面重试 {pageRetries} 次",
+    usage: "模型调用 {calls} 次，{reported} 次上报 Token，共 {tokens}",
+    accounting: "共享请求会在各参与文档中显示。用量不含知识库索引刷新，不能直接相加计费。",
+    "failureDetails": "失败详情",
     "selectPage": "选择本页失败文档",
     "documents": "文档 Wiki 构建结果",
     "description": "原文入库与 Wiki 构建分别展示。重试 Wiki 会复用现有分块、索引和页面。",

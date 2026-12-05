@@ -198,7 +198,7 @@ func (c *wikiDocumentSettlement) settleDocument(
 	if !handedOff {
 		titles := make(map[string]string)
 		var changes []wikiFinalizeChange
-		if doc := c.docs[claim.KnowledgeID]; doc != nil {
+		if doc := c.docs[claim.KnowledgeID]; doc != nil && len(slugs) > 0 {
 			for _, page := range doc.Pages {
 				if expectedIDs[page.Slug] != "" && page.Title != "" {
 					titles[page.Slug] = page.Title

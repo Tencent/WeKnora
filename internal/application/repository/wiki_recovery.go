@@ -40,13 +40,16 @@ func wikiRecoveryJSON(db *gorm.DB, field string) string {
 func wikiDocumentQuery(db *gorm.DB, tenantID uint64, kbID string) *gorm.DB {
 	attempt := "COALESCE(CAST(" + wikiRecoveryJSON(db, "attempt") + " AS INTEGER), 0)"
 	return db.Table("knowledges AS k").
+		Joins(`LEFT JOIN wiki_ingest_results AS w ON w.knowledge_id=k.id AND w.tenant_id=k.tenant_id
+        AND w.knowledge_base_id=k.knowledge_base_id AND w.source_attempt >= COALESCE(
+        (SELECT MAX(a.attempt) FROM knowledge_processing_spans AS a WHERE a.knowledge_id=k.id),0)`).
 		Joins(`LEFT JOIN task_dead_letters AS d ON d.id = (
 			SELECT MAX(d.id) FROM task_dead_letters AS d
 			WHERE d.tenant_id = k.tenant_id AND d.scope_id = k.knowledge_base_id
 			AND d.scope = ? AND d.task_type = ? AND d.related_id = k.id
 			AND `+wikiRecoveryJSON(db, "op")+` = 'ingest'
-			AND `+attempt+` >= COALESCE((SELECT MAX(a.attempt)
-			FROM knowledge_processing_spans AS a WHERE a.knowledge_id = k.id), 0)
+			AND (d.id=w.dead_letter_id OR (w.knowledge_id IS NULL AND `+attempt+` >= COALESCE((SELECT MAX(a.attempt)
+			FROM knowledge_processing_spans AS a WHERE a.knowledge_id = k.id), 0)))
 		)`, types.TaskScopeKnowledgeBase, types.TypeWikiIngest).
 		Joins(`LEFT JOIN knowledge_processing_spans AS s ON s.id = (
 			SELECT MAX(w.id) FROM knowledge_processing_spans AS w
@@ -63,7 +66,8 @@ const wikiDocumentPending = `EXISTS (SELECT 1 FROM task_pending_ops AS p
 	AND p.dedup_key = k.id AND p.op = 'ingest')`
 
 const wikiDocumentStatus = `CASE WHEN ` + wikiDocumentPending + ` THEN
-    CASE WHEN s.status = 'running' THEN 'running' ELSE 'pending' END
+    CASE WHEN w.status='running' OR (w.status IS NULL AND s.status = 'running') THEN 'running' ELSE 'pending' END
+ WHEN w.status IN ('completed','partial','failed','skipped') THEN w.status
 	WHEN d.id IS NOT NULL THEN 'failed'
 	WHEN s.status = 'done' THEN 'completed'
 	WHEN s.status = 'running' THEN 'running'
@@ -91,8 +95,20 @@ func (r *wikiRecoveryRepository) ListDocuments(
 	}
 	err := filtered().Select(`k.id AS knowledge_id, k.title, k.parse_status,
 		` + wikiDocumentStatus + ` AS wiki_status,
-		COALESCE(NULLIF(s.error_message, ''), d.last_error, '') AS last_error,
-		COALESCE(d.fail_count, 0) AS fail_count`).
+		CASE WHEN w.knowledge_id IS NOT NULL THEN w.last_error
+        WHEN d.id IS NOT NULL THEN 'Previous Wiki build failed. Check the model settings and server logs'
+        ELSE '' END AS last_error,
+        COALESCE(w.attempts,d.fail_count,0) AS fail_count, w.updated_at AS wiki_updated_at,
+        COALESCE(w.model_calls,0) AS model_calls, COALESCE(w.reported_calls,0) AS reported_calls,
+        COALESCE(w.tokens,0) AS tokens,
+        CASE WHEN w.status IN ('running','pending') THEN COALESCE((SELECT SUM(p.attempts-1)
+ FROM wiki_ingest_page_progress p
+            WHERE p.pending_op_id=w.pending_op_id AND p.attempts>1),0)
+ ELSE COALESCE(w.page_retries,0) END AS page_retries,
+        CASE WHEN w.status IN ('running','pending') THEN (SELECT COUNT(*) FROM wiki_ingest_page_progress p
+            WHERE p.pending_op_id=w.pending_op_id AND p.effects_done) ELSE COALESCE(w.pages_done,0) END AS pages_done,
+        CASE WHEN w.status IN ('running','pending') THEN (SELECT COUNT(*) FROM wiki_ingest_page_progress p
+            WHERE p.pending_op_id=w.pending_op_id) ELSE COALESCE(w.pages_total,0) END AS pages_total`).
 		Order("k.created_at DESC, k.id ASC").Offset((page - 1) * pageSize).Limit(pageSize).
 		Scan(&result.Documents).Error
 	return result, err
@@ -214,10 +230,14 @@ func retryWikiDocument(tx *gorm.DB, tenantID uint64, kbID, id string) (bool, err
 	}
 	// The stored payload retains its language and attempt. Existing pages are
 	// reconciled by the ordinary ingest worker; source chunks are reused.
-	if err := tx.Create(&types.TaskPendingOp{
+	row := &types.TaskPendingOp{
 		TenantID: tenantID, TaskType: types.TypeWikiIngest, Scope: types.TaskScopeKnowledgeBase,
 		ScopeID: kbID, Op: "ingest", DedupKey: id, Payload: dl.Payload,
-	}).Error; err != nil {
+	}
+	if err := tx.Create(row).Error; err != nil {
+		return false, err
+	}
+	if err := resumeWikiCheckpoint(tx, row, dl.ID); err != nil {
 		return false, err
 	}
 	if err := tx.Model(&kn).Updates(map[string]interface{}{

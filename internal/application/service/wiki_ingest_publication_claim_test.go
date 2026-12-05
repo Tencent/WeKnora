@@ -372,6 +372,7 @@ func TestWikiBatchHandoffExcludesSettledDocuments(t *testing.T) {
 		claims, guarded := types.WikiProgressClaimsFromContext(ctx)
 		require.True(t, guarded)
 		require.Equal(t, []types.WikiProgressClaim{f.batch.claims[f.id(slowID)]}, claims)
+		f.apply(t, slowSlug)
 		accepted, err := f.svc.enqueueFinalizeRows(ctx, wikiSettlementPayload(), []string{slowSlug}, nil,
 			[]wikiFinalizeChange{{Action: wikiFinalizeAdded, DocTitle: slowID}}, nil)
 		require.NoError(t, err)

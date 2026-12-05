@@ -389,7 +389,7 @@ func TestProcessWikiIngestFailedPageDoesNotUndoAlreadySettledSibling(t *testing.
 		var row types.TaskPendingOp
 		require.NoError(t, db.Where("task_type = ? AND dedup_key = ?", wikiTaskType, failed.KnowledgeID).
 			First(&row).Error)
-		require.Equal(t, 1, row.FailCount, "失败预算只记在尚未成功的文档")
+		require.Equal(t, 2, row.FailCount, "失败预算只记在尚未成功的文档")
 		require.Nil(t, row.ClaimedAt)
 		require.Equal(t, 1, queue.finalizeCount())
 		resumed := newWikiIngestProgressService(t, db)

@@ -20,6 +20,8 @@ import (
 func setupWikiRecovery(t *testing.T) (WikiRecoveryRepository, *gorm.DB) {
 	t.Helper()
 	db := setupTaskQueueTestDB(t)
+	require.NoError(t, db.AutoMigrate(
+		&types.WikiIngestResult{}, &types.WikiIngestPlan{}, &types.WikiIngestPageProgress{}))
 	for _, ddl := range []string{
 		taskQueueKnowledgeBaseTestDDL, taskQueueKnowledgeTestDDL, spansTestDDL, wikiPagesTestDDL,
 		`ALTER TABLE knowledge_bases ADD COLUMN updated_at DATETIME`,
@@ -72,7 +74,8 @@ func TestWikiRecoveryRetainsArtifactsAndDeduplicates(t *testing.T) {
 	require.Len(t, before.Documents, 1)
 	assert.Equal(t, int64(1), before.FailedTotal)
 	assert.Equal(t, "completed", before.Documents[0].ParseStatus)
-	assert.Contains(t, before.Documents[0].LastError, "connection refused")
+	assert.NotEmpty(t, before.Documents[0].LastError)
+	assert.NotContains(t, before.Documents[0].LastError, "connection refused")
 	for _, want := range []int{1, 0, 0} {
 		n, err := r.RetryDocuments(ctx, 1, "kb", []string{"doc", "doc"})
 		require.NoError(t, err)
@@ -236,12 +239,24 @@ func TestWikiRecoveryPostgresConcurrent(t *testing.T) {
 	require.NoError(t, err)
 	schema := "wiki_recovery_" + strings.ReplaceAll(uuid.NewString(), "-", "")
 	require.NoError(t, admin.Exec("CREATE SCHEMA "+schema).Error)
-	db, err := gorm.Open(postgres.Open(dsn+"&search_path="+schema), &gorm.Config{
+	adminSQL, err := admin.DB()
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, adminSQL.Close()) })
+	t.Cleanup(func() { require.NoError(t, admin.Exec("DROP SCHEMA "+schema+" CASCADE").Error) })
+	sep := " "
+	if strings.Contains(dsn, "://") {
+		sep = "?"
+		if strings.Contains(dsn, "?") {
+			sep = "&"
+		}
+	}
+	db, err := gorm.Open(postgres.Open(dsn+sep+"search_path="+schema), &gorm.Config{
 		DisableForeignKeyConstraintWhenMigrating: true,
 	})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(
 		&types.Tenant{}, &types.KnowledgeBase{}, &types.Knowledge{}, &types.Chunk{},
+		&types.WikiIngestPlan{}, &types.WikiIngestPageProgress{}, &types.WikiIngestResult{},
 		&types.KnowledgeProcessingSpan{}, &types.TaskPendingOp{}, &types.TaskDeadLetter{},
 	))
 	require.NoError(t, db.Exec("INSERT INTO tenants(id) VALUES (1)").Error)
@@ -309,8 +324,6 @@ func TestWikiRecoveryPostgresConcurrent(t *testing.T) {
 	summaries, err := pages.ListSummariesByKnowledgeIDs(context.Background(), "kb", []string{"doc-01", "doc-02"})
 	require.NoError(t, err)
 	assert.Equal(t, map[string]string{"doc-01": "Original contribution"}, summaries)
-	// Retain the isolated schema as failure evidence; it belongs to the disposable container.
-	t.Logf("PostgreSQL evidence schema: %s", schema)
 }
 
 func TestWikiRecoveryReadsExistingSourceArtifacts(t *testing.T) {

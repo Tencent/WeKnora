@@ -41,6 +41,7 @@ type WikiProgressClaim struct {
 
 // WikiIngestPlan 保存不可变的 Map 输出和最终页面分配；具体 JSON 版本由服务层解释。
 type WikiIngestPlan struct {
+	LockWaits       int
 	PendingOpID     int64           `gorm:"primaryKey;autoIncrement:false"`
 	TenantID        uint64          `gorm:"not null"`
 	KnowledgeBaseID string          `gorm:"type:varchar(64);not null"`
@@ -58,6 +59,9 @@ func (WikiIngestPlan) TableName() string { return "wiki_ingest_plans" }
 
 // WikiIngestPageProgress 只保存小型完成回执，不复制页面正文，避免每页写入放大整个计划。
 type WikiIngestPageProgress struct {
+	Attempts    int
+	Correction  bool
+	HandedOff   bool
 	PendingOpID int64       `gorm:"primaryKey;autoIncrement:false"`
 	Slug        string      `gorm:"primaryKey;type:varchar(255)"`
 	Applied     bool        `gorm:"not null;default:false"`
@@ -163,4 +167,29 @@ func WikiPageProgressSnapshot(page *WikiPage) (string, error) {
 	}
 	digest := sha256.Sum256(encoded)
 	return hex.EncodeToString(digest[:]), nil
+}
+
+// ErrWikiPageBudget prevents additional generation for an exhausted page.
+var ErrWikiPageBudget = errors.New("wiki page attempt limit reached")
+
+// WikiIngestResult survives consumption of a pending operation. Checkpoint is
+// private source material, never returned in the document list or task payload.
+type WikiIngestResult struct {
+	KnowledgeID     string `gorm:"primaryKey"`
+	TenantID        uint64
+	KnowledgeBaseID string
+	SourceAttempt   int
+	PendingOpID     int64
+	Status          string
+	Attempts        int
+	ModelCalls      int64
+	ReportedCalls   int64
+	Tokens          int64
+	PageRetries     int
+	PagesDone       int
+	PagesTotal      int
+	LastError       string
+	DeadLetterID    *int64
+	Checkpoint      json.RawMessage `gorm:"type:jsonb" json:"-"`
+	UpdatedAt       time.Time
 }
