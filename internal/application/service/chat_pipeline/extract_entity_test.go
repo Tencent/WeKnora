@@ -410,3 +410,101 @@ func TestFormater_ParseGraph_NonObjectItems(t *testing.T) {
 		})
 	}
 }
+
+// TestFormater_ParseGraph_SchemaAliases covers the alias schemas of
+// Tencent/WeKnora#2256: valid JSON that used to hit "Unsupported graph
+// group" and vanish while the chunk task reported done. Each case feeds one
+// relation-shaped group and asserts the triple survives with its endpoints.
+func TestFormater_ParseGraph_SchemaAliases(t *testing.T) {
+	cases := []struct {
+		name      string
+		input     string
+		wantNode1 string
+		wantNode2 string
+		wantType  string
+	}{
+		{
+			name:      "subject/predicate/object",
+			input:     `[{"subject": "Alice", "predicate": "knows", "object": "Bob"}]`,
+			wantNode1: "Alice", wantNode2: "Bob", wantType: "knows",
+		},
+		{
+			name:      "head_entity/relation_type/tail_entity",
+			input:     `[{"head_entity": "Patients", "relation_type": "receives", "tail_entity": "Therapy"}]`,
+			wantNode1: "Patients", wantNode2: "Therapy", wantType: "receives",
+		},
+		{
+			name:      "relationship_type spelling from production logs",
+			input:     `[{"head_entity": "Patients", "relationship_type": "receives", "tail_entity": "Therapy"}]`,
+			wantNode1: "Patients", wantNode2: "Therapy", wantType: "receives",
+		},
+		{
+			name:      "head/relation/tail",
+			input:     `[{"head": "Alice", "relation": "knows", "tail": "Bob"}]`,
+			wantNode1: "Alice", wantNode2: "Bob", wantType: "knows",
+		},
+		{
+			name:      "source/type/target",
+			input:     `[{"source": "Alice", "type": "knows", "target": "Bob"}]`,
+			wantNode1: "Alice", wantNode2: "Bob", wantType: "knows",
+		},
+		{
+			name: "nested head/tail objects with text and type",
+			input: `[{"head": {"text": "Alice", "type": "person", "attrs": ["doctor"]}, ` +
+				`"relation": "knows", "tail": {"text": "Bob", "type": "person"}}]`,
+			wantNode1: "Alice", wantNode2: "Bob", wantType: "knows",
+		},
+		{
+			name: "canonical keys still win over aliases",
+			input: `[{"entity1": "Alice", "entity2": "Bob", "relation": "knows", ` +
+				`"subject": "Carol", "object": "Dave"}]`,
+			wantNode1: "Alice", wantNode2: "Bob", wantType: "knows",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := NewFormater().ParseGraph(context.Background(), tc.input)
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if len(got.Relation) != 1 {
+				t.Fatalf("got %d relations, want 1 (graph=%+v)", len(got.Relation), got)
+			}
+			rel := got.Relation[0]
+			if rel.Node1 != tc.wantNode1 || rel.Node2 != tc.wantNode2 || rel.Type != tc.wantType {
+				t.Fatalf("got relation %+v, want %s -[%s]-> %s", rel, tc.wantNode1, tc.wantType, tc.wantNode2)
+			}
+		})
+	}
+}
+
+// TestFormater_ParseGraph_NodeAttributeAliases covers the attribute-key
+// aliases for node groups: "attributes"/"attrs" land on the node just like
+// "entity_attributes" does.
+func TestFormater_ParseGraph_NodeAttributeAliases(t *testing.T) {
+	got, err := NewFormater().ParseGraph(context.Background(),
+		`[{"entity": "Alice", "attrs": ["person", "doctor"]}]`)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(got.Node) != 1 {
+		t.Fatalf("got %d nodes, want 1 (graph=%+v)", len(got.Node), got)
+	}
+	if got.Node[0].Name != "Alice" || len(got.Node[0].Attributes) != 2 {
+		t.Fatalf("got node %+v, want Alice with 2 attributes", got.Node[0])
+	}
+}
+
+// TestFormater_ParseGraph_UnknownGroupStillDropped keeps the old behaviour
+// for genuinely unrecognised shapes: they are skipped, not turned into
+// phantom triples.
+func TestFormater_ParseGraph_UnknownGroupStillDropped(t *testing.T) {
+	got, err := NewFormater().ParseGraph(context.Background(),
+		`[{"foo": "Alice", "bar": "Bob"}]`)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(got.Node) != 0 || len(got.Relation) != 0 {
+		t.Fatalf("got %+v, want empty graph", got)
+	}
+}
