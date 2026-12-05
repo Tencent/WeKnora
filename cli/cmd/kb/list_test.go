@@ -54,6 +54,29 @@ func TestList_Empty_JSON(t *testing.T) {
 	}
 }
 
+func TestList_LimitDeterministicWhenUpdateTimesMatch(t *testing.T) {
+	out, _ := iostreams.SetForTest(t)
+	updated := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+	svc := &fakeListSvc{items: []sdk.KnowledgeBase{
+		{ID: "kb-z", UpdatedAt: updated},
+		{ID: "kb-old", UpdatedAt: updated.Add(-time.Hour)},
+		{ID: "kb-a", UpdatedAt: updated},
+	}}
+	format := &cmdutil.FormatOptions{Mode: cmdutil.FormatJSON}
+	if err := runList(t.Context(), &ListOptions{Limit: 1}, format, svc); err != nil {
+		t.Fatal(err)
+	}
+	var envelope struct {
+		Data []sdk.KnowledgeBase `json:"data"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &envelope); err != nil {
+		t.Fatal(err)
+	}
+	if len(envelope.Data) != 1 || envelope.Data[0].ID != "kb-a" {
+		t.Fatalf("want kb-a after applying the limit, got %+v", envelope.Data)
+	}
+}
+
 func TestList_NonEmpty_Text_RenderColumns(t *testing.T) {
 	out, _ := iostreams.SetForTest(t)
 	now := time.Now()
