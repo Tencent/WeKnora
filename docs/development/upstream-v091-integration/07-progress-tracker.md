@@ -4,10 +4,12 @@
 
 964 REVIEWED /1242, remaining278; original853 remaining0. Four original-purpose reviews add explicit final-chain and enterprise limits, with prior960 records unchanged. [Batch176](176-source-and-release-readiness.md).
 
+Main checkpoint e95567aa includes merged #521 (20 SUCCESS/3 SKIP) and #523 (32 SUCCESS/3 SKIP). Their source/CI are complete; test deployment, actual enterprise configuration/provider-accounting acceptance and production remain NOT_RUN. Frozenbde87019 includes #519 and has independently verified native/frontend/image artifacts and459 migration files. It does not include #521/#523. Running test remains the one13d6f019 eight-container cohort. Candidate deployment is BLOCKED_HOST_IO_PRESSURE; metadata-only follow-up identifies mysqld as99.925% of observed process reads during one5.05-second window, without identifying the workload or performing MySQL SQL/actions. Production remains last readonly-verifieddfcc585b, with no new release. [Exact evidence and limits](176-source-and-release-readiness.md).
+
 
 ## Actual13d6 nine-question cutoff diagnostic
 
-Main bde87019 includes #519 after25 SUCCESS/3 SKIP and verified baseline/candidate Linux locator race x3. Test remains13d6. Frozen release/upstream-v091-bde87019 has three accepted cloud builds; build completion, artifact verification and deployment remain pending. Independent #521 is a separate candidate. [Exact status and evidence](174-authorized-top10-evidence-diagnostic.md#development-and-audit-checkpoint).
+Historical diagnostic checkpoint: main wasbde87019 and test13d6. Frozen release/upstream-v091-bde87019 builds/material verification subsequently completed, while deployment remains blocked by actual host pressure. #521 and #523 subsequently merged separately and remain undeployed. [Original diagnostic evidence](174-authorized-top10-evidence-diagnostic.md#development-and-audit-checkpoint) and [latest readiness](176-source-and-release-readiness.md).
 
 One new authorized BM25 Top10 task succeeded9/9 with all155 fixed passages. All155 corpus bindings and90 actual ranked-body bindings were independently verified. Scoring the same saved list at its first5/all10 entries gives macro Passage ID Recall85.93%/91.48%, Precision35.56%/21.11%, first-relevant MRR0.9444/0.9444; complete-evidence questions stay7/9. One case improves2/6 to5/6, another remains2/5. This is one-list cutoff analysis, not two engine executions or controlled software-version A/B; no platform TopK change is made. Backend model requests0 by design; answer/citation accuracy and physical-cost comparison NOT_RUN. Business-owner question review remains PENDING. [Actual per-question evidence, resource admission and limits](174-authorized-top10-evidence-diagnostic.md).
 

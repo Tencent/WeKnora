@@ -1,0 +1,25 @@
+{
+  "source_sha": "bde8701926707bf6c4618ff2d226d5ada0c7afc9",
+  "baseline_source": "13d6f01915d398b007589166619a4be2a2ae28a5",
+  "baseline_container_count": 8,
+  "allowed_constant_changes": [
+    "CANDIDATE_IMAGES",
+    "EXPECTED",
+    "EXPECTED_CONFIG_SHA256",
+    "EXPECTED_MEMORY_SWAP",
+    "SOURCE"
+  ],
+  "helper_sha256": "984c26ce6676c54bdbee2cdb5c61ef4b6714c4779821156a2ee8c02e2a7332fa",
+  "original_helper_sha256": "9d42b36c7ab2e680dd1be5b62b9e89e73bd132591de563ccf30d3bf8011d0c7c",
+  "all_other_ast_identical": true,
+  "candidate_image_ids": {
+    "app": "sha256:0e1f4d333e64af3e4ca0f26cde6bd568bf40b7d92ce2433c626798a876e0b7cc",
+    "frontend": "sha256:07dbdb75b187b23d030a53c2f7c6273060144742828594c779787d63691e3f63",
+    "docreader": "sha256:77cce0c70b3313592b1cc8497c4851679382b575d0ad6b0a8540a1e38097476b",
+    "worker2": "sha256:0e1f4d333e64af3e4ca0f26cde6bd568bf40b7d92ce2433c626798a876e0b7cc"
+  },
+  "execution": "NOT_RUN_LOCAL_PREPARATION_ONLY",
+  "test_deployment": "BLOCKED_HOST_IO_PRESSURE",
+  "mysql_operations": false,
+  "service_actions": false
+}
