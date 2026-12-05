@@ -66,7 +66,7 @@ func TestList_Success_Text(t *testing.T) {
 	assert.Equal(t, "kb_xxx", svc.got.kbID)
 	assert.Equal(t, 1, svc.got.page)
 	assert.Equal(t, 20, svc.got.pageSize)
-	assert.Equal(t, sdk.KnowledgeListFilter{}, svc.got.filter, "no flags ⇒ empty filter")
+	assert.Equal(t, sdk.KnowledgeListFilter{SortBy: "updated_at"}, svc.got.filter)
 
 	got := out.String()
 	for _, want := range []string{

@@ -20,6 +20,8 @@ func TestListAllPagesSortsBeforeLimit(t *testing.T) {
 	now := time.Now()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "/api/v1/knowledge-bases/kb-test/knowledge", r.URL.Path)
+		// A newer edit on a later page cannot be recovered by sorting locally.
+		assert.Equal(t, "updated_at", r.URL.Query().Get("sort_by"))
 		_ = json.NewEncoder(w).Encode(sdk.KnowledgeListResponse{
 			Success: true, Total: 2,
 			Data: []sdk.Knowledge{
