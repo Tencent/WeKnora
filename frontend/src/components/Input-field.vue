@@ -3471,6 +3471,7 @@ const getImgSrc = (url: string) => {
 .rich-input-container {
   position: relative;
   width: 100%;
+  box-sizing: border-box;
   max-width: 960px;
   background: var(--td-bg-color-container);
   border-radius: var(--app-radius-xl);
@@ -4256,7 +4257,9 @@ const getImgSrc = (url: string) => {
   display: flex;
   align-items: center;
   margin-left: auto;
-  flex-shrink: 0;
+  flex-shrink: 1;
+  min-width: 0;
+  max-width: 100%;
 
   &.agent-controlled {
     .model-selector-trigger {
@@ -4273,6 +4276,8 @@ const getImgSrc = (url: string) => {
   padding: 0 8px;
   height: 28px;
   box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
   border: 0;
   border-radius: var(--app-radius-sm);
   transition: background var(--app-motion-instant), border-color var(--app-motion-instant);
