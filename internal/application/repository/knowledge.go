@@ -365,7 +365,7 @@ func (r *knowledgeRepository) UpdateKnowledge(ctx context.Context, knowledge *ty
 	if knowledge.IsManual() {
 		// Source edits belong to SaveManualKnowledgeRevision. An indexing worker
 		// holding an older full row must not roll back its source or title.
-		omit = append(append([]string{}, omit...), "Metadata", "Title", "FileName")
+		return r.updateManualKnowledge(ctx, knowledge, omit)
 	}
 	err := r.db.WithContext(ctx).Omit(omit...).Save(knowledge).Error
 	return err

@@ -143,7 +143,7 @@ watch([fromVersion, toVersion], () => { void loadPair() })
 .history-note { color: var(--td-text-color-secondary); margin: 0; }
 .history-controls { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
 .history-controls label { display: grid; gap: 4px; min-width: 220px; flex: 1; }
-.history-source { white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.7 var(--td-font-family-code); }
+.history-source { white-space: pre-wrap; overflow-wrap: anywhere; font: var(--app-text-md)/1.7 var(--td-font-family-code); }
 .history-add { background: var(--td-success-color-1); }
 .history-del { background: var(--td-error-color-1); }
 </style>

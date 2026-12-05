@@ -25,21 +25,60 @@ func (r *knowledgeRepository) updateMetadataPreservingManualSource(ctx context.C
 		if !current.IsManual() {
 			return tx.Model(&types.Knowledge{}).Where("id = ?", id).Update("metadata", value).Error
 		}
-		encoded, err := json.Marshal(value)
+		merged, err := metadataWithManualSource(value, current.Metadata)
 		if err != nil {
 			return err
 		}
-		incoming := make(map[string]json.RawMessage)
-		if err := json.Unmarshal(encoded, &incoming); err != nil {
+		return tx.Model(&types.Knowledge{}).Where("id = ?", id).Update("metadata", types.JSON(merged)).Error
+	})
+}
+
+// updateManualKnowledge retains source fields without dropping operational
+// metadata such as transfer checkpoints and process overrides.
+func (r *knowledgeRepository) updateManualKnowledge(
+	ctx context.Context, knowledge *types.Knowledge, omit []string,
+) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var current types.Knowledge
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ? AND tenant_id = ?", knowledge.ID, knowledge.TenantID).First(&current).Error; err != nil {
 			return err
 		}
-		if incoming == nil {
-			incoming = make(map[string]json.RawMessage)
-		}
-		var source map[string]json.RawMessage
-		if err := json.Unmarshal(current.Metadata, &source); err != nil {
+		updated := *knowledge
+		var err error
+		updated.Metadata, err = metadataWithManualSource(knowledge.Metadata, current.Metadata)
+		if err != nil {
 			return err
 		}
+		omit = append(append([]string{}, omit...), "Title", "FileName")
+		if err := tx.Omit(omit...).Save(&updated).Error; err != nil {
+			return err
+		}
+		knowledge.UpdatedAt = updated.UpdatedAt
+		return nil
+	})
+}
+
+func metadataWithManualSource(value any, current types.JSON) (types.JSON, error) {
+	encoded, err := json.Marshal(value)
+	if err != nil {
+		return nil, err
+	}
+	var incoming map[string]json.RawMessage
+	if err := json.Unmarshal(encoded, &incoming); err != nil {
+		return nil, err
+	}
+	if incoming == nil {
+		incoming = make(map[string]json.RawMessage)
+	}
+	var source map[string]json.RawMessage
+	if len(current) > 0 {
+		if err := json.Unmarshal(current, &source); err != nil {
+			return nil, err
+		}
+	}
+	// Legacy rows without a source can still be initialized by existing workers.
+	if _, tracked := source["version"]; tracked {
 		for _, key := range []string{"content", "format", "status", "version", "updated_at"} {
 			if raw, ok := source[key]; ok {
 				incoming[key] = raw
@@ -47,12 +86,9 @@ func (r *knowledgeRepository) updateMetadataPreservingManualSource(ctx context.C
 				delete(incoming, key)
 			}
 		}
-		merged, err := json.Marshal(incoming)
-		if err != nil {
-			return err
-		}
-		return tx.Model(&types.Knowledge{}).Where("id = ?", id).Update("metadata", types.JSON(merged)).Error
-	})
+	}
+	merged, err := json.Marshal(incoming)
+	return types.JSON(merged), err
 }
 
 // SaveManualKnowledgeRevision keeps the editable source and its snapshots in one

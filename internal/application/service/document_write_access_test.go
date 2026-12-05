@@ -227,9 +227,6 @@ func newDocumentWriteFixture(t *testing.T) *documentWriteFixture {
 			ParseStatus:     types.ParseStatusCompleted,
 		},
 	} {
-		if row.IsManual() {
-			require.NoError(t, row.SetManualMetadata(types.NewManualKnowledgeMetadata("original", "draft", 1)))
-		}
 		require.NoError(t, db.Create(row).Error)
 	}
 	for _, row := range []*types.Chunk{
@@ -309,6 +306,9 @@ func (f *documentWriteFixture) requireNoWrites(t *testing.T) {
 
 func TestDocumentAndChunkWritesRequireOperationGrant(t *testing.T) {
 	f := newDocumentWriteFixture(t)
+	manual := &types.Knowledge{}
+	require.NoError(t, manual.SetManualMetadata(types.NewManualKnowledgeMetadata("original", "draft", 1)))
+	require.NoError(t, f.db.Model(&types.Knowledge{}).Where("id = ?", "doc").Update("metadata", manual.Metadata).Error)
 	ctx := types.WithExecutionTenant(
 		types.WithCaller(context.Background(), types.Caller{TenantID: 7, Role: types.TenantRoleAdmin}),
 		7,
@@ -581,6 +581,9 @@ func TestChunkBatchWriteAllowsOnlyStoredOwnership(t *testing.T) {
 
 func TestDocumentWriteTaskAndAPIKeyScopesStayNarrow(t *testing.T) {
 	f := newDocumentWriteFixture(t)
+	manual := &types.Knowledge{}
+	require.NoError(t, manual.SetManualMetadata(types.NewManualKnowledgeMetadata("original", "draft", 1)))
+	require.NoError(t, f.db.Model(&types.Knowledge{}).Where("id = ?", "doc").Update("metadata", manual.Metadata).Error)
 	ctx, err := access.WithKBTaskWrite(context.Background(), f.kbs.values["kb"], 7)
 	require.NoError(t, err)
 	require.NoError(t, f.svc.UpdateKnowledge(ctx, &types.Knowledge{ID: "doc", Title: "worker edit"}))
