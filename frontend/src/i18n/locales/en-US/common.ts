@@ -574,6 +574,7 @@ export default {
     withWebSearch: 'Web Search'
   },
   preview: {
+    emptyDocument: 'This document is empty',
     tab: 'Preview',
     loading: 'Loading document preview...',
     loadFailed: 'Failed to load document preview',
