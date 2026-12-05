@@ -380,6 +380,10 @@ if !state.IsComplete && ctx.Err() == nil {
 
 达到上限后 `handleMaxIterations` 通过 `internal/agent/finalize.go` 沿用当前消息列表，保留原消息角色、图片和工具调用配对，并追加收尾请求生成最终答案；这次调用不提供工具，设置 `tool_choice=none` 并关闭 thinking。
 
+如果达到上限后没有正文，先查看该轮错误或模型调用记录。`final answer synthesis returned no visible content` 表示收尾请求没有返回可见回答；`cannot fit after compaction` 表示压缩后的输入仍放不进模型的上下文窗口。前一种情况可以用较短任务复测模型，后一种情况可以缩小文档范围、拆分问题，或改用上下文窗口更大的模型。
+
+需要给任务更多工具轮次时，可编辑智能体的「最大迭代次数」，或通过智能体配置的 `max_iterations` 调整下一轮预算。若还需用户决定是否继续，可先等当前轮收尾，再在同一会话发送明确的下一步要求。每次追问启动一轮新的推理。
+
 #### ReAct 循环流程图 {#_2-4-react-循环流程图}
 
 ```mermaid
