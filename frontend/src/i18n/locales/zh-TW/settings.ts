@@ -73,6 +73,14 @@ export default {
     confirmRemove: '確認移除'
   },
   graphSettings: {
+    presets: {
+      title: '產業範例',
+      description: '載入會取代目前的範例文字、關係類型、實體及關係。請編輯虛構範例後再儲存知識庫。',
+      load: '載入產業範例',
+      construction: '工程建設專案',
+      contract: '服務合約',
+      healthcare: '醫療機構',
+    },
     title: '知識圖譜設定',
     description: '設定實體-關係提取功能，自動從文字中抽取實體和關係建構知識圖譜（注意：這與 Wiki 知識庫中的「頁面連結圖譜」是兩回事──前者是基於 LLM 的實體-關係圖，後者是 Wiki 頁面之間的引用關係圖）',
     enableLabel: '啟用實體關係提取',

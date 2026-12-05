@@ -73,6 +73,14 @@ export default {
     confirmRemove: '确认移除'
   },
   graphSettings: {
+    presets: {
+      title: '行业示例',
+      description: '加载会替换当前示例文本、关系类型、实体和关系。请编辑虚构示例后再保存知识库。',
+      load: '加载行业示例',
+      construction: '工程建设项目',
+      contract: '服务合同',
+      healthcare: '医疗机构',
+    },
     title: '知识图谱配置',
     description: '配置实体-关系提取功能，自动从文本中抽取实体和关系构建知识图谱（注意：这与 Wiki 知识库中的「页面链接图谱」是两回事——前者是基于 LLM 的实体-关系图，后者是 Wiki 页面之间的引用关系图）',
     enableLabel: '启用实体关系提取',

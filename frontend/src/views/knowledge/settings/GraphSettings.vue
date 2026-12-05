@@ -68,6 +68,19 @@
         </div>
       </div>
 
+      <div v-if="localGraphExtract.enabled" class="setting-row vertical">
+        <div class="setting-info">
+          <label>{{ t('graphSettings.presets.title') }}</label>
+          <p class="desc">{{ t('graphSettings.presets.description') }}</p>
+        </div>
+        <div class="setting-control full-width">
+          <t-dropdown :options="presetOptions" trigger="click" :min-column-width="220" :max-column-width="320"
+            @click="loadExamplePreset">
+            <t-button theme="default">{{ t('graphSettings.presets.load') }}</t-button>
+          </t-dropdown>
+        </div>
+      </div>
+
       <!-- 关系类型配置 -->
       <div v-if="localGraphExtract.enabled" class="setting-row vertical">
         <div class="setting-info">
@@ -337,8 +350,9 @@ import { extractTextRelations, fabriText, fabriTag, type Node, type Relation } f
 import { useEditorResourcesStore } from '@/stores/editorResources'
 import { useAuthStore } from '@/stores/auth'
 import { docsUrl } from '@/utils/docsUrl'
+import { GRAPH_EXAMPLE_PRESET_IDS, graphExamplePreset, type GraphExamplePresetID } from '@/utils/graphExamplePresets'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const authStore = useAuthStore()
 
 // canRunGraphExtract 对应后端 POST /initialization/extract/{fabri-tag,fabri-text,
@@ -410,6 +424,20 @@ watch(() => props.graphExtract, (newVal) => {
 // 处理配置变更
 const handleConfigChange = () => {
   emit('update:graphExtract', localGraphExtract.value)
+}
+
+const presetOptions = computed(() => GRAPH_EXAMPLE_PRESET_IDS.map(value => ({
+  value, content: t(`graphSettings.presets.${value}`),
+})))
+
+const loadExamplePreset = ({ value }: { value: string }) => {
+  if (!GRAPH_EXAMPLE_PRESET_IDS.includes(value as GraphExamplePresetID)) return
+  localGraphExtract.value = {
+    ...localGraphExtract.value,
+    ...graphExamplePreset(value as GraphExamplePresetID, locale.value),
+  }
+  handleConfigChange()
+  MessagePlugin.success(t('graphSettings.exampleLoaded'))
 }
 
 // 处理启用/禁用切换

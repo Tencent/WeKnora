@@ -50,6 +50,16 @@ func (kb *KnowledgeBase) IsGraphEnabled() bool {
 | `relations` | []*GraphRelation | nil | 示例关系（node1 / node2 / type） |
 | `custom_instructions` | string | 空 | 领域自定义抽取指令（追加进系统提示，结构化输出协议仍由系统控制） |
 
+### 加载行业示例
+
+在知识库的图谱设置中开启实体关系提取后，可通过「加载行业示例」选择工程建设项目、服务合同或医疗机构。
+这些是虚构的组织关系示例，会一次填入示例文本、关系类型、实体和关系，无需调用模型。
+中文界面使用中文示例数据，其余界面使用英文示例数据；加载后仍可逐项编辑。
+
+选择示例会替换当前的这四组示例数据，保留提取开关及额外提取要求。
+它只修改正在编辑的配置，不会自动保存或重新解析文档；确认并修改内容后，仍需通过知识库设置原有的保存操作生效。
+原有的文学默认示例、随机生成及试抽取操作继续可用。
+
 配置向导辅助 API（`internal/handler/initialization.go`，路由注册于 `internal/router/routes_infra.go`，需 Admin；API Key 需 `manage_models` 能力）：
 
 - `POST /initialization/extract/text-relation`（`ExtractTextRelations`）：对一段文本（≤5000 字符）按选定标签试跑关系抽取，用于预览效果；
