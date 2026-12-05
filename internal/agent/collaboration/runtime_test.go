@@ -105,6 +105,34 @@ func TestConcurrentSpawnIsIdempotentAndScoped(t *testing.T) {
 	require.ErrorIs(t, s.Ensure(ctx, other), ErrScope)
 }
 
+func TestSpawnValidationIdentifiesOversizedField(t *testing.T) {
+	s, scope := testStore(t)
+	r := New(s, nil)
+	ctx := context.Background()
+
+	_, err := r.Spawn(ctx, scope, "config_at_limit", "config_at_limit", "", strings.Repeat("a", 65536), "OK")
+	require.NoError(t, err)
+
+	_, err = r.Spawn(ctx, scope, "config_over_limit", "config_over_limit", "", strings.Repeat("a", 65537), "OK")
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "configuration snapshot")
+	require.Contains(t, err.Error(), "65537")
+	require.Contains(t, err.Error(), "65536")
+	require.NotContains(t, err.Error(), "16000")
+
+	_, err = r.Spawn(ctx, scope, "query_at_limit", "query_at_limit", "", "{}", strings.Repeat("q", 16000))
+	require.NoError(t, err)
+
+	_, err = r.Spawn(ctx, scope, "query_over_limit", "query_over_limit", "", "{}", strings.Repeat("q", 16001))
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "task")
+	require.Contains(t, err.Error(), "16001")
+	require.Contains(t, err.Error(), "16000")
+	require.NotContains(t, err.Error(), "configuration snapshot")
+
+	require.Len(t, read(t, s, scope).Members, 2)
+}
+
 func TestTwoSchedulersShareConcurrencyAndNeverDoubleExecute(t *testing.T) {
 	s, scope := testStore(t)
 	ctx := context.Background()
