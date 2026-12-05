@@ -168,7 +168,9 @@ func (c *Compactor) summarizeHistory(ctx context.Context, p *Preparation) (strin
 		if ctx.Err() != nil {
 			return "", false
 		}
-		return c.fallbackSummary(p.PreviousSummary, p.MessagesToSummarize, budget), true
+		// The local archive can still use its usual minimum without asking
+		// the provider to generate more tokens.
+		return c.fallbackSummary(p.PreviousSummary, p.MessagesToSummarize, max(budget, minSummaryBudget)), true
 	}
 	return text, false
 }
@@ -189,7 +191,7 @@ func (c *Compactor) appendTurnPrefix(ctx context.Context, p *Preparation, histor
 			return "", false
 		}
 		degraded = true
-		prefix = c.fallbackSummary("", p.TurnPrefixMessages, budget)
+		prefix = c.fallbackSummary("", p.TurnPrefixMessages, max(budget, minTurnPrefixBudget))
 	}
 	if history == "" {
 		history = "No prior history."
