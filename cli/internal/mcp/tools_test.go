@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 	"testing"
@@ -47,6 +48,7 @@ type fakeSvc struct {
 	chunks         []sdk.Chunk
 	chunksTotal    int64
 	chunksErr      error
+	chunksPageCap  int // >0: serve chunks in pages of at most this many
 	// Captured args:
 	calls struct {
 		listKBs       int
@@ -134,7 +136,13 @@ func (f *fakeSvc) ListKnowledgeChunks(_ context.Context, docID string, page, pag
 	f.calls.chunkDocID = docID
 	f.calls.chunkPage = page
 	f.calls.chunkPageSize = pageSize
-	return f.chunks, f.chunksTotal, f.chunksErr
+	if f.chunksPageCap == 0 {
+		return f.chunks, f.chunksTotal, f.chunksErr
+	}
+	// Mimic the server: clamp the page size, then slice by page.
+	size := min(pageSize, f.chunksPageCap)
+	start := min((page-1)*size, len(f.chunks))
+	return f.chunks[start:min(start+size, len(f.chunks))], f.chunksTotal, f.chunksErr
 }
 
 // newTestServer wires svc to an in-process MCP server and returns a
@@ -627,7 +635,7 @@ func TestTool_ChunkList_Happy(t *testing.T) {
 	assert.Equal(t, "c1", out.Chunks[0].ID)
 	assert.Equal(t, "doc_abc", svc.calls.chunkDocID)
 	assert.Equal(t, 1, svc.calls.chunkPage)
-	assert.Equal(t, 50, svc.calls.chunkPageSize) // SDK page=1, pageSize=limit
+	assert.Equal(t, 50, svc.calls.chunkPageSize) // one page is enough: page=1, pageSize=limit
 }
 
 func TestTool_ChunkList_TruncatedAtLimit(t *testing.T) {
@@ -639,6 +647,36 @@ func TestTool_ChunkList_TruncatedAtLimit(t *testing.T) {
 	var out chunkListOutput
 	callTool(t, c, "chunk_list", map[string]any{"doc_id": "d", "limit": 1}, &out)
 	assert.True(t, out.TruncatedAtLimit)
+}
+
+// The server caps a page of chunks at 100, well below the tool's limit of
+// 1000, so one request cannot satisfy a larger limit.
+func TestTool_ChunkList_WalksServerPagesUpToLimit(t *testing.T) {
+	all := make([]sdk.Chunk, 300)
+	for i := range all {
+		all[i] = sdk.Chunk{ID: fmt.Sprintf("c%d", i), ChunkIndex: i}
+	}
+	tests := []struct {
+		name      string
+		limit     int
+		wantCount int
+		truncated bool
+	}{
+		{name: "limit above total returns every chunk", limit: 500, wantCount: 300, truncated: false},
+		{name: "limit below total stops at limit", limit: 250, wantCount: 250, truncated: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			svc := &fakeSvc{chunks: all, chunksTotal: 300, chunksPageCap: 100}
+			c, _ := newTestServer(t, svc)
+			var out chunkListOutput
+			callTool(t, c, "chunk_list", map[string]any{"doc_id": "d", "limit": tt.limit}, &out)
+			require.Len(t, out.Chunks, tt.wantCount)
+			assert.Equal(t, "c0", out.Chunks[0].ID)
+			assert.Equal(t, fmt.Sprintf("c%d", tt.wantCount-1), out.Chunks[tt.wantCount-1].ID)
+			assert.Equal(t, tt.truncated, out.TruncatedAtLimit)
+		})
+	}
 }
 
 func TestTool_ChunkList_MissingDocID(t *testing.T) {
