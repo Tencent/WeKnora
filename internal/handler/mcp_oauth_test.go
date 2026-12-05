@@ -50,6 +50,19 @@ func (r *mcpOAuthTestRepo) SaveClient(_ context.Context, client *types.MCPOAuthC
 	return nil
 }
 
+func (r *mcpOAuthTestRepo) SaveClientIfAbsent(
+	_ context.Context, client *types.MCPOAuthClient,
+) (*types.MCPOAuthClient, bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	key := fmt.Sprintf("%d|%s", client.TenantID, client.ServiceID)
+	if existing := r.clients[key]; existing != nil {
+		return existing, false, nil
+	}
+	r.clients[key] = client
+	return client, true, nil
+}
+
 func (r *mcpOAuthTestRepo) GetTokenForPrincipal(
 	_ context.Context, tenantID uint64, principal types.Principal, serviceID string,
 ) (*types.MCPOAuthToken, error) {
@@ -238,6 +251,25 @@ func TestMCPOAuthCallbackRecyclesOnlyTheAuthorizingUsersConnection(t *testing.T)
 
 	require.False(t, aliceConn.IsConnected())
 	require.True(t, bobConn.IsConnected(), "another user's connection and its in-flight calls are left alone")
+}
+
+func TestMCPOAuthAuthorizeRejectsAnExternalFrontendRedirectWith400(t *testing.T) {
+	env := newMCPOAuthTestEnv(t)
+	t.Setenv("APP_EXTERNAL_URL", "https://app.example")
+	alice := types.Principal{Type: types.PrincipalWebUser, ID: "alice"}
+	router := gin.New()
+	router.Use(middleware.ErrorHandler(), func(c *gin.Context) {
+		c.Set(types.TenantIDContextKey.String(), mcpOAuthTestTenant)
+		c.Request = c.Request.WithContext(types.WithPrincipal(c.Request.Context(), alice))
+		c.Next()
+	})
+	router.POST("/mcp-services/:id/oauth/authorize-url", env.handler.AuthorizeURL)
+	w := mcpMutationRequest(t, router, http.MethodPost, "/mcp-services/svc-1/oauth/authorize-url",
+		`{"redirect_uri":"https://app.example/callback","frontend_redirect":"https://other.example/settings"}`)
+	require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
+	require.Contains(t, decodeMCPError(t, w).Error.Message, "frontend_redirect")
+	require.NotContains(t, w.Body.String(), "authorization_attempt")
+	require.NotContains(t, w.Body.String(), "authorization_url")
 }
 
 // The client registration is shared by every user of the service. Once it has

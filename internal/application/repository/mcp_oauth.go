@@ -48,6 +48,36 @@ func (r *mcpOAuthRepository) SaveClient(ctx context.Context, client *types.MCPOA
 		Create(client).Error
 }
 
+func (r *mcpOAuthRepository) SaveClientIfAbsent(
+	ctx context.Context, client *types.MCPOAuthClient,
+) (*types.MCPOAuthClient, bool, error) {
+	client.UpdatedAt = time.Now().UTC()
+	res := r.db.WithContext(ctx).
+		Clauses(clause.OnConflict{
+			Columns:   []clause.Column{{Name: "tenant_id"}, {Name: "service_id"}},
+			DoNothing: true,
+		}).
+		Create(client)
+	if res.Error != nil {
+		return nil, false, res.Error
+	}
+	// Re-read either way: Create encrypts the secret in place, and on a
+	// conflict the stored row is the registration that won.
+	stored, err := r.GetClient(ctx, client.TenantID, client.ServiceID)
+	if err != nil {
+		return nil, false, err
+	}
+	return stored, res.RowsAffected > 0, nil
+}
+
+func (r *mcpOAuthRepository) DeleteClientIfMatches(
+	ctx context.Context, tenantID uint64, serviceID, clientID string,
+) error {
+	return r.db.WithContext(ctx).
+		Where("tenant_id = ? AND service_id = ? AND client_id = ?", tenantID, serviceID, clientID).
+		Delete(&types.MCPOAuthClient{}).Error
+}
+
 func (r *mcpOAuthRepository) DeleteClient(ctx context.Context, tenantID uint64, serviceID string) error {
 	return r.db.WithContext(ctx).
 		Where("tenant_id = ? AND service_id = ?", tenantID, serviceID).

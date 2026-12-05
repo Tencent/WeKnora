@@ -247,7 +247,11 @@ func (r *oauthRuntime) invalidateToken(ctx context.Context, resetClient bool, re
 		return fmt.Errorf("delete invalid MCP OAuth token: %w", err)
 	}
 	if resetClient {
-		if err := r.repo.DeleteClient(ctx, r.tenantID, r.serviceID); err != nil {
+		// Delete the registration only while it is still the client this
+		// runtime used. Another runtime may already have replaced it, and a
+		// builtin service's registration is shared by every user. A
+		// pre-registered client (set on the service) matches no stored row.
+		if err := r.repo.DeleteClientIfMatches(ctx, r.tenantID, r.serviceID, r.clientID); err != nil {
 			return fmt.Errorf("delete invalid MCP OAuth client registration: %w", err)
 		}
 	}

@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -25,6 +26,9 @@ const clientRegistrationName = "WeKnora"
 // public callback route. The Gin request context is canceled once the client
 // receives the redirect, so CompleteAuthorization must detach from it.
 const oauthCallbackTimeout = 60 * time.Second
+
+// ErrInvalidFrontendRedirect identifies rejected redirect input.
+var ErrInvalidFrontendRedirect = errors.New("invalid frontend_redirect")
 
 // OAuthManager orchestrates the MCP OAuth2 authorization-code flow:
 // discovery, dynamic client registration, the authorize redirect, and the
@@ -117,6 +121,10 @@ func (m *OAuthManager) StartAuthorization(
 	if !principal.Valid() {
 		return "", "", fmt.Errorf("principal context is required to authorize OAuth MCP service %s", service.ID)
 	}
+	// Builtin services keep web users' tokens and the registered client under
+	// the platform tenant; the attempt state carries that tenant too, so the
+	// callback stores the token where every workspace reads it.
+	tenantID = OAuthTokenTenant(service, tenantID, principal)
 
 	frontendRedirect, err = validateFrontendRedirect(frontendRedirect)
 	if err != nil {
@@ -164,14 +172,24 @@ func (m *OAuthManager) StartAuthorization(
 		}
 		// The code exchange and later refreshes run with a handler rebuilt
 		// from this row, so a secret issued with the client has to be kept.
-		if err := m.repo.SaveClient(ctx, &types.MCPOAuthClient{
+		// Insert only if absent: when another first authorization stored its
+		// registration meanwhile, that one wins and this flow switches to it,
+		// because the callback exchanges the code with the stored client.
+		stored, inserted, err := m.repo.SaveClientIfAbsent(ctx, &types.MCPOAuthClient{
 			TenantID:     tenantID,
 			ServiceID:    service.ID,
 			ClientID:     clientID,
 			ClientSecret: h.GetClientSecret(),
 			RedirectURI:  redirectURI,
-		}); err != nil {
+		})
+		if err != nil {
 			logger.GetLogger(ctx).Warnf("failed to persist MCP oauth client: %v", err)
+		} else if !inserted && stored != nil && stored.ClientID != clientID {
+			// RegisterClient put the losing client into h; rebuild it from the
+			// stored winner so the authorization URL carries that client.
+			if h, err = m.newHandler(ctx, service, tenantID, principal, redirectURI); err != nil {
+				return "", "", err
+			}
 		}
 	}
 
@@ -315,6 +333,7 @@ func (m *OAuthManager) IsAuthorizationAttemptComplete(
 		return false, err
 	}
 	principal = principal.Normalize()
+	tenantID = m.tokenTenant(ctx, tenantID, principal, serviceID)
 	attemptPrincipal := attempt.Principal.Normalize()
 	if attempt.TenantID != tenantID || attempt.ServiceID != serviceID ||
 		attemptPrincipal.Type != principal.Type || attemptPrincipal.ID != principal.ID {
@@ -328,6 +347,7 @@ func (m *OAuthManager) IsAuthorizationAttemptComplete(
 func (m *OAuthManager) AuthorizationStatus(
 	ctx context.Context, tenantID uint64, principal types.Principal, serviceID string,
 ) (OAuthAuthorizationStatus, error) {
+	tenantID = m.tokenTenant(ctx, tenantID, principal, serviceID)
 	tok, err := m.repo.GetTokenForPrincipal(ctx, tenantID, principal, serviceID)
 	if err != nil {
 		return OAuthAuthorizationStatus{}, err
@@ -348,11 +368,32 @@ func (m *OAuthManager) IsAuthorized(
 	return status.Authorized, nil
 }
 
-// Revoke removes the principal's stored token for the service.
+// Revoke removes the principal's stored token for the service. For a builtin
+// service a web user's token is shared by every workspace, so it is revoked
+// everywhere.
 func (m *OAuthManager) Revoke(
 	ctx context.Context, tenantID uint64, principal types.Principal, serviceID string,
 ) error {
+	tenantID = m.tokenTenant(ctx, tenantID, principal, serviceID)
 	return m.repo.DeleteTokenForPrincipal(ctx, tenantID, principal, serviceID)
+}
+
+// tokenTenant maps the caller's tenant to the tenant the service's OAuth
+// tokens are stored under for principal (OAuthTokenTenant). Methods
+// that only receive a service ID load the service for it; the repository
+// returns builtin rows for any tenant. When the service cannot be loaded the
+// caller's tenant is kept, which is today's behaviour.
+func (m *OAuthManager) tokenTenant(
+	ctx context.Context, tenantID uint64, principal types.Principal, serviceID string,
+) uint64 {
+	if m.serviceRepo == nil {
+		return tenantID
+	}
+	service, err := m.serviceRepo.GetByID(ctx, tenantID, serviceID)
+	if err != nil || service == nil {
+		return tenantID
+	}
+	return OAuthTokenTenant(service, tenantID, principal)
 }
 
 // validateFrontendRedirect accepts application-relative paths or the explicitly
@@ -364,16 +405,16 @@ func validateFrontendRedirect(raw string) (string, error) {
 	u, err := url.Parse(raw)
 	if err != nil || u.User != nil || u.Fragment != "" ||
 		strings.ContainsAny(raw, "\\\r\n\t") || strings.ContainsAny(u.Path, "\\\r\n\t") {
-		return "", fmt.Errorf("invalid frontend_redirect")
+		return "", ErrInvalidFrontendRedirect
 	}
 	if u.IsAbs() || u.Host != "" {
 		trusted, err := url.Parse(strings.TrimSpace(os.Getenv("APP_EXTERNAL_URL")))
 		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || trusted.Host == "" ||
 			!strings.EqualFold(u.Scheme, trusted.Scheme) || !strings.EqualFold(u.Host, trusted.Host) {
-			return "", fmt.Errorf("frontend_redirect origin is not configured")
+			return "", fmt.Errorf("%w: origin is not configured", ErrInvalidFrontendRedirect)
 		}
 	} else if !strings.HasPrefix(u.Path, "/") || strings.HasPrefix(u.Path, "//") {
-		return "", fmt.Errorf("frontend_redirect must be an application-relative path")
+		return "", fmt.Errorf("%w: expected an application-relative path", ErrInvalidFrontendRedirect)
 	}
 	return u.String(), nil
 }

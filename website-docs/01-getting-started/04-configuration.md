@@ -219,6 +219,7 @@ AWS S3 的 `S3_ACCESS_KEY` / `S3_SECRET_KEY` 可以**同时留空**，此时走 
 | `GENERATE_QUESTIONS_MAX_TOKENS` | 2048 | 文档问题生成的补全预算，推理模型需同时容纳隐藏思考 token |
 | `VLM_MAX_TOKENS` | 5000 | 远程 VLM 单次请求的补全 token 预算（含模型隐藏的思考 token，整页扫描件被截断时报 `finish_reason=length` 可调大） |
 | `BUILTIN_MODELS_CONFIG` | config/builtin_models.yaml | 内置模型声明文件路径（见下文） |
+| `BUILTIN_MCP_CONFIG` | config/builtin_mcp.yaml | 内置 MCP 服务声明文件路径（见下文） |
 | `MODELS_CONFIG` | config/models.json | 模型厂商目录的部署叠加文件路径（补充厂商、覆盖地址或模型参数），格式见[模型管理](../03-features/06-models.md) |
 | `WEKNORA_LLM_STREAM_RAW_DUMP` / `_DIR` | 空 | LLM 流原始转储（排障用） |
 
@@ -464,6 +465,10 @@ builtin_models:
 注意：未设置的 `${ENV}` 会保留字面量以便暴露配置错误；非字符串字段（`type`、`source`、`is_default`、`dimension` 等）必须写字面值；从文件删除条目**不会**自动删库，需手动清理。
 
 本地 Ollama：把 `source` 写成 `local`，`name` 用 Ollama 模型名（向量侧可用 `${EMBEDDING_MODEL_NAME}`）。完整注释示例见 `config/builtin_models.yaml.example` 的 “one local Ollama” 段；`dimension` 须为字面量（CLI 示例 `nomic-embed-text` 为 768）。
+
+## config/builtin_mcp.yaml.example：声明式内置 MCP 服务
+
+复制为 `config/builtin_mcp.yaml`（或用 `BUILTIN_MCP_CONFIG` 指定路径）后，其中的远程 MCP 服务会在**每次启动时**写入 `mcp_services` 表（`tenant_id=0`、`is_builtin=true`），在所有空间显示为「内置」且不可编辑（compose 中取消 `- ./config/builtin_mcp.yaml:/app/config/builtin_mcp.yaml:ro` 挂载行的注释）。OAuth 服务的每个用户只需授权一次，即可在所有空间使用。地址和密钥写在 `.env` 中，YAML 只引用 `${NAME}`。格式、校验与同步规则见 [MCP 功能 · 声明式配置](../03-features/08-mcp.md#_1-9-1-builtin-mcp-yaml)。
 
 ## 配置优先级速记
 

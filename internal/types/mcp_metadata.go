@@ -11,6 +11,10 @@ import (
 var (
 	// ErrMCPServiceNotFound is returned when the workspace cannot see this MCP service.
 	ErrMCPServiceNotFound = errors.New("MCP service not found")
+	// ErrMCPServiceBuiltin is returned when a caller tries to modify or delete
+	// a built-in MCP service. Those rows are visible in every workspace but
+	// only the operator config can change them.
+	ErrMCPServiceBuiltin = errors.New("builtin MCP services cannot be modified")
 	// ErrMCPOAuthPrincipalRequired is returned when an OAuth directory is read without a user.
 	ErrMCPOAuthPrincipalRequired = errors.New("OAuth metadata requires an authenticated principal")
 	// ErrMCPMetadataStorage is returned when the metadata repository is unavailable.

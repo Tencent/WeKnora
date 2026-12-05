@@ -24,6 +24,69 @@ import (
 	"gorm.io/gorm"
 )
 
+func TestBuiltinOAuthManualRefreshAndConnectionTestUsePlatformToken(t *testing.T) {
+	utils.SetSSRFWhitelistFromRaw("127.0.0.1")
+	t.Cleanup(utils.ResetSSRFWhitelistForTest)
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+	require.NoError(t, db.AutoMigrate(
+		&types.MCPService{}, &types.MCPMetadata{}, &types.MCPOAuthToken{}, &types.MCPOAuthClient{},
+	))
+	repo := repository.NewMCPServiceRepository(db)
+	oauth := repository.NewMCPOAuthRepository(db)
+	svc := NewMCPServiceService(repo, nil, oauth)
+	metadata := svc.(interfaces.MCPMetadataService)
+
+	server := sdkserver.NewMCPServer("Directory", "1")
+	server.AddTool(
+		sdkmcp.NewTool("alice_lookup"),
+		func(context.Context, sdkmcp.CallToolRequest) (*sdkmcp.CallToolResult, error) {
+			return sdkmcp.NewToolResultText("ok"), nil
+		},
+	)
+	handler := sdkserver.NewStreamableHTTPServer(server, sdkserver.WithStateLess(true))
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer alice-token" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		handler.ServeHTTP(w, r)
+	}))
+	t.Cleanup(upstream.Close)
+
+	builtin := &types.MCPService{
+		ID: "builtin-oauth", IsBuiltin: true, Enabled: true, Name: "Directory",
+		URL: &upstream.URL, TransportType: types.MCPTransportHTTPStreamable,
+		AuthConfig: &types.MCPAuthConfig{AuthType: types.MCPAuthOAuth, ClientID: "client"},
+	}
+	alice := types.WithPrincipal(t.Context(), types.Principal{Type: types.PrincipalWebUser, ID: "alice"})
+	bob := types.WithPrincipal(t.Context(), types.Principal{Type: types.PrincipalWebUser, ID: "bob"})
+	require.NoError(t, repo.Create(alice, builtin))
+	require.NoError(t, oauth.SaveTokenForPrincipal(alice, &types.MCPOAuthToken{
+		TenantID: 0, ServiceID: builtin.ID, PrincipalType: types.PrincipalWebUser, PrincipalID: "alice",
+		AccessToken: "alice-token", TokenType: "Bearer", ExpiresAt: time.Now().Add(time.Hour),
+	}))
+
+	const workspace = 17
+	result, err := svc.TestMCPService(alice, workspace, builtin.ID)
+	require.NoError(t, err)
+	require.True(t, result.Success, result.Message)
+	snapshot, err := metadata.RefreshMCPMetadata(alice, workspace, builtin.ID)
+	require.NoError(t, err)
+	require.Len(t, snapshot.Tools, 1)
+	require.Equal(t, "alice_lookup", snapshot.Tools[0].Name)
+
+	snapshot, err = metadata.GetMCPMetadata(bob, workspace, builtin.ID)
+	require.NoError(t, err)
+	require.Nil(t, snapshot)
+	snapshot, err = metadata.GetMCPMetadata(alice, workspace+1, builtin.ID)
+	require.NoError(t, err)
+	require.Nil(t, snapshot)
+	result, err = svc.TestMCPService(alice, workspace+1, builtin.ID)
+	require.NoError(t, err)
+	require.True(t, result.Success, result.Message)
+}
+
 func TestMCPMetadataRefreshInvalidatesLiveHeaderSchemas(t *testing.T) {
 	utils.SetSSRFWhitelistFromRaw("127.0.0.1")
 	t.Cleanup(utils.ResetSSRFWhitelistForTest)

@@ -40,7 +40,8 @@
                 <h3 class="service-card__title" :title="service.name">{{ service.name }}</h3>
                 <span v-if="service.is_builtin" class="service-card__builtin">{{ $t('mcpSettings.builtin') }}</span>
                 <div v-if="authStore.hasRole('admin')" class="service-card__actions">
-                  <button type="button" class="service-card__icon-btn" :title="$t('common.edit')"
+                  <!-- Builtin rows come from config/builtin_mcp.yaml and cannot be edited here. -->
+                  <button v-if="!service.is_builtin" type="button" class="service-card__icon-btn" :title="$t('common.edit')"
                     :aria-label="`${service.name} · ${$t('common.edit')}`" @click="handleEdit(service)">
                     <t-icon name="edit" size="14px" />
                   </button>
@@ -92,6 +93,22 @@
                   {{ $t(service.enabled || service.is_builtin ? 'common.on' : 'common.off') }}
                 </component>
               </div>
+              <!-- The current user's own OAuth authorization, for every role. -->
+              <div v-if="isOAuthService(service)" class="service-card__oauth">
+                <span v-if="oauthState(service) !== 'unknown'" class="service-card__oauth-state"
+                  :class="`is-${oauthState(service)}`">
+                  {{ $t(oauthStateLabel(service)) }}
+                </span>
+                <button type="button" class="service-card__oauth-btn service-card__oauth-btn--primary"
+                  :disabled="oauthBusy(service)" @click="handleAuthorizeService(service)">
+                  <t-loading v-if="oauthBusy(service)" size="12px" />
+                  {{ $t(oauthState(service) === 'authorized' || oauthState(service) === 'refreshable' ? 'mcpSettings.reconnect' : 'mcpSettings.connect') }}
+                </button>
+                <button v-if="oauthState(service) === 'authorized' || oauthState(service) === 'refreshable'" type="button"
+                  class="service-card__oauth-btn" :disabled="oauthBusy(service)" @click="handleRevokeService(service)">
+                  {{ $t('mcpSettings.revoke') }}
+                </button>
+              </div>
             </div>
           </div>
         </article>
@@ -140,6 +157,7 @@ import { matchesResourceQuery } from '@/utils/resourceListSearch'
 import { useAssistantPageContext } from '@/composables/useAssistantPageContext'
 import { useAssistantStore, type AssistantMcpServiceDraft } from '@/stores/assistant'
 import { useAssistantDataChange } from '@/utils/assistantDataChange'
+import { useMcpOAuth } from '@/composables/useMcpOAuth'
 
 const emit = defineEmits<{ count: [value: number] }>()
 const { t } = useI18n()
@@ -162,6 +180,51 @@ const filteredServices = computed(() => services.value.filter((service) =>
   matchesResourceQuery({ name: service.name, description: serviceUsage(service) }, query.value),
 ))
 
+const oauth = useMcpOAuth({
+  onAuthorized: () => { MessagePlugin.success(t('mcpSettings.toasts.authorized')) },
+  onError: (action, error) => {
+    console.error(`Failed to ${action} MCP OAuth:`, error)
+    MessagePlugin.error(t(action === 'authorize' ? 'mcpSettings.toasts.authorizeFailed' : 'mcpSettings.toasts.revokeFailed'))
+  },
+})
+// Built-in rows carry auth_config only when the server keeps the non-secret
+// OAuth fields for them (upstream PR #5688, not part of this change). Until
+// then a built-in OAuth card shows no Authorize control here, and users
+// authorize from the in-chat card instead.
+const isOAuthService = (service: MCPService) =>
+  !!service.id && !!service.is_builtin && service.auth_config?.auth_type === 'oauth'
+const oauthState = (service: MCPService) => oauth.entries[service.id]?.state ?? 'unknown'
+const oauthBusy = (service: MCPService) => !!oauth.entries[service.id]?.busy
+const oauthStateLabel = (service: MCPService) => {
+  switch (oauthState(service)) {
+    case 'authorized': return 'mcpSettings.connected'
+    case 'refreshable': return 'mcpSettings.willRefresh'
+    default: return 'mcpSettings.notConnected'
+  }
+}
+
+// Authorizing never saves the service, so it also works on builtin rows,
+// which the API does not let anyone change.
+const handleAuthorizeService = (service: MCPService) => {
+  if (!isOAuthService(service)) return
+  void oauth.authorize(service.id)
+}
+
+const handleRevokeService = (service: MCPService) => {
+  if (!isOAuthService(service)) return
+  confirmDelete({
+    title: t('mcpSettings.revokeConfirmTitle'),
+    body: t('mcpSettings.revokeConfirmBuiltinBody', {
+      name: service.name || t('mcpSettings.unnamed'),
+    }),
+    confirmText: t('mcpSettings.revoke'),
+    onConfirm: async () => {
+      await oauth.revoke(service.id)
+      if (oauthState(service) === 'reauth_required') MessagePlugin.success(t('mcpSettings.toasts.revoked'))
+    },
+  })
+}
+
 useAssistantPageContext(() => {
   const service = dialogVisible.value && dialogMode.value === 'edit' ? currentService.value : null
   return {
@@ -176,6 +239,9 @@ const loadServices = async () => {
   try {
     services.value = await listMCPServices()
     emit('count', services.value.length)
+    for (const service of services.value) {
+      if (isOAuthService(service)) void oauth.refresh(service.id)
+    }
   } catch (error) {
     MessagePlugin.error(t('mcpSettings.toasts.loadFailed'))
     console.error('Failed to load MCP services:', error)
@@ -310,6 +376,11 @@ watch(() => route.query.service_id, openRequestedService)
 onMounted(async () => {
   await loadServices()
   openRequestedService()
+  // The server syncs builtin tool lists in the background on first list;
+  // read them back once so the cards don't stay on "Tools not synced".
+  if (services.value.some(s => s.is_builtin && s.enabled && !s.catalog)) {
+    setTimeout(() => { void listMCPServices().then(list => { services.value = list }).catch(() => {}) }, 3000)
+  }
 })
 useAssistantDataChange(() => { void loadServices() }, { areas: ['mcp_service'] })
 
@@ -637,6 +708,44 @@ button.service-card__status {
 
   &:hover:not(:disabled) { background: var(--td-bg-color-container-hover); }
   &:disabled { cursor: wait; }
+}
+
+.service-card__oauth {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  font-size: var(--app-text-sm);
+  line-height: 18px;
+}
+
+.service-card__oauth-state {
+  margin-right: auto;
+  color: var(--td-text-color-placeholder);
+
+  &.is-authorized { color: var(--td-success-color); }
+  &.is-refreshable { color: var(--td-warning-color); }
+}
+
+.service-card__oauth-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid var(--td-component-border);
+  border-radius: var(--app-radius-sm);
+  background: none;
+  color: var(--td-text-color-secondary);
+  font: inherit;
+  cursor: pointer;
+
+  &:hover:not(:disabled) { background: var(--td-bg-color-container-hover); color: var(--td-text-color-primary); }
+  &:disabled { cursor: wait; opacity: 0.6; }
+
+  &--primary {
+    border-color: var(--td-brand-color);
+    color: var(--td-brand-color);
+  }
 }
 
 .service-card__status-dot {

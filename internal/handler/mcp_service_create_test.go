@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -17,11 +18,30 @@ import (
 type createMCPServiceStub struct {
 	interfaces.MCPServiceService
 	created *types.MCPService
+	err     error
 }
 
 func (s *createMCPServiceStub) CreateMCPService(_ context.Context, service *types.MCPService) error {
 	s.created = service
-	return nil
+	return s.err
+}
+
+func TestMCPServiceCreateUsesServerOwnershipAndMasksStorageErrors(t *testing.T) {
+	service := &createMCPServiceStub{err: errors.New("internal storage diagnostic")}
+	router := mcpMutationRouter(service)
+	h := &MCPServiceHandler{mcpServiceService: service}
+	router.POST("/mcp-services", h.CreateMCPService)
+
+	w := mcpMutationRequest(t, router, http.MethodPost, "/mcp-services",
+		`{"name":"Service","transport_type":"sse","id":"operator-id","tenant_id":15,`+
+			`"is_builtin":true,"deleted_at":"2026-01-01T00:00:00Z"}`)
+	require.Equal(t, http.StatusInternalServerError, w.Code)
+	require.Equal(t, "Failed to create MCP service", decodeMCPError(t, w).Error.Message)
+	require.NotNil(t, service.created)
+	require.Empty(t, service.created.ID, "the repository generates the service ID")
+	require.Equal(t, uint64(7), service.created.TenantID)
+	require.False(t, service.created.IsBuiltin)
+	require.False(t, service.created.DeletedAt.Valid)
 }
 
 func TestMCPServiceCreateEnabledDefaultAndExplicitValues(t *testing.T) {

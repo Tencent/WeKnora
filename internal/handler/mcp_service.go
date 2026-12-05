@@ -40,6 +40,8 @@ type MCPServiceHandler struct {
 	// grants are the callers' remembered agent approvals.
 	grants      interfaces.AgentGrantRepository
 	secureForms secureFormSubmitter
+	// builtinSync loads builtin services' tool directories on first list.
+	builtinSync *builtinMetadataSync
 }
 
 // RunResumer continues an agent run that ended suspended on prompt, now
@@ -64,13 +66,17 @@ func NewMCPServiceHandler(
 	modelService interfaces.ModelService,
 	agents access.SharedAgentLookup,
 ) *MCPServiceHandler {
-	return &MCPServiceHandler{
+	h := &MCPServiceHandler{
 		mcpServiceService:      mcpServiceService,
 		mcpToolApprovalService: mcpToolApprovalService,
 		toolApprovalGate:       toolApprovalGate,
 		modelService:           modelService,
 		agents:                 agents,
 	}
+	if metadata, ok := mcpServiceService.(interfaces.MCPMetadataService); ok {
+		h.builtinSync = &builtinMetadataSync{refresh: metadata.RefreshMCPMetadata}
+	}
+	return h
 }
 
 func (h *MCPServiceHandler) mcpServiceResponses(
@@ -181,7 +187,12 @@ func (h *MCPServiceHandler) CreateMCPService(c *gin.Context) {
 		c.Error(errors.NewBadRequestError("Workspace ID cannot be empty"))
 		return
 	}
+	// Identity and ownership are assigned by the server. An MCP service
+	// created through this endpoint always belongs to the current workspace.
+	service.ID = ""
 	service.TenantID = tenantID
+	service.IsBuiltin = false
+	service.DeletedAt.Valid = false
 
 	// SSRF validation for MCP service URL
 	if service.URL != nil && *service.URL != "" {
@@ -199,7 +210,7 @@ func (h *MCPServiceHandler) CreateMCPService(c *gin.Context) {
 
 	if err := h.mcpServiceService.CreateMCPService(ctx, &service); err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{"service_name": secutils.SanitizeForLog(service.Name)})
-		c.Error(errors.NewInternalServerError("Failed to create MCP service: " + err.Error()))
+		_ = c.Error(errors.NewInternalServerError("Failed to create MCP service"))
 		return
 	}
 
@@ -258,9 +269,11 @@ func (h *MCPServiceHandler) ListMCPServices(c *gin.Context) {
 		return
 	}
 
+	resp := h.mcpServiceResponses(ctx, tenantID, services)
+	h.builtinSync.start(ctx, tenantID, services, resp)
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
-		"data":    h.mcpServiceResponses(ctx, tenantID, services),
+		"data":    resp,
 	})
 }
 
@@ -356,6 +369,8 @@ func (h *MCPServiceHandler) GetMCPService(c *gin.Context) {
 // @Param        request  body      UpdateMCPServiceRequest  true  "更新字段"
 // @Success      200      {object}  handler.DataResponse{data=dto.MCPServiceResponse}  "更新后的MCP服务"
 // @Failure      400      {object}  errors.AppError         "请求参数错误"
+// @Failure      403      {object}  errors.AppError         "无法更新内置MCP服务"
+// @Failure      404      {object}  errors.AppError         "MCP服务不存在"
 // @Security     Bearer
 // @Security     ApiKeyAuth
 // @x-agent      {"id":"mcp_service.update","risk":"write","role":"admin","target":"mcp_service.get","label":"name"}
@@ -552,7 +567,17 @@ func (h *MCPServiceHandler) UpdateMCPService(c *gin.Context) {
 
 	if err := h.mcpServiceService.UpdateMCPService(ctx, &service, updateFields); err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{"service_id": secutils.SanitizeForLog(serviceID)})
-		c.Error(errors.NewInternalServerError("Failed to update MCP service: " + err.Error()))
+		switch {
+		case stderrors.Is(err, types.ErrMCPServiceBuiltin):
+			_ = c.Error(errors.NewForbiddenError("builtin MCP services cannot be updated"))
+		case stderrors.Is(err, types.ErrMCPServiceNotFound):
+			_ = c.Error(errors.NewNotFoundError("MCP service not found"))
+		default:
+			// Reached only after the typed sentinels, so this is a raw
+			// repository/driver error. Its text must not reach the client;
+			// the full detail is already logged above.
+			_ = c.Error(errors.NewInternalServerError("Failed to update MCP service"))
+		}
 		return
 	}
 
@@ -609,6 +634,8 @@ func (h *MCPServiceHandler) guardAssistantEndpointMove(
 // @Produce      json
 // @Param        id   path      string  true  "MCP服务ID"  extensions(x-agent=mcp_service_id)
 // @Success      200  {object}  handler.MessageResponse  "删除成功"
+// @Failure      403  {object}  errors.AppError         "无法删除内置MCP服务"
+// @Failure      404  {object}  errors.AppError         "MCP服务不存在"
 // @Failure      500  {object}  errors.AppError         "服务器错误"
 // @Security     Bearer
 // @Security     ApiKeyAuth
@@ -628,7 +655,17 @@ func (h *MCPServiceHandler) DeleteMCPService(c *gin.Context) {
 
 	if err := h.mcpServiceService.DeleteMCPService(ctx, tenantID, serviceID); err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{"service_id": secutils.SanitizeForLog(serviceID)})
-		c.Error(errors.NewInternalServerError("Failed to delete MCP service: " + err.Error()))
+		switch {
+		case stderrors.Is(err, types.ErrMCPServiceBuiltin):
+			_ = c.Error(errors.NewForbiddenError("builtin MCP services cannot be deleted"))
+		case stderrors.Is(err, types.ErrMCPServiceNotFound):
+			_ = c.Error(errors.NewNotFoundError("MCP service not found"))
+		default:
+			// Reached only after the typed sentinels, so this is a raw
+			// repository/driver error. Its text must not reach the client;
+			// the full detail is already logged above.
+			_ = c.Error(errors.NewInternalServerError("Failed to delete MCP service"))
+		}
 		return
 	}
 
@@ -673,7 +710,7 @@ func (h *MCPServiceHandler) TestMCPService(c *gin.Context) {
 			"success": true,
 			"data": types.MCPTestResult{
 				Success: false,
-				Message: "Test failed: " + err.Error(),
+				Message: "Failed to test MCP service",
 			},
 		})
 		return
@@ -694,6 +731,7 @@ func (h *MCPServiceHandler) TestMCPService(c *gin.Context) {
 // @Produce      json
 // @Param        id   path      string  true  "MCP服务ID"  extensions(x-agent=mcp_service_id)
 // @Success      200  {object}  handler.DataResponse{data=[]types.MCPTool}  "工具列表"
+// @Failure      400  {object}  errors.AppError         "MCP服务认证失败"
 // @Failure      500  {object}  errors.AppError         "服务器错误"
 // @Security     Bearer
 // @Security     ApiKeyAuth
@@ -714,7 +752,11 @@ func (h *MCPServiceHandler) GetMCPServiceTools(c *gin.Context) {
 	tools, err := h.mcpServiceService.GetMCPServiceTools(ctx, tenantID, serviceID)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{"service_id": secutils.SanitizeForLog(serviceID)})
-		c.Error(errors.NewInternalServerError("Failed to get MCP service tools: " + err.Error()))
+		if message, _ := mcpsecurity.ConnectionAuthFailure(err); message != "" {
+			_ = c.Error(errors.NewBadRequestError(message))
+			return
+		}
+		_ = c.Error(errors.NewInternalServerError("Failed to get MCP service tools"))
 		return
 	}
 

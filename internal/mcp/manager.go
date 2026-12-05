@@ -94,6 +94,7 @@ func (m *MCPManager) ReadDirectory(ctx context.Context, service *types.MCPServic
 		if !config.Principal.Valid() {
 			return nil, fmt.Errorf("principal context is required to connect to OAuth MCP service %s", service.Name)
 		}
+		config.TenantID = OAuthTokenTenant(service, config.TenantID, config.Principal)
 	}
 	client, err := NewMCPClient(config)
 	if err != nil {
@@ -189,6 +190,9 @@ func (m *MCPManager) GetOrCreateClient(ctx context.Context, service *types.MCPSe
 		if !principal.Valid() {
 			return nil, fmt.Errorf("principal context is required to connect to OAuth MCP service %s", service.Name)
 		}
+		// Read the token (and registered client) where it was stored: the
+		// platform tenant for a web user of a builtin service.
+		tenantID = OAuthTokenTenant(service, tenantID, principal)
 	}
 	key := cacheKey(service, principal)
 
@@ -385,6 +389,9 @@ func (m *MCPManager) CloseClientForPrincipal(serviceID string, principal types.P
 // is closed, unless ctx has ended, in which case only the principal's own
 // connection is: a caller that went away must not cancel other principals'
 // requests.
+//
+// tenantID must be the tenant the service's OAuth tokens are stored under
+// (OAuthTokenTenant), which is what cached connections record.
 func (m *MCPManager) CloseClientsAfterAuthorization(
 	ctx context.Context, tenantID uint64, serviceID string, principal types.Principal,
 ) error {

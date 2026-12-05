@@ -411,9 +411,10 @@ Agent 启动时由 `internal/application/service/agent_service.go` 按 Agent 配
 
 | `mcp_selection_mode` | 行为 |
 |---|---|
-| `all`（默认） | 注册租户下所有已启用的 MCP 服务（含 builtin） |
+| `all` | 注册租户下所有已启用的 MCP 服务（含 builtin） |
 | `selected` | 只注册 `mcp_services` 列表指定的服务 |
 | `none` | 不注册任何 MCP 工具 |
+| 未设置（空字符串，默认） | 等同 `none`；编辑器也按 `none` 展示，需显式选择 `all` 或 `selected` 才会挂载 MCP 服务 |
 
 生产默认使用持久目录与按需加载。没有历史工具需要恢复时，起始只向模型提供 `discover_mcp_tools` 和已授权服务的来源摘要；取得可用的完整定义后才同时暴露对应函数与 `call_mcp_tool`。不会把所有上游 schema 一次性发送给模型。
 
@@ -497,7 +498,110 @@ flowchart LR
 - **不可变**：`UpdateMCPService` / `DeleteMCPService` / `UpdateMCPCredentials` / `ClearMCPCredential` 对 builtin 行一律拒绝（"builtin MCP services cannot be updated/deleted/have credentials modified"）。
 - **响应脱敏**：`dto.NewMCPServiceResponse` 对 builtin 服务额外剥离 `URL` / `Headers` / `EnvVars` / `StdioConfig` / `AuthConfig` 与 `Credentials` 元数据——这些字段可能暴露平台侧如何配置上游 provider，不能泄露给各租户。
 
-代码中没有硬编码的 builtin MCP 预置清单（`config/` 下的 `builtin_agents.yaml` / `builtin_models.yaml.example` 均与 MCP 无关）；builtin 行由平台运营方直接在数据库中置备（`is_builtin = true`），应用层只负责按上述规则展示与保护。
+代码中没有硬编码的 builtin MCP 预置清单。builtin 行可以由平台运营方直接在数据库中置备（`is_builtin = true`），也可以用下面的声明式配置文件 `config/builtin_mcp.yaml` 管理。
+
+##### 声明式配置：`config/builtin_mcp.yaml` {#_1-9-1-builtin-mcp-yaml}
+
+启动时（无论 `AUTO_MIGRATE` 取值）由 `mcp.LoadBuiltinServices`（`internal/mcp/builtin_services.go`）读取 `config/builtin_mcp.yaml`，或环境变量 `BUILTIN_MCP_CONFIG` 指定的路径，做法与 `builtin_models.yaml` 一致。文件不存在、为空或是目录时只记一行日志并跳过。仓库只附带带注释的模板 `config/builtin_mcp.yaml.example`；复制为 `config/builtin_mcp.yaml` 后，在 `docker-compose.yml` 中取消 `- ./config/builtin_mcp.yaml:/app/config/builtin_mcp.yaml:ro` 挂载行的注释。
+
+**格式**：
+
+```yaml
+builtin_mcp_services:
+  - id: example-server            # 必填，稳定不变：[a-z0-9][a-z0-9-]*，不超过 36 个字符（mcp_services.id 为 varchar(36)）
+    name: Example                 # 必填，在 builtin 服务中唯一
+    description: ""               # 可选
+    usage_instructions: ""        # 可选，提供给模型的使用说明
+    enabled: true                 # 默认 true；false 表示在所有空间隐藏
+    transport: http-streamable    # sse | http-streamable（默认）；不支持 stdio，与 API 一致
+    url: ${EXAMPLE_MCP_URL}       # 必填
+    headers: {}                   # 可选，非敏感的静态请求头（明文存储）
+    auth:
+      type: none                  # none | api_key | bearer | oauth
+      # api_key: ${EXAMPLE_API_KEY}              # type api_key
+      # api_key_header: X-API-Key                # type api_key，默认 X-API-Key
+      # token: ${EXAMPLE_TOKEN}                  # type bearer
+      # client_id: ${EXAMPLE_CLIENT_ID}          # type oauth，可选：预注册客户端；留空则使用动态客户端注册（DCR）
+      # client_secret: ${EXAMPLE_CLIENT_SECRET}  # type oauth，可选，必须与 client_id 同时填写
+      # auth_server_metadata_url: ""             # type oauth，可选：固定元数据地址；留空则自动发现
+      # scopes: ""                               # type oauth，可选：列表，或以空格/逗号分隔的字符串
+    advanced: {}                  # 可选：timeout、retry_count、retry_delay，未填写的字段使用 API 默认值
+```
+
+字段对应 `types.MCPService`：`transport` → `TransportType`，`headers` → `Headers`，`auth.type` → `AuthConfig.AuthType`（`none` 存为空），其余 `auth` 字段对应 `AuthConfig` 的同名字段，`advanced` → `AdvancedConfig`。
+
+**`${ENV}` 与密钥**：每个字符串字段在解析后从后端环境（`.env`）替换 `${NAME}`，因此环境变量的值不会改变 YAML 结构。密钥只能放在 `auth.api_key`、`auth.token`、`auth.client_secret`，设置 `SYSTEM_AES_KEY` 后它们加密存储；`headers` 始终明文存储，不要放任何密钥。
+
+**校验**：以下条目记录告警并跳过（已存在的同 ID 行保持不变），不影响其他条目和启动：
+
+- `id` 不符合格式，或 `id`、`name` 在文件中重复；
+- `name` 为空，或 `url` 为空、仍含未解析的 `${...}`；
+- `transport` 不是 `sse` / `http-streamable`，或 `auth.type` 未知；
+- `api_key` / `bearer` 缺少对应的 `api_key` / `token`，或填写了 `client_secret` 却没有 `client_id`；
+- URL 未通过与 API 创建相同的出站地址（SSRF）检查（`mcp.ValidateServiceOutboundURLs`），内网地址需加入 `SSRF_WHITELIST`。
+
+**同步规则**：
+
+- 按 `id` UPSERT 到 `tenant_id = 0`、`is_builtin = true`、`managed_by = 'yaml'`（PostgreSQL 迁移 `000139_mcp_services_managed_by`、SQLite `000054_mcp_services_managed_by` 新增 `managed_by` 列，不在 API 中返回），已软删除的行会被恢复。
+- `managed_by` 不是 `yaml` 的行（手工置备的 builtin 行或 ID 冲突）一律不动，只记录告警。
+- 内容未变的行不发 UPDATE：PostgreSQL 触发器 `trigger_mcp_services_updated_at` 会在每次 UPDATE 时刷新 `updated_at`，而连接缓存以 `updated_at` 为版本，无谓的更新会让每次重启都重建所有 builtin 连接。比较使用解密后的值。
+- `url`、`auth_server_metadata_url` 或 `client_id` 变化时，删除 `(0, id)` 下保存的 DCR 客户端，下次授权重新注册。
+- 从文件中移除的条目只置为 `enabled = false`，不删除，用户的授权会保留，重新加入后无需再次授权。
+- 显式设置 `builtin_mcp_services: []` 会停用所有由 YAML 管理的服务。省略该字段或将其设为 `null` 时跳过同步。
+
+**一次授权，所有空间可用**：builtin OAuth 服务的个人（`web_user`）令牌和 DCR 注册的客户端都存放在服务自己的租户（`tenant_id = 0`）下，由 `mcp.OAuthTokenTenant` 统一换算，覆盖运行时连接、`ReadDirectory` 重新列举、刷新与撤销。用户在任一空间授权一次，所有空间（包括共享 Agent 所在空间）都能使用；在任一空间撤销，所有空间同时失效。其他主体类型（IM、嵌入访客、API 调用方等）和空间自建服务仍按调用方租户存放令牌。
+
+**共享的 DCR 客户端**：每个 builtin 服务在整个平台只注册一次客户端。并发首次授权时，客户端以「不存在才插入」写入（`SaveClientIfAbsent`），落败的一方改用已保存的客户端重建授权请求；刷新时遇到 `invalid_client` 只在保存的 `client_id` 仍是本连接使用的那一个时才删除（`DeleteClientIfMatches`），不会误删预注册客户端或别人刚注册的客户端。真正被吊销时，所有用户都需要重新授权。
+
+**静态凭据的注意事项**：`bearer` / `api_key` 类型的 builtin 服务中，所有空间的所有用户都以同一个凭据访问上游，请只用于本就面向全体用户的只读或低权限凭据。
+
+**前端**：「设置 → MCP 服务」的 **builtin** OAuth 卡片对所有角色显示当前用户的授权状态，以及「去授权 / 重新授权 / 撤销」按钮（`frontend/src/composables/useMcpOAuth.ts`）。授权不会保存服务本身，因此只读的 builtin 行也能授权；builtin 卡片不显示编辑按钮，撤销确认会说明对所有空间生效。空间自建的 OAuth 服务不在列表上显示这些按钮，仍在编辑抽屉中授权与撤销。
+
+> **注意**：卡片根据 `auth_config.auth_type` 判断是否为 OAuth 服务，而当前 `dto.NewMCPServiceResponse` 对 builtin 行会剥离整个 `auth_config`。在保留 builtin 行非敏感 OAuth 字段的改动（PR #5688）合入之前，builtin OAuth 卡片不会显示授权按钮，用户可以通过对话中的授权卡片完成授权，该流程不受影响。
+
+**挂载到 Agent**：builtin 服务不会自动挂载。Agent 把 `mcp_selection_mode` 设为 `selected` 并在 `mcp_services` 中列出 builtin 服务的 `id`，或使用 `all`。`id` 由运营方在配置中固定，因此 Agent 定义可在不同部署之间迁移。
+
+**示例**（只使用环境变量名，不要在文件中写入真实地址或密钥）：
+
+```yaml
+builtin_mcp_services:
+  # OAuth，预注册客户端（上游不支持动态注册，或只允许管理员预先注册的客户端）
+  - id: team-chat
+    name: Team Chat
+    url: ${TEAM_CHAT_MCP_URL}
+    auth:
+      type: oauth
+      client_id: ${TEAM_CHAT_CLIENT_ID}
+      client_secret: ${TEAM_CHAT_CLIENT_SECRET}
+      auth_server_metadata_url: ${TEAM_CHAT_METADATA_URL}
+      scopes: ${TEAM_CHAT_SCOPES}          # 以空格分隔的用户级 scope
+
+  # OAuth，动态客户端注册（DCR）+ 自动发现：不填任何客户端字段
+  - id: docs-search
+    name: Docs Search
+    url: ${DOCS_SEARCH_MCP_URL}
+    auth:
+      type: oauth
+      scopes: ${DOCS_SEARCH_MCP_SCOPES}    # 可选
+
+  # 静态 Bearer 令牌（例如代码托管平台的个人访问令牌）：所有用户共用这一个令牌
+  - id: code-host
+    name: Code Host
+    url: ${CODE_HOST_MCP_URL}
+    auth:
+      type: bearer
+      token: ${CODE_HOST_MCP_TOKEN}
+
+  # 请求头 API Key
+  - id: metrics
+    name: Metrics
+    transport: sse
+    url: ${METRICS_MCP_URL}
+    auth:
+      type: api_key
+      api_key: ${METRICS_MCP_KEY}
+      api_key_header: X-API-Key
+```
 
 ---
 

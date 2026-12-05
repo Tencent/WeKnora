@@ -1,0 +1,96 @@
+# config/builtin_mcp.yaml — declarative built-in MCP services.
+#
+# Copy to config/builtin_mcp.yaml (or point BUILTIN_MCP_CONFIG at a custom
+# path) to enable. Each entry becomes one row in `mcp_services` with
+# tenant_id=0, is_builtin=true and a fixed id, and is shown in every workspace
+# with a "Built-in" badge. Workspaces cannot edit or delete built-in services;
+# for OAuth services each user only clicks Authorize, and one authorization
+# works in every workspace.
+#
+# How values reach the file
+# -------------------------
+# Any string field can reference an env var with ${NAME}; values are read from
+# the backend environment (.env) at startup. An entry whose url (or a required
+# secret) still contains an unresolved ${NAME} is skipped with a warning, and
+# an existing row is left unchanged.
+#
+# Secrets belong in auth.api_key, auth.token or auth.client_secret, which are
+# encrypted at rest when SYSTEM_AES_KEY is set. `headers` is stored in
+# plaintext: use it only for non-secret values.
+#
+# Lifecycle
+# ---------
+# Re-applied on every startup, whatever AUTO_MIGRATE is set to:
+#   - unchanged entries are not written, so restarts do not reconnect them;
+#   - an entry removed from the file is disabled (enabled=false), not deleted,
+#     so users' OAuth tokens survive re-adding it;
+#   - builtin_mcp_services: [] disables all YAML-managed services. A blank
+#     file or an omitted or null list skips reconciliation;
+#   - a row with the same id that was not created by this file is never
+#     touched;
+#   - changing url, auth.auth_server_metadata_url or auth.client_id resets the
+#     stored dynamically registered OAuth client.
+# Every url must pass the same outbound URL (SSRF) check as the API, so
+# private hosts must be listed in SSRF_WHITELIST.
+#
+# Agents pick built-in services by id: mcp_selection_mode: selected plus
+# mcp_services: [<id>, ...]. Nothing is attached to agents by default.
+#
+# See website-docs/03-features/08-mcp.md for the full reference.
+
+builtin_mcp_services: []
+
+# ----- Schema — uncomment and adapt -----------------------------------------
+#
+# builtin_mcp_services:
+#   - id: example-server            # required, stable: [a-z0-9][a-z0-9-]*, <= 36 chars
+#     name: Example                 # required, unique among built-in services
+#     description: ""               # optional
+#     usage_instructions: ""        # optional, shown to the model
+#     enabled: true                 # default true; false hides it everywhere
+#     transport: http-streamable    # sse | http-streamable (default); stdio is rejected
+#     url: ${EXAMPLE_MCP_URL}       # required
+#     headers: {}                   # optional, NON-secret static headers (plaintext)
+#     auth:
+#       type: none                  # none | api_key | bearer | oauth
+#       # api_key: ${EXAMPLE_API_KEY}              # type api_key
+#       # api_key_header: X-API-Key                # type api_key; default X-API-Key
+#       # token: ${EXAMPLE_TOKEN}                  # type bearer
+#       # client_id: ${EXAMPLE_CLIENT_ID}          # type oauth, optional; empty = dynamic registration
+#       # client_secret: ${EXAMPLE_CLIENT_SECRET}  # type oauth, optional, only with client_id
+#       # auth_server_metadata_url: ""             # type oauth, optional; empty = discovery
+#       # scopes: ""                               # type oauth, optional; list or space/comma-separated
+#     advanced:                     # optional; omitted fields keep the API defaults
+#       timeout: 30
+#       retry_count: 3
+#       retry_delay: 1
+#
+# ----- Example: OAuth with dynamic client registration -----------------------
+#
+#   - id: docs-search
+#     name: Docs Search
+#     url: ${DOCS_SEARCH_MCP_URL}
+#     auth:
+#       type: oauth
+#       scopes: ${DOCS_SEARCH_MCP_SCOPES}
+#
+# ----- Example: OAuth with a pre-registered client ----------------------------
+#
+#   - id: team-chat
+#     name: Team Chat
+#     url: ${TEAM_CHAT_MCP_URL}
+#     auth:
+#       type: oauth
+#       client_id: ${TEAM_CHAT_CLIENT_ID}
+#       client_secret: ${TEAM_CHAT_CLIENT_SECRET}
+#       auth_server_metadata_url: ${TEAM_CHAT_METADATA_URL}
+#       scopes: ${TEAM_CHAT_SCOPES}
+#
+# ----- Example: static bearer token (every user acts as this token) -----------
+#
+#   - id: code-host
+#     name: Code Host
+#     url: ${CODE_HOST_MCP_URL}
+#     auth:
+#       type: bearer
+#       token: ${CODE_HOST_MCP_TOKEN}

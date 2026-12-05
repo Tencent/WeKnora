@@ -148,3 +148,36 @@ func TestMCPOAuthRepositoryStoresTokenTimesInUTC(t *testing.T) {
 	require.Equal(t, time.UTC, loaded.ExpiresAt.Location())
 	require.Equal(t, time.UTC, loaded.UpdatedAt.Location())
 }
+
+// A registered client can be shared by many users (builtin services keep it
+// under the platform tenant). A concurrent first authorization must not
+// replace it, and a reset must delete only the client it observed.
+func TestMCPOAuthRepositoryClientInsertIfAbsentAndCompareAndDelete(t *testing.T) {
+	repo := newMCPOAuthTestRepo(t)
+	ctx := context.Background()
+
+	stored, inserted, err := repo.SaveClientIfAbsent(ctx, &types.MCPOAuthClient{
+		TenantID: 0, ServiceID: "builtin-dcr", ClientID: "first", ClientSecret: "s1",
+	})
+	require.NoError(t, err)
+	require.True(t, inserted)
+	require.Equal(t, "first", stored.ClientID)
+	require.Equal(t, "s1", stored.ClientSecret)
+
+	stored, inserted, err = repo.SaveClientIfAbsent(ctx, &types.MCPOAuthClient{
+		TenantID: 0, ServiceID: "builtin-dcr", ClientID: "second",
+	})
+	require.NoError(t, err)
+	require.False(t, inserted)
+	require.Equal(t, "first", stored.ClientID, "the first registration wins")
+
+	require.NoError(t, repo.DeleteClientIfMatches(ctx, 0, "builtin-dcr", "second"))
+	current, err := repo.GetClient(ctx, 0, "builtin-dcr")
+	require.NoError(t, err)
+	require.NotNil(t, current, "a stale client ID must not delete the current registration")
+
+	require.NoError(t, repo.DeleteClientIfMatches(ctx, 0, "builtin-dcr", "first"))
+	current, err = repo.GetClient(ctx, 0, "builtin-dcr")
+	require.NoError(t, err)
+	require.Nil(t, current)
+}

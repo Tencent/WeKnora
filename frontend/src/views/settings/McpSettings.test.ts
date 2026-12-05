@@ -19,17 +19,20 @@ const compiled = ts.transpileModule(script, { compilerOptions: { module: ts.Modu
 
 async function fixture(
   update: () => Promise<void> = async () => {}, admin = true,
-  options: { query?: Record<string, string>; draft?: unknown } = {},
+  options: { query?: Record<string, string>; draft?: unknown; service?: Record<string, unknown> } = {},
 ) {
   const calls: Array<{ id: string; data: unknown }> = []
   const errors: string[] = []
   const deletes: unknown[] = []
-  const service = reactive({ id: 'one', name: 'Logs', enabled: true, is_builtin: false })
+  const service = reactive({ id: 'one', name: 'Logs', enabled: true, is_builtin: false, ...(options.service || {}) })
+  const oauthCalls: string[] = []
+  const oauthEntries = reactive<Record<string, { state: string; busy: boolean }>>({})
   let pageContext: () => unknown = () => null
   const route = reactive({ path: '/platform/toolbox/mcp', query: { ...(options.query || {}) } as Record<string, string> })
   const replaced: unknown[] = []
   const warnings: string[] = []
   let lists = 0
+  const timers: Array<() => void> = []
   let dataChange: { handler: () => void; areas: string[] } | null = null
   const assistant = reactive({
     pageDraft: options.draft ? { kind: 'mcp_service', draft: options.draft } : null as any,
@@ -43,6 +46,7 @@ async function fixture(
   const exports: any = {}
   runInNewContext(compiled, {
     exports, console: { error() {} },
+    setTimeout: (callback: () => void) => { timers.push(callback); return timers.length },
     require(name: string) {
       if (name === '@/utils/resourceListSearch') return { matchesResourceQuery }
       if (name === 'vue-router') return {
@@ -60,6 +64,14 @@ async function fixture(
       if (name === 'tdesign-vue-next') return { MessagePlugin: {
         success() {}, error: (message: string) => errors.push(message), warning: (message: string) => warnings.push(message),
       } }
+      if (name === '@/composables/useMcpOAuth') return {
+        useMcpOAuth: () => ({
+          entries: oauthEntries,
+          refresh: async (id: string) => { oauthCalls.push(`refresh:${id}`); oauthEntries[id] = { state: 'reauth_required', busy: false } },
+          authorize: async (id: string) => { oauthCalls.push(`authorize:${id}`) },
+          revoke: async (id: string) => { oauthCalls.push(`revoke:${id}`); oauthEntries[id] = { state: 'reauth_required', busy: false } },
+        }),
+      }
       if (name === '@/utils/assistantDataChange') return {
         useAssistantDataChange: (handler: () => void, opts: { areas: string[] }) => {
           dataChange = { handler, areas: opts.areas }
@@ -84,9 +96,9 @@ async function fixture(
   await new Promise<void>(resolve => setImmediate(resolve))
   await nextTick()
   return {
-    vm, service, calls, errors, deletes, route, replaced, warnings, assistant,
+    vm, service, calls, errors, deletes, route, replaced, warnings, assistant, oauthCalls, oauthEntries,
     pageContext: () => JSON.parse(JSON.stringify(pageContext())),
-    lists: () => lists, dataChange: () => dataChange,
+    lists: () => lists, dataChange: () => dataChange, timers,
     close: () => app.unmount(),
   }
 }
@@ -268,4 +280,70 @@ test('a service link opens that service and drops the query', async () => {
     assert.equal(missing.vm.dialogVisible, false)
     assert.deepEqual(missing.warnings, ['mcpSettings.toasts.linkedServiceMissing'])
   } finally { missing.close() }
+})
+
+test('builtin OAuth cards let a viewer authorize and revoke without editing the service', async () => {
+  const f = await fixture(undefined, false, {
+    service: { id: 'builtin-oauth', name: 'Example', is_builtin: true, auth_config: { auth_type: 'oauth' } },
+  })
+  try {
+    assert.deepEqual(f.oauthCalls, ['refresh:builtin-oauth'])
+    assert.equal(f.vm.oauthStateLabel(f.service), 'mcpSettings.notConnected')
+    f.vm.handleAuthorizeService(f.service)
+    assert.deepEqual(f.oauthCalls, ['refresh:builtin-oauth', 'authorize:builtin-oauth'])
+    f.oauthEntries['builtin-oauth'] = { state: 'authorized', busy: false }
+    assert.equal(f.vm.oauthStateLabel(f.service), 'mcpSettings.connected')
+    f.vm.handleRevokeService(f.service)
+    const confirm = f.deletes[0] as { body: string; onConfirm: () => Promise<void> }
+    assert.equal(confirm.body, 'mcpSettings.revokeConfirmBuiltinBody')
+    await confirm.onConfirm()
+    assert.deepEqual(f.oauthCalls.slice(-1), ['revoke:builtin-oauth'])
+    assert.equal(f.calls.length, 0)
+    assert.equal(f.vm.dialogVisible, false)
+  } finally { f.close() }
+})
+
+test('services without OAuth show no authorization controls', async () => {
+  const f = await fixture()
+  try {
+    assert.deepEqual(f.oauthCalls, [])
+    assert.equal(f.vm.isOAuthService(f.service), false)
+    f.vm.handleAuthorizeService(f.service)
+    f.vm.handleRevokeService(f.service)
+    assert.deepEqual(f.oauthCalls, [])
+    assert.equal(f.deletes.length, 0)
+  } finally { f.close() }
+})
+
+test('workspace OAuth services have no list authorization controls', async () => {
+  const f = await fixture(undefined, true, {
+    service: { id: 'workspace-oauth', name: 'Custom', is_builtin: false, auth_config: { auth_type: 'oauth' } },
+  })
+  try {
+    assert.deepEqual(f.oauthCalls, [])
+    assert.equal(f.vm.isOAuthService(f.service), false)
+    f.vm.handleAuthorizeService(f.service)
+    f.vm.handleRevokeService(f.service)
+    assert.deepEqual(f.oauthCalls, [])
+    assert.equal(f.deletes.length, 0)
+    assert.equal(f.vm.dialogVisible, false)
+  } finally { f.close() }
+})
+
+test('builtin cards hide the edit button', () => {
+  const template = descriptor.template?.content || ''
+  assert.match(template, /<button v-if="!service\.is_builtin"[^>]*:title="\$t\('common\.edit'\)"/)
+})
+
+test('unsynced builtin tool lists are read back once after the background sync', async () => {
+  const own = await fixture()
+  const builtin = await fixture(undefined, true, { service: { id: 'builtin', is_builtin: true } })
+  try {
+    assert.equal(own.timers.length, 0)
+    assert.equal(builtin.timers.length, 1)
+    builtin.timers[0]!()
+    await new Promise<void>(resolve => setImmediate(resolve))
+    assert.equal(builtin.lists(), 2)
+    assert.equal(builtin.timers.length, 1)
+  } finally { own.close(); builtin.close() }
 })

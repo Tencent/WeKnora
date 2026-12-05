@@ -23377,6 +23377,14 @@ paths:
           description: 删除成功
           schema:
             $ref: '#/definitions/internal_handler.MessageResponse'
+        "403":
+          description: 无法删除内置MCP服务
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "404":
+          description: MCP服务不存在
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
         "500":
           description: 服务器错误
           schema:
@@ -23464,6 +23472,14 @@ paths:
           description: 请求参数错误
           schema:
             $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "403":
+          description: 无法更新内置MCP服务
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "404":
+          description: MCP服务不存在
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
       security:
       - Bearer: []
       - ApiKeyAuth: []
@@ -23516,6 +23532,10 @@ paths:
           description: 请求参数错误
           schema:
             $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "403":
+          description: 无法修改内置MCP服务凭据
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
         "404":
           description: 服务不存在
           schema:
@@ -23547,6 +23567,10 @@ paths:
           description: No Content
         "400":
           description: 字段名非法
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "403":
+          description: 无法修改内置MCP服务凭据
           schema:
             $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
         "404":
@@ -23944,6 +23968,10 @@ paths:
                     $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.MCPTool'
                   type: array
               type: object
+        "400":
+          description: MCP服务认证失败
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
         "500":
           description: 服务器错误
           schema:

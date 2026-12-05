@@ -46,7 +46,7 @@ export interface MCPService {
     args: string[] // Command arguments array
   }
   env_vars?: Record<string, string> // Environment variables for stdio transport
-  is_builtin?: boolean // Whether this is a builtin MCP service
+  is_builtin?: boolean // Builtin: loaded from config/builtin_mcp.yaml, read-only, visible in every workspace
   // Per-field "configured?" map embedded on the main response (server-side
   // dto.MCPServiceResponse.Credentials). Drives the CredentialResource card
   // without a follow-up GET. Absent for builtin services.

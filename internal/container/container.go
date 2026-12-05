@@ -1154,6 +1154,12 @@ func initDatabase(cfg *config.Config) (*gorm.DB, error) {
 		logger.Infof(context.Background(), "Auto-migration is disabled (AUTO_MIGRATE=false)")
 	}
 
+	// Declarative built-in MCP services from config/builtin_mcp.yaml (optional).
+	// Runs whatever AUTO_MIGRATE is set to: it only writes data rows.
+	if err := mcp.LoadBuiltinServices(context.Background(), db, config.ConfigDir()); err != nil {
+		logger.Warnf(context.Background(), "Load builtin MCP services failed: %v", err)
+	}
+
 	// Get underlying SQL DB object
 	sqlDB, err := db.DB()
 	if err != nil {
