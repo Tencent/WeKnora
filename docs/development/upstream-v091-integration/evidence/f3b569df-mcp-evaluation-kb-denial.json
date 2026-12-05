@@ -1,0 +1,14 @@
+{
+  "source": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+  "scope": "AUTHENTICATED_PERSONAL_KEY_KNOWN_EVALUATION_KB_REQUEST",
+  "initialize": "PASS",
+  "http_status": 403,
+  "json_rpc_error_code": "HTTP_REFUSAL_NO_BODY_OUTPUT",
+  "tool_is_error": null,
+  "known_permission_denial_confirmed": true,
+  "status": "PASS",
+  "model_calls_requested": 0,
+  "writes": 0,
+  "raw_response_output": false,
+  "not_full_search_or_document_leakage_acceptance": true
+}

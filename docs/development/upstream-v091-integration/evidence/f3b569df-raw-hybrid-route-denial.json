@@ -1,0 +1,19 @@
+{
+  "source": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+  "scope": "AUTHENTICATED_ORDINARY_API_PRIVATE_EVALUATION_KB_RAW_HYBRID_ROUTE_DENIAL",
+  "checks": [
+    {
+      "actor": "admin",
+      "raw_hybrid_known_id_http": 404
+    },
+    {
+      "actor": "viewer",
+      "raw_hybrid_known_id_http": 404
+    }
+  ],
+  "status": "PASS",
+  "model_search_handler_executed": "NOT_ASSERTED_BY_HTTP_STATUS_ONLY",
+  "model_calls_requested": 0,
+  "physical_billing": "NOT_RUN",
+  "mutations": false
+}

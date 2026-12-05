@@ -1,0 +1,113 @@
+{
+  "source": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+  "scope": "ACTUAL_SINGLE_VERSION_BM25_FROZEN_INDEXED_BUSINESS_PROJECTION_PILOT",
+  "question_count": 9,
+  "corpus": 155,
+  "rows": [
+    {
+      "case_id": "business-target-002",
+      "returned_slots": 5,
+      "first_standard_text_match_rank": 1,
+      "standard_text_hit_at5": true,
+      "latency_ms": 692,
+      "standard_passage_count": 2,
+      "owner_review": "needs-review",
+      "generation_executed": false
+    },
+    {
+      "case_id": "business-target-003",
+      "returned_slots": 5,
+      "first_standard_text_match_rank": 1,
+      "standard_text_hit_at5": true,
+      "latency_ms": 712,
+      "standard_passage_count": 5,
+      "owner_review": "needs-review",
+      "generation_executed": false
+    },
+    {
+      "case_id": "business-target-004",
+      "returned_slots": 5,
+      "first_standard_text_match_rank": 1,
+      "standard_text_hit_at5": true,
+      "latency_ms": 189,
+      "standard_passage_count": 5,
+      "owner_review": "needs-review",
+      "generation_executed": false
+    },
+    {
+      "case_id": "business-target-005",
+      "returned_slots": 5,
+      "first_standard_text_match_rank": 2,
+      "standard_text_hit_at5": true,
+      "latency_ms": 190,
+      "standard_passage_count": 1,
+      "owner_review": "needs-review",
+      "generation_executed": false
+    },
+    {
+      "case_id": "business-target-006",
+      "returned_slots": 5,
+      "first_standard_text_match_rank": 1,
+      "standard_text_hit_at5": true,
+      "latency_ms": 191,
+      "standard_passage_count": 1,
+      "owner_review": "needs-review",
+      "generation_executed": false
+    },
+    {
+      "case_id": "business-target-007",
+      "returned_slots": 5,
+      "first_standard_text_match_rank": 1,
+      "standard_text_hit_at5": true,
+      "latency_ms": 197,
+      "standard_passage_count": 1,
+      "owner_review": "needs-review",
+      "generation_executed": false
+    },
+    {
+      "case_id": "business-target-008",
+      "returned_slots": 5,
+      "first_standard_text_match_rank": 1,
+      "standard_text_hit_at5": true,
+      "latency_ms": 192,
+      "standard_passage_count": 1,
+      "owner_review": "needs-review",
+      "generation_executed": false
+    },
+    {
+      "case_id": "business-target-009",
+      "returned_slots": 5,
+      "first_standard_text_match_rank": 1,
+      "standard_text_hit_at5": true,
+      "latency_ms": 198,
+      "standard_passage_count": 1,
+      "owner_review": "needs-review",
+      "generation_executed": false
+    },
+    {
+      "case_id": "business-target-012",
+      "returned_slots": 5,
+      "first_standard_text_match_rank": 1,
+      "standard_text_hit_at5": true,
+      "latency_ms": 190,
+      "standard_passage_count": 6,
+      "owner_review": "needs-review",
+      "generation_executed": false
+    }
+  ],
+  "literal_standard_text_hit_at5": 1.0,
+  "mean_reciprocal_first_literal_match": 0.9444444444444444,
+  "latency_ms": {
+    "median": 192,
+    "max": 712
+  },
+  "metric_semantics": "Same legacy bidirectional substring match against retained complete gold passage texts; not verified source identity or answer correctness",
+  "raw_private_evidence_sha256": "b00b27018a2bbf67d0a447abb4d9bdeecc005405995bd30816254194c00d0135",
+  "answer_correctness": "NOT_RUN",
+  "citation_correctness": "NOT_RUN",
+  "business_ab": "NOT_RUN",
+  "owner_review": "PENDING",
+  "full300_business_evaluation": "NOT_RUN",
+  "physical_cost_measurement": "NOT_RUN",
+  "private_content_output": false
+}

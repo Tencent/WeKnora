@@ -1,0 +1,95 @@
+{
+  "source": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+  "scope": "NINE_SOURCE_DERIVED_QUESTIONS_SEVEN_AUTHORIZED_FROZEN_INDEXED_DOCUMENT_PROJECTIONS",
+  "phase": "OBSERVED_RETAINED_RESULT_NO_REPLAY",
+  "status": "PASS_EXECUTION_ONLY",
+  "questions": 9,
+  "corpus": 155,
+  "corpus_records_removed": 0,
+  "mode": "bm25",
+  "model_calls_requested": 0,
+  "physical_billing_measurement": "NOT_RUN",
+  "question_owner_review": "PENDING",
+  "original_file_fidelity": "NOT_RUN",
+  "business_ab": "NOT_RUN",
+  "full300_business_evaluation": "NOT_RUN",
+  "production": "NOT_RUN",
+  "authorization_recheck_sha256": "cf459060e87ae752f8ed7a927664ba41aecd0c6cf2822560cfc695b0bb2196b8",
+  "credentials_or_private_body_output": false,
+  "old_unknown_invocations_replayed": false,
+  "import_http": 200,
+  "dataset_version": "619126e18057e728dc7defbd4413b5b00f3be83aafd8e240a09038a1eed10f1e",
+  "start_http": 202,
+  "run_id": "39593872-3a02-5a68-9028-5c95eebcaadf",
+  "run": {
+    "state": "succeeded",
+    "stage": "questions",
+    "total": 9,
+    "finished": 9,
+    "pipeline_step_budget": 10,
+    "pipeline_steps_started": 10,
+    "error_code": null
+  },
+  "item_states": [
+    {
+      "index": -1,
+      "state": "completed",
+      "error_code": null,
+      "latency_ms": 791
+    },
+    {
+      "index": 0,
+      "state": "completed",
+      "error_code": null,
+      "latency_ms": 692
+    },
+    {
+      "index": 1,
+      "state": "completed",
+      "error_code": null,
+      "latency_ms": 712
+    },
+    {
+      "index": 2,
+      "state": "completed",
+      "error_code": null,
+      "latency_ms": 189
+    },
+    {
+      "index": 3,
+      "state": "completed",
+      "error_code": null,
+      "latency_ms": 190
+    },
+    {
+      "index": 4,
+      "state": "completed",
+      "error_code": null,
+      "latency_ms": 191
+    },
+    {
+      "index": 5,
+      "state": "completed",
+      "error_code": null,
+      "latency_ms": 197
+    },
+    {
+      "index": 6,
+      "state": "completed",
+      "error_code": null,
+      "latency_ms": 192
+    },
+    {
+      "index": 7,
+      "state": "completed",
+      "error_code": null,
+      "latency_ms": 198
+    },
+    {
+      "index": 8,
+      "state": "completed",
+      "error_code": null,
+      "latency_ms": 190
+    }
+  ]
+}
