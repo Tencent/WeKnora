@@ -55,6 +55,11 @@ export default {
     closeConfirmKeep: 'アップロードを続ける'
   },
   knowledgeBase: {
+    documentValidity: {
+      label: "有効期限",
+      valid: "{date} まで有効（当日を含む）",
+      expired: "期限切れ（{date} まで有効）",
+    },
     tagAddAction: 'タグを追加',
     documentCount: '{count} 件のドキュメント',
     filters: '絞り込み',

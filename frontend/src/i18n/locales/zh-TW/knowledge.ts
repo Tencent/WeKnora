@@ -1368,6 +1368,11 @@ export default {
     }
   },
   knowledgeBase: {
+    documentValidity: {
+      label: "有效期",
+      valid: "有效至 {date}（含當日）",
+      expired: "已過期，有效至 {date}",
+    },
     tagAddAction: '新增標籤',
     documentCount: '{count} 個文件',
     filters: '篩選',
