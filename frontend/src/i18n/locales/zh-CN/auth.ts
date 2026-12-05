@@ -330,6 +330,12 @@ export default {
       }
     },
     addMember: {
+      batchButton: "批量添加空间",
+      batchTitle: "空间 ID 列表",
+      batchHint: "每次最多输入 {limit} 个空间 ID，用逗号、空格或换行分隔。所选角色适用于全部空间。",
+      batchInvalid: "请输入有效的正整数空间 ID。",
+      batchLimit: "每次最多添加 {limit} 个空间。",
+      batchResult: "已添加 {added} 个，失败 {failed} 个",
       button: '添加成员',
       dialogTitle: '添加成员',
       tipTenant: '共享空间的成员单位是空间：选定一个空间后，其下全部用户都将获得访问权限。下方搜索结果按空间去重。',

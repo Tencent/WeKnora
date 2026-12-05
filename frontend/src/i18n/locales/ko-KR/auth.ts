@@ -330,6 +330,12 @@ export default {
       }
     },
     addMember: {
+      batchButton: "워크스페이스 일괄 추가",
+      batchTitle: "워크스페이스 ID 목록",
+      batchHint: "워크스페이스 ID를 최대 {limit}개까지 쉼표, 공백 또는 줄바꿈으로 구분하세요. 선택한 역할은 모든 ID에 적용됩니다.",
+      batchInvalid: "유효한 양의 정수 워크스페이스 ID를 입력하세요.",
+      batchLimit: "한 번에 워크스페이스를 최대 {limit}개까지 추가할 수 있습니다.",
+      batchResult: "추가 {added}건, 실패 {failed}건",
       button: '회원 추가',
       dialogTitle: '회원 추가',
       tipTenant: '구성원의 최소 단위는 워크스페이스입니다: 한 워크스페이스가 가입하면 해당 워크스페이스의 모든 사용자가 이 스페이스 접근 권한을 공유합니다. 아래 결과는 워크스페이스 기준으로 중복 제거됩니다.',

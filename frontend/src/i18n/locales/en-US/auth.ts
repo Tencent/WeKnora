@@ -499,6 +499,12 @@ export default {
       submitFailed: 'Failed to submit request'
     },
     addMember: {
+      batchButton: "Add multiple workspaces",
+      batchTitle: "Workspace IDs",
+      batchHint: "Separate up to {limit} workspace IDs with commas, spaces or line breaks. The selected role applies to all IDs.",
+      batchInvalid: "Enter valid positive numeric workspace IDs.",
+      batchLimit: "Add at most {limit} workspaces at a time.",
+      batchResult: "Added {added}, failed {failed}",
       button: 'Add Member',
       dialogTitle: 'Add Member',
       tipTenant: 'Membership is at the workspace level: once a workspace joins, all of its users share access to this space. Results below are deduplicated by workspace.',

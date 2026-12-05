@@ -499,6 +499,12 @@ export default {
       submitFailed: '申請の送信に失敗しました'
     },
     addMember: {
+      batchButton: "ワークスペースを一括追加",
+      batchTitle: "ワークスペース ID",
+      batchHint: "最大 {limit} 個の ID をコンマ、空白、または改行で区切ります。選択したロールはすべての ID に適用されます。",
+      batchInvalid: "有効な正の整数のワークスペース ID を入力してください。",
+      batchLimit: "一度に追加できるワークスペースは {limit} 個までです。",
+      batchResult: "追加 {added} 件、失敗 {failed} 件",
       button: 'メンバーを追加',
       dialogTitle: 'メンバーを追加',
       tipTenant: 'メンバーの単位はワークスペースです。ワークスペースが参加すると、そのすべてのユーザがこの共有スペースへのアクセス権を持ちます。以下の検索結果はワークスペース単位で重複を除いています。',
