@@ -138,3 +138,27 @@ func TestWriteJSONFiltered_NilDataPassthrough(t *testing.T) {
 		t.Errorf("nil should marshal to bare null, got %q", buf.String())
 	}
 }
+
+// Filtered output must print `&`, `<` and `>` as WriteJSON does, not as
+// & / < / >.
+func TestWriteJSONFiltered_NoHTMLEscaping(t *testing.T) {
+	obj := map[string]any{"id": "kb_1", "name": "R&D <drafts>"}
+	cases := []struct {
+		name   string
+		fields []string
+		jq     string
+	}{
+		{"jq object", nil, "."},
+		{"jq array", nil, "[.name]"},
+		{"fields", []string{"name"}, ""},
+	}
+	for _, tc := range cases {
+		buf := &bytes.Buffer{}
+		if err := format.WriteJSONFiltered(buf, obj, tc.fields, tc.jq); err != nil {
+			t.Fatalf("%s: err = %v", tc.name, err)
+		}
+		if !strings.Contains(buf.String(), `"R&D <drafts>"`) || !strings.HasSuffix(buf.String(), "\n") {
+			t.Errorf("%s: got %q, want the name unescaped and a trailing newline", tc.name, buf.String())
+		}
+	}
+}
