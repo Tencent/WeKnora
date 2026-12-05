@@ -109,3 +109,30 @@ func TestReadFile(t *testing.T) {
 	imageRefs := GetImageRefsFromResponse(resp)
 	log.Printf("INFO: content_len=%d, images=%d", len(resp.MarkdownContent), len(imageRefs))
 }
+
+func TestBundledTokenIsBoundToDocReaderAddress(t *testing.T) {
+	path := t.TempDir() + "/token"
+	t.Setenv("DOCREADER_BUNDLED_TOKEN_FILE", path)
+	t.Setenv("GRPC_AUTH_TOKEN", "")
+	if _, err := LoadAuthConfigForAddress("docreader:50051"); err == nil {
+		t.Fatal("missing token must fail closed")
+	}
+	if err := os.WriteFile(path, []byte("private-token"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for addr, want := range map[string]string{
+		"docreader:50051":       "private-token",
+		"another.example:50051": "",
+		"docreader:50052":       "",
+	} {
+		cfg, err := LoadAuthConfigForAddress(addr)
+		if err != nil || cfg.AuthToken != want {
+			t.Fatalf("wrong token selection for %s", addr)
+		}
+	}
+	t.Setenv("GRPC_AUTH_TOKEN", "explicit")
+	cfg, err := LoadAuthConfigForAddress("docreader:50051")
+	if err != nil || cfg.AuthToken != "explicit" {
+		t.Fatal("explicit token must take precedence")
+	}
+}
