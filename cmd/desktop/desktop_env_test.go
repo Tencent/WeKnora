@@ -5,6 +5,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -17,6 +18,9 @@ func writeConfig(t *testing.T, root string) {
 }
 
 func TestDesktopConfigRootPrefersThePackagedResources(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("a .app bundle layout exists on macOS only")
+	}
 	base := t.TempDir()
 	contents := filepath.Join(base, "WeKnora Lite.app", "Contents")
 	writeConfig(t, filepath.Join(contents, "Resources"))
