@@ -316,6 +316,8 @@ flowchart TD
 - **Slug Handle（句柄代理）**：ingest 的 LLM 调用中，高熵的真实 slug（尤其含 UUID 的 `summary/...`）会被替换为短句柄（`ref-1`、`ref-2`），模型输出 `[[ref-1|title]]` 后由后端还原为真实 slug，避免模型抄错 UUID（`internal/application/service/wiki_slug_handles.go`）；
 - **引用作用**：Agent 回答中的 wiki 引用以 `[[slug|title]]` 形式出现，`InLinks`/`OutLinks` 依 slug 维护页面图；重命名 slug（`wiki_rename_page` 工具）会自动更新所有反向链接。
 
+混合检索的回答可能引用 Wiki 页面、普通文档分块，或同时引用两者。排查回答里缺少 Wiki 链接时，展开该轮工具调用，检查 `wiki_search` 或 `wiki_read_page` 是否找到了相关页面。点开回答里的 Wiki 引用时，界面优先使用该轮工具返回的页面所属知识库。若同一 slug 在多个命中的 Wiki 库出现，当前浏览的库只有也在命中列表中时才优先。
+
 ## 实现参考
 
 以下路径均相对仓库根目录：

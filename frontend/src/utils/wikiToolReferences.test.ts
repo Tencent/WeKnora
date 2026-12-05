@@ -1,7 +1,33 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { parseWikiToolReferences } from './wikiToolReferences.ts'
+import { parseWikiToolReferences, resolveWikiCitationKB } from './wikiToolReferences.ts'
+
+test('chat citations use the Wiki source instead of an unrelated current knowledge base', () => {
+  const slug = 'concept/inventory'
+  const events = [
+    { type: 'tool_call', tool_data: { found_kbs: { [slug]: ['older-wiki'] } } },
+    { type: 'tool_call', tool_data: { found_kbs: { [slug]: ['source-wiki'] } } },
+    { type: 'tool_call', tool_data: { found_kbs: { 'concept/other': ['other-wiki'] } } },
+  ]
+  assert.equal(resolveWikiCitationKB(slug, events, 'rag-kb'), 'source-wiki')
+})
+
+test('chat citation routing prefers the current KB only when it is also a matched source', () => {
+  const slug = 'entity/shared'
+  const events = [{ type: 'tool_call', tool_data: { found_kbs: { [slug]: ['', 'wiki-a', 'wiki-b'] } } }]
+  assert.equal(resolveWikiCitationKB(slug, events, 'wiki-b'), 'wiki-b')
+  assert.equal(resolveWikiCitationKB(slug, events, 'unrelated-kb'), 'wiki-a')
+})
+
+test('older citation metadata and route fallbacks remain usable', () => {
+  const slug = 'concept/saved'
+  const events = [{ type: 'tool_call', tool_data: { found_kbs: { [slug]: 'legacy-wiki' } } }]
+  assert.equal(resolveWikiCitationKB(slug, events, 'other-kb'), 'legacy-wiki')
+  assert.equal(resolveWikiCitationKB('concept/not-retrieved', events, 'current-kb'), 'current-kb')
+  assert.equal(resolveWikiCitationKB(slug, null, 'current-kb'), 'current-kb')
+  assert.equal(resolveWikiCitationKB(slug), '')
+})
 
 test('parses wiki search hits into individual drawer references', () => {
   const refs = parseWikiToolReferences('wiki_search', `

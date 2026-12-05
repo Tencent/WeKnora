@@ -6,6 +6,31 @@ export type WikiToolReference = {
   slug?: string
 }
 
+type WikiProvenanceEvent = {
+  type: string
+  tool_data?: { found_kbs?: Record<string, unknown> }
+}
+
+/** Route a chat citation using the latest tool provenance for its slug. */
+export function resolveWikiCitationKB(
+  slug: string,
+  events?: readonly WikiProvenanceEvent[] | null,
+  routeKbId = '',
+): string {
+  if (!events) return routeKbId
+  for (let i = events.length - 1; i >= 0; i--) {
+    const event = events[i]
+    if (event?.type !== 'tool_call') continue
+    const found = event.tool_data?.found_kbs?.[slug]
+    if (typeof found === 'string' && found) return found // Persisted legacy response.
+    if (!Array.isArray(found)) continue
+    const candidates = found.filter((id): id is string => typeof id === 'string' && id.length > 0)
+    if (candidates.includes(routeKbId)) return routeKbId
+    if (candidates[0]) return candidates[0]
+  }
+  return routeKbId
+}
+
 function extractBlocks(value: string, tag: string): string[] {
   const pattern = new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${tag}>`, 'gi')
   return Array.from(value.matchAll(pattern), (match) => match[1] || '')
