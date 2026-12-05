@@ -101,6 +101,10 @@ with zipfile.ZipFile("recovery_probe-1.0-py3-none-any.whl", "w") as wheel:
 }
 
 func TestSkillPackageCommandsRefuseMissingDirectory(t *testing.T) {
+	bash, err := exec.LookPath("bash")
+	if err != nil {
+		t.Skip("bash is required")
+	}
 	dir := t.TempDir()
 	for _, tool := range []string{"uv", "npm", "python3"} {
 		script := []byte("#!/bin/sh\necho tool-invoked\n")
@@ -111,7 +115,7 @@ func TestSkillPackageCommandsRefuseMissingDirectory(t *testing.T) {
 		skillPythonVenvCreateCommand, skillNodePackageInstallCommand,
 	} {
 		for _, empty := range []bool{false, true} {
-			cmd := exec.Command("/bin/bash", "--noprofile", "--norc", "-c",
+			cmd := exec.Command(bash, "--noprofile", "--norc", "-c",
 				strings.ReplaceAll(command, "<package>", "test-package"))
 			cmd.Env = []string{"PATH=" + dir}
 			if empty {
