@@ -784,10 +784,7 @@ func (h *WikiPageHandler) DeletePage(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	// Load first so the log entry can carry the page title after deletion.
-	page, _ := h.wikiService.GetPageBySlug(ctx, kbID, slug)
-
-	if err := h.wikiService.DeletePage(ctx, kbID, slug); err != nil {
+	if err := h.deleteWikiPageAndRecordActivity(ctx, kbID, slug); err != nil {
 		if stderrors.Is(err, repository.ErrWikiPageNotFound) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "Wiki page not found"})
 			return
@@ -796,7 +793,6 @@ func (h *WikiPageHandler) DeletePage(c *gin.Context) {
 		return
 	}
 
-	h.recordManualWikiActivity(ctx, page, "manual_delete")
 	c.Status(http.StatusNoContent)
 }
 

@@ -612,11 +612,13 @@ func TestKnowledgeBatchWriteRoutesDeclareIngestCapability(t *testing.T) {
 	v1 := gin.New().Group("/api/v1")
 
 	RegisterKnowledgeRoutes(v1, &handler.KnowledgeHandler{}, g)
+	RegisterWikiPageRoutes(v1, &handler.WikiPageHandler{}, g)
 
 	cases := []struct {
 		method string
 		path   string
 	}{
+		{http.MethodDelete, "/api/v1/knowledgebase/:kb_id/wiki/pages"},
 		{http.MethodPost, "/api/v1/knowledge/move"},
 		{http.MethodPost, "/api/v1/knowledge/batch-delete"},
 		{http.MethodPost, "/api/v1/knowledge/batch-reparse"},
