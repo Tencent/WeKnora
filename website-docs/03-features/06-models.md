@@ -57,6 +57,29 @@
 
 模型目录决定对话模型能否思考以及可选的思考强度（关闭、自动、极低、低、中、高、极高、最大中的一部分）。智能体或对话中选择的强度不被模型支持时，会调整到最接近的可用等级。
 
+### 接入 Xinference 向量与重排模型
+
+先在 Xinference 启动 Embedding 和 Rerank 模型，分别记下 **Running Models** 中的 **Model UID**。在 WeKnora 的「设置 → 模型」分别添加向量模型和重排模型，来源选「API」，厂商选「自定义（OpenAI 兼容接口）」。
+
+| 字段 | 向量模型 | 重排模型 |
+| --- | --- | --- |
+| 模型名称 | 正在运行的 Embedding Model UID | 正在运行的 Rerank Model UID |
+| Base URL | `http://xinference:9997/v1` | `http://xinference:9997/v1` |
+| WeKnora 发送请求的路径 | `POST /v1/embeddings` | `POST /v1/rerank` |
+| API Key | 使用服务要求的 Bearer 密钥。服务未启用鉴权时可留空 | 同左 |
+
+示例地址中的 `xinference` 假设是同一容器网络内的服务名。请使用 **WeKnora App 可以访问**的地址，保留 `/v1`，只填基础地址。如果 WeKnora 在容器中运行，`localhost` 指该容器自身。内网服务按部署方的 [出站白名单规则](../01-getting-started/04-configuration.md)配置。
+
+向量模型首次接入可使用模型原生输出维度。测试成功时，表单会填入实际返回的维度。只有后端支持指定输出维度时才开启「自定义输出维度」；已有索引的维度与模型不一致时，按知识库的流程重建索引。
+
+如果「测试连接」失败，先查看返回的具体错误：
+
+- **连接失败或超时**：从 App 侧检查主机、端口和网络。浏览器能打开 Xinference 控制台，只能说明你的电脑可以访问它。
+- **找不到路径或模型**：核对 Base URL 的 `/v1` 和正在运行的 Model UID，并确认模型类型与调用路径一致。模型列表中的展示名可能和启动时指定的 UID 不同。
+- **鉴权失败**：确认当前服务要求的 Bearer 密钥正确。使用反向代理时，检查代理是否保留 `Authorization` 请求头。
+
+接口请求和响应格式见 Xinference 官方的 [Embeddings](https://inference.readthedocs.io/en/stable/models/model_abilities/embed.html) 和 [Rerank](https://inference.readthedocs.io/en/stable/models/model_abilities/rerank.html) 文档。
+
 ### Ollama 向量模型驻留
 
 本地 Ollama 向量模型可在模型配置的 `parameters.extra_config` 中设置可选的 `keep_alive`：
