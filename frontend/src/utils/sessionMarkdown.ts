@@ -1,3 +1,5 @@
+import { marked } from 'marked'
+
 import { KB_WEB_TAG_RE } from './citationMarkdown'
 
 export interface SessionExportAttachment {
@@ -105,9 +107,27 @@ export async function collectAllSessionMessages(
 }
 
 function cleanMessageContent(content?: string): string {
-  return String(content || '')
-    .replace(KB_WEB_TAG_RE, '')
-    .trim()
+  const source = String(content || '')
+  if (!source.includes('<kb') && !source.includes('<web')) return source.trim()
+
+  // Mark each occurrence on a copy so identical prose and code tags can be distinguished.
+  let marker = 'weknoraexportcitation'
+  while (source.includes(marker)) marker += 'x'
+  let index = 0
+  const markedSource = source.replace(KB_WEB_TAG_RE, tag =>
+    tag.replace(/^<(?:kb|web)/, name => name + ' data-export-id="' + marker + index++ + 'x"'),
+  )
+  if (index === 0) return source.trim()
+
+  const literal = new Set<number>()
+  const markerPattern = new RegExp(marker + '(\\d+)x', 'g')
+  marked.walkTokens(marked.lexer(markedSource), token => {
+    if (token.type !== 'code' && token.type !== 'codespan') return
+    for (const match of token.raw.matchAll(markerPattern)) literal.add(Number(match[1]))
+  })
+
+  index = 0
+  return source.replace(KB_WEB_TAG_RE, tag => literal.has(index++) ? tag : '').trim()
 }
 
 function markdownListText(value: string): string {
