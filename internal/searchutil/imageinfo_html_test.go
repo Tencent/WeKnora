@@ -115,6 +115,43 @@ func TestEnrichContentWithImageInfoForChat_MarkdownUnchanged(t *testing.T) {
 	}
 }
 
+func TestEnrichContentWithImageInfoForChat_UsesStoredImageTargets(t *testing.T) {
+	const original = "Sprint86/images/1151231037001017878_6.png"
+	const resource = "resource://AbCdEfGhIjKlMnOpQrStUv"
+	const provider = "storage://kb-backend/s3://bucket/images/screenshot.png"
+	content := "![admin](" + original + ")\n\n" +
+		`<img src='  images/graph.png  ' alt="Graph ![example](images/literal.png)">` + "\n\n" +
+		"[original](" + original + ")\n\n" +
+		`<img src="images/unmatched.png"><img src="images/ambiguous.png">` + "\n\n" +
+		`<img src="https://example.com/public.png"><img src="/images/absolute.png">` + "\n\n" +
+		`<img src="images/external.png"><img src="images/invalid.png">` + "\n\n" +
+		`<img src="` + resource + `">`
+	info := imageInfoJSON(t,
+		types.ImageInfo{OriginalURL: original, URL: resource},
+		types.ImageInfo{OriginalURL: original, URL: resource},
+		types.ImageInfo{OriginalURL: "images/graph.png", URL: provider, Caption: "By quarter"},
+		types.ImageInfo{OriginalURL: "images/ambiguous.png", URL: resource},
+		types.ImageInfo{OriginalURL: "images/ambiguous.png", URL: provider},
+		types.ImageInfo{OriginalURL: "https://example.com/public.png", URL: resource},
+		types.ImageInfo{OriginalURL: "/images/absolute.png", URL: resource},
+		types.ImageInfo{OriginalURL: "images/external.png", URL: "https://example.com/download.png?signature=sample"},
+		types.ImageInfo{OriginalURL: "images/invalid.png", URL: "resource://too-short"},
+		types.ImageInfo{OriginalURL: "images/literal.png", URL: resource},
+		types.ImageInfo{OriginalURL: resource, URL: provider, Caption: "Wrong image"},
+	)
+	want := "![admin](" + resource + ")\n\n" +
+		`<img src='  ` + provider + `  ' alt="Graph ![example](images/literal.png)">` +
+		"\n\n> **Image caption:** By quarter\n\n" +
+		"[original](" + original + ")\n\n" +
+		`<img src="images/unmatched.png"><img src="images/ambiguous.png">` + "\n\n" +
+		`<img src="https://example.com/public.png"><img src="/images/absolute.png">` + "\n\n" +
+		`<img src="images/external.png"><img src="images/invalid.png">` + "\n\n" +
+		`<img src="` + resource + `">`
+	if got := EnrichContentWithImageInfoForChat(content, info); got != want {
+		t.Fatalf("enriched content:\n%s\nwant:\n%s", got, want)
+	}
+}
+
 func TestFilterImageInfoByMatchRange_HTMLTagInsideWindow(t *testing.T) {
 	info := types.ImageInfo{URL: "local://images/shot.png", OCRText: "Sign in with SSO"}
 	parent := `intro text

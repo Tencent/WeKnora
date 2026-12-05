@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"regexp"
 	"sort"
 	"strings"
@@ -472,81 +473,148 @@ func EnrichContentWithImageInfo(content string, imageInfoJSON string) string {
 	return content
 }
 
-// EnrichContentWithImageInfoForChat enriches matching Markdown images with
-// caption / OCR text while keeping the image itself as Markdown. Chat context is
-// deliberately answer-ready: if a model copies a relevant image from its
-// context, the copied content should still render instead of leaking the
-// internal <image> XML protocol into the answer.
+// EnrichContentWithImageInfoForChat adds caption and OCR text to matching
+// Markdown and HTML images. When the passage contains an original relative
+// path, use its known storage target so a model can copy a renderable image.
 //
 // Only images with a matching image_info entry are enriched. This avoids adding
 // every parent thumbnail when only a few pages were retrieved, and skips orphan
 // image_info extras.
 func EnrichContentWithImageInfoForChat(content string, imageInfoJSON string) string {
-	var imageInfos []types.ImageInfo
-	if err := json.Unmarshal([]byte(imageInfoJSON), &imageInfos); err != nil {
+	edits := chatImageEdits(content, imageInfoJSON, true)
+	if len(edits) == 0 {
 		return content
 	}
-	if len(imageInfos) == 0 {
-		return content
+	var out strings.Builder
+	last := 0
+	for _, e := range edits {
+		out.WriteString(content[last:e.start])
+		out.WriteString(e.text)
+		last = e.end
+	}
+	out.WriteString(content[last:])
+	return out.String()
+}
+
+// ResolvedRelativeImageTargetsForChat returns the storage references the chat
+// renderer substitutes for relative paths. A citation can persist these
+// references when the original passage is absent from the merged result.
+func ResolvedRelativeImageTargetsForChat(content, imageInfoJSON string) []string {
+	var targets []string
+	for _, e := range chatImageEdits(content, imageInfoJSON, false) {
+		targets = append(targets, e.text)
+	}
+	return targets
+}
+
+type chatImageEdit struct {
+	start, end int
+	text       string
+}
+
+func chatImageEdits(content, imageInfoJSON string, includeMetadata bool) []chatImageEdit {
+	if content == "" || imageInfoJSON == "" {
+		return nil
+	}
+	var imageInfos []types.ImageInfo
+	if err := json.Unmarshal([]byte(imageInfoJSON), &imageInfos); err != nil || len(imageInfos) == 0 {
+		return nil
 	}
 
 	imageInfoMap := make(map[string]*types.ImageInfo)
+	storedTargets := make(map[string]string)
+	for i := range imageInfos {
+		info := &imageInfos[i]
+		if info.OriginalURL == "" {
+			continue
+		}
+		imageInfoMap[info.OriginalURL] = info
+		if previous, exists := storedTargets[info.OriginalURL]; exists && previous != info.URL {
+			// A conflicting URL makes this alias unusable for the whole passage.
+			storedTargets[info.OriginalURL] = ""
+		} else {
+			storedTargets[info.OriginalURL] = info.URL
+		}
+	}
 	for i := range imageInfos {
 		if imageInfos[i].URL != "" {
+			// A direct match takes precedence over another image's old alias.
 			imageInfoMap[imageInfos[i].URL] = &imageInfos[i]
-		}
-		if imageInfos[i].OriginalURL != "" {
-			imageInfoMap[imageInfos[i].OriginalURL] = &imageInfos[i]
 		}
 	}
 
-	// Screenshots embedded as HTML carry their image_info the same way as
-	// Markdown links: without covering both, a document that keeps its images in
-	// <img> tags reaches the model as bare markup with the caption and OCR text
-	// stripped out, even though the analysis ran and the entry is right here.
-	//
-	// Both syntaxes are located against the ORIGINAL content and spliced in one
-	// right-to-left pass. Running one regex over the other's output would let a
-	// metadata block that itself quotes an image reference be rescanned, cutting
-	// the OCR sentence in half and injecting the same block twice.
-	type injection struct {
-		at   int
-		text string
-	}
-	var injections []injection
+	// Locate both syntaxes in the source so metadata that quotes an image
+	// does not get scanned again.
+	var edits []chatImageEdit
 
 	// trim is applied to HTML only. An attribute value may be padded, while a
 	// Markdown target is looked up exactly as written so that the keys this
 	// function matches on stay the ones it has always matched on.
-	appendFor := func(locs [][]int, urlGroup int, trim bool) {
-		for _, loc := range locs {
-			start, end := loc[2*urlGroup], loc[2*urlGroup+1]
-			if start < 0 {
-				continue
+	appendMatch := func(loc []int, urlGroup int, trim bool) {
+		start, end := loc[2*urlGroup], loc[2*urlGroup+1]
+		key := content[start:end]
+		if trim {
+			trimmed := strings.TrimSpace(key)
+			if trimmed == "" {
+				return
 			}
-			key := content[start:end]
-			if trim {
-				key = strings.TrimSpace(key)
+			start += strings.Index(key, trimmed)
+			end = start + len(trimmed)
+			key = trimmed
+		}
+		imgInfo := imageInfoMap[key]
+		if imgInfo == nil {
+			return
+		}
+		if target := storedTargets[key]; imgInfo.URL != key && isStoredImageAlias(key, target) {
+			edits = append(edits, chatImageEdit{start: start, end: end, text: target})
+		}
+		if includeMetadata {
+			if metadata := buildImageInfoMarkdownMetadata(imgInfo); metadata != "" {
+				edits = append(edits, chatImageEdit{start: loc[1], end: loc[1], text: "\n\n" + metadata})
 			}
-			imgInfo, found := imageInfoMap[key]
-			if !found || imgInfo == nil {
-				continue
-			}
-			metadata := buildImageInfoMarkdownMetadata(imgInfo)
-			if metadata == "" {
-				continue
-			}
-			injections = append(injections, injection{at: loc[1], text: "\n\n" + metadata})
 		}
 	}
-	appendFor(MarkdownImageRegex.FindAllStringSubmatchIndex(content, -1), 2, false)
-	appendFor(HTMLImageSrcRegex.FindAllStringSubmatchIndex(content, -1), HTMLImageSrcURLGroup, true)
-
-	sort.Slice(injections, func(i, j int) bool { return injections[i].at > injections[j].at })
-	for _, inj := range injections {
-		content = content[:inj.at] + inj.text + content[inj.at:]
+	htmlMatches := HTMLImageSrcRegex.FindAllStringSubmatchIndex(content, -1)
+	for _, match := range htmlMatches {
+		appendMatch(match, HTMLImageSrcURLGroup, true)
 	}
-	return content
+	for _, match := range MarkdownImageRegex.FindAllStringSubmatchIndex(content, -1) {
+		for len(htmlMatches) > 0 && htmlMatches[0][1] <= match[0] {
+			htmlMatches = htmlMatches[1:]
+		}
+		// A Markdown literal inside an HTML image attribute is part of that tag.
+		if len(htmlMatches) == 0 || htmlMatches[0][0] >= match[1] {
+			appendMatch(match, 2, false)
+		}
+	}
+	sort.SliceStable(edits, func(i, j int) bool { return edits[i].start < edits[j].start })
+	return edits
+}
+
+func isStoredImageAlias(alias, target string) bool {
+	if target == "" || strings.TrimSpace(target) != target || strings.ContainsRune(alias, '\\') {
+		return false
+	}
+	original, err := url.Parse(alias)
+	if err != nil || original.IsAbs() || original.Host != "" || original.Path == "" ||
+		strings.HasPrefix(original.Path, "/") {
+		return false
+	}
+	if strings.HasPrefix(target, types.ResourceScheme) {
+		_, ok := types.ParseResourcePath(target)
+		return ok
+	}
+	// Match the complete internal provider reference. Leave external and
+	// malformed URLs out of the model context, including presigned URLs.
+	if types.StorageReferencePattern.FindString(target) != target || strings.ContainsAny(target, "'<(\\") {
+		return false
+	}
+	if _, providerPath, ok := types.ParseStorageBackendPath(target); ok {
+		target = providerPath
+	}
+	stored, err := url.Parse(target)
+	return err == nil && stored.Host != "" && stored.User == nil && stored.RawQuery == "" && stored.Fragment == ""
 }
 
 // buildImageInfoMarkdownMetadata keeps image-derived text explicit for the LLM
