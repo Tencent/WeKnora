@@ -6,6 +6,7 @@ import * as pinia from 'pinia'
 import { fixture, flush } from '../test-utils/vueFixture.ts'
 import { documentSourceUrl } from '../utils/documentSourceUrl.ts'
 import * as knowledgeReadOptions from '../api/knowledge-base/knowledgeReadOptions.ts'
+import * as knowledgeFileListQuery from '../api/knowledge-base/knowledgeFileListQuery.ts'
 
 type Request = {
   url: string
@@ -28,7 +29,7 @@ function setup(t: TestContext) {
       }),
       put,
     },
-    './knowledgeFileListQuery': {},
+    './knowledgeFileListQuery': knowledgeFileListQuery,
     './knowledgeReadOptions': knowledgeReadOptions,
   })
   const stores = f.evaluate(readFileSync(new URL('../stores/knowledge.ts', import.meta.url), 'utf8'), { vue, pinia })
@@ -59,6 +60,30 @@ function detail(id: string, revision = 'current') {
 }
 
 const chunkPage = (content: string) => ({ success: true, data: [{ id: content, content }], total: 50 })
+
+test('uses a saved browser clip title without rewriting its filename or ordinary upload names', async t => {
+  const { hook, metadata } = setup(t)
+  const title = 'Quarterly support v2.1'
+  const clip = { ...detail('clip').data, channel: 'browser_extension', title }
+  const regular = { ...detail('upload').data, channel: 'web', title }
+  const list = hook.getKnowled()
+  metadata[0].resolve({ success: true, data: [clip, regular], total: 2 })
+  await list
+  assert.equal(hook.cardList.value[0].display_name, title)
+  assert.equal(hook.cardList.value[0].original_file_name, 'clip-current.pdf')
+  assert.equal(hook.cardList.value[1].display_name, 'upload-current')
+
+  hook.getCardDetails({ id: 'clip' })
+  metadata[1].resolve({ success: true, data: clip })
+  await flush()
+  assert.equal(hook.details.display_title, title)
+  assert.equal(hook.details.title, 'clip-current.pdf')
+
+  hook.getCardDetails({ id: 'upload' })
+  metadata[2].resolve({ success: true, data: regular })
+  await flush()
+  assert.equal(hook.details.display_title, '')
+})
 
 test('late metadata and chunks from a previous document cannot replace the current document', async t => {
   const { hook, metadata, chunks } = setup(t)

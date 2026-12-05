@@ -965,6 +965,7 @@ const handleClose = () => {
 
 // 获取显示标题
 const getDisplayTitle = () => {
+  if (props.details.display_title) return props.details.display_title;
   if (!props.details.title) return '';
   if (props.details.type === 'file') {
     // 文件类型去掉扩展名
