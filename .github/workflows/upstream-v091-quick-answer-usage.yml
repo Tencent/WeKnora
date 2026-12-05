@@ -59,7 +59,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          go test -json -race -p 2 -count=3 -timeout=8m ./internal/application/service/chat_pipeline ./internal/application/service ./internal/handler/session -run '^Test(Stream|ConsumeFallbackStream|Fallback|QuickAnswer)' | tee quick-answer-usage-evidence/candidate.jsonl
+          go test -json -race -p 2 -count=3 -timeout=8m ./internal/application/service/chat_pipeline ./internal/application/service ./internal/handler/session -run '^Test(Stream|ConsumeFallbackStream|Fallback|QuickAnswer|SharedKB|KnowledgeQASharedKB)' | tee quick-answer-usage-evidence/candidate.jsonl
       - name: Retain exact baseline and candidate events
         if: always()
         uses: actions/upload-artifact@v7
