@@ -43,6 +43,14 @@ export function bindServerTurnTimestamps(
   const userMessageId = typeof payload.user_message_id === 'string' ? payload.user_message_id : ''
   if (!normalizeMessageCreatedAt(userCreatedAt) && !userMessageId) return
 
+  if (userMessageId) {
+    const matched = messages.find((message) => message.role === 'user' && message.id === userMessageId)
+    if (matched) {
+      applyMessageCreatedAt(matched, userCreatedAt)
+      return
+    }
+  }
+
   for (let i = messages.length - 1; i >= 0; i--) {
     const message = messages[i]
     if (message.role !== 'user') continue
