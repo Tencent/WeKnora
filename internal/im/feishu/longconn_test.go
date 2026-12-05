@@ -214,3 +214,40 @@ func TestConvertPostEventKeepsTextOnlyPostsAsText(t *testing.T) {
 		t.Fatalf("FileKey = %q, want empty", got.FileKey)
 	}
 }
+
+// Thread session mode keys the session on ThreadID. Without it the service
+// falls back to one session per user, so the mode has no effect.
+func TestConvertEventSetsThreadID(t *testing.T) {
+	for _, msgType := range []string{"text", "file", "image", "post"} {
+		content := map[string]string{
+			"text":  `{"text":"hello"}`,
+			"file":  `{"file_key":"file_1","file_name":"a.pdf"}`,
+			"image": `{"image_key":"img_1"}`,
+			"post":  `{"title":"","content":[[{"tag":"text","text":"hello"}]]}`,
+		}[msgType]
+		newEvent := func(messageID, rootID string) *larkim.P2MessageReceiveV1 {
+			msg := &larkim.EventMessage{
+				MessageType: stringPtr(msgType),
+				ChatType:    stringPtr("p2p"),
+				MessageId:   stringPtr(messageID),
+				Content:     stringPtr(content),
+			}
+			if rootID != "" {
+				msg.RootId = stringPtr(rootID)
+			}
+			return &larkim.P2MessageReceiveV1{Event: &larkim.P2MessageReceiveV1Data{
+				Message: msg,
+				Sender:  &larkim.EventSender{SenderId: &larkim.UserId{OpenId: stringPtr("ou_sender")}},
+			}}
+		}
+
+		top := convertEvent(RegionFeishu, "ou_bot", newEvent("om_top", ""))
+		if top == nil || top.ThreadID != "om_top" {
+			t.Fatalf("%s top-level message: got %+v, want ThreadID om_top", msgType, top)
+		}
+		reply := convertEvent(RegionFeishu, "ou_bot", newEvent("om_reply", "om_top"))
+		if reply == nil || reply.ThreadID != "om_top" || reply.MessageID != "om_reply" {
+			t.Fatalf("%s reply: got %+v, want ThreadID om_top and MessageID om_reply", msgType, reply)
+		}
+	}
+}
