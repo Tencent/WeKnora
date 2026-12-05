@@ -1,6 +1,21 @@
 # 专项进度与交付台账
 
-The initial #504 head89d296 core isolation job passed, while its general untagged App job failed because the new keyword fixture assumed FTS5. The tagged isolation artifact records real SQLite keyword/vector and PostgreSQL/ParadeDB cases,819 pass events and93 skips from other branches. A capability-aware untagged test correction and mandatory tagged-case assertions are in development; the PR is not ready to merge. No test or production deployment is claimed from that core-job pass.
+## Batch161 source checkpoint
+
+939 REVIEWED; full1242 pending303; original853 pending0. This batch adds50 first independent source reviews and2 recovered complete reviews, covering366 original changed-path instances. All52 decisions are ALREADY_PRESENT for their original purpose; later final-chain gaps remain explicitly recorded and are not treated as implemented. Existing887 records are unchanged. Per-row source is frozen70be/1be; inventory baseline221 is preserved. This is not a global current-main freshness claim. See [161-module-batch-source-review.md](161-module-batch-source-review.md) and [source evidence](evidence/batch161-source-coverage.json). Source-only: no new runtime/business/production PASS.
+
+
+## Current release checkpoint after #504
+
+#504 final head `bbab6f91ce9a294076b75951163e3c271bc54ad1` passed **46 SUCCESS / 3 SKIPPED** checks and merged into main `f3b569df78596d84eaf4cf1c9988528a4c099e0a`. [Exact final-head acceptance](evidence/pr-504-acceptance.json). It isolates evaluation corpora from ordinary reads, keeps retained-run ownership, completes exact evaluation passage postprocessing within its existing scope/CAS, and bounds implicit remote scopes to the execution tenant while preserving explicitly scoped cross-space calls. These are source/CI results, not a claim of deployed business privacy acceptance.
+
+The initial89d296 untagged App failure is corrected; its819-pass/93-skip core artifact remains historical evidence only. Later11fdb core evidence contains876 pass events/93 explicit skips, including real full-sync completion contracts in both configured dialects; that intermediate artifact does not replace the final-head checks above.
+
+Cloud-only uniform release builds for frozen `f3b569df78596d84eaf4cf1c9988528a4c099e0a` are **IN_PROGRESS**: native material [47488181287](https://github.com/suoak/WeKnora/actions/runs/47488181287), APP/Frontend images [47488192722](https://github.com/suoak/WeKnora/actions/runs/47488192722), DocReader [47488202856](https://github.com/suoak/WeKnora/actions/runs/47488202856). Build completion, downloaded artifact integrity, test deployment and production release are **NOT_RUN** at this checkpoint. Worker will reuse the identical APP artifact. The earlier70be builds are not relabeled as this candidate.
+
+Bounded read-only server observation at `2026-12-05T04:54:33Z` met the existing stage/start admission thresholds: load0.08/0.12/0.15,20.37GiB available memory,446.49GiB data-disk space, I/O wait0.15%/0.11%, I/O full PSI0.45/0.22/0.12, one normal mysqld with3306 available, eight existing containers and memory/swap controls available. No MySQL SQL, data changes, restart, extra environment or server build was performed. Recheck admission before loading/deploying artifacts; this resource snapshot is not a persistent guarantee.
+
+The actual test environment remains `1b811524`; final504 changes are **NOT_DEPLOYED**. Authenticated Viewer negative acceptance, original business-document fidelity, small business A/B, complete300 business evaluation, cost improvement and production acceptance remain **NOT_RUN**. Formal source counts remain887 REVIEWED/full1242 pending355/original853 pending0; unfinished private preparation adds no count. [#505 final acceptance](evidence/pr-505-acceptance.json).
 
 ## Batch159 source checkpoint
 

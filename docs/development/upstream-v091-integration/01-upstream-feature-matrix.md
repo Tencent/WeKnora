@@ -1,12 +1,8 @@
 # Upstream full commit coverage
 
-## Batch159 source checkpoint
+## Batch161 source checkpoint
 
-887 REVIEWED; original853 0 PENDING; full1242 355 PENDING.36 independent source reviews=16 original unresolved+20 ancestral;1436 literal paths.
-
-Source bindings remain221/4d. Publication context `70be2902ea8c52bdbe30c5860623b38a443ec20b` is not a source rebind.19-row session/title and13-row evaluation revalidation are independent appendices only; existing851 registry rows unchanged. See [159-module-batch-source-review.md](159-module-batch-source-review.md) and [evidence](evidence/batch159-source-coverage.json).
-
-SOURCE_REVIEW_ONLY. Tests/deployment/business/private-corpus acceptance NOT_RUN by this writer.
+939 REVIEWED; full1242 pending303; original853 pending0. This batch adds50 first independent source reviews and2 recovered complete reviews, covering366 original changed-path instances. All52 decisions are ALREADY_PRESENT for their original purpose; later final-chain gaps remain explicitly recorded and are not treated as implemented. Existing887 records are unchanged. Per-row source is frozen70be/1be; inventory baseline221 is preserved. This is not a global current-main freshness claim. See [161-module-batch-source-review.md](161-module-batch-source-review.md) and [source evidence](evidence/batch161-source-coverage.json). Source-only: no new runtime/business/production PASS.
 
 
 | Commit | Interval | Original presence | Semantic review | Decision | Domain | PR | Subject |
@@ -16,17 +12,17 @@ SOURCE_REVIEW_ONLY. Tests/deployment/business/private-corpus acceptance NOT_RUN 
 | 7c4b5f1bfef7 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other |  | feat(miniprogram): add zh/en i18n, tab icons, and base library compatibility |
 | 2834e6dcf61c | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend | 3001 | fix: widen audit log drawer (#3001) |
 | d5cb842580d4 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | wiki | 3033 | feat(agent): unify sandbox tools and drop host preloaded skills (#3033) |
-| e847114d19b5 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | datasource |  | fix(feishu): preserve images embedded in post messages |
+| e847114d19b5 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | datasource |  | fix(feishu): preserve images embedded in post messages |
 | df7e84eb302b | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other |  | fix(message): log why chat history indexing was skipped |
 | 1e36e071ec15 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime | 2989 | feat(mcp): add per-tool enable toggle (#2989) |
 | 816bb3c98235 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend |  | feat(session): show in-progress status in the sidebar |
-| dcc89d4b2df9 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend | 3034 | feat(system): add admin UI for creating users (#3034) |
+| dcc89d4b2df9 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | frontend | 3034 | feat(system): add admin UI for creating users (#3034) |
 | 3d3bb7f6d1ac | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend | 3039 | fix(system): keep one-time create-user passwords and copy full account details (#3039) |
 | 316db899d824 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | wiki |  | fix(security): reject traversal in local prefixes, task IDs, and wiki sort |
 | b037e2626071 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | retrieval | 3064 | fix(chat): keep OCR/caption text of scanned-page image hits in merge (#3064) |
 | 4fb0b0871957 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | BETTER_LOCAL | models | 3063 | fix(initialization): pass stored ExtraConfig to model connection test |
 | 801005f736b5 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other |  | fix(knowledge): keep long non-ASCII folder names valid UTF-8 |
-| 160c806b946a | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | datasource |  | feat(datasource): keep the source document's last-modified time through ingestion |
+| 160c806b946a | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | datasource |  | feat(datasource): keep the source document's last-modified time through ingestion |
 | 84f234564154 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend |  | fix(frontend): finish knowledge base tour without creating a knowledge base |
 | 524deeaad533 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime | 3067 | feat(sandbox): run sandboxed execs as root by default (#3067) |
 | 7d5c13ba8e63 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend |  | fix(organization): 修正成员权限说明中编辑角色的共享知识库权限 |
@@ -39,7 +35,7 @@ SOURCE_REVIEW_ONLY. Tests/deployment/business/private-corpus acceptance NOT_RUN 
 | 2544fedcd356 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | retrieval |  | fix: report embedding dimension mismatches |
 | 25fcbb9401ec | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | BETTER_LOCAL | wiki |  | fix(wiki): treat rate-limit-shaped 403 responses as transient |
 | 5fa50711e27a | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend |  | fix(ui): prevent invite registration form header overlap |
-| 86136b25e3eb | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other | 3069 | fix(session): serve org-shared KB images through the message file proxy (#3069) |
+| 86136b25e3eb | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | other | 3069 | fix(session): serve org-shared KB images through the message file proxy (#3069) |
 | 02c1759044fb | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend |  | fix(knowledge): confirm document deletion before reporting success |
 | 5f98eaadaa35 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | frontend |  | fix(preview): lazy-load markdown images without dropping data URIs |
 | 5be8d13fc625 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend | 3081 | feat(integrations): add CLI setup page (#3081) |
@@ -63,7 +59,7 @@ SOURCE_REVIEW_ONLY. Tests/deployment/business/private-corpus acceptance NOT_RUN 
 | 3d81b977f12f | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | evaluation | 3097 | refactor(resource-access): unify scoped authorization and transfer recovery (#3097) |
 | 277d6ee851c1 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime | 3110 | feat(sandbox): add an interactive terminal and files tab beside chat (#3110) |
 | 4d95cd4581a8 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime | 3113 | fix(mcp): require schema discovery before calls and render tool results (#3113) |
-| 8d7298fb5d75 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | wiki | 3092 | fix(graph): feed OCR chunks to graph extraction instead of image-link placeholders (#3092) |
+| 8d7298fb5d75 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | wiki | 3092 | fix(graph): feed OCR chunks to graph extraction instead of image-link placeholders (#3092) |
 | 3e6010e7cd39 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other | 3117 | docs: add English and bilingual product tours to READMEs (#3117) |
 | 85b76d1a3012 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | models | 3118 | feat(mcp)!: persist tool catalogs and add guided configuration (#3118) |
 | 918c20342cb2 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime |  | fix(skills): accept UTF-8 BOM in skill manifests |
@@ -97,13 +93,13 @@ SOURCE_REVIEW_ONLY. Tests/deployment/business/private-corpus acceptance NOT_RUN 
 | 462999ec3f5c | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime |  | feat(browser): add picture-in-picture task preview |
 | fd7fa6a7d407 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | schema | 3224 | fix(memory): preserve extraction progress and atomic memory updates (#3224) |
 | 17f893865d4d | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | retrieval |  | fix(memory): rank memories by the query, not by importance |
-| e42f09d5359e | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | datasource |  | fix(datasource): validate replacement credentials before saving |
+| e42f09d5359e | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | datasource |  | fix(datasource): validate replacement credentials before saving |
 | 801ae18f91b3 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime |  | fix(embed): enforce host origin allowlists on framed pages |
 | 935b456c3c75 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend |  | fix(skills): isolate skill drops from global file uploads |
 | fbad5b3730f3 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | models |  | fix: improve model editor connection tests and save flow |
-| 350b2ab364ed | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | retrieval | 3235 | fix(milvus): support multilingual BM25 retrieval (#3235) |
+| 350b2ab364ed | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | retrieval | 3235 | fix(milvus): support multilingual BM25 retrieval (#3235) |
 | fc2c12e8ec08 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | models | 3242 | fix(models): protect auto-tag model references |
-| 1f82fbc9b5e6 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | datasource |  | fix(datasource): preserve distinct GitLab files during deduplication |
+| 1f82fbc9b5e6 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | datasource |  | fix(datasource): preserve distinct GitLab files during deduplication |
 | 5d3114fc9e57 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | wiki | 2313 | feat(datasource): add DingTalk Docs integration with safe sync and localization (#2313) |
 | 98e216841cf7 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other |  | fix(im): recover stale Yunzhijia WebSocket connections |
 | 6ccc5cedf11d | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime | 3245 | feat(sandbox): add a graphical desktop to session sandboxes (#3245) |
@@ -113,11 +109,11 @@ SOURCE_REVIEW_ONLY. Tests/deployment/business/private-corpus acceptance NOT_RUN 
 | 86f090347304 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | retrieval |  | fix: report qdrant update failures |
 | 780f2beb5af3 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime |  | fix(agent): stop emitting terminal answer events for retryable empty stops |
 | 9d67a0eb4d83 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | wiki | 3109 | fix: clean up wiki data when deleting knowledge base (#3109) |
-| e1bbc50b6ebc | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | datasource |  | fix(feishu): preserve active streams during long-running QA |
+| e1bbc50b6ebc | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | datasource |  | fix(feishu): preserve active streams during long-running QA |
 | 1ef38fdb8b19 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other |  | feat(mcp): pass fileName and folder filters to knowledge APIs |
 | ffe1d7302bad | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other |  | fix(im): stop streaming when agent execution completes |
-| 86d245d89252 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | parsing |  | feat(helm): expose the upload size limit as global.maxFileSizeMB |
-| 90e3977714a0 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | datasource |  | test(datasource): keep yuque and ima config tests off live DNS |
+| 86d245d89252 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | parsing |  | feat(helm): expose the upload size limit as global.maxFileSizeMB |
+| 90e3977714a0 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | datasource |  | test(datasource): keep yuque and ima config tests off live DNS |
 | b23ae055feef | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other | 3261 | fix(im): finalize replies after agent QA returns (#3261) |
 | d8126455eaa5 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other |  | fix(knowledge): allow XMind files in knowledge imports |
 | e07e782b20dd | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other |  | fix(im): preserve errors emitted after agent completion |
@@ -129,7 +125,7 @@ SOURCE_REVIEW_ONLY. Tests/deployment/business/private-corpus acceptance NOT_RUN 
 | 419ff2507c25 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other |  | feat(knowledge): add in-place file replacement primitive |
 | 079e96ae64b7 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other |  | fix(knowledge): make in-place file replacement race-safe |
 | a7d35452972f | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend | 3300 | feat(knowledge): add batch file downloads (#3300) |
-| 2bc1261b8763 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | parsing |  | chore: remove vendored archives and unused Python helpers |
+| 2bc1261b8763 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | parsing |  | chore: remove vendored archives and unused Python helpers |
 | d7ccd5ba517c | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | retrieval | 3305 | fix: align client sessions and integration request handling (#3305) |
 | d5efe5cedde7 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other | 3314 | feat(website): add WeChat and Tencent Cloud usage options (#3314) |
 | bfa7f0ed6967 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | retrieval |  | refactor(frontend): remove unused components and share tag selection logic |
@@ -150,14 +146,14 @@ SOURCE_REVIEW_ONLY. Tests/deployment/business/private-corpus acceptance NOT_RUN 
 | 38be45c9d1c3 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | wiki |  | refactor: remove unused private Go helpers |
 | 10973ed32146 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other |  | test: isolate fork reset Git environment |
 | 5780cb0a71b1 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | models | 3356 | fix(sandbox): separate file access from artifact publishing (#3356) |
-| 820a14dafa0e | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | datasource |  | refactor(datasource): share connector filename sanitization |
-| 559ad532ae58 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend |  | refactor(frontend): consolidate knowledge tag filters and remove stale styles |
+| 820a14dafa0e | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | datasource |  | refactor(datasource): share connector filename sanitization |
+| 559ad532ae58 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | frontend |  | refactor(frontend): consolidate knowledge tag filters and remove stale styles |
 | fa56b5b9322f | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | retrieval |  | fix(docker): upgrade ParadeDB for CPUs without AVX2 |
 | 1c43934e530d | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime |  | perf(sandbox): reduce redundant remote calls |
 | ac4dd59712b6 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other |  | test(mcp): stabilize concurrent policy updates on SQLite |
 | 105c177b8007 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend |  | feat(knowledge): make document summary generation optional |
 | 2514e42420a6 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other |  | docs: remove unsupported Homebrew installation guidance |
-| 68d99d7d2111 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | schema | 3369 | perf(chunk): speed up chunk ingestion and batch updates (#3369) |
+| 68d99d7d2111 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | schema | 3369 | perf(chunk): speed up chunk ingestion and batch updates (#3369) |
 | 182f67bd86c0 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | wiki | 3372 | refactor(modelcontext): consolidate source_refs parsing, fixed data_analysis table, and identifier leak report (#3372) |
 | 5574ebc0118e | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | retrieval | 3370 | feat(knowledge): derive knowledge base descriptions from document profiles (#3370) |
 | 76a19f14c4ae | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | wiki | 3371 | feat(mcp): add built-in MCP server with per-workspace endpoints (#3371) |
@@ -168,7 +164,7 @@ SOURCE_REVIEW_ONLY. Tests/deployment/business/private-corpus acceptance NOT_RUN 
 | 6db8fdd60172 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | retrieval | 3384 | feat(artifacts): artifacts library page backed by a message_artifacts table (#3384) |
 | 92e7c0ab37bb | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | wiki | 3381 | refactor(agent): consolidate knowledge retrieval tools into search_knowledge, read_document, list_documents (#3381) |
 | a8aa19f721f4 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend |  | fix(frontend): scale upload timeout with payload size |
-| ad5d6a8fc2e7 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | models |  | fix(agent): make read_document queries keyword-based and bound its pages |
+| ad5d6a8fc2e7 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | models |  | fix(agent): make read_document queries keyword-based and bound its pages |
 | 62bb9da270f7 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | retrieval |  | fix(agent): score search_knowledge reranks with the document title |
 | 2a6e5dcbb2c3 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | retrieval |  | fix(agent): allow keyword retry after search_knowledge rerank rejection |
 | a9c85fd17ed1 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend |  | fix(frontend): keep pipeline offsets within chart bounds |
@@ -177,7 +173,7 @@ SOURCE_REVIEW_ONLY. Tests/deployment/business/private-corpus acceptance NOT_RUN 
 | aaec920a9cf9 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend | 3405 | feat(audit): 知识库活动记录对 API Key 操作额外显示 Key 名称 (#3405) |
 | 68e6c03dc44e | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime | 3406 | fix(skills): upgrade outdated sandbox skills without rolling back the catalog or taking them offline (#3406) |
 | 62f7da5eea3c | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | models | 3407 | feat(agent): persist compaction checkpoints across turns (#3407) |
-| 473c8726bbdd | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | parsing | 3404 | fix(chunking): 修复内联 HTML 表格与保护模式导致的超长 chunk (#3404) |
+| 473c8726bbdd | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | parsing | 3404 | fix(chunking): 修复内联 HTML 表格与保护模式导致的超长 chunk (#3404) |
 | 2a40cc37c016 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | schema |  | fix(migrations): renumber the context checkpoint migration to 000105 |
 | db8e7611be76 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | wiki | 3408 | fix(security): close cross-workspace access paths in shared spaces (#3408) |
 | 03d9d66a1ff9 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime | 3413 | feat(agent): size agent history by the window and calibrate token estimates (#3413) |
@@ -192,8 +188,8 @@ SOURCE_REVIEW_ONLY. Tests/deployment/business/private-corpus acceptance NOT_RUN 
 | a5bdf82a02f8 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other | 3368 | fix(storage): let object storage transfers outlive 30 seconds (#3368) |
 | 1b360305028f | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other |  | perf(chat): replay a stored stream a segment at a time |
 | d3ed78313faf | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other |  | fix(compose): target configured database in dev healthcheck |
-| fca1cd06f818 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | datasource |  | fix(ima): traverse subfolders using list response media IDs |
-| 7ea5bf434950 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other | 3291 | fix(image): stop appending KB custom instructions to the OCR prompt OCR提示词不再错误的附加图片解析用户自定义提示词 (#3291) |
+| fca1cd06f818 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | datasource |  | fix(ima): traverse subfolders using list response media IDs |
+| 7ea5bf434950 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | other | 3291 | fix(image): stop appending KB custom instructions to the OCR prompt OCR提示词不再错误的附加图片解析用户自定义提示词 (#3291) |
 | 640e356e3117 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime |  | fix(browser): rebase BrowserSkill patches and use native session lifecycle |
 | 5c5d46d9fb55 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime |  | fix(ui): add resource list title icons and highlight shared filter |
 | 562b131e6c6c | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | retrieval | 3419 | fix(qdrant): treat a missing dimension collection as an empty delete target (#3419) |
@@ -204,7 +200,7 @@ SOURCE_REVIEW_ONLY. Tests/deployment/business/private-corpus acceptance NOT_RUN 
 | 3017145102a7 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend | 3386 | fix(frontend): stop seeding new answer events with prior-round text (#3386) |
 | a163bab32f75 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend |  | feat(knowledge): rework the parse timeline panel's layout and failure card |
 | 9e0c28fbc93f | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime | 3447 | feat(artifacts): let users delete generated files (#3447) |
-| eaca7364cd77 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | retrieval | 3445 | fix(knowledge): stop two parse paths from stranding a row in processing (#3445) |
+| eaca7364cd77 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | retrieval | 3445 | fix(knowledge): stop two parse paths from stranding a row in processing (#3445) |
 | 093c16cbb367 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime | 3449 | fix(agent): end the turn when the completion cap truncates an answer (#3449) |
 | a62a51e6b022 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | schema |  | docs(db): stop claiming MySQL is a supported DB_DRIVER |
 | 7fa6f028fcea | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend | 3467 | feat(chat): rework the saved-answer Markdown editor (#3467) |
@@ -232,7 +228,7 @@ SOURCE_REVIEW_ONLY. Tests/deployment/business/private-corpus acceptance NOT_RUN 
 | 41dde3b05f2e | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | retrieval | 3506 | refactor(models): delete the internal/models/provider façade (#3506) |
 | 56d075e213da | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime | 3471 | fix(sandbox): resolve a session's pinned sandbox in the workspace that owns it (#3471) |
 | cc82e75cb5ca | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | BETTER_LOCAL | parsing |  | fix(parser): keep PDFs on builtin instead of defaulting to anydoc |
-| 4640a1ea0cf7 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | retrieval | 3513 | test(rerank): pin every vendor's request, and correct three facts the table surfaced (#3513) |
+| 4640a1ea0cf7 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | retrieval | 3513 | test(rerank): pin every vendor's request, and correct three facts the table surfaced (#3513) |
 | da049f04e0ac | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime |  | fix(browserskill): release connection capacity when members disconnect |
 | 58260d192c40 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend |  | fix(upload): accept XMind files before parser engine discovery |
 | 33c0333ec947 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime | 3523 | fix(chat): restore shared workspace images after stream completion (#3523) |
@@ -243,9 +239,9 @@ SOURCE_REVIEW_ONLY. Tests/deployment/business/private-corpus acceptance NOT_RUN 
 | d1691cbc2623 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other |  | fix(upload): clean multipart temporary files |
 | 6da4b3acc73d | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | retrieval |  | docs: link pgvector issues in retrieval engine guide |
 | 3a8ce97c29e4 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other |  | fix(docker): pull MinIO image from quay.io |
-| 2dd36212d635 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | retrieval |  | fix(knowledge): bind extracted images to their document and unscope shared-KB parent lookups |
+| 2dd36212d635 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | retrieval |  | fix(knowledge): bind extracted images to their document and unscope shared-KB parent lookups |
 | 4b0dc3b68792 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | retrieval | 3493 | fix: satisfy revive unused-parameter and gofumpt in #3493 review findings |
-| 0b4cd706c240 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other |  | fix(knowledge): stop synthesizing never-run stages as failed |
+| 0b4cd706c240 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | other |  | fix(knowledge): stop synthesizing never-run stages as failed |
 | 5f1b7a2b3bdf | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other |  | style: trim the comments added in this branch to the repo's cap |
 | 22cbcdfa5789 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime | 3549 | feat(sandbox): run unpinned Lite sessions on the host OS sandbox (#3549) |
 | ae185dd1a940 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | parsing |  | fix(docreader): stop a non-ASCII base64 payload from failing the whole parse |
@@ -266,13 +262,13 @@ SOURCE_REVIEW_ONLY. Tests/deployment/business/private-corpus acceptance NOT_RUN 
 | b8f081f03ae4 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | retrieval |  | fix(browser): refine connection and preview UI with extension version |
 | 5279972eec84 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime |  | fix(agent): give local_browser one text cap and per-method signatures |
 | 407b18408172 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other |  | fix(chat): report truncated model fallback answers |
-| 8b059331b6d5 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | retrieval | 3550 | fix(graph): 给 Neo4j SearchNode 加上种子上限与行数兜底，避免一次查询拉回整个邻域 (#3550) |
-| ee3623ab76e1 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | wiki | 3547 | fix(wiki): reuse cross-type page for same-title items instead of creating twins (#3547) |
-| 402729341a44 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | parsing | 3537 | fix(docparser): make PaddleOCR-VL request timeout configurable (#3537) |
+| 8b059331b6d5 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | retrieval | 3550 | fix(graph): 给 Neo4j SearchNode 加上种子上限与行数兜底，避免一次查询拉回整个邻域 (#3550) |
+| ee3623ab76e1 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | wiki | 3547 | fix(wiki): reuse cross-type page for same-title items instead of creating twins (#3547) |
+| 402729341a44 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | parsing | 3537 | fix(docparser): make PaddleOCR-VL request timeout configurable (#3537) |
 | ad20ea9c9bbc | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime | 3318 | feat: add configurable sorting to document and resource lists (#3318) |
 | b86821f55170 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime | 3455 | feat(im): add per-channel reply locale (#3455) |
 | 2c6ae0c262fa | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other | 3477 | fix(session): reject invalid QA queries before session lookup (#3477) |
-| 171097f06e61 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | parsing | 3393 | feat(security): add a whitelist-only outbound mode that refuses before DNS (#3393) |
+| 171097f06e61 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | parsing | 3393 | feat(security): add a whitelist-only outbound mode that refuses before DNS (#3393) |
 | acd1a2a5a491 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | models | 3531 | docs(ollama): document embedding model config and RAM guidance (#3531) |
 | 06ae6bcf04e5 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | parsing | 2990 | fix(docreader): kill timed-out converter process groups (#2990) |
 | 23832fabad7b | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime | 3554 | feat(lite): let new chats bind a host project directory (#3554) |
@@ -284,17 +280,17 @@ SOURCE_REVIEW_ONLY. Tests/deployment/business/private-corpus acceptance NOT_RUN 
 | 2e801677a034 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime |  | fix(frontend): use radius and motion tokens in toolbox styles |
 | e6e41ed3011c | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime |  | feat(browser-connection): add sidebar connection status and localization support |
 | 1fa915d71228 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime |  | chore: update BrowserSkill extension version to 0.3.1 and enhance localization support |
-| 11edd16819b2 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | datasource |  | fix(datasource): fail closed on GitLab compare errors |
+| 11edd16819b2 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | datasource |  | fix(datasource): fail closed on GitLab compare errors |
 | 4a026fc89668 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend |  | fix(docs): update remaining references to migrated documentation |
-| 608027179fb0 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | datasource |  | fix(gitlab): 补齐项目资源列表分页 |
+| 608027179fb0 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | datasource |  | fix(gitlab): 补齐项目资源列表分页 |
 | be46eabaf2ec | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | evaluation | 3632 | docs: sync website-docs, homepage and changelog for v0.8.2 (#3632) |
 | e87607e8525a | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | wiki | 3590 | fix(mcp): expose wiki output in structured content (#3590) |
 | 2e712a97a109 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other | 3650 | fix(mcp): return accessible image URLs from existing tools (#3650) |
-| a1b0d0cb6c5f | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | retrieval |  | fix(models): serve qwen3-rerank on the native DashScope rerank protocol |
-| eb888d0d3dfe | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | datasource |  | fix(confluence): stop Server listings that link past the last page |
+| a1b0d0cb6c5f | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | retrieval |  | fix(models): serve qwen3-rerank on the native DashScope rerank protocol |
+| eb888d0d3dfe | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | datasource |  | fix(confluence): stop Server listings that link past the last page |
 | 5468e7c191ac | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend |  | chore: bump version to 0.8.2 |
 | 9f57bbe4da2e | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other |  | docs: date the v0.8.2 release and describe it in the READMEs |
-| 503f1abfb4e7 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | datasource |  | fix(confluence): confirm unlisted pages before deleting after a cut-short listing |
+| 503f1abfb4e7 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | datasource |  | fix(confluence): confirm unlisted pages before deleting after a cut-short listing |
 | 3e8b0bfc80b8 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other |  | docs: describe the Lite host sandbox workspace choices accurately in the READMEs |
 | cee697920e0a | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | wiki |  | fix(website-docs): serve everything but the homepage from /docs/ |
 | b6b32c24e152 | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | other |  | test(website-docs): update integration test for the v0.8.2 header and release gallery |
@@ -306,11 +302,11 @@ SOURCE_REVIEW_ONLY. Tests/deployment/business/private-corpus acceptance NOT_RUN 
 | 44a1df60460f | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | wiki | 3679 | docs(readme): website-matched design for all four READMEs (#3679) |
 | 65d8129cb64f | v0.8.2..v0.8.3 | ANCESTRY | REVIEWED | ALREADY_PRESENT | retrieval | 3678 | fix(retriever/es): keep vectors and enabled state on CopyIndices (#3678) |
 | 3cf0be2e9745 | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | other |  | fix(embed): warn at startup when no signing key is configured |
-| e22a8367efc9 | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | parsing |  | feat(docparser): support MinerU 4.0 V1 API for self-hosted MinerU |
+| e22a8367efc9 | v0.8.2..v0.8.3 | ANCESTRY | REVIEWED | ALREADY_PRESENT | parsing |  | feat(docparser): support MinerU 4.0 V1 API for self-hosted MinerU |
 | 9253b2c1dc8f | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | models |  | fix(frontend): link docs to the public docs site instead of GitHub |
 | 9fc08c2079d8 | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | retrieval | 3675 | feat(retrieval): unify rerank across search APIs and expose diagnostics (#3675) |
 | 65d8a34ead4c | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime | 3677 | fix(desktop): pair the Lite browser against the local API listener (#3677) |
-| c029b50ef928 | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | datasource |  | fix(rss): 拒绝超限响应以避免正文静默截断 |
+| c029b50ef928 | v0.8.2..v0.8.3 | ANCESTRY | REVIEWED | ALREADY_PRESENT | datasource |  | fix(rss): 拒绝超限响应以避免正文静默截断 |
 | 7e82ee33dcef | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | other |  | docs(misc): add intro video source |
 | e2433b1293fa | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime | 3661 | feat(lite): install and run skills on the host (#3661) |
 | e896270c418c | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | other | 3688 | docs(readme): surface agent tools in the overview and condense feature tables (#3688) |
@@ -324,13 +320,13 @@ SOURCE_REVIEW_ONLY. Tests/deployment/business/private-corpus acceptance NOT_RUN 
 | 8356742dd5a7 | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | models |  | fix(llm): treat cut-off streams as broken and tighten LLM retries |
 | ef938f9114cc | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | other |  | fix(logger): keep LLM debug records inside their directory |
 | 8a75bece6d49 | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | other |  | fix(mcp): close MCP connections on shutdown without blocking exit |
-| 27b0c84bfdb2 | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | parsing |  | fix(docparser): make the MinerU parse timeouts configurable |
+| 27b0c84bfdb2 | v0.8.2..v0.8.3 | ANCESTRY | REVIEWED | ALREADY_PRESENT | parsing |  | fix(docparser): make the MinerU parse timeouts configurable |
 | 929dad5747fb | v0.8.2..v0.8.3 | ANCESTRY | REVIEWED | ALREADY_PRESENT | retrieval | 3689 | fix(weaviate): accept a class another worker created first (#3689) |
-| 605d70fc528a | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | datasource | 3682 | fix(notion): 在资源发现失败时中止增量同步 (#3682) |
+| 605d70fc528a | v0.8.2..v0.8.3 | ANCESTRY | REVIEWED | ALREADY_PRESENT | datasource | 3682 | fix(notion): 在资源发现失败时中止增量同步 (#3682) |
 | 5614c04d88f2 | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | wiki | 3645 | fix(feishu): stop Wiki pagination on repeated page tokens (#3645) |
 | 6eb3cce164f6 | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime | 3574 | fix(agent): 合并相邻 assistant 消息时保留 tool_calls，避免孤儿 tool 消息导致整轮 400 (#3574) |
 | e5a301ed3ad1 | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | other | 3166 | fix(files): accept canonical storage:// paths in bare provider services (#3166) |
-| 5c717ca045ab | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | datasource | 2761 | fix(im): handle unresolved Feishu resource images (#2761) |
+| 5c717ca045ab | v0.8.2..v0.8.3 | ANCESTRY | REVIEWED | ALREADY_PRESENT | datasource | 2761 | fix(im): handle unresolved Feishu resource images (#2761) |
 | 591f1c0e4fb7 | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime | 3631 | docs: drop references to source files that no longer exist (#3631) |
 | d9444683dae2 | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | other | 3620 | docs(dev): 补充 Swagger 容器访问与空白页排查步骤 (#3620) |
 | 0cb1e57fae58 | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | other | 3611 | fix(container): propagate host project lookup errors (#3611) |
@@ -340,13 +336,13 @@ SOURCE_REVIEW_ONLY. Tests/deployment/business/private-corpus acceptance NOT_RUN 
 | 745a22d066ca | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | retrieval | 3562 | refactor(frontend): drop TTL resource caches and remove duplicate startup requests (#3562) |
 | c7601b2d2aaf | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | wiki | 3535 | feat(wiki): 增加跨知识库 Wiki 搜索 POST /wiki-search (#3535) |
 | a9d71038b665 | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | models | 3552 | fix(models): stop advertising graded thinking levels the wire format drops (#3552) |
-| 00e6366fd27a | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | datasource | 3653 | fix(datasource): validate cron schedules and persist manual-only mode (#3653) |
-| 0bf105499b09 | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | parsing | 3360 | fix(knowledge): reject invalid JSON uploads before async parse (#3360) |
+| 00e6366fd27a | v0.8.2..v0.8.3 | ANCESTRY | REVIEWED | ALREADY_PRESENT | datasource | 3653 | fix(datasource): validate cron schedules and persist manual-only mode (#3653) |
+| 0bf105499b09 | v0.8.2..v0.8.3 | ANCESTRY | REVIEWED | ALREADY_PRESENT | parsing | 3360 | fix(knowledge): reject invalid JSON uploads before async parse (#3360) |
 | a7fc9e13dab9 | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime | 2122 | fix(client): accumulate multiline SSE data (#2122) |
-| e7c27ccc9e7f | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | datasource | 3319 | feat(confluence): add directory sync and private image assets (#3319) |
-| a7ac21ce769f | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | parsing | 3637,3638 | fix(docreader): sanitize non-conforming styles.xml fills before openpyxl loads (#3637) (#3638) |
-| 1dd3fe867e0d | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | parsing | 3599,3608 | fix(docreader): drop data validation ranges openpyxl cannot parse instead of failing the sheet (#3599) (#3608) |
-| 4364e61afa4b | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | datasource | 3476 | feat(datasource/yuque): preserve TOC folder hierarchy for synced documents (#3476) |
+| e7c27ccc9e7f | v0.8.2..v0.8.3 | ANCESTRY | REVIEWED | ALREADY_PRESENT | datasource | 3319 | feat(confluence): add directory sync and private image assets (#3319) |
+| a7ac21ce769f | v0.8.2..v0.8.3 | ANCESTRY | REVIEWED | ALREADY_PRESENT | parsing | 3637,3638 | fix(docreader): sanitize non-conforming styles.xml fills before openpyxl loads (#3637) (#3638) |
+| 1dd3fe867e0d | v0.8.2..v0.8.3 | ANCESTRY | REVIEWED | ALREADY_PRESENT | parsing | 3599,3608 | fix(docreader): drop data validation ranges openpyxl cannot parse instead of failing the sheet (#3599) (#3608) |
+| 4364e61afa4b | v0.8.2..v0.8.3 | ANCESTRY | REVIEWED | ALREADY_PRESENT | datasource | 3476 | feat(datasource/yuque): preserve TOC folder hierarchy for synced documents (#3476) |
 | 47773b5bd1fc | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend |  | fix(frontend): initialize chat citation popover after botmsg props |
 | c91a8d11f8ea | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | retrieval | 3711 | feat(plugin): plugin system foundation — builtin plugins, config schemas and workspace switches (#3711) |
 | ed63e35cc7d4 | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | retrieval | 3716 | feat(plugin): install declarative plugins — MCP servers, skills and model vendors (#3716) |
@@ -376,12 +372,12 @@ SOURCE_REVIEW_ONLY. Tests/deployment/business/private-corpus acceptance NOT_RUN 
 | 4ba85e2edf71 | v0.8.2..v0.8.3 | ANCESTRY | REVIEWED | BETTER_LOCAL | wiki |  | fix(wiki): fan out follow-up triggers so backlogs drain at ingest_max_inflight |
 | c819abd9589c | v0.8.2..v0.8.3 | ANCESTRY | REVIEWED | BETTER_LOCAL | wiki |  | fix(wiki): bound outstanding follow-up tasks |
 | ec0ca4633455 | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | datasource | 3804 | fix(server): run ResourceCleaner on signal shutdown instead of racing Fatalf exit (#3804) |
-| 08f7e702cfb3 | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | datasource |  | fix(datasource/dingtalk): 跳过不再静默，展开叶子不再报错 |
-| 7d1d71e50d71 | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | datasource | 3822 | fix(datasource/dingtalk): 块级渲染不再静默丢内容（列表按线上真实形状渲染 + 未建模块类型可见） (#3822) |
-| 72e105f46a77 | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | datasource |  | fix(gitlab): 按提交快照比较增量同步变更 |
-| a282d1091ebf | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | datasource | 3645,3770 | fix(feishu): 云盘分页补上 #3645 给 wiki 加的重复 page token 防护 (#3770) |
-| b9be7d0d0d52 | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | datasource |  | fix(notion): 修复页面清空后旧正文残留 |
-| 15d484552140 | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | datasource |  | fix(rss): 修复全文回退后增量同步不重试 |
+| 08f7e702cfb3 | v0.8.2..v0.8.3 | ANCESTRY | REVIEWED | ALREADY_PRESENT | datasource |  | fix(datasource/dingtalk): 跳过不再静默，展开叶子不再报错 |
+| 7d1d71e50d71 | v0.8.2..v0.8.3 | ANCESTRY | REVIEWED | ALREADY_PRESENT | datasource | 3822 | fix(datasource/dingtalk): 块级渲染不再静默丢内容（列表按线上真实形状渲染 + 未建模块类型可见） (#3822) |
+| 72e105f46a77 | v0.8.2..v0.8.3 | ANCESTRY | REVIEWED | ALREADY_PRESENT | datasource |  | fix(gitlab): 按提交快照比较增量同步变更 |
+| a282d1091ebf | v0.8.2..v0.8.3 | ANCESTRY | REVIEWED | ALREADY_PRESENT | datasource | 3645,3770 | fix(feishu): 云盘分页补上 #3645 给 wiki 加的重复 page token 防护 (#3770) |
+| b9be7d0d0d52 | v0.8.2..v0.8.3 | ANCESTRY | REVIEWED | ALREADY_PRESENT | datasource |  | fix(notion): 修复页面清空后旧正文残留 |
+| 15d484552140 | v0.8.2..v0.8.3 | ANCESTRY | REVIEWED | ALREADY_PRESENT | datasource |  | fix(rss): 修复全文回退后增量同步不重试 |
 | cf079b8dcd33 | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | models |  | fix(models): keep Retry-After on HTTPError and honour it in agent LLM retries |
 | 436d02fdf386 | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime |  | fix(compaction): 流因取消而关闭时不得当成空摘要成功返回 |
 | e39043f34b22 | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | wiki |  | fix(repository): 关键词 LIKE/ILIKE 检索补显式 ESCAPE，修复 Lite 上静默漏结果 |
@@ -394,9 +390,9 @@ SOURCE_REVIEW_ONLY. Tests/deployment/business/private-corpus acceptance NOT_RUN 
 | 176aa0d02b30 | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime |  | fix(sandbox): build real arm64 sandbox images and ship arm64 Cube variants |
 | dba9127558c3 | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | models |  | docs(api): 补充模型复制接口说明 |
 | 2ec1774623a7 | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | other |  | fix(auth): 令牌写入失败不再当成登录成功，查询失败不再谎称已撤销 |
-| b71b31c897ef | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | datasource |  | fix(ima): 笔记正文被清空后旧正文仍留在知识库 |
-| 1dbe9d0c1a1b | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | datasource | 3887 | fix(gitlab): 仓库文件下载补体积上限，超限报错而不是无界读入 (#3887) |
-| 75fc0ad15907 | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | parsing |  | feat(docparser): upgrade AnyDoc to 0.2.4 and parse assets once |
+| b71b31c897ef | v0.8.2..v0.8.3 | ANCESTRY | REVIEWED | ALREADY_PRESENT | datasource |  | fix(ima): 笔记正文被清空后旧正文仍留在知识库 |
+| 1dbe9d0c1a1b | v0.8.2..v0.8.3 | ANCESTRY | REVIEWED | ALREADY_PRESENT | datasource | 3887 | fix(gitlab): 仓库文件下载补体积上限，超限报错而不是无界读入 (#3887) |
+| 75fc0ad15907 | v0.8.2..v0.8.3 | ANCESTRY | REVIEWED | ALREADY_PRESENT | parsing |  | feat(docparser): upgrade AnyDoc to 0.2.4 and parse assets once |
 | bccb4b151bae | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime |  | fix(embed): 内嵌网页只传图片不输入文字时不再返回 400 |
 | 402f69832e39 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | ADAPT | datasource | 3845 | fix(notion): 查询撞厂商上限被截断时不再静默，截断轮次不下发删除 (#3845) |
 | 0ec945fe5df0 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | DEFER | models | 3965 | fix(dataset): use supported default QA model (#3965) |
