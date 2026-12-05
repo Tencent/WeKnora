@@ -4746,7 +4746,7 @@ func (s *knowledgeService) convert(
 	}
 	if err != nil {
 		code, message := docReaderFailure(err)
-		if engineMessage := parseFailureMessageForEngine(parserEngine, err); engineMessage != "" {
+		if engineMessage := parseFailureMessageForEngine(parserEngine, fileType, err); engineMessage != "" {
 			message = engineMessage
 		}
 		logger.Errorf(ctx, "[convert] DocReader failed knowledge=%s engine=%s code=%s: %v",
@@ -4758,6 +4758,10 @@ func (s *knowledgeService) convert(
 	}
 	sanitizeReadResult(result)
 	if result.Error != "" {
+		if hint := weKnoraCloudPPTXFailureMessage(parserEngine, fileType, result.Error); hint != "" {
+			rejectionCause = errors.New(result.Error)
+			result.Error = hint
+		}
 		logger.Errorf(ctx, "[convert] parser returned error kb=%s knowledge=%s file=%q type=%s engine=%q: %s",
 			kb.ID, knowledge.ID, req.FileName, fileType, parserEngine, result.Error)
 		knowledge.ParseStatus = "failed"
