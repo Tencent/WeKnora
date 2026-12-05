@@ -351,6 +351,12 @@ class MHTMLParser(BaseParser):
                 self._strip_internal_links(soup)
             if image_aliases:
                 self._rewrite_image_sources(soup, image_aliases, base_location)
+            # A literal space ends an unbracketed Markdown link destination.
+            for tag, attr in (("img", "src"), ("a", "href")):
+                for element in soup.find_all(tag):
+                    target = element.get(attr, "")
+                    if target.startswith(("https://", "http://")):
+                        element[attr] = target.replace(" ", "%20")
             self._unwrap_whitespace_only_inline(soup)
             text_fallback = soup.get_text(separator="\n", strip=True)
             self._escape_table_cell_pipes(soup)
