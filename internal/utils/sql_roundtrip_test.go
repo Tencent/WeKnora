@@ -33,7 +33,9 @@ func TestSQLRewriteAcceptsEquivalentPredicates(t *testing.T) {
 		`SELECT "My Table".id FROM chunks AS "My Table" WHERE id IS NULL OR id = 'WHERE'`,
 		`SELECT count(*) OVER w FROM chunks WINDOW w AS (ORDER BY id)`,
 	} {
-		out, _, err := ValidateAndSecureSQL(q, WithAllowedTables("chunks"), WithTenantIsolation(7, "chunks"), WithSoftDeleteFilter("chunks"))
+		out, _, err := ValidateAndSecureSQL(
+			q, WithAllowedTables("chunks"), WithTenantIsolation(7, "chunks"), WithSoftDeleteFilter("chunks"),
+		)
 		require.NoError(t, err, q)
 		require.Contains(t, out, "tenant_id = 7")
 	}
