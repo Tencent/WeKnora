@@ -1,5 +1,14 @@
 # 专项进度与交付台账
 
+## Current running source13d6f019
+
+The sole eight-container test environment now runs **13d6f01915d398b007589166619a4be2a2ae28a5**, including merged #515. APP/Worker/Frontend/DocReader sources are uniform; APP/Worker/DocReader healthy and actual served Frontend bytes match cloud artifacts. Schema3061 remains clean with no new migration. PostgreSQL/Redis/entry identities, configurations, business data and valid rollback images are retained. Actual browser, Codex MCP read, Viewer boundaries, completed/unknown evaluation retention, existing draft exclusion and bounded parser fixtures were revalidated on this cohort. DOCX/Markdown locators, OCR recognition, original business-file fidelity, real provider usage/billing and controlled business A/B remain incomplete. Production is NOT_RUN.
+
+#517 exact head passed6 SUCCESS/4 SKIP and merged as0d66f8a7. Formal source audit remains952/1242 with290 pending, original853 pending0; this batch adds0 formal reviews. Resource refusals were obeyed, completed image loads not repeated, and switch executed only after fresh admission and two idle metadata samples. [Actual new-cohort evidence and remaining acceptance](170-uniform-test-deployment-and-acceptance.md#current-running-cohort13d6f019).
+
+Earlier sections below are historical checkpoints.
+
+
 ## Actual uniform test deployment and acceptance
 
 Main e0e2928a includes merged #515/#516. Exact #515 final head passed26 SUCCESS/3 SKIP; #516 passed7 SUCCESS/3 SKIP. The sole eight-container test environment now runs **fc59286a** uniformly across APP/Worker/Frontend/DocReader; schema3061 clean. Actual served cloud bytes, browser evaluation UI, retained completed/unknown evaluations, Viewer boundaries, real Codex MCP read,14-tool protocol, draft write/status/exclusion and bounded parser fixtures passed within their stated scope. DOCX/Markdown RPC source blocks remain missing; OCR recognition and original business-file fidelity are NOT_RUN.

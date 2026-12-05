@@ -1,0 +1,24 @@
+{
+  "source": "13d6f01915d398b007589166619a4be2a2ae28a5",
+  "status": "PASS",
+  "before_utc": "2026-12-05T16:32:53.738263+00:00",
+  "after_utc": "2026-12-05T16:35:38.394433+00:00",
+  "completed_and_unknown_runs_unchanged": true,
+  "retained_states": {
+    "completed": {
+      "state": "succeeded",
+      "finished": 9,
+      "steps_started": 10,
+      "items": "2009c4e2394e5f540f1e5a17bf4554029f6cd168e033214a68b1626d51c8f5f9"
+    },
+    "unknown": {
+      "state": "needs_review",
+      "finished": 0,
+      "steps_started": 1,
+      "items": "f1608972f21d6814879f4c4feea6727c06d958aff71a6e2ff7defe980d42929e"
+    }
+  },
+  "invocation_ids_identical": true,
+  "unknown_replay": false,
+  "scope": "ACTUAL_COHORT_REPLACEMENT_RETENTION_NOT_INTERRUPTED_CALL_RECOVERY"
+}

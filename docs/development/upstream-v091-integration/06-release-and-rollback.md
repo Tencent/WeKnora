@@ -1,5 +1,14 @@
 # 发布与回滚
 
+## Current running source13d6f019
+
+The sole eight-container test environment now runs **13d6f01915d398b007589166619a4be2a2ae28a5**, including merged #515. APP/Worker/Frontend/DocReader sources are uniform; APP/Worker/DocReader healthy and actual served Frontend bytes match cloud artifacts. Schema3061 remains clean with no new migration. PostgreSQL/Redis/entry identities, configurations, business data and valid rollback images are retained. Actual browser, Codex MCP read, Viewer boundaries, completed/unknown evaluation retention, existing draft exclusion and bounded parser fixtures were revalidated on this cohort. DOCX/Markdown locators, OCR recognition, original business-file fidelity, real provider usage/billing and controlled business A/B remain incomplete. Production is NOT_RUN.
+
+#517 exact head passed6 SUCCESS/4 SKIP and merged as0d66f8a7. Formal source audit remains952/1242 with290 pending, original853 pending0; this batch adds0 formal reviews. Resource refusals were obeyed, completed image loads not repeated, and switch executed only after fresh admission and two idle metadata samples. [Actual new-cohort evidence and remaining acceptance](170-uniform-test-deployment-and-acceptance.md#current-running-cohort13d6f019).
+
+Earlier sections below are historical checkpoints.
+
+
 ## Current test cohort and retained rollback
 
 The existing eight-container environment now runs verified cloud source **fc59286a71b99ac6b9abd9b43bf0c7463c8229ed**. APP/Worker/Frontend/DocReader are uniform; PostgreSQL/Redis/entries retain their identities and schema3061 is clean. Prior effective a06 images/manifests, business data/configuration and valid rollback material remain retained. Rollback execution/database downgrade are NOT_RUN. There was no host build, MySQL operation, additional environment or database.

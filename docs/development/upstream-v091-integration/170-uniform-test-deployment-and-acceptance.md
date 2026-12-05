@@ -2,6 +2,26 @@
 
 All timestamps below are UTC. This checkpoint records actual deployment and bounded acceptance, not production release or a measured business-quality gain.
 
+## Current running cohort:13d6f019
+
+The sole eight-container environment advanced uniformly from fc592 to **13d6f01915d398b007589166619a4be2a2ae28a5** at16:34–16:35 on2026-12-05. This includes #515's usage-trailer preservation. APP/Worker use imagef1d396cb; Frontend77347725; DocReader5b38e3bd. Actual image IDs, container IDs, memory caps and health receipts are in the [deployment proof](evidence/13d6f019-test-deployment.json). PostgreSQL/Redis/both entry IDs remain unchanged. All four previous application components exited0 without OOM; retained rollback images, configuration and data are preserved. No SQL migration delta; [schema3061 remains clean](evidence/13d6f019-post-switch-schema-proof.json). Entry configurations remained byte-identical during one DNS reload. Rollback execution is NOT_RUN.
+
+The verified APP/DocReader loads completed, then their post-load resource guards refused additional load; neither completed load was replayed. Frontend's initial attempt was refused before loading. After fresh admission it completed. At16:31, full IO PSI avg10/60/300=11.57/15.72/8.46 despite low I/O wait; service switching was held. At16:32:18 the same existing guard admitted work after full PSI fell to0.80/8.34/7.44. Two read-only samples found no active physical calls/claims/queues before the controlled replacement. Post-deployment16:36:21 full PSI0.03/0.99/4.01, I/O wait0.13%/0.09%, available memory20.38GiB and disk408.95GiB; admission passed. These observations are bounded resource checks, not a complete MySQL recovery audit.
+
+Actual repeated acceptance on this running cohort:
+
+- [Served cloud bytes and actual evaluation browser PASS](evidence/13d6f019-browser-material.json), including authenticated me/datasets/runs200.
+- [Actual Codex CLI MCP read PASS](evidence/13d6f019-codex-acceptance.json), one bounded invocation; no backend model request or business answer.
+- [Existing Viewer403/404 boundaries PASS](evidence/13d6f019-authenticated-viewer-boundary-v2.json), without role changes.
+- [Evaluation replacement retention PASS](evidence/13d6f019-evaluation-retention.json): completed9 and unknown run states, exact item hashes and invocation IDs unchanged; no unknown replay.
+- [Existing draft retained and excluded PASS](evidence/13d6f019-mcp-draft-retention.json):14 tools; status remains draft; keyword search and grep each return0. No new document write or permission change.
+- [Actual XLSX ReadRPC three-mode fixtures PASS](evidence/13d6f019-docreader-rpc-fixture.json) for tested date, leading zero, percentage, identifiers and source ranges.
+- [Actual DOCX/Markdown/PDF/image fixtures](evidence/13d6f019-docreader-multi-format-rpc.json) reproduce the scope below: nested table/code/number fidelity and two PDF page locators pass; DOCX/Markdown source blocks remain0; image-byte preservation does not verify OCR.
+
+Real provider usage-trailer visibility, physical billing/cost, original business-file fidelity, controlled retrieval-quality A/B and production release remain **NOT_RUN** or **NOT_VERIFIED** as applicable. Deployment of #515 does not turn its fixture-stream/race evidence into a live provider test. Production was not switched. SID/OA login, portal/public-private matrix, full Wiki lifecycle and business Wiki quality still need their own current-cohort acceptance. Harness remains waived.
+
+[#517](https://github.com/suoak/WeKnora/pull/517) records the preceding actual fc592 checkpoint: exact headc097568a passed6 SUCCESS/4 SKIP and merged as0d66f8a7440bc7ef9abb5cb45f1a721095d93fec. [Receipt](evidence/pr-517-acceptance.json). Remaining source audit stays952 REVIEWED/290 pending; this deployment batch adds0 formal reviews. The sections below retain the preceding fc592 checkpoint and its original NOT_RUN statuses.
+
 ## Delivered test version
 
 The existing eight-container test environment was upgraded from a06c65e6 to **fc59286a71b99ac6b9abd9b43bf0c7463c8229ed** at 2026-12-05 15:57–15:58. APP and Worker use the same verified image; Frontend and DocReader come from that exact source. PostgreSQL, Redis and both entry containers retain their identities. APP, Worker and DocReader health checks passed. Actual served HTML/version-asset bytes match the downloaded cloud Frontend material. [Deployment](evidence/fc59286a-test-deployment.json), [cloud image verification](evidence/fc59286a-image-verification.json), [served bytes and browser](evidence/fc59286a-browser-material.json).
