@@ -1,0 +1,111 @@
+{
+  "source": "13d6f01915d398b007589166619a4be2a2ae28a5",
+  "scope": "ONE_CANDIDATE_TOP10_EVIDENCE_DIAGNOSTIC_NOT_VERSION_AB",
+  "phase": "OBSERVED_RETAINED_RESULT_NO_REPLAY",
+  "status": "PASS_EXECUTION_ONLY",
+  "questions": 9,
+  "corpus": 155,
+  "corpus_records_removed": 0,
+  "mode": "bm25",
+  "top_k": 10,
+  "same_list_cutoff_analysis": "TOP5_PREFIX_VS_TOP10_NOT_SEPARATE_TOP5_EXECUTION",
+  "model_calls_requested": 0,
+  "physical_billing_measurement": "NOT_RUN",
+  "question_owner_review": "PENDING",
+  "original_file_fidelity": "NOT_RUN",
+  "business_ab": "NOT_RUN",
+  "full300_business_evaluation": "NOT_RUN",
+  "production": "NOT_RUN",
+  "authorization_recheck_sha256": "057d5599e5e99fbbcf8d5356779e7ad4fcaf9bbd86ca6bf004fee0dcbfffb292",
+  "credentials_or_private_body_output": false,
+  "old_unknown_invocations_replayed": false,
+  "import_http": 200,
+  "dataset_version": "619126e18057e728dc7defbd4413b5b00f3be83aafd8e240a09038a1eed10f1e",
+  "start_http": 202,
+  "run_id": "a09adb80-e107-513c-9d66-4172ee64600b",
+  "frozen_config_checks": {
+    "dataset_id": true,
+    "knowledge_base_id": true,
+    "chat_model_id": true,
+    "rerank_model_id": true,
+    "mode": true,
+    "max_questions": true,
+    "max_output_tokens": true,
+    "top_k": true,
+    "embedding_model_id": true,
+    "model_config_hash": true,
+    "search_errors_required": true
+  },
+  "candidate_revision_verified": true,
+  "run": {
+    "state": "succeeded",
+    "stage": "questions",
+    "total": 9,
+    "finished": 9,
+    "pipeline_step_budget": 10,
+    "pipeline_steps_started": 10,
+    "error_code": null
+  },
+  "item_states": [
+    {
+      "index": -1,
+      "state": "completed",
+      "error_code": null,
+      "latency_ms": 529
+    },
+    {
+      "index": 0,
+      "state": "completed",
+      "error_code": null,
+      "latency_ms": 672
+    },
+    {
+      "index": 1,
+      "state": "completed",
+      "error_code": null,
+      "latency_ms": 658
+    },
+    {
+      "index": 2,
+      "state": "completed",
+      "error_code": null,
+      "latency_ms": 194
+    },
+    {
+      "index": 3,
+      "state": "completed",
+      "error_code": null,
+      "latency_ms": 192
+    },
+    {
+      "index": 4,
+      "state": "completed",
+      "error_code": null,
+      "latency_ms": 203
+    },
+    {
+      "index": 5,
+      "state": "completed",
+      "error_code": null,
+      "latency_ms": 203
+    },
+    {
+      "index": 6,
+      "state": "completed",
+      "error_code": null,
+      "latency_ms": 197
+    },
+    {
+      "index": 7,
+      "state": "completed",
+      "error_code": null,
+      "latency_ms": 192
+    },
+    {
+      "index": 8,
+      "state": "completed",
+      "error_code": null,
+      "latency_ms": 189
+    }
+  ]
+}

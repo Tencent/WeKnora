@@ -1,5 +1,12 @@
 # 专项进度与交付台账
 
+## Actual13d6 nine-question cutoff diagnostic
+
+Main bde87019 includes #519 after25 SUCCESS/3 SKIP and verified baseline/candidate Linux locator race x3. Test remains13d6. Frozen release/upstream-v091-bde87019 has three accepted cloud builds; build completion, artifact verification and deployment remain pending. Independent #521 is a separate candidate. [Exact status and evidence](174-authorized-top10-evidence-diagnostic.md#development-and-audit-checkpoint).
+
+One new authorized BM25 Top10 task succeeded9/9 with all155 fixed passages. All155 corpus bindings and90 actual ranked-body bindings were independently verified. Scoring the same saved list at its first5/all10 entries gives macro Passage ID Recall85.93%/91.48%, Precision35.56%/21.11%, first-relevant MRR0.9444/0.9444; complete-evidence questions stay7/9. One case improves2/6 to5/6, another remains2/5. This is one-list cutoff analysis, not two engine executions or controlled software-version A/B; no platform TopK change is made. Backend model requests0 by design; answer/citation accuracy and physical-cost comparison NOT_RUN. Business-owner question review remains PENDING. [Actual per-question evidence, resource admission and limits](174-authorized-top10-evidence-diagnostic.md).
+
+
 ## Batch172 source checkpoint
 
 960 REVIEWED/full1242 remaining282; original853 remaining0. Eight completed model/Wiki/truncation original-purpose source reviews are now published, with all prior952 records unchanged. Five decisions ALREADY_PRESENT, three PARTIAL at frozen source7b265643. Final-chain gaps remain explicit; #515 subsequently implements the linked usage-trailer correction and is deployed at13d6, without a live provider/billing claim. [Batch evidence](172-model-wiki-followup-source-review.md).

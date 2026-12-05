@@ -43,8 +43,8 @@ At16:15:36, two five-second intervals observed I/O wait0.16%/0.80%; IO PSI full 
 | MCP compatibility/write | Existing14-tool protocol; one draft add_document plus processing-status read passed | Published-document processing and idempotent write replay NOT_RUN |
 | Draft retrieval exclusion | Keyword search_knowledge and grep_chunks each return0 for the dedicated draft | Other retrieval modes NOT_RUN |
 | XLSX RPC | Row-aware/auto/legacy preserve tested date, leading zero, displayed percentage and technical punctuation | Original business files and broad formats NOT_RUN |
-| DOCX RPC | Nested-table fields/order and numeric identifiers preserved | Returned source_blocks=0: end-to-end locator acceptance NOT_PASSED |
-| Markdown RPC | Table fields and code fence preserved | Returned source_blocks=0: end-to-end locator acceptance NOT_PASSED |
+| DOCX RPC | Nested-table fields/order and numeric identifiers preserved | Returned source_blocks=0; Go adds structure later: end-to-end locator acceptance NOT_RUN |
+| Markdown RPC | Table fields and code fence preserved | Returned source_blocks=0; Go adds unchanged-text mapping later: end-to-end locator acceptance NOT_RUN |
 | PDF RPC | Two original-page locators and numeric fidelity passed | Original business PDF corpus NOT_RUN |
 | Image RPC | Original PNG bytes/reference preserved | OCR recognition NOT_RUN; a raw image is not an OCR test |
 
