@@ -1,0 +1,1536 @@
+{
+  "schema_version": 1,
+  "batch": 167,
+  "scope": "SOURCE_REVIEW_ONLY",
+  "publication_context_sha": "7b26564355bb385e7baaa6a25b0cf476f45dbdc9",
+  "inventory_baseline_preserved": "221065525c6b3f67de36816db59d1f97eaf30b7a",
+  "counts": {
+    "before": 939,
+    "first_independent": 13,
+    "recovered": 0,
+    "original_path_instances": 23,
+    "after": 952,
+    "full_pending": 290,
+    "original853_pending": 0
+  },
+  "normalization_input_sha256": "15175b05c278f7c85aa666751007f1cfc19c4526249dc1a5a3788501fda3954c",
+  "source_input_pins": {
+    "semantic-twentyfifth-retrieval-model-source-10-complete-root.snapshot.json": "5e724c760b3e40d50235c25a41d02b2a89d754994bd8e69d9c3b1c1c9515aa4a",
+    "root-table-summary-test-consolidation-source-review.json": "b22ce0ec06d8470d391b52edbd3e2c0ff27deb2aa1c7fe80824b79b8b2ec1923",
+    "root-suggestion-query-echo-source-review.json": "da7a7ff592d087ed651096d497911049bad980ff68b46395ad058313bc178f0a",
+    "root-model-copy-api-doc-source-review-v2.json": "0fce5151b102eec9c32caac89f3a8a2b225eade1c8bb079ce0128297859dfddf"
+  },
+  "new_reviewed_records": {
+    "5bf2ae1cc27aa555957dc1c258968c5b36246b26": {
+      "subject": "fix(faq): actually clean FAQ entry payloads before validation and storage",
+      "original_parents": [
+        "a570dffcfa51ad92a5c66a8260ceaaa831567dc0"
+      ],
+      "author_date": "2026-09-26T11:06:30+02:00",
+      "commit_date": "2026-09-28T20:29:29+08:00",
+      "original_message": "fix(faq): actually clean FAQ entry payloads before validation and storage\n\nsanitizeFAQEntryPayload called meta.Normalize() and discarded the result.\nNormalize returns a normalized copy for hashing and indexing and does not\ntouch its receiver, so no cleaning happened: blank, whitespace-only and\nduplicate similar/negative questions and answers were stored as sent, two\nempty similar questions were reported as a duplicate, and answers: [\"  \"]\npassed the \"at least one answer\" check.\n\nCall meta.Sanitize(), the in-place method meant for storage (trim, drop\nempties, de-duplicate, keep the original text).\n\nCo-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>",
+      "upstream_prs": [],
+      "original_literal_paths": [
+        "internal/application/service/knowledge_faq.go",
+        "internal/application/service/knowledge_faq_sanitize_test.go"
+      ],
+      "literal_path_count": 2,
+      "status": "REVIEWED_SOURCE_ONLY",
+      "original_parent_sha": "a570dffcfa51ad92a5c66a8260ceaaa831567dc0",
+      "original_commit_paths": [
+        "internal/application/service/knowledge_faq.go",
+        "internal/application/service/knowledge_faq_sanitize_test.go"
+      ],
+      "original_parent_blobs": {
+        "internal/application/service/knowledge_faq.go": "01e288fe802747125f8f99add2793322705dfaa5",
+        "internal/application/service/knowledge_faq_sanitize_test.go": null
+      },
+      "original_blobs": {
+        "internal/application/service/knowledge_faq.go": "49aa52ec44f5d4d4e4f9e05d42b8caccd01964e5",
+        "internal/application/service/knowledge_faq_sanitize_test.go": "8357d3543d376b736cdbbbba120aa71875879486"
+      },
+      "local_blobs": {
+        "internal/application/service/knowledge_faq.go": "dc6f05439bd929ea7f9021b4d3a48cf5ca40239b",
+        "internal/application/service/knowledge_faq_sanitize_test.go": "8357d3543d376b736cdbbbba120aa71875879486"
+      },
+      "upstream_final_blobs": {
+        "internal/application/service/knowledge_faq.go": "49aa52ec44f5d4d4e4f9e05d42b8caccd01964e5",
+        "internal/application/service/knowledge_faq_sanitize_test.go": "8357d3543d376b736cdbbbba120aa71875879486"
+      },
+      "original_patch_file": "_retrieval50-original-5bf2ae1c.txt",
+      "original_patch_sha256": "89dad61eead77590b6cac54f376fca7f1802b4991d80d70edc6ea1fa07bb3ef9",
+      "decision": "ALREADY_PRESENT",
+      "difference": "Original FAQ pre-validation sanitization fix present in exact current/final sanitizeFAQEntryPayload; preserve original punctuation/case instead of Normalize copy intended for indexing. Scoped original purpose only.",
+      "dependency_review": "Actual handlers FAQHandler.CreateEntry/UpdateEntry bind payload then service; CreateFAQEntry/UpdateFAQEntry sanitize before duplicate validation, metadata persistence, content/index construction. FAQChunkMetadata.Sanitize/SanitizeStrings/Normalize and SetFAQMetadata/FAQMetadata actual functions inspected local/final. Current writableFAQKnowledgeBase/tenant and chunk.KB/type gates retained, not replaced by normalization.",
+      "risk": "Trim+exact-string dedup is not semantic dedup; case/punctuation remain. No existing-row migration/backfill. Ordinary FAQ creation/update still resolve embedding model and index; this sanitization fix does not grant keyword-only/no-paid behavior or physical replay guarantees. Failure rollback/index-write atomicity beyond scope not claimed.",
+      "configuration_migration_review": "No migration/config/dependency changes original; existing answer strategy all/random validation unchanged and empty sanitized answers rejected. No tests or DB run.",
+      "whole_file_comparison": "All2 literal original paths complete patch read; exact three native tests original=local=final, actual final/current sanitize function and SanitizeStrings/Normalize implementation bodies read plus direct create/update/handler/storage/index caller seams. Four maps retained, not ancestry inferred.",
+      "reviewed_local_sha": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "validation": "SOURCE_ONLY_NEW_TESTS_NOT_RUN",
+      "independent_new_semantic_review_count": 1,
+      "recovered_private_review_count": 0,
+      "first_public_original_coverage_count": 1,
+      "covered_changed_paths": [
+        "internal/application/service/knowledge_faq.go",
+        "internal/application/service/knowledge_faq_sanitize_test.go"
+      ],
+      "test_paths": [
+        "internal/application/service/knowledge_faq_sanitize_test.go"
+      ],
+      "source_evidence": [
+        {
+          "path": "internal/application/service/knowledge_faq.go",
+          "covered_changed_paths": [
+            "internal/application/service/knowledge_faq.go"
+          ],
+          "functions": [
+            "sanitizeFAQEntryPayload"
+          ],
+          "non_function_evidence": [],
+          "original_parent_blob": "01e288fe802747125f8f99add2793322705dfaa5",
+          "original_blob": "49aa52ec44f5d4d4e4f9e05d42b8caccd01964e5",
+          "local_blob": "dc6f05439bd929ea7f9021b4d3a48cf5ca40239b",
+          "upstream_final_blob": "49aa52ec44f5d4d4e4f9e05d42b8caccd01964e5",
+          "local_behavior": "Calls meta.Sanitize in place before standard-question/answer nonempty checks. Drops whitespace/duplicates from similar/negative/answer lists without case/punctuation normalization; CreateFAQEntry136 and UpdateFAQEntry349 consume result before duplicate checks.",
+          "upstream_final_behavior": "Same actual function at1845; callers131/340 same purpose. SetFAQMetadata sanitizes stored object and hashes separate normalized copy; no row backfill.",
+          "final_successor_chain": []
+        },
+        {
+          "path": "internal/application/service/knowledge_faq_sanitize_test.go",
+          "covered_changed_paths": [
+            "internal/application/service/knowledge_faq_sanitize_test.go"
+          ],
+          "functions": [
+            "TestSanitizeFAQEntryPayloadCleansQuestionLists",
+            "TestSanitizeFAQEntryPayloadKeepsOriginalText",
+            "TestSanitizeFAQEntryPayloadRejectsBlankAnswers"
+          ],
+          "non_function_evidence": [],
+          "original_parent_blob": null,
+          "original_blob": "8357d3543d376b736cdbbbba120aa71875879486",
+          "local_blob": "8357d3543d376b736cdbbbba120aa71875879486",
+          "upstream_final_blob": "8357d3543d376b736cdbbbba120aa71875879486",
+          "local_behavior": "Entire44line original native fixture asserts trimmed/deduped lists, preserved case/punctuation, blank answers rejected; original/local exact blob.",
+          "upstream_final_behavior": "Exact same native blob, no execution; assertions do not constitute runtime/business validation.",
+          "final_successor_chain": []
+        }
+      ],
+      "evidence_document": "167-retrieval-model-source-review.md",
+      "configuration_paths": [],
+      "migration_paths": [],
+      "canonical_original_patch_sha256": "e57f2c020b95ca2aacf1938f7aa0a95de6b0ed2f3b20b31a8948c5522151640e"
+    },
+    "e3d52e83530126780696090d06fa0777160594cd": {
+      "subject": "fix(wiki): skip ambiguous single-Han auto-links (#2860)",
+      "original_parents": [
+        "2f2bcc7aa7e82dab0b29501c39869cce55f0d07f"
+      ],
+      "author_date": "2026-09-21T13:08:04+08:00",
+      "commit_date": "2026-09-21T13:08:04+08:00",
+      "original_message": "fix(wiki): skip ambiguous single-Han auto-links (#2860)",
+      "upstream_prs": [
+        2860
+      ],
+      "original_literal_paths": [
+        "internal/application/service/wiki_linkify.go",
+        "internal/application/service/wiki_linkify_test.go"
+      ],
+      "literal_path_count": 2,
+      "status": "REVIEWED_SOURCE_ONLY",
+      "original_parent_sha": "2f2bcc7aa7e82dab0b29501c39869cce55f0d07f",
+      "original_commit_paths": [
+        "internal/application/service/wiki_linkify.go",
+        "internal/application/service/wiki_linkify_test.go"
+      ],
+      "original_parent_blobs": {
+        "internal/application/service/wiki_linkify.go": "0f9d62e1c88f998fe5c900a33e97339c7b1ff9d4",
+        "internal/application/service/wiki_linkify_test.go": "2d81f08c29cfc66f7035cfeba83a8f2f389f2fc6"
+      },
+      "original_blobs": {
+        "internal/application/service/wiki_linkify.go": "8f05cb1d80a607330594e093c62855b3b0373094",
+        "internal/application/service/wiki_linkify_test.go": "9d914a5bc7d7366f5b42d4e515d618efa9425911"
+      },
+      "local_blobs": {
+        "internal/application/service/wiki_linkify.go": "8f05cb1d80a607330594e093c62855b3b0373094",
+        "internal/application/service/wiki_linkify_test.go": "9d914a5bc7d7366f5b42d4e515d618efa9425911"
+      },
+      "upstream_final_blobs": {
+        "internal/application/service/wiki_linkify.go": "8f05cb1d80a607330594e093c62855b3b0373094",
+        "internal/application/service/wiki_linkify_test.go": "9d914a5bc7d7366f5b42d4e515d618efa9425911"
+      },
+      "original_patch_file": "_retrieval50-original-e3d52e83.txt",
+      "original_patch_sha256": "c2060640bb8fff6c9880783de30b347ed362b0ddbe7b9d7fb47df277485e1e74",
+      "decision": "ALREADY_PRESENT",
+      "difference": "Original single-Han auto-link suppression remains exact in local/final source and native assertions; existing explicit [[...]] untouched. Not whole Wiki equivalence.",
+      "dependency_review": "Entire original2path hunks read; local linkifyContent/isSingleHanRune and structural span helpers read, final source+test exactsameblob. Actual injectCrossLinks/collectLinkRefs and UpdateAutoLinkedContent caller functions read local/final: candidate titles/aliases perbatch and existingoutlinks; current snapshot comparison/ReadETag prevents stale write, final lacks it.",
+      "risk": "Only exactly1UnicodeHanRune suppressed; multi-character names may still match substrings, ASCII boundaries differ. Pure string substitution no modelcall, not authorization. Preserve current Wiki snapshot/dependency/source recovery guards and no text rebuild claim. Auto-link update/inlinks not asserted fullytransactional.",
+      "configuration_migration_review": "No config/migration/dependency changes original. Existing link/citation conventions retained; tests source only.",
+      "whole_file_comparison": "All2literalpaths/originalhunks/finalchain; actual caller/persistence seams and native2newtests read; exactmaps/null retained.",
+      "reviewed_local_sha": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "validation": "SOURCE_ONLY_NEW_TESTS_NOT_RUN",
+      "independent_new_semantic_review_count": 1,
+      "recovered_private_review_count": 0,
+      "first_public_original_coverage_count": 1,
+      "covered_changed_paths": [
+        "internal/application/service/wiki_linkify.go",
+        "internal/application/service/wiki_linkify_test.go"
+      ],
+      "test_paths": [
+        "internal/application/service/wiki_linkify_test.go"
+      ],
+      "source_evidence": [
+        {
+          "path": "internal/application/service/wiki_linkify.go",
+          "covered_changed_paths": [
+            "internal/application/service/wiki_linkify.go"
+          ],
+          "functions": [
+            "linkifyContent",
+            "isSingleHanRune"
+          ],
+          "non_function_evidence": [],
+          "original_parent_blob": "0f9d62e1c88f998fe5c900a33e97339c7b1ff9d4",
+          "original_blob": "8f05cb1d80a607330594e093c62855b3b0373094",
+          "local_blob": "8f05cb1d80a607330594e093c62855b3b0373094",
+          "upstream_final_blob": "8f05cb1d80a607330594e093c62855b3b0373094",
+          "local_behavior": "Skips blank/self/single-Han refs before longest-rune-first matching; protects code/existingwiki/Markdown links via spans and firstsafe occurrence only. Caller UpdateAutoLinkedContent snapshot/ReadETag guard retained.",
+          "upstream_final_behavior": "Same exact linkifier blob; caller lacks local snapshot guard, do not replace broader Wiki implementation.",
+          "final_successor_chain": []
+        },
+        {
+          "path": "internal/application/service/wiki_linkify_test.go",
+          "covered_changed_paths": [
+            "internal/application/service/wiki_linkify_test.go"
+          ],
+          "functions": [
+            "TestLinkifyContent_SkipsSingleHanRuneAutoLink",
+            "TestLinkifyContent_PreservesExplicitSingleHanRuneLink"
+          ],
+          "non_function_evidence": [],
+          "original_parent_blob": "2d81f08c29cfc66f7035cfeba83a8f2f389f2fc6",
+          "original_blob": "9d914a5bc7d7366f5b42d4e515d618efa9425911",
+          "local_blob": "9d914a5bc7d7366f5b42d4e515d618efa9425911",
+          "upstream_final_blob": "9d914a5bc7d7366f5b42d4e515d618efa9425911",
+          "local_behavior": "Original native additions assert ? inside?? unchanged and explicit[[entity/feng|?]] retained; fullhunks read.",
+          "upstream_final_behavior": "Exact local/finalnativeblob; no tests executed.",
+          "final_successor_chain": []
+        }
+      ],
+      "evidence_document": "167-retrieval-model-source-review.md",
+      "configuration_paths": [],
+      "migration_paths": [],
+      "canonical_original_patch_sha256": "e350e634294b965837667abdef6c5fc36d435ec84dd53de1040a192dd6b13024"
+    },
+    "6da4b3acc73d95ac2dab44cf0ad91649e69c9fa0": {
+      "subject": "docs: link pgvector issues in retrieval engine guide",
+      "original_parents": [
+        "d1691cbc26235c3f16ac35b9f6711367eac2cf46"
+      ],
+      "author_date": "2026-09-20T20:20:54+08:00",
+      "commit_date": "2026-09-22T17:49:31+08:00",
+      "original_message": "docs: link pgvector issues in retrieval engine guide",
+      "upstream_prs": [],
+      "original_literal_paths": [
+        "website-docs/03-features/05-retrieval-engines.md"
+      ],
+      "literal_path_count": 1,
+      "status": "REVIEWED_SOURCE_ONLY",
+      "original_parent_sha": "d1691cbc26235c3f16ac35b9f6711367eac2cf46",
+      "original_commit_paths": [
+        "website-docs/03-features/05-retrieval-engines.md"
+      ],
+      "original_parent_blobs": {
+        "website-docs/03-features/05-retrieval-engines.md": "2997a65c39531534d5c8eec3406a46c0e7ac3a10"
+      },
+      "original_blobs": {
+        "website-docs/03-features/05-retrieval-engines.md": "4d2812b6731c2b7861b673c6c2da96dacd13cf96"
+      },
+      "local_blobs": {
+        "website-docs/03-features/05-retrieval-engines.md": "da8b5d6283883e9e2e62e90d9f940a3d090e9a11"
+      },
+      "upstream_final_blobs": {
+        "website-docs/03-features/05-retrieval-engines.md": "4a8d1bff0328b870ffe11b39bef46e55dc0f40e3"
+      },
+      "original_patch_file": "_retrieval50-original-6da4b3ac.txt",
+      "original_patch_sha256": "8acebf187054851d6d710ab6125bd8c860d2c9acc31e19de56aba4b4f26660ac",
+      "decision": "ALREADY_PRESENT",
+      "difference": "Original documentation-only adds direct pgvector issue702/835 links to existing HNSW cast explanation; links retained local/final. No executable fix inferred.",
+      "dependency_review": "Actual referenced postgres/repository.go indexed-expression query/comment inspected current/final; bothcast halfvec dimension on column/query. Current extra authorized/portal query scope preserved; originaldoc link change does not justify repository replacement.",
+      "risk": "Guide still describes TopK*2 clamp100..200 while source evolves expanded candidate budget; this row verifies exact links only, not completeguidebehaviorcurrency or SQLplan/runtime recall. Externalissues notfetched; source IDs are attribution strings, no newexternalfactclaimed.",
+      "configuration_migration_review": "No config/migration/tests changed original. Native DB/provider/runtime NOT_RUN; newdocumentation links noindexrebuild.",
+      "whole_file_comparison": "Whole1literalpath originalhunk andcurrent/final matchingline plusactualreferenced queryseam read; fourblob/null map retained.",
+      "reviewed_local_sha": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "validation": "SOURCE_ONLY_NEW_TESTS_NOT_RUN",
+      "independent_new_semantic_review_count": 1,
+      "recovered_private_review_count": 0,
+      "first_public_original_coverage_count": 1,
+      "covered_changed_paths": [
+        "website-docs/03-features/05-retrieval-engines.md"
+      ],
+      "test_paths": [],
+      "source_evidence": [
+        {
+          "path": "website-docs/03-features/05-retrieval-engines.md",
+          "covered_changed_paths": [
+            "website-docs/03-features/05-retrieval-engines.md"
+          ],
+          "functions": [],
+          "non_function_evidence": [
+            "Markdown vector-retrieval paragraph changes issue #702/#835 bare references to exact GitHub issue links; no executable function."
+          ],
+          "original_parent_blob": "2997a65c39531534d5c8eec3406a46c0e7ac3a10",
+          "original_blob": "4d2812b6731c2b7861b673c6c2da96dacd13cf96",
+          "local_blob": "da8b5d6283883e9e2e62e90d9f940a3d090e9a11",
+          "upstream_final_blob": "4a8d1bff0328b870ffe11b39bef46e55dc0f40e3",
+          "local_behavior": "Original explicit links retained in guide; source SQL uses matchinghalfveccasts andcurrententerpriseauthorizedscope.",
+          "upstream_final_behavior": "Same explicitlinks andsourcecast purpose; documentation surroundingcandidatebudget may stale, no runtimeSQLplanclaim.",
+          "final_successor_chain": [
+            "e2a57344708f28b5860de7c48b41d423338cd887 feat(retriever/postgres): build the HNSW index for any embedding dimension (#3364)",
+            "c73c06b4b0a95ecec5f3b180311a4451f29d5103 feat: prepare v0.9.0 release with assistant onboarding (#4836)",
+            "9110cb2da17000e9f8fcc90dadb59bce3e31392d fix(postgres): support pgsearch keyword scoring (#4502)",
+            "3e22822c1d2397be730c458c7539d0eb8c113a24 chore(release): finalize v0.8.3 website and documentation (#4285)",
+            "04adc132726d93c9247898af79ad8f3b542df4f0 fix(retrieval): fix recall correctness, score scales, cost and agent tools (#3687)",
+            "be46eabaf2eca2d5548d3afd5db562ef322d5575 docs: sync website-docs, homepage and changelog for v0.8.2 (#3632)",
+            "63ef76dd8096109582855e9cbeed1763f961aaf2 docs: 迁移有效文档至 website-docs 并清理旧文档 (#3580)"
+          ]
+        }
+      ],
+      "evidence_document": "167-retrieval-model-source-review.md",
+      "configuration_paths": [],
+      "migration_paths": [],
+      "canonical_original_patch_sha256": "5767becc9ac27059c302ef1ad2f53266694ab5f85ba90ae2dc1f8b01c757bd8f"
+    },
+    "1e4389bb218639b4e5e0ac02fd60aa675024bbb4": {
+      "subject": "fix(wiki): clarify alias matching rules in deduplication prompt (#3418)",
+      "original_parents": [
+        "110134f1878c15e8f06889366769e94259fe26b4"
+      ],
+      "author_date": "2026-09-20T11:24:45+08:00",
+      "commit_date": "2026-09-20T11:24:45+08:00",
+      "original_message": "fix(wiki): clarify alias matching rules in deduplication prompt (#3418)\n\nCo-authored-by: autumnseasonism <275002454+autumnseasonism@users.noreply.github.com>",
+      "upstream_prs": [
+        3418
+      ],
+      "original_literal_paths": [
+        "internal/agent/prompts_wiki.go"
+      ],
+      "literal_path_count": 1,
+      "status": "REVIEWED_SOURCE_ONLY",
+      "original_parent_sha": "110134f1878c15e8f06889366769e94259fe26b4",
+      "original_commit_paths": [
+        "internal/agent/prompts_wiki.go"
+      ],
+      "original_parent_blobs": {
+        "internal/agent/prompts_wiki.go": "220442ae6ca926527cd8b2cb5e4a33a5ebf0ab3e"
+      },
+      "original_blobs": {
+        "internal/agent/prompts_wiki.go": "c98a1821a08f9dd7c433d42c316bed3a1f8b3c6a"
+      },
+      "local_blobs": {
+        "internal/agent/prompts_wiki.go": "57f773338a31698773b476c4123c2eaed21a8a40"
+      },
+      "upstream_final_blobs": {
+        "internal/agent/prompts_wiki.go": "82b37337f73c0e648f139f3d9fff127ed017edab"
+      },
+      "original_patch_file": "_retrieval50-original-1e4389bb.txt",
+      "original_patch_sha256": "35afd82037f5ad197206134e017f0d44f877b5536994f665f311b4a64fec4136",
+      "decision": "ALREADY_PRESENT",
+      "difference": "Whole original prompt-only alias comparison clarification retained in current/final WikiDeduplicationPrompt: primary names and both sides aliases, shared acronym insufficient, compatibletypes/per-itemcandidate/highconfidence required.",
+      "dependency_review": "Actual entire prompt constant local/final read; writeDedupCandidateGroup XML-escapes names/aliases; deduplicateExtractedBatch builds sorted peritem candidate groups, deterministic exactTargets bypasses model, parses JSON and dedupMergeRejectReason checkscandidate membership andtypeprefix. Later identityreservation fastpath may reusecross-typeexacttitle separately fromthissemanticprompt; notmisstatedsameconstraint. Current withWikiModelUsage physicaloperation attribution retained vsfinalrawctx.",
+      "risk": "Prompt guidance cannot guarantee correctsemanticidentity or preventallpromptinjection; deterministicguardonlycandidate/typeprefix forsemanticmerges. No mandatorynewpaidcallsoriginal; existingdedupmodel canretry, physicalledger strongerlocalmustremain. No businessresultqualityclaim.",
+      "configuration_migration_review": "No migration/dependency/config/newtests original. Existing modelsetting/budget/retry currentphysicalguard not replaced by upstream raw context.",
+      "whole_file_comparison": "All1literalpath fulloriginalhunk andentirefinal/currentconstant read plusactualcaller/render/guardfunctions andnativecandidate-guard assertion source locations inspected; fourblobmaps exact.",
+      "reviewed_local_sha": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "validation": "SOURCE_ONLY_NEW_TESTS_NOT_RUN",
+      "independent_new_semantic_review_count": 1,
+      "recovered_private_review_count": 0,
+      "first_public_original_coverage_count": 1,
+      "covered_changed_paths": [
+        "internal/agent/prompts_wiki.go"
+      ],
+      "test_paths": [],
+      "source_evidence": [
+        {
+          "path": "internal/agent/prompts_wiki.go",
+          "covered_changed_paths": [
+            "internal/agent/prompts_wiki.go"
+          ],
+          "functions": [],
+          "non_function_evidence": [
+            "WikiDeduplicationPrompt Go raw string constant: names/aliases comparison, identity/scope ambiguity constraints and IBM/RAG/ARC examples; no executable function changed."
+          ],
+          "original_parent_blob": "220442ae6ca926527cd8b2cb5e4a33a5ebf0ab3e",
+          "original_blob": "c98a1821a08f9dd7c433d42c316bed3a1f8b3c6a",
+          "local_blob": "57f773338a31698773b476c4123c2eaed21a8a40",
+          "upstream_final_blob": "82b37337f73c0e648f139f3d9fff127ed017edab",
+          "local_behavior": "Exact original alias-guidance purpose retained; real caller sends peritem names+aliases throughXMLescaped rendering, rejects out-ofcandidate/typeprefixsemanticmerge outputs.",
+          "upstream_final_behavior": "Same entire prompt constant; final caller omits currentphysicalusagecontext and identity/sourceguards elsewhere are not adopted fromthisrow.",
+          "final_successor_chain": [
+            "9d2ffd63bda18457e320d6bc04030ae24649c88f fix(wiki): preserve source pages during document reparse (#5186)",
+            "653307b5c72d90aa6e43ac2f43bdcf859d14d0ad fix(wiki): 整页重写被补全预算截断时续写，续写用尽则拒绝写回（长名单 146→119） (#3582)"
+          ]
+        }
+      ],
+      "evidence_document": "167-retrieval-model-source-review.md",
+      "configuration_paths": [],
+      "migration_paths": [],
+      "canonical_original_patch_sha256": "519d840ea1ff79f48ed933bf03745b58ea3850d2bd8e240648f604fec57a8c14"
+    },
+    "ef938f9114cc82e799c56b5bde2b3aca9bc3832c": {
+      "subject": "fix(logger): keep LLM debug records inside their directory",
+      "original_parents": [
+        "8356742dd5a75cc84a5f18a527665eac4abf5bea"
+      ],
+      "author_date": "2026-09-25T14:44:14+08:00",
+      "commit_date": "2026-09-25T18:22:14+08:00",
+      "original_message": "fix(logger): keep LLM debug records inside their directory\n\nThe debug file name came straight from the client's X-Request-ID, so a\n\"../\" in it chose where the record was written. Names are now reduced to\na plain identifier alphabet, and the records, which hold full prompts, are\nwritten 0600 in a 0700 directory.",
+      "upstream_prs": [],
+      "original_literal_paths": [
+        "internal/logger/llm_logger.go",
+        "internal/logger/llm_logger_test.go"
+      ],
+      "literal_path_count": 2,
+      "status": "REVIEWED_SOURCE_ONLY",
+      "original_parent_sha": "8356742dd5a75cc84a5f18a527665eac4abf5bea",
+      "original_commit_paths": [
+        "internal/logger/llm_logger.go",
+        "internal/logger/llm_logger_test.go"
+      ],
+      "original_parent_blobs": {
+        "internal/logger/llm_logger.go": "4058a8421229f73f803ad940067e19f26b5b2fb8",
+        "internal/logger/llm_logger_test.go": null
+      },
+      "original_blobs": {
+        "internal/logger/llm_logger.go": "c692e1748e4f8251189ae3ce3b577a9e160dcc73",
+        "internal/logger/llm_logger_test.go": "89e02462d1342bc5ab2c8da15c1298e75ed524cb"
+      },
+      "local_blobs": {
+        "internal/logger/llm_logger.go": "6fc823e9ce89c5cb320d7aa82e7f2726c8df1e04",
+        "internal/logger/llm_logger_test.go": "89e02462d1342bc5ab2c8da15c1298e75ed524cb"
+      },
+      "upstream_final_blobs": {
+        "internal/logger/llm_logger.go": "c692e1748e4f8251189ae3ce3b577a9e160dcc73",
+        "internal/logger/llm_logger_test.go": "89e02462d1342bc5ab2c8da15c1298e75ed524cb"
+      },
+      "original_patch_file": "_retrieval50-original-ef938f91.txt",
+      "original_patch_sha256": "1ef961c5582903c9379ab8cf65895b17ae5b73239153dc26fc4abfab12a6f6c7",
+      "decision": "ALREADY_PRESENT",
+      "difference": "Original requestID filename sanitization/max128 and newdirectory0700/newfile0600 retained; current additionally PrivatePayload earlyreject beforeformatting/writing. Final lacks privacyguard, do not regress.",
+      "dependency_review": "Entirelogger llm_logger.go current source andfinaldiff read, original2paths/test53line whole. Actual modelchat llm_debug record builders/call site andembedding/rerank/VLM callsites inspected: containprompt/result sections, sinkprivacygate preventsdisk evenwhenbuildersalreadyformatinmemory. LLM_DEBUG_LOG opt-in/init/resolveLOG_PATH/startup7daycleanup actualread.",
+      "risk": "MkdirAll/OpenFile modes onlycreation, no chmod existingperms or WindowsACL guarantee; sanitized IDs cancollide andappend, timestampfallbackcollisionpossible. No O_NOFOLLOW/symlink orattackerwrite-directory defense claimed. Fullpromptlogging remainsforunmarkedctx; preserve currentPrivatePayload guard. Historical nativepermissionassertion skipsWindows, nottestsrun.",
+      "configuration_migration_review": "LLM_DEBUG_LOG absent/false/0 disabled, true/1deriveddir elseexplicitdir, defaultllm_debug. No migrations/newproviders/modelcalls. Runtimeenvironment notread.",
+      "whole_file_comparison": "Complete original2pathpatch, currentwholelogger/final1lineprivacydiff, exactoriginal/local/finaltestblob andactual modelrecordcaller sourcechecked; no productedits.",
+      "reviewed_local_sha": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "validation": "SOURCE_ONLY_NEW_TESTS_NOT_RUN",
+      "independent_new_semantic_review_count": 1,
+      "recovered_private_review_count": 0,
+      "first_public_original_coverage_count": 1,
+      "covered_changed_paths": [
+        "internal/logger/llm_logger.go",
+        "internal/logger/llm_logger_test.go"
+      ],
+      "test_paths": [
+        "internal/logger/llm_logger_test.go"
+      ],
+      "source_evidence": [
+        {
+          "path": "internal/logger/llm_logger.go",
+          "covered_changed_paths": [
+            "internal/logger/llm_logger.go"
+          ],
+          "functions": [
+            "configureLLMDebugLog",
+            "LLMDebugLog",
+            "buildFilename"
+          ],
+          "non_function_evidence": [],
+          "original_parent_blob": "4058a8421229f73f803ad940067e19f26b5b2fb8",
+          "original_blob": "c692e1748e4f8251189ae3ce3b577a9e160dcc73",
+          "local_blob": "6fc823e9ce89c5cb320d7aa82e7f2726c8df1e04",
+          "upstream_final_blob": "c692e1748e4f8251189ae3ce3b577a9e160dcc73",
+          "local_behavior": "Sanitizes ID toASCII alnum-_ and128bytes, fallbacktimestamp ifallunderscores; filepath.Join sinknew0600 innew0700dir. PrivatePayload(ctx)returnsbeforeformatRecord andwrite.",
+          "upstream_final_behavior": "Same originalcontainment/mode functions but removesPrivatePayloadguard; existingfiles/dirs permissionsnotretrofitted; wholeadoptionrejected.",
+          "final_successor_chain": []
+        },
+        {
+          "path": "internal/logger/llm_logger_test.go",
+          "covered_changed_paths": [
+            "internal/logger/llm_logger_test.go"
+          ],
+          "functions": [
+            "TestBuildFilenameKeepsRequestIDInsideDir",
+            "TestLLMDebugLogWritesPrivateFileInsideDir"
+          ],
+          "non_function_evidence": [],
+          "original_parent_blob": null,
+          "original_blob": "89e02462d1342bc5ab2c8da15c1298e75ed524cb",
+          "local_blob": "89e02462d1342bc5ab2c8da15c1298e75ed524cb",
+          "upstream_final_blob": "89e02462d1342bc5ab2c8da15c1298e75ed524cb",
+          "local_behavior": "Whole53lineoriginalfixture tests ../ sanitization/allinvalidfallback/longID, noescapedfile andunix0600/0700; sourceexactoriginal.",
+          "upstream_final_behavior": "Exactsamefixtureblob retained, Windowspermissionassertion omitted bytestbranch; notrun.",
+          "final_successor_chain": []
+        }
+      ],
+      "evidence_document": "167-retrieval-model-source-review.md",
+      "configuration_paths": [],
+      "migration_paths": [],
+      "canonical_original_patch_sha256": "adb6b1238fd17eee446f42a7357a950df29e83a0a060ae9b2728837728fa95b2"
+    },
+    "df7e84eb302ba51897863eec340b51b259ee00f4": {
+      "subject": "fix(message): log why chat history indexing was skipped",
+      "original_parents": [
+        "e847114d19b5419a92050c1b59f1c0c8e09d6164"
+      ],
+      "author_date": "2026-09-05T01:10:38+08:00",
+      "commit_date": "2026-09-05T16:52:27+08:00",
+      "original_message": "fix(message): log why chat history indexing was skipped\n\nIndexMessageToKB returned silently when getChatHistoryConfig yielded nil,\nso an operator who enabled message indexing in the UI could see\n\"indexed messages: 0\" with nothing in the logs to explain it.\n\nThe two paths disagree on what \"enabled\" means:\n\n  GetChatHistoryKBStats  -> cfg != nil && cfg.Enabled\n  IndexMessageToKB       -> cfg.IsConfigured(), which also requires\n                            EmbeddingModelID != \"\" && KnowledgeBaseID != \"\"\n\nSo Enabled=true with either field empty reports the feature as on while\nevery message is skipped, and the skip emitted no log line at all.\n\nLog the specific missing precondition instead. Behaviour is unchanged -\nthis only makes an existing silent path attributable.",
+      "upstream_prs": [],
+      "original_literal_paths": [
+        "internal/application/service/message.go",
+        "internal/application/service/message_index_skip_test.go"
+      ],
+      "literal_path_count": 2,
+      "status": "REVIEWED_SOURCE_ONLY",
+      "original_parent_sha": "e847114d19b5419a92050c1b59f1c0c8e09d6164",
+      "original_commit_paths": [
+        "internal/application/service/message.go",
+        "internal/application/service/message_index_skip_test.go"
+      ],
+      "original_parent_blobs": {
+        "internal/application/service/message.go": "85a721f2289213812f514c35acd182fd94e35b01",
+        "internal/application/service/message_index_skip_test.go": null
+      },
+      "original_blobs": {
+        "internal/application/service/message.go": "2607472549db6e498ad38114e0a05d5d971a1f24",
+        "internal/application/service/message_index_skip_test.go": "2586d0f32b11919092adec9d36969d43bbd2264d"
+      },
+      "local_blobs": {
+        "internal/application/service/message.go": "04e1b0ea2f479a48f034472835aa8db64b40a110",
+        "internal/application/service/message_index_skip_test.go": "2586d0f32b11919092adec9d36969d43bbd2264d"
+      },
+      "upstream_final_blobs": {
+        "internal/application/service/message.go": "b3ea202863a968fa1f1b509132207666e653e3db",
+        "internal/application/service/message_index_skip_test.go": "2586d0f32b11919092adec9d36969d43bbd2264d"
+      },
+      "original_patch_file": "_retrieval50-original-df7e84eb.txt",
+      "original_patch_sha256": "dff5ae62eebaae631644da3d6e654159906fce900cdc991805c660c5a5eb080a",
+      "decision": "ALREADY_PRESENT",
+      "difference": "Original skipped chat-history index reason logging andhelper retained; explainsEnabled withoutmodel/KB ratherthan silentlyreturn. It doesnotfix enabling orindexing behavior.",
+      "dependency_review": "Actual entire IndexMessageToKB/describeChatHistorySkip/getChatHistoryConfig andstats configbranch read local/final; actual completeAssistantMessage caller uses context.WithoutCancel andsessionTenantInfoContext beforegoroutine. Finalsuccessor rereadsconfig underwithChatHistoryLock/chatHistoryTenant (renewableRedisorlocalkeyedlock) with30scontext; currentlacks thisrefresh andmayusestaleconfig.",
+      "risk": "Originalobservabilityonly; logmessageID/reason notbody. Enabledstats?fullyconfigured. Currentstale tenant snapshot mayindex afteradmindisable/clear; finalfreshlockedreread isseparategap. CreateKnowledgeFromPassage thenUpdateMessageKnowledgeID nonatomicfailure mayorphan entry; unknownpaidnoReplay notestablished.",
+      "configuration_migration_review": "Existing ChatHistoryConfig requiresEnabled/EmbeddingModelID/KnowledgeBaseID; no migrations ornewmodelcallsintroducedoriginal. Privateconversation indexingpolicy notbroadened.",
+      "whole_file_comparison": "Complete2literaloriginalpatch+98line nativefixtures read, current/finalfunctionbodies andactualdirectcallerseam/finallock helper read; testlocalfinalexactblob. No DB/model/test invoked.",
+      "reviewed_local_sha": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "validation": "SOURCE_ONLY_NEW_TESTS_NOT_RUN",
+      "independent_new_semantic_review_count": 1,
+      "recovered_private_review_count": 0,
+      "first_public_original_coverage_count": 1,
+      "covered_changed_paths": [
+        "internal/application/service/message.go",
+        "internal/application/service/message_index_skip_test.go"
+      ],
+      "test_paths": [
+        "internal/application/service/message_index_skip_test.go"
+      ],
+      "source_evidence": [
+        {
+          "path": "internal/application/service/message.go",
+          "covered_changed_paths": [
+            "internal/application/service/message.go"
+          ],
+          "functions": [
+            "IndexMessageToKB",
+            "describeChatHistorySkip"
+          ],
+          "non_function_evidence": [],
+          "original_parent_blob": "85a721f2289213812f514c35acd182fd94e35b01",
+          "original_blob": "2607472549db6e498ad38114e0a05d5d971a1f24",
+          "local_blob": "04e1b0ea2f479a48f034472835aa8db64b40a110",
+          "upstream_final_blob": "b3ea202863a968fa1f1b509132207666e653e3db",
+          "local_behavior": "Beforeunchangednilconfigreturn logs reason branch fornotenant/no config/disabled/noembedding/nohistoryKB. ExistingnonemptyQ&A path strips thinktext thenasynccreatespassage andlinksmessage.",
+          "upstream_final_behavior": "Same exactreasonhelper; laterliveconfigrereadinsideworkspacehistorylock30s avoidsdisabledconfigstaleness, distinctfromoriginallogfix.",
+          "final_successor_chain": [
+            "fbb3357f248ea098e18d29e687ef74920c86c0c2 feat(chat-history): add safe workspace message-index cleanup (#4392)",
+            "02e30e9f5f9921ee0345b4f6a600df6f1ad6434c feat(lite): add per-session host auto-review and scoped file approvals (#5050)",
+            "7115cb2a61e86a7c963ea3793937546286d7238c feat(assistant): trial runs, session grants, page links, and MCP/model/skill management (#4375)",
+            "6db8fdd60172449839f128928a2303f652a253b2 feat(artifacts): artifacts library page backed by a message_artifacts table (#3384)",
+            "42e61639819d934fea837d3849c7d0a8020c9cb9 feat(session): fork conversations from a historical user message (#3304)",
+            "0ad08d41be7c9279adf5a3f95cd1768686ffd7ea fix(repository): make message keyword search work on SQLite and MySQL",
+            "3d81b977f12f7c19bb560d2118a7651f7fa00ba8 refactor(resource-access): unify scoped authorization and transfer recovery (#3097)"
+          ]
+        },
+        {
+          "path": "internal/application/service/message_index_skip_test.go",
+          "covered_changed_paths": [
+            "internal/application/service/message_index_skip_test.go"
+          ],
+          "functions": [
+            "TestDescribeChatHistorySkip",
+            "TestDescribeChatHistorySkipFullyConfigured",
+            "contextWithTenant"
+          ],
+          "non_function_evidence": [],
+          "original_parent_blob": null,
+          "original_blob": "2586d0f32b11919092adec9d36969d43bbd2264d",
+          "local_blob": "2586d0f32b11919092adec9d36969d43bbd2264d",
+          "upstream_final_blob": "2586d0f32b11919092adec9d36969d43bbd2264d",
+          "local_behavior": "Whole98line originalcasefixtures pinfivemissingpreconditions andfullyconfigured fallbackagreement; no execution.",
+          "upstream_final_behavior": "Exactsame nativeblob retained, not runtime indexvalidation.",
+          "final_successor_chain": []
+        }
+      ],
+      "evidence_document": "167-retrieval-model-source-review.md",
+      "configuration_paths": [],
+      "migration_paths": [],
+      "canonical_original_patch_sha256": "ddc8546093b3d69bf8d171340eb1752ed7d638bbb84c0942314412130f641aa6"
+    },
+    "07a5af673ec551eec3fd8da0abc7b766d5d4d3d5": {
+      "subject": "fix(graph): increase entity extraction output budget (#2859)",
+      "original_parents": [
+        "e3d52e83530126780696090d06fa0777160594cd"
+      ],
+      "author_date": "2026-09-21T13:08:49+08:00",
+      "commit_date": "2026-09-21T13:08:49+08:00",
+      "original_message": "fix(graph): increase entity extraction output budget (#2859)",
+      "upstream_prs": [
+        2859
+      ],
+      "original_literal_paths": [
+        "internal/application/service/chat_pipeline/extract_entity.go",
+        "internal/application/service/chat_pipeline/extract_entity_test.go"
+      ],
+      "literal_path_count": 2,
+      "status": "REVIEWED_SOURCE_ONLY",
+      "original_parent_sha": "e3d52e83530126780696090d06fa0777160594cd",
+      "original_commit_paths": [
+        "internal/application/service/chat_pipeline/extract_entity.go",
+        "internal/application/service/chat_pipeline/extract_entity_test.go"
+      ],
+      "original_parent_blobs": {
+        "internal/application/service/chat_pipeline/extract_entity.go": "233779a6d5cf627b673de14a988858749360351e",
+        "internal/application/service/chat_pipeline/extract_entity_test.go": "e08841091e756b1b8ddc37e34b1e67230dcae9f2"
+      },
+      "original_blobs": {
+        "internal/application/service/chat_pipeline/extract_entity.go": "3bfa881be80a98a6b983d7f3e3960fe7c66344c3",
+        "internal/application/service/chat_pipeline/extract_entity_test.go": "c58582edd1a5c4a7d1a33cba5079e57e4930cb91"
+      },
+      "local_blobs": {
+        "internal/application/service/chat_pipeline/extract_entity.go": "d8409b96cabd0192f20b9eee191c9c9b8793cdbe",
+        "internal/application/service/chat_pipeline/extract_entity_test.go": "c58582edd1a5c4a7d1a33cba5079e57e4930cb91"
+      },
+      "upstream_final_blobs": {
+        "internal/application/service/chat_pipeline/extract_entity.go": "9f438192eb0c704364d95c62785006925f903c83",
+        "internal/application/service/chat_pipeline/extract_entity_test.go": "b7749b5d7d99f73a7053736d92ec72750fe4ce4d"
+      },
+      "original_patch_file": "_retrieval50-original-07a5af67.txt",
+      "original_patch_sha256": "a26562bde6ccf39699dd6cb517566914a84c03790877844c0b9e882f5754ddfc",
+      "decision": "ALREADY_PRESENT",
+      "difference": "Original NewExtractor output MaxTokens8192 instead4096 retained in local/final, native constantassertion retained. This raises allowed outputbudget, not guaranteed completeJSON nor zeroextra cost.",
+      "dependency_review": "Actual NewExtractor/Extractor.Extract/PluginExtractEntity.OnEvent current full bodies andfinaldiff read; query graph onlyNEO4J_ENABLE+NeedsRetrieval+enabledKB, query rewrite preferred. Actual async extract.go caller ResolveProcessConfig/KB/model/sourcechunk beforegraph persist inspected both; finalprose-refusal-withfinishreason classification separate. Local backgroundusageattribution retained; finaldropsit.",
+      "risk": "8192 token ceiling mayincrease spend andstilltruncateJSON; no new automaticgraphenablement. Currentquery path usesrawKBIDs/sharedresolution whilefinalauthorizedSearchTargetsemptyfailclosed; separate retrievalscopegap, not claimedfixedbybudget. Currentasync modelproseerror canretry, finalonlyself-stoppeddeclinedskip; no paid-once inference. Preservephysicalgovernor/source/tenant/Office/rowaware guardchains.",
+      "configuration_migration_review": "No schema/configmigration; existing ExtractConfig andNEO4J env gates retained, runtimevalues notread. Thinkingfalse/temperature.3 constructor unchanged.",
+      "whole_file_comparison": "Whole2literaloriginalhunks incl7line nativeassertion read; exactcurrent/finalbudget andactualcalls/finalchangedtests/refusal branches read. RuntimeNOT_RUN, fourmaps retained.",
+      "reviewed_local_sha": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "validation": "SOURCE_ONLY_NEW_TESTS_NOT_RUN",
+      "independent_new_semantic_review_count": 1,
+      "recovered_private_review_count": 0,
+      "first_public_original_coverage_count": 1,
+      "covered_changed_paths": [
+        "internal/application/service/chat_pipeline/extract_entity.go",
+        "internal/application/service/chat_pipeline/extract_entity_test.go"
+      ],
+      "test_paths": [
+        "internal/application/service/chat_pipeline/extract_entity_test.go"
+      ],
+      "source_evidence": [
+        {
+          "path": "internal/application/service/chat_pipeline/extract_entity.go",
+          "covered_changed_paths": [
+            "internal/application/service/chat_pipeline/extract_entity.go"
+          ],
+          "functions": [
+            "NewExtractor",
+            "Extractor.Extract",
+            "PluginExtractEntity.OnEvent"
+          ],
+          "non_function_evidence": [],
+          "original_parent_blob": "233779a6d5cf627b673de14a988858749360351e",
+          "original_blob": "3bfa881be80a98a6b983d7f3e3960fe7c66344c3",
+          "local_blob": "d8409b96cabd0192f20b9eee191c9c9b8793cdbe",
+          "upstream_final_blob": "9f438192eb0c704364d95c62785006925f903c83",
+          "local_behavior": "entityExtractionMaxTokens8192 assignedChatOptions.MaxTokens, Thinkingfalse; query+async callers useconstructor, currentusagectxattribution retained.",
+          "upstream_final_behavior": "Same8192; finalqueryscopeSearchTargets andself-stop/refusaldistinction arelatercode, finaldropscurrentbackgroundusagectx; wholefile notsemantic-equivalent.",
+          "final_successor_chain": [
+            "8317220bc8fbcb126cc7fdd87c6d7d4f2554fb0a fix(chat-pipeline): honor normalized graph search targets (#4530)",
+            "4af13fadc1eff3d3adf08531c4c1ad3635134dc3 fix(qa): resolve shared KB chat models in their owner tenant (#4557)",
+            "b5c8d90cc20747be3f64356150ca69224d063be0 fix(chat_pipeline): treat non-JSON model refusals as skipped graph extraction (#3606)",
+            "04adc132726d93c9247898af79ad8f3b542df4f0 fix(retrieval): fix recall correctness, score scales, cost and agent tools (#3687)"
+          ]
+        },
+        {
+          "path": "internal/application/service/chat_pipeline/extract_entity_test.go",
+          "covered_changed_paths": [
+            "internal/application/service/chat_pipeline/extract_entity_test.go"
+          ],
+          "functions": [
+            "TestNewExtractorUsesGraphOutputBudget"
+          ],
+          "non_function_evidence": [],
+          "original_parent_blob": "e08841091e756b1b8ddc37e34b1e67230dcae9f2",
+          "original_blob": "c58582edd1a5c4a7d1a33cba5079e57e4930cb91",
+          "local_blob": "c58582edd1a5c4a7d1a33cba5079e57e4930cb91",
+          "upstream_final_blob": "b7749b5d7d99f73a7053736d92ec72750fe4ce4d",
+          "local_behavior": "Originalnativeconstructorassertion pins8192; no modelstubcallinthisassertion.",
+          "upstream_final_behavior": "Sameassertion, laterdeclined/truncationtestsinspected fromfullfinaldiff; no testexecuted.",
+          "final_successor_chain": [
+            "b5c8d90cc20747be3f64356150ca69224d063be0 fix(chat_pipeline): treat non-JSON model refusals as skipped graph extraction (#3606)"
+          ]
+        }
+      ],
+      "evidence_document": "167-retrieval-model-source-review.md",
+      "configuration_paths": [],
+      "migration_paths": [],
+      "canonical_original_patch_sha256": "a0c4665e9972b13670f21b495aac1dd57c7f36da2386f7d65f3eb5b16a4286b2"
+    },
+    "436d02fdf3865279df3ff3bc14a91057b56d0464": {
+      "subject": "fix(compaction): 流因取消而关闭时不得当成空摘要成功返回",
+      "original_parents": [
+        "cf079b8dcd3315b46f1a2c848837f851ec61e04c"
+      ],
+      "author_date": "2026-09-27T11:17:54+08:00",
+      "commit_date": "2026-09-29T01:30:01+08:00",
+      "original_message": "fix(compaction): 流因取消而关闭时不得当成空摘要成功返回\n\nstreamSummary 的 select 里 ctx.Done() 分支与 stream 关闭分支会同时就绪，\nselect 在就绪分支之间随机选择：已经取消的调用有一半概率走关闭分支返回 nil，\n被报成\"成功返回空摘要\"，另一半才返回 context.Canceled。CI 上因此偶发：\n\n--- FAIL: TestSummarizationIsNotRetriedOnceTheTurnIsCancelled (0.00s)\n    stream_test.go:122: Error: Should be true\nFAIL\tgithub.com/Tencent/WeKnora/internal/agent/compaction\n\n这不只是测试问题。流因取消而关闭被当成成功，会让调用方把中途被截断的摘要\n当有效 checkpoint 落盘（成功路径会走到 saveContextCheckpoint），而\nvalidateSummary 只拦得住空摘要和 finish_reason 为 length 的截断。\n\n修复：在流关闭分支返回成功之前先查 ctx.Err()。既纠正语义（取消就是取消，\n不是空摘要），也消除两个分支同时就绪时的随机性。streamErr 的优先级仍在\nctx.Err() 之前，因为供应商报的错更具体；ctx 未取消、流自然关闭的正常完成\n仍返回内容加 nil，stall 与重试逻辑未动。\n\n回归用例 TestSummarizationIsCancelledWhenTheStreamCloses：假模型同步返回\n一个已经关闭的 channel，传入已取消的 ctx，两个分支必然同时就绪。修复前\n-count=50 有 20 次 FAIL，修复后 -count=50 全 PASS；既有 flaky 用例\nTestSummarizationIsNotRetriedOnceTheTurnIsCancelled -count=100 全 PASS。",
+      "upstream_prs": [],
+      "original_literal_paths": [
+        "internal/agent/compaction/compactor.go",
+        "internal/agent/compaction/stream_test.go"
+      ],
+      "literal_path_count": 2,
+      "status": "REVIEWED_SOURCE_ONLY",
+      "original_parent_sha": "cf079b8dcd3315b46f1a2c848837f851ec61e04c",
+      "original_commit_paths": [
+        "internal/agent/compaction/compactor.go",
+        "internal/agent/compaction/stream_test.go"
+      ],
+      "original_parent_blobs": {
+        "internal/agent/compaction/compactor.go": "8c7b9c937c0239b4553f980570f6275f60a68e5a",
+        "internal/agent/compaction/stream_test.go": "c7be02401b6144dd087be84771c5480a011ee1ef"
+      },
+      "original_blobs": {
+        "internal/agent/compaction/compactor.go": "2cc85a35451f5dce6afb50e8b9fb6726de2c744c",
+        "internal/agent/compaction/stream_test.go": "5230ceddee88948c97018ac2a46d3bc0baee9a6d"
+      },
+      "local_blobs": {
+        "internal/agent/compaction/compactor.go": "db3424cad50e08183654a0f7720655fd7e8bfe90",
+        "internal/agent/compaction/stream_test.go": "5230ceddee88948c97018ac2a46d3bc0baee9a6d"
+      },
+      "upstream_final_blobs": {
+        "internal/agent/compaction/compactor.go": "8c3c781f0a93b9efce0d45755c32af53a24a6ef5",
+        "internal/agent/compaction/stream_test.go": "0782e3cfafa2ec6aca1a23e62d98480424ddec58"
+      },
+      "original_patch_file": "_retrieval50-original-436d02fd.txt",
+      "original_patch_sha256": "4f97eab801194f5a7a2d1b9bcb98a7504b7fd36d5a726e4294dde7713ee473a6",
+      "decision": "ALREADY_PRESENT",
+      "difference": "Original stream-close branch checks context cancellation before returning success retained; higher-level compaction cancellation barrier remains localgap andfinalsuccessor, notclaimedclosedbythisnarrowfix.",
+      "dependency_review": "Wholeoriginal2pathhunks read including closedStreamChat fake+alreadycancellednativeassertion. Entirecurrent Compactor Compact/summarizeHistory/appendTurnPrefix/summarize/streamSummary/validateSummary andfinalfullchangedhunks read; actual AgentEngine.runCompaction/saveContextCheckpoint bodies read: degraded fallback can reachsinkevenifsummaryerror. Final Compact checksctxbefore/prep/afterhistory/afterprefix andnewnative3stagecheckpointrejectiontest.",
+      "risk": "CurrentstreamSummary correctlyerrors butCompact swallowscancelintorawArchive/degradedresult, potentiallyCheckpoint; actualsinkmayrejectcancelledcontext so notclaimdefiniteDBwrite. FinalstallsbeforeChatStream andincompletefinish rejection distinguishseparatefixes. Currentmax2fullmodelattempts/retryfallback notphysicalnoReplay; preservecurrentbackgroundusage/physicalgovernor attribution.",
+      "configuration_migration_review": "No migration/config original; existing Settings StallTimeout/tokenbudget gates retained. Nativefixture sourceonly, historicalcommitPASSstatements notthisrun.",
+      "whole_file_comparison": "All2literaloriginalpathpatches plusentirecurrentcompactor andfinalchangedtests/actualcheckpointcaller seams read, fourblob/nullmaps. No runtime/tests/service/provider invocation.",
+      "reviewed_local_sha": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "validation": "SOURCE_ONLY_NEW_TESTS_NOT_RUN",
+      "independent_new_semantic_review_count": 1,
+      "recovered_private_review_count": 0,
+      "first_public_original_coverage_count": 1,
+      "covered_changed_paths": [
+        "internal/agent/compaction/compactor.go",
+        "internal/agent/compaction/stream_test.go"
+      ],
+      "test_paths": [
+        "internal/agent/compaction/stream_test.go"
+      ],
+      "source_evidence": [
+        {
+          "path": "internal/agent/compaction/compactor.go",
+          "covered_changed_paths": [
+            "internal/agent/compaction/compactor.go"
+          ],
+          "functions": [
+            "Compactor.streamSummary",
+            "Compactor.Compact",
+            "Compactor.summarizeHistory",
+            "Compactor.appendTurnPrefix",
+            "Compactor.summarize"
+          ],
+          "non_function_evidence": [],
+          "original_parent_blob": "8c7b9c937c0239b4553f980570f6275f60a68e5a",
+          "original_blob": "2cc85a35451f5dce6afb50e8b9fb6726de2c744c",
+          "local_blob": "db3424cad50e08183654a0f7720655fd7e8bfe90",
+          "upstream_final_blob": "8c3c781f0a93b9efce0d45755c32af53a24a6ef5",
+          "local_behavior": "Streamclosure givesproviderstreamErr prioritythenctx.Err, nevertreatalreadycancelledclosureassuccess. OuterCompactstillarchivesfailedsummaryandcanreturnnilerror/degradedcheckpoint.",
+          "upstream_final_behavior": "Retainoriginalclosurecheck, cancelcause+timerarmedbeforestreamopen, preselectcausecheck andCompactstagebarriersnowreturncancelnoresult; laterincompletefinishreasonrejected. Currentusageattribution notpresentfinal.",
+          "final_successor_chain": [
+            "a73c6648105b4827a532f86c2d8e7198e9f87a2a fix(agent): abort context compaction when the turn is canceled (#5818)",
+            "9363f33dcb3242669286efe51c123a6e3b3ced97 fix(agent): bound split-turn compaction fallback",
+            "569a942f99a815a1ea202d74f70183fe03c09979 fix(agent): bound cumulative fallback summary text (#4990)",
+            "7298da67a00d79032c5d109f8cf6c05531d687c0 fix(agent): treat model_context_window_exceeded as a length stop in compaction (#4681)",
+            "0466c294ef1ad728e889058d331a5cfc37b2bd23 fix(agent): 将空闲超时覆盖到模型流建立阶段",
+            "0c5d28abb7917b49d36f79bafb78fb59796a068b feat: index and recall images with multimodal embedding models (#3683)",
+            "fa4f85d3dd1edba7689a3e235abd3f159b2af381 fix(agent): 拒绝将断流摘要保存为记忆检查点 (#3994)"
+          ]
+        },
+        {
+          "path": "internal/agent/compaction/stream_test.go",
+          "covered_changed_paths": [
+            "internal/agent/compaction/stream_test.go"
+          ],
+          "functions": [
+            "closedStreamChat.ChatStream",
+            "TestSummarizationIsCancelledWhenTheStreamCloses"
+          ],
+          "non_function_evidence": [],
+          "original_parent_blob": "c7be02401b6144dd087be84771c5480a011ee1ef",
+          "original_blob": "5230ceddee88948c97018ac2a46d3bc0baee9a6d",
+          "local_blob": "5230ceddee88948c97018ac2a46d3bc0baee9a6d",
+          "upstream_final_blob": "0782e3cfafa2ec6aca1a23e62d98480424ddec58",
+          "local_behavior": "Originalfakealreadyclosedchannel andcancelledctxforcebothselectarmsready; cancellationerrors.Is assertionread.",
+          "upstream_final_behavior": "Originalassertionretained andnew TestCompactCancellationDoesNotCreateCheckpoint coversbefore/history/prefix cancellation/noresult/callcount; fullfinalnativeaddedhunkread, notrun.",
+          "final_successor_chain": [
+            "a73c6648105b4827a532f86c2d8e7198e9f87a2a fix(agent): abort context compaction when the turn is canceled (#5818)"
+          ]
+        }
+      ],
+      "evidence_document": "167-retrieval-model-source-review.md",
+      "configuration_paths": [],
+      "migration_paths": [],
+      "canonical_original_patch_sha256": "977e7d7503c4bb053319e2819b18c27601a119045b3aec236cd029a794289fdd"
+    },
+    "d270a844ac7684ed6eeea7e0469f3f5e37aef8ca": {
+      "subject": "fix: reject empty table-summary model responses",
+      "original_parents": [
+        "d528d1fc3ca60f331befe1ba8c0ce28962024bd3"
+      ],
+      "author_date": "2026-09-26T15:32:01+08:00",
+      "commit_date": "2026-09-28T21:24:02+08:00",
+      "original_message": "fix: reject empty table-summary model responses",
+      "upstream_prs": [],
+      "original_literal_paths": [
+        "internal/application/service/extract.go",
+        "internal/application/service/extract_table_summary_output_test.go"
+      ],
+      "literal_path_count": 2,
+      "status": "REVIEWED_SOURCE_ONLY",
+      "original_parent_sha": "d528d1fc3ca60f331befe1ba8c0ce28962024bd3",
+      "original_commit_paths": [
+        "internal/application/service/extract.go",
+        "internal/application/service/extract_table_summary_output_test.go"
+      ],
+      "original_parent_blobs": {
+        "internal/application/service/extract.go": "d3fd3d972ed71b19ce1ece54f173ea2ec3a3052b",
+        "internal/application/service/extract_table_summary_output_test.go": null
+      },
+      "original_blobs": {
+        "internal/application/service/extract.go": "a2e2867008328614ad854bb452a44d403896a770",
+        "internal/application/service/extract_table_summary_output_test.go": "f1162c9a0780156ac30788fa193f3717d9656faa"
+      },
+      "local_blobs": {
+        "internal/application/service/extract.go": "bf3c3aed81f23852ea04387d2a09bdd408302fe6",
+        "internal/application/service/extract_table_summary_output_test.go": null
+      },
+      "upstream_final_blobs": {
+        "internal/application/service/extract.go": "5d828d68f9537abf0aff5a3e1c6d0d69a47f6830",
+        "internal/application/service/extract_table_summary_output_test.go": null
+      },
+      "decision": "ALREADY_PRESENT",
+      "difference": "Both table/column callers retain validateSummaryOutput before response.Content dereference. Local helper rejects nil/whitespace; raw valid text remains as generated. Original test file moved by675b06 to extract_data_table_summary_test.go, not a missing test capability. Actual tests cover nil/whitespace/provider errors at both stages, stopping model calls, no index or extra chunks on failure, and original document status preserved. Final helper strips think blocks, local does not; that is a separate gap, and callers still format raw response.Content after helper validation. Do not equate the original empty-output fix to complete sanitized/thought-free table summaries.",
+      "dependency_review": "Both table/column callers retain validateSummaryOutput before response.Content dereference. Local helper rejects nil/whitespace; raw valid text remains as generated. Original test file moved by675b06 to extract_data_table_summary_test.go, not a missing test capability. Actual tests cover nil/whitespace/provider errors at both stages, stopping model calls, no index or extra chunks on failure, and original document status preserved. Final helper strips think blocks, local does not; that is a separate gap, and callers still format raw response.Content after helper validation. Do not equate the original empty-output fix to complete sanitized/thought-free table summaries.",
+      "risk": "Reject empty output does not establish exact numeric/table fidelity, provider no-replay, or safety of truncated technical summaries. Preserve local Office/row-aware paths.",
+      "configuration_migration_review": "No configuration, database migration, dependencies or production changes in these original commits; local XLSM allowance and task-write guards preserved.",
+      "whole_file_comparison": "Every original changed hunk and native test contract inspected, together with local/final actual handler/generator/helper and moved-test successor seams. No claim to reread all unchanged extract.go bodies.",
+      "reviewed_local_sha": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "validation": "SOURCE_ONLY_NEW_TESTS_NOT_RUN",
+      "independent_new_semantic_review_count": 1,
+      "recovered_private_review_count": 0,
+      "first_public_original_coverage_count": 1,
+      "covered_changed_paths": [
+        "internal/application/service/extract.go",
+        "internal/application/service/extract_table_summary_output_test.go"
+      ],
+      "test_paths": [
+        "internal/application/service/extract_table_summary_output_test.go"
+      ],
+      "configuration_paths": [],
+      "migration_paths": [],
+      "original_patch_sha256": "e8fa2f346b14d97c87a952921bc5a4613408cff549de9a895d786e99369c88c7",
+      "original_patch_hash_scope": "SHA256 raw git show --format= --binary",
+      "dependency_bindings": {
+        "internal/application/service/knowledge_process.go": {
+          "f3b569df78596d84eaf4cf1c9988528a4c099e0a": "a1e1edeba61c8fd98003dfa3620fb0f9233c9975",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "c57b082d5266043247a5db9afe6cfa01600d7f0a"
+        },
+        "internal/application/service/extract_data_table_summary_test.go": {
+          "f3b569df78596d84eaf4cf1c9988528a4c099e0a": "d943381318ffafc420eac0302846f7f033fc8cfb",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "dcfed412fc2134ec72d949bb53652ef78c00b68a"
+        }
+      },
+      "source_evidence": [
+        {
+          "path": "internal/application/service/extract.go",
+          "covered_changed_paths": [
+            "internal/application/service/extract.go"
+          ],
+          "functions": [
+            "DataTableSummaryService.generateTableDescription",
+            "DataTableSummaryService.generateColumnDescriptions"
+          ],
+          "original_parent_blob": "d3fd3d972ed71b19ce1ece54f173ea2ec3a3052b",
+          "original_blob": "a2e2867008328614ad854bb452a44d403896a770",
+          "local_blob": "bf3c3aed81f23852ea04387d2a09bdd408302fe6",
+          "upstream_final_blob": "5d828d68f9537abf0aff5a3e1c6d0d69a47f6830",
+          "local_behavior": "Both table/column callers retain validateSummaryOutput before response.Content dereference. Local helper rejects nil/whitespace; raw valid text remains as generated. Original test file moved by675b06 to extract_data_table_summary_test.go, not a missing test capability. Actual tests cover nil/whitespace/provider errors at both stages, stopping model calls, no index or extra chunks on failure, and original document status preserved. Final helper strips think blocks, local does not; that is a separate gap, and callers still format raw response.Content after helper validation. Do not equate the original empty-output fix to complete sanitized/thought-free table summaries.",
+          "upstream_final_behavior": "Both table/column callers retain validateSummaryOutput before response.Content dereference. Local helper rejects nil/whitespace; raw valid text remains as generated. Original test file moved by675b06 to extract_data_table_summary_test.go, not a missing test capability. Actual tests cover nil/whitespace/provider errors at both stages, stopping model calls, no index or extra chunks on failure, and original document status preserved. Final helper strips think blocks, local does not; that is a separate gap, and callers still format raw response.Content after helper validation. Do not equate the original empty-output fix to complete sanitized/thought-free table summaries.",
+          "non_function_evidence": []
+        },
+        {
+          "path": "internal/application/service/extract_table_summary_output_test.go",
+          "covered_changed_paths": [
+            "internal/application/service/extract_table_summary_output_test.go"
+          ],
+          "functions": [
+            "TestDataTableSummaryHandleRejectsInvalidOutput",
+            "TestDataTableSummaryHandlePreservesValidOutput"
+          ],
+          "original_parent_blob": null,
+          "original_blob": "f1162c9a0780156ac30788fa193f3717d9656faa",
+          "local_blob": null,
+          "upstream_final_blob": null,
+          "local_behavior": "Both table/column callers retain validateSummaryOutput before response.Content dereference. Local helper rejects nil/whitespace; raw valid text remains as generated. Original test file moved by675b06 to extract_data_table_summary_test.go, not a missing test capability. Actual tests cover nil/whitespace/provider errors at both stages, stopping model calls, no index or extra chunks on failure, and original document status preserved. Final helper strips think blocks, local does not; that is a separate gap, and callers still format raw response.Content after helper validation. Do not equate the original empty-output fix to complete sanitized/thought-free table summaries.",
+          "upstream_final_behavior": "Both table/column callers retain validateSummaryOutput before response.Content dereference. Local helper rejects nil/whitespace; raw valid text remains as generated. Original test file moved by675b06 to extract_data_table_summary_test.go, not a missing test capability. Actual tests cover nil/whitespace/provider errors at both stages, stopping model calls, no index or extra chunks on failure, and original document status preserved. Final helper strips think blocks, local does not; that is a separate gap, and callers still format raw response.Content after helper validation. Do not equate the original empty-output fix to complete sanitized/thought-free table summaries.",
+          "non_function_evidence": [],
+          "final_successor_chain": [
+            {
+              "commit": "675b06addcd76a9f9f0c515bcd6554008efc67d3",
+              "path": "internal/application/service/extract_data_table_summary_test.go",
+              "purpose": "Exact original tests consolidated; original path absent local/final, successor actual tests read"
+            }
+          ]
+        }
+      ],
+      "evidence_document": "167-retrieval-model-source-review.md",
+      "canonical_original_patch_sha256": "e8fa2f346b14d97c87a952921bc5a4613408cff549de9a895d786e99369c88c7"
+    },
+    "d528d1fc3ca60f331befe1ba8c0ce28962024bd3": {
+      "subject": "fix: skip table-summary tasks for missing documents",
+      "original_parents": [
+        "bdad5eea2b46546db4c1481fc83d62bd69351fcc"
+      ],
+      "author_date": "2026-09-26T15:40:00+08:00",
+      "commit_date": "2026-09-28T21:22:45+08:00",
+      "original_message": "fix: skip table-summary tasks for missing documents",
+      "upstream_prs": [],
+      "original_literal_paths": [
+        "internal/application/service/extract.go",
+        "internal/application/service/extract_data_table_orphan_test.go"
+      ],
+      "literal_path_count": 2,
+      "status": "REVIEWED_SOURCE_ONLY",
+      "original_parent_sha": "bdad5eea2b46546db4c1481fc83d62bd69351fcc",
+      "original_commit_paths": [
+        "internal/application/service/extract.go",
+        "internal/application/service/extract_data_table_orphan_test.go"
+      ],
+      "original_parent_blobs": {
+        "internal/application/service/extract.go": "af9489ef62666c013c8853febcbd1e226e2811c1",
+        "internal/application/service/extract_data_table_orphan_test.go": null
+      },
+      "original_blobs": {
+        "internal/application/service/extract.go": "d3fd3d972ed71b19ce1ece54f173ea2ec3a3052b",
+        "internal/application/service/extract_data_table_orphan_test.go": "1082a24adfad334cd8d2101f71898c1e94a2758b"
+      },
+      "local_blobs": {
+        "internal/application/service/extract.go": "bf3c3aed81f23852ea04387d2a09bdd408302fe6",
+        "internal/application/service/extract_data_table_orphan_test.go": "1082a24adfad334cd8d2101f71898c1e94a2758b"
+      },
+      "upstream_final_blobs": {
+        "internal/application/service/extract.go": "5d828d68f9537abf0aff5a3e1c6d0d69a47f6830",
+        "internal/application/service/extract_data_table_orphan_test.go": "632e802a8c8bd1f254443f5f82805ef9d1256693"
+      },
+      "decision": "ALREADY_PRESENT",
+      "difference": "Handle checks exact tenant/document repository sentinel before KB/model/file resources. Wrapped ErrKnowledgeNotFound returns nil only at first lookup; other DB/context errors propagate. prepareResources rejects nil/wrong ID/tenant, then existing knowledgeWriteKB checks tenant and task write scope. Orphan tests exercise dead-letter middleware, missing/foreign documents, wrapped sentinel versus identical-text error, context cancellation/deadline, invalid rows, downstream missing errors and live-resource failure. Final test differs by TenantService constructor signature only; do not blindly transplant that signature.",
+      "dependency_review": "Handle checks exact tenant/document repository sentinel before KB/model/file resources. Wrapped ErrKnowledgeNotFound returns nil only at first lookup; other DB/context errors propagate. prepareResources rejects nil/wrong ID/tenant, then existing knowledgeWriteKB checks tenant and task write scope. Orphan tests exercise dead-letter middleware, missing/foreign documents, wrapped sentinel versus identical-text error, context cancellation/deadline, invalid rows, downstream missing errors and live-resource failure. Final test differs by TenantService constructor signature only; do not blindly transplant that signature.",
+      "risk": "Missing-doc skip is not queue clearing or forced success for a live document. Models and persistence runtime were not exercised by this source review.",
+      "configuration_migration_review": "No configuration, database migration, dependencies or production changes in these original commits; local XLSM allowance and task-write guards preserved.",
+      "whole_file_comparison": "Every original changed hunk and native test contract inspected, together with local/final actual handler/generator/helper and moved-test successor seams. No claim to reread all unchanged extract.go bodies.",
+      "reviewed_local_sha": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "validation": "SOURCE_ONLY_NEW_TESTS_NOT_RUN",
+      "independent_new_semantic_review_count": 1,
+      "recovered_private_review_count": 0,
+      "first_public_original_coverage_count": 1,
+      "covered_changed_paths": [
+        "internal/application/service/extract.go",
+        "internal/application/service/extract_data_table_orphan_test.go"
+      ],
+      "test_paths": [
+        "internal/application/service/extract_data_table_orphan_test.go"
+      ],
+      "configuration_paths": [],
+      "migration_paths": [],
+      "original_patch_sha256": "7cecc6096306bfdf4d25358bf059f086c1a1a291476104f8b596128471932256",
+      "original_patch_hash_scope": "SHA256 raw git show --format= --binary",
+      "dependency_bindings": {
+        "internal/application/repository/knowledge.go": {
+          "f3b569df78596d84eaf4cf1c9988528a4c099e0a": "6c66ffa005b5a83871aa202b342ed370233ca82d",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "0c137d74d43703fe5563ffee767faf0d730df1a6"
+        },
+        "internal/application/service/knowledge_write.go": {
+          "f3b569df78596d84eaf4cf1c9988528a4c099e0a": "d46694c36cd57f726dd3ee243f6330e877a7b485",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "5fe8bce765ed7fccfac583d599265e1e6acc5411"
+        },
+        "internal/middleware/asynqdl/asynqdl.go": {
+          "f3b569df78596d84eaf4cf1c9988528a4c099e0a": "c853b67a1e5c6702b33b89da703159ee53baf991",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "9974b2c3a314f4e481668a523b4eb8cd3a27095d"
+        }
+      },
+      "source_evidence": [
+        {
+          "path": "internal/application/service/extract.go",
+          "covered_changed_paths": [
+            "internal/application/service/extract.go"
+          ],
+          "functions": [
+            "DataTableSummaryService.Handle",
+            "DataTableSummaryService.prepareResources"
+          ],
+          "original_parent_blob": "af9489ef62666c013c8853febcbd1e226e2811c1",
+          "original_blob": "d3fd3d972ed71b19ce1ece54f173ea2ec3a3052b",
+          "local_blob": "bf3c3aed81f23852ea04387d2a09bdd408302fe6",
+          "upstream_final_blob": "5d828d68f9537abf0aff5a3e1c6d0d69a47f6830",
+          "local_behavior": "Handle checks exact tenant/document repository sentinel before KB/model/file resources. Wrapped ErrKnowledgeNotFound returns nil only at first lookup; other DB/context errors propagate. prepareResources rejects nil/wrong ID/tenant, then existing knowledgeWriteKB checks tenant and task write scope. Orphan tests exercise dead-letter middleware, missing/foreign documents, wrapped sentinel versus identical-text error, context cancellation/deadline, invalid rows, downstream missing errors and live-resource failure. Final test differs by TenantService constructor signature only; do not blindly transplant that signature.",
+          "upstream_final_behavior": "Handle checks exact tenant/document repository sentinel before KB/model/file resources. Wrapped ErrKnowledgeNotFound returns nil only at first lookup; other DB/context errors propagate. prepareResources rejects nil/wrong ID/tenant, then existing knowledgeWriteKB checks tenant and task write scope. Orphan tests exercise dead-letter middleware, missing/foreign documents, wrapped sentinel versus identical-text error, context cancellation/deadline, invalid rows, downstream missing errors and live-resource failure. Final test differs by TenantService constructor signature only; do not blindly transplant that signature.",
+          "non_function_evidence": []
+        },
+        {
+          "path": "internal/application/service/extract_data_table_orphan_test.go",
+          "covered_changed_paths": [
+            "internal/application/service/extract_data_table_orphan_test.go"
+          ],
+          "functions": [
+            "TestDataTableSummaryHandleSkipsDeletedKnowledgeWithoutDeadLetter",
+            "TestDataTableSummaryHandleClassifiesInitialLookupErrors",
+            "TestDataTableSummaryHandlePreservesDownstreamFailures"
+          ],
+          "original_parent_blob": null,
+          "original_blob": "1082a24adfad334cd8d2101f71898c1e94a2758b",
+          "local_blob": "1082a24adfad334cd8d2101f71898c1e94a2758b",
+          "upstream_final_blob": "632e802a8c8bd1f254443f5f82805ef9d1256693",
+          "local_behavior": "Handle checks exact tenant/document repository sentinel before KB/model/file resources. Wrapped ErrKnowledgeNotFound returns nil only at first lookup; other DB/context errors propagate. prepareResources rejects nil/wrong ID/tenant, then existing knowledgeWriteKB checks tenant and task write scope. Orphan tests exercise dead-letter middleware, missing/foreign documents, wrapped sentinel versus identical-text error, context cancellation/deadline, invalid rows, downstream missing errors and live-resource failure. Final test differs by TenantService constructor signature only; do not blindly transplant that signature.",
+          "upstream_final_behavior": "Handle checks exact tenant/document repository sentinel before KB/model/file resources. Wrapped ErrKnowledgeNotFound returns nil only at first lookup; other DB/context errors propagate. prepareResources rejects nil/wrong ID/tenant, then existing knowledgeWriteKB checks tenant and task write scope. Orphan tests exercise dead-letter middleware, missing/foreign documents, wrapped sentinel versus identical-text error, context cancellation/deadline, invalid rows, downstream missing errors and live-resource failure. Final test differs by TenantService constructor signature only; do not blindly transplant that signature.",
+          "non_function_evidence": []
+        }
+      ],
+      "evidence_document": "167-retrieval-model-source-review.md",
+      "canonical_original_patch_sha256": "7cecc6096306bfdf4d25358bf059f086c1a1a291476104f8b596128471932256"
+    },
+    "675b06addcd76a9f9f0c515bcd6554008efc67d3": {
+      "decision": "ALREADY_PRESENT",
+      "upstream_prs": [],
+      "reviewed_local_sha": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "original_parent_sha": "d270a844ac7684ed6eeea7e0469f3f5e37aef8ca",
+      "original_commit_paths": [
+        "internal/application/service/extract_table_summary_output_test.go",
+        "internal/application/service/extract_data_table_summary_test.go"
+      ],
+      "original_parent_blobs": {
+        "internal/application/service/extract_table_summary_output_test.go": "f1162c9a0780156ac30788fa193f3717d9656faa",
+        "internal/application/service/extract_data_table_summary_test.go": "4c059ef7abdcea978048550e99cc6f52d5dceb7f"
+      },
+      "original_blobs": {
+        "internal/application/service/extract_table_summary_output_test.go": null,
+        "internal/application/service/extract_data_table_summary_test.go": "d943381318ffafc420eac0302846f7f033fc8cfb"
+      },
+      "local_blobs": {
+        "internal/application/service/extract_table_summary_output_test.go": null,
+        "internal/application/service/extract_data_table_summary_test.go": "d943381318ffafc420eac0302846f7f033fc8cfb"
+      },
+      "upstream_final_blobs": {
+        "internal/application/service/extract_table_summary_output_test.go": null,
+        "internal/application/service/extract_data_table_summary_test.go": "dcfed412fc2134ec72d949bb53652ef78c00b68a"
+      },
+      "source_evidence": [
+        {
+          "path": "internal/application/service/extract_table_summary_output_test.go",
+          "covered_changed_paths": [
+            "internal/application/service/extract_table_summary_output_test.go"
+          ],
+          "functions": [],
+          "non_function_evidence": [
+            "Original195-line fixture file deleted; tableSummaryChatResult-through-EOF fixture bodies transferred to extract_data_table_summary_test.go, identical after blank/indent normalization. Local/final old path absent; real successor path bound separately."
+          ],
+          "original_parent_blob": "f1162c9a0780156ac30788fa193f3717d9656faa",
+          "original_blob": null,
+          "local_blob": null,
+          "upstream_final_blob": null,
+          "local_behavior": "Consolidate existing table summary output regression fixtures into data-table test file without changing fixture behavior. Final358-line file retains original invalid-output and valid-output tests; adds explicit truncated-content acceptance and merged-header workbook fixture, with DuckDB extension-install skip. No claim that accepting truncated descriptions establishes enterprise exact-table fidelity. All nonblank stripped source lines from type tableSummaryChatResult through EOF match parent deleted file; local complete252-line test file equals original commit.",
+          "upstream_final_behavior": "Final358-line file retains original invalid-output and valid-output tests; adds explicit truncated-content acceptance and merged-header workbook fixture, with DuckDB extension-install skip. No claim that accepting truncated descriptions establishes enterprise exact-table fidelity.",
+          "source_note_sha256": "b22ce0ec06d8470d391b52edbd3e2c0ff27deb2aa1c7fe80824b79b8b2ec1923"
+        },
+        {
+          "path": "internal/application/service/extract_data_table_summary_test.go",
+          "covered_changed_paths": [
+            "internal/application/service/extract_data_table_summary_test.go"
+          ],
+          "functions": [
+            "TestBuildSampleDataDescriptionIncludesDataAnalysisRows",
+            "TestBuildSampleDataDescriptionSupportsDecodedRows",
+            "TestBuildSampleDataDescriptionLimitsRows",
+            "newTableSummaryOutputFixture",
+            "TestDataTableSummaryHandleRejectsInvalidOutput",
+            "TestDataTableSummaryHandlePreservesValidOutput"
+          ],
+          "non_function_evidence": [],
+          "original_parent_blob": "4c059ef7abdcea978048550e99cc6f52d5dceb7f",
+          "original_blob": "d943381318ffafc420eac0302846f7f033fc8cfb",
+          "local_blob": "d943381318ffafc420eac0302846f7f033fc8cfb",
+          "upstream_final_blob": "dcfed412fc2134ec72d949bb53652ef78c00b68a",
+          "local_behavior": "Consolidate existing table summary output regression fixtures into data-table test file without changing fixture behavior. Final358-line file retains original invalid-output and valid-output tests; adds explicit truncated-content acceptance and merged-header workbook fixture, with DuckDB extension-install skip. No claim that accepting truncated descriptions establishes enterprise exact-table fidelity. All nonblank stripped source lines from type tableSummaryChatResult through EOF match parent deleted file; local complete252-line test file equals original commit.",
+          "upstream_final_behavior": "Final358-line file retains original invalid-output and valid-output tests; adds explicit truncated-content acceptance and merged-header workbook fixture, with DuckDB extension-install skip. No claim that accepting truncated descriptions establishes enterprise exact-table fidelity.",
+          "source_note_sha256": "b22ce0ec06d8470d391b52edbd3e2c0ff27deb2aa1c7fe80824b79b8b2ec1923"
+        }
+      ],
+      "difference": "Consolidate existing table summary output regression fixtures into data-table test file without changing fixture behavior. Final358-line file retains original invalid-output and valid-output tests; adds explicit truncated-content acceptance and merged-header workbook fixture, with DuckDB extension-install skip. No claim that accepting truncated descriptions establishes enterprise exact-table fidelity.",
+      "dependency_review": "Actual DataTableSummaryService caller/helper bodies and task/tenant/write seams reviewed in root-table-summary-two-source-review-v2.json; no production-code/config/migration modifications in this test-only commit.",
+      "risk": "Test-only consolidation does not prove truncation/numeric fidelity, model no-replay or merged-header runtime success; final native workbook fixture can skip extension installation.",
+      "validation": "SOURCE_ONLY_RUNTIME_NOT_RUN",
+      "whole_file_comparison": "All nonblank stripped source lines from type tableSummaryChatResult through EOF match parent deleted file; local complete252-line test file equals original commit.",
+      "configuration_migration_review": "No configuration/migration changes in original test-only commit.",
+      "dependency_bindings": {},
+      "private_complete_source_note": {
+        "commit": "675b06addcd76a9f9f0c515bcd6554008efc67d3",
+        "parent": "d270a844ac7684ed6eeea7e0469f3f5e37aef8ca",
+        "local": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+        "final": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "decision": "ALREADY_PRESENT",
+        "original_purpose": "Consolidate existing table summary output regression fixtures into data-table test file without changing fixture behavior.",
+        "fixture_body_transfer": "All nonblank stripped source lines from type tableSummaryChatResult through EOF match parent deleted file; local complete252-line test file equals original commit.",
+        "final_chain": "Final358-line file retains original invalid-output and valid-output tests; adds explicit truncated-content acceptance and merged-header workbook fixture, with DuckDB extension-install skip. No claim that accepting truncated descriptions establishes enterprise exact-table fidelity.",
+        "dependencies": "Actual DataTableSummaryService caller/helper bodies and task/tenant/write seams reviewed in root-table-summary-two-source-review-v2.json; no production-code/config/migration modifications in this test-only commit.",
+        "tests": "NOT_RUN",
+        "deployment": "NOT_RUN",
+        "public_count_addition": 0,
+        "maps": {
+          "parent": {
+            "internal/application/service/extract_table_summary_output_test.go": "f1162c9a0780156ac30788fa193f3717d9656faa",
+            "internal/application/service/extract_data_table_summary_test.go": "4c059ef7abdcea978048550e99cc6f52d5dceb7f"
+          },
+          "original": {
+            "internal/application/service/extract_table_summary_output_test.go": null,
+            "internal/application/service/extract_data_table_summary_test.go": "d943381318ffafc420eac0302846f7f033fc8cfb"
+          },
+          "local": {
+            "internal/application/service/extract_table_summary_output_test.go": null,
+            "internal/application/service/extract_data_table_summary_test.go": "d943381318ffafc420eac0302846f7f033fc8cfb"
+          },
+          "final": {
+            "internal/application/service/extract_table_summary_output_test.go": null,
+            "internal/application/service/extract_data_table_summary_test.go": "dcfed412fc2134ec72d949bb53652ef78c00b68a"
+          }
+        },
+        "source_files": {
+          "root-table-test-original-extract_data_table_summary_test.go.txt": "c3135109ca06c24cebd0b4064e0009ef939f6aabceb2d09d149fa8bd27bff9a6",
+          "root-table-test-local-extract_data_table_summary_test.go.txt": "c3135109ca06c24cebd0b4064e0009ef939f6aabceb2d09d149fa8bd27bff9a6",
+          "root-table-test-final-extract_data_table_summary_test.go.txt": "f8a54e3f6a462e37e27efd41435be8a5acd6d6fb18178ac0351e936fe2eaa1ec"
+        }
+      },
+      "status": "REVIEWED_SOURCE_ONLY",
+      "evidence_document": "167-retrieval-model-source-review.md",
+      "test_paths": [
+        "internal/application/service/extract_data_table_summary_test.go",
+        "internal/application/service/extract_table_summary_output_test.go"
+      ],
+      "configuration_paths": [],
+      "migration_paths": [],
+      "canonical_original_patch_sha256": "dcd0cf573fdb6dca06856294dc5e3465fa8cfea21c884f7a5d642e4317816dd0",
+      "independent_new_semantic_review_count": 1,
+      "recovered_private_review_count": 0,
+      "first_public_original_coverage_count": 1
+    },
+    "2f2bcc7aa7e82dab0b29501c39869cce55f0d07f": {
+      "decision": "ALREADY_PRESENT",
+      "upstream_prs": [
+        2582
+      ],
+      "reviewed_local_sha": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "original_parent_sha": "a3c7be10ca6f4133dc4a47396a4e1567466058f5",
+      "original_commit_paths": [
+        "internal/application/service/message_suggestion.go",
+        "internal/application/service/message_suggestion_test.go"
+      ],
+      "original_parent_blobs": {
+        "internal/application/service/message_suggestion.go": "85e15d46f337816282b555940597faddb537211b",
+        "internal/application/service/message_suggestion_test.go": "17cb2708726c3deb8eed589c0f93f3aee3626b6a"
+      },
+      "original_blobs": {
+        "internal/application/service/message_suggestion.go": "6b66d51a2364e70de575a8048070b4f67a7ba07b",
+        "internal/application/service/message_suggestion_test.go": "93ed261fa4820886eef68041253763497a464c57"
+      },
+      "local_blobs": {
+        "internal/application/service/message_suggestion.go": "d52e912b1cde912046f6c93972d5750be4223a44",
+        "internal/application/service/message_suggestion_test.go": "57368666a776a4cb186cf7bf70870f1ec17839c6"
+      },
+      "upstream_final_blobs": {
+        "internal/application/service/message_suggestion.go": "6ed5ea31340c3b1ea9a79e24c25889a138271ea1",
+        "internal/application/service/message_suggestion_test.go": "57368666a776a4cb186cf7bf70870f1ec17839c6"
+      },
+      "source_evidence": [
+        {
+          "path": "internal/application/service/message_suggestion.go",
+          "covered_changed_paths": [
+            "internal/application/service/message_suggestion.go"
+          ],
+          "functions": [
+            "generateWithModel",
+            "generateFromKnowledge",
+            "filterSuggestionItemsAgainstQuery",
+            "suggestionMatchesQuery",
+            "normalizeSuggestionText"
+          ],
+          "non_function_evidence": [],
+          "original_parent_blob": "85e15d46f337816282b555940597faddb537211b",
+          "original_blob": "6b66d51a2364e70de575a8048070b4f67a7ba07b",
+          "local_blob": "d52e912b1cde912046f6c93972d5750be4223a44",
+          "upstream_final_blob": "6ed5ea31340c3b1ea9a79e24c25889a138271ea1",
+          "local_behavior": "Model output filtered after successful JSON parsing; knowledge candidates skip normalized current-query echoes before count, allowing later finite-pool candidates to fill. Exact normalized equality only, not semantic paraphrase. CurrentQuery uses visible user Content, not RenderedContent/raw RAG prompt. ",
+          "upstream_final_behavior": "Model output filtered after successful JSON parsing; knowledge candidates skip normalized current-query echoes before count, allowing later finite-pool candidates to fill. Exact normalized equality only, not semantic paraphrase. CurrentQuery uses visible user Content, not RenderedContent/raw RAG prompt.",
+          "source_note_sha256": "da7a7ff592d087ed651096d497911049bad980ff68b46395ad058313bc178f0a"
+        },
+        {
+          "path": "internal/application/service/message_suggestion_test.go",
+          "covered_changed_paths": [
+            "internal/application/service/message_suggestion_test.go"
+          ],
+          "functions": [
+            "TestFilterSuggestionItemsAgainstQueryDropsNormalizedEchoes",
+            "TestFilterSuggestionItemsAgainstQueryKeepsAllWhenQueryEmpty",
+            "TestSuggestionMatchesQueryIgnoresPunctuationAndCase",
+            "TestMergeHybridKeepsLayoutAfterEchoRemoved"
+          ],
+          "non_function_evidence": [],
+          "original_parent_blob": "17cb2708726c3deb8eed589c0f93f3aee3626b6a",
+          "original_blob": "93ed261fa4820886eef68041253763497a464c57",
+          "local_blob": "57368666a776a4cb186cf7bf70870f1ec17839c6",
+          "upstream_final_blob": "57368666a776a4cb186cf7bf70870f1ec17839c6",
+          "local_behavior": "Model output filtered after successful JSON parsing; knowledge candidates skip normalized current-query echoes before count, allowing later finite-pool candidates to fill. Exact normalized equality only, not semantic paraphrase. CurrentQuery uses visible user Content, not RenderedContent/raw RAG prompt. ",
+          "upstream_final_behavior": "Model output filtered after successful JSON parsing; knowledge candidates skip normalized current-query echoes before count, allowing later finite-pool candidates to fill. Exact normalized equality only, not semantic paraphrase. CurrentQuery uses visible user Content, not RenderedContent/raw RAG prompt.",
+          "source_note_sha256": "da7a7ff592d087ed651096d497911049bad980ff68b46395ad058313bc178f0a"
+        }
+      ],
+      "difference": "Model output filtered after successful JSON parsing; knowledge candidates skip normalized current-query echoes before count, allowing later finite-pool candidates to fill. Exact normalized equality only, not semantic paraphrase. CurrentQuery uses visible user Content, not RenderedContent/raw RAG prompt.",
+      "dependency_review": "Local adds WithBackgroundModelUsage physical-call operation identity to generated suggestion request; final upstream lacks these3 governor lines. Preserve local and caller/execution tenant and restricted-Key candidate-scope protections.",
+      "risk": "Generated output may have fewer suggestions after filtering; no automatic second model request. Finite knowledge pool cannot guarantee requested count. Normalization removes all spaces and listed punctuation/case, so technical identifiers differing only there can collapse; it is not retrieval dedup or proof of correct business answers.",
+      "validation": "SOURCE_ONLY_RUNTIME_NOT_RUN",
+      "whole_file_comparison": "Complete original2-file patch and four original native regression bodies; local/final changed functions plus generate dispatch, parser, merge, and current-query construction seam. Unchanged full module not independently rereviewed.",
+      "configuration_migration_review": "Original has none; existing counts, locale, model selection and category validation retained.",
+      "dependency_bindings": {},
+      "private_complete_source_note": {
+        "commit": "2f2bcc7aa7e82dab0b29501c39869cce55f0d07f",
+        "parent": "a3c7be10ca6f4133dc4a47396a4e1567466058f5",
+        "local": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+        "final": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "decision": "ALREADY_PRESENT",
+        "original_paths": [
+          "internal/application/service/message_suggestion.go",
+          "internal/application/service/message_suggestion_test.go"
+        ],
+        "source_scope": "Complete original2-file patch and four original native regression bodies; local/final changed functions plus generate dispatch, parser, merge, and current-query construction seam. Unchanged full module not independently rereviewed.",
+        "behavior": "Model output filtered after successful JSON parsing; knowledge candidates skip normalized current-query echoes before count, allowing later finite-pool candidates to fill. Exact normalized equality only, not semantic paraphrase. CurrentQuery uses visible user Content, not RenderedContent/raw RAG prompt.",
+        "enterprise_preservation": "Local adds WithBackgroundModelUsage physical-call operation identity to generated suggestion request; final upstream lacks these3 governor lines. Preserve local and caller/execution tenant and restricted-Key candidate-scope protections.",
+        "risk": "Generated output may have fewer suggestions after filtering; no automatic second model request. Finite knowledge pool cannot guarantee requested count. Normalization removes all spaces and listed punctuation/case, so technical identifiers differing only there can collapse; it is not retrieval dedup or proof of correct business answers.",
+        "configuration_migrations": "Original has none; existing counts, locale, model selection and category validation retained.",
+        "native_tests_identical_original_local": [
+          "TestFilterSuggestionItemsAgainstQueryDropsNormalizedEchoes",
+          "TestFilterSuggestionItemsAgainstQueryKeepsAllWhenQueryEmpty",
+          "TestSuggestionMatchesQueryIgnoresPunctuationAndCase",
+          "TestMergeHybridKeepsLayoutAfterEchoRemoved"
+        ],
+        "tests": "NOT_RUN",
+        "public_count_addition": 0,
+        "maps": {
+          "parent": {
+            "internal/application/service/message_suggestion.go": "85e15d46f337816282b555940597faddb537211b",
+            "internal/application/service/message_suggestion_test.go": "17cb2708726c3deb8eed589c0f93f3aee3626b6a"
+          },
+          "original": {
+            "internal/application/service/message_suggestion.go": "6b66d51a2364e70de575a8048070b4f67a7ba07b",
+            "internal/application/service/message_suggestion_test.go": "93ed261fa4820886eef68041253763497a464c57"
+          },
+          "local": {
+            "internal/application/service/message_suggestion.go": "d52e912b1cde912046f6c93972d5750be4223a44",
+            "internal/application/service/message_suggestion_test.go": "57368666a776a4cb186cf7bf70870f1ec17839c6"
+          },
+          "final": {
+            "internal/application/service/message_suggestion.go": "6ed5ea31340c3b1ea9a79e24c25889a138271ea1",
+            "internal/application/service/message_suggestion_test.go": "57368666a776a4cb186cf7bf70870f1ec17839c6"
+          }
+        },
+        "original_patch_sha256": "071a185fd0142434763238ecc705ed2b87a286aedf9c693df38e8e9e6a3049c1"
+      },
+      "status": "REVIEWED_SOURCE_ONLY",
+      "evidence_document": "167-retrieval-model-source-review.md",
+      "test_paths": [
+        "internal/application/service/message_suggestion_test.go"
+      ],
+      "configuration_paths": [],
+      "migration_paths": [],
+      "canonical_original_patch_sha256": "071a185fd0142434763238ecc705ed2b87a286aedf9c693df38e8e9e6a3049c1",
+      "independent_new_semantic_review_count": 1,
+      "recovered_private_review_count": 0,
+      "first_public_original_coverage_count": 1
+    },
+    "dba9127558c3df160c8ff181e2a0a99172ae7c75": {
+      "decision": "ALREADY_PRESENT",
+      "upstream_prs": [],
+      "reviewed_local_sha": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "original_parent_sha": "176aa0d02b30b64634d55d000b6b44e00ec0310a",
+      "original_commit_paths": [
+        "website-docs/04-api/02-api-model-system.md"
+      ],
+      "original_parent_blobs": {
+        "website-docs/04-api/02-api-model-system.md": "043bb183877a1cf702536f852a18587c55d69411"
+      },
+      "original_blobs": {
+        "website-docs/04-api/02-api-model-system.md": "127cfdfbd04ae82a103b5b8af788c1c36d51d931"
+      },
+      "local_blobs": {
+        "website-docs/04-api/02-api-model-system.md": "127cfdfbd04ae82a103b5b8af788c1c36d51d931"
+      },
+      "upstream_final_blobs": {
+        "website-docs/04-api/02-api-model-system.md": "4895a0d4736f3ebd91168b3ae3c26237d4620ab7"
+      },
+      "source_evidence": [
+        {
+          "path": "website-docs/04-api/02-api-model-system.md",
+          "covered_changed_paths": [
+            "website-docs/04-api/02-api-model-system.md"
+          ],
+          "functions": [],
+          "non_function_evidence": [
+            "Complete19-line POST /api/v1/models/:id/copy documentation addition: Admin+, display_name bound, stored credential cloning/no client credential retransmission,201 redacted DTO and400/404 conditions. Exact subsection equal original/local/final."
+          ],
+          "original_parent_blob": "043bb183877a1cf702536f852a18587c55d69411",
+          "original_blob": "127cfdfbd04ae82a103b5b8af788c1c36d51d931",
+          "local_blob": "127cfdfbd04ae82a103b5b8af788c1c36d51d931",
+          "upstream_final_blob": "4895a0d4736f3ebd91168b3ae3c26237d4620ab7",
+          "local_behavior": "Admin+ POST copy accepts display_name only; copies full persisted model parameters server-side with tenant repository scope, preserves upstream Name, clears builtin/default through zero fields, skips download for active local model. Response uses credential-redacting DTO. ",
+          "upstream_final_behavior": "Admin+ POST copy accepts display_name only; copies full persisted model parameters server-side with tenant repository scope, preserves upstream Name, clears builtin/default through zero fields, skips download for active local model. Response uses credential-redacting DTO.",
+          "source_note_sha256": "0fce5151b102eec9c32caac89f3a8a2b225eade1c8bb079ce0128297859dfddf"
+        }
+      ],
+      "difference": "Admin+ POST copy accepts display_name only; copies full persisted model parameters server-side with tenant repository scope, preserves upstream Name, clears builtin/default through zero fields, skips download for active local model. Response uses credential-redacting DTO.",
+      "dependency_review": "Actual NewModelResponse constructor excludes APIKey/AppSecret by DTO construction; applies integration visibility/builtin controls and global vendor-secret redaction without mutating stored maps. Existing native handler test inspected, runtime NOT_RUN. Actual NewModelResponse constructor excludes APIKey/AppSecret by DTO construction; applies integration visibility/builtin controls and global vendor-secret redaction without mutating stored maps. Existing native handler test inspected, runtime NOT_RUN.",
+      "risk": "Copy can download inactive local models; configuration copying is not a no-charge inference or credential rotation guarantee. Do not infer cross-space permission coverage from tenant repository argument or frontend roles alone. Final additions elsewhere in API guide for messages batching/update semantics are outside this original documentation purpose and stay separate queued reviews.",
+      "validation": "SOURCE_ONLY_RUNTIME_NOT_RUN",
+      "whole_file_comparison": "Complete original single-path19-line documentation patch; exact complete copy subsection equal original/local/final. Actual handler/service/router and native handler/service test bodies inspected; no claim of full model subsystem fresh audit.",
+      "configuration_migration_review": "None in original documentation-only patch.",
+      "dependency_bindings": {
+        "internal/handler/model.go": {
+          "f3b569df78596d84eaf4cf1c9988528a4c099e0a": "cd72d77f4dbe5fe08819e655b5581e9963c2aa72",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "47c5951b76fd89ef3dc938d705d259e6ba6b7ca5"
+        },
+        "internal/application/service/model.go": {
+          "f3b569df78596d84eaf4cf1c9988528a4c099e0a": "cee5a9956ee020c093c691a2700c087a0b8802f2",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "563c1a782ff1eec4f4bad2727050dc8c8044832b"
+        },
+        "internal/router/routes_infra.go": {
+          "f3b569df78596d84eaf4cf1c9988528a4c099e0a": "47f0b5ee2fd80568d6d8bba131d202cb1f08671f",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "10f38ef729f8dd1ead228dc2237794c586015d04"
+        },
+        "internal/handler/model_copy_test.go": {
+          "f3b569df78596d84eaf4cf1c9988528a4c099e0a": "fce7f3a1a5fa96c327819410fd8dcb9fee8bf9b9",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "81eadb4e81a5ee0522a48d4e70c0693b5f98ece5"
+        },
+        "internal/application/service/model_copy_test.go": {
+          "f3b569df78596d84eaf4cf1c9988528a4c099e0a": "1380a3306323561e04225a8bda54c792bc5abc40",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "c61e3dab5ed8dcf7e4c5790e3a65ac014c8a5bae"
+        },
+        "internal/handler/dto/model.go": {
+          "f3b569df78596d84eaf4cf1c9988528a4c099e0a": "7b4f38f50a95772d2a9e7c707b9bc46c207994f0",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "0a6d3571f62af03a94db21ee9d016f05e56f9e8b"
+        }
+      },
+      "private_complete_source_note": {
+        "commit": "dba9127558c3df160c8ff181e2a0a99172ae7c75",
+        "parent": "176aa0d02b30b64634d55d000b6b44e00ec0310a",
+        "local": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+        "final": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "decision": "ALREADY_PRESENT",
+        "original_paths": [
+          "website-docs/04-api/02-api-model-system.md"
+        ],
+        "scope": "Complete original single-path19-line documentation patch; exact complete copy subsection equal original/local/final. Actual handler/service/router and native handler/service test bodies inspected; no claim of full model subsystem fresh audit.",
+        "behavior": "Admin+ POST copy accepts display_name only; copies full persisted model parameters server-side with tenant repository scope, preserves upstream Name, clears builtin/default through zero fields, skips download for active local model. Response uses credential-redacting DTO.",
+        "tests_source": "Handler fixture verifies201/name/display-name and credential omission; service fixtures verify name/credential deep clone and no original mutation, active-local no download, builtin/missing/empty/overlong rejection. These were inspected, not executed in this source batch.",
+        "risk": "Copy can download inactive local models; configuration copying is not a no-charge inference or credential rotation guarantee. Do not infer cross-space permission coverage from tenant repository argument or frontend roles alone. Final additions elsewhere in API guide for messages batching/update semantics are outside this original documentation purpose and stay separate queued reviews.",
+        "tests": "NOT_RUN",
+        "configuration_migrations": "None in original documentation-only patch.",
+        "public_count_addition": 0,
+        "maps": {
+          "parent": {
+            "website-docs/04-api/02-api-model-system.md": "043bb183877a1cf702536f852a18587c55d69411"
+          },
+          "original": {
+            "website-docs/04-api/02-api-model-system.md": "127cfdfbd04ae82a103b5b8af788c1c36d51d931"
+          },
+          "local": {
+            "website-docs/04-api/02-api-model-system.md": "127cfdfbd04ae82a103b5b8af788c1c36d51d931"
+          },
+          "final": {
+            "website-docs/04-api/02-api-model-system.md": "4895a0d4736f3ebd91168b3ae3c26237d4620ab7"
+          }
+        },
+        "dependency_maps": {
+          "internal/handler/model.go": {
+            "f3b569df78596d84eaf4cf1c9988528a4c099e0a": "cd72d77f4dbe5fe08819e655b5581e9963c2aa72",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "47c5951b76fd89ef3dc938d705d259e6ba6b7ca5"
+          },
+          "internal/application/service/model.go": {
+            "f3b569df78596d84eaf4cf1c9988528a4c099e0a": "cee5a9956ee020c093c691a2700c087a0b8802f2",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "563c1a782ff1eec4f4bad2727050dc8c8044832b"
+          },
+          "internal/router/routes_infra.go": {
+            "f3b569df78596d84eaf4cf1c9988528a4c099e0a": "47f0b5ee2fd80568d6d8bba131d202cb1f08671f",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "10f38ef729f8dd1ead228dc2237794c586015d04"
+          },
+          "internal/handler/model_copy_test.go": {
+            "f3b569df78596d84eaf4cf1c9988528a4c099e0a": "fce7f3a1a5fa96c327819410fd8dcb9fee8bf9b9",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "81eadb4e81a5ee0522a48d4e70c0693b5f98ece5"
+          },
+          "internal/application/service/model_copy_test.go": {
+            "f3b569df78596d84eaf4cf1c9988528a4c099e0a": "1380a3306323561e04225a8bda54c792bc5abc40",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "c61e3dab5ed8dcf7e4c5790e3a65ac014c8a5bae"
+          },
+          "internal/handler/dto/model.go": {
+            "f3b569df78596d84eaf4cf1c9988528a4c099e0a": "7b4f38f50a95772d2a9e7c707b9bc46c207994f0",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "0a6d3571f62af03a94db21ee9d016f05e56f9e8b"
+          }
+        },
+        "original_patch_sha256": "09e4961b71f7850bd8acd6dc8c25dd58045430f8b5db62db9dbacac272885308",
+        "dto_source_followup": "Actual NewModelResponse constructor excludes APIKey/AppSecret by DTO construction; applies integration visibility/builtin controls and global vendor-secret redaction without mutating stored maps. Existing native handler test inspected, runtime NOT_RUN.",
+        "parent_artifact_sha256": "949d54bb2e9ce79bab4495b2d4abe46da311b3b34af45b35a45aecc8c5e4f54a"
+      },
+      "status": "REVIEWED_SOURCE_ONLY",
+      "evidence_document": "167-retrieval-model-source-review.md",
+      "test_paths": [],
+      "configuration_paths": [],
+      "migration_paths": [],
+      "canonical_original_patch_sha256": "09e4961b71f7850bd8acd6dc8c25dd58045430f8b5db62db9dbacac272885308",
+      "independent_new_semantic_review_count": 1,
+      "recovered_private_review_count": 0,
+      "first_public_original_coverage_count": 1
+    }
+  },
+  "existing_public_records_modified": 0,
+  "existing_registry_before_sha256": "111c5df6f07ef825dd21777fea9a3948ac4bbf78848b0582ee0943c125ca438f",
+  "static_checks": {
+    "four_blob_or_null_bindings": 92,
+    "original_path_instances": 23,
+    "dependency_bindings": 22
+  },
+  "primary_file_identity_checks": {
+    "5bf2ae1cc27aa555957dc1c258968c5b36246b26": {
+      "frozen_local_sha": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+      "publication_sha": "7b26564355bb385e7baaa6a25b0cf476f45dbdc9",
+      "different_primary_paths": [],
+      "scope": "Primary file identity only; not a claim that unchanged dependency modules or existing939 records were freshly semantically re-reviewed."
+    },
+    "e3d52e83530126780696090d06fa0777160594cd": {
+      "frozen_local_sha": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+      "publication_sha": "7b26564355bb385e7baaa6a25b0cf476f45dbdc9",
+      "different_primary_paths": [],
+      "scope": "Primary file identity only; not a claim that unchanged dependency modules or existing939 records were freshly semantically re-reviewed."
+    },
+    "6da4b3acc73d95ac2dab44cf0ad91649e69c9fa0": {
+      "frozen_local_sha": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+      "publication_sha": "7b26564355bb385e7baaa6a25b0cf476f45dbdc9",
+      "different_primary_paths": [],
+      "scope": "Primary file identity only; not a claim that unchanged dependency modules or existing939 records were freshly semantically re-reviewed."
+    },
+    "1e4389bb218639b4e5e0ac02fd60aa675024bbb4": {
+      "frozen_local_sha": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+      "publication_sha": "7b26564355bb385e7baaa6a25b0cf476f45dbdc9",
+      "different_primary_paths": [],
+      "scope": "Primary file identity only; not a claim that unchanged dependency modules or existing939 records were freshly semantically re-reviewed."
+    },
+    "ef938f9114cc82e799c56b5bde2b3aca9bc3832c": {
+      "frozen_local_sha": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+      "publication_sha": "7b26564355bb385e7baaa6a25b0cf476f45dbdc9",
+      "different_primary_paths": [],
+      "scope": "Primary file identity only; not a claim that unchanged dependency modules or existing939 records were freshly semantically re-reviewed."
+    },
+    "df7e84eb302ba51897863eec340b51b259ee00f4": {
+      "frozen_local_sha": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+      "publication_sha": "7b26564355bb385e7baaa6a25b0cf476f45dbdc9",
+      "different_primary_paths": [],
+      "scope": "Primary file identity only; not a claim that unchanged dependency modules or existing939 records were freshly semantically re-reviewed."
+    },
+    "07a5af673ec551eec3fd8da0abc7b766d5d4d3d5": {
+      "frozen_local_sha": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+      "publication_sha": "7b26564355bb385e7baaa6a25b0cf476f45dbdc9",
+      "different_primary_paths": [],
+      "scope": "Primary file identity only; not a claim that unchanged dependency modules or existing939 records were freshly semantically re-reviewed."
+    },
+    "436d02fdf3865279df3ff3bc14a91057b56d0464": {
+      "frozen_local_sha": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+      "publication_sha": "7b26564355bb385e7baaa6a25b0cf476f45dbdc9",
+      "different_primary_paths": [],
+      "scope": "Primary file identity only; not a claim that unchanged dependency modules or existing939 records were freshly semantically re-reviewed."
+    },
+    "d270a844ac7684ed6eeea7e0469f3f5e37aef8ca": {
+      "frozen_local_sha": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+      "publication_sha": "7b26564355bb385e7baaa6a25b0cf476f45dbdc9",
+      "different_primary_paths": [],
+      "scope": "Primary file identity only; not a claim that unchanged dependency modules or existing939 records were freshly semantically re-reviewed."
+    },
+    "d528d1fc3ca60f331befe1ba8c0ce28962024bd3": {
+      "frozen_local_sha": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+      "publication_sha": "7b26564355bb385e7baaa6a25b0cf476f45dbdc9",
+      "different_primary_paths": [],
+      "scope": "Primary file identity only; not a claim that unchanged dependency modules or existing939 records were freshly semantically re-reviewed."
+    },
+    "675b06addcd76a9f9f0c515bcd6554008efc67d3": {
+      "frozen_local_sha": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+      "publication_sha": "7b26564355bb385e7baaa6a25b0cf476f45dbdc9",
+      "different_primary_paths": [],
+      "scope": "Primary file identity only; not a claim that unchanged dependency modules or existing939 records were freshly semantically re-reviewed."
+    },
+    "2f2bcc7aa7e82dab0b29501c39869cce55f0d07f": {
+      "frozen_local_sha": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+      "publication_sha": "7b26564355bb385e7baaa6a25b0cf476f45dbdc9",
+      "different_primary_paths": [],
+      "scope": "Primary file identity only; not a claim that unchanged dependency modules or existing939 records were freshly semantically re-reviewed."
+    },
+    "dba9127558c3df160c8ff181e2a0a99172ae7c75": {
+      "frozen_local_sha": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+      "publication_sha": "7b26564355bb385e7baaa6a25b0cf476f45dbdc9",
+      "different_primary_paths": [],
+      "scope": "Primary file identity only; not a claim that unchanged dependency modules or existing939 records were freshly semantically re-reviewed."
+    }
+  },
+  "runtime": {
+    "tests": "NOT_RUN",
+    "deployment": "NOT_RUN",
+    "business_ab": "NOT_RUN",
+    "production": "NOT_RUN"
+  }
+}

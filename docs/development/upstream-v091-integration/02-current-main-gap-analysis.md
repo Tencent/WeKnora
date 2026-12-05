@@ -1,5 +1,10 @@
 # 当前 main 差异与已核实缺陷
 
+## Batch167 source checkpoint
+
+952 REVIEWED / full1242 pending290; original853 pending0. This batch adds13 first independent original-purpose reviews,23 original changed-path instances; all13 decisions are ALREADY_PRESENT for those original purposes. Existing939 records remain unchanged. Frozen source is f3b569df, final v0.9.1 is71c32af; primary files also match publication main7b265643, but this does not claim fresh review of all dependencies or existing records. Follow-up compaction/history/graph/table gaps remain explicitly queued. [Batch and limits](167-retrieval-model-source-review.md), [per-commit source evidence](evidence/batch167-source-coverage.json). Source-only; runtime/business/deployment PASS is not implied.
+
+
 ## Batch161 source checkpoint
 
 939 REVIEWED; full1242 pending303; original853 pending0. This batch adds50 first independent source reviews and2 recovered complete reviews, covering366 original changed-path instances. All52 decisions are ALREADY_PRESENT for their original purpose; later final-chain gaps remain explicitly recorded and are not treated as implemented. Existing887 records are unchanged. Per-row source is frozen70be/1be; inventory baseline221 is preserved. This is not a global current-main freshness claim. See [161-module-batch-source-review.md](161-module-batch-source-review.md) and [source evidence](evidence/batch161-source-coverage.json). Source-only: no new runtime/business/production PASS.
