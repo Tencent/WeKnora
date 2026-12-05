@@ -32,6 +32,7 @@ import (
 
 // KnowledgeBaseHandler defines the HTTP handler for knowledge base operations
 type KnowledgeBaseHandler struct {
+	citations          *repository.DocumentCitationRepository
 	cfg                *config.Config
 	service            interfaces.KnowledgeBaseService
 	profileService     interfaces.KnowledgeBaseProfileService
@@ -63,8 +64,16 @@ func NewKnowledgeBaseHandler(
 	fileService interfaces.FileService,
 	storageResolver interfaces.StorageBackendResolver,
 	profileService interfaces.KnowledgeBaseProfileService,
+	citations ...*repository.DocumentCitationRepository,
 ) *KnowledgeBaseHandler {
+	// The citation repository is optional so existing narrow callers keep
+	// compiling; production wires it through NewKnowledgeBaseHandlerWithCitations.
+	var citationRepository *repository.DocumentCitationRepository
+	if len(citations) > 0 {
+		citationRepository = citations[0]
+	}
 	return &KnowledgeBaseHandler{
+		citations:          citationRepository,
 		cfg:                cfg,
 		profileService:     profileService,
 		service:            service,
@@ -77,6 +86,29 @@ func NewKnowledgeBaseHandler(
 		fileService:        fileService,
 		storageResolver:    storageResolver,
 	}
+}
+
+// NewKnowledgeBaseHandlerWithCitations is the non-variadic constructor used by
+// the dependency container, which does not inject variadic parameters.
+func NewKnowledgeBaseHandlerWithCitations(
+	cfg *config.Config,
+	service interfaces.KnowledgeBaseService,
+	knowledgeService interfaces.KnowledgeService,
+	kbShareService interfaces.KBShareService,
+	agentShareService interfaces.AgentShareService,
+	asynqClient interfaces.TaskEnqueuer,
+	vectorStoreService interfaces.VectorStoreService,
+	userService interfaces.UserService,
+	fileService interfaces.FileService,
+	storageResolver interfaces.StorageBackendResolver,
+	profileService interfaces.KnowledgeBaseProfileService,
+	citations *repository.DocumentCitationRepository,
+) *KnowledgeBaseHandler {
+	return NewKnowledgeBaseHandler(
+		cfg, service, knowledgeService, kbShareService, agentShareService,
+		asynqClient, vectorStoreService, userService, fileService,
+		storageResolver, profileService, citations,
+	)
 }
 
 // resolveResourceRewriter builds the storage-reference rewriter for one response
