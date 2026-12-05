@@ -442,6 +442,11 @@ type KBDeletePayload struct {
 	// soft-delete) so the async worker can resolve the right store. nil means
 	// the KB had no binding — falls back to EffectiveEngines.
 	VectorStoreID *string `json:"vector_store_id,omitempty"`
+	// StorageBackendID and StorageProvider snapshot the KB's storage binding
+	// before soft-delete so the async worker removes physical files and
+	// extracted images from the exact backend the KB used.
+	StorageBackendID *string `json:"storage_backend_id,omitempty"`
+	StorageProvider  string  `json:"storage_provider,omitempty"`
 }
 
 // KnowledgeListDeletePayload represents the batch knowledge delete task payload
