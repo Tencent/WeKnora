@@ -249,6 +249,18 @@ func TestDocsSearch_HasMore(t *testing.T) {
 		assert.True(t, m.HasMore, "has_more must be true when results exceed --limit")
 	})
 
+	t.Run("first page has more matches without a second request", func(t *testing.T) {
+		out, _ := iostreams.SetForTest(t)
+		svc := &fakeDocsSearchSvc{pages: map[int][]sdk.Knowledge{1: page[:2]}, total: 10}
+		require.NoError(t, runDocsSearch(context.Background(),
+			&DocsSearchOptions{Query: "needle", KBID: "kb1", Limit: 20, PageSize: 2, AllPages: false},
+			&cmdutil.FormatOptions{Mode: cmdutil.FormatJSON}, svc))
+		m := parse(t, out.String())
+		assert.Equal(t, 2, m.Count)
+		assert.True(t, m.HasMore)
+		assert.Equal(t, []int{1}, svc.calls)
+	})
+
 	t.Run("fits -> has_more false", func(t *testing.T) {
 		out, _ := iostreams.SetForTest(t)
 		svc := &fakeDocsSearchSvc{pages: map[int][]sdk.Knowledge{1: page[:2]}, total: 2}
