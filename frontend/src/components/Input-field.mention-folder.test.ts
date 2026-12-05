@@ -78,6 +78,7 @@ for (const stage of ['kb', 'tags', 'capabilities', 'skills']) {
       ref, console: { log() {}, error() {} }, mentionLoading: loading,
       mentionGroupCounts: ref({}), mentionOffset: ref(0), mentionItems: ref([]),
       mentionHasMore: ref(false), mentionActiveIndex: ref(0), mentionAllowedKbIds: ref(null),
+      isMentionScopeLocked: ref(false),
       mentionBrowserKbs: ref([]), sharedAgentKbList: ref([]), sharedAgentOrgName: ref(''),
       settingsStore: {}, selectedAgentId: ref('agent'), knowledgeBases: ref([{ id: 'kb', name: 'Library' }]),
       orgStore: { sharedKnowledgeBases: [] }, hasAgentConfig: ref(false),

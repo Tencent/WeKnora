@@ -126,6 +126,8 @@ export default {
     reconnectShort: '재연결 대기 중'
   },
   chat: {
+    artifactAttachmentHint: '생성된 파일을 선택하여 이 대화의 첨부 파일로 복사합니다.',
+    artifactAttachmentLoading: '생성된 파일을 불러오는 중…',
     memoryUsedCount: '기억 {count}개를 참고했습니다',
     memoryForget: '이 기억 삭제',
     memoryForgotten: '기억을 삭제했습니다',

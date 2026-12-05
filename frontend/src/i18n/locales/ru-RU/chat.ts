@@ -126,6 +126,8 @@ export default {
     reconnectShort: 'Ожидание подключения'
   },
   chat: {
+    artifactAttachmentHint: 'Выберите созданный файл, чтобы скопировать его как вложение в этот чат.',
+    artifactAttachmentLoading: 'Загрузка созданного файла…',
     memoryUsedCount: 'Использовано записей памяти: {count}',
     memoryForget: 'Удалить эту запись',
     memoryForgotten: 'Запись удалена',

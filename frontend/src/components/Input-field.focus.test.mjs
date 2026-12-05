@@ -8,6 +8,14 @@ const source = readFileSync(new URL('./Input-field.vue', import.meta.url), 'utf8
 const focusCode = source.slice(source.indexOf('const focusInput ='), source.indexOf('const onInput ='))
 const sendCode = source.slice(source.indexOf('const createSession ='), source.indexOf('const updateAgentModeDropdownPosition ='))
 
+test('sending waits until a selected generated file has finished downloading', async () => {
+  const send = vm.runInNewContext(ts.transpile(`${sendCode}\ncreateSession`), {
+    props: {}, artifactDownloading: { value: true },
+    emit: () => assert.fail('must not submit before the attachment is available'),
+  })
+  await send('Update this report')
+})
+
 test('host page navigation preserves the assistant draft and uploads but clears the main chat composer', () => {
   const start = source.indexOf('onBeforeRouteUpdate(')
   const routeCode = source.slice(start, source.indexOf('defineExpose(', start))
@@ -39,6 +47,7 @@ for (const mode of ['normal', 'embedded', 'after', 'inject']) {
     const context = {
       props: { isReplying: ['after', 'inject'].includes(mode), canSteer: true, embeddedMode: mode === 'embedded' },
       uploadedAttachments: { value: [] }, uploadedImages: { value: [] },
+      artifactDownloading: { value: false },
       allSelectedItems: { value: [] }, selectedModelId: { value: 'model' },
       composerModelId: { value: 'host-model' },
       selectedAgent: { value: { config: {} } },
@@ -92,6 +101,7 @@ for (const embeddedMode of [false, true]) {
       const send = vm.runInNewContext(ts.transpile(`${sendCode}\ncreateSession`), {
         props: { embeddedMode, isReplying: true, canSteer: true },
         uploadedAttachments: { value: [] }, uploadedImages: { value: [] },
+        artifactDownloading: { value: false },
         allSelectedItems: { value: selected },
         emit: (...args) => { emitted = args },
         clearvalue() {}, focusInput: async () => {},
@@ -108,7 +118,8 @@ for (const embeddedMode of [false, true]) {
 }
 
 test('teardown blurs the active textarea before it is detached', () => {
-  const code = source.slice(source.indexOf('onBeforeUnmount(() =>'), source.indexOf('onUnmounted(() =>'))
+  const start = source.indexOf('onBeforeUnmount(() =>')
+  const code = source.slice(start, source.indexOf('onUnmounted(() =>', start))
   let teardown, blurred = false
   const textarea = { isConnected: true, blur: () => { blurred = true } }
   vm.runInNewContext(code, {
