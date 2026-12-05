@@ -191,6 +191,7 @@ func newDocumentWriteFixture(t *testing.T) *documentWriteFixture {
 			&types.Knowledge{},
 			&types.Chunk{},
 			&types.KnowledgeTag{},
+			&types.KnowledgeTagSeqID{},
 			&types.KnowledgeTagRelation{},
 			&types.ChunkRevision{},
 		),
