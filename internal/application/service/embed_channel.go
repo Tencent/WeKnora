@@ -265,6 +265,36 @@ func (s *embedChannelService) PublicConfig(ctx context.Context, ch *types.EmbedC
 	}
 }
 
+// EmbedFileScope mirrors chunkAllowedForEmbed: an agent that selects explicit
+// KBs scopes the file proxy to those KBs, "none" disables it, and any other
+// mode leaves the whole workspace eligible (still requiring a live KB binding).
+func (s *embedChannelService) EmbedFileScope(ctx context.Context, ch *types.EmbedChannel) types.EmbedFileScope {
+	if ch == nil {
+		return types.EmbedFileScope{}
+	}
+	agent, err := s.agentService.GetAgentByID(ctx, ch.AgentID)
+	if err != nil || agent == nil {
+		return types.EmbedFileScope{}
+	}
+	switch agent.Config.KBSelectionMode {
+	case "none":
+		return types.EmbedFileScope{}
+	case "selected":
+		kbIDs := make([]string, 0, len(agent.Config.KnowledgeBases))
+		for _, kbID := range agent.Config.KnowledgeBases {
+			if kbID = strings.TrimSpace(kbID); kbID != "" {
+				kbIDs = append(kbIDs, kbID)
+			}
+		}
+		if len(kbIDs) == 0 {
+			return types.EmbedFileScope{}
+		}
+		return types.EmbedFileScope{Allowed: true, KnowledgeBaseIDs: kbIDs}
+	default:
+		return types.EmbedFileScope{Allowed: true}
+	}
+}
+
 func (s *embedChannelService) EmbedChunk(
 	ctx context.Context, ch *types.EmbedChannel, chunkID string,
 ) (*types.Chunk, error) {
