@@ -1,30 +1,30 @@
 <template>
   <t-button variant="text" size="small" class="recovery-trigger" @click="open">
     <t-icon :name="failedTotal > 0 ? 'error-circle' : 'file'" />
-    <span>{{ t('wikiRecovery.documents') }}</span>
+    <span>{{ t('knowledgeEditor.wikiRecovery.documents') }}</span>
     <span v-if="failedTotal > 0" class="recovery-trigger-count">{{ failedTotal }}</span>
   </t-button>
-  <t-drawer v-model:visible="visible" :header="t('wikiRecovery.documents')" size="min(900px, 95vw)"
+  <t-drawer v-model:visible="visible" :header="t('knowledgeEditor.wikiRecovery.documents')" size="min(900px, 95vw)"
     :footer="false" class="wiki-recovery-drawer">
     <section class="recovery-panel">
       <div class="recovery-intro">
         <t-icon name="info-circle" size="16px" />
-        <p>{{ t('wikiRecovery.description') }} {{ t('wikiRecovery.accounting') }}</p>
+        <p>{{ t('knowledgeEditor.wikiRecovery.description') }} {{ t('knowledgeEditor.wikiRecovery.accounting') }}</p>
       </div>
       <div class="recovery-controls">
         <div class="recovery-filters">
           <t-select v-model="status" class="recovery-filter" :options="filters" @change="changeFilter" />
           <t-button variant="outline" :loading="loading" @click="load">
-            {{ t('wikiRecovery.refresh') }}
+            {{ t('knowledgeEditor.wikiRecovery.refresh') }}
           </t-button>
         </div>
         <div v-if="canEdit && failedIds.length > 0" class="recovery-batch-actions">
           <t-checkbox :checked="selected.length === failedIds.length"
             @change="(checked: boolean) => selected = checked ? [...failedIds] : []">
-            {{ t('wikiRecovery.selectPage') }}
+            {{ t('knowledgeEditor.wikiRecovery.selectPage') }}
           </t-checkbox>
           <t-button :disabled="selected.length === 0" :loading="retrying" @click="retry(selected)">
-            {{ t('wikiRecovery.retrySelected', { count: selected.length }) }}
+            {{ t('knowledgeEditor.wikiRecovery.retrySelected', { count: selected.length }) }}
           </t-button>
         </div>
       </div>
@@ -40,36 +40,36 @@
                 @click="emit('open-source-doc', doc.knowledge_id)">{{ doc.title }}</t-button>
             </div>
             <t-tag :theme="wikiStatusTheme(doc.wiki_status)" variant="light" size="small">
-              {{ t(`wikiRecovery.${doc.wiki_status}`) }}
+              {{ t(`knowledgeEditor.wikiRecovery.${doc.wiki_status}`) }}
             </t-tag>
           </div>
           <div class="recovery-source-status">
-            {{ t('wikiRecovery.sourceStatus') }}：{{ sourceStatusLabel(doc.parse_status) }}
+            {{ t('knowledgeEditor.wikiRecovery.sourceStatus') }}：{{ sourceStatusLabel(doc.parse_status) }}
           </div>
           <div v-if="doc.wiki_updated_at" class="recovery-source-status">
             <template v-if="doc.pages_total">
-              {{ t('wikiRecovery.pages', { done: doc.pages_done, total: doc.pages_total }) }} ·
+              {{ t('knowledgeEditor.wikiRecovery.pages', { done: doc.pages_done, total: doc.pages_total }) }} ·
             </template>
-            {{ t('wikiRecovery.progress', { retries: Math.max(0, doc.fail_count - 1), pageRetries: doc.page_retries }) }}
+            {{ t('knowledgeEditor.wikiRecovery.progress', { retries: Math.max(0, doc.fail_count - 1), pageRetries: doc.page_retries }) }}
             · {{ new Date(doc.wiki_updated_at).toLocaleString(locale) }}
             <br />
-            {{ t('wikiRecovery.usage', { calls: doc.model_calls, reported: doc.reported_calls, tokens: doc.reported_calls ? doc.tokens.toLocaleString() : '—' }) }}
+            {{ t('knowledgeEditor.wikiRecovery.usage', { calls: doc.model_calls, reported: doc.reported_calls, tokens: doc.reported_calls ? doc.tokens.toLocaleString() : '—' }) }}
           </div>
           <details v-if="canRetry(doc)" class="recovery-error">
-            <summary>{{ t('wikiRecovery.failureDetails') }}</summary>
+            <summary>{{ t('knowledgeEditor.wikiRecovery.failureDetails') }}</summary>
             <pre>{{ doc.last_error }}</pre>
           </details>
           <div class="recovery-document-actions">
             <t-button size="small" variant="text" @click="showPages(doc.knowledge_id)">
-              {{ t('wikiRecovery.relatedPages') }}
+              {{ t('knowledgeEditor.wikiRecovery.relatedPages') }}
             </t-button>
             <t-button v-if="canEdit && canRetry(doc)" size="small" variant="outline"
-              :loading="retrying" @click="retry([doc.knowledge_id])">{{ t('wikiRecovery.retry') }}</t-button>
+              :loading="retrying" @click="retry([doc.knowledge_id])">{{ t('knowledgeEditor.wikiRecovery.retry') }}</t-button>
           </div>
         </article>
         <div v-if="!loading && documents.length === 0" class="recovery-empty" role="status">
           <t-icon name="file" size="40px" />
-          <p>{{ t('wikiRecovery.empty') }}</p>
+          <p>{{ t('knowledgeEditor.wikiRecovery.empty') }}</p>
         </div>
       </t-loading>
       <div v-if="total > 0" class="recovery-pagination">
@@ -77,14 +77,14 @@
           @current-change="load" />
       </div>
     </section>
-    <t-dialog v-model:visible="pagesVisible" :header="t('wikiRecovery.relatedPages')" :footer="false">
+    <t-dialog v-model:visible="pagesVisible" :header="t('knowledgeEditor.wikiRecovery.relatedPages')" :footer="false">
       <t-loading :loading="pagesLoading">
         <t-alert v-if="pagesError" theme="error" :message="pagesError" />
         <div v-for="item in relatedPages" :key="item.slug">
           <t-button variant="text" @click="openPage(item.slug)">{{ item.title }}</t-button>
         </div>
         <t-empty v-if="!pagesLoading && !pagesError && relatedPages.length === 0"
-          :description="t('wikiRecovery.noPages')" />
+          :description="t('knowledgeEditor.wikiRecovery.noPages')" />
         <t-pagination v-if="pagesTotal > 20" v-model:current="pagesPage" :total="pagesTotal" :page-size="20"
           :show-page-size="false" @current-change="loadPages" />
       </t-loading>
@@ -137,12 +137,12 @@ function sourceStatusLabel(value: string): string {
   return labels[value] ?? value
 }
 const filters = computed(() => [
-  { value: 'partial', label: t('wikiRecovery.partial') },
-  { value: 'failed', label: t('wikiRecovery.failed') },
-  { value: '', label: t('wikiRecovery.all') },
-  { value: 'pending', label: t('wikiRecovery.pending') },
-  { value: 'running', label: t('wikiRecovery.running') },
-  { value: 'completed', label: t('wikiRecovery.completed') },
+  { value: 'partial', label: t('knowledgeEditor.wikiRecovery.partial') },
+  { value: 'failed', label: t('knowledgeEditor.wikiRecovery.failed') },
+  { value: '', label: t('knowledgeEditor.wikiRecovery.all') },
+  { value: 'pending', label: t('knowledgeEditor.wikiRecovery.pending') },
+  { value: 'running', label: t('knowledgeEditor.wikiRecovery.running') },
+  { value: 'completed', label: t('knowledgeEditor.wikiRecovery.completed') },
 ])
 let generation = 0
 async function load() {
@@ -158,7 +158,7 @@ async function load() {
     failedTotal.value = result.failed_total
     selected.value = selected.value.filter(id => result.documents.some(doc => doc.knowledge_id === id && canRetry(doc)))
   } catch (e: any) {
-    if (request === generation && kbId === props.knowledgeBaseId) error.value = e?.message || t('wikiRecovery.loadFailed')
+    if (request === generation && kbId === props.knowledgeBaseId) error.value = e?.message || t('knowledgeEditor.wikiRecovery.loadFailed')
   } finally {
     if (request === generation) loading.value = false
   }
@@ -176,11 +176,11 @@ async function retry(ids: string[]) {
   try {
     const result = await retryWikiDocuments(kbId, ids)
     if (kbId !== props.knowledgeBaseId) return
-    MessagePlugin.success(t('wikiRecovery.queued', { count: result.requeued }))
+    MessagePlugin.success(t('knowledgeEditor.wikiRecovery.queued', { count: result.requeued }))
     emit('retried')
     await load()
   } catch (e: any) {
-    if (kbId === props.knowledgeBaseId) error.value = e?.message || t('wikiRecovery.retryFailed')
+    if (kbId === props.knowledgeBaseId) error.value = e?.message || t('knowledgeEditor.wikiRecovery.retryFailed')
   } finally { retrying.value = false }
 }
 
@@ -203,7 +203,7 @@ async function loadPages() {
     relatedPages.value = result.pages
     pagesTotal.value = result.total
   } catch (e: any) {
-    if (request === pagesGeneration) pagesError.value = e?.message || t('wikiRecovery.loadFailed')
+    if (request === pagesGeneration) pagesError.value = e?.message || t('knowledgeEditor.wikiRecovery.loadFailed')
   } finally { if (request === pagesGeneration) pagesLoading.value = false }
 }
 function showPages(id: string) {
