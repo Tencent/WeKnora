@@ -1,23 +1,24 @@
 package compat_test
 
 import (
-	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/Tencent/WeKnora/cli/internal/compat"
 )
 
+const cacheHost = "https://cache-test.example"
+
 func TestCache_RoundTrip(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("XDG_CACHE_HOME", dir)
 
 	want := &compat.Info{ServerVersion: "1.2.3", ProbedAt: time.Now().UTC().Truncate(time.Second)}
-	if err := compat.SaveCache(want); err != nil {
+	if err := compat.SaveCache(cacheHost, want); err != nil {
 		t.Fatalf("SaveCache: %v", err)
 	}
 
-	got, fresh, err := compat.LoadCache()
+	got, fresh, err := compat.LoadCache(cacheHost)
 	if err != nil {
 		t.Fatalf("LoadCache: %v", err)
 	}
@@ -28,11 +29,6 @@ func TestCache_RoundTrip(t *testing.T) {
 		t.Errorf("ServerVersion = %v, want %q", got, want.ServerVersion)
 	}
 
-	// File should live at $XDG_CACHE_HOME/weknora/server-info.yaml
-	p := filepath.Join(dir, "weknora", "server-info.yaml")
-	if _, err := filepath.Abs(p); err != nil {
-		t.Errorf("path resolution: %v", err)
-	}
 }
 
 func TestCache_Stale(t *testing.T) {
@@ -40,11 +36,11 @@ func TestCache_Stale(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", dir)
 
 	old := &compat.Info{ServerVersion: "1.2.3", ProbedAt: time.Now().Add(-25 * time.Hour)}
-	if err := compat.SaveCache(old); err != nil {
+	if err := compat.SaveCache(cacheHost, old); err != nil {
 		t.Fatalf("SaveCache: %v", err)
 	}
 
-	_, fresh, err := compat.LoadCache()
+	_, fresh, err := compat.LoadCache(cacheHost)
 	if err != nil {
 		t.Fatalf("LoadCache: %v", err)
 	}
@@ -55,7 +51,7 @@ func TestCache_Stale(t *testing.T) {
 
 func TestCache_Missing(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	info, fresh, err := compat.LoadCache()
+	info, fresh, err := compat.LoadCache(cacheHost)
 	if err != nil {
 		t.Fatalf("LoadCache should not error on missing: %v", err)
 	}
