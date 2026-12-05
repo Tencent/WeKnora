@@ -413,6 +413,10 @@ func (a *Adapter) ParseCallback(c *gin.Context) (*im.IncomingMessage, error) {
 		return nil, nil
 	}
 	msg := eventBody.Event.Message
+	if msg.ChatType == "group" && ignoreGroupBroadcast(msg.MessageType, msg.Content) {
+		logger.Infof(c.Request.Context(), "[%s] ignoring group broadcast: msg_id=%q", a.region.Label, msg.MessageID)
+		return nil, nil
+	}
 
 	// Keep webhook delivery in sync with the WebSocket path. In group chats
 	// Feishu may deliver every message when the app has the "receive all group

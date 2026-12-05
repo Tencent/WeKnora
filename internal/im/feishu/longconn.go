@@ -175,6 +175,11 @@ func convertEvent(region Region, botOpenID string, event *larkim.P2MessageReceiv
 	// @-mentioned. Feishu reports bot mentions as mentioned_type="bot", so we
 	// compare the mention open_id with this app's own bot open_id.
 	isGroup := msg.ChatType != nil && *msg.ChatType == "group"
+	if isGroup && ignoreGroupBroadcast(msgType, ptrStr(msg.Content)) {
+		logger.Infof(context.Background(),
+			"[%s][RX] ignoring group broadcast: msg_id=%q", region.Label, ptrStr(msg.MessageId))
+		return nil
+	}
 	if isGroup && !mentionsBot(botOpenID, msg.Mentions) {
 		logger.Infof(context.Background(),
 			"[%s][RX] ignoring group message without this bot mention: msg_id=%q", region.Label, ptrStr(msg.MessageId))
