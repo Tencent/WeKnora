@@ -224,6 +224,22 @@ AWS S3 的 `S3_ACCESS_KEY` / `S3_SECRET_KEY` 可以**同时留空**，此时走 
 
 向量模型名不由环境变量决定。在模型记录里把 `type=Embedding`、`source=local` 的 `name` 设为 Ollama 模型名（CLI 示例 `nomic-embed-text`，维度 768；快速开始用 `bge-m3`，维度 1024）。名为空时本地 embedder 回退到 `nomic-embed-text`。`EMBEDDING_MODEL_NAME` 只在 `builtin_models.yaml` 引用 `${EMBEDDING_MODEL_NAME}` 时生效（见下文「config/builtin_models.yaml.example：声明式内置模型」与仓库 `config/builtin_models.yaml.example`）。安装文档的 8GB 起点不含 Ollama 权重；Neo4j 默认关闭（`neo4j` profile）。
 
+#### 远程 Embedding 请求
+
+`WEKNORA_EMBED_MAX_RETRIES` 控制远程 Embedding 请求在**首次尝试之后**的传输错误重试次数，
+适用于 OpenAI 兼容、DashScope、Ark、Gemini 协议及 WeKnoraCloud。默认 `3`（最多发送 4 次），
+设为 `0` 可禁用重试；支持 `0–10` 的整数，空值沿用默认值，非法或越界值会告警并回退到 `3`。
+修改后重启 app 容器，例如在 `.env` 中设置 `WEKNORA_EMBED_MAX_RETRIES=1`，再运行
+`docker compose up -d app`。该选项不影响本地 Ollama。
+
+重试仅针对传输失败（如连接断开、响应读取中断），不重试 HTTP 错误响应或响应解码错误。
+退避仍从 1 秒开始翻倍、最多 10 秒；调用上下文取消或超时会中止重试。
+
+超时和并发使用现有配置：模型的 `parameters.spec.compat.request_timeout_seconds` 可覆盖单次
+HTTP 请求超时（`0` 表示仅由调用上下文控制）；后台 Embedding 并发使用
+`WEKNORA_MODEL_MAX_CONCURRENCY`（默认 `32`），模型的 `parameters.max_concurrency` 正值优先，
+运行时 `model.max_concurrency` 系统设置优先于全局环境变量。交互式查询不受后台并发限制。
+
 ### 认证、租户与安全
 
 | 名称 | 默认值 | 说明 |

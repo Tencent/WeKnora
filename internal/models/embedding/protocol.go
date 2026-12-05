@@ -68,7 +68,7 @@ func newRemoteEmbedder(config Config, pooler EmbedderPooler) (Embedder, error) {
 	if config.SupportsDimensionOverride {
 		dimensions = config.Dimensions
 	}
-	retry := retryPolicy()
+	retry := embeddingRetryPolicy()
 
 	var client api.Embedder
 	switch resolved.EmbeddingAPI {
