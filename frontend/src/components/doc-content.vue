@@ -27,6 +27,7 @@ import { useAuthStore } from '@/stores/auth';
 import { useAssistantStore } from '@/stores/assistant';
 import AssistantActionsButton from '@/components/assistant/AssistantActionsButton.vue';
 import DocumentPreview from '@/components/document-preview.vue';
+import CreateDocumentChunk from '@/components/CreateDocumentChunk.vue';
 import DocumentFileIcon from '@/views/knowledge/components/DocumentFileIcon.vue';
 import KnowledgeProcessingTimeline from '@/components/knowledge-processing-timeline.vue';
 import { resolveKnowledgeDownloadFileName } from '@/views/knowledge/knowledgeDownloadFileName';
@@ -45,6 +46,8 @@ const canDeleteGeneratedQuestion = computed(() => {
   return authStore.hasRole('admin');
 });
 const canEditContent = canDeleteGeneratedQuestion;
+const canCreateManualChunk = computed(() => props.canEditKB === true
+  || (props.canEditKB == null && authStore.hasRole('admin')));
 
 type MetadataValueType = 'text' | 'number' | 'boolean' | 'null';
 interface MetadataDraftRow {
@@ -1160,6 +1163,16 @@ const reloadChunksFromStart = () => {
   emit('getDoc', 1);
 };
 
+const onManualChunkCreated = () => {
+  const page = Math.max(1, Math.ceil(((props.details.total || 0) + 1) / CHUNK_PAGE_SIZE));
+  viewMode.value = 'chunks';
+  chunkPage.value = page;
+  pendingChunkPage = page;
+  editingChunkId.value = '';
+  chunkDraft.value = '';
+  emit('getDoc', page);
+};
+
 const handleChunkEditError = (error: any, fallbackMessage: string) => {
   if (error?.status === 409) {
     MessagePlugin.warning(error?.message || t('knowledgeBase.chunkEditConflict'));
@@ -1840,6 +1853,9 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
               </span>
             </div>
             <div class="view-mode-buttons">
+              <CreateDocumentChunk v-if="canCreateManualChunk && details.parse_status === 'completed' && details.type !== 'faq'"
+                :key="details.id" :knowledge-id="details.id" :document-enabled="details.enable_status !== 'disabled'"
+                @created="onManualChunkCreated" />
               <t-button v-if="canPreview()" size="small" :variant="viewMode === 'preview' ? 'base' : 'outline'"
                 :theme="viewMode === 'preview' ? 'primary' : 'default'" @click="viewMode = 'preview'"
                 class="view-mode-btn">
@@ -1896,6 +1912,9 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
                   <div class="chunk-heading">
                     <span class="chunk-index">{{ $t('knowledgeBase.segment') }} {{ (loadedChunkPage - 1) * CHUNK_PAGE_SIZE + index + 1 }}</span>
                     <span class="chunk-meta">{{ chunk.meta }}</span>
+                    <t-tag v-if="getChunkMetadata(chunk.original).created_manually" size="small" variant="light">
+                      {{ $t('knowledgeBase.manualChunkLabel') }}
+                    </t-tag>
                   </div>
                   <div class="chunk-header-right">
                     <t-tooltip v-if="chunk.original.index_status === 'failed' && canEditContent"

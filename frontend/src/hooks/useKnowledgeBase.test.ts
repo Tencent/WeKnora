@@ -111,6 +111,21 @@ test('chunk pagination does not discard pending metadata for the same document',
   assert.equal(hook.details.chunkLoading, false)
 })
 
+test('uses the current document enable status when appending manual chunks', async t => {
+  const { hook, metadata } = setup(t)
+  hook.getCardDetails({ id: 'a', enable_status: 'enabled' })
+  const disabled = detail('a')
+  metadata[0].resolve({ ...disabled, data: { ...disabled.data, enable_status: 'disabled' } })
+  await flush()
+  assert.equal(hook.details.enable_status, 'disabled')
+
+  hook.getCardDetails({ id: 'b', enable_status: 'enabled' })
+  assert.equal(hook.details.enable_status, 'enabled')
+  metadata[1].resolve(detail('b'))
+  await flush()
+  assert.equal(hook.details.enable_status, 'enabled')
+})
+
 test('summary updates target the current document after an old detail response arrives', async t => {
   const { hook, metadata, api, put } = setup(t)
   hook.getCardDetails({ id: 'a' })

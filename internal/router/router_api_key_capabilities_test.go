@@ -612,11 +612,13 @@ func TestKnowledgeBatchWriteRoutesDeclareIngestCapability(t *testing.T) {
 	v1 := gin.New().Group("/api/v1")
 
 	RegisterKnowledgeRoutes(v1, &handler.KnowledgeHandler{}, g)
+	RegisterChunkRoutes(v1, &handler.ChunkHandler{}, g)
 
 	cases := []struct {
 		method string
 		path   string
 	}{
+		{http.MethodPost, "/api/v1/chunks/:knowledge_id"},
 		{http.MethodPost, "/api/v1/knowledge/move"},
 		{http.MethodPost, "/api/v1/knowledge/batch-delete"},
 		{http.MethodPost, "/api/v1/knowledge/batch-reparse"},
