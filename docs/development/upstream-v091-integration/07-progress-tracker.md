@@ -1,5 +1,13 @@
 # 专项进度与交付台账
 
+## Actual uniform test deployment and acceptance
+
+Main e0e2928a includes merged #515/#516. Exact #515 final head passed26 SUCCESS/3 SKIP; #516 passed7 SUCCESS/3 SKIP. The sole eight-container test environment now runs **fc59286a** uniformly across APP/Worker/Frontend/DocReader; schema3061 clean. Actual served cloud bytes, browser evaluation UI, retained completed/unknown evaluations, Viewer boundaries, real Codex MCP read,14-tool protocol, draft write/status/exclusion and bounded parser fixtures passed within their stated scope. DOCX/Markdown RPC source blocks remain missing; OCR recognition and original business-file fidelity are NOT_RUN.
+
+The next functional cohort13d6f019 has three successful cloud builds and independently verified native/Frontend material and all three image archives/layers/payloads. Resource-guarded staging has started; it is NOT_DEPLOYED. Production remains NOT_RUN. Existing9-question observations do not establish causal A/B nonregression or answer/citation accuracy. Formal audit952/full1242 pending290; original853 pending0; nine private follow-up reviews are not publicly counted.
+
+[Actual deployment, receipts, limits and next batch](170-uniform-test-deployment-and-acceptance.md). Earlier sections below are historical checkpoints, not current runtime status.
+
 ## Stable fc59286a release and current development
 
 Frozen source fc59286a71b99ac6b9abd9b43bf0c7463c8229ed includes merged #512/#513/#514. #513 adds13 original-purpose reviews: formal952 REVIEWED/full1242 remaining290; original853 remaining0. Five additional private source notes prepared in this continuation are not yet counted. Later dependency gaps remain separate work.

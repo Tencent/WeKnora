@@ -1,0 +1,35 @@
+{
+  "status": "PASS",
+  "transport": "ACTUAL_RUNNING_DOCREADER_READ_RPC",
+  "fixture_only": true,
+  "cases": [
+    {
+      "format": "docx",
+      "nested_fields_and_order": "PASS",
+      "numeric_identifiers": "PASS",
+      "source_blocks": 0
+    },
+    {
+      "format": "markdown",
+      "table_fields_code_fence": "PASS",
+      "source_blocks": 0
+    },
+    {
+      "format": "pdf",
+      "two_original_page_locators": "PASS",
+      "numeric_fidelity": "PASS",
+      "source_blocks": 2
+    },
+    {
+      "format": "png",
+      "original_image_bytes": "PASS",
+      "ocr_recognition": "NOT_RUN",
+      "reason": "OCR is a separate governed model pipeline; raw image transfer does not prove recognition"
+    }
+  ],
+  "model_calls_requested": 0,
+  "index_writes": 0,
+  "original_business_file_fidelity": "NOT_RUN",
+  "utc": "2026-12-05T15:59:47.896783+00:00",
+  "source": "fc59286a71b99ac6b9abd9b43bf0c7463c8229ed"
+}

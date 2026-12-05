@@ -1,5 +1,13 @@
 # 发布与回滚
 
+## Current test cohort and retained rollback
+
+The existing eight-container environment now runs verified cloud source **fc59286a71b99ac6b9abd9b43bf0c7463c8229ed**. APP/Worker/Frontend/DocReader are uniform; PostgreSQL/Redis/entries retain their identities and schema3061 is clean. Prior effective a06 images/manifests, business data/configuration and valid rollback material remain retained. Rollback execution/database downgrade are NOT_RUN. There was no host build, MySQL operation, additional environment or database.
+
+The next frozen cohort13d6f019 includes merged #515; all cloud builds and independent artifact/image verification passed. Only bounded archive staging has begun; do not mix its components into running fc592. Resample existing resource admission before added load and continue guarded serial operations. Production release is NOT_RUN and requires applicable quality/fidelity/security acceptance; full290 source reviews and the full300-question benchmark are not universal release gates. [Deployment and acceptance evidence](170-uniform-test-deployment-and-acceptance.md).
+
+Older release sections below are historical; their NOT_RUN entries describe their checkpoint times.
+
 ## Frozen fc59286a cloud cohort - not deployed
 
 The next uniform source is fc59286a71b99ac6b9abd9b43bf0c7463c8229ed on release/upstream-v091-fc59286a. Native/Frontend material run47514627515, APP/Frontend image run47514633972 and DocReader run47514640461 were accepted and observed QUEUED. Build completion, artifact digests, runtime/source equality and deployment are NOT_RUN. Do not relabel a06 images as the new source or dispatch duplicate unknown builds.

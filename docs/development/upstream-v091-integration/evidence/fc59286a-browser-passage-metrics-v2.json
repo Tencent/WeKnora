@@ -1,0 +1,66 @@
+{
+  "source": "fc59286a71b99ac6b9abd9b43bf0c7463c8229ed",
+  "utc": "2026-12-05T16:17:01.834235+00:00",
+  "status": "PASS_ACTUAL_UI_NINE_QUESTION_METRICS",
+  "scope": "SAVED_RUN_ONLY_NO_RERUN",
+  "correction": "Corpus step index -1 is a tenth component, not a tenth question. Initial NOT_VERIFIED receipt retained.",
+  "observation": {
+    "analysis_count": 10,
+    "http_status": 200,
+    "indices": [
+      -1,
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "observations": [
+      {
+        "precision": 0.4,
+        "recall": 1
+      },
+      {
+        "precision": 0.4,
+        "recall": 0.4
+      },
+      {
+        "precision": 1,
+        "recall": 1
+      },
+      {
+        "precision": 0.2,
+        "recall": 1
+      },
+      {
+        "precision": 0.2,
+        "recall": 1
+      },
+      {
+        "precision": 0.2,
+        "recall": 1
+      },
+      {
+        "precision": 0.2,
+        "recall": 1
+      },
+      {
+        "precision": 0.2,
+        "recall": 1
+      },
+      {
+        "precision": 0.4,
+        "recall": 0.3333333333333333
+      }
+    ],
+    "private_text_output": false,
+    "question_count": 9
+  },
+  "business_quality_improvement": "NOT_VERIFIED",
+  "model_calls_requested": 0,
+  "new_runs": 0
+}

@@ -1,0 +1,21 @@
+{
+  "source": "fc59286a71b99ac6b9abd9b43bf0c7463c8229ed",
+  "status": "PASS_DRAFT_WRITE_AND_STATUS",
+  "idempotency_key": "release-fc59286a-draft-20261205-v1",
+  "fixture_only": true,
+  "publish": false,
+  "model_calls_requested": 0,
+  "index_writes_requested": 0,
+  "response_fields": [
+    "document_id",
+    "failure_reason",
+    "knowledge_base_id",
+    "next_step",
+    "parse_status",
+    "status"
+  ],
+  "tool_count": 14,
+  "processing_status": "draft",
+  "status_read_verified": true,
+  "utc": "2026-12-05T16:06:42.517367+00:00"
+}

@@ -1,5 +1,11 @@
 # 企业知识质量评测基线
 
+## Deployed passage metrics and retained baseline limits
+
+The actual fc592 test browser displays the saved nine-question Passage ID Precision/Recall correctly. API indices[-1,0..8] distinguish the corpus step from nine questions; the initial helper count error and corrected receipt are both retained. Evaluation results/unknown invocation identities survived actual uniform cohort replacement. These are UI/persistence acceptance, not a new business-quality run.
+
+Prior9/155 source-derived BM25 observations still require business review and controlled shared-index/statistics conditions. Text Top5 hits9/9 are not answer accuracy; first-text MRR0.9444 to0.8889 does not establish nonregression. Evidence recall2/5 and2/6 remains actionable; TopK5 caps six-evidence recall. Complete300 real-business questions, answer/citation correctness and measured physical Token/cost change remain NOT_RUN. [Actual scope and next comparison](170-uniform-test-deployment-and-acceptance.md).
+
 ## Batch167 source checkpoint
 
 952 REVIEWED / full1242 pending290; original853 pending0. This batch adds13 first independent original-purpose reviews,23 original changed-path instances; all13 decisions are ALREADY_PRESENT for those original purposes. Existing939 records remain unchanged. Frozen source is f3b569df, final v0.9.1 is71c32af; primary files also match publication main7b265643, but this does not claim fresh review of all dependencies or existing records. Follow-up compaction/history/graph/table gaps remain explicitly queued. [Batch and limits](167-retrieval-model-source-review.md), [per-commit source evidence](evidence/batch167-source-coverage.json). Source-only; runtime/business/deployment PASS is not implied.
