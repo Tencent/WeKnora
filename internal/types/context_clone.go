@@ -44,7 +44,8 @@ var contextCloneAcrossDetach = map[ContextKey]bool{
 	// any handler that does `ctx := logger.CloneContext(c.Request.Context())`
 	// and then reads the role via TenantRoleFromContext would otherwise see
 	// the type-zero TenantRole and fall back to Viewer, blocking even Owners.
-	TenantRoleContextKey: true,
+	TenantRoleContextKey:        true,
+	TenantRoleTrustedContextKey: true,
 	// Per-API-key operation and KB scopes: a restriction, so dropping it would
 	// hand background work broader reach than the key it came from.
 	TenantAPIKeyScopeContextKey: true,

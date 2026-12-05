@@ -292,7 +292,7 @@ func (s *sessionService) selectChatModelID(
 		knowledgeBaseIDs = uniqueNonEmptyStrings(knowledgeBaseIDs)
 	}
 
-	permissions := kbReadPermissions(ctx, s.kbShareService)
+	permissions := kbReadPermissions(ctx, s.kbShareService, s.knowledgeBaseService)
 	var firstKB *types.KnowledgeBase
 	for _, kbID := range knowledgeBaseIDs {
 		kb, err := s.knowledgeBaseService.GetKnowledgeBaseByID(ctx, kbID)
@@ -300,7 +300,7 @@ func (s *sessionService) selectChatModelID(
 			logger.Warnf(ctx, "Failed to get knowledge base %s for chat model: %v", kbID, err)
 			continue
 		}
-		allowed, err := permissions.Check(kb.ID, kb.TenantID, types.OrgRoleViewer)
+		allowed, err := permissions.CheckKnowledgeBase(kb, types.OrgRoleViewer)
 		if err != nil || !allowed {
 			logger.Warnf(ctx, "Cannot use chat model from inaccessible knowledge base %s", kb.ID)
 			continue
@@ -454,7 +454,6 @@ func (s *sessionService) buildSearchTargets(
 	knowledgeIDs []string,
 	tagScopes []types.TagScope,
 ) (types.SearchTargets, error) {
-	caller := types.CallerFromContext(ctx)
 	var targets types.SearchTargets
 	tagIDsByKB := mergeTagScopesByKB(tagScopes)
 
@@ -465,7 +464,7 @@ func (s *sessionService) buildSearchTargets(
 	fullKBSet := make(map[string]bool)
 
 	// First pass: batch-fetch KBs, then resolve tenant per ID (tenant scope already set by caller)
-	permissions := kbReadPermissions(ctx, s.kbShareService)
+	permissions := kbReadPermissions(ctx, s.kbShareService, s.knowledgeBaseService)
 	kbIDsToFetch := append([]string(nil), knowledgeBaseIDs...)
 	for kbID := range tagIDsByKB {
 		kbIDsToFetch = append(kbIDsToFetch, kbID)
@@ -489,10 +488,10 @@ func (s *sessionService) buildSearchTargets(
 			return kbTenantMap[kbID]
 		}
 		kb := kbByID[kbID]
-		kbTenantMap[kbID] = caller.TenantID
+		kbTenantMap[kbID] = 0
 		if kb != nil {
 			kbTenantMap[kbID] = 0
-			if allowed, err := permissions.Check(kbID, kb.TenantID, types.OrgRoleViewer); err == nil && allowed {
+			if allowed, err := permissions.CheckKnowledgeBase(kb, types.OrgRoleViewer); err == nil && allowed {
 				kbTenantMap[kbID] = kb.TenantID
 			}
 		}

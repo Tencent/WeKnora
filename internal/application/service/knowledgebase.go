@@ -395,6 +395,7 @@ func (s *knowledgeBaseService) ListKnowledgeBases(ctx context.Context) ([]*types
 		return nil, err
 	}
 
+	kbs = filterReadableOwnedKBs(ctx, kbs)
 	// Query knowledge count and chunk count for each knowledge base
 	for _, kb := range kbs {
 		kb.EnsureDefaults()
@@ -452,6 +453,7 @@ func (s *knowledgeBaseService) ListKnowledgeBasesByTenantID(ctx context.Context,
 		})
 		return nil, err
 	}
+	kbs = filterReadableOwnedKBs(ctx, kbs)
 	for _, kb := range kbs {
 		kb.EnsureDefaults()
 		switch kb.Type {

@@ -131,7 +131,7 @@ func (s *sessionService) restoreInheritedConfig(
 	// Independent conversations keep their own follow-up history even if the
 	// source template disables history for ordinary end-user conversations.
 	cfg.MultiTurnEnabled = true
-	permissions := kbReadPermissions(ctx, s.kbShareService)
+	permissions := kbReadPermissions(ctx, s.kbShareService, s.knowledgeBaseService)
 	for _, target := range cfg.SearchTargets {
 		if target == nil {
 			return nil, errors.New("invalid inherited search target")
@@ -143,7 +143,7 @@ func (s *sessionService) restoreInheritedConfig(
 		if len(kbs) != 1 || kbs[0] == nil || kbs[0].TenantID != target.TenantID {
 			return nil, fmt.Errorf("inherited knowledge base %s is no longer available", target.KnowledgeBaseID)
 		}
-		allowed, err := permissions.Check(target.KnowledgeBaseID, target.TenantID, types.OrgRoleViewer)
+		allowed, err := permissions.CheckKnowledgeBase(kbs[0], types.OrgRoleViewer)
 		if err != nil {
 			return nil, err
 		}

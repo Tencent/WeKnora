@@ -130,6 +130,7 @@ func TestProcessSyncCancelsWhenKnowledgeBaseDeleted(t *testing.T) {
 }
 
 type processSyncKBService struct {
+	interfaces.KnowledgeBaseService
 	getErr error
 	kb     *types.KnowledgeBase
 }

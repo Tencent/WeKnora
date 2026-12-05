@@ -115,7 +115,28 @@ func ResolveKB(ctx context.Context, request KBRequest, kb *types.KnowledgeBase, 
 		}, nil
 	}
 	if kb.TenantID == request.Caller.TenantID {
-		return grant(types.OrgRoleAdmin)
+		if CanReadOwnedKB(ctx, request.Caller, kb) {
+			permission := types.OrgRoleAdmin
+			if kb.ReadAccess != nil && kb.ReadAccess.Mode == "restricted" {
+				scope, machine := types.TenantAPIKeyScopeFromContext(ctx)
+				administrator := (machine && scope.FullAccess) ||
+					(!machine && types.TenantRoleIsTrusted(ctx) &&
+						request.Caller.Role.HasPermission(types.TenantRoleAdmin))
+				creator := request.Caller.UserID == kb.CreatorID &&
+					request.Caller.Role.HasPermission(types.TenantRoleContributor)
+				if !administrator && !creator {
+					permission = types.OrgRoleViewer
+				}
+			}
+			if !permission.HasPermission(required) {
+				return nil, ErrForbidden
+			}
+			return grant(permission)
+		}
+		if required == types.OrgRoleViewer && HasKBGrant(ctx, kb.ID, kb.TenantID, required) {
+			return grant(types.OrgRoleViewer)
+		}
+		return nil, ErrNotFound
 	}
 	if shares != nil {
 		permissions := NewKBSharePermissions(ctx, shares, request.Caller.TenantID, request.Caller.Role)

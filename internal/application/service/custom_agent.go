@@ -1189,7 +1189,7 @@ func (s *customAgentService) readableSuggestionKnowledgeIDs(ctx context.Context,
 	if len(knowledgeIDs) > maxSuggestionKnowledgeIDs {
 		knowledgeIDs = knowledgeIDs[:maxSuggestionKnowledgeIDs]
 	}
-	permissions := access.NewKBPermissions(ctx, s.kbShareService)
+	permissions := access.NewKBPermissions(ctx, s.kbShareService, s.kbService)
 	readable := make([]string, 0, len(knowledgeIDs))
 	for _, id := range knowledgeIDs {
 		knowledge, err := s.knowledgeRepo.GetKnowledgeByIDOnly(ctx, id)
@@ -1246,7 +1246,6 @@ func (s *customAgentService) groupKBIDsByEffectiveTenant(
 	ctx context.Context,
 	kbIDs []string,
 ) map[uint64][]string {
-	callerTenantID := types.CallerFromContext(ctx).TenantID
 	out := make(map[uint64][]string)
 	if len(kbIDs) == 0 {
 		return out
@@ -1256,9 +1255,7 @@ func (s *customAgentService) groupKBIDsByEffectiveTenant(
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
 			"kb_ids": kbIDs,
 		})
-		// Fall back to caller's tenant so at least in-tenant KBs are queryable;
-		// chunk repo filtering will drop anything that doesn't match.
-		out[callerTenantID] = append(out[callerTenantID], kbIDs...)
+		// Without persisted policies, no KB is safe to include.
 		return out
 	}
 	kbByID := make(map[string]*types.KnowledgeBase, len(kbs))
@@ -1267,13 +1264,13 @@ func (s *customAgentService) groupKBIDsByEffectiveTenant(
 			kbByID[kb.ID] = kb
 		}
 	}
-	permissions := access.NewKBPermissions(ctx, s.kbShareService)
+	permissions := access.NewKBPermissions(ctx, s.kbShareService, s.kbService)
 	for _, kbID := range kbIDs {
 		kb := kbByID[kbID]
 		if kb == nil {
 			continue
 		}
-		ok, err := permissions.Check(kbID, kb.TenantID, types.OrgRoleViewer)
+		ok, err := permissions.CheckKnowledgeBase(kb, types.OrgRoleViewer)
 		if err != nil || !ok {
 			continue
 		}
