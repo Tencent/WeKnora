@@ -850,7 +850,14 @@ func (s *DataSourceService) ProcessSync(ctx context.Context, task *asynq.Task) e
 	// Auto-tag: find or create a tag for this data source so synced items are easily identifiable
 	autoTagIDs := s.resolveAutoTagIDs(ctx, ds)
 
-	var ingestErr error
+	items, notionPlan, ingestErr := s.planNotionAttachmentIdentity(ctx, ds, items)
+	if notionPlan != nil {
+		ctx = context.WithValue(ctx, notionAttachmentPlanKey{}, notionPlan)
+	}
+	if ingestErr != nil {
+		result.Failed++
+		recordSyncError(result, types.SyncItemError{Code: "ingest_failed", Message: ingestErr.Error()})
+	}
 	nonBlockingFailures := 0
 	for _, item := range items {
 		item := item
@@ -859,6 +866,16 @@ func (s *DataSourceService) ProcessSync(ctx context.Context, task *asynq.Task) e
 			nonBlockingFailures++
 		} else if err != nil && ingestErr == nil {
 			ingestErr = err
+		}
+		if notionPlan.hasLegacyChanges() && (ingestErr != nil || result.Failed > 0) {
+			break
+		}
+	}
+	if ingestErr == nil {
+		ingestErr = s.finishNotionAttachmentIdentity(ctx, ds, notionPlan, result)
+		if ingestErr != nil && result.Failed == 0 {
+			result.Failed++
+			recordSyncError(result, types.SyncItemError{Code: "ingest_failed", Message: ingestErr.Error()})
 		}
 	}
 
@@ -1860,6 +1877,11 @@ func (s *DataSourceService) ingestItem(ctx context.Context, ds *types.DataSource
 	for k, v := range item.Metadata {
 		metadata[k] = v
 	}
+	if ds.Type == types.ConnectorTypeNotion && item.Metadata["object_type"] == "attachment" &&
+		item.IdentityMigration == nil {
+		delete(metadata, types.MetaKeyLegacyExternalID)
+		delete(metadata, types.MetaKeyNotionIdentityAssignment)
+	}
 	// Keep durable source links when downloaded content is ingested as a file.
 	// Credentials and temporary download grants must not become citation links.
 	for _, key := range []string{"source_url", "sourceUrl"} {
@@ -1873,6 +1895,15 @@ func (s *DataSourceService) ingestItem(ctx context.Context, ds *types.DataSource
 		metadata["source_url"] = sourceURL
 	}
 
+	if err := s.checkUnplannedNotionAttachment(ctx, ds, item); err != nil {
+		return false, err
+	}
+	if item.IdentityMigration != nil {
+		_, err := s.knowledgeService.ReplaceKnowledgeFromDataSource(
+			ctx, item.IdentityMigration.PreviousKnowledgeID, item, metadata, tagIDs, channel)
+		return err == nil, err
+	}
+
 	// Existing items are replaced through a short DB transaction. Validation and
 	// file storage must succeed before the previous row or resources are retired.
 	isUpdate := false
@@ -1883,6 +1914,7 @@ func (s *DataSourceService) ingestItem(ctx context.Context, ds *types.DataSource
 			return false, fmt.Errorf("check existing datasource knowledge: %w", err)
 		}
 		if existing != nil {
+			preserveNotionIdentityAudit(ds, item, existing, metadata)
 			// Conflict strategy "skip" (跳过已存在): the item already exists in
 			// the KB, so leave it untouched and report the conflict as a skip
 			// via the shared DuplicateKnowledgeError path (Tencent/WeKnora#4640 —

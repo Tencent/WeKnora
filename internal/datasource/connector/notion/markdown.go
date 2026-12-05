@@ -154,6 +154,7 @@ func renderBlock(b *strings.Builder, block notionBlock, depth int, attachments *
 		fmt.Fprintf(b, "![%s](%s)\n\n", caption, markdownDestinationEscaper.Replace(url))
 		if url != "" {
 			*attachments = append(*attachments, attachment{
+				BlockID:  block.ID,
 				URL:      url,
 				FileName: fileNameFromURL(url, "image"),
 				Type:     "image",
@@ -255,6 +256,7 @@ func renderMediaBlock(b *strings.Builder, block notionBlock, attachments *[]atta
 	fmt.Fprintf(b, "[%s](%s)\n\n", name, markdownDestinationEscaper.Replace(url))
 	if url != "" {
 		*attachments = append(*attachments, attachment{
+			BlockID:  block.ID,
 			URL:      url,
 			FileName: name,
 			Type:     block.Type,

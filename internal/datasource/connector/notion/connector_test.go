@@ -2,11 +2,17 @@ package notion
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/types"
 	secutils "github.com/Tencent/WeKnora/internal/utils"
+	"github.com/stretchr/testify/require"
 )
 
 func allowNotionTestServer(t *testing.T) {
@@ -204,6 +210,7 @@ func TestConnectorFetchIncremental_NoChanges(t *testing.T) {
 	// Build a cursor that matches current state
 	cursor := &types.SyncCursor{
 		ConnectorCursor: map[string]interface{}{
+			"attachment_identity_version": attachmentIdentityVersion,
 			"page_edit_times": map[string]interface{}{
 				"page-1": "2026-01-15T10:00:00Z",
 			},
@@ -298,4 +305,57 @@ func TestPropertyToString(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestNotionRecordAttachmentsRemainInRecordContent(t *testing.T) {
+	allowNotionTestServer(t)
+	var base string
+	var downloads, blockFetches atomic.Int32
+	record := func() string {
+		return fmt.Sprintf(`{"id":"record","object":"page","last_edited_time":"2026-10-03T10:00:00Z",`+
+			`"parent":{"type":"data_source_id","data_source_id":"database"},"properties":{`+
+			`"title":{"type":"title","title":[{"plain_text":"Record"}]},`+
+			`"Files":{"type":"files","files":[{"name":"property.pdf","type":"external","external":{"url":%q}}]}}}`,
+			base+"/property.pdf")
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/v1/search":
+			_, _ = fmt.Fprint(w, `{"results":[`+record()+`],"has_more":false}`)
+		case "/v1/pages/record":
+			_, _ = fmt.Fprint(w, record())
+		case "/v1/data_sources/database":
+			_, _ = fmt.Fprint(w, `{"id":"database","object":"data_source","title":[{"plain_text":"Database"}]}`)
+		case "/v1/blocks/record/children":
+			blockFetches.Add(1)
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"results":  []map[string]any{identityFileBlock("body-block", "body.pdf", base+"/body.pdf")},
+				"has_more": false,
+			})
+		case "/body.pdf", "/property.pdf":
+			downloads.Add(1)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(server.Close)
+	base = server.URL
+	config := makeNotionConfig(&Config{APIKey: "test-token"}, base, []string{"record"})
+	items, err := NewConnector().FetchAll(context.Background(), config, config.ResourceIDs)
+	require.NoError(t, err)
+	require.Len(t, items, 1)
+	require.Equal(t, "record", items[0].ExternalID)
+	require.Contains(t, string(items[0].Content), "property.pdf")
+	require.Contains(t, string(items[0].Content), "body.pdf")
+	require.NotContains(t, items[0].Metadata, types.MetaKeyNotionPageID, "record content is not an ordinary-page group")
+	require.Zero(t, downloads.Load(), "record/property attachments do not become independent downloads")
+	legacy := &types.SyncCursor{ConnectorCursor: map[string]interface{}{
+		"page_edit_times": map[string]interface{}{"record": "2026-10-03T10:00:00Z"},
+	}}
+	unchanged, next, err := NewConnector().FetchIncremental(context.Background(), config, legacy)
+	require.NoError(t, err)
+	require.Empty(t, unchanged, "the attachment identity bootstrap only re-fetches ordinary pages")
+	require.Equal(t, int32(1), blockFetches.Load())
+	require.Equal(t, float64(1), next.ConnectorCursor["attachment_identity_version"])
 }

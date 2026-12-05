@@ -384,3 +384,22 @@ func TestBlocksToMarkdown_NestedList(t *testing.T) {
 		t.Errorf("markdown = %q, want %q", md, expected)
 	}
 }
+
+func TestBlocksToMarkdownAttachmentKeepsSourceBlockID(t *testing.T) {
+	for _, kind := range []string{"file", "pdf", "audio", "video", "image"} {
+		t.Run(kind, func(t *testing.T) {
+			block := makeBlock(t, kind, map[string]any{
+				"type": "external", "name": "same.pdf",
+				"external": map[string]string{"url": "https://example.com/same.pdf?grant=temporary"},
+			})
+			block.ID = "stable-" + kind
+			markdown, attachments := BlocksToMarkdown([]notionBlock{block})
+			if len(attachments) != 1 || attachments[0].BlockID != block.ID {
+				t.Fatalf("attachment lost block identity: %+v", attachments)
+			}
+			if !strings.Contains(markdown, "https://example.com/same.pdf?grant=temporary") {
+				t.Fatalf("source URL was changed: %s", markdown)
+			}
+		})
+	}
+}

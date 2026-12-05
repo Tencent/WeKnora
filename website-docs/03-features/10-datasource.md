@@ -179,8 +179,12 @@
 
 - **认证**：Internal Integration Token（凭据字段 `api_key`），API 版本 `NotionAPIVersion = "2026-03-11"`，默认 `https://api.notion.com`（`Settings.base_url` 可覆盖）。
 - **资源列举**：Search API 一次拉取全部可见页面与数据库，返回带 `ParentID` 的完整树（因此 `parentID != ""` 的懒加载请求直接返回空；`ResolveResourceAncestors` 亦无需额外处理）。`resolveParentID` 处理 2025-09-03+ API 的 `data_source` 对象：其 `parent` 指向数据库容器，真实工作区位置要看 `database_parent`。
-- **抓取**：`fetchPage` 递归处理页面——`GetBlockChildrenAll` 拉块 → `BlocksToMarkdown`（`markdown.go`）转 Markdown；`file_upload` 型文件块先 `ResolveBlock` 换临时下载 URL；**附件**（PDF 等，图片除外——图片已以 `![](url)` 内联在 Markdown 中）作为独立条目下载入库；`child_page` / `child_database` 块递归下钻。数据库两种形态：整库渲染成一张 Markdown 表格（`buildDatabaseItem`，含每条记录的块内容附录），数据库记录单独出现时按"属性列表 + 块内容"渲染（`buildRecordItem`）。属性提取 `propertyToString` 通用地跟随 `type` 链，覆盖全部 22 种属性类型；属性名按字母序排序保证增量比对的确定性。
-- **增量逻辑**：首次同步（游标为空）直接委托 `FetchAll` 并用返回条目的 `UpdatedAt` 构建游标；后续同步 `discoverAllResources` 用 Search API + BFS 圈定选中根下的全部后代，逐页比对 `last_edited_time`。数据库走 `fetchDatabaseIncremental`：任一记录变更就整表重建。
+- **抓取**：`fetchPage` 递归处理页面——`GetBlockChildrenSnapshot` 拉块 → `BlocksToMarkdown`（`markdown.go`）转 Markdown；`file_upload` 型文件块先 `ResolveBlock` 换临时下载 URL；**附件**（PDF 等，图片除外——图片已以 `![](url)` 内联在 Markdown 中）作为独立条目下载入库；`child_page` / `child_database` 块递归下钻。数据库两种形态：整库渲染成一张 Markdown 表格（`buildDatabaseItem`，含每条记录的块内容附录），数据库记录单独出现时按"属性列表 + 块内容"渲染（`buildRecordItem`）。属性提取 `propertyToString` 通用地跟随 `type` 链，覆盖全部 22 种属性类型；属性名按字母序排序保证增量比对的确定性。
+- **附件身份**：普通页面中的独立附件使用 `pageID#file#blockID`。文件名、块顺序和临时下载 URL 不参与身份判断；不同块的同名、同内容文件分别保存，同一个块重命名后仍更新原来源条目。图片继续以内联方式处理，数据库属性与记录内容的抓取范围保持原有约定。
+- **增量逻辑**：首次同步（游标为空）直接委托 `FetchAll`，仅将真实页面条目的 `UpdatedAt` 写入页面游标；后续同步 `discoverAllResources` 用 Search API + BFS 圈定选中根下的全部后代，逐页比对 `last_edited_time`。旧游标首次使用新附件身份协议时，会重新读取普通页面以迁移附件，即使页面编辑时间没有变化。身份保存在知识条目的 metadata 中，完整同步或清空游标不会重新按文件名分配身份。数据库走 `fetchDatabaseIncremental`：任一记录变更就整表重建。
+- **旧附件迁移**：旧条目使用 `pageID:文件名`，无法区分同页同名块。同步先保留已有的块身份，再整页分配旧记录：优先匹配文件类型与内容哈希，剩余同名记录按稳定块 ID 顺序选择迁移代表，并记录分配依据。该规则用于迁移现有条目，不代表还原了旧实现未保存的历史块关系；源端也已删除的历史内容无法恢复。
+- **“跳过”策略升级**：如果仍有需要迁移的旧附件，同步会明确报错并保留旧记录与游标。将冲突策略设为“覆盖”完成一次同步后，可再切回“跳过”，无需手工清空游标。新数据源及已迁移附件继续使用原有的跳过规则。
+- **迁移保护**：分页上限、深度上限、缺少后续游标或不可访问的子块会使附件快照不完整；这种快照不能用于认领或退役旧附件，失败时保留旧记录与游标。无法分配到当前附件的旧历史，在关闭同步删除时保留；开启时也须等当前批次全部接受后才退役。数据库退役先通过快照校验提交，文件、索引等外部资源随后按现有替换流程尽力清理；清理失败会记录日志并保留退役记录，不宣称物理资源已经清除。
 - **删除与取消勾选的区分**：源端消失的页面报 `IsDeleted`；仍可见但因用户取消勾选祖先而不再可达的页面进入 excluded 集合，**不会**被误报为删除。`computeExcludedSet` 同时保证"用户从未见过的新页面"不被排除——选中的父节点仍会自动带上新子页面。
 
 #### Confluence（`connector/confluence/`）

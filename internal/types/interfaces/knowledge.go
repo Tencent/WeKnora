@@ -15,6 +15,9 @@ type KnowledgeService interface {
 	// its replacement before enqueueing parsing or deleting the previous resources.
 	ReplaceKnowledgeFromDataSource(ctx context.Context, knowledgeID string, item *types.FetchedItem,
 		metadata map[string]string, tagIDs []string, channel string) (*types.Knowledge, error)
+	// RetireNotionAttachment validates and logically retires one pinned legacy row.
+	RetireNotionAttachment(ctx context.Context, kbID, dataSourceID, pageID string,
+		previous *types.DataSourceIdentityMigration) error
 
 	// CreateKnowledgeFromFile creates knowledge from a file.
 	// channel identifies the ingestion channel (e.g. "web", "api", "wechat"); empty defaults to "web".
@@ -253,6 +256,8 @@ type KnowledgeRepository interface {
 	// in one short transaction.
 	// A stale before snapshot is rejected without deleting or inserting either row.
 	ReplaceKnowledge(ctx context.Context, before, after *types.Knowledge, tagIDs []string) error
+	// RetireNotionAttachment soft-retires an exact Notion legacy snapshot under its datasource lock.
+	RetireNotionAttachment(ctx context.Context, before *types.Knowledge) error
 
 	CreateKnowledge(ctx context.Context, knowledge *types.Knowledge) error
 	GetKnowledgeByID(ctx context.Context, tenantID uint64, id string) (*types.Knowledge, error)

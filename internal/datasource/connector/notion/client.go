@@ -307,8 +307,10 @@ func (c *notionClient) GetBlockChildrenFlat(ctx context.Context, blockID string)
 	return allBlocks, nil
 }
 
-const maxBlockDepth = 5       // Limit recursion depth — deeper content has diminishing value for knowledge bases
-const maxBlocksPerPage = 1000 // Limit total blocks fetched per page to prevent runaway API calls
+const (
+	maxBlockDepth    = 5    // Limit recursion depth — deeper content has diminishing value for knowledge bases
+	maxBlocksPerPage = 1000 // Limit total blocks fetched per page to prevent runaway API calls
+)
 
 // blocksTruncated reports whether the maxBlocksPerPage cap stopped pagination
 // while the API still offered another page — i.e. whether content was actually
@@ -328,10 +330,21 @@ func blocksTruncated(currentCount int, hasMore bool) bool {
 // child_page and child_database blocks are NOT recursed into (handled by connector layer).
 // Recursion is limited to maxBlockDepth to prevent excessive API calls on complex pages.
 func (c *notionClient) GetBlockChildrenAll(ctx context.Context, blockID string) ([]notionBlock, error) {
+	blocks, _, err := c.GetBlockChildrenSnapshot(ctx, blockID)
+	return blocks, err
+}
+
+// GetBlockChildrenSnapshot preserves usable blocks while reporting whether every
+// attachment-bearing subtree of this page was read. Partial reads cannot prove
+// that an unobserved legacy attachment was removed from the source.
+func (c *notionClient) GetBlockChildrenSnapshot(ctx context.Context, blockID string) ([]notionBlock, bool, error) {
 	return c.getBlockChildrenRecursive(ctx, blockID, 0)
 }
 
-func (c *notionClient) getBlockChildrenRecursive(ctx context.Context, blockID string, depth int) ([]notionBlock, error) {
+func (c *notionClient) getBlockChildrenRecursive(
+	ctx context.Context, blockID string, depth int,
+) ([]notionBlock, bool, error) {
+	complete := true
 	var allBlocks []notionBlock
 	var startCursor string
 	seenCursors := make(map[string]struct{})
@@ -344,20 +357,30 @@ func (c *notionClient) getBlockChildrenRecursive(ctx context.Context, blockID st
 
 		respBody, err := c.doRequest(ctx, http.MethodGet, path, nil)
 		if err != nil {
-			return nil, fmt.Errorf("get block children for %s: %w", blockID, err)
+			return nil, false, fmt.Errorf("get block children for %s: %w", blockID, err)
 		}
 
 		var resp paginatedResponse
 		if err := json.Unmarshal(respBody, &resp); err != nil {
-			return nil, fmt.Errorf("unmarshal block children response: %w", err)
+			return nil, false, fmt.Errorf("unmarshal block children response: %w", err)
 		}
 
 		var blocks []notionBlock
 		if err := json.Unmarshal(resp.Results, &blocks); err != nil {
-			return nil, fmt.Errorf("unmarshal blocks: %w", err)
+			return nil, false, fmt.Errorf("unmarshal blocks: %w", err)
 		}
 
+		// Unsupported blocks hide source content even without reported children.
+		// Their presence cannot prove that an old attachment has disappeared.
+		for _, block := range blocks {
+			if block.Type == "unsupported" {
+				complete = false
+			}
+		}
 		allBlocks = append(allBlocks, blocks...)
+		if blocksTruncated(len(allBlocks), resp.HasMore) || resp.HasMore && resp.NextCursor == "" {
+			complete = false
+		}
 
 		// The cap below stops pagination unconditionally; without this warning
 		// the dropped blocks (and any child_page/child_database they contain,
@@ -383,41 +406,57 @@ func (c *notionClient) getBlockChildrenRecursive(ctx context.Context, blockID st
 		// repeated one would otherwise be requested forever.
 		next, err := advancePaginationCursor(ctx, seenCursors, resp.NextCursor, page)
 		if err != nil {
-			return nil, fmt.Errorf("get block children for %s: %w", blockID, err)
+			return nil, false, fmt.Errorf("get block children for %s: %w", blockID, err)
 		}
 		startCursor = next
 	}
 
 	if depth >= maxBlockDepth {
-		return allBlocks, nil
+		for _, block := range allBlocks {
+			if block.HasChildren && !isSeparateResourceBlock(block.Type) {
+				complete = false
+			}
+		}
+		return allBlocks, complete, nil
 	}
 
 	for i := range allBlocks {
 		if !allBlocks[i].HasChildren {
 			continue
 		}
-		// Skip block types that don't contribute useful content
-		switch allBlocks[i].Type {
-		case "child_page", "child_database", "unsupported", "template", "breadcrumb", "table_of_contents":
+		// Child pages/databases are fetched as independent resources by the
+		// connector. Their children do not belong to this page's attachment group.
+		if isSeparateResourceBlock(allBlocks[i].Type) {
 			continue
 		}
-		children, err := c.getBlockChildrenRecursive(ctx, allBlocks[i].ID, depth+1)
+		switch allBlocks[i].Type {
+		case "unsupported", "template", "breadcrumb", "table_of_contents":
+			complete = false
+			continue
+		}
+		children, childrenComplete, err := c.getBlockChildrenRecursive(ctx, allBlocks[i].ID, depth+1)
 		if err != nil {
 			// A cross-page synced_block whose source page is not shared with the
 			// integration (or was trashed) still reports has_children=true while
 			// GET /v1/blocks/{id}/children deterministically returns 404. Skip the
 			// inaccessible subtree instead of aborting the whole page and sync run.
 			if errors.Is(err, datasource.ErrResourceNotFound) {
+				complete = false
 				logger.Warnf(ctx, "[Notion] failed to get children for block %s (depth %d): %v",
 					allBlocks[i].ID, depth, err)
 				continue
 			}
-			return nil, err
+			return nil, false, err
 		}
 		allBlocks[i].Children = children
+		complete = complete && childrenComplete
 	}
 
-	return allBlocks, nil
+	return allBlocks, complete, nil
+}
+
+func isSeparateResourceBlock(kind string) bool {
+	return kind == "child_page" || kind == "child_database"
 }
 
 // QueryDatabaseAll retrieves all records from a database via POST /v1/data_sources/{id}/query.
@@ -841,7 +880,8 @@ func extractTitle(page *notionPage) string {
 
 func joinPlainText(segments []struct {
 	PlainText string `json:"plain_text"`
-}) string {
+},
+) string {
 	var sb strings.Builder
 	for _, s := range segments {
 		sb.WriteString(s.PlainText)
