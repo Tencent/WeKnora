@@ -112,6 +112,14 @@
 | 向量或重排服务响应慢，需要更长的超时 | `{"request_timeout_seconds": 120}` |
 | 自建重排服务返回的是未归一化分数（logit） | `{"score_scale": "logit"}` |
 
+#### 排查 Qwen 的流式思考与输出截断 {#qwen-streaming-reasoning}
+
+使用 Qwen 等推理模型的 OpenAI 兼容接口时，流式响应可能先返回 `reasoning_content`，稍后才返回 `content`。WeKnora 分别处理思考和回答。开头只有思考时，回答正文暂时为空。
+
+在「设置 → 模型 → 模型测试」选中已保存模型发起短对话。查看结果中的 `reasoning_content`、`content` 和 `finish_reason`，区分先返回思考、回答正文正常返回和因长度上限提前结束这几种情况。
+
+如果响应以 `finish_reason: "length"` 结束，核对模型的「最大输出 tokens」与上游端点允许的上限。实际请求仍受当前任务的输出预算约束。网关只接受 `max_tokens` 时，可在该模型的协议兼容覆盖中设置 `{"max_tokens_field":"max_tokens"}`，再用相同输入测试。
+
 #### WeMM-Embedding
 
 自定义厂商（`generic`）的向量模型列表已内置以下预设，选择后会自动识别图片输入和原生向量维度：
