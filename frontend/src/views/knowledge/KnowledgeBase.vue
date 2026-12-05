@@ -48,6 +48,7 @@ import FAQEntryManager from './components/FAQEntryManager.vue';
 import DocumentListView from './components/DocumentListView.vue';
 import DocumentCardView from './components/DocumentCardView.vue';
 import DocumentBatchBar from './components/DocumentBatchBar.vue';
+import { cancelParseRequests, MAX_BATCH_CANCEL_PARSE, selectedActiveParses } from './batchCancelParse';
 import AssistantActionsButton from '@/components/assistant/AssistantActionsButton.vue';
 import KbUploadSourceDropdown from './components/KbUploadSourceDropdown.vue';
 import KbFolderTree from './components/KbFolderTree.vue';
@@ -507,6 +508,9 @@ const selectedDocumentAssistantActions = computed(() => {
 let lastSelectedIndex = -1;
 const batchDeleting = ref(false);
 const batchReparsing = ref(false);
+const batchCancellingParse = ref(false);
+const selectedActiveParseIds = computed(() => selectedActiveParses(cardList.value, selectedIds.value));
+const canStopSelectedParses = computed(() => canEdit.value && canManage.value);
 const batchTagging = ref(false);
 const batchDownloading = ref(false);
 let batchDownloadController: AbortController | undefined;
@@ -515,7 +519,8 @@ const MAX_BATCH_DOWNLOAD_FILES = 200;
 const MAX_BATCH_DOWNLOAD_BYTES = 512 * 1024 * 1024;
 
 const handleBatchDownload = async () => {
-  if (batchDownloading.value || batchDeleting.value || batchReparsing.value || batchTagging.value || selectedIds.value.size === 0) return;
+  if (batchDownloading.value || batchDeleting.value || batchReparsing.value || batchTagging.value ||
+    batchCancellingParse.value || selectedIds.value.size === 0) return;
   const selected = Array.from(selectedIds.value);
   const itemsById = new Map((cardList.value || []).map((item) => [item.id, item]));
   const ids = selected.filter((id) => isBatchDownloadableKnowledge(itemsById.get(id)));
@@ -629,10 +634,12 @@ const resetStatusPolling = () => {
   for (const id of pendingReparseAck.keys()) clearReparseAck(id);
   reparseVersionById.clear();
   batchReparsing.value = false;
+  batchCancellingParse.value = false;
 };
 
 const confirmBatchReparse = async () => {
-  if (batchReparsing.value || batchDeleting.value || batchDownloading.value || selectedIds.value.size === 0) return;
+  if (batchReparsing.value || batchDeleting.value || batchDownloading.value || batchCancellingParse.value ||
+    selectedIds.value.size === 0) return;
   const allIds = Array.from(selectedIds.value);
   const ids = allIds.filter((id) => {
     const item = cardList.value.find((c) => c.id === id);
@@ -667,6 +674,32 @@ const confirmBatchReparse = async () => {
     }
   } finally {
     if (submissionGeneration === statusPollGeneration) batchReparsing.value = false;
+  }
+};
+
+const confirmBatchStopParses = async () => {
+  if (!canStopSelectedParses.value || batchCancellingParse.value || batchDeleting.value ||
+    batchReparsing.value || batchDownloading.value || batchTagging.value) return;
+  const ids = selectedActiveParseIds.value;
+  if (ids.length === 0 || ids.length > MAX_BATCH_CANCEL_PARSE) return;
+  const generation = statusPollGeneration;
+  const targetKbId = kbId.value;
+  const isCurrent = () => !statusPollingDisposed && generation === statusPollGeneration && kbId.value === targetKbId;
+  batchCancellingParse.value = true;
+  try {
+    const { cancelled, failed } = await cancelParseRequests(ids, cancelKnowledgeParse,
+      () => isCurrent() && canStopSelectedParses.value);
+    if (!isCurrent()) return;
+    for (const id of cancelled) selectedIds.value.delete(id);
+    const skipped = ids.length - cancelled.length - failed.length;
+    const message = t('knowledgeBase.batchStopParseResult', {
+      cancelled: cancelled.length, failed: failed.length, skipped,
+    });
+    if (failed.length || skipped) MessagePlugin.warning(message);
+    else MessagePlugin.success(message);
+    loadKnowledgeFiles(targetKbId);
+  } finally {
+    if (isCurrent()) batchCancellingParse.value = false;
   }
 };
 
@@ -2310,7 +2343,7 @@ const deleteKnowledgeDocuments = async (
   submit: () => Promise<any>,
   batch: boolean,
 ) => {
-  if (batchDeleting.value || batchReparsing.value || batchDownloading.value || ids.length === 0) return;
+  if (batchDeleting.value || batchReparsing.value || batchDownloading.value || batchCancellingParse.value || ids.length === 0) return;
   const targetKbId = kbId.value;
   const generation = ++deleteGeneration;
   const isActive = () => generation === deleteGeneration && isCurrentKb(targetKbId);
@@ -2377,7 +2410,8 @@ const confirmBatchDelete = () => {
 };
 
 const handleBatchTag = () => {
-  if (batchDeleting.value || batchReparsing.value || batchTagging.value || batchDownloading.value || selectedIds.value.size === 0) return;
+  if (batchDeleting.value || batchReparsing.value || batchTagging.value || batchDownloading.value ||
+    batchCancellingParse.value || selectedIds.value.size === 0) return;
   batchTagDialogVisible.value = true;
 };
 
@@ -2406,7 +2440,7 @@ const onBatchTagConfirm = async (tagIds: string[]) => {
 };
 
 const confirmCancelParseKnowledge = async (item: KnowledgeCard) => {
-  if (!item?.id) return;
+  if (!item?.id || batchCancellingParse.value) return;
   try {
     await cancelKnowledgeParse(item.id);
     MessagePlugin.success(t('knowledgeBase.cancelParseSubmitted'));
@@ -2856,16 +2890,19 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
               <div class="doc-batch-bar-anchor" v-show="batchMode || selectedIds.size > 0">
                 <DocumentBatchBar :count="selectedIds.size" :delete-loading="batchDeleting"
                   :reparse-loading="batchReparsing" :tag-loading="batchTagging" :download-loading="batchDownloading"
+                  :stop-parse-count="selectedActiveParseIds.length" :stop-parse-loading="batchCancellingParse"
+                  :can-stop-parses="canStopSelectedParses"
                   :can-download="canDownloadKnowledge" :can-mutate="canMutateKnowledge"
                   :visible="batchMode || selectedIds.size > 0"
                   :show-move-to-folder="canEdit" :folder-options="folderOptions"
                   @cancel="handleBatchCancel" @delete="confirmBatchDelete" @reparse="confirmBatchReparse"
+                  @stop-parses="confirmBatchStopParses"
                   @batch-tag="handleBatchTag" @download="handleBatchDownload" @select-loaded="toggleSelectAll(true)"
                   @move-to-folder="(path: string) => moveKnowledgeIntoFolder(Array.from(selectedIds), path)">
                   <template #assistant>
                     <AssistantActionsButton v-if="selectedIds.size" :label="$t('assistant.actions.processSelected')"
                       :actions="selectedDocumentAssistantActions"
-                      :disabled="batchDeleting || batchReparsing || batchTagging || batchDownloading" />
+                      :disabled="batchDeleting || batchReparsing || batchTagging || batchDownloading || batchCancellingParse" />
                   </template>
                 </DocumentBatchBar>
               </div>
