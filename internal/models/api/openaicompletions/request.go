@@ -313,6 +313,9 @@ func (c *Client) applyTools(body map[string]any, opts *api.Options) {
 		}
 		if len(tool.Function.Parameters) > 0 {
 			fn["parameters"] = tool.Function.Parameters
+			if s.NullableToolSchema {
+				fn["parameters"] = nullableToolParameters(tool.Function.Parameters)
+			}
 		}
 		tools = append(tools, map[string]any{"type": orDefault(tool.Type, "function"), "function": fn})
 	}

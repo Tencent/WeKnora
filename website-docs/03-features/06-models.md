@@ -102,6 +102,7 @@
 | 接口只接受固定温度（例如 1） | `{"fixed_temperature": 1}` |
 | vLLM / SGLang 部署的 Qwen3 等混合思考模型无法关闭或开启思考 | `{"thinking_format": "chat-template-kwargs"}` |
 | 网关不支持流式返回用量，流式请求报错 | `{"supports_usage_in_streaming": false}` |
+| 兼容网关转发到 Gemini，确认 `function_declarations` 中的 `type` 数组被拒绝，且网关接受 OpenAPI 的 `nullable` 字段 | `{"nullable_tool_schema": true}` |
 | 网关拒绝带图片的消息结构 | `{"supports_multi_content": false}`（只发送文字，图片会被丢弃） |
 | 需要附带厂商私有参数，如阿里云联网搜索 | `{"extra_body": {"enable_search": true}}` |
 | 多轮对话回传思考内容时报错 | `{"replay_reasoning_content": false}` |
@@ -177,6 +178,7 @@ WeMM 的模板已经包含所需特殊 token，保留 vLLM 的 `add_special_toke
 | `supports_seed` | bool | true | 是否发送 `seed` |
 | `tool_choice_modes` | string[] | `none`、`auto`、`required`、`function` | 允许的 `tool_choice` 取值 |
 | `supports_parallel_tool_calls` | bool | true | 是否发送 `parallel_tool_calls` |
+| `nullable_tool_schema` | bool | false | 为接受 OpenAPI 风格工具声明的兼容网关，把工具参数中的 `type: [T, "null"]` 转为标量 `type: T` 和 `nullable: true`。其他类型联合及约束保留 |
 | `supports_response_format` | bool | true | 需要 JSON 输出时是否发送 `response_format` |
 | `supports_multi_content` | bool | true | false 时图文混排的消息只保留文字部分 |
 | `replay_reasoning_content` | bool | true | 多轮对话中把之前的思考内容回传给模型 |

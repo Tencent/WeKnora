@@ -45,6 +45,7 @@ type OpenAICompletionsCompat struct {
 	SupportsSeed                 *bool           `json:"supports_seed,omitempty"`
 	ToolChoiceModes              []string        `json:"tool_choice_modes,omitempty"`
 	SupportsParallelToolCalls    *bool           `json:"supports_parallel_tool_calls,omitempty"`
+	NullableToolSchema           *bool           `json:"nullable_tool_schema,omitempty"`
 	SupportsResponseFormat       *bool           `json:"supports_response_format,omitempty"`
 	SupportsMultiContent         *bool           `json:"supports_multi_content,omitempty"`
 	ReplayReasoningContent       *bool           `json:"replay_reasoning_content,omitempty"`
@@ -96,6 +97,8 @@ type OpenAICompletionsSettings struct {
 	ToolChoiceModes           []string
 	SupportsParallelToolCalls bool
 	SupportsResponseFormat    bool
+	// NullableToolSchema lowers [T, "null"] tool types for relays expecting a scalar type and a nullable flag.
+	NullableToolSchema bool `json:",omitempty"`
 	// SupportsMultiContent false flattens image/text parts to plain text.
 	SupportsMultiContent bool
 	// ReplayReasoningContent sends reasoning_content on prior assistant turns.
