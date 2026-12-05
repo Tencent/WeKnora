@@ -121,6 +121,7 @@ func RegisterSessionRoutes(
 		// read the URL param via c.Param("session_id") with a fallback to
 		// c.Param("id") for exactly this reason.
 		sessions.GET("/:id/artifacts", handler.ListSessionArtifacts)
+		sessions.With(apiKeyFullAccess()).DELETE("/:id/artifacts", g.Admin(), handler.PurgeDeletedSessionArtifacts)
 		sessions.GET("/:id/messages/:message_id/artifacts", handler.ListMessageArtifacts)
 		sessions.GET("/:id/messages/:message_id/artifacts/:index/download", handler.DownloadMessageArtifact)
 		// Deleting reclaims the stored bytes, so it is owner-only: unlike the
