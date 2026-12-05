@@ -1,0 +1,237 @@
+{
+  "run": 47512016449,
+  "candidate": "6ed64f100e3e8e147edd0d467acf58e8e73936d7",
+  "result": "FAIL",
+  "failed_test": "TestSummarizationIsNotRetriedOnceTheTurnIsCancelled",
+  "cause": "Old assertion expected two provider openings for an already-canceled context. New pre-call rejection opens zero. Update assertion to zero; retain same canceled-error and phase tests.",
+  "events": [
+    {
+      "Time": "2026-12-05T11:01:00.54238229Z",
+      "Action": "run",
+      "Package": "github.com/Tencent/WeKnora/internal/agent/compaction",
+      "Test": "TestSummarizationIsNotRetriedOnceTheTurnIsCancelled"
+    },
+    {
+      "Time": "2026-12-05T11:01:00.542384485Z",
+      "Action": "output",
+      "Package": "github.com/Tencent/WeKnora/internal/agent/compaction",
+      "Test": "TestSummarizationIsNotRetriedOnceTheTurnIsCancelled",
+      "Output": "=== RUN   TestSummarizationIsNotRetriedOnceTheTurnIsCancelled\n"
+    },
+    {
+      "Time": "2026-12-05T11:01:00.542757911Z",
+      "Action": "output",
+      "Package": "github.com/Tencent/WeKnora/internal/agent/compaction",
+      "Test": "TestSummarizationIsNotRetriedOnceTheTurnIsCancelled",
+      "Output": "    stream_test.go:155: \n"
+    },
+    {
+      "Time": "2026-12-05T11:01:00.54280303Z",
+      "Action": "output",
+      "Package": "github.com/Tencent/WeKnora/internal/agent/compaction",
+      "Test": "TestSummarizationIsNotRetriedOnceTheTurnIsCancelled",
+      "Output": "        \tError Trace:\t/home/runner/work/WeKnora/WeKnora/internal/agent/compaction/stream_test.go:155\n"
+    },
+    {
+      "Time": "2026-12-05T11:01:00.542823098Z",
+      "Action": "output",
+      "Package": "github.com/Tencent/WeKnora/internal/agent/compaction",
+      "Test": "TestSummarizationIsNotRetriedOnceTheTurnIsCancelled",
+      "Output": "        \tError:      \tNot equal: \n"
+    },
+    {
+      "Time": "2026-12-05T11:01:00.542825746Z",
+      "Action": "output",
+      "Package": "github.com/Tencent/WeKnora/internal/agent/compaction",
+      "Test": "TestSummarizationIsNotRetriedOnceTheTurnIsCancelled",
+      "Output": "        \t            \texpected: int(2)\n"
+    },
+    {
+      "Time": "2026-12-05T11:01:00.542827597Z",
+      "Action": "output",
+      "Package": "github.com/Tencent/WeKnora/internal/agent/compaction",
+      "Test": "TestSummarizationIsNotRetriedOnceTheTurnIsCancelled",
+      "Output": "        \t            \tactual  : int32(0)\n"
+    },
+    {
+      "Time": "2026-12-05T11:01:00.542836417Z",
+      "Action": "output",
+      "Package": "github.com/Tencent/WeKnora/internal/agent/compaction",
+      "Test": "TestSummarizationIsNotRetriedOnceTheTurnIsCancelled",
+      "Output": "        \tTest:       \tTestSummarizationIsNotRetriedOnceTheTurnIsCancelled\n"
+    },
+    {
+      "Time": "2026-12-05T11:01:00.54284033Z",
+      "Action": "output",
+      "Package": "github.com/Tencent/WeKnora/internal/agent/compaction",
+      "Test": "TestSummarizationIsNotRetriedOnceTheTurnIsCancelled",
+      "Output": "        \tMessages:   \tone open for streamSummary, one for summarize\n"
+    },
+    {
+      "Time": "2026-12-05T11:01:00.542846698Z",
+      "Action": "output",
+      "Package": "github.com/Tencent/WeKnora/internal/agent/compaction",
+      "Test": "TestSummarizationIsNotRetriedOnceTheTurnIsCancelled",
+      "Output": "--- FAIL: TestSummarizationIsNotRetriedOnceTheTurnIsCancelled (0.00s)\n"
+    },
+    {
+      "Time": "2026-12-05T11:01:00.542854372Z",
+      "Action": "fail",
+      "Package": "github.com/Tencent/WeKnora/internal/agent/compaction",
+      "Test": "TestSummarizationIsNotRetriedOnceTheTurnIsCancelled",
+      "Elapsed": 0
+    },
+    {
+      "Time": "2026-12-05T11:01:10.789198472Z",
+      "Action": "run",
+      "Package": "github.com/Tencent/WeKnora/internal/agent/compaction",
+      "Test": "TestSummarizationIsNotRetriedOnceTheTurnIsCancelled"
+    },
+    {
+      "Time": "2026-12-05T11:01:10.789200322Z",
+      "Action": "output",
+      "Package": "github.com/Tencent/WeKnora/internal/agent/compaction",
+      "Test": "TestSummarizationIsNotRetriedOnceTheTurnIsCancelled",
+      "Output": "=== RUN   TestSummarizationIsNotRetriedOnceTheTurnIsCancelled\n"
+    },
+    {
+      "Time": "2026-12-05T11:01:10.789607692Z",
+      "Action": "output",
+      "Package": "github.com/Tencent/WeKnora/internal/agent/compaction",
+      "Test": "TestSummarizationIsNotRetriedOnceTheTurnIsCancelled",
+      "Output": "    stream_test.go:155: \n"
+    },
+    {
+      "Time": "2026-12-05T11:01:10.789618307Z",
+      "Action": "output",
+      "Package": "github.com/Tencent/WeKnora/internal/agent/compaction",
+      "Test": "TestSummarizationIsNotRetriedOnceTheTurnIsCancelled",
+      "Output": "        \tError Trace:\t/home/runner/work/WeKnora/WeKnora/internal/agent/compaction/stream_test.go:155\n"
+    },
+    {
+      "Time": "2026-12-05T11:01:10.789621335Z",
+      "Action": "output",
+      "Package": "github.com/Tencent/WeKnora/internal/agent/compaction",
+      "Test": "TestSummarizationIsNotRetriedOnceTheTurnIsCancelled",
+      "Output": "        \tError:      \tNot equal: \n"
+    },
+    {
+      "Time": "2026-12-05T11:01:10.789623399Z",
+      "Action": "output",
+      "Package": "github.com/Tencent/WeKnora/internal/agent/compaction",
+      "Test": "TestSummarizationIsNotRetriedOnceTheTurnIsCancelled",
+      "Output": "        \t            \texpected: int(2)\n"
+    },
+    {
+      "Time": "2026-12-05T11:01:10.789626379Z",
+      "Action": "output",
+      "Package": "github.com/Tencent/WeKnora/internal/agent/compaction",
+      "Test": "TestSummarizationIsNotRetriedOnceTheTurnIsCancelled",
+      "Output": "        \t            \tactual  : int32(0)\n"
+    },
+    {
+      "Time": "2026-12-05T11:01:10.789628253Z",
+      "Action": "output",
+      "Package": "github.com/Tencent/WeKnora/internal/agent/compaction",
+      "Test": "TestSummarizationIsNotRetriedOnceTheTurnIsCancelled",
+      "Output": "        \tTest:       \tTestSummarizationIsNotRetriedOnceTheTurnIsCancelled\n"
+    },
+    {
+      "Time": "2026-12-05T11:01:10.789630243Z",
+      "Action": "output",
+      "Package": "github.com/Tencent/WeKnora/internal/agent/compaction",
+      "Test": "TestSummarizationIsNotRetriedOnceTheTurnIsCancelled",
+      "Output": "        \tMessages:   \tone open for streamSummary, one for summarize\n"
+    },
+    {
+      "Time": "2026-12-05T11:01:10.789636914Z",
+      "Action": "output",
+      "Package": "github.com/Tencent/WeKnora/internal/agent/compaction",
+      "Test": "TestSummarizationIsNotRetriedOnceTheTurnIsCancelled",
+      "Output": "--- FAIL: TestSummarizationIsNotRetriedOnceTheTurnIsCancelled (0.00s)\n"
+    },
+    {
+      "Time": "2026-12-05T11:01:10.789734386Z",
+      "Action": "fail",
+      "Package": "github.com/Tencent/WeKnora/internal/agent/compaction",
+      "Test": "TestSummarizationIsNotRetriedOnceTheTurnIsCancelled",
+      "Elapsed": 0
+    },
+    {
+      "Time": "2026-12-05T11:01:21.049501368Z",
+      "Action": "run",
+      "Package": "github.com/Tencent/WeKnora/internal/agent/compaction",
+      "Test": "TestSummarizationIsNotRetriedOnceTheTurnIsCancelled"
+    },
+    {
+      "Time": "2026-12-05T11:01:21.04950323Z",
+      "Action": "output",
+      "Package": "github.com/Tencent/WeKnora/internal/agent/compaction",
+      "Test": "TestSummarizationIsNotRetriedOnceTheTurnIsCancelled",
+      "Output": "=== RUN   TestSummarizationIsNotRetriedOnceTheTurnIsCancelled\n"
+    },
+    {
+      "Time": "2026-12-05T11:01:21.050070256Z",
+      "Action": "output",
+      "Package": "github.com/Tencent/WeKnora/internal/agent/compaction",
+      "Test": "TestSummarizationIsNotRetriedOnceTheTurnIsCancelled",
+      "Output": "    stream_test.go:155: \n"
+    },
+    {
+      "Time": "2026-12-05T11:01:21.050079507Z",
+      "Action": "output",
+      "Package": "github.com/Tencent/WeKnora/internal/agent/compaction",
+      "Test": "TestSummarizationIsNotRetriedOnceTheTurnIsCancelled",
+      "Output": "        \tError Trace:\t/home/runner/work/WeKnora/WeKnora/internal/agent/compaction/stream_test.go:155\n"
+    },
+    {
+      "Time": "2026-12-05T11:01:21.050082429Z",
+      "Action": "output",
+      "Package": "github.com/Tencent/WeKnora/internal/agent/compaction",
+      "Test": "TestSummarizationIsNotRetriedOnceTheTurnIsCancelled",
+      "Output": "        \tError:      \tNot equal: \n"
+    },
+    {
+      "Time": "2026-12-05T11:01:21.050084499Z",
+      "Action": "output",
+      "Package": "github.com/Tencent/WeKnora/internal/agent/compaction",
+      "Test": "TestSummarizationIsNotRetriedOnceTheTurnIsCancelled",
+      "Output": "        \t            \texpected: int(2)\n"
+    },
+    {
+      "Time": "2026-12-05T11:01:21.050087194Z",
+      "Action": "output",
+      "Package": "github.com/Tencent/WeKnora/internal/agent/compaction",
+      "Test": "TestSummarizationIsNotRetriedOnceTheTurnIsCancelled",
+      "Output": "        \t            \tactual  : int32(0)\n"
+    },
+    {
+      "Time": "2026-12-05T11:01:21.050089063Z",
+      "Action": "output",
+      "Package": "github.com/Tencent/WeKnora/internal/agent/compaction",
+      "Test": "TestSummarizationIsNotRetriedOnceTheTurnIsCancelled",
+      "Output": "        \tTest:       \tTestSummarizationIsNotRetriedOnceTheTurnIsCancelled\n"
+    },
+    {
+      "Time": "2026-12-05T11:01:21.050091039Z",
+      "Action": "output",
+      "Package": "github.com/Tencent/WeKnora/internal/agent/compaction",
+      "Test": "TestSummarizationIsNotRetriedOnceTheTurnIsCancelled",
+      "Output": "        \tMessages:   \tone open for streamSummary, one for summarize\n"
+    },
+    {
+      "Time": "2026-12-05T11:01:21.050115093Z",
+      "Action": "output",
+      "Package": "github.com/Tencent/WeKnora/internal/agent/compaction",
+      "Test": "TestSummarizationIsNotRetriedOnceTheTurnIsCancelled",
+      "Output": "--- FAIL: TestSummarizationIsNotRetriedOnceTheTurnIsCancelled (0.00s)\n"
+    },
+    {
+      "Time": "2026-12-05T11:01:21.050136139Z",
+      "Action": "fail",
+      "Package": "github.com/Tencent/WeKnora/internal/agent/compaction",
+      "Test": "TestSummarizationIsNotRetriedOnceTheTurnIsCancelled",
+      "Elapsed": 0
+    }
+  ]
+}

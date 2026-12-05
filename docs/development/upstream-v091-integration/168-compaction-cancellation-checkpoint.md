@@ -19,3 +19,7 @@ This PR handles turn cancellation only. Later upstream first-output stall bounds
 ## First cloud baseline and verifier correction
 
 Run 47511364138 retained three actual frozen-baseline failures: each expected context.Canceled and received nil. The workflow itself failed because its verifier expected an older testify diagnostic sentence. The original JSONL and failure receipt are retained under evidence/. The corrected verifier checks the actual error for each named phase; it passed against that retained artifact. No test assertion or product code was relaxed. Candidate and engine race stages were not reached in this run and remain NOT_RUN pending the new head.
+
+## Existing pre-call contract adaptation
+
+The next Linux run 47512016449 passed the frozen-baseline verifier and all three new cancellation phases, but the complete compaction suite failed three repetitions of an older assertion expecting two model openings for an already-canceled context. Actual openings were zero. The old fixture now explicitly requires zero provider openings while retaining its context.Canceled/error checks; the independent in-flight cancellation cases continue to require exactly one or two openings. The failure events are retained under evidence/. No retry or checkpoint behavior is relaxed. Candidate and caller race verdicts remain pending the corrected head.
