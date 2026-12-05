@@ -1063,7 +1063,7 @@ func saveDownloadedFile(body io.Reader, destPath string) error {
 	if err != nil {
 		return fmt.Errorf("failed to resolve destination: %w", err)
 	}
-	out, err := os.CreateTemp(filepath.Dir(destination), "."+filepath.Base(destination)+"-*.part")
+	out, err := os.CreateTemp(filepath.Dir(destination), ".weknora-*.part")
 	if err != nil {
 		return fmt.Errorf("failed to create file: %w", err)
 	}
