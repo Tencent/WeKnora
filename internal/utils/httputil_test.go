@@ -120,3 +120,97 @@ func TestDownloadBytesSizeLimit(t *testing.T) {
 		})
 	}
 }
+
+func TestDownloadBytesWithLimitBoundsReads(t *testing.T) {
+	const global = int64(1 << 20)
+	t.Setenv("MAX_FILE_SIZE_MB", "1")
+	t.Setenv("SSRF_WHITELIST", "download.example")
+	t.Setenv("SSRF_WHITELIST_EXTRA", "")
+	ResetSSRFWhitelistForTest()
+	t.Cleanup(ResetSSRFWhitelistForTest)
+	originalClient := defaultHTTPClient
+	t.Cleanup(func() { defaultHTTPClient = originalClient })
+	for _, tc := range []struct {
+		name                          string
+		limit, length, size, wantRead int64
+		wantErr                       string
+	}{
+		{name: "below caller limit", limit: 4, length: 3, size: 3, wantRead: 3},
+		{name: "exact caller limit", limit: 4, length: 4, size: 4, wantRead: 4},
+		{name: "exact limit unknown length", limit: 4, length: -1, size: 4, wantRead: 4},
+		{name: "reject declared oversized body", limit: 4, length: 5, size: 5, wantErr: "exceeds"},
+		{name: "stop unknown length", limit: 4, length: -1, size: 100, wantRead: 5, wantErr: "exceeds"},
+		{name: "stop understated length", limit: 4, length: 1, size: 100, wantRead: 5, wantErr: "exceeds"},
+		{name: "global cap declared", limit: 2 * global, length: global + 1, size: global + 1, wantErr: "exceeds"},
+		{
+			name: "global cap streamed", limit: 2 * global, length: -1,
+			size: 2 * global, wantRead: global + 1, wantErr: "exceeds",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := &downloadTestBody{remaining: tc.size}
+			transport := downloadTestTransport(func(req *http.Request) (*http.Response, error) {
+				return &http.Response{StatusCode: http.StatusOK, ContentLength: tc.length, Body: body,
+					Header: make(http.Header), Request: req}, nil
+			})
+			defaultHTTPClient = &http.Client{Transport: transport}
+			data, err := DownloadBytesWithLimit(t.Context(), "https://download.example/image.png", tc.limit)
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("error=%v; want %q", err, tc.wantErr)
+				}
+				if data != nil {
+					t.Fatal("failed download returned partial data")
+				}
+			} else if err != nil || int64(len(data)) != tc.size {
+				t.Fatalf("length=%d error=%v", len(data), err)
+			}
+			if body.read != tc.wantRead {
+				t.Errorf("read=%d; want %d", body.read, tc.wantRead)
+			}
+			if !body.closed {
+				t.Error("response body not closed")
+			}
+		})
+	}
+}
+
+func TestDownloadBytesWithLimitRejectsInvalidLimitBeforeRequest(t *testing.T) {
+	originalClient := defaultHTTPClient
+	t.Cleanup(func() { defaultHTTPClient = originalClient })
+	defaultHTTPClient = &http.Client{Transport: downloadTestTransport(func(*http.Request) (*http.Response, error) {
+		t.Fatal("invalid limit must not issue an HTTP request")
+		return nil, nil
+	})}
+	for _, limit := range []int64{0, -1} {
+		data, err := DownloadBytesWithLimit(t.Context(), "https://download.example/image.png", limit)
+		if err == nil || data != nil {
+			t.Fatalf("limit=%d: data=%v error=%v", limit, data, err)
+		}
+	}
+}
+
+func TestDownloadBytesWithLimitPreservesRequestGuards(t *testing.T) {
+	t.Setenv("SSRF_WHITELIST", "")
+	t.Setenv("SSRF_WHITELIST_EXTRA", "")
+	ResetSSRFWhitelistForTest()
+	t.Cleanup(ResetSSRFWhitelistForTest)
+	originalClient := defaultHTTPClient
+	t.Cleanup(func() { defaultHTTPClient = originalClient })
+	defaultHTTPClient = &http.Client{Transport: downloadTestTransport(func(*http.Request) (*http.Response, error) {
+		t.Fatal("invalid or canceled request must not reach transport")
+		return nil, nil
+	})}
+	canceled, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, err := DownloadBytesWithLimit(canceled, "https://example.com/a", 4)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("error=%v; want cancellation", err)
+	}
+	for _, url := range []string{"file:///etc/hosts", "http://127.0.0.1/private"} {
+		data, err := DownloadBytesWithLimit(t.Context(), url, 4)
+		if err == nil || data != nil {
+			t.Fatalf("url=%s: data=%v error=%v", url, data, err)
+		}
+	}
+}

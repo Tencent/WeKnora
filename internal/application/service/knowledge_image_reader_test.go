@@ -157,3 +157,36 @@ func TestRemoteImageDownloadHonorsCallerCancellation(t *testing.T) {
 		})
 	}
 }
+
+// The server waits for cancellation after sending limit+1 bytes: downloading
+// the entire body would wait for the deadline rather than reject the image.
+func TestRemoteRerankImageRejectsOversizedStreamBeforeEOF(t *testing.T) {
+	t.Setenv("MAX_FILE_SIZE_MB", "64")
+	t.Setenv("SSRF_WHITELIST", "127.0.0.1")
+	secutils.ResetSSRFWhitelistForTest()
+	t.Cleanup(secutils.ResetSSRFWhitelistForTest)
+	released := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, err := io.CopyN(w, imageLimitZeroReader{}, maxRerankImageBytes+1); err != nil {
+			return
+		}
+		w.(http.Flusher).Flush()
+		select {
+		case <-r.Context().Done():
+		case <-released:
+		}
+	}))
+	defer server.Close()
+	defer close(released)
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	data, err := (&knowledgeBaseService{}).ReadChunkImage(ctx, imageResult(server.URL))
+	require.Error(t, err)
+	require.ErrorContains(t, err, "exceeds limit")
+	require.NotErrorIs(t, err, context.DeadlineExceeded, "must reject before the server finishes its response")
+	require.Nil(t, data)
+}
+
+type imageLimitZeroReader struct{}
+
+func (imageLimitZeroReader) Read(p []byte) (int, error) { clear(p); return len(p), nil }
