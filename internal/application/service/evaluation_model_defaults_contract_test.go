@@ -65,7 +65,7 @@ func TestEvaluationModelDefaultsContract(t *testing.T) {
 				case "unavailable":
 					first.Status = types.ModelStatusDownloading
 					preferred.Status = types.ModelStatusDownloadFailed
-					wantError = true
+					wantError = role != types.ModelTypeKnowledgeQA
 				case "explicit_wrong_type", "explicit_inactive", "explicit_pin":
 					if kind == "explicit_wrong_type" {
 						preferred.Type = types.ModelTypeASR
@@ -95,6 +95,9 @@ func TestEvaluationModelDefaultsContract(t *testing.T) {
 					types.ModelTypeEmbedding:   config.EmbeddingModelID,
 					types.ModelTypeKnowledgeQA: config.ChatModelID,
 					types.ModelTypeRerank:      config.RerankModelID,
+				}
+				if role == types.ModelTypeKnowledgeQA && kind == "unavailable" {
+					expectedID = "" // Retrieval-only rerank does not invoke an answer model.
 				}
 				require.Equal(t, expectedID, actual[role])
 				require.NotEmpty(t, config.ModelConfigHash)

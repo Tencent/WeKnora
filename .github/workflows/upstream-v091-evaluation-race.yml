@@ -5,6 +5,9 @@ on:
   pull_request:
     paths:
       - internal/application/service/evaluation.go
+      - internal/application/service/evaluation_runs.go
+      - internal/application/service/evaluation_retrieval_chat_contract_test.go
+      - internal/application/service/evaluation_model_defaults_contract_test.go
       - internal/application/service/evaluation_corpus.go
       - internal/application/service/evaluation_corpus_test.go
       - internal/application/service/evaluation_concurrency_test.go
@@ -36,7 +39,54 @@ jobs:
         with:
           go-version: '1.26.8'
           cache: true
+      - name: Reproduce retrieval-only chat-model admission failures on frozen main
+        run: |
+          set -euo pipefail
+          mkdir evaluation-chat-evidence
+          baseline="$RUNNER_TEMP/evaluation-chat-baseline"
+          git fetch --no-tags --depth=1 origin 843f48f7a468a902c228ff810e349f3b789c815b
+          git worktree add --detach "$baseline" 843f48f7a468a902c228ff810e349f3b789c815b
+          probe=internal/application/service/evaluation_retrieval_chat_contract_test.go
+          cp "$probe" "$baseline/$probe"
+          cmp "$probe" "$baseline/$probe"
+          sha256sum "$probe" > evaluation-chat-evidence/test-source.sha256
+          set +e
+          (cd "$baseline" && go test -json -race -count=1 -timeout=8m ./internal/application/service -run '^TestEvaluationRetrieval(Admission|Setup|TemplateSetup)WithoutChatModel$') > evaluation-chat-evidence/baseline.jsonl 2> evaluation-chat-evidence/baseline.stderr
+          result=$?
+          set -e
+          test "$result" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(line) for line in Path('evaluation-chat-evidence/baseline.jsonl').read_text().splitlines()]
+          expected={
+              'TestEvaluationRetrieval'+kind+'WithoutChatModel/'+mode: marker
+              for kind,marker in (
+                  ('Admission','retrieval-only admission must not require an unused chat model'),
+                  ('Setup','retrieval setup must reach isolated creation without a chat model'))
+              for mode in ('bm25','vector','hybrid','rerank')}
+          expected['TestEvaluationRetrievalTemplateSetupWithoutChatModel']='retrieval template setup must not require the late chat fallback'
+          for name,marker in expected.items():
+              assert any(e.get('Action')=='fail' and e.get('Test')==name for e in events), name
+              assert marker in ''.join(e.get('Output','') for e in events if e.get('Test')==name), name
+          PY
       - name: Validate snapshots, progress and bounded cancellation under the race detector
         env:
           GOMAXPROCS: '4'
-        run: go test -race -p 2 -count=3 -v ./internal/application/service -run '^TestEvaluation|^TestCreateKnowledgeFromPassageSyncReturnsProcessingFailure$'
+        run: |
+          go test -json -race -p 2 -count=3 ./internal/application/service -run '^TestEvaluation|^TestCreateKnowledgeFromPassageSyncReturnsProcessingFailure$' > evaluation-chat-evidence/candidate.jsonl 2> evaluation-chat-evidence/candidate.stderr
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(line) for line in Path('evaluation-chat-evidence/candidate.jsonl').read_text().splitlines()]
+          names=['TestEvaluationRetrieval'+kind+'WithoutChatModel/'+mode
+              for kind in ('Admission','Setup') for mode in ('bm25','vector','hybrid','rerank')]
+          names.append('TestEvaluationRetrievalTemplateSetupWithoutChatModel')
+          for name in names:
+              assert sum(e.get('Action')=='pass' and e.get('Test')==name for e in events)==3, name
+          PY
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: evaluation-chat-evidence-${{ github.sha }}
+          path: evaluation-chat-evidence/

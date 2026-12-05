@@ -208,6 +208,8 @@ func (e *EvaluationService) Evaluation(ctx context.Context,
 	// Get tenant ID from context for multi-tenancy support
 	tenantID := types.MustTenantIDFromContext(ctx)
 	logger.Infof(ctx, "Tenant ID: %d", tenantID)
+	binding := evaluationBinding(ctx)
+	needsChat := binding == nil || binding.config.Mode == "rag"
 	if evaluationBinding(ctx) == nil {
 		if admission, ok := e.dataset.(interfaces.EvaluationDatasetAdmission); ok {
 			if err := admission.ValidateDatasetForEvaluation(ctx, datasetID); err != nil {
@@ -254,12 +256,12 @@ func (e *EvaluationService) Evaluation(ctx context.Context,
 			}
 		}
 
-		if embeddingModelID == "" || llmModelID == "" {
-			return nil, fmt.Errorf("no default models found for evaluation")
-		}
-		if b := evaluationBinding(ctx); b != nil {
+		if b := binding; b != nil {
 			embeddingModelID = b.config.EmbeddingModelID
 			llmModelID = b.config.ChatModelID
+		}
+		if embeddingModelID == "" || (needsChat && llmModelID == "") {
+			return nil, fmt.Errorf("no default models found for evaluation")
 		}
 
 		kb, err := e.knowledgeBaseService.CreateKnowledgeBase(ctx, &types.KnowledgeBase{
@@ -365,7 +367,7 @@ func (e *EvaluationService) Evaluation(ctx context.Context,
 		}
 	}
 
-	if chatModelID == "" {
+	if chatModelID == "" && needsChat {
 		// 获取默认的LLM模型
 		models, err := e.modelService.ListModels(ctx)
 		if err == nil {
