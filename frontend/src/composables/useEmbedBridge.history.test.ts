@@ -47,12 +47,28 @@ function setup(t: TestContext, framed = false) {
   let config: (id: string, token: string) => Promise<any> = async () => ({ success: true, data: { agent_id: 'agent' } })
   let listSessions: (id: string, token: string, limit?: number) => Promise<any> = async () => ({ success: true, data: { sessions: [] } })
   const loads: any[][] = []
+  const refreshArms: number[] = []
+  const refreshStops = { count: 0 }
   const source = readFileSync(new URL('./useEmbedBridge.ts', import.meta.url), 'utf8')
     .replaceAll('import.meta.env.DEV', 'false')
   const exports = f.evaluate(source, {
     vue, 'vue-i18n': { useI18n: () => ({ locale: vue.ref('en-US'), t: (key: string) => key }) },
     'vue-router': { useRoute: () => ({ query: framed ? {} : { token: 'ems_test' } }) },
     '@/utils/embedSessionHistory': history,
+    '@/utils/embedTokenRefresh': {
+      createEmbedTokenRefresher: (options: {
+        mint: () => Promise<{ token: string; expiresIn: number }>
+        apply: (token: string) => void
+      }) => ({
+        arm(expiresIn: number) { refreshArms.push(expiresIn) },
+        async renew() {
+          const minted = await options.mint()
+          options.apply(minted.token)
+          return minted.token
+        },
+        stop() { refreshStops.count++ },
+      }),
+    },
     '@/i18n/embed': { readEmbedLocaleFromUrl: () => '', syncEmbedLocaleFromUrl() {}, applyEmbedLocale() {} },
     '@/api/embed': {
       embedChatSessionStorageKey: (id: string) => `current:${id}`,
@@ -78,6 +94,7 @@ function setup(t: TestContext, framed = false) {
   const channel = vue.ref('channel')
   const mounted = f.mount(vue.defineComponent({ setup() { bridge = exports.useEmbedBridge(channel); return {} } }))
   return { bridge: () => bridge, api, storage, values, loads, readyCalls, channel, close: mounted.close, history,
+    refreshArms, refreshStops,
     window: f.window, provideToken, resetIdentity, setContext,
     fixture: f,
     create: (fn: typeof create) => { create = fn },
@@ -130,6 +147,29 @@ test('a secure widget can rotate its token without replacing the signed chat', a
   assert.equal(b.sessionId.value, 'new-1')
   assert.equal(b.sessionSig.value, 'new-signature')
   assert.equal(b.visitorId.value, 'visitor')
+})
+
+test('a static publish-token widget arms a session renewal it can mint on demand', async t => {
+  const f = setup(t, true)
+  f.provideToken('publish_static')
+  await flush()
+  const b = f.bridge()
+  assert.equal(b.token.value, 'ems_exchanged')
+  // The stub exchange reports no lifetime, so the backend's 30-minute idle
+  // window is assumed and handed to the refresher.
+  assert.deepEqual(f.refreshArms, [0])
+
+  assert.equal(await b.renewToken(), 'ems_exchanged')
+  assert.equal(b.token.value, 'ems_exchanged')
+  assert.equal(f.refreshStops.count, 0)
+})
+
+test('a host-supplied session token has nothing to renew with', async t => {
+  const f = setup(t, true)
+  f.provideToken('ems_initial')
+  await flush()
+  assert.deepEqual(f.refreshArms, [], 'secure mode refreshes in the host loader, not here')
+  await assert.rejects(() => f.bridge().renewToken(), /unavailable/)
 })
 
 test('invalid, out-of-order and unmounted rotations cannot replace a working token', async t => {

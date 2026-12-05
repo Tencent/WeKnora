@@ -82,6 +82,7 @@
         :visitor-id="visitorId"
         :channel-id="channelId"
         :token="token"
+        :renew-token="renewToken"
         :agent-id="config.agent_id"
         :kb-ids="kbIds"
         :welcome-message="config.welcome_message"
@@ -119,6 +120,7 @@ const historyVisible = ref(false)
 
 const {
   token,
+  renewToken,
   config,
   sessionId,
   sessionSig,
