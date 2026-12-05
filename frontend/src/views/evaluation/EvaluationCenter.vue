@@ -224,7 +224,7 @@ async function exportReport(){
   if(!a || !b)return
   const ticket=beginWrite();if(!ticket)return
   try{
-    const report=await evaluationABReport(a,b,evaluationAPI.detail,()=>currentWrite(ticket))
+    const report=await evaluationABReport(a,b,evaluationAPI.detail,()=>currentWrite(ticket),auth.effectiveTenantId ?? undefined)
     if(!currentWrite(ticket))return
     const url=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}))
     try{

@@ -4,6 +4,10 @@
 
 952 REVIEWED / full1242 pending290; original853 pending0. This batch adds13 first independent original-purpose reviews,23 original changed-path instances; all13 decisions are ALREADY_PRESENT for those original purposes. Existing939 records remain unchanged. Frozen source is f3b569df, final v0.9.1 is71c32af; primary files also match publication main7b265643, but this does not claim fresh review of all dependencies or existing records. Follow-up compaction/history/graph/table gaps remain explicitly queued. [Batch and limits](167-retrieval-model-source-review.md), [per-commit source evidence](evidence/batch167-source-coverage.json). Source-only; runtime/business/deployment PASS is not implied.
 
+## Passage identity follow-up
+
+#511 passed17 SUCCESS/3 SKIP and merged into7b265643. Its UI comparability caution is not deployed. The next feature adds scoped declared-Passage ID relevance to the existing detail/report surfaces, preserving legacy metrics and unknown histories. Candidate source4cf0d612 locally analyzed nine actual saved lists: two have partial labeled passage coverage; old baseline has no manifest and remains not_evaluated. This is not a controlled quality-gain claim. After main integration, targeted frontend66 PASS/0 FAIL/0 SKIP and vue-tsc PASS; cloud CI, deployment of the new feature and production remain NOT_RUN at preparation. See [feature limits](166-declared-passage-id-relevance.md). Current formal source counts are952/full290 after #513; this UI feature adds no source-review count.
+
 
 ## Candidate a06c65e6 test deployment and bounded pilot
 

@@ -1,5 +1,6 @@
 import type { EvaluationRun, EvaluationItem } from '../api/evaluation'
 import { comparisonRows } from './evaluationComparison'
+import { passageIdentityObservation } from './evaluationOrigins'
 
 type Page = { data: EvaluationRun; items: EvaluationItem[] }
 type ReadPage = (id: string, offset: number) => Promise<Page>
@@ -84,6 +85,7 @@ async function snapshot(
 // nor turns fixture/source-derived data into claimed business acceptance.
 export async function evaluationABReport(
   baseline: EvaluationRun, candidate: EvaluationRun, read: ReadPage, current: () => boolean,
+  tenantId?: number | string,
 ) {
   assertCurrent(current)
   if (baseline.id === candidate.id || !comparisonRows(baseline, candidate)?.length) {
@@ -103,6 +105,16 @@ export async function evaluationABReport(
       throw new Error('两个任务的逐题标准问题或证据不一致，报告未导出。')
     }
   }
+  const sourceRanks = (snapshot: Snapshot, item: EvaluationItem) => {
+    const indexOutcome = snapshot.items[0]?.outcome
+    const manifest = indexOutcome !== null && typeof indexOutcome === 'object' && !Array.isArray(indexOutcome)
+      ? (indexOutcome as Record<string, unknown>).origin_manifest : undefined
+    const scope = { runId: snapshot.run.id, tenantId, datasetId: snapshot.run.config.dataset_id }
+    return {
+      search: passageIdentityObservation(item, manifest, scope, 'search'),
+      rerank: passageIdentityObservation(item, manifest, scope, 'rerank'),
+    }
+  }
   return {
     schema: 'knowhub.evaluation-ab-report.v1', exported_at: new Date().toISOString(),
     basis: 'retained_evaluation_receipts', corpus_input_sha256: left.corpus_input_sha256, metrics,
@@ -118,10 +130,11 @@ export async function evaluationABReport(
     baseline: left, candidate: right,
     question_comparisons: left.items.filter(item => item.index >= 0).map(item => ({
       index: item.index, standard: item.input,
-      baseline: { latency_ms: item.latency_ms, outcome: item.outcome },
+      baseline: { latency_ms: item.latency_ms, outcome: item.outcome, source_rank_observations: sourceRanks(left, item) },
       candidate: {
         latency_ms: right.items[item.index + 1]!.latency_ms,
         outcome: right.items[item.index + 1]!.outcome,
+        source_rank_observations: sourceRanks(right, right.items[item.index + 1]!),
       },
     })),
     limitations: {

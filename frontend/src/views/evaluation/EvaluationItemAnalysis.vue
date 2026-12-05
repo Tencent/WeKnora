@@ -16,6 +16,8 @@
       <p v-if="failure" role="alert">失败原因：{{ failure }}</p>
       <template v-for="group in groups" :key="group.key">
         <h3>{{ group.label }}</h3>
+        <p v-if="group.identity?.status==='evaluated'">数据集 Passage ID 相关性：Precision {{ score(group.identity.precision) }} · Recall {{ score(group.identity.recall) }} · 首次命中倒数排名 {{ score(group.identity.reciprocal_first_match) }}。依据保存列表和数据集标注，不代表答案、引用准确性或受控 A/B 验收。</p>
+        <p v-else-if="group.identity">来源相关性未评估：{{ identityReason(group.identity.reason) }}</p>
         <p v-if="!group.rows">未记录列表；不能推断该步骤已执行。</p>
         <p v-else-if="!group.rows.length">已记录空列表。</p>
         <table v-else><thead><tr><th>保存顺序</th><th>文档 / Chunk</th><th>分数 / 类型</th><th>正文与定位</th></tr></thead>
@@ -57,6 +59,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { EvaluationItem } from '@/api/evaluation'
+import { boundEvaluationOrigin, passageIdentityObservation } from '@/utils/evaluationOrigins'
 const props=defineProps<{
   item:EvaluationItem;originManifest?:unknown;runId?:string;tenantId?:number|string;datasetId?:string
 }>()
@@ -67,21 +70,17 @@ const text=(value:unknown)=>typeof value==='string'?value:''
 const score=(value:unknown)=>typeof value==='number' && Number.isFinite(value)?String(value):'分数未记录'
 const json=(value:unknown)=>JSON.stringify(value,null,2) ?? '未记录'
 function boundOrigin(value:unknown,row:unknown):Record<string,unknown>|undefined {
-  const resolution=record(value),manifest=record(props.originManifest)
-  const index=resolution?.manifest_entry
-  if(resolution?.status!=='verified_stored_chunk' || typeof index!=='number' || !Number.isSafeInteger(index) || index<0
-      || manifest?.contract!=='evaluation-passage-origin-v1' || !props.runId || manifest.run_id!==props.runId
-      || props.item.run_id!==props.runId
-      || typeof manifest.tenant_id!=='number' || !Number.isSafeInteger(manifest.tenant_id)
-      || String(manifest.tenant_id)!==String(props.tenantId) || manifest.dataset_reference!==props.datasetId
-      || manifest.knowledge_base_id!==text(record(row)?.knowledge_base_id)
-      || manifest.knowledge_id!==text(record(row)?.knowledge_id)
-      || !Array.isArray(manifest.entries))return
-  const entry=record(manifest.entries[index]),origin=record(entry?.origin)
-  if(entry?.chunk_id!==resolution.chunk_id || resolution.chunk_id!==text(record(row)?.id)
-      || origin?.contract!==manifest.contract || origin.dataset_reference!==manifest.dataset_reference)return
-  return origin
+  return boundEvaluationOrigin(value,row,props.originManifest,{runId:props.runId,itemRunId:props.item.run_id,tenantId:props.tenantId,datasetId:props.datasetId})
 }
+const identityReason=(reason?:string)=>({
+  unconfirmed_question:'问题调用未确认',standard_evidence_not_recorded:'缺少标准证据',
+  access_expectation_not_recorded:'未记录允许访问的标准预期',
+  not_an_answerable_question:'该题型不适用正例来源指标',retrieval_execution_unverified:'检索执行未验证',
+  source_manifest_missing_or_out_of_scope:'缺少同任务、同空间和同语料版本的来源回执',
+  invalid_source_manifest:'来源回执不完整或不一致',standard_passage_ids_not_recorded:'缺少标准 Passage ID',
+  standard_passage_missing_from_corpus:'标准 Passage ID 未出现在本次语料中',ranking_not_recorded:'未保存该列表',
+  rank_binding_count_mismatch:'排名与来源回执数量不一致',unverified_rank_bindings:'存在未绑定、已扩展或来源不匹配的名额',
+} as Record<string,string>)[reason||''] || '来源证明不足'
 function originStatus(value:unknown,row:unknown):string {
   const status=text(record(value)?.status)
   if(status==='verified_stored_chunk' && !boundOrigin(value,row))return '来源回执未加载或不匹配'
@@ -111,13 +110,15 @@ const negative=computed(()=>{
   return value
 })
 const failure=computed(()=>text(observed.value.failure_reason) || props.item.error_code || '')
-const groups=computed(()=>[
+const groups=computed(()=>([
   {key:'search',originKey:'search_origins',label:'初始召回'},
   {key:'rerank',originKey:'rerank_origins',label:'保存的排序结果'},
   {key:'citation_bodies',originKey:'citation_origins',label:'独立引用正文'},
-].map(group=>({...group,
+] as const).map(group=>({...group,
   rows:Array.isArray(observed.value[group.key])?observed.value[group.key] as unknown[]:undefined,
   origins:Array.isArray(observed.value[group.originKey])?observed.value[group.originKey] as unknown[]:undefined,
+  identity:group.key==='citation_bodies'?undefined:passageIdentityObservation(props.item,props.originManifest,
+    {runId:props.runId,tenantId:props.tenantId,datasetId:props.datasetId},group.key),
 })))
 </script>
 

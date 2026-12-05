@@ -41,6 +41,44 @@ test('A/B report exports every actual receipt over bounded serial pages with fix
   assert.equal(report.limitations.business_acceptance, 'NOT_VERIFIED_BY_EXPORT')
 })
 
+test('source-ID observations use the current workspace and leave old unbound runs unscored', async () => {
+  const a = run('baseline', 1), b = run('candidate', 1)
+  a.config.dataset_id = b.config.dataset_id = 'jsonl:source-report:' + 'c'.repeat(64)
+  const saved = (r: EvaluationRun) => {
+    const rows = items(r)
+    const entries = ['noise', 'gold'].map((id, ordinal) => ({ chunk_id: r.id + '-' + id, origin: {
+      contract: 'evaluation-passage-origin-v1', dataset_reference: r.config.dataset_id,
+      dataset_version: 'c'.repeat(64), passage_id: id, ordinal,
+      original_sha256: 'b'.repeat(64), stored_sha256: 'b'.repeat(64),
+    } }))
+    rows[0]!.outcome = r.id === a.id ? { knowledge_id: 'legacy' } : { origin_manifest: {
+      contract: 'evaluation-passage-origin-v1', run_id: r.id, tenant_id: 7,
+      dataset_reference: r.config.dataset_id, knowledge_base_id: 'isolated', knowledge_id: 'doc', entries,
+    } }
+    rows[1]!.input = { standard_evidence: { kind: 'answerable', expected_access: 'allow', relevant_passage_ids: ['gold'] } }
+    rows[1]!.outcome = {
+      origin_contract: 'evaluation-passage-origin-v1', search_errors_required: true,
+      search: entries.map(entry => ({ id: entry.chunk_id, knowledge_base_id: 'isolated', knowledge_id: 'doc', content: 'same text' })),
+      search_origins: entries.map((entry, index) => ({ status: 'verified_stored_chunk', chunk_id: entry.chunk_id, manifest_entry: index })),
+    }
+    return rows
+  }
+  for (const tenant of [7, 8, undefined]) {
+    let calls = 0
+    const report = await evaluationABReport(a, b, async id => {
+      calls++; const r = id === a.id ? a : b
+      return { data: r, items: saved(r) }
+    }, () => true, tenant)
+    const pair = report.question_comparisons[0]!
+    assert.equal(calls, 2)
+    assert.equal(pair.baseline.source_rank_observations.search.status, 'not_evaluated')
+    assert.equal(pair.baseline.source_rank_observations.search.precision, undefined)
+    assert.equal(pair.candidate.source_rank_observations.search.status, tenant === 7 ? 'evaluated' : 'not_evaluated')
+    assert.equal(pair.candidate.source_rank_observations.search.precision, tenant === 7 ? .5 : undefined)
+    assert.equal(pair.candidate.source_rank_observations.rerank.reciprocal_first_match, undefined)
+  }
+})
+
 test('matching dataset and model pins do not attribute a metric change to the engine version', async () => {
   for (const candidateRecall of [.25, 1]) {
     const a = run('baseline', 1), b = run('candidate', 1)

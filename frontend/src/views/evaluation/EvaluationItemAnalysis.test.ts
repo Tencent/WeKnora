@@ -6,11 +6,12 @@ import { renderToString } from '@vue/server-renderer'
 import { compileScript, parse } from '@vue/compiler-sfc'
 import { fixture } from '../../test-utils/vueFixture.ts'
 import type { EvaluationItem } from '../../api/evaluation.ts'
+import * as evaluationOrigins from '../../utils/evaluationOrigins.ts'
 
 async function render(t:TestContext, input:unknown, outcome:unknown, index=0, extra:Record<string,unknown>={}) {
   const {descriptor}=parse(readFileSync(new URL('./EvaluationItemAnalysis.vue',import.meta.url),'utf8'))
   const source=compileScript(descriptor,{id:'evaluation-item-analysis',inlineTemplate:true}).content
-  const component=fixture(t).evaluate(source,{vue}).default
+  const component=fixture(t).evaluate(source,{vue,'@/utils/evaluationOrigins':evaluationOrigins}).default
   const item:EvaluationItem={index,state:'completed',latency_ms:10,input,outcome,run_id:'run'}
   return renderToString(vue.createSSRApp(component,{item,...extra}))
 }
@@ -18,12 +19,13 @@ async function render(t:TestContext, input:unknown, outcome:unknown, index=0, ex
 test('source bindings resolve a single retained manifest and reject other run, tenant and chunk identities',async t=>{
   const datasetId='jsonl:source-fixture:'+ 'a'.repeat(64)
   const origin={contract:'evaluation-passage-origin-v1',dataset_reference:datasetId,
+    dataset_version:'a'.repeat(64),ordinal:0,original_sha256:'b'.repeat(64),stored_sha256:'b'.repeat(64),
     passage_id:'original-00123',title:'<script>source title</script>',
     source:{document_id:'declared-original-doc',document_version:'v4'}}
   const manifest={contract:origin.contract,run_id:'run',tenant_id:7,dataset_reference:datasetId,
     knowledge_base_id:'isolated',knowledge_id:'document',
     entries:[{chunk_id:'chunk',origin}]}
-  const outcome={origin_contract:origin.contract,
+  const outcome={origin_contract:origin.contract,search_errors_required:true,
     search:[{id:'chunk',knowledge_base_id:'isolated',knowledge_id:'document',content:'00123, 12.50%'}],
     search_origins:[{status:'verified_stored_chunk',chunk_id:'chunk',manifest_entry:0}]}
   const props={originManifest:manifest,runId:'run',tenantId:7,datasetId}
@@ -34,13 +36,15 @@ test('source bindings resolve a single retained manifest and reject other run, t
   ]
   for(const [index,change] of cases.entries()){
     await t.test('binding-'+index,async child=>{
-      const html=await render(child,{},outcome,0,{...props,...change})
+      const html=await render(child,{standard_evidence:{kind:'answerable',expected_access:'allow',relevant_passage_ids:['original-00123']}},outcome,0,{...props,...change})
       if(index===0){
         assert.ok(html.includes('declared-original-doc') && html.includes('v4') && html.includes('原始'))
         assert.ok(html.includes('&lt;script&gt;source title&lt;/script&gt;') && !html.includes('<script>'))
+        assert.ok(html.includes('Precision 1') && html.includes('Recall 1'))
       }else{
         assert.ok(!html.includes('declared-original-doc'))
         assert.ok(html.includes('来源回执未加载或不匹配'))
+        assert.ok(!html.includes('Precision 1'))
       }
     })
   }

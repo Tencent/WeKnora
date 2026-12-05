@@ -1,0 +1,223 @@
+{
+  "scope": "CANDIDATE_LOCAL_ANALYSIS_OF_ACTUAL_RETAINED_API_OBSERVATIONS_NOT_DEPLOYED_UI",
+  "rows": [
+    {
+      "revision": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+      "questions": [
+        {
+          "case_id": "business-target-002",
+          "result": {
+            "contract_version": "declared-passage-id-relevance-v1",
+            "status": "not_evaluated",
+            "reason": "source_manifest_missing_or_out_of_scope"
+          }
+        },
+        {
+          "case_id": "business-target-003",
+          "result": {
+            "contract_version": "declared-passage-id-relevance-v1",
+            "status": "not_evaluated",
+            "reason": "source_manifest_missing_or_out_of_scope"
+          }
+        },
+        {
+          "case_id": "business-target-004",
+          "result": {
+            "contract_version": "declared-passage-id-relevance-v1",
+            "status": "not_evaluated",
+            "reason": "source_manifest_missing_or_out_of_scope"
+          }
+        },
+        {
+          "case_id": "business-target-005",
+          "result": {
+            "contract_version": "declared-passage-id-relevance-v1",
+            "status": "not_evaluated",
+            "reason": "source_manifest_missing_or_out_of_scope"
+          }
+        },
+        {
+          "case_id": "business-target-006",
+          "result": {
+            "contract_version": "declared-passage-id-relevance-v1",
+            "status": "not_evaluated",
+            "reason": "source_manifest_missing_or_out_of_scope"
+          }
+        },
+        {
+          "case_id": "business-target-007",
+          "result": {
+            "contract_version": "declared-passage-id-relevance-v1",
+            "status": "not_evaluated",
+            "reason": "source_manifest_missing_or_out_of_scope"
+          }
+        },
+        {
+          "case_id": "business-target-008",
+          "result": {
+            "contract_version": "declared-passage-id-relevance-v1",
+            "status": "not_evaluated",
+            "reason": "source_manifest_missing_or_out_of_scope"
+          }
+        },
+        {
+          "case_id": "business-target-009",
+          "result": {
+            "contract_version": "declared-passage-id-relevance-v1",
+            "status": "not_evaluated",
+            "reason": "source_manifest_missing_or_out_of_scope"
+          }
+        },
+        {
+          "case_id": "business-target-012",
+          "result": {
+            "contract_version": "declared-passage-id-relevance-v1",
+            "status": "not_evaluated",
+            "reason": "source_manifest_missing_or_out_of_scope"
+          }
+        }
+      ]
+    },
+    {
+      "revision": "a06c65e6252eef6d275f526ad15d887acdbf3e3b",
+      "questions": [
+        {
+          "case_id": "business-target-002",
+          "result": {
+            "contract_version": "declared-passage-id-relevance-v1",
+            "status": "evaluated",
+            "returned_slots": 5,
+            "relevant_passage_count": 2,
+            "unique_relevant_hits": 2,
+            "precision": 0.4,
+            "recall": 1,
+            "reciprocal_first_match": 1
+          }
+        },
+        {
+          "case_id": "business-target-003",
+          "result": {
+            "contract_version": "declared-passage-id-relevance-v1",
+            "status": "evaluated",
+            "returned_slots": 5,
+            "relevant_passage_count": 5,
+            "unique_relevant_hits": 2,
+            "precision": 0.4,
+            "recall": 0.4,
+            "reciprocal_first_match": 1
+          }
+        },
+        {
+          "case_id": "business-target-004",
+          "result": {
+            "contract_version": "declared-passage-id-relevance-v1",
+            "status": "evaluated",
+            "returned_slots": 5,
+            "relevant_passage_count": 5,
+            "unique_relevant_hits": 5,
+            "precision": 1,
+            "recall": 1,
+            "reciprocal_first_match": 1
+          }
+        },
+        {
+          "case_id": "business-target-005",
+          "result": {
+            "contract_version": "declared-passage-id-relevance-v1",
+            "status": "evaluated",
+            "returned_slots": 5,
+            "relevant_passage_count": 1,
+            "unique_relevant_hits": 1,
+            "precision": 0.2,
+            "recall": 1,
+            "reciprocal_first_match": 0.5
+          }
+        },
+        {
+          "case_id": "business-target-006",
+          "result": {
+            "contract_version": "declared-passage-id-relevance-v1",
+            "status": "evaluated",
+            "returned_slots": 5,
+            "relevant_passage_count": 1,
+            "unique_relevant_hits": 1,
+            "precision": 0.2,
+            "recall": 1,
+            "reciprocal_first_match": 0.5
+          }
+        },
+        {
+          "case_id": "business-target-007",
+          "result": {
+            "contract_version": "declared-passage-id-relevance-v1",
+            "status": "evaluated",
+            "returned_slots": 5,
+            "relevant_passage_count": 1,
+            "unique_relevant_hits": 1,
+            "precision": 0.2,
+            "recall": 1,
+            "reciprocal_first_match": 1
+          }
+        },
+        {
+          "case_id": "business-target-008",
+          "result": {
+            "contract_version": "declared-passage-id-relevance-v1",
+            "status": "evaluated",
+            "returned_slots": 5,
+            "relevant_passage_count": 1,
+            "unique_relevant_hits": 1,
+            "precision": 0.2,
+            "recall": 1,
+            "reciprocal_first_match": 1
+          }
+        },
+        {
+          "case_id": "business-target-009",
+          "result": {
+            "contract_version": "declared-passage-id-relevance-v1",
+            "status": "evaluated",
+            "returned_slots": 5,
+            "relevant_passage_count": 1,
+            "unique_relevant_hits": 1,
+            "precision": 0.2,
+            "recall": 1,
+            "reciprocal_first_match": 1
+          }
+        },
+        {
+          "case_id": "business-target-012",
+          "result": {
+            "contract_version": "declared-passage-id-relevance-v1",
+            "status": "evaluated",
+            "returned_slots": 5,
+            "relevant_passage_count": 6,
+            "unique_relevant_hits": 2,
+            "precision": 0.4,
+            "recall": 0.3333333333333333,
+            "reciprocal_first_match": 1
+          }
+        }
+      ]
+    }
+  ],
+  "observed_utc": "2026-12-05T10:40:00.396695+00:00",
+  "source_server": "a06c65e6252eef6d275f526ad15d887acdbf3e3b",
+  "candidate_analysis_source_sha256": "a87e7c733ae75125b9f0fdb838b5ba757ae18965933f954513be7b15213cddf6",
+  "new_runs": 0,
+  "model_calls": 0,
+  "private_text_or_source_ids_output": false,
+  "business_owner_review": "PENDING",
+  "controlled_ab_quality": "NOT_VERIFIED",
+  "production": "NOT_RUN",
+  "tenant_scope_basis": "TASK_OWNED_RETAINED_MANIFEST_NOT_CURRENT_AUTHORIZATION_REVALIDATION",
+  "candidate_summary": {
+    "questions_with_verified_saved_lists": 9,
+    "mean_precision": 0.3555555555555556,
+    "mean_recall": 0.8592592592592593,
+    "mean_reciprocal_first_match": 0.8888888888888888,
+    "questions_with_only_partial_labeled_passage_coverage": 2,
+    "legacy_baseline_source_metrics": "NOT_EVALUATED_NO_MANIFEST"
+  },
+  "source_relevance_caveat": "Related-Passage ID relevance does not prove that every labeled passage is necessary to answer; labels need owner review."
+}
