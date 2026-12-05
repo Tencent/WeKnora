@@ -16,8 +16,8 @@ import (
 
 // attachStructureBlocks gives a parse result source blocks when the parser
 // reported none: office files are aligned against their own structure, and
-// plain-text files that the parser passed through verbatim map onto
-// themselves. Failures only cost the locators, never the parse.
+// plain-text files map onto themselves after verified newline normalization.
+// Failures only cost the locators, never the parse.
 func attachStructureBlocks(ctx context.Context, fileType string, data []byte, result *types.ReadResult) {
 	if result == nil || len(result.SourceBlocks) > 0 || result.MarkdownContent == "" || len(data) == 0 {
 		return
@@ -34,25 +34,8 @@ func attachStructureBlocks(ctx context.Context, fileType string, data []byte, re
 		result.SourceBlocks = blocks
 		logger.Infof(ctx, "[SourceLocator] aligned %d %s blocks in %s", len(blocks), ft, time.Since(started))
 	case ft == "md" || ft == "markdown" || ft == "txt" || ft == "text":
-		if result.MarkdownContent == string(data) {
-			result.SourceBlocks = passThroughTextBlocks(result.MarkdownContent)
-		}
+		result.SourceBlocks = sourceloc.TextBlocksForParsed(string(data), result.MarkdownContent)
 	}
-}
-
-// passThroughTextBlocks maps a verbatim text original onto itself. Text
-// locators count from after a UTF-8 BOM, since viewers decode the file
-// without it; the blocks still cover the markdown, BOM included.
-func passThroughTextBlocks(content string) []types.SourceBlock {
-	body, hasBOM := strings.CutPrefix(content, "\ufeff")
-	blocks := sourceloc.TextBlocks(body)
-	if hasBOM {
-		for i := range blocks {
-			blocks[i].Start++
-			blocks[i].End++
-		}
-	}
-	return blocks
 }
 
 // transcriptWithSegments renders an ASR result with one line per timed
