@@ -1,5 +1,10 @@
 # 专项进度与交付台账
 
+## Batch161 source checkpoint
+
+939 REVIEWED; full1242 pending303; original853 pending0. This batch adds50 first independent source reviews and2 recovered complete reviews, covering366 original changed-path instances. All52 decisions are ALREADY_PRESENT for their original purpose; later final-chain gaps remain explicitly recorded and are not treated as implemented. Existing887 records are unchanged. Per-row source is frozen70be/1be; inventory baseline221 is preserved. This is not a global current-main freshness claim. See [161-module-batch-source-review.md](161-module-batch-source-review.md) and [source evidence](evidence/batch161-source-coverage.json). Source-only: no new runtime/business/production PASS.
+
+
 ## Current release checkpoint after #504
 
 #504 final head `bbab6f91ce9a294076b75951163e3c271bc54ad1` passed **46 SUCCESS / 3 SKIPPED** checks and merged into main `f3b569df78596d84eaf4cf1c9988528a4c099e0a`. [Exact final-head acceptance](evidence/pr-504-acceptance.json). It isolates evaluation corpora from ordinary reads, keeps retained-run ownership, completes exact evaluation passage postprocessing within its existing scope/CAS, and bounds implicit remote scopes to the execution tenant while preserving explicitly scoped cross-space calls. These are source/CI results, not a claim of deployed business privacy acceptance.

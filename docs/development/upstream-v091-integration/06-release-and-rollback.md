@@ -1,5 +1,10 @@
 # 发布与回滚
 
+## Batch161 source checkpoint
+
+939 REVIEWED; full1242 pending303; original853 pending0. This batch adds50 first independent source reviews and2 recovered complete reviews, covering366 original changed-path instances. All52 decisions are ALREADY_PRESENT for their original purpose; later final-chain gaps remain explicitly recorded and are not treated as implemented. Existing887 records are unchanged. Per-row source is frozen70be/1be; inventory baseline221 is preserved. This is not a global current-main freshness claim. See [161-module-batch-source-review.md](161-module-batch-source-review.md) and [source evidence](evidence/batch161-source-coverage.json). Source-only: no new runtime/business/production PASS.
+
+
 ## Batch159 source checkpoint
 
 887 REVIEWED; original853 0 PENDING; full1242 355 PENDING.36 independent source reviews=16 original unresolved+20 ancestral;1436 literal paths.
