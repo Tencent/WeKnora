@@ -22,6 +22,21 @@
 
 `sync_schedule` 使用包含秒的六段 cron，例如 `0 0 */6 * * *` 表示每六小时触发；空字符串表示仅手动同步。创建、编辑及恢复数据源时会校验表达式，无效值返回 HTTP 400，不改变已保存配置或已有定时任务。历史数据源若保存了无效表达式，需先修改为合法表达式或清空，再恢复同步。
 
+### 为计划同步指定时区
+
+没有时区前缀时，调度器按运行 WeKnora App 的本地时区解释 cron，界面中的计划预设也遵循这一规则。需要在部署迁移后仍按同一个地区的当地时间触发，可用数据源 API 为表达式添加 `CRON_TZ=` 和 IANA 时区名。例如，下列请求把一个已有数据源改为每天北京时间 02:00 触发，对应 UTC 前一天 18:00：
+
+```bash
+curl --fail-with-body -X PATCH "$BASE/api/v1/datasource/$DATA_SOURCE_ID/sync-settings" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  --data '{"sync_schedule":"CRON_TZ=Asia/Shanghai 0 0 2 * * *"}'
+```
+
+使用数据源所属空间管理员的凭据；精简请求体只修改 `sync_schedule`。App 容器需要能解析所用的时区名称。
+
+计划表达式决定**何时触发**同步。`0 0 0-8 * * *` 会在当地时间 00:00 至 08:00 的每个整点各触发一次。同步及其启动的异步解析、摘要、Wiki 等任务仍按各自队列执行，可能跨过预期的低峰时段。
+
 ## 选择连接器
 
 | 连接器 | 类型标识 | 同步对象 |
