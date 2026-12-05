@@ -35,7 +35,7 @@ func NewCmdWait(f *cmdutil.Factory) *cobra.Command {
 		Use:   "wait <doc-id> [<doc-id>...]",
 		Short: "Wait for one or more documents to finish parsing",
 		Long: `Block until every given document reaches a terminal parse_status
-(completed or failed), the timeout expires, or the user interrupts (Ctrl-C).
+(completed, failed, or cancelled), the timeout expires, or the user interrupts (Ctrl-C).
 Always wait-all: every id must reach a terminal state before returning.
 
 Exit codes:
@@ -102,7 +102,8 @@ For fail-fast semantics, use shell composition:
 	cmdutil.AddFormatFlag(cmd)
 	cmdutil.AddIgnoredKBFlag(cmd)
 	cmdutil.SetAgentHelp(cmd, cmdutil.AgentHelp{
-		UsedFor:       "block until one or more documents reach a terminal parse state (completed or failed), or --timeout elapses",
+		UsedFor: "block until one or more documents reach a terminal parse state " +
+			"(completed, failed, or cancelled), or --timeout elapses",
 		RequiredFlags: []string{"<doc-id>... (one or more positionals)"},
 		Examples: []string{
 			"weknora doc wait doc_abc",
@@ -240,6 +241,9 @@ func waitForDocs(ctx context.Context, ids []string, svc WaitService, opts WaitOp
 					return
 				case "failed":
 					addFailed(FailedDoc{ID: id, Message: doc.ErrorMessage})
+					return
+				case "cancelled":
+					addFailed(FailedDoc{ID: id, Message: "parse_status=cancelled: document processing was cancelled"})
 					return
 				case "draft":
 					// draft = created but NOT queued for parsing (inline
