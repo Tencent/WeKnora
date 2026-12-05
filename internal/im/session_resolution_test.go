@@ -2,6 +2,7 @@ package im
 
 import (
 	"context"
+	"net/url"
 	"path/filepath"
 	"testing"
 
@@ -44,9 +45,14 @@ func newResolutionService(t *testing.T) *Service {
 	require.NoError(t, err)
 	root, err := filepath.Abs(filepath.Join("..", "..", "migrations", "sqlite"))
 	require.NoError(t, err)
-	m, err := migrate.NewWithDatabaseInstance("file://"+root, "sqlite3", driver)
+	// Joining the scheme to a native path is not a valid URI on Windows; the source answers
+	// "invalid port ... after host" instead of reading the migrations.
+	sourceURL := (&url.URL{Scheme: "file", Path: filepath.ToSlash(root)}).String()
+	m, err := migrate.NewWithDatabaseInstance(sourceURL, "sqlite3", driver)
 	require.NoError(t, err)
 	t.Cleanup(func() { _, _ = m.Close() })
+	// The temporary directory cannot be removed while this handle is open on Windows.
+	t.Cleanup(func() { _ = sqlDB.Close() })
 	require.NoError(t, m.Up())
 	return &Service{db: db, sessionService: &resolutionSessionService{db: db}}
 }
