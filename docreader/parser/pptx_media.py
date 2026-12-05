@@ -7,6 +7,7 @@ import io
 import logging
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import uuid
@@ -22,6 +23,10 @@ _VECTOR_EXT = {".wmf", ".emf", ".svg"}
 
 
 def _find_convert() -> str | None:
+    # ImageMagick 7 can be installed without the legacy convert executable.
+    magick = shutil.which("magick")
+    if magick:
+        return magick
     for path in ("/usr/bin/convert", "/usr/local/bin/convert"):
         if os.path.isfile(path):
             return path
