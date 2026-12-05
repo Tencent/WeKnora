@@ -8,7 +8,7 @@ CREATE TEMP TABLE task_pending_ops (
     dedup_key VARCHAR(128) NOT NULL DEFAULT ''
 );
 INSERT INTO task_pending_ops VALUES (1, repeat('a', 128));
-\ir ../../migrations/versioned/000139_task_pending_dedup_text.up.sql
+\ir ../../migrations/versioned/000141_task_pending_dedup_text.up.sql
 INSERT INTO task_pending_ops VALUES
     (2, 'entity/' || repeat('long-project-name-', 20)),
     (3, 'entity/' || repeat('工程', 200));
@@ -24,7 +24,7 @@ BEGIN
 END $$;
 SAVEPOINT reject_long_keys;
 \set ON_ERROR_STOP off
-\ir ../../migrations/versioned/000139_task_pending_dedup_text.down.sql
+\ir ../../migrations/versioned/000141_task_pending_dedup_text.down.sql
 \set down_sqlstate :SQLSTATE
 \set ON_ERROR_STOP on
 ROLLBACK TO SAVEPOINT reject_long_keys;
@@ -38,7 +38,7 @@ DELETE FROM task_pending_ops WHERE id IN (2, 3);
 INSERT INTO task_pending_ops VALUES (6, repeat('s', 128) || ' ');
 SAVEPOINT reject_trailing_spaces;
 \set ON_ERROR_STOP off
-\ir ../../migrations/versioned/000139_task_pending_dedup_text.down.sql
+\ir ../../migrations/versioned/000141_task_pending_dedup_text.down.sql
 \set down_sqlstate :SQLSTATE
 \set ON_ERROR_STOP on
 ROLLBACK TO SAVEPOINT reject_trailing_spaces;
@@ -48,7 +48,7 @@ SELECT :'down_sqlstate' = '22001' AS down_refused \gset
     DO $$ BEGIN RAISE EXCEPTION 'Expected down migration to reject overlong keys with SQLSTATE 22001'; END $$;
 \endif
 DELETE FROM task_pending_ops WHERE id = 6;
-\ir ../../migrations/versioned/000139_task_pending_dedup_text.down.sql
+\ir ../../migrations/versioned/000141_task_pending_dedup_text.down.sql
 DO $$
 BEGIN
     IF (SELECT atttypmod FROM pg_attribute
@@ -56,7 +56,7 @@ BEGIN
         RAISE EXCEPTION 'Rollback must restore VARCHAR(128)';
     END IF;
 END $$;
-\ir ../../migrations/versioned/000139_task_pending_dedup_text.up.sql
-\ir ../../migrations/versioned/000139_task_pending_dedup_text.up.sql
+\ir ../../migrations/versioned/000141_task_pending_dedup_text.up.sql
+\ir ../../migrations/versioned/000141_task_pending_dedup_text.up.sql
 INSERT INTO task_pending_ops VALUES (5, repeat('z', 1000));
 ROLLBACK;
