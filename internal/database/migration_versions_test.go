@@ -1,6 +1,7 @@
 package database
 
 import (
+	"net/url"
 	"path/filepath"
 	"testing"
 
@@ -17,8 +18,14 @@ import (
 func TestMigrationDirectoriesLoad(t *testing.T) {
 	root := sqliteRepoRoot(t)
 	for _, dir := range []string{"versioned", "sqlite"} {
-		src, err := source.Open("file://" + filepath.Join(root, "migrations", dir))
+		src, err := source.Open(migrationSourceURL(filepath.Join(root, "migrations", dir)))
 		require.NoError(t, err, "migrations/%s must load", dir)
 		require.NoError(t, src.Close())
 	}
+}
+
+// migrationSourceURL is the file:// URL golang-migrate expects for a directory. Joining the
+// scheme to a native path gives an invalid URI on Windows, where the path carries backslashes.
+func migrationSourceURL(dir string) string {
+	return (&url.URL{Scheme: "file", Path: filepath.ToSlash(dir)}).String()
 }
