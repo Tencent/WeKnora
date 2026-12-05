@@ -184,3 +184,67 @@ func runDeleteSnapshotCase(t *testing.T, backend, scenario string) {
 		require.NoError(t, err)
 	}
 }
+
+func TestSessionSnapshotBatchDeleteBoundsAndRollsBack(t *testing.T) {
+	for _, backend := range []string{"sqlite", "postgres"} {
+		t.Run(backend, func(t *testing.T) {
+			for _, scenario := range []string{"large_snapshot", "second_window_failure"} {
+				t.Run(scenario, func(t *testing.T) {
+					runBatchDeleteWindowCase(t, backend, scenario)
+				})
+			}
+		})
+	}
+}
+
+func runBatchDeleteWindowCase(t *testing.T, backend, scenario string) {
+	t.Helper()
+	svc, db, _ := newDeleteSnapshotFixture(t, backend)
+	first, last, otherOwner, otherTenant := uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString()
+	rows := []types.Session{
+		{ID: first, TenantID: 1, UserID: "u1", Title: "first"},
+		{ID: last, TenantID: 1, UserID: "u1", Title: "last"},
+		{ID: otherOwner, TenantID: 1, UserID: "u2", Title: "other owner"},
+		{ID: otherTenant, TenantID: 2, UserID: "u1", Title: "other tenant"},
+	}
+	require.NoError(t, db.Session(&gorm.Session{SkipHooks: true}).Create(&rows).Error)
+	count := 65536 // Actual PostgreSQL extended-protocol bind limit, not a mocked query.
+	if scenario == "second_window_failure" {
+		count = 501
+	}
+	ids := make([]string, count)
+	for i := range ids {
+		ids[i] = "missing-session"
+	}
+	ids[0], ids[len(ids)-1] = first, last
+	// Foreign scopes are deliberately present in separate positions/windows.
+	ids[1], ids[len(ids)-2] = otherOwner, otherTenant
+	failure := errors.New("controlled second deletion window failure")
+	deleteCalls := 0
+	name := "snapshot-window-" + uuid.NewString()
+	require.NoError(t, db.Callback().Delete().Before("gorm:delete").Register(name, func(tx *gorm.DB) {
+		deleteCalls++
+		if scenario == "second_window_failure" && deleteCalls == 2 {
+			require.ErrorIs(t, tx.AddError(failure), failure)
+		}
+	}))
+	t.Cleanup(func() { require.NoError(t, db.Callback().Delete().Remove(name)) })
+	affected, err := svc.sessionRepo.BatchDelete(testSessionScopeContext(1, "u1"), 1, "u1", ids)
+	var remaining []types.Session
+	require.NoError(t, db.Find(&remaining).Error)
+	actual := make([]string, 0, len(remaining))
+	for _, row := range remaining {
+		actual = append(actual, row.ID)
+	}
+	if scenario == "second_window_failure" {
+		require.ErrorIs(t, err, failure, "second deletion window must be reached")
+		require.Zero(t, affected, "rolled-back deletion must report no committed rows")
+		require.ElementsMatch(t, []string{first, last, otherOwner, otherTenant}, actual,
+			"a later-window failure must roll back the complete authorized snapshot")
+		return
+	}
+	require.NoError(t, err, "large authorized snapshots must not exceed driver bind limits")
+	require.EqualValues(t, 2, affected)
+	require.Greater(t, deleteCalls, 1, "snapshot deletion must use bounded windows")
+	require.ElementsMatch(t, []string{otherOwner, otherTenant}, actual)
+}

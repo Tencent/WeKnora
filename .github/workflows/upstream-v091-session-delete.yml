@@ -52,7 +52,7 @@ jobs:
           cmp "$probe" "$baseline/$probe"
           sha256sum "$probe" > session-delete-evidence/test-source.sha256
           set +e
-          (cd "$baseline" && go test -json -race -count=1 -timeout=8m ./internal/application/service -run '^TestDeleteAllSessionsUsesListedSnapshot$') > session-delete-evidence/baseline.jsonl 2> session-delete-evidence/baseline.stderr
+          (cd "$baseline" && go test -json -race -count=1 -timeout=8m ./internal/application/service -run '^(TestDeleteAllSessionsUsesListedSnapshot|TestSessionSnapshotBatchDeleteBoundsAndRollsBack)$') > session-delete-evidence/baseline.jsonl 2> session-delete-evidence/baseline.stderr
           result=$?
           set -e
           test "$result" -ne 0
@@ -68,10 +68,18 @@ jobs:
           for name in required:
               output=''.join(event.get('Output','') for event in events if event.get('Test')==name)
               assert 'session rows outside the authorized deletion snapshot changed' in output
+          for backend in ('sqlite','postgres'):
+              for case,marker in (
+                  ('large_snapshot','large authorized snapshots must not exceed driver bind limits'),
+                  ('second_window_failure','second deletion window must be reached')):
+                  name='TestSessionSnapshotBatchDeleteBoundsAndRollsBack/'+backend+'/'+case
+                  assert name in failed, f'missing actual bounded-delete failure: {name}'
+                  output=''.join(event.get('Output','') for event in events if event.get('Test')==name)
+                  assert marker in output
           PY
       - name: Candidate snapshot and existing ownership, host and retained-fork regressions
         run: |
-          go test -json -race -count=3 -timeout=8m ./internal/application/service -run '^(TestDeleteAllSessionsUsesListedSnapshot|TestDeleteSession|TestBatchDeleteSessions)' > session-delete-evidence/candidate.jsonl 2> session-delete-evidence/candidate.stderr
+          go test -json -race -count=3 -timeout=8m ./internal/application/service -run '^(TestDeleteAllSessionsUsesListedSnapshot|TestSessionSnapshotBatchDeleteBoundsAndRollsBack|TestDeleteSession|TestBatchDeleteSessions)' > session-delete-evidence/candidate.jsonl 2> session-delete-evidence/candidate.stderr
           python3 - <<'PY'
           import json
           from pathlib import Path
@@ -79,6 +87,9 @@ jobs:
           for backend in ('sqlite','postgres'):
               for case in ('list_failure','new_session_after_list','new_session_after_empty_list'):
                   name='TestDeleteAllSessionsUsesListedSnapshot/'+backend+'/'+case
+                  assert sum(event.get('Action')=='pass' and event.get('Test')==name for event in events)==3
+              for case in ('large_snapshot','second_window_failure'):
+                  name='TestSessionSnapshotBatchDeleteBoundsAndRollsBack/'+backend+'/'+case
                   assert sum(event.get('Action')=='pass' and event.get('Test')==name for event in events)==3
           PY
           git rev-parse HEAD > session-delete-evidence/source.txt
