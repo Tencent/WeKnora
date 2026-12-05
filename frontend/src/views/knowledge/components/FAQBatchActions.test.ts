@@ -39,9 +39,9 @@ test('危险操作需要确认，所有批量请求都防止重复提交', () =>
   assert.match(manager, /const batchDeleteLoading = ref\(false\)/)
   assert.match(manager, /const batchTagLoading = ref\(false\)/)
   assert.match(manager, /const batchStatusAction = ref<'enable' \| 'disable' \| null>\(null\)/)
-  assert.match(manager, /finally \{\s*batchDeleteLoading\.value = false\s*\}/)
-  assert.match(manager, /finally \{\s*batchTagLoading\.value = false\s*\}/)
-  assert.match(manager, /finally \{\s*batchStatusAction\.value = null\s*\}/)
+  assert.match(manager, /finally \{\s*pendingBatchDeleteKbs\.delete\(targetKbId\)\s*if \(!isUnmounted && props\.kbId === targetKbId\) \{\s*batchDeleteLoading\.value = false\s*\}\s*\}/)
+  assert.match(manager, /finally \{\s*pendingBatchTagKbs\.delete\(targetKbId\)\s*if \(!isUnmounted && props\.kbId === targetKbId\) \{\s*batchTagLoading\.value = false\s*\}\s*\}/)
+  assert.match(manager, /finally \{\s*pendingBatchStatusByKb\.delete\(targetKbId\)\s*if \(!isUnmounted && props\.kbId === targetKbId\) \{\s*batchStatusAction\.value = null\s*\}\s*\}/)
 })
 
 test('所有支持的语言都包含 FAQ 批量操作文案', () => {
