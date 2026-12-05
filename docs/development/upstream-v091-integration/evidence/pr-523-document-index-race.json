@@ -1,0 +1,70 @@
+{
+  "head": "b1ca0640f9dd69d64d509f4c2bbeccbb95413cad",
+  "run": 47550923859,
+  "artifact": 15946350921,
+  "archive_sha256": "628f2b0b3c651e8e06cfc1aceec7c427556c050be9eaed9f04c022c9c0961593",
+  "files": {
+    "baseline.jsonl": {
+      "sha256": "2f60291f74ab93d6ffcf41065510d87c62d8257b5926ec80e2944b260c477f6c",
+      "failed": [
+        "TestOrdinaryDocumentKeywordIndexScope/environment",
+        "TestOrdinaryDocumentKeywordIndexScope/bound-store",
+        "TestOrdinaryDocumentKeywordIndexScope/missing-keyword-capability",
+        "TestOrdinaryDocumentKeywordIndexScope",
+        null
+      ],
+      "skipped": [],
+      "root_passes": {},
+      "test_pass_events": 1
+    },
+    "service.jsonl": {
+      "sha256": "30573ac3d67367a0afd5cf6a4436fd6a2f10931a8cb931ff2a3ca5836df7a835",
+      "failed": [],
+      "skipped": [],
+      "root_passes": {
+        "TestEvaluationIndexScopePhysicalEmbeddingContract": 3,
+        "TestOrdinaryDocumentKeywordIndexScope": 3,
+        "TestOrdinaryIndexCleanupRetainsFullOwnedScope": 3
+      },
+      "test_pass_events": 39
+    },
+    "retriever.jsonl": {
+      "sha256": "24bb20e2030623e8e27927bd070de75a1d3c84cb8aa463213774ddb1d05f24fa",
+      "failed": [],
+      "skipped": [],
+      "root_passes": {
+        "TestCompositeScopeKeepsOriginalRoutingAndRejectsMissingCapability": 3,
+        "TestBatchIndexRemovesInlineImagePayloadBeforeEmbedding": 3,
+        "TestBatchIndexEmbedsAndSavesBoundedWindows": 3,
+        "TestBatchIndexStopsAfterWindowSaveFailure": 3,
+        "TestBatchIndexStopsBeforeNextWindowOnCancellation": 3,
+        "TestBatchIndexKeepsEarlierWindowsOnEmbeddingFailure": 3,
+        "TestBatchIndexRejectsIncompleteWindowVectorsBeforeSaving": 3,
+        "TestCompositeMoveChecksAllEnginesBeforeMutation": 3,
+        "TestSingleIndexRespectsEmbeddingScope": 3
+      },
+      "test_pass_events": 54
+    }
+  },
+  "test_deployment": "NOT_RUN",
+  "real_business_cost": "NOT_RUN",
+  "production": "NOT_RUN",
+  "artifact_checkout_sha": "0b0b3e454567481f65eecdbe8260598046353fcc",
+  "artifact_runtime_and_workflow_tree_equals_reviewed_head": true,
+  "artifact_checkout_differences": [
+    "docs/development/upstream-v091-integration/05-evaluation-baseline.md",
+    "docs/development/upstream-v091-integration/07-progress-tracker.md",
+    "docs/development/upstream-v091-integration/170-uniform-test-deployment-and-acceptance.md",
+    "docs/development/upstream-v091-integration/171-text-locator-newline-follow-up.md",
+    "docs/development/upstream-v091-integration/174-authorized-top10-evidence-diagnostic.md",
+    "docs/development/upstream-v091-integration/evidence/13d6f019-nine-top10-evidence-analysis.json",
+    "docs/development/upstream-v091-integration/evidence/13d6f019-nine-top10-execution.json",
+    "docs/development/upstream-v091-integration/evidence/13d6f019-nine-top10-resource-after.json",
+    "docs/development/upstream-v091-integration/evidence/pr-518-acceptance.json",
+    "docs/development/upstream-v091-integration/evidence/pr-519-acceptance.json",
+    "docs/development/upstream-v091-integration/evidence/pr-519-text-newline-race.json",
+    "docs/development/upstream-v091-integration/evidence/pr-520-acceptance.json",
+    "docs/development/upstream-v091-integration/evidence/release-bde87019-cloud-started.json"
+  ],
+  "whole_tree_equal": false
+}
