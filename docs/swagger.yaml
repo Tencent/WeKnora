@@ -3492,6 +3492,15 @@ definitions:
           cert.pem and key.pem. Required when Host is a TCP endpoint.
         type: string
     type: object
+  github_com_Tencent_WeKnora_internal_types.DocumentCitationStat:
+    properties:
+      cited_answers:
+        type: integer
+      knowledge_id:
+        type: string
+      knowledge_title:
+        type: string
+    type: object
   github_com_Tencent_WeKnora_internal_types.E2BHostRule:
     properties:
       headers:
@@ -11447,6 +11456,15 @@ definitions:
       reason:
         type: string
       supported:
+        type: boolean
+    type: object
+  internal_handler.DocumentCitationResponse:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.DocumentCitationStat'
+        type: array
+      success:
         type: boolean
     type: object
   internal_handler.DownloadTask:
@@ -21290,6 +21308,56 @@ paths:
         target: knowledge_base.get
       x-agent-hint: Renames a tag. tag_id comes from knowledge_base.list_tags. A field
         left out is kept.
+  /knowledge-bases/{id}/usage-stats:
+    get:
+      description: Rank current documents by the number of completed assistant messages
+        in the calling workspace whose stored knowledge_references include the document.
+        Counts use message creation time in [from,to). Uncited documents count as
+        zero.
+      parameters:
+      - description: Knowledge base ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Inclusive RFC3339 timestamp
+        in: query
+        name: from
+        required: true
+        type: string
+      - description: Exclusive RFC3339 timestamp
+        in: query
+        name: to
+        required: true
+        type: string
+      - default: 50
+        description: Maximum documents returned
+        in: query
+        maximum: 200
+        minimum: 1
+        name: top
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.DocumentCitationResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: Count answers citing documents in a knowledge base
+      tags:
+      - 知识库
   /knowledge-bases/copy:
     post:
       consumes:
