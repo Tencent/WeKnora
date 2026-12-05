@@ -155,3 +155,20 @@ func TestGetWebSearchProviderTypesIncludesSearchAPI(t *testing.T) {
 		t.Fatalf("unexpected SearchApi metadata: %+v", searchAPI)
 	}
 }
+
+func TestGetWebSearchProviderTypesIncludesTapline(t *testing.T) {
+	var tapline *WebSearchProviderTypeInfo
+	providerTypes := GetWebSearchProviderTypes()
+	for i := range providerTypes {
+		if providerTypes[i].ID == string(WebSearchProviderTypeTapline) {
+			tapline = &providerTypes[i]
+			break
+		}
+	}
+	if tapline == nil {
+		t.Fatal("Tapline provider type not found")
+	}
+	if !tapline.RequiresAPIKey || !tapline.SupportsProxy || tapline.RequiresEngineID || tapline.RequiresBaseURL {
+		t.Fatalf("unexpected Tapline metadata: %+v", tapline)
+	}
+}
