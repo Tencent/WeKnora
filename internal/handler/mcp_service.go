@@ -207,7 +207,7 @@ func (h *MCPServiceHandler) CreateMCPService(c *gin.Context) {
 
 	if err := h.mcpServiceService.CreateMCPService(ctx, &service); err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{"service_name": secutils.SanitizeForLog(service.Name)})
-		c.Error(errors.NewInternalServerError("Failed to create MCP service"))
+		_ = c.Error(errors.NewInternalServerError("Failed to create MCP service"))
 		return
 	}
 
