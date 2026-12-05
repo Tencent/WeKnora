@@ -1,0 +1,58 @@
+{
+  "status": "PASS",
+  "transport": "ACTUAL_RUNNING_DOCREADER_READ_RPC",
+  "cases": [
+    {
+      "mode": "row-aware",
+      "checks": {
+        "leading_zero": true,
+        "date": true,
+        "displayed_percent": true,
+        "technical_punctuation": true,
+        "source_ranges_valid": true
+      },
+      "chunking_policy": 0,
+      "parser_chunk_count": 0,
+      "segment_count": 1,
+      "protected_segment_chunk_count": 1,
+      "source_block_count": 1
+    },
+    {
+      "mode": "auto",
+      "checks": {
+        "leading_zero": true,
+        "date": true,
+        "displayed_percent": true,
+        "technical_punctuation": true,
+        "source_ranges_valid": true
+      },
+      "chunking_policy": 0,
+      "parser_chunk_count": 0,
+      "segment_count": 1,
+      "protected_segment_chunk_count": 1,
+      "source_block_count": 1
+    },
+    {
+      "mode": "legacy",
+      "checks": {
+        "leading_zero": true,
+        "date": true,
+        "displayed_percent": true,
+        "technical_punctuation": true,
+        "source_ranges_valid": true
+      },
+      "chunking_policy": 0,
+      "parser_chunk_count": 0,
+      "segment_count": 0,
+      "protected_segment_chunk_count": 0,
+      "source_block_count": 1
+    }
+  ],
+  "input_bytes": 4963,
+  "fixture_only": true,
+  "business_file_fidelity": "NOT_RUN",
+  "model_calls_requested": 0,
+  "index_writes": 0,
+  "utc": "2026-12-05T16:37:09.108255+00:00",
+  "source": "13d6f01915d398b007589166619a4be2a2ae28a5"
+}
