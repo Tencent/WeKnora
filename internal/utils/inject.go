@@ -989,6 +989,10 @@ func ValidateAndSecureSQL(sql string, opts ...SQLValidationOption) (string, *SQL
 	}
 	securedSQL, err := deparsePostgreSQL(result)
 	if err != nil {
+		validationResult.Valid = false
+		validationResult.Errors = append(validationResult.Errors, SQLValidationError{
+			Type: "rewrite_error", Message: "Cannot safely rewrite SQL", Details: err.Error(),
+		})
 		return "", validationResult, fmt.Errorf("failed to deparse secured SQL: %w", err)
 	}
 	return securedSQL, validationResult, nil
