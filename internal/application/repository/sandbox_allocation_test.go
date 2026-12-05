@@ -740,6 +740,12 @@ func TestSandboxAllocationOnTheMigratedSQLiteSchema(t *testing.T) {
 		Logger: logger.Default.LogMode(logger.Silent),
 	})
 	require.NoError(t, err)
+	// The temporary directory cannot be removed while this handle is open on Windows.
+	t.Cleanup(func() {
+		sqlDB, err := db.DB()
+		require.NoError(t, err)
+		require.NoError(t, sqlDB.Close())
+	})
 	repo := NewSandboxAllocationRepository(db).(*sandboxAllocationRepository)
 	ctx := context.Background()
 
