@@ -3,6 +3,7 @@
 
 import asyncio
 import os
+import socket
 import subprocess
 import sys
 import threading
@@ -15,6 +16,19 @@ MCP_SERVER_DIR = Path(__file__).resolve().parent
 # `/dev/null` is not a path curl can open there -- it prints the headers, then
 # exits 23 ("write error"), which the readiness probe below reads as "not up".
 NULL_SINK = "NUL" if os.name == "nt" else "/dev/null"
+
+
+def _free_port() -> int:
+    """Pick a port nothing is listening on.
+
+    The test used to hardcode 19876, so it failed for any contributor who
+    happens to run a local service on that port (the readiness probe then reads
+    that service's 404 and reports the server as not up).
+    """
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
 
 
 class TransportRegressionTest(unittest.TestCase):
@@ -99,7 +113,7 @@ class HttpStatelessSmokeTest(unittest.TestCase):
     def test_initialize_does_not_require_mcp_session_id(self):
         import time
 
-        port = 19876
+        port = _free_port()
         env = {
             **os.environ,
             "MCP_SERVER_AUTH_TOKEN": "test-token",
