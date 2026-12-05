@@ -3,10 +3,13 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"net/http"
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/application/access"
 	"github.com/Tencent/WeKnora/internal/application/repository"
+	werrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/hibiken/asynq"
@@ -390,6 +393,101 @@ func TestFAQImportWorkerRejectsMismatchedScopeBeforeSideEffects(t *testing.T) {
 			require.Zero(t, f.chunks.writes)
 		})
 	}
+}
+
+func newTagUpdateFixture(t *testing.T) *faqWriteFixture {
+	t.Helper()
+	f := newFAQWriteFixture(t)
+	sqlDB, err := f.db.DB()
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, sqlDB.Close()) })
+	// AutoMigrate omits the composite unique index defined by the SQL migrations.
+	require.NoError(t, f.db.Exec(`CREATE UNIQUE INDEX idx_knowledge_tags_kb_name
+		ON knowledge_tags(tenant_id, knowledge_base_id, name)`).Error)
+	return f
+}
+
+func TestTagUpdateRejectsDuplicateNameWithoutChangingFields(t *testing.T) {
+	for _, name := range []string{"next", "  next  "} {
+		t.Run(name, func(t *testing.T) {
+			f := newTagUpdateFixture(t)
+			before, err := f.tags.repo.GetByID(f.ctx, 7, "tag")
+			require.NoError(t, err)
+			color, order := "#123456", 42
+
+			updated, updateErr := f.tags.UpdateTag(f.ctx, "tag", &name, &color, &order)
+
+			after, err := f.tags.repo.GetByID(f.ctx, 7, "tag")
+			require.NoError(t, err)
+			require.Equal(t, before.Name, after.Name)
+			require.Equal(t, before.Color, after.Color)
+			require.Equal(t, before.SortOrder, after.SortOrder)
+			require.Nil(t, updated)
+			var appErr *werrors.AppError
+			require.ErrorAs(t, updateErr, &appErr)
+			require.Equal(t, werrors.ErrConflict, appErr.Code)
+			require.Equal(t, http.StatusConflict, appErr.HTTPCode)
+		})
+	}
+}
+
+func TestTagUpdateAllowsSelfRenameAndNameFromOtherKB(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		want string
+	}{
+		{name: "  tag  ", want: "tag"},
+		{name: "foreign", want: "foreign"},
+	} {
+		t.Run(tc.want, func(t *testing.T) {
+			f := newTagUpdateFixture(t)
+			color, order := "  #123456  ", 42
+
+			updated, err := f.tags.UpdateTag(f.ctx, "tag", &tc.name, &color, &order)
+
+			require.NoError(t, err)
+			require.Equal(t, tc.want, updated.Name)
+			after, err := f.tags.repo.GetByID(f.ctx, 7, "tag")
+			require.NoError(t, err)
+			require.Equal(t, tc.want, after.Name)
+			require.Equal(t, "#123456", after.Color)
+			require.Equal(t, order, after.SortOrder)
+			other, err := f.tags.repo.GetByID(f.ctx, 7, "foreign")
+			require.NoError(t, err)
+			require.Equal(t, "foreign", other.Name)
+			require.Equal(t, "other", other.KnowledgeBaseID)
+		})
+	}
+}
+
+type tagNameLookupFailure struct {
+	interfaces.KnowledgeTagRepository
+	err error
+}
+
+func (r *tagNameLookupFailure) GetByName(context.Context, uint64, string, string) (*types.KnowledgeTag, error) {
+	return nil, r.err
+}
+
+func TestTagUpdatePropagatesNameLookupFailureWithoutChangingFields(t *testing.T) {
+	f := newTagUpdateFixture(t)
+	before, err := f.tags.repo.GetByID(f.ctx, 7, "tag")
+	require.NoError(t, err)
+	lookupErr := errors.New("tag name lookup failed")
+	f.tags.repo = &tagNameLookupFailure{KnowledgeTagRepository: f.tags.repo, err: lookupErr}
+	name, color, order := "renamed", "#123456", 42
+
+	updated, updateErr := f.tags.UpdateTag(f.ctx, "tag", &name, &color, &order)
+
+	require.ErrorIs(t, updateErr, lookupErr)
+	require.Nil(t, updated)
+	var appErr *werrors.AppError
+	require.False(t, errors.As(updateErr, &appErr), "a lookup failure must not become a conflict")
+	after, err := f.tags.repo.GetByID(f.ctx, 7, "tag")
+	require.NoError(t, err)
+	require.Equal(t, before.Name, after.Name)
+	require.Equal(t, before.Color, after.Color)
+	require.Equal(t, before.SortOrder, after.SortOrder)
 }
 
 func TestTagDeleteRejectsInvalidExclusionsBeforeDeletion(t *testing.T) {
