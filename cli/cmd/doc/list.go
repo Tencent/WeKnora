@@ -47,11 +47,9 @@ type ListOptions struct {
 	EndTime    string // raw RFC3339; parsed into filter.EndTime
 }
 
-// docListStatusValues mirrors internal/types/knowledge.go ParseStatus*
-// constants - these are the values the server accepts on the
-// ?parse_status= query. Kept in sync manually since the SDK doesn't
-// re-export the enum.
-var docListStatusValues = []string{"draft", "pending", "processing", "completed", "failed"}
+// docListStatusValues lists the user-visible parse states supported by the server.
+// Deleting is an internal state and is excluded from ordinary lists.
+var docListStatusValues = []string{"draft", "pending", "processing", "completed", "failed", "cancelled"}
 
 // ListService is the narrow SDK surface this command depends on.
 // *sdk.Client satisfies it.
@@ -112,7 +110,7 @@ backend storage order is not guaranteed and varies between deployments.`,
 	cmd.Flags().IntVarP(&opts.Limit, "limit", "L", 30, "Maximum results to return — client-side cap; meta.has_more/total_count report the full size (1..10000)")
 	cmd.Flags().BoolVar(&opts.AllPages, "all-pages", false, "Walk all server pages until exhausted (or --limit hit)")
 	cmd.Flags().StringVar(&opts.Status, "status", "",
-		"Filter by parse status: draft | pending | processing | completed | failed")
+		"Filter by parse status: draft | pending | processing | completed | failed | cancelled")
 	cmd.Flags().StringVar(&opts.Keyword, "keyword", "", "Server-side substring match against title / file_name (case-insensitive)")
 	cmd.Flags().StringVar(&opts.FileType, "file-type", "", `Filter by file extension (e.g. "pdf", "md")`)
 	cmd.Flags().StringVar(&opts.Source, "source", "", `Filter by ingestion source (e.g. "api", "web")`)
