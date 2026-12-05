@@ -395,12 +395,16 @@ func validateUploadParserOptions(options map[string]string) error {
 	for key := range options {
 		switch key {
 		case "pdf_force_scanned", xlsxFirstRowAsHeaderOverride, "xlsx_percent_as_text",
-			"mineru_enable_formula", "mineru_enable_table", "mineru_enable_ocr", "mineru_parse_method", "mineru_language",
-			"mineru_cloud_enable_formula", "mineru_cloud_enable_table", "mineru_cloud_enable_ocr", "mineru_cloud_language",
+			"mineru_enable_formula", "mineru_enable_table", "mineru_enable_ocr",
+			"mineru_parse_method", "mineru_language",
+			"mineru_cloud_enable_formula", "mineru_cloud_enable_table", "mineru_cloud_enable_ocr",
+			"mineru_cloud_language",
 			"odl_markdown_with_html", "paddleocr_vl_use_seal_recognition", "paddleocr_vl_use_chart_recognition",
 			"paddleocr_vl_cloud_use_seal_recognition", "paddleocr_vl_cloud_use_chart_recognition":
 		default:
-			return werrors.NewBadRequestError("Unsupported per-document parser option. Configure connections and credentials in workspace settings.")
+			return werrors.NewBadRequestError(
+				"Unsupported per-document parser option. Configure connections and credentials in workspace settings.",
+			)
 		}
 	}
 	return nil

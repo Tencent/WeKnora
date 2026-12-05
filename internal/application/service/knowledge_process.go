@@ -4630,7 +4630,8 @@ func (s *knowledgeService) convert(
 	if mergeErr != nil {
 		// Retrying the same stored configuration cannot make it safe.
 		_, _ = s.failKnowledge(ctx, knowledge, true, "%v", mergeErr)
-		s.failStage(ctx, knowledge.ID, types.StageDocReader, werrors.ErrCodeDocReaderParseFailed, mergeErr.Error(), mergeErr)
+		s.failStage(ctx, knowledge.ID, types.StageDocReader,
+			werrors.ErrCodeDocReaderParseFailed, mergeErr.Error(), mergeErr)
 		return nil, nil
 	}
 	applyParserRuleOverrides(mergedOverrides, eff.ChunkingConfig, fileType)
