@@ -17,3 +17,7 @@ Test deployment, real provider/client usage-trailer acceptance, model cost/billi
 ## Initial cloud compile correction
 
 Run47514098734 failed before runtime because restoring native stream regressions also duplicated an existing finalAnswerEvents test helper. The duplicate was removed and the existing helper reused. The exact failed head/artifact receipt is retained under evidence/. No behavior assertion was relaxed; runtime remains NOT_RUN pending the corrected head.
+
+## Actual Linux behavior result and lint correction
+
+On head9e0da1b5, run47514519159 reproduced all three frozen-baseline defects and passed targeted candidate race x3, including retained native truncation, actual completion persistence and shared-owner fallback (192 pass events including subtests/repetitions, zero failure/skip). Named roots and artifact15930033148 SHA256 were verified; see evidence/quick-answer-usage-linux-race-success.json. Complete CI still rejected two121-column test expressions under lll (expanded tabs). Those expressions were wrapped without changing assertions; failure details are retained. The corrected head requires fresh applicable CI before merge. No live-provider, deployment, physical cost or production PASS is claimed.

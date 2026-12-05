@@ -16,14 +16,19 @@ func TestStreamKeepsUsageTrailerAfterFinish(t *testing.T) {
 	model := &openStreamChat{closeStream: true, chunks: []types.StreamResponse{
 		{ResponseType: types.ResponseTypeAnswer, Content: "answer"},
 		{ResponseType: types.ResponseTypeAnswer, Done: true, FinishReason: "length"},
-		{ResponseType: types.ResponseTypeAnswer, Done: true, Content: "duplicate must not append", Usage: usage},
+		{
+			ResponseType: types.ResponseTypeAnswer, Done: true,
+			Content: "duplicate must not append", Usage: usage,
+		},
 	}}
 	manage := &types.ChatManage{
 		PipelineRequest: types.PipelineRequest{SessionID: "trailer"},
 		PipelineContext: types.PipelineContext{EventBus: bus},
 	}
 	plugin := &PluginChatCompletionStream{modelService: &stubModelService{model: model}}
-	require.Nil(t, plugin.OnEvent(t.Context(), types.CHAT_COMPLETION_STREAM, manage, func() *PluginError { return nil }))
+	require.Nil(t, plugin.OnEvent(
+		t.Context(), types.CHAT_COMPLETION_STREAM, manage, func() *PluginError { return nil },
+	))
 	require.Eventually(t, func() bool {
 		bus.mu.Lock()
 		defer bus.mu.Unlock()

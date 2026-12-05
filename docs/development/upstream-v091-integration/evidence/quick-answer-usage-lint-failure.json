@@ -1,0 +1,23 @@
+{
+  "run": 47514519205,
+  "job": 145657111980,
+  "head": "9e0da1b570c9effca207d6d771f35c91de9aadb8",
+  "result": "FAIL",
+  "findings": [
+    {
+      "path": "internal/application/service/chat_pipeline/usage_trailer_test.go",
+      "line": 26,
+      "rule": "lll",
+      "expanded_length": 121
+    },
+    {
+      "path": "internal/handler/session/quick_answer_usage_trailer_test.go",
+      "line": 22,
+      "rule": "lll",
+      "expanded_length": 121
+    }
+  ],
+  "fix": "Wrap test expressions; behavior/assertions unchanged. Count expanded tabs when checking line lengths.",
+  "candidate_race_run": 47514519159,
+  "candidate_race_result": "PASS"
+}

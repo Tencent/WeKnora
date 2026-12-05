@@ -1,0 +1,67 @@
+{
+  "source_head": "9e0da1b570c9effca207d6d771f35c91de9aadb8",
+  "run": 47514519159,
+  "artifact": 15930033148,
+  "artifact_sha256": "62ece64dfe3fb802a4616b998bf18756a85ebfac7a6ff72735e853d14766dd12",
+  "runtime_scope": "Local fixture streams only; no paid model calls or live-client/billing acceptance",
+  "files": {
+    "baseline.jsonl": {
+      "sha256": "bb7a11c2f3b1286fa235585f90d00e7f776061e51506fea3f2cfd7fc2eb5c917",
+      "failures": [
+        "TestStreamKeepsUsageTrailerAfterFinish",
+        null,
+        "TestQuickAnswerCompletionReportsRetainedProviderUsage/present",
+        "TestQuickAnswerCompletionReportsRetainedProviderUsage",
+        "TestFallbackKeepsUsageTrailerAfterFinish",
+        null,
+        null
+      ],
+      "skipped": [],
+      "root_pass_counts": {},
+      "test_pass_events": 1
+    },
+    "candidate.jsonl": {
+      "sha256": "b100c9a0fd03f37904734082f162a913b384710e0478fa53a5d316e99cd92371",
+      "failures": [],
+      "skipped": [],
+      "root_pass_counts": {
+        "TestStreamDropsIncompleteHandleOnCancel": 3,
+        "TestStreamIgnoresDuplicateTerminalAnswer": 3,
+        "TestStreamPropagatesProviderUsageOnTerminalAnswer": 3,
+        "TestStreamKeepsUsageTrailerAfterFinish": 3,
+        "TestStreamReportsEmptyLengthTruncation": 3,
+        "TestStreamMarksPartialLengthTruncation": 3,
+        "TestStreamLeavesEmptyNaturalStopUnchanged": 3,
+        "TestStreamStartCursor_ForceFullFirstAttemptDropsCursor": 3,
+        "TestStreamStartCursor_IncrementalKeepsCursor": 3,
+        "TestStreamHandler_EmitClassifiesDeletedAndFailed": 3,
+        "TestStreamHandler_EmitAbortsOnCanceledContext": 3,
+        "TestStreamHandler_CheckpointPersistsCursor": 3,
+        "TestStreamingFetchUsesFullStreamBaseline": 3,
+        "TestFallbackStreamPropagatesProviderUsage": 3,
+        "TestConsumeFallbackStreamTruncation": 3,
+        "TestConsumeFallbackStreamDecodedTerminalContent": 3,
+        "TestConsumeFallbackStreamPrematureClose": 3,
+        "TestQuickAnswerCompletionPersistsAfterGenerationCancellation": 3,
+        "TestQuickAnswerTimelineRecorderPersistsSearchWithoutResults": 3,
+        "TestQuickAnswerTimelineRecorderKeepsStageOrderAndIgnoresOtherTools": 3,
+        "TestQuickAnswerTimelineRecorderSkipsStagesWithoutResult": 3,
+        "TestQuickAnswerReasoningAndTimelineShareOneStep": 3,
+        "TestQuickAnswerTruncationPersistsOnSharedStep": 3,
+        "TestQuickAnswerFallbackTruncationSurvivesCompletion": 3,
+        "TestQuickAnswerCompletionReportsRetainedProviderUsage": 3,
+        "TestStreamEventUsageSurvivesJSONRoundTrip": 3,
+        "TestQuickAnswerCompletionPersistsSandboxCheckpoint": 3,
+        "TestKnowledgeQASharedKBStreamsWithOwnerModel": 3,
+        "TestSharedKBChatModelSelection": 3,
+        "TestSharedKBModelFallbackUsesOwner": 3,
+        "TestSharedKBMissingModelReturnsPipelineError": 3,
+        "TestSharedKBRemoteModelPriority": 3,
+        "TestFallbackKeepsUsageTrailerAfterFinish": 3,
+        "TestFallbackUsageDrainStopsOnCanceledFinishedTurn": 3,
+        "TestFallbackTitleFromQueryTruncatesByRune": 3
+      },
+      "test_pass_events": 192
+    }
+  }
+}

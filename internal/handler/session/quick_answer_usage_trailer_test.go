@@ -19,7 +19,9 @@ func TestQuickAnswerCompletionReportsRetainedProviderUsage(t *testing.T) {
 			bus := event.NewEventBus()
 			msg := &types.Message{ID: "m", SessionID: "s", Role: "assistant", Content: "answer"}
 			if present {
-				msg.Usage = &types.TokenUsage{PromptTokens: 10, CompletionTokens: 5, TotalTokens: 20, CacheReadTokens: 7}
+				msg.Usage = &types.TokenUsage{
+					PromptTokens: 10, CompletionTokens: 5, TotalTokens: 20, CacheReadTokens: 7,
+				}
 			}
 			ctx := types.WithExecutionTenant(context.Background(), 1)
 			handler := h.setupStreamHandler(ctx, "s", "m", "req", 1, time.Now(), msg, bus)
