@@ -1063,6 +1063,7 @@ export default {
     webhookSecretDesc: '可選。設定後請求體會帶 sha256 簽章頭，便於你的伺服器端驗證來源。',
     agentWebSearchDisabledHint: '當前智慧代理未啟用聯網搜尋，訪客端不會顯示聯網按鈕。請先在智慧代理設定中開啟聯網搜尋。',
     agentImageUploadDisabledHint: '當前智慧代理未啟用圖片上傳，訪客端不會顯示上傳按鈕。請先在智慧代理設定中開啟圖片上傳。',
+    temporaryAttachmentHint: '上傳的檔案僅作為本次對話的臨時附件（30 分鐘後過期），不會儲存到知識庫，也不會進入知識庫解析鏈路。',
     sectionAppearance: '外觀與展示',
     sectionDeploy: '內嵌到網頁',
     sectionWebhook: '事件回呼',

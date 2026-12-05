@@ -1063,6 +1063,7 @@ export default {
     webhookSecretDesc: '可选。配置后请求体会带 sha256 签名头，便于你的服务端校验来源。',
     agentWebSearchDisabledHint: '当前智能体未启用联网搜索，访客端不会显示联网按钮。请先在智能体设置中开启联网搜索。',
     agentImageUploadDisabledHint: '当前智能体未启用图片上传，访客端不会显示上传按钮。请先在智能体设置中开启图片上传。',
+    temporaryAttachmentHint: '上传的文件仅作为本次会话的临时附件（30 分钟后过期），不会保存到知识库，也不会进入知识库解析链路。',
     sectionAppearance: '外观与展示',
     sectionDeploy: '嵌入到网页',
     sectionWebhook: '事件回调',

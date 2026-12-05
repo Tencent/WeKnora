@@ -278,6 +278,7 @@ export default {
     webhookSecretDesc: 'Optional. When set, request bodies are signed for verification on your server.',
     agentWebSearchDisabledHint: 'This agent does not have web search enabled. Visitors will not see the web search button until you enable it in agent settings.',
     agentImageUploadDisabledHint: 'This agent does not have image upload enabled. Visitors will not see the upload button until you enable it in agent settings.',
+    temporaryAttachmentHint: 'Uploaded files are only temporary attachments for the current session (they expire after 30 minutes). They are not saved to the knowledge base and do not enter the knowledge-base parsing pipeline.',
     sectionAppearance: 'Appearance',
     sectionDeploy: 'Deploy to site',
     sectionWebhook: 'Event callbacks',
