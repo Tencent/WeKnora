@@ -1384,6 +1384,15 @@ func (s *wikiIngestService) mapOneDocumentRecovered(
 	return s.mapOneDocument(ctx, chatModel, payload, op, batchCtx)
 }
 
+// limitWikiIngestContent bounds over-long documents for LLM extraction
+// without silently dropping the tail: head/middle/tail sampling keeps
+// entities from every part of the document reachable (see #4538). Short
+// documents pass through unchanged; the sampled spans are marked so the
+// extractor knows content was skipped.
+func limitWikiIngestContent(content string) string {
+	return sampleLongContent(content, maxContentForWiki)
+}
+
 func (s *wikiIngestService) mapOneDocument(
 	ctx context.Context,
 	chatModel chat.Chat,
@@ -1444,9 +1453,7 @@ func (s *wikiIngestService) mapOneDocument(
 		chunks,
 	)
 	rawRuneCount := len([]rune(content))
-	if len([]rune(content)) > maxContentForWiki {
-		content = string([]rune(content)[:maxContentForWiki])
-	}
+	content = limitWikiIngestContent(content)
 	logger.Infof(ctx, "wiki ingest: doc %s chunks=%d content_len(raw=%d,truncated=%d)", knowledgeID, len(chunks), rawRuneCount, len([]rune(content)))
 
 	// Refuse to run LLM-based extraction when the document carries no real
