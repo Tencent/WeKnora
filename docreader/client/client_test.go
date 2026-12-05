@@ -44,6 +44,9 @@ func requireLiveDocReaderClient(t *testing.T) *Client {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	if _, err := client.ListEngines(ctx, &proto.ListEnginesRequest{}); err != nil {
+		if os.Getenv("DOCREADER_REQUIRE_LIVE_TESTS") == "true" {
+			t.Fatalf("DocReader gRPC integration check failed: %v", err)
+		}
 		t.Skipf("DocReader gRPC server not available at localhost:50051: %v", err)
 	}
 
