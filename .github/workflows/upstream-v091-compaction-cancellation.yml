@@ -51,8 +51,9 @@ jobs:
           expected={root+'/'+name for name in ['before_compaction','while_summarizing_history','while_summarizing_the_live_turn_prefix']}
           failed={e.get('Test') for e in events if e.get('Action')=='fail' and e.get('Test')}
           assert failed==expected|{root}, failed
-          output=''.join(e.get('Output','') for e in events)
-          assert 'context canceled' in output and 'Target error should be in err chain' in output
+          for name in expected:
+              output=''.join(e.get('Output','') for e in events if e.get('Test')==name)
+              assert 'Expected error with "context canceled" in chain but got nil.' in output, (name, output)
           assert not any(e.get('Action')=='skip' for e in events)
           PY
       - name: Race-test complete compaction and token packages
