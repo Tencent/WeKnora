@@ -763,6 +763,7 @@ const sourceOptions = computed(() => [
   { label: t('knowledgeBase.channelWechat'), value: 'wechat' },
   { label: t('knowledgeBase.channelWecom'), value: 'wecom' },
   { label: t('knowledgeBase.channelDingtalk'), value: 'dingtalk' },
+  { label: t('knowledgeBase.channelDingtalkDrive'), value: 'dingtalk_drive' },
   { label: t('knowledgeBase.channelSlack'), value: 'slack' },
   { label: t('knowledgeBase.channelIm'), value: 'im' },
 ]);

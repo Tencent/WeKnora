@@ -299,14 +299,14 @@ function seafileWithin(id: string, parent: string): boolean {
     (parentPath === '/' || path === parentPath || path.startsWith(parentPath + '/'))
 }
 
-function dingtalkWithin(sel: string, ancestorId: string): boolean {
-  if (!sel.startsWith('dingtalk:v1?')) return false
+function dingtalkWithin(sel: string, ancestorId: string, prefix = 'dingtalk:v1?'): boolean {
+  if (!sel.startsWith(prefix)) return false
   try {
-    const selParams = new URL('https://weknora.local/?' + sel.slice('dingtalk:v1?'.length)).searchParams
+    const selParams = new URL('https://weknora.local/?' + sel.slice(prefix.length)).searchParams
     const selWs = selParams.get('workspace')
     if (!selWs) return false
-    if (!ancestorId.startsWith('dingtalk:v1?')) return selWs === ancestorId
-    const ancParams = new URL('https://weknora.local/?' + ancestorId.slice('dingtalk:v1?'.length)).searchParams
+    if (!ancestorId.startsWith(prefix)) return selWs === ancestorId
+    const ancParams = new URL('https://weknora.local/?' + ancestorId.slice(prefix.length)).searchParams
     const ancNode = ancParams.get('node')
     return selWs === ancParams.get('workspace') && !!ancNode && selParams.getAll('ancestor').includes(ancNode)
   } catch {
@@ -320,6 +320,7 @@ function isSelectionWithin(type: string, sel: string, ancestorId: string): boole
   if (isFeishuFamilyConnector(type)) return !ancestorId.includes(':') && sel.startsWith(`${ancestorId}:`)
   if (type === 'confluence') return !ancestorId.includes(':') && sel.startsWith(`page:${ancestorId}:`)
   if (type === 'dingtalk') return dingtalkWithin(sel, ancestorId)
+  if (type === 'dingtalk_drive') return dingtalkWithin(sel, ancestorId, 'dingtalk-drive:v1?')
   return false
 }
 
@@ -776,6 +777,19 @@ const connectorDefs = computed<ConnectorDef[]>(() => [
       { key: 'client_id', labelKey: 'datasource.field.clientId', placeholder: 'dingxxxxxxxx' },
       { key: 'client_secret', labelKey: 'datasource.field.clientSecret', placeholder: '', secret: true },
       { key: 'operator_id', labelKey: 'datasource.field.operatorId', placeholder: '', hintKey: 'datasource.field.operatorIdHint' },
+    ],
+  },
+  {
+    type: 'dingtalk_drive',
+    available: true,
+    docUrl: 'https://open.dingtalk.com/document/development/dingpan-document',
+    permissionDocUrl: 'https://open.dingtalk.com/document/development/queries-a-space-list',
+    permissionPageUrl: 'https://open-dev.dingtalk.com/',
+    requiredPermissions: ['Drive.Space.Read', 'Storage.File.Read', 'Storage.DownloadInfo.Read'],
+    fields: [
+      { key: 'client_id', labelKey: 'datasource.field.clientId', placeholder: 'dingxxxxxxxx' },
+      { key: 'client_secret', labelKey: 'datasource.field.clientSecret', placeholder: '', secret: true },
+      { key: 'operator_id', labelKey: 'datasource.field.operatorId', placeholder: '', hintKey: 'datasource.field.driveOperatorIdHint' },
     ],
   },
   {

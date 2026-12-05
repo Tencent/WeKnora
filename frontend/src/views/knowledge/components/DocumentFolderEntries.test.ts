@@ -320,3 +320,15 @@ test('an absent folder list renders no folder rows and does not crash', () => {
     cards.unmount()
   }
 })
+
+test('DingTalk Drive documents retain their source label in the list', () => {
+  const view = mountList({
+    subFolders: [],
+    items: [{ ...documents[0], channel: 'dingtalk_drive' }],
+  })
+  try {
+    assert.match(textOf(view.root), /DingTalk Drive/)
+  } finally {
+    view.unmount()
+  }
+})

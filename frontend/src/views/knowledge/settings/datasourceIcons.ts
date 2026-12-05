@@ -19,6 +19,7 @@ export const datasourceIconMap: Record<string, string> = {
   notion: notionIcon,
   yuque: yuqueIcon,
   dingtalk: dingtalkIcon,
+  dingtalk_drive: dingtalkIcon,
   rss: rssIcon,
   confluence: confluenceIcon,
   gitlab: gitlabIcon,
