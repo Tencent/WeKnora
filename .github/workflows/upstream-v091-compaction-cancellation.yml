@@ -1,0 +1,77 @@
+name: Upstream v091 compaction cancellation
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - internal/agent/compaction/**
+      - internal/agent/compaction_cancel_checkpoint_test.go
+      - internal/agent/observe.go
+      - internal/agent/checkpoint.go
+      - .github/workflows/upstream-v091-compaction-cancellation.yml
+permissions:
+  contents: read
+concurrency:
+  group: compaction-cancellation-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  before-after-and-checkpoint-race:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GOMAXPROCS: '4'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Native prerequisites
+        run: sudo apt-get update && sudo apt-get install -y build-essential libsqlite3-dev
+      - name: Reproduce the same three canceled-turn assertions on frozen main
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p compaction-cancellation-evidence
+          baseline="$RUNNER_TEMP/compaction-cancel-baseline"
+          git worktree add --detach "$baseline" 7b26564355bb385e7baaa6a25b0cf476f45dbdc9
+          cp internal/agent/compaction/cancel_checkpoint_test.go "$baseline/internal/agent/compaction/"
+          set +e
+          (cd "$baseline" && go test -json -p 2 -count=1 -timeout=3m ./internal/agent/compaction -run '^TestCompactCancellationDoesNotCreateCheckpoint$') \
+            > compaction-cancellation-evidence/baseline.jsonl 2> compaction-cancellation-evidence/baseline.stderr
+          code=$?
+          set -e
+          test "$code" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(line) for line in Path('compaction-cancellation-evidence/baseline.jsonl').read_text().splitlines()]
+          root='TestCompactCancellationDoesNotCreateCheckpoint'
+          expected={root+'/'+name for name in ['before_compaction','while_summarizing_history','while_summarizing_the_live_turn_prefix']}
+          failed={e.get('Test') for e in events if e.get('Action')=='fail' and e.get('Test')}
+          assert failed==expected|{root}, failed
+          output=''.join(e.get('Output','') for e in events)
+          assert 'context canceled' in output and 'Target error should be in err chain' in output
+          assert not any(e.get('Action')=='skip' for e in events)
+          PY
+      - name: Race-test complete compaction and token packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          go test -json -race -p 2 -count=3 -timeout=6m ./internal/agent/compaction ./internal/agent/token \
+            | tee compaction-cancellation-evidence/candidate.jsonl
+      - name: Verify actual checkpoint sink boundary and existing checkpoint behavior
+        shell: bash
+        run: |
+          set -euo pipefail
+          go test -json -race -p 2 -count=3 -timeout=6m ./internal/agent \
+            -run '^TestContext(Compaction|Checkpoint)' \
+            | tee compaction-cancellation-evidence/engine.jsonl
+      - name: Retain exact baseline and candidate evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: compaction-cancellation-${{ github.sha }}
+          path: compaction-cancellation-evidence/
+          if-no-files-found: error

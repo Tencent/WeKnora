@@ -115,15 +115,32 @@ func (c *Compactor) Compact(
 	if c == nil {
 		return nil, ErrNothingToCompact
 	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	prep := Prepare(messages, c.settings, c.estimator)
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if prep == nil {
 		return nil, ErrNothingToCompact
 	}
 
 	history, historyDegraded := c.summarizeHistory(ctx, prep)
+	// A stopped turn must not turn an interrupted model call into an archive
+	// or advance the stored history checkpoint.
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	summary, prefixDegraded := c.appendTurnPrefix(ctx, prep, history)
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	summary += prep.fileOps.format()
 	compacted := Apply(messages, prep, summary)
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 
 	return &Result{
 		Messages:       compacted,
@@ -154,6 +171,9 @@ func (c *Compactor) summarizeHistory(ctx context.Context, p *Preparation) (strin
 		ctx, p.MessagesToSummarize, p.OmittedHistory, p.PreviousSummary, instructions, c.settings.summaryBudget(),
 	)
 	if err != nil {
+		if ctx.Err() != nil {
+			return "", false
+		}
 		// The previous summary is still the best record of everything
 		// before this span, so the archive is appended to it rather than
 		// replacing it.
@@ -174,6 +194,9 @@ func (c *Compactor) appendTurnPrefix(ctx context.Context, p *Preparation, histor
 		ctx, p.TurnPrefixMessages, p.OmittedTurnPrefix, "", turnPrefixInstructions, c.settings.turnPrefixBudget(),
 	)
 	if err != nil {
+		if ctx.Err() != nil {
+			return "", false
+		}
 		degraded = true
 		prefix = rawArchive(p.TurnPrefixMessages, c.settings.turnPrefixBudget(), c.estimator)
 	}
@@ -236,6 +259,9 @@ func (c *Compactor) summarize(
 func (c *Compactor) streamSummary(
 	ctx context.Context, messages []chat.Message, opts *chat.ChatOptions,
 ) (content, finishReason string, err error) {
+	if err := ctx.Err(); err != nil {
+		return "", "", err
+	}
 	callCtx, cancel := context.WithCancel(types.WithLLMCallMetadata(ctx, llmCallLabel, ""))
 	defer cancel()
 	stream, err := c.chatModel.ChatStream(callCtx, messages, opts)
