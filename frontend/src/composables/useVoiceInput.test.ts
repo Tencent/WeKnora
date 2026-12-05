@@ -19,6 +19,7 @@ class FakeMediaRecorder {
   ondataavailable: ((e: { data: Blob }) => void) | null = null
   onstart: (() => void) | null = null
   onstop: (() => void) | null = null
+  onerror: ((event: Event) => void) | null = null
   constructor() { FakeMediaRecorder.instances.push(this) }
   start() {
     this.state = 'recording'
@@ -239,4 +240,57 @@ test('unmount suppresses pending transcription and releases the microphone', asy
   assert.equal(f.tracks[0].readyState, 'ended')
   await f.voice.start()
   assert.equal(FakeMediaRecorder.instances.length, 1, 'disposed input cannot restart capture')
+})
+
+for (const stage of ['constructor', 'start'] as const) {
+  test(`recorder ${stage} failure releases the microphone and allows retry`, async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] })
+    const { voice, tracks, errors, sent } = setup()
+    const error = new DOMException('Encoder unavailable', 'NotSupportedError')
+    if (stage === 'constructor') {
+      globalThis.MediaRecorder = class extends FakeMediaRecorder {
+        constructor() { super(); throw error }
+      } as unknown as typeof MediaRecorder
+    } else {
+      t.mock.method(FakeMediaRecorder.prototype, 'start', () => { throw error })
+    }
+    await voice.start()
+    assert.equal(voice.state.value, 'idle')
+    assert.equal(tracks[0].readyState, 'ended')
+    assert.deepEqual(errors, ['device'])
+    assert.deepEqual(sent, [])
+    t.mock.restoreAll()
+    globalThis.MediaRecorder = FakeMediaRecorder as unknown as typeof MediaRecorder
+    await voice.start()
+    assert.equal(voice.state.value, 'recording')
+    assert.equal(tracks.length, 2)
+    voice.cancel()
+  })
+}
+
+test('recorder error discards partial audio, clears timers and permits another recording', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] })
+  const { voice, errors, tracks, sent, texts } = setup()
+  await voice.start()
+  t.mock.timers.tick(1000)
+  voice.stop()
+  const failed = FakeMediaRecorder.instances[0]
+  failed.onerror?.(new Event('error'))
+  // Browsers dispatch dataavailable and stop after a recording error.
+  failed.ondataavailable?.({ data: new Blob(['incomplete recording']) })
+  failed.onstop?.()
+  await flush()
+  assert.equal(voice.state.value, 'idle')
+  assert.equal(tracks[0].readyState, 'ended')
+  assert.deepEqual(errors, ['device'])
+  assert.deepEqual(sent, [])
+  assert.deepEqual(texts, [])
+  await voice.start()
+  assert.equal(voice.state.value, 'recording')
+  t.mock.timers.tick(VOICE_TAIL_MS)
+  assert.equal(voice.state.value, 'recording', 'old stop timer cannot stop the new recording')
+  voice.cancel()
+  const elapsed = voice.elapsedMs.value
+  t.mock.timers.tick(1000)
+  assert.equal(voice.elapsedMs.value, elapsed, 'failed recording timer was cleared')
 })
