@@ -1,12 +1,12 @@
 # Upstream full commit coverage
 
-## Batch153 source checkpoint
+## Batch155 source checkpoint
 
-Frozen local `b16513074f7569d29a4c69610c99b1e716589e41`; upstream final `71c32af9273482e0dad013d0e3bea2f4d719516c`. Registry **826 REVIEWED / 0 STALE**; original853 **41 PENDING**; full1242 **416 PENDING**.
+Frozen local `221065525c6b3f67de36816db59d1f97eaf30b7a`; upstream final `71c32af9273482e0dad013d0e3bea2f4d719516c`. Registry **851 REVIEWED / 0 STALE**; original853 **16 PENDING**; full1242 **391 PENDING**.
 
-12 first-public originals =11 first independent reviews +1 recovered completed private review.50 actual primary-map rebindings add0 original reviews. See [153-module-batch-source-review.md](153-module-batch-source-review.md) and [concentrated receipts](evidence/batch153-source-coverage.json).
+25 first-public originals =24 first independent reviews +1 recovered private review. Five existing primary bindings and two dependency-only records add0 reviews. See [155-module-batch-source-review.md](155-module-batch-source-review.md) and [source receipts](evidence/batch155-source-coverage.json).
 
-SOURCE_REVIEW_ONLY. Runtime/business A/B/deployment outcomes are supplied by separate root evidence; this writer asserts no runtime PASS.
+SOURCE_REVIEW_ONLY. Root CI/deployment/Orca/Codex/MCP/3059/RPC evidence remains separately attributed; no business A/B or production completion is asserted by this documentation batch.
 
 
 | Commit | Interval | Original presence | Semantic review | Decision | Domain | PR | Subject |
@@ -507,7 +507,7 @@ SOURCE_REVIEW_ONLY. Runtime/business A/B/deployment outcomes are supplied by sep
 | 097bd475f601 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | DEFER | other | 4104 | fix(docker): install CA certificates before the browserskill mirror swap (#4104) |
 | 8125ed250f5e | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | ALREADY_PRESENT | retrieval | 4087 | fix(chat): keep custom metadata on knowledge-chat references (#4087) |
 | d6269994b336 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | ADAPT | other | 4122 | refactor: 出站拨号超时默认 5s 并改为 env 可配 (WEKNORA_OUTBOUND_DIAL_TIMEOUT) (#4122) |
-| 03e2c47aecbf | v0.8.2..v0.8.3 | UNRESOLVED | PENDING | ADAPT | other | 4095 | feat(mcp): support 2026-07-28 alongside legacy clients (#4095) |
+| 03e2c47aecbf | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | ADAPT | other | 4095 | feat(mcp): support 2026-07-28 alongside legacy clients (#4095) |
 | e372b8e42ef7 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | ADAPT | retrieval | 4126 | perf(embedding): batch Qwen3-VL message inputs (#4126) |
 | 8cb53fdbc58e | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | ADAPT | retrieval | 4128 | fix(observability): distinguish retrieval diagnostic spans (#4128) |
 | bb878af50873 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | ADAPT | frontend | 4130 | fix(gallery): improve image detail panel readability (#4130) |
@@ -539,7 +539,7 @@ SOURCE_REVIEW_ONLY. Runtime/business A/B/deployment outcomes are supplied by sep
 | 231a5c0b15b8 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | ADAPT | wiki | 4147 | feat(wiki): improve graph layout, theme captions and group focus (#4147) |
 | d2dbf7209963 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | DEFER | wiki | 4154 | style: polish sidebar, list pages, toolbox and citation UI (#4154) |
 | 17dc7da514e1 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | DEFER | frontend | 4156 | feat(gallery): replace pagination with infinite masonry scrolling (#4156) |
-| 643f64180eb1 | v0.8.2..v0.8.3 | UNRESOLVED | PENDING | ADAPT | frontend | 4153 | feat(system): add platform user management and streamline settings (#4153) |
+| 643f64180eb1 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | BETTER_LOCAL | frontend | 4153 | feat(system): add platform user management and streamline settings (#4153) |
 | 5343ac47b730 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | MERGE | models | 4155 | fix(models): stop sending temperature to Claude models that reject it (#4155) |
 | 00474f734d6c | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | ADAPT | models | 4164 | fix: align settings layouts and tolerate existing migration objects (#4164) |
 | 9efe94cc6f6d | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | ADAPT | models | 4158 | feat(models): add Claude Opus 5.5, Sonnet 5.5 and Haiku 5.5 to the catalog (#4158) |
@@ -564,9 +564,9 @@ SOURCE_REVIEW_ONLY. Runtime/business A/B/deployment outcomes are supplied by sep
 | 8fae51c64084 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | ADAPT | models | 4193 | style(frontend): polish knowledge base settings hints and sub-sections (#4193) |
 | fd4cc4584884 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | MERGE | frontend | 4195 | fix(frontend): respect Markdown indentation selection boundaries (#4195) |
 | 97796c637aa5 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | DEFER | other | 4180 | fix(helm): configure app rollouts and document shared storage (#4180) |
-| 809bda7b2f2d | v0.8.2..v0.8.3 | UNRESOLVED | PENDING | ADAPT | assistant-runtime | 4211 | fix(agent): make agent tool selection match the tools the runtime registers (#4211) |
-| 194bffbb0a2b | v0.8.2..v0.8.3 | UNRESOLVED | PENDING | ADAPT | parsing | 4203 | feat(agent): read chat attachments on demand (#4203) |
-| e0712df3e020 | v0.8.2..v0.8.3 | UNRESOLVED | PENDING | ADAPT | assistant-runtime | 4229 | feat(mcp): let callers without a browser obtain MCP OAuth tokens (#4229) |
+| 809bda7b2f2d | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | ADAPT | assistant-runtime | 4211 | fix(agent): make agent tool selection match the tools the runtime registers (#4211) |
+| 194bffbb0a2b | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | DEFER | parsing | 4203 | feat(agent): read chat attachments on demand (#4203) |
+| e0712df3e020 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | ADAPT | assistant-runtime | 4229 | feat(mcp): let callers without a browser obtain MCP OAuth tokens (#4229) |
 | ec382d79114c | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | ADAPT | frontend | 4226 | fix(frontend): preserve inline images in EPUB previews (#4226) |
 | a7a5f47625f3 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | MERGE | frontend | 4224 | fix(frontend): preserve nonempty lists when pressing Enter (#4224) |
 | 7972cdd251ac | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | ADAPT | other | 4230 | fix(knowledge): make the knowledge base description token budget configurable (#4230) |
@@ -574,8 +574,8 @@ SOURCE_REVIEW_ONLY. Runtime/business A/B/deployment outcomes are supplied by sep
 | 8af7938aeddf | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | ALREADY_PRESENT | schema | 4207 | fix(mcp): keep OAuth token expiry independent of the process time zone (#4207) |
 | 94fae6de43a3 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | DEFER | retrieval | 4238 | feat(models): add WeMM embedding presets and Transformers serving (#4238) |
 | 4356f8c16dcd | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | ADAPT | assistant-runtime | 4246 | fix(skill): do not fail installs on non-blocking observations (#4246) |
-| e51dee8297e1 | v0.8.2..v0.8.3 | UNRESOLVED | PENDING | ADAPT | assistant-runtime | 4247 | feat(chat): polish rewind confirm and mark sessions with unread replies (#4247) |
-| 2511a1f932a7 | v0.8.2..v0.8.3 | UNRESOLVED | PENDING | ADAPT | assistant-runtime | 4248 | fix(mcp): offer OAuth prompt after tool approval and tidy tools panel (#4248) |
+| e51dee8297e1 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | ADAPT | assistant-runtime | 4247 | feat(chat): polish rewind confirm and mark sessions with unread replies (#4247) |
+| 2511a1f932a7 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | ADAPT | assistant-runtime | 4248 | fix(mcp): offer OAuth prompt after tool approval and tidy tools panel (#4248) |
 | 92382208674a | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | ADAPT | frontend | 4249 | feat(chat): add global search to the @ mention menu and align its styling (#4249) |
 | 31c6055687d3 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | ADAPT | models | 4252 | feat(agent): name the turn's chat model on the completion event (#4252) |
 | 76ff398e0153 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | ADAPT | frontend | 4278 | fix(chat): locate citations in manual Markdown documents (#4278) |
@@ -594,8 +594,8 @@ SOURCE_REVIEW_ONLY. Runtime/business A/B/deployment outcomes are supplied by sep
 | a37a1bc51ad8 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | wiki | 4318 | feat(agent): open more workspace operations to the WeKnora assistant (#4318) |
 | aaa1accebdf6 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | models | 4319 | feat(agent): let the assistant delete and move documents in batches (#4319) |
 | 6c23dac3b010 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | DEFER | models | 4333 | docs(site): add the model leaderboard page (#4333) |
-| a730a411d421 | v0.8.3..v0.9.0 | UNRESOLVED | PENDING | ADAPT | assistant-runtime | 4327 | feat(agent): let the assistant manage FAQ entries (#4327) |
-| 450b6ed1b781 | v0.8.3..v0.9.0 | UNRESOLVED | PENDING | ADAPT | assistant-runtime | 4342 | feat(assistant): side panel, access levels and role-aware operations (#4342) |
+| a730a411d421 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | DEFER | assistant-runtime | 4327 | feat(agent): let the assistant manage FAQ entries (#4327) |
+| 450b6ed1b781 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | assistant-runtime | 4342 | feat(assistant): side panel, access levels and role-aware operations (#4342) |
 | 4d4acec418b5 | v0.8.3..v0.9.0 | UNRESOLVED | PENDING | ADAPT | wiki | 4344 | feat(assistant): manage agents and skills, separate history, refresh pages (#4344) |
 | aeeb72a61a19 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | DEFER | frontend | 4356 | fix(assistant): reject restored ordinary sessions (#4356) |
 | 2fbfb4471581 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | wiki | 4353 | feat(assistant): let the assistant manage knowledge bases (#4353) |
@@ -619,7 +619,7 @@ SOURCE_REVIEW_ONLY. Runtime/business A/B/deployment outcomes are supplied by sep
 | ad63fc4b8caf | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | PARTIAL | frontend | 4354 | fix(frontend): label the parser engine the backend will actually pick (#4354) |
 | f5cfa0ff5fa8 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | retrieval | 4357 | fix(knowledge): leave the root span open while a retry is left (#4357) |
 | 0d7516ea0a07 | v0.8.3..v0.9.0 | UNRESOLVED | PENDING | ADAPT | retrieval | 4427 | feat(assistant): expand management operations and polish interaction UI (#4427) |
-| 8776a2d92d11 | v0.8.3..v0.9.0 | UNRESOLVED | PENDING | ADAPT | assistant-runtime | 4429 | feat(assistant): let the assistant find skills and MCP services on the web (#4429) |
+| 8776a2d92d11 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | DEFER | assistant-runtime | 4429 | feat(assistant): let the assistant find skills and MCP services on the web (#4429) |
 | 345855b59cdb | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | REJECT | other | 4437 | fix(anydoc): upgrade patched zip dependency to 9 (#4437) |
 | 578ca1b5193b | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ALREADY_PRESENT | parsing | 4433 | fix(docreader): keep a pipe inside an HTML table cell in that cell (#4433) |
 | 1fc00cdc08d8 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | retrieval | 4432 | fix(agent): share one configurable budget for web_fetch (#4432) |
@@ -653,12 +653,12 @@ SOURCE_REVIEW_ONLY. Runtime/business A/B/deployment outcomes are supplied by sep
 | f07f7ff0282a | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | schema | 4489 | fix: reject invalid image inputs before multimodal extraction (#4489) |
 | ba253bcbacd2 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | models | 4490 | feat(agent): unified agent permission model with grants and run modes (#4490) |
 | 09b9c98d545c | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | models | 4491 | fix: preserve business session identity in model requests (#4491) |
-| 728966bc8137 | v0.8.3..v0.9.0 | UNRESOLVED | PENDING | ADAPT | assistant-runtime | 4496 | feat(chat): fold long streaming timelines and steady their height (#4496) |
-| eecfe4b3c8c3 | v0.8.3..v0.9.0 | UNRESOLVED | PENDING | ADAPT | assistant-runtime | 4492 | feat(automation): scheduled agent runs with in-app notifications (#4492) |
-| 8dab7550f506 | v0.8.3..v0.9.0 | UNRESOLVED | PENDING | ADAPT | assistant-runtime | 4507 | feat(sandbox): 双模式沙箱分配的基础（门控关闭，线上行为不变） (#4507) |
-| a8eb7e28fa40 | v0.8.3..v0.9.0 | UNRESOLVED | PENDING | ADAPT | assistant-runtime | 4506 | fix(automation): enforce execution identity, cancellation, and scheduling limits (#4506) |
-| cc29cc8d774d | v0.8.3..v0.9.0 | UNRESOLVED | PENDING | ADAPT | assistant-runtime | 4509 | feat(sandbox): 按分配记录定位共享沙箱（门控仍关闭） (#4509) |
-| a6cc635ab91f | v0.8.3..v0.9.0 | UNRESOLVED | PENDING | ADAPT | assistant-runtime | 4510 | feat(sandbox): 共享机器的用户模式闭环（删除、回收、管理与桌面） (#4510) |
+| 728966bc8137 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | assistant-runtime | 4496 | feat(chat): fold long streaming timelines and steady their height (#4496) |
+| eecfe4b3c8c3 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | DEFER | assistant-runtime | 4492 | feat(automation): scheduled agent runs with in-app notifications (#4492) |
+| 8dab7550f506 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | DEFER | assistant-runtime | 4507 | feat(sandbox): 双模式沙箱分配的基础（门控关闭，线上行为不变） (#4507) |
+| a8eb7e28fa40 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | DEFER | assistant-runtime | 4506 | fix(automation): enforce execution identity, cancellation, and scheduling limits (#4506) |
+| cc29cc8d774d | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | DEFER | assistant-runtime | 4509 | feat(sandbox): 按分配记录定位共享沙箱（门控仍关闭） (#4509) |
+| a6cc635ab91f | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | DEFER | assistant-runtime | 4510 | feat(sandbox): 共享机器的用户模式闭环（删除、回收、管理与桌面） (#4510) |
 | 968ca9fb1b7d | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | DEFER | models | 4514 | feat(automation): improve model settings, task controls, and notification inbox (#4514) |
 | 20597163de35 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | wiki | 4525 | fix(agent): route new knowledge through document ingestion (#4525) |
 | c1979838044d | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | DEFER | models | 4522 | refactor(automation): run scheduled tasks through the assistant (#4522) |
@@ -796,7 +796,7 @@ SOURCE_REVIEW_ONLY. Runtime/business A/B/deployment outcomes are supplied by sep
 | b595e874eaba | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ALREADY_PRESENT | parsing | 4485 | fix(docparser): 限制 CSV 转换膨胀并支持取消 (#4485) |
 | 60ef4d77c4b0 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | PARTIAL | parsing | 4705 | fix(parser): route PPTX vector media through docreader (#4705) |
 | e807e6523eea | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | MERGE | models | 4594 | fix(googlegenai): count tool-use prompt tokens as input tokens (#4594) |
-| cb0e1bc1a940 | v0.8.3..v0.9.0 | UNRESOLVED | PENDING | ADAPT | other | 4615 | fix(web-search): truncate the DuckDuckGo result title at a rune boundary (#4615) |
+| cb0e1bc1a940 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | other | 4615 | fix(web-search): truncate the DuckDuckGo result title at a rune boundary (#4615) |
 | 2309f63c5d3c | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | frontend | 4648 | fix(knowledge): bound batch polling and ignore stale responses (#4648) |
 | 3db70c29add6 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | other | 4637 | feat(server): allow explicit frontend directory in standard edition (#4637) |
 | dfa3e5c52bfe | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ALREADY_PRESENT | parsing | 4636 | fix(docreader): honor explicit MHTML root parts (#4636) |
@@ -855,11 +855,11 @@ SOURCE_REVIEW_ONLY. Runtime/business A/B/deployment outcomes are supplied by sep
 | ed142ba3c719 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | MERGE | other | 3988 | fix(download): preserve existing files when transfers fail (#3988) |
 | 6d8adb7c8aa8 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | MERGE | assistant-runtime | 4003 | fix(agent): retain new file paths when compaction tracking is full (#4003) |
 | 42cc49333f3d | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | assistant-runtime | 4002 | fix(agent): reject overlapping matches in unique sandbox edits (#4002) |
-| 8d87d5e70cb1 | v0.8.3..v0.9.0 | UNRESOLVED | PENDING | ADAPT | assistant-runtime |  | fix(assistant): let the assistant list the artifact library |
+| 8d87d5e70cb1 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | DEFER | assistant-runtime |  | fix(assistant): let the assistant list the artifact library |
 | 26fe2a08e9f6 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | DEFER | frontend | 4762 | feat(assistant): give each settings page its own starter questions (#4762) |
 | 98fb3f91c223 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | datasource | 4473 | fix(datasource): make knowledge replacement transactional (#4473) |
 | 0645a572e65d | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | PARTIAL | datasource | 3852 | fix(datasource): retain retry cursors on ingestion failure (#3852) |
-| e93739625e0d | v0.8.3..v0.9.0 | UNRESOLVED | PENDING | ADAPT | other | 4501 | fix(automation): prevent premature SQLite automation claims (#4501) |
+| e93739625e0d | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | DEFER | other | 4501 | fix(automation): prevent premature SQLite automation claims (#4501) |
 | f319acf78358 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | assistant-runtime | 4629 | fix(agent): recover final-answer context overflow and propagate synthesis errors (#4629) |
 | cdd70b35d522 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ALREADY_PRESENT | models | 4253 | fix(models): preserve string fields in streamed tool arguments (#4253) |
 | 38621dba8758 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ALREADY_PRESENT | models | 4255 | fix(models): assemble multiline provider SSE packets (#4255) |
@@ -898,7 +898,7 @@ SOURCE_REVIEW_ONLY. Runtime/business A/B/deployment outcomes are supplied by sep
 | c73c06b4b0a9 | v0.8.3..v0.9.0 | UNRESOLVED | PENDING | ADAPT | retrieval | 4836 | feat: prepare v0.9.0 release with assistant onboarding (#4836) |
 | f17ee8a8da90 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | evaluation | 4864 | docs: finalize v0.9.0 release notes and upgrade guidance (#4864) |
 | 6699eab85d0e | v0.9.0..v0.9.1 | UNRESOLVED | PENDING | ADAPT | assistant-runtime | 4785 | feat(sandbox): add session-isolated desktops and agent-browser login sharing (#4785) |
-| 40192ace214c | v0.9.0..v0.9.1 | UNRESOLVED | PENDING | ADAPT | retrieval | 4792 | feat(websearch): add DeepSeek search and fetch (#4792) |
+| 40192ace214c | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | DEFER | retrieval | 4792 | feat(websearch): add DeepSeek search and fetch (#4792) |
 | 791881b54b3b | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | models | 4862 | fix(vlm): treat an Ollama reply that stopped on length as truncated (#4862) |
 | a40d398be077 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | MERGE | models | 4854 | fix(ollama): reject chat responses without completion (#4854) |
 | 7c80f8c5e8eb | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | DEFER | assistant-runtime | 4853 | fix(sandbox): keep script validator context on the match and on rune boundaries (#4853) |
@@ -1089,7 +1089,7 @@ SOURCE_REVIEW_ONLY. Runtime/business A/B/deployment outcomes are supplied by sep
 | 38837bf5f09a | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | MERGE | frontend | 5175 | fix(chat): dismiss session action menus on Escape (#5175) |
 | 503abdb4a361 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | frontend | 5177 | feat(cmdk): open search hits at the matching source passage (#5177) |
 | 26723dca3ba5 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | BETTER_LOCAL | parsing | 5181 | fix(chunker): enforce explicit token limit as a hard chunk budget (#5181) |
-| fa96d915dbb8 | v0.9.0..v0.9.1 | UNRESOLVED | PENDING | ADAPT | retrieval | 5255 | docs(swagger): align annotations with registered routes (#5255) |
+| fa96d915dbb8 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | retrieval | 5255 | docs(swagger): align annotations with registered routes (#5255) |
 | 2d4ba31d89bf | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | BETTER_LOCAL | datasource | 5251 | fix(datasource): retry failed sync completion writes (#5251) |
 | 0e9387fdf8d9 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | PARTIAL | datasource | 5232 | fix(datasource): retry failed sync metadata reads (#5232) |
 | 735b927e120c | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | datasource | 5106 | fix(datasource): treat VLM/ASR prerequisite rejections as permanent (#5106) |
@@ -1204,11 +1204,11 @@ SOURCE_REVIEW_ONLY. Runtime/business A/B/deployment outcomes are supplied by sep
 | a5f0fb381063 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | frontend |  | fix(preview): resolve parenthesized and indented Markdown images |
 | 496ff33dd5ec | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | assistant-runtime |  | feat(mcp): revalidate saved tool directories when the server changes |
 | d08d3e5a143e | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | DEFER | other |  | docs(helm): fix dead CONTRIBUTING.md link |
-| fb18d8021fed | v0.9.0..v0.9.1 | UNRESOLVED | PENDING | ADAPT | datasource |  | perf(i18n,docs): split and lazy-load frontend locales and deduplicate Swagger codegen |
+| fb18d8021fed | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | datasource |  | perf(i18n,docs): split and lazy-load frontend locales and deduplicate Swagger codegen |
 | 832b5fede868 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | evaluation |  | ci: close 6 production test gate blind spots and add Lite E2E smoke test |
 | 405e75a568b8 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | frontend |  | fix(i18n,docs): sync embed shared i18n, harden chunk failure recovery, and enforce LF on swagger specs |
-| 6729e7bf384b | v0.9.0..v0.9.1 | UNRESOLVED | PENDING | ADAPT | other |  | fix(ci,hooks): watch swagger specs in app.yml, compile all sandbox test pkgs, and enforce client gofmt in hooks |
-| 33138d353295 | v0.9.0..v0.9.1 | UNRESOLVED | PENDING | ADAPT | other |  | fix(ci,smoke): prevent lite_smoke cleanup deadlock/race and close sibling CI gates |
+| 6729e7bf384b | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | other |  | fix(ci,hooks): watch swagger specs in app.yml, compile all sandbox test pkgs, and enforce client gofmt in hooks |
+| 33138d353295 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | other |  | fix(ci,smoke): prevent lite_smoke cleanup deadlock/race and close sibling CI gates |
 | 2d839f469c65 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | frontend |  | fix(i18n,docs): preserve native ko-KR/ru-RU bundles over embed seeds and guard concurrent language switches |
 | 0831c185f24f | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | other |  | fix(knowledge): keep a reparse searchable until its worker replaces the content |
 | fb2afd44a986 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | other |  | fix(knowledge): guard reparse resource swap, quota delta, and live retrieval state |
@@ -1231,7 +1231,7 @@ SOURCE_REVIEW_ONLY. Runtime/business A/B/deployment outcomes are supplied by sep
 | 4374bf340f9f | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | other | 5001 | feat(auth): promote bootstrap system admin at sign-up (fixes #5001) |
 | 5d8bc9ff5bc1 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | datasource | 5717 | fix(gitlab): import newly selected paths across unchanged and moved commits (#5717) |
 | c920471d236c | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | models |  | fix(frontend): correct API key labels in the model editor |
-| 333734ee5215 | v0.9.0..v0.9.1 | UNRESOLVED | PENDING | ADAPT | other |  | docs: correct built-in vendor count from 29 to 30 |
+| 333734ee5215 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | BETTER_LOCAL | other |  | docs: correct built-in vendor count from 29 to 30 |
 | 9363f33dcb32 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | assistant-runtime |  | fix(agent): bound split-turn compaction fallback |
 | 0b9663d46057 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | MERGE | other |  | fix(knowledge): defer recovery when heartbeat lookup fails |
 | a73c6648105b | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | assistant-runtime | 5818 | fix(agent): abort context compaction when the turn is canceled (#5818) |

@@ -1,0 +1,23 @@
+{
+  "status": "PASS",
+  "pr": 499,
+  "head": "7b7866c205da4e55192177f7af9de6d2abcecf8b",
+  "job": 145464169836,
+  "artifact": 15903238449,
+  "archive_sha256": "33b6f6bfee3639acd7903adbede4ac559218cb5c1eabf691e82556514aed31ef",
+  "ci_checkout": "814633f66634730d3e90c3ee221e88b04fd49936",
+  "test_source_sha256": "3b74ab107ba77eb50f8d52073dc6159cb42753701f4f4f2faf7064bb900cf296",
+  "baseline_actual_row_loss_failures": [
+    "TestDeleteAllSessionsUsesListedSnapshot/postgres/list_failure",
+    "TestDeleteAllSessionsUsesListedSnapshot/postgres/new_session_after_empty_list",
+    "TestDeleteAllSessionsUsesListedSnapshot/postgres/new_session_after_list",
+    "TestDeleteAllSessionsUsesListedSnapshot/sqlite/list_failure",
+    "TestDeleteAllSessionsUsesListedSnapshot/sqlite/new_session_after_empty_list",
+    "TestDeleteAllSessionsUsesListedSnapshot/sqlite/new_session_after_list"
+  ],
+  "candidate_passes_each": 3,
+  "candidate_failures": 0,
+  "candidate_existing_case_pass_events": 36,
+  "deployment": "NOT_RUN",
+  "production": "NOT_RUN"
+}

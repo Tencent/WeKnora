@@ -1,5 +1,13 @@
 # 当前 main 差异与已核实缺陷
 
+## Batch155 source checkpoint
+
+Frozen local `221065525c6b3f67de36816db59d1f97eaf30b7a`; upstream final `71c32af9273482e0dad013d0e3bea2f4d719516c`. Registry **851 REVIEWED / 0 STALE**; original853 **16 PENDING**; full1242 **391 PENDING**.
+
+25 first-public originals =24 first independent reviews +1 recovered private review. Five existing primary bindings and two dependency-only records add0 reviews. See [155-module-batch-source-review.md](155-module-batch-source-review.md) and [source receipts](evidence/batch155-source-coverage.json).
+
+SOURCE_REVIEW_ONLY. Root CI/deployment/Orca/Codex/MCP/3059/RPC evidence remains separately attributed; no business A/B or production completion is asserted by this documentation batch.
+
 ## Batch153 source checkpoint
 
 Frozen local `b16513074f7569d29a4c69610c99b1e716589e41`; upstream final `71c32af9273482e0dad013d0e3bea2f4d719516c`. Registry **826 REVIEWED / 0 STALE**; original853 **41 PENDING**; full1242 **416 PENDING**.
