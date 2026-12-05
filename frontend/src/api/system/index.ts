@@ -728,6 +728,27 @@ export async function mutateRuntimeTask(
   )
 }
 
+export interface RuntimeTaskCancellationResult {
+  task_id: string
+  status: 'cancelled' | 'skipped' | 'failed'
+  reason?: string
+}
+
+export interface BatchCancelRuntimeTasksResponse {
+  success: boolean
+  cancelled: number
+  skipped: number
+  failed: number
+  results: RuntimeTaskCancellationResult[]
+}
+
+export async function batchCancelRuntimeTasks(
+  queue: string,
+  payload: { task_ids: string[]; knowledge_base_id?: string; knowledge_id?: string },
+): Promise<BatchCancelRuntimeTasksResponse> {
+  return post(`/api/v1/system/admin/runtime/queues/${encodeURIComponent(queue)}/tasks/batch-cancel`, payload)
+}
+
 /**
  * Clear every archived (finally-failed) task in one queue in a single call.
  * Only touches the archived dead-letter set — live tasks are never affected.

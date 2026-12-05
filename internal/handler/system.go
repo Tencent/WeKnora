@@ -2246,21 +2246,15 @@ func (h *SystemHandler) mutateRuntimeTask(c *gin.Context, action types.RuntimeTa
 			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Business cancellation is unavailable"})
 			return
 		}
-		cancelCtx := context.WithValue(c.Request.Context(), types.TenantIDContextKey, task.TenantID)
-		if _, err = h.knowledgeSvc.CancelKnowledgeParse(cancelCtx, task.KnowledgeID); err != nil {
-			if isKnowledgeGone(err) {
-				if h.purgeOrphanRuntimeTask(c.Request.Context(), inspector, queue, taskID, task.KnowledgeID) {
-					logger.Warnf(c.Request.Context(),
-						"cancel runtime queue task queue=%s task=%s: knowledge gone, purged queue record",
-						queue, taskID)
-					auditDetails["orphan_purge"] = "true"
-					auditAction = types.AuditActionSystemQueueTaskCancelled
-					break
-				}
-			}
-			logger.Errorf(c.Request.Context(), "cancel runtime queue task queue=%s task=%s: %v", queue, taskID, err)
+		orphanPurged, cancelErr := h.cancelRuntimeTask(c.Request.Context(), inspector, queue, taskID, task)
+		if cancelErr != nil {
+			logger.Errorf(c.Request.Context(),
+				"cancel runtime queue task queue=%s task=%s: %v", queue, taskID, cancelErr)
 			c.JSON(http.StatusConflict, gin.H{"error": "Task can no longer be cancelled"})
 			return
+		}
+		if orphanPurged {
+			auditDetails["orphan_purge"] = "true"
 		}
 		auditAction = types.AuditActionSystemQueueTaskCancelled
 	case types.RuntimeTaskActionRunNow:

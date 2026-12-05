@@ -264,6 +264,36 @@ curl -X POST $BASE/api/v1/system/admin/runtime/queues/default/tasks/t-1/actions/
   -H "Authorization: Bearer $TOKEN"
 ```
 
+### POST /api/v1/system/admin/runtime/queues/:queue/tasks/batch-cancel
+
+用途：取消当前队列中明确选定的待处理文档任务。仅系统管理员或具有 `system_runtime_manage` 的平台 API Key 可用。
+
+请求体包含 `task_ids`（1–200 条，去除重复 ID），可选 `knowledge_base_id` / `knowledge_id` 为精确范围限制。
+服务器逐条重新读取任务：已开始执行、已离开队列、范围不符或不支持文档取消的任务会跳过。
+取消使用与单任务相同的业务路径，先更新文档解析状态、摘要状态及子任务计数，再清理关联任务并发出停止信号；
+因此所选文档在其他队列中的待处理或运行中任务也可能停止，已产生的部分数据保留。
+每次成功取消写入系统审计日志。不是按队列名称直接删除 Redis 记录，也不执行跨所有队列的无限量清空。
+
+```bash
+curl -X POST $BASE/api/v1/system/admin/runtime/queues/default/tasks/batch-cancel \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"task_ids":["t-1","t-2"],"knowledge_base_id":"kb-1"}'
+```
+
+响应示例：
+
+```json
+{"success":true,"cancelled":1,"skipped":1,"failed":0,"results":[
+  {"task_id":"t-1","status":"cancelled"},
+  {"task_id":"t-2","status":"skipped","reason":"not_pending"}
+]}
+```
+
+HTTP 200 表示本批已处理，需检查逐条结果和 `failed` 数量；一条失败不阻断其他任务。
+`reason` 包括 `not_pending`、`outside_scope`、`not_cancellable`、`task_unavailable`、
+`inspection_failed`、`queue_unavailable`、`cancellation_failed` 和 `request_cancelled`。
+不返回原始上游错误。请求格式或数量非法返回 400；部署不支持业务取消返回 503。
+
 ### DELETE /api/v1/system/admin/runtime/queues/:queue/archived
 
 用途：清空归档任务。

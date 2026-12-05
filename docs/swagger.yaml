@@ -11041,6 +11041,38 @@ definitions:
       message:
         type: string
     type: object
+  internal_handler.BatchCancelRuntimeTasksRequest:
+    properties:
+      knowledge_base_id:
+        maxLength: 128
+        type: string
+      knowledge_id:
+        maxLength: 128
+        type: string
+      task_ids:
+        items:
+          type: string
+        maxItems: 200
+        minItems: 1
+        type: array
+    required:
+    - task_ids
+    type: object
+  internal_handler.BatchCancelRuntimeTasksResponse:
+    properties:
+      cancelled:
+        type: integer
+      failed:
+        type: integer
+      results:
+        items:
+          $ref: '#/definitions/internal_handler.RuntimeTaskCancellationResult'
+        type: array
+      skipped:
+        type: integer
+      success:
+        type: boolean
+    type: object
   internal_handler.BatchDeleteKnowledgeRequest:
     properties:
       ids:
@@ -13362,6 +13394,16 @@ definitions:
       workers_error:
         type: boolean
         x-agent: true
+    type: object
+  internal_handler.RuntimeTaskCancellationResult:
+    properties:
+      reason:
+        type: string
+      status:
+        description: cancelled, skipped, or failed
+        type: string
+      task_id:
+        type: string
     type: object
   internal_handler.RuntimeTasksResponse:
     properties:
@@ -29216,6 +29258,44 @@ paths:
               type: boolean
             type: object
       summary: Run a safe runtime task action
+      tags:
+      - System Admin
+  /system/admin/runtime/queues/{queue}/tasks/batch-cancel:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Queue name
+        in: path
+        name: queue
+        required: true
+        type: string
+      - description: At most 200 task IDs and optional exact document scope
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handler.BatchCancelRuntimeTasksRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.BatchCancelRuntimeTasksResponse'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "503":
+          description: Service Unavailable
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Cancel selected pending document tasks
       tags:
       - System Admin
   /system/admin/settings-summary:
