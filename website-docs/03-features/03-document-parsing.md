@@ -274,6 +274,12 @@ PPT 系列**没有独立解析器**，由 `MarkitdownParser` 处理，这两个�
 
 包装 Apache-2.0 的 **opendataloader-pdf**（Java 实现的版面分析）：每次 `convert()` 拉起一个 JVM（`parser_worker_limit("opendataloader", 1)` 限流），输出 markdown + 外置图片目录；随后收集输出树下所有图片、构建别名表（尖括号包裹 `<images/foo.png>`、HTML 实体、basename、`imageFileN` 编号对齐）重写 markdown 图片引用。支持 **hybrid 模式**（`DOCREADER_ODL_HYBRID=docling-fast` 等）：调用独立部署的 `opendataloader-pdf-hybrid` HTTP 服务（`DOCREADER_ODL_HYBRID_URL`，默认 `http://127.0.0.1:5002`，Docker 侧对应 `docker/Dockerfile.odl-hybrid`），可用性探针带重试（快速探测 2s×1 次；解析前探测 5s×6 次容忍服务冷启动）。产出文本 <20 字符时判定失败，**回退 builtin 的 `PDFScannedParser`**。可用性检查：`java` 在 PATH（需 Java 11+，镜像装的是 openjdk-17-jre-headless）+ Python 包已装 + hybrid 健康。
 
+**首次导入超时怎么排查**。标准模式的每次 PDF 转换都启动独立 JVM，镜像启动时提前运行一次 Java 也无法为后续转换复用进程。Hybrid 模式还可能等待独立服务就绪。
+
+1. 先用一个小 PDF 单独验证。Docker Compose 部署可运行 `docker compose exec docreader java -version`，再查看 `docker compose logs --tail=200 app docreader`。在文档处理轨迹里核对失败阶段，区分 Java/引擎不可用、hybrid 健康检查失败和 Go 侧解析请求截止。
+2. 若单份文件成功、批量时才超时，核对 `DOCREADER_ODL_MAX_WORKERS`（默认 1）。并行导入的请求可能在 DocReader 等待解析槽位，这段时间计入 App 等待解析响应的时间。提高并发会同时启动更多 JVM，先结合 CPU 和内存容量评估。
+3. 若确认是正常的解析耗时超过截止时间，在 App 侧调整 `WEKNORA_DOCREADER_CALL_TIMEOUT`（默认 `30m`），并为整个入库任务预留更长的 `WEKNORA_DOCUMENT_PROCESS_TIMEOUT`（默认 `2h`），见[Go 侧解析超时](#go-侧解析超时)。在 Compose 的 `.env` 修改后，重新创建使用对应参数的容器。普通 PDF 若只需提取文本，可改用内置解析器，它不经过 OpenDataLoader 的 JVM。
+
 #### 解析器选择决策流程 {#_3-14-解析器选择决策流程}
 
 ```mermaid
