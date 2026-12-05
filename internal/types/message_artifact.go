@@ -186,3 +186,22 @@ type ArtifactDeleteResult struct {
 	// Reclaim lists the distinct blobs whose bytes may now be removed.
 	Reclaim []ArtifactBlobRef
 }
+
+// ArtifactPurgeCursor addresses the stable artifact business key, not its replaceable row ID.
+type ArtifactPurgeCursor struct {
+	MessageID string `json:"message_id"`
+	Position  int    `json:"position"`
+}
+
+// ArtifactPurgeCandidate carries message bindings to release, even when a live copy retains the bytes.
+type ArtifactPurgeCandidate struct {
+	ArtifactBlobRef
+	CanDelete bool
+}
+
+// ArtifactPurgePage is the bounded work prepared for physical reclamation.
+type ArtifactPurgePage struct {
+	Scanned    int
+	Candidates []ArtifactPurgeCandidate
+	Next       *ArtifactPurgeCursor
+}

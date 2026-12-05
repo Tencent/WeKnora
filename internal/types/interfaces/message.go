@@ -9,6 +9,12 @@ import (
 
 // MessageService defines the message service interface
 type MessageService interface {
+	// HasLiveArtifactReferences protects legacy provider/scoped aliases before physical reclamation.
+	HasLiveArtifactReferences(ctx context.Context, urls ...string) (bool, error)
+	// PrepareDeletedEmbedArtifacts tombstones a page of artifacts for explicit administrator cleanup.
+	PrepareDeletedEmbedArtifacts(
+		ctx context.Context, sessionID string, after types.ArtifactPurgeCursor,
+	) (*types.ArtifactPurgePage, error)
 	// CreateMessage creates a message
 	CreateMessage(ctx context.Context, message *types.Message) (*types.Message, error)
 
@@ -92,6 +98,11 @@ type MessageService interface {
 
 // MessageRepository defines the message repository interface
 type MessageRepository interface {
+	// ListDeletedEmbedArtifacts includes tombstones so failed storage deletes can be retried.
+	// It rejects live sessions, non-embed sessions and sessions outside tenantID.
+	ListDeletedEmbedArtifacts(
+		ctx context.Context, tenantID uint64, sessionID string, after types.ArtifactPurgeCursor, limit int,
+	) ([]types.MessageArtifactRecord, error)
 	// CreateMessage creates a message
 	CreateMessage(ctx context.Context, message *types.Message) (*types.Message, error)
 	// GetMessage gets a message
