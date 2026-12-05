@@ -1051,6 +1051,14 @@ export default {
       unpinSuccess: '고정 해제됨',
       failed: '작업 실패'
     },
+    disabled: {
+      disable: '비활성화',
+      enable: '활성화',
+      disableSuccess: '비활성화됨',
+      enableSuccess: '활성화됨',
+      disabled: '비활성화됨',
+      failed: '작업 실패'
+    },
     menu: {
       viewDetails: '세부 사항을 확인하세요',
       duplicate: '복제'

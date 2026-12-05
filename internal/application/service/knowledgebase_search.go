@@ -202,6 +202,18 @@ func (s *knowledgeBaseService) HybridSearch(ctx context.Context,
 	return s.processSearchResults(ctx, chunks, params.MatchCount, params.SkipContextEnrichment)
 }
 
+// filterDisabledKBs drops paused knowledge bases from a search scope.
+func filterDisabledKBs(kbs []*types.KnowledgeBase) []*types.KnowledgeBase {
+	kept := kbs[:0]
+	for _, kb := range kbs {
+		if kb == nil || kb.IsDisabled {
+			continue
+		}
+		kept = append(kept, kb)
+	}
+	return kept
+}
+
 // hybridSearchCandidates runs retrieval, fusion and FAQ post-processing for
 // HybridSearch and returns the fused chunks, best first, before the
 // MatchCount cut. params.MatchCount must already be normalized.
@@ -248,6 +260,21 @@ func (s *knowledgeBaseService) hybridSearchCandidates(ctx context.Context,
 	// engine resolution downstream.
 	if err := s.authorizeKBAccess(ctx, kbs); err != nil {
 		return nil, err
+	}
+
+	// Disabled knowledge bases are paused, not deleted: their content
+	// stays, but they serve no retrieval until re-enabled (issue #6110).
+	// Searching a disabled KB fails loudly so the caller knows the KB is
+	// paused instead of getting empty results; a multi-KB search drops
+	// the disabled ones and continues with the rest.
+	for _, kb := range kbs {
+		if kb != nil && kb.ID == id && kb.IsDisabled {
+			return nil, apperrors.NewBadRequestError("knowledge base is disabled")
+		}
+	}
+	kbs = filterDisabledKBs(kbs)
+	if len(kbs) == 0 {
+		return nil, apperrors.NewBadRequestError("knowledge base is disabled")
 	}
 
 	// Explicit embedding-model consistency check. Multi-KB searches that

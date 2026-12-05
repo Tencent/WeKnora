@@ -194,6 +194,10 @@
                           <t-icon class="menu-icon" name="setting" />
                           <span>{{ $t('knowledgeBase.settings') }}</span>
                         </div>
+                        <div class="popup-menu-item" @click.stop="handleToggleDisabledById(kb)">
+                          <t-icon class="menu-icon" :name="kb.is_disabled ? 'play-circle' : 'pause'" />
+                          <span>{{ kb.is_disabled ? $t('knowledgeList.disabled.enable') : $t('knowledgeList.disabled.disable') }}</span>
+                        </div>
                         <div class="popup-menu-item delete" @click.stop="handleDeleteById(kb.id)">
                           <t-icon class="menu-icon" name="delete" />
                           <span>{{ $t('common.delete') }}</span>
@@ -225,6 +229,10 @@
                         <t-icon v-if="kb.isProcessing" name="loading" size="12px" class="processing-icon" />
                       </div>
                     </t-tooltip>
+                    <div v-if="kb.is_disabled" class="feature-badge disabled">
+                      <t-icon name="pause" size="14px" />
+                      <span>{{ $t('knowledgeList.disabled.disabled') }}</span>
+                    </div>
                     <div v-if="isWikiKb(kb)" class="feature-badge wiki">
                       <KbWikiBadge />
                     </div>
@@ -303,6 +311,10 @@
                         <span class="badge-count">{{ kbCountLabel(kb) }}</span>
                       </div>
                     </t-tooltip>
+                    <div v-if="kb.is_disabled" class="feature-badge disabled">
+                      <t-icon name="pause" size="14px" />
+                      <span>{{ $t('knowledgeList.disabled.disabled') }}</span>
+                    </div>
                     <div v-if="isWikiKb(kb)" class="feature-badge wiki">
                       <KbWikiBadge />
                     </div>
@@ -456,6 +468,10 @@
                         <t-icon v-if="kb.isProcessing" name="loading" size="12px" class="processing-icon" />
                       </div>
                     </t-tooltip>
+                    <div v-if="kb.is_disabled" class="feature-badge disabled">
+                      <t-icon name="pause" size="14px" />
+                      <span>{{ $t('knowledgeList.disabled.disabled') }}</span>
+                    </div>
                     <div v-if="isWikiKb(kb)" class="feature-badge wiki">
                       <KbWikiBadge />
                     </div>
@@ -718,7 +734,7 @@ import { MessagePlugin, Icon as TIcon } from 'tdesign-vue-next'
 import EmptyState from '@/components/EmptyState.vue'
 import ResourceIcon from '@/components/icons/ResourceIcon.vue'
 import { useConfirmDelete } from '@/components/settings/useConfirmDelete'
-import { deleteKnowledgeBase, duplicateKnowledgeBase, togglePinKnowledgeBase } from '@/api/knowledge-base'
+import { deleteKnowledgeBase, duplicateKnowledgeBase, setKnowledgeBaseDisabled, togglePinKnowledgeBase } from '@/api/knowledge-base'
 import { useChatResourcesStore } from '@/stores/chatResources'
 import { formatStringDate } from '@/utils/index'
 import { useUIStore } from '@/stores/ui'
@@ -801,6 +817,9 @@ interface KB {
   processing_count?: number;
   share_count?: number;
   is_pinned?: boolean;
+  // is_disabled pauses the KB: its content stays, but retrieval, datasource
+  // sync and new parses skip it until it is re-enabled (#6110).
+  is_disabled?: boolean;
   // creator_id is the owner-id matched against authStore.user.id when
   // gating the per-card more-menu (Settings / Delete). Empty for legacy
   // KBs created before PR 5; those fall back to the role gate.
@@ -1374,6 +1393,24 @@ const handleTogglePinById = async (id: string) => {
   }
 }
 
+// 停用/启用知识库：停用后检索、数据源同步和新解析都会跳过该知识库，
+// 已解析内容保留，直到重新启用（#6110）。
+const handleToggleDisabledById = async (kb: KB) => {
+  openKbMenuId.value = null
+  const disabled = !kb.is_disabled
+  try {
+    const res: any = await setKnowledgeBaseDisabled(kb.id, disabled)
+    if (res.success) {
+      MessagePlugin.success(
+        disabled ? t('knowledgeList.disabled.disableSuccess') : t('knowledgeList.disabled.enableSuccess')
+      )
+      fetchList(true)
+    }
+  } catch {
+    MessagePlugin.error(t('knowledgeList.disabled.failed'))
+  }
+}
+
 const handleDuplicate = async (kb: KB) => {
   openKbMenuId.value = null
   await duplicateKB(kb.id)
@@ -1922,6 +1959,11 @@ watch(keyword, () => { collapsedKbSections.value = new Set() })
     &:hover {
       background: var(--td-bg-color-component);
     }
+  }
+
+  &.disabled {
+    background: var(--td-bg-color-container-hover);
+    color: var(--td-text-color-placeholder);
   }
 }
 

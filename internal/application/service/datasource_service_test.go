@@ -167,6 +167,16 @@ func (s *processSyncKBService) UpdateKnowledgeBase(
 ) (*types.KnowledgeBase, error) {
 	return nil, nil
 }
+
+func (s *processSyncKBService) SetKnowledgeBaseDisabled(
+	_ context.Context, _ string, disabled bool,
+) (*types.KnowledgeBase, error) {
+	if s.kb == nil {
+		return nil, nil
+	}
+	s.kb.IsDisabled = disabled
+	return s.kb, nil
+}
 func (s *processSyncKBService) DeleteKnowledgeBase(context.Context, string) error { return nil }
 func (s *processSyncKBService) TogglePinKnowledgeBase(context.Context, string) (*types.KnowledgeBase, error) {
 	return nil, nil

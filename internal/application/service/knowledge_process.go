@@ -3165,6 +3165,12 @@ func (s *knowledgeService) reparseKnowledge(
 		return nil, err
 	}
 
+	// A disabled knowledge base is paused: no re-parse until it is
+	// re-enabled (issue #6110). In-flight parses are left to finish.
+	if err := requireKBEnabled(kb); err != nil {
+		return nil, err
+	}
+
 	tenantID := existing.TenantID
 
 	// When the caller supplies new overrides (e.g. via the reparse confirm

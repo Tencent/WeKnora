@@ -71,6 +71,12 @@ func (s *stubKnowledgeBaseService) TogglePinKnowledgeBase(context.Context, strin
 	return nil, nil
 }
 
+func (s *stubKnowledgeBaseService) SetKnowledgeBaseDisabled(
+	context.Context, string, bool,
+) (*types.KnowledgeBase, error) {
+	return nil, nil
+}
+
 func (s *stubKnowledgeBaseService) HybridSearch(context.Context, string, types.SearchParams) ([]*types.SearchResult, error) {
 	return s.results, s.err
 }

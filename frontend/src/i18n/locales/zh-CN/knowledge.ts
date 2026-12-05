@@ -1051,6 +1051,14 @@ export default {
       unpinSuccess: '已取消置顶',
       failed: '操作失败'
     },
+    disabled: {
+      disable: '停用',
+      enable: '启用',
+      disableSuccess: '已停用',
+      enableSuccess: '已启用',
+      disabled: '已停用',
+      failed: '操作失败'
+    },
     menu: {
       viewDetails: '查看详情',
       duplicate: '创建副本'

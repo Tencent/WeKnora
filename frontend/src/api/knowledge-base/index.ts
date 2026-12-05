@@ -1,4 +1,4 @@
-import { get, post, put, del, postUpload, getDown } from "../../utils/request";
+import { get, post, put, patch, del, postUpload, getDown } from "../../utils/request";
 import type { KnowledgeProcessOverrides } from '@/types/knowledgeProcess';
 import type { AuditLog, AuditOutcome, ListAuditLogResponse } from '@/api/tenant/audit-log';
 import { buildListKnowledgeFilesQuery } from './knowledgeFileListQuery';
@@ -488,6 +488,12 @@ export function getKnowledgeMoveProgress(taskId: string) {
 
 export function togglePinKnowledgeBase(id: string) {
   return put(`/api/v1/knowledge-bases/${id}/pin`);
+}
+
+// 停用/启用知识库：停用后检索、数据源同步和新解析都会跳过该知识库，
+// 已解析内容保留，直到重新启用（#6110）。
+export function setKnowledgeBaseDisabled(id: string, disabled: boolean) {
+  return patch(`/api/v1/knowledge-bases/${id}/disabled`, { disabled });
 }
 
 // 知识文件 API（基于具体知识库）

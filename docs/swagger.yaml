@@ -5005,6 +5005,12 @@ definitions:
           Pipelines: vector search, keyword search, wiki generation, knowledge graph extraction.
         x-agent: true
         x-agent-response: true
+      is_disabled:
+        description: |-
+          IsDisabled pauses a knowledge base without deleting it: its parsed
+          content stays, but retrieval, datasource sync and new parses skip
+          it until it is re-enabled (issue #6110).
+        type: boolean
       is_pinned:
         description: |-
           IsPinned and PinnedAt are computed per-caller from user_kb_pins
@@ -12031,6 +12037,12 @@ definitions:
           Pipelines: vector search, keyword search, wiki generation, knowledge graph extraction.
         x-agent: true
         x-agent-response: true
+      is_disabled:
+        description: |-
+          IsDisabled pauses a knowledge base without deleting it: its parsed
+          content stays, but retrieval, datasource sync and new parses skip
+          it until it is re-enabled (issue #6110).
+        type: boolean
       is_pinned:
         description: |-
           IsPinned and PinnedAt are computed per-caller from user_kb_pins
@@ -13512,6 +13524,11 @@ definitions:
         type: string
     required:
     - query
+    type: object
+  internal_handler.SetKnowledgeBaseDisabledRequest:
+    properties:
+      disabled:
+        type: boolean
     type: object
   internal_handler.SetUserStatusRequest:
     properties:
@@ -19270,6 +19287,53 @@ paths:
         role: contributor
       x-agent-hint: Newest first; only the creator or a workspace admin may read it.
         Assistant actions carry via=agent.
+  /knowledge-bases/{id}/disabled:
+    patch:
+      consumes:
+      - application/json
+      description: 停用后知识库的解析内容保留，但检索、数据源同步和新解析都会跳过该知识库，直到重新启用
+      parameters:
+      - description: 知识库ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 停用请求
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handler.SetKnowledgeBaseDisabledRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: 更新后的知识库
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/internal_handler.KnowledgeBaseView'
+              type: object
+        "400":
+          description: 请求参数错误
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "403":
+          description: 无权限
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "404":
+          description: 知识库不存在
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 停用/启用知识库
+      tags:
+      - 知识库
   /knowledge-bases/{id}/duplicate:
     post:
       consumes:

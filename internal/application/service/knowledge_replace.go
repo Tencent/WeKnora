@@ -51,6 +51,11 @@ func (s *knowledgeService) ReplaceKnowledgeFile(ctx context.Context,
 	if kb != nil && kb.Type == types.KnowledgeBaseTypeFAQ {
 		return nil, werrors.NewBadRequestError("FAQ 知识库不支持文件上传，请使用 FAQ 导入功能")
 	}
+	// A disabled knowledge base is paused: no file replacement until it
+	// is re-enabled (issue #6110).
+	if err := requireKBEnabled(kb); err != nil {
+		return nil, err
+	}
 	if existing.Type != "file" || existing.FilePath == "" {
 		return nil, werrors.NewBadRequestError("only file knowledge can have its file replaced")
 	}

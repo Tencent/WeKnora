@@ -743,6 +743,14 @@ export default {
       unpinSuccess: '固定を解除しました',
       failed: '操作に失敗しました'
     },
+    disabled: {
+      disable: '無効化',
+      enable: '有効化',
+      disableSuccess: '無効化しました',
+      enableSuccess: '有効化しました',
+      disabled: '無効',
+      failed: '操作に失敗しました'
+    },
     sections: {
       pinned: '固定済み',
       mine: '自分が作成',

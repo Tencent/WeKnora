@@ -508,6 +508,13 @@ func (s *DataSourceService) ManualSync(ctx context.Context, dsID string) (*types
 		return nil, err
 	}
 
+	// A disabled knowledge base is paused: manual sync is refused until
+	// the KB is re-enabled (issue #6110).
+	kb, kbErr := s.kbService.GetKnowledgeBaseByID(ctx, ds.KnowledgeBaseID)
+	if kbErr == nil && kb != nil && kb.IsDisabled {
+		return nil, werrors.NewBadRequestError("knowledge base is disabled")
+	}
+
 	if ds.Status != types.DataSourceStatusActive &&
 		ds.Status != types.DataSourceStatusError &&
 		ds.Status != types.DataSourceStatusPaused {
@@ -726,6 +733,15 @@ func (s *DataSourceService) ProcessSync(ctx context.Context, task *asynq.Task) e
 		logger.Warnf(ctx, "knowledge base not found, cancelling sync: kb=%s ds=%s",
 			ds.KnowledgeBaseID, payload.DataSourceID)
 		return s.cancelSyncLog(ctx, syncLog, "knowledge base has been deleted")
+	}
+
+	// A disabled knowledge base is paused: its scheduled and in-flight
+	// syncs stop without deleting anything (issue #6110). Cancel the
+	// round instead of erroring so asynq does not retry it.
+	if kb.IsDisabled {
+		logger.Infof(ctx, "knowledge base is disabled, cancelling sync: kb=%s ds=%s",
+			ds.KnowledgeBaseID, payload.DataSourceID)
+		return s.cancelSyncLog(ctx, syncLog, "knowledge base is disabled")
 	}
 
 	ctx, err = access.WithKBTaskWrite(ctx, kb, ds.TenantID)

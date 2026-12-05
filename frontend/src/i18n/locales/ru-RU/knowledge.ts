@@ -1051,6 +1051,14 @@ export default {
       unpinSuccess: 'Откреплено',
       failed: 'Операция не удалась'
     },
+    disabled: {
+      disable: 'Отключить',
+      enable: 'Включить',
+      disableSuccess: 'Отключено',
+      enableSuccess: 'Включено',
+      disabled: 'Отключено',
+      failed: 'Операция не удалась'
+    },
     menu: {
       viewDetails: 'View Details',
       duplicate: 'Duplicate'

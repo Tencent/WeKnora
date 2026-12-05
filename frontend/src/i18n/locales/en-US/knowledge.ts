@@ -743,6 +743,14 @@ export default {
       unpinSuccess: 'Unpinned',
       failed: 'Operation failed'
     },
+    disabled: {
+      disable: 'Disable',
+      enable: 'Enable',
+      disableSuccess: 'Disabled',
+      enableSuccess: 'Enabled',
+      disabled: 'Disabled',
+      failed: 'Operation failed'
+    },
     sections: {
       pinned: 'Pinned',
       mine: 'Created by me',
