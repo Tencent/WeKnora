@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"mime"
 	"mime/multipart"
 	"net/url"
 	"path"
@@ -519,14 +520,15 @@ func extractFileNameFromURL(rawURL string) string {
 
 // extractFileNameFromContentDisposition extracts filename from Content-Disposition header
 func extractFileNameFromContentDisposition(header string) string {
-	// e.g. attachment; filename="document.pdf" or filename*=UTF-8''document.pdf
+	if _, params, err := mime.ParseMediaType(header); err == nil {
+		return params["filename"]
+	}
+
+	// Older servers may send unquoted filenames containing spaces.
 	for _, part := range strings.Split(header, ";") {
-		part = strings.TrimSpace(part)
-		if strings.HasPrefix(strings.ToLower(part), "filename=") {
-			name := strings.TrimPrefix(part, "filename=")
-			name = strings.TrimPrefix(part[len("filename="):], "")
-			name = strings.Trim(name, `"'`)
-			if name != "" {
+		key, value, ok := strings.Cut(strings.TrimSpace(part), "=")
+		if ok && strings.EqualFold(key, "filename") {
+			if name := strings.Trim(value, `"'`); name != "" {
 				return name
 			}
 		}
