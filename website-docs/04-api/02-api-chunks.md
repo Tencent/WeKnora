@@ -16,13 +16,22 @@ Handler: `internal/handler/chunk.go`。读：Viewer+ 且父 KB read（API key `r
 | --- | --- | --- | --- |
 | `page` | int | 否 | 默认 1 |
 | `page_size` | int | 否 | 默认 10，上限 100 |
-| `chunk_type` | string | 否 | 可重复，按分块类型过滤 |
+| `chunk_type` | string | 否 | 可重复，按分块类型过滤。省略时只列出 `text` |
 
 响应：200 `{"success":true,"data":[Chunk],"total","page","page_size"}`
 
 ```bash
 curl "$BASE/api/v1/chunks/k-1?page=1" -H "Authorization: Bearer $TOKEN"
 ```
+
+**检查扫描 PDF 的识别结果**。画廊能显示原图，说明图片已提取。要确认 OCR 或描述是否产生分块，请明确查询 `image_ocr` 和 `image_caption`。响应里的 `total` 统计当前类型筛选下的分块。
+
+```bash
+curl "$BASE/api/v1/chunks/k-1?chunk_type=image_ocr&chunk_type=image_caption" \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+如果已出现图片但这里仍返回空列表，可在[知识库画廊](../03-features/02-knowledge-base.md#image-gallery)检查「图中文字」和「图片描述」，并查看文档处理轨迹里对应识别步骤是否开启、完成或失败。
 
 ### GET /api/v1/chunks/by-id/:id
 
