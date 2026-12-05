@@ -1753,6 +1753,7 @@ export default {
     saveFailed: 'Не удалось сохранить: {message}'
   },
   agent: {
+    exportSettings: "Экспорт настроек",
     taskLabel: 'Задача:',
     think: 'Размышление',
     copy: 'Копировать',
@@ -1968,6 +1969,7 @@ export default {
       deleteFailed: 'Delete failed',
       saveFailed: 'Save failed',
       copied: 'Agent copied successfully',
+      settingsExportFailed: "Не удалось экспортировать настройки агента",
       copyFailed: 'Copy failed',
       disabled: 'Agent disabled',
       enabled: 'Agent enabled'

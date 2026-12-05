@@ -675,6 +675,7 @@ export default {
     }
   },
   agent: {
+    exportSettings: "Export settings",
     taskLabel: 'Task:',
     think: 'Thinking',
     copy: 'Copy',
@@ -801,6 +802,7 @@ export default {
       deleteFailed: 'Delete failed',
       saveFailed: 'Save failed',
       copied: 'Agent copied successfully',
+      settingsExportFailed: "Could not export agent settings",
       copyFailed: 'Copy failed',
       disabled: 'Agent disabled',
       enabled: 'Agent enabled'

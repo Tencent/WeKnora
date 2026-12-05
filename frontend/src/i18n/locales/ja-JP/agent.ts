@@ -675,6 +675,7 @@ export default {
     }
   },
   agent: {
+    exportSettings: "設定をエクスポート",
     taskLabel: 'タスク:',
     think: '思考中',
     copy: 'コピー',
@@ -801,6 +802,7 @@ export default {
       deleteFailed: '削除に失敗しました',
       saveFailed: '保存に失敗しました',
       copied: 'エージェントをコピーしました',
+      settingsExportFailed: "エージェント設定をエクスポートできませんでした",
       copyFailed: 'コピーに失敗しました',
       disabled: 'エージェントを無効化しました',
       enabled: 'エージェントを有効化しました'
