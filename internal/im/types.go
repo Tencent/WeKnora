@@ -125,7 +125,7 @@ func (ch *IMChannel) BeforeCreate(tx *gorm.DB) error {
 		ch.ID = uuid.New().String()
 	}
 	if ch.Mode == "" {
-		if ch.Platform == "mattermost" || ch.Platform == "yunzhijia" {
+		if ch.Platform == "mattermost" || ch.Platform == "yunzhijia" || ch.Platform == "zulip" {
 			ch.Mode = "webhook"
 		} else {
 			ch.Mode = "websocket"
@@ -237,6 +237,16 @@ func (ch *IMChannel) computeBotIdentity() string {
 	case "dingtalk":
 		if clientID := str("client_id"); clientID != "" {
 			return "dingtalk:" + clientID
+		}
+	case "zulip":
+		if site, email := str("site_url"), str("bot_email"); site != "" && email != "" {
+			parsed, err := url.Parse(strings.TrimRight(strings.TrimSpace(site), "/"))
+			if err != nil {
+				return ""
+			}
+			parsed.Scheme, parsed.Host = strings.ToLower(parsed.Scheme), strings.ToLower(parsed.Host)
+			identity := parsed.String() + "\x00" + strings.ToLower(strings.TrimSpace(email))
+			return fmt.Sprintf("zulip:%x", sha256.Sum256([]byte(identity)))
 		}
 	case "mattermost":
 		if tok := str("outgoing_token"); tok != "" {

@@ -13,7 +13,7 @@ IM 集成将智能体接入企业微信、飞书、钉钉、Slack、Telegram 等
 
 ## 支持的平台与能力对比
 
-`internal/handler/im.go` 中 `validIMPlatforms` 定义了 10 个合法平台。各平台能力（以各 `factory.go` 与 adapter 编译期断言为准）：
+`internal/handler/im.go` 中 `validIMPlatforms` 定义了 11 个合法平台。各平台能力（以各 `factory.go` 与 adapter 编译期断言为准）：
 
 | 平台 | 接入模式（默认加粗） | 流式回复 StreamSender | 文件下载 FileDownloader | 线程/话题 ThreadID | 主要凭据字段（credentials JSON） |
 | --- | --- | --- | --- | --- | --- |
@@ -24,9 +24,23 @@ IM 集成将智能体接入企业微信、飞书、钉钉、Slack、Telegram 等
 | Telegram `telegram` | **websocket**（长轮询 getUpdates）/ webhook | 是（消息编辑） | 是 | 是（Forum Topics 的 `message_thread_id`） | `bot_token`；webhook 另有 `secret_token` |
 | 钉钉 `dingtalk` | **websocket**（Stream 模式，v0.8.2 起仅支持此模式；升级迁移 000096 会把 webhook 渠道改为 websocket，需在钉钉开发者后台开启 Stream） | 是（AI 卡片） | 是 | 否 | `client_id`、`client_secret`、`card_template_id` |
 | Mattermost `mattermost` | **webhook**（仅支持 Outgoing Webhook + REST API） | 是 | 是 | 是（`root_id`） | `site_url`、`bot_token`、`outgoing_token`（必填）、`bot_user_id`、`post_to_main` |
+| Zulip `zulip` | **webhook**（原生出站 Webhook + REST API） | 是（编辑同一条消息） | 否（仅文本与链接） | 是（频道话题；私聊按用户隔离） | `site_url`、`bot_email`、`api_key`、`outgoing_token`（均必填） |
 | 微信 `wechat`（iLink 机器人） | **longpoll**（强制；创建时后端强制 `mode=longpoll`、`output_mode=full`） | 否（仅整段输出） | 是 | 否 | `bot_token`、`ilink_bot_id`（均必填） |
 | QQ 机器人 `qqbot` | **websocket**（仅支持） | 否 | 否 | 否 | `app_id`、`client_secret`、`api_base_url`、`gateway_url` |
 | 云之家 `yunzhijia` | **webhook** / websocket（从 `send_msg_url` 推导 WS 地址） | 否 | 是 | 是（顶层 msgId / 回复 replyRootMsgId） | `send_msg_url`（必填）、`secret`、`app_id`、`app_secret`、`allowed_webhook_host_suffix`、`timeout_seconds` |
+
+## Zulip 配置
+
+支持 Zulip 7.0 及以上的原生出站 Webhook 与机器人 REST API。
+
+1. 在 Zulip 创建 **Outgoing webhook** 机器人，选择原生 **Zulip** 消息格式（不使用 Slack-compatible 格式）。取得机器人邮箱、API Key 和出站 Webhook 的 token；相关字段见 [Zulip 官方说明](https://zulip.com/help/outgoing-webhooks)。
+2. 在 WeKnora「IM 集成」新建渠道，选择 Zulip 和绑定的智能体。填写组织基础地址 `site_url`（例如 `https://example.zulipchat.com`）、`bot_email`、`api_key`、`outgoing_token`。内网自托管服务需由部署者加入 `SSRF_WHITELIST_EXTRA`；地址不能包含用户密码、查询参数或片段。
+3. 保存后编辑渠道，复制回调地址到 Zulip 的机器人设置。对机器人发送私聊，或在频道话题中提及机器人，即可触发知识问答。WeKnora 会立即返回 `response_not_required:true`，随后通过机器人 REST API 回复，避免 Webhook 的短超时和重复回复。
+4. 流式模式通过 [发送消息](https://zulip.com/api/send-message)创建占位回复，再用 [编辑消息](https://zulip.com/api/update-message)替换为逐步生成的内容；组织须允许机器人编辑自己的消息。整段输出模式只发送最终答案，不要求编辑消息。消息长度和频率仍受 Zulip 服务器限制，API 拒绝会作为发送错误返回，不会静默截断答案。
+
+回调按 [官方原生载荷](https://zulip.com/api/outgoing-webhook-payload)验证 token 和机器人邮箱，仅将原始 Markdown 文本送入现有 IM 问答管线。频道回复保留原频道与话题；`thread` 会话模式按话题共享上下文，`user` 模式保持用户隔离。私聊回复保留全部对话成员，服务器与机器人身份参与会话键和消息去重键计算，防止不同组织的相同数字 ID 混淆。附件当前只作为正文链接处理，不会下载或自动入库。
+
+凭据不在列表接口中返回。编辑已创建的 Zulip 渠道时，四项凭据全部留空会保留现有配置；更换凭据时须完整填写四项。
 
 ## 内置命令系统
 
@@ -104,7 +118,7 @@ flowchart LR
 | 字段 | 说明 |
 | --- | --- |
 | `AgentID` | 绑定的自定义智能体；回答走该 Agent 的配置（模型、知识库、Skills、MCP、联网搜索） |
-| `Platform` / `Mode` | 平台与接入模式。默认值：mattermost/yunzhijia → `webhook`，wechat → `longpoll`（且强制 `output_mode=full`），其余 → `websocket` |
+| `Platform` / `Mode` | 平台与接入模式。默认值：mattermost/yunzhijia/zulip → `webhook`，wechat → `longpoll`（且强制 `output_mode=full`），其余 → `websocket` |
 | `OutputMode` | `stream`（默认，流式）或 `full`（等完整答案后一次性回复） |
 | `Locale` | 回复语言：`zh-CN` / `en-US` / `ja-JP` / `ko-KR` / `ru-RU`，其他值返回 400。留空（默认）使用 `WEKNORA_LANGUAGE`，未设置时为 `zh-CN`。IM 回调请求头里的 `Accept-Language` 来自平台而非提问者，因此不参与决定回复语言 |
 | `KnowledgeBaseID` | 可选"文件知识库"。无论是否配置，文件/图片都会下载后供 QA 理解；配置后会额外在后台入库（见下文） |
@@ -262,6 +276,7 @@ imService.RegisterAdapterFactory("slack", slack.NewFactory())
 imService.RegisterAdapterFactory("telegram", telegram.NewFactory())
 imService.RegisterAdapterFactory("dingtalk", dingtalk.NewFactory())
 imService.RegisterAdapterFactory("mattermost", mattermost.NewFactory())
+imService.RegisterAdapterFactory("zulip", zulip.NewFactory())
 imService.RegisterAdapterFactory("wechat", wechat.NewFactory())
 imService.RegisterAdapterFactory("qqbot", qqbot.NewFactory())
 imService.RegisterAdapterFactory("yunzhijia", yunzhijia.NewFactory())
@@ -270,6 +285,6 @@ imService.RegisterAdapterFactory("yunzhijia", yunzhijia.NewFactory())
 ## 实现参考
 
 - 核心框架与编排：`internal/im/`（`adapter.go`、`service.go`、`supervisor.go`、`command*.go`、`qaqueue.go`、`session/stream/think/tool_display` 等）
-- 各平台适配器：`internal/im/{wecom,feishu,dingtalk,slack,telegram,mattermost,wechat,qqbot,yunzhijia}/`
+- 各平台适配器：`internal/im/{wecom,feishu,dingtalk,slack,telegram,mattermost,zulip,wechat,qqbot,yunzhijia}/`
 - HTTP 接口层：`internal/handler/im.go`
 - 路由：`internal/router/routes_agent.go` 的 `RegisterIMRoutes` / `RegisterIMChannelRoutes`

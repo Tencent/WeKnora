@@ -17,7 +17,7 @@ import (
 // validIMPlatforms is the set of supported IM platforms.
 var validIMPlatforms = map[string]bool{
 	"wecom": true, "feishu": true, "lark": true, "slack": true, "telegram": true, "dingtalk": true,
-	"mattermost": true, "wechat": true, "qqbot": true, "yunzhijia": true,
+	"zulip": true, "mattermost": true, "wechat": true, "qqbot": true, "yunzhijia": true,
 }
 
 // invalidIMPlatformError is the 400 message listing the accepted platforms. It
@@ -121,7 +121,7 @@ func (h *IMHandler) CreateIMChannel(c *gin.Context) {
 		channel.OutputMode = "full"
 	} else {
 		if channel.Mode == "" {
-			if channel.Platform == "mattermost" || channel.Platform == "yunzhijia" {
+			if channel.Platform == "mattermost" || channel.Platform == "yunzhijia" || channel.Platform == "zulip" {
 				channel.Mode = "webhook"
 			} else {
 				channel.Mode = "websocket"
@@ -404,6 +404,10 @@ func (h *IMHandler) ToggleIMChannel(c *gin.Context) {
 }
 
 func writeIMCallbackACK(c *gin.Context, platform string) {
+	if platform == "zulip" {
+		c.JSON(http.StatusOK, gin.H{"response_not_required": true})
+		return
+	}
 	if platform == "yunzhijia" {
 		c.JSON(http.StatusOK, gin.H{
 			"success": true,
@@ -460,7 +464,7 @@ func (h *IMHandler) IMCallback(c *gin.Context) {
 	}
 
 	defaultMode := "websocket"
-	if channel.Platform == "mattermost" || channel.Platform == "yunzhijia" {
+	if channel.Platform == "mattermost" || channel.Platform == "yunzhijia" || channel.Platform == "zulip" {
 		defaultMode = "webhook"
 	}
 	if im.ResolveMode(channel, defaultMode) != "webhook" ||

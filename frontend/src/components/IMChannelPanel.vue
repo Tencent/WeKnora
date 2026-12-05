@@ -119,7 +119,8 @@
               </template>
               <t-option v-for="item in platformOptions" :key="item.value" :value="item.value" :label="item.label">
                 <div class="im-platform-select-option">
-                  <img :src="item.logo" :alt="item.label" class="im-platform-select-option__icon" />
+                  <img v-if="item.logo" :src="item.logo" :alt="item.label" class="im-platform-select-option__icon" />
+                  <t-icon v-else name="chat-message" class="im-platform-select-option__icon" />
                   <span>{{ item.label }}</span>
                 </div>
               </t-option>
@@ -154,7 +155,7 @@
             <div class="option-chips">
               <button type="button" class="option-chip"
                 :class="{ 'option-chip--active': formData.mode === 'websocket' }"
-                :disabled="formData.platform === 'mattermost'"
+                :disabled="formData.platform === 'mattermost' || formData.platform === 'zulip'"
                 @click="formData.mode = 'websocket'">
                 {{ formData.platform === 'dingtalk' ? 'Stream' : 'WebSocket' }}
               </button>
@@ -164,7 +165,8 @@
               </button>
             </div>
             <p class="form-desc">
-              {{ formData.platform === 'mattermost' ? $t('agentEditor.im.mattermostModeHint') :
+              {{ formData.platform === 'zulip' ? $t('agentEditor.im.zulipModeHint') :
+                formData.platform === 'mattermost' ? $t('agentEditor.im.mattermostModeHint') :
                 formData.platform === 'yunzhijia' ? $t('agentEditor.im.yunzhijiaModeHint') :
                   $t('agentEditor.im.modeHint') }}
             </p>
@@ -231,7 +233,8 @@
 
       <!-- Step 3: File knowledge base -->
       <div v-else-if="wizardStep === 2" class="im-step-body">
-        <section class="setting-drawer__section im-drawer__section">
+        <p v-if="formData.platform === 'zulip'" class="form-desc">{{ $t('agentEditor.im.zulipTextOnly') }}</p>
+        <section v-else class="setting-drawer__section im-drawer__section">
           <h4 class="setting-drawer__section-title">{{ $t('agentEditor.im.sectionKnowledge') }}</h4>
           <div class="form-item">
             <label class="form-label">{{ $t('agentEditor.im.fileKnowledgeBase') }}</label>
@@ -486,6 +489,30 @@
               </div>
             </template>
 
+            <template v-if="formData.platform === 'zulip'">
+              <p class="form-desc">{{ $t('agentEditor.im.zulipSetupHint') }}</p>
+              <p v-if="editingChannel" class="form-desc">{{ $t('agentEditor.im.zulipRetainCredentialsHint') }}</p>
+              <a href="https://zulip.com/help/outgoing-webhooks" target="_blank" rel="noopener noreferrer" class="doc-link">
+                {{ $t('agentEditor.im.zulipDocs') }} <t-icon name="link" />
+              </a>
+              <div class="form-item">
+                <label class="form-label" :class="{ required: !editingChannel }">{{ $t('agentEditor.im.zulipSiteURL') }}</label>
+                <t-input v-model="formData.credentials.site_url" placeholder="https://your-org.zulipchat.com" />
+              </div>
+              <div class="form-item">
+                <label class="form-label" :class="{ required: !editingChannel }">{{ $t('agentEditor.im.zulipBotEmail') }}</label>
+                <t-input v-model="formData.credentials.bot_email" placeholder="helper-bot@example.zulipchat.com" />
+              </div>
+              <div class="form-item">
+                <label class="form-label" :class="{ required: !editingChannel }">{{ $t('agentEditor.im.zulipAPIKey') }}</label>
+                <t-input v-model="formData.credentials.api_key" type="password" />
+              </div>
+              <div class="form-item">
+                <label class="form-label" :class="{ required: !editingChannel }">{{ $t('agentEditor.im.zulipOutgoingToken') }}</label>
+                <t-input v-model="formData.credentials.outgoing_token" type="password" />
+              </div>
+            </template>
+
             <!-- Yunzhijia credentials -->
             <template v-if="formData.platform === 'yunzhijia'">
               <div class="form-item">
@@ -676,6 +703,7 @@ const platformOptions = computed(() => ([
   { value: 'slack' as IMPlatform, label: t('agentEditor.im.slack'), logo: slackLogo },
   { value: 'telegram' as IMPlatform, label: t('agentEditor.im.telegram'), logo: telegramLogo },
   { value: 'dingtalk' as IMPlatform, label: t('agentEditor.im.dingtalk'), logo: dingtalkLogo },
+  { value: 'zulip' as IMPlatform, label: t('agentEditor.im.zulip'), logo: '' },
   { value: 'mattermost' as IMPlatform, label: t('agentEditor.im.mattermost'), logo: mattermostLogo },
   { value: 'wechat' as IMPlatform, label: t('agentEditor.im.wechat'), logo: wechatLogo },
   { value: 'qqbot' as IMPlatform, label: t('agentEditor.im.qqbot'), logo: qqbotLogo },
@@ -801,13 +829,17 @@ function resolvedChannelName(): string {
 }
 
 function platformSupportsThread(platform: string): boolean {
-  return ['slack', 'mattermost', 'feishu', 'lark', 'telegram', 'yunzhijia'].includes(platform);
+  return ['slack', 'mattermost', 'feishu', 'lark', 'telegram', 'yunzhijia', 'zulip'].includes(platform);
 }
 
 watch(
   () => formData.value.platform,
   (p) => {
     if (p === 'dingtalk' || p === 'qqbot') formData.value.mode = 'websocket';
+    if (p === 'zulip') {
+      formData.value.mode = 'webhook';
+      formData.value.knowledge_base_id = '';
+    }
     if (p === 'mattermost') {
       formData.value.mode = 'webhook';
       if (typeof formData.value.credentials.post_to_main !== 'boolean') {
@@ -839,7 +871,7 @@ function onPlatformChange(val: string | number | boolean) {
   if (val === 'wechat') {
     formData.value.mode = 'longpoll';
     formData.value.output_mode = 'full';
-  } else if (val === 'mattermost' || val === 'yunzhijia') {
+  } else if (val === 'mattermost' || val === 'yunzhijia' || val === 'zulip') {
     formData.value.mode = 'webhook';
     formData.value.output_mode = 'stream';
     if (val === 'yunzhijia') {
@@ -1039,6 +1071,13 @@ function resetForm() {
 async function handleSave() {
   saving.value = true;
   try {
+    const zulipCredentialsEmpty = formData.value.platform === 'zulip' &&
+      ['site_url', 'bot_email', 'api_key', 'outgoing_token'].every(key => !String(formData.value.credentials[key] || '').trim());
+    if (formData.value.platform === 'zulip' && !(editingChannel.value && zulipCredentialsEmpty) &&
+        ['site_url', 'bot_email', 'api_key', 'outgoing_token'].some(key => !String(formData.value.credentials[key] || '').trim())) {
+      MessagePlugin.warning(t('agentEditor.im.zulipCredentialsRequired'));
+      return;
+    }
     // For WeChat, validate that credentials are bound
     if (formData.value.platform === 'wechat' && !formData.value.credentials.bot_token) {
       MessagePlugin.warning(t('agentEditor.im.wechatScanBind'));
@@ -1062,7 +1101,7 @@ async function handleSave() {
         locale: formData.value.locale,
         session_mode: formData.value.session_mode,
         knowledge_base_id: normalizeOptionalString(formData.value.knowledge_base_id),
-        credentials: formData.value.credentials,
+        credentials: zulipCredentialsEmpty ? undefined : formData.value.credentials,
         enabled: editingEnabled.value,
         ...(formData.value.target_agent_id ? { agent_id: formData.value.target_agent_id } : {}),
       });
