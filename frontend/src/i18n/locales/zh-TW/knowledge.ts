@@ -1360,6 +1360,12 @@ export default {
     titleReparse: '重新解析確認',
     confirmReparse: '確認並重新解析',
     reparseSource: '待重新解析文件',
+    reparseKb: '使用目前知識庫設定',
+    reparsePrevious: '使用此文件上次設定',
+    reparseEach: '沿用各文件上次設定',
+    reparseCounts: '可解析 {count} 篇，已略過 {skipped} 篇',
+    reparseSaveHint: '確認後會將這組設定儲存到所選文件。',
+    reparseLoadFailed: '讀取知識庫設定失敗，請重試。',
     reparseHint: '將沿用上次解析的設定，可在此調整',
     manualCharCount: '{count} 個字符',
     pdfForceScanned: {

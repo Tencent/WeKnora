@@ -1360,6 +1360,12 @@ export default {
     titleReparse: '重新解析确认',
     confirmReparse: '确认并重新解析',
     reparseSource: '待重新解析文档',
+    reparseKb: '使用当前知识库设置',
+    reparsePrevious: '使用本文档上次设置',
+    reparseEach: '沿用各文档上次设置',
+    reparseCounts: '可解析 {count} 篇，已跳过 {skipped} 篇',
+    reparseSaveHint: '确认后将把这组设置保存到所选文档。',
+    reparseLoadFailed: '读取知识库设置失败，请重试。',
     reparseHint: '将沿用上次解析的配置，可在此调整',
     manualCharCount: '{count} 个字符',
     pdfForceScanned: {

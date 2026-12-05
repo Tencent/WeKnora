@@ -22,6 +22,8 @@ async function setup(t: TestContext, translate = (key: string, _params?: unknown
   const waitForKnowledgeDeletion = t.mock.fn((_ids: string[]) => new Promise<string>((resolve) => {
     settle = () => resolve('completed')
   }))
+  const openReparse = t.mock.fn(async (_options: any): Promise<any> => ({ mode: 'reparse' }))
+  const reparseKnowledge = t.mock.fn(async (_id: string, _body: unknown) => ({ success: true }))
   const page = f.component(new URL('./KnowledgeBase.vue', import.meta.url), {
     'vue-router': { useRoute: () => route, useRouter: () => ({ replace() {} }) },
     'vue-i18n': { useI18n: () => ({ t: translate }) },
@@ -34,7 +36,7 @@ async function setup(t: TestContext, translate = (key: string, _params?: unknown
       fetchKnowledgeBaseById, rawKnowledgeBases: [], async ensureKnowledgeBases() {},
     }) },
     '@/stores/editorResources': { useEditorResourcesStore: () => ({ parserEngines: [], async ensureParserEngines() {} }) },
-    '@/stores/uploadConfirm': { useUploadConfirmStore: () => ({}) },
+    '@/stores/uploadConfirm': { useUploadConfirmStore: () => ({ open: openReparse }) },
     '@/stores/uploadTasks': { useUploadTasksStore: () => ({}) },
     '@/hooks/useMarqueeSelect': { useMarqueeSelect: () => ({}) },
     '@/composables/useAssistantPageContext': { useAssistantPageContext() {} },
@@ -43,6 +45,7 @@ async function setup(t: TestContext, translate = (key: string, _params?: unknown
     '@/utils/knowledgeProcessingStall': stall, '@/api/wiki': {}, '@/api/knowledge-base': {},
     '@/api/knowledge-base/index': {
       listKnowledgeFolders, listKnowledgeTags: async () => ({ data: { data: [], total: 0 } }),
+      getKnowledgeDetails: async () => ({ success: false }), reparseKnowledge,
       batchReparseKnowledge: async () => ({ success: true }),
       batchQueryKnowledge,
     },
@@ -54,6 +57,7 @@ async function setup(t: TestContext, translate = (key: string, _params?: unknown
   fetchKnowledgeBaseById.mock.resetCalls()
   return {
     ...f, ...page, route, hook, listKnowledgeFolders, fetchKnowledgeBaseById, waitForKnowledgeDeletion, batchQueryKnowledge,
+    openReparse, reparseKnowledge,
     settleDeletion: () => settle(),
   }
 }
@@ -327,4 +331,18 @@ test('does not loop on an empty page and retries the same page on scroll', async
   f.vm.handleScroll()
   await flush()
   assert.deepEqual(f.hook.getKnowled.mock.calls.map(call => call.arguments[0]?.page), [2, 2])
+})
+
+test('单篇重新解析强制读取最新知识库设置，读取失败或取消时不入队', async t => {
+  const f = await setup(t)
+  const item = { id: 'doc', parse_status: 'completed', metadata: { process_overrides: { chunking_config: { child_chunk_size: 384 } } } }
+  f.fetchKnowledgeBaseById.mock.mockImplementationOnce(async () => { throw new Error('offline') })
+  await f.vm.confirmRebuildKnowledge(0, item)
+  assert.equal(f.openReparse.mock.callCount(), 0)
+  assert.equal(f.reparseKnowledge.mock.callCount(), 0)
+  f.openReparse.mock.mockImplementationOnce(async () => { throw new Error('cancelled') })
+  await f.vm.confirmRebuildKnowledge(0, item)
+  assert.deepEqual(Array.from(f.fetchKnowledgeBaseById.mock.calls[1].arguments), ['kb', true])
+  assert.deepEqual(f.openReparse.mock.calls[0].arguments[0].reparse.processOverrides, item.metadata.process_overrides)
+  assert.equal(f.reparseKnowledge.mock.callCount(), 0)
 })

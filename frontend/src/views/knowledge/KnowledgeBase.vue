@@ -53,7 +53,7 @@ import KbUploadSourceDropdown from './components/KbUploadSourceDropdown.vue';
 import KbFolderTree from './components/KbFolderTree.vue';
 import BatchTagDialog from './components/BatchTagDialog.vue';
 import type { KnowledgeProcessOverrides } from '@/types/knowledgeProcess';
-import { useUploadConfirmStore, type UploadConfirmResult } from '@/stores/uploadConfirm';
+import { useUploadConfirmStore, type UploadConfirmResult, type UploadConfirmReparseSource } from '@/stores/uploadConfirm';
 import { useUploadTasksStore } from '@/stores/uploadTasks';
 import WikiBrowser from './wiki/WikiBrowser.vue';
 import ImageGallery from './gallery/ImageGallery.vue';
@@ -631,26 +631,45 @@ const resetStatusPolling = () => {
   batchReparsing.value = false;
 };
 
-const confirmBatchReparse = async () => {
-  if (batchReparsing.value || batchDeleting.value || batchDownloading.value || selectedIds.value.size === 0) return;
-  const allIds = Array.from(selectedIds.value);
-  const ids = allIds.filter((id) => {
-    const item = cardList.value.find((c) => c.id === id);
-    return !item || !isParseInFlight(item.parse_status);
-  });
-  const skipped = allIds.length - ids.length;
-  if (ids.length === 0) {
-    MessagePlugin.info(t('knowledgeBase.rebuildInProgress'));
+const reparseDialogBusy = ref(false);
+const openReparseSettings = async (targetKbId: string, source: UploadConfirmReparseSource) => {
+  const generation = statusPollGeneration;
+  const active = () => !statusPollingDisposed && isCurrentKb(targetKbId) && generation === statusPollGeneration;
+  const fresh = await chatResources.fetchKnowledgeBaseById(targetKbId, true);
+  if (!active()) return;
+  if (!fresh) {
+    MessagePlugin.error(t('uploadConfirm.reparseLoadFailed'));
     return;
   }
-  if (skipped > 0) {
-    MessagePlugin.warning(t('knowledgeBase.batchReparseSkippedInFlight', { count: skipped }));
+  const result = await uploadConfirmStore.open({ mode: 'reparse', kbInfo: fresh, reparse: source }).catch(() => null);
+  if (active() && result?.mode === 'reparse') return result;
+};
+
+const confirmBatchReparse = async () => {
+  if (reparseDialogBusy.value || batchReparsing.value || batchDeleting.value || batchDownloading.value || selectedIds.value.size === 0) return;
+  const eligible = cardList.value.filter(card => selectedIds.value.has(card.id) && !isParseInFlight(card.parse_status));
+  const skipped = selectedIds.value.size - eligible.length;
+  if (!eligible.length) {
+    MessagePlugin.info(t('knowledgeBase.rebuildInProgress'));
+    return;
   }
   const submissionGeneration = statusPollGeneration;
   const targetKbId = kbId.value;
   batchReparsing.value = true;
   try {
-    const res: any = await batchReparseKnowledge(targetKbId, ids);
+    const fileTypes = [...new Set(eligible.map(card => card.file_type || ''))];
+    const result = await openReparseSettings(targetKbId, { batch: { count: eligible.length, skipped, fileTypes } });
+    if (!result) return;
+    const available = new Set(cardList.value.filter(card => !isParseInFlight(card.parse_status)).map(card => card.id));
+    const ids = eligible.map(card => card.id).filter(id => available.has(id));
+    if (!ids.length) {
+      MessagePlugin.info(t('knowledgeBase.rebuildInProgress'));
+      return;
+    }
+    if (ids.length < eligible.length) {
+      MessagePlugin.warning(t('knowledgeBase.batchReparseSkippedInFlight', { count: eligible.length - ids.length }));
+    }
+    const res: any = await batchReparseKnowledge(targetKbId, ids, result.processConfig);
     if (statusPollingDisposed || submissionGeneration !== statusPollGeneration) return;
     if (res?.success) {
       MessagePlugin.success(t('knowledgeBase.batchReparseSuccess', { count: ids.length }));
@@ -2099,39 +2118,24 @@ const confirmRebuildKnowledge = async (index: number, item: KnowledgeCard) => {
   }
   closeCardMoreMenu(index);
 
-  // No KB context to seed the dialog defaults — fall back to a direct reparse
-  // that reuses the overrides stored at upload time.
-  if (!kbInfo.value) {
-    await submitReparse(item.id);
-    return;
-  }
-
-  // Prefill the confirm dialog with the overrides this doc was last parsed with.
-  let processOverrides: KnowledgeProcessOverrides | null = item.metadata?.process_overrides ?? null;
-  let fileName = item.file_name || item.title || '';
-  let fileType = item.file_type || '';
+  if (reparseDialogBusy.value || batchReparsing.value) return;
+  reparseDialogBusy.value = true;
+  const targetKbId = kbId.value;
   try {
-    const detail: any = await getKnowledgeDetails(item.id);
-    if (detail?.success && detail.data) {
-      processOverrides = detail.data.metadata?.process_overrides ?? processOverrides;
-      fileName = detail.data.file_name || detail.data.title || fileName;
-      fileType = detail.data.file_type || fileType;
-    }
-  } catch {
-    // fall back to the list item's fields
-  }
-
-  try {
-    const result = await uploadConfirmStore.open({
-      mode: 'reparse',
-      kbInfo: kbInfo.value,
-      reparse: { knowledgeId: item.id, fileName, fileType, processOverrides },
+    const detail: any = await getKnowledgeDetails(item.id).catch(() => null);
+    if (statusPollingDisposed || !isCurrentKb(targetKbId)) return;
+    const document = detail?.success && detail.data ? detail.data : item;
+    const result = await openReparseSettings(targetKbId, {
+      knowledgeId: item.id,
+      fileName: document.file_name || document.title || item.title,
+      fileType: document.file_type || item.file_type,
+      processOverrides: document.metadata?.process_overrides,
     });
-    if (result.mode === 'reparse' && result.reparse) {
-      await submitReparse(result.reparse.knowledgeId, result.processConfig);
-    }
-  } catch {
-    // cancelled
+    if (result) await submitReparse(item.id, result.processConfig);
+  } catch (error: any) {
+    MessagePlugin.error(error?.message || t('knowledgeBase.rebuildFailed'));
+  } finally {
+    reparseDialogBusy.value = false;
   }
 };
 
