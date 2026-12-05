@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-
+import process from 'node:process'
 import {
   API_EXTERNAL_USER_SESSION_OWNER_PREFIX,
   EMBED_SESSION_MARKER_PREFIX,
@@ -11,6 +11,7 @@ import {
   resolveSessionOrigin,
   shouldShowSessionSourceBadge,
 } from './sessionGrouping.ts'
+
 
 const sourceLabels = {
   web: 'Web',
@@ -100,6 +101,20 @@ test('groupSessions date mode keeps pinned sessions in their own bucket', () => 
 
 test('classifyDateBucket buckets recent sessions as today', () => {
   assert.equal(classifyDateBucket(new Date().toISOString()), 'today')
+})
+test('groups a chat from the fall-back day as yesterday', (t)=>{
+  const previousTZ=process.env.TZ
+  process.env.TZ='America/New_York'
+  t.after(()=>{
+    if(previousTZ===undefined)delete process.env.TZ
+    else process.env.TZ=previousTZ
+  })
+  t.mock.timers.enable({
+    apis:['Date'],
+    now:new Date('2026-11-02T12:00:00-05:00'),
+  })
+  const bucket=classifyDateBucket('2026-11-01T12:00:00-05:00')
+  assert.equal(bucket,'yesterday')
 })
 
 test('shouldShowSessionSourceBadge is off when channels use separate folders', () => {
