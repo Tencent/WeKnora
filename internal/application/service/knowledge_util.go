@@ -391,24 +391,28 @@ type errorFileService struct {
 }
 
 func (e errorFileService) CheckConnectivity(context.Context) error { return e.err }
+
 func (e errorFileService) SaveFile(context.Context, *multipart.FileHeader, uint64, string) (string, error) {
 	return "", e.err
 }
+
 func (e errorFileService) SaveBytes(context.Context, []byte, uint64, string, bool) (string, error) {
 	return "", e.err
 }
+
 func (e errorFileService) GetFile(context.Context, string) (io.ReadCloser, error) { return nil, e.err }
 func (e errorFileService) GetFileURL(context.Context, string) (string, error)     { return "", e.err }
 func (e errorFileService) DeleteFile(context.Context, string) error               { return e.err }
+
 func (e errorFileService) CopyFile(context.Context, string, uint64, string) (string, error) {
 	return "", e.err
 }
 
-func isUnresolvedFileService(svc interfaces.FileService) (error, bool) {
+func isUnresolvedFileService(svc interfaces.FileService) (bool, error) {
 	if ef, ok := svc.(errorFileService); ok {
-		return ef.err, true
+		return true, ef.err
 	}
-	return nil, false
+	return false, nil
 }
 
 // resolveStrictKBFileService behaves like resolveFileService, except when kb

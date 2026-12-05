@@ -87,19 +87,25 @@ func (w *failingDeleteWrapper) DeleteFile(ctx context.Context, filePath string) 
 type panicOnDeleteFileService struct{}
 
 func (panicOnDeleteFileService) CheckConnectivity(context.Context) error { return nil }
+
 func (panicOnDeleteFileService) SaveFile(context.Context, *multipart.FileHeader, uint64, string) (string, error) {
 	return "", nil
 }
+
 func (panicOnDeleteFileService) SaveBytes(context.Context, []byte, uint64, string, bool) (string, error) {
 	return "", nil
 }
+
 func (panicOnDeleteFileService) GetFile(context.Context, string) (io.ReadCloser, error) {
 	return nil, os.ErrNotExist
 }
+
 func (panicOnDeleteFileService) GetFileURL(context.Context, string) (string, error) { return "", nil }
+
 func (panicOnDeleteFileService) DeleteFile(_ context.Context, p string) error {
 	return fmt.Errorf("unexpected global DeleteFile(%q)", p)
 }
+
 func (panicOnDeleteFileService) CopyFile(context.Context, string, uint64, string) (string, error) {
 	return "", nil
 }

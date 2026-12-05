@@ -176,7 +176,7 @@ func deleteExtractedImagesWithResolver(
 		}
 		// Never release catalog bindings if the explicit backend for this URL
 		// could not be resolved — dropping bindings would strand the active row.
-		if err, bad := isUnresolvedFileService(fileSvc); bad {
+		if bad, err := isUnresolvedFileService(fileSvc); bad {
 			logger.Errorf(ctx, "Failed to resolve storage backend for extracted image %s: %v", url, err)
 			continue
 		}
@@ -671,7 +671,7 @@ func (s *knowledgeService) executeKnowledgeDelete(plan *knowledgeDeletePlan, sin
 	for _, filePath := range sourcePaths {
 		kbID := sourcePathKB[filePath]
 		fSvc := kbPathResolvers[kbID](filePath)
-		if err, bad := isUnresolvedFileService(fSvc); bad {
+		if bad, err := isUnresolvedFileService(fSvc); bad {
 			logger.GetLogger(ctx).WithField("error", err).Errorf("DeleteKnowledge resolve storage backend failed")
 			continue
 		}

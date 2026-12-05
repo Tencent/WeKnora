@@ -200,7 +200,7 @@ func (s *knowledgeService) ReplaceKnowledgeFile(ctx context.Context,
 
 	if existing.FilePath != newPath && existing.FilePath != "" {
 		oldFileSvc := s.resolveFileServiceForPath(cleanupCtx, kb, existing.FilePath)
-		if err, bad := isUnresolvedFileService(oldFileSvc); bad {
+		if bad, err := isUnresolvedFileService(oldFileSvc); bad {
 			logger.Warnf(ctx, "Failed to resolve backend for replaced file %s of knowledge %s: %v",
 				existing.FilePath, existing.ID, err)
 		} else if knowledgeResourceOwners(s.resourceCatalog, existing.ID).deletable(cleanupCtx, existing.FilePath) {

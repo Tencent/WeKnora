@@ -376,7 +376,6 @@ func (c *kbDeleteStorageCleaner) resolveFileService(
 func (s *knowledgeBaseService) deleteKnowledgeBaseFiles(
 	ctx context.Context,
 	payload types.KBDeletePayload,
-	knowledgeList []*types.Knowledge,
 	targets []kbDeleteFileTarget,
 ) error {
 	if len(targets) == 0 {

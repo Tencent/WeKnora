@@ -1228,7 +1228,7 @@ func (s *knowledgeBaseService) ProcessKBDelete(ctx context.Context, t *asynq.Tas
 		// accounting so any transient storage error triggers an Asynq retry
 		// without permanently orphaning cloud objects or double-adjusting quota.
 		logger.Infof(ctx, "Deleting physical files and extracted images")
-		if fileErr := s.deleteKnowledgeBaseFiles(ctx, payload, knowledgeList, fileTargets); fileErr != nil {
+		if fileErr := s.deleteKnowledgeBaseFiles(ctx, payload, fileTargets); fileErr != nil {
 			if retryCount, _ := asynq.GetRetryCount(ctx); retryCount >= kbDeleteTaskMaxRetry {
 				logger.Errorf(ctx,
 					"Physical file cleanup for KB %s failed on final retry (attempt %d): %v. "+

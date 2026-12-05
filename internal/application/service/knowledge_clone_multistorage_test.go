@@ -264,7 +264,7 @@ func TestNewPathFileServiceResolverCachesAndBlocksCrossTenant(t *testing.T) {
 
 	// Cross-tenant resource must be blocked with an unresolved errorFileService.
 	blocked := pathResolver(foreignRef)
-	_, isErr := isUnresolvedFileService(blocked)
+	isErr, _ := isUnresolvedFileService(blocked)
 	assert.True(t, isErr, "cross-tenant resource must be rejected")
 }
 
