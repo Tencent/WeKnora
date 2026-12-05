@@ -633,6 +633,22 @@ func (r *knowledgeRepository) UpdateKnowledgeColumns(
 	return r.db.WithContext(ctx).Model(&types.Knowledge{}).Where("id = ?", id).Updates(values).Error
 }
 
+// FailProcessingSource updates only the active worker's source, so a cancel or
+// replacement that landed while bytes were being read takes precedence.
+func (r *knowledgeRepository) FailProcessingSource(
+	ctx context.Context, tenantID uint64, id, path, message string,
+) (bool, error) {
+	result := r.db.WithContext(ctx).Model(&types.Knowledge{}).
+		Where("tenant_id = ? AND id = ? AND file_path = ? AND parse_status = ?",
+			tenantID, id, path, types.ParseStatusProcessing).
+		Updates(map[string]any{
+			"parse_status":  types.ParseStatusFailed,
+			"error_message": common.CleanInvalidUTF8(message),
+			"updated_at":    time.Now(),
+		})
+	return result.RowsAffected > 0, result.Error
+}
+
 // UpdateActiveDeletingKnowledgeColumns only touches rows that are still visible
 // to normal queries and have not moved out of the transient deleting state.
 func (r *knowledgeRepository) UpdateActiveDeletingKnowledgeColumns(

@@ -158,3 +158,34 @@ func TestReplaceKnowledgeTagsCommitOrRollbackWithRows(t *testing.T) {
 		})
 	}
 }
+
+func TestFailProcessingSourcePreservesCancelledOrReplacedRows(t *testing.T) {
+	for _, tc := range []struct {
+		name, status, path string
+		changed            bool
+	}{
+		{"active source", types.ParseStatusProcessing, "old.md", true},
+		{"cancelled", types.ParseStatusCancelled, "old.md", false},
+		{"replaced", types.ParseStatusProcessing, "new.md", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, repo, before, _ := replacementFixture(t)
+			ctx := t.Context()
+			require.NoError(t, repo.UpdateKnowledgeColumns(ctx, before.ID, map[string]any{
+				"parse_status": tc.status, "file_path": tc.path,
+			}))
+			changed, err := repo.FailProcessingSource(ctx, before.TenantID, before.ID, before.FilePath, "too large")
+			require.NoError(t, err)
+			require.Equal(t, tc.changed, changed)
+			got, err := repo.GetKnowledgeByID(ctx, before.TenantID, before.ID)
+			require.NoError(t, err)
+			require.Equal(t, tc.path, got.FilePath)
+			if tc.changed {
+				require.Equal(t, types.ParseStatusFailed, got.ParseStatus)
+				require.Equal(t, "too large", got.ErrorMessage)
+			} else {
+				require.Equal(t, tc.status, got.ParseStatus)
+			}
+		})
+	}
+}

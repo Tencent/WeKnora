@@ -2,8 +2,10 @@ package docparser
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"strconv"
 	"strings"
@@ -23,13 +25,17 @@ import (
 // for protobuf field tags, filenames, parser overrides and response framing.
 const grpcMessageEnvelopeSlack = 1 << 20
 
+// ErrStoredFileTooLarge means a stored document exceeds the gRPC file-byte budget.
+var ErrStoredFileTooLarge = errors.New("stored document exceeds MAX_FILE_SIZE_MB")
+
 func getMaxMessageSize() int {
 	return getMaxFileSize() + grpcMessageEnvelopeSlack
 }
 
 func getMaxFileSize() int {
+	const maxMiB = (math.MaxInt - grpcMessageEnvelopeSlack) >> 20
 	if sizeStr := os.Getenv("MAX_FILE_SIZE_MB"); sizeStr != "" {
-		if size, err := strconv.Atoi(sizeStr); err == nil && size > 0 {
+		if size, err := strconv.Atoi(sizeStr); err == nil && size > 0 && size <= maxMiB {
 			return size * 1024 * 1024
 		}
 	}
@@ -43,6 +49,20 @@ type GRPCDocumentReader struct {
 	client proto.DocReaderClient
 	addr   string
 	closed bool
+}
+
+// ReadStoredFileContent stops reading as soon as the stored object exceeds
+// the same input size that the gRPC reader enforces before sending a request.
+func (*GRPCDocumentReader) ReadStoredFileContent(source io.Reader) ([]byte, error) {
+	limit := int64(getMaxFileSize())
+	content, err := io.ReadAll(io.LimitReader(source, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(content)) > limit {
+		return nil, fmt.Errorf("%w (%d MiB)", ErrStoredFileTooLarge, limit>>20)
+	}
+	return content, nil
 }
 
 func NewGRPCDocumentReader(addr string) (*GRPCDocumentReader, error) {
