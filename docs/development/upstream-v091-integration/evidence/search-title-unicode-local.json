@@ -1,0 +1,27 @@
+{
+  "baseline_source": "221065525c6b3f67de36816db59d1f97eaf30b7a",
+  "status": "PASS",
+  "baseline_four_actual_unicode_failures": [
+    "TestExtractTitlePreservesUnicodeBoundary/chinese_below_limit",
+    "TestExtractTitlePreservesUnicodeBoundary/chinese_limit",
+    "TestExtractTitlePreservesUnicodeBoundary/chinese_overflow",
+    "TestExtractTitlePreservesUnicodeBoundary/supplementary_character_at_limit"
+  ],
+  "candidate_full_web_search_package": "PASS_RACE_COUNT3",
+  "candidate_pass_events": 255,
+  "candidate_skip_events": 0,
+  "candidate_failure_events": 0,
+  "private_log_sha256": {
+    "search-title-unicode-baseline.jsonl": "55cb5c97da2776586d8c146aa778a9afbefd880211851dc4277264386af33c4d",
+    "search-title-unicode-baseline-linked.jsonl": "3e2046e16ff1eb6af13b09ac50d105bbaf4a22431c88d4ba186ab435b51eb559",
+    "search-title-unicode-candidate.jsonl": "929ace50c172d94a4a54028995c986cb35408e7e79b59009445d3ac34e1f3142"
+  },
+  "first_baseline_build": "FAIL_WINDOWS_SSP_LINKER_CORRECTED_WITH_EXISTING_LSSP_FLAG",
+  "cloud_ci": "NOT_RUN",
+  "test_deployment": "NOT_RUN",
+  "business_ab": "NOT_RUN",
+  "production": "NOT_RUN",
+  "probe_sha256_at_execution": "05279305b28f552edd02635f5062d495442bfcc8907b2b726de9deb1a85d3770",
+  "published_probe_sha256": "70bd1b40017c67957596e75008187144ab20346c31b3ff7211c7d2bf97e2657d",
+  "post_execution_change": "Only line-wrapped the unchanged chinese_overflow table entry to meet 120-column lint; cloud CI will execute the published source."
+}

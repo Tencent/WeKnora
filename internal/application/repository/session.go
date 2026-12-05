@@ -386,11 +386,27 @@ func (r *sessionRepository) BatchDelete(ctx context.Context, tenantID uint64, us
 	if len(ids) == 0 {
 		return 0, nil
 	}
-	res := applySessionUserScope(
-		r.db.WithContext(ctx).Where("tenant_id = ? AND id IN ?", tenantID, ids),
-		userID,
-	).Delete(&types.Session{})
-	return res.RowsAffected, res.Error
+	// Stay below both SQLite and PostgreSQL bind limits. One transaction keeps
+	// a later-window failure from committing a partial snapshot deletion.
+	const windowSize = 500
+	var affected int64
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		for start := 0; start < len(ids); start += windowSize {
+			window := ids[start:min(start+windowSize, len(ids))]
+			res := applySessionUserScope(
+				tx.Where("tenant_id = ? AND id IN ?", tenantID, window), userID,
+			).Delete(&types.Session{})
+			if res.Error != nil {
+				return res.Error
+			}
+			affected += res.RowsAffected
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	return affected, nil
 }
 
 // DeleteAllByTenantID deletes all sessions for a tenant
