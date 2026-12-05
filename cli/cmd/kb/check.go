@@ -14,7 +14,7 @@ import (
 
 // CheckResult is the deep-verification response for `kb check <id>`.
 // Superset of StatusResult: includes all status fields plus FailedCount
-// aggregated by paging the doc list. Verb split with `kb status`:
+// from the filtered document total. Verb split with `kb status`:
 // status reads existing state cheaply, check actively verifies.
 type CheckResult struct {
 	ID        string `json:"id"`
@@ -46,16 +46,16 @@ var kbCheckFields = []string{
 func NewCmdCheck(f *cmdutil.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "check <kb-id>",
-		Short: "Verify a knowledge base end-to-end (status + failed-doc aggregation)",
+		Short: "Verify a knowledge base end-to-end (status + failed document count)",
 		Long: `Active verification of a knowledge base.
 
-Performs 1 + N HTTP calls:
-  1   GET /kb/{id} — reachable + counts + processing state
-  N   page-walk doc list with parse_status=failed — failed_count
+For a reachable knowledge base, performs two HTTP calls:
+  1. Fetch the knowledge base for counts and processing state.
+  2. Request one failed document and read the filtered total for failed_count.
 
 Use 'weknora kb status <id>' for a fast read-only health snapshot
 (1 HTTP call, no failed_count). Use 'kb check' when you need
-verification including failed-doc aggregation.`,
+verification including the failed document count.`,
 		Example: `  weknora kb check kb_abc
   weknora kb check kb_abc --format json`,
 		Args: cobra.ExactArgs(1),
@@ -78,7 +78,7 @@ verification including failed-doc aggregation.`,
 	}
 	cmdutil.AddFormatFlag(cmd, kbCheckFields...)
 	cmdutil.SetAgentHelp(cmd, cmdutil.AgentHelp{
-		UsedFor:       "verify a knowledge base end-to-end: status plus failed-doc aggregation",
+		UsedFor:       "verify a knowledge base end-to-end: status plus the failed document count",
 		RequiredFlags: []string{"<kb-id> (positional)"},
 		Examples:      []string{"weknora kb check kb_abc"},
 		Output:        "envelope.data is {id, reachable, retrieval_ready, failed_count, ...}; retrieval_ready=false means no embedding model is bound (run `kb config set`); deeper than `kb status`",
@@ -86,7 +86,7 @@ verification including failed-doc aggregation.`,
 	return cmd
 }
 
-// runCheck is the testable core: status fields + failed-doc aggregation.
+// runCheck is the testable core: status fields + the failed document count.
 // Never returns an error for "kb not reachable" (Reachable=false carries
 // the signal).
 func runCheck(ctx context.Context, svc CheckService, id string) (*CheckResult, error) {
@@ -104,33 +104,19 @@ func runCheck(ctx context.Context, svc CheckService, id string) (*CheckResult, e
 		IsProcessing:    kb.IsProcessing,
 		ProcessingCount: kb.ProcessingCount,
 	}
-	failed, err := aggregateFailedCount(ctx, svc, id)
+	failed, err := countFailedDocuments(ctx, svc, id)
 	if err != nil {
-		return res, fmt.Errorf("aggregate failed_count: %w", err)
+		return res, fmt.Errorf("count failed documents: %w", err)
 	}
 	res.FailedCount = failed
 	return res, nil
 }
 
-// aggregateFailedCount pages the doc list with parse_status=failed and
-// returns the total count. Termination uses accumulated total (not
-// page*pageSize) so server-capped page sizes don't truncate.
-func aggregateFailedCount(ctx context.Context, svc CheckService, kbID string) (int64, error) {
-	const pageSize = 100
-	var total int64
-	page := 1
-	for {
-		docs, totalAvailable, err := svc.ListKnowledgeWithFilter(ctx, kbID, page, pageSize, sdk.KnowledgeListFilter{ParseStatus: "failed"})
-		if err != nil {
-			return total, err
-		}
-		total += int64(len(docs))
-		if total >= totalAvailable || len(docs) == 0 {
-			break
-		}
-		page++
-	}
-	return total, nil
+// countFailedDocuments uses the server's total after applying the status filter.
+// Request only one row because the command reports a count, not the documents.
+func countFailedDocuments(ctx context.Context, svc CheckService, kbID string) (int64, error) {
+	_, total, err := svc.ListKnowledgeWithFilter(ctx, kbID, 1, 1, sdk.KnowledgeListFilter{ParseStatus: "failed"})
+	return total, err
 }
 
 // emitCheck renders res. Same dispatch as emitStatus.
