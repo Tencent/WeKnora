@@ -485,12 +485,17 @@ func (t *spanTracker) FailSpan(ctx context.Context, span *Span, errorCode, error
 	t.failSpan(ctx, span, errorCode, errorMessage, errorDetail, false)
 }
 
-func (t *spanTracker) FailSpanRetryable(ctx context.Context, span *Span, errorCode, errorMessage string, errorDetail error) {
-	willRetry := !errors.Is(errorDetail, asynq.SkipRetry) && !errors.Is(errorDetail, asynq.RevokeTask) && attemptStillHasRetry(ctx)
+func (t *spanTracker) FailSpanRetryable(
+	ctx context.Context, span *Span, errorCode, errorMessage string, errorDetail error,
+) {
+	terminal := errors.Is(errorDetail, asynq.SkipRetry) || errors.Is(errorDetail, asynq.RevokeTask)
+	willRetry := !terminal && attemptStillHasRetry(ctx)
 	t.failSpan(ctx, span, errorCode, errorMessage, errorDetail, willRetry)
 }
 
-func (t *spanTracker) failSpan(ctx context.Context, span *Span, errorCode, errorMessage string, errorDetail error, willRetry bool) {
+func (t *spanTracker) failSpan(
+	ctx context.Context, span *Span, errorCode, errorMessage string, errorDetail error, willRetry bool,
+) {
 	if span == nil {
 		return
 	}

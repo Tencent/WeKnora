@@ -21,16 +21,35 @@ func TestPostprocessRetryCompletionRootContract(t *testing.T) {
 		err  error
 		want string
 	}{
-		{"remaining retry", types.WithTaskRetryMetadata(context.Background(), 0, 3), errors.New("database unavailable"), types.SpanStatusRunning},
-		{"exhausted", types.WithTaskRetryMetadata(context.Background(), 3, 3), errors.New("database unavailable"), types.SpanStatusFailed},
+		{
+			"remaining retry", types.WithTaskRetryMetadata(context.Background(), 0, 3),
+			errors.New("database unavailable"), types.SpanStatusRunning,
+		},
+		{
+			"exhausted", types.WithTaskRetryMetadata(context.Background(), 3, 3),
+			errors.New("database unavailable"), types.SpanStatusFailed,
+		},
 		{"outside runner", context.Background(), errors.New("database unavailable"), types.SpanStatusFailed},
-		{"skip retry", types.WithTaskRetryMetadata(context.Background(), 0, 3), fmt.Errorf("permanent: %w", asynq.SkipRetry), types.SpanStatusFailed},
-		{"revoked", types.WithTaskRetryMetadata(context.Background(), 0, 3), fmt.Errorf("revoked: %w", asynq.RevokeTask), types.SpanStatusFailed},
+		{
+			"skip retry", types.WithTaskRetryMetadata(context.Background(), 0, 3),
+			fmt.Errorf("permanent: %w", asynq.SkipRetry), types.SpanStatusFailed,
+		},
+		{
+			"revoked", types.WithTaskRetryMetadata(context.Background(), 0, 3),
+			fmt.Errorf("revoked: %w", asynq.RevokeTask), types.SpanStatusFailed,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			knowledge := &types.Knowledge{ID: "doc", TenantID: 7, KnowledgeBaseID: "kb", ParseStatus: types.ParseStatusProcessing}
-			require.NoError(t, knowledge.SetProcessOverrides(&types.KnowledgeProcessOverrides{SummaryEnabled: processConfigBoolPtr(false)}))
-			repo := &optionalSummaryKnowledgeRepo{wikiEnqueueFailureKnowledgeRepo: wikiEnqueueFailureKnowledgeRepo{knowledge: knowledge}, completionErr: tc.err}
+			knowledge := &types.Knowledge{
+				ID: "doc", TenantID: 7, KnowledgeBaseID: "kb", ParseStatus: types.ParseStatusProcessing,
+			}
+			require.NoError(t, knowledge.SetProcessOverrides(&types.KnowledgeProcessOverrides{
+				SummaryEnabled: processConfigBoolPtr(false),
+			}))
+			repo := &optionalSummaryKnowledgeRepo{
+				wikiEnqueueFailureKnowledgeRepo: wikiEnqueueFailureKnowledgeRepo{knowledge: knowledge},
+				completionErr:                   tc.err,
+			}
 			tracker, db := setupSpanTrackerTest(t)
 			_, attempt, err := tracker.OpenAttempt(tc.ctx, knowledge.ID, "")
 			require.NoError(t, err)
@@ -43,10 +62,13 @@ func TestPostprocessRetryCompletionRootContract(t *testing.T) {
 				}},
 				chunkRepo: &wikiEnqueueFailureChunkRepo{chunks: []*types.Chunk{{
 					ID: "chunk", TenantID: 7,
-					KnowledgeID: "doc", KnowledgeBaseID: "kb", ChunkType: types.ChunkTypeText, Content: "row R1 | value 00123 | rate 12.50%",
+					KnowledgeID: "doc", KnowledgeBaseID: "kb", ChunkType: types.ChunkTypeText,
+					Content: "row R1 | value 00123 | rate 12.50%",
 				}}},
 			}
-			payload, err := json.Marshal(types.KnowledgePostProcessPayload{TenantID: 7, KnowledgeID: "doc", KnowledgeBaseID: "kb", Attempt: attempt})
+			payload, err := json.Marshal(types.KnowledgePostProcessPayload{
+				TenantID: 7, KnowledgeID: "doc", KnowledgeBaseID: "kb", Attempt: attempt,
+			})
 			require.NoError(t, err)
 			task := asynq.NewTask(types.TypeKnowledgePostProcess, payload)
 			require.ErrorIs(t, svc.Handle(tc.ctx, task), tc.err)
@@ -69,7 +91,8 @@ func TestPostprocessRetryCompletionRootContract(t *testing.T) {
 			require.Equal(t, types.ParseStatusCompleted, knowledge.ParseStatus)
 			require.Equal(t, []string{types.TypeKnowledgeAutoTag}, queue.taskTypes)
 			require.NoError(t, svc.Handle(retry, task))
-			require.Equal(t, []string{types.TypeKnowledgeAutoTag}, queue.taskTypes, "duplicate completed delivery must not re-enqueue enrichment")
+			require.Equal(t, []string{types.TypeKnowledgeAutoTag}, queue.taskTypes,
+				"duplicate completed delivery must not re-enqueue enrichment")
 		})
 	}
 }
@@ -102,7 +125,9 @@ func TestPostprocessRetryWikiTriggerRootContract(t *testing.T) {
 	require.Empty(t, message)
 	require.Equal(t, 1, pending.seedCalls, "no new durable Wiki operation on trigger retry")
 	require.Equal(t, 2, repo.expectedSubtasks, "retain the original finalizing counter")
-	require.Equal(t, []string{types.TypeSummaryGeneration, types.TypeWikiIngest, types.TypeWikiIngest, types.TypeWikiIngest}, queue.taskTypes)
+	require.Equal(t, []string{
+		types.TypeSummaryGeneration, types.TypeWikiIngest, types.TypeWikiIngest, types.TypeWikiIngest,
+	}, queue.taskTypes)
 }
 
 func TestPostprocessRetryHandoffRootContract(t *testing.T) {
