@@ -25,12 +25,17 @@ func (s *searchTenantService) GetTenantByID(context.Context, uint64) (*types.Ten
 
 type searchKBService struct {
 	interfaces.KnowledgeBaseService
+	graphEnabled map[string]bool
 }
 
 func (s *searchKBService) GetKnowledgeBasesByIDsOnly(_ context.Context, ids []string) ([]*types.KnowledgeBase, error) {
 	kbs := make([]*types.KnowledgeBase, len(ids))
 	for i, id := range ids {
 		kbs[i] = &types.KnowledgeBase{ID: id, TenantID: 1}
+		if s.graphEnabled[id] {
+			kbs[i].IndexingStrategy.GraphEnabled = true
+			kbs[i].ExtractConfig = &types.ExtractConfig{Enabled: true}
+		}
 	}
 	return kbs, nil
 }
@@ -178,4 +183,62 @@ func TestSearchKnowledge_rejectsUnknownRequestedModel(t *testing.T) {
 	_, err := svc.SearchKnowledge(searchKnowledgeCtx(), []string{"kb-1"}, nil, nil, "q",
 		&types.KnowledgeSearchOptions{Rerank: &types.RerankOptions{ModelID: "missing"}})
 	require.Error(t, err)
+}
+
+type testEntityRecall struct {
+	called bool
+	names  []string
+	kbIDs  []string
+}
+
+func (f *testEntityRecall) ActivationEvents() []types.EventType {
+	return []types.EventType{types.ENTITY_SEARCH}
+}
+
+func (f *testEntityRecall) OnEvent(
+	_ context.Context, _ types.EventType, cm *types.ChatManage, next func() *chatpipeline.PluginError,
+) *chatpipeline.PluginError {
+	f.called = true
+	f.names = append([]string(nil), cm.Entity...)
+	f.kbIDs = append([]string(nil), cm.EntityKBIDs...)
+	cm.SearchResult = append(cm.SearchResult, &types.SearchResult{ID: "graph-chunk", Content: "Neighbor evidence"})
+	return next()
+}
+
+func TestKnowledgeSearchPipelineContinuesToGraphWhenChunkRecallIsEmpty(t *testing.T) {
+	svc := newSearchKnowledgeService(t, nil, newRerankModelService(), &fakeRetrieval{})
+	graph := &testEntityRecall{}
+	svc.eventManager.Register(graph)
+	cm := &types.ChatManage{
+		PipelineState: types.PipelineState{Entity: []string{"Acme"}, EntityKBIDs: []string{"kb-1"}},
+	}
+	results, err := svc.runKnowledgeSearchPipeline(searchKnowledgeCtx(), cm, 1)
+	require.NoError(t, err)
+	require.True(t, graph.called, "graph recall should still run when vector and keyword recall are empty")
+	require.Len(t, results, 1)
+	assert.Equal(t, "graph-chunk", results[0].ID)
+}
+
+func TestSearchKnowledgeGraphRecallIsOptInAndScoped(t *testing.T) {
+	t.Setenv("NEO4J_ENABLE", "true")
+	models := newRerankModelService()
+	models.reranker = &scoredReranker{scores: []float64{0.9}}
+	svc := newSearchKnowledgeService(t, nil, models, &fakeRetrieval{})
+	svc.knowledgeBaseService = &searchKBService{graphEnabled: map[string]bool{"kb-graph": true}}
+	graph := &testEntityRecall{}
+	svc.eventManager.Register(graph)
+	ids := []string{"kb-plain", "kb-graph"}
+	ctx := searchKnowledgeCtx()
+
+	response, err := svc.SearchKnowledge(ctx, ids, nil, nil, "history", nil)
+	require.NoError(t, err)
+	assert.Empty(t, response.Results)
+	assert.False(t, graph.called)
+
+	options := &types.KnowledgeSearchOptions{GraphEntity: "Acme"}
+	response, err = svc.SearchKnowledge(ctx, ids, nil, nil, "history", options)
+	require.NoError(t, err)
+	require.Len(t, response.Results, 1)
+	assert.Equal(t, []string{"Acme"}, graph.names)
+	assert.Equal(t, []string{"kb-graph"}, graph.kbIDs)
 }

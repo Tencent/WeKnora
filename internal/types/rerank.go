@@ -133,6 +133,8 @@ type KnowledgeSearchOptions struct {
 	// ParentSlotAggregation collapses same-parent child hits into one top-k
 	// slot. Off by default.
 	ParentSlotAggregation bool
+	// GraphEntity is an optional known entity name for graph-based recall.
+	GraphEntity string
 	// Rerank overrides the rerank stage. Nil reranks with the tenant config.
 	Rerank *RerankOptions
 	// QueryImage, when set, is the raw bytes of an image used as the vector

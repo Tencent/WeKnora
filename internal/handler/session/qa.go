@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Tencent/WeKnora/internal/application/access"
 	"github.com/Tencent/WeKnora/internal/errors"
@@ -1132,6 +1133,10 @@ func knowledgeSearchOptions(request *SearchKnowledgeRequest) (*types.KnowledgeSe
 	if request.DisableVectorMatch && request.DisableKeywordsMatch {
 		return nil, fmt.Errorf("disable_vector_match and disable_keywords_match cannot both be true")
 	}
+	graphEntity := strings.TrimSpace(request.GraphEntity)
+	if utf8.RuneCountInString(graphEntity) > 512 {
+		return nil, fmt.Errorf("graph_entity must not exceed 512 characters")
+	}
 	if err := request.Rerank.Validate(); err != nil {
 		return nil, err
 	}
@@ -1142,6 +1147,7 @@ func knowledgeSearchOptions(request *SearchKnowledgeRequest) (*types.KnowledgeSe
 		DisableKeywordsMatch:  request.DisableKeywordsMatch,
 		DisableVectorMatch:    request.DisableVectorMatch,
 		ParentSlotAggregation: request.ParentSlotAggregation,
+		GraphEntity:           graphEntity,
 		Rerank:                request.Rerank,
 	}, nil
 }
