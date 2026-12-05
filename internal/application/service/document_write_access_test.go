@@ -53,6 +53,13 @@ func (r *documentKnowledgeSpy) UpdateKnowledge(ctx context.Context, k *types.Kno
 	return r.KnowledgeRepository.UpdateKnowledge(ctx, k)
 }
 
+func (r *documentKnowledgeSpy) SaveManualKnowledgeRevision(
+	ctx context.Context, k *types.Knowledge, expected int,
+) error {
+	r.writes++
+	return r.KnowledgeRepository.SaveManualKnowledgeRevision(ctx, k, expected)
+}
+
 func (r *documentKnowledgeSpy) SetKnowledgeTags(ctx context.Context, id string, tags []string) error {
 	r.writes++
 	return r.KnowledgeRepository.SetKnowledgeTags(ctx, id, tags)
@@ -189,6 +196,7 @@ func newDocumentWriteFixture(t *testing.T) *documentWriteFixture {
 		t,
 		db.AutoMigrate(
 			&types.Knowledge{},
+			&types.ManualKnowledgeRevision{},
 			&types.Chunk{},
 			&types.KnowledgeTag{},
 			&types.KnowledgeTagRelation{},
@@ -219,6 +227,9 @@ func newDocumentWriteFixture(t *testing.T) *documentWriteFixture {
 			ParseStatus:     types.ParseStatusCompleted,
 		},
 	} {
+		if row.IsManual() {
+			require.NoError(t, row.SetManualMetadata(types.NewManualKnowledgeMetadata("original", "draft", 1)))
+		}
 		require.NoError(t, db.Create(row).Error)
 	}
 	for _, row := range []*types.Chunk{

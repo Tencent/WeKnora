@@ -1100,6 +1100,19 @@ export default {
     }
   },
   manualEditor: {
+    history: {
+      open: "기록",
+      title: "전체 문서 수정 기록",
+      from: "이전 버전",
+      to: "이후 버전",
+      diff: "변경 사항",
+      source: "본문 스냅샷",
+      empty: "저장된 수정 기록이 없습니다.",
+      retention: "Markdown 전체 본문과 제목을 보관합니다. 기존 문서는 첫 수정 시 기준본을 저장합니다. 기록은 자동 삭제되지 않으며 과거 첨부 파일은 사용할 수 없을 수 있습니다.",
+      loadMore: "이전 버전 더 보기",
+      error: "수정 기록을 불러오지 못했습니다. 다시 시도하세요.",
+      unknownEditor: "편집자 알 수 없음",
+    },
     assistant: {
       button: '어시스턴트',
       tooltip: '어시스턴트에게 글쓰기 맡기기',

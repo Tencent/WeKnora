@@ -623,9 +623,27 @@ export function getKnowledgeDetails(id: string, options?: { agent_id?: string; a
 
 export function updateManualKnowledge(
   id: string,
-  data: { title: string; content: string; status: string; process_config?: KnowledgeProcessOverrides },
+  data: { title: string; content: string; status: string; base_version?: number; process_config?: KnowledgeProcessOverrides },
 ) {
   return put(`/api/v1/knowledge/manual/${id}`, data);
+}
+
+export interface ManualKnowledgeRevision {
+  knowledge_id: string;
+  version: number;
+  title: string;
+  content?: string;
+  status: string;
+  editor_id: string;
+  created_at: string;
+}
+
+export function listManualKnowledgeRevisions(id: string, before = 0) {
+  return get(`/api/v1/knowledge/${encodeURIComponent(id)}/revisions?limit=20&before=${before}`);
+}
+
+export function getManualKnowledgeRevision(id: string, version: number) {
+  return get(`/api/v1/knowledge/${encodeURIComponent(id)}/revisions/${version}`);
 }
 
 export function reparseKnowledge(id: string, data?: { process_config?: KnowledgeProcessOverrides }) {
