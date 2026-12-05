@@ -3,10 +3,12 @@ package repository
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // ErrCustomAgentNotFound is returned when a custom agent is not found
@@ -53,7 +55,29 @@ func (r *customAgentRepository) ListAgentsByTenantID(ctx context.Context, tenant
 
 // UpdateAgent updates an agent
 func (r *customAgentRepository) UpdateAgent(ctx context.Context, agent *types.CustomAgent) error {
-	return r.db.WithContext(ctx).Save(agent).Error
+	return r.db.WithContext(ctx).Omit("UseAccess").Save(agent).Error
+}
+
+// SetAgentUseAccess persists policy independently of agent configuration saves.
+func (r *customAgentRepository) SetAgentUseAccess(
+	ctx context.Context, tenantID uint64, id string, policy *types.AgentUseAccess,
+) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if builtin := types.GetBuiltinAgent(id, tenantID); builtin != nil {
+			if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(builtin).Error; err != nil {
+				return err
+			}
+		}
+		result := tx.Model(&types.CustomAgent{}).Where("id = ? AND tenant_id = ?", id, tenantID).
+			Select("UseAccess", "UpdatedAt").Updates(&types.CustomAgent{UseAccess: policy, UpdatedAt: time.Now()})
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 {
+			return ErrCustomAgentNotFound
+		}
+		return nil
+	})
 }
 
 // DeleteAgent deletes an agent (soft delete)

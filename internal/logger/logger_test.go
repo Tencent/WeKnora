@@ -391,3 +391,10 @@ func TestCloneContextWithoutTraceDropsTheChatTrace(t *testing.T) {
 		t.Fatalf("TenantID = %d, want %d (identity must survive the detach)", got, tenantID)
 	}
 }
+
+func TestCloneContextPreservesUntrustedTenantRole(t *testing.T) {
+	ctx := context.WithValue(context.Background(), types.TenantRoleTrustedContextKey, false)
+	if types.TenantRoleIsTrusted(CloneContext(ctx)) {
+		t.Fatal("detaching work must not trust the compatibility administrator role")
+	}
+}

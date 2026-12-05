@@ -10,6 +10,8 @@ import (
 // CustomAgentService defines the custom agent service interface
 // Provides high-level operations for agent creation, querying, updating, and deletion
 type CustomAgentService interface {
+	// SetAgentUseAccess replaces an agent's usage allowlist as a workspace administrator.
+	SetAgentUseAccess(ctx context.Context, id string, policy *types.AgentUseAccess) error
 	// CreateAgent creates a new custom agent
 	// Parameters:
 	//   - ctx: Context information, carrying request tracking, user identity, etc.
@@ -92,6 +94,8 @@ type CustomAgentService interface {
 // CustomAgentRepository defines the custom agent repository interface
 // Responsible for agent data persistence and retrieval
 type CustomAgentRepository interface {
+	// SetAgentUseAccess changes only the policy, materializing a default built-in row when needed.
+	SetAgentUseAccess(ctx context.Context, tenantID uint64, id string, policy *types.AgentUseAccess) error
 	// CreateAgent creates an agent record
 	// Parameters:
 	//   - ctx: Context information

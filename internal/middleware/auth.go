@@ -279,7 +279,7 @@ func authenticateJWTUser(
 	}
 
 	// 解析当前空间内的角色 (issue #1303)
-	role, ok := resolveTenantRole(ctx, memberService, user, targetTenantID, crossTenantSwitch, cfg)
+	role, ok, trusted := resolveTenantRole(ctx, memberService, user, targetTenantID, crossTenantSwitch, cfg)
 	if !ok {
 		// 强制 RBAC 时，缺少 active membership 即拒绝；fail-open 路径已在
 		// resolveTenantRole 内部处理。
@@ -300,6 +300,7 @@ func authenticateJWTUser(
 		TenantID:    targetTenantID,
 		Tenant:      tenant,
 		Role:        role,
+		Extra:       map[types.ContextKey]any{types.TenantRoleTrustedContextKey: trusted},
 		SystemAdmin: user.IsSystemAdmin,
 		AuthSource:  types.AuthSourceWeb,
 	})
@@ -792,6 +793,7 @@ func principalTenantIDFromClaims(claims jwt.MapClaims) uint64 {
 // The boolean second return value reports whether enforcement should reject
 // the request. It is true whenever a usable role was found OR fail-open
 // applies; false only when we want callers to abort with 403.
+// The third return value is false for compatibility-only fallback roles.
 func resolveTenantRole(
 	ctx context.Context,
 	memberService interfaces.TenantMemberService,
@@ -799,14 +801,14 @@ func resolveTenantRole(
 	targetTenantID uint64,
 	crossTenantSwitch bool,
 	cfg *config.Config,
-) (types.TenantRole, bool) {
+) (types.TenantRole, bool, bool) {
 	// 1. 正常成员关系
 	member, err := memberService.GetMembership(ctx, user.ID, targetTenantID)
 	if err == nil && member != nil && member.Status == types.TenantMemberStatusActive {
 		logger.Infof(ctx,
 			"[auth] resolveTenantRole step1 hit: user=%s tenant=%d row_role=%s row_status=%s",
 			user.ID, targetTenantID, member.Role, member.Status)
-		return member.Role, true
+		return member.Role, true, true
 	}
 	if err != nil {
 		logger.Warnf(ctx, "tenant_members lookup failed user=%s tenant=%d: %v",
@@ -832,7 +834,7 @@ func resolveTenantRole(
 		logger.Infof(ctx,
 			"[auth] resolveTenantRole step2 (cross-tenant superuser) -> Admin: user=%s tenant=%d",
 			user.ID, targetTenantID)
-		return types.TenantRoleAdmin, true
+		return types.TenantRoleAdmin, true, true
 	}
 
 	// 3. 孤儿空间自愈：仅当用户登录的是自己的 home tenant、且该空间尚无任何活跃成员时
@@ -849,7 +851,7 @@ func resolveTenantRole(
 					"[audit] Auto-promoted user %s to Owner of orphan tenant %d (home_tenant=true)",
 					user.ID, targetTenantID,
 				)
-				return types.TenantRoleOwner, true
+				return types.TenantRoleOwner, true, true
 			} else {
 				logger.Warnf(ctx, "Failed to auto-promote user %s in tenant %d: %v",
 					user.ID, targetTenantID, e)
@@ -862,11 +864,11 @@ func resolveTenantRole(
 		logger.Warnf(ctx,
 			"[auth] resolveTenantRole step4 fail-closed (EnableRBAC=true): user=%s tenant=%d",
 			user.ID, targetTenantID)
-		return "", false
+		return "", false, false
 	}
 	logger.Warnf(ctx,
 		"[auth] resolveTenantRole step4 fail-open (EnableRBAC=false) -> Admin: user=%s tenant=%d",
 		user.ID, targetTenantID)
-	// fail-open 期间保持现有行为（每个登录用户在自己空间里都是"管理员"）。
-	return types.TenantRoleAdmin, true
+	// Preserve legacy access without treating the fallback as verified membership.
+	return types.TenantRoleAdmin, true, false
 }
