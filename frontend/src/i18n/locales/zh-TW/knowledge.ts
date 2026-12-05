@@ -504,6 +504,7 @@ export default {
       followUpDesc: '可在左側設定資料源，或在「共享管理」中發布到空間'
     },
     wikiBrowser: {
+      retryImages: "重試載入圖片",
       editBtn: '編輯',
       historyBtn: '歷史',
       historyTitle: '版本歷史 · {title}',

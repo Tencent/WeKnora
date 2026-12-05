@@ -1012,6 +1012,7 @@ export default {
       rebuildSkip: '再構築は後からデータソース画面で手動で実行できます'
     },
     wikiBrowser: {
+      retryImages: "画像の読み込みを再試行",
       editBtn: '編集',
       historyBtn: '履歴',
       historyTitle: '改訂履歴 · {title}',

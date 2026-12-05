@@ -643,6 +643,7 @@ function ensureProtectedResourceCardClicks(): void {
 export async function hydrateProtectedFileImages(
   root: ParentNode | null | undefined,
   access?: ProtectedFileAccessContext,
+  options: { retryFailed?: boolean } = {},
 ): Promise<void> {
   if (!root || typeof window === 'undefined') {
     return;
@@ -694,7 +695,7 @@ export async function hydrateProtectedFileImages(
     }
 
     const lastFailure = protectedFileFailureCache.get(requestKey);
-    if (lastFailure !== undefined && Date.now() - lastFailure < PROTECTED_FILE_RETRY_COOLDOWN_MS) {
+    if (!options.retryFailed && lastFailure !== undefined && Date.now() - lastFailure < PROTECTED_FILE_RETRY_COOLDOWN_MS) {
       resetFailedProtectedImage(img);
       return;
     }
