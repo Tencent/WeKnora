@@ -21,6 +21,7 @@ const (
 	WebSearchProviderTypeGoogle     WebSearchProviderType = "google"
 	WebSearchProviderTypeDuckDuckGo WebSearchProviderType = "duckduckgo"
 	WebSearchProviderTypeTavily     WebSearchProviderType = "tavily"
+	WebSearchProviderTypeContext    WebSearchProviderType = "context"
 	WebSearchProviderTypeOllama     WebSearchProviderType = "ollama"
 	WebSearchProviderTypeBaidu      WebSearchProviderType = "baidu"
 	WebSearchProviderTypeSearxng    WebSearchProviderType = "searxng"
@@ -227,6 +228,11 @@ func GetWebSearchProviderTypes() []WebSearchProviderTypeInfo {
 			SupportsProxy:  true,
 			Description:    "Tavily Search API (requires API key)",
 			DocsURL:        "https://tavily.com/",
+		},
+		{
+			ID: "context", Name: "Context.dev", RequiresAPIKey: true, SupportsProxy: true,
+			Description: "Context.dev web search with query-relevant Highlights",
+			DocsURL:     "https://docs.context.dev/api-reference/web-scraping/search",
 		},
 		{
 			ID:             "ollama",
