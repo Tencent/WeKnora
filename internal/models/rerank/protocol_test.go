@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -71,6 +72,35 @@ func TestBatchingIsSkippedWhenTheVendorDeclaresNoLimit(t *testing.T) {
 	_, err := r.Rerank(context.Background(), "q", []string{"a", "b", "c", "d"})
 	require.NoError(t, err)
 	assert.Len(t, fake.batches, 1)
+}
+
+// A vendor that declares no per-request ceiling gets the conservative
+// default instead of one unbounded request (Tencent/WeKnora#3559): 250
+// documents become 100 + 100 + 50, and every result still points at the
+// caller's original slice.
+func TestBatchingAppliesConservativeDefaultWithoutDeclaredLimit(t *testing.T) {
+	fake := &fakeProtocol{}
+	r := newWrapped(fake, api.RerankSettings{})
+
+	docs := make([]string, 250)
+	for i := range docs {
+		docs[i] = fmt.Sprintf("d%d", i)
+	}
+	got, err := r.Rerank(context.Background(), "q", docs)
+	require.NoError(t, err)
+	require.Len(t, fake.batches, 3, "250 documents at the 100-document default is 3 requests")
+	// Batches run concurrently, so their arrival order at the fake is not
+	// the split order; only the multiset of sizes is pinned.
+	sizes := make([]int, 0, len(fake.batches))
+	for _, batch := range fake.batches {
+		sizes = append(sizes, len(batch))
+	}
+	sort.Ints(sizes)
+	assert.Equal(t, []int{50, 100, 100}, sizes)
+	assert.Len(t, got, 250)
+	for _, item := range got {
+		assert.Equal(t, docs[item.Index], item.Document.Text, "index must address the caller's slice")
+	}
 }
 
 // A document over the vendor's per-document ceiling cannot be scored. Saying

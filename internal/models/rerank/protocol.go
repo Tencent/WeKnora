@@ -55,6 +55,17 @@ func (r *protocolReranker) Rerank(
 		}
 	}
 
+	// A vendor that declares no per-request ceiling gets the conservative
+	// default from BatchLimits instead of one unbounded request, and the
+	// operator hears about it: the next vendor added to the catalog must
+	// not silently fall back into the same hole (Tencent/WeKnora#3559).
+	if r.settings.MaxDocuments <= 0 && r.settings.MaxRequestChars <= 0 &&
+		len(documents) > api.DefaultRerankMaxDocuments {
+		logger.Warnf(ctx, "%s rerank: vendor declares no per-request document limit; "+
+			"splitting %d documents into batches of at most %d",
+			r.modelName, len(documents), api.DefaultRerankMaxDocuments)
+	}
+
 	batches, err := api.SplitBatches(documents, utf8.RuneCountInString(query), r.settings.BatchLimits())
 	if err != nil {
 		return nil, fmt.Errorf("%s rerank: %w", r.modelName, err)
