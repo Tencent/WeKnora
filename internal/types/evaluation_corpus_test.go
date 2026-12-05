@@ -83,15 +83,29 @@ func TestEvaluationCorpusExternalScopeAndSchemaFailures(t *testing.T) {
 	_, err = EnableEvaluationCorpusGuards(db)
 	require.Error(t, err, "missing migrations cannot disable isolation")
 	require.NoError(t, db.Exec("CREATE TABLE knowledge_bases(id TEXT,tenant_id INTEGER,type TEXT)").Error)
+	require.NoError(t, db.Exec("ALTER TABLE knowledge_bases ADD COLUMN deleted_at DATETIME").Error)
 	require.NoError(t, db.Exec("CREATE TABLE evaluation_runs(tenant_id INTEGER,kb_id TEXT)").Error)
-	require.NoError(t, db.Exec(`INSERT INTO knowledge_bases VALUES
- ('public',1,'document'),('private',1,'evaluation')`).Error)
+	require.NoError(t, db.Exec(`INSERT INTO knowledge_bases(id,tenant_id,type) VALUES
+ ('public',1,'document'),('private',1,'evaluation'),('foreign',2,'document'),('deleted',1,'document')`).Error)
+	require.NoError(t, db.Exec("UPDATE knowledge_bases SET deleted_at=CURRENT_TIMESTAMP WHERE id='deleted'").Error)
 	require.NoError(t, db.Exec("CREATE TABLE knowledges(id TEXT,knowledge_base_id TEXT)").Error)
 	require.NoError(t, db.Exec("INSERT INTO knowledges VALUES('doc','public')").Error)
 	db, err = EnableEvaluationCorpusGuards(db)
 	require.NoError(t, err, "evaluation isolation must not depend on Feishu tables")
 	require.False(t, PrivateKBGuardsEnabled(db))
 	ctx := WithExecutionTenant(t.Context(), 1)
+	unscoped, err := FilterEvaluationCorpora(ctx, db, RetrieveParams{})
+	require.NoError(t, err)
+	require.Equal(t, []string{"public"}, unscoped.KnowledgeBaseIDs,
+		"default scope cannot disclose other tenants' IDs or include soft-deleted libraries")
+	_, err = FilterEvaluationCorpora(t.Context(), db, RetrieveParams{})
+	require.ErrorIs(t, err, ErrPrivateKnowledgeBase, "missing tenant cannot become a global remote query")
+	explicit, err := FilterEvaluationCorpora(ctx, db, RetrieveParams{
+		KnowledgeBaseIDs: []string{"foreign", "deleted", "public"},
+	})
+	require.NoError(t, err)
+	require.Equal(t, []string{"foreign", "public"}, explicit.KnowledgeBaseIDs,
+		"explicit cross-space scopes retain their existing authorization path")
 	for _, ids := range [][]string{nil, {"public", "private"}} {
 		filtered, err := FilterEvaluationCorpora(ctx, db, RetrieveParams{
 			KnowledgeBaseIDs: ids, KnowledgeIDs: []string{"doc"},

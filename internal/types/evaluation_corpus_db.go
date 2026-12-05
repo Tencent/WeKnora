@@ -9,8 +9,9 @@ import (
 )
 
 type evaluationCorpusSchema struct {
-	typed   bool
-	history bool
+	typed      bool
+	history    bool
+	softDelete bool
 }
 
 // EnableEvaluationCorpusGuards is mandatory on the migrated application DB.
@@ -70,7 +71,9 @@ func probeEvaluationCorpusSchema(db *gorm.DB) (evaluationCorpusSchema, error) {
 	if len(history) > 0 && (!history["tenant_id"] || !history["kb_id"]) {
 		return evaluationCorpusSchema{}, fmt.Errorf("evaluation isolation: incomplete retained-run metadata")
 	}
-	return evaluationCorpusSchema{typed: kb["type"], history: len(history) > 0}, nil
+	return evaluationCorpusSchema{
+		typed: kb["type"], history: len(history) > 0, softDelete: kb["deleted_at"],
+	}, nil
 }
 
 func evaluationSchema(db *gorm.DB) evaluationCorpusSchema {
@@ -139,6 +142,9 @@ func FilterEvaluationCorpora(ctx context.Context, db *gorm.DB, params RetrievePa
 	predicate := EvaluationCorpusSQL(db, "evaluation_candidate.id", "?", "?")
 	query := "SELECT id FROM knowledge_bases evaluation_candidate WHERE " + predicate
 	args := []any{kb, tenant}
+	if evaluationSchema(db).softDelete {
+		query += " AND evaluation_candidate.deleted_at IS NULL"
+	}
 	if len(params.KnowledgeBaseIDs) > 0 {
 		query += " AND id IN ?"
 		args = append(args, params.KnowledgeBaseIDs)
@@ -148,6 +154,13 @@ func FilterEvaluationCorpora(ctx context.Context, db *gorm.DB, params RetrievePa
 		}
 		query += " AND id IN (SELECT knowledge_base_id FROM knowledges WHERE id IN ?)"
 		args = append(args, params.KnowledgeIDs)
+	} else {
+		executionTenant, ok := TenantIDFromContext(ctx)
+		if !ok || executionTenant == 0 {
+			return params, ErrPrivateKnowledgeBase
+		}
+		query += " AND evaluation_candidate.tenant_id=?"
+		args = append(args, executionTenant)
 	}
 	query += " ORDER BY id LIMIT ?"
 	args = append(args, maximumKBs+1)
