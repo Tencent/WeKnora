@@ -38223,7 +38223,8 @@
                 "bocha",
                 "serply",
                 "deepseek",
-                "searchapi"
+                "searchapi",
+                "webz"
             ],
             "x-enum-varnames": [
                 "WebSearchProviderTypeBrave",
@@ -38241,7 +38242,8 @@
                 "WebSearchProviderTypeBocha",
                 "WebSearchProviderTypeSerply",
                 "WebSearchProviderTypeDeepSeek",
-                "WebSearchProviderTypeSearchAPI"
+                "WebSearchProviderTypeSearchAPI",
+                "WebSearchProviderTypeWebz"
             ]
         },
         "github_com_Tencent_WeKnora_internal_types.WebSearchProviderTypeInfo": {
