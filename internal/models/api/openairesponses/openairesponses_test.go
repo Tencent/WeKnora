@@ -266,7 +266,7 @@ func TestChatDecodesResponse(t *testing.T) {
 					"arguments":"{\"city\":\"Paris\"}","status":"completed"}
 			],
 			"usage": {"input_tokens": 100, "output_tokens": 20, "total_tokens": 120,
-				"input_tokens_details": {"cached_tokens": 60}}
+				"input_tokens_details": {"cached_tokens": 60, "cache_write_tokens": 30}}
 		}`))
 	}))
 	defer server.Close()
@@ -320,7 +320,7 @@ func TestChatDecodesResponse(t *testing.T) {
 	if u.PromptTokens != 100 || u.CompletionTokens != 20 || u.TotalTokens != 120 {
 		t.Errorf("usage = %+v", u)
 	}
-	if u.CacheReadTokens != 60 || u.CacheMissTokens != 40 || !u.CacheReported ||
+	if u.CacheReadTokens != 60 || u.CacheWriteTokens != 30 || u.CacheMissTokens != 40 || !u.CacheReported ||
 		u.CacheStatus != types.PromptCacheStatusHit {
 		t.Errorf("cache usage = %+v", u)
 	}
@@ -448,8 +448,9 @@ func TestChatStreamAssemblesToolCall(t *testing.T) {
 			`"item_id":"fc_1","output_index":2,"arguments":"{\"city\":\"Paris\"}"}`,
 		`{"type":"response.output_item.done","output_index":2,"item":{"type":"function_call","id":"fc_1","call_id":`+
 			`"call_1","name":"get_weather","arguments":"{\"city\":\"Paris\"}","status":"completed"}}`,
-		`{"type":"response.completed","response":{"id":"resp_1","status":"completed","output":[],"usage":{"input_to`+
-			`kens":50,"output_tokens":10,"total_tokens":60,"input_tokens_details":{"cached_tokens":0}}}}`,
+		`{"type":"response.completed","response":{"id":"resp_1","status":"completed","output":[],`+
+			`"usage":{"input_tokens":50,"output_tokens":10,"total_tokens":60,`+
+			`"input_tokens_details":{"cached_tokens":0,"cache_write_tokens":40}}}}`,
 	)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		raw, _ := io.ReadAll(r.Body)
@@ -512,7 +513,7 @@ func TestChatStreamAssemblesToolCall(t *testing.T) {
 		t.Fatalf("final event = %+v", final)
 	}
 	if final.Usage == nil || final.Usage.PromptTokens != 50 || final.Usage.CompletionTokens != 10 ||
-		final.Usage.TotalTokens != 60 || !final.Usage.CacheReported {
+		final.Usage.TotalTokens != 60 || final.Usage.CacheWriteTokens != 40 || !final.Usage.CacheReported {
 		t.Errorf("final usage = %+v", final.Usage)
 	}
 	if final.FinishReason != "tool_calls" {
