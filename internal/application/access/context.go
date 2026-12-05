@@ -63,16 +63,37 @@ type KBPermissions struct {
 	ctx    context.Context
 	caller types.Caller
 	shares *KBSharePermissions
+	lookup KBLookup
+	kbs    map[string]*types.KnowledgeBase
+}
+
+// KBLookup loads persisted policies for service paths addressed by document or chunk IDs.
+type KBLookup interface {
+	GetKnowledgeBaseByID(context.Context, string) (*types.KnowledgeBase, error)
 }
 
 // NewKBPermissions resolves reads for one caller and operation.
-func NewKBPermissions(ctx context.Context, shares KBShareLookup) *KBPermissions {
+func NewKBPermissions(ctx context.Context, shares KBShareLookup, lookups ...KBLookup) *KBPermissions {
 	caller := types.CallerFromContext(ctx)
-	return &KBPermissions{
+	p := &KBPermissions{
 		ctx:    ctx,
 		caller: caller,
 		shares: NewKBSharePermissions(ctx, shares, caller.TenantID, caller.Role),
+		kbs:    make(map[string]*types.KnowledgeBase),
 	}
+	if len(lookups) > 0 {
+		p.lookup = lookups[0]
+	}
+	return p
+}
+
+// CheckKnowledgeBase checks a server-loaded policy without another database read.
+func (p *KBPermissions) CheckKnowledgeBase(kb *types.KnowledgeBase, required types.OrgMemberRole) (bool, error) {
+	if kb == nil {
+		return false, nil
+	}
+	p.kbs[kb.ID] = kb
+	return p.Check(kb.ID, kb.TenantID, required)
 }
 
 // Check combines caller ownership, exact grants and organization sharing.
@@ -83,8 +104,24 @@ func (p *KBPermissions) Check(kbID string, ownerTenantID uint64, required types.
 	if err := types.AuthorizeTenantAPIKeyKnowledgeBases(p.ctx, kbID); err != nil {
 		return false, err
 	}
-	if (p.caller.TenantID == ownerTenantID && required == types.OrgRoleViewer) ||
-		HasKBGrant(p.ctx, kbID, ownerTenantID, required) {
+	if HasKBGrant(p.ctx, kbID, ownerTenantID, required) {
+		return true, nil
+	}
+	if p.caller.TenantID == ownerTenantID && required == types.OrgRoleViewer {
+		kb, loaded := p.kbs[kbID]
+		if !loaded && p.lookup != nil {
+			var err error
+			kb, err = p.lookup.GetKnowledgeBaseByID(p.ctx, kbID)
+			if err != nil {
+				return false, err
+			}
+			p.kbs[kbID] = kb
+			loaded = true
+		}
+		if loaded {
+			return kb != nil && kb.ID == kbID && kb.TenantID == ownerTenantID &&
+				CanReadOwnedKB(p.ctx, p.caller, kb), nil
+		}
 		return true, nil
 	}
 	if p.caller.TenantID == 0 || p.caller.TenantID == ownerTenantID {

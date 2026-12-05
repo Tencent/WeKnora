@@ -4746,6 +4746,24 @@ definitions:
     - KBCloneStatusProcessing
     - KBCloneStatusCompleted
     - KBCloneStatusFailed
+  github_com_Tencent_WeKnora_internal_types.KBReadAccess:
+    properties:
+      mode:
+        enum:
+        - workspace
+        - restricted
+        type: string
+      roles:
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.TenantRole'
+        type: array
+      user_ids:
+        items:
+          type: string
+        type: array
+    required:
+    - mode
+    type: object
   github_com_Tencent_WeKnora_internal_types.KS3EngineConfig:
     properties:
       access_key:
@@ -20903,6 +20921,86 @@ paths:
         target: knowledge_base.get
       x-agent-hint: Regenerates the AI summary of what the knowledge base covers,
         with one model call. A description the user wrote is kept.
+  /knowledge-bases/{id}/read-access:
+    get:
+      parameters:
+      - description: 知识库 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.KBReadAccess'
+              type: object
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 获取知识库的空间内读取策略
+      tags:
+      - 知识库
+    put:
+      consumes:
+      - application/json
+      description: 仅本空间 Admin/Owner 或 full-access API key 可管理读取名单，不授予编辑权限。
+      parameters:
+      - description: 知识库 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 读取策略
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.KBReadAccess'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.KBReadAccess'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 设置知识库的空间内读取策略
+      tags:
+      - 知识库
   /knowledge-bases/{id}/rebuild-index:
     post:
       consumes:

@@ -217,7 +217,7 @@ func newFileServeHandler(
 		}
 
 		contentType, inline := secutils.SafeContentTypeByFilename(filePath)
-		streamStoredFile(c, reader, contentType, inline, "public, max-age=86400", "/files", filePath)
+		streamStoredFile(c, reader, contentType, inline, "private, no-store", "/files", filePath)
 	}
 }
 
@@ -325,6 +325,7 @@ func serveFilesWithResources(
 	globalFileService interfaces.FileService,
 	storageResolver interfaces.StorageBackendResolver,
 	resourceCatalog interfaces.ResourceCatalog,
+	authorizers ...interfaces.WorkspaceFileReadAuthorizer,
 ) {
 	logger.Infof(context.Background(), "[Router] Serving files from /files")
 	// /files sits outside the /api/v1 APIKeyGate, so it carries its own
@@ -336,8 +337,31 @@ func serveFilesWithResources(
 	r.GET(
 		"/files",
 		middleware.AllowFileServeAPIKey(),
+		workspaceFileReadGuard(resourceCatalog, authorizers...),
 		newFileServeHandler(globalFileService, storageResolver, resourceCatalog),
 	)
+}
+
+func workspaceFileReadGuard(
+	catalog interfaces.ResourceCatalog, authorizers ...interfaces.WorkspaceFileReadAuthorizer,
+) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if len(authorizers) == 0 || authorizers[0] == nil {
+			c.Next()
+			return
+		}
+		bindings, _ := catalog.(interfaces.MessageFileBindingLookup)
+		err := authorizers[0].AuthorizeWorkspaceFileRead(c.Request.Context(), c.Query("file_path"), bindings)
+		if err != nil {
+			if errors.Is(err, access.ErrNotFound) {
+				c.AbortWithStatus(http.StatusNotFound)
+			} else {
+				c.AbortWithStatus(http.StatusServiceUnavailable)
+			}
+			return
+		}
+		c.Next()
+	}
 }
 
 // serveResourceGrants exposes short, revocable capability URLs for clients
