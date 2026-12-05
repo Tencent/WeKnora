@@ -171,6 +171,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(repository.NewAuditLogRepository))
 	must(container.Provide(repository.NewKnowledgeBaseRepository))
 	must(container.Provide(repository.NewKnowledgeRepository))
+	must(container.Provide(repository.NewKnowledgeUsageRepository))
 	must(container.Provide(repository.NewKnowledgeSpanRepository))
 	must(container.Provide(repository.NewChunkRepository))
 	must(container.Provide(repository.NewKnowledgeTagRepository))
@@ -266,6 +267,50 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(service.NewAuditLogService))
 	must(container.Provide(service.NewAuditLogRetentionRunner))
 	must(container.Provide(service.NewKnowledgeBaseService))
+	// Knowledge usage counters: per-document "was this actually used" report.
+	//
+	// The recorder and the knowledge-base service are mutually dependent: the
+	// recorder resolves a knowledge base's owner, and the retrieval path hands
+	// its results to the recorder. The cycle is broken by constructing the
+	// recorder with the knowledge-base service, then completing the other
+	// direction with SetKnowledgeUsageRecorder.
+	//
+	// The provider returns the interface, not the concrete type: dig matches by
+	// exact type, so a *service.KnowledgeUsageService result does not satisfy an
+	// interfaces.KnowledgeUsageService parameter and the graph would fail to
+	// build. Both handler layers ask for the interface.
+	must(container.Provide(func(
+		repo interfaces.KnowledgeUsageRepository,
+		kbService interfaces.KnowledgeBaseService,
+	) (interfaces.KnowledgeUsageService, error) {
+		usage := service.NewKnowledgeUsageService(repo).
+			WithKBTenantResolver(func(ctx context.Context, kbID string) uint64 {
+				kb, err := kbService.GetKnowledgeBaseByIDOnly(ctx, kbID)
+				if err != nil || kb == nil {
+					return 0
+				}
+				return kb.TenantID
+			})
+		// Complete the other half of the cycle. A failed assertion would make
+		// every retrieval silently stop counting, so it is reported instead of
+		// being skipped.
+		wire, ok := kbService.(interface {
+			SetKnowledgeUsageRecorder(interfaces.KnowledgeUsageRecorder)
+		})
+		if !ok {
+			return nil, fmt.Errorf(
+				"knowledge base service does not accept a usage recorder; retrieval usage would not be counted",
+			)
+		}
+		wire.SetKnowledgeUsageRecorder(usage)
+		return usage, nil
+	}))
+	// dig resolves by exact type, and the session handler asks for the narrower
+	// citation-only interface. Expose the same instance under that type too,
+	// otherwise the answer path loses its recorder without any error.
+	must(container.Provide(func(usage interfaces.KnowledgeUsageService) interfaces.KnowledgeUsageCitationRecorder {
+		return usage
+	}))
 	must(container.Provide(service.NewGraphSearchService))
 	must(container.Provide(service.NewOrganizationService))
 	must(

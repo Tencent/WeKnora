@@ -594,6 +594,7 @@ func (p *PluginSearch) searchByTargets(
 						SkipContextEnrichment: true,
 						DisableVectorMatch:    disableVector,
 						DisableKeywordsMatch:  chatManage.DisableKeywordsMatch,
+						CountUsage:            chatManage.CountUsage,
 					}
 					res, err := p.knowledgeBaseService.HybridSearch(ctx, fullKBIDs[0], params)
 					if err != nil {
@@ -674,6 +675,7 @@ func (p *PluginSearch) searchSingleTarget(
 		SkipContextEnrichment: true,
 		DisableVectorMatch:    disableVector,
 		DisableKeywordsMatch:  chatManage.DisableKeywordsMatch,
+		CountUsage:            chatManage.CountUsage,
 	}
 	if t.Type == types.SearchTargetTypeKnowledge {
 		params.KnowledgeIDs = t.KnowledgeIDs

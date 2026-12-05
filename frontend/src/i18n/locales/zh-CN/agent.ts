@@ -1377,7 +1377,8 @@ export default {
           create_tag: '创建知识库标签',
           update_tag: '更新知识库标签',
           delete_tag: '删除知识库标签',
-          list_shared: '获取共享知识库列表'
+          list_shared: '获取共享知识库列表',
+          usage_stats: '获取文档使用统计'
         },
         faq: {
           batch_update: '批量修改 FAQ 状态和标签',

@@ -31,6 +31,20 @@ const (
 	MatchTypeDataAnalysis // 数据分析匹配类型
 )
 
+// IsDirectMatch reports whether this hit was matched by the retrieval itself,
+// as opposed to being attached afterwards as surrounding context.
+//
+// The distinction matters for usage counting: a parent or neighbouring chunk
+// the response pulled in for readability was never "found" by the query, so
+// counting it as a chunk hit would let one match report as three.
+func (m MatchType) IsDirectMatch() bool {
+	switch m {
+	case MatchTypeParentChunk, MatchTypeNearByChunk, MatchTypeRelationChunk:
+		return false
+	}
+	return true
+}
+
 // IndexInfo contains information about indexed content
 type IndexInfo struct {
 	ID              string     // Unique identifier
