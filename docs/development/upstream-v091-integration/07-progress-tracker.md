@@ -1,5 +1,23 @@
 # 专项进度与交付台账
 
+## Stable fc59286a release and current development
+
+Frozen source fc59286a71b99ac6b9abd9b43bf0c7463c8229ed includes merged #512/#513/#514. #513 adds13 original-purpose reviews: formal952 REVIEWED/full1242 remaining290; original853 remaining0. Five additional private source notes prepared in this continuation are not yet counted. Later dependency gaps remain separate work.
+
+| Delivery | Source/main | CI | Test deployment | Real-business acceptance | Production |
+| --- | --- | --- | --- | --- | --- |
+| Declared-passage relevance #512 |MERGED ec5a54a3 |21 SUCCESS/4 SKIP |NOT_RUN |NOT_RUN for new UI |NOT_RUN |
+| Canceled checkpoint #514 |MERGED fc59286a |18 SUCCESS/3 SKIP; Linux baseline3 defects and candidate/caller race x3 PASS |NOT_RUN |NOT_RUN |NOT_RUN |
+| Usage trailer #515 |candidate9e0da1b5 OPEN |initial compile FAIL retained; corrected head pending |NOT_RUN |NOT_RUN |NOT_RUN |
+| Uniform release cohort |frozen fc59286a |three cloud builds QUEUED |NOT_RUN |NOT_RUN |NOT_RUN |
+
+Actual test source remains a06c65e6, exactly8 containers/schema3061. Production was last observed as dfcc585b at2026-12-05T08:29Z; no production operation here. Prior9-question BM25 observations do not establish quality nonregression or causal A/B. Complete300 real-business evaluation and physical-cost comparison remain NOT_RUN.
+
+At11:01Z the existing read-only resource guard refused new load: IO PSI full avg10=20.47. At11:24:29Z the same guard admitted stage/start: full PSI0.94/0.39/0.14, I/O wait0.09%/0.09%,20.36GiB memory and426.86GiB disk available, one listening MySQL3306 process without detected recovery arguments. This bounded observation is not proof every MySQL recovery job finished. Resample before added load; no host build/new environment/database or MySQL operation. Harness remains waived.
+
+Exact receipts: [#512](evidence/pr-512-acceptance.json), [#513](evidence/pr-513-acceptance.json), [#514](evidence/pr-514-acceptance.json), [Linux cancellation](evidence/compaction-cancel-linux-race-success.json), [cloud cohort identities](evidence/release-fc59286a-cloud-queued.json), [resource readmission](evidence/test-host-20261205T112429-resource-readmission.json). Local matrix validator PASS952/290/original0; no business effect inferred.
+
+
 ## Batch167 source checkpoint
 
 952 REVIEWED / full1242 pending290; original853 pending0. This batch adds13 first independent original-purpose reviews,23 original changed-path instances; all13 decisions are ALREADY_PRESENT for those original purposes. Existing939 records remain unchanged. Frozen source is f3b569df, final v0.9.1 is71c32af; primary files also match publication main7b265643, but this does not claim fresh review of all dependencies or existing records. Follow-up compaction/history/graph/table gaps remain explicitly queued. [Batch and limits](167-retrieval-model-source-review.md), [per-commit source evidence](evidence/batch167-source-coverage.json). Source-only; runtime/business/deployment PASS is not implied.

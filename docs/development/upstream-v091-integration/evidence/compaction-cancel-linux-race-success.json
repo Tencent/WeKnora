@@ -1,0 +1,54 @@
+{
+  "source_head": "ab1f1525a5bc0f08b9a11152ec7ed24fadbe28e6",
+  "run": 47512451172,
+  "artifact": 15929696063,
+  "artifact_sha256": "3c6bbb98e44eadbc01495a4185dfce5c389f711e83ef8139ead5662e2a8934b8",
+  "files": {
+    "baseline.jsonl": {
+      "sha256": "5f643cdb50462e2977aba8091c945d931bb81d90f1b64977a7a9edb876fb3a10",
+      "test_pass_events": 0,
+      "failures": [
+        "TestCompactCancellationDoesNotCreateCheckpoint/before_compaction",
+        "TestCompactCancellationDoesNotCreateCheckpoint/while_summarizing_history",
+        "TestCompactCancellationDoesNotCreateCheckpoint/while_summarizing_the_live_turn_prefix",
+        "TestCompactCancellationDoesNotCreateCheckpoint",
+        null
+      ],
+      "skipped": [],
+      "package_results": [
+        {
+          "package": "github.com/Tencent/WeKnora/internal/agent/compaction",
+          "action": "fail"
+        }
+      ]
+    },
+    "candidate.jsonl": {
+      "sha256": "043fd85590051d3f4caacbe76fc04bf5d81568cc01d7578ffd19a97c26063fe1",
+      "test_pass_events": 177,
+      "failures": [],
+      "skipped": [],
+      "package_results": [
+        {
+          "package": "github.com/Tencent/WeKnora/internal/agent/token",
+          "action": "pass"
+        },
+        {
+          "package": "github.com/Tencent/WeKnora/internal/agent/compaction",
+          "action": "pass"
+        }
+      ]
+    },
+    "engine.jsonl": {
+      "sha256": "255d0d12618a9695ac6e9aac1363ff1c443c5d740a216d46495c2f575b740229",
+      "test_pass_events": 27,
+      "failures": [],
+      "skipped": [],
+      "package_results": [
+        {
+          "package": "github.com/Tencent/WeKnora/internal/agent",
+          "action": "pass"
+        }
+      ]
+    }
+  }
+}
