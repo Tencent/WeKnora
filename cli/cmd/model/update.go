@@ -74,11 +74,28 @@ Reversible write: without -y/--yes in a non-TTY / JSON context it exits 10
 			if err != nil {
 				return err
 			}
-			if handled, err := cmdutil.HandleDryRun(c, opts.DryRun, cmdutil.DryRunPlan{
-				Action: "model.update",
-				Args:   map[string]any{"model": id, "display_name": opts.DisplayName, "base_url": opts.BaseURL, "default": opts.Default, "rotate_api_key": opts.APIKeyStdin, "param_count": len(params)},
-			}); handled {
-				return err
+			if opts.DryRun {
+				args := map[string]any{
+					"model":          id,
+					"rotate_api_key": opts.APIKeyStdin,
+					"param_count":    len(params),
+				}
+				if opts.flags.displayName {
+					args["display_name"] = opts.DisplayName
+				}
+				if opts.flags.description {
+					args["description"] = opts.Description
+				}
+				if opts.flags.baseURL {
+					args["base_url"] = opts.BaseURL
+				}
+				if opts.flags.def {
+					args["default"] = opts.Default
+				}
+				return cmdutil.EmitDryRun(iostreams.IO.Out, fopts, cmdutil.DryRunPlan{
+					Action: "model.update",
+					Args:   args,
+				})
 			}
 			yes, _ := c.Flags().GetBool("yes")
 			// --api-key-stdin / --param excluded from retry_argv (stdin secret /
