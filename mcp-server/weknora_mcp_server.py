@@ -207,6 +207,26 @@ class WeKnoraClient:
         Returns:
             JSON response as dictionary
         """
+        endpoint = str(endpoint)
+        if endpoint.endswith("/"):
+            # A trailing slash means an id was empty when the path was built.
+            # The server routes GET/DELETE /resource/ to the list handler, so
+            # the call would silently read (or act on) the collection instead
+            # of one resource - the reason the CLI rejects empty positionals.
+            raise ValueError(
+                f"empty resource id in endpoint {endpoint!r} - the call would "
+                "address the collection instead of one resource"
+            )
+        if "?" in endpoint or "#" in endpoint:
+            # A query or fragment separator can only come from an id: every
+            # static path segment is a literal, and wiki slugs are quoted with
+            # safe="/", so both characters are percent-encoded there. Left in,
+            # they cut the path short - the request addresses whatever id
+            # precedes the separator instead of the one that was asked for.
+            raise ValueError(
+                f"resource id contains a URL separator: {endpoint!r} - the "
+                "request would address a different resource"
+            )
         url = f"{self.base_url}{endpoint}"
         # Bound the wait like the chat SSE path does; an explicit timeout
         # passed by the caller still wins.
