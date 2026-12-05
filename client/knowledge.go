@@ -24,33 +24,36 @@ import (
 
 // Knowledge represents knowledge information
 type Knowledge struct {
-	ID               string          `json:"id"`
-	TenantID         uint64          `json:"tenant_id"`
-	KnowledgeBaseID  string          `json:"knowledge_base_id"`
-	TagID            string          `json:"tag_id"`
-	Tags             []Tag           `json:"tags"`
-	Type             string          `json:"type"`
-	Title            string          `json:"title"`
-	Description      string          `json:"description"`
-	Source           string          `json:"source"`
-	Channel          string          `json:"channel"`
-	ParseStatus      string          `json:"parse_status"`
-	SummaryStatus    string          `json:"summary_status"`
-	EnableStatus     string          `json:"enable_status"`
-	EmbeddingModelID string          `json:"embedding_model_id"`
-	FileName         string          `json:"file_name"`
-	FolderPath       string          `json:"folder_path"`
-	FileType         string          `json:"file_type"`
-	FileSize         int64           `json:"file_size"`
-	FileHash         string          `json:"file_hash"`
-	FilePath         string          `json:"file_path"`
-	StorageSize      int64           `json:"storage_size"`
-	Metadata         json.RawMessage `json:"metadata"` // Extensible metadata for storing machine information, paths, etc.
-	CustomMetadata   json.RawMessage `json:"custom_metadata"`
-	CreatedAt        time.Time       `json:"created_at"`
-	UpdatedAt        time.Time       `json:"updated_at"`
-	ProcessedAt      *time.Time      `json:"processed_at"`
-	ErrorMessage     string          `json:"error_message"`
+	ID              string `json:"id"`
+	TenantID        uint64 `json:"tenant_id"`
+	KnowledgeBaseID string `json:"knowledge_base_id"`
+	// KnowledgeBaseName labels the document in cross-knowledge-base list and
+	// search responses. Empty when the server did not include it.
+	KnowledgeBaseName string          `json:"knowledge_base_name,omitempty"`
+	TagID             string          `json:"tag_id"`
+	Tags              []Tag           `json:"tags"`
+	Type              string          `json:"type"`
+	Title             string          `json:"title"`
+	Description       string          `json:"description"`
+	Source            string          `json:"source"`
+	Channel           string          `json:"channel"`
+	ParseStatus       string          `json:"parse_status"`
+	SummaryStatus     string          `json:"summary_status"`
+	EnableStatus      string          `json:"enable_status"`
+	EmbeddingModelID  string          `json:"embedding_model_id"`
+	FileName          string          `json:"file_name"`
+	FolderPath        string          `json:"folder_path"`
+	FileType          string          `json:"file_type"`
+	FileSize          int64           `json:"file_size"`
+	FileHash          string          `json:"file_hash"`
+	FilePath          string          `json:"file_path"`
+	StorageSize       int64           `json:"storage_size"`
+	Metadata          json.RawMessage `json:"metadata"` // Extensible metadata for machine information, paths, etc.
+	CustomMetadata    json.RawMessage `json:"custom_metadata"`
+	CreatedAt         time.Time       `json:"created_at"`
+	UpdatedAt         time.Time       `json:"updated_at"`
+	ProcessedAt       *time.Time      `json:"processed_at"`
+	ErrorMessage      string          `json:"error_message"`
 }
 
 // KnowledgeResponse represents the API response containing a single knowledge entry
