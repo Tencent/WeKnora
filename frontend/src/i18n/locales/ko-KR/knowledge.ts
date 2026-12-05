@@ -696,6 +696,7 @@ export default {
       linkedFrom: '링크 출처',
       sources: '원본 문서',
       graphEmpty: '그래프 로딩 중...',
+      graphLoadFailed: "Wiki 그래프를 불러오지 못했습니다.",
       fitView: '화면에 맞춤',
       indexTitle: '인덱스',
       loading: '로딩 중…',

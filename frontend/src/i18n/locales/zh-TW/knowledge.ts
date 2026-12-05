@@ -696,6 +696,7 @@ export default {
       linkedFrom: '被連結',
       sources: '來源文件',
       graphEmpty: '載入圖譜中...',
+      graphLoadFailed: "Wiki 圖譜載入失敗。",
       fitView: '適應螢幕',
       indexTitle: '索引',
       loading: '載入中…',

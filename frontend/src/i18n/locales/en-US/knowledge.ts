@@ -1204,6 +1204,7 @@ export default {
       linkedFrom: 'Linked from',
       sources: 'Source documents',
       graphEmpty: 'Loading graph...',
+      graphLoadFailed: "The Wiki graph could not be loaded.",
       fitView: 'Fit to View',
       indexTitle: 'Index',
       loading: 'Loading…',

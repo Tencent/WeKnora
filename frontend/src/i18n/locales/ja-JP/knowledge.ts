@@ -1204,6 +1204,7 @@ export default {
       linkedFrom: 'リンク元',
       sources: '出典ドキュメント',
       graphEmpty: 'グラフを読み込み中...',
+      graphLoadFailed: "Wiki グラフを読み込めませんでした。",
       fitView: '全体表示',
       indexTitle: 'インデックス',
       loading: '読み込み中…',
