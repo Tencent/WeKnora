@@ -1,0 +1,15 @@
+{
+  "source_validation": "PASS",
+  "reviewed": 887,
+  "pending_full1242": 355,
+  "pending_original853": 0,
+  "new_independent_reviews": 36,
+  "old_registry_rows_unchanged": 851,
+  "inventory_changed_rows": 36,
+  "inventory_order_unchanged": true,
+  "literal_path_regression": "PASS_REAL_GIT_OBJECT_NAMES",
+  "scope_classifier_regressions": "6_PASS",
+  "validator_sha256": "dc640b119ea4b245c921b3975fd76e1714ddf6c2d9c58a0cbc110a245905c370",
+  "product_tests": "NOT_RUN_BY_SOURCE_BATCH",
+  "business_acceptance": "NOT_RUN"
+}

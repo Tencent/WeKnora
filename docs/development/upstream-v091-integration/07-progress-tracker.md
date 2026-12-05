@@ -1,5 +1,17 @@
 # 专项进度与交付台账
 
+The initial #504 head89d296 core isolation job passed, while its general untagged App job failed because the new keyword fixture assumed FTS5. The tagged isolation artifact records real SQLite keyword/vector and PostgreSQL/ParadeDB cases,819 pass events and93 skips from other branches. A capability-aware untagged test correction and mandatory tagged-case assertions are in development; the PR is not ready to merge. No test or production deployment is claimed from that core-job pass.
+
+## Batch159 source checkpoint
+
+887 REVIEWED; original853 0 PENDING; full1242 355 PENDING.36 independent source reviews=16 original unresolved+20 ancestral;1436 literal paths.
+
+Source bindings remain221/4d. Publication context `70be2902ea8c52bdbe30c5860623b38a443ec20b` is not a source rebind.19-row session/title and13-row evaluation revalidation are independent appendices only; existing851 registry rows unchanged. See [159-module-batch-source-review.md](159-module-batch-source-review.md) and [evidence](evidence/batch159-source-coverage.json).
+
+SOURCE_REVIEW_ONLY. Tests/deployment/business/private-corpus acceptance NOT_RUN by this writer.
+
+Root-reported checkpoint at preparation: #502 final5fe completed25 SUCCESS/3 SKIP and merged into70be; actual test1b three-question BM25 remained FAIL and the fix was not deployed. #504 isolation is open at89d296072c556e49c53b99ad6b49bb5c186fca07: core PostgreSQL/race CI reported819 passing events; 93 skipped events from other test branches are not passes and all-CI completion remains pending. [Verified core artifact](evidence/pr-504-isolation-artifact.json) preserves each skip and frozen checkout/head. The test environment remains1b. Three70be cloud builds succeeded, but artifacts have not been independently verified and nothing was deployed. These are root-attributed reports, not execution performed by this documentation writer.
+
 ## Merged fixes and remaining live MVP failure
 
 Current main `4d43780538e928817d8e583022c84920760bf2db` includes #499 snapshot-scoped, transaction-windowed session deletion and #501 Unicode-safe citation titles. Exact final-head checks: #499 **19 SUCCESS / 3 SKIPPED**, #501 **17 SUCCESS / 3 SKIPPED**, docs #500 **6 SUCCESS / 4 SKIPPED**. [#499 CI](evidence/pr-499-acceptance.json), [new window/rollback artifact](evidence/pr-499-window-database-artifact.json), [#501 CI](evidence/pr-501-acceptance.json), [#500 CI](evidence/pr-500-acceptance.json). The prior 7b six-case artifact remains its original scope; it is not the new 4f proof.
