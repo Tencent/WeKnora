@@ -1,5 +1,7 @@
-/** Matches a GFM alignment cell (---, :---, ---:, :---:). */
-const SEPARATOR_CELL = /^:?-{3,}:?$/;
+// Only strip the long separators emitted by MarkItDown at the start of a block.
+// In a GFM delimiter row after a header, even a single hyphen is valid.
+const IMPORTED_SEPARATOR_CELL = /^:?-{3,}:?$/;
+const GFM_DELIMITER_CELL = /^:?-+:?$/;
 
 function splitRowCells(line: string): string[] {
   const inner = line.trim();
@@ -35,9 +37,9 @@ function isTableRow(line: string): boolean {
   return stripped.startsWith('|') && stripped.includes('|', 1);
 }
 
-function isSeparatorRow(line: string): boolean {
+function isImportedSeparatorRow(line: string): boolean {
   const cells = splitRowCells(line);
-  return cells.length > 0 && cells.every((cell) => SEPARATOR_CELL.test(cell));
+  return cells.length > 0 && cells.every((cell) => IMPORTED_SEPARATOR_CELL.test(cell));
 }
 
 function isEmptyRow(line: string): boolean {
@@ -45,21 +47,20 @@ function isEmptyRow(line: string): boolean {
   return cells.length > 0 && cells.every((cell) => cell === '');
 }
 
-function separatorRowFor(headerLine: string): string {
-  const cells = splitRowCells(headerLine);
-  return `| ${cells.map(() => '---').join(' | ')} |`;
-}
-
 function normalizeTableBlock(block: string[]): string[] {
-  let rows = [...block];
+  const rows = [...block];
   while (rows.length && isEmptyRow(rows[0])) {
     rows.shift();
   }
-  if (rows.length && isSeparatorRow(rows[0])) {
+  if (rows.length && isImportedSeparatorRow(rows[0])) {
     rows.shift();
   }
-  if (rows.length >= 2 && !isSeparatorRow(rows[1])) {
-    rows = [rows[0], separatorRowFor(rows[0]), ...rows.slice(1)];
+  if (rows.length >= 2) {
+    const header = splitRowCells(rows[0]);
+    const next = splitRowCells(rows[1]);
+    if (next.length !== header.length || !next.every((cell) => GFM_DELIMITER_CELL.test(cell))) {
+      rows.splice(1, 0, `| ${header.map(() => '---').join(' | ')} |`);
+    }
   }
   return rows;
 }
