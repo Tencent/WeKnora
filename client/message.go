@@ -56,13 +56,25 @@ type Message struct {
 	UpdatedAt           time.Time       `json:"updated_at"`
 }
 
-// MessageListResponse message list response
+// MessageListResponse is one oldest-first page of session messages.
 type MessageListResponse struct {
 	Success bool      `json:"success"`
 	Data    []Message `json:"data"`
+	// NextCursor is nil on older servers, empty at the start of history, or
+	// an opaque bookmark for the next page. Missing metadata is not EOF.
+	NextCursor *string `json:"next_cursor,omitempty"`
 }
 
-// LoadMessages loads session messages, supports pagination and time filtering.
+// MessagePageOptions positions one history page without deriving a cursor from
+// a message timestamp. Cursor and BeforeTime are mutually exclusive.
+type MessagePageOptions struct {
+	Limit      int
+	Cursor     string
+	BeforeTime *time.Time
+}
+
+// LoadMessages loads one page, optionally filtering strictly before a time.
+// Use LoadMessagesPage for lossless pagination across equal timestamps.
 // Pass ResourceURLOptions to request public HTTP(S) file URLs instead of
 // resource:// handles.
 func (c *Client) LoadMessages(
@@ -72,29 +84,52 @@ func (c *Client) LoadMessages(
 	beforeTime *time.Time,
 	opts ...ResourceURLOptions,
 ) ([]Message, error) {
+	page, err := c.LoadMessagesPage(ctx, sessionID, MessagePageOptions{
+		Limit: limit, BeforeTime: beforeTime,
+	}, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return page.Data, nil
+}
+
+// LoadMessagesPage returns one page and its opaque continuation bookmark.
+// An initial response with nil NextCursor identifies a legacy server; it must
+// not be interpreted as the end of history. Once a cursor is used, a response
+// without cursor metadata is an error.
+func (c *Client) LoadMessagesPage(
+	ctx context.Context,
+	sessionID string,
+	page MessagePageOptions,
+	opts ...ResourceURLOptions,
+) (*MessageListResponse, error) {
+	if page.Cursor != "" && page.BeforeTime != nil {
+		return nil, fmt.Errorf("cursor and before_time cannot be used together")
+	}
 	path := fmt.Sprintf("/api/v1/messages/%s/load", sessionID)
-
 	queryParams := url.Values{}
-	queryParams.Add("limit", strconv.Itoa(limit))
-
-	if beforeTime != nil {
-		queryParams.Add("before_time", beforeTime.Format(time.RFC3339Nano))
+	queryParams.Add("limit", strconv.Itoa(page.Limit))
+	if page.Cursor != "" {
+		queryParams.Add("cursor", page.Cursor)
+	}
+	if page.BeforeTime != nil {
+		queryParams.Add("before_time", page.BeforeTime.Format(time.RFC3339Nano))
 	}
 	if len(opts) > 0 {
 		applyResourceURLQuery(queryParams, &opts[0])
 	}
-
 	resp, err := c.doRequest(ctx, http.MethodGet, path, nil, queryParams)
 	if err != nil {
 		return nil, err
 	}
-
 	var response MessageListResponse
 	if err := parseResponse(resp, &response); err != nil {
 		return nil, err
 	}
-
-	return response.Data, nil
+	if page.Cursor != "" && response.NextCursor == nil {
+		return nil, fmt.Errorf("message page response omitted next_cursor")
+	}
+	return &response, nil
 }
 
 // GetRecentMessages gets recent messages from a session

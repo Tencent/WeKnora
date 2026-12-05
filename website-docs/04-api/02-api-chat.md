@@ -526,17 +526,25 @@ curl -X POST $BASE/api/v1/messages/chat-history-index/clear \
 
 ### GET /api/v1/messages/:session_id/load
 
-用途：加载会话消息（时间游标向前翻页）。权限：Viewer+；API key `chat`/full。
+用途：加载会话消息，每页从旧到新排列，使用不透明游标读取更早历史。权限：Viewer+；API key `chat`/full。
 
 | 查询参数 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
-| `limit` | int | 否 | 默认 20 |
-| `before_time` | string | 否 | RFC3339/RFC3339Nano 时间戳 |
+| `limit` | int | 否 | 默认 20，服务端最多返回 200 条 |
+| `cursor` | string | 否 | 上一页返回的非空 `next_cursor`；原样传回，不解析或自行构造 |
+| `before_time` | string | 否 | RFC3339/RFC3339Nano 时间戳，严格筛选 `created_at < before_time`；不能与 `cursor` 同时使用 |
 
-响应：200 `{"success":true,"data":[Message]}`（`id,session_id,role,content,is_completed,images,attachments,agent_steps,...`）
+响应：200 `{"success":true,"data":[Message],"next_cursor":"..."}`（消息含 `id,session_id,role,content,is_completed,images,attachments,agent_steps,...`）。
+
+所有成功页都返回 `next_cursor`，包括使用 `before_time` 定位的第一页。非空值用于下一次请求；空字符串 `""` 表示已到历史起点。不要仅按本页长度判断结束，也不要从消息的 `created_at` 生成下一页参数：多条消息可以拥有完全相同的时间戳。使用返回的游标继续时，不再发送 `before_time`。无效、属于其他会话的游标或同时提供两个定位参数返回 400。
 
 ```bash
 curl "$BASE/api/v1/messages/s-1/load?limit=20" -H "X-API-Key: $API_KEY"
+
+# NEXT_CURSOR 为上一页响应中的非空 next_cursor。
+curl --get "$BASE/api/v1/messages/s-1/load" \
+  --data-urlencode "limit=20" --data-urlencode "cursor=$NEXT_CURSOR" \
+  -H "X-API-Key: $API_KEY"
 ```
 
 ### DELETE /api/v1/messages/:session_id/:id

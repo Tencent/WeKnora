@@ -102,8 +102,10 @@ export async function agentChat(data: {
   });
 }
 
-export async function getMessageList(data: { session_id: string; limit: number, created_at: string }) {
-  if (data.created_at) {
+export async function getMessageList(data: { session_id: string; limit: number, created_at: string; cursor?: string }) {
+  if (data.cursor) {
+    return get(`/api/v1/messages/${data.session_id}/load?cursor=${encodeURIComponent(data.cursor)}&limit=${data.limit}`);
+  } else if (data.created_at) {
     return get(`/api/v1/messages/${data.session_id}/load?before_time=${encodeURIComponent(data.created_at)}&limit=${data.limit}`);
   } else {
     return get(`/api/v1/messages/${data.session_id}/load?limit=${data.limit}`);

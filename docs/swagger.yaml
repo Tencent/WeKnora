@@ -12531,6 +12531,19 @@ definitions:
         example: false
         type: boolean
     type: object
+  internal_handler.MessageHistoryResponse:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.Message'
+        type: array
+      next_cursor:
+        type: string
+        x-agent: true
+        x-agent-response: true
+      success:
+        type: boolean
+    type: object
   internal_handler.MessageResponse:
     properties:
       message:
@@ -24747,7 +24760,13 @@ paths:
         type: integer
         x-agent: true
         x-agent-maximum: "20"
-      - description: 在此时间之前的消息（RFC3339Nano格式）
+      - description: 上一页的 next_cursor；不可与 before_time 同时使用
+        in: query
+        name: cursor
+        type: string
+        x-agent: true
+        x-agent-max-bytes: "1024"
+      - description: 旧版时间定位（严格早于 RFC3339Nano）；后续使用 next_cursor
         in: query
         name: before_time
         type: string
@@ -24764,18 +24783,15 @@ paths:
       - application/json
       responses:
         "200":
-          description: 消息列表
+          description: 消息列表及 next_cursor（空字符串表示结束）
           schema:
-            allOf:
-            - $ref: '#/definitions/internal_handler.DataResponse'
-            - properties:
-                data:
-                  items:
-                    $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.Message'
-                  type: array
-              type: object
+            $ref: '#/definitions/internal_handler.MessageHistoryResponse'
         "400":
-          description: 请求参数错误
+          description: 请求参数错误或游标无效
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "404":
+          description: 会话不存在或不可读取
           schema:
             $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
       security:
@@ -24788,7 +24804,8 @@ paths:
         id: message.list
         risk: read
       x-agent-hint: The latest messages of one of the user's conversations, oldest
-        first. For earlier ones, pass the created_at of the first message as before_time.
+        first. Continue with next_cursor until it is empty; before_time is legacy
+        time positioning only.
   /messages/chat-history-index/clear:
     post:
       description: 暂停消息索引，删除索引知识、分块和向量，保留原始会话和消息。失败后保持暂停，可重试。

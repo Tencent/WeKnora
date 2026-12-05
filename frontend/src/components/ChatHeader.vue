@@ -328,16 +328,17 @@ async function copyMarkdown(): Promise<void> {
   if (!session || busyAction.value) return
   busyAction.value = 'markdown'
   try {
-    const messages = await collectAllSessionMessages(async (beforeTime, limit) => {
+    const messages = await collectAllSessionMessages(async (beforeTime, limit, cursor) => {
       const response: any = await getMessageList({
         session_id: session.id,
         created_at: beforeTime,
         limit,
+        cursor,
       })
       if (!response?.success || !Array.isArray(response.data)) {
         throw new Error(response?.message || 'failed to load session messages')
       }
-      return response.data
+      return response
     })
     const markdown = buildSessionMarkdown({
       sessionId: session.id,

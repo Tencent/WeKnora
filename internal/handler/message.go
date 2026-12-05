@@ -23,12 +23,12 @@ import (
 const (
 	// defaultMessagesPageSize is the page size used when a client omits the
 	// limit or sends a non-positive one.
-	defaultMessagesPageSize = 20
+	defaultMessagesPageSize = types.DefaultMessageHistoryLimit
 	// maxMessagesPageSize bounds the client-supplied page size of the message
 	// read endpoints. Without an upper bound a single request can ask for an
 	// arbitrarily large page; the search path additionally multiplies the
 	// forwarded value for a bounded over-fetch.
-	maxMessagesPageSize = 200
+	maxMessagesPageSize = types.MaxMessageHistoryLimit
 )
 
 // clampMessagesPageSize bounds a client-supplied page size to
@@ -162,6 +162,14 @@ func (h *MessageHandler) resolveResourceRewriter(c *gin.Context) (*storageurl.Re
 	return storageurl.NewRequestRewriter(ctx, mode, h.FileService, h.StorageResolver), nil
 }
 
+// MessageHistoryResponse preserves the message array and always carries
+// continuation metadata. An empty next_cursor is an authoritative end marker.
+type MessageHistoryResponse struct {
+	Success    bool             `json:"success"`
+	Data       []*types.Message `json:"data"`
+	NextCursor string           `json:"next_cursor" extensions:"x-agent,x-agent-response"`
+}
+
 // LoadMessages godoc
 // @Summary      加载消息历史
 // @Description  加载会话的消息历史，支持分页和时间筛选
@@ -170,14 +178,16 @@ func (h *MessageHandler) resolveResourceRewriter(c *gin.Context) (*storageurl.Re
 // @Produce      json
 // @Param        session_id     path      string  true   "会话ID"  extensions(x-agent)
 // @Param        limit          query     int     false  "返回数量"  default(20)  minimum(1)  extensions(x-agent,x-agent-maximum=20)
-// @Param        before_time    query     string  false  "在此时间之前的消息（RFC3339Nano格式）"  extensions(x-agent)
+// @Param        cursor         query     string  false  "上一页的 next_cursor；不可与 before_time 同时使用"  extensions(x-agent,x-agent-max-bytes=1024)
+// @Param        before_time    query     string  false  "旧版时间定位（严格早于 RFC3339Nano）；后续使用 next_cursor"  extensions(x-agent)
 // @Param        resource_urls  query     string  false  "文件引用形式，public 返回可加载直链"  Enums(handle, public)  default(handle)
-// @Success      200            {object}  handler.DataResponse{data=[]types.Message}  "消息列表"
-// @Failure      400          {object}  errors.AppError         "请求参数错误"
+// @Success      200            {object}  handler.MessageHistoryResponse  "消息列表及 next_cursor（空字符串表示结束）"
+// @Failure      400          {object}  errors.AppError         "请求参数错误或游标无效"
+// @Failure      404          {object}  errors.AppError         "会话不存在或不可读取"
 // @Security     Bearer
 // @Security     ApiKeyAuth
 // @x-agent      {"id":"message.list","risk":"read"}
-// @x-agent-hint "The latest messages of one of the user's conversations, oldest first. For earlier ones, pass the created_at of the first message as before_time."
+// @x-agent-hint "The latest messages of one of the user's conversations, oldest first. Continue with next_cursor until it is empty; before_time is legacy time positioning only."
 // @Router       /messages/{session_id}/load [get]
 func (h *MessageHandler) LoadMessages(c *gin.Context) {
 	ctx := c.Request.Context()
@@ -212,75 +222,39 @@ func (h *MessageHandler) LoadMessages(c *gin.Context) {
 	}
 	limitInt = clampMessagesPageSize(limitInt)
 
-	// If no beforeTime is provided, retrieve the most recent messages
-	if beforeTimeStr == "" {
-		logger.Infof(ctx, "Getting recent messages for session, session ID: %s, limit: %d", sessionID, limitInt)
-		messages, err := h.MessageService.GetRecentMessagesBySession(ctx, sessionID, limitInt)
+	options := types.MessageHistoryOptions{Limit: limitInt, Cursor: c.Query("cursor")}
+	if options.Cursor != "" && beforeTimeStr != "" {
+		_ = c.Error(errors.NewBadRequestError("cursor and before_time are mutually exclusive"))
+		return
+	}
+	if beforeTimeStr != "" {
+		beforeTime, err := parseMessageBeforeTime(beforeTimeStr)
 		if err != nil {
-			if stderrors.Is(err, errors.ErrSessionNotFound) {
-				// PR #1309 plumbed user-scope into the message service's
-				// session existence check; non-owner / wrong-tenant lookups
-				// surface as ErrSessionNotFound. Map to 404 so clients can
-				// tell "wrong URL" from a real 5xx.
-				logger.Warnf(ctx, "Session not found, ID: %s", sessionID)
-				c.Error(errors.NewNotFoundError(err.Error()))
-				return
-			}
-			logger.ErrorWithFields(ctx, err, nil)
-			c.Error(errors.NewInternalServerError(err.Error()))
+			_ = c.Error(errors.NewBadRequestError("Invalid time format, please use RFC3339 or RFC3339Nano format"))
 			return
 		}
-
-		logger.Infof(
-			ctx,
-			"Successfully retrieved recent messages, session ID: %s, message count: %d",
-			sessionID, len(messages),
-		)
-		h.attachPendingPrompts(ctx, sessionID, messages)
-		c.JSON(http.StatusOK, gin.H{
-			"success": true,
-			"data":    rewriter.RewriteMessagesResponse(ctx, messages),
-		})
-		return
+		options.BeforeTime = &beforeTime
 	}
-
-	// If beforeTime is provided, parse the timestamp (RFC3339Nano or RFC3339).
-	beforeTime, err := parseMessageBeforeTime(beforeTimeStr)
-	if err != nil {
-		logger.Errorf(
-			ctx,
-			"Invalid time format, please use RFC3339/RFC3339Nano format, err: %v, beforeTimeStr: %s",
-			err, beforeTimeStr,
-		)
-		c.Error(errors.NewBadRequestError("Invalid time format, please use RFC3339 or RFC3339Nano format"))
-		return
-	}
-
-	// Retrieve messages before the specified timestamp
-	logger.Infof(ctx, "Getting messages before specific time, session ID: %s, before time: %s, limit: %d",
-		sessionID, beforeTime.Format(time.RFC3339Nano), limitInt)
-	messages, err := h.MessageService.GetMessagesBySessionBeforeTime(ctx, sessionID, beforeTime, limitInt)
+	page, err := h.MessageService.GetHistoryPage(ctx, sessionID, options)
 	if err != nil {
 		if stderrors.Is(err, errors.ErrSessionNotFound) {
-			// See note on the GetRecentMessagesBySession path above.
-			logger.Warnf(ctx, "Session not found, ID: %s", sessionID)
-			c.Error(errors.NewNotFoundError(err.Error()))
+			_ = c.Error(errors.NewNotFoundError(err.Error()))
+			return
+		}
+		if appErr, ok := errors.IsAppError(err); ok {
+			_ = c.Error(appErr)
 			return
 		}
 		logger.ErrorWithFields(ctx, err, nil)
-		c.Error(errors.NewInternalServerError(err.Error()))
+		_ = c.Error(errors.NewInternalServerError(err.Error()))
 		return
 	}
-
-	logger.Infof(
-		ctx,
-		"Successfully retrieved messages before time, session ID: %s, message count: %d",
-		sessionID, len(messages),
-	)
-	h.attachPendingPrompts(ctx, sessionID, messages)
-	c.JSON(http.StatusOK, gin.H{
-		"success": true,
-		"data":    rewriter.RewriteMessagesResponse(ctx, messages),
+	if page.Messages == nil {
+		page.Messages = []*types.Message{}
+	}
+	h.attachPendingPrompts(ctx, sessionID, page.Messages)
+	c.JSON(http.StatusOK, MessageHistoryResponse{
+		Success: true, Data: rewriter.RewriteMessagesResponse(ctx, page.Messages), NextCursor: page.NextCursor,
 	})
 }
 
