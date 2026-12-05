@@ -307,7 +307,6 @@ class EPUBParser(BaseParser):
     ) -> str:
         try:
             from bs4 import Comment
-            from markdownify import markdownify as md
 
             soup = BeautifulSoup(html_content, "lxml")
             for element in soup(["script", "style"]):
@@ -332,7 +331,7 @@ class EPUBParser(BaseParser):
                 self._rewrite_image_sources(soup, image_aliases, base_path)
             # A literal pipe in a cell must not become a GFM column delimiter.
             MHTMLParser._escape_table_cell_pipes(soup)
-            markdown_text = md(str(soup), heading_style="ATX")
+            markdown_text = MHTMLParser._render_markdown(soup)
             # Keep the blank lines and indentation that delimit Markdown blocks
             # (paragraphs, quotes, lists, tables, fenced code) and only collapse
             # runs of blank lines, as the MHTML and static HTML parsers do.
