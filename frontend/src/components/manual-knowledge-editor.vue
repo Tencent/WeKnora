@@ -20,6 +20,7 @@ import { sanitizeHTML, safeMarkdownToHTML, hydrateProtectedFileImages } from '@/
 import { continueListOnEnter, countContent, indentOnTab } from '@/utils/markdownEditing'
 import { useI18n } from 'vue-i18n'
 import AssistantActionsButton from '@/components/assistant/AssistantActionsButton.vue'
+import ManualRevisionDrawer from '@/components/ManualRevisionDrawer.vue'
 
 interface KnowledgeBaseOption {
   label: string
@@ -97,6 +98,8 @@ const contentLoading = ref(false)
 const saving = ref(false)
 const savingAction = ref<ManualStatus>('draft')
 const lastUpdatedAt = ref<string>('')
+const baseVersion = ref<number | undefined>()
+const historyVisible = ref(false)
 // Closing and reopening the drawer starts a new visit, even for the same ID.
 // Reads from an older visit must never replace the current editable document.
 let loadVersion = 0
@@ -670,7 +673,7 @@ const loadKnowledgeBases = async (version: number) => {
 
 const parseManualMetadata = (
   metadata: any,
-): { content: string; status: ManualStatus; updatedAt?: string } | null => {
+): { content: string; status: ManualStatus; updatedAt?: string; version?: number } | null => {
   if (!metadata) {
     return null
   }
@@ -685,6 +688,7 @@ const parseManualMetadata = (
         content: parsed.content || '',
         status,
         updatedAt: parsed.updated_at || parsed.updatedAt,
+        version: Number.isInteger(parsed.version) && parsed.version > 0 ? parsed.version : undefined,
       }
     }
   } catch (error) {
@@ -709,6 +713,7 @@ const loadKnowledgeContent = async (version: number) => {
 
     form.kbId = data.knowledge_base_id || form.kbId
     const meta = parseManualMetadata(data.metadata)
+    baseVersion.value = meta?.version
     form.title =
       data.title ||
       data.file_name?.replace(/\.md$/i, '') ||
@@ -743,6 +748,8 @@ const resetForm = () => {
   form.content = uiStore.manualEditorInitialContent || ''
   form.status = uiStore.manualEditorInitialStatus || 'draft'
   lastUpdatedAt.value = ''
+  baseVersion.value = undefined
+  historyVisible.value = false
   initialLoaded.value = false
   manualTagIds.value = mode.value === 'create' ? [...uiStore.selectedTagIds] : []
   selectionRange.start = 0
@@ -817,6 +824,7 @@ const handleSave = async (targetStatus: ManualStatus) => {
       status: string
       tag_ids?: string[]
       process_config?: KnowledgeProcessOverrides
+      base_version?: number
     } = {
       title: form.title.trim(),
       content: form.content,
@@ -862,6 +870,7 @@ const handleSave = async (targetStatus: ManualStatus) => {
     let kbId = form.kbId
 
     if (mode.value === 'edit' && currentKnowledgeId.value) {
+      payload.base_version = baseVersion.value
       response = await updateManualKnowledge(currentKnowledgeId.value, payload)
     } else {
       response = await createManualKnowledge(form.kbId, payload)
@@ -968,6 +977,8 @@ onBeforeUnmount(() => {
   >
     <template #footer-left>
       <div class="manual-editor-footer-meta">
+        <t-button v-if="mode === 'edit' && currentKnowledgeId" variant="text" theme="default"
+          @click="historyVisible = true">{{ t('manualEditor.history.open') }}</t-button>
         <t-tag size="small" theme="warning" variant="light" v-if="form.status === 'draft'">
           {{ $t('manualEditor.status.draftTag') }}
         </t-tag>
@@ -1158,6 +1169,8 @@ onBeforeUnmount(() => {
       <t-loading size="medium" :text="$t('manualEditor.loading.preparing')" />
     </div>
   </SettingDrawer>
+  <ManualRevisionDrawer :visible="visible && historyVisible" :knowledge-id="currentKnowledgeId || ''"
+    @update:visible="historyVisible = $event" />
 </template>
 
 <style scoped lang="less">

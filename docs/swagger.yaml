@@ -5870,6 +5870,9 @@ definitions:
     - MCPTransportStdio
   github_com_Tencent_WeKnora_internal_types.ManualKnowledgePayload:
     properties:
+      base_version:
+        description: BaseVersion detects edits made since the editor loaded this source.
+        type: integer
       channel:
         type: string
       content:
@@ -5898,6 +5901,32 @@ definitions:
         description: Document title.
         type: string
         x-agent: true
+    type: object
+  github_com_Tencent_WeKnora_internal_types.ManualKnowledgeRevision:
+    properties:
+      content:
+        type: string
+      created_at:
+        type: string
+      editor_id:
+        type: string
+      knowledge_id:
+        type: string
+      status:
+        type: string
+      title:
+        type: string
+      version:
+        type: integer
+    type: object
+  github_com_Tencent_WeKnora_internal_types.ManualKnowledgeRevisionPage:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.ManualKnowledgeRevision'
+        type: array
+      next_cursor:
+        type: integer
     type: object
   github_com_Tencent_WeKnora_internal_types.MatchType:
     enum:
@@ -21760,6 +21789,95 @@ paths:
         target: knowledge.get
       x-agent-hint: Runs in the background; follow it with knowledge.get_parse_progress.
         Search results change meanwhile.
+  /knowledge/{id}/revisions:
+    get:
+      parameters:
+      - description: 手工文档 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 只列出小于此版本的快照，默认 0
+        in: query
+        name: before
+        type: integer
+      - description: 每页数量，默认 20，最多 100
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.ManualKnowledgeRevisionPage'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 获取站内 Markdown 的全文修订列表
+      tags:
+      - 知识管理
+  /knowledge/{id}/revisions/{version}:
+    get:
+      parameters:
+      - description: 手工文档 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: 源版本号
+        in: path
+        name: version
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/internal_handler.DataResponse'
+            - properties:
+                data:
+                  $ref: '#/definitions/github_com_Tencent_WeKnora_internal_types.ManualKnowledgeRevision'
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError'
+      security:
+      - Bearer: []
+      - ApiKeyAuth: []
+      summary: 获取站内 Markdown 的全文快照
+      tags:
+      - 知识管理
   /knowledge/{id}/spans:
     get:
       consumes:
