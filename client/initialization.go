@@ -76,6 +76,22 @@ type ModelCheckResult struct {
 	Message string `json:"message,omitempty"`
 }
 
+// UnmarshalJSON accepts both result shapes the server uses: the multimodal
+// test reports "success", while the remote, embedding and rerank checks report
+// "available".
+func (r *ModelCheckResult) UnmarshalJSON(data []byte) error {
+	var raw struct {
+		Success   bool   `json:"success"`
+		Available bool   `json:"available"`
+		Message   string `json:"message"`
+	}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	r.Success, r.Message = raw.Success || raw.Available, raw.Message
+	return nil
+}
+
 // GetInitializationConfig returns a knowledge base's model configuration as a
 // secret-free KBModelConfigView. The server response nests config under
 // embedding/llm/rerank/multimodal and includes provider apiKey/baseUrl; this
@@ -207,18 +223,20 @@ func (c *Client) CheckOllamaModels(ctx context.Context, models []string) (map[st
 		return nil, err
 	}
 	var result struct {
-		Success bool            `json:"success"`
-		Data    map[string]bool `json:"data"`
+		Success bool `json:"success"`
+		Data    struct {
+			Models map[string]bool `json:"models"`
+		} `json:"data"`
 	}
 	if err := parseResponse(resp, &result); err != nil {
 		return nil, err
 	}
-	return result.Data, nil
+	return result.Data.Models, nil
 }
 
 // DownloadOllamaModel starts downloading an Ollama model
 func (c *Client) DownloadOllamaModel(ctx context.Context, modelName string) (*DownloadTask, error) {
-	req := map[string]string{"model": modelName}
+	req := map[string]string{"modelName": modelName}
 	resp, err := c.doRequest(ctx, http.MethodPost, "/api/v1/initialization/ollama/models/download", req, nil)
 	if err != nil {
 		return nil, err
