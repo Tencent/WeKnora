@@ -1,12 +1,12 @@
 # Upstream full commit coverage
 
-## Batch155 source checkpoint
+## Batch159 source checkpoint
 
-Frozen local `221065525c6b3f67de36816db59d1f97eaf30b7a`; upstream final `71c32af9273482e0dad013d0e3bea2f4d719516c`. Registry **851 REVIEWED / 0 STALE**; original853 **16 PENDING**; full1242 **391 PENDING**.
+887 REVIEWED; original853 0 PENDING; full1242 355 PENDING.36 independent source reviews=16 original unresolved+20 ancestral;1436 literal paths.
 
-25 first-public originals =24 first independent reviews +1 recovered private review. Five existing primary bindings and two dependency-only records add0 reviews. See [155-module-batch-source-review.md](155-module-batch-source-review.md) and [source receipts](evidence/batch155-source-coverage.json).
+Source bindings remain221/4d. Publication context `70be2902ea8c52bdbe30c5860623b38a443ec20b` is not a source rebind.19-row session/title and13-row evaluation revalidation are independent appendices only; existing851 registry rows unchanged. See [159-module-batch-source-review.md](159-module-batch-source-review.md) and [evidence](evidence/batch159-source-coverage.json).
 
-SOURCE_REVIEW_ONLY. Root CI/deployment/Orca/Codex/MCP/3059/RPC evidence remains separately attributed; no business A/B or production completion is asserted by this documentation batch.
+SOURCE_REVIEW_ONLY. Tests/deployment/business/private-corpus acceptance NOT_RUN by this writer.
 
 
 | Commit | Interval | Original presence | Semantic review | Decision | Domain | PR | Subject |
@@ -23,7 +23,7 @@ SOURCE_REVIEW_ONLY. Root CI/deployment/Orca/Codex/MCP/3059/RPC evidence remains 
 | dcc89d4b2df9 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend | 3034 | feat(system): add admin UI for creating users (#3034) |
 | 3d3bb7f6d1ac | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend | 3039 | fix(system): keep one-time create-user passwords and copy full account details (#3039) |
 | 316db899d824 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | wiki |  | fix(security): reject traversal in local prefixes, task IDs, and wiki sort |
-| b037e2626071 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | retrieval | 3064 | fix(chat): keep OCR/caption text of scanned-page image hits in merge (#3064) |
+| b037e2626071 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | retrieval | 3064 | fix(chat): keep OCR/caption text of scanned-page image hits in merge (#3064) |
 | 4fb0b0871957 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | BETTER_LOCAL | models | 3063 | fix(initialization): pass stored ExtraConfig to model connection test |
 | 801005f736b5 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other |  | fix(knowledge): keep long non-ASCII folder names valid UTF-8 |
 | 160c806b946a | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | datasource |  | feat(datasource): keep the source document's last-modified time through ingestion |
@@ -32,11 +32,11 @@ SOURCE_REVIEW_ONLY. Root CI/deployment/Orca/Codex/MCP/3059/RPC evidence remains 
 | 7d5c13ba8e63 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend |  | fix(organization): 修正成员权限说明中编辑角色的共享知识库权限 |
 | 6f5a9c8c3124 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend |  | feat(frontend): expose HTTP status on API responses via $httpStatus |
 | fee252e936e6 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend | 3047 | refactor(system): extract reset-password popup into ResetPasswordDialog (#3047) |
-| 91a24fc37657 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | retrieval | 2997 | fix: sanitize qdrant string payloads (#2997) |
+| 91a24fc37657 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | retrieval | 2997 | fix: sanitize qdrant string payloads (#2997) |
 | 01377b686c7f | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend |  | fix: persist cleared IM knowledge bases |
 | 25a930b9a092 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend |  | fix(preview): stop routing legacy .doc/.ppt to the OOXML previewers |
 | f7cc5969e3bf | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | other |  | feat(mcp): add manual knowledge update tool |
-| 2544fedcd356 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | retrieval |  | fix: report embedding dimension mismatches |
+| 2544fedcd356 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | retrieval |  | fix: report embedding dimension mismatches |
 | 25fcbb9401ec | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | BETTER_LOCAL | wiki |  | fix(wiki): treat rate-limit-shaped 403 responses as transient |
 | 5fa50711e27a | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend |  | fix(ui): prevent invite registration form header overlap |
 | 86136b25e3eb | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other | 3069 | fix(session): serve org-shared KB images through the message file proxy (#3069) |
@@ -109,8 +109,8 @@ SOURCE_REVIEW_ONLY. Root CI/deployment/Orca/Codex/MCP/3059/RPC evidence remains 
 | 6ccc5cedf11d | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime | 3245 | feat(sandbox): add a graphical desktop to session sandboxes (#3245) |
 | b94612a7ecf2 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime | 3230 | fix(agent): PUT no longer erases the avatar, and driver errors stay server-side (#3230) |
 | a84f86689265 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend |  | fix(i18n): add missing MCP OAuth locale keys |
-| f8daa8d785cd | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | retrieval |  | fix(retrieval): floor ES script_score cosine at 0 to stop 400s on negative similarity |
-| 86f090347304 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | retrieval |  | fix: report qdrant update failures |
+| f8daa8d785cd | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | retrieval |  | fix(retrieval): floor ES script_score cosine at 0 to stop 400s on negative similarity |
+| 86f090347304 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | retrieval |  | fix: report qdrant update failures |
 | 780f2beb5af3 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime |  | fix(agent): stop emitting terminal answer events for retryable empty stops |
 | 9d67a0eb4d83 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | wiki | 3109 | fix: clean up wiki data when deleting knowledge base (#3109) |
 | e1bbc50b6ebc | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | datasource |  | fix(feishu): preserve active streams during long-running QA |
@@ -136,11 +136,11 @@ SOURCE_REVIEW_ONLY. Root CI/deployment/Orca/Codex/MCP/3059/RPC evidence remains 
 | 5bcc43d728a2 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | models |  | refactor(frontend): share skill installer model configuration |
 | f2606629b320 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime |  | refactor(frontend): share skill install progress subscriptions |
 | 84c9871d16f9 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime |  | fix(browser): align BrowserSkill 0.3.0 and repair task lifecycle |
-| 38fee1e1f721 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | retrieval |  | fix(milvus): preserve keyword retrieval scores |
-| d8be87d94082 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | retrieval | 3343 | fix(retrieval): bound keyword-only BM25 scores before rerank (#3343) |
+| 38fee1e1f721 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | retrieval |  | fix(milvus): preserve keyword retrieval scores |
+| d8be87d94082 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | retrieval | 3343 | fix(retrieval): bound keyword-only BM25 scores before rerank (#3343) |
 | 55ec13ac4144 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other |  | fix(knowledge): stop deleting rows from blocking duplicate uploads |
 | e80f5dfbc799 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | retrieval |  | feat(web-search): add Serply provider |
-| 0ad08d41be7c | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | retrieval |  | fix(repository): make message keyword search work on SQLite and MySQL |
+| 0ad08d41be7c | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | retrieval |  | fix(repository): make message keyword search work on SQLite and MySQL |
 | fc7f37da9b6d | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other |  | fix(skills): stop racing background install in retry tests |
 | c9d5987a5d7b | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | models | 3336 | fix(initialization): stamp the KB's tenant onto created models |
 | 42e61639819d | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | retrieval | 3304 | feat(session): fork conversations from a historical user message (#3304) |
@@ -169,8 +169,8 @@ SOURCE_REVIEW_ONLY. Root CI/deployment/Orca/Codex/MCP/3059/RPC evidence remains 
 | 92e7c0ab37bb | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | wiki | 3381 | refactor(agent): consolidate knowledge retrieval tools into search_knowledge, read_document, list_documents (#3381) |
 | a8aa19f721f4 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend |  | fix(frontend): scale upload timeout with payload size |
 | ad5d6a8fc2e7 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | models |  | fix(agent): make read_document queries keyword-based and bound its pages |
-| 62bb9da270f7 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | retrieval |  | fix(agent): score search_knowledge reranks with the document title |
-| 2a6e5dcbb2c3 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | retrieval |  | fix(agent): allow keyword retry after search_knowledge rerank rejection |
+| 62bb9da270f7 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | retrieval |  | fix(agent): score search_knowledge reranks with the document title |
+| 2a6e5dcbb2c3 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | retrieval |  | fix(agent): allow keyword retry after search_knowledge rerank rejection |
 | a9c85fd17ed1 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend |  | fix(frontend): keep pipeline offsets within chart bounds |
 | 9d508c1c7a6a | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend | 3399 | feat(frontend): show overall progress for knowledge file uploads (#3399) |
 | 2be7bd40631d | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime | 3400 | fix(agent): search bound knowledge bases before answering, and pass suggested-question origins (#3400) |
@@ -185,7 +185,7 @@ SOURCE_REVIEW_ONLY. Root CI/deployment/Orca/Codex/MCP/3059/RPC evidence remains 
 | 2a6a9c251734 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime | 3420 | fix(ui): 优化知识库文档交互与对话布局 (#3420) |
 | a46a3c599678 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime | 3427 | fix(ui): 优化对话布局、导航与产物和引用展示 (#3427) |
 | aea51ecb6250 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | wiki |  | fix(wiki): batch taxonomy embeddings instead of one request per set |
-| ca88fe74aebe | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | retrieval |  | fix(embedding): preserve batching and concurrency limits for WeKnoraCloud |
+| ca88fe74aebe | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | BETTER_LOCAL | retrieval |  | fix(embedding): preserve batching and concurrency limits for WeKnoraCloud |
 | eec236b27f96 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | retrieval |  | fix(ui): 优化资源卡片、标签分组与共享空间创建布局 |
 | e986579731c5 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime |  | refactor(ui): 清理资源列表废弃组件和无效样式 |
 | 014f95f1394a | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime | 3430 | fix(ui): 统一资源图标并调整会话分叉标识 (#3430) |
@@ -196,7 +196,7 @@ SOURCE_REVIEW_ONLY. Root CI/deployment/Orca/Codex/MCP/3059/RPC evidence remains 
 | 7ea5bf434950 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other | 3291 | fix(image): stop appending KB custom instructions to the OCR prompt OCR提示词不再错误的附加图片解析用户自定义提示词 (#3291) |
 | 640e356e3117 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime |  | fix(browser): rebase BrowserSkill patches and use native session lifecycle |
 | 5c5d46d9fb55 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime |  | fix(ui): add resource list title icons and highlight shared filter |
-| 562b131e6c6c | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | retrieval | 3419 | fix(qdrant): treat a missing dimension collection as an empty delete target (#3419) |
+| 562b131e6c6c | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | retrieval | 3419 | fix(qdrant): treat a missing dimension collection as an empty delete target (#3419) |
 | bcfb6dfc1253 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other | 3440 | fix(storage): keep the SSRF redirect policy on the KS3 client (#3440) |
 | 68e21b6e7473 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other | 3385 | docs(env): warn against SEARXNG_PORT colliding with APP_PORT (#3385) |
 | 110134f1878c | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other | 3433 | test(im): close the lifecycle test database and keep its name unique (#3433) |
@@ -210,7 +210,7 @@ SOURCE_REVIEW_ONLY. Root CI/deployment/Orca/Codex/MCP/3059/RPC evidence remains 
 | 7fa6f028fcea | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend | 3467 | feat(chat): rework the saved-answer Markdown editor (#3467) |
 | 9b0b0910ba5a | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other |  | ci(lint): filter new issues from git instead of the PR patch API |
 | d4b9fd0c72e3 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime | 3469 | feat(session): in-place rewind with workspace checkpoint reset (#3469) |
-| 50bbf9ad5f7a | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | retrieval | 3484 | fix(embedding): two wire-level bugs in the remote embedders (#3484) |
+| 50bbf9ad5f7a | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | BETTER_LOCAL | retrieval | 3484 | fix(embedding): two wire-level bugs in the remote embedders (#3484) |
 | c40a9dd1940f | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | retrieval | 3470 | refactor(models): rebuild vendor integration on protocol + catalog + vendor layers (#3470) |
 | 9aa63c866ff4 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | models | 3489 | fix(models): correct four vendor request shapes that contradict the docs (#3489) |
 | d6c7665cb581 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | retrieval | 3488 | refactor(rerank): move the wire formats into protocol packages, and correct the vendor facts (#3488) |
@@ -226,12 +226,12 @@ SOURCE_REVIEW_ONLY. Root CI/deployment/Orca/Codex/MCP/3059/RPC evidence remains 
 | 2c5f90b78e2c | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other |  | chore: remove empty root package-lock.json |
 | 7d688cb8d360 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime | 3472 | feat(localsandbox): add host OS sandbox core and macOS Seatbelt backend (#3472) |
 | 4a9aa06274e6 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | models | 3503 | refactor(asr): move the wire format into protocol packages, and cover every vendor whose docs offer ASR (#3503) |
-| f307d3dc942c | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | parsing | 3495 | fix: remove temp file when TempFileContext write fails inside __enter__ (#3495) |
+| f307d3dc942c | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | parsing | 3495 | fix: remove temp file when TempFileContext write fails inside __enter__ (#3495) |
 | cab16dcacb39 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other | 2979 | fix(storage): strip storage-backend scope in local provider path normalization (#2979) |
 | 2d37f8fd7d18 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other |  | fix(container): wire shared agent lookup for MCP handler |
 | 41dde3b05f2e | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | retrieval | 3506 | refactor(models): delete the internal/models/provider façade (#3506) |
 | 56d075e213da | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime | 3471 | fix(sandbox): resolve a session's pinned sandbox in the workspace that owns it (#3471) |
-| cc82e75cb5ca | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | parsing |  | fix(parser): keep PDFs on builtin instead of defaulting to anydoc |
+| cc82e75cb5ca | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | BETTER_LOCAL | parsing |  | fix(parser): keep PDFs on builtin instead of defaulting to anydoc |
 | 4640a1ea0cf7 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | retrieval | 3513 | test(rerank): pin every vendor's request, and correct three facts the table surfaced (#3513) |
 | da049f04e0ac | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime |  | fix(browserskill): release connection capacity when members disconnect |
 | 58260d192c40 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend |  | fix(upload): accept XMind files before parser engine discovery |
@@ -248,7 +248,7 @@ SOURCE_REVIEW_ONLY. Root CI/deployment/Orca/Codex/MCP/3059/RPC evidence remains 
 | 0b4cd706c240 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other |  | fix(knowledge): stop synthesizing never-run stages as failed |
 | 5f1b7a2b3bdf | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other |  | style: trim the comments added in this branch to the repo's cap |
 | 22cbcdfa5789 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime | 3549 | feat(sandbox): run unpinned Lite sessions on the host OS sandbox (#3549) |
-| ae185dd1a940 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | parsing |  | fix(docreader): stop a non-ASCII base64 payload from failing the whole parse |
+| ae185dd1a940 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | parsing |  | fix(docreader): stop a non-ASCII base64 payload from failing the whole parse |
 | 6c4f86becb6f | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime |  | docs: point the RAG pipeline and agent docs at internal/modelcontext |
 | 78d7d862e076 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other |  | fix(chat): surface truncated quick answers |
 | 8783a993efd5 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other |  | fix(helm): point the MinIO image at quay.io |
@@ -274,7 +274,7 @@ SOURCE_REVIEW_ONLY. Root CI/deployment/Orca/Codex/MCP/3059/RPC evidence remains 
 | 2c6ae0c262fa | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other | 3477 | fix(session): reject invalid QA queries before session lookup (#3477) |
 | 171097f06e61 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | parsing | 3393 | feat(security): add a whitelist-only outbound mode that refuses before DNS (#3393) |
 | acd1a2a5a491 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | models | 3531 | docs(ollama): document embedding model config and RAM guidance (#3531) |
-| 06ae6bcf04e5 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | parsing | 2990 | fix(docreader): kill timed-out converter process groups (#2990) |
+| 06ae6bcf04e5 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | parsing | 2990 | fix(docreader): kill timed-out converter process groups (#2990) |
 | 23832fabad7b | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime | 3554 | feat(lite): let new chats bind a host project directory (#3554) |
 | c57766cc7606 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | wiki | 3602 | fix(tenant): stop wiki tasks of soft-deleted tenants from issuing model requests (#3602) |
 | 653307b5c72d | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | wiki | 3582 | fix(wiki): 整页重写被补全预算截断时续写，续写用尽则拒绝写回（长名单 146→119） (#3582) |
@@ -304,7 +304,7 @@ SOURCE_REVIEW_ONLY. Root CI/deployment/Orca/Codex/MCP/3059/RPC evidence remains 
 | e6284f4eacc8 | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime |  | fix(browser): let shared-space agents drive the caller's local browser |
 | 5d00985f7204 | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | other |  | docs: restructure the English and Chinese READMEs |
 | 44a1df60460f | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | wiki | 3679 | docs(readme): website-matched design for all four READMEs (#3679) |
-| 65d8129cb64f | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | retrieval | 3678 | fix(retriever/es): keep vectors and enabled state on CopyIndices (#3678) |
+| 65d8129cb64f | v0.8.2..v0.8.3 | ANCESTRY | REVIEWED | ALREADY_PRESENT | retrieval | 3678 | fix(retriever/es): keep vectors and enabled state on CopyIndices (#3678) |
 | 3cf0be2e9745 | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | other |  | fix(embed): warn at startup when no signing key is configured |
 | e22a8367efc9 | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | parsing |  | feat(docparser): support MinerU 4.0 V1 API for self-hosted MinerU |
 | 9253b2c1dc8f | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | models |  | fix(frontend): link docs to the public docs site instead of GitHub |
@@ -325,7 +325,7 @@ SOURCE_REVIEW_ONLY. Root CI/deployment/Orca/Codex/MCP/3059/RPC evidence remains 
 | ef938f9114cc | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | other |  | fix(logger): keep LLM debug records inside their directory |
 | 8a75bece6d49 | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | other |  | fix(mcp): close MCP connections on shutdown without blocking exit |
 | 27b0c84bfdb2 | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | parsing |  | fix(docparser): make the MinerU parse timeouts configurable |
-| 929dad5747fb | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | retrieval | 3689 | fix(weaviate): accept a class another worker created first (#3689) |
+| 929dad5747fb | v0.8.2..v0.8.3 | ANCESTRY | REVIEWED | ALREADY_PRESENT | retrieval | 3689 | fix(weaviate): accept a class another worker created first (#3689) |
 | 605d70fc528a | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | datasource | 3682 | fix(notion): 在资源发现失败时中止增量同步 (#3682) |
 | 5614c04d88f2 | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | wiki | 3645 | fix(feishu): stop Wiki pagination on repeated page tokens (#3645) |
 | 6eb3cce164f6 | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime | 3574 | fix(agent): 合并相邻 assistant 消息时保留 tool_calls，避免孤儿 tool 消息导致整轮 400 (#3574) |
@@ -385,7 +385,7 @@ SOURCE_REVIEW_ONLY. Root CI/deployment/Orca/Codex/MCP/3059/RPC evidence remains 
 | cf079b8dcd33 | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | models |  | fix(models): keep Retry-After on HTTPError and honour it in agent LLM retries |
 | 436d02fdf386 | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime |  | fix(compaction): 流因取消而关闭时不得当成空摘要成功返回 |
 | e39043f34b22 | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | wiki |  | fix(repository): 关键词 LIKE/ILIKE 检索补显式 ESCAPE，修复 Lite 上静默漏结果 |
-| 1912ba26c544 | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | retrieval |  | test(weaviate): 让并发建表的用例真的每个 worker 都去创建，消掉随机失败 |
+| 1912ba26c544 | v0.8.2..v0.8.3 | ANCESTRY | REVIEWED | ALREADY_PRESENT | retrieval |  | test(weaviate): 让并发建表的用例真的每个 worker 都去创建，消掉随机失败 |
 | f46c9905677b | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend |  | fix(embed): 开启 Host context 后点击追问建议不再返回 400 |
 | 75d2c1b58343 | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend |  | fix(frontend): normalize style guard paths |
 | 0c6b30cfa705 | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | other |  | fix(docs): spawn nested npm through Node on Windows |
@@ -474,7 +474,7 @@ SOURCE_REVIEW_ONLY. Root CI/deployment/Orca/Codex/MCP/3059/RPC evidence remains 
 | ae90546262a8 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | ADAPT | assistant-runtime |  | fix(frontend): avoid false unsaved changes warnings |
 | bcbd65a459e9 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | DEFER | datasource | 3782 | fix(datasource/dingtalk): Validate 不再因为某个工作区读不到就整库判失败 (#3782) |
 | 19542f2a1d95 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | DEFER | datasource | 3616 | feat(datasource): add Seafile data source connector (#3616) |
-| d2bc0df6a2af | v0.8.2..v0.8.3 | UNRESOLVED | PENDING | ADAPT | assistant-runtime | 3916 | feat(i18n): add Traditional Chinese (zh-TW) locale support (#3916) |
+| d2bc0df6a2af | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | DEFER | assistant-runtime | 3916 | feat(i18n): add Traditional Chinese (zh-TW) locale support (#3916) |
 | 1c528d83de39 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | DEFER | frontend | 3616,3916 | fix(i18n): add the zh-TW Seafile strings missing after #3616 and #3916 |
 | 0de62b2f8015 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | ADAPT | assistant-runtime |  | fix(chat): restore citation source navigation and soften highlights |
 | a729d1fc8c1c | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | MERGE | models |  | docs(models): state which rerank limits split requests and which fail the call |
@@ -555,7 +555,7 @@ SOURCE_REVIEW_ONLY. Root CI/deployment/Orca/Codex/MCP/3059/RPC evidence remains 
 | 9b031a657656 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | MERGE | retrieval | 3999 | fix: accept qdrant collection created concurrently (#3999) |
 | 7982c6a3bda4 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | MERGE | assistant-runtime | 4006 | fix(agent): accept adjacent prefixed Python string literals (#4006) |
 | 6a7094ceacd3 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | ALREADY_PRESENT | other | 4007 | fix(mcp): bound resource listing pagination (#4007) |
-| ecdcd14e1db5 | v0.8.2..v0.8.3 | UNRESOLVED | PENDING | ADAPT | other | 4178 | docs: refresh LICENSE third-party notices (#4178) |
+| ecdcd14e1db5 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | REJECT | other | 4178 | docs: refresh LICENSE third-party notices (#4178) |
 | c2edec192b5b | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | ADAPT | other | 4177 | docs: explain knowledge upload folder paths (#4177) |
 | 089711f92c50 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | ALREADY_PRESENT | other | 4179 | fix(mcp): ignore discover probe in resource list tests (#4179) |
 | 98362dd29698 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | ADAPT | frontend | 4159 | feat(gallery): filter images by source document (#4159) |
@@ -581,8 +581,8 @@ SOURCE_REVIEW_ONLY. Root CI/deployment/Orca/Codex/MCP/3059/RPC evidence remains 
 | 76ff398e0153 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | ADAPT | frontend | 4278 | fix(chat): locate citations in manual Markdown documents (#4278) |
 | 3b3b51931072 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | ADAPT | assistant-runtime | 4283 | fix(agent): clarify attachment image paths and chart readings (#4283) |
 | 3e22822c1d23 | v0.8.2..v0.8.3 | UNRESOLVED | REVIEWED | ADAPT | wiki | 4285 | chore(release): finalize v0.8.3 website and documentation (#4285) |
-| 6c3730a6adfd | v0.8.3..v0.9.0 | UNRESOLVED | PENDING | ADAPT | other | 4287 | fix(docs): stabilize anchor navigation and link release topics (#4287) |
-| 383d26535adc | v0.8.3..v0.9.0 | UNRESOLVED | PENDING | ADAPT | models | 4250 | feat(agent): persist human-in-the-loop prompts with a shared broker (#4250) |
+| 6c3730a6adfd | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | other | 4287 | fix(docs): stabilize anchor navigation and link release topics (#4287) |
+| 383d26535adc | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | models | 4250 | feat(agent): persist human-in-the-loop prompts with a shared broker (#4250) |
 | a77d83fe0ee4 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | BETTER_LOCAL | retrieval | 4300 | feat(search): add RRF controls in a tabbed settings popover (#4300) |
 | 234aa948db29 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | evaluation | 4304,5255 | docs(swagger): document the real request and response types (#4304) |
 | 687b17870699 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | wiki | 4302 | feat(agent): add the built-in WeKnora assistant with an operation catalog (#4302) |
@@ -596,7 +596,7 @@ SOURCE_REVIEW_ONLY. Root CI/deployment/Orca/Codex/MCP/3059/RPC evidence remains 
 | 6c23dac3b010 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | DEFER | models | 4333 | docs(site): add the model leaderboard page (#4333) |
 | a730a411d421 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | DEFER | assistant-runtime | 4327 | feat(agent): let the assistant manage FAQ entries (#4327) |
 | 450b6ed1b781 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | assistant-runtime | 4342 | feat(assistant): side panel, access levels and role-aware operations (#4342) |
-| 4d4acec418b5 | v0.8.3..v0.9.0 | UNRESOLVED | PENDING | ADAPT | wiki | 4344 | feat(assistant): manage agents and skills, separate history, refresh pages (#4344) |
+| 4d4acec418b5 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | wiki | 4344 | feat(assistant): manage agents and skills, separate history, refresh pages (#4344) |
 | aeeb72a61a19 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | DEFER | frontend | 4356 | fix(assistant): reject restored ordinary sessions (#4356) |
 | 2fbfb4471581 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | wiki | 4353 | feat(assistant): let the assistant manage knowledge bases (#4353) |
 | db7046b85eff | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | models | 3746 | refactor(image): turn the hard-coded image flow into configurable pipelines (#3746) |
@@ -614,11 +614,11 @@ SOURCE_REVIEW_ONLY. Root CI/deployment/Orca/Codex/MCP/3059/RPC evidence remains 
 | f0adfac3348e | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | models | 4397 | ﻿fix(models/api): cap non-streaming provider response bodies (#4397) |
 | e07a190219a9 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | assistant-runtime | 4374 | fix(tools): reject legacy binary .xls with an actionable error (#4374) |
 | 9a7aa48e4494 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | MERGE | other | 4320 | build(docker): mount the Go build cache when building the app image (#4320) |
-| 7115cb2a61e8 | v0.8.3..v0.9.0 | UNRESOLVED | PENDING | ADAPT | wiki | 4375 | feat(assistant): trial runs, session grants, page links, and MCP/model/skill management (#4375) |
+| 7115cb2a61e8 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | DEFER | wiki | 4375 | feat(assistant): trial runs, session grants, page links, and MCP/model/skill management (#4375) |
 | 86767d77e91b | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | BETTER_LOCAL | frontend | 4348 | fix(frontend): cap concurrent status requests in upload polling (#4348) |
 | ad63fc4b8caf | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | PARTIAL | frontend | 4354 | fix(frontend): label the parser engine the backend will actually pick (#4354) |
 | f5cfa0ff5fa8 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | retrieval | 4357 | fix(knowledge): leave the root span open while a retry is left (#4357) |
-| 0d7516ea0a07 | v0.8.3..v0.9.0 | UNRESOLVED | PENDING | ADAPT | retrieval | 4427 | feat(assistant): expand management operations and polish interaction UI (#4427) |
+| 0d7516ea0a07 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | retrieval | 4427 | feat(assistant): expand management operations and polish interaction UI (#4427) |
 | 8776a2d92d11 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | DEFER | assistant-runtime | 4429 | feat(assistant): let the assistant find skills and MCP services on the web (#4429) |
 | 345855b59cdb | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | REJECT | other | 4437 | fix(anydoc): upgrade patched zip dependency to 9 (#4437) |
 | 578ca1b5193b | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ALREADY_PRESENT | parsing | 4433 | fix(docreader): keep a pipe inside an HTML table cell in that cell (#4433) |
@@ -647,7 +647,7 @@ SOURCE_REVIEW_ONLY. Root CI/deployment/Orca/Codex/MCP/3059/RPC evidence remains 
 | f89a15e61c9f | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | MERGE | frontend | 4382 | fix(frontend): bundle PDF.js wasm decoders (#4382) |
 | 44d90beea22a | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | DEFER | parsing | 4424 | feat(docreader): 上传 HTML 只索引正文，与 URL 导入路径对齐（开关，默认关） (#4424) |
 | 2c0d8384398c | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ALREADY_PRESENT | datasource | 4399 | fix(feishu): stop logging tenant access token fragments (#4399) |
-| 966d841d1930 | v0.8.3..v0.9.0 | UNRESOLVED | PENDING | ADAPT | retrieval | 4438 | feat(assistant): add durable multi-agent collaboration and live task views (#4438) |
+| 966d841d1930 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | DEFER | retrieval | 4438 | feat(assistant): add durable multi-agent collaboration and live task views (#4438) |
 | 2e8b3aa729cc | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | models | 4472 | fix(agent): let open_page finish the turn with the answer above it (#4472) |
 | 737d237283ee | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | REJECT | assistant-runtime | 4476 | style(assistant): tone down the running child agent highlight (#4476) |
 | f07f7ff0282a | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | schema | 4489 | fix: reject invalid image inputs before multimodal extraction (#4489) |
@@ -690,7 +690,7 @@ SOURCE_REVIEW_ONLY. Root CI/deployment/Orca/Codex/MCP/3059/RPC evidence remains 
 | 1ba07b0f726e | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | retrieval | 4583 | fix(web-search): keep error previews valid UTF-8 (#4583) |
 | 9981c9fedd7e | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | other | 4581 | fix(faq): preserve disabled state when importing entries (#4581) |
 | e28c68cf552c | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | DEFER | models | 4579,4580,4729,5248,5334 | feat(background): shared background-work runtime (#4579) |
-| 92dfa6a1eef2 | v0.8.3..v0.9.0 | UNRESOLVED | PENDING | ADAPT | assistant-runtime | 4580 | feat(shell): async shell jobs for web and Lite (#4580) |
+| 92dfa6a1eef2 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | DEFER | assistant-runtime | 4580 | feat(shell): async shell jobs for web and Lite (#4580) |
 | 0388343534f9 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | BETTER_LOCAL | frontend | 4627 | fix(frontend): ignore stale document detail responses (#4627) |
 | 73903791eb44 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | DEFER | datasource | 4625 | fix(rss): preserve full text during article refresh failures (#4625) |
 | bc1ade36b933 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | PARTIAL | other | 4623 | fix: preserve shared resources during clone rollback (#4623) |
@@ -881,7 +881,7 @@ SOURCE_REVIEW_ONLY. Root CI/deployment/Orca/Codex/MCP/3059/RPC evidence remains 
 | f5b055319377 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ALREADY_PRESENT | models | 4766 | fix(models): preserve Responses API refusal text (#4766) |
 | 04bd71e5a008 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | assistant-runtime | 4774 | fix(agent): show matches in long file search lines (#4774) |
 | 25cdf45209ab | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ALREADY_PRESENT | evaluation | 4771 | fix(metric): normalize MAP by all relevant documents (#4771) |
-| 256a3f296686 | v0.8.3..v0.9.0 | UNRESOLVED | PENDING | ADAPT | assistant-runtime | 4076 | feat(lite): ask before host deletes and widen the sandbox on approval (#4076) |
+| 256a3f296686 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | assistant-runtime | 4076 | feat(lite): ask before host deletes and widen the sandbox on approval (#4076) |
 | c5de34d286f9 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | DEFER | frontend | 4824 | fix(frontend): show persisted approvals as parked instead of countdown (#4824) |
 | dacb9c2643bd | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | PARTIAL | evaluation | 4822 | feat: add workspace default settings for models and web search (#4822) |
 | c8c840607915 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | models |  | Implement DSML tool call extraction and filtering in OpenAI completions |
@@ -895,9 +895,9 @@ SOURCE_REVIEW_ONLY. Root CI/deployment/Orca/Codex/MCP/3059/RPC evidence remains 
 | 500d2ff43f10 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ALREADY_PRESENT | evaluation |  | fix(metric): preserve zero precision in unsmoothed BLEU |
 | c7e3ed396e7f | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ALREADY_PRESENT | evaluation |  | fix(metric): normalize NDCG against the full ideal ranking |
 | e8e0d2ed4bd6 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ALREADY_PRESENT | retrieval |  | fix(lite): skip empty tokenized FTS queries |
-| c73c06b4b0a9 | v0.8.3..v0.9.0 | UNRESOLVED | PENDING | ADAPT | retrieval | 4836 | feat: prepare v0.9.0 release with assistant onboarding (#4836) |
+| c73c06b4b0a9 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | DEFER | retrieval | 4836 | feat: prepare v0.9.0 release with assistant onboarding (#4836) |
 | f17ee8a8da90 | v0.8.3..v0.9.0 | UNRESOLVED | REVIEWED | ADAPT | evaluation | 4864 | docs: finalize v0.9.0 release notes and upgrade guidance (#4864) |
-| 6699eab85d0e | v0.9.0..v0.9.1 | UNRESOLVED | PENDING | ADAPT | assistant-runtime | 4785 | feat(sandbox): add session-isolated desktops and agent-browser login sharing (#4785) |
+| 6699eab85d0e | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | assistant-runtime | 4785 | feat(sandbox): add session-isolated desktops and agent-browser login sharing (#4785) |
 | 40192ace214c | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | DEFER | retrieval | 4792 | feat(websearch): add DeepSeek search and fetch (#4792) |
 | 791881b54b3b | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | models | 4862 | fix(vlm): treat an Ollama reply that stopped on length as truncated (#4862) |
 | a40d398be077 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | MERGE | models | 4854 | fix(ollama): reject chat responses without completion (#4854) |
@@ -1023,8 +1023,8 @@ SOURCE_REVIEW_ONLY. Root CI/deployment/Orca/Codex/MCP/3059/RPC evidence remains 
 | b0a542c11e49 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | DEFER | wiki | 5033 | fix(wiki): clarify graph detail slider and stabilize legend width (#5033) |
 | d9c1cf65f0d8 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | DEFER | assistant-runtime | 5035 | fix(sandbox): share one session browser between the desktop and the agent (#5035) |
 | cfad7756f802 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | DEFER | assistant-runtime | 5046 | fix(sandbox): raise the Cube template writable layer to 64G (#5046) |
-| 02e30e9f5f99 | v0.9.0..v0.9.1 | UNRESOLVED | PENDING | ADAPT | models | 5050 | feat(lite): add per-session host auto-review and scoped file approvals (#5050) |
-| 64fb9c0cc1d0 | v0.9.0..v0.9.1 | UNRESOLVED | PENDING | ADAPT | assistant-runtime | 5047 | feat(credential): encrypted vault and secure form for sandbox logins (#5047) |
+| 02e30e9f5f99 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | models | 5050 | feat(lite): add per-session host auto-review and scoped file approvals (#5050) |
+| 64fb9c0cc1d0 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | DEFER | assistant-runtime | 5047 | feat(credential): encrypted vault and secure form for sandbox logins (#5047) |
 | e3fb2335bf3f | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | assistant-runtime | 5031 | fix(browser): upgrade BrowserSkill to v0.4.1 (#5031) |
 | a16f838012a5 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | MERGE | other | 5178 | docs: fix KnowledgeQAStream example in English client README (#5178) |
 | 2050a2585315 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ALREADY_PRESENT | parsing | 5292 | fix(docreader): reject HTTP error pages during URL import (#5292) |
@@ -1251,5 +1251,5 @@ SOURCE_REVIEW_ONLY. Root CI/deployment/Orca/Codex/MCP/3059/RPC evidence remains 
 | 6087a8e1f69e | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | MERGE | other | 5734 | fix(knowledge): keep leading digits in generated questions (#5734) |
 | 032c67f30d63 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | other | 5751 | fix(client): reject trailing data in JSON responses (#5751) |
 | 89cb4ba6e41d | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | PARTIAL | wiki |  | fix(system): refine document progress UI, refresh flow, and backend filters |
-| ec25f57e55de | v0.9.0..v0.9.1 | UNRESOLVED | PENDING | ADAPT | retrieval | 5889 | chore(release): prepare v0.9.1 (#5889) |
-| 71c32af92734 | v0.9.0..v0.9.1 | UNRESOLVED | PENDING | ADAPT | assistant-runtime |  | fix(chat): anchor mention file browser above input and align popup styles |
+| ec25f57e55de | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | DEFER | retrieval | 5889 | chore(release): prepare v0.9.1 (#5889) |
+| 71c32af92734 | v0.9.0..v0.9.1 | UNRESOLVED | REVIEWED | ADAPT | assistant-runtime |  | fix(chat): anchor mention file browser above input and align popup styles |

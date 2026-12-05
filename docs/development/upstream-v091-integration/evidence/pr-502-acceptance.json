@@ -1,0 +1,574 @@
+{
+  "headRefOid": "5fe7049ce5e1013c3d931004e4747c8dab45c2d4",
+  "mergeCommit": {
+    "oid": "70be2902ea8c52bdbe30c5860623b38a443ec20b"
+  },
+  "mergedAt": "2026-12-05T02:06:10Z",
+  "number": 502,
+  "state": "MERGED",
+  "statusCheckRollup": [
+    {
+      "name": "Docker image and production startup smoke",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47462397074/job/145495736499",
+      "id": 145495736499,
+      "head_sha": "5fe7049ce5e1013c3d931004e4747c8dab45c2d4",
+      "startedAt": "2026-12-05T01:50:20Z",
+      "completedAt": "2026-12-05T01:59:36Z"
+    },
+    {
+      "name": "M1 Linux backend and MCP compatibility",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47462396965/job/145492015704",
+      "id": 145492015704,
+      "head_sha": "5fe7049ce5e1013c3d931004e4747c8dab45c2d4",
+      "startedAt": "2026-12-05T01:40:13Z",
+      "completedAt": "2026-12-05T01:58:59Z"
+    },
+    {
+      "name": "golangci-lint (.)",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47462396875/job/145490985519",
+      "id": 145490985519,
+      "head_sha": "5fe7049ce5e1013c3d931004e4747c8dab45c2d4",
+      "startedAt": "2026-12-05T01:37:00Z",
+      "completedAt": "2026-12-05T01:40:21Z"
+    },
+    {
+      "name": "Audit document change scope",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47462396965/job/145490940063",
+      "id": 145490940063,
+      "head_sha": "5fe7049ce5e1013c3d931004e4747c8dab45c2d4",
+      "startedAt": "2026-12-05T01:39:11Z",
+      "completedAt": "2026-12-05T01:39:34Z"
+    },
+    {
+      "name": "PostgreSQL fresh and existing KnowHub upgrade governance",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47462396965/job/145490940060",
+      "id": 145490940060,
+      "head_sha": "5fe7049ce5e1013c3d931004e4747c8dab45c2d4",
+      "startedAt": "2026-12-05T01:39:02Z",
+      "completedAt": "2026-12-05T01:40:25Z"
+    },
+    {
+      "name": "Frozen upstream source evidence",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47462396965/job/145490940038",
+      "id": 145490940038,
+      "head_sha": "5fe7049ce5e1013c3d931004e4747c8dab45c2d4",
+      "startedAt": "2026-12-05T01:38:03Z",
+      "completedAt": "2026-12-05T01:38:31Z"
+    },
+    {
+      "name": "Portal contracts, RBAC, race, and branding",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47462396965/job/145490939720",
+      "id": 145490939720,
+      "head_sha": "5fe7049ce5e1013c3d931004e4747c8dab45c2d4",
+      "startedAt": "2026-12-05T01:36:39Z",
+      "completedAt": "2026-12-05T01:46:07Z"
+    },
+    {
+      "name": "postgres",
+      "status": "COMPLETED",
+      "conclusion": "SKIPPED",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47462396946/job/145490890654",
+      "id": 145490890654,
+      "head_sha": "5fe7049ce5e1013c3d931004e4747c8dab45c2d4",
+      "startedAt": "2026-12-05T01:36:22Z",
+      "completedAt": "2026-12-05T01:36:15Z"
+    },
+    {
+      "name": "verify",
+      "status": "COMPLETED",
+      "conclusion": "SKIPPED",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47462396946/job/145490854483",
+      "id": 145490854483,
+      "head_sha": "5fe7049ce5e1013c3d931004e4747c8dab45c2d4",
+      "startedAt": "2026-12-05T01:36:15Z",
+      "completedAt": "2026-12-05T01:36:15Z"
+    },
+    {
+      "name": "Complete resilience race (${{ matrix.repetition }})",
+      "status": "COMPLETED",
+      "conclusion": "SKIPPED",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47462396946/job/145490854052",
+      "id": 145490854052,
+      "head_sha": "5fe7049ce5e1013c3d931004e4747c8dab45c2d4",
+      "startedAt": "2026-12-05T01:36:15Z",
+      "completedAt": "2026-12-05T01:36:15Z"
+    },
+    {
+      "name": "evaluation-model-governor-redis-and-race",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47462397076/job/145490853016",
+      "id": 145490853016,
+      "head_sha": "5fe7049ce5e1013c3d931004e4747c8dab45c2d4",
+      "startedAt": "2026-12-05T01:36:18Z",
+      "completedAt": "2026-12-05T01:42:10Z"
+    },
+    {
+      "name": "security",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47462397052/job/145490852904",
+      "id": 145490852904,
+      "head_sha": "5fe7049ce5e1013c3d931004e4747c8dab45c2d4",
+      "startedAt": "2026-12-05T01:37:23Z",
+      "completedAt": "2026-12-05T01:40:11Z"
+    },
+    {
+      "name": "evaluation-datasets-postgres-and-race",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47462397142/job/145490852731",
+      "id": 145490852731,
+      "head_sha": "5fe7049ce5e1013c3d931004e4747c8dab45c2d4",
+      "startedAt": "2026-12-05T01:38:33Z",
+      "completedAt": "2026-12-05T01:41:26Z"
+    },
+    {
+      "name": "defaults-and-retained-results",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47462396929/job/145490852582",
+      "id": 145490852582,
+      "head_sha": "5fe7049ce5e1013c3d931004e4747c8dab45c2d4",
+      "startedAt": "2026-12-05T01:36:17Z",
+      "completedAt": "2026-12-05T01:39:29Z"
+    },
+    {
+      "name": "browser",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47462397052/job/145490852565",
+      "id": 145490852565,
+      "head_sha": "5fe7049ce5e1013c3d931004e4747c8dab45c2d4",
+      "startedAt": "2026-12-05T01:36:17Z",
+      "completedAt": "2026-12-05T01:40:58Z"
+    },
+    {
+      "name": "Format, vet, test, and build",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47462397074/job/145490852532",
+      "id": 145490852532,
+      "head_sha": "5fe7049ce5e1013c3d931004e4747c8dab45c2d4",
+      "startedAt": "2026-12-05T01:36:31Z",
+      "completedAt": "2026-12-05T01:50:18Z"
+    },
+    {
+      "name": "evaluation-center-postgres-race",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47462396994/job/145490852483",
+      "id": 145490852483,
+      "head_sha": "5fe7049ce5e1013c3d931004e4747c8dab45c2d4",
+      "startedAt": "2026-12-05T01:36:48Z",
+      "completedAt": "2026-12-05T01:44:56Z"
+    },
+    {
+      "name": "profiles",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47462397016/job/145490852298",
+      "id": 145490852298,
+      "head_sha": "5fe7049ce5e1013c3d931004e4747c8dab45c2d4",
+      "startedAt": "2026-12-05T01:36:17Z",
+      "completedAt": "2026-12-05T01:39:09Z"
+    },
+    {
+      "name": "snapshots-and-workers",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47462396955/job/145490852287",
+      "id": 145490852287,
+      "head_sha": "5fe7049ce5e1013c3d931004e4747c8dab45c2d4",
+      "startedAt": "2026-12-05T01:36:17Z",
+      "completedAt": "2026-12-05T01:39:01Z"
+    },
+    {
+      "name": "Personal MCP authenticated concurrency and SSE isolation",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47462396983/job/145490852260",
+      "id": 145490852260,
+      "head_sha": "5fe7049ce5e1013c3d931004e4747c8dab45c2d4",
+      "startedAt": "2026-12-05T01:36:17Z",
+      "completedAt": "2026-12-05T01:39:55Z"
+    },
+    {
+      "name": "defaults",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47462396984/job/145490852245",
+      "id": 145490852245,
+      "head_sha": "5fe7049ce5e1013c3d931004e4747c8dab45c2d4",
+      "startedAt": "2026-12-05T01:36:17Z",
+      "completedAt": "2026-12-05T01:45:52Z"
+    },
+    {
+      "name": "private-diagnostics-race",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47462396930/job/145490852211",
+      "id": 145490852211,
+      "head_sha": "5fe7049ce5e1013c3d931004e4747c8dab45c2d4",
+      "startedAt": "2026-12-05T01:36:17Z",
+      "completedAt": "2026-12-05T01:40:05Z"
+    },
+    {
+      "name": "backend",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47462396873/job/145490852117",
+      "id": 145490852117,
+      "head_sha": "5fe7049ce5e1013c3d931004e4747c8dab45c2d4",
+      "startedAt": "2026-12-05T01:36:17Z",
+      "completedAt": "2026-12-05T01:40:05Z"
+    },
+    {
+      "name": "content-clock-postgres",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47462396873/job/145490852092",
+      "id": 145490852092,
+      "head_sha": "5fe7049ce5e1013c3d931004e4747c8dab45c2d4",
+      "startedAt": "2026-12-05T01:36:17Z",
+      "completedAt": "2026-12-05T01:36:47Z"
+    },
+    {
+      "name": "accounting",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47462396983/job/145490852033",
+      "id": 145490852033,
+      "head_sha": "5fe7049ce5e1013c3d931004e4747c8dab45c2d4",
+      "startedAt": "2026-12-05T01:36:17Z",
+      "completedAt": "2026-12-05T01:39:21Z"
+    },
+    {
+      "name": "postgres-proof-and-race",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47462396868/job/145490851917",
+      "id": 145490851917,
+      "head_sha": "5fe7049ce5e1013c3d931004e4747c8dab45c2d4",
+      "startedAt": "2026-12-05T01:36:17Z",
+      "completedAt": "2026-12-05T01:45:56Z"
+    },
+    {
+      "name": "frontend",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47462396873/job/145490851772",
+      "id": 145490851772,
+      "head_sha": "5fe7049ce5e1013c3d931004e4747c8dab45c2d4",
+      "startedAt": "2026-12-05T01:36:17Z",
+      "completedAt": "2026-12-05T01:38:01Z"
+    },
+    {
+      "name": "detect lint modules",
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47462396875/job/145490851651",
+      "id": 145490851651,
+      "head_sha": "5fe7049ce5e1013c3d931004e4747c8dab45c2d4",
+      "startedAt": "2026-12-05T01:36:17Z",
+      "completedAt": "2026-12-05T01:36:38Z"
+    }
+  ],
+  "url": "https://github.com/suoak/WeKnora/pull/502",
+  "pullRequestStatusCheckRollup": [
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-05T01:36:15Z",
+      "conclusion": "SKIPPED",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47462396946/job/145490854483",
+      "name": "verify",
+      "startedAt": "2026-12-05T01:36:15Z",
+      "status": "COMPLETED",
+      "workflowName": "Datasource Sync Execution Gate"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-05T01:50:18Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47462397074/job/145490852532",
+      "name": "Format, vet, test, and build",
+      "startedAt": "2026-12-05T01:36:31Z",
+      "status": "COMPLETED",
+      "workflowName": "App"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-05T01:45:52Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47462396984/job/145490852245",
+      "name": "defaults",
+      "startedAt": "2026-12-05T01:36:17Z",
+      "status": "COMPLETED",
+      "workflowName": "Enterprise Model Defaults"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-05T01:39:09Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47462397016/job/145490852298",
+      "name": "profiles",
+      "startedAt": "2026-12-05T01:36:17Z",
+      "status": "COMPLETED",
+      "workflowName": "Enterprise profiles"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-05T01:39:29Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47462396929/job/145490852582",
+      "name": "defaults-and-retained-results",
+      "startedAt": "2026-12-05T01:36:17Z",
+      "status": "COMPLETED",
+      "workflowName": "Evaluation enterprise model defaults"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-05T01:40:05Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47462396930/job/145490852211",
+      "name": "private-diagnostics-race",
+      "startedAt": "2026-12-05T01:36:17Z",
+      "status": "COMPLETED",
+      "workflowName": "Evaluation private diagnostics"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-05T01:36:38Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47462396875/job/145490851651",
+      "name": "detect lint modules",
+      "startedAt": "2026-12-05T01:36:17Z",
+      "status": "COMPLETED",
+      "workflowName": "Go Lint"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-05T01:38:01Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47462396873/job/145490851772",
+      "name": "frontend",
+      "startedAt": "2026-12-05T01:36:17Z",
+      "status": "COMPLETED",
+      "workflowName": "Knowledge experience and unified search"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-05T01:39:21Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47462396983/job/145490852033",
+      "name": "accounting",
+      "startedAt": "2026-12-05T01:36:17Z",
+      "status": "COMPLETED",
+      "workflowName": "MCP usage accounting"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-05T01:45:56Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47462396868/job/145490851917",
+      "name": "postgres-proof-and-race",
+      "startedAt": "2026-12-05T01:36:17Z",
+      "status": "COMPLETED",
+      "workflowName": "Personal Exact File Recovery"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-05T01:40:11Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47462397052/job/145490852904",
+      "name": "security",
+      "startedAt": "2026-12-05T01:37:23Z",
+      "status": "COMPLETED",
+      "workflowName": "Platform user management"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-05T01:39:34Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47462396965/job/145490940063",
+      "name": "Audit document change scope",
+      "startedAt": "2026-12-05T01:39:11Z",
+      "status": "COMPLETED",
+      "workflowName": "Portal Final Gate"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-05T01:44:56Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47462396994/job/145490852483",
+      "name": "evaluation-center-postgres-race",
+      "startedAt": "2026-12-05T01:36:48Z",
+      "status": "COMPLETED",
+      "workflowName": "Upstream v091 evaluation center"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-05T01:39:01Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47462396955/job/145490852287",
+      "name": "snapshots-and-workers",
+      "startedAt": "2026-12-05T01:36:17Z",
+      "status": "COMPLETED",
+      "workflowName": "Upstream v091 evaluation concurrency"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-05T01:41:26Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47462397142/job/145490852731",
+      "name": "evaluation-datasets-postgres-and-race",
+      "startedAt": "2026-12-05T01:38:33Z",
+      "status": "COMPLETED",
+      "workflowName": "Upstream v091 evaluation datasets"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-05T01:42:10Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47462397076/job/145490853016",
+      "name": "evaluation-model-governor-redis-and-race",
+      "startedAt": "2026-12-05T01:36:18Z",
+      "status": "COMPLETED",
+      "workflowName": "Upstream v091 evaluation model governor"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-05T01:36:15Z",
+      "conclusion": "SKIPPED",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47462396946/job/145490890654",
+      "name": "postgres",
+      "startedAt": "2026-12-05T01:36:22Z",
+      "status": "COMPLETED",
+      "workflowName": "Datasource Sync Execution Gate"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-05T01:59:36Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47462397074/job/145495736499",
+      "name": "Docker image and production startup smoke",
+      "startedAt": "2026-12-05T01:50:20Z",
+      "status": "COMPLETED",
+      "workflowName": "App"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-05T01:40:21Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47462396875/job/145490985519",
+      "name": "golangci-lint (.)",
+      "startedAt": "2026-12-05T01:37:00Z",
+      "status": "COMPLETED",
+      "workflowName": "Go Lint"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-05T01:40:05Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47462396873/job/145490852117",
+      "name": "backend",
+      "startedAt": "2026-12-05T01:36:17Z",
+      "status": "COMPLETED",
+      "workflowName": "Knowledge experience and unified search"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-05T01:39:55Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47462396983/job/145490852260",
+      "name": "Personal MCP authenticated concurrency and SSE isolation",
+      "startedAt": "2026-12-05T01:36:17Z",
+      "status": "COMPLETED",
+      "workflowName": "MCP usage accounting"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-05T01:40:58Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47462397052/job/145490852565",
+      "name": "browser",
+      "startedAt": "2026-12-05T01:36:17Z",
+      "status": "COMPLETED",
+      "workflowName": "Platform user management"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-05T01:38:31Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47462396965/job/145490940038",
+      "name": "Frozen upstream source evidence",
+      "startedAt": "2026-12-05T01:38:03Z",
+      "status": "COMPLETED",
+      "workflowName": "Portal Final Gate"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-05T01:36:15Z",
+      "conclusion": "SKIPPED",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47462396946/job/145490854052",
+      "name": "Complete resilience race (${{ matrix.repetition }})",
+      "startedAt": "2026-12-05T01:36:15Z",
+      "status": "COMPLETED",
+      "workflowName": "Datasource Sync Execution Gate"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-05T01:36:47Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47462396873/job/145490852092",
+      "name": "content-clock-postgres",
+      "startedAt": "2026-12-05T01:36:17Z",
+      "status": "COMPLETED",
+      "workflowName": "Knowledge experience and unified search"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-05T01:46:07Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47462396965/job/145490939720",
+      "name": "Portal contracts, RBAC, race, and branding",
+      "startedAt": "2026-12-05T01:36:39Z",
+      "status": "COMPLETED",
+      "workflowName": "Portal Final Gate"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-05T01:40:25Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47462396965/job/145490940060",
+      "name": "PostgreSQL fresh and existing KnowHub upgrade governance",
+      "startedAt": "2026-12-05T01:39:02Z",
+      "status": "COMPLETED",
+      "workflowName": "Portal Final Gate"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-05T01:58:59Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/suoak/WeKnora/actions/runs/47462396965/job/145492015704",
+      "name": "M1 Linux backend and MCP compatibility",
+      "startedAt": "2026-12-05T01:40:13Z",
+      "status": "COMPLETED",
+      "workflowName": "Portal Final Gate"
+    }
+  ]
+}

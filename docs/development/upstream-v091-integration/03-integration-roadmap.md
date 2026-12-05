@@ -1,5 +1,13 @@
 # 分专项执行路线
 
+## Batch159 source checkpoint
+
+887 REVIEWED; original853 0 PENDING; full1242 355 PENDING.36 independent source reviews=16 original unresolved+20 ancestral;1436 literal paths.
+
+Source bindings remain221/4d. Publication context `70be2902ea8c52bdbe30c5860623b38a443ec20b` is not a source rebind.19-row session/title and13-row evaluation revalidation are independent appendices only; existing851 registry rows unchanged. See [159-module-batch-source-review.md](159-module-batch-source-review.md) and [evidence](evidence/batch159-source-coverage.json).
+
+SOURCE_REVIEW_ONLY. Tests/deployment/business/private-corpus acceptance NOT_RUN by this writer.
+
 ## Batch155 source checkpoint
 
 Frozen local `221065525c6b3f67de36816db59d1f97eaf30b7a`; upstream final `71c32af9273482e0dad013d0e3bea2f4d719516c`. Registry **851 REVIEWED / 0 STALE**; original853 **16 PENDING**; full1242 **391 PENDING**.
