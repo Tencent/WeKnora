@@ -245,8 +245,9 @@ func extractTitle(text string) string {
 	lines := strings.Split(text, "\n")
 	if len(lines) > 0 {
 		title := strings.TrimSpace(lines[0])
-		if len(title) > 100 {
-			title = title[:100] + "..."
+		characters := []rune(title)
+		if len(characters) > 100 {
+			title = string(characters[:100]) + "..."
 		}
 		return title
 	}
