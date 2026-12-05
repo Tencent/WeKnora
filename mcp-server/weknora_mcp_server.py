@@ -294,16 +294,21 @@ class WeKnoraClient:
         if isinstance(agents, dict):
             agents = agents.get("list", agents.get("items", []))
         needle = agent_id_or_name.lower()
-        name_match = None
+        name_matches: list[str] = []
         for agent in (agents or []):
             if not isinstance(agent, dict):
                 continue
             if agent.get("id") == agent_id_or_name:
                 return agent["id"]
-            if name_match is None and agent.get("name", "").lower() == needle:
-                name_match = agent["id"]
-        if name_match is not None:
-            return name_match
+            if agent.get("name", "").lower() == needle:
+                name_matches.append(agent["id"])
+        if len(name_matches) > 1:
+            raise ValueError(
+                f"Agent name {agent_id_or_name!r} matches {len(name_matches)} agents "
+                f"({', '.join(name_matches)}). Use the id instead."
+            )
+        if name_matches:
+            return name_matches[0]
         raise ValueError(
             f"Agent {agent_id_or_name!r} not found. "
             "Use list_agents to see available agent IDs and names."
