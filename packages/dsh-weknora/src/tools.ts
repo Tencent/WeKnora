@@ -137,7 +137,8 @@ function projectNamedDocuments(
     const id = typeof document.id === 'string' ? document.id : ''
     const kbId = typeof document.knowledge_base_id === 'string' ? document.knowledge_base_id : ''
     if (id === '' || already.has(id)) continue
-    if (wanted.size > 0 ? !wanted.has(id) : !scope.has(kbId)) continue
+    if (wanted.size > 0 && !wanted.has(id)) continue
+    if (scope.size > 0 && !scope.has(kbId)) continue
     const title = typeof document.title === 'string' && document.title.trim() !== ''
       ? document.title.trim()
       : typeof document.file_name === 'string' ? document.file_name : id
