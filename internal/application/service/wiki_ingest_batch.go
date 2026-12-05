@@ -444,7 +444,7 @@ func (s *wikiIngestService) ProcessWikiIngest(ctx context.Context, t *asynq.Task
 	if synthesisModelID == "" {
 		modelErr = ErrModelNotFound
 	} else {
-		chatModel, modelErr = s.modelService.GetChatModel(ctx, synthesisModelID)
+		chatModel, modelErr = s.modelService.GetChatModel(wikiModelContext(ctx, kb), synthesisModelID)
 	}
 	if modelErr != nil && s.progressRepo == nil {
 		exitStatus = "get_chat_model_failed"
@@ -1502,7 +1502,7 @@ func (s *wikiIngestService) ProcessWikiFinalize(ctx context.Context, t *asynq.Ta
 
 	indexRebuilt := false
 	if kb.IsWikiAutoGenerateEnabled() && changeDesc.Len() > 0 && synthesisModelID != "" {
-		chatModel, mErr := s.modelService.GetChatModel(ctx, synthesisModelID)
+		chatModel, mErr := s.modelService.GetChatModel(wikiModelContext(ctx, kb), synthesisModelID)
 		if mErr != nil {
 			logger.Warnf(ctx, "wiki finalize: get chat model failed: %v", mErr)
 		} else if err := s.rebuildIndexPage(ctx, chatModel, payload, changeDesc.String(), lang,
