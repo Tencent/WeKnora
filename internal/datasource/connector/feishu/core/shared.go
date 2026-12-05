@@ -194,8 +194,8 @@ func FeishuErrorItemMeta(err error, extra map[string]string) map[string]string {
 // so the inline `- 文件名` list and the produced sub-items can never disagree.
 var parseableAttachmentExts = map[string]bool{
 	".pdf": true, ".md": true, ".markdown": true,
-	".xlsx": true, ".xls": true, ".csv": true,
-	".doc": true, ".docx": true, ".ppt": true, ".pptx": true,
+	".xlsx": true, ".xls": true, ".et": true, ".csv": true,
+	".doc": true, ".docx": true, ".wps": true, ".ppt": true, ".pptx": true, ".dps": true,
 }
 
 // MinAttachmentBytes filters out decorative micro-files.

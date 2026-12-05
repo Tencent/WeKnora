@@ -266,8 +266,13 @@ docreader:
 
   # -- Container security context
   securityContext:
-    # runAsNonRoot: true  # Disabled - official images run as root
+    runAsNonRoot: true
+    runAsUser: 10001
+    runAsGroup: 10001
+    readOnlyRootFilesystem: true
     allowPrivilegeEscalation: false
+    capabilities:
+      drop: ["ALL"]
 
   # -- Environment variables
   env:
@@ -448,6 +453,8 @@ ingress:
 #     --set secrets.jwtSecret=<secure-random-string>
 #
 secrets:
+  # -- Shared DocReader RPC token. Generated and retained on upgrade by default.
+  docreaderToken: ""
   # -- Database username
   dbUser: postgres
   # -- Database password (REQUIRED: change in production)

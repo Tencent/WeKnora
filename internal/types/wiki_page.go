@@ -257,6 +257,8 @@ type WikiPage struct {
 	// sync from background jobs) leave it untouched so it can be used as a
 	// real "the page was edited" signal.
 	Version int `json:"version" gorm:"default:1" extensions:"x-agent"`
+	// ProgressSnapshot 绑定进度写入前的完整读取状态，不落库、不对外暴露，也不改变版本语义。
+	ProgressSnapshot string `json:"-" gorm:"-"`
 	// LastEditSource records who authored the CURRENT version: pipeline |
 	// agent | user | revert. Empty for legacy rows (treated as pipeline).
 	// When the version is superseded this value travels into the revision
@@ -658,6 +660,7 @@ func (c *WikiConfig) Scan(value interface{}) error {
 
 // WikiPageListRequest represents a request to list wiki pages with filtering
 type WikiPageListRequest struct {
+	SourceRef       string      `json:"source_ref,omitempty"` // source document ID
 	KnowledgeBaseID string      `json:"knowledge_base_id"`
 	PageType        string      `json:"page_type,omitempty"`      // filter by type
 	Status          string      `json:"status,omitempty"`         // filter by status

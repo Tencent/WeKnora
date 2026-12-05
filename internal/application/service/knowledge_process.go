@@ -4626,7 +4626,14 @@ func (s *knowledgeService) convert(
 	if processOverrides, err := knowledge.ProcessOverrides(); err == nil && processOverrides != nil {
 		uploadOverrides = processOverrides.ParserEngineOverrides
 	}
-	mergedOverrides := MergeParserEngineOverrides(tenantOverrides, uploadOverrides)
+	mergedOverrides, mergeErr := MergeParserEngineOverrides(tenantOverrides, uploadOverrides)
+	if mergeErr != nil {
+		// Retrying the same stored configuration cannot make it safe.
+		_, _ = s.failKnowledge(ctx, knowledge, true, "%v", mergeErr)
+		s.failStage(ctx, knowledge.ID, types.StageDocReader,
+			werrors.ErrCodeDocReaderParseFailed, mergeErr.Error(), mergeErr)
+		return nil, nil
+	}
 	applyParserRuleOverrides(mergedOverrides, eff.ChunkingConfig, fileType)
 	if err := validateParserEngineOverrideURLs(mergedOverrides); err != nil {
 		logger.Errorf(ctx, "Parser endpoint rejected for SSRF protection: %v", err)
@@ -4858,7 +4865,10 @@ func (s *knowledgeService) preflightReparseEngine(
 	if po, err := knowledge.ProcessOverrides(); err == nil && po != nil {
 		uploadOverrides = po.ParserEngineOverrides
 	}
-	overrides := MergeParserEngineOverrides(s.getParserEngineOverridesFromContext(ctx), uploadOverrides)
+	overrides, err := MergeParserEngineOverrides(s.getParserEngineOverridesFromContext(ctx), uploadOverrides)
+	if err != nil {
+		return err
+	}
 	applyParserRuleOverrides(overrides, eff.ChunkingConfig, fileType)
 
 	engine := eff.ChunkingConfig.ResolveParserEngine(fileType)

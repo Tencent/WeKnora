@@ -100,6 +100,7 @@ export default {
     descriptionPlaceholder: 'Enter service description',
     transportType: 'Transport Type',
     serviceUrl: 'Service URL',
+    endpointChangeWarning: 'Changing the URL or transport clears saved keys, tokens and request headers. Enter them again after saving. For a service with OAuth grants, create a new service.',
     serviceUrlPlaceholder: 'https://example.com/mcp',
     enableService: 'Enable Service',
     authConfig: 'Authentication',
