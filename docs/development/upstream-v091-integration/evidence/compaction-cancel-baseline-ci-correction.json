@@ -1,0 +1,17 @@
+{
+  "run": 47511364138,
+  "job": 145647143615,
+  "artifact": 15928559125,
+  "artifact_sha256": "eb8a9e49756aff8098ba39f0d820dfbdb5e649aa9a89345b7a389f32e7cdbbc3",
+  "baseline": "7b26564355bb385e7baaa6a25b0cf476f45dbdc9",
+  "observed_failed_cases": [
+    "TestCompactCancellationDoesNotCreateCheckpoint/before_compaction",
+    "TestCompactCancellationDoesNotCreateCheckpoint/while_summarizing_history",
+    "TestCompactCancellationDoesNotCreateCheckpoint/while_summarizing_the_live_turn_prefix"
+  ],
+  "baseline_defect_reproduced": true,
+  "initial_workflow_result": "FAIL",
+  "reason": "Evidence verifier expected an obsolete testify message. All three behavioral assertions actually failed with nil instead of context.Canceled.",
+  "corrected_verifier_on_retained_artifact": "PASS",
+  "candidate_race_result": "NOT_RUN"
+}

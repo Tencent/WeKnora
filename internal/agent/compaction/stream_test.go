@@ -152,5 +152,5 @@ func TestSummarizationIsNotRetriedOnceTheTurnIsCancelled(t *testing.T) {
 
 	_, err = c.summarize(ctx, reactTurn(2), 0, "", initialSummarizationInstructions, 1024)
 	require.Error(t, err)
-	assert.EqualValues(t, 2, chatModel.opened.Load(), "one open for streamSummary, one for summarize")
+	assert.Zero(t, chatModel.opened.Load(), "an already-canceled turn must not open a provider stream")
 }
