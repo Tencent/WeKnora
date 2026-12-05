@@ -18,6 +18,10 @@ func processConfigBoolPtr(v bool) *bool {
 	return &v
 }
 
+func processConfigIntPtr(v int) *int {
+	return &v
+}
+
 func testKBWithGraphEnabled(enabled bool) *types.KnowledgeBase {
 	return &types.KnowledgeBase{
 		IndexingStrategy: types.IndexingStrategy{GraphEnabled: enabled},
@@ -149,7 +153,8 @@ func TestBuildSplitterConfigFromChunking_UsesEffectiveChunkingConfig(t *testing.
 	}
 	overrides := &types.KnowledgeProcessOverrides{
 		ChunkingConfig: &types.ChunkingConfigOverride{
-			ChunkingConfig: types.ChunkingConfig{ChunkSize: 1500, ChunkOverlap: 120, Strategy: "character"},
+			ChunkingConfig: types.ChunkingConfig{ChunkSize: 1500, Strategy: "character"},
+			ChunkOverlap:   processConfigIntPtr(120),
 		},
 	}
 	eff := ResolveProcessConfig(kb, overrides)
@@ -739,6 +744,46 @@ func TestBuildSplitterConfigFromChunking_PreservesWikiOnlyZeroOverlap(t *testing
 
 	require.Equal(t, 2048, cfg.ChunkSize)
 	require.Equal(t, 0, cfg.ChunkOverlap)
+}
+
+func TestDocumentChunkOverlapZeroSurvivesProcessConfigRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	kb := &types.KnowledgeBase{
+		ChunkingConfig: types.ChunkingConfig{ChunkSize: 512, ChunkOverlap: 100},
+	}
+	tests := []struct {
+		name    string
+		request string
+		want    int
+	}{
+		{"omitted", `{"process_config":{"chunking_config":{"chunk_size":640}}}`, 100},
+		{"null", `{"process_config":{"chunking_config":{"chunk_size":640,"chunk_overlap":null}}}`, 100},
+		{"disabled", `{"process_config":{"chunking_config":{"chunk_size":640,"chunk_overlap":0}}}`, 0},
+		{"positive", `{"process_config":{"chunking_config":{"chunk_size":640,"chunk_overlap":50}}}`, 50},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var request types.KnowledgeListReparsePayload
+			require.NoError(t, json.Unmarshal([]byte(tc.request), &request))
+			effective := ResolveProcessConfig(kb, request.ProcessConfig)
+			assert.Equal(t, tc.want, effective.ChunkingConfig.ChunkOverlap, "decoded request")
+
+			taskJSON, err := json.Marshal(request)
+			require.NoError(t, err)
+			var task types.KnowledgeListReparsePayload
+			require.NoError(t, json.Unmarshal(taskJSON, &task))
+
+			var knowledge types.Knowledge
+			require.NoError(t, knowledge.SetProcessOverrides(task.ProcessConfig))
+			stored, err := knowledge.ProcessOverrides()
+			require.NoError(t, err)
+			effective = ResolveProcessConfig(kb, stored)
+			splitter := buildSplitterConfigFromChunking(effective.ChunkingConfig)
+			assert.Equal(t, tc.want, splitter.ChunkOverlap, "after queued payload and metadata")
+			assert.Equal(t, 640, splitter.ChunkSize, "other chunking overrides still apply")
+		})
+	}
 }
 
 func TestDocumentTokenLimitSurvivesProcessConfigRoundTrip(t *testing.T) {
