@@ -848,7 +848,7 @@ import {
   installArtifactLinkRenderer,
 } from '@/utils/sandboxArtifactRefs';
 import type { ProtectedFileAccessContext } from '@/utils/protectedFileAccess';
-import { unwrapFinalAnswerWrappers, thinkingEqualsAnswer } from '@/utils/finalAnswer';
+import { collectDuplicateThinkingIds, thinkingEventContent, unwrapFinalAnswerWrappers } from '@/utils/finalAnswer';
 import { getAgentToolIconName } from '@/utils/agent-tool-icons';
 import { getMcpToolDisplayType, getMcpToolTitle, mcpToolResultOutput } from '@/utils/mcpToolDisplay';
 import { getCatalogToolDisplayType, getCatalogToolTitle } from '@/utils/catalogToolDisplay';
@@ -2174,13 +2174,7 @@ const isThinkingLikeEvent = (event: any): boolean => {
 };
 
 // Extract thinking content from an event
-const getThinkingContent = (event: any): string => {
-  if (event.type === 'thinking') return event.content || '';
-  if (event.type === 'tool_call' && event.tool_name === 'thinking') {
-    return event.tool_data?.thought || event.output || '';
-  }
-  return '';
-};
+const getThinkingContent = (event: any): string => thinkingEventContent(event);
 
 // Get a short summary snippet from thinking content for display in the header
 const getThinkingSummary = (event: any): string => {
@@ -2319,25 +2313,17 @@ const hiddenThinkingEventIds = computed<Set<string>>(() => {
   // against the concatenated answer content and hide on match. Superseded
   // preambles are excluded: they are the retracted tool-round narration, not
   // the final answer, and are intentionally shown in the steps as titles.
+  // This covers `thinking` tool calls too (issue #670): a model that writes
+  // its conclusion into the thinking tool and then repeats it as the answer
+  // must not show the same text twice.
   const answerContent = stream
     .filter((e: any) => e.type === 'answer' && !e.superseded && e.content)
     .map((e: any) => e.content)
     .join('');
   if (answerContent.trim()) {
     const merged = buildFullEventList(stream);
-    for (const e of merged) {
-      if (e.type !== 'thinking' || !e.event_id) continue;
-      if (hidden.has(e.event_id)) continue;
-      // Hide a step card that duplicates the final answer. Match the body, or a
-      // title-only card (a relocated preamble) whose title equals the answer —
-      // but keep cards that still carry a distinct reasoning body so the
-      // reasoning stays visible.
-      const bodyMatches = e.content && thinkingEqualsAnswer(e.content, answerContent);
-      const titleOnlyMatches = e.title && !(e.content && e.content.trim()) &&
-        thinkingEqualsAnswer(e.title, answerContent);
-      if (bodyMatches || titleOnlyMatches) {
-        hidden.add(e.event_id);
-      }
+    for (const id of collectDuplicateThinkingIds(merged, answerContent, hidden)) {
+      hidden.add(id);
     }
   }
 
@@ -2358,6 +2344,7 @@ const intermediateEvents = computed(() => {
     // branch for this type and would otherwise emit an empty node.
     if (e.type === 'user_message_injected') return false;
     if (e.type === 'thinking' && e.event_id && hidden.has(e.event_id)) return false;
+    if (e.type === 'tool_call' && e.tool_name === 'thinking' && e.tool_call_id && hidden.has(e.tool_call_id)) return false;
     return true;
   });
 });
