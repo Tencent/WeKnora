@@ -174,6 +174,21 @@ if err != nil {
 
 ### Example: Managing Knowledge Chunks
 
+For content-only or enable-only changes, use `UpdateChunkFields`: nil preserves the stored value and a pointer to false explicitly disables the chunk. The legacy `UpdateChunk` value fields send their zero values.
+
+```go
+chunk, err := apiClient.GetChunkByIDOnly(context.Background(), chunkID)
+if err == nil {
+    isEnabled := false
+    _, err = apiClient.UpdateChunkFields(context.Background(), chunk.KnowledgeID, chunk.ID,
+        &client.UpdateChunkFieldsRequest{IsEnabled: &isEnabled, ExpectedRevision: &chunk.ContentRevision})
+}
+if err != nil {
+    // Handle errors, including HTTP 409 revision conflicts.
+}
+```
+
+
 Set `UpdateChunkRequest.ExpectedRevision` to a pointer to the target chunk's `ContentRevision`
 to prevent overwriting a newer edit. On HTTP 409, reread and reconcile before retrying.
 A nil pointer omits the check; a pointer to zero checks the initial revision.
