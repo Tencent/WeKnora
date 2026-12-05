@@ -471,13 +471,13 @@ func (s *knowledgeService) processChunks(ctx context.Context,
 			"failed to resolve vector store", err)
 	}
 
+	cleanupEngine := retrieveEngine
 	if err == nil {
-		// Scope the resolved engine, including bound stores, before cleanup,
-		// storage estimation or indexing. A BM25 evaluation must not embed its
-		// corpus merely because the shared engine also supports vectors.
-		retrieveEngine, err = evaluationIndexEngine(ctx, retrieveEngine)
+		// Validate requested write capabilities before removing old chunks.
+		// Ordinary cleanup still covers engines disabled since the last parse.
+		retrieveEngine, cleanupEngine, err = knowledgeIndexEngines(ctx, kb, retrieveEngine)
 		if err != nil {
-			return fmt.Errorf("evaluation indexing scope: %w", err)
+			return fmt.Errorf("knowledge indexing scope: %w", err)
 		}
 	}
 
@@ -493,7 +493,7 @@ func (s *knowledgeService) processChunks(ctx context.Context,
 
 		// 删除旧的索引数据 — only when vector/keyword indexing is enabled
 		if embeddingModel != nil {
-			if err := retrieveEngine.DeleteByKnowledgeIDList(
+			if err := cleanupEngine.DeleteByKnowledgeIDList(
 				ctx,
 				[]string{
 					knowledge.ID,
