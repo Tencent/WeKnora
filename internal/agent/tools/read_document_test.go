@@ -154,15 +154,12 @@ func (r *readDocChunkRepo) ListPagedChunksByKnowledgeID(
 		return nil, 0, r.listErr
 	}
 	r.requests = append(r.requests, *page)
-	start := (page.Page - 1) * page.PageSize
-	end := start + page.PageSize
+	start := page.Offset()
 	total := int64(len(r.ordered))
 	if start >= len(r.ordered) {
 		return nil, total, nil
 	}
-	if end > len(r.ordered) {
-		end = len(r.ordered)
-	}
+	end := start + min(page.Limit(), len(r.ordered)-start)
 	out := make([]*types.Chunk, end-start)
 	copy(out, r.ordered[start:end])
 	return out, total, nil
@@ -275,8 +272,8 @@ func TestReadDocumentPagesFromExactOffset(t *testing.T) {
 	if res.Data["next_offset"] != 9 || res.Data["total_chunks"] != int64(12) || res.Data["fetched_chunks"] != 4 {
 		t.Fatalf("pagination data = %+v", res.Data)
 	}
-	if len(repo.requests) != 2 {
-		t.Fatalf("an unaligned window needs exactly two page fetches, got %v", repo.requests)
+	if len(repo.requests) != 1 {
+		t.Fatalf("an unaligned window should need one repository call, got %v", repo.requests)
 	}
 	info, _ := res.Data["document"].(map[string]interface{})
 	if info["title"] != "Engine Manual" || info["file_type"] != "pdf" || info["chunk_count"] != int64(12) {
@@ -300,8 +297,8 @@ func TestReadDocumentUnalignedWindowReachesDocumentEnd(t *testing.T) {
 	if _, ok := res.Data["next_offset"]; ok {
 		t.Fatalf("nothing remains after chunk-8: %+v", res.Data)
 	}
-	if len(repo.requests) != 2 {
-		t.Fatalf("expected the second page to be fetched, requests=%v", repo.requests)
+	if len(repo.requests) != 1 {
+		t.Fatalf("a final unaligned window should need one repository call, got %v", repo.requests)
 	}
 }
 

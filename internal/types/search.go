@@ -318,6 +318,15 @@ type Pagination struct {
 	Page int `form:"page"      json:"page"      binding:"omitempty,min=1"`
 	// Page size
 	PageSize int `form:"page_size" json:"page_size" binding:"omitempty,min=1,max=1000"`
+
+	offsetOverride *int
+}
+
+// NewOffsetPagination selects a zero-based row window for internal callers.
+// Public page/page_size binding keeps using page-derived offsets.
+func NewOffsetPagination(offset, pageSize int) *Pagination {
+	offset = max(offset, 0)
+	return &Pagination{PageSize: pageSize, offsetOverride: &offset}
 }
 
 // GetPage gets the page number, default is 1
@@ -341,6 +350,9 @@ func (p *Pagination) GetPageSize() int {
 
 // Offset gets the offset for database query
 func (p *Pagination) Offset() int {
+	if p.offsetOverride != nil {
+		return *p.offsetOverride
+	}
 	return (p.GetPage() - 1) * p.GetPageSize()
 }
 

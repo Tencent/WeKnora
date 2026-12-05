@@ -362,6 +362,32 @@ func TestListPagedChunksByKnowledgeID_FiltersEnabledState(t *testing.T) {
 	assert.Len(t, allChunks, 2)
 }
 
+func TestListPagedChunksByKnowledgeID_ExactOffsetAfterFiltering(t *testing.T) {
+	db := setupChunkTestDB(t)
+	repo := NewChunkRepository(db)
+	ctx := context.Background()
+	var rows []*types.Chunk
+	for _, id := range []string{"c", "0-disabled", "a", "b"} {
+		chunk := makeChunk("kb-1", "knowledge", types.ChunkTypeText)
+		chunk.ID = id
+		chunk.ChunkIndex = 1
+		rows = append(rows, chunk)
+	}
+	require.NoError(t, repo.CreateChunks(ctx, rows))
+	require.NoError(t, db.Model(&types.Chunk{}).Where("id = ?", "0-disabled").Update("is_enabled", false).Error)
+
+	enabled := true
+	window, total, err := repo.ListPagedChunksByKnowledgeID(
+		ctx, 1, "knowledge", types.NewOffsetPagination(1, 2),
+		[]types.ChunkType{types.ChunkTypeText}, nil, "", "", "", "", &enabled,
+	)
+	require.NoError(t, err)
+	assert.EqualValues(t, 3, total)
+	require.Len(t, window, 2)
+	assert.Equal(t, "b", window[0].ID)
+	assert.Equal(t, "c", window[1].ID)
+}
+
 func TestListPagedChunksByKnowledgeID_StableFAQOrdering(t *testing.T) {
 	db := setupChunkTestDB(t)
 	repo := NewChunkRepository(db)
