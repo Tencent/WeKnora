@@ -418248,6 +418248,1885 @@
       "independent_new_semantic_review_count": 1,
       "recovered_private_review_count": 0,
       "first_public_original_coverage_count": 1
+    },
+    "a9d71038b6657fda5e01a85ad085b861c2021758": {
+      "decision": "ALREADY_PRESENT",
+      "upstream_prs": [
+        3552
+      ],
+      "reviewed_local_sha": "7b26564355bb385e7baaa6a25b0cf476f45dbdc9",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "original_parent_sha": "c7601b2d2aaf298939b5ce775970c3005044d74a",
+      "original_commit_paths": [
+        "internal/models/api/openaicompletions/golden_test.go",
+        "internal/models/api/openaicompletions/request.go",
+        "internal/models/runtime/catalog_test.go",
+        "internal/models/runtime/resolve.go"
+      ],
+      "original_parent_blobs": {
+        "internal/models/api/openaicompletions/golden_test.go": "d7c4d3ba4a941cddd172b55064af4b7ec898076e",
+        "internal/models/api/openaicompletions/request.go": "a949891f5e8f854a0eb659a9df67a731f7c5d234",
+        "internal/models/runtime/catalog_test.go": "fcecaafa59c4f800e542e3b6675fc2266698a614",
+        "internal/models/runtime/resolve.go": "7e821233ecc5d573ac2c8004f3a00c366313a7dd"
+      },
+      "original_blobs": {
+        "internal/models/api/openaicompletions/golden_test.go": "663ad3328288141e0aba49676030aa07e1560bdc",
+        "internal/models/api/openaicompletions/request.go": "7e57ca21bdf474cbb8d010d369b0c6eca22d8edd",
+        "internal/models/runtime/catalog_test.go": "05e1032f817b81c39395b2c1239c41dee1b4352b",
+        "internal/models/runtime/resolve.go": "c6d454756a951641b0f1ec0bcc4ede5e39055ee5"
+      },
+      "local_blobs": {
+        "internal/models/api/openaicompletions/golden_test.go": "663ad3328288141e0aba49676030aa07e1560bdc",
+        "internal/models/api/openaicompletions/request.go": "7e57ca21bdf474cbb8d010d369b0c6eca22d8edd",
+        "internal/models/runtime/catalog_test.go": "05e1032f817b81c39395b2c1239c41dee1b4352b",
+        "internal/models/runtime/resolve.go": "805eb082089ef71687a09b8ae9838fb34742840d"
+      },
+      "upstream_final_blobs": {
+        "internal/models/api/openaicompletions/golden_test.go": "73b01e72d5c14bdfc211a4f7b2016fac3d9081bf",
+        "internal/models/api/openaicompletions/request.go": "fd80074833f83b54c17b4f76e7d7764a232a030c",
+        "internal/models/runtime/catalog_test.go": "05e1032f817b81c39395b2c1239c41dee1b4352b",
+        "internal/models/runtime/resolve.go": "04534736a96551dccac94fa0a277eb31b5801ab0"
+      },
+      "source_evidence": [
+        {
+          "path": "internal/models/api/openaicompletions/golden_test.go",
+          "covered_changed_paths": [
+            "internal/models/api/openaicompletions/golden_test.go"
+          ],
+          "functions": [
+            "TestGolden"
+          ],
+          "non_function_evidence": "Original complete changed-path patch, declarations/configuration/documentation and actual caller/test seams inspected as bounded in source_scope: All4 original changed-path hunks including114 added lines inspected. Local complete Capabilities and applyThinking bodies, final complete applyThinking identity, named final/native BooleanThinking test identity, actual two golden table cases and caller/options/ThinkingLevelMap seams inspected. Not all unchanged golden fixtures/runtime resolver bodies rereviewed.",
+          "original_parent_blob": "d7c4d3ba4a941cddd172b55064af4b7ec898076e",
+          "original_blob": "663ad3328288141e0aba49676030aa07e1560bdc",
+          "local_blob": "663ad3328288141e0aba49676030aa07e1560bdc",
+          "upstream_final_blob": "73b01e72d5c14bdfc211a4f7b2016fac3d9081bf",
+          "local_behavior": "Boolean chat_template_kwargs path hides graded levels unless supports_reasoning_effort is explicitly enabled. applyThinking emits top-level selected effort only when enabled and opted in, preserving boolean switch. Existing original native test and both wire golden cases match the intended capability/wire relationship.",
+          "upstream_final_behavior": "Boolean chat_template_kwargs path hides graded levels unless supports_reasoning_effort is explicitly enabled. applyThinking emits top-level selected effort only when enabled and opted in, preserving boolean switch. Existing original native test and both wire golden cases match the intended capability/wire relationship. ",
+          "source_note_sha256": "7be40359860ba5ea9e8bf947386335d7a7cc071029652c522f45ee2ff0f39a08"
+        },
+        {
+          "path": "internal/models/api/openaicompletions/request.go",
+          "covered_changed_paths": [
+            "internal/models/api/openaicompletions/request.go"
+          ],
+          "functions": [
+            "applyThinking"
+          ],
+          "non_function_evidence": "Original complete changed-path patch, declarations/configuration/documentation and actual caller/test seams inspected as bounded in source_scope: All4 original changed-path hunks including114 added lines inspected. Local complete Capabilities and applyThinking bodies, final complete applyThinking identity, named final/native BooleanThinking test identity, actual two golden table cases and caller/options/ThinkingLevelMap seams inspected. Not all unchanged golden fixtures/runtime resolver bodies rereviewed.",
+          "original_parent_blob": "a949891f5e8f854a0eb659a9df67a731f7c5d234",
+          "original_blob": "7e57ca21bdf474cbb8d010d369b0c6eca22d8edd",
+          "local_blob": "7e57ca21bdf474cbb8d010d369b0c6eca22d8edd",
+          "upstream_final_blob": "fd80074833f83b54c17b4f76e7d7764a232a030c",
+          "local_behavior": "Boolean chat_template_kwargs path hides graded levels unless supports_reasoning_effort is explicitly enabled. applyThinking emits top-level selected effort only when enabled and opted in, preserving boolean switch. Existing original native test and both wire golden cases match the intended capability/wire relationship.",
+          "upstream_final_behavior": "Boolean chat_template_kwargs path hides graded levels unless supports_reasoning_effort is explicitly enabled. applyThinking emits top-level selected effort only when enabled and opted in, preserving boolean switch. Existing original native test and both wire golden cases match the intended capability/wire relationship. ",
+          "source_note_sha256": "7be40359860ba5ea9e8bf947386335d7a7cc071029652c522f45ee2ff0f39a08"
+        },
+        {
+          "path": "internal/models/runtime/catalog_test.go",
+          "covered_changed_paths": [
+            "internal/models/runtime/catalog_test.go"
+          ],
+          "functions": [
+            "TestResolve_AlwaysOnModelCannotBeSwitchedOff",
+            "TestResolve_BooleanThinkingSwitchHidesGradedLevels",
+            "registerTestVendors"
+          ],
+          "non_function_evidence": "Original complete changed-path patch, declarations/configuration/documentation and actual caller/test seams inspected as bounded in source_scope: All4 original changed-path hunks including114 added lines inspected. Local complete Capabilities and applyThinking bodies, final complete applyThinking identity, named final/native BooleanThinking test identity, actual two golden table cases and caller/options/ThinkingLevelMap seams inspected. Not all unchanged golden fixtures/runtime resolver bodies rereviewed.",
+          "original_parent_blob": "fcecaafa59c4f800e542e3b6675fc2266698a614",
+          "original_blob": "05e1032f817b81c39395b2c1239c41dee1b4352b",
+          "local_blob": "05e1032f817b81c39395b2c1239c41dee1b4352b",
+          "upstream_final_blob": "05e1032f817b81c39395b2c1239c41dee1b4352b",
+          "local_behavior": "Boolean chat_template_kwargs path hides graded levels unless supports_reasoning_effort is explicitly enabled. applyThinking emits top-level selected effort only when enabled and opted in, preserving boolean switch. Existing original native test and both wire golden cases match the intended capability/wire relationship.",
+          "upstream_final_behavior": "Boolean chat_template_kwargs path hides graded levels unless supports_reasoning_effort is explicitly enabled. applyThinking emits top-level selected effort only when enabled and opted in, preserving boolean switch. Existing original native test and both wire golden cases match the intended capability/wire relationship. ",
+          "source_note_sha256": "7be40359860ba5ea9e8bf947386335d7a7cc071029652c522f45ee2ff0f39a08"
+        },
+        {
+          "path": "internal/models/runtime/resolve.go",
+          "covered_changed_paths": [
+            "internal/models/runtime/resolve.go"
+          ],
+          "functions": [
+            "Capabilities"
+          ],
+          "non_function_evidence": "Original complete changed-path patch, declarations/configuration/documentation and actual caller/test seams inspected as bounded in source_scope: All4 original changed-path hunks including114 added lines inspected. Local complete Capabilities and applyThinking bodies, final complete applyThinking identity, named final/native BooleanThinking test identity, actual two golden table cases and caller/options/ThinkingLevelMap seams inspected. Not all unchanged golden fixtures/runtime resolver bodies rereviewed.",
+          "original_parent_blob": "7e821233ecc5d573ac2c8004f3a00c366313a7dd",
+          "original_blob": "c6d454756a951641b0f1ec0bcc4ede5e39055ee5",
+          "local_blob": "805eb082089ef71687a09b8ae9838fb34742840d",
+          "upstream_final_blob": "04534736a96551dccac94fa0a277eb31b5801ab0",
+          "local_behavior": "Boolean chat_template_kwargs path hides graded levels unless supports_reasoning_effort is explicitly enabled. applyThinking emits top-level selected effort only when enabled and opted in, preserving boolean switch. Existing original native test and both wire golden cases match the intended capability/wire relationship.",
+          "upstream_final_behavior": "Boolean chat_template_kwargs path hides graded levels unless supports_reasoning_effort is explicitly enabled. applyThinking emits top-level selected effort only when enabled and opted in, preserving boolean switch. Existing original native test and both wire golden cases match the intended capability/wire relationship. ",
+          "source_note_sha256": "7be40359860ba5ea9e8bf947386335d7a7cc071029652c522f45ee2ff0f39a08"
+        }
+      ],
+      "difference": "Boolean chat_template_kwargs path hides graded levels unless supports_reasoning_effort is explicitly enabled. applyThinking emits top-level selected effort only when enabled and opted in, preserving boolean switch. Existing original native test and both wire golden cases match the intended capability/wire relationship.   ",
+      "dependency_review": "Options.Reasoning nil-safe preference/boolean fallback, ThinkingLevelMap Supports/Value/Clamp/SupportedLevels and ReasoningEffort.Graded bodies inspected. Client.request calls BuildRequestBody; buildBody calls applyThinking. DTO.NewModelResponse consumes resolved Capabilities. Original protocol/vendor definitions and runtime overrides remain in their existing modules.",
+      "risk": "Metadata/wire consistency does not establish that a remote relay or model actually honors reasoning settings. Original change adds no provider requests or migrations. Final resolver separately silences thinking for no-chat API and changes legacy thinking_control handling; these are not claimed implemented by this original-purpose review. Preserve local embedding batch-limit and background physical-call governance rather than replacing final files.",
+      "validation": "SOURCE_ONLY_RUNTIME_NOT_RUN; SEPARATE_LINKED_515_CI_AND_DEPLOYMENT_NOT_PROVIDER_BILLING",
+      "whole_file_comparison": "All4 original changed-path hunks including114 added lines inspected. Local complete Capabilities and applyThinking bodies, final complete applyThinking identity, named final/native BooleanThinking test identity, actual two golden table cases and caller/options/ThinkingLevelMap seams inspected. Not all unchanged golden fixtures/runtime resolver bodies rereviewed.",
+      "configuration_migration_review": "Original changed paths include no SQL migrations; configuration/docs changes and actual consumer seams are bounded in the complete source note.",
+      "dependency_bindings": {
+        "internal/models/api/options.go": {
+          "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "7124839ddc1049332ab4f153be17d939b876fe73",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "e20d3db08d3b14f5d26390d659b15733c6d18b3f"
+        },
+        "internal/models/api/types.go": {
+          "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "7050e422bbcc447df7ed3eb548c344bc10f11f00",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "7050e422bbcc447df7ed3eb548c344bc10f11f00"
+        },
+        "internal/models/api/openaicompletions/client.go": {
+          "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "ee789cfd5c4dc1da9de43a24ee9fe4f858a55d9f",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "b7c23f327905b861ce9efc89eb396f8d86803927"
+        },
+        "internal/handler/dto/model.go": {
+          "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "7b4f38f50a95772d2a9e7c707b9bc46c207994f0",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "0a6d3571f62af03a94db21ee9d016f05e56f9e8b"
+        }
+      },
+      "complete_source_note": {
+        "commit": "a9d71038b6657fda5e01a85ad085b861c2021758",
+        "subject": "Boolean-only thinking capabilities must not advertise dropped graded levels (#3552)",
+        "decision": "ALREADY_PRESENT",
+        "local": "7b26564355bb385e7baaa6a25b0cf476f45dbdc9",
+        "final": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "parent": "c7601b2d2aaf298939b5ce775970c3005044d74a",
+        "original_paths": [
+          "internal/models/api/openaicompletions/golden_test.go",
+          "internal/models/api/openaicompletions/request.go",
+          "internal/models/runtime/catalog_test.go",
+          "internal/models/runtime/resolve.go"
+        ],
+        "source_scope": "All4 original changed-path hunks including114 added lines inspected. Local complete Capabilities and applyThinking bodies, final complete applyThinking identity, named final/native BooleanThinking test identity, actual two golden table cases and caller/options/ThinkingLevelMap seams inspected. Not all unchanged golden fixtures/runtime resolver bodies rereviewed.",
+        "behavior": "Boolean chat_template_kwargs path hides graded levels unless supports_reasoning_effort is explicitly enabled. applyThinking emits top-level selected effort only when enabled and opted in, preserving boolean switch. Existing original native test and both wire golden cases match the intended capability/wire relationship.",
+        "dependencies": "Options.Reasoning nil-safe preference/boolean fallback, ThinkingLevelMap Supports/Value/Clamp/SupportedLevels and ReasoningEffort.Graded bodies inspected. Client.request calls BuildRequestBody; buildBody calls applyThinking. DTO.NewModelResponse consumes resolved Capabilities. Original protocol/vendor definitions and runtime overrides remain in their existing modules.",
+        "risk": "Metadata/wire consistency does not establish that a remote relay or model actually honors reasoning settings. Original change adds no provider requests or migrations. Final resolver separately silences thinking for no-chat API and changes legacy thinking_control handling; these are not claimed implemented by this original-purpose review. Preserve local embedding batch-limit and background physical-call governance rather than replacing final files.",
+        "tests_source": "Named catalog fixture checks generic unknown model off/auto only, cataloged always-on boolean auto only, and opted-in effort model graded levels retained. Golden fixtures check no unsupported reasoning_effort and explicit opt-in emits high alongside boolean. Native bodies inspected, not executed by source review.",
+        "runtime": "NOT_RUN",
+        "public_count_addition": 0,
+        "maps": {
+          "parent": {
+            "internal/models/api/openaicompletions/golden_test.go": "d7c4d3ba4a941cddd172b55064af4b7ec898076e",
+            "internal/models/api/openaicompletions/request.go": "a949891f5e8f854a0eb659a9df67a731f7c5d234",
+            "internal/models/runtime/catalog_test.go": "fcecaafa59c4f800e542e3b6675fc2266698a614",
+            "internal/models/runtime/resolve.go": "7e821233ecc5d573ac2c8004f3a00c366313a7dd"
+          },
+          "original": {
+            "internal/models/api/openaicompletions/golden_test.go": "663ad3328288141e0aba49676030aa07e1560bdc",
+            "internal/models/api/openaicompletions/request.go": "7e57ca21bdf474cbb8d010d369b0c6eca22d8edd",
+            "internal/models/runtime/catalog_test.go": "05e1032f817b81c39395b2c1239c41dee1b4352b",
+            "internal/models/runtime/resolve.go": "c6d454756a951641b0f1ec0bcc4ede5e39055ee5"
+          },
+          "local": {
+            "internal/models/api/openaicompletions/golden_test.go": "663ad3328288141e0aba49676030aa07e1560bdc",
+            "internal/models/api/openaicompletions/request.go": "7e57ca21bdf474cbb8d010d369b0c6eca22d8edd",
+            "internal/models/runtime/catalog_test.go": "05e1032f817b81c39395b2c1239c41dee1b4352b",
+            "internal/models/runtime/resolve.go": "805eb082089ef71687a09b8ae9838fb34742840d"
+          },
+          "final": {
+            "internal/models/api/openaicompletions/golden_test.go": "73b01e72d5c14bdfc211a4f7b2016fac3d9081bf",
+            "internal/models/api/openaicompletions/request.go": "fd80074833f83b54c17b4f76e7d7764a232a030c",
+            "internal/models/runtime/catalog_test.go": "05e1032f817b81c39395b2c1239c41dee1b4352b",
+            "internal/models/runtime/resolve.go": "04534736a96551dccac94fa0a277eb31b5801ab0"
+          }
+        },
+        "dependency_maps": {
+          "internal/models/api/options.go": {
+            "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "7124839ddc1049332ab4f153be17d939b876fe73",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "e20d3db08d3b14f5d26390d659b15733c6d18b3f"
+          },
+          "internal/models/api/types.go": {
+            "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "7050e422bbcc447df7ed3eb548c344bc10f11f00",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "7050e422bbcc447df7ed3eb548c344bc10f11f00"
+          },
+          "internal/models/api/openaicompletions/client.go": {
+            "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "ee789cfd5c4dc1da9de43a24ee9fe4f858a55d9f",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "b7c23f327905b861ce9efc89eb396f8d86803927"
+          },
+          "internal/handler/dto/model.go": {
+            "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "7b4f38f50a95772d2a9e7c707b9bc46c207994f0",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "0a6d3571f62af03a94db21ee9d016f05e56f9e8b"
+          }
+        },
+        "original_patch_sha256": "47e324359eab1a5a67b0c7f75a95789cddf41fabc15300b4d259bb4aadeb2118"
+      },
+      "evidence_document": "172-model-wiki-followup-source-review.md",
+      "canonical_original_patch_sha256": "47e324359eab1a5a67b0c7f75a95789cddf41fabc15300b4d259bb4aadeb2118",
+      "status": "REVIEWED_SOURCE_ONLY",
+      "independent_new_semantic_review_count": 1,
+      "first_public_original_coverage_count": 1,
+      "recovered_private_review_count": 0
+    },
+    "41dde3b05f2ebe68f30d4b0438bf38af354cf0f5": {
+      "decision": "ALREADY_PRESENT",
+      "upstream_prs": [
+        3506
+      ],
+      "reviewed_local_sha": "7b26564355bb385e7baaa6a25b0cf476f45dbdc9",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "original_parent_sha": "2d37f8fd7d18c7a5871a9aa852c41bcb8eddcf2d",
+      "original_commit_paths": [
+        "internal/application/service/model.go",
+        "internal/application/service/weknoracloud.go",
+        "internal/handler/initialization.go",
+        "internal/models/provider/provider.go",
+        "internal/models/rerank/provider_detection_test.go",
+        "internal/models/rerank/volcengine_reranker.go",
+        "internal/models/vlm/vlm.go"
+      ],
+      "original_parent_blobs": {
+        "internal/application/service/model.go": "f7f4696ad6809d855ce61f92df7bddf4c1c9a313",
+        "internal/application/service/weknoracloud.go": "0c838602f787e85117219b4ff7e33d0396186490",
+        "internal/handler/initialization.go": "03f604817f9b1fcc4ece756f030b1cf347e9ec23",
+        "internal/models/provider/provider.go": "d645ef562bf430f7a64bf11a5b23948928d99520",
+        "internal/models/rerank/provider_detection_test.go": "9a9987d0e5c5802ce59663c48e8a281a9a8f4875",
+        "internal/models/rerank/volcengine_reranker.go": "9da65ab2765ffa6efa5e4b7ba59bcdb16470dd3f",
+        "internal/models/vlm/vlm.go": "29c7489e59b449e402223f824516bbad3ef02334"
+      },
+      "original_blobs": {
+        "internal/application/service/model.go": "c9ca6a3df609982b2320e55675e5a16fb14fa44c",
+        "internal/application/service/weknoracloud.go": "8b51347ab3cca777f73495be4c88fd9722e6d9a5",
+        "internal/handler/initialization.go": "9bcb6c401e583b74a67d1642cea25df13b6e754e",
+        "internal/models/provider/provider.go": null,
+        "internal/models/rerank/provider_detection_test.go": "0353d89ba78540483425727ccfe74182de188df5",
+        "internal/models/rerank/volcengine_reranker.go": "d5cdb762e9d8a84cd817823d56a923d7d2d65516",
+        "internal/models/vlm/vlm.go": "b543e1848160cd88f09699250f9da19ec39c5181"
+      },
+      "local_blobs": {
+        "internal/application/service/model.go": "cee5a9956ee020c093c691a2700c087a0b8802f2",
+        "internal/application/service/weknoracloud.go": "3709bc5e15aab02795f71d57ece22bef0ce2d2c1",
+        "internal/handler/initialization.go": "9463c81b8cebfcfbdebbebe59693ff3b043269c6",
+        "internal/models/provider/provider.go": null,
+        "internal/models/rerank/provider_detection_test.go": "d223e880bd7c95eb0ec38c267ce16578980d6b61",
+        "internal/models/rerank/volcengine_reranker.go": "eb311ec385e58312804c6029fdc41412d92a9ced",
+        "internal/models/vlm/vlm.go": "9bec4aa1b599c71a327eb7a77d475f86d1e732a5"
+      },
+      "upstream_final_blobs": {
+        "internal/application/service/model.go": "563c1a782ff1eec4f4bad2727050dc8c8044832b",
+        "internal/application/service/weknoracloud.go": "3709bc5e15aab02795f71d57ece22bef0ce2d2c1",
+        "internal/handler/initialization.go": "6c01476f8928f4cc2bb4e5007c80a666c3634f4a",
+        "internal/models/provider/provider.go": null,
+        "internal/models/rerank/provider_detection_test.go": "d223e880bd7c95eb0ec38c267ce16578980d6b61",
+        "internal/models/rerank/volcengine_reranker.go": "eb311ec385e58312804c6029fdc41412d92a9ced",
+        "internal/models/vlm/vlm.go": "b6a9029adfba577177e22da2e5091c2d9afc2077"
+      },
+      "source_evidence": [
+        {
+          "path": "internal/application/service/model.go",
+          "covered_changed_paths": [
+            "internal/application/service/model.go"
+          ],
+          "functions": [
+            "resolveWeKnoraCloudCredentials"
+          ],
+          "non_function_evidence": "Original complete changed-path patch, declarations/configuration/documentation and actual caller/test seams inspected as bounded in source_scope: All seven original changed-path patches and deleted 58-line facade inspected. Local tenant credential selection, CheckRerankModel, fillSecretsFromStoredModel/buildTestModel, complete rerank vendor test, Volcengine adapter/API constructor, VLM branch and runtime URL detector inspected; final relevant branches and actual local/final deltas compared. Whole 1050-line unrelated initialization diff is not claimed reviewed.",
+          "original_parent_blob": "f7f4696ad6809d855ce61f92df7bddf4c1c9a313",
+          "original_blob": "c9ca6a3df609982b2320e55675e5a16fb14fa44c",
+          "local_blob": "cee5a9956ee020c093c691a2700c087a0b8802f2",
+          "upstream_final_blob": "563c1a782ff1eec4f4bad2727050dc8c8044832b",
+          "local_behavior": "Legacy facade is absent locally and in final. Direct provider IDs are stable. Cloud credentials are filled only for cloud rows; explicit LKEAP/Volcengine test connection clears cloud AppID and uses row secret. Catalog/runtime resolves vendor endpoint; SDK uses resolved.BaseURL and IAM key pair without duplicating fallback constant. Local VLM honors local/Ollama then explicit provider or URL inference, selecting signed cloud VLM only for cloud ID.",
+          "upstream_final_behavior": "Three local/final files are byte identical: cloud service, rerank detection test, Volcengine adapter. Final VLM adds per-call PredictWithOptions; separate gap, not covered by facade equivalence. Final initialization has request validation/refactor differences; narrow credential selection remains equivalent. Preserve local model policy, physical-call recorder, usage analytics, embedding identity validation and Wiki gate rather than replacing service files. ",
+          "source_note_sha256": "c9693d7f1b545d9f47b54a9b7fd11aa2fb1a1d380a9bf68c364b8e33f4001c5e"
+        },
+        {
+          "path": "internal/application/service/weknoracloud.go",
+          "covered_changed_paths": [
+            "internal/application/service/weknoracloud.go"
+          ],
+          "functions": [
+            "IsWeKnoraCloudDocReaderAddr",
+            "verifyCredentials"
+          ],
+          "non_function_evidence": "Original complete changed-path patch, declarations/configuration/documentation and actual caller/test seams inspected as bounded in source_scope: All seven original changed-path patches and deleted 58-line facade inspected. Local tenant credential selection, CheckRerankModel, fillSecretsFromStoredModel/buildTestModel, complete rerank vendor test, Volcengine adapter/API constructor, VLM branch and runtime URL detector inspected; final relevant branches and actual local/final deltas compared. Whole 1050-line unrelated initialization diff is not claimed reviewed.",
+          "original_parent_blob": "0c838602f787e85117219b4ff7e33d0396186490",
+          "original_blob": "8b51347ab3cca777f73495be4c88fd9722e6d9a5",
+          "local_blob": "3709bc5e15aab02795f71d57ece22bef0ce2d2c1",
+          "upstream_final_blob": "3709bc5e15aab02795f71d57ece22bef0ce2d2c1",
+          "local_behavior": "Legacy facade is absent locally and in final. Direct provider IDs are stable. Cloud credentials are filled only for cloud rows; explicit LKEAP/Volcengine test connection clears cloud AppID and uses row secret. Catalog/runtime resolves vendor endpoint; SDK uses resolved.BaseURL and IAM key pair without duplicating fallback constant. Local VLM honors local/Ollama then explicit provider or URL inference, selecting signed cloud VLM only for cloud ID.",
+          "upstream_final_behavior": "Three local/final files are byte identical: cloud service, rerank detection test, Volcengine adapter. Final VLM adds per-call PredictWithOptions; separate gap, not covered by facade equivalence. Final initialization has request validation/refactor differences; narrow credential selection remains equivalent. Preserve local model policy, physical-call recorder, usage analytics, embedding identity validation and Wiki gate rather than replacing service files. ",
+          "source_note_sha256": "c9693d7f1b545d9f47b54a9b7fd11aa2fb1a1d380a9bf68c364b8e33f4001c5e"
+        },
+        {
+          "path": "internal/handler/initialization.go",
+          "covered_changed_paths": [
+            "internal/handler/initialization.go"
+          ],
+          "functions": [
+            "CheckRerankModel"
+          ],
+          "non_function_evidence": "Original complete changed-path patch, declarations/configuration/documentation and actual caller/test seams inspected as bounded in source_scope: All seven original changed-path patches and deleted 58-line facade inspected. Local tenant credential selection, CheckRerankModel, fillSecretsFromStoredModel/buildTestModel, complete rerank vendor test, Volcengine adapter/API constructor, VLM branch and runtime URL detector inspected; final relevant branches and actual local/final deltas compared. Whole 1050-line unrelated initialization diff is not claimed reviewed.",
+          "original_parent_blob": "03f604817f9b1fcc4ece756f030b1cf347e9ec23",
+          "original_blob": "9bcb6c401e583b74a67d1642cea25df13b6e754e",
+          "local_blob": "9463c81b8cebfcfbdebbebe59693ff3b043269c6",
+          "upstream_final_blob": "6c01476f8928f4cc2bb4e5007c80a666c3634f4a",
+          "local_behavior": "Legacy facade is absent locally and in final. Direct provider IDs are stable. Cloud credentials are filled only for cloud rows; explicit LKEAP/Volcengine test connection clears cloud AppID and uses row secret. Catalog/runtime resolves vendor endpoint; SDK uses resolved.BaseURL and IAM key pair without duplicating fallback constant. Local VLM honors local/Ollama then explicit provider or URL inference, selecting signed cloud VLM only for cloud ID.",
+          "upstream_final_behavior": "Three local/final files are byte identical: cloud service, rerank detection test, Volcengine adapter. Final VLM adds per-call PredictWithOptions; separate gap, not covered by facade equivalence. Final initialization has request validation/refactor differences; narrow credential selection remains equivalent. Preserve local model policy, physical-call recorder, usage analytics, embedding identity validation and Wiki gate rather than replacing service files. ",
+          "source_note_sha256": "c9693d7f1b545d9f47b54a9b7fd11aa2fb1a1d380a9bf68c364b8e33f4001c5e"
+        },
+        {
+          "path": "internal/models/provider/provider.go",
+          "covered_changed_paths": [
+            "internal/models/provider/provider.go"
+          ],
+          "functions": [],
+          "non_function_evidence": "Original complete changed-path patch, declarations/configuration/documentation and actual caller/test seams inspected as bounded in source_scope: All seven original changed-path patches and deleted 58-line facade inspected. Local tenant credential selection, CheckRerankModel, fillSecretsFromStoredModel/buildTestModel, complete rerank vendor test, Volcengine adapter/API constructor, VLM branch and runtime URL detector inspected; final relevant branches and actual local/final deltas compared. Whole 1050-line unrelated initialization diff is not claimed reviewed.",
+          "original_parent_blob": "d645ef562bf430f7a64bf11a5b23948928d99520",
+          "original_blob": null,
+          "local_blob": null,
+          "upstream_final_blob": null,
+          "local_behavior": "Legacy facade is absent locally and in final. Direct provider IDs are stable. Cloud credentials are filled only for cloud rows; explicit LKEAP/Volcengine test connection clears cloud AppID and uses row secret. Catalog/runtime resolves vendor endpoint; SDK uses resolved.BaseURL and IAM key pair without duplicating fallback constant. Local VLM honors local/Ollama then explicit provider or URL inference, selecting signed cloud VLM only for cloud ID.",
+          "upstream_final_behavior": "Three local/final files are byte identical: cloud service, rerank detection test, Volcengine adapter. Final VLM adds per-call PredictWithOptions; separate gap, not covered by facade equivalence. Final initialization has request validation/refactor differences; narrow credential selection remains equivalent. Preserve local model policy, physical-call recorder, usage analytics, embedding identity validation and Wiki gate rather than replacing service files. ",
+          "source_note_sha256": "c9693d7f1b545d9f47b54a9b7fd11aa2fb1a1d380a9bf68c364b8e33f4001c5e"
+        },
+        {
+          "path": "internal/models/rerank/provider_detection_test.go",
+          "covered_changed_paths": [
+            "internal/models/rerank/provider_detection_test.go"
+          ],
+          "functions": [
+            "TestDetectByURLSeesVendorCatalog",
+            "TestDetectProviderSeesVendorCatalog"
+          ],
+          "non_function_evidence": "Original complete changed-path patch, declarations/configuration/documentation and actual caller/test seams inspected as bounded in source_scope: All seven original changed-path patches and deleted 58-line facade inspected. Local tenant credential selection, CheckRerankModel, fillSecretsFromStoredModel/buildTestModel, complete rerank vendor test, Volcengine adapter/API constructor, VLM branch and runtime URL detector inspected; final relevant branches and actual local/final deltas compared. Whole 1050-line unrelated initialization diff is not claimed reviewed.",
+          "original_parent_blob": "9a9987d0e5c5802ce59663c48e8a281a9a8f4875",
+          "original_blob": "0353d89ba78540483425727ccfe74182de188df5",
+          "local_blob": "d223e880bd7c95eb0ec38c267ce16578980d6b61",
+          "upstream_final_blob": "d223e880bd7c95eb0ec38c267ce16578980d6b61",
+          "local_behavior": "Legacy facade is absent locally and in final. Direct provider IDs are stable. Cloud credentials are filled only for cloud rows; explicit LKEAP/Volcengine test connection clears cloud AppID and uses row secret. Catalog/runtime resolves vendor endpoint; SDK uses resolved.BaseURL and IAM key pair without duplicating fallback constant. Local VLM honors local/Ollama then explicit provider or URL inference, selecting signed cloud VLM only for cloud ID.",
+          "upstream_final_behavior": "Three local/final files are byte identical: cloud service, rerank detection test, Volcengine adapter. Final VLM adds per-call PredictWithOptions; separate gap, not covered by facade equivalence. Final initialization has request validation/refactor differences; narrow credential selection remains equivalent. Preserve local model policy, physical-call recorder, usage analytics, embedding identity validation and Wiki gate rather than replacing service files. ",
+          "source_note_sha256": "c9693d7f1b545d9f47b54a9b7fd11aa2fb1a1d380a9bf68c364b8e33f4001c5e"
+        },
+        {
+          "path": "internal/models/rerank/volcengine_reranker.go",
+          "covered_changed_paths": [
+            "internal/models/rerank/volcengine_reranker.go"
+          ],
+          "functions": [
+            "newVolcengineClient"
+          ],
+          "non_function_evidence": "Original complete changed-path patch, declarations/configuration/documentation and actual caller/test seams inspected as bounded in source_scope: All seven original changed-path patches and deleted 58-line facade inspected. Local tenant credential selection, CheckRerankModel, fillSecretsFromStoredModel/buildTestModel, complete rerank vendor test, Volcengine adapter/API constructor, VLM branch and runtime URL detector inspected; final relevant branches and actual local/final deltas compared. Whole 1050-line unrelated initialization diff is not claimed reviewed.",
+          "original_parent_blob": "9da65ab2765ffa6efa5e4b7ba59bcdb16470dd3f",
+          "original_blob": "d5cdb762e9d8a84cd817823d56a923d7d2d65516",
+          "local_blob": "eb311ec385e58312804c6029fdc41412d92a9ced",
+          "upstream_final_blob": "eb311ec385e58312804c6029fdc41412d92a9ced",
+          "local_behavior": "Legacy facade is absent locally and in final. Direct provider IDs are stable. Cloud credentials are filled only for cloud rows; explicit LKEAP/Volcengine test connection clears cloud AppID and uses row secret. Catalog/runtime resolves vendor endpoint; SDK uses resolved.BaseURL and IAM key pair without duplicating fallback constant. Local VLM honors local/Ollama then explicit provider or URL inference, selecting signed cloud VLM only for cloud ID.",
+          "upstream_final_behavior": "Three local/final files are byte identical: cloud service, rerank detection test, Volcengine adapter. Final VLM adds per-call PredictWithOptions; separate gap, not covered by facade equivalence. Final initialization has request validation/refactor differences; narrow credential selection remains equivalent. Preserve local model policy, physical-call recorder, usage analytics, embedding identity validation and Wiki gate rather than replacing service files. ",
+          "source_note_sha256": "c9693d7f1b545d9f47b54a9b7fd11aa2fb1a1d380a9bf68c364b8e33f4001c5e"
+        },
+        {
+          "path": "internal/models/vlm/vlm.go",
+          "covered_changed_paths": [
+            "internal/models/vlm/vlm.go"
+          ],
+          "functions": [
+            "newVLM"
+          ],
+          "non_function_evidence": "Original complete changed-path patch, declarations/configuration/documentation and actual caller/test seams inspected as bounded in source_scope: All seven original changed-path patches and deleted 58-line facade inspected. Local tenant credential selection, CheckRerankModel, fillSecretsFromStoredModel/buildTestModel, complete rerank vendor test, Volcengine adapter/API constructor, VLM branch and runtime URL detector inspected; final relevant branches and actual local/final deltas compared. Whole 1050-line unrelated initialization diff is not claimed reviewed.",
+          "original_parent_blob": "29c7489e59b449e402223f824516bbad3ef02334",
+          "original_blob": "b543e1848160cd88f09699250f9da19ec39c5181",
+          "local_blob": "9bec4aa1b599c71a327eb7a77d475f86d1e732a5",
+          "upstream_final_blob": "b6a9029adfba577177e22da2e5091c2d9afc2077",
+          "local_behavior": "Legacy facade is absent locally and in final. Direct provider IDs are stable. Cloud credentials are filled only for cloud rows; explicit LKEAP/Volcengine test connection clears cloud AppID and uses row secret. Catalog/runtime resolves vendor endpoint; SDK uses resolved.BaseURL and IAM key pair without duplicating fallback constant. Local VLM honors local/Ollama then explicit provider or URL inference, selecting signed cloud VLM only for cloud ID.",
+          "upstream_final_behavior": "Three local/final files are byte identical: cloud service, rerank detection test, Volcengine adapter. Final VLM adds per-call PredictWithOptions; separate gap, not covered by facade equivalence. Final initialization has request validation/refactor differences; narrow credential selection remains equivalent. Preserve local model policy, physical-call recorder, usage analytics, embedding identity validation and Wiki gate rather than replacing service files. ",
+          "source_note_sha256": "c9693d7f1b545d9f47b54a9b7fd11aa2fb1a1d380a9bf68c364b8e33f4001c5e"
+        }
+      ],
+      "difference": "Legacy facade is absent locally and in final. Direct provider IDs are stable. Cloud credentials are filled only for cloud rows; explicit LKEAP/Volcengine test connection clears cloud AppID and uses row secret. Catalog/runtime resolves vendor endpoint; SDK uses resolved.BaseURL and IAM key pair without duplicating fallback constant. Local VLM honors local/Ollama then explicit provider or URL inference, selecting signed cloud VLM only for cloud ID. Three local/final files are byte identical: cloud service, rerank detection test, Volcengine adapter. Final VLM adds per-call PredictWithOptions; separate gap, not covered by facade equivalence. Final initialization has request validation/refactor differences; narrow credential selection remains equivalent. Preserve local model policy, physical-call recorder, usage analytics, embedding identity validation and Wiki gate rather than replacing service files.  ",
+      "dependency_review": "Later upstream runtime/providers composition replaces original catalog/vendors names. Actual runtime detection uses longest matching pattern then deterministic order/ID. Provider definitions supply cloud and per-capability Volcengine URLs. Native rerank test covers six legacy URL mappings, preventing missing vendor registration from silently selecting generic.",
+      "risk": "No migration or new API call introduced by this cleanup. Health HTTP200 does not validate cloud credentials, as existing comment states. URL substring inference is compatibility behavior, not SSRF or provider identity proof; local SSRF validation remains. No live provider signing/authorization success inferred from source.",
+      "validation": "SOURCE_ONLY_RUNTIME_NOT_RUN; SEPARATE_LINKED_515_CI_AND_DEPLOYMENT_NOT_PROVIDER_BILLING",
+      "whole_file_comparison": "All seven original changed-path patches and deleted 58-line facade inspected. Local tenant credential selection, CheckRerankModel, fillSecretsFromStoredModel/buildTestModel, complete rerank vendor test, Volcengine adapter/API constructor, VLM branch and runtime URL detector inspected; final relevant branches and actual local/final deltas compared. Whole 1050-line unrelated initialization diff is not claimed reviewed.",
+      "configuration_migration_review": "Original changed paths include no SQL migrations; configuration/docs changes and actual consumer seams are bounded in the complete source note.",
+      "dependency_bindings": {
+        "internal/models/runtime/registry.go": {
+          "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "c7606f30fb96d6bdb777ee5be9c74a5ccecdf2d8",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "c7606f30fb96d6bdb777ee5be9c74a5ccecdf2d8"
+        },
+        "internal/models/providers/volcengine.go": {
+          "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "ccbe18af2f15ebf81cdca36546be306ff38ab855",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "ccbe18af2f15ebf81cdca36546be306ff38ab855"
+        },
+        "internal/models/providers/weknoracloud.go": {
+          "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "46c64eaea940ecd169fa6d9eb163504ae4eec330",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "46c64eaea940ecd169fa6d9eb163504ae4eec330"
+        },
+        "internal/models/api/volcengineknowledge/client.go": {
+          "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "7f6d481712d7e450c394ec8e334464018887b15f",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "7f6d481712d7e450c394ec8e334464018887b15f"
+        },
+        "internal/models/runtime/resolve.go": {
+          "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "805eb082089ef71687a09b8ae9838fb34742840d",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "04534736a96551dccac94fa0a277eb31b5801ab0"
+        }
+      },
+      "complete_source_note": {
+        "commit": "41dde3b05f2ebe68f30d4b0438bf38af354cf0f5",
+        "subject": "Delete legacy provider facade (#3506)",
+        "decision": "ALREADY_PRESENT",
+        "local": "7b26564355bb385e7baaa6a25b0cf476f45dbdc9",
+        "final": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "parent": "2d37f8fd7d18c7a5871a9aa852c41bcb8eddcf2d",
+        "original_paths": [
+          "internal/application/service/model.go",
+          "internal/application/service/weknoracloud.go",
+          "internal/handler/initialization.go",
+          "internal/models/provider/provider.go",
+          "internal/models/rerank/provider_detection_test.go",
+          "internal/models/rerank/volcengine_reranker.go",
+          "internal/models/vlm/vlm.go"
+        ],
+        "source_scope": "All seven original changed-path patches and deleted 58-line facade inspected. Local tenant credential selection, CheckRerankModel, fillSecretsFromStoredModel/buildTestModel, complete rerank vendor test, Volcengine adapter/API constructor, VLM branch and runtime URL detector inspected; final relevant branches and actual local/final deltas compared. Whole 1050-line unrelated initialization diff is not claimed reviewed.",
+        "behavior": "Legacy facade is absent locally and in final. Direct provider IDs are stable. Cloud credentials are filled only for cloud rows; explicit LKEAP/Volcengine test connection clears cloud AppID and uses row secret. Catalog/runtime resolves vendor endpoint; SDK uses resolved.BaseURL and IAM key pair without duplicating fallback constant. Local VLM honors local/Ollama then explicit provider or URL inference, selecting signed cloud VLM only for cloud ID.",
+        "dependencies": "Later upstream runtime/providers composition replaces original catalog/vendors names. Actual runtime detection uses longest matching pattern then deterministic order/ID. Provider definitions supply cloud and per-capability Volcengine URLs. Native rerank test covers six legacy URL mappings, preventing missing vendor registration from silently selecting generic.",
+        "differences": "Three local/final files are byte identical: cloud service, rerank detection test, Volcengine adapter. Final VLM adds per-call PredictWithOptions; separate gap, not covered by facade equivalence. Final initialization has request validation/refactor differences; narrow credential selection remains equivalent. Preserve local model policy, physical-call recorder, usage analytics, embedding identity validation and Wiki gate rather than replacing service files.",
+        "risk": "No migration or new API call introduced by this cleanup. Health HTTP200 does not validate cloud credentials, as existing comment states. URL substring inference is compatibility behavior, not SSRF or provider identity proof; local SSRF validation remains. No live provider signing/authorization success inferred from source.",
+        "tests_source": "Actual TestDetectByURLSeesVendorCatalog local/final identical; six URL cases inspected. Runtime detector native test and provider registry roundtrip references inspected. No added runtime test for already-present cleanup.",
+        "runtime": "NOT_RUN",
+        "public_count_addition": 0,
+        "maps": {
+          "parent": {
+            "internal/application/service/model.go": "f7f4696ad6809d855ce61f92df7bddf4c1c9a313",
+            "internal/application/service/weknoracloud.go": "0c838602f787e85117219b4ff7e33d0396186490",
+            "internal/handler/initialization.go": "03f604817f9b1fcc4ece756f030b1cf347e9ec23",
+            "internal/models/provider/provider.go": "d645ef562bf430f7a64bf11a5b23948928d99520",
+            "internal/models/rerank/provider_detection_test.go": "9a9987d0e5c5802ce59663c48e8a281a9a8f4875",
+            "internal/models/rerank/volcengine_reranker.go": "9da65ab2765ffa6efa5e4b7ba59bcdb16470dd3f",
+            "internal/models/vlm/vlm.go": "29c7489e59b449e402223f824516bbad3ef02334"
+          },
+          "original": {
+            "internal/application/service/model.go": "c9ca6a3df609982b2320e55675e5a16fb14fa44c",
+            "internal/application/service/weknoracloud.go": "8b51347ab3cca777f73495be4c88fd9722e6d9a5",
+            "internal/handler/initialization.go": "9bcb6c401e583b74a67d1642cea25df13b6e754e",
+            "internal/models/provider/provider.go": null,
+            "internal/models/rerank/provider_detection_test.go": "0353d89ba78540483425727ccfe74182de188df5",
+            "internal/models/rerank/volcengine_reranker.go": "d5cdb762e9d8a84cd817823d56a923d7d2d65516",
+            "internal/models/vlm/vlm.go": "b543e1848160cd88f09699250f9da19ec39c5181"
+          },
+          "local": {
+            "internal/application/service/model.go": "cee5a9956ee020c093c691a2700c087a0b8802f2",
+            "internal/application/service/weknoracloud.go": "3709bc5e15aab02795f71d57ece22bef0ce2d2c1",
+            "internal/handler/initialization.go": "9463c81b8cebfcfbdebbebe59693ff3b043269c6",
+            "internal/models/provider/provider.go": null,
+            "internal/models/rerank/provider_detection_test.go": "d223e880bd7c95eb0ec38c267ce16578980d6b61",
+            "internal/models/rerank/volcengine_reranker.go": "eb311ec385e58312804c6029fdc41412d92a9ced",
+            "internal/models/vlm/vlm.go": "9bec4aa1b599c71a327eb7a77d475f86d1e732a5"
+          },
+          "final": {
+            "internal/application/service/model.go": "563c1a782ff1eec4f4bad2727050dc8c8044832b",
+            "internal/application/service/weknoracloud.go": "3709bc5e15aab02795f71d57ece22bef0ce2d2c1",
+            "internal/handler/initialization.go": "6c01476f8928f4cc2bb4e5007c80a666c3634f4a",
+            "internal/models/provider/provider.go": null,
+            "internal/models/rerank/provider_detection_test.go": "d223e880bd7c95eb0ec38c267ce16578980d6b61",
+            "internal/models/rerank/volcengine_reranker.go": "eb311ec385e58312804c6029fdc41412d92a9ced",
+            "internal/models/vlm/vlm.go": "b6a9029adfba577177e22da2e5091c2d9afc2077"
+          }
+        },
+        "dependency_maps": {
+          "internal/models/runtime/registry.go": {
+            "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "c7606f30fb96d6bdb777ee5be9c74a5ccecdf2d8",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "c7606f30fb96d6bdb777ee5be9c74a5ccecdf2d8"
+          },
+          "internal/models/providers/volcengine.go": {
+            "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "ccbe18af2f15ebf81cdca36546be306ff38ab855",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "ccbe18af2f15ebf81cdca36546be306ff38ab855"
+          },
+          "internal/models/providers/weknoracloud.go": {
+            "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "46c64eaea940ecd169fa6d9eb163504ae4eec330",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "46c64eaea940ecd169fa6d9eb163504ae4eec330"
+          },
+          "internal/models/api/volcengineknowledge/client.go": {
+            "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "7f6d481712d7e450c394ec8e334464018887b15f",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "7f6d481712d7e450c394ec8e334464018887b15f"
+          },
+          "internal/models/runtime/resolve.go": {
+            "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "805eb082089ef71687a09b8ae9838fb34742840d",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "04534736a96551dccac94fa0a277eb31b5801ab0"
+          }
+        },
+        "original_patch_sha256": "ff45173417f8ccf7b17ad7d702300b4e002dff2997eecacba90914700b3bd711"
+      },
+      "evidence_document": "172-model-wiki-followup-source-review.md",
+      "canonical_original_patch_sha256": "ff45173417f8ccf7b17ad7d702300b4e002dff2997eecacba90914700b3bd711",
+      "status": "REVIEWED_SOURCE_ONLY",
+      "independent_new_semantic_review_count": 1,
+      "first_public_original_coverage_count": 1,
+      "recovered_private_review_count": 0
+    },
+    "aea51ecb6250eee5119ae4583673cbe22f5df568": {
+      "decision": "ALREADY_PRESENT",
+      "upstream_prs": [],
+      "reviewed_local_sha": "7b26564355bb385e7baaa6a25b0cf476f45dbdc9",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "original_parent_sha": "a46a3c5996785fd7d3713a650e21d02ed7517710",
+      "original_commit_paths": [
+        "internal/application/service/wiki_ingest_taxonomy.go",
+        "internal/application/service/wiki_ingest_taxonomy_batch_test.go"
+      ],
+      "original_parent_blobs": {
+        "internal/application/service/wiki_ingest_taxonomy.go": "2d3636b4e4e0d3e414c0d36b3f51d9b02194e7f0",
+        "internal/application/service/wiki_ingest_taxonomy_batch_test.go": null
+      },
+      "original_blobs": {
+        "internal/application/service/wiki_ingest_taxonomy.go": "940618f577cd202206647916b27ba8cc671ca18f",
+        "internal/application/service/wiki_ingest_taxonomy_batch_test.go": "03bd215a51f0ca6d20be0956ac110ce19bfbab2b"
+      },
+      "local_blobs": {
+        "internal/application/service/wiki_ingest_taxonomy.go": "bd503e57c4776ba72b02d741cb23c8e1ba25439c",
+        "internal/application/service/wiki_ingest_taxonomy_batch_test.go": "03bd215a51f0ca6d20be0956ac110ce19bfbab2b"
+      },
+      "upstream_final_blobs": {
+        "internal/application/service/wiki_ingest_taxonomy.go": "940618f577cd202206647916b27ba8cc671ca18f",
+        "internal/application/service/wiki_ingest_taxonomy_batch_test.go": "03bd215a51f0ca6d20be0956ac110ce19bfbab2b"
+      },
+      "source_evidence": [
+        {
+          "path": "internal/application/service/wiki_ingest_taxonomy.go",
+          "covered_changed_paths": [
+            "internal/application/service/wiki_ingest_taxonomy.go"
+          ],
+          "functions": [
+            "selectRelevantFolders"
+          ],
+          "non_function_evidence": "Original complete changed-path patch, declarations/configuration/documentation and actual caller/test seams inspected as bounded in source_scope: All original 2-path patch including121-line actual-pool regression inspected. Full local folder-selection branch and vector ranking read; final two-path delta checked. Whole local batch pool and concurrency wrapper, relevant protocol split/governance path and batch regression bodies inspected.",
+          "original_parent_blob": "2d3636b4e4e0d3e414c0d36b3f51d9b02194e7f0",
+          "original_blob": "940618f577cd202206647916b27ba8cc671ca18f",
+          "local_blob": "bd503e57c4776ba72b02d741cb23c8e1ba25439c",
+          "upstream_final_blob": "940618f577cd202206647916b27ba8cc671ca18f",
+          "local_behavior": "Both folder and item texts pass through BatchEmbedWithPool rather than bypass BATCH_EMBED_SIZE. Existing small-directory bypass and capped fallback remain. Pool preserves input order. Native recording embedder carries real ants pool, verifies request sizes<=3, total folder+item input count, nonempty selection. Test body byte identical original/local/final.",
+          "upstream_final_behavior": "Both folder and item texts pass through BatchEmbedWithPool rather than bypass BATCH_EMBED_SIZE. Existing small-directory bypass and capped fallback remain. Pool preserves input order. Native recording embedder carries real ants pool, verifies request sizes<=3, total folder+item input count, nonempty selection. Test body byte identical original/local/final. ",
+          "source_note_sha256": "96ce43bc0b6343743b15e76031f56fb570536a33bdb6bc00a3edaf234574b51b"
+        },
+        {
+          "path": "internal/application/service/wiki_ingest_taxonomy_batch_test.go",
+          "covered_changed_paths": [
+            "internal/application/service/wiki_ingest_taxonomy_batch_test.go"
+          ],
+          "functions": [
+            "BatchEmbed",
+            "Embed",
+            "GetDimensions",
+            "GetEmbeddingModel",
+            "GetModelID",
+            "GetModelName",
+            "TestSelectRelevantFoldersHonoursBatchEmbedSize",
+            "newRecordingEmbedder",
+            "requestSizes",
+            "sum"
+          ],
+          "non_function_evidence": "Original complete changed-path patch, declarations/configuration/documentation and actual caller/test seams inspected as bounded in source_scope: All original 2-path patch including121-line actual-pool regression inspected. Full local folder-selection branch and vector ranking read; final two-path delta checked. Whole local batch pool and concurrency wrapper, relevant protocol split/governance path and batch regression bodies inspected.",
+          "original_parent_blob": null,
+          "original_blob": "03bd215a51f0ca6d20be0956ac110ce19bfbab2b",
+          "local_blob": "03bd215a51f0ca6d20be0956ac110ce19bfbab2b",
+          "upstream_final_blob": "03bd215a51f0ca6d20be0956ac110ce19bfbab2b",
+          "local_behavior": "Both folder and item texts pass through BatchEmbedWithPool rather than bypass BATCH_EMBED_SIZE. Existing small-directory bypass and capped fallback remain. Pool preserves input order. Native recording embedder carries real ants pool, verifies request sizes<=3, total folder+item input count, nonempty selection. Test body byte identical original/local/final.",
+          "upstream_final_behavior": "Both folder and item texts pass through BatchEmbedWithPool rather than bypass BATCH_EMBED_SIZE. Existing small-directory bypass and capped fallback remain. Pool preserves input order. Native recording embedder carries real ants pool, verifies request sizes<=3, total folder+item input count, nonempty selection. Test body byte identical original/local/final. ",
+          "source_note_sha256": "96ce43bc0b6343743b15e76031f56fb570536a33bdb6bc00a3edaf234574b51b"
+        }
+      ],
+      "difference": "Both folder and item texts pass through BatchEmbedWithPool rather than bypass BATCH_EMBED_SIZE. Existing small-directory bypass and capped fallback remain. Pool preserves input order. Native recording embedder carries real ants pool, verifies request sizes<=3, total folder+item input count, nonempty selection. Test body byte identical original/local/final.   ",
+      "dependency_review": "Local pool validates positive batch size and pool, cancels/joins on first error or cardinality mismatch and returns ordered vectors. Existing inner concurrency wrapper routes physical sub-batches through named model admission. Protocol further splits by actual vendor limits and Feishu one-use reservations. Taxonomy caller retains local withWikiModelUsage stable operation/slug attribution absent from final.",
+      "risk": "Original correction limits request width, not all cross-task token/cost totals. No automatic replay/large re-embedding or migration. Source inspection does not establish provider quota/billing, valid folder semantic relevance or actual business acceptance. Preserve local wrapper/accounting rather than replacing upstream complete file.",
+      "validation": "SOURCE_ONLY_RUNTIME_NOT_RUN; SEPARATE_LINKED_515_CI_AND_DEPLOYMENT_NOT_PROVIDER_BILLING",
+      "whole_file_comparison": "All original 2-path patch including121-line actual-pool regression inspected. Full local folder-selection branch and vector ranking read; final two-path delta checked. Whole local batch pool and concurrency wrapper, relevant protocol split/governance path and batch regression bodies inspected.",
+      "configuration_migration_review": "Original changed paths include no SQL migrations; configuration/docs changes and actual consumer seams are bounded in the complete source note.",
+      "dependency_bindings": {
+        "internal/models/embedding/batch.go": {
+          "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "5f6b26468cb88a1fe7b8f6df2be2c649450a12e8",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "99e0b34bace77b331d0af6711e3f500375f27610"
+        },
+        "internal/models/embedding/batch_test.go": {
+          "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "b362d67bca6cc3b54934bb0bd463d04952305508",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": null
+        },
+        "internal/models/embedding/concurrency_wrapper.go": {
+          "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "0209240f481b6a8b066998f51cfa2e4634c37cf9",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "acd5f1001c877a41b5f14c0ce7bbb555719580d3"
+        },
+        "internal/models/embedding/protocol.go": {
+          "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "3e9821b3e958a1dcffe0326760be3e71b2be04a5",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "a4b23f08dc3aff58c8df3c18f835e80f875b2353"
+        }
+      },
+      "complete_source_note": {
+        "commit": "aea51ecb6250eee5119ae4583673cbe22f5df568",
+        "subject": "Batch taxonomy embeddings instead of one request per set",
+        "decision": "ALREADY_PRESENT",
+        "local": "7b26564355bb385e7baaa6a25b0cf476f45dbdc9",
+        "final": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "parent": "a46a3c5996785fd7d3713a650e21d02ed7517710",
+        "original_paths": [
+          "internal/application/service/wiki_ingest_taxonomy.go",
+          "internal/application/service/wiki_ingest_taxonomy_batch_test.go"
+        ],
+        "source_scope": "All original 2-path patch including121-line actual-pool regression inspected. Full local folder-selection branch and vector ranking read; final two-path delta checked. Whole local batch pool and concurrency wrapper, relevant protocol split/governance path and batch regression bodies inspected.",
+        "behavior": "Both folder and item texts pass through BatchEmbedWithPool rather than bypass BATCH_EMBED_SIZE. Existing small-directory bypass and capped fallback remain. Pool preserves input order. Native recording embedder carries real ants pool, verifies request sizes<=3, total folder+item input count, nonempty selection. Test body byte identical original/local/final.",
+        "dependencies": "Local pool validates positive batch size and pool, cancels/joins on first error or cardinality mismatch and returns ordered vectors. Existing inner concurrency wrapper routes physical sub-batches through named model admission. Protocol further splits by actual vendor limits and Feishu one-use reservations. Taxonomy caller retains local withWikiModelUsage stable operation/slug attribution absent from final.",
+        "risk": "Original correction limits request width, not all cross-task token/cost totals. No automatic replay/large re-embedding or migration. Source inspection does not establish provider quota/billing, valid folder semantic relevance or actual business acceptance. Preserve local wrapper/accounting rather than replacing upstream complete file.",
+        "tests_source": "Native taxonomy recording test plus local ordered results, failure cancellation/join, canceled provider, malformed length, invalid/released pool tests inspected; not run in this source-only review.",
+        "runtime": "NOT_RUN",
+        "public_count_addition": 0,
+        "maps": {
+          "parent": {
+            "internal/application/service/wiki_ingest_taxonomy.go": "2d3636b4e4e0d3e414c0d36b3f51d9b02194e7f0",
+            "internal/application/service/wiki_ingest_taxonomy_batch_test.go": null
+          },
+          "original": {
+            "internal/application/service/wiki_ingest_taxonomy.go": "940618f577cd202206647916b27ba8cc671ca18f",
+            "internal/application/service/wiki_ingest_taxonomy_batch_test.go": "03bd215a51f0ca6d20be0956ac110ce19bfbab2b"
+          },
+          "local": {
+            "internal/application/service/wiki_ingest_taxonomy.go": "bd503e57c4776ba72b02d741cb23c8e1ba25439c",
+            "internal/application/service/wiki_ingest_taxonomy_batch_test.go": "03bd215a51f0ca6d20be0956ac110ce19bfbab2b"
+          },
+          "final": {
+            "internal/application/service/wiki_ingest_taxonomy.go": "940618f577cd202206647916b27ba8cc671ca18f",
+            "internal/application/service/wiki_ingest_taxonomy_batch_test.go": "03bd215a51f0ca6d20be0956ac110ce19bfbab2b"
+          }
+        },
+        "dependency_maps": {
+          "internal/models/embedding/batch.go": {
+            "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "5f6b26468cb88a1fe7b8f6df2be2c649450a12e8",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "99e0b34bace77b331d0af6711e3f500375f27610"
+          },
+          "internal/models/embedding/batch_test.go": {
+            "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "b362d67bca6cc3b54934bb0bd463d04952305508",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": null
+          },
+          "internal/models/embedding/concurrency_wrapper.go": {
+            "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "0209240f481b6a8b066998f51cfa2e4634c37cf9",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "acd5f1001c877a41b5f14c0ce7bbb555719580d3"
+          },
+          "internal/models/embedding/protocol.go": {
+            "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "3e9821b3e958a1dcffe0326760be3e71b2be04a5",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "a4b23f08dc3aff58c8df3c18f835e80f875b2353"
+          }
+        },
+        "original_patch_sha256": "0d0f70acaa527725c22dd408f7168be0267a231a4d4a85ee447e7dca564550cf"
+      },
+      "evidence_document": "172-model-wiki-followup-source-review.md",
+      "canonical_original_patch_sha256": "0d0f70acaa527725c22dd408f7168be0267a231a4d4a85ee447e7dca564550cf",
+      "status": "REVIEWED_SOURCE_ONLY",
+      "independent_new_semantic_review_count": 1,
+      "first_public_original_coverage_count": 1,
+      "recovered_private_review_count": 0
+    },
+    "6c4f86becb6fe53ac454f343c7bcfb567657f306": {
+      "decision": "ALREADY_PRESENT",
+      "upstream_prs": [],
+      "reviewed_local_sha": "7b26564355bb385e7baaa6a25b0cf476f45dbdc9",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "original_parent_sha": "ae185dd1a94021e486ccbf965be980bf0e8437b5",
+      "original_commit_paths": [
+        "website-docs/02-architecture/04-rag-pipeline.md",
+        "website-docs/03-features/07-agent.md"
+      ],
+      "original_parent_blobs": {
+        "website-docs/02-architecture/04-rag-pipeline.md": "12f467d6fc74d9453a988944d5d16f43beaaaef4",
+        "website-docs/03-features/07-agent.md": "1ca8d760ba0d787e5ed0c662be0ce756bc8913e2"
+      },
+      "original_blobs": {
+        "website-docs/02-architecture/04-rag-pipeline.md": "b36d7d4b2010b88379adcd37f3b5d71d79de5a93",
+        "website-docs/03-features/07-agent.md": "a737ba5bb95f0f879fe23c97761778f3327484f3"
+      },
+      "local_blobs": {
+        "website-docs/02-architecture/04-rag-pipeline.md": "448c55374775554eb6f8de5ce2667c805e685030",
+        "website-docs/03-features/07-agent.md": "c670b3ae89bc929e94c494eeb9f99cdd067f7caf"
+      },
+      "upstream_final_blobs": {
+        "website-docs/02-architecture/04-rag-pipeline.md": "37fd0785b6932cbff0b8dd187e126d499ba130df",
+        "website-docs/03-features/07-agent.md": "4af79d112aa01fe451d269ce8f3293e82846be5b"
+      },
+      "source_evidence": [
+        {
+          "path": "website-docs/02-architecture/04-rag-pipeline.md",
+          "covered_changed_paths": [
+            "website-docs/02-architecture/04-rag-pipeline.md"
+          ],
+          "functions": [],
+          "non_function_evidence": "Original complete changed-path patch, declarations/configuration/documentation and actual caller/test seams inspected as bounded in source_scope: Both original documentation diffs read, local relevant documentation paragraphs compared via git objects (sparse worktree excludes website-docs). Referenced actual RAG preparation, agent encode/decode call sites, unified registry ordering, composed stream Feed/Flush and close/cancel paths inspected. Later unrelated Agent permission/sandbox documentation deltas not counted reviewed.",
+          "original_parent_blob": "12f467d6fc74d9453a988944d5d16f43beaaaef4",
+          "original_blob": "b36d7d4b2010b88379adcd37f3b5d71d79de5a93",
+          "local_blob": "448c55374775554eb6f8de5ce2667c805e685030",
+          "upstream_final_blob": "37fd0785b6932cbff0b8dd187e126d499ba130df",
+          "local_behavior": "Documentation already names prepareMessagesWithModelContext, unified per-request Registry, ProtocolPrompt(), ModelToolResult and modelContext.ModelToolResultForTool. Actual code owns resource-before-source encoding, tool-call decoding, canonical public response decoding and sequential streaming tail flush. Actual RAG preparation registers enriched citation sources and preserves stored rendered_content.",
+          "upstream_final_behavior": "Local docs retain later enterprise agent constraints; final agent docs include permission/sandbox reorganization not requested by this documentation-only patch. The original sentence that models never see real UUIDs is a design goal, not proof every arbitrary text identifier is removed. Local code includes private-ID policies and MCP routing protections; do not replace whole files to match older docs. ",
+          "source_note_sha256": "4e32a2c343a15af088ac06730e822c951b2d49af88cfc97ce403edd079854d8e"
+        },
+        {
+          "path": "website-docs/03-features/07-agent.md",
+          "covered_changed_paths": [
+            "website-docs/03-features/07-agent.md"
+          ],
+          "functions": [],
+          "non_function_evidence": "Original complete changed-path patch, declarations/configuration/documentation and actual caller/test seams inspected as bounded in source_scope: Both original documentation diffs read, local relevant documentation paragraphs compared via git objects (sparse worktree excludes website-docs). Referenced actual RAG preparation, agent encode/decode call sites, unified registry ordering, composed stream Feed/Flush and close/cancel paths inspected. Later unrelated Agent permission/sandbox documentation deltas not counted reviewed.",
+          "original_parent_blob": "1ca8d760ba0d787e5ed0c662be0ce756bc8913e2",
+          "original_blob": "a737ba5bb95f0f879fe23c97761778f3327484f3",
+          "local_blob": "c670b3ae89bc929e94c494eeb9f99cdd067f7caf",
+          "upstream_final_blob": "4af79d112aa01fe451d269ce8f3293e82846be5b",
+          "local_behavior": "Documentation already names prepareMessagesWithModelContext, unified per-request Registry, ProtocolPrompt(), ModelToolResult and modelContext.ModelToolResultForTool. Actual code owns resource-before-source encoding, tool-call decoding, canonical public response decoding and sequential streaming tail flush. Actual RAG preparation registers enriched citation sources and preserves stored rendered_content.",
+          "upstream_final_behavior": "Local docs retain later enterprise agent constraints; final agent docs include permission/sandbox reorganization not requested by this documentation-only patch. The original sentence that models never see real UUIDs is a design goal, not proof every arbitrary text identifier is removed. Local code includes private-ID policies and MCP routing protections; do not replace whole files to match older docs. ",
+          "source_note_sha256": "4e32a2c343a15af088ac06730e822c951b2d49af88cfc97ce403edd079854d8e"
+        }
+      ],
+      "difference": "Documentation already names prepareMessagesWithModelContext, unified per-request Registry, ProtocolPrompt(), ModelToolResult and modelContext.ModelToolResultForTool. Actual code owns resource-before-source encoding, tool-call decoding, canonical public response decoding and sequential streaming tail flush. Actual RAG preparation registers enriched citation sources and preserves stored rendered_content. Local docs retain later enterprise agent constraints; final agent docs include permission/sandbox reorganization not requested by this documentation-only patch. The original sentence that models never see real UUIDs is a design goal, not proof every arbitrary text identifier is removed. Local code includes private-ID policies and MCP routing protections; do not replace whole files to match older docs.  ",
+      "dependency_review": "Actual registry order/native Wiki summary resource and document handle regression inspected, as was split-citation/unknown-forged citation test. AgentEngine construction holds one registry, Think encodes messages and decodes tools; Observe renders tool result with tool name. This source chain is narrower than a complete identifier-leak or authorization audit.",
+      "risk": "Documentation-only commit introduces no migrations or remote/model calls. Source aliases do not themselves grant source access. No UI/client, citation quality or production success inferred.",
+      "validation": "SOURCE_ONLY_RUNTIME_NOT_RUN; SEPARATE_LINKED_515_CI_AND_DEPLOYMENT_NOT_PROVIDER_BILLING",
+      "whole_file_comparison": "Both original documentation diffs read, local relevant documentation paragraphs compared via git objects (sparse worktree excludes website-docs). Referenced actual RAG preparation, agent encode/decode call sites, unified registry ordering, composed stream Feed/Flush and close/cancel paths inspected. Later unrelated Agent permission/sandbox documentation deltas not counted reviewed.",
+      "configuration_migration_review": "Original changed paths include no SQL migrations; configuration/docs changes and actual consumer seams are bounded in the complete source note.",
+      "dependency_bindings": {
+        "internal/modelcontext/registry.go": {
+          "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "6f6126040059e8fc68024f67cc3b31ef9815c349",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "e178cd9dd392a4bb00d43f5e12b517a3fa1183a7"
+        },
+        "internal/modelcontext/stream.go": {
+          "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "dd8eaadb348193dfa5e11c7ce1ab3edc00a556cb",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "67ac3767013928a98898223f37889d12459a8827"
+        },
+        "internal/modelcontext/registry_test.go": {
+          "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "2ba8a08e735e5b91922bd25f349330fcb401a1e8",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "0fc81730c33eab804b208f37d9810c3261f3537f"
+        },
+        "internal/modelcontext/sources_test.go": {
+          "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "ce1722f9eb3a9db96d48b1ea7f70409f26537660",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "f8f319cd270da2b7a1daf67afe0cf5beb38444af"
+        },
+        "internal/agent/engine.go": {
+          "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "22bbdf19fd530685fcce7906327cef5b08ffdb4a",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "5c035f16d2ba4364d557c8806a850f57b1b76e6e"
+        },
+        "internal/agent/think.go": {
+          "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "e7a5ad109911cb2f3f4fe3ae7977c73ec80dc18c",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "7528fc1f17bacf81204e0e29781d311b645779d8"
+        },
+        "internal/agent/observe.go": {
+          "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "4c0e3c61303c29ec79b6908657b2221071fb80e8",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "a8ed36031d229609e54ba3966cd926d9ec59a9be"
+        },
+        "internal/application/service/chat_pipeline/references.go": {
+          "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "aa69336c77a2a1bde7b110f297e1c7d06213b2b8",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "6f8673a8258dfdbde89e6becd0b8b9bdde5d9374"
+        },
+        "internal/application/service/chat_pipeline/chat_completion.go": {
+          "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "694e99528f3d0eb7fc2414c6357ea517c9639450",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "aa45ec4282df311558cfd5572abe84f743cf1cf2"
+        },
+        "internal/application/service/chat_pipeline/chat_completion_stream.go": {
+          "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "d0982e150b7fed2856a5f1f5782156e5cbbb6012",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "3d88ab53cdeda9ecc41d4223ad4610d0a8700e46"
+        }
+      },
+      "complete_source_note": {
+        "commit": "6c4f86becb6fe53ac454f343c7bcfb567657f306",
+        "subject": "Point RAG and agent docs at internal/modelcontext",
+        "decision": "ALREADY_PRESENT",
+        "local": "7b26564355bb385e7baaa6a25b0cf476f45dbdc9",
+        "final": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "parent": "ae185dd1a94021e486ccbf965be980bf0e8437b5",
+        "original_paths": [
+          "website-docs/02-architecture/04-rag-pipeline.md",
+          "website-docs/03-features/07-agent.md"
+        ],
+        "source_scope": "Both original documentation diffs read, local relevant documentation paragraphs compared via git objects (sparse worktree excludes website-docs). Referenced actual RAG preparation, agent encode/decode call sites, unified registry ordering, composed stream Feed/Flush and close/cancel paths inspected. Later unrelated Agent permission/sandbox documentation deltas not counted reviewed.",
+        "behavior": "Documentation already names prepareMessagesWithModelContext, unified per-request Registry, ProtocolPrompt(), ModelToolResult and modelContext.ModelToolResultForTool. Actual code owns resource-before-source encoding, tool-call decoding, canonical public response decoding and sequential streaming tail flush. Actual RAG preparation registers enriched citation sources and preserves stored rendered_content.",
+        "dependencies": "Actual registry order/native Wiki summary resource and document handle regression inspected, as was split-citation/unknown-forged citation test. AgentEngine construction holds one registry, Think encodes messages and decodes tools; Observe renders tool result with tool name. This source chain is narrower than a complete identifier-leak or authorization audit.",
+        "differences": "Local docs retain later enterprise agent constraints; final agent docs include permission/sandbox reorganization not requested by this documentation-only patch. The original sentence that models never see real UUIDs is a design goal, not proof every arbitrary text identifier is removed. Local code includes private-ID policies and MCP routing protections; do not replace whole files to match older docs.",
+        "risk": "Documentation-only commit introduces no migrations or remote/model calls. Source aliases do not themselves grant source access. No UI/client, citation quality or production success inferred.",
+        "tests_source": "TestRegistryOwnsEncodingOrderForSummarySlugs and TestStreamExpanderHoldsSplitReferenceAndDropsUnknown actual assertions inspected; source-only NOT_RUN.",
+        "runtime": "NOT_RUN",
+        "public_count_addition": 0,
+        "maps": {
+          "parent": {
+            "website-docs/02-architecture/04-rag-pipeline.md": "12f467d6fc74d9453a988944d5d16f43beaaaef4",
+            "website-docs/03-features/07-agent.md": "1ca8d760ba0d787e5ed0c662be0ce756bc8913e2"
+          },
+          "original": {
+            "website-docs/02-architecture/04-rag-pipeline.md": "b36d7d4b2010b88379adcd37f3b5d71d79de5a93",
+            "website-docs/03-features/07-agent.md": "a737ba5bb95f0f879fe23c97761778f3327484f3"
+          },
+          "local": {
+            "website-docs/02-architecture/04-rag-pipeline.md": "448c55374775554eb6f8de5ce2667c805e685030",
+            "website-docs/03-features/07-agent.md": "c670b3ae89bc929e94c494eeb9f99cdd067f7caf"
+          },
+          "final": {
+            "website-docs/02-architecture/04-rag-pipeline.md": "37fd0785b6932cbff0b8dd187e126d499ba130df",
+            "website-docs/03-features/07-agent.md": "4af79d112aa01fe451d269ce8f3293e82846be5b"
+          }
+        },
+        "dependency_maps": {
+          "internal/modelcontext/registry.go": {
+            "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "6f6126040059e8fc68024f67cc3b31ef9815c349",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "e178cd9dd392a4bb00d43f5e12b517a3fa1183a7"
+          },
+          "internal/modelcontext/stream.go": {
+            "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "dd8eaadb348193dfa5e11c7ce1ab3edc00a556cb",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "67ac3767013928a98898223f37889d12459a8827"
+          },
+          "internal/modelcontext/registry_test.go": {
+            "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "2ba8a08e735e5b91922bd25f349330fcb401a1e8",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "0fc81730c33eab804b208f37d9810c3261f3537f"
+          },
+          "internal/modelcontext/sources_test.go": {
+            "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "ce1722f9eb3a9db96d48b1ea7f70409f26537660",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "f8f319cd270da2b7a1daf67afe0cf5beb38444af"
+          },
+          "internal/agent/engine.go": {
+            "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "22bbdf19fd530685fcce7906327cef5b08ffdb4a",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "5c035f16d2ba4364d557c8806a850f57b1b76e6e"
+          },
+          "internal/agent/think.go": {
+            "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "e7a5ad109911cb2f3f4fe3ae7977c73ec80dc18c",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "7528fc1f17bacf81204e0e29781d311b645779d8"
+          },
+          "internal/agent/observe.go": {
+            "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "4c0e3c61303c29ec79b6908657b2221071fb80e8",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "a8ed36031d229609e54ba3966cd926d9ec59a9be"
+          },
+          "internal/application/service/chat_pipeline/references.go": {
+            "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "aa69336c77a2a1bde7b110f297e1c7d06213b2b8",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "6f8673a8258dfdbde89e6becd0b8b9bdde5d9374"
+          },
+          "internal/application/service/chat_pipeline/chat_completion.go": {
+            "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "694e99528f3d0eb7fc2414c6357ea517c9639450",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "aa45ec4282df311558cfd5572abe84f743cf1cf2"
+          },
+          "internal/application/service/chat_pipeline/chat_completion_stream.go": {
+            "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "d0982e150b7fed2856a5f1f5782156e5cbbb6012",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "3d88ab53cdeda9ecc41d4223ad4610d0a8700e46"
+          }
+        },
+        "original_patch_sha256": "d99da4431de6b7310929e728a7257e8cd5b04b9f6eb561576db5d99e582f5c52"
+      },
+      "evidence_document": "172-model-wiki-followup-source-review.md",
+      "canonical_original_patch_sha256": "d99da4431de6b7310929e728a7257e8cd5b04b9f6eb561576db5d99e582f5c52",
+      "status": "REVIEWED_SOURCE_ONLY",
+      "independent_new_semantic_review_count": 1,
+      "first_public_original_coverage_count": 1,
+      "recovered_private_review_count": 0
+    },
+    "653307b5c72d90aa6e43ac2f43bdcf859d14d0ad": {
+      "decision": "ALREADY_PRESENT",
+      "upstream_prs": [
+        3582
+      ],
+      "reviewed_local_sha": "7b26564355bb385e7baaa6a25b0cf476f45dbdc9",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "original_parent_sha": "c57766cc76061acb4fdd2668ca0eb5e76aa4d015",
+      "original_commit_paths": [
+        "internal/agent/prompts_wiki.go",
+        "internal/application/service/wiki_ingest.go",
+        "internal/application/service/wiki_page_rewrite_continuation_test.go"
+      ],
+      "original_parent_blobs": {
+        "internal/agent/prompts_wiki.go": "c98a1821a08f9dd7c433d42c316bed3a1f8b3c6a",
+        "internal/application/service/wiki_ingest.go": "097d85f8ab496b772da3bb79070046c6eb84b007",
+        "internal/application/service/wiki_page_rewrite_continuation_test.go": null
+      },
+      "original_blobs": {
+        "internal/agent/prompts_wiki.go": "57f773338a31698773b476c4123c2eaed21a8a40",
+        "internal/application/service/wiki_ingest.go": "2ebc2eb147b0f1c3a7c26b0467593b3a937807c4",
+        "internal/application/service/wiki_page_rewrite_continuation_test.go": "a38c68a33f967b5e42d5ca5182eea9dbee00d312"
+      },
+      "local_blobs": {
+        "internal/agent/prompts_wiki.go": "57f773338a31698773b476c4123c2eaed21a8a40",
+        "internal/application/service/wiki_ingest.go": "eaf976d83dcf7189c102d1896b419fa60c27b5bb",
+        "internal/application/service/wiki_page_rewrite_continuation_test.go": "2700687f3cbb31e0a1e8d2c200628d79e94a984b"
+      },
+      "upstream_final_blobs": {
+        "internal/agent/prompts_wiki.go": "82b37337f73c0e648f139f3d9fff127ed017edab",
+        "internal/application/service/wiki_ingest.go": "40475d6d350a3413f71099cb229e69347a662d93",
+        "internal/application/service/wiki_page_rewrite_continuation_test.go": "2700687f3cbb31e0a1e8d2c200628d79e94a984b"
+      },
+      "source_evidence": [
+        {
+          "path": "internal/agent/prompts_wiki.go",
+          "covered_changed_paths": [
+            "internal/agent/prompts_wiki.go"
+          ],
+          "functions": [],
+          "non_function_evidence": "Original complete changed-path patch, declarations/configuration/documentation and actual caller/test seams inspected as bounded in source_scope: All original production/prompt changes and native continuation fixtures inspected. Current local continuation loop and final whole loop, template setup/result handling, actual reduce caller error boundary, local overlap/quality validation and checkpoint eligibility entry inspected. Historical fixture differences explicitly checked; full persistence/ledger modules not reaudited by this entry.",
+          "original_parent_blob": "c98a1821a08f9dd7c433d42c316bed3a1f8b3c6a",
+          "original_blob": "57f773338a31698773b476c4123c2eaed21a8a40",
+          "local_blob": "57f773338a31698773b476c4123c2eaed21a8a40",
+          "upstream_final_blob": "82b37337f73c0e648f139f3d9fff127ed017edab",
+          "local_behavior": "Only page-rewrite template can continue; original fragment replayed as assistant then exact-tail prompt, original evidence retained. Recognizes length/max_tokens/max_output_tokens. At most3 extra rounds; still-truncated content returns typed error and existing reduce page is not replaced. Completion sentinel is not appended. Non-page extraction remains single-call with original finish reason.",
+          "upstream_final_behavior": "The per-round repetition/growth validator skips table/code lines intentionally and does not prove precise numerical table fidelity. Strict final table guards are a separate existing subsystem; continuation success alone does not establish all source rows/values preserved. No full billable-attempt or restart acceptance claimed. ",
+          "source_note_sha256": "ab4ad73c7418e307bb67dbe5ae9045a63415f9a43df4fbbaf08852186f758733"
+        },
+        {
+          "path": "internal/application/service/wiki_ingest.go",
+          "covered_changed_paths": [
+            "internal/application/service/wiki_ingest.go"
+          ],
+          "functions": [
+            "deduplicateExtractedBatch",
+            "generateWithTemplate",
+            "generateWithTemplateResult",
+            "isLengthStopFinishReason"
+          ],
+          "non_function_evidence": "Original complete changed-path patch, declarations/configuration/documentation and actual caller/test seams inspected as bounded in source_scope: All original production/prompt changes and native continuation fixtures inspected. Current local continuation loop and final whole loop, template setup/result handling, actual reduce caller error boundary, local overlap/quality validation and checkpoint eligibility entry inspected. Historical fixture differences explicitly checked; full persistence/ledger modules not reaudited by this entry.",
+          "original_parent_blob": "097d85f8ab496b772da3bb79070046c6eb84b007",
+          "original_blob": "2ebc2eb147b0f1c3a7c26b0467593b3a937807c4",
+          "local_blob": "eaf976d83dcf7189c102d1896b419fa60c27b5bb",
+          "upstream_final_blob": "40475d6d350a3413f71099cb229e69347a662d93",
+          "local_behavior": "Only page-rewrite template can continue; original fragment replayed as assistant then exact-tail prompt, original evidence retained. Recognizes length/max_tokens/max_output_tokens. At most3 extra rounds; still-truncated content returns typed error and existing reduce page is not replaced. Completion sentinel is not appended. Non-page extraction remains single-call with original finish reason.",
+          "upstream_final_behavior": "The per-round repetition/growth validator skips table/code lines intentionally and does not prove precise numerical table fidelity. Strict final table guards are a separate existing subsystem; continuation success alone does not establish all source rows/values preserved. No full billable-attempt or restart acceptance claimed. ",
+          "source_note_sha256": "ab4ad73c7418e307bb67dbe5ae9045a63415f9a43df4fbbaf08852186f758733"
+        },
+        {
+          "path": "internal/application/service/wiki_page_rewrite_continuation_test.go",
+          "covered_changed_paths": [
+            "internal/application/service/wiki_page_rewrite_continuation_test.go"
+          ],
+          "functions": [
+            "Chat",
+            "ChatStream",
+            "GetModelID",
+            "GetModelName",
+            "TestContinuationIsScopedToPageRewrites",
+            "TestPageRewriteAcceptsCompletePageUnchanged",
+            "TestPageRewriteContinuationDoneSentinel",
+            "TestPageRewriteContinuesWhenProviderHitsCompletionBudget",
+            "TestPageRewriteStopsAtContinuationCap",
+            "certLedgerBlock",
+            "certLedgerRow",
+            "countLedgerRows",
+            "modifyTemplateData"
+          ],
+          "non_function_evidence": "Original complete changed-path patch, declarations/configuration/documentation and actual caller/test seams inspected as bounded in source_scope: All original production/prompt changes and native continuation fixtures inspected. Current local continuation loop and final whole loop, template setup/result handling, actual reduce caller error boundary, local overlap/quality validation and checkpoint eligibility entry inspected. Historical fixture differences explicitly checked; full persistence/ledger modules not reaudited by this entry.",
+          "original_parent_blob": null,
+          "original_blob": "a38c68a33f967b5e42d5ca5182eea9dbee00d312",
+          "local_blob": "2700687f3cbb31e0a1e8d2c200628d79e94a984b",
+          "upstream_final_blob": "2700687f3cbb31e0a1e8d2c200628d79e94a984b",
+          "local_behavior": "Only page-rewrite template can continue; original fragment replayed as assistant then exact-tail prompt, original evidence retained. Recognizes length/max_tokens/max_output_tokens. At most3 extra rounds; still-truncated content returns typed error and existing reduce page is not replaced. Completion sentinel is not appended. Non-page extraction remains single-call with original finish reason.",
+          "upstream_final_behavior": "The per-round repetition/growth validator skips table/code lines intentionally and does not prove precise numerical table fidelity. Strict final table guards are a separate existing subsystem; continuation success alone does not establish all source rows/values preserved. No full billable-attempt or restart acceptance claimed. ",
+          "source_note_sha256": "ab4ad73c7418e307bb67dbe5ae9045a63415f9a43df4fbbaf08852186f758733"
+        }
+      ],
+      "difference": "Only page-rewrite template can continue; original fragment replayed as assistant then exact-tail prompt, original evidence retained. Recognizes length/max_tokens/max_output_tokens. At most3 extra rounds; still-truncated content returns typed error and existing reduce page is not replaced. Completion sentinel is not appended. Non-page extraction remains single-call with original finish reason. The per-round repetition/growth validator skips table/code lines intentionally and does not prove precise numerical table fidelity. Strict final table guards are a separate existing subsystem; continuation success alone does not establish all source rows/values preserved. No full billable-attempt or restart acceptance claimed.  ",
+      "dependency_review": "Final adds exact overlap removal and abnormal rewrite checks, both present locally. Local additionally labels physical attempt/continuation, reuses model checkpoints and durable page recovery, and returns unknown-ledger/recovery refusals instead of acknowledging work. Preserve those stronger local boundaries. Image URLs are masked for requests and unmasked on result.",
+      "risk": "Continuation intentionally can add bounded physical calls; unknown-result replay must remain blocked by local ledger/recovery. No queue clearing, page deletion or migration. Business table fidelity and remote model costs remain NOT_RUN.",
+      "validation": "SOURCE_ONLY_RUNTIME_NOT_RUN; SEPARATE_LINKED_515_CI_AND_DEPLOYMENT_NOT_PROVIDER_BILLING",
+      "whole_file_comparison": "All original production/prompt changes and native continuation fixtures inspected. Current local continuation loop and final whole loop, template setup/result handling, actual reduce caller error boundary, local overlap/quality validation and checkpoint eligibility entry inspected. Historical fixture differences explicitly checked; full persistence/ledger modules not reaudited by this entry.",
+      "configuration_migration_review": "Original changed paths include no SQL migrations; configuration/docs changes and actual consumer seams are bounded in the complete source note.",
+      "dependency_bindings": {
+        "internal/application/service/wiki_rewrite_quality.go": {
+          "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "4645c827577a36f8a606e2de05bc2234535efe31",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "8ec33f7bbd121eafbc32bc4c00d68a69e0628697"
+        },
+        "internal/application/service/wiki_ingest_batch.go": {
+          "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "62474374f936c1c234e4cce40a947a7df127fa6b",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "f5cf612c5a1c0ea21aec52d62299b050feb81dae"
+        },
+        "internal/application/service/wiki_page_checkpoint.go": {
+          "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "6196d75d5f7e6e8bbdd77288ad2d73d4deb08291",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": null
+        },
+        "internal/application/service/wiki_physical_calls.go": {
+          "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "2ad49fa7e077d66897b7cb85ff940d10c00b22fa",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": null
+        }
+      },
+      "complete_source_note": {
+        "commit": "653307b5c72d90aa6e43ac2f43bdcf859d14d0ad",
+        "subject": "Continue completion-budget-truncated Wiki page rewrites and refuse incomplete output (#3582)",
+        "decision": "ALREADY_PRESENT",
+        "local": "7b26564355bb385e7baaa6a25b0cf476f45dbdc9",
+        "final": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "parent": "c57766cc76061acb4fdd2668ca0eb5e76aa4d015",
+        "original_paths": [
+          "internal/agent/prompts_wiki.go",
+          "internal/application/service/wiki_ingest.go",
+          "internal/application/service/wiki_page_rewrite_continuation_test.go"
+        ],
+        "source_scope": "All original production/prompt changes and native continuation fixtures inspected. Current local continuation loop and final whole loop, template setup/result handling, actual reduce caller error boundary, local overlap/quality validation and checkpoint eligibility entry inspected. Historical fixture differences explicitly checked; full persistence/ledger modules not reaudited by this entry.",
+        "behavior": "Only page-rewrite template can continue; original fragment replayed as assistant then exact-tail prompt, original evidence retained. Recognizes length/max_tokens/max_output_tokens. At most3 extra rounds; still-truncated content returns typed error and existing reduce page is not replaced. Completion sentinel is not appended. Non-page extraction remains single-call with original finish reason.",
+        "dependencies": "Final adds exact overlap removal and abnormal rewrite checks, both present locally. Local additionally labels physical attempt/continuation, reuses model checkpoints and durable page recovery, and returns unknown-ledger/recovery refusals instead of acknowledging work. Preserve those stronger local boundaries. Image URLs are masked for requests and unmasked on result.",
+        "tests_source": "Actual five native cases cover 2-round continuation, preserved evidence/replay,4-call cap with typed refusal, unchanged natural stop, non-page JSON scope and sentinel. Final/current fixture bytes identical. Original146-row example was later changed to synthetic90-row fixture by a570dffcf; tests retain same behavioral assertions. No behavior PASS inferred from this source review.",
+        "differences": "The per-round repetition/growth validator skips table/code lines intentionally and does not prove precise numerical table fidelity. Strict final table guards are a separate existing subsystem; continuation success alone does not establish all source rows/values preserved. No full billable-attempt or restart acceptance claimed.",
+        "risk": "Continuation intentionally can add bounded physical calls; unknown-result replay must remain blocked by local ledger/recovery. No queue clearing, page deletion or migration. Business table fidelity and remote model costs remain NOT_RUN.",
+        "runtime": "NOT_RUN",
+        "public_count_addition": 0,
+        "maps": {
+          "parent": {
+            "internal/agent/prompts_wiki.go": "c98a1821a08f9dd7c433d42c316bed3a1f8b3c6a",
+            "internal/application/service/wiki_ingest.go": "097d85f8ab496b772da3bb79070046c6eb84b007",
+            "internal/application/service/wiki_page_rewrite_continuation_test.go": null
+          },
+          "original": {
+            "internal/agent/prompts_wiki.go": "57f773338a31698773b476c4123c2eaed21a8a40",
+            "internal/application/service/wiki_ingest.go": "2ebc2eb147b0f1c3a7c26b0467593b3a937807c4",
+            "internal/application/service/wiki_page_rewrite_continuation_test.go": "a38c68a33f967b5e42d5ca5182eea9dbee00d312"
+          },
+          "local": {
+            "internal/agent/prompts_wiki.go": "57f773338a31698773b476c4123c2eaed21a8a40",
+            "internal/application/service/wiki_ingest.go": "eaf976d83dcf7189c102d1896b419fa60c27b5bb",
+            "internal/application/service/wiki_page_rewrite_continuation_test.go": "2700687f3cbb31e0a1e8d2c200628d79e94a984b"
+          },
+          "final": {
+            "internal/agent/prompts_wiki.go": "82b37337f73c0e648f139f3d9fff127ed017edab",
+            "internal/application/service/wiki_ingest.go": "40475d6d350a3413f71099cb229e69347a662d93",
+            "internal/application/service/wiki_page_rewrite_continuation_test.go": "2700687f3cbb31e0a1e8d2c200628d79e94a984b"
+          }
+        },
+        "dependency_maps": {
+          "internal/application/service/wiki_rewrite_quality.go": {
+            "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "4645c827577a36f8a606e2de05bc2234535efe31",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "8ec33f7bbd121eafbc32bc4c00d68a69e0628697"
+          },
+          "internal/application/service/wiki_ingest_batch.go": {
+            "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "62474374f936c1c234e4cce40a947a7df127fa6b",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "f5cf612c5a1c0ea21aec52d62299b050feb81dae"
+          },
+          "internal/application/service/wiki_page_checkpoint.go": {
+            "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "6196d75d5f7e6e8bbdd77288ad2d73d4deb08291",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": null
+          },
+          "internal/application/service/wiki_physical_calls.go": {
+            "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "2ad49fa7e077d66897b7cb85ff940d10c00b22fa",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": null
+          }
+        },
+        "original_patch_sha256": "472eeb3a494ad39dfc4630aea89fc3a55374da352fe7666b6921aaa53c4093ec"
+      },
+      "evidence_document": "172-model-wiki-followup-source-review.md",
+      "canonical_original_patch_sha256": "472eeb3a494ad39dfc4630aea89fc3a55374da352fe7666b6921aaa53c4093ec",
+      "status": "REVIEWED_SOURCE_ONLY",
+      "independent_new_semantic_review_count": 1,
+      "first_public_original_coverage_count": 1,
+      "recovered_private_review_count": 0
+    },
+    "acd1a2a5a4919e2b58f039ed9861a3b5fe6518a7": {
+      "decision": "PARTIAL",
+      "upstream_prs": [
+        3531
+      ],
+      "reviewed_local_sha": "7b26564355bb385e7baaa6a25b0cf476f45dbdc9",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "original_parent_sha": "171097f06e613acde5c01db527789278957795a2",
+      "original_commit_paths": [
+        ".env.example",
+        ".env.lite.example",
+        "README.md",
+        "README_CN.md",
+        "README_JA.md",
+        "README_KO.md",
+        "config/builtin_models.yaml.example",
+        "website-docs/01-getting-started/02-installation.md",
+        "website-docs/01-getting-started/04-configuration.md",
+        "website-docs/03-features/06-models.md"
+      ],
+      "original_parent_blobs": {
+        ".env.example": "3e75dde5e830832b3ffd2e95a62ddd69c2dfdbaa",
+        ".env.lite.example": "828c5613c2840ba7759467739dce9e2ff0471ec8",
+        "README.md": "790a0b8092bde514a7995b09dcccabfe0869e635",
+        "README_CN.md": "922d60835b7a541ac72c291ff84fec947d3fc77e",
+        "README_JA.md": "ee879e4536a03c1b2645f9552598ec2f9f814283",
+        "README_KO.md": "8018bdad5489fbebe7597ed2138571db5acff266",
+        "config/builtin_models.yaml.example": "2095d2d76c9649d4798dd285c83eb8a53c768d34",
+        "website-docs/01-getting-started/02-installation.md": "2a516aea621e49061b4c58ef782f8fc0c322e36b",
+        "website-docs/01-getting-started/04-configuration.md": "87cb84c544dacce9a6657d9fa4baee9841112bbb",
+        "website-docs/03-features/06-models.md": "53679812f6c691f9b44051b38777daf865040bd6"
+      },
+      "original_blobs": {
+        ".env.example": "847bf6f16feb49e5de3e894796be4ad8cfbc689e",
+        ".env.lite.example": "1defd8c099ac5504dbd2a9cc247be93a440de08a",
+        "README.md": "5a7822987471c9bc67459799ba38fa7e77c12b94",
+        "README_CN.md": "861f253c0a720250399488232dff66b7ad884c25",
+        "README_JA.md": "c8a0abde021205fa2b5c70b37e61d2eaeeaa65d1",
+        "README_KO.md": "ebd823a1243bd76d97a2a828eea774076d74407d",
+        "config/builtin_models.yaml.example": "e6af14ce582fd464acdddf4cca68e18852f0d0de",
+        "website-docs/01-getting-started/02-installation.md": "4e16cc83e236c49abcfe5d8c6f3a849bae8ac3b6",
+        "website-docs/01-getting-started/04-configuration.md": "48c0c9d43d249b9184bb510cb314ea7c4ec2f260",
+        "website-docs/03-features/06-models.md": "8b0df7c8d0afb9196f95e355ad3ab1de376622c9"
+      },
+      "local_blobs": {
+        ".env.example": "038e17ff78bfe3247eef321fdc94d972affca157",
+        ".env.lite.example": "5e57ac493e7aba2f4c7f3a42139e43feb6c82501",
+        "README.md": "0ef8dc90a99b0022d39470999bec1f3db2833a3a",
+        "README_CN.md": "2ce84c83e2a70bc1f0decf05d3d9f4536c5f9eec",
+        "README_JA.md": "48135dc0b335abc29b059c063214d5701ca66347",
+        "README_KO.md": "dab7cc717cebbb8c9cb5a01d97d25b4772f6a204",
+        "config/builtin_models.yaml.example": "76ca85af75895ffbeb5cd64e844818e0eb92c1d5",
+        "website-docs/01-getting-started/02-installation.md": "d2a2588a27a351d82cfae91d134ecaa58e42f1db",
+        "website-docs/01-getting-started/04-configuration.md": "e97cf2b3f6c24e431790e4ccfdbc7e4e4e68b77b",
+        "website-docs/03-features/06-models.md": "45b3b0f914e5611077f688b4e0d80b3a76fc88c4"
+      },
+      "upstream_final_blobs": {
+        ".env.example": "6f24324d1aea3ffc87ac8d2c248876b602d27b13",
+        ".env.lite.example": "1defd8c099ac5504dbd2a9cc247be93a440de08a",
+        "README.md": "c0380484d89b8d09ba84e4dbfcce849fb5f8f2ab",
+        "README_CN.md": "942db1b1e6ba6743e2b61de1278d2589cfaf665d",
+        "README_JA.md": "3cd500a7cc49969f3814b1ebac3f52d1f2d76553",
+        "README_KO.md": "db4e1d3fbdcdc9efc17f3d4b9336e1f040f6448d",
+        "config/builtin_models.yaml.example": "abd9c8168aa9d8dcf4dcfe16521e0ff6e6c76aff",
+        "website-docs/01-getting-started/02-installation.md": "b45ee3820aa80474e40632fd8225671fe573c086",
+        "website-docs/01-getting-started/04-configuration.md": "98be47ac6c5a6d58d75f862a9a1918709e3a10fd",
+        "website-docs/03-features/06-models.md": "fb81adc558ad006ddd8069d95b06442b78a911a3"
+      },
+      "source_evidence": [
+        {
+          "path": ".env.example",
+          "covered_changed_paths": [
+            ".env.example"
+          ],
+          "functions": [],
+          "non_function_evidence": "Original complete changed-path patch, declarations/configuration/documentation and actual caller/test seams inspected as bounded in source_scope: All10 original documentation/example hunks inspected; local actual corresponding guidance in all10 Git blobs, complete one-local-Ollama YAML example, actual Ollama service URL factory, embed/chat constructors, embedding request and builtin env interpolation+native test inspected. Native compose Neo4j profile inspected. Later unrelated large guide rewrites are not counted as rereviewed.",
+          "original_parent_blob": "3e75dde5e830832b3ffd2e95a62ddd69c2dfdbaa",
+          "original_blob": "847bf6f16feb49e5de3e894796be4ad8cfbc689e",
+          "local_blob": "038e17ff78bfe3247eef321fdc94d972affca157",
+          "upstream_final_blob": "6f24324d1aea3ffc87ac8d2c248876b602d27b13",
+          "local_behavior": "Original Ollama guidance is already present: local chat and embedding share service URL; model record name configures embedding; env name only interpolated when referenced; dimensions literal; default empty embedding name nomic-embed-text. Published RAM starting point excludes model weights and optional Neo4j. Four README languages retain links to published config rather than original relative paths.",
+          "upstream_final_behavior": "Original Ollama guidance is already present: local chat and embedding share service URL; model record name configures embedding; env name only interpolated when referenced; dimensions literal; default empty embedding name nomic-embed-text. Published RAM starting point excludes model weights and optional Neo4j. Four README languages retain links to published config rather than original relative paths. ",
+          "source_note_sha256": "b8883c14115fac46cc166c897a3ae27583d8d231cafa665597348d62b5d12b7d"
+        },
+        {
+          "path": ".env.lite.example",
+          "covered_changed_paths": [
+            ".env.lite.example"
+          ],
+          "functions": [],
+          "non_function_evidence": "Original complete changed-path patch, declarations/configuration/documentation and actual caller/test seams inspected as bounded in source_scope: All10 original documentation/example hunks inspected; local actual corresponding guidance in all10 Git blobs, complete one-local-Ollama YAML example, actual Ollama service URL factory, embed/chat constructors, embedding request and builtin env interpolation+native test inspected. Native compose Neo4j profile inspected. Later unrelated large guide rewrites are not counted as rereviewed.",
+          "original_parent_blob": "828c5613c2840ba7759467739dce9e2ff0471ec8",
+          "original_blob": "1defd8c099ac5504dbd2a9cc247be93a440de08a",
+          "local_blob": "5e57ac493e7aba2f4c7f3a42139e43feb6c82501",
+          "upstream_final_blob": "1defd8c099ac5504dbd2a9cc247be93a440de08a",
+          "local_behavior": "Original Ollama guidance is already present: local chat and embedding share service URL; model record name configures embedding; env name only interpolated when referenced; dimensions literal; default empty embedding name nomic-embed-text. Published RAM starting point excludes model weights and optional Neo4j. Four README languages retain links to published config rather than original relative paths.",
+          "upstream_final_behavior": "Original Ollama guidance is already present: local chat and embedding share service URL; model record name configures embedding; env name only interpolated when referenced; dimensions literal; default empty embedding name nomic-embed-text. Published RAM starting point excludes model weights and optional Neo4j. Four README languages retain links to published config rather than original relative paths. ",
+          "source_note_sha256": "b8883c14115fac46cc166c897a3ae27583d8d231cafa665597348d62b5d12b7d"
+        },
+        {
+          "path": "README.md",
+          "covered_changed_paths": [
+            "README.md"
+          ],
+          "functions": [],
+          "non_function_evidence": "Original complete changed-path patch, declarations/configuration/documentation and actual caller/test seams inspected as bounded in source_scope: All10 original documentation/example hunks inspected; local actual corresponding guidance in all10 Git blobs, complete one-local-Ollama YAML example, actual Ollama service URL factory, embed/chat constructors, embedding request and builtin env interpolation+native test inspected. Native compose Neo4j profile inspected. Later unrelated large guide rewrites are not counted as rereviewed.",
+          "original_parent_blob": "790a0b8092bde514a7995b09dcccabfe0869e635",
+          "original_blob": "5a7822987471c9bc67459799ba38fa7e77c12b94",
+          "local_blob": "0ef8dc90a99b0022d39470999bec1f3db2833a3a",
+          "upstream_final_blob": "c0380484d89b8d09ba84e4dbfcce849fb5f8f2ab",
+          "local_behavior": "Original Ollama guidance is already present: local chat and embedding share service URL; model record name configures embedding; env name only interpolated when referenced; dimensions literal; default empty embedding name nomic-embed-text. Published RAM starting point excludes model weights and optional Neo4j. Four README languages retain links to published config rather than original relative paths.",
+          "upstream_final_behavior": "Original Ollama guidance is already present: local chat and embedding share service URL; model record name configures embedding; env name only interpolated when referenced; dimensions literal; default empty embedding name nomic-embed-text. Published RAM starting point excludes model weights and optional Neo4j. Four README languages retain links to published config rather than original relative paths. ",
+          "source_note_sha256": "b8883c14115fac46cc166c897a3ae27583d8d231cafa665597348d62b5d12b7d"
+        },
+        {
+          "path": "README_CN.md",
+          "covered_changed_paths": [
+            "README_CN.md"
+          ],
+          "functions": [],
+          "non_function_evidence": "Original complete changed-path patch, declarations/configuration/documentation and actual caller/test seams inspected as bounded in source_scope: All10 original documentation/example hunks inspected; local actual corresponding guidance in all10 Git blobs, complete one-local-Ollama YAML example, actual Ollama service URL factory, embed/chat constructors, embedding request and builtin env interpolation+native test inspected. Native compose Neo4j profile inspected. Later unrelated large guide rewrites are not counted as rereviewed.",
+          "original_parent_blob": "922d60835b7a541ac72c291ff84fec947d3fc77e",
+          "original_blob": "861f253c0a720250399488232dff66b7ad884c25",
+          "local_blob": "2ce84c83e2a70bc1f0decf05d3d9f4536c5f9eec",
+          "upstream_final_blob": "942db1b1e6ba6743e2b61de1278d2589cfaf665d",
+          "local_behavior": "Original Ollama guidance is already present: local chat and embedding share service URL; model record name configures embedding; env name only interpolated when referenced; dimensions literal; default empty embedding name nomic-embed-text. Published RAM starting point excludes model weights and optional Neo4j. Four README languages retain links to published config rather than original relative paths.",
+          "upstream_final_behavior": "Original Ollama guidance is already present: local chat and embedding share service URL; model record name configures embedding; env name only interpolated when referenced; dimensions literal; default empty embedding name nomic-embed-text. Published RAM starting point excludes model weights and optional Neo4j. Four README languages retain links to published config rather than original relative paths. ",
+          "source_note_sha256": "b8883c14115fac46cc166c897a3ae27583d8d231cafa665597348d62b5d12b7d"
+        },
+        {
+          "path": "README_JA.md",
+          "covered_changed_paths": [
+            "README_JA.md"
+          ],
+          "functions": [],
+          "non_function_evidence": "Original complete changed-path patch, declarations/configuration/documentation and actual caller/test seams inspected as bounded in source_scope: All10 original documentation/example hunks inspected; local actual corresponding guidance in all10 Git blobs, complete one-local-Ollama YAML example, actual Ollama service URL factory, embed/chat constructors, embedding request and builtin env interpolation+native test inspected. Native compose Neo4j profile inspected. Later unrelated large guide rewrites are not counted as rereviewed.",
+          "original_parent_blob": "ee879e4536a03c1b2645f9552598ec2f9f814283",
+          "original_blob": "c8a0abde021205fa2b5c70b37e61d2eaeeaa65d1",
+          "local_blob": "48135dc0b335abc29b059c063214d5701ca66347",
+          "upstream_final_blob": "3cd500a7cc49969f3814b1ebac3f52d1f2d76553",
+          "local_behavior": "Original Ollama guidance is already present: local chat and embedding share service URL; model record name configures embedding; env name only interpolated when referenced; dimensions literal; default empty embedding name nomic-embed-text. Published RAM starting point excludes model weights and optional Neo4j. Four README languages retain links to published config rather than original relative paths.",
+          "upstream_final_behavior": "Original Ollama guidance is already present: local chat and embedding share service URL; model record name configures embedding; env name only interpolated when referenced; dimensions literal; default empty embedding name nomic-embed-text. Published RAM starting point excludes model weights and optional Neo4j. Four README languages retain links to published config rather than original relative paths. ",
+          "source_note_sha256": "b8883c14115fac46cc166c897a3ae27583d8d231cafa665597348d62b5d12b7d"
+        },
+        {
+          "path": "README_KO.md",
+          "covered_changed_paths": [
+            "README_KO.md"
+          ],
+          "functions": [],
+          "non_function_evidence": "Original complete changed-path patch, declarations/configuration/documentation and actual caller/test seams inspected as bounded in source_scope: All10 original documentation/example hunks inspected; local actual corresponding guidance in all10 Git blobs, complete one-local-Ollama YAML example, actual Ollama service URL factory, embed/chat constructors, embedding request and builtin env interpolation+native test inspected. Native compose Neo4j profile inspected. Later unrelated large guide rewrites are not counted as rereviewed.",
+          "original_parent_blob": "8018bdad5489fbebe7597ed2138571db5acff266",
+          "original_blob": "ebd823a1243bd76d97a2a828eea774076d74407d",
+          "local_blob": "dab7cc717cebbb8c9cb5a01d97d25b4772f6a204",
+          "upstream_final_blob": "db4e1d3fbdcdc9efc17f3d4b9336e1f040f6448d",
+          "local_behavior": "Original Ollama guidance is already present: local chat and embedding share service URL; model record name configures embedding; env name only interpolated when referenced; dimensions literal; default empty embedding name nomic-embed-text. Published RAM starting point excludes model weights and optional Neo4j. Four README languages retain links to published config rather than original relative paths.",
+          "upstream_final_behavior": "Original Ollama guidance is already present: local chat and embedding share service URL; model record name configures embedding; env name only interpolated when referenced; dimensions literal; default empty embedding name nomic-embed-text. Published RAM starting point excludes model weights and optional Neo4j. Four README languages retain links to published config rather than original relative paths. ",
+          "source_note_sha256": "b8883c14115fac46cc166c897a3ae27583d8d231cafa665597348d62b5d12b7d"
+        },
+        {
+          "path": "config/builtin_models.yaml.example",
+          "covered_changed_paths": [
+            "config/builtin_models.yaml.example"
+          ],
+          "functions": [],
+          "non_function_evidence": "Original complete changed-path patch, declarations/configuration/documentation and actual caller/test seams inspected as bounded in source_scope: All10 original documentation/example hunks inspected; local actual corresponding guidance in all10 Git blobs, complete one-local-Ollama YAML example, actual Ollama service URL factory, embed/chat constructors, embedding request and builtin env interpolation+native test inspected. Native compose Neo4j profile inspected. Later unrelated large guide rewrites are not counted as rereviewed.",
+          "original_parent_blob": "2095d2d76c9649d4798dd285c83eb8a53c768d34",
+          "original_blob": "e6af14ce582fd464acdddf4cca68e18852f0d0de",
+          "local_blob": "76ca85af75895ffbeb5cd64e844818e0eb92c1d5",
+          "upstream_final_blob": "abd9c8168aa9d8dcf4dcfe16521e0ff6e6c76aff",
+          "local_behavior": "Original Ollama guidance is already present: local chat and embedding share service URL; model record name configures embedding; env name only interpolated when referenced; dimensions literal; default empty embedding name nomic-embed-text. Published RAM starting point excludes model weights and optional Neo4j. Four README languages retain links to published config rather than original relative paths.",
+          "upstream_final_behavior": "Original Ollama guidance is already present: local chat and embedding share service URL; model record name configures embedding; env name only interpolated when referenced; dimensions literal; default empty embedding name nomic-embed-text. Published RAM starting point excludes model weights and optional Neo4j. Four README languages retain links to published config rather than original relative paths. ",
+          "source_note_sha256": "b8883c14115fac46cc166c897a3ae27583d8d231cafa665597348d62b5d12b7d"
+        },
+        {
+          "path": "website-docs/01-getting-started/02-installation.md",
+          "covered_changed_paths": [
+            "website-docs/01-getting-started/02-installation.md"
+          ],
+          "functions": [],
+          "non_function_evidence": "Original complete changed-path patch, declarations/configuration/documentation and actual caller/test seams inspected as bounded in source_scope: All10 original documentation/example hunks inspected; local actual corresponding guidance in all10 Git blobs, complete one-local-Ollama YAML example, actual Ollama service URL factory, embed/chat constructors, embedding request and builtin env interpolation+native test inspected. Native compose Neo4j profile inspected. Later unrelated large guide rewrites are not counted as rereviewed.",
+          "original_parent_blob": "2a516aea621e49061b4c58ef782f8fc0c322e36b",
+          "original_blob": "4e16cc83e236c49abcfe5d8c6f3a849bae8ac3b6",
+          "local_blob": "d2a2588a27a351d82cfae91d134ecaa58e42f1db",
+          "upstream_final_blob": "b45ee3820aa80474e40632fd8225671fe573c086",
+          "local_behavior": "Original Ollama guidance is already present: local chat and embedding share service URL; model record name configures embedding; env name only interpolated when referenced; dimensions literal; default empty embedding name nomic-embed-text. Published RAM starting point excludes model weights and optional Neo4j. Four README languages retain links to published config rather than original relative paths.",
+          "upstream_final_behavior": "Original Ollama guidance is already present: local chat and embedding share service URL; model record name configures embedding; env name only interpolated when referenced; dimensions literal; default empty embedding name nomic-embed-text. Published RAM starting point excludes model weights and optional Neo4j. Four README languages retain links to published config rather than original relative paths. ",
+          "source_note_sha256": "b8883c14115fac46cc166c897a3ae27583d8d231cafa665597348d62b5d12b7d"
+        },
+        {
+          "path": "website-docs/01-getting-started/04-configuration.md",
+          "covered_changed_paths": [
+            "website-docs/01-getting-started/04-configuration.md"
+          ],
+          "functions": [],
+          "non_function_evidence": "Original complete changed-path patch, declarations/configuration/documentation and actual caller/test seams inspected as bounded in source_scope: All10 original documentation/example hunks inspected; local actual corresponding guidance in all10 Git blobs, complete one-local-Ollama YAML example, actual Ollama service URL factory, embed/chat constructors, embedding request and builtin env interpolation+native test inspected. Native compose Neo4j profile inspected. Later unrelated large guide rewrites are not counted as rereviewed.",
+          "original_parent_blob": "87cb84c544dacce9a6657d9fa4baee9841112bbb",
+          "original_blob": "48c0c9d43d249b9184bb510cb314ea7c4ec2f260",
+          "local_blob": "e97cf2b3f6c24e431790e4ccfdbc7e4e4e68b77b",
+          "upstream_final_blob": "98be47ac6c5a6d58d75f862a9a1918709e3a10fd",
+          "local_behavior": "Original Ollama guidance is already present: local chat and embedding share service URL; model record name configures embedding; env name only interpolated when referenced; dimensions literal; default empty embedding name nomic-embed-text. Published RAM starting point excludes model weights and optional Neo4j. Four README languages retain links to published config rather than original relative paths.",
+          "upstream_final_behavior": "Original Ollama guidance is already present: local chat and embedding share service URL; model record name configures embedding; env name only interpolated when referenced; dimensions literal; default empty embedding name nomic-embed-text. Published RAM starting point excludes model weights and optional Neo4j. Four README languages retain links to published config rather than original relative paths. ",
+          "source_note_sha256": "b8883c14115fac46cc166c897a3ae27583d8d231cafa665597348d62b5d12b7d"
+        },
+        {
+          "path": "website-docs/03-features/06-models.md",
+          "covered_changed_paths": [
+            "website-docs/03-features/06-models.md"
+          ],
+          "functions": [],
+          "non_function_evidence": "Original complete changed-path patch, declarations/configuration/documentation and actual caller/test seams inspected as bounded in source_scope: All10 original documentation/example hunks inspected; local actual corresponding guidance in all10 Git blobs, complete one-local-Ollama YAML example, actual Ollama service URL factory, embed/chat constructors, embedding request and builtin env interpolation+native test inspected. Native compose Neo4j profile inspected. Later unrelated large guide rewrites are not counted as rereviewed.",
+          "original_parent_blob": "53679812f6c691f9b44051b38777daf865040bd6",
+          "original_blob": "8b0df7c8d0afb9196f95e355ad3ab1de376622c9",
+          "local_blob": "45b3b0f914e5611077f688b4e0d80b3a76fc88c4",
+          "upstream_final_blob": "fb81adc558ad006ddd8069d95b06442b78a911a3",
+          "local_behavior": "Original Ollama guidance is already present: local chat and embedding share service URL; model record name configures embedding; env name only interpolated when referenced; dimensions literal; default empty embedding name nomic-embed-text. Published RAM starting point excludes model weights and optional Neo4j. Four README languages retain links to published config rather than original relative paths.",
+          "upstream_final_behavior": "Original Ollama guidance is already present: local chat and embedding share service URL; model record name configures embedding; env name only interpolated when referenced; dimensions literal; default empty embedding name nomic-embed-text. Published RAM starting point excludes model weights and optional Neo4j. Four README languages retain links to published config rather than original relative paths. ",
+          "source_note_sha256": "b8883c14115fac46cc166c897a3ae27583d8d231cafa665597348d62b5d12b7d"
+        }
+      ],
+      "difference": "Original Ollama guidance is already present: local chat and embedding share service URL; model record name configures embedding; env name only interpolated when referenced; dimensions literal; default empty embedding name nomic-embed-text. Published RAM starting point excludes model weights and optional Neo4j. Four README languages retain links to published config rather than original relative paths.  Related existing config guide says removing YAML entries does not delete database rows and requires manual cleanup, while actual LoadBuiltinModelsConfig and native lifecycle tests now soft-retire missing managed_by=yaml rows and preserve manual/runtime overrides. This surrounding documentation contract is stale and should be corrected in the model-admin docs queue without changing loader or production model rows. The original Ollama capability is not missing. ",
+      "dependency_review": "Actual environment interpolation only replaces ${NAME} with nonempty env; missing placeholder retained. Native interpolation test checks both cases. Local Ollama service uses OLLAMA_BASE_URL or localhost11434; both model constructors keep injected same service. Neo4j service is profile-gated. No real model download or capacity test performed.",
+      "risk": "Do not import complete env examples or change production defaults/dimensions. RAM text is guidance, not measured enterprise deployment peak. Env interpolation and model availability are not proven on a running Ollama. Documentation review requires no model/API requests or migrations.",
+      "validation": "SOURCE_ONLY_RUNTIME_NOT_RUN; SEPARATE_LINKED_515_CI_AND_DEPLOYMENT_NOT_PROVIDER_BILLING",
+      "whole_file_comparison": "All10 original documentation/example hunks inspected; local actual corresponding guidance in all10 Git blobs, complete one-local-Ollama YAML example, actual Ollama service URL factory, embed/chat constructors, embedding request and builtin env interpolation+native test inspected. Native compose Neo4j profile inspected. Later unrelated large guide rewrites are not counted as rereviewed.",
+      "configuration_migration_review": "Original changed paths include no SQL migrations; configuration/docs changes and actual consumer seams are bounded in the complete source note.",
+      "dependency_bindings": {
+        "internal/models/utils/ollama/ollama.go": {
+          "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "f0dba310347ac07527a658891360fd699fea55c2",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "44b23730c54bb7a0160b1ce83810df79774696d5"
+        },
+        "internal/models/embedding/ollama.go": {
+          "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "2e567e84d97dd82808936354628b5b0d46dd6b02",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "daf11577c4c51ac95f5a251494d3993a808ee963"
+        },
+        "internal/models/embedding/embedder.go": {
+          "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "4d008c4b36544225360f807a1f482fd9d032e73f",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "6be8c578c50db6225af070a8196b338a785edc78"
+        },
+        "internal/models/chat/ollama.go": {
+          "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "7597863e8606fe800dec38203d15564ddc36508b",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "4ce992e056d925df80fcdea7c67cc91e3cc7217e"
+        },
+        "internal/types/builtin_models_config.go": {
+          "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "fad0a74801c081764edef2d65b96d7f0cd76b307",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "fad0a74801c081764edef2d65b96d7f0cd76b307"
+        },
+        "internal/types/builtin_models_config_test.go": {
+          "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "3d799aebe437ec07cb5eed5c38dbf943697c5e4e",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "3d799aebe437ec07cb5eed5c38dbf943697c5e4e"
+        },
+        "docker-compose.yml": {
+          "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "9ae60d3e2ccf3c255de24ccc11289d09f5798996",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "0272fca02a27b3f5dcbbded972cad48eb3478a6c"
+        }
+      },
+      "complete_source_note": {
+        "commit": "acd1a2a5a4919e2b58f039ed9861a3b5fe6518a7",
+        "subject": "Document local Ollama embedding model configuration and RAM (#3531)",
+        "decision": "PARTIAL",
+        "local": "7b26564355bb385e7baaa6a25b0cf476f45dbdc9",
+        "final": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "parent": "171097f06e613acde5c01db527789278957795a2",
+        "original_paths": [
+          ".env.example",
+          ".env.lite.example",
+          "README.md",
+          "README_CN.md",
+          "README_JA.md",
+          "README_KO.md",
+          "config/builtin_models.yaml.example",
+          "website-docs/01-getting-started/02-installation.md",
+          "website-docs/01-getting-started/04-configuration.md",
+          "website-docs/03-features/06-models.md"
+        ],
+        "source_scope": "All10 original documentation/example hunks inspected; local actual corresponding guidance in all10 Git blobs, complete one-local-Ollama YAML example, actual Ollama service URL factory, embed/chat constructors, embedding request and builtin env interpolation+native test inspected. Native compose Neo4j profile inspected. Later unrelated large guide rewrites are not counted as rereviewed.",
+        "behavior": "Original Ollama guidance is already present: local chat and embedding share service URL; model record name configures embedding; env name only interpolated when referenced; dimensions literal; default empty embedding name nomic-embed-text. Published RAM starting point excludes model weights and optional Neo4j. Four README languages retain links to published config rather than original relative paths.",
+        "dependencies": "Actual environment interpolation only replaces ${NAME} with nonempty env; missing placeholder retained. Native interpolation test checks both cases. Local Ollama service uses OLLAMA_BASE_URL or localhost11434; both model constructors keep injected same service. Neo4j service is profile-gated. No real model download or capacity test performed.",
+        "gap": "Related existing config guide says removing YAML entries does not delete database rows and requires manual cleanup, while actual LoadBuiltinModelsConfig and native lifecycle tests now soft-retire missing managed_by=yaml rows and preserve manual/runtime overrides. This surrounding documentation contract is stale and should be corrected in the model-admin docs queue without changing loader or production model rows. The original Ollama capability is not missing.",
+        "risk": "Do not import complete env examples or change production defaults/dimensions. RAM text is guidance, not measured enterprise deployment peak. Env interpolation and model availability are not proven on a running Ollama. Documentation review requires no model/API requests or migrations.",
+        "tests_source": "Actual TestLoadBuiltinModelsConfig_EnvInterpolation assertions inspected. Lifecycle source contract and drift-sweep/preserve-override test entry points inspected; not executed and not a full loader failure-safety audit.",
+        "runtime": "NOT_RUN",
+        "public_count_addition": 0,
+        "maps": {
+          "parent": {
+            ".env.example": "3e75dde5e830832b3ffd2e95a62ddd69c2dfdbaa",
+            ".env.lite.example": "828c5613c2840ba7759467739dce9e2ff0471ec8",
+            "README.md": "790a0b8092bde514a7995b09dcccabfe0869e635",
+            "README_CN.md": "922d60835b7a541ac72c291ff84fec947d3fc77e",
+            "README_JA.md": "ee879e4536a03c1b2645f9552598ec2f9f814283",
+            "README_KO.md": "8018bdad5489fbebe7597ed2138571db5acff266",
+            "config/builtin_models.yaml.example": "2095d2d76c9649d4798dd285c83eb8a53c768d34",
+            "website-docs/01-getting-started/02-installation.md": "2a516aea621e49061b4c58ef782f8fc0c322e36b",
+            "website-docs/01-getting-started/04-configuration.md": "87cb84c544dacce9a6657d9fa4baee9841112bbb",
+            "website-docs/03-features/06-models.md": "53679812f6c691f9b44051b38777daf865040bd6"
+          },
+          "original": {
+            ".env.example": "847bf6f16feb49e5de3e894796be4ad8cfbc689e",
+            ".env.lite.example": "1defd8c099ac5504dbd2a9cc247be93a440de08a",
+            "README.md": "5a7822987471c9bc67459799ba38fa7e77c12b94",
+            "README_CN.md": "861f253c0a720250399488232dff66b7ad884c25",
+            "README_JA.md": "c8a0abde021205fa2b5c70b37e61d2eaeeaa65d1",
+            "README_KO.md": "ebd823a1243bd76d97a2a828eea774076d74407d",
+            "config/builtin_models.yaml.example": "e6af14ce582fd464acdddf4cca68e18852f0d0de",
+            "website-docs/01-getting-started/02-installation.md": "4e16cc83e236c49abcfe5d8c6f3a849bae8ac3b6",
+            "website-docs/01-getting-started/04-configuration.md": "48c0c9d43d249b9184bb510cb314ea7c4ec2f260",
+            "website-docs/03-features/06-models.md": "8b0df7c8d0afb9196f95e355ad3ab1de376622c9"
+          },
+          "local": {
+            ".env.example": "038e17ff78bfe3247eef321fdc94d972affca157",
+            ".env.lite.example": "5e57ac493e7aba2f4c7f3a42139e43feb6c82501",
+            "README.md": "0ef8dc90a99b0022d39470999bec1f3db2833a3a",
+            "README_CN.md": "2ce84c83e2a70bc1f0decf05d3d9f4536c5f9eec",
+            "README_JA.md": "48135dc0b335abc29b059c063214d5701ca66347",
+            "README_KO.md": "dab7cc717cebbb8c9cb5a01d97d25b4772f6a204",
+            "config/builtin_models.yaml.example": "76ca85af75895ffbeb5cd64e844818e0eb92c1d5",
+            "website-docs/01-getting-started/02-installation.md": "d2a2588a27a351d82cfae91d134ecaa58e42f1db",
+            "website-docs/01-getting-started/04-configuration.md": "e97cf2b3f6c24e431790e4ccfdbc7e4e4e68b77b",
+            "website-docs/03-features/06-models.md": "45b3b0f914e5611077f688b4e0d80b3a76fc88c4"
+          },
+          "final": {
+            ".env.example": "6f24324d1aea3ffc87ac8d2c248876b602d27b13",
+            ".env.lite.example": "1defd8c099ac5504dbd2a9cc247be93a440de08a",
+            "README.md": "c0380484d89b8d09ba84e4dbfcce849fb5f8f2ab",
+            "README_CN.md": "942db1b1e6ba6743e2b61de1278d2589cfaf665d",
+            "README_JA.md": "3cd500a7cc49969f3814b1ebac3f52d1f2d76553",
+            "README_KO.md": "db4e1d3fbdcdc9efc17f3d4b9336e1f040f6448d",
+            "config/builtin_models.yaml.example": "abd9c8168aa9d8dcf4dcfe16521e0ff6e6c76aff",
+            "website-docs/01-getting-started/02-installation.md": "b45ee3820aa80474e40632fd8225671fe573c086",
+            "website-docs/01-getting-started/04-configuration.md": "98be47ac6c5a6d58d75f862a9a1918709e3a10fd",
+            "website-docs/03-features/06-models.md": "fb81adc558ad006ddd8069d95b06442b78a911a3"
+          }
+        },
+        "dependency_maps": {
+          "internal/models/utils/ollama/ollama.go": {
+            "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "f0dba310347ac07527a658891360fd699fea55c2",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "44b23730c54bb7a0160b1ce83810df79774696d5"
+          },
+          "internal/models/embedding/ollama.go": {
+            "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "2e567e84d97dd82808936354628b5b0d46dd6b02",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "daf11577c4c51ac95f5a251494d3993a808ee963"
+          },
+          "internal/models/embedding/embedder.go": {
+            "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "4d008c4b36544225360f807a1f482fd9d032e73f",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "6be8c578c50db6225af070a8196b338a785edc78"
+          },
+          "internal/models/chat/ollama.go": {
+            "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "7597863e8606fe800dec38203d15564ddc36508b",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "4ce992e056d925df80fcdea7c67cc91e3cc7217e"
+          },
+          "internal/types/builtin_models_config.go": {
+            "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "fad0a74801c081764edef2d65b96d7f0cd76b307",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "fad0a74801c081764edef2d65b96d7f0cd76b307"
+          },
+          "internal/types/builtin_models_config_test.go": {
+            "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "3d799aebe437ec07cb5eed5c38dbf943697c5e4e",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "3d799aebe437ec07cb5eed5c38dbf943697c5e4e"
+          },
+          "docker-compose.yml": {
+            "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "9ae60d3e2ccf3c255de24ccc11289d09f5798996",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "0272fca02a27b3f5dcbbded972cad48eb3478a6c"
+          }
+        },
+        "original_patch_sha256": "320687a54be157a1e5ca19d7f636a405659295513133e2e49148a255bd71d5a7"
+      },
+      "evidence_document": "172-model-wiki-followup-source-review.md",
+      "canonical_original_patch_sha256": "320687a54be157a1e5ca19d7f636a405659295513133e2e49148a255bd71d5a7",
+      "status": "REVIEWED_SOURCE_ONLY",
+      "independent_new_semantic_review_count": 1,
+      "first_public_original_coverage_count": 1,
+      "recovered_private_review_count": 0
+    },
+    "78d7d862e07690e12ec439f39a45e66540958378": {
+      "decision": "PARTIAL",
+      "upstream_prs": [],
+      "reviewed_local_sha": "7b26564355bb385e7baaa6a25b0cf476f45dbdc9",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "original_parent_sha": "6c4f86becb6fe53ac454f343c7bcfb567657f306",
+      "original_commit_paths": [
+        "internal/application/service/chat_pipeline/chat_completion_stream.go",
+        "internal/application/service/chat_pipeline/chat_completion_stream_test.go",
+        "internal/handler/session/qa.go",
+        "internal/handler/session/quick_answer_timeline.go",
+        "internal/handler/session/quick_answer_timeline_test.go"
+      ],
+      "original_parent_blobs": {
+        "internal/application/service/chat_pipeline/chat_completion_stream.go": "9b466b2a43c1efce27d083bee7a29c9c6cea2986",
+        "internal/application/service/chat_pipeline/chat_completion_stream_test.go": "604c36f9d7624a824734c73cdf82676d122f7615",
+        "internal/handler/session/qa.go": "51cdcde03a5bf65f5d7257a8c5aaa0902f9d6e31",
+        "internal/handler/session/quick_answer_timeline.go": "1c6f1508313dc9dccb228bc638f6548c6863115a",
+        "internal/handler/session/quick_answer_timeline_test.go": "433893db5873231ee8306bc1e3514ce8b6556996"
+      },
+      "original_blobs": {
+        "internal/application/service/chat_pipeline/chat_completion_stream.go": "26563a6ce36c85dac2af8a92d7617d29dc177784",
+        "internal/application/service/chat_pipeline/chat_completion_stream_test.go": "a2c5788c5a17ac8514860d3a342fd39cd1a55aff",
+        "internal/handler/session/qa.go": "a1a56bcf1be6f7dba5107521a2aa33aeac295c4c",
+        "internal/handler/session/quick_answer_timeline.go": "6d5191c9500e079b362950040371dbe055e35efa",
+        "internal/handler/session/quick_answer_timeline_test.go": "ce652054cce7a84303e87c28093355547b56fe59"
+      },
+      "local_blobs": {
+        "internal/application/service/chat_pipeline/chat_completion_stream.go": "d0982e150b7fed2856a5f1f5782156e5cbbb6012",
+        "internal/application/service/chat_pipeline/chat_completion_stream_test.go": "b7dbd54a8c80fd38a99d7d88e8bdb8b4e7cbb737",
+        "internal/handler/session/qa.go": "9d62126a60337b09e8f1534d27991207f2f8bd60",
+        "internal/handler/session/quick_answer_timeline.go": "6d5191c9500e079b362950040371dbe055e35efa",
+        "internal/handler/session/quick_answer_timeline_test.go": "3faf464ecc6fc486676ba9294a3d733001f7f33a"
+      },
+      "upstream_final_blobs": {
+        "internal/application/service/chat_pipeline/chat_completion_stream.go": "3d88ab53cdeda9ecc41d4223ad4610d0a8700e46",
+        "internal/application/service/chat_pipeline/chat_completion_stream_test.go": "d88b71c95e50ea1a85518312a99d8dd5f5216d94",
+        "internal/handler/session/qa.go": "66d8def7827e89996477d1ac7b5da0f63cae4d7d",
+        "internal/handler/session/quick_answer_timeline.go": "6d5191c9500e079b362950040371dbe055e35efa",
+        "internal/handler/session/quick_answer_timeline_test.go": "3faf464ecc6fc486676ba9294a3d733001f7f33a"
+      },
+      "source_evidence": [
+        {
+          "path": "internal/application/service/chat_pipeline/chat_completion_stream.go",
+          "covered_changed_paths": [
+            "internal/application/service/chat_pipeline/chat_completion_stream.go"
+          ],
+          "functions": [
+            "OnEvent",
+            "isLengthFinishReason"
+          ],
+          "non_function_evidence": "Original complete changed-path patch, declarations/configuration/documentation and actual caller/test seams inspected as bounded in source_scope: All original5-path changes reviewed including native truncation fixtures and complete fallback9-case/decoded-tail/premature-close fixture where applicable. Actual local streamed finish handling, handler shared-step truncated flag and completion persistence inspected. Final usage-trailer loop and8-path #5253 correction inspected separately for development, not all unrelated full-file deltas.",
+          "original_parent_blob": "9b466b2a43c1efce27d083bee7a29c9c6cea2986",
+          "original_blob": "26563a6ce36c85dac2af8a92d7617d29dc177784",
+          "local_blob": "d0982e150b7fed2856a5f1f5782156e5cbbb6012",
+          "upstream_final_blob": "3d88ab53cdeda9ecc41d4223ad4610d0a8700e46",
+          "local_behavior": "Original truncation flags and empty-length explanation already present. Recognizes normalized length/max_tokens/max_output_tokens; partial answer retained, normal empty stop not falsely marked truncated. Handler keeps flag on same step as reasoning and persists completion. Fallback separately sets IsFallback and propagates same flags; duplicate EOF is not duplicate answer.",
+          "upstream_final_behavior": "Original truncation flags and empty-length explanation already present. Recognizes normalized length/max_tokens/max_output_tokens; partial answer retained, normal empty stop not falsely marked truncated. Handler keeps flag on same step as reasoning and persists completion. Fallback separately sets IsFallback and propagates same flags; duplicate EOF is not duplicate answer. Later082830415161335c3ab3d0f2b2690755d0d9763c #5253 retains usage trailers after the first Done and puts usage on completion. Frozen local source still dropped these trailers; actual three baseline failures established this gap. #515 merged13d6f019 adapts it using existing typed Usage and persistence-before-publish, keeps exact-input/physical ledger and adds canceled-drain boundary; final head26 SUCCESS/3 SKIP. This development does not prove live provider billing or deployed Token visibility.",
+          "source_note_sha256": "e00513a5f1175519a8b8f113fcc58fb6933436924c73ef890e4865f9ca32791b"
+        },
+        {
+          "path": "internal/application/service/chat_pipeline/chat_completion_stream_test.go",
+          "covered_changed_paths": [
+            "internal/application/service/chat_pipeline/chat_completion_stream_test.go"
+          ],
+          "functions": [
+            "TestStreamIgnoresDuplicateTerminalAnswer",
+            "TestStreamLeavesEmptyNaturalStopUnchanged",
+            "TestStreamMarksPartialLengthTruncation",
+            "TestStreamReportsEmptyLengthTruncation",
+            "finalAnswerContents",
+            "finalAnswerEvents"
+          ],
+          "non_function_evidence": "Original complete changed-path patch, declarations/configuration/documentation and actual caller/test seams inspected as bounded in source_scope: All original5-path changes reviewed including native truncation fixtures and complete fallback9-case/decoded-tail/premature-close fixture where applicable. Actual local streamed finish handling, handler shared-step truncated flag and completion persistence inspected. Final usage-trailer loop and8-path #5253 correction inspected separately for development, not all unrelated full-file deltas.",
+          "original_parent_blob": "604c36f9d7624a824734c73cdf82676d122f7615",
+          "original_blob": "a2c5788c5a17ac8514860d3a342fd39cd1a55aff",
+          "local_blob": "b7dbd54a8c80fd38a99d7d88e8bdb8b4e7cbb737",
+          "upstream_final_blob": "d88b71c95e50ea1a85518312a99d8dd5f5216d94",
+          "local_behavior": "Original truncation flags and empty-length explanation already present. Recognizes normalized length/max_tokens/max_output_tokens; partial answer retained, normal empty stop not falsely marked truncated. Handler keeps flag on same step as reasoning and persists completion. Fallback separately sets IsFallback and propagates same flags; duplicate EOF is not duplicate answer.",
+          "upstream_final_behavior": "Original truncation flags and empty-length explanation already present. Recognizes normalized length/max_tokens/max_output_tokens; partial answer retained, normal empty stop not falsely marked truncated. Handler keeps flag on same step as reasoning and persists completion. Fallback separately sets IsFallback and propagates same flags; duplicate EOF is not duplicate answer. Later082830415161335c3ab3d0f2b2690755d0d9763c #5253 retains usage trailers after the first Done and puts usage on completion. Frozen local source still dropped these trailers; actual three baseline failures established this gap. #515 merged13d6f019 adapts it using existing typed Usage and persistence-before-publish, keeps exact-input/physical ledger and adds canceled-drain boundary; final head26 SUCCESS/3 SKIP. This development does not prove live provider billing or deployed Token visibility.",
+          "source_note_sha256": "e00513a5f1175519a8b8f113fcc58fb6933436924c73ef890e4865f9ca32791b"
+        },
+        {
+          "path": "internal/handler/session/qa.go",
+          "covered_changed_paths": [
+            "internal/handler/session/qa.go"
+          ],
+          "functions": [
+            "executeQA"
+          ],
+          "non_function_evidence": "Original complete changed-path patch, declarations/configuration/documentation and actual caller/test seams inspected as bounded in source_scope: All original5-path changes reviewed including native truncation fixtures and complete fallback9-case/decoded-tail/premature-close fixture where applicable. Actual local streamed finish handling, handler shared-step truncated flag and completion persistence inspected. Final usage-trailer loop and8-path #5253 correction inspected separately for development, not all unrelated full-file deltas.",
+          "original_parent_blob": "51cdcde03a5bf65f5d7257a8c5aaa0902f9d6e31",
+          "original_blob": "a1a56bcf1be6f7dba5107521a2aa33aeac295c4c",
+          "local_blob": "9d62126a60337b09e8f1534d27991207f2f8bd60",
+          "upstream_final_blob": "66d8def7827e89996477d1ac7b5da0f63cae4d7d",
+          "local_behavior": "Original truncation flags and empty-length explanation already present. Recognizes normalized length/max_tokens/max_output_tokens; partial answer retained, normal empty stop not falsely marked truncated. Handler keeps flag on same step as reasoning and persists completion. Fallback separately sets IsFallback and propagates same flags; duplicate EOF is not duplicate answer.",
+          "upstream_final_behavior": "Original truncation flags and empty-length explanation already present. Recognizes normalized length/max_tokens/max_output_tokens; partial answer retained, normal empty stop not falsely marked truncated. Handler keeps flag on same step as reasoning and persists completion. Fallback separately sets IsFallback and propagates same flags; duplicate EOF is not duplicate answer. Later082830415161335c3ab3d0f2b2690755d0d9763c #5253 retains usage trailers after the first Done and puts usage on completion. Frozen local source still dropped these trailers; actual three baseline failures established this gap. #515 merged13d6f019 adapts it using existing typed Usage and persistence-before-publish, keeps exact-input/physical ledger and adds canceled-drain boundary; final head26 SUCCESS/3 SKIP. This development does not prove live provider billing or deployed Token visibility.",
+          "source_note_sha256": "e00513a5f1175519a8b8f113fcc58fb6933436924c73ef890e4865f9ca32791b"
+        },
+        {
+          "path": "internal/handler/session/quick_answer_timeline.go",
+          "covered_changed_paths": [
+            "internal/handler/session/quick_answer_timeline.go"
+          ],
+          "functions": [
+            "appendQuickAnswerToolCall",
+            "markQuickAnswerTruncated"
+          ],
+          "non_function_evidence": "Original complete changed-path patch, declarations/configuration/documentation and actual caller/test seams inspected as bounded in source_scope: All original5-path changes reviewed including native truncation fixtures and complete fallback9-case/decoded-tail/premature-close fixture where applicable. Actual local streamed finish handling, handler shared-step truncated flag and completion persistence inspected. Final usage-trailer loop and8-path #5253 correction inspected separately for development, not all unrelated full-file deltas.",
+          "original_parent_blob": "1c6f1508313dc9dccb228bc638f6548c6863115a",
+          "original_blob": "6d5191c9500e079b362950040371dbe055e35efa",
+          "local_blob": "6d5191c9500e079b362950040371dbe055e35efa",
+          "upstream_final_blob": "6d5191c9500e079b362950040371dbe055e35efa",
+          "local_behavior": "Original truncation flags and empty-length explanation already present. Recognizes normalized length/max_tokens/max_output_tokens; partial answer retained, normal empty stop not falsely marked truncated. Handler keeps flag on same step as reasoning and persists completion. Fallback separately sets IsFallback and propagates same flags; duplicate EOF is not duplicate answer.",
+          "upstream_final_behavior": "Original truncation flags and empty-length explanation already present. Recognizes normalized length/max_tokens/max_output_tokens; partial answer retained, normal empty stop not falsely marked truncated. Handler keeps flag on same step as reasoning and persists completion. Fallback separately sets IsFallback and propagates same flags; duplicate EOF is not duplicate answer. Later082830415161335c3ab3d0f2b2690755d0d9763c #5253 retains usage trailers after the first Done and puts usage on completion. Frozen local source still dropped these trailers; actual three baseline failures established this gap. #515 merged13d6f019 adapts it using existing typed Usage and persistence-before-publish, keeps exact-input/physical ledger and adds canceled-drain boundary; final head26 SUCCESS/3 SKIP. This development does not prove live provider billing or deployed Token visibility.",
+          "source_note_sha256": "e00513a5f1175519a8b8f113fcc58fb6933436924c73ef890e4865f9ca32791b"
+        },
+        {
+          "path": "internal/handler/session/quick_answer_timeline_test.go",
+          "covered_changed_paths": [
+            "internal/handler/session/quick_answer_timeline_test.go"
+          ],
+          "functions": [
+            "TestQuickAnswerReasoningAndTimelineShareOneStep",
+            "TestQuickAnswerTruncationPersistsOnSharedStep"
+          ],
+          "non_function_evidence": "Original complete changed-path patch, declarations/configuration/documentation and actual caller/test seams inspected as bounded in source_scope: All original5-path changes reviewed including native truncation fixtures and complete fallback9-case/decoded-tail/premature-close fixture where applicable. Actual local streamed finish handling, handler shared-step truncated flag and completion persistence inspected. Final usage-trailer loop and8-path #5253 correction inspected separately for development, not all unrelated full-file deltas.",
+          "original_parent_blob": "433893db5873231ee8306bc1e3514ce8b6556996",
+          "original_blob": "ce652054cce7a84303e87c28093355547b56fe59",
+          "local_blob": "3faf464ecc6fc486676ba9294a3d733001f7f33a",
+          "upstream_final_blob": "3faf464ecc6fc486676ba9294a3d733001f7f33a",
+          "local_behavior": "Original truncation flags and empty-length explanation already present. Recognizes normalized length/max_tokens/max_output_tokens; partial answer retained, normal empty stop not falsely marked truncated. Handler keeps flag on same step as reasoning and persists completion. Fallback separately sets IsFallback and propagates same flags; duplicate EOF is not duplicate answer.",
+          "upstream_final_behavior": "Original truncation flags and empty-length explanation already present. Recognizes normalized length/max_tokens/max_output_tokens; partial answer retained, normal empty stop not falsely marked truncated. Handler keeps flag on same step as reasoning and persists completion. Fallback separately sets IsFallback and propagates same flags; duplicate EOF is not duplicate answer. Later082830415161335c3ab3d0f2b2690755d0d9763c #5253 retains usage trailers after the first Done and puts usage on completion. Frozen local source still dropped these trailers; actual three baseline failures established this gap. #515 merged13d6f019 adapts it using existing typed Usage and persistence-before-publish, keeps exact-input/physical ledger and adds canceled-drain boundary; final head26 SUCCESS/3 SKIP. This development does not prove live provider billing or deployed Token visibility.",
+          "source_note_sha256": "e00513a5f1175519a8b8f113fcc58fb6933436924c73ef890e4865f9ca32791b"
+        }
+      ],
+      "difference": "Original truncation flags and empty-length explanation already present. Recognizes normalized length/max_tokens/max_output_tokens; partial answer retained, normal empty stop not falsely marked truncated. Handler keeps flag on same step as reasoning and persists completion. Fallback separately sets IsFallback and propagates same flags; duplicate EOF is not duplicate answer.   Later082830415161335c3ab3d0f2b2690755d0d9763c #5253 retains usage trailers after the first Done and puts usage on completion. Frozen local source still dropped these trailers; actual three baseline failures established this gap. #515 merged13d6f019 adapts it using existing typed Usage and persistence-before-publish, keeps exact-input/physical ledger and adds canceled-drain boundary; final head26 SUCCESS/3 SKIP. This development does not prove live provider billing or deployed Token visibility.",
+      "dependency_review": "Decode resource/source handles before deciding the answer is empty; flush terminal text, keep natural-stop/partial responses and legacy premature-close fallback. Native tests cover stored JSON message completion and same reasoning step. Source aliases do not grant document access.",
+      "risk": "Truncation markers indicate incomplete answer, not source fidelity/answer accuracy. Missing provider usage stays absent; no fabricated cost and no extra model calls. Production/deployment and actual provider acceptance NOT_RUN for #515.",
+      "validation": "SOURCE_ONLY_RUNTIME_NOT_RUN; SEPARATE_LINKED_515_CI_AND_DEPLOYMENT_NOT_PROVIDER_BILLING",
+      "whole_file_comparison": "All original5-path changes reviewed including native truncation fixtures and complete fallback9-case/decoded-tail/premature-close fixture where applicable. Actual local streamed finish handling, handler shared-step truncated flag and completion persistence inspected. Final usage-trailer loop and8-path #5253 correction inspected separately for development, not all unrelated full-file deltas.",
+      "configuration_migration_review": "Original changed paths include no SQL migrations; configuration/docs changes and actual consumer seams are bounded in the complete source note.",
+      "dependency_bindings": {
+        "internal/models/api/stream_assembler.go": {
+          "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "43efbed4f12af5dfb9381473ebfa667f75f0a594",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "43efbed4f12af5dfb9381473ebfa667f75f0a594"
+        },
+        "internal/event/event_data.go": {
+          "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "7caa7fd15d8df63675514e314a2e96b032d8946f",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "73a2bff3acc85535e7151d683f452e9dbdf20be3"
+        },
+        "internal/handler/session/agent_stream_handler.go": {
+          "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "012fe09a9a44b1070c2deda18543ac0a44c77a11",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "ce71170e31efb5b8aa2e27d2e45839cfa837f8af"
+        }
+      },
+      "complete_source_note": {
+        "commit": "78d7d862e07690e12ec439f39a45e66540958378",
+        "subject": "Normal streamed quick-answer truncation reporting",
+        "decision": "PARTIAL",
+        "local": "7b26564355bb385e7baaa6a25b0cf476f45dbdc9",
+        "final": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "parent": "6c4f86becb6fe53ac454f343c7bcfb567657f306",
+        "original_paths": [
+          "internal/application/service/chat_pipeline/chat_completion_stream.go",
+          "internal/application/service/chat_pipeline/chat_completion_stream_test.go",
+          "internal/handler/session/qa.go",
+          "internal/handler/session/quick_answer_timeline.go",
+          "internal/handler/session/quick_answer_timeline_test.go"
+        ],
+        "source_scope": "All original5-path changes reviewed including native truncation fixtures and complete fallback9-case/decoded-tail/premature-close fixture where applicable. Actual local streamed finish handling, handler shared-step truncated flag and completion persistence inspected. Final usage-trailer loop and8-path #5253 correction inspected separately for development, not all unrelated full-file deltas.",
+        "behavior": "Original truncation flags and empty-length explanation already present. Recognizes normalized length/max_tokens/max_output_tokens; partial answer retained, normal empty stop not falsely marked truncated. Handler keeps flag on same step as reasoning and persists completion. Fallback separately sets IsFallback and propagates same flags; duplicate EOF is not duplicate answer.",
+        "dependencies": "Decode resource/source handles before deciding the answer is empty; flush terminal text, keep natural-stop/partial responses and legacy premature-close fallback. Native tests cover stored JSON message completion and same reasoning step. Source aliases do not grant document access.",
+        "final_chain_gap": "Later082830415161335c3ab3d0f2b2690755d0d9763c #5253 retains usage trailers after the first Done and puts usage on completion. Frozen local source still dropped these trailers; actual three baseline failures established this gap. #515 merged13d6f019 adapts it using existing typed Usage and persistence-before-publish, keeps exact-input/physical ledger and adds canceled-drain boundary; final head26 SUCCESS/3 SKIP. This development does not prove live provider billing or deployed Token visibility.",
+        "native_fixture_difference": "Original pipeline truncation native cases were absent in frozen current test file, though product behavior existed; #515 restores those assertions in a separate fixture using existing helper declarations. An initial duplicate-helper build failure and expanded-line lint failures were retained and corrected, not counted as behavior PASS.",
+        "test_result": "Source-only historical review NOT_RUN. Separate #515 Linux47514519159 frozen baseline expected failures and candidate race x3 PASS; later formatting-only head passed applicable CI before merge. Do not attribute these tests to a live business evaluation.",
+        "runtime": "SOURCE_REVIEW_ONLY; SEPARATE_DEVELOPMENT_CI_LINKED",
+        "public_count_addition": 0,
+        "risk": "Truncation markers indicate incomplete answer, not source fidelity/answer accuracy. Missing provider usage stays absent; no fabricated cost and no extra model calls. Production/deployment and actual provider acceptance NOT_RUN for #515.",
+        "maps": {
+          "parent": {
+            "internal/application/service/chat_pipeline/chat_completion_stream.go": "9b466b2a43c1efce27d083bee7a29c9c6cea2986",
+            "internal/application/service/chat_pipeline/chat_completion_stream_test.go": "604c36f9d7624a824734c73cdf82676d122f7615",
+            "internal/handler/session/qa.go": "51cdcde03a5bf65f5d7257a8c5aaa0902f9d6e31",
+            "internal/handler/session/quick_answer_timeline.go": "1c6f1508313dc9dccb228bc638f6548c6863115a",
+            "internal/handler/session/quick_answer_timeline_test.go": "433893db5873231ee8306bc1e3514ce8b6556996"
+          },
+          "original": {
+            "internal/application/service/chat_pipeline/chat_completion_stream.go": "26563a6ce36c85dac2af8a92d7617d29dc177784",
+            "internal/application/service/chat_pipeline/chat_completion_stream_test.go": "a2c5788c5a17ac8514860d3a342fd39cd1a55aff",
+            "internal/handler/session/qa.go": "a1a56bcf1be6f7dba5107521a2aa33aeac295c4c",
+            "internal/handler/session/quick_answer_timeline.go": "6d5191c9500e079b362950040371dbe055e35efa",
+            "internal/handler/session/quick_answer_timeline_test.go": "ce652054cce7a84303e87c28093355547b56fe59"
+          },
+          "local": {
+            "internal/application/service/chat_pipeline/chat_completion_stream.go": "d0982e150b7fed2856a5f1f5782156e5cbbb6012",
+            "internal/application/service/chat_pipeline/chat_completion_stream_test.go": "b7dbd54a8c80fd38a99d7d88e8bdb8b4e7cbb737",
+            "internal/handler/session/qa.go": "9d62126a60337b09e8f1534d27991207f2f8bd60",
+            "internal/handler/session/quick_answer_timeline.go": "6d5191c9500e079b362950040371dbe055e35efa",
+            "internal/handler/session/quick_answer_timeline_test.go": "3faf464ecc6fc486676ba9294a3d733001f7f33a"
+          },
+          "final": {
+            "internal/application/service/chat_pipeline/chat_completion_stream.go": "3d88ab53cdeda9ecc41d4223ad4610d0a8700e46",
+            "internal/application/service/chat_pipeline/chat_completion_stream_test.go": "d88b71c95e50ea1a85518312a99d8dd5f5216d94",
+            "internal/handler/session/qa.go": "66d8def7827e89996477d1ac7b5da0f63cae4d7d",
+            "internal/handler/session/quick_answer_timeline.go": "6d5191c9500e079b362950040371dbe055e35efa",
+            "internal/handler/session/quick_answer_timeline_test.go": "3faf464ecc6fc486676ba9294a3d733001f7f33a"
+          }
+        },
+        "dependency_maps": {
+          "internal/models/api/stream_assembler.go": {
+            "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "43efbed4f12af5dfb9381473ebfa667f75f0a594",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "43efbed4f12af5dfb9381473ebfa667f75f0a594"
+          },
+          "internal/event/event_data.go": {
+            "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "7caa7fd15d8df63675514e314a2e96b032d8946f",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "73a2bff3acc85535e7151d683f452e9dbdf20be3"
+          },
+          "internal/handler/session/agent_stream_handler.go": {
+            "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "012fe09a9a44b1070c2deda18543ac0a44c77a11",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "ce71170e31efb5b8aa2e27d2e45839cfa837f8af"
+          }
+        },
+        "original_patch_sha256": "8950d270c372db0ff5c0ba45c469784e6915fccd45349365be34a36314f6af25"
+      },
+      "evidence_document": "172-model-wiki-followup-source-review.md",
+      "canonical_original_patch_sha256": "8950d270c372db0ff5c0ba45c469784e6915fccd45349365be34a36314f6af25",
+      "status": "REVIEWED_SOURCE_ONLY",
+      "independent_new_semantic_review_count": 1,
+      "first_public_original_coverage_count": 1,
+      "recovered_private_review_count": 0
+    },
+    "407b18408172f36412013fcb5e4d2b6e9df98172": {
+      "decision": "PARTIAL",
+      "upstream_prs": [],
+      "reviewed_local_sha": "7b26564355bb385e7baaa6a25b0cf476f45dbdc9",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "original_parent_sha": "5279972eec845bc4d9e2460bdc53d5b3948d5a1d",
+      "original_commit_paths": [
+        "internal/application/service/chat_pipeline/chat_completion_stream.go",
+        "internal/application/service/chat_pipeline/chat_completion_stream_test.go",
+        "internal/application/service/session_knowledge_qa.go",
+        "internal/application/service/session_knowledge_qa_truncation_test.go",
+        "internal/handler/session/quick_answer_timeline_test.go"
+      ],
+      "original_parent_blobs": {
+        "internal/application/service/chat_pipeline/chat_completion_stream.go": "26563a6ce36c85dac2af8a92d7617d29dc177784",
+        "internal/application/service/chat_pipeline/chat_completion_stream_test.go": "a2c5788c5a17ac8514860d3a342fd39cd1a55aff",
+        "internal/application/service/session_knowledge_qa.go": "09a1e919045b17c17188a80d6098ca5fb9e5a753",
+        "internal/application/service/session_knowledge_qa_truncation_test.go": null,
+        "internal/handler/session/quick_answer_timeline_test.go": "ce652054cce7a84303e87c28093355547b56fe59"
+      },
+      "original_blobs": {
+        "internal/application/service/chat_pipeline/chat_completion_stream.go": "0f19dfafa81702c5b5d76d217f4942d750496c34",
+        "internal/application/service/chat_pipeline/chat_completion_stream_test.go": "10f8004e8e56289a44a7b5e6b09d0b6f256bb8c8",
+        "internal/application/service/session_knowledge_qa.go": "d9bdc162103a56906311049a900f0558a58009b1",
+        "internal/application/service/session_knowledge_qa_truncation_test.go": "17801c5dbf222418e467559fcf516b54af4a5554",
+        "internal/handler/session/quick_answer_timeline_test.go": "3faf464ecc6fc486676ba9294a3d733001f7f33a"
+      },
+      "local_blobs": {
+        "internal/application/service/chat_pipeline/chat_completion_stream.go": "d0982e150b7fed2856a5f1f5782156e5cbbb6012",
+        "internal/application/service/chat_pipeline/chat_completion_stream_test.go": "b7dbd54a8c80fd38a99d7d88e8bdb8b4e7cbb737",
+        "internal/application/service/session_knowledge_qa.go": "369c664a17181ccb92c21fd6f863dc3e24ecbda7",
+        "internal/application/service/session_knowledge_qa_truncation_test.go": "17801c5dbf222418e467559fcf516b54af4a5554",
+        "internal/handler/session/quick_answer_timeline_test.go": "3faf464ecc6fc486676ba9294a3d733001f7f33a"
+      },
+      "upstream_final_blobs": {
+        "internal/application/service/chat_pipeline/chat_completion_stream.go": "3d88ab53cdeda9ecc41d4223ad4610d0a8700e46",
+        "internal/application/service/chat_pipeline/chat_completion_stream_test.go": "d88b71c95e50ea1a85518312a99d8dd5f5216d94",
+        "internal/application/service/session_knowledge_qa.go": "6b9c79ac0d2b3d2d488a1d411a56a67ccb51e3d3",
+        "internal/application/service/session_knowledge_qa_truncation_test.go": "5a24c2af9165e58986c9eb859fa7aa733b99e0b9",
+        "internal/handler/session/quick_answer_timeline_test.go": "3faf464ecc6fc486676ba9294a3d733001f7f33a"
+      },
+      "source_evidence": [
+        {
+          "path": "internal/application/service/chat_pipeline/chat_completion_stream.go",
+          "covered_changed_paths": [
+            "internal/application/service/chat_pipeline/chat_completion_stream.go"
+          ],
+          "functions": [
+            "IsLengthFinishReason",
+            "OnEvent"
+          ],
+          "non_function_evidence": "Original complete changed-path patch, declarations/configuration/documentation and actual caller/test seams inspected as bounded in source_scope: All original5-path changes reviewed including native truncation fixtures and complete fallback9-case/decoded-tail/premature-close fixture where applicable. Actual local streamed finish handling, handler shared-step truncated flag and completion persistence inspected. Final usage-trailer loop and8-path #5253 correction inspected separately for development, not all unrelated full-file deltas.",
+          "original_parent_blob": "26563a6ce36c85dac2af8a92d7617d29dc177784",
+          "original_blob": "0f19dfafa81702c5b5d76d217f4942d750496c34",
+          "local_blob": "d0982e150b7fed2856a5f1f5782156e5cbbb6012",
+          "upstream_final_blob": "3d88ab53cdeda9ecc41d4223ad4610d0a8700e46",
+          "local_behavior": "Original truncation flags and empty-length explanation already present. Recognizes normalized length/max_tokens/max_output_tokens; partial answer retained, normal empty stop not falsely marked truncated. Handler keeps flag on same step as reasoning and persists completion. Fallback separately sets IsFallback and propagates same flags; duplicate EOF is not duplicate answer.",
+          "upstream_final_behavior": "Original truncation flags and empty-length explanation already present. Recognizes normalized length/max_tokens/max_output_tokens; partial answer retained, normal empty stop not falsely marked truncated. Handler keeps flag on same step as reasoning and persists completion. Fallback separately sets IsFallback and propagates same flags; duplicate EOF is not duplicate answer. Later082830415161335c3ab3d0f2b2690755d0d9763c #5253 retains usage trailers after the first Done and puts usage on completion. Frozen local source still dropped these trailers; actual three baseline failures established this gap. #515 merged13d6f019 adapts it using existing typed Usage and persistence-before-publish, keeps exact-input/physical ledger and adds canceled-drain boundary; final head26 SUCCESS/3 SKIP. This development does not prove live provider billing or deployed Token visibility.",
+          "source_note_sha256": "4c3fd5da5898e1585b97399b1f929dc879f92f1edfa4d4166faf574cd47ba56b"
+        },
+        {
+          "path": "internal/application/service/chat_pipeline/chat_completion_stream_test.go",
+          "covered_changed_paths": [
+            "internal/application/service/chat_pipeline/chat_completion_stream_test.go"
+          ],
+          "functions": [
+            "TestStreamMarksPartialLengthTruncation",
+            "TestStreamReportsEmptyLengthTruncation"
+          ],
+          "non_function_evidence": "Original complete changed-path patch, declarations/configuration/documentation and actual caller/test seams inspected as bounded in source_scope: All original5-path changes reviewed including native truncation fixtures and complete fallback9-case/decoded-tail/premature-close fixture where applicable. Actual local streamed finish handling, handler shared-step truncated flag and completion persistence inspected. Final usage-trailer loop and8-path #5253 correction inspected separately for development, not all unrelated full-file deltas.",
+          "original_parent_blob": "a2c5788c5a17ac8514860d3a342fd39cd1a55aff",
+          "original_blob": "10f8004e8e56289a44a7b5e6b09d0b6f256bb8c8",
+          "local_blob": "b7dbd54a8c80fd38a99d7d88e8bdb8b4e7cbb737",
+          "upstream_final_blob": "d88b71c95e50ea1a85518312a99d8dd5f5216d94",
+          "local_behavior": "Original truncation flags and empty-length explanation already present. Recognizes normalized length/max_tokens/max_output_tokens; partial answer retained, normal empty stop not falsely marked truncated. Handler keeps flag on same step as reasoning and persists completion. Fallback separately sets IsFallback and propagates same flags; duplicate EOF is not duplicate answer.",
+          "upstream_final_behavior": "Original truncation flags and empty-length explanation already present. Recognizes normalized length/max_tokens/max_output_tokens; partial answer retained, normal empty stop not falsely marked truncated. Handler keeps flag on same step as reasoning and persists completion. Fallback separately sets IsFallback and propagates same flags; duplicate EOF is not duplicate answer. Later082830415161335c3ab3d0f2b2690755d0d9763c #5253 retains usage trailers after the first Done and puts usage on completion. Frozen local source still dropped these trailers; actual three baseline failures established this gap. #515 merged13d6f019 adapts it using existing typed Usage and persistence-before-publish, keeps exact-input/physical ledger and adds canceled-drain boundary; final head26 SUCCESS/3 SKIP. This development does not prove live provider billing or deployed Token visibility.",
+          "source_note_sha256": "4c3fd5da5898e1585b97399b1f929dc879f92f1edfa4d4166faf574cd47ba56b"
+        },
+        {
+          "path": "internal/application/service/session_knowledge_qa.go",
+          "covered_changed_paths": [
+            "internal/application/service/session_knowledge_qa.go"
+          ],
+          "functions": [
+            "consumeFallbackStream"
+          ],
+          "non_function_evidence": "Original complete changed-path patch, declarations/configuration/documentation and actual caller/test seams inspected as bounded in source_scope: All original5-path changes reviewed including native truncation fixtures and complete fallback9-case/decoded-tail/premature-close fixture where applicable. Actual local streamed finish handling, handler shared-step truncated flag and completion persistence inspected. Final usage-trailer loop and8-path #5253 correction inspected separately for development, not all unrelated full-file deltas.",
+          "original_parent_blob": "09a1e919045b17c17188a80d6098ca5fb9e5a753",
+          "original_blob": "d9bdc162103a56906311049a900f0558a58009b1",
+          "local_blob": "369c664a17181ccb92c21fd6f863dc3e24ecbda7",
+          "upstream_final_blob": "6b9c79ac0d2b3d2d488a1d411a56a67ccb51e3d3",
+          "local_behavior": "Original truncation flags and empty-length explanation already present. Recognizes normalized length/max_tokens/max_output_tokens; partial answer retained, normal empty stop not falsely marked truncated. Handler keeps flag on same step as reasoning and persists completion. Fallback separately sets IsFallback and propagates same flags; duplicate EOF is not duplicate answer.",
+          "upstream_final_behavior": "Original truncation flags and empty-length explanation already present. Recognizes normalized length/max_tokens/max_output_tokens; partial answer retained, normal empty stop not falsely marked truncated. Handler keeps flag on same step as reasoning and persists completion. Fallback separately sets IsFallback and propagates same flags; duplicate EOF is not duplicate answer. Later082830415161335c3ab3d0f2b2690755d0d9763c #5253 retains usage trailers after the first Done and puts usage on completion. Frozen local source still dropped these trailers; actual three baseline failures established this gap. #515 merged13d6f019 adapts it using existing typed Usage and persistence-before-publish, keeps exact-input/physical ledger and adds canceled-drain boundary; final head26 SUCCESS/3 SKIP. This development does not prove live provider billing or deployed Token visibility.",
+          "source_note_sha256": "4c3fd5da5898e1585b97399b1f929dc879f92f1edfa4d4166faf574cd47ba56b"
+        },
+        {
+          "path": "internal/application/service/session_knowledge_qa_truncation_test.go",
+          "covered_changed_paths": [
+            "internal/application/service/session_knowledge_qa_truncation_test.go"
+          ],
+          "functions": [
+            "TestConsumeFallbackStreamDecodedTerminalContent",
+            "TestConsumeFallbackStreamPrematureClose",
+            "TestConsumeFallbackStreamTruncation"
+          ],
+          "non_function_evidence": "Original complete changed-path patch, declarations/configuration/documentation and actual caller/test seams inspected as bounded in source_scope: All original5-path changes reviewed including native truncation fixtures and complete fallback9-case/decoded-tail/premature-close fixture where applicable. Actual local streamed finish handling, handler shared-step truncated flag and completion persistence inspected. Final usage-trailer loop and8-path #5253 correction inspected separately for development, not all unrelated full-file deltas.",
+          "original_parent_blob": null,
+          "original_blob": "17801c5dbf222418e467559fcf516b54af4a5554",
+          "local_blob": "17801c5dbf222418e467559fcf516b54af4a5554",
+          "upstream_final_blob": "5a24c2af9165e58986c9eb859fa7aa733b99e0b9",
+          "local_behavior": "Original truncation flags and empty-length explanation already present. Recognizes normalized length/max_tokens/max_output_tokens; partial answer retained, normal empty stop not falsely marked truncated. Handler keeps flag on same step as reasoning and persists completion. Fallback separately sets IsFallback and propagates same flags; duplicate EOF is not duplicate answer.",
+          "upstream_final_behavior": "Original truncation flags and empty-length explanation already present. Recognizes normalized length/max_tokens/max_output_tokens; partial answer retained, normal empty stop not falsely marked truncated. Handler keeps flag on same step as reasoning and persists completion. Fallback separately sets IsFallback and propagates same flags; duplicate EOF is not duplicate answer. Later082830415161335c3ab3d0f2b2690755d0d9763c #5253 retains usage trailers after the first Done and puts usage on completion. Frozen local source still dropped these trailers; actual three baseline failures established this gap. #515 merged13d6f019 adapts it using existing typed Usage and persistence-before-publish, keeps exact-input/physical ledger and adds canceled-drain boundary; final head26 SUCCESS/3 SKIP. This development does not prove live provider billing or deployed Token visibility.",
+          "source_note_sha256": "4c3fd5da5898e1585b97399b1f929dc879f92f1edfa4d4166faf574cd47ba56b"
+        },
+        {
+          "path": "internal/handler/session/quick_answer_timeline_test.go",
+          "covered_changed_paths": [
+            "internal/handler/session/quick_answer_timeline_test.go"
+          ],
+          "functions": [
+            "TestQuickAnswerFallbackTruncationSurvivesCompletion",
+            "TestQuickAnswerTruncationPersistsOnSharedStep"
+          ],
+          "non_function_evidence": "Original complete changed-path patch, declarations/configuration/documentation and actual caller/test seams inspected as bounded in source_scope: All original5-path changes reviewed including native truncation fixtures and complete fallback9-case/decoded-tail/premature-close fixture where applicable. Actual local streamed finish handling, handler shared-step truncated flag and completion persistence inspected. Final usage-trailer loop and8-path #5253 correction inspected separately for development, not all unrelated full-file deltas.",
+          "original_parent_blob": "ce652054cce7a84303e87c28093355547b56fe59",
+          "original_blob": "3faf464ecc6fc486676ba9294a3d733001f7f33a",
+          "local_blob": "3faf464ecc6fc486676ba9294a3d733001f7f33a",
+          "upstream_final_blob": "3faf464ecc6fc486676ba9294a3d733001f7f33a",
+          "local_behavior": "Original truncation flags and empty-length explanation already present. Recognizes normalized length/max_tokens/max_output_tokens; partial answer retained, normal empty stop not falsely marked truncated. Handler keeps flag on same step as reasoning and persists completion. Fallback separately sets IsFallback and propagates same flags; duplicate EOF is not duplicate answer.",
+          "upstream_final_behavior": "Original truncation flags and empty-length explanation already present. Recognizes normalized length/max_tokens/max_output_tokens; partial answer retained, normal empty stop not falsely marked truncated. Handler keeps flag on same step as reasoning and persists completion. Fallback separately sets IsFallback and propagates same flags; duplicate EOF is not duplicate answer. Later082830415161335c3ab3d0f2b2690755d0d9763c #5253 retains usage trailers after the first Done and puts usage on completion. Frozen local source still dropped these trailers; actual three baseline failures established this gap. #515 merged13d6f019 adapts it using existing typed Usage and persistence-before-publish, keeps exact-input/physical ledger and adds canceled-drain boundary; final head26 SUCCESS/3 SKIP. This development does not prove live provider billing or deployed Token visibility.",
+          "source_note_sha256": "4c3fd5da5898e1585b97399b1f929dc879f92f1edfa4d4166faf574cd47ba56b"
+        }
+      ],
+      "difference": "Original truncation flags and empty-length explanation already present. Recognizes normalized length/max_tokens/max_output_tokens; partial answer retained, normal empty stop not falsely marked truncated. Handler keeps flag on same step as reasoning and persists completion. Fallback separately sets IsFallback and propagates same flags; duplicate EOF is not duplicate answer.   Later082830415161335c3ab3d0f2b2690755d0d9763c #5253 retains usage trailers after the first Done and puts usage on completion. Frozen local source still dropped these trailers; actual three baseline failures established this gap. #515 merged13d6f019 adapts it using existing typed Usage and persistence-before-publish, keeps exact-input/physical ledger and adds canceled-drain boundary; final head26 SUCCESS/3 SKIP. This development does not prove live provider billing or deployed Token visibility.",
+      "dependency_review": "Decode resource/source handles before deciding the answer is empty; flush terminal text, keep natural-stop/partial responses and legacy premature-close fallback. Native tests cover stored JSON message completion and same reasoning step. Source aliases do not grant document access.",
+      "risk": "Truncation markers indicate incomplete answer, not source fidelity/answer accuracy. Missing provider usage stays absent; no fabricated cost and no extra model calls. Production/deployment and actual provider acceptance NOT_RUN for #515.",
+      "validation": "SOURCE_ONLY_RUNTIME_NOT_RUN; SEPARATE_LINKED_515_CI_AND_DEPLOYMENT_NOT_PROVIDER_BILLING",
+      "whole_file_comparison": "All original5-path changes reviewed including native truncation fixtures and complete fallback9-case/decoded-tail/premature-close fixture where applicable. Actual local streamed finish handling, handler shared-step truncated flag and completion persistence inspected. Final usage-trailer loop and8-path #5253 correction inspected separately for development, not all unrelated full-file deltas.",
+      "configuration_migration_review": "Original changed paths include no SQL migrations; configuration/docs changes and actual consumer seams are bounded in the complete source note.",
+      "dependency_bindings": {
+        "internal/models/api/stream_assembler.go": {
+          "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "43efbed4f12af5dfb9381473ebfa667f75f0a594",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "43efbed4f12af5dfb9381473ebfa667f75f0a594"
+        },
+        "internal/event/event_data.go": {
+          "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "7caa7fd15d8df63675514e314a2e96b032d8946f",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "73a2bff3acc85535e7151d683f452e9dbdf20be3"
+        },
+        "internal/handler/session/agent_stream_handler.go": {
+          "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "012fe09a9a44b1070c2deda18543ac0a44c77a11",
+          "71c32af9273482e0dad013d0e3bea2f4d719516c": "ce71170e31efb5b8aa2e27d2e45839cfa837f8af"
+        }
+      },
+      "complete_source_note": {
+        "commit": "407b18408172f36412013fcb5e4d2b6e9df98172",
+        "subject": "Fallback streamed quick-answer truncation reporting",
+        "decision": "PARTIAL",
+        "local": "7b26564355bb385e7baaa6a25b0cf476f45dbdc9",
+        "final": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+        "parent": "5279972eec845bc4d9e2460bdc53d5b3948d5a1d",
+        "original_paths": [
+          "internal/application/service/chat_pipeline/chat_completion_stream.go",
+          "internal/application/service/chat_pipeline/chat_completion_stream_test.go",
+          "internal/application/service/session_knowledge_qa.go",
+          "internal/application/service/session_knowledge_qa_truncation_test.go",
+          "internal/handler/session/quick_answer_timeline_test.go"
+        ],
+        "source_scope": "All original5-path changes reviewed including native truncation fixtures and complete fallback9-case/decoded-tail/premature-close fixture where applicable. Actual local streamed finish handling, handler shared-step truncated flag and completion persistence inspected. Final usage-trailer loop and8-path #5253 correction inspected separately for development, not all unrelated full-file deltas.",
+        "behavior": "Original truncation flags and empty-length explanation already present. Recognizes normalized length/max_tokens/max_output_tokens; partial answer retained, normal empty stop not falsely marked truncated. Handler keeps flag on same step as reasoning and persists completion. Fallback separately sets IsFallback and propagates same flags; duplicate EOF is not duplicate answer.",
+        "dependencies": "Decode resource/source handles before deciding the answer is empty; flush terminal text, keep natural-stop/partial responses and legacy premature-close fallback. Native tests cover stored JSON message completion and same reasoning step. Source aliases do not grant document access.",
+        "final_chain_gap": "Later082830415161335c3ab3d0f2b2690755d0d9763c #5253 retains usage trailers after the first Done and puts usage on completion. Frozen local source still dropped these trailers; actual three baseline failures established this gap. #515 merged13d6f019 adapts it using existing typed Usage and persistence-before-publish, keeps exact-input/physical ledger and adds canceled-drain boundary; final head26 SUCCESS/3 SKIP. This development does not prove live provider billing or deployed Token visibility.",
+        "native_fixture_difference": "Original pipeline truncation native cases were absent in frozen current test file, though product behavior existed; #515 restores those assertions in a separate fixture using existing helper declarations. An initial duplicate-helper build failure and expanded-line lint failures were retained and corrected, not counted as behavior PASS.",
+        "test_result": "Source-only historical review NOT_RUN. Separate #515 Linux47514519159 frozen baseline expected failures and candidate race x3 PASS; later formatting-only head passed applicable CI before merge. Do not attribute these tests to a live business evaluation.",
+        "runtime": "SOURCE_REVIEW_ONLY; SEPARATE_DEVELOPMENT_CI_LINKED",
+        "public_count_addition": 0,
+        "risk": "Truncation markers indicate incomplete answer, not source fidelity/answer accuracy. Missing provider usage stays absent; no fabricated cost and no extra model calls. Production/deployment and actual provider acceptance NOT_RUN for #515.",
+        "maps": {
+          "parent": {
+            "internal/application/service/chat_pipeline/chat_completion_stream.go": "26563a6ce36c85dac2af8a92d7617d29dc177784",
+            "internal/application/service/chat_pipeline/chat_completion_stream_test.go": "a2c5788c5a17ac8514860d3a342fd39cd1a55aff",
+            "internal/application/service/session_knowledge_qa.go": "09a1e919045b17c17188a80d6098ca5fb9e5a753",
+            "internal/application/service/session_knowledge_qa_truncation_test.go": null,
+            "internal/handler/session/quick_answer_timeline_test.go": "ce652054cce7a84303e87c28093355547b56fe59"
+          },
+          "original": {
+            "internal/application/service/chat_pipeline/chat_completion_stream.go": "0f19dfafa81702c5b5d76d217f4942d750496c34",
+            "internal/application/service/chat_pipeline/chat_completion_stream_test.go": "10f8004e8e56289a44a7b5e6b09d0b6f256bb8c8",
+            "internal/application/service/session_knowledge_qa.go": "d9bdc162103a56906311049a900f0558a58009b1",
+            "internal/application/service/session_knowledge_qa_truncation_test.go": "17801c5dbf222418e467559fcf516b54af4a5554",
+            "internal/handler/session/quick_answer_timeline_test.go": "3faf464ecc6fc486676ba9294a3d733001f7f33a"
+          },
+          "local": {
+            "internal/application/service/chat_pipeline/chat_completion_stream.go": "d0982e150b7fed2856a5f1f5782156e5cbbb6012",
+            "internal/application/service/chat_pipeline/chat_completion_stream_test.go": "b7dbd54a8c80fd38a99d7d88e8bdb8b4e7cbb737",
+            "internal/application/service/session_knowledge_qa.go": "369c664a17181ccb92c21fd6f863dc3e24ecbda7",
+            "internal/application/service/session_knowledge_qa_truncation_test.go": "17801c5dbf222418e467559fcf516b54af4a5554",
+            "internal/handler/session/quick_answer_timeline_test.go": "3faf464ecc6fc486676ba9294a3d733001f7f33a"
+          },
+          "final": {
+            "internal/application/service/chat_pipeline/chat_completion_stream.go": "3d88ab53cdeda9ecc41d4223ad4610d0a8700e46",
+            "internal/application/service/chat_pipeline/chat_completion_stream_test.go": "d88b71c95e50ea1a85518312a99d8dd5f5216d94",
+            "internal/application/service/session_knowledge_qa.go": "6b9c79ac0d2b3d2d488a1d411a56a67ccb51e3d3",
+            "internal/application/service/session_knowledge_qa_truncation_test.go": "5a24c2af9165e58986c9eb859fa7aa733b99e0b9",
+            "internal/handler/session/quick_answer_timeline_test.go": "3faf464ecc6fc486676ba9294a3d733001f7f33a"
+          }
+        },
+        "dependency_maps": {
+          "internal/models/api/stream_assembler.go": {
+            "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "43efbed4f12af5dfb9381473ebfa667f75f0a594",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "43efbed4f12af5dfb9381473ebfa667f75f0a594"
+          },
+          "internal/event/event_data.go": {
+            "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "7caa7fd15d8df63675514e314a2e96b032d8946f",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "73a2bff3acc85535e7151d683f452e9dbdf20be3"
+          },
+          "internal/handler/session/agent_stream_handler.go": {
+            "7b26564355bb385e7baaa6a25b0cf476f45dbdc9": "012fe09a9a44b1070c2deda18543ac0a44c77a11",
+            "71c32af9273482e0dad013d0e3bea2f4d719516c": "ce71170e31efb5b8aa2e27d2e45839cfa837f8af"
+          }
+        },
+        "original_patch_sha256": "c3640b6e52b07b996c2ee7e9bab8fdb69a6d784c042e7c3f7aca801fe6b8edd8"
+      },
+      "evidence_document": "172-model-wiki-followup-source-review.md",
+      "canonical_original_patch_sha256": "c3640b6e52b07b996c2ee7e9bab8fdb69a6d784c042e7c3f7aca801fe6b8edd8",
+      "status": "REVIEWED_SOURCE_ONLY",
+      "independent_new_semantic_review_count": 1,
+      "first_public_original_coverage_count": 1,
+      "recovered_private_review_count": 0
     }
   }
 }

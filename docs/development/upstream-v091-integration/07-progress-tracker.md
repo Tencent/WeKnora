@@ -1,5 +1,10 @@
 # 专项进度与交付台账
 
+## Batch172 source checkpoint
+
+960 REVIEWED/full1242 remaining282; original853 remaining0. Eight completed model/Wiki/truncation original-purpose source reviews are now published, with all prior952 records unchanged. Five decisions ALREADY_PRESENT, three PARTIAL at frozen source7b265643. Final-chain gaps remain explicit; #515 subsequently implements the linked usage-trailer correction and is deployed at13d6, without a live provider/billing claim. [Batch evidence](172-model-wiki-followup-source-review.md).
+
+
 ## Current running source13d6f019
 
 The sole eight-container test environment now runs **13d6f01915d398b007589166619a4be2a2ae28a5**, including merged #515. APP/Worker/Frontend/DocReader sources are uniform; APP/Worker/DocReader healthy and actual served Frontend bytes match cloud artifacts. Schema3061 remains clean with no new migration. PostgreSQL/Redis/entry identities, configurations, business data and valid rollback images are retained. Actual browser, Codex MCP read, Viewer boundaries, completed/unknown evaluation retention, existing draft exclusion and bounded parser fixtures were revalidated on this cohort. DOCX/Markdown locators, OCR recognition, original business-file fidelity, real provider usage/billing and controlled business A/B remain incomplete. Production is NOT_RUN.

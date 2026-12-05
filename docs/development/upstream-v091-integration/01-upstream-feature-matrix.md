@@ -1,9 +1,6 @@
 # Upstream full commit coverage
 
-## Batch167 source checkpoint
-
-952 REVIEWED / full1242 pending290; original853 pending0. This batch adds13 first independent original-purpose reviews,23 original changed-path instances; all13 decisions are ALREADY_PRESENT for those original purposes. Existing939 records remain unchanged. Frozen source is f3b569df, final v0.9.1 is71c32af; primary files also match publication main7b265643, but this does not claim fresh review of all dependencies or existing records. Follow-up compaction/history/graph/table gaps remain explicitly queued. [Batch and limits](167-retrieval-model-source-review.md), [per-commit source evidence](evidence/batch167-source-coverage.json). Source-only; runtime/business/deployment PASS is not implied.
-
+960 REVIEWED/full1242 remaining282; original853 remaining0. Eight completed model/Wiki/truncation original-purpose source reviews are now published, with all prior952 records unchanged. Five decisions ALREADY_PRESENT, three PARTIAL at frozen source7b265643. Final-chain gaps remain explicit; #515 subsequently implements the linked usage-trailer correction and is deployed at13d6, without a live provider/billing claim. [Batch evidence](172-model-wiki-followup-source-review.md).
 
 | Commit | Interval | Original presence | Semantic review | Decision | Domain | PR | Subject |
 |---|---|---|---|---|---|---|---|
@@ -180,7 +177,7 @@
 | b82fd6c0f993 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | wiki | 3416 | fix(security): close the low-severity shared-space findings (#3416) |
 | 2a6a9c251734 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime | 3420 | fix(ui): 优化知识库文档交互与对话布局 (#3420) |
 | a46a3c599678 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime | 3427 | fix(ui): 优化对话布局、导航与产物和引用展示 (#3427) |
-| aea51ecb6250 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | wiki |  | fix(wiki): batch taxonomy embeddings instead of one request per set |
+| aea51ecb6250 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | wiki |  | fix(wiki): batch taxonomy embeddings instead of one request per set |
 | ca88fe74aebe | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | BETTER_LOCAL | retrieval |  | fix(embedding): preserve batching and concurrency limits for WeKnoraCloud |
 | eec236b27f96 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | retrieval |  | fix(ui): 优化资源卡片、标签分组与共享空间创建布局 |
 | e986579731c5 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime |  | refactor(ui): 清理资源列表废弃组件和无效样式 |
@@ -225,7 +222,7 @@
 | f307d3dc942c | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | parsing | 3495 | fix: remove temp file when TempFileContext write fails inside __enter__ (#3495) |
 | cab16dcacb39 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other | 2979 | fix(storage): strip storage-backend scope in local provider path normalization (#2979) |
 | 2d37f8fd7d18 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other |  | fix(container): wire shared agent lookup for MCP handler |
-| 41dde3b05f2e | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | retrieval | 3506 | refactor(models): delete the internal/models/provider façade (#3506) |
+| 41dde3b05f2e | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | retrieval | 3506 | refactor(models): delete the internal/models/provider façade (#3506) |
 | 56d075e213da | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime | 3471 | fix(sandbox): resolve a session's pinned sandbox in the workspace that owns it (#3471) |
 | cc82e75cb5ca | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | BETTER_LOCAL | parsing |  | fix(parser): keep PDFs on builtin instead of defaulting to anydoc |
 | 4640a1ea0cf7 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | retrieval | 3513 | test(rerank): pin every vendor's request, and correct three facts the table surfaced (#3513) |
@@ -245,8 +242,8 @@
 | 5f1b7a2b3bdf | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other |  | style: trim the comments added in this branch to the repo's cap |
 | 22cbcdfa5789 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime | 3549 | feat(sandbox): run unpinned Lite sessions on the host OS sandbox (#3549) |
 | ae185dd1a940 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | parsing |  | fix(docreader): stop a non-ASCII base64 payload from failing the whole parse |
-| 6c4f86becb6f | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime |  | docs: point the RAG pipeline and agent docs at internal/modelcontext |
-| 78d7d862e076 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other |  | fix(chat): surface truncated quick answers |
+| 6c4f86becb6f | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | assistant-runtime |  | docs: point the RAG pipeline and agent docs at internal/modelcontext |
+| 78d7d862e076 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | PARTIAL | other |  | fix(chat): surface truncated quick answers |
 | 8783a993efd5 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other |  | fix(helm): point the MinIO image at quay.io |
 | 273db881c671 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other |  | fix(mcp): assemble multiline SSE events before parsing |
 | af3ac25bc137 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | wiki |  | fix(wiki): release documents a stranded wiki queue holds in finalizing |
@@ -261,7 +258,7 @@
 | a89a5a2c43de | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime | 3563 | fix(browser): use unmodified BrowserSkill upstream and remove downstream patches (#3563) |
 | b8f081f03ae4 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | retrieval |  | fix(browser): refine connection and preview UI with extension version |
 | 5279972eec84 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime |  | fix(agent): give local_browser one text cap and per-method signatures |
-| 407b18408172 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other |  | fix(chat): report truncated model fallback answers |
+| 407b18408172 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | PARTIAL | other |  | fix(chat): report truncated model fallback answers |
 | 8b059331b6d5 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | retrieval | 3550 | fix(graph): 给 Neo4j SearchNode 加上种子上限与行数兜底，避免一次查询拉回整个邻域 (#3550) |
 | ee3623ab76e1 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | wiki | 3547 | fix(wiki): reuse cross-type page for same-title items instead of creating twins (#3547) |
 | 402729341a44 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | parsing | 3537 | fix(docparser): make PaddleOCR-VL request timeout configurable (#3537) |
@@ -269,11 +266,11 @@
 | b86821f55170 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime | 3455 | feat(im): add per-channel reply locale (#3455) |
 | 2c6ae0c262fa | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | other | 3477 | fix(session): reject invalid QA queries before session lookup (#3477) |
 | 171097f06e61 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | parsing | 3393 | feat(security): add a whitelist-only outbound mode that refuses before DNS (#3393) |
-| acd1a2a5a491 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | models | 3531 | docs(ollama): document embedding model config and RAM guidance (#3531) |
+| acd1a2a5a491 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | PARTIAL | models | 3531 | docs(ollama): document embedding model config and RAM guidance (#3531) |
 | 06ae6bcf04e5 | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | parsing | 2990 | fix(docreader): kill timed-out converter process groups (#2990) |
 | 23832fabad7b | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime | 3554 | feat(lite): let new chats bind a host project directory (#3554) |
 | c57766cc7606 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | wiki | 3602 | fix(tenant): stop wiki tasks of soft-deleted tenants from issuing model requests (#3602) |
-| 653307b5c72d | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | wiki | 3582 | fix(wiki): 整页重写被补全预算截断时续写，续写用尽则拒绝写回（长名单 146→119） (#3582) |
+| 653307b5c72d | v0.8.0..v0.8.2 | ANCESTRY | REVIEWED | ALREADY_PRESENT | wiki | 3582 | fix(wiki): 整页重写被补全预算截断时续写，续写用尽则拒绝写回（长名单 146→119） (#3582) |
 | e179f4444592 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | retrieval | 3589 | refactor(models): separate provider definitions, model catalogs, and runtime configuration (#3589) |
 | 02734d74991a | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | models |  | feat(chat): add session reasoning controls and polish model configuration |
 | fd016df98c23 | v0.8.0..v0.8.2 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime |  | feat(toolbox): introduce toolbox feature with skills, MCP, and browser connection management |
@@ -335,7 +332,7 @@
 | 508048aee973 | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | frontend |  | fix(frontend): mount the settings modal only once on /platform/settings |
 | 745a22d066ca | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | retrieval | 3562 | refactor(frontend): drop TTL resource caches and remove duplicate startup requests (#3562) |
 | c7601b2d2aaf | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | wiki | 3535 | feat(wiki): 增加跨知识库 Wiki 搜索 POST /wiki-search (#3535) |
-| a9d71038b665 | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | models | 3552 | fix(models): stop advertising graded thinking levels the wire format drops (#3552) |
+| a9d71038b665 | v0.8.2..v0.8.3 | ANCESTRY | REVIEWED | ALREADY_PRESENT | models | 3552 | fix(models): stop advertising graded thinking levels the wire format drops (#3552) |
 | 00e6366fd27a | v0.8.2..v0.8.3 | ANCESTRY | REVIEWED | ALREADY_PRESENT | datasource | 3653 | fix(datasource): validate cron schedules and persist manual-only mode (#3653) |
 | 0bf105499b09 | v0.8.2..v0.8.3 | ANCESTRY | REVIEWED | ALREADY_PRESENT | parsing | 3360 | fix(knowledge): reject invalid JSON uploads before async parse (#3360) |
 | a7fc9e13dab9 | v0.8.2..v0.8.3 | ANCESTRY | PENDING | ALREADY_PRESENT | assistant-runtime | 2122 | fix(client): accumulate multiline SSE data (#2122) |
