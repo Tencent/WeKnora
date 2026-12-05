@@ -482,6 +482,18 @@ func TestSkillCatalogWriteRoutesRequireFullAccess(t *testing.T) {
 	}
 }
 
+func TestSkillDiscoveryRoutesDoNotGrantAPIKeyAccess(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	g := &rbacGuards{}
+	v1 := gin.New().Group("/api/v1")
+	RegisterSkillRoutes(v1, &handler.SkillHandler{}, g)
+	for _, path := range []string{"/api/v1/skills", "/api/v1/skills/catalog", "/api/v1/skills/catalog/:id"} {
+		if _, ok := g.apiKeyAuthorizer.Lookup(http.MethodGet, path); ok {
+			t.Fatalf("GET %s must retain its logged-in-user policy", path)
+		}
+	}
+}
+
 func TestTenantMemberRoutesDeclareManageMembersCapability(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	g := &rbacGuards{}
