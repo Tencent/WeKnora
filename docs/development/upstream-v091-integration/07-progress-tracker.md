@@ -1,5 +1,10 @@
 # 专项进度与交付台账
 
+## Passage identity follow-up
+
+#511 passed17 SUCCESS/3 SKIP and merged into7b265643. Its UI comparability caution is not deployed. The next feature adds scoped declared-Passage ID relevance to the existing detail/report surfaces, preserving legacy metrics and unknown histories. Candidate source4cf0d612 locally analyzed nine actual saved lists: two have partial labeled passage coverage; old baseline has no manifest and remains not_evaluated. This is not a controlled quality-gain claim. After main integration, targeted frontend66 PASS/0 FAIL/0 SKIP and vue-tsc PASS; cloud CI, deployment of the new feature and production remain NOT_RUN at preparation. See [feature limits](166-declared-passage-id-relevance.md). Formal source counts939/full303 remain unchanged.
+
+
 ## Candidate a06c65e6 test deployment and bounded pilot
 
 The sole eight-container test environment now runs APP/Worker/Frontend/DocReader from `a06c65e6252eef6d275f526ad15d887acdbf3e3b`; schema3061 remains clean. Actual served HTML/version asset bytes match cloud material. Real Codex MCP read acceptance, existing Viewer403/404 boundaries, retained completed/unknown results and three DocReader XLSX modes passed. [Acceptance and limitations](165-uniform-test-release-and-ab-limits.md).
