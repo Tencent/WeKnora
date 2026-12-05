@@ -32,6 +32,23 @@ const lineEndAt = (value: string, index: number): number => {
   return nextBreak === -1 ? value.length : nextBreak
 }
 
+function inFencedCode(value: string, lineStart: number): boolean {
+  let opening = ''
+  for (const line of value.slice(0, lineStart).split('\n')) {
+    const match = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line)
+    if (!match) continue
+    const [, marker, info] = match
+    if (opening) {
+      if (marker[0] === opening[0] && marker.length >= opening.length && !info.trim()) {
+        opening = ''
+      }
+    } else if (marker[0] !== '`' || !info.includes('`')) {
+      opening = marker
+    }
+  }
+  return opening !== ''
+}
+
 /**
  * Enter inside a list item keeps the list going.
  *
@@ -44,7 +61,7 @@ export function continueListOnEnter({ value, start, end }: EditorState): EditorP
 
   const lineStart = lineStartAt(value, start)
   const match = LIST_LINE_RE.exec(value.slice(lineStart, start))
-  if (!match) return null
+  if (!match || inFencedCode(value, lineStart)) return null
 
   const [, indent, marker, checkbox, content] = match
   const remainingContent = value.slice(start, lineEndAt(value, start))
