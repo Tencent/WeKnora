@@ -467,6 +467,13 @@ func validateConnectionConfig(engineType types.RetrieverEngineType, config types
 		if config.Database == "" {
 			return errors.NewValidationError("database is required for doris")
 		}
+	case types.ClickhouseRetrieverEngineType:
+		if config.Addr == "" {
+			return errors.NewValidationError("addr is required for clickhouse (native host:port)")
+		}
+		if config.Database == "" {
+			return errors.NewValidationError("database is required for clickhouse")
+		}
 	case types.OpenSearchRetrieverEngineType:
 		if config.Addr == "" {
 			return errors.NewValidationError("addr is required for opensearch")
@@ -506,9 +513,10 @@ func validateConnectionAddrSSRF(engineType types.RetrieverEngineType, config typ
 		types.OpenSearchRetrieverEngineType,
 		types.MilvusRetrieverEngineType,
 		types.TencentVectorDBRetrieverEngineType,
-		types.DorisRetrieverEngineType:
+		types.DorisRetrieverEngineType,
+		types.ClickhouseRetrieverEngineType:
 		// Single address field: a URL (es/opensearch) or bare host:port
-		// (milvus/tencent/doris). ValidateURLForSSRF normalises both.
+		// (milvus/tencent/doris/clickhouse). ValidateURLForSSRF normalises both.
 		return check(config.Addr)
 	case types.QdrantRetrieverEngineType:
 		// Host (+ optional Port) — combine so the port blocklist applies to

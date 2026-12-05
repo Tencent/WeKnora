@@ -20,6 +20,7 @@ import (
 	"google.golang.org/grpc"
 	"gorm.io/gorm"
 
+	clickhouseRepo "github.com/Tencent/WeKnora/internal/application/repository/retriever/clickhouse"
 	dorisRepo "github.com/Tencent/WeKnora/internal/application/repository/retriever/doris"
 	elasticsearchRepoV7 "github.com/Tencent/WeKnora/internal/application/repository/retriever/elasticsearch/v7"
 	elasticsearchRepoV8 "github.com/Tencent/WeKnora/internal/application/repository/retriever/elasticsearch/v8"
@@ -76,6 +77,8 @@ func createEngineServiceFromStore(
 		return createWeaviateEngine(store)
 	case types.DorisRetrieverEngineType:
 		return createDorisEngine(store)
+	case types.ClickhouseRetrieverEngineType:
+		return createClickhouseEngine(store)
 	case types.SQLiteRetrieverEngineType:
 		return createSQLiteEngine(store, db)
 	case types.TencentVectorDBRetrieverEngineType:
@@ -111,7 +114,8 @@ func validateRuntimeVectorStoreAddresses(store types.VectorStore) error {
 		types.OpenSearchRetrieverEngineType,
 		types.MilvusRetrieverEngineType,
 		types.TencentVectorDBRetrieverEngineType,
-		types.DorisRetrieverEngineType:
+		types.DorisRetrieverEngineType,
+		types.ClickhouseRetrieverEngineType:
 		return check("vector store address", cc.Addr)
 	case types.QdrantRetrieverEngineType:
 		endpoint := cc.Host
@@ -372,6 +376,29 @@ func hostFromAddr(addr string) string {
 		return addr[:i]
 	}
 	return addr
+}
+
+// createClickhouseEngine 创建 ClickHouse dense 向量检索引擎服务（refs #5722 PR1）。
+//
+// Addr 承担原生协议地址 host:9000；Database 为目标库名。连接经
+// SSRFSafeDialContext 拨号：解析一次、校验全部 IP、再 pin 到已验证 IP
+// 连接，堵住 DNS rebinding（与 HTTP/gRPC/mysql 路径同源防护）。
+// 驱动为惰性连接，后端不可用在首次读写时报错而非阻塞启动。
+func createClickhouseEngine(store types.VectorStore) (interfaces.RetrieveEngineService, error) {
+	cc := store.ConnectionConfig
+	opt, err := clickhouseRepo.BuildOptions(cc.Addr, cc.Username, cc.Password, cc.Database,
+		func(ctx context.Context, addr string) (net.Conn, error) {
+			return utils.SSRFSafeDialContext(ctx, "tcp", addr)
+		})
+	if err != nil {
+		return nil, fmt.Errorf("clickhouse options: %w", err)
+	}
+	db, err := clickhouseRepo.Open(opt)
+	if err != nil {
+		return nil, fmt.Errorf("create clickhouse client: %w", err)
+	}
+	repo := clickhouseRepo.NewClickhouseRetrieveEngineRepository(db, cc.Database, &store.IndexConfig)
+	return retriever.NewKVHybridRetrieveEngine(repo, types.ClickhouseRetrieverEngineType), nil
 }
 
 func createTencentVectorDBEngine(store types.VectorStore) (interfaces.RetrieveEngineService, error) {
