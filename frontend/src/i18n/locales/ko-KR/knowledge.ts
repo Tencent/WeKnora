@@ -504,6 +504,14 @@ export default {
       followUpDesc: '왼쪽에서 데이터 소스를 구성하거나 "공유 관리"에서 스페이스에 게시할 수 있습니다'
     },
     wikiBrowser: {
+      healthCheck: {
+        run: "상태 검사 실행",
+        title: "Wiki 상태 검사",
+        failed: "Wiki 상태 검사에 실패했습니다.",
+        score: "상태 점수: {score}/100",
+        empty: "발견된 문제가 없습니다.",
+        count: "전체 {total}개 중 {shown}개 표시",
+      },
       editBtn: '편집',
       historyBtn: '기록',
       historyTitle: '버전 기록 · {title}',

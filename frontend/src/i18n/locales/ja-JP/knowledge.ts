@@ -1012,6 +1012,14 @@ export default {
       rebuildSkip: '再構築は後からデータソース画面で手動で実行できます'
     },
     wikiBrowser: {
+      healthCheck: {
+        run: "今すぐチェック",
+        title: "Wiki 健全性チェック",
+        failed: "Wiki の健全性チェックに失敗しました。",
+        score: "健全性スコア：{score}/100",
+        empty: "指摘事項はありません。",
+        count: "{total} 件中 {shown} 件を表示",
+      },
       editBtn: '編集',
       historyBtn: '履歴',
       historyTitle: '改訂履歴 · {title}',

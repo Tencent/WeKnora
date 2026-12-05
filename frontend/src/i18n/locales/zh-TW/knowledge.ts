@@ -504,6 +504,14 @@ export default {
       followUpDesc: '可在左側設定資料源，或在「共享管理」中發布到空間'
     },
     wikiBrowser: {
+      healthCheck: {
+        run: "立即檢查",
+        title: "Wiki 健康檢查",
+        failed: "Wiki 健康檢查失敗。",
+        score: "健康評分：{score}/100",
+        empty: "未發現問題。",
+        count: "共 {total} 項，顯示 {shown} 項",
+      },
       editBtn: '編輯',
       historyBtn: '歷史',
       historyTitle: '版本歷史 · {title}',
