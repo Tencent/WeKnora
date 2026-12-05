@@ -106,6 +106,15 @@ export async function evaluationABReport(
   return {
     schema: 'knowhub.evaluation-ab-report.v1', exported_at: new Date().toISOString(),
     basis: 'retained_evaluation_receipts', corpus_input_sha256: left.corpus_input_sha256, metrics,
+    // Matching inputs and model pins do not freeze shared BM25 corpus statistics
+    // or control sequential-run timing. Preserve the observations without
+    // presenting their difference as an effect of the algorithm revision.
+    comparability: {
+      basis: 'configuration_and_retained_input_only',
+      shared_index_statistics: 'NOT_RECORDED',
+      retrieval_quality_attribution: 'NOT_VERIFIED',
+      latency_attribution: 'NOT_VERIFIED',
+    },
     baseline: left, candidate: right,
     question_comparisons: left.items.filter(item => item.index >= 0).map(item => ({
       index: item.index, standard: item.input,
@@ -119,6 +128,7 @@ export async function evaluationABReport(
       business_acceptance: 'NOT_VERIFIED_BY_EXPORT',
       answer_and_citation_accuracy: 'REQUIRES_SEPARATE_VALIDATION',
       financial_cost: 'NOT_CALCULATED; reported usage is not a complete billing ledger',
+      temporary_corpus: 'Successful tasks clean up temporary indexed resources; retained results are historical observations, not a fresh query of a live corpus',
       privacy: 'Contains private evaluation questions and observations; retain within authorized scope',
     },
   }
