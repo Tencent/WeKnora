@@ -496,8 +496,11 @@ func (e *EvaluationService) freezeEvaluationModelSelection(
 			}
 		}
 	}
-	if c.EmbeddingModelID == "" || c.ChatModelID == "" {
-		return errors.New("enterprise embedding/chat models are unavailable")
+	if c.EmbeddingModelID == "" {
+		return errors.New("enterprise embedding model is unavailable")
+	}
+	if c.Mode == "rag" && c.ChatModelID == "" {
+		return errors.New("RAG evaluation requires an enterprise chat model")
 	}
 	if c.Mode == "rerank" && c.RerankModelID == "" {
 		return errors.New("rerank evaluation requires a rerank model")
