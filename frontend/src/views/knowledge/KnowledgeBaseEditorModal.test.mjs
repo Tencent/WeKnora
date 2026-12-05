@@ -53,6 +53,10 @@ test('edit mode forwards image_processing_config in the update payload', () => {
 
 test('Wiki auto-generation setting defaults on, loads from the KB, and is submitted', () => {
   assert.match(source, /autoGenerate: true/)
+  assert.match(source, /v-model="formData\.wikiConfig\.semanticSearch"/)
+  assert.match(source, /semanticSearch: kb\.wiki_config\?\.semantic_search \?\? false/)
+  assert.match(source, /semantic_search: formData\.value\.wikiConfig\?\.semanticSearch \?\? false/)
+  assert.match(source, /semantic_search: formData\.value\.wikiConfig\.semanticSearch \?\? false/)
   assert.match(source, /autoGenerate: kb\.wiki_config\?\.auto_generate \?\? true/)
   assert.match(source, /auto_generate: formData\.value\.wikiConfig\?\.autoGenerate \?\? true/)
   assert.match(source, /auto_generate: formData\.value\.wikiConfig\.autoGenerate \?\? true/)

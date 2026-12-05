@@ -268,7 +268,17 @@ func wikiKnowledgeBases(kbs []*types.KnowledgeBase) []*types.KnowledgeBase {
 }
 
 func wikiScopesFor(kbs []*types.KnowledgeBase) []tools.WikiScope {
-	return tools.NewWikiScopesFromKBIDs(knowledgeBaseIDs(kbs))
+	scopes := tools.NewWikiScopesFromKBIDs(knowledgeBaseIDs(kbs))
+	enabled := make(map[string]bool, len(kbs))
+	for _, kb := range kbs {
+		if kb != nil {
+			enabled[kb.ID] = kb.IsWikiSemanticSearchEnabled()
+		}
+	}
+	for i := range scopes {
+		scopes[i].SemanticSearch = enabled[scopes[i].KnowledgeBaseID]
+	}
+	return scopes
 }
 
 // knowledgeInScope loads a document and confirms it belongs to a knowledge

@@ -796,6 +796,8 @@ export default {
       synthesisModelLabel: 'Wiki 合成模型',
       synthesisModelPlaceholder: '選擇用於 Wiki 生成的 LLM 模型',
       synthesisModelTip: '不設定時將回退使用摘要模型',
+      semanticSearchLabel: 'Wiki 語意檢索',
+      semanticSearchTip: '使用知識庫的向量索引補充關鍵字結果。需要啟用向量索引並設定嵌入模型。',
       autoGenerateLabel: '自動生成 Wiki 頁面',
       autoGenerateTip: '關閉後仍可瀏覽和手動維護 Wiki 頁面，但文件處理不會自動呼叫 LLM 生成或更新頁面',
       extractionGranularityLabel: '提取粒度',

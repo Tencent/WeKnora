@@ -96,6 +96,9 @@ type KnowledgeBaseService interface {
 	//   - Possible errors such as not existing, insufficient permissions, search engine errors, etc.
 	HybridSearch(ctx context.Context, id string, params types.SearchParams) ([]*types.SearchResult, error)
 
+	// RecallWikiAnchors returns visible page and source-chunk identities in vector rank order.
+	RecallWikiAnchors(ctx context.Context, kbID string, params types.SearchParams) ([]types.WikiSearchAnchor, error)
+
 	// HybridSearchWithRerank is HybridSearch plus the optional rerank stage
 	// requested by params.Rerank, returning rerank diagnostics beside the
 	// results. It serves the hybrid-search API; internal callers rerank on
