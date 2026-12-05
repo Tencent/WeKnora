@@ -727,6 +727,14 @@ return wrapChatConcurrency(c, config.MaxConcurrency, err)
 - 限额优先取模型自身 `parameters.max_concurrency`，为 0 时回落进程级默认 `model.max_concurrency`（可经系统设置在运行时通过 `SetGlobalLimit` 热更新）。
 - 运行时观测：`GET /system/admin/runtime/queues`（`internal/handler/system.go`）返回 `limiter.RuntimeStats()` 的每模型 `active / waiting / limit`（Redis 后端 active 为集群级，waiting 为进程本地）。
 
+### 可选文本向量缓存
+
+重复文本的向量请求默认仍会调用模型。需要减少这类调用时，可在 app 进程设置 `WEKNORA_EMBEDDING_CACHE_BYTES=16777216`（16 MiB 预算），Docker Compose 部署在 `.env` 中设置并重建 app 容器。留空、`0`、非法值或超过 `268435456`（256 MiB）都会关闭缓存。
+
+缓存由同一进程内重建的模型客户端共用，按模型所属空间、模型 ID、完整连接配置及 query/document 用途隔离。只保存文本与配置的哈希及向量副本，采用 LRU 淘汰，每条有效期固定 10 分钟；预算计入向量载荷及保守估算的条目开销，不代表 app 的总内存上限。没有空间或模型 ID 的临时连通性测试、图片向量和失败请求不缓存。
+
+该缓存不持久化，也不在副本之间共享。修改模型配置会使用新缓存键；同一地址后的模型权重若发生变化，旧结果最多保留至条目过期，重启 app 可立即清空。并发首次请求可能重复调用模型。命中不会生成模型调用追踪，未命中仍走现有并发限制和调用追踪。
+
 ### rerank_server_demo.py 的用途
 
 仓库根目录的 `rerank_server_demo.py` 是一个**自托管 Rerank 服务的最小参考实现**：FastAPI + HuggingFace `AutoModelForSequenceClassification`，暴露 `POST /rerank`，请求体 `{query, documents}`，返回 `{"results": [{index, document: {text}, score}]}`。
