@@ -45,6 +45,7 @@ export default {
     nameDescending: 'Z–A'
   },
   menu: {
+    sessionLoadFailed: "Could not load conversations.",
     sessionInProgress: 'Conversation in progress',
     sessionUnread: 'New reply',
     knowledgeBase: 'Knowledge Base',

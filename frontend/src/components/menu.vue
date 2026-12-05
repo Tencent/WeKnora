@@ -142,6 +142,11 @@
                 </template>
 
                 <div v-else class="session-filtered-list">
+                    <div v-if="activeBucket?.loadFailed" class="submenu_empty" role="status">
+                        {{ t('menu.sessionLoadFailed') }}
+                        <t-button variant="text" size="small" :loading="activeBucket.loading"
+                            @click="loadBucketPage(activeSessionBucketKey)">{{ t('common.retry') }}</t-button>
+                    </div>
                     <template
                         v-if="activeBucket?.loading && !activeBucket.loaded && filteredGroupedSessions.length === 0">
                         <div v-for="n in 4" :key="'bucket-skel-' + n" class="submenu_item_p session-chat-row">
@@ -251,6 +256,7 @@ import {
     isChannelBucket,
     isChannelBucketKey,
     mergeBucketPage,
+    markBucketLoadFailed,
     prependSessionToWebBucket,
     removeSessionFromBuckets,
     type SidebarSessionBucket,
@@ -872,16 +878,18 @@ const probeChannelBucketCounts = async (keys: string[], token: number) => {
             if (!bucket) return;
             try {
                 const res: any = await getSessionsList(1, 1, bucket.apiSource);
-                if (token !== bucketRequestToken) return;
+                // A list request can take over this bucket before its bootstrap probe settles.
+                if (token !== bucketRequestToken || sessionBuckets.value[key] !== bucket) return;
                 sessionBuckets.value = {
                     ...sessionBuckets.value,
                     [key]: applyBucketCountProbe(bucket, res?.total ?? 0),
                 };
             } catch {
-                if (token !== bucketRequestToken) return;
+                // A list request can take over this bucket before its bootstrap probe settles.
+                if (token !== bucketRequestToken || sessionBuckets.value[key] !== bucket) return;
                 sessionBuckets.value = {
                     ...sessionBuckets.value,
-                    [key]: applyBucketCountProbe(bucket, 0),
+                    [key]: markBucketLoadFailed(sessionBuckets.value[key]),
                 };
             }
         }),
@@ -896,7 +904,7 @@ const loadBucketPage = async (key: string, page?: number, token?: number) => {
     const nextPage = page ?? bucket.page + 1;
     sessionBuckets.value = {
         ...sessionBuckets.value,
-        [key]: { ...bucket, loading: true },
+        [key]: { ...bucket, loading: true, loadFailed: false },
     };
 
     try {
@@ -915,7 +923,7 @@ const loadBucketPage = async (key: string, page?: number, token?: number) => {
         const current = sessionBuckets.value[key];
         sessionBuckets.value = {
             ...sessionBuckets.value,
-            [key]: { ...current, loading: false, loaded: true },
+            [key]: markBucketLoadFailed(current),
         };
     }
 };

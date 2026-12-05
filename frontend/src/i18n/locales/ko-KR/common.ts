@@ -635,6 +635,7 @@ export default {
     }
   },
   menu: {
+    sessionLoadFailed: "대화를 불러오지 못했습니다.",
     sessionInProgress: '대화 진행 중',
     sessionUnread: '새 답변',
     knowledgeBase: '지식베이스',
