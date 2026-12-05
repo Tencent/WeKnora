@@ -143,6 +143,16 @@ def _mhtml_with_8bit_utf8_headers() -> bytes:
 
 
 class MHTMLParserTest(unittest.TestCase):
+    def test_malformed_image_src_preserves_article_and_matching_archive_part(self):
+        location = "http://[broken/attachment.png"
+        document = MHTMLParser(file_name="article.mhtml", file_type="mhtml").parse(
+            _minimal_mhtml_bytes(image_src=location, image_location=location)
+        )
+
+        self.assertIn("# Main Article", document.content)
+        (image_path,) = document.images
+        self.assertIn(f"![tiny]({image_path})", document.content)
+
     def test_malformed_image_location_keeps_content_id_image(self):
         archive = email.message_from_bytes(_minimal_mhtml_bytes())
         image = next(
