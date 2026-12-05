@@ -1396,6 +1396,17 @@ export default {
     }
   },
   knowledgeBase: {
+    entityGraph: {
+      title: "实体图谱",
+      query: "输入区分大小写的实体名称",
+      hint: "查询已抽取实体及其直接邻居。选择节点可查看属性和可用的来源片段。",
+      failed: "图谱查询失败，请检查图谱服务后重试。",
+      empty: "没有匹配的实体。",
+      truncated: "部分结果已省略，请缩小实体名称范围。",
+      sources: "来源片段",
+      noSources: "本次结果未包含该实体的来源片段。",
+      sourceTruncated: "片段已截断。",
+    },
     tagAddAction: '添加标签',
     documentCount: '{count} 个文档',
     filters: '筛选',

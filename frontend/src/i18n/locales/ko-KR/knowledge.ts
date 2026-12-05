@@ -1396,6 +1396,17 @@ export default {
     }
   },
   knowledgeBase: {
+    entityGraph: {
+      title: "엔터티 그래프",
+      query: "대소문자를 구분하는 엔터티 이름 입력",
+      hint: "추출된 엔터티와 직접 연결된 노드를 검색합니다. 노드를 선택하면 속성과 출처 발췌를 볼 수 있습니다.",
+      failed: "그래프 조회에 실패했습니다. 서비스를 확인하고 다시 시도하세요.",
+      empty: "일치하는 엔터티가 없습니다.",
+      truncated: "일부 결과가 생략되었습니다. 이름 범위를 좁혀 주세요.",
+      sources: "출처 발췌",
+      noSources: "이번 결과에는 이 엔터티의 출처 발췌가 포함되지 않았습니다.",
+      sourceTruncated: "발췌가 잘렸습니다.",
+    },
     tagAddAction: '태그 추가',
     documentCount: '문서 {count}개',
     filters: '필터',
