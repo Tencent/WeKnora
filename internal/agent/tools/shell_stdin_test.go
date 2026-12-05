@@ -26,7 +26,9 @@ func (stdinTestExecutor) ExecShellCommand(ctx context.Context, _, command, _ str
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	runErr := cmd.Run()
-	return &sandbox.ExecuteResult{Stdout: stdout.String(), Stderr: stderr.String(), ExitCode: cmd.ProcessState.ExitCode()}, runErr
+	return &sandbox.ExecuteResult{
+		Stdout: stdout.String(), Stderr: stderr.String(), ExitCode: cmd.ProcessState.ExitCode(),
+	}, runErr
 }
 
 func TestShellStdinPreservesLiteralDataForTheEntireCommand(t *testing.T) {
