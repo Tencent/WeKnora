@@ -74,6 +74,18 @@ test('matches file names with an extension and decorative title prefixes', () =>
   )
 })
 
+test('preserves a heading with a literal trailing hash', () => {
+  const source = '# C#\n\nExamples.\n'
+  assert.equal(stripDuplicateLeadingH1(source, ['C']), source)
+  assert.equal(stripDuplicateLeadingH1(source, ['C#.md']), 'Examples.\n')
+  assert.equal(stripDuplicateLeadingH1('  # C ###\n\nExamples.\n', ['C']), 'Examples.\n')
+})
+
+test('keeps an indented code example that looks like the document title', () => {
+  const source = '\t# README\n\nExamples.\n'
+  assert.equal(stripDuplicateLeadingH1(source, ['README']), source)
+})
+
 test('keeps YAML front matter while dropping the duplicated heading', () => {
   const source = `---
 title: ${TITLE}
