@@ -1,5 +1,12 @@
 # 发布与回滚
 
+## Candidate a06c65e6 test deployment and bounded pilot
+
+The sole eight-container test environment now runs APP/Worker/Frontend/DocReader from `a06c65e6252eef6d275f526ad15d887acdbf3e3b`; schema3061 remains clean. Actual served HTML/version asset bytes match cloud material. Real Codex MCP read acceptance, existing Viewer403/404 boundaries, retained completed/unknown results and three DocReader XLSX modes passed. [Acceptance and limitations](165-uniform-test-release-and-ab-limits.md).
+
+Two actual BM25 pilot observations used the same9 source-derived questions, all155 authorized indexed document projections and equal model/config pins. Literal Top5 hit stayed9/9, while first-match MRR changed0.9444→0.8889 (one question rank1→2); no algorithm-quality or latency improvement is claimed. Shared retrieval-index statistics were not recorded, and successful runs clean temporary indexes, so this is not controlled quality attribution. Production release, complete300 real-business evaluation, answer/citation correctness and physical costs remain NOT_RUN. Formal source review counts stay939/full1242 pending303; three newly completed root source notes extend the private preparation to13 but add no public count.
+
+
 ## Batch161 source checkpoint
 
 939 REVIEWED; full1242 pending303; original853 pending0. This batch adds50 first independent source reviews and2 recovered complete reviews, covering366 original changed-path instances. All52 decisions are ALREADY_PRESENT for their original purpose; later final-chain gaps remain explicitly recorded and are not treated as implemented. Existing887 records are unchanged. Per-row source is frozen70be/1be; inventory baseline221 is preserved. This is not a global current-main freshness claim. See [161-module-batch-source-review.md](161-module-batch-source-review.md) and [source evidence](evidence/batch161-source-coverage.json). Source-only: no new runtime/business/production PASS.

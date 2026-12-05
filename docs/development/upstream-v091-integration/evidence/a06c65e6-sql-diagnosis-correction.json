@@ -1,0 +1,22 @@
+{
+  "status": "NOT_COMPARABLE_TO_API",
+  "utc": "2026-12-05T08:52:50.398927+00:00",
+  "scope": "ONE_QUESTION_TWO_ALREADY_OWNED_EVALUATION_CORPORA_SAME_CURRENT_REPEATABLE_READ_SNAPSHOT",
+  "baseline_corpus_now": {
+    "returned_slots": 0,
+    "diagnostic_equivalent_to_api": false
+  },
+  "candidate_corpus_now": {
+    "returned_slots": 0,
+    "diagnostic_equivalent_to_api": false
+  },
+  "same_current_scores_and_rank": null,
+  "no_schema_or_data_changes": true,
+  "model_calls": 0,
+  "new_runs": 0,
+  "private_text_output": false,
+  "caveat": "Direct SQL diagnosis, not API or client A/B acceptance; no global index statistics snapshot was captured with the original baseline.",
+  "correction": "Both finished-run embedding corpora have already been removed by existing finishEvaluationRun success cleanup. Empty direct SQL results cannot diagnose rank cause; historical API outcomes remain retained.",
+  "original_receipt": "test-host-a06c65e6-shared-bm25-statistics-diagnosis-v2.json",
+  "quality_attribution": "NOT_VERIFIED"
+}
