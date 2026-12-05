@@ -20,8 +20,8 @@ import (
 	"github.com/Tencent/WeKnora/cli/cmd/doctor"
 	"github.com/Tencent/WeKnora/cli/cmd/kb"
 	linkcmd "github.com/Tencent/WeKnora/cli/cmd/link"
-	messagecmd "github.com/Tencent/WeKnora/cli/cmd/message"
 	mcpcmd "github.com/Tencent/WeKnora/cli/cmd/mcp"
+	messagecmd "github.com/Tencent/WeKnora/cli/cmd/message"
 	modelcmd "github.com/Tencent/WeKnora/cli/cmd/model"
 	profilecmd "github.com/Tencent/WeKnora/cli/cmd/profile"
 	"github.com/Tencent/WeKnora/cli/cmd/search"
@@ -152,6 +152,16 @@ a curated read-only MCP tool surface for AI agents.`,
 		// (build commit + date).
 		Version: fmt.Sprintf("%s (commit %s, built %s)", v, commit, date),
 		PersistentPreRunE: func(c *cobra.Command, args []string) error {
+			// A mistyped command that also carries an empty positional - the
+			// usual cause is a shell variable that failed to capture, e.g.
+			// `weknora tag create "$NAME"` - is reported by the hygiene gate
+			// below as "argument N is empty" because it runs before command
+			// dispatch. Name the unknown subcommand instead: it is the error the
+			// caller can act on, and it is what the same command line reports
+			// when the variable captured something.
+			if len(args) > 0 && c.HasSubCommands() && !hasSubcommandNamed(c, args[0]) {
+				return unknownSubcommandRunE(c, args)
+			}
 			// Input hygiene: reject control / ANSI-escape / Bidi / zero-width
 			// characters in positional args and supplied flag values before any
 			// work. CLI inputs are untrusted (agent- or content-sourced), and a
@@ -330,6 +340,18 @@ func unknownSubcommandRunE(cmd *cobra.Command, args []string) error {
 		WithHint(hint).
 		WithRetryArgv(append(strings.Fields(cmd.CommandPath()), "--help")).
 		WithDetail(detail)
+}
+
+// hasSubcommandNamed reports whether cmd has a direct child with this name or
+// alias. Used to tell a mistyped subcommand apart from a positional argument
+// before the input-hygiene gate runs.
+func hasSubcommandNamed(cmd *cobra.Command, name string) bool {
+	for _, c := range cmd.Commands() {
+		if c.Name() == name || c.HasAlias(name) {
+			return true
+		}
+	}
+	return false
 }
 
 func availableSubcommandNames(cmd *cobra.Command) []string {

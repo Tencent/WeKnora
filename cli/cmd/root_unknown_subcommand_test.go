@@ -52,3 +52,25 @@ func TestUnknownSubcommand_EmitsTypedEnvelope(t *testing.T) {
 		t.Errorf("expected retry_argv; got %q", got)
 	}
 }
+
+// A mistyped command that also carries an empty positional - the usual cause is
+// a shell variable that failed to capture - used to be reported by the input
+// hygiene gate as "argument N is empty" because hygiene runs before dispatch.
+// The unknown subcommand is the error the caller can act on, so it must win.
+func TestUnknownSubcommand_WinsOverEmptyArgument(t *testing.T) {
+	root := NewRootCmd(cmdutil.New())
+	root.SetArgs([]string{"tag", "create", ""})
+	root.SetOut(&bytes.Buffer{})
+	root.SetErr(&bytes.Buffer{})
+
+	ce := cmdutil.AsError(root.Execute())
+	if ce == nil {
+		t.Fatal("expected a typed error")
+	}
+	if ce.Code != cmdutil.CodeInputUnknownSubcommand {
+		t.Fatalf("code = %s, want %s (%s)", ce.Code, cmdutil.CodeInputUnknownSubcommand, ce.Message)
+	}
+	if !strings.Contains(ce.Message, `"tag"`) {
+		t.Errorf("message = %q, want it to name the unknown subcommand", ce.Message)
+	}
+}
