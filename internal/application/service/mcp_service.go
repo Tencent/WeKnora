@@ -351,7 +351,7 @@ func (s *mcpServiceService) DeleteMCPService(ctx context.Context, tenantID uint6
 		return fmt.Errorf("failed to get MCP service: %w", err)
 	}
 	if existing == nil {
-		return fmt.Errorf("MCP service not found")
+		return types.ErrMCPServiceNotFound
 	}
 
 	// Builtin MCP services cannot be deleted
@@ -487,7 +487,7 @@ func (s *mcpServiceService) GetMCPServiceTools(
 		return nil, fmt.Errorf("failed to get MCP service: %w", err)
 	}
 	if service == nil {
-		return nil, fmt.Errorf("MCP service not found")
+		return nil, types.ErrMCPServiceNotFound
 	}
 
 	// Get or create client
@@ -634,7 +634,7 @@ func (s *mcpServiceService) GetMCPServiceResources(
 		return nil, fmt.Errorf("failed to get MCP service: %w", err)
 	}
 	if service == nil {
-		return nil, fmt.Errorf("MCP service not found")
+		return nil, types.ErrMCPServiceNotFound
 	}
 
 	// Get or create client
