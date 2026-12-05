@@ -60,12 +60,21 @@ export interface MCPService {
   }
 }
 
+export type MCPToolRisk = 'read' | 'probe' | 'write' | 'destructive'
+export type MCPToolRiskOverride = '' | MCPToolRisk
+
+export interface MCPToolAnnotations {
+  readOnlyHint?: boolean
+  destructiveHint?: boolean
+}
+
 export interface MCPTool {
   name: string
   description: string
   inputSchema: Record<string, any>
   require_approval?: boolean
   enabled?: boolean
+  annotations?: MCPToolAnnotations
 }
 
 export interface MCPToolApprovalRow {
@@ -75,6 +84,8 @@ export interface MCPToolApprovalRow {
   tool_name: string
   require_approval: boolean
   enabled: boolean
+  risk?: string
+  observed_risk?: string
 }
 
 export interface MCPResource {
@@ -181,6 +192,14 @@ export async function setMCPToolApproval(serviceId: string, toolName: string, re
 
 export async function setMCPToolEnabled(serviceId: string, toolName: string, enabled: boolean): Promise<void> {
   await put(`/api/v1/mcp-services/${serviceId}/tool-approvals/${encodeURIComponent(toolName)}`, { enabled })
+}
+
+export async function setMCPToolRisk(
+  serviceId: string,
+  toolName: string,
+  risk: MCPToolRiskOverride,
+): Promise<void> {
+  await put(`/api/v1/mcp-services/${serviceId}/tool-approvals/${encodeURIComponent(toolName)}`, { risk })
 }
 
 // ----------------------------------------------------------------------------

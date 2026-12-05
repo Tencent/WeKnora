@@ -18,15 +18,24 @@ import (
 
 type stubMCPToolApprovalService struct {
 	interfaces.MCPToolApprovalService
+	toolName        string
 	requireApproval *bool
 	enabled         *bool
 	risk            *string
+	rows            []*types.MCPToolApproval
 	err             error
 }
 
+func (s *stubMCPToolApprovalService) ListByService(
+	_ context.Context, _ uint64, _ string,
+) ([]*types.MCPToolApproval, error) {
+	return s.rows, s.err
+}
+
 func (s *stubMCPToolApprovalService) SetPolicy(
-	_ context.Context, _ uint64, _, _ string, patch types.MCPToolPolicyPatch,
+	_ context.Context, _ uint64, _, toolName string, patch types.MCPToolPolicyPatch,
 ) error {
+	s.toolName = toolName
 	s.requireApproval = patch.RequireApproval
 	s.enabled = patch.Enabled
 	s.risk = patch.Risk
@@ -42,6 +51,7 @@ func newMCPToolApprovalRouter(svc interfaces.MCPToolApprovalService) *gin.Engine
 		c.Next()
 	})
 	h := &MCPServiceHandler{mcpToolApprovalService: svc}
+	r.GET("/mcp-services/:id/tool-approvals", h.ListMCPToolApprovals)
 	r.PUT("/mcp-services/:id/tool-approvals/:tool_name", h.SetMCPToolApproval)
 	return r
 }
@@ -99,4 +109,106 @@ func TestSetMCPToolApprovalCombinedFields(t *testing.T) {
 	require.True(t, *stub.requireApproval)
 	require.NotNil(t, stub.enabled)
 	require.False(t, *stub.enabled)
+}
+
+func TestSetMCPToolApprovalPartialRisk(t *testing.T) {
+	stub := &stubMCPToolApprovalService{}
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(
+		http.MethodPut,
+		"/mcp-services/svc-1/tool-approvals/delete_record",
+		bytes.NewBufferString(`{"risk":"destructive"}`),
+	)
+	req.Header.Set("Content-Type", "application/json")
+	newMCPToolApprovalRouter(stub).ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code)
+	require.Nil(t, stub.requireApproval)
+	require.Nil(t, stub.enabled)
+	require.NotNil(t, stub.risk)
+	require.Equal(t, "destructive", *stub.risk)
+}
+
+func TestSetMCPToolApprovalClearRiskToAuto(t *testing.T) {
+	stub := &stubMCPToolApprovalService{}
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(
+		http.MethodPut,
+		"/mcp-services/svc-1/tool-approvals/delete_record",
+		bytes.NewBufferString(`{"risk":""}`),
+	)
+	req.Header.Set("Content-Type", "application/json")
+	newMCPToolApprovalRouter(stub).ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code)
+	require.NotNil(t, stub.risk)
+	require.Equal(t, "", *stub.risk)
+}
+
+func TestSetMCPToolApprovalRejectsInvalidRisk(t *testing.T) {
+	stub := &stubMCPToolApprovalService{err: types.ErrInvalidMCPToolPolicy}
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(
+		http.MethodPut,
+		"/mcp-services/svc-1/tool-approvals/delete_record",
+		bytes.NewBufferString(`{"risk":"superadmin"}`),
+	)
+	req.Header.Set("Content-Type", "application/json")
+	newMCPToolApprovalRouter(stub).ServeHTTP(w, req)
+	require.Equal(t, http.StatusBadRequest, w.Code)
+}
+
+func TestSetMCPToolApprovalDecodesSpecialToolName(t *testing.T) {
+	stub := &stubMCPToolApprovalService{}
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(
+		http.MethodPut,
+		"/mcp-services/svc-1/tool-approvals/ns%3Atool%20100%25",
+		bytes.NewBufferString(`{"risk":"probe"}`),
+	)
+	req.Header.Set("Content-Type", "application/json")
+	newMCPToolApprovalRouter(stub).ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code)
+	require.Equal(t, "ns:tool 100%", stub.toolName)
+	require.NotNil(t, stub.risk)
+	require.Equal(t, "probe", *stub.risk)
+}
+
+func TestListMCPToolApprovalsReturnsRiskAndObservedRisk(t *testing.T) {
+	stub := &stubMCPToolApprovalService{
+		rows: []*types.MCPToolApproval{
+			{
+				ID:              "row-1",
+				ServiceID:       "svc-1",
+				ToolName:        "search_docs",
+				Enabled:         true,
+				RequireApproval: false,
+				Risk:            "",
+				ObservedRisk:    "write",
+			},
+			{
+				ID:              "row-2",
+				ServiceID:       "svc-1",
+				ToolName:        "drop_table",
+				Enabled:         true,
+				RequireApproval: true,
+				Risk:            "destructive",
+				ObservedRisk:    "write",
+			},
+		},
+	}
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/mcp-services/svc-1/tool-approvals", nil)
+	newMCPToolApprovalRouter(stub).ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code)
+
+	var resp struct {
+		Success bool                    `json:"success"`
+		Data    []types.MCPToolApproval `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+	require.True(t, resp.Success)
+	require.Len(t, resp.Data, 2)
+	require.Equal(t, "", resp.Data[0].Risk)
+	require.Equal(t, "write", resp.Data[0].ObservedRisk)
+	require.Equal(t, "destructive", resp.Data[1].Risk)
+	require.Equal(t, "write", resp.Data[1].ObservedRisk)
 }
