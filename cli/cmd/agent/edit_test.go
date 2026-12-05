@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"strings"
 	"testing"
 
@@ -264,7 +265,7 @@ func TestEdit_AddKB_AppendsToExisting(t *testing.T) {
 }
 
 func TestEdit_Temperature_Bounds(t *testing.T) {
-	for _, badT := range []float64{-0.1, 2.1, 100.0} {
+	for _, badT := range []float64{-0.1, 2.1, 100.0, math.NaN()} {
 		t.Run(fmt.Sprintf("t=%g", badT), func(t *testing.T) {
 			cmd := NewCmdEdit(nil)
 			cmd.SetArgs([]string{"ag_abc", "--temperature", fmt.Sprintf("%f", badT)})
