@@ -241,7 +241,9 @@ func (r *chunkRepository) ListPagedChunksByKnowledgeID(
 
 	baseFilter := func(db *gorm.DB) *gorm.DB {
 		db = db.Where("tenant_id = ? AND knowledge_id = ? AND chunk_type IN (?) AND status in (?)",
-			tenantID, knowledgeID, chunkType, []int{int(types.ChunkStatusIndexed), int(types.ChunkStatusDefault)})
+			tenantID, knowledgeID, chunkType, []int{
+				int(types.ChunkStatusDefault), int(types.ChunkStatusStored), int(types.ChunkStatusIndexed),
+			})
 		if len(tagIDs) > 0 {
 			db = db.Where("tag_id IN ?", tagIDs)
 		}
