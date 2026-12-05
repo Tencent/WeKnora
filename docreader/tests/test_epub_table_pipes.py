@@ -32,7 +32,9 @@ def _table_epub(*, missing_navigation: bool) -> bytes:
     book.add_item(epub.EpubNcx())
     book.add_item(epub.EpubNav())
     output = BytesIO()
-    epub.write_epub(output, book)
+    # This chapter has no page breaks. EbookLib 0.21 trips over the inline
+    # comment when building a page list and can silently omit nav.xhtml.
+    epub.write_epub(output, book, {"epub3_pages": False, "raise_exceptions": True})
     if not missing_navigation:
         return output.getvalue()
 
