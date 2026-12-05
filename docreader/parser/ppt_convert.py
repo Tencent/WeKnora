@@ -79,8 +79,10 @@ def convert_ppt_to_pptx_bytes(content: bytes, suffix: str = ".ppt") -> bytes | N
 
             for name in os.listdir(temp_dir):
                 if name.endswith(".pptx"):
+                    from docreader.parser.archive_limits import read_converted
+
                     with open(os.path.join(temp_dir, name), "rb") as handle:
-                        converted = handle.read()
+                        converted = read_converted(handle)
                     logger.info(
                         "Converted presentation via LibreOffice (%s -> pptx, %d bytes)",
                         suffix,

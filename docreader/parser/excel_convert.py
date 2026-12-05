@@ -56,6 +56,8 @@ def convert_excel_to_xlsx_bytes(content: bytes, suffix: str = ".xlsx") -> bytes 
     if not soffice:
         return None
 
+    from docreader.parser.archive_limits import read_converted
+
     max_attempts = 3
     for attempt in range(1, max_attempts + 1):
         with tempfile.TemporaryDirectory() as temp_dir, tempfile.TemporaryDirectory() as profile_dir:
@@ -96,7 +98,7 @@ def convert_excel_to_xlsx_bytes(content: bytes, suffix: str = ".xlsx") -> bytes 
             for name in os.listdir(temp_dir):
                 if name.endswith(".xlsx"):
                     with open(os.path.join(temp_dir, name), "rb") as handle:
-                        converted = handle.read()
+                        converted = read_converted(handle)
                     logger.info(
                         "Converted spreadsheet via LibreOffice (%s -> xlsx, %d bytes)",
                         suffix,
