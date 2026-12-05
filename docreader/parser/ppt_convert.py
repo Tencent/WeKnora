@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import logging
 import os
-import subprocess
 import tempfile
 import time
 from pathlib import Path
+
 from docreader.parser.excel_convert import find_soffice
+from docreader.parser.office_process import SandboxExecutor
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +37,8 @@ def needs_ppt_to_pptx_conversion(content: bytes, file_type: str | None) -> bool:
 
 def convert_ppt_to_pptx_bytes(content: bytes, suffix: str = ".ppt") -> bytes | None:
     """Convert legacy PowerPoint bytes to PPTX using LibreOffice, if available."""
+    if suffix not in (".ppt", ".dps") or not is_ole_compound(content):
+        return None
     soffice = find_soffice()
     if not soffice:
         return None
@@ -59,13 +62,13 @@ def convert_ppt_to_pptx_bytes(content: bytes, suffix: str = ".ppt") -> bytes | N
                 src,
             ]
             try:
-                result = subprocess.run(cmd, capture_output=True, timeout=120)
-            except (OSError, subprocess.TimeoutExpired) as exc:
+                _, stderr, returncode = SandboxExecutor(default_timeout=120).execute_in_sandbox(cmd)
+            except (OSError, RuntimeError) as exc:
                 logger.warning("LibreOffice PPT convert failed to start: %s", exc)
                 return None
 
-            if result.returncode != 0:
-                stderr = result.stderr.decode("utf-8", errors="ignore")
+            if returncode != 0:
+                stderr = stderr.decode("utf-8", errors="ignore")
                 logger.warning(
                     "LibreOffice PPT convert failed (attempt %s/%s): %s",
                     attempt,

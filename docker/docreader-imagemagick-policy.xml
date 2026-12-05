@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<policymap>
+  <!-- DocReader only needs the native WMF reader and PNG writer. -->
+  <policy domain="delegate" rights="none" pattern="*" />
+  <policy domain="filter" rights="none" pattern="*" />
+  <policy domain="path" rights="none" pattern="@*" />
+  <policy domain="coder" rights="none" pattern="*" />
+  <policy domain="coder" rights="read" pattern="WMF" />
+  <policy domain="coder" rights="write" pattern="PNG" />
+  <policy domain="resource" name="width" value="16KP" />
+  <policy domain="resource" name="height" value="16KP" />
+  <policy domain="resource" name="memory" value="128MiB" />
+  <policy domain="resource" name="map" value="128MiB" />
+  <policy domain="resource" name="disk" value="256MiB" />
+  <policy domain="resource" name="time" value="45" />
+</policymap>
