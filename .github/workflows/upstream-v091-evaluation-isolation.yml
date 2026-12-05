@@ -80,6 +80,32 @@ jobs:
           assert expected<=failures, expected-failures
           assert any(name and name.startswith('TestEvaluationCorpusNativeCandidatesBeforeTopK/') for name in failures)
           PY
+      - name: Reproduce the scoped asynchronous postprocess handoff on its exact baseline
+        run: |
+          set -euo pipefail
+          baseline="$RUNNER_TEMP/evaluation-postprocess-baseline"
+          git fetch --no-tags --depth=1 origin 991e95202e8cb63130154c86479c5504bbe1c891
+          git worktree add --detach "$baseline" 991e95202e8cb63130154c86479c5504bbe1c891
+          probe=internal/application/service/evaluation_postprocess_contract_test.go
+          cp "$probe" "$baseline/$probe"
+          cmp "$probe" "$baseline/$probe"
+          sha256sum "$probe" >> evaluation-isolation-evidence/test-source.sha256
+          set +e
+          (cd "$baseline" && go test -json -race -tags sqlite_fts5 -p 2 -count=1 -timeout=8m ./internal/application/service -run '^TestEvaluationCorpusPostprocessKeepsInternalScope$') > evaluation-isolation-evidence/postprocess-baseline.jsonl 2> evaluation-isolation-evidence/postprocess-baseline.stderr
+          result=$?
+          set -e
+          test "$result" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(line) for line in Path('evaluation-isolation-evidence/postprocess-baseline.jsonl').read_text().splitlines()]
+          failed={e.get('Test') for e in events if e.get('Action')=='fail'}
+          expected={'TestEvaluationCorpusPostprocessKeepsInternalScope/'+backend+'/'+case
+              for backend in ('sqlite','postgres')
+              for case in ('complete','without-queue','cancelled','pending-not-persisted',
+                  'unsafe-derived-default','outstanding-tasks','cancel-at-cas','whole-sync-api')}
+          assert expected<=failed, expected-failed
+          PY
       - name: Candidate privacy, ownership, retained-run and retrieval regressions
         run: |
           go test -json -race -tags sqlite_fts5 -p 2 -count=3 -timeout=12m ./internal/types ./internal/evaluation/runs ./internal/application/repository ./internal/application/repository/retriever/postgres ./internal/application/repository/retriever/sqlite ./internal/middleware ./internal/application/service/retriever ./internal/application/service ./internal/router -run 'EvaluationCorpus|EvaluationAdmin|^TestEvaluation|^TestPrivateKB|^TestFeishuV2Private|^TestCompositeScope' > evaluation-isolation-evidence/candidate.jsonl 2> evaluation-isolation-evidence/candidate.stderr
@@ -92,6 +118,10 @@ jobs:
           names+=['TestEvaluationCorpusNativeCandidatesBeforeTopK/'+mode for mode in ('keywords','vector')]
           names+=['TestEvaluationCorpusSQLiteCandidatesBeforeTopK/'+mode for mode in ('keywords','vector')]
           names+=['TestEvaluationCorpusSealRequiresOwnedRun/'+mode for mode in ('sqlite','postgres')]
+          names+=['TestEvaluationCorpusPostprocessKeepsInternalScope/'+backend+'/'+case
+              for backend in ('sqlite','postgres')
+              for case in ('complete','without-queue','cancelled','pending-not-persisted',
+                  'unsafe-derived-default','outstanding-tasks','cancel-at-cas','whole-sync-api')]
           names+=['TestEvaluationCorpusRemoteDispatchKeepsIsolationAcrossViews',
               'TestEvaluationCorpusRepositoryCannotPublishRetainedData',
               'TestEvaluationAdminRequiresLiveAuthority/viewer-stale-admin-context',
