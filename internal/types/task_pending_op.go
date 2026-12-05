@@ -39,7 +39,8 @@ type TaskPendingOp struct {
 	// responsible for collapsing equivalent ops within a peeked batch
 	// (the queue itself does NOT enforce uniqueness — multiple rows with
 	// the same DedupKey can coexist; the consumer chooses which wins).
-	DedupKey string `json:"dedup_key" gorm:"type:varchar(128);default:''"`
+	// Wiki finalize keys contain full page slugs and may exceed 128 characters.
+	DedupKey string `json:"dedup_key" gorm:"type:text;default:''"`
 	// JSON-serialized op payload. Schema is consumer-defined; the queue
 	// stores it verbatim. Use json.RawMessage to avoid double-decode.
 	Payload json.RawMessage `json:"payload" gorm:"type:jsonb;default:'{}'"`
