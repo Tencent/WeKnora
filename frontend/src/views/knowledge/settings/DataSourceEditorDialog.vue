@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, onBeforeUnmount } from 'vue'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { useI18n } from 'vue-i18n'
 import {
@@ -861,24 +861,46 @@ const displayedCredentialFields = computed(() => {
 // then be closed — or reopened with a different form.
 let drawerSession = 0
 let tempDsPromise: Promise<string> | null = null
+let ownedDraftId = ''
+let mounted = true
+interface SaveAttempt {
+  session: number
+  targetId: string
+  sourceId: string
+  edit: boolean
+  kbId: string
+  payload: Partial<DataSource>
+  credentials?: Record<string, unknown>
+  draftKey: string
+}
+let activeSave: SaveAttempt | undefined
 
-watch(visible, async (v) => {
-  // Both edges start a new session: opening begins one, closing ends it.
-  drawerSession++
-  // A create from the session that was just left is not something a session
-  // starting now may join, so the shared slot is emptied on both edges.
-  tempDsPromise = null
-  if (!v) {
-    if (!isEdit.value && tempDsId.value) {
-      try {
-        await deleteDataSource(tempDsId.value)
-      } catch {
-        // Ignore cleanup errors
-      }
-      tempDsId.value = ''
-    }
-    return
+async function removeAbandonedDraft(id: string) {
+  try {
+    await deleteDataSource(id)
+  } catch {
+    console.warn('[DataSourceEditorDialog] Failed to remove abandoned draft', id)
   }
+}
+
+function endDrawerSession(clearTarget = true) {
+  drawerSession++
+  tempDsPromise = null
+  activeSave = undefined
+  submitting.value = false
+  const draftId = ownedDraftId
+  ownedDraftId = ''
+  if (clearTarget || tempDsId.value === draftId) tempDsId.value = ''
+  if (draftId) {
+    // Only the paused picker draft is ours to discard. A final active write
+    // relinquishes this ownership before dispatch, even if its response is lost.
+    void removeAbandonedDraft(draftId)
+  }
+}
+
+watch([visible, () => props.dataSource?.id, isEdit], ([v]) => {
+  endDrawerSession()
+  if (!v) return
   step.value = isEdit.value ? 1 : 0
   testResult.value = ''
   testErrorMsg.value = ''
@@ -957,6 +979,21 @@ watch(visible, async (v) => {
       sync_deletions: true,
     }
   }
+}, { flush: 'sync' })
+
+// A create form may carry its inputs to a new KB, but never its old row ID.
+// An existing-source editor belongs to the KB being left and must be reopened
+// explicitly from the new KB's list rather than silently recreating that source.
+watch(() => props.kbId, () => {
+  endDrawerSession()
+  if (isEdit.value) visible.value = false
+}, { flush: 'sync' })
+
+onBeforeUnmount(() => {
+  mounted = false
+  endDrawerSession()
+  form.value.config.credentials = {}
+  rssAuthHeaders.value = []
 })
 
 watch(
@@ -1139,11 +1176,7 @@ async function ensureTempDataSource(persist = false): Promise<string> {
         // it is removed here, and '' tells the stale caller to stop rather than
         // report an error about a drawer the user already dismissed.
         if (createdId) {
-          try {
-            await deleteDataSource(createdId)
-          } catch {
-            // Ignore cleanup errors
-          }
+          await removeAbandonedDraft(createdId)
         }
         return ''
       }
@@ -1154,6 +1187,7 @@ async function ensureTempDataSource(persist = false): Promise<string> {
         throw new Error(t('datasource.saveFailed'))
       }
       tempDsId.value = createdId
+      ownedDraftId = createdId
       return createdId
     })().finally(() => {
       // A settled attempt is never cached — a failed create must stay
@@ -1481,88 +1515,125 @@ function buildConfigPayload(): Record<string, unknown> {
   }
 }
 
-// In edit mode, when the user opted in to Replace credentials and typed at
-// least one value, commit it to /credentials before the main PUT. Aborts
-// the whole submit on failure so we don't leave the row partially saved.
-async function commitCredentialsIfNeeded(dsId: string): Promise<boolean> {
-  if (!isEdit.value || !replaceCredentialsMode.value) return true
-  syncRssAuthHeadersToCredentials()
-  syncConfluencePublicFieldsToSettings()
-  const filled = Object.entries(form.value.config.credentials).filter(
-    ([, v]) => typeof v === 'string' ? v !== '' : v != null,
-  )
-  if (filled.length === 0) return true
+function editorDraftKey(): string {
+  return JSON.stringify({ form: form.value, resources: selectedResourceIds.value,
+    projects: gitlabProjects.value, headers: rssAuthHeaders.value, replace: replaceCredentialsMode.value })
+}
+
+function isCurrentSave(attempt: SaveAttempt): boolean {
+  return mounted && visible.value && activeSave === attempt && attempt.session === drawerSession
+    && attempt.kbId === props.kbId && attempt.sourceId === (props.dataSource?.id || '') && attempt.edit === isEdit.value
+}
+
+function ownsSubmittedDraft(attempt: SaveAttempt): boolean {
+  return isCurrentSave(attempt) && attempt.draftKey === editorDraftKey()
+}
+
+// Existing targets use the credential subresource, including a create draft
+// retained after an earlier save. The main PUT never accepts credential edits.
+async function commitCredentialsIfNeeded(attempt: SaveAttempt): Promise<boolean> {
+  if (!attempt.credentials) return true
   try {
-    await putDataSourceCredentials(dsId, Object.fromEntries(filled))
-    credentialsConfigured.value = true
-    replaceCredentialsMode.value = false
-    form.value.config.credentials = {}
-    rssAuthHeaders.value = []
+    await putDataSourceCredentials(attempt.targetId, attempt.credentials)
+    if (!isCurrentSave(attempt)) return false
+    if (attempt.edit && ownsSubmittedDraft(attempt)) {
+      credentialsConfigured.value = true
+      replaceCredentialsMode.value = false
+      form.value.config.credentials = {}
+      rssAuthHeaders.value = []
+      // This cleanup belongs to the submitted draft, not a new user edit.
+      attempt.draftKey = editorDraftKey()
+    }
     return true
   } catch (e: any) {
-    MessagePlugin.error(e?.message || e?.error || t('credential.saveFailed'))
+    if (isCurrentSave(attempt)) MessagePlugin.error(e?.message || e?.error || t('credential.saveFailed'))
     return false
   }
 }
 
 // --- Final submit ---
 async function handleSubmit() {
-  form.value.config.resource_ids = selectedResourceIds.value
+  if (!mounted || !visible.value || submitting.value) return
+  const pendingDraft = tempDsPromise
+  form.value.config.resource_ids = [...selectedResourceIds.value]
+  syncRssAuthHeadersToCredentials()
+  syncConfluencePublicFieldsToSettings()
+  const filled = Object.entries(form.value.config.credentials).filter(
+    ([, value]) => typeof value === 'string' ? value !== '' : value != null,
+  )
+  const attempt: SaveAttempt = {
+    session: drawerSession, targetId: tempDsId.value, sourceId: props.dataSource?.id || '',
+    edit: isEdit.value, kbId: props.kbId,
+    payload: JSON.parse(JSON.stringify({
+      ...form.value, config: buildConfigPayload(), knowledge_base_id: props.kbId, status: 'active',
+    })),
+    credentials: (!isEdit.value || replaceCredentialsMode.value) && filled.length
+      ? JSON.parse(JSON.stringify(Object.fromEntries(filled))) : undefined,
+    draftKey: editorDraftKey(),
+  }
+  activeSave = attempt
   submitting.value = true
   try {
-    let dataSourceId = tempDsId.value
+    let dataSourceId = attempt.targetId
+    if (!dataSourceId && pendingDraft) {
+      // The picker already owns this allocation. Resolve that captured promise,
+      // not the current drawer's ID, before activating the same row.
+      dataSourceId = await pendingDraft
+      if (!isCurrentSave(attempt)) return
+      if (!dataSourceId) throw new Error(t('datasource.saveFailed'))
+      attempt.targetId = dataSourceId
+    }
 
-    if (tempDsId.value) {
+    if (dataSourceId) {
       // Commit credential replacement BEFORE the main PUT so a validation
       // failure on credentials doesn't leave us with an updated row that
       // still points at the old broken token.
-      const credsOk = await commitCredentialsIfNeeded(tempDsId.value)
-      if (!credsOk) {
-        submitting.value = false
-        return
-      }
-      await updateDataSource(tempDsId.value, {
-        ...form.value,
-        config: buildConfigPayload(),
-        knowledge_base_id: props.kbId,
-        status: 'active',
-      } as any)
+      const credsOk = await commitCredentialsIfNeeded(attempt)
+      if (!credsOk || !isCurrentSave(attempt)) return
+      if (ownedDraftId === dataSourceId) ownedDraftId = ''
+      await updateDataSource(dataSourceId, attempt.payload)
     } else {
-      const res = await createDataSource({
-        ...form.value,
-        config: buildConfigPayload(),
-        knowledge_base_id: props.kbId,
-        status: 'active',
-      } as any)
+      const res = await createDataSource(attempt.payload)
       const created = res?.data || res
-      dataSourceId = created.id
-      tempDsId.value = created.id
+      if (!isCurrentSave(attempt)) return
+      dataSourceId = typeof created?.id === 'string' ? created.id.trim() : ''
+      if (!dataSourceId) throw new Error(t('datasource.saveFailed'))
+      tempDsId.value = dataSourceId
     }
 
-    if (isEdit.value) {
-      MessagePlugin.warning(t('datasource.updateSuccessSyncHint'))
-    } else {
+    if (!isCurrentSave(attempt)) return
+    let syncError: any
+    if (!attempt.edit) {
       try {
         await triggerSync(dataSourceId)
-        MessagePlugin.success(t('datasource.createAndSyncSuccess'))
       } catch (e: any) {
-        MessagePlugin.warning(e?.message || e?.error || t('datasource.createButSyncFailed'))
+        syncError = e
       }
     }
 
-    emit('saved')
+    if (!ownsSubmittedDraft(attempt)) return
+    if (attempt.edit) MessagePlugin.warning(t('datasource.updateSuccessSyncHint'))
+    else if (syncError) MessagePlugin.warning(syncError?.message || syncError?.error || t('datasource.createButSyncFailed'))
+    else MessagePlugin.success(t('datasource.createAndSyncSuccess'))
     // Clear before close — otherwise the visible watcher treats the just-saved
     // row as an abandoned temp draft and DELETEs it (loadResources creates the
     // row early at step 2 with tempDsId).
     tempDsId.value = ''
+    emit('saved')
     visible.value = false
   } catch (e: any) {
-    MessagePlugin.error(e?.message || e?.error || t('datasource.saveFailed'))
+    if (isCurrentSave(attempt)) MessagePlugin.error(e?.message || e?.error || t('datasource.saveFailed'))
+  } finally {
+    if (activeSave === attempt) {
+      activeSave = undefined
+      submitting.value = false
+    }
   }
-  submitting.value = false
 }
 
 function handleClose() {
+  // End ownership immediately, even before the parent's v-model prop update.
+  endDrawerSession(false)
   visible.value = false
 }
 
