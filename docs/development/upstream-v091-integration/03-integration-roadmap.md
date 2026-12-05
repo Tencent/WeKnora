@@ -1,5 +1,10 @@
 # 分专项执行路线
 
+## Batch172 source checkpoint
+
+960 REVIEWED/full1242 remaining282; original853 remaining0. Eight completed model/Wiki/truncation original-purpose source reviews are now published, with all prior952 records unchanged. Five decisions ALREADY_PRESENT, three PARTIAL at frozen source7b265643. Final-chain gaps remain explicit; #515 subsequently implements the linked usage-trailer correction and is deployed at13d6, without a live provider/billing claim. [Batch evidence](172-model-wiki-followup-source-review.md).
+
+
 ## Batch167 source checkpoint
 
 952 REVIEWED / full1242 pending290; original853 pending0. This batch adds13 first independent original-purpose reviews,23 original changed-path instances; all13 decisions are ALREADY_PRESENT for those original purposes. Existing939 records remain unchanged. Frozen source is f3b569df, final v0.9.1 is71c32af; primary files also match publication main7b265643, but this does not claim fresh review of all dependencies or existing records. Follow-up compaction/history/graph/table gaps remain explicitly queued. [Batch and limits](167-retrieval-model-source-review.md), [per-commit source evidence](evidence/batch167-source-coverage.json). Source-only; runtime/business/deployment PASS is not implied.
