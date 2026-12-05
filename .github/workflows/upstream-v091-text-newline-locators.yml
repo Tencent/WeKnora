@@ -1,0 +1,66 @@
+name: Upstream v091 text newline locators
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - internal/sourceloc/**
+      - internal/application/service/knowledge_source_locators.go
+      - internal/application/service/knowledge_source_newline_test.go
+      - .github/workflows/upstream-v091-text-newline-locators.yml
+permissions:
+  contents: read
+concurrency:
+  group: text-newline-locators-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  original-offsets-before-after-race:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GOMAXPROCS: '4'
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Native prerequisites
+        run: sudo apt-get update && sudo apt-get install -y build-essential libsqlite3-dev
+      - name: Reproduce missing locators on frozen main using identical service cases
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p text-newline-evidence
+          baseline="$RUNNER_TEMP/text-newline-baseline"
+          git worktree add --detach "$baseline" a731c6d83a30850479f6823370f3671758a07b40
+          cp internal/application/service/knowledge_source_newline_test.go "$baseline/internal/application/service/"
+          set +e
+          (cd "$baseline" && go test -json -p 2 -count=1 -timeout=4m ./internal/application/service -run '^TestAttachStructureBlocksAfterLineEndingNormalization$') > text-newline-evidence/baseline.jsonl 2> text-newline-evidence/baseline.stderr
+          code=$?
+          set -e
+          test "$code" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(line) for line in Path('text-newline-evidence/baseline.jsonl').read_text().splitlines()]
+          failed={e.get('Test') for e in events if e.get('Action')=='fail'}
+          required={'TestAttachStructureBlocksAfterLineEndingNormalization/CRLF',
+                    'TestAttachStructureBlocksAfterLineEndingNormalization/CR'}
+          assert required <= failed, failed
+          assert not any(e.get('Action') in ('skip','build-fail') for e in events)
+          PY
+      - name: Verify full locator contracts and actual service attachment with race detection
+        shell: bash
+        run: |
+          set -euo pipefail
+          go test -json -race -p 2 -count=3 -timeout=5m ./internal/sourceloc > text-newline-evidence/locators.jsonl 2> text-newline-evidence/locators.stderr
+          go test -json -race -p 2 -count=3 -timeout=5m ./internal/application/service -run '^Test(AttachStructureBlocks|BuildSourceIndex|TranscriptWithSegments)' > text-newline-evidence/service.jsonl 2> text-newline-evidence/service.stderr
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: text-newline-locators-${{ github.sha }}
+          path: text-newline-evidence/
+          if-no-files-found: error
