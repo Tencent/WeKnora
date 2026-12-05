@@ -301,9 +301,13 @@ export function resetSteerTurnForReplay(
   const segments = list.filter(m => m.role === 'assistant' && m.request_id === requestId)
   if (!requestId || segments.length === 0) return undefined
   const sameResume = resumeId && segments.some(m => m._resumeReplayId === resumeId)
-  const boundary = resumeId ? segments.findIndex(m =>
-    ((m.agentEventStream || []) as ChatMessage[]).some(e =>
-      e.type === 'tool_call' && e.tool_call_id === blockedCallId)) : -1
+  const replayCut = (events: ChatMessage[]) => {
+    const at = events.findIndex(e => blockedCallId && e.tool_call_id === blockedCallId &&
+      (e.type === 'tool_call' || (e._historyResumeBoundary && e.pending_id === resumeId)))
+    // The resolved card belongs to the prefix. Its tool call is replayed.
+    return at < 0 || !events[at]._historyResumeBoundary ? at : at + 1
+  }
+  const boundary = resumeId ? segments.findIndex(m => replayCut((m.agentEventStream || []) as ChatMessage[]) >= 0) : -1
   let active = segments[0]
   for (const [index, segment] of segments.entries()) {
     if (resumeId && !sameResume) {
@@ -313,7 +317,7 @@ export function resetSteerTurnForReplay(
     if (resumeId && !sameResume && (boundary < 0 || index <= boundary)) {
       segment._resumeReplayId = resumeId
       const events = (segment.agentEventStream || []) as ChatMessage[]
-      const blocked = events.findIndex(e => e.type === 'tool_call' && e.tool_call_id === blockedCallId)
+      const blocked = replayCut(events)
       // The resumed call starts the suffix in reloaded history. Events arriving
       // while approval was pending still belong to the prefix and must survive.
       segment._resumeReplayEvents = (blocked < 0 ? events : events.slice(0, blocked))

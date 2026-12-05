@@ -10,7 +10,7 @@ import { renderToString } from 'vue/server-renderer'
 
 type Call = {
   url: string
-  options: { signal: AbortSignal, onmessage: (ev: { data: string }) => void, onclose: () => void, onopen: (response: Response) => Promise<void> }
+  options: { headers: Record<string, string>, signal: AbortSignal, onmessage: (ev: { data: string }) => void, onclose: () => void, onopen: (response: Response) => Promise<void> }
   resolve: () => void
   reject: (err: unknown) => void
 }
@@ -305,4 +305,149 @@ test('an unavailable replay buffer still reports its initial HTTP error', async 
   assert.equal(transport.calls.length, base + 1)
   assert.match(String(stream.error.value), /HTTP 404/)
   assert.equal(stream.isStreaming.value, false)
+})
+
+test('draining a suspended stream delivers its title after complete and waits for EOF', async () => {
+  let stream!: ReturnType<typeof useStream>
+  await renderToString(createSSRApp({ setup() { stream = useStream(); return () => null } }))
+  const base = transport.calls.length
+  const events: string[] = []
+  stream.onChunk(data => events.push(data.response_type))
+  const run = stream.startStream({ session_id: 's', query: 'q', method: 'POST', url: '/api/v1/agent-chat' })
+  const post = await nextCall(base + 1)
+  const drained = stream.drainStream(5000)
+  for (const response_type of ['complete', 'session_title']) {
+    post.options.onmessage({ data: JSON.stringify({ response_type }) })
+  }
+  assert.equal(post.options.signal.aborted, false)
+  post.options.onclose()
+  post.resolve()
+  assert.equal(await drained, true)
+  await run
+  assert.deepEqual(events, ['complete', 'session_title'])
+})
+
+test('a failed draining POST leaves reconnecting to the pending-specific GET', async () => {
+  let stream!: ReturnType<typeof useStream>
+  await renderToString(createSSRApp({ setup() { stream = useStream(); return () => null } }))
+  const base = transport.calls.length
+  const run = stream.startStream({ session_id: 's', query: 'q', method: 'POST', url: '/api/v1/agent-chat' })
+  const post = await nextCall(base + 1)
+  post.options.onmessage({ data: JSON.stringify({ response_type: 'agent_query', assistant_message_id: 'm' }) })
+  const drained = stream.drainStream(5000)
+  post.reject(new Error('connection reset'))
+  assert.equal(await drained, false)
+  await run
+  assert.equal(transport.calls.length, base + 1)
+})
+
+test('a heartbeat cannot extend the grace period for a suspended stream', async t => {
+  let stream!: ReturnType<typeof useStream>
+  await renderToString(createSSRApp({ setup() { stream = useStream(); return () => null } }))
+  const base = transport.calls.length
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const run = stream.startStream({ session_id: 's', query: 'q', method: 'POST', url: '/api/v1/agent-chat' })
+  const post = transport.calls[base]
+  const drained = stream.drainStream(5000)
+  t.mock.timers.tick(4900)
+  post.options.onmessage({ data: JSON.stringify({ response_type: 'heartbeat' }) })
+  t.mock.timers.tick(100)
+  assert.equal(await drained, false)
+  stream.stopStream()
+  post.resolve()
+  await run
+})
+
+test('the owner of a resumed prompt sees both a missing handshake and a partial replay failure', async t => {
+  let stream!: ReturnType<typeof useStream>
+  await renderToString(createSSRApp({ setup() { stream = useStream(); return () => null } }))
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  for (const opened of [false, true]) {
+    const base = transport.calls.length
+    const run = stream.startStream({ session_id: 's', query: 'm', method: 'GET',
+      url: '/api/v1/sessions/continue-stream', resume_pending_id: 'p' }, { retryOnDisconnect: false })
+    const replay = transport.calls[base]
+    if (opened) {
+      await replay.options.onopen(new Response('', { status: 200 }))
+      replay.options.onmessage({ data: JSON.stringify({ response_type: 'agent_query', assistant_message_id: 'm' }) })
+      replay.reject(new Error('partial replay'))
+    } else {
+      t.mock.timers.tick(30000)
+    }
+    await run
+    assert.match(String(stream.error.value), opened ? /partial replay/ : /timed out/)
+    assert.equal(replay.options.signal.aborted, true)
+    assert.equal(transport.calls.length, base + 1)
+  }
+})
+
+test('the visitor resume GET keeps its signed identity and reports premature EOF to its owner', async () => {
+  let stream!: ReturnType<typeof useStream>
+  await renderToString(createSSRApp({ setup() { stream = useStream(); return () => null } }))
+  const base = transport.calls.length
+  const run = stream.startStream({
+    method: 'GET', url: '/api/v1/embed/channel/continue-stream', session_id: 's', query: 'm',
+    resume_pending_id: 'p/1', embed_token: 'visitor', embed_session_sig: 'signed', embed_visitor_id: 'v',
+  }, { retryOnDisconnect: false })
+  const get = transport.calls[base]
+  try {
+    assert.match(get.url, /embed\/channel\/continue-stream\/s\?message_id=m&resume_pending_id=p%2F1$/)
+    assert.equal(get.options.headers.Authorization, 'Embed visitor')
+    assert.equal(get.options.headers['X-Embed-Session'], 'signed')
+    assert.equal(get.options.headers['X-Embed-Visitor'], 'v')
+    assert.equal(get.options.headers['X-Tenant-ID'], undefined)
+    await get.options.onopen(new Response('', { status: 200 }))
+    get.options.onmessage({ data: JSON.stringify({ response_type: 'agent_query', assistant_message_id: 'm' }) })
+    assert.throws(() => get.options.onclose(), /closed before/)
+    get.reject(new Error('stream closed before completion'))
+    await run
+    assert.match(String(stream.error.value), /closed before/)
+    assert.equal(transport.calls.length, base + 1)
+  } finally { stream.stopStream(); get.resolve(); await run }
+})
+
+test('a visitor resume GET requires both the visitor token and the signed session', async () => {
+  let stream!: ReturnType<typeof useStream>
+  await renderToString(createSSRApp({ setup() { stream = useStream(); return () => null } }))
+  const base = transport.calls.length
+  for (const credentials of [{ embed_token: '', embed_session_sig: 'signed' }, { embed_token: 'visitor', embed_session_sig: '' }]) {
+    await stream.startStream({ method: 'GET', url: '/api/v1/embed/channel/continue-stream', session_id: 's',
+      query: 'm', resume_pending_id: 'p', ...credentials }, { retryOnDisconnect: false })
+    assert.equal(transport.calls.length, base)
+    assert.ok(stream.error.value)
+  }
+})
+
+test('a silent visitor replay yields to signed recovery after its last heartbeat', async t => {
+  let stream!: ReturnType<typeof useStream>
+  await renderToString(createSSRApp({ setup() { stream = useStream(); return () => null } }))
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const base = transport.calls.length
+  const run = stream.startStream({ method: 'GET', url: '/api/v1/embed/channel/continue-stream', session_id: 's',
+    query: 'm', resume_pending_id: 'p', embed_token: 'visitor', embed_session_sig: 'signed' }, { retryOnDisconnect: false })
+  const get = transport.calls[base]
+  await get.options.onopen(new Response('', { status: 200 }))
+  get.options.onmessage({ data: JSON.stringify({ response_type: 'agent_query', assistant_message_id: 'm' }) })
+  t.mock.timers.tick(25_000)
+  get.options.onmessage({ data: JSON.stringify({ response_type: 'heartbeat' }) })
+  t.mock.timers.tick(25_000)
+  assert.equal(get.options.signal.aborted, false)
+  t.mock.timers.tick(5000)
+  await run
+  assert.match(String(stream.error.value), /timed out/)
+  assert.equal(transport.calls.length, base + 1)
+})
+
+test('an embed POST closed before its terminal event asks for a history check when the answer arrives', async () => {
+  let stream!: ReturnType<typeof useStream>
+  await renderToString(createSSRApp({ setup() { stream = useStream(); return () => null } }))
+  const base = transport.calls.length
+  const run = stream.startStream({ method: 'POST', url: '/api/v1/embed/channel/agent-chat', session_id: 's',
+    query: 'stock?', embed_token: 'visitor', embed_session_sig: 'signed' })
+  const post = transport.calls[base]
+  post.options.onmessage({ data: JSON.stringify({ response_type: 'agent_query', assistant_message_id: 'm' }) })
+  post.options.onclose()
+  post.resolve()
+  await run
+  assert.equal(await stream.drainStream(5000), false)
 })
