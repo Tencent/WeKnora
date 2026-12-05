@@ -1888,12 +1888,14 @@ func (h *Handler) completeQuickAnswerTurn(
 		// MessageID is what handleComplete keys on. Leave FinalAnswer empty:
 		// KnowledgeQA already accumulated the answer on the message, and
 		// handleComplete would append FinalAnswer a second time.
+		completeData := event.AgentCompleteData{MessageID: streamCtx.assistantMessage.ID}
+		if streamCtx.assistantMessage.Usage != nil {
+			completeData.Usage = streamCtx.assistantMessage.Usage
+		}
 		_ = streamCtx.eventBus.Emit(ctx, event.Event{
 			Type:      event.EventAgentComplete,
 			SessionID: streamCtx.assistantMessage.SessionID,
-			Data: event.AgentCompleteData{
-				MessageID: streamCtx.assistantMessage.ID,
-			},
+			Data:      completeData,
 		})
 	}
 	h.completeStreamAssistantMessage(ctx, streamCtx, query, userMessageID)
