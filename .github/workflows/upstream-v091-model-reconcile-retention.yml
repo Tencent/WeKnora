@@ -47,6 +47,7 @@ jobs:
           failed={e.get('Test') for e in events if e.get('Action')=='fail'}
           assert {'TestBuiltinReconcileIncompleteConfigPreservesModels',
                   'TestBuiltinReconcileWriteFailurePreservesModels',
+                  'TestBuiltinReconcileDefaultResetFailurePreservesModels',
                   'TestBuiltinReconcileLookupFailurePreservesModels'} <= failed, failed
           assert not any(e.get('Action') in ('skip','build-fail') for e in events)
           PY

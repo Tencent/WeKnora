@@ -76,8 +76,9 @@ func TestBuiltinReconcileLookupFailurePreservesModels(t *testing.T) {
 	db := setupBuiltinModelsDB(t)
 	seedBuiltinRetentionModels(t, db)
 	const callback = "fixture:reject-model-lookup"
+	lookupError := errors.New("controlled model lookup failure")
 	require.NoError(t, db.Callback().Query().Before("gorm:query").Register(callback, func(tx *gorm.DB) {
-		tx.AddError(errors.New("controlled model lookup failure"))
+		require.ErrorIs(t, tx.AddError(lookupError), lookupError)
 	}))
 	body := `builtin_models:
   - id: retained-model
@@ -87,6 +88,27 @@ func TestBuiltinReconcileLookupFailurePreservesModels(t *testing.T) {
 `
 	err := LoadBuiltinModelsConfig(context.Background(), db, writeYAML(t, body))
 	require.NoError(t, db.Callback().Query().Remove(callback))
+	require.NoError(t, err)
+	requireBuiltinRetentionModels(t, db)
+}
+
+func TestBuiltinReconcileDefaultResetFailurePreservesModels(t *testing.T) {
+	db := setupBuiltinModelsDB(t)
+	seedBuiltinRetentionModels(t, db)
+	const callback = "fixture:reject-default-update"
+	updateError := errors.New("controlled default update failure")
+	require.NoError(t, db.Callback().Update().Before("gorm:update").Register(callback, func(tx *gorm.DB) {
+		require.ErrorIs(t, tx.AddError(updateError), updateError)
+	}))
+	body := `builtin_models:
+  - id: retained-model
+    name: revised-model
+    type: KnowledgeQA
+    source: remote
+    is_default: true
+`
+	err := LoadBuiltinModelsConfig(context.Background(), db, writeYAML(t, body))
+	require.NoError(t, db.Callback().Update().Remove(callback))
 	require.NoError(t, err)
 	requireBuiltinRetentionModels(t, db)
 }
