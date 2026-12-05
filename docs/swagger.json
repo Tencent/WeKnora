@@ -9810,6 +9810,78 @@
                 "x-agent-hint": "Deletes a tag that no document uses. If documents still use it, this fails; take the tag off them with knowledge.set_tags first. Documents are not deleted."
             }
         },
+        "/knowledge-bases/{id}/usage-stats": {
+            "get": {
+                "description": "Rank current documents by the number of completed assistant messages in the calling workspace whose stored knowledge_references include the document. Counts use message creation time in [from,to). Uncited documents count as zero.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "知识库"
+                ],
+                "summary": "Count answers citing documents in a knowledge base",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Knowledge base ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Inclusive RFC3339 timestamp",
+                        "name": "from",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Exclusive RFC3339 timestamp",
+                        "name": "to",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "maximum": 200,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 50,
+                        "description": "Maximum documents returned",
+                        "name": "top",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.DocumentCitationResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_errors.AppError"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    },
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ]
+            }
+        },
         "/knowledge-chat/{session_id}": {
             "post": {
                 "description": "基于知识库的问答（使用LLM总结），支持SSE流式响应",
@@ -29913,6 +29985,20 @@
                 }
             }
         },
+        "github_com_Tencent_WeKnora_internal_types.DocumentCitationStat": {
+            "type": "object",
+            "properties": {
+                "cited_answers": {
+                    "type": "integer"
+                },
+                "knowledge_id": {
+                    "type": "string"
+                },
+                "knowledge_title": {
+                    "type": "string"
+                }
+            }
+        },
         "github_com_Tencent_WeKnora_internal_types.E2BHostRule": {
             "type": "object",
             "properties": {
@@ -39991,6 +40077,20 @@
                     "type": "string"
                 },
                 "supported": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "internal_handler.DocumentCitationResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_Tencent_WeKnora_internal_types.DocumentCitationStat"
+                    }
+                },
+                "success": {
                     "type": "boolean"
                 }
             }
