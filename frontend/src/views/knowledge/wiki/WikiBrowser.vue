@@ -33,7 +33,7 @@
           <div class="wiki-graph-search-row">
             <div class="wiki-graph-search">
               <t-select v-model="graphSearchValue" filterable :options="graphSearchEffectiveOptions"
-                :loading="graphSearchLoading" :on-search="handleGraphRemoteSearch"
+                :loading="graphSearchLoading" :on-search="handleGraphRemoteSearch" @input-change="handleGraphSearchInput"
                 :placeholder="$t('knowledgeEditor.wikiBrowser.searchPlaceholder')" @change="handleGraphSearchSelect"
                 @enter="handleGraphSearchEnter" :popup-props="{ zIndex: 100 }" class="graph-search-select">
                 <template #prefixIcon><t-icon name="search" /></template>
@@ -1052,6 +1052,71 @@ const graphRef = ref<HTMLElement | null>(null)
 const readerBodyRef = ref<HTMLElement | null>(null)
 const drawerBodyRef = ref<HTMLElement | null>(null)
 const loading = ref(false)
+// `loading` is derived from two independent owners so neither loadPages() nor
+// the sidebar search can clear the other's active loading state. Overlapping
+// loadPages() calls keep an active counter so the first finally cannot clear
+// loading while a later call is still in flight.
+// Ids (not a counter) so a KB switch / unmount can drop every owner at once
+// without a late finally skewing the count.
+const activePageLoadIds = new Set<number>()
+let pagesLoadSeq = 0
+let searchLoading = false
+function syncLoading() {
+  loading.value = activePageLoadIds.size > 0 || searchLoading
+}
+// Set once the component unmounts so queued callbacks and late responses stop.
+let isUnmounted = false
+// Graph canvas ownership: bumped by loadGraph / loadEgoGraph, KB switch and
+// unmount so only the newest graph request may write graph state.
+let graphLoadSeq = 0
+let graphDrawerSeq = 0
+let pendingGraphClickTimer: ReturnType<typeof setTimeout> | null = null
+
+function clearPendingGraphClickTimer() {
+  if (pendingGraphClickTimer) {
+    clearTimeout(pendingGraphClickTimer)
+    pendingGraphClickTimer = null
+  }
+}
+
+function scheduleGraphNodeClick(slug: string) {
+  clearPendingGraphClickTimer()
+  graphEnterSeq++
+  const seq = ++graphSelectSeq
+  const switchSeq = kbSwitchSeq
+  const kbId = props.knowledgeBaseId
+  const isCurrent = () =>
+    !isUnmounted && seq === graphSelectSeq && switchSeq === kbSwitchSeq && kbId === props.knowledgeBaseId
+  pendingGraphClickTimer = setTimeout(() => {
+    pendingGraphClickTimer = null
+    if (!isCurrent()) return
+    const renderedNode = graphNodes.find(item => item.slug === slug)
+    const hasRenderedCanvas = graphNodes.length > 0 || graphNodeElsRef.length > 0
+    if (hasRenderedCanvas && !renderedNode) return
+    if (!hasRenderedCanvas && !graphData.value?.nodes?.some(item => item.slug === slug)) return
+
+    graphSelectedSlug.value = slug
+    if (graphNodeElsRef.length > 0) {
+      applyHighlight(slug, graphAdjacencyRef, graphNodeElsRef, graphEdgeElsRef)
+    }
+    if (renderedNode && graphPanZoomRef) {
+      const container = graphRef.value
+      if (container) {
+        const width = container.clientWidth
+        const height = container.clientHeight
+        graphPanZoomRef.flyTo(
+          width / 2 - renderedNode.x * graphPanZoomRef.getScale() - 240,
+          height / 2 - renderedNode.y * graphPanZoomRef.getScale()
+        )
+      }
+    }
+    void openGraphDrawer(slug, isCurrent)
+  }, 220)
+}
+// Index intro ownership: bumped by loadIndex, KB switch and unmount so a late
+// getWikiIndex response cannot overwrite another KB's (or a newer) index.
+let indexLoadSeq = 0
+let graphRouteSlugTimer: ReturnType<typeof setTimeout> | null = null
 const graphLoading = ref(false)
 const graphReady = ref(false)
 // Search and type filters must survive an empty or failed render, otherwise
@@ -1102,6 +1167,10 @@ const graphDetailLabel = computed(() => graphDetailMarks.value[graphDetailLevel.
 const graphDetailClusters = shallowRef<GraphCluster[]>([])
 const graphDetailPlacements = shallowRef(new Map<string, LayoutPlacement>())
 const GRAPH_OVERVIEW_LIMIT = 500
+// Delay before honoring ?slug= after the first overview render.
+const GRAPH_ROUTE_SLUG_DELAY_MS = 300
+// Delay before emptying the select text after a graph selection completes.
+const GRAPH_SEARCH_CLEAR_DELAY_MS = 300
 const GRAPH_EGO_LIMIT = 500
 const GRAPH_EGO_DEFAULT_DEPTH = 1
 
@@ -1697,12 +1766,23 @@ function renderMarkdown(content: string): string {
   return sanitizeMarkdownHTML(html)
 }
 
-async function openGraphDrawer(slug: string) {
+async function openGraphDrawer(slug: string, stillCurrent?: () => boolean) {
+  const seq = ++graphDrawerSeq
+  const switchSeq = kbSwitchSeq
+  const kbId = props.knowledgeBaseId
+  const isCurrent = () =>
+    !isUnmounted &&
+    seq === graphDrawerSeq &&
+    switchSeq === kbSwitchSeq &&
+    kbId === props.knowledgeBaseId &&
+    (!stillCurrent || stillCurrent())
   try {
-    const res = await getWikiPage(props.knowledgeBaseId, slug)
+    const res = await getWikiPage(kbId, slug)
+    if (!isCurrent()) return
     graphDrawerPage.value = (res as any).data || res as any
     graphDrawerVisible.value = true
   } catch (e) {
+    if (!isCurrent()) return
     console.error(`Failed to load page ${slug}:`, e)
   }
 }
@@ -2269,16 +2349,22 @@ async function loadFlatPagesForType(type: string, reset = false): Promise<boolea
   if (bucket.flatLoading) return bucket.flatItems.length > 0
   if (!reset && bucket.flatInitialized && bucket.flatItems.length >= bucket.flatTotal) return true
 
+  // The bucket may be orphaned by a KB switch (pagesByType is replaced), so a
+  // response from another KB/epoch must not write into it or into pages.
+  const kbId = props.knowledgeBaseId
+  const switchSeq = kbSwitchSeq
+  const isStale = () => isUnmounted || switchSeq !== kbSwitchSeq || kbId !== props.knowledgeBaseId
   bucket.flatLoading = true
   try {
     const requestPage = reset ? 1 : bucket.flatNextPage
-    const res = await listWikiPages(props.knowledgeBaseId, {
+    const res = await listWikiPages(kbId, {
       page_type: tabPageTypes(type),
       page: requestPage,
       page_size: WIKI_SIDEBAR_PAGE_SIZE,
       sort_by: 'wiki_path',
       sort_order: 'asc',
     })
+    if (isStale()) return false
     const body: any = (res as any).data || res
     const batch: WikiPage[] = body?.pages || []
     if (reset) {
@@ -2300,6 +2386,7 @@ async function loadFlatPagesForType(type: string, reset = false): Promise<boolea
     }
     return true
   } catch (e) {
+    if (isStale()) return false
     console.error(`Failed to load flat wiki pages of type ${type}:`, e)
     return false
   } finally {
@@ -2341,10 +2428,14 @@ async function loadCategoriesForType(type: string, opts: { reset?: boolean; pare
   const setState = (next: DirectoryCategoryState) => {
     bucket.categoryPages = { ...bucket.categoryPages, [parentKey]: next }
   }
+  const kbId = props.knowledgeBaseId
+  const switchSeq = kbSwitchSeq
+  const isStale = () => isUnmounted || switchSeq !== kbSwitchSeq || kbId !== props.knowledgeBaseId
   setState({ ...state, loading: true })
   if (isRoot) bucket.categoriesLoading = true
   try {
-    const res = await listWikiFolders(props.knowledgeBaseId, parentId || '', tabPageTypes(type))
+    const res = await listWikiFolders(kbId, parentId || '', tabPageTypes(type))
+    if (isStale()) return
     const body: any = (res as any).data || res
     const folders: WikiFolderNode[] = Array.isArray(body?.folders) ? body.folders : []
     const incoming = folders
@@ -2374,6 +2465,7 @@ async function loadCategoriesForType(type: string, opts: { reset?: boolean; pare
       category_path: entry.path,
     } as WikiPage)))
   } catch (e) {
+    if (isStale()) return
     console.error(`Failed to load wiki folders of type ${type}:`, e)
     setState({ ...state, loading: false })
   } finally {
@@ -2669,6 +2761,9 @@ async function loadPagesForType(
     }
   }
   const scopedState = scopedToCategory ? bucket.directoryPages[scopedPathKey] : null
+  const kbId = props.knowledgeBaseId
+  const switchSeq = kbSwitchSeq
+  const isStale = () => isUnmounted || switchSeq !== kbSwitchSeq || kbId !== props.knowledgeBaseId
   if (scopedState?.loading || (!scopedToCategory && bucket.loading)) return
   if (scopedToCategory) {
     const state = scopedState
@@ -2688,7 +2783,7 @@ async function loadPagesForType(
   try {
     const currentScopedState = scopedToCategory ? bucket.directoryPages[scopedPathKey] : null
     const requestPage = opts.reset ? 1 : (currentScopedState ? currentScopedState.nextPage : bucket.nextPage)
-    const res = await listWikiPages(props.knowledgeBaseId, {
+    const res = await listWikiPages(kbId, {
       page_type: tabPageTypes(type),
       page: requestPage,
       page_size: WIKI_SIDEBAR_PAGE_SIZE,
@@ -2697,6 +2792,9 @@ async function loadPagesForType(
       category_path: categoryPath.join('/'),
       category_depth: categoryPath.length,
     })
+    // A cross-KB loadPages must not append stale rows after the user switched
+    // (including A→B→A, where the KB id matches again but the epoch does not).
+    if (isStale()) return
     const body: any = (res as any).data || res
     const batch: WikiPage[] = body?.pages || []
     const reportedTotal = Number(body?.total) || 0
@@ -2743,6 +2841,7 @@ async function loadPagesForType(
       }
     }
   } catch (e) {
+    if (isStale()) return
     console.error(`Failed to load wiki pages of type ${type}:`, e)
   } finally {
     if (scopedState) {
@@ -2781,13 +2880,19 @@ function stripLegacyIndexDirectory(intro: string): string {
 }
 
 async function loadIndex() {
+  const kbId = props.knowledgeBaseId
+  const switchSeq = kbSwitchSeq
+  const seq = ++indexLoadSeq
+  const isStale = () =>
+    isUnmounted || seq !== indexLoadSeq || switchSeq !== kbSwitchSeq || kbId !== props.knowledgeBaseId
   try {
     // We only need intro on the initial probe — the directory groups
     // are fetched lazily once the user opens the Index view. Passing
     // an unknown type filter yields a cheap single count(*) + 0 rows
     // on the backend instead of scanning every directory group, and
     // the frontend discards the resulting empty group unconditionally.
-    const idxRes = await getWikiIndex(props.knowledgeBaseId, { types: ['__intro_only__'], limit: 1 })
+    const idxRes = await getWikiIndex(kbId, { types: ['__intro_only__'], limit: 1 })
+    if (isStale()) return
     const body: any = (idxRes as any).data || (idxRes as any)
     const intro: string = body?.intro || ''
     const cleanIntro = stripLegacyIndexDirectory(intro)
@@ -2796,6 +2901,7 @@ async function loadIndex() {
     indexSections.value = {}
     indexSectionIdx.value = 0
   } catch (e) {
+    if (isStale()) return
     console.error('Failed to load wiki index:', e)
   }
 }
@@ -2978,15 +3084,26 @@ onUnmounted(() => {
 // was multiple seconds of network + serialization + O(n) group
 // computation before the user saw anything.
 async function loadPages() {
-  loading.value = true
+  const seq = ++pagesLoadSeq
+  const kbId = props.knowledgeBaseId
+  const switchSeq = kbSwitchSeq
+  const isCurrent = () => !isUnmounted && seq === pagesLoadSeq && kbId === props.knowledgeBaseId
+  activePageLoadIds.add(seq)
+  syncLoading()
   try {
     searchResults.value = null
     for (const tab of CONTENT_TABS) ensureBucket(tab)
     await loadIndex()
+    if (!isCurrent()) return
     await Promise.all(CONTENT_TABS.map(async tab => {
       await loadPagesForType(tab, { reset: true })
+      // A loadPages from another KB must not start a folder request for the new
+      // one. (Not isCurrent(): a newer same-KB loadPages may have returned early
+      // on our in-flight buckets and still relies on us for the folder tree.)
+      if (isUnmounted || switchSeq !== kbSwitchSeq || kbId !== props.knowledgeBaseId) return
       await loadCategoriesForType(tab, { reset: true })
     }))
+    if (!isCurrent()) return
 
     // Default to the knowledge tab (first in CONTENT_TABS) once every
     // bucket has had a chance to load. On later reloads (e.g. after
@@ -3002,6 +3119,7 @@ async function loadPages() {
     }
     if (sidebarViewMode.value === 'list' && activeTab.value) {
       await loadFlatPagesForType(activeTab.value, true)
+      if (!isCurrent()) return
     }
 
     // Auto-select based on query string or default to the index
@@ -3015,15 +3133,21 @@ async function loadPages() {
       }
     }
   } finally {
-    loading.value = false
+    activePageLoadIds.delete(seq)
+    syncLoading()
   }
 }
 
 let statsTimer: ReturnType<typeof setInterval> | null = null
 
 async function loadStats() {
+  if (isUnmounted) return
+  const kbId = props.knowledgeBaseId
+  const switchSeq = kbSwitchSeq
+  const isCurrent = () => !isUnmounted && switchSeq === kbSwitchSeq && kbId === props.knowledgeBaseId
   try {
-    const res = await getWikiStats(props.knowledgeBaseId)
+    const res = await getWikiStats(kbId)
+    if (!isCurrent()) return
     stats.value = (res as any).data || res as any
 
     // Notify parent so it can reflect wiki status (e.g. indexing badge in the breadcrumb)
@@ -3326,7 +3450,24 @@ function graphFilterSelectsNothing(): boolean {
   return graphFilterTypes.value.size === 0
 }
 
+function clearGraphRouteSlugTimer() {
+  if (graphRouteSlugTimer) {
+    clearTimeout(graphRouteSlugTimer)
+    graphRouteSlugTimer = null
+  }
+}
+
+// loadGraph owns the canvas for one (request, KB epoch) pair. Every write after
+// an await re-checks ownership so a response from a previous KB, a superseded
+// load or an unmounted component cannot touch graphData / search defaults /
+// the render.
 async function loadGraph() {
+  const seq = ++graphLoadSeq
+  const switchSeq = kbSwitchSeq
+  const kbId = props.knowledgeBaseId
+  const isCurrent = () =>
+    !isUnmounted && seq === graphLoadSeq && switchSeq === kbSwitchSeq && kbId === props.knowledgeBaseId
+  clearGraphRouteSlugTimer()
   graphLoading.value = true
   graphReady.value = false
   graphMode.value = 'overview'
@@ -3336,16 +3477,18 @@ async function loadGraph() {
     // hitting the backend.
     graphData.value = { nodes: [], edges: [], meta: { mode: 'overview', total: 0, returned: 0, truncated: false } }
     await nextTick()
+    if (!isCurrent()) return
     renderGraph()
     graphLoading.value = false
     return
   }
   try {
-    const res = await getWikiGraph(props.knowledgeBaseId, {
+    const res = await getWikiGraph(kbId, {
       mode: 'overview',
       limit: GRAPH_OVERVIEW_LIMIT,
       types: graphFilterTypesToArray(),
     })
+    if (!isCurrent()) return
     graphData.value = (res as any).data || res as any
     // Seed the search dropdown's empty-state with this overview snapshot
     // so opening the select without typing shows the top-500 by link_count
@@ -3358,17 +3501,21 @@ async function loadGraph() {
     // dive should start fresh rather than inherit an orphan generation map.
     resetBloomGenerations(graphData.value?.nodes)
     await nextTick()
+    if (!isCurrent()) return
     renderGraph()
     if (route.query.slug && typeof route.query.slug === 'string') {
       graphSelectedSlug.value = null // reset first to ensure watch triggers
-      setTimeout(() => {
+      graphRouteSlugTimer = setTimeout(() => {
+        graphRouteSlugTimer = null
+        if (!isCurrent()) return
         handleGraphSearchSelect(route.query.slug as string)
-      }, 300)
+      }, GRAPH_ROUTE_SLUG_DELAY_MS)
     }
   } catch (e) {
+    if (!isCurrent()) return
     console.error('Failed to load graph:', e)
   } finally {
-    graphLoading.value = false
+    if (isCurrent()) graphLoading.value = false
   }
 }
 
@@ -3377,29 +3524,42 @@ async function loadGraph() {
 // so they can drill into a page on a 4万+ wiki without ever having to
 // download the full graph. Returning to the global top-N view is handled by
 // loadGraph() again.
-async function loadEgoGraph(slug: string, depth = GRAPH_EGO_DEFAULT_DEPTH) {
+// `stillCurrent` lets the caller (e.g. select→ego) add its own ownership check on
+// top of the graph epoch, so a superseded select cannot rewrite the canvas.
+async function loadEgoGraph(slug: string, depth = GRAPH_EGO_DEFAULT_DEPTH, stillCurrent?: () => boolean) {
   if (!slug) return
+  const seq = ++graphLoadSeq
+  const switchSeq = kbSwitchSeq
+  const kbId = props.knowledgeBaseId
+  const ownsGraph = () =>
+    !isUnmounted && seq === graphLoadSeq && switchSeq === kbSwitchSeq && kbId === props.knowledgeBaseId
+  const isCurrent = () => ownsGraph() && (!stillCurrent || stillCurrent())
+  const previousGraphReady = graphReady.value
+  let rendered = false
+  clearGraphRouteSlugTimer()
   showUnlinkedNodes.value = true
   graphLoading.value = true
   graphReady.value = false
-  if (graphFilterSelectsNothing()) {
-    graphData.value = { nodes: [], edges: [], meta: { mode: 'ego', total: 0, returned: 0, truncated: false, center: slug, depth } }
-    graphMode.value = 'ego'
-    graphCenter.value = slug
-    resetBloomGenerations(graphData.value.nodes)
-    await nextTick()
-    renderGraph()
-    graphLoading.value = false
-    return
-  }
   try {
-    const res = await getWikiGraph(props.knowledgeBaseId, {
+    if (graphFilterSelectsNothing()) {
+      graphData.value = { nodes: [], edges: [], meta: { mode: 'ego', total: 0, returned: 0, truncated: false, center: slug, depth } }
+      graphMode.value = 'ego'
+      graphCenter.value = slug
+      resetBloomGenerations(graphData.value.nodes)
+      await nextTick()
+      if (!isCurrent()) return
+      rendered = true
+      renderGraph()
+      return
+    }
+    const res = await getWikiGraph(kbId, {
       mode: 'ego',
       center: slug,
       depth,
       limit: GRAPH_EGO_LIMIT,
       types: graphFilterTypesToArray(),
     })
+    if (!isCurrent()) return
     graphData.value = (res as any).data || res as any
     graphMode.value = 'ego'
     graphCenter.value = slug
@@ -3411,14 +3571,25 @@ async function loadEgoGraph(slug: string, depth = GRAPH_EGO_DEFAULT_DEPTH) {
     graphSelectedSlug.value = slug
     graphHighlightSlug.value = null
     await nextTick()
+    if (!isCurrent()) return
+    rendered = true
     renderGraph()
   } catch (e) {
+    if (!isCurrent()) return
     console.error(`Failed to load ego graph for ${slug}:`, e)
     // Keep showing the previous graph; the caller still opens the page.
     await nextTick()
+    if (!isCurrent()) return
+    rendered = true
     renderGraph()
   } finally {
-    graphLoading.value = false
+    // Only the graph owner clears loading, even when the caller has moved on.
+    if (ownsGraph()) {
+      graphLoading.value = false
+      if (!rendered && !isUnmounted && (previousGraphReady || (graphData.value && graphNodes.length > 0))) {
+        graphReady.value = true
+      }
+    }
   }
 }
 
@@ -3463,15 +3634,24 @@ async function loadBloomNeighbors(anchorSlug: string, depth = GRAPH_EGO_DEFAULT_
     await loadEgoGraph(anchorSlug, depth)
     return
   }
+  const kbId = props.knowledgeBaseId
+  const switchSeq = kbSwitchSeq
+  const baseGraphLoadSeq = graphLoadSeq
+  // Bloom does not own graphLoadSeq; any newer graph load, KB switch or unmount
+  // (or a pivot away from the ego view) makes this response stale.
+  const isStale = () =>
+    isUnmounted || baseGraphLoadSeq !== graphLoadSeq || switchSeq !== kbSwitchSeq ||
+    kbId !== props.knowledgeBaseId || !graphData.value || graphMode.value !== 'ego'
   graphLoading.value = true
   try {
-    const res = await getWikiGraph(props.knowledgeBaseId, {
+    const res = await getWikiGraph(kbId, {
       mode: 'ego',
       center: anchorSlug,
       depth,
       limit: GRAPH_EGO_LIMIT,
       types: graphFilterTypesToArray(),
     })
+    if (isStale()) return
     const incoming = (res as any).data || res as any
     if (!incoming || !Array.isArray(incoming.nodes)) return
 
@@ -3490,11 +3670,15 @@ async function loadBloomNeighbors(anchorSlug: string, depth = GRAPH_EGO_DEFAULT_
 
     graphData.value = merged
     await nextTick()
+    if (isStale()) return
     renderGraph({ preserveLayout: true })
   } catch (e) {
+    if (isStale()) return
     console.error(`Failed to bloom neighbors for ${anchorSlug}:`, e)
   } finally {
-    graphLoading.value = false
+    if (baseGraphLoadSeq === graphLoadSeq && switchSeq === kbSwitchSeq && kbId === props.knowledgeBaseId) {
+      graphLoading.value = false
+    }
   }
 }
 
@@ -3804,14 +3988,49 @@ watch(() => assistant.visible, (visible, wasVisible) => {
   void loadStats()
 })
 
+// Sidebar search ownership: every doSearch call takes a new sequence number and
+// remembers the KB it started in. Query edits, KB switches and unmount bump the
+// sequence so a late response can no longer write results, pages or loading.
+let searchRequestSeq = 0
+let searchTimer: ReturnType<typeof setTimeout> | null = null
+
+function invalidateSidebarSearch() {
+  searchRequestSeq++
+  if (searchTimer) {
+    clearTimeout(searchTimer)
+    searchTimer = null
+  }
+  searchLoading = false
+  syncLoading()
+}
+
+// Drops every pending graph search: the remote-suggestion debounce/response and
+// any Enter fallback request. Called on empty input, KB switch and unmount.
+function invalidateGraphSearch() {
+  graphSearchSeq++
+  graphEnterSeq++
+  if (graphSearchDebounce) {
+    clearTimeout(graphSearchDebounce)
+    graphSearchDebounce = null
+  }
+  graphSearchLoading.value = false
+}
+
 async function doSearch() {
-  if (!searchQuery.value.trim()) {
+  invalidateSidebarSearch()
+  const seq = searchRequestSeq
+  const kbId = props.knowledgeBaseId
+  const query = searchQuery.value.trim()
+  if (!query) {
     searchResults.value = null
     return
   }
-  loading.value = true
+  const isCurrent = () => seq === searchRequestSeq && kbId === props.knowledgeBaseId
+  searchLoading = true
+  syncLoading()
   try {
-    const res = await searchWikiPages(props.knowledgeBaseId, searchQuery.value)
+    const res = await searchWikiPages(kbId, query)
+    if (!isCurrent()) return
     const hits: WikiPage[] = (res as any).data?.pages || (res as any).pages || []
     searchResults.value = hits
     // Also seed `pages.value` with hits so slugDisplayName / navigation
@@ -3820,8 +4039,15 @@ async function doSearch() {
     for (const p of hits) {
       if (!seen.has(p.id)) pages.value.push(p)
     }
-  } catch (e) { console.error('Wiki search failed:', e) }
-  finally { loading.value = false }
+  } catch (e) {
+    if (!isCurrent()) return
+    console.error('Wiki search failed:', e)
+  } finally {
+    if (isCurrent()) {
+      searchLoading = false
+      syncLoading()
+    }
+  }
 }
 
 function toggleArrows() {
@@ -4480,11 +4706,10 @@ function renderGraph(opts: RenderGraphOpts = {}) {
     //
     // Implementation note: we listen to click AND dblclick. The browser
     // fires both click events of a dblclick too, but we debounce via
-    // `pendingSingleClick` — the first click sets a 220ms timer to open
+    // `pendingGraphClickTimer` — the first click sets a 220ms timer to open
     // the drawer; dblclick arriving inside that window cancels the
     // timer and runs expand instead. `event.detail` (click count) is
     // less portable across synthetic events, so we track state explicitly.
-    let pendingSingleClick: ReturnType<typeof setTimeout> | null = null
     g.addEventListener('click', (e) => {
       e.stopPropagation()
 
@@ -4493,40 +4718,19 @@ function renderGraph(opts: RenderGraphOpts = {}) {
         // user's intent is "bring in the neighbors", not "read this page".
         // Center / isOverview cases are handled inside loadBloomNeighbors
         // (center no-ops, overview pivots to ego).
-        if (pendingSingleClick) { clearTimeout(pendingSingleClick); pendingSingleClick = null }
+        clearPendingGraphClickTimer()
         loadBloomNeighbors(n.slug)
         return
       }
 
-      if (pendingSingleClick) clearTimeout(pendingSingleClick)
-      pendingSingleClick = setTimeout(() => {
-        pendingSingleClick = null
-
-        // Select and highlight
-        graphSelectedSlug.value = n.slug
-        applyHighlight(n.slug, adjacency, nodeEls, edgeEls)
-
-        // Auto pan to center the node, shifted left for drawer
-        if (graphPanZoomRef) {
-          const container = graphRef.value
-          if (container) {
-            const width = container.clientWidth
-            const height = container.clientHeight
-            graphPanZoomRef.flyTo(
-              width / 2 - n.x * graphPanZoomRef.getScale() - 240,
-              height / 2 - n.y * graphPanZoomRef.getScale()
-            )
-          }
-        }
-
-        // Open drawer (it will handle drawer visibility and fetching content)
-        openGraphDrawer(n.slug)
-      }, 220)
+      scheduleGraphNodeClick(n.slug)
     })
 
     g.addEventListener('dblclick', (e) => {
       e.stopPropagation()
-      if (pendingSingleClick) { clearTimeout(pendingSingleClick); pendingSingleClick = null }
+      clearPendingGraphClickTimer()
+      graphEnterSeq++
+      graphSelectSeq++
       loadEgoGraph(n.slug)
     })
 
@@ -5128,6 +5332,50 @@ const graphSearchOptions = ref<{ label: string; value: string }[]>([])
 const graphSearchLoading = ref(false)
 let graphSearchDebounce: ReturnType<typeof setTimeout> | null = null
 let graphSearchSeq = 0
+// Separate sequence for the Enter fallback so it can be invalidated without
+// touching the suggestion request's loading state. Bumped on input, empty
+// query, KB switch, unmount and each Enter — not on the delayed @search
+// callback for a non-empty query (that would kill type-then-immediate-Enter).
+let graphEnterSeq = 0
+// Monotonic epoch for KB switches / unmount. Typing captures the current
+// epoch so a delayed TDesign @search from before A→B→A or unmount is dropped.
+let kbSwitchSeq = 0
+let graphSearchInputSwitchSeq: number | null = 0
+// Latest trimmed text typed in the select. A delayed @search must carry the same
+// text (null = unknown, e.g. a caller that did not pass the input value).
+let graphSearchInputQuery: string | null = null
+// Select→ego→drawer navigation; bumped per select, on KB switch and unmount.
+let graphSelectSeq = 0
+let graphSearchClearSeq = 0
+let graphSearchClearTimer: ReturnType<typeof setTimeout> | null = null
+
+function clearGraphSearchClearTimer() {
+  if (graphSearchClearTimer) {
+    clearTimeout(graphSearchClearTimer)
+    graphSearchClearTimer = null
+  }
+}
+
+// Every keystroke invalidates the pending debounce / in-flight suggestion and
+// Enter fallback, and records what was typed so the delayed @search callback
+// can be matched against it.
+function handleGraphSearchInput(inputVal?: string) {
+  invalidateGraphSearch()
+  graphSearchOptions.value = []
+  if (typeof inputVal === 'string') {
+    const trimmed = inputVal.trim()
+    if (!trimmed) {
+      graphSearchInputSwitchSeq = null
+      graphSearchInputQuery = ''
+    } else {
+      graphSearchInputSwitchSeq = kbSwitchSeq
+      graphSearchInputQuery = trimmed
+    }
+  } else {
+    graphSearchInputSwitchSeq = kbSwitchSeq
+    graphSearchInputQuery = null
+  }
+}
 
 // graphSearchDefaultOptions is the snapshot of "global top-500 by link_count"
 // used as the empty-keyword default. We populate it lazily from the first
@@ -5151,17 +5399,33 @@ function setGraphSearchDefaultFromNodes(nodes: { slug: string; title: string }[]
 }
 
 async function handleGraphRemoteSearch(keyword: string) {
+  if (isUnmounted) return
   const q = (keyword || '').trim()
+  const kbId = props.knowledgeBaseId
+  if (!q) {
+    // No keyword — drop any pending request/Enter fallback and clear
+    // keyword-specific results; the computed graphSearchEffectiveOptions will
+    // fall back to the top-500 snapshot. Only honour it when the latest input
+    // in this KB epoch is actually empty (or unknown): a delayed @search("")
+    // from the previous KB, or one that lost to newer typed text, must not
+    // kill the current KB's Enter fallback.
+    if (
+      graphSearchInputQuery === '' ||
+      (graphSearchInputQuery === null && graphSearchInputSwitchSeq === kbSwitchSeq)
+    ) {
+      invalidateGraphSearch()
+      graphSearchOptions.value = []
+    }
+    return
+  }
+  // Drop delayed @search from before a KB switch/unmount, after a switch reset
+  // graphSearchInputSwitchSeq to null (no fresh input in this epoch), or whose
+  // text no longer matches what the user last typed.
+  if (graphSearchInputSwitchSeq !== kbSwitchSeq) return
+  if (graphSearchInputQuery !== null && graphSearchInputQuery !== q) return
   if (graphSearchDebounce) {
     clearTimeout(graphSearchDebounce)
     graphSearchDebounce = null
-  }
-  if (!q) {
-    // No keyword — clear keyword-specific results; the computed
-    // graphSearchEffectiveOptions will fall back to the top-500 snapshot.
-    graphSearchOptions.value = []
-    graphSearchLoading.value = false
-    return
   }
   graphSearchLoading.value = true
   // Snapshot a monotonic sequence number so stale responses (user kept
@@ -5169,17 +5433,18 @@ async function handleGraphRemoteSearch(keyword: string) {
   // newer results with older ones.
   const seq = ++graphSearchSeq
   graphSearchDebounce = setTimeout(async () => {
+    graphSearchDebounce = null
     try {
-      const res = await searchWikiPages(props.knowledgeBaseId, q, 20)
-      if (seq !== graphSearchSeq) return
+      const res = await searchWikiPages(kbId, q, 20)
+      if (seq !== graphSearchSeq || kbId !== props.knowledgeBaseId) return
       const pages: WikiPage[] = (res as any)?.data?.pages || (res as any)?.pages || []
       graphSearchOptions.value = pages.map(p => ({ label: p.title, value: p.slug }))
     } catch (e) {
-      if (seq !== graphSearchSeq) return
+      if (seq !== graphSearchSeq || kbId !== props.knowledgeBaseId) return
       console.error('Wiki search failed:', e)
       graphSearchOptions.value = []
     } finally {
-      if (seq === graphSearchSeq) graphSearchLoading.value = false
+      if (seq === graphSearchSeq && kbId === props.knowledgeBaseId) graphSearchLoading.value = false
     }
   }, 200)
 }
@@ -5199,7 +5464,18 @@ let graphAdjacencyRef = new Map<string, Set<string>>()
 // navigable link can actually reach its destination regardless of where
 // the target sits in the link_count ranking.
 async function handleGraphSearchSelect(value: string) {
-  if (!value) return
+  if (!value || isUnmounted) return
+  // An explicit selection supersedes any Enter fallback or pending canvas click.
+  clearPendingGraphClickTimer()
+  graphEnterSeq++
+  const seq = ++graphSelectSeq
+  const clearSeq = ++graphSearchClearSeq
+  const switchSeq = kbSwitchSeq
+  const kbId = props.knowledgeBaseId
+  const isCurrent = () =>
+    !isUnmounted && seq === graphSelectSeq && switchSeq === kbSwitchSeq && kbId === props.knowledgeBaseId
+  const isClearCurrent = () =>
+    !isUnmounted && clearSeq === graphSearchClearSeq && switchSeq === kbSwitchSeq && kbId === props.knowledgeBaseId
   // A search result must remain reachable even when its shelf was collapsed.
   const revealUnlinked = !showUnlinkedNodes.value && graphUnlinkedSlugs.value.has(value)
   if (revealUnlinked) showUnlinkedNodes.value = true
@@ -5225,18 +5501,21 @@ async function handleGraphSearchSelect(value: string) {
   if (!node) {
     // Target is outside the current subgraph — pivot to an ego view.
     // loadEgoGraph repopulates graphNodes as a side effect.
-    await loadEgoGraph(value)
+    await loadEgoGraph(value, GRAPH_EGO_DEFAULT_DEPTH, isCurrent)
+    if (!isCurrent()) return
     node = graphNodes.find(n => n.slug === value)
     if (!node) {
       // The slug truly does not exist in the KB (e.g. stale URL, deleted
       // page). loadEgoGraph will have surfaced the backend error in the
       // console; still open the drawer so the user sees the not-found
       // page body rather than a silent no-op.
-      openGraphDrawer(value)
-      setTimeout(() => { graphSearchValue.value = '' }, 300)
+      scheduleGraphSearchClear(isClearCurrent)
+      await openGraphDrawer(value, isCurrent)
       return
     }
   }
+
+  if (!isCurrent()) return
 
   // Under server-side filtering, every node currently in graphNodes has
   // already passed the active type filter — there is no longer a path
@@ -5263,19 +5542,44 @@ async function handleGraphSearchSelect(value: string) {
     applyHighlight(value, graphAdjacencyRef, graphNodeElsRef, graphEdgeElsRef)
   }
 
-  // Open drawer automatically when searching
-  openGraphDrawer(value)
+  // Clear search input shortly after selection so users can re-pick while drawer loads
+  scheduleGraphSearchClear(isClearCurrent)
 
-  // Clear search input after selection to be ready for next search
-  setTimeout(() => { graphSearchValue.value = '' }, 300)
+  // Open drawer automatically when searching
+  await openGraphDrawer(value, isCurrent)
+}
+
+// Clears the select text shortly after a selection. The timer is single-slot
+// (a newer selection replaces it) and re-checks ownership when it fires so a
+// KB switch or newer selection in between keeps the new value.
+function scheduleGraphSearchClear(isCurrent: () => boolean) {
+  // A late caller must not cancel the timer a newer selection already armed.
+  if (!isCurrent()) return
+  clearGraphSearchClearTimer()
+  graphSearchClearTimer = setTimeout(() => {
+    graphSearchClearTimer = null
+    if (isCurrent()) graphSearchValue.value = ''
+  }, GRAPH_SEARCH_CLEAR_DELAY_MS)
 }
 
 async function handleGraphSearchEnter(context: { inputValue: string }) {
+  if (isUnmounted) return
   const value = context.inputValue?.trim()
   if (!value) return
+  // A queued Enter from before a KB switch (no fresh input in this epoch), or
+  // one whose text no longer matches the latest typed text, must not search.
+  if (graphSearchInputSwitchSeq !== kbSwitchSeq) return
+  if (graphSearchInputQuery !== null && graphSearchInputQuery !== value) return
 
   // First try the already-loaded remote suggestions — if the user picked a
   // keyword whose results are on screen, fire the first match immediately.
+  // Each Enter supersedes the previous one; a KB switch, a newer graph search
+  // or unmount also bumps the sequence so a late response cannot navigate.
+  const seq = ++graphEnterSeq
+  const switchSeq = kbSwitchSeq
+  const kbId = props.knowledgeBaseId
+  const isCurrent = () =>
+    !isUnmounted && seq === graphEnterSeq && switchSeq === kbSwitchSeq && kbId === props.knowledgeBaseId
   const match = graphSearchOptions.value.find(opt =>
     opt.label.toLowerCase().includes(value.toLowerCase()) ||
     opt.value.toLowerCase().includes(value.toLowerCase())
@@ -5289,12 +5593,14 @@ async function handleGraphSearchEnter(context: { inputValue: string }) {
   // network still pending). Run a one-shot search so Enter still navigates
   // somewhere useful rather than silently doing nothing.
   try {
-    const res = await searchWikiPages(props.knowledgeBaseId, value, 1)
+    const res = await searchWikiPages(kbId, value, 1)
+    if (!isCurrent()) return
     const pages: WikiPage[] = (res as any)?.data?.pages || (res as any)?.pages || []
     if (pages.length > 0) {
       handleGraphSearchSelect(pages[0].slug)
     }
   } catch (e) {
+    if (!isCurrent()) return
     console.error('Wiki search failed on enter:', e)
   }
 }
@@ -5304,17 +5610,75 @@ async function handleGraphSearchEnter(context: { inputValue: string }) {
 // `searchResults = null` snaps back to the bucketed view without refetching
 // anything — the buckets still hold whatever the user scrolled in before
 // they started searching.
-let searchTimer: ReturnType<typeof setTimeout> | null = null
+// flush:'sync' so an in-flight response is invalidated in the same tick the
+// query changes; a pre-flush watcher would leave a window where it could win.
 watch(searchQuery, (val) => {
-  if (searchTimer) clearTimeout(searchTimer)
+  invalidateSidebarSearch()
+  if (!val || !val.trim()) {
+    searchResults.value = null
+    return
+  }
   searchTimer = setTimeout(() => {
-    if (!val || !val.trim()) {
-      searchResults.value = null
-    } else {
-      doSearch()
-    }
+    searchTimer = null
+    doSearch()
   }, 300)
-})
+}, { flush: 'sync' })
+
+// Search results belong to one KB; drop everything tied to the previous one.
+watch(() => props.knowledgeBaseId, () => {
+  kbSwitchSeq++
+  indexLoadSeq++
+  graphSearchInputSwitchSeq = null
+  graphSearchInputQuery = null
+  graphSelectSeq++
+  graphSearchClearSeq++
+  graphLoadSeq++
+  graphDrawerSeq++
+  pagesLoadSeq++
+  clearGraphRouteSlugTimer()
+  clearGraphSearchClearTimer()
+  clearPendingGraphClickTimer()
+  if (statsTimer) {
+    clearInterval(statsTimer)
+    statsTimer = null
+  }
+  // Forget every in-flight loadPages owner; their late finally is a no-op.
+  activePageLoadIds.clear()
+  invalidateSidebarSearch() // also syncs loading
+  invalidateGraphSearch()
+  searchQuery.value = ''
+  graphSearchValue.value = ''
+  searchResults.value = null
+  graphSearchOptions.value = []
+  graphSearchDefaultOptions.value = []
+  pages.value = []
+  pagesByType.value = {}
+  graphLoading.value = false
+  graphData.value = null
+  graphNodes = []
+  graphSelectedSlug.value = null
+  graphHighlightSlug.value = null
+  // Reader, index, drawer and canvas state belong to the previous KB. Do not
+  // reload here: the KB-keyed mount (or an explicit caller) owns loading.
+  selectedPage.value = null
+  activeSystemView.value = ''
+  indexMarkdown.value = ''
+  indexAvailable.value = false
+  indexLoading.value = false
+  indexSections.value = {}
+  indexSectionIdx.value = 0
+  navHistory.value = []
+  graphDrawerVisible.value = false
+  graphDrawerPage.value = null
+  graphReady.value = false
+  graphNodeElsRef = []
+  graphEdgeElsRef = []
+  graphAdjacencyRef = new Map()
+  disposeGraphPanZoom()
+  graphPanZoomRef = null
+  graphSvg = null
+  if (graphRef.value) graphRef.value.innerHTML = ''
+}, { flush: 'sync' })
 
 watch(() => props.view, (v) => {
   if (v === 'graph') {
@@ -5356,10 +5720,27 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
-  disposeGraphPanZoom()
+  isUnmounted = true
+  kbSwitchSeq++
+  indexLoadSeq++
+  graphSearchInputSwitchSeq = null
+  graphSearchInputQuery = null
+  graphSelectSeq++
+  graphSearchClearSeq++
+  graphLoadSeq++
+  graphDrawerSeq++
+  pagesLoadSeq++
+  clearGraphRouteSlugTimer()
+  clearGraphSearchClearTimer()
+  clearPendingGraphClickTimer()
   if (statsTimer) {
     clearInterval(statsTimer)
+    statsTimer = null
   }
+  activePageLoadIds.clear()
+  invalidateSidebarSearch() // also syncs loading
+  invalidateGraphSearch()
+  disposeGraphPanZoom()
   if (graphHoverLeaveTimer) {
     clearTimeout(graphHoverLeaveTimer)
     graphHoverLeaveTimer = null
