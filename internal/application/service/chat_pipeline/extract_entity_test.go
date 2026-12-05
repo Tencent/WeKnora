@@ -300,6 +300,7 @@ func TestIsLikelyLanguageTag(t *testing.T) {
 }
 
 func TestNewExtractorUsesGraphOutputBudget(t *testing.T) {
+	t.Setenv("GRAPH_ENTITY_EXTRACTION_MAX_TOKENS", "")
 	extractor := NewExtractor(nil, nil)
 	if got := extractor.chatOpt.MaxTokens; got != 8192 {
 		t.Fatalf("MaxTokens = %d, want 8192", got)
