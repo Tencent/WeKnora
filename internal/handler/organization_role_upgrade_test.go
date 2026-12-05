@@ -41,11 +41,26 @@ func TestRequestRoleUpgradeErrorMapping(t *testing.T) {
 		code    apperrors.ErrorCode
 		message string
 	}{
-		{"already admin", service.ErrAlreadyAdmin, http.StatusBadRequest, apperrors.ErrValidation, "You are already an admin"},
-		{"not a member", service.ErrTenantNotInOrg, http.StatusBadRequest, apperrors.ErrValidation, "You are not a member of this organization"},
-		{"same or lower role", service.ErrCannotUpgradeToSameRole, http.StatusBadRequest, apperrors.ErrValidation, "Cannot request upgrade to same or lower role"},
-		{"pending request", service.ErrPendingRequestExists, http.StatusBadRequest, apperrors.ErrValidation, "You already have a pending upgrade request"},
-		{"unexpected error", errors.New("database unavailable"), http.StatusInternalServerError, apperrors.ErrInternalServer, "Failed to submit upgrade request"},
+		{
+			"already admin", service.ErrAlreadyAdmin, http.StatusBadRequest,
+			apperrors.ErrValidation, "You are already an admin",
+		},
+		{
+			"not a member", service.ErrTenantNotInOrg, http.StatusBadRequest,
+			apperrors.ErrValidation, "You are not a member of this organization",
+		},
+		{
+			"same or lower role", service.ErrCannotUpgradeToSameRole, http.StatusBadRequest,
+			apperrors.ErrValidation, "Cannot request upgrade to same or lower role",
+		},
+		{
+			"pending request", service.ErrPendingRequestExists, http.StatusBadRequest,
+			apperrors.ErrValidation, "You already have a pending upgrade request",
+		},
+		{
+			"unexpected error", errors.New("database unavailable"), http.StatusInternalServerError,
+			apperrors.ErrInternalServer, "Failed to submit upgrade request",
+		},
 		{"success", nil, http.StatusOK, 0, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -59,7 +74,9 @@ func TestRequestRoleUpgradeErrorMapping(t *testing.T) {
 			})
 			router.POST("/organizations/:id/request-upgrade", h.RequestRoleUpgrade)
 			recorder := httptest.NewRecorder()
-			request := httptest.NewRequest(http.MethodPost, "/organizations/org/request-upgrade", strings.NewReader(`{"requested_role":"editor"}`))
+			request := httptest.NewRequest(
+				http.MethodPost, "/organizations/org/request-upgrade", strings.NewReader(`{"requested_role":"editor"}`),
+			)
 			request.Header.Set("Content-Type", "application/json")
 			router.ServeHTTP(recorder, request)
 
