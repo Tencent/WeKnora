@@ -70,10 +70,14 @@ type ClientConfig struct {
 
 // mcpGoClient wraps mark3labs/mcp-go client to implement our MCPClient interface
 type mcpGoClient struct {
-	service      *types.MCPService
-	client       *client.Client
-	discovery    *discoverTransport
-	oauth        *oauthRuntime
+	service   *types.MCPService
+	client    *client.Client
+	discovery *discoverTransport
+	oauth     *oauthRuntime
+	// clientConfig is the config this client was built from, kept so
+	// Initialize can rebuild the client on another transport (legacy SSE
+	// fallback) without re-deriving OAuth wiring from the caller.
+	clientConfig ClientConfig
 	connected    atomic.Bool
 	initialized  atomic.Bool
 	metadataMu   sync.RWMutex
@@ -286,9 +290,10 @@ func NewMCPClient(config *ClientConfig) (MCPClient, error) {
 	discovery := &discoverTransport{HTTPConnection: connection}
 	mcpClient := client.NewClient(discovery, client.WithDiscoverTimeout(discoverProbeTimeout(config.Service)))
 	instance := &mcpGoClient{
-		service:   config.Service,
-		client:    mcpClient,
-		discovery: discovery,
+		service:      config.Service,
+		client:       mcpClient,
+		discovery:    discovery,
+		clientConfig: *config,
 	}
 	if useOAuth {
 		instance.oauth = newOAuthRuntime(
@@ -490,6 +495,21 @@ func (c *mcpGoClient) Initialize(ctx context.Context) (*InitializeResult, error)
 		}
 		return result, err
 	})
+	if err != nil && errors.Is(err, transport.ErrLegacySSEServer) &&
+		c.service.TransportType == types.MCPTransportHTTPStreamable {
+		// The server answered the Streamable HTTP initialize POST with a
+		// 4xx: per the MCP spec's backwards-compatibility section it most
+		// likely only speaks legacy POST-init SSE (Tencent/WeKnora#1913).
+		// The SDK reports the signal but never switches transports itself,
+		// so retry once on a fresh SSE client.
+		if legacyResult, ferr := c.fallbackToLegacySSE(ctx, req); ferr == nil {
+			result, err = legacyResult, nil
+		} else {
+			c.checkErrorAndDisconnectIfNeeded(err)
+			return nil, fmt.Errorf(
+				"failed to initialize: %w (legacy SSE fallback also failed: %v)", err, ferr)
+		}
+	}
 	if err == nil && c.shouldReprobe(ctx, result.ProtocolVersion) {
 		if modern := c.adoptModernProbe(ctx, req); modern != nil {
 			result = modern
@@ -573,6 +593,63 @@ func (c *mcpGoClient) shouldReprobe(ctx context.Context, version string) bool {
 	}
 	deadline, ok := ctx.Deadline()
 	return !ok || time.Until(deadline) >= discoverProbeTimeout(c.service)
+}
+
+// fallbackToLegacySSE rebuilds this client on the legacy POST-init SSE
+// transport and retries the initialize handshake once. It mirrors the
+// adoptModernProbe swap: the old Streamable HTTP client is closed first,
+// and on success the new client's SDK client, discovery transport and OAuth
+// runtime are adopted so later calls keep working on the live connection.
+// The caller's stored service record is not rewritten — only this client's
+// in-memory copy switches transport, so a later reconnect re-reads the
+// configured transport and may try Streamable HTTP again.
+func (c *mcpGoClient) fallbackToLegacySSE(
+	ctx context.Context, req mcp.InitializeRequest,
+) (*mcp.InitializeResult, error) {
+	serviceURL := ""
+	if c.service.URL != nil {
+		serviceURL = *c.service.URL
+	}
+	logger.Warnf(ctx, "MCP initialize over Streamable HTTP was rejected for %s; "+
+		"falling back to legacy POST-init SSE (server likely only speaks the legacy transport)",
+		secutils.SanitizeForLog(serviceURL))
+
+	svc := *c.service
+	svc.TransportType = types.MCPTransportSSE
+	cfg := c.clientConfig
+	cfg.Service = &svc
+	legacy, err := NewMCPClient(&cfg)
+	if err != nil {
+		return nil, fmt.Errorf("build legacy SSE client: %w", err)
+	}
+	legacyClient := legacy.(*mcpGoClient)
+	// The SSE transport holds its GET stream open for the connection
+	// lifetime, so Start must not run on the initialize call's context:
+	// initializeClient cancels it as soon as Initialize returns, which
+	// would close the stream and delete the server-side session before
+	// the first tool call. The endpoint wait is still bounded by the
+	// service timeout (WithEndpointTimeout), and Disconnect closes the
+	// stream on shutdown.
+	if err := legacyClient.Connect(context.WithoutCancel(ctx)); err != nil {
+		_ = legacyClient.Disconnect()
+		return nil, fmt.Errorf("connect legacy SSE client: %w", err)
+	}
+	result, err := legacyClient.client.Initialize(ctx, req)
+	if err != nil {
+		_ = legacyClient.Disconnect()
+		return nil, fmt.Errorf("initialize legacy SSE client: %w", err)
+	}
+	// Adopt the working connection and close the rejected one. Disconnect
+	// clears this client's connection state; the adopt restores it.
+	_ = c.Disconnect()
+	legacyClient.client.OnConnectionLost(c.onConnectionLost)
+	c.client = legacyClient.client
+	c.discovery = legacyClient.discovery
+	c.oauth = legacyClient.oauth
+	c.newProbe = legacyClient.newProbe
+	c.service = &svc
+	c.connected.Store(true)
+	return result, nil
 }
 
 // A second Initialize on the live client would send server/discover without
