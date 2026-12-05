@@ -1,5 +1,19 @@
 # 专项进度与交付台账
 
+## Uniform test release: 1b811524
+
+APP, Worker, Frontend and DocReader now run exact `1b811524eeef3e64ad88b3c236e62fed53b3113a` in the existing eight-container test environment. Actual PostgreSQL schema3061 is clean. Real Orca browser dataset import/export/version roundtrip, actual Codex list_knowledge_bases, 14-tool Go Personal MCP protocol and three-mode DocReader XLSX fixture acceptance passed. The imported public-repository 300-question dataset remains entirely unreviewed; zero evaluation runs were created. Business originals, new-source business A/B, model-cost improvement and production release remain NOT_RUN. See [deployment and acceptance](156-unified-test-release-and-real-clients.md) and [sanitized runtime evidence](evidence/1b811524-unified-test-runtime.json).
+
+#497 is merged but absent from deployed1b. #499 snapshot-scoped delete-all is separate development: its identical baseline/candidate SQLite/PostgreSQL race artifact passed (six actual baseline row-loss failures; each candidate case passed three times); other applicable CI is still pending and it is NOT_DEPLOYED. See [database artifact verification](evidence/pr-499-session-delete-database-artifact.json). No production change is claimed.
+
+## Batch155 source checkpoint
+
+Frozen local `221065525c6b3f67de36816db59d1f97eaf30b7a`; upstream final `71c32af9273482e0dad013d0e3bea2f4d719516c`. Registry **851 REVIEWED / 0 STALE**; original853 **16 PENDING**; full1242 **391 PENDING**.
+
+25 first-public originals =24 first independent reviews +1 recovered private review. Five existing primary bindings and two dependency-only records add0 reviews. See [155-module-batch-source-review.md](155-module-batch-source-review.md) and [source receipts](evidence/batch155-source-coverage.json).
+
+SOURCE_REVIEW_ONLY. Root CI/deployment/Orca/Codex/MCP/3059/RPC evidence remains separately attributed; no business A/B or production completion is asserted by this documentation batch.
+
 ## Batch153 source checkpoint
 
 Frozen local `b16513074f7569d29a4c69610c99b1e716589e41`; upstream final `71c32af9273482e0dad013d0e3bea2f4d719516c`. Registry **826 REVIEWED / 0 STALE**; original853 **41 PENDING**; full1242 **416 PENDING**.

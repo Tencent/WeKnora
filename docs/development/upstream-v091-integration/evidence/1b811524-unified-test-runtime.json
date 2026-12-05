@@ -1,0 +1,299 @@
+{
+  "schema_version": 1,
+  "source_sha": "1b811524eeef3e64ad88b3c236e62fed53b3113a",
+  "scope": "ACTUAL_SINGLE_TEST_ENVIRONMENT_NOT_PRODUCTION",
+  "source_receipt_sha256": {
+    "release-1b811524-image-verification.json": "1d15b10e31afe27d559b44863b80e962eca10098e1140750702dc972f9861189",
+    "test-host-1b811524-switch-start-frontend.json": "8c5f92b27205b6c986add8f5bdcde5f3dd66fc6906ac65df6b4ee9f78fca0b01",
+    "test-host-1b811524-migration-proof.json": "7cb6e145ba98080a52f89851e5e2234b9165ec238799dab7f04de6a72634dcf8",
+    "test-host-1b811524-pre3061-backup.json": "947b86e6dc996eec1d13ccee9c19828236976e736865c6c94b17b6db796ba3fb",
+    "test-host-1b811524-docreader-rpc-fixture.json": "26184337481183d8938bbaf9c540f88b6708853377b7c71c79b8d7161d4a380a",
+    "test-host-1b811524-codex-acceptance.json": "aab044bea65392b07e03affc8bf304c82213cfad6ff0f3f7b26ec57fb3a9c46e",
+    "test-host-1b811524-web-and-mcp.json": "54828750f9dbe6a1bb9b7784ef81db377c734e366666cc3e17f4824c57b0d19f",
+    "test-host-1b811524-dataset-ui-roundtrip.json": "1a196ffd8d861ae822266912612c46da1009c0cfc5ab936f943571b880c59fe1",
+    "test-host-1b811524-entry-dns-reload.json": "105ff6a9672284ec0250e2b02b0f28ffbd578d86a20f30311c6ccb61437ad1a4",
+    "test-host-readmission-current.json": "0ea0964fc826382e83efe8c1fb57836d8457acac948cad232dff241eb1d40743",
+    "test-host-1b811524-dataset-postgres-proof.json": "cbcd38d42002260fa92b7305f74a37a76ca9dd507f28c2e94c4a539e0598e1bc"
+  },
+  "images": [
+    {
+      "component": "app",
+      "source_sha": "1b811524eeef3e64ad88b3c236e62fed53b3113a",
+      "image_id": "sha256:adc2c08f3bae706e6bf6f89750a90e31021884648dee0e1288c30bd88c51adf2",
+      "archive_sha256": "18ff05f24fb0167963cf74fdd0b8d2b4fff2915557ca85b525370d49fe53c2cf",
+      "archive_bytes": 665675492
+    },
+    {
+      "component": "frontend",
+      "source_sha": "1b811524eeef3e64ad88b3c236e62fed53b3113a",
+      "image_id": "sha256:a0cdf4670f5f68a060ca671fce88735a52171dd68b74227acbd689eb7b82bd73",
+      "archive_sha256": "b5d385f40639da6f391fc4343934dcc10593b70d5db97bfe575c5440905c8e37",
+      "archive_bytes": 35888293
+    },
+    {
+      "component": "docreader",
+      "source_sha": "1b811524eeef3e64ad88b3c236e62fed53b3113a",
+      "image_id": "sha256:cfb83ac158ffe1da4c4ead3caf9f0b97988dfea31be9502074a7981619b23526",
+      "archive_sha256": "818bacdeb9a443f47c5490d304794eceaa951402336ed1453bb413927f8dbfb1",
+      "archive_bytes": 1693931131
+    }
+  ],
+  "services": {
+    "frontend": {
+      "image_id": "sha256:a0cdf4670f5f68a060ca671fce88735a52171dd68b74227acbd689eb7b82bd73",
+      "running": true,
+      "health": "UNREPORTED",
+      "revision": "1b811524eeef3e64ad88b3c236e62fed53b3113a",
+      "memory": 268435456,
+      "memory_swap": 268435456
+    },
+    "worker2": {
+      "image_id": "sha256:adc2c08f3bae706e6bf6f89750a90e31021884648dee0e1288c30bd88c51adf2",
+      "running": true,
+      "health": "healthy",
+      "revision": "1b811524eeef3e64ad88b3c236e62fed53b3113a",
+      "memory": 3221225472,
+      "memory_swap": 3221225472
+    },
+    "app": {
+      "image_id": "sha256:adc2c08f3bae706e6bf6f89750a90e31021884648dee0e1288c30bd88c51adf2",
+      "running": true,
+      "health": "healthy",
+      "revision": "1b811524eeef3e64ad88b3c236e62fed53b3113a",
+      "memory": 3221225472,
+      "memory_swap": 3221225472
+    },
+    "docreader": {
+      "image_id": "sha256:cfb83ac158ffe1da4c4ead3caf9f0b97988dfea31be9502074a7981619b23526",
+      "running": true,
+      "health": "healthy",
+      "revision": "1b811524eeef3e64ad88b3c236e62fed53b3113a",
+      "memory": 2147483648,
+      "memory_swap": 2147483648
+    },
+    "redis": {
+      "image_id": "sha256:426f6fb54a1b82a2254bce70e5f4a72d15c14ecd3cc70d799465b956e7a32548",
+      "running": true,
+      "health": "UNREPORTED",
+      "revision": null,
+      "memory": 536870912,
+      "memory_swap": -1
+    },
+    "entry": {
+      "image_id": "sha256:8e69814e4e4675b190e312b03a513f5ca1de396b519af8f96e4472751ed00b51",
+      "running": true,
+      "health": "UNREPORTED",
+      "revision": "1444b404b2cc71605cac59e29579160056e1fd32",
+      "memory": 134217728,
+      "memory_swap": -1
+    },
+    "entry-preview": {
+      "image_id": "sha256:8e69814e4e4675b190e312b03a513f5ca1de396b519af8f96e4472751ed00b51",
+      "running": true,
+      "health": "UNREPORTED",
+      "revision": "1444b404b2cc71605cac59e29579160056e1fd32",
+      "memory": 134217728,
+      "memory_swap": -1
+    },
+    "postgres": {
+      "image_id": "sha256:d6fb8f50e25ea880d20e3acad6862931f97cb23abf4efa9c6256d2e112ed8de4",
+      "running": true,
+      "health": "healthy",
+      "revision": null,
+      "memory": 2147483648,
+      "memory_swap": -1
+    }
+  },
+  "postgres_migration": {
+    "version": 3061,
+    "dirty": false,
+    "knowledge_content_clocks": true,
+    "knowledge_base_content_clocks": true,
+    "clock_trigger_count": 3,
+    "oauth_tz_column_count": 5,
+    "status": "PASS",
+    "source": "1b811524eeef3e64ad88b3c236e62fed53b3113a",
+    "utc": "2026-12-04T23:29:01.992852+00:00",
+    "mysql_operations": false
+  },
+  "pre_migration_backup": {
+    "archive_bytes": 2034174,
+    "archive_sha256": "faf9c03fa282826a34d33ab9ce1b7ac0c29849307e7737334767027ed2f71d36",
+    "schema_before": 3060,
+    "schema_after": 3060,
+    "dirty": false,
+    "restore_executed": false
+  },
+  "docreader_rpc": {
+    "status": "PASS",
+    "transport": "ACTUAL_RUNNING_DOCREADER_READ_RPC",
+    "cases": [
+      {
+        "mode": "row-aware",
+        "checks": {
+          "leading_zero": true,
+          "date": true,
+          "displayed_percent": true,
+          "technical_punctuation": true,
+          "source_ranges_valid": true
+        },
+        "chunking_policy": 0,
+        "parser_chunk_count": 0,
+        "segment_count": 1,
+        "protected_segment_chunk_count": 1,
+        "source_block_count": 1
+      },
+      {
+        "mode": "auto",
+        "checks": {
+          "leading_zero": true,
+          "date": true,
+          "displayed_percent": true,
+          "technical_punctuation": true,
+          "source_ranges_valid": true
+        },
+        "chunking_policy": 0,
+        "parser_chunk_count": 0,
+        "segment_count": 1,
+        "protected_segment_chunk_count": 1,
+        "source_block_count": 1
+      },
+      {
+        "mode": "legacy",
+        "checks": {
+          "leading_zero": true,
+          "date": true,
+          "displayed_percent": true,
+          "technical_punctuation": true,
+          "source_ranges_valid": true
+        },
+        "chunking_policy": 0,
+        "parser_chunk_count": 0,
+        "segment_count": 0,
+        "protected_segment_chunk_count": 0,
+        "source_block_count": 1
+      }
+    ],
+    "input_bytes": 4963,
+    "fixture_only": true,
+    "business_file_fidelity": "NOT_RUN",
+    "model_calls_requested": 0,
+    "index_writes": 0,
+    "utc": "2026-12-04T23:35:02.697245+00:00",
+    "source": "1b811524eeef3e64ad88b3c236e62fed53b3113a"
+  },
+  "codex": {
+    "source": "1b811524eeef3e64ad88b3c236e62fed53b3113a",
+    "client": "ACTUAL_CODEX_CLI",
+    "status": "PASS",
+    "exit_code": 0,
+    "timed_out": false,
+    "mcp_events": [
+      {
+        "event": "item.started",
+        "server": "knowhub_acceptance",
+        "tool": "list_knowledge_bases",
+        "status": "in_progress"
+      },
+      {
+        "event": "item.completed",
+        "server": "knowhub_acceptance",
+        "tool": "list_knowledge_bases",
+        "status": "completed"
+      }
+    ],
+    "backend_model_calls_requested": 0,
+    "business_retrieval_quality": "NOT_RUN",
+    "codex_inference": "ONE_BOUNDED_ACCEPTANCE_INVOCATION_NOT_ENTERPRISE_BILLING_MEASUREMENT"
+  },
+  "personal_mcp": {
+    "initialize": "PASS",
+    "initialized_notification": {
+      "http_status": 202
+    },
+    "tools_list": "PASS",
+    "tool_count": 14,
+    "tool_names": [
+      "add_document",
+      "get_document_processing_status",
+      "get_knowledge_base",
+      "grep_chunks",
+      "list_documents",
+      "list_knowledge_bases",
+      "list_writable_knowledge_bases",
+      "read_document",
+      "search_documents",
+      "search_knowledge",
+      "upload_document",
+      "wiki_index",
+      "wiki_read_page",
+      "wiki_search"
+    ],
+    "model_calls_requested": 0,
+    "client": "CONTROLLED_HTTP_PROTOCOL_PROBE_NOT_CODEX_CLIENT"
+  },
+  "browser_api_status": [
+    200,
+    200,
+    200
+  ],
+  "dataset_ui_roundtrip": {
+    "backend_model_calls_requested": 0,
+    "browser_export_events": 2,
+    "canonical_export_import_roundtrip": "PASS",
+    "dataset_id": "enterprise-dev-300",
+    "evaluation_runs_created": 0,
+    "independent_domain_review": "NOT_RUN",
+    "live_business_AB": "NOT_RUN",
+    "observed_run_count": 0,
+    "os_download_bytes": "NOT_RUN",
+    "passage_count": 240,
+    "question_count": 300,
+    "scope": "PUBLIC_REPOSITORY_DRAFT_DATASET_NOT_REAL_BUSINESS_EVALUATION",
+    "status": "PASS",
+    "unreviewed_questions": 300,
+    "version": "320ef260b72b810bebfc3bdb56c99652470fc4d64389256281a0f5a631d12ba3",
+    "version_count": 1
+  },
+  "resource_observed_utc": "2026-12-05T00:27:06.777734+00:00",
+  "resource_admission": {
+    "stage": [],
+    "start": []
+  },
+  "mysql": {
+    "port_3306_listening": true,
+    "operations_performed": false,
+    "processes": [
+      {
+        "name": "mysqld",
+        "state": "S",
+        "force_recovery_argument": false,
+        "recovery_reference": false
+      }
+    ]
+  },
+  "limits": {
+    "business_original_office_fidelity": "NOT_RUN",
+    "new_source_business_ab": "NOT_RUN",
+    "full_300_business_evaluation": "NOT_RUN",
+    "production_deployment": "NOT_RUN",
+    "backup_restore": "NOT_RUN",
+    "wiki_review_api_live_authority_matrix": "NOT_RUN",
+    "paid_model_cost_improvement": "NOT_RUN",
+    "independent_harness": "WAIVED_BY_USER",
+    "embedding_ceiling_pr497_in_this_deployment": false,
+    "session_delete_pr499_in_this_deployment": false
+  },
+  "dataset_postgres_metadata": {
+    "version_rows": 1,
+    "retained_question_count": 300,
+    "retained_passage_count": 240,
+    "status": "PASS",
+    "source": "1b811524eeef3e64ad88b3c236e62fed53b3113a",
+    "utc": "2026-12-05T00:31:29.315042+00:00",
+    "mysql_operations": false,
+    "scope": "PUBLIC_REPOSITORY_DRAFT_DATASET_METADATA_ONLY",
+    "payload_read": false,
+    "model_calls_requested": 0
+  }
+}
