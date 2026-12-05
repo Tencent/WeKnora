@@ -353,6 +353,13 @@ class MHTMLParser(BaseParser):
                 self._rewrite_image_sources(soup, image_aliases, base_location)
             self._unwrap_whitespace_only_inline(soup)
             text_fallback = soup.get_text(separator="\n", strip=True)
+            # A caption before the first row makes markdownify omit its header separator.
+            # Keep the caption as a block immediately before its own table.
+            for caption in soup.find_all("caption"):
+                table = caption.find_parent("table")
+                if table is not None:
+                    caption.name = "p"
+                    table.insert_before(caption.extract())
             self._escape_table_cell_pipes(soup)
             self._move_table_footer_rows_after_body(soup)
             # markdownify writes only the alt text of an image in a table cell
