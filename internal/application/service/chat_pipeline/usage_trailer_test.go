@@ -67,14 +67,6 @@ func (b *syncEventBus) finalAnswerEvents() []event.AgentFinalAnswerData {
 	return out
 }
 
-// openStreamChat returns a buffered channel preloaded with chunks and never
-// closes it, so the stream plugin blocks on the channel until ctx is cancelled
-// — deterministically exercising the ctx.Done() branch.
-type openStreamChat struct {
-	chunks      []types.StreamResponse
-	closeStream bool
-}
-
 func TestStreamReportsEmptyLengthTruncation(t *testing.T) {
 	bus := &syncEventBus{}
 	model := &openStreamChat{closeStream: true, chunks: []types.StreamResponse{
