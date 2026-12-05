@@ -31,6 +31,7 @@ import {
   resolvePreviewKind,
   shouldPrettyPrintJson,
   sniffPreview,
+  readPreviewText,
   isValidUTF8,
   type FilePreviewKind,
 } from '@/utils/filePreview';
@@ -674,7 +675,9 @@ async function loadPreview() {
         break;
       }
       case 'text': {
-        await renderText(blob, ft);
+        const text = await readPreviewText(blob);
+        if (isStaleLoad()) return;
+        renderTextContent(text, ft);
         break;
       }
       case 'markdown': {
