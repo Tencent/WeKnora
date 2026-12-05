@@ -100,6 +100,38 @@
         </div>
       </div>
 
+      <!-- Child Chunk Overlap — the default checkbox owns the mode: checked
+           keeps the backend-derived 20% of child size (slider disabled, but
+           the displayed value live-tracks child-size changes); unchecking
+           enables the slider with an explicit value, 0 allowed. -->
+      <div v-if="localEnableParentChild" class="setting-row">
+        <div class="setting-info">
+          <label>{{ $t('knowledgeEditor.chunking.childChunkOverlapLabel') }}</label>
+          <p class="desc">{{ $t('knowledgeEditor.chunking.childChunkOverlapDescription') }}</p>
+          <t-checkbox
+            v-model="childOverlapUseDefault"
+            class="child-overlap-default"
+            @change="handleChildOverlapDefaultChange"
+          >
+            {{ $t('knowledgeEditor.chunking.childOverlapUseDefault') }}
+          </t-checkbox>
+        </div>
+        <div class="setting-control">
+          <div class="slider-container">
+            <t-slider
+              v-model="localChildChunkOverlap"
+              :min="0"
+              :max="maxChildChunkOverlap"
+              :step="1"
+              :disabled="childOverlapUseDefault"
+              @change="handleChildChunkOverlapChange"
+              :style="sliderStyle"
+            />
+            <span class="value-display">{{ localChildChunkOverlap }} {{ $t('knowledgeEditor.chunking.characters') }}</span>
+          </div>
+        </div>
+      </div>
+
       <!-- Chunk Size — single-level mode only. With parent-child chunking
            on, this value is never read by the splitter, so the row is
            hidden instead of inviting edits to a dead control. -->
@@ -252,6 +284,8 @@ interface ChunkingConfig {
   enableParentChild: boolean
   parentChunkSize: number
   childChunkSize: number
+  /** undefined/null = auto (backend derives childChunkSize / 5); 0 disables. */
+  childChunkOverlap?: number | null
   // Adaptive chunking strategy. Empty string = legacy / not set.
   strategy?: string
   // Cap chunk size in approx tokens. 0 = char-based budget only.
@@ -277,6 +311,22 @@ const chunkOverlapMarks = { 0: '0', 250: '250', 500: '500' }
 const parentChunkSizeMarks = { 512: '512', 2048: '2048', 4096: '4096', 8192: '8192' }
 const childChunkSizeMarks = { 64: '64', 384: '384', 1024: '1024', 2048: '2048' }
 
+// Child overlap default/custom model. Mirrors the backend: a nil
+// child_chunk_overlap derives childSize/5 (chunker.DeriveParentChildConfigs),
+// so the checked "use default" state must keep tracking child size changes
+// instead of freezing the derived number at first render. The splitter
+// additionally caps any overlap at childSize/2 (ensureDefaults); the 500
+// ceiling matches the single-level overlap slider.
+function derivedChildOverlap(childSize: number): number {
+  return Math.floor(childSize / 5)
+}
+function maxChildOverlapFor(childSize: number): number {
+  return Math.min(500, Math.floor(childSize / 2))
+}
+function clampChildOverlap(childSize: number, overlap: number): number {
+  return Math.max(0, Math.min(overlap, maxChildOverlapFor(childSize)))
+}
+
 const emit = defineEmits<{
   'update:config': [value: ChunkingConfig]
 }>()
@@ -289,6 +339,11 @@ const localSeparators = ref([...props.config.separators])
 const localEnableParentChild = ref(props.config.enableParentChild ?? false)
 const localParentChunkSize = ref(props.config.parentChunkSize || 4096)
 const localChildChunkSize = ref(props.config.childChunkSize || 384)
+const childOverlapUseDefault = ref(props.config.childChunkOverlap == null)
+const localChildChunkOverlap = ref(clampChildOverlap(
+  localChildChunkSize.value,
+  props.config.childChunkOverlap ?? derivedChildOverlap(localChildChunkSize.value)
+))
 const localStrategy = ref(props.config.strategy ?? '')
 const localTokenLimit = ref(props.config.tokenLimit ?? 0)
 const localLanguages = ref<string[]>([...(props.config.languages ?? [])])
@@ -326,6 +381,8 @@ const currentStrategyInfo = computed(() => {
 
 const advancedDisabled = computed(() => localStrategy.value === 'legacy')
 
+const maxChildChunkOverlap = computed(() => maxChildOverlapFor(localChildChunkSize.value))
+
 // Parent-child mode relabels the overlap row: the configured overlap is
 // reused by the parent splitter, while child overlap is derived by the
 // backend as childSize/5 (see chunker.DeriveParentChildConfigs). The
@@ -360,6 +417,9 @@ const debugConfig = computed(() => ({
   enableParentChild: localEnableParentChild.value,
   parentChunkSize: localParentChunkSize.value,
   childChunkSize: localChildChunkSize.value,
+  // The default sends undefined so the preview exercises the same backend
+  // derivation (childSize/5) that ingestion will use.
+  childChunkOverlap: childOverlapUseDefault.value ? undefined : localChildChunkOverlap.value,
   strategy: localStrategy.value,
   tokenLimit: localTokenLimit.value,
   languages: localLanguages.value
@@ -389,6 +449,11 @@ watch(() => props.config, (newConfig) => {
   localEnableParentChild.value = newConfig.enableParentChild ?? false
   localParentChunkSize.value = newConfig.parentChunkSize || 4096
   localChildChunkSize.value = newConfig.childChunkSize || 384
+  childOverlapUseDefault.value = newConfig.childChunkOverlap == null
+  localChildChunkOverlap.value = clampChildOverlap(
+    localChildChunkSize.value,
+    newConfig.childChunkOverlap ?? derivedChildOverlap(localChildChunkSize.value)
+  )
   localStrategy.value = newConfig.strategy ?? ''
   localTokenLimit.value = newConfig.tokenLimit ?? 0
   localLanguages.value = [...(newConfig.languages ?? [])]
@@ -399,7 +464,23 @@ const handleChunkOverlapChange = () => { emitUpdate() }
 const handleSeparatorsChange = () => { emitUpdate() }
 const handleParentChildChange = () => { emitUpdate() }
 const handleParentChunkSizeChange = () => { emitUpdate() }
-const handleChildChunkSizeChange = () => { emitUpdate() }
+const handleChildChunkSizeChange = () => {
+  // The default overlap follows the new child size; a custom overlap keeps
+  // its value and is only re-clamped to the new ceiling.
+  localChildChunkOverlap.value = childOverlapUseDefault.value
+    ? derivedChildOverlap(localChildChunkSize.value)
+    : clampChildOverlap(localChildChunkSize.value, localChildChunkOverlap.value)
+  emitUpdate()
+}
+const handleChildOverlapDefaultChange = (checked: boolean) => {
+  if (checked) {
+    // Back to the derived default; the emitted config drops the explicit value.
+    localChildChunkOverlap.value = derivedChildOverlap(localChildChunkSize.value)
+  }
+  // Unchecking keeps the displayed derived value as the custom starting point.
+  emitUpdate()
+}
+const handleChildChunkOverlapChange = () => { emitUpdate() }
 const handleStrategyChange = () => { emitUpdate() }
 const handleTokenLimitChange = () => { emitUpdate() }
 const handleLanguagesChange = () => { emitUpdate() }
@@ -416,6 +497,9 @@ const emitUpdate = () => {
     enableParentChild: localEnableParentChild.value,
     parentChunkSize: localParentChunkSize.value,
     childChunkSize: localChildChunkSize.value,
+    // The default emits undefined so the stored config keeps the
+    // backend-derived childSize/5 semantics instead of freezing today's number.
+    childChunkOverlap: childOverlapUseDefault.value ? undefined : localChildChunkOverlap.value,
     strategy: localStrategy.value,
     tokenLimit: localTokenLimit.value,
     languages: [...localLanguages.value]
@@ -577,6 +661,14 @@ const emitUpdate = () => {
   font-weight: 500;
   min-width: 80px;
   text-align: right;
+}
+
+// The "use default" checkbox sits under the description in the info column;
+// while checked, the slider on the right is disabled but keeps showing the
+// derived value.
+.child-overlap-default {
+  display: flex;
+  margin-top: 8px;
 }
 
 .advanced-toggle {

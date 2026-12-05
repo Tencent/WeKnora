@@ -178,6 +178,7 @@ graph TB
 | `enable_parent_child` | bool | false | 启用父子分块策略 |
 | `parent_chunk_size` | int | 4096 | 父分块大小（用于返回上下文） |
 | `child_chunk_size` | int | 384 | 子分块大小（用于嵌入检索） |
+| `child_chunk_overlap` | *int | nil（自动 = 子分块大小/5） | 子分块重叠。显式传 0 可关闭；超过子分块大小/2 会被钳制 |
 | `strategy` | string | 空（= `legacy`） | 分块策略：`legacy`（历史递归切分）/ `auto`（画像器自动选层）/ `heading` / `heuristic` / `recursive`（固定某一层），详见[分块机制](04-chunking.md) |
 | `token_limit` | int | 0 | 令牌上限（0 = 不限） |
 | `languages` | []string | 自动检测 | 语言提示 |

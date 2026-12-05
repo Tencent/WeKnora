@@ -131,6 +131,9 @@ export interface KBModelConfigRequest {
         enableParentChild?: boolean
         parentChunkSize?: number
         childChunkSize?: number
+        /** Omit = keep server value; the splitter derives child_chunk_size / 5
+         *  when the KB config has no explicit child overlap. 0 disables it. */
+        childChunkOverlap?: number
         // Adaptive chunking strategy ("auto" | "heading" | "heuristic" | "legacy").
         // The backend uses pointer-based DTOs for these three fields:
         // - undefined / not set in payload → no change on server

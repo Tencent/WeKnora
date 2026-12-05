@@ -2589,6 +2589,17 @@ definitions:
     - ChunkTypeWikiPage
   github_com_Tencent_WeKnora_internal_types.ChunkingConfig:
     properties:
+      child_chunk_overlap:
+        description: |-
+          ChildChunkOverlap controls the overlap between embedded child chunks.
+          Nil keeps the derived default (child chunk size / 5); the pointer lets
+          callers configure zero overlap explicitly, which a plain int could not
+          distinguish from "unset". The splitter caps it at child chunk size / 2.
+          Only used when EnableParentChild is true.
+        maximum: 5000
+        minimum: 0
+        type: integer
+        x-agent: true
       child_chunk_size:
         description: |-
           ChildChunkSize is the size of child chunks used for embedding (default: 384).
@@ -2679,6 +2690,17 @@ definitions:
     type: object
   github_com_Tencent_WeKnora_internal_types.ChunkingConfigOverride:
     properties:
+      child_chunk_overlap:
+        description: |-
+          ChildChunkOverlap controls the overlap between embedded child chunks.
+          Nil keeps the derived default (child chunk size / 5); the pointer lets
+          callers configure zero overlap explicitly, which a plain int could not
+          distinguish from "unset". The splitter caps it at child chunk size / 2.
+          Only used when EnableParentChild is true.
+        maximum: 5000
+        minimum: 0
+        type: integer
+        x-agent: true
       child_chunk_size:
         description: |-
           ChildChunkSize is the size of child chunks used for embedding (default: 384).
@@ -11867,6 +11889,8 @@ definitions:
       documentSplitting:
         description: 文档分块配置
         properties:
+          childChunkOverlap:
+            type: integer
           childChunkSize:
             type: integer
           chunkOverlap:
@@ -13129,6 +13153,11 @@ definitions:
     type: object
   internal_handler.PreviewChunkingPayload:
     properties:
+      child_chunk_overlap:
+        description: |-
+          ChildChunkOverlap nil derives childSize/5; an explicit 0 disables
+          child overlap. Mirrors types.ChunkingConfig.ChildChunkOverlap.
+        type: integer
       child_chunk_size:
         type: integer
       chunk_overlap:
