@@ -1,0 +1,28 @@
+{
+  "utc": "2026-12-05T07:18:57.002500+00:00",
+  "source": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+  "client": "ACTUAL_CODEX_CLI",
+  "exit_code": 0,
+  "timed_out": false,
+  "mcp_events": [
+    {
+      "event": "item.started",
+      "server": "knowhub_acceptance",
+      "tool": "list_knowledge_bases",
+      "status": "in_progress"
+    },
+    {
+      "event": "item.completed",
+      "server": "knowhub_acceptance",
+      "tool": "list_knowledge_bases",
+      "status": "completed"
+    }
+  ],
+  "status": "PASS",
+  "credential_and_full_client_trace_storage": "DPAPI_ONLY",
+  "raw_trace_file": "knowhub-f3b569df-codex-acceptance-20261205T071857Z.dpapi",
+  "backend_model_calls_requested": 0,
+  "codex_inference": "ONE_BOUNDED_ACCEPTANCE_INVOCATION_NOT_ENTERPRISE_BILLING_MEASUREMENT",
+  "business_retrieval_quality": "NOT_RUN",
+  "production": "NOT_RUN"
+}

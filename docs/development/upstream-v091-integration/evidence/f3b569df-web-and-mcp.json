@@ -1,0 +1,44 @@
+{
+  "utc": "2026-12-05T07:22:38.363435+00:00",
+  "source": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+  "browser": {
+    "id": "3bcdf003-e4ac-40d8-8e25-d3a7bc52cfa6",
+    "ok": true,
+    "result": {
+      "result": "{\"credential_values_output\":false,\"results\":[{\"data_is_array\":false,\"http_status\":200,\"path\":\"/api/v1/auth/me\",\"response_shape\":[\"data\",\"success\"],\"success\":true},{\"data_is_array\":true,\"http_status\":200,\"path\":\"/api/v1/evaluation/datasets\",\"response_shape\":[\"data\",\"limit\",\"success\"],\"success\":true},{\"data_is_array\":true,\"http_status\":200,\"path\":\"/api/v1/evaluation/runs\",\"response_shape\":[\"data\",\"limit\",\"next_cursor\",\"success\"],\"success\":true}]}",
+      "origin": "http://172.30.232.42/platform/evaluations"
+    },
+    "_meta": {
+      "runtimeId": "07277d40-54e1-4354-a931-6c5e2b4c7a8f"
+    }
+  },
+  "mcp": {
+    "initialize": "PASS",
+    "initialized_notification": {
+      "http_status": 202
+    },
+    "tools_list": "PASS",
+    "tool_count": 14,
+    "tool_names": [
+      "add_document",
+      "get_document_processing_status",
+      "get_knowledge_base",
+      "grep_chunks",
+      "list_documents",
+      "list_knowledge_bases",
+      "list_writable_knowledge_bases",
+      "read_document",
+      "search_documents",
+      "search_knowledge",
+      "upload_document",
+      "wiki_index",
+      "wiki_read_page",
+      "wiki_search"
+    ],
+    "model_calls_requested": 0,
+    "client": "CONTROLLED_HTTP_PROTOCOL_PROBE_NOT_CODEX_CLIENT"
+  },
+  "private_dataset_import": "NOT_RUN",
+  "real_business_ab": "NOT_RUN",
+  "production": "NOT_RUN"
+}

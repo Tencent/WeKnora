@@ -1,0 +1,35 @@
+{
+  "source": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+  "scope": "ACTUAL_EVALUATION_MVP_SMOKE_NOT_REAL_BUSINESS_BENCHMARK",
+  "phase": "OBSERVED_FINAL_STATE",
+  "question_count": 3,
+  "corpus_count": 240,
+  "resource_receipt_sha256": "1aa60ad1d6575ccc0eab90cb888d9016bfc4d5065b45d7e64914a9c881496623",
+  "backend_model_calls_requested": 0,
+  "physical_billing_measurement": "NOT_RUN",
+  "questions_remain_unreviewed": true,
+  "production": "NOT_RUN",
+  "import_http_status": 200,
+  "dataset_version": "17714d9eac985c384013bd10ce8cd2fd8a29e1485b8993b90a0da250c947475f",
+  "start_http_status": 202,
+  "run_id": "809dd73a-4107-594e-9713-4203ab237a2a",
+  "run": {
+    "state": "needs_review",
+    "stage": "setup",
+    "total": 3,
+    "finished": 0,
+    "pipeline_step_budget": 4,
+    "pipeline_steps_started": 1,
+    "error_code": "invocation_outcome_unconfirmed"
+  },
+  "item_receipts": [
+    {
+      "index": -1,
+      "state": "unknown",
+      "error_code": "pipeline_outcome_unconfirmed",
+      "latency_ms": 28
+    }
+  ],
+  "retained_items_sha256": "b7a6c7ba4ea28c12f10f4de4970e0f23ad2da25cea091904f01927d176f78ae0",
+  "status": "FAIL"
+}

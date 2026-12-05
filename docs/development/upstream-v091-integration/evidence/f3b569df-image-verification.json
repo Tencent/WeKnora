@@ -1,0 +1,188 @@
+{
+  "source_sha": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+  "image_workflows": [
+    47488192722,
+    47488202856
+  ],
+  "images": [
+    {
+      "component": "app",
+      "source_sha": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+      "archive_sha256": "0bbe4fb267505ffe1f0c6233007ebe75404b6dc04f0613ada78ae241654dfce7",
+      "archive_bytes": 665685683,
+      "recipe_sha256": "ef9d1f5fe275edecd2bef3f9172b77a8a05b72f9f98e89afaa251ea02793637a",
+      "image_id": "sha256:172cd4e1d6571d09247ccc6a6eb2d63786d7304fa620837bdf021c9b29d3fb68",
+      "qualification": "INDEPENDENT_ARCHIVE_CONFIG_LAYER_AND_PAYLOAD_VERIFICATION",
+      "test_deployment": "NOT_RUN",
+      "live_acceptance": "NOT_RUN",
+      "production": "NOT_RUN",
+      "runtime_entrypoint": [
+        "./scripts/docker-entrypoint.sh"
+      ],
+      "runtime_command": [
+        "./WeKnora"
+      ],
+      "runtime_version_env": [],
+      "rootfs_layer_diff_ids_verified": 15,
+      "binary_sha256": "577d0f921b48b3f6ab2e76de5c55b9c7e408b28644448486d162319952cfc9d8",
+      "go_version": "1.26.8",
+      "anydoc": true,
+      "actual_binary_full_commit": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+      "compiled_scope_guards_verified": true,
+      "compiled_duplicate_corpus_guards_verified": true,
+      "vcs_revision_present": false,
+      "worker_and_go_personal_mcp": "COMMON_APP_BINARY_NOT_LIVE_SERVICE_ACCEPTANCE",
+      "runtime_migration_files_checked_against_git": 459,
+      "runtime_migration_set_sha256": "44e5563d98d158b302fb2c50e23e59acb0f66cb11bffff2508d1c605a6251c01",
+      "evaluation_migration_hashes": {
+        "app/migrations/sqlite/003056_evaluation_dataset_versions.down.sql": "6cb4973f3033e93d22b0eaf074291737895aea1a4f842f715952f6c47aa2f71a",
+        "app/migrations/sqlite/003056_evaluation_dataset_versions.up.sql": "9e36eef8857c784bcd346d5b2d6e7d608719942f49254fc267e2701be06b8a7a",
+        "app/migrations/sqlite/003057_evaluation_runs.down.sql": "8fb8776db771b30c6c3d0fb988cca9eaf239fa8b49c2dfc00f7e3eaf026783ab",
+        "app/migrations/sqlite/003057_evaluation_runs.up.sql": "38f804f80156640e728e31c216aadaba823d8a7bf377095adaecc6f6b4114828",
+        "app/migrations/versioned/003056_evaluation_dataset_versions.down.sql": "cc68c771572b2bea80159457a2f139a35b1e7e388d5beed462e1cf6e7971b813",
+        "app/migrations/versioned/003056_evaluation_dataset_versions.up.sql": "1bdf448394dfffccd9981990d0df2c61cdf51cd49b22199b666992832f66412b",
+        "app/migrations/versioned/003057_evaluation_runs.down.sql": "8fb8776db771b30c6c3d0fb988cca9eaf239fa8b49c2dfc00f7e3eaf026783ab",
+        "app/migrations/versioned/003057_evaluation_runs.up.sql": "61e8477b636c3720aef2a05f57423707a5349c3bdb47b89c5b64f8366086e109"
+      }
+    },
+    {
+      "component": "frontend",
+      "source_sha": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+      "archive_sha256": "e58f0ce6f8d419071195b122a24dba03a8a38c9f64872da231191b4402c53fd4",
+      "archive_bytes": 35900213,
+      "recipe_sha256": "bd3cad2608c8c870fe9b80584ce82615e1fd726cc968d96225c76ae8f4c3b22e",
+      "image_id": "sha256:6819737d10e40c8a30f7e88fd82d953a768a96347e31cb8c7e6a04543bb01d07",
+      "qualification": "INDEPENDENT_ARCHIVE_CONFIG_LAYER_AND_PAYLOAD_VERIFICATION",
+      "test_deployment": "NOT_RUN",
+      "live_acceptance": "NOT_RUN",
+      "production": "NOT_RUN",
+      "runtime_entrypoint": [
+        "/docker-entrypoint.sh"
+      ],
+      "runtime_command": null,
+      "runtime_version_env": [
+        "NGINX_VERSION=1.30.3",
+        "NJS_VERSION=0.9.9"
+      ],
+      "rootfs_layer_diff_ids_verified": 14,
+      "actual_embedded_revision": "f3b569d",
+      "question_model_control_present": true,
+      "evaluation_item_analysis_present": true
+    },
+    {
+      "component": "docreader",
+      "source_sha": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+      "archive_sha256": "70c0f3f0af6efbcd016b0aa02ae1be17bba03cb561cc9ca459db2bf32c72daec",
+      "archive_bytes": 1693965980,
+      "recipe_sha256": "5aa2d34d9701f005a4f5b6c8ebd842ffbf254649e3554c90939847b6fd2add49",
+      "image_id": "sha256:4c2e3d189a7de6ccf252dce1a0a33aae7ec8cf2d0eca0bfa646d44f4ecdf9f33",
+      "qualification": "INDEPENDENT_ARCHIVE_CONFIG_LAYER_AND_PAYLOAD_VERIFICATION",
+      "test_deployment": "NOT_RUN",
+      "live_acceptance": "NOT_RUN",
+      "production": "NOT_RUN",
+      "runtime_entrypoint": [
+        "/app/.venv/bin/python",
+        "-m",
+        "docreader.container_entrypoint"
+      ],
+      "runtime_command": [
+        "/app/.venv/bin/python",
+        "-m",
+        "docreader.main"
+      ],
+      "runtime_version_env": [
+        "PYTHON_VERSION=3.10.18"
+      ],
+      "rootfs_layer_diff_ids_verified": 18,
+      "installed_python_package_versions": {
+        "grpcio-1.80.0.dist-info": {
+          "Name": "grpcio",
+          "Version": "1.80.0"
+        },
+        "grpcio_tools-1.80.0.dist-info": {
+          "Name": "grpcio-tools",
+          "Version": "1.80.0"
+        },
+        "openpyxl-3.1.5.dist-info": {
+          "Name": "openpyxl",
+          "Version": "3.1.5"
+        },
+        "pandas-2.3.3.dist-info": {
+          "Name": "pandas",
+          "Version": "2.3.3"
+        },
+        "playwright-1.55.0.dist-info": {
+          "Name": "playwright",
+          "Version": "1.55.0"
+        },
+        "protobuf-6.33.6.dist-info": {
+          "Name": "protobuf",
+          "Version": "6.33.6"
+        }
+      },
+      "actual_runtime_stub_all_other_ast_nodes_identical": true,
+      "runtime_source_files_checked_against_git": 59,
+      "generated_python_files_independently_derived": [
+        {
+          "source": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+          "file": "docreader/proto/docreader_pb2_grpc.py",
+          "method": "DocReaderServicer.ReadStream",
+          "difference": "ONLY_GENERATED_DOCSTRING_FROM_FROZEN_PROTO_COMMENTS",
+          "checked_in_sha256": "03f25df21a883752b3b34642560fafcfd2098707c282c9da2312b4611247da38",
+          "derived_runtime_sha256": "b59d464482ab6ff2545fe21336f773196c5119f60f2802cbd0f3f238ff72b2ea",
+          "proto_sha256": "d7da4c8cf8deb999fd457a6c2ac49192950e52c34a43ce7d1f9997c673730226",
+          "generator_script_sha256": "b9663a6a7b02916982efc80dd0cb3ef0ee1a036172fd327caf59802f06bea4be",
+          "locked_grpc_tools_version": "1.80.0",
+          "all_other_ast_nodes_identical": true,
+          "byte_exact_derived_stub_matches_actual_image": true,
+          "status": "ACTUAL_IMAGE_BYTES_VERIFIED",
+          "wire_behavior_change": false,
+          "rebound_from": "1b811524eeef3e64ad88b3c236e62fed53b3113a",
+          "rebind_identical_frozen_inputs": {
+            "docreader/proto/docreader.proto": {
+              "previous_sha256": "d7da4c8cf8deb999fd457a6c2ac49192950e52c34a43ce7d1f9997c673730226",
+              "new_sha256": "d7da4c8cf8deb999fd457a6c2ac49192950e52c34a43ce7d1f9997c673730226",
+              "identical": true
+            },
+            "docreader/proto/docreader_pb2_grpc.py": {
+              "previous_sha256": "03f25df21a883752b3b34642560fafcfd2098707c282c9da2312b4611247da38",
+              "new_sha256": "03f25df21a883752b3b34642560fafcfd2098707c282c9da2312b4611247da38",
+              "identical": true
+            },
+            "docreader/scripts/generate_proto.sh": {
+              "previous_sha256": "b9663a6a7b02916982efc80dd0cb3ef0ee1a036172fd327caf59802f06bea4be",
+              "new_sha256": "b9663a6a7b02916982efc80dd0cb3ef0ee1a036172fd327caf59802f06bea4be",
+              "identical": true
+            },
+            "docker/Dockerfile.docreader": {
+              "previous_sha256": "5aa2d34d9701f005a4f5b6c8ebd842ffbf254649e3554c90939847b6fd2add49",
+              "new_sha256": "5aa2d34d9701f005a4f5b6c8ebd842ffbf254649e3554c90939847b6fd2add49",
+              "identical": true
+            },
+            "docreader/uv.lock": {
+              "previous_sha256": "57861b67cfcbbaeee7e8ae49b8f22985b6eae4d83ffd3c0b59f761181af1bf85",
+              "new_sha256": "57861b67cfcbbaeee7e8ae49b8f22985b6eae4d83ffd3c0b59f761181af1bf85",
+              "identical": true
+            }
+          }
+        }
+      ],
+      "generated_stub_policy": "EXACT_FROZEN_PROTO_DOCSTRING_DERIVATION_ALL_OTHER_SOURCE_BYTES_CHECKED",
+      "structured_parser_tests": {
+        "total_cases": 67,
+        "passed": 65,
+        "skipped": 2,
+        "summary": "OK",
+        "log_sha256": "302277161e20dd0dce21f03a02998c5573bba04e748817bb6e76ad2a75d31ccb"
+      }
+    }
+  ],
+  "separate_native_material_workflow": 47488181287,
+  "separate_native_material_go": "NOT_VERIFIED_BY_THIS_TASK",
+  "source_scope": "FROZEN_f3b569df_APP_FRONTEND_DOCREADER_ONLY_NATIVE_VERIFIED_SEPARATELY",
+  "test_deployment": "NOT_RUN",
+  "live_web_codex_mcp_and_business_ab": "NOT_RUN",
+  "production": "NOT_RUN",
+  "local_container_load_or_start": false,
+  "test_server_operations": false
+}

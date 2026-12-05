@@ -1,0 +1,12 @@
+{
+  "source": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+  "scope": "AUTHENTICATED_ADMIN_ORDINARY_KB_KNOWN_ID_READ_OF_PUBLIC_EVALUATION_CORPUS",
+  "evaluation_diagnostics_http": 200,
+  "ordinary_kb_http": 404,
+  "ordinary_kb_success": null,
+  "private_business_content": false,
+  "viewer_negative": "NOT_RUN",
+  "index_completion": "FAIL_UNKNOWN_RETAINED",
+  "model_calls": 0,
+  "permission_changes": false
+}
