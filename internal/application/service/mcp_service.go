@@ -37,6 +37,10 @@ func NewMCPServiceService(
 
 // CreateMCPService creates a new MCP service
 func (s *mcpServiceService) CreateMCPService(ctx context.Context, service *types.MCPService) error {
+	// Platform entries must never be provisioned through workspace creation.
+	if service == nil || service.TenantID == 0 || service.IsBuiltin || service.ID != "" || service.DeletedAt.Valid {
+		return errors.New("invalid workspace MCP service ownership or identity")
+	}
 	// Stdio transport is disabled for security reasons
 	if service.TransportType == types.MCPTransportStdio {
 		return fmt.Errorf("stdio transport is disabled for security reasons; please use SSE or HTTP Streamable transport instead")

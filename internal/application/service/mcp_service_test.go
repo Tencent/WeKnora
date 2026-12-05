@@ -658,3 +658,13 @@ func TestUpdateMCPService_ClientIDChangeRebuildsConnections(t *testing.T) {
 	_, ok = svc.mcpManager.GetClient("svc")
 	assert.False(t, ok, "a new client_id rebuilds the connection")
 }
+
+func TestWorkspaceMCPCreateRejectsReservedIdentity(t *testing.T) {
+	svc, repo := newTestService()
+	for _, entry := range []*types.MCPService{
+		{TenantID: 7, IsBuiltin: true}, {TenantID: 7, ID: "chosen"}, {TenantID: 0},
+	} {
+		require.Error(t, svc.CreateMCPService(context.Background(), entry))
+	}
+	require.Empty(t, repo.store)
+}

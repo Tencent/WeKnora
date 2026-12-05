@@ -168,8 +168,8 @@ type MCPServiceAuthUpdateRequest struct {
 func (h *MCPServiceHandler) CreateMCPService(c *gin.Context) {
 	ctx := c.Request.Context()
 
-	service := types.MCPService{Enabled: true}
-	if err := c.ShouldBindJSON(&service); err != nil {
+	input := types.MCPService{Enabled: true}
+	if err := c.ShouldBindJSON(&input); err != nil {
 		logger.Error(ctx, "Failed to parse MCP service request", err)
 		c.Error(errors.NewBadRequestError(err.Error()))
 		return
@@ -181,7 +181,15 @@ func (h *MCPServiceHandler) CreateMCPService(c *gin.Context) {
 		c.Error(errors.NewBadRequestError("Workspace ID cannot be empty"))
 		return
 	}
-	service.TenantID = tenantID
+	// Only copy workspace-editable fields. Ownership, builtin status, IDs
+	// and lifecycle fields must never come from the request.
+	service := types.MCPService{
+		TenantID: tenantID, Name: input.Name, Description: input.Description,
+		UsageInstructions: input.UsageInstructions, Enabled: input.Enabled,
+		TransportType: input.TransportType, URL: input.URL, Headers: input.Headers,
+		AuthConfig: input.AuthConfig, AdvancedConfig: input.AdvancedConfig,
+		StdioConfig: input.StdioConfig, EnvVars: input.EnvVars,
+	}
 
 	// SSRF validation for MCP service URL
 	if service.URL != nil && *service.URL != "" {
@@ -199,7 +207,7 @@ func (h *MCPServiceHandler) CreateMCPService(c *gin.Context) {
 
 	if err := h.mcpServiceService.CreateMCPService(ctx, &service); err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{"service_name": secutils.SanitizeForLog(service.Name)})
-		c.Error(errors.NewInternalServerError("Failed to create MCP service: " + err.Error()))
+		_ = c.Error(errors.NewInternalServerError("Failed to create MCP service"))
 		return
 	}
 
