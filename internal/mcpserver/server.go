@@ -15,6 +15,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 
@@ -112,9 +113,15 @@ func NewServer(
 		server.WithRecovery(),
 		server.WithToolFilter(s.filterTools),
 		server.WithToolHandlerMiddleware(s.guardTool),
-		server.WithInstructions(serverInstructions),
+		server.WithInstructions(s.instructions()),
 	)
-	s.mcp.AddTools(s.toolCatalog()...)
+	tools := s.toolCatalog()
+	if !cfg.ChatEnabled() {
+		tools = slices.DeleteFunc(tools, func(t server.ServerTool) bool {
+			return types.IsMCPEndpointChatTool(t.Tool.Name)
+		})
+	}
+	s.mcp.AddTools(tools...)
 	s.handler = server.NewStreamableHTTPServer(
 		s.mcp,
 		server.WithStateLess(true),
@@ -128,11 +135,18 @@ func (s *Server) Handler() http.Handler {
 	return s.handler
 }
 
-const serverInstructions = "WeKnora knowledge workspace. Start with list_knowledge_bases to see what is in scope, " +
+const knowledgeInstructions = "WeKnora knowledge workspace. Start with list_knowledge_bases to see what is in scope, " +
 	"then use search_knowledge for semantic questions, grep_chunks for exact keywords, read_document to read " +
-	"a whole document, and ask to get a synthesized answer with citations. Wiki tools browse the generated " +
+	"a whole document. Wiki tools browse the generated " +
 	"wiki when a knowledge base has one. Write tools (add/update/delete_document) exist only on endpoints " +
 	"that enabled them."
+
+func (s *Server) instructions() string {
+	if s.cfg.ChatEnabled() {
+		return knowledgeInstructions + " Use ask for a synthesized answer with citations."
+	}
+	return knowledgeInstructions
+}
 
 // endpointFromContext returns the endpoint authenticated for this call.
 func endpointFromContext(ctx context.Context) (*types.MCPEndpoint, error) {
