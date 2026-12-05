@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n';
 import { MAX_FILE_SIZE_MB } from '@/utils';
 import ArtifactFileIcon from '@/views/chat/components/ArtifactFileIcon.vue';
 import { useEditorResourcesStore } from '@/stores/editorResources';
+import { createAttachmentTraceparent } from '@/api/chat/attachment-tracing';
 import {
   deleteTemporaryAttachment,
   getTemporaryAttachment,
@@ -23,6 +24,7 @@ export interface AttachmentFile {
   type: string;
   preview?: string;
   documentId?: string;
+  traceparent?: string;
   status: TemporaryAttachmentStatus | 'local' | 'uploading';
   progress?: number;
   error?: string;
@@ -122,6 +124,7 @@ const addFiles = async (files: File[]) => {
       name: file.name,
       size: file.size,
       type: file.type || ext,
+      traceparent: attachments.value[0]?.traceparent ?? createAttachmentTraceparent(),
       status: props.sessionId ? 'uploading' : 'local',
       progress: 0,
     };
@@ -156,6 +159,7 @@ const uploadAttachment = async (attachment: AttachmentFile) => {
         attachment.progress = progress;
         emitFiles();
       },
+      attachment.traceparent,
     );
     attachment.documentId = response.data.id;
     if (disposed || (props.sessionId !== uploadSessionId || sessionEpoch !== uploadEpoch) || !attachments.value.some(item => item.id === attachment.id)) {
