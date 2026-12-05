@@ -132,18 +132,31 @@ func splitMarkdownImageTarget(
 	raw string,
 	refMap map[string]types.ImageRef,
 ) (path string, pathStart int, pathEnd int, ok bool) {
+	return splitKnownMarkdownImageTarget(raw, func(path string) bool {
+		_, found := refMap[path]
+		return found
+	})
+}
+
+// splitKnownMarkdownImageTarget recognizes an exact asset path first, before
+// parsing angle brackets or an optional title. The lookup lets each export
+// format apply its own path normalization.
+func splitKnownMarkdownImageTarget(
+	raw string,
+	isKnownPath func(string) bool,
+) (path string, pathStart int, pathEnd int, ok bool) {
 	start, end := trimMarkdownSpaceBounds(raw, 0, len(raw))
 	if start >= end {
 		return "", 0, 0, false
 	}
 
 	trimmed := raw[start:end]
-	if _, found := refMap[trimmed]; found {
+	if isKnownPath(trimmed) {
 		return trimmed, start, end, true
 	}
 
 	if raw[start] == '<' {
-		return splitAngleMarkdownImageTarget(raw, start, end, refMap)
+		return splitAngleMarkdownImageTarget(raw, start, end, isKnownPath)
 	}
 
 	titleStart, found := parseMarkdownImageTitleSuffix(trimmed)
@@ -160,7 +173,7 @@ func splitMarkdownImageTarget(
 	}
 
 	path = raw[start:pathEnd]
-	if _, found := refMap[path]; !found {
+	if !isKnownPath(path) {
 		return "", 0, 0, false
 	}
 	return path, start, pathEnd, true
@@ -170,7 +183,7 @@ func splitAngleMarkdownImageTarget(
 	raw string,
 	start int,
 	end int,
-	refMap map[string]types.ImageRef,
+	isKnownPath func(string) bool,
 ) (path string, pathStart int, pathEnd int, ok bool) {
 	closeIdx := -1
 	for i := start + 1; i < end; i++ {
@@ -184,7 +197,7 @@ func splitAngleMarkdownImageTarget(
 	}
 
 	path = raw[start+1 : closeIdx]
-	if _, found := refMap[path]; !found {
+	if !isKnownPath(path) {
 		return "", 0, 0, false
 	}
 	if !isEmptyOrMarkdownImageTitleSuffix(raw[closeIdx+1 : end]) {

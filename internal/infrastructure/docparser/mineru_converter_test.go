@@ -403,3 +403,51 @@ func TestProcessImagesMatchesPathsWithSpaces(t *testing.T) {
 		t.Fatalf("unexpected OriginalRef: %q", refs[0].OriginalRef)
 	}
 }
+
+func TestMinerUImageDestinationsMatchAssetsDespiteMarkdownTitles(t *testing.T) {
+	const pathWithSpaces = "images/第 1 页.png"
+	const pathWithParens = "images/page_(2).png"
+	md := "![first](<images/第 1 页.png> \"reference\")\n![second](images/page_(2).png 'another title')"
+	png := createTestPNG(32, 32)
+	b64 := base64.StdEncoding.EncodeToString(png)
+
+	t.Run("legacy", func(t *testing.T) {
+		refs, got := (&MinerUReader{}).processImages(md, map[string]string{
+			"第 1 页.png":    b64,
+			"page_(2).png": b64,
+		})
+		if got != md || len(refs) != 2 {
+			t.Fatalf("legacy result = %q, %d refs, want original Markdown and 2 images", got, len(refs))
+		}
+		found := map[string]bool{}
+		for _, ref := range refs {
+			found[ref.OriginalRef] = len(ref.ImageData) == len(png)
+		}
+		if !found[pathWithSpaces] || !found[pathWithParens] {
+			t.Fatalf("legacy image destinations = %#v", found)
+		}
+	})
+
+	t.Run("zip", func(t *testing.T) {
+		z := buildZip(t, map[string]string{
+			"output/document.md":       md,
+			"output/" + pathWithSpaces: string(png),
+			"output/" + pathWithParens: string(png),
+		})
+		got, refs, err := extractMarkdownZip(z, "MinerU fixture")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != md || len(refs) != 2 {
+			t.Fatalf("zip result = %q, %d refs, want original Markdown and 2 images", got, len(refs))
+		}
+		if refs[0].OriginalRef != pathWithSpaces || refs[1].OriginalRef != pathWithParens {
+			t.Fatalf("unexpected zip destinations: %q and %q", refs[0].OriginalRef, refs[1].OriginalRef)
+		}
+		for _, ref := range refs {
+			if len(ref.ImageData) != len(png) {
+				t.Fatalf("zip image %q bytes = %d, want %d", ref.OriginalRef, len(ref.ImageData), len(png))
+			}
+		}
+	})
+}

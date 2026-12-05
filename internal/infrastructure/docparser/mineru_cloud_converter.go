@@ -437,7 +437,9 @@ func extractMarkdownZipBounded(zipData []byte, logLabel string, maxImages int64)
 	// of thousands of small entries expands without ever tripping the latter.
 	var imageBytes int64
 	seen := map[string]bool{}
-	for _, imgPath := range extractImageRefsFromContent(mdText) {
+	for _, imgPath := range extractImageRefsFromContent(mdText, func(path string) bool {
+		return resolveInZip(path, mdDir, entries) != nil
+	}) {
 		if strings.HasPrefix(imgPath, "http://") || strings.HasPrefix(imgPath, "https://") || strings.HasPrefix(imgPath, "data:") {
 			continue
 		}

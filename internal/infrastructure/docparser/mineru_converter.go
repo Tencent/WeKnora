@@ -584,7 +584,9 @@ func mineruImageOriginalRefs(mdContent, imagePath string) []string {
 		return nil
 	}
 
-	referenced := extractImageRefsFromContent(mdContent)
+	referenced := extractImageRefsFromContent(mdContent, func(path string) bool {
+		return normalizeMinerUImagePath(path) == normalizedTarget
+	})
 	seen := make(map[string]struct{}, len(referenced))
 	var matched []string
 	for _, refPath := range referenced {
@@ -601,19 +603,16 @@ func mineruImageOriginalRefs(mdContent, imagePath string) []string {
 	return matched
 }
 
-// imgMarkdownPatternAllowSpaces matches markdown image syntax while allowing
-// spaces in the URL group, so that paths like "images/第 1 页.jpg" produced by
-// MinerU on Chinese documents are still detected as image references.
-var imgMarkdownPatternAllowSpaces = regexp.MustCompile(
-	`!\[(.*?)\]\(([^()\n]*(?:\([^)]*\)[^()\n]*)*)\)`,
-)
-
-func extractImageRefsFromContent(content string) []string {
+func extractImageRefsFromContent(content string, isKnownPath func(string) bool) []string {
 	var refs []string
 
-	for _, match := range imgMarkdownPatternAllowSpaces.FindAllStringSubmatch(content, -1) {
-		if len(match) >= 3 {
-			refs = append(refs, strings.TrimSpace(match[2]))
+	for _, span := range scanMarkdownImageTargets(content) {
+		target := content[span.TargetStart:span.TargetEnd]
+		if imagePath, _, _, ok := splitKnownMarkdownImageTarget(target, isKnownPath); ok {
+			refs = append(refs, imagePath)
+		} else {
+			// Keep unresolved destinations available to the ZIP error logging.
+			refs = append(refs, strings.TrimSpace(target))
 		}
 	}
 	for _, match := range imgHTMLSrc.FindAllStringSubmatch(content, -1) {
