@@ -963,10 +963,10 @@ func (m *Manager) Call(
 			d.mu.Unlock()
 		}
 	}
-	if sessionGone(err) {
+	if sessionGone(err, id) {
 		d.mu.Lock()
 		if t.id == id {
-			t.id = ""
+			clearTaskSession(t)
 			pauseTask(t)
 		}
 		d.mu.Unlock()
@@ -1028,8 +1028,39 @@ func interruptedCommand(err error) bool {
 		strings.Contains(err.Error(), "unfinished command")
 }
 
-func sessionGone(err error) bool {
-	return err != nil && err.Error() == "not_found: session not registered or already stopped"
+// clearTaskSession discards state tied to the lost browser session. The caller holds the device lock.
+func clearTaskSession(t *task) {
+	t.id = ""
+	t.previewData = nil
+	t.previewAt = time.Time{}
+	t.pageURL = ""
+}
+
+func sessionGone(err error, id string) bool {
+	if err == nil {
+		return false
+	}
+	var rpcErr *RPCError
+	var message string
+	if errors.As(err, &rpcErr) {
+		if rpcErr.Code != "not_found" {
+			return false
+		}
+		message = rpcErr.Message
+	} else {
+		// Older peers return a flattened daemon error.
+		var ok bool
+		message, ok = strings.CutPrefix(err.Error(), "not_found: ")
+		if !ok {
+			return false
+		}
+	}
+	if message == "session not registered or already stopped" {
+		return true
+	}
+	// The extension and daemon use distinct messages for a missing session.
+	// A missing reference, tab, browser or different session leaves this task intact.
+	return id != "" && (message == "session "+id+" unknown" || message == "session "+id+" no longer exists")
 }
 
 func pauseTask(t *task) {
@@ -1190,8 +1221,8 @@ func (m *Manager) Control(ctx context.Context, s Scope, session, action string) 
 	t.starting = false
 	t.lifecycleCancel = nil
 	if err != nil {
-		if sessionGone(err) && t.id == id {
-			t.id = ""
+		if sessionGone(err, id) && t.id == id {
+			clearTaskSession(t)
 		}
 		return err
 	}
