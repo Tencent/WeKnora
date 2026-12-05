@@ -363,7 +363,9 @@ func MergeSandboxConfigForUpdate(incoming, existing *TenantSandboxConfig) (*Tena
 			return value
 		}
 		if (changed && prev != "") || (value == RedactedSecretPlaceholder && prev == "") {
-			mergeErr = errors.New("re-enter sandbox secrets after changing their destination or when no matching secret exists")
+			mergeErr = errors.New(
+				"re-enter sandbox secrets after changing their destination or when no matching secret exists",
+			)
 			return ""
 		}
 		return prev
@@ -457,7 +459,10 @@ func MergeSandboxConfigForUpdate(incoming, existing *TenantSandboxConfig) (*Tena
 
 // Only carry injected secrets across identical request scopes. In particular,
 // a rule name can be kept while changing its host or broadening its path.
-func mergeNetworkPolicyForUpdate(incoming, existing *SandboxNetworkPolicy, resolve func(string, string) string) *SandboxNetworkPolicy {
+func mergeNetworkPolicyForUpdate(
+	incoming, existing *SandboxNetworkPolicy,
+	resolve func(string, string) string,
+) *SandboxNetworkPolicy {
 	out := incoming.CloneWithSecrets(func(value string) string { return value })
 	out.AllowPublicInbound = false
 	if existing == nil {
@@ -467,11 +472,14 @@ func mergeNetworkPolicyForUpdate(incoming, existing *SandboxNetworkPolicy, resol
 		for j, inject := range rule.Inject {
 			prev := ""
 			for _, old := range existing.CubeRules {
-				if old.Host != rule.Host || old.SNI != rule.SNI || old.Path != rule.Path || old.Scheme != rule.Scheme || old.Deny != rule.Deny || old.Audit != rule.Audit || !slices.Equal(old.Methods, rule.Methods) {
+				if old.Host != rule.Host || old.SNI != rule.SNI || old.Path != rule.Path ||
+					old.Scheme != rule.Scheme || old.Deny != rule.Deny || old.Audit != rule.Audit ||
+					!slices.Equal(old.Methods, rule.Methods) {
 					continue
 				}
 				for _, h := range old.Inject {
-					if h.Format == inject.Format && networkSecretKey(old.Name, h.Header) == networkSecretKey(rule.Name, inject.Header) {
+					if h.Format == inject.Format &&
+						networkSecretKey(old.Name, h.Header) == networkSecretKey(rule.Name, inject.Header) {
 						prev = h.Secret
 					}
 				}

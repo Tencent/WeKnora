@@ -345,7 +345,10 @@ func TestMergeSandboxConfigForUpdateHonoursExplicitSkillRollout(t *testing.T) {
 }
 
 func TestMergeSandboxConfigForUpdateDoesNotMutateInputs(t *testing.T) {
-	existing := &TenantSandboxConfig{E2B: &E2BSandboxConfig{APIKey: "old-e2b"}, EnvVars: map[string]string{"HF_TOKEN": "old-token"}}
+	existing := &TenantSandboxConfig{
+		E2B:     &E2BSandboxConfig{APIKey: "old-e2b"},
+		EnvVars: map[string]string{"HF_TOKEN": "old-token"},
+	}
 	incoming := &TenantSandboxConfig{
 		E2B:     &E2BSandboxConfig{APIKey: RedactedSecretPlaceholder},
 		EnvVars: map[string]string{"HF_TOKEN": RedactedSecretPlaceholder},
@@ -380,8 +383,15 @@ func mustMergeSandbox(t *testing.T, next, old *TenantSandboxConfig) *TenantSandb
 }
 
 func TestMergeSandboxConfigRejectsCredentialRetargeting(t *testing.T) {
-	old := &TenantSandboxConfig{SandboxType: "cube", Cube: &CubeSandboxConfig{APIURL: "https://old.example", APIKey: "key"}, EnvVars: map[string]string{"TOKEN": "secret"},
-		Network: &SandboxNetworkPolicy{CubeRules: []CubeEgressRule{{Name: "one", Host: "old.example", Path: "/Case", Inject: []CubeHeaderInject{{Header: "X-Key", Secret: "secret"}}}}}}
+	old := &TenantSandboxConfig{
+		SandboxType: "cube",
+		Cube:        &CubeSandboxConfig{APIURL: "https://old.example", APIKey: "key"},
+		EnvVars:     map[string]string{"TOKEN": "secret"},
+		Network: &SandboxNetworkPolicy{CubeRules: []CubeEgressRule{{
+			Name: "one", Host: "old.example", Path: "/Case",
+			Inject: []CubeHeaderInject{{Header: "X-Key", Secret: "secret"}},
+		}}},
+	}
 	for name, edit := range map[string]func(*TenantSandboxConfig){
 		"empty key": func(c *TenantSandboxConfig) {
 			c.Cube.APIURL = "https://new.example"
@@ -389,10 +399,14 @@ func TestMergeSandboxConfigRejectsCredentialRetargeting(t *testing.T) {
 			c.EnvVars = nil
 			c.Network = nil
 		},
-		"proxy":                     func(c *TenantSandboxConfig) { c.Cube.ProxyURL = "https://new.example" },
-		"backend with retained env": func(c *TenantSandboxConfig) { c.SandboxType = "e2b"; c.Cube = nil; c.Network = nil },
-		"header host":               func(c *TenantSandboxConfig) { c.Network.CubeRules[0].Host = "new.example" },
-		"header path":               func(c *TenantSandboxConfig) { c.Network.CubeRules[0].Path = "/case" },
+		"proxy": func(c *TenantSandboxConfig) { c.Cube.ProxyURL = "https://new.example" },
+		"backend with retained env": func(c *TenantSandboxConfig) {
+			c.SandboxType = "e2b"
+			c.Cube = nil
+			c.Network = nil
+		},
+		"header host": func(c *TenantSandboxConfig) { c.Network.CubeRules[0].Host = "new.example" },
+		"header path": func(c *TenantSandboxConfig) { c.Network.CubeRules[0].Path = "/case" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			next := SandboxConfigForResponse(old, true)
@@ -402,6 +416,9 @@ func TestMergeSandboxConfigRejectsCredentialRetargeting(t *testing.T) {
 			require.Nil(t, got)
 		})
 	}
-	next := &TenantSandboxConfig{SandboxType: "cube", Cube: &CubeSandboxConfig{APIURL: "https://new.example", APIKey: "replacement"}}
+	next := &TenantSandboxConfig{
+		SandboxType: "cube",
+		Cube:        &CubeSandboxConfig{APIURL: "https://new.example", APIKey: "replacement"},
+	}
 	require.Equal(t, "replacement", mustMergeSandbox(t, next, old).Cube.APIKey)
 }

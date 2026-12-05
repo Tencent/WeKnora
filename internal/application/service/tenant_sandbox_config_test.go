@@ -2860,7 +2860,9 @@ func TestInventoryCountsUserMachinesSeparately(t *testing.T) {
 
 func TestQueryTemplatesRejectsRetargetedKeyBeforeDial(t *testing.T) {
 	stored := e2bCfg("stored-secret", "https://api.e2b.app", "e2b.app", "old", 300)
-	repo := &fakeConfigRepo{entity: &types.TenantSandboxConfigEntity{ID: "cfg", TenantID: 7, SandboxType: "e2b", Config: stored}}
+	repo := &fakeConfigRepo{entity: &types.TenantSandboxConfigEntity{
+		ID: "cfg", TenantID: 7, SandboxType: "e2b", Config: stored,
+	}}
 	svc := NewTenantSandboxConfigService(repo, stubAgentRepo{}, sandbox.DefaultConfig(), nil, nil)
 	svc.newClient = func(*sandbox.Config) (sandbox.ConfigSandboxClient, error) {
 		t.Fatal("unexpected provider connection")
