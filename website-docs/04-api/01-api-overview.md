@@ -337,6 +337,14 @@ rerank 模型加载失败或调用出错时，请求不会失败，而是按召�
 | `disabled` | 请求里 `rerank.enabled` 为 `false` |
 | `no_candidates` | 召回阶段没有结果 |
 
+### 排查重排后结果为空 {#retrieval-empty-after-rerank}
+
+旧版日志中的 `top_score_too_low` 表示已经召回候选，但重排分数未达到保留门槛。在当前版本，若 `candidate_count` 大于 0 且 `outcome` 是 `all_below_threshold`，对照 `top_score` 和 `effective_threshold`。若 `outcome` 是 `no_candidates`，应先检查知识库范围和召回设置。
+
+1. 对照 `knowledge-search` 和智能体实际用于检索的查询、知识库与文档范围，以及重排模型和阈值。相同的提问原文仍可能产生不同的检索请求，因为智能体可以根据会话上下文改写查询，并选择不同的检索模式。
+2. 保持同一条 API 请求的其他字段不变，设 `"rerank":{"enabled":false}` 再试一次。如果这次有结果，查看召回的候选是否包含所需信息，并确认启用重排时 `model_id` 是预期模型。
+3. 已召回合适候选但分数偏低时，用一组代表性查询评估 `rerank.threshold`。模型分数应在同一模型与配置下比较。
+
 ## 限流说明
 
 | 面 | 限制 | 来源 |
