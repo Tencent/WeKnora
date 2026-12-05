@@ -329,8 +329,10 @@ class DocParser(Docx2Parser):
                     logger.info(f"Found converted file: {converted_file}")
 
                     # Read the converted file content
+                    from docreader.parser.archive_limits import read_converted
+
                     with open(converted_file, "rb") as f:
-                        docx_content = f.read()
+                        docx_content = read_converted(f)
                         logger.info(
                             f"Successfully read DOCX file, size: {len(docx_content)}"
                         )
