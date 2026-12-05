@@ -65,7 +65,9 @@ func datasourceReplacementFixture(t *testing.T) (
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, sqlDB.Close()) })
-	require.NoError(t, db.AutoMigrate(&types.Knowledge{}, &types.KnowledgeTag{}, &types.KnowledgeTagRelation{}))
+	require.NoError(t, db.AutoMigrate(
+		&types.Knowledge{}, &types.KnowledgeTag{}, &types.KnowledgeTagSeqID{}, &types.KnowledgeTagRelation{},
+	))
 	repo := repository.NewKnowledgeRepository(db)
 	h.original.Metadata = types.JSON(`{"datasource_id":"ds-1","external_id":"doc-1"}`)
 	require.NoError(t, repo.CreateKnowledge(h.ctx, &h.original))

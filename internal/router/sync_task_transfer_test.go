@@ -50,6 +50,7 @@ func newLiteTransferHarness(t *testing.T) *liteTransferHarness {
 		&types.Knowledge{},
 		&types.Chunk{},
 		&types.KnowledgeTag{},
+		&types.KnowledgeTagSeqID{},
 		&types.KnowledgeTagRelation{},
 		&types.ChunkRevision{},
 	))
