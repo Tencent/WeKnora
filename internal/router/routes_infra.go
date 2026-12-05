@@ -6,6 +6,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/Tencent/WeKnora/internal/handler"
+	"github.com/Tencent/WeKnora/internal/middleware"
 )
 
 // Models are tenant-wide infrastructure (LLM credentials, embeddings,
@@ -93,6 +94,7 @@ func RegisterSandboxConfigRoutes(
 // matrix.
 func RegisterEvaluationRoutes(r *gin.RouterGroup, handler *handler.EvaluationHandler, g *rbacGuards) {
 	evaluationRoutes := g.apiKeyGroup(r.Group("/evaluation"), apiKeyRunEvaluations(apiKeyFullAccess()))
+	evaluationRoutes.grp.Use(middleware.RequireEvaluationAdmin(g.evaluationUsers, g.evaluationMembers, g.cfg))
 	{
 		evaluationRoutes.POST("", g.Admin(), handler.Evaluation)
 		evaluationRoutes.GET("", g.Viewer(), handler.GetEvaluationResult)

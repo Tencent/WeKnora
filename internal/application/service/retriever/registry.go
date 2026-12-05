@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"golang.org/x/sync/singleflight"
+	"gorm.io/gorm"
 
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -36,6 +37,7 @@ const rebuildCooldown = 30 * time.Second
 //
 // Implements both interfaces.RetrieveEngineRegistry and interfaces.StoreRegistry.
 type RetrieveEngineRegistry struct {
+	evaluationDB *gorm.DB
 	byEngineType map[types.RetrieverEngineType]interfaces.RetrieveEngineService
 	byStoreID    map[string]interfaces.RetrieveEngineService
 	mu           sync.RWMutex
@@ -121,8 +123,14 @@ func (r *RetrieveEngineRegistry) markBuildFailed(storeID string) {
 // optional extra so that every construction site has to say which it wants.
 func NewRetrieveEngineRegistry(
 	repo interfaces.VectorStoreRepository, factory interfaces.EngineFactory,
+	applicationDB ...*gorm.DB,
 ) interfaces.RetrieveEngineRegistry {
+	var db *gorm.DB
+	if len(applicationDB) > 0 {
+		db = applicationDB[0]
+	}
 	return &RetrieveEngineRegistry{
+		evaluationDB: db,
 		byEngineType: make(map[types.RetrieverEngineType]interfaces.RetrieveEngineService),
 		byStoreID:    make(map[string]interfaces.RetrieveEngineService),
 		storeGen:     make(map[string]uint64),
@@ -130,6 +138,14 @@ func NewRetrieveEngineRegistry(
 		repo:         repo,
 		factory:      factory,
 	}
+}
+
+// GuardEvaluationCorpora uses the authoritative application database for all
+// engines, including stores with independent connections and remote backends.
+func (r *RetrieveEngineRegistry) GuardEvaluationCorpora(
+	ctx context.Context, params types.RetrieveParams,
+) (types.RetrieveParams, error) {
+	return types.FilterEvaluationCorpora(ctx, r.evaluationDB, params)
 }
 
 // --- interfaces.RetrieveEngineRegistry methods (unchanged behavior) ---

@@ -536,7 +536,7 @@ func CloneContext(ctx context.Context) context.Context {
 		newCtx = trace.ContextWithSpan(newCtx, sp)
 	}
 
-	return newCtx
+	return types.CarryEvaluationCorpusAccess(newCtx, ctx)
 }
 
 // CloneContextWithoutTrace copies the same identity keys as CloneContext but
@@ -560,5 +560,5 @@ func CloneContextWithoutTrace(ctx context.Context) context.Context {
 			newCtx = context.WithValue(newCtx, k, v)
 		}
 	}
-	return newCtx
+	return types.CarryEvaluationCorpusAccess(newCtx, ctx)
 }

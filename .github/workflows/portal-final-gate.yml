@@ -54,7 +54,9 @@ jobs:
       - name: Fetch the fixed upstream source history
         run: git fetch --no-tags https://github.com/Tencent/WeKnora.git tag v0.8.0 tag v0.8.2 tag v0.8.3 tag v0.9.0 tag v0.9.1
       - name: Validate commit coverage, source bindings and review states
-        run: python3 scripts/ci/upstream_v091_audit.py
+        run: |
+          python3 -m unittest discover -s scripts/ci -p test_upstream_v091_audit.py -v
+          python3 scripts/ci/upstream_v091_audit.py
 
   portal-contracts:
     name: Portal contracts, RBAC, race, and branding

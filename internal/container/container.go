@@ -1025,7 +1025,7 @@ func initDatabase(cfg *config.Config) (*gorm.DB, error) {
 	if db.Migrator().HasTable("feishu_private_kbs") {
 		db = types.EnablePrivateKBGuards(db)
 	}
-	return db, nil
+	return types.EnableEvaluationCorpusGuards(db)
 }
 
 // resolveStorageProviderPending replaces the "__pending_env__" sentinel in
@@ -1387,7 +1387,7 @@ func initRetrieveEngineRegistry(
 	// storeRepo and engineFactory let the registry rebuild a store engine that
 	// is absent from this process, which happens when startup skipped it after
 	// a construction failure or when another instance registered it.
-	registry := retriever.NewRetrieveEngineRegistry(storeRepo, engineFactory)
+	registry := retriever.NewRetrieveEngineRegistry(storeRepo, engineFactory, db)
 	retrieveDriver := strings.Split(os.Getenv("RETRIEVE_DRIVER"), ",")
 	log := logger.GetLogger(context.Background())
 	// Audit sink for OpenSearch driver events (index created / reindex). Driver

@@ -419,6 +419,11 @@ func (r *sqliteRepository) keywordsRetrieve(ctx context.Context, params types.Re
 	`
 
 	args := []interface{}{ftsQuery}
+	if predicate := types.EvaluationCorpusSQL(r.db, "e.knowledge_base_id", "?", "?"); predicate != "" {
+		tenant, kb := types.EvaluationCorpusAccess(ctx)
+		sql += " AND " + predicate
+		args = append(args, kb, tenant)
+	}
 
 	for _, wp := range documentFilterWhere(ctx, params, "e") {
 		sql += " AND " + wp.clause
@@ -498,6 +503,11 @@ func (r *sqliteRepository) vectorRetrieve(ctx context.Context, params types.Retr
 	// after TopK. The materialized candidate set contains only current rows.
 	candidates := "SELECT filtered.id FROM lite_embeddings filtered WHERE (filtered.is_enabled IS NULL OR filtered.is_enabled = 1)"
 	args := []interface{}{}
+	if predicate := types.EvaluationCorpusSQL(r.db, "filtered.knowledge_base_id", "?", "?"); predicate != "" {
+		tenant, kb := types.EvaluationCorpusAccess(ctx)
+		candidates += " AND " + predicate
+		args = append(args, kb, tenant)
+	}
 	for _, wp := range documentFilterWhere(ctx, params, "filtered") {
 		candidates += " AND " + wp.clause
 		args = append(args, wp.args...)
@@ -514,7 +524,7 @@ func (r *sqliteRepository) vectorRetrieve(ctx context.Context, params types.Retr
 		FROM nearest JOIN lite_embeddings e ON e.id=nearest.rowid
 		ORDER BY nearest.distance ASC`, candidates, tbl)
 	args = append(args, queryBlob, params.TopK)
-	if _, protected := access.ProtectedDocumentTenant(ctx); protected {
+	if _, protected := access.ProtectedDocumentTenant(ctx); protected || types.EvaluationCorpusGuardsEnabled(r.db) {
 		// Runtime SQLite version alone is insufficient: sqlite-vec compiled
 		// against headers older than 3.38 omits IN filtering entirely. Require
 		// the actual planner's VEC0_IDXSTR_KIND_KNN_ROWID_IN ([___) contract.

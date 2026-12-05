@@ -1151,7 +1151,7 @@ func (s *knowledgeService) createKnowledgeFromPassageInternal(ctx context.Contex
 		EmbeddingModelID: kb.EmbeddingModelID,
 	}
 
-	if evaluationBinding(ctx) != nil {
+	if evaluationBinding(ctx) != nil || types.CanReadEvaluationCorpus(ctx, knowledge.TenantID, kbID) {
 		off := false
 		if err := knowledge.SetProcessOverrides(&types.KnowledgeProcessOverrides{
 			SummaryEnabled: &off, GraphEnabled: &off, EnableMultimodel: &off, ImageAttrsEnabled: &off,

@@ -5313,7 +5313,7 @@ func (s *knowledgeService) enqueueKnowledgePostProcessTask(
 		}
 		return s.publishDurablePostProcess(ctx, op, intent.Task)
 	}
-	if s.task == nil {
+	if s.task == nil && !types.CanReadEvaluationCorpus(ctx, knowledge.TenantID, knowledge.KnowledgeBaseID) {
 		return nil
 	}
 	payload := types.KnowledgePostProcessPayload{
@@ -5331,6 +5331,9 @@ func (s *knowledgeService) enqueueKnowledgePostProcessTask(
 	}
 	task := asynq.NewTask(types.TypeKnowledgePostProcess, payloadBytes,
 		knowledgePostProcessTaskOptions()...)
+	if types.CanReadEvaluationCorpus(ctx, knowledge.TenantID, knowledge.KnowledgeBaseID) {
+		return s.completeEvaluationPostprocess(ctx, knowledge, task)
+	}
 	if err := enqueueWithRetry(ctx, s.task, task); err != nil {
 		logger.Errorf(ctx, "Failed to enqueue knowledge post process task for %s: %v", knowledge.ID, err)
 		return err

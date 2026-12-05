@@ -252,6 +252,7 @@ func resolveBoundEngine(
 	// effective-engines filter, because binding a KB to a specific store
 	// is an explicit opt-out of tenant-default routing.
 	return &CompositeRetrieveEngine{
+		evaluationGuard: evaluationGuardFor(registry),
 		engineInfos: []*engineInfo{{
 			retrieveEngine: svc,
 			retrieverType:  slices.Clone(svc.Support()),
