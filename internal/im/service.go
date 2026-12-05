@@ -140,21 +140,16 @@ func holdbackCutoff(chunk string) int {
 	return cutoff
 }
 
-// formatIMOutboundAnswer strips thinking/tool blocks and applies IM content cleanup.
-func formatIMOutboundAnswer(ctx context.Context, raw string, resolver *storageurl.FileServiceResolver) string {
-	return cleanIMContent(ctx, FormatIMDisplayContent(raw, StreamDisplayFinal), resolver)
-}
-
 // formatIMOutboundAnswerOrFallback guarantees that cleanup cannot turn a
 // non-empty model payload (for example, a think-only response) into an empty IM
 // message. Callers may pass imErrorFallback or imCancelledFallback as raw when
 // QA itself failed or was stopped.
-func formatIMOutboundAnswerOrFallback(
+func (s *Service) formatIMOutboundAnswerOrFallback(
 	ctx context.Context,
 	raw string,
 	resolver *storageurl.FileServiceResolver,
 ) string {
-	content := formatIMOutboundAnswer(ctx, raw, resolver)
+	content := s.cleanIMContent(ctx, FormatIMDisplayContent(raw, StreamDisplayFinal), resolver)
 	if strings.TrimSpace(content) == "" {
 		return imNoAnswerFallback
 	}
@@ -182,10 +177,14 @@ func imQAFailureReply(err error) string {
 // cleanIMContent applies all IM-specific content transformations:
 //  1. Collapse <image> XML blocks back to plain markdown
 //  2. Strip <kb/> and <web/> citation tags
-//  3. Rewrite storage references to HTTP URLs using their owning storage instance
-func cleanIMContent(ctx context.Context, content string, resolver *storageurl.FileServiceResolver) string {
+//  3. Optionally omit inline Markdown images
+//  4. Rewrite storage references to HTTP URLs using their owning storage instance
+func (s *Service) cleanIMContent(ctx context.Context, content string, resolver *storageurl.FileServiceResolver) string {
 	content = stripImageXMLTags(content)
 	content = stripIMCitationTags(content)
+	if s.disableReplyImages {
+		content = docparser.StripMarkdownImages(content)
+	}
 	if resolver != nil {
 		resolver.WithContext(ctx)
 	}
@@ -303,11 +302,12 @@ type inflightEntry struct {
 // 4. Calls the WeKnora QA pipeline for normal messages
 // 5. Collects the streaming answer and sends it back via the Adapter
 type Service struct {
-	db             *gorm.DB
-	sessionService interfaces.SessionService
-	messageService interfaces.MessageService
-	tenantService  interfaces.TenantService
-	agentService   interfaces.CustomAgentService
+	db                 *gorm.DB
+	sessionService     interfaces.SessionService
+	messageService     interfaces.MessageService
+	tenantService      interfaces.TenantService
+	agentService       interfaces.CustomAgentService
+	disableReplyImages bool
 
 	// knowledgeService is used for saving IM file messages to knowledge bases.
 	knowledgeService interfaces.KnowledgeService
@@ -914,6 +914,9 @@ func NewService(
 		redis:            redisClient,
 		instanceID:       instanceID,
 		stopCh:           make(chan struct{}),
+	}
+	if appCfg != nil && appCfg.IM != nil {
+		s.disableReplyImages = appCfg.IM.DisableReplyImages
 	}
 
 	// Initialize the QA worker pool and bounded queue.
@@ -2026,7 +2029,7 @@ func (s *Service) executeQARequest(req *qaRequest) {
 
 	outCtx := imOutboundContext(ctx)
 	reply := &ReplyMessage{
-		Content: formatIMOutboundAnswerOrFallback(outCtx, answer,
+		Content: s.formatIMOutboundAnswerOrFallback(outCtx, answer,
 			s.newOutboundFileServiceResolver(req.tenant, req.agent, kbIDs)),
 		IsFinal: true,
 	}
@@ -2075,7 +2078,7 @@ func (s *Service) handleMessageFullOutput(
 	// QA (and /stop) may have cancelled ctx. Platform updates must still run so
 	// the thinking card is replaced instead of hanging forever.
 	outCtx := imOutboundContext(ctx)
-	finalContent := formatIMOutboundAnswerOrFallback(outCtx, answer,
+	finalContent := s.formatIMOutboundAnswerOrFallback(outCtx, answer,
 		s.newOutboundFileServiceResolver(tenant, customAgent, kbIDs))
 
 	finalizeErr := streamer.FinalizeStream(outCtx, msg, streamID, finalContent)
@@ -2873,7 +2876,7 @@ func (s *Service) handleMessageStream(ctx context.Context, msg *IncomingMessage,
 			displaySource = displaySource[:cut]
 		}
 
-		display := cleanIMContent(ctx, displaySource, fileResolver)
+		display := s.cleanIMContent(ctx, displaySource, fileResolver)
 		if err := streamer.UpdateStreamContent(ctx, msg, streamID, display); err != nil {
 			logger.Warnf(ctx, "[IM] UpdateStreamContent failed: %v", err)
 		}
@@ -2913,7 +2916,7 @@ loop:
 	bufMu.Unlock()
 
 	outCtx := imOutboundContext(ctx)
-	finalDisplay := cleanIMContent(outCtx, FormatIMFinalFromParts(parts), fileResolver)
+	finalDisplay := s.cleanIMContent(outCtx, FormatIMFinalFromParts(parts), fileResolver)
 	if noVisibleContent || finalDisplay == "" {
 		fallback := imNoAnswerFallback
 		if finalErr != nil {
@@ -2977,7 +2980,7 @@ func (s *Service) fallbackNonStream(ctx context.Context, msg *IncomingMessage, s
 
 	outCtx := imOutboundContext(ctx)
 	return adapter.SendReply(outCtx, msg, &ReplyMessage{
-		Content: formatIMOutboundAnswerOrFallback(outCtx, answer,
+		Content: s.formatIMOutboundAnswerOrFallback(outCtx, answer,
 			s.newOutboundFileServiceResolver(tenant, customAgent, kbIDs)),
 		IsFinal: true,
 	})

@@ -123,6 +123,8 @@ func (c *AgentConfig) PromptExpiry() time.Duration {
 // All fields are optional — zero values fall back to built-in defaults so
 // existing deployments need no config changes.
 type IMConfig struct {
+	// DisableReplyImages removes inline Markdown images from delivered answers.
+	DisableReplyImages bool `yaml:"disable_reply_images" json:"disable_reply_images"`
 	// Workers is the number of concurrent QA worker goroutines per instance.
 	// Default: 5.
 	Workers int `yaml:"workers" json:"workers"`

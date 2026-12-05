@@ -76,6 +76,15 @@ IM 集成将智能体接入企业微信、飞书、钉钉、Slack、Telegram 等
 
 图片仍然不显示时，按[图片与文件的对外访问](21-file-access.md)的排查表逐项对照——那里汇总了四种 URL 形式与各渠道的取法。
 
+如果 IM 客户端只需显示回答文字，可在应用的 `config/config.yaml` 设置以下选项并重启。该选项用于本应用实例的全部 IM 渠道。
+
+```yaml
+im:
+  disable_reply_images: true
+```
+
+开启后，流式输出和最终回复都会去除内联 Markdown 图片，普通链接仍会发送。入站图片、原始消息记录和 Web 对话沿用原有行为。默认值为 `false`。
+
 ## MCP OAuth 授权通知（身份绑定）
 
 IM 场景下没有可交互的前端来完成 MCP 服务的会话内 OAuth 授权，因此：

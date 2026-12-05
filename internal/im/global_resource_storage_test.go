@@ -68,7 +68,7 @@ func TestIMGlobalResourcesKeepTheirActualStorage(t *testing.T) {
 				f.wire(s)
 				content := "![report](" + ref + ")"
 				check := func() {
-					out := cleanIMContent(f.context(), content, s.newOutboundFileServiceResolver(f.tenant, nil, nil))
+					out := s.cleanIMContent(f.context(), content, s.newOutboundFileServiceResolver(f.tenant, nil, nil))
 					require.NotContains(t, out, "resource://")
 					u, err := url.Parse(strings.TrimSuffix(strings.TrimPrefix(out, "![report]("), ")"))
 					require.NoError(t, err)
@@ -113,7 +113,7 @@ func TestIMLegacyResourceDoesNotGuessBetweenEndpoints(t *testing.T) {
 	s, _, _, _ := newFullOutputHarness("")
 	f.wire(s)
 	content := fmt.Sprintf("![legacy](%s)", ref)
-	out := cleanIMContent(f.context(), content, s.newOutboundFileServiceResolver(f.tenant, nil, nil))
+	out := s.cleanIMContent(f.context(), content, s.newOutboundFileServiceResolver(f.tenant, nil, nil))
 	require.Equal(t, content, out)
 	resource, err := f.catalog.Resolve(f.context(), ref)
 	require.NoError(t, err)

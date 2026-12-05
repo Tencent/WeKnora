@@ -361,7 +361,7 @@ func TestExecuteQARequestFullOutputSkipsProgressWhenNotSupported(t *testing.T) {
 }
 
 func TestFormatIMOutboundAnswerOrFallbackAfterCleanup(t *testing.T) {
-	got := formatIMOutboundAnswerOrFallback(
+	got := (&Service{}).formatIMOutboundAnswerOrFallback(
 		context.Background(), "<think>only reasoning</think>", nil,
 	)
 	if got != imNoAnswerFallback {
