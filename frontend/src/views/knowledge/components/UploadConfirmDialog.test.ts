@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
+import { fixture, flush } from '../../../test-utils/vueFixture'
+import * as imageProcessingConfig from '../../../utils/imageProcessingConfig'
+import type { UploadConfirmResult } from '../../../stores/uploadConfirm'
 
 const dialog = readFileSync(new URL('./UploadConfirmDialog.vue', import.meta.url), 'utf8')
 const editor = readFileSync(new URL('../KnowledgeBaseEditorModal.vue', import.meta.url), 'utf8')
@@ -85,4 +88,48 @@ test('preserves an explicit zero chunk overlap when loading saved settings', () 
   assert.match(editor, /chunkOverlap: kb\.chunking_config\?\.chunk_overlap \?\? 80/)
   assert.doesNotMatch(dialog, /chunk_overlap \|\| 80/)
   assert.doesNotMatch(editor, /chunk_overlap \|\| 80/)
+})
+
+test('reparse confirmation defaults to the KB disable and allows explicitly enabling VLM', async t => {
+  const results: UploadConfirmResult[] = []
+  const { vm } = fixture(t).component(new URL('./UploadConfirmDialog.vue', import.meta.url), {
+    'vue-i18n': { useI18n: () => ({ t: (key: string) => key }) },
+    'tdesign-vue-next': {},
+    '@/stores/chatResources': { useChatResourcesStore: () => ({}) },
+    '@/stores/editorResources': { useEditorResourcesStore: () => ({}) },
+    '@/stores/ui': { useUIStore: () => ({}) },
+    '@/utils/files': {},
+    '@/utils/imageAttrDisplay': {},
+    '@/utils/imageProcessingConfig': imageProcessingConfig,
+    '../utils/uploadSources': {},
+    '@/api/knowledge-base': { mergeImageActions: () => ({ ocr: { on: [] } }) },
+  }, {
+    visible: false,
+    mode: 'reparse',
+    kbInfo: { vlm_config: { enabled: false, model_id: 'kb-vlm' } },
+    reparsePreview: {
+      knowledgeId: 'doc',
+      fileName: 'handbook.pdf',
+      fileType: 'pdf',
+      processOverrides: {
+        summary_enabled: false,
+        enable_multimodel: true,
+        vlm_config: { enabled: true, model_id: 'stored-vlm' },
+      },
+    },
+    onConfirm: (result: UploadConfirmResult) => results.push(result),
+  })
+  vm.$.props.visible = true
+  await flush()
+
+  vm.handleConfirm()
+  assert.equal(results[0]?.processConfig.enable_multimodel, false)
+  assert.equal(results[0]?.processConfig.vlm_config?.enabled, false)
+  assert.equal(results[0]?.processConfig.summary_enabled, false)
+
+  vm.uiState.multimodalConfig.enabled = true
+  vm.handleConfirm()
+  assert.equal(results[1]?.processConfig.enable_multimodel, true)
+  assert.equal(results[1]?.processConfig.vlm_config?.enabled, true)
+  assert.equal(results[1]?.processConfig.vlm_config?.model_id, 'stored-vlm')
 })

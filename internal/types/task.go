@@ -523,8 +523,9 @@ type ManualProcessPayload struct {
 	TenantID        uint64 `json:"tenant_id"`
 	KnowledgeID     string `json:"knowledge_id"`
 	KnowledgeBaseID string `json:"knowledge_base_id"`
-	Content         string `json:"content"`      // cleaned markdown content
-	NeedCleanup     bool   `json:"need_cleanup"` // true for update, false for create
+	Content         string `json:"content"`                   // cleaned markdown content
+	NeedCleanup     bool   `json:"need_cleanup"`              // true for update, false for create
+	SkipMultimodal  bool   `json:"skip_multimodal,omitempty"` // the KB disabled multimodal for this reparse
 	Language        string `json:"language,omitempty"`
 }
 

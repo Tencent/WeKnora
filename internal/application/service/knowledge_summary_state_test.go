@@ -198,7 +198,7 @@ func TestTriggerManualProcessingFailsEmptyContent(t *testing.T) {
 	svc := &knowledgeService{repo: repository.NewKnowledgeRepository(db)}
 	before := time.Now().Add(-time.Second)
 
-	err := svc.triggerManualProcessing(context.Background(), summaryKB(), seed, " \n\t ", true)
+	err := svc.triggerManualProcessing(context.Background(), summaryKB(), seed, " \n\t ", true, false)
 
 	require.NoError(t, err)
 	var row types.Knowledge

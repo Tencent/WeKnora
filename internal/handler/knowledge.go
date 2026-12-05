@@ -2629,8 +2629,8 @@ func (h *KnowledgeHandler) ReparseKnowledge(c *gin.Context) {
 		return
 	}
 
-	// Optional per-reparse parse config override. Empty body keeps the
-	// overrides stored at upload time.
+	// Optional per-reparse parse config override. Without one, the KB
+	// disable takes precedence over stored multimodal settings.
 	var processOverrides *types.KnowledgeProcessOverrides
 	if c.Request.ContentLength != 0 {
 		var req ReparseKnowledgeRequest

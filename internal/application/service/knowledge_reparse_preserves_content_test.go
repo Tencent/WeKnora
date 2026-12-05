@@ -22,11 +22,14 @@ import (
 	filesvc "github.com/Tencent/WeKnora/internal/application/service/file"
 	retrieverSvc "github.com/Tencent/WeKnora/internal/application/service/retriever"
 	"github.com/Tencent/WeKnora/internal/infrastructure/docparser"
+	"github.com/Tencent/WeKnora/internal/models/api"
 	"github.com/Tencent/WeKnora/internal/models/embedding"
+	"github.com/Tencent/WeKnora/internal/models/vlm"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	sqlite_vec "github.com/asg017/sqlite-vec-go-bindings/cgo"
 	"github.com/hibiken/asynq"
+	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -178,6 +181,10 @@ func (s *reparseLiveKBService) GetKnowledgeBaseByID(ctx context.Context, id stri
 		return nil, err
 	}
 	return &kb, nil
+}
+
+func (s *reparseLiveKBService) GetKnowledgeBaseByIDOnly(ctx context.Context, id string) (*types.KnowledgeBase, error) {
+	return s.GetKnowledgeBaseByID(ctx, id)
 }
 
 type reparseE2EHarness struct {
@@ -701,4 +708,195 @@ func TestReplaceKnowledgeFileRemovesRetiredSourceContentSynchronously(t *testing
 	v2Hits := h.vectorSearchWithModel("embed-4d", "publicv2token")
 	require.Len(t, v2Hits, 1)
 	require.Equal(t, "public-v2.md", v2Hits[0].KnowledgeFilename)
+}
+
+func (h *reparseE2EHarness) uploadWithMultimodal() (*types.Knowledge, *types.KnowledgeProcessOverrides, *asynq.Task) {
+	h.t.Helper()
+	config := types.VLMConfig{Enabled: true, ModelID: "image-model"}
+	require.NoError(h.t, h.db.Model(h.kb).Update("vlm_config", &config).Error)
+	overrides := &types.KnowledgeProcessOverrides{
+		EnableMultimodel: processConfigBoolPtr(true),
+		VLMConfig:        &config,
+		SummaryEnabled:   processConfigBoolPtr(false),
+	}
+	h.docReader.markdown = "# Handbook\n\n![diagram](" +
+		encodeSolidPNGDataURI(h.t, color.RGBA{R: 120, A: 255}) + ")"
+	file, err := bytesToFileHeader([]byte("%PDF-1.4 multimedia fixture"), "handbook.pdf")
+	require.NoError(h.t, err)
+	knowledge, err := h.svc.CreateKnowledgeFromFile(h.writeCtx(), h.kb.ID, file,
+		map[string]string{"source": "test"}, nil, "", nil, "", overrides)
+	require.NoError(h.t, err)
+	tasks := h.queue.takeTasks(types.TypeDocumentProcess)
+	require.Len(h.t, tasks, 1)
+	return knowledge, overrides, tasks[0]
+}
+
+func TestReparseKnowledgeRespectsDisabledMultimodal(t *testing.T) {
+	tests := []struct {
+		name       string
+		kbEnabled  bool
+		explicit   bool
+		wantImages int
+	}{
+		{name: "disabled KB ignores stored VLM settings"},
+		{name: "enabled KB keeps stored VLM settings", kbEnabled: true, wantImages: 1},
+		{name: "explicit override can enable VLM", explicit: true, wantImages: 1},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			h := newReparseE2EHarness(t)
+			knowledge, overrides, uploadTask := h.uploadWithMultimodal()
+			var uploadPayload types.DocumentProcessPayload
+			require.NoError(t, json.Unmarshal(uploadTask.Payload(), &uploadPayload))
+			require.True(t, uploadPayload.EnableMultimodel)
+			useLiteCounter(t, knowledge.ID)
+
+			config := *overrides.VLMConfig
+			config.Enabled = test.kbEnabled
+			require.NoError(t, h.db.Model(h.kb).Update("vlm_config", &config).Error)
+
+			var request *types.KnowledgeProcessOverrides
+			if test.explicit {
+				request = overrides
+			}
+			_, err := h.svc.ReparseKnowledge(h.writeCtx(), knowledge.ID, request)
+			require.NoError(t, err)
+			tasks := h.queue.takeTasks(types.TypeDocumentProcess)
+			require.Len(t, tasks, 1)
+			require.NoError(t, h.svc.ProcessDocument(context.Background(), tasks[0]))
+			require.Len(t, h.queue.takeTasks(types.TypeImageMultimodal), test.wantImages,
+				"reparse must only enqueue image work when enabled for this attempt")
+
+			if test.wantImages == 0 {
+				require.Len(t, h.queue.takeTasks(types.TypeKnowledgePostProcess), 1)
+			}
+			var reparsed types.Knowledge
+			require.NoError(t, h.db.First(&reparsed, "id = ?", knowledge.ID).Error)
+			stored, err := reparsed.ProcessOverrides()
+			require.NoError(t, err)
+			require.Equal(t, overrides, stored)
+			metadata, err := reparsed.Metadata.Map()
+			require.NoError(t, err)
+			require.Equal(t, "test", metadata["source"])
+		})
+	}
+	t.Run("manual reparse skips inherited VLM", func(t *testing.T) {
+		h := newReparseE2EHarness(t)
+		config := types.VLMConfig{Enabled: true, ModelID: "image-model"}
+		require.NoError(t, h.db.Model(h.kb).Update("vlm_config", &config).Error)
+		knowledge, err := h.svc.CreateKnowledgeFromManual(h.writeCtx(), h.kb.ID, &types.ManualKnowledgePayload{
+			Title: "Handbook", Status: types.ManualKnowledgeStatusPublish,
+			Content: "![diagram](" + encodeSolidPNGDataURI(t, color.RGBA{R: 120, A: 255}) + ")",
+			ProcessConfig: &types.KnowledgeProcessOverrides{
+				EnableMultimodel: processConfigBoolPtr(true),
+				VLMConfig:        &config,
+			},
+		}, "")
+		require.NoError(t, err)
+		require.Len(t, h.queue.takeTasks(types.TypeManualProcess), 1)
+		useLiteCounter(t, knowledge.ID)
+
+		config.Enabled = false
+		require.NoError(t, h.db.Model(h.kb).Update("vlm_config", &config).Error)
+		_, err = h.svc.ReparseKnowledge(h.writeCtx(), knowledge.ID, nil)
+		require.NoError(t, err)
+		tasks := h.queue.takeTasks(types.TypeManualProcess)
+		require.Len(t, tasks, 1)
+		require.NoError(t, h.svc.ProcessManualUpdate(context.Background(), tasks[0]))
+		require.Empty(t, h.queue.takeTasks(types.TypeImageMultimodal))
+		require.Len(t, h.queue.takeTasks(types.TypeKnowledgePostProcess), 1)
+	})
+
+}
+
+type retryImagePostProcessQueue struct {
+	*reparseQueueCapture
+	failNext bool
+}
+
+func (q *retryImagePostProcessQueue) Enqueue(task *asynq.Task, opts ...asynq.Option) (*asynq.TaskInfo, error) {
+	if q.failNext && task.Type() == types.TypeKnowledgePostProcess {
+		q.failNext = false
+		return nil, errors.New("transient post-process queue error")
+	}
+	return q.reparseQueueCapture.Enqueue(task, opts...)
+}
+
+type rateLimitedImageModel struct {
+	vlm.VLM
+	cancel context.CancelFunc
+}
+
+func (m rateLimitedImageModel) PredictWithOptions(
+	_ context.Context, _ [][]byte, _ string, _ *vlm.PredictOptions,
+) (string, error) {
+	if m.cancel != nil {
+		m.cancel()
+	}
+	return "", &api.HTTPError{StatusCode: 429, Body: "rate limited"}
+}
+
+func TestImageMultimodalHandleFinishesExhaustedImage(t *testing.T) {
+	for _, taskCancelled := range []bool{false, true} {
+		t.Run(fmt.Sprintf("cancelled=%t", taskCancelled), func(t *testing.T) {
+			h := newReparseE2EHarness(t)
+			_, rdb := newSlotReleaseRedis(t)
+			h.svc.redisClient = rdb
+			knowledge, _, uploadTask := h.uploadWithMultimodal()
+			ctx := context.Background()
+			require.NoError(t, h.svc.ProcessDocument(ctx, uploadTask))
+			imageTasks := h.queue.takeTasks(types.TypeImageMultimodal)
+			require.Len(t, imageTasks, 1)
+			key := multimodalPendingKey(knowledge.ID)
+			queue := &retryImagePostProcessQueue{reparseQueueCapture: h.queue}
+			worker := &ImageMultimodalService{
+				knowledgeRepo:   h.svc.repo,
+				kbService:       h.svc.kbService,
+				modelService:    inlineLifecycleModelService{model: rateLimitedImageModel{}},
+				tenantRepo:      h.svc.tenantRepo,
+				resourceCatalog: h.catalog,
+				fileSvc:         h.fileSvc,
+				redisClient:     rdb,
+				taskEnqueuer:    queue,
+				spanTracker:     h.svc.spanTracker,
+			}
+			err := worker.Handle(types.WithTaskRetryMetadata(ctx, 0, 3), imageTasks[0])
+			require.ErrorContains(t, err, "429")
+			require.NotErrorIs(t, err, asynq.SkipRetry)
+			require.Empty(t, h.queue.takeTasks(types.TypeKnowledgePostProcess))
+			require.Equal(t, "1", rdb.Get(ctx, key).Val())
+
+			finalCtx := types.WithTaskRetryMetadata(ctx, 3, 3)
+			wantError := "429"
+			if taskCancelled {
+				queue.failNext = true
+				cancelCtx, cancel := context.WithCancel(finalCtx)
+				defer cancel()
+				finalCtx = cancelCtx
+				worker.modelService = inlineLifecycleModelService{model: rateLimitedImageModel{cancel: cancel}}
+				wantError = "context canceled"
+			}
+			require.ErrorContains(t, worker.Handle(finalCtx, imageTasks[0]), wantError)
+			postTasks := h.queue.takeTasks(types.TypeKnowledgePostProcess)
+			require.Len(t, postTasks, 1, "terminal image failure must hand off to post-process despite a transient enqueue error")
+			require.ErrorIs(t, rdb.Get(ctx, key).Err(), redis.Nil,
+				"the terminal image must drain the Redis counter even if its task context ended")
+
+			post := &KnowledgePostProcessService{
+				knowledgeRepo: h.svc.repo,
+				kbService:     h.svc.kbService,
+				chunkRepo:     h.svc.chunkRepo,
+				taskEnqueuer:  h.queue,
+				spanTracker:   h.svc.spanTracker,
+			}
+			require.NoError(t, post.Handle(ctx, postTasks[0]))
+			var completed types.Knowledge
+			require.NoError(t, h.db.First(&completed, "id = ?", knowledge.ID).Error)
+			require.Equal(t, types.ParseStatusCompleted, completed.ParseStatus)
+			attempt := h.svc.spanTracker.LatestAttempt(ctx, knowledge.ID)
+			stage := h.svc.spanTracker.LookupStage(ctx, knowledge.ID, attempt, types.StageMultimodal)
+			require.NotNil(t, stage)
+			require.Equal(t, types.SpanStatusDone, stage.Status)
+		})
+	}
 }
