@@ -29,7 +29,9 @@ func newCatalogRefreshRepository(t *testing.T) (*gorm.DB, interfaces.MCPServiceR
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, sqlDB.Close()) })
-	require.NoError(t, db.AutoMigrate(&types.MCPService{}, &types.MCPMetadata{}))
+	require.NoError(t, db.AutoMigrate(
+		&types.MCPService{}, &types.MCPMetadata{}, &types.MCPOAuthClient{}, &types.MCPOAuthToken{},
+	))
 	return db, repository.NewMCPServiceRepository(db)
 }
 
