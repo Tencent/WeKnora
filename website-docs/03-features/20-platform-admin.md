@@ -95,6 +95,10 @@
 | `asynq.core/postprocess/enrichment/maintenance/shared/wiki_concurrency` | int | 见[异步任务系统](../02-architecture/05-async-tasks.md) | 各 worker pool 重新装配 |
 | `model.max_concurrency` | int | `32` | 立即 |
 
+关闭 `tenant.self_service_creation_enabled` 后，普通用户只能通过邀请加入已有空间；系统管理员和
+跨空间超级用户仍可创建空间。仅有系统管理员身份时，创建的空间仍使用普通创建请求字段、
+空间数量配额和 Owner 成员初始化流程，不会因此获得跨空间数据访问权。
+
 以下开关同样遵循数据库优先规则：
 
 | 键 | 默认 | 作用 |
