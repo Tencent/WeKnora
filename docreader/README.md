@@ -223,6 +223,10 @@ docreader:
     - MAX_FILE_SIZE_MB=50
 ```
 
+## 原生格式转换
+
+- Linux 上的原生 Office 转换依赖 libseccomp，禁止进程及子进程创建互联网套接字。隔离失败时不会退回无保护的原生转换。旧版 Office 转换要求识别到对应容器，改扩展名的 HTML、纯文本等文件请按实际格式上传。macOS 使用 sandbox-exec，其他平台请使用 Linux 容器。PPT 内嵌位图使用 Pillow，SVG 使用 librsvg，WMF 使用受限 ImageMagick。未知格式和 EMF 预览可能被跳过。
+
 ## 常见问题
 
 ### 1. DocReader 服务无法启动？
