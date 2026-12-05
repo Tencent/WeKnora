@@ -1,5 +1,10 @@
 # 专项进度与交付台账
 
+## Batch176 checkpoint
+
+964 REVIEWED /1242, remaining278; original853 remaining0. Four original-purpose reviews add explicit final-chain and enterprise limits, with prior960 records unchanged. [Batch176](176-source-and-release-readiness.md).
+
+
 ## Actual13d6 nine-question cutoff diagnostic
 
 Main bde87019 includes #519 after25 SUCCESS/3 SKIP and verified baseline/candidate Linux locator race x3. Test remains13d6. Frozen release/upstream-v091-bde87019 has three accepted cloud builds; build completion, artifact verification and deployment remain pending. Independent #521 is a separate candidate. [Exact status and evidence](174-authorized-top10-evidence-diagnostic.md#development-and-audit-checkpoint).

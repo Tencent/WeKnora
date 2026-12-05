@@ -1,0 +1,101 @@
+{
+  "observed_utc": "2026-12-05T18:11:02.794091+00:00",
+  "qualification": "BOUNDED_READONLY_NO_SQL_NO_SERVICE_CHANGES",
+  "pressure_samples": [
+    {
+      "utc": "2026-12-05T18:10:52.786601+00:00",
+      "load": [
+        1.1,
+        1.42,
+        1.17
+      ],
+      "io_psi": {
+        "some": {
+          "avg10": 54.8,
+          "avg60": 61.6,
+          "avg300": 58.25,
+          "total": 8803245890.0
+        },
+        "full": {
+          "avg10": 54.49,
+          "avg60": 61.33,
+          "avg300": 58.02,
+          "total": 8766231955.0
+        }
+      },
+      "memory_available": 21856354304
+    },
+    {
+      "utc": "2026-12-05T18:10:57.788116+00:00",
+      "load": [
+        1.1,
+        1.42,
+        1.17
+      ],
+      "io_psi": {
+        "some": {
+          "avg10": 50.3,
+          "avg60": 60.02,
+          "avg300": 57.98,
+          "total": 8805569568.0
+        },
+        "full": {
+          "avg10": 50.13,
+          "avg60": 59.77,
+          "avg300": 57.75,
+          "total": 8768545302.0
+        }
+      },
+      "memory_available": 21864910848
+    },
+    {
+      "utc": "2026-12-05T18:11:02.794091+00:00",
+      "load": [
+        1.09,
+        1.41,
+        1.17
+      ],
+      "io_psi": {
+        "some": {
+          "avg10": 56.38,
+          "avg60": 60.62,
+          "avg300": 58.14,
+          "total": 8809307861.0
+        },
+        "full": {
+          "avg10": 56.12,
+          "avg60": 60.36,
+          "avg300": 57.91,
+          "total": 8772258657.0
+        }
+      },
+      "memory_available": 21864759296
+    }
+  ],
+  "admission_snapshot": {
+    "available_memory": 21864759296,
+    "swap_total": 8589930496,
+    "swap_free": 8530161664,
+    "available_disk": 437257588736,
+    "cpu_count": 16,
+    "load1": 1.09,
+    "io_full_avg10": 56.12,
+    "memory_full_avg10": 0.0,
+    "docker_available": true,
+    "memory_limit": true,
+    "swap_limit": true,
+    "active_task_containers": 0
+  },
+  "existing_admission": {
+    "stage": [
+      "host IO or memory stall pressure is high"
+    ],
+    "start": [
+      "host IO or memory stall pressure is high"
+    ]
+  },
+  "running_test_source": "13d6f01915d398b007589166619a4be2a2ae28a5",
+  "candidate_source": "bde8701926707bf6c4618ff2d226d5ada0c7afc9",
+  "candidate_deployment": "BLOCKED_HOST_IO_PRESSURE",
+  "production": "NOT_RUN"
+}

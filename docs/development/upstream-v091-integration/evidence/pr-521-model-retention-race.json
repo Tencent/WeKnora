@@ -1,0 +1,61 @@
+{
+  "source_head": "9e61e034842040b6e70e07a645bad3a2a972846d",
+  "run": 47548143351,
+  "artifact": 15944467556,
+  "artifact_name": "model-reconcile-retention-00f9b7b4a5088b0d1a73b7d09fa97f8f14de0889",
+  "artifact_sha256": "1f8db3d5c083f6c10bbf0e5b86e584abf5844e6ccbb887424f48a8c467e2dff6",
+  "qualification": "ACTUAL_SQLITE_BASELINE_FOUR_FAILURE_GROUPS_AND_FINAL_CANDIDATE_MODEL_LIFECYCLE_RACE_X3",
+  "files": {
+    "baseline.jsonl": {
+      "sha256": "ca234a7021518ce8e090e008d5676ef976b0a2d6df0b9ea87aabeeb9b3379e8d",
+      "root_passes": {},
+      "pass_events": 0,
+      "failed": [
+        "TestBuiltinReconcileIncompleteConfigPreservesModels/missing-list",
+        "TestBuiltinReconcileIncompleteConfigPreservesModels/null-list",
+        "TestBuiltinReconcileIncompleteConfigPreservesModels/empty-file",
+        "TestBuiltinReconcileIncompleteConfigPreservesModels/invalid-entry",
+        "TestBuiltinReconcileIncompleteConfigPreservesModels/missing-id",
+        "TestBuiltinReconcileIncompleteConfigPreservesModels",
+        "TestBuiltinReconcileWriteFailurePreservesModels",
+        "TestBuiltinReconcileLookupFailurePreservesModels",
+        "TestBuiltinReconcileDefaultResetFailurePreservesModels",
+        null
+      ],
+      "skipped": []
+    },
+    "candidate.jsonl": {
+      "sha256": "5d92ae955460955c61e0ac2781410a0f2c0f27b4b4a495ecad2a86003e66bb64",
+      "root_passes": {
+        "TestLoadBuiltinModelsConfig_FileMissing": 3,
+        "TestLoadBuiltinModelsConfig_ParseError": 3,
+        "TestLoadBuiltinModelsConfig_BasicUpsert": 3,
+        "TestLoadBuiltinModelsConfig_Idempotent": 3,
+        "TestLoadBuiltinModelsConfig_PreservesRuntimeOverride": 3,
+        "TestLoadBuiltinModelsConfig_EnvInterpolation": 3,
+        "TestLoadBuiltinModelsConfig_DriftSweepRemovesYAMLManaged": 3,
+        "TestLoadBuiltinModelsConfig_DriftSweepIgnoresManual": 3,
+        "TestLoadBuiltinModelsConfig_ResurrectsSoftDeleted": 3,
+        "TestLoadBuiltinModelsConfig_ClearsExistingDefault": 3,
+        "TestLoadBuiltinModelsConfig_EmptyListSweepsAllYAMLManaged": 3,
+        "TestLoadBuiltinModelsConfig_RejectsInvalidEntries": 3,
+        "TestLoadBuiltinModelsConfig_PreservesEntryIDOverBeforeCreate": 3,
+        "TestBuiltinReconcileIncompleteConfigPreservesModels": 3,
+        "TestBuiltinReconcileWriteFailurePreservesModels": 3,
+        "TestBuiltinReconcileLookupFailurePreservesModels": 3,
+        "TestBuiltinReconcileDefaultResetFailurePreservesModels": 3
+      },
+      "pass_events": 81,
+      "failed": [],
+      "skipped": []
+    }
+  },
+  "model_calls": 0,
+  "schema_migration_test": "SEPARATE_WORKFLOW_NOT_THIS_AUTOMIGRATE_FIXTURE",
+  "test_deployment": "NOT_RUN",
+  "business_model_configuration": "NOT_RUN",
+  "production": "NOT_RUN",
+  "initial_lint_failure": "FAIL_RETAINED_7d41205_AddError_RETURN_FIXED_BY_EXPLICIT_ERROR_ASSERTION",
+  "artifact_checkout_sha": "00f9b7b4a5088b0d1a73b7d09fa97f8f14de0889",
+  "all_internal_types_directory_blobs_match_reviewed_head": true
+}
