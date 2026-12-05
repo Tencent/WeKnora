@@ -424,6 +424,16 @@ export default {
     upload: 'Upload File'
   },
   error: {
+    api: {
+      workspaceNotFound: 'Workspace not found.',
+      workspaceAlreadyExists: 'Workspace already exists.',
+      workspaceInactive: 'This workspace is inactive.',
+      workspaceCreationDisabled: 'Self-service workspace creation is disabled. Join a workspace by invitation.',
+      agentThinkingModelRequired: 'Select a thinking model before enabling Agent mode.',
+      agentToolsRequired: 'Select at least one allowed tool.',
+      agentMaxIterationsInvalid: 'Maximum iterations must be a positive integer, or -1 for unlimited.',
+      agentTemperatureInvalid: 'Temperature must be between 0 and 2.'
+    },
     networkError: 'Network error, please check your connection',
     requestTimeout: 'Request timed out. Large files or slow connections may need another try.',
     invalidCredentials: 'Invalid username or password',

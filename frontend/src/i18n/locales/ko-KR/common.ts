@@ -244,6 +244,16 @@ export default {
     languageSaved: '언어 설정이 저장되었습니다'
   },
   error: {
+    api: {
+      workspaceNotFound: '워크스페이스를 찾을 수 없습니다.',
+      workspaceAlreadyExists: '워크스페이스가 이미 존재합니다.',
+      workspaceInactive: '이 워크스페이스는 비활성화되었습니다.',
+      workspaceCreationDisabled: '워크스페이스 직접 생성이 비활성화되었습니다. 초대를 통해 참여해 주세요.',
+      agentThinkingModelRequired: '에이전트 모드를 활성화하기 전에 사고 모델을 선택해 주세요.',
+      agentToolsRequired: '허용할 도구를 하나 이상 선택해 주세요.',
+      agentMaxIterationsInvalid: '최대 반복 횟수는 양의 정수 또는 무제한을 의미하는 -1이어야 합니다.',
+      agentTemperatureInvalid: '온도는 0에서 2 사이여야 합니다.'
+    },
     networkError: '네트워크 오류, 연결을 확인해 주세요',
     requestTimeout: '요청 시간이 초과되었습니다. 파일이 크거나 네트워크가 느린 경우 다시 시도해 주세요',
     invalidCredentials: '사용자 이름 또는 비밀번호가 올바르지 않습니다',
