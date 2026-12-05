@@ -139,6 +139,12 @@ func (h *HousekeepingService) Start(ctx context.Context) error {
 	h.cron.Start()
 	h.started = true
 	logger.Infof(ctx, "[Housekeeping] started with 5-minute sweep")
+	// Run one sweep immediately: a restart must not leave rows that were
+	// already stale waiting up to 5 minutes for the first tick to repair
+	// them. Same Background ctx as the cron callback so a cancelled
+	// bootstrap ctx doesn't stop the sweep. Runs in its own goroutine so
+	// a slow sweep over a large backlog doesn't block startup.
+	go h.runSweep(context.Background())
 	return nil
 }
 
