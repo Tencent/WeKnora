@@ -42,7 +42,7 @@ Image import previously raised I/O pressure, so later archive feeds were serial,
 
 ## Next release boundary
 
-The deployed `1b811524` includes #491-#495, including UTC OAuth persistence, no-answer metrics, Wiki retained-review metadata and image embedding-input preflight. [#497](https://github.com/suoak/WeKnora/pull/497) is merged into later main but **not deployed here**. [#499](https://github.com/suoak/WeKnora/pull/499) is a separately pending session-deletion snapshot fix and **not deployed here**. Do not attribute those behaviors to this test release.
+The deployed `1b811524` includes #491-#495, including UTC OAuth persistence, no-answer metrics, Wiki retained-review metadata and image embedding-input preflight. [#497](https://github.com/suoak/WeKnora/pull/497) is merged into later main but **not deployed here**. [#499](https://github.com/suoak/WeKnora/pull/499) and [#501](https://github.com/suoak/WeKnora/pull/501) have since merged with their final applicable CI passing, but are **not deployed here**. Current source and CI status is maintained separately in the progress tracker. Do not attribute those behaviors to this test release.
 
 Next: finish exact-head CI for #499; run bounded authorized business and original-file acceptance; choose a frozen uniform candidate and use the existing production release process for independently accepted changes. Neither the unfinished full audit nor the full 300-question benchmark is a blanket blocker for unrelated validated fixes. Permission/security and retrieval/parser-specific acceptance still apply.
 
