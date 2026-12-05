@@ -242,6 +242,7 @@ PPT 系列**没有独立解析器**，由 `MarkitdownParser` 处理，这两个�
 - **SSRF 双重防护**：导航前 `is_ssrf_safe_url(url)` 校验；再通过 `page.route("**/*")` 安装路由守卫，对**每个子请求与重定向目标**做同样校验（`utils/ssrf.py` 镜像 Go 侧 `internal/utils/security.go` 策略：内网/环回/link-local/云 metadata 域名、`.local`/`.internal` 等后缀、直连 IP、IP-like 主机名、DNS 解析出的受限 IP、危险端口全部拦截；`SSRF_WHITELIST` / `SSRF_WHITELIST_EXTRA` 环境变量放行）。
 - **SPA 支持**：`domcontentloaded` 后等 networkidle（10s）+ 等 `#app`/`main`/body 可见文本 ≥80 字符（15s），适配 JS 渲染页面。
 - **微信公众号适配**：monkey-patch trafilatura 内部 `utils.IMAGE_EXTENSION`（识别 `mmbiz.qpic.cn/...wx_fmt=` 无扩展名图片）与 `xpaths.BODY_XPATH`（优先 `#js_content` / `.rich_media_content`）。
+- **延迟加载的图片**：当网页的 `img` 缺少 `src` 和 `data-src` 时，可从 `data-original` 保留绝对 HTTP(S) 图片地址。图片仍需出现在提取出的正文里，下载及入库沿用 Go 侧图片处理流程。
 - **回退**：trafilatura 抽不出正文时用 Playwright 可见文本（≥50 字符）+ 页面 title 兜底。
 - 代理走 `DOCREADER_EXTERNAL_HTTPS_PROXY`。metadata 提取 `title`。
 

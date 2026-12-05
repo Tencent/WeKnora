@@ -111,6 +111,26 @@ def normalize_wechat_article_html(html: str) -> str:
     return lxml.html.tostring(tree, encoding="unicode")
 
 
+def normalize_lazy_image_sources(html: str) -> str:
+    """Expose absolute data-original images to the Markdown extractor."""
+    if "data-original" not in html.lower():
+        return html
+    try:
+        tree = lxml.html.fromstring(html)
+    except (ParserError, ValueError):
+        return html
+
+    changed = False
+    for image in tree.iter("img"):
+        if any(image.get(attr, "").strip() for attr in ("src", "data-src")):
+            continue
+        source = image.get("data-original", "").strip()
+        if source.lower().startswith(("http://", "https://")):
+            image.set("src", source)
+            changed = True
+    return lxml.html.tostring(tree, encoding="unicode") if changed else html
+
+
 @dataclass(frozen=True)
 class _ScrapeResult:
     html: str
@@ -125,7 +145,7 @@ def extract_markdown_from_html(html: str) -> Optional[str]:
     if not html or not html.strip():
         return None
     md_text = extract(
-        normalize_wechat_article_html(html),
+        normalize_lazy_image_sources(normalize_wechat_article_html(html)),
         output_format="markdown",
         with_metadata=True,
         include_images=True,
