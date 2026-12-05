@@ -1489,6 +1489,8 @@ export default {
       parentChunkSizeDescription: 'Size of the context chunk returned to the LLM (512–8192). Default 4096 ≈ 1000 English tokens, fits comfortably in any modern LLM context window.',
       childChunkSizeLabel: 'Child Chunk Size',
       childChunkSizeDescription: 'Size of the embedded chunk used for vector match (64–2048). Default 384 ≈ 80 tokens — sweet spot for sentence-transformer / BGE-style embedders.',
+      parentOverlapLabel: 'Parent Chunk Overlap',
+      parentOverlapDescription: 'Characters shared between adjacent parent chunks (0–500). Child overlap is derived automatically (20% of child size) — no setting needed.',
       strategyLabel: 'Chunking Strategy',
       strategyDescription: 'Choose how documents are split into chunks. The Automatic mode profiles each document and picks the best strategy.',
       strategyPlaceholder: 'Select a chunking strategy (splits by length if left empty)',

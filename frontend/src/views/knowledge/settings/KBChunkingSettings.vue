@@ -39,72 +39,10 @@
         </p>
       </div>
 
-      <!-- Chunk Size -->
-      <div class="setting-row">
-        <div class="setting-info">
-          <label>{{ $t('knowledgeEditor.chunking.sizeLabel') }}</label>
-          <p class="desc">{{ $t('knowledgeEditor.chunking.sizeDescription') }}</p>
-        </div>
-        <div class="setting-control">
-          <div class="slider-container">
-            <t-slider
-              v-model="localChunkSize"
-              :min="100"
-              :max="4000"
-              :step="50"
-              :marks="embedded ? undefined : chunkSizeMarks"
-              @change="handleChunkSizeChange"
-              :style="sliderStyle"
-            />
-            <span class="value-display">{{ localChunkSize }} {{ $t('knowledgeEditor.chunking.characters') }}</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- Chunk Overlap -->
-      <div class="setting-row">
-        <div class="setting-info">
-          <label>{{ $t('knowledgeEditor.chunking.overlapLabel') }}</label>
-          <p class="desc">{{ $t('knowledgeEditor.chunking.overlapDescription') }}</p>
-          <p v-if="overlapTooHigh" class="warn">{{ $t('knowledgeEditor.chunking.overlapWarning') }}</p>
-        </div>
-        <div class="setting-control">
-          <div class="slider-container">
-            <t-slider
-              v-model="localChunkOverlap"
-              :min="0"
-              :max="500"
-              :step="20"
-              :marks="embedded ? undefined : chunkOverlapMarks"
-              @change="handleChunkOverlapChange"
-              :style="sliderStyle"
-            />
-            <span class="value-display">{{ localChunkOverlap }} {{ $t('knowledgeEditor.chunking.characters') }}</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- Separators -->
-      <div class="setting-row setting-row--separators">
-        <div class="setting-info">
-          <label>{{ $t('knowledgeEditor.chunking.separatorsLabel') }}</label>
-          <p class="desc">{{ $t('knowledgeEditor.chunking.separatorsDescription') }}</p>
-        </div>
-        <div class="setting-control">
-          <t-select
-            v-model="localSeparators"
-            :options="separatorOptions"
-            multiple
-            creatable
-            filterable
-            :placeholder="$t('knowledgeEditor.chunking.separatorsPlaceholder')"
-            @change="handleSeparatorsChange"
-            :style="selectStyle"
-          />
-        </div>
-      </div>
-
-      <!-- Parent-Child Chunking -->
+      <!-- Parent-Child Chunking — the mode decision comes first. When on,
+           the backend (chunker.DeriveParentChildConfigs) ignores the
+           single-level Chunk Size entirely, so the parent/child sliders
+           must be what users see and tune right below the toggle. -->
       <div class="setting-row setting-row--toggle">
         <div class="setting-info">
           <label>{{ $t('knowledgeEditor.chunking.parentChildLabel') }}</label>
@@ -159,6 +97,75 @@
             />
             <span class="value-display">{{ localChildChunkSize }} {{ $t('knowledgeEditor.chunking.characters') }}</span>
           </div>
+        </div>
+      </div>
+
+      <!-- Chunk Size — single-level mode only. With parent-child chunking
+           on, this value is never read by the splitter, so the row is
+           hidden instead of inviting edits to a dead control. -->
+      <div v-if="!localEnableParentChild" class="setting-row">
+        <div class="setting-info">
+          <label>{{ $t('knowledgeEditor.chunking.sizeLabel') }}</label>
+          <p class="desc">{{ $t('knowledgeEditor.chunking.sizeDescription') }}</p>
+        </div>
+        <div class="setting-control">
+          <div class="slider-container">
+            <t-slider
+              v-model="localChunkSize"
+              :min="100"
+              :max="4000"
+              :step="50"
+              :marks="embedded ? undefined : chunkSizeMarks"
+              @change="handleChunkSizeChange"
+              :style="sliderStyle"
+            />
+            <span class="value-display">{{ localChunkSize }} {{ $t('knowledgeEditor.chunking.characters') }}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Chunk Overlap — in parent-child mode this only shapes parent
+           boundaries (child overlap is derived as childSize/5), so the
+           label/description switch to say exactly that. -->
+      <div class="setting-row">
+        <div class="setting-info">
+          <label>{{ $t(overlapLabelKey) }}</label>
+          <p class="desc">{{ $t(overlapDescriptionKey) }}</p>
+          <p v-if="overlapTooHigh" class="warn">{{ $t('knowledgeEditor.chunking.overlapWarning') }}</p>
+        </div>
+        <div class="setting-control">
+          <div class="slider-container">
+            <t-slider
+              v-model="localChunkOverlap"
+              :min="0"
+              :max="500"
+              :step="20"
+              :marks="embedded ? undefined : chunkOverlapMarks"
+              @change="handleChunkOverlapChange"
+              :style="sliderStyle"
+            />
+            <span class="value-display">{{ localChunkOverlap }} {{ $t('knowledgeEditor.chunking.characters') }}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Separators -->
+      <div class="setting-row setting-row--separators">
+        <div class="setting-info">
+          <label>{{ $t('knowledgeEditor.chunking.separatorsLabel') }}</label>
+          <p class="desc">{{ $t('knowledgeEditor.chunking.separatorsDescription') }}</p>
+        </div>
+        <div class="setting-control">
+          <t-select
+            v-model="localSeparators"
+            :options="separatorOptions"
+            multiple
+            creatable
+            filterable
+            :placeholder="$t('knowledgeEditor.chunking.separatorsPlaceholder')"
+            @change="handleSeparatorsChange"
+            :style="selectStyle"
+          />
         </div>
       </div>
 
@@ -319,9 +326,30 @@ const currentStrategyInfo = computed(() => {
 
 const advancedDisabled = computed(() => localStrategy.value === 'legacy')
 
-const overlapTooHigh = computed(
-  () => localChunkOverlap.value > 0 && localChunkOverlap.value >= localChunkSize.value / 2
+// Parent-child mode relabels the overlap row: the configured overlap is
+// reused by the parent splitter, while child overlap is derived by the
+// backend as childSize/5 (see chunker.DeriveParentChildConfigs). The
+// single-level wording would mislead users into thinking it applies to
+// the embedded (child) chunks.
+const overlapLabelKey = computed(() =>
+  localEnableParentChild.value
+    ? 'knowledgeEditor.chunking.parentOverlapLabel'
+    : 'knowledgeEditor.chunking.overlapLabel'
 )
+const overlapDescriptionKey = computed(() =>
+  localEnableParentChild.value
+    ? 'knowledgeEditor.chunking.parentOverlapDescription'
+    : 'knowledgeEditor.chunking.overlapDescription'
+)
+
+// Warn against the size the overlap actually applies to: parent chunks in
+// parent-child mode, single-level chunks otherwise.
+const overlapTooHigh = computed(() => {
+  const effectiveSize = localEnableParentChild.value
+    ? localParentChunkSize.value
+    : localChunkSize.value
+  return localChunkOverlap.value > 0 && localChunkOverlap.value >= effectiveSize / 2
+})
 
 // Live config snapshot for the debug panel — uses current local form values
 // so the panel reflects edits immediately without waiting for save.

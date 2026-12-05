@@ -1489,6 +1489,8 @@ export default {
       parentChunkSizeDescription: 'LLMに返すコンテキストチャンクのサイズ（512〜8192）。デフォルトの4096は英語で約1000トークンで、最近のLLMのコンテキストウィンドウに十分収まります。',
       childChunkSizeLabel: '子チャンクのサイズ',
       childChunkSizeDescription: 'ベクトル一致に使う埋め込み対象チャンクのサイズ（64〜2048）。デフォルトの384は約80トークンで、sentence-transformerやBGE系の埋め込みモデルに最適です。',
+      parentOverlapLabel: '親チャンクの重なり',
+      parentOverlapDescription: '親子モードで隣接する親チャンク間で共有する文字数（0〜500）。子チャンクの重なりは子チャンクサイズの20%で自動計算されるため、設定は不要です。',
       strategyLabel: 'チャンク分割戦略',
       strategyDescription: 'ドキュメントをチャンクに分割する方法を選択します。自動モードはドキュメントごとに特性を分析し、最適な戦略を選びます。',
       strategyPlaceholder: 'チャンク分割戦略を選択（空欄の場合は文字数で分割）',
