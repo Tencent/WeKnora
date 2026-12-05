@@ -35,6 +35,10 @@ watch(visible, shown => {
 
 const issueCount = computed(() => summary.value.failed + summary.value.duplicate + summary.value.cancelled)
 const isUploading = computed(() => summary.value.stage === 'uploading')
+const hasCancelableTransfers = computed(() => items.value.some(item => {
+  const phase = itemPhase(item)
+  return phase === 'waiting' || phase === 'uploading'
+}))
 const pendingTransfers = computed(() => summary.value.waiting + summary.value.uploading)
 const parseSettled = computed(() => summary.value.uploaded - summary.value.parsing)
 
@@ -344,8 +348,8 @@ onBeforeUnmount(() => {
           </template>
         </div>
 
-        <footer v-if="isUploading || summary.retryable > 0" class="panel-footer">
-          <t-button v-if="isUploading" variant="text" size="small" @click="store.cancelAll()">
+        <footer v-if="hasCancelableTransfers || summary.retryable > 0" class="panel-footer">
+          <t-button v-if="hasCancelableTransfers" variant="text" size="small" @click="store.cancelAll()">
             {{ t('uploadTasks.cancelAll') }}
           </t-button>
           <t-button
