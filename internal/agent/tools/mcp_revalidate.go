@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"sync"
 	"time"
@@ -131,6 +132,9 @@ func (r *MCPDirectoryRevalidator) trigger(
 			r.mu.Unlock()
 			close(attempt.done)
 		}()
+		defer RecoverGoroutine(runCtx, "MCP directory revalidation", func() {
+			attempt.err = errors.New("MCP directory revalidation panicked")
+		})
 		attempt.tools, attempt.err = relist(runCtx)
 		if attempt.err != nil {
 			logger.GetLogger(runCtx).Warnf("MCP directory revalidation failed reason=%q: %v", reason, attempt.err)
