@@ -32,6 +32,7 @@ import (
 
 // KnowledgeBaseHandler defines the HTTP handler for knowledge base operations
 type KnowledgeBaseHandler struct {
+	citations          *repository.DocumentCitationRepository
 	cfg                *config.Config
 	service            interfaces.KnowledgeBaseService
 	profileService     interfaces.KnowledgeBaseProfileService
@@ -63,8 +64,10 @@ func NewKnowledgeBaseHandler(
 	fileService interfaces.FileService,
 	storageResolver interfaces.StorageBackendResolver,
 	profileService interfaces.KnowledgeBaseProfileService,
+	citations *repository.DocumentCitationRepository,
 ) *KnowledgeBaseHandler {
 	return &KnowledgeBaseHandler{
+		citations:          citations,
 		cfg:                cfg,
 		profileService:     profileService,
 		service:            service,
