@@ -14,19 +14,31 @@ def git(*args):
     return subprocess.check_output(["git", *args], cwd=ROOT, text=True, encoding="utf8").strip()
 
 
+def git_records(*args):
+    """Preserve literal UTF-8 paths, including tabs, newlines and whitespace."""
+    raw = subprocess.check_output(["git", *args], cwd=ROOT)
+    return [record.decode("utf8") for record in raw.split(b"\0") if record]
+
+
+def source_tree(ref):
+    tree = {}
+    for record in git_records("ls-tree", "-r", "-z", ref):
+        metadata, path = record.split("\t", 1)
+        tree[path] = metadata.split()[2]
+    return tree
+
+
+def changed_paths(ref):
+    return set(git_records("diff-tree", "--root", "--no-commit-id", "--name-only", "-r", "-z", ref))
+
+
 def main():
     inventory = json.loads((DOCS / "commit-inventory.json").read_text(encoding="utf8"))
     reviews = json.loads((DOCS / "semantic-reviews.json").read_text(encoding="utf8"))["commits"]
     baseline = inventory["baseline"]
     assert re.fullmatch(r"[0-9a-f]{40}", baseline)
-    tree = {}
-    for line in git("ls-tree", "-r", baseline).splitlines():
-        metadata, path = line.split("\t", 1)
-        tree[path] = metadata.split()[2]
-    upstream_tree = {}
-    for line in git("ls-tree", "-r", inventory["tags"]["v0.9.1"]).splitlines():
-        metadata, path = line.split("\t", 1)
-        upstream_tree[path] = metadata.split()[2]
+    tree = source_tree(baseline)
+    upstream_tree = source_tree(inventory["tags"]["v0.9.1"])
     rows = {r["commit"]: r for r in inventory["commits"]}
     assert len(rows) == len(inventory["commits"]) == 1242
     actual_counts = collections.Counter(r["semantic_review"] for r in rows.values())
@@ -46,7 +58,7 @@ def main():
         assert all(review[k] for k in ("difference", "dependency_review", "risk", "validation"))
         evidence = review.get("source_evidence", [])
         if evidence:
-            paths = set(git("diff-tree", "--no-commit-id", "--name-only", "-r", sha).splitlines())
+            paths = changed_paths(sha)
             covered = {p for item in evidence for p in item["covered_changed_paths"]}
             assert paths <= covered, (sha, sorted(paths - covered))
             for item in evidence:

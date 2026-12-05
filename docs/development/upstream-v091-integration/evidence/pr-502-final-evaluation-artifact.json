@@ -1,0 +1,28 @@
+{
+  "pr": 502,
+  "head": "5fe7049ce5e1013c3d931004e4747c8dab45c2d4",
+  "job": 145490852287,
+  "artifact": 15907149697,
+  "status": "PASS",
+  "archive_sha256": "6521a1c63cbecb77ca71e06725b04e95d3e11a8342281e375ab100d5374ec3b7",
+  "probe_sha256": "0fbe33651792b02faef4ca81f4c99227e1a7f01271027654c08f02a8e9bad3d5",
+  "baseline_named_failures": [
+    "TestEvaluationRetrievalAdmissionWithoutChatModel/bm25",
+    "TestEvaluationRetrievalAdmissionWithoutChatModel/vector",
+    "TestEvaluationRetrievalAdmissionWithoutChatModel/hybrid",
+    "TestEvaluationRetrievalAdmissionWithoutChatModel/rerank",
+    "TestEvaluationRetrievalSetupWithoutChatModel/bm25",
+    "TestEvaluationRetrievalSetupWithoutChatModel/vector",
+    "TestEvaluationRetrievalSetupWithoutChatModel/hybrid",
+    "TestEvaluationRetrievalSetupWithoutChatModel/rerank",
+    "TestEvaluationRetrievalTemplateSetupWithoutChatModel"
+  ],
+  "candidate_passes_each": 3,
+  "candidate_failures": 0,
+  "full_evaluation_suite_pass_events": 606,
+  "full_evaluation_suite_skip_events": 87,
+  "scope": "ACTUAL_LINUX_EVALUATION_REGRESSIONS_INCLUDING_SQLITE_RETENTION_NOT_LIVE_BUSINESS_ACCEPTANCE",
+  "candidate_live_api": "NOT_RUN",
+  "business_ab": "NOT_RUN",
+  "production": "NOT_RUN"
+}
