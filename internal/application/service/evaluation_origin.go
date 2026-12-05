@@ -45,7 +45,7 @@ func prepareEvaluationOrigins(reference string, corpus []evaldata.Passage) ([]ty
 	origins := make([]types.EvaluationPassageOrigin, len(corpus))
 	total := 0
 	for i, passage := range corpus {
-		stored, valid := secutils.ValidateInput(passage.Text)
+		stored, valid := secutils.ValidateInputSyntax(passage.Text)
 		if !valid || stored == "" {
 			return nil, errors.New("evaluation origin passage cannot be stored without content loss")
 		}

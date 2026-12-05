@@ -63,6 +63,33 @@ jobs:
               name='TestEvaluationOriginActualCorpusAndRestartReceipts/'+dialect
               assert sum(r.get('Action')=='pass' and r.get('Test')==name for r in rows)==3,name
           PY
+      - name: Identical code-evidence contract reproduces the frozen admission failure
+        run: |
+          set -euo pipefail
+          baseline="$RUNNER_TEMP/evaluation-code-baseline"
+          git worktree add --detach "$baseline" 126c18b3f854335ae85457bc325d830c402ad095
+          probe=internal/application/service/evaluation_origin_persistence_test.go
+          cp "$probe" "$baseline/$probe"
+          cmp "$probe" "$baseline/$probe"
+          set +e
+          (cd "$baseline" && go test -race -json -tags sqlite_fts5 -p 2 -count=1 -timeout=8m \
+            ./internal/application/service -run '^TestEvaluationOriginActualCorpusAndRestartReceipts$') \
+            > evaluation-origin-evidence/code-baseline.jsonl 2> evaluation-origin-evidence/code-baseline.stderr
+          result=$?
+          set -e
+          test "$result" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          rows=[json.loads(line) for line in Path('evaluation-origin-evidence/code-baseline.jsonl').read_text().splitlines()]
+          assert not any(r.get('Action') in ('build-fail','skip') for r in rows)
+          failed={r.get('Test') for r in rows if r.get('Action')=='fail'}
+          for dialect in ('sqlite','postgres'):
+              name='TestEvaluationOriginActualCorpusAndRestartReceipts/'+dialect
+              assert name in failed
+              output=''.join(r.get('Output','') for r in rows if r.get('Test')==name)
+              assert 'evaluation origin passage cannot be stored without content loss' in output
+          PY
       - uses: actions/upload-artifact@v6
         if: always()
         with:

@@ -1115,8 +1115,14 @@ func (s *knowledgeService) createKnowledgeFromPassageInternal(ctx context.Contex
 
 	// 验证段落内容安全性
 	safePassages := make([]string, 0, len(passage))
+	validatePassage := secutils.ValidateInput
+	if tenant, ok := types.TenantIDFromContext(ctx); ok && types.CanReadEvaluationCorpus(ctx, tenant, kbID) {
+		// An owned evaluation corpus contains evidence as data, including code
+		// examples. Keep syntax checks; HTML safety belongs to the renderer.
+		validatePassage = secutils.ValidateInputSyntax
+	}
 	for i, p := range passage {
-		safePassage, isValid := secutils.ValidateInput(p)
+		safePassage, isValid := validatePassage(p)
 		if !isValid {
 			logger.Errorf(ctx, "Invalid passage content at index %d", i)
 			return nil, werrors.NewValidationError(fmt.Sprintf("段落 %d 包含非法内容", i+1))

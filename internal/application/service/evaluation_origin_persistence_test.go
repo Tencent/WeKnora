@@ -80,6 +80,8 @@ func TestEvaluationOriginActualCorpusAndRestartReceipts(t *testing.T) {
 			}
 			require.NoError(t, db.Create(kb).Error)
 			bundle := datasetLibraryBundle()
+			bundle.Corpus[0].Text += "\n```html\n<script>example()</script>\n<iframe>example</iframe>\n```"
+			bundle.Corpus[0].ContentSHA256 = evaluationTextSHA(bundle.Corpus[0].Text)
 			bundle.Questions[0].Modes = []string{"bm25"}
 			library := NewDatasetService(db).(*DatasetService)
 			version, err := library.ImportDatasetVersion(ctx, "origin-contract", bundle)
@@ -104,6 +106,19 @@ func TestEvaluationOriginActualCorpusAndRestartReceipts(t *testing.T) {
 				retrieveEngine: evaluationScopeRegistry{parentChildRetrieveRegistry{engine: engine}},
 				ownership:      evaluationScopeOwnership{}, graphEngine: parentChildGraphRepo{},
 				tenantRepo: parentChildTenantRepo{},
+			}
+			for _, unscoped := range []context.Context{
+				types.WithExecutionTenant(t.Context(), 1),
+				types.WithExecutionTenant(ctx, 2),
+				types.WithEvaluationCorpusAccess(types.WithExecutionTenant(t.Context(), 1), 1, "other-kb"),
+			} {
+				_, createErr := knowledge.CreateKnowledgeFromPassageSync(
+					unscoped, kb.ID, []string{bundle.Corpus[0].Text}, "")
+				require.Error(t, createErr, "ordinary, foreign-tenant and wrong-KB paths retain their validation")
+			}
+			for _, invalid := range []string{"record\x00field", string([]byte{0xff})} {
+				_, createErr := knowledge.CreateKnowledgeFromPassageSync(ctx, kb.ID, []string{invalid}, "")
+				require.Error(t, createErr, "isolated corpus still rejects invalid UTF-8 and control bytes")
 			}
 			session := &evaluationOriginSQLSession{db: db}
 			detail := &types.EvaluationDetail{
