@@ -2,6 +2,8 @@ import type { EvaluationRun } from '@/api/evaluation'
 
 // Comparisons retain an explicit corpus/config check; missing results never
 // become zero scores. Algorithm and engine revision may differ intentionally.
+// These are configuration-compatible observation snapshots, not a controlled
+// experiment: the retained contract does not pin shared index statistics.
 export function comparisonRows(a?:EvaluationRun,b?:EvaluationRun) {
   if (!a || !b || !a.config.model_config_hash || !b.config.model_config_hash || a.total!==b.total || a.state!=='succeeded' || b.state!=='succeeded') return null
   if ([a,b].some(run=>run.config.search_errors_required!==true)) return null

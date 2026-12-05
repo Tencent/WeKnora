@@ -69,7 +69,8 @@
       <t-button variant="outline" :disabled="!comparison?.length || busy" :loading="busy" @click="exportReport">导出 A/B 报告</t-button>
       <p>报告包含已保存的逐题标准证据、召回、排序、引用、答案和延迟，仅供当前授权范围内使用。导出不会重新执行评测或调用模型。</p>
       <p>仅比较同语料版本、模型配置、TopK 和输出上限、且执行严格检索错误校验的成功任务。Rerank 任务还需保留可验证的排序执行诊断；无法验证检索或排序执行的历史任务继续保留，不自动重跑。检索指标为隔离语料结果；答案正确性、引用准确性和业务质量仍需对应专项验收。</p>
-      <table v-if="comparison"><thead><tr><th>检索指标</th><th>基线</th><th>候选</th><th>变化</th></tr></thead><tbody>
+      <p class="comparison-caution">共享检索索引的统计环境尚未记录，指标差值不能直接归因于算法版本；单次顺序运行的延迟差异也不代表性能提升。成功任务会尝试清理临时索引，已保存结果是历史观测快照。</p>
+      <table v-if="comparison"><thead><tr><th>检索指标快照</th><th>基线</th><th>候选</th><th>观测差值</th></tr></thead><tbody>
         <tr v-for="row in comparison" :key="row.key"><td>{{ row.key }}</td><td>{{ row.baseline.toFixed(4) }}</td><td>{{ row.candidate.toFixed(4) }}</td><td>{{ row.delta.toFixed(4) }}</td></tr>
       </tbody></table><p v-else>请选择配置可比且已完成的两个任务。</p>
     </section>

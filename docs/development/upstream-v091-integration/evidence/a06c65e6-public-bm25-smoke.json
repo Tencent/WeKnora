@@ -1,0 +1,53 @@
+{
+  "source": "a06c65e6252eef6d275f526ad15d887acdbf3e3b",
+  "scope": "ACTUAL_EVALUATION_MVP_SMOKE_NOT_REAL_BUSINESS_BENCHMARK",
+  "phase": "OBSERVED_FINAL_STATE",
+  "question_count": 3,
+  "corpus_count": 240,
+  "resource_receipt_sha256": "350deca1d038ce0879499c86778a3dfe96483288eddc8b62eff9cd8985b04b04",
+  "backend_model_calls_requested": 0,
+  "physical_billing_measurement": "NOT_RUN",
+  "questions_remain_unreviewed": true,
+  "production": "NOT_RUN",
+  "import_http_status": 200,
+  "dataset_version": "17714d9eac985c384013bd10ce8cd2fd8a29e1485b8993b90a0da250c947475f",
+  "start_http_status": 202,
+  "run_id": "7bdbb97a-d3f5-5422-ad09-7271b17eb3aa",
+  "run": {
+    "state": "succeeded",
+    "stage": "questions",
+    "total": 3,
+    "finished": 3,
+    "pipeline_step_budget": 4,
+    "pipeline_steps_started": 4,
+    "error_code": null
+  },
+  "item_receipts": [
+    {
+      "index": -1,
+      "state": "completed",
+      "error_code": null,
+      "latency_ms": 4394
+    },
+    {
+      "index": 0,
+      "state": "completed",
+      "error_code": null,
+      "latency_ms": 591
+    },
+    {
+      "index": 1,
+      "state": "completed",
+      "error_code": null,
+      "latency_ms": 585
+    },
+    {
+      "index": 2,
+      "state": "completed",
+      "error_code": null,
+      "latency_ms": 358
+    }
+  ],
+  "retained_items_sha256": "94bbcc2b26cb93a498e2289c883150ccde727195e83c85940d9a9f2823785f6b",
+  "status": "PASS"
+}

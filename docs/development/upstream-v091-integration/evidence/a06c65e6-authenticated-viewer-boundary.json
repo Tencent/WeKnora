@@ -1,0 +1,25 @@
+{
+  "source": "a06c65e6252eef6d275f526ad15d887acdbf3e3b",
+  "status": "PASS",
+  "utc": "2026-12-05T08:44:40.331069+00:00",
+  "roles": [
+    "viewer"
+  ],
+  "ordinary_evaluation_kb_http": 404,
+  "checks": [
+    {
+      "http": 403
+    },
+    {
+      "http": 403
+    },
+    {
+      "http": 403
+    }
+  ],
+  "scope": "EXISTING_VIEWER_READ_ONLY_DIAGNOSTICS_AND_RETAINED_KB",
+  "existing_user_role_changes": 0,
+  "production_permission_changes": 0,
+  "unknown_run_replayed": false,
+  "credentials_output": false
+}

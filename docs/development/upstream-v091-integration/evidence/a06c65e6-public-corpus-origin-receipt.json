@@ -1,0 +1,20 @@
+{
+  "source": "a06c65e6252eef6d275f526ad15d887acdbf3e3b",
+  "status": "PASS_RETAINED_STORED_ORIGIN_RECEIPT",
+  "utc": "2026-12-05T09:02:34.202645+00:00",
+  "corpus_entries": 240,
+  "all_declared_sources_and_original_stored_hashes_verified": true,
+  "code_passages_retained": 4,
+  "code_passage_ordinals": [
+    94,
+    141,
+    185,
+    224
+  ],
+  "verified_returned_rank_bindings": 15,
+  "scope": "ACTUAL_SUCCESSFUL_INDEX_AND_QUESTION_RECEIPTS_NOT_A_LIVE_QUERY_OF_CLEANED_UP_CORPUS",
+  "new_runs": 0,
+  "model_calls": 0,
+  "business_quality": "NOT_RUN",
+  "production": "NOT_RUN"
+}

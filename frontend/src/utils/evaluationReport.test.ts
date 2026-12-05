@@ -41,6 +41,25 @@ test('A/B report exports every actual receipt over bounded serial pages with fix
   assert.equal(report.limitations.business_acceptance, 'NOT_VERIFIED_BY_EXPORT')
 })
 
+test('matching dataset and model pins do not attribute a metric change to the engine version', async () => {
+  for (const candidateRecall of [.25, 1]) {
+    const a = run('baseline', 1), b = run('candidate', 1)
+    b.detail!.metric!.retrieval_metrics.recall = candidateRecall
+    const report = await evaluationABReport(a, b, async id => {
+      const retained = id === a.id ? a : b
+      return { data: retained, items: items(retained) }
+    }, () => true)
+    assert.equal(report.metrics[0]?.delta, candidateRecall - .5)
+    assert.deepEqual(report.comparability, {
+      basis: 'configuration_and_retained_input_only',
+      shared_index_statistics: 'NOT_RECORDED',
+      retrieval_quality_attribution: 'NOT_VERIFIED',
+      latency_attribution: 'NOT_VERIFIED',
+    })
+    assert.match(report.limitations.temporary_corpus, /historical/)
+  }
+})
+
 test('A/B report refuses incomplete, unknown, duplicate, cross-run and missing provenance receipts', async () => {
   for (const damage of [
     (rows: EvaluationItem[]) => { rows.pop() },

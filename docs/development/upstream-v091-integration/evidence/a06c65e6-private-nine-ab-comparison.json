@@ -1,0 +1,145 @@
+{
+  "status": "PASS_OBSERVATION_COMPARISON",
+  "observed_utc": "2026-12-05T08:48:14.728924+00:00",
+  "scope": "ACTUAL_TWO_VERSION_BM25_NINE_SOURCE_DERIVED_BUSINESS_PROJECTION_PILOT_NOT_OWNER_REVIEWED_BENCHMARK",
+  "baseline_source": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+  "candidate_source": "a06c65e6252eef6d275f526ad15d887acdbf3e3b",
+  "questions": 9,
+  "corpus": 155,
+  "frozen_config_equal": true,
+  "same_question_input": true,
+  "all_corpus_records_retained": true,
+  "baseline": {
+    "literal_standard_text_hit_at5": 1.0,
+    "mean_reciprocal_first_literal_match": 0.9444444444444444,
+    "latency_ms_median": 192,
+    "latency_ms_max": 712
+  },
+  "candidate": {
+    "literal_standard_text_hit_at5": 1.0,
+    "mean_reciprocal_first_literal_match": 0.8888888888888888,
+    "latency_ms_median": 220,
+    "latency_ms_max": 318
+  },
+  "rows": [
+    {
+      "case_id": "business-target-002",
+      "baseline_first_literal_match_rank": 1,
+      "candidate_first_literal_match_rank": 1,
+      "baseline_returned_slots": 5,
+      "candidate_returned_slots": 5,
+      "same_ranked_content": true,
+      "baseline_latency_ms": 692,
+      "candidate_latency_ms": 318,
+      "generation_executed": false
+    },
+    {
+      "case_id": "business-target-003",
+      "baseline_first_literal_match_rank": 1,
+      "candidate_first_literal_match_rank": 1,
+      "baseline_returned_slots": 5,
+      "candidate_returned_slots": 5,
+      "same_ranked_content": false,
+      "baseline_latency_ms": 712,
+      "candidate_latency_ms": 220,
+      "generation_executed": false
+    },
+    {
+      "case_id": "business-target-004",
+      "baseline_first_literal_match_rank": 1,
+      "candidate_first_literal_match_rank": 1,
+      "baseline_returned_slots": 5,
+      "candidate_returned_slots": 5,
+      "same_ranked_content": false,
+      "baseline_latency_ms": 189,
+      "candidate_latency_ms": 210,
+      "generation_executed": false
+    },
+    {
+      "case_id": "business-target-005",
+      "baseline_first_literal_match_rank": 2,
+      "candidate_first_literal_match_rank": 2,
+      "baseline_returned_slots": 5,
+      "candidate_returned_slots": 5,
+      "same_ranked_content": false,
+      "baseline_latency_ms": 190,
+      "candidate_latency_ms": 222,
+      "generation_executed": false
+    },
+    {
+      "case_id": "business-target-006",
+      "baseline_first_literal_match_rank": 1,
+      "candidate_first_literal_match_rank": 2,
+      "baseline_returned_slots": 5,
+      "candidate_returned_slots": 5,
+      "same_ranked_content": false,
+      "baseline_latency_ms": 191,
+      "candidate_latency_ms": 271,
+      "generation_executed": false
+    },
+    {
+      "case_id": "business-target-007",
+      "baseline_first_literal_match_rank": 1,
+      "candidate_first_literal_match_rank": 1,
+      "baseline_returned_slots": 5,
+      "candidate_returned_slots": 5,
+      "same_ranked_content": false,
+      "baseline_latency_ms": 197,
+      "candidate_latency_ms": 259,
+      "generation_executed": false
+    },
+    {
+      "case_id": "business-target-008",
+      "baseline_first_literal_match_rank": 1,
+      "candidate_first_literal_match_rank": 1,
+      "baseline_returned_slots": 5,
+      "candidate_returned_slots": 5,
+      "same_ranked_content": true,
+      "baseline_latency_ms": 192,
+      "candidate_latency_ms": 199,
+      "generation_executed": false
+    },
+    {
+      "case_id": "business-target-009",
+      "baseline_first_literal_match_rank": 1,
+      "candidate_first_literal_match_rank": 1,
+      "baseline_returned_slots": 5,
+      "candidate_returned_slots": 5,
+      "same_ranked_content": true,
+      "baseline_latency_ms": 198,
+      "candidate_latency_ms": 192,
+      "generation_executed": false
+    },
+    {
+      "case_id": "business-target-012",
+      "baseline_first_literal_match_rank": 1,
+      "candidate_first_literal_match_rank": 1,
+      "baseline_returned_slots": 5,
+      "candidate_returned_slots": 5,
+      "same_ranked_content": true,
+      "baseline_latency_ms": 190,
+      "candidate_latency_ms": 147,
+      "generation_executed": false
+    }
+  ],
+  "candidate_manifest_entries_verified": 155,
+  "candidate_origin_resolution_statuses": {
+    "verified_stored_chunk": 45
+  },
+  "candidate_verified_rank_bindings": 45,
+  "ranking_gain_claimed": false,
+  "latency_improvement_claimed": false,
+  "latency_caveat": "Single sequential trial each; cache, index and load differ; not a statistical latency benchmark.",
+  "metric_caveat": "Bidirectional literal text containment, independently recomputed and matched to baseline receipt; not evidence-ID recall or answer/citation correctness.",
+  "owner_review": "PENDING",
+  "answer_correctness": "NOT_RUN",
+  "citation_correctness": "NOT_RUN",
+  "full300_business_evaluation": "NOT_RUN",
+  "physical_model_cost": "NOT_RUN",
+  "production": "NOT_RUN",
+  "private_text_or_source_identifiers_output": false,
+  "quality_attribution": "NOT_VERIFIED",
+  "quality_nonregression_acceptance": "NOT_PASSED; one first-match rank worsened and the shared-index experiment environment was not pinned",
+  "successful_run_corpus_lifecycle": "Existing success cleanup removes temporary indexed resources after durable receipts; completed SQL corpus reads cannot replay historical scoring",
+  "global_statistics_cause": "UNCONFIRMED; no historical shared-index statistics snapshot exists"
+}
