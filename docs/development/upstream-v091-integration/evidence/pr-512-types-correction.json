@@ -1,0 +1,46 @@
+{
+  "initial_ci_head": "577570488a27377e61d9682e9e39a69c5afce515",
+  "ci_failure": {
+    "job": "https://github.com/suoak/WeKnora/actions/runs/47510011756/job/145642891897",
+    "stage": "npm run type-check",
+    "message": "origin is possibly undefined",
+    "status": "FAIL_RETAINED"
+  },
+  "correction": "Explicit origin guard before member access; prior local vue-tsc without -p only read root files[]/references and did not establish application-project type safety.",
+  "actual_explicit_type_checks": {
+    "app": {
+      "command": "node node_modules/vue-tsc/bin/vue-tsc.js -p tsconfig.app.json --noEmit --incremental false --composite false",
+      "exit": 0
+    },
+    "node": {
+      "command": "node node_modules/vue-tsc/bin/vue-tsc.js -p tsconfig.node.json --noEmit --incremental false --composite false",
+      "exit": 0
+    }
+  },
+  "frontend_tests": {
+    "utc": "2026-12-05T10:38:45.416251+00:00",
+    "command": [
+      "node",
+      "--import",
+      "tsx",
+      "--test",
+      "src/utils/evaluationOrigins.test.ts",
+      "src/utils/evaluationReport.test.ts",
+      "src/views/evaluation/EvaluationCenter.test.ts",
+      "src/views/evaluation/EvaluationItemAnalysis.test.ts",
+      "src/utils/evaluationComparison.test.ts"
+    ],
+    "exit": 0,
+    "summary": [
+      "# tests 66",
+      "# pass 66",
+      "# fail 0",
+      "# skipped 0"
+    ],
+    "log_sha256": "89625a46fe3fcbf3a7c57df28028d7d0ff309970900c3e3b7abc6c4af982ebcc"
+  },
+  "candidate_type_source_sha256": "a87e7c733ae75125b9f0fdb838b5ba757ae18965933f954513be7b15213cddf6",
+  "new_cloud_ci": "NOT_RUN",
+  "test_deployment": "NOT_RUN",
+  "production": "NOT_RUN"
+}

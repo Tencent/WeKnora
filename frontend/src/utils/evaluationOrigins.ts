@@ -29,7 +29,7 @@ export function boundEvaluationOrigin(value: unknown, row: unknown, rawManifest:
       || manifest.knowledge_id !== text(record(row)?.knowledge_id)) return undefined
   const entry = record((manifest.entries as unknown[])[index]), origin = record(entry?.origin)
   if (entry?.chunk_id !== resolution.chunk_id || resolution.chunk_id !== text(record(row)?.id)
-      || origin?.contract !== manifest.contract || origin.dataset_reference !== manifest.dataset_reference) return undefined
+      || !origin || origin.contract !== manifest.contract || origin.dataset_reference !== manifest.dataset_reference) return undefined
   return origin
 }
 

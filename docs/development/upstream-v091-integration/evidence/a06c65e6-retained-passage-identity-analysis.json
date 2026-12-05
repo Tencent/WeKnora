@@ -201,15 +201,16 @@
       ]
     }
   ],
-  "observed_utc": "2026-12-05T09:28:11.604039+00:00",
+  "observed_utc": "2026-12-05T10:40:00.396695+00:00",
   "source_server": "a06c65e6252eef6d275f526ad15d887acdbf3e3b",
-  "candidate_analysis_source_sha256": "e9bfaca9b470f3f10aca0b247c438f8ad3958ed3a3231c9cf08d71bb48fe16a8",
+  "candidate_analysis_source_sha256": "a87e7c733ae75125b9f0fdb838b5ba757ae18965933f954513be7b15213cddf6",
   "new_runs": 0,
   "model_calls": 0,
   "private_text_or_source_ids_output": false,
   "business_owner_review": "PENDING",
   "controlled_ab_quality": "NOT_VERIFIED",
   "production": "NOT_RUN",
+  "tenant_scope_basis": "TASK_OWNED_RETAINED_MANIFEST_NOT_CURRENT_AUTHORIZATION_REVALIDATION",
   "candidate_summary": {
     "questions_with_verified_saved_lists": 9,
     "mean_precision": 0.3555555555555556,
@@ -218,5 +219,5 @@
     "questions_with_only_partial_labeled_passage_coverage": 2,
     "legacy_baseline_source_metrics": "NOT_EVALUATED_NO_MANIFEST"
   },
-  "source_relevance_caveat": "Related-Passage ID relevance does not establish that every labeled passage is required for the answer; labels still need owner review. Current helper additionally requires an allow access expectation."
+  "source_relevance_caveat": "Related-Passage ID relevance does not prove that every labeled passage is necessary to answer; labels need owner review."
 }
