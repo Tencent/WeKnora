@@ -31,6 +31,7 @@ const (
 const (
 	searchKnowledgeDefaultLimit = 10
 	searchKnowledgeMaxLimit     = 30
+	searchKnowledgeMaxScopeIDs  = 10 // Matches the tool schema's knowledge_base_ids.maxItems.
 )
 
 // errSearchPanicked reports a retrieval adapter that panicked. The barrier
@@ -204,6 +205,11 @@ func (t *SearchKnowledgeTool) Execute(ctx context.Context, args json.RawMessage)
 
 	// Optional KB filter: reject hallucinated or out-of-scope handles.
 	searchTargets := t.searchTargets
+	if len(input.KnowledgeBaseIDs) > searchKnowledgeMaxScopeIDs {
+		err := fmt.Errorf("knowledge_base_ids accepts at most %d handles; select the most relevant knowledge bases",
+			searchKnowledgeMaxScopeIDs)
+		return &types.ToolResult{Success: false, Error: err.Error()}, err
+	}
 	if len(input.KnowledgeBaseIDs) > 0 {
 		if err := validateKnowledgeBaseIDsInSearchTargets(t.searchTargets, input.KnowledgeBaseIDs); err != nil {
 			return &types.ToolResult{Success: false, Error: err.Error()}, err

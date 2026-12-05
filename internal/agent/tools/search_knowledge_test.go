@@ -11,6 +11,7 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/Tencent/WeKnora/internal/types/interfaces"
 )
 
 func TestNormalizeSearchMode(t *testing.T) {
@@ -162,6 +163,53 @@ func TestSearchKnowledgeRejectsOutOfScopeKnowledgeBase(t *testing.T) {
 	res, err := tool.Execute(context.Background(), json.RawMessage(`{"query":"x","knowledge_base_ids":["kb-9"]}`))
 	if err == nil || res.Success {
 		t.Fatalf("out-of-scope KB must be rejected: res=%+v err=%v", res, err)
+	}
+}
+
+type scopeCountingKBService struct {
+	interfaces.KnowledgeBaseService
+	requested []string
+}
+
+func (s *scopeCountingKBService) GetKnowledgeBasesByIDsOnly(
+	_ context.Context, ids []string,
+) ([]*types.KnowledgeBase, error) {
+	s.requested = append(s.requested, ids...)
+	// A fixture with no chunk index stops after metadata lookup.
+	return []*types.KnowledgeBase{kbWithIndexes(ids[0], false, false, "")}, nil
+}
+
+func TestSearchKnowledgeBoundsExplicitKnowledgeBaseList(t *testing.T) {
+	var ids []string
+	var targets types.SearchTargets
+	for i := range 11 {
+		id := fmt.Sprintf("kb-%d", i)
+		ids = append(ids, id)
+		targets = append(targets, &types.SearchTarget{
+			Type: types.SearchTargetTypeKnowledgeBase, KnowledgeBaseID: id, TenantID: 1,
+		})
+	}
+	service := &scopeCountingKBService{}
+	tool := NewSearchKnowledgeTool(service, nil, nil, targets, nil, nil)
+	input, err := json.Marshal(SearchKnowledgeInput{Query: "retention policy", KnowledgeBaseIDs: ids})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := tool.Execute(context.Background(), input)
+	const limitMessage = "knowledge_base_ids accepts at most 10"
+	if err == nil || res == nil || res.Success || !strings.Contains(res.Error, limitMessage) {
+		t.Fatalf("expected a limit error, got res=%+v err=%v; metadata lookup=%v", res, err, service.requested)
+	}
+	if len(service.requested) != 0 {
+		t.Fatalf("over-limit input reached metadata lookup for %v", service.requested)
+	}
+	input, err = json.Marshal(SearchKnowledgeInput{Query: "retention policy", KnowledgeBaseIDs: ids[:10]})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = tool.Execute(context.Background(), input)
+	if len(service.requested) != 10 {
+		t.Fatalf("expected all 10 requested KBs to reach metadata lookup, got %v", service.requested)
 	}
 }
 
