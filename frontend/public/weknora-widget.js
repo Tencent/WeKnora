@@ -1,8 +1,10 @@
 /**
- * WeKnora embed widget SDK — floating chat launcher.
+ * WeKnora embed widget SDK — floating or inline chat.
  *
  * Programmatic:
  *   WeKnora.init({ channel, token, position, primaryColor, title, baseUrl })
+ *   Pass a DOM element as container to mount the panel inline without a launcher.
+ *   Give that container an explicit height and call WeKnora.open() to show it.
  *   WeKnora.open() | close() | toggle() | destroy()
  *   WeKnora.on('ready', fn) | off('ready', fn)
  *
@@ -72,6 +74,11 @@
     var tokenEndpoint = opts.tokenEndpoint || opts.token_endpoint || '';
     if (!channelId || (!staticToken && !tokenEndpoint)) {
       console.warn('[WeKnora] channel and (token or tokenEndpoint) are required');
+      return null;
+    }
+    var container = opts.container;
+    if (container && typeof container.appendChild !== 'function') {
+      console.warn('[WeKnora] container must be a DOM element');
       return null;
     }
 
@@ -195,7 +202,7 @@
     ].join(';');
 
     var panel = document.createElement('div');
-    panel.style.cssText = [
+    panel.style.cssText = container ? 'width:100%;height:100%;display:none' : [
       'position:fixed',
       'z-index:2147482999',
       'width:' + panelWidth + 'px',
@@ -211,7 +218,7 @@
     ].join(';');
 
     var iframe = document.createElement('iframe');
-    iframe.style.cssText = 'width:100%;height:100%;border:none';
+    iframe.style.cssText = 'width:100%;height:100%;border:none' + (container ? ';display:block' : '');
     iframe.setAttribute('allow', 'clipboard-write');
     var hostOrigin = '';
     try {
@@ -434,8 +441,8 @@
       provideToken();
     });
 
-    document.body.appendChild(launcher);
-    document.body.appendChild(panel);
+    if (!container) document.body.appendChild(launcher);
+    (container || document.body).appendChild(panel);
     global.addEventListener('message', onMessage);
 
     return {
