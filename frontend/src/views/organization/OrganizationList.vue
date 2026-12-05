@@ -445,13 +445,12 @@ import SpaceAvatar from '@/components/SpaceAvatar.vue'
 import ResourceCardAvatar from '@/components/ResourceCardAvatar.vue'
 import ResourceListToolbar from '@/components/ResourceListToolbar.vue'
 import { matchesResourceQuery } from '@/utils/resourceListSearch'
+import { useResourceSortPreference } from '../../composables/useResourceSortPreference'
 import ResourceSortControl from '@/components/ResourceSortControl.vue'
 import { shouldShowOrgRelationTag } from '@/utils/card-list-badge'
 import {
-  DEFAULT_RESOURCE_SORT,
   sortResourcesWithinGroups,
   type ResourceSortAccessors,
-  type ResourceSortValue,
 } from '@/utils/resourceSorting'
 
 type OrgWithUI = Organization
@@ -461,7 +460,7 @@ const route = useRoute()
 const router = useRouter()
 const orgStore = useOrganizationStore()
 const authStore = useAuthStore()
-const selectedResourceSort = ref<ResourceSortValue>(DEFAULT_RESOURCE_SORT)
+const selectedResourceSort = useResourceSortPreference(authStore, 'organization')
 
 const organizationSortAccessors: ResourceSortAccessors<OrgWithUI> = {
   getName: organization => organization.name,
