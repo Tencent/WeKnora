@@ -500,6 +500,17 @@ func NewWikiIngestService(
 	return svc
 }
 
+// wikiModelContext scopes model resolution to the knowledge base's workspace.
+// Wiki batches may be triggered under a different execution tenant (for
+// example a shared KB), but wiki_config model IDs belong to the KB's workspace
+// and must be looked up there rather than under the trigger's tenant.
+func wikiModelContext(ctx context.Context, kb *types.KnowledgeBase) context.Context {
+	if kb == nil || kb.TenantID == 0 {
+		return ctx
+	}
+	return types.WithExecutionTenant(ctx, kb.TenantID)
+}
+
 // tracker returns a non-nil span tracker so callers don't have to
 // nil-check on every Begin/End. Matches the noopSpanTracker pattern
 // used elsewhere (see knowledgeService.tracker, KnowledgePostProcessService.tracker).
