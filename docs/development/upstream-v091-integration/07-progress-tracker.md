@@ -792,3 +792,7 @@ The HTTP retrieval auto branch used the first Rerank row returned by ListModels,
 ## 评测无答案能力开发记录
 
 基线 `507ff302`，详见 [145-retrieval-no-answer-evaluation.md](145-retrieval-no-answer-evaluation.md)。四种检索模式的负例、完整干扰语料、持久化负例回执、独立误召回率及管理页面正在独立分支验证；源码 IN_PROGRESS，云端 CI / 测试部署 / 真实业务验收 / 生产部署均 NOT_RUN。此开发不增加上游语义复核完成数量，不将合成用例计为业务 A/B。
+
+## Quick-answer usage-trailer development
+
+The #5253 follow-up reuses local typed usage/persistence and fills the finish-before-usage gap in RAG and fallback streams. Source development is prepared; cloud frozen-baseline reproduction and race, test deployment, real-provider acceptance and production are NOT_RUN at preparation. No new model requests or migrations. [Scope and validation](169-quick-answer-usage-trailer.md). Formal source counts952/full290 unchanged.

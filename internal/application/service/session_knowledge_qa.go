@@ -1205,11 +1205,32 @@ func (s *sessionService) consumeFallbackStream(
 	eventBus := chatManage.EventBus
 	var finalContent string
 	streamCompleted := false
+	var turnUsage *types.TokenUsage
+	var closing *event.AgentFinalAnswerData
 	decoder := modelContext.StreamDecoder()
 
-	for response := range responseChan {
+	// Drain usage trailers after finish, but never wait past turn cancellation.
+drain:
+	for {
+		var response types.StreamResponse
+		select {
+		case <-ctx.Done():
+			break drain
+		case next, ok := <-responseChan:
+			if !ok {
+				break drain
+			}
+			response = next
+		}
 		// Emit event for each answer chunk
 		if response.ResponseType == types.ResponseTypeAnswer {
+			if response.Usage != nil {
+				usage := *response.Usage
+				turnUsage = &usage
+			}
+			if closing != nil {
+				continue
+			}
 			response.Content = decoder.Feed(response.Content)
 			if response.Done {
 				response.Content += decoder.Flush()
@@ -1225,10 +1246,9 @@ func (s *sessionService) consumeFallbackStream(
 				SessionID: chatManage.SessionID,
 				Data: event.AgentFinalAnswerData{
 					Content:    response.Content,
-					Done:       response.Done,
+					Done:       false,
 					IsFallback: true,
-					Truncated:  truncated,
-					Usage:      response.Usage,
+					Truncated:  false,
 				},
 			}); err != nil {
 				logger.Errorf(ctx, "Failed to emit fallback answer chunk event: %v", err)
@@ -1237,18 +1257,27 @@ func (s *sessionService) consumeFallbackStream(
 			// Update ChatResponse with final content when done
 			if response.Done {
 				chatManage.ChatResponse = &types.ChatResponse{Content: finalContent}
-				if response.Usage != nil {
-					chatManage.ChatResponse.Usage = *response.Usage
-				}
+				closing = &event.AgentFinalAnswerData{Done: true, IsFallback: true, Truncated: truncated}
 				streamCompleted = true
 				logger.Infof(ctx, "Fallback streaming response completed")
-				break
 			}
+		}
+	}
+	if closing != nil {
+		closing.Usage = turnUsage
+		if turnUsage != nil {
+			chatManage.ChatResponse.Usage = *turnUsage
+		}
+		if err := eventBus.Emit(context.WithoutCancel(ctx), types.Event{
+			ID: fallbackID, Type: types.EventType(event.EventAgentFinalAnswer),
+			SessionID: chatManage.SessionID, Data: *closing,
+		}); err != nil {
+			logger.Errorf(ctx, "Failed to emit fallback answer close event: %v", err)
 		}
 	}
 
 	// If channel closed without Done=true, emit final event with fixed response
-	if !streamCompleted {
+	if !streamCompleted && ctx.Err() == nil {
 		logger.Warnf(ctx, "Fallback stream closed without completion, emitting final event with fixed response")
 		s.emitFallbackAnswer(ctx, chatManage, chatManage.FallbackResponse)
 	}

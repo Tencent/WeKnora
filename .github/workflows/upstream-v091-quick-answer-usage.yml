@@ -1,0 +1,69 @@
+name: Upstream v091 quick answer usage
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - internal/application/service/chat_pipeline/**
+      - internal/application/service/session_knowledge_qa.go
+      - internal/application/service/session_usage_trailer_test.go
+      - internal/application/service/session_knowledge_qa_truncation_test.go
+      - internal/handler/session/**
+      - .github/workflows/upstream-v091-quick-answer-usage.yml
+permissions:
+  contents: read
+concurrency:
+  group: quick-answer-usage-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  usage-trailer-before-after-race:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      GOMAXPROCS: '4'
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Native prerequisites
+        run: sudo apt-get update && sudo apt-get install -y build-essential libsqlite3-dev
+      - name: Reproduce trailer and completion defects on frozen main
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p quick-answer-usage-evidence
+          baseline="$RUNNER_TEMP/quick-answer-usage-baseline"
+          git worktree add --detach "$baseline" 4af36d5c6c354e92970dfa5ad4bc118eeb17f962
+          for path in internal/application/service/chat_pipeline/usage_trailer_test.go internal/application/service/session_usage_trailer_test.go internal/handler/session/quick_answer_usage_trailer_test.go; do
+            cp "$path" "$baseline/$path"
+          done
+          set +e
+          (cd "$baseline" && go test -json -p 2 -count=1 -timeout=4m ./internal/application/service/chat_pipeline ./internal/application/service ./internal/handler/session -run '^Test(StreamKeepsUsageTrailerAfterFinish|FallbackKeepsUsageTrailerAfterFinish|QuickAnswerCompletionReportsRetainedProviderUsage)$') > quick-answer-usage-evidence/baseline.jsonl 2> quick-answer-usage-evidence/baseline.stderr
+          code=$?
+          set -e
+          test "$code" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(line) for line in Path('quick-answer-usage-evidence/baseline.jsonl').read_text().splitlines()]
+          expected={'TestStreamKeepsUsageTrailerAfterFinish','TestFallbackKeepsUsageTrailerAfterFinish','TestQuickAnswerCompletionReportsRetainedProviderUsage'}
+          failed={e['Test'].split('/')[0] for e in events if e.get('Action')=='fail' and e.get('Test')}
+          assert failed==expected, failed
+          assert not any(e.get('Action') in ('skip','build-fail') for e in events)
+          PY
+      - name: Race-test stream, fallback, truncation and completion boundaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          go test -json -race -p 2 -count=3 -timeout=8m ./internal/application/service/chat_pipeline ./internal/application/service ./internal/handler/session -run '^Test(Stream|ConsumeFallbackStream|Fallback|QuickAnswer)' | tee quick-answer-usage-evidence/candidate.jsonl
+      - name: Retain exact baseline and candidate events
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: quick-answer-usage-${{ github.sha }}
+          path: quick-answer-usage-evidence/
+          if-no-files-found: error
