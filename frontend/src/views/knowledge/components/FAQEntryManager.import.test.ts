@@ -46,6 +46,7 @@ function fixture() {
       if (id.includes('assistantDataChange')) return { useAssistantDataChange() {} }
       return { default: {} }
     },
+    TextDecoder,
     localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
     window: { addEventListener() {}, removeEventListener() {} },
     requestAnimationFrame: (callback: () => void) => { callback(); return 0 },
@@ -87,7 +88,9 @@ for (const format of ['json', 'csv', 'xlsx']) {
         const file = {
           name: `import.${format}`,
           text: async () => format === 'json' ? JSON.stringify([entry]) : Papa.unparse([row]),
-          arrayBuffer: async () => XLSX.write(workbook, { type: 'array', bookType: 'xlsx' }),
+          arrayBuffer: async () => format === 'csv'
+            ? new TextEncoder().encode(Papa.unparse([row])).buffer
+            : XLSX.write(workbook, { type: 'array', bookType: 'xlsx' }),
         }
         await f.vm.processFile(file)
         await f.vm.handleImport()
@@ -99,4 +102,21 @@ for (const format of ['json', 'csv', 'xlsx']) {
       } finally { f.close() }
     })
   }
+}
+
+for (const encoding of ['gbk', 'utf8', 'utf8-bom']) {
+  test(`CSV ${encoding} Chinese survives preview and the import payload`, async () => {
+    const head = new TextEncoder().encode('question,answers\r\n')
+    const bytes = encoding === 'gbk'
+      ? Uint8Array.from([...head, 0xC0, 0xAF, 0x2C, 0xC0, 0xAF])
+      : new TextEncoder().encode((encoding === 'utf8-bom' ? '\uFEFF' : '') + 'question,answers\r\n蜡,蜡')
+    const blob = new Blob([bytes])
+    const f = fixture()
+    try {
+      await f.vm.processFile({ name: 'faq.csv', text: () => blob.text(), arrayBuffer: () => blob.arrayBuffer() })
+      await f.vm.handleImport()
+      assert.equal(f.requests[0][1].entries[0].standard_question, '蜡')
+      assert.deepEqual(f.requests[0][1].entries[0].answers, ['蜡'])
+    } finally { f.close() }
+  })
 }
