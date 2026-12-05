@@ -90,6 +90,13 @@ jobs:
           names=['TestEvaluationCorpusOrdinaryReadBoundary/'+case for case in
               ('typed-list','retained-history-list','typed-known-id','retained-known-id','chunk-projection')]
           names+=['TestEvaluationCorpusNativeCandidatesBeforeTopK/'+mode for mode in ('keywords','vector')]
+          names+=['TestEvaluationCorpusSQLiteCandidatesBeforeTopK/'+mode for mode in ('keywords','vector')]
+          names+=['TestEvaluationCorpusSealRequiresOwnedRun/'+mode for mode in ('sqlite','postgres')]
+          names+=['TestEvaluationCorpusRemoteDispatchKeepsIsolationAcrossViews',
+              'TestEvaluationCorpusRepositoryCannotPublishRetainedData',
+              'TestEvaluationAdminRequiresLiveAuthority/viewer-stale-admin-context',
+              'TestEvaluationAdminRequiresLiveAuthority/owner',
+              'TestEvaluationAdminPreservesMachineCapabilities']
           for name in names:
               assert sum(e.get('Action')=='pass' and e.get('Test')==name for e in events)==3, name
           assert not any(e.get('Action')=='fail' for e in events)

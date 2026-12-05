@@ -30,6 +30,15 @@ func TestEvaluationCorpusSQLiteCandidatesBeforeTopK(t *testing.T) {
 	repo.db = types.EnablePrivateKBGuards(repo.db)
 	for _, mode := range []types.RetrieverType{types.KeywordsRetrieverType, types.VectorRetrieverType} {
 		t.Run(string(mode), func(t *testing.T) {
+			if mode == types.KeywordsRetrieverType {
+				var enabled int
+				require.NoError(t, repo.db.Raw(
+					"SELECT count(*) FROM pragma_module_list WHERE name='fts5'",
+				).Scan(&enabled).Error)
+				if enabled == 0 {
+					t.Skip("FTS5 disabled; tagged isolation CI requires this case")
+				}
+			}
 			results, err := repo.Retrieve(context.Background(), types.RetrieveParams{
 				Query: "needle", Embedding: []float32{1, 0}, TopK: 1, RetrieverType: mode,
 			})
