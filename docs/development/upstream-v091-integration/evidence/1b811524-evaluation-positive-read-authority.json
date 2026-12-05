@@ -1,0 +1,42 @@
+{
+  "source": "1b811524eeef3e64ad88b3c236e62fed53b3113a",
+  "scope": "EXISTING_SYSTEM_ADMIN_AND_WORKSPACE_OWNER_POSITIVE_READ_ONLY_NOT_VIEWER_NEGATIVE",
+  "admin": {
+    "fixture": "stored_admin",
+    "auth_http_status": 200,
+    "authenticated_system_admin": true,
+    "dataset_http_status": 200,
+    "runs_http_status": 200,
+    "expected_http_status": 200,
+    "status": "PASS"
+  },
+  "workspace_owner": {
+    "utc": "2026-12-05T00:56:55.415430+00:00",
+    "source": "1b811524eeef3e64ad88b3c236e62fed53b3113a",
+    "scope": "EXISTING_OWNED_NON_SYSTEM_ADMIN_WORKSPACE_ROLE_CHECK_NOT_VIEWER_NEGATIVE",
+    "viewer_negative": "NOT_RUN",
+    "prior_probe_error": "incorrectly_assumed_non_system_admin_means_workspace_viewer",
+    "fixture": "existing_post_deploy_fixture",
+    "users_created": 0,
+    "permission_changes": false,
+    "model_calls_requested": 0,
+    "credential_values_output": false,
+    "tokens_persisted": false,
+    "login_http_status": 200,
+    "auth_http_status": 200,
+    "authenticated_system_admin": false,
+    "authenticated_active": true,
+    "authenticated_workspace_roles": [
+      "owner"
+    ],
+    "cross_tenant_operator": false,
+    "expected_http_status": 200,
+    "dataset_http_status": 200,
+    "runs_http_status": 200,
+    "status": "PASS"
+  },
+  "viewer_negative": "NOT_RUN",
+  "permission_mutations": false,
+  "production": "NOT_RUN",
+  "prior_probe_errors": "Incorrect role-field/system-admin-vs-workspace-role assumptions were corrected; original failures remain private and are not product authorization failures."
+}

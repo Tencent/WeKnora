@@ -1,0 +1,22 @@
+{
+  "head": "9e21374b1abd9a79e452e043c230c01a7ba52246",
+  "status": "FAIL",
+  "artifact": 15906808103,
+  "archive_sha256": "b5a34fb9743e9496c115689e1d8d8e3f68218d078ce6adf8e03f19925436ea80",
+  "baseline_named_failures": [
+    "TestEvaluationRetrievalAdmissionWithoutChatModel/bm25",
+    "TestEvaluationRetrievalAdmissionWithoutChatModel/hybrid",
+    "TestEvaluationRetrievalAdmissionWithoutChatModel/rerank",
+    "TestEvaluationRetrievalAdmissionWithoutChatModel/vector",
+    "TestEvaluationRetrievalSetupWithoutChatModel/bm25",
+    "TestEvaluationRetrievalSetupWithoutChatModel/hybrid",
+    "TestEvaluationRetrievalSetupWithoutChatModel/rerank",
+    "TestEvaluationRetrievalSetupWithoutChatModel/vector",
+    "TestEvaluationRetrievalTemplateSetupWithoutChatModel"
+  ],
+  "candidate_failed_tests": [
+    "TestEvaluationRetrievalTemplateSetupWithoutChatModel"
+  ],
+  "template_failure_count": 3,
+  "candidate_other_failed_tests": []
+}

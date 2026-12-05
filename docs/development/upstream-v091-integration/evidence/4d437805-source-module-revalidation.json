@@ -1,0 +1,1379 @@
+{
+  "schema_version": 1,
+  "kind": "zero_new_semantic_reviews_module_source_delta_revalidation",
+  "baseline": "221065525c6b3f67de36816db59d1f97eaf30b7a",
+  "target": "4d43780538e928817d8e583022c84920760bf2db",
+  "upstream_final": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+  "public_registry": {
+    "path": "docs/development/upstream-v091-integration/semantic-reviews.json",
+    "blob": "7304aa7e4d37a92abc16bdce5791030f24cb1e70",
+    "raw_sha256": "916f71a703f784f4683183b963a1aba26e262d0fe201dc8f7ab9f9d41990d16e",
+    "reviewed_count": 851,
+    "canonical_hash_algorithm": "SHA256 UTF8 json.dumps(row,ensure_ascii=False,sort_keys=True,separators=(comma,colon))",
+    "note": "851 rows come from current4d registry after batch155; compare their active bindings to exact221 and4d trees, not 826-row old registry."
+  },
+  "counts": {
+    "registry_rows_scanned": 851,
+    "affected_rows": 19,
+    "primary_rows": 12,
+    "dependency_rows": 9,
+    "primary_bindings": 15,
+    "dependency_bindings": 10,
+    "decision_changes_recommended": 2,
+    "new_original_reviews": 0
+  },
+  "scan_rules": [
+    "Scan active local_blobs, dependency_source_evidence[*].path/local_blob and dependency_local_blobs for all851. Additional dependency_source_anchors/dependency_blobs inspected: no references to the three changed existing product paths. Historical receipt maps are not active bindings and are preserved.",
+    "Every affected recorded old blob equals exact221 target blob. Record reviewed_local_sha can predate221; preserve old canonical row and source lineage instead of blanket overwriting sourceSHA.",
+    "Only three existing product paths changed; two newly added regression test files have no old bindings. All five changed product paths and workflow source read. No uncommitted evaluation worktree source read."
+  ],
+  "changed_product_paths": [
+    {
+      "path": "internal/application/repository/session.go",
+      "old_blob": "fcba558b49c515436a9d00f96caa832469cd0f2d",
+      "current_blob": "0b45f43fc4c41957e2ebdaa1a669fddcb0cd56d5"
+    },
+    {
+      "path": "internal/application/service/session.go",
+      "old_blob": "4a7b150bbf217f508f42520cc47a919e0596c76a",
+      "current_blob": "6e4c1886e3b69ab20b1fa99b59fcf3364f5e0df8"
+    },
+    {
+      "path": "internal/application/service/session_delete_snapshot_contract_test.go",
+      "old_blob": null,
+      "current_blob": "496d817719a06cef9e7d2602912a725d3b2d6a7a"
+    },
+    {
+      "path": "internal/infrastructure/web_search/duckduckgo.go",
+      "old_blob": "0eaa8db28e291f4cf1d09c309702af26f27436fe",
+      "current_blob": "a5cd625e3f71698319bbb833d544b38f7476308b"
+    },
+    {
+      "path": "internal/infrastructure/web_search/duckduckgo_title_test.go",
+      "old_blob": null,
+      "current_blob": "b0cc8fd0199a6c85f9d07580d821b863cc9ef1e5"
+    }
+  ],
+  "complete_patch_sha256": "53940b96b2fb70bb21b31310b212895b5bcc04038b342405aa9f5939e7f16b28",
+  "function_comparison_proofs": [
+    {
+      "path": "internal/application/repository/session.go",
+      "old_functions": {
+        "applySessionUserScope": {
+          "sha256": "61fdf6398ec23e7cd06fbd1f000318cf2e3091dee5ccc3020c33db6b75e6a4f5",
+          "line": 20
+        },
+        "NewSessionRepository": {
+          "sha256": "b678bcb790921b7ba6954d37e9b741a79e403a472329a196425b93b5d266e6a4",
+          "line": 29
+        },
+        "Create": {
+          "sha256": "b57daed8eed5e58cada93d00cc5fdd9caa60ce2d9053d4493c0440951f36153a",
+          "line": 34
+        },
+        "Get": {
+          "sha256": "d7290c3848119ff18a0e7dfded93dca1a49205cf49039644dabaa9976b6d1fa6",
+          "line": 45
+        },
+        "webSessionPredicateArgs": {
+          "sha256": "74c9ca05d90a10ad5509042d04cefd2a2f33bb5ae8d52bef550214b8dda6adb1",
+          "line": 72
+        },
+        "GetByID": {
+          "sha256": "5145714282311f4af9cfe4e87dc841f0fbe30af07ab3a5e18aac0113cc3c16b2",
+          "line": 81
+        },
+        "GetIMPlatform": {
+          "sha256": "c51601f0b468d13689f6a0c3a0b882cf8feb6b929bb73be569cd00e913a5fc9a",
+          "line": 98
+        },
+        "GetByTenantID": {
+          "sha256": "61010150ad9a948c30a15de0e09a614b24c6c6fdbb6b82f28426c94d023befae",
+          "line": 115
+        },
+        "GetPagedByTenantID": {
+          "sha256": "fb28ca51ba5091f5bade83bafa87db16e4239fecb2036e9951d5090ba97bd130",
+          "line": 128
+        },
+        "QueryPaged": {
+          "sha256": "ff75ac53b2ae930b3a7569b393ed406dc68461b1bc14732f4221d123341196bb",
+          "line": 162
+        },
+        "SetPinned": {
+          "sha256": "1e7f4ecbb205676e1ccf652c135590415130bcbe70f079e50c28f946d40718a7",
+          "line": 298
+        },
+        "Update": {
+          "sha256": "d6394c79fa0eac491573cb9c0bd0d2d42d2a6486dbe6bfab1c53cc8bf89b246b",
+          "line": 323
+        },
+        "SetOwnerID": {
+          "sha256": "a84ade780dcd7e01eb2a4508f44c3b64cd6e7c901274fa6ab78f01c142ac296f",
+          "line": 337
+        },
+        "UpdateLastRequestState": {
+          "sha256": "7d81b9cb38112d20a352334abc87d2433ebe271dd2705e2fcd4ecbb7609385f4",
+          "line": 352
+        },
+        "Delete": {
+          "sha256": "7d97ae51b275ce2ef6cad079ea67a7d3c4473395de69da91fe339d55c3a50e29",
+          "line": 376
+        },
+        "BatchDelete": {
+          "sha256": "146fe1a12bfba37c73961a78670993c8066d862b11aa0b138580a6c6973ee103",
+          "line": 385
+        },
+        "DeleteAllByTenantID": {
+          "sha256": "51e1c4e6874d4dccfbd6d88f011d242dc27331c24077947b0a9d04dcab223316",
+          "line": 397
+        },
+        "CreateForked": {
+          "sha256": "075213ad64bdefeec13b37d7de423f68045bde3005a99aea3b7307b248f413bd",
+          "line": 408
+        },
+        "UpdateForkBootstrap": {
+          "sha256": "99a4ba43536100eec04be1a78ceac84c28ba937ab0246d8d45c119d4fc753675",
+          "line": 434
+        },
+        "ListUnconsumedForks": {
+          "sha256": "8d22e4f777b305e1f194ab5550efb3045c67c239a1bcd6bc2fa1795a4672b4c8",
+          "line": 450
+        },
+        "forkBootstrapJSONText": {
+          "sha256": "d44c384ed29852e68ba067a552ed1a9eb12f4a86361360ef01414be16ec3a792",
+          "line": 483
+        },
+        "unconsumedForkSnapshotQuery": {
+          "sha256": "df6e9da92d6f616b35775c638ef476760152fdbe95153d2d49b0c26c53961933",
+          "line": 490
+        },
+        "unconsumedForkSnapshotHolders": {
+          "sha256": "2763760b4a80b6e5d3ea63440ccf1628c0981440ccb10f8c7a24acba193bc814",
+          "line": 502
+        },
+        "HasOtherUnconsumedForkSnapshot": {
+          "sha256": "cbdded4a5e2911e1820562bcdc062909721f2565013555cc766852ebc6153fd4",
+          "line": 520
+        },
+        "UnconsumedForkSnapshotHolders": {
+          "sha256": "c86dd2cc2ec93b21c990d0e47cc66cf5c59fd28dd37209fcb1545831989ab34d",
+          "line": 540
+        },
+        "CreateForkSnapshotLease": {
+          "sha256": "29e3b79ca68a31ed4c88e757ee6e51b40174f243c88f1b07297daa03a0dcc2f0",
+          "line": 546
+        },
+        "DeleteForkSnapshotLease": {
+          "sha256": "fbfeab6299e9ca29a202abd369f32c0cbef26547e3a5370ea2acb748c433f143",
+          "line": 558
+        },
+        "ListStaleForkSnapshotLeases": {
+          "sha256": "fc3e67de4eb1518b464207e87f9f5b9f6e3564bbaaa9ec2c0871c46b6430e0de",
+          "line": 568
+        }
+      },
+      "current_functions": {
+        "applySessionUserScope": {
+          "sha256": "61fdf6398ec23e7cd06fbd1f000318cf2e3091dee5ccc3020c33db6b75e6a4f5",
+          "line": 20
+        },
+        "NewSessionRepository": {
+          "sha256": "b678bcb790921b7ba6954d37e9b741a79e403a472329a196425b93b5d266e6a4",
+          "line": 29
+        },
+        "Create": {
+          "sha256": "b57daed8eed5e58cada93d00cc5fdd9caa60ce2d9053d4493c0440951f36153a",
+          "line": 34
+        },
+        "Get": {
+          "sha256": "d7290c3848119ff18a0e7dfded93dca1a49205cf49039644dabaa9976b6d1fa6",
+          "line": 45
+        },
+        "webSessionPredicateArgs": {
+          "sha256": "74c9ca05d90a10ad5509042d04cefd2a2f33bb5ae8d52bef550214b8dda6adb1",
+          "line": 72
+        },
+        "GetByID": {
+          "sha256": "5145714282311f4af9cfe4e87dc841f0fbe30af07ab3a5e18aac0113cc3c16b2",
+          "line": 81
+        },
+        "GetIMPlatform": {
+          "sha256": "c51601f0b468d13689f6a0c3a0b882cf8feb6b929bb73be569cd00e913a5fc9a",
+          "line": 98
+        },
+        "GetByTenantID": {
+          "sha256": "61010150ad9a948c30a15de0e09a614b24c6c6fdbb6b82f28426c94d023befae",
+          "line": 115
+        },
+        "GetPagedByTenantID": {
+          "sha256": "fb28ca51ba5091f5bade83bafa87db16e4239fecb2036e9951d5090ba97bd130",
+          "line": 128
+        },
+        "QueryPaged": {
+          "sha256": "ff75ac53b2ae930b3a7569b393ed406dc68461b1bc14732f4221d123341196bb",
+          "line": 162
+        },
+        "SetPinned": {
+          "sha256": "1e7f4ecbb205676e1ccf652c135590415130bcbe70f079e50c28f946d40718a7",
+          "line": 298
+        },
+        "Update": {
+          "sha256": "d6394c79fa0eac491573cb9c0bd0d2d42d2a6486dbe6bfab1c53cc8bf89b246b",
+          "line": 323
+        },
+        "SetOwnerID": {
+          "sha256": "a84ade780dcd7e01eb2a4508f44c3b64cd6e7c901274fa6ab78f01c142ac296f",
+          "line": 337
+        },
+        "UpdateLastRequestState": {
+          "sha256": "7d81b9cb38112d20a352334abc87d2433ebe271dd2705e2fcd4ecbb7609385f4",
+          "line": 352
+        },
+        "Delete": {
+          "sha256": "7d97ae51b275ce2ef6cad079ea67a7d3c4473395de69da91fe339d55c3a50e29",
+          "line": 376
+        },
+        "BatchDelete": {
+          "sha256": "6db2b6a4d4d7584fac7bc6d38d02ce6ff22ac7c8cf739598b84c44d412f2c0b1",
+          "line": 385
+        },
+        "DeleteAllByTenantID": {
+          "sha256": "51e1c4e6874d4dccfbd6d88f011d242dc27331c24077947b0a9d04dcab223316",
+          "line": 413
+        },
+        "CreateForked": {
+          "sha256": "075213ad64bdefeec13b37d7de423f68045bde3005a99aea3b7307b248f413bd",
+          "line": 424
+        },
+        "UpdateForkBootstrap": {
+          "sha256": "99a4ba43536100eec04be1a78ceac84c28ba937ab0246d8d45c119d4fc753675",
+          "line": 450
+        },
+        "ListUnconsumedForks": {
+          "sha256": "8d22e4f777b305e1f194ab5550efb3045c67c239a1bcd6bc2fa1795a4672b4c8",
+          "line": 466
+        },
+        "forkBootstrapJSONText": {
+          "sha256": "d44c384ed29852e68ba067a552ed1a9eb12f4a86361360ef01414be16ec3a792",
+          "line": 499
+        },
+        "unconsumedForkSnapshotQuery": {
+          "sha256": "df6e9da92d6f616b35775c638ef476760152fdbe95153d2d49b0c26c53961933",
+          "line": 506
+        },
+        "unconsumedForkSnapshotHolders": {
+          "sha256": "2763760b4a80b6e5d3ea63440ccf1628c0981440ccb10f8c7a24acba193bc814",
+          "line": 518
+        },
+        "HasOtherUnconsumedForkSnapshot": {
+          "sha256": "cbdded4a5e2911e1820562bcdc062909721f2565013555cc766852ebc6153fd4",
+          "line": 536
+        },
+        "UnconsumedForkSnapshotHolders": {
+          "sha256": "c86dd2cc2ec93b21c990d0e47cc66cf5c59fd28dd37209fcb1545831989ab34d",
+          "line": 556
+        },
+        "CreateForkSnapshotLease": {
+          "sha256": "29e3b79ca68a31ed4c88e757ee6e51b40174f243c88f1b07297daa03a0dcc2f0",
+          "line": 562
+        },
+        "DeleteForkSnapshotLease": {
+          "sha256": "fbfeab6299e9ca29a202abd369f32c0cbef26547e3a5370ea2acb748c433f143",
+          "line": 574
+        },
+        "ListStaleForkSnapshotLeases": {
+          "sha256": "fc3e67de4eb1518b464207e87f9f5b9f6e3564bbaaa9ec2c0871c46b6430e0de",
+          "line": 584
+        }
+      },
+      "changed_functions": [
+        "BatchDelete"
+      ],
+      "comparison": "Raw UTF8 Git blob function text from top-level func through next column-zero closing brace. Line-number shifts are excluded from equality. Complete Git diff separately reviewed."
+    },
+    {
+      "path": "internal/application/service/session.go",
+      "old_functions": {
+        "sessionUserIDFromContext": {
+          "sha256": "7c1af37604acb007bd5740b4fe6db8cc1f916d970f1a406400a73e048fe86e27",
+          "line": 22
+        },
+        "runtimeMayBypassAdminConsoleRead": {
+          "sha256": "631ec2d24a33e0f28b1e52ef8d085ffa4aa76f1dbbc1f39f5ad96ebe2488c33e",
+          "line": 29
+        },
+        "loadSessionForRead": {
+          "sha256": "f4c925e03070d53840681b4178c798d56cc91fad7536c6a9d1c8723673754737",
+          "line": 62
+        },
+        "generateEventID": {
+          "sha256": "193a921a5eab104d7cd8a91be13ab8146fc5cd3a468e8b60412e9d6704a7fc79",
+          "line": 104
+        },
+        "NewSessionService": {
+          "sha256": "1a4c8af914c9eb87fc344b54c9ef578f8d49caa7f637c580271d3836e79d0bca",
+          "line": 149
+        },
+        "CreateSession": {
+          "sha256": "c864e9a0cdb0e1ead4c8699cedf9d3c26ab351d378cc69199c4def23efa7f163",
+          "line": 205
+        },
+        "GetSession": {
+          "sha256": "e3e58d39a0ee74a4725cca71e52902bd435cfa22bd290a4aa6a91200acfcf4c0",
+          "line": 227
+        },
+        "GetOwnedSession": {
+          "sha256": "297d26dc05d81aade805fb66b53c0c6db0bca5fbb582954b2e53cf65c8939905",
+          "line": 270
+        },
+        "GetSessionByID": {
+          "sha256": "2e54b8012f85715217f19a0df07abd91d22bcd9e83ed4640eaeddaed865c1537",
+          "line": 280
+        },
+        "SetSessionOwnerID": {
+          "sha256": "dd57141d2a90a68dae17135c3b325c73e1f62e5adc30b9315a5ecdc84341726b",
+          "line": 291
+        },
+        "GetSessionsByTenant": {
+          "sha256": "c1faef1af758eca315489245339299306ad998520fd080e90503ae0c29d80909",
+          "line": 306
+        },
+        "GetPagedSessionsByTenant": {
+          "sha256": "b01c1819c8e66cd928ea54dcd8a4b815b709f4e040a1a20f948ad54fc7ba9400",
+          "line": 328
+        },
+        "ListSessions": {
+          "sha256": "b75316dcb2c0b48d0b01c4ad12743f4f2c8e4d6bf7c23f5cdc413f1dd8eb39b4",
+          "line": 350
+        },
+        "CountSessionsBySource": {
+          "sha256": "1319f75e42fe8af37209d6997d64730cbddd432db5606698144d098144ddd66f",
+          "line": 391
+        },
+        "SetSessionPinned": {
+          "sha256": "a09034b85750ae650e1ec230c5bf14da26ab0f7fe5290c6ed524430c17b68ff5",
+          "line": 418
+        },
+        "UpdateSession": {
+          "sha256": "4891d32dfd8420cbbd3a3595db3280f880b0d083d644bc2077c7e5f987ff774c",
+          "line": 430
+        },
+        "UpdateSessionLastRequestState": {
+          "sha256": "f8dddf9eea1581a9201454b033762acae9e74f9fdcf1dc5faaf0af9f96364141",
+          "line": 466
+        },
+        "DeleteSession": {
+          "sha256": "1d12491e13ac90de4ca6663856d95a3d438971c7ba0f88daf6933ef693cafab9",
+          "line": 489
+        },
+        "BatchDeleteSessions": {
+          "sha256": "78914468028ee3213025270f44072496f9ed9491b2cdaf3491b64da34582bb11",
+          "line": 560
+        },
+        "DeleteAllSessions": {
+          "sha256": "13a45901768b52f5e95facdd3c9d2adaa9dbee952973539a7225a852e4401f9f",
+          "line": 635
+        },
+        "destroyBoundSandbox": {
+          "sha256": "38d9ed533579dab28ea1ecfb12b27f83358aa0d78a1cbed61cf867a59d155c53",
+          "line": 705
+        },
+        "releaseForkSnapshot": {
+          "sha256": "6d439bb3f233519a8c0dc0f04615b7588a1328b404b78ac55585d8738dd941d8",
+          "line": 764
+        },
+        "releaseForkSnapshots": {
+          "sha256": "d6bfd5530ee2e4e6a5728f8d74a6ac127fb6bb8ad955f326d7dce6d05da911a8",
+          "line": 775
+        },
+        "GenerateTitle": {
+          "sha256": "b384076808d14c03db0fdb5ec6316208fcebcc0486da64cd2b76ed7512f61629",
+          "line": 795
+        },
+        "GenerateTitleAsync": {
+          "sha256": "9daa488f0a2cfd706bc79b9b11e49ea71768553abb15749654f93c3c7254f8e8",
+          "line": 908
+        },
+        "holdSandboxTurn": {
+          "sha256": "ef421b08f07329dc3dde5fa854c506e4074eb60b9926bc302a8ebb94d7b17740",
+          "line": 991
+        },
+        "RejectSendIfRewinding": {
+          "sha256": "7e9845579208efd9891e7e597633475e3e6ba2ba0fdd319dda8e85849e528798",
+          "line": 1067
+        },
+        "HoldSandboxTurn": {
+          "sha256": "857c13344f2a50a726311d746dd9eaa2e5e291e3233143f0114e4390f35eb49e",
+          "line": 1099
+        }
+      },
+      "current_functions": {
+        "sessionUserIDFromContext": {
+          "sha256": "7c1af37604acb007bd5740b4fe6db8cc1f916d970f1a406400a73e048fe86e27",
+          "line": 22
+        },
+        "runtimeMayBypassAdminConsoleRead": {
+          "sha256": "631ec2d24a33e0f28b1e52ef8d085ffa4aa76f1dbbc1f39f5ad96ebe2488c33e",
+          "line": 29
+        },
+        "loadSessionForRead": {
+          "sha256": "f4c925e03070d53840681b4178c798d56cc91fad7536c6a9d1c8723673754737",
+          "line": 62
+        },
+        "generateEventID": {
+          "sha256": "193a921a5eab104d7cd8a91be13ab8146fc5cd3a468e8b60412e9d6704a7fc79",
+          "line": 104
+        },
+        "NewSessionService": {
+          "sha256": "1a4c8af914c9eb87fc344b54c9ef578f8d49caa7f637c580271d3836e79d0bca",
+          "line": 149
+        },
+        "CreateSession": {
+          "sha256": "c864e9a0cdb0e1ead4c8699cedf9d3c26ab351d378cc69199c4def23efa7f163",
+          "line": 205
+        },
+        "GetSession": {
+          "sha256": "e3e58d39a0ee74a4725cca71e52902bd435cfa22bd290a4aa6a91200acfcf4c0",
+          "line": 227
+        },
+        "GetOwnedSession": {
+          "sha256": "297d26dc05d81aade805fb66b53c0c6db0bca5fbb582954b2e53cf65c8939905",
+          "line": 270
+        },
+        "GetSessionByID": {
+          "sha256": "2e54b8012f85715217f19a0df07abd91d22bcd9e83ed4640eaeddaed865c1537",
+          "line": 280
+        },
+        "SetSessionOwnerID": {
+          "sha256": "dd57141d2a90a68dae17135c3b325c73e1f62e5adc30b9315a5ecdc84341726b",
+          "line": 291
+        },
+        "GetSessionsByTenant": {
+          "sha256": "c1faef1af758eca315489245339299306ad998520fd080e90503ae0c29d80909",
+          "line": 306
+        },
+        "GetPagedSessionsByTenant": {
+          "sha256": "b01c1819c8e66cd928ea54dcd8a4b815b709f4e040a1a20f948ad54fc7ba9400",
+          "line": 328
+        },
+        "ListSessions": {
+          "sha256": "b75316dcb2c0b48d0b01c4ad12743f4f2c8e4d6bf7c23f5cdc413f1dd8eb39b4",
+          "line": 350
+        },
+        "CountSessionsBySource": {
+          "sha256": "1319f75e42fe8af37209d6997d64730cbddd432db5606698144d098144ddd66f",
+          "line": 391
+        },
+        "SetSessionPinned": {
+          "sha256": "a09034b85750ae650e1ec230c5bf14da26ab0f7fe5290c6ed524430c17b68ff5",
+          "line": 418
+        },
+        "UpdateSession": {
+          "sha256": "4891d32dfd8420cbbd3a3595db3280f880b0d083d644bc2077c7e5f987ff774c",
+          "line": 430
+        },
+        "UpdateSessionLastRequestState": {
+          "sha256": "f8dddf9eea1581a9201454b033762acae9e74f9fdcf1dc5faaf0af9f96364141",
+          "line": 466
+        },
+        "DeleteSession": {
+          "sha256": "1d12491e13ac90de4ca6663856d95a3d438971c7ba0f88daf6933ef693cafab9",
+          "line": 489
+        },
+        "BatchDeleteSessions": {
+          "sha256": "78914468028ee3213025270f44072496f9ed9491b2cdaf3491b64da34582bb11",
+          "line": 560
+        },
+        "DeleteAllSessions": {
+          "sha256": "b071088d744fb0b69bce3b7cab736e30a57a9dd849a5a6e9ba20bb6b09f2042d",
+          "line": 635
+        },
+        "destroyBoundSandbox": {
+          "sha256": "38d9ed533579dab28ea1ecfb12b27f83358aa0d78a1cbed61cf867a59d155c53",
+          "line": 717
+        },
+        "releaseForkSnapshot": {
+          "sha256": "6d439bb3f233519a8c0dc0f04615b7588a1328b404b78ac55585d8738dd941d8",
+          "line": 776
+        },
+        "releaseForkSnapshots": {
+          "sha256": "d6bfd5530ee2e4e6a5728f8d74a6ac127fb6bb8ad955f326d7dce6d05da911a8",
+          "line": 787
+        },
+        "GenerateTitle": {
+          "sha256": "b384076808d14c03db0fdb5ec6316208fcebcc0486da64cd2b76ed7512f61629",
+          "line": 807
+        },
+        "GenerateTitleAsync": {
+          "sha256": "9daa488f0a2cfd706bc79b9b11e49ea71768553abb15749654f93c3c7254f8e8",
+          "line": 920
+        },
+        "holdSandboxTurn": {
+          "sha256": "ef421b08f07329dc3dde5fa854c506e4074eb60b9926bc302a8ebb94d7b17740",
+          "line": 1003
+        },
+        "RejectSendIfRewinding": {
+          "sha256": "7e9845579208efd9891e7e597633475e3e6ba2ba0fdd319dda8e85849e528798",
+          "line": 1079
+        },
+        "HoldSandboxTurn": {
+          "sha256": "857c13344f2a50a726311d746dd9eaa2e5e291e3233143f0114e4390f35eb49e",
+          "line": 1111
+        }
+      },
+      "changed_functions": [
+        "DeleteAllSessions"
+      ],
+      "comparison": "Raw UTF8 Git blob function text from top-level func through next column-zero closing brace. Line-number shifts are excluded from equality. Complete Git diff separately reviewed."
+    },
+    {
+      "path": "internal/infrastructure/web_search/duckduckgo.go",
+      "old_functions": {
+        "NewDuckDuckGoProvider": {
+          "sha256": "3c7fe698b99c7b85ad5fb447c4994235c3a2c95cc8d3414724c5e0e3d206013b",
+          "line": 27
+        },
+        "Name": {
+          "sha256": "1c81f305b0baae10dcd061695d9a77473332ab0da0c4f6208a8b922c4b997fdf",
+          "line": 36
+        },
+        "Search": {
+          "sha256": "d7e9b5a0313727ca86247027b0735b2ea561e9680294c8f62b0b1deee71feb73",
+          "line": 41
+        },
+        "searchHTML": {
+          "sha256": "5ce15c66fef13c676e139137c64ca2a05cb65b314ab1ca7659103b7641ce5f26",
+          "line": 67
+        },
+        "searchAPI": {
+          "sha256": "3d9b778e7c9732f23a60ed395aac4adbd6c415d1516603f47ce91f108588a845",
+          "line": 135
+        },
+        "cleanDDGURL": {
+          "sha256": "97618c4d12d210fb9a04ec4355fd882acf1d9dbabedea9b1cdde978beb468382",
+          "line": 222
+        },
+        "extractTitle": {
+          "sha256": "8d1e5601ffdbf0b1eb1ae8f8050f732eb386cb7e586347ef4710113b6174f611",
+          "line": 244
+        }
+      },
+      "current_functions": {
+        "NewDuckDuckGoProvider": {
+          "sha256": "3c7fe698b99c7b85ad5fb447c4994235c3a2c95cc8d3414724c5e0e3d206013b",
+          "line": 27
+        },
+        "Name": {
+          "sha256": "1c81f305b0baae10dcd061695d9a77473332ab0da0c4f6208a8b922c4b997fdf",
+          "line": 36
+        },
+        "Search": {
+          "sha256": "d7e9b5a0313727ca86247027b0735b2ea561e9680294c8f62b0b1deee71feb73",
+          "line": 41
+        },
+        "searchHTML": {
+          "sha256": "5ce15c66fef13c676e139137c64ca2a05cb65b314ab1ca7659103b7641ce5f26",
+          "line": 67
+        },
+        "searchAPI": {
+          "sha256": "3d9b778e7c9732f23a60ed395aac4adbd6c415d1516603f47ce91f108588a845",
+          "line": 135
+        },
+        "cleanDDGURL": {
+          "sha256": "97618c4d12d210fb9a04ec4355fd882acf1d9dbabedea9b1cdde978beb468382",
+          "line": 222
+        },
+        "extractTitle": {
+          "sha256": "752a8fa47841ac3dca8e17a875a0c6f547b6792fcfef1827a461874150fd9110",
+          "line": 244
+        }
+      },
+      "changed_functions": [
+        "extractTitle"
+      ],
+      "comparison": "Raw UTF8 Git blob function text from top-level func through next column-zero closing brace. Line-number shifts are excluded from equality. Complete Git diff separately reviewed."
+    }
+  ],
+  "reviewed_rows": [
+    {
+      "upstream_commit": "c44f939211bbb1a504c4171e0f5eef9c583287db",
+      "upstream_prs": [
+        4370
+      ],
+      "original_record_canonical_sha256": "8312d88ab6bab6a782b0f311b0421bcda507ec13ea0148a9019a5c304fd1f8bc",
+      "original_record_reviewed_local_sha": "c0c062ab56f92132a5db9380d3e31e5c07b2174b",
+      "original_evidence_document": "132-batch-retrieval-and-model-source-review.md",
+      "original_decision": "ADAPT",
+      "original_difference": "The baseline uses unbounded ReadAll in Bing, Ollama, Keenable, and Tavily, and direct JSON decoding in DuckDuckGo API and Searxng. The final code reads successful JSON with a limit-plus-one guard, rejects bodies over 16 MiB, and limits error previews to 4 KiB. Read and size errors propagate rather than becoming empty results.",
+      "original_risk": "The DuckDuckGo HTML path still passes its body directly to goquery. Metaso, Bocha, and Zhipu retain separate 4 MiB readers. Structured JSON error-message fields are not uniformly limited to 4 KiB. Do not describe this patch as bounding every external response or error path.",
+      "old_final_binding_canonical_sha256": "c933ddf0ea8a3b0708da49622a2f2433ba3003fc8ba10f532883501ab66dbe62",
+      "original_local_map_canonical_sha256": "8ee380b67ffac874233f2d83fde6801d67496507035a99f7908539b35764ed64",
+      "bindings": [
+        {
+          "kind": "primary",
+          "field": "local_blobs/internal/infrastructure/web_search/duckduckgo.go",
+          "path": "internal/infrastructure/web_search/duckduckgo.go",
+          "recorded_local_blob": "0eaa8db28e291f4cf1d09c309702af26f27436fe",
+          "old_target_blob": "0eaa8db28e291f4cf1d09c309702af26f27436fe",
+          "current_blob": "a5cd625e3f71698319bbb833d544b38f7476308b",
+          "recorded_equals_old_target": true
+        }
+      ],
+      "source_behavior_review": "Bounded provider JSON/error responses remain missing: current searchViaAPI still direct json.Decoder and io.ReadAll for HTTP errors; only extractTitle changed. Search/HTTP timeout/SSRF/request configuration untouched. No title fix supplies a response-byte limit.",
+      "recommended_decision": "ADAPT",
+      "decision_changes_recommended": false,
+      "decision_scope_and_queue": "Keep response-reader development queue and existing HTML/provider coverage limits.",
+      "test_evidence_scope": "Source-only agent NOT_RUN. Session snapshot/window tests and Unicode title tests independently scoped below; unrelated feature regressions are not claimed executed.",
+      "new_original_review_count": 0
+    },
+    {
+      "upstream_commit": "6019fab4e8bda200f7438dabc6fd64183887e8fe",
+      "upstream_prs": [
+        4665
+      ],
+      "original_record_canonical_sha256": "c7463778826b63086b226e5cf5abad836123e750ef841508344db8bbba14e849",
+      "original_record_reviewed_local_sha": "c0c062ab56f92132a5db9380d3e31e5c07b2174b",
+      "original_evidence_document": "132-batch-retrieval-and-model-source-review.md",
+      "original_decision": "ADAPT",
+      "original_difference": "The baseline truncates skill download errors at 200 bytes and DuckDuckGo titles at 100 bytes by direct slicing. The final skill path calls common.TruncateUTF8Bytes; the title path backs off using RuneStart before appending an ellipsis. Existing whitespace normalization and first-line title selection remain.",
+      "original_risk": "No download or external connection was executed. This preserves valid UTF-8 in returned or stored text; it does not change installation source validation, permissions, or network policy.",
+      "old_final_binding_canonical_sha256": "e9d1f9b408b36c92b9900244c9a9c89f3edd32d0f23e39b50ef2bf1b5562576b",
+      "original_local_map_canonical_sha256": "898ae1ab36500b615b5069faeb5cf514b53bb81d8fde240471e4defff93230fc",
+      "bindings": [
+        {
+          "kind": "primary",
+          "field": "local_blobs/internal/infrastructure/web_search/duckduckgo.go",
+          "path": "internal/infrastructure/web_search/duckduckgo.go",
+          "recorded_local_blob": "0eaa8db28e291f4cf1d09c309702af26f27436fe",
+          "old_target_blob": "0eaa8db28e291f4cf1d09c309702af26f27436fe",
+          "current_blob": "a5cd625e3f71698319bbb833d544b38f7476308b",
+          "recorded_equals_old_target": true
+        }
+      ],
+      "source_behavior_review": "Original whole four paths cover both DuckDuckGo title and skill download error truncation. #501 resolves title split-rune defect with deliberate 100-code-point cap; unchanged truncateSkillError still msg[:200] after Fields normalization. Upfinal title keeps 100-byte cap using RuneStart.",
+      "recommended_decision": "PARTIAL",
+      "decision_changes_recommended": true,
+      "decision_scope_and_queue": "Change ADAPT to PARTIAL as a recommendation: clear only title defect queue; retain skill 200-byte UTF8 adaptation and exact tests. Do not claim whole #4665 present or byte-cap equivalence.",
+      "test_evidence_scope": "Source-only agent NOT_RUN. Session snapshot/window tests and Unicode title tests independently scoped below; unrelated feature regressions are not claimed executed.",
+      "new_original_review_count": 0
+    },
+    {
+      "upstream_commit": "a41281c9df29636772426c2f6b6eac361d9565e9",
+      "upstream_prs": [
+        4936
+      ],
+      "original_record_canonical_sha256": "2e00513cab9bad4e4ae8a619ab6eeb769c34f6ff6269b94ebfd078bae73b33c9",
+      "original_record_reviewed_local_sha": "c0c062ab56f92132a5db9380d3e31e5c07b2174b",
+      "original_evidence_document": "132-batch-retrieval-and-model-source-review.md",
+      "original_decision": "MERGE",
+      "original_difference": "The baseline network-path redirect parser requires uddg to be first and rut to be present, and uses PathUnescape. The final parser uses Query.Get to decode the destination exactly once, only for duckduckgo.com at /l/ with HTTPS or no scheme. Tracking fields can be absent or reordered. Destination plus signs, escapes, query data, and fragments are preserved.",
+      "original_risk": "The patch adds no provider, model call, or default behavior switch beyond correct redirect decoding.",
+      "old_final_binding_canonical_sha256": "518d1ec740bc93f96f20582c9500b34146d114171fde430b47ba95269ac0cb74",
+      "original_local_map_canonical_sha256": "63f229cce3be49275752db7b9cdebc444e6dc4a6a8c5968f242190d3820795da",
+      "bindings": [
+        {
+          "kind": "primary",
+          "field": "local_blobs/internal/infrastructure/web_search/duckduckgo.go",
+          "path": "internal/infrastructure/web_search/duckduckgo.go",
+          "recorded_local_blob": "0eaa8db28e291f4cf1d09c309702af26f27436fe",
+          "old_target_blob": "0eaa8db28e291f4cf1d09c309702af26f27436fe",
+          "current_blob": "a5cd625e3f71698319bbb833d544b38f7476308b",
+          "recorded_equals_old_target": true
+        }
+      ],
+      "source_behavior_review": "cleanDDGURL function exact bytes unchanged. Current network-path logic still requires uddg first and rut marker and PathUnescape; #501 touches only title. Destination-decoding correction remains separate from Unicode display title.",
+      "recommended_decision": "MERGE",
+      "decision_changes_recommended": false,
+      "decision_scope_and_queue": "Keep isolated redirect decoding queue; do not collapse into title adoption.",
+      "test_evidence_scope": "Source-only agent NOT_RUN. Session snapshot/window tests and Unicode title tests independently scoped below; unrelated feature regressions are not claimed executed.",
+      "new_original_review_count": 0
+    },
+    {
+      "upstream_commit": "09b9c98d545cbdef978068c3ec298313243a07a7",
+      "upstream_prs": [
+        4491
+      ],
+      "original_record_canonical_sha256": "f739d366d980d2d9a1b3fce4f9c7d0c95582bfd7af7acbc90b0e13cb367e2764",
+      "original_record_reviewed_local_sha": "1d141cbf95b57c13fe4da119a7311feccdaaa691",
+      "original_evidence_document": "134-next-module-source-review.md",
+      "original_decision": "ADAPT",
+      "original_difference": "Local top-level KnowledgeQA already attaches its session, but GenerateTitle, KnowledgeQAByEvent and setupSSEStream do not consistently override inherited identities. Endpoint.newPost does not clear static X-Conversation-ID or set the per-call conversation header. AttachSessionAffinityHeaders uses the cache key directly instead of preferring the business session. Final preserves one business identity across title/attachments/turns/tools and cache-on/off requests. Current533 revalidation: ADAPT Source delta revalidated at 7c8dc65739155da3654f81fd0860251374dc7a45: PluginSearch sets SearchIncomplete only when a KB search error has surviving results; fatal total failure remains fatal. PipelineState adds a nonserialized bool, RetrievalMeta adds partial,omitempty, session SearchKnowledge returns partial=SearchIncomplete||LegacyReadPartial(ctx) with existing rerank diagnostics. Existing grouping/model owner, affinity, citation, collapse, dedup/rewrite and source access logic are unchanged; this does not implement image-query or population/truncation semantics. Evaluationpath classified before authentication/routing including unknown suffix; untrustedrequestID discarded and privatecontext set. HTTP logger emits fixed entrypoint/status/duration only, recovery suppresses panicvalue/stack. Dataset import/get and run entrypoints markprivate before DB/model/payload work; worker CloneContext already preservesprivate identity. Existing private GetLogger discards arbitrarydiagnostics and private GORMwrapper skipsSQLinterpolationcallback. Langfuse alltrace/span/generation entrypoints no-op forprivate evenunder existingpublicparent; nilspan Finish no-op. Authorized HTTP response, tenant/source authorization, physicalledger/usage/admission/pause/cancel/unknownpaidnoreplay unchanged. #473 changes only knowledgeBase.docSearchPlaceholder and adds searchDocumentsAction/searchDocumentsHint in each of five monolithic locales. All unrelated model/parser/OCR/provider/assistant/voice/graph keys and locale registration stay byte-identical outside that hunk. This preserves earlier decisions without importing upstream lazy-locale architecture.",
+      "original_risk": "Medium. Conversation affinity is not a physical request ID or billing/replay identity. Preserve tenant/source authorization, sandbox ownership, physical-call evidence and no-repeat-billing. Upstream synthetic transport retry assertions must not authorize replay after a locally observed uncertain paid result.",
+      "old_final_binding_canonical_sha256": "9be5581c449e64fb15455d0c446d8ee0de8faf181f0d77017fde202ee553fc85",
+      "original_local_map_canonical_sha256": "0a5d0e8543c15e19010a610a1a3ab14ff007be483a0df4ec209725d3ea70ba13",
+      "bindings": [
+        {
+          "kind": "primary",
+          "field": "local_blobs/internal/application/service/session.go",
+          "path": "internal/application/service/session.go",
+          "recorded_local_blob": "4a7b150bbf217f508f42520cc47a919e0596c76a",
+          "old_target_blob": "4a7b150bbf217f508f42520cc47a919e0596c76a",
+          "current_blob": "6e4c1886e3b69ab20b1fa99b59fcf3364f5e0df8",
+          "recorded_equals_old_target": true
+        }
+      ],
+      "source_behavior_review": "GenerateTitle and GenerateTitleAsync exact function text unchanged, as are KnowledgeQAByEvent/setupSSEStream and adapter/context paths outside delta. Snapshot-ID deletion adds no per-call conversation identity or transport retry.",
+      "recommended_decision": "ADAPT",
+      "decision_changes_recommended": false,
+      "decision_scope_and_queue": "Keep missing affinity context roots/headers queue; paid unknown replay remains forbidden.",
+      "test_evidence_scope": "Source-only agent NOT_RUN. Session snapshot/window tests and Unicode title tests independently scoped below; unrelated feature regressions are not claimed executed.",
+      "new_original_review_count": 0
+    },
+    {
+      "upstream_commit": "dacb9c2643bdfe7b3f95e0d96e1584513b27f3a2",
+      "upstream_prs": [
+        4822
+      ],
+      "original_record_canonical_sha256": "6e52a8d3bc0f305caff17bbd22cec8e3fe291d21f1f795a9b9097ae79f974f9f",
+      "original_record_reviewed_local_sha": "1d141cbf95b57c13fe4da119a7311feccdaaa691",
+      "original_evidence_document": "135-next-module-source-review.md",
+      "original_decision": "PARTIAL",
+      "original_difference": "Workspace six-slot defaults, active purpose helpers, projections/DTOs, creation selection, utility title/MCP/memory fallbacks and mapped schema already exist. Local enterprise layering, dedicated audited CAS, tenant-switch form fencing and owner authorization are stronger. Complete source review confirms specific remaining gaps: free-function retrieval rerank auto and unbound legacy evaluation ignore default flags; narrow atomic search-default PATCH/combined fallback explanation and existing-KB vision binding update are absent. PARTIAL is a completed semantic classification, not an incomplete review. After this frozen comparison, accepted462/c0125113 fixes the HTTP auto-Rerank caller with the existing active purpose/deployment picker. Legacy evaluation fallback and the other configuration/API gaps remain; whole4822 stays PARTIAL. Current533 revalidation: Keep PARTIAL: model six-slot/default/CAS routes untouched by platform-user registration; do not rebind this shared router hash as proof missing model defaults were implemented. PARTIAL Current8a: Accepted470 updates current full-chain expected version3058 to3059; immutable historical3058 fixtures unchanged. Native fresh/existing/PostgreSQL governance and SQLite parity passed final head. Source delta revalidated at 7c8dc65739155da3654f81fd0860251374dc7a45: #473 changes only knowledgeBase.docSearchPlaceholder and adds searchDocumentsAction/searchDocumentsHint in each of five monolithic locales. All unrelated model/parser/OCR/provider/assistant/voice/graph keys and locale registration stay byte-identical outside that hunk. This preserves earlier decisions without importing upstream lazy-locale architecture. PluginSearch sets SearchIncomplete only when a KB search error has surviving results; fatal total failure remains fatal. PipelineState adds a nonserialized bool, RetrievalMeta adds partial,omitempty, session SearchKnowledge returns partial=SearchIncomplete||LegacyReadPartial(ctx) with existing rerank diagnostics. Existing grouping/model owner, affinity, citation, collapse, dedup/rewrite and source access logic are unchanged; this does not implement image-query or population/truncation semantics. Only expected current version3059?3060 plus logical_parity content_change_clocks for both PostgreSQL/SQLite. Prior immutable migration histories, default model/schema/cleanup/automation implementations unchanged.",
+      "original_risk": "High for blind merge: flat PUT would bypass local CAS/audit and enterprise policy; upstream numbering can conflict with product migrations. Default metadata is configured selection, not live provider availability. Preserve model governor, fair admission, physical-call receipts/unknown-result no-repeat-billing, SSO/Feishu source permissions, row-aware processing, Wiki retention/recovery and opaque Personal MCP routing. Fix default-choice gaps without replaying retained evaluation work or reindexing existing embeddings.",
+      "old_final_binding_canonical_sha256": "6633933650686469911495b5d4f82cb75b49fbffc1bda58f0a5f9405f4e5515c",
+      "original_local_map_canonical_sha256": "d065eae446a85b7a693946566a1be6b02dfc5c732d73e26185d0b3722eb7cdb7",
+      "bindings": [
+        {
+          "kind": "primary",
+          "field": "local_blobs/internal/application/service/session.go",
+          "path": "internal/application/service/session.go",
+          "recorded_local_blob": "4a7b150bbf217f508f42520cc47a919e0596c76a",
+          "old_target_blob": "4a7b150bbf217f508f42520cc47a919e0596c76a",
+          "current_blob": "6e4c1886e3b69ab20b1fa99b59fcf3364f5e0df8",
+          "recorded_equals_old_target": true
+        }
+      ],
+      "source_behavior_review": "GenerateTitle default selection and model-policy/defaults code unchanged. DeleteAllSessions/BatchDelete and search-result title do not implement remaining legacy evaluation/default search PATCH/vision binding or fallback explanation. Current uncommitted root evaluation branch excluded.",
+      "recommended_decision": "PARTIAL",
+      "decision_changes_recommended": false,
+      "decision_scope_and_queue": "Keep existing partial adoption/remaining defaults queue and CAS/audit policy; this 0-new delta does not adopt pending evaluation changes.",
+      "test_evidence_scope": "Source-only agent NOT_RUN. Session snapshot/window tests and Unicode title tests independently scoped below; unrelated feature regressions are not claimed executed.",
+      "new_original_review_count": 0
+    },
+    {
+      "upstream_commit": "e28c68cf552cc1aba2fc923a73b0ab23a33bcb55",
+      "upstream_prs": [
+        4579,
+        4580,
+        5248,
+        5334,
+        4729
+      ],
+      "original_record_canonical_sha256": "2a5c5d7b9d6e5a7af3bbe7836f76c4e76cb11ecddc9235977500c7c84ed4de59",
+      "original_record_reviewed_local_sha": "7c8dc65739155da3654f81fd0860251374dc7a45",
+      "original_evidence_document": "137-next-module-source-review.md",
+      "original_decision": "DEFER",
+      "original_difference": "Complete69-path selected source review. Local lacks the shared leased activity registry, completion inbox, notice/history/resume injection and work_wait/cancel tools. Existing sandbox lifecycle and synchronous shell are partial prerequisites, not equivalent capability. Original commit has no production BackgroundWork handler/attach caller; final4580 supplies async shell backend wiring,5248 fixes mixed any-mode waits,5334 fixes resumed notice replay,4729 retains shared user machines across image changes. Defer rollout behind configured demand and explicit async execution authorization, with independently scoped implementation. Source delta revalidated at 7c8dc65739155da3654f81fd0860251374dc7a45: Max-iteration synthesis error propagates; retained deferred EventAgentComplete settlement still occurs on error/cancellation. Provider terminal content held until whole-stream validation; split inline think omitted; nonempty visible answer required; reported usage accumulated even on error; exactly one successful terminal only after validation; truncated history step preserves steering boundary; no model retry.",
+      "original_risk": "Live activity/notice first-writer semantics protect sandbox lifecycle and completion delivery only. They do not prove an uncertain launched operation stopped or paid model work is safe to replay; preserve local physicalcall replay blocks and model admission/fairness/source constraints. Docker keep-alive itself performs a true exec; providers may incur resource lifetime costs. Stop intentionally lets shell jobs continue; deletion must use final error/rollback behavior. Run state/inbox retention is not a durable billing receipt. No configured production demand inferred from registered backend/tool names.",
+      "old_final_binding_canonical_sha256": "46bf373a7e1d28a6c5c503981864da9b10f15025ad571b0d73503b327ce15079",
+      "original_local_map_canonical_sha256": "9ff575166338faf7aaab59d2cba92ba15e57d3694374cd5787b04b36580f6dcb",
+      "bindings": [
+        {
+          "kind": "primary",
+          "field": "local_blobs/internal/application/service/session.go",
+          "path": "internal/application/service/session.go",
+          "recorded_local_blob": "4a7b150bbf217f508f42520cc47a919e0596c76a",
+          "old_target_blob": "4a7b150bbf217f508f42520cc47a919e0596c76a",
+          "current_blob": "6e4c1886e3b69ab20b1fa99b59fcf3364f5e0df8",
+          "recorded_equals_old_target": true
+        }
+      ],
+      "source_behavior_review": "DeleteAll now fail-stops enumeration and deletes only captured IDs. Existing destroyBoundSandbox/releaseForkSnapshots functions unchanged; no activity registry/completion inbox/work_wait/cancel tools or final async-abort/reopen protocol is introduced.",
+      "recommended_decision": "DEFER",
+      "decision_changes_recommended": false,
+      "decision_scope_and_queue": "Keep full async framework DEFER; do not turn snapshot scope correction into proof a launched remote task stopped.",
+      "test_evidence_scope": "Source-only agent NOT_RUN. Session snapshot/window tests and Unicode title tests independently scoped below; unrelated feature regressions are not claimed executed.",
+      "new_original_review_count": 0
+    },
+    {
+      "upstream_commit": "09411106f0ec19e840e9c24cabf391b8c2852a8e",
+      "upstream_prs": [
+        3939
+      ],
+      "original_record_canonical_sha256": "1ea66cc6871b253d04762fea81928cd68fa1f33b1a2238f28c46e6c839e9d7b6",
+      "original_record_reviewed_local_sha": "7c8dc65739155da3654f81fd0860251374dc7a45",
+      "original_evidence_document": "137-next-module-source-review.md",
+      "original_decision": "ADAPT",
+      "original_difference": "Frozen local permits Admin+ reads of tenant channel sessions but metadata update and single/batch deletion remain owner scoped. Original adds loadSessionForManage only to these three management methods. Final retains the helper and unchanged original 283-line scope test; later workspace deletion machinery is a separate dependency and is not required for the narrow permission change. Source delta revalidated at 7c8dc65739155da3654f81fd0860251374dc7a45: Only global search trigger label becomes Chinese literal and cosmetic borders/background change. Existing openPalette defaultscope=all, capability/role filtered navigation, sidebar collapse, source/session management untouched.",
+      "original_risk": "This intentionally broadens tenant admin management, so adapt only the named management paths and retain strict owner scope for last-request state and chat execution. Preserve stored description sanitization, local soft deletion and artifact/history retention, fork snapshot cleanup and existing cleanup eligibility. Do not import final workspace/environment framework or clear unknown-outcome paid-call records. Existing legacy null/empty-owner matching is unchanged.",
+      "old_final_binding_canonical_sha256": "20a502ec928ee03e5a4f97bc4630a1c7e3be9bdefbf8199612e27ce4690bdd70",
+      "original_local_map_canonical_sha256": "7ffc8e8973d0ab6b6f7d22547bfa4874a9f0158b3911e85ebd8c478f5626a69c",
+      "bindings": [
+        {
+          "kind": "primary",
+          "field": "local_blobs/internal/application/service/session.go",
+          "path": "internal/application/service/session.go",
+          "recorded_local_blob": "4a7b150bbf217f508f42520cc47a919e0596c76a",
+          "old_target_blob": "4a7b150bbf217f508f42520cc47a919e0596c76a",
+          "current_blob": "6e4c1886e3b69ab20b1fa99b59fcf3364f5e0df8",
+          "recorded_equals_old_target": true
+        },
+        {
+          "kind": "dependency",
+          "field": "dependency_source_evidence/0",
+          "path": "internal/application/repository/session.go",
+          "recorded_local_blob": "fcba558b49c515436a9d00f96caa832469cd0f2d",
+          "recorded_source_sha": null,
+          "old_target_blob": "fcba558b49c515436a9d00f96caa832469cd0f2d",
+          "current_blob": "0b45f43fc4c41957e2ebdaa1a669fddcb0cd56d5",
+          "recorded_equals_old_target": true,
+          "prior_dependency_record_canonical_sha256": "1e4f5a7cad05376f4605880ed8859818155b4f79625f34b41df2d998070904d9"
+        }
+      ],
+      "source_behavior_review": "UpdateSession/DeleteSession/BatchDeleteSessions exact function bodies unchanged. Repository BatchDelete repeats existing applySessionUserScope in every 500-ID window. No loadSessionForManage or tenant-admin channel-management authority added; single/batch management remains existing owner scope.",
+      "recommended_decision": "ADAPT",
+      "decision_changes_recommended": false,
+      "decision_scope_and_queue": "Keep narrow admin-management helper/route scope matrix queue; do not infer authority from safer DeleteAll.",
+      "test_evidence_scope": "Source-only agent NOT_RUN. Session snapshot/window tests and Unicode title tests independently scoped below; unrelated feature regressions are not claimed executed.",
+      "new_original_review_count": 0
+    },
+    {
+      "upstream_commit": "aeeb72a61a196f06518ec908f21f8e8f363e666c",
+      "upstream_prs": [
+        4356
+      ],
+      "original_record_canonical_sha256": "2e54524b593f286e85b038fb28455706d68c22a5d3d86d3654879798c948746f",
+      "original_record_reviewed_local_sha": "142731c7d6d4872fd5813eedabec5db24628be48",
+      "original_evidence_document": "138-next-module-source-review.md",
+      "original_decision": "DEFER",
+      "original_difference": "The upstream assistant panel validates restored session metadata and refuses any kind other than assistant before mounting ChatView. The frozen local tree has neither this panel nor its test. The isolated guard is sound within that absent assistant framework; defer framework adoption rather than add a new assistant execution surface for this fix.",
+      "original_risk": "Importing the panel alone would require its store, assistant configuration, conversation creation, and execution framework. Preserve existing local session authorization and paid-call receipt rules; an ordinary-session rejection must not delete the underlying session or replay any request.",
+      "old_final_binding_canonical_sha256": "0d9fed8105262374a3e568a200a34047f2000fd1e33bdc966231501f7fdb8716",
+      "original_local_map_canonical_sha256": "bcf9d008fae3d35f2f1a1a67e139383b178173b82d0f0d450cb1f74af5a9a166",
+      "bindings": [
+        {
+          "kind": "dependency",
+          "field": "dependency_source_evidence/2",
+          "path": "internal/application/service/session.go",
+          "recorded_local_blob": "4a7b150bbf217f508f42520cc47a919e0596c76a",
+          "recorded_source_sha": null,
+          "old_target_blob": "4a7b150bbf217f508f42520cc47a919e0596c76a",
+          "current_blob": "6e4c1886e3b69ab20b1fa99b59fcf3364f5e0df8",
+          "recorded_equals_old_target": true,
+          "prior_dependency_record_canonical_sha256": "b923078ee422ef95a830406eca4470ac989385d3b5508e5381b8d30a7c99aa0a"
+        }
+      ],
+      "source_behavior_review": "Dependency session service changed only DeleteAll. GetSession/GetOwnedSession and session metadata kind behavior exact functions unchanged; no assistant-panel restored-session kind validation UI imported.",
+      "recommended_decision": "DEFER",
+      "decision_changes_recommended": false,
+      "decision_scope_and_queue": "Keep assistant framework guard deferred; no new UI execution surface authorized.",
+      "test_evidence_scope": "Source-only agent NOT_RUN. Session snapshot/window tests and Unicode title tests independently scoped below; unrelated feature regressions are not claimed executed.",
+      "new_original_review_count": 0
+    },
+    {
+      "upstream_commit": "0335763eecdb22274ae2ff20ba251eb7e17e5b9b",
+      "upstream_prs": [
+        4900
+      ],
+      "original_record_canonical_sha256": "c349c6b86cb6efa29cb9b89e2753b8f19eb227083b59c6ef63981a4a4aeb5012",
+      "original_record_reviewed_local_sha": "8a573ed62ae42c61497970bbb569c3a3a2f38492",
+      "original_evidence_document": "140-next-module-source-review.md",
+      "original_decision": "MERGE",
+      "original_difference": "Local sanitizer chooses line/truncates before decoding structured title completion; pretty JSON can become{ or literal JSON in sidebar. Decode valid structured title before cleanup; invalid/schema/nested JSON falls back to original question under existing rune limit.",
+      "original_risk": "Do not persist model schema/tool output as user title or count fallback as successful model content. Existing reasoning stripping, Markdown cleanup and Unicode truncation retained; no usage/unknown-outcome replay.",
+      "old_final_binding_canonical_sha256": "4bf2f1c8e0ad621ace53f873a0a2fd68a73e651ec630b826f29535d600463ce6",
+      "original_local_map_canonical_sha256": "c71f929c5b5ceefb15d012a82455dc5fdb806d07561caa520b6c215c46c56ce5",
+      "bindings": [
+        {
+          "kind": "dependency",
+          "field": "dependency_source_evidence/0",
+          "path": "internal/application/service/session.go",
+          "recorded_local_blob": "4a7b150bbf217f508f42520cc47a919e0596c76a",
+          "recorded_source_sha": null,
+          "old_target_blob": "4a7b150bbf217f508f42520cc47a919e0596c76a",
+          "current_blob": "6e4c1886e3b69ab20b1fa99b59fcf3364f5e0df8",
+          "recorded_equals_old_target": true,
+          "prior_dependency_record_canonical_sha256": "90a55aebd1662b34b4b04afc5d6b886d741e5d000ad8bdcdbec490ee9101a0b0"
+        }
+      ],
+      "source_behavior_review": "GenerateTitle and separate session_title.go sanitizer bytes unchanged. DuckDuckGo extractTitle is a different helper for search-result metadata, not JSON model-completion sidebar sanitization.",
+      "recommended_decision": "MERGE",
+      "decision_changes_recommended": false,
+      "decision_scope_and_queue": "Keep structured title completion sanitizer queue; do not conflate web result title with generated session title.",
+      "test_evidence_scope": "Source-only agent NOT_RUN. Session snapshot/window tests and Unicode title tests independently scoped below; unrelated feature regressions are not claimed executed.",
+      "new_original_review_count": 0
+    },
+    {
+      "upstream_commit": "12e3e49d80699f8cdec4f42673940a3464b80971",
+      "upstream_prs": [
+        4306
+      ],
+      "original_record_canonical_sha256": "2fb1997d091cc019d441303cc0c1346080e46c7bd85b2f0734e2b47982b8446b",
+      "original_record_reviewed_local_sha": "b7970c514ed3a7bc6d0ad32e7310a56c9346089c",
+      "original_evidence_document": "141-next-module-source-review.md",
+      "original_decision": "ADAPT",
+      "original_difference": "Local normal QA completes only on EventAgentFinalAnswer Done; EventError can leave empty/incomplete assistant after refresh. Final registerQuickAnswerFailureHandler shares completion flag, appends failure to partial content, uses nonempty fallback, completes under session tenant WithoutCancel and empty query/user ID.",
+      "original_risk": "Raw provider error may contain URLs/details: durable display must follow existing error redaction policy. Persist failure is a terminal failure, not successful answer or permission to retry possibly paid model work; preserve partial usage and physical ledger unknown outcomes.",
+      "old_final_binding_canonical_sha256": "de91acc7a17f45c8efe7d7bc07487287be0556ca8f46023f12dc5701d5131de9",
+      "original_local_map_canonical_sha256": "ca0024bd14db6652ae8836ec7aefc1209837fc7de66298aff05d2acad3f9b9b8",
+      "bindings": [
+        {
+          "kind": "dependency",
+          "field": "dependency_source_evidence/1",
+          "path": "internal/application/service/session.go",
+          "recorded_local_blob": "4a7b150bbf217f508f42520cc47a919e0596c76a",
+          "recorded_source_sha": null,
+          "old_target_blob": "4a7b150bbf217f508f42520cc47a919e0596c76a",
+          "current_blob": "6e4c1886e3b69ab20b1fa99b59fcf3364f5e0df8",
+          "recorded_equals_old_target": true,
+          "prior_dependency_record_canonical_sha256": "a2a3c27fecc43fddf978fd876ef8c4a5c8659de9e57a7973de05bb6c09148f18"
+        }
+      ],
+      "source_behavior_review": "Session.go dependency changes only DeleteAll. KnowledgeQA event/failure completion functions in session_knowledge_qa.go unchanged by221..4d; no partial-answer EventError settlement introduced.",
+      "recommended_decision": "ADAPT",
+      "decision_changes_recommended": false,
+      "decision_scope_and_queue": "Keep failure-completion handler queue with exactly-once completion and no model retry.",
+      "test_evidence_scope": "Source-only agent NOT_RUN. Session snapshot/window tests and Unicode title tests independently scoped below; unrelated feature regressions are not claimed executed.",
+      "new_original_review_count": 0
+    },
+    {
+      "upstream_commit": "1a510d09621ace17e37043694231a422d06d79af",
+      "upstream_prs": [
+        4465
+      ],
+      "original_record_canonical_sha256": "84dfd3f20bbdfa89f1bd978ce8a0ad799c0c0214a258043f7806022c97eb9b54",
+      "original_record_reviewed_local_sha": "b7970c514ed3a7bc6d0ad32e7310a56c9346089c",
+      "original_evidence_document": "141-next-module-source-review.md",
+      "original_decision": "ADAPT",
+      "original_difference": "Local session_title.go caps generated titles100runes/fallback30; final24/20 and both shipped YAML/custom-template injection guard request concise core intent. Existing user title bypasses model/write.",
+      "original_risk": "Do not add another paid title call/retry for length; apply prompt+sanitizer only and preserve model tenant/cost/usage identity. JSON decode and local stronger governance should be integrated together if implemented.",
+      "old_final_binding_canonical_sha256": "500c4c30ad3478f8dd7f7705918072b50c04587d0827da638c9044162353d985",
+      "original_local_map_canonical_sha256": "6dbf505af579296c5121260c7cbecf9f8114f902eb484ea17925c2a2e7755ce3",
+      "bindings": [
+        {
+          "kind": "dependency",
+          "field": "dependency_source_evidence/0",
+          "path": "internal/application/service/session.go",
+          "recorded_local_blob": "4a7b150bbf217f508f42520cc47a919e0596c76a",
+          "recorded_source_sha": null,
+          "old_target_blob": "4a7b150bbf217f508f42520cc47a919e0596c76a",
+          "current_blob": "6e4c1886e3b69ab20b1fa99b59fcf3364f5e0df8",
+          "recorded_equals_old_target": true,
+          "prior_dependency_record_canonical_sha256": "8e3299c46f16094df6b55792dc2970e596273d5c7698522fdf723e1f26856a90"
+        }
+      ],
+      "source_behavior_review": "GenerateTitle/GenerateTitleAsync and session_title.go exact bytes unchanged; config prompt paths unchanged. 100-code-point DuckDuckGo cap does not implement final 24/20 generated-session title limits or template guards.",
+      "recommended_decision": "ADAPT",
+      "decision_changes_recommended": false,
+      "decision_scope_and_queue": "Keep distinct session title length/prompt queue; preserve user-specified title bypass.",
+      "test_evidence_scope": "Source-only agent NOT_RUN. Session snapshot/window tests and Unicode title tests independently scoped below; unrelated feature regressions are not claimed executed.",
+      "new_original_review_count": 0
+    },
+    {
+      "upstream_commit": "6c57449d6d728ff2c58dbb11b8bf948faab5cc31",
+      "upstream_prs": [
+        4143
+      ],
+      "original_record_canonical_sha256": "e77f72732d50f429c1c5f7b159cdf4cae1a957ab5710a917a9942e6634fe12da",
+      "original_record_reviewed_local_sha": "0ae991651276bb0cc14ee706e7c6cee84646d41d",
+      "original_evidence_document": "141-next-module-source-review.md",
+      "original_decision": "ADAPT",
+      "original_difference": "Local DeleteMessagesFrom transaction deletes rewound messages but leaves later assistant context_checkpoint summary covering deletedsteer; UpdateMessage can restore stalecheckpointpointer. Final invalidates dependent nonnil checkpoints from earliest same-request turn composite(created_at,id) boundary and Omits context_checkpoint in ordinary updates.",
+      "original_risk": "No new summary/model generation or broad history deletion. Make invalidation+deleteatomic, do not invalidate unrelated session/tenant, retain earlier checkpoint and explicit steer boundary.",
+      "old_final_binding_canonical_sha256": "80601b3c82ed69a44f0190ea636b38d02130e8f997a297527e830c09ba828f5e",
+      "original_local_map_canonical_sha256": "0d2e7dcf88a7b04933440be43e9bc4ed9877af4f7759f1310034a9f7a4d17823",
+      "bindings": [
+        {
+          "kind": "dependency",
+          "field": "dependency_source_evidence/1",
+          "path": "internal/application/service/session.go",
+          "recorded_local_blob": "4a7b150bbf217f508f42520cc47a919e0596c76a",
+          "recorded_source_sha": null,
+          "old_target_blob": "4a7b150bbf217f508f42520cc47a919e0596c76a",
+          "current_blob": "6e4c1886e3b69ab20b1fa99b59fcf3364f5e0df8",
+          "recorded_equals_old_target": true,
+          "prior_dependency_record_canonical_sha256": "9624a8d9e42319a382764651ecf140e924d197492b2082978ec9f702f174db19"
+        }
+      ],
+      "source_behavior_review": "Only session DeleteAll and repository BatchDelete changed, not rewind/message context-checkpoint repository writes. Session rewind caller functions and message repository bytes unchanged. No dependent checkpoint invalidation implemented.",
+      "recommended_decision": "ADAPT",
+      "decision_changes_recommended": false,
+      "decision_scope_and_queue": "Keep rewind composite(created_at,id) invalidation and omit-checkpoint-on-ordinary-update queue.",
+      "test_evidence_scope": "Source-only agent NOT_RUN. Session snapshot/window tests and Unicode title tests independently scoped below; unrelated feature regressions are not claimed executed.",
+      "new_original_review_count": 0
+    },
+    {
+      "upstream_commit": "83ce23a7457aeb5628e58a77755c3410343711f6",
+      "upstream_prs": [
+        5137
+      ],
+      "original_record_canonical_sha256": "fa5d856a8fba92220f7075c296f04d5ceddf1837af31b99670affebdc05e70f9",
+      "original_record_reviewed_local_sha": "e4c5111b358aa685d233810f0ae33c22b5eaf3ec",
+      "original_evidence_document": "143-module-batch-source-review.md",
+      "original_decision": "ADAPT",
+      "original_difference": "Whole2-path246-line batch-delete test/runtime patch and final new-chat-only successor reviewed. Freeze confirmed IDs and one submission guard, but additionally fence user/tenant dialog lifetime and completion. E4c revalidation: Current local delta reviewed: frontend/src/components/menu.vue. menu only global-search copy/style; captured batch-ID lifetime/submitting handlers remain earlier implementation. Original batch-delete fix still missing; retain extra user/tenant completion-fence requirement.",
+      "original_risk": "Final lacks user/tenant capture when confirmation opens or completes. Switching workspace before confirm can target new scope for delete_all; switching while pending can clear/reload new scope buckets and navigate unrelated route. Adapt explicit context/generation fence at confirm and UI completion. Failure is not proof server did nothing; no automatic retries.",
+      "old_final_binding_canonical_sha256": "23d613f6343f374af9d7cb4a63a7c8a6c1c191978c6c642e89d50f1673f6b80c",
+      "original_local_map_canonical_sha256": "7fc32e961cf7b5904d85d2f88de62e35ebf07f2852ecb35f3d6f63f46f08cde5",
+      "bindings": [
+        {
+          "kind": "dependency",
+          "field": "dependency_source_evidence/2",
+          "path": "internal/application/service/session.go",
+          "recorded_local_blob": "4a7b150bbf217f508f42520cc47a919e0596c76a",
+          "recorded_source_sha": null,
+          "old_target_blob": "4a7b150bbf217f508f42520cc47a919e0596c76a",
+          "current_blob": "6e4c1886e3b69ab20b1fa99b59fcf3364f5e0df8",
+          "recorded_equals_old_target": true,
+          "prior_dependency_record_canonical_sha256": "1b547556e81fc1a3dcc437932b6066ff98a0714e4c0af63082d3331d93a4f040"
+        }
+      ],
+      "source_behavior_review": "Server batch deletion now bounded/atomic, but frontend menu.vue and confirmation lifetime/submission handlers unchanged. DeleteAll backend snapshot does not fix browser confirmation target ID drift or user/tenant/visit completion fencing.",
+      "recommended_decision": "ADAPT",
+      "decision_changes_recommended": false,
+      "decision_scope_and_queue": "Keep frontend fixed target IDs/submitting/scope fence queue; no UI adoption inferred.",
+      "test_evidence_scope": "Source-only agent NOT_RUN. Session snapshot/window tests and Unicode title tests independently scoped below; unrelated feature regressions are not claimed executed.",
+      "new_original_review_count": 0
+    },
+    {
+      "upstream_commit": "a6449dea85eaff5823f35b4044d1b7cf37e17449",
+      "upstream_prs": [],
+      "original_record_canonical_sha256": "f491c84c6784879c5927de0cca06a39e302df0837cc3940b066d693b7c1320e1",
+      "original_record_reviewed_local_sha": "736519fabaa59e60d5d334fdde93dc1e9214511a",
+      "original_evidence_document": "147-module-batch-source-review.md",
+      "original_decision": "ADAPT",
+      "original_difference": "Frozen local has signed per-session embed authorization and normal owner-scoped DeleteSession lifecycle, but no EmbedDeleteSession delegate or public DELETE route. Final adds ensureEmbedSession, maps session_id to normal id, then calls existing session Handler.DeleteSession. Adapt this narrow capability plus matching route/test/API paragraph; do not transplant final session-management/background workspace framework. The final endpoint lives inside EmbedAuth, requiring channel token/session-token, enabled channel, allowed browser origin and existing rate limits. ensureEmbedSession loads the channel tenant session, checks channel marker and signed session handle, then binds EmbedSessionPrincipal. Normal DeleteSession enforces storage owner/tenant and soft-deletes; generated artifact blobs remain intentionally retained. Test covers valid/repeated delete and token, origin, signature, channel, tenant, owner and deletion-error negatives.",
+      "original_risk": "Keep existing tenant/channel marker, signed handle, scoped principal and forced resource-handle mode; publish token/session ID alone cannot authorize deletion. Do not widen to Web admin management or treat embed visitor as WebUser; final loadSessionForManage admin fallback is gated to PrincipalWebUser and is not required by this original. Final AuthSourceEmbed annotations, prompt suspension, background deletion drains and shared user-workspace cleanup are successor frameworks, not prerequisites to the narrow local route. Normal soft deletion does not physically reclaim artifact disk space; client localStorage must be cleared by caller. No model/provider retry or operation executed during this audit.",
+      "old_final_binding_canonical_sha256": "7ed67bd64294c7ba5f8d28e7d3d6d6d4a214f9775076c9fcadcf80fbfa418409",
+      "original_local_map_canonical_sha256": "7d661315ac4a10233e60d46f59b61a20921ad7a024a64397102f2420cfc16986",
+      "bindings": [
+        {
+          "kind": "primary",
+          "field": "local_blobs/internal/application/repository/session.go",
+          "path": "internal/application/repository/session.go",
+          "recorded_local_blob": "fcba558b49c515436a9d00f96caa832469cd0f2d",
+          "old_target_blob": "fcba558b49c515436a9d00f96caa832469cd0f2d",
+          "current_blob": "0b45f43fc4c41957e2ebdaa1a669fddcb0cd56d5",
+          "recorded_equals_old_target": true
+        },
+        {
+          "kind": "primary",
+          "field": "local_blobs/internal/application/service/session.go",
+          "path": "internal/application/service/session.go",
+          "recorded_local_blob": "4a7b150bbf217f508f42520cc47a919e0596c76a",
+          "old_target_blob": "4a7b150bbf217f508f42520cc47a919e0596c76a",
+          "current_blob": "6e4c1886e3b69ab20b1fa99b59fcf3364f5e0df8",
+          "recorded_equals_old_target": true
+        },
+        {
+          "kind": "dependency",
+          "field": "dependency_source_evidence/3",
+          "path": "internal/application/service/session.go",
+          "recorded_local_blob": "4a7b150bbf217f508f42520cc47a919e0596c76a",
+          "recorded_source_sha": null,
+          "old_target_blob": "4a7b150bbf217f508f42520cc47a919e0596c76a",
+          "current_blob": "6e4c1886e3b69ab20b1fa99b59fcf3364f5e0df8",
+          "recorded_equals_old_target": true,
+          "prior_dependency_record_canonical_sha256": "d05bd886ee1fbb0daca7dbbb912ca16a4063b752c04ef18f33df48bacd47cafc"
+        },
+        {
+          "kind": "dependency",
+          "field": "dependency_source_evidence/4",
+          "path": "internal/application/repository/session.go",
+          "recorded_local_blob": "fcba558b49c515436a9d00f96caa832469cd0f2d",
+          "recorded_source_sha": null,
+          "old_target_blob": "fcba558b49c515436a9d00f96caa832469cd0f2d",
+          "current_blob": "0b45f43fc4c41957e2ebdaa1a669fddcb0cd56d5",
+          "recorded_equals_old_target": true,
+          "prior_dependency_record_canonical_sha256": "ab97cd5aff3ec83fcba5f1b23b82f81d1544266a933dae1286deefb9e2fdd966"
+        }
+      ],
+      "source_behavior_review": "Single DeleteSession exact bytes unchanged; repository single Delete scope unchanged. No EmbedDeleteSession delegate/DELETE route or signed ensureEmbedSession adaptation added. BatchDelete transaction applies owner+tenant in existing normal session framework.",
+      "recommended_decision": "ADAPT",
+      "decision_changes_recommended": false,
+      "decision_scope_and_queue": "Keep narrow signed embed delete route/helper/test queue and current handle/source principal boundary; no broad admin fallback.",
+      "test_evidence_scope": "Source-only agent NOT_RUN. Session snapshot/window tests and Unicode title tests independently scoped below; unrelated feature regressions are not claimed executed.",
+      "new_original_review_count": 0
+    },
+    {
+      "upstream_commit": "cb0e1bc1a940df469d6303af333a0c9799129002",
+      "upstream_prs": [
+        4615
+      ],
+      "original_record_canonical_sha256": "ec662d9f51d628d22e88db52fd4b974f0331592c64cd891f4e890ff5bfd0f42e",
+      "original_record_reviewed_local_sha": "221065525c6b3f67de36816db59d1f97eaf30b7a",
+      "original_evidence_document": "155-module-batch-source-review.md",
+      "original_decision": "ADAPT",
+      "original_difference": "Empty original commit still names the DuckDuckGo UTF8 boundary purpose; actual code/tests already arrived in6019. Local still has byte slice defect; adapt only pure extractTitle boundary change and exact tests; do not count6019 as another newly reviewed original or claim4615 introduces source files.",
+      "original_risk": "Narrow helper assumes valid UTF8 input and prevents introducing a split rune at the cap; it is not arbitrary-input UTF8 repair. Retain100-byte cap plus ellipsis, first-line/whitespace behavior and no extra provider/model calls. Do not claim direct DB title-column failure without further write trace.",
+      "old_final_binding_canonical_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "original_local_map_canonical_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "bindings": [
+        {
+          "kind": "dependency",
+          "field": "dependency_source_evidence/2",
+          "path": "internal/infrastructure/web_search/duckduckgo.go",
+          "recorded_local_blob": "0eaa8db28e291f4cf1d09c309702af26f27436fe",
+          "recorded_source_sha": "221065525c6b3f67de36816db59d1f97eaf30b7a",
+          "old_target_blob": "0eaa8db28e291f4cf1d09c309702af26f27436fe",
+          "current_blob": "a5cd625e3f71698319bbb833d544b38f7476308b",
+          "recorded_equals_old_target": true,
+          "prior_dependency_record_canonical_sha256": "d4e22b71ec08f6bdbecf41213e080caf3fa26546552ca9ef3991ca4eac26d770"
+        }
+      ],
+      "source_behavior_review": "Own original diff remains empty and original path credit remains zero. Operative title purpose from6019 is now adopted by #501: first-line trimming retained, all Unicode code points preserved until100 then ellipsis. ASCII boundary same, multi-byte cap deliberately100codepoints rather than upfinal100bytes.",
+      "recommended_decision": "ALREADY_PRESENT",
+      "decision_changes_recommended": true,
+      "decision_scope_and_queue": "Recommend ALREADY_PRESENT for the narrow title purpose under accepted local character policy, with explicit non-byte-equivalence. Remove already delivered title repair queue. Do not invent own paths, count6019 again or claim grapheme segmentation/arbitrary invalid-input repair.",
+      "test_evidence_scope": "Source-only agent NOT_RUN. Session snapshot/window tests and Unicode title tests independently scoped below; unrelated feature regressions are not claimed executed.",
+      "new_original_review_count": 0
+    },
+    {
+      "upstream_commit": "40192ace214ca046a86b590d69c1fe7286f3423e",
+      "upstream_prs": [
+        4792
+      ],
+      "original_record_canonical_sha256": "3122fd3102d7d4f58afa3a70959de2488d7d86b25bcb0a94bade14fcde665fd8",
+      "original_record_reviewed_local_sha": "221065525c6b3f67de36816db59d1f97eaf30b7a",
+      "original_evidence_document": "155-module-batch-source-review.md",
+      "original_decision": "DEFER",
+      "original_difference": "Whole70 optional DeepSeek search+fetch plus provider-port/Agent/pipeline/settings/generated-doc bundle closed. Existing local web search/page retrieval works without this new vendor; cloud/vendor demand is not assumed. Defer wholesale, retain local legacy config/filter/source/physical safety; optional future narrow provider requires explicit need and budget/privacy/fallback semantics.",
+      "original_risk": "Removing deprecated Provider/APIKey fallback has no data migration; Filters were never persisted. Unsupported Agent filters silently dropped unlike service fail-closed.128rune query truncation can alter technical intent. Central SSRF allowlist can authorize private hostname before vendor receives full URL, so do not replace local private/public/source endpoint policy. Run cache/singleflight/fallback is not persistent physical paid-outcome governor; unknown or transient provider results can be called again later. Search timeout and direct Fetch differ, but actual Agent/pipeline callers separately bound; default page30s, docs3min stale. Raw test/vendor error logs not unconditional secret redaction. No source-owner/SID/Office/row-aware/retrieval replacement.",
+      "old_final_binding_canonical_sha256": "4a8ae18faa80339913a49c865ac4a7ae0036b09d24474ce3c1d1c26ae2dc6dfe",
+      "original_local_map_canonical_sha256": "41481c5b03482afa9f0f8eaf045539d8a3cff2b597cde81c5dd61e59535a6230",
+      "bindings": [
+        {
+          "kind": "primary",
+          "field": "local_blobs/internal/infrastructure/web_search/duckduckgo.go",
+          "path": "internal/infrastructure/web_search/duckduckgo.go",
+          "recorded_local_blob": "0eaa8db28e291f4cf1d09c309702af26f27436fe",
+          "old_target_blob": "0eaa8db28e291f4cf1d09c309702af26f27436fe",
+          "current_blob": "a5cd625e3f71698319bbb833d544b38f7476308b",
+          "recorded_equals_old_target": true
+        }
+      ],
+      "source_behavior_review": "DuckDuckGo existing provider changed only title display truncation. No DeepSeek vendor, search/fetch ports/global config/filter migration introduced; existing SSRF/local endpoint/source/model paid-governor policies untouched.",
+      "recommended_decision": "DEFER",
+      "decision_changes_recommended": false,
+      "decision_scope_and_queue": "Keep optional vendor/global port framework DEFER and physical no-replay requirements.",
+      "test_evidence_scope": "Source-only agent NOT_RUN. Session snapshot/window tests and Unicode title tests independently scoped below; unrelated feature regressions are not claimed executed.",
+      "new_original_review_count": 0
+    },
+    {
+      "upstream_commit": "8dab7550f5069ef80877a65b52dc5483c45f7827",
+      "upstream_prs": [
+        4507
+      ],
+      "original_record_canonical_sha256": "bf696a1d3ea6d9c501737aca03cdc0b23456fc4bc73f9d268a8b7c504b98c374",
+      "original_record_reviewed_local_sha": "221065525c6b3f67de36816db59d1f97eaf30b7a",
+      "original_evidence_document": "155-module-batch-source-review.md",
+      "original_decision": "DEFER",
+      "original_difference": "Whole74 foundation original closed. Shared/user remote sandbox allocation adds server auth provenance, assignment tables/leases and actual always-wired pin metadata. Optional new root/shared machine architecture is not required under explicit userP2; defer bundle without weakening existing local principal/SID/source/Office/row-aware/noReplay or named-backend disable policy.",
+      "original_risk": "Original title gateclosed applies only8dab/4509; final gate env+Redis and config user. Foundation container changes metadata writes even original gateoff. Final shared root and unrestricted CWD differs originalsession scopes, lexical input protection notroot-shell boundary; shared stale machine never automatic image-rebuild in final. Existing server principal/session-owner and FeishuPersonalOAuth/sourceproof/checkpoints/SID/MCP/OfficeIRM/Wiki/row-aware and durable physicalledger must not be replaced by allocation leases. Pure provenance metadata can be considered separately only on actual need, not broaden owner authority.",
+      "old_final_binding_canonical_sha256": "6237ce5a5cc5fceb21cf9237ff3f9d2a536379ec721916c668544590f5b0e16c",
+      "original_local_map_canonical_sha256": "c55447fc17579e93c7246e54134b2aaad62b2dea6703e7d00142ae28bb4bbc1d",
+      "bindings": [
+        {
+          "kind": "primary",
+          "field": "local_blobs/internal/application/repository/session.go",
+          "path": "internal/application/repository/session.go",
+          "recorded_local_blob": "fcba558b49c515436a9d00f96caa832469cd0f2d",
+          "old_target_blob": "fcba558b49c515436a9d00f96caa832469cd0f2d",
+          "current_blob": "0b45f43fc4c41957e2ebdaa1a669fddcb0cd56d5",
+          "recorded_equals_old_target": true
+        },
+        {
+          "kind": "primary",
+          "field": "local_blobs/internal/application/service/session.go",
+          "path": "internal/application/service/session.go",
+          "recorded_local_blob": "4a7b150bbf217f508f42520cc47a919e0596c76a",
+          "old_target_blob": "4a7b150bbf217f508f42520cc47a919e0596c76a",
+          "current_blob": "6e4c1886e3b69ab20b1fa99b59fcf3364f5e0df8",
+          "recorded_equals_old_target": true
+        }
+      ],
+      "source_behavior_review": "Snapshot-bounded cleanup and repository transaction improve existing sessions. No shared-user/root sandbox assignment tables/auth provenance/lease allocation framework introduced. destroyBoundSandbox and existing principal owner semantics unchanged.",
+      "recommended_decision": "DEFER",
+      "decision_changes_recommended": false,
+      "decision_scope_and_queue": "Keep whole74 foundation DEFER; metadata/lease features not adopted through shared session blob.",
+      "test_evidence_scope": "Source-only agent NOT_RUN. Session snapshot/window tests and Unicode title tests independently scoped below; unrelated feature regressions are not claimed executed.",
+      "new_original_review_count": 0
+    },
+    {
+      "upstream_commit": "cc29cc8d774de2223a5ac1a750f5e62019d4ec09",
+      "upstream_prs": [
+        4509
+      ],
+      "original_record_canonical_sha256": "188717f4ad181d96039b6f0a9603bc8e1d40fae6aaeb49f0d72c145be9ee4439",
+      "original_record_reviewed_local_sha": "221065525c6b3f67de36816db59d1f97eaf30b7a",
+      "original_evidence_document": "155-module-batch-source-review.md",
+      "original_decision": "DEFER",
+      "original_difference": "Whole39 original address-and-admission purpose closed independently. Optional same-owner shared remote machine architecture is not needed under explicit P2. Final path scope widened from original per-session limits, shared image rebuild suppressed and lifecycle/cleanup guards strengthened; not semantically identical to frozen221 session mode.",
+      "original_risk": "Do not activate user-shared/root shell/browser/vault. Preserve existing tenant principal/session owner/source proof/SID/MCP/FeishuPersonalOAuth/row-aware/OfficeIRM/Wiki and paid physical ledger. Final same-owner siblings may read/write machine directories except lexical input writes. Successful admission loss cancels contexts; existing degradation on begin/resolve errors does not prove no unsafe action or settled paid call. No runtime concurrency/provider/DB proof.",
+      "old_final_binding_canonical_sha256": "0bb18bc7a0191d3c52c37c8c63101c46127e52b18d9262fa1ccabb06148ae892",
+      "original_local_map_canonical_sha256": "be1b09ac94bc17ea1aa3be383200c5dc565b7f287e7298fab094cd2efb6f7354",
+      "bindings": [
+        {
+          "kind": "primary",
+          "field": "local_blobs/internal/application/service/session.go",
+          "path": "internal/application/service/session.go",
+          "recorded_local_blob": "4a7b150bbf217f508f42520cc47a919e0596c76a",
+          "old_target_blob": "4a7b150bbf217f508f42520cc47a919e0596c76a",
+          "current_blob": "6e4c1886e3b69ab20b1fa99b59fcf3364f5e0df8",
+          "recorded_equals_old_target": true
+        }
+      ],
+      "source_behavior_review": "Existing DeleteAll narrows IDs and repository batches SQL only. No address-scope widening/shared machine group admission/lease-loss behavior or image-rebuild policy change.",
+      "recommended_decision": "DEFER",
+      "decision_changes_recommended": false,
+      "decision_scope_and_queue": "Keep whole39 allocation/admission DEFER; no root/browser/vault/remote shell activation.",
+      "test_evidence_scope": "Source-only agent NOT_RUN. Session snapshot/window tests and Unicode title tests independently scoped below; unrelated feature regressions are not claimed executed.",
+      "new_original_review_count": 0
+    },
+    {
+      "upstream_commit": "a6cc635ab91f81c105b0f38b8e6b0b4c9ede1c1a",
+      "upstream_prs": [
+        4510
+      ],
+      "original_record_canonical_sha256": "6e1abfaf036c01819a156d99c453d24dfd419bd1bd95844451a6cc2bc87044ec",
+      "original_record_reviewed_local_sha": "221065525c6b3f67de36816db59d1f97eaf30b7a",
+      "original_evidence_document": "155-module-batch-source-review.md",
+      "original_decision": "DEFER",
+      "original_difference": "Whole69 cleanup/admin/fork/desktop original closed independently with original74foundation/39address separate originals alreadyclosed. Optional shared Root sandbox architecture remains outside explicit P2; no rollout or development performed. Narrow deletion-list-failure/snapshot-ID fix is separately reviewable without allocation framework.",
+      "original_risk": "Shared machine executesroot; same-owner sessions notOSisolated and final tools permit sibling absolute dirs; leases not durable paid noReplay. Admin release actually requires no live assignments despite more general UI/service text. Partial failed fork can leave moved filesystemtarget while history-only degrades; runtime not reproduced. Cleanup can resume paid paused remote machines; no local action authorized. HardcodedGC Redis keys need deployment namespace consideration. Preserve FeishuPersonalOAuth/source proof/checkpoint/SID/MCP/row-aware/OfficeIRM/Wiki, data history and physical execution ledger.",
+      "old_final_binding_canonical_sha256": "b1dd9782e6727d0789f37f17585fd6be5cc9dc7a3ce7f97c9d37107990c12804",
+      "original_local_map_canonical_sha256": "b405ab3410148815dafc6b8513e75a0d3dd082620ad898c4824947682bbd7417",
+      "bindings": [
+        {
+          "kind": "primary",
+          "field": "local_blobs/internal/application/repository/session.go",
+          "path": "internal/application/repository/session.go",
+          "recorded_local_blob": "fcba558b49c515436a9d00f96caa832469cd0f2d",
+          "old_target_blob": "fcba558b49c515436a9d00f96caa832469cd0f2d",
+          "current_blob": "0b45f43fc4c41957e2ebdaa1a669fddcb0cd56d5",
+          "recorded_equals_old_target": true
+        },
+        {
+          "kind": "primary",
+          "field": "local_blobs/internal/application/service/session.go",
+          "path": "internal/application/service/session.go",
+          "recorded_local_blob": "4a7b150bbf217f508f42520cc47a919e0596c76a",
+          "old_target_blob": "4a7b150bbf217f508f42520cc47a919e0596c76a",
+          "current_blob": "6e4c1886e3b69ab20b1fa99b59fcf3364f5e0df8",
+          "recorded_equals_old_target": true
+        }
+      ],
+      "source_behavior_review": "Previously identified narrow seam now delivered: enumeration errors fail before cleanup, empty enumeration no-op, captured IDs only, tenant+owner scope every window, 500-ID single transaction rollback. Full69 admin/shared root/GC/fork/desktop framework remains unadopted.",
+      "recommended_decision": "DEFER",
+      "decision_changes_recommended": false,
+      "decision_scope_and_queue": "Keep whole DEFER, mark only narrow DeleteAll seam adopted by#499 and remove that seam from pending coding queue. Existing provider cleanup is still best effort and browser ForgetAll preserved; no broad async cancellation or sandbox allocation adoption.",
+      "test_evidence_scope": "Source-only agent NOT_RUN. Session snapshot/window tests and Unicode title tests independently scoped below; unrelated feature regressions are not claimed executed.",
+      "new_original_review_count": 0
+    }
+  ],
+  "current_module_evidence": {
+    "session": [
+      "DeleteAllSessions obtains storage owner via SessionOwnerIDFromContext, uses tenant-scoped GetByTenantID, returns list error before cleanup; empty captured list returns success without broad SQL.",
+      "Only captured IDs feed repository BatchDelete; each500window repeats tenant+existing owner/null-empty legacy user predicate within one transaction. Error returns0, normal success counts only actual deleted live rows; no broad DeleteAll fallback.",
+      "Single DeleteSession/BatchDeleteSessions owner checks, sandbox destroy host skip, live shared fork reference/lease fallback, retained artifact blobs and browser ForgetAll caller remain unchanged. Cleanup is best effort outside DB transaction; ambiguous commit acknowledgment cannot prove no commit or justify replay."
+    ],
+    "title": [
+      "searchViaAPI RelatedTopics/Results use extractTitle; Abstract Heading and HTML provider path are separate unchanged paths. First line and TrimSpace unchanged.",
+      "extractTitle caps100Unicode code points plus sameellipsis, prevents splitting UTF8 valid input. No grapheme cluster segmentation or universal malformed input repair claim. Existing ASCII behavior unchanged.",
+      "No response-size bounding, URL decoding, vendor registration, permissions or network/model calls added."
+    ]
+  },
+  "ci_evidence": {
+    "agent_tests": "NOT_RUN",
+    "root_saved_check_snapshots": [
+      {
+        "private_receipt": "current-pr-499-status.json",
+        "head": "4f63cd49e1da720688ce8c48cdec10edff7ad4a4",
+        "observed_checks": {
+          "SUCCESS": 19,
+          "SKIPPED": 3
+        },
+        "scope": "Root-supplied saved status snapshot, not newly queried; OPEN snapshot predates merge. Git object ancestry separately checked.",
+        "merge_sha": "4d43780538e928817d8e583022c84920760bf2db"
+      },
+      {
+        "private_receipt": "current-pr-501-status.json",
+        "head": "8bac8a3cd0f5787fa61da7785c3f94597100787e",
+        "observed_checks": {
+          "SUCCESS": 17,
+          "SKIPPED": 3
+        },
+        "scope": "Root-supplied saved status snapshot, not newly queried; OPEN snapshot predates merge. Git object ancestry separately checked.",
+        "merge_sha": "195502ba725eab05ae671edccae8ff5b87ed9e90"
+      }
+    ],
+    "root_actual_session_artifact": {
+      "status": "PASS",
+      "pr": 499,
+      "head": "4f63cd49e1da720688ce8c48cdec10edff7ad4a4",
+      "job": 145474190428,
+      "artifact": 15905840840,
+      "archive_sha256": "c0eaa95039745c8b55022bc3765a5282bf3f10e65f7bc09789e3ed962ed2c41c",
+      "ci_checkout": "e5d4cc11a2757304d8856f46f9bde2db9800462b",
+      "test_source_sha256": "7ee64cf23bef990554a81d0503f89ec94f5063fc1ee933fbfa3dfe5163b9aa8d",
+      "baseline_actual_assertion_failures": [
+        "TestDeleteAllSessionsUsesListedSnapshot/postgres/list_failure",
+        "TestDeleteAllSessionsUsesListedSnapshot/postgres/new_session_after_empty_list",
+        "TestDeleteAllSessionsUsesListedSnapshot/postgres/new_session_after_list",
+        "TestDeleteAllSessionsUsesListedSnapshot/sqlite/list_failure",
+        "TestDeleteAllSessionsUsesListedSnapshot/sqlite/new_session_after_empty_list",
+        "TestDeleteAllSessionsUsesListedSnapshot/sqlite/new_session_after_list",
+        "TestSessionSnapshotBatchDeleteBoundsAndRollsBack/postgres/large_snapshot",
+        "TestSessionSnapshotBatchDeleteBoundsAndRollsBack/postgres/second_window_failure",
+        "TestSessionSnapshotBatchDeleteBoundsAndRollsBack/sqlite/large_snapshot",
+        "TestSessionSnapshotBatchDeleteBoundsAndRollsBack/sqlite/second_window_failure"
+      ],
+      "candidate_passes_each": 3,
+      "candidate_failures": 0,
+      "candidate_existing_case_pass_events": 36,
+      "test_deployment": "NOT_RUN",
+      "production": "NOT_RUN",
+      "limits": "ordinary deterministic rollback is proven; ambiguous commit acknowledgment is not proof of noncommit and is never automatically replayed"
+    },
+    "artifact_source_matches_exact_current_test_blob": true,
+    "source_archive_not_reexecuted_or_redownloaded": true,
+    "unicode_local_receipt": {
+      "path": "docs/development/upstream-v091-integration/evidence/search-title-unicode-local.json",
+      "blob": "4040751c43e5ec22b6b62472a6abf486730cbcf5",
+      "scope": "Root recorded identical-contract four real baseline Unicode failures and candidate race count3 package255 pass events. Saved cloud snapshot separately17SUCCESS/3SKIPPED. Original local receipt correctly stays cloud NOT_RUN for its creation time."
+    },
+    "stale_public_499_receipt": {
+      "path": "docs/development/upstream-v091-integration/evidence/pr-499-session-delete-database-artifact.json",
+      "blob": "ac0be0142ac34ceb1e669eadd5be9054ade556cd",
+      "scope": "Historical7b artifact15903238449 sixfail proof only. Must not bind to4f capacity/rollback. New15905840840 proof is separately private; future public archival should append precise final-head receipt without rewriting historical claims."
+    }
+  },
+  "private_input_pins": [
+    {
+      "path": "session-delete-499-independent-review.json",
+      "sha256": "044de91579ab92b3d812bbb759617ec9b45777b6583ced5a474c40caa05e94d6"
+    },
+    {
+      "path": "session-delete-499-window-4f63-independent-review.json",
+      "sha256": "0a14519151cf9a6d2f08dad7e9eb93f8b9bf2072026c62f597902ea10c94c930"
+    },
+    {
+      "path": "session-delete-499-window-artifact-verification.json",
+      "sha256": "a13a1a145a8b835f71e48e5d451713dd6e18a58d6a9423f5d22e6e529e926110"
+    },
+    {
+      "path": "current-pr-499-status.json",
+      "sha256": "1a43e771fccdf12437815e251c5171d291401dab4d803d68dea525f704961a53"
+    },
+    {
+      "path": "current-pr-501-status.json",
+      "sha256": "a7c94e44c046012a5a4158cf35fda1b38569a0f4be066a6a067ae914e8e3015b"
+    }
+  ],
+  "cannot_blind_rebind": [
+    "6019/#4665 wholefourpaths still has unchanged skill-error defect; recommendPARTIAL, notwholeALREADY_PRESENT.",
+    "cb0e/#4615 ownpaths remainempty; recommendALREADY_PRESENT for adopted narrowtitlepurpose only with100codepointvs100byte difference explicit. Root may retainADAPT if matrix treats this intentional contract divergence as outstanding, but must remove false current-byte-slice claim either way.",
+    "a6cc/#4510 remainswholeDEFER while its separately accepted narrowDeleteAll seam is complete; do not import allocation/admin/GC/runtime framework or increment review counts.",
+    "Rows bound to session title/affinity/admin/embed/frontend/rewind/defaults are unrelated to DeleteAll hunks and remain original classifications; no unmerged evaluation adoption.",
+    "Future writer must CAS raw/canonical input851 rows, validate every recordedold/current/final binding and preserve upstream maps, original paths/patchhash, prior receipt lineage. No blanket reviewed_local_sha refresh without per-module evidence."
+  ],
+  "validation": {
+    "source_objects_only": true,
+    "product_public_writes": "NONE",
+    "tests_build_lint": "NOT_RUN",
+    "ssh_db_server_provider_model": "NOT_RUN",
+    "business_ab": "NOT_RUN",
+    "production": "NOT_RUN",
+    "new_original_review_count": 0
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "status": "PASS",
+  "pr": 499,
+  "head": "4f63cd49e1da720688ce8c48cdec10edff7ad4a4",
+  "job": 145474190428,
+  "artifact": 15905840840,
+  "archive_sha256": "c0eaa95039745c8b55022bc3765a5282bf3f10e65f7bc09789e3ed962ed2c41c",
+  "ci_checkout": "e5d4cc11a2757304d8856f46f9bde2db9800462b",
+  "test_source_sha256": "7ee64cf23bef990554a81d0503f89ec94f5063fc1ee933fbfa3dfe5163b9aa8d",
+  "baseline_actual_assertion_failures": [
+    "TestDeleteAllSessionsUsesListedSnapshot/postgres/list_failure",
+    "TestDeleteAllSessionsUsesListedSnapshot/postgres/new_session_after_empty_list",
+    "TestDeleteAllSessionsUsesListedSnapshot/postgres/new_session_after_list",
+    "TestDeleteAllSessionsUsesListedSnapshot/sqlite/list_failure",
+    "TestDeleteAllSessionsUsesListedSnapshot/sqlite/new_session_after_empty_list",
+    "TestDeleteAllSessionsUsesListedSnapshot/sqlite/new_session_after_list",
+    "TestSessionSnapshotBatchDeleteBoundsAndRollsBack/postgres/large_snapshot",
+    "TestSessionSnapshotBatchDeleteBoundsAndRollsBack/postgres/second_window_failure",
+    "TestSessionSnapshotBatchDeleteBoundsAndRollsBack/sqlite/large_snapshot",
+    "TestSessionSnapshotBatchDeleteBoundsAndRollsBack/sqlite/second_window_failure"
+  ],
+  "candidate_passes_each": 3,
+  "candidate_failures": 0,
+  "candidate_existing_case_pass_events": 36,
+  "test_deployment": "NOT_RUN",
+  "production": "NOT_RUN",
+  "limits": "ordinary deterministic rollback is proven; ambiguous commit acknowledgment is not proof of noncommit and is never automatically replayed"
+}
