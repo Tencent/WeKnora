@@ -89,9 +89,10 @@ func interpolateBuiltinModelEnv(s string) string {
 //   - YAML parse error: prints a warning and aborts the reconcile (the
 //     drift sweep is NOT run, so a malformed file cannot accidentally wipe
 //     YAML-managed rows)
-//   - per-entry UPSERT error: prints a warning, the entry is dropped from
-//     the "current YAML id set" so the sweep won't delete its existing
-//     row either (treats the failure as "leave alone")
+//   - absent/null model list: no reconcile; an explicit [] is required to
+//     retire every YAML-managed model
+//   - per-entry validation, lookup or write error: prints a warning and
+//     skips the drift sweep; incomplete reconciliation must not retire rows
 func LoadBuiltinModelsConfig(ctx context.Context, db *gorm.DB, configDir string) error {
 	path := os.Getenv("BUILTIN_MODELS_CONFIG")
 	if path == "" {
@@ -120,16 +121,22 @@ func LoadBuiltinModelsConfig(ctx context.Context, db *gorm.DB, configDir string)
 		log.Printf("[builtin-models] WARN: parse config %s failed: %v; skipping reconcile", path, err)
 		return nil
 	}
+	if file.BuiltinModels == nil {
+		log.Printf("[builtin-models] WARN: model list absent or null in %s; skipping reconcile", path)
+		return nil
+	}
 
 	// yamlIDs collects every id we successfully upserted this run. Used by
 	// the drift sweep below to determine which previously-yaml-managed rows
 	// have disappeared and should be retired.
 	yamlIDs := make([]string, 0, len(file.BuiltinModels))
 	applied := 0
+	complete := true
 
 	for i := range file.BuiltinModels {
 		e := &file.BuiltinModels[i]
 		if err := validateBuiltinModelEntry(e, i); err != nil {
+			complete = false
 			log.Printf("[builtin-models] WARN: %v; skipping", err)
 			continue
 		}
@@ -150,6 +157,7 @@ func LoadBuiltinModelsConfig(ctx context.Context, db *gorm.DB, configDir string)
 			continue
 		}
 		if lookupErr != nil && lookupErr != gorm.ErrRecordNotFound {
+			complete = false
 			log.Printf("[builtin-models] WARN: inspect existing model %s failed: %v; skipping", m.ID, lookupErr)
 			continue
 		}
@@ -163,6 +171,7 @@ func LoadBuiltinModelsConfig(ctx context.Context, db *gorm.DB, configDir string)
 				Where("tenant_id = ? AND type = ? AND id <> ? AND is_default = ?",
 					m.TenantID, m.Type, m.ID, true).
 				Update("is_default", false).Error; err != nil {
+				complete = false
 				log.Printf("[builtin-models] WARN: clear existing default for tenant=%d type=%s failed: %v; continuing",
 					m.TenantID, m.Type, err)
 			}
@@ -177,12 +186,17 @@ func LoadBuiltinModelsConfig(ctx context.Context, db *gorm.DB, configDir string)
 			}),
 		}).Create(&m)
 		if res.Error != nil {
+			complete = false
 			log.Printf("[builtin-models] WARN: upsert %s failed: %v; continuing", e.ID, res.Error)
 			continue
 		}
 		applied++
 		yamlIDs = append(yamlIDs, e.ID)
 		log.Printf("[builtin-models] upserted: id=%s name=%s type=%s", e.ID, e.Name, e.Type)
+	}
+	if !complete {
+		log.Printf("[builtin-models] WARN: incomplete reconcile at %s; preserving rows without drift sweep", path)
+		return nil
 	}
 
 	// Drift sweep: retire YAML-managed rows that no longer appear in the

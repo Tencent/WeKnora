@@ -1,0 +1,64 @@
+name: Upstream v091 model reconcile retention
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - internal/types/builtin_models_config.go
+      - internal/types/builtin_models_config_test.go
+      - internal/types/builtin_models_retention_test.go
+      - .github/workflows/upstream-v091-model-reconcile-retention.yml
+permissions:
+  contents: read
+concurrency:
+  group: model-reconcile-retention-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  reconcile-failures-before-after-race:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GOMAXPROCS: '4'
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Reproduce unintended model retirements on frozen main
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p model-retention-evidence
+          baseline="$RUNNER_TEMP/model-retention-baseline"
+          git worktree add --detach "$baseline" a731c6d83a30850479f6823370f3671758a07b40
+          cp internal/types/builtin_models_retention_test.go "$baseline/internal/types/"
+          set +e
+          (cd "$baseline" && go test -json -p 2 -count=1 -timeout=3m ./internal/types -run '^TestBuiltinReconcile') > model-retention-evidence/baseline.jsonl 2> model-retention-evidence/baseline.stderr
+          code=$?
+          set -e
+          test "$code" -ne 0
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          events=[json.loads(line) for line in Path('model-retention-evidence/baseline.jsonl').read_text().splitlines()]
+          failed={e.get('Test') for e in events if e.get('Action')=='fail'}
+          assert {'TestBuiltinReconcileIncompleteConfigPreservesModels',
+                  'TestBuiltinReconcileWriteFailurePreservesModels',
+                  'TestBuiltinReconcileDefaultResetFailurePreservesModels',
+                  'TestBuiltinReconcileLookupFailurePreservesModels'} <= failed, failed
+          assert not any(e.get('Action') in ('skip','build-fail') for e in events)
+          PY
+      - name: Verify complete native model lifecycle and retention with race detection
+        shell: bash
+        run: |
+          set -euo pipefail
+          go test -json -race -p 2 -count=3 -timeout=5m ./internal/types -run '^Test(LoadBuiltinModelsConfig|BuiltinReconcile)' > model-retention-evidence/candidate.jsonl 2> model-retention-evidence/candidate.stderr
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: model-reconcile-retention-${{ github.sha }}
+          path: model-retention-evidence/
+          if-no-files-found: error
