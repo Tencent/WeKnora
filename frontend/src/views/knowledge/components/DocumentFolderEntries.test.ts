@@ -251,6 +251,28 @@ test('the list renders folder tiles above the document table', () => {
   }
 })
 
+test('read-only document rows can open the failure trace directly from the status', () => {
+  const actions: [string, string][] = []
+  const view = mountList({
+    items: [
+      { id: 'failed', file_name: 'Failed sample', parse_status: 'failed' },
+      { id: 'completed', file_name: 'Completed sample', parse_status: 'completed' },
+    ],
+    onAction: (action: string, item: { id: string }) => actions.push([action, item.id]),
+  })
+  try {
+    const buttons = allElements(view.root).filter(node => node.tag === 'button' && textOf(node).includes('View trace'))
+    assert.equal(buttons.length, 1)
+    assert.match(textOf(buttons[0]), /Failed/)
+    let propagationStopped = false
+    buttons[0].props.onClick({ stopPropagation() { propagationStopped = true } })
+    assert.equal(propagationStopped, true)
+    assert.deepEqual(actions, [['view-trace', 'failed']])
+  } finally {
+    view.unmount()
+  }
+})
+
 test('the card grid renders one folder tile above the document cards', () => {
   const opened: string[] = []
   const view = mountCards({ onOpenFolder: (path: string) => opened.push(path) })

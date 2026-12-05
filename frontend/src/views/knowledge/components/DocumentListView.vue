@@ -372,7 +372,15 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
         </div>
 
         <div class="cell cell-status" role="cell">
-          <template v-if="statusByRow.get(item.id) as StatusInfo | undefined">
+          <button v-if="item.parse_status === 'failed'" type="button" class="row-failure-trace"
+            @click.stop="handleAction('view-trace', item)">
+            <span class="row-status-tag status-danger">
+              <t-icon name="close-circle" aria-hidden="true" />
+              {{ t('knowledgeBase.statusFailed') }}
+            </span>
+            <span class="row-failure-trace-label">{{ t('knowledgeStages.viewTrace') }}</span>
+          </button>
+          <template v-else-if="statusByRow.get(item.id) as StatusInfo | undefined">
             <t-tag v-if="statusByRow.get(item.id)!.label !== '--'" size="small" :theme="statusByRow.get(item.id)!.theme"
               variant="light" class="row-status-tag" :class="`status-${statusByRow.get(item.id)!.theme}`"
               :title="statusByRow.get(item.id)!.hint">
@@ -822,6 +830,24 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
   &.status-primary { color: var(--td-brand-color); }
   &.status-default { color: var(--td-text-color-placeholder); }
 }
+.row-failure-trace {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  padding: 0;
+  text-align: left;
+  font: inherit;
+  font-size: var(--app-text-sm);
+  color: var(--td-text-color-secondary);
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+
+  .row-status-tag { display: inline-flex; align-items: center; }
+  &:hover, &:focus-visible { color: var(--td-brand-color); }
+}
+.row-failure-trace-label { text-decoration: underline; }
 .row-title-line { display: flex; align-items: center; min-width: 0; }
 .row-tag-trigger { display: inline-flex; min-width: 0; max-width: 100%; }
 .row-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; min-width: 0; max-width: 100%; }
