@@ -474,5 +474,5 @@ var Pipeline = map[string][]EventType{
 	},
 }
 
-// Pipline is a deprecated alias for Pipeline (kept for backward compatibility).
+// Pipeline is a deprecated alias for Pipeline (kept for backward compatibility).
 var Pipline = Pipeline

@@ -13,7 +13,7 @@ import (
 // TestFormater_ParseGraph_FenceVariants exercises the JSON parsing path used
 // by the graph extraction pipeline against the LLM response shapes that
 // caused issue #1113. Each case feeds a raw LLM response string to
-// Formater.ParseGraph and asserts the resulting graph data, or that the
+// Formatter.ParseGraph and asserts the resulting graph data, or that the
 // error path is preserved for genuinely invalid input.
 func TestFormater_ParseGraph_FenceVariants(t *testing.T) {
 	const validJSON = `[
