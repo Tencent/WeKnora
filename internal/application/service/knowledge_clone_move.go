@@ -137,6 +137,7 @@ func isImageExt(ext string) bool {
 // too; an OriginalURL from a different/external source is preserved.
 func cloneChunkImageInfo(
 	ctx context.Context,
+	resolveSrcSvc func(srcPath string) interfaces.FileService,
 	dstSvc interfaces.FileService,
 	srcImageInfo string,
 	tenantID uint64,
@@ -154,15 +155,21 @@ func cloneChunkImageInfo(
 	}
 
 	for _, img := range images {
-		if img == nil || img.URL == "" {
+		if img == nil || img.URL == "" || isExternalHTTPURL(img.URL) {
 			continue
 		}
 		originalMatchedURL := img.OriginalURL == img.URL
 
 		newURL, cached := urlCache[img.URL]
 		if !cached {
+			srcSvc := dstSvc
+			if resolveSrcSvc != nil {
+				if resolved := resolveSrcSvc(img.URL); resolved != nil {
+					srcSvc = resolved
+				}
+			}
 			newURL, err = copyOwnedObject(
-				ctx, dstSvc, dstSvc, img.URL, tenantID, knowledgeID,
+				ctx, srcSvc, dstSvc, img.URL, tenantID, knowledgeID,
 				catalog, types.ResourceRelationExtractedImage)
 			if err != nil {
 				return "", copiedURLs, fmt.Errorf("failed to copy chunk image %q: %w", img.URL, err)
@@ -221,6 +228,18 @@ func cleanupCopiedObjects(ctx context.Context, svc interfaces.FileService, relea
 		return
 	}
 	deleteExtractedImages(ctx, svc, releaser, paths)
+}
+
+func cleanupCopiedObjectsWithResolver(
+	ctx context.Context,
+	resolveSvc func(path string) interfaces.FileService,
+	releaser *resourceReleaser,
+	paths []string,
+) {
+	if len(paths) == 0 || resolveSvc == nil {
+		return
+	}
+	deleteExtractedImagesWithResolver(ctx, resolveSvc, releaser, paths)
 }
 
 func (s *knowledgeService) CloneKnowledgeBase(ctx context.Context, srcID, dstID string) error {
@@ -293,15 +312,18 @@ func (s *knowledgeService) CloneChunk(ctx context.Context, src, dst *types.Knowl
 	tagIDMapping := map[string]string{} // srcTagID -> dstTagID
 	targetChunks := make([]*types.Chunk, 0, 10)
 
-	// Resolve the destination FileService so extracted images can be copied
-	// into objects owned by the destination knowledge. urlCache dedups identical
-	// source images across chunks; copiedURLs accumulates new objects so they can
-	// be cleaned up if the clone fails partway through.
-	dstKB, dstKBErr := s.kbService.GetKnowledgeBaseByID(ctx, dst.KnowledgeBaseID)
-	if dstKBErr != nil {
-		return fmt.Errorf("failed to load destination knowledge base for image copy: %w", dstKBErr)
+	// Resolve both source (per-image path) and destination FileServices so
+	// cross-storage-backend clones and historical/reused resource:// images
+	// read from their actual source backend and write into targetKB's backend.
+	// urlCache dedups identical source images across chunks; copiedURLs tracks
+	// new objects for rollback if the clone fails partway through.
+	dstSvc, dstErr := s.resolveStrictKBFileService(ctx, targetKB)
+	if dstErr != nil {
+		return fmt.Errorf("resolve destination storage backend: %w", dstErr)
 	}
-	dstSvc := s.resolveFileService(ctx, dstKB)
+	srcDefaultSvc := s.resolveFileService(ctx, sourceKB)
+	resolveSrcSvc := s.newPathFileServiceResolver(ctx, sourceKB, srcDefaultSvc)
+	resolveDstCleanupSvc := s.newPathFileServiceResolver(ctx, targetKB, dstSvc)
 	urlCache := map[string]string{}
 	var copiedURLs []string
 	chunksAttempted := false
@@ -334,7 +356,12 @@ func (s *knowledgeService) CloneChunk(ctx context.Context, src, dst *types.Knowl
 		// The source file is already owned by this destination before chunk
 		// cloning. An identical embedded image must not release that claim.
 		copiedURLs = slices.DeleteFunc(copiedURLs, func(ref string) bool { return ref == stored.FilePath })
-		cleanupCopiedObjects(ctx, dstSvc, knowledgeResourceOwners(s.resourceCatalog, dst.ID), copiedURLs)
+		cleanupCopiedObjectsWithResolver(
+			ctx,
+			resolveDstCleanupSvc,
+			knowledgeResourceOwners(s.resourceCatalog, dst.ID),
+			copiedURLs,
+		)
 	}()
 
 	now := time.Now()
@@ -362,7 +389,7 @@ func (s *knowledgeService) CloneChunk(ctx context.Context, src, dst *types.Knowl
 		// child chunks, so a parent text chunk's ![](url) reference cannot be
 		// rewritten until its child image chunk has been processed).
 		newImageInfo, copied, copyErr := cloneChunkImageInfo(
-			ctx, dstSvc, sourceChunk.ImageInfo, dst.TenantID, dst.ID, urlCache, s.resourceCatalog)
+			ctx, resolveSrcSvc, dstSvc, sourceChunk.ImageInfo, dst.TenantID, dst.ID, urlCache, s.resourceCatalog)
 		copiedURLs = append(copiedURLs, copied...)
 		if copyErr != nil {
 			err = fmt.Errorf("clone chunk image copy failed: %w", copyErr)
@@ -663,10 +690,17 @@ func (s *knowledgeService) cloneFAQKnowledgeBase(
 		return err
 	}
 
-	// Deep-copy extracted FAQ images into objects owned by the destination KB.
-	// urlCache dedups identical source images across chunks; copiedURLs tracks
-	// new objects for best-effort cleanup if the clone fails partway through.
-	dstSvc := s.resolveFileService(ctx, dstKB)
+	// Deep-copy extracted FAQ images from source KB storage into destination KB
+	// storage. urlCache dedups identical source images across chunks;
+	// copiedImageURLs tracks new objects for rollback on partial failure.
+	dstSvc, dstErr := s.resolveStrictKBFileService(ctx, dstKB)
+	if dstErr != nil {
+		handleError(progress, dstErr, "Failed to resolve destination storage backend")
+		return fmt.Errorf("resolve destination storage backend: %w", dstErr)
+	}
+	srcDefaultSvc := s.resolveFileService(ctx, srcKB)
+	resolveSrcSvc := s.newPathFileServiceResolver(ctx, srcKB, srcDefaultSvc)
+	resolveDstCleanupSvc := s.newPathFileServiceResolver(ctx, dstKB, dstSvc)
 	imageURLCache := map[string]string{}
 
 	// Get source FAQ knowledge first (FAQ KB has exactly one Knowledge entry)
@@ -854,7 +888,12 @@ func (s *knowledgeService) cloneFAQKnowledgeBase(
 			}
 		}
 		copiedImageURLs = slices.DeleteFunc(copiedImageURLs, func(ref string) bool { return retainedImages[ref] })
-		cleanupCopiedObjects(ctx, dstSvc, knowledgeResourceOwners(s.resourceCatalog, dstKnowledge.ID), copiedImageURLs)
+		cleanupCopiedObjectsWithResolver(
+			ctx,
+			resolveDstCleanupSvc,
+			knowledgeResourceOwners(s.resourceCatalog, dstKnowledge.ID),
+			copiedImageURLs,
+		)
 	}()
 
 	// Clone FAQ chunks from source to destination
@@ -883,7 +922,9 @@ func (s *knowledgeService) cloneFAQKnowledgeBase(
 			// Deep-copy extracted images into objects owned by the destination
 			// FAQ knowledge so deleting the source never breaks this clone.
 			newImageInfo, copied, copyErr := cloneChunkImageInfo(
-				ctx, dstSvc, srcChunk.ImageInfo, dstKB.TenantID, dstKnowledge.ID, imageURLCache, s.resourceCatalog)
+				ctx, resolveSrcSvc, dstSvc, srcChunk.ImageInfo,
+				dstKB.TenantID, dstKnowledge.ID, imageURLCache, s.resourceCatalog,
+			)
 			copiedImageURLs = append(copiedImageURLs, copied...)
 			if copyErr != nil {
 				logger.Errorf(ctx, "Failed to copy FAQ chunk images: %v", copyErr)

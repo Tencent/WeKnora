@@ -104,7 +104,10 @@ func (s *knowledgeService) cloneKnowledge(
 			return fmt.Errorf("clone knowledge: failed to load source knowledge base: %w", kbErr)
 		}
 		srcSvc := s.resolveFileServiceForPath(ctx, srcKB, src.FilePath)
-		dstSvc := s.resolveFileService(ctx, targetKB)
+		dstSvc, dstErr := s.resolveStrictKBFileService(ctx, targetKB)
+		if dstErr != nil {
+			return fmt.Errorf("clone knowledge: failed to resolve destination storage backend: %w", dstErr)
+		}
 		newPath, copyErr := copyOwnedObject(
 			ctx, srcSvc, dstSvc, src.FilePath, targetKB.TenantID, dst.ID,
 			s.resourceCatalog, types.ResourceRelationSourceFile)
@@ -121,9 +124,12 @@ func (s *knowledgeService) cloneKnowledge(
 		}
 		stored, loadErr := s.repo.GetKnowledgeByID(ctx, dst.TenantID, dst.ID)
 		if errors.Is(loadErr, repository.ErrKnowledgeNotFound) {
-			cleanupCopiedObjects(
-				ctx, s.resolveFileService(ctx, targetKB),
-				knowledgeResourceOwners(s.resourceCatalog, dst.ID), copiedFilePaths,
+			dstFallback := s.resolveFileService(ctx, targetKB)
+			cleanupCopiedObjectsWithResolver(
+				ctx,
+				s.newPathFileServiceResolver(ctx, targetKB, dstFallback),
+				knowledgeResourceOwners(s.resourceCatalog, dst.ID),
+				copiedFilePaths,
 			)
 			return
 		}
@@ -629,8 +635,22 @@ func (s *knowledgeService) processChunks(ctx context.Context,
 		// 不返回错误，继续处理（可能没有旧数据）
 	}
 	if len(obsoleteImageURLs) > 0 {
-		deleteExtractedImages(ctx, s.resolveFileService(ctx, kb),
-			knowledgeResourceOwners(s.resourceCatalog, knowledge.ID), obsoleteImageURLs)
+		// Never delete or release the document's own source file when an
+		// extracted image shares the same content-deduplicated handle.
+		filtered := make([]string, 0, len(obsoleteImageURLs))
+		for _, url := range obsoleteImageURLs {
+			if url != "" && url != knowledge.FilePath {
+				filtered = append(filtered, url)
+			}
+		}
+		if len(filtered) > 0 {
+			deleteExtractedImagesWithResolver(
+				ctx,
+				s.newPathFileServiceResolver(ctx, kb, s.resolveFileService(ctx, kb)),
+				knowledgeResourceOwners(s.resourceCatalog, knowledge.ID),
+				filtered,
+			)
+		}
 	}
 
 	// 若重解析前使用了不同的 Embedding 模型（或知识库后来关闭了向量索引），一并清理旧维度索引
