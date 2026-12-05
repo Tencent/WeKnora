@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -53,7 +54,7 @@ func TestEvaluationRetrievalTemplateSetupWithoutChatModel(t *testing.T) {
 		row: row, stop: cancel,
 		config: interfaces.EvaluationRunConfig{Mode: "bm25", EmbeddingModelID: "embedding", TopK: 5},
 	})
-	deleted := make(chan string, 1)
+	var deleted atomic.Int32
 	svc := &EvaluationService{
 		config: &config.Config{Conversation: &config.ConversationConfig{Summary: &config.SummaryConfig{}}},
 		modelService: &evaluationDefaultsCatalog{models: []*types.Model{
@@ -69,8 +70,8 @@ func TestEvaluationRetrievalTemplateSetupWithoutChatModel(t *testing.T) {
 				kb.ID, kb.TenantID = "temporary-kb", 7
 				return kb, nil
 			},
-			remove: func(_ context.Context, id string) error {
-				deleted <- id
+			remove: func(_ context.Context, _ string) error {
+				deleted.Add(1)
 				return nil
 			},
 		},
@@ -81,16 +82,11 @@ func TestEvaluationRetrievalTemplateSetupWithoutChatModel(t *testing.T) {
 	}
 	_, err = svc.Evaluation(ctx, "fixture", "source-kb", "", "")
 	require.NoError(t, err, "retrieval template setup must not require the late chat fallback")
-	select {
-	case id := <-deleted:
-		require.Equal(t, "temporary-kb", id)
-	case <-time.After(5 * time.Second):
-		t.Fatal("worker did not preserve isolated cleanup ownership")
-	}
 	require.Eventually(t, func() bool {
 		retained, getErr := store.Get(context.WithoutCancel(ctx), 7, row.ID)
-		return getErr == nil && retained.State == "failed"
+		return getErr == nil && retained.State == "failed" && retained.KBID == "temporary-kb"
 	}, 5*time.Second, time.Millisecond)
+	require.Zero(t, deleted.Load(), "failed runs retain isolated resources for diagnosis and safe recovery")
 }
 
 type retrievalEvaluationKBSetup struct {
