@@ -170,10 +170,11 @@ func TestWikiIngestPageLimit(t *testing.T) {
 		limit   int
 		pages   []string
 		retract bool
+		omitted int
 	}{
 		{name: "unlimited", pages: []string{"summary/kn-1", "entity/pmp", "entity/zeta-controls"}, retract: true},
-		{name: "summary only", limit: 1, pages: []string{"summary/kn-1"}},
-		{name: "one entity", limit: 2, pages: []string{"summary/kn-1", "entity/pmp"}, retract: true},
+		{name: "summary only", limit: 1, pages: []string{"summary/kn-1"}, omitted: 2},
+		{name: "one entity", limit: 2, pages: []string{"summary/kn-1", "entity/pmp"}, retract: true, omitted: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := context.Background()
@@ -248,6 +249,8 @@ func TestWikiIngestPageLimit(t *testing.T) {
 				require.Contains(t, summary, "Zeta Controls")
 				require.NotContains(t, summary, "[[entity/zeta-controls")
 			}
+			require.Equal(t, tc.omitted, result.MapStats["omitted_pages"],
+				"page-cap truncation must be observable in map stats")
 		})
 	}
 }
