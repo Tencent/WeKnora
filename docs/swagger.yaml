@@ -20478,9 +20478,13 @@ paths:
         in: formData
         name: fileName
         type: string
-      - description: 元数据JSON
+      - description: 导入元数据 JSON 对象（值为字符串）
         in: formData
         name: metadata
+        type: string
+      - description: 自定义元数据 JSON 对象
+        in: formData
+        name: custom_metadata
         type: string
       - description: 启用多模态处理
         in: formData

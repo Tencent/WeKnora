@@ -29,12 +29,24 @@ func (s *knowledgeService) CreateKnowledgeFromFile(ctx context.Context,
 	customFileName string, tagIDs []string, channel string,
 	processOverrides *types.KnowledgeProcessOverrides,
 ) (*types.Knowledge, error) {
-	return s.createKnowledgeFromFile(ctx, kbID, file, metadata, enableMultimodel, customFileName,
+	return s.createKnowledgeFromFile(ctx, kbID, file, metadata, nil, enableMultimodel, customFileName,
 		tagIDs, channel, processOverrides, nil)
 }
 
+// CreateKnowledgeFromFileWithCustomMetadata creates a knowledge entry from an
+// uploaded file and persists custom_metadata in the same request.
+func (s *knowledgeService) CreateKnowledgeFromFileWithCustomMetadata(ctx context.Context,
+	kbID string, file *multipart.FileHeader, metadata map[string]string, customMetadata types.JSON,
+	enableMultimodel *bool, customFileName string, tagIDs []string, channel string,
+	processOverrides *types.KnowledgeProcessOverrides,
+) (*types.Knowledge, error) {
+	return s.createKnowledgeFromFile(ctx, kbID, file, metadata, customMetadata, enableMultimodel,
+		customFileName, tagIDs, channel, processOverrides, nil)
+}
+
 func (s *knowledgeService) createKnowledgeFromFile(ctx context.Context,
-	kbID string, file *multipart.FileHeader, metadata map[string]string, enableMultimodel *bool,
+	kbID string, file *multipart.FileHeader, metadata map[string]string, customMetadata types.JSON,
+	enableMultimodel *bool,
 	customFileName string, tagIDs []string, channel string,
 	processOverrides *types.KnowledgeProcessOverrides,
 	replacement *knowledgeReplacement,
@@ -194,6 +206,7 @@ func (s *knowledgeService) createKnowledgeFromFile(ctx context.Context,
 		UpdatedAt:        time.Now(),
 		EmbeddingModelID: kb.EmbeddingModelID,
 		Metadata:         metadataJSON,
+		CustomMetadata:   customMetadata,
 	}
 
 	if processOverrides != nil {

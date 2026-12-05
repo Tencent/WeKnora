@@ -336,7 +336,8 @@ multipart/form-data 字段：
 | --- | --- | --- | --- |
 | `file` | file | 是 | 上传文件 |
 | `fileName` | string | 否 | 自定义文件名或包含目录的相对路径，如 `docs/spec/design.md`；目录部分用于归类，最后一段作为文件名 |
-| `metadata` | JSON 字符串 | 否 | 自定义元数据 |
+| `metadata` | JSON 字符串 | 否 | 导入元数据，值必须为字符串 |
+| `custom_metadata` | JSON 字符串 | 否 | 自定义元数据，与文件一同保存，忽略时默认为空对象。最多 20 个字段，键最多 64 字节，值为字符串、数字、布尔值或 `null`，值的文本形式最多 1000 字节 |
 | `enable_multimodel` | bool | 否 | 多模态处理开关 |
 | `tag_ids` | string | 否 | 逗号分隔标签 ID |
 | `channel` | string | 否 | 摄取渠道 |
@@ -359,6 +360,16 @@ multipart/form-data 字段：
 ```bash
 curl -X POST $BASE/api/v1/knowledge-bases/kb-1/knowledge/file \
   -H "X-API-Key: $API_KEY" -F 'file=@./manual.pdf' -F 'enable_multimodel=true'
+```
+
+**上传时一起保存自定义元数据：**
+
+```bash
+curl -X POST "$BASE/api/v1/knowledge-bases/kb-1/knowledge/file" \
+  -H "X-API-Key: $API_KEY" \
+  -F 'file=@./design.md' \
+  -F 'metadata={"external_id":"doc-42"}' \
+  -F 'custom_metadata={"category":"design","reviewed":true}'
 ```
 
 **上传到指定文件夹：** 在 `fileName` 中传入相对于知识库根目录的路径，使用 `/` 分隔目录，并保留文件名及扩展名。上传接口不单独接收 `folder_path` 字段。
