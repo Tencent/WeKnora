@@ -16,7 +16,8 @@ import logging
 import os
 import re
 import uuid
-from typing import Callable, Dict, List, Match, Optional, Tuple
+from itertools import groupby
+from typing import Callable, Dict, Iterable, List, Match, Optional, Tuple
 
 from docreader.models.document import Document
 from docreader.parser.base_parser import BaseParser
@@ -35,6 +36,11 @@ _ESCAPE_OR_PIPE = re.compile(r"\\.|\|", re.DOTALL)
 _ALIGNMENT_CELL = re.compile(r"^[:-]+$")
 _CODE_FENCE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)$")
 _BLOCK_QUOTE_MARKER = re.compile(r" {0,3}>[ \t]?")
+_LIST_MARKER = re.compile(r" {0,3}([-+*]|[0-9]{1,9}[.)])( +|$)")
+_LEADING_SPACES = re.compile(r" *")
+_ATX_HEADING = re.compile(r"#{1,6}(?: |$)")
+_THEMATIC_BREAK = re.compile(r"(?:-(?: *-){2,}|\*(?: *\*){2,}|_(?: *_){2,}) *$")
+_SETEXT_UNDERLINE = re.compile(r"(?:=+|-+) *$")
 # shortcut: explicit ATX and paragraph-interrupting list markers, use a
 # source-position-aware Markdown parser if broader block handling is needed.
 _INLINE_BLOCK_START = re.compile(
@@ -86,6 +92,123 @@ def _transform_outside_fences(content: str, transform: Callable[[str], str]) -> 
             pending.append(line)
     flush_pending()
     return "\n".join(out)
+
+
+def _image_code_block_flags(lines: Iterable[str]) -> Iterable[bool]:
+    """Identify code block lines before looking for inline images."""
+    containers: list[Optional[int]] = []  # None is a quote, int is list indentation.
+    paragraph = False
+    fence = None
+
+    for line in lines:
+        expanded = line.removesuffix("\r").expandtabs(4)
+        content_end = len(expanded.rstrip(" "))
+        start = 0
+        depth = 0
+        for indent in containers:
+            if indent is None:
+                quote = _BLOCK_QUOTE_MARKER.match(expanded, start)
+                if not quote:
+                    break
+                start = quote.end()
+            elif expanded.startswith(" " * indent, start):
+                start += indent
+            else:
+                break
+            depth += 1
+
+        if fence is not None:
+            if depth == len(containers):
+                marker = _CODE_FENCE.fullmatch(expanded, start)
+                if (
+                    marker
+                    and marker[1][0] == fence[0]
+                    and len(marker[1]) >= len(fence)
+                    and not marker[2].strip(" ")
+                ):
+                    fence = None
+                yield True
+                continue
+            if start >= content_end and None not in containers[depth:]:
+                # An unindented blank line can still be inside a list fence.
+                yield True
+                continue
+            fence = None
+
+        if start >= content_end:
+            paragraph = False
+            # Blank lines can separate paragraphs in a list, but cannot
+            # continue a block quote without its marker.
+            for index in range(depth, len(containers)):
+                if containers[index] is None:
+                    del containers[index:]
+                    break
+            yield False
+            continue
+
+        # Scan new container markers before measuring the remaining indent.
+        while True:
+            indent_end = _LEADING_SPACES.match(expanded, start).end()
+            if indent_end - start >= 4:
+                if not paragraph:
+                    del containers[depth:]
+                yield not paragraph
+                break
+
+            marker = _CODE_FENCE.fullmatch(expanded, start)
+            if marker and (marker[1][0] != "`" or "`" not in marker[2]):
+                del containers[depth:]
+                fence = marker[1]
+                paragraph = False
+                yield True
+                break
+            if _ATX_HEADING.match(expanded, indent_end) or _THEMATIC_BREAK.fullmatch(
+                expanded, indent_end
+            ):
+                del containers[depth:]
+                paragraph = False
+                yield False
+                break
+            if (
+                paragraph
+                and depth == len(containers)
+                and _SETEXT_UNDERLINE.fullmatch(expanded, indent_end)
+            ):
+                paragraph = False
+                yield False
+                break
+
+            quote = _BLOCK_QUOTE_MARKER.match(expanded, start)
+            item = _LIST_MARKER.match(expanded, start)
+            if quote:
+                container = None
+                end = quote.end()
+            elif item and (
+                not paragraph
+                or depth < len(containers)
+                or (item[1] in {"-", "+", "*", "1.", "1)"} and item.end() < len(expanded))
+            ):
+                # More than four spaces after a marker starts indented code
+                # in the item, with one space belonging to the marker.
+                end = item.end()
+                if len(item[2]) > 4 or end == len(expanded):
+                    end = item.end(1) + 1
+                container = end - start
+            else:
+                # A paragraph may continue lazily without its container prefix.
+                if not paragraph:
+                    del containers[depth:]
+                paragraph = True
+                yield False
+                break
+            del containers[depth:]
+            containers.append(container)
+            depth += 1
+            start = end
+            paragraph = False
+            if start >= content_end:
+                yield False
+                break
 
 
 def _inline_code_spans(content: str) -> list[tuple[int, int]]:
@@ -440,7 +563,7 @@ class MarkdownImageUtil:
         path_prefix: Optional[str] = None,
         replace: bool = True,
     ) -> Tuple[str, Dict[str, bytes]]:
-        """Extract and decode base64 images outside fenced and inline code.
+        """Extract and decode base64 images outside code blocks and spans.
 
         This method finds all base64-encoded images in the Markdown content,
         decodes them to binary format, generates unique filenames, and
@@ -463,6 +586,9 @@ class MarkdownImageUtil:
             >>> print(len(images))
             1
         """
+        if "data:image/" not in content:
+            return content, {}
+
         # Dictionary mapping generated file paths to binary image data
         images: Dict[str, bytes] = {}
 
@@ -516,7 +642,14 @@ class MarkdownImageUtil:
 
             return self.b64_pattern.sub(replace_image, prose)
 
-        text = _transform_outside_fences(content, extract_prose)
+        lines = content.split("\n")
+        chunks = []
+        for is_code, group in groupby(
+            zip(_image_code_block_flags(lines), lines), key=lambda entry: entry[0]
+        ):
+            chunk = "\n".join(line for _, line in group)
+            chunks.append(chunk if is_code else extract_prose(chunk))
+        text = "\n".join(chunks)
         logger.debug(f"Extracted {len(images)} base64 images from markdown")
         return text, images
 
