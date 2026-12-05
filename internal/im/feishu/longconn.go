@@ -150,6 +150,16 @@ func convertEvent(region Region, botOpenID string, event *larkim.P2MessageReceiv
 	}
 
 	msg := event.Event.Message
+	if sender := event.Event.Sender; sender != nil {
+		id := ""
+		if sender.SenderId != nil {
+			id = ptrStr(sender.SenderId.OpenId)
+		}
+		if !allowSender(ptrStr(sender.SenderType), id) {
+			logger.Infof(context.Background(), "[%s][RX] ignoring untrusted automation sender", region.Label)
+			return nil
+		}
+	}
 
 	// Debug: log every raw receive event so we can see exactly what the platform
 	// delivers (or doesn't). This is the single chokepoint for all message
