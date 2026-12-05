@@ -1,0 +1,31 @@
+{
+  "pr": 506,
+  "head": "228d3b0e9b16fa2363f5449f8abd88c5c182c549",
+  "checkout": "c0621fefcbd5997793fe6626690fd3e3a27f4ac5",
+  "parents": [
+    "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+    "228d3b0e9b16fa2363f5449f8abd88c5c182c549"
+  ],
+  "workflow_run": 47489052967,
+  "artifact": 15920420163,
+  "archive_sha256": "9cbe2688f1e5fa09ca5b575880dea4a737b5368163d937bb24d6bdc93dd4ef1a",
+  "checks": {
+    "runtime.jsonl": {
+      "pass_events": 48,
+      "fail": 0,
+      "skip": 0
+    },
+    "dataset.jsonl": {
+      "pass_events": 66,
+      "fail": 0,
+      "skip": 0
+    }
+  },
+  "actual_sql_receipt_contract": "PASS_BOTH_DIALECTS_X3",
+  "scope": "SQL_CORPUS_COMPLETION_MANIFEST_AND_IN_PROCESS_SERVICE_RESTART_RECEIPT_REUSE_FIXTURE_SEARCH_PROVIDER",
+  "native_bm25_quality": "NOT_RUN",
+  "live_server_process_restart": "NOT_RUN",
+  "business_ab": "NOT_RUN",
+  "deployment": "NOT_RUN",
+  "production": "NOT_RUN"
+}

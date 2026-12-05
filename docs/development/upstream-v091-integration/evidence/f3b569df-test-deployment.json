@@ -1,0 +1,171 @@
+{
+  "source": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+  "deployment": "PASS_UNIFORM_EXISTING_TEST_ENVIRONMENT",
+  "services": {
+    "frontend": {
+      "id": "1a7ddeae30320d5f45bbc6871749f49561d2b38c5d89aedd79a17484c8842d17",
+      "image_id": "sha256:6819737d10e40c8a30f7e88fd82d953a768a96347e31cb8c7e6a04543bb01d07",
+      "running": true,
+      "health": "UNREPORTED",
+      "exit_code": 0,
+      "oom_killed": false,
+      "revision": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+      "memory": 268435456,
+      "memory_swap": 268435456
+    },
+    "worker2": {
+      "id": "273d6596849efec01773fc80d2dbdb05f12ea30eb7f2349bc7f6f241335f1775",
+      "image_id": "sha256:172cd4e1d6571d09247ccc6a6eb2d63786d7304fa620837bdf021c9b29d3fb68",
+      "running": true,
+      "health": "healthy",
+      "exit_code": 0,
+      "oom_killed": false,
+      "revision": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+      "memory": 3221225472,
+      "memory_swap": 3221225472
+    },
+    "app": {
+      "id": "efccd400ae7b43e1e668560b2770edbcd343151d28eac10aeb5d734f7ba01b47",
+      "image_id": "sha256:172cd4e1d6571d09247ccc6a6eb2d63786d7304fa620837bdf021c9b29d3fb68",
+      "running": true,
+      "health": "healthy",
+      "exit_code": 0,
+      "oom_killed": false,
+      "revision": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+      "memory": 3221225472,
+      "memory_swap": 3221225472
+    },
+    "docreader": {
+      "id": "420ee44c66c3cd8cff48566e74491362b3b99606fbb2db8283fe72c7164a13e0",
+      "image_id": "sha256:4c2e3d189a7de6ccf252dce1a0a33aae7ec8cf2d0eca0bfa646d44f4ecdf9f33",
+      "running": true,
+      "health": "healthy",
+      "exit_code": 0,
+      "oom_killed": false,
+      "revision": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+      "memory": 2147483648,
+      "memory_swap": 2147483648
+    },
+    "redis": {
+      "id": "583d837845e6ef4fde8d44618c85d5e41edb6f95a9005946749fe15c174fa7ea",
+      "image_id": "sha256:426f6fb54a1b82a2254bce70e5f4a72d15c14ecd3cc70d799465b956e7a32548",
+      "running": true,
+      "health": "UNREPORTED",
+      "exit_code": 0,
+      "oom_killed": false,
+      "revision": null,
+      "memory": 536870912,
+      "memory_swap": -1
+    },
+    "entry": {
+      "id": "c78dc14c4750659cd4b096222676cb03f6ffad07eda9cfc972eea3ad478a66be",
+      "image_id": "sha256:8e69814e4e4675b190e312b03a513f5ca1de396b519af8f96e4472751ed00b51",
+      "running": true,
+      "health": "UNREPORTED",
+      "exit_code": 0,
+      "oom_killed": false,
+      "revision": "1444b404b2cc71605cac59e29579160056e1fd32",
+      "memory": 134217728,
+      "memory_swap": -1
+    },
+    "entry-preview": {
+      "id": "911afa0b5e7028ead1bef5a82378358401f738ce516b11c5629a56c1590b28b1",
+      "image_id": "sha256:8e69814e4e4675b190e312b03a513f5ca1de396b519af8f96e4472751ed00b51",
+      "running": true,
+      "health": "UNREPORTED",
+      "exit_code": 0,
+      "oom_killed": false,
+      "revision": "1444b404b2cc71605cac59e29579160056e1fd32",
+      "memory": 134217728,
+      "memory_swap": -1
+    },
+    "postgres": {
+      "id": "a28745cef55ed901626c3711b2fdf0a1cdfe56ff6dd0c6dfb1aca9c3d9670028",
+      "image_id": "sha256:d6fb8f50e25ea880d20e3acad6862931f97cb23abf4efa9c6256d2e112ed8de4",
+      "running": true,
+      "health": "healthy",
+      "exit_code": 0,
+      "oom_killed": false,
+      "revision": null,
+      "memory": 2147483648,
+      "memory_swap": -1
+    }
+  },
+  "component_health": {
+    "app": {
+      "status": "PASS",
+      "service": "app",
+      "container_id": "efccd400ae7b43e1e668560b2770edbcd343151d28eac10aeb5d734f7ba01b47",
+      "image_id": "sha256:172cd4e1d6571d09247ccc6a6eb2d63786d7304fa620837bdf021c9b29d3fb68",
+      "source": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+      "health": "healthy",
+      "samples": 9,
+      "observed_utc": "2026-12-05T07:16:31.603891+00:00",
+      "service_actions": false,
+      "mysql_operations": false
+    },
+    "worker2": {
+      "status": "PASS",
+      "service": "worker2",
+      "container_id": "273d6596849efec01773fc80d2dbdb05f12ea30eb7f2349bc7f6f241335f1775",
+      "image_id": "sha256:172cd4e1d6571d09247ccc6a6eb2d63786d7304fa620837bdf021c9b29d3fb68",
+      "source": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+      "health": "healthy",
+      "samples": 8,
+      "observed_utc": "2026-12-05T07:17:04.418830+00:00",
+      "service_actions": false,
+      "mysql_operations": false
+    },
+    "docreader": {
+      "status": "PASS",
+      "service": "docreader",
+      "container_id": "420ee44c66c3cd8cff48566e74491362b3b99606fbb2db8283fe72c7164a13e0",
+      "image_id": "sha256:4c2e3d189a7de6ccf252dce1a0a33aae7ec8cf2d0eca0bfa646d44f4ecdf9f33",
+      "source": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+      "health": "healthy",
+      "samples": 6,
+      "observed_utc": "2026-12-05T07:16:04.844674+00:00",
+      "service_actions": false,
+      "mysql_operations": false
+    }
+  },
+  "schema": {
+    "version": 3061,
+    "dirty": false,
+    "knowledge_content_clocks": true,
+    "knowledge_base_content_clocks": true,
+    "clock_trigger_count": 3,
+    "oauth_tz_column_count": 5,
+    "status": "PASS",
+    "source": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+    "utc": "2026-12-05T07:17:38.430665+00:00",
+    "mysql_operations": false
+  },
+  "entry_reload": {
+    "status": "UNCHANGED_ENTRIES_RELOADED_ONCE",
+    "utc": "2026-12-05T07:17:20.029917+00:00",
+    "source": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+    "services": [
+      {
+        "service": "entry",
+        "unchanged_container_id": "c78dc14c4750659cd4b096222676cb03f6ffad07eda9cfc972eea3ad478a66be",
+        "configuration_sha256": "031d999160cbf6729c98ae6c8bfa7371f8c5dd681339e098bc334892766ce1d6",
+        "reload_status": 0
+      },
+      {
+        "service": "entry-preview",
+        "unchanged_container_id": "911afa0b5e7028ead1bef5a82378358401f738ce516b11c5629a56c1590b28b1",
+        "configuration_sha256": "0a40d349bb2348c0eaee257e8fe444b2c1b38ab95f7b95c41fd23d443d9fde61",
+        "reload_status": 0
+      }
+    ],
+    "mysql_operations": false,
+    "configuration_or_volume_changes": false
+  },
+  "test_containers": 8,
+  "extra_test_environments": 0,
+  "mysql_operations": false,
+  "new_database_migrations": 0,
+  "business_ab": "NOT_RUN",
+  "production": "NOT_RUN"
+}

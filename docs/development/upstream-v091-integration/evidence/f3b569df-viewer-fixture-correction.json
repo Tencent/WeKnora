@@ -1,0 +1,8 @@
+{
+  "first_fixture_attempt": "FAIL_CLIENT_PASSWORD_LENGTH_EXCEEDED32",
+  "first_create_http": 400,
+  "first_attempt_retained": true,
+  "next_attempt": "NEW_DEDICATED_TEST_ACTOR_WITH_VALIDATED28_CHARACTER_PASSWORD",
+  "unknown_request_replay": false,
+  "production_permissions": false
+}

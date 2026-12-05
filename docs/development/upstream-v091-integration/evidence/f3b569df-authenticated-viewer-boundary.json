@@ -1,0 +1,37 @@
+{
+  "source": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+  "scope": "NEW_DEDICATED_TEST_VIEWER_ONLY",
+  "phase": "AUTHENTICATED_VIEWER_DENIED_ADMIN_DIAGNOSTICS_AND_ORDINARY_EVALUATION_KB",
+  "status": "PASS",
+  "existing_user_role_changes": 0,
+  "production_permission_changes": 0,
+  "model_calls_requested": 0,
+  "credentials_output": false,
+  "original_unknown_run_replayed": false,
+  "create_http": 201,
+  "member_http": 201,
+  "login_http": 200,
+  "auth_http": 200,
+  "active": true,
+  "system_admin": false,
+  "current_tenant_matches": true,
+  "roles": [
+    "viewer"
+  ],
+  "checks": [
+    {
+      "path_kind": "datasets",
+      "http": 403
+    },
+    {
+      "path_kind": "runs",
+      "http": 403
+    },
+    {
+      "path_kind": "runs",
+      "http": 403
+    }
+  ],
+  "ordinary_evaluation_kb_http": 404,
+  "utc": "2026-12-05T07:32:39.063163+00:00"
+}
