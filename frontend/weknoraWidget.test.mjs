@@ -204,3 +204,100 @@ test('WeKnora.refreshToken resets identity immediately, ignores superseded fetch
   assert.equal(widget.isReady(), false)
   widget.destroy()
 })
+
+async function testScheduledRenewal(t, firstFailure, retryResponse) {
+  const source = readFileSync(new URL('./public/weknora-widget.js', import.meta.url), 'utf8')
+  const body = new FakeElement('body')
+  const timers = new Map()
+  let nextTimerId = 0
+  const posted = []
+  let requests = 0
+  const authenticated = token => ({ ok: true, json: async () => ({ token, expiresIn: 1800 }) })
+  const window = {
+    location: { origin: 'https://host.example', href: 'https://host.example/page' },
+    addEventListener() {},
+    removeEventListener() {},
+  }
+  const context = vm.createContext({
+    window,
+    document: { body, currentScript: null, createElement: tag => new FakeElement(tag) },
+    URL,
+    console: { error() {}, warn() {} },
+    setTimeout(fn, delay) {
+      timers.set(++nextTimerId, { fn, delay })
+      return nextTimerId
+    },
+    clearTimeout(id) { timers.delete(id) },
+    fetch: async () => {
+      requests++
+      if (requests === 1) return authenticated('ems_initial')
+      if (requests === 2) return firstFailure()
+      if (requests === 3 && retryResponse) return retryResponse()
+      return authenticated('ems_renewed')
+    },
+  })
+  vm.runInContext(source, context)
+  const widget = window.WeKnora.init({
+    channel: 'channel-1',
+    tokenEndpoint: 'https://host.example/embed-token',
+    baseUrl: 'https://weknora.example',
+  })
+  t.after(() => widget.destroy())
+  const iframe = body.children[1].children[0]
+  iframe.contentWindow.postMessage = (message, origin) => posted.push([message.type, message.token, origin])
+  const flush = () => new Promise(resolve => setImmediate(resolve))
+  async function runTimer() {
+    const entry = timers.entries().next().value
+    assert.ok(entry)
+    const [id, timer] = entry
+    timers.delete(id)
+    timer.fn()
+    await flush()
+  }
+  widget.open()
+  iframe.dispatch('load')
+  await flush()
+  assert.deepEqual(posted, [['provide_token', 'ems_initial', 'https://weknora.example']])
+  assert.equal(timers.size, 1)
+  assert.equal(timers.values().next().value.delay, 1440000)
+  await runTimer()
+  assert.equal(requests, 2)
+  return { timers, runTimer, posted, widget, getRequests: () => requests }
+}
+
+for (const [name, fail] of [
+  ['HTTP 503', () => ({ ok: false, status: 503 })],
+  ['network', () => { throw new TypeError('fetch failed') }],
+]) {
+  test(`scheduled embed renewal retries once after a transient ${name} failure`, async t => {
+    const { timers, runTimer, posted, getRequests } = await testScheduledRenewal(t, fail)
+    assert.equal(timers.size, 1)
+    assert.equal(timers.values().next().value.delay, 15000)
+    await runTimer()
+    assert.equal(getRequests(), 3)
+    assert.deepEqual(posted.at(-1), ['provide_token', 'ems_renewed', 'https://weknora.example'])
+    assert.equal(timers.values().next().value.delay, 1440000)
+  })
+}
+
+test('scheduled embed renewal does not retry a token endpoint authentication error', async t => {
+  const { timers, posted } = await testScheduledRenewal(t, () => ({ ok: false, status: 401 }))
+  assert.equal(timers.size, 0)
+  assert.equal(posted.length, 1)
+})
+
+test('destroying the embed widget clears a scheduled renewal retry', async t => {
+  const { timers, widget } = await testScheduledRenewal(t, () => ({ ok: false, status: 503 }))
+  assert.equal(timers.size, 1)
+  widget.destroy()
+  assert.equal(timers.size, 0)
+})
+
+test('a failed scheduled retry does not begin an unbounded retry loop', async t => {
+  const fail = () => ({ ok: false, status: 503 })
+  const { runTimer, timers, posted, getRequests } = await testScheduledRenewal(t, fail, fail)
+  await runTimer()
+  assert.equal(getRequests(), 3)
+  assert.equal(timers.size, 0)
+  assert.equal(posted.length, 1)
+})
