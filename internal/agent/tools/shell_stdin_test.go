@@ -18,11 +18,17 @@ import (
 type stdinTestExecutor struct{}
 
 func (stdinTestExecutor) ExecShellCommand(ctx context.Context, _, command, _ string, _ time.Duration, _ map[string]string) (*sandbox.ExecuteResult, error) {
-	cmd := exec.CommandContext(ctx, "/bin/bash", "--noprofile", "--norc", "-c", command)
+	bash, err := lookupBash()
+	if err != nil {
+		return nil, err
+	}
+	cmd := exec.CommandContext(ctx, bash, "--noprofile", "--norc", "-c", command)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	err := cmd.Run()
-	return &sandbox.ExecuteResult{Stdout: stdout.String(), Stderr: stderr.String(), ExitCode: cmd.ProcessState.ExitCode()}, err
+	runErr := cmd.Run()
+	return &sandbox.ExecuteResult{
+		Stdout: stdout.String(), Stderr: stderr.String(), ExitCode: cmd.ProcessState.ExitCode(),
+	}, runErr
 }
 
 func TestShellStdinPreservesLiteralDataForTheEntireCommand(t *testing.T) {

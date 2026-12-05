@@ -52,7 +52,11 @@ func (s *inlineCacheShell) ReadSessionFile(_ context.Context, _, filePath string
 func (s *inlineCacheShell) SubmitShellJob(
 	ctx context.Context, _ interfaces.SessionRef, req ShellJobSubmitRequest,
 ) (ShellJobSubmission, error) {
-	cmd := exec.CommandContext(ctx, "/bin/bash", "-c", req.Command)
+	bash, err := lookupBash()
+	if err != nil {
+		return ShellJobSubmission{}, err
+	}
+	cmd := exec.CommandContext(ctx, bash, "-c", req.Command)
 	cmd.Dir = req.WorkDir
 	state := interfaces.WorkStateSucceeded
 	if err := cmd.Run(); err != nil {
