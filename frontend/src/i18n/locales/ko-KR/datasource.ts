@@ -588,6 +588,12 @@ export default {
     }
   },
   datasource: {
+    wecomDrive: {
+      corpId: "기업 ID",
+      corpSecret: "앱 Secret",
+      spaceId: "공간 ID",
+      spaceHint: "앱이 접근할 수 있는 공간 ID를 입력하세요. 모든 직원 공간을 자동으로 검색하지 않습니다. 업로드된 일반 파일만 지원합니다.",
+    },
     title: '데이터 소스 관리',
     description: '외부 데이터 소스를 구성하여 콘텐츠를 지식베이스에 자동 동기화',
     add: '데이터 소스 추가',
@@ -817,6 +823,7 @@ export default {
       cloudFolderLimitation: 'Confluence Cloud는 아직 스페이스 최상위 폴더 등 컨테이너 아래의 페이지를 여기에 나열할 수 없습니다. 스페이스 전체를 선택하면 함께 동기화됩니다.'
     },
     connectorDesc: {
+      wecom_drive: "앱이 접근할 수 있는 WeCom Drive 공간의 일반 파일 동기화",
       feishu: '페이슈 위키에서 문서, 스프레드시트, 파일 동기화',
       lark: 'Lark 위키에서 문서, 스프레드시트, 파일 동기화',
       feishu_drive: '페이슈 드라이브 폴더에서 문서, 스프레드시트, 파일 동기화',
@@ -832,6 +839,7 @@ export default {
       seafile: 'Seafile 라이브러리의 폴더와 파일 동기화'
     },
     connector: {
+      wecom_drive: "WeCom Drive",
       feishu: '페이슈 (Feishu)',
       lark: 'Lark (Feishu 글로벌)',
       feishu_drive: '페이슈 드라이브',

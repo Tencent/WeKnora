@@ -24,6 +24,32 @@ const flush = async () => {
   await nextTick()
 }
 
+test('WeCom Drive exposes its credentials and collapses vanished descendants under a selected folder', async () => {
+  const f = await fixture({
+    type: 'wecom_drive', settings: {},
+    resources: [
+      { external_id: 'space', name: 'Team', type: 'space', has_children: true },
+      { external_id: 'space/folder', parent_id: 'space', name: 'Policies', type: 'folder', has_children: true },
+    ],
+    dataSource: {
+      id: 'wecom-source', name: 'Team', type: 'wecom_drive',
+      credentials: { credentials: { configured: true } },
+      config: { resource_ids: ['space/folder/missing'], settings: {} },
+      sync_schedule: '0 0 */6 * * *', sync_mode: 'incremental',
+      conflict_strategy: 'overwrite', sync_deletions: false,
+    },
+  })
+  try {
+    assert.deepEqual(Array.from(f.vm.currentDef.fields, (field: any) => field.key), ['corp_id', 'corp_secret', 'space_id'])
+    assert.equal(f.vm.currentDef.fields.find((field: any) => field.key === 'corp_secret').secret, true)
+    await f.vm.nextStep()
+    await flush()
+    await f.vm.ensureChildrenLoaded('space')
+    f.vm.toggleResource('space/folder')
+    assert.deepEqual([...f.vm.selectedResourceIds], ['space/folder'])
+  } finally { f.close() }
+})
+
 async function fixture({
   configured = true,
   create = false,

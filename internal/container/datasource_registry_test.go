@@ -51,3 +51,17 @@ func TestConnectorRegistryIncludesNextcloud(t *testing.T) {
 		t.Fatal("Nextcloud must support resumable full sync with deletion reconciliation")
 	}
 }
+
+func TestConnectorRegistryIncludesWecomDrive(t *testing.T) {
+	registry, err := initConnectorRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	connector, err := registry.Get(types.ConnectorTypeWecomDrive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := connector.(datasource.FullStreamingConnector); !ok {
+		t.Fatal("WeCom Drive must support streaming full sync")
+	}
+}
