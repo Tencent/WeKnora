@@ -97,6 +97,10 @@ func (f *flowEmbedSvc) EmbedFileScope(context.Context, *types.EmbedChannel) type
 	return types.EmbedFileScope{}
 }
 
+func (f *flowEmbedSvc) EmbedMCPServiceAllowed(context.Context, *types.EmbedChannel, string) (bool, error) {
+	return true, nil
+}
+
 func (f *flowEmbedSvc) EmbedDisplayTitle(context.Context, *types.EmbedChannel) string {
 	return "AI Assistant"
 }

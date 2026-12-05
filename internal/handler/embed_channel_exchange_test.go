@@ -68,6 +68,10 @@ func (f *exchangeEmbedSvc) EmbedFileScope(context.Context, *types.EmbedChannel) 
 	return types.EmbedFileScope{}
 }
 
+func (f *exchangeEmbedSvc) EmbedMCPServiceAllowed(context.Context, *types.EmbedChannel, string) (bool, error) {
+	return true, nil
+}
+
 func (f *exchangeEmbedSvc) EmbedDisplayTitle(context.Context, *types.EmbedChannel) string {
 	return "AI Assistant"
 }

@@ -140,6 +140,12 @@ func setupEmbedVisitorE2E(t *testing.T) (
 		ID:       agentID,
 		TenantID: tenantID,
 		Name:     "Order Assistant",
+		// The channel's agent must be able to use the service; the embed
+		// OAuth endpoints scope every call to the agent's MCP selection.
+		Config: types.CustomAgentConfig{
+			MCPSelectionMode: "selected",
+			MCPServices:      []string{mcpServiceID},
+		},
 	}}
 	tenantSvc := e2eEmbedTenantService{tenant: &types.Tenant{ID: tenantID}}
 
@@ -298,6 +304,23 @@ func TestEmbedHostBoundVisitorIsolationAndRecovery(t *testing.T) {
 		IsCompleted: true,
 		CreatedAt:   time.Now().Add(-time.Minute),
 	}).Error)
+
+	// 4b. An MCP service outside the channel agent's selection must not be
+	// addressable through the embed OAuth surface, even when it belongs to the
+	// same workspace.
+	w = doReq(http.MethodGet, "/sessions/"+sessionA+"/mcp-services/other-agent-service/oauth/status",
+		tokenA, sigA, "", "")
+	require.Equal(t, http.StatusNotFound, w.Code, w.Body.String())
+	w = doReq(http.MethodPost, "/sessions/"+sessionA+"/mcp-services/other-agent-service/oauth/authorize-url",
+		tokenA, sigA, "", "{\"redirect_uri\":\"https://orders.example.com/api/v1/mcp-oauth/callback\"}")
+	require.Equal(t, http.StatusNotFound, w.Code, w.Body.String())
+
+	// 4c. The channel-scoped service still cannot register a redirect hosted
+	// outside this deployment: the registration is shared by every later
+	// authorization of the service.
+	w = doReq(http.MethodPost, "/sessions/"+sessionA+"/mcp-services/"+mcpServiceID+"/oauth/authorize-url",
+		tokenA, sigA, "", "{\"redirect_uri\":\"https://evil.example.net/api/v1/mcp-oauth/callback\"}")
+	require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 
 	// 5. Persist an OAuth token for User A under embed_visitor principal.
 	require.NoError(t, oauthRepo.SaveTokenForPrincipal(context.Background(), &types.MCPOAuthToken{

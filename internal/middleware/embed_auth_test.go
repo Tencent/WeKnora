@@ -137,6 +137,10 @@ func (f *fakeEmbedChannelService) EmbedFileScope(
 	return types.EmbedFileScope{}
 }
 
+func (f *fakeEmbedChannelService) EmbedMCPServiceAllowed(context.Context, *types.EmbedChannel, string) (bool, error) {
+	return true, nil
+}
+
 func (f *fakeEmbedChannelService) EmbedDisplayTitle(ctx context.Context, ch *types.EmbedChannel) string {
 	return ""
 }
