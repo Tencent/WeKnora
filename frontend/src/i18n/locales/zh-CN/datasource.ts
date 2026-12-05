@@ -588,6 +588,12 @@ export default {
     }
   },
   datasource: {
+    wecomDrive: {
+      corpId: "企业 ID",
+      corpSecret: "应用 Secret",
+      spaceId: "空间 ID",
+      spaceHint: "填写该应用可访问的微盘空间 ID，不能自动发现所有员工空间。仅支持上传的普通文件。",
+    },
     title: '数据源管理',
     description: '配置外部数据源，自动同步内容到知识库',
     add: '添加数据源',
@@ -817,6 +823,7 @@ export default {
       cloudFolderLimitation: 'Confluence Cloud 暂不支持在此列出空间顶层文件夹等容器下的页面；选择整个空间仍会同步它们。'
     },
     connectorDesc: {
+      wecom_drive: "同步应用可访问的企业微信微盘空间中的普通文件",
       feishu: '同步飞书知识库中的文档、表格、文件',
       lark: '同步 Lark 知识库中的文档、表格、文件（飞书国际版）',
       feishu_drive: '同步飞书云盘文件夹中的文档、表格、文件',
@@ -832,6 +839,7 @@ export default {
       seafile: '同步 Seafile 资料库中的目录与文件'
     },
     connector: {
+      wecom_drive: "企业微信微盘",
       feishu: '飞书',
       lark: 'Lark（飞书国际版）',
       feishu_drive: '飞书云盘',
