@@ -626,6 +626,14 @@ export default {
     connectionFailed: '연결 실패',
     isRequired: '은(는) 필수입니다',
     credentialsLabel: '자격 증명',
+    bitbucket: {
+      workspace: "워크스페이스 슬러그",
+      repository: "저장소 슬러그",
+      accessToken: "저장소 액세스 토큰",
+      ref: "브랜치, 태그 또는 커밋",
+      tokenHint: "Repository Read 권한이 필요합니다. Atlassian API 토큰이나 앱 비밀번호가 아닌 Bearer 저장소 액세스 토큰을 사용하세요.",
+      refHint: "비워 두면 기본 브랜치를 사용합니다. 데이터 소스마다 저장소 하나를 연결합니다.",
+    },
     gitlab: {
       baseUrl: 'GitLab URL',
       accessToken: '개인 액세스 토큰',
@@ -676,6 +684,10 @@ export default {
     guideStep1_nextcloud: 'Nextcloud에 로그인하여 선택한 폴더의 읽기 권한을 확인하세요',
     guideStep2_nextcloud: '개인 설정 → 보안 → 장치 및 세션에서 앱 비밀번호를 만드세요',
     guideStep3_nextcloud: '여기서 인증 정보를 교체한 후 리소스를 다시 불러오세요',
+    noResourcesDesc_bitbucket: "이 자격 증명으로 읽을 수 있는 저장소가 없습니다",
+    guideStep1_bitbucket: "Bitbucket Cloud URL의 워크스페이스와 저장소 슬러그 확인",
+    guideStep2_bitbucket: "Repository Read 권한이 있는 저장소 액세스 토큰 생성",
+    guideStep3_bitbucket: "여기서 자격 증명을 교체하고 다시 시도",
     noResourcesDesc_seafile: '이 토큰으로 접근할 수 있는 라이브러리가 없거나 모두 암호화 라이브러리입니다(암호화 라이브러리는 동기화할 수 없음)',
     guideStep1_seafile: 'Seafile에 로그인하여 계정이 암호화되지 않은 라이브러리를 하나 이상 읽을 수 있는지 확인하세요',
     guideStep2_seafile: '\'설정 → Web API 토큰\'에서 토큰을 생성하거나 다시 생성하세요',
@@ -817,6 +829,7 @@ export default {
       cloudFolderLimitation: 'Confluence Cloud는 아직 스페이스 최상위 폴더 등 컨테이너 아래의 페이지를 여기에 나열할 수 없습니다. 스페이스 전체를 선택하면 함께 동기화됩니다.'
     },
     connectorDesc: {
+      bitbucket: "Bitbucket Cloud 저장소의 선택한 디렉터리 동기화",
       feishu: '페이슈 위키에서 문서, 스프레드시트, 파일 동기화',
       lark: 'Lark 위키에서 문서, 스프레드시트, 파일 동기화',
       feishu_drive: '페이슈 드라이브 폴더에서 문서, 스프레드시트, 파일 동기화',
@@ -842,6 +855,7 @@ export default {
       dingtalk: 'DingTalk 문서',
       ima: 'Tencent IMA',
       rss: 'RSS / Atom 피드',
+      bitbucket: 'Bitbucket Cloud',
       gitlab: 'GitLab',
       nextcloud: 'Nextcloud',
       seafile: 'Seafile'
@@ -906,6 +920,7 @@ export default {
       loadNotFoundHint: 'folder_token이 존재하지 않거나 삭제되었습니다. 페이슈 드라이브 폴더 URL에서 복사한 토큰이 맞는지 확인하세요.'
     },
     syncError: {
+      bitbucket_empty_file: "Bitbucket 파일이 비어 있어 기존 지식 내용을 유지했습니다.",
       dingtalk_document_failed: 'DingTalk 문서를 읽을 수 없습니다. 접근 권한을 확인하고 동기화를 다시 시도하세요.',
       dingtalk_document_too_large: 'DingTalk 파일이 64 MiB 다운로드 제한을 초과하여 이번 동기화에서 건너뛰었습니다. 압축하거나 분할해 주세요.',
       dingtalk_resource_failed: 'DingTalk 리소스를 사용할 수 없습니다. 접근 권한과 선택한 리소스를 확인한 후 다시 시도하세요.',

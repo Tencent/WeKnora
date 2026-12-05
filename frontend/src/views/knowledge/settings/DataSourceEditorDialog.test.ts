@@ -211,6 +211,41 @@ test('new GitLab data sources continue to test credentials without persistence',
   } finally { f.close() }
 })
 
+test('Bitbucket Cloud credentials and selected directories pass through the existing wizard', async () => {
+  const f = await fixture({ create: true, type: 'bitbucket', settings: {}, resources: [
+    { external_id: 'root', name: 'Docs', type: 'repository', has_children: true },
+    { external_id: 'dir:docs', name: 'docs', type: 'directory', parent_id: 'root', has_children: true },
+  ] })
+  try {
+    const def = f.vm.connectorDefs.find((value: any) => value.type === 'bitbucket')
+    assert.ok(def?.available)
+    f.vm.selectType(def)
+    assert.deepEqual([...f.vm.displayedCredentialFields].map((field: any) => field.key), [
+      'workspace', 'repository', 'access_token', 'ref',
+    ])
+    assert.equal(f.vm.displayedCredentialFields[2].secret, true)
+    assert.equal(f.vm.displayedCredentialFields[3].optional, true)
+    const credentials = { workspace: 'team', repository: 'docs', access_token: 'rotated-token', ref: 'release/docs' }
+    f.vm.form.config.credentials = credentials
+    await f.vm.nextStep()
+    await flush()
+    assert.equal(f.vm.step, 2)
+    assert.deepEqual(f.calls[0], { method: 'validateCredentials', args: ['bitbucket', credentials] })
+    const draft = f.calls.find(call => call.method === 'createDataSource')
+    assert.equal(draft?.args[0].type, 'bitbucket')
+    assert.deepEqual(draft?.args[0].config.credentials, credentials)
+    await f.vm.ensureChildrenLoaded('root')
+    assert.ok(f.vm.resources.some((resource: any) => resource.external_id === 'dir:docs'))
+    f.vm.toggleResource('dir:docs')
+    await f.vm.nextStep()
+    assert.equal(f.vm.step, 3)
+    f.vm.form.config.resource_ids = f.vm.selectedResourceIds
+    assert.deepEqual(JSON.parse(JSON.stringify(f.vm.buildConfigPayload())), {
+      credentials, resource_ids: ['dir:docs'], settings: {},
+    })
+  } finally { f.close() }
+})
+
 const seafileRepoA = '0f1e2d3c-4b5a-4968-8776-655443322110'
 const seafileRepoB = 'ffffffff-0000-4000-8000-000000000001'
 

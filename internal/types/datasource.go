@@ -41,6 +41,7 @@ const (
 	ConnectorTypeIMAP        = "imap"
 	ConnectorTypeRSS         = "rss"
 	ConnectorTypeGitLab      = "gitlab"
+	ConnectorTypeBitbucket   = "bitbucket"
 	ConnectorTypeIMA         = "ima"
 	ConnectorTypeSeafile     = "seafile"
 	ConnectorTypeNextcloud   = "nextcloud"

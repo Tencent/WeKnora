@@ -812,6 +812,18 @@ const connectorDefs = computed<ConnectorDef[]>(() => [
     ],
   },
   {
+    type: 'bitbucket', available: true,
+    docUrl: 'https://developer.atlassian.com/cloud/bitbucket/rest/api-group-source/',
+    permissionDocUrl: 'https://support.atlassian.com/bitbucket-cloud/docs/using-access-tokens/',
+    permissionPageUrl: '', requiredPermissions: [],
+    fields: [
+      { key: 'workspace', labelKey: 'datasource.bitbucket.workspace', placeholder: 'my-team' },
+      { key: 'repository', labelKey: 'datasource.bitbucket.repository', placeholder: 'my-docs' },
+      { key: 'access_token', labelKey: 'datasource.bitbucket.accessToken', placeholder: '', secret: true, hintKey: 'datasource.bitbucket.tokenHint' },
+      { key: 'ref', labelKey: 'datasource.bitbucket.ref', placeholder: '', optional: true, hintKey: 'datasource.bitbucket.refHint' },
+    ],
+  },
+  {
     type: 'seafile', available: true, docUrl: 'https://help.seafile.com/',
     permissionDocUrl: '', permissionPageUrl: '', requiredPermissions: [],
     fields: [

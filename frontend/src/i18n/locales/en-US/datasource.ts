@@ -371,6 +371,14 @@ export default {
     connectionFailed: 'Connection failed',
     isRequired: 'is required',
     credentialsLabel: 'credentials',
+    bitbucket: {
+      workspace: "Workspace slug",
+      repository: "Repository slug",
+      accessToken: "Repository access token",
+      ref: "Branch, tag or commit",
+      tokenHint: "Grant Repository Read permission. Use a Bearer repository access token, not an Atlassian API token or app password.",
+      refHint: "Leave empty for the default branch. One repository per data source.",
+    },
     gitlab: {
       baseUrl: 'GitLab URL',
       accessToken: 'Personal access token',
@@ -421,6 +429,10 @@ export default {
     guideStep1_nextcloud: 'Sign in to Nextcloud and verify read access to the selected folders',
     guideStep2_nextcloud: 'Create an app password under Personal settings → Security → Devices & sessions',
     guideStep3_nextcloud: 'Replace the credentials here, then retry loading resources',
+    noResourcesDesc_bitbucket: "No repository is available with these credentials",
+    guideStep1_bitbucket: "Check the workspace and repository slugs in the Bitbucket Cloud URL",
+    guideStep2_bitbucket: "Create a repository access token with Repository Read permission",
+    guideStep3_bitbucket: "Replace the credentials here and retry",
     noResourcesDesc_seafile: 'The token can reach no libraries, or every library is encrypted (encrypted libraries cannot be synced)',
     guideStep1_seafile: 'Sign in to Seafile and confirm the account can read at least one unencrypted library',
     guideStep2_seafile: 'Generate or regenerate the token under "Settings → Web API token"',
@@ -485,11 +497,13 @@ export default {
       dingtalk: 'DingTalk Docs',
       rss: 'RSS / Atom Feed',
       ima: 'Tencent IMA',
+      bitbucket: 'Bitbucket Cloud',
       gitlab: 'GitLab',
       nextcloud: 'Nextcloud',
       seafile: 'Seafile'
     },
     connectorDesc: {
+      bitbucket: "Sync selected directories from a Bitbucket Cloud repository",
       feishu: 'Sync documents, spreadsheets and files from Feishu Wiki',
       lark: 'Sync documents, spreadsheets and files from Lark Wiki (Feishu international)',
       feishu_drive: 'Sync documents, spreadsheets and files from a Feishu Drive folder',
@@ -642,6 +656,7 @@ export default {
     hoursAgo: '{n}h ago',
     daysAgo: '{n}d ago',
     syncError: {
+      bitbucket_empty_file: "The Bitbucket file is empty; any previous knowledge was retained.",
       dingtalk_document_failed: 'DingTalk document could not be read; check access and retry the sync.',
       dingtalk_document_too_large: 'DingTalk file exceeds the 64 MiB download limit; skipped for this sync. Compress or split the file.',
       dingtalk_resource_failed: 'DingTalk resource is unavailable; check access and the saved selection, then retry.',

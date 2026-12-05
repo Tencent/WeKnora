@@ -321,6 +321,21 @@ test('Seafile picker texts and sync error codes remain localized after pruning',
   }
 })
 
+test('Bitbucket Cloud configuration and error messages exist in every locale', () => {
+  const keys = [
+    'connector.bitbucket', 'connectorDesc.bitbucket', 'noResourcesDesc_bitbucket',
+    'bitbucket.workspace', 'bitbucket.repository', 'bitbucket.accessToken',
+    'bitbucket.ref', 'bitbucket.tokenHint', 'bitbucket.refHint', 'syncError.bitbucket_empty_file',
+    ...[1, 2, 3].map(step => `guideStep${step}_bitbucket`),
+  ].map(key => `datasource.${key}`)
+  for (const key of keys) {
+    assert.ok(referencedKeys.has(key), `pruning would remove ${key}`)
+    for (const [locale, bundle] of Object.entries(LOCALE_BUNDLES)) {
+      assert.equal(typeof getLocaleValueAtPath(bundle, key), 'string', `${locale}: missing ${key}`)
+    }
+  }
+})
+
 test('Nextcloud configuration, picker and sync errors are localized and survive pruning', () => {
   const keys = [
     'connector.nextcloud', 'connectorDesc.nextcloud', 'nextcloud.baseUrl', 'nextcloud.baseUrlHint',

@@ -354,6 +354,14 @@ var ConnectorMetadataRegistry = map[string]ConnectorMetadata{
 		AuthType:     "token",
 		Capabilities: []string{"incremental", "hierarchical"},
 	},
+	types.ConnectorTypeBitbucket: {
+		Type:         types.ConnectorTypeBitbucket,
+		Name:         "Bitbucket Cloud",
+		Description:  "Sync selected directories from a Bitbucket Cloud repository",
+		Priority:     8,
+		AuthType:     "token",
+		Capabilities: []string{"incremental", "hierarchical", "deletion_sync"},
+	},
 	types.ConnectorTypeSeafile: {
 		Type:         types.ConnectorTypeSeafile,
 		Name:         "Seafile",

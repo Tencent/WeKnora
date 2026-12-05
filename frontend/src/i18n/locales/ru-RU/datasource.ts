@@ -626,6 +626,14 @@ export default {
     connectionFailed: 'Подключение не удалось',
     isRequired: 'обязательно для заполнения',
     credentialsLabel: 'учётные данные',
+    bitbucket: {
+      workspace: "Идентификатор рабочего пространства",
+      repository: "Идентификатор репозитория",
+      accessToken: "Токен доступа к репозиторию",
+      ref: "Ветка, тег или коммит",
+      tokenHint: "Нужно разрешение Repository Read. Используйте Bearer-токен репозитория, а не API-токен Atlassian или пароль приложения.",
+      refHint: "Оставьте пустым для основной ветки. Один репозиторий на источник данных.",
+    },
     gitlab: {
       baseUrl: 'URL GitLab',
       accessToken: 'Персональный токен доступа',
@@ -676,6 +684,10 @@ export default {
     guideStep1_nextcloud: 'Войдите в Nextcloud и проверьте права чтения выбранных папок',
     guideStep2_nextcloud: 'Создайте пароль приложения в разделе «Личные настройки → Безопасность → Устройства и сеансы»',
     guideStep3_nextcloud: 'Замените учётные данные здесь и повторите загрузку ресурсов',
+    noResourcesDesc_bitbucket: "Репозиторий недоступен с этими учётными данными",
+    guideStep1_bitbucket: "Проверьте идентификаторы пространства и репозитория в URL Bitbucket Cloud",
+    guideStep2_bitbucket: "Создайте токен репозитория с разрешением Repository Read",
+    guideStep3_bitbucket: "Замените учётные данные здесь и повторите попытку",
     noResourcesDesc_seafile: 'Токену недоступна ни одна библиотека, либо все библиотеки зашифрованы (зашифрованные библиотеки не синхронизируются)',
     guideStep1_seafile: 'Войдите в Seafile и убедитесь, что у аккаунта есть доступ на чтение хотя бы к одной незашифрованной библиотеке',
     guideStep2_seafile: 'Создайте или пересоздайте токен в разделе «Настройки → Web API токен»',
@@ -817,6 +829,7 @@ export default {
       cloudFolderLimitation: 'Confluence Cloud пока не может показать здесь страницы из папок верхнего уровня пространства; при выборе всего пространства они будут синхронизированы.'
     },
     connectorDesc: {
+      bitbucket: "Синхронизация выбранных каталогов репозитория Bitbucket Cloud",
       feishu: 'Синхронизация документов, таблиц и файлов из Feishu Wiki',
       lark: 'Синхронизация документов, таблиц и файлов из Lark Wiki',
       feishu_drive: 'Синхронизация документов, таблиц и файлов из папки Feishu Drive',
@@ -842,6 +855,7 @@ export default {
       dingtalk: 'Документы DingTalk',
       ima: 'Tencent IMA',
       rss: 'RSS / Atom лента',
+      bitbucket: 'Bitbucket Cloud',
       gitlab: 'GitLab',
       nextcloud: 'Nextcloud',
       seafile: 'Seafile'
@@ -906,6 +920,7 @@ export default {
       loadNotFoundHint: 'folder_token не существует или удалён. Проверьте токен, скопированный из URL папки Feishu Drive.'
     },
     syncError: {
+      bitbucket_empty_file: "Файл Bitbucket пуст; прежнее содержимое базы знаний сохранено.",
       dingtalk_document_failed: 'Не удалось прочитать документ DingTalk. Проверьте права доступа и повторите синхронизацию.',
       dingtalk_document_too_large: 'Файл DingTalk превышает лимит загрузки 64 MiB и пропущен в этой синхронизации. Сожмите или разделите файл.',
       dingtalk_resource_failed: 'Ресурс DingTalk недоступен. Проверьте права доступа и выбранные ресурсы, затем повторите попытку.',
