@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 
+	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/gin-gonic/gin"
 )
 
@@ -118,8 +119,18 @@ type ReplyMessage struct {
 	IsStreaming bool
 	// IsFinal marks the last chunk of a streaming reply.
 	IsFinal bool
+	// IsFallback reports the pipeline's explicit no-match fallback signal.
+	IsFallback bool
+	// References contains the read-only knowledge evidence collected for this answer.
+	References []*types.SearchResult
 	// Extra holds platform-specific fields.
 	Extra map[string]string
+}
+
+// AnswerOutcomeReceiver optionally receives a completed streaming answer's
+// outcome before its text is finalized on the platform. The reply is read-only.
+type AnswerOutcomeReceiver interface {
+	ReceiveAnswerOutcome(ctx context.Context, incoming *IncomingMessage, reply *ReplyMessage) error
 }
 
 // Adapter is the interface every IM platform must implement.
