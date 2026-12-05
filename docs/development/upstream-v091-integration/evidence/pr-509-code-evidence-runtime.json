@@ -1,0 +1,38 @@
+{
+  "pr": 509,
+  "head": "d4e220de4e84b0bcb5fe1cd16754ab70c8623b68",
+  "checkout": "9c97e1f3546798a0283780b55189f22cff6d9d5a",
+  "parents": [
+    "126c18b3f854335ae85457bc325d830c402ad095",
+    "d4e220de4e84b0bcb5fe1cd16754ab70c8623b68"
+  ],
+  "run": 47494270350,
+  "artifact_id": 15921644620,
+  "archive_sha256": "3d3ff75525b50daba071044e3e2e81954edd9f66d6651f4179f35808c5b98f99",
+  "summary": {
+    "runtime.jsonl": {
+      "pass_events": 48,
+      "failed_cases": [],
+      "skips": 0
+    },
+    "dataset.jsonl": {
+      "pass_events": 66,
+      "failed_cases": [],
+      "skips": 0
+    },
+    "code-baseline.jsonl": {
+      "pass_events": 0,
+      "failed_cases": [
+        "TestEvaluationOriginActualCorpusAndRestartReceipts/sqlite",
+        "TestEvaluationOriginActualCorpusAndRestartReceipts/postgres",
+        "TestEvaluationOriginActualCorpusAndRestartReceipts"
+      ],
+      "skips": 0
+    }
+  },
+  "identical_baseline": "ACTUAL_BOTH_SQL_DIALECTS_FAIL_CODE_ORIGIN_ADMISSION",
+  "candidate": "PASS_SQLITE_POSTGRES_X3_WITH_SCOPE_AND_INVALID_BYTE_CONTROLS",
+  "deployment": "NOT_RUN",
+  "business_ab": "NOT_RUN",
+  "production": "NOT_RUN"
+}

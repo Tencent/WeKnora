@@ -1,0 +1,40 @@
+{
+  "source": "f3b569df78596d84eaf4cf1c9988528a4c099e0a",
+  "scope": "ACTUAL_COMPLETED_PRIVATE_PILOT_KNOWN_DOCUMENT_CHUNKS_DENIED_TO_ORDINARY_ADMIN_AND_VIEWER",
+  "checks": [
+    {
+      "actor": "admin",
+      "endpoint_kind": "document",
+      "http_status": 404
+    },
+    {
+      "actor": "admin",
+      "endpoint_kind": "chunk_list",
+      "http_status": 404
+    },
+    {
+      "actor": "admin",
+      "endpoint_kind": "chunk_id",
+      "http_status": 404
+    },
+    {
+      "actor": "viewer",
+      "endpoint_kind": "document",
+      "http_status": 404
+    },
+    {
+      "actor": "viewer",
+      "endpoint_kind": "chunk_list",
+      "http_status": 404
+    },
+    {
+      "actor": "viewer",
+      "endpoint_kind": "chunk_id",
+      "http_status": 404
+    }
+  ],
+  "status": "PASS",
+  "private_response_or_id_output": false,
+  "model_calls_requested": 0,
+  "data_mutations": 0
+}

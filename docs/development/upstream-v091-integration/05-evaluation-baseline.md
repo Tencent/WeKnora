@@ -1,5 +1,11 @@
 # 企业知识质量评测基线
 
+## Live bounded business projection pilot at f3b569df
+
+The fixed9-question/155-record dataset version619126e18057e728dc7defbd4413b5b00f3be83aafd8e240a09038a1eed10f1e has executed once through the actual isolated BM25 center at uniform test sourcef3b569df, with9/9 questions completed. All155 authorized frozen indexed passage projections, including duplicate distractors, remain present. Per-case actual ranks and latency are retained privately and summarized in [164](164-private-pilot-and-release-acceptance.md). Its text-match Top5 hit9/9 and reciprocal-first-match0.9444 are single-version observations from source-derived questions pending review. They are not reviewed real-query300, source/citation identity grades, answer quality or baseline/candidate improvement. Standard evidence, captured document versions, corpus bytes, model selection and TopK must remain identical for the later A/B; do not replace raw business records to improve a score.
+
+The complete public3/240 run remains a retained indexing FAIL/unknown. #509 code-evidence admission has verified identical frozen-baseline failures and candidate runtime but requires full CI/merge/deployment and a fresh identified live run. No automatic replay of that unknown index invocation is allowed. Physical billing/cost changes, complete300 business evaluation and production acceptance remain NOT_RUN.
+
 ## Batch161 source checkpoint
 
 939 REVIEWED; full1242 pending303; original853 pending0. This batch adds50 first independent source reviews and2 recovered complete reviews, covering366 original changed-path instances. All52 decisions are ALREADY_PRESENT for their original purpose; later final-chain gaps remain explicitly recorded and are not treated as implemented. Existing887 records are unchanged. Per-row source is frozen70be/1be; inventory baseline221 is preserved. This is not a global current-main freshness claim. See [161-module-batch-source-review.md](161-module-batch-source-review.md) and [source evidence](evidence/batch161-source-coverage.json). Source-only: no new runtime/business/production PASS.
