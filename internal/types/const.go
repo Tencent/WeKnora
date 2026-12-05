@@ -38,6 +38,9 @@ const (
 	// in the currently active tenant (loaded by the auth middleware from
 	// the tenant_members table). See TenantRoleFromContext.
 	TenantRoleContextKey ContextKey = "TenantRole"
+	// TenantRoleTrustedContextKey distinguishes verified membership/superuser roles
+	// from the legacy RBAC audit-mode administrator fallback.
+	TenantRoleTrustedContextKey ContextKey = "TenantRoleTrusted"
 	// SessionTenantIDContextKey is the context key for session owner's tenant ID.
 	// When set (e.g. in pipeline with shared agent), session/message lookups use this instead of TenantIDContextKey.
 	SessionTenantIDContextKey ContextKey = "SessionTenantID"

@@ -84,6 +84,10 @@ type stubAgentRepoForModelDelete struct {
 	usageErr error
 }
 
+func (s *stubAgentRepoForModelDelete) SetAgentUseAccess(context.Context, uint64, string, *types.AgentUseAccess) error {
+	return nil
+}
+
 func (s *stubAgentRepoForModelDelete) CreateAgent(context.Context, *types.CustomAgent) error {
 	return nil
 }
@@ -338,6 +342,7 @@ func (s *stubTenantServiceForModelDelete) ListTenants(context.Context) ([]*types
 func (s *stubTenantServiceForModelDelete) UpdateTenant(context.Context, *types.Tenant) (*types.Tenant, error) {
 	return nil, nil
 }
+
 func (s *stubTenantServiceForModelDelete) SetChatHistoryConfig(
 	context.Context, uint64, *types.ChatHistoryConfig,
 ) error {
