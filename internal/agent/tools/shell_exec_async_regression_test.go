@@ -16,9 +16,9 @@ import (
 func TestCommandInWorkDirPreservesCommentsAndHeredocs(t *testing.T) {
 	for _, command := range []string{"printf ok # comment", "cat <<'EOF'\nok\nEOF"} {
 		t.Run(command, func(t *testing.T) {
-			plain, err := exec.Command("/bin/bash", "-c", command).CombinedOutput()
+			plain, err := exec.Command(testBash(t), "-c", command).CombinedOutput()
 			require.NoError(t, err)
-			wrapped, err := exec.Command("/bin/bash", "-c", commandInWorkDir(t.TempDir(), command)).CombinedOutput()
+			wrapped, err := exec.Command(testBash(t), "-c", commandInWorkDir(t.TempDir(), command)).CombinedOutput()
 			require.NoError(t, err, "valid shell input broke after wrapping: %s", wrapped)
 			require.Equal(t, string(plain), string(wrapped))
 		})
@@ -29,7 +29,7 @@ func TestCommandInWorkDirDoesNotRunAfterCDReturnsFailure(t *testing.T) {
 	root := t.TempDir()
 	marker := filepath.Join(root, "must-not-exist")
 	command := "printf ran > " + sandbox.ShellQuote(marker)
-	_, err := exec.Command("/bin/bash", "-c", commandInWorkDir(filepath.Join(root, "absent"), command)).CombinedOutput()
+	_, err := exec.Command(testBash(t), "-c", commandInWorkDir(filepath.Join(root, "absent"), command)).CombinedOutput()
 	require.Error(t, err)
 	_, err = os.Stat(marker)
 	require.True(t, os.IsNotExist(err))
