@@ -88,6 +88,7 @@ func NewRemoteAPIVLM(config *Config) (*RemoteAPIVLM, error) {
 
 	client, err := chat.NewRemoteChat(&chat.ChatConfig{
 		Source:        types.ModelSourceRemote,
+		ModelType:     types.ModelTypeVLLM,
 		BaseURL:       config.BaseURL,
 		ModelName:     config.ModelName,
 		APIKey:        config.APIKey,
@@ -174,6 +175,9 @@ func (v *RemoteAPIVLM) predictWithUsage(
 		// Non-empty partial output is still incomplete and must not be indexed
 		// as successful OCR. Returning an error also marks the model trace failed.
 		return "", &resp.Usage, fmt.Errorf("%w at %d tokens (finish_reason=length)", ErrTruncatedCompletion, maxTokens)
+	}
+	if opts != nil && opts.RejectTruncated && resp.FinishReason == types.FinishReasonIncomplete {
+		return "", &resp.Usage, fmt.Errorf("%w (finish_reason=%s)", ErrTruncatedCompletion, resp.FinishReason)
 	}
 	logger.Infof(ctx, "[VLM] response received, len=%d", len(content))
 	return content, &resp.Usage, nil

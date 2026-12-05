@@ -1014,10 +1014,16 @@ const formatMCPToolName = (rawName: string): string => {
 const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 const ID_LABEL_RE = /\b(knowledge_base_id|knowledge_id|chunk_id|knowledge_base_ids)\s*[:=]\s*/gi;
 
+const TOOL_NAME_ENTRIES = Object.entries(TOOL_NAME_KEYS);
+
 const sanitizeForDisplay = (text: string): string => {
   if (!text) return text;
   let result = text;
-  for (const [name, i18nKey] of Object.entries(TOOL_NAME_KEYS)) {
+  // This runs on every streamed frame, and `replaceAll` is a no-op when the
+  // name is absent — so only pay for the i18n lookup on names that occur. Plain
+  // prose mentions none of the 60+ tool names and skips every translation.
+  for (const [name, i18nKey] of TOOL_NAME_ENTRIES) {
+    if (!result.includes(name)) continue;
     result = result.replaceAll(name, i18n.global.t(i18nKey));
   }
   // Format any remaining mcp_ tool names inline

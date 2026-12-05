@@ -158,3 +158,34 @@ func TestRemoteAPIVLMReportsTruncatedCompletion(t *testing.T) {
 		})
 	}
 }
+
+func TestRemoteAPIVLMRejectsIncompleteReplyWhenRequested(t *testing.T) {
+	withVLMSSRFWhitelist(t, "127.0.0.1")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"content":[{"type":"text","text":"partial answer"}],"stop_reason":null,
+			"usage":{"input_tokens":25,"output_tokens":4,
+			"cache_read_input_tokens":10,"cache_creation_input_tokens":12}}`))
+	}))
+	defer server.Close()
+
+	v, err := NewRemoteAPIVLM(&Config{
+		BaseURL: server.URL, ModelName: "claude-sonnet-4-6", APIKey: "test-key", Provider: "anthropic",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	content, usage, err := v.predictWithUsage(
+		t.Context(), [][]byte{testPNG}, "describe the image", &PredictOptions{RejectTruncated: true},
+	)
+	if !errors.Is(err, ErrTruncatedCompletion) || content != "" {
+		t.Fatalf("predictWithUsage() = (%q, %v), want empty content and %v", content, err, ErrTruncatedCompletion)
+	}
+	if usage == nil || usage.CompletionTokens != 4 || usage.CacheReadTokens != 10 || usage.CacheWriteTokens != 12 {
+		t.Fatalf("incomplete reply usage = %+v, want 4 output, 10 cache read and 12 cache write tokens", usage)
+	}
+	content, err = v.Predict(t.Context(), [][]byte{testPNG}, "describe the image")
+	if err != nil || content != "partial answer" {
+		t.Fatalf("Predict() = (%q, %v), want partial answer", content, err)
+	}
+}
