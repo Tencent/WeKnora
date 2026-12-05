@@ -116,6 +116,28 @@ weknora agent check ag_abc     # deep: probes every KB in the agent's scope
 
 ---
 
+### Search Wiki pages and graph entities
+
+`weknora search chunks` retrieves document chunks through hybrid search. For
+Wiki page matches or the knowledge graph's entities and relationships, use
+`weknora api` with the corresponding read endpoint. Use an authenticated CLI
+profile or a `retrieve` API key with access to the selected knowledge base.
+
+```bash
+# Wiki page titles, summaries, and matching snippets from Wiki-enabled bases.
+weknora api -X POST /api/v1/wiki-search \
+  -d '{"query":"retention","knowledge_base_ids":["kb_abc"]}'
+
+# Known entity name, direct neighbors, and source chunks from one graph-enabled base.
+weknora api -X POST /api/v1/knowledge-bases/kb_abc/graph-search \
+  -d '{"query":"Acme"}'
+```
+
+Both commands return records for your application to consume. For a generated
+answer using configured knowledge sources, use [`weknora session ask`](#agent-quick-start)
+with the corresponding agent. See the [retrieval API guide](../website-docs/04-api/01-api-overview.md)
+for the lookup behavior and access requirements.
+
 ### Agent quick start
 
 For AI agents (any MCP-capable host) integrating WeKnora:
