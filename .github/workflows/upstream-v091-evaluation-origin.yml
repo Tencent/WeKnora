@@ -1,0 +1,70 @@
+name: Evaluation stored passage origins
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - internal/application/service/evaluation*.go
+      - internal/application/service/knowledge_process.go
+      - internal/evaluation/dataset/**
+      - internal/types/evaluation_origin.go
+      - internal/types/interfaces/evaluation_dataset.go
+      - frontend/src/views/evaluation/**
+      - .github/workflows/upstream-v091-evaluation-origin.yml
+permissions:
+  contents: read
+concurrency:
+  group: evaluation-origin-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  actual-corpus-and-restart-postgres-race:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: paradedb/paradedb:v0.22.2-pg17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: contract
+          POSTGRES_DB: feishu_atomic_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d feishu_atomic_test"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      GOMAXPROCS: '4'
+      FEISHU_LEGACY_TEST_DSN: postgres://postgres:contract@127.0.0.1:5432/feishu_atomic_test?sslmode=disable
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.8'
+          cache: true
+      - name: Retain exact source and run actual stored passage and restart contracts
+        run: |
+          set -euo pipefail
+          mkdir evaluation-origin-evidence
+          git rev-parse HEAD > evaluation-origin-evidence/source.txt
+          git log -1 --format=%P > evaluation-origin-evidence/parents.txt
+          git ls-files 'internal/application/service/evaluation_origin*.go' \
+            internal/types/evaluation_origin.go | xargs sha256sum > evaluation-origin-evidence/probes.sha256
+          go test -race -json -tags sqlite_fts5 -p 2 -count=3 -timeout=12m \
+            ./internal/application/service -run '^TestEvaluationOrigin' \
+            > evaluation-origin-evidence/runtime.jsonl 2> evaluation-origin-evidence/runtime.stderr
+          go test -race -json -p 2 -count=3 -timeout=4m ./internal/evaluation/dataset \
+            > evaluation-origin-evidence/dataset.jsonl 2> evaluation-origin-evidence/dataset.stderr
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          rows=[json.loads(line) for line in Path('evaluation-origin-evidence/runtime.jsonl').read_text().splitlines()]
+          assert not any(r.get('Action') in ('fail','build-fail','skip') for r in rows)
+          for dialect in ('sqlite','postgres'):
+              name='TestEvaluationOriginActualCorpusAndRestartReceipts/'+dialect
+              assert sum(r.get('Action')=='pass' and r.get('Test')==name for r in rows)==3,name
+          PY
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: evaluation-origin-${{ github.sha }}
+          path: evaluation-origin-evidence/
