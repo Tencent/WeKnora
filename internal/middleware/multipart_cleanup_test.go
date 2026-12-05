@@ -19,7 +19,11 @@ import (
 func TestMultipartFormCleanupRemovesDiskTemporaryFiles(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	tempDir := t.TempDir()
-	t.Setenv("TMPDIR", tempDir)
+	// os.TempDir reads TMPDIR on POSIX and TMP/TEMP on Windows; the multipart spool file has to land in the
+	// directory this case then looks through.
+	for _, name := range []string{"TMPDIR", "TMP", "TEMP"} {
+		t.Setenv(name, tempDir)
+	}
 
 	var body bytes.Buffer
 	writer := multipart.NewWriter(&body)
