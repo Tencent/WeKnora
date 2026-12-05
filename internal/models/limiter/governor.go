@@ -4,6 +4,7 @@ import (
 	"context"
 	"sort"
 	"sync"
+	"time"
 
 	"github.com/Tencent/WeKnora/internal/types"
 )
@@ -103,9 +104,10 @@ func RuntimeStats(ctx context.Context) ([]RuntimeStat, bool, error) {
 // available nor needed — but background ingestion can still burst the whole
 // worker pool against one provider, so we still cap concurrency locally.
 type localLimiter struct {
-	mu      sync.Mutex
-	sems    map[string]*localSemaphore
-	tracked map[string]*trackedSemaphore
+	mu          sync.Mutex
+	sems        map[string]*localSemaphore
+	tracked     map[string]*trackedSemaphore
+	nextRequest map[string]time.Time
 }
 
 // localSemaphore keeps holders across limit changes. Replacing a fixed-size
@@ -119,7 +121,11 @@ type localSemaphore struct {
 
 // NewLocalLimiter builds an in-process per-key concurrency limiter.
 func NewLocalLimiter() ModelConcurrencyLimiter {
-	return &localLimiter{sems: make(map[string]*localSemaphore), tracked: make(map[string]*trackedSemaphore)}
+	return &localLimiter{
+		sems:        make(map[string]*localSemaphore),
+		tracked:     make(map[string]*trackedSemaphore),
+		nextRequest: make(map[string]time.Time),
+	}
 }
 
 func (l *localLimiter) Acquire(ctx context.Context, key string, limit int) (func(), error) {
