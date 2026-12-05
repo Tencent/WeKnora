@@ -643,7 +643,11 @@ func (h *SystemHandler) fetchRemoteEngines(ctx context.Context, reader interface
 	if reader == nil || !reader.IsConnected() {
 		return nil
 	}
-	engines, err := reader.ListEngines(ctx, overrides)
+	// Availability checks are advisory; do not let a busy DocReader hold
+	// settings open until the caller cancels the request.
+	probeCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	engines, err := reader.ListEngines(probeCtx, overrides)
 	if err != nil {
 		logger.Warnf(ctx, "Failed to fetch remote engines from docreader: %v", err)
 		return nil
