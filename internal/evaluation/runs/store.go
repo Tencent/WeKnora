@@ -290,6 +290,29 @@ func (s *Store) Update(
 	})
 }
 
+// SealCorpus permanently isolates a historical corpus under the existing run
+// lease. No names, caller-supplied KB or creator impersonation grant access.
+func (s *Store) SealCorpus(ctx context.Context, tenant uint64, id, owner, kb string) error {
+	return s.transaction(ctx, func(tx *gorm.DB, now time.Time) error {
+		row, err := fence(tx, tenant, id, owner, now)
+		if err != nil {
+			return err
+		}
+		if kb == "" || row.KBID != kb {
+			return ErrFence
+		}
+		result := tx.Exec("UPDATE knowledge_bases SET type='evaluation',is_temporary=true WHERE id=? AND tenant_id=?",
+			kb, tenant)
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected != 1 {
+			return ErrFence
+		}
+		return nil
+	})
+}
+
 // Begin persists admission before a call or returns its exact completed receipt.
 func (s *Store) Begin(
 	ctx context.Context,

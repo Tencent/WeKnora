@@ -35,6 +35,11 @@ func NewKnowledgeBaseRepository(db *gorm.DB) interfaces.KnowledgeBaseRepository 
 
 // CreateKnowledgeBase creates a new knowledge base
 func (r *knowledgeBaseRepository) CreateKnowledgeBase(ctx context.Context, kb *types.KnowledgeBase) error {
+	tenant, _ := types.TenantIDFromContext(ctx)
+	if kb.Type == types.KnowledgeBaseTypeEvaluation && (!kb.IsTemporary ||
+		!types.EvaluationCorpusCreationAllowed(ctx) || kb.TenantID != tenant) {
+		return types.ErrPrivateKnowledgeBase
+	}
 	if owner := types.PrivateKBCreationOwner(ctx); owner != "" {
 		user, ok := types.UserIDFromContext(ctx)
 		if !ok || user != owner || types.IsSyntheticUserID(user) || !types.PrivateKBGuardsEnabled(r.db) {
@@ -233,6 +238,42 @@ func (r *knowledgeBaseRepository) ListUserKBPinIDs(
 
 // UpdateKnowledgeBase updates a knowledge base
 func (r *knowledgeBaseRepository) UpdateKnowledgeBase(ctx context.Context, kb *types.KnowledgeBase) error {
+	if types.EvaluationCorpusGuardsEnabled(r.db) {
+		return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+			var current struct {
+				ID       string
+				TenantID uint64
+				Type     string
+			}
+			query := "SELECT id,tenant_id,type FROM knowledge_bases WHERE id=?"
+			if tx.Name() == "postgres" {
+				query += " FOR UPDATE"
+			}
+			if err := tx.Raw(query, kb.ID).Scan(&current).Error; err != nil {
+				return err
+			}
+			if current.ID == "" {
+				return ErrKnowledgeBaseNotFound
+			}
+			protected, err := types.IsEvaluationCorpus(tx, current.ID)
+			if err != nil {
+				return err
+			}
+			if protected {
+				if !types.CanReadEvaluationCorpus(ctx, current.TenantID, current.ID) ||
+					kb.TenantID != current.TenantID {
+					return types.ErrPrivateKnowledgeBase
+				}
+				// Adopt historical run-associated corpora permanently. A stale
+				// Save must never publish retained data by clearing its marker.
+				kb.Type = types.KnowledgeBaseTypeEvaluation
+				kb.IsTemporary = true
+			} else if kb.Type == types.KnowledgeBaseTypeEvaluation {
+				return types.ErrPrivateKnowledgeBase
+			}
+			return tx.Model(kb).Select("*").Updates(kb).Error
+		})
+	}
 	return r.db.WithContext(ctx).Save(kb).Error
 }
 

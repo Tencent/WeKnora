@@ -145,7 +145,9 @@ type rbacGuards struct {
 	// X-API-Key principal may call. Routes opt in via the apiKeyGroup
 	// helpers below; anything not declared is denied by the gate. See
 	// middleware.APIKeyRouteAuthorizer.
-	apiKeyAuthorizer *middleware.APIKeyRouteAuthorizer
+	apiKeyAuthorizer  *middleware.APIKeyRouteAuthorizer
+	evaluationUsers   interfaces.UserService
+	evaluationMembers interfaces.TenantMemberService
 }
 
 // newRBACGuards wires the guards from the live configuration and the

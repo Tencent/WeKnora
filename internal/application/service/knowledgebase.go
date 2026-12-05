@@ -126,6 +126,10 @@ func (s *knowledgeBaseService) GetRepository() interfaces.KnowledgeBaseRepositor
 func (s *knowledgeBaseService) CreateKnowledgeBase(ctx context.Context,
 	kb *types.KnowledgeBase,
 ) (*types.KnowledgeBase, error) {
+	if kb.Type == types.KnowledgeBaseTypeEvaluation &&
+		(!kb.IsTemporary || !types.EvaluationCorpusCreationAllowed(ctx)) {
+		return nil, types.ErrPrivateKnowledgeBase
+	}
 	if !kb.WikiConfig.ValidTableProtection() {
 		return nil, errors.New("unsupported Wiki table protection policy")
 	}

@@ -24,7 +24,8 @@ type engineInfo struct {
 // CompositeRetrieveEngine implements a composite pattern for retrieval engines,
 // delegating operations to all registered engines
 type CompositeRetrieveEngine struct {
-	engineInfos []*engineInfo
+	engineInfos     []*engineInfo
+	evaluationGuard func(context.Context, types.RetrieveParams) (types.RetrieveParams, error)
 }
 
 // WithRetrieverTypes creates an independent routing view after store ownership
@@ -40,7 +41,7 @@ func (c *CompositeRetrieveEngine) WithRetrieverTypes(
 			return nil, fmt.Errorf("indexing retriever type %s unavailable", kind)
 		}
 	}
-	view := &CompositeRetrieveEngine{}
+	view := &CompositeRetrieveEngine{evaluationGuard: c.evaluationGuard}
 	for _, info := range c.engineInfos {
 		if info == nil {
 			continue
@@ -75,6 +76,13 @@ func (c *CompositeRetrieveEngine) Retrieve(ctx context.Context,
 ) ([]*types.RetrieveResult, error) {
 	return concurrentRetrieve(ctx, retrieveParams,
 		func(ctx context.Context, param types.RetrieveParams, results *[]*types.RetrieveResult, mu *sync.Mutex) error {
+			if c.evaluationGuard != nil {
+				var err error
+				param, err = c.evaluationGuard(ctx, param)
+				if err != nil {
+					return err
+				}
+			}
 			found := false
 			for _, engineInfo := range c.engineInfos {
 				if engineInfo == nil {
@@ -125,7 +133,19 @@ func NewCompositeRetrieveEngine(
 			retrieverType:  []types.RetrieverType{engineParam.RetrieverType},
 		}
 	}
-	return &CompositeRetrieveEngine{engineInfos: slices.Collect(maps.Values(engineInfos))}, nil
+	return &CompositeRetrieveEngine{
+		engineInfos: slices.Collect(maps.Values(engineInfos)), evaluationGuard: evaluationGuardFor(registry),
+	}, nil
+}
+
+func evaluationGuardFor(registry any) func(context.Context, types.RetrieveParams) (types.RetrieveParams, error) {
+	guard, ok := registry.(interface {
+		GuardEvaluationCorpora(context.Context, types.RetrieveParams) (types.RetrieveParams, error)
+	})
+	if !ok {
+		return nil
+	}
+	return guard.GuardEvaluationCorpora
 }
 
 // SupportRetriever checks if a retriever type is supported by any of the registered engines

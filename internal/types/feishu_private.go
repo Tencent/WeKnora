@@ -41,14 +41,17 @@ func PrivateKBReadUser(ctx context.Context) string {
 
 const privateKBGuard = "knowhub.private_kb_guard"
 
-type privateKBPlugin struct{}
+type privateKBPlugin struct {
+	evaluation evaluationCorpusSchema
+	private    bool
+}
 
 var privateKBTableExpression = regexp.MustCompile(
 	"(?i)^[\"`]?([a-z][a-z0-9_]*)[\"`]?(?:\\s+(?:AS\\s+)?[\"`]?([a-z][a-z0-9_]*)[\"`]?)?$",
 )
 
 func (privateKBPlugin) Name() string { return privateKBGuard }
-func (privateKBPlugin) Initialize(db *gorm.DB) error {
+func (p privateKBPlugin) Initialize(db *gorm.DB) error {
 	filter := func(tx *gorm.DB) {
 		if tx.Statement == nil {
 			return
@@ -70,6 +73,7 @@ func (privateKBPlugin) Initialize(db *gorm.DB) error {
 		case "knowledges",
 			"chunks",
 			"embeddings",
+			"lite_embeddings",
 			"wiki_pages",
 			"wiki_page_revisions",
 			"wiki_folders",
@@ -77,18 +81,26 @@ func (privateKBPlugin) Initialize(db *gorm.DB) error {
 		default:
 			return
 		}
-		user := PrivateKBReadUser(tx.Statement.Context)
-		tx.Statement.AddClause(
-			clause.Where{
-				Exprs: []clause.Expression{
-					clause.Expr{
-						SQL: "NOT EXISTS (SELECT 1 FROM feishu_private_kbs fp " +
-							"WHERE fp.kb_id = ? AND fp.owner_id <> ?)",
-						Vars: []any{clause.Column{Table: table, Name: column}, user},
+		if p.private {
+			user := PrivateKBReadUser(tx.Statement.Context)
+			tx.Statement.AddClause(
+				clause.Where{
+					Exprs: []clause.Expression{
+						clause.Expr{
+							SQL: "NOT EXISTS (SELECT 1 FROM feishu_private_kbs fp " +
+								"WHERE fp.kb_id = ? AND fp.owner_id <> ?)",
+							Vars: []any{clause.Column{Table: table, Name: column}, user},
+						},
 					},
 				},
-			},
-		)
+			)
+		}
+		if predicate := EvaluationCorpusSQL(tx, "?", "?", "?"); predicate != "" {
+			tenant, kb := EvaluationCorpusAccess(tx.Statement.Context)
+			tx.Statement.AddClause(clause.Where{Exprs: []clause.Expression{clause.Expr{
+				SQL: predicate, Vars: []any{clause.Column{Table: table, Name: column}, kb, tenant},
+			}}})
+		}
 	}
 	if err := db.Callback().Query().Before("gorm:query").Register(privateKBGuard, filter); err != nil {
 		return err
@@ -99,7 +111,11 @@ func (privateKBPlugin) Initialize(db *gorm.DB) error {
 // EnablePrivateKBGuards installs privacy checks that remain active with V2 disabled.
 func EnablePrivateKBGuards(db *gorm.DB) *gorm.DB {
 	if _, ok := db.Plugins[privateKBGuard]; !ok {
-		if err := db.Use(privateKBPlugin{}); err != nil {
+		schema, err := probeEvaluationCorpusSchema(db)
+		if err != nil {
+			panic("cannot inspect evaluation isolation metadata")
+		}
+		if err := db.Use(privateKBPlugin{evaluation: schema, private: true}); err != nil {
 			panic("cannot install private KB guards")
 		}
 	}
@@ -111,8 +127,8 @@ func PrivateKBGuardsEnabled(db *gorm.DB) bool {
 	if db == nil || db.Config == nil {
 		return false
 	}
-	_, ok := db.Plugins[privateKBGuard]
-	return ok
+	guard, ok := db.Plugins[privateKBGuard].(privateKBPlugin)
+	return ok && guard.private
 }
 
 // PrivateKBOwner loads the persisted owner; an ordinary KB has no private owner.
@@ -143,6 +159,9 @@ func CheckPrivateKBRead(db *gorm.DB, knowledge, kb string) error {
 	}
 	if kb == "" {
 		return nil
+	}
+	if err := CheckEvaluationCorpusRead(db, kb); err != nil {
+		return err
 	}
 	owner, err := PrivateKBOwner(db, kb)
 	if err != nil {
