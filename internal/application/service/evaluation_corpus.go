@@ -18,22 +18,52 @@ func evaluationPassageCorpus(
 	ctx context.Context, provider interfaces.DatasetService, reference string,
 	pairs []*types.QAPair, requireComplete bool,
 ) ([]string, error) {
+	material, err := evaluationCorpusMaterial(ctx, provider, reference, pairs, requireComplete)
+	return material.text, err
+}
+
+type evaluationCorpusInput struct {
+	text    []string
+	origins []evaldata.Passage
+}
+
+func evaluationCorpusMaterial(
+	ctx context.Context, provider interfaces.DatasetService, reference string,
+	pairs []*types.QAPair, requireComplete bool,
+) (evaluationCorpusInput, error) {
+	if typed, ok := provider.(interfaces.EvaluationDatasetOriginProvider); ok && evaluationBinding(ctx) != nil {
+		corpus, err := typed.DatasetCorpus(ctx, reference)
+		if err != nil {
+			return evaluationCorpusInput{}, err
+		}
+		if corpus != nil {
+			if _, err := prepareEvaluationOrigins(reference, corpus); err != nil {
+				return evaluationCorpusInput{}, err
+			}
+			texts := make([]string, len(corpus))
+			for i := range corpus {
+				texts[i] = corpus[i].Text
+			}
+			return evaluationCorpusInput{text: texts, origins: corpus}, nil
+		}
+	}
 	if full, ok := provider.(interfaces.EvaluationDatasetCorpusProvider); ok {
 		passages, err := full.DatasetPassages(ctx, reference)
 		if err != nil {
-			return nil, err
+			return evaluationCorpusInput{}, err
 		}
 		if passages != nil {
 			if len(passages) == 0 {
-				return nil, errors.New("evaluation dataset corpus is empty")
+				return evaluationCorpusInput{}, errors.New("evaluation dataset corpus is empty")
 			}
-			return passages, nil
+			return evaluationCorpusInput{text: passages}, nil
 		}
 	}
 	if requireComplete {
-		return nil, errors.New("no-answer evaluation requires a complete versioned corpus")
+		return evaluationCorpusInput{}, errors.New("no-answer evaluation requires a complete versioned corpus")
 	}
-	return getPassageList(pairs)
+	passages, err := getPassageList(pairs)
+	return evaluationCorpusInput{text: passages}, err
 }
 
 // getPassageList orders existing passages by their dataset IDs without allocating

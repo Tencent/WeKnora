@@ -387,3 +387,20 @@ test('evaluation A/B report rejects incomplete pages and reports failure without
   assert.match(vm.error, /不完整/)
   assert.equal(vm.busy, false)
 })
+
+test('origin manifest is retained across pages of one run and cleared across run and workspace changes',async t=>{
+  const manifest={contract:'evaluation-passage-origin-v1',run_id:'first',tenant_id:1,entries:[]}
+  const {vm,auth}=mount(t,{detail:async(id:string,page:number)=>({data:reportRun(id),
+    items:page===0 && id==='first'?[{index:-1,run_id:id,state:'completed',outcome:{origin_manifest:manifest}}]:[]})})
+  await flush()
+  await vm.select('first',0)
+  assert.deepEqual(vm.originManifest,manifest)
+  await vm.select('first',20)
+  assert.deepEqual(vm.originManifest,manifest)
+  await vm.select('second',20)
+  assert.equal(vm.originManifest,undefined)
+  await vm.select('first',0)
+  auth.effectiveTenantId=2;auth.effectiveTenantId=1
+  await flush()
+  assert.equal(vm.originManifest,undefined)
+})

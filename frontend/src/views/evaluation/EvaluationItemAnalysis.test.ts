@@ -7,13 +7,44 @@ import { compileScript, parse } from '@vue/compiler-sfc'
 import { fixture } from '../../test-utils/vueFixture.ts'
 import type { EvaluationItem } from '../../api/evaluation.ts'
 
-async function render(t:TestContext, input:unknown, outcome:unknown, index=0) {
+async function render(t:TestContext, input:unknown, outcome:unknown, index=0, extra:Record<string,unknown>={}) {
   const {descriptor}=parse(readFileSync(new URL('./EvaluationItemAnalysis.vue',import.meta.url),'utf8'))
   const source=compileScript(descriptor,{id:'evaluation-item-analysis',inlineTemplate:true}).content
   const component=fixture(t).evaluate(source,{vue}).default
-  const item:EvaluationItem={index,state:'completed',latency_ms:10,input,outcome}
-  return renderToString(vue.createSSRApp(component,{item}))
+  const item:EvaluationItem={index,state:'completed',latency_ms:10,input,outcome,run_id:'run'}
+  return renderToString(vue.createSSRApp(component,{item,...extra}))
 }
+
+test('source bindings resolve a single retained manifest and reject other run, tenant and chunk identities',async t=>{
+  const datasetId='jsonl:source-fixture:'+ 'a'.repeat(64)
+  const origin={contract:'evaluation-passage-origin-v1',dataset_reference:datasetId,
+    passage_id:'original-00123',title:'<script>source title</script>',
+    source:{document_id:'declared-original-doc',document_version:'v4'}}
+  const manifest={contract:origin.contract,run_id:'run',tenant_id:7,dataset_reference:datasetId,
+    knowledge_base_id:'isolated',knowledge_id:'document',
+    entries:[{chunk_id:'chunk',origin}]}
+  const outcome={origin_contract:origin.contract,
+    search:[{id:'chunk',knowledge_base_id:'isolated',knowledge_id:'document',content:'00123, 12.50%'}],
+    search_origins:[{status:'verified_stored_chunk',chunk_id:'chunk',manifest_entry:0}]}
+  const props={originManifest:manifest,runId:'run',tenantId:7,datasetId}
+  const cases=[{}, {runId:'other'},{tenantId:8},{datasetId:'other'},
+    {originManifest:{...manifest,run_id:'other'}},{originManifest:{...manifest,entries:[{chunk_id:'other',origin}]}},
+    {originManifest:{...manifest,knowledge_base_id:'other'}},{originManifest:{...manifest,knowledge_id:'other'}},
+    {item:{index:0,state:'completed',latency_ms:10,input:{},outcome,run_id:'other'}},
+  ]
+  for(const [index,change] of cases.entries()){
+    await t.test('binding-'+index,async child=>{
+      const html=await render(child,{},outcome,0,{...props,...change})
+      if(index===0){
+        assert.ok(html.includes('declared-original-doc') && html.includes('v4') && html.includes('原始'))
+        assert.ok(html.includes('&lt;script&gt;source title&lt;/script&gt;') && !html.includes('<script>'))
+      }else{
+        assert.ok(!html.includes('declared-original-doc'))
+        assert.ok(html.includes('来源回执未加载或不匹配'))
+      }
+    })
+  }
+})
 
 test('analysis renders exact saved order, scores, row identities and escaped source text',async t=>{
   const html=await render(t,{

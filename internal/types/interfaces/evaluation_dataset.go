@@ -21,6 +21,20 @@ type EvaluationDatasetCorpusProvider interface {
 	DatasetPassages(context.Context, string) ([]string, error)
 }
 
+// EvaluationDatasetOriginProvider preserves the immutable corpus identities and
+// declared sources. Nil retains the existing legacy corpus behavior.
+type EvaluationDatasetOriginProvider interface {
+	DatasetCorpus(context.Context, string) ([]evaldata.Passage, error)
+}
+
+// EvaluationKnowledgeCorpusCreator adds source receipts without changing the
+// legacy passage API or treating dataset IDs as database chunk primary keys.
+type EvaluationKnowledgeCorpusCreator interface {
+	CreateEvaluationCorpus(context.Context, string, string, []evaldata.Passage) (
+		*types.Knowledge, *types.EvaluationCorpusManifest, error,
+	)
+}
+
 // EvaluationDatasetAdmission rejects unsupported immutable dataset kinds before
 // creating temporary knowledge bases or resolving/invoking any model.
 type EvaluationDatasetAdmission interface {

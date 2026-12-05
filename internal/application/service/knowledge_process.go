@@ -176,11 +176,16 @@ func (s *knowledgeService) processDocumentFromPassage(ctx context.Context,
 			continue
 		}
 		end += len([]rune(p))
+		origin, err := evaluationParsedOrigin(ctx, kb, i, p)
+		if err != nil {
+			return err
+		}
 		chunks = append(chunks, types.ParsedChunk{
-			Content: p,
-			Seq:     i,
-			Start:   start,
-			End:     end,
+			Content:  p,
+			Metadata: origin,
+			Seq:      i,
+			Start:    start,
+			End:      end,
 		})
 		start = end
 	}
