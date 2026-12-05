@@ -222,10 +222,20 @@ export function useSandboxTerminal(
         return
       }
       ws = socket
-    } catch {
+    } catch (err: unknown) {
       ws = null
       if (disposed) return
+      const httpStatus = err && typeof err === 'object'
+        ? (err as { $httpStatus?: number }).$httpStatus
+        : undefined
+      if (httpStatus === 401 || httpStatus === 403) {
+        status.value = 'unauthorized'
+        return
+      }
       status.value = 'error'
+      // A removed/inaccessible session cannot recover through redialing.
+      // Keep the existing manual retry action available.
+      if (httpStatus === 404) return
       scheduleReconnect()
       return
     } finally {
