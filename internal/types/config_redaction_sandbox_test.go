@@ -422,3 +422,31 @@ func TestMergeSandboxConfigRejectsCredentialRetargeting(t *testing.T) {
 	}
 	require.Equal(t, "replacement", mustMergeSandbox(t, next, old).Cube.APIKey)
 }
+
+func TestMergeSandboxE2BHeadersStayWithTheirHost(t *testing.T) {
+	old := &TenantSandboxConfig{
+		SandboxType: "e2b",
+		Network: &SandboxNetworkPolicy{E2BHostRules: []E2BHostRule{{
+			Host: "first.example", Headers: map[string]string{"X-Key": "stored-value"},
+		}}},
+	}
+	next := SandboxConfigForResponse(old, true)
+	rule := &next.Network.E2BHostRules[0]
+	require.Equal(t, RedactedSecretPlaceholder, rule.Headers["X-Key"])
+
+	rule.Host = "second.example"
+	got, err := MergeSandboxConfigForUpdate(next, old)
+	require.Error(t, err)
+	require.Nil(t, got)
+
+	rule.Host = "FIRST.example"
+	rule.Headers = map[string]string{"x-key": RedactedSecretPlaceholder}
+	got = mustMergeSandbox(t, next, old)
+	require.Equal(t, "stored-value", got.Network.E2BHostRules[0].Headers["x-key"])
+
+	rule.Host = "second.example"
+	rule.Headers["x-key"] = "replacement"
+	got = mustMergeSandbox(t, next, old)
+	require.Equal(t, "replacement", got.Network.E2BHostRules[0].Headers["x-key"])
+	require.Equal(t, "stored-value", old.Network.E2BHostRules[0].Headers["X-Key"])
+}
