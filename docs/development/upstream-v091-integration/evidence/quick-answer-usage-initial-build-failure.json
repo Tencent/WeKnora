@@ -1,0 +1,11 @@
+{
+  "source_head": "f928de0ae5978348a02cd524e08839df680f62d9",
+  "run": 47514098734,
+  "artifact": 15930282879,
+  "artifact_sha256": "af45a357a46ad6d3f601e7ef45c98afd8a2f573674bdd49fa417cfaf1bc621f9",
+  "result": "FAIL",
+  "stage": "candidate package compilation",
+  "cause": "Restored upstream regression copied an already-existing syncEventBus.finalAnswerEvents test helper. Reuse the existing helper instead.",
+  "runtime_candidate": "NOT_RUN",
+  "behavior_assertions_relaxed": false
+}

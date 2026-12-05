@@ -52,21 +52,6 @@ func TestStreamKeepsUsageTrailerAfterFinish(t *testing.T) {
 	require.Equal(t, 1, closed)
 }
 
-func (b *syncEventBus) finalAnswerEvents() []event.AgentFinalAnswerData {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	var out []event.AgentFinalAnswerData
-	for _, evt := range b.events {
-		if evt.Type != types.EventType(event.EventAgentFinalAnswer) {
-			continue
-		}
-		if data, ok := evt.Data.(event.AgentFinalAnswerData); ok {
-			out = append(out, data)
-		}
-	}
-	return out
-}
-
 func TestStreamReportsEmptyLengthTruncation(t *testing.T) {
 	bus := &syncEventBus{}
 	model := &openStreamChat{closeStream: true, chunks: []types.StreamResponse{

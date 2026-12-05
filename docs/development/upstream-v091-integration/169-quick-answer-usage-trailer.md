@@ -13,3 +13,7 @@ The continuation of upstream truncation patches 78d7d862/407b1840 remains intact
 Local gofumpt and git diff checks: PASS. Windows package execution: NOT_RUN due the documented native-link/preparation constraint. Linux workflow copies the identical three trailer/completion fixtures onto frozen main4af36d5c, requires the actual expected failures, then runs stream/fallback/truncation/completion race cases three times. Cloud result: NOT_RUN at preparation. All model streams are fixtures; no paid calls or business data are used.
 
 Test deployment, real provider/client usage-trailer acceptance, model cost/billing comparison and production deployment: NOT_RUN. Running test release remains a06c65e6. This feature adds no migration, corpus/index rebuild, production data operation or source-review count. Formal reviewed952/full1242 remaining290 is unchanged; the private follow-up source batch is not yet published.
+
+## Initial cloud compile correction
+
+Run47514098734 failed before runtime because restoring native stream regressions also duplicated an existing finalAnswerEvents test helper. The duplicate was removed and the existing helper reused. The exact failed head/artifact receipt is retained under evidence/. No behavior assertion was relaxed; runtime remains NOT_RUN pending the corrected head.
