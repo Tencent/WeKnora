@@ -73,6 +73,16 @@ export default {
     confirmRemove: '제거 확인'
   },
   graphSettings: {
+    importExample: 'JSON 예제 가져오기',
+    exportExample: 'JSON 예제 내보내기',
+    exampleImported: '예제를 가져왔습니다. 적용하려면 현재 양식을 제출해 주세요.',
+    exampleImport: {
+      invalidJson: '잘못된 JSON입니다. JSON 예제 파일을 선택해 주세요.',
+      invalidShape: '예제에는 문서 형식에 맞는 텍스트, 관계 유형, 개체 및 관계가 필요합니다.',
+      invalidReferences: '개체 이름은 고유해야 하며 관계 양쪽은 기존 개체를 참조해야 합니다.',
+      tooLarge: '한도: 256 KB, 텍스트 5000자, 유형 50개, 개체 100개, 관계 200개.',
+      readFailed: '예제 파일을 읽거나 다운로드할 수 없습니다. 다시 시도해 주세요.'
+    },
     title: '지식 그래프 설정',
     description: '엔티티-관계 추출 기능을 구성하여 텍스트에서 자동으로 엔티티와 관계를 추출하여 지식 그래프를 구축합니다 (참고: Wiki의 \'페이지 링크 그래프\'와는 다릅니다. 후자는 Wiki 페이지 간의 참조 관계를 보여주며, 이쪽은 LLM이 추출한 엔티티-관계 그래프입니다)',
     enableLabel: '엔티티 관계 추출 활성화',

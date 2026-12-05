@@ -73,6 +73,16 @@ export default {
     confirmRemove: '確認移除'
   },
   graphSettings: {
+    importExample: '匯入 JSON 範例',
+    exportExample: '匯出 JSON 範例',
+    exampleImported: '範例已匯入，提交目前表單後生效',
+    exampleImport: {
+      invalidJson: 'JSON 格式無效，請選擇 JSON 範例檔案',
+      invalidShape: '範例須依文件格式包含文字、關係類型、實體及關係',
+      invalidReferences: '實體名稱須唯一，關係的兩端須引用現有實體',
+      tooLarge: '範例上限：256 KB、5000 字元文字、50 個類型、100 個實體及 200 條關係',
+      readFailed: '無法讀取或下載範例檔案，請重試'
+    },
     title: '知識圖譜設定',
     description: '設定實體-關係提取功能，自動從文字中抽取實體和關係建構知識圖譜（注意：這與 Wiki 知識庫中的「頁面連結圖譜」是兩回事──前者是基於 LLM 的實體-關係圖，後者是 Wiki 頁面之間的引用關係圖）',
     enableLabel: '啟用實體關係提取',

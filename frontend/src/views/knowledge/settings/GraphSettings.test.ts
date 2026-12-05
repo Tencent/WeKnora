@@ -5,6 +5,7 @@ import { runInNewContext } from 'node:vm'
 import { compileScript, parse } from '@vue/compiler-sfc'
 import ts from 'typescript'
 import * as vue from 'vue'
+import * as graphExample from './graphExample.ts'
 
 const { descriptor } = parse(readFileSync(new URL('./GraphSettings.vue', import.meta.url), 'utf8'))
 const script = compileScript(descriptor, { id: 'graph-settings-test', inlineTemplate: true }).content
@@ -47,10 +48,16 @@ const flush = async () => {
 
 type Request = { force: boolean; resolve: (info: unknown) => void; reject: (error: Error) => void }
 
-function fixture(t: TestContext, embedded: boolean) {
+function fixture(t: TestContext, embedded: boolean, allowEdits = false) {
   const requests: Request[] = []
   const events: unknown[] = []
   const opened: unknown[][] = []
+  const errors: string[] = []
+  const successes: string[] = []
+  const downloads: { href: string; download: string }[] = []
+  const blobs: Blob[] = []
+  const revoked: string[] = []
+  const timers: Array<() => void> = []
   const graphExtract = {
     enabled: true,
     text: 'A sample passage',
@@ -72,13 +79,25 @@ function fixture(t: TestContext, embedded: boolean) {
     exports,
     console: { error() {} },
     window: { open: (...args: unknown[]) => opened.push(args) },
+    Blob,
+    URL: {
+      createObjectURL: (blob: Blob) => { blobs.push(blob); return 'blob:graph-example' },
+      revokeObjectURL: (url: string) => revoked.push(url),
+    },
+    document: {
+      createElement: () => ({ href: '', download: '', click() { downloads.push({ href: this.href, download: this.download }) } }),
+    },
+    setTimeout: (callback: () => void) => { timers.push(callback) },
     require(name: string) {
       if (name === 'vue') return vue
       if (name === 'vue-i18n') return { useI18n: () => ({ t: (key: string) => key }) }
       if (name === '@/stores/editorResources') return { useEditorResourcesStore: () => store }
       if (name === '@/stores/auth') return { useAuthStore: () => ({ hasRole: () => true }) }
       if (name === '@/utils/docsUrl') return { docsUrl: () => 'https://example.com/knowledge-graph' }
-      if (name === 'tdesign-vue-next') return { MessagePlugin: {} }
+      if (name === 'tdesign-vue-next') return { MessagePlugin: {
+        error: (message: string) => errors.push(message), success: (message: string) => successes.push(message),
+      } }
+      if (name === './graphExample') return graphExample
       if (name === '@/api/initialization') return {
         extractTextRelations: () => assert.fail('Availability checks must not extract relations'),
         fabriText: () => assert.fail('Availability checks must not generate text'),
@@ -102,9 +121,9 @@ function fixture(t: TestContext, embedded: boolean) {
   const root = node('root')
   app.mount(root)
   t.after(() => {
-    app.unmount()
+    if (app._instance) app.unmount()
     assert.deepEqual(graphExtract, snapshot)
-    assert.deepEqual(events, [])
+    if (!allowEdits) assert.deepEqual(events, [])
   })
   const elements = (type: string) => all(root, el => el.type === type)
   const classes = (name: string) => all(root, el => hasClass(el, name))
@@ -145,11 +164,123 @@ function fixture(t: TestContext, embedded: boolean) {
   }
   assert.equal(requests.length, 1)
   assert.equal(requests[0]!.force, false)
-  return { requests, elements, opened, retry, expectState }
+  return { requests, elements, opened, retry, expectState, events, errors, successes, downloads, blobs, revoked, timers,
+    unmount: () => app.unmount(),
+    replaceConfig: (config: unknown) => { app._instance!.props.graphExtract = config },
+  }
 }
+
+const importedExample = {
+  text: 'Ada wrote Notes.', tags: ['Author'],
+  nodes: [{ name: 'Ada', attributes: ['Mathematician'] }, { name: 'Notes', attributes: [] }],
+  relations: [{ node1: 'Ada', node2: 'Notes', type: 'Author' }],
+}
+
+const importFile = (f: ReturnType<typeof fixture>, text: () => Promise<string>, size = 100) => {
+  const input = { files: [{ size, text }], value: 'example.json' }
+  const result = f.elements('input').find(el => el.props.type === 'file')!.props.onChange({ target: input })
+  assert.equal(input.value, '', 'the same file can be selected again')
+  return result as Promise<void>
+}
+
+test('import replaces only validated example fields and export round-trips the data', async t => {
+  const f = fixture(t, false, true)
+  f.requests[0]!.resolve({ graph_database_engine: 'Neo4j' })
+  await flush()
+  await importFile(f, async () => JSON.stringify({ ...importedExample, enabled: false, customInstructions: 'ignored' }))
+  await vue.nextTick()
+  assert.equal(f.events.length, 1)
+  const updated = f.events[0] as any
+  assert.equal(updated.enabled, true)
+  assert.equal(updated.customInstructions, 'Extract authors and their books.')
+  assert.deepEqual(JSON.parse(JSON.stringify(updated.nodes)), importedExample.nodes)
+  assert.deepEqual(f.successes, ['graphSettings.exampleImported'])
+  f.elements('t-button').find(el => textOf(el).trim() === 'graphSettings.exportExample')!.props.onClick()
+  assert.deepEqual(f.downloads, [{ href: 'blob:graph-example', download: 'weknora-graph-example.json' }])
+  assert.deepEqual(JSON.parse(await f.blobs[0]!.text()), importedExample)
+  f.timers[0]!()
+  assert.deepEqual(f.revoked, ['blob:graph-example'])
+})
+
+test('invalid imports keep existing fields and do not emit configuration changes', async t => {
+  const f = fixture(t, true)
+  f.requests[0]!.resolve({ graph_database_engine: 'Neo4j' })
+  await flush()
+  await importFile(f, async () => JSON.stringify({ ...importedExample, nodes: [] }))
+  assert.deepEqual(f.errors, ['graphSettings.exampleImport.invalidShape'])
+  f.expectState('enabled')
+  await importFile(f, async () => { throw new Error('read failed') })
+  assert.equal(f.errors.at(-1), 'graphSettings.exampleImport.readFailed')
+  await importFile(f, async () => assert.fail('oversized files must not be read'), graphExample.MAX_GRAPH_EXAMPLE_BYTES + 1)
+  assert.equal(f.errors.at(-1), 'graphSettings.exampleImport.tooLarge')
+})
+
+test('a newer import supersedes a pending file read', async t => {
+  const f = fixture(t, false, true)
+  f.requests[0]!.resolve({ graph_database_engine: 'Neo4j' })
+  await flush()
+  let finish!: (text: string) => void
+  const pending = importFile(f, () => new Promise<string>(resolve => { finish = resolve }))
+  await importFile(f, async () => JSON.stringify(importedExample))
+  finish(JSON.stringify({ ...importedExample, text: 'stale' }))
+  await pending
+  assert.equal(f.events.length, 1)
+  assert.equal((f.events[0] as any).text, importedExample.text)
+})
+
+test('unmount discards a pending file read without notifications or writes', async t => {
+  const f = fixture(t, true)
+  f.requests[0]!.resolve({ graph_database_engine: 'Neo4j' })
+  await flush()
+  let finish!: (text: string) => void
+  const pending = importFile(f, () => new Promise<string>(resolve => { finish = resolve }))
+  f.unmount()
+  finish(JSON.stringify(importedExample))
+  await pending
+  assert.deepEqual(f.errors, [])
+  assert.deepEqual(f.successes, [])
+})
+
+test('clearing the example supersedes a pending file read', async t => {
+  const f = fixture(t, false, true)
+  f.requests[0]!.resolve({ graph_database_engine: 'Neo4j' })
+  await flush()
+  let finish!: (text: string) => void
+  const pending = importFile(f, () => new Promise<string>(resolve => { finish = resolve }))
+  await vue.nextTick()
+  const extract = f.elements('t-button').find(el => textOf(el).trim() === 'graphSettings.startExtraction')!
+  assert.equal(extract.props.disabled, true, 'LLM extraction must not race a pending import')
+  f.elements('t-button').find(el => textOf(el).trim() === 'graphSettings.clearExample')!.props.onClick()
+  finish(JSON.stringify(importedExample))
+  await pending
+  assert.equal(f.events.length, 1)
+  assert.equal((f.events[0] as any).text, '')
+  assert.ok(!f.successes.includes('graphSettings.exampleImported'))
+})
+
+test('switching knowledge base configuration discards a pending file read', async t => {
+  const f = fixture(t, true)
+  f.requests[0]!.resolve({ graph_database_engine: 'Neo4j' })
+  await flush()
+  let finish!: (text: string) => void
+  const pending = importFile(f, () => new Promise<string>(resolve => { finish = resolve }))
+  f.replaceConfig({ ...importedExample, enabled: false, customInstructions: 'another knowledge base' })
+  await vue.nextTick()
+  finish(JSON.stringify(importedExample))
+  await pending
+  assert.equal(f.events.length, 0)
+  assert.deepEqual(f.successes, [])
+})
 
 for (const embedded of [false, true]) {
   const mode = embedded ? 'embedded' : 'standalone'
+
+  test(`${mode}: graph examples can be imported without invoking an LLM`, async t => {
+    const f = fixture(t, embedded)
+    f.requests[0]!.resolve({ graph_database_engine: 'Neo4j' })
+    await flush()
+    assert.ok(f.elements('t-button').some(el => textOf(el).trim() === 'graphSettings.importExample'))
+  })
 
   test(`${mode}: pending system information does not show a disabled database warning`, async t => {
     const f = fixture(t, embedded)
