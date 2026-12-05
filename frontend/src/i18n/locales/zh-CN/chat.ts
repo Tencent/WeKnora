@@ -126,6 +126,19 @@ export default {
     reconnectShort: '等待浏览器重连'
   },
   chat: {
+    readAloud: {
+      empty: '这条回复没有可朗读的正文。',
+      play: '朗读回复',
+      pause: '暂停朗读',
+      resume: '继续朗读',
+      stop: '停止朗读',
+      options: '朗读设置',
+      optionsHint: '开始朗读前设置语速和音量。',
+      rate: '语速',
+      volume: '音量',
+      unavailable: '当前浏览器不支持朗读',
+      failed: '朗读失败，请检查浏览器或系统语音。',
+    },
     memoryUsedCount: '本次使用了 {count} 条记忆',
     memoryForget: '删除这条记忆',
     memoryForgotten: '已删除这条记忆',

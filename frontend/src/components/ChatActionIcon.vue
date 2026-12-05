@@ -2,7 +2,10 @@
   <svg class="chat-action-icon" width="18" height="18" viewBox="0 0 24 24" fill="none"
     stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"
     aria-hidden="true" focusable="false">
-    <template v-if="name === 'copy'">
+    <template v-if="name === 'sound'">
+      <path d="M11 5 6 9H3v6h3l5 4V5Zm4 3a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14" />
+    </template>
+    <template v-else-if="name === 'copy'">
       <rect x="4" y="8" width="12" height="13" rx="3" />
       <path d="M9 8V6a3 3 0 0 1 3-3h6a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3h-2" />
     </template>
@@ -49,6 +52,6 @@
 
 <script setup lang="ts">
 defineProps<{
-  name: 'copy' | 'git-branch' | 'rollback' | 'bookmark-add' | 'folder' | 'info-circle' | 'play' | 'resume' | 'pause' | 'edit' | 'delete'
+  name: 'copy' | 'git-branch' | 'rollback' | 'bookmark-add' | 'folder' | 'info-circle' | 'play' | 'resume' | 'pause' | 'edit' | 'delete' | 'sound'
 }>()
 </script>

@@ -349,6 +349,19 @@ export default {
     }
   },
   chat: {
+    readAloud: {
+      empty: 'この回答には読み上げられる本文がありません。',
+      play: '回答を読み上げる',
+      pause: '読み上げを一時停止',
+      resume: '読み上げを再開',
+      stop: '読み上げを停止',
+      options: '読み上げ設定',
+      optionsHint: '開始前に速度と音量を設定してください。',
+      rate: '速度',
+      volume: '音量',
+      unavailable: 'このブラウザーは読み上げに対応していません',
+      failed: '読み上げに失敗しました。ブラウザーまたはシステムの音声を確認してください。',
+    },
     memoryUsedCount: '{count}件のメモリを使用',
     memoryForget: 'このメモリを削除',
     memoryForgotten: 'メモリを削除しました',

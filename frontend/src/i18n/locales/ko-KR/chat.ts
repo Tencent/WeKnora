@@ -126,6 +126,19 @@ export default {
     reconnectShort: '재연결 대기 중'
   },
   chat: {
+    readAloud: {
+      empty: '이 답변에는 읽을 수 있는 본문이 없습니다.',
+      play: '답변 읽기',
+      pause: '읽기 일시 중지',
+      resume: '읽기 계속',
+      stop: '읽기 중지',
+      options: '읽기 설정',
+      optionsHint: '시작 전에 속도와 음량을 설정하세요.',
+      rate: '속도',
+      volume: '음량',
+      unavailable: '이 브라우저에서는 읽기를 지원하지 않습니다',
+      failed: '읽기에 실패했습니다. 브라우저 또는 시스템 음성을 확인하세요.',
+    },
     memoryUsedCount: '기억 {count}개를 참고했습니다',
     memoryForget: '이 기억 삭제',
     memoryForgotten: '기억을 삭제했습니다',
