@@ -129,9 +129,25 @@ func (s EmbeddingsSettings) OpenAIImageFormat() EmbeddingImageFormat {
 	return ""
 }
 
+// DefaultEmbeddingMaxBatchSize is the conservative per-request cap applied
+// when an embedding vendor declares no MaxBatchSize. Without it the whole
+// input set goes out in one request: the vendor's single-request ceiling is
+// hit with an HTTP 400 and the embedding fails, and whether that happens
+// depends only on whether the catalog row happened to carry a number. 100
+// sits below the documented ceilings of the vendors that do state one in
+// the OpenAI shape (OpenAI allows 2048 inputs per request), so it bounds
+// the blast radius without pretending to be a vendor fact. A declared
+// MaxInputChars alone does not bound the request — it only rejects a single
+// over-long item — so it does not suppress the default.
+const DefaultEmbeddingMaxBatchSize = 100
+
 // BatchLimits renders the documented ceilings for SplitBatches.
 func (s EmbeddingsSettings) BatchLimits() BatchLimits {
-	return BatchLimits{MaxItems: s.MaxBatchSize, MaxItemRunes: s.MaxInputChars}
+	limits := BatchLimits{MaxItems: s.MaxBatchSize, MaxItemRunes: s.MaxInputChars}
+	if limits.MaxItems <= 0 {
+		limits.MaxItems = DefaultEmbeddingMaxBatchSize
+	}
+	return limits
 }
 
 // InputTypeValue maps a neutral input kind onto the vendor's vocabulary,
