@@ -33,7 +33,11 @@ func TestReadFileCombinesSourcesWithoutGrantingHostAccess(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "guide.txt"), []byte("bundled guide\n"), 0644))
 	outside := filepath.Join(t.TempDir(), "private.txt")
 	require.NoError(t, os.WriteFile(outside, []byte("host secret"), 0644))
-	require.NoError(t, os.Symlink(outside, filepath.Join(dir, "link.txt")))
+	if err := os.Symlink(outside, filepath.Join(dir, "link.txt")); err != nil {
+		// Windows only creates symlinks with the privilege enabled, and this case exists to prove
+		// that a link out of the workspace is refused rather than followed.
+		t.Skipf("symlinks are not available here: %v", err)
+	}
 	source := &fakeSandboxFileSource{stat: &sandbox.RemoteStatEntry{Type: sandbox.RemoteEntryFile, Size: 10}, data: []byte("workspace\n")}
 	reader := NewReadFileTool(source).WithSkills(mgr, false)
 	registry := NewToolRegistry()
