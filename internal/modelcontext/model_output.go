@@ -923,9 +923,9 @@ func stringValue(values map[string]interface{}, key string) string {
 	switch value := values[key].(type) {
 	case string:
 		return value
-	case fmt.Stringer:
-		return value.String()
 	case json.Number:
+		return value.String()
+	case fmt.Stringer:
 		return value.String()
 	default:
 		return ""

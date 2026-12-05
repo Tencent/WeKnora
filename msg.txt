@@ -1,0 +1,12 @@
+fix(log): let raw JSON reach the pipeline log unquoted
+
+formatPipelineLogValue matched fmt.Stringer before json.RawMessage, and
+json.RawMessage implements Stringer, so the branch written for raw JSON could
+never run: a payload logged as {"a":1} came out as "{"a":1}" - quoted,
+escaped, and cut at 300 runes.
+
+stringValue in modelcontext had the same ordering with json.Number, where both
+branches return the same text, so that one is dead code (staticcheck SA4020).
+
+go test ./internal/common/ ./internal/modelcontext/, gofmt and staticcheck over
+both packages are clean after the change; the new test fails on main.
