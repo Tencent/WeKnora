@@ -1349,6 +1349,7 @@ export default {
       negativeQuestionsDesc: 'この回答に一致させたくない質問を追加して、誤ヒットを除外します。',
       editorCreate: 'FAQエントリを作成',
       editorEdit: 'FAQエントリを編集',
+      linkedImagePasteHint: 'コピーしたテキストと HTTP(S) リンク画像を一緒に貼り付けられます。ローカル画像のアップロードには対応していません。',
       answerPlaceholder: '回答内容を入力してください。複数行に対応しています。Ctrl+Enterまたはボタンのクリックで追加します',
       similarPlaceholder: '類似質問を入力し、プラスアイコンをクリックして追加します',
       negativePlaceholder: 'ネガティブ例を入力し、プラスアイコンをクリックして追加します',

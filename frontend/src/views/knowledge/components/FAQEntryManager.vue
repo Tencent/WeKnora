@@ -409,7 +409,10 @@
                     ].filter(section => section.values?.length)" :key="section.key" class="faq-list-detail-section">
                       <div class="faq-list-detail-label">{{ $t(`knowledgeEditor.faq.${section.key}`) }}</div>
                       <ul>
-                        <li v-for="(value, index) in section.values" :key="index">{{ value }}</li>
+                        <li v-for="(value, index) in section.values" :key="index">
+                          <FAQAnswerPreview v-if="section.key === 'answers'" :content="value" />
+                          <span v-else>{{ value }}</span>
+                        </li>
                       </ul>
                     </div>
                   </div>
@@ -544,13 +547,16 @@
                 <div class="textarea-container">
                   <div class="full-width-input-wrapper textarea-wrapper">
                     <div class="faq-answer-draft">
-                      <t-textarea v-model="answerInput" :placeholder="$t('knowledgeEditor.faq.answerPlaceholder')"
-                        :autosize="{ minRows: 3, maxRows: 6 }" class="full-width-textarea" @keydown.ctrl.enter="addAnswer"
-                        @keydown.meta.enter="addAnswer" />
-                      <AssistantActionButton v-if="editorForm.standard_question.trim()" class="faq-answer-action"
-                        :label="$t(answerInput.trim() ? 'assistant.actions.refineAnswer' : 'assistant.actions.writeAnswer')"
-                        :query="$t(answerInput.trim() ? 'assistant.prompts.refineFaqAnswer' : 'assistant.prompts.writeFaqAnswer')"
-                        :selection="faqAnswerSelection" :disabled="savingEntry || editorForm.answers.length >= 5" />
+                      <FAQAnswerInput v-model="answerInput" :placeholder="$t('knowledgeEditor.faq.answerPlaceholder')"
+                        class="full-width-textarea" @keydown.ctrl.enter="addAnswer"
+                        @keydown.meta.enter="addAnswer">
+                        <template #action>
+                          <AssistantActionButton v-if="editorForm.standard_question.trim()" class="faq-answer-action"
+                            :label="$t(answerInput.trim() ? 'assistant.actions.refineAnswer' : 'assistant.actions.writeAnswer')"
+                            :query="$t(answerInput.trim() ? 'assistant.prompts.refineFaqAnswer' : 'assistant.prompts.writeFaqAnswer')"
+                            :selection="faqAnswerSelection" :disabled="savingEntry || editorForm.answers.length >= 5" />
+                        </template>
+                      </FAQAnswerInput>
                     </div>
                     <t-button theme="primary" variant="outline"
                       :disabled="!answerInput.trim() || editorForm.answers.length >= 5" @click="addAnswer"
@@ -562,7 +568,7 @@
                 </div>
                 <div v-if="editorForm.answers.length > 0" class="item-list">
                   <div v-for="(answer, index) in editorForm.answers" :key="index" class="item-row answer-row">
-                    <div class="item-content">{{ answer }}</div>
+                    <div class="item-content"><FAQAnswerPreview :content="answer" /></div>
                     <t-button theme="default" variant="text" size="small" @click="removeAnswer(index)"
                       class="remove-item-btn">
                       <t-icon name="close" size="16px" />
@@ -914,6 +920,8 @@ import {
 import * as XLSX from 'xlsx'
 import Papa from 'papaparse'
 import FAQTagTooltip from '@/components/FAQTagTooltip.vue'
+import FAQAnswerInput from '@/components/FAQAnswerInput.vue'
+import FAQAnswerPreview from '@/components/FAQAnswerPreview.vue'
 import KBInfoPopover from '@/components/KBInfoPopover.vue'
 import KBSwitcherDropdown from '@/components/KBSwitcherDropdown.vue'
 import FAQBatchBar from './FAQBatchBar.vue'
