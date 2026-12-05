@@ -595,6 +595,12 @@ export default {
     }
   },
   manualEditor: {
+    images: {
+      upload: '画像をアップロード',
+      saveFirst: "画像をアップロードする前に下書きを保存してください。",
+      invalid: "10 MiB 以下の PNG、JPEG、GIF 画像を使用してください。",
+      failed: "画像のアップロードに失敗しました。",
+    },
     assistant: {
       button: 'アシスタント',
       tooltip: 'アシスタントに書いてもらう',
