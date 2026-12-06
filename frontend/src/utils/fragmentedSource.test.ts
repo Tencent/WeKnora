@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { findSourceFragments } from './fragmentedSource'
+import { findSourceFragments, sourceOverlapLength } from './fragmentedSource'
 import { resolvePdfSource } from './pdfSourceLocate'
 import { sourceImageContext, sourceQuoteText } from './sourceLocator'
 import { mergeDocumentReferences, resolveReferenceSource } from './referenceSources'
@@ -74,4 +74,23 @@ test('decoding a citation attribute never turns encoded markup into active HTML'
   const html = preprocessCitationTags('<kb doc="&lt;img src=x onerror=alert(1)&gt;.docx" chunk_id="chunk"/>')
   assert.ok(html.includes('data-doc="&lt;img'))
   assert.ok(!html.includes('<img'))
+})
+
+test('source overlap counts supplementary Han characters as complete letters', () => {
+  assert.equal(sourceOverlapLength('𠀀𠀁张', '前言：𠀀𠀁张。'), 3)
+  assert.equal(sourceOverlapLength('𠀀', '𠀁'), 0)
+})
+
+test('partial PDF citations land on the page with the strongest supplementary Han overlap', async () => {
+  const pages = ['Daily report lists the checked category.', '𠀀𠀁𠀂𠀃𠀄𠀅𠀆𠀇为本月重点。']
+  const result = await resolvePdfSource({
+    token: 1,
+    quotes: [],
+    locators: [],
+    scope: pages.join('\nUnavailable parser heading.\n'),
+    sentence: 'report 𠀀𠀁𠀂𠀃𠀄𠀅𠀆𠀇',
+  }, pages.length, async page => pages[page - 1]!)
+
+  assert.equal(result.reason, 'partial')
+  assert.deepEqual(result.targets.map(target => target.page), [2, 1])
 })
