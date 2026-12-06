@@ -1,11 +1,14 @@
 package core
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/yuin/goldmark"
 )
 
 // txt builds a text-bearing BlockText from plain content.
@@ -825,23 +828,48 @@ func TestBlocksToMarkdown_LinkURLWithSpacesAndParens(t *testing.T) {
 }
 
 // TestBlocksToMarkdown_CodeFenceSurvivesBackticks pins fence sizing: code
-// content containing a ``` line must not close the fence early.
+// content containing a closing fence (including up to three leading spaces)
+// must stay literal without swallowing the following paragraph.
 func TestBlocksToMarkdown_CodeFenceSurvivesBackticks(t *testing.T) {
-	content := "x := 1\n```\nthis line must stay fenced"
-	blocks := []DocxBlock{
-		{BlockID: "root", BlockType: BlockTypePage},
-		{BlockID: "code", BlockType: BlockTypeCode, Code: txt(content)},
-	}
-	md, _, _, _, err := blocksToMarkdown(context.Background(), nil, blocks, "", nil)
-	if err != nil {
-		t.Fatalf("err: %v", err)
-	}
-	out := string(md)
-	if !strings.HasPrefix(out, "````\n") {
-		t.Errorf("fence must grow past the inner ``` run:\n%s", out)
-	}
-	if !strings.Contains(out, "this line must stay fenced\n````") {
-		t.Errorf("content after the inner ``` run leaked out of the fence:\n%s", out)
+	for _, tc := range []struct {
+		name      string
+		delimiter string
+		fence     string
+	}{
+		{"unindented", "```", "````"},
+		{"one space", " ```", "````"},
+		{"two spaces", "  ```", "````"},
+		{"three spaces", "   ```", "````"},
+		{"four spaces", "    ```", "```"},
+		{"tab", "\t```", "```"},
+		{"space and tab", " \t```", "```"},
+		{"long run", "`````", "``````"},
+		{"indented long run", "   ````` \t", "``````"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			content := "x := 1\n" + tc.delimiter + "\n# literal heading\n*literal*"
+			blocks := []DocxBlock{
+				{BlockID: "root", BlockType: BlockTypePage},
+				{BlockID: "code", BlockType: BlockTypeCode, Code: txt(content)},
+				{BlockID: "after", BlockType: BlockTypeText, Text: txt("ordinary after")},
+			}
+			md, _, _, _, err := blocksToMarkdown(context.Background(), nil, blocks, "", nil)
+			if err != nil {
+				t.Fatalf("blocksToMarkdown: %v", err)
+			}
+			want := tc.fence + "\n" + content + "\n" + tc.fence + "\n\nordinary after\n"
+			if string(md) != want {
+				t.Errorf("Markdown = %q, want %q", md, want)
+			}
+			var rendered bytes.Buffer
+			if err := goldmark.Convert(md, &rendered); err != nil {
+				t.Fatalf("render Markdown: %v", err)
+			}
+			wantHTML := "<pre><code>" + content + "\n</code></pre>\n<p>ordinary after</p>\n"
+			if rendered.String() != wantHTML {
+				t.Errorf("code or following paragraph changed meaning:\n got: %s\nwant: %s", &rendered, wantHTML)
+			}
+		})
 	}
 }
 
