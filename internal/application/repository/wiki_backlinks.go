@@ -27,6 +27,10 @@ func (r *wikiPageRepository) UpdateBacklink(ctx context.Context, kb, target, sou
 			if contains == add {
 				return nil
 			}
+			manualSeal, err := readWikiManualSeal(tx, &page)
+			if err != nil {
+				return err
+			}
 			if add {
 				page.InLinks = append(page.InLinks, source)
 			} else {
@@ -37,7 +41,10 @@ func (r *wikiPageRepository) UpdateBacklink(ctx context.Context, kb, target, sou
 			}).Error; err != nil {
 				return err
 			}
-			return sealWikiMCPMutation(tx, ctx, &page)
+			if err := sealWikiMCPMutation(tx, ctx, &page); err != nil {
+				return err
+			}
+			return restoreWikiManualBacklinkSeal(tx, &page, manualSeal)
 		})
 	})
 }

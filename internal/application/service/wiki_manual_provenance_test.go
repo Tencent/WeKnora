@@ -101,7 +101,7 @@ func testWikiLegacyManualAttestation(t *testing.T, newFixture func(*testing.T) *
 			if origin != "manual-v1" {
 				for _, body := range []string{"Second version", "Third version"} {
 					page.Content = body
-					_, err = writer.UpdatePage(author, page)
+					page, err = writer.UpdatePage(author, page)
 					require.NoError(t, err)
 				}
 			}
@@ -116,7 +116,7 @@ func testWikiLegacyManualAttestation(t *testing.T, newFixture func(*testing.T) *
 			_, err = s.PersonalWiki(ctx, "wiki_read_page", "", "public-two", page.Slug, 1, 0)
 			require.Error(t, err, "a read cannot adopt an unsealed historical page")
 			page.Content = "Explicit new human save of complete page"
-			_, err = writer.UpdatePage(author, page)
+			page, err = writer.UpdatePage(author, page)
 			require.NoError(t, err)
 			result, err := s.PersonalWiki(ctx, "wiki_read_page", "", "public-two", page.Slug, 1, 0)
 			if origin == "manual-v1" || origin == "manual-v3" {

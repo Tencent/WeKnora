@@ -46,7 +46,9 @@ func verifyWikiManualSeal(page *types.WikiPage, seal *WikiMCPProvenance) error {
 // A new authenticated human-authored page starts a manual lineage. Later
 // writes extend its exact previous seal or attest a complete legacy human
 // history inside the page lock. Generated origins cannot be relabeled.
-func sealWikiManualMutation(ctx context.Context, db *gorm.DB, before, page *types.WikiPage) error {
+func sealWikiManualMutation(
+	ctx context.Context, db *gorm.DB, before, page *types.WikiPage, prior ...*WikiMCPProvenance,
+) error {
 	if types.WikiEditSourceFromContext(ctx) != types.WikiEditSourceUser &&
 		types.WikiEditSourceFromContext(ctx) != types.WikiEditSourceRevert {
 		return nil
@@ -60,7 +62,13 @@ func sealWikiManualMutation(ctx context.Context, db *gorm.DB, before, page *type
 	}
 	if before != nil {
 		var seal WikiMCPProvenance
-		if err := db.Where("page_id=?", before.ID).Take(&seal).Error; err != nil {
+		var err error
+		if len(prior) == 1 && prior[0] != nil {
+			seal = *prior[0]
+		} else {
+			err = db.Where("page_id=?", before.ID).Take(&seal).Error
+		}
+		if err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				trusted, err := attestLegacyManualOrigin(db, before)
 				if err != nil || !trusted {
@@ -90,6 +98,34 @@ func sealWikiManualMutation(ctx context.Context, db *gorm.DB, before, page *type
 			"tenant_id", "knowledge_base_id", "page_sha256", "dependency_sha256", "source_versions",
 		}),
 	}).Create(&seal).Error
+}
+
+func readWikiManualSeal(db *gorm.DB, page *types.WikiPage) (*WikiMCPProvenance, error) {
+	var seal WikiMCPProvenance
+	err := db.Where("page_id=?", page.ID).Take(&seal).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if verifyWikiManualSeal(page, &seal) != nil {
+		return nil, nil
+	}
+	return &seal, nil
+}
+
+// Incoming links are derived metadata outside the signed body. Restore only
+// the exact proof captured under the row lock, after confirming that none of
+// its content, identity, authorship or version dependencies changed.
+func restoreWikiManualBacklinkSeal(db *gorm.DB, page *types.WikiPage, seal *WikiMCPProvenance) error {
+	if seal == nil {
+		return nil
+	}
+	if err := verifyWikiManualSeal(page, seal); err != nil {
+		return err
+	}
+	return db.Create(seal).Error
 }
 
 // An authenticated save may attest an old human-authored lineage only when
