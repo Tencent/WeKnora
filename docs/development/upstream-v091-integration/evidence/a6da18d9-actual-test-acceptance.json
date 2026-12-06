@@ -437,14 +437,17 @@
   "initial_failures_preserved": {
     "viewer_preflight": "FAIL_STALE_RESOURCE_RECEIPT_BEFORE_AUTH_REQUEST; fresh cohort receipt and current admin fixture used for actual checks",
     "file_verifier": "FAIL_INITIAL_BOM_DISPLAY_COMPARISON; original operation journal retained; subsequent verification GET-only, no second reparse",
-    "display_contract": "Existing frontend sourceQuoteText.trim and one actual Node import confirmed initial BOM/display whitespace policy; raw RPC bytes and original rune ranges checked independently"
+    "display_contract": "Existing frontend sourceQuoteText.trim and one actual Node import confirmed initial BOM/display whitespace policy; raw RPC bytes and original rune ranges checked independently",
+    "business_xlsx_first_rpc": "FAIL_CHILD_ASSERTION_FROM_ALL_MODES_SUCCESS_ASSUMPTION; first child raw error not retained and not independently diagnosed. Separate bounded three-mode read recorded explicit unsafe-header refusal and actual auto/legacy results; no model calls or KB/index writes."
   },
   "manual_wiki_mcp": "KNOWN_PREVIOUS_FAILURE_UNRESOLVED_NOT_ACCEPTED_BY_HISTORY_RETENTION",
   "full_sid_oa_and_portal_acceptance": "NOT_RUN",
-  "original_enterprise_files": "NOT_RUN",
+  "original_enterprise_files": "PARTIAL_ONE_AUTHORIZED_REAL_XLSX_TEXT_CELL_COVERAGE_28_OF_28_ROW_BOUND_27_OF_28_NOT_FULL_TABLE_OR_PIPELINE_ACCEPTANCE",
   "causal_reviewed_business_AB": "NOT_RUN",
   "answer_or_citation_accuracy": "NOT_RUN",
   "enterprise_provider_invoice_or_cost_improvement": "NOT_MEASURED",
   "harness": "WAIVED_BY_USER",
-  "production_deployment": "NOT_RUN"
+  "production_deployment": "NOT_RUN",
+  "business_original_authentication": "Initial wrong Bearer header401 preserved; supported X-API-Key plus authorized X-Tenant-ID returned206. Access blocker resolved, no permission changes.",
+  "business_original_cell_fidelity_evidence": "business-original-xlsx-cell-fidelity-20261206.json"
 }

@@ -1,0 +1,16 @@
+{
+  "http": 206,
+  "read_bytes": 1,
+  "bounded": true,
+  "content_type": "application/octet-stream",
+  "range_response": true,
+  "original_contents_output": false,
+  "requests": 1,
+  "production_writes": 0,
+  "model_calls_requested": 0,
+  "source_authorization": "EXISTING_PERSONAL_KEY_NORMAL_X_API_KEY_AND_AUTHORIZED_DOCUMENT_TENANT_NO_SSH_FILE_ACCESS",
+  "utc": "2026-12-06T05:23:26.760130+00:00",
+  "document_identity_sha256": "560a226117b680702768fdf01ee15a41ed3d1bf17f784f72e8801d3ef5fc302d",
+  "file_type": "xlsx",
+  "status": "SOURCE_API_ACCESS_OBSERVED_NOT_FIDELITY_ACCEPTANCE"
+}
