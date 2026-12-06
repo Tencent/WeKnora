@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 )
 
@@ -89,6 +90,9 @@ func (c *Client) GetSystemInfo(ctx context.Context) (*SystemInfo, error) {
 	}
 	if err := parseResponse(resp, &result); err != nil {
 		return nil, err
+	}
+	if result.Data == nil {
+		return nil, errors.New("system info response is missing data")
 	}
 	return result.Data, nil
 }
