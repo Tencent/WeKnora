@@ -567,6 +567,7 @@ const messages = {
         "tooMany": "最多上传 5 个附件",
         "tooLarge": "附件超过 20MB 限制"
       },
+      "temporaryAttachmentNotice": "附件仅为本次会话的临时文件，30 分钟后过期，不会保存到知识库。",
       "messages": {
         "enterContent": "请先输入内容!",
         "selectKnowledge": "请先选择知识库!",
@@ -1165,6 +1166,7 @@ const messages = {
         "tooMany": "最多上傳 5 個附件",
         "tooLarge": "附件超過 20MB 限制"
       },
+      "temporaryAttachmentNotice": "附件僅為本次對話的臨時檔案，30 分鐘後過期，不會儲存到知識庫。",
       "messages": {
         "enterContent": "請先輸入內容!",
         "selectKnowledge": "請先選擇知識庫!",
@@ -1763,6 +1765,7 @@ const messages = {
         "tooMany": "添付ファイルは最大5件までです",
         "tooLarge": "添付ファイルが20MBの上限を超えています"
       },
+      "temporaryAttachmentNotice": "添付ファイルは現在のセッションの一時ファイルとしてのみ扱われ、30 分後に期限切れとなり、ナレッジベースには保存されません。",
       "messages": {
         "enterContent": "先に内容を入力してください！",
         "selectKnowledge": "先にナレッジベースを選択してください！",
@@ -2361,6 +2364,7 @@ const messages = {
         "tooMany": "Maximum 5 attachments",
         "tooLarge": "Attachment exceeds 20MB limit"
       },
+      "temporaryAttachmentNotice": "Attachments are temporary files for this session only. They expire after 30 minutes and are not saved to the knowledge base.",
       "messages": {
         "enterContent": "Please enter content first!",
         "selectKnowledge": "Please select a knowledge base first!",
@@ -2513,6 +2517,7 @@ const koEmbedPublish = {
       tooltip: '이미지 업로드',
       agentDisabled: '이 에이전트에서는 이미지 업로드가 활성화되지 않았습니다',
     },
+    temporaryAttachmentNotice: '첨부 파일은 이 세션의 임시 파일로만 사용되며, 30분 후 만료되고 지식 베이스에 저장되지 않습니다.',
     messages: {
       webSearchEnabled: '웹 검색이 켜졌습니다',
       webSearchDisabled: '웹 검색이 꺼졌습니다',
@@ -2662,6 +2667,7 @@ const ruEmbedPublish = {
       tooltip: 'Загрузить изображение',
       agentDisabled: 'Загрузка изображений не включена для этого агента',
     },
+    temporaryAttachmentNotice: 'Вложения — только временные файлы этой сессии. Они истекают через 30 минут и не сохраняются в базу знаний.',
     messages: {
       webSearchEnabled: 'Веб-поиск включён',
       webSearchDisabled: 'Веб-поиск выключен',

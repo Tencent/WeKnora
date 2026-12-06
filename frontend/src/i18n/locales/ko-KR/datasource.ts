@@ -1064,6 +1064,7 @@ export default {
     webhookSecretDesc: 'Optional. When set, request bodies are signed for verification on your server.',
     agentWebSearchDisabledHint: '현재 에이전트에서 웹 검색이 활성화되지 않았습니다. 방문자에게 웹 검색 버튼이 표시되지 않습니다. 에이전트 설정에서 웹 검색을 먼저 활성화하세요.',
     agentImageUploadDisabledHint: '현재 에이전트에서 이미지 업로드가 활성화되지 않았습니다. 방문자에게 업로드 버튼이 표시되지 않습니다. 에이전트 설정에서 이미지 업로드를 먼저 활성화하세요.',
+    temporaryAttachmentHint: '업로드한 파일은 현재 세션의 임시 첨부 파일로만 사용됩니다(30분 후 만료). 지식 베이스에 저장되지 않으며 지식 베이스 파싱 파이프라인에 들어가지 않습니다.',
     sectionAppearance: '외관 및 표시',
     sectionDeploy: '사이트에 배포',
     sectionWebhook: 'Event callbacks',

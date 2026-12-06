@@ -194,6 +194,9 @@
                 <p v-if="form.allow_file_upload && !agentImageUploadEnabledEffective" class="desc desc--warn">
                   {{ $t('embedPublish.agentImageUploadDisabledHint') }}
                 </p>
+                <p v-if="form.allow_file_upload" class="desc desc--warn">
+                  {{ $t('embedPublish.temporaryAttachmentHint') }}
+                </p>
               </div>
               <div class="setting-control">
                 <t-switch v-model="form.allow_file_upload" :disabled="!isAdmin" size="small" />

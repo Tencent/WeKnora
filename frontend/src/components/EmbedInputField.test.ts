@@ -57,6 +57,13 @@ async function fixture(showFileUploadToggle = true) {
   await nextTick(); await nextTick()
   const all = (el: Node = root): Node[] => [el, ...el.children.flatMap(child => all(child))]
   const images = () => all().filter(el => el.tag === 'img' && el.props.src?.startsWith('blob:'))
+  const hasAttachHint = () => all().some(el => el.tag === 'p' && String(el.props.class || '').split(' ').includes('embed-input-box__attach-hint'))
+  const selectAttachments = async (files: File[]) => {
+    const input = all().find(el => el.tag === 'input' && String(el.props.accept || '').includes('.pdf'))
+    assert.ok(input, 'Missing file input')
+    input.props.onChange?.({ target: { files, value: '' } })
+    await nextTick()
+  }
   const click = async (cssClass: string) => {
     const button = all().find(el => el.tag === 'button' && String(el.props.class).split(' ').includes(cssClass))
     assert.ok(button, `Missing button: ${cssClass}`)
@@ -72,7 +79,7 @@ async function fixture(showFileUploadToggle = true) {
     await nextTick()
     return prevented
   }
-  return { sent, alerts, revoked, images, click, paste, dispose: () => app.unmount() }
+  return { sent, alerts, revoked, images, hasAttachHint, selectAttachments, click, paste, dispose: () => app.unmount() }
 }
 const file = (type = 'image/png', size = 10) => new File([new Uint8Array(size)], 'screenshot', { type })
 
@@ -119,4 +126,20 @@ test('pasted images use the existing type, size and count limits', async () => {
     assert.equal(f.images().length, 5)
   } finally { f.dispose() }
   assert.equal(f.revoked.length, 6)
+})
+
+test('temporary attachment notice shows while files are staged and clears with them', async () => {
+  const f = await fixture()
+  try {
+    assert.equal(f.hasAttachHint(), false)
+    await f.paste([file()])
+    assert.equal(f.hasAttachHint(), true)
+    await f.click('embed-send-btn')
+    assert.equal(f.hasAttachHint(), false)
+    const doc = new File([new Uint8Array(10)], 'contract.pdf', { type: 'application/pdf' })
+    await f.selectAttachments([doc])
+    assert.equal(f.hasAttachHint(), true)
+    await f.click('embed-file-chip__remove')
+    assert.equal(f.hasAttachHint(), false)
+  } finally { f.dispose() }
 })
