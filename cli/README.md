@@ -109,7 +109,7 @@ weknora session resume sess_abc --message msg_xyz # resume the blocked stream
 
 # 12. Health & verification verbs
 weknora kb status kb_abc       # fast snapshot: reachable / counts / processing flag (1 HTTP)
-weknora kb check kb_abc        # deep verify: also aggregates failed_count via doc list (1+N HTTP)
+weknora kb check kb_abc        # deep verify: also reads the filtered failed_count (2 HTTP calls)
 weknora agent status ag_abc    # fast: reachable / model_id
 weknora agent check ag_abc     # deep: probes every KB in the agent's scope
 ```
@@ -417,7 +417,7 @@ a fast vs deep choice:
 | Verb | Cost | Use |
 |---|---|---|
 | `weknora kb status <kb-id>`     | 1 HTTP    | live counts / processing flag |
-| `weknora kb check <kb-id>`      | 1+N HTTP  | adds `failed_count` via doc-list page-walk |
+| `weknora kb check <kb-id>`      | 2 HTTP calls | adds `failed_count` from the filtered document total |
 | `weknora agent status <agent-id>` | 1 HTTP  | reachable / model_id |
 | `weknora agent check <agent-id>`  | 1+N HTTP | also probes every KB in the agent's scope |
 
