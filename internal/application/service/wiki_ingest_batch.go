@@ -1117,7 +1117,22 @@ func (s *wikiIngestService) processWikiIngest(ctx context.Context, t *asynq.Task
 				})
 			}
 		}
-		s.enqueueFinalize(tailCtx, payload, allPagesAffected, freshTitleBySlug, changes, retractFolderIDs)
+		failedRows, enqueueErr := s.enqueueFinalize(
+			ctx, payload, allPagesAffected, freshTitleBySlug, changes, retractFolderIDs)
+		if enqueueErr != nil {
+			exitStatus = "finalize_enqueue_failed"
+			logger.Warnf(ctx, "wiki ingest: finalize handoff failed, rows=%d: %v", failedRows, enqueueErr)
+			failCtx, failCancel := wikiIngestCleanupContext(ctx)
+			for _, r := range docResults {
+				if r != nil && r.WikiSpan != nil {
+					s.tracker().FailSpan(failCtx, r.WikiSpan, "FINALIZE_ENQUEUE_FAILED", enqueueErr.Error(), enqueueErr)
+				}
+			}
+			failCancel()
+			// Keep the original durable operations and finalizing slots. Existing
+			// claim release and checkpoints let retries resume without losing work.
+			return enqueueErr
+		}
 	}
 
 	// Close postprocess.wiki spans for every successfully-mapped doc.
