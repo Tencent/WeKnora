@@ -1,0 +1,60 @@
+name: Upstream v091 original Markdown source
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - docreader/parser/markdown_parser.py
+      - docreader/parser/chain_parser.py
+      - docreader/tests/test_markdown_original_source.py
+      - docreader/tests/test_markdown_original_dispatch.py
+      - scripts/ci/markdown_source_contract.py
+      - .github/workflows/upstream-v091-markdown-original-source.yml
+permissions:
+  contents: read
+concurrency:
+  group: markdown-original-source-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  original-source-and-real-registry:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.10.18'
+      - uses: astral-sh/setup-uv@v4
+        with:
+          enable-cache: true
+          cache-dependency-glob: docreader/uv.lock
+      - name: Install unchanged locked parser dependencies
+        run: uv sync --project docreader --locked --no-dev --python 3.10.18
+      - name: Identical original-source contract against deployed baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p markdown-source-evidence
+          baseline="$RUNNER_TEMP/markdown-source-baseline"
+          git worktree add --detach "$baseline" 5cb0ed1dec736dc539ec08da9d600f749b93da5b
+          cp docreader/tests/test_markdown_original_source.py "$baseline/docreader/tests/"
+          cp scripts/ci/markdown_source_contract.py "$baseline/scripts/ci/"
+          export PYTHONPATH="$baseline"
+          (cd "$baseline" && "$GITHUB_WORKSPACE/docreader/.venv/bin/python" scripts/ci/markdown_source_contract.py --baseline --full-dependencies) > markdown-source-evidence/baseline.json 2> markdown-source-evidence/baseline.log
+      - name: Original preservation and existing conversion/image contracts
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PYTHONPATH="$GITHUB_WORKSPACE"
+          git rev-parse HEAD > markdown-source-evidence/source.txt
+          for i in 1 2 3; do
+            docreader/.venv/bin/python scripts/ci/markdown_source_contract.py --full-dependencies > "markdown-source-evidence/candidate-$i.json" 2> "markdown-source-evidence/candidate-$i.log"
+          done
+          docreader/.venv/bin/python -m unittest docreader.tests.test_markdown_original_dispatch > markdown-source-evidence/dispatch.log 2>&1
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: markdown-original-source-${{ github.sha }}
+          path: markdown-source-evidence/
+          if-no-files-found: error

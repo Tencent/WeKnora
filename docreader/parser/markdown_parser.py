@@ -563,15 +563,26 @@ class MarkdownImageBase64(BaseParser):
 class MarkdownParser(PipelineParser):
     """Complete Markdown parser using pipeline approach.
 
-    This parser processes Markdown content through multiple stages:
-    1. MarkdownTableFormatter: Standardizes table formatting
-    2. MarkdownImageBase64: Extracts and uploads base64 images
+    Converted content passes through table formatting and base64 extraction.
+    Original md/markdown files retain their text representation; only real
+    embedded images are extracted. Literal examples remain protected.
 
     The pipeline ensures that content flows through each parser in sequence,
     with each stage's output becoming the next stage's input.
     """
 
     _parser_cls = (MarkdownTableFormatter, MarkdownImageBase64)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.file_type.lower().lstrip(".") in ("md", "markdown"):
+            # An uploaded Markdown file is already the original source. Even
+            # cosmetic table rewriting invalidates its verified text offsets.
+            # Converted HTML/Office output still needs table normalization.
+            self._parsers = [
+                parser for parser in self._parsers
+                if not isinstance(parser, MarkdownTableFormatter)
+            ]
 
 
 if __name__ == "__main__":
