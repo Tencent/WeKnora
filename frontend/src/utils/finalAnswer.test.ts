@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { thinkingEqualsAnswer } from './finalAnswer.ts'
+import { collectDuplicateThinkingIds, thinkingEqualsAnswer } from './finalAnswer.ts'
 
 const context = 'The reviewed request includes the complete supporting documents and all of the information needed for a decision. '
 const conclusion = ' The next step is to record the decision in the case history and notify the requester using the established process.'
@@ -49,4 +49,31 @@ test('does not treat empty content or different short answers as duplicates', ()
   assert.equal(thinkingEqualsAnswer(' \n\t ', 'Approved.'), false)
   assert.equal(thinkingEqualsAnswer('<think>Reviewing.</think>', ''), false)
   assert.equal(thinkingEqualsAnswer('Approved.', 'Rejected.'), false)
+})
+
+test('collectDuplicateThinkingIds hides thinking tool calls that repeat the answer (issue #670)', () => {
+  const answer = 'The request is approved.'
+  const events = [
+    { type: 'thinking', event_id: 'think-1', content: 'The request is approved.' },
+    { type: 'tool_call', tool_name: 'thinking', tool_call_id: 'call-1', tool_data: { thought: 'The request is approved.' } },
+    { type: 'tool_call', tool_name: 'thinking', tool_call_id: 'call-2', output: 'The request is approved.' },
+    // Distinct reasoning stays visible.
+    { type: 'tool_call', tool_name: 'thinking', tool_call_id: 'call-3', tool_data: { thought: 'Review the evidence before deciding.' } },
+    // A non-thinking tool call is never hidden.
+    { type: 'tool_call', tool_name: 'search', tool_call_id: 'call-4', output: 'The request is approved.' },
+    // Title-only card (relocated preamble) matching the answer.
+    { type: 'thinking', event_id: 'think-2', title: 'The request is approved.' },
+    // Events without an id cannot be hidden.
+    { type: 'thinking', content: 'The request is approved.' },
+  ]
+  assert.deepEqual(
+    [...collectDuplicateThinkingIds(events as never, answer)].sort(),
+    ['call-1', 'call-2', 'think-1', 'think-2'],
+  )
+  // Empty answers hide nothing; already-hidden ids are skipped.
+  assert.deepEqual([...collectDuplicateThinkingIds(events as never, '  ')], [])
+  assert.deepEqual(
+    [...collectDuplicateThinkingIds(events as never, answer, new Set(['think-1']))].sort(),
+    ['call-1', 'call-2', 'think-2'],
+  )
 })
