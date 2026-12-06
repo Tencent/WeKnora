@@ -198,6 +198,15 @@ func (c StorageBackendConfig) ValidateForProvider(provider string) error {
 			}
 		}
 		return nil
+	case "us3":
+		// The endpoint is optional for US3: an empty value is derived from the
+		// region (https://s3-<region>.ufileos.com).
+		for name, value := range map[string]string{"region": c.Region, "access_key_id": c.AccessKeyID, "secret_access_key": c.SecretAccessKey, "bucket_name": c.BucketName} {
+			if err := required(name, value); err != nil {
+				return err
+			}
+		}
+		return nil
 	default:
 		for name, value := range map[string]string{"endpoint": c.Endpoint, "region": c.Region, "access_key_id": c.AccessKeyID, "secret_access_key": c.SecretAccessKey, "bucket_name": c.BucketName} {
 			if err := required(name, value); err != nil {
@@ -244,6 +253,8 @@ func (b StorageBackend) ToStorageEngineConfig() *StorageEngineConfig {
 		result.KS3 = &KS3EngineConfig{Endpoint: c.Endpoint, Region: c.Region, AccessKey: c.AccessKeyID, SecretKey: c.SecretAccessKey, BucketName: c.BucketName, PathPrefix: c.PathPrefix}
 	case "obs":
 		result.OBS = &OBSEngineConfig{Endpoint: c.Endpoint, Region: c.Region, AccessKey: c.AccessKeyID, SecretKey: c.SecretAccessKey, BucketName: c.BucketName, PathPrefix: c.PathPrefix, UseSSL: c.UseSSL}
+	case "us3":
+		result.US3 = &US3EngineConfig{Endpoint: c.Endpoint, Region: c.Region, AccessKey: c.AccessKeyID, SecretKey: c.SecretAccessKey, BucketName: c.BucketName, PathPrefix: c.PathPrefix, VirtualHostedStyle: !c.ForcePathStyle}
 	}
 	return result
 }
@@ -317,6 +328,13 @@ func StorageBackendFromLegacy(tenantID uint64, provider string, legacy *StorageE
 		c := legacy.OBS
 		b.Name = "OBS"
 		b.Config = StorageBackendConfig{Endpoint: c.Endpoint, Region: c.Region, AccessKeyID: c.AccessKey, SecretAccessKey: c.SecretKey, BucketName: c.BucketName, PathPrefix: c.PathPrefix, UseSSL: c.UseSSL}
+	case "us3":
+		if legacy.US3 == nil {
+			return nil
+		}
+		c := legacy.US3
+		b.Name = "US3"
+		b.Config = StorageBackendConfig{Endpoint: c.Endpoint, Region: c.Region, AccessKeyID: c.AccessKey, SecretAccessKey: c.SecretKey, BucketName: c.BucketName, PathPrefix: c.PathPrefix, ForcePathStyle: !c.VirtualHostedStyle}
 	default:
 		return nil
 	}
@@ -350,6 +368,8 @@ func StorageBackendFromEnvironment(tenantID uint64) *StorageBackend {
 		b.Config = StorageBackendConfig{Endpoint: os.Getenv("OSS_ENDPOINT"), Region: os.Getenv("OSS_REGION"), AccessKeyID: os.Getenv("OSS_ACCESS_KEY"), SecretAccessKey: os.Getenv("OSS_SECRET_KEY"), BucketName: os.Getenv("OSS_BUCKET_NAME"), PathPrefix: os.Getenv("OSS_PATH_PREFIX"), UseTempBucket: os.Getenv("OSS_TEMP_BUCKET_NAME") != "", TempBucketName: os.Getenv("OSS_TEMP_BUCKET_NAME"), TempRegion: os.Getenv("OSS_TEMP_REGION")}
 	case "obs":
 		b.Config = StorageBackendConfig{Endpoint: os.Getenv("OBS_ENDPOINT"), Region: os.Getenv("OBS_REGION"), AccessKeyID: os.Getenv("OBS_ACCESS_KEY"), SecretAccessKey: os.Getenv("OBS_SECRET_KEY"), BucketName: os.Getenv("OBS_BUCKET_NAME"), PathPrefix: os.Getenv("OBS_PATH_PREFIX"), UseSSL: !strings.EqualFold(os.Getenv("OBS_USE_SSL"), "false")}
+	case "us3":
+		b.Config = StorageBackendConfig{Endpoint: os.Getenv("US3_ENDPOINT"), Region: os.Getenv("US3_REGION"), AccessKeyID: os.Getenv("US3_ACCESS_KEY"), SecretAccessKey: os.Getenv("US3_SECRET_KEY"), BucketName: os.Getenv("US3_BUCKET_NAME"), PathPrefix: os.Getenv("US3_PATH_PREFIX"), ForcePathStyle: !strings.EqualFold(os.Getenv("US3_VIRTUAL_HOSTED_STYLE"), "true")}
 	default:
 		return nil
 	}
