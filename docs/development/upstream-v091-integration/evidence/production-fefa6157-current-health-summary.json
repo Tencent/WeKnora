@@ -1,0 +1,99 @@
+{
+  "phase": "POST_RELEASE_FROZEN_PRODUCTION_HEALTH_SUMMARY",
+  "source": "fefa6157039d22cc9e4eb0e5d3624c2ef07908eb",
+  "observed_utc": "2026-12-06T13:55:09.919806+00:00",
+  "schema": {
+    "version": 3061,
+    "dirty": false
+  },
+  "services": [
+    {
+      "name": "/WeKnora-frontend",
+      "running": true,
+      "health": null,
+      "restarts": 0,
+      "oom": false
+    },
+    {
+      "name": "/WeKnora-app",
+      "running": true,
+      "health": "healthy",
+      "restarts": 0,
+      "oom": false
+    },
+    {
+      "name": "/WeKnora-mcp",
+      "running": true,
+      "health": null,
+      "restarts": 0,
+      "oom": false
+    },
+    {
+      "name": "/WeKnora-docreader",
+      "running": true,
+      "health": "healthy",
+      "restarts": 0,
+      "oom": false
+    },
+    {
+      "name": "/WeKnora-postgres",
+      "running": true,
+      "health": "healthy",
+      "restarts": 0,
+      "oom": false
+    },
+    {
+      "name": "/WeKnora-redis",
+      "running": true,
+      "health": null,
+      "restarts": 0,
+      "oom": false
+    },
+    {
+      "name": "/WeKnora-neo4j",
+      "running": true,
+      "health": null,
+      "restarts": 0,
+      "oom": false
+    }
+  ],
+  "queues": {
+    "active": 3,
+    "pending": 0,
+    "scheduled": 2,
+    "retry": 1
+  },
+  "recent_physical": {
+    "status": "OBSERVED",
+    "aggregate": [
+      {
+        "outcome": "http_error",
+        "count": 5,
+        "unfinished": 0
+      },
+      {
+        "outcome": "http_success",
+        "count": 926,
+        "unfinished": 0
+      },
+      {
+        "outcome": "outcome_unknown",
+        "count": 8,
+        "unfinished": 8
+      }
+    ]
+  },
+  "recent_sync": {
+    "status": "OBSERVED",
+    "aggregate": [
+      {
+        "status": "success",
+        "count": 5
+      }
+    ]
+  },
+  "available_memory": 13808029696,
+  "io_full_avg10": 0.51,
+  "oa_full_login": "USER_DEFERRED_NOT_PASSED",
+  "forced_retries_or_data_changes": false
+}

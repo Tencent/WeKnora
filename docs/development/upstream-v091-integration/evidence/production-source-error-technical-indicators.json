@@ -1,0 +1,19 @@
+{
+  "phase": "BOUNDED_SOURCE_CREDENTIAL_TECHNICAL_INDICATORS",
+  "rows": [
+    {
+      "technical_indicators": [
+        "token",
+        "refresh",
+        "code",
+        "feishu"
+      ],
+      "numeric_provider_codes": [
+        "10217"
+      ],
+      "same_source_previous_failure": true,
+      "data_changes": 0
+    }
+  ],
+  "raw_error_output": false
+}
