@@ -31,7 +31,10 @@ func TestProcessChunksPreservesOriginalSourceLocators(t *testing.T) {
 				registry := evaluationScopeRegistry{parentChildRetrieveRegistry{engine: engine}}
 				tenant := &types.Tenant{ID: 1}
 				tenant.RetrieverEngines = types.RetrieverEngines{Engines: []types.RetrieverEngineParams{
-					{RetrieverEngineType: types.PostgresRetrieverEngineType, RetrieverType: types.KeywordsRetrieverType},
+					{
+						RetrieverEngineType: types.PostgresRetrieverEngineType,
+						RetrieverType:       types.KeywordsRetrieverType,
+					},
 					{RetrieverEngineType: types.PostgresRetrieverEngineType, RetrieverType: types.VectorRetrieverType},
 				}}
 				ctx := context.WithValue(context.Background(), types.TenantInfoContextKey, tenant)
@@ -73,7 +76,8 @@ func TestProcessChunksPreservesOriginalSourceLocators(t *testing.T) {
 				}
 				require.Len(t, chunks.created, expected)
 				for _, saved := range chunks.created {
-					require.Equal(t, locators, saved.SourceLocators, "both parent and child retain exact original positions")
+					require.Equal(t, locators, saved.SourceLocators,
+						"both parent and child retain exact original positions")
 					require.Equal(t, text, saved.Content)
 					require.Equal(t, knowledge.ID, saved.KnowledgeID)
 					if saved.ChunkType == types.ChunkTypeText {
