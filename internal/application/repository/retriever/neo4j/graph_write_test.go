@@ -107,7 +107,8 @@ func TestAddGraphUsesStableNodeAndRelationshipOrder(t *testing.T) {
 			))
 			require.Len(t, tx.payloads, 2)
 			nodes, relations := nodeNames(tx.payloads[0]), relationKeys(tx.payloads[1])
-			assert.Equal(t, []string{"a", "z"}, nodes)
+			assert.Equal(t, []string{"a", "b", "c", "z"}, nodes,
+				"relationship endpoints b and c must join the node lock order even without explicit node rows")
 			assert.Equal(t, []string{"a->z", "z->a", "c->b"}, relations,
 				"rows sort by canonical endpoints, but every edge keeps its original direction")
 			if firstNodes == nil {
