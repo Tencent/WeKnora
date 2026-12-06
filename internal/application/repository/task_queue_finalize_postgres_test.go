@@ -50,7 +50,8 @@ func TestWikiFinalizeBatchPostgres(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, sqlDB.Close()) })
 	require.NoError(t, db.Exec("CREATE TABLE tenants (id BIGINT PRIMARY KEY, deleted_at TIMESTAMPTZ)").Error)
-	require.NoError(t, db.Exec("CREATE TABLE knowledge_bases (id TEXT PRIMARY KEY, tenant_id BIGINT NOT NULL, deleted_at TIMESTAMPTZ)").Error)
+	require.NoError(t, db.Exec("CREATE TABLE knowledge_bases "+
+		"(id TEXT PRIMARY KEY, tenant_id BIGINT NOT NULL, deleted_at TIMESTAMPTZ)").Error)
 	require.NoError(t, db.Exec("INSERT INTO tenants(id) VALUES(1)").Error)
 	require.NoError(t, db.Exec("INSERT INTO knowledge_bases(id,tenant_id) VALUES('kb',1)").Error)
 	require.NoError(t, db.AutoMigrate(&types.TaskPendingOp{}))
@@ -58,14 +59,17 @@ func TestWikiFinalizeBatchPostgres(t *testing.T) {
 	rows := func() []*types.TaskPendingOp {
 		ops := make([]*types.TaskPendingOp, 250)
 		for i := range ops {
-			ops[i] = makePendingOp(types.TypeWikiFinalize, types.TaskScopeKnowledgeBase, "kb", "slug", fmt.Sprintf("slug-%d", i), nil)
+			ops[i] = makePendingOp(
+				types.TypeWikiFinalize, types.TaskScopeKnowledgeBase, "kb", "slug", fmt.Sprintf("slug-%d", i), nil,
+			)
 		}
 		return ops
 	}
 	require.NoError(t, db.Exec(`CREATE FUNCTION reject_finalize() RETURNS trigger AS $$
  BEGIN IF NEW.dedup_key='slug-100' THEN RAISE EXCEPTION 'injected finalize failure'; END IF; RETURN NEW; END;
  $$ LANGUAGE plpgsql`).Error)
-	require.NoError(t, db.Exec("CREATE TRIGGER reject_finalize BEFORE INSERT ON task_pending_ops FOR EACH ROW EXECUTE FUNCTION reject_finalize()").Error)
+	require.NoError(t, db.Exec("CREATE TRIGGER reject_finalize BEFORE INSERT ON task_pending_ops "+
+		"FOR EACH ROW EXECUTE FUNCTION reject_finalize()").Error)
 	accepted, err := guard.EnqueueBatchIfKnowledgeBaseActive(context.Background(), rows())
 	require.ErrorContains(t, err, "injected finalize failure")
 	require.False(t, accepted)
@@ -80,7 +84,10 @@ func TestWikiFinalizeBatchPostgres(t *testing.T) {
 	require.EqualValues(t, 250, count)
 	for _, statements := range [][]string{
 		{"UPDATE knowledge_bases SET deleted_at=CURRENT_TIMESTAMP WHERE id='kb'"},
-		{"UPDATE knowledge_bases SET deleted_at=NULL WHERE id='kb'", "UPDATE tenants SET deleted_at=CURRENT_TIMESTAMP WHERE id=1"},
+		{
+			"UPDATE knowledge_bases SET deleted_at=NULL WHERE id='kb'",
+			"UPDATE tenants SET deleted_at=CURRENT_TIMESTAMP WHERE id=1",
+		},
 	} {
 		for _, statement := range statements {
 			require.NoError(t, db.Exec(statement).Error)
