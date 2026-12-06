@@ -619,6 +619,10 @@ func (s *PersonalWikiStore) RevalidatePages(
 ) error {
 	defer perftrace.Measure(ctx, perftrace.WikiOutputProof)()
 	ctx = access.WithoutPortalSnapshotReads(ctx)
+	ctx, finishAuthority, err := access.BeginPortalWikiRead(ctx, tenant, kb)
+	if err != nil {
+		return err
+	}
 	if len(read) > 200 {
 		return ErrWikiMCPUnverified
 	}
@@ -626,7 +630,7 @@ func (s *PersonalWikiStore) RevalidatePages(
 	for _, id := range authorized {
 		allowed[id] = true
 	}
-	return s.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err = s.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var proof *wikiGenerationProof
 		var e error
 		for _, previous := range read {
@@ -656,6 +660,10 @@ func (s *PersonalWikiStore) RevalidatePages(
 		}
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+	return finishAuthority()
 }
 
 // VerifiedPages returns only pages with verified document provenance.
@@ -762,6 +770,10 @@ func (s *PersonalWikiStore) verifiedPagesMatching(
 	slug, query, pattern string, slugs []string, limit int,
 ) ([]*types.WikiPage, bool, error) {
 	defer perftrace.Measure(ctx, perftrace.WikiCandidates)()
+	ctx, finishAuthority, err := access.BeginPortalWikiRead(ctx, tenant, kb)
+	if err != nil {
+		return nil, false, err
+	}
 	if limit < 1 || limit > 200 || len(slug) > 255 {
 		return nil, false, ErrWikiMCPUnverified
 	}
@@ -886,7 +898,13 @@ func (s *PersonalWikiStore) verifiedPagesMatching(
 		}
 		return nil
 	})
-	return result, partial, e
+	if e != nil {
+		return nil, false, e
+	}
+	if err := finishAuthority(); err != nil {
+		return nil, false, err
+	}
+	return result, partial, nil
 }
 
 func wikiPatternSearchCandidates(tx *gorm.DB, pattern string) *gorm.DB {

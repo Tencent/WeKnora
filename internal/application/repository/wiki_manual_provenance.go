@@ -112,7 +112,7 @@ func attestLegacyManualOrigin(db *gorm.DB, page *types.WikiPage) (bool, error) {
 }
 
 func wikiManualReadProof(db *gorm.DB, page *types.WikiPage) (*wikiGenerationProof, error) {
-	if err := access.CheckPortalWikiAuthority(db.Statement.Context, page.TenantID, page.KnowledgeBaseID); err != nil {
+	if err := access.CheckPortalWikiReadBinding(db.Statement.Context, page.TenantID, page.KnowledgeBaseID); err != nil {
 		return nil, err
 	}
 	if err := types.CheckPrivateKBRead(db, "", page.KnowledgeBaseID); err != nil {
