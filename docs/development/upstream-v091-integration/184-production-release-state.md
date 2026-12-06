@@ -23,6 +23,14 @@ The 300-question evaluation target and independent Harness do not block this rel
 
 ## Evidence and operation journal
 
+### Worker resumed: transaction authority boundary
+
+Pushed `c160776e9` and `91d151e7b9320af7ad32dfd70dfc2a2e46d316fa` on PR #532. Dynamic target authority checks now run before acquiring and after releasing the page transaction. The transaction uses an unexported request-local boundary binding target, tenant, KB, principal, caller and credential, while retaining canonical page/seal/current-KB/generated-input checks. All bounded page, exact, search, linked and pattern selectors converge on the guarded candidate transaction; final page revalidation has its own boundary. Missing manual authority continues to fail closed. No connection-pool size was increased.
+
+Added candidate and final-output regressions that revoke a Key on the same transaction connection after a page query: returned candidates must be empty/error and output revalidation must fail after commit. Existing single-connection SQLite manual cases, history/backlink and generated restrictions remain intact. Exact-head Wiki run `47621705119` and lint `47621705239` are IN_PROGRESS at this checkpoint; release provenance run `47621705324` passed. These are pending source-validation results, not real deployed Wiki acceptance.
+
+Deployment sequence remains: exact-head CI, merge necessary fix to main, freeze merge SHA, dispatch the existing three cloud build workflows against that exact ref, verify artifacts and source/layers, resource admission and the existing single test environment switch, controlled legacy manual save plus real browser/Codex checks and #530 preview. Production first needs a new private full DB/config/image backup with verified archive listing, isolated restore and 3055-to-3061 migration validation, and retained-schema old-app compatibility; only then unified service deployment and actual post-release identity/Portal/MCP monitoring. Backup and deployment have not yet started.
+
 ### Coordinator continuation after worker provider errors
 
 PR #532 remains OPEN and unmerged. Coordinator pushed `e5fb0eba2` to correct the 18 reported lint findings (gofumpt, line length, context-first signature and both callers). The exact-head lint run `47619339487` passed. Local release-provenance tests ran 8 cases and passed. This does not establish product acceptance.
