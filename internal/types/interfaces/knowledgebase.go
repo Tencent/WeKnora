@@ -13,9 +13,16 @@ import (
 	"gorm.io/gorm"
 )
 
+// WorkspaceFileReadAuthorizer protects the legacy workspace-wide file proxy when KB policies are enabled.
+type WorkspaceFileReadAuthorizer interface {
+	AuthorizeWorkspaceFileRead(ctx context.Context, reference string, bindings MessageFileBindingLookup) error
+}
+
 // KnowledgeBaseService defines the knowledge base service interface
 // Provides high-level operations for knowledge base creation, querying, updating, deletion, and content searching
 type KnowledgeBaseService interface {
+	// SetKnowledgeBaseReadAccess updates the optional direct-read policy as a workspace administrator.
+	SetKnowledgeBaseReadAccess(ctx context.Context, id string, policy *types.KBReadAccess) error
 	// CreateKnowledgeBase creates a new knowledge base
 	// Parameters:
 	//   - ctx: Context information, carrying request tracking, user identity, etc.
@@ -155,6 +162,8 @@ type KnowledgeBaseService interface {
 // Responsible for knowledge base data persistence and retrieval,
 // serving as a bridge between the service layer and data storage
 type KnowledgeBaseRepository interface {
+	// SetKnowledgeBaseReadAccess updates only the policy, scoped to the owning tenant.
+	SetKnowledgeBaseReadAccess(ctx context.Context, tenantID uint64, id string, policy *types.KBReadAccess) error
 	// CreateKnowledgeBase creates a knowledge base record
 	// Parameters:
 	//   - ctx: Context information

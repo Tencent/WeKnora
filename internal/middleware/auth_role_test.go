@@ -111,14 +111,17 @@ func (f *fakeMemberService) ListByUser(ctx context.Context, userID string) ([]*t
 	}
 	return out, nil
 }
+
 func (f *fakeMemberService) ListByTenant(ctx context.Context, tenantID uint64) ([]*types.TenantMember, error) {
 	return nil, nil
 }
+
 func (f *fakeMemberService) ListMembersPage(
 	ctx context.Context, tenantID uint64, query string, page, pageSize int,
 ) ([]*types.TenantMember, int64, error) {
 	return nil, 0, nil
 }
+
 func (f *fakeMemberService) HasAnyMembers(ctx context.Context, tenantID uint64) (bool, error) {
 	if f.failHasAny != nil {
 		return false, f.failHasAny
@@ -130,11 +133,13 @@ func (f *fakeMemberService) HasAnyMembers(ctx context.Context, tenantID uint64) 
 	}
 	return false, nil
 }
+
 func (f *fakeMemberService) UpdateRole(
 	ctx context.Context, userID string, tenantID uint64, newRole types.TenantRole,
 ) error {
 	return nil
 }
+
 func (f *fakeMemberService) RemoveMember(ctx context.Context, userID string, tenantID uint64) error {
 	return nil
 }
@@ -149,7 +154,7 @@ func TestResolveTenantRole_ActiveMembershipWins(t *testing.T) {
 	svc := newFakeMemberService()
 	svc.seedActive("u1", 10, types.TenantRoleContributor)
 
-	got, ok := resolveTenantRole(context.Background(), svc,
+	got, ok, _ := resolveTenantRole(context.Background(), svc,
 		&types.User{ID: "u1", TenantID: 10}, 10, false, cfgWithRBAC(true))
 	if !ok || got != types.TenantRoleContributor {
 		t.Fatalf("got (%v, %v), want (contributor, true)", got, ok)
@@ -164,7 +169,7 @@ func TestResolveTenantRole_CrossTenantSuperuserGetsAdmin_NoAutoPromote(t *testin
 	svc := newFakeMemberService()
 	user := &types.User{ID: "super", TenantID: 1, CanAccessAllTenants: true}
 
-	got, ok := resolveTenantRole(context.Background(), svc, user, 99, true, cfgWithRBAC(true))
+	got, ok, _ := resolveTenantRole(context.Background(), svc, user, 99, true, cfgWithRBAC(true))
 	if !ok || got != types.TenantRoleAdmin {
 		t.Fatalf("got (%v, %v), want (admin, true)", got, ok)
 	}
@@ -179,7 +184,7 @@ func TestResolveTenantRole_AutoPromoteRequiresHomeTenant(t *testing.T) {
 	svc := newFakeMemberService() // 空 — 任何空间都是孤儿
 	user := &types.User{ID: "u1", TenantID: 1, CanAccessAllTenants: true}
 
-	got, ok := resolveTenantRole(context.Background(), svc, user, 42, true, cfgWithRBAC(true))
+	got, ok, _ := resolveTenantRole(context.Background(), svc, user, 42, true, cfgWithRBAC(true))
 	if !ok || got != types.TenantRoleAdmin {
 		t.Fatalf("cross-tenant superuser should still get visitor Admin, got (%v, %v)", got, ok)
 	}
@@ -193,7 +198,7 @@ func TestResolveTenantRole_AutoPromoteHomeTenant(t *testing.T) {
 	svc := newFakeMemberService()
 	user := &types.User{ID: "u1", TenantID: 7}
 
-	got, ok := resolveTenantRole(context.Background(), svc, user, 7, false, cfgWithRBAC(true))
+	got, ok, _ := resolveTenantRole(context.Background(), svc, user, 7, false, cfgWithRBAC(true))
 	if !ok || got != types.TenantRoleOwner {
 		t.Fatalf("got (%v, %v), want (owner, true)", got, ok)
 	}
@@ -208,7 +213,7 @@ func TestResolveTenantRole_AutoPromoteSkippedIfTenantHasMembers(t *testing.T) {
 	svc.seedActive("other", 7, types.TenantRoleOwner)
 	user := &types.User{ID: "u1", TenantID: 7}
 
-	got, ok := resolveTenantRole(context.Background(), svc, user, 7, false, cfgWithRBAC(true))
+	got, ok, _ := resolveTenantRole(context.Background(), svc, user, 7, false, cfgWithRBAC(true))
 	if ok {
 		t.Fatalf("RBAC enabled + no membership for u1 should be rejected, got role=%v", got)
 	}
@@ -221,7 +226,7 @@ func TestResolveTenantRole_FailOpenAdminWhenRBACDisabled(t *testing.T) {
 	svc := newFakeMemberService()
 	user := &types.User{ID: "u1", TenantID: 7}
 	// targetTenantID != home，所以不进 auto-promote 分支。
-	got, ok := resolveTenantRole(context.Background(), svc, user, 8, false, cfgWithRBAC(false))
+	got, ok, _ := resolveTenantRole(context.Background(), svc, user, 8, false, cfgWithRBAC(false))
 	if !ok || got != types.TenantRoleAdmin {
 		t.Fatalf("EnableRBAC=false should fail open Admin, got (%v, %v)", got, ok)
 	}
@@ -232,7 +237,7 @@ func TestResolveTenantRole_FailClosedWhenRBACEnabled(t *testing.T) {
 	// 已有其它成员，自动晋升路径关闭；RBAC 启用 → 必须 403。
 	svc.seedActive("other", 8, types.TenantRoleOwner)
 	user := &types.User{ID: "u1", TenantID: 7}
-	if _, ok := resolveTenantRole(context.Background(), svc, user, 8, false, cfgWithRBAC(true)); ok {
+	if _, ok, _ := resolveTenantRole(context.Background(), svc, user, 8, false, cfgWithRBAC(true)); ok {
 		t.Fatalf("EnableRBAC=true + no membership should be rejected")
 	}
 }
@@ -246,7 +251,7 @@ func TestResolveTenantRole_LookupErrorFailsOpenWhenRBACDisabled(t *testing.T) {
 	svc.seedActive("placeholder", 8, types.TenantRoleAdmin)
 	user := &types.User{ID: "u1", TenantID: 7}
 
-	got, ok := resolveTenantRole(context.Background(), svc, user, 8, false, cfgWithRBAC(false))
+	got, ok, _ := resolveTenantRole(context.Background(), svc, user, 8, false, cfgWithRBAC(false))
 	if !ok || got != types.TenantRoleAdmin {
 		t.Fatalf("transient lookup error under RBAC=false should fail open Admin, got (%v, %v)", got, ok)
 	}
@@ -259,8 +264,22 @@ func TestResolveTenantRole_DemotedUserCannotReclaimViaOrphan(t *testing.T) {
 	// 路径加锁，未来如果收紧策略需要同步更新。
 	svc := newFakeMemberService()
 	user := &types.User{ID: "demoted", TenantID: 5}
-	got, ok := resolveTenantRole(context.Background(), svc, user, 5, false, cfgWithRBAC(true))
+	got, ok, _ := resolveTenantRole(context.Background(), svc, user, 5, false, cfgWithRBAC(true))
 	if !ok || got != types.TenantRoleOwner {
 		t.Fatalf("current policy allows orphan-tenant self-heal on home tenant, got (%v, %v)", got, ok)
+	}
+}
+
+func TestResolveTenantRoleDistinguishesVerifiedRolesFromAuditFallback(t *testing.T) {
+	for _, active := range []bool{false, true} {
+		svc := newFakeMemberService()
+		if active {
+			svc.seedActive("u1", 8, types.TenantRoleAdmin)
+		}
+		role, allowed, trusted := resolveTenantRole(context.Background(), svc,
+			&types.User{ID: "u1", TenantID: 7}, 8, false, cfgWithRBAC(false))
+		if role != types.TenantRoleAdmin || !allowed || trusted != active {
+			t.Fatalf("active=%v: role=%v allowed=%v trusted=%v", active, role, allowed, trusted)
+		}
 	}
 }
