@@ -24,6 +24,13 @@ const flush = async () => {
   await nextTick()
 }
 
+function deferred<T = void>() {
+  let resolve!: (value: T) => void
+  let reject!: (error: Error) => void
+  const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no })
+  return { promise, resolve, reject }
+}
+
 async function fixture({
   configured = true,
   create = false,
@@ -32,6 +39,7 @@ async function fixture({
   resources = [],
   dataSource = null,
   detailDataSource = null,
+  transport = {},
 }: {
   configured?: boolean
   create?: boolean
@@ -40,9 +48,11 @@ async function fixture({
   resources?: any[]
   dataSource?: any
   detailDataSource?: any
+  transport?: Partial<Record<'credentials' | 'update' | 'create' | 'sync' | 'delete', (...args: any[]) => Promise<any>>>
 } = {}) {
   const calls: Array<{ method: string; args: any[] }> = []
   const warnings: string[] = []
+  const errors: string[] = [], successes: string[] = [], events: string[] = []
   let storedToken = configured ? 'expired-token' : ''
   const api = {
     async validateCredentials(type: string, credentials: Record<string, string>) {
@@ -55,16 +65,23 @@ async function fixture({
     },
     async updateDataSource(id: string, data: any) {
       calls.push({ method: 'updateDataSource', args: [id, JSON.parse(JSON.stringify(data))] })
+      await transport.update?.(id, data)
       // The main update endpoint deliberately preserves stored credentials.
     },
     async putDataSourceCredentials(id: string, credentials: Record<string, string>) {
       calls.push({ method: 'putDataSourceCredentials', args: [id, { ...credentials }] })
+      await transport.credentials?.(id, credentials)
       storedToken = credentials.access_token
     },
     async createDataSource(data: any) {
-      calls.push({ method: 'createDataSource', args: [JSON.parse(JSON.stringify(data))] })
-      return { data: { id: 'source-temp' } }
+      const payload = JSON.parse(JSON.stringify(data))
+      calls.push({ method: 'createDataSource', args: [payload] })
+      const result = transport.create ? await transport.create(payload) : { data: { id: 'source-temp' } }
+      if (payload.config?.credentials?.access_token) storedToken = payload.config.credentials.access_token
+      return result
     },
+    async triggerSync(id: string) { calls.push({ method: 'triggerSync', args: [id] }); await transport.sync?.(id) },
+    async deleteDataSource(id: string) { calls.push({ method: 'deleteDataSource', args: [id] }); await transport.delete?.(id) },
     // Lazy picker: the first call lists roots, later calls list one level.
     async listResources(id: string, parentId?: string) {
       calls.push({ method: 'listResources', args: [id, parentId] })
@@ -108,7 +125,9 @@ async function fixture({
     require(name: string) {
       if (name === 'vue') return require('vue')
       if (name === 'vue-i18n') return { useI18n: () => ({ t: (key: string) => key }) }
-      if (name === 'tdesign-vue-next') return { MessagePlugin: { warning(msg: string) { warnings.push(msg) }, success() {}, error() {} } }
+      if (name === 'tdesign-vue-next') return { MessagePlugin: {
+        warning(msg: string) { warnings.push(msg) }, success(msg: string) { successes.push(msg) }, error(msg: string) { errors.push(msg) },
+      } }
       if (name === '@/api/datasource') return api
       return { default: {} }
     },
@@ -122,7 +141,9 @@ async function fixture({
     parentNode: () => null, nextSibling: () => null,
   })
   const instance = ref<any>()
-  const app = renderer.createApp({ render: () => h(component, { ...props, ref: instance }) })
+  const app = renderer.createApp({ render: () => h(component, { ...props, ref: instance,
+    'onUpdate:visible': (value: boolean) => { props.visible = value }, onSaved: () => events.push('saved'),
+  }) })
   app.mount({})
   props.visible = true
   await nextTick()
@@ -132,8 +153,531 @@ async function fixture({
     vm.form.config.credentials = { base_url: 'https://gitlab.example.com', access_token: token }
     await nextTick()
   }
-  return { vm, calls, warnings, replace, storedToken: () => storedToken, close: () => app.unmount() }
+  return { vm, props, calls, warnings, errors, successes, events, replace, storedToken: () => storedToken, close: () => app.unmount() }
 }
+
+for (const reopenedId of ['source-one', 'source-two']) {
+  test(`a cancelled credential save never continues into the reopened target ${reopenedId}`, async () => {
+    const credentials = deferred()
+    const f = await fixture({ transport: { credentials: () => credentials.promise } })
+    try {
+      await f.replace()
+      f.vm.form.name = 'A captured name'
+      const save = f.vm.handleSubmit()
+      await flush()
+      f.vm.handleClose()
+      await flush()
+      f.props.dataSource = { ...f.props.dataSource, id: reopenedId, name: 'B original' }
+      f.props.visible = true
+      await flush()
+      await f.replace('B new credential')
+      f.vm.form.name = 'B unsaved name'
+      credentials.resolve()
+      await save
+      assert.deepEqual(f.calls.map(call => call.method), ['putDataSourceCredentials'])
+      assert.equal(f.calls[0].args[0], 'source-one')
+      assert.equal(f.vm.form.name, 'B unsaved name')
+      assert.equal(f.vm.form.config.credentials.access_token, 'B new credential')
+      assert.equal(f.props.visible, true)
+      assert.deepEqual(f.events, [])
+      assert.deepEqual(f.warnings, [])
+    } finally { f.close() }
+  })
+}
+
+
+test('newer edits stay visible while the immutable submitted payload is saved', async () => {
+  const credentials = deferred()
+  const f = await fixture({ transport: { credentials: () => credentials.promise } })
+  try {
+    await f.replace()
+    f.vm.form.name = 'submitted name'
+    f.vm.selectedResourceIds = ['submitted-resource']
+    f.vm.form.config.settings.custom = { value: 'submitted setting' }
+    f.vm.gitlabProjects[0].pathsText = 'submitted/path'
+    const save = f.vm.handleSubmit()
+    await flush()
+    f.vm.form.name = 'newer unsaved name'
+    f.vm.form.config.credentials.access_token = 'newer unsaved credential'
+    f.vm.selectedResourceIds = ['newer-resource']
+    f.vm.form.config.settings.custom.value = 'newer setting'
+    f.vm.gitlabProjects[0].pathsText = 'newer/path'
+    credentials.resolve()
+    await save
+    const update = f.calls.find(call => call.method === 'updateDataSource')!
+    assert.equal(update.args[0], 'source-one')
+    assert.equal(update.args[1].name, 'submitted name')
+    assert.deepEqual(update.args[1].config.resource_ids, ['submitted-resource'])
+    assert.equal(update.args[1].config.settings.custom.value, 'submitted setting')
+    assert.deepEqual(update.args[1].config.settings.projects[0].paths, ['submitted/path'])
+    assert.equal(f.vm.form.name, 'newer unsaved name')
+    assert.equal(f.vm.form.config.credentials.access_token, 'newer unsaved credential')
+    assert.equal(f.props.visible, true)
+    assert.equal(f.vm.submitting, false)
+    assert.deepEqual(f.events, [])
+  } finally { f.close() }
+})
+
+test('a late active create is retained without being adopted, synced or closing a new draft', async () => {
+  const created = deferred<any>()
+  const f = await fixture({ create: true, transport: { create: () => created.promise } })
+  try {
+    f.vm.form.type = 'gitlab'
+    f.vm.form.name = 'submitted create'
+    const save = f.vm.handleSubmit()
+    await flush()
+    f.vm.handleClose()
+    await flush()
+    f.props.visible = true
+    await flush()
+    f.vm.form.name = 'new draft'
+    created.resolve({ data: { id: 'submitted-active' } })
+    await save
+    assert.deepEqual(f.calls.map(call => call.method), ['createDataSource'])
+    assert.equal(f.vm.tempDsId, '')
+    assert.equal(f.vm.form.name, 'new draft')
+    assert.equal(f.props.visible, true)
+    assert.deepEqual(f.events, [])
+  } finally { f.close() }
+})
+
+test('duplicate confirms share one save and a failed credential write remains retryable', async () => {
+  const gate = deferred()
+  let attempts = 0
+  const f = await fixture({ transport: { credentials: async () => { if (++attempts === 1) await gate.promise } } })
+  try {
+    await f.replace()
+    const first = f.vm.handleSubmit()
+    await f.vm.handleSubmit()
+    assert.equal(f.calls.length, 1)
+    gate.reject(new Error('credential write rejected'))
+    await first
+    assert.equal(f.vm.submitting, false)
+    assert.equal(f.props.visible, true)
+    assert.deepEqual(f.errors, ['credential write rejected'])
+    await f.vm.handleSubmit()
+    assert.deepEqual(f.calls.map(call => call.method), ['putDataSourceCredentials', 'putDataSourceCredentials', 'updateDataSource'])
+    assert.deepEqual(f.events, ['saved'])
+    assert.equal(f.props.visible, false)
+  } finally { f.close() }
+})
+
+test('an old failure and finally cannot clear the newer session save or its credentials', async () => {
+  const oldGate = deferred(), newGate = deferred()
+  let attempts = 0
+  const f = await fixture({ transport: { credentials: () => ++attempts === 1 ? oldGate.promise : newGate.promise } })
+  try {
+    await f.replace()
+    const oldSave = f.vm.handleSubmit()
+    f.vm.handleClose()
+    await flush()
+    f.props.dataSource = { ...f.props.dataSource, id: 'source-two' }
+    f.props.visible = true
+    await flush()
+    await f.replace('new-session-token')
+    const newSave = f.vm.handleSubmit()
+    oldGate.reject(new Error('old failure'))
+    await oldSave
+    assert.equal(f.vm.submitting, true)
+    assert.equal(f.vm.form.config.credentials.access_token, 'new-session-token')
+    assert.deepEqual(f.errors, [])
+    assert.deepEqual(f.events, [])
+    newGate.resolve()
+    await newSave
+    assert.equal(f.calls.find(call => call.method === 'updateDataSource')?.args[0], 'source-two')
+    assert.deepEqual(f.events, ['saved'])
+  } finally { f.close() }
+})
+
+for (const change of ['knowledge-base', 'mode', 'unmount']) {
+  test(`a pending credential save stops at the ${change} boundary`, async () => {
+    const gate = deferred()
+    const f = await fixture({ transport: { credentials: () => gate.promise } })
+    try {
+      await f.replace()
+      const save = f.vm.handleSubmit()
+      if (change === 'knowledge-base') {
+        f.props.kbId = 'kb-two'
+        await flush()
+        f.props.kbId = 'kb-one'
+      } else if (change === 'mode') f.props.dataSource = null
+      else f.close()
+      await flush()
+      gate.resolve()
+      await save
+      assert.deepEqual(f.calls.map(call => call.method), ['putDataSourceCredentials'])
+      assert.deepEqual(f.events, [])
+      assert.deepEqual(f.errors, [])
+      assert.deepEqual(f.warnings, [])
+    } finally { if (change !== 'unmount') f.close() }
+  })
+}
+
+test('cancelling an activation already sent does not delete the submitted picker draft or start sync', async () => {
+  const activation = deferred()
+  const f = await fixture({ create: true, transport: { update: () => activation.promise } })
+  try {
+    f.vm.form.type = 'gitlab'
+    await f.vm.ensureTempDataSource()
+    const save = f.vm.handleSubmit()
+    await flush()
+    assert.equal(f.calls[0].args[0].status, 'paused')
+    assert.equal(f.calls[1].args[1].status, 'active')
+    f.vm.handleClose()
+    await flush()
+    activation.resolve()
+    await save
+    assert.deepEqual(f.calls.map(call => call.method), ['createDataSource', 'updateDataSource'])
+    assert.deepEqual(f.events, [])
+  } finally { f.close() }
+})
+
+test('a failed activation retries the same submitted row instead of creating or deleting it', async () => {
+  let attempts = 0
+  const f = await fixture({ create: true, transport: { update: async () => { if (++attempts === 1) throw new Error('lost response') } } })
+  try {
+    f.vm.form.type = 'gitlab'
+    await f.vm.ensureTempDataSource()
+    await f.vm.handleSubmit()
+    assert.equal(f.props.visible, true)
+    assert.equal(f.vm.tempDsId, 'source-temp')
+    assert.equal(f.vm.submitting, false)
+    await f.vm.handleSubmit()
+    assert.deepEqual(f.calls.map(call => call.method), ['createDataSource', 'updateDataSource', 'updateDataSource', 'triggerSync'])
+    assert.equal(f.calls[2].args[0], 'source-temp')
+    assert.deepEqual(f.events, ['saved'])
+  } finally { f.close() }
+})
+
+test('a late abandoned-draft deletion cannot clear the newly opened edit target', async () => {
+  const deletion = deferred()
+  const f = await fixture({ create: true, transport: { delete: () => deletion.promise } })
+  try {
+    f.vm.form.type = 'gitlab'
+    await f.vm.ensureTempDataSource()
+    f.vm.handleClose()
+    await flush()
+    f.props.dataSource = { id: 'source-two', name: 'B original', type: 'gitlab', config: { resource_ids: [], settings: {} } }
+    f.props.visible = true
+    await flush()
+    deletion.resolve()
+    await flush()
+    assert.equal(f.vm.tempDsId, 'source-two')
+    assert.equal(f.props.visible, true)
+    assert.deepEqual(f.calls.filter(call => call.method === 'deleteDataSource').map(call => call.args[0]), ['source-temp'])
+  } finally { f.close() }
+})
+
+test('a late sync response cannot close or report against a new create draft', async () => {
+  const sync = deferred()
+  const f = await fixture({ create: true, transport: { sync: () => sync.promise } })
+  try {
+    f.vm.form.type = 'gitlab'
+    const save = f.vm.handleSubmit()
+    await flush()
+    assert.deepEqual(f.calls.map(call => call.method), ['createDataSource', 'triggerSync'])
+    f.vm.handleClose()
+    await flush()
+    f.props.visible = true
+    await flush()
+    f.vm.form.name = 'new create draft'
+    sync.reject(new Error('old sync failed'))
+    await save
+    assert.equal(f.props.visible, true)
+    assert.equal(f.vm.form.name, 'new create draft')
+    assert.deepEqual(f.events, [])
+    assert.deepEqual(f.warnings, [])
+  } finally { f.close() }
+})
+
+test('newer same-session edits survive the final write while its failure is still reported', async () => {
+  const update = deferred()
+  const f = await fixture({ transport: { update: () => update.promise } })
+  try {
+    await f.replace()
+    const save = f.vm.handleSubmit()
+    await flush()
+    assert.equal(f.vm.replaceCredentialsMode, false, 'owned credential cleanup is not a user edit')
+    f.vm.form.name = 'newer name'
+    await f.replace('newer token')
+    update.reject(new Error('submitted settings failed'))
+    await save
+    assert.equal(f.props.visible, true)
+    assert.equal(f.vm.form.config.credentials.access_token, 'newer token')
+    assert.equal(f.vm.form.name, 'newer name')
+    assert.deepEqual(f.errors, ['submitted settings failed'])
+    assert.deepEqual(f.events, [])
+  } finally { f.close() }
+})
+
+test('a successful final write does not close newer same-session credential edits', async () => {
+  const update = deferred()
+  const f = await fixture({ transport: { update: () => update.promise } })
+  try {
+    await f.replace()
+    const save = f.vm.handleSubmit()
+    await flush()
+    await f.replace('newer token')
+    update.resolve()
+    await save
+    assert.equal(f.props.visible, true)
+    assert.equal(f.vm.form.config.credentials.access_token, 'newer token')
+    assert.equal(f.vm.submitting, false)
+    assert.deepEqual(f.events, [])
+    assert.deepEqual(f.warnings, [])
+  } finally { f.close() }
+})
+
+test('a direct create saves and syncs normally, keeping its row after the drawer closes', async () => {
+  const f = await fixture({ create: true })
+  try {
+    f.vm.form.type = 'gitlab'
+    await f.vm.handleSubmit()
+    await flush()
+    assert.deepEqual(f.calls.map(call => call.method), ['createDataSource', 'triggerSync'])
+    assert.equal(f.calls[0].args[0].status, 'active')
+    assert.equal(f.calls[1].args[0], 'source-temp')
+    assert.deepEqual(f.events, ['saved'])
+    assert.equal(f.props.visible, false)
+    assert.equal(f.vm.submitting, false)
+  } finally { f.close() }
+})
+
+test('unmount removes a late paused picker create but never adopts it', async () => {
+  const created = deferred<any>()
+  const f = await fixture({ create: true, transport: { create: () => created.promise } })
+  f.vm.form.type = 'gitlab'
+  const pending = f.vm.ensureTempDataSource()
+  f.close()
+  created.resolve({ data: { id: 'abandoned-paused' } })
+  assert.equal(await pending, '')
+  assert.deepEqual(f.calls.map(call => call.method), ['createDataSource', 'deleteDataSource'])
+  assert.equal(f.calls[0].args[0].status, 'paused')
+  assert.equal(f.calls[1].args[0], 'abandoned-paused')
+  assert.deepEqual(f.events, [])
+})
+
+test('closing after an uncertain activation failure does not delete the submitted row', async () => {
+  const f = await fixture({ create: true, transport: { update: async () => { throw new Error('lost response') } } })
+  try {
+    f.vm.form.type = 'gitlab'
+    await f.vm.ensureTempDataSource()
+    await f.vm.handleSubmit()
+    f.vm.handleClose()
+    await flush()
+    assert.deepEqual(f.calls.map(call => call.method), ['createDataSource', 'updateDataSource'])
+    assert.deepEqual(f.errors, ['lost response'])
+    assert.deepEqual(f.events, [])
+  } finally { f.close() }
+})
+
+test('a retained create draft saves its newer credential through the subresource on the next confirmation', async () => {
+  const created = deferred<any>()
+  const f = await fixture({ create: true, transport: { create: () => created.promise } })
+  try {
+    f.vm.form.type = 'gitlab'
+    f.vm.form.config.credentials = { access_token: 'submitted-token' }
+    const first = f.vm.handleSubmit()
+    f.vm.form.config.credentials.access_token = 'newer-token'
+    created.resolve({ data: { id: 'submitted-active' } })
+    await first
+    assert.equal(f.storedToken(), 'submitted-token')
+    assert.equal(f.props.visible, true)
+    assert.equal(f.vm.tempDsId, 'submitted-active')
+    assert.deepEqual(f.events, [])
+    await f.vm.handleSubmit()
+    assert.equal(f.storedToken(), 'newer-token', 'the main PUT deliberately ignores inline credentials')
+    assert.deepEqual(f.calls.map(call => call.method), ['createDataSource', 'triggerSync', 'putDataSourceCredentials', 'updateDataSource', 'triggerSync'])
+    assert.equal(f.calls[2].args[0], 'submitted-active')
+    assert.deepEqual(f.events, ['saved'])
+    assert.equal(f.props.visible, false)
+  } finally { f.close() }
+})
+
+test('final save joins the captured paused create and activates only that row', async () => {
+  const paused = deferred<any>(), sync = deferred()
+  let syncs = 0
+  const f = await fixture({ create: true, transport: {
+    create: async (data) => data.status === 'paused' ? paused.promise : { data: { id: 'unwanted-active' } },
+    sync: async () => { if (++syncs === 1) await sync.promise },
+  } })
+  try {
+    f.vm.form.type = 'gitlab'
+    f.vm.form.config.credentials = { access_token: 'picker-token' }
+    const picker = f.vm.ensureTempDataSource()
+    f.vm.form.config.credentials.access_token = 'submitted-token'
+    const save = f.vm.handleSubmit()
+    await flush()
+    const concurrentCreates = f.calls.filter(call => call.method === 'createDataSource').length
+    f.vm.form.name = 'newer unsaved name'
+    paused.resolve({ data: { id: 'picker-row' } })
+    await picker
+    await flush()
+    sync.resolve()
+    await save
+    assert.equal(concurrentCreates, 1, 'Save must join the already-owned allocation instead of creating a second row')
+    assert.equal(f.vm.tempDsId, 'picker-row')
+    assert.equal(f.props.visible, true)
+    assert.equal(f.storedToken(), 'submitted-token', 'credentials were captured before awaiting the picker create')
+    await f.vm.handleSubmit()
+    assert.equal(f.calls.filter(call => call.method === 'createDataSource').length, 1)
+    assert.deepEqual(f.calls.filter(call => call.method === 'updateDataSource').map(call => call.args[0]), ['picker-row', 'picker-row'])
+    assert.deepEqual(f.events, ['saved'])
+  } finally { paused.resolve({ data: { id: 'picker-row' } }); sync.resolve(); f.close() }
+})
+
+test('a failed captured picker allocation leaves final Save retryable', async () => {
+  const allocation = deferred<any>()
+  let creates = 0
+  const f = await fixture({ create: true, transport: {
+    create: async () => ++creates === 1 ? allocation.promise : { data: { id: 'retry-active' } },
+  } })
+  try {
+    f.vm.form.type = 'gitlab'
+    const picker = f.vm.ensureTempDataSource()
+    const save = f.vm.handleSubmit()
+    allocation.reject(new Error('picker allocation failed'))
+    await Promise.allSettled([picker, save])
+    assert.equal(f.vm.submitting, false)
+    assert.equal(f.props.visible, true)
+    assert.deepEqual(f.errors, ['picker allocation failed'])
+    await f.vm.handleSubmit()
+    assert.deepEqual(f.calls.map(call => call.method), ['createDataSource', 'createDataSource', 'triggerSync'])
+    assert.equal(f.calls[1].args[0].status, 'active')
+    assert.equal(f.calls[2].args[0], 'retry-active')
+    assert.deepEqual(f.events, ['saved'])
+  } finally { f.close() }
+})
+
+test('cancelling a Save waiting for its picker allocation cleans only that abandoned row', async () => {
+  const allocation = deferred<any>(), activation = deferred()
+  let creates = 0
+  const f = await fixture({ create: true, transport: {
+    create: async () => ++creates === 1 ? allocation.promise : { data: { id: 'new-picker' } },
+    update: () => activation.promise,
+  } })
+  try {
+    f.vm.form.type = 'gitlab'
+    const picker = f.vm.ensureTempDataSource()
+    const oldSave = f.vm.handleSubmit()
+    f.vm.handleClose()
+    await flush()
+    f.props.visible = true
+    await flush()
+    f.vm.form.type = 'gitlab'
+    await f.vm.ensureTempDataSource()
+    const newSave = f.vm.handleSubmit()
+    await flush()
+    allocation.resolve({ data: { id: 'old-picker' } })
+    await Promise.all([picker, oldSave])
+    assert.equal(f.vm.submitting, true)
+    assert.equal(f.vm.tempDsId, 'new-picker')
+    assert.deepEqual(f.calls.filter(call => call.method === 'updateDataSource').map(call => call.args[0]), ['new-picker'])
+    assert.deepEqual(f.calls.filter(call => call.method === 'deleteDataSource').map(call => call.args[0]), ['old-picker'])
+    activation.resolve()
+    await newSave
+    assert.deepEqual(f.events, ['saved'])
+  } finally { allocation.resolve({ data: { id: 'old-picker' } }); activation.resolve(); f.close() }
+})
+
+test('create-mode credential commit leaves Back and Next usable after the main write fails', async () => {
+  const f = await fixture({ create: true, transport: { update: async () => { throw new Error('activation failed') } } })
+  try {
+    f.vm.selectType(f.vm.connectorDefs.find((def: any) => def.type === 'gitlab'))
+    await f.replace()
+    f.vm.gitlabProjects = [{ project_id: '123', ref: 'main', pathsText: '' }]
+    await f.vm.nextStep()
+    assert.equal(f.vm.step, 2)
+    await f.vm.ensureTempDataSource()
+    await f.vm.nextStep()
+    assert.equal(f.vm.step, 3)
+    await f.vm.handleSubmit()
+    assert.equal(f.props.visible, true)
+    assert.equal(f.storedToken(), 'rotated-token')
+    assert.equal(f.vm.form.config.credentials.access_token, 'rotated-token', 'create inputs stay available until close')
+    f.vm.prevStep()
+    f.vm.prevStep()
+    await f.vm.nextStep()
+    assert.equal(f.vm.step, 2, 'the already-entered credential still satisfies create-mode validation')
+  } finally { f.close() }
+})
+
+test('a retained create draft detaches its submitted target when the knowledge base changes', async () => {
+  const created = deferred<any>()
+  let creates = 0
+  const f = await fixture({ create: true, transport: {
+    create: async () => ++creates === 1 ? created.promise : { data: { id: 'new-kb-source' } },
+  } })
+  try {
+    f.vm.form.type = 'gitlab'
+    f.vm.form.name = 'submitted name'
+    f.vm.form.config.credentials = { access_token: 'submitted-token' }
+    const first = f.vm.handleSubmit()
+    f.vm.form.name = 'newer name'
+    f.vm.form.config.credentials.access_token = 'newer-token'
+    created.resolve({ data: { id: 'old-kb-source' } })
+    await first
+    assert.equal(f.vm.tempDsId, 'old-kb-source')
+    f.props.kbId = 'kb-two'
+    await flush()
+    assert.equal(f.vm.tempDsId, '', 'an active row from the previous KB is no longer this create draft target')
+    assert.equal(f.props.visible, true)
+    assert.equal(f.vm.form.name, 'newer name')
+    assert.equal(f.vm.form.config.credentials.access_token, 'newer-token')
+    await f.vm.handleSubmit()
+    assert.deepEqual(f.calls.filter(call => call.method === 'createDataSource').map(call => call.args[0].knowledge_base_id), ['kb-one', 'kb-two'])
+    assert.equal(f.calls.some(call => call.method === 'updateDataSource' || call.method === 'putDataSourceCredentials' || call.method === 'deleteDataSource'), false)
+    assert.deepEqual(f.calls.filter(call => call.method === 'triggerSync').map(call => call.args[0]), ['old-kb-source', 'new-kb-source'])
+    assert.deepEqual(f.events, ['saved'])
+  } finally { f.close() }
+})
+
+test('knowledge-base navigation closes an existing editor instead of saving or recreating its old source', async () => {
+  const f = await fixture()
+  try {
+    f.vm.form.name = 'unsaved old-source name'
+    f.props.kbId = 'kb-two'
+    await flush()
+    assert.equal(f.props.visible, false)
+    await f.vm.handleSubmit()
+    assert.deepEqual(f.calls, [])
+    assert.deepEqual(f.events, [])
+  } finally { f.close() }
+})
+
+test('a create draft keeps inputs but removes its own unsubmitted paused target on KB navigation', async () => {
+  const f = await fixture({ create: true })
+  try {
+    f.vm.form.type = 'gitlab'
+    f.vm.form.name = 'retained input'
+    await f.vm.ensureTempDataSource()
+    f.props.kbId = 'kb-two'
+    await flush()
+    assert.equal(f.vm.tempDsId, '')
+    assert.equal(f.vm.form.name, 'retained input')
+    assert.equal(f.props.visible, true)
+    assert.deepEqual(f.calls.filter(call => call.method === 'deleteDataSource').map(call => call.args[0]), ['source-temp'])
+  } finally { f.close() }
+})
+
+test('returning to the original KB cannot adopt the active create from its previous visit', async () => {
+  const created = deferred<any>()
+  const f = await fixture({ create: true, transport: { create: () => created.promise } })
+  try {
+    f.vm.form.type = 'gitlab'
+    const first = f.vm.handleSubmit()
+    f.props.kbId = 'kb-two'
+    await flush()
+    f.props.kbId = 'kb-one'
+    await flush()
+    created.resolve({ data: { id: 'previous-visit-active' } })
+    await first
+    assert.equal(f.vm.tempDsId, '')
+    assert.equal(f.props.visible, true)
+    assert.deepEqual(f.calls.map(call => call.method), ['createDataSource'])
+    assert.deepEqual(f.events, [])
+  } finally { f.close() }
+})
 
 test('rotated GitLab credentials are tested without updating the saved data source', async () => {
   const f = await fixture()
@@ -162,6 +706,8 @@ test('Next tests the replacement and final save commits credentials before setti
     ])
     assert.equal(f.storedToken(), 'rotated-token')
     assert.deepEqual(f.calls[2].args[1].config.credentials, {})
+    assert.deepEqual(f.events, ['saved'])
+    assert.equal(f.props.visible, false)
   } finally { f.close() }
 })
 
