@@ -25,5 +25,14 @@
       "01f0700b356b36c36be4c3110fc9932e9ce6a8df"
     ],
     "runtime": "NOT_RUN"
+  },
+  {
+    "id": "COORD-MEMORY-CLEAR-REJECT-FENCES",
+    "priority": "high",
+    "gap": "Reconcile existing memory development work with cdb6ac8f5 final lifecycle: clear generation and cutoff, same-transaction mutation fencing, tombstone recheck under subject save lock, bounded pending proposals and explicit preservation of confirmed facts. Preserve local per-subject vector search and enterprise model-call attribution; separate optional tenant-admin UI/APIs. Validate concurrent clear/reject/save plus PostgreSQL rollback before enabling broader acceptance.",
+    "commits": [
+      "fd7fa6a7d407c3fbc6dfb31ea05d9a361373dcdf"
+    ],
+    "runtime": "NOT_RUN"
   }
 ]

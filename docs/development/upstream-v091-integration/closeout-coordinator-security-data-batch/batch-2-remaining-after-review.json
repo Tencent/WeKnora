@@ -12,10 +12,6 @@
     "subject": "refactor(resource-access): unify scoped authorization and transfer recovery (#3097)"
   },
   {
-    "commit": "fd7fa6a7d407c3fbc6dfb31ea05d9a361373dcdf",
-    "subject": "fix(memory): preserve extraction progress and atomic memory updates (#3224)"
-  },
-  {
     "commit": "5d3114fc9e571bd1540b8c7aa8e497db8cb65654",
     "subject": "feat(datasource): add DingTalk Docs integration with safe sync and localization (#2313)"
   },

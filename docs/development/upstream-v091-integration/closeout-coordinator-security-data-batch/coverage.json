@@ -78,5 +78,32 @@
       "systemAccountRedirectPolicy",
       "convertPageHTML"
     ]
+  },
+  {
+    "commit": "fd7fa6a7d407c3fbc6dfb31ea05d9a361373dcdf",
+    "original_patch_sha256": "7df77d74a808b548980bab25aac24f0a1f3524e86a6b5978b6831ab3a3a7e167",
+    "changed_paths": 27,
+    "completed": true,
+    "reviewed_functions": [
+      "withSubject",
+      "EnqueuePendingSession",
+      "ClaimPendingSessions",
+      "CheckpointExtraction",
+      "RecordExtractionFailure",
+      "FinishExtraction",
+      "ReleaseExtractionSlot",
+      "SaveItem",
+      "ConfirmPendingItem",
+      "UpdateItemContent",
+      "DeleteItem",
+      "UpsertItemEmbedding",
+      "Handle",
+      "collectSessionSegments",
+      "scheduleFollowUpIfNeeded",
+      "callExtractionModel",
+      "applyDecisions",
+      "ResolveScope",
+      "ListMessagesBySessionAfterCursor"
+    ]
   }
 ]
