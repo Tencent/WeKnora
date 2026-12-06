@@ -1,11 +1,12 @@
 {
   "phase": "PASS_FINAL_COMPLETE_LEDGER_AND_SOURCE_BINDINGS",
   "command": "python scripts/ci/upstream_v091_audit.py",
-  "semantic_counts": {"REVIEWED": 1155, "PENDING": 87},
+  "baseline": "221065525c6b3f67de36816db59d1f97eaf30b7a",
+  "semantic_counts": {
+    "REVIEWED": 1156,
+    "PENDING": 86
+  },
   "original_unresolved_remaining": 0,
-  "original_1152_records_unchanged": true,
-  "frozen_review_source": "9193250bd024f9d1af7bd720165042d4f794fd7c",
-  "production_source": "fefa6157039d22cc9e4eb0e5d3624c2ef07908eb",
-  "production_changed": false,
+  "original1152_unchanged": true,
   "runtime_tests": "NOT_RUN_SOURCE_AUDIT_ONLY"
 }

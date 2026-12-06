@@ -2,7 +2,7 @@
 
 Production is deployed at **fefa6157039d22cc9e4eb0e5d3624c2ef07908eb**, with APP, Frontend, DocReader and MCP aligned to the frozen source and Schema **3061 clean**. The 13:55 UTC observation found all seven existing services running, no restarts/OOM, and all release-owned queue pauses removed. No new candidate was selected after publication.
 
-The complete source matrix has **1152 formally merged reviews / 90 pending** at main 9193250. This batch adds three completed reviews on its branch, with the full validator passing **1155 / 87** and the original 1152 records unchanged. Do not report the branch count as merged before integration. The former 853-item unresolved queue remains zero. Provider-limited workers have no new delivered completion; their next scheduled continuation is 16:51:41 UTC.
+The complete source matrix has **1152 formally merged reviews / 90 pending** at main 9193250. This batch adds four completed reviews on its branch, with the full validator passing **1156 / 86** and the original 1152 records unchanged. Do not report the branch count as merged before integration. The former 853-item unresolved queue remains zero. Provider-limited workers have no new delivered completion; their next scheduled continuation is 16:51:41 UTC.
 
 | Capability | Actual evidence | Remaining boundary |
 |---|---|---|
@@ -21,7 +21,7 @@ Post-start physical calls at 13:55 UTC: 926 successful, five HTTP errors and eig
 
 The two unmatched DOCX paragraph strings are seven source characters each. Local inspection found their identifier/phrase and characters in source order in the rendered text, but exact normalized strings still differ; this is a diagnostic, not proof of complete fidelity. PDF cross-library line differences likewise remain unresolved. No original was downloaded again, no full KB copied and no production document reindexed for this follow-up.
 
-New independent development queue from the three source reviews:
+New independent development queue from the four source reviews:
 
 - Citation preview: recover transient failures with scoped in-flight sharing, bounded retry/click behavior, and invalidate pending hover/load when opening the drawer. Keep current embed authority and original-source anchors.
 - Processing timeline: bind responses to document/attempt generation, reject stale A-B-A and unmount callbacks, and reset the overlap gate on navigation. Preserve local worker-lease liveness and personal Feishu retry restrictions.
@@ -30,3 +30,5 @@ New independent development queue from the three source reviews:
 The initial citation and timeline capabilities are already present. Admin-created one-time credentials have an equivalent better local HTTP-status projection and preserve the reveal/acknowledgment flow. The separate later repair commits are referenced as evidence; they are not automatically added to the review count.
 
 Evidence: [batch source review](closeout-coordinator-ui-batch/README.md), [complete validator](closeout-coordinator-ui-batch/validation.json), [development queue](closeout-coordinator-ui-batch/development-queue.json), [production summary](evidence/production-fefa6157-current-health-summary.json), [DOCX diagnostic](evidence/closeout-docx-text-gap-diagnostic.json), [source error indicators](evidence/production-source-error-technical-indicators.json), and [OA disposition](evidence/production-fefa6157-oa-deferred.json).
+
+Batch original-file export is PARTIAL under enterprise document ACL: the bounded ZIP implementation is present, but the current service intentionally rejects the ordinary file-read path when document ACL is enabled. Adapt an exact scoped authorization receipt independently; never bypass the denial. No production batch export was attempted.

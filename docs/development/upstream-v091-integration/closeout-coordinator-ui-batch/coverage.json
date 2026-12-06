@@ -178,5 +178,62 @@
       }
     },
     "completed": true
+  },
+  {
+    "commit": "a7d35452972fd51ae6813852f4bfa73e2d41a110",
+    "original_patch_sha256": "a6bde75518222bebdd99d8655819b5b083a553716498a73c3f06d84e4270a9a0",
+    "changed_paths": 27,
+    "source_locations": {
+      "internal/handler/knowledge_download.go": {
+        "func (h *KnowledgeHandler) BatchDownloadKnowledge": [
+          59
+        ],
+        "func writeKnowledgeDownloadArchive": [
+          196
+        ],
+        "func uniqueKnowledgeDownloadZipPath": [
+          266
+        ],
+        "func sanitizeDownloadFolderPath": [
+          307
+        ]
+      },
+      "internal/application/service/knowledge.go": {
+        "func (s *knowledgeService) GetKnowledgeFile": [
+          869
+        ],
+        "func (s *knowledgeService) GetKnowledgeBatch": [
+          976,
+          999
+        ]
+      },
+      "internal/handler/kb_access.go": {
+        "func resolveHandlerKBAccessFor": [
+          34
+        ]
+      },
+      "internal/router/routes_knowledge.go": {
+        "handler.BatchDownloadKnowledge": [
+          131
+        ]
+      },
+      "frontend/src/views/knowledge/KnowledgeBase.vue": {
+        "const canDownloadKnowledge": [
+          394
+        ],
+        "const handleBatchDownload": [
+          506
+        ]
+      },
+      "client/knowledge.go": {
+        "func (c *Client) DownloadKnowledgeFiles": [
+          564
+        ],
+        "func (c *Client) OpenKnowledgeFilesArchive": [
+          592
+        ]
+      }
+    },
+    "completed": true
   }
 ]

@@ -2,7 +2,7 @@
 
 Frozen local source: `9193250bd024f9d1af7bd720165042d4f794fd7c`; final upstream: `71c32af9273482e0dad013d0e3bea2f4d719516c`.
 
-Three actual semantic reviews only. No runtime/server/model/deployment changes. Existing 1152 records remain unchanged.
+Four actual semantic reviews only. No runtime/server/model/deployment changes. Existing 1152 records remain unchanged.
 
 ## d645334d08e3fc6f99823347ad391927ccdc1bba - ALREADY_PRESENT
 
@@ -30,4 +30,12 @@ Source-only; no production account creation, password reset, clipboard secret or
 
 ## Accounting and follow-up
 
-Branch: 1155 reviewed / 87 pending. Previous 1152 records are unchanged. Batch 2 now has 26 remaining, with old assignment snapshots preserved. Batch 1 has 35 and batch 3 has 26. Only these three named commits count; final repair-chain commits mentioned as evidence do not gain coverage automatically. Production candidate fefa6157 remains deployed and unchanged.
+Branch: 1156 reviewed / 86 pending. Previous 1152 records are unchanged. Batch 2 now has 25 remaining, with old assignment snapshots preserved. Batch 1 has 35 and batch 3 has 26. Only these four named commits count; final repair-chain commits mentioned as evidence do not gain coverage automatically. Production candidate fefa6157 remains deployed and unchanged.
+
+## a7d35452972fd51ae6813852f4bfa73e2d41a110 - PARTIAL
+
+Read all 27 changed paths in the original patch, including complete 361-line archive handler and 393-line handler tests, frontend selection/download/error handling, five locales, SDK methods and README examples, three generated API documents, user API guide and route/capability tests. Existing main retains the original bounded ZIP implementation: 64 KiB body, 1-200 IDs, trim/dedup, same effective tenant and KB validation for every item before any open, skip nonmanual items without originals, four process-local slots, temporary complete ZIP before serving, Store method, actual 512 MiB read limit plus one detection byte, per-read cancellation, stream close and temp cleanup. Folder traversal/control/reserved Windows names and case-insensitive collisions are sanitized. This supports original batch download semantics in the legacy file-read mode, not universal availability under enterprise document ACL.
+
+Original archive handler is unchanged in final upstream and frozen main, but current service dependencies differ materially. resolveHandlerKBAccessFor rechecks the caller and resource grant, API-key KB scope, and Editor permission; the route additionally requires Contributor and retrieve/full API-key capability. GetKnowledgeBatch uses authorized document batches when document ACL is enabled. GetKnowledgeFile first accepts only an exact public-file receipt; if DocumentACLReadEnabled remains true it returns access.ErrForbidden instead of opening arbitrary stored files. The batch handler does not issue that exact receipt, so ordinary ACL-enabled batch requests fail closed and are wrapped as a read failure rather than safely exporting authorized files. UI still checks Contributor plus effective Editor/Admin/owner, uses authenticated Blob POST, aborts on navigation/unmount, and revokes the object URL after 60 seconds. SDK uses the authenticated streaming client with context/explicit timeout; copy errors remove partial destination. Local unrelated delete/source-reparse collaboration guards must remain intact.
+
+SOURCE_ONLY; no download, model, DB mutation or runtime tests were performed for this audit. Enterprise document ACL adapter needs independent development and positive/negative live acceptance; do not bypass GetKnowledgeFile's denial. Local capability slots are per process, not a global deployment quota. A read blocked inside the underlying storage call cannot be interrupted solely by the wrapper's pre-read context check. SDK os.Create can overwrite an existing destination, and a final out.Close error does not remove the partial file despite the broad SDK comment. UI regex tests do not prove browser authorization. No mass production export is authorized by this review.

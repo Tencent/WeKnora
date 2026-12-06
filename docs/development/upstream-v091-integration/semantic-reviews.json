@@ -444390,6 +444390,223 @@
           "local_behavior": "Reviewed the complete fifteen-file original patch: both popup components and style refactor, pure reveal helpers and tests, four locale changes, API type, handler/test and three generated API documents. A minted password wins over subsequent response shapes, reveal remains mounted until acknowledgment, submit is gated before asynchronous validation, locked Escape is captured before the settings parent, and clipboard formatting includes username/email/password. The original backend idempotent=true body flag compensates for lost HTTP status. Local implementation instead preserves status in the shared transport and projects created=(status==201), leaving the existing response contract unchanged; this is an equivalent, more direct typed distinction rather than a missing body field."
         }
       ]
+    },
+    "a7d35452972fd51ae6813852f4bfa73e2d41a110": {
+      "decision": "PARTIAL",
+      "module": "bounded-original-file-batch-download",
+      "difference": "Read all 27 changed paths in the original patch, including complete 361-line archive handler and 393-line handler tests, frontend selection/download/error handling, five locales, SDK methods and README examples, three generated API documents, user API guide and route/capability tests. Existing main retains the original bounded ZIP implementation: 64 KiB body, 1-200 IDs, trim/dedup, same effective tenant and KB validation for every item before any open, skip nonmanual items without originals, four process-local slots, temporary complete ZIP before serving, Store method, actual 512 MiB read limit plus one detection byte, per-read cancellation, stream close and temp cleanup. Folder traversal/control/reserved Windows names and case-insensitive collisions are sanitized. This supports original batch download semantics in the legacy file-read mode, not universal availability under enterprise document ACL.",
+      "dependency_review": "Original archive handler is unchanged in final upstream and frozen main, but current service dependencies differ materially. resolveHandlerKBAccessFor rechecks the caller and resource grant, API-key KB scope, and Editor permission; the route additionally requires Contributor and retrieve/full API-key capability. GetKnowledgeBatch uses authorized document batches when document ACL is enabled. GetKnowledgeFile first accepts only an exact public-file receipt; if DocumentACLReadEnabled remains true it returns access.ErrForbidden instead of opening arbitrary stored files. The batch handler does not issue that exact receipt, so ordinary ACL-enabled batch requests fail closed and are wrapped as a read failure rather than safely exporting authorized files. UI still checks Contributor plus effective Editor/Admin/owner, uses authenticated Blob POST, aborts on navigation/unmount, and revokes the object URL after 60 seconds. SDK uses the authenticated streaming client with context/explicit timeout; copy errors remove partial destination. Local unrelated delete/source-reparse collaboration guards must remain intact.",
+      "risk": "SOURCE_ONLY; no download, model, DB mutation or runtime tests were performed for this audit. Enterprise document ACL adapter needs independent development and positive/negative live acceptance; do not bypass GetKnowledgeFile's denial. Local capability slots are per process, not a global deployment quota. A read blocked inside the underlying storage call cannot be interrupted solely by the wrapper's pre-read context check. SDK os.Create can overwrite an existing destination, and a final out.Close error does not remove the partial file despite the broad SDK comment. UI regex tests do not prove browser authorization. No mass production export is authorized by this review.",
+      "reviewed_local_sha": "9193250bd024f9d1af7bd720165042d4f794fd7c",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "semantic_review": "REVIEWED",
+      "validation": "SOURCE_ONLY;TESTS_NOT_RUN;RUNTIME_NOT_RUN;PRODUCTION_NOT_RUN",
+      "reviewed_upstream_paths": [
+        "client/README.md",
+        "client/README_EN.md",
+        "client/knowledge.go",
+        "docs/api/knowledge.md",
+        "docs/docs.go",
+        "docs/swagger.json",
+        "docs/swagger.yaml",
+        "frontend/src/api/knowledge-base/index.ts",
+        "frontend/src/i18n/locales/en-US.ts",
+        "frontend/src/i18n/locales/ja-JP.ts",
+        "frontend/src/i18n/locales/ko-KR.ts",
+        "frontend/src/i18n/locales/ru-RU.ts",
+        "frontend/src/i18n/locales/zh-CN.ts",
+        "frontend/src/utils/request.ts",
+        "frontend/src/views/knowledge/KnowledgeBase.vue",
+        "frontend/src/views/knowledge/components/DocumentActionMenu.vue",
+        "frontend/src/views/knowledge/components/DocumentBatchBar.vue",
+        "frontend/src/views/knowledge/components/DocumentBatchDownload.test.ts",
+        "frontend/src/views/knowledge/components/DocumentCardView.vue",
+        "frontend/src/views/knowledge/components/DocumentListView.vue",
+        "frontend/src/views/knowledge/knowledgeDownloadFileName.test.ts",
+        "frontend/src/views/knowledge/knowledgeDownloadFileName.ts",
+        "internal/handler/knowledge_download.go",
+        "internal/handler/knowledge_download_test.go",
+        "internal/router/router_api_key_capabilities_test.go",
+        "internal/router/router_knowledge_download_test.go",
+        "internal/router/routes_knowledge.go"
+      ],
+      "local_blobs": {
+        "client/README.md": "60033141b0bd684893973170f98cfb4e5d8372d9",
+        "client/README_EN.md": "1c3231c72fdca7044e4b95e350689f6ce53d717f",
+        "client/knowledge.go": "7ddd7b17d480dff8bbd205fe239ae9858f598bc5",
+        "docs/api/knowledge.md": null,
+        "docs/docs.go": "274cae15b0911ef6a5edf1e1e30f9f01496ab2ae",
+        "docs/swagger.json": "0bdd913ba4e575770f1483a277c6fbcaf5c96d9b",
+        "docs/swagger.yaml": "d85263f9e24aba405b1c730b81d012c16171aeb8",
+        "frontend/src/api/knowledge-base/index.ts": "4fb5ca991a37de6dfcbc3e90485537b82aa4ee53",
+        "frontend/src/i18n/locales/en-US.ts": "5d845a32e93ed332c48324e5bc72b6e78d16a858",
+        "frontend/src/i18n/locales/ja-JP.ts": "e1ab36981a5d7ad38096bbcab46c55df0473f188",
+        "frontend/src/i18n/locales/ko-KR.ts": "abac3b4d50d0ed4a3bfc0be02ae5f9b577daea0f",
+        "frontend/src/i18n/locales/ru-RU.ts": "ac9c3662d4611518115e2292a6e6a6f726a4a874",
+        "frontend/src/i18n/locales/zh-CN.ts": "6bbe236fe6d03aef1e87dd32c2d30a18f2464e32",
+        "frontend/src/utils/request.ts": "bfe45245954daa034469b9c75f67fad226ba8a8d",
+        "frontend/src/views/knowledge/KnowledgeBase.vue": "f291ec33dc4d8c0c831cf15d5b2aaf5d06a8af1c",
+        "frontend/src/views/knowledge/components/DocumentActionMenu.vue": "5ec5ee3282eacdbf61ed2af3bfcc40349324254e",
+        "frontend/src/views/knowledge/components/DocumentBatchBar.vue": "eeb672a26cc28e49e382a6c6f3aa4e439890f483",
+        "frontend/src/views/knowledge/components/DocumentBatchDownload.test.ts": "c5079ef53b018bc7a25de00fd8292c8bee922992",
+        "frontend/src/views/knowledge/components/DocumentCardView.vue": "6e2ed3c60b728cdfa809a995ac5093a7a7f0fc71",
+        "frontend/src/views/knowledge/components/DocumentListView.vue": "bac6f55a98c6948511f8f0b5a23d43e59cc708e7",
+        "frontend/src/views/knowledge/knowledgeDownloadFileName.test.ts": "3db49140f1a3b7c50284ca7f55dbd3f7e212dcbf",
+        "frontend/src/views/knowledge/knowledgeDownloadFileName.ts": "74e991efda815f4fe97c5bf043babdf8ff3f1eea",
+        "internal/handler/knowledge_download.go": "cf9ad0cd3a5952f71cefb629487c1753aa4d715b",
+        "internal/handler/knowledge_download_test.go": "9e834d44ddd1efb7e8d1b4dbe6ceca900447fc75",
+        "internal/router/router_api_key_capabilities_test.go": "8bffdb06affa2d94e8583e24dded984c6783c441",
+        "internal/router/router_knowledge_download_test.go": "678ff83285ce0580a7c40e26bab9a4e29a179f40",
+        "internal/router/routes_knowledge.go": "84b8d3176a3e07043e406438e4ef2fbb2ca14778",
+        "internal/handler/kb_access.go": "033e72170378e4c8a87995538cf3a31052c75281",
+        "internal/application/service/knowledge.go": "3ebbd7c9491c2f4c1ade220874708b372069a28b",
+        "internal/router/rbac.go": "83c0f2b8f62fa1416e5e40a6c80e73a21204ee46",
+        "client/client.go": "02d8182b6cdba9b6995ae426bb25ca322d7424c0"
+      },
+      "upstream_final_blobs": {
+        "client/README.md": "60033141b0bd684893973170f98cfb4e5d8372d9",
+        "client/README_EN.md": "285830a70c5767499a03a5b2eb46473b6b5aaae1",
+        "client/knowledge.go": "581e050a62c4f9cac3e508509d5a6dcafed943d7",
+        "docs/api/knowledge.md": null,
+        "docs/docs.go": "893b2bad14f1c7d79a44cf6096eea9f429a687e5",
+        "docs/swagger.json": "ec26587b786a3d364972f77c1de3b9935e722716",
+        "docs/swagger.yaml": "fd29e2aa77ecd52abdad133290dc00fe868d2b69",
+        "frontend/src/api/knowledge-base/index.ts": "7bb109ab9271c285d7902cf0ae4067880d44a791",
+        "frontend/src/i18n/locales/en-US.ts": "b0a2d26ed926d85294b63c222ee6fecce531076f",
+        "frontend/src/i18n/locales/ja-JP.ts": "7681860cc8f6a8a69cd527cbf15016ed6823015e",
+        "frontend/src/i18n/locales/ko-KR.ts": "50e6b20c948011209b4811292d1bcc7cda8bad09",
+        "frontend/src/i18n/locales/ru-RU.ts": "38d5b031682ae0b20db76337c9f5ee9ce1335876",
+        "frontend/src/i18n/locales/zh-CN.ts": "6f96b53f68d6d4dffdf95faa3ab0d649b6f08ecf",
+        "frontend/src/utils/request.ts": "06493827ad3fcaa8b8522d2e3060d6435ef9c00e",
+        "frontend/src/views/knowledge/KnowledgeBase.vue": "11fdcbb6b2bb63470ee27dbd5a947ecec75d4232",
+        "frontend/src/views/knowledge/components/DocumentActionMenu.vue": "30d492e533c2df5072b2a479f167c44424d7ac02",
+        "frontend/src/views/knowledge/components/DocumentBatchBar.vue": "3f41e78a6baee9029cdc7926559584a94b48253a",
+        "frontend/src/views/knowledge/components/DocumentBatchDownload.test.ts": "fe13a87b6d7605b2bba4d85e5e7fb3198d5ffe96",
+        "frontend/src/views/knowledge/components/DocumentCardView.vue": "da4e6476518bf6a3791d9c3f5e0e20b9fa6db185",
+        "frontend/src/views/knowledge/components/DocumentListView.vue": "e51a3059d9a417eb5b91f4d60743641f238b75d9",
+        "frontend/src/views/knowledge/knowledgeDownloadFileName.test.ts": "3db49140f1a3b7c50284ca7f55dbd3f7e212dcbf",
+        "frontend/src/views/knowledge/knowledgeDownloadFileName.ts": "74e991efda815f4fe97c5bf043babdf8ff3f1eea",
+        "internal/handler/knowledge_download.go": "cf9ad0cd3a5952f71cefb629487c1753aa4d715b",
+        "internal/handler/knowledge_download_test.go": "9e834d44ddd1efb7e8d1b4dbe6ceca900447fc75",
+        "internal/router/router_api_key_capabilities_test.go": "49beb80950eb129083603d30a90b26e5d76ab362",
+        "internal/router/router_knowledge_download_test.go": "678ff83285ce0580a7c40e26bab9a4e29a179f40",
+        "internal/router/routes_knowledge.go": "b750bdd87114fb4dd207073c10ab5f2b4acc1581",
+        "internal/handler/kb_access.go": "6cc1a4e1fb1138b6c2c7e1860ade3c4107dbaf13",
+        "internal/application/service/knowledge.go": "69c8b7beaaa454e806470b3ecceb49eba97bf87b",
+        "internal/router/rbac.go": "d23b21ad5b04620245a872307f2f27a91893d820",
+        "client/client.go": "de6b08a2157e6839a1e81b40fdd0182e7a1e51d8"
+      },
+      "source_locations": {
+        "internal/handler/knowledge_download.go": {
+          "func (h *KnowledgeHandler) BatchDownloadKnowledge": [
+            59
+          ],
+          "func writeKnowledgeDownloadArchive": [
+            196
+          ],
+          "func uniqueKnowledgeDownloadZipPath": [
+            266
+          ],
+          "func sanitizeDownloadFolderPath": [
+            307
+          ]
+        },
+        "internal/application/service/knowledge.go": {
+          "func (s *knowledgeService) GetKnowledgeFile": [
+            869
+          ],
+          "func (s *knowledgeService) GetKnowledgeBatch": [
+            976,
+            999
+          ]
+        },
+        "internal/handler/kb_access.go": {
+          "func resolveHandlerKBAccessFor": [
+            34
+          ]
+        },
+        "internal/router/routes_knowledge.go": {
+          "handler.BatchDownloadKnowledge": [
+            131
+          ]
+        },
+        "frontend/src/views/knowledge/KnowledgeBase.vue": {
+          "const canDownloadKnowledge": [
+            394
+          ],
+          "const handleBatchDownload": [
+            506
+          ]
+        },
+        "client/knowledge.go": {
+          "func (c *Client) DownloadKnowledgeFiles": [
+            564
+          ],
+          "func (c *Client) OpenKnowledgeFilesArchive": [
+            592
+          ]
+        }
+      },
+      "evidence_document": "closeout-coordinator-ui-batch/README.md",
+      "validation_evidence": [
+        "closeout-coordinator-ui-batch/coverage.json",
+        "closeout-coordinator-ui-batch/diffs/a7d35452972fd51ae6813852f4bfa73e2d41a110.diff"
+      ],
+      "source_evidence": [
+        {
+          "covered_changed_paths": [
+            "client/README.md",
+            "client/README_EN.md",
+            "client/knowledge.go",
+            "docs/api/knowledge.md",
+            "docs/docs.go",
+            "docs/swagger.json",
+            "docs/swagger.yaml",
+            "frontend/src/api/knowledge-base/index.ts",
+            "frontend/src/i18n/locales/en-US.ts",
+            "frontend/src/i18n/locales/ja-JP.ts",
+            "frontend/src/i18n/locales/ko-KR.ts",
+            "frontend/src/i18n/locales/ru-RU.ts",
+            "frontend/src/i18n/locales/zh-CN.ts",
+            "frontend/src/utils/request.ts",
+            "frontend/src/views/knowledge/KnowledgeBase.vue",
+            "frontend/src/views/knowledge/components/DocumentActionMenu.vue",
+            "frontend/src/views/knowledge/components/DocumentBatchBar.vue",
+            "frontend/src/views/knowledge/components/DocumentBatchDownload.test.ts",
+            "frontend/src/views/knowledge/components/DocumentCardView.vue",
+            "frontend/src/views/knowledge/components/DocumentListView.vue",
+            "frontend/src/views/knowledge/knowledgeDownloadFileName.test.ts",
+            "frontend/src/views/knowledge/knowledgeDownloadFileName.ts",
+            "internal/handler/knowledge_download.go",
+            "internal/handler/knowledge_download_test.go",
+            "internal/router/router_api_key_capabilities_test.go",
+            "internal/router/router_knowledge_download_test.go",
+            "internal/router/routes_knowledge.go"
+          ],
+          "functions": [
+            "BatchDownloadKnowledge",
+            "writeKnowledgeDownloadArchive",
+            "uniqueKnowledgeDownloadIDs",
+            "uniqueKnowledgeDownloadZipPath",
+            "sanitizeDownloadFileName",
+            "sanitizeDownloadFolderPath",
+            "shortenDownloadName",
+            "escapeWindowsReservedName",
+            "mapKnowledgeDownloadError",
+            "handleBatchDownload",
+            "isBatchDownloadableKnowledge",
+            "DownloadKnowledgeFiles",
+            "OpenKnowledgeFilesArchive",
+            "GetKnowledgeFile",
+            "GetKnowledgeBatch",
+            "resolveHandlerKBAccessFor",
+            "KBAccessWrite"
+          ],
+          "non_function_evidence": "Read all original templates, locale deltas, generated API schemas, documentation, assertions and SDK samples. Original full patch retained verbatim.",
+          "upstream_final_behavior": "Original archive handler is unchanged in final upstream and frozen main, but current service dependencies differ materially. resolveHandlerKBAccessFor rechecks the caller and resource grant, API-key KB scope, and Editor permission; the route additionally requires Contributor and retrieve/full API-key capability. GetKnowledgeBatch uses authorized document batches when document ACL is enabled. GetKnowledgeFile first accepts only an exact public-file receipt; if DocumentACLReadEnabled remains true it returns access.ErrForbidden instead of opening arbitrary stored files. The batch handler does not issue that exact receipt, so ordinary ACL-enabled batch requests fail closed and are wrapped as a read failure rather than safely exporting authorized files. UI still checks Contributor plus effective Editor/Admin/owner, uses authenticated Blob POST, aborts on navigation/unmount, and revokes the object URL after 60 seconds. SDK uses the authenticated streaming client with context/explicit timeout; copy errors remove partial destination. Local unrelated delete/source-reparse collaboration guards must remain intact.",
+          "local_behavior": "Read all 27 changed paths in the original patch, including complete 361-line archive handler and 393-line handler tests, frontend selection/download/error handling, five locales, SDK methods and README examples, three generated API documents, user API guide and route/capability tests. Existing main retains the original bounded ZIP implementation: 64 KiB body, 1-200 IDs, trim/dedup, same effective tenant and KB validation for every item before any open, skip nonmanual items without originals, four process-local slots, temporary complete ZIP before serving, Store method, actual 512 MiB read limit plus one detection byte, per-read cancellation, stream close and temp cleanup. Folder traversal/control/reserved Windows names and case-insensitive collisions are sanitized. This supports original batch download semantics in the legacy file-read mode, not universal availability under enterprise document ACL."
+        }
+      ]
     }
   }
 }

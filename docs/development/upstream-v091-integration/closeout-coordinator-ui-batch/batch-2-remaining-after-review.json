@@ -28,10 +28,6 @@
     "subject": "feat(datasource): add Confluence sync (#3287)"
   },
   {
-    "commit": "a7d35452972fd51ae6813852f4bfa73e2d41a110",
-    "subject": "feat(knowledge): add batch file downloads (#3300)"
-  },
-  {
     "commit": "182f67bd86c08840c91670f38290903c42d8348f",
     "subject": "refactor(modelcontext): consolidate source_refs parsing, fixed data_analysis table, and identifier leak report (#3372)"
   },
