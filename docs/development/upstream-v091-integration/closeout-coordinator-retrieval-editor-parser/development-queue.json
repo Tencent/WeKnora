@@ -1,0 +1,82 @@
+[
+  {
+    "id": "COORD-MANUAL-EDITOR-FINAL-CHAIN",
+    "priority": "high",
+    "gap": "Integrate and validate PR542 visit/selection fixes separately from the frozen production release; preserve writable KB candidate filtering. Reconcile 07e6a06d7 soft cited-KB preference and existing plans without importing assistant-management APIs or loosening explicit preset authorization. Keep final source-chain status PARTIAL until each relevant repair is actually main.",
+    "commits": [
+      "7fa6f028fcea9e08720db1f565ec4911ea0e7aa6"
+    ],
+    "runtime": "NOT_RUN_BY_SOURCE_AUDIT",
+    "integration": "RECONCILE_EXISTING_REPAIR_QUEUES"
+  },
+  {
+    "id": "COORD-PARSE-HEARTBEAT-FAILURE-DEFER",
+    "priority": "high",
+    "gap": "Apply 0b9663d46 conservatively: unreadable heartbeat defers candidate recovery, while independent sweeps and exact private lease protection remain. Add injected lookup-failure regression; never fail healthy documents because monitoring failed.",
+    "commits": [
+      "ab115c0944b6e7f3c5d976970b67cb6070f6db1b"
+    ],
+    "runtime": "NOT_RUN_BY_SOURCE_AUDIT",
+    "integration": "RECONCILE_EXISTING_REPAIR_QUEUES"
+  },
+  {
+    "id": "COORD-MULTIMODAL-BATCH-OWNERSHIP",
+    "priority": "high",
+    "gap": "Reconcile 4cb435e10 atomic batch ownership for counter seed/decrement/delete with current task identities, exact private execution and model accounting. Preserve legacy empty-batch compatibility; validate both Redis and Lite races without replaying unknown physical calls.",
+    "commits": [
+      "ab115c0944b6e7f3c5d976970b67cb6070f6db1b"
+    ],
+    "runtime": "NOT_RUN_BY_SOURCE_AUDIT",
+    "integration": "RECONCILE_EXISTING_REPAIR_QUEUES"
+  },
+  {
+    "id": "COORD-WIKI-FINALIZE-DURABILITY",
+    "priority": "high",
+    "gap": "Reconcile 69417a238 durable finalize enqueue/error propagation with checkpoint and private Wiki ownership. Keep original source operations and slots on enqueue failure; verify retry does not repeat completed model work or delete historical versions.",
+    "commits": [
+      "ab115c0944b6e7f3c5d976970b67cb6070f6db1b"
+    ],
+    "runtime": "NOT_RUN_BY_SOURCE_AUDIT",
+    "integration": "RECONCILE_EXISTING_REPAIR_QUEUES"
+  },
+  {
+    "id": "COORD-RETRIEVAL-GRAPH-FINAL-PROOF",
+    "priority": "high",
+    "gap": "Reconcile existing208d/e293/62187 source-review repair queues as one graph chain: physical endpoint evidence, bounded metadata validation/truncation and worker panic containment. Preserve current source publication and per-document ACL hooks; no generic metadata-only authorization shortcut.",
+    "commits": [
+      "04adc132726d93c9247898af79ad8f3b542df4f0"
+    ],
+    "runtime": "NOT_RUN_BY_SOURCE_AUDIT",
+    "integration": "RECONCILE_EXISTING_REPAIR_QUEUES"
+  },
+  {
+    "id": "COORD-RETRIEVAL-RENDERED-BUDGET",
+    "priority": "high",
+    "gap": "Group existing7866/420895/1d16/27ab repairs for maximal fitting prefix, escaped enriched FAQ/read costs and canonical returned resource references; preserve continuation offsets and live resource/read receipts. Do not present first-row readability or rune limits as a hard token budget.",
+    "commits": [
+      "04adc132726d93c9247898af79ad8f3b542df4f0"
+    ],
+    "runtime": "NOT_RUN_BY_SOURCE_AUDIT",
+    "integration": "RECONCILE_EXISTING_REPAIR_QUEUES"
+  },
+  {
+    "id": "COORD-RETRIEVAL-METRIC-CONTRACT",
+    "priority": "medium",
+    "gap": "Establish an explicit unit-vector contract or safe handling for configurable Milvus IP/L2 models and document signed-score clamping. Stored/query vectors are not normalized by these reviewed paths. Do not silently normalize only new vectors or reindex production; retain PG production behavior. Correct the inaccurate FAQ boost/positive-component documentation with behavior-backed evidence.",
+    "commits": [
+      "04adc132726d93c9247898af79ad8f3b542df4f0"
+    ],
+    "runtime": "NOT_RUN_BY_SOURCE_AUDIT",
+    "integration": "RECONCILE_EXISTING_REPAIR_QUEUES"
+  },
+  {
+    "id": "COORD-FAQ-INDEX-REPLACEMENT-RECOVERY",
+    "priority": "medium",
+    "gap": "Reconcile FAQ chunk-write/index-replacement failure recovery with existing indexing lifecycle work. Original stale-index removal is present but partial multi-store writes are not atomic and protected FAQ routes remain HOLD. Validate failures without bulk reindexing or weakening source authority.",
+    "commits": [
+      "04adc132726d93c9247898af79ad8f3b542df4f0"
+    ],
+    "runtime": "NOT_RUN_BY_SOURCE_AUDIT",
+    "integration": "RECONCILE_EXISTING_REPAIR_QUEUES"
+  }
+]
