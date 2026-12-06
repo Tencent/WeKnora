@@ -399,13 +399,16 @@ func TestAgentQAStreamWithRequest_ExplicitTimeoutStillApplies(t *testing.T) {
 }
 
 // TestAgentQAStreamWithRequest_TerminalErrorEndsStream verifies that a
-// response_type=error, done=true frame terminates the SDK call even when the
+// final message-persistence error terminates the SDK call even when the
 // server leaves the HTTP connection open and never sends `complete` or EOF.
 func TestAgentQAStreamWithRequest_TerminalErrorEndsStream(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		flusher, _ := w.(http.Flusher)
 		w.Header().Set("Content-Type", "text/event-stream")
-		agentSSEEvent(t, w, AgentStreamResponse{ResponseType: AgentResponseTypeError, Content: "boom", Done: true})
+		agentSSEEvent(t, w, AgentStreamResponse{
+			ResponseType: AgentResponseTypeError, Content: "boom", Done: true,
+			Data: map[string]interface{}{"stage": "message_persistence"},
+		})
 		if flusher != nil {
 			flusher.Flush()
 		}
@@ -414,9 +417,11 @@ func TestAgentQAStreamWithRequest_TerminalErrorEndsStream(t *testing.T) {
 	defer srv.Close()
 
 	c := NewClient(srv.URL)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
 	var got int
 	start := time.Now()
-	err := c.AgentQAStreamWithRequest(context.Background(), "sess",
+	err := c.AgentQAStreamWithRequest(ctx, "sess",
 		&AgentQARequest{Query: "q", AgentEnabled: true},
 		func(*AgentStreamResponse) error {
 			got++
@@ -446,6 +451,7 @@ func TestKnowledgeQAStream_TerminalErrorEndsStream(t *testing.T) {
 			ResponseType: ResponseTypeError,
 			Content:      "boom",
 			Done:         true,
+			Data:         map[string]interface{}{"stage": "message_persistence"},
 		}, "")
 		if flusher != nil {
 			flusher.Flush()
@@ -455,9 +461,11 @@ func TestKnowledgeQAStream_TerminalErrorEndsStream(t *testing.T) {
 	defer srv.Close()
 
 	c := NewClient(srv.URL)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
 	var got int
 	start := time.Now()
-	err := c.KnowledgeQAStream(context.Background(), "sess", &KnowledgeQARequest{Query: "q"},
+	err := c.KnowledgeQAStream(ctx, "sess", &KnowledgeQARequest{Query: "q"},
 		func(*StreamResponse) error {
 			got++
 			return nil
@@ -489,5 +497,191 @@ func TestSearchResult_DecodesReferenceIndexes(t *testing.T) {
 	}
 	if len(r.SubChunkID) != 2 || r.SubChunkID[0] != "s1" || r.SubChunkID[1] != "s2" {
 		t.Errorf("SubChunkID=%v, want [s1 s2]", r.SubChunkID)
+	}
+}
+
+// chatStreamForTest exercises the three public readers with one callback shape.
+func chatStreamForTest(ctx context.Context, c *Client, api string, callback func(*StreamResponse) error) error {
+	switch api {
+	case "knowledge":
+		return c.KnowledgeQAStream(ctx, "sess", &KnowledgeQARequest{Query: "q"}, callback)
+	case "continue":
+		return c.ContinueStream(ctx, "sess", "msg", callback)
+	default:
+		return c.AgentQAStreamWithRequest(ctx, "sess", &AgentQARequest{Query: "q"}, func(e *AgentStreamResponse) error {
+			return callback(&StreamResponse{
+				ResponseType: ResponseType(e.ResponseType), Content: e.Content, Done: e.Done,
+				Data: e.Data, Usage: e.Usage,
+			})
+		})
+	}
+}
+
+func TestChatStreamsPreserveCompletionAfterError(t *testing.T) {
+	for _, api := range []string{"knowledge", "continue", "agent"} {
+		for _, tc := range []struct {
+			name string
+			data map[string]interface{}
+		}{
+			{"execution", map[string]interface{}{"stage": "agent_execution"}},
+			{"retrieval", map[string]interface{}{"stage": "retrieval"}},
+			{"unknown stage", map[string]interface{}{"stage": "future_stage"}},
+			{"missing stage", map[string]interface{}{"error": "failed"}},
+			{"nil metadata", nil},
+		} {
+			t.Run(api+"/"+tc.name, func(t *testing.T) {
+				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					w.Header().Set("Content-Type", "text/event-stream")
+					for _, content := range []string{"first failure", "later failure"} {
+						knowledgeSSEEvent(t, w, StreamResponse{
+							ResponseType: ResponseTypeError, Content: content, Done: true, Data: tc.data,
+						}, "message")
+					}
+					knowledgeSSEEvent(t, w, StreamResponse{
+						ResponseType: ResponseTypeComplete, Done: true,
+						Data: map[string]interface{}{
+							"final_content": "saved final answer",
+							"artifacts":     []map[string]interface{}{{"file_name": "report.txt"}},
+						},
+						Usage: &TokenUsage{TotalTokens: 7},
+					}, "message")
+					w.(http.Flusher).Flush()
+					<-r.Context().Done()
+				}))
+				defer srv.Close()
+				ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+				defer cancel()
+				var events []*StreamResponse
+				err := chatStreamForTest(ctx, NewClient(srv.URL), api, func(e *StreamResponse) error {
+					events = append(events, e)
+					return nil
+				})
+				var streamErr *SSEStreamError
+				if !errors.As(err, &streamErr) || streamErr.Content != "first failure" ||
+					!errors.Is(err, ErrSSEStreamTerminal) {
+					t.Fatalf("error = %v, want the first typed SSE error", err)
+				}
+				if len(events) != 3 || events[2].ResponseType != ResponseTypeComplete {
+					t.Fatalf("callbacks = %v, want both errors and completion", events)
+				}
+				complete := events[2]
+				artifacts, ok := complete.Data["artifacts"].([]interface{})
+				if complete.Data["final_content"] != "saved final answer" || !ok || len(artifacts) != 1 ||
+					artifacts[0].(map[string]interface{})["file_name"] != "report.txt" ||
+					complete.Usage == nil || complete.Usage.TotalTokens != 7 {
+					t.Fatalf("completion lost final data: %#v", complete)
+				}
+				if ctx.Err() != nil {
+					t.Fatalf("reader waited for deadline after completion: %v", ctx.Err())
+				}
+			})
+		}
+	}
+}
+
+func TestChatStreamsPendingErrorExitPrecedence(t *testing.T) {
+	callbackErr := errors.New("callback stopped")
+	for _, api := range []string{"knowledge", "continue", "agent"} {
+		for _, ending := range []string{
+			"clean EOF", "callback", "invalid JSON", "incomplete frame", "cancelled", "persistence",
+		} {
+			t.Run(api+"/"+ending, func(t *testing.T) {
+				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					w.Header().Set("Content-Type", "text/event-stream")
+					knowledgeSSEEvent(t, w, StreamResponse{
+						ResponseType: ResponseTypeError, Content: "bare failure", Done: true,
+					}, "message")
+					switch ending {
+					case "callback":
+						knowledgeSSEEvent(t, w, StreamResponse{
+							ResponseType: ResponseTypeComplete, Done: true,
+						}, "message")
+					case "invalid JSON":
+						_, _ = fmt.Fprint(w, "data: {broken}\n\n")
+					case "incomplete frame":
+						_, _ = fmt.Fprint(w, "data: {\"content\":\"cut")
+					case "persistence":
+						knowledgeSSEEvent(t, w, StreamResponse{
+							ResponseType: ResponseTypeError, Content: "save failed", Done: true,
+							Data: map[string]interface{}{"stage": "message_persistence"},
+						}, "message")
+						w.(http.Flusher).Flush()
+						<-r.Context().Done()
+					case "cancelled":
+						w.(http.Flusher).Flush()
+						<-r.Context().Done()
+					}
+				}))
+				defer srv.Close()
+				ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+				defer cancel()
+				err := chatStreamForTest(ctx, NewClient(srv.URL), api, func(e *StreamResponse) error {
+					if ending == "cancelled" && e.ResponseType == ResponseTypeError {
+						cancel()
+					}
+					if ending == "callback" && e.ResponseType == ResponseTypeComplete {
+						return callbackErr
+					}
+					return nil
+				})
+				switch ending {
+				case "clean EOF":
+					var streamErr *SSEStreamError
+					if !errors.As(err, &streamErr) || streamErr.Content != "bare failure" {
+						t.Errorf("error = %v, want bare SSE error at EOF", err)
+					}
+				case "callback":
+					if !errors.Is(err, callbackErr) {
+						t.Errorf("error = %v, want callback error", err)
+					}
+				case "invalid JSON":
+					if err == nil || !strings.Contains(err.Error(), "failed to parse SSE data") {
+						t.Errorf("error = %v, want parse error", err)
+					}
+				case "incomplete frame":
+					if !errors.Is(err, io.ErrUnexpectedEOF) {
+						t.Errorf("error = %v, want incomplete frame", err)
+					}
+				case "persistence":
+					var streamErr *SSEStreamError
+					if !errors.As(err, &streamErr) || streamErr.Content != "save failed" {
+						t.Errorf("error = %v, want the final persistence error", err)
+					}
+					if ctx.Err() != nil {
+						t.Errorf("persistence error waited for context: %v", ctx.Err())
+					}
+				case "cancelled":
+					if !errors.Is(err, context.Canceled) {
+						t.Errorf("error = %v, want caller cancellation", err)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestChatStreamsDoNotTreatUnfinishedErrorAsTerminal(t *testing.T) {
+	for _, api := range []string{"knowledge", "continue", "agent"} {
+		t.Run(api, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "text/event-stream")
+				knowledgeSSEEvent(t, w, StreamResponse{
+					ResponseType: ResponseTypeError, Content: "not completed", Done: false,
+					Data: map[string]interface{}{"stage": "message_persistence"},
+				}, "message")
+				knowledgeSSEEvent(t, w, StreamResponse{
+					ResponseType: ResponseTypeComplete, Done: true,
+				}, "message")
+			}))
+			defer srv.Close()
+			count := 0
+			err := chatStreamForTest(context.Background(), NewClient(srv.URL), api, func(*StreamResponse) error {
+				count++
+				return nil
+			})
+			if err != nil || count != 2 {
+				t.Errorf("error = %v, callbacks = %d; want nil and both events", err, count)
+			}
+		})
 	}
 }

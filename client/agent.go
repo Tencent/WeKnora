@@ -138,6 +138,7 @@ func (c *Client) processAgentSSEStream(reader io.Reader, callback AgentEventCall
 	// "bufio.Scanner: token too long".
 	scanner.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
 	var dataBuffer string
+	var streamErrors sseErrorState
 
 	for scanner.Scan() {
 		line := scanner.Text()
@@ -155,12 +156,9 @@ func (c *Client) processAgentSSEStream(reader io.Reader, callback AgentEventCall
 				if err := callback(&streamResponse); err != nil {
 					return err
 				}
-				// A terminal error frame is the stream's final outcome even if a
-				// buggy/proxied server leaves the HTTP connection open and never
-				// follows it with `complete` or EOF. Deliver it to the callback
-				// first, then terminate the SDK call with an error.
-				if streamResponse.ResponseType == AgentResponseTypeError && streamResponse.Done {
-					return NewSSEStreamError(streamResponse.Content)
+				if err := streamErrors.onEvent(string(streamResponse.ResponseType), streamResponse.Done,
+					streamResponse.Content, streamResponse.Data); err != nil {
+					return err
 				}
 			}
 			dataBuffer = ""
@@ -184,7 +182,10 @@ func (c *Client) processAgentSSEStream(reader io.Reader, callback AgentEventCall
 		return fmt.Errorf("failed to read SSE stream: %w", err)
 	}
 
-	return incompleteSSEDataError(dataBuffer)
+	if err := incompleteSSEDataError(dataBuffer); err != nil {
+		return err
+	}
+	return streamErrors.pending
 }
 
 // AgentSession is a wrapper for agent-based interactions
