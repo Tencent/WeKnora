@@ -7,11 +7,12 @@ function plainText(tokens: Token[]): string {
       case 'space':
       case 'br':
       case 'hr': return ' '
-      case 'list': return (token as Tokens.List).items.map(item => plainText(item.tokens)).join(' ')
+      case 'code': return token.text + ' '
+      case 'list': return (token as Tokens.List).items.map(item => plainText(item.tokens)).join(' ') + ' '
       case 'table': {
         const table = token as Tokens.Table
         return [table.header, ...table.rows]
-          .map(row => row.map(cell => plainText(cell.tokens)).join(' ')).join(' ')
+          .map(row => row.map(cell => plainText(cell.tokens)).join(' ')).join(' ') + ' '
       }
       case 'paragraph':
       case 'heading':
