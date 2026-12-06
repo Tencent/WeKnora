@@ -1,0 +1,37 @@
+{
+  "status": "SOURCE_EVIDENCE_INTEGRATED_NOT_YET_MAIN",
+  "new_reviews": 121,
+  "reviewed": 1134,
+  "remaining": 108,
+  "batches": [
+    {
+      "batch": 1,
+      "added": 50,
+      "decisions": {
+        "ALREADY_PRESENT": 46,
+        "PARTIAL": 3,
+        "BETTER_LOCAL": 1
+      }
+    },
+    {
+      "batch": 2,
+      "added": 11,
+      "decisions": {
+        "ALREADY_PRESENT": 6,
+        "PARTIAL": 1,
+        "BETTER_LOCAL": 4
+      }
+    },
+    {
+      "batch": 3,
+      "added": 60,
+      "decisions": {
+        "ALREADY_PRESENT": 56,
+        "PARTIAL": 4
+      }
+    }
+  ],
+  "original1013_unchanged": true,
+  "tests": "NOT_RUN",
+  "production_released": false
+}

@@ -1,0 +1,406 @@
+{
+  "schema_version": 1,
+  "commits": {
+    "9d67a0eb4d8375e32cd7b936f479cfc09d2394db": {
+      "decision": "ALREADY_PRESENT",
+      "semantic_review": "REVIEWED",
+      "reviewed_local_sha": "bb8431d9c906371b325e2e71038877036375663b",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "reviewed_upstream_paths": [
+        "internal/application/repository/wiki_page.go",
+        "internal/application/repository/wiki_page_test.go",
+        "internal/application/service/knowledgebase.go",
+        "internal/application/service/knowledgebase_wiki_cleanup_test.go",
+        "internal/types/interfaces/wiki_page.go"
+      ],
+      "local_blobs": {
+        "internal/application/service/knowledgebase.go": "725cae27b36e8310bbfec912d3d2c51ec5b20827",
+        "internal/application/repository/wiki_page.go": "75fdbab03c803441abddce4dad83f25c0eab27b2",
+        "internal/types/interfaces/wiki_page.go": "789c341e51be3c8b43295ea7790fdb6b007cc84b",
+        "internal/container/container.go": "cf9c3362ef8421e98f12c04757cfad0953b45015"
+      },
+      "evidence_document": "closeout-batch-2-native/modules/native-28.md",
+      "difference": "Complete 643-line actual diff read, including repository and task tests. Final knowledgeBaseService injects wikiRepo, defers cleanup before queue cleanup on every decoded task return path, uses an independent detached timeout, and promotes Wiki failures over nil/SkipRetry so cleanup retries. Four repository methods constrain tenant_id AND knowledge_base_id and guard empty KB IDs. Pages, folders and issues soft-delete; revision snapshots physically delete for a fully deleted KB.",
+      "dependency_review": "Final ProcessKBDelete retains later protected legacy cleanup before ordinary vector deletion, resolves vector ownership before ordinary chunk deletion and preserves retryable failures. Those branches still pass through deferred Wiki cleanup. cleanupWikiForKnowledgeBase attempts all four methods with errors.Join. Container registers both Wiki repository and knowledgeBase service constructors. This commit concerns complete-KB teardown; it does not remove history during ordinary manual Wiki edits/reverts.",
+      "risk": "SQL operations across four tables are sequential and retryable, not a single transaction. Nil repo is intentionally a test compatibility no-op. Queue payload trust is not established merely by tenant predicates. No deletion, test server or database was executed.",
+      "validation": "SOURCE_REVIEW_ONLY;TESTS_NOT_RUN;BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation_evidence": [
+        "closeout-batch-2-native/source-evidence.json",
+        "closeout-batch-2-native/diffs/28-9d67a0eb4d8375e32cd7b936f479cfc09d2394db.diff"
+      ]
+    },
+    "c7601b2d2aaf298939b5ce775970c3005044d74a": {
+      "decision": "ALREADY_PRESENT",
+      "semantic_review": "REVIEWED",
+      "reviewed_local_sha": "bb8431d9c906371b325e2e71038877036375663b",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "reviewed_upstream_paths": [
+        "internal/agent/tools/wiki_tools.go",
+        "internal/application/access/kb_search.go",
+        "internal/application/repository/wiki_page.go",
+        "internal/application/repository/wiki_page_test.go",
+        "internal/application/service/knowledgebase_search_storegroup.go",
+        "internal/application/service/wiki_page.go",
+        "internal/application/service/wiki_page_revision_test.go",
+        "internal/application/service/wiki_page_test.go",
+        "internal/application/service/wiki_search_test.go",
+        "internal/handler/knowledge_spans_test.go",
+        "internal/handler/wiki_page.go",
+        "internal/handler/wiki_search_test.go",
+        "internal/router/router_api_key_capabilities_test.go",
+        "internal/router/routes_knowledge.go",
+        "internal/searchutil/snippet.go",
+        "internal/searchutil/snippet_test.go",
+        "internal/types/interfaces/wiki_page.go",
+        "website-docs/04-api/01-api-overview.md",
+        "website-docs/04-api/02-api-faq-wiki.md"
+      ],
+      "local_blobs": {
+        "internal/application/service/wiki_page.go": "15641fd063a7d094006f8e595b0d6ab5f472abc0",
+        "internal/handler/wiki_page.go": "1cec129156a92dd6a13e25637a9a30ee407a92b1",
+        "internal/application/repository/wiki_page.go": "75fdbab03c803441abddce4dad83f25c0eab27b2",
+        "internal/application/access/kb_search.go": "ce29cc4a8da2fe57d7da3c50fcceca1247ec222b",
+        "internal/application/access/context.go": "fbfe0796bf903ff6136bf00aa8736f457b779fed",
+        "internal/application/access/kb_shares.go": "b73957dbefb1f249d6ab10b52b46db4edac3b74b",
+        "internal/application/repository/wiki_published_snapshot.go": "f7e1ece0b60884c8a4f0c0c9df70180de4fdcc48",
+        "internal/router/routes_knowledge.go": "84b8d3176a3e07043e406438e4ef2fbb2ca14778",
+        "internal/searchutil/snippet.go": "bc63309be311f46f4de0f33c9c63001ba543fe96",
+        "internal/application/service/knowledgebase.go": "725cae27b36e8310bbfec912d3d2c51ec5b20827"
+      },
+      "evidence_document": "closeout-batch-2-native/modules/native-77.md",
+      "difference": "Complete 1514-line actual diff read in 1..550,551..1050,1051..1514 ranges, including tests/docs/format-only fixtures. Final POST /wiki-search retains Viewer plus retrieve/full capability, merges single/multi KB IDs, validates API-key targets, performs service deduplication and max32 scope check, authorizes all target KBs before checking Wiki enablement, and returns slim navigation fields plus bounded snippet. Repository applies one IN query ranked title4/slug3/summary2/body1 with global limit default10/max50.",
+      "dependency_review": "AuthorizeKBAccess reapplies API-key allowlist and original-caller KBPermissions, which combines same-tenant viewer ownership, exact caller-bound grants and request-local organization shares, failing closed on lookup errors. GetKnowledgeBasesByIDsOnly intentionally has no tenant filter; missing IDs and permission checks therefore must remain before search. Final repository additionally uses wikiBrowserPageDB: interactive PostgreSQL readers may see the retained exact published row while generation is draft; background/verified readers use actual row. Search snippet uses shared regex helper with60-rune context and100-rune match cap. PostgreSQL regex versus escaped literal SQLite LIKE behavior and possible empty SQLite snippets remain documented.",
+      "risk": "This source review proves presence of the cross-KB API feature, not Go Personal MCP manual-source provenance acceptance. No query/body length cap or regex statement deadline is introduced by this commit. Browser presentation scopes and current/live page authorization need their separate acceptance; no real API, PostgreSQL or Codex call was run.",
+      "validation": "SOURCE_REVIEW_ONLY;TESTS_NOT_RUN;BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation_evidence": [
+        "closeout-batch-2-native/source-evidence.json",
+        "closeout-batch-2-native/diffs/77-c7601b2d2aaf298939b5ce775970c3005044d74a.diff"
+      ]
+    },
+    "e0ee15807c1388f84d1f91fa0516319ff3137c1c": {
+      "decision": "ALREADY_PRESENT",
+      "semantic_review": "REVIEWED",
+      "reviewed_local_sha": "bb8431d9c906371b325e2e71038877036375663b",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "reviewed_upstream_paths": [
+        "frontend/src/i18n/embed.ts",
+        "frontend/src/i18n/embedLocale.test.ts",
+        "frontend/src/i18n/locales/embed/index.ts"
+      ],
+      "local_blobs": {
+        "frontend/src/i18n/embed.ts": "276e4222c2cc16db4080da5f1d3c9a79a184ea5a",
+        "frontend/src/i18n/locales/embed/index.ts": "59b46ee531f4920daa3508527a8814523b6d5947",
+        "frontend/src/components/chat/MessageTimestamp.vue": "0443a2475aed4b0b8232a583e9a064b2813b52f3",
+        "frontend/src/components/ChatReferencesDrawer.vue": "063f9a46224f41517d1435139713872d8fbc6b2a"
+      },
+      "evidence_document": "closeout-batch-2-native/modules/native-19.md",
+      "difference": "Complete421-line actual diff read: all five embed bundles gain conversationTime today/yesterday/thisYear/otherYear, nine references-drawer labels and common.close; Korean/Russian also receive source counters and document-navigation labels. SUPPORTED_LOCALES and EMBED_MESSAGES exports support direct coverage tests and are reexported through embed locale index.",
+      "dependency_review": "Final createI18n consumes the exported messages, Korean/Russian deepMerge overlays English without mutating base, and isolated embed storage keeps language separate from admin SPA. MessageTimestamp uses the four localized time keys; ChatReferencesDrawer selects title by actual document/web/tool section composition. Changes are text/display coverage with no new source authority or citation resolution behavior.",
+      "risk": "No browser rendering, translation quality acceptance or tests were run. Labels saying sources do not prove reference accuracy; timestamp labels depend on client local dates. This does not certify arbitrary locale parity outside the changed keys.",
+      "validation": "SOURCE_REVIEW_ONLY;TESTS_NOT_RUN;BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation_evidence": [
+        "closeout-batch-2-native/source-evidence.json",
+        "closeout-batch-2-native/diffs/19-e0ee15807c1388f84d1f91fa0516319ff3137c1c.diff"
+      ]
+    },
+    "b3d3851ca175d74c9adefd0719c44e92f6a0124a": {
+      "decision": "PARTIAL",
+      "semantic_review": "REVIEWED",
+      "reviewed_local_sha": "bb8431d9c906371b325e2e71038877036375663b",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "reviewed_upstream_paths": [
+        "frontend/src/components/menu.vue",
+        "frontend/src/views/chat/components/botmsg.vue",
+        "frontend/src/views/chat/components/usermsg.vue",
+        "frontend/src/views/chat/index.vue"
+      ],
+      "local_blobs": {
+        "frontend/src/components/menu.vue": "e0edfafe6b4ca538e32e5bb38372e98f50428504",
+        "frontend/src/views/chat/components/usermsg.vue": "98ab579ad20dc779c021e58a015c8d193af9d055",
+        "frontend/src/views/chat/components/botmsg.vue": "7a3b70e37f6dac88229ca3e3a17fc5403cd8268d",
+        "frontend/src/views/chat/index.vue": "75092a92dfcb29c2d0bf9fc8cf4159f7f883ef90",
+        "frontend/src/utils/messageTimestamp.ts": "ec3b72e384b327a1638aebad9bc83732c53bc0de",
+        "frontend/src/utils/clipboard.ts": "82972f86eb13185424a734508e7c8875d23623ee"
+      },
+      "evidence_document": "closeout-batch-2-native/modules/native-34.md",
+      "difference": "Complete275-line actual diff read. Final user message component preserves copy action, timestamp, keyboard focus/touch visibility, embed fork suppression and shared clipboard success/failure labels; bot copy now uses common keys. Final chat caller passes created_at and, after successful fork API, adds the new session and navigates. However final menu recent-session layout has no data-session-id binding, revealedSessionId/pendingForkRevealId state, onAction hook or reveal watcher; only unreachable revealed CSS remains. Therefore the initial commit's local-fork sidebar scrolling/entrance feedback is not covered in final source.",
+      "dependency_review": "Newer menu renders SessionSidebarRow over visibleRecentSessions; source-wide exact-name search plus final template inspection finds no equivalent automatic reveal hook. Message timestamp helper rejects invalid dates and formats client-local time. clipboard helper attempts navigator clipboard then hidden textarea fallback and reports actual boolean. Final fork handler prevents embed, in-flight/locked composer and missing-message sends, stashes landing prefill and only inserts returned session ID on success.",
+      "risk": "Missing sidebar reveal is low-impact presentation follow-up, not a fork API or security failure. Do not reinstate old grouped-list DOM watcher blindly against the new sidebar. No click, browser or fork request was run.",
+      "validation": "SOURCE_REVIEW_ONLY;TESTS_NOT_RUN;BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation_evidence": [
+        "closeout-batch-2-native/source-evidence.json",
+        "closeout-batch-2-native/diffs/34-b3d3851ca175d74c9adefd0719c44e92f6a0124a.diff"
+      ]
+    },
+    "bd6c4a9b96c3a3c2bcba738269e5a891db302454": {
+      "decision": "BETTER_LOCAL",
+      "semantic_review": "REVIEWED",
+      "reviewed_local_sha": "bb8431d9c906371b325e2e71038877036375663b",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "reviewed_upstream_paths": [
+        "frontend/src/api/chat/streame.ts",
+        "frontend/src/utils/authRefresh.test.ts",
+        "frontend/src/utils/authRefresh.ts",
+        "frontend/src/utils/request.ts"
+      ],
+      "local_blobs": {
+        "frontend/src/utils/authRefresh.ts": "790d75ca1bdb1816878fe281503047882c743adc",
+        "frontend/src/api/chat/streame.ts": "8590b4a0bb20533e12a97169c6b388c5f5529390",
+        "frontend/src/utils/request.ts": "bfe45245954daa034469b9c75f67fad226ba8a8d",
+        "frontend/src/api/auth/index.ts": "e911166fcbc48f9196b153d0ae4def7a04c18c1a",
+        "frontend/src/utils/authRedirect.ts": "8d8d3797c77f29512440e2f6e63339cb193479bc",
+        "frontend/src/stores/portalEvents.ts": "b01e6815379499b270405281c30729ee05109dda"
+      },
+      "evidence_document": "closeout-batch-2-native/modules/native-15.md",
+      "difference": "Complete692-line actual diff read, including218-line refresh/replay tests. Final SSE handshake throws a typed/name-matched StreamAuthError on401, shares one refresh queue with axios and retries once with captured abort controller plus generation fence. Embed requests never enter SPA refresh; a second401 after successful refresh surfaces an error without destroying new tokens. Final helper moves storage reads inside try/finally and best-effort clears each key even if storage throws, additionally resets Portal session and captures a normalized same-origin return target.",
+      "dependency_review": "Final runStreamWithAuthRetry guards replay with isCurrent after refresh; raw SSE onerror rethrows auth errors and other errors do not retry. Axios has per-request _retry and excludes auth/refresh/public endpoints, avoiding refresh recursion. auth API maps access_token/refresh_token to shared helper's token/refreshToken shape. Return target rejects protocol-relative/backslash/external targets, login/register and preserves only same-origin path/query/hash; Portal event reset only increments reactive revisions. This review is bounded to refresh and handshake behavior, not all OA/SID flows.",
+      "risk": "No live auth refresh, chat/model call or tests were run. Refresh coordination is per SPA module, not cross-tab. Frontend assumes401 rejection occurs before chat side effects; this audit does not establish middleware ordering for every route or certify backend idempotency.",
+      "validation": "SOURCE_REVIEW_ONLY;TESTS_NOT_RUN;BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation_evidence": [
+        "closeout-batch-2-native/source-evidence.json",
+        "closeout-batch-2-native/diffs/15-bd6c4a9b96c3a3c2bcba738269e5a891db302454.diff"
+      ]
+    },
+    "b82fd6c0f9939e8497fa7474999dd1bde5d0d88d": {
+      "decision": "ALREADY_PRESENT",
+      "semantic_review": "REVIEWED",
+      "reviewed_local_sha": "bb8431d9c906371b325e2e71038877036375663b",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "reviewed_upstream_paths": [
+        ".env.example",
+        "internal/agent/tools/wiki_update_issue.go",
+        "internal/application/repository/organization.go",
+        "internal/application/repository/organization_member_limit_test.go",
+        "internal/application/repository/wiki_page.go",
+        "internal/application/repository/wiki_page_test.go",
+        "internal/application/service/agent_share.go",
+        "internal/application/service/agent_share_builtin_test.go",
+        "internal/application/service/custom_agent.go",
+        "internal/application/service/custom_agent_suggestion_scope_test.go",
+        "internal/application/service/file/cos.go",
+        "internal/application/service/file/cos_parse_test.go",
+        "internal/application/service/file/ks3.go",
+        "internal/application/service/file/ks3_path_test.go",
+        "internal/application/service/message_suggestion.go",
+        "internal/application/service/organization.go",
+        "internal/application/service/wiki_page.go",
+        "internal/handler/embed_channel.go",
+        "internal/handler/embed_flow_test.go",
+        "internal/handler/im.go",
+        "internal/handler/organization.go",
+        "internal/handler/organization_invite_test.go",
+        "internal/handler/session/temporary_document.go",
+        "internal/handler/session/temporary_document_engine_test.go",
+        "internal/handler/wiki_page.go",
+        "internal/im/channel_kb_scope_test.go",
+        "internal/im/service.go",
+        "internal/middleware/kb_access.go",
+        "internal/middleware/kb_access_test.go",
+        "internal/router/routes_agent.go",
+        "internal/types/interfaces/organization.go",
+        "internal/types/interfaces/wiki_page.go",
+        "internal/types/organization.go",
+        "website-docs/01-getting-started/04-configuration.md",
+        "website-docs/03-features/01-tenant-auth.md",
+        "website-docs/03-features/07-agent.md",
+        "website-docs/03-features/12-im-integration.md",
+        "website-docs/03-features/13-embed-channel.md",
+        "website-docs/03-features/21-file-access.md",
+        "website-docs/04-api/02-api-chat.md",
+        "website-docs/04-api/02-api-faq-wiki.md",
+        "website-docs/04-api/02-api-org.md"
+      ],
+      "local_blobs": {
+        "internal/handler/embed_channel.go": "a03fe26b718d06185b10fb9f42594ee556715106",
+        "internal/application/repository/organization.go": "43c105f8a0c77651be3a4a26b7761e6dc616181b",
+        "internal/application/service/organization.go": "1cda5f90e7e9ead0bda1973441e51a001ffc13e8",
+        "internal/handler/organization.go": "9e99df0c8b02ade316ad71aa11e5129559017800",
+        "internal/application/service/agent_share.go": "bc9c7b86e5f5953656bb5e21718802cb58f92af8",
+        "internal/application/service/custom_agent.go": "b1d008cbacc799623e9997332d3e4ff143610d30",
+        "internal/application/service/message_suggestion.go": "d52e912b1cde912046f6c93972d5750be4223a44",
+        "internal/types/caller.go": "901ebe4b5d0c5a756102f8069ca650ebc826c7bb",
+        "internal/handler/session/temporary_document.go": "62b98a2196bc6b4f9cf03f8ab0e001d2852bc8da",
+        "internal/handler/session/qa.go": "8ccd3353c44367c75af4fa76202fe7deb1852c1b",
+        "internal/handler/im.go": "ad0d1810c5672a4b076e5e095d88a917a0ef721a",
+        "internal/im/service.go": "7db2e2181862335b275d4e4ba2e33d7fd8f640e3",
+        "internal/middleware/kb_access.go": "9e3e812e11f29f1783db71ac8bc6acd4df36951c",
+        "internal/application/access/knowledgebase.go": "a1e759cce64277e8f030f1babd30f10988827dce",
+        "internal/application/repository/wiki_page.go": "75fdbab03c803441abddce4dad83f25c0eab27b2",
+        "internal/application/service/wiki_page.go": "15641fd063a7d094006f8e595b0d6ab5f472abc0",
+        "internal/handler/wiki_page.go": "1cec129156a92dd6a13e25637a9a30ee407a92b1",
+        "internal/agent/tools/wiki_update_issue.go": "41440290a00af539969ba8825d8ec1add8820ae6",
+        "internal/application/service/file/cos.go": "34386752c5b9c8d40ddf981278bba5a121b33096",
+        "internal/application/service/file/ks3.go": "5f29667f9038c8be3f8dfc064b6d04055601ba64",
+        "internal/application/access/context.go": "fbfe0796bf903ff6136bf00aa8736f457b779fed",
+        "internal/router/routes_knowledge.go": "84b8d3176a3e07043e406438e4ef2fbb2ca14778",
+        "internal/router/routes_agent.go": "3de951543a9931276c5e536faf59af7413ce9469"
+      },
+      "evidence_document": "closeout-batch-2-native/modules/native-48.md",
+      "difference": "Complete1841-line actual diff read in1..650/651..1300/1301..1841, including all tests, type/interface updates and docs. Final code retains every targeted hardening: anonymous embed target/model/question-origin stripping; KB-bound Wiki issue updates; representative-free direct organization invitation and own-workspace-only roster email; COS bucket/region and KS3 own-bucket checks; receiver shared-agent prompt/creator redaction; shared-agent parser override suppression; document-ID suggestion authorization; same-workspace IM agent/file-KB binding; organization KB API-key listing filters; fail-closed cross-workspace guard independent of EnableRBAC; transactional membership limit.",
+      "dependency_review": "Read final changed production functions and callers. Wiki route retains owner/admin+KB-write, service passes KB ID and repository predicates issue ID+KB, with404 on no match. RequireKBAccess checks key allowlist before access.ResolveKB, pins caller and only rewrites execution tenant after a valid grant. access.ResolveKB additionally rejects mismatched private owner. Shared suggestion execution uses WithExecutionTenant, which captures original caller before rewriting; document helper caps50 lookups and checks KBPermissions before questions. Embed payload is overwritten before dispatch, preserving suggestion_attribution but not caller's KB/docs/tags/mentions/skills/model/question-origin. Three shared-agent listing paths apply receiverAgentView without mutating question-suggestion owner config. Temporary upload first enforces session ownership, resolves actual shared source, clears user engine override, then chooses agent rules. IM create/update call SetChannelKnowledgeBaseID and create validates agent ownership; allowlist and tenant predicates precede binding assignment. Ordinary shared-KB listing is locally strengthened to reject nil KB projections for restricted keys. Org direct add clears representative, while self-join/request-approved representatives remain recorded; insert lock/count/create is shared by direct, invite-code and request approval paths. COS/KS3 read/delete/URL/copy use constrained object key resolution and SafeObjectKey; later local object I/O adds deadlines/context-aware APIs.",
+      "risk": "SOURCE_REVIEW_ONLY, no DB/race/browser/API/MCP/model invocation. Presence of these fixes is not a whole-product authorization certification. COS legacy/malformed path fallback and credentials-free config conditions remain outside the targeted canonical-path tests; no new broad guarantee is inferred. Member limit parameter is obtained by service before repository transaction, though insert count is inside the locked transaction. Already-issued external capability/presigned URL revocation is documented as expiry-based, not fixed by this commit. Full neighboring #3408/resource-access revisions still require their own reviews.",
+      "validation": "SOURCE_REVIEW_ONLY;TESTS_NOT_RUN;BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation_evidence": [
+        "closeout-batch-2-native/source-evidence.json",
+        "closeout-batch-2-native/diffs/48-b82fd6c0f9939e8497fa7474999dd1bde5d0d88d.diff"
+      ]
+    },
+    "1c16db3d26b658f99a533bed97f2a495ce571351": {
+      "decision": "ALREADY_PRESENT",
+      "semantic_review": "REVIEWED",
+      "reviewed_local_sha": "bb8431d9c906371b325e2e71038877036375663b",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "reviewed_upstream_paths": [
+        "frontend/src/components/document-preview.focus.test.mjs",
+        "frontend/src/components/document-preview.fullscreen.test.mjs",
+        "frontend/src/components/document-preview.vue"
+      ],
+      "local_blobs": {
+        "frontend/src/components/document-preview.vue": "bc81b0d30cf9540057a70ff407cabbd5bb08b798",
+        "frontend/src/components/document-preview.fullscreen.test.mjs": "f37c4e03530ab165e1e875ced9d9c05b2761e208",
+        "frontend/src/components/ChatAttachmentPreviewDrawer.vue": "67f03aa60e34925fd0ff68ade3c86000fa9dac88",
+        "frontend/src/components/ChatReferenceSourceView.vue": "4e3a5bbcfdd694bb32dbdd84860b445212171594",
+        "frontend/src/components/source-preview/PdfSourceViewer.vue": "9b76c0bb09b353b995c9171adc17aed6dc816351"
+      },
+      "evidence_document": "closeout-batch-2-native/modules/native-21.md",
+      "difference": "Complete781-line actual diff read in1..430/431..781, including focus/fullscreen tests. Final DocumentPreview retains scroll-target focus with preventScroll, delayed-render handoff only while focus remains on root, generation of source-specific focus keys, native fullscreen with denial fallback, preserved body overflow, Escape/IME rules, native fullscreenchange synchronization and disposal/late-request cleanup. Toolbar stays visible in errors while fullscreen and reserves normal layout space.",
+      "dependency_review": "Final source incorporates the later preview toolbar repair: actions may Teleport into host toolbar only outside fullscreen; fullscreen disables teleport and exposes icon buttons with localized title/aria-label, preserving an exit control. Legacy tests were correspondingly updated to assert accessible label/teleport, not removed text captions. HTML is script-enabled only for generated artifacts and remains opaque sandbox allow-scripts without same-origin. KB files/attachments show HTML source. Mermaid viewer waits for fullscreen exit before mounting on body. Parent attachment drawer supplies active=visible; reference source view supplies active and toolbarTarget. Additional PDF source viewer has its own tabbable scroller; this review does not extend legacy automatic focus tests into a full PDF source-locate certification.",
+      "risk": "No browser, keyboard or rendering test executed in this audit. Fallback fullscreen cannot receive Escape consumed entirely by an iframe, which is why native fullscreen is preferred. PDF source-mode automatic focus is not covered by the legacy iframe tests. This does not replace #530's actual business acceptance or claim file parsing fidelity.",
+      "validation": "SOURCE_REVIEW_ONLY;TESTS_NOT_RUN;BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation_evidence": [
+        "closeout-batch-2-native/source-evidence.json",
+        "closeout-batch-2-native/diffs/21-1c16db3d26b658f99a533bed97f2a495ce571351.diff"
+      ]
+    },
+    "4a026fc89668b50deed399dcafd4c94eb991e1a3": {
+      "decision": "BETTER_LOCAL",
+      "semantic_review": "REVIEWED",
+      "reviewed_local_sha": "bb8431d9c906371b325e2e71038877036375663b",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "reviewed_upstream_paths": [
+        "CHANGELOG.md",
+        "docker-compose.yml",
+        "frontend/src/components/UserMenu.vue"
+      ],
+      "local_blobs": {
+        "CHANGELOG.md": "61338315dd06b963d251624ca76c09bb6c7da6dd",
+        "docker-compose.yml": "9ae60d3e2ccf3c255de24ccc11289d09f5798996",
+        "frontend/src/components/UserMenu.vue": "48f72d84c4961ef1667e648b3de780b1832ebfd3",
+        "website-docs/02-architecture/05-async-tasks.md": "99b38d5fd2a26b9f7cc4af5616731de8aaffc0a3",
+        "website-docs/06-development/01-dev-guide.md": "296f3beff4bf8be678bf748faabc416be0ef4e2e",
+        "website-docs/06-development/04-sandbox-deployment.md": "9f31a6a5fc31cfa219525dda1b0f7bfc68cdf8d0"
+      },
+      "evidence_document": "closeout-batch-2-native/modules/native-66.md",
+      "difference": "Complete104-line actual diff read, recovering long CHANGELOG hunks in separate ranges after truncation. The change corrects migration-era documentation links/labels, Compose's SSRF whitelist comment and the external user-menu docs target. Final CHANGELOG retains corrected website-docs destinations, including explicit capacity-planning/cloud-image-scripts anchors. Compose retains corrected configuration path. Local user menu intentionally removes the outbound upstream docs action rather than redirecting enterprise users to Tencent documentation.",
+      "dependency_review": "Inspected final user-menu template and exact action-name/link search: account/workspace/settings/Portal admin/logout stay, external openDocs action absent. Final documentation titles and explicit anchor headings support the renamed changelog links; no runtime environment values or SSRF policy were changed by the comment-only Compose hunk. This narrow reference-cleanup review does not cover the separate24k-line document migration or website build behavior.",
+      "risk": "No external URL fetch, documentation site build or browser acceptance run. Link target existence/headings are supporting evidence for this text-only cleanup, not evidence that all documentation content is accurate or current.",
+      "validation": "SOURCE_REVIEW_ONLY;TESTS_NOT_RUN;BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation_evidence": [
+        "closeout-batch-2-native/source-evidence.json",
+        "closeout-batch-2-native/diffs/66-4a026fc89668b50deed399dcafd4c94eb991e1a3.diff"
+      ]
+    },
+    "816bb3c982355ef95c1f7a06040b78189eb16e40": {
+      "decision": "BETTER_LOCAL",
+      "semantic_review": "REVIEWED",
+      "reviewed_local_sha": "bb8431d9c906371b325e2e71038877036375663b",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "reviewed_upstream_paths": [
+        "frontend/src/components/SessionSidebarRow.vue",
+        "frontend/src/components/menu.vue",
+        "frontend/src/i18n/locales/en-US.ts",
+        "frontend/src/i18n/locales/ko-KR.ts",
+        "frontend/src/i18n/locales/ru-RU.ts",
+        "frontend/src/i18n/locales/zh-CN.ts",
+        "frontend/src/stores/sessionActivity.ts",
+        "frontend/src/stores/sessionActivityState.test.ts",
+        "frontend/src/stores/sessionActivityState.ts",
+        "frontend/src/views/chat/index.vue"
+      ],
+      "local_blobs": {
+        "frontend/src/stores/sessionActivityState.ts": "060e09ecb6c4b185188303796a3aaf20abcd3aba",
+        "frontend/src/stores/sessionActivity.ts": "b992873cfe18259f208d9d4c4d714fab041bf12a",
+        "frontend/src/components/SessionSidebarRow.vue": "4761c1d87010e51822e6f124f39c20824642b11b",
+        "frontend/src/components/menu.vue": "e0edfafe6b4ca538e32e5bb38372e98f50428504",
+        "frontend/src/views/chat/index.vue": "75092a92dfcb29c2d0bf9fc8cf4159f7f883ef90",
+        "frontend/src/api/chat/index.ts": "0eed1e38467cd84dd1c514fcc410c0d9b77bac59",
+        "internal/handler/message.go": "991bcbc5cbadcc7b543b6b29d77db76352de5a53",
+        "internal/application/service/message.go": "04e1b0ea2f479a48f034472835aa8db64b40a110"
+      },
+      "evidence_document": "closeout-batch-2-native/modules/native-03.md",
+      "difference": "Complete732-line actual diff read in1..400/401..732, including formatting hunks and five race/lifecycle unit cases. Final sidebar renders running marker with localized aria status and reduced-motion style. Shared activity store tracks per-session generation beyond navigation, polls detached sessions every5seconds, fences stale responses by entry identity and clears auth/workspace changes. Final chat integration improves original behavior by tracking generation/recovery rather than a lingering SSE transport, and scans for incomplete assistant rows even when trailing row is an injected user message.",
+      "dependency_review": "Final state update replaces entries; detach retains message identity; pending Set prevents same-session overlapping poll. Finished/missing known assistant removes marker;3transient failures abandon marker. clearData/unmount detaches before blanking activitySessionId and stopping transport, avoiding old-session state wipe. Menu clears deleted/message-cleared entries and unregisters interval. Poll calls existing authenticated recent-message endpoint with limit20; MessageService validates loadSessionForRead with tenant/user before querying messages. This is UI progress observation, not a durable task ledger.",
+      "risk": "No concurrency/browser/API test executed. State is memory-only; a page reload does not reconstruct every background session. Twenty-message window and failure threshold can clear marker without proving model completion; never use spinner as task/provider execution status.",
+      "validation": "SOURCE_REVIEW_ONLY;TESTS_NOT_RUN;BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation_evidence": [
+        "closeout-batch-2-native/source-evidence.json",
+        "closeout-batch-2-native/diffs/03-816bb3c982355ef95c1f7a06040b78189eb16e40.diff"
+      ]
+    },
+    "8b1a64004d4a19fa288c60453ce40839905e0f10": {
+      "decision": "ALREADY_PRESENT",
+      "semantic_review": "REVIEWED",
+      "reviewed_local_sha": "bb8431d9c906371b325e2e71038877036375663b",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "reviewed_upstream_paths": [
+        "frontend/src/i18n/locales/en-US.ts",
+        "frontend/src/i18n/locales/ja-JP.ts",
+        "frontend/src/i18n/locales/ko-KR.ts",
+        "frontend/src/i18n/locales/ru-RU.ts",
+        "frontend/src/i18n/locales/zh-CN.ts",
+        "frontend/src/views/integrations/McpServerIntegrationSettings.vue"
+      ],
+      "local_blobs": {
+        "frontend/src/views/integrations/McpServerIntegrationSettings.vue": "8bcc16ef63e1312c624c7c219d687be7293828ee",
+        "frontend/src/views/integrations/mcpServerIntegration.ts": "64a292067be231738baf30174a59be662903e99c",
+        "frontend/src/api/mcp-endpoint.ts": "c00403b86d1ae21c4c1a4d6bf5323a0f0f7edc89",
+        "frontend/src/components/settings/SettingDrawer.vue": "828b08ee8f06cda1b2087c089a9db4557e1d6d4b",
+        "frontend/src/i18n/locales/zh-CN.ts": "6bbe236fe6d03aef1e87dd32c2d30a18f2464e32",
+        "frontend/src/i18n/locales/en-US.ts": "5d845a32e93ed332c48324e5bc72b6e78d16a858",
+        "frontend/src/i18n/locales/ja-JP.ts": "e1ab36981a5d7ad38096bbcab46c55df0473f188",
+        "frontend/src/i18n/locales/ko-KR.ts": "abac3b4d50d0ed4a3bfc0be02ae5f9b577daea0f",
+        "frontend/src/i18n/locales/ru-RU.ts": "ac9c3662d4611518115e2292a6e6a6f726a4a874"
+      },
+      "evidence_document": "closeout-batch-2-native/modules/native-39.md",
+      "difference": "Complete659-line actual diff read in1..350/351..659, including all five locale bundles. Final MCP endpoint settings uses Configure/Connect steps in one SettingDrawer. Successful create/rotate opens step2 with one-time plaintext token, existing Connection info opens same step with placeholder, three client snippets appear as tabs, Finish closes, overlay close is disabled while fresh token exists. Separate token modal is removed.",
+      "dependency_review": "Final create/rotate API response token feeds freshToken, new/existing open operations reset wizard/tab state, closeDrawer clears displayed token. saveForm builds explicit endpoint scope/tools/default-agent/rate payload and does not put plaintext token in update payload. Snippets use current endpoint URL and token-or-placeholder, JSON builders serialize data; clipboard helper only copies and reports status. View permission is admin computed locally, while actual backend authentication and endpoint execution belong to separate large #3371 review. SettingDrawer persists only resize preference under its storage-key; this component does not persist token in browser storage.",
+      "risk": "No actual token issuance, rotation, clipboard, browser or client command run. Shown-once is UI behavior, not secure memory zeroization: editing holds create/rotate response until replaced. Claude shell example does not add shell quoting for arbitrary URL; snippet correctness/security is not newly certified here. Built-in MCP feature's large implementation commit remains unreviewed.",
+      "validation": "SOURCE_REVIEW_ONLY;TESTS_NOT_RUN;BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation_evidence": [
+        "closeout-batch-2-native/source-evidence.json",
+        "closeout-batch-2-native/diffs/39-8b1a64004d4a19fa288c60453ce40839905e0f10.diff"
+      ]
+    },
+    "fee252e936e6081046bff3f4619fea63aad62b22": {
+      "decision": "BETTER_LOCAL",
+      "semantic_review": "REVIEWED",
+      "reviewed_local_sha": "bb8431d9c906371b325e2e71038877036375663b",
+      "upstream_final_sha": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+      "reviewed_upstream_paths": [
+        "frontend/src/views/system/CreateUserDialog.vue",
+        "frontend/src/views/system/ResetPasswordDialog.test.mjs",
+        "frontend/src/views/system/ResetPasswordDialog.vue",
+        "frontend/src/views/system/SystemSettings.vue"
+      ],
+      "local_blobs": {
+        "frontend/src/views/system/ResetPasswordDialog.vue": "a38675b42d0466abef4c93164f20d33764822650",
+        "frontend/src/views/system/UserManagement.vue": "78160c5119333e077e9551e1432edff78ef8e7f2",
+        "frontend/src/views/system/SystemSettings.vue": "d38f403ce28b221dda8d43fc3dcded98737e579d",
+        "frontend/src/api/system/index.ts": "12609a071f7ca1c5f47971545a06523a471c8004",
+        "frontend/src/utils/passwordPolicy.ts": "8e00de5de0affc86ee22f4311d44bf4c04ed6ac1",
+        "internal/router/routes_auth_tenant.go": "1053c48212735a4ec87bf4b593ff8ea39d808f48",
+        "internal/handler/system.go": "79685b90a47130bc961ba4abf6e2b0fa175fb700",
+        "frontend/src/views/system/CreateUserDialog.vue": "f8adc7e48fffa80538c8eb4cbd1ce34d5eda3aa8"
+      },
+      "evidence_document": "closeout-batch-2-native/modules/native-08.md",
+      "difference": "Complete566-line actual diff read in1..320/321..566, including real-parent mounted pending-success/failure tests. Final reusable ResetPasswordDialog retains active/visible separation, concurrent submit lock, validation, explicit password fields, result announcement and independent popup styling. Later local caller moves reset from free-email global Access row to selected user row, with fixed email and OA-account exclusion; SystemSettings keeps UserManagement mounted via v-show across tabs.",
+      "dependency_review": "Final UserManagement blocks page replacement/search while reset dialog is open or busy, preserves pending component owner across tab changes, passes busy-change and active separately, and drains pending search after unlock. Dialog clears passwords on visibility changes, retains pending submit while hidden by active=false, suppresses dismiss during submit and uses shared passwordPolicy. API POST still targets system/admin/users/reset-password under group SystemAdmin; handler validates server password policy, rejects own-password reset and passes through external-account protection. These backend gates are unchanged context, not a new credential-management implementation in this commit.",
+      "risk": "No reset, user mutation or browser/test invocation run. Password input is retained in reactive RAM during a pending operation; no claim of memory zeroization. Failure to load auth config falls back to simple frontend rules, while server policy remains authoritative. CreateUserDialog's one-time-password predecessor #3039 still requires its own full review.",
+      "validation": "SOURCE_REVIEW_ONLY;TESTS_NOT_RUN;BUSINESS_NOT_RUN;PRODUCTION_NOT_RUN",
+      "validation_evidence": [
+        "closeout-batch-2-native/source-evidence.json",
+        "closeout-batch-2-native/diffs/08-fee252e936e6081046bff3f4619fea63aad62b22.diff"
+      ]
+    }
+  }
+}

@@ -1,0 +1,263 @@
+commit d5efe5cedde738fac2dc1aad65eb2ad530bedd1e
+Author:     lyingbug <xiayula2014@gmail.com>
+AuthorDate: Wed Sep 16 17:55:09 2026 +0800
+Commit:     GitHub <noreply@github.com>
+CommitDate: Wed Sep 16 17:55:09 2026 +0800
+
+    feat(website): add WeChat and Tencent Cloud usage options (#3314)
+    
+    * feat(website): add WeChat platform and Tencent Cloud usage options
+    
+    * style(website): use official logos for usage options
+    
+    * docs(website): clarify the online platform usage description
+    
+    * Revert "docs(website): clarify the online platform usage description"
+    
+    This reverts commit 5a3b8e209bc3ed88ac270b674ff72fa741ae10b1.
+
+diff --git a/website-docs/homepage/BRAND-ASSETS.md b/website-docs/homepage/BRAND-ASSETS.md
+index a07886023..26350f0c1 100644
+--- a/website-docs/homepage/BRAND-ASSETS.md
++++ b/website-docs/homepage/BRAND-ASSETS.md
+@@ -9,6 +9,8 @@ Logos identify supported integrations; their names and marks belong to their res
+ - Chrome: [official Chrome website asset](https://www.google.com/chrome/static/images/chrome-logo-m100.svg).
+ - File formats, REST API, CLI: generic interface icons, not brand logos.
+ - LiteLLM: [official documentation favicon](https://docs.litellm.ai/img/favicon.ico).
++- WeChat Dialog Open Platform: [official platform icon](https://res.wx.qq.com/mmspraiweb_node/dist/static/logo/logo180.png), referenced by the platform login page and saved unchanged as `public/brands/wechat-dialog.png`.
++- Tencent Cloud: [official website icon](https://cloudcache.tencent-cloud.com/qcloud/favicon.ico), referenced by the Lighthouse product page and saved unchanged as `public/brands/tencent-cloud.ico`. Both platform icons retain their original colors in light and dark mode.
+ 
+ ## Product screenshots
+ 
+diff --git a/website-docs/homepage/app/home.module.css b/website-docs/homepage/app/home.module.css
+index f55dc3a83..6c5eb5529 100644
+--- a/website-docs/homepage/app/home.module.css
++++ b/website-docs/homepage/app/home.module.css
+@@ -152,9 +152,16 @@
+ .enterpriseGrid article > svg { color: var(--gold); width: 29px; height: 29px; }
+ .enterpriseGrid h3 { margin: 22px 0 12px; font-size: 22px; font-weight: 550; }
+ .enterpriseGrid p { margin: 0; color: var(--soft); font-size: 16px; line-height: 1.9; }
+-.closing { padding-block: 95px; display: flex; align-items: center; justify-content: space-between; gap: 40px; }
++.closing { padding-block: 80px; scroll-margin-top: 88px; }
+ .closing h2 { font-size: clamp(30px, 2.8vw, 43px); }
+-.closing .primary { flex-shrink: 0; }
++.startGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
++.startCard { display: flex; flex-direction: column; align-items: flex-start; padding: 30px; border: 1px solid var(--rule); border-radius: 5px; background: var(--paper); }
++.startLabel { display: flex; align-items: center; gap: 14px; min-height: 34px; color: var(--soft); font-size: 13px; }
++.startBrand { display: block; width: 32px; height: 32px; object-fit: contain; flex-shrink: 0; }
++.startLabel :global(.wk-logo) { width: 128px; }
++.startCard h3 { margin: 24px 0 12px; font-size: clamp(19px, 1.6vw, 24px); font-weight: 600; }
++.startCard p { margin: 0 0 28px; color: var(--soft); font-size: 15px; line-height: 1.9; }
++.startCard > a { margin-top: auto; }
+ .footer { display: flex; flex-wrap: wrap; align-items: center; gap: 24px; padding-block: 28px; border-top: 1px solid var(--rule); }
+ .footer > p { color: var(--mute); font-size: 12px; margin: 0; }
+ .footer nav { margin-left: auto; display: flex; gap: 28px; }
+@@ -211,7 +218,9 @@
+   .enterprise { padding-block: 65px; }
+   .enterpriseGrid { grid-template-columns: 1fr; gap: 32px; }
+   .enterpriseGrid h3 { margin-top: 14px; }
+-  .closing { flex-direction: column; align-items: start; padding-block: 68px; gap: 27px; }
++  .closing { padding-block: 68px; }
++  .startGrid { grid-template-columns: 1fr; gap: 16px; }
++  .startCard { padding: 24px; }
+   .footer { gap: 14px 25px; }
+   .footer nav { margin-left: 0; width: 100%; gap: 26px; }
+ }
+diff --git a/website-docs/homepage/app/page.tsx b/website-docs/homepage/app/page.tsx
+index 593a6ec50..d6b6bb489 100644
+--- a/website-docs/homepage/app/page.tsx
++++ b/website-docs/homepage/app/page.tsx
+@@ -33,7 +33,7 @@ export default function Home() {
+           <div className={s.heroAside}>
+             <p className={s.eyebrow}>TENCENT OPEN SOURCE · WEKNORA</p>
+             <p className={s.heroDescription}>腾讯开源的企业级知识管理框架。<br />汇集团队资料，用于知识问答、任务执行和 Wiki 整理。</p>
+-            <div className={s.actions}><a className={s.primary} href={guide("01-getting-started/02-installation")}>开始使用 <Icon name="arrow" /></a><a className={s.secondary} href={repo} target="_blank" rel="noreferrer"><Icon name="github" /> GitHub</a></div>
++            <div className={s.actions}><a className={s.primary} href="#get-started">开始使用 <Icon name="arrow" /></a><a className={s.secondary} href={repo} target="_blank" rel="noreferrer"><Icon name="github" /> GitHub</a></div>
+             <p className={s.heroNote}>RAG 问答 / Agent 推理 / 自动 Wiki</p>
+           </div>
+         </div>
+@@ -76,7 +76,29 @@ export default function Home() {
+         <div className={s.sectionHeading}><div><p className={s.eyebrow}>05 / BUILT FOR YOUR TEAM</p><h2 id="enterprise-title">私有化部署，<br />按团队需要管理权限。</h2></div><p>配置数据存储与成员权限，<br />查看操作记录和任务运行状态。</p></div>
+         <div className={s.enterpriseGrid}><article><Icon name="server" /><h3>部署与存储</h3><p>支持 Docker、Kubernetes 与 Helm。模型、向量数据库和存储后端可按需替换，支持本地推理。</p></article><article><Icon name="shield" /><h3>空间与资源权限</h3><p>多空间隔离与四级角色矩阵。API Key 按能力和知识库限定范围，支持 OIDC 身份集成。</p></article><article><Icon name="trace" /><h3>审计与运行监控</h3><p>空间审计日志、运行时任务队列面板与 Langfuse 追踪，帮助团队定位问题、管理运行状态。</p></article></div>
+       </div></section>
+-      <section className={`${s.shell} ${s.closing}`} aria-labelledby="closing-title"><div><p className={s.eyebrow}>GET STARTED</p><h2 id="closing-title">搭建团队自己的知识库。</h2></div><a className={s.primary} href={guide("01-getting-started/02-installation")}>部署 WeKnora <Icon name="arrow" /></a></section>
++      <section id="get-started" className={`${s.shell} ${s.closing}`} aria-labelledby="closing-title">
++        <div className={s.sectionHeading}><div><p className={s.eyebrow}>GET STARTED</p><h2 id="closing-title">选择适合你的使用方式。</h2></div></div>
++        <div className={s.startGrid}>
++          <article className={s.startCard}>
++            <div className={s.startLabel}><Image className={s.startBrand} src="/brands/wechat-dialog.png" alt="微信对话开放平台 Logo" width={32} height={32} /><span>在线使用</span></div>
++            <h3>微信对话开放平台</h3>
++            <p>在线管理知识库，将问答服务接入公众号、小程序等微信场景。</p>
++            <a className={s.textLink} href="https://chatbot.weixin.qq.com/login" target="_blank" rel="noreferrer">进入平台 <Icon name="external" /></a>
++          </article>
++          <article className={s.startCard}>
++            <div className={s.startLabel}><Image className={s.startBrand} src="/brands/tencent-cloud.ico" alt="腾讯云 Logo" width={32} height={32} /><span>云端部署</span></div>
++            <h3>腾讯云轻量应用服务器</h3>
++            <p>通过应用模板部署 WeKnora，在自己的云服务器上运行。</p>
++            <a className={s.textLink} href="https://mc.tencent.com/s69nKCVz" target="_blank" rel="noreferrer">前往腾讯云部署 <Icon name="external" /></a>
++          </article>
++          <article className={s.startCard}>
++            <div className={s.startLabel}><BrandLogo /><span>自行部署</span></div>
++            <h3>部署到自己的环境</h3>
++            <p>使用 Docker 或 Kubernetes 部署，自行配置模型、存储和网络。</p>
++            <a className={s.textLink} href={guide("01-getting-started/02-installation")}>查看部署文档 <Icon name="arrow" /></a>
++          </article>
++        </div>
++      </section>
+     </main>
+     <footer className={`${s.shell} ${s.footer}`}><Link className={s.brand} href="/" aria-label="WeKnora 首页"><BrandLogo /></Link><p>Tencent Open Source · MIT License</p><nav aria-label="页脚导航"><a href={docs}>文档</a><a href={repo} target="_blank" rel="noreferrer">GitHub <Icon name="external" /></a><a href={`${repo}/blob/main/CHANGELOG.md`} target="_blank" rel="noreferrer">更新日志</a></nav></footer>
+   </div>;
+diff --git a/website-docs/homepage/public/brands/tencent-cloud.ico b/website-docs/homepage/public/brands/tencent-cloud.ico
+new file mode 100644
+index 0000000000000000000000000000000000000000..1e94a78193fe69ba0c2d8fdd92b361deb11844e1
+GIT binary patch
+literal 949
+zcmV;m14{e=0096203aX$0096X0G|T@02TlM0EtjeM-2)Z3IG5A4M|8uQUCw|AOHXW
+zAP5Ek0047(dh`GQ010qNS#tmY3ljhU3ljkVnw%H_00U7;L_t(oh3(f{XdP7)2H<Ze
+zCZ-joEmhlU5;24JK?SkWqf{v<Dz;L^)LT1v1I1eeUo5B~5<%+QK@l%hA!04@f)VjS
+ztyl0Uh}9=Gr!`SgN-t6=rfE&ahndri$;s(d3VF$Tn|1mBf3LOo?3s`xiJ7#f8D*ap
+zfN)gVJ;@y0g4I}#Q!<QQ_zDBqtQ`J6_5ym6^>`YKj*z(v4=ab4kBxwyqy^98_Bzo~
+zjAKrn*e2Yq9R6tpUt|xwFo}Ez?nAqBXj2Yz(T@A^b1v_WthS*w?m$m+GhWMiUcv*)
+z;lMQcZFmm1<-D<Sc=hN7^dzkq!s5*HqH?&aq2RPGNZVf%u@jxjVYFU)qY>PYBmWf-
+z9+4c%A;G;;@jv1RESoO<xCT(G^03Nbq>zAA#E72c%uGx}n>vC@^*pS#<HRd)f&<M5
+zEgE^>g3)J{qTdS%=u4JhJub$4?8A5H7l-fb3#e4*OE=Js)4(3WQ+Prts(-Zlk`_FM
+z4QQDLXAABThd(C-RH}>d3C?P~H1ILjDn)xHk<Z0jxUvAoPgp4qe*~3kz-L&I1rzDf
+zdmX=FsdQ6ak^`vXDy3+9Mt(Bh!-ct=&+$w~cDl5)>r8b03tSphs@LM}%sGbZm7;h4
+zqc;`#5H^}PIop(?^E2|TI44)J0UO1WHep|~25+J{^IR8Hssp$tb3CaOJvy~xhlQ-c
+zX6(gEgIx!tBZ;z%aoi~muS|>4m-OP1?CIU0Qr&|EnWIxF`eoYURKx|?XRvDwAD}CX
+z9Kt$r=x<oxmvmq_d)gaRs<k#9REmyoSUdp|NjL3jIr46C7${gjidNEj?$6w<D%E)f
+ziqFNTIr0%)eH7&LYUJ48gl)O-O$EreVo41EtHt5NLgZ69wlzs#3^nUjsYdEqU$R_!
+zv=(Nbzi_!YY%NTkj;=T7*%DN$ZPE*)Gjs07<9I_U+L;xuke>6CayhHS;p>9Lr=mN<
+ztu0^}OKWe!i|~=DUp6DgnztM3=rZ1vj~$fGzKFHf#pN<__%eSNEJHueIP4p19yHwE
+zZmhYjAXyO`lAf4vn0y<i<G2;w#+nxz>NtDS%KxwJ#<$Wp?k4fX$4Qv|HJcSM(*phl
+Xf#UiPf=C5l00000NkvXXu0mjf6{)rg
+
+literal 0
+HcmV?d00001
+
+diff --git a/website-docs/homepage/public/brands/wechat-dialog.png b/website-docs/homepage/public/brands/wechat-dialog.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..fd87e4fe81c38f61361ce480ed14bd87553af00f
+GIT binary patch
+literal 6161
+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
+
+literal 0
+HcmV?d00001
+

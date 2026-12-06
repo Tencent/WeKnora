@@ -1,0 +1,77 @@
+{
+  "source_sha": "bb8431d9c906371b325e2e71038877036375663b",
+  "scope": "Independent development proposals only; no implementation, no deployment",
+  "items": [
+    {
+      "id": "B3-01",
+      "priority": "high",
+      "decision": "PARTIAL",
+      "commits": [
+        "c8ebb9ed96fafbb02b8e933910579404ffad1e73"
+      ],
+      "problem": "Housekeeping's delete liveness probe promises false,error on backend failure, but HasQueuedDeleteTasksForKnowledge uses queueStateHasMatch, which logs list errors and returns false. The wrapper returns false,nil, allowing a stale live delete to be reclassified failed during a Redis/list outage.",
+      "source": [
+        "internal/router/task_inspector.go:250 HasQueuedDeleteTasksForKnowledge",
+        "internal/router/task_inspector.go:1048 queueStateHasMatch",
+        "internal/application/service/knowledge_housekeeping.go:316 delete probe caller",
+        "internal/types/interfaces/task_inspector.go:HasQueuedDeleteTasksForKnowledge contract"
+      ],
+      "evidence_level": "Confirmed static return-value and caller chain; no fault injection executed",
+      "development": "Return an error or explicit unknown liveness state from adapter scans, propagate non-queue-not-found failures, and defer housekeeping for unknown rows. Preserve intentional no-queue Lite behavior and all current tenant/document scopes.",
+      "acceptance": [
+        "Exercise the real adapter scan with an injected list error, not only fakeTaskInspector returning an error",
+        "Prove stale deleting row remains deleting on probe failure",
+        "Retain positive live-task and genuine orphan recovery cases"
+      ],
+      "status": "QUEUED_NOT_IMPLEMENTED"
+    },
+    {
+      "id": "B3-02",
+      "priority": "high",
+      "decision": "PARTIAL",
+      "commits": [
+        "419ff2507c255d5f39264a34f68581bc06f9e8e3",
+        "079e96ae64b7ba46f8cd9f2ecb8b33578951e0b3"
+      ],
+      "problem": "Stale-source protection checks file_path in a separate read before repository Save, and lookup errors return false. A replacement can commit after that read and before the stale Save, allowing the old path/state to overwrite the new source. Replacement update/rollback and chunk/index stage guards likewise lack an atomic source-generation predicate.",
+      "source": [
+        "internal/application/service/knowledge.go:527 isKnowledgeSourceReplaced",
+        "internal/application/service/knowledge.go:541 updateKnowledgeUnlessSourceReplaced",
+        "internal/application/repository/knowledge.go:406 UpdateKnowledge",
+        "internal/application/service/knowledge_replace.go:185 source update",
+        "internal/application/service/knowledge_replace.go:200 rollback",
+        "internal/application/service/knowledge_process.go:processChunks and ProcessDocument guards"
+      ],
+      "evidence_level": "Concrete static interleaving; no race test executed",
+      "development": "Introduce atomic expected-source/generation ownership for processing writes, replacement and rollback; propagate source lookup errors instead of treating them as unchanged. Coordinate chunk/index writes so outdated attempts cannot publish against the replacement generation. Preserve current exact-document/KB grants, compensation retention, backend selection, format validation and Feishu admission.",
+      "acceptance": [
+        "Deterministically pause old worker after source check, commit replacement, resume worker and prove no old source/state restoration",
+        "Inject source lookup error and prove no unconditional stale Save",
+        "Exercise two concurrent replacements and failed rollback with conditional ownership",
+        "Prove stale chunk/index publication cannot become the current generation"
+      ],
+      "status": "QUEUED_NOT_IMPLEMENTED"
+    },
+    {
+      "id": "B3-03",
+      "priority": "medium",
+      "decision": "PARTIAL",
+      "commits": [
+        "17f893865d4d8337f7e0bf942c6931a8ce7a08c1"
+      ],
+      "problem": "SyncVectorColumn reads a blob and later updates embedding by item_id without an expected blob/model/dims/null predicate. Concurrent upsert can populate a newer vector before sync overwrites its halfvec with the old blob.",
+      "source": [
+        "internal/application/repository/memory_vector.go:SyncVectorColumn",
+        "internal/application/repository/memory_vector.go:writeVectorColumn",
+        "internal/application/repository/memory.go:UpsertItemEmbedding"
+      ],
+      "evidence_level": "Static read/write interleaving; no runtime reproduction",
+      "development": "Use conditional expected-version/blob and embedding-null update, or lock/re-read in one transaction; preserve scope and model/dimension filters.",
+      "acceptance": [
+        "Pause sync after blob read, commit new upsert, resume sync and prove derived vector still equals current blob",
+        "Retain migration backfill and no-vector fallback behavior"
+      ],
+      "status": "QUEUED_NOT_IMPLEMENTED"
+    }
+  ]
+}

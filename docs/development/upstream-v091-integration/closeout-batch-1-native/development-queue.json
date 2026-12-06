@@ -1,0 +1,67 @@
+{
+  "source_sha": "bb8431d9c906371b325e2e71038877036375663b",
+  "items": [
+    {
+      "id": "Q1",
+      "source_commit": "1e36e071ec156d98a970b497f1a228516200e60e",
+      "decision": "PARTIAL",
+      "priority": "high",
+      "title": "Recheck MCP enable policy after approval/OAuth waits before transport CallTool",
+      "source_sha": "bb8431d9c906371b325e2e71038877036375663b",
+      "evidence": [
+        "internal/agent/tools/mcp_tool.go:148",
+        "internal/agent/tools/mcp_tool.go:182",
+        "internal/agent/tools/mcp_tool.go:265",
+        "internal/agent/tools/mcp_tool.go:284"
+      ],
+      "trigger": "Tool enabled at entry; administrator disables it while user approval or OAuth is pending; wait succeeds and call proceeds using original policy check.",
+      "expected": "Fresh tenant/service/tool enabled decision immediately before external execution; policy read failure fails closed; cancellation and approved argument replacement preserved.",
+      "future_validation": "Deterministic gate test disabling while approval waits; OAuth reconnection revocation case; assert transport CallTool was not invoked; preserve normal enabled path and parent cancellation.",
+      "implementation_status": "NOT_STARTED; audit only, no production modifications"
+    },
+    {
+      "id": "Q2",
+      "source_commit": "33c0333ec9474a6d090bab346e1d631a842bafaf",
+      "decision": "PARTIAL",
+      "priority": "high",
+      "title": "Scope successful protected-file blob caches to authenticated context and clear on identity transitions",
+      "source_sha": "bb8431d9c906371b325e2e71038877036375663b",
+      "introduced_in_this_release": false,
+      "production_to_candidate_paths_unchanged": [
+        "frontend/src/utils/security.ts",
+        "frontend/src/utils/protectedFileAccess.ts",
+        "frontend/src/stores/auth.ts"
+      ],
+      "baseline_production": "dfcc585b0a3f647f958bc27b9ae4cc29322bb1de",
+      "candidate": "fefa6157039d22cc9e4eb0e5d3624c2ef07908eb",
+      "evidence": [
+        "frontend/src/utils/security.ts:215",
+        "frontend/src/utils/security.ts:582",
+        "frontend/src/utils/security.ts:705",
+        "frontend/src/stores/auth.ts:20",
+        "frontend/src/stores/auth.ts:461",
+        "frontend/src/components/UserMenu.vue:464"
+      ],
+      "trigger": "Load source successfully under A; retain SPA document while sharing is withdrawn or tenant/account switches; render otherwise accessible Markdown containing the identical storage source. Source-only cache provides the previous blob/card before a new authorization check; non-raster cards do not enter image hydration.",
+      "expected": "Scope success-cache rendering and preview-card reuse to current authorization context; invalidate and revoke old object URLs on principal/tenant/embed transitions; do not let late inflight responses repopulate a retired context. Preserve bounded completion retry and stable rendering.",
+      "future_validation": "Deterministic successful fetch then scope/token/tenant/logout transition for both raster and non-raster; subsequent denied GET must not reveal old blob in new scope. Also assert existing successful completion recovery and embed credentials remain correct. Browser acceptance required; static finding alone is not a server authorization bypass.",
+      "implementation_status": "NOT_STARTED; source finding only; release owner informed existing-production scope"
+    },
+    {
+      "id": "Q3",
+      "source_commit": "8fbee673e69dc56b84de83df10965127e0e07ca5",
+      "decision": "PARTIAL",
+      "priority": "normal",
+      "title": "Verify overlay capture semantics in pinned official BrowserSkill 0.3.1",
+      "source_sha": "bb8431d9c906371b325e2e71038877036375663b",
+      "evidence": [
+        "scripts/browserskill-release.json:1",
+        "frontend/src/views/chat/components/BrowserTaskPreview.vue:19"
+      ],
+      "trigger": "The handoff UI is present but vendored screenshot overlay patch was removed by a89a5a2c in favor of official extension source da6bf4eed2dd7256567e152df8c903c87f6598c3.",
+      "expected": "Inspect exact external extension source or packaged artifact and verify repeated UI-preview captures keep overlays stable while agent screenshots retain suppression; retain task ownership/document revision checks.",
+      "future_validation": "Read pinned task-preview/capture implementation and run bounded local extension/browser acceptance; do not restore removed patches merely on absent paths.",
+      "implementation_status": "NOT_STARTED; external source/runtime acceptance not performed"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "items": [
+    {
+      "commit": "b3d3851ca175d74c9adefd0719c44e92f6a0124a",
+      "decision": "PARTIAL",
+      "priority": "LOW",
+      "issue": "Final recent-session sidebar dropped fork reveal/scroll watcher; user copy/time/fork navigation preserved. Adapt feedback to visibleRecentSessions/SessionSidebarRow; do not restore obsolete grouped list watcher.",
+      "source_evidence": "modules/native-34.md"
+    }
+  ],
+  "inherited_partial_queue": "Existing continuation index14 Feishu source_created_at staging gap is preserved in original continuation evidence; not independently recounted here."
+}

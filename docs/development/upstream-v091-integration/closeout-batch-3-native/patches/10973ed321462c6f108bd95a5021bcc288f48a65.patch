@@ -1,0 +1,69 @@
+commit 10973ed321462c6f108bd95a5021bcc288f48a65
+Author:     wizardchen <wizardchen@tencent.com>
+AuthorDate: Thu Sep 17 15:37:00 2026 +0800
+Commit:     lyingbug <xiayula2014@gmail.com>
+CommitDate: Thu Sep 17 15:51:51 2026 +0800
+
+    test: isolate fork reset Git environment
+
+diff --git a/docs/code-slimming-audit.md b/docs/code-slimming-audit.md
+index 93aec0449..b560d3dab 100644
+--- a/docs/code-slimming-audit.md
++++ b/docs/code-slimming-audit.md
+@@ -91,11 +91,12 @@
+ 基于第四批合入后的 `d645334d0`，逐包核实原有 16 个候选，全部确认无调用；同时删除仅被候选使用的 `collectTableAliases` 与 `escapeDoubleQuotes`。共移除 18 个私有函数和 3 个失效 import，生产 Go 源码净减少 235 行。
+ 
+ - 使用 Go AST 检查候选所属 12 个包目录中的 894 个 Go 文件，包括测试、带构建标签和平台后缀的源码；删除集合以外没有对应标识符引用。全仓搜索同时检查文档、脚本和特殊链接引用。
+-- 对修改文件逐函数比较：453 个保留函数的签名与函数体完全一致。Qdrant 的 `tokenizeQuery`、Agent 工具包的 `formatFileSize`、JSON 解析包的 `formatValue` 等同名活跃实现继续保留。
++- 对修改的生产 Go 文件逐函数比较：453 个保留函数的签名与函数体完全一致。Qdrant 的 `tokenizeQuery`、Agent 工具包的 `formatFileSize`、JSON 解析包的 `formatValue` 等同名活跃实现继续保留。
+ - 更新分块配置相关注释和开发文档，指向仍在使用的 `buildSplitterConfigFromChunking` / `NormalizeSplitterConfig`；迁移历史注释保留旧名称。
+ - 13 个受影响包执行 `go test -count=1`：12 个包通过，微信适配包无测试文件但编译通过；3,529 项顶层测试通过、1 项原有测试跳过，计入子测试为 5,274 项通过。跳过项为需要可替换连接探测或真实后端的向量存储创建测试。
+ - `integration,e2b_integration,docker_integration` 标签下的 sandbox/tools 测试代码编译通过，未执行需要外部服务的集成测试。未修改前端，未运行前端或浏览器检查。
+ - 本批只删除无调用代码，复用现有包测试和编译检查，没有添加仅断言函数不存在的测试。
++- 推送检查暴露新合入的 fork 测试未隔离 Git hook 环境：继承的 `GIT_DIR` 等变量使临时仓库操作指向当前仓库。测试辅助函数现清除继承的 `GIT_*` 变量；真实仓库测试主动注入指向临时路径的仓库变量，验证旧实现失败、修复后通过。该测试修复单独提交，不改变生产逻辑。
+ 
+ ## 后续优先级
+ 
+diff --git a/internal/application/service/fork_bootstrapper_test.go b/internal/application/service/fork_bootstrapper_test.go
+index 47bb016cb..2c5ccf9a6 100644
+--- a/internal/application/service/fork_bootstrapper_test.go
++++ b/internal/application/service/fork_bootstrapper_test.go
+@@ -276,6 +276,12 @@ func TestForkResetScriptPrunesLaterCommits(t *testing.T) {
+ 		t.Skip("git not available")
+ 	}
+ 	dir := t.TempDir()
++	// Git hooks export repository overrides. Use disposable paths to reproduce
++	// that environment without risking the repository running this test.
++	inheritedRepo := t.TempDir()
++	t.Setenv("GIT_DIR", filepath.Join(inheritedRepo, "repo.git"))
++	t.Setenv("GIT_WORK_TREE", inheritedRepo)
++	t.Setenv("GIT_INDEX_FILE", filepath.Join(inheritedRepo, "index"))
+ 	env := isolatedGitEnv(t)
+ 	runGit := func(args ...string) string {
+ 		t.Helper()
+@@ -287,6 +293,8 @@ func TestForkResetScriptPrunesLaterCommits(t *testing.T) {
+ 	}
+ 
+ 	runGit("init")
++	_, err := os.Stat(filepath.Join(dir, ".git"))
++	require.NoError(t, err, "git init must use the test directory")
+ 	runGit("config", "user.email", "agent@weknora.local")
+ 	runGit("config", "user.name", "WeKnora Agent")
+ 	require.NoError(t, os.WriteFile(filepath.Join(dir, "keep.txt"), []byte("early"), 0o644))
+@@ -322,7 +330,15 @@ func TestForkResetScriptPrunesLaterCommits(t *testing.T) {
+ 
+ func isolatedGitEnv(t *testing.T) []string {
+ 	t.Helper()
+-	return append(os.Environ(),
++	// Neither the temporary repository commands nor the reset script may
++	// inherit the caller's repository, index, object store or config overrides.
++	env := make([]string, 0, len(os.Environ()))
++	for _, entry := range os.Environ() {
++		if !strings.HasPrefix(entry, "GIT_") {
++			env = append(env, entry)
++		}
++	}
++	return append(env,
+ 		"GIT_CONFIG_GLOBAL="+filepath.Join(t.TempDir(), "gitconfig"),
+ 		"GIT_CONFIG_NOSYSTEM=1",
+ 		"GIT_AUTHOR_NAME=WeKnora Agent",

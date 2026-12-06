@@ -1,0 +1,71 @@
+commit 3a8ce97c29e42387e64b67da77df5c1923eaa5c1
+Author:     renchao <renchao@aoshengyun.com>
+AuthorDate: Tue Sep 22 15:12:10 2026 +0800
+Commit:     lyingbug <xiayula2014@gmail.com>
+CommitDate: Tue Sep 22 17:51:12 2026 +0800
+
+    fix(docker): pull MinIO image from quay.io
+    
+    MinIO no longer publishes images to Docker Hub: `minio/minio` now returns
+    "pull access denied", so `docker compose --profile minio|full pull` fails on a
+    fresh clone. The same tags are still available on MinIO's official Quay
+    registry, so point the minio and langfuse-minio services there and sync the
+    dev guide table.
+
+diff --git a/docker-compose.dev.yml b/docker-compose.dev.yml
+index a93731ab1..e4bd51ba3 100644
+--- a/docker-compose.dev.yml
++++ b/docker-compose.dev.yml
+@@ -82,7 +82,7 @@ services:
+       - full
+ 
+   minio:
+-    image: minio/minio:latest
++    image: quay.io/minio/minio:latest
+     container_name: WeKnora-minio-dev
+     ports:
+       - "${MINIO_PORT:-9000}:9000"
+@@ -437,7 +437,7 @@ services:
+       - full
+ 
+   langfuse-minio:
+-    image: minio/minio:RELEASE.2025-09-07T16-13-09Z
++    image: quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z
+     container_name: WeKnora-langfuse-minio-dev
+     restart: unless-stopped
+     entrypoint: sh
+diff --git a/docker-compose.yml b/docker-compose.yml
+index 5e02f5614..7d04a7aa6 100644
+--- a/docker-compose.yml
++++ b/docker-compose.yml
+@@ -604,7 +604,7 @@ services:
+       - full
+ 
+   minio:
+-    image: minio/minio:RELEASE.2025-09-07T16-13-09Z
++    image: quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z
+     container_name: WeKnora-minio
+     ports:
+       - "${MINIO_PORT:-9000}:9000"
+@@ -858,7 +858,7 @@ services:
+       - full
+ 
+   langfuse-minio:
+-    image: minio/minio:RELEASE.2025-09-07T16-13-09Z
++    image: quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z
+     container_name: WeKnora-langfuse-minio
+     restart: unless-stopped
+     entrypoint: sh
+diff --git a/website-docs/06-development/01-dev-guide.md b/website-docs/06-development/01-dev-guide.md
+index fea4742a0..029136930 100644
+--- a/website-docs/06-development/01-dev-guide.md
++++ b/website-docs/06-development/01-dev-guide.md
+@@ -68,7 +68,7 @@ make dev-restart  # 重启
+ | `redis` | `redis:7.0-alpine`（`--requirepass`） | `6379` | 默认启动 |
+ | `docreader` | 本地构建 `docker/Dockerfile.docreader` | `50051`（gRPC） | 默认启动 |
+ | `searxng`（+`searxng-init`） | `searxng/searxng:latest` | `127.0.0.1:8888` | `--searxng` / `--full`（compose profile `searxng`） |
+-| `minio` | `minio/minio:latest` | `9000` / 控制台 `9001` | `--minio` / `--full` |
++| `minio` | `quay.io/minio/minio:latest` | `9000` / 控制台 `9001` | `--minio` / `--full` |
+ | `qdrant` | `qdrant/qdrant:v1.16.2` | `6333` / `6334` | `--qdrant` / `--full` |
+ | `opensearch` | `opensearchproject/opensearch:3.3.2`（关闭 security，纯 HTTP） | `9200` | profile `opensearch` / `full` |
+ | `opensearch-dashboards` | `opensearchproject/opensearch-dashboards:3.3.0` | `5601` | profile `opensearch-ui`（按需单独启动） |

@@ -1,0 +1,11 @@
+# Source review continuation
+
+This batch appends 121 source reviews at `bb8431d9c906371b325e2e71038877036375663b`: batch 1 contributes 50, batch 2 contributes 11 new reviews, and batch 3 contributes 60. The consolidated matrix is 1134/1242 reviewed, with 108 pending. The original 1013 records, their historical pins and the completed original 853-item queue are retained unchanged.
+
+These are source dispositions, including eight PARTIAL findings. They do not assert that the corresponding feature is fully implemented or accepted in production. Full source diffs, final implementation descriptions, caller/boundary analysis and separate development queues are preserved in the three `closeout-batch-*-native` directories. Repository-relative normalized fragments supplement the original submitted fragments; they do not replace their authorship or claim an independent reread of inherited completed reviews.
+
+Batch 2's six inherited continuation notes are excluded until independently verified. The remaining work is batch 1's 40, batch 2's 38 including those six, and batch 3's 30. Captured patches for unfinished commits are evidence material only and add no completion count. Large sandbox, resource-access, plugin and model chains remain explicit work.
+
+Notable independent follow-ups include MCP tool-disable revalidation after an approval wait; protected browser blob cache scoping and disposal; remaining browser extension coverage; conversation-fork visibility hooks; delete-queue error propagation; atomic source-generation ownership; and conditional memory vector synchronization. The browser blob issue is unchanged between production `dfcc585b` and frozen release `fefa6157`; fresh backend downloads still enforce authorization. No finding was silently promoted into an implemented fix.
+
+Validation: the full source evidence validator passed 1134 reviewed / 108 pending with the historical baseline preserved. The three assignment sets are disjoint, final source bindings resolve, original records are unchanged, and all normalized evidence paths exist. No product/server/model tests, deployments or database changes were performed for this source-only batch. Production release continues independently at frozen candidate `fefa6157039d22cc9e4eb0e5d3624c2ef07908eb`.

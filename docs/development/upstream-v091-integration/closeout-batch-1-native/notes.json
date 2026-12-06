@@ -1,0 +1,84 @@
+{
+  "32": {
+    "module": "skill-progress",
+    "decision": "ALREADY_PRESENT",
+    "difference": "Panel and catalog share useConfigSkillInstallProgress; scoped config:skill identities, controller identity guards and panelGeneration prevent old callbacks or promises from corrupting replacement streams. Detail terminal errors remain until explicit retry/reset. Final code additionally distinguishes detached stream caps from a finished installation and reconnects detached runs.",
+    "local_behavior": "Panel and catalog share useConfigSkillInstallProgress; scoped config:skill identities, controller identity guards and panelGeneration prevent old callbacks or promises from corrupting replacement streams. Detail terminal errors remain until explicit retry/reset. Final code additionally distinguishes detached stream caps from a finished installation and reconnects detached runs.",
+    "dependency_review": "Full five-file diff reviewed, including replacement behavior tests, removed regex assertion and audit-document claims. Panel load/image/retry/stop/remove capture generation; config watch increments/reset/stops polls, unmount invalidates. SSE forwards bearer, tenant, locale, request ID and AbortSignal; EOF releases only its own controller. Documentation test totals are historical claims, not executed validation.",
+    "risk": "No frontend tests or browser rendering executed. This review does not assert server SSE authorization, which this commit does not change.",
+    "source_references": [
+      "frontend/src/composables/useConfigSkillInstallProgress.ts:75",
+      "frontend/src/components/SandboxSkillsPanel.vue:732",
+      "frontend/src/components/SandboxSkillsPanel.vue:1462"
+    ]
+  },
+  "34": {
+    "module": "browser-preview",
+    "decision": "DEFER",
+    "difference": "The handoff card appearance remains locally (outline locate action and neutral theme styles). The overlay-flicker half changed a vendored patch: UI capture directly uses CDP captureScreenshot instead of hiding/restoring extension overlays; agent screenshots retain suppression. Final local tree has removed the entire patch directory in favor of official BrowserSkill 0.3.1.",
+    "local_behavior": "The handoff card appearance remains locally (outline locate action and neutral theme styles). The overlay-flicker half changed a vendored patch: UI capture directly uses CDP captureScreenshot instead of hiding/restoring extension overlays; agent screenshots retain suppression. Final local tree has removed the entire patch directory in favor of official BrowserSkill 0.3.1.",
+    "dependency_review": "Complete three-file original diff reviewed (including patch-of-patch test and README). Local BrowserTaskPreview final styles inspected. The final extension source da6bf4eed2dd7256567e152df8c903c87f6598c3 is outside this repository, so its actual preview capture implementation cannot be established from version pins or removal alone. Preserve relation to 640e356e3117aa9f9fad982294fd8ee45c36edb8, a89a5a2c43dec80df19ee79dc9412122048afe71 and 1fa915d712288902da7841dc8ff355a56e37a013.",
+    "risk": "DEFER is an explicit reviewed disposition, not ALREADY_PRESENT. Exact external source inspection or packaged-extension validation remains necessary for the overlay half. No patch should be restored blindly.",
+    "source_references": [
+      "frontend/src/views/chat/components/BrowserTaskPreview.vue:19",
+      "frontend/src/views/chat/components/BrowserTaskPreview.vue:208",
+      "scripts/browserskill-release.json:1"
+    ]
+  },
+  "43": {
+    "module": "resource-ui",
+    "decision": "ALREADY_PRESENT",
+    "difference": "ResourceIcon masks existing knowledge/agent/organization SVGs with currentColor, and empty states and the shared-space filter use it. Fork indication moves to the trailing menu slot, remains visible in batch mode and yields to the menu on hover/focus or touch. Final local code preserves those contracts and extends icon types.",
+    "local_behavior": "ResourceIcon masks existing knowledge/agent/organization SVGs with currentColor, and empty states and the shared-space filter use it. Fork indication moves to the trailing menu slot, remains visible in batch mode and yields to the menu on hover/focus or touch. Final local code preserves those contracts and extends icon types.",
+    "dependency_review": "Entire seven-file diff reviewed. Agent/KB/organization EmptyState slots preserve creation/join role checks; toolbar emission and filtering unchanged. SessionSidebarRow prevents trailing click propagation; batch mode exposes no action popup, touch shows menu. Removed parent-menu CSS is superseded by component-owned styles.",
+    "risk": "Visual/accessibility acceptance not run. Fork aria-label remains literal Chinese; no false claim of localized aria text.",
+    "source_references": [
+      "frontend/src/components/SessionSidebarRow.vue:24",
+      "frontend/src/components/SessionSidebarRow.vue:265",
+      "frontend/src/components/icons/ResourceIcon.vue:1",
+      "frontend/src/components/ResourceListToolbar.vue:11"
+    ]
+  },
+  "83": {
+    "module": "readme",
+    "decision": "ALREADY_PRESENT",
+    "difference": "Initial English and bilingual 2:25 product-tour additions were superseded by 8619bdf3c5149acc8ca51263e4d485f97da39211: final README.md and README_CN.md both retain a 1:52 no-narration English-text attachment and correct captions.",
+    "local_behavior": "Initial English and bilingual 2:25 product-tour additions were superseded by 8619bdf3c5149acc8ca51263e4d485f97da39211: final README.md and README_CN.md both retain a 1:52 no-narration English-text attachment and correct captions.",
+    "dependency_review": "Full two-file diff and final README introduction reviewed. Plain Markdown attachment links/captions only, with no application route, credential, executable or dependency changes. Local KnowHub attribution/banner remains above retained upstream documentation.",
+    "risk": "External video contents/availability and rendering not tested; no claim based solely on attachment identifier.",
+    "source_references": [
+      "README.md:1",
+      "README.md:44",
+      "README_CN.md:44"
+    ]
+  },
+  "85": {
+    "module": "readme",
+    "decision": "ALREADY_PRESENT",
+    "difference": "All four README feature tables accurately state unpinned Lite sessions use Seatbelt with a selected project directory or a dated temporary workspace. This replaces the overbroad claim that all desktop sessions require a bound project.",
+    "local_behavior": "All four README feature tables accurately state unpinned Lite sessions use Seatbelt with a selected project directory or a dated temporary workspace. This replaces the overbroad claim that all desktop sessions require a bound project.",
+    "dependency_review": "Complete four-file localized one-row diff reviewed. Final tables retain the corrected optional/pinned semantics; runtime boundary is documented in the existing reviewed host-workspace commit 23832fabad7b0a0fac98360a6d12825032f2fc76, not inferred from translated prose. Documentation-only changes do not grant filesystem access.",
+    "risk": "No desktop execution or OS sandbox acceptance performed; this commit documents rather than implements sandbox guarantees.",
+    "source_references": [
+      "README.md:1",
+      "README_CN.md:1",
+      "README_JA.md:1",
+      "README_KO.md:1",
+      "internal/handler/session/project_dir.go:30"
+    ]
+  },
+  "86": {
+    "module": "readme",
+    "decision": "ALREADY_PRESENT",
+    "difference": "All four READMEs use the new common 5722b10d-d04d-49ed-a6cc-635a8c77d91f intro attachment and 1:52/1080p/no-narration/English-on-screen-text captions, preserving the KnowHub preamble.",
+    "local_behavior": "All four READMEs use the new common 5722b10d-d04d-49ed-a6cc-635a8c77d91f intro attachment and 1:52/1080p/no-narration/English-on-screen-text captions, preserving the KnowHub preamble.",
+    "dependency_review": "Full eight replacements across four localized README files reviewed; replaces earlier 3e6010e7cd3937f289cc1dbadc829e71eb1163f4 tours. These are Markdown media links and static captions with no build/runtime/configuration effects.",
+    "risk": "External media retrieval, narration and actual duration were not tested; decision covers source link and caption intent only.",
+    "source_references": [
+      "README.md:44",
+      "README_CN.md:44",
+      "README_JA.md:44",
+      "README_KO.md:44"
+    ]
+  }
+}

@@ -1,0 +1,160 @@
+commit 8a75bece6d491a21e8b7b4c6171a8151ad77da9b
+Author:     wizardchen <wizardchen@tencent.com>
+AuthorDate: Fri Sep 25 14:44:14 2026 +0800
+Commit:     lyingbug <xiayula2014@gmail.com>
+CommitDate: Fri Sep 25 18:22:14 2026 +0800
+
+    fix(mcp): close MCP connections on shutdown without blocking exit
+    
+    MCPManager.Shutdown was never registered with the resource cleaner, so
+    remote sessions were left to time out. CloseAll also disconnected clients
+    one by one while holding the lock; it now detaches them, disconnects them
+    concurrently and gives up after a bound.
+
+diff --git a/internal/container/container.go b/internal/container/container.go
+index 97211587a..f2d811072 100644
+--- a/internal/container/container.go
++++ b/internal/container/container.go
+@@ -199,6 +199,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
+ 	// MCP manager for managing MCP client connections
+ 	logger.Debugf(ctx, "[Container] Registering MCP manager...")
+ 	must(container.Provide(mcp.NewMCPManager))
++	must(container.Invoke(registerMCPCleanup))
+ 	must(container.Provide(mcp.NewOAuthManager))
+ 
+ 	// Sandbox manager fallback is disabled; executable backends are resolved
+@@ -1684,6 +1685,15 @@ func registerLangfuseCleanup(mgr *langfuse.Manager, cleaner interfaces.ResourceC
+ 	})
+ }
+ 
++// registerMCPCleanup closes MCP connections on shutdown, so remote servers see
++// their sessions end instead of waiting for them to time out.
++func registerMCPCleanup(mgr *mcp.MCPManager, cleaner interfaces.ResourceCleaner) {
++	cleaner.RegisterWithName("MCPManager", func() error {
++		mgr.Shutdown()
++		return nil
++	})
++}
++
+ // initDocReaderClient initializes the DocumentReader client (lightweight API).
+ func initDocReaderClient(cfg *config.Config) (interfaces.DocumentReader, error) {
+ 	addr := strings.TrimSpace(os.Getenv("DOCREADER_ADDR"))
+diff --git a/internal/mcp/manager.go b/internal/mcp/manager.go
+index 501d1a39b..5d1e1fdcc 100644
+--- a/internal/mcp/manager.go
++++ b/internal/mcp/manager.go
+@@ -245,23 +245,46 @@ func (m *MCPManager) CloseClient(serviceID string) error {
+ 	return nil
+ }
+ 
+-// CloseAll closes all clients
++// closeAllTimeout bounds CloseAll. Disconnecting a remote transport can mean
++// a request to the server, and one that stopped answering must not hold up
++// process exit.
++var closeAllTimeout = 5 * time.Second
++
++// CloseAll closes all clients. The clients are detached under the lock and
++// disconnected concurrently outside it, so one slow server neither serializes
++// the rest nor blocks callers waiting on the lock; whatever has not finished
++// within closeAllTimeout is abandoned.
+ func (m *MCPManager) CloseAll() {
+ 	m.clientsMu.Lock()
+-	defer m.clientsMu.Unlock()
+ 	for key, pending := range m.connecting {
+ 		pending.cancel()
+ 		delete(m.connecting, key)
+ 	}
++	clients := m.clients
++	m.clients = make(map[string]MCPClient)
++	m.clientsMu.Unlock()
+ 
+-	for serviceID, client := range m.clients {
+-		if err := client.Disconnect(); err != nil {
+-			logger.GetLogger(m.ctx).Errorf("Failed to disconnect MCP client %s: %v", serviceID, err)
+-		}
++	var wg sync.WaitGroup
++	for key, client := range clients {
++		wg.Add(1)
++		go func(key string, client MCPClient) {
++			defer wg.Done()
++			if err := client.Disconnect(); err != nil {
++				logger.GetLogger(m.ctx).Errorf("Failed to disconnect MCP client %s: %v", key, err)
++			}
++		}(key, client)
++	}
++	done := make(chan struct{})
++	go func() {
++		wg.Wait()
++		close(done)
++	}()
++	select {
++	case <-done:
++		logger.GetLogger(m.ctx).Info("All MCP clients closed")
++	case <-time.After(closeAllTimeout):
++		logger.GetLogger(m.ctx).Warnf("MCP clients still disconnecting after %s; abandoning them", closeAllTimeout)
+ 	}
+-
+-	m.clients = make(map[string]MCPClient)
+-	logger.GetLogger(m.ctx).Info("All MCP clients closed")
+ }
+ 
+ // Shutdown gracefully shuts down the manager
+diff --git a/internal/mcp/manager_closeall_test.go b/internal/mcp/manager_closeall_test.go
+new file mode 100644
+index 000000000..1b140d297
+--- /dev/null
++++ b/internal/mcp/manager_closeall_test.go
+@@ -0,0 +1,53 @@
++package mcp
++
++import (
++	"sync/atomic"
++	"testing"
++	"time"
++
++	"github.com/stretchr/testify/require"
++)
++
++// disconnectClient is an MCPClient whose Disconnect blocks until release is
++// closed, standing in for a remote server that stopped answering.
++type disconnectClient struct {
++	MCPClient
++	release      chan struct{}
++	disconnected atomic.Bool
++}
++
++func (c *disconnectClient) Disconnect() error {
++	if c.release != nil {
++		<-c.release
++	}
++	c.disconnected.Store(true)
++	return nil
++}
++
++func TestCloseAllIsConcurrentAndBounded(t *testing.T) {
++	saved := closeAllTimeout
++	closeAllTimeout = 100 * time.Millisecond
++	t.Cleanup(func() { closeAllTimeout = saved })
++
++	m := NewMCPManager(nil)
++	defer m.cancel()
++	hung := &disconnectClient{release: make(chan struct{})}
++	defer close(hung.release)
++	fast := make([]*disconnectClient, 3)
++	m.clients["hung"] = hung
++	for i := range fast {
++		fast[i] = &disconnectClient{}
++		m.clients[string(rune('a'+i))] = fast[i]
++	}
++
++	start := time.Now()
++	m.CloseAll()
++
++	require.Less(t, time.Since(start), 2*time.Second, "a hung server must not hold up shutdown")
++	for _, c := range fast {
++		require.True(t, c.disconnected.Load(), "the other clients close regardless of the hung one")
++	}
++	require.False(t, hung.disconnected.Load())
++	_, ok := m.GetClient("a")
++	require.False(t, ok, "closed clients are detached from the manager")
++}

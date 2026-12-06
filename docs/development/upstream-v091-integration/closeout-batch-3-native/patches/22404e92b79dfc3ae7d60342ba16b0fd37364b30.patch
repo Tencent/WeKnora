@@ -1,0 +1,25 @@
+commit 22404e92b79dfc3ae7d60342ba16b0fd37364b30
+Author:     wizardchen <wizardchen@tencent.com>
+AuthorDate: Fri Sep 25 21:46:12 2026 +0800
+Commit:     wizardchen <wizardchen@tencent.com>
+CommitDate: Fri Sep 25 21:46:12 2026 +0800
+
+    style(files): wrap long test case to satisfy lll
+
+diff --git a/internal/application/service/file/canonical_path_parse_test.go b/internal/application/service/file/canonical_path_parse_test.go
+index 06efd64cf..d40bf7235 100644
+--- a/internal/application/service/file/canonical_path_parse_test.go
++++ b/internal/application/service/file/canonical_path_parse_test.go
+@@ -19,7 +19,11 @@ func TestStorageBackendInnerPath(t *testing.T) {
+ 		{"canonical s3 path", "storage://be-1/s3://weknora/data/a.jpg", "s3://weknora/data/a.jpg"},
+ 		{"canonical minio path", "storage://be-1/minio://weknora/data/a.jpg", "minio://weknora/data/a.jpg"},
+ 		{"bare provider path unchanged", "s3://weknora/data/a.jpg", "s3://weknora/data/a.jpg"},
+-		{"legacy URL unchanged", "https://bucket.cos.region.myqcloud.com/a.jpg", "https://bucket.cos.region.myqcloud.com/a.jpg"},
++		{
++			"legacy URL unchanged",
++			"https://bucket.cos.region.myqcloud.com/a.jpg",
++			"https://bucket.cos.region.myqcloud.com/a.jpg",
++		},
+ 		{"resource handle unchanged", "resource://abc123", "resource://abc123"},
+ 	}
+ 	for _, tc := range cases {

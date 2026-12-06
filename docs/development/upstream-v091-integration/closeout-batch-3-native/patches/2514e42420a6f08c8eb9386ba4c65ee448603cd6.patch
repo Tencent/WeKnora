@@ -1,0 +1,99 @@
+commit 2514e42420a6f08c8eb9386ba4c65ee448603cd6
+Author:     wizardchen <wizardchen@tencent.com>
+AuthorDate: Thu Sep 17 19:56:00 2026 +0800
+Commit:     lyingbug <xiayula2014@gmail.com>
+CommitDate: Thu Sep 17 19:57:21 2026 +0800
+
+    docs: remove unsupported Homebrew installation guidance
+
+diff --git a/website-docs/01-getting-started/02-installation.md b/website-docs/01-getting-started/02-installation.md
+index 638ce9f3e..813979a9c 100644
+--- a/website-docs/01-getting-started/02-installation.md
++++ b/website-docs/01-getting-started/02-installation.md
+@@ -11,7 +11,6 @@ WeKnora 支持 Docker Compose、Kubernetes Helm、Lite 单二进制和桌面应
+ | Helm | `helm/` | ParadeDB（chart 内置） | Redis（chart 内置） | Kubernetes >= 1.25 |
+ | Lite 单二进制 | `make build-lite` / `scripts/package-lite.sh` | SQLite（FTS5 + sqlite-vec） | 内存（无 Redis） | 个人 / 离线 / 低资源环境 |
+ | 桌面应用（**未正式发布**） | `cmd/desktop`（Wails v2）+ `scripts/package-mac-app.sh` | SQLite | 内存 | 桌面单机使用，带图形界面与本地数据目录 |
+-| Homebrew | `Formula/weknora-lite.rb` | SQLite | 内存 | macOS / Linux 命令行安装 Lite |
+ 
+ ```mermaid
+ flowchart TB
+@@ -214,9 +213,9 @@ helm install weknora ./helm -n weknora --create-namespace \
+   --set secrets.jwtSecret=xxx --set secrets.systemAesKey=$(openssl rand -hex 16)
+ ```
+ 
+-## 七、桌面端（Lite 模式 / 桌面应用 / Homebrew）
++## 七、桌面端（Lite 模式 / 桌面应用）
+ 
+-桌面端面向本机与低资源环境，底层都是同一套 Lite 运行时（单进程 + SQLite + 内存队列），只是分发与启动方式不同：**单二进制**（命令行启动，也可作为后台服务）、**桌面应用**（图形界面，双击启动）、**Homebrew**（macOS/Linux 命令行安装 Lite）。三者能力范围一致。
++桌面端面向本机与低资源环境，底层都是同一套 Lite 运行时（单进程 + SQLite + 内存队列），只是分发与启动方式不同：**单二进制**（命令行启动，也可作为后台服务）、**桌面应用**（图形界面，双击启动）。两者能力范围一致。
+ 
+ ### Lite 运行时（零外部依赖） {#_7-1-lite-运行时-零外部依赖}
+ 
+@@ -252,15 +251,6 @@ Lite 还提供 `POST /auth/auto-setup` 一键生成本地账号（仅 lite editi
+ make package-mac-app
+ ```
+ 
+-### Homebrew（Formula/weknora-lite.rb） {#_7-3-homebrew-formula-weknora-lite-rb}
+-
+-```bash
+-brew install weknora-lite            # 从 GitHub Releases 下载 WeKnora-lite_v{ver}_{os}_{arch}.tar.gz
+-brew services start weknora-lite     # 作为后台服务运行（keep_alive，日志 var/log/weknora-lite.log）
+-```
+-
+-Formula 描述为 "Knowledge base management system — single-binary Lite edition"，支持 macOS/Linux 的 arm64 与 amd64。包装脚本首次运行会把 `.env.lite.example` 复制为 `~/.config/weknora/.env.lite`（可用 `WEKNORA_CONFIG_DIR` / `WEKNORA_DATA_DIR` 覆盖配置与数据目录，数据默认在 `~/.local/share/weknora`）。
+-
+ ## 八、源码编译运行
+ 
+ ```bash
+@@ -295,7 +285,7 @@ flowchart TB
+         A2 --> PVC1[("PVC: postgres 10Gi / redis 1Gi / data-files 10Gi")]
+         A2 --> D2["docreader Deployment"]
+     end
+-    subgraph laptop["个人：Lite / 桌面 / Homebrew"]
++    subgraph laptop["个人：Lite / 桌面"]
+         direction LR
+         U3["用户"] --> L1["WeKnora-lite 单进程 (内嵌前端 + SQLite + 内存队列)"]
+         L1 --> O3["Ollama / 远程 OpenAI 兼容 API"]
+diff --git a/website-docs/02-architecture/01-overview.md b/website-docs/02-architecture/01-overview.md
+index 753b44349..6687441cb 100644
+--- a/website-docs/02-architecture/01-overview.md
++++ b/website-docs/02-architecture/01-overview.md
+@@ -40,7 +40,7 @@ WeKnora 采用"主服务 + 前端 + 文档解析微服务"的三进程核心架
+ 
+ - **Lite 模式**：`DB_DRIVER=sqlite`（内置 sqlite-vec 向量扩展）+ 不配置 `REDIS_ADDR`（Asynq 退化为进程内 `SyncTaskExecutor`），单二进制运行，前端静态资源内嵌（`handler.Edition == "lite"` 时由 Go 进程直接托管）；
+ - **桌面版**：`cmd/desktop` 基于 Wails v2 打包为桌面应用；
+-- **Kubernetes**：`helm/` Chart；**裸机**：`deploy/` systemd 单元；**macOS**：`Formula/` Homebrew 配方。
++- **Kubernetes**：`helm/` Chart；**裸机**：`deploy/` systemd 单元。
+ 
+ ## 技术栈清单 {#_2-技术栈清单}
+ 
+@@ -196,7 +196,6 @@ sequenceDiagram
+ | `dataset/` | 评估用 QA 数据集及生成脚本 |
+ | `scripts/` | 构建/启动/迁移辅助脚本（如 `start_all.sh`；`build_frontend_dist.sh` 供 Lite / 桌面打包，UI 镜像由 `frontend/Dockerfile` 多阶段构建） |
+ | `tests/`、`testdata/` | 集成测试与测试数据 |
+-| `Formula/` | Homebrew 安装配方（macOS） |
+ | `misc/` | 杂项（如 `dex-config.yaml` OIDC 测试配置） |
+ | `packages/` | 预留的本地包目录 |
+ | `docs/` | 早期文档，部分内容已过时 |
+diff --git a/website-docs/05-clients/02-cli.md b/website-docs/05-clients/02-cli.md
+index e136bead6..3c0f70759 100644
+--- a/website-docs/05-clients/02-cli.md
++++ b/website-docs/05-clients/02-cli.md
+@@ -72,16 +72,6 @@ sudo mv weknora /usr/local/bin/   # 或放到任意 $PATH 目录
+ 
+ 注意：Makefile 中**没有** `install` target，构建产物需自行移动到 `$PATH`。
+ 
+-### Homebrew（服务端 Lite 版，非 CLI）
+-
+-仓库 `Formula/` 目录下目前只有一个 formula：`Formula/weknora-lite.rb`，它安装的是 **WeKnora 服务端的单二进制 Lite 版**（`weknora-lite`），而不是本文档的 `weknora` CLI。该 formula：
+-
+-- 按 macOS/Linux × arm64/amd64 四个平台从 GitHub Releases 下载 `WeKnora-lite_v<version>_<os>_<arch>.tar.gz`；
+-- 生成 `weknora-lite` 启动脚本：首次运行自动生成 `~/.config/weknora/.env.lite` 配置、数据存到 `~/.local/share/weknora/`；
+-- 支持 `brew services start weknora-lite` 作为后台服务运行，日志在 `$(brew --prefix)/var/log/weknora-lite.log`。
+-
+-在本地用 Lite 版做 CLI 的目标服务器是一个方便的组合：`brew services start weknora-lite` 起服务端，再用 `weknora profile add local --host http://localhost:8080 --use` 连接。
+-
+ ---
+ 
+ ## 配置与 Profile 管理
