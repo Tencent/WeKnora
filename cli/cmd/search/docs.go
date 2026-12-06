@@ -22,9 +22,6 @@ import (
 // single page even at conservative sizes. Server caps page_size at 1000.
 const docsPageSize = 200
 
-// docsMaxPageSize bounds the --page-size flag, matching the session/doc list cap.
-const docsMaxPageSize = 1000
-
 // docsFields enumerates the fields surfaced for `--format json` discovery on
 // `search docs`. Mirrors sdk.Knowledge json tags.
 var docsFields = []string{
@@ -90,6 +87,9 @@ reached or the KB is exhausted. Pass --all-pages=false to stop after one page.`,
 			if opts.Limit < 1 || opts.Limit > 1000 {
 				return cmdutil.NewError(cmdutil.CodeInputInvalidArgument, "--limit must be between 1 and 1000")
 			}
+			if err := validateSearchPageSize(opts.PageSize); err != nil {
+				return err
+			}
 			fopts, err := cmdutil.CheckFormatFlag(c)
 			if err != nil {
 				return err
@@ -127,9 +127,8 @@ reached or the KB is exhausted. Pass --all-pages=false to stop after one page.`,
 }
 
 func runDocsSearch(ctx context.Context, opts *DocsSearchOptions, fopts *cmdutil.FormatOptions, svc DocsSearchService) error {
-	if opts.PageSize < 1 || opts.PageSize > docsMaxPageSize {
-		return cmdutil.NewError(cmdutil.CodeInputInvalidArgument,
-			fmt.Sprintf("--page-size must be in 1..%d, got %d", docsMaxPageSize, opts.PageSize))
+	if err := validateSearchPageSize(opts.PageSize); err != nil {
+		return err
 	}
 	filter := sdk.KnowledgeListFilter{Keyword: opts.Query}
 	var matches []sdk.Knowledge

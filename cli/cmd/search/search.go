@@ -3,10 +3,22 @@
 package search
 
 import (
+	"fmt"
+
 	"github.com/spf13/cobra"
 
 	"github.com/Tencent/WeKnora/cli/internal/cmdutil"
 )
+
+const maxSearchPageSize = 1000
+
+func validateSearchPageSize(size int) error {
+	if size < 1 || size > maxSearchPageSize {
+		return cmdutil.NewError(cmdutil.CodeInputInvalidArgument,
+			fmt.Sprintf("--page-size must be in 1..%d, got %d", maxSearchPageSize, size))
+	}
+	return nil
+}
 
 // NewCmdSearch builds the `weknora search` parent. Pure dispatcher to the
 // four subcommands - users must pick a verb (chunks / kb / docs / sessions).
