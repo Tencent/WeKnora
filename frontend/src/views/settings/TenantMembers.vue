@@ -383,7 +383,7 @@
         <div class="audit-header">
           <span class="audit-desc">{{ $t('tenantMember.audit.description') }}</span>
           <t-button variant="text" size="small" class="audit-refresh-btn"
-            :loading="auditLoading" :disabled="auditLoading" @click="reloadAuditLog">
+            :loading="auditRefreshing" :disabled="auditRefreshing" @click="reloadAuditLog">
             <template #icon><t-icon name="refresh" /></template>
             {{ $t('tenantMember.audit.refresh') }}
           </t-button>
@@ -599,6 +599,7 @@ const memberDisplayByUserId = reactive<Record<string, { username?: string; email
 const invitations = ref<TenantInvitation[]>([])
 const invitationsLoading = ref(false)
 const invitationsError = ref('')
+let invitationsRequestSeq = 0
 // Invitation TTL is mirrored from the backend constant
 // (defaultInvitationTTL in tenant_invitation.go). Kept as a UI string
 // for the section description; the authoritative number comes from
@@ -621,11 +622,14 @@ const auditDrawerVisible = ref(false)
 // `next_cursor` is 0, `auditHasMore` becomes false and loading stops.
 const auditEntries = ref<AuditLog[]>([])
 const auditLoading = ref(false)
+// 仅「重置/刷新」请求在途时为 true；分页加载不会禁用刷新按钮。
+const auditRefreshing = ref(false)
 const auditError = ref('')
 const auditCursor = ref<number>(0) // 0 = "from the top"
 const auditHasMore = ref(true)
 const auditLoadedOnce = ref(false)
 const AUDIT_PAGE_SIZE = 50
+let auditRequestSeq = 0
 
 /** 抽屉内滚动根与触底 sentinel，用于游标分页自动加载下一页（见 attachAuditInfiniteScroll） */
 const auditScrollRoot = ref<HTMLElement | null>(null)
@@ -652,12 +656,27 @@ const currentRole = computed<TenantRole | ''>(() => (authStore.currentTenantRole
 const canManage = computed(
   () => currentRole.value === 'owner' || authStore.canAccessAllTenants === true,
 )
+// 每次解析到有效空间就递增，驱动邀请列表重载；lastLoaded 记录已消费的信号。
+const invitationReloadSignal = ref(0)
+// 空间切换后下一次邀请加载需要重置分页；由同步 watcher 置位，批处理 watcher 消费。
+let invitationsResetPending = false
+// 同步响应降权：批处理 watcher 会合并同一拍内的 owner -> contributor -> owner，
+// 导致在途邀请请求的 loading 永远无法被清除，因此必须在变化当下立即废弃请求。
+watch(
+  canManage,
+  (allowed) => {
+    if (!allowed) {
+      activeListTab.value = 'members'
+      invalidateInvitationsRequest()
+    } else if (activeTenantId.value) {
+      invitationReloadSignal.value += 1
+    }
+  },
+  { flush: 'sync' },
+)
 // Admin+ (and cross-tenant superusers) can view the audit log. Mirrors
 // the server's g.Admin() guard on /tenants/:id/audit-log so we don't
 // render a tab that would just 403.
-watch(canManage, (allowed) => {
-  if (!allowed) activeListTab.value = 'members'
-})
 
 const canViewAudit = computed(
   () =>
@@ -665,12 +684,23 @@ const canViewAudit = computed(
     currentRole.value === 'admin' ||
     authStore.canAccessAllTenants === true,
 )
+// 同步废弃：与 canManage 相同，避免同一拍内的降权再恢复让审计 loading 卡死。
+watch(
+  canViewAudit,
+  (allowed) => {
+    if (!allowed) invalidateAuditRequest({ closeDrawer: true })
+  },
+  { flush: 'sync' },
+)
 const currentUserId = computed(() => authStore.user?.id ?? '')
 
 // Use the active tenant id from the auth store; the route only allows
 // :id == active tenant (auth middleware enforces membership), so we
 // don't expose a tenant picker here.
-const activeTenantId = computed(() => Number(authStore.currentTenantId ?? 0))
+// 切空间时 effectiveTenantId 先于页面刷新更新，currentTenantId 仍指向归属空间。
+const activeTenantId = computed(() =>
+  Number(authStore.effectiveTenantId ?? authStore.currentTenantId ?? 0),
+)
 
 const roleOptions = computed(() => [
   { label: t('tenantMember.role.owner'), value: 'owner' },
@@ -915,6 +945,8 @@ watch(searchQuery, () => {
 onBeforeUnmount(() => {
   membersDisposed = true
   invalidateMembersRequest()
+  invalidateInvitationsRequest()
+  invalidateAuditRequest({ closeDrawer: false })
 })
 
 // ---- Pending invitations ------------------------------------------------
@@ -954,34 +986,60 @@ function inviterPrimary(row: TenantInvitation): string {
   return row.inviter_name?.trim() || row.inviter_email?.trim() || row.invited_by || '—'
 }
 
+/** 切空间、降权或卸载时废弃在途邀请请求，并清空不再属于当前视图的邀请状态。 */
+function invalidateInvitationsRequest() {
+  invitationsRequestSeq += 1
+  invitations.value = []
+  invitationsTotal.value = 0
+  invitationsError.value = ''
+  invitationsLoading.value = false
+}
+
 // loadInvitations is called from the same trigger as loadMembers so
 // the Members tab can render the pending section without an extra
 // round-trip latency budget. canManage gates the fetch — viewers /
 // contributors / admins-without-management see no pending section at
 // all (the route returns 200 but listing pending invites to those
 // roles would be UX noise; the route layer is Viewer+ for the read
-// itself).
+// itself). Only the response of the latest tenant/permission/page
+// request may update the list (see invalidateInvitationsRequest).
 async function loadInvitations() {
-  if (!activeTenantId.value || !canManage.value) {
-    invitations.value = []
-    invitationsTotal.value = 0
+  const tenantId = activeTenantId.value
+  if (membersDisposed || !tenantId || !canManage.value) {
+    invalidateInvitationsRequest()
     return
   }
+
+  const page = invitationsPage.value
+  const pageSize = invitationsPageSize.value
+  const requestSeq = ++invitationsRequestSeq
+  const ownsRequest = () => !membersDisposed
+    && requestSeq === invitationsRequestSeq
+    && tenantId === activeTenantId.value
+    && canManage.value
+  // 分页值可能已经变化但 change 尚未触发；这段间隙里的旧响应同样不能写入当前视图。
+  const matchesRequest = () => ownsRequest()
+    && page === invitationsPage.value
+    && pageSize === invitationsPageSize.value
+  let responseAccepted = false
+
   invitationsLoading.value = true
   invitationsError.value = ''
   try {
-    const resp = await listTenantInvitations(activeTenantId.value, {
-      page: invitationsPage.value,
-      page_size: invitationsPageSize.value,
+    const resp = await listTenantInvitations(tenantId, {
+      page,
+      page_size: pageSize,
     })
+    if (!matchesRequest()) return
+    responseAccepted = true
     if (resp.success && resp.data) {
       const total = resp.data.total ?? 0
-      const ps = resp.data.page_size ?? invitationsPageSize.value
+      const ps = resp.data.page_size ?? pageSize
       const safePs = Math.max(1, ps)
       const maxPage = Math.max(1, Math.ceil(total / safePs))
-      if (invitationsPage.value > maxPage) {
+      if (page > maxPage) {
+        // 回退子请求接管 loading；父请求结束时会因序号已变而不再修改状态。
         invitationsPage.value = maxPage
-        invitationsLoading.value = false
         await loadInvitations()
         return
       }
@@ -997,9 +1055,14 @@ async function loadInvitations() {
       invitationsError.value = resp.message || t('tenantInvitation.errors.generic')
     }
   } catch (err: any) {
+    if (!matchesRequest()) return
+    responseAccepted = true
     invitationsError.value = err?.message || t('tenantInvitation.errors.generic')
   } finally {
-    invitationsLoading.value = false
+    // 已接收的响应可以校正分页；旧请求或回退前的父请求不能结束新请求的 loading。
+    if (ownsRequest() && (responseAccepted || matchesRequest())) {
+      invitationsLoading.value = false
+    }
   }
 }
 
@@ -1190,25 +1253,48 @@ function auditDetailsJSON(row: AuditLog): string {
   }
 }
 
-// loadAuditLog fetches a page. `reset=true` discards the current
-// list and starts from cursor=0. Used by the refresh button and the
-// initial tab-switch trigger.
+/** 废弃在途审计请求并清空审计状态；切空间、降权和卸载时都必须经过这里。 */
+function invalidateAuditRequest(options: { closeDrawer?: boolean } = {}) {
+  auditRequestSeq += 1
+  detachAuditInfiniteScroll()
+  auditEntries.value = []
+  auditCursor.value = 0
+  auditHasMore.value = true
+  auditError.value = ''
+  auditLoading.value = false
+  auditRefreshing.value = false
+  auditLoadedOnce.value = false
+  auditExpandedRowKeys.value = []
+  if (options.closeDrawer) auditDrawerVisible.value = false
+}
+
+/** 只有当前空间、当前权限且仍是最新序号的响应可以更新审计抽屉。 */
 async function loadAuditLog(reset: boolean) {
-  if (!activeTenantId.value || !canViewAudit.value) return
-  if (auditLoading.value) return
-  if (!reset && !auditHasMore.value) return
+  const tenantId = activeTenantId.value
+  if (membersDisposed || !tenantId || !canViewAudit.value) return
+  // 重置必须覆盖在途分页；只有分页请求才因 loading 或无更多数据而跳过。
+  if (!reset && (auditLoading.value || !auditHasMore.value)) return
+
+  const requestSeq = ++auditRequestSeq
+  const isCurrent = () => !membersDisposed
+    && requestSeq === auditRequestSeq
+    && tenantId === activeTenantId.value
+    && canViewAudit.value
 
   auditLoading.value = true
+  auditRefreshing.value = reset
   auditError.value = ''
   try {
-    const resp = await listAuditLog(activeTenantId.value, {
+    const resp = await listAuditLog(tenantId, {
       after_id: reset ? undefined : auditCursor.value || undefined,
       limit: AUDIT_PAGE_SIZE,
     })
+    if (!isCurrent()) return
     if (resp.success) {
       const rows = resp.data || []
       if (reset) {
         auditEntries.value = rows
+        auditExpandedRowKeys.value = []
       } else {
         auditEntries.value = [...auditEntries.value, ...rows]
       }
@@ -1222,6 +1308,7 @@ async function loadAuditLog(reset: boolean) {
       auditError.value = resp.message || t('tenantMember.errors.generic')
     }
   } catch (err: any) {
+    if (!isCurrent()) return
     const status = err?.status
     if (status === 403) {
       auditError.value = t('tenantMember.audit.forbidden')
@@ -1229,7 +1316,10 @@ async function loadAuditLog(reset: boolean) {
       auditError.value = err?.message || t('tenantMember.errors.generic')
     }
   } finally {
-    auditLoading.value = false
+    if (isCurrent()) {
+      auditLoading.value = false
+      auditRefreshing.value = false
+    }
   }
 }
 
@@ -1238,27 +1328,37 @@ function detachAuditInfiniteScroll() {
   auditScrollObserver = null
 }
 
+/** 抽屉打开、有权限、无错误且未卸载时才能挂载触底观察器。 */
+function canAttachAuditInfiniteScroll() {
+  return !membersDisposed
+    && auditDrawerVisible.value
+    && canViewAudit.value
+    && !auditError.value
+}
+
 function attachAuditInfiniteScroll() {
   detachAuditInfiniteScroll()
+  if (!canAttachAuditInfiniteScroll()) return
   const root = auditScrollRoot.value
   const sentinel = auditLoadSentinelEl.value
   if (!root || !sentinel) return
 
-  auditScrollObserver = new IntersectionObserver(
+  // disconnect() 不会清掉已排队的回调，因此回调必须确认自己仍是当前观察器。
+  const observer: IntersectionObserver = new IntersectionObserver(
     (entries) => {
+      if (observer !== auditScrollObserver || !canAttachAuditInfiniteScroll()) return
       const hitBottom = entries.some((e) => e.isIntersecting)
       if (!hitBottom || !auditHasMore.value || auditLoading.value) return
       void loadAuditLog(false)
     },
     { root, rootMargin: '100px 0px', threshold: 0 },
   )
-  auditScrollObserver.observe(sentinel)
+  auditScrollObserver = observer
+  observer.observe(sentinel)
 }
 
 function reloadAuditLog() {
-  auditCursor.value = 0
-  auditHasMore.value = true
-  loadAuditLog(true)
+  void loadAuditLog(true)
 }
 
 // Lazy-load the audit log the first time the drawer is opened. We
@@ -1267,8 +1367,9 @@ function reloadAuditLog() {
 // action via the drawer's "Refresh" button.
 function openAuditDrawer() {
   auditDrawerVisible.value = true
-  if (!auditLoadedOnce.value) {
-    loadAuditLog(true)
+  // 首次加载仍在途时复用该请求，避免重开抽屉丢弃它并重复发请求。
+  if (!auditLoadedOnce.value && !auditLoading.value) {
+    void loadAuditLog(true)
   }
 }
 
@@ -1280,7 +1381,9 @@ watch(
       return
     }
     await nextTick()
-    attachAuditInfiniteScroll()
+    // nextTick 期间抽屉可能已关闭、切空间或卸载，挂载前必须重新校验。
+    if (canAttachAuditInfiniteScroll()) attachAuditInfiniteScroll()
+    else detachAuditInfiniteScroll()
   },
   { flush: 'post' },
 )
@@ -1290,11 +1393,8 @@ watch(
   async () => {
     if (!auditDrawerVisible.value) return
     await nextTick()
-    if (!auditError.value) {
-      attachAuditInfiniteScroll()
-      return
-    }
-    detachAuditInfiniteScroll()
+    if (canAttachAuditInfiniteScroll()) attachAuditInfiniteScroll()
+    else detachAuditInfiniteScroll()
   },
   { flush: 'post' },
 )
@@ -1436,10 +1536,33 @@ async function onRoleChange(row: TenantMember, newRole: string) {
   const prev = row.role
   const next = newRole as TenantRole
   if (prev === next) return
+  // 切空间时 activeTenantId 会先于页面刷新变化；请求前后都必须使用同一个空间 ID。
+  const tenantId = activeTenantId.value
+  if (!tenantId) return
+  const actorUserId = currentUserId.value
+  const isActiveTenant = () => !membersDisposed && tenantId === activeTenantId.value
 
   try {
-    const resp = await updateMemberRole(activeTenantId.value, row.user_id, next)
+    const resp = await updateMemberRole(tenantId, row.user_id, next)
     if (resp.success) {
+      // Self-demotion / self-promotion must refresh the auth-store
+      // memberships snapshot; otherwise canManage / menu gates keep
+      // using the pre-change role until the next /auth/me. 切设置栏导致
+      // 组件卸载时，只要仍属同一登录会话，仍应按发起空间 ID 同步快照。
+      if (
+        actorUserId
+        && row.user_id === actorUserId
+        && currentUserId.value === actorUserId
+        && authStore.memberships?.length
+      ) {
+        authStore.setMemberships(
+          authStore.memberships.map((m) =>
+            Number(m.tenant_id) === tenantId ? { ...m, role: next } : m,
+          ),
+        )
+      }
+      // 已切到其他空间或组件已卸载：不再改写本地成员列表，也不再提示。
+      if (!isActiveTenant()) return
       // Mutate the row by replacing it in `members.value` instead of
       // assigning `row.role = next` in place. The `row` argument here
       // is the row object handed in by t-table's slot scope, which in
@@ -1457,22 +1580,13 @@ async function onRoleChange(row: TenantMember, newRole: string) {
       } else {
         row.role = next
       }
-      // Self-demotion / self-promotion must refresh the auth-store
-      // memberships snapshot; otherwise canManage / menu gates keep
-      // using the pre-change role until the next /auth/me.
-      if (row.user_id === currentUserId.value && authStore.memberships?.length) {
-        const tid = activeTenantId.value
-        authStore.setMemberships(
-          authStore.memberships.map((m) =>
-            Number(m.tenant_id) === tid ? { ...m, role: next } : m,
-          ),
-        )
-      }
       MessagePlugin.success(t('tenantMember.roleChange.success'))
       return
     }
+    if (!isActiveTenant()) return
     MessagePlugin.error(resp.message || t('tenantMember.errors.generic'))
   } catch (err: any) {
+    if (!isActiveTenant()) return
     const status = err?.status
     if (status === 409) {
       MessagePlugin.error(t('tenantMember.errors.lastOwner'))
@@ -1518,6 +1632,13 @@ watch(
   activeTenantId,
   (id) => {
     invalidateMembersRequest()
+    invalidateInvitationsRequest()
+    invalidateAuditRequest({ closeDrawer: true })
+    // 同步 watcher 逐次触发；信号递增可让批处理 watcher 识别同 tick 的 A -> B -> A。
+    if (id) {
+      invitationsResetPending = true
+      invitationReloadSignal.value += 1
+    }
     searchQuery.value = ''
     memberSearchQ.value = ''
     // 重置输入也会触发同步 watcher，取消它新建的防抖，交由本次空间加载处理。
@@ -1533,15 +1654,18 @@ watch(
 )
 
 // 邀请列表保留原有调度时序，等待同一拍的空间与角色信息全部更新后再判断权限。
+// 空间变化与 canManage 恢复都通过 invitationReloadSignal 触发重新加载。
 watch(
-  activeTenantId,
-  (id) => {
-    if (id) {
+  invitationReloadSignal,
+  () => {
+    if (!activeTenantId.value || !canManage.value) return
+    if (invitationsResetPending) {
+      invitationsResetPending = false
       invitationsPage.value = 1
       invitationsPageSize.value = 20
       invitationsTotal.value = 0
-      loadInvitations()
     }
+    void loadInvitations()
   },
   { immediate: true },
 )
