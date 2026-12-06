@@ -46,6 +46,16 @@ class TableCellPipeTest(unittest.TestCase):
         self.assertIn("| Expr | Means |", document.content)
         self.assertIn("| a\\|b | run `ls\\|wc` |", document.content)
 
+    def test_html_upload_preserves_a_backslash_before_a_literal_pipe(self):
+        html = (
+            r"<table><tr><th>Rule</th><th>Label</th></tr>"
+            r"<tr><td>a\|b</td><td>kept</td></tr></table>"
+        )
+        document = HTMLParser(file_name="rules.html", file_type="html").parse_into_text(
+            html.encode()
+        )
+        self.assertIn(r"| a\\\|b | kept |", document.content)
+
     def test_html_comment_in_a_cell_stays_hidden(self):
         html = (
             "<table><tr><th>Name</th></tr>"
